@@ -1,4 +1,4 @@
-"""plan_fix.fix_stage_report: a mentions finding grows Predicted paths, two same-wave tasks that share a file get a Depends, a task over the file cap is left unchanged with a split: line, and a Done: name never grows Predicted paths."""
+"""plan_fix.fix_stage_report: a mentions finding grows Predicted paths, two tasks that share a file get a Depends (none when a depends path already orders them), a task over the file cap is left unchanged with a split: line, and a Done: name never grows Predicted paths."""
 
 import os
 import subprocess
@@ -70,7 +70,6 @@ class FixSharedTest(unittest.TestCase):
         self.assertIn(TEST_FILE, predicted_line(self.d, "task-2"))
         ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
         self.assertEqual(ents["task-2"]["depends"], ["task-1"])
-        self.assertEqual(ents["task-2"]["wave"], 2)
         self.assertEqual(ents["task-1"]["depends"], [])
         self.assertTrue(any(ln.startswith("depends: task-2 now depends on task-1") for ln in notes))
         self.assertIn("Depends: task-1", Path(self.d, "task-2.md").read_text(encoding="utf-8"))
@@ -82,6 +81,33 @@ class FixSharedTest(unittest.TestCase):
         ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
         self.assertEqual(ents["task-2"]["depends"], [])
         self.assertEqual(ents["task-2"]["wave"], 1)
+
+    def test_pair_already_ordered_by_a_depends_path_gets_no_new_depends(self):
+        write_stage(self.d, {"task-1": ([TEST_FILE], "ok"), "task-2": ([SHARED], "ok")})
+        tasks_md = Path(self.d, "TASKS.md")
+        tasks_md.write_text(
+            tasks_md.read_text(encoding="utf-8").replace("- task-2 change - review: wave W1", "- task-2 change - review: wave W1 - depends: task-1"),
+            encoding="utf-8",
+        )
+        fixed, notes = plan_fix.fix_stage_report(self.d, self.repo)
+        self.assertEqual(fixed, ["task-2"])
+        self.assertFalse(any(ln.startswith("depends:") for ln in notes))
+        ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
+        self.assertEqual(ents["task-2"]["depends"], ["task-1"])
+
+    def test_pair_ordered_only_by_a_transitive_depends_chain_gets_no_new_depends(self):
+        # task-3 (lists SHARED, which defines compute_total) grows by TEST_FILE, which task-1 lists; task-3 -> task-2 -> task-1 orders the pair, so a direct-only check would add an edge
+        write_stage(self.d, {"task-1": ([TEST_FILE], "ok"), "task-2": ([TEST_FILE], "ok"), "task-3": ([SHARED], "ok")})
+        tasks_md = Path(self.d, "TASKS.md")
+        text = tasks_md.read_text(encoding="utf-8")
+        text = text.replace("- task-2 change - review: wave W1", "- task-2 change - review: wave W1 - depends: task-1")
+        text = text.replace("- task-3 change - review: wave W1", "- task-3 change - review: wave W1 - depends: task-2")
+        tasks_md.write_text(text, encoding="utf-8")
+        fixed, notes = plan_fix.fix_stage_report(self.d, self.repo)
+        self.assertEqual(fixed, ["task-3"])
+        self.assertFalse(any(ln.startswith("depends:") for ln in notes))
+        ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
+        self.assertEqual(ents["task-3"]["depends"], ["task-2"])
 
     def test_task_over_the_file_cap_after_the_add_is_left_unchanged_with_a_split_line(self):
         before = ", ".join([*FILLER, SHARED])

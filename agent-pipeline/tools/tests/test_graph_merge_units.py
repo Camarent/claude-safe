@@ -229,7 +229,7 @@ class ScriptMerge(Base):
         self.patch(graph_merge_fix, "already_merged", return_value=False)
         evs = read_jsonl(paths(self.a)[1])
         members = [{"id": T1}]
-        self.assertIsNone(graph_merge_steps._script_merge(self.a, evs, members, 1, 0, []))
+        self.assertIsNone(graph_merge_steps._script_merge(self.a, evs, members, "w1", 0, []))
 
     def test_script_blocked_asks_lead(self):
         self.tasks()
@@ -269,13 +269,13 @@ class SupersetStep(Base):
 
     def test_event_merge_records_the_superset_as_done(self):
         self.superset(True)
-        self.assertEqual(graph_merge_fix.superset_step(self.a, self.evs, self.members, 1, 3), (True, None))
+        self.assertEqual(graph_merge_fix.superset_step(self.a, self.evs, self.members, "w1", 3), (True, None))
         (rec,) = [e for e in self.log_lines() if e.get("id") == "superset-merge-w1-3"]
         self.assertEqual((rec["task"], rec["verdict"], rec["why"]), ("merge-w1", DONE, "superset"))
 
     def test_script_merge_runs_its_script_step_on_superset(self):
         self.superset(True)
-        done_, r = graph_merge_fix.superset_step(self.a, self.evs, self.members, 1, 3, "", "merge-cmd")
+        done_, r = graph_merge_fix.superset_step(self.a, self.evs, self.members, "w1", 3, "", "merge-cmd")
         self.assertTrue(done_)
         (d,) = r["dispatches"] if r else []  # None (no script step) fails the unpack
         self.assertEqual((d["task"], d["agent"], d["why"]), ("merge-w1-2", "script", "merge by script, the stage holds the job"))
@@ -283,7 +283,7 @@ class SupersetStep(Base):
     def test_no_superset_leaves_both_routes_alone(self):
         self.superset(False)
         before = len(self.log_lines())
-        self.assertEqual(graph_merge_fix.superset_step(self.a, self.evs, self.members, 1, 3), (False, None))
+        self.assertEqual(graph_merge_fix.superset_step(self.a, self.evs, self.members, "w1", 3), (False, None))
         self.assertEqual(len(self.log_lines()), before)
 
 
@@ -300,8 +300,8 @@ class IndexAndPr(Base):
     def test_refresh_index_warns_on_nonzero(self):
         err = io.StringIO()
         with mock.patch.object(graph_merge_steps, "run_index", return_value=3), redirect_stderr(err):
-            graph_merge_steps.refresh_index(self.a, 2)
-        self.assertIn("index refresh after wave 2 exited 3", err.getvalue())
+            graph_merge_steps.refresh_index(self.a, "w2")
+        self.assertIn("index refresh after wave w2 exited 3", err.getvalue())
         logged = [json.loads(x) for x in (self.w / "orch.jsonl").read_text().splitlines()]
         self.assertEqual((logged[-1]["task"], logged[-1]["rc"]), ("index-w2", 3))
 
@@ -329,6 +329,11 @@ class IndexAndPr(Base):
         self.assertIn("pr_steps.py push", d["prompt"])
 
 
+def batch_done(task, i, members, role="dev", verdict="DONE"):
+    """A batch step's events as the driver logs them: the base dispatch carries the `tasks` the batch covers."""
+    return [dict(e, tasks=list(members)) if e["ev"] == "dispatch" else e for e in done(task, i, role, verdict)]
+
+
 class PartialMerge(Base):
     def test_stuck_task_does_not_stop_merge_of_the_finished_one(self):
         text = """| task | what | owner | price | review |
@@ -352,10 +357,10 @@ PRE-APPROVED: master merge
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "dispatch")
         (d,) = r["dispatches"]
-        self.assertEqual(d["task"], "merge-w1-p1")
+        self.assertEqual(d["task"], "merge-b1")  # the batch takes the passed task; its members are fixed on the dispatch
         self.assertEqual(tasks_arg(d["prompt"]), [T1])
         # merged: the stuck task and its dependent are reported together
-        self.log(*done("merge-w1-p1", "a5", "script"))
+        self.log(*batch_done("merge-b1", "a5", [T1], "script"))
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
         self.assertIn(f"held back by them, not started: {T3}", r["message"])
@@ -377,15 +382,15 @@ flags: no-test no-audit no-retro no-push no-clean no-index
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_steps, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
-        self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"), *done("merge-w1-p1", "a5", "script", "FAIL"))
+        self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"), *batch_done("merge-b1", "a5", [T1], "script", "FAIL"))
         d = graph.decide(self.a)["dispatches"][0]
         self.assertEqual(
-            (d["task"], d["agent"], d["model"]), ("merge-fix-w1-p1", "merger", "sonnet")
-        )  # suffixed: the later full-wave merge keeps its own merge-fix-w1
-        self.log(*done("merge-fix-w1-p1", "a6", "merger"))
+            (d["task"], d["agent"], d["model"]), ("merge-fix-b1", "merger", "sonnet")
+        )  # the batch ladder: one Sonnet merger fix before the lead is asked
+        self.log(*done("merge-fix-b1", "a6", "merger"))
         d = graph.decide(self.a)["dispatches"][0]
-        self.assertEqual(d["task"], "merge-w1-p1-2")
-        self.log(*done("merge-w1-p1-2", "a7", "script"))
+        self.assertEqual(d["task"], "merge-b1-2")
+        self.log(*done("merge-b1-2", "a7", "script"))
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
         self.assertIn(f"held back by them, not started: {T3}", r["message"])
@@ -684,7 +689,11 @@ class TasksFixture(Base):
 
 
 class ReexecAfterMerge(unittest.TestCase):
-    """reexec_after_merge with fakes: no real git, no real exec."""
+    """request_reexec + reexec_now with fakes: no real git, no real exec."""
+
+    def setUp(self):
+        driver_reexec.PENDING.clear()
+        self.addCleanup(driver_reexec.PENDING.clear)
 
     def run_reexec(self, files, environ=None):
         calls = []
@@ -696,19 +705,22 @@ class ReexecAfterMerge(unittest.TestCase):
         def fake_exec(argv, environ):
             calls.append((argv, dict(environ)))
 
-        done_re = driver_reexec.reexec_after_merge("/repo", changed=fake_changed, environ=env, execute=fake_exec, argv=["cs-wave"])
-        return done_re, calls, env
+        requested = driver_reexec.request_reexec("/repo", changed=fake_changed, environ=env)
+        ran = driver_reexec.reexec_now(environ=env, execute=fake_exec, argv=["cs-wave"]) if requested else False
+        return requested and ran, calls, env
 
     def test_tools_changed_reexecs_once_with_marker(self):
         done_re, calls, env = self.run_reexec([os.path.join(TOOLS_DIR, "pipeline", "graph.py")])
         self.assertTrue(done_re)
         self.assertEqual(calls, [(["cs-wave"], {REEXEC_ENV: "sha-new"})])
         self.assertEqual(env[REEXEC_ENV], "sha-new")
+        self.assertFalse(driver_reexec.reexec_now(environ=env, execute=lambda a, e: calls.append(a), argv=["cs-wave"]))
 
     def test_docs_only_change_does_not_reexec(self):
         done_re, calls, _ = self.run_reexec(["/repo/docs/README.md"])
         self.assertFalse(done_re)
         self.assertEqual(calls, [])
+        self.assertFalse(driver_reexec.reexec_pending())
 
     def test_marker_with_same_sha_does_not_reexec(self):
         done_re, calls, _ = self.run_reexec([os.path.join(TOOLS_DIR, "pipeline", "graph.py")], {REEXEC_ENV: "sha-new"})

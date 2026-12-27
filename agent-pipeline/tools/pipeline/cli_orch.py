@@ -13,7 +13,7 @@
         (--from review: dev is DONE, only the reviewer reruns on the existing dev result)
 
 `next` prints ONE json line: {"action":"dispatch","dispatches":[{"id":"a3","agent":"dev","model":"haiku","prompt":"..."}, ...]}
-or {"action":"done"|"ask_main","message":"..."}. All dispatches of one `next` are independent (one Graph wave): the main session
+or {"action":"done"|"ask_main","message":"..."}. All dispatches of one `next` are independent (one Graph batch): the main session
 starts them together in ONE message, then calls `report` for each id. It never reads, summarizes or retypes agent output: the
 agents write full reports to files and reply with one fixed line, so its context stays flat. Agents may use local.py for search.
 The Graph, the rounds and the prompts are plain code (from .work/<stage>/TASKS.md). A verdict is the first line `VERDICT: X` of the
@@ -24,12 +24,12 @@ Extra agents (any type) can be requested by file by whoever writes it (a planner
 `next` validates it (agent exists in the agents dir, brief inside .work/<stage>/, dispatch budget, gate for outward-facing
 agents) and emits the normal dispatch. Rejections are logged as events.
 Phases (flags line in TASKS.md: `flags: ui docs index push merge test audit retro clean publish audit-low audit-high`):
-per wave dev -> reviewer, then `merger` squash-merges the wave into
-dev and runs the tests on top; after ALL waves:
+per batch dev -> reviewer, then `merger` squash-merges the batch into
+dev and runs the tests on top; after ALL batches:
 tester (+web-tester with ui), docs-writer (with docs), then audit-run (script, if AUDIT.md has audit-tools),
 sec || ux (ux only with ui + a ```ux block in AUDIT.md), then arch always (reads their reports).
-Audit verdict CLEAN | FIXES | BLOCKED: FIXES starts ONE fix cycle (architect appends fix tasks + a new wave to TASKS.md,
-they run as normal waves: dev -> reviewer -> merger, then only the audits that said FIXES run again,
+Audit verdict CLEAN | FIXES | BLOCKED: FIXES starts ONE fix cycle (architect appends fix tasks + a new batch to TASKS.md,
+they run as normal batches: dev -> reviewer -> merger, then only the audits that said FIXES run again,
 Haiku low if all fix tasks were mechanical), a second FIXES
 or any BLOCKED/FAIL anywhere goes to the main session (`ask_main`). The main session (the lead) may fix the cause itself (read the named report, edit,
 run a command), then `retry --step X --note TEXT` (X runs again with the note in front of its prompt) or `skip --step X`;
@@ -38,7 +38,7 @@ A retry note names the file, the line and the replacement text; an intent-only n
 After the audits: `master-merged` (script `pr_steps.py merge` squash-merges a green PR;
 otherwise a pause: the lead squash-merges the stage branch into master, then `orch.py skip --step master-merged`)
 -> `push-master` (merger, skipped by `no-push`/`no-merge`) -> `republish` (publisher, only with a `PUBLISH:` line) ->
-`index-refresh` (default on, `no-index` off; also run as a script after each wave merge, failure only warns) -> `live-check` (ui); FAIL -> ask_main.
+`index-refresh` (default on, `no-index` off; also run as a script after each batch merge, failure only warns) -> `live-check` (ui); FAIL -> ask_main.
 State: .work/<stage>/orch.jsonl (append-only events).
 """
 
@@ -82,16 +82,17 @@ from .configuration import (
 from .configuration.verdicts import EVENT_MARKS_KEY
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
-from .graph import decide
+from .graph import decide, while_running
 from .nits_store import NITS_ERROR_KEY, report_nits
 from .plan_files import is_last_phase, plan_digest
 from .plan_start_gate import plan_check_ask, start_blocking_problems
 from .remit_split import remit_verdict
 from .report_marks import record_marks
 from .requests import take_request
+from .run import Run
 from .steps_fields import fix_round_fields, mark_round_origin, step_kind
 from .triggers import is_trigger, log_trigger, retro_signals
-from .util import TOOLS, add_subcommand, append_event, jprint, now, paths, read_jsonl, read_text, unreported, work_path, write_text
+from .util import TOOLS, add_subcommand, append_event, jprint, live_dispatch_ids, now, paths, read_jsonl, read_text, unreported, work_path, write_text
 from .verdicts import has_verdict_line
 
 
@@ -215,9 +216,8 @@ def _retro_step(a):
 def _log_ask(log, evs, message):
     """Record an `ask` event unless the last event is the same ask: a lead calling `next` again
     before changing anything is not a new question (retro counts asks)."""
-    if evs and same_ask(evs[-1], message):
-        return
-    append_event(log, {"ev": "ask", "message": message})
+    if not (evs and same_ask(evs[-1], message)):
+        append_event(log, {"ev": "ask", "message": message})
 
 
 def _session_end_note(evs, dispatch_id) -> str:
@@ -226,20 +226,17 @@ def _session_end_note(evs, dispatch_id) -> str:
     return f"; session ended: {ends[-1]['reason'] if ends else SESSION_END_UNKNOWN}"
 
 
-def cmd_next(a) -> None:
+def next_decision(a) -> dict:
     warm_index(a)
     w, log = paths(a)
-    evs = read_jsonl(log)
-    pending = unreported(evs)
-    if pending:
-        msg = f"dispatch {pending[0]} was never reported; run `orch.py report --id {pending[0]}`{_session_end_note(evs, pending[0])}"
-        _log_ask(log, evs, msg)
-        jprint({"action": "ask_main", "message": msg})
-        return
-    if msg := plan_check_ask(w, evs):
-        _log_ask(log, evs, msg)
-        jprint({"action": "ask_main", "message": msg})
-        return
+    a, evs = Run.of(a).at(in_flight=Run.of(a).in_flight | live_dispatch_ids(w)), read_jsonl(log)  # a running driver run: wait for its dispatches
+    pending = [i for i in unreported(evs) if i not in a.in_flight]
+    dead = pending[0] if pending else ""
+    msg = f"dispatch {dead} was never reported; run `orch.py report --id {dead}`{_session_end_note(evs, dead)}" if pending else plan_check_ask(w, evs)
+    if msg:
+        if (ask := while_running(a, {"action": "ask_main", "message": msg}))["action"] == "ask_main":
+            _log_ask(log, evs, msg)
+        return ask
     act = take_request(a, w, log)
     if act and act["action"] == "dispatch":
         act = {"action": "dispatch", "dispatches": [act]}
@@ -251,7 +248,12 @@ def cmd_next(a) -> None:
     elif act["action"] == "done":
         write_text(os.path.join(paths(a)[0], CHAIN_FILE), chain_text(evs))
         act["message"] += _retro_suffix(a)
-    jprint(act)
+    return act
+
+
+def cmd_next(a) -> dict:
+    jprint(d := next_decision(a))
+    return d
 
 
 def cmd_leads(a) -> None:
@@ -417,7 +419,7 @@ def _refuse_in_job_worktree(cwd: str, cmd: str) -> None:
     sys.exit(f"orch {cmd}: cwd is a job worktree; run it from the main checkout {main_checkout} instead")
 
 
-def main(argv=None) -> None:
+def main(argv=None) -> dict | None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, fn in (
@@ -494,4 +496,4 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     _refuse_in_job_worktree(os.getcwd(), a.cmd)
     lead_context.check()
-    a.fn(a)
+    return a.fn(a)  # cmd_next returns its decision as a value: an in-process caller reads it, not stdout

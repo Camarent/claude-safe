@@ -1,13 +1,20 @@
 # flow
 
-One planned stage runs in this order: plan, waves, checks, review, merge. Each rule sits at the step it governs.
+One planned stage runs in this order: plan, batches, checks, review, merge. Each rule sits at the step it governs.
 
 ## 1. Plan
 - A task is at most 8 predicted files (`TASK_FILES_FAIL`). A larger task fails `plan check` (`check_task_size`): split it by seam.
 - The predicted file list is a guide for the dev, not a fence.
 
-## 2. Waves
+## 2. Merge batches and slots
+- Slot loop (`run_slots`): ask the next decision (`orch next`), start its dispatches in the step pool, wait for the first step to finish, record it, ask again. A finished step frees its slot at once. With no step running, a decision that is not a dispatch returns as it is.
+- Order of choice: one model's starts run together (`order_by_model`), so its warm cache is reused.
+- Caps: the pool size is the task cap (`MAX_PARALLEL_TASKS_DEFAULT`, 6). `--max-dispatches` caps Sonnet and Opus dispatches. `--max-waves` is an alias of it; the smaller value applies.
+- Limits: a start that breaks a limit (`admit`) is refused with a `limit:` message. Nothing new starts, the running steps end, and the run stops with that message.
+- Merge batches: a late batch has key `b<k>` and step id `merge-b<k>`. Close it with `merge_wave --close-batch b<k>`; `--close-wave N` closes an old-form step (graph_legacy).
 - Haiku runs the dev first. Sonnet runs only after a Haiku failure. A plan gap, or a first run with no edit, goes to Sonnet at once with no second Haiku try (`straight_to_sonnet`).
+- Old plans and logs: `graph_legacy` reads a plan's old-form TASKS.md and the merge dispatches of an old orch.jsonl. An older driver that reads a log with `b<k>` step ids is not supported.
+- Restart: after a merge changes the pipeline tools, or an install sync changes them, the driver stops new starts, waits for the running steps, and re-execs (`request_reexec`, `reexec_now`). A re-exec never kills a running step. Driver state is on disk, so the new process resumes where the old one stopped.
 
 ## 3. Checks
 - A test that fails in the full run and passes when rerun alone is flaky (`FLAKY_LINE`).
@@ -20,3 +27,20 @@ One planned stage runs in this order: plan, waves, checks, review, merge. Each r
 - Unreadable CI blocks the merge: a failed CI read raises `CiReadError` (`pr_checkruns`).
 - Only the checked commit merges.
 - The PR check gates are in [pr-gates](pr-gates.md).
+
+## Busy average (before)
+- Measured 2026-12-27 with `busy_report` (`cs-wave metrics`) on stage backlog-auto-20261226-020024, phase 02-cleanup, its `orch.jsonl`.
+- Method: busy average = sum over steps of (report `t` minus dispatch `t`) / (last report `t` minus first dispatch `t`). A dispatch with no report is not counted.
+- Figures: 568 steps, wall 236.3 min, busy average 1.45.
+- Difference: the longest single step is 16.9 min (not one step running 177.1 min as first recorded); the figure was not reproduced.
+
+## Busy average (after)
+- Measured 2026-12-27 on stage backlog-auto-20261227-043626, phase 02-plans, its `orch.jsonl` (main checkout stage folder, read only). Method as in the before section; the log shows overlapping steps (busy average above 1), so it is a new-driver run.
+- After figures: live. 430 steps, wall 245.6 min, busy average 1.24.
+
+## Busy average (replay)
+- Measured 2026-12-27 with `schedule_replay` (`agent-pipeline/tools/tests/support/schedule_replay.py`, slots 6 = the default task cap) on the same recorded log: stage backlog-auto-20261226-020024, phase 02-cleanup, its `orch.jsonl`.
+- Method: the real `run_slots` on a virtual clock with fake sessions. Only step id, task id and duration are copied from the log. A step waits for the previous step of its own task; the log holds no other edges, so the graph is an approximation and the figures are not the recorded run.
+- Slot rule (a finished step frees its slot): 568 steps, wall 58.9 min, busy average 5.82.
+- Round rule (start a set, wait for all): 568 steps, wall 191.5 min, busy average 1.79.
+- Difference: the round rule replay (191.5 min) is not the recorded wall (236.3 min), and the slot rule runs more steps at once than the recorded run did (busy average 5.82 against 1.45 before). The missing merge batches and cross-task edges cause both; the replay figures are an upper bound on the gain, not a measurement of it.

@@ -1,5 +1,6 @@
 """Run: the typed, frozen state of one pipeline run (project dir, stage, limits, dry-run stubs), built once from the parsed CLI args.
-The old `argparse.Namespace` attribute names are kept (dir, stage, feature, dry_run, max_*), so call sites read the same."""
+The old `argparse.Namespace` attribute names are kept (dir, stage, feature, dry_run, max_*),
+so call sites read the same; --max-waves is folded into max_dispatches."""
 
 from __future__ import annotations
 
@@ -17,7 +18,6 @@ class Run:
     feature: str = ""
     dry_run: bool = False
     allow_dirty: bool = False
-    max_waves: int | None = None
     max_dispatches: int | None = None
     max_sessions: int | None = None
     max_budget_usd: float | None = None
@@ -27,12 +27,14 @@ class Run:
     )  # the function that runs one model session (session.py session signature); None: the claude-only session_of. The entry points inject routed_session.session
     stub_plan: dict[tuple[str, str], list[str]] = field(default_factory=dict, compare=False)  # --stub parsed once: {(task, role): [verdicts]}
     orch_events: list[dict[str, Any]] = field(default_factory=list, compare=False)  # decide(): the whole log, for counts that history() resets
+    in_flight: frozenset = field(default=frozenset(), compare=False)  # ids of dispatches still running: the decision waits for them
     wt_memo: dict[Any, Any] = field(default_factory=dict, compare=False)  # decide(): a per-call cache of git answers (the log is the cache key)
 
     @classmethod
     def from_args(cls, a: Any) -> Run:
         """Copy the fields an args object (Namespace or any object with .dir/.stage) carries; the others keep their defaults."""
         given = {f.name: getattr(a, f.name) for f in dataclasses.fields(cls) if hasattr(a, f.name) and getattr(a, f.name) is not None}
+        given["max_dispatches"] = _dispatch_cap(getattr(a, "max_waves", None), given.get("max_dispatches"))  # --max-waves is an alias of --max-dispatches
         stub = tuple(given.get("stub") or ())
         given["stub"] = stub
         if "stub_plan" not in given:
@@ -47,6 +49,12 @@ class Run:
     def at(self, **changes: Any) -> Run:
         """A copy with some fields changed (another stage, a scratch dir)."""
         return dataclasses.replace(self, **changes)
+
+
+def _dispatch_cap(max_waves: int | None, max_dispatches: int | None) -> int | None:
+    """The Sonnet and Opus dispatch cap: --max-dispatches, where --max-waves N is an alias of it. Both given: the smaller applies. 0 or None: not given."""
+    given = [v for v in (max_waves, max_dispatches) if v]
+    return min(given) if given else None
 
 
 def _parse_stub(items: tuple[str, ...]) -> dict[tuple[str, str], list[str]]:

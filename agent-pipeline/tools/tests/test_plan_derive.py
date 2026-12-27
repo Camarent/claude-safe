@@ -1,4 +1,4 @@
-"""`cs-plan task`: the Predicted paths, the Wave and the Affected tests are derived by script (plan_derive, plan_insert.settle_wave)."""
+"""`cs-plan task`: the Predicted paths and the Affected tests are derived by script (plan_derive); a task that shares a path gets its depends edge (plan_insert.link_new)."""
 
 import io
 import json
@@ -19,6 +19,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 FLAGS = "no-merge no-test no-audit no-retro no-index no-push no-clean"
 TESTFILE = "agent-pipeline/tools/tests/test_plan_derive.py"
 TEST_CMD = f"cs-qrun -- scripts/dev.sh pytest {TESTFILE}"
+TASK2 = "task-2"
 
 
 class DeriveBase(unittest.TestCase):
@@ -108,25 +109,24 @@ class DerivedPaths(DeriveBase):
         self.assertIn("--done or --test", err)
 
 
-class WaveFromSharedPaths(DeriveBase):
-    def test_sharing_task_lands_in_next_wave_with_depends(self):
+class DependsFromSharedPaths(DeriveBase):
+    def test_sharing_task_gets_a_depends_edge_on_the_earlier_one(self):
         self.task(1, paths="lib/a.py")
         self.task(2, paths="lib/a.py")
-        text = self.task_text("task-2")
-        self.assertIn("Wave: W2", text)
-        self.assertIn("Depends: task-1", text)
+        self.assertIn("Depends: task-1", self.task_text(TASK2))
 
     def test_rows_sharing_of_a_line_file_does_not(self):
         Path(self.d, "data.jsonl").write_text("{}\n", encoding="utf-8")
         subprocess.run(["git", "-C", self.d, "add", "-A"], check=True)
         self.task(1, paths="data.jsonl (rows)")
         self.task(2, paths="data.jsonl (rows)", test="cs-qrun -- scripts/dev.sh pytest tests/test_other.py")
-        self.assertIn("Wave: W1", self.task_text("task-2"))
+        self.assertNotIn("Depends:", self.task_text(TASK2))  # a shared (rows) file gets no edge
 
-    def test_given_wave_still_refuses_same_wave_sharing(self):
+    def test_depends_on_a_sharing_task_is_accepted(self):
         self.task(1, paths="lib/a.py")
-        rc, _, _ = self.task(2, paths="lib/a.py", extra=["--wave", "1"])
-        self.assertNotEqual(rc, 0)
+        rc, _, _ = self.task(2, paths="lib/a.py", extra=["--depends", "1"])
+        self.assertEqual(rc, 0)
+        self.assertIn("Depends: task-1", self.task_text(TASK2))
 
     def test_batch_gives_the_same_result(self):
         self.task(1, paths="lib/a.py")
@@ -134,7 +134,7 @@ class WaveFromSharedPaths(DeriveBase):
         Path(self.d, "batch.json").write_text(json.dumps(spec), encoding="utf-8")
         rc, _, _ = self.p("batch", "--stage", "s", "--file", str(Path(self.d, "batch.json")))
         self.assertEqual(rc, 0)
-        self.assertIn("Depends: task-1", self.task_text("task-2"))
+        self.assertIn("Depends: task-1", self.task_text(TASK2))
 
 
 class AffectedLineAndBeforePath(DeriveBase):
@@ -149,7 +149,7 @@ class AffectedLineAndBeforePath(DeriveBase):
         self.assertIn("Affected tests: test_imp.py\n", self.task_text("task-1"))
         rc, _, _ = self.task(2, paths="lib/a.py", affected="tests/test_other.py")
         self.assertEqual(rc, 0)
-        self.assertIn("Affected tests: tests/test_other.py,test_imp.py\n", self.task_text("task-2"))
+        self.assertIn("Affected tests: tests/test_other.py,test_imp.py\n", self.task_text(TASK2))
 
     def test_affected_line_is_the_value_computed_from_derived_paths(self):
         self.pin_importer()
@@ -160,13 +160,12 @@ class AffectedLineAndBeforePath(DeriveBase):
         self.assertIn(f"Affected tests: {expected}\n", text)
         self.assertIn("Reply in 3 lines:", text)
 
-    def test_before_gives_the_same_wave_and_depends_as_add_task(self):
+    def test_before_gives_the_same_depends_as_add_task(self):
         other = "cs-qrun -- scripts/dev.sh pytest tests/test_other.py"
         self.task(1, paths="lib/a.py", test=other)
-        self.task(2, paths="lib/b.py")  # shares no path with task-1: same wave
-        self.task(3, paths="lib/a.py", test=other)  # the _add_task path: a sharing task lands in the next wave with a depends edge
+        self.task(2, paths="lib/b.py")  # shares no path with task-1: no edge
+        self.task(3, paths="lib/a.py", test=other)  # the _add_task path: a sharing task gets a depends edge on task-1
         add = self.task_text("task-3")
-        self.assertIn("Wave: W2", add)
         self.assertIn("Depends: task-1", add)
         self.p("stage-init", "--stage", "u", "--goal", "g", "--flags", FLAGS)
         self.p("task", "--stage", "u", "--id", "1", "--title", "Do 1", "--paths", "lib/a.py", "--test", other, "--done", "ok", "--affected", "none")
@@ -176,5 +175,4 @@ class AffectedLineAndBeforePath(DeriveBase):
         )
         self.assertEqual(rc, 0)
         before = Path(self.d, ".work", "u", "task-2.md").read_text(encoding="utf-8")  # inserted ahead of task-2, which is renumbered to task-3
-        self.assertIn("Wave: W2", before)
         self.assertIn("Depends: task-1", before)

@@ -342,7 +342,7 @@ def main(argv=None):
     ap.add_argument("paths", nargs="*", default=[os.path.join(HOME, "projects")])
     ap.add_argument("--orch", default="")
     ap.add_argument("--out", default="")
-    ap.add_argument("--metrics", default="", help="metrics.jsonl for the per-wave breakdown (default: next to --orch)")
+    ap.add_argument("--metrics", default="", help="metrics.jsonl for the per-task breakdown (default: next to --orch)")
     ap.add_argument("--verdict", action="store_true", help="print `VERDICT: DONE` first (script step reports)")
     ap.add_argument(READ_ONLY_FLAG, action="store_true", help="print only: do not append lead rows to metrics.jsonl")
     a = ap.parse_args(argv)

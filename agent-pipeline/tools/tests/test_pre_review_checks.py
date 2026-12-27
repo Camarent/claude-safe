@@ -193,12 +193,87 @@ class ReviewCheckScriptTest(unittest.TestCase):
         with mock.patch.object(review_checks, "_out", return_value="test_nits_store.py\n"):
             found = review_checks.related_tests("/wt", ["x.py"], SOURCE_ROOT)
         self.assertEqual(found, [os.path.join(SOURCE_ROOT, "tests", "test_nits_store.py")])
-        self.assertIn(os.path.join("/wt", found[0]), review_checks._test_cmd("/wt", found[0], TEST_CMD))
+        self.assertIn(os.path.join("/wt", found[0]), review_checks._test_cmd("/wt", found, TEST_CMD))
 
     def test_affected_is_run_with_the_project_source_root_not_the_pipeline_package(self):
         with mock.patch.object(review_checks, "_out", return_value="tests/test_a.py\n") as out:
             review_checks.related_tests("/wt", ["src/app.py"], "src")
         self.assertEqual(out.call_args.args[0][-3:-1], ["--root", "src"])
+
+    def test_every_red_file_is_named_even_when_the_failures_sit_above_the_output_tail(self):
+        tests = [f"tests/test_{i}.py" for i in range(45)]
+        output = "\n".join(f"FAILED {t}" for t in tests)  # 45 failures: the last JOB_CHECK_TAIL_LINES name only some of them
+        red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=lambda cmd, cwd: (1, output))
+        self.assertEqual(sorted(t for t, _ in red), sorted(tests))
+
+    def test_a_red_run_with_long_output_and_no_named_file_counts_every_file_red(self):
+        tests = [f"tests/test_{i}.py" for i in range(3)]
+        output = "\n".join(["noise"] * (review_checks.JOB_CHECK_TAIL_LINES + 5))
+        calls = []
+
+        def runner(cmd, cwd):  # progress cap: a red run that names nothing must end in one more call, not loop
+            calls.append(cmd)
+            if len(calls) > 2:
+                raise AssertionError("red_tests looped on a red run that names no file")
+            return 1, output
+
+        red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
+        self.assertEqual([t for t, _ in red], tests)
+        self.assertEqual(len(calls), 1)
+
+    def test_a_red_file_the_first_run_leaves_unnamed_is_still_reported(self):
+        tests = ["tests/test_a.py", "tests/test_b.py"]
+
+        def runner(cmd, cwd):  # names only the first red file of each run
+            red = [t for t in tests if t in cmd]
+            return 1, f"FAILED {red[0]}"
+
+        red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
+        self.assertEqual([t for t, _ in red], tests)
+
+    def test_a_green_file_the_red_run_does_not_name_is_not_red(self):
+        tests = ["tests/test_a.py", "tests/test_b.py"]
+
+        def runner(cmd, cwd):
+            return (1, "FAILED tests/test_a.py") if "test_a.py" in cmd else (0, "")
+
+        red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
+        self.assertEqual([t for t, _ in red], ["tests/test_a.py"])
+
+    def test_bare_file_names_of_a_summary_line_name_their_tests(self):  # ptest prints file names, not paths
+        tests = ["tools/tests/test_a.py", "tools/tests/test_b.py", "tools/tests/test_c.py"]
+        output = "FAILED test_a.py, test_b.py: 3 files, 2 failed, 0 tests skipped, 1.0s"
+        self.assertEqual(review_checks._named_red(tests, output), tests[:2])
+
+    def test_a_path_that_is_a_suffix_of_a_failed_path_is_not_named_red(self):  # tests/test_x.py must not match tools/tests/test_x.py
+        tests = ["tests/test_x.py", "tools/tests/test_x.py"]
+        output = "FAILED tools/tests/test_x.py::test_a - AssertionError"
+        self.assertEqual(review_checks._named_red(tests, output), ["tools/tests/test_x.py"])
+
+    def test_a_suffix_colliding_green_file_is_not_red_in_red_tests(self):
+        tests = ["tests/test_x.py", "tools/tests/test_x.py"]
+
+        def runner(cmd, cwd):  # the first run is red and names only the longer path; the re-run of the unnamed one is green
+            return (1, "FAILED tools/tests/test_x.py::test_a - AssertionError") if "tools/tests/test_x.py" in cmd else (0, "")
+
+        red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
+        self.assertEqual([t for t, _ in red], ["tools/tests/test_x.py"])
+
+    def test_output_lines_attach_to_a_red_file_by_whole_token_not_substring(self):
+        tests = ["tests/test_x.py", "tools/tests/test_x.py"]
+        output = "FAILED tools/tests/test_x.py::test_a - AssertionError\nnote about tests/test_x.py"
+
+        def runner(cmd, cwd):  # the first run is red and names only the longer path; the re-run of the unnamed one is green
+            return (1, output) if "tools/tests/test_x.py" in cmd else (0, "")
+
+        red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
+        self.assertEqual([t for t, _ in red], ["tools/tests/test_x.py"])
+        self.assertNotIn("note about tests/test_x.py", red[0][1])
+
+    def test_a_run_past_the_time_budget_is_a_named_check_error_not_red_tests(self):
+        expired = review_checks.subprocess.TimeoutExpired("t", 1)
+        with mock.patch.object(review_checks.subprocess, "run", side_effect=expired), self.assertRaisesRegex(review_checks.CheckRunError, "ran past"):
+            review_checks.red_tests("/wt", ["tests/test_a.py"], TEST_CMD)
 
 
 class ForeignProjectRelatedTestsTest(unittest.TestCase):
@@ -257,13 +332,85 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.git("commit", "-q", "-m", "job")
 
     def runner(self, cmd, cwd):
+        """One fake pytest run: every test path in CMD is red when its file is missing or holds BROKEN;
+        red files are named in the output like the FAILED summary."""
         self.calls.append((cmd, cwd))
-        path = shlex.split(cmd)[-1]
-        if not os.path.isdir(os.path.join(cwd, review_checks.UV_LINK)) or not os.path.exists(path):
-            return 1, "no venv or no test file"
-        if "BROKEN" in Path(path).read_text(encoding="utf-8"):
-            return 1, "boom"
-        return 0, ""
+        if not os.path.isdir(os.path.join(cwd, review_checks.UV_LINK)):
+            return 1, "no venv"
+        paths = [a for a in shlex.split(cmd) if a.endswith(".py")]
+        red = [p for p in paths if not os.path.exists(p) or "BROKEN" in Path(p).read_text(encoding="utf-8")]
+        return (1 if red else 0), "\n".join(f"FAILED {p}" for p in red)
+
+    def test_many_green_files_run_in_one_runner_call(self):
+        self.write("tests/test_b.py", "ok\n")
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py", "tests/test_b.py"]):
+            passed, _ = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=self.runner)
+        self.assertTrue(passed)
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn("test_a.py", self.calls[0][0])
+        self.assertIn("test_b.py", self.calls[0][0])
+
+    def test_only_the_red_files_run_on_base_in_one_call(self):
+        self.write("tests/test_b.py", "BROKEN\n")  # red on the base too: does not count
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base 2")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.job_commit("tests/test_a.py", "BROKEN\n")
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py", "tests/test_b.py"]):
+            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=self.runner)
+        self.assertFalse(passed)
+        self.assertIn("tests/test_a.py", text)
+        self.assertNotIn("tests/test_b.py", text)
+        job_calls = [c for c in self.calls if c[1] == self.root]
+        base_calls = [c for c in self.calls if c[1] != self.root]
+        self.assertEqual(len(job_calls), 1)
+        self.assertEqual(len(base_calls), 2)  # both red files in one call; it names only test_b, so test_a runs again and is green
+        self.assertIn("test_a.py", base_calls[0][0])
+        self.assertIn("test_b.py", base_calls[0][0])
+        self.assertNotIn("test_b.py", base_calls[1][0])
+
+    def test_a_base_run_that_names_only_one_of_two_red_files_proves_both(self):
+        self.write("tests/test_a.py", "BROKEN\n")
+        self.write("tests/test_b.py", "BROKEN\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base 2")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.job_commit("src/change.py", "x\n")  # a job diff; both tests stay red on the job
+
+        def runner(cmd, cwd):  # on the base a red run names only the first red file of the run
+            self.calls.append((cmd, cwd))
+            paths = [a for a in shlex.split(cmd) if a.endswith(".py")]
+            red = [p for p in paths if "BROKEN" in Path(p).read_text(encoding="utf-8")]
+            if cwd != self.root:
+                red = red[:1]
+            return (1 if red else 0), "\n".join(f"FAILED {p}" for p in red)
+
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py", "tests/test_b.py"]):
+            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=runner)
+        self.assertTrue(passed, text)  # test_b is unnamed by the first base run, so it runs again there and is proven red too
+        self.assertEqual(len([c for c in self.calls if c[1] != self.root]), 2)
+
+    def test_only_the_longer_of_two_suffix_colliding_paths_is_named_red(self):
+        self.write("tests/test_x.py", "ok\n")
+        self.write("tools/tests/test_x.py", "ok\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base 2")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.job_commit("tools/tests/test_x.py", "BROKEN\n")
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_x.py", "tools/tests/test_x.py"]):
+            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=self.runner)
+        self.assertFalse(passed)
+        self.assertIn(": tools/tests/test_x.py", text)
+        self.assertNotIn(": tests/test_x.py\n", text)
+
+    def test_a_red_run_that_names_no_file_fails_the_check(self):
+        def runner(cmd, cwd):  # the job run is red and names no file; the base run is green
+            return (1, "crash") if cwd == self.root else (0, "")
+
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=runner)
+        self.assertFalse(passed)
+        self.assertIn("tests/test_a.py", text)
 
     def test_a_test_broken_only_on_the_job_commit_fails_the_check(self):
         self.job_commit("tests/test_a.py", "BROKEN\n")

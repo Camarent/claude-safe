@@ -57,5 +57,68 @@ class GitxTest(unittest.TestCase):
             gitx.out(self.d, "merge", "x")
 
 
+LOCKED = subprocess.CompletedProcess(["git"], 128, "", "fatal: Unable to create '/r/.git/index.lock': File exists.\n")
+INDEX_LOCKED = subprocess.CompletedProcess(["git"], 128, "", "fatal: cannot lock ref: index.lock exists\n")
+OK = subprocess.CompletedProcess(["git"], 0, "", "")
+OTHER_FAIL = subprocess.CompletedProcess(["git"], 1, "nothing to commit\n", "")
+
+
+class RunLockedTest(unittest.TestCase):
+    def _call(self, results, *args):
+        """run_locked with a fake runner that yields RESULTS in order, and a fake sleep: -> (result, runner calls, pauses)."""
+        seq, calls = iter(results), []
+        pauses: list[float] = []
+
+        def runner(repo, *a, timeout=None):
+            calls.append(a)
+            return next(seq)
+
+        r = gitx.run_locked("/r", *args, runner=runner, sleep=pauses.append)
+        return r, calls, pauses
+
+    def test_commit_retried_on_index_lock_then_succeeds(self):
+        r, calls, pauses = self._call([INDEX_LOCKED, INDEX_LOCKED, OK], "commit", "-m", "x")
+        self.assertIs(r, OK)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(pauses, [gitx.GIT_LOCK_RETRY_S] * 2)
+
+    def test_worktree_add_retried_on_unable_to_create(self):
+        r, calls, pauses = self._call([LOCKED, OK], "worktree", "add", "p", "b")
+        self.assertIs(r, OK)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(pauses, [gitx.GIT_LOCK_RETRY_S])
+
+    def test_last_lock_failure_returned_unchanged_after_limit(self):
+        last = subprocess.CompletedProcess(["git"], 128, "", "fatal: Unable to create 'x.lock'\n")
+        results = [LOCKED] * gitx.GIT_LOCK_RETRY_MAX + [last]
+        r, calls, pauses = self._call(results, "commit", "-m", "x")
+        self.assertIs(r, last)
+        self.assertEqual(len(calls), gitx.GIT_LOCK_RETRY_MAX + 1)
+        self.assertEqual(len(pauses), gitx.GIT_LOCK_RETRY_MAX)
+
+    def test_other_commit_failure_not_retried(self):
+        r, calls, pauses = self._call([OTHER_FAIL, OK], "commit", "-m", "x")
+        self.assertIs(r, OTHER_FAIL)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(pauses, [])
+
+    def test_other_subcommand_not_retried_even_on_lock(self):
+        r, calls, pauses = self._call([INDEX_LOCKED, OK], "status", "--porcelain")
+        self.assertIs(r, INDEX_LOCKED)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(pauses, [])
+
+    def test_first_try_success_no_pause(self):
+        r, calls, pauses = self._call([OK], "commit", "-m", "x")
+        self.assertIs(r, OK)
+        self.assertEqual((len(calls), pauses), (1, []))
+
+    def test_is_lock_failure_needs_failure_and_marker(self):
+        self.assertFalse(gitx.is_lock_failure(OK))
+        self.assertFalse(gitx.is_lock_failure(OTHER_FAIL))
+        self.assertTrue(gitx.is_lock_failure(LOCKED))
+        self.assertTrue(gitx.is_lock_failure(INDEX_LOCKED))
+
+
 if __name__ == "__main__":
     unittest.main()

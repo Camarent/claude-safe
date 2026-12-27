@@ -5,7 +5,7 @@ import re
 
 from .configuration import ACCEPTANCE_NONE_TAG, PHASES_DIR, project
 from .configuration.limits import PHASE_CONVERT_MIN_TASKS
-from .plan_files import checklist_items, checklist_with, read_entries, task_paths, tasks_path, write_tasks
+from .plan_files import checklist_items, checklist_with, depth_of, read_entries, task_paths, tasks_path, write_tasks
 from .plan_limit_rule import in_phase_dir
 from .plan_phases import PlanError, feature_dir, plan_path, write_phases
 from .plan_testcmd import test_command_hint, test_values
@@ -95,10 +95,11 @@ def _merge_tail(chunks, cap, min_size) -> list[list[list[dict]]]:
 
 
 def plan_chunks(entries, paths_of, cap, min_size) -> list[list[dict]]:
-    """-> the tasks of ENTS cut into phases of at most CAP tasks, in order. Waves are kept whole when they fit; a wave bigger than CAP is cut by its path groups (a group stays together unless it is bigger than CAP)."""
+    """-> the tasks of ENTRIES cut into phases of at most CAP tasks, in order. Tasks are levelled by their depth in the depends graph (no wave is read): a level is kept whole when it fits; a level bigger than CAP is cut by its path groups (a group stays together unless it is bigger than CAP). A task's depends always sit in its phase or an earlier one."""
+    depth = depth_of(entries)
     units: list[list[dict]] = []
-    for wave in sorted({e["wave"] for e in entries}):
-        ents = sorted((e for e in entries if e["wave"] == wave), key=_num)
+    for level in sorted({depth[e["id"]] for e in entries}):
+        ents = sorted((e for e in entries if depth[e["id"]] == level), key=_num)
         if len(ents) <= cap:
             units.append(ents)
         else:
@@ -159,12 +160,18 @@ def _check_targets(d, names) -> None:
         raise PlanError(f"cannot convert {d}: phase folder {os.path.join(d, PHASES_DIR, taken[0])} already exists")
 
 
+def _phase_entry(e, phase_of, index) -> dict:
+    """The entry E as the phase INDEX writes it: its depends in this phase or earlier, kept as Depends ids."""
+    deps = [x for x in e["depends"] if phase_of.get(x, index) >= index]
+    return {**e, "depends": deps, "depends_written": deps}
+
+
 def _move_chunk(d, name, index, chunk, root_text, phase_of) -> None:
     """Make phase folder NAME (phase INDEX) in D, write its tasks md and task file rows, then move the task files of CHUNK into it."""
     target = os.path.join(d, PHASES_DIR, name)
     os.makedirs(target)
     write_text(tasks_path(target), root_text)
-    write_tasks(target, [{**e, "depends": [x for x in e["depends"] if phase_of.get(x, index) >= index]} for e in chunk])
+    write_tasks(target, [_phase_entry(e, phase_of, index) for e in chunk])
     for e in chunk:
         _move_task(d, target, e, phase_of, index)
 

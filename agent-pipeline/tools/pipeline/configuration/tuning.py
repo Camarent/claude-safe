@@ -18,6 +18,7 @@ GATE_OUTPUT_CHARS = 1500  # chars of the driver test-run output (the tail) the r
 REVIEW_DOCS_MAX_TURNS = 12  # `--max-turns` of a docs review session
 DENIAL_LOG_NAME = "denials.log"  # file in the stage folder that collects permission denials of headless sessions
 PGID_FILE_NAME = "wave.pgid"  # file in the stage folder that holds the process group id of a running wave driver
+IN_FLIGHT_FILE_NAME = "wave.in-flight"  # file in the stage folder that holds the running wave driver's pid and the ids of its in-flight dispatches
 SQUASH_MSG_FILE = "SQUASH_MSG"  # file in the git dir that git writes on `merge --squash`; a leftover one means an interrupted squash
 STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")  # signals that stop the wave driver: kill every live session group, then exit
 BACKGROUND_TIMEOUT_MS = 7200000  # ms: the harness maximum for a run_in_background command; the driver launch line and ORCHESTRATOR.md name it
@@ -74,3 +75,7 @@ VIBE_NO_VERDICT_NOTE = (
 VIBE_REPORT_ONLY_NOTE = "The work is already committed ({range}). Change no code. Run the task's Test lines, write the report and end it with its VERDICT line, then answer."  # text put in front of the prompt when a no-verdict session committed work (HEAD moved): a report-only re-run on vibe, or the claude fallback of a re-run that still gave no report; {range} is the commit range
 VIBE_REPORT_ONLY_CAP_S = 600  # seconds the report-only re-run may take (within the time cap left); smaller than VIBE_TIME_CAP_S: it only writes the report
 VIBE_SAME_REFUSAL_STOP = 2  # refusals of one rule (the same refusal text, backticked spans and absolute paths replaced) after which a vibe run stops; the total cap VIBE_MAX_DENIALS still applies to all rules; 0 = no same-rule stop
+GIT_LOCK_RETRY_CMDS = (("commit",), ("worktree", "add"))  # git subcommands gitx.run_locked retries when they fail on a lock file; every other call runs once
+GIT_LOCK_MARKERS = ("index.lock", "Unable to create")  # text in a git failure that says a lock file is held
+GIT_LOCK_RETRY_MAX = 3  # retries of a commit or worktree add that failed on a lock file (the first try is not counted)
+GIT_LOCK_RETRY_S = 0.5  # seconds gitx.run_locked waits between two tries of a locked git call

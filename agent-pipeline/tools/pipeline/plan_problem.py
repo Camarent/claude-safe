@@ -56,7 +56,6 @@ KIND_LEVELS = {
     "bare-copy": WARN,  # advisory: a new test reads repo files and does not list the foreign-repo test (plan_bare_copy)
     "agent-cap": WARN,  # advisory: a new agent prompt does not list the agent caps test (plan_bare_copy)
     # errors
-    "wave-share": ERROR,  # two tasks of one wave: one lists a tracked file the other names without listing it (plan_wave_share)
     "delete-split": ERROR,  # a task deletes a file that a later-wave test or docs file still names (plan_delete_users)
     "mode-644": ERROR,  # a Predicted script tracked as 100644 with no Mode line for it (plan_check_repo.mode_644_problems)
     "reply-stubs": WARN,  # a Goal or Done names a reply format change and a marker a tracked test file holds, unpredicted and unlisted (plan_reply_stubs)
@@ -72,8 +71,6 @@ KIND_LEVELS = {
     "done-missing": ERROR,  # a Done or Test path neither in the repo nor a visible Predicted path (plan_done_exist)
     "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
     "shared-file": ERROR,
-    "late-wave": ERROR,  # a task placed in a later wave than one of its dependencies (plan_late_wave)
-    "wave-chain": ERROR,  # two tasks in different waves share a path and no depends chain orders them (plan_wave_chain)
     "orphan-task": ERROR,  # a task-N.md file in the stage folder that TASKS.md does not list (plan_wave_chain)
     "test-env": ERROR,
     "ux-vars": ERROR,

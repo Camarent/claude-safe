@@ -60,8 +60,8 @@ class DependsLine(unittest.TestCase):
         self.task(1, "a/x.py")
         self.task(2, "b/y.py", depends="1")
         lines = (self.w / "task-2.md").read_text(encoding="utf-8").splitlines()
-        wave = next(i for i, ln in enumerate(lines) if ln.startswith("Wave: W"))
-        self.assertEqual(lines[wave + 1], f"Depends: {task_id(1)}")
+        ui = next(i for i, ln in enumerate(lines) if ln.startswith("UI: "))
+        self.assertEqual(lines[ui + 1], f"Depends: {task_id(1)}")
         self.assertEqual(self.file_deps(task_id(2)), [task_id(1)])
 
     def test_multiple_depends_are_comma_and_space_separated(self):
@@ -100,7 +100,7 @@ class DependsLine(unittest.TestCase):
         self.task(3, "c/z.py")
         path = self.w / "task-2.md"
         # decoy: a Depends line naming task-3, which is in the same wave and not a real dependency in TASKS.md
-        path.write_text(path.read_text(encoding="utf-8").replace("Wave: W1\n", "Wave: W1\nDepends: task-3\n", 1), encoding="utf-8")
+        path.write_text(path.read_text(encoding="utf-8").replace("UI: no\n", "UI: no\nDepends: task-3\n", 1), encoding="utf-8")
         self.assertIn(f"Depends: {task_id(3)}\n", path.read_text(encoding="utf-8"))
         ents = plan_files.read_entries(str(self.w))
         e2 = next(e for e in ents if e["id"] == task_id(2))
@@ -116,6 +116,24 @@ class DependsLine(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertNotIn(f"Depends: {task_id(1)}", txt)
         self.assertIn(f"## ADDENDUM\nDepends: {task_id(9)}\n", txt)
+
+
+class NewFormTaskFileDependsRead(unittest.TestCase):
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        Path(self.d, "TASKS.md").write_text(
+            "# T\nGraph: depends\n\n## Tasks\n- task-1 First - review: task\n- task-2 Second - review: task\n", encoding="utf-8"
+        )
+        Path(self.d, "task-2.md").write_text("# task-2\nDepends: task-1\n", encoding="utf-8")
+
+    def test_read_entries_takes_task_file_depends_into_bullet_depends(self):
+        ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
+        self.assertEqual(ents["task-2"]["depends"], ["task-1"])
+        self.assertEqual(plan_files.written_depends(ents["task-2"]), ["task-1"])
+
+    def test_read_entries_task_without_task_file_depends_stays_empty(self):
+        ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
+        self.assertEqual(ents["task-1"]["depends"], [])
 
 
 if __name__ == "__main__":

@@ -125,17 +125,28 @@ class ToolsChangeTest(unittest.TestCase):
             return {"action": "done", "message": ""}
 
         a = types.SimpleNamespace(dir=self.root, stage="backlog", max_budget_usd=None)
-        c = types.SimpleNamespace(w=self.stage, cost=0.0, mwave=0)
+        c = types.SimpleNamespace(
+            w=self.stage,
+            dir=self.root,
+            stage="backlog",
+            wave=0,
+            sess=[],
+            cost=0.0,
+            log=os.path.join(self.stage, "orch.jsonl"),
+            metrics=os.path.join(self.stage, "metrics.jsonl"),
+            tasks=lambda: {},
+        )
         with (
             unittest.mock.patch.object(driver, "orch_inproc", side_effect=step),
-            unittest.mock.patch.object(cli_wave, "_run_wave") as run_wave,
             unittest.mock.patch.object(cli_wave, "_limit_hit", return_value=None),
+            unittest.mock.patch.object(cli_wave, "_LiveEvents"),
+            unittest.mock.patch.object(cli_wave.progress, "status_line", return_value=""),
             unittest.mock.patch.object(cli_wave.metrics, "total_line"),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             code = cli_wave.run_loop(a, c)
         self.assertEqual(code, 0)
-        self.assertEqual(run_wave.call_count, 2)
+        self.assertEqual(len(calls), 3)  # two empty decisions, then done: the loop asks again after an empty one
         self.assertFalse(os.path.exists(os.path.join(self.stage, "BLOCKED.md")))
 
 

@@ -39,23 +39,23 @@ class CheckStageTest(unittest.TestCase):
             return plan_check_publish.publish_problems(self.d, [])
 
     def shared_stage(self, n):
-        """n tasks, all in wave 1, all listing web/i18n/en.json."""
+        """n tasks, none depending on another, all listing web/i18n/en.json."""
         ents = []
         for i in range(1, n + 1):
             self.write(f"task-{i}.md", f"# T{i}\nPredicted paths: web/i18n/en.json, src/f{i}.py\n")
-            ents.append({"id": f"task-{i}", "wave": 1})
+            ents.append({"id": f"task-{i}", "depends": []})
         return ents
 
     def test_shared_warns_three_tasks(self):
         got = plan_check_publish.shared_warnings(self.d, self.shared_stage(3))
         self.assertEqual(len(got), 1)
-        self.assertIn(f"shared: web/i18n/en.json is listed by {task_id(1)}, {task_id(2)}, {task_id(3)} (3 tasks in wave 1)", got[0])
+        self.assertIn(f"shared: web/i18n/en.json is listed by {task_id(1)}, {task_id(2)}, {task_id(3)} (3 tasks with no depends path between them)", got[0])
         self.assertEqual(plan_check.errors_of(got), [])
 
-    def test_shared_warns_two_tasks_of_one_wave(self):
+    def test_shared_warns_two_unordered_tasks(self):
         got = plan_check_publish.shared_warnings(self.d, self.shared_stage(2))
         self.assertEqual(len(got), 1)
-        self.assertIn(f"listed by {task_id(1)}, {task_id(2)} (2 tasks in wave 1)", got[0])
+        self.assertIn(f"listed by {task_id(1)}, {task_id(2)} (2 tasks with no depends path between them)", got[0])
 
     def test_publish_problem_without_publish_line(self):
         got = self.publish_config("# Stage\n", ["course/lesson.md"])
@@ -171,15 +171,41 @@ class CheckStageTest(unittest.TestCase):
         n, probs = plan_check_stage.check_stage(self.d, repo=self.root)
         self.assertEqual(n, 5)
         for expected in (
-            "task-2: Graph wave does not match wave W1",
-            "task-5: Graph wave does not match wave W2",
             "task-6: TASKS.md entry not in plan.py format",
             f"task-5: missing {self.d}/task-5.md",
             "task-3: depends on missing task-9",
-            "task-2: depends on task-1 (wave 1) but runs in wave 1 (cycle or bad order)",
-            "task-1 and task-2 share paths in wave 1: src/shared/ / src/shared/ (same-file tasks never share a wave unless the file is .jsonl/.tsv/.csv/.ndjson and both list it as `(rows)`; a `(mass)` or unannotated entry never shares: make one depend on the other, `plan.py task --depends N`, so it runs in a later wave)",
         ):
             self.assertIn(expected, probs)
+        for gone in ("Graph wave does not match", "but runs in wave", "share paths in wave"):
+            self.assertFalse([p for p in probs if gone in p], probs)
+        self.assertNotIn("task-1 and task-2 share paths", " ".join(probs))  # task-2 depends on task-1 (Depends line)
+
+    def test_old_form_stage_across_waves_passes(self):
+        # C4: waves, no Depends lines: every later-wave task waits for the earlier waves, so the shared file is no problem
+        self.write(
+            "TASKS.md",
+            "## Tasks\n"
+            "- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n"
+            "- [ ] task-2 two - owner: haiku - review: wave W2, haiku\n"
+            "\n## Graph\nwave 1: task-1 | wave 2: task-2\n",
+        )
+        self.write("task-1.md", "Predicted paths: src/shared/\n")
+        self.write("task-2.md", "Predicted paths: src/shared/\n")
+        _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
+        self.assertFalse([p for p in probs if "share paths" in p], probs)
+
+    def test_old_form_same_wave_shared_file_is_error(self):
+        self.write(
+            "TASKS.md",
+            "## Tasks\n"
+            "- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n"
+            "- [ ] task-2 two - owner: haiku - review: wave W1, haiku\n"
+            "\n## Graph\nwave 1: task-1, task-2\n",
+        )
+        self.write("task-1.md", "Predicted paths: src/shared/\n")
+        self.write("task-2.md", "Predicted paths: src/shared/\n")
+        _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
+        self.assertEqual(len([p for p in probs if p.startswith("task-1 and task-2 share paths:")]), 1, probs)
 
     def test_test_path_created_by_dependency(self):
         self.write(

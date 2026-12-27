@@ -15,7 +15,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [backlog](modules/backlog.md) - the backlog file and its entry format, the cs-backlog tool (add, move, run ID..., queue-feature), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal, wake order, giving up, notification, timer, the queue of one roadmap per project with features and held features, and the setup how-to; the run notices of the driver and the planner are in [scripts](modules/scripts.md).
 - [pipeline](modules/pipeline.md) - the pipeline's module map: the split tool modules and what each part of a planned stage does.
 - [settings](modules/settings.md) - project settings override order (defaults, `pipeline.json`, `pipeline.local.json`, `PIPELINE_OVERRIDES`) and the per-PC local files in `~/.config/claude-safe/`.
-- [flow](modules/flow.md) - one planned stage in order: plan, waves, checks, review, merge, with each rule at its step.
+- [flow](modules/flow.md) - one planned stage in order: plan, dependency graph, checks, review, merge batches, with each rule at its step.
 - [shell-parser](modules/shell-parser.md) - the one shell parser (`pipeline/shellwords.py`, quote-aware `split_commands`) and the six command splitters pinned against it in `test_shell_parser_table.py`, used by the cmd_guard, review_guard and safeshell guards.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
@@ -44,7 +44,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 ## Build and test commands
 - Build images: `./run.sh --rebuild`.
 - Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate, shellcheck and hadolint through `shlint`, then `links` and `stale`); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`; `scripts/dev.sh ccn` (complexity limit 15 over the Python and JavaScript of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs); `scripts/dev.sh stale` (names in doc code formatting must exist).
-- CI (the `ci` workflow) runs check, dead, sec, ccn, ruffbase, nolit, links, the cov run, shellcheck over the runner scripts, hadolint over the Dockerfile, and the node test of the UX shots helper. Fetched binaries (hadolint, gitleaks) are checked against a pinned sha256 before they run.
+- CI (the `ci` workflow) runs lockcheck, check, dead, sec, ccn, ruffbase, nolit, links, shellcheck over the runner scripts, hadolint over the Dockerfile, the node test of the UX shots helper, itest, and the cov run. Fetched binaries (hadolint, gitleaks) are checked against a pinned sha256 before they run.
 - Container suite: `scripts/image_test.sh [IMAGE]`.
 - Pre-PR gate: `scripts/pr-gate.sh`.
 - Setup: `scripts/dev.sh sync` needs `uv` and a system Python 3.11+.

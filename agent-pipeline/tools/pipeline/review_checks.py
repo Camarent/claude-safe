@@ -4,14 +4,15 @@
     python3 -I PATH/review_checks.py --check empty|tests --worktree W --base B [--test-cmd T] [--source-root S]
 
 `empty`: the job branch changes no file over its job base B -> FAIL (the dev reworks as a free round, no reviewer).
-`tests`: the test files `affected.py` picks for the files the job changed, each run with T (the project's affected_test_cmd, `{files}` is
-the test file path) in the job worktree. A test red
+`tests`: the test files `affected.py` picks for the files the job changed, run together in one call with T (the project's affected_test_cmd,
+`{files}` is every test file path) in the job worktree; the files a red run does not name run again. A test red
 here and not red on a throwaway worktree of the job base B does not pass -> FAIL. A test red on the base too does not count.
 
 Prints `VERDICT: DONE` or `VERDICT: FAIL` plus an output tail. Exit status is 0 in every case; a check that cannot run prints DONE with the error."""
 
 import argparse
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -34,11 +35,12 @@ AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py
 TESTS_SUBDIR = "tests"
 UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
 PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
-Runner = Callable[[str, str], tuple[int, str]]  # (shell command, cwd) -> (exit status, output tail)
+TIMEOUT_EXIT = 124  # the runner's exit status for a run stopped at GATE_TIMEOUT_S (the `timeout` command convention): a check error
+Runner = Callable[[str, str], tuple[int, str]]  # (shell command, cwd) -> (exit status, full output)
 
 
 class CheckRunError(RuntimeError):
-    """A related test that cannot be run to a verdict (pytest exit 4 or 5): the check reports it, the test is neither red nor green."""
+    """A related test that cannot be run to a verdict (pytest exit 4 or 5, or a run past its time budget): the check reports it, neither red nor green."""
 
 
 def _out(argv: list[str], cwd: str) -> str:
@@ -70,13 +72,32 @@ def related_tests(root: str, paths: list[str], source_root: str) -> list[str]:
     return [_repo_path(root, t, source_root) for t in (lines[-1].split(",") if lines else []) if t]
 
 
-def _test_cmd(worktree: str, test: str, test_cmd: str) -> str:
-    """The related-test command for TEST (relative to WORKTREE): TEST_CMD (the affected_test_cmd template) with its {files} set to the path under WORKTREE."""
-    return test_cmd.replace("{files}", shlex.quote(os.path.join(worktree, test)))
+def _test_cmd(worktree: str, tests: list[str], test_cmd: str) -> str:
+    """The related-test command for TESTS (relative to WORKTREE): TEST_CMD (the affected_test_cmd template) with its {files} set to every
+    path under WORKTREE, shell quoted, in one run."""
+    return test_cmd.replace("{files}", " ".join(shlex.quote(os.path.join(worktree, t)) for t in tests))
+
+
+def _tail(output: str) -> str:
+    """The last JOB_CHECK_TAIL_LINES lines of OUTPUT: what a report shows of a long run."""
+    return "\n".join(output.splitlines()[-JOB_CHECK_TAIL_LINES:])
+
+
+def _named_red(tests: list[str], output: str) -> list[str]:
+    """The tests of TESTS that the full run OUTPUT names as failed: a FAILED or ERROR line whose token is a test path (the pytest short summary,
+    absolute or repo-relative) or a bare file name (the ptest summary line). A path token names the longest test path it ends with, so
+    tests/test_x.py is not named by tools/tests/test_x.py. Never the tail only: a long run names failures above the tail."""
+    tokens = {tok for ln in output.splitlines() if "FAILED" in ln or "ERROR" in ln for tok in re.findall(r"[^\s,:]+", ln)}
+    named: set[str] = set()
+    for tok in tokens:
+        full = [t for t in tests if tok == t or tok.endswith("/" + t)]
+        named.update([max(full, key=len)] if full else [t for t in tests if os.path.basename(t) == tok])
+    return [t for t in tests if t in named]
 
 
 def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
-    """(exit status, output tail) of CMD run in CWD. A command that cannot start or runs past GATE_TIMEOUT_S is status 1: red, with the reason."""
+    """(exit status, full output) of CMD run in CWD. A command that cannot start is status 1: red, with the reason.
+    A run past GATE_TIMEOUT_S is status TIMEOUT_EXIT."""
     try:
         r = subprocess.run(
             shlex.split(cmd),
@@ -88,28 +109,45 @@ def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
             timeout=GATE_TIMEOUT_S,
         )
     except subprocess.TimeoutExpired:
-        return 1, f"`{cmd}` ran past {GATE_TIMEOUT_S} s and was stopped"
+        return TIMEOUT_EXIT, f"`{cmd}` ran past {GATE_TIMEOUT_S} s and was stopped"
     except OSError as err:
         return 1, f"`{cmd}` could not start in {cwd}: {err}"
-    return r.returncode, "\n".join(r.stdout.splitlines()[-JOB_CHECK_TAIL_LINES:])
+    return r.returncode, r.stdout
 
 
-def _status(runner: Runner, test: str, cwd: str, test_cmd: str) -> tuple[int, str]:
-    """(exit status, tail) of TEST run in CWD with TEST_CMD; CheckRunError when pytest exits with a check-error status."""
-    status, tail = runner(_test_cmd(cwd, test, test_cmd), cwd)
+def _run_once(runner: Runner, tests: list[str], cwd: str, test_cmd: str) -> tuple[int, str]:
+    """(exit status, full output) of TESTS run together in one runner call in CWD; CheckRunError when pytest exits with a check-error status
+    or the run passes its time budget (all files share one budget, so no file is proven red)."""
+    status, output = runner(_test_cmd(cwd, tests, test_cmd), cwd)
+    if status == TIMEOUT_EXIT:
+        raise CheckRunError(f"related tests {', '.join(tests)} did not finish in `{cwd}`: {_tail(output)}")
     if status in PYTEST_CHECK_ERROR_EXITS:
-        raise CheckRunError(f"related test `{test}` could not run in `{cwd}`: pytest exit {status}: {tail}")
-    return status, tail
+        raise CheckRunError(f"related tests {', '.join(tests)} could not run in `{cwd}`: pytest exit {status}: {_tail(output)}")
+    return status, output
+
+
+def _names(test: str, line: str) -> bool:
+    """LINE names TEST: one of its tokens is the test path (absolute or repo-relative) or its bare file name, as a whole token, so the
+    tail of tools/tests/test_x.py does not give tests/test_x.py the line."""
+    return any(tok == test or tok.endswith("/" + test) or os.path.basename(test) == tok for tok in re.findall(r"[^\s,:]+", line))
 
 
 def red_tests(root: str, tests: list[str], test_cmd: str, runner: Runner = _run_test) -> list[tuple[str, str]]:
-    """(test, output tail) of each test in TESTS that is red in ROOT."""
-    out = []
-    for t in tests:
-        status, tail = _status(runner, t, root, test_cmd)
-        if status:
-            out.append((t, tail))
-    return out
+    """(test, output tail) of each test in TESTS that is red in ROOT, in TESTS order. One runner call runs them all; the names come from the full
+    output, so a long run never hides a failed file. After a red run the files it did not name run again, in one call, until that call is green:
+    a runner that names only some failures hides none. A red run that names no file counts every file of that run as red."""
+    red: dict[str, str] = {}
+    left = list(tests)
+    while left:
+        status, output = _run_once(runner, left, root, test_cmd)
+        if not status:
+            break
+        for t in _named_red(left, output) or left:
+            red[t] = "\n".join(ln for ln in output.splitlines() if _names(t, ln)) or _tail(output)
+        if not any(t in red for t in left):  # progress guard: a red run that adds no file would loop forever
+            raise CheckRunError(f"related tests {', '.join(left)} gave a red run with no file to name in `{root}`")
+        left = [t for t in left if t not in red]
+    return [(t, red[t]) for t in tests if t in red]
 
 
 def _link_uv(root: str, wt: str) -> None:
@@ -120,8 +158,10 @@ def _link_uv(root: str, wt: str) -> None:
 
 
 def red_on_base(root: str, base: str, tests: list[str], test_cmd: str, runner: Runner = _run_test) -> set[str]:
-    """The tests of TESTS that are red on BASE too: run in a throwaway detached worktree of BASE, removed afterwards. A test file that is not on
-    BASE (the job added it) is never run there. When that worktree cannot be made, no test is proven red on the base: the set is empty and the tests count."""
+    """The tests of TESTS that are red on BASE too: red_tests in a throwaway detached worktree of BASE, removed afterwards, so the base proves
+    red files by the same rule as the job (files a red run does not name run again until a call is green). A test file that is not on BASE (the job
+    added it) is never run there.
+    When that worktree cannot be made, no test is proven red on the base: the set is empty and the tests count."""
     if not tests:
         return set()
     with tempfile.TemporaryDirectory(prefix=REVIEW_CHECK_TMP_PREFIX) as tmp:
@@ -132,7 +172,9 @@ def red_on_base(root: str, base: str, tests: list[str], test_cmd: str, runner: R
         try:
             _link_uv(root, wt)
             on_base = [t for t in tests if os.path.exists(os.path.join(wt, t))]
-            return {t for t in on_base if _status(runner, t, wt, test_cmd)[0]}
+            if not on_base:
+                return set()
+            return {t for t, _ in red_tests(wt, on_base, test_cmd, runner)}
         finally:
             gitx.run(root, "worktree", "remove", "--force", wt)
             gitx.run(root, "worktree", "prune")

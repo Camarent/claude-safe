@@ -20,9 +20,11 @@ PHASE_SIZE = 20  # the default phase_size of pipeline.defaults: a stage over thi
 
 
 def task_text(n, wave, paths, depends=()):
-    lines = [
-        f"# task-{n}: work {n}",
-        f"Wave: W{wave}",
+    """The task-N.md text; WAVE None writes the new form, which has no Wave line."""
+    lines = [f"# task-{n}: work {n}"]
+    if wave is not None:
+        lines.append(f"Wave: W{wave}")
+    lines += [
         f"Predicted paths: {', '.join(paths)}",
         "Test: scripts/dev.sh test test_work.py",
         f"Done: work {n} is done",
@@ -43,6 +45,15 @@ def tasks_md(specs):
     return "# Tasks\n\n## Tasks\n" + "\n".join(bullets) + f"\n\n## Graph\n{graph}\n"
 
 
+def new_form_tasks_md(specs):
+    """specs: [(n, depends)] -> the root TASKS.md text of a new-form stage (`Graph: depends`): the depends are the graph."""
+    bullets = []
+    for n, depends in specs:
+        dep = f" - depends: {', '.join(depends)}" if depends else ""
+        bullets.append(f"- task-{n} work {n} - review: task{dep}")
+    return "Graph: depends\n\n# Tasks\n\n## Tasks\n" + "\n".join(bullets) + "\n\n## Graph\n"
+
+
 class ConvertTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="synthetic-project-")
@@ -58,6 +69,18 @@ class ConvertTest(unittest.TestCase):
         for n, wave, depends in specs:
             with open(os.path.join(self.d, f"task-{n}.md"), "w", encoding="utf-8") as f:
                 f.write(task_text(n, wave, paths_of(n), depends))
+
+    def write_new_form_stage(self, specs, paths_of):
+        """Write a new-form stage: SPECS are (n, depends); the task files carry no Wave line."""
+        with open(os.path.join(self.d, TASKS_FILE), "w", encoding="utf-8") as f:
+            f.write(new_form_tasks_md(specs))
+        for n, depends in specs:
+            with open(os.path.join(self.d, f"task-{n}.md"), "w", encoding="utf-8") as f:
+                f.write(task_text(n, None, paths_of(n), depends))
+
+    def phase_of(self, names):
+        """{task id: index of its phase folder} of the converted stage."""
+        return {tid: i for i, name in enumerate(names) for tid in self.phase_task_ids([name])}
 
     def originals(self, specs):
         out = {}
@@ -80,8 +103,8 @@ class ConvertTest(unittest.TestCase):
         return ids
 
     def two_wave_specs(self):
-        """22 tasks: wave 1 holds tasks 1-12, wave 2 holds 13-22; task 13 depends on task 12 (a cross-phase id)."""
-        return [(n, 1, []) for n in range(1, 13)] + [(n, 2, ["task-12"] if n == 13 else []) for n in range(13, 23)]
+        """22 tasks: wave 1 holds tasks 1-11, wave 2 holds 12-22; task 13 depends on task 1, which the first phase holds (a cross-phase id). The two phases are 1-11 and 12-22."""
+        return [(n, 1, []) for n in range(1, 12)] + [(n, 2, ["task-1"] if n == 13 else []) for n in range(12, 23)]
 
     def test_twenty_two_task_stage_keeps_the_same_task_ids(self):
         specs = self.two_wave_specs()
@@ -122,7 +145,7 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual([r["dir"] for r in rows], names)
         self.assertEqual(rows[0]["depends"], [])
         self.assertEqual(rows[1]["depends"], [names[0]])
-        self.assertEqual([r["tasks"] for r in rows], [12, 10])
+        self.assertEqual([r["tasks"] for r in rows], [11, 11])
 
     def test_cross_phase_depends_bullet_is_dropped(self):
         specs = self.two_wave_specs()
@@ -139,7 +162,7 @@ class ConvertTest(unittest.TestCase):
         limit = [p for p in problems if "limit" in p or "phase-size" in p or "not yet started" in p]
         self.assertEqual(limit, [])
 
-    def test_wave_bigger_than_phase_size_is_cut_by_path_groups(self):
+    def test_level_bigger_than_phase_size_is_cut_by_path_groups(self):
         specs: list[tuple[int, int, list[str]]] = [(n, 1, []) for n in range(1, 26)]
         group_of = {n: (n - 1) % 5 for n in range(1, 26)}  # five groups of five tasks, each sharing one path
         self.write_stage(specs, lambda n: [f"pkg/g{group_of[n]}.py"])
@@ -150,6 +173,47 @@ class ConvertTest(unittest.TestCase):
             ids = [e["id"] for e in read_entries(os.path.join(self.d, PHASES_DIR, name))]
             self.assertLessEqual(len(ids), PHASE_SIZE)
             self.assertEqual(len({group_of[int(i[5:])] for i in ids}), len(ids) // 5)
+
+    def test_chain_listed_out_of_id_order_never_lands_before_its_depends(self):
+        """One wave, a 22-task chain: task-n depends on task-(n+1). The specs are listed from the last task down; no task may sit in an earlier phase than its depends."""
+        specs = [(n, 1, [f"task-{n + 1}"] if n < 22 else []) for n in range(22, 0, -1)]
+        self.write_stage(specs, lambda n: [f"pkg/t{n}.py"])
+        names = self.convert()
+        self.assertGreaterEqual(len(names), 2)
+        phase_of = self.phase_of(names)
+        for n in range(1, 22):
+            self.assertLessEqual(phase_of[f"task-{n + 1}"], phase_of[f"task-{n}"], n)
+
+    def test_new_form_stage_writes_new_form_phases(self):
+        """A new-form stage (`Graph: depends`, no Wave line): every phase folder is new form too, and no file names a wave."""
+        specs = [(n, [f"task-{n - 1}"] if n > 1 else []) for n in range(1, 23)]
+        self.write_new_form_stage(specs, lambda n: [f"pkg/t{n}.py"])
+        names = self.convert()
+        self.assertEqual(sorted(self.phase_task_ids(names)), sorted(f"task-{n}" for n, _ in specs))
+        for name in names:
+            folder = os.path.join(self.d, PHASES_DIR, name)
+            with open(os.path.join(folder, TASKS_FILE), encoding="utf-8") as f:
+                self.assertIn("Graph: depends", f.read())
+            for tid in self.phase_task_ids([name]):
+                with open(os.path.join(folder, f"{tid}.md"), encoding="utf-8") as f:
+                    self.assertNotIn("Wave", f.read(), tid)
+
+    def test_old_form_wave_implied_depends_stay_as_depends_in_the_phase(self):
+        """Old form, no Depends line: task-1 (wave 1) implies a depends on every wave-2 task. A phase holding task-1 keeps that depends on its wave-2 tasks as Depends ids; a phase without task-1 keeps none."""
+        group_of = {n: (n - 2) % 5 for n in range(2, 27)}  # five groups of five wave-2 tasks, each sharing one path
+        specs: list[tuple[int, int, list[str]]] = [(1, 1, [])]
+        specs += [(n, 2, []) for n in range(2, 27)]
+        self.write_stage(specs, lambda n: ["pkg/w1.py"] if n == 1 else [f"pkg/g{group_of[n]}.py"])
+        names = self.convert()
+        kept = []
+        for name in names:
+            entries = read_entries(os.path.join(self.d, PHASES_DIR, name))
+            ids = {e["id"] for e in entries}
+            for e in entries:
+                expected = ["task-1"] if "task-1" in ids and e["id"] != "task-1" else []
+                self.assertEqual(e["depends"], expected, e["id"])
+            kept += [e["id"] for e in entries if e["depends"]]
+        self.assertTrue(kept)
 
     def test_short_last_chunk_is_rebalanced_so_every_phase_meets_the_min_size(self):
         specs: list[tuple[int, int, list[str]]] = [(n, 1, []) for n in range(1, 22)]

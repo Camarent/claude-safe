@@ -19,7 +19,7 @@ def usage_text(parser: argparse.ArgumentParser) -> str:
 def _line(name: str, sub: argparse.ArgumentParser) -> str:
     parts = [PLAN, name]
     for act in sub._actions:
-        if isinstance(act, argparse._HelpAction):
+        if isinstance(act, argparse._HelpAction) or act.help == argparse.SUPPRESS:  # a hidden option is not offered to the architect
             continue
         if not act.option_strings:  # positional: its name only
             parts.append(act.metavar or act.dest)

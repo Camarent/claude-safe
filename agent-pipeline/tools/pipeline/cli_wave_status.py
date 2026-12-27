@@ -30,12 +30,12 @@ def task_states(evs):
     }
     for t in list(state):
         m = MERGE_STEP.fullmatch(t)
-        if m and state.get(f"merge-w{m[1]}{m[2] or ''}-2") == "done":
+        if m and state.get(f"merge-{m[1]}{m[2] or ''}-2") == "done":
             state[t] = "done"
     return state
 
 
-MERGE_STEP = re.compile(r"merge-(?:fix-)?w(\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see task_states
+MERGE_STEP = re.compile(r"merge-(?:fix-)?([wb]\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see task_states
 
 
 def print_planning(a):
@@ -50,8 +50,7 @@ def feature_overview(rows):
     from . import plan_files as pf
 
     lines, done_all, total_all, est_all = [], 0, 0, 0
-    for i, (p, planned, waves, task_states) in enumerate(rows, 1):
-        names = [t for _, ns in waves for t in ns]
+    for i, (p, planned, names, task_states) in enumerate(rows, 1):
         if planned:
             done = sum(1 for t in names if task_states.get(t) == "done")
             done_all, total_all = done_all + done, total_all + len(names)
@@ -64,16 +63,6 @@ def feature_overview(rows):
     left = total_all - done_all
     tail = f", plus ~{est_all} in phases not planned yet" if est_all else ""
     return f"overview: {done_all}/{total_all} planned tasks done, {left} left{tail}\n" + "\n".join(lines)
-
-
-def task_waves(text):
-    """The `wave 1: ... | wave 2: ...` graph line of a Tasks file -> [(label, names)]."""
-    graph = re.search(r"(?m)^wave 1:.*$", text)
-    waves = []
-    for w in graph[0].split("|") if graph else []:
-        num, _, ids = w.partition(":")
-        waves.append((num.strip(), [t.strip() for t in ids.split(",")]))
-    return waves
 
 
 def feature_status(a):
@@ -95,17 +84,20 @@ def feature_status(a):
 
 
 def phase_row(a, fa, p):
-    """-> (phase, planned, waves, task states) for one phase of the feature: waves and states come from its TASKS.md and log when planned."""
+    """-> (phase, planned, task ids, task states) for one phase of the feature.
+
+    The ids (TASKS.md order, either plan form) and states come from its TASKS.md and log when planned.
+    """
     from . import plan_files as pf
 
     folder = os.path.join(pf.feature_dir(fa), "phases", p["dir"])
     planned = os.path.exists(pf.tasks_path(folder))
-    waves, state = [], {}
+    names, state = [], {}
     if planned:
         c = Ctx(Run.of(a).at(stage=pf.stage_of(a.stage, p)))
         state = task_states(read_jsonl(c.log))
-        waves = task_waves(pf.read_text(pf.tasks_path(folder)))
-    return (p, planned, waves, state)
+        names = [t["id"] for t in parse_tasks(pf.tasks_path(folder))]
+    return (p, planned, names, state)
 
 
 def phase_label(p, planned):
@@ -120,12 +112,12 @@ def phase_label(p, planned):
 
 
 def print_phase_rows(rows):
-    """Print one block per phase: its status line, its task waves, then steps outside the waves."""
-    for i, (p, planned, waves, state) in enumerate(rows, 1):
+    """Print one block per phase: its status line, its tasks with their states, then steps outside the tasks."""
+    for i, (p, planned, names, state) in enumerate(rows, 1):
         print(f"p{i}/{len(rows)} {p['dir']}: {p['status']}, {phase_label(p, planned)}")
-        for num, names in waves:
-            print(f"   {num} ({len(names)} task{'s' * (len(names) != 1)}): " + ", ".join(f"{t} {state.pop(t, 'todo')}" for t in names))
-        for t, st in state.items():  # steps outside the task waves (merge-w1, ...)
+        if names:
+            print(f"   tasks ({len(names)} task{'s' * (len(names) != 1)}): " + ", ".join(f"{t} {state.pop(t, 'todo')}" for t in names))
+        for t, st in state.items():  # steps outside the tasks (merge-w1, merge batches, ...)
             print(f"   {t} {st}")
 
 
@@ -190,4 +182,6 @@ def cmd_metrics(a) -> int:
             f"{m}/{ag}: sessions={g['sessions']} turns={g['turns']} in={g['input']} out={g['output']} cache_read={g['cache_read']} "
             f"cache_write={g['cache_write']} cost={g['cost_usd']:.4f} seconds={g['seconds']:.0f}"
         )
+    wall, busy = metrics.busy_report(read_jsonl(c.log))
+    print(f"wall={wall / 60:.1f} min busy_average={busy:.2f}")
     return 0

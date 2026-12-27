@@ -1,6 +1,6 @@
 # Agent pipeline
 
-The agent pipeline turns a goal into planned work and runs it. A planner splits the goal into stages of small tasks. A driver runs each task as a fresh headless agent: a dev builds it in its own job worktree, a reviewer checks it, the wave merges, and the stage then passes its gates, audits and landing steps. You start the work and answer the stops; the driver runs the loop.
+The agent pipeline turns a goal into planned work and runs it. A planner splits the goal into stages of small tasks. A driver runs each task as a fresh headless agent: a dev builds it in its own job worktree, a reviewer checks it, a merge batch lands it, and the stage then passes its gates, audits and landing steps. You start the work and answer the stops; the driver runs the loop.
 
 ## Quickstart on a fresh project
 
@@ -94,7 +94,9 @@ Aliases kept for one release: `cs-wave feature --feature F` and `cs-wave run --s
 
 **Stage**: one planned unit of work. Its folder `.work/<stage>/` keeps `TASKS.md`, the run log `orch.jsonl`, the reports and any `BLOCKED.md`. A stage runs on one short-lived branch and lands by a squash merge.
 
-**Wave**: a group of tasks that the review and the merge treat as one unit. A task starts once the tasks it depends on are merged. A wave is not a start barrier.
+**Plan form**: a plan's `TASKS.md` with the header line `Graph: depends` names each task's `Depends:` list; the driver runs the tasks in that dependency graph. A task starts once the tasks it depends on are merged.
+
+**Merge batch**: the tasks one merge step lands together, under a key `b<k>`. A merge batch is not a start barrier: it does not hold back a task whose dependencies are merged.
 
 **Lead**: the main session that starts the driver, answers its stops and retries or skips steps. The lead does not write the task code and does not run the loop by hand.
 

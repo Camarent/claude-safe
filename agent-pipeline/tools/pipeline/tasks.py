@@ -1,15 +1,18 @@
-"""TASKS.md parsing: the task table / bullets with the wave Graph, and the `flags:` line."""
+"""TASKS.md parsing: the task table / bullets with the Graph, and the `flags:` line."""
 
 import os
 import re
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any
 
-from .plan_files import ROW_TYPE, is_mid_phase
+from .plan_phases import is_mid_phase
 from .util import read_text
 
+ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
 
-def _task_row(line):
+
+def task_row(line):
     """-> the task dict of one TASKS.md line (table row or bullet), or None."""
     c = [x.strip() for x in line.strip().strip("|").split("|")]
     if len(c) >= 5 and re.fullmatch(r"task-\d+", c[0]):
@@ -38,7 +41,7 @@ def _task_row(line):
 
 
 def _graph_order(rows, tasks_md):
-    """{task id: None} in Graph order; sets the wave of each task the Graph names."""
+    """{task id: None} in Graph order; sets the `wave` field of each task the Graph names."""
     order: dict = {}
     for m in re.finditer(r"wave\s*(\d+):\s*([^|\n]+)", Path(tasks_md).read_text(encoding="utf-8")):
         for t in re.findall(r"(?:task|ops)-\d+", m.group(2).split("(")[0]):
@@ -48,7 +51,7 @@ def _graph_order(rows, tasks_md):
     return order
 
 
-def _add_depends(row, line):
+def add_depends(row, line):
     """Adds the ids of a `Depends:` line to the row's depends, no duplicates."""
     dep = re.search(r"\bDepends\s*:\s*(.*)", line, re.I)
     if dep:
@@ -57,25 +60,25 @@ def _add_depends(row, line):
 
 
 def parse_tasks(tasks_md) -> list[dict[str, Any]]:
-    """-> ordered list of {id, owner_sonnet, review_sonnet} from the TASKS.md table (wave order if a Graph line exists)."""
+    """-> ordered list of {id, owner_sonnet, review_sonnet} from the TASKS.md table (Graph order if a Graph line exists)."""
     if not os.path.exists(tasks_md):
         return []  # brief-only stage: the architect writes TASKS.md later
     rows, cur = {}, None
     with open(tasks_md, encoding="utf-8") as fh:
         for line in fh:
-            row = _task_row(line)
+            row = task_row(line)
             if row:
                 rows[row["id"]] = cur = row
             if cur:  # on the task's own line or on a line after it, until the next task
-                _add_depends(cur, line)
+                add_depends(cur, line)
     for t, row in rows.items():  # the task file next to TASKS.md may also say `Depends:`; its ids join the TASKS.md ones
         tf = os.path.join(os.path.dirname(tasks_md), t + ".md")
         if os.path.exists(tf):
             for line in read_text(tf).splitlines():
-                _add_depends(row, line)
+                add_depends(row, line)
     order = _graph_order(rows, tasks_md)
     top = max((rows[t]["wave"] for t in order), default=0)
-    for t in rows:  # not in the Graph: one wave each, after the planned ones (sequential, as before)
+    for t in rows:  # not in the Graph: each gets its own later number, after the planned ones (sequential, as before)
         if t not in order:
             top += 1
             rows[t]["wave"] = top
@@ -84,7 +87,10 @@ def parse_tasks(tasks_md) -> list[dict[str, Any]]:
 
 
 def depends_problem(tasks) -> str | None:
-    """-> a message when the `Depends:` lines are unusable (unknown task, itself, a cycle, or a Graph wave that is not after its dependencies), else None."""
+    """-> a message when the `Depends:` lines are unusable (unknown task, itself, or a cycle), else None.
+
+    No Graph order is checked: a task waits for its ids.
+    """
     by = {t["id"]: t for t in tasks}
     for t in tasks:
         for d in t.get("depends", []):
@@ -92,8 +98,10 @@ def depends_problem(tasks) -> str | None:
                 return f"{t['id']} depends on itself"
             if d not in by:
                 return f"{t['id']} depends on {d}, which is not in TASKS.md"
-            if by[d]["wave"] >= t["wave"]:
-                return f"{t['id']} (wave {t['wave']}) depends on {d} (wave {by[d]['wave']}): a task must come in a later wave than its dependencies"
+    try:
+        TopologicalSorter({tid: t.get("depends", []) for tid, t in by.items()}).prepare()
+    except CycleError as err:
+        return f"Depends cycle: {' -> '.join(err.args[1])}"
     return None
 
 

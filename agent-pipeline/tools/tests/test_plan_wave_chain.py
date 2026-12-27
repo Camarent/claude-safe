@@ -1,4 +1,4 @@
-"""Wave-chain check (`wave-chain:` error) and orphan task check (`orphan-task:` error), on synthetic stage folders only."""
+"""Depends closure, cycle check (`cycle:` error) and orphan task check (`orphan-task:` error), on synthetic stage folders only."""
 
 import os
 import shutil
@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_check_stage
 from pipeline.configuration import WORK_DIR
 from pipeline.plan_problem import ERROR, KIND_LEVELS, Problem
-from pipeline.plan_wave_chain import ORPHAN_KIND, WAVE_CHAIN_KIND, orphan_problems, wave_chain_problems
+from pipeline.plan_wave_chain import ORPHAN_KIND, cycle_problems, depends_closure, orphan_problems
 
 
 class WaveChainTest(unittest.TestCase):
@@ -25,38 +25,22 @@ class WaveChainTest(unittest.TestCase):
             f.write(f"# T{n}\nPredicted paths: {paths}\n")
         return {"id": f"task-{n}", "wave": wave, "depends": [f"task-{x}" for x in depends]}
 
-    def kinds(self, probs):
-        return [Problem.parse(p).kind for p in probs]
+    def test_closure_follows_depends_transitively(self):
+        ents = [self.task(1, "src/a.py", 1), self.task(2, "src/b.py", 2, depends=[1]), self.task(3, "src/a.py", 3, depends=[2])]
+        self.assertEqual(depends_closure(ents)["task-3"], {"task-1", "task-2"})
+        self.assertEqual(depends_closure(ents)["task-1"], set())
 
-    def test_conflict_without_depends_is_error(self):
-        ents = [self.task(1, "src/a.py", 1), self.task(2, "src/a.py", 2)]
-        got = wave_chain_problems(self.d, ents)
-        self.assertEqual(len(got), 1)
-        self.assertEqual(Problem.parse(got[0]).kind, WAVE_CHAIN_KIND)
-        for part in ("task-1", "task-2", "src/a.py"):
-            self.assertIn(part, got[0])
-        self.assertEqual(plan_check.errors_of(got), got, "a wave-chain line fails the check")
+    def test_acyclic_graph_has_no_cycle_problem(self):
+        ents = [self.task(1, "src/a.py", 1), self.task(2, "src/b.py", 2, depends=[1])]
+        self.assertEqual(cycle_problems(ents), [])
 
-    def test_direct_depends_is_no_error(self):
-        ents = [self.task(1, "src/a.py", 1), self.task(2, "src/a.py", 2, depends=[1])]
-        self.assertEqual(wave_chain_problems(self.d, ents), [])
-
-    def test_transitive_depends_is_no_error(self):
-        # task-3 reaches task-1 only through task-2
-        ents = [
-            self.task(1, "src/a.py", 1),
-            self.task(2, "src/b.py", 2, depends=[1]),
-            self.task(3, "src/a.py", 3, depends=[2]),
-        ]
-        self.assertEqual(wave_chain_problems(self.d, ents), [])
-
-    def test_no_shared_path_is_no_error(self):
-        ents = [self.task(1, "src/a.py", 1), self.task(2, "src/b.py", 2)]
-        self.assertEqual(wave_chain_problems(self.d, ents), [])
-
-    def test_same_wave_is_no_error(self):
-        ents = [self.task(1, "src/a.py", 1), self.task(2, "src/a.py", 1)]
-        self.assertEqual(wave_chain_problems(self.d, ents), [])
+    def test_cycle_is_error_naming_each_task_on_it(self):
+        ents = [self.task(1, "src/a.py", 1, depends=[2]), self.task(2, "src/b.py", 1, depends=[1]), self.task(3, "src/c.py", 2)]
+        got = cycle_problems(ents)
+        self.assertEqual(len(got), 2)
+        self.assertEqual(plan_check.errors_of(got), got, "a cycle line fails the check")
+        self.assertTrue(got[0].startswith("task-1:") and got[1].startswith("task-2:"), got)
+        self.assertNotIn("task-3", " ".join(got))
 
     def test_orphan_task_file_is_error_naming_the_dropped_id(self):
         self.task(1, "src/a.py", 1)
@@ -83,17 +67,15 @@ class WaveChainTest(unittest.TestCase):
         self.assertEqual(orphan_problems(self.d, ents), [])
 
     def test_kinds_are_errors(self):
-        self.assertEqual(KIND_LEVELS[WAVE_CHAIN_KIND], ERROR)
         self.assertEqual(KIND_LEVELS[ORPHAN_KIND], ERROR)
+        self.assertNotIn("wave-chain", KIND_LEVELS)
 
-    def test_check_stage_mounts_both_kinds(self):
+    def test_check_stage_mounts_orphan_kind(self):
         # a stage in a repo with no claude-safe files: TASKS.md lists task-1 and task-2 (no depends); task-3 is an orphan file
         with open(os.path.join(self.d, "TASKS.md"), "w", encoding="utf-8") as f:
             f.write("## Tasks\n- [ ] task-1 stage - owner: haiku - review: wave W1, haiku\n- [ ] task-2 stage - owner: haiku - review: wave W2, haiku\n")
         self.task(1, "src/a.py", 1)
-        self.task(2, "src/a.py", 2)
+        self.task(2, "src/b.py", 2)
         self.task(3, "src/c.py", 2)
         _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
-        got = self.kinds(probs)
-        self.assertIn(WAVE_CHAIN_KIND, got)
-        self.assertIn(ORPHAN_KIND, got)
+        self.assertIn(ORPHAN_KIND, [Problem.parse(p).kind for p in probs])

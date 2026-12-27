@@ -3,6 +3,7 @@
 import fnmatch
 import glob
 import os
+import re
 import shlex
 import sys
 import tempfile
@@ -10,17 +11,19 @@ import time
 
 from . import gitx, task_text
 from .configuration import (
+    JOB_CHECK_CMD_KEY,
+    KNOWN_RED_FAILED_RE,
     PLAN_TESTRUN_TMP_PREFIX,
     SETUP_FAILURE,
     TEST_TIMEOUT_EXIT,
     TESTRUN_MISSING_RUNNER_EXIT,
     TESTRUN_SYNC_SETTING,
 )
-from .configuration.project import project, test_env
+from .configuration.project import final_gates_of, gates_of, merge_gates_of, project, test_env
 from .plan_dryrun import TIMED_OUT_RE, run_timed
 from .plan_files import paths_in, read_entries, task_type
 from .plan_rules_gates import transitive_deps
-from .util import read_text
+from .util import read_text, strip_qrun_prefix
 
 TEST_FIELD = "Test"
 SKIP_TYPES = ("webtest", "report")  # no dev worktree to test: the web-tester or the report reader checks them
@@ -30,6 +33,8 @@ PY_EXT = ".py"  # a module file: a dotted module name maps to `<path>.py`
 INIT_FILE = "__init__.py"  # a package: a dotted module name maps to `<path>/__init__.py`
 PATH_SEP = "/"
 MODULE_SEP = "."
+KNOWN_RED_FAILED = re.compile(KNOWN_RED_FAILED_RE, re.MULTILINE)  # group 1 = a failed test id of the runner's summary
+TEST_ID_SEP = "::"  # a pytest test id: `<file>::<name>`; the file part is the path checked at HEAD
 
 
 def sync_cmd_of(repo) -> str | None:
@@ -114,21 +119,55 @@ def setup_problem(tid, cmd, output, predicted, wt=None) -> str:
     return ""
 
 
-def judge(tid, cmd, code, output, predicted=(), wt=None) -> str:
-    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A Test line killed at the step time limit (TEST_TIMEOUT_EXIT) is a problem: it must be narrowed. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
+def gate_cmds_of(cfg) -> frozenset[str]:
+    """-> the commands of the configured gates (`gates`, `gates_merge`, `gates_final`) and of `job_check_cmd`, without the qrun wrapper:
+    a Test line that is one of them is a gate, not a test."""
+    cmds = [g["cmd"] for g in (*gates_of(cfg), *merge_gates_of(cfg), *final_gates_of(cfg))]
+    cmds.append(cfg.get(JOB_CHECK_CMD_KEY) or "")
+    return frozenset(strip_qrun_prefix(c.strip()) for c in cmds if c and c.strip())
+
+
+def _names_id(test_id, text) -> bool:
+    """-> True when TEST_ID occurs in TEXT as a whole id: not as the prefix of a longer name (`test_a` in `test_abc`) nor inside a longer path."""
+    return re.search(r"(?<![\w./])" + re.escape(test_id) + r"(?!\w)", text) is not None
+
+
+def red_base_problem(tid, cmd, output, done, wt, gate_cmds=frozenset()) -> str:
+    """-> problem string or '' for a failed Test line CMD run on the base WT (HEAD). Refused: CMD is one of GATE_CMDS (a gate
+    that is red on the base is not a test of the task), or the output names a failed test id whose file exists in WT and that the
+    task's DONE text does not name (a test red on the base before the task starts). Any other failing line is accepted."""
+    if strip_qrun_prefix(cmd.strip()) in gate_cmds:
+        return f"{tid}: Test `{cmd}` is a configured gate and exits non-zero on the base: fix the base first, or give the task its own test line"
+    red = [i for i in KNOWN_RED_FAILED.findall(output) if wt and os.path.isfile(os.path.join(wt, i.split(TEST_ID_SEP, 1)[0])) and not _names_id(i, done)]
+    if red:
+        return (
+            f"{tid}: Test `{cmd}` fails on the base in {', '.join(red)}: the test file exists at HEAD; "
+            "fix the base first, or name the test id in a Done line of the task"
+        )
+    return ""
+
+
+def judge(tid, cmd, code, output, predicted=(), wt=None, done="", gate_cmds=frozenset()) -> str:
+    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A failed run that is a red base (red_base_problem: a configured gate, or a test id of an existing file that DONE does not name) is a problem. A Test line killed at the step time limit (TEST_TIMEOUT_EXIT) is a problem: it must be narrowed. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
     if code == TESTRUN_MISSING_RUNNER_EXIT:
         return ""
     if code == TEST_TIMEOUT_EXIT:
         limit = f" ({m[1]} s)" if (m := TIMED_OUT_RE.search(output)) else ""
         return f"{tid}: Test `{cmd}` exceeds the step time limit{limit}: narrow it to the task's own test file(s)"
     if code == NO_MATCH_EXIT or "no test files match" in output:
-        if creates_tests(cmd, predicted, wt):
-            return ""
-        return f"{tid}: Test `{cmd}` matched no test (exit {code}): fix the path or the test name"
-    first = cmd.split()[0] if cmd.split() else ""
-    if code in BAD_COMMAND_EXITS or "command not found" in output or ("No such file" in output and first and first in output):
+        return "" if creates_tests(cmd, predicted, wt) else f"{tid}: Test `{cmd}` matched no test (exit {code}): fix the path or the test name"
+    if _cannot_run(cmd, code, output):
         return f"{tid}: Test `{cmd}` cannot run (exit {code}): {output.strip()[-200:]}"
-    return setup_problem(tid, cmd, output, predicted, wt) if code else ""
+    if not code:
+        return ""
+    return red_base_problem(tid, cmd, output, done, wt, gate_cmds) or setup_problem(tid, cmd, output, predicted, wt)
+
+
+def _cannot_run(cmd, code, output) -> bool:
+    """-> True when the failed Test line CMD never started: its program is not executable (BAD_COMMAND_EXITS), not found in the
+    shell, or its path is missing in OUTPUT."""
+    first = cmd.split()[0] if cmd.split() else ""
+    return code in BAD_COMMAND_EXITS or "command not found" in output or ("No such file" in output and bool(first) and first in output)
 
 
 def _jobs_of(ents, texts) -> list[tuple[str, str]]:
@@ -160,6 +199,8 @@ def testrun_stage(d, repo, runner=run_timed, sync_cmd=None) -> tuple[int, list[s
         return 0, []
     own = {tid: paths_in(text) for tid, text in texts.items()}
     predicted = {tid: predicted_with_deps(ents, tid, own) for tid, _ in jobs}
+    done = {tid: "\n".join(task_text.done_block(text)) for tid, text in texts.items()}
+    gates = gate_cmds_of(project(repo))
     probs = []
     with tempfile.TemporaryDirectory(prefix=PLAN_TESTRUN_TMP_PREFIX) as tmp:
         wt = os.path.join(tmp, "wt")
@@ -174,7 +215,7 @@ def testrun_stage(d, repo, runner=run_timed, sync_cmd=None) -> tuple[int, list[s
                 code, out, synced = _run_line(runner, wt, cmd, env, sync_cmd, synced)  # the sync runs once per stage
                 if code == TESTRUN_MISSING_RUNNER_EXIT:
                     print(f"setup: {tid} Test `{cmd}` exit {code}: its runner is missing in a fresh checkout (not a plan error)", file=sys.stderr, flush=True)
-                elif msg := judge(tid, cmd, code, out, predicted[tid], wt):
+                elif msg := judge(tid, cmd, code, out, predicted[tid], wt, done[tid], gates):
                     probs.append(msg)
                 print(f"testrun: {i}/{len(jobs)} {tid} {time.monotonic() - t0:.1f} s", file=sys.stderr, flush=True)
         finally:

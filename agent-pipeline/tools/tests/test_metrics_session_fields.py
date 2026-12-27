@@ -39,7 +39,7 @@ class SessionFieldsTest(unittest.TestCase):
 
     def test_old_usage_dict_gives_unchanged_row(self):
         rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage())
-        self.assertEqual(set(rec), {"ev", "ts", "stage", "wave", "id", "task", "agent", "model", "provider", *SUMS, "sid", "verdict", "error"})
+        self.assertEqual(set(rec), {"ev", "ts", "stage", "id", "task", "agent", "model", "provider", *SUMS, "sid", "verdict", "error"})
 
     def test_lp_and_search_calls_are_counted_from_search(self):
         search = {"local:find": 2, "local:nav-def": 1, "grep": 4, "glob": 3}

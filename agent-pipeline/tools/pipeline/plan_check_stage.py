@@ -87,7 +87,6 @@ from .plan_gatemode import check_gate_modes
 from .plan_hook_site import check_hook_site
 from .plan_hub_chain import hub_chain_warnings
 from .plan_kinds import check_kinds
-from .plan_late_wave import late_wave_problems
 from .plan_lint import shared_file_errors, test_env_errors, ux_vars_errors
 from .plan_marker_select import check_empty_marker
 from .plan_needs import check_needs
@@ -141,8 +140,7 @@ from .plan_testroot import check_front_config, check_vitest_root
 from .plan_testwrap import check_test_wrap
 from .plan_toolblock import check_toolblock
 from .plan_toolcmd import check_toolcmd
-from .plan_wave_chain import orphan_problems, wave_chain_problems
-from .plan_wave_share import wave_share_problems
+from .plan_wave_chain import cycle_problems, orphan_problems
 from .plan_wiring import check_wiring
 from .tasks import parse_tasks
 from .util import read_text
@@ -234,11 +232,8 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + test_env_errors(d, e["id"], repo)
     )
     for dep in e["depends"]:
-        dw = next((x["wave"] for x in ents if x["id"] == dep), None)
-        if dw is None:
+        if not any(x["id"] == dep for x in ents):
             probs.append(f"{e['id']}: depends on missing {dep}")
-        elif dw >= e["wave"]:
-            probs.append(f"{e['id']}: depends on {dep} (wave {dw}) but runs in wave {e['wave']} (cycle or bad order)")
     return probs
 
 
@@ -271,9 +266,6 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     rows = parse_tasks(tasks_path(d))
     parsed = {t["id"]: t for t in rows}
     ids = {e["id"] for e in ents}
-    for e in ents:
-        if parsed.get(e["id"], {}).get("wave") != e["wave"]:
-            probs.append(f"{e['id']}: Graph wave does not match wave W{e['wave']}")
     for t in parsed:
         if t not in ids:
             probs.append(f"{t}: TASKS.md entry not in plan.py format")
@@ -287,7 +279,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += stress_problems(d, ents)
     probs += report_claim_problems(d, ents)
     probs += done_contract_problems(d, ents, repo)
-    probs += wave_share_problems(d, ents) + delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
+    probs += delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
     probs += _test_syntax_problems(d, ents)
     probs += feat_title_problems(d, read_text(tasks_path(d)))
     probs += shape_pin_warnings(d, ents, workspace(d))
@@ -296,10 +288,8 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += reply_stubs_problems(d, ents, repo, tracked)
     return len(ents), probs + overlap_problems(d, ents) + carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + wave_chain_problems(d, ents) + orphan_problems(
+    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + cycle_problems(ents) + orphan_problems(d, ents) + shared_file_errors(
+        listings(d, ents)
+    ) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(
         d, ents
-    ) + shared_file_errors(listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(
-        d, ents
-    ) + check_wiring(d, ents) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(
-        d, ents
-    )
+    ) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)

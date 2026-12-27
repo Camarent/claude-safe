@@ -91,32 +91,34 @@ class WaveConflictShared(unittest.TestCase):
     def write(self, n, paths):
         with open(os.path.join(self.d, f"task-{n}.md"), "w", encoding="utf-8") as f:
             f.write(f"# T{n}\nPredicted paths: {paths}\n")
-        return {"id": f"task-{n}", "wave": 1}
+        return {"id": f"task-{n}", "wave": 1, "depends": []}
 
     def insert(self, new_paths, old_paths):
+        """-> the depends the new task gets from its paths (plan_insert.link_new): an overlapping task gets an edge, nothing is refused."""
         ents = [self.write(1, old_paths)]
         old = {e["id"]: plan_files.task_path_modes(self.d, e["id"]) for e in ents}
-        plan_insert._check_overlap(ents, {"id": "task-9", "wave": 1}, plan_files.csv(new_paths), old)
+        new = {"id": "task-9", "depends": []}
+        plan_insert.link_new(ents, new, plan_insert.path_modes_of(plan_files.csv(new_paths)), old)
+        return new
 
     def test_insert_accepts_what_plan_check_accepts(self):
         self.insert("data/k.jsonl (rows)", "data/k.jsonl (rows)")
         ents = [self.write(1, "data/k.jsonl (rows)"), self.write(2, "data/k.jsonl (rows)")]
         self.assertEqual(plan_check_publish.overlap_problems(self.d, ents), [])
 
-    def test_insert_refuses_what_plan_check_refuses(self):
+    def test_insert_links_what_plan_check_would_refuse(self):
         for new, old in [
             ("data/k.jsonl (mass)", "data/k.jsonl (rows)"),
             ("data/k.jsonl", "data/k.jsonl (rows)"),
             ("data/k.json (rows)", "data/k.json (rows)"),
             ("a/x.py", "a/x.py"),
         ]:
-            with self.subTest(new=new, old=old), self.assertRaises(plan_files.PlanError):
-                self.insert(new, old)
+            with self.subTest(new=new, old=old):
+                self.assertEqual(self.insert(new, old)["depends"], ["task-1"])
 
-    def test_other_wave_is_free(self):
-        ents = [self.write(1, "a/x.py")]
-        ents[0]["wave"] = 2
-        self.assertIsNone(plan_insert._check_overlap(ents, {"id": "task-9", "wave": 1}, ["a/x.py"], {"task-1": plan_files.task_path_modes(self.d, "task-1")}))
+    def test_disjoint_paths_get_no_edge(self):
+        self.write(1, "a/x.py")
+        self.assertEqual(self.insert("b/y.py", "a/x.py")["depends"], [])
 
 
 class OverlapReadsOnce(unittest.TestCase):
@@ -132,7 +134,10 @@ class OverlapReadsOnce(unittest.TestCase):
             probs = plan_check_publish.overlap_problems(d, ents)
         self.assertEqual(read.call_count, len(ents))
         ids = [e["id"] for e in ents]
-        self.assertEqual([p.split(" share")[0] for p in probs], [f"{ids[0]} and {ids[2]}", f"{ids[1]} and {ids[4]}"])
+        self.assertEqual(
+            [p.split(" share")[0] for p in probs],
+            [f"{ids[0]} and {ids[2]}", f"{ids[0]} and {ids[3]}", f"{ids[1]} and {ids[4]}", f"{ids[2]} and {ids[3]}"],
+        )  # no depends: every conflicting pair in order, whatever the waves
 
 
 if __name__ == "__main__":

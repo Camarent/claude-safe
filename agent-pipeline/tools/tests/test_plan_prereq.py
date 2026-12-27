@@ -24,14 +24,14 @@ class UnlistedPrereq(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()
         self.ents = [
-            {"id": tid(1), "wave": 1, "depends": []},
-            {"id": tid(2), "wave": 2, "depends": [tid(1)]},
-            {"id": tid(3), "wave": 2, "depends": []},
-            {"id": tid(4), "wave": 3, "depends": [tid(2)]},
+            {"id": tid(1), "depends": []},
+            {"id": tid(2), "depends": [tid(1)]},
+            {"id": tid(3), "depends": []},
+            {"id": tid(4), "depends": [tid(2)]},
         ]
 
     def lint(self, n, text):
-        Path(self.d, tid(n) + ".md").write_text(f"# {tid(n)}: title\nWave: W1\n{text}\n", encoding="utf-8")
+        Path(self.d, tid(n) + ".md").write_text(f"# {tid(n)}: title\n{text}\n", encoding="utf-8")
         return plan_rules_gates.check_unlisted_prereq(self.d, next(e for e in self.ents if e["id"] == tid(n)), self.ents)
 
     def test_a_same_wave_task_named_in_the_brief_without_a_dependency_is_flagged(self):
@@ -41,8 +41,8 @@ class UnlistedPrereq(unittest.TestCase):
         self.assertIn("--depends 3", got[0])
         self.assertEqual(plan_check.errors_of(got), [])  # a warning, never an error
 
-    def test_an_earlier_wave_task_a_dependency_and_a_transitive_one_are_fine(self):
-        text_a = f"Builds on {tid(1)} (earlier wave)."
+    def test_a_dependency_and_a_transitive_one_are_fine(self):
+        text_a = f"Builds on {tid(1)}."
         text_b = f"Uses the result of {tid(2)} and, through it, {tid(1)}."
         self.assertEqual(self.lint(2, text_a), [])
         self.assertEqual(self.lint(4, text_b), [])
@@ -69,9 +69,8 @@ class EditTaskDepends(unittest.TestCase):
         subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)
         Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", "no-merge no-test no-audit no-retro no-index no-push no-clean")
-        # task-3 shares a/x.py with task-1, so its earliest wave is 2 and the setUp layout is valid (no late-wave)
-        for n, wave, paths in ((1, 1, "a/x.py"), (2, 2, "b/y.py"), (3, 2, "a/x.py")):
-            self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "echo ok", "--done", "ok", "--wave", str(wave))
+        for n, paths in ((1, "a/x.py"), (2, "b/y.py"), (3, "c/z.py")):
+            self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "echo ok", "--done", "ok")
 
     def p(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -90,22 +89,16 @@ class EditTaskDepends(unittest.TestCase):
         self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "1")[0], 0)  # again: nothing doubled
         self.assertEqual(self.depends()[tid(2)], [tid(1)])
 
-    def test_a_same_wave_dependency_moves_the_task_and_its_dependents_to_a_later_wave(self):
+    def test_a_dependency_adds_the_edge_and_the_stage_still_checks(self):
         stage = os.path.join(self.d, ".work", "s")
-        # task-1 and task-3 share a/x.py in different waves with no depends: the wave-chain check reports it
-        before = plan_check.errors_of(plan_check_stage.check_stage(stage)[1])
-        self.assertTrue(any(e.startswith("wave-chain:") for e in before), before)
-        rc, err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "3")  # task-3 sits in the same wave 2
+        rc, err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "3")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.depends()[tid(2)], [tid(3)])
-        waves = {e["id"]: e["wave"] for e in plan_files.read_entries(stage)}
-        self.assertEqual((waves[tid(3)], waves[tid(2)]), (2, 3))
-        self.assertIn("Wave: W3", Path(self.d, ".work", "s", tid(2) + ".md").read_text(encoding="utf-8"))
-        rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1")  # the chain that clears the wave-chain error
+        rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1")
         self.assertEqual(rc, 0, err)
         self.assertEqual(plan_check.errors_of(plan_check_stage.check_stage(stage)[1]), [])
 
-    def test_refuses_a_cycle_an_unknown_and_itself_and_a_started_task_that_would_have_to_move(self):
+    def test_refuses_an_unknown_itself_and_a_cycle_and_accepts_a_started_edge(self):
         for dep in ("99", "2"):
             rc, err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", dep)
             self.assertEqual(rc, 2, (dep, err))
@@ -114,9 +107,11 @@ class EditTaskDepends(unittest.TestCase):
         self.assertEqual(rc, 2, err)
         self.assertEqual(self.depends()[tid(1)], [])
         Path(self.d, ".work", "s", "orch.jsonl").write_text(json.dumps({"ev": "dispatch", "task": tid(3), "id": "a1"}) + "\n", encoding="utf-8")
-        rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "2")  # task-3 started and would have to wait for task-2's wave
-        self.assertEqual(rc, 2, err)
-        self.assertEqual(self.depends()[tid(3)], [])
+        rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "2")  # task-3 started: the edge is added, no wave moves
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.depends()[tid(3)], [tid(2)])
+        self.assertIn("its next retry is held", self.out)
+        self.assertNotIn("moved from wave", self.out)
 
     def test_the_output_says_what_changed_and_notes_the_dependency_mode(self):
         self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "1")

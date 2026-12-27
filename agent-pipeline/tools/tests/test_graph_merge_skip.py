@@ -136,7 +136,7 @@ class WaveClosedByRemerge(Base):
         for sid, verdict in (("merge-w1-g1", "FAIL"), ("merge-w1-p1", "DONE"), ("merge-w1-late", "DONE")):
             with self.subTest(sid):
                 evs = done("merge-w1", "a1", "script", "FAIL") + done(sid, "a2", "script", verdict)
-                self.assertFalse(graph_merge_steps.ladder_done(evs, 1))
+                self.assertFalse(graph_merge_steps.ladder_done(evs, "w1"))
 
 
 class AlreadyMerged(Base):

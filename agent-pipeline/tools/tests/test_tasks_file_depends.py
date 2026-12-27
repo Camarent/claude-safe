@@ -44,7 +44,7 @@ class TaskFileDepends(unittest.TestCase):
         )
         t = parse_tasks(md)
         self.assertEqual({x["id"]: x.get("depends", []) for x in t}[f"{TASK_4}"], [f"{TASK_3}"])
-        self.assertIn("later wave", depends_problem(t) or "")
+        self.assertIsNone(depends_problem(t))  # the wave label is not checked: only unknown ids, self and cycles are problems
 
     def test_same_ids_on_both_sides_give_no_duplicates(self):
         md = stage(

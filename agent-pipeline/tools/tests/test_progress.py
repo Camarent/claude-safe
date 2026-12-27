@@ -18,6 +18,24 @@ from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
+def _run_steps(c, wave, steps):
+    """One run of cli_wave.run_loop with driver.run_slots standing in: it asks once for the wave, admits the batch (that is where the status line prints), runs `steps(c)` (the steps' writes), and the run ends done."""
+
+    def run_slots(ctx, ask, admit):  # the limits are not under test here
+        r = ask()
+        for d in r.get("dispatches", []):
+            admit(d)
+        steps(ctx)
+        return {"action": "done", "message": ""}
+
+    a = SimpleNamespace(stage="F/phases/02-b", dir=c.dir, max_budget_usd=None, max_dispatches=100, max_sessions=1000)
+    with (
+        mock.patch.object(cli_wave.driver, "run_slots", side_effect=run_slots),
+        mock.patch.object(cli_wave.driver, "orch_inproc", return_value={"action": "dispatch", "dispatches": wave}),
+    ):
+        return cli_wave.run_loop(a, c)
+
+
 class StatusLine(unittest.TestCase):
     def test_wave_task_counts_agents_and_phase_position(self):
         d = tracked_mkdtemp()
@@ -48,7 +66,7 @@ class StatusLine(unittest.TestCase):
         c.disp = 7
         c.cost = 0.4
         line = progress.status_line(c, [{"id": "a2", "agent": "dev"}, {"id": "a3", "agent": "dev"}])
-        self.assertEqual(line, "[p2/3 02-b] wave 2/2 · tasks 1/5 done · dev×2 · planned 7 Sonnet/Opus calls · $0.40 · feature $0.00 (fixer $0.00, 0%)")
+        self.assertEqual(line, "[p2/3 02-b] task-3, task-4 · tasks 1/5 done · dev×2 · planned 7 Sonnet/Opus calls · $0.40 · feature $0.00 (fixer $0.00, 0%)")
         self.assertIn("final-test", progress.status_line(c, [{"id": "a4", "agent": "script"}]))  # a stage-end step shows its id
         plain = os.path.join(d, ".work", "plain")
         os.makedirs(plain)
@@ -147,17 +165,17 @@ class RunWaveEvents(unittest.TestCase):
             f.write(json.dumps({"ev": "dispatch", "id": "old1", "task": "task-0", "role": "dev"}) + "\n")
         c = Ctx(SimpleNamespace(stage="F/phases/02-b", dir=d))
 
-        def fake_do_wave(ctx, ds):
+        def fake_run_wave_steps(ctx):
             with open(ctx.log, "a") as f:
                 f.write(json.dumps({"ev": "dispatch", "id": "a2", "task": "u7", "role": "dev"}) + "\n")
                 f.write(json.dumps({"ev": "report", "id": "a2", "task": "u7", "role": "reviewer", "verdict": "PASS"}) + "\n")
 
         out = io.StringIO()
-        with mock.patch.object(cli_wave.driver, "do_wave", side_effect=fake_do_wave), redirect_stdout(out):
-            cli_wave._run_wave(c, [{"id": "a2", "agent": "dev"}])
+        with redirect_stdout(out):
+            _run_steps(c, [{"id": "a2", "agent": "dev"}], fake_run_wave_steps)
         lines = out.getvalue().splitlines()
         self.assertTrue(lines[0].startswith("[p2/3 02-b]"))  # the status line comes first
-        self.assertEqual(lines[1:], ["u7 dispatch dev", "u7 report reviewer PASS"])  # only this wave's events, not task-0
+        self.assertEqual(lines[1:3], ["u7 dispatch dev", "u7 report reviewer PASS"])  # only this wave's events, not task-0
 
     def _stage_ctx(self, d):
         feat = os.path.join(d, ".work", "F")
@@ -173,7 +191,7 @@ class RunWaveEvents(unittest.TestCase):
         open(os.path.join(stage, "orch.jsonl"), "w").close()
         return Ctx(SimpleNamespace(stage="F/phases/02-b", dir=d))
 
-    def test_event_prints_while_do_wave_still_runs_and_each_line_once(self):
+    def test_event_prints_while_the_wave_steps_still_run_and_each_line_once(self):
         c = self._stage_ctx(tracked_mkdtemp())
 
         class _WatchedOut(io.StringIO):  # sets `printed` the moment the first event line is written
@@ -191,7 +209,7 @@ class RunWaveEvents(unittest.TestCase):
         seen_before_return = []
         printed_in_time = []
 
-        def fake_do_wave(ctx, ds):
+        def fake_run_wave_steps(ctx):
             with open(ctx.log, "a") as f:
                 f.write(json.dumps({"ev": "dispatch", "id": "a1", "task": "u7", "role": "dev"}) + "\n")
             printed_in_time.append(out.printed.wait(5))  # the poll thread prints the first line before this wave returns; 5 s only guards a hang
@@ -201,26 +219,25 @@ class RunWaveEvents(unittest.TestCase):
 
         with (
             mock.patch.object(cli_wave_status, "FOLLOW_INTERVAL_S", 0.001),
-            mock.patch.object(cli_wave.driver, "do_wave", side_effect=fake_do_wave),
             redirect_stdout(out),
         ):
-            cli_wave._run_wave(c, [{"id": "a1", "agent": "dev"}])
+            _run_steps(c, [{"id": "a1", "agent": "dev"}], fake_run_wave_steps)
         self.assertTrue(printed_in_time[0])
         self.assertIn("u7 dispatch dev", seen_before_return[0])
-        self.assertEqual(out.getvalue().splitlines()[1:], ["u7 dispatch dev", "u7 report reviewer PASS"])  # each line printed exactly once
+        self.assertEqual(out.getvalue().splitlines()[1:3], ["u7 dispatch dev", "u7 report reviewer PASS"])  # each line printed exactly once
 
-    def test_live_poll_thread_ends_and_prints_remaining_when_do_wave_raises(self):
+    def test_live_poll_thread_ends_and_prints_remaining_when_a_wave_step_raises(self):
         c = self._stage_ctx(tracked_mkdtemp())
         out = io.StringIO()
         threads_before = threading.active_count()
 
-        def failing_do_wave(ctx, ds):
+        def failing_run_wave_steps(ctx):
             with open(ctx.log, "a") as f:
                 f.write(json.dumps({"ev": "dispatch", "id": "a1", "task": "u7", "role": "dev"}) + "\n")
             raise RuntimeError("wave broke")
 
-        with mock.patch.object(cli_wave.driver, "do_wave", side_effect=failing_do_wave), redirect_stdout(out), self.assertRaises(RuntimeError):
-            cli_wave._run_wave(c, [{"id": "a1", "agent": "dev"}])
+        with redirect_stdout(out), self.assertRaises(RuntimeError):
+            _run_steps(c, [{"id": "a1", "agent": "dev"}], failing_run_wave_steps)
         self.assertEqual(threading.active_count(), threads_before)  # the poll thread is joined
         self.assertIn("u7 dispatch dev", out.getvalue())  # the event appended before the raise still prints
 

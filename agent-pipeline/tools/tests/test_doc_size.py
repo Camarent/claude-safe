@@ -16,7 +16,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 REPO = repo_root(__file__)
 DOC_MAX_BYTES = 30000
 PIPELINE_DOC = Path("docs", "modules", "pipeline.md")
-PIPELINE_HEADINGS = ["# pipeline", "## Split tool modules"]
+PIPELINE_HEADINGS = ["# pipeline", "## Plan forms", "## Split tool modules"]
 EDITED_TEXT = [
     "agent-pipeline/ORCHESTRATOR.md",
     "agent-pipeline/practices/providers.md",

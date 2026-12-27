@@ -12,7 +12,7 @@ from .configuration import (
     STALE_RERUN_MAX,
     UNREPORTED_RERUN_NOTE,
 )
-from .util import append_event, read_jsonl, unreported
+from .util import append_event, clear_live_dispatch_ids, read_jsonl, unreported
 
 
 def _stale_reruns(evs, task, role):
@@ -44,6 +44,7 @@ def _kill_stale_sessions(w):
 def recover_unreported(c) -> int:
     """A dispatch with no report and no later retry/skip/dispatch of its task means the driver died while it ran: give it an automatic re-run (per task and role, up to STALE_RERUN_MAX) instead of asking the lead. Live sessions of the dead driver are killed first. -> number re-run."""
     evs = read_jsonl(c.log)
+    clear_live_dispatch_ids(c.w)  # the dead driver's wave is gone: nothing is in flight, even when no dispatch is open
     open_ids = set(unreported(evs))
     if not open_ids:
         return 0
@@ -63,6 +64,7 @@ def recover_unreported(c) -> int:
                 "stale": True,
                 "id": e["id"],
                 "note": UNREPORTED_RERUN_NOTE,
+                **({"tasks": e["tasks"]} if "tasks" in e else {}),  # a merge batch re-runs with the members it covers
                 **RERUN_FROM.get(e.get("role"), {}),
             },
         )

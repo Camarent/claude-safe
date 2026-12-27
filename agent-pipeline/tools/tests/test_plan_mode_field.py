@@ -98,7 +98,7 @@ class ModeField(unittest.TestCase):
         args = type("A", (), {"pattern": "", "affected": "", "test": "t", "done": "ok", "turns": 25})()
         self.assertEqual(
             plan_derive.render_task(entry, args, ["b/y.py"]),
-            f"# task-1: Do it\nUI: no\nWave: W1\n\nPredicted paths: b/y.py\nPattern: b/y.py:1\n\nTest: {plan_files.with_qrun('t')}\nDone: ok\nturns <= 25\nReply in 3 lines: files changed, test result, ESCALATE.\n",
+            f"# task-1: Do it\nUI: no\n\nPredicted paths: b/y.py\nPattern: b/y.py:1\n\nTest: {plan_files.with_qrun('t')}\nDone: ok\nturns <= 25\nReply in 3 lines: files changed, test result, ESCALATE.\n",
         )
 
 

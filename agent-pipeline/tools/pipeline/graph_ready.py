@@ -27,7 +27,7 @@ def startable(
     modes: Mapping[str, PathModes],
     limit: int,
 ) -> list[str]:
-    """Ids of the tasks that may start now, in wave then task-list order.
+    """Ids of the tasks that may start now, in task-list order (no wave sort).
 
     A task qualifies when it is neither started nor merged, every id it depends on is merged, and its path modes
     conflict with no started-and-not-merged task and no task chosen earlier in this call. At most `limit` ids
@@ -35,7 +35,7 @@ def startable(
     """
     busy = [task_id for task_id in started if task_id not in merged]
     chosen: list[str] = []
-    for task in sorted(tasks, key=lambda t: t.wave):
+    for task in tasks:
         if task.id in started or task.id in merged:
             continue
         if not all(dep in merged for dep in task.depends):

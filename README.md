@@ -218,7 +218,7 @@ squash-merged once the GitHub `ci` workflow (`.github/workflows/ci.yml`) is gree
 `ruffbase`, `nolit`, `links`, shellcheck over the runner scripts, hadolint over the Dockerfile, the node test for the
 UX shots helper, and `scripts/dev.sh cov` with the coverage upload. Its `secrets` job runs gitleaks over the full
 history, and its `privacy` job runs the personal-address blocklist. Before opening the PR run the same
-checks locally: `scripts/dev.sh gate --ext` (`check`, `dead`, `sec`, `ccn`, `ruffbase`, `nolit`), then
+checks locally: `scripts/dev.sh gate --ext` (`check`, `dead`, `sec`, `ccn`, `ruffbase`, `nolit`, `lockcheck`), then
 `scripts/dev.sh cov`. `check` also runs shellcheck and hadolint through `shlint`. `scripts/pr-gate.sh` (`cs-pr-gate`)
 adds the container suite, which CI does not run (it needs the `claude-safe:rust` image).
 

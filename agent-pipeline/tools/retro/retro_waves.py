@@ -1,13 +1,14 @@
-"""Wave and tool-use numbers for the stage retro: per-wave cost, tools-missing and the session-log readers behind them. Moved out of retro_numbers unchanged; callers import the names from this module."""
+"""Task and tool-use numbers for the stage retro: per-task cost, tools-missing and the session-log readers behind them. Moved out of retro_numbers unchanged; callers import the names from this module."""
 
 import os
 import statistics
 
 from pipeline.util import read_jsonl
 
-WAVE_MULT, WAVE_MIN = 2.0, 3  # wave-cost: a wave above this x the median wave cost, needs this many waves
-WAVE_FLOOR_USD = 0.25  # wave-cost: cheaper waves are never flagged (with `depends` a "wave" is one scheduler tick worth cents, so the ratio alone is noise)
+WAVE_MULT, WAVE_MIN = 2.0, 3  # cost signal (kind wave-cost): a task above this x the median task cost of its kind, needs this many tasks of that kind
+WAVE_FLOOR_USD = 0.25  # cost signal: cheaper tasks are never flagged (with `depends` a task is one scheduler tick worth cents, so the ratio alone is noise)
 NOTOOLS_SHARE = 0.5  # tools-missing: more than this share of sessions without tool data
+NO_TASK_GROUP = "(no task)"  # cost group of session rows that name no task (old rows, steps outside a task)
 
 
 def json_lines(path):
@@ -21,7 +22,7 @@ def _session_records(path):
 
 
 def _wave_tools(ss):
-    """-> (tools {name: [calls, est. cost]}, roles {agent: {name: calls}}, sessions without tool data, wave cost) for one wave's sessions."""
+    """-> (tools {name: [calls, est. cost]}, roles {agent: {name: calls}}, sessions without tool data, task cost) for one task's sessions."""
     tools: dict = {}
     roles: dict = {}
     notools, cost = 0, 0.0
@@ -42,18 +43,23 @@ def _wave_tools(ss):
     return tools, roles, notools, cost
 
 
+def _task_of(r):
+    """The task id of a session row, or NO_TASK_GROUP when the row names none."""
+    return r.get("task") or NO_TASK_GROUP
+
+
 def wave_breakdown(metrics_path):
-    """Per-wave lines from metrics.jsonl `session` records: sessions, cost, tool calls with share and ESTIMATED cost
+    """Per-task lines from metrics.jsonl `session` records: sessions, cost, tool calls with share and ESTIMATED cost
     (session cost split by that session's tool-call share), per-role calls. Sessions without tools count as "no tool data"."""
     if not metrics_path or not os.path.exists(metrics_path):
         return []
-    waves: dict = {}
+    tasks: dict = {}
     for r in _session_records(metrics_path):
-        waves.setdefault(r.get("wave"), []).append(r)
+        tasks.setdefault(_task_of(r), []).append(r)
     out = []
-    for w, ss in sorted(waves.items(), key=lambda kv: str(kv[0])):
+    for t, ss in sorted(tasks.items(), key=lambda kv: str(kv[0])):
         tools, roles, notools, cost = _wave_tools(ss)
-        out.append(f"-- wave {w}: {len(ss)} session(s), ${cost:.2f}, {notools} with no tool data")
+        out.append(f"-- task {t}: {len(ss)} session(s), ${cost:.2f}, {notools} with no tool data")
         total = sum(a[0] for a in tools.values())
         if total:
             out.append("   tool            calls  share  est. cost (estimated, not measured per tool)")
@@ -70,49 +76,53 @@ def _no_tool_data(r):
     return r.get("agent") != "script" and not (isinstance(t, dict) and any(isinstance(v, (int, float)) and v > 0 for v in t.values()))
 
 
-def _wave_costs(sessions):
-    """{wave: summed cost_usd} over model sessions that name a wave; script steps would drag the median to $0."""
-    waves: dict = {}
+def _task_costs(sessions):
+    """{task: summed cost_usd} over model sessions that name a task; script steps and the NO_TASK_GROUP would drag the median to $0 or mix unrelated tasks."""
+    tasks: dict = {}
     for r in sessions:
-        if r.get("agent") != "script" and r.get("wave") is not None:
-            waves[r.get("wave")] = waves.get(r.get("wave"), 0.0) + float(r.get("cost_usd") or 0)
-    return waves
+        if r.get("agent") != "script" and r.get("task"):
+            tasks[r["task"]] = tasks.get(r["task"], 0.0) + float(r.get("cost_usd") or 0)
+    return tasks
 
 
-def _wave_kinds(sessions):
-    """{wave: kind} where a wave's kind is the sorted tuple of the agents of its model sessions (script steps excluded)."""
+def _task_kinds(sessions):
+    """{task: kind} where a task's kind is the sorted tuple of the agents of its model sessions (script steps excluded)."""
     agents: dict = {}
     for r in sessions:
-        if r.get("agent") != "script" and r.get("wave") is not None:
-            agents.setdefault(r.get("wave"), set()).add(r.get("agent") or "?")
-    return {w: tuple(sorted(a)) for w, a in agents.items()}
+        if r.get("agent") != "script" and r.get("task"):
+            agents.setdefault(r["task"], set()).add(r.get("agent") or "?")
+    return {t: tuple(sorted(a)) for t, a in agents.items()}
 
 
-def _wave_cost_signals(waves, kinds):
-    """wave-cost signals for waves costing more than WAVE_MULT x the median wave of their own kind (and at least WAVE_FLOOR_USD).
-    A kind with fewer than WAVE_MIN waves gives no signal; `kinds` maps each wave to its kind (see `_wave_kinds`)."""
+def _task_cost_signals(tasks, kinds):
+    """cost signals for tasks costing more than WAVE_MULT x the median task of their own kind (and at least WAVE_FLOOR_USD).
+    A kind with fewer than WAVE_MIN tasks gives no signal; `kinds` maps each task to its kind (see `_task_kinds`)."""
     by_kind: dict = {}
-    for w, c in waves.items():
-        by_kind.setdefault(kinds.get(w, ()), {})[w] = c
+    for t, c in tasks.items():
+        by_kind.setdefault(kinds.get(t, ()), {})[t] = c
     flagged = []
     for kind, group in by_kind.items():
         if len(group) < WAVE_MIN:
             continue
         med = statistics.median(group.values())
-        flagged += [(c, w, med, kind) for w, c in group.items() if med and c > WAVE_MULT * med and c >= WAVE_FLOOR_USD]
+        flagged += [(c, t, med, kind) for t, c in group.items() if med and c > WAVE_MULT * med and c >= WAVE_FLOOR_USD]
     return [
-        ("wave-cost", f"wave {w} costs ${c:.2f}, {c / med:.1f}x the median wave (${med:.2f}) of kind {'+'.join(kind)}")
-        for c, w, med, kind in sorted(flagged, key=lambda t: -t[0])
+        ("wave-cost", f"task {t} costs ${c:.2f}, {c / med:.1f}x the median task (${med:.2f}) of kind {'+'.join(kind)}")
+        for c, t, med, kind in sorted(flagged, key=lambda x: -x[0])
     ]
 
 
 def metrics_signals(metrics_path):
-    """wave-cost and tools-missing signals from metrics.jsonl `session` records; [] when the file is missing."""
+    """cost and tools-missing signals from metrics.jsonl `session` records; [] when the file is missing."""
     if not metrics_path or not os.path.exists(metrics_path):
         return []
     sessions = _session_records(metrics_path)
     miss = sum(1 for r in sessions if _no_tool_data(r))
-    sig = _wave_cost_signals(_wave_costs(sessions), _wave_kinds(sessions))
+    sig = _task_cost_signals(_task_costs(sessions), _task_kinds(sessions))
+    untasked = [r for r in sessions if r.get("agent") != "script" and not r.get("task")]
+    if untasked:  # named, not silent: these model sessions cannot be compared per task
+        cost = sum(float(r.get("cost_usd") or 0) for r in untasked)
+        sig.append(("untasked-cost", f"{len(untasked)} model session(s), ${cost:.2f}, name no task ({NO_TASK_GROUP}): not compared in the cost signal"))
     n = sum(1 for r in sessions if r.get("agent") != "script")  # script steps run no model
     if n and miss / n > NOTOOLS_SHARE:
         sig.append(("tools-missing", f"{miss} of {n} sessions without tool data"))

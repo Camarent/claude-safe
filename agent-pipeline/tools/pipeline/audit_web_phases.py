@@ -49,10 +49,10 @@ def has_ux_block(flags, audit_md) -> bool:
 
 
 def ui_e2e_finding(a, flags, tasks) -> str | None:
-    """-> a FAIL finding when a `flags: ui` stage has no task in any wave whose Done names an end-to-end flow (E2E_DONE_RE, the helper plan_check also uses). A task with the `Audit-fix: yes` header never counts. None otherwise."""
+    """-> a FAIL finding when a `flags: ui` stage has no task whose Done names an end-to-end flow (E2E_DONE_RE, the helper plan_check also uses). A task with the `Audit-fix: yes` header never counts. None otherwise."""
     if not flags["ui"] or not tasks:
         return None
     # task files sit in .work/<stage>/, next to TASKS.md; a feature phase also counts the other phase folders
     if any(has_e2e_task(d, ents, skip_fix=True) for d, ents in _task_sets(a, tasks)):
         return None
-    return "FAIL: ui stage: no task in any wave has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
+    return "FAIL: ui stage: no task has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"

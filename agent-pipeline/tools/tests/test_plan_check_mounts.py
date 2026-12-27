@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check_feature, plan_check_stage
 from pipeline.configuration.planning import AGENT_PROMPTS_DIR
 from pipeline.plan_files import PHASE_HEAD
-from pipeline.plan_problem import ERROR, WARN, Problem
+from pipeline.plan_problem import WARN, Problem
 from tests.support.tmpdirs import tracked_mkdtemp
 
 OLD = "src/old.py"
@@ -64,7 +64,6 @@ class MountedChecksTest(unittest.TestCase):
                 "task-7": f"Predicted paths: {NEW_PROMPT}\nGoal: add the agent prompt.\nTest: cs-qrun -- pytest {WIDGET_TEST}\n",
             },
         )
-        self.assertTrue(any(p.startswith("wave-share:") and "task-1" in p and "task-2" in p for p in probs), probs)
         self.assertTrue(any(p.startswith("delete-split:") and "task-3" in p and "task-4" in p for p in probs), probs)
         self.assertTrue(any(p.startswith("shell-syntax:") and "task-5" in p for p in probs), probs)
         bare = [p for p in probs if p.startswith("bare-copy:") and "task-6" in p]
@@ -73,7 +72,7 @@ class MountedChecksTest(unittest.TestCase):
         cap = [p for p in probs if p.startswith("agent-cap:") and "task-7" in p]
         self.assertEqual(len(cap), 1, probs)
         self.assertEqual(Problem.parse(cap[0]).level, WARN)
-        self.assertEqual(Problem.parse(next(p for p in probs if p.startswith("wave-share:"))).level, ERROR)
+        self.assertFalse([p for p in probs if p.startswith("wave-share:")], probs)
 
 
 class MountedFeatureTest(unittest.TestCase):

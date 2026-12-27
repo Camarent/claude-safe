@@ -3,23 +3,21 @@
 import contextlib
 import io
 import json
-import math
 import os
 import re
-import shlex
-import subprocess
+import subprocess as subprocess  # re-export: the script-step tests patch driver.subprocess
 import sys
-import time
-from concurrent.futures import ThreadPoolExecutor
+import threading
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
+from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, gate_workers, metrics, slow_suite, util
+from . import claude, claude_proc, gate_workers, metrics, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
 from .audit_phases import audit_dir_of, save_audit_reply
 from .cli_orch_verdicts import wip_commit
 from .configuration import (
-    ACCEPTANCE_STEP,
     AUDIT_ESCALATE_SUFFIX,
     AUDITORS,
     BLOCKED,
@@ -41,6 +39,8 @@ from .configuration import (
     EV_SESSION_END,
     GATE_KIND_MUTATION,
     GUARD_LOG_FILE,
+    MAX_PARALLEL_TASKS_DEFAULT,
+    MAX_PARALLEL_TASKS_KEY,
     PGID_FILE_NAME,
     REPORT_TASK_TYPE,
     REPORTS_DIR,
@@ -48,14 +48,12 @@ from .configuration import (
     REVIEWER_ENV_GATE,
     SCRATCH_DIR,
     SCRATCH_ENV,
-    SCRIPT_OUTPUT_MAX,
     SESSION_END_EXIT_CODE,
     SESSION_END_STOPPED,
     SESSION_END_STOPPED_BY,
     SESSION_END_TURN_CAP,
     SESSION_END_WALL_CAP,
     SESSION_TIMEOUT_RESULT,
-    TOOLS_DIR,
     VERDICT_PREFIX,
     VIBE_ERROR_KEEP,
     VIBE_REFUSAL_LOG,
@@ -64,8 +62,10 @@ from .configuration import (
     project,
     test_env,
 )
+from .driver_script import SCRIPT_PREFIX as SCRIPT_PREFIX  # re-export: callers name the script step through driver
+from .driver_script import run_script, script_step_limit
+from .driver_script import script_timeout as script_timeout  # re-export, as above
 from .plan_files import task_outputs, task_type
-from .pr_checks import checks_timeout
 from .providers import route_of
 from .steps_fields import escalate_reason, task_type_field
 from .util import read_jsonl, read_text, run_py, work_path, write_text
@@ -84,15 +84,37 @@ def orch(cmd, stage, run_dir, *extra) -> dict:
         return {"action": "ask_main", "message": f"orch {cmd} gave no JSON: {lines[-1][:200]}"}
 
 
+class _CallerStream(io.TextIOBase):
+    """Stand-in for sys.stdout or sys.stderr during an in-process orch call. The calling thread's writes go to buf; every other
+    thread's writes (a step thread's progress or heartbeat line, a live-events line) go to real, so they reach the process stream."""
+
+    def __init__(self, real, buf):
+        super().__init__()
+        self.real = real
+        self.buf = buf
+        self.owner = threading.get_ident()
+
+    def _target(self):
+        return self.buf if threading.get_ident() == self.owner else self.real
+
+    def write(self, s) -> int:
+        return self._target().write(s)
+
+    def flush(self) -> None:
+        self._target().flush()
+
+
 def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
-    """Same result as `orch`, but calls cli_orch.main in this process (no 100 ms interpreter start per call). Used by the dry run, which makes dozens of calls."""
+    """Same result as `orch`, in this process (no 100 ms interpreter start per call); `next` returns its decision as a value. Used by the dry run.
+    The output of the call itself is captured; the lines other threads print meanwhile reach the real stdout / stderr."""
     from . import cli_orch
 
     out, err = io.StringIO(), io.StringIO()
-    code = 0
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    real_out, real_err = sys.stdout, sys.stderr  # captured at call start, before the redirect
+    code, value = 0, None
+    with contextlib.redirect_stdout(_CallerStream(real_out, out)), contextlib.redirect_stderr(_CallerStream(real_err, err)):
         try:
-            cli_orch.main([cmd, "--stage", stage, "--dir", run_dir, *extra])
+            value = cli_orch.main([cmd, "--stage", stage, "--dir", run_dir, *extra])
         except SystemExit as e:
             code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
             if isinstance(e.code, str):
@@ -100,127 +122,12 @@ def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
         except Exception as e:  # noqa: BLE001  # KEEP: the subprocess `orch` answered ask_main on any failure; keep that contract
             code = 1
             print(repr(e), file=err)
+    if cmd == "next" and not code and isinstance(value, dict):
+        return value
     lines = [line for line in out.getvalue().splitlines() if line.strip()]
     if code or not lines:
         return {"action": "ask_main", "message": f"orch {cmd} failed: {(err.getvalue() or out.getvalue()).strip()[-200:]}"}
     return json.loads(lines[-1])
-
-
-SCRIPT_PREFIX = f"python3 -I {TOOLS_DIR}/"
-SCRIPT_ELIDED = "...\n"  # marks the part of a script step's output cut from the middle (_report_text)
-
-
-def script_timeout() -> float:
-    """Seconds one script step may run: env ORCH_SCRIPT_TIMEOUT, else SCRIPT_TIMEOUT_S."""
-    return util.script_timeout()
-
-
-def script_step_limit(cfg) -> float:
-    """Driver limit of one script step: the script limit plus the PR checks wait, so a PR step reports pending checks before the driver kills it."""
-    return script_timeout() + checks_timeout(cfg)
-
-
-def _say(line: str) -> None:
-    """One progress line of a script step, on stderr: stdout is the orch JSON channel (orch_inproc parses its last line)."""
-    sys.stderr.write(f"{line}\n")
-    sys.stderr.flush()
-
-
-def _wait(p, limit: float, cmd: str) -> tuple:
-    """p.communicate() up to limit seconds, with a heartbeat line every HEARTBEAT_S tool setting seconds. Raises TimeoutExpired at the limit, as communicate does."""
-    beat = float(util.tool_setting("HEARTBEAT_S"))
-    waited = 0.0  # seconds of the limit the waits so far used: each wait that times out used its full chunk
-    while True:
-        chunk = min(beat, limit - waited)
-        try:
-            return p.communicate(timeout=chunk)
-        except subprocess.TimeoutExpired:
-            waited += chunk
-            if waited >= limit:
-                raise
-            _say(f"script heartbeat: {waited:.0f}s of {limit:.0f}s, still running: {cmd[:80]}")
-
-
-def run_script(cmd, cwd, timeout=None, step=None, stage_dir=None, env_extra=None) -> dict:
-    """A no-model step: only commands under tools/ run. timeout: this step's own limit (None = script_timeout()). step: the driver step id; a timed-out ACCEPTANCE_STEP is BLOCKED `timed out, not verified` and gets a slow-suite row in STAGE_DIR, any other timeout is FAIL. env_extra: env names set for the command over the process env (they replace an inherited value). -> session dict with the output as result. Prints a start line, heartbeat lines while it runs, and a result line (verdict, seconds) to stderr."""
-    limit = timeout or script_timeout()
-    t0 = time.time()
-    _say(f"script start: step {step or '-'} at {time.strftime('%H:%M:%S')}, timeout {limit:.0f}s: {cmd[:80]}")
-    res = _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra)
-    verdict = res.get("result", "").split("\n", 1)[0].removeprefix(VERDICT_PREFIX).strip()
-    _say(f"script result: {verdict or 'none'} in {time.time() - t0:.0f}s: {cmd[:80]}")
-    return res
-
-
-def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
-    """The step itself: the command runs in its own session, the limit kills it. -> session dict (see run_script)."""
-    if not cmd.startswith(SCRIPT_PREFIX):
-        return dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: refused script {cmd[:80]}")
-    if not math.isfinite(limit):  # inf or NaN never reaches the wait: it would heartbeat forever with no limit
-        return dict(claude.usage({}), seconds=0, error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: script could not run: non-finite limit {limit}")
-    try:
-        p = claude.track(
-            subprocess.Popen(
-                shlex.split(cmd),
-                cwd=cwd,
-                env={**os.environ, **(env_extra or {})},
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                start_new_session=True,
-            )
-        )  # own group: a timeout kills servers and builds the script started too
-        try:
-            stdout, stderr = _wait(p, limit, cmd)
-        except BaseException:  # timeout, Ctrl-C: the script lives in its own session and would outlive the driver
-            claude.kill_group(p)
-            p.communicate()
-            raise
-        finally:
-            claude.untrack(p)
-        r = subprocess.CompletedProcess(p.args, p.returncode, stdout, stderr)
-    except subprocess.TimeoutExpired:
-        seconds = time.time() - t0
-        if step == ACCEPTANCE_STEP:  # slow-suite incident: BLOCKED, not FAIL; the retro row says which limit was hit
-            slow_suite.record(stage_dir, os.path.basename(os.path.abspath(cwd)), step, seconds, limit)
-            return dict(
-                claude.usage({}),
-                seconds=round(seconds),
-                error=True,
-                result=f"{VERDICT_PREFIX}{BLOCKED}\nwave: {slow_suite.REASON}: {limit:.0f}s limit: {cmd[:80]}",
-            )
-        return dict(
-            claude.usage({}),
-            seconds=round(seconds),
-            error=True,
-            result=f"{VERDICT_PREFIX}FAIL\nwave: script timed out after {limit:.0f}s: {cmd[:80]}",
-        )
-    except (OSError, ValueError, OverflowError) as e:  # unparsable command, missing cwd or binary, a non-finite limit: an error result, the driver goes on
-        return dict(claude.usage({}), seconds=round(time.time() - t0), error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: script could not run: {e}")
-    out = _report_text(r.stdout, r.stderr)
-    return dict(claude.usage({}), seconds=round(time.time() - t0), error=bool(r.returncode), result=out)
-
-
-def _report_text(stdout: str, stderr: str) -> str:
-    """-> the report of a script step: stdout then stderr, at most SCRIPT_OUTPUT_MAX chars. The VERDICT first line and the stdout text (its tail: the BLOCKED reason) are kept first; the stderr progress lines fill what is left, so a long poll never pushes the reason out."""
-    out = stdout + stderr
-    if len(out) <= SCRIPT_OUTPUT_MAX:
-        return out
-    first, _, after = stdout.partition("\n")
-    if first.startswith(VERDICT_PREFIX):
-        head, rest = first + "\n", after
-        head = head[: max(0, SCRIPT_OUTPUT_MAX - len(SCRIPT_ELIDED))]  # a VERDICT line that is itself too long is cut
-    else:
-        head, rest = "", stdout
-    room = max(0, SCRIPT_OUTPUT_MAX - len(head) - len(SCRIPT_ELIDED))
-    if len(rest) >= room:  # the stdout text alone fills the room: its tail wins
-        return head + SCRIPT_ELIDED + _tail(rest, room)
-    return head + rest + SCRIPT_ELIDED + _tail(stderr, room - len(rest))
-
-
-def _tail(text: str, count: int) -> str:
-    """-> the last COUNT chars of TEXT; none for a count of zero or less."""
-    return text[max(0, len(text) - count) :] if count > 0 else ""
 
 
 def dispatch_task(c, d) -> str | None:
@@ -232,11 +139,6 @@ def _auditor_turns(c, d):
     """-> the `--max-turns` of an auditor session: the larger escalation cap for the Opus rerun (step id ends with the escalate suffix), else the normal cap."""
     cfg = project(c.dir)
     return cfg.get("auditor_escalate_max_turns" if (dispatch_task(c, d) or "").endswith(AUDIT_ESCALATE_SUFFIX) else "auditor_max_turns")
-
-
-def _test_worker_env(c) -> dict[str, str]:
-    """-> the test worker env of the current wave (c.test_workers, set by do_wave); a context without it, or one that has none, means no cap."""
-    return dict(getattr(c, "test_workers", None) or {})
 
 
 def scratch_env(c) -> dict[str, str]:
@@ -315,10 +217,11 @@ def output_env(c, d) -> dict[str, str]:
     return {ENV_OUTPUT_FILES: os.pathsep.join(paths)} if paths else {}
 
 
-def safe_run_one(c, d) -> tuple[dict, dict, dict]:
-    """run_one for the wave pool: an exception becomes a BLOCKED result and the report is still recorded, so one crashing dispatch does not abort the wave."""
+def safe_run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, dict]:
+    """run_one for the slot pool: an exception becomes a BLOCKED result and the report is still recorded,
+    so one crashing dispatch does not abort the other steps."""
     try:
-        return run_one(c, d)
+        return run_one(c, d, workers)
     except Exception as e:  # noqa: BLE001  # KEEP: one crashing dispatch becomes BLOCKED, never a pass; the wave goes on
         f = work_path(c.w, f"report-{d['id']}.md", create=True)
         u = dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}BLOCKED\nwave: dispatch {d.get('id', '?')} crashed: {e!r}")
@@ -380,8 +283,9 @@ def _count_fallback(c, d, role, u) -> None:
         )
 
 
-def _dev_session(c, d, f, args) -> dict:
-    """One dev session in its job worktree, with the write guard env; the route of its dispatch (route_of) picks the provider."""
+def _dev_session(c, d, f, args, workers: dict[str, str] | None = None) -> dict:
+    """One dev session in its job worktree, with the write guard env; the route of its dispatch
+    (route_of) picks the provider. `workers` is the test worker cap of its step."""
     role, tier = route_of(d)
     u = session_mod.session_of(c)(
         args,
@@ -389,7 +293,7 @@ def _dev_session(c, d, f, args) -> dict:
         done_file=f,
         env_extra={
             **scratch_env(c),
-            **_test_worker_env(c),
+            **(workers or {}),
             ENV_AGENT_KIND: d["agent"],
             ENV_REPORT_FILE: os.path.abspath(f),
             **guard_env(c, d),
@@ -403,8 +307,9 @@ def _dev_session(c, d, f, args) -> dict:
     return u
 
 
-def _review_session(c, d, f, args) -> tuple[dict, bool]:
-    """One reviewer session with mutation checks in the job worktree; the script puts it back whatever the session does. -> (usage, reset failed)."""
+def _review_session(c, d, f, args, workers: dict[str, str] | None = None) -> tuple[dict, bool]:
+    """One reviewer session with mutation checks in the job worktree; the script puts it back whatever
+    the session does. `workers` is the test worker cap of its step. -> (usage, reset failed)."""
     task = dispatch_task(c, d) or ""
     why = review_begin(c, task)
     if why:
@@ -416,7 +321,7 @@ def _review_session(c, d, f, args) -> tuple[dict, bool]:
             done_file=f,
             env_extra={
                 **scratch_env(c),
-                **_test_worker_env(c),
+                **(workers or {}),
                 **reviewer_env(c),
                 ENV_AGENT_KIND: d["agent"],
                 ENV_REVIEW_DIR: review_root(c, task),
@@ -431,11 +336,13 @@ def _review_session(c, d, f, args) -> tuple[dict, bool]:
     return u, False
 
 
-def run_one(c, d) -> tuple[dict, dict, dict]:
+def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, dict]:
+    """Run dispatch D to its report. `workers` is the test worker cap of the step (run_slots gives each start its share of the host CPUs); None means no cap."""
+    workers = workers or {}
     f = work_path(c.w, f"report-{d['id']}.md", create=True)
     reset_failed = False
     if d["agent"] == "script":
-        u = run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir)), step=dispatch_task(c, d), stage_dir=c.w, env_extra=_test_worker_env(c))
+        u = run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir)), step=dispatch_task(c, d), stage_dir=c.w, env_extra=workers)
     else:
         turns = _auditor_turns(c, d) if d["agent"] in AUDITORS else None
         dev_dirs = (
@@ -445,9 +352,9 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
             d["agent"], d["model"], d.get("effort"), d["prompt"], run_dir=c.dir, max_turns=turns, scratch=scratch_env(c)[ENV_SCRATCH_DIR], add_dirs=dev_dirs
         )
         if d["agent"] != REVIEWER:  # dev runs in its job worktree with the write guard env; the read-only roles keep the project dir
-            u = _dev_session(c, d, f, args)
+            u = _dev_session(c, d, f, args, workers)
         else:
-            u, reset_failed = _review_session(c, d, f, args)
+            u, reset_failed = _review_session(c, d, f, args, workers)
     if _driver_stopped(u):  # the driver is stopping: the session has no answer, so the report is not written
         _session_end(c, d, u)
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})  # a cut keeps the worktree's work: WIP commit on the job branch
@@ -469,15 +376,93 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
     return d, u, rep
 
 
-def do_wave(c, ds) -> None:
-    t0 = time.time()
+def _step_result(d, f) -> tuple[dict, dict, dict]:
+    """-> the result of step D whose pool future F ended: its safe_run_one result, or BLOCKED when the
+    future raised (the backstop: safe_run_one catches its own errors)."""
+    e = f.exception()
+    if e is None:
+        return f.result()
+    u = dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}BLOCKED\nwave: dispatch {d.get('id', '?')} crashed: {e!r}")
+    return d, u, {"verdict": BLOCKED}
+
+
+def _pool_size(c) -> int:
+    """-> the step pool's worker count: the task cap (MAX_PARALLEL_TASKS_KEY) plus 1, so a merge step never queues behind a full pool."""
+    return int(project(c.dir).get(MAX_PARALLEL_TASKS_KEY) or MAX_PARALLEL_TASKS_DEFAULT) + 1
+
+
+def _record_step(c, tasks: dict, out) -> None:
+    """Record one finished step: its session line, with the task type of its task file."""
+    d, u, rep = out
+    tid = tasks.get(d["id"], "")
+    tt = task_type_field(c.dir, c.stage, tid) if tid else ""
+    row = {**u, "task_type": tt} if tt else u  # the Type header of the task file; absent when the file has none
+    metrics.session_line(c, d["id"], d["agent"], d["model"], row, rep.get("verdict", ""), tid, rep.get("why", ""))
+
+
+def _mark_running(c, ds) -> None:
+    """Write the ids of the steps DS as in flight (the decision waits for them); none clears the file."""
+    ids = [d["id"] for d in ds]
+    if ids:
+        util.write_live_dispatch_ids(c.w, ids)
+    else:
+        util.clear_live_dispatch_ids(c.w)
+
+
+def _admit_batch(act, admit) -> tuple[list, str | None]:
+    """The dispatches of decision ACT that `admit` lets start, in order, and the limit message of the first refused one (None when all pass).
+    A refused dispatch ends the batch: the ones after it are not admitted."""
+    batch: list[dict] = []
+    for d in act["dispatches"]:
+        limit = admit(d)
+        if limit:
+            return batch, limit
+        batch.append(d)
+    return batch, None
+
+
+def _start_batch(c, pool, running: dict, batch) -> None:
+    """Submit the admitted BATCH to POOL and record each in RUNNING (pool future -> dispatch).
+    The first start gets the CPU share of the whole batch; later starts get the steps running when they start (gate_workers.env)."""
+    for i, d in enumerate(batch):
+        _mark_running(c, [*running.values(), d])  # in flight before its thread starts
+        share = len(running) + (len(batch) if i == 0 else 1)
+        running[pool.submit(safe_run_one, c, d, gate_workers.env(share))] = d
+
+
+def run_slots(c, ask, admit, *, pool=None, wait=futures_wait) -> dict:
+    """The slot loop, on the main thread (the stop handler installs here): ask for the next decision,
+    start its dispatches in the pool, wait for the first step to finish, record it, ask again.
+    A start gets the test worker share of the steps running when it starts, itself included (gate_workers.env);
+    the first start of a dispatch batch shares with the whole admitted batch.
+    `admit(d)` -> a 'limit: ...' message refuses a start: nothing new starts, the running steps end,
+    and {"action": "limit", "message": msg} comes back.
+    With no step running, a decision that is not a dispatch comes back as it is (done, ask_main, wait).
+    `pool` and `wait` are injectable: a test or replay runs on a virtual clock."""
     tasks = c.tasks()
-    c.test_workers = gate_workers.env(len(ds))  # the steps of this wave run at once: each one gets its share of the host CPUs
-    with claude.kill_on_signal(), ThreadPoolExecutor(max_workers=max(1, len(ds))) as ex:
-        outs = list(ex.map(lambda d: safe_run_one(c, d), ds))
-    for d, u, rep in outs:
-        tid = tasks.get(d["id"], "")
-        tt = task_type_field(c.dir, c.stage, tid) if tid else ""
-        row = {**u, "task_type": tt} if tt else u  # the Type header of the task file; absent when the file has none
-        metrics.session_line(c, d["id"], d["agent"], d["model"], row, rep.get("verdict", ""), tid, rep.get("why", ""))
-    metrics.wave_line(c, time.time() - t0)
+    own = pool is None
+    if own:
+        pool = ThreadPoolExecutor(max_workers=_pool_size(c))
+    running: dict = {}  # pool future -> dispatch
+    limit = None
+    with claude.kill_on_signal():
+        try:
+            while True:
+                act = {"action": "wait"} if limit else ask()
+                if limit is None and act.get("action") == "dispatch":
+                    batch, limit = _admit_batch(act, admit)
+                    _start_batch(c, pool, running, batch)
+                if not running:
+                    if limit:
+                        return {"action": "limit", "message": limit}
+                    if act.get("action") == "dispatch":  # an empty decision starts nothing: ask again
+                        continue
+                    return act
+                done, _ = wait(list(running), return_when=FIRST_COMPLETED)
+                for f in done:
+                    _record_step(c, tasks, _step_result(running.pop(f), f))
+                _mark_running(c, running.values())
+        finally:
+            util.clear_live_dispatch_ids(c.w)
+            if own:
+                pool.shutdown(wait=True)

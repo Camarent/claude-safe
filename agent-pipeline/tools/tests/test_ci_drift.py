@@ -1,7 +1,6 @@
 """CI drift: a CI run line no gate covers is an error in cs-plan check; this repo's gates cover its own ci.yml."""
 
 import copy
-import json
 import os
 import sys
 import unittest
@@ -10,26 +9,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_check_feature
 from pipeline.ci_drift import ci_commands, drift
 from pipeline.configuration import project
-from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.ci_drift import REPO, make, repo_cfg
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 CI = "jobs:\n  t:\n    steps:\n      - run: npm ci\n      - run: npm run lint\n      - run: npm test\n"
 G = [{"name": "lint", "cmd": "npm run lint"}, {"name": "test", "cmd": "npm test"}]
-
-
-def make(cfg, ci):
-    d = tracked_mkdtemp()
-    with open(os.path.join(d, "pipeline.json"), "w") as f:
-        json.dump(cfg, f)
-    os.makedirs(os.path.join(d, ".github", "workflows"))
-    with open(os.path.join(d, ".github", "workflows", "ci.yml"), "w") as f:
-        f.write(ci)
-    return d
-
-
-def repo_cfg():
-    with open(os.path.join(REPO, "pipeline.json"), encoding="utf-8") as f:
-        return json.load(f)
 
 
 class CiDriftIsErrorTest(unittest.TestCase):

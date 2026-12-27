@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, cli_wave, cli_wave_ask, driver, pr_ops
+from pipeline import claude, cli_wave, cli_wave_ask, driver, pr_ops, util
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -49,6 +49,8 @@ class WaveTest(unittest.TestCase):
 
     def fake_orch(self, cmd, stage, dir, *extra):
         if cmd == "next":
+            if self.script[0].get("action") != "dispatch" and util.live_dispatch_ids(self.w):  # the real orch answers wait while a step runs
+                return {"action": "wait", "message": ""}
             answer = self.script.pop(0)
             with open(f"{self.w}/orch.jsonl", "a", encoding="utf-8") as fh:  # the real orch logs each dispatch; the wave recounts its limits from that log
                 for d in answer.get("dispatches", []):
@@ -89,8 +91,7 @@ class WaveTest(unittest.TestCase):
             {k: ss[0][k] for k in ("turns", "input", "output", "cache_read", "cache_write", "cost_usd", "seconds", "verdict")},
             {"turns": 3, "input": 10, "output": 20, "cache_read": 30, "cache_write": 40, "cost_usd": 0.5, "seconds": 2.0, "verdict": "DONE"},
         )
-        wv = [r for r in m if r["ev"] == "wave"][0]
-        self.assertEqual((wv["sessions"], wv["cost_usd"], wv["input"]), (2, 1.0, 20))
+        self.assertEqual([r for r in m if r["ev"] == "wave"], [])
         self.assertEqual(m[-1]["ev"], "total")
         self.assertEqual(m[-1]["sessions"], 2)
 

@@ -9,14 +9,17 @@ from . import gitx, retry_note, verify_retry, worktree_base, worktree_marks, wor
 from .cli_orch_retry import apply_addendum, apply_task_edit, plan_gap_report, unmerged_prereqs
 from .cli_retry import WHY_MAX, next_retry_id, refresh_job, refuse_dirty
 from .configuration import (
+    BATCH_KEY_PREFIX,
     BLOCKED,
     EV_REPORT,
-    FIX_GATE_STEP_PREFIX,
+    FIX_GATE_KEY_STEP_PREFIX,
+    MERGE_KEY_STEP_PREFIX,
     NOT_GREEN_SKIP_NOTES,
     RETRY_NOTE_DIR,
     RETRY_NOTE_MAX,
     RETRY_QUEUED_LINE,
     RETRY_QUEUED_SEP,
+    WAVE_KEY_PREFIX,
     WORK_DIR,
     project,
     test_env,
@@ -73,14 +76,21 @@ def blocked_dev_is_green(a, log):
 
 
 def reset_fix_chain(log, a) -> list[str]:
-    """retry of merge-w{N}: its fix-gate devs and re-merges start fresh too, so the next red merge is not judged by the old g1/g2 reports. -> the ids reset ([] for any other step)."""
-    m = re.fullmatch(r"merge-w(\d+)(-late\d*|-p\d+)?", a.step)  # also a late or partial merge: the same ladder under its suffix
+    """retry of merge-w{N} or merge-b{k}: its fix-gate devs and re-merges start fresh too, so the next red merge is not judged by the old g1/g2 reports. -> the ids reset ([] for any other step)."""
+    m = re.fullmatch(
+        rf"{MERGE_KEY_STEP_PREFIX}((?:{WAVE_KEY_PREFIX}|{BATCH_KEY_PREFIX})\d+)(-late\d*|-p\d+)?", a.step
+    )  # also a late or partial merge: the same ladder under its suffix
     if not m:
         return []
-    n, tag = m.group(1), m.group(2) or ""
-    ladder = [f"{FIX_GATE_STEP_PREFIX}{n}{tag}", f"{FIX_GATE_STEP_PREFIX}{n}{tag}-2", f"merge-w{n}{tag}-g1", f"merge-w{n}{tag}-g2"]
+    key, tag = m.group(1), m.group(2) or ""
+    ladder = [
+        f"{FIX_GATE_KEY_STEP_PREFIX}{key}{tag}",
+        f"{FIX_GATE_KEY_STEP_PREFIX}{key}{tag}-2",
+        f"{MERGE_KEY_STEP_PREFIX}{key}{tag}-g1",
+        f"{MERGE_KEY_STEP_PREFIX}{key}{tag}-g2",
+    ]
     if tag:  # a late or partial batch is finished once ANY step of its ladder is DONE, so the merger fix and the re-merge must restart too
-        ladder += [f"merge-fix-w{n}{tag}", f"merge-w{n}{tag}-2"]
+        ladder += [f"merge-fix-{key}{tag}", f"{MERGE_KEY_STEP_PREFIX}{key}{tag}-2"]
     for sid in ladder:
         append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}"})
     return ladder

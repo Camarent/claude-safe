@@ -1,15 +1,19 @@
-"""pipeline.driver_reexec: a real git repo with two commits drives reexec_after_merge. A commit under the tools dir re-execs once with the HEAD sha as marker; a decoy commit outside it does not; a symlinked repo path still matches the tools dir."""
+"""pipeline.driver_reexec: a real git repo with two commits drives request_reexec and reexec_now. A commit under the tools dir is noted once with the HEAD sha as marker and re-execs once after; a decoy commit outside it is not noted; a symlinked repo path still matches the tools dir. _ask starts nothing while a re-exec is pending."""
 
+import contextlib
+import io
 import os
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from concurrent.futures import Future
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import driver_reexec
-from pipeline.configuration import REEXEC_ENV
+from pipeline import cli_feature, cli_wave, cli_wave_lock, driver, driver_reexec
+from pipeline.configuration import EXIT_BLOCKED, ORCH_LOG, REEXEC_ENV
 
 GIT_ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
 
@@ -44,6 +48,8 @@ class ReexecRealGit(unittest.TestCase):
         patcher = mock.patch.object(driver_reexec, "TOOLS_DIR", self.tools)
         patcher.start()
         self.addCleanup(patcher.stop)
+        driver_reexec.PENDING.clear()
+        self.addCleanup(driver_reexec.PENDING.clear)
         self.calls = []
 
     def fake_exec(self, argv, environ):
@@ -54,28 +60,42 @@ class ReexecRealGit(unittest.TestCase):
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", msg)
 
-    def reexec(self, repo):
-        env: dict[str, str] = {}
-        result = driver_reexec.reexec_after_merge(repo, environ=env, execute=self.fake_exec, argv=["driver.py"])
-        return result, env
+    def request(self, repo, env):
+        return driver_reexec.request_reexec(repo, environ=env)
 
-    def test_tools_commit_reexecs_once_with_head_marker(self):
+    def reexec(self, env):
+        return driver_reexec.reexec_now(environ=env, execute=self.fake_exec, argv=["driver.py"])
+
+    def test_tools_commit_is_pending_until_reexec_now(self):
+        self.commit("tools/b.py", "B = 2\n", "touch tools")
+        env: dict[str, str] = {}
+        self.assertTrue(self.request(self.repo, env))
+        self.assertTrue(driver_reexec.reexec_pending())
+        self.assertEqual(self.calls, [])  # C1: noting the change replaces nothing
+        self.assertNotIn(REEXEC_ENV, env)
+
+    def test_reexec_now_runs_once_with_head_marker(self):
         self.commit("tools/b.py", "B = 2\n", "touch tools")
         head = git(self.repo, "rev-parse", "HEAD")
-        result, env = self.reexec(self.repo)
-        self.assertTrue(result)
+        env: dict[str, str] = {}
+        self.request(self.repo, env)
+        self.assertTrue(self.reexec(env))
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(env[REEXEC_ENV], head)
         self.assertEqual(self.calls[0][0], ["driver.py"])
+        self.assertFalse(driver_reexec.reexec_pending())
+        self.assertFalse(self.reexec(env))  # nothing pending: no second exec
+        self.assertEqual(len(self.calls), 1)
 
-    def test_decoy_commit_outside_tools_does_not_reexec(self):
+    def test_decoy_commit_outside_tools_is_not_pending(self):
         self.commit("other/x.txt", "y\n", "touch other")
-        result, env = self.reexec(self.repo)
-        self.assertFalse(result)
+        env: dict[str, str] = {}
+        self.assertFalse(self.request(self.repo, env))
+        self.assertFalse(self.reexec(env))
         self.assertEqual(self.calls, [])
         self.assertNotIn(REEXEC_ENV, env)
 
-    def test_tools_in_other_repo_does_not_reexec(self):
+    def test_tools_in_other_repo_is_not_pending(self):
         other_tmp = tempfile.TemporaryDirectory()
         self.addCleanup(other_tmp.cleanup)
         other = os.path.join(other_tmp.name, "other-project")
@@ -87,19 +107,27 @@ class ReexecRealGit(unittest.TestCase):
         write(other, "tools/b.py", "B = 2\n")
         git(other, "add", "-A")
         git(other, "commit", "-q", "-m", "tools-named file in other project")
-        result, env = self.reexec(other)
-        self.assertFalse(result)
+        env: dict[str, str] = {}
+        self.assertFalse(self.request(other, env))
+        self.assertFalse(self.reexec(env))
         self.assertEqual(self.calls, [])
         self.assertNotIn(REEXEC_ENV, env)
+
+    def test_marker_with_same_sha_is_not_requested(self):
+        self.commit("tools/b.py", "B = 2\n", "touch tools")
+        head = git(self.repo, "rev-parse", "HEAD")
+        env = {REEXEC_ENV: head}  # C3: a restarted driver with this sha does not re-exec again
+        self.assertFalse(self.request(self.repo, env))
+        self.assertFalse(driver_reexec.reexec_pending())
 
     def test_symlinked_repo_path_still_matches_tools_dir(self):
         self.commit("tools/b.py", "B = 2\n", "touch tools")
         head = git(self.repo, "rev-parse", "HEAD")
         link = os.path.join(self.tmp, "link")
         os.symlink(self.repo, link)
-        result, env = self.reexec(link)
-        self.assertTrue(result)
-        self.assertEqual(len(self.calls), 1)
+        env: dict[str, str] = {}
+        self.assertTrue(self.request(link, env))
+        self.assertTrue(self.reexec(env))
         self.assertEqual(env[REEXEC_ENV], head)
 
     def test_symlink_under_tools_pointing_outside_still_reexecs(self):
@@ -107,10 +135,210 @@ class ReexecRealGit(unittest.TestCase):
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "tools symlink to outside")
         head = git(self.repo, "rev-parse", "HEAD")
-        result, env = self.reexec(self.repo)
-        self.assertTrue(result)
-        self.assertEqual(len(self.calls), 1)
+        env: dict[str, str] = {}
+        self.assertTrue(self.request(self.repo, env))
+        self.assertTrue(self.reexec(env))
         self.assertEqual(env[REEXEC_ENV], head)
+
+
+class AskWhilePending(unittest.TestCase):
+    """_ask with fakes: nothing new starts while a re-exec is pending (C2)."""
+
+    def setUp(self):
+        driver_reexec.PENDING.clear()
+        self.addCleanup(driver_reexec.PENDING.clear)
+        self.a = types.SimpleNamespace(stage="s", dir="d")
+        self.orch = mock.patch.object(driver, "orch_inproc", return_value={"action": "dispatch", "dispatches": []})
+        self.mock_orch = self.orch.start()
+        self.addCleanup(self.orch.stop)
+
+    def test_pending_before_ask_starts_nothing(self):
+        driver_reexec.PENDING["sha"] = "sha-new"
+        self.assertEqual(cli_wave._ask(self.a, None), {"action": "reexec"})
+        self.mock_orch.assert_not_called()
+
+    def test_decision_that_merged_tools_starts_nothing(self):
+        def merge_then_dispatch(cmd, stage, run_dir, *extra):
+            driver_reexec.PENDING["sha"] = "sha-new"  # the decision ran refresh_index
+            return {"action": "dispatch", "dispatches": [{"id": "t1"}]}
+
+        self.mock_orch.side_effect = merge_then_dispatch
+        self.assertEqual(cli_wave._ask(self.a, None), {"action": "reexec"})
+
+
+class _FakePool:
+    """A pool whose steps finish only when the test sets their future (C1: the loop waits for them)."""
+
+    def __init__(self):
+        self.futures: list[Future] = []
+
+    def submit(self, _fn, *_args):
+        f: Future = Future()
+        self.futures.append(f)
+        return f
+
+
+class RunLoopReexecWaits(unittest.TestCase):
+    """The real cli_wave.run_loop and driver.run_slots, with a fake pool and wait: a tools change noted while a step runs
+    starts nothing new and does not replace the process; the re-exec runs once, after the running step is recorded (C1)."""
+
+    def setUp(self):
+        driver_reexec.PENDING.clear()
+        self.addCleanup(driver_reexec.PENDING.clear)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.w = os.path.join(tmp.name, "stg")
+        os.makedirs(self.w)
+        self.tools = os.path.realpath(os.path.join(tmp.name, "tools"))
+        patcher = mock.patch.object(driver_reexec, "TOOLS_DIR", self.tools)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_tools_change_during_a_step_waits_for_it_then_reexecs_once(self):
+        step = {"id": "a1", "agent": "script", "model": None, "prompt": ""}
+        orch = mock.patch.object(
+            driver, "orch_inproc", side_effect=[{"action": "dispatch", "dispatches": [step]}]
+        )  # a second decision would raise: nothing new may start while the tools change is pending
+        orch.start()
+        self.addCleanup(orch.stop)
+        pool = _FakePool()
+        real_run_slots = driver.run_slots
+        waits: list[int] = []  # reexec_now calls seen at each wait: none while the step runs
+        finished: list[bool] = []  # all steps done when the re-exec ran
+
+        def fake_wait(fs, return_when):
+            waits.append(rx.call_count)
+            if len(waits) == 1:  # the step is in flight: a merge of the tools is noted
+                driver_reexec.request_reexec("/repo", changed=lambda _r: ("sha-new", [os.path.join(self.tools, "pipeline", "x.py")]), environ={})
+                return set(), set(fs)
+            (f,) = fs
+            f.set_result((step, {"result": ""}, {}))
+            return {f}, set()
+
+        def run_slots(c, ask, admit):
+            return real_run_slots(c, ask=ask, admit=admit, pool=pool, wait=fake_wait)
+
+        a = types.SimpleNamespace(stage="stg", dir=self.w, max_dispatches=None, max_budget_usd=None)
+        c = types.SimpleNamespace(
+            w=self.w,
+            dir=self.w,
+            stage="stg",
+            log=os.path.join(self.w, ORCH_LOG),
+            metrics=os.path.join(self.w, "metrics.jsonl"),
+            cost=0.0,
+            wave=0,
+            disp=0,
+            sessions=0,
+            tasks=lambda: {},
+        )
+        with (
+            mock.patch.object(driver, "run_slots", side_effect=run_slots),
+            mock.patch.object(driver_reexec, "reexec_now", side_effect=lambda **_k: finished.append(all(f.done() for f in pool.futures))) as rx,
+            mock.patch.object(cli_wave, "_limit_hit", return_value=None),
+            mock.patch.object(cli_wave, "order_by_model", side_effect=lambda ds: ds),
+            mock.patch.object(cli_wave.progress, "status_line", return_value=""),
+            mock.patch.object(cli_wave, "_LiveEvents"),
+            mock.patch.object(driver.metrics, "session_line"),
+            mock.patch.object(cli_wave.metrics, "total_line"),
+        ):
+            rc = cli_wave.run_loop(a, c)
+        self.assertEqual(rc, 0)
+        self.assertEqual(waits, [0, 0])  # a re-exec was never called while the step was in flight
+        self.assertEqual(rx.call_count, 1)  # then exactly once, after the step was recorded
+        self.assertEqual(finished, [True])
+
+
+def _sync_tools(tools, text):
+    """An install check stand-in: the sync writes TEXT into the installed tools, and the check passes."""
+
+    def check(_a):
+        write(tools, "driver.py", text)
+        return None
+
+    return check
+
+
+class FeatureRestartTest(unittest.TestCase):
+    """_run_phase after a phase merge: an install sync that changed the installed tools re-execs the driver once, after the phase is marked done."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+        self.tools = os.path.join(self.root, "tools")
+        write(self.tools, "driver.py", "D = 1\n")
+        patcher = mock.patch.object(driver_reexec, "TOOLS_DIR", self.tools)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.events = []
+        execv = mock.patch.object(driver_reexec, "_execv", side_effect=self._record_exec)
+        execv.start()
+        self.addCleanup(execv.stop)
+        folder = os.path.join(self.root, ".work", "feat", "phases", "01-first")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "TASKS.md"), "w", encoding="utf-8") as fh:
+            fh.write("# tasks\n")
+        self.a = types.SimpleNamespace(dir=self.root, feature="feat", stage=None)
+        self.phase = {"dir": "01-first", "done_when": "true"}
+
+    def _record_exec(self, argv, environ):
+        self.events.append(("exec", argv))
+
+    def run_phase(self, install):
+        """Run one phase through _run_phase with every step faked; INSTALL stands in for install_check."""
+        with (
+            mock.patch.object(cli_feature, "_record_base"),
+            mock.patch.object(cli_feature.cli_wave, "cmd_run", return_value=0),
+            mock.patch.object(cli_feature, "manual_tag", return_value=None),
+            mock.patch.object(cli_feature, "run_done_when", return_value=(True, "")),
+            mock.patch.object(cli_feature, "mark_phase_done", side_effect=lambda *_args: self.events.append(("done",))),
+            mock.patch.object(cli_feature.feature_install, "install_check_due", return_value=True),
+            mock.patch.object(cli_feature.feature_install, "install_check", side_effect=install),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            return cli_feature._run_phase(self.a, self.phase)
+
+    def test_sync_that_changed_tools_reexecs_once_after_mark_done(self):
+        rc = self.run_phase(_sync_tools(self.tools, "D = 2\n"))
+        self.assertIsNone(rc)
+        self.assertEqual(self.events, [("done",), ("exec", list(sys.argv))])
+
+    def test_unchanged_tools_do_not_reexec(self):
+        rc = self.run_phase(lambda _a: None)
+        self.assertIsNone(rc)
+        self.assertEqual(self.events, [("done",)])
+
+    def test_blocked_install_check_blocks_without_reexec(self):
+        def failing_sync(_a):
+            write(self.tools, "driver.py", "D = 2\n")  # the sync ran and changed the tools, but the check still fails
+            return "installed pipeline older than repo: sync (...), then relaunch"
+
+        rc = self.run_phase(failing_sync)
+        self.assertEqual(rc, EXIT_BLOCKED)
+        self.assertEqual(self.events, [("done",)])
+
+    def test_relaunch_can_take_the_feature_lock_again(self):
+        lock = os.path.join(self.root, "feature.lock")
+        self.assertTrue(cli_wave.take_lock(lock))
+        self.addCleanup(cli_wave.release_lock, lock)
+        self.run_phase(_sync_tools(self.tools, "D = 2\n"))
+        held = cli_wave_lock.HELD[lock]
+        self.assertFalse(os.get_inheritable(held))  # the exec closes the lock fd
+        os.close(cli_wave_lock.HELD.pop(lock))  # the exec's drop of a non-inheritable fd
+        self.assertTrue(cli_wave.take_lock(lock))  # the relaunched process takes the feature lock again
+
+    def test_last_phase_with_sync_does_not_loop(self):
+        self.phase = {"dir": "99-finish", "done_when": "true"}  # the closing phase: the last row of the plan
+        self.run_phase(_sync_tools(self.tools, "D = 2\n"))
+        rc = self.run_phase(_sync_tools(self.tools, "D = 2\n"))  # the relaunch: the sync leaves the tools as they are
+        self.assertIsNone(rc)
+        self.assertEqual([e for e in self.events if e[0] == "exec"], [("exec", list(sys.argv))])
+
+    def test_fingerprint_ignores_bytecode(self):
+        before = driver_reexec.tools_fingerprint()
+        write(self.tools, "__pycache__/driver.cpython-312.pyc", "bytecode\n")
+        write(self.tools, "stale.pyc", "bytecode\n")
+        self.assertEqual(driver_reexec.tools_fingerprint(), before)
 
 
 if __name__ == "__main__":

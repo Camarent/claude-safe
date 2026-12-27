@@ -8,7 +8,7 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
-from pipeline import gate_record, util, worktree, worktree_marks, worktree_merge, worktree_refresh
+from pipeline import gate_record, gate_slots, util, worktree, worktree_marks, worktree_merge, worktree_refresh
 from pipeline.configuration import DEV, DONE, EV_REPORT, ORCH_LOG, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -159,6 +159,76 @@ class MergeWaveTest(unittest.TestCase):
         self.cfg["gates"] = [{"name": "t", "cmd": "true"}]
         self._cfg()
         self.assertEqual(merge_wave.run(self.t, "s", [T1])[0], "DONE")
+
+    def _one_slot(self):
+        """Gate slots: one slot in a temp folder of this test (the default folder is not touched); -> the folder."""
+        d = f"{self.t}/slots"
+        os.makedirs(d)
+        self.cfg["gate_slots"] = 1
+        self._cfg()
+        p = unittest.mock.patch.object(gate_slots, "slot_dir", return_value=d)
+        p.start()
+        self.addCleanup(p.stop)
+        return d
+
+    def _assert_slot_free(self, d):
+        fd = gate_slots._try_slot(f"{d}/slot-0")
+        if fd is None:
+            self.fail("the merge gate still holds the slot")
+        os.close(fd)
+
+    def test_the_merge_gate_holds_a_slot_while_it_runs(self):
+        d = self._one_slot()
+        self._job(T1, "a")
+        seen = []
+
+        def runner(argv, **_):
+            fd = gate_slots._try_slot(f"{d}/slot-0")  # the only slot is held by the gate: no second holder
+            seen.append(fd is None)
+            if fd is not None:
+                os.close(fd)
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        self.assertEqual(merge_wave.run(self.t, "s", [T1], runner=runner)[0], DONE)
+        self.assertEqual(seen, [True])
+        self._assert_slot_free(d)
+
+    def test_a_red_gate_releases_the_slot(self):
+        d = self._one_slot()
+        self._job(T1, "a")
+        self.cfg["gates"] = [{"name": "t", "cmd": "false"}]
+        self._cfg()
+        self.assertEqual(merge_wave.run(self.t, "s", [T1])[0], "FAIL")
+        self._assert_slot_free(d)
+
+    def test_an_exception_in_the_merge_gate_releases_the_slot(self):
+        d = self._one_slot()
+        self._job(T1, "a")
+
+        def runner(argv, **_):
+            raise RuntimeError(f"gate runner broke: {argv[0]}")
+
+        with self.assertRaises(RuntimeError):
+            merge_wave.run(self.t, "s", [T1], runner=runner)
+        self._assert_slot_free(d)
+
+    def test_a_gate_run_never_waits_on_the_slot_it_holds(self):
+        self._one_slot()
+        self._job(T1, "a")
+        takes = []
+        real_take = gate_slots._take
+
+        def take(paths):
+            fd = real_take(paths)
+            takes.append(fd is not None)
+            if fd is None:  # the one slot is ours: a nested acquire would wait forever, so fail instead
+                raise AssertionError("a gate waited on the slot it holds")
+            return fd
+
+        with unittest.mock.patch.object(gate_slots, "_take", side_effect=take):
+            v, text = merge_wave.run(self.t, "s", [T1], runner=self._gate_runner([], False))
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(takes, [True])
 
     def _gate_runner(self, calls, record):
         """Fake gate runner: logs each argv; with RECORD it also writes a green qrun record (as qrun would) for `true`."""

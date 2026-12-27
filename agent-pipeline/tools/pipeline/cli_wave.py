@@ -1,13 +1,14 @@
 """Pure-Python wave driver: replaces the lead session. Loops `orch.py next`/`report`, runs each dispatch as a fresh headless claude session.
 
-    cs-wave run --stage S [--dir .] [--max-waves 12] [--max-dispatches 60] [--max-budget-usd N] [--dry-run [--stub task-1:dev=BLOCKED]]
+    cs-wave run --stage S [--dir .] [--max-dispatches 60] [--max-budget-usd N] [--dry-run [--stub task-1:dev=BLOCKED]]
     cs-wave status|metrics --stage S [--dir .]   status --follow keeps printing the lines that change until the stage is idle
     cs-wave feature --feature F [--dir .] [--dry-run]   a big plan, phase after phase (pipeline/cli_feature.py)
 
 Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS;
 a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
 Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from the task list, pipeline/limits.py),
---max-waves (waves with such a session; default off), --max-sessions (loop guard over all model sessions; default 60 + 8 per task).
+--max-waves N: an alias of --max-dispatches N (the smaller applies), printed as a note;
+--max-sessions (loop guard over all model sessions; default 60 + 8 per task).
 Haiku and scripts are free. Exit: 0 done, 3 limit hit, 4 blocked: back to the lead (.work/S/BLOCKED.md).
 Metrics: .work/S/metrics.jsonl (append-only).
 """
@@ -22,6 +23,7 @@ from . import (
     cli_wave_ask,
     cli_wave_lock,
     driver,
+    driver_reexec,
     entry,
     gitx,
     launcher_guard,
@@ -90,6 +92,8 @@ def _sweep_roots() -> tuple[str, ...]:
 
 
 def cmd_run(a) -> int:
+    if getattr(a, "max_waves", None):
+        print(entry.alias_line(f"--max-waves {a.max_waves}", f"--max-dispatches {a.max_waves}"))  # the dry run and the real run both read the folded cap
     a = Run.of(a)  # built once here; the whole run path (branches, Ctx, loop, limits) reads the frozen state
     launcher_guard.announce(project(a.dir), a.stage, a.dry_run)  # the driver launch line; a dry run prints nothing
     if a.dry_run:
@@ -262,11 +266,9 @@ def _env_preflight(a, c):
 
 
 def _limit_hit(a, c, ds):
-    """-> the 'limit: ...' message when this wave would break a limit, else None. Sets c.limit."""
+    """-> the 'limit: ...' message when this decision would break a limit, else None. Sets c.limit."""
     model = [d for d in ds if d["agent"] != "script"]
     heavy = [d for d in model if is_heavy(d)]  # only Sonnet and Opus sessions are limited; Haiku and scripts are cheap
-    if heavy and a.max_waves and c.mwave + 1 > a.max_waves:
-        return f"limit: max-waves {a.max_waves} (waves with a Sonnet or Opus session)"
     return _dispatch_limit_msg(a, c, heavy) or _session_limit_msg(a, c, model)
 
 
@@ -292,19 +294,23 @@ class _LiveEvents:
     """Thread that prints the step events of the stage log as they are appended, one line each,
     from index `printed` on; daemon, so it never holds the process."""
 
-    def __init__(self, log, printed: int, interval: float | None = None):
+    def __init__(self, log, printed: int, interval: float | None = None, out=None):
         self.log = log
         self.printed = printed  # count of log events already printed
         self.interval = interval  # seconds between two polls; None: FOLLOW_INTERVAL_S
+        self.out = sys.stdout if out is None else out  # the real stream, captured at run start
         self.stop_ev = threading.Event()
         self.thread = threading.Thread(target=self._run, name="live-events", daemon=True)
 
     def _emit(self, quiet: bool) -> None:
-        """Print the events appended since the last call and count them as printed. quiet: no warning for a line still being written."""
+        """Write the events appended since the last call; an event counts as printed only once its
+        line reached self.out. quiet: no warning for a line still being written."""
         evs = read_jsonl(self.log, quiet=quiet)
-        for line in progress.event_lines(evs[self.printed :]):
-            print(line, flush=True)
-        self.printed = len(evs)
+        for ev in evs[self.printed :]:
+            for line in progress.event_lines([ev]):
+                self.out.write(f"{line}\n")
+                self.out.flush()
+            self.printed += 1
 
     def _run(self) -> None:
         """Poll until stop, printing each new event line. A half-written line is not yet an error: the poll stays quiet."""
@@ -322,28 +328,49 @@ class _LiveEvents:
         self._emit(quiet=False)
 
 
-def _run_wave(c, ds):
-    model = [d for d in ds if d["agent"] != "script"]
-    heavy = [d for d in model if is_heavy(d)]
-    c.wave += 1
-    c.disp += len(heavy)
-    c.mwave += bool(heavy)
-    c.sessions += len(model)
-    print(progress.status_line(c, ds), flush=True)
-    live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this wave appends print as they happen
-    live.start()
-    try:
-        driver.do_wave(c, ds)
-    finally:
-        live.stop()
-        # recount from the logs even when the wave raised: a dispatch that ran on another provider does not count (limits.heavy_count)
-        c.disp = limits.heavy_count(read_jsonl(c.log), read_jsonl(c.metrics))
+def _admit(a, c, batch=None):
+    """-> the `admit` of driver.run_slots: a start that would break a limit is refused with its
+    'limit: ...' message (None when it may start). An admitted start counts at once, so a step
+    in flight counts against the limits. The batch's status line prints after its last start."""
+
+    if batch is None:
+        batch = {}
+
+    def admit(d):
+        if a.max_budget_usd is not None and c.cost > a.max_budget_usd:
+            return entry.limit_line(f"budget {a.max_budget_usd} USD exceeded ({c.cost:.2f})")
+        hit = _limit_hit(a, c, [d])
+        if not hit:
+            c.disp += d["agent"] != "script" and is_heavy(d)
+            c.sessions += d["agent"] != "script"
+        if batch.get("dispatches") and d is batch["dispatches"][-1]:
+            print(progress.status_line(c, batch["dispatches"]), flush=True)  # after the batch's counts, refused or not
+        return hit
+
+    return admit
+
+
+def _ask(a, c, batch=None) -> dict:
+    """-> the next decision (orch next) for run_slots; a dispatch decision opens a new batch in `batch`
+    (its wave counts once, its status line prints once it is admitted)."""
+    if batch is None:
+        batch = {}
+    if driver_reexec.reexec_pending():  # a tools change is pending: nothing new starts, the running steps end, then the driver re-execs
+        return {"action": "reexec"}
+    r = driver.orch_inproc("next", a.stage, a.dir)
+    if driver_reexec.reexec_pending():  # this decision ran the merge that changed the tools: its starts wait for the restarted driver
+        return {"action": "reexec"}
+    if r.get("action") == "dispatch":
+        r["dispatches"] = order_by_model(r["dispatches"])  # one model's starts run together: its warm cache is reused
+        batch.clear()
+        batch["dispatches"] = r["dispatches"]
+    return r
 
 
 def _blocked(a, c, r):
     """The stage is blocked: -> exit code. A block goes back to the lead (main session); no model session decides it."""
-    if a.max_waves and c.mwave + 1 > a.max_waves:
-        print(entry.limit_line(f"max-waves {a.max_waves}"))
+    if a.max_dispatches and c.disp >= a.max_dispatches:  # the cap is used up: a block stops the run with the limit code
+        print(entry.limit_line(f"{a.max_dispatches} Sonnet and Opus sessions (--max-dispatches)"))
         return EXIT_LIMIT
     msg = cli_wave_ask.ask_text(a, r.get("message", ""), known_steps(c.w))
     entry.write_blocked(c.w, msg + "\n")
@@ -353,27 +380,32 @@ def _blocked(a, c, r):
 
 
 def run_loop(a, c) -> int:
-    while True:
-        r = driver.orch_inproc("next", a.stage, a.dir)
-        act = r.get("action")
-        if act == "done":
-            metrics.total_line(c)
-            print(entry.done_line(r.get("message", "")))
-            return 0
-        if act == "dispatch":
-            hit = _limit_hit(a, c, r["dispatches"])
-            if hit:
-                print(hit)
-                return EXIT_LIMIT
-            _run_wave(c, order_by_model(r["dispatches"]))
-        elif act == "ask_main":
-            return _blocked(a, c, r)
-        else:
-            print(f"unknown action: {r}")
-            return 1
-        if a.max_budget_usd is not None and c.cost > a.max_budget_usd:
-            print(entry.limit_line(f"budget {a.max_budget_usd} USD exceeded ({c.cost:.2f})"))
-            return EXIT_LIMIT
+    live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this run appends print as they happen
+    live.start()
+    batch: dict = {}  # the current dispatch decision, shared by _ask and _admit: one wave per batch, its status line after it
+    try:
+        r = driver.run_slots(c, ask=lambda: _ask(a, c, batch), admit=_admit(a, c, batch))
+    finally:
+        live.stop()
+        # recount from the logs even when the run raised: a dispatch that ran on another provider does not count (limits.heavy_count)
+        c.disp = limits.heavy_count(read_jsonl(c.log), read_jsonl(c.metrics))
+    act = r.get("action")
+    if act == "limit":
+        print(r["message"])
+        return EXIT_LIMIT
+    if act == "done":
+        metrics.total_line(c)
+        print(entry.done_line(r.get("message", "")))
+        return 0
+    if act == "reexec":  # no step runs now: the driver restarts on the new tools (state is on disk); only a fake execute returns
+        driver_reexec.reexec_now()
+        return 0
+    if act == "ask_main":
+        return _blocked(a, c, r)
+    if act == "wait":  # the slot loop ends a run only with no step running, so a wait here is the lead's to settle
+        return _blocked(a, c, {"action": "ask_main", "message": r.get("message", "")})
+    print(f"unknown action: {r}")
+    return 1
 
 
 def _run_entry(a, ap: argparse.ArgumentParser) -> int:

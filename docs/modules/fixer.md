@@ -45,9 +45,9 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 A pipeline-cause or code-cause fix edits files. Before this rule, those edits could stay uncommitted in the main checkout. The MAIN-DIRT clear then dropped them, so the retry ran on the old code while the report said fixed. The agent now commits every changed file through `wt.py commit` on the stage branch before `orch retry`, and names the files in the files line. The `wt commit` step stages all changes first, so a mode-only change (a file mode that differs from the index, content unchanged) is committed too.
 - The driver check: after a run, `uncommitted` finds each file of the files line that still has a git status entry. A report marked fixed with such a file is set to partial, and `uncommitted_note` names those files in the backlog.md line.
 - `tools/fix_report.py` is the agent's entry point. It checks the header and writes the `backlog.md` line.
-- Red wave merge: a fixer repair of a red wave merge is closed with `merge_wave.py --close-wave <N> --subject "fix(<area>): <what>" --files <paths>`, not by a retry. It commits only the `--files` paths with the subject, runs the merge gates and the merged-test lines, then records the merge step `merge-wN` DONE. The job branches may already be gone, so the driver resumes from that DONE record.
-- A fix-gate ask of wave N counts as closed when its `merge-wN` report is DONE. The fixer hook then writes no retry for that merge step.
-- `--close-wave` is BLOCKED, and records nothing, when a wave member is not merged, no `merge-wN` ladder report exists, the main checkout is off the work branch, uncommitted changes lie outside `--files`, the `--subject` is not `<type>(<area>): <what>`, or a git commit fails. A red gate stops it too, and then the wave stays open.
+- Red merge: a fixer repair of a red merge of a task group is closed with `merge_wave.py --close-wave <N> --subject "fix(<area>): <what>" --files <paths>`, not by a retry. It commits only the `--files` paths with the subject, runs the merge gates and the merged-test lines, then records the merge step `merge-wN` DONE. The job branches may already be gone, so the driver resumes from that DONE record. A batch merge ask (`merge-b<k>`, `fix-gate-b<k>`) closes the same way with `merge_wave.py --close-batch b<k>` in place of `--close-wave <N>`, and records `merge-b<k>` DONE.
+- A fix-gate ask of merge step `merge-wN` (`fix-gate-w<N>`) counts as closed when that step's `merge-wN` report is DONE. The fixer hook then writes no retry for that merge step.
+- `--close-wave` (the same for `--close-batch`) is BLOCKED, and records nothing, when a task of the merge is not merged, no `merge-wN` ladder report exists, the main checkout is off the work branch, uncommitted changes lie outside `--files`, the `--subject` is not `<type>(<area>): <what>`, or a git commit fails. A red gate stops it too, and then the merge stays open.
 
 ## backlog.md line
 One line per fix: date, cause category, one sentence of cause, the report path. `add_backlog_line` (`pipeline/fixer_report.py`) writes the line through the `BacklogStore` of `pipeline/backlog_file.py`, the same store that `cs-backlog add` uses, so the lock and the id rules are shared. It adds the line once per cause: when a line with the same cause already exists, it adds the report path to that line instead of a new one. `add_backlog_line` rejects a line that reports finished work (`reports_finished_work`: `C<n>: DONE`, `PASS` or `MET` with the status right after the label's colon, then at most a full stop and one `[...]` note) with a ValueError, and the `fix_report.py backlog` command exits 1 with the file unchanged.
@@ -69,12 +69,12 @@ Two stops of the external project's stages on 2026-12-21 and 2026-12-22 (UTC) we
 - Not recoverable by the fixer alone: the install approval. A `skip` row for the step follows at 13:43 UTC.
 - C3: neither planned change catches it. The driver did not crash, it exited blocked. One more fixer attempt would still meet the install approval; `b003fada` already removed the cause.
 
-### merge-w1 (stage fix-browser-kill-flake, 2026-12-21)
-- Evidence: the script step `merge-w1` reported FAIL at 18:12 UTC, reason `no report file written` (`report` row). The driver then logged an automatic retry (`retry` row with `auto`, and an `auto_retry` metrics row at the same time). No other `orch.jsonl` row follows for 3 h 48 min, until a `skip` row at 22:00 UTC that finds every job branch of the wave already merged.
+### old-form merge step (stage fix-browser-kill-flake, 2026-12-21)
+- Evidence: the script step of the old-form merge reported FAIL at 18:12 UTC, reason `no report file written` (`report` row). The driver then logged an automatic retry (`retry` row with `auto`, and an `auto_retry` metrics row at the same time). No other `orch.jsonl` row follows for 3 h 48 min, until a `skip` row at 22:00 UTC that finds every job branch of the merge already merged.
 - Cause: the driver stopped after it logged the automatic retry and before it dispatched the retry. The log has no exit record, so the exact crash is unknown. The stage has no `BLOCKED.md`, so the only fixer run (for the ask of task-1, status `fixed`, ended 17:54 UTC) was not started for this step: a retry written inside the driver is not a block exit.
-- Recoverable: yes. The later run found the wave merged, so no work was lost.
+- Recoverable: yes. The later run found the merge done, so no work was lost.
 - C3: a restart of a crashed driver would catch it. One extra fixer attempt would not: no open ask reached the fixer.
 
 ### Summary
-- Planned change 1 (restart of a crashed driver, task-11) catches the merge-w1 stop.
+- Planned change 1 (restart of a crashed driver, task-11) catches the old-form merge stop.
 - Planned change 2 (one extra fixer attempt, task-12) catches neither stop.

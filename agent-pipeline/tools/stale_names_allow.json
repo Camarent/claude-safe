@@ -2,6 +2,11 @@
   "allow": [
     {
       "kind": "file",
+      "name": "Sonnet/Opus",
+      "reason": "model-family label printed by the status line (progress.py), quoted in orch-pipeline.md; not a repo file"
+    },
+    {
+      "kind": "file",
       "name": "Plan.md",
       "reason": "runtime plan file that cs-plan writes under .work/<feature>/; not tracked in the repo"
     },

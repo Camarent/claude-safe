@@ -59,12 +59,12 @@ class TaskLineFormatTest(unittest.TestCase):
 
     def test_task_row_accepts_both_forms(self):
         for line in (PLAIN, BOXED, f"- [x] {ID_FIRST} Build\n", f"* {ID_FIRST} Build\n"):
-            row = tasks._task_row(line)
+            row = tasks.task_row(line)
             self.assertEqual(row["id"], ID_FIRST, line)
 
     def test_manual_step_accepts_both_forms(self):
         for line in ("- ops-1 manual: rotate the key\n", "- [ ] ops-1 manual: rotate the key\n", "- [X] ops-1 manual: rotate the key\n"):
-            row = tasks._task_row(line)
+            row = tasks.task_row(line)
             self.assertEqual(row["id"], "ops-1", line)
             self.assertEqual(row["manual"], "rotate the key")
 

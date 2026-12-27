@@ -24,9 +24,12 @@ from .configuration import (
     registry_files_of,
 )
 from .plan_check_task import workspace
-from .plan_files import declared_ui, is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, title_says_ui, wave_conflict
+from .plan_files import is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, wave_conflict
 from .plan_lint import classify_shared
 from .plan_rules_done import same_plan_path
+from .plan_rules_gates import transitive_deps
+from .plan_ui import declared_ui, title_says_ui
+from .plan_wave_chain import depends_closure
 from .task_text import has_e2e_task, is_audit_fix
 from .tasks import parse_flags
 from .util import read_text
@@ -35,19 +38,18 @@ from .ux_flows import read as read_flows
 
 
 def overlap_problems(d, ents) -> list[str]:
-    """One problem per pair of same-wave tasks whose Predicted paths conflict (plan_files.wave_conflict). Each task file is read once; only tasks of one wave are compared."""
+    """One problem per pair of tasks whose Predicted paths conflict (plan_files.wave_conflict) and where neither depends on the other, directly or through other tasks (plan_wave_chain.depends_closure), whatever their order. Each task file is read once."""
     modes = {e["id"]: task_path_modes(d, e["id"]) for e in ents}
-    waves: dict = {}
-    for e in ents:
-        waves.setdefault(e["wave"], []).append(e)
+    closure = depends_closure(ents)
     probs = []
-    for x in ents:
-        peers = waves[x["wave"]]
-        for y in peers[peers.index(x) + 1 :]:
+    for i, x in enumerate(ents):
+        for y in ents[i + 1 :]:
+            if x["id"] in closure[y["id"]] or y["id"] in closure[x["id"]]:
+                continue
             ov = wave_conflict(modes[x["id"]], modes[y["id"]])
             if ov:
                 probs.append(
-                    f"{x['id']} and {y['id']} share paths in wave {x['wave']}: {ov[0]} / {ov[1]} (same-file tasks never share a wave unless the file is .jsonl/.tsv/.csv/.ndjson and both list it as `(rows)`; a `(mass)` or unannotated entry never shares: make one depend on the other, `plan.py task --depends N`, so it runs in a later wave)"
+                    f"{x['id']} and {y['id']} share paths: {ov[0]} / {ov[1]} (a file is shared only as `(rows)` of .jsonl/.tsv/.csv/.ndjson; a `(mass)` or unannotated entry never shares: make one depend on the other, `plan.py task --depends N`)"
                 )
     return probs
 
@@ -62,25 +64,24 @@ def listings(d, ents) -> dict[str, list[tuple[str, str]]]:
 
 
 def shared_warnings(d, ents) -> list[str]:
-    """`shared:` warning (never fails a check), once per file and wave where SHARED_WAVE_MIN or more tasks of that one wave list it: those tasks must run in one wave, so they chain or collide. Tasks of different waves never share a wave, so they give no warning. A file listed by SHARED_MIN or more tasks that is a `shared-file:` error is left to that error. Silent for a line-based file all its tasks of the wave list as `(rows)`, and for a directory or glob entry (plan_lint.classify_shared)."""
-    waves = {e["id"]: e["wave"] for e in ents}
+    """`shared:` warning (never fails a check), once per file where SHARED_WAVE_MIN or more tasks that list it have no depends path between them, directly or through others (plan_rules_gates.transitive_deps): those tasks run side by side and may chain or collide. Tasks ordered by a depends path give no warning. A file listed by SHARED_MIN or more tasks that is a `shared-file:` error is left to that error. Silent for a line-based file all its tasks of the group list as `(rows)`, and for a directory or glob entry (plan_lint.classify_shared)."""
+    closures = {e["id"]: transitive_deps(ents, e["id"]) for e in ents}
     out = []
     for f, es in listings(d, ents).items():
         if len(es) >= SHARED_MIN and classify_shared(f, [m for _, m in es]) == "error":
             continue
-        for wave in sorted({waves[t] for t, _ in es}):
-            same = [(t, m) for t, m in es if waves[t] == wave]
-            if not classify_shared(f, [m for _, m in same], SHARED_WAVE_MIN):
-                continue
-            ids = ", ".join(t for t, _ in same)
-            out.append(
-                f"shared: {f} is listed by {ids} ({len(same)} tasks in wave {wave}): give it one owner task or per-feature files so they can share a wave; for a data file, splitting it into per-topic files as its own mass task first lets the rest run in parallel (planning.md: shared registry files)"
-            )
+        same = [(t, m) for t, m in es if any(u != t and u not in closures[t] and t not in closures[u] for u, _ in es)]
+        if not same or not classify_shared(f, [m for _, m in same], SHARED_WAVE_MIN):
+            continue
+        ids = ", ".join(t for t, _ in same)
+        out.append(
+            f"shared: {f} is listed by {ids} ({len(same)} tasks with no depends path between them): give it one owner task or per-feature files so they can run in order; for a data file, splitting it into per-topic files as its own mass task first lets the rest run in parallel (planning.md: shared registry files)"
+        )
     return out
 
 
 def registry_problems(d, ents) -> list[str]:
-    """-> a problem for each task whose text matches a pipeline.json `registry_files` rule but whose Predicted paths lack the registry file: two such tasks in one wave would both edit it (one lists it, the other does not, so the overlap rule never saw them) and conflict at the merge. Listing it makes the overlap rule give them separate waves."""
+    """-> a problem for each task whose text matches a pipeline.json `registry_files` rule but whose Predicted paths lack the registry file: two such tasks running side by side would both edit it (one lists it, the other does not, so the overlap rule never saw them) and conflict at the merge. Listing it makes the overlap rule order them by depends."""
     try:
         rules = registry_files_of(project(workspace(d)))
     except ConfigError:
@@ -90,7 +91,7 @@ def registry_problems(d, ents) -> list[str]:
         text = read_text(os.path.join(d, f"{e['id']}.md"))
         listed = task_paths(d, e["id"])
         out += [
-            f"{e['id']}: its text matches the `registry_files` rule `{r['when']}` but Predicted paths does not list {r['path']}: list it (tasks that edit it never share a wave)"
+            f"{e['id']}: its text matches the `registry_files` rule `{r['when']}` but Predicted paths does not list {r['path']}: list it (tasks that edit it never run side by side)"
             for r in rules
             if re.search(r["when"], text, re.I) and not any(same_plan_path(p, r["path"]) for p in listed)
         ]
@@ -214,7 +215,7 @@ def _advisory_only_e2e(d, ents) -> bool:
 
 
 def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
-    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task in any wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). A finish phase or a stage of fix tasks gets the `e2e-advisory:` warning instead (_advisory_only_e2e). [] for a stage without the ui flag, with the `no-e2e` flag, without tasks, without a UI task (ui_flag_problems reports that), or for a FIX_PLAN round (a fix-plan round is never blocked by this rule)."""
+    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). A finish phase or a stage of fix tasks gets the `e2e-advisory:` warning instead (_advisory_only_e2e). [] for a stage without the ui flag, with the `no-e2e` flag, without tasks, without a UI task (ui_flag_problems reports that), or for a FIX_PLAN round (a fix-plan round is never blocked by this rule)."""
     flags = parse_flags(tasks_path(d))
     if fix_plan or not ents or not flags["ui"] or not flags["e2e"]:
         return []
@@ -226,7 +227,7 @@ def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
         return [
             f"{E2E_ADVISORY_PREFIX} ui stage of a finish phase or of fix tasks: no task has a Done line naming an end-to-end flow against a real server or browser: advisory, the plan still passes"
         ]
-    return [f"{E2E_PREFIX} ui stage: no task in any wave has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"]
+    return [f"{E2E_PREFIX} ui stage: no task has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"]
 
 
 def ui_flag_problems(d, ents) -> list[str]:

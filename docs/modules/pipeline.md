@@ -4,6 +4,11 @@ summary: the pipeline's module map: the split tool modules and what each part of
 ---
 # pipeline
 
+## Plan forms
+- `Graph: depends` (the current form): the header line `Graph: depends` in a stage's `TASKS.md`. Each task carries a `Depends:` list, and the driver runs the tasks in that dependency graph. Merge batches are keyed `b<k>`.
+- Old form (group tokens): a `TASKS.md` without the header. The reader in `graph_legacy` takes it as is, its group tokens included. The file is never converted: no `Graph: depends` line is added to it.
+- An older driver cannot read `b<k>` batch ids. Run a stage that has them only with a driver of this version.
+
 ## Split tool modules
 - [cmd_guard_rules.py](../../agent-pipeline/tools/cmd_guard_rules.py) - sed and servectl rules of cmd_guard.
 - [review_guard_rules.py](../../agent-pipeline/tools/review_guard_rules.py) - path, git and redirect rules of review_guard.
@@ -20,10 +25,10 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [cli_plan_batch.py](../../agent-pipeline/tools/pipeline/cli_plan_batch.py) - `plan.py batch` and dependency helpers.
 - [plan_derive.py](../../agent-pipeline/tools/pipeline/plan_derive.py) - derived task fields of `cs-plan task`.
 - [prompt_move.py](../../agent-pipeline/tools/pipeline/prompt_move.py) - moves batch prompt notes into their feature folder.
-- [cli_wave_ask.py](../../agent-pipeline/tools/pipeline/cli_wave_ask.py) - BLOCKED ask text of the wave driver.
-- [cli_wave_dry.py](../../agent-pipeline/tools/pipeline/cli_wave_dry.py) - `--dry-run` of the wave driver.
-- [cli_wave_lock.py](../../agent-pipeline/tools/pipeline/cli_wave_lock.py) - lock files of the wave driver.
-- [cli_wave_status.py](../../agent-pipeline/tools/pipeline/cli_wave_status.py) - status and follow views of the wave driver.
+- [cli_wave_ask.py](../../agent-pipeline/tools/pipeline/cli_wave_ask.py) - BLOCKED ask text of the stage driver.
+- [cli_wave_dry.py](../../agent-pipeline/tools/pipeline/cli_wave_dry.py) - `--dry-run` of the stage driver.
+- [cli_wave_lock.py](../../agent-pipeline/tools/pipeline/cli_wave_lock.py) - lock files of the stage driver.
+- [cli_wave_status.py](../../agent-pipeline/tools/pipeline/cli_wave_status.py) - status and follow views of the stage driver.
 - [phases_publish.py](../../agent-pipeline/tools/pipeline/phases_publish.py) - publish steps after the release merge.
 - [phases_test.py](../../agent-pipeline/tools/pipeline/phases_test.py) - final test and web-test batches.
 - [plan_check_feature.py](../../agent-pipeline/tools/pipeline/plan_check_feature.py) - feature folder checks of `plan.py check`.
@@ -45,7 +50,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [worktree_refresh.py](../../agent-pipeline/tools/pipeline/worktree_refresh.py) - refresh of a job worktree onto its stage branch.
 - [worktree_setup.py](../../agent-pipeline/tools/pipeline/worktree_setup.py) - seed of a fresh job worktree.
 - [retro_gate_lines.py](../../agent-pipeline/tools/retro/retro_gate_lines.py) - gate and review-round lines of the stage retro.
-- [retro_waves.py](../../agent-pipeline/tools/retro/retro_waves.py) - wave and tool-use numbers of the stage retro.
+- [retro_waves.py](../../agent-pipeline/tools/retro/retro_waves.py) - batch and tool-use numbers of the stage retro.
 - [ask_index.py](../../agent-pipeline/tools/search/ask_index.py) - index side of ask_code.
 - [vibe_log.py](../../agent-pipeline/tools/pipeline/vibe_log.py) - call and refused-call logs of a Mistral Vibe session.
 - [plan_report_claims.py](../../agent-pipeline/tools/pipeline/plan_report_claims.py) - report-prose and unverified-claim plan warnings.

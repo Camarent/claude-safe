@@ -3,19 +3,37 @@
 import hashlib
 import os
 import re
+from typing import Any
 
 from .configuration import (
-    ACCEPTANCE_CMD_TAG,
-    ACCEPTANCE_EYES_TAG,
-    ACCEPTANCE_NONE_TAG,
     ORCH_LOG,
     PINNED_TESTS_FIELD,
     QRUN_PATTERN,
     STARTED_EVENTS,
     TASKS_FILE,
     WORK_DIR,
-    is_ui_path,
     tool_cmd,
+)
+from .plan_checklist import (
+    BULLET_PREFIX as BULLET_PREFIX,
+)
+from .plan_checklist import (
+    CHECKLIST_HEAD as CHECKLIST_HEAD,
+)
+from .plan_checklist import (
+    acceptance_items as acceptance_items,
+)
+from .plan_checklist import (
+    checklist_items as checklist_items,
+)
+from .plan_checklist import (
+    checklist_with as checklist_with,
+)
+from .plan_checklist import (
+    none_line_reason as none_line_reason,
+)
+from .plan_checklist import (
+    section_body as section_body,
 )
 from .plan_marks import (
     ANNOT_RE as ANNOT_RE,
@@ -94,6 +112,7 @@ from .plan_phases import (
     write_phases as write_phases,
 )
 from .stagedir import resolve_stage
+from .tasks import ROW_TYPE
 from .util import read_jsonl, read_text, work_path, write_text
 
 
@@ -104,68 +123,6 @@ def plan_digest(w) -> str:
 
 QRUN = f"{tool_cmd('qrun.py')} -- "
 QRUN_HEAD = re.compile(rf"\s*{QRUN_PATTERN}(?:\s|$)")  # a command that already starts with qrun, in the path form or as the cs- wrapper
-CHECKLIST_HEAD = "## Acceptance checklist"  # `plan-init` writes it empty; `check` fails until it holds `- cmd:` / `- eyes:` lines
-SECTION_PREFIX = "## "  # the start of any level-2 heading
-BULLET_PREFIX = "- "  # the start of a checklist line
-
-
-def section_body(text, is_head, stop_prefix) -> str | None:
-    """The text after the first line `is_head` accepts (that line must end with a newline), up to the next line that starts with `stop_prefix`; None
-    when there is no such heading."""
-    lines = text.split("\n")
-    for i, line in enumerate(lines[:-1]):
-        if is_head(line):
-            body = []
-            for nxt in lines[i + 1 :]:
-                if nxt.startswith(stop_prefix):
-                    break
-                body.append(nxt)
-            return "\n".join(body)
-    return None
-
-
-def checklist_items(plan_md_text) -> list[str]:
-    """Bullet lines under `## Acceptance checklist` (up to the next `## `); [] when the section is missing or empty."""
-    body = section_body(plan_md_text, lambda ln: ln.rstrip(" \t") == CHECKLIST_HEAD, "## ")
-    return [ln for ln in (body or "").splitlines() if re.match(r"\s*[-*] \S", ln)]
-
-
-def checklist_with(plan_md_text, lines) -> str:
-    """plan_md_text with the body of `## Acceptance checklist` replaced by LINES, then one blank line before the next `## ` heading; a plan without the
-    section gets it appended. Same input gives the same text."""
-    all_lines = plan_md_text.split("\n")
-    body = [*lines, ""]
-    for i, ln in enumerate(all_lines):
-        if ln.rstrip(" \t") == CHECKLIST_HEAD:
-            end = next((k for k in range(i + 1, len(all_lines)) if all_lines[k].startswith(SECTION_PREFIX)), len(all_lines))
-            return "\n".join([*all_lines[:i], CHECKLIST_HEAD, *body, *all_lines[end:]])
-    base = plan_md_text.rstrip("\n")
-    return (base + "\n\n" if base else "") + "\n".join([CHECKLIST_HEAD, *body])
-
-
-_EXPECTED_RE = re.compile(r"\s+\([^()]*\)\s*$")  # trailing `(expected result)` of a cmd line
-
-
-def acceptance_items(plan_md_text) -> list[tuple[str, str]]:
-    """-> [(tag, text)] of the checklist lines, tag = `cmd:`, `eyes:` or "" for a line with neither. A cmd text loses surrounding backticks and a
-    trailing `(expected result)`."""
-    out = []
-    for ln in checklist_items(plan_md_text):
-        body = re.sub(r"^\s*[-*] ", "", ln).strip()
-        tag = next((t for t in (ACCEPTANCE_CMD_TAG, ACCEPTANCE_EYES_TAG) if body.startswith(t)), "")
-        text = body[len(tag) :].strip()
-        if tag == ACCEPTANCE_CMD_TAG:
-            text = (_EXPECTED_RE.sub("", text) or text).strip("` ")
-        out.append((tag, text if tag else body))
-    return out
-
-
-def none_line_reason(line) -> str | None:
-    """The reason of a `- none: <reason>` checklist line (stripped, "" when blank); None when LINE is not a none line."""
-    body = re.sub(r"^\s*[-*] ", "", line).strip()
-    if not body.startswith(ACCEPTANCE_NONE_TAG):
-        return None
-    return body[len(ACCEPTANCE_NONE_TAG) :].strip()
 
 
 def stage_of(feature, phase) -> str:
@@ -212,33 +169,84 @@ def tasks_path(d) -> str:
     return os.path.join(d, TASKS_FILE)
 
 
-ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
+# the review marker is `wave W<N>[, kind]` in the old form and `task` in the new form (`Graph: depends`), which carries no wave
 BULLET = re.compile(
-    r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: wave W(\d+)(?:, (\w+))?(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$"
+    r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: (?:wave W(\d+)(?:, (\w+))?|task)(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$"
 )
 
 
+def depth_of(rows: list[dict]) -> dict[str, int]:
+    """-> {task id: depth} of the tasks ROWS (dicts with `id` and `depends`): 1 plus the largest depth of its depends; a task with no depends is depth 1.
+    A depends on a task outside the rows is ignored. A cycle is left at the depth its known depends give, so check_stage flags it."""
+    known = {r["id"] for r in rows}
+    pending = {r["id"]: [x for x in r["depends"] if x in known] for r in rows}
+    depths: dict[str, int] = {}
+    while pending:
+        ready = [t for t, ds in pending.items() if all(x in depths for x in ds)]
+        if not ready:
+            ready = list(pending)  # a cycle: take what the known depends give
+        for t in ready:
+            depths[t] = 1 + max((depths[x] for x in pending.pop(t) if x in depths), default=0)
+    return depths
+
+
 def read_entries(d) -> list[dict]:
-    """-> ordered list of {id, title, owner, wave, review, type, depends[]} from the TASKS.md bullets plan.py wrote."""
-    out = []
-    for line in read_text(tasks_path(d)).splitlines():
+    """-> ordered list of {id, title, owner, review, type, depends[], depends_written[]} (and `wave` when the bullet
+    has a wave token) from the TASKS.md bullets plan.py wrote.
+    The depends are the explicit ids; in the old form they are graph_legacy.effective_depends instead. `depends_written` is what the bullet carries:
+    the explicit ids, which `write_tasks` persists; the old-form derived depends stay in memory only. No wave is derived: order is the depends."""
+    from .graph_legacy import add_task_file_depends, effective_depends, is_new_form  # local: tasks imports this module, so a top-level import is a cycle
+    from .tasks import parse_tasks
+
+    text = read_text(tasks_path(d))
+    rows: list[dict[str, Any]] = []
+    for line in text.splitlines():
         m = BULLET.match(line)
         if m:
-            out.append(
-                {"id": m[1], "title": m[2], "owner": m[3] or "", "wave": int(m[4]), "review": m[5] or "", "type": (m[6] or "").lower(), "depends": csv(m[7])}
-            )
-    return out
+            row: dict[str, Any] = {
+                "id": m[1],
+                "title": m[2],
+                "owner": m[3] or "",
+                "review": m[5] or "",
+                "type": (m[6] or "").lower(),
+                "depends": csv(m[7]),
+                "depends_written": csv(m[7]),
+            }
+            if m[4]:
+                row["wave"] = int(m[4])  # the old form's written wave token; a task of a new-form stage or added since has none
+            rows.append(row)
+    if not is_new_form(text):
+        legacy = effective_depends(parse_tasks(tasks_path(d)))
+        for r in rows:
+            r["depends"] = list(legacy.get(r["id"], ()))
+    else:  # a task file's Depends line is an explicit depends too: written back into the bullet, so write_tasks keeps it
+        for r in rows:
+            add_task_file_depends(r, d)
+            r["depends_written"] = list(r["depends"])
+    return rows
 
 
-def bullet(e) -> str:
+def written_depends(e) -> list:
+    """-> the depends ids the TASKS.md bullet of entry E carries (the explicit ones); entries built in memory fall back to `depends`."""
+    return e.get("depends_written", e["depends"])
+
+
+def bullet(e, new_form=False) -> str:
     kind = f" - type: {e['type']}" if e.get("type") else ""  # the row keeps the Type after cleanup deletes the task file
-    dep = f" - depends: {','.join(e['depends'])}" if e["depends"] else ""
-    return f"- {e['id']} {e['title']} - review: wave W{e['wave']}{kind}{dep}"
+    deps = written_depends(e)
+    dep = f" - depends: {','.join(deps)}" if deps else ""
+    review = f"wave W{e['wave']}" if "wave" in e and not new_form else "task"  # an old-form bullet keeps its wave token; any other task has none
+    return f"- {e['id']} {e['title']} - review: {review}{kind}{dep}"
 
 
-def graph_line(entries) -> str:
-    waves = sorted({e["wave"] for e in entries})
-    return " | ".join(f"wave {w}: " + ", ".join(e["id"] for e in entries if e["wave"] == w) for w in waves)
+def _graph_text(text) -> str:
+    """-> the lines of the `## Graph` section of TASKS.md TEXT as written ("" when there is none), without the next `## ` section."""
+    at = text.find("## Graph")
+    if at < 0:
+        return ""
+    body = text[at + len("## Graph") :]
+    nxt = re.search(r"(?m)^## ", body)
+    return body[: nxt.start()] if nxt else body
 
 
 def _sections_after_graph(text):
@@ -251,54 +259,41 @@ def _sections_after_graph(text):
     return text[at + len("## Graph") + nxt.start() :].rstrip() + "\n" if nxt else ""
 
 
+def _adds_first_depends(old, entries) -> bool:
+    """True when the old-form TASKS.md text has no explicit `- depends:` and an entry now has one."""
+    on_disk = any(m and m[7] for m in (BULLET.match(line) for line in old.splitlines()))
+    return not on_disk and any(written_depends(e) for e in entries)
+
+
 def write_tasks(d, entries) -> None:
+    """Rewrite TASKS.md from ENTRIES. An old-form stage keeps its Graph text and wave tokens and never gains the `Graph: depends` line; a new-form
+    Graph section stays empty (the depends are the graph). The first explicit depends on an old-form plan turns the waves of every task into depends first."""
+    from .graph_legacy import is_new_form  # local: see read_entries
+
     old = read_text(tasks_path(d))
+    new = is_new_form(old)
+    if not new and _adds_first_depends(old, entries):
+        for e in entries:  # the wave-derived depends of the old form, so the engine order of the other tasks does not change
+            if "wave" in e:
+                e["depends_written"] = list(e["depends"])
     head = old.split("## Tasks")[0].rstrip() + "\n\n"
-    body = "".join(bullet(e) + "\n" for e in sorted(entries, key=lambda e: int(e["id"][5:])))
+    body = "".join(bullet(e, new) + "\n" for e in sorted(entries, key=lambda e: int(e["id"][5:])))
     tail = _sections_after_graph(old)
-    write_text(tasks_path(d), head + "## Tasks\n" + body + "\n## Graph\n" + graph_line(entries) + "\n" + ("\n" + tail if tail else ""))
+    graph_body = "" if new else _graph_text(old).strip("\n")
+    graph = "\n## Graph\n" + (graph_body + "\n" if graph_body else "")
+    write_text(tasks_path(d), head + "## Tasks\n" + body + graph + ("\n" + tail if tail else ""))
+    for e in entries:  # each task file's Depends line follows its bullet
+        _sync_depends_line(d, e)
 
 
-FLAGS_LINE_RE = re.compile(r"^([ \t]*flags[ \t]*:.*)$", re.I | re.M)  # same line parse_flags reads
-UI_TOKEN_RE = re.compile(r"(?<![\w-])ui(?![\w-])", re.I)  # a standalone `ui` token; `no-ui` is not one
-NO_UI_RE = re.compile(r"(?<![\w-])no-ui(?![\w-])", re.I)  # the owner's opt-out: a `no-ui` token on any flags line
-UI_YES_RE = re.compile(r"^[ \t]*UI[ \t]*:[ \t]*yes\b", re.I | re.M)  # `UI: yes` is the other spelling of the ui flag
-UI_NO_RE = re.compile(r"^[ \t]*UI[ \t]*:[ \t]*no\b", re.I | re.M)  # `UI: no` opts a task out of the ui flag
-TITLE_UI_YES_RE = re.compile(
-    r"\b" + UI_YES_RE.pattern.removeprefix(r"^[ \t]*"), re.I
-)  # UI_YES_RE without its line anchor, with a leading word boundary: a title may hold the token mid-text, but not inside a word like GUI
-
-
-def declared_ui(text) -> str | None:
-    """-> 'yes' or 'no' for the task file `UI:` line in text, None when it has none."""
-    if UI_YES_RE.search(text):
-        return "yes"
-    if UI_NO_RE.search(text):
-        return "no"
-    return None
-
-
-def title_says_ui(title) -> bool:
-    """True when a task title carries the `UI: yes` token anywhere in it."""
-    return TITLE_UI_YES_RE.search(title) is not None
-
-
-def mark_ui(d, paths, cfg) -> None:
-    """Set the `ui` flag and a `UI: yes` line in the TASKS.md head when a path matches a ui_paths glob of cfg. Idempotent. A `no-ui` token leaves the
-    head as it is."""
-    if not any(is_ui_path(p, cfg) for p in paths):
-        return
-    head, sep, tail = read_text(tasks_path(d)).partition("## Tasks")
-    if any(NO_UI_RE.search(f.group(1)) for f in FLAGS_LINE_RE.finditer(head)):
-        return
-    m = FLAGS_LINE_RE.search(head)
-    if m is None:
-        head = f"flags: ui\n{head}"
-    elif not UI_TOKEN_RE.search(m.group(1)):
-        head = head[: m.end()] + " ui" + head[m.end() :]
-    if not UI_YES_RE.search(head):
-        head = head.rstrip() + "\nUI: yes\n\n"
-    write_text(tasks_path(d), head + sep + tail)
+def _sync_depends_line(d, e) -> None:
+    """Keep the `Depends:` line of task-N.md equal to the TASKS.md bullet depends of entry E; the file is written only when the line changes."""
+    f = os.path.join(d, e["id"] + ".md")
+    if os.path.exists(f):
+        txt = read_text(f)
+        new = set_depends_line(txt, written_depends(e))
+        if new != txt:
+            write_text(f, new)
 
 
 def archive_stage_dir(d, stamp) -> str:
@@ -310,7 +305,7 @@ def archive_stage_dir(d, stamp) -> str:
 
 def init_stage(d, stage, goal, flags, pr_title="") -> None:
     title = f"pr-title: {pr_title.strip()}\n" if pr_title.strip() else ""
-    write_text(tasks_path(d), f"# Stage: {stage}\nGoal: {goal.strip()}\n{title}flags: {flags.strip()}\n\n## Tasks\n\n## Graph\n")
+    write_text(tasks_path(d), f"# Stage: {stage}\nGoal: {goal.strip()}\n{title}flags: {flags.strip()}\nGraph: depends\n\n## Tasks\n\n## Graph\n")
 
 
 PATH_ITEM_RE = re.compile(r"\s*(?:\"([^\"]*)\"|'([^']*)'|([^,]+))")  # a comma list where a quoted item may hold commas
@@ -347,7 +342,7 @@ def is_line_based(path) -> bool:
 
 
 def wave_conflict(m1, m2) -> tuple[str, str] | None:
-    """-> first (a, b) overlapping path pair of two path_modes lists that may NOT share a wave, else None. Allowed: the same line-based file with
+    """-> first (a, b) overlapping path pair of two path_modes lists that may NOT run side by side, else None. Allowed: the same line-based file with
     `(rows)` on both sides."""
     for a, ma in m1:
         for b, mb in m2:
@@ -489,8 +484,12 @@ def depends_line(deps) -> str:
 
 
 def set_depends_line(txt, deps) -> str:
-    """-> task-N.md text whose `Depends:` line equals DEPS: the old line goes, the new one follows the `Wave:` line."""
+    """-> task-N.md text whose `Depends:` line equals DEPS: the old line goes, the new one follows the `Wave:` line
+    when the file has one, else the `UI:` line."""
     head, *rest = re.split(r"(?m)^(?=## ADDENDUM)", txt, maxsplit=1)  # a retry addendum is the lead's note, never edited here
     head = re.sub(r"(?m)^Depends: .*\n", "", head, count=1)
-    head = re.sub(r"(?m)^Wave: W\d+\n", lambda m: m[0] + depends_line(deps), head, count=1)
+    if re.search(r"(?m)^Wave: W\d+\n", head):
+        head = re.sub(r"(?m)^Wave: W\d+\n", lambda m: m[0] + depends_line(deps), head, count=1)
+    else:  # a task with no wave (the depends-only form, or an old-form task added since): its line follows UI
+        head = re.sub(r"(?m)^UI: [^\n]*\n", lambda m: m[0] + depends_line(deps), head, count=1)
     return head + "".join(rest)

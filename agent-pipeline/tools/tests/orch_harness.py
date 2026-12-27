@@ -197,7 +197,7 @@ class PhaseHarness(_Mixin):
         self.assertEqual(p[0]["agent"], "architect")
         self.assertIn("audit-sec.md", p[0]["prompt"])
         self.assertNotIn("audit-arch.md", p[0]["prompt"])
-        self.assertIn("wave 2:", p[0]["prompt"])
+        self.assertIn("`Depends:` line", p[0]["prompt"])
         with open(f"{self.d}/.work/s/TASKS.md", "a", encoding="utf-8") as f:
             f.write("| task-2 | fix | dev(sonnet) | 1 | wave 2, sonnet |\nwave 2: task-2\n")  # what architect writes
         self.write_task_md("task-2")

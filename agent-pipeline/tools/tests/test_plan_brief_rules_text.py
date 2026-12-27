@@ -47,16 +47,21 @@ class BuildPromptTaskCommand(unittest.TestCase):
         self.assertNotIn("--paths p1,p2 --test", self.prompt)
         self.assertIn("--test TEST --done DONE", self.prompt)
 
-    def test_task_command_shows_optional_also_and_wave(self):
+    def test_task_command_shows_optional_also_and_no_wave(self):
         self.assertIn("[--also ALSO]", self.prompt)
-        self.assertIn("[--wave WAVE]", self.prompt)
+        self.assertNotIn("[--wave WAVE]", self.prompt)
 
     def test_checklist_has_done_and_test_bullet_not_old_paths_bullet(self):
         self.assertIn("- Done and Test: name every file the task edits", plan_run.BRIEF_CHECKLIST)
         self.assertNotIn("- Predicted paths: every file the task edits", plan_run.BRIEF_CHECKLIST)
         self.assertNotIn("- Affected tests line:", plan_run.BRIEF_CHECKLIST)
         self.assertNotIn("- Wave and depends:", plan_run.BRIEF_CHECKLIST)
-        self.assertIn("The script writes Predicted paths, Affected tests and Wave", plan_run.BRIEF_CHECKLIST)
+        self.assertIn("The script writes Predicted paths and Affected tests", plan_run.BRIEF_CHECKLIST)
+
+    def test_checklist_speaks_of_depends_only_no_wave_word(self):
+        for word in ("wave", "Wave", "rewave"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, plan_run.BRIEF_CHECKLIST)
 
     def test_empty_checklist_block_present(self):
         self.assertIn("`none:` line with the reason", brief_rules(CFG_7))

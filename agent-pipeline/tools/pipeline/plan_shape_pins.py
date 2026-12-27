@@ -7,7 +7,7 @@ from . import task_text
 from .configuration import project
 from .configuration.errors import ConfigError
 from .configuration.release import RELEASE_HOST_TEMPLATE, release_entries
-from .plan_files import task_affected_tests, task_paths
+from .plan_files import task_affected_tests, task_paths, written_depends
 from .util import read_text
 
 SHAPE_PINS_KEY = "shape_pins"  # project setting: rows {source: glob of source paths, tests: [test files that pin their output shape]}
@@ -51,7 +51,7 @@ def _dependents(tid, ents) -> set[str]:
     while todo:
         cur = todo.pop()
         for e in ents:
-            if cur in e["depends"] and e["id"] not in found:
+            if cur in written_depends(e) and e["id"] not in found:
                 found.add(e["id"])
                 todo.append(e["id"])
     return found

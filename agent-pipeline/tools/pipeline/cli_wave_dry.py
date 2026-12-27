@@ -83,17 +83,16 @@ def dry_walk(a) -> int:
 
 
 def dry_loop(a, tmp, c):
-    n = wave = steps = 0  # n, wave: model sessions only (as in the real run); steps bounds the loop whatever the plan does
-    while n < (a.max_dispatches or WAVE_UNLIMITED) and wave < (a.max_waves or WAVE_UNLIMITED) and steps < WAVE_STEP_CAP:
+    n = steps = 0  # n: Sonnet and Opus sessions only (as in the real run); steps bounds the loop whatever the plan does
+    while n < (a.max_dispatches or WAVE_UNLIMITED) and steps < WAVE_STEP_CAP:
         r = driver.orch_inproc("next", a.stage, tmp)
         act = r.get("action")
         if act != "dispatch":
             print(f"{act}: {r.get('message', '')[:200]}")
             return 0
         steps += 1
-        wave += any(d["agent"] != "script" and limits.is_heavy(d["agent"], d.get("model")) for d in r["dispatches"])
         for d in r["dispatches"]:
             n += d["agent"] != "script" and limits.is_heavy(d["agent"], d.get("model"))
             dry_answer(a, c, tmp, d, steps)
-    print(entry.limit_line(f"{n} Sonnet/Opus dispatches, {wave} waves with one, {steps} steps"))
+    print(entry.limit_line(f"{n} Sonnet/Opus dispatches, {steps} steps"))
     return EXIT_LIMIT

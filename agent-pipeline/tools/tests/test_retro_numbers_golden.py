@@ -26,7 +26,7 @@ RETRO-ROLE golden-stage sec-auditor   sessions 0, cost 0.0k units, search 0, lp 
 RETRO-ROLE golden-stage arch-auditor  sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a
 RETRO-ROLE golden-stage lead          sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a
 LEAD-COST stage: $0.00, reason: no lead turns
--- wave None: 1 session(s), $0.00, 0 with no tool data
+-- task task-1: 1 session(s), $0.00, 0 with no tool data
    tool            calls  share  est. cost (estimated, not measured per tool)
    Bash                2   50%  $0.00
    Grep                1   25%  $0.00
@@ -78,6 +78,7 @@ class RetroNumbersGoldenTest(unittest.TestCase):
                         "ev": "session",
                         "ts": 1793095200.0,
                         "stage": "golden-stage",
+                        "task": "task-1",
                         "sid": "agent-1",
                         "agent": "dev",
                         "cost_usd": 0.0,

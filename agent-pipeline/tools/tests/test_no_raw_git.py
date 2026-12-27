@@ -6,7 +6,6 @@ import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_ALLOWED = {
-    "commit.py",  # the commit must show hook output on the terminal: gitx.run captures it
     "pipeline/configuration/gitbranch.py",  # gitx imports configuration: import cycle
 }
 

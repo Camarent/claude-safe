@@ -11,8 +11,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline import commit_subject
-from pipeline.configuration import DEFAULT_WORKSPACE, ConfigError, project
+from pipeline import commit_subject, gitx
+from pipeline.configuration import DEFAULT_WORKSPACE, GIT_LONG_TIMEOUT_S, ConfigError, project
 
 TYPES = ("feat", "fix", "refactor", "test", "docs", "chore", "perf", "build", "style")  # same list as the repo commit-msg hook
 SUBJECT_RE = commit_subject.policy("|".join(TYPES), r"[A-Za-z0-9][A-Za-z0-9._-]*", area_required=True, min_tail=0)
@@ -57,7 +57,15 @@ def main(argv=None):
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
-    r = subprocess.run(["git", "-C", a.dir, "commit", "-m", msg], check=False)
+    try:
+        r = gitx.run_locked(
+            a.dir, "commit", "-m", msg, timeout=GIT_LONG_TIMEOUT_S, runner=gitx.run_stream
+        )  # hook stdout shows live; stderr is captured for the lock check and printed after; a lock file is retried
+    except subprocess.TimeoutExpired:
+        print(f"git commit in {a.dir} timed out after {GIT_LONG_TIMEOUT_S} s; check the repo for a half-done commit", file=sys.stderr)
+        return 1
+    if r.stderr:
+        print(r.stderr, end="", file=sys.stderr)
     return r.returncode
 
 

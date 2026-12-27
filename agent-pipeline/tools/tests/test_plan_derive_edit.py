@@ -19,6 +19,7 @@ FLAGS = "no-merge no-test no-audit no-retro no-index no-push no-clean"
 TESTFILE = "agent-pipeline/tools/tests/test_plan_derive.py"
 TEST_CMD = f"cs-qrun -- scripts/dev.sh pytest {TESTFILE}"
 OTHER_TEST = "tests/test_other.py"
+TASK2 = "task-2"
 
 
 class EditBase(unittest.TestCase):
@@ -112,11 +113,11 @@ class RecomputeOnEdit(EditBase):
     def test_recomputed_path_shared_in_the_wave_is_refused_and_file_unchanged(self):
         self.task(1, paths="lib/a.py")
         self.task(2, paths="lib/b.py", test=f"scripts/dev.sh pytest {OTHER_TEST}")
-        before = self.task_text("task-2")
+        before = self.task_text(TASK2)
         rc, _, err = self.edit(2, ("done", "touch lib/a.py"))
         self.assertNotEqual(rc, 0)
         self.assertIn("share paths", err)
-        self.assertEqual(self.task_text("task-2"), before)
+        self.assertEqual(self.task_text(TASK2), before)
 
     def test_test_field_recomputes_paths_and_affected(self):
         self.task(1, paths="lib/a.py")
@@ -147,14 +148,11 @@ class RecomputeOnEdit(EditBase):
         self.assertIn(f"Affected tests: {OTHER_TEST}\n", self.task_text("task-1"))
         self.assertEqual(self.predicted("task-1"), before)
 
-    def test_wave_move_is_refused_when_it_shares_a_derived_path(self):
+    def test_depends_adds_the_edge_and_prints_no_wave_move(self):
         self.task(1, paths="lib/a.py")
-        self.task(2, paths="lib/b.py", test=f"scripts/dev.sh pytest {OTHER_TEST}", extra=["--wave", "2"])
-        rc, _, _ = self.p("edit-task", "--stage", "s", "--id", "2", "--wave", "1")
+        self.task(2, paths="lib/b.py", test=f"scripts/dev.sh pytest {OTHER_TEST}")
+        rc, out, _ = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "1")
         self.assertEqual(rc, 0)
-        wave_of = {e["id"]: e["wave"] for e in pf.read_entries(Path(self.d, ".work", "s"))}
-        self.assertEqual(wave_of["task-2"], 1)
-        self.task(3, paths="lib/a.py", test=f"scripts/dev.sh pytest {OTHER_TEST}", extra=["--wave", "2"])
-        rc, _, err = self.p("edit-task", "--stage", "s", "--id", "3", "--wave", "1")
-        self.assertNotEqual(rc, 0)
-        self.assertIn("rewave", err)
+        depends = {e["id"]: e["depends"] for e in pf.read_entries(Path(self.d, ".work", "s"))}
+        self.assertEqual(depends[TASK2], ["task-1"])
+        self.assertNotIn("moved from wave", out)

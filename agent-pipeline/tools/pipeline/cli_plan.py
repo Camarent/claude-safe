@@ -13,18 +13,15 @@
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
     cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished
         stage's folder aside first)
-    cs-plan task --stage S --id N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--wave W] [--depends N,M]
+    cs-plan task --stage S --id N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]
                  [--pattern file:line] [--affected "tests|none" (adds to the computed importer list)] [--turns 25]
-                 [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...   task-N.md + TASKS.md entry + Graph (same-wave tasks
-                     must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
-    cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are
-        merged
-    cs-plan edit-task --stage S --id N --wave W           move task-N to wave W; refused when it shares Predicted paths with a task of W or goes ahead of a
-        depends target
-    cs-plan rewave --stage S [--id N]                     move each late task (or task-N) to its earliest wave; refused when a move shares Predicted paths or
-        goes ahead of a depends target
+                 [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...
+                 task-N.md + TASKS.md entry + Graph (tasks with no depends between them must not share paths;
+                     --mode repeats, one Mode: line per repo path with an octal mode)
+    cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task is held until they are
+        merged)
     cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also
-        while waves run (see ORCHESTRATOR.md)
+        while the driver runs (see ORCHESTRATOR.md)
     cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected
         mode pinned); mode is "<repo-path> <octal>" and replaces the Mode line of that path, or adds one; TASKS.md kept in sync
     cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs
@@ -54,18 +51,18 @@ from . import (
     plan_dryrun,
     plan_insert,
     plan_replan,
-    plan_rewave,
     plan_run_guard,
     plan_run_lock,
     plan_stage_finished,
     plan_syntax,
     plan_testrun,
+    plan_ui,
     pr_mode,
 )
 from . import plan_files as pf
 from .acceptance import checklist_lines
 from .branches import dirty_block, red_base_block
-from .cli_plan_check import cmd_check, cmd_rewave
+from .cli_plan_check import cmd_check, cmd_rewave_removed
 from .configuration import (
     BLOCKED_FILE,
     EXIT_BLOCKED,
@@ -238,15 +235,6 @@ def _check_room(d, ents):
         raise pf.PlanError(msg)
 
 
-def _check_wave(d, tid, ents, wave, paths):
-    """Refuse the task when another task of the same wave shares a path with it (the rule of plan check)."""
-    new_modes = pf.path_modes(f"{pf.TASK_FIELDS['paths']}{', '.join(paths)}")
-    for e in ents:
-        ov = e["wave"] == wave and pf.wave_conflict(new_modes, pf.task_path_modes(d, e["id"]))  # a shared `(rows)` file is fine
-        if ov:
-            raise pf.PlanError(f"{tid} and {e['id']} share paths in wave {wave}: {ov[0]} / {ov[1]}")
-
-
 def _add_task(a):
     d = pf.stage_dir(a)
     if not os.path.exists(pf.tasks_path(d)):
@@ -258,14 +246,12 @@ def _add_task(a):
     _check_room(d, ents)
     deps = _known_deps(a, ents)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
-    e = {"id": tid, "title": a.title, "owner": a.model, "wave": 0, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
-    fallback = max([x["wave"] for x in ents if x["id"] in deps] or [0]) + 1
-    plan_insert.settle_wave(ents, e, paths, {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}, a.wave, fallback)
-    _check_wave(d, tid, ents, e["wave"], paths)
+    e = {"id": tid, "title": a.title, "owner": a.model, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
+    plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents})
     a.affected = plan_derive.affected_value(a, paths)
     write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
-    pf.mark_ui(d, paths, project(a.dir))
+    plan_ui.mark_ui(d, paths, project(a.dir))
     return 0
 
 
@@ -278,10 +264,10 @@ def cmd_batch(a) -> int:
 
 
 def _check_edit_args(a):
-    """edit-task needs --field/--value pairs of equal count, or --depends, or --wave; none of them is an error."""
-    if a.field and len(a.field) != len(a.value) or a.depends is None and not a.field and a.wave is None:
-        raise pf.PlanError("edit-task needs matching --field/--value pairs, --depends or --wave")
-    check_covers_pairs(a.field, a.value)  # a bad covers value is refused before --wave or --depends write anything
+    """edit-task needs --field/--value pairs of equal count, or --depends; none of them is an error."""
+    if a.field and len(a.field) != len(a.value) or a.depends is None and not a.field:
+        raise pf.PlanError("edit-task needs matching --field/--value pairs or --depends")
+    check_covers_pairs(a.field, a.value)  # a bad covers value is refused before --field or --depends write anything
 
 
 def cmd_edit_task(a) -> int:
@@ -291,24 +277,24 @@ def cmd_edit_task(a) -> int:
     if not os.path.exists(f):
         raise pf.PlanError(f"unknown task {tid} in {d}")
     _check_edit_args(a)
-    if a.wave is not None:
-        plan_rewave.set_wave(d, tid, a.wave)
     ents = pf.read_entries(d)
     e = next((x for x in ents if x["id"] == tid), None)
-    had_deps = any(x["depends"] for x in ents)
-    moved = cli_plan_batch.add_depends(d, ents, e, tid, a.depends) if a.depends else []
+    had_deps = any(pf.written_depends(x) for x in ents)
+    if a.depends:
+        cli_plan_batch.add_depends(ents, e, tid, a.depends)
     if e and a.depends == "":  # --depends "" clears the dependencies of the task (TASKS.md and its Depends line)
         e["depends"] = []
+        e["depends_written"] = []
     write_text(f, cli_plan_batch.apply_fields(d, ents, e, tid, zip(a.field, a.value, strict=False), read_text(f)))
     if e:
         pf.write_tasks(d, ents)
-    cli_plan_batch.after_depends(d, ents, e, moved, had_deps, a.depends is not None)
+    cli_plan_batch.after_depends(d, e, had_deps, a.depends is not None)
     return 0
 
 
 def edit_task_fields(stage, d, n, fields, values) -> int:
     """The edit-task path for another command (orch retry --field/--value): task-N of STAGE in folder D gets the field/value pairs through cmd_edit_task."""
-    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None, wave=None))
+    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None))
 
 
 def cmd_amend(a) -> int:
@@ -388,6 +374,13 @@ def _preflight_model():
     preflight()
 
 
+class _RemovedWave(argparse.Action):
+    """Hidden `task --wave W` (also a batch `wave` key): the option is gone, so it only refuses and names --depends."""
+
+    def __call__(self, parser, _namespace, _values, _option_string=None):
+        parser.error("--wave is removed: order the task with --depends N,M instead")
+
+
 def build() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="cs-plan", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -421,7 +414,6 @@ def build() -> argparse.ArgumentParser:
         test=True,
         done=True,
         model=MODEL_HAIKU,
-        wave=None,
         depends="",
         pattern="",
         affected="",
@@ -431,9 +423,8 @@ def build() -> argparse.ArgumentParser:
         inputs="",
         covers="",
     )
+    sub.choices["task"].add_argument("--wave", action=_RemovedWave, default=None, help=argparse.SUPPRESS)  # hidden: only refuses, see _RemovedWave
     for act in sub.choices["task"]._actions:
-        if act.dest == "wave":
-            act.type = int
         if act.dest == "model":
             act.choices = [MODEL_HAIKU, MODEL_SONNET]
         if act.dest == "type":
@@ -445,16 +436,11 @@ def build() -> argparse.ArgumentParser:
     ep = sub.choices["edit-task"]
     ep.add_argument("--field", action="append", default=[])
     ep.add_argument("--value", action="append", default=[])
-    ep.add_argument(
-        "--wave",
-        type=int,
-        default=None,
-        help="move the task to this wave; refused (PlanError) when it shares Predicted paths with a task of that wave or goes ahead of a depends target",
-    )
+    ep.add_argument("--wave", action=_RemovedWave, default=None, help=argparse.SUPPRESS)  # hidden: only refuses, see _RemovedWave
     ep.add_argument(
         "--depends",
         default=None,  # None: not given; "": clear the dependencies
-        help="add these tasks (N,M) to the task's dependencies (the task moves to the wave after them when needed): "
+        help="add these tasks (N,M) to the task's dependencies (the task moves after them when needed): "
         "it is held until they are merged; an empty value clears them",
     )
     add("amend", cmd_amend, feature=True, phase=True, note=True, goal="", done_when="", paths="", depends="")
@@ -462,7 +448,7 @@ def build() -> argparse.ArgumentParser:
     add("acceptance", cmd_acceptance, feature=True, file=True)
     add("check", cmd_check, stage="", feature="")
     sub.choices["check"].add_argument("--fix", action="store_true", help="repair the mechanical findings of --stage first (plan_fix.fix_stage), then check")
-    add("rewave", cmd_rewave, stage=True, id="")
+    add("rewave", cmd_rewave_removed, stage="", id="")  # hidden: only refuses, see cmd_rewave_removed
     add("dryrun", cmd_dryrun, stage=True)
     add("testrun", cmd_testrun, stage=True)
     add("run", cmd_run, feature=True, prompt_file=True)

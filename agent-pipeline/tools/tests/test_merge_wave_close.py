@@ -1,15 +1,17 @@
+import argparse
 import json
 import os
 import subprocess
 import sys
+import types
 import unittest
 import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
-from pipeline import worktree, worktree_marks, worktree_merge
-from pipeline.configuration import DONE, MERGE_STEP_PREFIX
+from pipeline import cli_orch_cmds, cli_wave_status, fixer_hook, steps_fields, worktree, worktree_marks, worktree_merge
+from pipeline.configuration import DONE, KIND_MERGE, MERGE_KEY_STEP_PREFIX, MERGE_STEP_PREFIX, TASK_STATE_DONE
 from pipeline.graph_merge_steps import step_satisfied
 from pipeline.util import append_event, read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -366,6 +368,99 @@ class CloseWaveTest(unittest.TestCase):
         self.assertIn("stray.txt", text)
         self.assertEqual(self._head(), before)
         self.assertEqual(self._done_for(f"{MERGE_STEP_PREFIX}1-p1"), [])
+
+    def _batch_red(self, key="b1", tasks=(T2,)):
+        """A late batch ladder `merge-<key>` covering TASKS whose merge is red."""
+        step = f"{MERGE_KEY_STEP_PREFIX}{key}"
+        append_event(self.log, {"ev": "dispatch", "id": f"d-{key}", "task": step, "tasks": list(tasks)})
+        rep = f"{self.t}/.work/s/{step}.md"
+        with open(rep, "w") as f:
+            f.write("tests are red after the merge\n")
+        append_event(self.log, {"ev": "report", "id": f"r-{key}", "task": step, "role": "script", "verdict": "FAIL", "file": rep})
+        return rep
+
+    def _close_batch(self, key="b1", files=("repair.txt",), calls=None, red=()):
+        return merge_wave.close_batch(self.t, "s", key, SUBJ, list(files), runner=self._runner(calls if calls is not None else [], red))
+
+    def test_red_batch_ladder_is_closed_under_its_own_step(self):
+        rep = self._batch_red()
+        self._repair()
+        v, text = self._close_batch()
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(self._head(), SUBJ)
+        done = self._done_for(f"{MERGE_KEY_STEP_PREFIX}b1")
+        self.assertEqual(len(done), 1)
+        self.assertEqual(done[0]["file"], rep)
+        self.assertTrue(step_satisfied(read_jsonl(self.log), f"{MERGE_KEY_STEP_PREFIX}b1"))
+
+    def test_second_batch_call_is_done_without_change(self):
+        self._batch_red()
+        self._repair()
+        self._close_batch()
+        events, head = len(read_jsonl(self.log)), self._head()
+        v, text = self._close_batch(files=())
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(len(read_jsonl(self.log)), events)
+        self.assertEqual(self._head(), head)
+
+    def test_batch_key_b1_never_closes_the_ladder_of_b11(self):
+        self._batch_red("b11")
+        self._repair()
+        v, text = self._close_batch("b1")
+        self.assertEqual(v, "BLOCKED", text)
+        self.assertIn(f"{MERGE_KEY_STEP_PREFIX}b1", text)
+        self.assertEqual(self._done_for(f"{MERGE_KEY_STEP_PREFIX}b1"), [])
+        self.assertEqual(self._done_for(f"{MERGE_KEY_STEP_PREFIX}b11"), [])
+
+    def test_unmerged_batch_member_is_blocked_and_named(self):
+        self._batch_red(tasks=("task-3",))
+        self._repair()
+        v, text = self._close_batch()
+        self.assertEqual(v, "BLOCKED")
+        self.assertIn("task-3", text)
+        self.assertEqual(self._done_for(f"{MERGE_KEY_STEP_PREFIX}b1"), [])
+
+    def test_batch_key_argument_accepts_only_b_keys(self):
+        self.assertEqual(merge_wave._batch_key("b1"), "b1")
+        for bad in ("1", "w1", "b"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                merge_wave._batch_key(bad)
+
+
+class BatchKeyReadersTest(unittest.TestCase):
+    """The step readers accept batch ids (merge-b<k>, fix-gate-b<k>) as merge steps, next to the wave ids."""
+
+    def setUp(self):
+        self.log = os.path.join(tracked_mkdtemp(), "orch.jsonl")
+
+    def test_reset_fix_chain_resets_the_batch_ladder(self):
+        ids = cli_orch_cmds.reset_fix_chain(self.log, types.SimpleNamespace(step=f"{MERGE_KEY_STEP_PREFIX}b1"))
+        self.assertEqual(ids, ["fix-gate-b1", "fix-gate-b1-2", "merge-b1-g1", "merge-b1-g2"])
+        self.assertEqual(len(read_jsonl(self.log)), len(ids))
+
+    def test_reset_fix_chain_of_b11_never_touches_b1(self):
+        ids = cli_orch_cmds.reset_fix_chain(self.log, types.SimpleNamespace(step=f"{MERGE_KEY_STEP_PREFIX}b11"))
+        self.assertTrue(ids)
+        self.assertTrue(all("b11" in i for i in ids), ids)
+
+    def test_close_covers_matches_fix_gate_batch_to_its_merge(self):
+        self.assertTrue(fixer_hook._close_covers("fix-gate-b1", {"merge-b1"}))
+        self.assertTrue(fixer_hook._close_covers("merge-b1", {"merge-b1"}))
+        self.assertFalse(fixer_hook._close_covers("fix-gate-b1", {"merge-b11"}))
+        self.assertFalse(fixer_hook._close_covers("merge-b1", {"merge-b11"}))
+
+    def test_step_kind_of_batch_ids_is_merge(self):
+        self.assertEqual(steps_fields.step_kind({"ev": "dispatch", "task": "merge-b1"}), KIND_MERGE)
+        self.assertEqual(steps_fields.step_kind({"ev": "dispatch", "task": "merge-b1-late"}), KIND_MERGE)
+
+    def test_task_states_treats_batch_ids_as_merge_steps(self):
+        evs = [
+            {"ev": "dispatch", "task": "merge-b1"},
+            {"ev": "dispatch", "task": "merge-b1-2"},
+            {"ev": "report", "task": "merge-b1-2", "verdict": DONE},
+        ]
+        self.assertIsNotNone(cli_wave_status.MERGE_STEP.fullmatch("merge-b1"))
+        self.assertEqual(cli_wave_status.task_states(evs)["merge-b1"], TASK_STATE_DONE)
 
 
 if __name__ == "__main__":

@@ -44,9 +44,16 @@ class Parse(unittest.TestCase):
             t = parse(md(f"| task-1 | a Depends: {dep} | dev | 1 | wave W1, haiku |\n", "wave 1: task-1"))
             self.assertIn(word, depends_problem(t) or "")
 
-    def test_same_wave_is_a_problem_and_unlisted_comes_after(self):
+    def test_same_wave_is_fine_and_a_cycle_is_a_problem(self):
         t = parse(md("| task-1 | a | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | wave W1, haiku |\n", "wave 1: task-1, task-2"))
-        self.assertIn("later wave", depends_problem(t) or "")
+        self.assertIsNone(depends_problem(t))
+        t = parse(
+            md(
+                "| task-1 | a Depends: task-2 | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | wave W1, haiku |\n",
+                "wave 1: task-1, task-2",
+            )
+        )
+        self.assertIn("Depends cycle", depends_problem(t) or "")
         t = parse(md("| task-1 | a | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | none |\n", "wave 1: task-1"))
         self.assertIsNone(depends_problem(t))
 
@@ -160,7 +167,7 @@ class FlagResolved(unittest.TestCase):
             rep.write_text("VERDICT: DONE\nRESOLVED: a.py: dev: other side contained\nnoise\n")
             log.write_text(json.dumps({"ev": "report", "task": "merge-fix-w1", "file": str(rep)}) + "\n")
             with mock.patch.object(graph_merge_fix, "paths", return_value=(d, str(log))):
-                graph_merge_fix.flag_resolved(SimpleNamespace(), 1)
+                graph_merge_fix.flag_resolved(SimpleNamespace(), "w1")
             evs = [json.loads(x) for x in log.read_text().splitlines()]
             self.assertEqual([e["ev"] for e in evs], ["report", "resolved"])
             self.assertIn("a.py: dev", evs[1]["line"])
@@ -170,7 +177,7 @@ class FeatureOverview(unittest.TestCase):
     def test_counts_done_and_estimates(self):
 
         rows = [
-            ({"dir": "01-a", "tasks": 24}, True, [("wave 1", ["t1", "t2", "t3"])], {"t1": "done", "t2": "open"}),
+            ({"dir": "01-a", "tasks": 24}, True, ["t1", "t2", "t3"], {"t1": "done", "t2": "open"}),
             ({"dir": "02-b", "tasks": 16}, False, [], {}),
         ]
         out = cli_wave_status.feature_overview(rows)

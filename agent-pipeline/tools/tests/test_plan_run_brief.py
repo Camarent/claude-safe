@@ -19,7 +19,9 @@ def _subparser(parser, name):
 
 
 def _option_strings(sub):
-    return [opt for act in sub._actions if not isinstance(act, argparse._HelpAction) for opt in act.option_strings]
+    return [
+        opt for act in sub._actions if not isinstance(act, argparse._HelpAction) and act.help != argparse.SUPPRESS for opt in act.option_strings
+    ]  # a hidden option is not offered
 
 
 class BuildPromptChecklist(unittest.TestCase):

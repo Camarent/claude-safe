@@ -58,6 +58,10 @@
     {
       "name": "nolit",
       "cmd": "scripts/dev.sh nolit"
+    },
+    {
+      "name": "lockcheck",
+      "cmd": "scripts/dev.sh lockcheck"
     }
   ],
   "gates_merge": [],
@@ -69,6 +73,10 @@
     {
       "name": "links",
       "cmd": "scripts/dev.sh links"
+    },
+    {
+      "name": "itest",
+      "cmd": "scripts/dev.sh itest"
     }
   ],
   "worktrees": true,

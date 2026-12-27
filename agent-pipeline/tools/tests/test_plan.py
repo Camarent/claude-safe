@@ -144,10 +144,15 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.task(3, "a/x.js", depends="1,2", affected="none")[0], 0)
         t = f"{self.d}/.work/s/TASKS.md"
         got = parse_tasks(t)
-        self.assertEqual([(x["id"], x["wave"], x["owner_sonnet"]) for x in got], [(tid(1), 1, False), (tid(2), 1, False), (tid(3), 2, False)])
+        self.assertEqual(
+            [(x["id"], x["owner_sonnet"]) for x in got], [(tid(1), False), (tid(2), False), (tid(3), False)]
+        )  # a new-form stage has no wave: the order is the depends
         self.assertTrue(parse_flags(t)["ui"] and parse_flags(t)["docs"])
         self.scope(2, "b/y.js")
-        self.assertEqual(self.p("check", "--stage", "s")[1].strip(), "OK 3 tasks")
+        # task-3 depends on task-2 with disjoint paths and never names them: the parallel hint (gap 0) is the only finding, an advisory
+        out = self.p("check", "--stage", "s")[1].strip()
+        self.assertTrue(out.startswith("[advisory] parallel: 1 depends edge(s)"), out)
+        self.assertNotIn("[error]", out)
 
     def test_generated_task_passes_brieflint(self):
         self.stage()
@@ -157,14 +162,11 @@ class PlanTest(unittest.TestCase):
         self.assertIn("turns <= 30", txt)
         self.assertIn("qrun.py -- node --test t.js", txt)
 
-    def test_same_wave_overlap_rejected(self):
+    def test_dependent_overlap_accepted_and_kept_as_depends(self):
         self.stage()
-        self.task(1, "a/", wave=1)
-        rc, _, err = self.task(2, "a/x.js", wave=1)
-        self.assertEqual(rc, 2)
-        self.assertIn("share paths", err)
-        self.assertFalse(os.path.exists(f"{self.d}/.work/s/task-2.md"))
-        self.assertEqual(self.task(2, "a/x.js", wave=2)[0], 0)
+        self.task(1, "a/")
+        self.assertEqual(self.task(2, "a/x.js", depends="1")[0], 0)
+        self.assertIn("Depends: task-1", Path(f"{self.d}/.work/s/{tid(2)}.md").read_text(encoding="utf-8"))
 
     def test_unknown_dep_and_rewrite(self):
         self.stage()
@@ -311,9 +313,9 @@ class PlanTest(unittest.TestCase):
         self.assertIn(f"{tid(1)}: no qrun.py", out)
         # cycle / bad order: hand-edit task-1 to depend on task-2 in the same wave
         t = f"{self.d}/.work/s/TASKS.md"
-        s = Path(t).read_text(encoding="utf-8").replace("review: wave W1\n", "review: wave W1 - depends: task-2\n", 1)
+        s = Path(t).read_text(encoding="utf-8").replace("review: task\n", "review: task - depends: task-2\n", 1)
         Path(t).write_text(s, encoding="utf-8")
-        self.assertIn("cycle or bad order", self.p("check", "--stage", "s")[1])
+        self.assertIn("depends on a cycle", self.p("check", "--stage", "s")[1])
 
     def test_check_overlap_in_wave(self):
         self.stage()

@@ -17,6 +17,7 @@ from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
 from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
+    BATCH_KEY_PREFIX,
     BLOCKED_FILE,
     BLOCKED_PHASE_HEADER,
     DONE,
@@ -30,7 +31,7 @@ from pipeline.configuration import (
     FEATURE_OPT,
     FIX_COMMIT_CHECK_FAILED,
     FIX_FIXED,
-    FIX_GATE_STEP_PREFIX,
+    FIX_GATE_KEY_STEP_PREFIX,
     FIX_NEEDS_LEAD,
     FIX_PARTIAL,
     FIX_REPORT_NAME,
@@ -60,12 +61,15 @@ from pipeline.configuration import (
     FIXER_SKIP_SOME_LINE,
     FIXES_DIR,
     GATE_ARTIFACT_DIR,
+    MERGE_BATCH_STEP_PREFIX,
+    MERGE_KEY_STEP_PREFIX,
     MERGE_STEP_PREFIX,
     ORCH_LOG,
     PHASES_DIR,
     RUN_MODE,
     STAGE_OPT,
     USAGE_TOKEN_KEYS,
+    WAVE_KEY_PREFIX,
     WORK_DIR,
     project,
 )
@@ -318,11 +322,11 @@ def _say_skips(asks: Sequence[str], runnable: Sequence[str], reasons: dict[str, 
 
 
 def _close_covers(ask: str, closed: set) -> bool:
-    """True when a DONE report in CLOSED closes ASK: a merge step by its own report; a fix-gate step of wave N by the merge-w<N> report, a late fix-gate step (fix-gate-w<N>-late<k>) by the merge-w<N>-late<k> report (close_wave records the repaired ladder's step)."""
-    if ask.startswith(MERGE_STEP_PREFIX):
+    """True when a DONE report in CLOSED closes ASK: a merge step by its own report; a fix-gate step of wave N by the merge-w<N> report, a late fix-gate step (fix-gate-w<N>-late<k>) by the merge-w<N>-late<k> report (close_wave records the repaired ladder's step); a batch fix-gate step (fix-gate-b<k>) by the merge-b<k> report (close_batch)."""
+    if ask.startswith((MERGE_STEP_PREFIX, MERGE_BATCH_STEP_PREFIX)):
         return ask in closed
-    m = re.match(rf"{FIX_GATE_STEP_PREFIX}(\d+)(-late\d*)?", ask)
-    return m is not None and f"{MERGE_STEP_PREFIX}{m[1]}{m[2] or ''}" in closed
+    m = re.match(rf"{FIX_GATE_KEY_STEP_PREFIX}((?:{WAVE_KEY_PREFIX}|{BATCH_KEY_PREFIX})\d+)(-late\d*)?", ask)
+    return m is not None and f"{MERGE_KEY_STEP_PREFIX}{m[1]}{m[2] or ''}" in closed
 
 
 def _missing_retries(folder: str, asks: Sequence[str], since: float) -> list[str]:

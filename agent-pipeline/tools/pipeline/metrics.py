@@ -1,4 +1,4 @@
-"""metrics.jsonl: one line per session, per wave and one total, plus free-form event lines; per model/agent summary."""
+"""metrics.jsonl: one line per session and one total, plus free-form event lines; per model/agent summary. Old `wave` rows/fields are ignored."""
 
 from collections import defaultdict
 
@@ -7,6 +7,7 @@ from .configuration import (
     BLOCKED,
     CLAUDE_PROVIDER,
     EV_DISPATCH,
+    EV_REPORT,
     FAIL,
     SESS_CAP_HIT,
     SESS_DENIAL_COUNT,
@@ -39,7 +40,6 @@ def session_line(c, session_id, agent, model, u, verdict="", task="", reason="")
         "ev": "session",
         "ts": now(),
         "stage": c.stage,
-        "wave": c.wave,
         "id": session_id,
         "task": task,
         "agent": agent,
@@ -122,22 +122,6 @@ def event(c, name, **fields) -> None:
     append_jsonl(c.metrics, {"ev": name, "ts": now(), "stage": c.stage, **fields})
 
 
-def wave_line(c, wall) -> None:
-    rec = {
-        "ev": "wave",
-        "ts": now(),
-        "stage": c.stage,
-        "wave": c.wave,
-        "sessions": len(c.sess),
-        **{k: sum(s[k] for s in c.sess) for k in SUMS},
-        "seconds_wall": round(wall, 1),
-    }
-    if any("seconds_api" in s for s in c.sess):
-        rec["seconds_api"] = round(sum(s.get("seconds_api", 0) for s in c.sess), 1)  # only when a session carries it
-    append_jsonl(c.metrics, rec)
-    c.sess = []
-
-
 def missing_sessions(events, rows) -> list[str]:
     """-> dispatch ids in orch.jsonl `events` with no `session` row in metrics.jsonl `rows`; script-role dispatches run no model and need none."""
     have = {r.get("id") for r in rows if r.get("ev") == "session"}
@@ -145,10 +129,24 @@ def missing_sessions(events, rows) -> list[str]:
 
 
 def total_line(c) -> None:
+    """Append the total row of the stage: its session sums, the wall seconds and the busy average of its orch.jsonl events (busy_report)."""
     rows = read_jsonl(c.metrics)
     ss = [r for r in rows if r.get("ev") == "session"]
-    append_jsonl(c.metrics, {"ev": "total", "ts": now(), "stage": c.stage, "waves": c.wave, "sessions": len(ss), **{k: sum(s[k] for s in ss) for k in SUMS}})
-    missing = missing_sessions(read_jsonl(c.log), rows)
+    events = read_jsonl(c.log)
+    wall, busy = busy_report(events)
+    append_jsonl(
+        c.metrics,
+        {
+            "ev": "total",
+            "ts": now(),
+            "stage": c.stage,
+            "sessions": len(ss),
+            **{k: sum(s[k] for s in ss) for k in SUMS},
+            "seconds_wall": round(wall, 1),
+            "busy_average": round(busy, 2),
+        },
+    )
+    missing = missing_sessions(events, rows)
     if missing:
         print(f"no session event: {len(missing)} dispatches (cost undercount)")
 
@@ -171,3 +169,26 @@ def session_totals(path) -> tuple[int, float]:
     """-> (sessions, USD) over every `session` row of a metrics.jsonl, ops and script steps included."""
     ss = [r for r in read_jsonl(path) if r.get("ev") == "session"]
     return len(ss), sum(r.get("cost_usd") or 0 for r in ss)
+
+
+def busy_report(events: list[dict]) -> tuple[float, float]:
+    """-> (wall seconds, busy average) of a stage from its orch.jsonl events.
+    Busy average = sum over steps of (report `t` minus dispatch `t`) / (last report `t` minus first dispatch `t`).
+    A step is one dispatch with a report of the same id; a dispatch with no report, or an event with no `t`, is not counted.
+    No counted step gives (0.0, 0.0)."""
+    starts: dict[object, float] = {}
+    spans: list[tuple[float, float]] = []
+    for e in events:
+        t = e.get("t")
+        if not isinstance(t, (int, float)):
+            continue
+        if e.get("ev") == EV_DISPATCH:
+            starts.setdefault(e.get("id"), t)
+        elif e.get("ev") == EV_REPORT and e.get("id") in starts:
+            spans.append((starts.pop(e["id"]), t))
+    spans = [(s, t) for s, t in spans if t >= s]
+    if not spans:
+        return 0.0, 0.0
+    wall = max(t for _, t in spans) - min(s for s, _ in spans)
+    busy = sum(t - s for s, t in spans)
+    return wall, (busy / wall if wall > 0 else 0.0)

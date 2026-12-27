@@ -81,7 +81,7 @@ class WipCommitNoReportTest(unittest.TestCase):
         return _git(self.repo, "log", "--format=%s", f"{self.base}..{JOB_BRANCH}").splitlines()
 
     def test_cut_dev_session_commits_tracked_and_untracked_as_wip(self):
-        def cut(c, d, f, args):
+        def cut(c, d, f, args, workers=None):
             self.edit_worktree()
             return {"error": True, "result": "wave: session timeout"}
 
@@ -92,7 +92,7 @@ class WipCommitNoReportTest(unittest.TestCase):
         self.assertEqual(_git(self.repo, "status", "--porcelain"), "")
 
     def test_stopped_dev_session_commits_wip(self):
-        def stopped(c, d, f, args):
+        def stopped(c, d, f, args, workers=None):
             self.edit_worktree()
             return {"stopped": True, "error": True, "result": "wave: driver stopped, session killed"}
 
@@ -100,7 +100,7 @@ class WipCommitNoReportTest(unittest.TestCase):
         self.assertEqual(self.job_commits(), [WIP_SUBJECT.format(task=TASK)])
 
     def test_next_dispatch_keeps_its_role_so_a_cut_dev_is_wip_committed(self):
-        def cut(c, d, f, args):
+        def cut(c, d, f, args, workers=None):
             self.edit_worktree()
             return {"error": True, "result": "wave: session timeout"}
 
@@ -108,7 +108,7 @@ class WipCommitNoReportTest(unittest.TestCase):
         self.assertEqual(self.job_commits(), [WIP_SUBJECT.format(task=TASK)])
 
     def test_reported_dispatch_makes_no_commit(self):
-        def reported(c, d, f, args):
+        def reported(c, d, f, args, workers=None):
             self.edit_worktree()
             with open(f, "w", encoding="utf-8") as fh:
                 fh.write("VERDICT: DONE\n")
@@ -119,7 +119,7 @@ class WipCommitNoReportTest(unittest.TestCase):
         self.assertIn("new.txt", _git(self.repo, "status", "--porcelain"))
 
     def test_clean_worktree_makes_no_commit(self):
-        self.run_dev(lambda c, d, f, args: {"error": True, "result": "wave: session timeout"})
+        self.run_dev(lambda c, d, f, args, workers=None: {"error": True, "result": "wave: session timeout"})
         self.assertEqual(self.job_commits(), [])
 
     def test_reviewer_is_never_wip_committed(self):

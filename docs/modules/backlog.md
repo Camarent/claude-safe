@@ -80,7 +80,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
 1. Take the loop lock, or exit.
 2. Paused: exit.
 3. Send a waiting outbox text.
-4. A plan run lock or a wave lock is held: exit.
+4. A plan run lock or a driver lock is held: exit.
 5. A batch is open: resume it.
 6. No open entry: exit.
 7. Dirty checkout, or not on the release branch: skip, and notify once per reason.
@@ -148,7 +148,7 @@ No step before the resume or the start call runs a model. Entries added during a
 - It refuses before any batch starts, and the message names the cause:
   - the loop lock is held by another batch;
   - an open batch exists: the next loop wake resumes it;
-  - a `cs-plan` run holds the plan run lock, or a wave driver runs in this checkout;
+  - a `cs-plan` run holds the plan run lock, or a stage driver runs in this checkout;
   - the checkout is dirty, or not on the release branch;
   - a GitHub origin with gh not logged in;
   - an id is unknown, blocked, or given twice.

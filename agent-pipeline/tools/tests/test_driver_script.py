@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, driver, util
+from pipeline import audit_phases, driver, driver_script, util
 from pipeline.configuration import ENV_SCRIPT_TIMEOUT, PROJECT_DEFAULTS, SCRIPT_TIMEOUT_S
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -19,7 +19,7 @@ class RunScriptTest(unittest.TestCase):
     def test_a_script_past_its_timeout_is_an_error_result(self):
         # the env wins over the default: a parent run with ORCH_SCRIPT_TIMEOUT set (acceptance qrun) must not lift the 0.001 s limit
         with mock.patch.object(util, "tool_setting", return_value=0.001), mock.patch.dict(os.environ, {ENV_SCRIPT_TIMEOUT: "0.001"}):
-            r = driver.run_script(f"{driver.SCRIPT_PREFIX}qrun.py", ".")
+            r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}qrun.py", ".")
         self.assertTrue(r["error"])
         self.assertIn("timed out", r["result"])
         self.assertTrue(r["result"].startswith("VERDICT: FAIL"))
@@ -33,8 +33,8 @@ class RunScriptTest(unittest.TestCase):
                 f.write(
                     f"import subprocess, sys, time\np = subprocess.Popen(['sleep', '60'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\nopen({pidf!r}, 'w').write(str(p.pid))\ntime.sleep(60)\n"
                 )
-            with mock.patch.object(driver, "SCRIPT_PREFIX", f"python3 -I {td}/"):
-                r = driver.run_script(f"{driver.SCRIPT_PREFIX}gc.py", td, timeout=0.5)
+            with mock.patch.object(driver_script, "SCRIPT_PREFIX", f"python3 -I {td}/"):
+                r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}gc.py", td, timeout=0.5)
             self.assertIn("timed out", r["result"])
             end_pid = time.monotonic() + 5  # the script may be killed before it writes the pidf under CI load: wait for the pid with a deadline
             pid_text = ""
@@ -62,7 +62,7 @@ class RunScriptTest(unittest.TestCase):
             mock.patch.object(driver.claude, "kill_group") as kg,
             self.assertRaises(KeyboardInterrupt),
         ):
-            driver.run_script(f"{driver.SCRIPT_PREFIX}qrun.py", ".")
+            driver.run_script(f"{driver_script.SCRIPT_PREFIX}qrun.py", ".")
         kg.assert_called_once_with(proc)
 
     def test_non_positive_or_nan_env_timeout_is_ignored(self):
@@ -72,13 +72,13 @@ class RunScriptTest(unittest.TestCase):
 
     def test_env_script_timeout_overrides_the_default(self):
         with mock.patch.dict(os.environ, {"ORCH_SCRIPT_TIMEOUT": "0.001"}):
-            r = driver.run_script(f"{driver.SCRIPT_PREFIX}qrun.py", ".")
+            r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}qrun.py", ".")
         self.assertTrue(r["error"])
         self.assertIn("timed out", r["result"])
 
     def test_a_step_timeout_argument_beats_the_env_and_the_default(self):
         with mock.patch.dict(os.environ, {"ORCH_SCRIPT_TIMEOUT": "1800"}):
-            r = driver.run_script(f"{driver.SCRIPT_PREFIX}qrun.py", ".", timeout=0.001)
+            r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}qrun.py", ".", timeout=0.001)
         self.assertIn("timed out", r["result"])
 
     def test_a_bad_env_script_timeout_falls_back_to_the_default(self):
@@ -86,13 +86,13 @@ class RunScriptTest(unittest.TestCase):
             self.assertEqual(driver.script_timeout(), SCRIPT_TIMEOUT_S)
 
     def test_an_unparsable_command_is_an_error_result_not_a_crash(self):
-        r = driver.run_script(f"{driver.SCRIPT_PREFIX}x.py 'unclosed", ".")
+        r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}x.py 'unclosed", ".")
         self.assertTrue(r["error"])
         self.assertTrue(r["result"].startswith("VERDICT: FAIL"))
 
     def test_a_missing_cwd_is_an_error_result_not_a_crash(self):
         d = tracked_mkdtemp()
-        r = driver.run_script(f"{driver.SCRIPT_PREFIX}qrun.py", os.path.join(d, "gone"))
+        r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}qrun.py", os.path.join(d, "gone"))
         self.assertTrue(r["error"])
         self.assertTrue(r["result"].startswith("VERDICT: FAIL"))
 

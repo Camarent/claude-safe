@@ -70,7 +70,7 @@ class TestRepoGates(unittest.TestCase):
         self.cfg = project(REPO)
 
     def test_gates_lists_the_task_gates(self):
-        self.assertEqual([g["name"] for g in gates_of(self.cfg)], ["check", "dead", "sec", "ccn", "ruffbase", "nolit"])
+        self.assertEqual([g["name"] for g in gates_of(self.cfg)], ["check", "dead", "sec", "ccn", "ruffbase", "nolit", "lockcheck"])
 
     def test_gates_final_is_cov_and_links(self):
         self.assertEqual(
@@ -78,6 +78,7 @@ class TestRepoGates(unittest.TestCase):
             [
                 {"name": "cov", "cmd": "scripts/dev.sh cov --cov-xml coverage.xml"},
                 {"name": "links", "cmd": "scripts/dev.sh links"},
+                {"name": "itest", "cmd": "scripts/dev.sh itest"},
             ],
         )
 

@@ -16,6 +16,7 @@ import time
 from . import (
     claude,
     cli_wave,
+    driver_reexec,
     entry,
     feature_install,
     gitx,
@@ -25,6 +26,7 @@ from . import (
     plan_check_stage,
     plan_review,
     plan_syntax,
+    plan_testrun,
     pr_ops,
     progress,
     slow_suite,
@@ -71,6 +73,7 @@ from .configuration import (
 from .configuration.verdicts import AUDIT_STEP_PREFIX, PLAN_REVIEWER
 from .context_fallback import context_fallback
 from .ctx import Ctx
+from .plan_dryrun import run_timed
 from .plan_gate_cmd import full_gate_problem
 from .plan_rules_done import manual_tag
 from .plan_run import PLAN_FIX
@@ -178,8 +181,9 @@ def plan_prompt(a, phase) -> str:
     )
 
 
-def plan_phase(a, phase) -> list[str]:
-    """Architect session for one phase. -> problems list ([] = planned and valid)."""
+def plan_phase(a, phase, runner=run_timed) -> list[str]:
+    """Architect session for one phase; then the Test lines of its TASKS.md run once by RUNNER (testrun_stage, as in a plan run).
+    -> problems list ([] = planned and valid)."""
     folder = os.path.join(pf.feature_dir(a), "phases", phase["dir"])
     print(progress.phase_line(folder, "planning started: building the phase context"), flush=True)
     t = time.time()
@@ -204,6 +208,9 @@ def plan_phase(a, phase) -> list[str]:
     print(progress.phase_line(folder, f"planned: {n} tasks" + (f", {len(probs)} problems" if probs else "")), flush=True)
     if probs:
         return probs
+    _, run_probs = plan_testrun.testrun_stage(folder, a.dir, runner=runner, sync_cmd=plan_testrun.sync_cmd_of(a.dir))
+    if run_probs:
+        return run_probs
     return _review_plan(a, phase, folder, n)
 
 
@@ -390,8 +397,22 @@ def _run_phase(a, phase):
     mark_phase_done(Run(dir=a.dir, feature=a.feature), phase["dir"])
     print(entry.banner(f"phase {phase['dir']} done"))
     # the phase stays done: a relaunch after the sync continues with the next phase
-    if feature_install.install_check_due(a) and (msg := feature_install.install_check(a)):
+    if msg := _install_then_restart(a):
         return block(a, msg)
+    return None
+
+
+def _install_then_restart(a) -> str | None:
+    """Check the installed pipeline after a phase merge (sync when set). A sync that changed the installed tools re-execs the driver once the check passed.
+    -> the block text when the check fails, else None."""
+    if not feature_install.install_check_due(a):
+        return None
+    tools_before = driver_reexec.tools_fingerprint()
+    if msg := feature_install.install_check(a):
+        return msg
+    if driver_reexec.tools_fingerprint() != tools_before:
+        print(entry.banner("installed tools changed: relaunch the driver"))
+        driver_reexec.reexec_process()
     return None
 
 

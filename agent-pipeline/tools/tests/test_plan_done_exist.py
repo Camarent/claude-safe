@@ -25,7 +25,7 @@ class DoneExist(unittest.TestCase):
         self.repo = tracked_mkdtemp()
         self.d = tracked_mkdtemp()
         self.put("src/engine.py", "x = 1\n")
-        self.ents = [ent(EARLIER, 1), ent(ME, 2, [DEP]), ent(DEP, 2), ent(SAME, 2)]
+        self.ents = [ent(EARLIER, 1), ent(ME, 2, [DEP]), ent(DEP, 2), ent(SAME, 2, [EARLIER])]  # SAME: same depth as ME, not a dependency of it
         self.task(EARLIER, "Predicted paths: src/early.py\n")
         self.task(DEP, "Predicted paths: src/dep.py\n")
         self.task(SAME, "Predicted paths: src/same.py\n")

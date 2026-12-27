@@ -507,7 +507,7 @@ class DecideTest(unittest.TestCase):
         )
         (fx,) = graph.decide(self.a)["dispatches"]
         self.assertEqual((fx["task"], fx["agent"], fx["model"], fx["why"]), ("merge-fix-w1", "merger", "sonnet", "merger said FAIL"))
-        self.assertIn("the merge of wave 1 failed (conflict or red tests): read m1.md.", fx["prompt"])
+        self.assertIn("the merge of wave w1 failed (conflict or red tests): read m1.md.", fx["prompt"])
         self.log(
             {"ev": "dispatch", "task": "merge-fix-w1", "id": "a4", "agent": "dev", "role": "dev", "model": "sonnet"},
             {"ev": "report", "task": "merge-fix-w1", "role": "dev", "verdict": "DONE", "file": "f.md"},
@@ -673,7 +673,7 @@ class DecideTest(unittest.TestCase):
         with redirect_stderr(err):
             r = graph.decide(self.a)
         self.assertEqual(r["action"], "dispatch")
-        self.assertEqual(err.getvalue(), "warning: index refresh after wave 1 exited 3\n")
+        self.assertEqual(err.getvalue(), "warning: index refresh after wave w1 exited 3\n")
 
     def test_retro_phases_then_done(self):
         self.tasks(flags="no-merge no-test no-audit no-index no-push no-clean")

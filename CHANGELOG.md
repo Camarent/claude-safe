@@ -3,6 +3,13 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.54] - 2026-12-27
+
+### Fixed
+
+- merge tasks as they pass and run steps in free slots
+- plan tasks by dependencies only, without waves
+
 ## [0.6.53] - 2026-12-27
 
 ### Fixed

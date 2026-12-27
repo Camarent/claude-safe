@@ -170,21 +170,37 @@ class LeadSinceTest(unittest.TestCase):
         d = tracked_mkdtemp()
         m = f"{d}/metrics.jsonl"
         rows = [
-            {"ev": "session", "wave": 1, "agent": "dev", "cost_usd": 1.0, "tools": {"Read": 3, "Bash": 1}},
-            {"ev": "session", "wave": 1, "agent": "reviewer", "cost_usd": 0.5, "tools": {"Read": 2}},
-            {"ev": "session", "wave": 2, "agent": "dev", "cost_usd": 2.0, "tools": {"Edit": 4}},
-            {"ev": "session", "wave": 2, "agent": "dev", "cost_usd": 1.0},
-            {"ev": "wave", "wave": 2},
+            {"ev": "session", "task": "t1", "agent": "dev", "cost_usd": 1.0, "tools": {"Read": 3, "Bash": 1}},
+            {"ev": "session", "task": "t1", "agent": "reviewer", "cost_usd": 0.5, "tools": {"Read": 2}},
+            {"ev": "session", "task": "t2", "agent": "dev", "cost_usd": 2.0, "tools": {"Edit": 4}},
+            {"ev": "session", "task": "t2", "agent": "dev", "cost_usd": 1.0},
         ]
         Path(m).write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
         o = "\n".join(wave_breakdown(m))
-        self.assertIn("wave 1: 2 session(s), $1.50, 0 with no tool data", o)
+        self.assertIn("-- task t1: 2 session(s), $1.50, 0 with no tool data", o)
         self.assertIn("Read", o)
         self.assertIn("83%", o)
         self.assertIn("$1.25", o)  # Read 5 of 6 calls; 0.75+0.5
         self.assertIn("role dev: Read 3, Bash 1", o)
-        self.assertIn("wave 2: 2 session(s), $3.00, 1 with no tool data", o)
+        self.assertIn("-- task t2: 2 session(s), $3.00, 1 with no tool data", o)
         self.assertEqual(wave_breakdown(f"{d}/none.jsonl"), [])
+
+    def test_breakdown_groups_mixed_old_and_new_rows_by_task(self):
+        # C2 + C3: new rows (task, no wave), old rows (wave, ev wave) and rows with neither: one report, no error
+        d = tracked_mkdtemp()
+        m = f"{d}/metrics.jsonl"
+        rows = [
+            {"ev": "session", "task": "t1", "agent": "dev", "cost_usd": 1.0, "tools": {"Read": 1}},
+            {"ev": "session", "wave": 3, "task": "t1", "agent": "dev", "cost_usd": 0.5, "tools": {"Read": 1}},
+            {"ev": "session", "wave": 4, "agent": "dev", "cost_usd": 0.25, "tools": {"Read": 1}},
+            {"ev": "session", "agent": "reviewer", "cost_usd": 0.75},
+            {"ev": "wave", "wave": 4},
+        ]
+        Path(m).write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        o = "\n".join(wave_breakdown(m))
+        self.assertIn("-- task t1: 2 session(s), $1.50, 0 with no tool data", o)
+        self.assertIn("-- task (no task): 2 session(s), $1.00, 1 with no tool data", o)
+        self.assertNotIn("wave", o)
 
 
 class MetricsSignalsTest(unittest.TestCase):
@@ -192,7 +208,7 @@ class MetricsSignalsTest(unittest.TestCase):
         p = os.path.join(tracked_mkdtemp(), "metrics.jsonl")
         with open(p, "w") as f:
             for w, c, tools in sessions:
-                f.write(json.dumps({"ev": "session", "wave": w, "cost_usd": c, "tools": tools}) + "\n")
+                f.write(json.dumps({"ev": "session", "task": w, "cost_usd": c, "tools": tools}) + "\n")
         return p
 
     def test_wave_cost_tripped(self):
@@ -206,9 +222,9 @@ class MetricsSignalsTest(unittest.TestCase):
         rows = [("w1", 1, "dev"), ("w2", 1, "dev"), ("w3", 5, "dev"), ("w4", 0, "script"), ("w5", 0, "script"), ("w6", 0, "script"), (None, 0.5, "dev")]
         with open(p, "w") as f:
             for w, c, a in rows:
-                f.write(json.dumps({"ev": "session", "wave": w, "cost_usd": c, "agent": a, "tools": {"Read": 1}}) + "\n")
+                f.write(json.dumps({"ev": "session", "task": w, "cost_usd": c, "agent": a, "tools": {"Read": 1}}) + "\n")
         sig = metrics_signals(p)
-        self.assertIn("the median wave ($1.00)", sig[0][1])
+        self.assertIn("the median task ($1.00)", sig[0][1])
 
     def test_cheap_waves_are_never_flagged(self):
         p = self.mk([("w1", 0.01, {"Read": 1}), ("w2", 0.01, {"Read": 1}), ("w3", 0.15, {"Read": 1})])
@@ -234,7 +250,7 @@ class MetricsSignalsTest(unittest.TestCase):
         p = os.path.join(tracked_mkdtemp(), "metrics.jsonl")
         with open(p, "w") as f:
             for agent, tools in [("script", None)] * 5 + [("dev", {"Read": 1}), ("dev", None)]:
-                f.write(json.dumps({"ev": "session", "wave": "w1", "cost_usd": 0, "agent": agent, "tools": tools}) + "\n")
+                f.write(json.dumps({"ev": "session", "task": "t1", "cost_usd": 0, "agent": agent, "tools": tools}) + "\n")
         self.assertEqual(metrics_signals(p), [])  # 1 of 2 model sessions, not 6 of 7
 
     def test_missing_file(self):
