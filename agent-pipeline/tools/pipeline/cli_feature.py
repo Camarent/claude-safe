@@ -275,7 +275,7 @@ def run_done_when(a, phase) -> tuple[bool, str]:
     _warn_slow_done_when(a, phase, limit)
     try:
         # runs a command from the plan, authored by the architect; the pipeline trusts the plan
-        r = subprocess.run(  # noqa: S602  # nosec B602
+        r = subprocess.run(  # noqa: S602  # nosec B602 - the plan's done_when is trusted input, authored by the architect
             phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False
         )
         return r.returncode == 0, (r.stdout + r.stderr)[-600:]

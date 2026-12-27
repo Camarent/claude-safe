@@ -14,7 +14,7 @@ WORK_BRANCH_PLACEHOLDER = "{work_branch}"  # in pipeline_install_check: replaced
 def _run_install_cmd(cmd: str, branch: str, repo: str, run) -> subprocess.CompletedProcess:
     """Run one pipeline_install_* command in REPO with the work branch name in place of the placeholder."""
     # the command is set by the project's pipeline.json, not by user input
-    return run(  # noqa: S604  # nosec B602,B604
+    return run(  # noqa: S604  # nosec B602,B604 - the command comes from the project's pipeline.json, not user input
         cmd.replace(WORK_BRANCH_PLACEHOLDER, branch),
         shell=True,
         cwd=repo,
