@@ -156,17 +156,21 @@ class BlockedTaskRun(unittest.TestCase):
             {"action": "ask_main", "message": "t1 BLOCKED: boom"},
         ]
         a = SimpleNamespace(stage="s", dir=".", max_waves=0, max_budget_usd=None)
-        c = SimpleNamespace(w="/unused", mwave=0, cost=0.0)
+        c = SimpleNamespace(w="/unused", mwave=0, cost=0.0, log="/unused/orch.jsonl", metrics="/unused/metrics.jsonl", tasks=lambda: {})
         with (
             mock.patch.object(cli_wave.driver, "orch_inproc", side_effect=replies),
             mock.patch.object(cli_wave, "_limit_hit", return_value=None),
             mock.patch.object(cli_wave, "order_by_model", side_effect=lambda ds: ds),
-            mock.patch.object(cli_wave, "_run_wave") as run_wave,
+            mock.patch.object(
+                cli_wave.driver, "run_slots", side_effect=lambda _ctx, ask, admit: (ask(), ask())[1]
+            ) as run_slots,  # the dispatch decision, then ask_main
+            mock.patch.object(cli_wave.progress, "status_line", return_value=""),
+            mock.patch.object(cli_wave, "_LiveEvents"),
             mock.patch.object(cli_wave.entry, "write_blocked"),
             mock.patch.object(cli_wave.metrics, "total_line"),
         ):
             rc = cli_wave.run_loop(a, c)
-        run_wave.assert_called_once_with(c, [{"task": "t2", "agent": "dev"}])
+        run_slots.assert_called_once()
         self.assertEqual(rc, cli_wave.EXIT_BLOCKED)
 
 
@@ -181,7 +185,7 @@ class StageArchiveWiring(unittest.TestCase):
             fh.write("audit\n")
         self.c = SimpleNamespace(dir=self.a_dir, stage="s", w=self.w, log=os.path.join(self.w, "orch.jsonl"))
 
-    def finished_auditor(self, c, d, f, args):
+    def finished_auditor(self, c, d, f, args, workers=None):
         """A finished sec-auditor session: it writes its report to the report path and returns the same text."""
         with open(f, "w", encoding="utf-8") as fh:
             fh.write(AUDITOR_HEADER)

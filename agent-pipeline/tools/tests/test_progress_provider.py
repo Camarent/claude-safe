@@ -18,6 +18,25 @@ from pipeline.limits import heavy_count
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
+
+def _run_steps(c, wave, steps):
+    """One run of cli_wave.run_loop with driver.run_slots standing in: it asks once for the wave, runs `steps(c)` (the steps' writes), and the run ends done."""
+
+    def run_slots(ctx, ask, admit):  # admit is not needed: the limits are not under test here
+        ask()
+        steps(ctx)
+        return {"action": "done", "message": ""}
+
+    a = SimpleNamespace(stage="s", dir=c.dir, max_budget_usd=None)
+    decision = {"action": "dispatch", "dispatches": wave}
+    with (
+        mock.patch.object(cli_wave.driver, "run_slots", side_effect=run_slots),
+        mock.patch.object(cli_wave.driver, "orch_inproc", return_value=decision),
+        mock.patch.object(cli_wave.metrics, "total_line"),
+    ):
+        return cli_wave.run_loop(a, c)
+
+
 DISPATCHES = [
     {"ev": "dispatch", "id": "a1", "agent": "dev", "model": MODEL_SONNET},
     {"ev": "dispatch", "id": "a2", "agent": "dev", "model": MODEL_SONNET},
@@ -61,33 +80,29 @@ class StatusLineByProvider(unittest.TestCase):
         c = self._stage(DISPATCHES, [VIBE_SESSION])
         wave = [{"id": "a4", "agent": "dev", "model": MODEL_SONNET}]
 
-        def do_wave(ctx, _ds):  # stands in for the agents: the wave logs dispatch a4 and its vibe session
+        def run_wave_steps(ctx):  # stands in for the agents: the wave logs dispatch a4 and its vibe session
             with open(ctx.log, "a") as f:
                 f.write(json.dumps({"ev": "dispatch", "id": "a4", "agent": "dev", "model": MODEL_SONNET}) + "\n")
             with open(ctx.metrics, "a") as f:
                 f.write(json.dumps({"ev": "session", "id": "a4", "provider": VIBE_PROVIDER}) + "\n")
 
-        with mock.patch.object(cli_wave.driver, "do_wave", side_effect=do_wave), contextlib.redirect_stdout(io.StringIO()):
-            cli_wave._run_wave(c, wave)
+        with contextlib.redirect_stdout(io.StringIO()):
+            _run_steps(c, wave, run_wave_steps)
         self.assertEqual(c.disp, 2)  # a1 and a3 count; a2 and a4 ran on vibe
 
     def test_wave_raising_still_recounts_from_logs(self):
         c = self._stage(DISPATCHES, [VIBE_SESSION])
         wave = [{"id": "a4", "agent": "dev", "model": MODEL_SONNET}]
 
-        def do_wave(ctx, _ds):  # the wave logs dispatch a4 and its vibe session, then fails
+        def run_wave_steps(ctx):  # the wave logs dispatch a4 and its vibe session, then fails
             with open(ctx.log, "a") as f:
                 f.write(json.dumps({"ev": "dispatch", "id": "a4", "agent": "dev", "model": MODEL_SONNET}) + "\n")
             with open(ctx.metrics, "a") as f:
                 f.write(json.dumps({"ev": "session", "id": "a4", "provider": VIBE_PROVIDER}) + "\n")
             raise RuntimeError("wave failed")
 
-        with (
-            mock.patch.object(cli_wave.driver, "do_wave", side_effect=do_wave),
-            contextlib.redirect_stdout(io.StringIO()),
-            self.assertRaises(RuntimeError),
-        ):
-            cli_wave._run_wave(c, wave)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+            _run_steps(c, wave, run_wave_steps)
         self.assertEqual(c.disp, heavy_count(read_jsonl(c.log), read_jsonl(c.metrics)))  # the logs, not the pre-count of 3
         self.assertEqual(c.disp, 2)  # a1 and a3 count; a2 and a4 ran on vibe
 

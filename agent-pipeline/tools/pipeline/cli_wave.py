@@ -261,11 +261,12 @@ def _env_preflight(a, c):
         return []
 
 
-def _limit_hit(a, c, ds):
-    """-> the 'limit: ...' message when this wave would break a limit, else None. Sets c.limit."""
+def _limit_hit(a, c, ds, wave_open: bool = True):
+    """-> the 'limit: ...' message when this decision would break a limit, else None. Sets c.limit.
+    `wave_open`: the decision batch has not counted its wave yet (--max-waves counts one wave per batch, not per session)."""
     model = [d for d in ds if d["agent"] != "script"]
     heavy = [d for d in model if is_heavy(d)]  # only Sonnet and Opus sessions are limited; Haiku and scripts are cheap
-    if heavy and a.max_waves and c.mwave + 1 > a.max_waves:
+    if heavy and wave_open and a.max_waves and c.mwave + 1 > a.max_waves:
         return f"limit: max-waves {a.max_waves} (waves with a Sonnet or Opus session)"
     return _dispatch_limit_msg(a, c, heavy) or _session_limit_msg(a, c, model)
 
@@ -322,22 +323,47 @@ class _LiveEvents:
         self._emit(quiet=False)
 
 
-def _run_wave(c, ds):
-    model = [d for d in ds if d["agent"] != "script"]
-    heavy = [d for d in model if is_heavy(d)]
-    c.wave += 1
-    c.disp += len(heavy)
-    c.mwave += bool(heavy)
-    c.sessions += len(model)
-    print(progress.status_line(c, ds), flush=True)
-    live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this wave appends print as they happen
-    live.start()
-    try:
-        driver.do_wave(c, ds)
-    finally:
-        live.stop()
-        # recount from the logs even when the wave raised: a dispatch that ran on another provider does not count (limits.heavy_count)
-        c.disp = limits.heavy_count(read_jsonl(c.log), read_jsonl(c.metrics))
+def _admit(a, c, batch=None):
+    """-> the `admit` of driver.run_slots: a start that would break a limit is refused with its
+    'limit: ...' message (None when it may start). An admitted start counts at once, so a step
+    in flight counts against the limits. A wave (a dispatch decision with a Sonnet or Opus step)
+    counts once per batch in `batch`, and the batch's status line prints after its last start."""
+
+    if batch is None:
+        batch = {}
+
+    def admit(d):
+        if a.max_budget_usd is not None and c.cost > a.max_budget_usd:
+            return entry.limit_line(f"budget {a.max_budget_usd} USD exceeded ({c.cost:.2f})")
+        heavy = d["agent"] != "script" and is_heavy(d)
+        wave_open = heavy and "wave" not in batch  # one wave per decision batch, not one per heavy start
+        hit = _limit_hit(a, c, [d], wave_open)
+        if hit:
+            return hit
+        c.wave += 1
+        c.disp += heavy
+        if wave_open:
+            c.mwave += 1
+            batch["wave"] = True
+        c.sessions += d["agent"] != "script"
+        if batch.get("dispatches") and d is batch["dispatches"][-1]:
+            print(progress.status_line(c, batch["dispatches"]), flush=True)  # after the batch's counts, not before
+        return None
+
+    return admit
+
+
+def _ask(a, c, batch=None) -> dict:
+    """-> the next decision (orch next) for run_slots; a dispatch decision opens a new batch in `batch`
+    (its wave counts once, its status line prints once it is admitted)."""
+    if batch is None:
+        batch = {}
+    r = driver.orch_inproc("next", a.stage, a.dir)
+    if r.get("action") == "dispatch":
+        r["dispatches"] = order_by_model(r["dispatches"])  # one model's starts run together: its warm cache is reused
+        batch.clear()
+        batch["dispatches"] = r["dispatches"]
+    return r
 
 
 def _blocked(a, c, r):
@@ -353,29 +379,29 @@ def _blocked(a, c, r):
 
 
 def run_loop(a, c) -> int:
-    while True:
-        r = driver.orch_inproc("next", a.stage, a.dir)
-        act = r.get("action")
-        if act == "done":
-            metrics.total_line(c)
-            print(entry.done_line(r.get("message", "")))
-            return 0
-        if act == "dispatch":
-            hit = _limit_hit(a, c, r["dispatches"])
-            if hit:
-                print(hit)
-                return EXIT_LIMIT
-            _run_wave(c, order_by_model(r["dispatches"]))
-        elif act == "ask_main":
-            return _blocked(a, c, r)
-        elif act == "wait":  # this loop runs its sessions to the end, so a step still running here is the lead's to settle
-            return _blocked(a, c, {"action": "ask_main", "message": r.get("message", "")})
-        else:
-            print(f"unknown action: {r}")
-            return 1
-        if a.max_budget_usd is not None and c.cost > a.max_budget_usd:
-            print(entry.limit_line(f"budget {a.max_budget_usd} USD exceeded ({c.cost:.2f})"))
-            return EXIT_LIMIT
+    live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this run appends print as they happen
+    live.start()
+    batch: dict = {}  # the current dispatch decision, shared by _ask and _admit: one wave per batch, its status line after it
+    try:
+        r = driver.run_slots(c, ask=lambda: _ask(a, c, batch), admit=_admit(a, c, batch))
+    finally:
+        live.stop()
+        # recount from the logs even when the run raised: a dispatch that ran on another provider does not count (limits.heavy_count)
+        c.disp = limits.heavy_count(read_jsonl(c.log), read_jsonl(c.metrics))
+    act = r.get("action")
+    if act == "limit":
+        print(r["message"])
+        return EXIT_LIMIT
+    if act == "done":
+        metrics.total_line(c)
+        print(entry.done_line(r.get("message", "")))
+        return 0
+    if act == "ask_main":
+        return _blocked(a, c, r)
+    if act == "wait":  # the slot loop ends a run only with no step running, so a wait here is the lead's to settle
+        return _blocked(a, c, {"action": "ask_main", "message": r.get("message", "")})
+    print(f"unknown action: {r}")
+    return 1
 
 
 def _run_entry(a, ap: argparse.ArgumentParser) -> int:

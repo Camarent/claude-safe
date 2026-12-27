@@ -105,11 +105,22 @@ class StatusLineTest(unittest.TestCase):
 
     def test_run_loop_done_prints_done_line(self):
         a = SimpleNamespace(stage="feat/phases/01-first", dir="/unused")
-        c = SimpleNamespace(w="/unused", mwave=0)
+        c = SimpleNamespace(
+            w="/unused",
+            dir="/unused",
+            stage="feat/phases/01-first",
+            wave=0,
+            sess=[],
+            mwave=0,
+            log="/unused/orch.jsonl",
+            metrics="/unused/metrics.jsonl",
+            tasks=lambda: {},
+        )
         out = io.StringIO()
         with (
             mock.patch.object(cli_wave.driver, "orch_inproc", return_value={"action": "done", "message": "no open tasks"}),
             mock.patch.object(cli_wave.metrics, "total_line"),
+            mock.patch.object(cli_wave.metrics, "wave_line"),
             contextlib.redirect_stdout(out),
         ):
             rc = cli_wave.run_loop(a, c)

@@ -10,7 +10,8 @@ import shlex
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
+from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
 from . import claude, claude_proc, gate_workers, metrics, slow_suite, util
@@ -41,6 +42,8 @@ from .configuration import (
     EV_SESSION_END,
     GATE_KIND_MUTATION,
     GUARD_LOG_FILE,
+    MAX_PARALLEL_TASKS_DEFAULT,
+    MAX_PARALLEL_TASKS_KEY,
     PGID_FILE_NAME,
     REPORT_TASK_TYPE,
     REPORTS_DIR,
@@ -236,11 +239,6 @@ def _auditor_turns(c, d):
     return cfg.get("auditor_escalate_max_turns" if (dispatch_task(c, d) or "").endswith(AUDIT_ESCALATE_SUFFIX) else "auditor_max_turns")
 
 
-def _test_worker_env(c) -> dict[str, str]:
-    """-> the test worker env of the current wave (c.test_workers, set by do_wave); a context without it, or one that has none, means no cap."""
-    return dict(getattr(c, "test_workers", None) or {})
-
-
 def scratch_env(c) -> dict[str, str]:
     """-> env for an agent session: the stage scratch dir (created) as ENV_SCRATCH_DIR and as TMPDIR, unless pipeline.json test_env sets TMPDIR."""
     d = os.path.join(os.path.abspath(c.w), SCRATCH_DIR)
@@ -317,10 +315,11 @@ def output_env(c, d) -> dict[str, str]:
     return {ENV_OUTPUT_FILES: os.pathsep.join(paths)} if paths else {}
 
 
-def safe_run_one(c, d) -> tuple[dict, dict, dict]:
-    """run_one for the wave pool: an exception becomes a BLOCKED result and the report is still recorded, so one crashing dispatch does not abort the wave."""
+def safe_run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, dict]:
+    """run_one for the slot pool: an exception becomes a BLOCKED result and the report is still recorded,
+    so one crashing dispatch does not abort the other steps."""
     try:
-        return run_one(c, d)
+        return run_one(c, d, workers)
     except Exception as e:  # noqa: BLE001  # KEEP: one crashing dispatch becomes BLOCKED, never a pass; the wave goes on
         f = work_path(c.w, f"report-{d['id']}.md", create=True)
         u = dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}BLOCKED\nwave: dispatch {d.get('id', '?')} crashed: {e!r}")
@@ -382,8 +381,9 @@ def _count_fallback(c, d, role, u) -> None:
         )
 
 
-def _dev_session(c, d, f, args) -> dict:
-    """One dev session in its job worktree, with the write guard env; the route of its dispatch (route_of) picks the provider."""
+def _dev_session(c, d, f, args, workers: dict[str, str] | None = None) -> dict:
+    """One dev session in its job worktree, with the write guard env; the route of its dispatch
+    (route_of) picks the provider. `workers` is the test worker cap of its step."""
     role, tier = route_of(d)
     u = session_mod.session_of(c)(
         args,
@@ -391,7 +391,7 @@ def _dev_session(c, d, f, args) -> dict:
         done_file=f,
         env_extra={
             **scratch_env(c),
-            **_test_worker_env(c),
+            **(workers or {}),
             ENV_AGENT_KIND: d["agent"],
             ENV_REPORT_FILE: os.path.abspath(f),
             **guard_env(c, d),
@@ -405,8 +405,9 @@ def _dev_session(c, d, f, args) -> dict:
     return u
 
 
-def _review_session(c, d, f, args) -> tuple[dict, bool]:
-    """One reviewer session with mutation checks in the job worktree; the script puts it back whatever the session does. -> (usage, reset failed)."""
+def _review_session(c, d, f, args, workers: dict[str, str] | None = None) -> tuple[dict, bool]:
+    """One reviewer session with mutation checks in the job worktree; the script puts it back whatever
+    the session does. `workers` is the test worker cap of its step. -> (usage, reset failed)."""
     task = dispatch_task(c, d) or ""
     why = review_begin(c, task)
     if why:
@@ -418,7 +419,7 @@ def _review_session(c, d, f, args) -> tuple[dict, bool]:
             done_file=f,
             env_extra={
                 **scratch_env(c),
-                **_test_worker_env(c),
+                **(workers or {}),
                 **reviewer_env(c),
                 ENV_AGENT_KIND: d["agent"],
                 ENV_REVIEW_DIR: review_root(c, task),
@@ -433,11 +434,13 @@ def _review_session(c, d, f, args) -> tuple[dict, bool]:
     return u, False
 
 
-def run_one(c, d) -> tuple[dict, dict, dict]:
+def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, dict]:
+    """Run dispatch D to its report. `workers` is the test worker cap of the step (run_slots gives each start its share of the host CPUs); None means no cap."""
+    workers = workers or {}
     f = work_path(c.w, f"report-{d['id']}.md", create=True)
     reset_failed = False
     if d["agent"] == "script":
-        u = run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir)), step=dispatch_task(c, d), stage_dir=c.w, env_extra=_test_worker_env(c))
+        u = run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir)), step=dispatch_task(c, d), stage_dir=c.w, env_extra=workers)
     else:
         turns = _auditor_turns(c, d) if d["agent"] in AUDITORS else None
         dev_dirs = (
@@ -447,9 +450,9 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
             d["agent"], d["model"], d.get("effort"), d["prompt"], run_dir=c.dir, max_turns=turns, scratch=scratch_env(c)[ENV_SCRATCH_DIR], add_dirs=dev_dirs
         )
         if d["agent"] != REVIEWER:  # dev runs in its job worktree with the write guard env; the read-only roles keep the project dir
-            u = _dev_session(c, d, f, args)
+            u = _dev_session(c, d, f, args, workers)
         else:
-            u, reset_failed = _review_session(c, d, f, args)
+            u, reset_failed = _review_session(c, d, f, args, workers)
     if _driver_stopped(u):  # the driver is stopping: the session has no answer, so the report is not written
         _session_end(c, d, u)
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})  # a cut keeps the worktree's work: WIP commit on the job branch
@@ -471,15 +474,77 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
     return d, u, rep
 
 
-def do_wave(c, ds) -> None:
-    t0 = time.time()
+def _step_result(d, f) -> tuple[dict, dict, dict]:
+    """-> the result of step D whose pool future F ended: its safe_run_one result, or BLOCKED when the
+    future raised (the backstop: safe_run_one catches its own errors)."""
+    e = f.exception()
+    if e is None:
+        return f.result()
+    u = dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}BLOCKED\nwave: dispatch {d.get('id', '?')} crashed: {e!r}")
+    return d, u, {"verdict": BLOCKED}
+
+
+def _pool_size(c) -> int:
+    """-> the worker count of the step pool: the task cap (MAX_PARALLEL_TASKS_KEY); the decision keeps the task steps within it."""
+    return int(project(c.dir).get(MAX_PARALLEL_TASKS_KEY) or MAX_PARALLEL_TASKS_DEFAULT)
+
+
+def _record_step(c, tasks: dict, out) -> None:
+    """Record one finished step: its session line, with the task type of its task file."""
+    d, u, rep = out
+    tid = tasks.get(d["id"], "")
+    tt = task_type_field(c.dir, c.stage, tid) if tid else ""
+    row = {**u, "task_type": tt} if tt else u  # the Type header of the task file; absent when the file has none
+    metrics.session_line(c, d["id"], d["agent"], d["model"], row, rep.get("verdict", ""), tid, rep.get("why", ""))
+
+
+def _mark_running(c, ds) -> None:
+    """Write the ids of the steps DS as in flight (the decision waits for them); none clears the file."""
+    ids = [d["id"] for d in ds]
+    if ids:
+        util.write_live_dispatch_ids(c.w, ids)
+    else:
+        util.clear_live_dispatch_ids(c.w)
+
+
+def run_slots(c, ask, admit, *, pool=None, wait=futures_wait, clock=time.time) -> dict:
+    """The slot loop, on the main thread (the stop handler installs here): ask for the next decision,
+    start its dispatches in the pool, wait for the first step to finish, record it, ask again.
+    A start gets the test worker share of the steps running when it starts, itself included (gate_workers.env).
+    `admit(d)` -> a 'limit: ...' message refuses a start: nothing new starts, the running steps end,
+    and {"action": "limit", "message": msg} comes back.
+    With no step running, a decision that is not a dispatch comes back as it is (done, ask_main, wait).
+    `pool`, `wait` and `clock` are injectable: a test or replay runs on a virtual clock."""
     tasks = c.tasks()
-    c.test_workers = gate_workers.env(len(ds))  # the steps of this wave run at once: each one gets its share of the host CPUs
-    with util.live_wave(c.w, [d["id"] for d in ds]), claude.kill_on_signal(), ThreadPoolExecutor(max_workers=max(1, len(ds))) as ex:
-        outs = list(ex.map(lambda d: safe_run_one(c, d), ds))
-    for d, u, rep in outs:
-        tid = tasks.get(d["id"], "")
-        tt = task_type_field(c.dir, c.stage, tid) if tid else ""
-        row = {**u, "task_type": tt} if tt else u  # the Type header of the task file; absent when the file has none
-        metrics.session_line(c, d["id"], d["agent"], d["model"], row, rep.get("verdict", ""), tid, rep.get("why", ""))
-    metrics.wave_line(c, time.time() - t0)
+    own = pool is None
+    if own:
+        pool = ThreadPoolExecutor(max_workers=_pool_size(c))
+    running: dict = {}  # pool future -> dispatch
+    limit = None
+    t0 = clock()
+    with claude.kill_on_signal():
+        try:
+            while True:
+                act = {"action": "wait"} if limit else ask()
+                if limit is None and act.get("action") == "dispatch":
+                    for d in act["dispatches"]:
+                        limit = admit(d)
+                        if limit:
+                            break
+                        _mark_running(c, [*running.values(), d])  # in flight before its thread starts
+                        running[pool.submit(safe_run_one, c, d, gate_workers.env(len(running) + 1))] = d
+                if not running:
+                    if limit:
+                        return {"action": "limit", "message": limit}
+                    if act.get("action") == "dispatch":  # an empty decision starts nothing: ask again
+                        continue
+                    return act
+                done, _ = wait(list(running), return_when=FIRST_COMPLETED)
+                for f in done:
+                    _record_step(c, tasks, _step_result(running.pop(f), f))
+                _mark_running(c, running.values())
+        finally:
+            util.clear_live_dispatch_ids(c.w)
+            if own:
+                pool.shutdown(wait=True)
+            metrics.wave_line(c, clock() - t0)

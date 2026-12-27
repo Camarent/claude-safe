@@ -27,7 +27,7 @@ class SessionEndEventTest(unittest.TestCase):
         """Run one dev dispatch whose session returns USAGE with no report; -> the session_end events of the stage log."""
         c = SimpleNamespace(dir=self.t, stage="s", w=self.w, log=self.log)
         with (
-            unittest.mock.patch.object(driver, "_dev_session", lambda c, d, f, args: usage),
+            unittest.mock.patch.object(driver, "_dev_session", lambda c, d, f, args, workers=None: usage),
             unittest.mock.patch.object(driver, "orch", lambda *a: {}),
         ):
             driver.run_one(c, dict(DISPATCH))
@@ -61,7 +61,7 @@ class SessionEndEventTest(unittest.TestCase):
         usage = {"provider": "vibe", "stopped": "time_limit", "error": "", "result": "partial"}
         c = SimpleNamespace(dir=self.t, stage="s", w=self.w, log=self.log)
         with (
-            unittest.mock.patch.object(driver, "_dev_session", lambda c, d, f, args: usage),
+            unittest.mock.patch.object(driver, "_dev_session", lambda c, d, f, args, workers=None: usage),
             unittest.mock.patch.object(driver, "orch", lambda *a: calls.append(a) or {}),
         ):
             driver.run_one(c, dict(DISPATCH))

@@ -2,17 +2,33 @@
 
 import contextlib
 import os
+import signal
 import subprocess
 import sys
 import threading
 import types
 import unittest
+from concurrent.futures import Future
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from unittest import mock
 
-from pipeline import cli_orch, cli_wave_recover, driver, graph, graph_batch, graph_batch_merge, steps, steps_phase, util
-from pipeline.configuration import EV_DISPATCH, MAX_PARALLEL_TASKS_KEY, ORCH_LOG, SCOUT, WEB_TESTER, WORK_DIR
+from pipeline import (
+    claude,
+    claude_proc,
+    cli_orch,
+    cli_wave,
+    cli_wave_recover,
+    driver,
+    gate_workers,
+    graph,
+    graph_batch,
+    graph_batch_merge,
+    steps,
+    steps_phase,
+    util,
+)
+from pipeline.configuration import BLOCKED, EV_DISPATCH, MAX_PARALLEL_TASKS_KEY, ORCH_LOG, SCOUT, WEB_TESTER, WORK_DIR
 from pipeline.run import Run
 from pipeline.steps_research import next_research
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -160,26 +176,25 @@ class LiveDispatchFileTest(unittest.TestCase):
         self.assertEqual(act["action"], "wait")
         self.assertNotIn("never reported", act["message"])
 
-    def test_do_wave_marks_its_dispatches_in_flight_while_running(self):
+    def test_run_slots_marks_its_dispatches_in_flight_while_running(self):
         d = tracked_mkdtemp()
         w = os.path.join(d, WORK_DIR, "stg")
         os.makedirs(w)
         c = types.SimpleNamespace(w=w, dir=d, stage="stg", log=os.path.join(w, ORCH_LOG), tasks=lambda: {})
         seen = []
 
-        def fake_run(_c, dd):
+        def fake_run(_c, dd, _workers):
             seen.append(util.live_dispatch_ids(w))
             return dd, {"result": ""}, {}
 
         ds = [{"id": "a1", "agent": "script", "model": None, "prompt": ""}]
+        decisions = iter([{"action": "dispatch", "dispatches": ds}])
         with (
             mock.patch.object(driver, "safe_run_one", side_effect=fake_run),
-            mock.patch.object(driver.gate_workers, "env", return_value={}),
             mock.patch.object(driver.metrics, "session_line"),
             mock.patch.object(driver.metrics, "wave_line"),
-            mock.patch.object(driver.claude, "kill_on_signal", return_value=contextlib.nullcontext()),
         ):
-            driver.do_wave(c, ds)
+            driver.run_slots(c, ask=lambda: next(decisions, {"action": "done", "message": ""}), admit=lambda _d: None)
         self.assertEqual(seen, [frozenset({"a1"})])
         self.assertEqual(util.live_dispatch_ids(w), frozenset())
 
@@ -346,6 +361,248 @@ class DecisionValueTest(unittest.TestCase):
             act = driver.orch_inproc("next", "stg", d)
         self.assertEqual(act["action"], "wait")
         self.assertNotIn("never reported", act["message"])
+
+
+class VirtualClock:
+    """Virtual time for run_slots: nothing sleeps, the fake pool's wait moves the clock to the next finish."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+class FakePool:
+    """Pool stand-in on the virtual clock: a step's fn runs at submit and its future ends at now + the step's duration."""
+
+    def __init__(self, clock, durations):
+        self.clock = clock
+        self.durations = durations
+        self.starts = []  # (step id, virtual start time, the workers env it got)
+        self.ends = {}  # future -> (virtual end time, result, exception)
+
+    def submit(self, fn, c, d, workers):
+        self.starts.append((d["id"], self.clock.now, workers))
+        try:
+            result, exc = fn(c, d, workers), None
+        except Exception as e:  # noqa: BLE001  # the fake pool keeps what the real pool keeps: the exception on the future
+            result, exc = None, e
+        f: Future = Future()
+        self.ends[f] = (self.clock.now + self.durations[d["id"]], result, exc)
+        return f
+
+    def wait(self, fs, return_when=None):
+        """The real wait's shape: moves the clock to the first finish -> (futures ended then, the rest)."""
+        first = min(self.ends[f][0] for f in fs)
+        self.clock.now = first
+        done = {f for f in fs if self.ends[f][0] == first}
+        for f in done:
+            _end, result, exc = self.ends[f]
+            if exc is None:
+                f.set_result(result)
+            else:
+                f.set_exception(exc)
+        return done, set(fs) - done
+
+
+def _step_ok(_c, d, _workers):  # the safe_run_one stand-in: a finished step, no session
+    return d, claude.usage({}), {"verdict": "PASS"}
+
+
+def _dispatches(*ids, model="sonnet"):
+    return {"action": "dispatch", "dispatches": [{"id": i, "task": i, "agent": "dev", "model": model, "prompt": ""} for i in ids]}
+
+
+@contextlib.contextmanager
+def _slot_env(step=_step_ok):
+    """A run context on a temp stage dir, the step stand-in and the metrics writers patched: -> (ctx, the session_line mock)."""
+    d = tracked_mkdtemp()
+    c = types.SimpleNamespace(w=d, dir=d, stage="stg", tasks=lambda: {}, wave=0, disp=0, sessions=0, mwave=0, cost=0.0, limit=0)
+    with (
+        mock.patch.object(driver, "safe_run_one", new=step),
+        mock.patch.object(driver.metrics, "session_line") as session,
+        mock.patch.object(driver.metrics, "wave_line"),
+    ):
+        yield c, session
+
+
+def _recorded(session):
+    return [call.args[1] for call in session.call_args_list]
+
+
+class SlotLoopTest(unittest.TestCase):
+    def test_dependent_of_a_short_step_starts_before_the_slow_one_ends(self):  # C1
+        clock = VirtualClock()
+        pool = FakePool(clock, {"slow": 10, "short": 1, "short2": 1, "dep": 1})
+        with _slot_env() as (c, session):
+
+            def ask():
+                started = [s[0] for s in pool.starts]
+                if not started:
+                    return _dispatches("slow", "short", "short2")
+                if "dep" not in started and "short" in _recorded(session):
+                    return _dispatches("dep")
+                if len(_recorded(session)) == 4:
+                    return {"action": "done", "message": "all"}
+                return {"action": "wait", "message": ""}
+
+            act = driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait, clock=clock)
+        starts = {s[0]: s[1] for s in pool.starts}
+        self.assertEqual(act["action"], "done")
+        self.assertEqual(starts["dep"], 1)
+        self.assertLess(starts["dep"], 10)
+
+    def test_a_limit_stops_new_starts_and_lets_the_running_step_end(self):  # C2
+        clock = VirtualClock()
+        pool = FakePool(clock, {"dev1": 3, "dev2": 1})
+        calls = []
+        with _slot_env() as (c, session):
+            a = types.SimpleNamespace(max_dispatches=1, max_sessions=100, max_waves=None, max_budget_usd=None, dir=c.dir, stage="stg")
+
+            def ask():
+                calls.append(1)
+                return _dispatches("dev1", "dev2")
+
+            act = driver.run_slots(c, ask=ask, admit=cli_wave._admit(a, c), pool=pool, wait=pool.wait, clock=clock)
+            recorded = _recorded(session)
+        self.assertEqual([s[0] for s in pool.starts], ["dev1"])  # dev2 is over the limit: never started
+        self.assertEqual(recorded, ["dev1"])  # the running step ended and was recorded
+        self.assertEqual(act["action"], "limit")
+        self.assertTrue(act["message"].startswith("limit:"))
+        self.assertEqual(len(calls), 1)  # no new decision after the limit
+        self.assertEqual(c.disp, 1)  # the step in flight counted against the limit
+
+    def test_max_waves_counts_one_wave_per_decision_batch(self):  # C2: three heavy steps in one batch are one wave
+        clock = VirtualClock()
+        pool = FakePool(clock, {"h1": 1, "h2": 1, "h3": 1, "h4": 1})
+        replies = [_dispatches("h1", "h2", "h3"), _dispatches("h4")]
+        batch: dict = {}
+        with _slot_env() as (c, _session):
+            a = types.SimpleNamespace(max_dispatches=10, max_sessions=100, max_waves=1, max_budget_usd=None, dir=c.dir, stage="stg")
+            with (
+                mock.patch.object(driver, "orch_inproc", side_effect=lambda *_a: replies.pop(0)),
+                mock.patch.object(cli_wave.progress, "status_line", return_value=""),
+            ):
+                act = driver.run_slots(c, ask=lambda: cli_wave._ask(a, c, batch), admit=cli_wave._admit(a, c, batch), pool=pool, wait=pool.wait, clock=clock)
+        self.assertEqual([s[0] for s in pool.starts], ["h1", "h2", "h3"])  # one batch is one wave: all three start under --max-waves 1
+        self.assertEqual(act["action"], "limit")  # the next batch would be a second wave: refused
+        self.assertIn("max-waves 1", act["message"])
+        self.assertEqual(c.mwave, 1)
+
+    def test_each_start_gets_the_cpu_share_of_the_steps_running_then(self):  # C3
+        clock = VirtualClock()
+        pool = FakePool(clock, {"s1": 10, "s0": 1, "s2": 1})
+
+        def ask():
+            started = [s[0] for s in pool.starts]
+            if not started:
+                return _dispatches("s1", "s0")
+            if "s2" not in started and "s0" in _recorded(session):
+                return _dispatches("s2")
+            if len(_recorded(session)) == 3:
+                return {"action": "done", "message": ""}
+            return {"action": "wait", "message": ""}
+
+        with mock.patch.object(gate_workers.os, "cpu_count", return_value=4), _slot_env() as (c, session):
+            driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait, clock=clock)
+        shares = {s[0]: s[2] for s in pool.starts}
+        self.assertEqual(shares["s1"], gate_workers.env(1, 4))  # itself only: 4 // 1
+        self.assertEqual(shares["s0"], gate_workers.env(2, 4))  # with s1: 4 // 2
+        self.assertEqual(shares["s2"], gate_workers.env(2, 4))  # s1 still running: 4 // 2
+
+    def test_stop_signal_is_handled_on_the_main_thread_during_the_loop(self):  # C4
+        clock = VirtualClock()
+        pool = FakePool(clock, {"slow": 10})
+        original = signal.getsignal(signal.SIGTERM)
+        inside = []
+        with _slot_env() as (c, _session):
+
+            def ask():
+                inside.append(signal.getsignal(signal.SIGTERM))
+                return _dispatches("slow") if len(inside) == 1 else {"action": "done", "message": ""}
+
+            driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait, clock=clock)
+        self.assertNotEqual(inside[0], original)  # the coordinator installed its stop handler
+        self.assertEqual(signal.getsignal(signal.SIGTERM), original)  # and restored it when the loop ended
+
+    def test_stop_signal_kills_the_running_sessions_and_exits(self):  # C4
+        clock = VirtualClock()
+        pool = FakePool(clock, {"slow": 10})
+
+        def wait_then_stop(fs, return_when=None):
+            os.kill(os.getpid(), signal.SIGTERM)  # the handler runs here, on the main thread
+            return pool.wait(fs, return_when)
+
+        with _slot_env() as (c, _session), mock.patch.object(claude_proc, "kill_all") as kill_all, self.assertRaises(SystemExit):
+            driver.run_slots(c, ask=lambda: _dispatches("slow"), admit=lambda _d: None, pool=pool, wait=wait_then_stop, clock=clock)
+        kill_all.assert_called()
+
+    def test_a_step_that_raises_is_recorded_and_the_others_go_on(self):  # C5
+        clock = VirtualClock()
+        pool = FakePool(clock, {"bad": 1, "ok1": 2, "ok2": 2})
+
+        def step(_c, d, _workers):
+            if d["id"] == "bad":
+                raise RuntimeError("boom")
+            return _step_ok(_c, d, _workers)
+
+        with _slot_env(step=step) as (c, session):
+
+            def ask():
+                if not pool.starts:
+                    return _dispatches("bad", "ok1", "ok2")
+                if len(_recorded(session)) == 3:
+                    return {"action": "done", "message": ""}
+                return {"action": "wait", "message": ""}
+
+            act = driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait, clock=clock)
+        self.assertEqual(act["action"], "done")
+        self.assertEqual(sorted(_recorded(session)), ["bad", "ok1", "ok2"])
+        bad = next(call for call in session.call_args_list if call.args[1] == "bad")
+        self.assertEqual(bad.args[5], BLOCKED)
+        self.assertTrue(bad.args[4]["error"])
+
+
+class LoopExitCodeTest(unittest.TestCase):
+    def _exit(self, act):
+        d = tracked_mkdtemp()
+        c = types.SimpleNamespace(
+            w=d,
+            dir=d,
+            stage="stg",
+            log=os.path.join(d, "orch.jsonl"),
+            metrics=os.path.join(d, "metrics.jsonl"),
+            tasks=lambda: {},
+            wave=0,
+            disp=0,
+            sessions=0,
+            mwave=0,
+            cost=0.0,
+            limit=0,
+        )
+        a = types.SimpleNamespace(stage="stg", dir=d, max_budget_usd=None, max_waves=None, max_dispatches=None, max_sessions=None)
+        with (
+            mock.patch.object(driver, "run_slots", return_value=act),
+            mock.patch.object(cli_wave, "_LiveEvents"),
+            mock.patch.object(cli_wave.metrics, "total_line"),
+            mock.patch.object(cli_wave, "_blocked", return_value=7) as blocked,
+        ):
+            return cli_wave.run_loop(a, c), blocked
+
+    def test_done_exits_zero(self):  # C6
+        code, blocked = self._exit({"action": "done", "message": "m"})
+        self.assertEqual(code, 0)
+        blocked.assert_not_called()
+
+    def test_ask_main_goes_to_the_block_path(self):  # C6
+        code, blocked = self._exit({"action": "ask_main", "message": "m"})
+        self.assertEqual(code, 7)
+        self.assertEqual(blocked.call_args.args[2]["action"], "ask_main")
+
+    def test_limit_exits_with_the_limit_code(self):  # C6
+        code, _blocked = self._exit({"action": "limit", "message": "limit: x"})
+        self.assertEqual(code, cli_wave.EXIT_LIMIT)
 
 
 if __name__ == "__main__":
