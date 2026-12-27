@@ -22,6 +22,10 @@ jobs:
           git config --global user.email ci@example.invalid
           git config --global init.defaultBranch master
       - run: scripts/dev.sh sync
+      - name: ripgrep and ctags for the binary-dependent tests (the image the Dockerfile builds ships both)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ripgrep universal-ctags
       - name: gitleaks for the binary-dependent tests (same pinned version as the secrets job)
         env:
           GITLEAKS_VERSION: 8.30.1

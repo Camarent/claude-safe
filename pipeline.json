@@ -16,6 +16,7 @@
   "ci_drift_ignore": [
     "git config",
     "scripts/dev.sh sync",
+    "sudo apt-get",
     "curl -fsSL",
     "mkdir -p",
     "./gitleaks detect",

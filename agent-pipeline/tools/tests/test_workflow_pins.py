@@ -106,6 +106,18 @@ class CiLintStepsTest(unittest.TestCase):
         self.assertEqual(step["env"]["NODE_OPTIONS"], "--experimental-websocket")
 
 
+class CiTestBinariesTest(unittest.TestCase):
+    def test_search_binaries_are_installed_before_the_tests_run(self):
+        # lsp.textrefs runs `rg`, lsp.symbols runs `ctags`; the hosted runner image ships neither.
+        runs = [step.get("run", "") for step in ci_steps()]
+        tests_at = runs.index("scripts/dev.sh cov --cov-xml coverage.xml")
+        for package in ("ripgrep", "universal-ctags"):
+            with self.subTest(package=package):
+                installs = [i for i, run in enumerate(runs) if re.search(rf"apt-get install\b.* {package}(\s|$)", run)]
+                self.assertTrue(installs, f"ci.yml checks job does not install {package}")
+                self.assertLess(installs[0], tests_at)
+
+
 class DownloadChecksumTest(unittest.TestCase):
     def test_every_curl_step_checks_sha256_before_extracting(self):
         for job in ("checks", "secrets"):
