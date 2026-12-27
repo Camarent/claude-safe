@@ -208,7 +208,7 @@ class CoversWriteTest(unittest.TestCase):
         self.assertEqual(rc, 2, err)
         self.assertFalse(Path(d, ".work", "s", "task-1.md").exists())
 
-    def test_covers_line_survives_replan_wave_move_and_done_edit(self):
+    def test_covers_line_survives_depends_wave_move_and_done_edit(self):
         d = self.repo()
         self.add_task(d, "--covers", "e2e,per_file")
         self.add_task(d, "--covers", "e2e,per_file")  # same id written again with --covers
@@ -216,6 +216,7 @@ class CoversWriteTest(unittest.TestCase):
         rc, _, err = self.edit(d, ("done", "C1 the flow runs"))
         self.assertEqual(rc, 0, err)
         self.assertIn(COVERS_LINE, self.task_text(d))
-        rc, _, err = self.p(d, "edit-task", "--stage", "s", "--id", "1", "--wave", "3")
+        self.p(d, "task", "--stage", "s", "--id", "2", "--title", "Do 2", "--paths", "b/z.js", "--test", "t", "--done", "ok")
+        rc, _, err = self.p(d, "edit-task", "--stage", "s", "--id", "1", "--depends", "2")
         self.assertEqual(rc, 0, err)
         self.assertIn(COVERS_LINE, self.task_text(d))

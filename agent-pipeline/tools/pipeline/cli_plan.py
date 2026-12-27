@@ -19,8 +19,6 @@
                      must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are
         merged
-    cs-plan edit-task --stage S --id N --wave W           move task-N to wave W; refused when it shares Predicted paths with a task of W or goes ahead of a
-        depends target
     cs-plan rewave --stage S [--id N]                     move each late task (or task-N) to its earliest wave; refused when a move shares Predicted paths or
         goes ahead of a depends target
     cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also
@@ -54,7 +52,6 @@ from . import (
     plan_dryrun,
     plan_insert,
     plan_replan,
-    plan_rewave,
     plan_run_guard,
     plan_run_lock,
     plan_stage_finished,
@@ -278,10 +275,10 @@ def cmd_batch(a) -> int:
 
 
 def _check_edit_args(a):
-    """edit-task needs --field/--value pairs of equal count, or --depends, or --wave; none of them is an error."""
-    if a.field and len(a.field) != len(a.value) or a.depends is None and not a.field and a.wave is None:
-        raise pf.PlanError("edit-task needs matching --field/--value pairs, --depends or --wave")
-    check_covers_pairs(a.field, a.value)  # a bad covers value is refused before --wave or --depends write anything
+    """edit-task needs --field/--value pairs of equal count, or --depends; none of them is an error."""
+    if a.field and len(a.field) != len(a.value) or a.depends is None and not a.field:
+        raise pf.PlanError("edit-task needs matching --field/--value pairs or --depends")
+    check_covers_pairs(a.field, a.value)  # a bad covers value is refused before --field or --depends write anything
 
 
 def cmd_edit_task(a) -> int:
@@ -291,8 +288,6 @@ def cmd_edit_task(a) -> int:
     if not os.path.exists(f):
         raise pf.PlanError(f"unknown task {tid} in {d}")
     _check_edit_args(a)
-    if a.wave is not None:
-        plan_rewave.set_wave(d, tid, a.wave)
     ents = pf.read_entries(d)
     e = next((x for x in ents if x["id"] == tid), None)
     had_deps = any(pf.written_depends(x) for x in ents)
@@ -309,7 +304,7 @@ def cmd_edit_task(a) -> int:
 
 def edit_task_fields(stage, d, n, fields, values) -> int:
     """The edit-task path for another command (orch retry --field/--value): task-N of STAGE in folder D gets the field/value pairs through cmd_edit_task."""
-    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None, wave=None))
+    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None))
 
 
 def cmd_amend(a) -> int:
@@ -451,12 +446,7 @@ def build() -> argparse.ArgumentParser:
     ep = sub.choices["edit-task"]
     ep.add_argument("--field", action="append", default=[])
     ep.add_argument("--value", action="append", default=[])
-    ep.add_argument(
-        "--wave",
-        type=int,
-        default=None,
-        help="move the task to this wave; refused (PlanError) when it shares Predicted paths with a task of that wave or goes ahead of a depends target",
-    )
+    ep.add_argument("--wave", action=_RemovedWave, default=None, help=argparse.SUPPRESS)  # hidden: only refuses, see _RemovedWave
     ep.add_argument(
         "--depends",
         default=None,  # None: not given; "": clear the dependencies

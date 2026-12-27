@@ -89,6 +89,28 @@ class WaveVariantsRemovedTest(unittest.TestCase):
         for block in doc_task_blocks:
             self.assertNotIn("--wave", block)
 
+    def test_c6_edit_task_wave_is_refused_and_writes_nothing(self):
+        self.assertEqual(self.p(*self.task_argv(1))[0], 0)
+        self.assert_refused_without_writing(["edit-task", "--stage", "s", "--id", "1", "--wave", "1"])
+        self.assert_refused_without_writing(["edit-task", "--stage", "s", "--id", "1", "--wave", "1", "--field", "done", "--value", "x"])
+        self.assert_refused_without_writing(["edit-task", "--stage", "s", "--id", "1", "--wave", "1", "--depends", "2"])
+
+    def test_c7_edit_task_without_a_change_names_field_and_depends(self):
+        self.assertEqual(self.p(*self.task_argv(1))[0], 0)
+        before = self.snapshot()
+        rc, _, err = self.p("edit-task", "--stage", "s", "--id", "1")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("--field", err)
+        self.assertIn("--depends", err)
+        self.assertNotIn("--wave", err)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_c8_edit_task_help_and_docstring_offer_no_wave(self):
+        parser = cli_plan.build()
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        self.assertNotIn("--wave", sub.choices["edit-task"].format_help())
+        self.assertNotIn("edit-task --stage S --id N --wave", cli_plan.__doc__ or "")
+
 
 if __name__ == "__main__":
     unittest.main()
