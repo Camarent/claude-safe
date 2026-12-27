@@ -76,10 +76,10 @@ Every Opus-class or high-effort call (audits, `architect` with `model: opus`, an
 - Per feature: `feature_retro.py` adds "Lead cost of the whole feature" to `feature-problems.md` (all phases, one line each, plus the whole-transcript figure). A second project's lead in the same window counts too.
 - `feature_retro.py` counts `ask_main` stops per phase, grouped by cause (first `RETRO_ASK_CAUSE_CHARS` characters, task ids and file paths removed).
 
-**`metrics.jsonl` fields** (`pipeline/metrics.py`). Two line kinds: `session` (one agent call), `total` (one stage). Old `wave` lines are ignored. Per field:
+**`metrics.jsonl` fields** (`pipeline/metrics.py`). Two line kinds: `session` (one agent call), `total` (one stage). Old-form lines are ignored. Per field:
 - `seconds`: claude wall time of the call; includes backgrounded waits, so it can exceed the API time. On `total` lines it is the sum over sessions.
 - `seconds_api`: API time only (`duration_api_ms`). Written only when the session carries it; absent in old lines. Compare with `seconds` to see the waits.
-- `seconds_wall`: old `wave` lines only, not written now (the wall clock of a whole wave; parallel sessions overlap, so below the sum of `seconds`).
+- `seconds_wall`: old-form lines only, not written now (the wall clock of a whole batch; parallel sessions overlap, so below the sum of `seconds`).
 - `cost_usd`: USD of the call (session), summed on `total` lines. Agent cost only; lead cost is in `LEAD-COST` lines.
 - `sid`: claude session id of the call (empty if unknown); the key to its transcript.
 - `tools`: per-tool call counts, optional, absent in old lines.
@@ -100,7 +100,7 @@ Context signals (`context` / `context-recall` event lines in metrics.jsonl; thre
 New signals: `wave-cost` (a task above 2x the median task cost of its kind, at least 3 tasks of that kind); `tools-missing` (more than half of sessions without tool data).
 
 ## Parallel tasks
-Old plans and logs are old-form (task waves, `merge-w<N>` steps); `practices/planning.md` "Plan form" says what still reads them.
+Old plans and logs are old-form (read by graph_legacy); `practices/planning.md` "Plan form" says what still reads them.
 Shared-path order (`plan_check._overlap_problems`, `plan_files.wave_conflict`): two tasks whose Predicted paths overlap must be ordered by `depends`, except a .jsonl/.tsv/.csv/.ndjson file both list `(rows)`, which may run in parallel. `(mass)`, unannotated and non-line-based files always need a `depends` edge. Edges come from `--depends`.
 - `shared:`, `size:` and `neg:` warnings never fail a check. A registry-named or data file listed by 3+ tasks is the `shared-file:` error (`errors_of`).
 - `neg:` flags a Done/Test line whose negative grep (`! grep`, `grep -L`, `grep -vq`) searches a bare tag such as `"<script"`: narrow it with an attribute or path, or a later legit fix is blocked.
@@ -123,7 +123,7 @@ Only the full skill text saves tokens; a compact paragraph did not. ON for all a
 
 ## Orchestrator behaviours (warnings-1 fixes)
 - Usage limit: a session whose result is the limit notice (`You've hit your 5-hour limit · resets 8pm (UTC)`) is not a failed task. `claude.session` waits until the reset plus `LIMIT_MARGIN_S` (`limit_wait` parses the reset; no parsable time: `LIMIT_FALLBACK_S`), sleeps in `LIMIT_RECHECK_S` slices, then reruns without using a retry.
-- Total wait per session is capped by `LIMIT_WAIT_MAX_S`; after that the notice is the result. A line `wave: usage limit hit ...` goes to stderr.
+- Total wait per session is capped by `LIMIT_WAIT_MAX_S`; after that the notice is the result. A usage-limit line goes to stderr.
 - Retry progress: `orch.py retry` prints one stderr line (`REFRESH_PROGRESS`, `pipeline/cli_orch.py`) before the rebase onto the stage branch; stdout JSON unchanged.
 - No grace: `cs-wave` is the only runner (it holds `.work/<stage>/wave.lock`). A dispatch with no report at `next` means its session died: `ask_main` "never reported" at once; the lead runs `retry`. `cs-wave` closes a session `REPORT_GRACE_S` (60 s) after its `VERDICT:` line.
 - Unclear verdict: the first missing/unclear VERDICT per task logs an `auto` retry and re-runs the agent; a second maps to the role's safe verdict (BLOCKED/FAIL).

@@ -17,7 +17,7 @@ Plan rules the architect acts on live in `agents/architect.md`. Entry route: ORC
 Do not widen a task by hand when it needs other work first. Insert a task ahead of it: `cs-plan task --stage S --before N ...` (details in ORCHESTRATOR.md "Graph, not queue"). Done or in-flight tasks keep their ids and `Depends:` lists; the new task gets the next free id and task-N waits for it by a `depends` edge. Keep the new task small: `cs-plan check` runs on the result.
 
 ## Plan form: depends graph only
-A new plan's TASKS.md has the header `Graph: depends`, and each task names its `Depends:` list; no task has a wave. The driver starts a task once the tasks it depends on are merged. Merge batches are keyed `b<k>` (step `merge-b<k>`). Old plans and logs are old-form: they hold task waves and merge steps by wave. `graph_legacy` reads them, so an old plan still checks and runs. An older driver cannot read a log with `b<k>` ids: run a stage with a driver of the same version or later.
+A new plan's TASKS.md has the header `Graph: depends`, and each task names its `Depends:` list; no task has a group id. The driver starts a task once the tasks it depends on are merged. Merge batches are keyed `b<k>` (step `merge-b<k>`). Old plans and logs are old-form: they hold old-form task groups and merge steps by group. `graph_legacy` reads them, so an old plan still checks and runs. An older driver cannot read a log with `b<k>` ids: run a stage with a driver of the same version or later.
 
 ## Risk and audit effort (defines "risky"; read by planners, used by `orch.py` flags)
 The planner writes one `flags:` line in TASKS.md (`ui docs no-merge no-test no-audit no-publish audit-low audit-high`) from the whole stage, not per task:
