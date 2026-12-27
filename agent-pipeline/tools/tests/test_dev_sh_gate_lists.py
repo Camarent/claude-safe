@@ -14,8 +14,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.ci_drift import ci_run_lines, drift
 from pipeline.configuration import project
+from tests.support.ci_drift import make, repo_cfg
 from tests.support.tmpdirs import tracked_mkdtemp
-from tests.test_ci_drift import make, repo_cfg
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEV_SH = REPO_ROOT / "scripts" / "dev.sh"

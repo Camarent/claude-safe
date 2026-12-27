@@ -44,9 +44,16 @@ class Parse(unittest.TestCase):
             t = parse(md(f"| task-1 | a Depends: {dep} | dev | 1 | wave W1, haiku |\n", "wave 1: task-1"))
             self.assertIn(word, depends_problem(t) or "")
 
-    def test_same_wave_is_a_problem_and_unlisted_comes_after(self):
+    def test_same_wave_is_fine_and_a_cycle_is_a_problem(self):
         t = parse(md("| task-1 | a | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | wave W1, haiku |\n", "wave 1: task-1, task-2"))
-        self.assertIn("later wave", depends_problem(t) or "")
+        self.assertIsNone(depends_problem(t))
+        t = parse(
+            md(
+                "| task-1 | a Depends: task-2 | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | wave W1, haiku |\n",
+                "wave 1: task-1, task-2",
+            )
+        )
+        self.assertIn("Depends cycle", depends_problem(t) or "")
         t = parse(md("| task-1 | a | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | none |\n", "wave 1: task-1"))
         self.assertIsNone(depends_problem(t))
 

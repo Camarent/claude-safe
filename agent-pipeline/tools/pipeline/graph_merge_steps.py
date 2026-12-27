@@ -188,7 +188,7 @@ def _last_index(evs, pred):
     return next((i for i in range(len(evs) - 1, -1, -1) if pred(evs[i])), -1)
 
 
-def _dev_done_index(evs, task):
+def dev_done_index(evs, task):
     """-> the index of the task's last dev DONE report, -1 when none."""
     return _last_index(evs, lambda e: e["ev"] == EV_REPORT and e.get("task") == task and e.get("role") == "dev" and e.get("verdict") == DONE)
 
@@ -212,7 +212,7 @@ def ladder_done(evs, key, tag=""):
 
 def _tried(evs, batches, task):
     """True when one of the late BATCHES covers TASK's last dev DONE report (batch_covered: the batch's answers list holds the report id, else the batch stands after it). A dispatch without a `tasks` list covers every task. A task with no dev DONE report counts a covering batch as tried."""
-    done = _dev_done_index(evs, task)
+    done = dev_done_index(evs, task)
     covering = [i for i, _tag, tasks in batches if tasks is None or task in tasks]
     if done < 0:
         return bool(covering)

@@ -329,6 +329,11 @@ class IndexAndPr(Base):
         self.assertIn("pr_steps.py push", d["prompt"])
 
 
+def batch_done(task, i, members, role="dev", verdict="DONE"):
+    """A batch step's events as the driver logs them: the base dispatch carries the `tasks` the batch covers."""
+    return [dict(e, tasks=list(members)) if e["ev"] == "dispatch" else e for e in done(task, i, role, verdict)]
+
+
 class PartialMerge(Base):
     def test_stuck_task_does_not_stop_merge_of_the_finished_one(self):
         text = """| task | what | owner | price | review |
@@ -352,10 +357,10 @@ PRE-APPROVED: master merge
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "dispatch")
         (d,) = r["dispatches"]
-        self.assertEqual(d["task"], "merge-w1-p1")
+        self.assertEqual(d["task"], "merge-b1")  # the batch takes the passed task; its members are fixed on the dispatch
         self.assertEqual(tasks_arg(d["prompt"]), [T1])
         # merged: the stuck task and its dependent are reported together
-        self.log(*done("merge-w1-p1", "a5", "script"))
+        self.log(*batch_done("merge-b1", "a5", [T1], "script"))
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
         self.assertIn(f"held back by them, not started: {T3}", r["message"])
@@ -377,15 +382,15 @@ flags: no-test no-audit no-retro no-push no-clean no-index
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_steps, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
-        self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"), *done("merge-w1-p1", "a5", "script", "FAIL"))
+        self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"), *batch_done("merge-b1", "a5", [T1], "script", "FAIL"))
         d = graph.decide(self.a)["dispatches"][0]
         self.assertEqual(
-            (d["task"], d["agent"], d["model"]), ("merge-fix-w1-p1", "merger", "sonnet")
-        )  # suffixed: the later full-wave merge keeps its own merge-fix-w1
-        self.log(*done("merge-fix-w1-p1", "a6", "merger"))
+            (d["task"], d["agent"], d["model"]), ("merge-fix-b1", "merger", "sonnet")
+        )  # the batch ladder: one Sonnet merger fix before the lead is asked
+        self.log(*done("merge-fix-b1", "a6", "merger"))
         d = graph.decide(self.a)["dispatches"][0]
-        self.assertEqual(d["task"], "merge-w1-p1-2")
-        self.log(*done("merge-w1-p1-2", "a7", "script"))
+        self.assertEqual(d["task"], "merge-b1-2")
+        self.log(*done("merge-b1-2", "a7", "script"))
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
         self.assertIn(f"held back by them, not started: {T3}", r["message"])

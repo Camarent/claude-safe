@@ -103,7 +103,6 @@ E501	agent-pipeline/tools/localmodel/prereview.py	run	1
 E501	agent-pipeline/tools/localmodel/prereview.py	verified_fail	1
 E501	agent-pipeline/tools/localmodel/prompts.py	<module>	1
 E501	agent-pipeline/tools/localmodel/safeshell.py	sed_script_writes	1
-E501	agent-pipeline/tools/merge_wave.py	_commit_files	1
 E501	agent-pipeline/tools/merge_wave.py	_drop_merged	1
 E501	agent-pipeline/tools/merge_wave.py	_gate_results	1
 E501	agent-pipeline/tools/merge_wave.py	_merged_set	1
@@ -111,7 +110,6 @@ E501	agent-pipeline/tools/merge_wave.py	_merged_tests_step	1
 E501	agent-pipeline/tools/merge_wave.py	_open_tag	1
 E501	agent-pipeline/tools/merge_wave.py	_passed_gates	1
 E501	agent-pipeline/tools/merge_wave.py	_record_merged	1
-E501	agent-pipeline/tools/merge_wave.py	_status_entries	1
 E501	agent-pipeline/tools/merge_wave.py	_wave_blocker	1
 E501	agent-pipeline/tools/merge_wave.py	close_wave	1
 E501	agent-pipeline/tools/ops_steps.py	cleanup	1

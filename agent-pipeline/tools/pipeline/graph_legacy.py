@@ -6,7 +6,7 @@ import os
 import re
 from dataclasses import dataclass
 
-from .configuration import EV_DISPATCH, EV_SKIP, MERGE_STEP_PREFIX
+from .configuration import BATCH_KEY_PREFIX, EV_DISPATCH, EV_SKIP, MERGE_BATCH_STEP_PREFIX, MERGE_STEP_PREFIX
 from .tasks import add_depends, parse_tasks, task_row
 from .util import read_text
 
@@ -14,6 +14,26 @@ NEW_FORM_LINE = re.compile(r"^\s*Graph\s*:\s*depends\s*$", re.I | re.M)  # the h
 MERGE_STEP = re.compile(
     rf"{re.escape(MERGE_STEP_PREFIX)}(\d+)(?:-(late|p)(\d*))?"
 )  # <prefix><N> (base), <prefix><N>-late[k], <prefix><N>-p[k]; other ladder ids do not match
+BATCH_STEP = re.compile(rf"{re.escape(MERGE_BATCH_STEP_PREFIX)}(\d+)")  # the base step of a batch: merge-b<k>; its ladder ids do not match
+
+
+@dataclass(frozen=True, slots=True)
+class BatchLadder:
+    """One late merge batch: its key b<k>, the event index of its base dispatch and the task ids it covers (fixed at dispatch)."""
+
+    key: str
+    index: int
+    members: tuple[str, ...]
+
+
+def batch_ladders(evs: list[dict]) -> list[BatchLadder]:
+    """-> one BatchLadder per base dispatch merge-b<k> in the log, oldest first. A dispatch without a `tasks` list covers no task."""
+    out: list[BatchLadder] = []
+    for i, e in enumerate(evs):
+        m = BATCH_STEP.fullmatch(str(e.get("task", ""))) if e["ev"] == EV_DISPATCH else None
+        if m:
+            out.append(BatchLadder(f"{BATCH_KEY_PREFIX}{m[1]}", i, tuple(e.get("tasks", []))))
+    return out
 
 
 @dataclass(frozen=True, slots=True)

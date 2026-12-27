@@ -2,6 +2,7 @@
 
 import os
 import re
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any
 
@@ -84,7 +85,10 @@ def parse_tasks(tasks_md) -> list[dict[str, Any]]:
 
 
 def depends_problem(tasks) -> str | None:
-    """-> a message when the `Depends:` lines are unusable (unknown task, itself, a cycle, or a Graph wave that is not after its dependencies), else None."""
+    """-> a message when the `Depends:` lines are unusable (unknown task, itself, or a cycle), else None.
+
+    No wave order is checked: a task waits for its ids, whatever wave label it has.
+    """
     by = {t["id"]: t for t in tasks}
     for t in tasks:
         for d in t.get("depends", []):
@@ -92,8 +96,10 @@ def depends_problem(tasks) -> str | None:
                 return f"{t['id']} depends on itself"
             if d not in by:
                 return f"{t['id']} depends on {d}, which is not in TASKS.md"
-            if by[d]["wave"] >= t["wave"]:
-                return f"{t['id']} (wave {t['wave']}) depends on {d} (wave {by[d]['wave']}): a task must come in a later wave than its dependencies"
+    try:
+        TopologicalSorter({tid: t.get("depends", []) for tid, t in by.items()}).prepare()
+    except CycleError as err:
+        return f"Depends cycle: {' -> '.join(err.args[1])}"
     return None
 
 
