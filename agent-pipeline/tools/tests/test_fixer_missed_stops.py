@@ -1,4 +1,4 @@
-"""docs/modules/fixer.md has a 'Missed stops' section that names the two asks of the L16 report: audit-ui-e2e and merge-w1."""
+"""docs/modules/fixer.md has a 'Missed stops' section that names the two asks of the L16 report: audit-ui-e2e and the old-form merge step."""
 
 import pathlib
 import re
@@ -6,7 +6,7 @@ import unittest
 
 FIXER_DOC = pathlib.Path(__file__).resolve().parents[3] / "docs" / "modules" / "fixer.md"
 SECTION_HEAD = "## Missed stops"
-ASKS = ("audit-ui-e2e", "merge-w1")
+ASKS = ("audit-ui-e2e", "old-form merge step")
 NEXT_HEAD_RE = re.compile(r"^## ", re.MULTILINE)
 
 
