@@ -176,30 +176,36 @@ def _read_red(stamp):
 
 
 def _run_base_tiers(cfg, root, skipped, env, runner):
-    """-> the red commands among SKIPPED on the stage base ROOT. They run inside one machine-wide heavy slot (`gate_heavy_slots`), so the base run takes the same slot as a heavy gate run. They are full tiers, so they run with the full gate's time limit, not the task gate's."""
+    """-> (red, unchecked): the commands among SKIPPED that are red on the stage base ROOT, and those that timed out or could not run there (final_check.WARN_BAD_RC: not checked). They run inside one machine-wide heavy slot (`gate_heavy_slots`), so the base run takes the same slot as a heavy gate run. They are full tiers, so they run with the full gate's time limit, not the task gate's."""
     env = {**env, ENV_GATE_KIND: GATE_KIND_FULL}
     kw = {"runner": runner} if runner else {}
     with gate_slots.held(0, heavy_n=cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT)):
         res = final_check.run_all(skipped, root, env, groups=final_check.gate_groups(cfg, root, merge=True, final=True), **kw)
-    return [c for c, rc, _s, _t in res if rc != 0 and rc not in final_check.WARN_BAD_RC]
+    red = [c for c, rc, _s, _t in res if rc != 0 and rc not in final_check.WARN_BAD_RC]
+    unchecked = [c for c, rc, _s, _t in res if rc in final_check.WARN_BAD_RC]
+    return red, unchecked
 
 
 def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None):
-    """-> one line per skipped-tier command that is red on the stage base ROOT. The comparison runs once per stage (stamp BASE_TIERS_STAMP in .work/<stage>), under one stage lock: a parallel call waits for it, then reads the stamp the first call wrote. Every later gate run logs the recorded lines, so a base-red tier shows at the first gate, not after every task."""
+    """-> one line per skipped-tier command that is red on the stage base ROOT, and one per one that timed out or could not run there (not checked, not green). The comparison runs once per stage (stamp BASE_TIERS_STAMP in .work/<stage>), under one stage lock: a parallel call waits for it, then reads the stamp the first call wrote. The stamp is written only when every command finished, so a call with an unchecked command compares again at the next gate run. Every later gate run logs the recorded lines, so a base-red tier shows at the first gate, not after every task."""
     skipped = _skipped_tiers(cfg, root, cmds)
     if not skipped:
         return []
     stamp = os.path.join(d, WORK_DIR, stage, BASE_TIERS_STAMP)
     red = _read_red(stamp)
+    unchecked = []
     if red is None:
         with gate_slots.held(1, base=os.path.join(d, WORK_DIR, stage, BASE_TIERS_LOCK_DIR)):
             red = _read_red(stamp)  # another call may have written the stamp while this one waited for the lock
             if red is None:
-                red = _run_base_tiers(cfg, root, skipped, env, runner)
-                with contextlib.suppress(OSError):  # a stamp that cannot be written just makes the next gate run compare again
-                    write_text(stamp, json.dumps(red) + "\n")
+                red, unchecked = _run_base_tiers(cfg, root, skipped, env, runner)
+                if not unchecked:
+                    with contextlib.suppress(OSError):  # a stamp that cannot be written just makes the next gate run compare again
+                        write_text(stamp, json.dumps(red) + "\n")
     names = final_check.gate_names(cfg, merge=True, final=True)
-    return [f"gate {names.get(c, c)}: red on the stage base too ({root}), skipped tier surfaced at the first gate of the stage: {c}" for c in red]
+    lines = [f"gate {names.get(c, c)}: red on the stage base too ({root}), skipped tier surfaced at the first gate of the stage: {c}" for c in red]
+    lines += [f"gate {names.get(c, c)}: not checked on the stage base ({root}, timed out or could not run), not green: {c}" for c in unchecked]
+    return lines
 
 
 def docs_only(d, stage, task, git=gitx.try_out):
