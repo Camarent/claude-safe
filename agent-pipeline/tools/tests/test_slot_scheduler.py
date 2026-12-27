@@ -569,7 +569,7 @@ class SlotLoopTest(unittest.TestCase):
         with mock.patch.object(gate_workers.os, "cpu_count", return_value=4), _slot_env() as (c, session):
             driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait)
         shares = {s[0]: s[2] for s in pool.starts}
-        self.assertEqual(shares["s1"], gate_workers.env(1, 4))  # itself only: 4 // 1
+        self.assertEqual(shares["s1"], gate_workers.env(2, 4))  # first start of the batch s1+s0: 4 // 2
         self.assertEqual(shares["s0"], gate_workers.env(2, 4))  # with s1: 4 // 2
         self.assertEqual(shares["s2"], gate_workers.env(2, 4))  # s1 still running: 4 // 2
 

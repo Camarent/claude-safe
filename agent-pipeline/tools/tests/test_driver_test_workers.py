@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest import mock
 
@@ -50,8 +51,31 @@ class RunSlotsCapTest(unittest.TestCase):
                 mock.patch.object(driver.metrics, "session_line"),
             ):
                 driver.run_slots(c, ask=lambda: next(decisions, {"action": "done", "message": ""}), admit=lambda _d: None)
-        self.assertEqual(seen, {"d0": gate_workers.env(1, HOST_CPUS), "d1": gate_workers.env(2, HOST_CPUS), "d2": gate_workers.env(3, HOST_CPUS)})
+        self.assertEqual(seen, {"d0": gate_workers.env(3, HOST_CPUS), "d1": gate_workers.env(2, HOST_CPUS), "d2": gate_workers.env(3, HOST_CPUS)})
         self.assertEqual(seen["d2"][ENV_TEST_WORKERS], "2")
+
+
+class BatchFirstStartCapTest(unittest.TestCase):
+    def test_first_start_of_a_batch_shares_cpus_with_the_whole_batch(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch("os.cpu_count", return_value=HOST_CPUS):
+            c = _fake_ctx(root, os.path.join(root, "orch.jsonl"))
+            starts = []
+            steps = [{"id": f"b{i}", "agent": "script", "model": "", "prompt": ""} for i in range(4)]
+            decisions = iter([{"action": "dispatch", "dispatches": steps}])
+            pool = ThreadPoolExecutor(max_workers=1)  # one worker: the starts run in submit order
+            self.addCleanup(pool.shutdown, True)
+
+            def fake_safe_run_one(_ctx, d, workers):
+                starts.append((d["id"], workers[ENV_TEST_WORKERS]))
+                return d, claude.usage({}), {}
+
+            with (
+                mock.patch.object(driver, "safe_run_one", side_effect=fake_safe_run_one),
+                mock.patch.object(driver.metrics, "session_line"),
+            ):
+                driver.run_slots(c, ask=lambda: next(decisions, {"action": "done", "message": ""}), admit=lambda _d: None, pool=pool)
+        # first start shares with the batch of 4 (8 CPUs -> "2"); later starts keep the running-count share (running + 1 = 2, 3, 4 steps)
+        self.assertEqual(starts, [("b0", "2"), ("b1", "4"), ("b2", "2"), ("b3", "2")])
 
 
 class RunScriptCapTest(unittest.TestCase):

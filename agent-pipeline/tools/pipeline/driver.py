@@ -409,10 +409,32 @@ def _mark_running(c, ds) -> None:
         util.clear_live_dispatch_ids(c.w)
 
 
+def _admit_batch(act, admit) -> tuple[list, str | None]:
+    """The dispatches of decision ACT that `admit` lets start, in order, and the limit message of the first refused one (None when all pass).
+    A refused dispatch ends the batch: the ones after it are not admitted."""
+    batch: list[dict] = []
+    for d in act["dispatches"]:
+        limit = admit(d)
+        if limit:
+            return batch, limit
+        batch.append(d)
+    return batch, None
+
+
+def _start_batch(c, pool, running: dict, batch) -> None:
+    """Submit the admitted BATCH to POOL and record each in RUNNING (pool future -> dispatch).
+    The first start gets the CPU share of the whole batch; later starts get the steps running when they start (gate_workers.env)."""
+    for i, d in enumerate(batch):
+        _mark_running(c, [*running.values(), d])  # in flight before its thread starts
+        share = len(running) + (len(batch) if i == 0 else 1)
+        running[pool.submit(safe_run_one, c, d, gate_workers.env(share))] = d
+
+
 def run_slots(c, ask, admit, *, pool=None, wait=futures_wait) -> dict:
     """The slot loop, on the main thread (the stop handler installs here): ask for the next decision,
     start its dispatches in the pool, wait for the first step to finish, record it, ask again.
-    A start gets the test worker share of the steps running when it starts, itself included (gate_workers.env).
+    A start gets the test worker share of the steps running when it starts, itself included (gate_workers.env);
+    the first start of a dispatch batch shares with the whole admitted batch.
     `admit(d)` -> a 'limit: ...' message refuses a start: nothing new starts, the running steps end,
     and {"action": "limit", "message": msg} comes back.
     With no step running, a decision that is not a dispatch comes back as it is (done, ask_main, wait).
@@ -428,12 +450,8 @@ def run_slots(c, ask, admit, *, pool=None, wait=futures_wait) -> dict:
             while True:
                 act = {"action": "wait"} if limit else ask()
                 if limit is None and act.get("action") == "dispatch":
-                    for d in act["dispatches"]:
-                        limit = admit(d)
-                        if limit:
-                            break
-                        _mark_running(c, [*running.values(), d])  # in flight before its thread starts
-                        running[pool.submit(safe_run_one, c, d, gate_workers.env(len(running) + 1))] = d
+                    batch, limit = _admit_batch(act, admit)
+                    _start_batch(c, pool, running, batch)
                 if not running:
                     if limit:
                         return {"action": "limit", "message": limit}
