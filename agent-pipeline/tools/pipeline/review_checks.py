@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Review checks by script, run in the task's job worktree after a dev DONE and before the report preflight. One check per call:
 
-    python3 -I PATH/review_checks.py --check empty|tests --worktree W --base B [--test-cmd T]
+    python3 -I PATH/review_checks.py --check empty|tests --worktree W --base B [--test-cmd T] [--source-root S]
 
 `empty`: the job branch changes no file over its job base B -> FAIL (the dev reworks as a free round, no reviewer).
 `tests`: the test files `affected.py` picks for the files the job changed, each run with T (the project's affected_test_cmd, `{files}` is
@@ -21,6 +21,7 @@ from collections.abc import Callable
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from pipeline import gitx
 from pipeline.configuration import (
+    AFFECTED_SOURCE_ROOT,
     DONE,
     FAIL,
     GATE_TIMEOUT_S,
@@ -30,7 +31,6 @@ from pipeline.configuration import (
 )
 
 AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py")  # the affected-tests script of this package
-TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # affected.py names its test files relative to <tools>/tests
 TESTS_SUBDIR = "tests"
 UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
 PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
@@ -54,26 +54,20 @@ def changed_paths(root: str, base: str) -> list[str]:
     return [p for p in gitx.out(root, "diff", "--name-only", f"{base}...HEAD").splitlines() if p]
 
 
-def _tests_rel() -> str:
-    """The tests dir of this tools package, relative to the git toplevel that holds it (the worktree root in a job worktree)."""
-    top = gitx.out(TOOLS_DIR, "rev-parse", "--show-toplevel").strip()
-    return os.path.join(os.path.relpath(TOOLS_DIR, top), TESTS_SUBDIR)
-
-
-def _repo_path(root: str, name: str) -> str:
-    """NAME (a test file name relative to the tests dir, or a path already relative to ROOT) as a path relative to ROOT."""
+def _repo_path(root: str, name: str, source_root: str) -> str:
+    """NAME (a test file name relative to the tests dir of SOURCE_ROOT, or a path already relative to ROOT) as a path relative to ROOT."""
     if os.path.exists(os.path.join(root, name)):
-        return name
-    return os.path.join(_tests_rel(), name)
+        return os.path.normpath(name)
+    return os.path.normpath(os.path.join(source_root, TESTS_SUBDIR, name))
 
 
-def related_tests(root: str, paths: list[str]) -> list[str]:
+def related_tests(root: str, paths: list[str], source_root: str) -> list[str]:
     """The test files affected.py picks for PATHS, as paths relative to ROOT (its last output line, comma separated). Empty when there are no paths.
-    affected.py gets the pipeline's source root (TOOLS_DIR) as its --root."""
+    SOURCE_ROOT (repo-relative, the project's affected_source_root) is affected.py's --root; its tests dir is the one scanned."""
     if not paths:
         return []
-    lines = _out([sys.executable, "-I", AFFECTED, "--root", TOOLS_DIR, *paths], root).strip().splitlines()
-    return [_repo_path(root, t) for t in (lines[-1].split(",") if lines else []) if t]
+    lines = _out([sys.executable, "-I", AFFECTED, "--root", source_root, *paths], root).strip().splitlines()
+    return [_repo_path(root, t, source_root) for t in (lines[-1].split(",") if lines else []) if t]
 
 
 def _test_cmd(worktree: str, test: str, test_cmd: str) -> str:
@@ -152,10 +146,10 @@ def check_empty(root: str, base: str) -> tuple[bool, str]:
     return True, f"job diff: {len(paths)} file(s) changed over `{base}`"
 
 
-def check_tests(root: str, base: str, test_cmd: str, runner: Runner = _run_test) -> tuple[bool, str]:
-    """(passed, text): passed when no related test is red on the job worktree while green on BASE. TEST_CMD is the project's affected_test_cmd.
-    A test pytest cannot run (exit 4/5) fails the check with its exit status named."""
-    tests = related_tests(root, changed_paths(root, base))
+def check_tests(root: str, base: str, test_cmd: str, source_root: str, runner: Runner = _run_test) -> tuple[bool, str]:
+    """(passed, text): passed when no related test is red on the job worktree while green on BASE. TEST_CMD is the project's affected_test_cmd;
+    SOURCE_ROOT the project's affected_source_root. A test pytest cannot run (exit 4/5) fails the check with its exit status named."""
+    tests = related_tests(root, changed_paths(root, base), source_root)
     try:
         red = red_tests(root, tests, test_cmd, runner)
         proven = red_on_base(root, base, [t for t, _ in red], test_cmd, runner)
@@ -169,7 +163,7 @@ def check_tests(root: str, base: str, test_cmd: str, runner: Runner = _run_test)
 
 CHECKS = {
     "empty": lambda a: check_empty(a.worktree, a.base),
-    "tests": lambda a: check_tests(a.worktree, a.base, a.test_cmd),
+    "tests": lambda a: check_tests(a.worktree, a.base, a.test_cmd, a.source_root),
 }
 
 
@@ -179,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--worktree", required=True, help="the job worktree the check runs in")
     p.add_argument("--base", required=True, help="the job base branch the job diff is taken against")
     p.add_argument("--test-cmd", help="the project's affected_test_cmd template for the tests check; {files} is the test file path")
+    p.add_argument("--source-root", default=AFFECTED_SOURCE_ROOT, help="the project's affected_source_root (repo-relative) whose tests the tests check scans")
     a = p.parse_args(argv)
     if a.check == "tests" and not a.test_cmd:
         p.error("--check tests needs --test-cmd (the project's affected_test_cmd)")

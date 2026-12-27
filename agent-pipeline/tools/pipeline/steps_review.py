@@ -10,6 +10,7 @@ import sys
 
 from .briefs import ENV_DRY_NO_CCN, plan_fix_prompt, qualityrun_on
 from .configuration import (
+    AFFECTED_SOURCE_ROOT_KEY,
     AFFECTED_TEST_CMD_KEY,
     ARCHITECT,
     CAUSE_DOCFIX,
@@ -301,24 +302,24 @@ def _review_check_script(a, task, mine, rid):
     if task_type(a, task) not in EMPTY_DIFF_EXEMPT_TYPES and not ran_for(full, mine, mine[last_done], CAUSE_EMPTY_DIFF):
         return _review_check(a, task, rid, "empty", EMPTY_DIFF_WHY, info)
     if not ran_for(full, mine, mine[last_done], CAUSE_RELATED_TESTS) and len(script_fails(a, task, mine, CAUSE_RELATED_TESTS)) < PREREVIEW_FREE_ROUNDS:
-        test_cmd = project(getattr(a, "dir", "."))[AFFECTED_TEST_CMD_KEY]
+        cfg = project(getattr(a, "dir", "."))
+        test_cmd = cfg[AFFECTED_TEST_CMD_KEY]
         if not test_cmd:
             sys.stderr.write(f"{RELATED_TESTS_OFF_LINE}\n")
             return None
-        return _review_check(a, task, rid, "tests", RELATED_TESTS_WHY, info, test_cmd)
+        return _review_check(a, task, rid, "tests", RELATED_TESTS_WHY, info, test_cmd, cfg[AFFECTED_SOURCE_ROOT_KEY])
     return None
 
 
-def _review_check(a, task, rid, check, why, info, test_cmd=None):
+def _review_check(a, task, rid, check, why, info, test_cmd=None, source_root=None):
     """The dispatch of one review check (`check`: empty or tests) in the job worktree of INFO, against its job base. The tests check gets
-    TEST_CMD, the project's affected_test_cmd, as its runner."""
+    TEST_CMD, the project's affected_test_cmd, as its runner, and SOURCE_ROOT, the project's affected_source_root, as its source root."""
     test_arg = f" --test-cmd {shlex.quote(test_cmd)}" if test_cmd else ""
-    return review_script(
-        task,
-        rid,
-        why,
-        f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {shlex.quote(info['root'])} --base {shlex.quote(info['base'])}{test_arg}",
-    )
+    root_arg = f" --source-root {shlex.quote(source_root)}" if source_root else ""
+    worktree = shlex.quote(info["root"])
+    base = shlex.quote(info["base"])
+    cmd = f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {worktree} --base {base}{test_arg}{root_arg}"
+    return review_script(task, rid, why, cmd)
 
 
 def _review_check_followup(a, task, mine, rid, last):

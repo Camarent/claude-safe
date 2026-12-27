@@ -15,6 +15,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import review_checks, steps_review
 from pipeline.configuration import (
+    AFFECTED_SOURCE_ROOT,
+    AFFECTED_SOURCE_ROOT_KEY,
     AFFECTED_TEST_CMD_KEY,
     CAUSE_EMPTY_DIFF,
     CAUSE_RELATED_TESTS,
@@ -34,6 +36,7 @@ from tests.support.task_gates import TASK, _SeqBase, dev, ev
 
 BASE = "stage-base"
 TEST_CMD = "scripts/dev.sh test {files}"  # this repo's affected_test_cmd (pipeline.json)
+SOURCE_ROOT = AFFECTED_SOURCE_ROOT  # this repo's affected_source_root (the default)
 
 
 class ReviewChecksDispatchTest(_SeqBase):
@@ -104,6 +107,12 @@ class ReviewChecksDispatchTest(_SeqBase):
         r = self.nxt(mine, TASK)
         self.assertIn(f"--test-cmd {shlex.quote(TEST_CMD)}", r["prompt"])
 
+    def test_related_tests_check_forwards_the_project_affected_source_root(self):
+        self.cfg(gates=[], **{AFFECTED_TEST_CMD_KEY: TEST_CMD, AFFECTED_SOURCE_ROOT_KEY: "src"})
+        mine, _ = self.empty_check(self.dev_done(), DONE)
+        r = self.nxt(mine, TASK)
+        self.assertIn("--source-root src", r["prompt"])
+
     def test_foreign_repo_without_affected_test_cmd_prints_the_off_line_and_passes(self):
         # A foreign project: its own tests, no scripts/dev.sh, and no affected_test_cmd in its pipeline.json.
         Path(self.d, "tests").mkdir()
@@ -166,7 +175,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
             mock.patch.object(review_checks, "red_tests", return_value=[("t1", "boom"), ("t2", "crash")]),
             mock.patch.object(review_checks, "red_on_base", return_value={"t1"}),
         ):
-            passed, text = review_checks.check_tests("/root", BASE, TEST_CMD)
+            passed, text = review_checks.check_tests("/root", BASE, TEST_CMD, SOURCE_ROOT)
         self.assertFalse(passed)
         self.assertIn("t2", text)
         self.assertNotIn("t1", text)
@@ -178,13 +187,36 @@ class ReviewCheckScriptTest(unittest.TestCase):
             mock.patch.object(review_checks, "red_tests", return_value=[("t1", "boom")]),
             mock.patch.object(review_checks, "red_on_base", return_value={"t1"}),
         ):
-            self.assertTrue(review_checks.check_tests("/root", BASE, TEST_CMD)[0])
+            self.assertTrue(review_checks.check_tests("/root", BASE, TEST_CMD, SOURCE_ROOT)[0])
 
-    def test_bare_test_name_resolves_under_the_worktree_root(self):
+    def test_bare_test_name_resolves_under_the_source_roots_tests_dir(self):
         with mock.patch.object(review_checks, "_out", return_value="test_nits_store.py\n"):
-            found = review_checks.related_tests("/wt", ["x.py"])
-        self.assertEqual(found, [os.path.join(review_checks._tests_rel(), "test_nits_store.py")])
+            found = review_checks.related_tests("/wt", ["x.py"], SOURCE_ROOT)
+        self.assertEqual(found, [os.path.join(SOURCE_ROOT, "tests", "test_nits_store.py")])
         self.assertIn(os.path.join("/wt", found[0]), review_checks._test_cmd("/wt", found[0], TEST_CMD))
+
+    def test_affected_is_run_with_the_project_source_root_not_the_pipeline_package(self):
+        with mock.patch.object(review_checks, "_out", return_value="tests/test_a.py\n") as out:
+            review_checks.related_tests("/wt", ["src/app.py"], "src")
+        self.assertEqual(out.call_args.args[0][-3:-1], ["--root", "src"])
+
+
+class ForeignProjectRelatedTestsTest(unittest.TestCase):
+    """related_tests on a foreign project's temp repo: its own src and tests dirs, no pipeline tests. affected.py runs for real."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.join(tmp.name, "proj")
+        Path(self.root, "pkg").mkdir(parents=True)
+        Path(self.root, "tests").mkdir()
+        Path(self.root, "pkg", "app.py").write_text("def answer():\n    return 1\n", encoding="utf-8")
+        Path(self.root, "tests", "test_app.py").write_text("from pkg.app import answer\n\n\ndef test_answer():\n    assert answer() == 1\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+
+    def test_foreign_projects_own_test_file_is_the_one_listed(self):
+        found = review_checks.related_tests(self.root, ["pkg/app.py"], ".")
+        self.assertEqual(found, [os.path.join("tests", "test_app.py")])
 
 
 class RelatedTestsOnTempRepoTest(unittest.TestCase):
@@ -236,21 +268,21 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
     def test_a_test_broken_only_on_the_job_commit_fails_the_check(self):
         self.job_commit("tests/test_a.py", "BROKEN\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
-            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, runner=self.runner)
+            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=self.runner)
         self.assertFalse(passed)
         self.assertIn("tests/test_a.py", text)
 
     def test_a_test_file_the_job_added_is_never_run_on_the_base(self):
         self.job_commit("tests/test_new.py", "BROKEN\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_new.py"]):
-            passed, _ = review_checks.check_tests(self.root, self.base, TEST_CMD, runner=self.runner)
+            passed, _ = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=self.runner)
         self.assertFalse(passed)
         self.assertTrue(all(cwd == self.root for cmd, cwd in self.calls if "test_new.py" in cmd))
 
     def test_pytest_exit_5_is_a_named_check_error_not_a_red_test(self):
         self.job_commit("tests/test_a.py", "BROKEN\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
-            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, runner=lambda cmd, cwd: (5, "no tests ran"))
+            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=lambda cmd, cwd: (5, "no tests ran"))
         self.assertFalse(passed)
         self.assertIn("pytest exit 5", text)
         self.assertNotIn("related test red on the job", text)

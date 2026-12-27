@@ -5,6 +5,7 @@ from .layout import PREFLIGHT_SOLO_DEFAULT
 from .limits import PREREVIEW_SKIP_REVIEWER
 from .pipeline_src import PIPELINE_SRC_DIR
 from .planning import GENERATED_MARKER_RE
+from .planning_affected import AFFECTED_SOURCE_ROOT
 from .public import PUBLIC_ROOT_CLAUDE_DIR
 from .tuning import GATE_SKIP_PATHS
 
@@ -254,6 +255,9 @@ PROJECT_DEFAULTS: dict = {
     "dev_gate_full_cmds": DEV_GATE_FULL_CMDS_DEFAULT,  # commands the dev gate runs in full (dev_gate_audit); [] = none
     "dev_gate_repeat_max": DEV_GATE_REPEAT_MAX_DEFAULT,  # most times the dev gate repeats a red run; 1 = no repeat
     "affected_test_cmd": None,  # command that runs the task's `Affected tests:` files after its Test lines ({files} = the file names, space separated); None = the step does not run
+    # repo-relative source root of the project: its `tests` dir is scanned for the related tests of a changed file (affected.py --root);
+    # the default is this pipeline's own package
+    "affected_source_root": AFFECTED_SOURCE_ROOT,
     "source_guard_tests": [],  # test files that scan the test tree (source guards); run through affected_test_cmd when the task diff changes a test file; [] = none
     "dev_format_cmd": None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
     "job_check_cmd": None,  # command that checks the job worktree after a dev report (worktree_check.py); a red exit sends the dev back with its output tail; None = off
@@ -291,6 +295,7 @@ DB_FIXTURE_NOTICE_KEY = "db_fixture_notice"  # the PROJECT_DEFAULTS key above: p
 DEV_GATE_FULL_CMDS_KEY = "dev_gate_full_cmds"  # the PROJECT_DEFAULTS key above: the dev gate's full commands
 DEV_GATE_REPEAT_MAX_KEY = "dev_gate_repeat_max"  # the PROJECT_DEFAULTS key above: most repeats of a red dev gate run
 AFFECTED_TEST_CMD_KEY = "affected_test_cmd"  # the PROJECT_DEFAULTS key above: the runner of the Affected tests (testrun.py)
+AFFECTED_SOURCE_ROOT_KEY = "affected_source_root"  # the PROJECT_DEFAULTS key above: the source root whose tests dir the related-tests check scans
 SOURCE_GUARD_TESTS_KEY = "source_guard_tests"  # the PROJECT_DEFAULTS key above: source guard test files (gate_source_guards.py)
 DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
 JOB_CHECK_CMD_KEY = "job_check_cmd"  # the PROJECT_DEFAULTS key above: the check run in the job worktree after a dev report (worktree_check.py)
