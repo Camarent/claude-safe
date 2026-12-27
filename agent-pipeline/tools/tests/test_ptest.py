@@ -114,7 +114,9 @@ class PtestTest(unittest.TestCase):
         self.assertIn("no test files match: test_missing.py", buf.getvalue())
 
     def test_repo_path_pattern_selects_by_file_name(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as root:
+            d = os.path.join(root, "agent-pipeline", "tools", "tests")
+            os.makedirs(d)
             with open(os.path.join(d, "test_a.py"), "w", encoding="utf-8") as f:
                 f.write(OK)
             buf = io.StringIO()
@@ -239,8 +241,8 @@ class SelectFilesTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.tests = os.path.join(tmp.name, "tests")
-        os.mkdir(self.tests)
+        self.tests = os.path.join(tmp.name, "agent-pipeline", "tools", "tests")
+        os.makedirs(self.tests)
         for name in ("test_a.py", "test_b.py"):
             with open(os.path.join(self.tests, name), "w", encoding="utf-8") as f:
                 f.write(OK)
@@ -255,10 +257,24 @@ class SelectFilesTest(unittest.TestCase):
     def test_repo_path_to_file_in_tests_dir_selects_it(self):
         self.assertEqual(ptest.select_files(self.tests, [os.path.join("tests", "test_b.py")]), ["test_b.py"])
 
+    def test_full_repo_relative_path_to_file_in_tests_dir_selects_it(self):
+        path = os.path.join("agent-pipeline", "tools", "tests", "test_b.py")
+        self.assertEqual(ptest.select_files(self.tests, [path]), ["test_b.py"])
+        self.assertEqual(ptest.unmatched_patterns(self.tests, [path]), [])
+
     def test_path_outside_tests_dir_selects_nothing(self):
         with open("other.py", "w", encoding="utf-8") as f:
             f.write(OK)
         self.assertEqual(ptest.select_files(self.tests, ["other.py"]), [])
+
+    def test_missing_file_at_repo_path_is_unmatched(self):
+        path = os.path.join("agent-pipeline", "tools", "tests", "test_missing.py")
+        self.assertEqual(ptest.unmatched_patterns(self.tests, [path]), [path])
+
+    def test_repo_path_outside_tests_dir_is_unmatched(self):
+        path = os.path.join("agent-pipeline", "tools", "other", "test_b.py")
+        self.assertEqual(ptest.select_files(self.tests, [path]), [])
+        self.assertEqual(ptest.unmatched_patterns(self.tests, [path]), [path])
 
 
 if __name__ == "__main__":

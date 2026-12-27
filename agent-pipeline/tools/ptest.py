@@ -166,12 +166,19 @@ def shuffle_seed(value):
     return int(value)
 
 
+def _names_in_tests_dir(tests_dir, pat):
+    """True when pat names files of tests_dir: a bare name, or a repo path ending in the tests-dir folder. A same-named file elsewhere does not count."""
+    folder = Path(pat).parent.parts
+    return not folder or Path(os.path.abspath(tests_dir)).parts[-len(folder) :] == folder
+
+
 def select_files(tests_dir, patterns, merge_only=(), seed=None):
     """Test file names matching the patterns, largest first: they tend to be the slowest, so the longest job starts early instead of last.
     A merge-only file is left out unless a pattern names it exactly. A seed permutes that order (same seed, same order); the set does not change."""
     # A pattern given as a repo path (agent-pipeline/tools/tests/test_x.py) selects by its file name: the tests dir is flat.
-    named = {Path(pat).name for pat in patterns}
-    names = sorted({f.name for pat in patterns for f in Path(tests_dir).glob(Path(pat).name) if f.name not in merge_only or f.name in named})
+    picked = [pat for pat in patterns if _names_in_tests_dir(tests_dir, pat)]
+    named = {Path(pat).name for pat in picked}
+    names = sorted({f.name for pat in picked for f in Path(tests_dir).glob(Path(pat).name) if f.name not in merge_only or f.name in named})
     names.sort(key=lambda n: -os.path.getsize(os.path.join(tests_dir, n)))
     if seed is not None:
         random.Random(seed).shuffle(names)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
@@ -180,7 +187,7 @@ def select_files(tests_dir, patterns, merge_only=(), seed=None):
 
 def unmatched_patterns(tests_dir, patterns):
     """Patterns that match no file in tests_dir. A named test file that is missing must fail the run, not pass as one of several selected files."""
-    return [pat for pat in patterns if not any(Path(tests_dir).glob(Path(pat).name))]
+    return [pat for pat in patterns if not (_names_in_tests_dir(tests_dir, pat) and any(Path(tests_dir).glob(Path(pat).name)))]
 
 
 def print_slowest(res):
