@@ -132,5 +132,21 @@ class BareRepoReplayTest(unittest.TestCase):
         self.assertEqual(_allowed_rows(fx, read=False), {"a", "c"})
 
 
+class BracketLeakRefusalTest(unittest.TestCase):
+    """A `[[` in argument position opens no test body, so the command after it is judged: a push hidden by it is refused."""
+
+    def setUp(self):
+        self.fx = _Fixture(tracked_mkdtemp(prefix="bracket-leak-"))
+
+    def test_comment_form_does_not_hide_git_push(self):
+        self.assertNotEqual(_verdict(self.fx, "echo [[ # '\ngit push origin master"), "")
+
+    def test_one_line_substitution_form_does_not_hide_git_push(self):
+        self.assertNotEqual(_verdict(self.fx, 'echo "$(echo [[ )" ; git push origin master ; echo ""'), "")
+
+    def test_time_keyword_form_does_not_hide_git_push(self):
+        self.assertNotEqual(_verdict(self.fx, "time [[ x # y ]] ; git push origin master"), "")
+
+
 if __name__ == "__main__":
     unittest.main()

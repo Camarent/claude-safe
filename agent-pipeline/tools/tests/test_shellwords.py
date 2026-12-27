@@ -35,5 +35,31 @@ class StartsCommandTest(unittest.TestCase):
             self.assertEqual(starts_command(s, ("grep", "rg", "egrep")), bool(old.search(s)), s)
 
 
+class BracketTestPositionTest(unittest.TestCase):
+    def test_word_bracket_after_argument_opens_no_body(self):
+        """`echo [[` is an argument, so the `#` after it is a comment: the `git push` on the next line is its own segment."""
+        self.assertEqual(split_commands("echo [[ # '\ngit push origin master"), ["echo [[ # '", "git push origin master"])
+        self.assertEqual(split_commands("echo [[ # x ; git push origin master"), ["echo [[ # x ; git push origin master"])
+
+    def test_time_keyword_opens_test_body(self):
+        """`time [[` is a test after the `time` keyword: its `#` is a word character and the `;` after `]]` still cuts."""
+        self.assertEqual(split_commands("time [[ x # y ]] ; git push origin master"), ["time [[ x # y ]] ", " git push origin master"])
+        self.assertEqual(split_commands("time -p [[ x # y ]] ; git push origin master"), ["time -p [[ x # y ]] ", " git push origin master"])
+
+    def test_stray_paren_in_substitution_does_not_mask_later_command(self):
+        """The `[[` inside `$(...)` is an argument: the `)` closes the substitution, so the `git push` between the `;` cuts is split."""
+        self.assertEqual(
+            split_commands('echo "$(echo [[ )" ; git push origin master ; echo ""'),
+            ['echo "$(echo [[ )" ', " git push origin master ", ' echo ""'],
+        )
+        # the `;` sits inside the double quotes that the substitution's `)` does not close: one word, one segment
+        self.assertEqual(split_commands('echo "$(echo [[ x ) ; git push origin master"'), ['echo "$(echo [[ x ) ; git push origin master"'])
+
+    def test_command_position_bracket_still_masks_its_hash(self):
+        """A `[[` after `&&`, `;` or `if` is a test: its `#` is a word character and the `;` after `]]` still cuts."""
+        self.assertEqual(split_commands("a && [[ x # y ]] ; git push"), ["a ", " [[ x # y ]] ", " git push"])
+        self.assertEqual(split_commands("if [[ a ]]; then git push; fi"), ["if [[ a ]]", " then git push", " fi"])
+
+
 if __name__ == "__main__":
     unittest.main()

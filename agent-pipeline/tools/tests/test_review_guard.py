@@ -67,6 +67,18 @@ class GuardTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertTrue(self.bash(cmd))
 
+    def test_bracket_word_comment_does_not_hide_git_or_rm(self):
+        """A `[[` in argument position is a word, so the `#` after it is a comment and the git or rm on the next line is judged."""
+        for cmd in (
+            "echo [[ # '\ngit push origin master",
+            "echo [[ # '\ngit commit -m x",
+            "echo [[ # '\nrm -rf /etc/x",
+            "time [[ x # y ]] ; git push origin master",
+            'echo "$(echo [[ )" ; git push origin master ; echo ""',
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(self.bash(cmd))
+
     def stage_scratch(self):
         d = f"{self.t}/.work/s/tmp"
         os.makedirs(d)

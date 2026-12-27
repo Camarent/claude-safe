@@ -84,10 +84,11 @@ def heredoc_end(cmd, start, word) -> int:
     return -1
 
 
-SEGMENT_SPLIT_RE = re.compile(
-    r"&&|;|(?<![<>])&(?!>)|\n|[(){}`]"
-)  # a `&` that follows `<` or `>` (`2>&1`, `>&2`) or precedes `>` (`&>o`) is a redirect, not a background cut; subshell, group and backtick bodies split too: a git or test call inside them is its own segment; a pipe or `||` is found by _scan_unquoted, not here (a quoted `a||b` stays one segment)
+# a `&` that follows `<` or `>` (`2>&1`, `>&2`) or precedes `>` (`&>o`) is a redirect, not a background cut; subshell, group and backtick bodies split too: a git or test call inside them is its own segment; a pipe or `||` is found by _scan_unquoted, not here (a quoted `a||b` stays one segment)
+SEGMENT_SPLIT_RE = re.compile(r"&&|;|(?<![<>])&(?!>)|\n|[(){}`]")
 COMMENT_WORD_BREAK = " \t\n;&|("  # the characters that let a following unquoted `#` start a shell comment
+# what must end the text before a command word: a separator, an opener, a shell keyword or the start; `[[` after an argument (`echo [[`) is a word, not a test
+COMMAND_START_RE = re.compile(r"(?:^|[;&|(`{!\n]|(?<!\w)(?:if|then|do|else|elif|while|until|coproc|time(?:[ \t]+-p)?))[ \t]*$")
 CASE_WORD_RE = re.compile(r"\bcase\b")
 BACKTICK_ESCAPE_RE = re.compile(r"\\([\\`$])")  # the backslash the shell removes inside a backtick body
 
@@ -152,11 +153,11 @@ def _unquoted_step(cmd, i, stack: list[tuple[str | None, str]]) -> tuple[int, st
 
 
 def _open_body(cmd, i, stack: list[tuple[str | None, str]]) -> int | None:
-    """-> the index after the opener when the characters at I of CMD open a body outside quotes (`${` closes at `}`, `[[` at `]]` and only at a word start, `(` at `)`, a backtick at a backtick), pushing the body on STACK; None otherwise."""
+    """-> the index after the opener when the characters at I of CMD open a body outside quotes (`${` closes at `}`, `[[` at `]]` and only in command position, `(` at `)`, a backtick at a backtick), pushing the body on STACK; None otherwise."""
     two = cmd[i : i + 2]
     if two == "${":
         closer, width = "}", 2
-    elif two == "[[" and (i == 0 or cmd[i - 1] in COMMENT_WORD_BREAK):
+    elif two == "[[" and COMMAND_START_RE.search(cmd, 0, i):
         closer, width = "]]", 2
     elif cmd[i] in "()`":
         closer, width = (")" if cmd[i] == "(" else "`"), 1
