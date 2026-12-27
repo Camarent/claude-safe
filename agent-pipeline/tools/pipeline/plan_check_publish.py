@@ -27,6 +27,7 @@ from .plan_check_task import workspace
 from .plan_files import declared_ui, is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, title_says_ui, wave_conflict
 from .plan_lint import classify_shared
 from .plan_rules_done import same_plan_path
+from .plan_wave_chain import depends_closure
 from .task_text import has_e2e_task, is_audit_fix
 from .tasks import parse_flags
 from .util import read_text
@@ -35,19 +36,18 @@ from .ux_flows import read as read_flows
 
 
 def overlap_problems(d, ents) -> list[str]:
-    """One problem per pair of same-wave tasks whose Predicted paths conflict (plan_files.wave_conflict). Each task file is read once; only tasks of one wave are compared."""
+    """One problem per pair of tasks whose Predicted paths conflict (plan_files.wave_conflict) and where neither depends on the other, directly or through other tasks (plan_wave_chain.depends_closure), whatever their order. Each task file is read once."""
     modes = {e["id"]: task_path_modes(d, e["id"]) for e in ents}
-    waves: dict = {}
-    for e in ents:
-        waves.setdefault(e["wave"], []).append(e)
+    closure = depends_closure(ents)
     probs = []
-    for x in ents:
-        peers = waves[x["wave"]]
-        for y in peers[peers.index(x) + 1 :]:
+    for i, x in enumerate(ents):
+        for y in ents[i + 1 :]:
+            if x["id"] in closure[y["id"]] or y["id"] in closure[x["id"]]:
+                continue
             ov = wave_conflict(modes[x["id"]], modes[y["id"]])
             if ov:
                 probs.append(
-                    f"{x['id']} and {y['id']} share paths in wave {x['wave']}: {ov[0]} / {ov[1]} (same-file tasks never share a wave unless the file is .jsonl/.tsv/.csv/.ndjson and both list it as `(rows)`; a `(mass)` or unannotated entry never shares: make one depend on the other, `plan.py task --depends N`, so it runs in a later wave)"
+                    f"{x['id']} and {y['id']} share paths: {ov[0]} / {ov[1]} (a file is shared only as `(rows)` of .jsonl/.tsv/.csv/.ndjson; a `(mass)` or unannotated entry never shares: make one depend on the other, `plan.py task --depends N`)"
                 )
     return probs
 

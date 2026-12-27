@@ -6,7 +6,6 @@ import os
 
 from . import task_text
 from .configuration import REPEAT_GAP_PREFIX, project
-from .graph_legacy import is_new_form
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
 from .plan_allowed import check_session_commands
@@ -141,7 +140,7 @@ from .plan_testroot import check_front_config, check_vitest_root
 from .plan_testwrap import check_test_wrap
 from .plan_toolblock import check_toolblock
 from .plan_toolcmd import check_toolcmd
-from .plan_wave_chain import orphan_problems, wave_chain_problems
+from .plan_wave_chain import cycle_problems, orphan_problems
 from .plan_wiring import check_wiring
 from .tasks import parse_tasks
 from .util import read_text
@@ -233,11 +232,8 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + test_env_errors(d, e["id"], repo)
     )
     for dep in e["depends"]:
-        dw = next((x["wave"] for x in ents if x["id"] == dep), None)
-        if dw is None:
+        if not any(x["id"] == dep for x in ents):
             probs.append(f"{e['id']}: depends on missing {dep}")
-        elif dw >= e["wave"]:
-            probs.append(f"{e['id']}: depends on {dep} (wave {dw}) but runs in wave {e['wave']} (cycle or bad order)")
     return probs
 
 
@@ -270,10 +266,6 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     rows = parse_tasks(tasks_path(d))
     parsed = {t["id"]: t for t in rows}
     ids = {e["id"] for e in ents}
-    if not is_new_form(read_text(tasks_path(d))):  # a new-form stage has no Graph waves to match
-        for e in ents:
-            if parsed.get(e["id"], {}).get("wave") != e["wave"]:
-                probs.append(f"{e['id']}: Graph wave does not match wave W{e['wave']}")
     for t in parsed:
         if t not in ids:
             probs.append(f"{t}: TASKS.md entry not in plan.py format")
@@ -296,7 +288,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += reply_stubs_problems(d, ents, repo, tracked)
     return len(ents), probs + overlap_problems(d, ents) + carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + wave_chain_problems(d, ents) + orphan_problems(d, ents) + shared_file_errors(
+    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + cycle_problems(ents) + orphan_problems(d, ents) + shared_file_errors(
         listings(d, ents)
     ) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(
         d, ents

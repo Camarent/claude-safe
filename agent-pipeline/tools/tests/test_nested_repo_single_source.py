@@ -134,7 +134,10 @@ class OverlapReadsOnce(unittest.TestCase):
             probs = plan_check_publish.overlap_problems(d, ents)
         self.assertEqual(read.call_count, len(ents))
         ids = [e["id"] for e in ents]
-        self.assertEqual([p.split(" share")[0] for p in probs], [f"{ids[0]} and {ids[2]}", f"{ids[1]} and {ids[4]}"])
+        self.assertEqual(
+            [p.split(" share")[0] for p in probs],
+            [f"{ids[0]} and {ids[2]}", f"{ids[0]} and {ids[3]}", f"{ids[1]} and {ids[4]}", f"{ids[2]} and {ids[3]}"],
+        )  # no depends: every conflicting pair in order, whatever the waves
 
 
 if __name__ == "__main__":

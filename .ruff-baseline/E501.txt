@@ -761,7 +761,6 @@ E501	agent-pipeline/tools/pipeline/plan_toolcmd.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_toolcmd.py	_runs	1
 E501	agent-pipeline/tools/pipeline/plan_toolcmd.py	check_toolcmd	1
 E501	agent-pipeline/tools/pipeline/plan_wave_chain.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_wave_chain.py	wave_chain_problems	1
 E501	agent-pipeline/tools/pipeline/plan_wiring.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_wiring.py	_mount_missing	1
 E501	agent-pipeline/tools/pipeline/plan_wiring.py	_new_module_problems	1

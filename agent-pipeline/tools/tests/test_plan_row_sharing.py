@@ -98,10 +98,12 @@ class RowSharingTest(unittest.TestCase):
         self.assertNotIn("Affected tests (hint", plain)
 
     def test_dry_run_layout(self):
-        """4 tasks on one jsonl: two rows, one mass, one rows after the mass -> waves 1,2,3 ... mass alone."""
+        """4 tasks on one jsonl: two rows, one mass, one rows after the mass -> the mass depends on both rows, the last rows on the mass: no problem; without those depends the mass pairs are problems."""
         ents = [self.task(1, "d.jsonl (rows)", 1), self.task(2, "d.jsonl (rows)", 1), self.task(3, "d.jsonl (mass)", 2), self.task(4, "d.jsonl (rows)", 3)]
+        ents[2]["depends"] = ["task-1", "task-2"]
+        ents[3]["depends"] = ["task-3"]
         self.assertEqual(plan_check_publish.overlap_problems(self.d, ents), [])
-        bad = [ents[0], ents[1], {**ents[2], "wave": 1}]
+        bad = [ents[0], ents[1], {**ents[2], "depends": []}]
         self.assertEqual(len(plan_check_publish.overlap_problems(self.d, bad)), 2)
 
 

@@ -1,4 +1,4 @@
-"""Same-file tasks never share a wave (synthetic task files only): plan_check's same-wave overlap rule and parallel_candidates both leave them alone."""
+"""Same-file tasks need a depends path, not a wave (synthetic task files only): plan_check's overlap rule and parallel_candidates both leave them alone."""
 
 import os
 import shutil
@@ -28,7 +28,16 @@ class SameFileWaveTest(unittest.TestCase):
         ents = [self.task(1, "src/shared.py", 2), self.task(2, "src/shared.py", 2)]
         probs = plan_check_publish.overlap_problems(self.d, ents)
         self.assertEqual(len(probs), 1, probs)
-        self.assertIn("share paths in wave 2", probs[0])
+        self.assertIn("share paths:", probs[0])
+
+    def test_same_file_different_waves_without_depends_is_a_problem(self):
+        ents = [self.task(1, "src/shared.py", 2), self.task(2, "src/shared.py", 3)]
+        self.assertEqual(len(plan_check_publish.overlap_problems(self.d, ents)), 1)
+
+    def test_same_file_ordered_by_depends_is_no_problem(self):
+        ents = [self.task(1, "src/shared.py", 2), self.task(2, "src/shared.py", 3)]
+        ents[1]["depends"] = ["task-1"]
+        self.assertEqual(plan_check_publish.overlap_problems(self.d, ents), [])
 
     def test_same_file_different_waves_is_not_a_parallel_candidate(self):
         ents = [self.task(1, "src/shared.py", 2), self.task(2, "src/shared.py", 3)]

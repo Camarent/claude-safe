@@ -1,4 +1,4 @@
-"""pipeline.json `registry_files`: a task whose text matches a rule must list the registry file in its Predicted paths, so the overlap rule gives such tasks separate waves."""
+"""pipeline.json `registry_files`: a task whose text matches a rule must list the registry file in its Predicted paths, so the overlap rule makes such tasks depend on each other."""
 
 import json
 import os
@@ -45,11 +45,11 @@ class RegistryFilesTest(unittest.TestCase):
     def test_no_rules_no_problems(self):
         self.assertEqual(plan_check_publish.registry_problems(self.d, [self.task(1, "adds a validator code", "x")]), [])
 
-    def test_two_tasks_listing_it_cannot_share_a_wave(self):
+    def test_two_tasks_listing_it_need_a_depends_path(self):
         self.cfg([RULE])
         ents = [self.task(5, "adds a validator code", REG), self.task(7, "adds a validator code", REG)]
         probs = plan_check_publish.overlap_problems(self.d, ents)
-        self.assertTrue(any("share paths in wave" in p for p in probs), probs)
+        self.assertTrue(any("share paths:" in p for p in probs), probs)
 
     def test_bad_rules_are_config_errors(self):
         for bad in ("x", [{"path": REG}], [{"when": "a"}], [{"path": REG, "when": "("}], ["s"]):
