@@ -1,11 +1,31 @@
 """One git runner for the pipeline: `run` -> CompletedProcess, `out` raises on failure, `try_out` -> None on failure.
 Every call carries the safe.directory setting (repos may be owned by another uid) and a timeout."""
 
+import os
 import re
 import subprocess
 import time
 
-from .configuration import GIT_LOCK_MARKERS, GIT_LOCK_RETRY_CMDS, GIT_LOCK_RETRY_MAX, GIT_LOCK_RETRY_S, GIT_SAFE_DIR_ARGS, GIT_TIMEOUT_S
+from .configuration import (
+    ENV_IN_PTEST,
+    GIT_HEAD_MOVE_CMDS,
+    GIT_LOCK_MARKERS,
+    GIT_LOCK_RETRY_CMDS,
+    GIT_LOCK_RETRY_MAX,
+    GIT_LOCK_RETRY_S,
+    GIT_REFLOG_ENV,
+    GIT_REFLOG_PIPELINE,
+    GIT_SAFE_DIR_ARGS,
+    GIT_TIMEOUT_S,
+)
+
+
+def _reflog_env(args, env):
+    """-> ENV for a git call: a head-moving call (GIT_HEAD_MOVE_CMDS) gets the pipeline reflog action unless one is already set; any other call, and any call inside a ptest run (ENV_IN_PTEST), keeps ENV (None: inherit)."""
+    base = os.environ if env is None else env
+    if GIT_HEAD_MOVE_CMDS.isdisjoint(args) or ENV_IN_PTEST in base:
+        return env
+    return {GIT_REFLOG_ENV: GIT_REFLOG_PIPELINE, **base}
 
 
 def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subprocess.CompletedProcess:
@@ -18,7 +38,7 @@ def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subpro
         timeout=timeout,
         check=False,
         input=stdin_text,
-        env=env,
+        env=_reflog_env(args, env),
     )
 
 
@@ -32,6 +52,7 @@ def run_stream(repo, *args, timeout=GIT_TIMEOUT_S) -> subprocess.CompletedProces
         errors="replace",
         timeout=timeout,
         check=False,
+        env=_reflog_env(args, None),
     )
 
 

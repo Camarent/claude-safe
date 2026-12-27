@@ -76,6 +76,10 @@ VIBE_REPORT_ONLY_NOTE = "The work is already committed ({range}). Change no code
 VIBE_REPORT_ONLY_CAP_S = 600  # seconds the report-only re-run may take (within the time cap left); smaller than VIBE_TIME_CAP_S: it only writes the report
 VIBE_SAME_REFUSAL_STOP = 2  # refusals of one rule (the same refusal text, backticked spans and absolute paths replaced) after which a vibe run stops; the total cap VIBE_MAX_DENIALS still applies to all rules; 0 = no same-rule stop
 GIT_LOCK_RETRY_CMDS = (("commit",), ("worktree", "add"))  # git subcommands gitx.run_locked retries when they fail on a lock file; every other call runs once
+GIT_REFLOG_ENV = "GIT_REFLOG_ACTION"  # env git reads for the action name it writes to the reflog
+GIT_REFLOG_PIPELINE = "pipeline"  # action gitx sets on the pipeline's own head moves: ptest's head-moved guard ignores them
+ENV_IN_PTEST = "ORCH_IN_PTEST"  # env ptest sets in every test process: gitx then marks nothing, so a head move made by a test never counts as the pipeline's
+GIT_HEAD_MOVE_CMDS = frozenset({"cherry-pick", "commit", "merge", "pull", "rebase", "reset", "revert"})  # git subcommands that move HEAD on a branch
 GIT_LOCK_MARKERS = ("index.lock", "Unable to create")  # text in a git failure that says a lock file is held
 GIT_LOCK_RETRY_MAX = 3  # retries of a commit or worktree add that failed on a lock file (the first try is not counted)
 GIT_LOCK_RETRY_S = 0.5  # seconds gitx.run_locked waits between two tries of a locked git call

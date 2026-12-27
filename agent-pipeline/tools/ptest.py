@@ -29,6 +29,7 @@ from pipeline.cmd_trap import CALL_PREVIEW, logged_calls, trapped_path, write_tr
 from pipeline.configuration import (
     DB_FIXTURE_NOTICE_KEY,
     DEFAULT_WORKSPACE,
+    ENV_IN_PTEST,
     HOME_GUARD_IGNORE_KEY,
     HOME_GUARD_PATHS_KEY,
     HOME_GUARD_RELINK_KEY,
@@ -38,6 +39,7 @@ from pipeline.configuration import (
 )
 from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from pipeline.gate_workers import jobs_default
+from pipeline.head_guard import foreign_head_move
 from pipeline.session_procs import kill_members, session_members
 from ptest_db import db_fixture_tests
 
@@ -104,7 +106,7 @@ def run_file(tests_dir, name, cov_dir=None):
         tools_dir = os.path.dirname(os.path.abspath(tests_dir))
         cmd += [UNIT_RUNNER, tools_dir, "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
-        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch}
+        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch, ENV_IN_PTEST: "1"}
         # claude and gh are trapped: a real call from the file is logged, and the file fails (see pipeline/cmd_trap.py)
         trap_dir = os.path.join(scratch, "trap")
         os.mkdir(trap_dir)
@@ -369,7 +371,7 @@ def run_guarded(tests_dir, name, cov_dir=None):
     """run_file plus the main checkout branch state and HEAD before and after it -> (run_file result, name when the branch state or HEAD moved during it, else None)."""
     before, head_before = main_branch_state(), main_head()
     res = run_file(tests_dir, name, cov_dir)
-    moved = before != main_branch_state() or head_before != main_head()
+    moved = before != main_branch_state() or foreign_head_move(main_checkout(), head_before, main_head())
     return res, (name if moved else None)
 
 
@@ -459,9 +461,12 @@ def main(argv=None):
     if notice:
         print(notice)
     warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code
-    branch_moved = warn_branch_changes(
-        branch_before, main_branch_state(), switched, (head_before, main_head())
-    )  # a switched branch or moved head fails the run: it blocks merge-w3
+    head_after = main_head()
+    heads = (
+        head_before,
+        head_after if foreign_head_move(main_checkout(), head_before, head_after) else head_before,
+    )  # the pipeline's own merges are not a move
+    branch_moved = warn_branch_changes(branch_before, main_branch_state(), switched, heads)  # a switched branch or moved head fails the run: it blocks merge-w3
     home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore(), relinks), relinks))
     skip_failed = skips_fail_run(skipped)
     cov_rc_failed = report_cov(cov_dir, a.cov_xml) if cov_dir else 0
