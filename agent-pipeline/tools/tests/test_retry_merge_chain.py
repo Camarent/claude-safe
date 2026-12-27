@@ -57,26 +57,26 @@ class SupersetFix(unittest.TestCase):
     def test_superset_report_ends_fix(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/x.md: target: superset\n")
         with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=True):
-            self.assertTrue(graph_merge_fix._superset(a, 2))
+            self.assertTrue(graph_merge_fix._superset(a, "w2"))
 
     def test_superset_line_git_refutes_re_merges(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/x.md: target: superset\n")
         with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=False):
-            self.assertFalse(graph_merge_fix._superset(a, 2))
+            self.assertFalse(graph_merge_fix._superset(a, "w2"))
 
     def test_mixed_report_still_re_merges(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: a.md: target: superset\nRESOLVED: b.md: both: merged\n")
         with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=True):
-            self.assertFalse(graph_merge_fix._superset(a, 2))
+            self.assertFalse(graph_merge_fix._superset(a, "w2"))
 
     def test_real_conflict_still_re_merges(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/x.md: both: merged both sides\n")
-        self.assertFalse(graph_merge_fix._superset(a, 2))
+        self.assertFalse(graph_merge_fix._superset(a, "w2"))
 
     def test_word_superset_in_path_is_not_a_superset_line(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/superset-notes.md: both: merged\n")
         with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=True):
-            self.assertFalse(graph_merge_fix._superset(a, 2))
+            self.assertFalse(graph_merge_fix._superset(a, "w2"))
 
 
 class GitScenario(gmu.Base):

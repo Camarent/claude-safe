@@ -64,7 +64,7 @@ class DurableSkip(unittest.TestCase):
         return [json.loads(line) for line in self.log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def merge_wave(self, evs):
-        return graph_merge_steps.merge_wave(self.a, evs, MEMBERS, 1, 1)
+        return graph_merge_steps.merge_wave(self.a, evs, MEMBERS, "w1", 1)
 
 
 class FirstPassSkip(DurableSkip):

@@ -6,7 +6,7 @@ The rules are pure (graph_ready); this module only reads the event log, the job 
 from dataclasses import dataclass, field
 
 from .configuration import EV_SKIP, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TASKS_KEY, STARTED_EVENTS, project
-from .graph_merge_steps import ladder_done
+from .graph_merge_steps import ladder_done, wave_key
 from .graph_ready import GraphTask, mergeable, startable
 from .plan_files import task_path_modes
 from .steps import next_step
@@ -47,7 +47,8 @@ def open_manual(evs, tasks) -> list:
 
 def _merge_closed(evs, flags, wave) -> bool:
     """True when a step of the wave's merge ladder is satisfied, the merge was closed by a skip, or it is not used (merge off)."""
-    return not flags["merge"] or ladder_done(evs, wave) or any(e["ev"] == EV_SKIP for e in history(evs, f"merge-w{wave}"))
+    key = wave_key(wave)
+    return not flags["merge"] or ladder_done(evs, key) or any(e["ev"] == EV_SKIP for e in history(evs, f"merge-{key}"))
 
 
 def _passed(a, evs, tasks, skipped, started) -> set:
