@@ -15,10 +15,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 
 from pipeline.configuration import LONG_CMD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, project
-from pipeline.configuration.defaults import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_KEY
+from pipeline.configuration.defaults import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_DEFAULT, UI_SHOTS_DIR_KEY
 
 OUT_PLACEHOLDER = "{out}"  # token in ui_shots_cmd replaced by the output folder
-DEFAULT_OUT_NAME = "ui-shots"  # folder under .work/<stage>/ when ui_shots_dir is unset
 
 
 def _parse_args(argv):
@@ -54,7 +53,7 @@ def main(argv=None):
     cmd = cfg.get(UI_SHOTS_CMD_KEY)
     if not cmd:
         return _fail(f"no {UI_SHOTS_CMD_KEY} set in pipeline.json: no screenshot command to run")
-    default_out = os.path.join(d, WORK_DIR, a.stage, DEFAULT_OUT_NAME)
+    default_out = os.path.join(d, WORK_DIR, a.stage, UI_SHOTS_DIR_DEFAULT)
     out = os.path.abspath(a.out or (os.path.join(d, cfg[UI_SHOTS_DIR_KEY]) if cfg.get(UI_SHOTS_DIR_KEY) else default_out))
     ok, text = run_shots(cmd, out)
     if not ok:

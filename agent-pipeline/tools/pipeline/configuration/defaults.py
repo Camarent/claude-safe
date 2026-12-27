@@ -16,6 +16,9 @@ WEB_CHECK_SKIP_KEY = "web_check_skip_paths"  # the PROJECT_DEFAULTS key below: c
 UI_SHOTS_CMD_KEY = "ui_shots_cmd"
 # the PROJECT_DEFAULTS key below: output folder of the screenshot command, below the repo; unset = the stage work folder ui-shots
 UI_SHOTS_DIR_KEY = "ui_shots_dir"
+UI_SHOTS_DIR_DEFAULT = "ui-shots"  # folder under the stage work folder when ui_shots_dir is unset
+# file-name globs of shared styling: a stage that changes one gives the ux-reviewer every screen, not only the changed ones
+UI_SHARED_STYLE_GLOBS = ("*.css", "*.scss", "*.sass", "*.less", "*theme*", "*style*")
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
 TEST_EXT_CLASS = {

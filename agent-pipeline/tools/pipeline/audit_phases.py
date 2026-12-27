@@ -10,7 +10,7 @@ from .audit_format import audit_base, audit_prompt, newest_findings, stage_range
 from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
-from .audit_web_phases import has_ux_block, ui_e2e_finding, ux_shots_step
+from .audit_web_phases import UI_SHOTS_FLAG, has_ux_block, ui_e2e_finding, ui_shots_info, ui_shots_step, ux_shots_step
 from .briefs import leads_for, read_head, tail
 from .briefs_text import NAV
 from .configuration import (
@@ -38,6 +38,7 @@ from .configuration import (
     SKIPPED,
     STALE_REPORT_NOTE,
     STALE_RETRY_STEP,
+    UI_SHOTS_CMD_KEY,
     UX_SKIP_STEP,
     WIRING_DIRS_KEY,
     WORK_DIR,
@@ -52,13 +53,15 @@ from .task_text import is_audit_fix
 from .util import append_event, paths, read_text, work_path, write_text
 
 
+def stage_changed_names(a, cfg, audit_dir) -> list[str]:
+    """Paths the stage changed (base..work branch), by git; [] when git gives none."""
+    return gitx.try_text(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}").splitlines()
+
+
 def block_args(a, cfg, audit_dir) -> str:
     """CLI args for audit_context.py: the plan-vs-changes file and the changed paths of the block (base..work branch),
     so only their rows are inlined; "" when git gives no paths."""
-    names = gitx.try_text(
-        audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}"
-    ).splitlines()
-    names = [n for n in names if n and "," not in n]
+    names = [n for n in stage_changed_names(a, cfg, audit_dir) if n and "," not in n]
     if not names:
         return ""
     return f" --plan-vs-changes .work/{a.stage}/audits/plan-vs-changes.md --block {shlex.quote(','.join(names))}"
@@ -484,7 +487,10 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     combined = combined_audit(a, cfg, tasks)  # small batch: one arch audit for all; read by _audit_step through the flags
     flags = {**flags, COMBINED_FLAG: combined}
     has_ux = has_ux_block(flags, audit_md)
-    first = _first_audits(a, cfg, audit_dir, has_ux, combined)
+    changed = stage_changed_names(a, cfg, audit_dir) if cfg.get(UI_SHOTS_CMD_KEY) else []  # git only when screenshots are wired
+    ui_info = ui_shots_info(a, cfg, changed, has_ux)  # screenshots of the changed UI, None when not wired
+    flags = {**flags, UI_SHOTS_FLAG: ui_info}
+    first = _first_audits(a, cfg, audit_dir, has_ux or ui_info is not None, combined)
     kinds = [*first, ("audit-arch", "arch-auditor")]
     flags = {**flags, SEC_RUNS_FLAG: sec_runs(first)}  # read by _audit_step: the nits items of audit-sec
     small = not combined and _small_fix(a, tasks, flags)  # the combined audit is never lowered to Haiku
@@ -494,9 +500,11 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     yield from _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md)
     yield from _scans_phase(a, cfg)
     yield from _pr_alerts_phase(a)
+    if ui_info:
+        yield [ui_shots_step(a, "before ux-reviewer: screenshots of the changed UI by script")]
     if has_ux:
         yield [ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
-    elif flags["ui"]:
+    elif flags["ui"] and not ui_info:
         yield [ux_skip_step(a)]
     yield from _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside)
     opus_left = opus_gap(evs, kinds)  # the Opus rerun left the gap: run it again
