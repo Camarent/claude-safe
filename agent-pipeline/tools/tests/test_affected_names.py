@@ -56,8 +56,9 @@ class NameScanTest(unittest.TestCase):
         # The env is a copy of os.environ, so the HOME guard (test_subprocess_env_home) accepts it.
         real_script = shlex.split(tool_cmd("pipeline/affected.py"))[-1]
         planned_path = os.path.join(os.path.dirname(real_script), "configuration", "planning.py")
+        source_root = os.path.dirname(os.path.dirname(real_script))
         done = subprocess.run(
-            [*shlex.split(tool_cmd("pipeline/affected.py")), planned_path],
+            [*shlex.split(tool_cmd("pipeline/affected.py")), "--root", source_root, planned_path],
             capture_output=True,
             text=True,
             env=dict(os.environ),
@@ -72,7 +73,7 @@ class NameScanTest(unittest.TestCase):
         copied = os.path.join(self.root, "pipeline", "affected.py")
         prefix = shlex.split(tool_cmd("pipeline/affected.py"))[:-1]
         done = subprocess.run(
-            [*prefix, copied, self.planned("pipeline/plan_check.py")],
+            [*prefix, copied, "--root", self.root, self.planned("pipeline/plan_check.py")],
             capture_output=True,
             text=True,
             check=True,

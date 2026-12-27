@@ -18,7 +18,7 @@ from tests.support.task_gates import TASK, _SeqBase, dev, ev
 class JobCheckDispatchTest(_SeqBase):
     def setUp(self):
         super().setUp()
-        self.cfg(gates=[], job_check_cmd="make check")
+        self.cfg(gates=[], job_check_cmd="make check", affected_test_cmd="scripts/dev.sh test {files}")
         patcher = mock.patch.object(steps_review, "job_info", return_value={"root": self.d, "base": "stage-base"})
         patcher.start()
         self.addCleanup(patcher.stop)

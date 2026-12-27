@@ -6,9 +6,11 @@ stay in steps.py and are passed in as arguments (`disp`, `extra_rounds`) to the 
 import hashlib
 import os
 import shlex
+import sys
 
 from .briefs import ENV_DRY_NO_CCN, plan_fix_prompt, qualityrun_on
 from .configuration import (
+    AFFECTED_TEST_CMD_KEY,
     ARCHITECT,
     CAUSE_DOCFIX,
     CAUSE_EMPTY_DIFF,
@@ -37,6 +39,7 @@ from .configuration import (
     PREREVIEW_DIFF_CHARS,
     PREREVIEW_FREE_ROUNDS,
     PREREVIEW_WHY,
+    RELATED_TESTS_OFF_LINE,
     RELATED_TESTS_WHY,
     SCOPE_WHY,
     TASK_GATES_WHY,
@@ -286,7 +289,8 @@ def _job_check_followup(a, task, mine, rid, last):
 
 def _review_check_script(a, task, mine, rid):
     """The review checks by script, once per dev DONE each: the empty-diff check (not for Type report or research), then the related-tests check
-    (skipped once its FAILs reached PREREVIEW_FREE_ROUNDS: the task goes on). None when neither is due or the job worktree is off."""
+    (skipped once its FAILs reached PREREVIEW_FREE_ROUNDS: the task goes on). The related-tests check runs the project's affected_test_cmd;
+    unset, it prints RELATED_TESTS_OFF_LINE and passes. None when neither is due or the job worktree is off."""
     last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
     full = getattr(a, "orch_events", None) or mine
     if last_done < 0:
@@ -297,17 +301,23 @@ def _review_check_script(a, task, mine, rid):
     if task_type(a, task) not in EMPTY_DIFF_EXEMPT_TYPES and not ran_for(full, mine, mine[last_done], CAUSE_EMPTY_DIFF):
         return _review_check(a, task, rid, "empty", EMPTY_DIFF_WHY, info)
     if not ran_for(full, mine, mine[last_done], CAUSE_RELATED_TESTS) and len(script_fails(a, task, mine, CAUSE_RELATED_TESTS)) < PREREVIEW_FREE_ROUNDS:
-        return _review_check(a, task, rid, "tests", RELATED_TESTS_WHY, info)
+        test_cmd = project(getattr(a, "dir", "."))[AFFECTED_TEST_CMD_KEY]
+        if not test_cmd:
+            sys.stderr.write(f"{RELATED_TESTS_OFF_LINE}\n")
+            return None
+        return _review_check(a, task, rid, "tests", RELATED_TESTS_WHY, info, test_cmd)
     return None
 
 
-def _review_check(a, task, rid, check, why, info):
-    """The dispatch of one review check (`check`: empty or tests) in the job worktree of INFO, against its job base."""
+def _review_check(a, task, rid, check, why, info, test_cmd=None):
+    """The dispatch of one review check (`check`: empty or tests) in the job worktree of INFO, against its job base. The tests check gets
+    TEST_CMD, the project's affected_test_cmd, as its runner."""
+    test_arg = f" --test-cmd {shlex.quote(test_cmd)}" if test_cmd else ""
     return review_script(
         task,
         rid,
         why,
-        f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {shlex.quote(info['root'])} --base {shlex.quote(info['base'])}",
+        f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {shlex.quote(info['root'])} --base {shlex.quote(info['base'])}{test_arg}",
     )
 
 

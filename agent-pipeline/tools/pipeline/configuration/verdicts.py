@@ -146,7 +146,9 @@ EMPTY_DIFF_WHY = (
 )
 RELATED_TESTS_WHY = "review check: related tests (affected by the changed files) red on the job and green on the job base, run by script; FAIL goes back to the dev"  # review_checks --check tests
 EMPTY_DIFF_EXEMPT_TYPES = ("report", "research")  # task Types the empty-diff check does not apply to (their deliverable is not a repo diff)
-RELATED_TEST_CMD = ("scripts/dev.sh", "pytest")  # the test runner the related-tests check runs one test file with, in the job worktree
+RELATED_TESTS_OFF_LINE = (  # stderr line when the related-tests check has no runner
+    "related-tests check off: pipeline.json sets no affected_test_cmd, so no related test runs; the check passes"
+)
 REVIEW_CHECK_TMP_PREFIX = "review-check-base-"  # prefix of the temp folder the related-tests check puts its job base worktree in
 
 # event cause fields: a dispatch or report event carries them (event_cause.py reads them, the old why and reason text is the fallback)

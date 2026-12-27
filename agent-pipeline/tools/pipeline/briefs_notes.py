@@ -9,6 +9,7 @@ from . import maincheck
 from .briefs_leads import PATTERN_RE
 from .configuration import (
     AFFECTED_RUN_MAX,
+    AFFECTED_SOURCE_ROOT,
     CLAUDE_FILE,
     DB_START_PREFIX,
     DEV_FORMAT_CMD_KEY,
@@ -149,7 +150,7 @@ def affected_note(task_file, text) -> str:
         run = AFFECTED_RUN_FIRST.format(
             wrapper=QRUN_WRAPPER, cap=AFFECTED_RUN_MAX, rest=len(files) - AFFECTED_RUN_MAX, files=" ".join(files[:AFFECTED_RUN_MAX])
         )
-    return text.format(named=named, run=run, affected=tool_cmd("pipeline/affected.py"))
+    return text.format(named=named, run=run, affected=f"{tool_cmd('pipeline/affected.py')} --root {AFFECTED_SOURCE_ROOT}")
 
 
 def guidelines_note(task_file, ws) -> str:

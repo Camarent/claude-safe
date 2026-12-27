@@ -190,7 +190,7 @@ class StandaloneScriptTest(unittest.TestCase):
 
     def run_script(self, repo):
         done = subprocess.run(
-            [sys.executable, "-I", os.path.join(repo, SCRIPT_REL), MARKUP],
+            [sys.executable, "-I", os.path.join(repo, SCRIPT_REL), "--root", os.path.join(repo, PIPELINE_SRC_DIR, "tools"), MARKUP],
             capture_output=True,
             text=True,
             check=True,

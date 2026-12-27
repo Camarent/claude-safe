@@ -77,7 +77,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - The architect states what a task must do (Goal, Done, Test). A code task whose work sits next to a shared module names its boundary in one line: `Scope: X only, do not touch Y`. The dev may still touch Y when a test or gate needs it, and names it under `Extra files:`.
 - Check notes: `cite-missing:` (a cited file is not in the tree and no dependency lists it) and `testban:` (a banned `Test:` command) are fixed before `cs-plan check` is OK.
 - `pins:`: a task editing a pinned data or setting file lists the pinning test. `docs-count:`: no machine counts or line numbers in hand-written docs.
-- Audit-fix task (a refactor answering an audit finding): its Test includes the import-cycle and facade-guard tests and the importers of its Predicted paths (`python3 -I agent-pipeline/tools/pipeline/affected.py <predicted paths>`). Never split claude.py by a lazy re-export: move the call sites instead.
+- Audit-fix task (a refactor answering an audit finding): its Test includes the import-cycle and facade-guard tests and the importers of its Predicted paths (`python3 -I agent-pipeline/tools/pipeline/affected.py --root agent-pipeline/tools <predicted paths>`). Never split claude.py by a lazy re-export: move the call sites instead.
 - Guard or security spec: its Done names the boundary layer (the route handler that checks the input, not the screen that calls it).
 - Lint-config task: verify with `ruff check <paths>`, never a narrowed `--select`.
 - UI or design goal: the first task is the entity glossary (`docs/ARCHITECTURE.md`); an `ops-N` owner sign-off comes before any screen task; journeys before screens; one connected prototype; a rendered review closes the design.

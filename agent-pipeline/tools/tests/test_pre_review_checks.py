@@ -1,6 +1,8 @@
 """Review checks by script, before the report preflight: an empty job diff and red related tests (red on the job, green on the job base) send the
 dev back as a free round; an empty diff after PREREVIEW_FREE_ROUNDS send-backs asks the main agent; a related-test send-back stops at the cap."""
 
+import contextlib
+import io
 import os
 import shlex
 import subprocess
@@ -13,6 +15,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import review_checks, steps_review
 from pipeline.configuration import (
+    AFFECTED_TEST_CMD_KEY,
     CAUSE_EMPTY_DIFF,
     CAUSE_RELATED_TESTS,
     DONE,
@@ -20,6 +23,7 @@ from pipeline.configuration import (
     EVENT_CAUSES,
     FAIL,
     PREREVIEW_FREE_ROUNDS,
+    RELATED_TESTS_OFF_LINE,
     RELATED_TESTS_WHY,
     WORK_DIR,
 )
@@ -29,12 +33,13 @@ from pipeline.util import work_path
 from tests.support.task_gates import TASK, _SeqBase, dev, ev
 
 BASE = "stage-base"
+TEST_CMD = "scripts/dev.sh test {files}"  # this repo's affected_test_cmd (pipeline.json)
 
 
 class ReviewChecksDispatchTest(_SeqBase):
     def setUp(self):
         super().setUp()
-        self.cfg(gates=[])
+        self.cfg(gates=[], **{AFFECTED_TEST_CMD_KEY: TEST_CMD})
         patcher = mock.patch.object(steps_review, "job_info", return_value={"root": self.d, "base": BASE})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -94,6 +99,23 @@ class ReviewChecksDispatchTest(_SeqBase):
         self.assertEqual((r["role"], r["why"]), ("script", RELATED_TESTS_WHY))
         self.assertIn("--check tests", r["prompt"])
 
+    def test_related_tests_check_runs_the_project_affected_test_cmd(self):
+        mine, _ = self.empty_check(self.dev_done(), DONE)
+        r = self.nxt(mine, TASK)
+        self.assertIn(f"--test-cmd {shlex.quote(TEST_CMD)}", r["prompt"])
+
+    def test_foreign_repo_without_affected_test_cmd_prints_the_off_line_and_passes(self):
+        # A foreign project: its own tests, no scripts/dev.sh, and no affected_test_cmd in its pipeline.json.
+        Path(self.d, "tests").mkdir()
+        Path(self.d, "tests", "test_own.py").write_text("def test_own():\n    pass\n", encoding="utf-8")
+        self.cfg(gates=[])
+        mine, _ = self.empty_check(self.dev_done(), DONE)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            r = self.nxt(mine, TASK)
+        self.assertIn(RELATED_TESTS_OFF_LINE, err.getvalue())
+        self.assertEqual(r["why"], PREFLIGHT_WHY)
+
     def test_red_related_test_sends_the_dev_back_free(self):
         mine, _ = self.empty_check(self.dev_done(), DONE)
         r = self.nxt(mine, TASK)
@@ -144,7 +166,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
             mock.patch.object(review_checks, "red_tests", return_value=[("t1", "boom"), ("t2", "crash")]),
             mock.patch.object(review_checks, "red_on_base", return_value={"t1"}),
         ):
-            passed, text = review_checks.check_tests("/root", BASE)
+            passed, text = review_checks.check_tests("/root", BASE, TEST_CMD)
         self.assertFalse(passed)
         self.assertIn("t2", text)
         self.assertNotIn("t1", text)
@@ -156,13 +178,13 @@ class ReviewCheckScriptTest(unittest.TestCase):
             mock.patch.object(review_checks, "red_tests", return_value=[("t1", "boom")]),
             mock.patch.object(review_checks, "red_on_base", return_value={"t1"}),
         ):
-            self.assertTrue(review_checks.check_tests("/root", BASE)[0])
+            self.assertTrue(review_checks.check_tests("/root", BASE, TEST_CMD)[0])
 
     def test_bare_test_name_resolves_under_the_worktree_root(self):
         with mock.patch.object(review_checks, "_out", return_value="test_nits_store.py\n"):
             found = review_checks.related_tests("/wt", ["x.py"])
         self.assertEqual(found, [os.path.join(review_checks._tests_rel(), "test_nits_store.py")])
-        self.assertIn(os.path.join("/wt", found[0]), review_checks._test_cmd("/wt", found[0]))
+        self.assertIn(os.path.join("/wt", found[0]), review_checks._test_cmd("/wt", found[0], TEST_CMD))
 
 
 class RelatedTestsOnTempRepoTest(unittest.TestCase):
@@ -214,21 +236,21 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
     def test_a_test_broken_only_on_the_job_commit_fails_the_check(self):
         self.job_commit("tests/test_a.py", "BROKEN\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
-            passed, text = review_checks.check_tests(self.root, self.base, runner=self.runner)
+            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, runner=self.runner)
         self.assertFalse(passed)
         self.assertIn("tests/test_a.py", text)
 
     def test_a_test_file_the_job_added_is_never_run_on_the_base(self):
         self.job_commit("tests/test_new.py", "BROKEN\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_new.py"]):
-            passed, _ = review_checks.check_tests(self.root, self.base, runner=self.runner)
+            passed, _ = review_checks.check_tests(self.root, self.base, TEST_CMD, runner=self.runner)
         self.assertFalse(passed)
         self.assertTrue(all(cwd == self.root for cmd, cwd in self.calls if "test_new.py" in cmd))
 
     def test_pytest_exit_5_is_a_named_check_error_not_a_red_test(self):
         self.job_commit("tests/test_a.py", "BROKEN\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
-            passed, text = review_checks.check_tests(self.root, self.base, runner=lambda cmd, cwd: (5, "no tests ran"))
+            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, runner=lambda cmd, cwd: (5, "no tests ran"))
         self.assertFalse(passed)
         self.assertIn("pytest exit 5", text)
         self.assertNotIn("related test red on the job", text)
