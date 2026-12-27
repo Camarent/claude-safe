@@ -131,4 +131,21 @@ BACKLOG_TIMER_PERSISTENT = "true"  # the systemd Persistent value: a missed wake
 BACKLOG_TIMER_TARGET = "timers.target"  # the systemd target that the timer is wanted by
 BACKLOG_CHECKOUT_MARK = ".git"  # the entry that marks a project folder as a git checkout
 BACKLOG_PATH_VAR = "PATH"  # the environment variable the service copies from the caller
+BACKLOG_TMPDIR_VAR = "TMPDIR"  # the environment variable of the temporary folder; its folder is one more root a service PATH never names
+# the temporary and runtime folders: a service PATH never names them or a folder under them; a match, not a file written here
+BACKLOG_TEMP_ROOTS = (
+    "/tmp",  # noqa: S108  # nosec B108  # a path the PATH filter matches against, never written
+    "/var/tmp",  # noqa: S108  # nosec B108  # a path the PATH filter matches against, never written
+    "/run",
+)
+BACKLOG_LOGINCTL = "loginctl"  # the login manager command that reports whether linger is on for a user
+BACKLOG_LOGINCTL_SHOW = "show-user"  # the loginctl verb that prints the properties of a user
+BACKLOG_LINGER_PROPERTY = "Linger"  # the loginctl property that holds whether the user's units run after logout
+BACKLOG_LINGER_YES = "yes"  # the Linger value when linger is on
+BACKLOG_LINGER_NO = "no"  # the Linger value when linger is off
+BACKLOG_LOGINCTL_VALUE = "--value"  # the loginctl option that prints only the property value, without the property name
+# the note install prints when linger is off
+BACKLOG_LINGER_OFF_NOTICE = "linger is off: the timer runs only while you are logged in. `loginctl enable-linger` makes it run after logout too."
+# the note install prints when linger cannot be read
+BACKLOG_LINGER_UNKNOWN_NOTICE = "could not check linger (loginctl is missing or failed): the timer runs only while you are logged in unless linger is on."
 BACKLOG_GH_REFUSAL = "The backlog loop refused the batch: gh is not logged in. Set GH_TOKEN in ~/.config/secrets.env (mode 600), then the loop plans again."  # the refusal text the loop sends when the gh login probe fails

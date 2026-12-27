@@ -4,10 +4,12 @@ The units hold no token, chat id or permission flag: the loop reads its secrets 
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from pipeline.configuration.backlog_loop import (
     BACKLOG_CHECKOUT_MARK,
+    BACKLOG_LINGER_OFF_NOTICE,
+    BACKLOG_LINGER_UNKNOWN_NOTICE,
     BACKLOG_LOOP_RUN_CMD,
     BACKLOG_PATH_VAR,
     BACKLOG_PROJECT_OPT,
@@ -39,6 +41,34 @@ class TimerPorts:
     has_systemctl: bool
     # Runs systemctl with ARGS in the user scope -> (exit code, stderr text).
     systemctl: Callable[[Sequence[str]], tuple[int, str]]
+    # Whether linger is on for the user -> True, False, or None when it cannot be read.
+    linger: Callable[[], bool | None]
+
+
+def unit_path(path_env: str, temp_roots: Sequence[str]) -> str:
+    """The PATH the service runs with: the folders of PATH_ENV, each once and in order, without relative or
+    missing folders and without folders at or under a TEMP_ROOTS folder."""
+    roots = [PurePosixPath(root) for root in temp_roots if root]
+    kept: list[str] = []
+    seen: set[PurePosixPath] = set()
+    for entry in path_env.split(":"):
+        folder = PurePosixPath(entry)
+        if not entry or not folder.is_absolute() or folder in seen:
+            continue
+        if any(folder == root or folder.is_relative_to(root) for root in roots):
+            continue
+        if not Path(entry).is_dir():
+            continue
+        seen.add(folder)
+        kept.append(entry)
+    return ":".join(kept)
+
+
+def linger_notice(linger: bool | None) -> str:
+    """The note install prints about linger: "" when linger is on, the note for off, or the note that it could not be checked when LINGER is None."""
+    if linger is None:
+        return BACKLOG_LINGER_UNKNOWN_NOTICE
+    return "" if linger else BACKLOG_LINGER_OFF_NOTICE
 
 
 def unit_word(text: str) -> str:
@@ -79,8 +109,9 @@ def _require_systemctl(ports: TimerPorts) -> None:
         raise TimerError(f"{BACKLOG_SYSTEMCTL} is not on PATH: the user timer needs systemd")
 
 
-def install(ports: TimerPorts, script: Path, projects: Sequence[Path], path_env: str) -> None:
-    """Write the service and timer units for PROJECTS, then reload and enable the timer.
+def install(ports: TimerPorts, script: Path, projects: Sequence[Path], path_env: str, temp_roots: Sequence[str]) -> None:
+    """Write the service and timer units for PROJECTS, then reload and enable the timer. The service PATH is
+    the usable part of PATH_ENV (see unit_path) with TEMP_ROOTS left out.
 
     Raises TimerError before any file is written when systemctl is missing or a project is no git checkout."""
     _require_systemctl(ports)
@@ -88,7 +119,8 @@ def install(ports: TimerPorts, script: Path, projects: Sequence[Path], path_env:
         if not (project / BACKLOG_CHECKOUT_MARK).exists():
             raise TimerError(f"{project} is no git checkout: the loop needs a git project folder")
     ports.units_dir.mkdir(parents=True, exist_ok=True)
-    (ports.units_dir / BACKLOG_UNIT_SERVICE).write_text(render_service(script, projects, path_env), encoding="utf-8")
+    service_text = render_service(script, projects, unit_path(path_env, temp_roots))
+    (ports.units_dir / BACKLOG_UNIT_SERVICE).write_text(service_text, encoding="utf-8")
     (ports.units_dir / BACKLOG_UNIT_TIMER).write_text(render_timer(), encoding="utf-8")
     _run(ports, [BACKLOG_SYSTEMCTL_RELOAD])
     _run(ports, [BACKLOG_SYSTEMCTL_ENABLE, BACKLOG_SYSTEMCTL_NOW, BACKLOG_UNIT_TIMER])

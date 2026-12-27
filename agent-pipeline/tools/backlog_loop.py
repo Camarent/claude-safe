@@ -8,6 +8,7 @@
 Each project gets its own wake; a failure in one is logged and the next still runs, and the exit code is then 1. The real command, session, sender and clock are built only in the __main__ block, through real_ports; main without a port builder refuses to run."""
 
 import argparse
+import getpass
 import logging
 import os
 import shlex
@@ -34,6 +35,12 @@ from pipeline.configuration import LAUNCHER_KEY, ORCH_LOG, WORK_DIR, tool_cmd
 from pipeline.configuration.backlog import BACKLOG_WRAPPER
 from pipeline.configuration.backlog_loop import (
     BACKLOG_GH_TOKEN_KEY,
+    BACKLOG_LINGER_NO,
+    BACKLOG_LINGER_PROPERTY,
+    BACKLOG_LINGER_YES,
+    BACKLOG_LOGINCTL,
+    BACKLOG_LOGINCTL_SHOW,
+    BACKLOG_LOGINCTL_VALUE,
     BACKLOG_LOOP_AGENT,
     BACKLOG_LOOP_BLOCK_FILES,
     BACKLOG_LOOP_CAP,
@@ -57,6 +64,8 @@ from pipeline.configuration.backlog_loop import (
     BACKLOG_SYSTEMCTL,
     BACKLOG_SYSTEMCTL_USER,
     BACKLOG_TELEGRAM_MAX_CHARS,
+    BACKLOG_TEMP_ROOTS,
+    BACKLOG_TMPDIR_VAR,
     BACKLOG_UNITS_DIR,
 )
 from pipeline.configuration.project import project as project_config
@@ -116,13 +125,37 @@ def _with_env(extra: Mapping[str, str], env: Mapping[str, str] | None) -> Mappin
 
 def real_timer_ports() -> TimerPorts:
     """The real units folder, systemctl check and systemctl of the user timer. Called only from the __main__ block."""
-    return TimerPorts(units_dir=Path.home() / BACKLOG_UNITS_DIR, has_systemctl=shutil.which(BACKLOG_SYSTEMCTL) is not None, systemctl=_systemctl)
+    return TimerPorts(
+        units_dir=Path.home() / BACKLOG_UNITS_DIR,
+        has_systemctl=shutil.which(BACKLOG_SYSTEMCTL) is not None,
+        systemctl=_systemctl,
+        linger=_linger,
+    )
 
 
 def _systemctl(args: Sequence[str]) -> tuple[int, str]:
     """Run systemctl --user with ARGS -> (exit code, stderr text)."""
     done = subprocess.run([BACKLOG_SYSTEMCTL, BACKLOG_SYSTEMCTL_USER, *args], check=False, capture_output=True, text=True)
     return done.returncode, done.stderr
+
+
+def _linger() -> bool | None:
+    """Whether linger is on for the current user -> True or False, or None when loginctl is missing, the user is unknown or the query fails."""
+    if shutil.which(BACKLOG_LOGINCTL) is None:
+        return None
+    try:
+        user = getpass.getuser()
+        done = subprocess.run(
+            [BACKLOG_LOGINCTL, BACKLOG_LOGINCTL_SHOW, user, f"--property={BACKLOG_LINGER_PROPERTY}", BACKLOG_LOGINCTL_VALUE],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except (KeyError, OSError):
+        return None
+    if done.returncode != 0:
+        return None
+    return {BACKLOG_LINGER_YES: True, BACKLOG_LINGER_NO: False}.get(done.stdout.strip())
 
 
 def _block_files(repo: Path, batch: str) -> tuple[str, ...]:
@@ -158,11 +191,15 @@ def _install(names: Sequence[str], timer: TimerPorts | None) -> int:
     if timer is None:
         print("cs-backlog-loop has no timer ports to install with: refused", file=sys.stderr)
         return REFUSED_EXIT
+    temp_roots = (*BACKLOG_TEMP_ROOTS, os.environ.get(BACKLOG_TMPDIR_VAR, ""))
     try:
-        backlog_timer.install(timer, Path(__file__).resolve(), [Path(name).resolve() for name in names], os.environ.get(BACKLOG_PATH_VAR, ""))
+        backlog_timer.install(timer, Path(__file__).resolve(), [Path(name).resolve() for name in names], os.environ.get(BACKLOG_PATH_VAR, ""), temp_roots)
     except TimerError as err:
         print(f"cs-backlog-loop install: {err}", file=sys.stderr)
         return FAILED_EXIT
+    notice = backlog_timer.linger_notice(timer.linger())
+    if notice:
+        print(notice)
     return 0
 
 
