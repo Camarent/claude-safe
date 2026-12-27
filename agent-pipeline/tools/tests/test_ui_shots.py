@@ -1,0 +1,84 @@
+"""The ui_shots step runs the `ui_shots_cmd` setting into the output folder and ends with a DONE or FAIL verdict. The command here is a fake Python one-liner, never a browser."""
+
+import os
+import shlex
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import ui_shots
+from pipeline.configuration import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_KEY
+
+WRITE_SHOT = (
+    "import pathlib, sys; pathlib.Path(sys.argv[1], 'shot.png').write_text('x')"  # the fake screenshot tool: writes one file into the folder it is given
+)
+OK_CMD = shlex.join([sys.executable, "-c", WRITE_SHOT, ui_shots.OUT_PLACEHOLDER])
+FAIL_CMD = shlex.join([sys.executable, "-c", "import sys; sys.exit(3)"])
+
+
+class RunShotsTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = os.path.join(tmp.name, "shots with space")
+
+    def test_runs_command_into_out_folder(self):
+        ok, _ = ui_shots.run_shots(OK_CMD, self.out)
+        self.assertTrue(ok)
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "shot.png")))
+
+    def test_failed_command_is_not_ok(self):
+        ok, text = ui_shots.run_shots(FAIL_CMD, self.out)
+        self.assertFalse(ok)
+        self.assertEqual(text, "")
+
+    def test_missing_binary_is_not_ok_not_a_crash(self):
+        ok, text = ui_shots.run_shots("no-such-binary-for-ui-shots", self.out)
+        self.assertFalse(ok)
+        self.assertTrue(text)
+
+    def test_bad_quoting_is_not_ok_not_a_crash(self):
+        ok, _ = ui_shots.run_shots("'unclosed", self.out)
+        self.assertFalse(ok)
+
+
+class MainTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def run_main(self, cfg, extra=()):
+        with mock.patch.object(ui_shots, "project", return_value=cfg):
+            return ui_shots.main(["--stage", "S1", "--dir", self.dir, *extra])
+
+    def test_done_verdict_and_default_folder(self):
+        with mock.patch("sys.stdout") as out:
+            rc = self.run_main({UI_SHOTS_CMD_KEY: OK_CMD})
+        self.assertEqual(rc, 0)
+        self.assertTrue(out.write.call_args_list[0].args[0].startswith("VERDICT: DONE\n"))
+        self.assertTrue(Path(self.dir, ".work", "S1", "ui-shots", "shot.png").is_file())
+
+    def test_ui_shots_dir_setting_names_the_folder(self):
+        rc = self.run_main({UI_SHOTS_CMD_KEY: OK_CMD, UI_SHOTS_DIR_KEY: "docs/shots"})
+        self.assertEqual(rc, 0)
+        self.assertTrue(Path(self.dir, "docs", "shots", "shot.png").is_file())
+
+    def test_failed_command_gives_fail_verdict(self):
+        with mock.patch("sys.stdout") as out:
+            rc = self.run_main({UI_SHOTS_CMD_KEY: FAIL_CMD})
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.write.call_args_list[0].args[0].startswith("VERDICT: FAIL\n"))
+
+    def test_unset_command_gives_fail_verdict(self):
+        with mock.patch("sys.stdout") as out:
+            rc = self.run_main({})
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.write.call_args_list[0].args[0].startswith("VERDICT: FAIL\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

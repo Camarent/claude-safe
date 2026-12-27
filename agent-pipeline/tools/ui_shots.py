@@ -1,0 +1,67 @@
+"""Screenshot step of a UI task: run the `ui_shots_cmd` project setting into the output folder and end with a verdict line.
+
+    python3 -I /root/.claude/tools/ui_shots.py --stage S [--dir .] [--out FOLDER]
+
+`ui_shots_cmd` is split with shlex and run without a shell; `{out}` in it is replaced by the output folder
+(`ui_shots_dir` below the repo, else .work/<stage>/ui-shots). First output line `VERDICT: DONE|FAIL`.
+"""
+
+import argparse
+import os
+import shlex
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+
+from pipeline.configuration import LONG_CMD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, project
+from pipeline.configuration.defaults import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_KEY
+
+OUT_PLACEHOLDER = "{out}"  # token in ui_shots_cmd replaced by the output folder
+DEFAULT_OUT_NAME = "ui-shots"  # folder under .work/<stage>/ when ui_shots_dir is unset
+
+
+def _parse_args(argv):
+    """The ui_shots command line."""
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--stage", required=True)
+    ap.add_argument("--dir", default=".")
+    ap.add_argument("--out", help="output folder (default: ui_shots_dir, else .work/<stage>/ui-shots)")
+    return ap.parse_args(argv)
+
+
+def _fail(text):
+    """Print the FAIL verdict with its reason; -> exit code 1."""
+    print(VERDICT_PREFIX + "FAIL\n" + text)
+    return 1
+
+
+def run_shots(cmd, out):
+    """Run the split command CMD with `{out}` set to OUT, no shell; -> (ok, text of the output tail)."""
+    try:
+        argv = [part.replace(OUT_PLACEHOLDER, out) for part in shlex.split(cmd)]
+        os.makedirs(out, exist_ok=True)
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False, env=os.environ.copy())
+    except (ValueError, OSError, subprocess.TimeoutExpired) as e:  # bad quoting, missing binary or timeout: a failed run, not a crash
+        return False, str(e)
+    return r.returncode == 0, (r.stdout + r.stderr).strip()[-600:]
+
+
+def main(argv=None):
+    a = _parse_args(argv)
+    d = os.path.abspath(a.dir)
+    cfg = project(d)
+    cmd = cfg.get(UI_SHOTS_CMD_KEY)
+    if not cmd:
+        return _fail(f"no {UI_SHOTS_CMD_KEY} set in pipeline.json: no screenshot command to run")
+    default_out = os.path.join(d, WORK_DIR, a.stage, DEFAULT_OUT_NAME)
+    out = os.path.abspath(a.out or (os.path.join(d, cfg[UI_SHOTS_DIR_KEY]) if cfg.get(UI_SHOTS_DIR_KEY) else default_out))
+    ok, text = run_shots(cmd, out)
+    if not ok:
+        return _fail("ui shots command failed: " + text)
+    print(f"{VERDICT_PREFIX}DONE\nshots in {os.path.relpath(out, d)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
