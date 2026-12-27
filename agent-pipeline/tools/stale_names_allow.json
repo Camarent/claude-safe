@@ -17,6 +17,31 @@
     },
     {
       "kind": "flag",
+      "name": "--chrome",
+      "reason": "command-line flag of an outside tool: wasm-pack test"
+    },
+    {
+      "kind": "flag",
+      "name": "--target",
+      "reason": "command-line flag of an outside tool: cargo and wasm-pack"
+    },
+    {
+      "kind": "flag",
+      "name": "--build",
+      "reason": "command-line flag of an outside tool: cmake"
+    },
+    {
+      "kind": "flag",
+      "name": "--no-install",
+      "reason": "command-line flag of an outside tool: npx"
+    },
+    {
+      "kind": "flag",
+      "name": "--rule",
+      "reason": "command-line flag of an outside tool: eslint"
+    },
+    {
+      "kind": "flag",
       "name": "--argfile",
       "reason": "command-line flag of an outside tool: jq"
     },

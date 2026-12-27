@@ -165,7 +165,7 @@ def token_hits(tok: str, index: Index, doc_dir: str, in_span: bool) -> list[tupl
     found = []
     if COMMAND.fullmatch(tok) and not any(f"{d}/{tok}" in index.paths for d in BIN_DIRS):
         found.append(("command", tok))
-    if FLAG.fullmatch(tok) and tok not in index.code:
+    if FLAG.fullmatch(tok) and not re.search(rf"{re.escape(tok)}(?![\w-])", index.code):
         found.append(("flag", tok))
     if in_span and SETTING.fullmatch(tok) and tok not in index.words | index.stems:
         found.append(("setting", tok))

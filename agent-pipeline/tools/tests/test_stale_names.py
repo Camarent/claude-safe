@@ -74,6 +74,10 @@ class StaleNamesTest(unittest.TestCase):
         root = self.make_repo({"tool/x.py": "parser.add_argument('--real-flag')\n", "docs/a.md": "Pass `--real-flag` or `--fake-flag`.\n"})
         self.assertEqual(self.scan(root), ["docs/a.md: flag --fake-flag"])
 
+    def test_flag_that_is_only_a_prefix_of_a_code_flag_is_reported(self):
+        root = self.make_repo({"tool/x.py": "parser.add_argument('--dry-run')\n", "docs/a.md": "Pass `--dry-run`, not `--dry`.\n"})
+        self.assertEqual(self.scan(root), ["docs/a.md: flag --dry"])
+
     def test_test_files_do_not_hold_flags_or_settings(self):
         root = self.make_repo(
             {
