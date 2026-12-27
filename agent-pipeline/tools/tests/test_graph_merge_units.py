@@ -689,7 +689,11 @@ class TasksFixture(Base):
 
 
 class ReexecAfterMerge(unittest.TestCase):
-    """reexec_after_merge with fakes: no real git, no real exec."""
+    """request_reexec + reexec_now with fakes: no real git, no real exec."""
+
+    def setUp(self):
+        driver_reexec.PENDING.clear()
+        self.addCleanup(driver_reexec.PENDING.clear)
 
     def run_reexec(self, files, environ=None):
         calls = []
@@ -701,19 +705,22 @@ class ReexecAfterMerge(unittest.TestCase):
         def fake_exec(argv, environ):
             calls.append((argv, dict(environ)))
 
-        done_re = driver_reexec.reexec_after_merge("/repo", changed=fake_changed, environ=env, execute=fake_exec, argv=["cs-wave"])
-        return done_re, calls, env
+        requested = driver_reexec.request_reexec("/repo", changed=fake_changed, environ=env)
+        ran = driver_reexec.reexec_now(environ=env, execute=fake_exec, argv=["cs-wave"]) if requested else False
+        return requested and ran, calls, env
 
     def test_tools_changed_reexecs_once_with_marker(self):
         done_re, calls, env = self.run_reexec([os.path.join(TOOLS_DIR, "pipeline", "graph.py")])
         self.assertTrue(done_re)
         self.assertEqual(calls, [(["cs-wave"], {REEXEC_ENV: "sha-new"})])
         self.assertEqual(env[REEXEC_ENV], "sha-new")
+        self.assertFalse(driver_reexec.reexec_now(environ=env, execute=lambda a, e: calls.append(a), argv=["cs-wave"]))
 
     def test_docs_only_change_does_not_reexec(self):
         done_re, calls, _ = self.run_reexec(["/repo/docs/README.md"])
         self.assertFalse(done_re)
         self.assertEqual(calls, [])
+        self.assertFalse(driver_reexec.reexec_pending())
 
     def test_marker_with_same_sha_does_not_reexec(self):
         done_re, calls, _ = self.run_reexec([os.path.join(TOOLS_DIR, "pipeline", "graph.py")], {REEXEC_ENV: "sha-new"})

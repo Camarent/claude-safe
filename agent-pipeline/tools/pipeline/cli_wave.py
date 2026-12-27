@@ -23,6 +23,7 @@ from . import (
     cli_wave_ask,
     cli_wave_lock,
     driver,
+    driver_reexec,
     entry,
     gitx,
     launcher_guard,
@@ -352,7 +353,11 @@ def _ask(a, c, batch=None) -> dict:
     (its wave counts once, its status line prints once it is admitted)."""
     if batch is None:
         batch = {}
+    if driver_reexec.reexec_pending():  # a tools change is pending: nothing new starts, the running steps end, then the driver re-execs
+        return {"action": "reexec"}
     r = driver.orch_inproc("next", a.stage, a.dir)
+    if driver_reexec.reexec_pending():  # this decision ran the merge that changed the tools: its starts wait for the restarted driver
+        return {"action": "reexec"}
     if r.get("action") == "dispatch":
         r["dispatches"] = order_by_model(r["dispatches"])  # one model's starts run together: its warm cache is reused
         batch.clear()
@@ -389,6 +394,9 @@ def run_loop(a, c) -> int:
     if act == "done":
         metrics.total_line(c)
         print(entry.done_line(r.get("message", "")))
+        return 0
+    if act == "reexec":  # no step runs now: the driver restarts on the new tools (state is on disk); only a fake execute returns
+        driver_reexec.reexec_now()
         return 0
     if act == "ask_main":
         return _blocked(a, c, r)

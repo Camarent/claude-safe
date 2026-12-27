@@ -34,7 +34,7 @@ class LadderIds(unittest.TestCase):
         self.patch(graph_merge_steps, "project", return_value={})
         self.patch(graph_merge_steps, "append_event", side_effect=lambda _log, ev: self.events.append(ev))
         self.patch(graph_merge_steps, "run_index", return_value=0)
-        self.patch(graph_merge_steps, "reexec_after_merge")
+        self.patch(graph_merge_steps, "request_reexec")
         self.patch(graph_merge_fix, "already_merged", return_value=False)
         self.patch(graph_merge_fix, "flag_resolved")
         self.patch(graph_merge_fix, "superset_step", return_value=(False, None))
@@ -153,7 +153,7 @@ class DecideBatches(Base):
     def setUp(self):
         super().setUp()
         self.patch(graph_merge_steps, "run_index", return_value=0)
-        self.patch(graph_merge_steps, "reexec_after_merge")
+        self.patch(graph_merge_steps, "request_reexec")
 
     def new_tasks(self, body, flags=NOFLAGS):
         """Writes the new-form TASKS.md: the header, the task lines of BODY, the flags."""

@@ -382,9 +382,7 @@ E501	agent-pipeline/tools/pipeline/driver.py	session_cwd	1
 E501	agent-pipeline/tools/pipeline/driver.py	session_end_reason	1
 E501	agent-pipeline/tools/pipeline/driver_probe.py	<module>	1
 E501	agent-pipeline/tools/pipeline/driver_probe.py	other_driver	2
-E501	agent-pipeline/tools/pipeline/driver_reexec.py	<module>	1
 E501	agent-pipeline/tools/pipeline/driver_reexec.py	_merge_change	1
-E501	agent-pipeline/tools/pipeline/driver_reexec.py	reexec_after_merge	1
 E501	agent-pipeline/tools/pipeline/e1.py	<module>	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	<module>	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	_bindings	1

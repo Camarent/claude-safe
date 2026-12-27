@@ -24,7 +24,7 @@ from .configuration import (
     project,
     tool_cmd,
 )
-from .driver_reexec import reexec_after_merge
+from .driver_reexec import request_reexec
 from .event_links import batch_covered
 from .phases import merge_prompt
 from .steps_history import history
@@ -151,7 +151,7 @@ def refresh_index(a, key):
     append_event(paths(a)[1], {"ev": "script", "task": f"index-{key}", "rc": rc})
     if rc:
         print(f"warning: index refresh after wave {key} exited {rc}", file=sys.stderr)
-    reexec_after_merge(a.dir)  # the wave merge may have changed the tools this driver runs: restart on the new code (state is on disk)
+    request_reexec(a.dir)  # the wave merge may have changed the tools this driver runs: the slot loop restarts it once no step runs (state is on disk)
 
 
 def partial_merge(a, evs, settled, key, n):
