@@ -28,9 +28,10 @@ from pipeline import (
     steps_phase,
     util,
 )
-from pipeline.configuration import BLOCKED, EV_DISPATCH, MAX_PARALLEL_TASKS_KEY, ORCH_LOG, SCOUT, WEB_TESTER, WORK_DIR
+from pipeline.configuration import BLOCKED, EV_DISPATCH, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TASKS_KEY, ORCH_LOG, SCOUT, WEB_TESTER, WORK_DIR
 from pipeline.run import Run
 from pipeline.steps_research import next_research
+from tests.support.graph_units import NOFLAGS, Base, ev, passed
 from tests.support.tmpdirs import tracked_mkdtemp
 
 FIRST_TASK_ID = "task-1"
@@ -125,7 +126,7 @@ class CapTest(unittest.TestCase):
             mock.patch.object(graph_batch, "startable", side_effect=fake_startable),
         ):
             batch = graph_batch.dispatch_batch(a, evs, tasks, {"merge": False}, 1, set())
-        self.assertEqual([s["task"] for s in batch.dispatches], ["task-2"])
+        self.assertEqual([s["task"] for s in batch.dispatches], [SECOND_TASK_ID])
 
     def test_wait_answer_is_not_an_ask(self):
         batch = graph_batch.Batch()
@@ -133,6 +134,18 @@ class CapTest(unittest.TestCase):
         with mock.patch.object(graph_batch, "next_step", return_value={"action": "wait"}):
             graph_batch._take(batch, a, [], {"id": "task-1"}, 1)
         self.assertEqual((batch.dispatches, batch.asks), ([], []))
+
+
+class PoolSizeTest(unittest.TestCase):
+    def test_pool_size_is_the_task_cap_plus_one(self):
+        c = types.SimpleNamespace(dir="x")
+        with mock.patch.object(driver, "project", return_value={MAX_PARALLEL_TASKS_KEY: 6}):
+            self.assertEqual(driver._pool_size(c), 7)
+
+    def test_pool_size_without_the_setting_is_the_default_cap_plus_one(self):
+        c = types.SimpleNamespace(dir="x")
+        with mock.patch.object(driver, "project", return_value={}):
+            self.assertEqual(driver._pool_size(c), MAX_PARALLEL_TASKS_DEFAULT + 1)
 
 
 class MainCheckoutTest(unittest.TestCase):
@@ -232,19 +245,52 @@ class RunningDispatchWaitTest(unittest.TestCase):
 
 
 class OrderTest(unittest.TestCase):
-    def test_batch_merge_comes_before_any_dispatch(self):
+    def test_batch_merge_comes_first_and_ready_tasks_start_beside_it(self):
         a = Run(dir=tracked_mkdtemp(), stage="stg")
-        merge = {"action": "dispatch", "dispatches": [{"role": "merge", "task": "merge-x"}]}
+        merge: dict = {"action": "dispatch", "dispatches": [{"id": "a1", "role": "merge", "task": "merge-x"}]}
+        start = graph_batch.Batch(dispatches=[{"id": "a2", "role": "dev", "task": "task-1"}])
         with (
             mock.patch.object(graph, "_legacy_tail", return_value=None),
             mock.patch.object(graph, "_job_gone_ids", return_value=set()),
             mock.patch.object(graph, "readiness_state", return_value=None),
             mock.patch.object(graph, "batch_action", return_value=merge),
+            mock.patch.object(graph, "dispatch_batch", return_value=start) as batch,
             mock.patch.object(graph, "_batch_dispatch") as batch_dispatch,
         ):
             r = graph._run_waves(a, [], [{"id": "task-1"}], {"merge": True}, 1)
-        self.assertIs(r, merge)
+        self.assertEqual(r, {"action": "dispatch", "dispatches": merge["dispatches"] + start.dispatches})
+        self.assertEqual(batch.call_args.args[4], 2)  # the merge step took id a1: the starts number after it
+        self.assertTrue(batch.call_args.kwargs["hold_main"])
         batch_dispatch.assert_not_called()
+
+    def test_merge_in_flight_lets_ready_tasks_start(self):
+        a = Run(dir=tracked_mkdtemp(), stage="stg")
+        start = graph_batch.Batch(dispatches=[{"id": "a2", "role": "dev", "task": "task-1"}])
+        with (
+            mock.patch.object(graph, "_legacy_tail", return_value=None),
+            mock.patch.object(graph, "_job_gone_ids", return_value=set()),
+            mock.patch.object(graph, "readiness_state", return_value=None),
+            mock.patch.object(graph, "batch_action", return_value={"action": "wait", "message": "running"}),
+            mock.patch.object(graph, "dispatch_batch", return_value=start) as batch,
+            mock.patch.object(graph, "_batch_dispatch") as batch_dispatch,
+        ):
+            r = graph._run_waves(a, [], [{"id": "task-1"}], {"merge": True}, 1)
+        self.assertEqual(r, {"action": "dispatch", "dispatches": start.dispatches})
+        self.assertTrue(batch.call_args.kwargs["hold_main"])
+        batch_dispatch.assert_not_called()
+
+    def test_merge_in_flight_with_nothing_to_start_keeps_the_wait(self):
+        a = Run(dir=tracked_mkdtemp(), stage="stg")
+        wait = {"action": "wait", "message": "running"}
+        with (
+            mock.patch.object(graph, "_legacy_tail", return_value=None),
+            mock.patch.object(graph, "_job_gone_ids", return_value=set()),
+            mock.patch.object(graph, "readiness_state", return_value=None),
+            mock.patch.object(graph, "batch_action", return_value=wait),
+            mock.patch.object(graph, "dispatch_batch", return_value=graph_batch.Batch()),
+        ):
+            r = graph._run_waves(a, [], [{"id": "task-1"}], {"merge": True}, 1)
+        self.assertIs(r, wait)
 
     def test_dispatch_follows_when_no_batch_merge_is_open(self):
         a = Run(dir=tracked_mkdtemp(), stage="stg")
@@ -307,6 +353,21 @@ class BatchGateTest(unittest.TestCase):
     def test_new_batch_starts_when_no_main_checkout_step_runs(self):
         _r, batch_tail = self._batch_action("dev", {"a1"})
         batch_tail.assert_called_once()
+
+
+class MergeBesideStartTest(Base):
+    """graph.decide on a new-form plan: a merge batch's step runs while a ready task starts beside it."""
+
+    def test_ready_task_starts_while_the_batch_merge_runs(self):
+        (self.w / "TASKS.md").write_text(
+            "Graph: depends\n- task-1 first\n- task-2 second\n- task-3 third\n\nflags: " + NOFLAGS + "\nPRE-APPROVED: master merge\n",
+            encoding="utf-8",
+        )
+        self.log(*passed("task-1", "a1"), *passed("task-2", "a3"), ev("dispatch", "merge-b1", id="m1", agent="merger", role="merger", model="haiku"))
+        a = Run.of(self.a).at(in_flight=frozenset({"m1"}))  # the merge step m1 runs now
+        r = graph.decide(a)
+        self.assertEqual(r["action"], "dispatch", r)
+        self.assertEqual([d["task"] for d in r["dispatches"]], ["task-3"])
 
 
 class RecoverInFlightTest(unittest.TestCase):

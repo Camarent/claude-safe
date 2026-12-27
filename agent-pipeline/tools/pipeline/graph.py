@@ -308,8 +308,13 @@ def _run_waves(a, evs, tasks, flags, n) -> dict | None:
     if r := _legacy_tail(a, evs, tasks, flags, n):  # an old wave ladder the log left open finishes under its own ids first
         return r
     r = batch_action(a, evs, tasks, flags, readiness_state(a, evs, tasks, flags, gone), n)
-    if r and r.get("action") != "ask_main":  # a batch merge step runs before any dispatch
-        return r
+    if r and r.get("action") == "dispatch":  # a batch merge step runs; ready tasks start beside it, not behind it
+        merge: list = r["dispatches"]
+        starts = dispatch_batch(a, evs, tasks, flags, n + len(merge), gone, hold_main=True).dispatches
+        return {"action": "dispatch", "dispatches": merge + starts}
+    if r and r.get("action") == "wait":  # a batch merge step is in flight; ready tasks start beside it
+        starts = dispatch_batch(a, evs, tasks, flags, n, gone, hold_main=True).dispatches
+        return {"action": "dispatch", "dispatches": starts} if starts else r
     return _batch_dispatch(a, evs, tasks, flags, n, gone, r)
 
 

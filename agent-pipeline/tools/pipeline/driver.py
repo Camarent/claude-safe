@@ -363,8 +363,8 @@ def _step_result(d, f) -> tuple[dict, dict, dict]:
 
 
 def _pool_size(c) -> int:
-    """-> the worker count of the step pool: the task cap (MAX_PARALLEL_TASKS_KEY); the decision keeps the task steps within it."""
-    return int(project(c.dir).get(MAX_PARALLEL_TASKS_KEY) or MAX_PARALLEL_TASKS_DEFAULT)
+    """-> the step pool's worker count: the task cap (MAX_PARALLEL_TASKS_KEY) plus 1, so a merge step never queues behind a full pool."""
+    return int(project(c.dir).get(MAX_PARALLEL_TASKS_KEY) or MAX_PARALLEL_TASKS_DEFAULT) + 1
 
 
 def _record_step(c, tasks: dict, out) -> None:

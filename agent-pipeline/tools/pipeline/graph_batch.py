@@ -159,12 +159,13 @@ def merge_open(evs) -> bool:
     return bool(ladders) and not ladder_done(evs, ladders[-1].key)
 
 
-def dispatch_batch(a, evs, tasks, flags, n, gone) -> Batch:
+def dispatch_batch(a, evs, tasks, flags, n, gone, hold_main=False) -> Batch:
     """One batch: the next step of every started task, then the first dispatch of each task that may start now.
-    MAX_PARALLEL_TASKS_KEY caps the task steps running at once, in flight included; the merge batch has its own slot."""
+    MAX_PARALLEL_TASKS_KEY caps the task steps running at once, in flight included; the merge batch has its own slot.
+    HOLD_MAIN: a merge step is being dispatched or runs now, so a main-checkout step waits even before its log entry exists."""
     st = state(a, evs, tasks, flags, gone)
     eligible = _eligible(tasks)
-    batch = Batch(done=all(t["id"] in st.merged for t in tasks if not t.get("manual")), hold_main=merge_open(evs))
+    batch = Batch(done=all(t["id"] in st.merged for t in tasks if not t.get("manual")), hold_main=hold_main or merge_open(evs))
     _continue_started(a, evs, tasks, st, batch, n)
     cap = int(project(a.dir).get(MAX_PARALLEL_TASKS_KEY) or MAX_PARALLEL_TASKS_DEFAULT)
     room = cap - running_task_steps(evs, tasks, Run.of(a).in_flight) - len(batch.dispatches)
