@@ -5,6 +5,8 @@ import re
 
 from pipeline import cmdnames
 
+from .public import PUBLIC_ROOT_CLAUDE_DIR
+
 # Where the pipeline lives (the folder with tools/, agents/, practices/). Derived from this file, so a clone, a worktree and the
 # container (/root/.claude) all work without edits; env PIPELINE_HOME overrides. Never write /root/.claude as a literal elsewhere.
 HOME = os.environ.get("PIPELINE_HOME") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -19,6 +21,7 @@ VERDICT_PREFIX = "VERDICT: "  # first line of a step's output: the driver reads 
 AGENTS_DIR = os.path.join(HOME, "agents")
 PRACTICES_DIR = os.path.join(HOME, "practices")
 GUIDELINES_DIR = os.path.join(PRACTICES_DIR, "guidelines")  # guidelines.py / prepare_repo.py: one <lang>.md per language plus base.md
+CLAUDE_PROJECTS_DIR = os.path.join("~", PUBLIC_ROOT_CLAUDE_DIR, "projects")  # Claude Code's transcript root; expanduser at use, never write the literal path
 
 
 def tool_cmd(script) -> str:

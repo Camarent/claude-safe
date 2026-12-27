@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
-from . import claude_proc
+from . import claude_proc, session_totals
 from .claude_proc import (
     LIVE as LIVE,  # re-exports: names this module does not use itself, kept for old imports
 )
@@ -361,9 +361,16 @@ def usage(res, guards=(), turn_cap=0) -> dict[str, Any]:
         "search": search_counts(res.get("session_id")),
         "turn_cap": turn_cap,
     }
+    if _segmented(res):  # the result json holds the last segment only: take the whole session from the transcript
+        out.update(session_totals.totals_of(res.get("session_id")))
     if res.get("subtype") == MAX_TURNS_SUBTYPE:
         out["cap_hit"] = True
     return out
+
+
+def _segmented(res) -> bool:
+    """True when the claude json's api time exceeds its wall time: the session ran in more than one segment, and the json values cover the last one."""
+    return (res.get("duration_api_ms") or 0) > (res.get("duration_ms") or 0)
 
 
 LIMIT_RE = re.compile(r"hit your .{0,30}limit", re.I)

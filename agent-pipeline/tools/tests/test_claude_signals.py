@@ -1,5 +1,6 @@
 """pipeline/claude.py: stop signals (SIGHUP included, PID 1 excepted), a stopped session is no answer, and the stage pgid file (fake `claude` on a temp PATH, no model)."""
 
+import json
 import os
 import signal
 import stat
@@ -9,7 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, claude_proc, driver
+from pipeline import claude, claude_proc, driver, session_totals
 from pipeline.configuration import ENV_SCRATCH_DIR, PGID_FILE_NAME
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -126,3 +127,86 @@ class PgidFileTest(FakeClaude):
             self.assertEqual(f.read(), "202\n")
         claude.pgid_forget(path, 202)
         self.assertFalse(os.path.exists(path))
+
+
+def _assistant(msg_id, stamp, input_tokens, output_tokens):
+    """One transcript record of an assistant message, as the claude transcript writes it."""
+    usage = {"input_tokens": input_tokens, "output_tokens": output_tokens}
+    return json.dumps({"type": "assistant", "timestamp": stamp, "message": {"id": msg_id, "usage": usage}})
+
+
+class SegmentedSessionTotalsTest(unittest.TestCase):
+    """usage(): a session of two segments takes its turns, tokens and seconds from the transcript, not the last segment's json."""
+
+    SID = "seg-1234"
+
+    def setUp(self):
+        home = tracked_mkdtemp()
+        proj = os.path.join(home, ".claude", "projects", "-work")
+        os.makedirs(proj)
+        self.transcript = os.path.join(proj, f"{self.SID}.jsonl")
+        lines = [
+            _assistant("m1", "2026-12-25T15:00:00.000Z", 10, 1),
+            _assistant("m1", "2026-12-25T15:00:01.000Z", 10, 2),  # streamed again: the last usage of m1 counts once
+            _assistant("m2", "2026-12-25T15:05:00.000Z", 20, 3),
+            "not json",
+        ]
+        with open(self.transcript, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _res(self, **over):
+        res = {
+            "session_id": self.SID,
+            "num_turns": 1,
+            "duration_ms": 47200,
+            "duration_api_ms": 308600,
+            "usage": {"input_tokens": 5, "output_tokens": 6},
+            "result": "ok",
+        }
+        res.update(over)
+        return res
+
+    def test_segmented_session_counts_the_whole_transcript(self):
+        out = claude.usage(self._res())
+        self.assertEqual(out["turns"], 2)
+        self.assertEqual(out["input"], 30)
+        self.assertEqual(out["output"], 5)
+        self.assertEqual(out["seconds"], 300.0)
+        self.assertEqual(out["seconds_api"], 308.6)
+
+    def test_segmented_session_without_transcript_keeps_the_result_values(self):
+        out = claude.usage(self._res(session_id="none-9999"))
+        self.assertEqual(out["turns"], 1)
+        self.assertEqual(out["input"], 5)
+        self.assertEqual(out["seconds"], 47.2)
+
+    def test_transcript_without_assistant_record_keeps_the_result_values(self):
+        with open(self.transcript, "w", encoding="utf-8") as f:
+            f.write("")
+        out = claude.usage(self._res())
+        self.assertEqual((out["turns"], out["input"], out["output"], out["seconds"]), (1, 5, 6, 47.2))
+
+    def test_malformed_records_are_skipped(self):
+        bad = [
+            b"\xff\xfe broken bytes",
+            json.dumps({"type": "assistant", "message": "text"}).encode(),
+            json.dumps({"type": "assistant", "message": {"id": ["x"], "usage": {}}}).encode(),
+            json.dumps({"type": "assistant", "message": {"id": "m8", "usage": "text"}}).encode(),
+            json.dumps({"type": "assistant", "message": {"id": "m9", "usage": {"input_tokens": "many"}}}).encode(),
+        ]
+        with open(self.transcript, "ab") as f:
+            f.write(b"\n".join(bad) + b"\n")
+        out = session_totals.totals_of(self.SID)
+        self.assertEqual((out["turns"], out["input"], out["output"]), (2, 30, 5))
+
+    def test_normal_result_keeps_its_values(self):
+        out = claude.usage(self._res(duration_ms=308600, duration_api_ms=47200))
+        self.assertEqual(out["turns"], 1)
+        self.assertEqual(out["input"], 5)
+        self.assertEqual(out["output"], 6)
+        self.assertEqual(out["seconds"], 308.6)
+        self.assertIn("cache_write", out)
+        self.assertEqual(out["result"], "ok")
