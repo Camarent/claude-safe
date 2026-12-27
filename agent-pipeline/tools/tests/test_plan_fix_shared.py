@@ -70,7 +70,6 @@ class FixSharedTest(unittest.TestCase):
         self.assertIn(TEST_FILE, predicted_line(self.d, "task-2"))
         ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
         self.assertEqual(ents["task-2"]["depends"], ["task-1"])
-        self.assertEqual(ents["task-2"]["wave"], 2)
         self.assertEqual(ents["task-1"]["depends"], [])
         self.assertTrue(any(ln.startswith("depends: task-2 now depends on task-1") for ln in notes))
         self.assertIn("Depends: task-1", Path(self.d, "task-2.md").read_text(encoding="utf-8"))

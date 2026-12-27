@@ -25,17 +25,27 @@ TASK_MENTION_RE = re.compile(r"(?<![\w./-])task-(\d+)(?![\w/-])")  # a path part
 OTHER_SCOPE_RE = re.compile(r"\btask-\d+\s+(?:of|in)\s+(?:phase|stage)\b", re.I)  # `task-3 of phase 01`: a task of another phase, not of this stage
 
 
-def transitive_deps(ents, tid) -> set:
-    """-> the ids TID depends on, directly or through other tasks."""
+def _reach(ents, tid, deps_of) -> set:
+    """-> the ids TID reaches through deps_of(entry), directly or through other tasks."""
     by = {e["id"]: e for e in ents}
     seen: set = set()
-    todo = list(written_depends(by[tid])) if tid in by else []
+    todo = list(deps_of(by[tid])) if tid in by else []
     while todo:
         t = todo.pop()
         if t not in seen:
             seen.add(t)
-            todo += written_depends(by[t]) if t in by else []
+            todo += deps_of(by[t]) if t in by else []
     return seen
+
+
+def transitive_deps(ents, tid) -> set:
+    """-> the ids TID depends on, directly or through other tasks."""
+    return _reach(ents, tid, written_depends)
+
+
+def _engine_deps(e) -> list:
+    """The dependencies the engine orders by: an old-form task's derived depends count too."""
+    return e["depends"]
 
 
 def check_unlisted_prereq(d, e, ents) -> list[str]:
@@ -47,9 +57,9 @@ def check_unlisted_prereq(d, e, ents) -> list[str]:
     ]  # a retry addendum is the lead's note of the moment, not the plan
     text = "\n".join(ln for ln in body.splitlines() if not ln.startswith(("#", "Wave:", "Pattern:", "Depends:")))
     named = {f"task-{n}" for n in TASK_MENTION_RE.findall(OTHER_SCOPE_RE.sub("", text))} - {tid}
-    held = transitive_deps(ents, tid)
+    held = _reach(ents, tid, _engine_deps)
     late = sorted(
-        (t for t in named if t in by and t not in held and tid not in transitive_deps(ents, t)),
+        (t for t in named if t in by and t not in held and tid not in _reach(ents, t, _engine_deps)),
         key=lambda t: int(t[5:]),
     )
     return (

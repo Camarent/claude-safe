@@ -46,12 +46,12 @@ def _shared_depends(d, grown) -> list[str]:
             if not shared or earlier["id"] in transitive_deps(ents, e["id"]) or grown.isdisjoint({e["id"], earlier["id"]}):
                 continue
             try:
-                moved = add_depends(ents, e, e["id"], earlier["id"])
+                add_depends(ents, e, e["id"], earlier["id"])
             except PlanError as exc:
                 notes.append(f"note: {e['id']} not made dependent on {earlier['id']} (shared {', '.join(shared)}): {exc}")
                 continue
             pf.write_tasks(d, ents)
-            after_depends(d, e, moved, had_deps, False)
+            after_depends(d, e, had_deps, False)
             had_deps = True
             notes.append(f"depends: {e['id']} now depends on {earlier['id']} (shared {', '.join(shared)})")
     return notes

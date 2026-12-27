@@ -136,7 +136,7 @@ class WaveVariantsRemovedTest(unittest.TestCase):
         task2 = Path(self.stage, "task-2.md")
         task2.write_text(re.sub(r"(?m)^Done: .*$", "Done: C1 lib/shared.py gains a docstring", task2.read_text(encoding="utf-8")), encoding="utf-8")
         entries = {e["id"]: e for e in plan_files.read_entries(self.stage)}
-        self.assertEqual(entries["task-1"]["wave"], entries["task-2"]["wave"])  # the same wave: the shape the old rule flagged
+        self.assertNotIn("wave", entries["task-2"])  # no wave key: the order is the depends (the old wave-share shape is gone)
         self.assertNotIn("lib/shared.py", plan_files.paths_in(task2.read_text(encoding="utf-8")))  # task-2 names the file without listing it
         probs = plan_check_stage.check_stage(self.stage, self.d)[1]
         self.assertEqual([p for p in probs if p.startswith("wave-share:")], [])

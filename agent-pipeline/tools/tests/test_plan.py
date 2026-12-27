@@ -144,7 +144,9 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.task(3, "a/x.js", depends="1,2", affected="none")[0], 0)
         t = f"{self.d}/.work/s/TASKS.md"
         got = parse_tasks(t)
-        self.assertEqual([(x["id"], x["wave"], x["owner_sonnet"]) for x in got], [(tid(1), 1, False), (tid(2), 1, False), (tid(3), 2, False)])
+        self.assertEqual(
+            [(x["id"], x["owner_sonnet"]) for x in got], [(tid(1), False), (tid(2), False), (tid(3), False)]
+        )  # a new-form stage has no wave: the order is the depends
         self.assertTrue(parse_flags(t)["ui"] and parse_flags(t)["docs"])
         self.scope(2, "b/y.js")
         # task-3 depends on task-2 with disjoint paths and never names them: the parallel hint (gap 0) is the only finding, an advisory
@@ -311,7 +313,7 @@ class PlanTest(unittest.TestCase):
         self.assertIn(f"{tid(1)}: no qrun.py", out)
         # cycle / bad order: hand-edit task-1 to depend on task-2 in the same wave
         t = f"{self.d}/.work/s/TASKS.md"
-        s = Path(t).read_text(encoding="utf-8").replace("review: wave W1\n", "review: wave W1 - depends: task-2\n", 1)
+        s = Path(t).read_text(encoding="utf-8").replace("review: task\n", "review: task - depends: task-2\n", 1)
         Path(t).write_text(s, encoding="utf-8")
         self.assertIn("depends on a cycle", self.p("check", "--stage", "s")[1])
 

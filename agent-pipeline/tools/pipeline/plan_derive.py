@@ -98,10 +98,9 @@ def affected_value(a, paths) -> str:
     return plan_affected_set.with_computed(a.affected, a.dir, paths)
 
 
-def render_task(e, a, paths, cfg=None, new_form=False) -> str:
+def render_task(e, a, paths, cfg=None) -> str:
     """-> the text of task-N.md: the header lines, the Predicted paths (PATHS, derived), the Affected tests line, and the reply line written by script.
-    A new-form stage (`new_form`) gets no Wave line: its order is the depends."""
-    wave = "" if new_form else f"Wave: W{e['wave']}\n"
+    No Wave line: a task's order is its depends."""
     cmd = pf.with_qrun(a.test)
     ui = "yes" if any(is_ui_path(p, cfg) for p in paths) else "no"  # the UI line agrees with the Predicted paths (plan_check_publish.ui_flag_problems)
     pat = a.pattern or (paths[0] + ":1" if paths else "")
@@ -112,7 +111,7 @@ def render_task(e, a, paths, cfg=None, new_form=False) -> str:
     ins = f"Inputs: {a.inputs}\n" if getattr(a, "inputs", "") else ""
     modes = "".join(pf.mode_line(m)[1] + "\n" for m in getattr(a, "mode", None) or [])  # one Mode line per --mode value; none when absent
     return (
-        f"# {e['id']}: {e['title']}\nUI: {ui}\n{wave}{pf.depends_line(e.get('depends', []))}{kind}{outs}{ins}{modes}\n"  # no Goal line: it would repeat the title
+        f"# {e['id']}: {e['title']}\nUI: {ui}\n{pf.depends_line(e.get('depends', []))}{kind}{outs}{ins}{modes}\n"  # no Goal line: it would repeat the title
         f"Predicted paths: {', '.join(paths)}\n{also}{covers_text(getattr(a, 'covers', ''))}Pattern: {pat}\n{aff}\n"
         f"Test: {cmd}\nDone: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
     )

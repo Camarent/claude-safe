@@ -75,12 +75,10 @@ class PlanFormTest(unittest.TestCase):
         with open(pf.tasks_path(self.dir), encoding="utf-8") as fh:
             return fh.read()
 
-    def test_read_entries_new_form_reads_bullets_with_explicit_depends_and_derived_wave(self):
+    def test_read_entries_new_form_reads_bullets_with_explicit_depends_and_no_wave(self):
         self._stage(NEW_STAGE_TASKS)
         ents = {e["id"]: e for e in pf.read_entries(self.dir)}
-        self.assertEqual(ents[ID_FIRST]["wave"], 1)
-        self.assertEqual(ents[ID_SECOND]["wave"], 2)
-        self.assertEqual(ents[ID_THIRD]["wave"], 3)
+        self.assertNotIn("wave", ents[ID_THIRD])
         self.assertEqual(ents[ID_THIRD]["depends"], [ID_FIRST, ID_SECOND])
         self.assertEqual(ents[ID_THIRD]["type"], "research")
 
@@ -105,16 +103,16 @@ class PlanFormTest(unittest.TestCase):
         pf.write_tasks(self.dir, entries)
         self.assertEqual(self._read(), NEW_STAGE_TASKS)
 
-    def test_render_task_new_form_writes_no_wave_line(self):
-        text = plan_derive.render_task(_entry(ID_FIRST, TITLE_FIRST), _args(), ["a/x.py"], new_form=True)
+    def test_render_task_writes_no_wave_line(self):
+        text = plan_derive.render_task(_entry(ID_FIRST, TITLE_FIRST), _args(), ["a/x.py"])
         self.assertNotIn("Wave:", text)
 
     def test_check_stage_new_form_reports_no_graph_wave_mismatch(self):
         self._stage(NEW_STAGE_TASKS)
         for e in pf.read_entries(self.dir):
-            entry = _entry(e["id"], e["title"], wave=e["wave"], depends=e["depends"])
+            entry = _entry(e["id"], e["title"], depends=e["depends"])
             with open(os.path.join(self.dir, e["id"] + ".md"), "w", encoding="utf-8") as fh:
-                fh.write(plan_derive.render_task(entry, _args(), ["a/x.py"], new_form=True))
+                fh.write(plan_derive.render_task(entry, _args(), ["a/x.py"]))
         _, probs = plan_check_stage.check_stage(self.dir, repo=self.dir)
         self.assertFalse([p for p in probs if "Graph wave does not match" in p], probs)
 
@@ -123,6 +121,35 @@ class PlanFormTest(unittest.TestCase):
         entries = [_entry(ID_FIRST, TITLE_FIRST, wave=1), _entry(ID_SECOND, TITLE_SECOND, wave=2, depends=[ID_FIRST])]
         pf.write_tasks(self.dir, entries)
         self.assertEqual(self._read(), OLD_STAGE_TASKS)
+
+    def test_init_stage_writes_the_graph_depends_header(self):
+        pf.init_stage(self.dir, "s", "goal", "flags")
+        self.assertIn("\nGraph: depends\n", self._read())
+
+    def test_write_tasks_old_form_adds_a_task_with_no_wave_and_keeps_the_graph(self):
+        self._stage(OLD_STAGE_TASKS)
+        added = {"id": ID_THIRD, "title": TITLE_THIRD, "owner": "", "review": "", "type": "", "depends": []}
+        pf.write_tasks(self.dir, [*pf.read_entries(self.dir), added])
+        expected = OLD_STAGE_TASKS.replace("\n## Graph\n", f"- {ID_THIRD} {TITLE_THIRD} - review: task\n\n## Graph\n", 1)
+        self.assertEqual(self._read(), expected)
+
+    def test_write_tasks_old_form_first_explicit_depends_keeps_every_other_engine_depends(self):
+        self._stage(
+            OLD_HEADER
+            + "## Tasks\n"
+            + f"- {ID_FIRST} {TITLE_FIRST} - review: wave W1\n- {ID_SECOND} {TITLE_SECOND} - review: wave W2\n"
+            + f"- {ID_THIRD} {TITLE_THIRD} - review: wave W3\n\n## Graph\nwave 1: {ID_FIRST} | wave 2: {ID_SECOND} | wave 3: {ID_THIRD}\n"
+        )
+        before = {e["id"]: e["depends"] for e in pf.read_entries(self.dir)}
+        ents = pf.read_entries(self.dir)
+        ents[2]["depends"] = [*ents[2]["depends"], ID_FIRST]
+        ents[2]["depends_written"] = [*ents[2]["depends_written"], ID_FIRST]
+        pf.write_tasks(self.dir, ents)
+        after = {e["id"]: e["depends"] for e in pf.read_entries(self.dir)}
+        self.assertEqual(after[ID_FIRST], before[ID_FIRST])
+        self.assertEqual(after[ID_SECOND], before[ID_SECOND])
+        self.assertEqual(set(after[ID_THIRD]), {ID_FIRST, ID_SECOND})
+        self.assertIn(f"- {ID_SECOND} {TITLE_SECOND} - review: wave W2 - depends: {ID_FIRST}\n", self._read())
 
 
 if __name__ == "__main__":

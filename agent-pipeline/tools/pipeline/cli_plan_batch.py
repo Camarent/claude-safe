@@ -107,7 +107,7 @@ def _check_dep(by, tid, dep):
         raise pf.PlanError(f"cycle: {dep} depends on {tid}")
 
 
-def add_depends(ents, e, tid, spec) -> list[dict]:
+def add_depends(ents, e, tid, spec) -> None:
     """edit-task --depends: add the named tasks to E's dependencies. Each must exist, not be the task itself and not depend on it (no cycle). A started task keeps running: the note of _depends_report says its next retry is held."""
     if e is None:
         raise pf.PlanError(f"{tid} is not in TASKS.md")
@@ -119,7 +119,6 @@ def add_depends(ents, e, tid, spec) -> list[dict]:
                 e["depends"] = [*e["depends"], dep]
             if "depends_written" in e:
                 e["depends_written"] = [*e["depends_written"], dep]
-    return plan_insert.regrade(ents)  # the Graph wave follows the new depends: the entries whose wave changed are returned
 
 
 def _depends_report(d, e, had_deps):
@@ -171,11 +170,7 @@ def _recompute(d, ents, e, tid, old, txt, given):
     return txt
 
 
-def after_depends(d, e, moved, had_deps, asked):
-    """After an edit-task: rewrite the Wave line of each entry in MOVED, the `Depends:` line of the edited task, and, when --depends was given, print the report."""
-    for x in moved:
-        plan_insert.set_wave(d, x)
-    if e:
-        plan_insert.set_depends(d, e)
+def after_depends(d, e, had_deps, asked):
+    """After an edit-task: when --depends was given, print the report of the edited task E."""
     if asked:
         print("\n".join(_depends_report(d, e, had_deps)))

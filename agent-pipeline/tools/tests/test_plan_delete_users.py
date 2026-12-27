@@ -27,7 +27,7 @@ class DeleteSplitTest(unittest.TestCase):
     def tasks(self, first_text, second_text):
         Path(self.d, f"{EARLY_TASK}.md").write_text(first_text, encoding="utf-8")
         Path(self.d, f"{BACKLOG_TASK}.md").write_text(second_text, encoding="utf-8")
-        ents = [{"id": EARLY_TASK, "wave": 1}, {"id": BACKLOG_TASK, "wave": 2}]
+        ents = [{"id": EARLY_TASK, "depends": []}, {"id": BACKLOG_TASK, "depends": [EARLY_TASK]}]
         return plan_delete_users.delete_split_problems(self.d, ents, self.repo)
 
     def test_wave1_deletes_script_wave2_deletes_its_test_errors(self):

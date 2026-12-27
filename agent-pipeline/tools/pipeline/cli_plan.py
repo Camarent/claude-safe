@@ -245,10 +245,9 @@ def _add_task(a):
     deps = _known_deps(a, ents)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
     e = {"id": tid, "title": a.title, "owner": a.model, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
-    for x in plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}):
-        plan_insert.set_wave(d, x)
+    plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents})
     a.affected = plan_derive.affected_value(a, paths)
-    write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir), new_form=plan_insert.new_form_of(d)))
+    write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
     pf.mark_ui(d, paths, project(a.dir))
     return 0
@@ -279,14 +278,15 @@ def cmd_edit_task(a) -> int:
     ents = pf.read_entries(d)
     e = next((x for x in ents if x["id"] == tid), None)
     had_deps = any(pf.written_depends(x) for x in ents)
-    moved = cli_plan_batch.add_depends(ents, e, tid, a.depends) if a.depends else []
+    if a.depends:
+        cli_plan_batch.add_depends(ents, e, tid, a.depends)
     if e and a.depends == "":  # --depends "" clears the dependencies of the task (TASKS.md and its Depends line)
         e["depends"] = []
         e["depends_written"] = []
     write_text(f, cli_plan_batch.apply_fields(d, ents, e, tid, zip(a.field, a.value, strict=False), read_text(f)))
     if e:
         pf.write_tasks(d, ents)
-    cli_plan_batch.after_depends(d, e, moved, had_deps, a.depends is not None)
+    cli_plan_batch.after_depends(d, e, had_deps, a.depends is not None)
     return 0
 
 

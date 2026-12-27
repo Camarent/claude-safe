@@ -73,16 +73,6 @@ def _rename_files(d, ren):
             write_text(f, TASK_REF.sub(lambda m: _ref_target(m, ren), read_text(f)))
 
 
-def set_depends(d, e):
-    """Keep the `Depends:` line of task-N.md equal to the TASKS.md bullet depends; the file is written only when the line changes."""
-    f = os.path.join(d, e["id"] + ".md")
-    if os.path.exists(f):
-        txt = read_text(f)
-        new = pf.set_depends_line(txt, pf.written_depends(e))
-        if new != txt:
-            write_text(f, new)
-
-
 def path_modes_of(paths) -> list[tuple[str, str]]:
     """-> the path modes of a task's derived Predicted paths (PATHS a list of path strings)."""
     return pf.path_modes(f"{pf.TASK_FIELDS['paths']}{', '.join(paths)}")
@@ -110,32 +100,12 @@ def _add_dep(e, dep):
         e["depends_written"] = [*e["depends_written"], dep]
 
 
-def set_wave(d, e):
-    """Rewrite the `Wave:` line of task-N.md to the entry's Graph wave (a new-form file has no such line: nothing changes)."""
-    f = os.path.join(d, e["id"] + ".md")
-    if os.path.exists(f):
-        write_text(f, re.sub(r"(?m)^Wave: W\d+", f"Wave: W{e['wave']}", read_text(f), count=1))
-
-
-def regrade(rows) -> list[dict]:
-    """-> the entries of ROWS whose Graph wave changed.
-
-    Every wave is set to its depth in the depends graph (one after its latest dependency).
-    Placement never reads a wave: this only keeps the Graph line and the old form's Wave lines in step with the depends.
-    """
-    waves = {e["id"]: e.get("wave") for e in rows}
-    depths = pf.depth_of(rows)
-    for e in rows:
-        e["wave"] = depths[e["id"]]
-    return [e for e in rows if e["wave"] != waves[e["id"]]]
-
-
-def link_new(ents, new, modes, old, before=None, started=()) -> list[dict]:
+def link_new(ents, new, modes, old, before=None, started=()) -> None:
     """Order NEW by its paths alone. Each other task that overlaps NEW (see overlaps) and has no depends path to it gets an edge: NEW depends on it.
 
     With BEFORE (task --before N) an unstarted task from N up gets an edge on NEW instead.
     Each edge is checked against the edges made before it, so no edge closes a cycle.
-    -> the entries whose Graph wave changed (regrade). ENTS holds the other tasks (their ids and depends already renamed),
+    ENTS holds the other tasks (their ids and depends already renamed),
     MODES the path modes of NEW, OLD = {id: path_modes} of the others.
     """
     by = {x["id"]: x for x in [*ents, new]}
@@ -146,7 +116,6 @@ def link_new(ents, new, modes, old, before=None, started=()) -> list[dict]:
             _add_dep(by[o], new["id"])
         else:
             _add_dep(new, o)
-    return regrade([*ents, new])
 
 
 def _validate(a, ents, target):
@@ -159,16 +128,20 @@ def _validate(a, ents, target):
 
 
 def _plan(a, d, ents, before, paths):
-    """-> (new entry, renumber map, the entries whose Graph wave changed).
+    """-> (new entry, renumber map).
 
     Changes ENTS in memory, raises on a bad request. Nothing is written. PATHS = the derived Predicted paths of the new task.
+    An old-form stage never renumbers: the new task takes the next free id. Its own depends start as the target's
+    (what the target waited for), so it runs before the target.
     """
     target, started = f"task-{before}", pf.started_tasks(d)
+    new_form = new_form_of(d)
     deps = _validate(a, ents, target)
-    ren = _renumber_map(ents, before, started)
+    ren = _renumber_map(ents, before, started) if new_form else {}
     new_id = target if ren else f"task-{max(int(e['id'][5:]) for e in ents) + 1}"
     old = {ren.get(e["id"], e["id"]): pf.task_path_modes(d, e["id"]) for e in ents}
     tgt = next(e for e in ents if e["id"] == target)
+    inherited = [] if new_form else list(tgt["depends"])
     for e in ents:
         e["depends"] = [ren.get(x, x) for x in e["depends"]]
         if "depends_written" in e:
@@ -182,9 +155,10 @@ def _plan(a, d, ents, before, paths):
         "owner": a.model,
         "review": a.model,
         "type": getattr(a, "type", "") or "",
-        "depends": [ren.get(x, x) for x in deps],
+        "depends": list(dict.fromkeys([*(ren.get(x, x) for x in deps), *inherited])),
     }
-    return new, ren, link_new(ents, new, path_modes_of(paths), old, before, started)
+    link_new(ents, new, path_modes_of(paths), old, before, started)
+    return new, ren
 
 
 def insert_task(a) -> tuple[int, list[str]]:
@@ -196,7 +170,7 @@ def insert_task(a) -> tuple[int, list[str]]:
         raise pf.PlanError("--before picks the id itself: leave out --id")
     ents = pf.read_entries(d)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
-    new, ren, regraded = _plan(a, d, ents, int(a.before), paths)
+    new, ren = _plan(a, d, ents, int(a.before), paths)
     a.affected = plan_derive.affected_value(a, paths)
     began = sorted((t for t in pf.started_tasks(pf.stage_dir(a)) if TASK_ID.fullmatch(t) and t != new["id"]), key=lambda t: int(t[5:]))
     if f"task-{a.before}" in began:
@@ -204,7 +178,7 @@ def insert_task(a) -> tuple[int, list[str]]:
             f"note: task-{a.before} has started, so the new task {new['id']} takes the next free id "
             f"and task-{a.before} does not wait for it; started before it: {', '.join(began)}"
         )
-    elif not ren:
+    elif not ren and any(int(t[5:]) > int(a.before) for t in began):
         print(
             f"note: a task from task-{a.before} up has started, so nothing is renumbered; "
             f"the new task is {new['id']} and task-{a.before} waits for it; started before it: {', '.join(began)}"
@@ -212,12 +186,8 @@ def insert_task(a) -> tuple[int, list[str]]:
     _rename_files(d, ren)
     write_text(
         os.path.join(d, new["id"] + ".md"),
-        plan_derive.render_task(new, a, paths, project(a.dir), new_form=new_form_of(d)),
+        plan_derive.render_task(new, a, paths, project(a.dir)),
     )
-    for e in regraded:
-        set_wave(d, e)
-    for e in ents:
-        set_depends(d, e)  # renumbering rewrote the ids in TASKS.md depends: the file lines follow
     pf.write_tasks(d, [*ents, new])
     pf.mark_ui(d, paths, project(a.dir))
     return plan_check_stage.check_stage(d)

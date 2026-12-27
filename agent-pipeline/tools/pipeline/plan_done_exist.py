@@ -3,6 +3,7 @@
 import os
 import re
 
+from . import plan_files as pf
 from .configuration import DB_ENV_FIELD, DB_ENV_WARN_PREFIX, DB_TEST_RE, DONE_MISSING_PREFIX, DONE_PATH_EXTS
 from .plan_files import paths_in, task_paths
 from .plan_rules_gates import transitive_deps
@@ -31,11 +32,11 @@ def _targets(text) -> set[str]:
 
 
 def _visible_ids(ents, tid) -> set[str]:
-    """-> the ids whose Predicted paths TID may name: every task of an earlier wave, and TID's depends (transitively)."""
-    me = next((e for e in ents if e["id"] == tid), None)
-    if me is None:
+    """-> the ids whose Predicted paths TID may name: every task of an earlier depth of the depends graph, and TID's depends (transitively)."""
+    depths = pf.depth_of(ents)
+    if tid not in depths:
         return set()
-    earlier = {e["id"] for e in ents if e["wave"] < me["wave"]}
+    earlier = {x for x in depths if depths[x] < depths[tid]}
     return earlier | transitive_deps(ents, tid)
 
 

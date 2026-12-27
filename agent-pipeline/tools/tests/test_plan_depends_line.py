@@ -60,8 +60,8 @@ class DependsLine(unittest.TestCase):
         self.task(1, "a/x.py")
         self.task(2, "b/y.py", depends="1")
         lines = (self.w / "task-2.md").read_text(encoding="utf-8").splitlines()
-        wave = next(i for i, ln in enumerate(lines) if ln.startswith("Wave: W"))
-        self.assertEqual(lines[wave + 1], f"Depends: {task_id(1)}")
+        ui = next(i for i, ln in enumerate(lines) if ln.startswith("UI: "))
+        self.assertEqual(lines[ui + 1], f"Depends: {task_id(1)}")
         self.assertEqual(self.file_deps(task_id(2)), [task_id(1)])
 
     def test_multiple_depends_are_comma_and_space_separated(self):
@@ -100,7 +100,7 @@ class DependsLine(unittest.TestCase):
         self.task(3, "c/z.py")
         path = self.w / "task-2.md"
         # decoy: a Depends line naming task-3, which is in the same wave and not a real dependency in TASKS.md
-        path.write_text(path.read_text(encoding="utf-8").replace("Wave: W1\n", "Wave: W1\nDepends: task-3\n", 1), encoding="utf-8")
+        path.write_text(path.read_text(encoding="utf-8").replace("UI: no\n", "UI: no\nDepends: task-3\n", 1), encoding="utf-8")
         self.assertIn(f"Depends: {task_id(3)}\n", path.read_text(encoding="utf-8"))
         ents = plan_files.read_entries(str(self.w))
         e2 = next(e for e in ents if e["id"] == task_id(2))
