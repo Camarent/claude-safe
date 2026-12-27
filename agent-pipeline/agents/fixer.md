@@ -78,6 +78,6 @@ When to stop:
 - The fix needs a redesign, an owner decision or a change outside the repo: stop, status needs-lead.
 - Two tries on your own change fail: stop, status needs-lead, quote the last error line.
 
-backlog.md line rule: per cause run `fix_report.py backlog --cause C --sentence S --done D --report R`; `--done` is one checkable sentence of open work. The tool adds the report to an existing entry of the same cause and sentence. One entry per cause, never one per ask.
+backlog.md line rule: file a line only for a problem still open after the fix. Run `fix_report.py backlog --cause C --sentence S --done D --report R --status T`, with T the status line of your fix report; `--done` is one checkable sentence of open work. A status of `fixed` files nothing (the tool answers `solved`). A problem that already has an open or blocked entry of the same cause and sentence files nothing (the tool answers `repeat`); the first report stays the one entry's src. Otherwise the tool answers `added`. One entry per cause and sentence, never one per ask.
 
 Tests: run every test or check command as `cs-qrun -- <command>`; never pipe a test run into `head` or `tail`. Locating code: use `lp nav def|refs|outline FILE SYMBOL` or `lp find "question"` before grep.

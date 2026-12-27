@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fix report tool for the auto-fixer agent.
 
-fix_report.py backlog --cause C --sentence S --done D --report R [--backlog PATH]  -> file or extend the backlog entry of the cause
+fix_report.py backlog --cause C --sentence S --done D --report R --status T [--backlog PATH] -> file one open problem (nothing when fixed or repeated)
 fix_report.py check PATH                                                       -> JSON of a fix report header; exit 1 when invalid
 """
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pipeline.backlog_file import BacklogStore, backlog_store
-from pipeline.configuration import FIX_CAUSES
+from pipeline.configuration import FIX_CAUSES, FIX_STATUSES
 from pipeline.fixer_report import add_backlog_line, parse_header
 
 
@@ -25,11 +25,11 @@ def _store(backlog: str | None) -> BacklogStore:
 
 def _cmd_backlog(args: argparse.Namespace) -> int:
     try:
-        added = add_backlog_line(_store(args.backlog), args.cause, args.sentence, args.done, args.report)
+        outcome = add_backlog_line(_store(args.backlog), args.cause, args.sentence, args.done, args.report, args.status)
     except ValueError as err:
         print(err, file=sys.stderr)
         return 1
-    print("added" if added else "extended")
+    print(outcome)
     return 0
 
 
@@ -61,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     backlog.add_argument("--sentence", required=True, help="one sentence of the cause")
     backlog.add_argument("--done", required=True, help="one checkable sentence of the open work")
     backlog.add_argument("--report", required=True, help="path of the fix report")
+    backlog.add_argument("--status", required=True, choices=FIX_STATUSES, help="the status line of the fix report; fixed files nothing")
     backlog.add_argument("--backlog", help="the backlog notes file; default the notes file of the main checkout")
     check = sub.add_parser("check", help="validate a fix report header")
     check.add_argument("path")
