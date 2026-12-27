@@ -46,6 +46,7 @@ from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps_history import history
 from .steps_phase import last_verdict, step
+from .task_text import is_audit_fix
 from .util import append_event, paths, read_text, work_path, write_text
 
 
@@ -72,10 +73,9 @@ FIX_CITE_NOTE = (
 
 
 def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
-    """Architect step that turns a failed check into fix tasks: appended to TASKS.md with a later `wave K:` line,
-    then run by the normal waves (dev -> reviewer -> merger)."""
+    """Architect step that turns a failed check into fix tasks: appended to TASKS.md with a `Depends:` line per task file,
+    then run by the normal dispatch (dev -> reviewer -> merger)."""
     S = a.stage
-    last_wave = max(t["wave"] for t in tasks)
     stage_dir = os.path.join(a.dir, WORK_DIR, S)
     req = read_text(os.path.join(stage_dir, REQUEST_FILE))
     digest = f" Digest of the request and the plan context (1 KB): {brief_digest(req, read_text(os.path.join(stage_dir, PLAN_CONTEXT_FILE)))}" if req else ""
@@ -85,8 +85,8 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
         None,
         f"Stage {S}: {what} Reports: {', '.join(reports)}. Split what is wrong into fix tasks exactly as you plan a stage: append the entries "
         f"to .work/{S}/TASKS.md in the format it already uses (task numbers after the last existing one, "
-        f"the driver chooses models, every task starts on Haiku), write the task-N.md files, and add ONE line "
-        f"`wave {last_wave + 1}: task-a, task-b` (parallel only when they share no paths). Do not touch existing rows. Skip nits. "
+        f"the driver chooses models, every task starts on Haiku), write the task-N.md files, and give each fix task file a "
+        f"`Depends:` line naming the task ids it needs (`Depends: none` when it is independent). Do not touch existing rows. Skip nits. "
         f"Every fix task file gets the header line `Audit-fix: yes` (the arch audit then never counts it as the stage's e2e task). "
         f"If the report shows the tool or environment failed (browser did not start, server unreachable, toolchain missing) "
         f"and not a defect in the change, plan nothing and reply BLOCKED."
@@ -195,7 +195,7 @@ def _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md):
                 f"--base {audit_base(a, cfg)} --out .work/{S}/audits/orphans.md",
                 {DONE},
                 None,
-                "after the last wave: new source files that nothing imports, by script (a finding never blocks)",
+                "after the last task: new source files that nothing imports, by script (a finding never blocks)",
             )
         ]
     if has_audit_md:  # no model: the audit tools run once, the auditors read the compact result
@@ -267,8 +267,8 @@ def _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad, rnd=1
     prev = "" if rnd == 1 else f"-{rnd}"  # suffix of the audit reports that asked for these fixes
     suffix = f"-{rnd + 1}"  # suffix of the re-audit that follows
     reports = ", ".join(f".work/{S}/audits/{k}{prev}.md" for k, _ in bad)
-    # The fixes are planned like any other work: architect adds tasks and a later `wave K:` line to TASKS.md; decide() then runs them
-    # through the normal waves (dev -> reviewer -> merger) before it gets here again, and only the audits that asked run a second time.
+    # The fixes are planned like any other work: architect adds tasks with their `Depends:` lines to TASKS.md; decide() then runs them
+    # through the normal dispatch (dev -> reviewer -> merger) before it gets here again, and only the audits that asked run a second time.
     yield [
         fix_step(
             a,
@@ -415,10 +415,13 @@ def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
         yield esc
 
 
-def _small_fix(tasks, flags) -> bool:
-    """True when the fix wave (the highest wave) has no Sonnet owner or reviewer and the effort is not high: small, mechanical fixes get a Haiku re-check."""
-    top = [t for t in tasks if t["wave"] == max(t["wave"] for t in tasks)]  # the fix wave when this is a re-audit
-    return not any(t["owner_sonnet"] or t["review_sonnet"] for t in top) and flags["effort"] != "high"
+def _small_fix(a, tasks, flags) -> bool:
+    """True when the fix tasks (header `Audit-fix: yes`, else all tasks) have no Sonnet owner or reviewer and effort is not high.
+
+    Small, mechanical fixes get a Haiku re-check."""
+    stage_dir = os.path.join(a.dir, WORK_DIR, a.stage)
+    fixes = [t for t in tasks if is_audit_fix(read_text(os.path.join(stage_dir, t["id"] + ".md")))] or tasks
+    return not any(t["owner_sonnet"] or t["review_sonnet"] for t in fixes) and flags["effort"] != "high"
 
 
 def _fix_rounds(a, tasks) -> int:
@@ -456,7 +459,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     first = _first_audits(a, cfg, audit_dir, has_ux, combined)
     kinds = [*first, ("audit-arch", "arch-auditor")]
     flags = {**flags, SEC_RUNS_FLAG: sec_runs(first)}  # read by _audit_step: the nits items of audit-sec
-    small = not combined and _small_fix(tasks, flags)  # the combined audit is never lowered to Haiku
+    small = not combined and _small_fix(a, tasks, flags)  # the combined audit is never lowered to Haiku
 
     has_audit_md = "```audit-tools" in audit_md
 

@@ -84,6 +84,35 @@ class SmallBatchTest(unittest.TestCase):
         self.assertEqual(len(audit_batch.counted_tasks(self.a, tasks)), 4)
         self.assertEqual([s["id"] for s in self.audit_steps(tasks)], ["audit-arch"])
 
+    def write_fix_task(self, tid):
+        with open(os.path.join(self.sd, tid + ".md"), "w", encoding="utf-8") as f:
+            f.write(f"# {tid}\nAudit-fix: yes\nTest: x\n")
+
+    def test_small_fix_judges_only_the_audit_fix_tasks(self):
+        tasks = self.make_tasks(2)
+        self.write_fix_task("t0")
+        tasks[1]["owner_sonnet"] = True  # a Sonnet owner on a task that is not an audit fix
+        self.assertTrue(audit_phases._small_fix(self.a, tasks, FLAGS))
+        tasks[0]["owner_sonnet"] = True  # a Sonnet owner on the audit fix
+        self.assertFalse(audit_phases._small_fix(self.a, tasks, FLAGS))
+
+    def test_small_fix_judges_all_tasks_when_none_is_an_audit_fix(self):
+        tasks = self.make_tasks(2)
+        self.assertTrue(audit_phases._small_fix(self.a, tasks, FLAGS))
+        tasks[1]["review_sonnet"] = True
+        self.assertFalse(audit_phases._small_fix(self.a, tasks, FLAGS))
+
+    def test_small_fix_gives_the_same_answer_on_old_and_new_form_stages(self):
+        self.write_fix_task("t0")
+        self.write_task("t1")
+        old_form = [
+            {"id": "t0", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "t1", "wave": 2, "owner_sonnet": True, "review_sonnet": False},
+        ]
+        new_form = [{k: v for k, v in t.items() if k != "wave"} for t in old_form]
+        self.assertEqual(audit_phases._small_fix(self.a, old_form, FLAGS), audit_phases._small_fix(self.a, new_form, FLAGS))
+        self.assertTrue(audit_phases._small_fix(self.a, new_form, FLAGS))
+
     def test_combined_audit_is_not_lowered_to_haiku_after_small_fixes(self):
         tasks = self.make_tasks(3)
         evs = [rep("audit-arch", FIXES)]
