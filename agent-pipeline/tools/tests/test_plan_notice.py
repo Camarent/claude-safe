@@ -15,7 +15,19 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_run_lock, run_notice
-from pipeline.configuration import BACKLOG_LOOP_KEY, BACKLOG_LOOP_SENDER_KEY, BLOCKED_FILE, ENV_BACKLOG_BATCH, EXIT_BLOCKED, EXIT_LIMIT, EXIT_OK, GAPS_FILE
+from pipeline.configuration import (
+    BACKLOG_LOOP_KEY,
+    BACKLOG_LOOP_SENDER_KEY,
+    BLOCKED_FILE,
+    ENV_BACKLOG_BATCH,
+    EXIT_BLOCKED,
+    EXIT_LIMIT,
+    EXIT_OK,
+    GAPS_FILE,
+    PHASES_DIR,
+    PLAN_FILE,
+)
+from pipeline.entry import PHASES_SEP
 
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)  # the start of every fake plan run
 T1 = T0 + timedelta(seconds=90)  # the end of every fake plan run
@@ -183,6 +195,41 @@ class PlanNoticeTest(unittest.TestCase):
         with self.assertLogs("pipeline.run_notice", level="ERROR"):
             code = run_notice.planner_run(self.call(), self.plan_run(EXIT_BLOCKED), lambda _w: self.sender, self.clock, cost_of=broken)
         self.assertEqual(code, EXIT_BLOCKED)
+
+    def write_phases(self, *rows: tuple[str, int]) -> None:
+        """Write the Plan.md of feature F with one phase row per (folder name, task estimate)."""
+        head = "| phase | goal | done_when | depends | paths | status | tasks |\n|---|---|---|---|---|---|---|\n"
+        Path(self.work, "F").mkdir(parents=True)
+        Path(self.work, "F", PLAN_FILE).write_text(head + "".join(f"| {name} | g | d |  | p | planned | {count} |\n" for name, count in rows), encoding="utf-8")
+
+    def test_planned_phases_list_one_line_each_and_mark_unplanned_as_estimated(self):
+        self.write_phases(("01-first", 2), ("02-second", 3))
+        _task(self.work / "F" / PHASES_DIR / "01-first", "task-1", "first phase task")
+        _task(self.work / "F" / PHASES_DIR / "01-first", "task-2", "second phase task")
+        self.assertEqual(self.drive(self.call(), run=self.plan_run(EXIT_OK)), EXIT_OK)
+        text = self.sender.texts[0]
+        self.assertIn("01-first: 2 tasks.", text)
+        self.assertIn("02-second: 3 tasks (estimated).", text)
+        self.assertNotIn("Phase ", text)
+        self.assertIn("Tasks: 5", text)
+
+    def test_phase_run_names_its_position_as_phase_n_of_m(self):
+        self.write_phases(("01-first", 2), ("02-second", 1))
+        _task(self.work / "F" / PHASES_DIR / "02-second", "task-1", "second phase task")
+        args = ["run", "--feature", f"F{PHASES_SEP}02-second", "--dir", self.project]
+        self.assertEqual(self.drive(args, run=self.plan_run(EXIT_OK)), EXIT_OK)
+        text = self.sender.texts[0]
+        self.assertIn("Phase 2/2: 02-second.", text)
+        self.assertIn("01-first: 2 tasks (estimated).", text)
+        self.assertIn("02-second: 1 tasks.", text)
+
+    def test_plan_without_phases_keeps_the_task_count_only(self):
+        _task(self.work / "F", "task-1", "first feature task")
+        self.assertEqual(self.drive(self.call(), run=self.plan_run(EXIT_OK)), EXIT_OK)
+        text = self.sender.texts[0]
+        self.assertIn("Tasks: 1", text)
+        self.assertNotIn("tasks", text.replace("Tasks", ""))
+        self.assertNotIn("Phase ", text)
 
 
 class PlanEntryNoticeTest(unittest.TestCase):

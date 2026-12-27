@@ -51,6 +51,9 @@ EXIT_LINE = "exit code {code}"  # the first summary line of a blocked end: the e
 PLANNED_RESULT = "planned"  # the result word of a plan end message when the plan is written (exit 0, or EXIT_LIMIT with gaps)
 PLAN_FAILED_RESULT = "plan failed"  # the result word of a plan end message for any other exit
 TASKS_LINE = "Tasks: {count}"  # the summary line of a planned plan: its task count
+PHASE_LINE = "{name}: {count} tasks"  # the summary line of a planned phase: its folder name and its task count
+PHASE_ESTIMATE_LINE = "{name}: {count} tasks (estimated)"  # the summary line of a phase not planned yet: the architect's estimate
+PHASE_POSITION_LINE = "Phase {index}/{total}: {name}"  # the summary line of a phase run: which phase of the feature it is
 GAPS_LINE = "Gaps: {count}"  # the summary line of a plan that ends with gaps left: the gap count of GAPS_FILE
 GAPS_HEADER = "GAPS:"  # the first line of GAPS_FILE; it is no gap
 
@@ -316,14 +319,38 @@ def _gap_count(folder: str) -> int:
     return len([line for line in lines if line and line != GAPS_HEADER])
 
 
+def _phase_lines(work_dir: str, name: str) -> tuple[str, ...]:
+    """-> the summary lines of the phases of the feature of NAME.
+
+    One line per phase with its task count (estimated when the phase has no task file yet); for a phase run a first
+    line with its position N/M. () for a feature without phases.
+    """
+    feature, _, phase_name = name.partition(entry.PHASES_SEP)
+    phases = pf.read_phases(Run(dir=work_dir, feature=feature))
+    if not phases:
+        return ()
+    root = _folder_of(work_dir, feature)
+    lines: list[str] = []
+    for phase in phases:
+        task_ids = task_text.task_ids(os.path.join(root, PHASES_DIR, phase["dir"]))
+        if task_ids:
+            lines.append(PHASE_LINE.format(name=phase["dir"], count=len(task_ids)))
+        else:
+            lines.append(PHASE_ESTIMATE_LINE.format(name=phase["dir"], count=phase["tasks"]))
+    dirs = [phase["dir"] for phase in phases]
+    if phase_name in dirs:
+        lines.insert(0, PHASE_POSITION_LINE.format(index=dirs.index(phase_name) + 1, total=len(dirs), name=phase_name))
+    return tuple(lines)
+
+
 def _plan_end_text(work_dir: str, name: str, start: datetime, start_cost: float, now: Clock, cost_of: CostOf, code: int) -> str:
-    """-> the end message of the plan NAME: planned with its task count (and its gap count when EXIT_LIMIT), else plan failed with the first line of the newest block file since the start, or the exit code when there is none."""
+    """-> the end message of the plan NAME: planned with its phase lines and task count (and its gap count when EXIT_LIMIT), else plan failed with the first line of the newest block file since the start, or the exit code when there is none."""
     seconds = (now() - start).total_seconds()
     cost = cost_of(Path(work_dir)) - start_cost
     folder = _folder_of(work_dir, name)
     if code in (EXIT_OK, EXIT_LIMIT):
         titles, estimate = _task_folders_titles(work_dir, name)
-        summary: tuple[str, ...] = (TASKS_LINE.format(count=len(titles) + estimate),)
+        summary: tuple[str, ...] = (*_phase_lines(work_dir, name), TASKS_LINE.format(count=len(titles) + estimate))
         if code == EXIT_LIMIT:
             summary = (*summary, GAPS_LINE.format(count=_gap_count(folder)))
         result = PLANNED_RESULT
