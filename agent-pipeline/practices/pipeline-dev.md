@@ -145,7 +145,7 @@ Moves, renames, rewrites: a script with a dry run first, `--apply` to execute; t
 - `wt.py remove` refuses a branch whose hand-made commit was squashed (`differs in X`): run `wt.py mark-merged` first. Hand merges use `wt.py merge` / `merge_wave.py`.
 - A task that writes `.git/info/exclude` cannot be a dev job in a job worktree: plan it as a lead/script step.
 - Tests must pass `dir=` to the code under test so a project `pipeline.json` in the cwd cannot leak in.
-- Soft scope: failures caused by the dev's own change in any file are the dev's to fix and are reported under `Extra files:`. Watch the conflict rate per wave; many conflicts mean the task split is wrong.
+- Soft scope: failures caused by the dev's own change in any file are the dev's to fix and are reported under `Extra files:`. Watch the conflict rate per merge batch; many conflicts mean the task split is wrong.
 - Lead does the merge to `master` (stage-branch squash, PR squash-merge without asking); the `vX.Y.Z` tag needs no confirm. Push is possible via `gh`.
 - Never wait with `until [ -z "$(pgrep -f X)" ]`: pgrep -f matches the waiting shell. Wait on a file or ls-remote result with an until-loop that sleeps between checks (`until <test>; do sleep <seconds>; done`), or end the turn and take the backgrounded command's own notification.
 - Retro carry-over: architect verifies every CLI, path and count in a plan with a scout; bulk-data briefs state a text pre-filter, never "all rows"; watcher scripts never pgrep/pkill the driver; the lead delegates debugging to dev/ops/scout; briefs name the interpreter/env and whether `-I` is allowed.

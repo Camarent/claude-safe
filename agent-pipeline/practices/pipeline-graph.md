@@ -20,18 +20,18 @@ cs-plan run
 ```
 
 ## 2. One stage: `cs-wave run S`
-`orch.py` walks this list and decides the next step from the event log (`orch.jsonl`); it makes no model call. Steps in `[ ]` exist only with the flag or config named.
+`orch.py` walks this list and decides the next step from the event log (`orch.jsonl`); it makes no model call. Steps in `[ ]` exist only with the flag or config named. Slots: the slot loop (`run_slots`) starts the ready dispatches in a step pool; a finished step frees its slot at once; the pool width is capped by `max_parallel_tasks` (default `MAX_PARALLEL_TASKS_DEFAULT`, 6).
 
 ```
-for each wave of the task graph (waves run in order, tasks inside a wave in parallel):
+for each task whose `depends` are merged (tasks with no open depends run in parallel):
    per task          (level 4)
-   merge-w<N>: script `merge_wave.py` in worktree mode (agent `merger`, haiku, only in in-place mode)   squash-merge the wave's branches into the stage branch `stage/<feature>`, run gates and `each`
-   [pr-push-w<N> (script)    push the stage branch after each wave merge, only with an open PR]
-        `- on FAIL: merge-fix-w<N> (agent `merger`, sonnet, CONFLICT-RESOLVE MODE) fixes once, merge-w<N>-2 runs again, then the lead is asked
-        `- no dispatch when `orch.py skip --step merge-w<N>` closed it (for good: no late batch either) or, before any merge ran, every job branch is already in the work branch
-   [index-w<N> (script)      refresh the code index, only with flag `index`]
+   merge-b<k>: script `merge_wave.py` in worktree mode (agent `merger`, haiku, only in in-place mode)   squash-merge the batch's branches into the stage branch `stage/<feature>`, run gates and `each`
+   [pr-push-b<k> (script)    push the stage branch after each batch merge, only with an open PR]
+        `- on FAIL: merge-fix-b<k> (agent `merger`, sonnet, CONFLICT-RESOLVE MODE) fixes once, merge-b<k>-2 runs again, then the lead is asked
+        `- no dispatch when `orch.py skip --step merge-b<k>` closed it (for good: no late batch either) or, before any merge ran, every job branch is already in the work branch
+   [index-b<k> (script)      refresh the code index, only with flag `index`]
         BLOCKED "done task(s) ... still have an unmerged worktree branch" (graph `_unmerged_done`): a done task whose job branch has commits ahead of the stage branch, or uncommitted work, asks the lead. A done task with no commits ahead and nothing uncommitted (e.g. a retried scout that wrote only files outside git) has its job worktree and branch removed by the driver and does not block.
-before the first wave (feature level): deps-sweep (merge green Dependabot PRs); the draft PR opens at the first `pr-push-w<N>` (no `pr-open` step any more)
+before the first task starts (feature level): deps-sweep (merge green Dependabot PRs); the draft PR opens at the first `pr-push-b<k>` (no `pr-open` step any more)
 final phases, in this order:
    final-test        script `final_check.py` when `gates` are set, else tester (agent: haiku); red result on a stage head that moved since the run -> one automatic final-test-rerun; still red -> one bounded fix round -> final-test-2
    [final-webtest    web-tester (agent: sonnet, one step per batch of 4 UI tasks), flag `ui`; fix round + re-check of FAIL/UNVERIFIED batches; fix tasks checked in their own batch]
@@ -68,7 +68,7 @@ the `NN-finish` phase ends with the master-merge pause of level 2
 ```
 Dry run: `cs-wave run F --dry-run` prints the phases only; planning and the run are not started.
 
-## 4. One task (inside a wave)
+## 4. One task (in the depends graph)
 Model ladder and limits: `orch-pipeline.md` "Rounds and fix routes".
 ```
 dev (haiku)  --DONE-->  [prereview (script, Strata, config `prereview`): FAIL goes back to dev] --> reviewer (haiku)

@@ -14,7 +14,10 @@ Plan rules the architect acts on live in `agents/architect.md`. Entry route: ORC
 - In-place mode: merge agents tick only their own task line in TASKS.md; the merger's reply is its report.
 
 ## Changing a plan while it runs
-Do not widen a task by hand when it needs other work first. Insert a task ahead of it: `cs-plan task --stage S --before N ...` (details in ORCHESTRATOR.md "Graph, not queue"). Done or in-flight tasks keep their ids and waves; the new task gets the next free id and task-N waits for it by a `depends` edge. Keep the new task small: `cs-plan check` runs on the result.
+Do not widen a task by hand when it needs other work first. Insert a task ahead of it: `cs-plan task --stage S --before N ...` (details in ORCHESTRATOR.md "Graph, not queue"). Done or in-flight tasks keep their ids and `Depends:` lists; the new task gets the next free id and task-N waits for it by a `depends` edge. Keep the new task small: `cs-plan check` runs on the result.
+
+## Plan form: depends graph only
+A new plan's TASKS.md has the header `Graph: depends`, and each task names its `Depends:` list; no task has a wave. The driver starts a task once the tasks it depends on are merged. Merge batches are keyed `b<k>` (step `merge-b<k>`). Old plans and logs are old-form: they hold task waves and merge steps by wave. `graph_legacy` reads them, so an old plan still checks and runs. An older driver cannot read a log with `b<k>` ids: run a stage with a driver of the same version or later.
 
 ## Risk and audit effort (defines "risky"; read by planners, used by `orch.py` flags)
 The planner writes one `flags:` line in TASKS.md (`ui docs no-merge no-test no-audit no-publish audit-low audit-high`) from the whole stage, not per task:
@@ -60,11 +63,11 @@ A plan that adds a screen or UI flow follows this template in order. Each step i
 Phase gate: a UI phase that has no owner step or real-data run is not done. Its gate reason reads exactly: `gate: owner step or real-data run`.
 
 ## Data sizing and sharing (`cs-plan check`)
-- Row-level sharing: in `Predicted paths:` a line-based data file (.jsonl, .tsv, .csv, .ndjson) may carry `(rows)` (the task edits only the rows or id ranges its text names) or `(mass)` (most or all rows change). Two tasks share a wave on a file only if it is line-based and both say `(rows)`. `(mass)` and unannotated entries never share: make one depend on the other.
-- Task sizing: a hand edit over many rows is split into id-range tasks of about 60 rows each, one wave, each `(rows)`. `size:` warning (never fails) when a non-script, non-report task names 100+ rows, items, cards, prompts, answers, findings, sentences, ids, entries or questions.
+- Row-level sharing: in `Predicted paths:` a line-based data file (.jsonl, .tsv, .csv, .ndjson) may carry `(rows)` (the task edits only the rows or id ranges its text names) or `(mass)` (most or all rows change). Two tasks may run in parallel on a file only if it is line-based and both say `(rows)`. `(mass)` and unannotated entries never share: make one depend on the other.
+- Task sizing: a hand edit over many rows is split into id-range tasks of about 60 rows each, none depending on another, each `(rows)`. `size:` warning (never fails) when a non-script, non-report task names 100+ rows, items, cards, prompts, answers, findings, sentences, ids, entries or questions.
 - Prevent big shared data files: when a plan creates or restructures data, prefer several small files (per topic, unit or id range) over one growing file, where the loader reads a directory or glob. Do not impose it when the loader needs one file or the file is generated.
 - Registry files (ids, lock, registry, edited, list names): each task adds only its own fragment file (`tests/<registry>/<task-id>.js|json`), which the registry's glob reads.
-- Per-wave sharing: the `shared:` warning covers registry and data files too and never fails; see `orch-pipeline.md`.
+- Shared-path sharing: the `shared:` warning covers registry and data files too and never fails; see `orch-pipeline.md`.
 - Affected tests: a path in `Affected tests:` must be a repo file, a bare name found under the repo, or a Predicted path of the task (`check_affected_missing`, `plan_check_task.py`). `cs-plan task --affected` adds its entries to the importer tests the tool computes; `cs-plan edit-task --affected` replaces the whole list.
 
 ## Levels and repair (`cs-plan check`)
@@ -77,7 +80,7 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - `regex-anchor:` a Test or Done grep with a regex, no `-F`, over a folder, a glob or several files, has no anchor (`^`, `\b`, `\<`, `\>`, or a full `path:line`), so a substring hit in any doc line passes. Fix: anchor it, use `grep -F`, or name one file.
 - `publish-recipe:` a `PUBLISH:` line names a URL with no `publish` recipe in pipeline.json. Fix: add the recipe entry, or drop the line.
 - `testrunner:` a bare `pytest` Test line does not import with python3. Fix: use the project's working form (`uv run --with pytest python -m pytest ...`) or name the test command.
-- `openapi-pin:` a task adds an API route, and the OpenAPI pin test runs before the regeneration in an earlier wave. Fix: add a script step after each route task, or deselect the pin in the Test line.
+- `openapi-pin:` a task adds an API route, and the OpenAPI pin test runs before the regeneration task. Fix: add a script step after each route task, or deselect the pin in the Test line.
 - `mode-644:` (error) a Predicted script is tracked as 100644 and starts with `#!`, and its task file has no Mode line for it. Fix: add the Mode line the message prints (`--mode "<path> 644"`), or drop the shebang.
 - `const-drift:` (error) a Done line sets an UPPER_NAME to a new string, a module-level assignment of that name in a Predicted file of the task gives a different string, and no line of the task quotes the old value. Fix: quote the existing value in the task, or use it.
 - `reply-stubs:` (warning, never fails the check) a Goal or Done names a reply format change and quotes a reply marker (a backticked token ending in `:`) that a tracked test file holds, and the task neither predicts that file nor lists it in `Affected tests:`. Fix: predict the test file or list it in `Affected tests:`, so the task updates the stub it would leave red.
@@ -95,12 +98,11 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - A derived test list in a bare copy states its exclusion rule or a named exclusion constant.
 - A new suite-wide trap: run the old tests against it before the final run.
 
-## Hub files and wave placement (`cs-plan check`)
+## Hub files and dependency placement (`cs-plan check`)
 - Hub file: a file many tasks import or register into (package export file, shared test helper, registry list). Tasks that share only a hub file are not chained by `depends`: they run in parallel. One final task makes the hub edit and depends on all of them.
 - hub-chain: a chain of 3 or more tasks linked by `depends`, each pair sharing only one hub file path; `cs-plan check` warns and names the tasks and that path. Fix: drop the chain edges and add the hub edit to the final task.
-- A part-one, part-two, part-three series over distinct files has no `depends` between the parts. Each part is its own task in the earliest wave its `depends` allow.
-- late-wave: a task whose wave is later than the earliest wave its `depends` allow. `cs-plan check` fails and names that earliest wave. Fix: move the task to that wave.
-- Wave by real dependency: a task's wave is 1 plus the largest wave among its `depends` and among earlier tasks whose Predicted paths overlap it. Never choose a wave by layer (tests, docs, wiring) or by habit. Independent tasks share wave 1. A `parallel:` summary count above its threshold is a gap to fix by re-waving or splitting. The plan sets no wave cap: width is capped at runtime by `max_parallel_tasks` (`MAX_PARALLEL_TASKS_KEY`), so re-waving keeps wave width within that setting and the gate-slots cap, so merge conflicts and test load do not grow.
+- A part-one, part-two, part-three series over distinct files has no `depends` between the parts. Each part is its own task, free to start as soon as its `depends` are merged.
+- Depends by real dependency: a task depends on each earlier task whose Predicted paths overlap it, and on each task its work needs. Never add or drop a `depends` edge by layer (tests, docs, wiring) or by habit. Independent tasks have no `depends` between them and run in parallel. A `parallel:` summary count above its threshold is a gap to fix by splitting the work or adding the missing edges. The plan sets no width cap: parallel starts are capped at runtime by `max_parallel_tasks` (`MAX_PARALLEL_TASKS_KEY`), so the task count does not change merge conflicts or test load per start.
 - ignored-done: a Done clause that needs a change to a git-ignored path is not planned. Name a tracked file for the change, or an `ops-N` step for the lead to run.
 
 ## Acceptance checklist
@@ -117,7 +119,7 @@ The stage PR title type is `fix` unless the brief names `release: minor` or `rel
 ## Carried from earlier phases
 A phase after the first starts from what the earlier phases left, not from the goal alone. Its TASKS.md has a `## Carried from earlier phases` section: each item carried from the earlier reports (FAIL, DEVIATION, DOCS-STALE lines), audits (FIXES still open) and earlier tasks is either a task of this phase or a `- not needed: reason` line. A DEVIATION (a file changed outside its predicted paths) is either owned by a task here or named as accepted. `cs-plan check` fails a later phase without the section, or with a bullet that is neither.
 
-- Guard before data fix: a task that adds a validator warning or error (strict gate) must not merge before the task that fixes existing data. Put the data fix in the same task or an earlier wave, else merge-wN goes red.
+- Guard before data fix: a task that adds a validator warning or error (strict gate) must not merge before the task that fixes existing data. Put the data fix in the same task or in a task it depends on, else its merge batch goes red.
 - Snapshot and "unchanged" specs: before writing "snapshot unchanged" or "queues identical", check the test fixtures for the setting the stage changes. If a fixture sets it, write "regenerate snapshot; every changed line must be the intended one".
 - Content-change tasks (re-home, drop, rename ids): Done names the project's whole content test suite (command in TEAM.md or pipeline.json gates) and says to update each older test whose count or id assumption the change breaks. Why: a task that passes only its own tests goes red at the merge gate.
 - Tasks that edit old content lines (tags, text, ids) name the project's invariant tests and any exemption helper in Done (the project lists them in TEAM.md). Why: the helper is part of the task.
