@@ -33,6 +33,7 @@ from pipeline.configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
+from pipeline.configuration.blocked_notice import BACKLOG_OPEN_NOTE
 from tests.backlog_test_fakes import (
     BATCH,
     FakeGit,
@@ -46,6 +47,23 @@ from tests.backlog_test_fakes import (
     _store,
     _write_numbers,
 )
+
+DIVERGED = "release branch diverged"
+
+
+class _FlakyGit(FakeGit):
+    """A checkout whose release update fails for the first `failures` finishes, then succeeds."""
+
+    def __init__(self, failures: int):
+        super().__init__()
+        self.failures = failures
+
+    def update_release(self) -> str:
+        self.updates += 1
+        if self.failures > 0:
+            self.failures -= 1
+            return DIVERGED
+        return ""
 
 
 class BacklogWakeTest(unittest.TestCase):
@@ -115,6 +133,43 @@ class BacklogWakeTest(unittest.TestCase):
         self.assertEqual(len(ports.sent), 2)
         self.assertIn("started", ports.sent[0])
         self.assertIn("Landed", ports.sent[1])
+
+    def test_failed_sync_of_a_landed_batch_sends_one_open_notice_then_stays_silent(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "first bug")
+        ports = FakePorts(on_driver=lambda cwd: _land(repo))
+        git = _FlakyGit(failures=2)
+
+        wake(repo, ports.as_ports(), _settings(git))
+        self.assertEqual(len(ports.sent), 2)
+        notice = ports.sent[1]
+        self.assertIn(_batch_dir(repo).name, notice)
+        self.assertIn(f"Reason: sync failed: update: {DIVERGED}", notice)
+        self.assertIn("Decision needed: ", notice)
+        batch = LoopState(repo).load_batch()
+        self.assertEqual((batch and batch.phase, batch and batch.note), (BACKLOG_PHASE_LANDED, BACKLOG_OPEN_NOTE))
+
+        wake(repo, ports.as_ports(), _settings(git))
+
+        self.assertEqual(len(ports.sent), 2)
+        batch = LoopState(repo).load_batch()
+        self.assertEqual(batch and batch.phase, BACKLOG_PHASE_LANDED)
+
+    def test_good_sync_after_an_open_notice_ends_the_batch_with_its_end_message(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        entry_id = _add(store, "first bug")
+        ports = FakePorts(on_driver=lambda cwd: _land(repo))
+        git = _FlakyGit(failures=1)
+
+        wake(repo, ports.as_ports(), _settings(git))
+        wake(repo, ports.as_ports(), _settings(git))
+
+        self.assertEqual(len(ports.sent), 3)
+        self.assertIn("Landed", ports.sent[2])
+        self.assertIsNone(LoopState(repo).load_batch())
+        history = LoopState(repo).read_history()
+        self.assertEqual([(row.result, row.ids) for row in history], [(BACKLOG_PHASE_SYNCED, (entry_id,))])
 
     def test_loop_batch_start_message_ends_with_the_tail_of_the_batch_live_log(self):
         repo = _project(self.tmp_path)

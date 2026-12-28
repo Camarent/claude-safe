@@ -24,6 +24,9 @@ from .backlog_message import (
     batch_start_message,
     chain_cost,
     end_message,
+    fit,
+    header,
+    plain,
     self_fed,
     short_title,
     skip_message,
@@ -48,6 +51,13 @@ from .configuration import (
     PHASES_DIR,
     TASKS_FILE,
     WORK_DIR,
+)
+from .configuration.blocked_notice import (
+    BACKLOG_OPEN_DECISION,
+    BACKLOG_OPEN_NOTE,
+    BACKLOG_OPEN_REASON_LABEL,
+    BACKLOG_OPEN_RESULT,
+    BLOCKED_NOTICE_DECISION_LABEL,
 )
 from .stuck_reminder import no_driver
 
@@ -324,13 +334,30 @@ def _open(run: _Run, entries: Sequence[Entry], write: Callable[[Path], None]) ->
 
 
 def _advance(run: _Run, batch: BatchState) -> None:
-    """Drive the batch to landed or giving_up, finish it, and when it is finished send its end message and record it. A landed batch whose sync failed stays open for the next wake."""
+    """Drive the batch to landed or giving_up, finish it, and when it is finished send its end message and record it. A landed batch whose sync failed stays open for the next wake and sends its open notice once."""
     if batch.phase != BACKLOG_PHASE_SYNCED:
         batch = drive(batch, run.state, run.ports, _drive_settings(run.repo, run.settings))
     finish = _finish(run, batch)
-    if finish is None:
+    if finish.phase == BACKLOG_PHASE_LANDED:
+        _notify_open(run, batch, finish.reason)
         return
     _end(run, batch, finish)
+
+
+def _notify_open(run: _Run, batch: BatchState, reason: str) -> None:
+    """Send the open notice of a landed batch whose sync failed: the batch, the plain reason and the decision needed.
+    The note marks the send, so a later failed wake of the batch sends nothing.
+    The mark is saved before the send, as _skip does."""
+    if batch.note == BACKLOG_OPEN_NOTE:
+        return
+    run.state.save_batch(replace(batch, note=BACKLOG_OPEN_NOTE))
+    text = fit(
+        [header(run.repo.name, batch.batch, BACKLOG_OPEN_RESULT)],
+        [f"{BACKLOG_OPEN_REASON_LABEL}{plain(reason)}", f"{BLOCKED_NOTICE_DECISION_LABEL}{BACKLOG_OPEN_DECISION}"],
+        [],
+        run.settings.message_limit,
+    )
+    deliver(text, run.ports.send, run.state)
 
 
 def _drive_settings(repo: Path, settings: WakeSettings) -> DriveSettings:
@@ -343,8 +370,8 @@ def _drive_settings(repo: Path, settings: WakeSettings) -> DriveSettings:
     )
 
 
-def _finish(run: _Run, batch: BatchState) -> FinishResult | None:
-    """-> the finished batch's result, or None when a landed batch stays open after a failed sync. A synced result names every batch id, also one closed before this call."""
+def _finish(run: _Run, batch: BatchState) -> FinishResult:
+    """-> the batch's result: phase landed with the reason when a landed batch stays open after a failed sync, else the finished result. A synced result names every batch id, also one closed before this call."""
     state, store, settings = run.state, run.store, run.settings
     if batch.phase == BACKLOG_PHASE_GIVING_UP:
         return finish_given_up(batch, state, store, lambda: settings.git.park(settings.git.work_branch(batch.batch)))
@@ -354,7 +381,7 @@ def _finish(run: _Run, batch: BatchState) -> FinishResult | None:
     if batch.phase != BACKLOG_PHASE_LANDED:
         raise ValueError(f"batch {batch.batch} ended in phase {batch.phase}: no finish step for it")
     result = finish_landed(batch, state, store, run.ports, run.repo, settings.git.release_branch(), settings.resume_max, settings.git.update_release)
-    return None if result.phase == BACKLOG_PHASE_LANDED else replace(result, ids=batch.ids)
+    return result if result.phase == BACKLOG_PHASE_LANDED else replace(result, ids=batch.ids)
 
 
 def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
