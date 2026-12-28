@@ -815,6 +815,12 @@ class CdTest(unittest.TestCase):
             why = self._reason(cmd)
             self.assertIn("worktree", why, cmd)
 
+    def test_refused_cd_to_a_folder_outside_names_the_worktree_to_work_in(self):
+        for command in (f"cd {self.outside} && ls", f"cd {self.scratch} && cd {self.outside}"):
+            why = self._reason(command)
+            self.assertIn("leaves the job worktree", why, command)
+            self.assertIn("Work inside the worktree", why, command)
+
     def test_cd_through_a_link_out_is_denied(self):
         os.symlink(self.outside, os.path.join(self.wt, "link"))
         self.assertIn("leaves the job worktree", self._reason("cd link && ls"), "cd link && ls")

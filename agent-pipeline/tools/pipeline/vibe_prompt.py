@@ -46,7 +46,12 @@ def tool_notes() -> str:
         "A command name holding a `$` (`$cmd f`, `${cmd} f`, `$(echo find) . -delete`) is refused in bash: write the command name literally, and put a script body in a file with the write_file tool. "
         "`xargs` is refused only when the words it runs are refused: a recursive read outside the worktree and the read roots, or a `find` with a hidden action word (`echo a | xargs grep -n x` runs). "
         "Allowed forms: name the files (`grep needle docs/a.md docs/b.md`, a glob like `docs/*.md` works), or give a path inside the worktree (`grep -rn needle docs`). Use the grep tool for any search too. "
-        "A leading `cd` to the worktree is dropped only when the command is rewritten; do not `cd` elsewhere, since a `cd` to another directory is kept; absolute paths inside the worktree work too. A `cd` into a read folder (the practices and tools folders, or the project work dir) is allowed when the rest of the command only reads. Do not retry a refused call in another form: find the files first, "
+        "The shell starts in the job worktree: run each command there with no `cd`. "
+        "A `cd` out of the worktree is refused, except into a read folder when the rest of the command only reads; the job scratch folder above the worktree is not a read folder, so a `cd` there is refused too. Two refusals of one rule stop the run. "
+        "A leading `cd` to the worktree is dropped only when the command is rewritten; do not `cd` elsewhere, "
+        "since a `cd` to another directory is kept; absolute paths inside the worktree work too. "
+        "A `cd` into a read folder (the practices and tools folders, or the project work dir) is allowed when the rest of the command only reads. "
+        "Do not retry a refused call in another form: find the files first, "
         "for example `find docs -name '*.md'`.\n"
         "- The `.work/` folder is readable file by file with paths as the assignment gives them. You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names; any other write there is refused, so do not write the report file. Your final answer is your report: "
         "start it with the VERDICT line the brief asks for, the driver saves it.\n" + _cap_line()
