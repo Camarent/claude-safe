@@ -36,6 +36,7 @@ _SUBMODULES = (
     "limits",
     "limits_run",
     "literals",
+    "merge_steps",
     "outputs",
     "paths",
     "pipeline_src",
@@ -55,6 +56,7 @@ _SUBMODULES = (
     "serve",
     "setting_parsers",
     "status_marks",
+    "step_texts",
     "tuning",
     "verdicts",
 )
@@ -71,9 +73,13 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+# Submodules that only serve names to a declared submodule (verdicts re-exports them): their package bindings stay out of dir().
+_INTERNAL_SUBMODULES = ("merge_steps", "step_texts")
+
+
 def __dir__() -> list[str]:
     """List the module globals plus every public name of every submodule, so tab completion and `dir()` see them."""
     names = set(globals())
     for sub in _SUBMODULES:
         names.update(n for n in dir(importlib.import_module(f".{sub}", __name__)) if not n.startswith("__"))
-    return sorted(names)
+    return sorted(names - set(_INTERNAL_SUBMODULES))

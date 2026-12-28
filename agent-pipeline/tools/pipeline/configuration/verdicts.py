@@ -1,7 +1,23 @@
-"""Verdict words, role names, the role table (allowed verdicts), auditors and merge marks."""
+"""Verdict words, role names, the role table (allowed verdicts) and the auditor names."""
 
-import re
-
+from .merge_steps import (
+    BATCH_KEY_PREFIX,
+    CLOSE_ID_PREFIX,
+    CLOSE_WHY_REPAIR,
+    FIX_GATE_BATCH_STEP_PREFIX,
+    FIX_GATE_KEY_STEP_PREFIX,
+    FIX_GATE_STEP_PREFIX,
+    GATE_NOT_START_MARK,
+    GATE_NOT_START_RC,
+    MERGE_BATCH_STEP_PREFIX,
+    MERGE_CONFLICT_MARK,
+    MERGE_FIX_TRIES,
+    MERGE_KEY_STEP_PREFIX,
+    MERGE_RED_MARK,
+    MERGE_REPEAT_SUFFIX,
+    MERGE_STEP_PREFIX,
+    WAVE_KEY_PREFIX,
+)
 from .status_marks import (
     ANSWER_DROP,
     ANSWER_FIX,
@@ -45,6 +61,45 @@ from .status_marks import (
     SOURCE_TEXT,
     STATUS_BLOCK_ASK,
     STATUS_FENCE,
+)
+from .step_texts import (
+    CHECK_ERROR_REASON,
+    DEV_COMMITS_NOTE,
+    DOCFIX_WHY,
+    E1_LETTER_RE,
+    E1_WHY,
+    EMPTY_DIFF_WHY,
+    ENV_REPAIR_WHY,
+    ESCALATION_GATE_WHY,
+    FEATURE_LOCK,
+    KILLED_RC,
+    LOCAL_MODEL_DOWN_MARKER,
+    NO_COMMIT_NOTE,
+    NO_DIFF_NOTE,
+    NO_REPORT_REASON,
+    NO_TEST_NOTE,
+    NO_VERDICT_REASON,
+    NON_AGENT_STEP_PREFIXES,
+    NOT_GREEN_SKIP_NOTES,
+    PREFLIGHT_WHY,
+    PREREVIEW_WHY,
+    QUALITY_RUN_WHY,
+    REAUDIT_OLDER_HEADING,
+    RELATED_TESTS_OFF_LINE,
+    RELATED_TESTS_WHY,
+    RESEARCH_APPLY_WHY,
+    RETRY_NOTE_FLAG,
+    RETRY_NOTE_RULE,
+    REVIEW_CHECK_TMP_PREFIX,
+    ROUTE_PREFIX,
+    STUB_REASON,
+    TASK_GATES_WHY,
+    TEST_RUN_WHY,
+    UNCLEAR_REASONS,
+    UNLOGGED_WHY,
+    UNREPORTED_RERUN_NOTE,
+    VERIFY_WHY,
+    WIP_SUBJECT,
 )
 
 __all__ = [
@@ -90,6 +145,59 @@ __all__ = [
     "SOURCE_TEXT",
     "STATUS_BLOCK_ASK",
     "STATUS_FENCE",
+    "BATCH_KEY_PREFIX",
+    "CLOSE_ID_PREFIX",
+    "CLOSE_WHY_REPAIR",
+    "FIX_GATE_BATCH_STEP_PREFIX",
+    "FIX_GATE_KEY_STEP_PREFIX",
+    "FIX_GATE_STEP_PREFIX",
+    "GATE_NOT_START_MARK",
+    "GATE_NOT_START_RC",
+    "MERGE_BATCH_STEP_PREFIX",
+    "MERGE_CONFLICT_MARK",
+    "MERGE_FIX_TRIES",
+    "MERGE_KEY_STEP_PREFIX",
+    "MERGE_RED_MARK",
+    "MERGE_REPEAT_SUFFIX",
+    "MERGE_STEP_PREFIX",
+    "WAVE_KEY_PREFIX",
+    "CHECK_ERROR_REASON",
+    "DEV_COMMITS_NOTE",
+    "DOCFIX_WHY",
+    "E1_LETTER_RE",
+    "E1_WHY",
+    "EMPTY_DIFF_WHY",
+    "ENV_REPAIR_WHY",
+    "ESCALATION_GATE_WHY",
+    "FEATURE_LOCK",
+    "KILLED_RC",
+    "LOCAL_MODEL_DOWN_MARKER",
+    "NON_AGENT_STEP_PREFIXES",
+    "NOT_GREEN_SKIP_NOTES",
+    "NO_COMMIT_NOTE",
+    "NO_DIFF_NOTE",
+    "NO_REPORT_REASON",
+    "NO_TEST_NOTE",
+    "NO_VERDICT_REASON",
+    "PREFLIGHT_WHY",
+    "PREREVIEW_WHY",
+    "QUALITY_RUN_WHY",
+    "REAUDIT_OLDER_HEADING",
+    "RELATED_TESTS_OFF_LINE",
+    "RELATED_TESTS_WHY",
+    "RESEARCH_APPLY_WHY",
+    "RETRY_NOTE_FLAG",
+    "RETRY_NOTE_RULE",
+    "REVIEW_CHECK_TMP_PREFIX",
+    "ROUTE_PREFIX",
+    "STUB_REASON",
+    "TASK_GATES_WHY",
+    "TEST_RUN_WHY",
+    "UNCLEAR_REASONS",
+    "UNLOGGED_WHY",
+    "UNREPORTED_RERUN_NOTE",
+    "VERIFY_WHY",
+    "WIP_SUBJECT",
 ]
 
 # verdict words (first line of a report: `VERDICT: X`)
@@ -109,11 +217,6 @@ MISSING_HARNESS_PHRASES = (  # lowercase whole phrases of a dev ESCALATE reason 
     "missing fixture",
     "fixture is missing",
 )
-LOCAL_MODEL_DOWN_MARKER = "local model down"  # report text that marks a step whose local model was down: plan_context digest lines, the escalation gate's skip line, steps_gate.gate_veto's Haiku-fallback trigger
-NO_DIFF_NOTE = "job-diff checks skipped: the job diff is unavailable"  # the skip note of every job-diff check when the diff cannot be read
-NO_TEST_NOTE = "test run skipped: the task has no Test line"  # the note of a task with no Test line: nothing ran
-NO_COMMIT_NOTE = "FAIL: the dev reported DONE but its job branch has no commit (job worktree {root}): commit the work in the job worktree, then report DONE again"  # the FAIL of a DONE dev whose brief predicts code and whose job holds no commit; {root} is the job worktree root
-NOT_GREEN_SKIP_NOTES = (NO_TEST_NOTE, NO_DIFF_NOTE)  # skip notes that mean no green check: a task with no Test line, an unreadable job diff
 
 # role names
 DEV, REVIEWER, MERGER, TESTER, WEB_TESTER, DOCS_WRITER, OPS, SCRIPT, PUBLISHER, ARCHITECT = (
@@ -164,89 +267,20 @@ ROLES = {  # role -> (allowed verdicts, safe verdict when the report is unclear)
     **dict.fromkeys(AUDITOR_ESCALATE, ((CLEAN, FIXES, BLOCKED, ESCALATE), BLOCKED)),  # first pass only: ESCALATE reruns the audit once on Opus
 }
 
-MERGE_CONFLICT_MARK = (
-    "merge conflict"  # merge_wave.py report text for a git conflict; with pipeline.json `merge_fix_conflict_only` only a report holding it gets a merger
-)
-MERGE_FIX_TRIES = 2  # pipeline.json `merge_fix_tries`: automatic merger rounds after a merge FAIL before the lead is asked (0 = ask at once, 1 = one round)
-MERGE_RED_MARK = (
-    "tests are red after the merge"  # merge_wave.py report line for a red gate (not a conflict): graph.py dispatches a fix-gate dev, not the merger
-)
-GATE_NOT_START_RC = 127  # final_check result rc of a gate that did not start (shell "cannot run" code): with GATE_NOT_START_MARK at the start of its text
-GATE_NOT_START_MARK = "gate could not start"  # final_check result text of a gate whose pipeline script is missing or cannot be spawned: an infrastructure block, never "tests are red" (merge_wave._gate_step)
-WAVE_KEY_PREFIX = "w"  # merge key of wave N: w<N>; its ladder ids are merge-w<N>, fix-gate-w<N> (the old ids)
-BATCH_KEY_PREFIX = "b"  # merge key of a late batch: b<k>, k = 1 + the highest batch number in the log (graph_merge_steps.next_batch_key)
-MERGE_STEP_PREFIX = (
-    "merge-w"  # wave merge step id: merge-w<N>, the first step of the wave's merge ladder (the ladder of merge key w<N>; batch keys b<k> give merge-b<k>)
-)
-FIX_GATE_STEP_PREFIX = "fix-gate-w"  # fix-gate dev step id: fix-gate-w<N>[<tag>], the fix of a red merge gate of wave N
-MERGE_KEY_STEP_PREFIX = "merge-"  # prefix of a merge ladder step id under any merge key: merge-<key>[<tag>], key w<N> (wave) or b<k> (late batch)
-FIX_GATE_KEY_STEP_PREFIX = "fix-gate-"  # prefix of a fix-gate step id under any merge key: fix-gate-<key>[<tag>]
-MERGE_BATCH_STEP_PREFIX = MERGE_KEY_STEP_PREFIX + BATCH_KEY_PREFIX  # merge step id of a batch key: merge-b<k>, the first step of the batch's ladder
-FIX_GATE_BATCH_STEP_PREFIX = FIX_GATE_KEY_STEP_PREFIX + BATCH_KEY_PREFIX  # fix-gate step id of a batch key: fix-gate-b<k>[<tag>]
-MERGE_REPEAT_SUFFIX = r"(?:-\d+|-g\d+)*"  # repeat merge ids after the first step: -<k> (merger re-merge) or -g<k> (fix-gate dev), any number, repeated; -p<k> and -late<k> never match
-CLOSE_WHY_REPAIR = "repair"  # why of the report event that merge_wave --close-wave records after a committed repair
-CLOSE_ID_PREFIX = "close-"  # id prefix of that report event: close-merge-w<N>-<k>
 
-FEATURE_LOCK = "feature.lock"  # inside the feature's WORK_DIR folder: one `wave.py feature` per feature: two of them would plan the same phase and write the same TASKS.md/Plan.md
 RERUN_FROM = {  # role -> the history() rule of its automatic re-run (cli_wave.recover_unreported): a review re-run keeps the dev, a script re-run keeps the whole task
     REVIEWER: {"from": "review"},
     SCRIPT: {"from": "script"},
 }
-UNREPORTED_RERUN_NOTE = "the driver stopped while this was running: one automatic re-run"  # canned note of the automatic re-run of a dispatch that ended with no report (cli_wave.recover_unreported)
-REAUDIT_OLDER_HEADING = (
-    "## Older tracked files (not blocking)"  # re-audit report section: findings in files the fix commits did not touch; never blocks (audit_phases.older_split)
-)
 SEVERE_PATTERN = r"\b(FAIL|blocker|should-fix|should fix|critical|high|medium|must|wrong|risky)\b"  # severity words of the auditor ranks (agents/sec-auditor.md) plus the FAIL marks; audit_phases compiles it (re.I)
 
 # verdicts that count as a finished step in `wave.py status`
 STEP_OK = (PASS, DONE, CLEAN, PASS_WITH_MANUAL)
 
-# reviewer FAIL with no finding line: unclear, the auto retry runs the reviewer once more (verdicts.verdict, cli_orch _auto_retry)
-STUB_REASON = "reviewer FAIL without findings"
-# reviewer FAIL whose only finding is a CHECK-ERROR line (the harness check did not run, counts 0): unclear, the auto retry reruns the reviewer; a second one asks the lead
-CHECK_ERROR_REASON = "reviewer FAIL with only a CHECK-ERROR: the harness check did not run"
-NO_REPORT_REASON = "no report file written"  # the reason of a run that wrote no report file (the auto retry runs for it)
-WIP_SUBJECT = "wip(dev): {task} session cut with no report, work in progress"  # subject of the WIP commit the driver makes of a dev dispatch that ended with no report (cli_orch_verdicts.wip_commit)
-DEV_COMMITS_NOTE = "; the job branch already holds these commits, do only what is left of the brief: {commits}"  # appended to the no-report retry note of a dev whose job branch has commits
 
-
-# BLOCKED retry hint (cli_wave._ask_text): an agent step's retry carries a note; a merge or script step takes none
-RETRY_NOTE_FLAG = ' --note "edit <path>:<line> to the replacement text"'  # appended to the suggested `orch.py retry --step <step>`
-RETRY_NOTE_RULE = "note: --note names a repo path (edit <path>:<line> ...), or --field F --value V pairs edit a task-file line (as cs-plan edit-task); verdict words: {verdicts}"  # {verdicts}: the role's allowed verdicts
-NON_AGENT_STEP_PREFIXES = ("merge", "script")  # step-name prefixes the driver runs without an agent: no note
 REVIEW_STEP_PREFIX = "review"  # step-name prefix of a reviewer step
 
-# `why` texts of the script and dispatch reasons (the log reads them as prefixes; text is fixed, the readers match it)
-E1_WHY = {
-    "a": "E1(a): dev gate stayed red after the Haiku tries; Sonnet dev",
-    "b": "E1(b): dev escalated; Sonnet dev",
-    "c": "E1(c): reviewer escalated; Sonnet reviewer",
-    "d": "E1(d): fix-gate fix failed (BLOCKED or red re-merge); Sonnet fix",
-}  # e1.model_for: the why of an E1 escalation, by letter
-E1_LETTER_RE = re.compile(r"E1\([a-d]\)")  # routing_log: a Sonnet dispatch's why that names its E1 letter
-ROUTE_PREFIX = "route:"  # routing_log: the why prefix of a logged route
-UNLOGGED_WHY = "route: unlogged: Sonnet dispatch with no E1(x) letter"  # the why _disp writes when a Sonnet route is unlogged
-PREFLIGHT_WHY = "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev"  # report_preflight: the why of the preflight step
-DOCFIX_WHY = "docfix: repeated docs-only one-line finding applied by script, then the reviewer runs again"  # steps_docfix: the why of the docs fix
-ENV_REPAIR_WHY = "environment repair (worktree_setup rerun in the job worktree)"  # steps_env: `why` prefix of the repair dispatch
-VERIFY_WHY = (
-    "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red goes back to the dev"  # steps_verify: the why of the check step
-)
-TEST_RUN_WHY = "test run"  # steps_env: the red step kind of a test run that runs again after the repair
-TASK_GATES_WHY = "task gates"  # steps_env: the red step kind of task gates that runs again after the repair
-QUALITY_RUN_WHY = "quality run"  # the red step kind of a quality run
-ESCALATION_GATE_WHY = "escalation gate"  # the why of the escalation gate step
-PREREVIEW_WHY = "local pre-review"  # the why of the local pre-review step
-RESEARCH_APPLY_WHY = "research apply"  # the why of the research apply step
-EMPTY_DIFF_WHY = (
-    "review check: the job branch has no commit over its job base; FAIL goes back to the dev as a free round, no reviewer"  # review_checks --check empty
-)
-RELATED_TESTS_WHY = "review check: related tests (affected by the changed files) red on the job and green on the job base, run by script; FAIL goes back to the dev"  # review_checks --check tests
 EMPTY_DIFF_EXEMPT_TYPES = ("report", "research")  # task Types the empty-diff check does not apply to (their deliverable is not a repo diff)
-RELATED_TESTS_OFF_LINE = (  # stderr line when the related-tests check has no runner
-    "related-tests check off: pipeline.json sets no affected_test_cmd, so no related test runs; the check passes"
-)
-REVIEW_CHECK_TMP_PREFIX = "review-check-base-"  # prefix of the temp folder the related-tests check puts its job base worktree in
 
 # event cause fields: a dispatch or report event carries them (event_cause.py reads them, the old why and reason text is the fallback)
 EVENT_CAUSE_KEY = "cause"  # dispatch event field: the cause (one of EVENT_CAUSES)
@@ -315,14 +349,6 @@ CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_
     "other",
 )  # reason codes of a report event: the unclear reasons of the auto retry, a killed run, and other
 EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER)
-NO_VERDICT_REASON = "no clear verdict"  # the reason of a report with no `VERDICT:` line that the role's safe verdict answers
-UNCLEAR_REASONS = (
-    NO_VERDICT_REASON,
-    NO_REPORT_REASON,
-    STUB_REASON,
-    CHECK_ERROR_REASON,
-)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
-KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
 
 NEED_MAX = 200  # the longest merger NEED text kept (verdicts merger reason, report_marks text mark)
 # verdict strictness: a higher rank is stricter; a block can only raise the rank of a report's verdict
