@@ -1,6 +1,7 @@
 """Done and Test targets that must exist when the task runs (`done-missing:` error), and DB tests whose task has no DB env field (`db-env:` warning)."""
 
 import fnmatch
+import glob
 import os
 import re
 
@@ -13,6 +14,7 @@ from .util import read_text
 
 DB_TEST = re.compile(DB_TEST_RE, re.IGNORECASE)
 GLOB_TOKEN_RE = re.compile(r"[\w.\-/*]+")  # task_text.TOKEN_RE plus `*`: a glob word is one token
+GLOB_STAR = "*"  # a Done or Test word with this character is a glob: it is in the repo when a repo file matches it
 
 
 def _glob_tokens(text) -> list[str]:
@@ -53,6 +55,14 @@ def names_predicted(name, predicted) -> bool:
     return any(fnmatch.fnmatch(p, name) or fnmatch.fnmatch(p, "*/" + name) for p in predicted)
 
 
+def _in_repo(repo, path) -> bool:
+    """-> True when PATH is a file of REPO; a glob (`*` in it) is in the repo when some file of REPO matches it."""
+    if GLOB_STAR not in path:
+        return os.path.exists(os.path.join(repo, path))
+    pattern = os.path.join(glob.escape(repo), "**", path)
+    return next(glob.iglob(pattern, recursive=True), None) is not None
+
+
 def _done_missing(d, tid, repo, ents) -> list[str]:
     """-> [a `done-missing:` error] per Done or Test path of TID that is neither in REPO nor named by a Predicted path of TID or a visible task."""
     text = read_text(os.path.join(d, tid + ".md"))
@@ -62,7 +72,7 @@ def _done_missing(d, tid, repo, ents) -> list[str]:
     return [
         f"{DONE_MISSING_PREFIX} {tid}: {p} is neither in the repo nor a Predicted path of this task or of an earlier-wave or depends task"
         for p in sorted(_targets(text))
-        if not names_predicted(p, predicted) and not os.path.exists(os.path.join(repo, p))
+        if not names_predicted(p, predicted) and not _in_repo(repo, p)
     ]
 
 
