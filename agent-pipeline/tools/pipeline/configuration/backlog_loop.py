@@ -148,4 +148,16 @@ BACKLOG_LOGINCTL_VALUE = "--value"  # the loginctl option that prints only the p
 BACKLOG_LINGER_OFF_NOTICE = "linger is off: the timer runs only while you are logged in. `loginctl enable-linger` makes it run after logout too."
 # the note install prints when linger cannot be read
 BACKLOG_LINGER_UNKNOWN_NOTICE = "could not check linger (loginctl is missing or failed): the timer runs only while you are logged in unless linger is on."
+BACKLOG_GIVE_UP_STEPS = (  # the start of a give-up note and the step it names, in the order they are tried
+    ("plan run exit", "plan"),
+    ("driver exit", "driver"),
+    ("a person must check", "driver"),  # the note of a driver block that waits for a person (BACKLOG_REASON_MANUAL)
+)
+BACKLOG_STEP_UNKNOWN = "unknown"  # the step of a give-up whose note names neither the plan run nor the driver
+BACKLOG_ROOT_CAUSE_UNKNOWN = "unknown"  # the root cause of a give-up whose batch folder has no BLOCKED.md text
+BACKLOG_PHASE_STATUS_DONE = "done"  # the status a Plan.md phase row holds once the phase is built
+BACKLOG_NOTHING_BUILT = "nothing built"  # the built line of a give-up batch with no done phase
+BACKLOG_GIVE_UP_DECISION = (  # the decision a give-up message asks the owner for, with the recommendation
+    "Decide: retry the batch after the root cause is fixed, or park its entries for a person. Recommended: retry."
+)
 BACKLOG_GH_REFUSAL = "The backlog loop refused the batch: gh is not logged in. Set GH_TOKEN in ~/.config/secrets.env (mode 600), then the loop plans again."  # the refusal text the loop sends when the gh login probe fails
