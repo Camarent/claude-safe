@@ -59,7 +59,7 @@ PLR2004	agent-pipeline/tools/pipeline/worktree_marks.py	dirty_report	1
 PLR2004	agent-pipeline/tools/pipeline/worktree_merge.py	_check_merge_preconditions	1
 PLR2004	agent-pipeline/tools/qrun.py	_parallelize	1
 PLR2004	agent-pipeline/tools/qrun.py	_test_env	1
-PLR2004	agent-pipeline/tools/qrun_parts.py	node_tap_excerpts	1
+PLR2004	agent-pipeline/tools/qrun_parts.py	_node_tap_excerpts	1
 PLR2004	agent-pipeline/tools/retro/lead_cost.py	_hours	1
 PLR2004	agent-pipeline/tools/retro/ledger.py	fmt	1
 PLR2004	agent-pipeline/tools/retro/retro_gate_lines.py	_rounds_distribution	1

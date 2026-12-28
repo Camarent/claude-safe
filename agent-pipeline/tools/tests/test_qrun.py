@@ -361,7 +361,7 @@ class QrunSummaryTests(unittest.TestCase):  # the summary and excerpt parsers th
         self.assertEqual(qrun_parts.summary(lines), ("pytest: 1 failed, 2 passed", 3, 0))
 
     def test_ruff_summary_counts_the_closing_line_unchanged(self):
-        self.assertEqual(qrun_parts.ruff_summary(["Found 3 errors.", "x"]), ("ruff: 3 findings", 3, 0))
+        self.assertEqual(qrun_parts._ruff_summary(["Found 3 errors.", "x"]), ("ruff: 3 findings", 3, 0))
 
     def test_generic_excerpts_keep_the_failure_lines_unchanged(self):
         self.assertEqual(qrun_parts.generic_excerpts(["a", "ok", "FAIL here", "b"]), ["ok", "FAIL here"])

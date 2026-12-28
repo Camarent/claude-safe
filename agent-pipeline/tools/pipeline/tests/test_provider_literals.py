@@ -65,10 +65,10 @@ class ProviderSettingLoadTest(unittest.TestCase):
     def test_provider_fallback_env_not_read(self):
         # PROVIDER_FALLBACK has env_ok False in _SETTINGS: CS_PROVIDER_FALLBACK is ignored, the default stays.
         # A string never parses as fallback rows, so a read env would only show as a swallowed parse error: trap that.
-        with mock.patch.object(literals, "swallow") as swallow:
+        with mock.patch("pipeline.util.swallowed") as swallowed:
             value = self._load("PROVIDER_FALLBACK", env="vibe:claude")
         self.assertEqual(value, literals.PROVIDER_FALLBACK)
-        swallow.assert_not_called()
+        swallowed.assert_not_called()
 
     def test_providers_loads_default(self):
         self.assertEqual(self._load("PROVIDERS"), literals.PROVIDERS)

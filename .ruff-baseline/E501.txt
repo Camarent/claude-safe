@@ -388,12 +388,12 @@ E501	agent-pipeline/tools/pipeline/e1.py	<module>	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	<module>	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	_bindings	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	_checks	1
+E501	agent-pipeline/tools/pipeline/empty_tests.py	_import_reader	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	_imported_checks	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	_imported_targets	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	_join_module	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	empty_test_findings	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	find	1
-E501	agent-pipeline/tools/pipeline/empty_tests.py	import_reader	1
 E501	agent-pipeline/tools/pipeline/entry.py	resolve_open_phase	1
 E501	agent-pipeline/tools/pipeline/entry.py	write_blocked	1
 E501	agent-pipeline/tools/pipeline/extra_tools.py	audit_tools_note	1

@@ -30,11 +30,11 @@ class GitPathTest(unittest.TestCase):
             for n in NAMES:
                 with open(os.path.join(d, n), "w", encoding="utf-8") as f:
                     f.write("import foo\n")
-            self.assertTrue(changed_select.imported_by_changes(d, "foo"))
+            self.assertTrue(changed_select._imported_by_changes(d, "foo"))
             os.remove(os.path.join(d, NAMES[0]))
-            self.assertTrue(changed_select.imported_by_changes(d, "foo"))
+            self.assertTrue(changed_select._imported_by_changes(d, "foo"))
             os.remove(os.path.join(d, NAMES[1]))
-            self.assertFalse(changed_select.imported_by_changes(d, "foo"))
+            self.assertFalse(changed_select._imported_by_changes(d, "foo"))
 
 
 if __name__ == "__main__":

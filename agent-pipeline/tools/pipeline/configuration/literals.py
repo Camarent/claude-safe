@@ -241,7 +241,7 @@ _SETTINGS = {
 }
 
 
-def swallow(where, exc):
+def _swallow(where, exc):
     from ..util import swallowed  # lazy: pipeline.util imports this package
 
     swallowed(where, exc)
@@ -273,18 +273,18 @@ def tool_setting(name) -> Any:  # the type follows the setting: a float timeout,
             try:
                 return parse(raw)
             except ValueError as e:
-                swallow(f"tool_setting {name} (env)", e)
+                _swallow(f"tool_setting {name} (env)", e)
     try:
         block = project(os.getcwd()).get(TOOL_SETTINGS_KEY) or {}
     except ConfigError as e:
-        swallow(f"tool_setting {name} (pipeline.json)", e)
+        _swallow(f"tool_setting {name} (pipeline.json)", e)
         return default
     if not isinstance(block, dict):
-        swallow(f"tool_setting {name} (pipeline.json)", ValueError(f"`{TOOL_SETTINGS_KEY}` must be an object"))
+        _swallow(f"tool_setting {name} (pipeline.json)", ValueError(f"`{TOOL_SETTINGS_KEY}` must be an object"))
         return default
     if key in block:
         try:
             return parse(block[key])
         except ValueError as e:
-            swallow(f"tool_setting {name} (pipeline.json)", e)
+            _swallow(f"tool_setting {name} (pipeline.json)", e)
     return default
