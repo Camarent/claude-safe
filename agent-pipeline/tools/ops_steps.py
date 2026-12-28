@@ -33,6 +33,7 @@ from pipeline.configuration import (
     PUBLIC_WORDS_BASELINE_KEY,
     PUBLIC_WORDS_SKIP_FILES_DEFAULT,
     PUBLIC_WORDS_SKIP_FILES_KEY,
+    SKIPPED,
     VERDICT_PREFIX,
     project,
     release_branch,
@@ -41,6 +42,7 @@ from pipeline.configuration import (
 from pipeline.stagedir import resolve_stage
 from pipeline.util import add_common_args, read_jsonl, read_text, swallowed, work_path, write_text
 
+SKIP_CMDS = ("webskip", "uxskip")  # the commands that record a check that did not run: VERDICT SKIPPED, never DONE
 KEEP_REPORT_RE = re.compile(r"^\s*(?:VERDICT\s*:\s*)?(BLOCKED|FAIL|ESCALATE)\b")  # the retro reads these reports
 CRED_ARGS = ("-c", "credential.helper=!gh auth git-credential")
 TOP_SESSIONS = 5
@@ -221,7 +223,7 @@ def public_words_gate(d):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("cleanup", "push", "digest", "webskip", "public-words"))
+    ap.add_argument("cmd", choices=("cleanup", "push", "digest", "webskip", "uxskip", "public-words"))
     add_common_args(ap, dir_required=True)
     ap.add_argument("--stage", default=None, help="every command but public-words: the stage folder")
     ap.add_argument("--ids", default="", help="webskip: the task ids the skipped browser check covered")
@@ -232,7 +234,10 @@ def main(argv=None):
         ok, lines = _run(a)
     except ValueError as e:
         ok, lines = False, [str(e)]
-    print(VERDICT_PREFIX + (DONE if ok else FAIL))
+    verdict = DONE if ok else FAIL
+    if ok and a.cmd in SKIP_CMDS:  # a check that did not run: SKIPPED, never DONE
+        verdict = SKIPPED
+    print(VERDICT_PREFIX + verdict)
     print("\n".join(lines))
     return 0 if ok else 1
 
@@ -243,6 +248,7 @@ def _run(a):
         "push": lambda: push(a.dir),
         "digest": lambda: digest(a.dir, a.stage),
         "webskip": lambda: (True, [webskip.line(project(a.dir), a.ids)]),
+        "uxskip": lambda: (True, [webskip.ux_line()]),
         "public-words": lambda: public_words_gate(a.dir),
     }[a.cmd]()
 

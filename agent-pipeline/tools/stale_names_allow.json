@@ -47,6 +47,11 @@
     },
     {
       "kind": "flag",
+      "name": "--workflow",
+      "reason": "command-line flag of an outside tool: gh run list (GitHub CLI)"
+    },
+    {
+      "kind": "flag",
       "name": "--argfile",
       "reason": "command-line flag of an outside tool: jq"
     },

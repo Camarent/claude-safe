@@ -6,13 +6,14 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from pipeline.backlog_file import BacklogStore
+from pipeline.backlog_file import BacklogStore, norm_problem
 from pipeline.configuration import (
     FIX_BACKLOG_KIND,
     FIX_BACKLOG_SEP,
     FIX_CAUSES,
     FIX_FILES_KEY,
     FIX_FILES_SEP,
+    FIX_FIXED,
     FIX_GIT_CMD,
     FIX_PORCELAIN_COPY,
     FIX_PORCELAIN_NUL,
@@ -113,20 +114,29 @@ def uncommitted_note(files: list[str]) -> str:
     return FIX_UNCOMMITTED_NOTE.format(files=FIX_FILES_SEP.join(files))
 
 
-def add_backlog_line(store: BacklogStore, cause: str, sentence: str, done: str, report_path: str) -> bool:
-    """File the backlog entry of a cause through the store: a new entry, or report_path added to the entry of the same cause and sentence.
+def add_backlog_line(store: BacklogStore, cause: str, sentence: str, done: str, report_path: str, status: str) -> str:
+    """File the backlog entry of an open problem: one entry per cause and sentence, with report_path as its src.
 
     The problem text is the cause, FIX_BACKLOG_SEP and the sentence; done is the checkable sentence of the open work.
-    Returns True when a new entry was added, False when an existing entry was extended or kept. Refusals come as ValueError from the store.
+    status is the header status of the report. Returns "added" for a new entry, "repeat" when an entry (open or blocked)
+    already has the problem, and "solved" when status is FIX_FIXED: "repeat" and "solved" write nothing.
+    Refusals come as ValueError from the store.
     """
     if cause not in FIX_CAUSES:
         raise ValueError(f"unknown fix cause: {cause!r}")
+    if status not in FIX_STATUSES:
+        raise ValueError(f"unknown fix status: {status!r}")
     if not all(_is_one_line(text) for text in (sentence, done, report_path)):
         raise ValueError("a backlog line takes one line of text")
     if reports_finished_work(sentence):  # checked on the sentence alone: the cause prefix would hide the finished-work form
         raise ValueError(f"a backlog line is an open follow-up, not finished work: {sentence!r}")
-    _, is_new = store.add_or_extend_flagged(FIX_BACKLOG_KIND, f"{cause}{FIX_BACKLOG_SEP}{sentence}", done, (report_path,))
-    return is_new
+    if status == FIX_FIXED:
+        return "solved"
+    problem = f"{cause}{FIX_BACKLOG_SEP}{sentence}"
+    if any(norm_problem(entry.problem) == norm_problem(problem) for entry in store.entries(include_blocked=True)):
+        return "repeat"
+    store.add(FIX_BACKLOG_KIND, problem, done, (report_path,))
+    return "added"
 
 
 def _is_one_line(text: str) -> bool:

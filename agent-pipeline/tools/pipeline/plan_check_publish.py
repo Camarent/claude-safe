@@ -165,6 +165,7 @@ def publish_recipe_problems(d) -> list[str]:
 
 
 UX_FLOWS_WARN_PREFIX = "ux-flows: "  # a warning line: never fails a check (errors_of)
+UX_FLOWS_UI_PREFIX = "ux-flows-ui: "  # the error line of a `ui` stage: an uncovered UI file fails the check (KIND_LEVELS: error)
 
 
 def ux_flows_findings(d, ents, repo) -> list[str]:
@@ -182,17 +183,19 @@ def ux_flows_findings(d, ents, repo) -> list[str]:
     flows, probs = read_flows(path)
     if probs:
         return [f"ux_flows: {p}" for p in probs]
-    return _uncovered_ui_warning(cfg, rel, produced, flows)
+    return _uncovered_ui_warning(cfg, rel, produced, flows, parse_flags(tasks_path(d))["ui"])
 
 
-def _uncovered_ui_warning(cfg, rel, produced, flows) -> list[str]:
-    """-> the `ux-flows:` warning naming the UI files of the plan that no flow covers, [] when all are covered."""
+def _uncovered_ui_warning(cfg, rel, produced, flows, ui_stage) -> list[str]:
+    """-> the line naming the UI files of the plan no flow covers, [] when all are covered.
+    An error when UI_STAGE (the `ui` flag), else the `ux-flows:` warning."""
     changed = [p for p in produced if is_ui_path(p, cfg) and not same_plan_path(p, rel)]
     _, loose = covering(flows, changed)
     if not loose:
         return []
+    prefix = UX_FLOWS_UI_PREFIX if ui_stage else UX_FLOWS_WARN_PREFIX
     return [
-        f"{UX_FLOWS_WARN_PREFIX}UI files of the plan that no flow of {rel} covers: {', '.join(sorted(set(loose))[:5])}: add a flow (or a `covers` glob) in the same task, or the audit reports them UNVERIFIED"
+        f"{prefix}UI files of the plan that no flow of {rel} covers: {', '.join(sorted(set(loose))[:5])}: add a flow (or a `covers` glob) in the same task, or the audit reports them UNVERIFIED"
     ]
 
 

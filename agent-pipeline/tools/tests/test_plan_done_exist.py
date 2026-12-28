@@ -25,6 +25,7 @@ class DoneExist(unittest.TestCase):
         self.repo = tracked_mkdtemp()
         self.d = tracked_mkdtemp()
         self.put("src/engine.py", "x = 1\n")
+        self.put("scripts/dev.sh", "#!/bin/sh\n")  # the runner every Test line names
         self.ents = [ent(EARLIER, 1), ent(ME, 2, [DEP]), ent(DEP, 2), ent(SAME, 2, [EARLIER])]  # SAME: same depth as ME, not a dependency of it
         self.task(EARLIER, "Predicted paths: src/early.py\n")
         self.task(DEP, "Predicted paths: src/dep.py\n")
@@ -68,6 +69,27 @@ class DoneExist(unittest.TestCase):
 
     def test_a_capitalised_name_with_a_js_ext_is_not_a_path(self):
         self.assertEqual(self.check("Predicted paths: src/engine.py\nDone: Node.js and Chart.js load\n"), [])
+
+    def test_a_new_test_file_named_by_bare_name_passes(self):
+        self.assertEqual(self.check("Predicted paths: tests/test_new_x.py\nTest: scripts/dev.sh test test_new_x.py\n"), [])
+
+    def test_a_new_test_file_named_by_quoted_glob_passes(self):
+        self.assertEqual(self.check("Predicted paths: tests/test_new_x.py\nTest: scripts/dev.sh test '*test_new_x*.py'\n"), [])
+
+    def test_a_new_test_file_named_by_quoted_name_glob_passes(self):
+        # `*test_new_x*` has no extension, so _is_path rejects it: a bare name glob is never a done target,
+        # so this form passes without consulting names_predicted
+        text = "Predicted paths: tests/test_new_x.py\nTest: scripts/dev.sh test '*test_new_x*'\n"
+        self.assertNotIn("*test_new_x*", plan_done_exist._targets(text))
+        self.assertEqual(self.check(text), [])
+
+    def test_a_new_test_file_named_by_full_path_passes(self):
+        self.assertEqual(self.check("Predicted paths: tests/test_new_x.py\nTest: scripts/dev.sh test tests/test_new_x.py\n"), [])
+
+    def test_a_test_name_matching_no_predicted_path_is_an_error(self):
+        out = self.check("Predicted paths: tests/test_new_x.py\nTest: scripts/dev.sh test test_ghost.py\n")
+        self.assertEqual(len(out), 1)
+        self.assertIn("test_ghost.py", out[0])
 
     def test_a_path_in_this_tasks_predicted_paths_passes(self):
         self.assertEqual(self.check("Predicted paths: src/new.py\nDone: src/new.py exists\n"), [])

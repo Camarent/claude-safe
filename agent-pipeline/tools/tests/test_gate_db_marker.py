@@ -46,6 +46,13 @@ class GateDbMarkerTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, out)
         self.assertIn("1 passed, 1 deselected", out)
 
+    def test_scratch_folder_decoy_is_git_ignored_and_plain_test_is_not(self):
+        # a killed run leaves the scratch folder behind: its decoy files must not show as untracked
+        ignored = self._run(["git", "check-ignore", "-q", self.db_file])
+        self.assertEqual(ignored.returncode, 0, ignored.stderr)
+        plain = self._run(["git", "check-ignore", "-q", os.path.join(TESTS_DIR, "test_gate_db_marker.py")])
+        self.assertEqual(plain.returncode, 1, plain.stderr)  # 1 = not ignored
+
     def test_db_test_runs_when_no_marker_deselects_it(self):
         r = self._run([sys.executable, "-m", "pytest", "-q", self.db_file, self.plain_file])
         out = r.stdout + r.stderr

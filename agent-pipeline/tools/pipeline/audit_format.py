@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import NamedTuple
 
 from . import gitx
+from .audit_web_phases import UI_SHOTS_FLAG, ui_shots_brief
 from .briefs import leads_for, read_head, tail
 from .briefs_text import NAV
 from .briefs_webtest import ux_flows_note
@@ -231,11 +232,35 @@ def _archive_note(ag):
     return STAGE_ARCHIVE_NOTE if ag in AUDIT_HISTORY_AGENTS else ""
 
 
+def _ux_clause(a, cfg, ag, suffix, ui_info) -> str:
+    """UX reviewer brief: the screenshot folder and changed-screen brief when the stage has screenshots, else the flow-based text."""
+    if ag != "ux-reviewer":
+        return ""
+    if ui_info:
+        text = ui_shots_brief(ui_info, a.stage, cfg, suffix)
+        if ui_info["ux"]:
+            flows = ux_flows_note(a, cfg)
+            text += flows
+            if flows:
+                text += (
+                    " For a changed screen that no flow covers and you could not see, write "
+                    "`UNVERIFIED: <screen>: <flow to add>` instead of the line above "
+                    "(the fix round adds the flow, then the re-audit runs it)."
+                )
+        return text
+    return (
+        f" The screenshots and layout numbers are done for you by script: read .work/{a.stage}/ux-shots{'-2' if suffix else ''}/SUMMARY.md first, view every flagged screen, the key screens and every screen of a flow that covers a changed file; extend ux_shots.js or pass --steps yourself if the flows miss a screen."
+        + ux_flows_note(a, cfg)
+        + " A screen the stage changed that you could not see or check: do not write CLEAN. Put a line `UNVERIFIED: <screen>: <flow to add>` in your report and in the summary and answer VERDICT: FIXES (the fix round adds the flow, then the re-audit runs it)."
+    )
+
+
 def audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False, rng=None, findings=""):
     if rng is None:
         rng = StageRange("", "", [])
     S = a.stage
     findings_ref = f"`{findings}`" if findings else AUDIT_RAW_FINDINGS_GLOB
+    ui_info = flags.get(UI_SHOTS_FLAG)  # set when the stage has screenshots from ui_shots.py (see ui_shots_info)
     return (
         f"Stage {S} audit ({ag}) of all stage changes on branch `{stage_work_branch(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{S}/audits/{k}{suffix}.md "
         f"(findings ranked blocker / should-fix / nit). Its first line is exactly `# {ag}, {stage_work_branch(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from there."
@@ -245,13 +270,7 @@ def audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False, 
             if ag != "ux-reviewer" and has_audit_md
             else ""
         )
-        + (
-            f" The screenshots and layout numbers are done for you by script: read .work/{S}/ux-shots{'-2' if suffix else ''}/SUMMARY.md first, view every flagged screen, the key screens and every screen of a flow that covers a changed file; extend ux_shots.js or pass --steps yourself if the flows miss a screen."
-            + ux_flows_note(a, cfg)
-            + " A screen the stage changed that you could not see or check: do not write CLEAN. Put a line `UNVERIFIED: <screen>: <flow to add>` in your report and in the summary and answer VERDICT: FIXES (the fix round adds the flow, then the re-audit runs it)."
-            if ag == "ux-reviewer"
-            else ""
-        )
+        + _ux_clause(a, cfg, ag, suffix, ui_info)
         + (
             f" Deterministic scans (secrets, dependency audit) already ran by script: read .work/{S}/audits/scans.md instead of running those tools yourself."
             if ag in ("sec-auditor", "arch-auditor") and cfg.get("scans")

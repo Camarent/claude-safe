@@ -138,13 +138,12 @@ class EndMessageTest(unittest.TestCase):
         self.assertIn("Why: the fixer gave up.", text)
         self.assertIn("Why: not picked this batch.", text)
 
-    def test_long_title_is_its_first_whole_clause_with_no_ellipsis(self):
+    def test_long_title_is_cut_at_a_word_boundary_with_an_ellipsis(self):
         long_problem = "Fix the parser, " + "w" * 80 + " in the module."
         text = backlog_message.end_message(end_of(outcomes=(backlog_message.Outcome(entry("L7", long_problem), backlog_message.LEFT, "", ()),)), LIMIT)
-        self.assertIn("Left L7: Fix the parser\n", text)
-        self.assertNotIn("...", text)
+        self.assertIn("Left L7: Fix the parser...\n", text)
 
-    def test_unbreakable_problem_and_reason_leave_the_id_alone_and_a_log_pointer(self):
+    def test_unbreakable_problem_and_reason_keep_a_cut_title_and_a_log_pointer(self):
         long_word = "w" * 300 + " in the module."
         outcomes = tuple(
             backlog_message.Outcome(entry(f"L{i}", long_word), status, long_word, ())
@@ -152,8 +151,8 @@ class EndMessageTest(unittest.TestCase):
         )
         text = backlog_message.end_message(end_of(outcomes=outcomes, filed=(entry("L9", long_word),)), LIMIT)
         lines = text.splitlines()
-        for line in ("✅ Closed L0", "⛔ Blocked L1", "Left L2", "- 🆕 L9"):
-            self.assertIn(line, lines)
+        for prefix in ("✅ Closed L0: w", "⛔ Blocked L1: w", "Left L2: w", "- 🆕 L9: w"):
+            self.assertTrue([line for line in lines if line.startswith(prefix) and line.endswith("...")], prefix)
         self.assertEqual(lines.count("Why: see the batch log."), 2)
         self.assertFalse([line for line in lines if line.endswith(": ")])
 
@@ -232,6 +231,33 @@ class EndMessageTest(unittest.TestCase):
 
 TOKEN = "123456789:" + "AAbbCCdd" * 4
 SECRET_URL = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+
+
+class ShortTitleTest(unittest.TestCase):
+    def test_area_prefix_is_dropped_before_the_first_sentence(self):
+        self.assertEqual(backlog_message.short_title("plan: Fix the gate. Then rerun."), "Fix the gate.")
+        self.assertEqual(backlog_message.short_title("code: Fix the gate"), "Fix the gate")
+
+    def test_text_that_only_looks_like_a_prefix_is_kept(self):
+        self.assertEqual(backlog_message.short_title("Plan: Fix the gate"), "Plan: Fix the gate")
+        self.assertEqual(backlog_message.short_title("plan:fix the gate"), "plan:fix the gate")
+
+    def test_long_sentence_is_cut_at_a_word_boundary_with_an_ellipsis(self):
+        title = backlog_message.short_title("Make the cut of every long batch title land on a whole word here now.")
+        self.assertEqual(title, "Make the cut of every long batch title land on a whole...")
+        self.assertLessEqual(len(title), backlog_message.SHORT_TITLE_CHARS)
+
+    def test_word_longer_than_the_title_is_cut_inside_it(self):
+        title = backlog_message.short_title("w" * 200)
+        self.assertEqual(title, "w" * (backlog_message.SHORT_TITLE_CHARS - len(backlog_message.ELLIPSIS)) + "...")
+
+    def test_title_is_never_empty_for_a_non_empty_problem(self):
+        self.assertTrue(backlog_message.short_title("x" * 5000))
+        self.assertTrue(backlog_message.short_title(", " * 100))
+
+    def test_punctuation_only_problem_gives_a_non_empty_title(self):
+        self.assertEqual(backlog_message.short_title(","), ",")
+        self.assertEqual(backlog_message.short_title("code: ,"), ",")
 
 
 class SecretTest(unittest.TestCase):

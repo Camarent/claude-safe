@@ -61,6 +61,7 @@ from .plan_check_task_rules import (
 )
 from .plan_check_test_lines import check_test_lines
 from .plan_commands import command_findings
+from .plan_done_counts import check_done_counts
 from .plan_entry_paths import AFFECTED_PATH_RE as AFFECTED_PATH_RE
 from .plan_entry_paths import check_affected_entries
 from .plan_files import paths_in
@@ -454,4 +455,5 @@ def check_new_rules(d, tid, repo) -> list[str]:
         + check_network_need(d, tid, repo)
         + check_done_scope(d, tid)
         + check_cleanup_test(d, tid, repo, is_lead_verified)
+        + check_done_counts(d, tid)
     )

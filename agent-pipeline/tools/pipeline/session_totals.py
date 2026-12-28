@@ -1,0 +1,87 @@
+"""Whole-session totals from the persisted transcript (CLAUDE_PROJECTS_DIR/*/<id>.jsonl).
+
+The claude result json covers only the last segment of a segmented session; the transcript covers all of it.
+"""
+
+import glob
+import json
+import os
+from datetime import datetime
+from typing import Any
+
+from .configuration.paths import CLAUDE_PROJECTS_DIR
+
+USAGE_KEYS = {  # result key -> assistant message usage key
+    "input": "input_tokens",
+    "output": "output_tokens",
+    "cache_read": "cache_read_input_tokens",
+    "cache_write": "cache_creation_input_tokens",
+}
+
+
+def transcript_paths(session_id) -> list[str]:
+    """-> the transcript files of SESSION_ID; [] for an empty or non-id value."""
+    if not session_id or not str(session_id).replace("-", "").isalnum():
+        return []
+    return glob.glob(os.path.join(os.path.expanduser(CLAUDE_PROJECTS_DIR), "*", f"{session_id}.jsonl"))
+
+
+def _stamp(text) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _assistant_usage(rec: dict) -> tuple[str, dict[str, int]] | None:
+    """-> (message id, numeric token counts by usage key) of an assistant record; None for any other or malformed record."""
+    msg = rec.get("message")
+    if rec.get("type") != "assistant" or not isinstance(msg, dict) or not isinstance(msg.get("id"), str) or not msg["id"]:
+        return None
+    usage = msg.get("usage") or {}
+    if not isinstance(usage, dict):
+        return None
+    counts = {key: usage.get(key) or 0 for key in USAGE_KEYS.values()}
+    if not all(isinstance(n, int) for n in counts.values()):
+        return None
+    return msg["id"], counts
+
+
+def _read_records(path, last_usage: dict, stamps: list) -> None:
+    """Add the last usage of each assistant message id (into LAST_USAGE) and each record timestamp
+    (into STAMPS) of one transcript; bad lines and records are skipped."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            stamp = _stamp(rec.get("timestamp"))
+            if stamp:
+                stamps.append(stamp)
+            found = _assistant_usage(rec)
+            if found:
+                last_usage[found[0]] = found[1]
+
+
+def totals_of(session_id) -> dict[str, Any]:
+    """-> {turns, input, output, cache_read, cache_write, seconds} of the whole session: distinct
+    assistant message ids, summed tokens, first to last timestamp (seconds only when the transcript
+    holds a timestamp); {} when no readable transcript holds an assistant message."""
+    last_usage: dict[str, dict] = {}
+    stamps: list[datetime] = []
+    for path in transcript_paths(session_id):
+        try:
+            _read_records(path, last_usage, stamps)
+        except OSError:
+            continue
+    if not last_usage:
+        return {}
+    out: dict[str, Any] = {"turns": len(last_usage)}
+    for key, usage_key in USAGE_KEYS.items():
+        out[key] = sum(u[usage_key] for u in last_usage.values())
+    if stamps:  # no timestamps: leave seconds to the caller's result value
+        out["seconds"] = round((max(stamps) - min(stamps)).total_seconds(), 1)
+    return out

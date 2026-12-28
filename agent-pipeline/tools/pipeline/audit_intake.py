@@ -29,7 +29,7 @@ from .nits_store import NitsError, nits_folder, read_nits, split_stage
 from .steps_fields import kind_of_task
 from .steps_history import history
 from .steps_phase import last_verdict
-from .util import append_event, work_path, write_text
+from .util import append_event, read_text, work_path, write_text
 from .verdicts import status_block
 
 logger = logging.getLogger(__name__)
@@ -184,12 +184,14 @@ def _retried(step: str, evs: list[dict]) -> bool:
 def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, body: str, result: tuple[str, str], evs: list[dict]) -> tuple[str, str, dict]:
     """Audit intake of one audit report (auditor roles, cli_orch.cmd_report). -> (verdict, reason, report event fields).
     Every offered id needs an answer with a reason: the answered ones are recorded; a missing one gives NITS_MISSING_KEY (the one free re-run, nits_rerun),
-    or BLOCKED when the re-run already ran. A fix answer makes a CLEAN audit FIXES, naming the ids."""
+    or BLOCKED when the re-run already ran. A fix answer makes a CLEAN audit FIXES, naming the ids.
+    Answers come from the audit report file REPORT_NAME and from BODY (the auditor's reply, which may be a summary only); BODY wins per id."""
     verdict, reason = result
     offered = read_offered(stage_dir, report_name)
     if not offered:
         return verdict, reason, {}
-    answered, missing = split_answers(offered, parse_answers(body))
+    answers = parse_answers(read_text(work_path(stage_dir, report_name))) | parse_answers(body)
+    answered, missing = split_answers(offered, answers)
     record_answers(root, stage, answered)
     if missing and _retried(step, evs):
         return BLOCKED, f"nits items without an answer and reason after the re-run: {', '.join(missing)}", {}
@@ -245,3 +247,16 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
     return intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
+
+
+def save_audit_reply(stage_dir, task, reply) -> str | None:
+    """Save the auditor's reply as `audits/<report>` when the auditor left that file missing or empty,
+    so a re-audit can read it. -> the path written, else None."""
+    name = audit_report_name(task)
+    if not name or not (reply or "").strip():
+        return None
+    path = work_path(stage_dir, name, create=True)
+    if read_text(path).strip():
+        return None
+    write_text(path, reply)
+    return path

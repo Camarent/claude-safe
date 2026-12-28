@@ -6,11 +6,14 @@ from collections.abc import Iterator
 
 from . import gitx, plan_files, pr_mode
 from .audit_batch import COMBINED_FLAG, combined_audit, combined_clause
+from .audit_fix_size import fix_rounds as _fix_rounds
+from .audit_fix_size import small_fix
 from .audit_format import audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
 from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
+from .audit_intake import save_audit_reply as save_audit_reply  # re-export: driver.py imports it from here
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
-from .audit_web_phases import has_ux_block, ui_e2e_finding, ux_shots_step
+from .audit_web_phases import UI_SHOTS_FLAG, has_ux_block, ui_e2e_finding, ui_shots_info, ui_shots_round_folder, ui_shots_step, ux_shots_step, ux_skip_step
 from .briefs import leads_for, read_head, tail
 from .briefs_text import NAV
 from .configuration import (
@@ -33,10 +36,10 @@ from .configuration import (
     MODEL_OPUS,
     MODEL_SONNET,
     PLAN_CONTEXT_FILE,
-    REPORT_ONLY_FIX_ROUNDS,
     REQUEST_FILE,
     STALE_REPORT_NOTE,
     STALE_RETRY_STEP,
+    UI_SHOTS_CMD_KEY,
     WIRING_DIRS_KEY,
     WORK_DIR,
     allowed,
@@ -46,17 +49,20 @@ from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps_history import history
 from .steps_phase import last_verdict, step
-from .task_text import is_audit_fix
-from .util import append_event, paths, read_text, work_path, write_text
+from .util import append_event, paths, read_text
+
+_small_fix = small_fix  # defined here: the small-batch tests call audit_phases._small_fix
+
+
+def stage_changed_names(a, cfg, audit_dir) -> list[str]:
+    """Paths the stage changed (base..work branch), by git; [] when git gives none."""
+    return gitx.try_text(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}").splitlines()
 
 
 def block_args(a, cfg, audit_dir) -> str:
     """CLI args for audit_context.py: the plan-vs-changes file and the changed paths of the block (base..work branch),
     so only their rows are inlined; "" when git gives no paths."""
-    names = gitx.try_text(
-        audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}"
-    ).splitlines()
-    names = [n for n in names if n and "," not in n]
+    names = [n for n in stage_changed_names(a, cfg, audit_dir) if n and "," not in n]
     if not names:
         return ""
     return f" --plan-vs-changes .work/{a.stage}/audits/plan-vs-changes.md --block {shlex.quote(','.join(names))}"
@@ -100,19 +106,6 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
         None,
         why,
     )
-
-
-def save_audit_reply(stage_dir, task, reply) -> str | None:
-    """Save the auditor's reply as `audits/<report>` when the auditor left that file missing or empty,
-    so a re-audit can read it. -> the path written, else None."""
-    name = audit_report_name(task)
-    if not name or not (reply or "").strip():
-        return None
-    path = work_path(stage_dir, name, create=True)
-    if read_text(path).strip():
-        return None
-    write_text(path, reply)
-    return path
 
 
 def audit_dir_of(a, cfg) -> str:
@@ -281,7 +274,15 @@ def _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad, rnd=1
         )
     ]
     # After the fix tasks have run: every audit that said FIXES runs once more (-2); an audit that was CLEAN is never re-run.
-    if any(k == "audit-ux" for k, _ in bad):
+    # The fixed screens are shot again into this round's folder (ui-shots-2), so the ux re-check judges the post-fix picture.
+    if flags.get(UI_SHOTS_FLAG) and any(k == "audit-ux" for k, _ in bad):
+        sid = f"ui-shots{suffix}"
+        yield [
+            ui_shots_step(a, audit_dir, "after the fixes: fresh screenshots of the changed UI for the ux re-check", sid, ui_shots_round_folder(S, suffix, cfg))
+        ]
+    # The ux-shots step needs a ux block in AUDIT.md: without one, ux_run.py has no flow to shoot and stops the stage.
+    audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
+    if any(k == "audit-ux" for k, _ in bad) and has_ux_block(flags, audit_md):
         yield [ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
     yield reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix)
     yield [
@@ -415,22 +416,17 @@ def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
         yield esc
 
 
-def _small_fix(a, tasks, flags) -> bool:
-    """True when the fix tasks (header `Audit-fix: yes`, else all tasks) have no Sonnet owner or reviewer and effort is not high.
-
-    Small, mechanical fixes get a Haiku re-check."""
-    stage_dir = os.path.join(a.dir, WORK_DIR, a.stage)
-    fixes = [t for t in tasks if is_audit_fix(read_text(os.path.join(stage_dir, t["id"] + ".md")))] or tasks
-    return not any(t["owner_sonnet"] or t["review_sonnet"] for t in fixes) and flags["effort"] != "high"
-
-
-def _fix_rounds(a, tasks) -> int:
-    """Fix rounds the audits of this stage get: REPORT_ONLY_FIX_ROUNDS when every task is `Type: report` (a file deliverable), else FIX_ROUNDS_MAX."""
-    return (
-        REPORT_ONLY_FIX_ROUNDS
-        if bool(tasks) and all(plan_files.task_type_of(getattr(a, "dir", "."), a.stage, t.get("id", "")) == "report" for t in tasks)
-        else FIX_ROUNDS_MAX
-    )
+def _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad) -> Iterator[list[dict]]:
+    """The second fix round for the audits that still said FIXES, the last one of a code stage: a FIXES from the -3 audits is not accepted, back to the lead."""
+    audit_dir = audit_dir_of(a, cfg)
+    bad2 = [(k, ag) for k, ag in bad if last_verdict(evs, k + "-2") == "FIXES"]
+    if not bad2 or _fix_rounds(a, tasks) < FIX_ROUNDS_MAX:
+        return
+    rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad2, 2)
+    if rerun:
+        yield rerun
+        return
+    yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad2, 2)
 
 
 def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
@@ -456,7 +452,10 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     combined = combined_audit(a, cfg, tasks)  # small batch: one arch audit for all; read by _audit_step through the flags
     flags = {**flags, COMBINED_FLAG: combined}
     has_ux = has_ux_block(flags, audit_md)
-    first = _first_audits(a, cfg, audit_dir, has_ux, combined)
+    changed = stage_changed_names(a, cfg, audit_dir) if cfg.get(UI_SHOTS_CMD_KEY) else []  # git only when screenshots are wired
+    ui_info = ui_shots_info(a, cfg, changed, has_ux)  # screenshots of the changed UI, None when not wired
+    flags = {**flags, UI_SHOTS_FLAG: ui_info}
+    first = _first_audits(a, cfg, audit_dir, has_ux or ui_info is not None, combined)
     kinds = [*first, ("audit-arch", "arch-auditor")]
     flags = {**flags, SEC_RUNS_FLAG: sec_runs(first)}  # read by _audit_step: the nits items of audit-sec
     small = not combined and _small_fix(a, tasks, flags)  # the combined audit is never lowered to Haiku
@@ -466,8 +465,12 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     yield from _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md)
     yield from _scans_phase(a, cfg)
     yield from _pr_alerts_phase(a)
+    if ui_info:
+        yield [ui_shots_step(a, audit_dir, "before ux-reviewer: screenshots of the changed UI by script")]
     if has_ux:
         yield [ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
+    elif flags["ui"] and not ui_info:
+        yield [ux_skip_step(a)]
     yield from _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside)
     opus_left = opus_gap(evs, kinds)  # the Opus rerun left the gap: run it again
     nits = nits_rerun(
@@ -479,6 +482,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     if nits:  # the free re-run of an audit that left a nits item unanswered: the fix round waits for it
         yield nits
         return
+    # the fix round for the audits that said FIXES, then the second fix round and its re-audits
     bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == "FIXES"]
     if bad:
         rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, 1)  # the fix plan starts only on a report of the current head
@@ -486,10 +490,4 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
             yield rerun
             return
         yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad)
-        bad2 = [(k, ag) for k, ag in bad if last_verdict(evs, k + "-2") == "FIXES"]
-        if bad2 and _fix_rounds(a, tasks) >= 2:  # second fix round, the last one of a code stage; a FIXES from the -3 audits is not accepted: back to the lead
-            rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad2, 2)
-            if rerun:
-                yield rerun
-                return
-            yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad2, 2)
+        yield from _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad)

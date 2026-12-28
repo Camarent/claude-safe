@@ -55,6 +55,23 @@ class Creates(unittest.TestCase):
             with self.subTest(stage):
                 self.assertEqual(plan_testrun.judge(TASK, cmd, NO_MATCH, "", predicted, self.wt), "")
 
+    def test_new_file_forms_accepted(self):
+        # the four forms of a new test file: bare name, quoted glob ending in .py, quoted glob ending in *, full path
+        predicted = ["agent-pipeline/tools/tests/test_new_x.py"]
+        forms = [
+            "scripts/dev.sh test test_new_x.py",
+            "scripts/dev.sh test '*test_new_x*.py'",
+            "scripts/dev.sh test '*test_new_x*'",
+            "scripts/dev.sh test agent-pipeline/tools/tests/test_new_x.py",
+        ]
+        for cmd in forms:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(plan_testrun.judge(TASK, cmd, NO_MATCH, "", predicted, self.wt), "")
+
+    def test_default_queue_runner_line_accepted(self):
+        cmd = "cs-qrun -- scripts/dev.sh test test_new_x.py"
+        self.assertEqual(plan_testrun.judge(TASK, cmd, NO_MATCH, "", ["tests/test_new_x.py"], self.wt), "")
+
     def test_decoy_unlisted_still_rejected(self):
         # the name is not in Predicted paths and not at HEAD: still the no-match problem
         cmd = "scripts/dev.sh test test_unlisted_new.py"

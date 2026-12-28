@@ -22,6 +22,7 @@ KIND_LEVELS = {
     "open-edit": WARN,
     "repos": WARN,
     "ux-flows": WARN,
+    "ux-flows-ui": ERROR,  # a UI file of a `ui` stage that no flow covers (plan_check_publish)
     "parallel": WARN,
     "hub-chain": WARN,  # a chain of tasks linked only by one shared hub file (plan_hub_chain)
     "hook-site": WARN,  # a Goal, Done or Scope line claims a symbol is hooked in a pipeline file that never calls it (plan_hook_site)
@@ -102,6 +103,8 @@ KIND_LEVELS = {
     "ignored-done": ERROR,  # planned: task-5
     "cite-short": ERROR,  # planned: task-7
     "docs-link": ERROR,  # plan_check_doc_links
+    "done-counts": ERROR,  # a Done line asks for the same test count as before with no number or commit hash (plan_done_counts.check_done_counts)
+    "done-commits": ERROR,  # a Done line asks for one or N commits and does not name the stage branch (plan_done_counts.check_done_counts)
     "test-scope": ERROR,  # a Done line bans touching tests while a Goal or Done line asks to change them (plan_check_scope)
     "cleanup-test": ERROR,  # a cleanup task's Test lines lack the docs link check or a lead-verified dead-code scan (plan_check_scope)
     "test-line": ERROR,  # plan_check_test_lines

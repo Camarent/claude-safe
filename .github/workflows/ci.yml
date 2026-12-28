@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   checks:
+    needs: cov-shard
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -57,13 +59,63 @@ jobs:
           NODE_OPTIONS: --experimental-websocket
         run: node --test agent-pipeline/tools/test_ux_shots.js
       - run: scripts/dev.sh itest
-      - run: scripts/dev.sh cov --cov-xml coverage.xml
+      - name: download the coverage shards
+        if: success() && needs.cov-shard.result == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: cov-shard-*
+          path: ${{ runner.temp }}/cov
+          merge-multiple: true
+      - name: combine the coverage data and apply the pyproject floor
+        if: success() && needs.cov-shard.result == 'success'
+        run: scripts/dev.sh cov --combine "$RUNNER_TEMP/cov" --cov-xml coverage.xml
       - name: Upload coverage reports to Codecov
-        if: github.event.pull_request.head.repo.fork != true
+        if: success() && github.event.pull_request.head.repo.fork != true
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
+      - name: every coverage shard must pass (a failed or skipped shard fails this job)
+        if: always()
+        run: test "${{ needs.cov-shard.result }}" = success
+
+  cov-shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: git identity for tests
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+          git config --global init.defaultBranch master
+      - run: scripts/dev.sh sync
+      - name: ripgrep and ctags for the binary-dependent tests (the image the Dockerfile builds ships both)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ripgrep universal-ctags
+      - name: gitleaks for the binary-dependent tests (same pinned version as the secrets job)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256_X64: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256_X64}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$HOME/.local/bin" gitleaks
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: coverage tests, shard ${{ matrix.shard }} of 5
+        run: scripts/dev.sh cov --shard ${{ matrix.shard }}/5 --data-keep "$RUNNER_TEMP/cov"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cov-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/cov
+          include-hidden-files: true
 
   secrets:
     runs-on: ubuntu-latest

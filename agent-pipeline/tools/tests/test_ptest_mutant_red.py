@@ -70,7 +70,7 @@ class PtestMutantRedTest(unittest.TestCase):
                 return 0
 
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cov_dir:
-            ptest.cov_rc(cov_dir)
+            ptest.cov_rc(cov_dir, ptest.HERE)
             with mock.patch.object(ptest.subprocess, "Popen", FakePopen):
                 _, rc, _, _, _, _ = ptest.run_file(d, "test_mutant_mod.py", cov_dir)
         self.assertEqual(rc, 0)

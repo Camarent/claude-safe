@@ -34,6 +34,7 @@ They check code, gate a branch before PR, and copy `agent-pipeline/` into `~/.cl
 - [sync-claude-config.sh](../../scripts/sync-claude-config.sh) - runs the install from a detached worktree of a git ref.
 - [pipeline_auto.py](../../scripts/pipeline_auto.py) - starts a planned stage or feature in auto permission mode. It imports `pipeline.configuration` from `agent-pipeline/tools`.
 - [ptest.py](../../agent-pipeline/tools/ptest.py) - the test runner for both `scripts/dev.sh` and `scripts/image_test.sh`. It imports the `pipeline` package from its own `agent-pipeline/tools`, so a job worktree runs its own pipeline code.
+- [ptest_cov.py](../../agent-pipeline/tools/ptest_cov.py) - the coverage side of `ptest`: the rc file each test file's run uses, and the combined report. It drops the data files coverage cannot read (not SQLite, or no `coverage_schema`) before it combines the rest.
 - [ptest_unit.py](../../agent-pipeline/tools/ptest_unit.py) - the unit runner `ptest` starts for one test file: it puts the tools folder first on `sys.path` before unittest discovery, as pytest's pythonpath setting does, so a test that imports a sibling module passes the same under both runners.
 - [inventory_candidates.py](../../agent-pipeline/tools/inventory_candidates.py) - prints the decision candidates of Python files (`path:line symbol kind`): regex, string and order sites found with ast, stdlib only.
 - [gitx.py](../../agent-pipeline/tools/pipeline/gitx.py) - `ignored(repo, paths)`: the paths git ignores. Shared by the plan checks.

@@ -1,6 +1,9 @@
 """ptest: run the pipeline unit tests one file per process, in parallel.
 
 Usage: python3 -I ptest.py [--jobs N] [--dir TESTS_DIR] [--cov] [--cov-xml PATH] [--shuffle[=SEED]] [PATTERN ...]
+       [--shard I/N] [--data-keep DIR | --combine DIR]
+--shard I/N runs only shard I of N of the selected files (disjoint shards, the slowest spread).
+--data-keep DIR measures into DIR and keeps the data (no floor); --combine DIR later combines it and applies the floor.
 --shuffle[=SEED] runs the files in a random order: the given SEED, or a drawn one when no value is given; the seed is printed first. Same seed, same order.
 --cov measures coverage per test file (data files in a scratch dir), combines them and prints the report with the pyproject floor (fail_under).
 --cov-xml PATH also writes the combined coverage as XML to PATH (implies --cov); the XML is written before the scratch dir is removed.
@@ -29,6 +32,7 @@ from pipeline.cmd_trap import CALL_PREVIEW, logged_calls, trapped_path, write_tr
 from pipeline.configuration import (
     DB_FIXTURE_NOTICE_KEY,
     DEFAULT_WORKSPACE,
+    ENV_IN_PTEST,
     HOME_GUARD_IGNORE_KEY,
     HOME_GUARD_PATHS_KEY,
     HOME_GUARD_RELINK_KEY,
@@ -38,8 +42,11 @@ from pipeline.configuration import (
 )
 from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from pipeline.gate_workers import jobs_default
+from pipeline.head_guard import foreign_head_move
 from pipeline.session_procs import kill_members, session_members
+from ptest_cov import cov_rc, report_cov
 from ptest_db import db_fixture_tests
+from ptest_shard import add_shard_args, check_args, parse_shard_arg, shard_share
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
 TAIL_LINES = 30  # output lines shown under a FAIL line
@@ -59,29 +66,6 @@ QUIET_GIT = {
     "GIT_CONFIG_KEY_1": "maintenance.auto",
     "GIT_CONFIG_VALUE_1": "false",
 }
-
-
-def cov_rc(cov_dir):
-    """Write a coverage rc file with absolute paths (tests run from their own dir); -> its path. Same settings as pyproject.toml."""
-    rc = os.path.join(cov_dir, "rc")
-    with open(rc, "w") as f:
-        f.write(f"[run]\nsource = {HERE}\nomit = */tests/*\nbranch = True\nparallel = True\npatch = subprocess\ndata_file = {cov_dir}/.coverage\n")
-    return rc
-
-
-def report_cov(cov_dir, xml_path=None):
-    """Combine the per-file data, print the report with the pyproject floor and write XML_PATH when given. -> exit code; removes COV_DIR."""
-    root = os.path.dirname(os.path.dirname(HERE))
-    try:
-        base = [sys.executable, "-I", "-m", "coverage"]
-        data = f"--data-file={cov_dir}/.coverage"
-        subprocess.run([*base, "combine", "-q", data, cov_dir], cwd=root, check=False)
-        r = subprocess.run([*base, "report", data, f"--rcfile={root}/pyproject.toml", "--skip-covered"], cwd=root, check=False)
-        if xml_path:  # before the finally removes COV_DIR (the data lives there)
-            subprocess.run([*base, "xml", data, f"--rcfile={root}/pyproject.toml", "-o", xml_path], cwd=root, check=False)
-        return r.returncode
-    finally:
-        shutil.rmtree(cov_dir, ignore_errors=True)
 
 
 def output_tail(p):
@@ -104,7 +88,7 @@ def run_file(tests_dir, name, cov_dir=None):
         tools_dir = os.path.dirname(os.path.abspath(tests_dir))
         cmd += [UNIT_RUNNER, tools_dir, "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
-        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch}
+        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch, ENV_IN_PTEST: "1"}
         # claude and gh are trapped: a real call from the file is logged, and the file fails (see pipeline/cmd_trap.py)
         trap_dir = os.path.join(scratch, "trap")
         os.mkdir(trap_dir)
@@ -164,12 +148,19 @@ def shuffle_seed(value):
     return int(value)
 
 
+def _names_in_tests_dir(tests_dir, pat):
+    """True when pat names files of tests_dir: a bare name, or a repo path ending in the tests-dir folder. A same-named file elsewhere does not count."""
+    folder = Path(pat).parent.parts
+    return not folder or Path(os.path.abspath(tests_dir)).parts[-len(folder) :] == folder
+
+
 def select_files(tests_dir, patterns, merge_only=(), seed=None):
     """Test file names matching the patterns, largest first: they tend to be the slowest, so the longest job starts early instead of last.
     A merge-only file is left out unless a pattern names it exactly. A seed permutes that order (same seed, same order); the set does not change."""
     # A pattern given as a repo path (agent-pipeline/tools/tests/test_x.py) selects by its file name: the tests dir is flat.
-    named = {Path(pat).name for pat in patterns}
-    names = sorted({f.name for pat in patterns for f in Path(tests_dir).glob(Path(pat).name) if f.name not in merge_only or f.name in named})
+    picked = [pat for pat in patterns if _names_in_tests_dir(tests_dir, pat)]
+    named = {Path(pat).name for pat in picked}
+    names = sorted({f.name for pat in picked for f in Path(tests_dir).glob(Path(pat).name) if f.name not in merge_only or f.name in named})
     names.sort(key=lambda n: -os.path.getsize(os.path.join(tests_dir, n)))
     if seed is not None:
         random.Random(seed).shuffle(names)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
@@ -178,7 +169,7 @@ def select_files(tests_dir, patterns, merge_only=(), seed=None):
 
 def unmatched_patterns(tests_dir, patterns):
     """Patterns that match no file in tests_dir. A named test file that is missing must fail the run, not pass as one of several selected files."""
-    return [pat for pat in patterns if not any(Path(tests_dir).glob(Path(pat).name))]
+    return [pat for pat in patterns if not (_names_in_tests_dir(tests_dir, pat) and any(Path(tests_dir).glob(Path(pat).name)))]
 
 
 def print_slowest(res):
@@ -369,7 +360,7 @@ def run_guarded(tests_dir, name, cov_dir=None):
     """run_file plus the main checkout branch state and HEAD before and after it -> (run_file result, name when the branch state or HEAD moved during it, else None)."""
     before, head_before = main_branch_state(), main_head()
     res = run_file(tests_dir, name, cov_dir)
-    moved = before != main_branch_state() or head_before != main_head()
+    moved = before != main_branch_state() or foreign_head_move(main_checkout(), head_before, main_head())
     return res, (name if moved else None)
 
 
@@ -386,12 +377,16 @@ def summary_line(names, bad, skipped, elapsed):
     return f"{failed_names}{len(names)} files, {len(bad)} failed, {skipped} tests skipped, {elapsed:.1f}s"
 
 
-def new_cov_dir(enabled):
-    """Scratch dir for the per-file coverage data, with its rc file written; None when coverage is off."""
+def new_cov_dir(enabled, keep=None):
+    """Scratch dir for the per-file coverage data, rc file written; None when coverage is off. KEEP: that dir, kept by the caller (created if missing)."""
     if not enabled:
         return None
-    cov_dir = tempfile.mkdtemp(prefix="ptest-cov-")
-    cov_rc(cov_dir)
+    if keep:
+        os.makedirs(keep, exist_ok=True)
+        cov_dir = keep
+    else:
+        cov_dir = tempfile.mkdtemp(prefix="ptest-cov-")
+    cov_rc(cov_dir, HERE)
     return cov_dir
 
 
@@ -418,6 +413,7 @@ def build_parser():
         metavar="SEED",
         help="run the files in a random order: SEED, or a drawn seed when none is given (printed first)",
     )
+    add_shard_args(ap)
     ap.add_argument("patterns", nargs="*")
     return ap
 
@@ -430,17 +426,34 @@ def parse_seed(ap, value):
         ap.error(f"--shuffle needs an integer seed, got {value!r}: {err}")
 
 
-def main(argv=None):
-    ap = build_parser()
-    a = ap.parse_args(argv)
-    seed = parse_seed(ap, a.shuffle)
-    if seed is not None:
-        print(f"ptest: shuffle seed {seed}")
+def chosen_files(a, seed, shard):
+    """-> the test files this run takes: the pattern matches, then the --shard share; None after printing why there are none."""
     patterns = a.patterns or ["test_*.py"]
     names = select_files(a.dir, patterns, merge_only_tests(), seed)
     missing = unmatched_patterns(a.dir, patterns)
     if missing or not names:
         print(f"ptest: no test files match: {' '.join(missing or a.patterns)}")
+        return None
+    return shard_share(names, a.dir, shard, a.shard) if shard else names
+
+
+def heads_after(head_before):
+    """-> (before, after) main head for warn_branch_changes; the pipeline's own merges are not a move."""
+    head_after = main_head()
+    return (head_before, head_after if foreign_head_move(main_checkout(), head_before, head_after) else head_before)
+
+
+def main(argv=None):
+    ap = build_parser()
+    a = check_args(ap, ap.parse_args(argv))
+    if a.combine:
+        return report_cov(a.combine, HERE, a.cov_xml, owns_dir=False)
+    seed = parse_seed(ap, a.shuffle)
+    shard = parse_shard_arg(ap, a.shard) if a.shard else None
+    if seed is not None:
+        print(f"ptest: shuffle seed {seed}")
+    names = chosen_files(a, seed, shard)
+    if names is None:
         return 1
     start = time.time()
     claude_before = main_claude_status()
@@ -448,7 +461,7 @@ def main(argv=None):
     home = os.path.expanduser("~")
     relinks = home_guard_relink()
     home_before = home_snapshot(home, home_guard_paths(), home_guard_ignore(), relinks)
-    cov_dir = new_cov_dir(a.cov or bool(a.cov_xml))
+    cov_dir = new_cov_dir(a.cov or bool(a.cov_xml) or bool(a.data_keep), a.data_keep)
     res, switched = run_all(a.dir, names, cov_dir, a.jobs)
     print_slowest(res)
     bad = [r for r in res if r[1]]
@@ -459,12 +472,11 @@ def main(argv=None):
     if notice:
         print(notice)
     warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code
-    branch_moved = warn_branch_changes(
-        branch_before, main_branch_state(), switched, (head_before, main_head())
-    )  # a switched branch or moved head fails the run: it blocks merge-w3
+    heads = heads_after(head_before)
+    branch_moved = warn_branch_changes(branch_before, main_branch_state(), switched, heads)  # a switched branch or moved head fails the run: it blocks merge-w3
     home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore(), relinks), relinks))
     skip_failed = skips_fail_run(skipped)
-    cov_rc_failed = report_cov(cov_dir, a.cov_xml) if cov_dir else 0
+    cov_rc_failed = report_cov(cov_dir, HERE, a.cov_xml) if cov_dir and not a.data_keep else 0  # data kept for --combine: no report
     return int(any((bad, skip_failed, cov_rc_failed, branch_moved, home_moved)))
 
 

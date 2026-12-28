@@ -1,4 +1,4 @@
-"""wave-cost compares a task only with the tasks of its own kind (the sorted set of its model sessions' agents); a kind with fewer than WAVE_MIN tasks gives no signal."""
+"""wave-cost compares a task only with the tasks of its own kind (the sorted set of its model sessions' (agent, model) pairs); a kind with fewer than WAVE_MIN tasks gives no signal."""
 
 import json
 import os
@@ -7,17 +7,27 @@ import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from retro.retro_waves import metrics_signals
+from retro.retro_waves import metrics_signals, wave_breakdown
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
-def _metrics(rows):
-    """rows: (task, agent, cost_usd) per session -> metrics.jsonl path."""
+def _write(records):
+    """records: session dicts -> metrics.jsonl path."""
     p = os.path.join(tracked_mkdtemp(), "metrics.jsonl")
     with open(p, "w") as f:
-        for t, agent, c in rows:
-            f.write(json.dumps({"ev": "session", "task": t, "agent": agent, "cost_usd": c, "tools": {"Read": 1}}) + "\n")
+        for r in records:
+            f.write(json.dumps(r) + "\n")
     return p
+
+
+def _metrics(rows):
+    """rows: (task, agent, cost_usd) or (task, agent, cost_usd, model) per session -> metrics.jsonl path."""
+    recs = []
+    for row in rows:
+        t, agent, c = row[:3]
+        model = row[3] if len(row) > 3 else "haiku"
+        recs.append({"ev": "session", "task": t, "agent": agent, "model": model, "cost_usd": c, "tools": {"Read": 1}})
+    return _write(recs)
 
 
 class WaveKindTest(unittest.TestCase):
@@ -33,6 +43,34 @@ class WaveKindTest(unittest.TestCase):
         sig = metrics_signals(_metrics(rows))
         self.assertEqual([n for n, _ in sig], ["wave-cost"])
         self.assertIn("task d4", sig[0][1])
+        self.assertIn("dev/haiku", sig[0][1])
+
+    def test_sonnet_review_is_not_compared_with_haiku_reviews(self):
+        # C2: one review task on sonnet, far above three haiku review tasks: its kind is (reviewer, sonnet) alone, no signal
+        rows = [("r1", "reviewer", 0.5, "haiku"), ("r2", "reviewer", 0.5, "haiku"), ("r3", "reviewer", 0.5, "haiku")]
+        rows += [("r4", "reviewer", 2.0, "sonnet")]
+        self.assertEqual(metrics_signals(_metrics(rows)), [])
+
+    def test_signal_names_agent_and_model_of_the_kind(self):
+        # the kind in the signal text carries both agent and model
+        rows = [("r1", "reviewer", 0.5, "haiku"), ("r2", "reviewer", 0.5, "haiku"), ("r3", "reviewer", 0.5, "haiku")]
+        rows += [("r4", "reviewer", 2.0, "haiku")]
+        sig = metrics_signals(_metrics(rows))
+        self.assertEqual([n for n, _ in sig], ["wave-cost"])
+        self.assertIn("of kind reviewer/haiku", sig[0][1])
+
+    def test_same_wave_number_in_two_driver_runs_stays_separate(self):
+        # C3: two driver runs both use wave 1 for different tasks: tasks are grouped by task, never by wave
+        recs = [
+            {"ev": "session", "task": "run1-t1", "wave": 1, "agent": "dev", "model": "haiku", "cost_usd": 0.3, "tools": {"Read": 1}},
+            {"ev": "session", "task": "run2-t9", "wave": 1, "agent": "dev", "model": "haiku", "cost_usd": 0.3, "tools": {"Read": 1}},
+        ]
+        p = _write(recs)
+        lines = wave_breakdown(p)
+        self.assertIn("-- task run1-t1: 1 session(s), $0.30, 0 with no tool data", lines)
+        self.assertIn("-- task run2-t9: 1 session(s), $0.30, 0 with no tool data", lines)
+        self.assertEqual(sum(1 for line in lines if line.startswith("-- task ")), 2)
+        self.assertEqual(metrics_signals(p), [])
 
     def test_each_kind_has_its_own_median(self):
         # C4: dev median $0.30, auditor median $0.90; neither wave is above 2x its own kind

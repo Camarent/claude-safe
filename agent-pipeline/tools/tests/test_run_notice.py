@@ -30,6 +30,8 @@ from pipeline.configuration import (
     LIVE_LOG_FILE,
     METRICS_LOG,
     NO_FIXER_FLAG,
+    WEBTEST_SKIP_MARK,
+    WEBTEST_STEP,
     WORK_DIR,
 )
 
@@ -175,6 +177,32 @@ class RunNoticeTest(unittest.TestCase):
         self.assertEqual(len(self.sender.texts), 2)
         self.assertIn("proj S: done", self.sender.texts[1])
         self.assertIn("stage task", self.sender.texts[1])
+
+    def test_end_message_carries_the_unverified_web_lines_of_the_stage(self):
+        self.seed_stages()
+        report = self.work / "S" / "reports" / f"report-{WEBTEST_STEP}-r1.md"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text("VERDICT: DONE\n" + WEBTEST_SKIP_MARK + ": skipped: x\n", encoding="utf-8")
+        self.drive(["run", "--stage", "S", "--dir", self.project], run=self.ends(0))
+        self.assertEqual(len(self.sender.texts), 2)
+        self.assertIn(WEBTEST_SKIP_MARK + ": skipped: x", self.sender.texts[1])
+
+    def test_end_message_of_a_feature_carries_the_unverified_web_lines_of_its_phases(self):
+        Path(self.work / "F").mkdir(parents=True)
+        Path(self.work / "F" / "Plan.md").write_text("| 01-a | goal | done | | | open | 1 |\n", encoding="utf-8")
+        _task(self.work / "F" / "phases" / "01-a", "task-1", "a")
+        report = self.work / "F" / "phases" / "01-a" / "reports" / f"report-{WEBTEST_STEP}-r1.md"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text("VERDICT: DONE\n" + WEBTEST_SKIP_MARK + ": skipped: phase\n", encoding="utf-8")
+        self.drive(["run", "F", "--dir", self.project], run=self.ends(0))
+        self.assertEqual(len(self.sender.texts), 2)
+        self.assertIn(WEBTEST_SKIP_MARK + ": skipped: phase", self.sender.texts[1])
+
+    def test_end_message_without_a_skipped_check_has_no_unverified_web_line(self):
+        self.seed_stages()
+        self.drive(["run", "--stage", "S", "--dir", self.project], run=self.ends(0))
+        self.assertEqual(len(self.sender.texts), 2)
+        self.assertNotIn(WEBTEST_SKIP_MARK, self.sender.texts[1])
 
     def test_other_exit_sends_start_only_and_keeps_exit_code(self):
         self.seed_stages()

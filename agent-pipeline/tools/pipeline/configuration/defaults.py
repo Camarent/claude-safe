@@ -11,6 +11,14 @@ from .tuning import GATE_SKIP_PATHS
 
 WEB_CHECK_SKIP_KEY = "web_check_skip_paths"  # the PROJECT_DEFAULTS key below: changed-file globs (list of strings) that a commit after the web check may touch and keep its report current; [] = none
 
+# the PROJECT_DEFAULTS key below: shell-style command (split with shlex, no shell) that takes screenshots into the folder;
+# `{out}` is replaced by that folder; unset = no screenshot step
+UI_SHOTS_CMD_KEY = "ui_shots_cmd"
+# the PROJECT_DEFAULTS key below: output folder of the screenshot command, below the repo; unset = the stage work folder ui-shots
+UI_SHOTS_DIR_KEY = "ui_shots_dir"
+UI_SHOTS_DIR_DEFAULT = "ui-shots"  # folder under the stage work folder when ui_shots_dir is unset
+# file-name globs of shared styling: a stage that changes one gives the ux-reviewer every screen, not only the changed ones
+UI_SHARED_STYLE_GLOBS = ("*.css", "*.scss", "*.sass", "*.less", "*theme*", "*style*")
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
 TEST_EXT_CLASS = {
@@ -193,6 +201,8 @@ PROJECT_DEFAULTS: dict = {
         GATE_SKIP_PATHS
     ),  # changed-file globs a commit after the web check may touch (docs only) and keep its report current; [] = any change makes it stale
     "webtest_requires_tools": ["mcp__chrome-devtools"],  # tool-name prefixes the browser check needs; [] = never skip it
+    UI_SHOTS_CMD_KEY: None,  # see UI_SHOTS_CMD_KEY above
+    UI_SHOTS_DIR_KEY: None,  # see UI_SHOTS_DIR_KEY above
     "webtest_build": None,  # optional build command: the web-tester runs it first on the stage branch checkout and serves only that fresh build, naming the commit in its report; None = brief unchanged
     "docs_dir": "docs",  # folder below the repo that prepare-repo names in a `## Docs` section of CLAUDE.md (written only when the folder exists)
     "docs_links_cmd": "scripts/dev.sh links",  # command the final-docs writer runs to find and fix links a refactor broke; "" = no links step in the docs brief

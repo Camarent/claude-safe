@@ -28,6 +28,7 @@ from .configuration import (
     MODEL_HAIKU,
     PASS,
     PREFLIGHT_MARKER,
+    SKIPPED,
     STARTED_EVENTS,
     WEBTEST_AGAIN_SUFFIX,
     WEBTEST_BATCH,
@@ -160,7 +161,7 @@ def _webskip_step(a, ids, sid=WEBTEST_STEP):
         "script",
         None,
         f"{tool_cmd('ops_steps.py')} webskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {shlex.quote(', '.join(ids))}",
-        {DONE},
+        {SKIPPED},
         None,
         "no browser tools in headless sessions (pipeline.json webtest_tools_available false): the browser check is recorded as skipped (UNVERIFIED-WEB), not run",
     )

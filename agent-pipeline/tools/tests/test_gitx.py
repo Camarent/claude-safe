@@ -51,6 +51,24 @@ class GitxTest(unittest.TestCase):
         outside = os.path.join(os.path.dirname(self.d), "outside-of-repo.txt")
         self.assertEqual(gitx.ignored(self.d, ["skip.txt", "log.txt", "keep.txt", outside]), ["skip.txt"])
 
+    def _head_reflog_of_a_commit(self, env):
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            gitx.out(self.d, *identity, "commit", "-q", "--allow-empty", "-m", "one")
+        return gitx.out(self.d, "log", "-g", "-1", "--format=%gs", "HEAD")
+
+    def test_commit_marks_the_head_reflog_as_pipeline(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("GIT_REFLOG_ACTION", "ORCH_IN_PTEST")}
+        self.assertEqual(self._head_reflog_of_a_commit(env), "pipeline: one")
+
+    def test_commit_keeps_a_reflog_action_already_set(self):
+        env = {k: v for k, v in os.environ.items() if k != "ORCH_IN_PTEST"}
+        self.assertEqual(self._head_reflog_of_a_commit({**env, "GIT_REFLOG_ACTION": "outer"}), "outer: one")
+
+    def test_commit_inside_a_test_run_is_not_marked(self):
+        env = {k: v for k, v in os.environ.items() if k != "GIT_REFLOG_ACTION"}
+        self.assertEqual(self._head_reflog_of_a_commit({**env, "ORCH_IN_PTEST": "1"}), "commit (initial): one")
+
     def test_timeout_is_named(self):
         hung = unittest.mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired(["git"], 5))
         with hung, self.assertRaisesRegex(RuntimeError, "timed out after 5 s"):

@@ -17,7 +17,7 @@ def git(d, *args):
 
 
 class CommitExecBitTest(unittest.TestCase):
-    """`wt.py commit` sets the exec bit on a new or changed predicted file that starts with a shebang, and leaves a file without a shebang at 100644."""
+    """`wt.py commit` sets the exec bit on a new predicted file that starts with a shebang; an existing file, or a file without a shebang, keeps its mode."""
 
     def setUp(self):
         self.tmp = tracked_tmpdir()
@@ -58,10 +58,11 @@ class CommitExecBitTest(unittest.TestCase):
         self.assertIsNotNone(worktree_merge.commit(self.main.name, "s", "t", SUBJECT)["."])
         self.assertEqual(self.mode_of("new.sh"), "100755")
 
-    def test_changed_predicted_shebang_file_gets_exec_bit(self):
+    def test_changed_existing_shebang_file_keeps_base_mode(self):
+        """An existing 644 shebang file stays 644 when its content changes: only a new file gets the exec bit from the shebang rule."""
         Path(self.d, "old.sh").write_text("#!/bin/sh\necho changed\n")
         self.assertIsNotNone(worktree_merge.commit(self.main.name, "s", "t", SUBJECT)["."])
-        self.assertEqual(self.mode_of("old.sh"), "100755")
+        self.assertEqual(self.mode_of("old.sh"), "100644")
 
     def test_new_file_without_shebang_stays_plain(self):
         Path(self.d, "plain.txt").write_text("no shebang here\n")

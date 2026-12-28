@@ -46,7 +46,7 @@ class TestMergeOnlySelection(unittest.TestCase):
 
     def test_pattern_given_as_repo_path_naming_it_selects_it(self):
         d = touch_tests(["test_a.py", MERGE_ONLY])
-        self.assertIn(MERGE_ONLY, ptest.select_files(d, [f"agent-pipeline/tools/tests/{MERGE_ONLY}"], [MERGE_ONLY]))
+        self.assertIn(MERGE_ONLY, ptest.select_files(d, [os.path.join(os.path.basename(d), MERGE_ONLY)], [MERGE_ONLY]))
 
     def test_no_merge_only_list_keeps_every_file(self):
         d = touch_tests(["test_a.py", MERGE_ONLY])

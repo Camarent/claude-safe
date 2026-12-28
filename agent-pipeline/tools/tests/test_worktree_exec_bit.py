@@ -63,10 +63,10 @@ class ExecBitTest(unittest.TestCase):
         self.assertIsNotNone(worktree_merge.commit(self.a_dir, STAGE, TASK, SUBJECT)["."])
         self.assertEqual(self.mode_of("new.sh"), "100755")
 
-    def test_predicted_changed_shebang_file_is_committed_executable(self):
+    def test_predicted_changed_existing_shebang_file_keeps_base_mode(self):
         Path(self.d, "old.sh").write_text("#!/bin/sh\necho changed\n")
         self.assertIsNotNone(worktree_merge.commit(self.a_dir, STAGE, TASK, SUBJECT)["."])
-        self.assertEqual(self.mode_of("old.sh"), "100755")
+        self.assertEqual(self.mode_of("old.sh"), "100644")
 
     def test_predicted_text_file_stays_plain(self):
         Path(self.d, "notes.txt").write_text("no shebang here\n")

@@ -19,6 +19,8 @@ EXPECTED = {
     "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
     "astral-sh/setup-uv": "36300bab3f61b84e19f32b6bd26b7897f3c7e951",
     "codecov/codecov-action": "303a32d7a59b442fa8d48b6a1cc6825c09c847a5",
+    "actions/upload-artifact": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+    "actions/download-artifact": "d3f86a106a0bac45b974a628896c90dbdf5c8093",
 }
 
 
@@ -68,7 +70,8 @@ class WorkflowPinTest(unittest.TestCase):
 
 
 CODECOV_ACTION = "codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5"
-CODECOV_GUARD = "github.event.pull_request.head.repo.fork != true"
+CODECOV_GUARD = "success() && github.event.pull_request.head.repo.fork != true"  # no upload when a shard failed (no coverage.xml)
+COMBINE_RUN = 'scripts/dev.sh cov --combine "$RUNNER_TEMP/cov" --cov-xml coverage.xml'
 
 
 def ci_steps(job="checks"):
@@ -109,12 +112,13 @@ class CiLintStepsTest(unittest.TestCase):
 class CiTestBinariesTest(unittest.TestCase):
     def test_search_binaries_are_installed_before_the_tests_run(self):
         # lsp.textrefs runs `rg`, lsp.symbols runs `ctags`; the hosted runner image ships neither.
-        runs = [step.get("run", "") for step in ci_steps()]
-        tests_at = runs.index("scripts/dev.sh cov --cov-xml coverage.xml")
+        # The coverage tests run in the cov-shard jobs, so each shard installs them before its run.
+        runs = [step.get("run", "") for step in ci_steps("cov-shard")]
+        tests_at = next(i for i, run in enumerate(runs) if "scripts/dev.sh cov --shard" in run)
         for package in ("ripgrep", "universal-ctags"):
             with self.subTest(package=package):
                 installs = [i for i, run in enumerate(runs) if re.search(rf"apt-get install\b.* {package}(\s|$)", run)]
-                self.assertTrue(installs, f"ci.yml checks job does not install {package}")
+                self.assertTrue(installs, f"ci.yml cov-shard job does not install {package}")
                 self.assertLess(installs[0], tests_at)
 
 
@@ -144,7 +148,7 @@ class DownloadChecksumTest(unittest.TestCase):
 class CodecovUploadTest(unittest.TestCase):
     def test_cov_step_writes_coverage_xml(self):
         runs = [step.get("run", "") for step in ci_steps()]
-        self.assertIn("scripts/dev.sh cov --cov-xml coverage.xml", runs)
+        self.assertIn(COMBINE_RUN, runs)
 
     def test_upload_is_pinned_and_guarded_against_forks(self):
         steps = ci_steps()
@@ -154,7 +158,7 @@ class CodecovUploadTest(unittest.TestCase):
         self.assertEqual(upload["if"], CODECOV_GUARD)
         self.assertEqual(upload["with"]["token"], "${{ secrets.CODECOV_TOKEN }}")
         self.assertEqual(upload["with"]["files"], "coverage.xml")
-        self.assertEqual(steps[upload_index - 1].get("run"), "scripts/dev.sh cov --cov-xml coverage.xml")
+        self.assertEqual(steps[upload_index - 1].get("run"), COMBINE_RUN)
 
 
 if __name__ == "__main__":

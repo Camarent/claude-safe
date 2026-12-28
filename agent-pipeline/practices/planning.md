@@ -95,6 +95,8 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - A config change that makes suppressions unused (lint ignore, RUF100) is ONE atomic task: `ruff --fix --select RUF100` runs in that task. A task that needs a config line from a sibling has a `Depends:` edge to it.
 - A task that adds a subprocess test or path text names `test_subprocess_env_home` and the home-path gate in its Done. `cs-plan check` fails a subprocess test task whose Done lacks the name (`subprocess-env:`).
 - A Done test list is checked against the kinds of the rule it cites: a quoted test name is not a start check.
+- A Done line that asks for the same test count as before gives the number or a commit hash; `cs-plan check` fails it otherwise (`done-counts:`).
+- A Done line that asks for one commit or N commits names the stage branch; `cs-plan check` fails it otherwise (`done-commits:`).
 - A derived test list in a bare copy states its exclusion rule or a named exclusion constant.
 - A new suite-wide trap: run the old tests against it before the final run.
 

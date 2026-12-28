@@ -178,6 +178,7 @@ class PhaseTest(PhaseHarness, unittest.TestCase):
         self.run_batch(["docs-writer"], "DONE")
         self.run_batch(["script"], "DONE")  # plan-vs-changes: recall for every tested stage
         self.run_batch(["script"], "DONE")
+        self.run_batch(["script"], "SKIPPED")  # the ui stage has no ux block: the ux review is recorded as skipped, not run
         self.assertEqual(sorted(x["agent"] for x in self.batch()), ["arch-auditor", "sec-auditor"])
 
     def test_arch_audit_runs_in_the_first_pass_with_sec_and_ux(self):

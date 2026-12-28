@@ -56,6 +56,8 @@ Per finding: file:line, a concrete failure scenario (input/state -> wrong result
 
 CPU burner or busy loop (spin wait, stress loop) in the diff: a wrong item.
 
+Job-branch commit count is no finding: the batch merge squashes it.
+
 Shared pipeline change: does this work for another project that uses the shared pipeline? Shared behaviour wired only from a repo-local script: a wrong item.
 
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.

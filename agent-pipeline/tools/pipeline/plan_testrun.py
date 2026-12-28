@@ -1,6 +1,5 @@
 """plan.py testrun: run each task's `Test:` line once in a throwaway worktree of the repo HEAD before dispatch, and reject a line that cannot validate its task (no test matches, bad command, a setup failure on a module or file the task does not create). Each line runs with the project's test_env. A failing test is accepted: the change it checks is the missing work. Tasks of Type webtest or report are skipped; the checkout and `.work` stay untouched."""
 
-import fnmatch
 import glob
 import os
 import re
@@ -20,6 +19,7 @@ from .configuration import (
     TESTRUN_SYNC_SETTING,
 )
 from .configuration.project import final_gates_of, gates_of, merge_gates_of, project, test_env
+from .plan_done_exist import names_predicted
 from .plan_dryrun import TIMED_OUT_RE, run_timed
 from .plan_files import paths_in, read_entries, task_type
 from .plan_rules_gates import transitive_deps
@@ -42,13 +42,22 @@ def sync_cmd_of(repo) -> str | None:
     return project(repo).get(TESTRUN_SYNC_SETTING)
 
 
+def _test_file_tokens(cmd) -> list[str]:
+    """-> the test-file words of CMD: the words after the qrun `--` (the runner words before it are not names),
+    each a `.py` name or a bare glob ending in `*` (a path glob is a directory, not a file)."""
+    words = shlex.split(cmd)
+    if "--" in words:
+        words = words[words.index("--") + 1 :]
+    return [w for w in words if w.endswith(PY_EXT) or ("/" not in w and w.endswith("*"))]
+
+
 def creates_tests(cmd, predicted, wt) -> bool:
-    """True when every test-file token of CMD (a `.py` word, quotes and globs allowed) is listed in PREDICTED and matches no file in the HEAD worktree WT: the task creates the test it names."""
-    toks = [t for t in shlex.split(cmd) if t.endswith(".py")]
+    """True when every test-file token of CMD (a `.py` word or a bare glob, quotes allowed) names a path in PREDICTED and matches no file in the HEAD worktree WT: the task creates the test it names."""
+    toks = _test_file_tokens(cmd)
     if not toks or wt is None:
         return False
     for tok in toks:
-        if not any(fnmatch.fnmatch(p, tok) or fnmatch.fnmatch(p, "*/" + tok) for p in predicted):
+        if not names_predicted(tok, predicted):
             return False
         if glob.glob(os.path.join(wt, tok)):
             return False

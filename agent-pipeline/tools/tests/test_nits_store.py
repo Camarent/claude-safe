@@ -17,6 +17,7 @@ from pipeline.audit_batch import ARCH_AGENT, SEC_AGENT
 from pipeline.backlog_file import BacklogError, BacklogStore
 from pipeline.configuration import BLOCKED, CLEAN, EV_DISPATCH, EV_REPORT, FIXES, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
 from pipeline.configuration.verdicts import ANSWER_DROP, ANSWER_FIX, FAIL, NITS_MISSING_KEY, PASS
+from pipeline.util import work_path
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -326,6 +327,14 @@ class AuditIntakeTest(unittest.TestCase):
         rows = [{"id": self.open[0], "answer": ANSWER_DROP, "reason": "cosmetic"}, {"id": self.open[1], "answer": ANSWER_FIX, "reason": " "}]
         _verdict, _reason, fields = self._intake(self._body(rows))
         self.assertEqual(fields, {NITS_MISSING_KEY: [self.open[1]]})
+
+    def test_answers_in_the_audit_report_file_count_when_the_reply_is_a_summary(self):
+        rows = [{"id": item_id, "answer": ANSWER_DROP, "reason": "cosmetic"} for item_id in self.open]
+        report = Path(work_path(self.stage_dir, self.REPORT, create=True))
+        report.write_text(self._body(rows), encoding="utf-8")
+        retried = audit_intake.retry_event("audit-arch", self.open)
+        verdict, _reason, fields = self._intake("VERDICT: CLEAN\nFull report: audit-arch.md\n", evs=[retried])
+        self.assertEqual((verdict, fields), (CLEAN, {}))
 
     def test_second_gap_after_the_rerun_is_blocked(self):
         retried = audit_intake.retry_event("audit-arch", [self.open[1]])

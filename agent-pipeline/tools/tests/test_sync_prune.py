@@ -137,6 +137,61 @@ class SyncPruneTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertTrue((self.claude / "old.md").exists())
 
+    def _bin_links(self):
+        # the ref ships bin/live.sh only; ~/.claude/bin holds live.sh and old.sh (not in the ref)
+        self._ref_has(["bin/live.sh", "agents/keep.md"], "v1")
+        bin_dir = self.claude / "bin"
+        bin_dir.mkdir(parents=True)
+        (bin_dir / "live.sh").write_text("live\n")
+        (bin_dir / "old.sh").write_text("old\n")
+        local = self.home / ".local" / "bin"
+        local.mkdir(parents=True)
+        (local / "live").symlink_to(bin_dir / "live.sh")  # live pipeline link
+        (local / "old").symlink_to(bin_dir / "old.sh")  # target exists, the ref no longer ships it
+        (local / "gone").symlink_to(bin_dir / "gone.sh")  # target missing
+        (local / "elsewhere").symlink_to(self.tmp / "elsewhere.sh")  # dangling, outside ~/.claude/bin
+        other = self.tmp / "other.sh"
+        other.write_text("other\n")
+        (local / "other").symlink_to(other)  # live, outside ~/.claude/bin
+        (local / "tool").write_text("regular file\n")
+        self.local = local
+        self.bin_dir = bin_dir
+
+    def test_dry_run_names_stale_bin_links_and_writes_nothing(self):
+        self._bin_links()
+        before = self._home_files()
+        res = self._run()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn(f"  {self.local / 'old'}", res.stdout)
+        self.assertIn(f"  {self.local / 'gone'}", res.stdout)
+        self.assertNotIn(f"  {self.local / 'live'}", res.stdout)
+        self.assertNotIn(f"  {self.local / 'elsewhere'}", res.stdout)
+        self.assertNotIn(f"  {self.local / 'other'}", res.stdout)
+        self.assertEqual(self._home_files(), before)
+        self.assertTrue((self.local / "gone").is_symlink())
+
+    def test_list_stale_names_only_stale_bin_links(self):
+        self._bin_links()
+        res = self._run("--list-stale")
+        self.assertEqual(res.returncode, 10, res.stdout + res.stderr)
+        self.assertEqual(
+            set(res.stdout.strip().split("\n")),
+            {str(self.local / "gone"), str(self.local / "old")},
+        )
+
+    def test_apply_removes_exactly_the_stale_bin_links(self):
+        self._bin_links()
+        res = self._run("--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertFalse((self.local / "gone").is_symlink())
+        self.assertFalse((self.local / "old").is_symlink())
+        self.assertTrue((self.local / "live").is_symlink())
+        self.assertTrue((self.local / "live").exists())
+        self.assertTrue((self.local / "elsewhere").is_symlink())
+        self.assertTrue((self.local / "other").is_symlink())
+        self.assertTrue((self.local / "tool").is_file())
+        self.assertTrue((self.bin_dir / "old.sh").exists())  # the link is removed, its target is not
+
     def test_list_stale_exit_codes(self):
         self._install_v1_then_remove_old()
         res = self._run("--list-stale")

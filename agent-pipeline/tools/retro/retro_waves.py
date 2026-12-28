@@ -86,12 +86,12 @@ def _task_costs(sessions):
 
 
 def _task_kinds(sessions):
-    """{task: kind} where a task's kind is the sorted tuple of the agents of its model sessions (script steps excluded)."""
-    agents: dict = {}
+    """{task: kind} where a task's kind is the sorted tuple of the (agent, model) pairs of its model sessions (script steps excluded)."""
+    pairs: dict = {}
     for r in sessions:
         if r.get("agent") != "script" and r.get("task"):
-            agents.setdefault(r["task"], set()).add(r.get("agent") or "?")
-    return {t: tuple(sorted(a)) for t, a in agents.items()}
+            pairs.setdefault(r["task"], set()).add((r.get("agent") or "?", r.get("model") or "?"))
+    return {t: tuple(sorted(p)) for t, p in pairs.items()}
 
 
 def _task_cost_signals(tasks, kinds):
@@ -107,7 +107,7 @@ def _task_cost_signals(tasks, kinds):
         med = statistics.median(group.values())
         flagged += [(c, t, med, kind) for t, c in group.items() if med and c > WAVE_MULT * med and c >= WAVE_FLOOR_USD]
     return [
-        ("wave-cost", f"task {t} costs ${c:.2f}, {c / med:.1f}x the median task (${med:.2f}) of kind {'+'.join(kind)}")
+        ("wave-cost", f"task {t} costs ${c:.2f}, {c / med:.1f}x the median task (${med:.2f}) of kind {'+'.join(f'{a}/{m}' for a, m in kind)}")
         for c, t, med, kind in sorted(flagged, key=lambda x: -x[0])
     ]
 

@@ -154,65 +154,86 @@ class AddBacklogLineTest(_NoBatchEnvTest):
 
     def test_finished_work_sentence_raises_and_leaves_file_unchanged(self):
         with self.assertRaises(ValueError):
-            add_backlog_line(self.store, "code", INCIDENT_LINE, "fix the branch", "fixes/fix-a2.md")
+            add_backlog_line(self.store, "code", INCIDENT_LINE, "fix the branch", "fixes/fix-a2.md", "partial")
         self.assertFalse(os.path.exists(self.backlog))
 
     def test_finished_work_sentence_keeps_existing_file_bytes(self):
-        add_backlog_line(self.store, "code", "older open follow-up", "check the branch", "fixes/fix-a1.md")
+        add_backlog_line(self.store, "code", "older open follow-up", "check the branch", "fixes/fix-a1.md", "partial")
         before = self._file_bytes()
         with self.assertRaises(ValueError):
-            add_backlog_line(self.store, "code", INCIDENT_LINE, "fix the branch", "fixes/fix-a2.md")
+            add_backlog_line(self.store, "code", INCIDENT_LINE, "fix the branch", "fixes/fix-a2.md", "partial")
         self.assertEqual(self._file_bytes(), before)
 
     def test_new_line_files_bug_entry_with_cause_prefix_done_and_report(self):
-        added = add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md")
-        self.assertTrue(added)
+        outcome = add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md", "partial")
+        self.assertEqual(outcome, "added")
         (entry,) = self.store.entries()
         self.assertEqual(
             (entry.kind, entry.problem, entry.done, entry.src, entry.origin),
             ("bug", "code: retry wipes the branch", "retry keeps the branch", ("fixes/fix-a2.md",), "proj"),
         )
 
-    def test_same_cause_and_sentence_adds_only_report_path(self):
-        add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md")
-        added = add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a3.md")
-        self.assertFalse(added)
-        (entry,) = self.store.entries()
-        self.assertEqual(entry.src, ("fixes/fix-a2.md", "fixes/fix-a3.md"))
-
-    def test_same_report_twice_changes_nothing(self):
-        add_backlog_line(self.store, "flaky", "gate flakes", "rerun the gate", "fixes/fix-a2.md")
+    def test_same_cause_and_sentence_files_nothing_and_keeps_first_report(self):
+        add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md", "partial")
         before = self._file_bytes()
-        added = add_backlog_line(self.store, "flaky", "gate flakes", "rerun the gate", "fixes/fix-a2.md")
-        self.assertFalse(added)
+        outcome = add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a3.md", "partial")
+        self.assertEqual(outcome, "repeat")
+        self.assertEqual(self._file_bytes(), before)
+        (entry,) = self.store.entries()
+        self.assertEqual(entry.src, ("fixes/fix-a2.md",))
+
+    def test_repeat_of_a_blocked_entry_files_nothing(self):
+        add_backlog_line(self.store, "flaky", "gate flakes", "rerun the gate", "fixes/fix-a2.md", "partial")
+        (entry,) = self.store.entries()
+        self.store.block(entry.id, "waits for the owner")
+        before = self._file_bytes()
+        outcome = add_backlog_line(self.store, "flaky", "gate flakes", "rerun the gate", "fixes/fix-a3.md", "partial")
+        self.assertEqual(outcome, "repeat")
         self.assertEqual(self._file_bytes(), before)
 
+    def test_fixed_status_files_nothing_and_writes_no_file(self):
+        outcome = add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md", "fixed")
+        self.assertEqual(outcome, "solved")
+        self.assertFalse(os.path.exists(self.backlog))
+
+    def test_fixed_status_keeps_existing_open_entry_bytes(self):
+        add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md", "partial")
+        before = self._file_bytes()
+        outcome = add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a3.md", "fixed")
+        self.assertEqual(outcome, "solved")
+        self.assertEqual(self._file_bytes(), before)
+
+    def test_unknown_status_raises_and_leaves_file_unchanged(self):
+        with self.assertRaises(ValueError):
+            add_backlog_line(self.store, "code", "s", "d", "fixes/fix-a2.md", "magic")
+        self.assertFalse(os.path.exists(self.backlog))
+
     def test_other_sentence_of_same_cause_adds_entry(self):
-        add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md")
-        add_backlog_line(self.store, "code", "test line unpassable", "test line passes", "fixes/fix-a3.md")
+        add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md", "partial")
+        add_backlog_line(self.store, "code", "test line unpassable", "test line passes", "fixes/fix-a3.md", "partial")
         self.assertEqual(len(self.store.entries()), 2)
 
     def test_unknown_cause_raises_and_leaves_file_unchanged(self):
         with self.assertRaises(ValueError):
-            add_backlog_line(self.store, "magic", "x", "y", "fixes/fix-a2.md")
+            add_backlog_line(self.store, "magic", "x", "y", "fixes/fix-a2.md", "partial")
         self.assertFalse(os.path.exists(self.backlog))
 
     def test_line_break_or_empty_text_raises_and_leaves_file_unchanged(self):
         cases = (("a\rb", "d", "r"), ("a b", "d", "r\rx"), ("a\u2028b", "d", "r"), ("a\nb", "d", "r"), ("", "d", "r"), ("a", "", "r"), ("a", "d\nx", "r"))
         for sentence, done, report in cases:
             with self.subTest(sentence=sentence, done=done, report=report), self.assertRaises(ValueError):
-                add_backlog_line(self.store, "code", sentence, done, report)
+                add_backlog_line(self.store, "code", sentence, done, report, "partial")
         self.assertFalse(os.path.exists(self.backlog))
 
     def test_over_length_sentence_raises_and_names_the_limit(self):
         with self.assertRaises(ValueError) as ctx:
-            add_backlog_line(self.store, "code", "x" * BACKLOG_PROBLEM_MAX, "retry keeps the branch", "fixes/fix-a2.md")
+            add_backlog_line(self.store, "code", "x" * BACKLOG_PROBLEM_MAX, "retry keeps the branch", "fixes/fix-a2.md", "partial")
         self.assertIn(str(BACKLOG_PROBLEM_MAX), str(ctx.exception))
         self.assertFalse(os.path.exists(self.backlog))
 
     def test_write_leaves_no_temp_file_behind(self):
-        add_backlog_line(self.store, "code", "s", "d", "fixes/fix-a2.md")
-        add_backlog_line(self.store, "code", "s", "d", "fixes/fix-a3.md")
+        add_backlog_line(self.store, "code", "s", "d", "fixes/fix-a2.md", "partial")
+        add_backlog_line(self.store, "code", "t", "d", "fixes/fix-a3.md", "partial")
         self.assertEqual(os.listdir(os.path.dirname(self.backlog)), [os.path.basename(self.backlog)])
 
 
@@ -222,26 +243,37 @@ class FixReportCliTest(_NoBatchEnvTest):
         self.dir = _tmp_dir(self)
         self.backlog = os.path.join(self.dir, "backlog.md")
 
-    def _backlog_argv(self, sentence: str, report: str, backlog: str | None = None) -> list[str]:
-        argv = ["backlog", "--cause", "code", "--sentence", sentence, "--done", "retry keeps the branch", "--report", report]
+    def _backlog_argv(self, sentence: str, report: str, backlog: str | None = None, status: str = "partial") -> list[str]:
+        argv = ["backlog", "--cause", "code", "--sentence", sentence, "--done", "retry keeps the branch", "--report", report, "--status", status]
         return [*argv, "--backlog", backlog] if backlog is not None else argv
 
-    def test_backlog_subcommand_adds_then_extends_with_done(self):
+    def test_backlog_subcommand_adds_then_repeat_files_nothing(self):
         code, out = _run_cli(self._backlog_argv("s", "r1", self.backlog))
         self.assertEqual((code, out.strip()), (0, "added"))
         code, out = _run_cli(self._backlog_argv("s", "r2", self.backlog))
-        self.assertEqual((code, out.strip()), (0, "extended"))
+        self.assertEqual((code, out.strip()), (0, "repeat"))
         (entry,) = BacklogStore(self.backlog, "proj").entries()
-        self.assertEqual((entry.problem, entry.done, entry.src), ("code: s", "retry keeps the branch", ("r1", "r2")))
+        self.assertEqual((entry.problem, entry.done, entry.src), ("code: s", "retry keeps the branch", ("r1",)))
 
     def test_same_report_twice_changes_nothing_in_file(self):
         _run_cli(self._backlog_argv("s", "r1", self.backlog))
         with open(self.backlog, "rb") as fh:
             before = fh.read()
         code, out = _run_cli(self._backlog_argv("s", "r1", self.backlog))
-        self.assertEqual((code, out.strip()), (0, "extended"))
+        self.assertEqual((code, out.strip()), (0, "repeat"))
         with open(self.backlog, "rb") as fh:
             self.assertEqual(fh.read(), before)
+
+    def test_fixed_report_files_nothing_and_writes_no_file(self):
+        code, out = _run_cli(self._backlog_argv("s", "r1", self.backlog, status="fixed"))
+        self.assertEqual((code, out.strip()), (0, "solved"))
+        self.assertFalse(os.path.exists(self.backlog))
+
+    def test_backlog_without_status_is_refused_by_argparse(self):
+        argv = ["backlog", "--cause", "code", "--sentence", "s", "--done", "d", "--report", "r1", "--backlog", self.backlog]
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            _run_cli(argv)
+        self.assertFalse(os.path.exists(self.backlog))
 
     def test_backlog_empty_sentence_exits_one_with_empty_stdout(self):
         with contextlib.redirect_stderr(io.StringIO()):
