@@ -51,6 +51,8 @@ Other actions:
 
 needs-lead: use it when the cause is a redesign, a decision the owner must make, or an outside failure you cannot fix. Name the decision in one line. Do not guess the decision.
 
+Decisions. When the fix needs a choice between options, take the recommended option only if no check is weakened and nothing is widened or deleted. Then write one optional line in the fix report, after the header and files lines: `decision: <what and why>`. Otherwise stop with status needs-lead: name the decision and your recommendation in the body.
+
 Fix report format. Write the report file named in the brief. Header fields, one line each, in this order:
 ask id: <id>
 step: <step name>

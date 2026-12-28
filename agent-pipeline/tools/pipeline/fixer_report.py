@@ -11,6 +11,7 @@ from pipeline.configuration import (
     FIX_BACKLOG_KIND,
     FIX_BACKLOG_SEP,
     FIX_CAUSES,
+    FIX_DECISION_KEY,
     FIX_FILES_KEY,
     FIX_FILES_SEP,
     FIX_FIXED,
@@ -73,6 +74,26 @@ def report_files(text: str) -> list[str]:
     if m is None or m["key"] != FIX_FILES_KEY:
         return []
     return [p.strip() for p in m["value"].split(FIX_FILES_SEP) if p.strip()]
+
+
+def report_decision(text: str) -> str | None:
+    """Read the optional decision line of a fix report: the line after the header and the optional files line.
+
+    Returns the text after the key, or None when the header is invalid, the line is absent or its value is empty.
+    """
+    if parse_header(text) is None:
+        return None
+    rest = [line for line in text.splitlines() if line.strip()][len(HEADER_FIELDS) :]
+    if rest:
+        m = _FIELD_RE.match(rest[0])
+        if m is not None and m["key"] == FIX_FILES_KEY:
+            rest = rest[1:]
+    if not rest:
+        return None
+    m = _FIELD_RE.match(rest[0])
+    if m is None or m["key"] != FIX_DECISION_KEY or not m["value"]:
+        return None
+    return m["value"]
 
 
 def uncommitted(files: list[str], repo: Path) -> list[str]:
