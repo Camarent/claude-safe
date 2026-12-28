@@ -149,6 +149,17 @@ class VibeTests(unittest.TestCase):
         for out in outs:
             self.assertIn(f"output={out}", hooks[0])
 
+    def max_turns_of(self, prompt):
+        pv.run(ROUTE, prompt, self.cwd, 30, {}, AGENT_TOOLS, shape=claude.usage, vibe_cmd=self.vibe, sleep=self.sleeps.append)
+        argv = self.calls()[-1]["argv"]
+        return argv[argv.index("--max-turns") + 1]
+
+    def test_the_brief_turn_budget_caps_the_vibe_max_turns_below_the_route_row(self):
+        # L125: the dev route row allows 40 turns but the brief said `turns <= 12`; the vibe run got the route cap, so it could use 40 turns, not the brief's 12
+        self.assertEqual(self.max_turns_of("mode=ok\nTest: x\nturns <= 12\nReply in 3 lines"), "12")
+        self.assertEqual(self.max_turns_of("mode=ok\nturns <= 50\n"), "40", "a brief budget above the route row never raises the cap")
+        self.assertEqual(self.max_turns_of("mode=ok\nno budget line\n"), "40")
+
     def test_read_dirs_are_added_read_only_beside_the_practices_folder(self):
         work = os.path.join(self.tmp, ".work")
         self.run_mode("ok", read_dirs=[work])

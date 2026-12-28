@@ -24,6 +24,7 @@ import time
 
 from . import gitx, vibe_guard, vibe_log
 from .configuration import (
+    BRIEF_TURNS_RE,
     ENV_OUTPUT_FILES,
     ENV_REPORT_FILE,
     ENV_SCRATCH_DIR,
@@ -401,6 +402,14 @@ def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape,
     return _result(route, export, seconds, "", False, "time_limit" if rc == TIME_LIMIT_EXIT else "", shape)
 
 
+def _turn_capped(route, prompt):
+    """-> ROUTE with max_turns cut to the brief's `turns <= N` line in PROMPT when N is smaller (the route row is the ceiling, the brief budget the cap)."""
+    found = re.search(BRIEF_TURNS_RE, prompt, re.MULTILINE)
+    if found is None or int(found.group(1)) >= route["max_turns"]:
+        return route
+    return {**route, "max_turns": int(found.group(1))}
+
+
 def run(
     route,
     prompt,
@@ -421,6 +430,7 @@ def run(
     """One vibe run for ROUTE -> the usage dict plus provider, model, lp_calls, clean_failure.
     A caller that gives no job scratch dir (the plan, plan-review and fix-plan sessions have no stage scratch) runs in a private temporary one that is removed afterwards.
     read_dirs: extra dirs the run may read (each as --add-dir, read-only). The other arguments are those of _run_in."""
+    route = _turn_capped(route, prompt)
     if (env_extra or {}).get(ENV_SCRATCH_DIR) or os.environ.get(ENV_SCRATCH_DIR):
         return _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs, clock)
     with tempfile.TemporaryDirectory(prefix="vibe-scratch-") as own:
