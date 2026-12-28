@@ -66,13 +66,13 @@ def ui_e2e_finding(a, flags, tasks) -> str | None:
     return "FAIL: ui stage: no task has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
 
 
-def ui_shots_step(a, why) -> dict:
-    """The script step that takes the screenshots of the changed UI (ui_shots.py, `ui_shots_cmd`), no model."""
+def ui_shots_step(a, audit_dir, why) -> dict:
+    """The script step that takes the screenshots of the changed UI (ui_shots.py, `ui_shots_cmd`) in the audit repo, no model."""
     return step(
         "ui-shots",
         "script",
         None,
-        f"{tool_cmd('ui_shots.py')} --stage {a.stage} --dir {shlex.quote(a.dir)}",
+        f"{tool_cmd('ui_shots.py')} --stage {a.stage} --dir {shlex.quote(a.dir)} --repo {shlex.quote(audit_dir)}",
         {DONE},
         None,
         why,

@@ -18,6 +18,7 @@ WRITE_SHOT = (
 OK_CMD = shlex.join([sys.executable, "-c", WRITE_SHOT, ui_shots.OUT_PLACEHOLDER])
 FAIL_CMD = shlex.join([sys.executable, "-c", "import sys; sys.exit(3)"])
 NO_SHOT_CMD = shlex.join([sys.executable, "-c", "pass"])  # exits 0 and writes no picture
+WRITE_CWD = "import os, pathlib, sys; pathlib.Path(sys.argv[1], 'shot.png').write_text(os.getcwd())"  # the fake tool writes its working folder
 NESTED_SHOT_CMD = shlex.join(
     [
         sys.executable,
@@ -33,24 +34,34 @@ class RunShotsTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = os.path.join(tmp.name, "shots with space")
+        self.repo = os.path.join(tmp.name, "repo")
+        os.mkdir(self.repo)
 
     def test_runs_command_into_out_folder(self):
-        ok, _ = ui_shots.run_shots(OK_CMD, self.out)
+        ok, _ = ui_shots.run_shots(OK_CMD, self.out, self.repo)
         self.assertTrue(ok)
         self.assertTrue(os.path.isfile(os.path.join(self.out, "shot.png")))
 
+    def test_command_runs_in_the_repo_cwd(self):
+        # the fake tool writes its working folder into the picture: the cwd is the audit repo, not the caller's folder
+        cwd_cmd = shlex.join([sys.executable, "-c", WRITE_CWD, ui_shots.OUT_PLACEHOLDER])
+        ok, _ = ui_shots.run_shots(cwd_cmd, self.out, self.repo)
+        self.assertTrue(ok)
+        with open(os.path.join(self.out, "shot.png")) as f:
+            self.assertEqual(f.read(), os.path.realpath(self.repo))
+
     def test_failed_command_is_not_ok(self):
-        ok, text = ui_shots.run_shots(FAIL_CMD, self.out)
+        ok, text = ui_shots.run_shots(FAIL_CMD, self.out, self.repo)
         self.assertFalse(ok)
         self.assertEqual(text, "")
 
     def test_missing_binary_is_not_ok_not_a_crash(self):
-        ok, text = ui_shots.run_shots("no-such-binary-for-ui-shots", self.out)
+        ok, text = ui_shots.run_shots("no-such-binary-for-ui-shots", self.out, self.repo)
         self.assertFalse(ok)
         self.assertTrue(text)
 
     def test_bad_quoting_is_not_ok_not_a_crash(self):
-        ok, _ = ui_shots.run_shots("'unclosed", self.out)
+        ok, _ = ui_shots.run_shots("'unclosed", self.out, self.repo)
         self.assertFalse(ok)
 
 
@@ -70,6 +81,14 @@ class MainTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertTrue(out.write.call_args_list[0].args[0].startswith("VERDICT: DONE\n"))
         self.assertTrue(Path(self.dir, ".work", "S1", "ui-shots", "shot.png").is_file())
+
+    def test_shoots_in_the_repo_given_by_repo(self):
+        repo = Path(self.dir, "nested")
+        repo.mkdir()
+        cwd_cmd = shlex.join([sys.executable, "-c", WRITE_CWD, ui_shots.OUT_PLACEHOLDER])
+        rc = self.run_main({UI_SHOTS_CMD_KEY: cwd_cmd}, ["--repo", str(repo)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(Path(self.dir, ".work", "S1", "ui-shots", "shot.png").read_text(), os.path.realpath(repo))
 
     def test_ui_shots_dir_setting_names_the_folder(self):
         rc = self.run_main({UI_SHOTS_CMD_KEY: OK_CMD, UI_SHOTS_DIR_KEY: "docs/shots"})

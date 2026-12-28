@@ -503,7 +503,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     yield from _scans_phase(a, cfg)
     yield from _pr_alerts_phase(a)
     if ui_info:
-        yield [ui_shots_step(a, "before ux-reviewer: screenshots of the changed UI by script")]
+        yield [ui_shots_step(a, audit_dir, "before ux-reviewer: screenshots of the changed UI by script")]
     if has_ux:
         yield [ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
     elif flags["ui"] and not ui_info:

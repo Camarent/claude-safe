@@ -2,7 +2,7 @@
 
     python3 -I /root/.claude/tools/ui_shots.py --stage S [--dir .] [--out FOLDER]
 
-`ui_shots_cmd` is split with shlex and run without a shell; `{out}` in it is replaced by the output folder
+`ui_shots_cmd` is split with shlex and run without a shell in the audit repo (`--repo`, default `--dir`); `{out}` in it is replaced by the output folder
 (`ui_shots_dir` below the repo, else .work/<stage>/ui-shots). First output line `VERDICT: DONE|FAIL`.
 """
 
@@ -27,6 +27,7 @@ def _parse_args(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", required=True)
     ap.add_argument("--dir", default=".")
+    ap.add_argument("--repo", help="audit repo the command runs in (default: --dir)")
     ap.add_argument("--out", help="output folder (default: ui_shots_dir, else .work/<stage>/ui-shots)")
     return ap.parse_args(argv)
 
@@ -44,12 +45,13 @@ def has_png(out, since):
     return any(f.endswith(PNG_SUFFIX) and os.path.getmtime(os.path.join(root, f)) >= since for root, _, files in os.walk(out) for f in files)
 
 
-def run_shots(cmd, out):
-    """Run the split command CMD with `{out}` set to OUT, no shell; -> (ok, text of the output tail)."""
+def run_shots(cmd, out, cwd):
+    """Run the split command CMD with `{out}` set to OUT, in the folder CWD (the audit repo: a relative command finds its files
+    there), no shell; -> (ok, text of the output tail)."""
     try:
         argv = [part.replace(OUT_PLACEHOLDER, out) for part in shlex.split(cmd)]
         os.makedirs(out, exist_ok=True)
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False, env=os.environ.copy())
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False, env=os.environ.copy(), cwd=cwd)
     except (ValueError, OSError, subprocess.TimeoutExpired) as e:  # bad quoting, missing binary or timeout: a failed run, not a crash
         return False, str(e)
     return r.returncode == 0, (r.stdout + r.stderr).strip()[-600:]
@@ -64,8 +66,9 @@ def main(argv=None):
         return _fail(f"no {UI_SHOTS_CMD_KEY} set in pipeline.json: no screenshot command to run")
     default_out = os.path.join(d, WORK_DIR, a.stage, UI_SHOTS_DIR_DEFAULT)
     out = os.path.abspath(a.out or (os.path.join(d, cfg[UI_SHOTS_DIR_KEY]) if cfg.get(UI_SHOTS_DIR_KEY) else default_out))
+    repo = os.path.abspath(a.repo or d)
     started = time.time()
-    ok, text = run_shots(cmd, out)
+    ok, text = run_shots(cmd, out, repo)
     if not ok:
         return _fail("ui shots command failed: " + text)
     if not has_png(out, started):

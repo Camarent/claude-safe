@@ -3,6 +3,7 @@ picture folder and the changed UI files, and without `ui_shots_cmd` or a changed
 
 import argparse
 import os
+import shlex
 import sys
 import unittest
 from unittest import mock
@@ -62,6 +63,7 @@ class UiShotsStepsTest(unittest.TestCase):
         self.assertEqual(step["agent"], "script")
         self.assertIn("ui_shots.py", step["prompt"])
         self.assertIn("--stage f", step["prompt"])
+        self.assertIn(f"--repo {shlex.quote(self.d)}", step["prompt"])  # the audit repo is the command's working folder
 
     def test_no_skip_step_when_ui_shots_runs(self):
         batches, _ = self.rounds(CFG, [UI_FILE])
