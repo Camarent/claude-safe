@@ -332,6 +332,17 @@ def paths_in(text) -> list[str]:
     return [p for p, _ in path_modes(text)]
 
 
+NO_CHANGE_VALUE = "allowed"  # the only value of the `No-change:` header line
+NO_CHANGE_RE = re.compile(r"(?m)^No-change: " + NO_CHANGE_VALUE + r"[ \t]*$")
+
+
+def no_change_allowed(text) -> bool:
+    """True when the task header (the lines before the Done line) holds the exact line `No-change: allowed`.
+    A DONE dev may then end with no commit. Words in the Done text do not count."""
+    header = re.split(r"(?m)^Done: ", text, maxsplit=1)[0]
+    return NO_CHANGE_RE.search(header) is not None
+
+
 def predicted_items(text) -> list[str]:
     """The `Predicted paths:` list of a task file's text as path items: each path keeps its `(rows)`/`(mass)` mark."""
     return [mark_item(p, m) for p, m in path_modes(text)]
@@ -405,6 +416,7 @@ TASK_FIELDS = {
     "title": None,
     "paths": "Predicted paths: ",
     "also": "Also: ",
+    "no_change": "No-change: ",
     "pattern": "Pattern: ",
     "test": "Test: ",
     "done": "Done: ",
@@ -453,10 +465,12 @@ def set_task_field(txt, tid, field, value) -> str:
         return set_mode_line(txt, *mode_line(value))
     if field == "test":
         value = with_qrun(value)
+    if field == "no_change" and value != NO_CHANGE_VALUE:
+        raise PlanError(f"no_change {value!r} is refused: the only value is {NO_CHANGE_VALUE!r} (the header of a task whose Done allows no commit)")
     pre = TASK_FIELDS[field] or ""  # None only for "title", handled above
     if field == "affected" and not AFFECTED_RE.search(txt):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
-    if field in ("inputs", "pinned", "also") and not re.search(
+    if field in ("inputs", "pinned", "also", "no_change") and not re.search(
         r"(?im)^" + re.escape(pre.strip()), txt
     ):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
