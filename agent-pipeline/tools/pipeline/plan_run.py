@@ -50,6 +50,9 @@ from .verdicts import stricter_verdict
 
 PLAN = tool_cmd("plan.py")
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
+LIVE_RUN_RULE = (  # the architect brief: the refusal is the plan run's job, not the architect's
+    "Do not check whether a plan run is still going (no process listing): the plan run refuses to start while another one runs."
+)
 PLAN_FIX_RULE = "Do not rewrite a spec premise you did not verify, and keep lead edits."  # the sentence every plan-fix prompt gives the architect
 EFFORT = {MODEL_SONNET: "medium", MODEL_OPUS: "high"}
 # Checklist of the rules `plan.py check` enforces, in the architect brief: the architect fixes these before the check runs.
@@ -96,6 +99,7 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"the files and facts you found (path and one line each), the decisions you already made, what is still open. "
         f"Opus will not repeat your exploration. "
         f"Never hand-write TASKS.md, Plan.md or task-N.md. {VIBE_PATH_RULE}\n"
+        f"{LIVE_RUN_RULE}\n"
         f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{STATUS_BLOCK_ASK}\nREQUEST:\n{goal}"
     )
 
