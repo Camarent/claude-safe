@@ -7,6 +7,15 @@ SCOPE_WARN_PREFIX = "scope-boundary:"  # warning prefix of plan_rules_scope.chec
 SCOPE_PATTERN_RE = r"(?im)^Pattern:[ \t]*`?([\w./-]+\.\w+)`?"  # the file a task's Pattern line names (group 1); its symbol after it is not read
 SCOPE_BOUNDARY_RE = r"(?im)^\W*scope\s*:|\bdo not (?:touch|edit|change|modify)\b|\bdon'?t (?:touch|edit)\b"  # wording that bounds a task: a Scope: line or a do-not-touch phrase
 SCOPE_NON_CODE_EXTS = (".md", ".rst", ".txt")  # a Pattern file with one of these is a document, not code: no scope advisory
+FILING_PREFIX = (
+    "filing-paths:"  # error prefix of plan_filing_paths.filing_path_problems: a Done line says the task edits no tracked file and a Predicted path is tracked
+)
+# regexes (case-insensitive) of a Done line that says the task edits no tracked file (plan_filing_paths): such a task names only paths under WORK_DIR
+FILING_ONLY_PHRASES = (
+    r"no tracked[- ]file (is )?(edit|change)(s|d)?",
+    r"(edits|changes) no tracked file",
+    r"filing[- ]only",
+)
 
 
 class DoneCountPhrases(NamedTuple):
