@@ -35,6 +35,11 @@ class DoneCountsTest(unittest.TestCase):
     def test_same_test_count_with_number_passes(self):
         self.assertEqual(self.task("Done: the suite reports 42 tests, the same test count as before.\n"), [])
 
+    def test_labelled_criterion_digit_is_not_a_number(self):
+        probs = self.task("Done: C1 the suite reports the same test count as before.\n")
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith("done-counts:"))
+
     def test_same_test_count_with_commit_hash_passes(self):
         self.assertEqual(self.task("Done: same test count as before, see commit 3f9a2c1d.\n"), [])
 

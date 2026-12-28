@@ -253,7 +253,7 @@ DONE_COUNT = DoneCountPhrases(
         r"\btests? count (?:is |stays |remains )?unchanged\b",
         r"\b(?:test )?count (?:is |stays |remains )?(?:the )?same\b",
     ),
-    number=r"\d+",
+    number=r"(?<!\w)\d+",  # a standalone number; the digit of a label such as C1 is not one
     commit_hash=r"\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b",  # a hex word with a digit, 7 to 40 long
     commit_count=r"\b(?:one|a single|single|n|\d+)\s+commits?\b",
     stage_branch=r"\bstage branch\b",
