@@ -46,7 +46,7 @@ def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
     _cfg, repo, _root, _b = worktree_base.layout(a_dir, stage, task)
     for rel, path in worktree_base.job_worktrees(info).items():
         src = repo if rel == os.path.basename(repo) else os.path.join(repo, rel)
-        if skip_dirty(path, rel, discard, res):
+        if _skip_dirty(path, rel, discard, res):
             continue
         base = worktree_base.base_branch(src, info["base"])
         if base == "HEAD" or worktree_base.git(path, "rev-list", "--count", f"HEAD..{base}", check=False) in ("", "0"):
@@ -57,7 +57,7 @@ def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
         ):
             continue
         _set_aside_colliding(path, base)
-        rebase_job(path, rel, base, info["branch"])
+        _rebase_job(path, rel, base, info["branch"])
         res["rebased"].append(rel)
     return res
 
@@ -78,7 +78,7 @@ def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
     if not path:
         raise RuntimeError(f"{task} has no job worktree for {rel}: nothing to pick from")
     base = worktree_base.base_branch(repo, info["base"])
-    own = own_commits(path, base)
+    own = _own_commits(path, base)
     if own is None:
         raise RuntimeError(f"the job commits of {info['branch']} could not be listed (git timed out): nothing picked")
     own_shas = {c["sha"] for c in own}
@@ -92,7 +92,7 @@ def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
     old = worktree_base.git(path, "rev-parse", "HEAD")
     ref = f"{PICK_BACKUP_REF}/{old}"
     worktree_base.git(path, "update-ref", ref, old)  # the old tip survives the reset below
-    skip_dirty(path, rel, True, res)  # uncommitted leftovers of the dead dev go (logged)
+    _skip_dirty(path, rel, True, res)  # uncommitted leftovers of the dead dev go (logged)
     _set_aside_colliding(path, base)  # the dev's untracked files that base adds would block the reset and the picks
     worktree_base.git(path, "reset", "--hard", "-q", base)
     for sha in full:
@@ -153,7 +153,7 @@ def dirty_tracked(a_dir, stage, task) -> list[str]:
     return [edit for rel, path in worktree_base.job_worktrees(info).items() for edit in _tracked_edits(path, rel)]
 
 
-def skip_dirty(path, rel, discard, res) -> bool:
+def _skip_dirty(path, rel, discard, res) -> bool:
     """True when the job worktree has uncommitted work to keep (a live dev: a rebase would fail on it). `discard`: reset the tracked edits and record them in res["discarded"]. Untracked files (the dev's new files, the LINK symlinks) stay: a retry keeps them."""
     dirty = worktree_base.git(path, "status", "--porcelain", check=False)
     if not dirty:
@@ -183,7 +183,7 @@ def _set_aside_colliding(path, base) -> list[str]:
     return moved
 
 
-def rebase_job(path, rel, base, branch) -> None:
+def _rebase_job(path, rel, base, branch) -> None:
     """Rebase the job worktree `path` onto `base`; on a conflict or a timeout abort the rebase and raise RefreshConflict."""
     try:
         r = gitx.run(path, "rebase", base, timeout=GIT_LONG_TIMEOUT_S)
@@ -193,11 +193,11 @@ def rebase_job(path, rel, base, branch) -> None:
     if not failed:
         return
     files = worktree_base.git(path, "diff", "--name-only", "--diff-filter=U", check=False).split()  # the unmerged paths, read before the abort clears them
-    if not abort_rebase(path):  # still mid-rebase: base..HEAD would list a partial pick, so list nothing
+    if not _abort_rebase(path):  # still mid-rebase: base..HEAD would list a partial pick, so list nothing
         raise RefreshConflict(
             f"rebase of {branch} onto {base} in {rel} conflicts or hangs, and the abort left the rebase in place: {why}", files, path, base, rebasing=True
         )
-    commits = own_commits(path, base)  # the abort leaves HEAD on the job branch (abort_rebase checks it), so base..HEAD is the job's own work
+    commits = _own_commits(path, base)  # the abort leaves HEAD on the job branch (_abort_rebase checks it), so base..HEAD is the job's own work
     raise RefreshConflict(
         f"rebase of {branch} onto {base} in {rel} conflicts or hangs (aborted, not resolved): {why}",
         files,
@@ -208,7 +208,7 @@ def rebase_job(path, rel, base, branch) -> None:
     )
 
 
-def rebase_state(path) -> bool:
+def _rebase_state(path) -> bool:
     """True while git keeps a rebase in progress in the job worktree `path`."""
     for name in ("rebase-merge", "rebase-apply"):
         try:
@@ -220,12 +220,12 @@ def rebase_state(path) -> bool:
     return False
 
 
-def abort_rebase(path) -> bool:
+def _abort_rebase(path) -> bool:
     """Leave no rebase state in `path`: `--abort` restores the branch; when that fails or times out, `--quit` drops the state alone. -> True when no rebase state is left and HEAD is on a branch (`--quit` keeps a detached HEAD at the partial pick, so base..HEAD would omit the job's commits)."""
     for action in ("--abort", "--quit"):
         with contextlib.suppress(subprocess.SubprocessError):
             gitx.run(path, "rebase", action, timeout=GIT_LONG_TIMEOUT_S)
-        if not rebase_state(path):
+        if not _rebase_state(path):
             try:
                 return gitx.run(path, "symbolic-ref", "-q", "HEAD").returncode == 0
             except subprocess.TimeoutExpired:
@@ -233,12 +233,12 @@ def abort_rebase(path) -> bool:
     return False
 
 
-def is_doc_path(path) -> bool:
+def _is_doc_path(path) -> bool:
     """A docs path of the project (pipeline.json DOC_PATHS globs, or under DOCS_WAVE_DIR)."""
     return any(fnmatch.fnmatch(path, g) for g in (*DOC_PATHS, DOCS_WAVE_DIR + "*"))
 
 
-def own_commits(path, base) -> list[dict] | None:
+def _own_commits(path, base) -> list[dict] | None:
     """The job's own commits not on `base`, oldest first: {sha, subject, doc_only}; doc_only: every file the commit touches is a docs path. A git timeout gives None (unknown)."""
     try:
         shas = gitx.run(path, "rev-list", "--reverse", f"{base}..HEAD").stdout.split()
@@ -246,7 +246,7 @@ def own_commits(path, base) -> list[dict] | None:
         for sha in shas:
             subject = gitx.run(path, "log", "-1", "--format=%s", sha).stdout.strip()
             files = gitx.run(path, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).stdout.split()
-            out.append({"sha": sha, "subject": subject, "doc_only": bool(files) and all(is_doc_path(f) for f in files)})
+            out.append({"sha": sha, "subject": subject, "doc_only": bool(files) and all(_is_doc_path(f) for f in files)})
         return out
     except subprocess.TimeoutExpired:
         return None

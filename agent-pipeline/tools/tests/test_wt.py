@@ -183,9 +183,9 @@ class WtTest(unittest.TestCase):
         self.assertEqual(heads["."], branch_head)
 
     def test_marker_head_comparison_needs_a_real_abbreviation(self):
-        self.assertTrue(worktree_marks.same_head("abcdef0", "abcdef0123456789"))
-        self.assertFalse(worktree_marks.same_head("a", "abcdef0123456789"))  # one hex digit matches a sixteenth of all shas
-        self.assertFalse(worktree_marks.same_head("abcdef0", ""))  # a missing branch has no head
+        self.assertTrue(worktree_marks._same_head("abcdef0", "abcdef0123456789"))
+        self.assertFalse(worktree_marks._same_head("a", "abcdef0123456789"))  # one hex digit matches a sixteenth of all shas
+        self.assertFalse(worktree_marks._same_head("abcdef0", ""))  # a missing branch has no head
 
     def test_a_marker_with_short_shas_still_matches_the_same_heads(self):
         r = worktree.create(self.t, "s", "task-2")

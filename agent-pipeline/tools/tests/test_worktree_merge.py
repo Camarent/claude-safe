@@ -23,19 +23,19 @@ class SubjectOk(unittest.TestCase):
 
 class SameHead(unittest.TestCase):
     def test_abbreviated_and_full_shas(self):
-        self.assertTrue(worktree_marks.same_head("abc1234", "abc1234def"))
-        self.assertTrue(worktree_marks.same_head("abc1234def", "abc1234def"))
+        self.assertTrue(worktree_marks._same_head("abc1234", "abc1234def"))
+        self.assertTrue(worktree_marks._same_head("abc1234def", "abc1234def"))
 
     def test_short_or_different_or_missing_refused(self):
-        self.assertFalse(worktree_marks.same_head("abc12", "abc12xyz"))
-        self.assertFalse(worktree_marks.same_head("abc1234x", "abc1234y"))
-        self.assertFalse(worktree_marks.same_head(None, "abc1234"))
-        self.assertFalse(worktree_marks.same_head("abc1234", ""))
+        self.assertFalse(worktree_marks._same_head("abc12", "abc12xyz"))
+        self.assertFalse(worktree_marks._same_head("abc1234x", "abc1234y"))
+        self.assertFalse(worktree_marks._same_head(None, "abc1234"))
+        self.assertFalse(worktree_marks._same_head("abc1234", ""))
 
 
 class AbsTails(unittest.TestCase):
     def test_suffixes_longest_first(self):
-        self.assertEqual(worktree_merge.abs_tails("/x/y/z"), ["x/y/z", "y/z"])
+        self.assertEqual(worktree_merge._abs_tails("/x/y/z"), ["x/y/z", "y/z"])
 
 
 class MarkerStateFixtures(unittest.TestCase):
@@ -49,7 +49,7 @@ class MarkerStateFixtures(unittest.TestCase):
         os.makedirs(os.path.dirname(self.root))
         layout = mock.patch.object(worktree_base, "layout", return_value=({}, "repo", self.root, "job"))
         self.heads: dict[str, str] = {}
-        heads = mock.patch.object(worktree_marks, "job_heads", side_effect=lambda *_: self.heads)
+        heads = mock.patch.object(worktree_marks, "_job_heads", side_effect=lambda *_: self.heads)
         layout.start()
         heads.start()
         self.addCleanup(layout.stop)

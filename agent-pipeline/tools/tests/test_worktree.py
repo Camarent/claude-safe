@@ -12,10 +12,10 @@ from pipeline.configuration import DOCS_WAVE_DIR
 
 class IsDocPathTest(unittest.TestCase):
     def test_docs_wave_dir_is_a_doc_path(self):
-        self.assertTrue(worktree_refresh.is_doc_path(DOCS_WAVE_DIR + "wave-1.md"))
+        self.assertTrue(worktree_refresh._is_doc_path(DOCS_WAVE_DIR + "wave-1.md"))
 
     def test_source_file_is_not_a_doc_path(self):
-        self.assertFalse(worktree_refresh.is_doc_path("src/app.py"))
+        self.assertFalse(worktree_refresh._is_doc_path("src/app.py"))
 
 
 class RequirementStepsTest(unittest.TestCase):
@@ -24,7 +24,7 @@ class RequirementStepsTest(unittest.TestCase):
             for name in ("requirements.txt", "dev.txt"):
                 with open(os.path.join(root, name), "w", encoding="utf-8") as fh:
                     fh.write("")
-            steps = worktree_setup.requirement_steps(root, ["*.txt", "missing.txt"], "/venv/bin/python")
+            steps = worktree_setup._requirement_steps(root, ["*.txt", "missing.txt"], "/venv/bin/python")
         self.assertEqual([label for label, _ in steps], ["pip install -r dev.txt", "pip install -r requirements.txt"])
         self.assertEqual(steps[0][1], ["/venv/bin/python", "-m", "pip", "install", "-r", os.path.join(root, "dev.txt")])
 
