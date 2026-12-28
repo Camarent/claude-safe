@@ -281,7 +281,8 @@ def supervise(
     An ask that no_fixer_reasons gives a reason gets no session (one stderr line names the reasons); the other asks run.
     The loop stops and returns the blocked code when the driver exits with another code or the stage has no open asks,
     when every ask has a reason, or when a run ends needs-lead or failed after its extra attempts.
-    A run that ends failed or needs-lead gets extra sessions with another approach while the block has extra attempts left (settings.max_extra_attempts).
+    A run that ends failed gets extra sessions with another approach while the block has extra attempts left
+    (settings.max_extra_attempts); a needs-lead run gets none.
     A run that raises or is interrupted is recorded as failed, then the exception goes on.
     """
     while True:
@@ -360,17 +361,17 @@ def _write_missing_retries(folder: str, asks: Sequence[str], since: float, retry
 
 
 def _run_fixer_attempts(folder: str, runnable: list[str], digest: str, run_fixer: RunFixer, record: Record, work_dir: str, settings: FixerSettings) -> str:
-    """One fixer session on RUNNABLE, then extra sessions while the last run ends failed or needs-lead and extra attempts are left; -> the status of the last run.
+    """One fixer session on RUNNABLE, then extra sessions while the last run ends failed and extra attempts are left; -> the status of the last run.
 
-    Each extra session gets FIXER_EXTRA_BRIEF: it names the fix reports of the earlier run and orders another approach.
-    A last run that still ends failed or needs-lead at the limit says so on one stderr line (FIXER_EXTRA_LIMIT_LINE): the run's notification, the blocked exit goes back to the lead.
+    A run that ends needs-lead gets no extra session: the decision goes to the lead. Each extra session gets FIXER_EXTRA_BRIEF: it names the fix reports of the earlier run and orders another approach.
+    A last failed run still failed at the limit says so on one stderr line (FIXER_EXTRA_LIMIT_LINE): the run's notification, the blocked exit goes back to the lead.
     """
     status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings.retry_step)
-    while status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD) and _extra_attempts_left(folder, settings.max_extra_attempts) > 0:
+    while status == FIX_RUN_FAILED and _extra_attempts_left(folder, settings.max_extra_attempts) > 0:
         reports = ", ".join(report_path(folder, ask) for ask in runnable)
         brief = FIXER_EXTRA_BRIEF.format(status=status, reports=reports)
         status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings.retry_step, brief=brief)
-    if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
+    if status == FIX_RUN_FAILED:
         used = settings.max_extra_attempts - _extra_attempts_left(folder, settings.max_extra_attempts)
         sys.stderr.write(FIXER_EXTRA_LIMIT_LINE.format(status=status, used=used, limit=settings.max_extra_attempts) + "\n")
     return status

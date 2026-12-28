@@ -84,6 +84,9 @@ BACKLOG_LOOP_DEFAULT = {  # the backlog_loop setting when pipeline.json does not
 }
 BACKLOG_MANUAL_BLOCK = "manual check for the lead"  # the block file text a feature phase writes when it waits for a person
 BACKLOG_REASON_MANUAL = "a person must check: {check}"  # the block reason of a phase that waits for a person; {check} is the check the person makes
+BACKLOG_REASON_NEEDS_LEAD = (  # the block reason of a driver block whose open ask the fixer reports as needs-lead
+    "the lead must decide {ask}: its fix report {report} says needs-lead"  # {ask} is the ask, {report} its fix report
+)
 BACKLOG_BATCH_TIME_FORMAT = "%Y%m%d-%H%M%S"  # the strftime format of the time part of a batch folder name, after BACKLOG_BATCH_PREFIX
 BACKLOG_BATCH_FEEDBACK_DIR = "feedback"  # the folder under a batch folder that holds the open entries file
 BACKLOG_BATCH_ENTRIES_FILE = "entries.md"  # the open backlog entries of a batch, one line each, unchanged from the backlog file
@@ -152,6 +155,7 @@ BACKLOG_GIVE_UP_STEPS = (  # the start of a give-up note and the step it names, 
     ("plan run exit", "plan"),
     ("driver exit", "driver"),
     ("a person must check", "driver"),  # the note of a driver block that waits for a person (BACKLOG_REASON_MANUAL)
+    ("the lead must decide", "driver"),  # the note of a driver block whose fixer reports needs-lead (BACKLOG_REASON_NEEDS_LEAD)
 )
 BACKLOG_STEP_UNKNOWN = "unknown"  # the step of a give-up whose note names neither the plan run nor the driver
 BACKLOG_ROOT_CAUSE_UNKNOWN = "unknown"  # the root cause of a give-up whose batch folder has no BLOCKED.md text
