@@ -25,6 +25,8 @@ KIND_LEVELS = {
     "ux-flows-ui": ERROR,  # a UI file of a `ui` stage that no flow covers (plan_check_publish)
     "parallel": WARN,
     "hub-chain": WARN,  # a chain of tasks linked only by one shared hub file (plan_hub_chain)
+    "chain-merge": WARN,  # a straight depends chain of small tasks sharing code files: name it as one mergeable task (plan_chain_advice)
+    "chain-docs": WARN,  # a depends link whose two tasks share only docs or test files: the link can be dropped (plan_chain_advice)
     "hook-site": WARN,  # a Goal, Done or Scope line claims a symbol is hooked in a pipeline file that never calls it (plan_hook_site)
     "tests-use": WARN,
     "neg": WARN,

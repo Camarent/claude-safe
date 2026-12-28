@@ -10,6 +10,7 @@ from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
 from .plan_allowed import check_session_commands
 from .plan_bare_copy import bare_copy_problems
+from .plan_chain_advice import chain_advice
 from .plan_check_notes import carried_problems, limit_problems
 from .plan_check_publish import (
     listings,
@@ -290,8 +291,10 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += reply_stubs_problems(d, ents, repo, tracked)
     return len(ents), probs + overlap_problems(d, ents) + carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + cycle_problems(ents) + orphan_problems(d, ents) + shared_file_errors(
-        listings(d, ents)
-    ) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(
+    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + chain_advice(d, ents) + cycle_problems(ents) + orphan_problems(
         d, ents
-    ) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)
+    ) + shared_file_errors(listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(
+        d, ents
+    ) + check_wiring(d, ents) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(
+        d, ents
+    )

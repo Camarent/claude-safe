@@ -48,6 +48,7 @@ _SUBMODULES = (
     "planning_scope",
     "planning_testcmd",
     "planning_wiring",
+    "plan_chain",
     "project",
     "provider_literals",
     "public",

@@ -98,3 +98,20 @@ EOF
 ## C3
 
 No home directory path is in this document. Batch paths are relative to the main checkout.
+
+## Chain advice on the batch phase plans
+
+Method: `advice_parts` and `longest_chain` of plan_chain_advice run on each phase folder's TASKS.md entries (read_entries) and task files. Longest chain counts tasks on one depends path. "After" counts each advised merge once and removes each dropped docs or test link.
+
+| Phase | Tasks | Longest chain before | Advised merges | Dropped links | Longest chain after |
+|---|---|---|---|---|---|
+| 01-checks-review | 20 | 8 | none | 5 | 5 |
+| 02-cleanup | 35 | 11 | none | 12 | 6 |
+| 03-names-lines | 24 | 24 | none | none | 24 |
+| 04-public-docs | 22 | 10 | none | 8 | 3 |
+| 05-sandbox | 6 | 6 | none | 2 | 3 |
+| 06-finish | 7 | 3 | none | none | 3 |
+
+Notes:
+- No small straight chain shares a code file, so no merge is advised. The small chains of 02-cleanup share only agent-pipeline/tools/tests/test_shell_parser_table.py (since deleted), a test file: they are dropped links, not merges.
+- The C2 section above gives 15 for 03-names-lines and 9 for 04-public-docs. The recount from TASKS.md depends gives 24 and 10: 03-names-lines depends runs task-1 to task-24 in one line, and the earlier count stopped at task-15. The figures in this table are the recount.
