@@ -1,0 +1,10 @@
+{
+  "task": "backlog-auto-20261228-184133/phases/01-pipeline/task-1",
+  "entries": ["L128", "L134", "L154"],
+  "proofs": {
+    "L128": {"command": "cs-qrun -- scripts/dev.sh ruffbase", "result": "exit 0", "closed": true},
+    "L134": {"command": "cs-qrun -- scripts/dev.sh pytest 'test_plan_edit_done*[.]py' 'test_plan_files*[.]py'", "result": "14 passed", "test": "agent-pipeline/tools/tests/test_plan_edit_done.py::EditDone::test_every_old_done_line_is_replaced", "closed": true},
+    "L154": {"command": "cs-qrun -- scripts/dev.sh pytest 'test_plan_edit_done*[.]py' 'test_plan_files*[.]py'", "result": "14 passed", "test": "agent-pipeline/tools/tests/test_plan_files.py::TaskTextFixtureTest::test_empty_predicted_paths_does_not_read_the_next_line", "closed": true}
+  },
+  "code_edit": false
+}
