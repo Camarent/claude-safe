@@ -34,6 +34,11 @@ Reviewer findings in phase 04-public-docs, by task:
 
 Recommendation (one, for the dev brief): add to the dev brief: "When a stale-name or doc check fails, fix the doc it names. Do not widen the checker or its allow list to pass. List every file you edit outside Predicted paths under Extra files, with a reason." This prevents the task-12 cause directly and the task-16 cause (an unlisted side edit). The task-7 cause belongs to planning, not the dev brief, and is not recommended here.
 
+## Applied
+
+- L129 sizing rule: applied as a rule in `agent-pipeline/agents/architect.md`, section Planning, the Task size line (no numbers taken into the agent file).
+- L160 dev brief: applied in `agent-pipeline/agents/dev.md`, the stale-name or doc check paragraph (the task-12 and task-16 causes).
+
 ## Not checked
 
 - Phase 01-checks-review tasks task-9 and task-19 also had two reviewer FAIL rounds. Their findings were not extracted in this pass, so their causes are not named.

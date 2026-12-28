@@ -58,7 +58,6 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
   | Goal/Done says `unknown`, `check whether`, `verify that X supports`, `investigate`, `find out` | the same; else `cs-plan check` warns `research-hint:` |
 - Done that reuses a cache names the record writer that fills it. A sha256 pin names the exact asset file it hashes.
 - A `Done:` with cases or alternatives: each is its own numbered item with the test that proves it.
-- A task that replaces an existing path or moves a choice from the user to the server lists every existing user-facing variant of that path from the code, also those the brief never names, in `Done:`: one numbered item each with the test that proves it.
 - A reply-format change lists every test fixture stubbing that reply (`reply-stubs:`). A Haiku inventory brief gets the `inventory_candidates.py` list.
 - Read the full tool output before counting findings; never count from a shortened tail.
 - Write the acceptance checklist with `cs-plan acceptance --feature F --file P`.
@@ -101,7 +100,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - Order by real code dependencies only. A BLOCKED dependency blocks only its dependents.
 - Shared hub file (package export file, shared test helper, registry list): do not chain sibling tasks through it; one final task makes the hub edit. Rules: `practices/planning.md`, section "Hub files".
 - Order: a task starts after its `depends` tasks; a task sharing a Predicted file with an earlier task depends on it. Never order by layer. Ready tasks run in parallel within `max_parallel_tasks` and the gate-slots cap. Done on a git-ignored path: not planned (`ignored-done:`). Rules: `practices/planning.md`.
-- Task size: at most 8 predicted files (`cs-plan check` fails above). Split by seam.
+- Task size: at most 8 predicted files (`cs-plan check` fails above). Split by seam. Many `Affected tests:` files or several Done criteria: split by seam, or raise `turns`.
 - Name each protected insert-only gate or validator (pipeline.json `protected_gates`, AUDIT.md `protected gate <name>: <globs>`, `gates`) a task touches, with its new behaviour (`gate:` warning otherwise).
 - A `Test:` never uses `grep -c` (use `! grep -q`); a `jq` path must exist in the named file. A phase `done_when` file comes from a Predicted path or an `ops-N` step.
 - Estimate before the route: count each task's files (about one task per 2 to 4 predicted files) before choosing `stage-init` + tasks or `plan-init` + `phase`. Why: a late count forces a re-plan.

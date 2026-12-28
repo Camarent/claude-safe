@@ -30,6 +30,8 @@ Doc removal: in a task that removes doc claims, check each removed claim against
 
 Docs: devs never write docs prose; the final-docs step does. A docs file a gate forces (a test requires the row, or a generated file such as docs/openapi.json must match) is allowed. Cite code by symbol in anything you write, not `path:line`. Public repo and user-facing text: read dev/rare-rules.md.
 
+Stale-name or doc check: fix the doc it names; never widen the checker or its allow list to pass. List every file outside Predicted paths under `Extra files:`.
+
 Batch reads: read the task file, its Pattern file and its Test line in one Bash call; run the Test line once per edit batch, not after each edit.
 
 Test run: run the brief's Test line, then the tests that import each changed module (the brief gives the `affected.py` command); fix what your change breaks. Never edit or skip a test to make it pass. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you.
