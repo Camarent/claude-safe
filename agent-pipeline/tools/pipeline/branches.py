@@ -90,7 +90,8 @@ def _run_preflight(a, cfg, repo, folder, head):
     if not cmds or (head and _read_marker(marker) == head):
         return ""
     names = final_check.gate_names(cfg, merge=True)
-    print(f"preflight: running {len(cmds)} gates on the base before planning (same commands as final-test)", file=sys.stderr, flush=True)
+    gate_list = ", ".join(names.get(c, c) for c in cmds)
+    print(f"preflight: running {len(cmds)} gates on the base before planning: {gate_list}", file=sys.stderr, flush=True)
     env = {**os.environ, **test_env(cfg, a.dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
     results = final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True))
     bad = [r for r in results if r[1] != 0]
