@@ -17,6 +17,15 @@ WRITE_SHOT = (
 )
 OK_CMD = shlex.join([sys.executable, "-c", WRITE_SHOT, ui_shots.OUT_PLACEHOLDER])
 FAIL_CMD = shlex.join([sys.executable, "-c", "import sys; sys.exit(3)"])
+NO_SHOT_CMD = shlex.join([sys.executable, "-c", "pass"])  # exits 0 and writes no picture
+NESTED_SHOT_CMD = shlex.join(
+    [
+        sys.executable,
+        "-c",
+        "import pathlib, sys; pathlib.Path(sys.argv[1], 'sub').mkdir(); pathlib.Path(sys.argv[1], 'sub', 'a.png').write_text('x')",
+        ui_shots.OUT_PLACEHOLDER,
+    ]
+)
 
 
 class RunShotsTest(unittest.TestCase):
@@ -72,6 +81,28 @@ class MainTest(unittest.TestCase):
             rc = self.run_main({UI_SHOTS_CMD_KEY: FAIL_CMD})
         self.assertEqual(rc, 1)
         self.assertTrue(out.write.call_args_list[0].args[0].startswith("VERDICT: FAIL\n"))
+
+    def test_exit_zero_without_png_gives_fail_verdict(self):
+        with mock.patch("sys.stdout") as out:
+            rc = self.run_main({UI_SHOTS_CMD_KEY: NO_SHOT_CMD})
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.write.call_args_list[0].args[0].startswith("VERDICT: FAIL\n"))
+
+    def test_stale_png_from_earlier_run_does_not_count(self):
+        out = Path(self.dir, ".work", "S1", "ui-shots")
+        out.mkdir(parents=True)
+        stale = out / "old.png"
+        stale.write_text("x")
+        os.utime(stale, (1, 1))  # written long before this run
+        with mock.patch("sys.stdout") as stdout:
+            rc = self.run_main({UI_SHOTS_CMD_KEY: NO_SHOT_CMD})
+        self.assertEqual(rc, 1)
+        self.assertTrue(stdout.write.call_args_list[0].args[0].startswith("VERDICT: FAIL\n"))
+        self.assertTrue(stale.is_file())  # not deleted: only ignored
+
+    def test_png_in_a_subfolder_counts(self):
+        rc = self.run_main({UI_SHOTS_CMD_KEY: NESTED_SHOT_CMD})
+        self.assertEqual(rc, 0)
 
     def test_unset_command_gives_fail_verdict(self):
         with mock.patch("sys.stdout") as out:

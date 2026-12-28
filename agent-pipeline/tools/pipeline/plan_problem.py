@@ -22,6 +22,7 @@ KIND_LEVELS = {
     "open-edit": WARN,
     "repos": WARN,
     "ux-flows": WARN,
+    "ux-flows-ui": ERROR,  # a UI file of a `ui` stage that no flow covers (plan_check_publish)
     "parallel": WARN,
     "hub-chain": WARN,  # a chain of tasks linked only by one shared hub file (plan_hub_chain)
     "hook-site": WARN,  # a Goal, Done or Scope line claims a symbol is hooked in a pipeline file that never calls it (plan_hook_site)

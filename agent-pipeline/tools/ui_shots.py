@@ -11,6 +11,7 @@ import os
 import shlex
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 
@@ -18,6 +19,7 @@ from pipeline.configuration import LONG_CMD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR,
 from pipeline.configuration.defaults import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_DEFAULT, UI_SHOTS_DIR_KEY
 
 OUT_PLACEHOLDER = "{out}"  # token in ui_shots_cmd replaced by the output folder
+PNG_SUFFIX = ".png"  # the picture a screenshot run must leave in the output folder
 
 
 def _parse_args(argv):
@@ -33,6 +35,13 @@ def _fail(text):
     """Print the FAIL verdict with its reason; -> exit code 1."""
     print(VERDICT_PREFIX + "FAIL\n" + text)
     return 1
+
+
+def has_png(out, since):
+    """True when the output folder OUT, or a folder under it, holds a .png file written at or after time SINCE.
+
+    Older pictures (left by an earlier run) do not count: a run that wrote nothing must give FAIL."""
+    return any(f.endswith(PNG_SUFFIX) and os.path.getmtime(os.path.join(root, f)) >= since for root, _, files in os.walk(out) for f in files)
 
 
 def run_shots(cmd, out):
@@ -55,9 +64,12 @@ def main(argv=None):
         return _fail(f"no {UI_SHOTS_CMD_KEY} set in pipeline.json: no screenshot command to run")
     default_out = os.path.join(d, WORK_DIR, a.stage, UI_SHOTS_DIR_DEFAULT)
     out = os.path.abspath(a.out or (os.path.join(d, cfg[UI_SHOTS_DIR_KEY]) if cfg.get(UI_SHOTS_DIR_KEY) else default_out))
+    started = time.time()
     ok, text = run_shots(cmd, out)
     if not ok:
         return _fail("ui shots command failed: " + text)
+    if not has_png(out, started):
+        return _fail(f"ui shots command wrote no {PNG_SUFFIX} into {os.path.relpath(out, d)}: a changed UI has no picture")
     print(f"{VERDICT_PREFIX}DONE\nshots in {os.path.relpath(out, d)}")
     return 0
 
