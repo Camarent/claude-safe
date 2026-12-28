@@ -43,6 +43,22 @@ class JobsDefaultTest(unittest.TestCase):
         self.assertEqual(gate_workers.jobs_default({ENV_TEST_WORKERS: "64"}, 8), 8)
 
 
+class RaisedTest(unittest.TestCase):
+    def test_share_below_the_minimum_is_raised_to_it(self):
+        got = gate_workers.raised({ENV_TEST_WORKERS: "1"}, 4, cpus=8)
+        self.assertEqual(got, dict.fromkeys(TEST_WORKER_ENV_NAMES, "4"))
+
+    def test_minimum_never_exceeds_the_cpus(self):
+        got = gate_workers.raised({ENV_TEST_WORKERS: "1"}, 4, cpus=2)
+        self.assertEqual(got, dict.fromkeys(TEST_WORKER_ENV_NAMES, "2"))
+
+    def test_nothing_to_raise(self):
+        for label, value in [("unset", None), ("text", "many"), ("zero", "0"), ("at the minimum", "4"), ("above", "6")]:
+            with self.subTest(label):
+                environ = {} if value is None else {ENV_TEST_WORKERS: value}
+                self.assertEqual(gate_workers.raised(environ, 4, cpus=8), {})
+
+
 class PtestJobsTest(unittest.TestCase):
     def test_ptest_default_follows_pipeline_test_workers(self):
         with mock.patch.dict(os.environ, {ENV_TEST_WORKERS: "2"}):

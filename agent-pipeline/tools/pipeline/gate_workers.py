@@ -13,6 +13,14 @@ def env(parallel: int, cpus: int | None = None) -> dict[str, str]:
     return dict.fromkeys(TEST_WORKER_ENV_NAMES, share)
 
 
+def raised(environ: Mapping[str, str], minimum: int, cpus: int | None = None) -> dict[str, str]:
+    """-> the env values that lift a positive ENV_TEST_WORKERS below `minimum` (at most `cpus`, default the host CPU count) up to it, for every name of TEST_WORKER_ENV_NAMES; empty when there is nothing to lift."""
+    floor = min(minimum, cpus if cpus is not None else (os.cpu_count() or 1))
+    if jobs_default(environ, floor) >= floor:
+        return {}
+    return dict.fromkeys(TEST_WORKER_ENV_NAMES, str(floor))
+
+
 def jobs_default(environ: Mapping[str, str], cap: int) -> int:
     """-> `cap` unless `environ` sets ENV_TEST_WORKERS to a positive integer; then the smaller of `cap` and that integer. Empty, non-integer, 0 and negative values keep `cap`."""
     try:
