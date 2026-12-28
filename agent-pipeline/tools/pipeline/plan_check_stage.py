@@ -83,6 +83,7 @@ from .plan_e2e import check_e2e
 from .plan_entry_paths import check_affected_entries, digest_pin_problems, ignored_path_problems, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
 from .plan_gap_keys import consecutive_repeats
+from .plan_gate_cmd import task_gate_problems
 from .plan_gatemode import check_gate_modes
 from .plan_hook_site import check_hook_site
 from .plan_hub_chain import hub_chain_warnings
@@ -281,6 +282,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += done_contract_problems(d, ents, repo)
     probs += delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
     probs += _test_syntax_problems(d, ents)
+    probs += task_gate_problems(d, ents, project(workspace(d)))
     probs += feat_title_problems(d, read_text(tasks_path(d)))
     probs += shape_pin_warnings(d, ents, workspace(d))
     tracked = tracked_files(repo)  # one git call for both repo rules
