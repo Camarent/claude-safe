@@ -15,6 +15,7 @@ __all__ = ["project", "subprocess"]  # project: the re-export that shadows the s
 
 # Submodules searched for a name, in order. A name is served by the first submodule that defines it.
 _SUBMODULES = (
+    "audit",
     "ci_poll",
     "cite_check",
     "cleanup",

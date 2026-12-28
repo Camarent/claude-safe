@@ -210,6 +210,68 @@
   "facade.AUDIT_HISTORY_INDEX": "LATEST.md",
   "facade.AUDIT_HISTORY_NAME": "{date}-{sha}-{kind}.md",
   "facade.AUDIT_HISTORY_SHA_LEN": 7,
+  "facade.AUDIT_PROJECT_DEFAULTS": {
+   "auditor_diff_max_chars": 150000,
+   "auditor_diff_part_chars": 24000,
+   "auditor_escalate_max_turns": 80,
+   "auditor_max_list_files": 60,
+   "auditor_max_turns": 40,
+   "auditor_remit": {
+    "arch-auditor": [
+     "architect",
+     "code health",
+     "duplicat",
+     "dead code",
+     "module boundar"
+    ],
+    "sec-auditor": [
+     "secret",
+     "dependenc",
+     "private",
+     "injection",
+     "history"
+    ]
+   },
+   "sec_audit_paths": [
+    "*auth*",
+    "*login*",
+    "*session*",
+    "*secret*",
+    "*token*",
+    "*cred*",
+    "*password*",
+    "*crypt*",
+    "*.env*",
+    "*.pem",
+    "*subprocess*",
+    "*shell*",
+    "*http*",
+    "*server*",
+    "*socket*",
+    "*guard*",
+    "*settings*",
+    "*.json",
+    "*.lock",
+    ".git*",
+    "*/.git*",
+    "*.js",
+    "*.ts",
+    "Dockerfile*",
+    "*/dockerfile*",
+    "*.toml",
+    "*hooks*",
+    "*permission*",
+    "*sandbox*",
+    ".github/*",
+    ".gitlab-ci*",
+    "*compose*.y*ml",
+    "*entrypoint*",
+    "*install*.sh",
+    "*deploy*",
+    "*release*.sh"
+   ],
+   "small_batch_audit_max_tasks": 4
+  },
   "facade.AUDIT_RAW_FINDINGS_GLOB": ".audits/raw/*findings.json",
   "facade.AUDIT_STEP_PREFIX": "audit-",
   "facade.AUDIT_TOOLS_MIN_FIELDS": 4,
@@ -4067,6 +4129,9 @@
   },
   "facade.allowed": {
    "function": "allowed"
+  },
+  "facade.audit": {
+   "module": "pipeline.configuration.audit"
   },
   "facade.backlog_loop": {
    "module": "pipeline.configuration.backlog_loop"

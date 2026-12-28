@@ -1,5 +1,6 @@
-"""Per-project setting defaults (PROJECT_DEFAULTS), the security audit path and word lists and the auditor remit table."""
+"""Per-project setting defaults (PROJECT_DEFAULTS); the audit settings live in audit.py and are merged in here."""
 
+from .audit import AUDIT_PROJECT_DEFAULTS
 from .backlog_loop import BACKLOG_LOOP_DEFAULT, BACKLOG_LOOP_KEY
 from .layout import PREFLIGHT_SOLO_DEFAULT
 from .limits import PREREVIEW_SKIP_REVIEWER
@@ -32,76 +33,6 @@ TEST_EXT_CLASS = {
 }  # extension -> runner class of a test file (testrun._changed_tests): a test file goes to the Test line runner only when its class matches the class of the file that runner's Test line names; an extension not listed is its own class
 
 # per-project settings: <workspace>/pipeline.json overrides these defaults
-# Opus sec audit runs only when the diff touches one of these (fnmatch on the repo path, or an added line matching SEC_AUDIT_CONTENT); `sec_audit_paths: ["*"]` = always.
-SEC_AUDIT_PATHS = [
-    "*auth*", "*login*", "*session*", "*secret*", "*token*", "*cred*", "*password*", "*crypt*", "*.env*", "*.pem",
-    "*subprocess*", "*shell*", "*http*", "*server*", "*socket*", "*guard*", "*settings*", "*.json", "*.lock", ".git*", "*/.git*",
-    "*.js", "*.ts", "Dockerfile*", "*/dockerfile*", "*.toml", "*hooks*", "*permission*", "*sandbox*",
-    ".github/*", ".gitlab-ci*", "*compose*.y*ml", "*entrypoint*", "*install*.sh", "*deploy*", "*release*.sh",
-]  # fmt: skip  # matched case-insensitively (path lowercased) with fnmatch
-SEC_AUDIT_WORDS = (
-    "net",
-    "url",
-    "path",
-    "cmd",
-    "exec",
-)  # default list only: a word of the file's basename (split at non-alphanumerics), so `network.py` and `pathlib_x.py` do not hit but `exec_cmd.py` does
-DOCS_WRITES = (
-    "docs/",
-    "CLAUDE.md",
-)  # paths the final-docs writer edits (a trailing `/` = a folder): when the stage diff touches one, final-docs does not start beside the audits
-SEC_CODE_EXTS = (
-    ".py",
-    ".js",
-    ".mjs",
-    ".cjs",
-    ".ts",
-    ".tsx",
-    ".jsx",
-    ".rs",
-    ".go",
-    ".c",
-    ".cc",
-    ".cpp",
-    ".h",
-    ".hpp",
-    ".java",
-    ".cs",
-    ".rb",
-    ".php",
-    ".sh",
-    ".kt",
-    ".swift",
-)  # the content scan reads these only (not docs)
-SEC_AUDIT_CONTENT = (  # one alternative per reviewer escalation category; the `\b` binds only to the first group
-    r"\b(subprocess|os\.system|Popen|exec[lv]?p?e?\(|eval\(|child_process|Command::new|shell=True|password|secret|api[_-]?key|token|https?://|socket|bind\(|chmod|os\.environ|getenv|innerHTML|dangerouslySetInnerHTML|pickle\.loads|yaml\.load|unsafe\s*\{|fetch\(|requests\.post|rmtree)"
-    # path from input or outside the root; HTML, SQL, command text by concatenation
-    r"|\.\./|os\.path\.join|<\w+>[\"']\s*\+|\bselect\b.+\bfrom\b|\binsert\s+into\b|[\"'](?:rm|bash|sh|curl|wget)\s[^\"']*[\"']\s*\+"
-    # regex or parser fed external text; delete, overwrite or rename of data
-    r"|\bre\.(?:search|match|fullmatch|compile|findall)\(|\.loads\(|fromstring\(|literal_eval\(|\.(?:remove|unlink|rename)\(|write_text\("
-    # save format, schema, id or migration change; auth, secrets, network calls
-    r"|\b(?:alter|create|drop)\s+table\b|schema|migrat|format_version|save_format|id_format|auth|urlopen\(|urllib\.request|httpx\."
-)
-
-# auditor remit: the topics (lowercase substrings) an auditor reviews from the Plan.md `## Acceptance checklist`; an item with none of them is not reviewed by that auditor.
-# A role missing here (ux-reviewer) gets the whole checklist. pipeline.json `auditor_remit` replaces this table.
-AUDITOR_REMIT = {
-    "sec-auditor": ("secret", "dependenc", "private", "injection", "history"),
-    "arch-auditor": ("architect", "code health", "duplicat", "dead code", "module boundar"),
-}
-REVIEWER_ENV_GATE = "gate"  # reviewer_env value: the reviewer gets the whole test_env of the gates
-AUDITOR_MAX_TURNS = 40  # `claude --max-turns` for an auditor session (sec-auditor ran 64 turns, 116 tool calls, 57% of a phase's cost); pipeline.json `auditor_max_turns`, 0 = no cap
-AUDITOR_MAX_LIST_FILES = (
-    60  # most changed-file names an audit brief inlines; a longer list goes to a file the brief points to; pipeline.json `auditor_max_list_files`
-)
-AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an auditor ESCALATE; pipeline.json `auditor_escalate_max_turns`, 0 = no cap
-AUDITOR_DIFF_PART_CHARS = 24000  # chars of one diff slice file the auditors read (diff_slices.py); pipeline.json `auditor_diff_part_chars`
-AUDITOR_DIFF_MAX_CHARS = (
-    150000  # chars of the whole stage diff cut into slice files; a file past it is named as left out; pipeline.json `auditor_diff_max_chars`
-)
-AUDITOR_DIFF_PART_KEY = "auditor_diff_part_chars"  # the PROJECT_DEFAULTS key of the slice size
-AUDITOR_DIFF_MAX_KEY = "auditor_diff_max_chars"  # the PROJECT_DEFAULTS key of the whole-diff size
-REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
 GATE_TIME_GROWTH_DEFAULT = {
     "baseline_s": {},
@@ -173,16 +104,8 @@ FIXER_MAX_RESTARTS_DEFAULT = (
     2  # the `fixer` setting's `max_restarts` default: relaunches of a crashed driver before the run stops blocked; a lead retry resets the count
 )
 FIXER_MAX_EXTRA_DEFAULT = 1  # the `fixer` setting's `max_extra_attempts` default: fixer sessions with another approach after a failed or needs-lead run, per block since the newest lead retry; 0 = none
-SMALL_BATCH_AUDIT_MAX_TASKS = 4  # `small_batch_audit_max_tasks` default: a stage with at most this many counted tasks (fix-plan tasks not counted) gets one combined arch audit instead of audit-sec and audit-arch; 0 = off
 PROJECT_DEFAULTS: dict = {
-    "auditor_max_turns": AUDITOR_MAX_TURNS,  # see above
-    "auditor_escalate_max_turns": AUDITOR_ESCALATE_MAX_TURNS,  # see above
-    "auditor_max_list_files": AUDITOR_MAX_LIST_FILES,  # see above
-    AUDITOR_DIFF_PART_KEY: AUDITOR_DIFF_PART_CHARS,  # see above
-    AUDITOR_DIFF_MAX_KEY: AUDITOR_DIFF_MAX_CHARS,  # see above
-    "auditor_remit": AUDITOR_REMIT,  # role -> remit topics; see above
-    "sec_audit_paths": SEC_AUDIT_PATHS,  # see above; a project list replaces it
-    "small_batch_audit_max_tasks": SMALL_BATCH_AUDIT_MAX_TASKS,  # see above; a project value replaces it, 0 = off
+    **AUDIT_PROJECT_DEFAULTS,
     "repo": None,  # repo folder below the workspace; None = autodetect the one that holds AUDIT.md
     "repos": None,  # all repo folders below the workspace for the phase digest (git diff --stat each); None = just `repo`
     "test_command_hint": None,  # the project's real test command, e.g. a wrapper that sets up the environment; a task `Test:` line that runs bare pytest/python -m pytest gets a `testcmd:` error naming it; None = take the first `gates` command that runs pytest behind a wrapper
