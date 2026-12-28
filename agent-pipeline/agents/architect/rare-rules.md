@@ -99,3 +99,5 @@
 - `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_<x>.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`.
 
 - Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.
+
+- Parser swap (a regex or hand parser replaced by another): the task names the verdicts that may loosen, with an example such as literal operator words that the old parser rejected and the new one accepts. Every other verdict may only tighten.

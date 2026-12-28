@@ -128,6 +128,12 @@ class AgentRules(unittest.TestCase):
         self.assertIn("plan-gap: check", text)
         self.assertIn("`test_wrap` wrapper", text)
 
+    def test_architect_parser_swap_names_loosening_verdicts(self):
+        text = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
+        self.assertIn("Parser swap", text)
+        self.assertIn("the task names the verdicts that may loosen", text)
+        self.assertIn("Every other verdict may only tighten.", text)
+
     def test_architect_trigger_rules_live_in_rare_rules(self):
         rare = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
         main = read(os.path.join(AGENTS, "architect.md"))
