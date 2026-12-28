@@ -124,11 +124,11 @@ class FastForwardPath(RecordedSpawns):
 
 
 class LocalSquashPath(RecordedSpawns):
-    """pr_land.local_merge_repo: the squash of stage/s into master and its commit, git processes only."""
+    """pr_land._local_merge_repo: the squash of stage/s into master and its commit, git processes only."""
 
     def test_only_git_starts_after_the_squash(self):
         work = self.work_repo(self.tempdir())
-        note = pr_land.local_merge_repo(work, {}, "stage/s", "s", work)
+        note = pr_land._local_merge_repo(work, {}, "stage/s", "s", work)
         self.assertIn("squashed stage/s into master", note)
         self.assertEqual(git(work, "log", "-1", "--format=%s", "master"), "chore(s): squash stage branch stage/s")
         self.assertIn("Co-Authored-By:", git(work, "log", "-1", "--format=%B", "master"))
@@ -190,7 +190,7 @@ class ReachableFunctionsHaveNoCsLiteral(unittest.TestCase):
 
     def test_reachable_functions_reach_the_git_helpers(self):
         found = self.reachable()
-        self.assertIn(("pr_land", "prune_origin"), found)
+        self.assertIn(("pr_land", "_prune_origin"), found)
         self.assertIn(("pr_base", "git"), found)  # the walk follows calls into the helper modules
 
     def test_no_reachable_function_names_a_cs_launcher(self):

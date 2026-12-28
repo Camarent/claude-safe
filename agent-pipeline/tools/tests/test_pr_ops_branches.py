@@ -1,4 +1,4 @@
-"""Characterization of pr_land.clean_repo and _sweep branches (real temp git repos, gh faked)."""
+"""Characterization of pr_land._clean_repo and _sweep branches (real temp git repos, gh faked)."""
 
 import os
 import subprocess
@@ -24,7 +24,7 @@ class CleanRepo(unittest.TestCase):
         self.cfg = {}
 
     def clean(self, main=False):
-        return pr_land.clean_repo(self.a, self.d, self.cfg, "stage/s", main)
+        return pr_land._clean_repo(self.a, self.d, self.cfg, "stage/s", main)
 
     def test_already_clean(self):
         self.assertEqual(self.clean(), "already clean")

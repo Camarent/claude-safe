@@ -39,24 +39,24 @@ esac
 
 class Bump(unittest.TestCase):
     def test_levels(self):
-        self.assertEqual(pr_release.bump("0.1.5", "patch"), "0.1.6")
-        self.assertEqual(pr_release.bump("0.1.5", "minor"), "0.2.0")
-        self.assertEqual(pr_release.bump("0.1.5", "major"), "1.0.0")
+        self.assertEqual(pr_release._bump("0.1.5", "patch"), "0.1.6")
+        self.assertEqual(pr_release._bump("0.1.5", "minor"), "0.2.0")
+        self.assertEqual(pr_release._bump("0.1.5", "major"), "1.0.0")
 
     def test_non_semver_is_blocked(self):
         with self.assertRaises(pr_base.Blocked):
-            pr_release.bump("1.2", "patch")
+            pr_release._bump("1.2", "patch")
         with self.assertRaises(pr_base.Blocked):
-            pr_release.bump("1.2.3-rc1", "patch")
+            pr_release._bump("1.2.3-rc1", "patch")
 
     def test_level_default_patch_and_owner_override(self):
         d = tracked_mkdtemp()
         os.makedirs(f"{d}/.work/s")
-        self.assertEqual(pr_release.release_level(d, "s"), "patch")
+        self.assertEqual(pr_release._release_level(d, "s"), "patch")
         Path(d, ".work/s/TASKS.md").write_text("goal: x\nrelease: Minor\n", encoding="utf-8")
-        self.assertEqual(pr_release.release_level(d, "s"), "minor")
+        self.assertEqual(pr_release._release_level(d, "s"), "minor")
         Path(d, ".work/s/TASKS.md").write_text("release: huge\n", encoding="utf-8")
-        self.assertEqual(pr_release.release_level(d, "s"), "patch")
+        self.assertEqual(pr_release._release_level(d, "s"), "patch")
 
     def test_level_is_highest_over_phases(self):
         d = tempfile.mkdtemp()
@@ -64,9 +64,9 @@ class Bump(unittest.TestCase):
         for n, t in (("03-x", "goal: x\nrelease: minor\n"), ("04-finish", "goal: y\n")):
             os.makedirs(f"{d}/.work/feat/phases/{n}")
             Path(d, f".work/feat/phases/{n}/TASKS.md").write_text(t, encoding="utf-8")
-        self.assertEqual(pr_release.release_level(d, "feat/phases/04-finish"), "minor")
+        self.assertEqual(pr_release._release_level(d, "feat/phases/04-finish"), "minor")
         Path(d, ".work/feat/phases/04-finish/TASKS.md").write_text("release: major\n", encoding="utf-8")
-        self.assertEqual(pr_release.release_level(d, "feat/phases/04-finish"), "major")
+        self.assertEqual(pr_release._release_level(d, "feat/phases/04-finish"), "major")
 
     def test_rewrite_pins_only_for_workspace_version_targets(self):
         d = tempfile.mkdtemp()
@@ -83,12 +83,12 @@ class Bump(unittest.TestCase):
             os.makedirs(f"{d}/{n}")
             Path(d, n, "Cargo.toml").write_text(t, encoding="utf-8")
         subprocess.run(["git", "-C", d, "add", "-A"], check=True)
-        self.assertEqual(pr_release.rewrite_pins(d, {"pin_manifest": "Cargo.toml"}, "0.2.0"), ["app/Cargo.toml"])
+        self.assertEqual(pr_release._rewrite_pins(d, {"pin_manifest": "Cargo.toml"}, "0.2.0"), ["app/Cargo.toml"])
         text = Path(d, "app/Cargo.toml").read_text(encoding="utf-8")
         self.assertIn('core = { version = "0.2.0", path = "../core" }', text)
         self.assertIn('other = { path = "../other", version = "0.1.0" }', text)
         self.assertIn('serde = { version = "0.1.0" }', text)
-        self.assertEqual(pr_release.rewrite_pins(d, {"pin_manifest": ""}, "0.3.0"), [])
+        self.assertEqual(pr_release._rewrite_pins(d, {"pin_manifest": ""}, "0.3.0"), [])
 
 
 class RepoCase(unittest.TestCase):
@@ -173,10 +173,10 @@ class Hook(RepoCase):
 
     def test_missing_script_blocks_with_a_pointer(self):
         with self.assertRaises(pr_base.Blocked) as e:
-            pr_release.hook(self.d, {"release_script": "nope.sh"}, "current")
+            pr_release._hook(self.d, {"release_script": "nope.sh"}, "current")
         self.assertIn("no-release", str(e.exception))
         with self.assertRaises(pr_base.Blocked):
-            pr_release.hook(self.d, {}, "current")
+            pr_release._hook(self.d, {}, "current")
 
     def test_dirty_tree_blocks(self):
         self.w("VERSION", "0.1.5 \n")
@@ -484,7 +484,7 @@ class LocalMergeRepo(RepoCase):
     """_local_merge_repo: squash the stage into master in a local-only repo."""
 
     def local(self):
-        return pr_land.local_merge_repo(self.d, self.cfg, "stage/s", "s", self.d)
+        return pr_land._local_merge_repo(self.d, self.cfg, "stage/s", "s", self.d)
 
     def head(self):
         return subprocess.run(["git", "-C", self.d, "symbolic-ref", "--short", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
@@ -555,7 +555,7 @@ class CleanRepoNoLocalRelease(StaleRelease):
         self.add_origin()
         self.git("branch", "-q", "-D", "master")  # on stage/s; origin/master already has its work
         self.git("update-ref", "refs/remotes/origin/master", "refs/heads/stage/s")
-        note = pr_land.clean_repo(SimpleNamespace(dir=self.d, stage="s"), self.d, self.cfg, "stage/s", False)
+        note = pr_land._clean_repo(SimpleNamespace(dir=self.d, stage="s"), self.d, self.cfg, "stage/s", False)
         self.assertIn("deleted stage/s", note)
         self.assertEqual(self.head(), "master")
 

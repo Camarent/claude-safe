@@ -27,14 +27,14 @@ from .run import Run
 from .util import TOOLS
 
 
-def wt_clean(a) -> None:
+def _wt_clean(a) -> None:
     """Run wt.py clean for the stage's job worktrees (before the branch cleanup: it force-deletes the job branches)."""
     w = pr_base.run([sys.executable, "-I", os.path.join(TOOLS, "wt.py"), "clean", "--stage", a.stage, "--dir", a.dir], a.dir, 300)
     if w.returncode:
         raise Blocked(f"wt.py clean failed: {(w.stderr or w.stdout).strip()[-300:]}")
 
 
-def nested_clean(a, repo, cfg, br) -> str:
+def _nested_clean(a, repo, cfg, br) -> str:
     """Clean BR in the local-only nested repos of REPO that hold it (no PR, no remote steps) -> note text, "" when none."""
     res = ""
     for n in worktree_base.nested_repos(repo):
@@ -42,13 +42,13 @@ def nested_clean(a, repo, cfg, br) -> str:
         if pr_base.git(sub, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode:
             continue
         try:
-            res += f"; [{n}] " + clean_repo(a, sub, cfg, br, False)
+            res += f"; [{n}] " + _clean_repo(a, sub, cfg, br, False)
         except Blocked as e:
             raise Blocked(f"nested repo {n}: {e}") from None
     return res
 
 
-def prune_note(a_dir) -> str:
+def _prune_note(a_dir) -> str:
     """Delete the merged orphan job/* branches of earlier stages; name the unmerged ones -> note text, "" when none."""
     pruned, unmerged = cleanup.prune_branches(a_dir)
     res = ""
@@ -68,13 +68,13 @@ def branch_cleanup(a, repo, cfg, br) -> str:
     ):  # before wt.py clean: it force-deletes the job branches
         raise Blocked(why)
     if cfg.get("worktrees"):
-        wt_clean(a)
-    res = clean_repo(a, repo, cfg, br, True)
-    res += nested_clean(a, repo, cfg, br)
-    return res + prune_note(a.dir)
+        _wt_clean(a)
+    res = _clean_repo(a, repo, cfg, br, True)
+    res += _nested_clean(a, repo, cfg, br)
+    return res + _prune_note(a.dir)
 
 
-def to_release_branch(repo, rel, cur) -> str | None:
+def _to_release_branch(repo, rel, cur) -> str | None:
     """Switch to the release branch (or create it from origin) -> note or None."""
     if cur == rel:
         return None
@@ -91,7 +91,7 @@ def to_release_branch(repo, rel, cur) -> str | None:
     return None
 
 
-def prune_origin(repo, br, rel) -> list[str]:
+def _prune_origin(repo, br, rel) -> list[str]:
     """Delete origin/br, fetch --prune, fast-forward the release branch -> notes."""
     out = []
     if pr_base.git(repo, "ls-remote", "--exit-code", "--heads", "origin", br).returncode == 0:
@@ -107,13 +107,13 @@ def prune_origin(repo, br, rel) -> list[str]:
     return out
 
 
-def clean_repo(a, repo, cfg, br, main) -> str:
+def _clean_repo(a, repo, cfg, br, main) -> str:
     rel, out = release_branch(repo, cfg), []
     exists = pr_base.git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode == 0
     if exists and br != rel and (why := pr_base.landed(repo, rel, br, main and has_origin(repo))):
         raise Blocked(why)
     cur = pr_base.git(repo, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
-    if note := to_release_branch(repo, rel, cur):
+    if note := _to_release_branch(repo, rel, cur):
         out.append(note)
     if exists and br != rel:
         r = pr_base.git(repo, "branch", "-D", br)
@@ -121,12 +121,12 @@ def clean_repo(a, repo, cfg, br, main) -> str:
             raise Blocked(f"could not delete {br}: {r.stderr.strip()[-200:]}")
         out.append(f"deleted {br}")
     if main and pr_mode.has_origin(Run(dir=a.dir)):
-        out += prune_origin(repo, br, rel)
+        out += _prune_origin(repo, br, rel)
     pr_base.git(repo, "worktree", "prune")
     return "; ".join(out) or "already clean"
 
 
-def squash_commit(repo, name, br, a_dir) -> tuple[subprocess.CompletedProcess, str]:
+def _squash_commit(repo, name, br, a_dir) -> tuple[subprocess.CompletedProcess, str]:
     """Commit the staged squash with the commit.py message rules -> (completed process, subject).
 
     In process, git only: the squash may have replaced the tool files of the running session."""
@@ -142,19 +142,19 @@ def squash_commit(repo, name, br, a_dir) -> tuple[subprocess.CompletedProcess, s
     return pr_base.git(repo, "commit", "-m", msg), subject
 
 
-def back(repo, was, rel) -> None:
+def _back(repo, was, rel) -> None:
     """Return to the branch the user was on after a failed local merge."""
     if was and was != rel:
         pr_base.git(repo, "switch", was)
 
 
-def reset_back(repo, was, rel) -> None:
+def _reset_back(repo, was, rel) -> None:
     """Undo a failed squash (reset --merge) and return to the branch the user was on."""
     pr_base.git(repo, "reset", "--merge")
-    back(repo, was, rel)
+    _back(repo, was, rel)
 
 
-def skip_note(repo, rel, br) -> str:
+def _skip_note(repo, rel, br) -> str:
     """-> why BR needs no local merge into REL (no such branch, or it adds nothing), else ""."""
     if pr_base.git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode:
         return f"no branch {br}: skipped"
@@ -163,9 +163,9 @@ def skip_note(repo, rel, br) -> str:
     return ""
 
 
-def local_merge_repo(repo, cfg, br, name, a_dir) -> str:
+def _local_merge_repo(repo, cfg, br, name, a_dir) -> str:
     rel = release_branch(repo, cfg)
-    if note := skip_note(repo, rel, br):
+    if note := _skip_note(repo, rel, br):
         return note
     # untracked files count too (a squash can overwrite them), except the pipeline's own folders
     if pr_base.git(repo, "status", "--porcelain", "--", ".", ":(exclude).work", ":(exclude).wt", ":(exclude).audits").stdout.strip():
@@ -178,13 +178,13 @@ def local_merge_repo(repo, cfg, br, name, a_dir) -> str:
     r = pr_base.git(repo, "merge", "--squash", br)
     if r.returncode:
         files = pr_base.git(repo, "diff", "--name-only", "--diff-filter=U").stdout.split()
-        reset_back(repo, was, rel)
+        _reset_back(repo, was, rel)
         raise Blocked(f"conflict squashing {br} into {rel}; files: {', '.join(files) or r.stdout.strip()[-200:]}")
     if pr_base.git(repo, "diff", "--cached", "--quiet").returncode == 0:
         return f"{br} brings no change to {rel}: already merged"
-    c, subject = squash_commit(repo, name, br, a_dir)
+    c, subject = _squash_commit(repo, name, br, a_dir)
     if c.returncode:
-        reset_back(repo, was, rel)
+        _reset_back(repo, was, rel)
         raise Blocked(f"commit failed: {(c.stderr or c.stdout).strip()[-300:]}")
     note = f" NOTE: the checkout is now on `{rel}`, you were on `{was}`" if was and was != rel else ""
     return f"squashed {br} into {rel}: {subject}.{note}"
@@ -193,11 +193,11 @@ def local_merge_repo(repo, cfg, br, name, a_dir) -> str:
 def landed_step(a, repo, cfg, br) -> str:
     """landed: DONE when every local-only repo (main repo without PR flow, nested repos) holds BR's work in its release branch; else BLOCKED with the lead's ask."""
     bad = []
-    if pr_mode.direct_flow(a) and skip_note(repo, release_branch(repo, cfg), br) == "":
+    if pr_mode.direct_flow(a) and _skip_note(repo, release_branch(repo, cfg), br) == "":
         bad.append("main repo")
     for n in worktree_base.nested_repos(repo):
         sub = os.path.join(repo, n)
-        if skip_note(sub, release_branch(sub, cfg), br) == "":
+        if _skip_note(sub, release_branch(sub, cfg), br) == "":
             bad.append(n)
     if bad:
         raise Blocked(f"{br} has work that is not in its release branch in {', '.join(bad)}: run `local-merge` or merge by hand, then skip master-merged")
@@ -209,18 +209,18 @@ def local_merge(a, cfg, br, name) -> str:
     out = []
     if pr_mode.direct_flow(a):  # no origin, or `"pr": false`; a repo with an origin waits for the PR flow, however gh auth looks right now
         try:
-            out.append(local_merge_repo(repo, cfg, br, name, a.dir))
+            out.append(_local_merge_repo(repo, cfg, br, name, a.dir))
         except Blocked as e:
             raise Blocked(f"main repo: {e}") from None
     for n in worktree_base.nested_repos(repo):
         try:
-            out.append(f"[{n}] " + local_merge_repo(os.path.join(repo, n), cfg, br, name, a.dir))
+            out.append(f"[{n}] " + _local_merge_repo(os.path.join(repo, n), cfg, br, name, a.dir))
         except Blocked as e:
             raise Blocked(f"repo {n}: {e}") from None
     return "; ".join(out) or "no local-only repo"
 
 
-def green(rollup) -> bool:
+def _green(rollup) -> bool:
     """All checks finished and passing; an empty rollup is not green."""
     if not rollup:
         return False
@@ -231,7 +231,7 @@ def rollup_red(rollup) -> bool:
     return any((c.get("conclusion") or c.get("state")) in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED") for c in rollup)
 
 
-def merge_green(repo, p) -> tuple[int, int, str]:
+def _merge_green(repo, p) -> tuple[int, int, str]:
     """Squash-merge one green Dependabot PR -> (merged, failed, line)."""
     n, title = p.get("number"), p.get("title", "")
     m = pr_base.run(["gh", "pr", "merge", str(n), "--squash", "--delete-branch"], repo, 300)
@@ -240,7 +240,7 @@ def merge_green(repo, p) -> tuple[int, int, str]:
     return 0, 1, f"#{n} skipped (merge failed: {(m.stderr or m.stdout).strip()[-120:]}): {title}"
 
 
-def sweep_ff(repo, rel) -> str:
+def _sweep_ff(repo, rel) -> str:
     """Fetch and fast-forward the release branch -> note ("" when nothing to say)."""
     f = pr_base.git(repo, "-c", pr_mode.GH_CRED, "fetch", "--prune", "origin", timeout=GIT_NETWORK_TIMEOUT_S)
     if f.returncode:
@@ -257,7 +257,7 @@ def sweep_ff(repo, rel) -> str:
     return f"{rel} fast-forwarded" if u.returncode == 0 else f"{rel} not fast-forwarded: {u.stderr.strip()[-120:]}"
 
 
-def dependabot_prs(repo, r, token_gap) -> list:
+def _dependabot_prs(repo, r, token_gap) -> list:
     """Parse the gh pr list reply R; with TOKEN_GAP the checks of each head come from its workflow runs."""
     if r.returncode:
         raise Blocked(f"gh pr list failed: {r.stderr.strip()[-300:]}")
@@ -271,13 +271,13 @@ def dependabot_prs(repo, r, token_gap) -> list:
     return prs
 
 
-def sweep_lines(repo, prs) -> tuple[list[str], int, int, int, int]:
+def _sweep_lines(repo, prs) -> tuple[list[str], int, int, int, int]:
     """Merge each green Dependabot PR, name the red and pending ones -> (lines, merged, red, pending, failed)."""
     lines, merged, red, pending, failed = [], 0, 0, 0, 0
     for p in prs:
         n, title, roll = p.get("number"), p.get("title", ""), p.get("statusCheckRollup") or []
-        if green(roll):
-            ok, bad, line = merge_green(repo, p)
+        if _green(roll):
+            ok, bad, line = _merge_green(repo, p)
             merged, failed = merged + ok, failed + bad
             lines.append(line)
         elif rollup_red(roll):
@@ -296,9 +296,9 @@ def sweep(repo, cfg) -> str:
     token_gap = bool(r.returncode) and CI_DENIED_MSG in r.stdout + r.stderr
     if token_gap:  # the token cannot read check runs: list without them and read the workflow runs of each head
         r = pr_base.run([*listing, "number,title,headRefOid"], repo)
-    prs = dependabot_prs(repo, r, token_gap)
-    lines, merged, red, pending, failed = sweep_lines(repo, prs)
-    ff = sweep_ff(repo, rel)
+    prs = _dependabot_prs(repo, r, token_gap)
+    lines, merged, red, pending, failed = _sweep_lines(repo, prs)
+    ff = _sweep_ff(repo, rel)
     counts = f"{len(prs)} Dependabot PR(s), {merged} merged, {red} skipped red, {pending} skipped pending" + (f", {failed} merge failed" if failed else "")
     lines.append(f"summary: {counts}" + (f"; {ff}" if ff else ""))
     return "\n".join(lines)

@@ -69,14 +69,14 @@ class CheckRunsFallbackTest(unittest.TestCase):
             mock.patch.object(pr_base, "run", fake({"gh repo view": R(0, SLUG), **table})),
             self.assertRaises(pr_checkruns.CiReadError) as ctx,
         ):
-            pr_checks.head_runs(".", {}, "sha")
+            pr_checks._head_runs(".", {}, "sha")
         self.assertNotIsInstance(ctx.exception, pr_checkruns.CheckRunsForbiddenError)
 
     def test_403_fallback_is_recorded_only_when_used(self):
         table = {"gh api": R(1, "", FORBIDDEN), "gh run list": runs(("build", "completed", "success"))}
         fallback: list[str] = []
         with mock.patch.object(pr_base, "run", fake({"gh repo view": R(0, SLUG), **table})):
-            rows = pr_checks.head_runs(".", {}, "sha", fallback)
+            rows = pr_checks._head_runs(".", {}, "sha", fallback)
         self.assertEqual([x["name"] for x in rows], ["build"])
         self.assertEqual(fallback, [CHECK_RUNS_FALLBACK_NOTE])
 
@@ -104,7 +104,7 @@ class MasterMergedFallbackTest(unittest.TestCase):
 
     def wait(self, table):
         with mock.patch.object(pr_base, "run", fake({"gh repo view": R(0, SLUG), "gh pr view": R(0, json.dumps({"headRefOid": "sha"})), **table})):
-            return pr_checks.checks_wait(".", {}, "br", NoWaitClock)
+            return pr_checks._checks_wait(".", {}, "br", NoWaitClock)
 
     def test_403_with_green_workflow_runs_passes_the_merge_wait(self):
         self.assertIsNone(self.wait({"gh api": R(1, "", FORBIDDEN), "gh run list": runs(("build", "completed", "success"))}))

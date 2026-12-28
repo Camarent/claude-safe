@@ -84,7 +84,7 @@ class PrStepsHelpers(unittest.TestCase):
     def test_red_entry_shows_fail_line_before_the_last_lines(self):
         # Warnings come last in the log; the FAIL line sits far above the last-N window.
         out = "\n".join(["FAILED tests/test_x.py::test_y"] + ["step ok"] * 10 + ["no such table: coverage_schema"] * 30)
-        entry = pr_checks.red_entry("make test", out, out, 3)
+        entry = pr_checks._red_entry("make test", out, out, 3)
         self.assertIn("FAILED tests/test_x.py::test_y", entry)
         self.assertNotIn("no such table", entry)
 
@@ -281,23 +281,23 @@ class PrstepsUnits(unittest.TestCase):
 
 class GateHelperPins(unittest.TestCase):
     def test_tail_keeps_last_lines(self):
-        self.assertEqual(pr_checks.tail("l1\nl2\nl3\nl4\n", 2), "l3\nl4")
+        self.assertEqual(pr_checks._tail("l1\nl2\nl3\nl4\n", 2), "l3\nl4")
 
     def test_tail_zero_is_empty(self):
-        self.assertEqual(pr_checks.tail("l1\nl2\nl3\nl4\n", 0), "")
+        self.assertEqual(pr_checks._tail("l1\nl2\nl3\nl4\n", 0), "")
 
     def test_red_entry_with_tails(self):
         self.assertEqual(
-            pr_checks.red_entry("make x", "a1\na2\na3", "b1\nb2", 1),
+            pr_checks._red_entry("make x", "a1\na2\na3", "b1\nb2", 1),
             "`make x`\n  first run, last 1 lines:\na3\n  retry, last 1 lines:\nb2",
         )
 
     def test_red_entry_command_only(self):
-        self.assertEqual(pr_checks.red_entry("make x", "a1", "b1", 0), "`make x`")
+        self.assertEqual(pr_checks._red_entry("make x", "a1", "b1", 0), "`make x`")
 
     def test_green_needs_finished_passing_checks(self):
-        self.assertTrue(pr_land.green([{"status": "COMPLETED", "conclusion": "SUCCESS"}]))
-        self.assertFalse(pr_land.green([]))
+        self.assertTrue(pr_land._green([{"status": "COMPLETED", "conclusion": "SUCCESS"}]))
+        self.assertFalse(pr_land._green([]))
 
     def test_red_flags_failing_conclusion(self):
         self.assertTrue(pr_land.rollup_red([{"conclusion": "FAILURE"}]))
@@ -306,15 +306,15 @@ class GateHelperPins(unittest.TestCase):
     def test_squash_forbidden_when_repo_says_so(self):
         done = subprocess.CompletedProcess(args=[], returncode=0, stdout='{"squashMergeAllowed": false}', stderr="")
         with mock.patch.object(pr_base, "run", autospec=True, return_value=done):
-            self.assertTrue(pr_checks.squash_forbidden("/repo"))
+            self.assertTrue(pr_checks._squash_forbidden("/repo"))
 
     def test_squash_allowed_or_unknown_is_not_forbidden(self):
         allowed = subprocess.CompletedProcess(args=[], returncode=0, stdout='{"squashMergeAllowed": true}', stderr="")
         failed = subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr="gh: error")
         with mock.patch.object(pr_base, "run", autospec=True, return_value=allowed):
-            self.assertFalse(pr_checks.squash_forbidden("/repo"))
+            self.assertFalse(pr_checks._squash_forbidden("/repo"))
         with mock.patch.object(pr_base, "run", autospec=True, return_value=failed):
-            self.assertFalse(pr_checks.squash_forbidden("/repo"))
+            self.assertFalse(pr_checks._squash_forbidden("/repo"))
 
     def test_merge_args_pin_the_head(self):
         self.assertEqual(

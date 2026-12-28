@@ -42,7 +42,7 @@ def _explicit_level(a_dir, stage):
     return LEVELS[best] if best >= 0 else None
 
 
-def release_level(a_dir, stage) -> str:
+def _release_level(a_dir, stage) -> str:
     """-> the `release:` level of the stage TASKS.md lists, default patch (script mode)."""
     return _explicit_level(a_dir, stage) or "patch"
 
@@ -55,7 +55,7 @@ def _is_generic(cfg) -> bool:
 def _due_level(a_dir, cfg, stage, br):
     """-> the bump level this stage releases at, or None when no release is due. Script mode: _release_level. Generic mode: the PR title type decides (None when not release-worthy); a TASKS.md `release:` line can only raise it."""
     if not _is_generic(cfg):
-        return release_level(a_dir, stage)
+        return _release_level(a_dir, stage)
     level = title_level(cfg, pr_base.merge_title(a_dir, stage, br))
     if level is None:
         return None
@@ -72,7 +72,7 @@ def _no_release_note(a_dir, stage, br) -> str:
     return f"no release due: {kind[0] if kind else title} is not release-worthy"
 
 
-def goal_version(a_dir, stage) -> str:
+def _goal_version(a_dir, stage) -> str:
     """-> X.Y.Z named as `vX.Y.Z` in the first lines of the feature Plan.md (the owner's release goal), or ''."""
     plan = os.path.join(a_dir, WORK_DIR, stage.split("/phases/")[0], PLAN_FILE)
     if not os.path.isfile(plan):
@@ -86,12 +86,12 @@ def version_key(v) -> tuple[int, ...]:
     return tuple(int(n) for n in v.split("."))
 
 
-PIN = re.compile(
+_PIN = re.compile(
     r'(\{[^}\n]*?\bpath\s*=\s*"([^"\n]+)"[^}\n]*?\bversion\s*=\s*)"[^"\n]*"|(\{[^}\n]*?\bversion\s*=\s*)"[^"\n]*"([^}\n]*?\bpath\s*=\s*"([^"\n]+)")'
 )
 
 
-def uses_workspace_version(manifest) -> bool:
+def _uses_workspace_version(manifest) -> bool:
     if not os.path.isfile(manifest):
         return False
     try:
@@ -102,7 +102,7 @@ def uses_workspace_version(manifest) -> bool:
     return isinstance(version, dict) and version.get("workspace") is True
 
 
-def rewrite_pins(repo, cfg, new) -> list[str]:
+def _rewrite_pins(repo, cfg, new) -> list[str]:
     """-> repo-relative manifests changed: every `version = "X"` next to a `path =` dependency whose target crate uses the workspace version is set to NEW."""
     name = cfg.get("pin_manifest", PROJECT_DEFAULTS["pin_manifest"])
     if not name:
@@ -114,19 +114,19 @@ def rewrite_pins(repo, cfg, new) -> list[str]:
 
         def sub(m, base=base) -> str:
             tgt = m[2] or m[5]
-            if not uses_workspace_version(os.path.join(base, tgt, name)):
+            if not _uses_workspace_version(os.path.join(base, tgt, name)):
                 return m[0]
             return f'{m[1]}"{new}"' if m[1] else f'{m[3]}"{new}"{m[4]}'
 
         text = Path(path).read_text(encoding="utf-8")
-        fixed = PIN.sub(sub, text)
+        fixed = _PIN.sub(sub, text)
         if fixed != text:
             Path(path).write_text(fixed, encoding="utf-8")
             out.append(rel)
     return out
 
 
-def bump(v, level) -> str:
+def _bump(v, level) -> str:
     if not re.fullmatch(r"\d+\.\d+\.\d+", v):
         raise pr_base.Blocked(f"version {v!r} is not X.Y.Z: bump it by hand (or set flag no-release)")
     x, y, z = (int(n) for n in v.split("."))
@@ -142,7 +142,7 @@ def _generic_hook(repo, cfg, cmd, *args):
     raise pr_base.Blocked(f"release hook {cmd!r} is not known: the `release` section serves current and set")
 
 
-def hook(repo, cfg, *args) -> str:
+def _hook(repo, cfg, *args) -> str:
     """-> stdout of the project's `release_script` (pipeline.json, relative to the repo) run with ARGS; BLOCKED when it is missing or fails. Generic mode (no release_script): served from the `release` section."""
     if _is_generic(cfg):
         return _generic_hook(repo, cfg, *args)
@@ -156,18 +156,18 @@ def hook(repo, cfg, *args) -> str:
     return r.stdout.strip()
 
 
-def plan_bump(a_dir, stage, base, cur, level) -> tuple[str, str, str]:
+def _plan_bump(a_dir, stage, base, cur, level) -> tuple[str, str, str]:
     """-> (old, new, how) for a fresh bump. BASE is the release head version read at release time, CUR the version the stage branch holds (old, the one the files hold). The new version counts from the higher of the two, so a stage planned earlier never reuses a version the release head already took. how is '' when the files already sit at the Plan.md goal (new = goal)."""
-    goal = goal_version(a_dir, stage)
+    goal = _goal_version(a_dir, stage)
     if goal and version_key(goal) > version_key(base) and cur == goal:
         return cur, goal, ""
     top = max(base, cur, key=version_key)
     if goal and version_key(goal) > version_key(top):
         return cur, goal, "goal bump"
-    return cur, bump(top, level), f"{level} bump"
+    return cur, _bump(top, level), f"{level} bump"
 
 
-def release_ref(repo, cfg) -> str:
+def _release_ref(repo, cfg) -> str:
     """-> the ref to compare against: origin/<release branch> after a fresh fetch, else the local branch."""
     rname = release_branch(repo, cfg)
     if pr_base.git(repo, "remote", "get-url", "origin").returncode == 0:  # read the release head as origin has it now
@@ -194,9 +194,9 @@ def _bump_guard(repo, cfg, br):
 def _base_version(repo, cfg, rel, br):
     """-> the version the release head REL holds. When its version files disagree but the stage head BR's agree, the stage head version: the bump counts from it. Blocked when BR disagrees too."""
     try:
-        return hook(repo, cfg, "current", rel)
+        return _hook(repo, cfg, "current", rel)
     except release_files.VersionsDisagree:
-        return hook(repo, cfg, "current", br)
+        return _hook(repo, cfg, "current", br)
 
 
 def version_bump(a_dir, repo, cfg, stage, br) -> str:
@@ -207,7 +207,7 @@ def version_bump(a_dir, repo, cfg, stage, br) -> str:
     note = _bump_guard(repo, cfg, br)
     if note is not None:
         return note
-    rel = release_ref(repo, cfg)
+    rel = _release_ref(repo, cfg)
     base = _base_version(repo, cfg, rel, br)
     subject = pr_base.git(repo, "log", "--grep", r"^chore(release): v[0-9]", "--format=%s", "-1", f"{rel}..{br}").stdout.strip()
     have = bool(subject)
@@ -216,8 +216,8 @@ def version_bump(a_dir, repo, cfg, stage, br) -> str:
         # a bump commit sits ahead of the head: complete to its version. The working tree may disagree (a partial bump left a file at OLD), so it is not read here.
         old, new, how = base, done[1], "completed"
     else:
-        cur = hook(repo, cfg, "current")
-        old, new, how = plan_bump(a_dir, stage, base, cur, level)
+        cur = _hook(repo, cfg, "current")
+        old, new, how = _plan_bump(a_dir, stage, base, cur, level)
         if not how:
             return f"version files already at the goal v{new}: no second bump"
     return _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have, rel)
@@ -231,8 +231,8 @@ def _deploy_lines(repo, cfg, rel) -> list[str]:
 def _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have, rel):
     """-> note. Runs the `set` hook and the pin rewrite, then commits the version files; the note adds the `deploy-keys:` lines, computed before the commit so a Blocked template leaves no bump commit."""
     entry = _changelog_entry(repo, cfg, a_dir, stage, new)  # before any file is written: a Blocked leaves the tree as it was
-    files = [f for f in hook(repo, cfg, "set", old, new, pr_base.merge_title(a_dir, stage, br)).splitlines() if f]
-    files += [f for f in rewrite_pins(repo, cfg, new) if f not in files]
+    files = [f for f in _hook(repo, cfg, "set", old, new, pr_base.merge_title(a_dir, stage, br)).splitlines() if f]
+    files += [f for f in _rewrite_pins(repo, cfg, new) if f not in files]
     if entry:
         Path(repo, entry[0]).write_text(entry[1], encoding="utf-8")
         files += [f for f in [entry[0]] if f not in files]
@@ -297,20 +297,20 @@ def _changelog_entry(repo, cfg, a_dir, stage, new) -> tuple[str, str] | None:
     return None if new_text is None else (name, new_text)
 
 
-SEMVER = r"\d+\.\d+\.\d+"
+_SEMVER = r"\d+\.\d+\.\d+"
 
 
-def already_released(repo, cfg, rel, br) -> str | None:
+def _already_released(repo, cfg, rel, br) -> str | None:
     """-> the no-release note when nothing of the stage landed and the release head is already tagged, else None."""
     if pr_base.landed(repo, rel, br, False) != "":  # nothing of this stage landed: release only if the release branch head has no tag yet
         return None
-    cur = hook(repo, cfg, "current", rel)
-    if re.fullmatch(SEMVER, cur) and pr_base.git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{tag_name(cfg, cur)}").returncode == 0:
+    cur = _hook(repo, cfg, "current", rel)
+    if re.fullmatch(_SEMVER, cur) and pr_base.git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{tag_name(cfg, cur)}").returncode == 0:
         return f"{br} adds nothing to {rel} and v{cur} is already tagged: no release"
     return None
 
 
-def merged_sha(repo, br, rel) -> str:
+def _merged_sha(repo, br, rel) -> str:
     """-> the squash SHA of the merged PR of br, fetched when it is not local."""
     sha = (pr_base.view(repo, br, "mergeCommit") or {}).get("oid")
     if pr_base.view(repo, br, "state") != "MERGED" or not sha:
@@ -322,7 +322,7 @@ def merged_sha(repo, br, rel) -> str:
     return sha
 
 
-def ensure_tag(repo, tag, sha) -> None:
+def _ensure_tag(repo, tag, sha) -> None:
     """Create the annotated tag on sha; an existing tag on another commit blocks."""
     if pr_base.git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{tag}").returncode == 0:
         if pr_base.git(repo, "rev-parse", f"{tag}^{{commit}}").stdout.strip() != sha:
@@ -345,7 +345,7 @@ def _previous_tag(repo, cfg, tag, ver):
     if not entries:
         return None  # a release_script project (the private-name project) keeps its notes as they were
     head, _, tail = entries[RELEASE_TAG_PATTERN].partition(RELEASE_VERSION_PLACEHOLDER)
-    shape = re.compile(re.escape(head) + "(" + SEMVER + ")" + re.escape(tail))
+    shape = re.compile(re.escape(head) + "(" + _SEMVER + ")" + re.escape(tail))
     want = tuple(int(p) for p in ver.split("."))
     listed = pr_base.git(repo, "tag", "--list", f"{head}*{tail}", "--sort=-version:refname").stdout.split()
     for t in listed:
@@ -355,7 +355,7 @@ def _previous_tag(repo, cfg, tag, ver):
     return None
 
 
-def github_release(repo, cfg, tag, ver, sha) -> str:
+def _github_release(repo, cfg, tag, ver, sha) -> str:
     """Push the tag and create the GitHub release -> note. Notes: the CHANGELOG section of VER when there is one, else the notes GitHub generates from the merged PRs since the previous tag."""
     p = pr_base.git(repo, "-c", pr_mode.GH_CRED, "push", "origin", tag, timeout=GIT_NETWORK_TIMEOUT_S)
     if p.returncode:
@@ -384,11 +384,11 @@ def release(a_dir, repo, cfg, stage, br, pr) -> str:
     if _due_level(a_dir, cfg, stage, br) is None:
         return _no_release_note(a_dir, stage, br)
     rel = release_branch(repo, cfg)
-    if note := already_released(repo, cfg, rel, br):
+    if note := _already_released(repo, cfg, rel, br):
         return note
-    sha = merged_sha(repo, br, rel) if pr else pr_base.git(repo, "rev-parse", rel).stdout.strip()
-    ver = hook(repo, cfg, "current", sha)  # the version the landed commit holds
-    if not re.fullmatch(SEMVER, ver):
+    sha = _merged_sha(repo, br, rel) if pr else pr_base.git(repo, "rev-parse", rel).stdout.strip()
+    ver = _hook(repo, cfg, "current", sha)  # the version the landed commit holds
+    if not re.fullmatch(_SEMVER, ver):
         raise pr_base.Blocked(f"release_script current {sha[:8]} printed {ver!r}, not X.Y.Z")
     workflow = _extra_workflow(cfg)
     if workflow and pr_base.git(repo, "cat-file", "-e", f"{sha}:{RELEASE_WORKFLOW_DIR}/{workflow}").returncode:
@@ -397,7 +397,7 @@ def release(a_dir, repo, cfg, stage, br, pr) -> str:
             "add the workflow to the repo or clear extra_workflow, then retry"
         )
     tag = tag_name(cfg, ver)
-    ensure_tag(repo, tag, sha)
+    _ensure_tag(repo, tag, sha)
     if not pr:
         return f"tagged {tag} on {sha[:8]} (local-only repo, no release)"
-    return github_release(repo, cfg, tag, ver, sha)
+    return _github_release(repo, cfg, tag, ver, sha)

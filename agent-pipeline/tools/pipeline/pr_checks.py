@@ -100,7 +100,7 @@ def ci_runs(repo, sha) -> list[dict]:
     ]
 
 
-def head_runs(repo, cfg, sha, fallback=None) -> list[dict]:
+def _head_runs(repo, cfg, sha, fallback=None) -> list[dict]:
     """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out, and so is a pending check run whose workflow run of the same name is COMPLETED with SUCCESS (a stuck check, settled by its run). CiReadError when any read fails.
     When the check runs answer 403 (CheckRunsForbiddenError), the workflow runs alone are the rows, and FALLBACK (a list) gets CHECK_RUNS_FALLBACK_NOTE. Zero rows stay zero rows: no checks reported, never green."""
     optional = cfg.get("checks_optional", [])
@@ -116,7 +116,7 @@ def head_runs(repo, cfg, sha, fallback=None) -> list[dict]:
     return workflow + checks
 
 
-def ci_failed(runs) -> list[str]:
+def _ci_failed(runs) -> list[str]:
     """-> the names of the red runs: a red conclusion, or COMPLETED with no conclusion (pr_checkruns.red, fail closed)."""
     return pr_checkruns.red(runs)
 
@@ -134,11 +134,11 @@ def pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, s
     if sha is None:
         sha = pr_base.view(repo, br, "headRefOid")
     fallback: list[str] = []
-    runs = ci_wait(functools.partial(head_runs, fallback=fallback), repo, cfg, br, limit, clock, sha) if limit else head_runs(repo, cfg, sha, fallback)
+    runs = ci_wait(functools.partial(_head_runs, fallback=fallback), repo, cfg, br, limit, clock, sha) if limit else _head_runs(repo, cfg, sha, fallback)
     if queued_names is not None:
         queued_names.extend(queued_unstarted(runs))
     pending = bool(pr_checkruns.pending(runs)) or _left_head(repo, br, sha, runs)
-    bad = ci_failed(runs)
+    bad = _ci_failed(runs)
     rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
     source = CHECK_RUNS_FALLBACK_NOTE if fallback else ""
     return subprocess.CompletedProcess(["gh", "run", "list", "--commit", sha or ""], rc, out, source)
@@ -148,7 +148,7 @@ def failing(repo, cfg, br, sha=None) -> list[str]:
     """-> the names of the red runs of the head SHA (workflow and check runs, as _pr_checks reads them); None reads the PR head."""
     if sha is None:
         sha = pr_base.view(repo, br, "headRefOid")
-    return ci_failed(head_runs(repo, cfg, sha))
+    return _ci_failed(_head_runs(repo, cfg, sha))
 
 
 def _quoted(line) -> str:
@@ -204,14 +204,14 @@ def red_log_tails(repo, cfg, sha) -> str:
     return "\n".join(_run_log_tail(repo, x, n, names_limit) for x in rows if x["id"] is not None and pr_checkruns.red([x]))
 
 
-def gate_kw(name, repo) -> dict:
+def _gate_kw(name, repo) -> dict:
     """-> the runner keywords of one pr-ready gate: the cov gate runs with the CI-like PATH of REPO (ci_gate_path; the rest of the env kept); every other gate gets none, so the host PATH."""
     if name != COV_GATE_NAME:
         return {}
     return {"env": {**os.environ, **GIT_SAFE_ENV, **ci_gate_env(repo)}}
 
 
-def settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
+def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
     """True when a red gate's output names failing test files that are green when rerun alone (`final_files_cmd`): a flake, logged in REPO (GATE_KIND_FLAKE). No file named, no command, or still red -> False: the gate stays red."""
     rerun = rerun_cmd(cfg, test_files(out))
     if not rerun or run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S, **kw).returncode:
@@ -220,16 +220,16 @@ def settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
     return True
 
 
-def tail(out, n) -> str:
+def _tail(out, n) -> str:
     """-> the last N lines of OUT that a gate report shows (gate_tail: FAIL lines first, coverage warnings dropped); "" when N is 0 or less."""
     return gate_tail(out, n)
 
 
-def red_entry(c, out1, out2, n) -> str:
+def _red_entry(c, out1, out2, n) -> str:
     """-> the Blocked text of one red gate C: its command, then the last N lines of the first run and of the retry (N 0 = the command only)."""
     if n <= 0:
         return f"`{c}`"
-    return f"`{c}`\n  first run, last {n} lines:\n{tail(out1, n)}\n  retry, last {n} lines:\n{tail(out2, n)}"
+    return f"`{c}`\n  first run, last {n} lines:\n{_tail(out1, n)}\n  retry, last {n} lines:\n{_tail(out2, n)}"
 
 
 def _gate_tmp_kw(kw, cfg, repo, tmp) -> dict:
@@ -239,10 +239,10 @@ def _gate_tmp_kw(kw, cfg, repo, tmp) -> dict:
     return {**kw, "env": {**(kw.get("env") or os.environ), SCRATCH_ENV: tmp}}
 
 
-def red_gate(repo, cfg, g, run_cmd, tail_n) -> str | None:
+def _red_gate(repo, cfg, g, run_cmd, tail_n) -> str | None:
     """-> the Blocked entry of project gate G when it stays red after its retry (and no settled flake); None when it is green. The gate runs with its own TMPDIR, removed whole after it."""
     with run_tmpdir(QRUN_TMP_BASE) as tmp:
-        return _red_gate_run(repo, cfg, g, run_cmd, tail_n, _gate_tmp_kw(gate_kw(g.get("name"), repo), cfg, repo, tmp))
+        return _red_gate_run(repo, cfg, g, run_cmd, tail_n, _gate_tmp_kw(_gate_kw(g.get("name"), repo), cfg, repo, tmp))
 
 
 def _red_gate_run(repo, cfg, g, run_cmd, tail_n, kw) -> str | None:
@@ -252,15 +252,15 @@ def _red_gate_run(repo, cfg, g, run_cmd, tail_n, kw) -> str | None:
     if not r.returncode:
         return None
     out1 = (r.stdout or "") + (r.stderr or "")
-    if settles_alone(repo, cfg, out1, run_cmd, **kw):
+    if _settles_alone(repo, cfg, out1, run_cmd, **kw):
         return None
     again = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
     if not again.returncode:
         return None
-    return red_entry(c, out1, (again.stdout or "") + (again.stderr or ""), tail_n)
+    return _red_entry(c, out1, (again.stdout or "") + (again.stderr or ""), tail_n)
 
 
-def red_ci_line(c, r) -> str:
+def _red_ci_line(c, r) -> str:
     """-> the Blocked entry of the red CI run line C with its run result R: an environment hint when its output names a variable or config error, else the ignore hint."""
     if ENV_OUTPUT_RE.search((r.stdout or "") + (r.stderr or "")):
         return f"`{c}` -> environment, not code: set the variable or add the ignore entry"
@@ -292,13 +292,13 @@ def gates_gate(repo, cfg, br, runner=None) -> str:
             if hit is not None:
                 skipped.append(CACHED_GREEN_NOTE.format(c=g["cmd"], how=gate_record.skip_note(repo, hit)))
                 continue
-            entry = red_gate(repo, cfg, g, run_cmd, tail_n)
+            entry = _red_gate(repo, cfg, g, run_cmd, tail_n)
             if entry is not None:
                 red.append(entry)
         for c in ci:
             r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S)
             if r.returncode:
-                red.append(red_ci_line(c, r))
+                red.append(_red_ci_line(c, r))
     finally:
         ci_clean.remove_new(repo, before)
     if red:
@@ -356,7 +356,7 @@ def findings_gate(run: FindingsRun, ci_red: str = "") -> str:
     raise FindingsFound(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
 
 
-def squash_forbidden(repo) -> bool:
+def _squash_forbidden(repo) -> bool:
     """True only when `gh repo view` says squash merges are off; unknown (gh error, odd output) is False."""
     r = pr_base.run(["gh", "repo", "view", "--json", "squashMergeAllowed"], repo)
     try:
@@ -365,7 +365,7 @@ def squash_forbidden(repo) -> bool:
         return False
 
 
-def checks_wait(repo, cfg, br, clock=SystemClock) -> None:
+def _checks_wait(repo, cfg, br, clock=SystemClock) -> None:
     """Polls the checks of `br` until none is pending (pr_checks_timeout), then raises Blocked unless they are green."""
     watch = QueuedWatch()
     c = poll(lambda: checks_read(pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, what=f"checks of {br}")
@@ -377,16 +377,16 @@ def checks_wait(repo, cfg, br, clock=SystemClock) -> None:
         raise Blocked(f"checks of {br} at {sha} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip master-merged")
 
 
-def checks_gate(repo, cfg, br, clock=SystemClock) -> None:
+def _checks_gate(repo, cfg, br, clock=SystemClock) -> None:
     """Waits for the checks of `br` (_checks_wait) unless `ci_available` is false, then raises Blocked unless squash merges are allowed."""
     if not ci_off(cfg):
-        checks_wait(repo, cfg, br, clock)
-    if squash_forbidden(repo):
+        _checks_wait(repo, cfg, br, clock)
+    if _squash_forbidden(repo):
         raise Blocked(f"the repo allows no squash merge (rebase-only or merge-commit-only): merge the PR of {br} by hand, then skip master-merged")
 
 
 def head_recheck(repo, cfg, br, clock) -> str:
     """-> the head sha of `br` that the merge is pinned to. Its checks (_checks_gate: all green) are read after this sha and are the only merge condition on its content: no alert or review comment is read; a head that moves later is refused by GitHub (--match-head-commit). Keeps no state: every merge call re-checks."""
     sha = pr_base.view(repo, br, "headRefOid")
-    checks_gate(repo, cfg, br, clock)
+    _checks_gate(repo, cfg, br, clock)
     return sha

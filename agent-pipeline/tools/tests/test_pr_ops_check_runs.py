@@ -90,7 +90,7 @@ class CheckRunsTest(unittest.TestCase):
             mock.patch.object(pr_base, "run", fake(table)),
             self.assertRaises(pr_checkruns.CiReadError),
         ):
-            pr_checks.checks_wait(".", {"pr_checks_timeout": 5}, "b", clock)
+            pr_checks._checks_wait(".", {"pr_checks_timeout": 5}, "b", clock)
 
     def test_pending_check_run_keeps_the_wait_polling(self):
         pending = [{"name": "CodeQL", "status": "in_progress", "conclusion": None}]

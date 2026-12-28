@@ -117,7 +117,7 @@ class PushedHeadTest(unittest.TestCase):
     def test_merge_gate_red_text_names_the_sha_it_read(self):
         self.use_gh([self.tip], {self.tip: RED})
         with self.assertRaises(Blocked) as cm:
-            pr_checks.checks_wait(self.d, {}, BR, clock=FakeClock)
+            pr_checks._checks_wait(self.d, {}, BR, clock=FakeClock)
         self.assertIn(self.tip, str(cm.exception))
 
     def test_no_local_branch_reads_the_pr_head_once(self):

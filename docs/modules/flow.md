@@ -23,7 +23,7 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - The reviewer reads the diff against the task's Done lines. Its verdict is `PASS`, `FAIL` or `ESCALATE`.
 
 ## 5. Merge
-- A dirty checkout blocks the merge (`local_merge_repo`). Nothing is deleted.
+- A dirty checkout blocks the merge (`_local_merge_repo`). Nothing is deleted.
 - Unreadable CI blocks the merge: a failed CI read raises `CiReadError` (`pr_checkruns`).
 - Only the checked commit merges.
 - The PR check gates are in [pr-gates](pr-gates.md).
