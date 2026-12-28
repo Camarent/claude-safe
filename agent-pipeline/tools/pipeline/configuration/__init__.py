@@ -54,6 +54,7 @@ _SUBMODULES = (
     "reviewer_output",
     "serve",
     "setting_parsers",
+    "status_marks",
     "tuning",
     "verdicts",
 )

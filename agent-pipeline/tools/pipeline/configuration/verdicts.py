@@ -2,6 +2,96 @@
 
 import re
 
+from .status_marks import (
+    ANSWER_DROP,
+    ANSWER_FIX,
+    EVENT_MARKS_KEY,
+    FINDING_AREA_SECURITY,
+    FINDING_SKIP_PATTERN,
+    FINDINGS_BLOCK_REASON,
+    FINDINGS_ERROR_REASON,
+    FINDINGS_KEY,
+    FINDINGS_OVER_FAIL_REASON,
+    MARK_CHECK_ERROR,
+    MARK_COUNTS,
+    MARK_DIFF_SHA,
+    MARK_ESCALATE_REASON,
+    MARK_EXACT_FIX,
+    MARK_FINDINGS_ERROR,
+    MARK_GAP_TASKS,
+    MARK_GATE,
+    MARK_GATES_LINE,
+    MARK_KEYS,
+    MARK_LOCAL_DOWN,
+    MARK_NEED,
+    MARK_NIT_ONLY,
+    MARK_NITS_ANSWERS,
+    MARK_NO_FIX,
+    MARK_PLAN_ERROR,
+    MARK_PLAN_GAP,
+    MARK_RETRO,
+    MARK_SOURCE,
+    MARK_SPEC_CONFLICT,
+    MARK_TYPES,
+    MARK_VERDICT,
+    NITS_MISSING_KEY,
+    NITS_RETRY_KEY,
+    SEVERITIES,
+    SEVERITY_INHERITED,
+    SEVERITY_NIT,
+    SEVERITY_RISKY,
+    SEVERITY_WRONG,
+    SOURCE_BLOCK,
+    SOURCE_TEXT,
+    STATUS_BLOCK_ASK,
+    STATUS_FENCE,
+)
+
+__all__ = [
+    "ANSWER_DROP",
+    "ANSWER_FIX",
+    "EVENT_MARKS_KEY",
+    "FINDINGS_BLOCK_REASON",
+    "FINDINGS_ERROR_REASON",
+    "FINDINGS_KEY",
+    "FINDINGS_OVER_FAIL_REASON",
+    "FINDING_AREA_SECURITY",
+    "FINDING_SKIP_PATTERN",
+    "MARK_CHECK_ERROR",
+    "MARK_COUNTS",
+    "MARK_DIFF_SHA",
+    "MARK_ESCALATE_REASON",
+    "MARK_EXACT_FIX",
+    "MARK_FINDINGS_ERROR",
+    "MARK_GAP_TASKS",
+    "MARK_GATE",
+    "MARK_GATES_LINE",
+    "MARK_KEYS",
+    "MARK_LOCAL_DOWN",
+    "MARK_NEED",
+    "MARK_NITS_ANSWERS",
+    "MARK_NIT_ONLY",
+    "MARK_NO_FIX",
+    "MARK_PLAN_ERROR",
+    "MARK_PLAN_GAP",
+    "MARK_RETRO",
+    "MARK_SOURCE",
+    "MARK_SPEC_CONFLICT",
+    "MARK_TYPES",
+    "MARK_VERDICT",
+    "NITS_MISSING_KEY",
+    "NITS_RETRY_KEY",
+    "SEVERITIES",
+    "SEVERITY_INHERITED",
+    "SEVERITY_NIT",
+    "SEVERITY_RISKY",
+    "SEVERITY_WRONG",
+    "SOURCE_BLOCK",
+    "SOURCE_TEXT",
+    "STATUS_BLOCK_ASK",
+    "STATUS_FENCE",
+]
+
 # verdict words (first line of a report: `VERDICT: X`)
 # PASS_WITH_MANUAL (acceptance step: every automatic check passed, only `eyes:` (MANUAL) items remain for the human reviewer; the driver counts it as passed) is in the tuple: bandit B105 flags a string assigned to a name that contains PASS
 PASS, FAIL, DONE, ESCALATE, BLOCKED, PASS_WITH_MANUAL = "PASS", "FAIL", "DONE", "ESCALATE", "BLOCKED", "PASS-WITH-MANUAL"
@@ -118,7 +208,6 @@ CHECK_ERROR_REASON = "reviewer FAIL with only a CHECK-ERROR: the harness check d
 NO_REPORT_REASON = "no report file written"  # the reason of a run that wrote no report file (the auto retry runs for it)
 WIP_SUBJECT = "wip(dev): {task} session cut with no report, work in progress"  # subject of the WIP commit the driver makes of a dev dispatch that ended with no report (cli_orch_verdicts.wip_commit)
 DEV_COMMITS_NOTE = "; the job branch already holds these commits, do only what is left of the brief: {commits}"  # appended to the no-report retry note of a dev whose job branch has commits
-FINDING_SKIP_PATTERN = r"^\W*(?:VERDICT\s*:|REPORT\s+a\d+|wrong\W*\d+)"  # lines that are no finding: the VERDICT line, the counts line `wrong N, risky N, nit N`, the `REPORT aNN` line; verdicts.py compiles it (re.I)
 
 
 # BLOCKED retry hint (cli_wave._ask_text): an agent step's retry carries a note; a merge or script step takes none
@@ -235,96 +324,7 @@ UNCLEAR_REASONS = (
 )  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
 KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
 
-# status block: one fenced JSON object in a report (report_marks.py reads it, verdicts.status_block parses it)
-STATUS_FENCE = "json status"  # info string of the fence: a line ```json status opens it, a line ``` closes it
-EVENT_MARKS_KEY = "marks"  # report event field: the marks of the report (report_marks.record_marks)
-STATUS_BLOCK_ASK = (  # the text the briefs and agent files ask for (task-6 wires it in)
-    "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict "
-    "(the same word as the VERDICT line) and the keys of the marks you found, then a line ```; "
-    "the VERDICT line stays the first line. "
-    'Mark keys and shapes: counts {"wrong": int, "risky": int, "nit": int}; plan_error str; '
-    'spec_conflict str; plan_gap {"cause": str, "text": str}; no_fix str; exact_fix bool; need str; '
-    'check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {"kind": str, "why": str}; '
-    "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; "
-    'findings [{"severity": "wrong" | "risky" | "inherited" | "nit", "file": str, "line": int, "text": str}], one object per finding, '
-    'with "area": "security" added when it is a security class; the counts then come from this list (inherited counts in none). '
-    "Leave out a mark you did not find."
-)
-# mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block
-MARK_VERDICT = "verdict"  # status block only: the verdict word, one of VERDICT_STRICTNESS
-MARK_COUNTS = "counts"  # {"wrong": int, "risky": int, "nit": int}: the reviewer counts line
-MARK_PLAN_ERROR = "plan_error"  # str: the PLAN-ERROR line text
-MARK_SPEC_CONFLICT = "spec_conflict"  # str: the SPEC-CONFLICT line text
-MARK_PLAN_GAP = "plan_gap"  # {"cause": str, "text": str}: the ESCALATE PLAN GAP line
-MARK_NO_FIX = "no_fix"  # str: the NO FIX line reason
-MARK_EXACT_FIX = "exact_fix"  # bool: an EXACT-FIX line
-MARK_NEED = "need"  # str: the merger NEED line text
 NEED_MAX = 200  # the longest merger NEED text kept (verdicts merger reason, report_marks text mark)
-MARK_CHECK_ERROR = "check_error"  # bool: a CHECK-ERROR line
-MARK_DIFF_SHA = "diff_sha"  # str: the diff-sha of a pre-review FAIL
-MARK_NIT_ONLY = "nit_only"  # bool: counts with nits only
-MARK_GATES_LINE = "gates_line"  # bool: a Gates: line
-MARK_ESCALATE_REASON = "escalate_reason"  # str: the ESCALATE reason ("" when none)
-MARK_GATE = "gate"  # {"kind": str, "why": str}: the judge FAIL line
-MARK_LOCAL_DOWN = "local_down"  # bool: the local model down marker
-FINDINGS_KEY = "findings"  # status block only: the list of findings (findings.py); the counts of the block derive from it
-SEVERITY_WRONG = "wrong"  # a finding: a defect the diff must fix (a FAIL)
-SEVERITY_RISKY = "risky"  # a finding: the diff introduces a risk (a FAIL)
-SEVERITY_INHERITED = "inherited"  # a finding the base already had: no count, never blocks a PASS
-SEVERITY_NIT = "nit"  # a finding: optional, counted as nit, never blocks a PASS
-SEVERITIES = (SEVERITY_WRONG, SEVERITY_RISKY, SEVERITY_INHERITED, SEVERITY_NIT)  # the severity words of a finding
-FINDING_AREA_SECURITY = "security"  # the optional area of a finding in a security class
-MARK_FINDINGS_ERROR = "findings_error"  # str: why the status block's findings are malformed or missing under risky or nit counts ("" when they are fine)
-FINDINGS_ERROR_REASON = "findings: malformed or missing list in the status block, no PASS"  # verdict reason of a malformed findings list
-FINDINGS_BLOCK_REASON = "findings: a wrong or risky finding in the status block, no PASS"  # verdict reason of a PASS a wrong or risky finding blocks
-FINDINGS_OVER_FAIL_REASON = "findings: only inherited and nit findings in the status block, PASS over the FAIL line"  # verdict reason of that PASS
-MARK_GAP_TASKS = "gap_tasks"  # status block only: int, the GAP-TASKS count of a plan review
-MARK_RETRO = "retro"  # status block only: list of [kind, text] pairs, the RETRO signals of retro-numbers.md
-MARK_NITS_ANSWERS = "nits_answers"  # status block only: list of {"id", "answer": fix|drop, "reason"}, one per offered nits item (audit_intake)
-ANSWER_FIX, ANSWER_DROP = "fix", "drop"  # the two answers an audit gives a nits item
-NITS_MISSING_KEY = "nits_missing"  # report event field: the offered nits ids an audit left unanswered (audit_intake); absent when none
-NITS_RETRY_KEY = "nits_retry"  # retry event field: the one free re-run of an audit for its missing nits answers (audit_intake)
-MARK_SOURCE = "source"  # stored marks only: where the marks came from, SOURCE_BLOCK or SOURCE_TEXT
-SOURCE_BLOCK = "block"  # the marks hold a status block of the report
-SOURCE_TEXT = "text"  # the marks were read from the report text (no status block, or an old event)
-MARK_KEYS = (
-    MARK_COUNTS,
-    MARK_PLAN_ERROR,
-    MARK_SPEC_CONFLICT,
-    MARK_PLAN_GAP,
-    MARK_NO_FIX,
-    MARK_EXACT_FIX,
-    MARK_NEED,
-    MARK_CHECK_ERROR,
-    MARK_DIFF_SHA,
-    MARK_NIT_ONLY,
-    MARK_GATES_LINE,
-    MARK_ESCALATE_REASON,
-    MARK_GATE,
-    MARK_LOCAL_DOWN,
-    MARK_FINDINGS_ERROR,
-)
-# the Python type each block field and stored mark must have; a wrong type drops that field alone
-MARK_TYPES = {
-    MARK_COUNTS: dict,
-    MARK_PLAN_ERROR: str,
-    MARK_SPEC_CONFLICT: str,
-    MARK_PLAN_GAP: dict,
-    MARK_NO_FIX: str,
-    MARK_EXACT_FIX: bool,
-    MARK_NEED: str,
-    MARK_CHECK_ERROR: bool,
-    MARK_DIFF_SHA: str,
-    MARK_NIT_ONLY: bool,
-    MARK_GATES_LINE: bool,
-    MARK_ESCALATE_REASON: str,
-    MARK_GATE: dict,
-    MARK_LOCAL_DOWN: bool,
-    MARK_FINDINGS_ERROR: str,
-    MARK_GAP_TASKS: int,
-    MARK_RETRO: list,
-    MARK_NITS_ANSWERS: list,
-}
 # verdict strictness: a higher rank is stricter; a block can only raise the rank of a report's verdict
 VERDICT_STRICTNESS = {
     PASS: 0,

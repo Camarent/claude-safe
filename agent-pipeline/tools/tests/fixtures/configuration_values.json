@@ -4446,6 +4446,9 @@
   "facade.tool_setting": {
    "function": "tool_setting"
   },
+  "facade.status_marks": {
+   "module": "pipeline.configuration.status_marks"
+  },
   "facade.tuning": {
    "module": "pipeline.configuration.tuning"
   },
