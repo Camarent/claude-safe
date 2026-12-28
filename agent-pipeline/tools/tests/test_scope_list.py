@@ -4,15 +4,17 @@ import contextlib
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
+import types
 import unittest
 import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import scope_list, worktree
-from pipeline.configuration import DONE, REPORTS_DIR, SCOPE_EMPTY_NOTE, SCOPE_REPORT_NAME, VERDICT_PREFIX
+from pipeline import scope_list, steps_review, worktree
+from pipeline.configuration import DEV, DONE, EV_REPORT, REPORTS_DIR, SCOPE_EMPTY_NOTE, SCOPE_REPORT_NAME, VERDICT_PREFIX
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -85,6 +87,20 @@ class ScopeListTest(unittest.TestCase):
         done = subprocess.run(cmd, capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn(f"{VERDICT_PREFIX}{DONE}", done.stdout)
+
+    def test_command_the_scope_step_dispatches_runs_and_writes_the_report(self):
+        self.commit("src/widget.py", "core/a.py")
+        log = [{"ev": EV_REPORT, "id": "dv1", "task": self.TID, "role": DEV, "verdict": DONE, "file": "dv1.md"}]
+        a = types.SimpleNamespace(stage="s", dir=self.t, orch_events=log)
+        disp = steps_review._scope_script(a, {"id": self.TID}, log, "rid")
+        if disp is None:
+            self.fail("the scope step dispatched nothing")
+        done = subprocess.run(shlex.split(disp["prompt"]), capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertIn(f"{VERDICT_PREFIX}{DONE}", done.stdout)
+        with open(self.report, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "- core/a.py: +1 -0\n")
 
     def test_empty_case_writes_the_configured_sentence(self):
         self.commit("src/widget.py")
