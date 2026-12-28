@@ -49,6 +49,7 @@ from . import (
     plan_check,
     plan_check_feature,
     plan_check_notes,
+    plan_check_stage,
     plan_check_task,
     plan_derive,
     plan_dryrun,
@@ -210,9 +211,33 @@ def _insert(a):
 def cmd_task(a) -> int:
     if not a.before and not a.id:
         raise pf.PlanError("task needs --id (or --before N)")
+    d = pf.stage_dir(a)
+    watched = bool(pf.started_tasks(d))  # a stage not yet started gets no stage-check notice
+    before = _stage_errors(d) if watched else []
+    if watched and a.before:  # a renumbering insert moves the ids the old errors name: compare them under the new ids
+        before = _renamed(before, plan_insert.renumber_preview(d, a.before))
     rc = _insert(a) if a.before else _add_task(a)
-    _notice_open_asks(pf.stage_dir(a))
+    if watched:
+        _notice_new_errors(before, _stage_errors(d))
+    _notice_open_asks(d)
     return rc
+
+
+def _renamed(lines, ren) -> list[str]:
+    """LINES with each task id that REN maps (old -> new) replaced by its new id."""
+    return [re.sub(r"task-\d+\b", lambda m: ren.get(m[0], m[0]), x) for x in lines] if ren else lines
+
+
+def _stage_errors(d) -> list[str]:
+    """The error lines of the stage check of D (warnings left out)."""
+    return plan_check.errors_of(plan_check_stage.check_stage(d)[1])
+
+
+def _notice_new_errors(before, after) -> None:
+    """Print to stderr each error of AFTER that BEFORE did not have: a task that breaks the stage says so; old errors are not repeated."""
+    for line in after:
+        if line not in before:
+            print(line, file=sys.stderr)
 
 
 def _notice_open_asks(d) -> None:

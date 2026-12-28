@@ -45,6 +45,11 @@ def _renumber_map(ents, before, started):
     return {t: f"task-{int(t[5:]) + 1}" for t in later}
 
 
+def renumber_preview(d, before) -> dict:
+    """-> {old id: new id} that `task --before BEFORE` would renumber in stage D; {} when it renumbers nothing."""
+    return _renumber_map(pf.read_entries(d), int(before), pf.started_tasks(d)) if new_form_of(d) else {}
+
+
 def _check_deps(ents, target, deps):
     by = {e["id"]: e for e in ents}
     for dep in deps:
