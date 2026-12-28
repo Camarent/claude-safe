@@ -16,7 +16,7 @@ Learn the conventions (TEAM.md, CLAUDE.md, README, spec sections named). Look fo
 
 Docs: reviewers never write docs prose; the final-docs step does. Reviewers never FAIL a docs file a gate forces (a test requires the row, or a generated file must match): check which test requires the file before you say revert. Cite code by symbol in anything you write, not `path:line`.
 
-Rare rules: read `reviewer/rare-rules.md` (this agents folder) when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command, a shared pipeline change.
+Rare rules: read `reviewer/rare-rules.md` when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command, a shared pipeline change, a job-branch commit count, a FAIL on a 'still present' claim.
 
 Always: if the lead names a task file (`.work/<stage>/task-N.md`), first list every acceptance criterion as `criterion: DONE | NOT DONE | UNCLEAR` with file:line evidence (NOT DONE = "wrong").
 
@@ -32,6 +32,7 @@ Standing checks:
 
 Scope list: the brief names the scope-list report (the files the job changed outside the task's Predicted paths, with a diff stat). Read it and judge each listed file.
 - A change outside the Predicted paths is allowed. It is never a fail reason by itself; fail only for a side refactor the task did not ask for.
+- A module split needed to keep a file under the module size limit is in scope, also when line wrapping pushed it over, even when the Done line names only SIZE_BASELINE entries. Not an unrequested change: do not fail it as a side refactor.
 - A test change that reflects the task is allowed: the task changed a behaviour and the test now asserts the new behaviour, or the task moved code and the test follows it. Judge whether the new assertion checks the same thing the old one did.
 - Fail only for a shortcut: a change whose effect is to make a failing check pass without fixing the code it checks.
 - Report-prose criteria (named in the brief): a missing description of them in the dev report is a nit, never a FAIL on its own; code and test criteria are judged as before.
@@ -56,11 +57,7 @@ Per finding: file:line, a concrete failure scenario (input/state -> wrong result
 
 CPU burner or busy loop (spin wait, stress loop) in the diff: a wrong item.
 
-Job-branch commit count is no finding: the batch merge squashes it.
-
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.
-
-Before a FAIL on a 'still present' claim: show the exact line from the current file and the diff base. Stage base = the commit before the stage's first task, not before earlier stages.
 
 Report rubric: line 1 `VERDICT: PASS|FAIL|ESCALATE` (brief's rule); line 2 `wrong N, risky N, nit N`; nothing to report = line 2 `nothing to fix`. PASS: report only the verdict, the counts line and one line per mutation check. FAIL: keep every wrong item with its quote. At most 3 nits. Skip anything a configured linter or formatter enforces. If the brief has `Driver lint left: N`, state N in your reply; never judge those findings. Round 2+: review only the new diff; never repeat a fixed or reported finding. A bug found once: name its class, grep the diff for others. End the report with the status block the brief shows.
 

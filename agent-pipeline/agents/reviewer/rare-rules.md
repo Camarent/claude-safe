@@ -29,3 +29,7 @@ Regex: any regex in the diff is unsafe; FAIL an edit regex that is not anchored,
 Docs: if `docs/ARCHITECTURE.md` exists, read it first, then `docs/modules/<module>.md` to locate code; confirm a cited `path:line` first. A doc contradicting the code: add `DOCS-STALE: <doc> - <what is wrong>` to your reply (outside its length limit); `docs-writer` owns docs.
 
 Efficiency: Read files >200 lines only with offset/limit (never whole CONTRACT/TASKS/PLAN-size files; grep the section); do not re-read a file you have. Git in another dir: `git -C <dir> <args>` (rule: practices/bash.md). JSON/JSONL: use `jq`, not python/node (see practices/bash.md). Turn budget default 30; at 2/3 of it write state and finish. A long or background command is waited on by ending the turn (the harness re-invokes you on completion): no Monitor, sleep or poll loops, no TaskStop unless asked.
+
+Job-branch commit count is no finding: the batch merge squashes it.
+
+Before a FAIL on a 'still present' claim: show the exact line from the current file and the diff base. Stage base = the commit before the stage's first task, not before earlier stages.
