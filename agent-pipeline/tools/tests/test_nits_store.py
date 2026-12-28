@@ -102,6 +102,29 @@ class NitsStoreTest(unittest.TestCase):
             nits_store.read_nits(self.root, "feat")
         self.assertIn("feat-a9.json", str(ctx.exception))
 
+    def test_confirmation_text_is_not_filed_as_nit(self):
+        findings = [_finding("nit", t) for t in ("DONE", "C3: DONE.", "PASS", "C1: MET", "OK")]
+        self.assertIsNone(nits_store.write_nits(self.root, "feat", "a1", findings))
+        self.assertEqual(nits_store.read_nits(self.root, "feat"), [])
+
+    def test_no_defect_text_is_not_filed_as_nit(self):
+        findings = [_finding("inherited", t) for t in ("no defect", "No defects found.", "no issues", "no findings found")]
+        self.assertIsNone(nits_store.write_nits(self.root, "feat", "a1", findings))
+        self.assertEqual(nits_store.read_nits(self.root, "feat"), [])
+
+    def test_decoys_that_only_start_like_confirmations_are_kept(self):
+        texts = [
+            "Requirements text has no test",
+            "OK path never closes the file",
+            "DONE reports are dropped by the parser",
+            "no issue number in the message",
+            "DONE -- but the cache is never cleared",
+            "PASSED through the old path",
+        ]
+        path = nits_store.write_nits(self.root, "feat", "a1", [_finding("nit", t) for t in texts])
+        assert path is not None  # narrows the str | None return for mypy
+        self.assertEqual([item["text"] for _, item in nits_store.read_nits(self.root, "feat")], texts)
+
     def test_report_without_nit_or_inherited_item_writes_no_file(self):
         path = nits_store.write_nits(self.root, "feat", "a1", [_finding("wrong", "bug")])
         self.assertIsNone(path)

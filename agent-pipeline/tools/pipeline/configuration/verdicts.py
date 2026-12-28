@@ -274,6 +274,12 @@ SEVERITY_INHERITED = "inherited"  # a finding the base already had: no count, ne
 SEVERITY_NIT = "nit"  # a finding: optional, counted as nit, never blocks a PASS
 SEVERITIES = (SEVERITY_WRONG, SEVERITY_RISKY, SEVERITY_INHERITED, SEVERITY_NIT)  # the severity words of a finding
 FINDING_AREA_SECURITY = "security"  # the optional area of a finding in a security class
+CONFIRMATION_TEXT_RE = re.compile(
+    r"(?:C\d+:)?\s*(?:DONE|PASS|MET|OK)[^\w\s]*", re.I
+)  # a finding whose whole text is a confirmation (`C3: DONE.`, `PASS`); match with fullmatch, so prose after the word keeps the finding
+NO_DEFECT_TEXT_RE = re.compile(
+    r"no (?:defect|issue|finding)s?(?: found)?\.?", re.I
+)  # a finding whose whole text says there is no defect (`No defects found.`); match with fullmatch
 MARK_FINDINGS_ERROR = "findings_error"  # str: why the status block's findings are malformed or missing under risky or nit counts ("" when they are fine)
 FINDINGS_ERROR_REASON = "findings: malformed or missing list in the status block, no PASS"  # verdict reason of a malformed findings list
 FINDINGS_BLOCK_REASON = "findings: a wrong or risky finding in the status block, no PASS"  # verdict reason of a PASS a wrong or risky finding blocks
