@@ -10,7 +10,7 @@ from .audit_format import audit_base, audit_prompt, newest_findings, stage_range
 from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
-from .audit_web_phases import UI_SHOTS_FLAG, has_ux_block, ui_e2e_finding, ui_shots_info, ui_shots_step, ux_shots_step
+from .audit_web_phases import UI_SHOTS_FLAG, has_ux_block, ui_e2e_finding, ui_shots_info, ui_shots_round_folder, ui_shots_step, ux_shots_step
 from .briefs import leads_for, read_head, tail
 from .briefs_text import NAV
 from .configuration import (
@@ -289,7 +289,9 @@ def _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad, rnd=1
     # The fixed screens are shot again into this round's folder (ui-shots-2), so the ux re-check judges the post-fix picture.
     if flags.get(UI_SHOTS_FLAG) and any(k == "audit-ux" for k, _ in bad):
         sid = f"ui-shots{suffix}"
-        yield [ui_shots_step(a, audit_dir, "after the fixes: fresh screenshots of the changed UI for the ux re-check", sid, f".work/{S}/{sid}")]
+        yield [
+            ui_shots_step(a, audit_dir, "after the fixes: fresh screenshots of the changed UI for the ux re-check", sid, ui_shots_round_folder(S, suffix, cfg))
+        ]
     # The ux-shots step needs a ux block in AUDIT.md: without one, ux_run.py has no flow to shoot and stops the stage.
     audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
     if any(k == "audit-ux" for k, _ in bad) and has_ux_block(flags, audit_md):

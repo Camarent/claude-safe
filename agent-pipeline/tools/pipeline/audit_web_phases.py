@@ -66,6 +66,13 @@ def ui_e2e_finding(a, flags, tasks) -> str | None:
     return "FAIL: ui stage: no task has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
 
 
+def ui_shots_round_folder(stage, suffix, cfg) -> str:
+    """-> the screenshot folder of an audit round: the `ui_shots_dir` setting, else ui-shots in the stage work folder, plus the
+    round suffix (`""` in round 1, `-2` on a re-audit)."""
+    folder = cfg.get(UI_SHOTS_DIR_KEY) or os.path.join(WORK_DIR, stage, UI_SHOTS_DIR_DEFAULT)
+    return os.path.normpath(folder) + suffix
+
+
 def ui_shots_step(a, audit_dir, why, sid=UI_SHOTS_DIR_DEFAULT, out=None) -> dict:
     """The script step that takes the screenshots of the changed UI (ui_shots.py, `ui_shots_cmd`) in the audit repo, no model.
     `out` is the picture folder (`--out`); None keeps the folder of the `ui_shots_dir` setting or the default."""
@@ -82,19 +89,19 @@ def ui_shots_info(a, cfg, changed, has_ux) -> dict | None:
     if not cfg.get(UI_SHOTS_CMD_KEY) or not files:
         return None
     return {
-        "folder": cfg.get(UI_SHOTS_DIR_KEY) or os.path.join(WORK_DIR, a.stage, UI_SHOTS_DIR_DEFAULT),
+        "folder": ui_shots_round_folder(a.stage, "", cfg),
         "files": files,
         "shared": any(fnmatch.fnmatch(os.path.basename(n), g) for n in files for g in UI_SHARED_STYLE_GLOBS),
         "ux": has_ux,
     }
 
 
-def ui_shots_brief(info, stage, suffix="") -> str:
+def ui_shots_brief(info, stage, cfg, suffix="") -> str:
     """The ux-reviewer brief text for a stage with screenshots from ui_shots.py (see ui_shots_info). `suffix` is the round suffix
     of the audit (`-2` on a re-audit), the same as the ux-shots step's id, so the brief names that round's folder."""
     screens = "every screen (shared styling changed)" if info["shared"] else "the changed screens"
     # the fix round's ui-shots step writes the round folder (`ui_shots_step` with the same suffix), not the round-1 folder
-    folder = os.path.join(WORK_DIR, stage, UI_SHOTS_DIR_DEFAULT + suffix) if suffix else info["folder"]
+    folder = ui_shots_round_folder(stage, suffix, cfg) if suffix else info["folder"]
     text = (
         f" The screenshots of the changed UI are done for you by script in `{folder}`, for the changed files "
         f"{', '.join(f'`{f}`' for f in info['files'])}: read the pictures of {screens} first. "

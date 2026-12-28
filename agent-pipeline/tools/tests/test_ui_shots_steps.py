@@ -153,6 +153,22 @@ class UiShotsStepsTest(unittest.TestCase):
         self.assertIn(".work/f/ui-shots-2", prompt)
         self.assertNotIn("`.work/f/ui-shots`", prompt)
 
+    def test_round_folder_follows_ui_shots_dir_in_step_and_brief(self):
+        cfg = {**CFG, UI_SHOTS_DIR_KEY: "docs/shots/"}
+        info = ui_shots_info(self.a, cfg, [UI_FILE], False)
+        with open(os.path.join(self.d, "AUDIT.md"), "w") as f:
+            f.write("# no ux block here\n")
+        with (
+            mock.patch.object(audit_phases, "fix_step", return_value={"id": "fix-plan-1"}),
+            mock.patch.object(audit_phases, "reaudit_context_steps", return_value=[]),
+            mock.patch.object(audit_phases, "_audit_step", return_value={"id": "re-audit"}),
+        ):
+            batches = list(audit_phases._fix_phases(self.a, cfg, {**UI, UI_SHOTS_FLAG: info}, [], self.d, False, False, [("audit-ux", "ux-reviewer")]))
+        step = next(s for batch in batches for s in batch if s["id"] == "ui-shots-2")
+        prompt = audit_format.audit_prompt(self.a, cfg, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "-2", "medium")
+        self.assertIn("--out docs/shots-2", step["prompt"])
+        self.assertIn("`docs/shots-2`", prompt)
+
     def test_no_ux_block_and_ui_shots_runs_ux_reviewer_no_skip(self):
         batches, first = self.rounds(CFG, [UI_FILE], flags=UI)
         self.assertIn(("audit-ux", "ux-reviewer"), first)
