@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import configuration, phases, pr_base, pr_mode, pr_ops, tasks
-from tests.support.gitrepo import git
+from tests.support.gitrepo import fresh_repo, git
 
 IDENT = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}
 
@@ -24,9 +24,7 @@ class Base(unittest.TestCase):
         self.root = t.name
 
     def repo(self, name, branch, commit=True):
-        d = os.path.join(self.root, name)
-        os.makedirs(d, exist_ok=True)
-        git(d, "init", "-q", "-b", branch)
+        d = fresh_repo(os.path.join(self.root, name), branch)
         if commit:
             Path(d, "f").write_text("x\n")
             git(d, "add", "-A")
