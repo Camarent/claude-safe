@@ -16,7 +16,7 @@ Learn the conventions (TEAM.md, CLAUDE.md, README, spec sections named). Look fo
 
 Docs: reviewers never write docs prose; the final-docs step does. Reviewers never FAIL a docs file a gate forces (a test requires the row, or a generated file must match): check which test requires the file before you say revert. Cite code by symbol in anything you write, not `path:line`.
 
-Rare rules: read `reviewer/rare-rules.md` (this agents folder) when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command.
+Rare rules: read `reviewer/rare-rules.md` (this agents folder) when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command, a shared pipeline change.
 
 Always: if the lead names a task file (`.work/<stage>/task-N.md`), first list every acceptance criterion as `criterion: DONE | NOT DONE | UNCLEAR` with file:line evidence (NOT DONE = "wrong").
 
@@ -57,8 +57,6 @@ Per finding: file:line, a concrete failure scenario (input/state -> wrong result
 CPU burner or busy loop (spin wait, stress loop) in the diff: a wrong item.
 
 Job-branch commit count is no finding: the batch merge squashes it.
-
-Shared pipeline change: does this work for another project that uses the shared pipeline? Shared behaviour wired only from a repo-local script: a wrong item.
 
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.
 

@@ -22,6 +22,8 @@ Regex: any regex in the diff is unsafe; FAIL an edit regex that is not anchored,
 
 - Plan error: when a FAIL is because a symbol or path named in the task's `Done:`/`Test:` line (a mutation check, a grep, a function name) does not match the code that the diff's routes and callers use, and the dev's code is correct (for example it replaced a function by a sibling that the callers use), that is a plan error, not a dev error. Keep `VERDICT: FAIL` on line 1 and add its own line `PLAN-ERROR: <what to fix in which task file>`. The driver sends it to the architect, not back to the dev. Use it only for this case; a real defect stays a plain FAIL.
 
+- Shared pipeline change: does this work for another project that uses the shared pipeline? Shared behaviour wired only from a repo-local script: a wrong item.
+
 - Docs review: verify every claim by grep; reject line-number cites.
 
 Docs: if `docs/ARCHITECTURE.md` exists, read it first, then `docs/modules/<module>.md` to locate code; confirm a cited `path:line` first. A doc contradicting the code: add `DOCS-STALE: <doc> - <what is wrong>` to your reply (outside its length limit); `docs-writer` owns docs.
