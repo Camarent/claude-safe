@@ -23,7 +23,7 @@ from pipeline.configuration import (
     PASS,
     REVIEWER,
 )
-from pipeline.steps import _reviewer_before
+from pipeline.steps import _reviewer_before, _script_followup
 from pipeline.steps_gate import gate_after_failure
 from pipeline.steps_review import _job_check_script, _scope_script
 
@@ -97,6 +97,26 @@ class GateScanByKey(unittest.TestCase):
         log = [fail, _disp("g1", REVIEWER, cause=CAUSE_ESCALATION_GATE), _rep("g1", REVIEWER, FAIL)]
         self.assertEqual(gate_after_failure(_a(log), TASK, log, "rid", fail, "R"), "VETO")
         self.script.assert_not_called()
+
+
+class PassedGatePlansTheStepAgain(unittest.TestCase):
+    def test_passed_gate_is_not_dispatched_again_and_all_gate_events_are_dropped_at_once(self):
+        # the step is planned again without the gate events: the gate must still be found in the whole log, and dropping
+        # one gate per recursion level ran into the recursion limit on a long log
+        fail = _rep("x", DEV, FAIL)
+        # the gates answer a later report whose chain ends short of the failure (a retry report with no dispatch)
+        log = [fail, _rep("retry-1", DEV, DONE)]
+        for i in ("g1", "g2"):
+            log += [_disp(i, "script", answers="retry-1", cause=CAUSE_ESCALATION_GATE), _rep(i, "script", DONE)]
+        a = _a(log)
+        with (
+            mock.patch("pipeline.steps._next_step", return_value="NEXT") as again,
+            mock.patch("pipeline.steps_gate.gate_script", return_value="SCRIPT"),
+        ):
+            self.assertEqual(_script_followup(a, TASK, log, "rid", None, log[-1]), "NEXT")
+            planned = again.call_args.args[2]
+            self.assertEqual(planned, log[:2])
+            self.assertEqual(gate_after_failure(a, TASK, planned, "rid", fail, "R"), "R")
 
 
 class ScriptScansByKey(unittest.TestCase):

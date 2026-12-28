@@ -142,16 +142,14 @@ def _after(mine, e, failure) -> bool:
     return i >= 0 and j >= 0 and i > j
 
 
-def gate_dispatch(full, mine, failure):
-    """The escalation gate dispatch in `mine` that reacts to `failure`; a gate with no usable key counts when it stands after `failure`
-    in `mine`; None when there is none."""
-    for g in mine:
-        if g["ev"] != EV_DISPATCH or event_cause.cause(g) != CAUSE_ESCALATION_GATE:
-            continue
-        r = reacts_to(full, g, failure.get("id"))
-        if r is True or (r is None and _after(mine, g, failure)):
-            return g
-    return None
+def gate_dispatch(full, failure):
+    """The escalation gate dispatch of the failure's task that judged `failure`, searched in the whole log `full` (the step may be planned
+    without the gate events in its own list): first one whose answers chain reaches `failure`, else one that stands after `failure`. A gate dispatched later
+    judged it, because `failure` is still the task's latest; its chain can end short of it (a script report or a retry report in between).
+    None when there is none."""
+    gates = [g for g in full if g["ev"] == EV_DISPATCH and g.get("task") == failure.get("task") and event_cause.cause(g) == CAUSE_ESCALATION_GATE]
+    keyed = next((g for g in gates if reacts_to(full, g, failure.get("id")) is True), None)
+    return keyed or next((g for g in gates if _after(full, g, failure)), None)
 
 
 def ran_for(full, mine, report, cause) -> bool:

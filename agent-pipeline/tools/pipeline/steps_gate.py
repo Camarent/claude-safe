@@ -78,7 +78,7 @@ def run_gate(a, task, mine, rid, r) -> dict | None:
 def gate_after_failure(a, task, mine, rid, f, r) -> dict | None:
     """The judge step after the live failure F: dispatch the gate script first, then veto on its FAIL, else `r` as it was."""
     full = getattr(a, "orch_events", None) or mine
-    gate = gate_dispatch(full, mine, f)
+    gate = gate_dispatch(full, f)
     if gate is None:
         return gate_script(a, task, mine, rid)
     rep = next((e for e in full if e["ev"] == EV_REPORT and e["id"] == gate["id"]), None)

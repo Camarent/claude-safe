@@ -180,8 +180,9 @@ def _script_followup(a, task, mine, rid, s, last):
             return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
         return scope_or_review(a, task, mine, rid)
     # the gate only guards the step before it: plan that step again without the gate events (`run_gate` then reads the verdict)
-    if last["id"] in script_ids(mine, CAUSE_ESCALATION_GATE):
-        return _next_step(a, task, [e for e in mine if e.get("id") != last["id"]], rid)
+    gates = script_ids(mine, CAUSE_ESCALATION_GATE)
+    if last["id"] in gates:  # all of them at once: one per recursion level runs into the recursion limit
+        return _next_step(a, task, [e for e in mine if e.get("id") not in gates], rid)
     if last["id"] in script_ids(mine, CAUSE_VERIFY):  # the checks after a BLOCKED dev: green -> review, red -> the dev with the output
         return _after_verify(a, task, mine, rid, s, last)
     # the environment repair ran: the red step (test run or task gates) runs again
