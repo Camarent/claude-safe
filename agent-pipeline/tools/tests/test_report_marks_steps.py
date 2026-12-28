@@ -149,7 +149,7 @@ class ReviewReadersTest(unittest.TestCase):
             mock.patch.object(steps_review, "project", return_value={}),
             mock.patch.object(steps_review, "gates_of", return_value=["lint"]),
         ):
-            self.assertIsNone(steps_review.gates_rework(self.a, self.task, [done], "r1"))
+            self.assertIsNone(steps_review._gates_rework(self.a, self.task, [done], "r1"))
         self.disp.assert_not_called()
 
     def test_event_without_marks_gates_line_reads_the_text(self):
@@ -159,7 +159,7 @@ class ReviewReadersTest(unittest.TestCase):
             mock.patch.object(steps_review, "project", return_value={}),
             mock.patch.object(steps_review, "gates_of", return_value=["lint"]),
         ):
-            self.assertEqual(steps_review.gates_rework(self.a, self.task, [plain], "r1"), DISP_RESULT)
+            self.assertEqual(steps_review._gates_rework(self.a, self.task, [plain], "r1"), DISP_RESULT)
         self.disp.assert_called_once()
 
     def _pre_fail(self, name, stored=None):
@@ -172,16 +172,16 @@ class ReviewReadersTest(unittest.TestCase):
     def test_stored_diff_sha_decides_when_file_lacks_the_line(self):
         sha = hashlib.sha256(DIFF.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN]
         evs = self._pre_fail("pre-1.md", stored=f"diff-sha: {sha}\n")
-        with mock.patch.object(steps_review, "pre_review_diff", return_value=DIFF):
-            self.assertTrue(steps_review.prereview_done(self.a, self.task, evs))
+        with mock.patch.object(steps_review, "_pre_review_diff", return_value=DIFF):
+            self.assertTrue(steps_review._prereview_done(self.a, self.task, evs))
 
     def test_event_without_marks_diff_sha_reads_the_text(self):
         sha = hashlib.sha256(DIFF.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN]
-        with mock.patch.object(steps_review, "pre_review_diff", return_value=DIFF), mock.patch.object(steps_review, "files_unchanged", return_value=False):
-            self.assertFalse(steps_review.prereview_done(self.a, self.task, self._pre_fail("pre-2.md")))
+        with mock.patch.object(steps_review, "_pre_review_diff", return_value=DIFF), mock.patch.object(steps_review, "_files_unchanged", return_value=False):
+            self.assertFalse(steps_review._prereview_done(self.a, self.task, self._pre_fail("pre-2.md")))
             evs = self._pre_fail("pre-3.md")
             Path(evs[1]["file"]).write_text(f"VERDICT: FAIL\ndiff-sha: {sha}\n", encoding="utf-8")
-            self.assertTrue(steps_review.prereview_done(self.a, self.task, evs))
+            self.assertTrue(steps_review._prereview_done(self.a, self.task, evs))
 
     def test_stored_nit_only_decides_when_file_lacks_the_nit_text(self):
         last = _event(self.d, "rev-n1.md", REAL, FAIL, role="reviewer", stored=NITS)

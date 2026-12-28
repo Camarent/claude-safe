@@ -300,7 +300,7 @@ class OrchTest(unittest.TestCase):
             evs = [json.loads(line) for line in f]
         kept = steps_history.history(evs, "task-1")
         self.assertIn(("report", "reviewer", "FAIL"), [(e["ev"], e.get("role"), e.get("verdict")) for e in kept])
-        self.assertEqual(steps_history.failed_rounds(kept), 1)
+        self.assertEqual(steps_history._failed_rounds(kept), 1)
 
     def test_pre_approved_master_merge_skips_pause(self):
         class A:

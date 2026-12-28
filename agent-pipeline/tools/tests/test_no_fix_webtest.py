@@ -49,7 +49,7 @@ class WebtestTaskTest(_Base):
     def setUp(self):
         super().setUp()
         self.task_file("# task-1: smoke\nType: webtest\nTest: node check.js out.md\n")
-        head = mock.patch.object(steps_phase, "branch_head", return_value=WT_HEAD)  # the report HEAD line must match the branch HEAD
+        head = mock.patch.object(steps_phase, "_branch_head", return_value=WT_HEAD)  # the report HEAD line must match the branch HEAD
         head.start()
         self.addCleanup(head.stop)
 

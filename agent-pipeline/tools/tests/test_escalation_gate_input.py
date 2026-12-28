@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import escalation_gate, replay_gate
 from pipeline.configuration import GATE_EARLIER_CHARS, GATE_NEWEST_CHARS, GATE_RULES_CHARS, LOCAL_CONTEXT_TOKENS
-from pipeline.steps_gate import gate_files, gate_veto
+from pipeline.steps_gate import _gate_files, gate_veto
 from pipeline.util import est_tokens
 from tests.support.tmpdirs import tracked_tmpdir
 
@@ -116,12 +116,12 @@ class GateInputTest(unittest.TestCase):
         ph.mkdir(parents=True)
         a = type("A", (), {"dir": self.d, "stage": "f/phases/01-x"})()
         os.remove(self.rules)
-        self.assertEqual(gate_files(a), "")  # neither file exists: skipped
+        self.assertEqual(_gate_files(a), "")  # neither file exists: skipped
         Path(self.d, ".work", "f", "plan-notes.md").write_text("n", encoding="utf-8")
         Path(self.rules).write_text("r", encoding="utf-8")
-        self.assertEqual(gate_files(a), f" --notes {self.d}/.work/f/plan-notes.md --rules {self.d}/AGENTS.md")
+        self.assertEqual(_gate_files(a), f" --notes {self.d}/.work/f/plan-notes.md --rules {self.d}/AGENTS.md")
         flat = type("A", (), {"dir": self.d, "stage": "s"})()  # a plain stage keeps its notes in its own dir
-        self.assertEqual(gate_files(flat), f" --rules {self.d}/AGENTS.md")
+        self.assertEqual(_gate_files(flat), f" --rules {self.d}/AGENTS.md")
 
     def test_missing_notes_and_rules_files_are_skipped(self):
         seen = []
