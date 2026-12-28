@@ -23,5 +23,6 @@ if __name__ == "__main__":
             lambda: main(session=routed_session.session),
             lambda work_dir: run_notice.make_notice_sender(work_dir, secrets_path, http_post),
             run_notice.utc_now,
+            environ=os.environ,
         )
     )

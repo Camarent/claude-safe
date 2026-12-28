@@ -2,16 +2,18 @@
 
 driver_run wraps the whole entry script (the fixer launch and the in-process main). The first process of a run writes its pid and start time into the ENV_RUN_NOTICE marker and sends the start. The end cost is the batch cost of the feature folder of the run (all its stages and phases), read at the end, with no start cost subtracted. A restart of the same pid (a re-exec) sends no second start; a child with another pid (the fixer child) sends nothing, its parent reports. The end is sent only when the run exits 0 (done); a blocked exit, an exception or a SystemExit with another code sends no end. Every error of the notice is logged by class and never changes the exit code.
 
-planner_run wraps the plan entry script the same way, for a plan `run` call only: no start, one end message (planned, or plan failed) at the end.
+planner_run wraps the plan entry script the same way, for a plan `run` call only: no start, one end message (planned, or plan
+failed) at the end, none inside a loop batch.
 """
 
 import argparse
 import logging
 import os
-from collections.abc import Callable, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping
 from contextlib import AbstractContextManager, ExitStack, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import NamedTuple, NoReturn
 
 from . import entry, task_text, webskip
@@ -374,13 +376,14 @@ def planner_run(
     send: SenderFor,
     now: Clock,
     cost_of: CostOf = batch_cost,
+    environ: Mapping[str, str] = MappingProxyType({}),
 ) -> int:
-    """-> the exit code of RUN, the planner's main, with one end message for a plan `run` call ARGS names (not a dry run). The planner sends no start; the end is sent when run ends, also after an exception or SystemExit, and a loop batch sends it too. `send` gives the sender of the project folder (None: nothing is sent)."""
+    """-> the exit code of RUN, the planner's main, with one end message for a plan `run` call ARGS names (not a dry run). The planner sends no start; the end is sent when run ends, also after an exception or SystemExit. Silent in a batch: when ENV_BACKLOG_BATCH is set in ENVIRON, no end message is sent (the planner's default; the loop does not ask for it). Changing that one condition in this function reverses it. `send` gives the sender of the project folder (None: nothing is sent)."""
     call = _plan_call_of(args)
     if call is None:
         return run()
     name, work_dir = call
-    sender = send(work_dir)
+    sender = None if environ.get(ENV_BACKLOG_BATCH) else send(work_dir)
     start, start_cost = now(), _start_cost(work_dir, cost_of)
     code = UNCAUGHT_EXIT
     try:
