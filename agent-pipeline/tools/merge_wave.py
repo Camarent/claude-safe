@@ -29,7 +29,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import testrun
 from audit import final_check
-from pipeline import gate_record, gate_slots, merge_commit, merge_regen, worktree_base, worktree_marks, worktree_merge, worktree_refresh
+from pipeline import ci_drift, gate_record, gate_slots, merge_commit, merge_regen, worktree_base, worktree_marks, worktree_merge, worktree_refresh
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
     BLOCKED,
@@ -213,13 +213,26 @@ def _settle_and_refresh(a_dir, stage, tasks, lines):
     lines += [f"{t}: job branch is behind the stage branch and the rebase conflicts: {why}" for t, why in stale.items()]
 
 
+CI_DRIFT_PREFIX = "ci-drift:"  # the report line of a CI command no gate covers (ci_drift.drift)
+
+
+def _ci_drift_step(a_dir, stage, tasks, cfg, lines):
+    """Check the CI workflows against the gates on the merged tree, notes into LINES. -> (verdict, text) on drift (FAIL, handled as a red gate), else None."""
+    problems = ci_drift.drift(a_dir, cfg)
+    if not problems:
+        return None
+    lines += _drop_merged(a_dir, stage, tasks)  # the same as a red gate: the work is in the stage branch
+    return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + "\n".join(f"{CI_DRIFT_PREFIX} {p}" for p in problems)
+
+
 def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
-    """Run the merge gate commands of the merged tree, notes into LINES. -> (verdict, text) to stop with, else None."""
+    """Run the merge gate commands of the merged tree, then the CI drift check, notes into LINES. -> (verdict, text) to stop with, else None."""
     cmds = final_check.commands(cfg, repo, merge=True)  # the merge gate also runs `gates_merge`
     if not cmds:
         lines.append("no `gates` in pipeline.json: nothing was run")
         return None
-    return _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
+    stop = _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
+    return stop or _ci_drift_step(a_dir, stage, tasks, cfg, lines)
 
 
 def run(a_dir, stage, tasks, runner=None):
