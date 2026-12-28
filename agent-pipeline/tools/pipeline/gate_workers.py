@@ -14,7 +14,7 @@ def env(parallel: int, cpus: int | None = None) -> dict[str, str]:
 
 
 def raised(environ: Mapping[str, str], minimum: int, cpus: int | None = None) -> dict[str, str]:
-    """-> the env values that lift a positive ENV_TEST_WORKERS below `minimum` (at most `cpus`, default the host CPU count) up to it, for every name of TEST_WORKER_ENV_NAMES; empty when there is nothing to lift."""
+    """-> the env values that lift a positive ENV_TEST_WORKERS below `minimum` (at most `cpus`, default the host CPUs) up to it; else empty."""
     floor = min(minimum, cpus if cpus is not None else (os.cpu_count() or 1))
     if jobs_default(environ, floor) >= floor:
         return {}
