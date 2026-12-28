@@ -4299,6 +4299,9 @@
   "facade.limits": {
    "module": "pipeline.configuration.limits"
   },
+  "facade.limits_run": {
+   "module": "pipeline.configuration.limits_run"
+  },
   "facade.math": {
    "module": "math"
   },
@@ -4337,6 +4340,9 @@
   },
   "facade.planning_affected": {
    "module": "pipeline.configuration.planning_affected"
+  },
+  "facade.planning_wiring": {
+   "module": "pipeline.configuration.planning_wiring"
   },
   "facade.positive": {
    "function": "positive"
