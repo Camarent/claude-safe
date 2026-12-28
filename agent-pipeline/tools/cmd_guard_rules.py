@@ -16,6 +16,12 @@ from pipeline.configuration import (
     BACKLOG_GLOB_CHARS,
     BACKLOG_GLOB_READERS,
     BACKLOG_LOOP_SCRIPT,
+    BACKLOG_PLAN_CMD_NAME,
+    BACKLOG_PLAN_PYTHON,
+    BACKLOG_PLAN_PYTHON_ISOLATED,
+    BACKLOG_PLAN_SCRIPT,
+    BACKLOG_PLAN_SCRIPT_DIR,
+    BACKLOG_PLAN_TEXT_SUBS,
     BACKLOG_READERS,
     BACKLOG_RUN_OPTS,
     BACKLOG_RUN_SHORT,
@@ -208,19 +214,50 @@ def _writes_output(words, bare):
     return any(mark in bare for mark in BACKLOG_WRITE_MARKS) or any(w.split("=")[0] in BACKLOG_WRITE_OPTS for w in words)
 
 
+def _plan_sub(words):
+    """-> the cs-plan subcommand of WORDS when they are a cs-plan call (`cs-plan SUB`) or a direct plan script call
+    (`python3 [-I] .../tools/plan.py SUB`); "" otherwise."""
+    if words[0] == BACKLOG_PLAN_CMD_NAME:  # the bare wrapper word only: an executable of that name at any path is not the plan tool
+        return words[1]
+    name = os.path.basename(words[0])
+    rest = words[1:]
+    if name == BACKLOG_PLAN_PYTHON and rest[:1] == [BACKLOG_PLAN_PYTHON_ISOLATED]:
+        rest = rest[1:]
+    if name != BACKLOG_PLAN_PYTHON or not rest[1:]:
+        return ""
+    script = rest[0]
+    if os.path.basename(script) != BACKLOG_PLAN_SCRIPT or os.path.basename(os.path.dirname(script)) != BACKLOG_PLAN_SCRIPT_DIR:
+        return ""
+    return rest[1]
+
+
+def _plan_writes_text(words):
+    """-> True when WORDS is a cs-plan call whose subcommand only writes plan text (BACKLOG_PLAN_TEXT_SUBS, `_plan_sub`): its arguments name the
+    backlog tools as text, they run nothing. `check` and `run` stay judged as commands."""
+    return _plan_sub(words) in BACKLOG_PLAN_TEXT_SUBS
+
+
 def _command_is_data(words, bare):
-    """-> True when WORDS (at least a command word and a second word, wrappers removed) is an agent's own cs-backlog call or a reader call
-    that runs no program, writes no output (BACKLOG_WRITE_MARKS, BACKLOG_WRITE_OPTS) and leaves no BACKLOG_EXPANSIONS character in BARE (`_shell_text`),
-    nor a BACKLOG_GLOB_CHARS one unless it is a BACKLOG_GLOB_READERS command. Any other command gives False."""
+    """-> True when WORDS (at least a command word and a second word, wrappers removed) is an agent's own cs-backlog call, a cs-plan text
+    subcommand (`_plan_writes_text`) or a reader call that runs no program, writes no output (BACKLOG_WRITE_MARKS, BACKLOG_WRITE_OPTS) and leaves no
+    BACKLOG_EXPANSIONS character in BARE (`_shell_text`), nor a BACKLOG_GLOB_CHARS one unless it is a BACKLOG_GLOB_READERS command.
+    Any other command gives False."""
     name, sub = os.path.basename(words[0]), words[1]
     if name == BACKLOG_WRAPPER:
         return sub in BACKLOG_AGENT_SUBCOMMANDS
     marks = BACKLOG_EXPANSIONS if name in BACKLOG_GLOB_READERS else BACKLOG_EXPANSIONS + BACKLOG_GLOB_CHARS
     if any(mark in bare for mark in marks) or _writes_output(words, bare):
         return False
+    if _plan_writes_text(words):
+        return True
     if name == "git":
         git_sub = _git_sub(words)
         return git_sub in BACKLOG_GIT_READERS and not _runs_program(f"git {git_sub}", words)
+    return _reader_is_data(name, words)
+
+
+def _reader_is_data(name, words):
+    """-> True when the reader command NAME with WORDS runs no program and writes no output."""
     if name == "sed":
         return _sed_is_print(words)
     if name == "find":

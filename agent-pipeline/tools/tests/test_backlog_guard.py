@@ -14,11 +14,14 @@ from cmd_guard_rules import backlog_why
 from pipeline.configuration import (
     BACKLOG_AGENT_SUBCOMMANDS,
     BACKLOG_LOOP_SCRIPT,
+    BACKLOG_PLAN_CMD_NAME,
+    BACKLOG_PLAN_SCRIPT,
     BACKLOG_SCRIPT,
     BACKLOG_SHELL_RUNNERS,
     BACKLOG_WRAPPER,
     BASH_ALLOW,
     DEFAULT_FLAGS,
+    QRUN_WRAPPER,
 )
 
 TOOLS = "/root/.claude/tools"  # a path only: the rule matches the script name, nothing is run
@@ -314,6 +317,61 @@ class BacklogGuardTest(unittest.TestCase):
         for sub in BACKLOG_AGENT_SUBCOMMANDS:
             self.assertIn(sub, why)
         self.assertEqual(backlog_why([f"{BACKLOG_WRAPPER} list"]), "")
+
+    def test_plan_text_call_naming_loop_passes_for_agent(self):
+        for cmd in (
+            f"{BACKLOG_PLAN_CMD_NAME} task --stage s --title 'run {BACKLOG_LOOP_SCRIPT} run' --done 'close with {BACKLOG_WRAPPER} close'",
+            f"{BACKLOG_PLAN_CMD_NAME} edit-task --stage s --id 1 --title 'see {BACKLOG_LOOP_SCRIPT}'",
+            f"{BACKLOG_PLAN_CMD_NAME} acceptance --feature f --file {BACKLOG_LOOP_SCRIPT}",
+            f"{BACKLOG_PLAN_CMD_NAME} task --stage s --title 'import pipeline.configuration.backlog_loop'",
+            f"python3 -I {TOOLS}/{BACKLOG_PLAN_SCRIPT} task --stage s --title 'run {BACKLOG_LOOP_SCRIPT} run'",
+            f"python3 {TOOLS}/{BACKLOG_PLAN_SCRIPT} task --stage s --title 'run {BACKLOG_LOOP_SCRIPT} run'",
+            f"snip {BACKLOG_PLAN_CMD_NAME} task --stage s --title 'run {BACKLOG_LOOP_SCRIPT} run'",
+            f"{QRUN_WRAPPER} -- {BACKLOG_PLAN_CMD_NAME} task --stage s --title 'run {BACKLOG_LOOP_SCRIPT} run'",
+        ):
+            self.assertEqual(backlog_why([cmd]), "", cmd)
+            self.assertEqual(cmd_guard.verdict(cmd, True), "", cmd)
+
+    def test_agent_loop_call_denied_in_every_run_form(self):
+        for cmd in (
+            LOOP,
+            f"python3 {TOOLS}/{BACKLOG_LOOP_SCRIPT} run",
+            f"{QRUN_WRAPPER} -- {LOOP} run",
+            f"snip run -- python3 -I {TOOLS}/{BACKLOG_LOOP_SCRIPT}",
+        ):
+            self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "backlog", cmd)
+
+    def test_plan_text_call_with_substitution_redirect_or_shell_pipe_denied(self):
+        for cmd in (
+            f"{BACKLOG_PLAN_CMD_NAME} task --title $(python3 -I {TOOLS}/{BACKLOG_LOOP_SCRIPT} run)",
+            f"{BACKLOG_PLAN_CMD_NAME} task --title `{BACKLOG_LOOP_SCRIPT} run`",
+            f"{BACKLOG_PLAN_CMD_NAME} task --title '{BACKLOG_LOOP_SCRIPT} run' > notes.txt",
+            f"{BACKLOG_PLAN_CMD_NAME} task --title '{BACKLOG_LOOP_SCRIPT} run' | sh",
+            f"{BACKLOG_PLAN_CMD_NAME} task --title '{BACKLOG_LOOP_SCRIPT} run' | xargs {BACKLOG_PLAN_CMD_NAME}",
+        ):
+            self.assertNotEqual(cmd_guard.verdict(cmd, True), "", cmd)
+
+    def test_plan_text_call_chained_to_loop_call_denied(self):
+        for cmd in (
+            f"{BACKLOG_PLAN_CMD_NAME} task --title x && {LOOP} run",
+            f"{BACKLOG_PLAN_CMD_NAME} task --title x; {LOOP} run",
+        ):
+            self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "backlog", cmd)
+
+    def test_plan_cmd_at_any_path_is_not_the_plan_tool(self):
+        for cmd in (
+            f"/tmp/x/{BACKLOG_PLAN_CMD_NAME} task --stage s --title 'run {BACKLOG_LOOP_SCRIPT} run'",
+            f"./{BACKLOG_PLAN_CMD_NAME} task --stage s --title 'run {BACKLOG_LOOP_SCRIPT} run'",
+        ):
+            self.assertNotEqual(backlog_why([cmd]), "", cmd)
+
+    def test_plan_script_outside_tools_and_run_or_check_not_data(self):
+        for cmd in (
+            f"python3 -I /root/.claude/scripts/{BACKLOG_PLAN_SCRIPT} task --title 'run {BACKLOG_LOOP_SCRIPT}'",
+            f"{BACKLOG_PLAN_CMD_NAME} check --feature f --title {BACKLOG_LOOP_SCRIPT}",
+            f"{BACKLOG_PLAN_CMD_NAME} run --feature f --prompt-file {BACKLOG_LOOP_SCRIPT}",
+        ):
+            self.assertNotEqual(backlog_why([cmd]), "", cmd)
 
     def test_hook_payload_with_agent_type_denies_and_lead_passes(self):
         cmd = f"{BACKLOG_WRAPPER} remove 3"
