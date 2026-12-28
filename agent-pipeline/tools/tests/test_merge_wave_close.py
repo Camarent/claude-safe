@@ -459,8 +459,8 @@ class BatchKeyReadersTest(unittest.TestCase):
             {"ev": "dispatch", "task": "merge-b1-2"},
             {"ev": "report", "task": "merge-b1-2", "verdict": DONE},
         ]
-        self.assertIsNotNone(cli_wave_status.MERGE_STEP.fullmatch("merge-b1"))
-        self.assertEqual(cli_wave_status.task_states(evs)["merge-b1"], TASK_STATE_DONE)
+        self.assertIsNotNone(cli_wave_status._MERGE_STEP.fullmatch("merge-b1"))
+        self.assertEqual(cli_wave_status._task_states(evs)["merge-b1"], TASK_STATE_DONE)
 
 
 if __name__ == "__main__":

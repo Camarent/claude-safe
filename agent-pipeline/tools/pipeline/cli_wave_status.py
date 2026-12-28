@@ -14,7 +14,7 @@ from .tasks import parse_tasks
 from .util import read_jsonl
 
 
-def task_state(mine):
+def _task_state(mine):
     """-> done / failed / open for one task's events: a skip is done, otherwise the round rule of step_state."""
     if any(e["ev"] == EV_SKIP for e in mine):
         return TASK_STATE_DONE
@@ -22,37 +22,37 @@ def task_state(mine):
     return task_state_of(rv, last)
 
 
-def task_states(evs):
+def _task_states(evs):
     """{task: state} for every dispatched or skipped task; a merge step that the retry merge-wN-2 replaced shows as done once that retry is done."""
     state = {
-        t: task_state([e for e in evs if e.get("task") == t])
+        t: _task_state([e for e in evs if e.get("task") == t])
         for t in dict.fromkeys(e["task"] for e in evs if e.get("ev") in ("dispatch", "skip") and e.get("task"))
     }
     for t in list(state):
-        m = MERGE_STEP.fullmatch(t)
+        m = _MERGE_STEP.fullmatch(t)
         if m and state.get(f"merge-{m[1]}{m[2] or ''}-2") == "done":
             state[t] = "done"
     return state
 
 
-MERGE_STEP = re.compile(r"merge-(?:fix-)?([wb]\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see task_states
+_MERGE_STEP = re.compile(r"merge-(?:fix-)?([wb]\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see _task_states
 
 
-def print_planning(a):
+def _print_planning(a):
     """The planning steps (context, local model, brief, architect, check) of the feature or stage named by --stage."""
     lines = progress.planning_lines(Ctx(a))
     if lines:
         print("planning:\n" + "\n".join(lines))
 
 
-def feature_overview(rows):
+def _feature_overview(rows):
     """Top section of a feature status: tasks per phase (done/total when planned, the Plan.md estimate when not) and the overall tasks left."""
     from . import plan_files as pf
 
     lines, done_all, total_all, est_all = [], 0, 0, 0
-    for i, (p, planned, names, task_states) in enumerate(rows, 1):
+    for i, (p, planned, names, _task_states) in enumerate(rows, 1):
         if planned:
-            done = sum(1 for t in names if task_states.get(t) == "done")
+            done = sum(1 for t in names if _task_states.get(t) == "done")
             done_all, total_all = done_all + done, total_all + len(names)
             lines.append(f"  p{i} {p['dir']}: {done}/{len(names)} tasks done, {len(names) - done} left")
         elif pf.is_finish_dir(p["dir"]):
@@ -65,7 +65,7 @@ def feature_overview(rows):
     return f"overview: {done_all}/{total_all} planned tasks done, {left} left{tail}\n" + "\n".join(lines)
 
 
-def feature_status(a):
+def _feature_status(a):
     """`--stage <feature>` with a Plan.md: one line per phase (planned or not), then its task states. -> False when not a feature."""
     from . import plan_files as pf
 
@@ -76,14 +76,14 @@ def feature_status(a):
     if phases and not any(pf.is_finish_dir(p["dir"]) for p in phases):  # the driver adds it on the next run; show it now
         with contextlib.suppress(ValueError):  # phase 99 has no finish row: the driver refuses it with the reason
             phases.append({"dir": f"{pf.next_phase_no(phases):02d}-finish", "status": "todo", "tasks": 0})
-    rows = [phase_row(a, fa, p) for p in phases]  # (phase, planned, waves [(label, names)], task states)
-    print(feature_overview(rows))
-    print_planning(a)
-    print_phase_rows(rows)
+    rows = [_phase_row(a, fa, p) for p in phases]  # (phase, planned, waves [(label, names)], task states)
+    print(_feature_overview(rows))
+    _print_planning(a)
+    _print_phase_rows(rows)
     return True
 
 
-def phase_row(a, fa, p):
+def _phase_row(a, fa, p):
     """-> (phase, planned, task ids, task states) for one phase of the feature.
 
     The ids (TASKS.md order, either plan form) and states come from its TASKS.md and log when planned.
@@ -95,12 +95,12 @@ def phase_row(a, fa, p):
     names, state = [], {}
     if planned:
         c = Ctx(Run.of(a).at(stage=pf.stage_of(a.stage, p)))
-        state = task_states(read_jsonl(c.log))
+        state = _task_states(read_jsonl(c.log))
         names = [t["id"] for t in parse_tasks(pf.tasks_path(folder))]
     return (p, planned, names, state)
 
 
-def phase_label(p, planned):
+def _phase_label(p, planned):
     """-> the planning state shown after a phase's status: planned, the closing phase, or not planned yet."""
     from . import plan_files as pf
 
@@ -111,25 +111,25 @@ def phase_label(p, planned):
     return "not planned yet"
 
 
-def print_phase_rows(rows):
+def _print_phase_rows(rows):
     """Print one block per phase: its status line, its tasks with their states, then steps outside the tasks."""
     for i, (p, planned, names, state) in enumerate(rows, 1):
-        print(f"p{i}/{len(rows)} {p['dir']}: {p['status']}, {phase_label(p, planned)}")
+        print(f"p{i}/{len(rows)} {p['dir']}: {p['status']}, {_phase_label(p, planned)}")
         if names:
             print(f"   tasks ({len(names)} task{'s' * (len(names) != 1)}): " + ", ".join(f"{t} {state.pop(t, 'todo')}" for t in names))
         for t, st in state.items():  # steps outside the tasks (merge-w1, merge batches, ...)
             print(f"   {t} {st}")
 
 
-def wave_status(a) -> tuple[list[str], list[str]]:
+def _wave_status(a) -> tuple[list[str], list[str]]:
     """-> (the status lines of the stage, the step names running now): one line per task, the passed count, the running list and the unmerged note."""
     c = Ctx(a)
     evs = read_jsonl(c.log)
-    closed = task_states(evs)  # a merge step that the retry merge replaced shows done
+    closed = _task_states(evs)  # a merge step that the retry merge replaced shows done
     tasks_now = [step_state.task_step(evs, t) for t in closed]
     states = [step_state.as_done(s) if closed[s.task] == "done" else s for s in tasks_now]
     lines = [s.line for s in states]
-    task_rows = [s for s in states if not MERGE_STEP.fullmatch(s.task)]  # merge steps are shown, not counted as tasks
+    task_rows = [s for s in states if not _MERGE_STEP.fullmatch(s.task)]  # merge steps are shown, not counted as tasks
     sm = step_state.summary(task_rows)
     lines.append(STATUS_LINE_PASSED.format(passed=sm["passed"], total=sm["total"]))
     running = step_state.summary(states)["running"]
@@ -144,17 +144,17 @@ def wave_status(a) -> tuple[list[str], list[str]]:
     return lines, running
 
 
-def pause(seconds: float) -> None:
+def _pause(seconds: float) -> None:
     """Wait between two status polls (own name so a test patches the wait of the follow loop only, not every sleep of the process)."""
     time.sleep(seconds)
 
 
-def follow_status(a, shown: list[str]) -> int:
+def _follow_status(a, shown: list[str]) -> int:
     """Poll the stage log every FOLLOW_INTERVAL_S, print the status lines that changed since the last poll, end after FOLLOW_IDLE_POLLS polls in a row with no running step."""
     idle = 0
     while idle < FOLLOW_IDLE_POLLS:
-        pause(FOLLOW_INTERVAL_S)
-        lines, running = wave_status(a)
+        _pause(FOLLOW_INTERVAL_S)
+        lines, running = _wave_status(a)
         for line in lines:
             if line not in shown:
                 print(line)
@@ -164,14 +164,14 @@ def follow_status(a, shown: list[str]) -> int:
 
 
 def cmd_status(a) -> int:
-    if feature_status(a):
+    if _feature_status(a):
         return 0
-    print_planning(a)
-    lines, _ = wave_status(a)
+    _print_planning(a)
+    lines, _ = _wave_status(a)
     for line in lines:
         print(line)
     if getattr(a, "follow", False):
-        return follow_status(a, lines)
+        return _follow_status(a, lines)
     return 0
 
 

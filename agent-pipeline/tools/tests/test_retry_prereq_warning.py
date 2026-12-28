@@ -40,7 +40,7 @@ class RetryPrereq(unittest.TestCase):
         with (
             mock.patch.object(cli_orch_cmds, "refresh_job"),
             mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
-            mock.patch.object(cli_orch_cmds, "blocked_dev_is_green", return_value=False),
+            mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
             mock.patch.object(worktree_base, "live_job", side_effect=lambda d, s, t: {"root": "/x", "repos": {}} if t in self.live else None),
             mock.patch.object(worktree_marks, "is_merged", side_effect=lambda d, s, t: t in self.merged),
             contextlib.redirect_stdout(out),
@@ -77,7 +77,7 @@ class RetryPrereq(unittest.TestCase):
             with (
                 mock.patch.object(cli_orch_cmds, "refresh_job"),
                 mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
-                mock.patch.object(cli_orch_cmds, "blocked_dev_is_green", return_value=False),
+                mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
                 mock.patch.object(worktree_base, "live_job", return_value={"root": "/x", "repos": {}}),
                 contextlib.redirect_stdout(io.StringIO()) as out,
             ):
@@ -118,7 +118,7 @@ class ResetChain(unittest.TestCase):
             {"ev": "dispatch", "task": "merge-w1-late-2", "id": "a2"},
             {"ev": "report", "task": "merge-w1-late-2", "id": "a2", "role": "script", "verdict": "DONE"},
         ]
-        self.assertEqual(cli_wave_status.task_states(evs)["merge-w1-late"], "done")
+        self.assertEqual(cli_wave_status._task_states(evs)["merge-w1-late"], "done")
 
 
 class StatusLine(unittest.TestCase):

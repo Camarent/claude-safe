@@ -11,7 +11,7 @@ from .configuration import CHECKOUT_LOCK, LOCK_RETRY_MAX, LOCK_RETRY_S, WORK_DIR
 HELD: dict[str, int] = {}  # lock path -> open fd; the kernel lock lives as long as the fd, so a dead driver never leaves a stale lock
 
 
-def flock_ex(fd) -> bool:
+def _flock_ex(fd) -> bool:
     """-> True when the exclusive flock on `fd` is taken. EWOULDBLOCK may come from another driver (a real holder: refused after the retries) or from a probe (other_driver) that holds the lock shared for a moment: the retries let that probe finish."""
     for attempt in range(LOCK_RETRY_MAX + 1):
         try:
@@ -30,7 +30,7 @@ def take_lock(lock):
     The file holds the pid for humans. A file that was removed between our open and our lock (the holder released it) is not the lock any more: open again."""
     while True:
         fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o644)
-        if not flock_ex(fd):
+        if not _flock_ex(fd):
             os.close(fd)
             return False
         try:

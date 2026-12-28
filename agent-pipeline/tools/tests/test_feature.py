@@ -43,7 +43,7 @@ class WaveStatusSteps(unittest.TestCase):
                     f.write(json.dumps(e) + "\n")
 
         out = StringIO()
-        with mock.patch.object(cli_wave_status, "pause", fake_sleep), redirect_stdout(out):
+        with mock.patch.object(cli_wave_status, "_pause", fake_sleep), redirect_stdout(out):
             rc = cli_wave.cmd_status(cli_wave.argparse.Namespace(dir=d, stage="s", feature=None, follow=True))
         return rc, out.getvalue(), len(polls)
 

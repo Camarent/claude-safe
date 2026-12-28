@@ -32,13 +32,13 @@ class CliOrchMovedGroupBehaviour(unittest.TestCase):
         """Pin 2: no live job worktree for the step -> no commits to verify."""
         cmds = importlib.import_module("pipeline.cli_orch_cmds")
         with mock.patch.object(worktree_base, "live_job", return_value=None):
-            self.assertFalse(cmds.job_has_commits(argparse.Namespace(dir=".", stage="s", step="task-1")))
+            self.assertFalse(cmds._job_has_commits(argparse.Namespace(dir=".", stage="s", step="task-1")))
 
     def test_checks_for_verify_skips_checks_without_commits(self):
-        """Pin 3: a job with no commits -> checks_for_verify returns None and runs no gate."""
+        """Pin 3: a job with no commits -> _checks_for_verify returns None and runs no gate."""
         cmds = importlib.import_module("pipeline.cli_orch_cmds")
-        with mock.patch.object(cmds, "job_has_commits", return_value=False), mock.patch.object(cmds, "checks_green") as green:
-            self.assertIsNone(cmds.checks_for_verify(argparse.Namespace(dir=".", stage="s", step="task-1")))
+        with mock.patch.object(cmds, "_job_has_commits", return_value=False), mock.patch.object(cmds, "_checks_green") as green:
+            self.assertIsNone(cmds._checks_for_verify(argparse.Namespace(dir=".", stage="s", step="task-1")))
         green.assert_not_called()
 
 

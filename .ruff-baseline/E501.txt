@@ -286,10 +286,10 @@ E501	agent-pipeline/tools/pipeline/claude_proc.py	<module>	1
 E501	agent-pipeline/tools/pipeline/claude_proc.py	kill_on_signal	1
 E501	agent-pipeline/tools/pipeline/claude_proc.py	stop_signals	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	<module>	1
+E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	_blocked_dev_is_green	1
+E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	_lint_retry_note	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	_note_file_text	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	announce_queued	1
-E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	blocked_dev_is_green	1
-E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	lint_retry_note	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	reset_fix_chain	1
 E501	agent-pipeline/tools/pipeline/cli_orch_logs.py	chain_text	1
 E501	agent-pipeline/tools/pipeline/cli_orch_logs.py	cmd_triggers	1
@@ -316,11 +316,11 @@ E501	agent-pipeline/tools/pipeline/cli_retry.py	refresh_job	1
 E501	agent-pipeline/tools/pipeline/cli_retry.py	refuse_dirty	1
 E501	agent-pipeline/tools/pipeline/cli_wave_dry.py	<module>	1
 E501	agent-pipeline/tools/pipeline/cli_wave_dry.py	dry_walk	1
+E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	_flock_ex	1
 E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	checkout_lock	1
-E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	flock_ex	1
 E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	take_lock	1
 E501	agent-pipeline/tools/pipeline/cli_wave_recover.py	recover_unreported	1
-E501	agent-pipeline/tools/pipeline/cli_wave_status.py	follow_status	1
+E501	agent-pipeline/tools/pipeline/cli_wave_status.py	_follow_status	1
 E501	agent-pipeline/tools/pipeline/cmd_trap.py	<module>	1
 E501	agent-pipeline/tools/pipeline/cmdindex.py	root	1
 E501	agent-pipeline/tools/pipeline/configuration/backlog.py	<module>	4
