@@ -289,7 +289,7 @@ def git_seg_with_dir(seg_text, orig, directory):
     return insert_git_c(orig, directory)
 
 
-def cd_target(words):
+def _cd_target(words):
     """-> the directory a plain `cd` WORDS moves into, '' for a cd into the cwd (dropped: the cwd does not change)."""
     return "" if in_cwd(words[1]) else words[1]
 
@@ -319,7 +319,7 @@ class _CdScope:
         self.at, self.entry = 0, ("", "")  # the cd's index in the output pairs and its (text, operator) pair
 
     def enter(self, words, orig, op, at):
-        self.dir = cd_target(words)  # a cd into the cwd is dropped: the cwd does not change
+        self.dir = _cd_target(words)  # a cd into the cwd is dropped: the cwd does not change
         self.seen, self.at, self.entry = True, at, (orig, op)
 
     def keep_cd(self, seg_text, piped, rewrote):

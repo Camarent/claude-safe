@@ -253,7 +253,7 @@ def grep_parts(argv):
     return (positional if from_option else positional[1:]), recursive
 
 
-def without_recursion(word) -> str:
+def _without_recursion(word) -> str:
     """-> the option WORD without its recursive letters ('' when nothing is left): `-rn` is `-n`, `--recursive` goes."""
     if word.startswith("--"):
         return ""
@@ -263,7 +263,7 @@ def without_recursion(word) -> str:
     return "-" + kept if kept else ""
 
 
-def all_files(operands, cwd) -> bool:
+def _all_files(operands, cwd) -> bool:
     """True when OPERANDS name at least one thing and every one (a glob expands first) is an existing regular file under CWD: recursion then reads nothing more."""
     if not operands:
         return False
@@ -274,43 +274,43 @@ def all_files(operands, cwd) -> bool:
     return True
 
 
-def relative_operand(op, cwd):
+def _relative_operand(op, cwd):
     """-> the worktree-relative form of OP when it is an absolute path under CWD (the real path, so a symlink out is not), else None."""
     if not os.path.isabs(op) or not under(op, cwd):
         return None
     return os.path.relpath(os.path.realpath(op), os.path.realpath(cwd))
 
 
-def rewrite_segment(seg, cwd):
+def _rewrite_segment(seg, cwd):
     """-> SEG with a grep's recursive options dropped (when its operands are all files under CWD) and its absolute operands under CWD made relative, else None (not a grep,
     a real recursion, or nothing to change, or a rewrite the re-parse does not confirm)."""
     argv = argv_of(seg)
     if not argv or os.path.basename(argv[0]) not in RECURSIVE_GREPS:
         return None
     operands, recursive = grep_parts(argv)
-    if recursive and not all_files(operands, cwd):
+    if recursive and not _all_files(operands, cwd):
         return None
-    relative = relative_forms(operands, cwd)
-    edits = [(word, without_recursion(word)) for word in recursive] + [(op, relative[op]) for op in operands if op in relative]
+    relative = _relative_forms(operands, cwd)
+    edits = [(word, _without_recursion(word)) for word in recursive] + [(op, relative[op]) for op in operands if op in relative]
     if not edits:
         return None
-    new = apply_edits(seg, edits)
-    if new is None or not same_words(argv, new, recursive, relative):
+    new = _apply_edits(seg, edits)
+    if new is None or not _same_words(argv, new, recursive, relative):
         return None
     return new
 
 
-def relative_forms(operands, cwd) -> dict:
+def _relative_forms(operands, cwd) -> dict:
     """-> {absolute operand: worktree-relative form} for each OPERAND that is an absolute path under CWD and changes."""
     relative = {}
     for op in operands:
-        rel = relative_operand(op, cwd)
+        rel = _relative_operand(op, cwd)
         if rel is not None and rel != op:
             relative[op] = rel
     return relative
 
 
-def apply_edits(seg, edits):
+def _apply_edits(seg, edits):
     """-> SEG with each (WORD, REPLACEMENT) edit applied once, in order, else None when a WORD is not found as a whole word."""
     new = seg
     for word, replacement in edits:
@@ -321,18 +321,18 @@ def apply_edits(seg, edits):
     return new
 
 
-def same_words(argv, new, recursive, relative) -> bool:
+def _same_words(argv, new, recursive, relative) -> bool:
     """True when NEW has the words of ARGV with the recursive letters and the relative operands mapped, and no recursion left."""
     expected = []
     for word in argv:
-        mapped = without_recursion(word) if word in recursive else relative.get(word, word)
+        mapped = _without_recursion(word) if word in recursive else relative.get(word, word)
         if mapped:
             expected.append(mapped)
     after = argv_of(new)
     return sorted(after) == sorted(expected) and not grep_parts(after)[1]
 
 
-def cd_to_cwd(seg, cwd) -> bool:
+def _cd_to_cwd(seg, cwd) -> bool:
     """True when SEG is `cd TARGET` (optionally with `2>/dev/null`) and TARGET resolves to CWD: the cd changes nothing and can go."""
     m = CD_SEGMENT_RE.match(seg.strip())
     if not m:
@@ -350,12 +350,12 @@ def rewrite_command(cmd, cwd):
     parts = split_with_separators(cmd)
     changed = False
     for k in range(0, len(parts), 2):
-        new = rewrite_segment(parts[k], cwd)
+        new = _rewrite_segment(parts[k], cwd)
         if new is not None and new != parts[k]:
             parts[k], changed = new, True
     if not changed:  # a leading cd alone is never a rewrite: the command goes through as written
         return None
-    if len(parts) > 2 and parts[1].strip() in CD_JOINERS and parts[2].strip() and cd_to_cwd(parts[0], cwd):
+    if len(parts) > 2 and parts[1].strip() in CD_JOINERS and parts[2].strip() and _cd_to_cwd(parts[0], cwd):
         del parts[:2]
         parts[0] = parts[0].lstrip()
     return "".join(parts)

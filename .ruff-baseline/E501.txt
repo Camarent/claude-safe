@@ -66,7 +66,7 @@ E501	agent-pipeline/tools/cmd_guard_rules.py	_words_are_data	2
 E501	agent-pipeline/tools/cmd_guard_rules.py	_writes_output	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	backlog_why	2
 E501	agent-pipeline/tools/cmd_guard_rules.py	busy_loop_why	1
-E501	agent-pipeline/tools/cmd_guard_rules.py	sed_bad	1
+E501	agent-pipeline/tools/cmd_guard_rules.py	_sed_bad	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	sed_why	2
 E501	agent-pipeline/tools/cmd_guard_rules.py	servectl_why	2
 E501	agent-pipeline/tools/denial_log.py	append	1
@@ -1022,15 +1022,15 @@ E501	agent-pipeline/tools/pipeline/vibe_cd.py	_Segment	1
 E501	agent-pipeline/tools/pipeline/vibe_cd.py	_cwd_after	1
 E501	agent-pipeline/tools/pipeline/vibe_cd.py	_seg_cwd	1
 E501	agent-pipeline/tools/pipeline/vibe_cd.py	_segment	1
-E501	agent-pipeline/tools/pipeline/vibe_cd.py	cd_dir	1
+E501	agent-pipeline/tools/pipeline/vibe_cd.py	_cd_dir	1
 E501	agent-pipeline/tools/pipeline/vibe_cd.py	cd_reason	3
-E501	agent-pipeline/tools/pipeline/vibe_cd.py	cd_target	1
+E501	agent-pipeline/tools/pipeline/vibe_cd.py	_cd_target	1
 E501	agent-pipeline/tools/pipeline/vibe_cd.py	segment_cwds	4
-E501	agent-pipeline/tools/pipeline/vibe_cd.py	stage_dir	1
+E501	agent-pipeline/tools/pipeline/vibe_cd.py	_stage_dir	1
 E501	agent-pipeline/tools/pipeline/vibe_cd.py	xargs_argv	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	GuardContext	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	_first_relative_operand	1
-E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	all_files	1
+E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	_all_files	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	grep_parts	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	plain_redirects	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	quoted_words	1
@@ -1038,7 +1038,7 @@ E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	reads_only	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	relative_redirect_reason	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	relative_write_reason	2
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	rewrite_command	1
-E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	rewrite_segment	1
+E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	_rewrite_segment	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	unquoted_words	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	without_redirect_words	1
 E501	agent-pipeline/tools/pipeline/vibe_deny.py	<module>	2
