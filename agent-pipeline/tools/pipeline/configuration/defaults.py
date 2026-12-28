@@ -1,158 +1,42 @@
-"""Per-project setting defaults (PROJECT_DEFAULTS); the audit settings live in audit.py and are merged in here."""
+"""Per-project setting defaults (PROJECT_DEFAULTS): gathers the entries that each area module holds for its own settings.
+
+The area dicts are merged here; this module defines no setting of its own. An area dict added after the split is named
+`__project_defaults__`: a dunder name is shared wiring, not a configuration name, so the facade does not list it.
+The names re-exported below have a direct importer in this package or in tests."""
 
 from .audit import AUDIT_PROJECT_DEFAULTS
-from .backlog_loop import BACKLOG_LOOP_DEFAULT, BACKLOG_LOOP_KEY
 from .gate_runs import GATE_RUNS_PROJECT_DEFAULTS
+from .gate_runs import __project_defaults__ as _gate_runs_extra
 from .home_guard import HOME_GUARD_PROJECT_DEFAULTS
-from .layout import PREFLIGHT_SOLO_DEFAULT
-from .limits import PREREVIEW_SKIP_REVIEWER
-from .pipeline_src import PIPELINE_SRC_DIR
-from .planning import GENERATED_MARKER_RE
-from .planning_affected import AFFECTED_SOURCE_ROOT
-from .tuning import GATE_SKIP_PATHS
+from .layout import DOCS_LINKS_FALLBACK
+from .layout import __project_defaults__ as _layout
+from .limits import __project_defaults__ as _limits
+from .planning import __project_defaults__ as _planning
+from .planning_affected import __project_defaults__ as _affected
+from .publish import REGENERATE_KEY
+from .publish import __project_defaults__ as _publish
+from .tuning import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_DEFAULT, UI_SHOTS_DIR_KEY, WEB_CHECK_SKIP_KEY
+from .tuning import __project_defaults__ as _tuning
 
-WEB_CHECK_SKIP_KEY = "web_check_skip_paths"  # the PROJECT_DEFAULTS key below: changed-file globs (list of strings) that a commit after the web check may touch and keep its report current; [] = none
+__all__ = [
+    "DOCS_LINKS_FALLBACK",
+    "PROJECT_DEFAULTS",
+    "REGENERATE_KEY",
+    "UI_SHOTS_CMD_KEY",
+    "UI_SHOTS_DIR_DEFAULT",
+    "UI_SHOTS_DIR_KEY",
+    "WEB_CHECK_SKIP_KEY",
+]  # the re-exports: names a module imports from here
 
-# the PROJECT_DEFAULTS key below: shell-style command (split with shlex, no shell) that takes screenshots into the folder;
-# `{out}` is replaced by that folder; unset = no screenshot step
-UI_SHOTS_CMD_KEY = "ui_shots_cmd"
-# the PROJECT_DEFAULTS key below: output folder of the screenshot command, below the repo; unset = the stage work folder ui-shots
-UI_SHOTS_DIR_KEY = "ui_shots_dir"
-UI_SHOTS_DIR_DEFAULT = "ui-shots"  # folder under the stage work folder when ui_shots_dir is unset
-# file-name globs of shared styling: a stage that changes one gives the ux-reviewer every screen, not only the changed ones
-UI_SHARED_STYLE_GLOBS = ("*.css", "*.scss", "*.sass", "*.less", "*theme*", "*style*")
-
-# per-project settings: <workspace>/pipeline.json overrides these defaults
-FIXER_ENABLED_DEFAULT = True  # the `fixer` setting's `enabled` default: the fixer session runs on a paused driver's open asks
-FIXER_MAX_RUNS_DEFAULT = 2  # the `fixer` setting's `max_runs` default: fixer sessions per open ask before the lead is asked
-FIXER_MAX_RESTARTS_DEFAULT = (
-    2  # the `fixer` setting's `max_restarts` default: relaunches of a crashed driver before the run stops blocked; a lead retry resets the count
-)
-FIXER_MAX_EXTRA_DEFAULT = 1  # the `fixer` setting's `max_extra_attempts` default: fixer sessions with another approach after a failed or needs-lead run, per block since the newest lead retry; 0 = none
 PROJECT_DEFAULTS: dict = {
     **AUDIT_PROJECT_DEFAULTS,
     **GATE_RUNS_PROJECT_DEFAULTS,
     **HOME_GUARD_PROJECT_DEFAULTS,
-    "repo": None,  # repo folder below the workspace; None = autodetect the one that holds AUDIT.md
-    "repos": None,  # all repo folders below the workspace for the phase digest (git diff --stat each); None = just `repo`
-    "test_command_hint": None,  # the project's real test command, e.g. a wrapper that sets up the environment; a task `Test:` line that runs bare pytest/python -m pytest gets a `testcmd:` error naming it; None = take the first `gates` command that runs pytest behind a wrapper
-    "test_ban": [],  # list of {"pattern": regex, "use": text}: a task `Test:` command part matching a pattern is a plan error naming `use`; a malformed entry is ignored
-    "scope_allow": [
-        "tests",
-        "docs",
-        "notes",
-    ],  # kinds of outside file that are no finding: tests (path holds a predicted file's name stem), docs (under docs_dir, or .md), notes (.notes/); [] = every outside file counts
-    "generated_marker": GENERATED_MARKER_RE,  # regex; a tracked file whose first 5 lines match is a generated file: `plan check` warns when one is in Predicted paths, the scope guard allows it when a predicted source changed
-    "audit_file": "AUDIT.md",
-    "nested_repo_excludes": [],  # globs (repo-relative) written to every nested git repo's .git/info/exclude and .gitignore by prepare-repo, e.g. ["materials/", "sources/*/pages/"]; [] = none
-    "nested_repo_dir_prefix": "",  # prefix (ends with "/") of the dirs that are nested repos a job worktree cannot hold, e.g. "workspace/"; a Predicted path or Test text naming one is a plan problem (only a lead step, `owner: ops`, may name it) and a task naming one without a git repo stops; "" = rule off
-    "webtest_tools_available": True,  # false where headless sessions get no browser MCP tools: the final browser check is then recorded as `UNVERIFIED-WEB: skipped: no browser tools` (visible in its report, the retro digest and the PR body) and does not block the stage
-    WEB_CHECK_SKIP_KEY: list(
-        GATE_SKIP_PATHS
-    ),  # changed-file globs a commit after the web check may touch (docs only) and keep its report current; [] = any change makes it stale
-    "webtest_requires_tools": ["mcp__chrome-devtools"],  # tool-name prefixes the browser check needs; [] = never skip it
-    UI_SHOTS_CMD_KEY: None,  # see UI_SHOTS_CMD_KEY above
-    UI_SHOTS_DIR_KEY: None,  # see UI_SHOTS_DIR_KEY above
-    "webtest_build": None,  # optional build command: the web-tester runs it first on the stage branch checkout and serves only that fresh build, naming the commit in its report; None = brief unchanged
-    "docs_dir": "docs",  # folder below the repo that prepare-repo names in a `## Docs` section of CLAUDE.md (written only when the folder exists)
-    "docs_links_cmd": "scripts/dev.sh links",  # command the final-docs writer runs to find and fix links a refactor broke; "" = no links step in the docs brief
-    # docs freshness audit (freshness-auditor, Haiku): once per feature, in its finish phase, beside sec and arch; false = no audit
-    "docs_fresh_audit": True,
-    "manual_review_docs": [],  # doc paths (repo-relative) the acceptance reviewer reads with the diff to judge each `eyes:` item; [] = none listed
-    "manual_review_retries": 1,  # extra reviewer calls, each for the `eyes:` items the previous reply left without a MANUAL line; 0 = none
-    "acceptance_prep": [],  # setup commands (npm ci, a venv, a build) the acceptance step runs first in its fresh worktree, before the checklist commands; a failing one fails the step
-    "worktree_setup": [],  # commands (venv, npm ci) run with sh -c in each NEW job worktree right after it is created, so a dev starts with a ready environment; a failing one removes the worktree and stops task creation; [] = none
-    "worktree_setup_timeout": 900,  # seconds one worktree_setup command may run
-    "worktree_requirements": [],  # repo-relative pip requirements globs (e.g. requirements*.txt) installed with `python -m pip install -r` into each NEW job worktree's venv after worktree_setup; a missing file is skipped; [] = none
-    "worktree_venv_python": ".venv/bin/python",  # repo-relative python of the job worktree's venv (made by worktree_setup); the worktree_requirements installs run with it; a missing one fails the setup
-    "reviewer_env": [],  # env var names the reviewer session gets (from os.environ, else test_env): a list of names, or REVIEWER_ENV_GATE = the whole test_env of the gates; [] = none
-    "test_roots": [],  # repo-relative test folders (tasks 3, 4 read them); [] = none
-    "test_wrap": [],  # test wrapper command parts (tasks 3, 4 read them); [] = none
-    "roadmap_file": "",  # repo-relative roadmap file (task 13 reads it); "" = none
-    "seed_build": [],  # repo-relative build outputs copied (mtime kept) from the main checkout into each new worktree, so tests work before the first build; [] = none
-    "branch_work": "stage/{feature}",  # tasks are merged and tested here; {feature} = feature (or stage) name; a fixed name wins
-    "branch_release": None,  # the lead merges work -> release; only release is pushed. None = detected per repo (release_branch); project() fills the main repo's
-    "changelog_file": "CHANGELOG.md",  # repo-relative changelog whose added lines the PR body lists as user-visible effects (pr_body.py)
-    "test_env": {},  # env vars the test commands need, e.g. {"SOME_ROOT": "."}
-    "regenerate_after_merge": [],  # rows [{"cmd", "paths"}]: after a wave merge each cmd runs once in the repo; only changes under its paths are committed; [] = nothing runs (merge_regen.py)
-    "pin_manifest": "Cargo.toml",  # manifest file name whose `path =` dependency pins version-bump rewrites to the new version when the target crate uses `version.workspace`; empty = off
-    "release_script": None,  # repo-relative script run by version-bump and release: `current [REF]` prints X.Y.Z, `set OLD NEW ENTRY` edits the version files and prints them; None = no release steps
-    "release": None,  # opt-in release section {"version_files": [{"path", "pattern", "count"}], "tag_pattern", "types": {commit type: patch|minor|major}, "extra_workflow"}: a release after the squash-merge; None = no release (see release_entries)
-    "quality_tools": None,  # {".ext": ["tool", ...]} for the advisory quality run (audit/qualityrun.py); None = QUALITY_TOOLS. Python/C++ tools run only when listed here, e.g. {".py": ["ruff", "mypy"], ".cpp": ["clang-tidy", "cppcheck"]}
-    "prereview_skip": PREREVIEW_SKIP_REVIEWER,  # a skipped local pre-review (diff too big, no diff, server problem): "reviewer" = the paid reviewer reviews, the skip is logged; "ask_main" = the lead decides
-    "max_tasks": 30,  # the task-limit rule (plan_limit_rule.limit_rule_text): a phase may plan at most this many tasks not yet started; more work goes into phases (Plan.md) or a second stage. Tasks that have started and fix tasks of a fix round do not count
-    "phase_size": 20,  # the task-limit rule (plan_limit_rule.limit_rule_text): a stage outside a phases/ folder may plan at most this many tasks not yet started (plan check); above it the plan goes into phases. max_tasks still applies to it
-    "preflight_gates": True,  # plan.py run / wave.py run / wave.py feature run the gates on the base first and refuse a red base; false = no check
-    "preflight_solo_rerun": PREFLIGHT_SOLO_DEFAULT,  # command the red-base preflight runs once with only its failed test ids ({ids} = shell-quoted ids): a id green there is a load flake, red there a real red; "" = no rerun
-    "serve_commands": [],  # extra command prefixes servectl may start (the project's own dev server), e.g. ["npm run serve"]; the loopback static server is always allowed (SERVE_DEFAULT_COMMANDS). A prefix ending in <port> takes exactly one port word
-    "publish": {},  # {artifact_url: {"cwd": dir below the project, "build": one command, "page": file below cwd, "files": {published_path: file below cwd}}}: the republish step rebuilds the page and publishes it in place; see publish_entries
-    "missing_binaries": [
-        "ffmpeg",
-        "ffprobe",
-    ],  # binaries a red-base failure names when its output has MISSING_BINARY_MARK (the red-base message adds a line listing them)
-    "tool_settings": {},  # {key: value} overriding a named tool setting (configuration/literals.py `tool_setting`); env CS_<NAME> wins over it
-    "acceptance_timing_flag": None,  # flag appended to the project test command in the acceptance command lines (timing output goes to the stage reports folder); None = no flag
-    "pipeline_install_check": None,  # command the driver runs after each phase merge, before the next phase; a failure blocks the stage; None = no check
-    "testrun_sync_cmd": None,  # command the plan testrun runs once in its fresh checkout when a Test line exits 127 (its runner is missing), then runs that line again; None = no sync, the line only gets a `setup:` note
-    "pipeline_install_sync": None,  # command the driver runs when pipeline_install_check fails, then the check again ({work_branch} as in the check); still failing or a failed sync blocks; None = no sync
-    "ci_available": True,  # false where no CI runs for the repo: pr-ready and master-merged skip the CI waits and merge on green local gates, and say so
-    "wiring_dirs": [],  # repo folders whose new source files must be imported by another tracked file (orphan check, plan_wiring_orphans.py); [] = no check
-    "e2e_globs": [],  # globs of Predicted paths that make a task end-to-end (plan_e2e.py); [] = no check
-    "e2e_harness": [],  # repo files of the end-to-end harness (plan_e2e.py); [] = no harness check
-    "affected_test_cmd": None,  # command that runs the task's `Affected tests:` files after its Test lines ({files} = the file names, space separated); None = the step does not run
-    # repo-relative source root of the project: its `tests` dir is scanned for the related tests of a changed file (affected.py --root);
-    # the default is this pipeline's own package
-    "affected_source_root": AFFECTED_SOURCE_ROOT,
-    "source_guard_tests": [],  # test files that scan the test tree (source guards); run through affected_test_cmd when the task diff changes a test file; [] = none
-    "dev_format_cmd": None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
-    "job_check_cmd": None,  # command that checks the job worktree after a dev report (worktree_check.py); a red exit sends the dev back with its output tail; None = off
-    "launcher": "",  # the repo's launcher command (e.g. "python3 -I scripts/pipeline_auto.py"); "" = no guard. A bare `cs-wave run` is refused unless the auto permission flags are set (launcher_guard.py)
-    "checks_optional": [],  # CI check run names a red result of which does not block pr-ready (e.g. ["codecov/patch"]); [] = every check run blocks
-    "findings_fix_rounds": 2,  # most fix rounds one pr-ready FAIL on code-scanning findings may start before the task is BLOCKED
-    BACKLOG_LOOP_KEY: BACKLOG_LOOP_DEFAULT,  # the unattended backlog.md loop settings: {"sender", "replans", "retry_sessions", "resume_max"}; a project value replaces the whole object
-    "fixer": {
-        "enabled": FIXER_ENABLED_DEFAULT,
-        "max_runs": FIXER_MAX_RUNS_DEFAULT,
-        "max_restarts": FIXER_MAX_RESTARTS_DEFAULT,
-        "max_extra_attempts": FIXER_MAX_EXTRA_DEFAULT,
-    },  # {"enabled": bool, "max_runs": int, "max_restarts": int, "max_extra_attempts": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask; max_restarts = relaunches of a crashed driver; max_extra_attempts = sessions with another approach after a failed or needs-lead run
+    **_gate_runs_extra,
+    **_layout,
+    **_limits,
+    **_planning,
+    **_affected,
+    **_publish,
+    **_tuning,
 }
-FIXER_KEY = "fixer"  # the PROJECT_DEFAULTS key above
-FIXER_ENABLED_KEY = "enabled"  # the `fixer` setting's key: false switches the pause hook off
-FIXER_MAX_RUNS_KEY = "max_runs"  # the `fixer` setting's key: fixer sessions per open ask
-FIXER_MAX_RESTARTS_KEY = "max_restarts"  # the `fixer` setting's key: relaunches of a crashed driver per run
-FIXER_MAX_EXTRA_KEY = "max_extra_attempts"  # the `fixer` setting's key: fixer sessions with another approach after a failed or needs-lead run
-AFFECTED_TEST_CMD_KEY = "affected_test_cmd"  # the PROJECT_DEFAULTS key above: the runner of the Affected tests (testrun.py)
-AFFECTED_SOURCE_ROOT_KEY = "affected_source_root"  # the PROJECT_DEFAULTS key above: the source root whose tests dir the related-tests check scans
-SOURCE_GUARD_TESTS_KEY = "source_guard_tests"  # the PROJECT_DEFAULTS key above: source guard test files (gate_source_guards.py)
-DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
-JOB_CHECK_CMD_KEY = "job_check_cmd"  # the PROJECT_DEFAULTS key above: the check run in the job worktree after a dev report (worktree_check.py)
-JOB_CHECK_TAIL_LINES = 40  # output lines a red job check names in its FAIL verdict (the tail of its output)
-DOCS_LINKS_CMD_KEY = "docs_links_cmd"  # the PROJECT_DEFAULTS key above: the links command the final-docs brief names
-DOCS_LINKS_FALLBACK = (
-    f"{PIPELINE_SRC_DIR}/tools/docs_links.py"  # stdlib link checker (python3 -I, FILE args): named by prepare-repo when docs_links_cmd is not runnable
-)
-TEST_ENV_KEY = "test_env"  # the PROJECT_DEFAULTS key above: env vars the test commands need; the gate-run record keys on them
-REGENERATE_KEY = "regenerate_after_merge"  # the PROJECT_DEFAULTS key above: generated files a wave merge regenerates and commits
-LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)
-PREFLIGHT_KEY = "preflight_gates"  # the PROJECT_DEFAULTS key above
-PREFLIGHT_SOLO_KEY = "preflight_solo_rerun"  # the PROJECT_DEFAULTS key above
-SECRET_SCAN_CONFIG_KEY = "secret_scan_config"  # noqa: S105  # a JSON key name, not a secret  # nosec B105 - a JSON key name, not a secret; pipeline.json key, not a PROJECT_DEFAULTS key: a gitleaks config path (relative to the repo); unset = gitleaks' own rules
-GITLEAKS_TOOL = "gitleaks"  # the secret scanner binary (gate_secrets.scan_diff)
-GITLEAKS_CLEAN_RC = 0  # gitleaks exit code: no leak found
-GITLEAKS_LEAKS_RC = 1  # gitleaks exit code: at least one leak found
-SECRET_SCAN_TIMEOUT_S = 120  # seconds for one gitleaks run over the task diff
-WIRING_DIRS_KEY = "wiring_dirs"  # the PROJECT_DEFAULTS key: repo folders the orphan check covers
-WIRING_SOURCE_EXTS = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")  # source files the orphan check reads and checks
-WIRING_PY_EXT = ".py"  # the Python source extension: its import lines name dotted modules, not quoted paths
-WIRING_ALIAS_PREFIXES = ("@/",)  # JS/TS path-alias prefixes of an import specifier: the rest is a repo path
-WIRING_TEST_RE = r"(^|/)(test_[^/]*|[^/]*\.(test|spec)\.[^/]+)$|(^|/)tests?/"  # regex: a test file, never an orphan
-WIRING_IMPORT_LINE_RE = r"^\s*(?:\}\s*)?(?:from\s|import\b|export\b.*\bfrom\b|(?:const|let|var)\s.*\brequire\s*\(|require\s*\(|(?:await\s+)?import\s*\()"  # regex: a line that starts an import (a comment or a string never does)
-WIRING_QUOTED_RE = r"""['"]([^'"]+)['"]"""  # regex: the module specifier of a JS/TS import line
-WIRING_PY_FROM_RE = r"^\s*from\s+([\w.]+)\s+import\s+(.+)$"  # regex: a Python `from X import Y` line
-WIRING_PY_IMPORT_RE = r"^\s*import\s+([\w.]+)"  # regex: a Python `import X` line
-WIRING_SPLIT_RE = r"[^\w-]+"  # regex: splits a module specifier into the names it is made of
-KNIP_CONFIG_FILE = "knip.json"  # the knip config at the repo root; its `entry` globs are never orphans
-KNIP_ENTRY_KEY = "entry"  # the knip.json key that lists the entry files
-WIRING_ORPHAN_LINE = "- orphan: {}"  # one line of the orphan report per orphan file
-WIRING_NONE_TEXT = "No orphans: every new file under wiring_dirs has an importer.\n"  # the report text when no orphan is found

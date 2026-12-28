@@ -83,3 +83,34 @@ GIT_HEAD_MOVE_CMDS = frozenset({"cherry-pick", "commit", "merge", "pull", "rebas
 GIT_LOCK_MARKERS = ("index.lock", "Unable to create")  # text in a git failure that says a lock file is held
 GIT_LOCK_RETRY_MAX = 3  # retries of a commit or worktree add that failed on a lock file (the first try is not counted)
 GIT_LOCK_RETRY_S = 0.5  # seconds gitx.run_locked waits between two tries of a locked git call
+
+# web and UI check settings: the browser check and the screenshot step
+WEB_CHECK_SKIP_KEY = "web_check_skip_paths"  # the PROJECT_DEFAULTS key: changed-file globs (list of strings) that a commit after the web check may touch and keep its report current; [] = none
+# the PROJECT_DEFAULTS key: shell-style command (split with shlex, no shell) that takes screenshots into the folder;
+# `{out}` is replaced by that folder; unset = no screenshot step
+UI_SHOTS_CMD_KEY = "ui_shots_cmd"
+# the PROJECT_DEFAULTS key: output folder of the screenshot command, below the repo; unset = the stage work folder ui-shots
+UI_SHOTS_DIR_KEY = "ui_shots_dir"
+UI_SHOTS_DIR_DEFAULT = "ui-shots"  # folder under the stage work folder when ui_shots_dir is unset
+# file-name globs of shared styling: a stage that changes one gives the ux-reviewer every screen, not only the changed ones
+UI_SHARED_STYLE_GLOBS = ("*.css", "*.scss", "*.sass", "*.less", "*theme*", "*style*")
+
+# the tuning, check and review entries of PROJECT_DEFAULTS; defaults.py merges this dict in
+__project_defaults__: dict = {
+    WEB_CHECK_SKIP_KEY: list(
+        GATE_SKIP_PATHS
+    ),  # changed-file globs a commit after the web check may touch (docs only) and keep its report current; [] = any change makes it stale
+    UI_SHOTS_CMD_KEY: None,  # see UI_SHOTS_CMD_KEY above
+    UI_SHOTS_DIR_KEY: None,  # see UI_SHOTS_DIR_KEY above
+    "webtest_tools_available": True,  # false where headless sessions get no browser MCP tools: the final browser check is then recorded as `UNVERIFIED-WEB: skipped: no browser tools` (visible in its report, the retro digest and the PR body) and does not block the stage
+    "webtest_requires_tools": ["mcp__chrome-devtools"],  # tool-name prefixes the browser check needs; [] = never skip it
+    "webtest_build": None,  # optional build command: the web-tester runs it first on the stage branch checkout and serves only that fresh build, naming the commit in its report; None = brief unchanged
+    # docs freshness audit (freshness-auditor, Haiku): once per feature, in its finish phase, beside sec and arch; false = no audit
+    "docs_fresh_audit": True,
+    "manual_review_docs": [],  # doc paths (repo-relative) the acceptance reviewer reads with the diff to judge each `eyes:` item; [] = none listed
+    "manual_review_retries": 1,  # extra reviewer calls, each for the `eyes:` items the previous reply left without a MANUAL line; 0 = none
+    "quality_tools": None,  # {".ext": ["tool", ...]} for the advisory quality run (audit/qualityrun.py); None = QUALITY_TOOLS. Python/C++ tools run only when listed here, e.g. {".py": ["ruff", "mypy"], ".cpp": ["clang-tidy", "cppcheck"]}
+    "tool_settings": {},  # {key: value} overriding a named tool setting (configuration/literals.py `tool_setting`); env CS_<NAME> wins over it
+    "ci_available": True,  # false where no CI runs for the repo: pr-ready and master-merged skip the CI waits and merge on green local gates, and say so
+    "serve_commands": [],  # extra command prefixes servectl may start (the project's own dev server), e.g. ["npm run serve"]; the loopback static server is always allowed (SERVE_DEFAULT_COMMANDS). A prefix ending in <port> takes exactly one port word
+}

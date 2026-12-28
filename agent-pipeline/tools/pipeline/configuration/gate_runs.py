@@ -1,4 +1,7 @@
-"""Gate and test-run settings: the empty-test, gate-run, gate-slot, gate-artifact, dev-gate, PR-gate and test-run constants and keys, with their PROJECT_DEFAULTS entries (GATE_RUNS_PROJECT_DEFAULTS; defaults.py merges them in)."""
+"""Gate and test-run settings: the empty-test, gate-run, gate-slot, gate-artifact, dev-gate, PR-gate and test-run constants and keys,
+with their PROJECT_DEFAULTS entries (GATE_RUNS_PROJECT_DEFAULTS; defaults.py merges them in)."""
+
+from .layout import PREFLIGHT_SOLO_DEFAULT
 
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
@@ -81,4 +84,21 @@ GATE_RUNS_PROJECT_DEFAULTS: dict = {  # the PROJECT_DEFAULTS entries of the gate
     "gate_slots": GATE_SLOTS_DEFAULT,  # gate commands that may run at once across every driver on this host (gate_slots.py); 0 = no cap. Caps the load so a step's gate runs fit the 540 s budget
     "gate_heavy_slots": GATE_HEAVY_SLOTS_DEFAULT,  # heavy gate commands that may run at once on this host (gate_slots.py heavy_n); 0 = no heavy cap
     "gate_heavy": False,  # true = the stage declares every gate heavy, so each gate takes a heavy slot first
+}
+
+# test-run, preflight and secret-scan settings
+TEST_ENV_KEY = "test_env"  # the PROJECT_DEFAULTS key: env vars the test commands need; the gate-run record keys on them
+PREFLIGHT_KEY = "preflight_gates"  # the PROJECT_DEFAULTS key
+PREFLIGHT_SOLO_KEY = "preflight_solo_rerun"  # the PROJECT_DEFAULTS key
+SECRET_SCAN_CONFIG_KEY = "secret_scan_config"  # noqa: S105  # a JSON key name, not a secret  # nosec B105 - a JSON key name, not a secret; pipeline.json key, not a PROJECT_DEFAULTS key: a gitleaks config path (relative to the repo); unset = gitleaks' own rules
+GITLEAKS_TOOL = "gitleaks"  # the secret scanner binary (gate_secrets.scan_diff)
+GITLEAKS_CLEAN_RC = 0  # gitleaks exit code: no leak found
+GITLEAKS_LEAKS_RC = 1  # gitleaks exit code: at least one leak found
+SECRET_SCAN_TIMEOUT_S = 120  # seconds for one gitleaks run over the task diff
+
+# the test-run and preflight entries of PROJECT_DEFAULTS; defaults.py merges this dict in
+__project_defaults__: dict = {
+    "test_env": {},  # env vars the test commands need, e.g. {"SOME_ROOT": "."}
+    "preflight_gates": True,  # plan.py run / wave.py run / wave.py feature run the gates on the base first and refuse a red base; false = no check
+    "preflight_solo_rerun": PREFLIGHT_SOLO_DEFAULT,  # command the red-base preflight runs once with only its failed test ids ({ids} = shell-quoted ids): a id green there is a load flake, red there a real red; "" = no rerun
 }

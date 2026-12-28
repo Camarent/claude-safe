@@ -122,5 +122,29 @@ class ConfigurationValuesTest(unittest.TestCase):
             shutil.rmtree(work, ignore_errors=True)
 
 
+class AreaDefaultsTest(unittest.TestCase):
+    def test_area_dicts_share_no_key_and_defaults_merges_them_all(self):
+        import importlib
+
+        import pipeline.configuration as configuration
+        from pipeline.configuration import defaults
+
+        areas: dict = {}
+        for sub in configuration._SUBMODULES:
+            module = importlib.import_module(f".{sub}", configuration.__name__)
+            for name, value in vars(module).items():
+                if value is not defaults.PROJECT_DEFAULTS and name.lower().strip("_").endswith("project_defaults") and isinstance(value, dict):
+                    areas.setdefault(id(value), (f"{sub}.{name}", value))  # once, however many modules import it
+        owner: dict = {}
+        clashes = []
+        for name, area in areas.values():
+            for key in area:
+                if key in owner:
+                    clashes.append(f"{key}: {owner[key]} and {name}")
+                owner[key] = name
+        self.assertEqual(clashes, [])
+        self.assertEqual(set(defaults.PROJECT_DEFAULTS), set(owner))
+
+
 if __name__ == "__main__":
     unittest.main()

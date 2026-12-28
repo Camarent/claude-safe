@@ -1,4 +1,5 @@
-"""Home-guard settings: the user paths a test run must not change, the files it ignores and the launcher relink map, with their PROJECT_DEFAULTS entries (HOME_GUARD_PROJECT_DEFAULTS; defaults.py merges them in)."""
+"""Home-guard settings: the user paths a test run must not change, the files it ignores and the launcher relink map,
+with their PROJECT_DEFAULTS entries (HOME_GUARD_PROJECT_DEFAULTS; defaults.py merges them in)."""
 
 from .public import PUBLIC_ROOT_CLAUDE_DIR
 

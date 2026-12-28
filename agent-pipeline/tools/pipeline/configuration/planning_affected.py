@@ -36,3 +36,16 @@ AFFECTED_MARKUP_ROOTS = (
     # (default: the whole repo); affected.py repeats it
 )
 AFFECTED_MARKUP_ROOTS_KEY = "affected_markup_roots"  # the project pipeline.json key that replaces AFFECTED_MARKUP_ROOTS
+
+AFFECTED_TEST_CMD_KEY = "affected_test_cmd"  # the PROJECT_DEFAULTS key: the runner of the Affected tests (testrun.py)
+AFFECTED_SOURCE_ROOT_KEY = "affected_source_root"  # the PROJECT_DEFAULTS key: the source root whose tests dir the related-tests check scans
+SOURCE_GUARD_TESTS_KEY = "source_guard_tests"  # the PROJECT_DEFAULTS key: source guard test files (gate_source_guards.py)
+
+# the affected-tests entries of PROJECT_DEFAULTS; defaults.py merges this dict in
+__project_defaults__: dict = {
+    AFFECTED_TEST_CMD_KEY: None,  # command that runs the task's `Affected tests:` files after its Test lines ({files} = the file names, space separated); None = the step does not run
+    # repo-relative source root of the project: its `tests` dir is scanned for the related tests of a changed file (affected.py --root);
+    # the default is this pipeline's own package
+    AFFECTED_SOURCE_ROOT_KEY: AFFECTED_SOURCE_ROOT,
+    SOURCE_GUARD_TESTS_KEY: [],  # test files that scan the test tree (source guards); run through affected_test_cmd when the task diff changes a test file; [] = none
+}
