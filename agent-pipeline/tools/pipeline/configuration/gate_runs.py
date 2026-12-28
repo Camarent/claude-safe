@@ -25,7 +25,7 @@ DEV_GATE_FULL_CMDS_DEFAULT = ["scripts/dev.sh cov", "scripts/dev.sh gate"]  # th
 DEV_GATE_REPEAT_MAX_DEFAULT = 1  # the `dev_gate_repeat_max` default: a red dev gate run repeats no more than this many times
 GATE_SLOTS_DEFAULT = 3  # the `gate_slots` default: gate commands running at once on this host; 0 = no cap
 GATE_HEAVY_SLOTS_DEFAULT = 1  # the `gate_heavy_slots` default: heavy gate commands running at once on this host (gate_slots.held heavy_n)
-GATE_TEST_WORKERS_MIN = 4  # fewest test workers a Test line run in a gate slot gets, at most the host CPUs: the driver's per-step share can be 1, and then a full suite overruns GATE_TIMEOUT_S
+GATE_TEST_WORKERS_MIN = 4  # fewest test workers of a Test line in a gate slot; with the step share of 1 a full suite overruns GATE_TIMEOUT_S
 GATE_ARTIFACT_GLOBS_DEFAULT = [
     "test-results/**",
     "playwright-report/**",
