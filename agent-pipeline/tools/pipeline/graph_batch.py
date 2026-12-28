@@ -137,9 +137,9 @@ def _eligible(tasks) -> set:
 
 
 def _continue_started(a, evs, tasks, st, batch, n) -> None:
-    """The next step of every started task that is neither skipped nor manual."""
+    """Next step of every started, non-skipped, non-manual task whose dependencies are merged; a dependency added after the start holds its next step."""
     for t in tasks:
-        if t["id"] in st.started and t["id"] not in st.skipped and not t.get("manual"):
+        if t["id"] in st.started and t["id"] not in st.skipped and not t.get("manual") and all(d in st.merged for d in t.get("depends", [])):
             _take(batch, a, evs, t, n)
 
 
