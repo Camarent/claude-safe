@@ -237,7 +237,7 @@ def _ux_clause(a, cfg, ag, suffix, ui_info) -> str:
     if ag != "ux-reviewer":
         return ""
     if ui_info:
-        return ui_shots_brief(ui_info, a.stage)
+        return ui_shots_brief(ui_info, a.stage, suffix)
     return (
         f" The screenshots and layout numbers are done for you by script: read .work/{a.stage}/ux-shots{'-2' if suffix else ''}/SUMMARY.md first, view every flagged screen, the key screens and every screen of a flow that covers a changed file; extend ux_shots.js or pass --steps yourself if the flows miss a screen."
         + ux_flows_note(a, cfg)

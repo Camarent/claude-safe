@@ -93,8 +93,9 @@ def ui_shots_info(a, cfg, changed, has_ux) -> dict | None:
     }
 
 
-def ui_shots_brief(info, stage) -> str:
-    """The ux-reviewer brief text for a stage with screenshots from ui_shots.py (see ui_shots_info)."""
+def ui_shots_brief(info, stage, suffix="") -> str:
+    """The ux-reviewer brief text for a stage with screenshots from ui_shots.py (see ui_shots_info). `suffix` is the round suffix
+    of the audit (`-2` on a re-audit), the same as the ux-shots step's id, so the brief names that round's folder."""
     screens = "every screen (shared styling changed)" if info["shared"] else "the changed screens"
     text = (
         f" The screenshots of the changed UI are done for you by script in `{info['folder']}`, for the changed files "
@@ -103,5 +104,5 @@ def ui_shots_brief(info, stage) -> str:
         "in your report and answer VERDICT: FIXES."
     )
     if info["ux"]:
-        text += f" The ux flow screenshots are in .work/{stage}/ux-shots/ (SUMMARY.md)."
+        text += f" The ux flow screenshots are in .work/{stage}/ux-shots{suffix}/ (SUMMARY.md)."
     return text

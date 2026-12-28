@@ -95,6 +95,33 @@ class UiShotsStepsTest(unittest.TestCase):
         prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "", "medium")
         self.assertIn(".work/f/ux-shots/", prompt)
 
+    def fix_round(self, audit_md):
+        """The batches _fix_phases yields for a ui stage whose ux-auditor asked for fixes; the step builders are stubbed."""
+        with open(os.path.join(self.d, "AUDIT.md"), "w") as f:
+            f.write(audit_md)
+        info = ui_shots_info(self.a, CFG, [UI_FILE], False)
+        with (
+            mock.patch.object(audit_phases, "fix_step", return_value={"id": "fix-plan-1"}),
+            mock.patch.object(audit_phases, "reaudit_context_steps", return_value=[]),
+            mock.patch.object(audit_phases, "_audit_step", return_value={"id": "re-audit"}),
+        ):
+            batches = list(audit_phases._fix_phases(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, [], self.d, False, False, [("audit-ux", "ux-reviewer")]))
+        return self.ids(batches)
+
+    def test_fix_round_ux_shots_step_needs_ux_block(self):
+        ids = self.fix_round("# no ux block here\n")
+        self.assertNotIn(["ux-shots-2"], ids)
+
+    def test_fix_round_ux_shots_step_runs_with_ux_block(self):
+        ids = self.fix_round("```ux\nflows\n```\n")
+        self.assertLess(ids.index(["fix-plan-1"]), ids.index(["ux-shots-2"]))
+
+    def test_re_audit_brief_names_round_folder(self):
+        info = ui_shots_info(self.a, CFG, [UI_FILE], True)
+        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "-2", "medium")
+        self.assertIn(".work/f/ux-shots-2/", prompt)
+        self.assertNotIn(".work/f/ux-shots/", prompt)
+
     def test_no_ux_block_and_ui_shots_runs_ux_reviewer_no_skip(self):
         batches, first = self.rounds(CFG, [UI_FILE], flags=UI)
         self.assertIn(("audit-ux", "ux-reviewer"), first)

@@ -286,7 +286,9 @@ def _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad, rnd=1
         )
     ]
     # After the fix tasks have run: every audit that said FIXES runs once more (-2); an audit that was CLEAN is never re-run.
-    if any(k == "audit-ux" for k, _ in bad):
+    # The ux-shots step needs a ux block in AUDIT.md: without one, ux_run.py has no flow to shoot and stops the stage.
+    audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
+    if any(k == "audit-ux" for k, _ in bad) and has_ux_block(flags, audit_md):
         yield [ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
     yield reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix)
     yield [
