@@ -11,8 +11,8 @@ from .home_guard import HOME_GUARD_PROJECT_DEFAULTS
 from .layout import DOCS_LINKS_FALLBACK
 from .layout import __project_defaults__ as _layout
 from .limits_run import __project_defaults__ as _limits_run
-from .planning_wiring import __project_defaults__ as _planning_wiring
 from .planning_affected import __project_defaults__ as _affected
+from .planning_wiring import __project_defaults__ as _planning_wiring
 from .publish import REGENERATE_KEY
 from .publish import __project_defaults__ as _publish
 from .tuning import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_DEFAULT, UI_SHOTS_DIR_KEY, WEB_CHECK_SKIP_KEY
