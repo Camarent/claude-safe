@@ -8,7 +8,7 @@ import subprocess
 from pipeline.configuration import tool_setting
 
 try:
-    from pipeline.shellwords import short_flag, split_commands
+    from pipeline.shellwords import quote_undecided, short_flag, split_commands, unquoted_text
 
     PARSER_FAILURE = ""
 except ImportError as err:  # fail closed: check() refuses every command until the shared parser imports
@@ -17,6 +17,14 @@ except ImportError as err:  # fail closed: check() refuses every command until t
     def short_flag(arg, letters) -> bool:
         """Placeholder used only when pipeline.shellwords cannot be imported (check() refuses first)."""
         return False
+
+    def quote_undecided(cmd) -> bool:
+        """Placeholder used only when pipeline.shellwords cannot be imported (check() refuses first)."""
+        return True
+
+    def unquoted_text(cmd) -> str:
+        """Placeholder used only when pipeline.shellwords cannot be imported (check() refuses first)."""
+        return cmd
 
     def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
         """Placeholder used only when pipeline.shellwords cannot be imported (check() refuses first)."""
@@ -83,7 +91,9 @@ def _pre_reason(cmd):
         return "no brace or ~ expansion"
     if "\n" in cmd.strip():
         return "one line only"
-    if "$'" in cmd:  # $'...' escapes (`\'`) read differently in bash than in shlex: refuse them all
+    # $'...' escapes (`\'`) read differently in bash than in shlex: refuse a `$'` that opens quoting.
+    # A `$` inside single or double quotes is literal text; an undecided quote state refuses.
+    if "$'" in cmd and (quote_undecided(cmd) or "$'" in unquoted_text(cmd)):
         return "no $'...' quoting (its escapes differ from what check() reads)"
     return None
 

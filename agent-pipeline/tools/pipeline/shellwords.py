@@ -233,6 +233,12 @@ def unquoted_text(cmd) -> str:
     return _scan_unquoted(cmd)[1]
 
 
+def quote_undecided(cmd) -> bool:
+    """-> True when CMD ends inside an open quote or an open `[[` body, so which of its characters are quoted cannot be decided from the text."""
+    _, _, open_quote, bracket_open = _scan_unquoted(cmd)
+    return open_quote is not None or bracket_open
+
+
 SEPARATOR_MASK = str.maketrans(dict.fromkeys(";&|\n", "_"))
 
 
