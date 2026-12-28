@@ -33,6 +33,7 @@ from .backlog_message import (
     skip_message,
 )
 from .backlog_ports import LoopPorts
+from .backlog_prune import PrunedFolder
 from .backlog_queue import held_features, next_batch, queue_order
 from .backlog_retro import run_retro
 from .backlog_send import deliver, flush
@@ -107,6 +108,7 @@ class WakeSettings:
     stuck_hours: float = BACKLOG_LOOP_STUCK_HOURS
     driver_live: Callable[[Path], bool] = no_driver
     self_filed_limit: int = BACKLOG_LOOP_SELF_FILED_LIMIT  # the self-fed count at which only entries from a person start a batch
+    prune: Callable[[Path, bool], Sequence[PrunedFolder]] | None = None  # the batch folder prune of REPO (dry_run flag); None deletes nothing
 
 
 class RunRefusedError(BacklogError):
@@ -191,6 +193,8 @@ def _wake_locked(run: _Run) -> bool:
     state, settings = run.state, run.settings
     if state.is_paused():
         return False
+    if settings.prune is not None:
+        settings.prune(run.repo, False)  # the wake holds the loop lock: old batch folders go before a batch starts
     flush(run.ports.send, state)
     batch = state.load_batch()
     entries = run.store.entries(include_blocked=True)

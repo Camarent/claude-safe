@@ -14,7 +14,8 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from pipeline import backlog_prune
 from pipeline.backlog_prune import PruneProbes, folder_days_of, git_worktrees, is_batch_name, prune_batch_folders
-from pipeline.backlog_state import BacklogStateError
+from pipeline.backlog_state import BacklogStateError, LoopState
+from pipeline.backlog_wake import wake
 from pipeline.configuration import (
     BACKLOG_FOLDER_DAYS_DEFAULT,
     BACKLOG_LOOP_BATCH_FILE,
@@ -22,6 +23,7 @@ from pipeline.configuration import (
     BACKLOG_LOOP_STATE_DIR,
     WORK_DIR,
 )
+from tests.backlog_test_fakes import FakeGit, FakePorts, _settings
 from tests.support.tmpdirs import tracked_mkdtemp
 
 NOW = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)  # the fake clock
@@ -269,3 +271,47 @@ class BatchPruneTest(unittest.TestCase):
         self.assertIn(repo.resolve(), [p.resolve() for p in git_worktrees(repo)])
         with self.assertRaises(OSError):
             git_worktrees(self.root)
+
+
+class WakePruneTest(unittest.TestCase):
+    """The prune as a wake runs it: after the pause check, under the loop lock, with the settings' prune port (none: nothing deleted)."""
+
+    def setUp(self):
+        self.root = Path(tracked_mkdtemp())
+        self.repo = self.root / "p"
+        (self.repo / WORK_DIR).mkdir(parents=True)
+        self.old = self.make_folder(OLD_BATCH, OLD)
+        self.recent = self.make_folder(OTHER_BATCH, RECENT)
+
+    def make_folder(self, name, when):
+        folder = self.repo / WORK_DIR / name
+        (folder / "feedback").mkdir(parents=True)
+        (folder / "prompt.md").write_text("batch\n")
+        age(folder, when)
+        return folder
+
+    def settings(self, prune):
+        return dataclasses.replace(_settings(FakeGit()), prune=prune)
+
+    def prune_port(self, repo, dry_run):
+        return prune_batch_folders([repo], fake_probes(), 30, dry_run=dry_run)
+
+    def test_c1_wake_deletes_the_old_batch_folder_and_keeps_the_recent_one(self):
+        wake(self.repo, FakePorts().as_ports(), self.settings(self.prune_port))
+
+        self.assertFalse(self.old.exists())
+        self.assertTrue(self.recent.is_dir())
+
+    def test_c2_paused_wake_deletes_nothing(self):
+        LoopState(self.repo).pause()
+
+        wake(self.repo, FakePorts().as_ports(), self.settings(self.prune_port))
+
+        self.assertTrue(self.old.is_dir())
+        self.assertTrue(self.recent.is_dir())
+
+    def test_c4_wake_without_a_prune_port_deletes_nothing(self):
+        wake(self.repo, FakePorts().as_ports(), self.settings(None))
+
+        self.assertTrue(self.old.is_dir())
+        self.assertTrue(self.recent.is_dir())

@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -173,6 +174,43 @@ class LoopEntryTest(unittest.TestCase):
         self.assertEqual(reminded, [crashing.resolve(), healthy.resolve()])
         self.assertIn(f"stuck reminder of the loop at {crashing.resolve()} failed", [record.getMessage() for record in logs.records])
         self.assertEqual([row.result for row in LoopState(healthy).read_history()], ["synced"])
+
+    def git_project(self, name):
+        repo = self.tmp_path / name
+        (repo / WORK_DIR).mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)  # the real lister needs a git checkout
+        return repo
+
+    def old_folder(self, repo):
+        folder = repo / WORK_DIR / "backlog-auto-20261001-000000"
+        folder.mkdir()
+        (folder / "prompt.md").write_text("batch\n")
+        old = time.time() - 40 * 86400  # older than the 30-day folder_days default
+        for path in (folder / "prompt.md", folder):
+            os.utime(path, (old, old))
+        return folder
+
+    def test_real_prune_port_deletes_the_old_folder_while_the_wake_holds_the_loop_lock(self):
+        repo = self.git_project("wake")
+        folder = self.old_folder(repo)
+        state = LoopState(repo)
+        self.assertTrue(state.take_lock())
+        try:
+            backlog_loop._prune_folders(repo, 30, dry_run=False)
+        finally:
+            state.give_lock()
+
+        self.assertFalse(folder.exists())
+
+    def test_prune_subcommand_lists_the_old_folder_and_deletes_nothing(self):
+        repo = self.git_project("listed")
+        folder = self.old_folder(repo)
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            code = backlog_loop.main(["prune", "--project", str(repo)], backlog_loop.real_ports)
+
+        self.assertEqual(code, 0)
+        self.assertIn(f"would delete {repo.resolve() / WORK_DIR / folder.name}", out.getvalue())
+        self.assertTrue(folder.is_dir())
 
     def test_real_ports_are_built_only_in_the_main_block(self):
         tree = ast.parse(ENTRY.read_text(encoding="utf-8"))

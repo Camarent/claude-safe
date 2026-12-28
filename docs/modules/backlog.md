@@ -51,6 +51,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
   - `resume_max`: resumes of one unfinished batch before it is given up (default 3).
   - `batch_cap`: most small queue entries in one batch (default 30); at least 1.
   - `self_filed_limit`: the self-fed count at which only entries from a person start a batch (default 2); see C18.
+  - `folder_days`: days a batch folder under `WORK_DIR` may stay untouched before the prune deletes it (default 30); 0 switches the prune off; see C19.
 - `watch` (the project folders the stuck reminder reads) and `stuck_hours` (the hours before it sends) are settings too: see C17.
 
 ## C5 Loop state
@@ -182,6 +183,11 @@ No step before the resume or the start call runs a model. Entries added during a
 ## C15 Released features and batch rules
 - A released feature starts a new batch. Its old work stays on the parked branch of the giving-up step (C7); the new batch never reuses that branch.
 - The queue rules of C14 must be in place before the timer is installed (see C9).
+
+## C19 Batch folder prune
+- Each wake of a project that is not paused deletes the old batch folders under `WORK_DIR` before a batch starts, holding the loop lock. `cs-backlog-loop prune --project PATH` lists what would go and deletes nothing.
+- A folder is deleted only when its whole name is the batch prefix and a time stamp, it is a real directory, every entry in it is older than `folder_days`, no run holds its feature lock, and no registered worktree lies in it.
+- Kept, whole project: the loop lock is held by another run, a wave driver is live, a plan run holds its lock, a batch is open, or the batch state or the worktree list cannot be read. Kept, one folder: a newer entry inside it, an unreadable entry, a symlink in place of the folder. A symlink inside a deleted folder is removed as a link; its target is never touched.
 
 ## Invariants and gotchas
 - A batch never starts on a dirty checkout or off the release branch.
