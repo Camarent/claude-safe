@@ -55,6 +55,7 @@ _SUBMODULES = (
     "qrun",
     "release",
     "reviewer_output",
+    "retro_lists",
     "serve",
     "setting_parsers",
     "status_marks",

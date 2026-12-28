@@ -32,6 +32,9 @@ LEAD-COST stage: $0.00, reason: no lead turns
    Grep                1   25%  $0.00
    Read                1   25%  $0.00
    role dev: Bash 2, Grep 1, Read 1
+
+## Files shared between tasks (script, top 5 by task count, then chain)
+- no file is in two tasks
 """
 
 

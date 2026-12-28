@@ -43,6 +43,7 @@ from retro.retro_gate_lines import (
     resolved_lines,
     review_round_lines,
 )
+from retro.retro_shared_files import shared_lines
 from retro.retro_waves import json_lines, metrics_signals, wave_breakdown
 from retro.role_lines import GREP_MIN, NAV_SHARE, role_lines
 from retro.session_scan import scan
@@ -372,6 +373,7 @@ def main(argv=None):
             *blocked_lines(a.orch),
             *recall_lines(m),
             *phase_size_lines(m),
+            *(shared_lines(os.path.dirname(a.orch)) if a.orch else []),
         ]
     )
     if a.verdict:

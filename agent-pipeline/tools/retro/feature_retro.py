@@ -27,6 +27,7 @@ from pipeline.configuration import (
 from pipeline.util import read_jsonl, work_path
 
 from retro import agent_cost, block_causes, gate_stats, lead_cost, ledger
+from retro.retro_shared_files import shared_lines
 
 SIGNAL_RE = re.compile(r"^RETRO ([\w-]+):\s*(.*)$")
 ASK_TASK_RE = re.compile(r"^[\w.-]*\d[\w.-]*: ")  # "task-5: " or "merge-w1: " (an id with a digit) in front of the cause; "error: ..." is part of the cause
@@ -200,6 +201,7 @@ def main(argv=None):
         fallback_lines(a.feature_dir, a.dir),
     )
     text += "\n## Fixer runs (script)\n- " + fixer_line(a.feature_dir) + "\n"
+    text += "\n".join(shared_lines(a.feature_dir)) + "\n"
     lead = lead_cost.feature_lines(a.feature_dir, a.lead_log or [os.path.join(HOME, "projects")])
     if lead:
         text += "\n## Lead cost of the whole feature (script, USD from prices.py)\n" + "\n".join(lead) + "\n"
