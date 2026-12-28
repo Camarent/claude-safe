@@ -46,6 +46,9 @@
     "backlog": {
       "script": "tools/backlog.py"
     },
+    "backlog-loop": {
+      "script": "tools/backlog_loop.py"
+    },
     "brieflint": {
       "script": "tools/brieflint.py"
     },

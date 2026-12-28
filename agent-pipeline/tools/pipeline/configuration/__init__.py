@@ -25,6 +25,7 @@ _SUBMODULES = (
     "flags",
     "gitbranch",
     "backlog",
+    "backlog_chain",
     "backlog_loop",
     "blocked_notice",
     "layout",

@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline import backlog_timer, claude
+from pipeline import backlog_timer, claude, driver_reexec
 from pipeline import session as session_mod
 from pipeline.backlog_checks import wave_held
 from pipeline.backlog_file import BacklogError
@@ -33,6 +33,7 @@ from pipeline.backlog_timer import TimerError, TimerPorts
 from pipeline.backlog_wake import WakeSettings, wake
 from pipeline.configuration import LAUNCHER_KEY, ORCH_LOG, WORK_DIR, tool_cmd
 from pipeline.configuration.backlog import BACKLOG_WRAPPER
+from pipeline.configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_LOOP_SELF_FILED_LIMIT_KEY
 from pipeline.configuration.backlog_loop import (
     BACKLOG_GH_TOKEN_KEY,
     BACKLOG_LINGER_NO,
@@ -112,6 +113,7 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         watched=tuple(Path(folder) for folder in loop_cfg[BACKLOG_LOOP_WATCH_KEY]) if BACKLOG_LOOP_WATCH_KEY in loop_cfg else (repo,),
         stuck_hours=loop_cfg.get(BACKLOG_LOOP_STUCK_HOURS_KEY, BACKLOG_LOOP_STUCK_HOURS),
         driver_live=wave_held,
+        self_filed_limit=loop_cfg.get(BACKLOG_LOOP_SELF_FILED_LIMIT_KEY, BACKLOG_LOOP_SELF_FILED_LIMIT),
     )
     return ports, settings
 
@@ -226,12 +228,25 @@ def _remind_stuck(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
         logger.exception("stuck reminder of the loop at %s failed", repo)
 
 
+def _run_argv(script: str, names: Sequence[str]) -> list[str]:
+    """-> the argv of a `run` of the projects NAMES, under the tool SCRIPT: what a re-exec starts again."""
+    return [script, BACKLOG_LOOP_RUN_CMD, *(part for name in names for part in (BACKLOG_PROJECT_OPT, name))]
+
+
 def main(
     argv: Sequence[str],
     build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None = None,
     timer: TimerPorts | None = None,
+    fingerprint: Callable[[], str] = driver_reexec.tools_fingerprint,
+    reexec: Callable[..., None] | None = None,
 ) -> int:
-    """Run the wake of each --project in order, or install or uninstall the user timer. -> 0 when done, 1 when a wake raised or a timer command failed or had no ports, 2 when no project is named. BUILD gives the ports and settings of a project; TIMER gives the timer ports. Without a port argument nothing runs and the exit code is 1."""
+    """Run the wake of each --project in order, or install or uninstall the user timer. -> 0 when done, 1 when a wake raised or a timer
+    command failed or had no ports, 2 when no project is named. BUILD gives the ports and settings of a project; TIMER gives the timer ports.
+    Without a port argument nothing runs and the exit code is 1.
+    A project's chain runs one wake after another while each wake ends a batch synced with no failure reason; the loop lock is given back between them.
+    When the FINGERPRINT of the tools changes during a wake, no further batch starts in this process: REEXEC runs with `run` and the current
+    and remaining projects, without the current one when its wake did not sync (with no REEXEC the chain of that project stops, and the
+    projects after it still get their own first wake in this process; production always passes REEXEC)."""
     parser = argparse.ArgumentParser(prog="cs-backlog-loop")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser(BACKLOG_LOOP_RUN_CMD, help="one wake per project")
@@ -251,7 +266,8 @@ def main(
         print("cs-backlog-loop has no ports to run with: refused", file=sys.stderr)
         return REFUSED_EXIT
     code = 0
-    for name in args.projects:
+    started = fingerprint()
+    for index, name in enumerate(args.projects):
         repo = Path(name).resolve()
         try:
             ports, settings = build(repo)
@@ -259,14 +275,24 @@ def main(
             logger.exception("loop wake of %s failed", repo)
             code = FAILED_EXIT
             continue
-        try:
-            wake(repo, ports, settings)
-        except Exception:  # the traceback is logged here, the batch state stays saved
-            logger.exception("loop wake of %s failed", repo)
-            code = FAILED_EXIT
-        _remind_stuck(repo, ports, settings)  # also while the loop is paused: the wake returns early then
+        while True:  # the chain of this project: each wake takes the loop lock and gives it back
+            try:
+                synced = wake(repo, ports, settings)
+            except Exception:  # the traceback is logged here, the batch state stays saved
+                logger.exception("loop wake of %s failed", repo)
+                code = FAILED_EXIT
+                synced = False
+            changed = fingerprint() != started  # the tools changed: no new batch runs in this process
+            pending = args.projects[index if synced else index + 1 :]  # an unsynced wake ends the chain of this project
+            if changed and reexec is not None and pending:
+                _remind_stuck(repo, ports, settings)
+                reexec(argv=_run_argv(sys.argv[0], pending))
+                return code
+            if changed or not synced:
+                break
+        _remind_stuck(repo, ports, settings)  # once per project chain, also while the loop is paused: the wake returns early then
     return code
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], real_ports, real_timer_ports()))
+    sys.exit(main(sys.argv[1:], real_ports, real_timer_ports(), reexec=driver_reexec.reexec_process))

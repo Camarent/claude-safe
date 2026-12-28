@@ -45,7 +45,6 @@ E501	agent-pipeline/tools/audit/taskgates.py	run	1
 E501	agent-pipeline/tools/backlog.py	<module>	1
 E501	agent-pipeline/tools/backlog.py	main	1
 E501	agent-pipeline/tools/backlog_loop.py	<module>	1
-E501	agent-pipeline/tools/backlog_loop.py	main	1
 E501	agent-pipeline/tools/brieflint.py	_anchor_problem	1
 E501	agent-pipeline/tools/brieflint.py	_missing_jq_key	1
 E501	agent-pipeline/tools/brieflint.py	_research_rows_problems	2
@@ -225,7 +224,6 @@ E501	agent-pipeline/tools/pipeline/backlog_send.py	telegram_sender	1
 E501	agent-pipeline/tools/pipeline/backlog_state.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_timer.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_timer.py	render_service	1
-E501	agent-pipeline/tools/pipeline/backlog_wake.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_wake.py	WakeSettings	1
 E501	agent-pipeline/tools/pipeline/backlog_wake.py	_advance	1
 E501	agent-pipeline/tools/pipeline/backlog_wake.py	_finish	1
