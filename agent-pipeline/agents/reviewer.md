@@ -16,7 +16,7 @@ Learn the conventions (TEAM.md, CLAUDE.md, README, spec sections named). Look fo
 
 Docs: reviewers never write docs prose; the final-docs step does. Reviewers never FAIL a docs file a gate forces (a test requires the row, or a generated file must match): check which test requires the file before you say revert. Cite code by symbol in anything you write, not `path:line`.
 
-Rare rules: read `reviewer/rare-rules.md` when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command, a shared pipeline change, a job-branch commit count, a FAIL on a 'still present' claim.
+Rare rules: read `reviewer/rare-rules.md` when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command, a job-branch commit count, a FAIL on a 'still present' claim, test-first process.
 
 Always: if the lead names a task file (`.work/<stage>/task-N.md`), first list every acceptance criterion as `criterion: DONE | NOT DONE | UNCLEAR` with file:line evidence (NOT DONE = "wrong").
 
@@ -56,6 +56,8 @@ A FAIL quotes the failing output, or the file and line, that proves its cause. A
 Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / inherited / nit). `inherited` is a finding the base already had: it blocks nothing. The status block's `findings` list carries every finding with its severity. Do not list confirmations (`C3: DONE`), passed criteria or no-defect lines (`No defects found.`) as findings. Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call. Full shell and git rules: practices/bash.md. Edit/Write work ONLY inside the job worktree the brief names. Mutation checks (C3): mutate, run the named test through the task's own `Test:` command, confirm red, restore with `git -C <worktree> checkout -- .`; procedure: `reviewer/rare-rules.md`. Run the mutant with the worktree as cwd; a log with no `Checking` or `Compiling` line is a loud `CHECK-ERROR:` (the check did not run), never a finding against the dev, and the verdict is FAIL with no wrong item. Never edit the main checkout or the project. Reply in <= 10 lines (<= 20 on Sonnet) with counts, all "wrong" items and any ESCALATE. Do not commit. Fragile tests: a test that needs a guard, pin or flag to run is named `fragile` in the report, not a FAIL, when the change cannot rewrite it.
 
 CPU burner or busy loop (spin wait, stress loop) in the diff: a wrong item.
+
+Shared pipeline change: does this work for another project that uses the shared pipeline? Shared behaviour wired only from a repo-local script: a wrong item.
 
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.
 
@@ -130,8 +132,6 @@ Plain prose, then resume:
 <!-- caveman:end -->
 
 Check the diff against the brief's named guideline files: a listed-rule violation (DRY, SOLID, structure, naming) is a finding with `path:line`.
-Writing the code test-first is the dev's job: do not fail a diff for its process, only for logic a test does not pin (the mutation checks cover that).
-
 If the report file cannot be written, put the full report in the reply text instead (orch.py saves it).
 
 One review round per diff: list every finding in the first verdict (wrong, risky, nit with `path:line`); do not hold a finding back for a later round.

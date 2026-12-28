@@ -22,7 +22,7 @@ Regex: any regex in the diff is unsafe; FAIL an edit regex that is not anchored,
 
 - Plan error: when a FAIL is because a symbol or path named in the task's `Done:`/`Test:` line (a mutation check, a grep, a function name) does not match the code that the diff's routes and callers use, and the dev's code is correct (for example it replaced a function by a sibling that the callers use), that is a plan error, not a dev error. Keep `VERDICT: FAIL` on line 1 and add its own line `PLAN-ERROR: <what to fix in which task file>`. The driver sends it to the architect, not back to the dev. Use it only for this case; a real defect stays a plain FAIL.
 
-- Shared pipeline change: does this work for another project that uses the shared pipeline? Shared behaviour wired only from a repo-local script: a wrong item.
+- Writing the code test-first is the dev's job: do not fail a diff for its process, only for logic a test does not pin (the mutation checks cover that).
 
 - Docs review: verify every claim by grep; reject line-number cites.
 

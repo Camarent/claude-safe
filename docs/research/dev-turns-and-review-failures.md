@@ -6,7 +6,7 @@ Source: feature backlog-auto-20261226-020024 (its metrics, orch log, reports and
 
 Three first dev sessions, all in phase 01-checks-review, all ended DONE over their turn cap. The cap is the `turns <= N` line of the task file.
 
-| Session | Task | Wave | Turns | Cap | Bash | Edit | Read | Output tokens | Cache read | Cost USD | Seconds |
+| Session | Task | Batch | Turns | Cap | Bash | Edit | Read | Output tokens | Cache read | Cost USD | Seconds |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | a204 | task-6 | 101 | 72 | 35 | 64 | 38 | 30 | 49,503 | 5.28M | 0.274 | 259 |
 | a313 | task-12 | 26 | 54 | 40 | 80 | 12 | 10 | 58,545 | 4.31M | 0.285 | 622 |
