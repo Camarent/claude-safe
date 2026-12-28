@@ -18,7 +18,7 @@ class GateVeto(unittest.TestCase):
             with open(rep, "w", encoding="utf-8") as fh:
                 fh.write(text)
             a = types.SimpleNamespace(dir=d, stage="s", orch_events=[])
-            return steps_gate.gate_veto(a, {"id": "task-1"}, {"file": "fail.md"}, {"file": rep})
+            return steps_gate._gate_veto(a, {"id": "task-1"}, {"file": "fail.md"}, {"file": rep})
 
     def test_plan_error_verdict_sends_the_brief_back_to_the_lead(self):
         r = self._veto(f"VERDICT: FAIL\njudge FAIL [{GATE_PLAN_ERROR}]: the brief is wrong\n")

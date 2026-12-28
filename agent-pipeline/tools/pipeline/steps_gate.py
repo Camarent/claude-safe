@@ -83,7 +83,7 @@ def _gate_after_failure(a, task, mine, rid, f, r) -> dict | None:
         return _gate_script(a, task, mine, rid)
     rep = next((e for e in full if e["ev"] == EV_REPORT and e["id"] == gate["id"]), None)
     if rep and rep["verdict"] == FAIL:
-        return gate_veto(a, task, f, rep)
+        return _gate_veto(a, task, f, rep)
     return r
 
 
@@ -119,7 +119,7 @@ def _haiku_veto(a):
     return haiku_fn(a, getattr(a, "dir", "."), GATE_FALLBACK_TAG)
 
 
-def gate_veto(a, task, f, rep, haiku=None) -> dict:
+def _gate_veto(a, task, f, rep, haiku=None) -> dict:
     got = marks(rep)
     kind, why = got[MARK_GATE]["kind"], got[MARK_GATE]["why"]
     if got[MARK_LOCAL_DOWN]:  # the judge report marks the local model down: one metered Haiku session confirms the veto reason

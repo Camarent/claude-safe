@@ -68,7 +68,7 @@ class ReviewerScanByKey(unittest.TestCase):
 
 class GateScanByKey(unittest.TestCase):
     def setUp(self):
-        self.veto = mock.patch("pipeline.steps_gate.gate_veto", return_value="VETO").start()
+        self.veto = mock.patch("pipeline.steps_gate._gate_veto", return_value="VETO").start()
         self.script = mock.patch("pipeline.steps_gate._gate_script", return_value="SCRIPT").start()
         self.addCleanup(mock.patch.stopall)
 

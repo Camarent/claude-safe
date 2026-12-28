@@ -37,8 +37,16 @@ def _without_script_dispatch(mine, i):
 
 
 def without_reviewer(mine: list[dict], i: int) -> list[dict]:
-    """Keep the dev events before retry marker `mine[i]`, drop the reviewer's; a dev BLOCKED report reads as DONE, the reviewer reruns on the dev's existing result."""
-    return [_dev_blocked_as_done(e) for e in mine[:i] if e["ev"] != EV_RETRY and e.get("role") != "reviewer"]
+    """Keep the dev events before retry marker `mine[i]`, drop the reviewer's and a trailing red script step (it runs again); a dev BLOCKED report reads as DONE, the reviewer reruns on the dev's existing result."""
+    return _without_trailing_red_script([_dev_blocked_as_done(e) for e in mine[:i] if e["ev"] != EV_RETRY and e.get("role") != "reviewer"])
+
+
+def _without_trailing_red_script(evs):
+    """-> EVS without its last report when that is a red or BLOCKED script step (dispatch included): kept, it raises the same ask again and no check runs."""
+    last = next((e for e in reversed(evs) if e["ev"] == EV_REPORT), None)
+    if last is None or last.get("role") != "script" or last["verdict"] not in (FAIL, BLOCKED):
+        return evs
+    return [e for e in evs if e.get("id") != last["id"]]
 
 
 def _dev_blocked_as_done(e):

@@ -8,7 +8,7 @@ import time
 from . import gitx
 from .configuration import CHECKOUT_LOCK, LOCK_RETRY_MAX, LOCK_RETRY_S, WORK_DIR, repo_path
 
-HELD: dict[str, int] = {}  # lock path -> open fd; the kernel lock lives as long as the fd, so a dead driver never leaves a stale lock
+_HELD: dict[str, int] = {}  # lock path -> open fd; the kernel lock lives as long as the fd, so a dead driver never leaves a stale lock
 
 
 def _flock_ex(fd) -> bool:
@@ -42,13 +42,13 @@ def take_lock(lock):
             continue
         os.ftruncate(fd, 0)
         os.write(fd, f"{os.getpid()}\n".encode())
-        HELD[lock] = fd
+        _HELD[lock] = fd
         return True
 
 
 def release_lock(lock):
     """Give the lock back: remove the file while the lock is held, then close (drops the flock). A lock this process does not hold is left alone."""
-    fd = HELD.pop(lock, None)
+    fd = _HELD.pop(lock, None)
     if fd is None:
         return
     with contextlib.suppress(OSError):

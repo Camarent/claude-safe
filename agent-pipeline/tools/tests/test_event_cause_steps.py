@@ -88,7 +88,7 @@ class GateReaders(unittest.TestCase):
     def test_escalation_gate_runs_then_veto_when_gate_has_field(self):
         f = _rep("x", FAIL, role="dev")
         mine = [f, _disp("g1", REWORDED, CAUSE_ESCALATION_GATE), _rep("g1", FAIL)]
-        with mock.patch("pipeline.steps_gate.gate_veto", return_value="VETO") as veto, mock.patch("pipeline.steps_gate._gate_script") as script:
+        with mock.patch("pipeline.steps_gate._gate_veto", return_value="VETO") as veto, mock.patch("pipeline.steps_gate._gate_script") as script:
             self.assertEqual(_gate_after_failure(A, TASK, mine, "rid", f, "R"), "VETO")
             veto.assert_called_once()
             script.assert_not_called()
@@ -96,14 +96,14 @@ class GateReaders(unittest.TestCase):
     def test_escalation_gate_found_from_old_why_when_field_absent(self):
         f = _rep("x", FAIL, role="dev")
         mine = [f, _disp("g1", ESCALATION_GATE_WHY), _rep("g1", FAIL)]
-        with mock.patch("pipeline.steps_gate.gate_veto", return_value="VETO") as veto, mock.patch("pipeline.steps_gate._gate_script"):
+        with mock.patch("pipeline.steps_gate._gate_veto", return_value="VETO") as veto, mock.patch("pipeline.steps_gate._gate_script"):
             self.assertEqual(_gate_after_failure(A, TASK, mine, "rid", f, "R"), "VETO")
             veto.assert_called_once()
 
     def test_no_gate_dispatch_runs_gate_script_when_why_reworded(self):
         f = _rep("x", FAIL, role="dev")
         mine = [f, _disp("g1", REWORDED)]
-        with mock.patch("pipeline.steps_gate.gate_veto") as veto, mock.patch("pipeline.steps_gate._gate_script", return_value="SCRIPT") as script:
+        with mock.patch("pipeline.steps_gate._gate_veto") as veto, mock.patch("pipeline.steps_gate._gate_script", return_value="SCRIPT") as script:
             self.assertEqual(_gate_after_failure(A, TASK, mine, "rid", f, "R"), "SCRIPT")
             script.assert_called_once()
             veto.assert_not_called()

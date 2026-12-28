@@ -1,4 +1,4 @@
-"""The steps readers that moved from report text to marks (steps_gate.plan_gap, steps_gate.gate_veto, steps._no_fix, steps._gap_text,
+"""The steps readers that moved from report text to marks (steps_gate.plan_gap, steps_gate._gate_veto, steps._no_fix, steps._gap_text,
 steps_review GATES_LINE, DIFF_SHA_RE and nit_only): stored marks decide although the report file lacks the line; an event with no stored
 marks gives the old text reading; a replanned report keeps the stored route; a retry's newest report decides; the route of one event does
 not depend on the other events' order or on the task's wave."""
@@ -118,15 +118,15 @@ class ReportMarksStepsTest(unittest.TestCase):
     def test_stored_gate_veto_decides_when_file_lacks_the_line(self):
         rep = self._report("gate-1.md", PLAIN_TEXT, FAIL, role="gate", stored=GATE_TEXT)
         fail = {"file": os.path.join(self.d, "fail.md")}
-        msg = steps_gate.gate_veto(self.a, {"id": "task-1"}, fail, rep)["message"]
+        msg = steps_gate._gate_veto(self.a, {"id": "task-1"}, fail, rep)["message"]
         self.assertIn("plan error: brief wrong; the brief must change", msg)
 
     def test_event_without_marks_gate_veto_reads_the_text(self):
         fail = {"file": os.path.join(self.d, "fail.md")}
         plain = self._report("gate-2.md", PLAIN_TEXT, FAIL, role="gate")
-        self.assertIn("(no reason)", steps_gate.gate_veto(self.a, {"id": "task-1"}, fail, plain)["message"])
+        self.assertIn("(no reason)", steps_gate._gate_veto(self.a, {"id": "task-1"}, fail, plain)["message"])
         judged = self._report("gate-3.md", GATE_TEXT, FAIL, role="gate")
-        self.assertIn("plan error: brief wrong; the brief must change", steps_gate.gate_veto(self.a, {"id": "task-1"}, fail, judged)["message"])
+        self.assertIn("plan error: brief wrong; the brief must change", steps_gate._gate_veto(self.a, {"id": "task-1"}, fail, judged)["message"])
 
 
 class ReviewReadersTest(unittest.TestCase):
