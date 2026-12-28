@@ -1,6 +1,7 @@
 """ptest coverage: unreadable per-file data is dropped before the combine, the readable files are still reported, no CoverageWarning."""
 
 import contextlib
+import io
 import os
 import shutil
 import sqlite3
@@ -46,20 +47,24 @@ def write_data_files(cov_dir):
 
 @contextlib.contextmanager
 def captured_stdout_fd():
-    """Capture fd 1 (the coverage subprocesses inherit it) -> a namespace whose text is set when the block ends."""
-    captured = types.SimpleNamespace(text="")
+    """Capture fd 1 (the coverage subprocesses inherit it) and the Python-level print output -> a namespace whose
+    text (fd 1) and py (print) are set when the block ends."""
+    captured = types.SimpleNamespace(text="", py="")
+    py_buf = io.StringIO()
     with tempfile.TemporaryFile() as out:
         saved = os.dup(1)
         try:
             sys.stdout.flush()
             os.dup2(out.fileno(), 1)
-            yield captured
+            with contextlib.redirect_stdout(py_buf):  # print() in the code under test lands here, whatever sys.stdout pytest set
+                yield captured
         finally:
             sys.stdout.flush()
             os.dup2(saved, 1)
             os.close(saved)
             out.seek(0)
             captured.text = out.read().decode(errors="replace")
+            captured.py = py_buf.getvalue()
 
 
 class DropUnreadableTest(unittest.TestCase):
@@ -98,6 +103,32 @@ class ReportCovTest(unittest.TestCase):
         with captured_stdout_fd() as captured:
             ptest_cov.report_cov(cov_dir, TOOLS)
         self.assertNotIn("CoverageWarning", captured.text)
-        self.assertEqual(captured.text.count("ptest: dropped 2 unreadable coverage data file(s)"), 1)
+        self.assertEqual(captured.py.count("ptest: dropped 2 unreadable coverage data file(s)"), 1)
         self.assertIn("ptest_cov.py", captured.text)
         self.assertFalse(os.path.exists(cov_dir))
+
+    def test_combine_dir_keeps_foreign_file_and_shards(self):
+        # ptest --combine DIR: the caller's folder is not removed; a foreign file in it survives
+        cov_dir = make_cov_dir(self)
+        write_good_file(cov_dir)
+        foreign = os.path.join(cov_dir, "notes.txt")
+        with open(foreign, "w") as f:
+            f.write("not coverage\n")
+        with captured_stdout_fd():
+            ptest_cov.report_cov(cov_dir, TOOLS, owns_dir=False)
+        self.assertTrue(os.path.isdir(cov_dir))
+        self.assertTrue(os.path.isfile(foreign))
+        self.assertTrue(os.path.isfile(os.path.join(cov_dir, GOOD)))
+        self.assertEqual(sorted(os.listdir(cov_dir)), sorted([GOOD, "notes.txt"]))  # no .coverage written into DIR
+
+    def test_failed_floor_keeps_combine_dir_shards(self):
+        # a floor the data misses fails the report, and the --combine DIR shard data is still there
+        cov_dir = make_cov_dir(self)
+        write_good_file(cov_dir)
+        root = make_cov_dir(self)
+        with open(os.path.join(root, "pyproject.toml"), "w") as f:
+            f.write("[tool.coverage.report]\nfail_under = 100\n")
+        with captured_stdout_fd():
+            rc = ptest_cov.report_cov(cov_dir, os.path.join(root, "a", "pkg"), owns_dir=False)
+        self.assertNotEqual(rc, 0)
+        self.assertTrue(os.path.isfile(os.path.join(cov_dir, GOOD)))

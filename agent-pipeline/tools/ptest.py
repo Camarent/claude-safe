@@ -476,7 +476,7 @@ def main(argv=None):
     ap = build_parser()
     a = check_args(ap, ap.parse_args(argv))
     if a.combine:
-        return report_cov(a.combine, HERE, a.cov_xml)
+        return report_cov(a.combine, HERE, a.cov_xml, owns_dir=False)
     seed = parse_seed(ap, a.shuffle)
     shard = parse_shard_arg(ap, a.shard) if a.shard else None
     if seed is not None:
