@@ -15,6 +15,7 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(line_buffering=True)
 
     from pipeline import (
+        blocked_notice,  # the notify port of a final block: the one blocked message of the run's feature folder
         fixer_launch,  # the fixer pause hook of a run: the child driver under supervise, or None to run in process
         live_log,  # the tee of a run's output into its live log file (the run notice opens it for the first process)
         routed_session,  # the composition root: only a real run builds the routed session (Mistral for the routed roles)
@@ -23,21 +24,30 @@ if __name__ == "__main__":
     from pipeline.backlog_send import http_post
     from pipeline.cli_feature import add_feature_command
     from pipeline.cli_wave import main
-    from pipeline.configuration import BACKLOG_SECRETS_PATH
-
-    def run_driver() -> int:
-        supervised = fixer_launch.launch(sys.argv[1:], sys.argv[0], os.environ)
-        if supervised is not None:
-            return supervised
-        return main(extra_commands=(add_feature_command,), session=routed_session.session)
+    from pipeline.configuration import BACKLOG_SECRETS_PATH, EXIT_BLOCKED
 
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
+
+    def send_of(work_dir: str):
+        return run_notice.make_notice_sender(work_dir, secrets_path, http_post)
+
+    def run_driver() -> int:
+        args = sys.argv[1:]
+        notify = blocked_notice.blocked_notifier(args, os.environ, send_of)
+        supervised = fixer_launch.launch(args, sys.argv[0], os.environ, notify=notify)
+        if supervised is not None:
+            return supervised
+        code = main(extra_commands=(add_feature_command,), session=routed_session.session)
+        if code == EXIT_BLOCKED:  # the fixer off: no supervise reports the block, so this run does
+            notify()
+        return code
+
     sys.exit(
         run_notice.driver_run(
             sys.argv[1:],
             os.environ,
             run_driver,
-            lambda work_dir: run_notice.make_notice_sender(work_dir, secrets_path, http_post),
+            send_of,
             run_notice.utc_now,
             live=live_log.tee_output,
         )

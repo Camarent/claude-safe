@@ -7,8 +7,9 @@ import os
 import signal
 import subprocess
 import sys
+from collections.abc import Callable
 
-from pipeline import fixer_hook, fixer_retry
+from pipeline import fixer_hook, fixer_retry, supervise_ports
 from pipeline.configuration import ENV_FIXER_CHILD, FIXER_CHILD_ON, NO_FIXER_FLAG, WAVE_MODES
 from pipeline.util import default_dir
 
@@ -41,11 +42,19 @@ def with_dir(args, work_dir) -> list:
     return out
 
 
-def launch(args, script, environ, spawn=None, make_fixer=fixer_hook.run_fixer_in, make_retry=fixer_retry.retry_step_in):
+def launch(
+    args,
+    script,
+    environ,
+    spawn=None,
+    make_fixer=fixer_hook.run_fixer_in,
+    make_retry=fixer_retry.retry_step_in,
+    notify: Callable[[], None] = supervise_ports.no_notify,
+):
     """-> the exit code of the supervised run of ARGS (the wave arguments), or None when the run goes in process.
 
     None when environ has the ENV_FIXER_CHILD marker, the args are not a run or feature call, no stage name is given, the call is a dry run, the --no-fixer option is set, or the fixer setting of the --dir folder is off.
-    SCRIPT is the file the parent runs (made absolute here, the child runs in the --dir folder, and the child --dir is that absolute folder, so a relative --dir resolves once); SPAWN starts the child (Popen-like: wait, send_signal; None -> subprocess.Popen, looked up at call time), MAKE_FIXER(work_dir) -> the fixer runner and MAKE_RETRY(work_dir) -> the retry writer of the fixed asks. All are injected.
+    SCRIPT is the file the parent runs (made absolute here, the child runs in the --dir folder, and the child --dir is that absolute folder, so a relative --dir resolves once); SPAWN starts the child (Popen-like: wait, send_signal; None -> subprocess.Popen, looked up at call time), MAKE_FIXER(work_dir) -> the fixer runner and MAKE_RETRY(work_dir) -> the retry writer of the fixed asks. NOTIFY() is the blocked-message port passed to supervise. All are injected.
     """
     if environ.get(ENV_FIXER_CHILD) or DRY_RUN_FLAG in args or not args or args[0] not in WAVE_MODES:
         return None
@@ -88,7 +97,7 @@ def launch(args, script, environ, spawn=None, make_fixer=fixer_hook.run_fixer_in
             fixer_hook.read_open_asks,
             settings,
             fixer_hook.record_to_stage,
-            stopped=lambda: bool(forwarded),
+            hooks=supervise_ports.SuperviseHooks(stopped=lambda: bool(forwarded), notify=notify),
         )
     finally:
         for sig, handler in previous.items():

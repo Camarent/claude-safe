@@ -40,7 +40,8 @@ from .configuration import (
 )
 from .configuration.project import project as project_config
 from .run import Run
-from .util import default_dir, read_text, write_text
+from .run_state import merge_state
+from .util import default_dir, read_text
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +117,7 @@ def _run_name(ns: argparse.Namespace) -> str | None:
     return name
 
 
-def _call_of(args: list[str]) -> tuple[str, str] | None:
+def call_of(args: list[str]) -> tuple[str, str] | None:
     """-> (name, absolute project folder) of a run or feature call that starts a run. None for a status or metrics call, a dry run, a call with no name, or arguments the notice cannot read."""
     if not args or args[0] not in NOTICE_CMDS:
         return None
@@ -140,14 +141,14 @@ def _call_of(args: list[str]) -> tuple[str, str] | None:
     return name, os.path.abspath(getattr(ns, "dir", None) or default_dir())
 
 
-def _folder_of(work_dir: str, name: str) -> str:
+def folder_of(work_dir: str, name: str) -> str:
     """-> the stage folder of a run name: the feature folder, or the phase folder of `F/phases/NN`."""
     return os.path.join(work_dir, WORK_DIR, name)
 
 
 def _task_folders(work_dir: str, name: str) -> tuple[list[str], int]:
     """-> (the task folders of the run, the estimated tasks of the phases not yet planned). A phase name, a stage without phases and a feature with no Plan.md count their own folder; a feature counts its planned phase folders."""
-    root = _folder_of(work_dir, name)
+    root = folder_of(work_dir, name)
     if entry.PHASES_SEP in name:
         return [root], 0
     phases = pf.read_phases(Run(dir=work_dir, feature=name))
@@ -195,7 +196,7 @@ def _exit_code(value: object) -> int:
     return UNCAUGHT_EXIT
 
 
-def _notify(send: Sender | None, build: Callable[[], str]) -> bool:
+def notify_send(send: Sender | None, build: Callable[[], str]) -> bool:
     """Build the text and send it through SEND when there is a sender.
 
     -> True when it was sent. A failure of either is logged by error class only: the notice never stops the run.
@@ -209,9 +210,9 @@ def _notify(send: Sender | None, build: Callable[[], str]) -> bool:
         return False
 
 
-def _run_state_path(work_dir: str, name: str) -> str:
+def run_state_path(work_dir: str, name: str) -> str:
     """-> the path of the start-notice state file of the run NAME, in its run folder (the folder of the live log)."""
-    return os.path.join(_folder_of(work_dir, entry.name_of_stage(name)), RUN_NOTICE_FILE)
+    return os.path.join(folder_of(work_dir, entry.name_of_stage(name)), RUN_NOTICE_FILE)
 
 
 def _already_started(state_path: str) -> bool:
@@ -229,11 +230,8 @@ def _already_started(state_path: str) -> bool:
 
 
 def _write_started(state_path: str, start: datetime) -> None:
-    """Write the start-notice state file of a run with its start time. A failed write is logged by class only: the run goes on."""
-    try:
-        write_text(state_path, json.dumps({"started": start.isoformat()}))
-    except OSError as err:  # KEEP: the state file must not change the run; an unwritable file is logged by class only
-        logger.error("run notice state write failed: %s", type(err).__name__)
+    """Write the start time into the run-notice state file of a run. The block digest kept in the file stays."""
+    merge_state(state_path, {"started": start.isoformat()})
 
 
 def _clear_started(state_path: str) -> None:
@@ -261,7 +259,7 @@ def _start_text(work_dir: str, name: str, log_path: str | None) -> str:
 
 def _open_live_log(work_dir: str, name: str) -> str | None:
     """-> the absolute path of the live log file of the run NAME, created empty in its run folder; None (nothing created) when that folder does not exist."""
-    folder = _folder_of(work_dir, entry.name_of_stage(name))
+    folder = folder_of(work_dir, entry.name_of_stage(name))
     if not os.path.isdir(folder):
         return None
     path = os.path.join(folder, LIVE_LOG_FILE)
@@ -290,7 +288,7 @@ def _task_folders_titles(work_dir: str, name: str) -> tuple[list[str], int]:
 def _end_text(work_dir: str, name: str, start: datetime, now: Clock, cost_of: CostOf) -> str:
     """-> the done end message of the run NAME with the task titles. The cost is the batch cost of the feature folder of NAME at the end, the whole of it."""
     seconds = (now() - start).total_seconds()
-    cost = cost_of(Path(_folder_of(work_dir, entry.name_of_stage(name))))
+    cost = cost_of(Path(folder_of(work_dir, entry.name_of_stage(name))))
     folders, _ = _task_folders(work_dir, name)
     stages = dict.fromkeys(
         [name, *(os.path.relpath(folder, os.path.join(work_dir, WORK_DIR)) for folder in folders)]
@@ -319,11 +317,11 @@ def _begin_run(
     if environ.get(ENV_BACKLOG_BATCH):
         return start, None, False
     log_path = _open_live_log(work_dir, name)
-    state_path = _run_state_path(work_dir, name)
+    state_path = run_state_path(work_dir, name)
     if _already_started(state_path):
         return start, log_path, False
-    sent = _notify(sender, lambda: _start_text(work_dir, name, log_path))
-    if sent and os.path.isdir(_folder_of(work_dir, entry.name_of_stage(name))):
+    sent = notify_send(sender, lambda: _start_text(work_dir, name, log_path))
+    if sent and os.path.isdir(folder_of(work_dir, entry.name_of_stage(name))):
         _write_started(state_path, start)
     return start, log_path, sent
 
@@ -338,15 +336,15 @@ def driver_run(
     live: LiveFor = lambda _path: nullcontext(),
 ) -> int:
     """-> the exit code of RUN, the whole entry script, with one start message for a run ARGS names and one end message when it exits 0 (done). A blocked exit (any other code, or an exception) sends no end message. The start sets the ENV_RUN_NOTICE marker (its pid and start time) in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). The end cost is the batch cost of the feature folder of the run at the end, with no start cost subtracted: it counts every stage and phase of the feature, earlier runs included. A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends neither start nor end: the loop sends its own start and end. The first process of a run with a run folder copies its output into the run's live log file through LIVE, the scope the start message names; a batch, a child or a restart of the same pid opens none."""
-    call = _call_of(args)
+    call = call_of(args)
     marker = _marker_of(environ.get(ENV_RUN_NOTICE))
     if call is None or (marker is not None and marker.pid != os.getpid()):
         return run()
     name, work_dir = call
     sender = send(work_dir)
     log_path: str | None = None
-    state_path = _run_state_path(work_dir, name)
-    run_folder = _folder_of(work_dir, entry.name_of_stage(name))
+    state_path = run_state_path(work_dir, name)
+    run_folder = folder_of(work_dir, entry.name_of_stage(name))
     start_sent = False
     if marker is None:
         start, log_path, start_sent = _begin_run(environ, work_dir, name, sender, now)
@@ -366,7 +364,7 @@ def driver_run(
         if not environ.get(ENV_BACKLOG_BATCH):
             if code == EXIT_OK:
                 _clear_started(state_path)
-                _notify(sender, lambda: _end_text(work_dir, name, start, now, cost_of))
+                notify_send(sender, lambda: _end_text(work_dir, name, start, now, cost_of))
             elif start_sent and os.path.isdir(run_folder):
                 _write_started(state_path, start)
 
@@ -407,7 +405,7 @@ def _phase_lines(work_dir: str, name: str) -> tuple[str, ...]:
     phases = pf.read_phases(Run(dir=work_dir, feature=feature))
     if not phases:
         return ()
-    root = _folder_of(work_dir, feature)
+    root = folder_of(work_dir, feature)
     lines: list[str] = []
     for phase in phases:
         task_ids = task_text.task_ids(os.path.join(root, PHASES_DIR, phase["dir"]))
@@ -425,7 +423,7 @@ def _plan_end_text(work_dir: str, name: str, start: datetime, start_cost: float,
     """-> the end message of the plan NAME: planned with its phase lines and task count (and its gap count when EXIT_LIMIT), else plan failed with the first line of the newest block file since the start, or the exit code when there is none."""
     seconds = (now() - start).total_seconds()
     cost = cost_of(Path(work_dir)) - start_cost
-    folder = _folder_of(work_dir, name)
+    folder = folder_of(work_dir, name)
     if code in (EXIT_OK, EXIT_LIMIT):
         titles, estimate = _task_folders_titles(work_dir, name)
         summary: tuple[str, ...] = (*_phase_lines(work_dir, name), TASKS_LINE.format(count=len(titles) + estimate))
@@ -463,7 +461,7 @@ def planner_run(
         code = _exit_code(err.code)
         raise
     finally:
-        _notify(sender, lambda: _plan_end_text(work_dir, name, start, start_cost, now, cost_of, code))
+        notify_send(sender, lambda: _plan_end_text(work_dir, name, start, start_cost, now, cost_of, code))
 
 
 def make_notice_sender(work_dir: str, secrets_path: Path, post: Post) -> Sender | None:

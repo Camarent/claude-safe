@@ -9,11 +9,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import fixer_hook
 from . import plan_files as pf
 from .backlog_landed import landed
 from .backlog_message import BLOCKED, fit, header, plain
 from .backlog_send import deliver
 from .backlog_state import LoopState
+from .blocked_notice import stored_blocked_digest
 from .configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, ORCH_LOG, PHASES_DIR, WORK_DIR
 from .configuration.backlog_loop import (
     BACKLOG_PHASE_GIVING_UP,
@@ -24,6 +26,7 @@ from .configuration.backlog_loop import (
     BACKLOG_STUCK_STAGE_LABEL,
     BACKLOG_STUCK_STATE_FILE,
     BACKLOG_STUCK_STEP_KEYS,
+    RUN_NOTICE_FILE,
 )
 from .entry import PHASES_SEP
 from .run import Run
@@ -88,7 +91,8 @@ def _remind_folder(folder: Path, loop: LoopState, old: dict[str, dict], ports: S
         if record is None or record["point"] != [stop.stage, stop.step] or record["lines"] != stop.lines:  # moved or progressed: the clock restarts
             record = {"point": [stop.stage, stop.step], "lines": stop.lines, "since": now.isoformat(), "sent": False}
         if not record["sent"] and now - datetime.fromisoformat(record["since"]) >= timedelta(hours=hours):
-            deliver(_message(folder.name, stop, hours, message_limit), ports.send, loop)
+            if not _blocked_notified(folder, stop.stage):
+                deliver(_message(folder.name, stop, hours, message_limit), ports.send, loop)
             record = {**record, "sent": True}
         kept[key] = record
     return kept
@@ -175,6 +179,18 @@ def _message(project: str, stop: _Stop, hours: float, limit: int) -> str:
         [f"{BACKLOG_STUCK_STAGE_LABEL}{plain(stop.stage)}"],
         limit,
     )
+
+
+def _blocked_notified(folder: Path, stage: str) -> bool:
+    """-> True when the run-notice state file of STAGE's feature keeps the digest of the stop's BLOCKED.md now (the blocked message already went out).
+
+    The digest is taken the same way blocked_notice takes it: of the BLOCKED.md of blocked_dir of the feature folder,
+    which is the phase folder the feature block file names.
+    """
+    feature, _, _ = stage.partition(PHASES_SEP)  # no separator: the whole stage is the feature
+    feature_dir = str(folder / WORK_DIR / feature)
+    state_path = folder / WORK_DIR / feature / RUN_NOTICE_FILE
+    return stored_blocked_digest(str(state_path)) == fixer_hook.block_digest(fixer_hook.blocked_dir(feature_dir))
 
 
 def _key(folder: Path, stage: str) -> str:

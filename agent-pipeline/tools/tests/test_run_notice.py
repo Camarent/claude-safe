@@ -483,14 +483,14 @@ class RunNoticeTest(unittest.TestCase):
         _task(self.work / "F" / "phases" / "01-a", "task-1", "a")
         _task(self.work / "F" / "phases" / "01-a", "task-2", "b")
         args = ["run", "--stage", "F/phases/01-a", "--dir", self.project]
-        self.assertEqual(run_notice._call_of(args), ("F/phases/01-a", os.path.abspath(self.project)))
+        self.assertEqual(run_notice.call_of(args), ("F/phases/01-a", os.path.abspath(self.project)))
         self.drive(args)
         self.assertIn("proj F/phases/01-a: started", self.sender.texts[0])
         self.assertIn("Tasks: 2", self.sender.texts[0])
 
     def test_call_that_names_both_or_a_phase_as_name_is_unread(self):
-        self.assertIsNone(run_notice._call_of(["run", "F", "--stage", "S", "--dir", self.project]))
-        self.assertIsNone(run_notice._call_of(["run", "F/phases/01-a", "--dir", self.project]))
+        self.assertIsNone(run_notice.call_of(["run", "F", "--stage", "S", "--dir", self.project]))
+        self.assertIsNone(run_notice.call_of(["run", "F/phases/01-a", "--dir", self.project]))
 
 
 class RunNoticeEntryTest(unittest.TestCase):
@@ -533,16 +533,18 @@ class RunNoticeEntryTest(unittest.TestCase):
         proc = self.run_entry([NO_FIXER_FLAG])
         notices = self.notices(proc)
         self.assertEqual(proc.returncode, EXIT_BLOCKED, proc.stderr)
-        self.assertEqual(len(notices), 1, proc.stderr)
+        self.assertEqual(len(notices), 2, proc.stderr)
         self.assertEqual(sum("proj S: started" in line for line in notices), 1, proc.stderr)
+        self.assertEqual(sum("Pipeline blocked" in line for line in notices), 1, proc.stderr)
 
     def test_refused_supervised_sends_start_only_from_the_parent(self):
         self.write_settings({"backlog_loop": {"sender": "none"}, FIXER_KEY: {FIXER_ENABLED_KEY: True, FIXER_MAX_RUNS_KEY: FIXER_MAX_RUNS_DEFAULT}})
         proc = self.run_entry([])
         notices = self.notices(proc)
         self.assertEqual(proc.returncode, EXIT_BLOCKED, proc.stderr)
-        self.assertEqual(len(notices), 1, proc.stderr)
+        self.assertEqual(len(notices), 2, proc.stderr)
         self.assertEqual(sum("proj S: started" in line for line in notices), 1, proc.stderr)
+        self.assertEqual(sum("Pipeline blocked" in line for line in notices), 1, proc.stderr)
 
 
 if __name__ == "__main__":

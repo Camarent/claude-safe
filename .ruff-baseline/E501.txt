@@ -897,10 +897,10 @@ E501	agent-pipeline/tools/pipeline/routed_session.py	_vibe_run	1
 E501	agent-pipeline/tools/pipeline/routing_log.py	off_rule	1
 E501	agent-pipeline/tools/pipeline/run.py	Run	1
 E501	agent-pipeline/tools/pipeline/run_notice.py	<module>	1
-E501	agent-pipeline/tools/pipeline/run_notice.py	_call_of	1
 E501	agent-pipeline/tools/pipeline/run_notice.py	_plan_call_of	1
 E501	agent-pipeline/tools/pipeline/run_notice.py	_plan_end_text	1
 E501	agent-pipeline/tools/pipeline/run_notice.py	_task_folders	1
+E501	agent-pipeline/tools/pipeline/run_notice.py	call_of	1
 E501	agent-pipeline/tools/pipeline/run_notice.py	driver_run	1
 E501	agent-pipeline/tools/pipeline/run_notice.py	make_notice_sender	1
 E501	agent-pipeline/tools/pipeline/run_notice.py	planner_run	1
