@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.55] - 2026-12-28
+
+### Fixed
+
+- close the gaps of the backlog batch
+
 ## [0.6.54] - 2026-12-27
 
 ### Fixed
