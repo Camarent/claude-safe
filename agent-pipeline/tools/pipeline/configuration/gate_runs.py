@@ -42,6 +42,11 @@ GATE_ARTIFACT_KEEP_DEFAULT = 5  # the `gate_artifact_keep` default: run folders 
 GATE_ARTIFACT_KEEP_KEY = "gate_artifact_keep"  # the PROJECT_DEFAULTS key below
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
+GATE_SLOT_HOLDER_UNKNOWN = "unknown"  # the holder text a waiter logs for a slot whose holder text is empty or unreadable (gate_slots.py)
+GATE_SLOT_HOLDER_FORMAT = (
+    "pid {pid} cwd {cwd} started {started}"  # the holder text a gate writes into its slot file once it holds the flock (gate_slots.py _write_holder)
+)
+GATE_SLOT_TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"  # the time format of the start time in the holder text (gate_slots.py _write_holder)
 PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines of each red pr-ready gate run the Blocked text names
 PR_FAILED_NAMES_DEFAULT = 10  # the `pr_failed_names` default: failed test names a red CI run names to the fixer (from its log); 0 = none
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
