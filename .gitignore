@@ -15,6 +15,9 @@ agent-pipeline/projects/
 # Working files passed in/out of the container
 scratch/
 
+# root reports folder (audit and review reports): written by the pipeline, never tracked
+reports/
+
 # per-run overrides of pipeline.json (project.py overlays it; never tracked)
 pipeline.local.json
 
