@@ -1513,6 +1513,44 @@
    "pyproject.toml"
   ],
   "facade.GATE_RULES_CHARS": 8000,
+  "facade.GATE_RUNS_PROJECT_DEFAULTS": {
+   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
+   "dev_gate_full_cmds": [
+    "scripts/dev.sh cov",
+    "scripts/dev.sh gate"
+   ],
+   "dev_gate_repeat_max": 1,
+   "empty_test_file_re": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
+   "empty_test_gate": true,
+   "empty_test_marker": "# noassert:",
+   "gate_artifact_globs": [
+    "test-results/**",
+    "playwright-report/**",
+    "screenshots/**",
+    "page-dumps/**",
+    "logs/**"
+   ],
+   "gate_artifact_keep": 5,
+   "gate_base_check": true,
+   "gate_collision_reruns": 1,
+   "gate_flake_rerun": true,
+   "gate_heavy": false,
+   "gate_heavy_slots": 1,
+   "gate_slots": 3,
+   "gate_time_growth": {
+    "baseline_s": {},
+    "max_pct": 25
+   },
+   "gate_time_warn_s": {
+    "full": 540,
+    "merge": 300,
+    "unit": 120
+   },
+   "gate_watch": [],
+   "merge_only_tests": [],
+   "pr_failed_names": 10,
+   "pr_gate_tail_lines": 20
+  },
   "facade.GATE_SKIP_PATHS": [
    "*.md"
   ],
@@ -1722,6 +1760,41 @@
    ".profile"
   ],
   "facade.HOME_GUARD_PATHS_KEY": "home_guard_paths",
+  "facade.HOME_GUARD_PROJECT_DEFAULTS": {
+   "home_guard_ignore": [
+    "<DOT_CLAUDE>/projects/*",
+    "<DOT_CLAUDE>/backups/*",
+    "<DOT_CLAUDE>/plugins/*",
+    "<DOT_CLAUDE>/shell-snapshots/*",
+    "<DOT_CLAUDE>/todos/*",
+    "<DOT_CLAUDE>/statsig/*",
+    "<DOT_CLAUDE>/sessions/*",
+    "<DOT_CLAUDE>/cache/*",
+    "<DOT_CLAUDE>/file-history/*",
+    "<DOT_CLAUDE>/logs/*",
+    "<DOT_CLAUDE>/paste-cache/*",
+    "<DOT_CLAUDE>/session-env/*",
+    "<DOT_CLAUDE>/telemetry/*",
+    "<DOT_CLAUDE>/history.jsonl",
+    "<DOT_CLAUDE>/lp-usage.jsonl",
+    "<DOT_CLAUDE>/.last-cleanup",
+    "<DOT_CLAUDE>/.last-update-result.json",
+    "<DOT_CLAUDE>/.credentials.json",
+    "<DOT_CLAUDE>/settings.json.bak",
+    "<DOT_CLAUDE>/paths.json",
+    "<DOT_CLAUDE>/.provision-backup",
+    "<DOT_CLAUDE>/.provision-manifest",
+    "<DOT_CLAUDE>/*/__pycache__/*.pyc"
+   ],
+   "home_guard_paths": [
+    ".claude",
+    ".local/bin",
+    ".profile"
+   ],
+   "home_guard_relink": {
+    ".local/bin/claude": ".local/share/claude/versions/*"
+   }
+  },
   "facade.HOME_GUARD_RELINK_DEFAULT": {
    ".local/bin/claude": ".local/share/claude/versions/*"
   },
@@ -4190,6 +4263,9 @@
   "facade.fnmatch": {
    "module": "fnmatch"
   },
+  "facade.gate_runs": {
+   "module": "pipeline.configuration.gate_runs"
+  },
   "facade.gate_usage_of": {
    "function": "gate_usage_of"
   },
@@ -4201,6 +4277,9 @@
   },
   "facade.gitbranch": {
    "module": "pipeline.configuration.gitbranch"
+  },
+  "facade.home_guard": {
+   "module": "pipeline.configuration.home_guard"
   },
   "facade.importlib": {
    "module": "importlib"
