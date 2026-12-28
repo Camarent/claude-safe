@@ -211,6 +211,7 @@ E501	agent-pipeline/tools/pipeline/backlog_move.py	_merge_lines	1
 E501	agent-pipeline/tools/pipeline/backlog_move.py	_renumber_collisions	1
 E501	agent-pipeline/tools/pipeline/backlog_move.py	_retarget_attrs	1
 E501	agent-pipeline/tools/pipeline/backlog_move.py	move	1
+E501	agent-pipeline/tools/pipeline/backlog_outcomes.py	outcomes	1
 E501	agent-pipeline/tools/pipeline/backlog_ports.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_ports.py	LoopPorts	1
 E501	agent-pipeline/tools/pipeline/backlog_queue.py	<module>	1
@@ -228,7 +229,6 @@ E501	agent-pipeline/tools/pipeline/backlog_wake.py	WakeSettings	1
 E501	agent-pipeline/tools/pipeline/backlog_wake.py	_advance	1
 E501	agent-pipeline/tools/pipeline/backlog_wake.py	_finish	1
 E501	agent-pipeline/tools/pipeline/backlog_wake.py	_open	1
-E501	agent-pipeline/tools/pipeline/backlog_wake.py	_outcomes	1
 E501	agent-pipeline/tools/pipeline/backlog_wake.py	_start_chosen	1
 E501	agent-pipeline/tools/pipeline/backlog_wake.py	_start_queued	1
 E501	agent-pipeline/tools/pipeline/backlog_wake.py	run_chosen	1
@@ -321,9 +321,10 @@ E501	agent-pipeline/tools/pipeline/cli_wave_recover.py	recover_unreported	1
 E501	agent-pipeline/tools/pipeline/cli_wave_status.py	follow_status	1
 E501	agent-pipeline/tools/pipeline/cmd_trap.py	<module>	1
 E501	agent-pipeline/tools/pipeline/cmdindex.py	root	1
+E501	agent-pipeline/tools/pipeline/configuration/audit.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/backlog.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/backlog_loop.py	<module>	3
-E501	agent-pipeline/tools/pipeline/configuration/defaults.py	<module>	59
+E501	agent-pipeline/tools/pipeline/configuration/defaults.py	<module>	55
 E501	agent-pipeline/tools/pipeline/configuration/docs_join.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/env.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	<module>	11
