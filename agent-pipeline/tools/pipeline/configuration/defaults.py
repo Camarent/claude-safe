@@ -10,8 +10,8 @@ from .gate_runs import __project_defaults__ as _gate_runs_extra
 from .home_guard import HOME_GUARD_PROJECT_DEFAULTS
 from .layout import DOCS_LINKS_FALLBACK
 from .layout import __project_defaults__ as _layout
-from .limits import __project_defaults__ as _limits
-from .planning import __project_defaults__ as _planning
+from .limits_run import __project_defaults__ as _limits_run
+from .planning_wiring import __project_defaults__ as _planning_wiring
 from .planning_affected import __project_defaults__ as _affected
 from .publish import REGENERATE_KEY
 from .publish import __project_defaults__ as _publish
@@ -34,8 +34,8 @@ PROJECT_DEFAULTS: dict = {
     **HOME_GUARD_PROJECT_DEFAULTS,
     **_gate_runs_extra,
     **_layout,
-    **_limits,
-    **_planning,
+    **_limits_run,
+    **_planning_wiring,
     **_affected,
     **_publish,
     **_tuning,

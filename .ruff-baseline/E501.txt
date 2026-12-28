@@ -338,14 +338,15 @@ E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	release_guess	1
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	work_branch	1
 E501	agent-pipeline/tools/pipeline/configuration/home_guard.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/layout.py	<module>	31
-E501	agent-pipeline/tools/pipeline/configuration/limits.py	<module>	27
+E501	agent-pipeline/tools/pipeline/configuration/limits.py	<module>	19
+E501	agent-pipeline/tools/pipeline/configuration/limits_run.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/literals.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/literals.py	ci_gate_path	1
 E501	agent-pipeline/tools/pipeline/configuration/outputs.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/plan_later.py	<module>	3
-E501	agent-pipeline/tools/pipeline/configuration/planning.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/planning_affected.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/planning_scope.py	<module>	1
+E501	agent-pipeline/tools/pipeline/configuration/planning_wiring.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/pr_gates.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/project.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/project.py	_gate_entry	1
