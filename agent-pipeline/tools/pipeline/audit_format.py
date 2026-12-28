@@ -237,7 +237,17 @@ def _ux_clause(a, cfg, ag, suffix, ui_info) -> str:
     if ag != "ux-reviewer":
         return ""
     if ui_info:
-        return ui_shots_brief(ui_info, a.stage, suffix)
+        text = ui_shots_brief(ui_info, a.stage, suffix)
+        if ui_info["ux"]:
+            flows = ux_flows_note(a, cfg)
+            text += flows
+            if flows:
+                text += (
+                    " For a changed screen that no flow covers and you could not see, write "
+                    "`UNVERIFIED: <screen>: <flow to add>` instead of the line above "
+                    "(the fix round adds the flow, then the re-audit runs it)."
+                )
+        return text
     return (
         f" The screenshots and layout numbers are done for you by script: read .work/{a.stage}/ux-shots{'-2' if suffix else ''}/SUMMARY.md first, view every flagged screen, the key screens and every screen of a flow that covers a changed file; extend ux_shots.js or pass --steps yourself if the flows miss a screen."
         + ux_flows_note(a, cfg)

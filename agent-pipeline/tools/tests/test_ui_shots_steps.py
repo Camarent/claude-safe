@@ -97,6 +97,14 @@ class UiShotsStepsTest(unittest.TestCase):
         prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "", "medium")
         self.assertIn(".work/f/ux-shots/", prompt)
 
+    def test_ux_block_with_flows_keeps_the_flows_file(self):
+        cfg = {**CFG, "ux_flows": "flows.json"}
+        info = ui_shots_info(self.a, cfg, [UI_FILE], True)
+        prompt = audit_format.audit_prompt(self.a, cfg, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "", "medium")
+        self.assertIn("`flows.json`", prompt)
+        self.assertIn(".work/f/ux-shots/", prompt)
+        self.assertIn("`UNVERIFIED: <screen>: <flow to add>`", prompt)
+
     def fix_round(self, audit_md):
         """The batches _fix_phases yields for a ui stage whose ux-auditor asked for fixes; the step builders are stubbed."""
         with open(os.path.join(self.d, "AUDIT.md"), "w") as f:
