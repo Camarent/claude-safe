@@ -66,17 +66,13 @@ def ui_e2e_finding(a, flags, tasks) -> str | None:
     return "FAIL: ui stage: no task has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
 
 
-def ui_shots_step(a, audit_dir, why) -> dict:
-    """The script step that takes the screenshots of the changed UI (ui_shots.py, `ui_shots_cmd`) in the audit repo, no model."""
-    return step(
-        "ui-shots",
-        "script",
-        None,
-        f"{tool_cmd('ui_shots.py')} --stage {a.stage} --dir {shlex.quote(a.dir)} --repo {shlex.quote(audit_dir)}",
-        {DONE},
-        None,
-        why,
-    )
+def ui_shots_step(a, audit_dir, why, sid=UI_SHOTS_DIR_DEFAULT, out=None) -> dict:
+    """The script step that takes the screenshots of the changed UI (ui_shots.py, `ui_shots_cmd`) in the audit repo, no model.
+    `out` is the picture folder (`--out`); None keeps the folder of the `ui_shots_dir` setting or the default."""
+    cmd = f"{tool_cmd('ui_shots.py')} --stage {a.stage} --dir {shlex.quote(a.dir)} --repo {shlex.quote(audit_dir)}"
+    if out:
+        cmd += f" --out {shlex.quote(out)}"
+    return step(sid, "script", None, cmd, {DONE}, None, why)
 
 
 def ui_shots_info(a, cfg, changed, has_ux) -> dict | None:
@@ -97,8 +93,10 @@ def ui_shots_brief(info, stage, suffix="") -> str:
     """The ux-reviewer brief text for a stage with screenshots from ui_shots.py (see ui_shots_info). `suffix` is the round suffix
     of the audit (`-2` on a re-audit), the same as the ux-shots step's id, so the brief names that round's folder."""
     screens = "every screen (shared styling changed)" if info["shared"] else "the changed screens"
+    # the fix round's ui-shots step writes the round folder (`ui_shots_step` with the same suffix), not the round-1 folder
+    folder = os.path.join(WORK_DIR, stage, UI_SHOTS_DIR_DEFAULT + suffix) if suffix else info["folder"]
     text = (
-        f" The screenshots of the changed UI are done for you by script in `{info['folder']}`, for the changed files "
+        f" The screenshots of the changed UI are done for you by script in `{folder}`, for the changed files "
         f"{', '.join(f'`{f}`' for f in info['files'])}: read the pictures of {screens} first. "
         "A screen the stage changed that you could not see: do not write CLEAN. Put a line `UNVERIFIED: <screen>: <how to reach it>` "
         "in your report and answer VERDICT: FIXES."
