@@ -3,8 +3,68 @@ import re
 import sys
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.shellwords import split_commands, starts_command
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, TOOLS)
+from pipeline.shellwords import segments_of, split_commands, starts_command
+
+# (what the row probes, the command, split_commands cell, segments_of cell): the rows of the retired six-splitter table, pinned on the one parser
+TABLE: list[tuple[str, str, list[str], list[str]]] = [
+    ("quoted pipe", 'grep "a|b" f', ['grep "a|b" f'], ['grep "a|b" f']),
+    ("single-quoted semicolon", "echo 'a;b' f", ["echo 'a;b' f"], ["echo 'a;b' f"]),
+    ("double-quoted semicolon", 'echo "a;b" f', ['echo "a;b" f'], ['echo "a;b" f']),
+    ("single-quoted and-and", "echo 'a && b' f", ["echo 'a && b' f"], ["echo 'a && b' f"]),
+    ("double-quoted and-and", 'echo "a && b" f', ['echo "a && b" f'], ['echo "a && b" f']),
+    ("escaped quote then semicolon", 'echo a\\"b; ls', ['echo a\\"b', " ls"], ['echo a\\"b', "ls"]),
+    ("comment holding semicolon", "ls # a; b", ["ls # a; b"], ["ls # a; b"]),
+    ("descriptor redirect 2>&1", "make 2>&1", ["make 2>&1"], ["make 2>&1"]),
+    ("input descriptor dup <&3", "make <&3", ["make <&3"], ["make <&3"]),
+    ("bash &> redirect", "make &>o", ["make &>o"], ["make &>o"]),
+    ("newline", "ls\nrm x", ["ls", "rm x"], ["ls", "rm x"]),
+    ("command substitution in double quotes", 'echo "$(a; b)"', ['echo "$(a', ' b)"'], ['echo "$(a', "b", '"']),
+    ("backtick body", "echo `a; b`", ["echo `a", " b`"], ["echo", "a", "b"]),
+    ("heredoc", "cat <<EOF\nx; y\nEOF\nls", ["cat <<EOF", "x", " y", "EOF", "ls"], ["cat <<EOF", "x", "y", "EOF", "ls"]),
+    ("or-or", "a || b", ["a ", " b"], ["a", "b"]),
+    ("pipe-amp", "a |& b", ["a ", "", " b"], ["a", "b"]),
+    ("case arm double semicolon", "case x in a) b;; esac", ["case x in a) b", "", " esac"], ["case x in a", "b", "esac"]),
+    ("unbalanced quote", "echo 'abc; ls", ["echo 'abc", " ls"], ["echo 'abc; ls"]),
+    ("prose apostrophe", "echo don't; ls", ["echo don't", " ls"], ["echo don't; ls"]),
+    (
+        "PID $$ before a single quote: the quote is plain, so the `;` cuts",
+        "echo $$'a\\' ; touch pwned #'",
+        ["echo $$'a\\' ", " touch pwned #'"],
+        ["echo $$'a\\'", "touch pwned #'"],
+    ),
+    ("`#` inside a parameter expansion is a word, so the `;` after it cuts", "echo ${x:- #}; ls", ["echo ${x:- #}", " ls"], ["echo $", "x:- #", "ls"]),
+    (
+        "backslash-newline after a comment line: the newline ends the comment, the next line is a command",
+        "echo # x \\\nls; rm y",
+        ["echo # x \\", "ls", " rm y"],
+        ["echo # x \\", "ls", "rm y"],
+    ),
+]
+
+
+class ParserTableTest(unittest.TestCase):
+    def test_split_commands_gives_its_cell_for_each_row(self):
+        for what, cmd, cell, _ in TABLE:
+            with self.subTest(row=what):
+                self.assertEqual(split_commands(cmd), cell)
+
+    def test_segments_of_gives_its_cell_for_each_row(self):
+        for what, cmd, _, cell in TABLE:
+            with self.subTest(row=what):
+                self.assertEqual(segments_of(cmd), cell)
+
+
+class ShellParserResultTest(unittest.TestCase):
+    def test_doc_holds_one_result_line(self):
+        """docs/modules/shell-parser.md holds exactly one RESULT line, and it reads adopt or scanner."""
+        path = os.path.join(TOOLS, "..", "..", "docs", "modules", "shell-parser.md")
+        with open(path, encoding="utf-8") as fh:
+            results = [line.rstrip("\n") for line in fh if line.startswith("RESULT:")]
+        self.assertEqual(len(results), 1)
+        self.assertIn(results[0], ("RESULT: adopt", "RESULT: scanner"))
+
 
 SAMPLES = [
     "a && b || c | d ; e & f\ng",

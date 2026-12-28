@@ -1,6 +1,6 @@
 # Shell parser
 
-The shell splitters cut a command string into pieces. Six splitters exist today; `test_shell_parser_table.py` pins what each one returns for each table row.
+The shell splitters cut a command string into pieces. Six splitters exist today. Their former six-splitter table test is gone; `split_commands` and `segments_of` keep its rows in `test_shellwords.py`.
 
 ## Tree-sitter trial
 
@@ -37,7 +37,7 @@ Commands tried, in order:
 
 The tree-sitter cut drops redirect and heredoc text because it keeps only `command` nodes; a real splitter needs `redirected_statement` handling before the comparison means anything.
 
-6. Guard tests with the tree-sitter cut swapped in for `shellwords.split_commands` (error node raises `ValueError`): seven modules, `test_shellwords`, `test_shell_parser_table`, `test_safeshell`, `test_safeshell_characterization`, `test_vibe_shell_keywords`, `test_brief_shell_rules`, `test_plan_shell_syntax`. Result: 29 tests run, 18 failures, 1 error. The 17 failures are the `split_commands` cells of the table rows except `newline`; the 18th is `test_each_caller_rule`. The error is `test_matches_old_regex` (`StartsCommandTest`, `test_shellwords`): `ValueError` raised from `starts_command`, which the tree-sitter cut makes raise on an error node.
+6. Guard tests with the tree-sitter cut swapped in for `shellwords.split_commands` (error node raises `ValueError`): seven modules, `test_shellwords`, the table test since deleted, `test_safeshell`, `test_safeshell_characterization`, `test_vibe_shell_keywords`, `test_brief_shell_rules`, `test_plan_shell_syntax`. Result: 29 tests run, 18 failures, 1 error. The 17 failures are the `split_commands` cells of the table rows except `newline`; the 18th is `test_each_caller_rule`. The error is `test_matches_old_regex` (`StartsCommandTest`, `test_shellwords`): `ValueError` raised from `starts_command`, which the tree-sitter cut makes raise on an error node.
 
 Result: the guard tests fail with the swap and the container install is not proven. Neither the guard tests nor the install passed, so the verdict is scanner.
 
