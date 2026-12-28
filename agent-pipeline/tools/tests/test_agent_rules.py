@@ -11,6 +11,8 @@ AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "a
 # the # lines keep the history of each raised cap.
 CAP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_caps")
 
+DEV_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "dev.sh")
+
 
 # Gate-rule keywords that existed in the agent files before the split.
 KEYWORDS = ("ccn", "mutation check", "PLAN GAP", "Predicted paths", "VERDICT")
@@ -120,6 +122,11 @@ class AgentRules(unittest.TestCase):
         text = read(os.path.join(AGENTS, "dev", "rare-rules.md"))
         self.assertIn("a dev never runs the full", text)
         self.assertIn("check-all.sh", text)
+
+    def test_check_case_runs_the_agent_cap_test(self):
+        lines = read(DEV_SCRIPT).splitlines()
+        check_line = next(line for line in lines if line.lstrip().startswith("check)"))
+        self.assertIn("pytest agent-pipeline/tools/tests/test_agent_rules.py", check_line)
 
     def test_architect_measure_needs_and_test_wrap_rules(self):
         text = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
