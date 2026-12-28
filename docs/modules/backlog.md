@@ -187,7 +187,7 @@ No step before the resume or the start call runs a model. Entries added during a
 ## C19 Batch folder prune
 - Each wake of a project that is not paused deletes the old batch folders under `WORK_DIR` before a batch starts, holding the loop lock. `cs-backlog-loop prune --project PATH` lists what would go and deletes nothing.
 - A folder is deleted only when its whole name is the batch prefix and a time stamp, it is a real directory, every entry in it is older than `folder_days`, no run holds its feature lock, and no registered worktree lies in it.
-- Kept, whole project: the loop lock is held by another run, a wave driver is live, a plan run holds its lock, a batch is open, or the batch state or the worktree list cannot be read. Kept, one folder: a newer entry inside it, an unreadable entry, a symlink in place of the folder. A symlink inside a deleted folder is removed as a link; its target is never touched.
+- Kept, whole project: the loop lock is held by another run, a stage driver is live, a plan run holds its lock, a batch is open, or the batch state or the worktree list cannot be read. Kept, one folder: a newer entry inside it, an unreadable entry, a symlink in place of the folder. A symlink inside a deleted folder is removed as a link; its target is never touched.
 
 ## Invariants and gotchas
 - A batch never starts on a dirty checkout or off the release branch.

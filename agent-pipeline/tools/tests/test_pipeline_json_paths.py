@@ -4,8 +4,12 @@ A prefix that matches nothing is stale: the public-words gate would never use it
 A prefix git ignores (for example .notes/) is kept on purpose, because ignored files are never tracked."""
 
 import json
+import os
 import subprocess
+import sys
 import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools dir first, before the tests imports
 
 from tests.repo_layout import repo_root
 from tests.support.gitrepo import git

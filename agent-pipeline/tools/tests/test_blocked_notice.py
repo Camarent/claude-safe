@@ -2,9 +2,12 @@
 
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools dir first, before the pipeline imports
 
 from pipeline import blocked_notice, fixer_hook, fixer_launch, stuck_reminder
 from pipeline.configuration import (

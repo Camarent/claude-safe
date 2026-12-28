@@ -103,6 +103,7 @@ NEEDS_CLAUDE_SAFE = (
     "test_ops_preflight.py",
     "test_ptest_merge_only.py",
     "test_public_words_repo.py",
+    "test_queue_isolation.py",  # runs every test_backlog_*.py file, among them ones that read run.sh, scripts/ and the Dockerfile
     "test_release_selfcfg.py",
     "test_ruff_baseline_plr0913.py",
     "test_skip_timed_out.py",

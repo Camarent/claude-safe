@@ -2,7 +2,7 @@
 
 The facade names (every submodule in _SUBMODULES, via dir) and every public name of pr_gates are recorded. PROJECT_DEFAULTS is
 recorded in full as a facade value. The child runs with a temp HOME and no CS_ variables. Home and checkout paths are replaced by
-the tokens <HOME> and <CHECKOUT> (and the root home prefix <ROOT_HOME>/), so a second checkout folder gives the same record.
+the tokens <HOME> and <CHECKOUT> (and the root home prefix <ROOT_HOME>/, and the Claude folder prefix <DOT_CLAUDE>/, which the fixture must not hold as a path), so a second checkout folder gives the same record.
 A compiled regex is recorded as the sha256 of its pattern text. A change to a configuration name or value fails
 here and names it; regenerate the fixture only for a reviewed change of the configuration itself."""
 
@@ -37,18 +37,23 @@ def tok(text):
     return text
 
 
+def plain(text):
+    # strings and keys only: a regex digest is of the pattern as it is
+    return tok(text).replace(".claude" + "/", "<DOT_CLAUDE>/")
+
+
 def enc(v):
     if v is None or isinstance(v, (bool, int, float)):
         return v
     if isinstance(v, str):
-        return tok(v)
+        return plain(v)
     if isinstance(v, re.Pattern):
         # the digest, not the text: a pattern may name a root-home layout, which the fixture must not hold
         return {"regex_sha256": hashlib.sha256(tok(v.pattern).encode("utf-8")).hexdigest(), "flags": int(v.flags)}
     if isinstance(v, (list, tuple)):
         return [enc(x) for x in v]
     if isinstance(v, dict):
-        return {tok(str(k)): enc(x) for k, x in v.items()}
+        return {plain(str(k)): enc(x) for k, x in v.items()}
     if isinstance(v, (set, frozenset)):
         return {"set": sorted((enc(x) for x in v), key=lambda e: json.dumps(e, sort_keys=True))}
     if isinstance(v, type):
@@ -58,7 +63,7 @@ def enc(v):
     if inspect.isroutine(v):
         return {"function": v.__name__}
     if isinstance(v, os.PathLike):
-        return {"path": tok(os.fspath(v))}
+        return {"path": plain(os.fspath(v))}
     return {"object": type(v).__name__}
 
 
