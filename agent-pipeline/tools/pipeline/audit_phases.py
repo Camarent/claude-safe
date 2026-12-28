@@ -6,11 +6,14 @@ from collections.abc import Iterator
 
 from . import gitx, plan_files, pr_mode
 from .audit_batch import COMBINED_FLAG, combined_audit, combined_clause
+from .audit_fix_size import fix_rounds as _fix_rounds
+from .audit_fix_size import small_fix
 from .audit_format import audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
 from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
+from .audit_intake import save_audit_reply as save_audit_reply  # re-export: driver.py imports it from here
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
-from .audit_web_phases import UI_SHOTS_FLAG, has_ux_block, ui_e2e_finding, ui_shots_info, ui_shots_round_folder, ui_shots_step, ux_shots_step
+from .audit_web_phases import UI_SHOTS_FLAG, has_ux_block, ui_e2e_finding, ui_shots_info, ui_shots_round_folder, ui_shots_step, ux_shots_step, ux_skip_step
 from .briefs import leads_for, read_head, tail
 from .briefs_text import NAV
 from .configuration import (
@@ -33,13 +36,10 @@ from .configuration import (
     MODEL_OPUS,
     MODEL_SONNET,
     PLAN_CONTEXT_FILE,
-    REPORT_ONLY_FIX_ROUNDS,
     REQUEST_FILE,
-    SKIPPED,
     STALE_REPORT_NOTE,
     STALE_RETRY_STEP,
     UI_SHOTS_CMD_KEY,
-    UX_SKIP_STEP,
     WIRING_DIRS_KEY,
     WORK_DIR,
     allowed,
@@ -49,8 +49,9 @@ from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps_history import history
 from .steps_phase import last_verdict, step
-from .task_text import is_audit_fix
-from .util import append_event, paths, read_text, work_path, write_text
+from .util import append_event, paths, read_text
+
+_small_fix = small_fix  # defined here: the small-batch tests call audit_phases._small_fix
 
 
 def stage_changed_names(a, cfg, audit_dir) -> list[str]:
@@ -105,19 +106,6 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
         None,
         why,
     )
-
-
-def save_audit_reply(stage_dir, task, reply) -> str | None:
-    """Save the auditor's reply as `audits/<report>` when the auditor left that file missing or empty,
-    so a re-audit can read it. -> the path written, else None."""
-    name = audit_report_name(task)
-    if not name or not (reply or "").strip():
-        return None
-    path = work_path(stage_dir, name, create=True)
-    if read_text(path).strip():
-        return None
-    write_text(path, reply)
-    return path
 
 
 def audit_dir_of(a, cfg) -> str:
@@ -426,37 +414,6 @@ def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
     esc = _escalated_steps(a, cfg, flags, has_audit_md, small, evs, [*first, arch])
     if esc:
         yield esc
-
-
-def _small_fix(a, tasks, flags) -> bool:
-    """True when the fix tasks (header `Audit-fix: yes`, else all tasks) have no Sonnet owner or reviewer and effort is not high.
-
-    Small, mechanical fixes get a Haiku re-check."""
-    stage_dir = os.path.join(a.dir, WORK_DIR, a.stage)
-    fixes = [t for t in tasks if is_audit_fix(read_text(os.path.join(stage_dir, t["id"] + ".md")))] or tasks
-    return not any(t["owner_sonnet"] or t["review_sonnet"] for t in fixes) and flags["effort"] != "high"
-
-
-def _fix_rounds(a, tasks) -> int:
-    """Fix rounds the audits of this stage get: REPORT_ONLY_FIX_ROUNDS when every task is `Type: report` (a file deliverable), else FIX_ROUNDS_MAX."""
-    return (
-        REPORT_ONLY_FIX_ROUNDS
-        if bool(tasks) and all(plan_files.task_type_of(getattr(a, "dir", "."), a.stage, t.get("id", "")) == "report" for t in tasks)
-        else FIX_ROUNDS_MAX
-    )
-
-
-def ux_skip_step(a) -> dict:
-    """The script step that records the ux review as skipped (UNVERIFIED-WEB, no model) on a ui stage whose AUDIT.md has no ux block."""
-    return step(
-        UX_SKIP_STEP,
-        "script",
-        None,
-        f"{tool_cmd('ops_steps.py')} uxskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage}",
-        {SKIPPED},
-        None,
-        "ui stage with no ux block in AUDIT.md: the ux review is recorded as skipped (UNVERIFIED-WEB), not run",
-    )
 
 
 def _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad) -> Iterator[list[dict]]:

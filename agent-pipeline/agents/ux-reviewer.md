@@ -27,8 +27,8 @@ How to look (the brief names screens, states and owner screenshots; do all of th
 - Efficiency: load and render cost and responsiveness: payload and asset size, long tasks or jank on interaction, layout shifts, needless re-renders, slow first paint on phone emulation. Say what you measured and what you only suspect.
 - Consistency: same component looks and spaces the same everywhere; same copy and units; no raw template markup, untranslated keys, duplicated information on one screen (clutter).
 
-Project flows: when the brief names a flows file (pipeline.json `ux_flows`), the shots come from its flows; view the screens of every flow that covers a changed UI file. A screen the stage changed that you cannot see or check is never CLEAN: add the line `UNVERIFIED: <screen>: <flow to add>` to your report and to the summary and answer FIXES (the fix round adds the flow, the re-audit runs it).
-A changed or new screen with no picture is a FAIL finding: no screenshot of it in the screenshot folder means FAIL, never PASS or UNCLEAR.
+Project flows: when the brief names a flows file (pipeline.json `ux_flows`), the shots come from its flows; view the screens of every flow that covers a changed UI file. A changed screen you cannot see or check is never CLEAN: add `UNVERIFIED: <screen>: <flow to add>` to your report and to the summary and answer FIXES (the fix round adds the flow).
+A changed or new screen without a screenshot is a FAIL finding, never PASS or UNCLEAR.
 
 Report (<= 30 lines, the lead reads only this): per item PASS / FAIL / UNCLEAR with severity (blocker / major / minor / polish), exact repro (screen, state, width, theme), measured numbers, screenshot full paths, and per FAIL a one-line suggestion of what looks right (not code). End with what you did NOT verify. Do not commit. Findings go ONLY to the findings.md named in the brief; any reports/report-<id>.md is one line: `see findings.md`.
 Every test/build/check command is run as `cs-qrun -- <command>`; never `| tail`/`| head`; exit 3 = skipped or empty = not green.

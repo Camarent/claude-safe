@@ -9,10 +9,12 @@ from . import plan_files as pf
 from .configuration import (
     DONE,
     PHASES_DIR,
+    SKIPPED,
     UI_SHARED_STYLE_GLOBS,
     UI_SHOTS_CMD_KEY,
     UI_SHOTS_DIR_DEFAULT,
     UI_SHOTS_DIR_KEY,
+    UX_SKIP_STEP,
     WORK_DIR,
     is_ui_path,
     tool_cmd,
@@ -49,6 +51,19 @@ def ux_shots_step(a, audit_dir, sid, why):
         None,
         why,
     )  # build, serve, screenshots + layout numbers; no model
+
+
+def ux_skip_step(a) -> dict:
+    """The script step that records the ux review as skipped (UNVERIFIED-WEB, no model) on a ui stage whose AUDIT.md has no ux block."""
+    return step(
+        UX_SKIP_STEP,
+        "script",
+        None,
+        f"{tool_cmd('ops_steps.py')} uxskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage}",
+        {SKIPPED},
+        None,
+        "ui stage with no ux block in AUDIT.md: the ux review is recorded as skipped (UNVERIFIED-WEB), not run",
+    )
 
 
 def has_ux_block(flags, audit_md) -> bool:

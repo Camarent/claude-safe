@@ -46,7 +46,7 @@ from pipeline.head_guard import foreign_head_move
 from pipeline.session_procs import kill_members, session_members
 from ptest_cov import cov_rc, report_cov
 from ptest_db import db_fixture_tests
-from ptest_shard import parse_shard, shard_files
+from ptest_shard import add_shard_args, check_args, parse_shard_arg, shard_share
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
 TAIL_LINES = 30  # output lines shown under a FAIL line
@@ -413,16 +413,7 @@ def build_parser():
         metavar="SEED",
         help="run the files in a random order: SEED, or a drawn seed when none is given (printed first)",
     )
-    ap.add_argument(
-        "--shard",
-        metavar="I/N",
-        help="run only shard I of N of the selected files (disjoint shards; the slowest files are spread over them); with --cov, pair with --data-keep",
-    )
-    kept = ap.add_mutually_exclusive_group()
-    kept.add_argument(
-        "--data-keep", metavar="DIR", help="measure coverage into DIR and keep the data there (no report, no floor): a shard's share for --combine"
-    )
-    kept.add_argument("--combine", metavar="DIR", help="combine the coverage data kept in DIR, report it against the pyproject fail_under (and --cov-xml)")
+    add_shard_args(ap)
     ap.add_argument("patterns", nargs="*")
     return ap
 
@@ -435,21 +426,6 @@ def parse_seed(ap, value):
         ap.error(f"--shuffle needs an integer seed, got {value!r}: {err}")
 
 
-def parse_shard_arg(ap, value):
-    """-> (index, count) for the --shard value (see parse_shard); a bad value exits through ap.error."""
-    try:
-        return parse_shard(value)
-    except ValueError as err:
-        ap.error(str(err))
-
-
-def check_args(ap, a):
-    """-> the parsed args a; --data-keep with --cov-xml exits through ap.error (--combine writes the XML)."""
-    if a.data_keep and a.cov_xml:
-        ap.error("--data-keep applies no floor and writes no XML: give --cov-xml to --combine")
-    return a
-
-
 def chosen_files(a, seed, shard):
     """-> the test files this run takes: the pattern matches, then the --shard share; None after printing why there are none."""
     patterns = a.patterns or ["test_*.py"]
@@ -458,12 +434,7 @@ def chosen_files(a, seed, shard):
     if missing or not names:
         print(f"ptest: no test files match: {' '.join(missing or a.patterns)}")
         return None
-    if shard:
-        names = shard_files(names, {n: os.path.getsize(os.path.join(a.dir, n)) for n in names}, *shard)
-        if not names:
-            print(f"ptest: shard {a.shard} has no test files")
-            return None
-    return names
+    return shard_share(names, a.dir, shard, a.shard) if shard else names
 
 
 def heads_after(head_before):

@@ -23,6 +23,7 @@ SCRIPTS_DOC = REPO_ROOT / "docs" / "modules" / "scripts.md"
 CI_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 RETIRED_WORD = re.compile(r"\b(covx|covserial)\b")
 CASE_LINE = re.compile(r"^\s*(\w+)\)\s")
+COV_PREFIX = "scripts/dev.sh cov "
 DEV_SUB_RE = re.compile(r'dev\.sh"? (\w+)')
 VERSION_RE = re.compile(r'^version = "[^"]+"', re.MULTILINE)
 LOCK_VERSION_RE = re.compile(r'(name = "claude-safe-pipeline"\nversion = )"[^"]+"')
@@ -60,7 +61,16 @@ def ext_subcommands(dev_text):
 def ci_missing(cmds, ci):
     """-> [cmd] of CMDS that no `run:` line of the CI text CI runs."""
     runs = {" ".join(r.split()) for r in ci_run_lines(ci)}
-    return [c for c in cmds if " ".join(c.split()) not in runs]
+    return [c for c in cmds if " ".join(c.split()) not in runs and not sharded_in_ci(" ".join(c.split()), runs)]
+
+
+def sharded_in_ci(cmd, runs):
+    """-> True when CMD is the coverage gate and RUNS does it split: shard runs that keep their data, and one combine run with CMD's arguments."""
+    if not cmd.startswith(COV_PREFIX):
+        return False
+    combine = re.compile(re.escape(COV_PREFIX) + r"--combine \S+ " + re.escape(cmd[len(COV_PREFIX) :]))
+    shards = any(r.startswith(f"{COV_PREFIX}--shard ") and "--data-keep " in r for r in runs)
+    return shards and any(combine.fullmatch(r) for r in runs)
 
 
 def list_problems(cfg, dev_text, ci):
@@ -119,10 +129,22 @@ class RemovedCommandTest(unittest.TestCase):
     def test_removing_a_ci_run_line_is_reported(self):
         cfg, dev, ci = repo_cfg(), DEV_SH.read_text(), CI_YML.read_text()
         for cmd in [g["cmd"] for g in cfg["gates"] + cfg["gates_final"]]:
+            if cmd.startswith(COV_PREFIX):  # sharded in CI: test_removing_a_coverage_shard_or_combine_line_is_reported
+                continue
             with self.subTest(cmd=cmd):
                 line = f"- run: {cmd}\n"
                 self.assertEqual(ci.count(line), 1, line)
                 problems = list_problems(cfg, dev, ci.replace(line, "", 1))
+                self.assertIn(f"CI runs no `{cmd}` of gates or gates_final", problems)
+
+    def test_removing_a_coverage_shard_or_combine_line_is_reported(self):
+        cfg, dev, ci = repo_cfg(), DEV_SH.read_text(), CI_YML.read_text()
+        [cmd] = [g["cmd"] for g in cfg["gates_final"] if g["cmd"].startswith(COV_PREFIX)]
+        for flag in ("--shard", "--combine"):
+            with self.subTest(flag=flag):
+                marker = f"run: {COV_PREFIX}{flag} "
+                self.assertEqual(ci.count(marker), 1, marker)
+                problems = list_problems(cfg, dev, ci.replace(marker, "run: true ", 1))
                 self.assertIn(f"CI runs no `{cmd}` of gates or gates_final", problems)
 
 

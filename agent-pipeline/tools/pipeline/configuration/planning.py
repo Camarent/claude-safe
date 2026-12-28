@@ -233,33 +233,6 @@ TEST_SCOPE = ScopePhrases(
 )  # a task whose Done bans test edits while another line asks for them is contradictory (plan_check_scope.check_done_scope)
 
 
-class DoneCountPhrases(NamedTuple):
-    """Regexes (case-insensitive) of plan_done_counts: `same_count` matches a Done line that asks for the same test count as before; `number` and
-    `commit_hash` are what that line must carry instead; `commit_count` matches a Done line that asks for one or N commits; `stage_branch` is what
-    that line must name."""
-
-    same_count: tuple[str, ...]
-    number: str
-    commit_hash: str
-    commit_count: str
-    stage_branch: str
-
-
-DONE_COUNT = DoneCountPhrases(
-    same_count=(
-        r"\bsame (?:test )?count\b",
-        r"\bsame number of tests\b",
-        r"\bas many tests as before\b",
-        r"\btests? count (?:is |stays |remains )?unchanged\b",
-        r"\b(?:test )?count (?:is |stays |remains )?(?:the )?same\b",
-    ),
-    number=r"(?<!\w)\d+",  # a standalone number; the digit of a label such as C1 is not one
-    commit_hash=r"\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b",  # a hex word with a digit, 7 to 40 long
-    commit_count=r"\b(?:one|a single|single|n|\d+)\s+commits?\b",
-    stage_branch=r"\bstage branch\b",
-)  # a Done line that asks for a commit count or a same test count without a number is unverifiable (plan_done_counts.check_done_counts)
-
-
 class CleanupPhrases(NamedTuple):
     """Regexes (case-insensitive) of plan_check_scope.check_cleanup_test: `task` matches a title or Goal that makes a cleanup task; `dead_scan` matches the Test
     line that runs the dead-code scan."""

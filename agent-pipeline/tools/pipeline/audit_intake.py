@@ -247,3 +247,16 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
     return intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
+
+
+def save_audit_reply(stage_dir, task, reply) -> str | None:
+    """Save the auditor's reply as `audits/<report>` when the auditor left that file missing or empty,
+    so a re-audit can read it. -> the path written, else None."""
+    name = audit_report_name(task)
+    if not name or not (reply or "").strip():
+        return None
+    path = work_path(stage_dir, name, create=True)
+    if read_text(path).strip():
+        return None
+    write_text(path, reply)
+    return path
