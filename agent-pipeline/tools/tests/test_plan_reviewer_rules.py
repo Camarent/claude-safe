@@ -43,6 +43,10 @@ class PlanReviewerRules(unittest.TestCase):
         self.assertIn("Check each `UI:` flag against the predicted paths and the title", self.text)
         self.assertIn("touched UI paths need `UI: yes` plus a UI title", self.text)
 
+    def test_done_criteria_negative_case_check(self):
+        self.assertIn("Check each Done criterion's test setup against the other criteria's negative cases", self.text)
+        self.assertIn("(one says no sender means no file, another runs sender-none and expects the file)", self.text)
+
     def test_practice_names_gate_usage_and_ui_check(self):
         with open(PRACTICE, encoding="utf-8") as f:
             practice = f.read()
