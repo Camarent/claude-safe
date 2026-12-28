@@ -62,9 +62,10 @@ def _verdict(a_dir, stage, task):
     return None
 
 
-def _newest_mtime(path):
+def newest_mtime(path, on_error=None):
+    """Newest mtime of PATH and of every entry under it (symlinks counted, not followed). ON_ERROR, when given, gets each OSError of the walk."""
     newest = os.path.getmtime(path)
-    for d, dirs, files in os.walk(path):
+    for d, dirs, files in os.walk(path, onerror=on_error):
         for n in [*dirs, *files]:
             with contextlib.suppress(OSError):
                 newest = max(newest, os.lstat(os.path.join(d, n)).st_mtime)
@@ -75,14 +76,14 @@ def acceptance_dirs(tmp_root, now):
     out = []
     for name in sorted(os.listdir(tmp_root)):
         p = os.path.join(tmp_root, name)
-        if name.startswith(ACCEPTANCE_TMP_PREFIX) and os.path.isdir(p) and not os.path.islink(p) and now - _newest_mtime(p) >= CLEANUP_TMP_MIN_AGE_S:
+        if name.startswith(ACCEPTANCE_TMP_PREFIX) and os.path.isdir(p) and not os.path.islink(p) and now - newest_mtime(p) >= CLEANUP_TMP_MIN_AGE_S:
             out.append(p)
     return out
 
 
 def qrun_tmp_dirs(tmp_root, now):
     """qrun TMPDIRs whose pid is dead and that were last touched CLEANUP_QRUN_TMP_MIN_AGE_S ago or more."""
-    return [p for p in scratch.dead_owner_dirs(tmp_root, QRUN_TMP_PREFIX) if now - _newest_mtime(p) >= CLEANUP_QRUN_TMP_MIN_AGE_S]
+    return [p for p in scratch.dead_owner_dirs(tmp_root, QRUN_TMP_PREFIX) if now - newest_mtime(p) >= CLEANUP_QRUN_TMP_MIN_AGE_S]
 
 
 def _ptest_dirs(a_dir, now):
@@ -93,7 +94,7 @@ def _ptest_dirs(a_dir, now):
         base = os.path.join(work, stage, CLEANUP_SCRATCH_SUB)
         for name in _subdirs(base):
             p = os.path.join(base, name)
-            if name.startswith(CLEANUP_PTEST_PREFIX) and not os.path.islink(p) and now - _newest_mtime(p) >= CLEANUP_PTEST_MIN_AGE_S:
+            if name.startswith(CLEANUP_PTEST_PREFIX) and not os.path.islink(p) and now - newest_mtime(p) >= CLEANUP_PTEST_MIN_AGE_S:
                 out.append(p)
     return out
 

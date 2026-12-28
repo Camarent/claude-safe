@@ -27,6 +27,7 @@ _SUBMODULES = (
     "backlog",
     "backlog_chain",
     "backlog_loop",
+    "backlog_prune",
     "blocked_notice",
     "layout",
     "limits",
