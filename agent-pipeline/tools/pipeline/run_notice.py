@@ -7,6 +7,7 @@ failed) at the end, none inside a loop batch.
 """
 
 import argparse
+import json
 import logging
 import os
 from collections.abc import Callable, Mapping, MutableMapping
@@ -34,11 +35,12 @@ from .configuration import (
     GAPS_FILE,
     LIVE_LOG_FILE,
     PHASES_DIR,
+    RUN_NOTICE_FILE,
     WORK_DIR,
 )
 from .configuration.project import project as project_config
 from .run import Run
-from .util import default_dir
+from .util import default_dir, read_text, write_text
 
 logger = logging.getLogger(__name__)
 
@@ -193,14 +195,53 @@ def _exit_code(value: object) -> int:
     return UNCAUGHT_EXIT
 
 
-def _notify(send: Sender | None, build: Callable[[], str]) -> None:
-    """Build the text and send it through SEND when there is a sender. A failure of either is logged by error class only: the notice never stops the run."""
+def _notify(send: Sender | None, build: Callable[[], str]) -> bool:
+    """Build the text and send it through SEND when there is a sender.
+
+    -> True when it was sent. A failure of either is logged by error class only: the notice never stops the run.
+    """
     if send is None:
-        return
+        return False
     try:
-        send(build())
+        return bool(send(build()))
     except Exception as err:  # noqa: BLE001  # KEEP: the notice must not change the run; any error is logged by its class only
         logger.error("run notice failed: %s", type(err).__name__)
+        return False
+
+
+def _run_state_path(work_dir: str, name: str) -> str:
+    """-> the path of the start-notice state file of the run NAME, in its run folder (the folder of the live log)."""
+    return os.path.join(_folder_of(work_dir, entry.name_of_stage(name)), RUN_NOTICE_FILE)
+
+
+def _already_started(state_path: str) -> bool:
+    """-> True when the run has sent its start earlier: its state file exists.
+
+    A file that cannot be read or parsed also counts as started (nothing is sent); the error is logged by class.
+    """
+    if not os.path.exists(state_path):
+        return False
+    try:
+        json.loads(read_text(state_path))
+    except (OSError, ValueError) as err:  # KEEP: a bad state file must not send a second start or stop the run; logged by class only
+        logger.error("run notice state unreadable: %s", type(err).__name__)
+    return True
+
+
+def _write_started(state_path: str, start: datetime) -> None:
+    """Write the start-notice state file of a run with its start time. A failed write is logged by class only: the run goes on."""
+    try:
+        write_text(state_path, json.dumps({"started": start.isoformat()}))
+    except OSError as err:  # KEEP: the state file must not change the run; an unwritable file is logged by class only
+        logger.error("run notice state write failed: %s", type(err).__name__)
+
+
+def _clear_started(state_path: str) -> None:
+    """Remove the start-notice state file of a run that exited 0, so its next run sends a start again. A failed removal is logged by class only."""
+    try:
+        Path(state_path).unlink(missing_ok=True)
+    except OSError as err:  # KEEP: the state file must not change the run; an undeletable file is logged by class only
+        logger.error("run notice state remove failed: %s", type(err).__name__)
 
 
 def _start_cost(work_dir: str, cost_of: CostOf) -> float:
@@ -261,6 +302,32 @@ def _end_text(work_dir: str, name: str, start: datetime, now: Clock, cost_of: Co
     return run_end_message(end, BACKLOG_TELEGRAM_MAX_CHARS)
 
 
+def _begin_run(
+    environ: MutableMapping[str, str],
+    work_dir: str,
+    name: str,
+    sender: Sender | None,
+    now: Clock,
+) -> tuple[datetime, str | None, bool]:
+    """-> (start time, live log path, start sent) of the first process of the run NAME.
+
+    Sets the ENV_RUN_NOTICE marker in ENVIRON. A batch sends nothing and opens no live log. A run whose state file says it started
+    sends no second start. The state file is written only after a sent start, and only when the run folder exists.
+    """
+    start = now()
+    environ[ENV_RUN_NOTICE] = _marker_text(os.getpid(), start)
+    if environ.get(ENV_BACKLOG_BATCH):
+        return start, None, False
+    log_path = _open_live_log(work_dir, name)
+    state_path = _run_state_path(work_dir, name)
+    if _already_started(state_path):
+        return start, log_path, False
+    sent = _notify(sender, lambda: _start_text(work_dir, name, log_path))
+    if sent and os.path.isdir(_folder_of(work_dir, entry.name_of_stage(name))):
+        _write_started(state_path, start)
+    return start, log_path, sent
+
+
 def driver_run(
     args: list[str],
     environ: MutableMapping[str, str],
@@ -278,12 +345,11 @@ def driver_run(
     name, work_dir = call
     sender = send(work_dir)
     log_path: str | None = None
+    state_path = _run_state_path(work_dir, name)
+    run_folder = _folder_of(work_dir, entry.name_of_stage(name))
+    start_sent = False
     if marker is None:
-        start = now()
-        environ[ENV_RUN_NOTICE] = _marker_text(os.getpid(), start)
-        if not environ.get(ENV_BACKLOG_BATCH):
-            log_path = _open_live_log(work_dir, name)
-            _notify(sender, lambda: _start_text(work_dir, name, log_path))
+        start, log_path, start_sent = _begin_run(environ, work_dir, name, sender, now)
     else:
         start = marker.start
     code = UNCAUGHT_EXIT
@@ -297,8 +363,12 @@ def driver_run(
         code = _exit_code(err.code)
         raise
     finally:
-        if code == EXIT_OK and not environ.get(ENV_BACKLOG_BATCH):
-            _notify(sender, lambda: _end_text(work_dir, name, start, now, cost_of))
+        if not environ.get(ENV_BACKLOG_BATCH):
+            if code == EXIT_OK:
+                _clear_started(state_path)
+                _notify(sender, lambda: _end_text(work_dir, name, start, now, cost_of))
+            elif start_sent and os.path.isdir(run_folder):
+                _write_started(state_path, start)
 
 
 def _plan_call_of(args: list[str]) -> tuple[str, str] | None:
