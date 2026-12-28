@@ -265,9 +265,23 @@ def _adds_first_depends(old, entries) -> bool:
     return not on_disk and any(written_depends(e) for e in entries)
 
 
-def write_tasks(d, entries) -> None:
+OPS_ROW = re.compile(r"^- (?:\[[ xX]\] )?ops-\d+ manual:.*$", re.M)
+
+
+def ops_rows(text) -> list[str]:
+    """-> the manual step rows (`- ops-N manual: ...`) of the Tasks section of TASKS.md TEXT, verbatim and in order. Task entries do not hold them."""
+    at = text.find("## Tasks")
+    if at < 0:
+        return []
+    body = text[at + len("## Tasks") :]
+    nxt = re.search(r"(?m)^## ", body)
+    return OPS_ROW.findall(body[: nxt.start()] if nxt else body)
+
+
+def write_tasks(d, entries, new_ops=()) -> None:
     """Rewrite TASKS.md from ENTRIES. An old-form stage keeps its Graph text and wave tokens and never gains the `Graph: depends` line; a new-form
-    Graph section stays empty (the depends are the graph). The first explicit depends on an old-form plan turns the waves of every task into depends first."""
+    Graph section stays empty (the depends are the graph). The first explicit depends on an old-form plan turns the waves of every task into depends first.
+    The manual step rows of the file are kept after the task bullets, and NEW_OPS rows are added after them."""
     from .graph_legacy import is_new_form  # local: see read_entries
 
     old = read_text(tasks_path(d))
@@ -278,6 +292,7 @@ def write_tasks(d, entries) -> None:
                 e["depends_written"] = list(e["depends"])
     head = old.split("## Tasks")[0].rstrip() + "\n\n"
     body = "".join(bullet(e, new) + "\n" for e in sorted(entries, key=lambda e: int(e["id"][5:])))
+    body += "".join(row + "\n" for row in [*ops_rows(old), *new_ops])
     tail = _sections_after_graph(old)
     graph_body = "" if new else _graph_text(old).strip("\n")
     graph = "\n## Graph\n" + (graph_body + "\n" if graph_body else "")

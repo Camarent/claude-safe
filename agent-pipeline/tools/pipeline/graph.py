@@ -15,6 +15,7 @@ from .configuration import (
     KIND_AUDIT,
     KIND_FIX_PLAN,
     LANDING_STEPS,
+    LEAD_STEP_PREFIX,
     STARTED_EVENTS,
     TASKS_FILE,
     project,
@@ -333,9 +334,13 @@ def _batch_dispatch(a, evs, tasks, flags, n, gone, held) -> dict | None:
     batch = dispatch_batch(a, evs, tasks, flags, n, gone)
     if batch.dispatches:
         return {"action": "dispatch", "dispatches": batch.dispatches}
+    merged = readiness_state(a, evs, tasks, flags, gone).merged
     asks += batch.asks + [
-        {"message": f"manual step {t['id']}: {t['manual']}. Do it, then run `orch.py skip --step {t['id']}` (stage {a.stage}); its dependents wait for it."}
-        for t in open_manual(evs, tasks)
+        {
+            "message": f"{LEAD_STEP_PREFIX} manual step {t['id']}: {t['manual']}. "
+            f"Do it, then run `orch.py skip --step {t['id']}` (stage {a.stage}); its dependents wait for it."
+        }
+        for t in open_manual(evs, tasks, merged)
     ]
     if asks:
         return _asks_action(batch, asks)

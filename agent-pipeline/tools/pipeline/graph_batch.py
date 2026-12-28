@@ -42,10 +42,13 @@ class State:
     merged: set
 
 
-def open_manual(evs, tasks) -> list:
-    """Manual tasks no skip has closed yet."""
+def open_manual(evs, tasks, merged) -> list:
+    """Manual tasks no skip has closed yet whose depends are all merged (merged: the merged ids of the readiness state).
+
+    A row with no depends is open at once.
+    """
     skipped = {e.get("task") for e in evs if e["ev"] == EV_SKIP}
-    return [t for t in tasks if t.get("manual") and t["id"] not in skipped]
+    return [t for t in tasks if t.get("manual") and t["id"] not in skipped and all(d in merged for d in t.get("depends", []))]
 
 
 def _merge_closed(evs, flags, wave) -> bool:

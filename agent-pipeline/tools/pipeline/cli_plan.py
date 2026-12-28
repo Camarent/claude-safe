@@ -18,6 +18,8 @@
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...
                  task-N.md + TASKS.md entry + Graph (tasks with no depends between them must not share paths;
                      --mode repeats, one Mode: line per repo path with an octal mode)
+    cs-plan manual-step --stage S --text TEXT [--depends task-M,ops-K]   add a manual step row (ops-N) to TASKS.md: the lead runs it, then `orch.py skip`;
+        its dependents wait for it
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task is held until they are
         merged)
     cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also
@@ -37,6 +39,7 @@ Every command takes --dir (default .). --stage S = folder .work/S or .work/F/pha
 
 import argparse
 import os
+import re
 import sys
 
 from . import (
@@ -81,6 +84,7 @@ from .plan_covers import check_pairs as check_covers_pairs
 from .plan_phases import PHASE_PREFIX
 from .plan_report import cmd_copy_input
 from .plan_run import run
+from .tasks import parse_tasks
 from .util import default_dir, jprint, read_text, write_text
 
 
@@ -217,10 +221,18 @@ def _notice_open_asks(d) -> None:
         print(OPEN_ASK_NOTICE.format(asks=", ".join(asks)), file=sys.stderr)
 
 
-def _known_deps(a, ents):
-    """--depends as task ids; an unknown one is a PlanError."""
-    deps = [x if x.startswith("task-") else f"task-{x}" for x in pf.csv(a.depends)]
-    known = {e["id"] for e in ents}
+OPS_ID = re.compile(r"^- (?:\[[ xX]\] )?(ops-\d+) manual:", re.M)
+
+
+def _ops_ids(d) -> set:
+    """The ids of the manual step rows of stage D's TASKS.md."""
+    return set(OPS_ID.findall(read_text(pf.tasks_path(d))))
+
+
+def _known_deps(a, ents, d):
+    """--depends as ids: `task-N` (a bare N is task N) or `ops-N` (a manual step); an unknown one is a PlanError."""
+    deps = [x if x.startswith(("task-", "ops-")) else f"task-{x}" for x in pf.csv(a.depends)]
+    known = {e["id"] for e in ents} | _ops_ids(d)
     for dep in deps:
         if dep not in known:
             raise pf.PlanError(f"depends on unknown {dep}")
@@ -244,7 +256,7 @@ def _add_task(a):
         raise pf.PlanError(f"{tid} already started (orch.jsonl has a dispatch or skip for it): pick a free id")
     ents = [e for e in pf.read_entries(d) if e["id"] != tid]
     _check_room(d, ents)
-    deps = _known_deps(a, ents)
+    deps = _known_deps(a, ents, d)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
     e = {"id": tid, "title": a.title, "owner": a.model, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
     plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents})
@@ -252,6 +264,23 @@ def _add_task(a):
     write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
     plan_ui.mark_ui(d, paths, project(a.dir))
+    return 0
+
+
+def cmd_manual_step(a) -> int:
+    """Add a manual step row `- ops-N manual: TEXT - depends: ...` to TASKS.md: a person does it, then `orch.py skip --step ops-N`."""
+    d = pf.stage_dir(a)
+    if not os.path.exists(pf.tasks_path(d)):
+        raise pf.PlanError(f"{pf.tasks_path(d)} missing: run stage-init first")
+    if not a.text.strip() or "\n" in a.text:
+        raise pf.PlanError("manual-step needs --text on one line")
+    nums = [int(x[4:]) for x in _ops_ids(d)]
+    ops_id = f"ops-{max(nums, default=0) + 1}"
+    ents = pf.read_entries(d)
+    deps = _known_deps(a, ents, d)
+    row = f"- {ops_id} manual: {a.text.strip()}" + (f" - depends: {','.join(deps)}" if deps else "")
+    pf.write_tasks(d, ents, [row])
+    print(ops_id)
     return 0
 
 
@@ -281,7 +310,8 @@ def cmd_edit_task(a) -> int:
     e = next((x for x in ents if x["id"] == tid), None)
     had_deps = any(pf.written_depends(x) for x in ents)
     if a.depends:
-        cli_plan_batch.add_depends(ents, e, tid, a.depends)
+        steps = [{"depends": [], **t} for t in parse_tasks(pf.tasks_path(d)) if "manual" in t]
+        cli_plan_batch.add_depends(ents, e, tid, a.depends, steps)
     if e and a.depends == "":  # --depends "" clears the dependencies of the task (TASKS.md and its Depends line)
         e["depends"] = []
         e["depends_written"] = []
@@ -432,6 +462,7 @@ def build() -> argparse.ArgumentParser:
     sub.choices["task"].add_argument("--mode", action="append", default=[], help="path and octal mode, e.g. tools/run.sh 755; one Mode: line per path")
     add("batch", cmd_batch, stage=True, file=True)
     add("edit-task", cmd_edit_task, stage=True, id=True)
+    add("manual-step", cmd_manual_step, stage=True, text=True, depends="")
     add("copy-input", cmd_copy_input, stage=True, src=True, dest=True)
     ep = sub.choices["edit-task"]
     ep.add_argument("--field", action="append", default=[])

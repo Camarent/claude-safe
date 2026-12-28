@@ -51,6 +51,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Research whose evidence can vanish (logs, session folders): its Done allows `not recoverable` with the cause.
 - Scout on Haiku writes nothing; the driver commits the file. Research that writes files is a dev task.
 - An `Inputs:` path nobody produces needs an `ops-N` manual row the task depends on; the driver blocks once up front, listing the open ops steps.
+- A step only the lead or the owner can run (a key, a sign-off, an account action) is a manual step, never a dev task or a phase: `cs-plan manual-step --stage S --text "<what the person does>" [--depends task-N]`. The driver asks the lead for it once its depends are merged; tasks that depend on it wait for its `skip`.
   | Trigger in the task | Plan |
   |---|---|
   | Done/Test needs facts the repo lacks (tool semantics, API behaviour, peer deps, call-site inventory) | first task `Type: research`; code tasks depend on it, name its `Outputs:` |

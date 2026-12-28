@@ -25,7 +25,8 @@ def task_row(line):
         r"\s*[-*]\s*(?:\[[ xX]\]\s*)?(ops-\d+)\b\s*manual:\s*(.*)", line, re.I
     )  # a manual step: a person does it, then `orch.py skip --step ops-N`; the box is optional (old files)
     if m:
-        return {"id": m.group(1), "manual": m.group(2).strip(), "owner_sonnet": False, "review_sonnet": False}
+        text = re.split(r"\s-\s*depends\s*:", m.group(2), maxsplit=1, flags=re.I)[0]  # the ` - depends: ...` tail is read by add_depends, not kept in the text
+        return {"id": m.group(1), "manual": text.strip(), "owner_sonnet": False, "review_sonnet": False}
     b = re.match(r"\s*[-*]\s*(?:\[[ xX]\]\s*)?(task-\d+)\b(.*)", line)  # bullet form (architect.md), '-' or em-dash separators; the box is optional (old files)
     if not b:
         return None
