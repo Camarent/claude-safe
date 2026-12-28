@@ -22,12 +22,14 @@ from pipeline.configuration import (
     BACKLOG_PLAN_SCRIPT,
     BACKLOG_PLAN_SCRIPT_DIR,
     BACKLOG_PLAN_TEXT_SUBS,
+    BACKLOG_PYTHON_WORD,
     BACKLOG_READERS,
     BACKLOG_RUN_OPTS,
     BACKLOG_RUN_SHORT,
     BACKLOG_RUN_SUBS,
     BACKLOG_SCRIPT,
     BACKLOG_SHELL_RUNNERS,
+    BACKLOG_STORE_NAMES,
     BACKLOG_WRAPPER,
     BACKLOG_WRITE_MARKS,
     BACKLOG_WRITE_OPTS,
@@ -305,8 +307,18 @@ def _backlog_words(segs):
                 yield name, seg[m.end() :]
 
 
+def _python_store_call(seg):
+    """-> True when SEG runs python3 with a `-c` text (wrappers removed) that names a BACKLOG_STORE_NAMES name: the text reaches the queue store
+    without a cs-backlog word, so it is judged as one. Unbalanced quotes give False."""
+    try:
+        words = _unwrap_wrappers(shlex.split(seg))
+    except ValueError:
+        return False
+    return bool(words) and os.path.basename(words[0]) == BACKLOG_PYTHON_WORD and "-c" in words and any(name in w for w in words for name in BACKLOG_STORE_NAMES)
+
+
 def backlog_why(segs):
-    """-> deny reason for an agent's cs-backlog call (BACKLOG_WRAPPER or BACKLOG_SCRIPT) whose subcommand is not in BACKLOG_AGENT_SUBCOMMANDS, or for any call of the unattended loop script (BACKLOG_LOOP_SCRIPT); else ''. Every such word counts wherever it stands, except in a reading command (`_backlog_words`). cmd_guard runs it for agent sessions only."""
+    """-> deny reason for an agent's cs-backlog call (BACKLOG_WRAPPER or BACKLOG_SCRIPT) whose subcommand is not in BACKLOG_AGENT_SUBCOMMANDS, for a python3 `-c` text that names the queue store (BACKLOG_STORE_NAMES), or for any call of the unattended loop script (BACKLOG_LOOP_SCRIPT); else ''. Every such word counts wherever it stands, except in a reading command (`_backlog_words`). cmd_guard runs it for agent sessions only."""
     allowed = ", ".join(BACKLOG_AGENT_SUBCOMMANDS)
     found = list(_backlog_words(segs))
     if any(name == BACKLOG_LOOP_SCRIPT for name, _ in found):
@@ -314,6 +326,11 @@ def backlog_why(segs):
             "The backlog.md loop runs only from its timer, never from an agent session. Leave the loop alone and file the entry with `"
             + BACKLOG_WRAPPER
             + " add`."
+        )
+    if any(_python_store_call(seg) for seg in segs):
+        return (
+            "An agent may not run python against the backlog.md queue store (" + ", ".join(BACKLOG_STORE_NAMES) + "). "
+            "File an entry with `" + BACKLOG_WRAPPER + " add ...` and read the open ones with `" + BACKLOG_WRAPPER + " list`."
         )
     for _, rest in found:
         sub = re.split(r"[\s\"'`)]", rest.lstrip(" \t\"'`"), maxsplit=1)[0]  # the word after the name: quotes, backticks and `)` cut off

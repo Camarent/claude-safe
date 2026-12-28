@@ -13,7 +13,7 @@ from typing import Protocol
 from .backlog_batch import batch_name, write_batch, write_feature_batch
 from .backlog_checks import Wake, WakeFacts, plan_run_held, wake_decision, wave_held
 from .backlog_drive import DriveSettings, drive, recorded_session
-from .backlog_file import BacklogError, BacklogStore, Entry, backlog_store, brief_path, parse_line
+from .backlog_file import BacklogError, BacklogStore, Entry, brief_path, parse_line
 from .backlog_finish import FinishResult, close_ids, finish_given_up, finish_landed
 from .backlog_message import (
     BLOCKED,
@@ -109,6 +109,9 @@ class WakeSettings:
     driver_live: Callable[[Path], bool] = no_driver
     self_filed_limit: int = BACKLOG_LOOP_SELF_FILED_LIMIT  # the self-fed count at which only entries from a person start a batch
     prune: Callable[[Path, bool], Sequence[PrunedFolder]] | None = None  # the batch folder prune of REPO (dry_run flag); None deletes nothing
+    store: Callable[[Path], BacklogStore] | None = (
+        None  # the queue store of REPO, handed in by the entry script; None refuses the wake, so no queue file is ever picked here
+    )
 
 
 class RunRefusedError(BacklogError):
@@ -126,24 +129,34 @@ class _Run:
     settings: WakeSettings
 
 
+def _queue_store(repo: Path, settings: WakeSettings) -> BacklogStore:
+    """-> the queue store of REPO from the store factory in SETTINGS. Raises RunRefusedError when the factory is
+    missing: a wake never picks a queue file itself."""
+    if settings.store is None:
+        raise RunRefusedError("no queue store is given to the wake: refused, nothing ran")
+    return settings.store(repo)
+
+
 def wake(repo: Path, ports: LoopPorts, settings: WakeSettings) -> bool:
-    """Run one wake of the loop on the project at REPO. -> True only when this wake ended a batch as synced with no failure reason, so the chain may start the next one. Returns False at once when another loop run holds the loop lock. An exception from a step propagates; the saved batch state stays, and the lock is released."""
+    """Run one wake of the loop on the project at REPO. -> True only when this wake ended a batch as synced with no failure reason, so the chain may start the next one. Returns False at once when another loop run holds the loop lock. An exception from a step propagates; the saved batch state stays, and the lock is released. Raises RunRefusedError before the lock when SETTINGS gives no queue store."""
+    store = _queue_store(repo, settings)
     state = LoopState(repo)
     if not state.take_lock():
         return False
     try:
-        return _wake_locked(_Run(repo, state, backlog_store(repo, {}), ports, settings))  # the loop owns no batch: origin is the project
+        return _wake_locked(_Run(repo, state, store, ports, settings))
     finally:
         state.give_lock()
 
 
 def run_chosen(repo: Path, ids: Sequence[str], ports: LoopPorts, settings: WakeSettings) -> None:
     """Run the open entries IDS of the project at REPO as one batch, now, under the loop lock that a wake takes. The pause flag does not stop it. Raises RunRefusedError before any batch folder, state or model call when the loop lock is held, a batch is open, a plan run or wave holds the checkout, the checkout is dirty or off the release branch, gh is not logged in, or an id is unknown, blocked or given twice. An exception from a step propagates as in wake; the saved batch state stays, and the lock is released."""
+    store = _queue_store(repo, settings)
     state = LoopState(repo)
     if not state.take_lock():
         raise RunRefusedError("the loop lock is held: another batch runs; run again when it has finished")
     try:
-        _run_chosen_locked(_Run(repo, state, backlog_store(repo, {}), ports, settings), ids)
+        _run_chosen_locked(_Run(repo, state, store, ports, settings), ids)
     finally:
         state.give_lock()
 

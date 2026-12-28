@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the s
 from pipeline import backlog_timer, claude, driver_reexec
 from pipeline import session as session_mod
 from pipeline.backlog_checks import wave_held
-from pipeline.backlog_file import BacklogError
+from pipeline.backlog_file import BacklogError, backlog_store
 from pipeline.backlog_gh import gh_login_refusal
 from pipeline.backlog_git import BacklogGit
 from pipeline.backlog_ports import LoopPorts
@@ -120,6 +120,7 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         driver_live=wave_held,
         self_filed_limit=loop_cfg.get(BACKLOG_LOOP_SELF_FILED_LIMIT_KEY, BACKLOG_LOOP_SELF_FILED_LIMIT),
         prune=lambda folder_repo, dry_run: _prune_folders(folder_repo, folder_days, dry_run),
+        store=lambda folder: backlog_store(folder, {}),  # the loop owns no batch: origin is the project
     )
     return ports, settings
 

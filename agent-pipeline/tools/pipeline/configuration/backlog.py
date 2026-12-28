@@ -89,6 +89,8 @@ BACKLOG_PLAN_SCRIPT = "plan.py"  # the tool file of cs-plan
 BACKLOG_PLAN_SCRIPT_DIR = "tools"  # the folder name a plan script must sit in for cmd_guard to read its call as cs-plan
 BACKLOG_PLAN_PYTHON = "python3"  # the interpreter word of a direct plan script call (`python3 -I .../tools/plan.py SUB`)
 BACKLOG_PLAN_PYTHON_ISOLATED = "-I"  # the isolated-mode flag word of a direct plan script call (`python3 -I .../tools/plan.py SUB`)
+BACKLOG_PYTHON_WORD = "python3"  # the interpreter word of a `python3 -c TEXT` call that the queue store names are read in (cmd_guard_rules._python_store_call)
+BACKLOG_STORE_NAMES = ("backlog_store", "BacklogStore")  # the queue store factory and class: an agent's python -c text may not name them
 BACKLOG_PLAN_TEXT_SUBS = (
     "stage-init",
     "plan-init",
