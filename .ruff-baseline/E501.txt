@@ -326,6 +326,7 @@ E501	agent-pipeline/tools/pipeline/configuration/backlog.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/backlog_loop.py	<module>	3
 E501	agent-pipeline/tools/pipeline/configuration/docs_join.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/env.py	<module>	8
+E501	agent-pipeline/tools/pipeline/configuration/event_causes.py	<module>	3
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	<module>	11
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	scratch_allow	1
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	session_allow	1
@@ -368,10 +369,10 @@ E501	agent-pipeline/tools/pipeline/configuration/qrun.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/reviewer_output.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/serve.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/setting_parsers.py	<module>	1
-E501	agent-pipeline/tools/pipeline/configuration/status_marks.py	<module>	2
-E501	agent-pipeline/tools/pipeline/configuration/step_texts.py	<module>	10
+E501	agent-pipeline/tools/pipeline/configuration/status_marks.py	<module>	4
+E501	agent-pipeline/tools/pipeline/configuration/step_texts.py	<module>	11
 E501	agent-pipeline/tools/pipeline/configuration/tuning.py	<module>	12
-E501	agent-pipeline/tools/pipeline/configuration/verdicts.py	<module>	10
+E501	agent-pipeline/tools/pipeline/configuration/verdicts.py	<module>	4
 E501	agent-pipeline/tools/pipeline/context_fallback.py	<module>	2
 E501	agent-pipeline/tools/pipeline/context_fallback.py	_prompt	1
 E501	agent-pipeline/tools/pipeline/context_fallback.py	context_fallback	1

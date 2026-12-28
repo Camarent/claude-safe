@@ -1,0 +1,11 @@
+"""Model names of `claude --model` and the agent files, and the auditor model tables: the first-pass model of an escalating auditor
+and the escalation rerun (verdicts.py re-exports them)."""
+
+MODEL_HAIKU, MODEL_SONNET, MODEL_OPUS = "haiku", "sonnet", "opus"  # model names of `claude --model` and the agent files
+AUDITOR_ESCALATE = ("sec-auditor", "arch-auditor")  # auditors that start on a cheaper model and may answer ESCALATE (unfinished areas) to get one Opus rerun
+AUDITOR_START_MODEL = {
+    "sec-auditor": MODEL_SONNET,
+    "arch-auditor": MODEL_SONNET,
+}  # first-pass model of an escalating auditor (owner 2026-11-08: sec was Opus); effort high still means Opus
+AUDITOR_ESCALATE_MODEL = MODEL_OPUS  # model of the rerun after an auditor ESCALATE
+AUDIT_ESCALATE_SUFFIX = "-opus"  # step id suffix of that rerun (audit-sec-opus); its report overwrites the first pass report

@@ -1,5 +1,48 @@
-"""Verdict words, role names, the role table (allowed verdicts) and the auditor names."""
+"""Verdict words, verdict word tables, role names, the role table (allowed verdicts) and the auditor names. The other configuration names
+that used to live here (event causes and kinds, reason codes, model names, auditor model tables, step texts, marks) are re-exported below."""
 
+from .event_causes import (
+    CAUSE_DOCFIX,
+    CAUSE_E1A,
+    CAUSE_E1B,
+    CAUSE_E1C,
+    CAUSE_E1D,
+    CAUSE_EMPTY_DIFF,
+    CAUSE_ENV_REPAIR_GATES,
+    CAUSE_ENV_REPAIR_TEST,
+    CAUSE_ESCALATION_GATE,
+    CAUSE_JOB_CHECK,
+    CAUSE_OTHER,
+    CAUSE_PREFLIGHT,
+    CAUSE_PREREVIEW,
+    CAUSE_QUALITY_RUN,
+    CAUSE_RELATED_TESTS,
+    CAUSE_RESEARCH_APPLY,
+    CAUSE_ROUTE,
+    CAUSE_SCOPE,
+    CAUSE_TASK_GATES,
+    CAUSE_TEST_RUN,
+    CAUSE_VERIFY,
+    CODE_CHECK_ERROR,
+    CODE_KILLED,
+    CODE_NO_REPORT,
+    CODE_NO_VERDICT,
+    CODE_OTHER,
+    CODE_STUB,
+    EVENT_ANSWERS_KEY,
+    EVENT_CAUSE_KEY,
+    EVENT_CAUSES,
+    EVENT_EXTRA_ROUND_KEY,
+    EVENT_KIND_KEY,
+    EVENT_KINDS,
+    EVENT_KNOWN_KEY,
+    EVENT_REASON_CODE_KEY,
+    EVENT_REASON_CODES,
+    KIND_AUDIT,
+    KIND_FIX_PLAN,
+    KIND_MERGE,
+    KIND_OTHER,
+)
 from .merge_steps import (
     BATCH_KEY_PREFIX,
     CLOSE_ID_PREFIX,
@@ -18,10 +61,20 @@ from .merge_steps import (
     MERGE_STEP_PREFIX,
     WAVE_KEY_PREFIX,
 )
+from .models import (
+    AUDIT_ESCALATE_SUFFIX,
+    AUDITOR_ESCALATE,
+    AUDITOR_ESCALATE_MODEL,
+    AUDITOR_START_MODEL,
+    MODEL_HAIKU,
+    MODEL_OPUS,
+    MODEL_SONNET,
+)
 from .status_marks import (
     ANSWER_DROP,
     ANSWER_FIX,
     EVENT_MARKS_KEY,
+    EXACT_FIX_LINE,
     FINDING_AREA_SECURITY,
     FINDING_SKIP_PATTERN,
     FINDINGS_BLOCK_REASON,
@@ -50,8 +103,10 @@ from .status_marks import (
     MARK_SPEC_CONFLICT,
     MARK_TYPES,
     MARK_VERDICT,
+    NEED_MAX,
     NITS_MISSING_KEY,
     NITS_RETRY_KEY,
+    SEVERE_PATTERN,
     SEVERITIES,
     SEVERITY_INHERITED,
     SEVERITY_NIT,
@@ -63,17 +118,20 @@ from .status_marks import (
     STATUS_FENCE,
 )
 from .step_texts import (
+    AUDIT_STEP_PREFIX,
     CHECK_ERROR_REASON,
     DEV_COMMITS_NOTE,
     DOCFIX_WHY,
     E1_LETTER_RE,
     E1_WHY,
+    EMPTY_DIFF_EXEMPT_TYPES,
     EMPTY_DIFF_WHY,
     ENV_REPAIR_WHY,
     ESCALATION_GATE_WHY,
     FEATURE_LOCK,
     KILLED_RC,
     LOCAL_MODEL_DOWN_MARKER,
+    MISSING_HARNESS_PHRASES,
     NO_COMMIT_NOTE,
     NO_DIFF_NOTE,
     NO_REPORT_REASON,
@@ -81,6 +139,8 @@ from .step_texts import (
     NO_VERDICT_REASON,
     NON_AGENT_STEP_PREFIXES,
     NOT_GREEN_SKIP_NOTES,
+    ORIGIN_FIX_PLAN,
+    ORIGIN_HEADER,
     PREFLIGHT_WHY,
     PREREVIEW_WHY,
     QUALITY_RUN_WHY,
@@ -91,6 +151,7 @@ from .step_texts import (
     RETRY_NOTE_FLAG,
     RETRY_NOTE_RULE,
     REVIEW_CHECK_TMP_PREFIX,
+    REVIEW_STEP_PREFIX,
     ROUTE_PREFIX,
     STUB_REASON,
     TASK_GATES_WHY,
@@ -134,8 +195,11 @@ __all__ = [
     "MARK_SPEC_CONFLICT",
     "MARK_TYPES",
     "MARK_VERDICT",
+    "NEED_MAX",
     "NITS_MISSING_KEY",
     "NITS_RETRY_KEY",
+    "EXACT_FIX_LINE",
+    "SEVERE_PATTERN",
     "SEVERITIES",
     "SEVERITY_INHERITED",
     "SEVERITY_NIT",
@@ -198,6 +262,59 @@ __all__ = [
     "UNREPORTED_RERUN_NOTE",
     "VERIFY_WHY",
     "WIP_SUBJECT",
+    "REVIEW_STEP_PREFIX",
+    "AUDIT_STEP_PREFIX",
+    "EMPTY_DIFF_EXEMPT_TYPES",
+    "MISSING_HARNESS_PHRASES",
+    "ORIGIN_HEADER",
+    "ORIGIN_FIX_PLAN",
+    "CAUSE_DOCFIX",
+    "CAUSE_E1A",
+    "CAUSE_E1B",
+    "CAUSE_E1C",
+    "CAUSE_E1D",
+    "CAUSE_EMPTY_DIFF",
+    "CAUSE_ENV_REPAIR_GATES",
+    "CAUSE_ENV_REPAIR_TEST",
+    "CAUSE_ESCALATION_GATE",
+    "CAUSE_JOB_CHECK",
+    "CAUSE_OTHER",
+    "CAUSE_PREFLIGHT",
+    "CAUSE_PREREVIEW",
+    "CAUSE_QUALITY_RUN",
+    "CAUSE_RELATED_TESTS",
+    "CAUSE_RESEARCH_APPLY",
+    "CAUSE_ROUTE",
+    "CAUSE_SCOPE",
+    "CAUSE_TASK_GATES",
+    "CAUSE_TEST_RUN",
+    "CAUSE_VERIFY",
+    "CODE_CHECK_ERROR",
+    "CODE_KILLED",
+    "CODE_NO_REPORT",
+    "CODE_NO_VERDICT",
+    "CODE_OTHER",
+    "CODE_STUB",
+    "EVENT_ANSWERS_KEY",
+    "EVENT_CAUSE_KEY",
+    "EVENT_CAUSES",
+    "EVENT_EXTRA_ROUND_KEY",
+    "EVENT_KIND_KEY",
+    "EVENT_KINDS",
+    "EVENT_KNOWN_KEY",
+    "EVENT_REASON_CODE_KEY",
+    "EVENT_REASON_CODES",
+    "KIND_AUDIT",
+    "KIND_FIX_PLAN",
+    "KIND_MERGE",
+    "KIND_OTHER",
+    "AUDIT_ESCALATE_SUFFIX",
+    "AUDITOR_ESCALATE",
+    "AUDITOR_ESCALATE_MODEL",
+    "AUDITOR_START_MODEL",
+    "MODEL_HAIKU",
+    "MODEL_OPUS",
+    "MODEL_SONNET",
 ]
 
 # verdict words (first line of a report: `VERDICT: X`)
@@ -208,15 +325,7 @@ CLEAN, FIXES = "CLEAN", "FIXES"  # auditors
 LANDED, MISSING = "LANDED", "MISSING"  # architect checking a fix
 PLAN_ERROR = "PLAN-ERROR"  # reviewer report line `PLAN-ERROR: <what to fix in which task file>`: the task file (a Done-line symbol or path) is wrong, not the dev; the architect fixes it, no dev retry
 SPEC_CONFLICT = "SPEC-CONFLICT"  # reviewer report line `SPEC-CONFLICT: <Done line text and the plan or code path it contradicts>`: the lead amends the task file (ask_main), no dev round, no failed round
-# reviewer report line `EXACT-FIX: <file>:<line> <replacement text>`: a one-line exact fix; a FAIL past the Haiku rework limit with it gets one Sonnet dev round, without it BLOCKED
-EXACT_FIX_LINE = r"^\s*EXACT-FIX:\s*(\S+):(\d+)\s+(\S.*?)\s*$"
 SKIPPED = "SKIPPED"  # script step that did not do its work (local pre-review skipped): never a pass
-MISSING_HARNESS_PHRASES = (  # lowercase whole phrases of a dev ESCALATE reason that name a missing harness or fixture: one Haiku retry, then a plan gap for the lead (triggers.missing_harness_escalate, read by e1.is_missing_harness and steps._after_dev_other); no Sonnet. Only "missing"/"is missing" forms: "no harness changes needed" is not a gap
-    "missing harness",
-    "harness is missing",
-    "missing fixture",
-    "fixture is missing",
-)
 
 # role names
 DEV, REVIEWER, MERGER, TESTER, WEB_TESTER, DOCS_WRITER, OPS, SCRIPT, PUBLISHER, ARCHITECT = (
@@ -236,17 +345,9 @@ FIXER = "fixer"  # fixer agent: one session on a paused driver's open ask, then 
 PLAN_REVIEWER = "plan-reviewer"  # plan review agent (plan_review) and the role its route row names
 FINAL_DOCS = "final-docs"  # role of the final-docs docs-writer step (PROVIDER_ROUTES row)
 FIX_PLAN = "fix-plan"  # step id prefix of a fix-plan architect round, and the role its route row names
-MODEL_HAIKU, MODEL_SONNET, MODEL_OPUS = "haiku", "sonnet", "opus"  # model names of `claude --model` and the agent files
 UX_REVIEWER = "ux-reviewer"
 FRESHNESS_AUDITOR = "freshness-auditor"  # docs freshness audit: one Haiku pass per feature at its finish phase (no escalation)
 AUDITORS = ("sec-auditor", "arch-auditor", UX_REVIEWER, FRESHNESS_AUDITOR)
-AUDITOR_ESCALATE = ("sec-auditor", "arch-auditor")  # auditors that start on a cheaper model and may answer ESCALATE (unfinished areas) to get one Opus rerun
-AUDITOR_START_MODEL = {
-    "sec-auditor": MODEL_SONNET,
-    "arch-auditor": MODEL_SONNET,
-}  # first-pass model of an escalating auditor (owner 2026-11-08: sec was Opus); effort high still means Opus
-AUDITOR_ESCALATE_MODEL = MODEL_OPUS  # model of the rerun after an auditor ESCALATE
-AUDIT_ESCALATE_SUFFIX = "-opus"  # step id suffix of that rerun (audit-sec-opus); its report overwrites the first pass report
 
 ROLES = {  # role -> (allowed verdicts, safe verdict when the report is unclear)
     DEV: ((DONE, ESCALATE, BLOCKED), BLOCKED),
@@ -272,85 +373,10 @@ RERUN_FROM = {  # role -> the history() rule of its automatic re-run (cli_wave.r
     REVIEWER: {"from": "review"},
     SCRIPT: {"from": "script"},
 }
-SEVERE_PATTERN = r"\b(FAIL|blocker|should-fix|should fix|critical|high|medium|must|wrong|risky)\b"  # severity words of the auditor ranks (agents/sec-auditor.md) plus the FAIL marks; audit_phases compiles it (re.I)
 
 # verdicts that count as a finished step in `wave.py status`
 STEP_OK = (PASS, DONE, CLEAN, PASS_WITH_MANUAL)
 
-
-REVIEW_STEP_PREFIX = "review"  # step-name prefix of a reviewer step
-
-EMPTY_DIFF_EXEMPT_TYPES = ("report", "research")  # task Types the empty-diff check does not apply to (their deliverable is not a repo diff)
-
-# event cause fields: a dispatch or report event carries them (event_cause.py reads them, the old why and reason text is the fallback)
-EVENT_CAUSE_KEY = "cause"  # dispatch event field: the cause (one of EVENT_CAUSES)
-EVENT_EXTRA_ROUND_KEY = "extra_round"  # dispatch event field: a bool, the dispatch is an extra review round
-EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (one of EVENT_REASON_CODES)
-# step kind fields: a dispatch event carries `kind` (one of EVENT_KINDS); the kind of a step reads it first, the step id prefix is the fallback (steps_fields.step_kind)
-EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
-EVENT_KNOWN_KEY = "known"  # dispatch event field: the ids of the task files present when the fix-plan round started; task files outside it are the round's own (a list of task ids)
-EVENT_ANSWERS_KEY = "answers"  # dispatch event field: the report id this dispatch reacts to (a str; a late merge batch carries a list of ids); event_links.py reads it, the position reading is the fallback
-KIND_FIX_PLAN = "fix-plan"  # step kind: a fix-plan architect round
-KIND_AUDIT = "audit"  # step kind: an audit step (AUDIT_STEP_PREFIX)
-KIND_MERGE = "merge"  # step kind: a wave merge step (MERGE_STEP_PREFIX)
-KIND_OTHER = "other"  # step kind: no kind word matched
-EVENT_KINDS = (KIND_FIX_PLAN, KIND_AUDIT, KIND_MERGE, KIND_OTHER)
-AUDIT_STEP_PREFIX = "audit-"  # step id prefix of an audit step (audit-sec-2, audit-arch-opus)
-# task file header: a fix task carries `Origin: fix-plan` (fix_task_ids reads it)
-ORIGIN_HEADER = "Origin"  # task file header name
-ORIGIN_FIX_PLAN = "fix-plan"  # Origin header value of a task a fix plan wrote
-CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D = "e1a", "e1b", "e1c", "e1d"  # E1 escalations, by letter (E1_WHY)
-CAUSE_ROUTE = "route"  # a logged route: the `route:` prefix or an E1 letter in the why
-CAUSE_TEST_RUN = "test_run"  # red test run step
-CAUSE_QUALITY_RUN = "quality_run"  # red quality run step
-CAUSE_TASK_GATES = "task_gates"  # red task gates step
-CAUSE_ENV_REPAIR_TEST = "env_repair_test"  # environment repair before a test run
-CAUSE_ENV_REPAIR_GATES = "env_repair_gates"  # environment repair before task gates
-CAUSE_ESCALATION_GATE = "escalation_gate"  # escalation gate step
-CAUSE_PREFLIGHT = "preflight"  # report preflight step
-CAUSE_PREREVIEW = "prereview"  # local pre-review step
-CAUSE_JOB_CHECK = "job_check"  # job check step
-CAUSE_SCOPE = "scope"  # scope list step
-CAUSE_DOCFIX = "docfix"  # docs-only fix step
-CAUSE_VERIFY = "verify"  # blocked dev checks step
-CAUSE_RESEARCH_APPLY = "research_apply"  # research apply step
-CAUSE_EMPTY_DIFF = "empty_diff"  # review check: empty job diff (review_checks --check empty)
-CAUSE_RELATED_TESTS = "related_tests"  # review check: red related tests (review_checks --check tests)
-CAUSE_OTHER = "other"  # no cause word matched
-EVENT_CAUSES = (
-    CAUSE_E1A,
-    CAUSE_E1B,
-    CAUSE_E1C,
-    CAUSE_E1D,
-    CAUSE_ROUTE,
-    CAUSE_TEST_RUN,
-    CAUSE_QUALITY_RUN,
-    CAUSE_TASK_GATES,
-    CAUSE_ENV_REPAIR_TEST,
-    CAUSE_ENV_REPAIR_GATES,
-    CAUSE_ESCALATION_GATE,
-    CAUSE_PREFLIGHT,
-    CAUSE_PREREVIEW,
-    CAUSE_JOB_CHECK,
-    CAUSE_SCOPE,
-    CAUSE_DOCFIX,
-    CAUSE_VERIFY,
-    CAUSE_RESEARCH_APPLY,
-    CAUSE_EMPTY_DIFF,
-    CAUSE_RELATED_TESTS,
-    CAUSE_OTHER,
-)
-CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER = (
-    "no_verdict",
-    "no_report",
-    "stub",
-    "check_error",
-    "killed",
-    "other",
-)  # reason codes of a report event: the unclear reasons of the auto retry, a killed run, and other
-EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER)
-
-NEED_MAX = 200  # the longest merger NEED text kept (verdicts merger reason, report_marks text mark)
 # verdict strictness: a higher rank is stricter; a block can only raise the rank of a report's verdict
 VERDICT_STRICTNESS = {
     PASS: 0,

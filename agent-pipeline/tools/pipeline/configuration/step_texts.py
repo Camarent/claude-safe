@@ -98,3 +98,15 @@ UNCLEAR_REASONS = (
 )  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
 
 KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
+MISSING_HARNESS_PHRASES = (  # lowercase whole phrases of a dev ESCALATE reason that name a missing harness or fixture: one Haiku retry, then a plan gap for the lead (triggers.missing_harness_escalate, read by e1.is_missing_harness and steps._after_dev_other); no Sonnet. Only "missing"/"is missing" forms: "no harness changes needed" is not a gap
+    "missing harness",
+    "harness is missing",
+    "missing fixture",
+    "fixture is missing",
+)
+REVIEW_STEP_PREFIX = "review"  # step-name prefix of a reviewer step
+AUDIT_STEP_PREFIX = "audit-"  # step id prefix of an audit step (audit-sec-2, audit-arch-opus)
+EMPTY_DIFF_EXEMPT_TYPES = ("report", "research")  # task Types the empty-diff check does not apply to (their deliverable is not a repo diff)
+# task file header: a fix task carries `Origin: fix-plan` (fix_task_ids reads it)
+ORIGIN_HEADER = "Origin"  # task file header name
+ORIGIN_FIX_PLAN = "fix-plan"  # Origin header value of a task a fix plan wrote

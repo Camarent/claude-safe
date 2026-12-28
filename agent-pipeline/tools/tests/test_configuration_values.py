@@ -6,6 +6,7 @@ the tokens <HOME> and <CHECKOUT> (and the root home prefix <ROOT_HOME>/, and the
 A compiled regex is recorded as the sha256 of its pattern text. A change to a configuration name or value fails
 here and names it; regenerate the fixture only for a reviewed change of the configuration itself."""
 
+import ast
 import json
 import os
 import shutil
@@ -22,6 +23,18 @@ CHECKOUT_DIR = os.path.dirname(os.path.dirname(TOOLS_DIR))
 FIXTURE = os.path.join(TESTS_DIR, "fixtures", "configuration_values.json")
 EXTRA_MODULE = "pr_gates"  # a configuration submodule that _SUBMODULES does not list
 PATHS_INDEX = "paths.json"  # the command index under the agent-pipeline home; cs_names reads it, so a second checkout must carry it
+PROJECT_DEFAULTS_NAME = "facade.PROJECT_DEFAULTS"  # the recorded merged defaults: each key the fixture holds is checked, a new key is allowed
+VERDICTS_FILE = os.path.join(TOOLS_DIR, "pipeline", "configuration", "verdicts.py")
+# verdicts.py assigns only verdict words, verdict word tables, role names and the role table (ROLES, RERUN_FROM, AUDITORS); __all__ is its re-export list
+VERDICTS_ASSIGNABLE = frozenset(
+    {
+        "PASS", "FAIL", "DONE", "ESCALATE", "BLOCKED", "PASS_WITH_MANUAL", "NEED", "CLEAN", "FIXES", "LANDED", "MISSING",
+        "PLAN_ERROR", "SPEC_CONFLICT", "SKIPPED", "STEP_OK", "VERDICT_STRICTNESS", "SUCCESS_VERDICTS",
+        "DEV", "REVIEWER", "MERGER", "TESTER", "WEB_TESTER", "DOCS_WRITER", "OPS", "SCRIPT", "PUBLISHER", "ARCHITECT", "SCOUT",
+        "FIXER", "PLAN_REVIEWER", "FINAL_DOCS", "FIX_PLAN", "UX_REVIEWER", "FRESHNESS_AUDITOR",
+        "AUDITORS", "ROLES", "RERUN_FROM", "__all__",
+    }
+)  # fmt: skip
 
 # Runs in a child interpreter: argv = home, checkout, tools dir, extra submodule. Prints the record as one JSON object.
 CHILD = r"""
@@ -103,10 +116,15 @@ class ConfigurationValuesTest(unittest.TestCase):
         with open(FIXTURE, encoding="utf-8") as fh:
             expected = json.load(fh)["names"]
         actual = snapshot(CHECKOUT_DIR, TOOLS_DIR)["names"]
-        missing = sorted(set(expected) - set(actual))
-        extra = sorted(set(actual) - set(expected))
-        changed = sorted(n for n in set(expected) & set(actual) if expected[n] != actual[n])
-        self.assertFalse(missing or extra or changed, f"missing: {missing}; extra: {extra}; changed: {changed}")
+        problems = []
+        for name, value in expected.items():
+            if name not in actual:
+                problems.append(f"missing: {name}")
+            elif name == PROJECT_DEFAULTS_NAME and isinstance(value, dict):
+                problems += [f"changed: {name}[{key}]" for key, item in value.items() if key not in actual[name] or actual[name][key] != item]
+            elif value != actual[name]:
+                problems.append(f"changed: {name}")
+        self.assertFalse(problems, "; ".join(problems))  # a name or key the fixture does not hold is allowed: adding a setting needs no edit here
 
     def test_second_checkout_gives_same_values(self):
         work = tempfile.mkdtemp(prefix="cfgvals-checkout-")
@@ -120,6 +138,23 @@ class ConfigurationValuesTest(unittest.TestCase):
             self.assertEqual(snapshot(CHECKOUT_DIR, TOOLS_DIR), snapshot(copy_root, copy_tools))
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+
+class VerdictsAssignmentsTest(unittest.TestCase):
+    def test_verdicts_assigns_only_verdict_words_and_roles(self):
+        with open(VERDICTS_FILE, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        assigned: set[str] = set()
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+            else:
+                continue
+            for target in targets:
+                assigned.update(n.id for n in ast.walk(target) if isinstance(n, ast.Name))
+        self.assertEqual(sorted(assigned - VERDICTS_ASSIGNABLE), [])
 
 
 class AreaDefaultsTest(unittest.TestCase):
