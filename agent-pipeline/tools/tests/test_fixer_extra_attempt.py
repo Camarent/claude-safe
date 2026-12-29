@@ -57,12 +57,12 @@ class ScriptedFixer:
         self.briefs.append(brief)
         status = self.statuses.pop(0)
         if status == FIX_RUN_FAILED:
-            return None
+            return
         os.makedirs(os.path.join(self.stage, FIXES_DIR), exist_ok=True)
         for ask, report in zip(runnable, reports, strict=True):
             with open(report, "w", encoding="utf-8") as fh:
                 fh.write(_header(ask, status))
-        return None
+        return
 
 
 class ExtraAttemptTest(unittest.TestCase):

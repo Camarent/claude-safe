@@ -262,7 +262,7 @@ def _decision_fixer(decision):
         for ask, path in zip(asks, reports, strict=True):
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(f"ask id: {ask}\nstep: s1\ncause: code\nstatus: fixed\nproof command: pytest\ndecision: {decision}\n\nbody\n")
-        return None
+        return
 
     return run_fixer
 
@@ -332,7 +332,7 @@ class CommitCheckTest(unittest.TestCase):
             for ask, path in zip(asks, reports, strict=True):
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(_fixed_report(ask, files))
-            return None
+            return
 
         return run
 

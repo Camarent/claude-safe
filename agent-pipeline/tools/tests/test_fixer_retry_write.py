@@ -83,7 +83,7 @@ class HookRetryTest(unittest.TestCase):
         def run_fixer(_folder, runnable, reports, brief=""):
             self.fixer_calls += 1
             self._write_fixed_reports(runnable, reports, status, event)
-            return None
+            return
 
         settings = FixerSettings(enabled=True, max_runs=max_runs, retry_step=retry_step)
         err = io.StringIO()

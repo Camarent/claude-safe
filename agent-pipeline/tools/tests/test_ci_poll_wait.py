@@ -80,7 +80,7 @@ class PollPause(unittest.TestCase):
 
         def slow_read():
             clock.now += read_s
-            return None
+            return
 
         self.assertIsNone(pr_wait.poll(slow_read, 1800, clock, what="checks of b"))
         self.assertLess(clock.now, 1800 + read_s + CI_POLL_S)

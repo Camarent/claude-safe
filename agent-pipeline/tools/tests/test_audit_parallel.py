@@ -77,7 +77,7 @@ class RetroDigestTest(unittest.TestCase):
 
             def fake(a, evs, steps, n):
                 seen["ok"] = steps[0]["ok"]
-                return None
+                return
 
             with mock.patch.object(graph_retro, "run_phase", side_effect=fake), mock.patch.object(graph_retro, "is_finish_phase", return_value=False):
                 graph_retro.retro_phases(a, evs, 0)

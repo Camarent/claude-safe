@@ -253,7 +253,7 @@ def _sync_tools(tools, text):
 
     def check(_a):
         write(tools, "driver.py", text)
-        return None
+        return
 
     return check
 
