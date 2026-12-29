@@ -47,7 +47,7 @@ import os
 import re
 import sys
 
-from . import cli_orch_cmds, cli_orch_logs, cli_orch_retry, cli_orch_verdicts, cli_retry, lead_context, retry_note, worktree_base
+from . import cli_orch_cmds, cli_orch_logs, cli_orch_retry, cli_orch_verdicts, cli_retry, lead_context, rebase_fix, retry_note, worktree_base
 from .audit_intake import intake_report
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_logs import chain_text, cmd_triggers, why_from
@@ -392,6 +392,9 @@ def cmd_reset(a) -> None:
         **({"timed_out": True} if timed_out else {}),
     }
     chain = cli_orch_cmds.reset_fix_chain(log, a) if a.cmd == "retry" else []
+    if conflict := getattr(a, "conflict", None):
+        rebase_fix.reset(log, a.step)
+        ev["conflict"] = conflict
     append_event(log, ev)
     last = (read_jsonl(log) or [{}])[-1]
     if (last.get("ev"), last.get("task")) != (a.cmd, a.step):  # a silent miss made the driver report the old BLOCKED again

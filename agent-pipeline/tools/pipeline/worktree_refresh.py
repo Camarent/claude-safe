@@ -220,6 +220,43 @@ def _rebase_state(path) -> bool:
     return False
 
 
+def rebased_onto(path, sha) -> bool:
+    """True when the job worktree `path` is on a branch that holds `sha`, with no rebase left in progress."""
+    if _rebase_state(path) or gitx.try_out(path, "symbolic-ref", "-q", "HEAD") is None:
+        return False
+    return gitx.try_out(path, "merge-base", "--is-ancestor", sha, "HEAD") is not None
+
+
+def lost_commits(path, onto, tip) -> list[str]:
+    """-> the subjects of the job's own commits (`tip` not on `onto`, patch-equal and merge commits aside) that HEAD no longer holds.
+    A rebase keeps author, author date and subject, so a commit is matched on those."""
+
+    def log(*revs):
+        return gitx.out(path, "log", "--no-merges", "--format=%an <%ae> %at%x09%s", *revs).splitlines()
+
+    kept = log(f"{onto}..HEAD")
+    lost = []
+    for commit in log("--cherry-pick", "--right-only", f"{onto}...{tip}"):
+        if commit in kept:
+            kept.remove(commit)
+        else:
+            lost.append(commit.split("\t", 1)[1])
+    return lost
+
+
+def abort_leftover(path) -> None:
+    """Abort a rebase left in progress in the job worktree `path` (a merger that ended mid-rebase)."""
+    if _rebase_state(path):
+        _abort_rebase(path)
+
+
+def abort_leftovers(a_dir, stage, task) -> None:
+    """`abort_leftover` for every job worktree of a live task."""
+    info = worktree_base.live_job(a_dir, stage, task)
+    for path in worktree_base.job_worktrees(info).values() if info else ():
+        abort_leftover(path)
+
+
 def _abort_rebase(path) -> bool:
     """Leave no rebase state in `path`: `--abort` restores the branch; when that fails or times out, `--quit` drops the state alone. -> True when no rebase state is left and HEAD is on a branch (`--quit` keeps a detached HEAD at the partial pick, so base..HEAD would omit the job's commits)."""
     for action in ("--abort", "--quit"):

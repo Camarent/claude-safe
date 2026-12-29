@@ -5,6 +5,7 @@ The rules are pure (graph_ready); this module only reads the event log, the job 
 
 from dataclasses import dataclass, field
 
+from . import rebase_fix
 from .configuration import EV_DISPATCH, EV_SKIP, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TASKS_KEY, SCOUT, STARTED_EVENTS, WEB_TESTER, project
 from .event_links import batch_covered
 from .graph_legacy import batch_ladders
@@ -131,7 +132,7 @@ def _take(batch, a, evs, task, n) -> None:
 def running_task_steps(evs, tasks, in_flight) -> int:
     """How many in-flight steps belong to a task (a merge step does not count against the task cap)."""
     ids = {t["id"] for t in tasks}
-    return sum(1 for e in running_dispatches(evs, in_flight) if e.get("task") in ids)
+    return sum(1 for e in running_dispatches(evs, in_flight) if (rebase_fix.task_of(e.get("task")) or e.get("task")) in ids)
 
 
 def _eligible(tasks) -> set:

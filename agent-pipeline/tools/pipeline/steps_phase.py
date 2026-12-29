@@ -192,6 +192,18 @@ def run_phase(a, evs, steps, n) -> dict | None:
     return None
 
 
+def run_step(a, evs, st, rid) -> dict | None:
+    """One step under the caller's dispatch id RID, in the shape next_step returns. -> dispatch, wait or ask_main dict, or None when satisfied."""
+    r = _phase_step(a, evs, st)
+    if r is None:
+        return None
+    if r[0] == "ask":
+        return {"action": "ask_main", "message": r[1]}
+    if r[0] == "wait":
+        return {"action": "wait", "message": f"{st['id']} ({st['agent']}) still running"}
+    return {"action": "dispatch", **_phase_dispatch(st, rid)}
+
+
 def last_verdict(evs, sid) -> str | None:
     reps = [e for e in history(evs, sid) if e["ev"] == EV_REPORT]
     return reps[-1]["verdict"] if reps else None

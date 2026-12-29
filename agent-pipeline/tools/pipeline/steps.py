@@ -2,7 +2,7 @@
 
 import os
 
-from . import maincheck, steps_review, steps_verify
+from . import maincheck, rebase_fix, steps_review, steps_verify
 from .briefs import testrun_on
 from .classify import STOP, classify_test_run, env_failure
 from .configuration import (
@@ -351,6 +351,8 @@ def _after_plan_fix(a, task, mine, rid, s, last):
 def next_step(a, task, mine, rid) -> dict | None:
     """-> dispatch dict, ask_main dict, or None (task passed) for one task, from its events. Cap: at most MAX_TRIES runs of the dev and of the reviewer
     per task (any model); a fifth one goes to the lead."""
+    if r := rebase_fix.action(a, task["id"], rid):  # a retry's rebase conflict: the merger goes before any step of the task
+        return r
     return capped(a, task, mine, run_gate(a, task, mine, rid, _next_step(a, task, mine, rid)))
 
 

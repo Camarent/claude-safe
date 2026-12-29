@@ -31,7 +31,7 @@ class RetryConflictTest(unittest.TestCase):
         os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
         with open(f"{self.t}/pipeline.json", "w") as f:
-            json.dump({"repo": "main", "branch_work": "dev"}, f)
+            json.dump({"repo": "main", "branch_work": "dev", "merge_fix_tries": 0}, f)
         sh(self.m, "init", "-q", "-b", "dev")
         self.put(self.m, "f", "x")
         with open(f"{self.t}/.work/s/conflict-step.md", "w") as f:

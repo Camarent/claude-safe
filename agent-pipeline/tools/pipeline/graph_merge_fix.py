@@ -251,12 +251,12 @@ def fix_gate(w: MergeWave, rep, merger_ok=True, tag=""):
     }
 
 
-def _fix_rounds(a) -> int:
+def fix_rounds(a) -> int:
     """How many merger rounds a merge FAIL gets before the lead is asked (pipeline.json `merge_fix_tries`)."""
     return int(project(a.dir).get("merge_fix_tries", MERGE_FIX_TRIES))
 
 
-def _round_tag(tag, round_no):
+def round_tag(tag, round_no):
     """Step-id suffix of one merger round: round 1 keeps the plain tag, round 2 adds `-2` (merge-fix-w<N>-2, merge-w<N>-2-2)."""
     return tag if round_no == 1 else f"{tag}-{round_no}"
 
@@ -264,7 +264,7 @@ def _round_tag(tag, round_no):
 def merger_path(w: MergeWave, rep, tag="", round_no=1):
     """A script merge FAILed without a red gate: skip when merged by hand, else one Sonnet merger fix per round (merge_fix_tries rounds), then the script again. The merger's DONE is trusted only when every job branch of the wave is an ancestor of the stage branch (`_all_ancestors`) AND the re-merge ends DONE (it re-runs the gates, a red one goes to fix_gate); otherwise it is a FAIL-like continue (the re-merge runs again)."""
     ids = ",".join(t["id"] for t in w.members)
-    rt = _round_tag(tag, round_no)
+    rt = round_tag(tag, round_no)
     if round_no == 1 and already_merged(
         w.a, w.members
     ):  # merged by hand (wt.py mark-merged or branch content already in the work branch): skip the merger, let the script finish
@@ -276,7 +276,7 @@ def merger_path(w: MergeWave, rep, tag="", round_no=1):
             "action": "ask_main",
             "message": f"merge-{w.key}{rt}: FAIL but no conflict in {rep}, so no merger is dispatched: read it, fix the cause, then `orch.py retry --step merge-{w.key}{rt}`.",
         }
-    if _fix_rounds(w.a) < 1:
+    if fix_rounds(w.a) < 1:
         return {
             "action": "ask_main",
             "message": f"merge-{w.key}{rt}: FAIL, merge_fix_tries is 0 so no merger is dispatched: read {rep}, then `orch.py retry --step merge-{w.key}{rt}`.",
@@ -301,7 +301,7 @@ def merger_path(w: MergeWave, rep, tag="", round_no=1):
 
 def _after_fix_merge(w: MergeWave, tag, round_no=1, ancestors=False):
     """Script merge again after a merger fix. Red tests now -> one fix-gate dev (no second merger, so no loop); conflict or other FAIL -> the next merger round while merge_fix_tries allows, else the lead. ancestors=True (every job branch is in the stage): the DONE of this re-merge writes the ancestor record with this round's tag."""
-    rt = _round_tag(tag, round_no)
+    rt = round_tag(tag, round_no)
     sid = f"merge-{w.key}{rt}-2"
     r = run_phase(w.a, w.evs, [step(sid, "script", None, w.cmd, {DONE, FAIL}, None, "merge by script, after the fix")], w.n)
     if r:
@@ -326,7 +326,7 @@ def _after_fix_merge(w: MergeWave, tag, round_no=1, ancestors=False):
     rep = last_report(w.evs, sid)
     if MERGE_RED_MARK in read_text(rep):  # the merger's fix left the gate red: a fix-gate dev, as for a red first merge
         return fix_gate(w, rep, merger_ok=False, tag=rt)
-    if round_no < _fix_rounds(w.a):  # a round is left: the next merger fixes the FAIL of this re-merge
+    if round_no < fix_rounds(w.a):  # a round is left: the next merger fixes the FAIL of this re-merge
         return merger_path(w, rep, tag, round_no + 1)
     return {
         "action": "ask_main",
