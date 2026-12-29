@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -295,18 +295,25 @@ def _timer_or_prune(args: argparse.Namespace, build: Callable[[Path], tuple[Loop
     return _list_prunes(args.projects, build)
 
 
+@dataclass(frozen=True, slots=True)
+class _ChainContext:
+    """What every project chain of one `run` shares: the projects in order, the tools fingerprint at start, the fingerprint reader and REEXEC."""
+
+    projects: Sequence[str]
+    started: str
+    fingerprint: Callable[[], str]
+    reexec: Callable[..., None] | None
+
+
 def _chain(
     repo: Path,
     ports: LoopPorts,
     settings: WakeSettings,
-    projects: Sequence[str],
     index: int,
-    started: str,
-    fingerprint: Callable[[], str],
-    reexec: Callable[..., None] | None,
+    ctx: _ChainContext,
 ) -> tuple[bool, bool]:
-    """Run the chain of project INDEX of PROJECTS at REPO: one wake after another, each taking the loop lock and giving it back, until a
-    wake does not sync or the tools change. -> (failed, reexeced): failed when a wake raised; reexeced when REEXEC ran with the pending
+    """Run the chain of project INDEX of the projects of CTX at REPO: one wake after another, each taking the loop lock and giving it back,
+    until a wake does not sync or the tools change. -> (failed, reexeced): failed when a wake raised; reexeced when REEXEC ran with the pending
     projects, so the run must end."""
     failed = False
     while True:
@@ -316,11 +323,11 @@ def _chain(
             logger.exception("loop wake of %s failed", repo)
             failed = True
             synced = False
-        changed = fingerprint() != started  # the tools changed: no new batch runs in this process
-        pending = projects[index if synced else index + 1 :]  # an unsynced wake ends the chain of this project
-        if changed and reexec is not None and pending:
+        changed = ctx.fingerprint() != ctx.started  # the tools changed: no new batch runs in this process
+        pending = ctx.projects[index if synced else index + 1 :]  # an unsynced wake ends the chain of this project
+        if changed and ctx.reexec is not None and pending:
             _remind_stuck(repo, ports, settings)
-            reexec(argv=_run_argv(sys.argv[0], pending))
+            ctx.reexec(argv=_run_argv(sys.argv[0], pending))
             return failed, True
         if changed or not synced:
             return failed, False
@@ -341,7 +348,7 @@ def _run_projects(
         print("cs-backlog-loop has no ports to run with: refused", file=sys.stderr)
         return REFUSED_EXIT
     code = 0
-    started = fingerprint()
+    ctx = _ChainContext(projects=projects, started=fingerprint(), fingerprint=fingerprint, reexec=reexec)
     for index, name in enumerate(projects):
         repo = Path(name).resolve()
         try:
@@ -350,7 +357,7 @@ def _run_projects(
             logger.exception("loop wake of %s failed", repo)
             code = FAILED_EXIT
             continue
-        failed, reexeced = _chain(repo, ports, settings, projects, index, started, fingerprint, reexec)
+        failed, reexeced = _chain(repo, ports, settings, index, ctx)
         if failed:
             code = FAILED_EXIT
         if reexeced:
