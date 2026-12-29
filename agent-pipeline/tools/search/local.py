@@ -152,35 +152,35 @@ def daemon_call(argv, kind="find", cwd=None):
     for _ in range(2):
         c = srv_connect() or srv_start()
         if c is None:
-            return None
+            break
         try:
             r = _exchange(c, argv, kind, cwd)
         except TimeoutError:  # the server is stuck: kill it, try once with a fresh one, then give up (caller runs in-process)
             if nav:
-                return None  # a slow language server must not take `find` down with it
+                break  # a slow language server must not take `find` down with it
             srv_kill(c)
             if timed_out:
-                return None
+                break
             timed_out = True
             continue
         except (OSError, ValueError):  # server gone or garbled reply: None makes the caller run in-process
-            return None
+            break
         finally:
             c.close()
         if r is None:  # server closed before a full reply
-            return None
+            break
         if r.get("restart"):  # the server was older than the tool files: it exits, we start a fresh one
             import time
 
             time.sleep(0.5)
             continue
         if r.get("fallback"):
-            return None
+            break
         sys.stdout.write(r["out"])
         sys.stderr.write(r["err"])
         sys.stdout.flush()
         return r["code"]
-    return None
+    return None  # no reply from the server: the caller runs the command in-process
 
 
 def with_root(a):

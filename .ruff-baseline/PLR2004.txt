@@ -41,12 +41,3 @@ PLR2004	agent-pipeline/tools/retro/lead_cost.py	_hours	1
 PLR2004	agent-pipeline/tools/retro/ledger.py	fmt	1
 PLR2004	agent-pipeline/tools/retro/retro_gate_lines.py	_rounds_distribution	1
 PLR2004	agent-pipeline/tools/retro/retro_numbers.py	_cost_shape_signals	1
-PLR2004	agent-pipeline/tools/search/ask_code.py	vocabulary	2
-PLR2004	agent-pipeline/tools/search/ask_index.py	_append_piece	2
-PLR2004	agent-pipeline/tools/search/ask_index.py	_leading_comment_start	1
-PLR2004	agent-pipeline/tools/search/ask_index.py	_scan_files	1
-PLR2004	agent-pipeline/tools/search/leadparts.py	marked_names	2
-PLR2004	agent-pipeline/tools/search/leadparts.py	parse_outline	1
-PLR2004	agent-pipeline/tools/search/leads_docs.py	_code_lines	1
-PLR2004	agent-pipeline/tools/search/leads_docs.py	_json_top	1
-PLR2004	agent-pipeline/tools/search/leads_docs.py	_refs_in	2

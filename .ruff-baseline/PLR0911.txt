@@ -13,4 +13,3 @@ PLR0911	agent-pipeline/tools/pipeline/steps_phase.py	next_webtest	1
 PLR0911	agent-pipeline/tools/pipeline/steps_research.py	next_research	1
 PLR0911	agent-pipeline/tools/pipeline/steps_review.py	after_reviewer	1
 PLR0911	agent-pipeline/tools/pipeline/vibe_cd.py	cd_reason	1
-PLR0911	agent-pipeline/tools/search/local.py	daemon_call	1

@@ -16,4 +16,3 @@ N806	agent-pipeline/tools/pipeline/phases_publish.py	push_master	1
 N806	agent-pipeline/tools/pipeline/phases_test.py	_final_test_step	1
 N806	agent-pipeline/tools/pipeline/phases_test.py	_web_test_step	1
 N806	agent-pipeline/tools/pipeline/plan_run.py	build_prompt	1
-N806	agent-pipeline/tools/search/ask_index.py	vector_ranked	1

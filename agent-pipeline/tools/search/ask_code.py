@@ -19,6 +19,8 @@ import time
 from itertools import zip_longest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration import SEARCH_WORD_MIN_CHARS
+
 from search.ask_index import (
     CHUNK,
     FUNC_KINDS,
@@ -56,14 +58,14 @@ def vocabulary(root, n=100, nfiles=60):
         w
         for (nm,) in con.execute("select name from symbols where kind in ({})".format(",".join("?" * len(FUNC_KINDS))), tuple(FUNC_KINDS))  # noqa: S608  # only ? placeholders are formatted in  # nosec  # only ? placeholders are formatted in
         for w in words(nm)
-        if len(w) > 2 and w not in GENERIC
+        if len(w) >= SEARCH_WORD_MIN_CHARS and w not in GENERIC
     )
     stems = Counter(
         w
         for (p,) in con.execute("select path from files")
         if not any(x in p for x in NOISE)
         for w in words(os.path.splitext(os.path.basename(p))[0])
-        if len(w) > 2
+        if len(w) >= SEARCH_WORD_MIN_CHARS
     )
     con.close()
     return [w for w, _ in names.most_common(n)], [w for w, _ in stems.most_common(nfiles)]
