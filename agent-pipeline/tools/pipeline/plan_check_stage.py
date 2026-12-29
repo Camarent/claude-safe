@@ -5,7 +5,7 @@ Fourth group split out of plan_check beside feature, publish and notes: the stag
 import os
 
 from . import task_text
-from .configuration import REPEAT_GAP_PREFIX, project
+from .configuration import REPEAT_GAP_PREFIX, TASKS_FILE, project
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
 from .plan_allowed import check_session_commands
@@ -269,7 +269,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     ids = {e["id"] for e in ents}
     for t in parsed:
         if t not in ids:
-            probs.append(f"{t}: TASKS.md entry not in plan.py format")
+            probs.append(f"{t}: {TASKS_FILE} entry not in plan.py format")
     gates = protected_gates(workspace(d), project(workspace(d)))
     git = git_state(repo, [p for e in ents for p in task_paths(d, e["id"])])
     produced = stage_produced(d, ents)

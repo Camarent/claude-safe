@@ -8,6 +8,7 @@ from . import gitx
 from .configuration import (
     REGISTRY_WORDS,
     SHARED_MIN,
+    TASKS_FILE,
     TEST_ENV_MAX_BYTES,
     TEST_ENV_MAX_FILES,
     TEST_ENV_WORDS,
@@ -125,5 +126,5 @@ def ux_vars_errors(d, repo) -> list[str]:
     if not missing:
         return []
     return [
-        f"ux-vars: the stage has flag ui and the ```ux block of AUDIT.md has placeholders {', '.join('<' + n + '>' for n in missing)} with no value: add a `UX-VARS: {' '.join(n + '=<value>' for n in missing)}` line to TASKS.md"
+        f"ux-vars: the stage has flag ui and the ```ux block of AUDIT.md has placeholders {', '.join('<' + n + '>' for n in missing)} with no value: add a `UX-VARS: {' '.join(n + '=<value>' for n in missing)}` line to {TASKS_FILE}"
     ]

@@ -3,7 +3,7 @@
 import os
 import re
 
-from .configuration import NEEDS_SEP
+from .configuration import NEEDS_SEP, TASKS_FILE
 from .plan_files import PATH_FILE, paths_in
 from .plan_rules_gates import transitive_deps
 from .task_text import done_block, field_block, lines
@@ -85,11 +85,11 @@ def depends_line_problems(d, ents, all_ents=None, repo=None) -> list[str]:
         if md == tf:
             continue
         if md and not tf:
-            probs.append(f"{e['id']}: TASKS.md depends on {_fmt(md)} but {e['id']}.md has no Depends line")
+            probs.append(f"{e['id']}: {TASKS_FILE} depends on {_fmt(md)} but {e['id']}.md has no Depends line")
         elif tf and not md:
-            probs.append(f"{e['id']}: {e['id']}.md depends on {_fmt(tf)} but TASKS.md has no depends")
+            probs.append(f"{e['id']}: {e['id']}.md depends on {_fmt(tf)} but {TASKS_FILE} has no depends")
         else:
-            probs.append(f"{e['id']}: TASKS.md depends on {_fmt(md)} but {e['id']}.md depends on {_fmt(tf)}")
+            probs.append(f"{e['id']}: {TASKS_FILE} depends on {_fmt(md)} but {e['id']}.md depends on {_fmt(tf)}")
     for e in ents:
         probs += _closure_problems(d, e, universe, repo)
     return probs

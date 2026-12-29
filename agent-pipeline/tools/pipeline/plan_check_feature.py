@@ -45,7 +45,7 @@ def ci_drift_warnings(d) -> list[str]:
 
 def phase_size_problems(phases) -> list[str]:
     """Mechanical plan-size rules over Plan.md: one phase = a stage (error); an estimate < 10 needs a valid `gate:` line (error); adjacent ungated phases whose estimates sum <= 25 (`combine:` warning)."""
-    probs = ["Plan.md has one phase: this should be a stage, use stage-init"] if len(phases) == 1 else []
+    probs = [f"{PLAN_FILE} has one phase: this should be a stage, use stage-init"] if len(phases) == 1 else []
     gated = [bool(GATE_RE.match(p["goal"])) for p in phases]
     for p, g in zip(phases, gated, strict=True):
         if 0 < p["tasks"] < MIN_PHASE and not g:
@@ -106,7 +106,7 @@ def _bump_phase_problems(a, phases):
     if not release_enabled(project(a.dir)):
         return []
     return [
-        f"{p['dir']}: plans a version bump or release, but pipeline.json has release_script: the finish phase bumps (target = the vX.Y.Z in the Plan.md goal) and tags itself; drop this phase"
+        f"{p['dir']}: plans a version bump or release, but pipeline.json has release_script: the finish phase bumps (target = the vX.Y.Z in the {PLAN_FILE} goal) and tags itself; drop this phase"
         for p in phases
         if BUMP_PHASE.search(p["dir"] + " " + p["goal"])
     ]
@@ -195,7 +195,7 @@ def _plan_head_problems(a, phases, fdir):
     """Problems for Plan.md itself: phase sizes, the acceptance checklist."""
     probs = phase_size_problems(phases)
     if not checklist_items(read_text(plan_path(a))):
-        probs.append("Plan.md: `## Acceptance checklist` is missing or empty: one `- cmd:` or `- eyes:` line per checkable end-state item")
+        probs.append(f"{PLAN_FILE}: `## Acceptance checklist` is missing or empty: one `- cmd:` or `- eyes:` line per checkable end-state item")
     checklist = acceptance_problems(read_text(plan_path(a)), repo_dir(a.dir, project(a.dir)), _produced_paths(fdir, phases))
     return probs + checklist + _gate_command_problems(a) + _checklist_gate_problems(a, read_text(plan_path(a)))
 
@@ -204,7 +204,7 @@ def check_feature(a, fdir) -> tuple[int, list[str]]:
     """-> (task count, problems) for Plan.md and every phase folder with a TASKS.md."""
     phases = read_phases(a)
     if not phases and not os.path.exists(os.path.join(fdir, PLAN_FILE)):
-        return 0, [f"{fdir}/Plan.md missing"]
+        return 0, [f"{fdir}/{PLAN_FILE} missing"]
     probs, n = _plan_head_problems(a, phases, fdir), 0
     for i, p in enumerate(phases):
         k, pr = _phase_problems(a, p, os.path.join(fdir, "phases", p["dir"]), phases[:i])
