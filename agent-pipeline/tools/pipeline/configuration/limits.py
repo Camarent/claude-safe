@@ -452,7 +452,6 @@ SCRIPT_OUTPUT_MAX = 3000  # chars of a script step's output kept in its report (
 MAX_PARALLEL_TASKS_KEY = "max_parallel_tasks"  # project setting (pipeline.json) that caps how many tasks run at once
 MAX_PARALLEL_TASKS_DEFAULT = 6  # tasks running at once when the project setting is absent
 LANDING_STEPS = ("local-merge", "master-merged")  # step ids that land the stage branch on master; no wave or task step runs after one of them
-
 STALE_REPORT_NOTE = (
     " First compare the failing report's head (the commit it names, or its timestamp) with the stage branch HEAD now:"
     " when the stage moved on since the report, the report is old, so plan nothing and request a rerun with `{retry}`, then reply DONE, not BLOCKED."

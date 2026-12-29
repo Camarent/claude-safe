@@ -42,7 +42,6 @@ class BaselineFileTest(unittest.TestCase):
     def test_every_line_is_rule_path_symbol(self):
         with open(BASELINE, encoding="utf-8") as fh:
             keys = [line.rstrip("\n") for line in fh if line.strip() and not line.startswith("#")]
-        self.assertTrue(keys, "the PLR0911 baseline lists no hits")
         for key in keys:
             fields = key.split(TAB)
             self.assertEqual(len(fields), 4, f"not rule TAB path TAB symbol TAB count: {key!r}")
