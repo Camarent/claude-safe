@@ -3,10 +3,12 @@ through a temp index, so the real index is never touched; a tree with untracked 
 <git common dir>/gate-runs.jsonl; `find_passed` looks up a green run of the same command on the same tree.
 Nothing here raises on a git or file error: a failure means "no record" (None)."""
 
+import contextlib
 import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import tempfile
 import time
@@ -182,12 +184,28 @@ def needs_shell(cmd) -> bool:
     return re.search(SHELL_SYNTAX_RE, re.sub(SHELL_QUOTE_RE, " ", bare)) is not None
 
 
+def record_argvs(cmd) -> list[list[str]]:
+    """The argvs a green record of gate command CMD may carry: `shell_argv` (what final_check records), and the direct split
+    when no shell changes the reading (a direct `cs-qrun -- <cmd>` run records that argv)."""
+    argvs = [shell_argv(cmd)]
+    if not needs_shell(cmd):
+        with contextlib.suppress(ValueError):  # an unbalanced quote: no direct record exists
+            argvs.append(shlex.split(strip_qrun_prefix(cmd)))
+    return argvs
+
+
 def passed_gates(cwd, cmds, env=None) -> dict[str, dict]:
     """The gate commands of CMDS (shell strings) with a green record on the current tree of CWD under test_env ENV -> {cmd: record}."""
     tree = tree_hash(cwd)
     if tree is None:
         return {}
-    return {c: rec for c in cmds if (rec := find_passed(cwd, shell_argv(c), tree=tree, env=env))}
+    hits = {}
+    for c in cmds:
+        for argv in record_argvs(c):
+            if rec := find_passed(cwd, argv, tree=tree, env=env):
+                hits[c] = rec
+                break
+    return hits
 
 
 def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:

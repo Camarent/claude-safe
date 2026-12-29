@@ -9,7 +9,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
 from pipeline import gate_record, gate_slots, overload_wait, util, worktree, worktree_marks, worktree_merge, worktree_refresh
-from pipeline.configuration import DEV, DONE, EV_REPORT, FAIL, ORCH_LOG, TEST_TIMEOUT_EXIT, WORK_DIR
+from pipeline.configuration import DEV, DONE, EV_REPORT, FAIL, GATE_REUSE_KEY, ORCH_LOG, TEST_TIMEOUT_EXIT, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1, T2 = "task-1", "task-2"  # task ids; asserts use these names, not literals (path-dependent check)
@@ -273,6 +273,15 @@ class MergeWaveTest(unittest.TestCase):
         calls, text = self._merge_then_rerun(lambda: sh("-C", self.m, "commit", "--allow-empty", "-qm", "empty"))
         self.assertEqual(len(calls), 0)
         self.assertIn("skipped, identical passed tree", text)
+
+    def test_gate_reuse_off_reruns_a_passed_gate(self):
+        def reuse_off():
+            self.cfg[GATE_REUSE_KEY] = False
+            self._cfg()
+
+        calls, text = self._merge_then_rerun(reuse_off)
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("skipped, identical passed tree", text)
 
     def _warn_run(self, cmd, ok):
         self._job("task-1", "a")

@@ -47,7 +47,6 @@ from .pr_findings_brief import write_brief
 from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, poll, queued_unstarted
 from .scratch import run_tmpdir
 from .steps_finaltest import record_flake, rerun_cmd, test_files
-from .util import strip_qrun_prefix
 
 
 def checks_timeout(cfg) -> float:
@@ -273,7 +272,7 @@ def _passed_gate(repo, c, tree, env=None):
     if tree is None:
         return None
     try:
-        return gate_record.find_passed(repo, ["sh", "-c", strip_qrun_prefix(c)], tree, env=env)
+        return gate_record.find_passed(repo, gate_record.shell_argv(c), tree, env=env)
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return None
 

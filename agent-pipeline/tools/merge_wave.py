@@ -22,7 +22,6 @@ import argparse
 import json
 import os
 import re
-import shlex
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,6 +43,7 @@ from pipeline.configuration import (
     FAIL,
     GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
+    GATE_REUSE_KEY,
     MERGE_CONFLICT_MARK,
     MERGE_KEY_STEP_PREFIX,
     MERGE_RED_MARK,
@@ -80,20 +80,8 @@ def _drop_merged(a_dir, stage, tasks):
 
 
 def _passed_gates(repo, cmds, env=None):
-    """CMDS whose green run (a qrun record) is on the merged tree of REPO -> {cmd: record}. The base (stage-branch HEAD) is not compared: a squash merge makes a new HEAD, the tree is what was tested. No tree (not a repo): no skip. A command that does not parse has no record."""
-    tree = gate_record.tree_hash(repo)
-    hits: dict[str, dict] = {}
-    if not tree:
-        return hits
-    for c in cmds:
-        try:
-            argv = shlex.split(c)
-        except ValueError:
-            continue
-        rec = gate_record.find_passed(repo, argv, tree=tree, env=env)
-        if rec:
-            hits[c] = rec
-    return hits
+    """CMDS whose green run (a qrun record) is on the merged tree of REPO -> {cmd: record}, keyed as gate_record.passed_gates. The base (stage-branch HEAD) is not compared: a squash merge makes a new HEAD, the tree is what was tested. No tree (not a repo): no skip."""
+    return gate_record.passed_gates(repo, cmds, env)
 
 
 def _log_skipped(a_dir, stage, tasks, skipped, gates):
@@ -166,7 +154,9 @@ def _merge_all(a_dir, stage, tasks, lines):
 def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     """Run the merge gate CMDS not already green on the merged tree. -> (verdict, text) on a red gate, else None."""
     gates = final_check.gate_names(cfg, merge=True)
-    passed = _passed_gates(repo, cmds, cfg.get(TEST_ENV_KEY) or {})  # the merged tree was green on this base: no second run
+    passed = (
+        _passed_gates(repo, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, True) else {}
+    )  # gate_reuse on: the merged tree was green on this base, no second run
     for c, rec in passed.items():
         lines.append(f"gate {gates.get(c, c)}: skipped, {gate_record.skip_note(repo, rec)}")
     _log_skipped(a_dir, stage, tasks, passed, gates)
