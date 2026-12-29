@@ -20,6 +20,6 @@ def explore(repos, request, log=None, post=None, run=None, leads=""):
     agent_files_rules.BOXES.clear()
     agent_files_rules.BOXES.update(live)
     try:
-        return agent_files.agent_files(live, request, log=log, arch=agent_files.arch_map(live), leads=leads, **kw)
+        return agent_files.agent_files(live, request, log=log, ctx=agent_files.FileContext(arch=agent_files.arch_map(live)), leads=leads, **kw)
     finally:
         agent_files_rules.BOXES.clear()

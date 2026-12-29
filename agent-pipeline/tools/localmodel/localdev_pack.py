@@ -11,7 +11,14 @@ import sys
 import time
 from pathlib import Path
 
-from pipeline.configuration import LOCAL_GOAL_CHARS, LOCAL_GOAL_SHORT_CHARS, LOCAL_MAX_TOKENS, WORK_DIR
+from pipeline.configuration import (
+    LOCAL_GOAL_CHARS,
+    LOCAL_GOAL_SHORT_CHARS,
+    LOCAL_MAX_TOKENS,
+    PACK_IDENT_MIN_CHARS,
+    PACK_SENTENCE_MIN_WORDS,
+    WORK_DIR,
+)
 from pipeline.util import first_json_obj, swallowed, text_arg
 
 from localmodel.prompts import JSON_ONLY
@@ -61,7 +68,7 @@ def goal_identifiers(goal):
     for m in re.finditer(r"`([^`\s]+)`|([A-Za-z_$][\w$]*)\(\)?|\b([A-Za-z_$][\w$]*)\b", goal):
         w = m.group(1) or m.group(2) or m.group(3)
         w = (w or "").strip("`()")
-        if len(w) < 4 or not re.fullmatch(r"[A-Za-z_$][\w$]*", w):
+        if len(w) < PACK_IDENT_MIN_CHARS or not re.fullmatch(r"[A-Za-z_$][\w$]*", w):
             continue
         if (m.group(1) or m.group(2) or re.search(r"[a-z][A-Z]|_|[A-Z]{2}", w) or re.search(r"\d", w)) and w not in out:
             out.append(w)
@@ -120,7 +127,7 @@ def _pack_queries(strata, goal):
     except (AttributeError, KeyError, TypeError, ValueError):  # no usable queries: the goal's own sentences follow
         queries = []
     if not queries:  # model gave nothing usable: fall back to the goal's own sentences
-        queries = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n", goal) if len(x.split()) >= 6][:8]
+        queries = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n", goal) if len(x.split()) >= PACK_SENTENCE_MIN_WORDS][:8]
     return queries
 
 
@@ -145,8 +152,8 @@ def _merge_windows(hits):
             if c.get("exact"):
                 merged[-1]["exact"] = c["exact"]
             prev = merged[-1]
-            L = prev["text"].splitlines() + c["text"].splitlines()[max(0, prev["end"] - c["start"] + 1) :]
-            prev.update(end=c["end"], text="\n".join(L))
+            lines = prev["text"].splitlines() + c["text"].splitlines()[max(0, prev["end"] - c["start"] + 1) :]
+            prev.update(end=c["end"], text="\n".join(lines))
         else:
             merged.append(dict(c))
     return merged

@@ -15,12 +15,13 @@ import os
 import re
 import sys
 import time
+from dataclasses import dataclass
 from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # imports below must follow this sys.path insert (python3 -I ignores PYTHONPATH)
 sys.path.insert(0, os.path.dirname(HERE))
-from pipeline.configuration import EXPLORE_MAX_TURNS
+from pipeline.configuration import DOC_LINE_MIN_CHARS, EXPLORE_MAX_TURNS
 from pipeline.util import swallowed
 
 from localmodel.agent_files_rules import (
@@ -230,7 +231,7 @@ def describe(path):
                     continue
                 first = first or t
                 body = t.lstrip("/!#*\"' ").strip()
-                if t.startswith(("//!", "///", "#", "/*", "*", '"""', "'''", "<!--")) and len(body) > 3:
+                if t.startswith(("//!", "///", "#", "/*", "*", '"""', "'''", "<!--")) and len(body) > DOC_LINE_MIN_CHARS:
                     return body[:90]
             return first[:90]
     except OSError as ex:
@@ -335,8 +336,24 @@ def _text_of(blocks):
     return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
 
 
-def _final_answer(post, msgs, out, repos, ledger, turn, lost, last, log):
+@dataclass(frozen=True)
+class _TurnState:
+    """The loop state _final_answer needs for the turn it ends: the model hook, the messages, the repos, the ledger, the turn index, the flags and the log."""
+
+    post: Any
+    msgs: list
+    repos: dict
+    ledger: dict
+    turn: int
+    lost: bool
+    last: bool
+    log: list | None
+
+
+def _final_answer(state, out):
     """The loop's last step: parse the json (one stern retry when there is none) and set STATS["ended"]. -> files or None."""
+    post, msgs, repos, ledger = state.post, state.msgs, state.repos, state.ledger
+    turn, lost, last, log = state.turn, state.lost, state.last, state.log
     blocks = out.get("content", [])
     text = _text_of(blocks)
     got = parse_files(text, repos)
@@ -385,9 +402,19 @@ def _log_said(log, turn, blocks):
         log.append(f"turn {turn + 1}: model said: {said[:400]!r}")
 
 
-def agent_files(repos, request, leads="", post=_post, run=run_tool, log=None, arch=None, listing=None, tail=""):
+@dataclass(frozen=True)
+class FileContext:
+    """Optional context blocks of the first message: the architecture map (None: computed from the repos), a file listing per repo, a tail note."""
+
+    arch: str | None = None
+    listing: dict | None = None
+    tail: str = ""
+
+
+def agent_files(repos, request, leads="", post=_post, run=run_tool, log=None, ctx=None):
     """repos: {name: dir}. -> [(repo, path, why, category)] most important first (category code|tests|docs|data, "" for a flat {"files"} answer), or None when the loop failed. LOG, a list, receives one line per turn."""
-    msgs = [{"role": "user", "content": _head(repos, request, leads, arch, listing, tail)}]
+    ctx = FileContext() if ctx is None else ctx
+    msgs = [{"role": "user", "content": _head(repos, request, leads, ctx.arch, ctx.listing, ctx.tail)}]
     ledger: dict = {}
     STATS.clear()
     STATS.update(calls=0, model_secs=0.0, slowest_call=0.0, tool_calls=0, tool_errors=0, tool_secs=0.0, slowest_tool=0.0, turns=0, ended="")
@@ -408,7 +435,7 @@ def agent_files(repos, request, leads="", post=_post, run=run_tool, log=None, ar
             blocks = out.get("content", [])
             calls = [b for b in blocks if b.get("type") == "tool_use"]
             if not calls or last:
-                return _final_answer(post, msgs, out, repos, ledger, turn, lost, last, log)
+                return _final_answer(_TurnState(post, msgs, repos, ledger, turn, lost, last, log), out)
             _log_said(log, turn, blocks)
             msgs.append({"role": "assistant", "content": [b for b in blocks if b.get("type") in ("text", "tool_use")]})
             results, bad = _run_calls(calls, run, repos, ledger, log, turn)
