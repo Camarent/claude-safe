@@ -40,31 +40,26 @@ from .briefs_text import NAV
 from .cli_plan import build as plan_parser
 from .cli_plan_phase import mark_phase_done
 from .configuration import (
-    AUDITS_DIR,
     BACKLOG_MANUAL_BLOCK,
     BLOCKED_FILE,
-    CARRIED_NOT_NEEDED,
-    CARRIED_SECTION,
-    DEVIATION_TAG,
-    DOCS_STALE_TAG,
     ENV_BACKLOG_BATCH,
     ENV_GATE_KIND,
     ENV_NO_CONTEXT,
     EV_DISPATCH,
     EV_REPORT,
     EXIT_BLOCKED,
-    FAIL,
     FEATURE_LOCK,
     GATE_KIND_FULL,
     GATE_TIMEOUT_S,
+    MASTER_BRANCH,
     ORCH_LOG,
     PHASES_DIR,
     PLAN_FILE,
     PLAN_REVIEW_GAPS_FILE,
     PLAN_REVIEW_REPORT_FILE,
-    REPORTS_DIR,
     RETRO_DIR,
     SLOW_SUITE_FILE,
+    TASKS_FILE,
     project,
     repo_dir,
     test_env,
@@ -73,6 +68,7 @@ from .configuration import (
 from .configuration.verdicts import AUDIT_STEP_PREFIX, PLAN_REVIEWER
 from .context_fallback import context_fallback
 from .ctx import Ctx
+from .feature_prompt import carried_sentence, ctx_path, ctx_sentence
 from .plan_dryrun import run_timed
 from .plan_gate_cmd import full_gate_problem
 from .plan_rules_done import manual_tag
@@ -81,39 +77,6 @@ from .run import Run
 from .stagedir import resolve_stage
 from .tasks import parse_flags
 from .util import TOOLS, default_dir, read_jsonl, read_text, script_timeout, swallowed, write_text
-
-
-def ctx_path(a, phase) -> str:
-    return os.path.join(pf.feature_dir(a), "phases", phase["dir"], "plan-context.md")
-
-
-def ctx_sentence(a, phase) -> str:
-    if not os.path.exists(ctx_path(a, phase)):
-        return ""
-    return (
-        f"Read .work/{a.feature}/phases/{phase['dir']}/plan-context.md first: a script-made digest (decisions, what earlier phases merged, likely files); "
-        f"treat "
-        f"it as hints to verify, not as truth. "
-    )
-
-
-def carried_sentence(a, phase) -> str:
-    """For a phase after the first: the rule to read the earlier phases' reports, audits and TASKS.md, and to write the carried-items section. "" for the first
-    phase."""
-    from .phase_context import earlier_rows
-
-    earlier = earlier_rows(pf.feature_dir(a), phase)
-    if not earlier:
-        return ""
-    where = ", ".join(f"{PHASES_DIR}/{r['dir']}/{REPORTS_DIR}" for r in earlier)
-    audits = ", ".join(f"{PHASES_DIR}/{r['dir']}/{AUDITS_DIR}" for r in earlier)
-    return (
-        f"Before you plan, read what the earlier phases left: the {FAIL}, {DEVIATION_TAG} and {DOCS_STALE_TAG} lines of their reports ({where}), their audits "
-        f"({audits}), "
-        f"and their TASKS.md (the context digest, when given above, summarizes them; verify it). Then write a `## {CARRIED_SECTION}` section in this phase's "
-        f"TASKS.md: one bullet per item carried from them, "
-        f"either a task of this phase (`- task-N ...`) or `- {CARRIED_NOT_NEEDED} reason`. plan.py check rejects a later phase TASKS.md without that section. "
-    )
 
 
 def repo_phase(a, phase) -> dict:
@@ -164,18 +127,19 @@ def phase_ctx(a, phase) -> None:
 
 
 def plan_prompt(a, phase) -> str:
-    S = pf.stage_of(a.feature, phase)
+    stage_name = pf.stage_of(a.feature, phase)
     phase = repo_phase(a, phase)
     return (
-        f"Plan ONE phase of the big plan in .work/{a.feature}/Plan.md: phase `{phase['dir']}`, goal: {phase['goal']}. It owns the paths "
-        f"{', '.join(phase['paths']) or '(see Plan.md)'}; "
+        f"Plan ONE phase of the big plan in .work/{a.feature}/{PLAN_FILE}: phase `{phase['dir']}`, goal: {phase['goal']}. It owns the paths "
+        f"{', '.join(phase['paths']) or '(see ' + PLAN_FILE + ')'}; "
         f"done when: `{phase['done_when']}`. {ctx_sentence(a, phase)}Earlier phases are already built and merged into the work branch: read what they left "
         f"(git "
-        f"log, their TASKS.md under .work/{a.feature}/phases/) "
-        f"so this phase builds on it. {carried_sentence(a, phase)}Write the stage with plan.py as `--stage {S}`: `stage-init` (pass only the flags this phase "
+        f"log, their {TASKS_FILE} under .work/{a.feature}/phases/) "
+        f"so this phase builds on it. {carried_sentence(a, phase)}Write the stage with plan.py as `--stage {stage_name}`: "
+        f"`stage-init` (pass only the flags this phase "
         f"needs, such as ui or docs; do not copy the flags line of an earlier phase and never add no-audit, no-push or other no-* flags: the pipeline decides "
         f"audits and the publish tail from the phase order), then one `task` per unit of work, "
-        f"parallel only when paths do not overlap, then `plan.py check --stage {S}` until it prints OK. "
+        f"parallel only when paths do not overlap, then `plan.py check --stage {stage_name}` until it prints OK. "
         f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{plan_syntax.usage_text(plan_parser())}"
         "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason." + NAV
     )
@@ -196,7 +160,7 @@ def plan_phase(a, phase, runner=run_timed) -> list[str]:
             why += "; permission denied: " + " | ".join(res["denials"])
         if res.get("result"):
             why += "; session said: " + res["result"][:200].replace("\n", " ")
-        return [f"{phase['dir']}: the architect wrote no TASKS.md{why}"]
+        return [f"{phase['dir']}: the architect wrote no {TASKS_FILE}{why}"]
     n, found = plan_check_stage.check_stage(folder)
     probs = plan_check.errors_of(found)
     for w in found:
@@ -311,7 +275,11 @@ def _dry_feature(a, ns):
         print(f"   then done_when: {p['done_when']}")
     phases = pf.read_phases(ns)
     if phases and not any(pf.is_finish_dir(x["dir"]) for x in phases):
-        print(entry.banner(f"phase {int(phases[-1]['dir'][:2]) + 1:02d}-finish: the driver adds it: tests, audits, master merge, push, cleanup, feature retro"))
+        print(
+            entry.banner(
+                f"phase {int(phases[-1]['dir'][:2]) + 1:02d}-finish: the driver adds it: tests, audits, {MASTER_BRANCH} merge, push, cleanup, feature retro"
+            )
+        )
     return 0
 
 
@@ -341,8 +309,8 @@ def _pick_phase(a, ns):
     if not phases:
         d = pf.feature_dir(a)
         if not os.path.exists(os.path.join(d, PLAN_FILE)) and not os.path.exists(pf.tasks_path(d)):
-            return None, block(a, f"no plan: run plan.py run first (neither Plan.md nor TASKS.md in .work/{a.feature})")
-        return None, block(a, f"no phases in .work/{a.feature}/Plan.md")
+            return None, block(a, f"no plan: run plan.py run first (neither {PLAN_FILE} nor {TASKS_FILE} in .work/{a.feature})")
+        return None, block(a, f"no phases in .work/{a.feature}/{PLAN_FILE}")
     phase = pf.next_open_phase(phases)
     if phase is not None:
         return phase, None
@@ -370,22 +338,23 @@ def _run_phase(a, phase):
     """Plan (when needed), run and close one phase. -> None when it is done, else the exit code."""
 
     folder = os.path.join(pf.feature_dir(a), "phases", phase["dir"])
-    S = pf.stage_of(a.feature, phase)
+    stage_name = pf.stage_of(a.feature, phase)
     if pf.is_finish_dir(phase["dir"]) and not os.path.exists(pf.tasks_path(folder)):
         os.makedirs(folder, exist_ok=True)
         write_text(
             pf.tasks_path(folder),
-            f"# {S}\n\nThe closing phase: no tasks of its own. It runs the tests, audits, master merge, push, index, cleanup and the feature retro for all "
+            f"# {stage_name}\n\nThe closing phase: no tasks of its own. It runs the tests, audits, "
+            f"{MASTER_BRANCH} merge, push, index, cleanup and the feature retro for all "
             f"phases before it.\n",
         )
     if not os.path.exists(pf.tasks_path(folder)):
-        print(entry.banner(f"planning {S}"))
+        print(entry.banner(f"planning {stage_name}"))
         problems = plan_phase(a, phase)
         if problems:
             return block(a, f"phase {phase['dir']} could not be planned cleanly:\n" + "\n".join(problems[:10]))
     _record_base(a, folder, phase)
-    print(entry.banner(f"running {S}"))
-    rc = cli_wave.cmd_run(Run.of(a).at(stage=S))
+    print(entry.banner(f"running {stage_name}"))
+    rc = cli_wave.cmd_run(Run.of(a).at(stage=stage_name))
     if rc:
         return rc  # 3 limit, 4 asks the lead (also the last phase's master-merge pause)
     manual = manual_tag(phase["done_when"])
@@ -438,7 +407,8 @@ def cmd_feature(a) -> int:
         cli_wave.release_lock(lock)
 
 
-def _feature(a):
+def _ready_to_run(a) -> int | None:
+    """The checks before any phase runs: index preflight, clean tree, green base, work branch. -> EXIT_BLOCKED when one stops, else None."""
     from search.strata import preflight
 
     preflight()
@@ -452,9 +422,15 @@ def _feature(a):
     if msg := ensure_work_branch(a, a.feature):
         print(msg)
         return EXIT_BLOCKED
+    return None
+
+
+def _feature(a):
+    if rc := _ready_to_run(a):
+        return rc
     ns = Run(dir=a.dir, feature=a.feature)
     if not a.dry_run and pf.ensure_finish(ns):
-        print(entry.banner(f"added the closing phase to .work/{a.feature}/Plan.md"))
+        print(entry.banner(f"added the closing phase to .work/{a.feature}/{PLAN_FILE}"))
     if _single_stage(a, ns):
         stage = Run.of(a).at(stage=a.feature)
         print(entry.banner(f"single-stage plan: running {a.feature}"))

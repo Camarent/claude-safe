@@ -10,6 +10,7 @@ from .paths import cs_index
 from .verdicts import MODEL_HAIKU, MODEL_SONNET
 
 # limits
+NOTES_KEY_MIN_CHARS = 2  # a phase name or path key this short or shorter selects no plan-notes line (phase_context._notes_lines)
 MAX_ROUNDS = 2  # failed review rounds before the lead is asked
 MAX_TRIES = 4  # runs of one role (dev, reviewer) per task, any model; a fifth goes to the lead
 REVIEW_EXTRA_ROUNDS = 1  # extra dev rounds after the last failed review round (MAX_ROUNDS), each with the verbatim findings; 0 = the lead is asked at once

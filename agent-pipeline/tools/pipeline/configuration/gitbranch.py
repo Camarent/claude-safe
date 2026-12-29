@@ -10,9 +10,10 @@ from .limits import GIT_QUICK_TIMEOUT_S
 
 GIT_DIR_FIELDS = 2  # `git rev-parse --git-dir --git-common-dir` prints one line each
 
+MASTER_BRANCH = "master"  # the long-lived release branch a stage squash-merges into (the last release-branch candidate)
 DEFAULT_BRANCH_CANDIDATES = (
     "main",
-    "master",
+    MASTER_BRANCH,
 )  # release branch detection order after origin/HEAD and init.defaultBranch; the last one is also the answer outside a git repo
 
 

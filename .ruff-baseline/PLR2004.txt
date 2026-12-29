@@ -4,7 +4,6 @@ PLR2004	agent-pipeline/tools/pipeline/cli_orch.py	_refuse_in_job_worktree	1
 PLR2004	agent-pipeline/tools/pipeline/cli_orch.py	warm_index	1
 PLR2004	agent-pipeline/tools/pipeline/empty_tests.py	_marked	1
 PLR2004	agent-pipeline/tools/pipeline/maincheck.py	_entries	1
-PLR2004	agent-pipeline/tools/pipeline/phase_context.py	_notes_lines	1
 PLR2004	agent-pipeline/tools/pipeline/plan_commands.py	command_findings	1
 PLR2004	agent-pipeline/tools/pipeline/plan_phases.py	_is_phase_dir	1
 PLR2004	agent-pipeline/tools/pipeline/plan_phases.py	parse_phase_rows	1

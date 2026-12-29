@@ -72,33 +72,33 @@ BRIEF_CHECKLIST = (
 
 
 def build_prompt(a, model, goal, extra="") -> str:
-    F = a.feature
+    feature = a.feature
     usage = f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{a.usage}"  # a.usage: set by cli_plan.cmd_run
     small = (
         f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): "
-        f"`{PLAN} stage-init --stage {F}`, then one `{PLAN} task --stage {F}` per task; then "
-        f"`{PLAN} check --stage {F}`."
+        f"`{PLAN} stage-init --stage {feature}`, then one `{PLAN} task --stage {feature}` per task; then "
+        f"`{PLAN} check --stage {feature}`."
     )
     big = (
-        f"BIG route (more than ~25 tasks, or a gate applies): `{PLAN} plan-init --feature {F} --goal ...`, "
-        f"then one `{PLAN} phase --feature {F} --name N --goal G --done-when CMD --depends A,B --paths p1,p2 --tasks N` per phase "
+        f"BIG route (more than ~25 tasks, or a gate applies): `{PLAN} plan-init --feature {feature} --goal ...`, "
+        f"then one `{PLAN} phase --feature {feature} --name N --goal G --done-when CMD --depends A,B --paths p1,p2 --tasks N` per phase "
         "(--tasks = your estimate of its tasks). Size a phase at about 15-25 tasks (cap 30): "
         "order inside it is the task graph, so cut a phase only at an uncertainty gate, an owner step or a real-data run; "
         "a phase under about 10 tasks starts its goal with `gate: <reason>`, and the reason is exactly one of: "
         "uncertainty gate, owner step or real-data run, separate repo, 30-task cap "
         '("a later phase follows" is not a gate). One phase alone is a stage: use the small route. '
-        f"Then `{PLAN} check --feature {F}`."
+        f"Then `{PLAN} check --feature {feature}`."
     )
     return (
-        f"Plan this request. Project dir: {os.path.abspath(a.dir)}; plan folder: .work/{F}. Model: {model}.\n"
+        f"Plan this request. Project dir: {os.path.abspath(a.dir)}; plan folder: .work/{feature}. Model: {model}.\n"
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
         f"Write the plan ONLY through plan.py commands; reply VERDICT: DONE|BLOCKED|ESCALATE "
         f"(ESCALATE with a reason only on Sonnet, when the request touches a contract, data format, schema, migration, "
         f"save/progress format or scheduling logic: Opus then plans it). "
-        f"Before replying ESCALATE write .work/{F}/ESCALATE.md for Opus: why you escalate, "
+        f"Before replying ESCALATE write .work/{feature}/ESCALATE.md for Opus: why you escalate, "
         f"the files and facts you found (path and one line each), the decisions you already made, what is still open. "
         f"Opus will not repeat your exploration. "
-        f"Never hand-write TASKS.md, Plan.md or task-N.md. {VIBE_PATH_RULE}\n"
+        f"Never hand-write {TASKS_FILE}, {PLAN_FILE} or task-N.md. {VIBE_PATH_RULE}\n"
         f"{LIVE_RUN_RULE}\n"
         f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{STATUS_BLOCK_ASK}\nREQUEST:\n{goal}"
     )
