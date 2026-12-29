@@ -304,14 +304,11 @@ def _with_artifacts(verdict, out, cwd, d, stage, task, started, cfg):
     return out + "\n" + GATE_ARTIFACT_LINE.format(folder) if folder else out
 
 
-def _held_gates(cfg, d, stage, task, cmds, cwd, root, env, runner, run_id):
-    """-> the `_run_gates` tuple for CMDS, under the task's gate slots; a command already green on the identical tree is not run again and reads as passed with a note."""
-    n, heavy_n = testrun.slots_of(_brief_text(d, stage, task), cfg)
-    # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
-    with gate_slots.held(n if heavy_n is not None else 0, heavy_n=heavy_n):
-        reused = gate_record.passed_gates(cwd, cmds, test_env(cfg, d)) if cfg.get(GATE_REUSE_KEY, True) else {}
-        fresh = [c for c in cmds if c not in reused]
-        res, cleared, why, flaky, collisions = _run_gates(cfg, fresh, cwd, root, env, runner, stage, run_id)
+def _run_or_reuse(cfg, d, cwd, cmds, gates):
+    """-> the `_run_gates` tuple for CMDS. GATES(fresh commands) runs them;
+    a command already green on the identical tree is not run again and reads as passed with a note."""
+    reused = gate_record.passed_gates(cwd, cmds, test_env(cfg, d)) if cfg.get(GATE_REUSE_KEY, True) else {}
+    res, cleared, why, flaky, collisions = gates([c for c in cmds if c not in reused])
     ran = iter(res)
     res = [(c, 0, 0.0, gate_record.skip_note(cwd, reused[c])) if c in reused else next(ran) for c in cmds]
     return res, cleared, why, flaky, collisions
@@ -331,7 +328,12 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     env = {**os.environ, **test_env(cfg, d)}
     root, watch = repo_dir(d, cfg), cfg.get("gate_watch") or []
     before = gatewatch.snapshot(root, watch)
-    res, cleared, why, flaky, collisions = _held_gates(cfg, d, stage, task, cmds, cwd, root, env, runner, run_id or str(os.getpid()))
+    n, heavy_n = testrun.slots_of(_brief_text(d, stage, task), cfg)
+    # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
+    with gate_slots.held(n if heavy_n is not None else 0, heavy_n=heavy_n):
+        res, cleared, why, flaky, collisions = _run_or_reuse(
+            cfg, d, cwd, cmds, lambda fresh: _run_gates(cfg, fresh, cwd, root, env, runner, stage, run_id or str(os.getpid()))
+        )
     tiers = [] if _base_problem(cfg, root, stage, git or gitx.try_out) else base_tier_lines(cfg, d, stage, root, cmds, env, runner)
     names = final_check.gate_names(cfg)
     slow = final_check.log_gate_cmds(
