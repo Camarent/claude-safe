@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from .configuration import (
     EARLY_PLAN_FAILED,
     EARLY_PLAN_FILE,
+    EARLY_PLAN_PLANNING,
     EARLY_PLAN_RECORD_KEYS,
     EARLY_PLAN_ROW_FIELDS,
     EARLY_PLAN_STATUSES,
@@ -46,6 +47,12 @@ def record_path(d: str) -> str:
 def holds_record(d: str) -> bool:
     """True when stage folder D holds an early plan record, readable or not."""
     return os.path.isfile(record_path(d))
+
+
+def awaits_pid(d: str) -> bool:
+    """True when the record of stage folder D still reads planning with no planner pid: its child has not written a final record yet."""
+    record = read_record(d)
+    return record is not None and record.status == EARLY_PLAN_PLANNING and record.planner_pid == 0
 
 
 def write_record(d: str, state: EarlyPlanState) -> None:

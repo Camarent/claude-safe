@@ -527,6 +527,18 @@ class EarlyPlanTrigger(unittest.TestCase):
         self.run_at_closing()
         self.assertEqual(self.spawned, [])
 
+    def test_a_child_that_finished_before_the_spawn_returns_keeps_its_final_status(self):
+        self.enable()
+
+        def child_finishes_first(argv: list[str], log: str) -> int:
+            early_plan_state.write_record(self.folder, early_plan_state.EarlyPlanState(self.head, "", EARLY_PLAN_PLANNED, 0))
+            return CHILD_PID
+
+        self.run_at_closing(spawn=child_finishes_first)
+        record = early_plan_state.read_record(self.folder)
+        assert record is not None  # mypy narrowing: the child's final record above is on disk
+        self.assertEqual((record.status, record.planner_pid), (EARLY_PLAN_PLANNED, 0))
+
     def test_a_spawn_error_records_failed_and_the_run_goes_on(self):
         self.enable()
 

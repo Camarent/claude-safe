@@ -100,7 +100,8 @@ def _argv(a: Run, nxt: dict, commit: str) -> list[str]:
 
 def _start(a: Run, spawn: Spawner, folder: str, nxt: dict, commit: str) -> None:
     """Write the planning record of NXT, spawn its planner child, then store the child pid in that record. A spawn error writes failed
-    and is logged; the run goes on."""
+    and is logged; the run goes on. The pid is stored only while the record still awaits it: a child that already wrote its final
+    record keeps that record."""
     os.makedirs(folder, exist_ok=True)
     _write(folder, commit, nxt, EARLY_PLAN_PLANNING, 0)
     try:
@@ -109,7 +110,8 @@ def _start(a: Run, spawn: Spawner, folder: str, nxt: dict, commit: str) -> None:
         swallowed("early_plan_trigger.spawn", ex)
         _write(folder, commit, nxt, EARLY_PLAN_FAILED, 0)
         return
-    _write(folder, commit, nxt, EARLY_PLAN_PLANNING, pid)
+    if early_plan_state.awaits_pid(folder):
+        _write(folder, commit, nxt, EARLY_PLAN_PLANNING, pid)
 
 
 def _target(a: Run, phases: list[dict]) -> tuple[dict, str] | None:
