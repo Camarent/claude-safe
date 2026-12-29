@@ -15,7 +15,7 @@ from .pipeline_src import PIPELINE_SRC_DIR
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
 from .provider_literals import names, provider_fallback, provider_routes, providers
-from .setting_parsers import count_setting, non_negative, positive, text
+from .setting_parsers import PAIR_FIELDS, PRICE_ROW_FIELDS, VIBE_PRICE_ROW_FIELDS, count_setting, non_negative, positive, text
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
 TOOL_ENV_PREFIX = "CS_"  # env override = this prefix + the setting name, e.g. CS_LSP_RUN_TIMEOUT_S
@@ -111,7 +111,7 @@ def _vibe_prices(raw: object) -> tuple[tuple[str, float, float, float], ...]:
         raise ValueError(f"not a non-empty list of price rows: {raw!r}")
     rows = []
     for row in raw:
-        if not isinstance(row, list) or len(row) != 4 or not isinstance(row[0], str) or not row[0]:
+        if not isinstance(row, list) or len(row) != VIBE_PRICE_ROW_FIELDS or not isinstance(row[0], str) or not row[0]:
             raise ValueError(f"not a price row [model, input, cached, output]: {row!r}")
         rows.append((row[0], *(non_negative(x) for x in row[1:])))
     return tuple(rows)
@@ -130,7 +130,7 @@ def _prices(raw):
         raise ValueError(f"not a non-empty list of price rows: {raw!r}")
     rows = []
     for row in raw:
-        if not isinstance(row, list) or len(row) != 5 or not isinstance(row[0], str) or not row[0]:
+        if not isinstance(row, list) or len(row) != PRICE_ROW_FIELDS or not isinstance(row[0], str) or not row[0]:
             raise ValueError(f"not a price row [name, input, output, cache_read, cache_write]: {row!r}")
         rows.append((row[0], *(non_negative(x) for x in row[1:])))
     return tuple(rows)
@@ -150,7 +150,7 @@ def _string_pairs(raw):
         raise ValueError(f"not a non-empty list of name pairs: {raw!r}")
     rows = []
     for row in raw:
-        if not isinstance(row, list) or len(row) != 2:
+        if not isinstance(row, list) or len(row) != PAIR_FIELDS:
             raise ValueError(f"not a name pair [from, to]: {row!r}")
         rows.append((text(row[0]), text(row[1])))
     return tuple(rows)

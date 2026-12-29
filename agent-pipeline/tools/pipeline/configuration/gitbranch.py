@@ -8,6 +8,8 @@ from .defaults import PROJECT_DEFAULTS
 from .env import GIT_SAFE_ENV
 from .limits import GIT_QUICK_TIMEOUT_S
 
+GIT_DIR_FIELDS = 2  # `git rev-parse --git-dir --git-common-dir` prints one line each
+
 DEFAULT_BRANCH_CANDIDATES = (
     "main",
     "master",
@@ -84,7 +86,7 @@ def git_dirs(repo):
     key = os.path.abspath(repo)
     if key not in GIT_DIRS_CACHE:
         lines = _git_out(key, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").splitlines()
-        GIT_DIRS_CACHE[key] = (lines[0], lines[1]) if len(lines) == 2 else ("", "")
+        GIT_DIRS_CACHE[key] = (lines[0], lines[1]) if len(lines) == GIT_DIR_FIELDS else ("", "")
     return GIT_DIRS_CACHE[key]
 
 
