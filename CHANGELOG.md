@@ -3,6 +3,25 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.57] - 2026-12-29
+
+### Fixed
+
+- notices, backlog loop, command guard, plan checks and safeshell
+- split configuration, log gate waits, retro lists and faster tests
+- plan the next phase while the current one finishes
+
+### Decision to confirm
+
+- the planner end notice is silent inside a backlog loop batch. This is a default the planner chose; the owner has not confirmed it. To reverse it, remove the `ENV_BACKLOG_BATCH` condition in `planner_run` (`agent-pipeline/tools/pipeline/run_notice.py`)
+
+### Measured
+
+- cause of the two gate stalls: task gates of one batch waiting for the single host-wide heavy gate slot (inferred; the logs do not name the slot holder). Details in `docs/research/l115-slow-batch.md`
+- verdict guesses used: dev DONE heuristic 28, ESCALATE line heuristic 9, final status line 0, zero-count downgrade 0. Proposal, waiting for the owner: require the status block for any verdict without an explicit `VERDICT:` line and drop those four guesses. Details in `docs/research/l120-verdict-guesses.md`
+- full test time on the same machine and job count: 508.9 s before, 402.4 s after. Details in `docs/research/l127-test-times.md`
+- planning time: 53 of 72 measured phases took over 300 seconds from phase start to first dispatch (this can include waiting; 87 phases recorded). Details in `docs/research/early-plan-timing.md`
+
 ## [0.6.56] - 2026-12-29
 
 ### Fixed
