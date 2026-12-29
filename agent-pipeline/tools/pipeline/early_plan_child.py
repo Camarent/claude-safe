@@ -5,6 +5,7 @@ The phase's early plan record (early_plan_state) is set to planned when the plan
 error sets failed. When the record was removed meanwhile (the phase started without it), the child writes no status."""
 
 import argparse
+import copy
 import os
 import time
 from collections.abc import Callable
@@ -35,7 +36,9 @@ def _phase_named(a):
 def _plan_in_tree(a, repo, phase, plan: PlanPhase) -> list[str]:
     """Plan PHASE with the session cwd at the tree of REPO at A.commit; -> the problems list of cli_feature.plan_phase."""
     with early_plan_tree.early_plan_tree(repo, a.commit, workspace=a.dir) as cwd:
-        return plan(argparse.Namespace(**{**vars(a), "dir": cwd}), phase)
+        in_tree = copy.copy(a)
+        in_tree.dir = cwd
+        return plan(in_tree, phase)
 
 
 def _plan_under_lock(a, repo, phase, plan: PlanPhase) -> str:

@@ -15,6 +15,10 @@ All notable changes to this project are listed here. The format follows
 
 - the planner end notice is silent inside a backlog loop batch. This is a default the planner chose; the owner has not confirmed it. To reverse it, remove the `ENV_BACKLOG_BATCH` condition in `planner_run` (`agent-pipeline/tools/pipeline/run_notice.py`)
 
+### Follow-up filed
+
+- L97 and L110 are covered only in part, and a backlog follow-up is filed for the rest. The decision inventory is gone, so no task gate for its cites was built (L97) and its test cannot run (L110). The follow-up asks the owner to confirm both parts as obsolete. A test now fails when a path prefix in `pipeline.json` names no tracked file (L97), and the full suite passes, `test_plan.py` included (L110)
+
 ### Measured
 
 - cause of the two gate stalls: task gates of one batch waiting for the single host-wide heavy gate slot (inferred; the logs do not name the slot holder). Details in `docs/research/l115-slow-batch.md`

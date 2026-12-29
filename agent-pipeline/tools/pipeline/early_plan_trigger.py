@@ -132,6 +132,6 @@ def on_closing(a: Run, c: Ctx, spawn: Spawner) -> None:
     commit = _stage_head(a, cfg)
     if not commit:
         return
-    if cli_wave._admit(a, c)(EARLY_START) is not None:  # a refused start (limit or budget) prints nothing here and counts nothing
+    if cli_wave.admit_start(a, c)(EARLY_START) is not None:  # a refused start (limit or budget) prints nothing here and counts nothing
         return
     _start(a, spawn, folder, nxt, commit)

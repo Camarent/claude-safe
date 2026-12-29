@@ -186,7 +186,7 @@ class AdmitStatusLine(unittest.TestCase):
         batch = {"dispatches": [dispatch]}
         out = io.StringIO()
         with mock.patch.object(cli_wave.progress, "status_line", return_value="BATCH-STATUS"), contextlib.redirect_stdout(out):
-            hit = cli_wave._admit(a, c, batch)(dispatch)
+            hit = cli_wave.admit_start(a, c, batch)(dispatch)
         self.assertTrue((hit or "").startswith("limit:"))
         self.assertIn("BATCH-STATUS", out.getvalue())
 

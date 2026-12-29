@@ -332,7 +332,7 @@ class _LiveEvents:
         self._emit(quiet=False)
 
 
-def _admit(a, c, batch=None):
+def admit_start(a, c, batch=None):
     """-> the `admit` of driver.run_slots: a start that would break a limit is refused with its
     'limit: ...' message (None when it may start). An admitted start counts at once, so a step
     in flight counts against the limits. The batch's status line prints after its last start."""
@@ -391,9 +391,9 @@ def _blocked(a, c, r):
 def run_loop(a, c, on_closing: Callable | None = None) -> int:
     live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this run appends print as they happen
     live.start()
-    batch: dict = {}  # the current dispatch decision, shared by _ask and _admit: one wave per batch, its status line after it
+    batch: dict = {}  # the current dispatch decision, shared by _ask and admit_start: one wave per batch, its status line after it
     try:
-        r = driver.run_slots(c, ask=lambda: _ask(a, c, batch, on_closing), admit=_admit(a, c, batch))
+        r = driver.run_slots(c, ask=lambda: _ask(a, c, batch, on_closing), admit=admit_start(a, c, batch))
     finally:
         live.stop()
         # recount from the logs even when the run raised: a dispatch that ran on another provider does not count (limits.heavy_count)

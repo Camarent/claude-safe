@@ -42,7 +42,6 @@ from pipeline.run import Run
 from pipeline.util import read_jsonl
 
 TASK_1 = "task-1"
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 FIRST_FILE = "f.txt"
 LATER_FILE = "g.txt"
 
@@ -528,10 +527,7 @@ class EarlyPlanTrigger(unittest.TestCase):
 
 
 class EarlyPlanSetting(unittest.TestCase):
-    """The early_plan project setting: this repo turns it on, its default stays off."""
-
-    def test_this_repo_turns_early_planning_on(self):
-        self.assertIs(project(REPO_ROOT).get(EARLY_PLAN_SETTING), True)
+    """The early_plan project setting is off by default; test_early_plan_repo_setting.py pins that this repo turns it on."""
 
     def test_default_stays_off_for_a_workspace_without_pipeline_json(self):
         root = tempfile.mkdtemp(prefix="synthetic-setting-")
