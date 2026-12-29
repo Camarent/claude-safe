@@ -7,15 +7,20 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
 
 import backlog_loop  # needs the sys.path insert above
 from pipeline.backlog_state import BatchState, HistoryRow, LoopState
+from pipeline.blocked_notice import blocked_notice
 from pipeline.configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, EV_SKIP, ORCH_LOG, PLAN_FILE, WORK_DIR
-from pipeline.configuration.backlog_loop import BACKLOG_LOOP_PAUSE_FILE, BACKLOG_PHASE_GIVING_UP, BACKLOG_STUCK_STATE_FILE
+from pipeline.configuration.backlog_loop import (
+    BACKLOG_LOOP_PAUSE_FILE,
+    BACKLOG_PHASE_GIVING_UP,
+    BACKLOG_STUCK_STATE_FILE,
+    RUN_NOTICE_FILE,
+)
 from pipeline.plan_phases import PHASE_HEAD
 from pipeline.stuck_reminder import StuckPorts, remind
 from tests.backlog_test_fakes import FakeGit, FakePorts, _settings
@@ -92,11 +97,14 @@ class StuckReminderTest(unittest.TestCase):
     def test_a_stop_whose_blocked_message_already_went_out_sends_nothing(self):
         self.watched.log({"ev": "report", "task": "task-1"})
         self.watched.block()
+        state_path = self.watched.stage_dir / RUN_NOTICE_FILE
+        state_path.write_text("{}", encoding="utf-8")
+        self.assertTrue(blocked_notice(self._send, str(state_path), str(self.watched.stage_dir)))  # the real blocked message goes out once
+        sent_before = len(self.sent)
         self._remind()
         self.clock.after(LIMIT_HOURS)
-        with patch("pipeline.stuck_reminder._blocked_notified", return_value=True):
-            self._remind()
-        self.assertEqual(self.sent, [])
+        self._remind()
+        self.assertEqual(len(self.sent), sent_before)
 
     def test_a_stop_younger_than_the_limit_sends_nothing(self):
         self.watched.log({"ev": "report", "task": "task-1"})
