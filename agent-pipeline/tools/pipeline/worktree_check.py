@@ -32,13 +32,14 @@ from pipeline.util import command_timeout
 
 
 def run_check(cmd: str, worktree: str) -> tuple[bool, str]:
-    """-> (passed, output tail) of `cmd` run in `worktree` as `sh -c`, the argv the gate record is keyed on (shell_argv).
+    """-> (passed, output tail) of `cmd` run in `worktree` as `sh -c cmd`, the cs-qrun prefix kept so qrun applies its test_env,
+    scratch TMPDIR and exit status. The gate record is keyed on shell_argv(cmd), the same command without the prefix.
     A command that cannot start or runs past command_timeout(GATE_TIMEOUT_S) is a red result; on timeout the whole process group
     is killed, so no part of the chain outlives the check."""
     limit, started = command_timeout(GATE_TIMEOUT_S), time.monotonic()
     try:
         proc = subprocess.Popen(
-            shell_argv(cmd),
+            ["sh", "-c", cmd],
             cwd=worktree,
             env=slow_suite.child_env(),  # this check writes its own row
             stdout=subprocess.PIPE,

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,7 +13,15 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gate_record, worktree_check
-from pipeline.configuration import DONE, FAIL, JOB_CHECK_CMD_KEY, JOB_CHECK_TAIL_LINES, PROJECT_DEFAULTS, VERDICT_PREFIX
+from pipeline.configuration import (
+    DONE,
+    FAIL,
+    JOB_CHECK_CMD_KEY,
+    JOB_CHECK_TAIL_LINES,
+    PROJECT_DEFAULTS,
+    QRUN_PREFIX,
+    VERDICT_PREFIX,
+)
 from tests.support.gate_record import make_repo
 
 
@@ -51,6 +60,13 @@ class RunCheckTest(unittest.TestCase):
         code = "import sys; print('out 1', flush=True); print('err 2', file=sys.stderr, flush=True); print('out 3', flush=True); sys.exit(1)"
         _, tail = worktree_check.run_check(_py(code), self.worktree)
         self.assertEqual(tail.splitlines(), ["out 1", "err 2", "out 3"])
+
+    def test_qrun_prefix_is_kept_in_the_executed_argv(self):
+        # the prefix must reach the shell: qrun applies test_env, its scratch TMPDIR and exit 3 from it
+        cmd = f"{QRUN_PREFIX}{_py('pass')}"
+        with mock.patch.object(worktree_check.subprocess, "Popen", wraps=subprocess.Popen) as popen:
+            worktree_check.run_check(cmd, self.worktree)
+        self.assertEqual(popen.call_args.args[0], ["sh", "-c", cmd])
 
     def test_timeout_is_a_red_result(self):
         with mock.patch.object(worktree_check, "GATE_TIMEOUT_S", 0.5):
