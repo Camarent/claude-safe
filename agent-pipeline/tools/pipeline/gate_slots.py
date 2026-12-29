@@ -55,7 +55,8 @@ def _holder_text(path: str) -> str:
 
 def _try_slot(path: str) -> int | None:
     """-> the open fd holding the flock of slot file `path`, or None when another holder has it. The holder writes its text once it holds the flock."""
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    # O_NOFOLLOW: a slot path that is a symlink (planted in the shared temp dir) raises ELOOP, never truncates its target
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:  # EWOULDBLOCK: another open file description holds this slot
