@@ -7,6 +7,7 @@ import statistics
 
 from pipeline.configuration import (
     MODEL_SONNET,
+    RETRO_ROUNDS_TAIL_FROM,
 )
 
 from retro.retro_waves import CTX_RECALL_MIN, json_lines
@@ -133,7 +134,10 @@ def _count_review_round(rounds, e):
 
 def _rounds_distribution(done):
     """`1: a, 2: b, 3+: c` for the round counts of the tasks that reached a PASS."""
-    return ", ".join(f"{k}: {sum(1 for n in done if n == k)}" for k in (1, 2)) + f", 3+: {sum(1 for n in done if n >= 3)}"
+    return (
+        ", ".join(f"{k}: {sum(1 for n in done if n == k)}" for k in (1, 2))
+        + f", {RETRO_ROUNDS_TAIL_FROM}+: {sum(1 for n in done if n >= RETRO_ROUNDS_TAIL_FROM)}"
+    )
 
 
 def review_round_lines(orch_path):

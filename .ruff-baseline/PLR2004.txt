@@ -3,8 +3,6 @@
 PLR2004	agent-pipeline/tools/pipeline/cli_orch.py	_refuse_in_job_worktree	1
 PLR2004	agent-pipeline/tools/pipeline/cli_orch.py	warm_index	1
 PLR2004	agent-pipeline/tools/pipeline/empty_tests.py	_marked	1
-PLR2004	agent-pipeline/tools/pipeline/extra_tools.py	rows	1
-PLR2004	agent-pipeline/tools/pipeline/lp_share.py	_segment_kind	1
 PLR2004	agent-pipeline/tools/pipeline/maincheck.py	_entries	1
 PLR2004	agent-pipeline/tools/pipeline/phase_context.py	_notes_lines	1
 PLR2004	agent-pipeline/tools/pipeline/plan_commands.py	command_findings	1
@@ -31,7 +29,3 @@ PLR2004	agent-pipeline/tools/pipeline/vibe_confine_rules.py	rewrite_command	1
 PLR2004	agent-pipeline/tools/pipeline/vibe_git.py	_config_alias_write	1
 PLR2004	agent-pipeline/tools/pipeline/vibe_git.py	_git_config_names	1
 PLR2004	agent-pipeline/tools/pipeline/worktree_base.py	nested_repos	1
-PLR2004	agent-pipeline/tools/retro/lead_cost.py	_hours	1
-PLR2004	agent-pipeline/tools/retro/ledger.py	fmt	1
-PLR2004	agent-pipeline/tools/retro/retro_gate_lines.py	_rounds_distribution	1
-PLR2004	agent-pipeline/tools/retro/retro_numbers.py	_cost_shape_signals	1

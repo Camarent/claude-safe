@@ -16,7 +16,7 @@ import re
 import subprocess
 
 from .ci_drift import drift
-from .configuration import LONG_CMD_TIMEOUT_S, project
+from .configuration import EXTRA_TOOLS_STATUS_COLUMN, LONG_CMD_TIMEOUT_S, project
 from .util import read_text, write_text
 
 TABLE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "EXTRA-TOOLS.md")
@@ -28,7 +28,7 @@ def rows(text) -> list[tuple[str, str, str]]:
     out = []
     for line in text.split("## Recommended")[0].splitlines():
         c = [x.strip() for x in line.strip().strip("|").split("|")]
-        if len(c) < 7 or not c[6].startswith("ACCEPT") or not re.fullmatch(r"[\w.:+~\-]+", c[1]):
+        if len(c) <= EXTRA_TOOLS_STATUS_COLUMN or not c[EXTRA_TOOLS_STATUS_COLUMN].startswith("ACCEPT") or not re.fullmatch(r"[\w.:+~\-]+", c[1]):
             continue
         k = "uv" if "uv tool" in c[3] else "cargo" if "cargo install" in c[3] else "npm" if "npm i" in c[3] else "apt" if "apt-get" in c[3] else ""
         if k:
