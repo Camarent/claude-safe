@@ -155,7 +155,7 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     """Run the merge gate CMDS not already green on the merged tree. -> (verdict, text) on a red gate, else None."""
     gates = final_check.gate_names(cfg, merge=True)
     passed = (
-        _passed_gates(repo, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, True) else {}
+        _passed_gates(repo, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg[GATE_REUSE_KEY] else {}
     )  # gate_reuse on: the merged tree was green on this base, no second run
     for c, rec in passed.items():
         lines.append(f"gate {gates.get(c, c)}: skipped, {gate_record.skip_note(repo, rec)}")
