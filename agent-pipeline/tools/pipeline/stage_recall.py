@@ -10,7 +10,7 @@ from search.ctx_config import CTX_DEFAULTS, pick_roots
 from search.lpcall import changed_files, git_text
 
 from . import gitx
-from .configuration import LOCAL_MODEL_DOWN_MARKER, METRICS_LOG
+from .configuration import LOCAL_MODEL_DOWN_MARKER, METRICS_LOG, STAGE_RECALL_DIR_NAMES
 from .plan_files import paths_in
 from .util import swallowed
 
@@ -37,7 +37,8 @@ def pack_paths(files, limit=8) -> list[str]:
     by: defaultdict = defaultdict(list)
     for f in files:
         by[os.path.dirname(f) or "."].append(os.path.basename(f))
-    return [f"- {d}/ ({len(v)}): " + ", ".join(v[:4]) + (f" +{len(v) - 4}" if len(v) > 4 else "") for d, v in sorted(by.items())]
+    shown = STAGE_RECALL_DIR_NAMES
+    return [f"- {d}/ ({len(v)}): " + ", ".join(v[:shown]) + (f" +{len(v) - shown}" if len(v) > shown else "") for d, v in sorted(by.items())]
 
 
 def context_paths(ctx_text) -> list[str]:

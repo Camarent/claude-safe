@@ -29,6 +29,7 @@ RELEASE_DEFAULT_TYPES = {
 RELEASE_LEVELS = ("patch", "minor", "major")  # the bump levels, lowest first
 RELEASE_BREAKING_NOTE = "BREAKING CHANGE"  # a title containing this = major
 RELEASE_DEFAULT_COUNT = 1  # matches a version file must hold when `count` is not given
+CHANGELOG_EMPTY_SECTION_LINES = 2  # a changelog section with no bullet: its heading line and the blank line after it
 RELEASE_WORKFLOW_DIR = ".github/workflows"  # where `extra_workflow` names a file (prepare_checks.release_problems checks it)
 PR_TITLE_LINE_RE = re.compile(r"(?im)^pr-title:\s*(?P<type>[a-z]+)")  # the `pr-title:` line of a stage TASKS.md; group `type` = the commit type
 PR_TITLE_TEXT_RE = re.compile(

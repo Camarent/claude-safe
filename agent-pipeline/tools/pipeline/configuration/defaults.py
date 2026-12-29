@@ -20,6 +20,7 @@ UI_SHOTS_DIR_DEFAULT = "ui-shots"  # folder under the stage work folder when ui_
 # file-name globs of shared styling: a stage that changes one gives the ux-reviewer every screen, not only the changed ones
 UI_SHARED_STYLE_GLOBS = ("*.css", "*.scss", "*.sass", "*.less", "*theme*", "*style*")
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
+EMPTY_TEST_MARKER_MIN_LINE = 2  # first 1-based def line that has a line above it for the marker
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
 TEST_EXT_CLASS = {
     "py": "python",

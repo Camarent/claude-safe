@@ -14,6 +14,7 @@ from .configuration import (
     EMPTY_TEST_KEY,
     EMPTY_TEST_MARKER_DEFAULT,
     EMPTY_TEST_MARKER_KEY,
+    EMPTY_TEST_MARKER_MIN_LINE,
     NO_DIFF_NOTE,
     project,
 )
@@ -181,7 +182,7 @@ def _tests(tree):
 
 def _marked(func, lines, marker):
     """True when the def line or the line above it holds the marker comment."""
-    above = lines[func.lineno - 2] if func.lineno >= 2 else ""
+    above = lines[func.lineno - 2] if func.lineno >= EMPTY_TEST_MARKER_MIN_LINE else ""
     return marker in lines[func.lineno - 1] or marker in above
 
 

@@ -8,6 +8,7 @@ from .configuration import (
     AUDITORS,
     CLEAN,
     FIXES,
+    PHASE_STAGE_PARTS,
     PLAN_FILE,
     REAUDIT_OLDER_HEADING,
     REMIT_MATCH_CHARS,
@@ -35,7 +36,9 @@ def remit_items(items, topics) -> list[str]:
 def plan_rel(stage) -> str:
     """-> the Plan.md path (below the run dir) of a stage; stage `F/phases/NN-x` uses `.work/F/Plan.md`."""
     parts = stage.split("/")
-    return os.path.join(WORK_DIR, parts[0], PLAN_FILE) if len(parts) >= 3 and parts[1] == "phases" else os.path.join(WORK_DIR, stage, PLAN_FILE)
+    if len(parts) >= PHASE_STAGE_PARTS and parts[1] == "phases":
+        return os.path.join(WORK_DIR, parts[0], PLAN_FILE)
+    return os.path.join(WORK_DIR, stage, PLAN_FILE)
 
 
 _SEVERE_RE = re.compile(SEVERE_PATTERN, re.I)

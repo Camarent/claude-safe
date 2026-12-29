@@ -13,6 +13,8 @@ from pathlib import Path
 
 from . import gitx, util, worktree_base, worktree_marks, worktree_merge
 from .configuration import (
+    FIX_PORCELAIN_MIN_LEN,
+    FIX_PORCELAIN_PATH_AT,
     GUARD_LOG_FILE,
     LINK_WRITE_SHOWN,
     MAIN_BASE_FILE,
@@ -45,8 +47,8 @@ def _entries(text):
     while i < len(parts):
         e = parts[i]
         i += 1
-        if len(e) > 3:
-            out.append(e[3:])
+        if len(e) > FIX_PORCELAIN_MIN_LEN:
+            out.append(e[FIX_PORCELAIN_PATH_AT:])
             if e[0] in RENAME_CODES or e[1] in RENAME_CODES:
                 i += 1
     return out
