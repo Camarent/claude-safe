@@ -93,13 +93,18 @@ max-complexity = 15
 max-args = 8
 
 [tool.ruff.lint.per-file-ignores]
-# B011 (assert False) and SIM115 (open without with) in tests: about 100 SIM115 hits from the open().write idiom in test fixtures
-"**/test_*.py" = ["B011", "SIM115"]
-# test fixtures: chmod of fake binaries, tmp paths, dummy tokens, asserts, SQL-looking test strings
-# rules firing in tests: PERF401, RET50x, PLW0603, PLW0108, A001/A002, PLR0912 (cleanup candidates, not source)
-"agent-pipeline/tools/tests/**" = ["S101", "S103", "S104", "S105", "S108", "S608", "PERF401", "RET501", "RET503", "RET504", "PLW0603", "PLW0108", "A001", "A002", "PLR0912"]
+# SIM115 (open without with) in tests: the open().write idiom in test fixtures; about 100 hits, rewriting each is churn
+"**/test_*.py" = ["SIM115"]
+# S101 (assert) in tests: asserts are the test's check
+# S103 (permissive file mode) in tests: chmod of fake binaries that the test must make executable
+# S104 (bind to all interfaces) in tests: the string is test data, no socket is opened on it
+# S105 (hardcoded password string) in tests: dummy tokens that the code under test reads
+# S108 (hardcoded temp path) in tests: fixed tmp paths that the test names and removes itself
+# S608 (SQL built from strings) in tests: SQL-looking test strings, never run against a real database
+"agent-pipeline/tools/tests/**" = ["S101", "S103", "S104", "S105", "S108", "S608"]
 # E402 (import not at top): tools and scripts run under python3 -I, which ignores PYTHONPATH, so each module inserts its sys.path entry before importing its siblings.
 "agent-pipeline/tools/**" = ["E402"]
+# E402 in scripts: the same sys.path inserts before the sibling imports as the tools entry above
 "scripts/**" = ["E402"]
 
 [tool.mypy]
