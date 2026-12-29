@@ -120,6 +120,20 @@ class BuildTest(unittest.TestCase):
         self.assertIn("## User-visible effects\n- new line", body)
         self.assertNotIn("old line", body)
 
+    def test_old_unreleased_heading_below_the_newest_section_does_not_hide_its_lines(self):
+        old = "## [1.0.0]\n\n- shipped line\n\n## [Unreleased]\n\n- old history line\n"
+        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch_release": "main"}))
+        _git(self.a_dir, "init", "-q", "-b", "main")
+        _write(os.path.join(self.a_dir, "CHANGELOG.md"), f"# Changelog\n\n{old}")
+        _git(self.a_dir, "add", "-A")
+        _git(self.a_dir, "commit", "-q", "-m", "base")
+        _git(self.a_dir, "checkout", "-q", "-b", "work")
+        _write(os.path.join(self.a_dir, "CHANGELOG.md"), f"# Changelog\n\n## [1.0.1]\n\n- new line\n\n{old}")
+        _git(self.a_dir, "commit", "-q", "-am", "feat: new")
+        self.write_full_stage()
+        body = pr_body.build(self.a_dir, STAGE)
+        self.assertIn("## User-visible effects\n- new line", body)
+
     def branch_repo(self, name="CHANGELOG.md", added="", **cfg):
         """A git repo on a work branch off main; the branch adds ADDED to the file NAME (None: no such file)."""
         _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch_release": "main", **cfg}))

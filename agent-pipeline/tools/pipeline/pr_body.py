@@ -124,17 +124,16 @@ def _summary(root, stage, phase_names):
 
 
 def _newest_section(text):
-    """-> the lines of the Unreleased CHANGELOG section, else of the first (newest) version section; [] when there is none."""
-    sections: list[list[str]] = []
+    """-> the lines of the first (newest) CHANGELOG section, Unreleased or a version; [] when there is none. An Unreleased heading below a version section is old history."""
+    section: list[str] = []
     for line in text.splitlines():
         if line.startswith(SECTION_HEADING):
-            sections.append([line])
-        elif sections:
-            sections[-1].append(line)
-    for section in sections:
-        if "unreleased" in section[0].lower():
-            return section
-    return sections[0] if sections else []
+            if section:
+                break
+            section = [line]
+        elif section:
+            section.append(line)
+    return section
 
 
 def _effects(root, phase_names):
