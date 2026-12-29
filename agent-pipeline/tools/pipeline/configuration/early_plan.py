@@ -13,3 +13,7 @@ EARLY_PLAN_TREE_TMP_PREFIX = "early-plan-tree-"  # early_plan_tree.py: prefix of
 EARLY_PLAN_TREE_DIR = "tree"  # early_plan_tree.py: the folder name of the tree when the repo is the workspace itself
 EARLY_PLAN_EVENT = "early-plan"  # early_plan_child.py: the metrics event name of one early plan child run
 EARLY_PLAN_SUBCOMMAND = "plan-early"  # early_plan_child.py: the wave subcommand that runs the early plan child
+EARLY_PLAN_SETTING = "early_plan"  # project setting: plan the next phase when the current phase has every task merged (off by default)
+EARLY_PLAN_ENTRY = "wave.py"  # the wave entry script under TOOLS: the planner child runs `plan-early` through it
+
+__project_defaults__: dict = {EARLY_PLAN_SETTING: False}  # gathered into PROJECT_DEFAULTS (defaults.py)

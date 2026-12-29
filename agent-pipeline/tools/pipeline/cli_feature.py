@@ -19,6 +19,7 @@ from . import (
     driver_reexec,
     early_plan_child,
     early_plan_state,
+    early_plan_trigger,
     entry,
     feature_install,
     gitx,
@@ -383,7 +384,7 @@ def _run_phase(a, phase):
             return block(a, f"phase {phase['dir']} could not be planned cleanly:\n" + "\n".join(problems[:10]))
     _record_base(a, folder, phase)
     print(entry.banner(f"running {stage_name}"))
-    rc = cli_wave.cmd_run(Run.of(a).at(stage=stage_name))
+    rc = cli_wave.cmd_run(Run.of(a).at(stage=stage_name), on_closing=early_plan_trigger.hook(early_plan_trigger.spawn_planner))
     if rc:
         return rc  # 3 limit, 4 asks the lead (also the last phase's master-merge pause)
     manual = manual_tag(phase["done_when"])

@@ -9,12 +9,25 @@ import sys
 import tempfile
 import types
 import unittest
+from typing import cast
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context
-from pipeline import cli_feature, cli_orch, early_plan_child, early_plan_state, early_plan_tree, graph, plan_check_stage, plan_run_lock, plan_testrun
-from pipeline.configuration import EARLY_PLAN_FAILED, EARLY_PLAN_PLANNED, EARLY_PLAN_PLANNING, ENV_NO_CONTEXT, WORK_DIR
+from pipeline import (
+    cli_feature,
+    cli_orch,
+    driver_reexec,
+    early_plan_child,
+    early_plan_state,
+    early_plan_tree,
+    early_plan_trigger,
+    graph,
+    plan_check_stage,
+    plan_run_lock,
+    plan_testrun,
+)
+from pipeline.configuration import EARLY_PLAN_FAILED, EARLY_PLAN_PLANNED, EARLY_PLAN_PLANNING, ENV_NO_CONTEXT, WORK_DIR, project, work_branch
 from pipeline.ctx import Ctx
 from pipeline.run import Run
 from pipeline.util import read_jsonl
@@ -371,6 +384,137 @@ class ClosingFlagTest(unittest.TestCase):
             decision = graph._closing_phases(None, {"retro": False}, [], [], 0)
         self.assertNotIn("closing", decision)
         self.assertEqual(decision["action"], "ask_main")
+
+
+FEATURE_NAME = "feat"
+CURRENT_DIR = "01-core"
+NEXT_DIR = "02-next"
+FINISH_DIR = "03-finish"
+STAGE = f"{FEATURE_NAME}/phases/{CURRENT_DIR}"
+
+
+def phase_row(name: str, status: str = "todo", depends=()) -> dict:
+    """A Plan.md row dict as pf.read_phases gives it, with the fields the trigger reads."""
+    return {"dir": name, "goal": name, "done_when": "true", "depends": list(depends), "paths": [], "status": status, "tasks": 1}
+
+
+class EarlyPlanTrigger(unittest.TestCase):
+    """The closing hook: starts the next phase's planner child only when every check passes, counts the start, and records a failed spawn (C1-C3)."""
+
+    def setUp(self):
+        root = tempfile.mkdtemp(prefix="synthetic-trigger-")
+        self.addCleanup(shutil.rmtree, root, True)
+        home = tempfile.mkdtemp(prefix="synthetic-home-")
+        self.addCleanup(shutil.rmtree, home, True)
+        patcher = mock.patch.dict(os.environ, {"HOME": home, ENV_NO_CONTEXT: "1"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.ws = os.path.join(root, "ws")
+        self.head = make_repo(self.ws)
+        git(self.ws, "branch", work_branch(project(self.ws), FEATURE_NAME))
+        self.rows = [phase_row(CURRENT_DIR), phase_row(NEXT_DIR, depends=[CURRENT_DIR])]
+        reader = mock.patch.object(early_plan_trigger.pf, "read_phases", side_effect=lambda a: self.rows)
+        reader.start()
+        self.addCleanup(reader.stop)
+        self.spawned: list[list[str]] = []
+        self.folder = os.path.join(self.ws, WORK_DIR, FEATURE_NAME, "phases", NEXT_DIR)
+
+    def enable(self) -> None:
+        """Turn the early_plan project setting on for the workspace."""
+        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"early_plan": true}\n')
+
+    def run_at_closing(self, budget=None, dispatches=10, disp=0, cost=0.0, spawn=None) -> Ctx:
+        """Run the closing hook for the running phase; -> the fake Ctx with its counters after the hook."""
+        a = Run(dir=self.ws, stage=STAGE, feature=FEATURE_NAME, max_dispatches=dispatches, max_sessions=100, max_budget_usd=budget)
+        c = cast("Ctx", types.SimpleNamespace(disp=disp, sessions=0, cost=cost, limit=0))  # test double: on_closing reads only disp/sessions/cost/limit
+
+        def fake_spawn(argv: list[str]) -> None:
+            self.spawned.append(argv)
+
+        early_plan_trigger.on_closing(a, c, spawn=spawn or fake_spawn)
+        return c
+
+    def test_starts_the_next_planner_child_at_the_stage_head(self):
+        self.enable()
+        self.run_at_closing()
+        self.assertEqual(len(self.spawned), 1)
+        argv = self.spawned[0]
+        self.assertEqual(argv[argv.index("--phase") + 1], NEXT_DIR)
+        self.assertEqual(argv[argv.index("--commit") + 1], self.head)
+        self.assertIn(early_plan_trigger.EARLY_PLAN_SUBCOMMAND, argv)
+        record = early_plan_state.read_record(self.folder)
+        assert record is not None  # mypy narrowing: read_record -> None only when no record was written
+        self.assertEqual((record.status, record.planned_from), (EARLY_PLAN_PLANNING, self.head))
+
+    def test_an_admitted_start_counts_as_one_architect_session(self):
+        self.enable()
+        c = self.run_at_closing()
+        self.assertEqual((c.disp, c.sessions), (1, 1))
+
+    def test_nothing_starts_for_the_finish_phase(self):
+        self.enable()
+        self.rows = [phase_row(CURRENT_DIR), phase_row(FINISH_DIR, depends=[CURRENT_DIR])]
+        self.run_at_closing()
+        self.assertEqual(self.spawned, [])
+        self.assertFalse(early_plan_state.holds_record(self.folder))
+
+    def test_nothing_starts_when_a_dependency_is_neither_done_nor_the_current_phase(self):
+        self.enable()
+        self.rows = [phase_row("00-base"), phase_row(CURRENT_DIR), phase_row(NEXT_DIR, depends=["00-base"])]
+        self.run_at_closing()
+        self.assertEqual(self.spawned, [])
+
+    def test_nothing_starts_while_the_early_plan_setting_is_off(self):
+        self.run_at_closing()
+        self.assertEqual(self.spawned, [])
+
+    def test_nothing_starts_with_a_pending_reexec(self):
+        self.enable()
+        with mock.patch.object(driver_reexec, "reexec_pending", return_value=True):
+            self.run_at_closing()
+        self.assertEqual(self.spawned, [])
+
+    def test_nothing_starts_when_the_dispatch_limit_refuses_the_architect(self):
+        self.enable()
+        c = self.run_at_closing(dispatches=1, disp=1)
+        self.assertEqual(self.spawned, [])
+        self.assertFalse(early_plan_state.holds_record(self.folder))
+        self.assertEqual(c.disp, 1)
+
+    def test_nothing_starts_when_the_budget_is_already_spent(self):
+        self.enable()
+        self.run_at_closing(budget=1.0, cost=2.0)
+        self.assertEqual(self.spawned, [])
+
+    def test_nothing_starts_when_the_next_phase_already_has_tasks(self):
+        self.enable()
+        os.makedirs(self.folder)
+        with open(os.path.join(self.folder, "TASKS.md"), "w", encoding="utf-8") as fh:
+            fh.write("# tasks\n")
+        self.run_at_closing()
+        self.assertEqual(self.spawned, [])
+
+    def test_nothing_starts_when_the_next_phase_already_has_a_record(self):
+        self.enable()
+        os.makedirs(self.folder)
+        early_plan_state.write_record(self.folder, early_plan_state.EarlyPlanState(self.head, "", EARLY_PLAN_PLANNED, 0))
+        self.run_at_closing()
+        self.assertEqual(self.spawned, [])
+
+    def test_a_spawn_error_records_failed_and_the_run_goes_on(self):
+        self.enable()
+
+        def failing_spawn(argv: list[str]) -> None:
+            raise OSError("no such interpreter")
+
+        with mock.patch.object(early_plan_trigger, "swallowed") as logged:
+            self.run_at_closing(spawn=failing_spawn)
+        record = early_plan_state.read_record(self.folder)
+        assert record is not None  # mypy narrowing: the failed spawn above wrote the record
+        self.assertEqual(record.status, EARLY_PLAN_FAILED)
+        self.assertEqual(logged.call_count, 1)
+        self.assertEqual(logged.call_args.args[0], "early_plan_trigger.spawn")
 
 
 if __name__ == "__main__":
