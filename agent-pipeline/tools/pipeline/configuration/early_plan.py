@@ -9,3 +9,5 @@ EARLY_PLAN_STATUSES = frozenset({EARLY_PLAN_PLANNING, EARLY_PLAN_PLANNED, EARLY_
 # the Plan.md row fields the record digest covers; status and tasks are left out, so a status change does not stale a plan
 EARLY_PLAN_ROW_FIELDS = ("goal", "done_when", "depends", "paths")
 EARLY_PLAN_RECORD_KEYS = ("planned_from", "digest", "status", "planner_pid")  # the keys of one record object, in file order
+EARLY_PLAN_TREE_TMP_PREFIX = "early-plan-tree-"  # early_plan_tree.py: prefix of the temp dir one code tree lives in (removed on exit)
+EARLY_PLAN_TREE_DIR = "tree"  # early_plan_tree.py: the folder name of the tree when the repo is the workspace itself
