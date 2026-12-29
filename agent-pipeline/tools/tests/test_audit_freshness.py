@@ -56,9 +56,9 @@ class FirstBatchTest(unittest.TestCase):
         a = argparse.Namespace(dir="/x", stage=FINISH)
         seen = []
 
-        def fake_step(a, cfg, flags, _has_md, small, k, ag, ok, *rest):
-            seen.append((k, ag, ok))
-            return {"id": k}
+        def fake_step(a, cfg, run, spec):
+            seen.append((spec.k, spec.ag, spec.ok))
+            return {"id": spec.k}
 
         with mock.patch.object(audit_phases, "_audit_step", side_effect=fake_step):
             batch = next(iter(audit_phases._audit_passes(a, CFG, FLAGS, False, False, [], first(FINISH))))
@@ -82,7 +82,7 @@ class FixRoundTest(unittest.TestCase):
                 mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,
             ):
                 list(audit_phases.audit_rounds(a, CFG, FLAGS, tasks, evs))
-        bad = fix.call_args.args[7]
+        bad = fix.call_args.args[5]
         self.assertIn(("audit-fresh", FRESHNESS_AUDITOR), bad)
 
 

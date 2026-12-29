@@ -194,7 +194,9 @@ class ReauditBaseFromHeader(unittest.TestCase):
         self.assertEqual(audit_format.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
 
     def test_audit_prompt_asks_for_the_header_line(self):
-        prompt = audit_format.audit_prompt(self.a, project(self.d), {"effort": None, "why": "", "ui": False}, False, "sec-auditor", "sec-auditor", "", "low")
+        prompt = audit_format.audit_prompt(
+            self.a, project(self.d), {"effort": None, "why": "", "ui": False}, False, audit_format.PromptSpec("sec-auditor", "sec-auditor", "", "low")
+        )
         self.assertIn("Its first line is exactly `# sec-auditor, HEAD (<short sha of the audited HEAD>)`", prompt)
 
 
@@ -216,8 +218,10 @@ class AuditStepFindingsWiring(unittest.TestCase):
         findings = os.path.join(".audits", "raw", "20260102-new-findings.json")
         flags = {"effort": None, "why": "", "ui": False}
         with patch.object(audit_phases, "audit_prompt", wraps=audit_phases.audit_prompt) as prompt:
-            audit_phases._audit_step(self.a, project(self.d), flags, False, False, "audit-sec", "sec-auditor", {CLEAN})
-        self.assertEqual(prompt.call_args.kwargs["findings"], findings)
+            audit_phases._audit_step(
+                self.a, project(self.d), audit_phases.AuditRun(flags, False, False), audit_phases.AuditStep("audit-sec", "sec-auditor", {CLEAN})
+            )
+        self.assertEqual(prompt.call_args.args[4].findings, findings)
 
 
 if __name__ == "__main__":

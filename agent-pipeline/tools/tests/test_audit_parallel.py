@@ -57,7 +57,7 @@ class BesideTest(unittest.TestCase):
 class FirstPassTest(unittest.TestCase):
     def batches(self, first, beside=()):
         a = argparse.Namespace(dir="/x", stage="s")
-        with mock.patch.object(audit_phases, "_audit_step", side_effect=lambda a, c, f, h, s, k, *r: {"id": k}):
+        with mock.patch.object(audit_phases, "_audit_step", side_effect=lambda a, c, run, spec: {"id": spec.k}):
             return [[x["id"] for x in b] for b in audit_phases._audit_passes(a, {}, {}, False, False, [], first, beside)]
 
     def test_all_audits_in_one_batch(self):

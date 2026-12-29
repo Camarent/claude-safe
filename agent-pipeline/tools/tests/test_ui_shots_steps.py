@@ -72,7 +72,7 @@ class UiShotsStepsTest(unittest.TestCase):
     def test_ux_reviewer_brief_names_folder_and_changed_files(self):
         info = ui_shots_info(self.a, CFG, [UI_FILE, "README.md"], False)
         assert info is not None
-        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "", "medium")
+        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, audit_format.PromptSpec("audit-ux", "ux-reviewer", "", "medium"))
         self.assertIn(".work/f/ui-shots", prompt)
         self.assertIn(f"`{UI_FILE}`", prompt)
         self.assertNotIn("README.md", prompt)
@@ -83,7 +83,7 @@ class UiShotsStepsTest(unittest.TestCase):
         info = ui_shots_info(self.a, CFG, ["src/theme.css"], False)
         assert info is not None
         self.assertTrue(info["shared"])
-        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "", "medium")
+        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, audit_format.PromptSpec("audit-ux", "ux-reviewer", "", "medium"))
         self.assertIn("every screen", prompt)
 
     def test_ui_shots_dir_setting_names_the_folder(self):
@@ -94,13 +94,13 @@ class UiShotsStepsTest(unittest.TestCase):
 
     def test_ux_block_also_mentions_ux_shots(self):
         info = ui_shots_info(self.a, CFG, [UI_FILE], True)
-        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "", "medium")
+        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, audit_format.PromptSpec("audit-ux", "ux-reviewer", "", "medium"))
         self.assertIn(".work/f/ux-shots/", prompt)
 
     def test_ux_block_with_flows_keeps_the_flows_file(self):
         cfg = {**CFG, "ux_flows": "flows.json"}
         info = ui_shots_info(self.a, cfg, [UI_FILE], True)
-        prompt = audit_format.audit_prompt(self.a, cfg, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "", "medium")
+        prompt = audit_format.audit_prompt(self.a, cfg, {**UI, UI_SHOTS_FLAG: info}, False, audit_format.PromptSpec("audit-ux", "ux-reviewer", "", "medium"))
         self.assertIn("`flows.json`", prompt)
         self.assertIn(".work/f/ux-shots/", prompt)
         self.assertIn("`UNVERIFIED: <screen>: <flow to add>`", prompt)
@@ -115,7 +115,11 @@ class UiShotsStepsTest(unittest.TestCase):
             mock.patch.object(audit_phases, "reaudit_context_steps", return_value=[]),
             mock.patch.object(audit_phases, "_audit_step", return_value={"id": "re-audit"}),
         ):
-            batches = list(audit_phases._fix_phases(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, [], self.d, False, False, [("audit-ux", "ux-reviewer")]))
+            batches = list(
+                audit_phases._fix_phases(
+                    self.a, CFG, audit_phases.AuditRun({**UI, UI_SHOTS_FLAG: info}, False, False), [], self.d, [("audit-ux", "ux-reviewer")]
+                )
+            )
         return self.ids(batches)
 
     def test_fix_round_ux_shots_step_needs_ux_block(self):
@@ -128,7 +132,7 @@ class UiShotsStepsTest(unittest.TestCase):
 
     def test_re_audit_brief_names_round_folder(self):
         info = ui_shots_info(self.a, CFG, [UI_FILE], True)
-        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "-2", "medium")
+        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, audit_format.PromptSpec("audit-ux", "ux-reviewer", "-2", "medium"))
         self.assertIn(".work/f/ux-shots-2/", prompt)
         self.assertNotIn(".work/f/ux-shots/", prompt)
 
@@ -141,7 +145,11 @@ class UiShotsStepsTest(unittest.TestCase):
             mock.patch.object(audit_phases, "reaudit_context_steps", return_value=[]),
             mock.patch.object(audit_phases, "_audit_step", return_value={"id": "re-audit"}),
         ):
-            batches = list(audit_phases._fix_phases(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, [], self.d, False, False, [("audit-ux", "ux-reviewer")]))
+            batches = list(
+                audit_phases._fix_phases(
+                    self.a, CFG, audit_phases.AuditRun({**UI, UI_SHOTS_FLAG: info}, False, False), [], self.d, [("audit-ux", "ux-reviewer")]
+                )
+            )
         step = next(s for batch in batches for s in batch if s["id"] == "ui-shots-2")
         self.assertEqual(step["agent"], "script")
         self.assertIn("--out .work/f/ui-shots-2", step["prompt"])
@@ -149,7 +157,7 @@ class UiShotsStepsTest(unittest.TestCase):
 
     def test_re_audit_brief_names_ui_shots_round_folder(self):
         info = ui_shots_info(self.a, CFG, [UI_FILE], False)
-        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "-2", "medium")
+        prompt = audit_format.audit_prompt(self.a, CFG, {**UI, UI_SHOTS_FLAG: info}, False, audit_format.PromptSpec("audit-ux", "ux-reviewer", "-2", "medium"))
         self.assertIn(".work/f/ui-shots-2", prompt)
         self.assertNotIn("`.work/f/ui-shots`", prompt)
 
@@ -163,9 +171,13 @@ class UiShotsStepsTest(unittest.TestCase):
             mock.patch.object(audit_phases, "reaudit_context_steps", return_value=[]),
             mock.patch.object(audit_phases, "_audit_step", return_value={"id": "re-audit"}),
         ):
-            batches = list(audit_phases._fix_phases(self.a, cfg, {**UI, UI_SHOTS_FLAG: info}, [], self.d, False, False, [("audit-ux", "ux-reviewer")]))
+            batches = list(
+                audit_phases._fix_phases(
+                    self.a, cfg, audit_phases.AuditRun({**UI, UI_SHOTS_FLAG: info}, False, False), [], self.d, [("audit-ux", "ux-reviewer")]
+                )
+            )
         step = next(s for batch in batches for s in batch if s["id"] == "ui-shots-2")
-        prompt = audit_format.audit_prompt(self.a, cfg, {**UI, UI_SHOTS_FLAG: info}, False, "audit-ux", "ux-reviewer", "-2", "medium")
+        prompt = audit_format.audit_prompt(self.a, cfg, {**UI, UI_SHOTS_FLAG: info}, False, audit_format.PromptSpec("audit-ux", "ux-reviewer", "-2", "medium"))
         self.assertIn("--out docs/shots-2", step["prompt"])
         self.assertIn("`docs/shots-2`", prompt)
 

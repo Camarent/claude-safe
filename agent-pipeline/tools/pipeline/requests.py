@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from .agents import agent_types
@@ -47,13 +48,27 @@ def _invalid_reason(a, w, r, types):
     return None
 
 
-def _request_action(a, log, name, r, types, n, limit, opus_used, ndisp):
+@dataclass(frozen=True, slots=True)
+class DispatchBudget:
+    """The counts a request is judged against: heavy (Sonnet/Opus) dispatches so far and their limit, the Opus dispatches,
+    and all dispatches (the id numbering)."""
+
+    heavy: int
+    limit: int
+    opus_used: int
+    dispatched: int
+
+
+def _request_action(a, log, name, r, types, budget: DispatchBudget):
     """The action a valid request becomes; None (after logging a reject) when the opus budget is used up."""
     agent, model, brief = r["agent"], r.get("model"), r["brief"]
-    if n >= limit:
-        return {"action": "ask_main", "message": f"Sonnet/Opus dispatch budget reached ({n} of {limit}); request {name} not run"}
+    if budget.heavy >= budget.limit:
+        return {
+            "action": "ask_main",
+            "message": f"Sonnet/Opus dispatch budget reached ({budget.heavy} of {budget.limit}); request {name} not run",
+        }
     eff = model or (types or {}).get(agent, {}).get("model")
-    if eff == MODEL_OPUS and opus_used >= int(os.environ.get(ENV_MAX_OPUS, DEFAULT_MAX_OPUS)):
+    if eff == MODEL_OPUS and budget.opus_used >= int(os.environ.get(ENV_MAX_OPUS, DEFAULT_MAX_OPUS)):
         append_event(log, {"ev": "reject", "request": name, "why": "opus budget used up"})
         return None
     if agent in gated():
@@ -61,7 +76,7 @@ def _request_action(a, log, name, r, types, n, limit, opus_used, ndisp):
             "action": "ask_main",
             "message": f"lead asks to run '{agent}' (outward-facing); approve by re-running with ORCH_GATED unset for it. brief: {brief}",
         }
-    rid = f"a{ndisp + 1}"  # ids are numbered from ALL dispatches (graph.py), not the heavy ones
+    rid = f"a{budget.dispatched + 1}"  # ids are numbered from ALL dispatches (graph.py), not the heavy ones
     bp = os.path.realpath(os.path.join(a.dir, brief))
     why = f"requested by file {name}: {brief}"
     if eff == MODEL_OPUS:  # Opus only behind a logged route (routing_log.unlogged_routes): the lead's reason, or none given
@@ -112,13 +127,17 @@ def take_request(a, w, log) -> dict | None:
         evs, read_jsonl(os.path.join(w, METRICS_LOG))
     )  # claude Sonnet/Opus dispatches only: Haiku, scripts and other providers do not use up the lead's budget
     limit = stage_limit(os.path.join(w, TASKS_FILE), project(a.dir))
-    opus_used = sum(1 for e in evs if e["ev"] == EV_DISPATCH and e.get("model") == MODEL_OPUS)
-    ndisp = sum(1 for e in evs if e["ev"] == EV_DISPATCH)
+    budget = DispatchBudget(
+        heavy=n,
+        limit=limit,
+        opus_used=sum(1 for e in evs if e["ev"] == EV_DISPATCH and e.get("model") == MODEL_OPUS),
+        dispatched=sum(1 for e in evs if e["ev"] == EV_DISPATCH),
+    )
     rejected = {e.get("request"): e.get("mtime") for e in evs if e["ev"] == "reject"}  # name -> mtime of the file when it was rejected
     for name, p, r in _valid_requests(a, w, rd, log, types, rejected):
         os.makedirs(os.path.join(rd, "done"), exist_ok=True)
         os.replace(p, os.path.join(rd, "done", name))
-        action = _request_action(a, log, name, r, types, n, limit, opus_used, ndisp)
+        action = _request_action(a, log, name, r, types, budget)
         if action:
             return action
     return None

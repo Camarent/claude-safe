@@ -64,7 +64,7 @@ class SecBriefTest(unittest.TestCase):
     def prompt(self, ag):
         a = argparse.Namespace(dir="/x", stage="s")
         with mock.patch("pipeline.audit_format.leads_for", return_value=""), mock.patch("pipeline.audit_format.read_head", return_value=""):
-            return audit_format.audit_prompt(a, {}, {"why": "", "ui": False}, False, "audit-sec", ag, "", "low")
+            return audit_format.audit_prompt(a, {}, {"why": "", "ui": False}, False, audit_format.PromptSpec("audit-sec", ag, "", "low"))
 
     def test_sec_brief_names_alert_file(self):
         self.assertIn(".work/s/audits/pr-alerts.md", self.prompt("sec-auditor"))
