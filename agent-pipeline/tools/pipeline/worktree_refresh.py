@@ -220,6 +220,13 @@ def _rebase_state(path) -> bool:
     return False
 
 
+def rebased_onto(path, sha) -> bool:
+    """True when the job worktree `path` is on a branch that holds `sha`, with no rebase left in progress."""
+    if _rebase_state(path) or gitx.try_out(path, "symbolic-ref", "-q", "HEAD") is None:
+        return False
+    return gitx.try_out(path, "merge-base", "--is-ancestor", sha, "HEAD") is not None
+
+
 def _abort_rebase(path) -> bool:
     """Leave no rebase state in `path`: `--abort` restores the branch; when that fails or times out, `--quit` drops the state alone. -> True when no rebase state is left and HEAD is on a branch (`--quit` keeps a detached HEAD at the partial pick, so base..HEAD would omit the job's commits)."""
     for action in ("--abort", "--quit"):
