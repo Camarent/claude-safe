@@ -460,3 +460,14 @@ GATE_WARN_RES = (r"isn't a coverage data file", r"no such table: coverage_schema
 # plan check network need (plan_check_network): a Type: code task whose Done or Test matches this needs a registry or docs-site lookup
 NETWORK_TRIGGER_RE = r"\bnpm view\b|\bpip index\b|\b(?:curl|wget)\b.*https?://"  # a fetch of a URL, or a package registry query
 NETWORK_NEED_PREFIX = "network-need:"  # error prefix of plan_check_network
+
+# audit tools (agent-pipeline/tools/audit): output caps, parser thresholds and exit codes
+AUDIT_FOOTER_LIST_MAX = 30  # changed files named in the audit context footer before "(+N)"
+AUDIT_QUOTED_TOKEN_MAX_CHARS = 120  # longest single-word quoted token of an audit message that is kept
+AUDIT_PRINT_FINDINGS_MAX = 10  # findings printed per tool before "... +N more, see findings.json"
+AUDIT_TOOL_FAILED_RC = 2  # audit_run exit code of a tool that is missing or crashed (1 = findings)
+COMMAND_NOT_FOUND_RC = 127  # shell exit code of a command that is not on PATH
+ESLINT_SEVERITY_ERROR = 2  # eslint JSON severity of an error (1 = warning)
+LIZARD_CSV_MIN_COMMAS = 10  # comma count of a lizard CSV row (a line with fewer is not one)
+LIZARD_CSV_MIN_FIELDS = 11  # fields of a lizard CSV row: nloc, ccn, ... up to the function name and line
+BRIEF_MAX_CHARS = 6000  # brieflint: longest brief text before a warning to move reference text to a file slice

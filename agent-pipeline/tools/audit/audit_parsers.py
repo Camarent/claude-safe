@@ -12,10 +12,11 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
+from pipeline.configuration import ESLINT_SEVERITY_ERROR, LIZARD_CSV_MIN_COMMAS, LIZARD_CSV_MIN_FIELDS
 from pipeline.util import parse_jsonl, scan_json
 
 
-def F(file="", line=0, rule="", severity="warning", message=""):
+def finding(file="", line=0, rule="", severity="warning", message=""):
     return {"file": file or "", "line": int(line or 0), "rule": rule or "", "severity": (severity or "warning").lower(), "message": (message or "").strip()}
 
 
@@ -44,7 +45,7 @@ def clippy(out, err):
             continue
         sp: dict = next((s for s in m.get("spans", []) if s.get("is_primary")), {})
         code = (m.get("code") or {}).get("code", "")
-        res.append(F(sp.get("file_name"), sp.get("line_start"), code, m["level"], m.get("message")))
+        res.append(finding(sp.get("file_name"), sp.get("line_start"), code, m["level"], m.get("message")))
     return res, ""
 
 
@@ -53,11 +54,11 @@ def cargo_audit(out, err):
     res = []
     for v in d.get("vulnerabilities", {}).get("list", []):
         a, p = v.get("advisory", {}), v.get("package", {})
-        res.append(F("Cargo.lock", 0, a.get("id"), "high", "{} {}: {}".format(p.get("name"), p.get("version"), a.get("title"))))
+        res.append(finding("Cargo.lock", 0, a.get("id"), "high", "{} {}: {}".format(p.get("name"), p.get("version"), a.get("title"))))
     for kind, items in d.get("warnings", {}).items():
         for w in items:
             a, p = w.get("advisory") or {}, w.get("package", {})
-            res.append(F("Cargo.lock", 0, a.get("id") or kind, "warning", "{} {}: {}".format(p.get("name"), p.get("version"), a.get("title") or kind)))
+            res.append(finding("Cargo.lock", 0, a.get("id") or kind, "warning", "{} {}: {}".format(p.get("name"), p.get("version"), a.get("title") or kind)))
     return res, ""
 
 
@@ -68,7 +69,7 @@ def cargo_deny(out, err):
         if d.get("type") != "diagnostic" or not f or f.get("severity") not in ("error", "warning"):
             continue
         lab = (f.get("labels") or [{}])[0]
-        res.append(F("deny.toml" if not lab.get("span") else lab.get("span"), lab.get("line", 0), f.get("code"), f["severity"], f.get("message")))
+        res.append(finding("deny.toml" if not lab.get("span") else lab.get("span"), lab.get("line", 0), f.get("code"), f["severity"], f.get("message")))
     return res, ""
 
 
@@ -79,7 +80,7 @@ def machete(out, err):
         if m:
             crate = m.group(2)
         elif line.startswith("\t") and crate:
-            res.append(F(crate, 0, "unused-dependency", "warning", "unused dependency " + line.strip()))
+            res.append(finding(crate, 0, "unused-dependency", "warning", "unused dependency " + line.strip()))
     return res, ""
 
 
@@ -90,12 +91,12 @@ def llvm_cov(out, err):
 
 def knip(out, err):
     d = json_doc(out)
-    res = [F(f, 0, "unused-file", "warning", "unused file") for f in d.get("files", [])]
+    res = [finding(f, 0, "unused-file", "warning", "unused file") for f in d.get("files", [])]
     for it in d.get("issues", []):
         for kind, items in it.items():
             if kind == "file" or not isinstance(items, list):
                 continue
-            res.extend(F(it.get("file"), x.get("line", 0), "unused-" + kind, "warning", "{} {}".format(kind, x.get("name", ""))) for x in items)
+            res.extend(finding(it.get("file"), x.get("line", 0), "unused-" + kind, "warning", "{} {}".format(kind, x.get("name", ""))) for x in items)
     return res, ""
 
 
@@ -104,20 +105,26 @@ def jscpd(out, err):
     res = []
     for x in d.get("duplicates", []):
         a, b = x["firstFile"], x["secondFile"]
-        res.append(F(a["name"], a.get("start", 0), "duplicate", "warning", f"{int(x.get('lines', 0))} lines duplicated in {b['name']}"))
+        res.append(finding(a["name"], a.get("start", 0), "duplicate", "warning", f"{int(x.get('lines', 0))} lines duplicated in {b['name']}"))
     pct = d.get("statistics", {}).get("total", {}).get("percentage")
     return res, "" if pct is None else f"duplication {pct}%"
 
 
 def madge(out, err):
-    return [F(c[0], 0, "circular", "error", " -> ".join(c)) for c in json_doc(out) if c], ""
+    return [finding(c[0], 0, "circular", "error", " -> ".join(c)) for c in json_doc(out) if c], ""
 
 
 def eslint(out, err):
     res: list[dict] = []
     for f in json_doc(out):
         res.extend(
-            F(f.get("filePath"), m.get("line"), m.get("ruleId") or "parse", "error" if m.get("severity") == 2 else "warning", m.get("message"))
+            finding(
+                f.get("filePath"),
+                m.get("line"),
+                m.get("ruleId") or "parse",
+                "error" if m.get("severity") == ESLINT_SEVERITY_ERROR else "warning",
+                m.get("message"),
+            )
             for m in f.get("messages", [])
         )
     return res, ""
@@ -125,7 +132,7 @@ def eslint(out, err):
 
 def bandit(out, err):
     return [
-        F(r["filename"], r.get("line_number"), r.get("test_id"), r.get("issue_severity"), r.get("issue_text")) for r in json_doc(out).get("results", [])
+        finding(r["filename"], r.get("line_number"), r.get("test_id"), r.get("issue_severity"), r.get("issue_text")) for r in json_doc(out).get("results", [])
     ], ""
 
 
@@ -133,7 +140,7 @@ def pip_audit(out, err):
     d = json_doc(out)
     deps = d.get("dependencies", d) if isinstance(d, dict) else d
     return [
-        F("requirements", 0, v.get("id"), "high", "{} {}: {}".format(p["name"], p.get("version"), (v.get("description") or "")[:100]))
+        finding("requirements", 0, v.get("id"), "high", "{} {}: {}".format(p["name"], p.get("version"), (v.get("description") or "")[:100]))
         for p in deps
         for v in p.get("vulns", [])
     ], ""
@@ -144,19 +151,19 @@ def vulture(out, err):
     for line in out.splitlines():
         m = re.match(r"^(.+?):(\d+): (.*?) \((\d+)% confidence\)", line)
         if m:
-            res.append(F(m.group(1), m.group(2), "unused-code", "warning", m.group(3)))
+            res.append(finding(m.group(1), m.group(2), "unused-code", "warning", m.group(3)))
     return res, ""
 
 
 def ruff(out, err):
-    return [F(r.get("filename"), (r.get("location") or {}).get("row"), r.get("code"), "warning", r.get("message")) for r in json_doc(out)], ""
+    return [finding(r.get("filename"), (r.get("location") or {}).get("row"), r.get("code"), "warning", r.get("message")) for r in json_doc(out)], ""
 
 
 def npm_audit(out, err):
     res = []
     for name, v in (json_doc(out).get("vulnerabilities") or {}).items():
         via = next((x for x in v.get("via", []) if isinstance(x, dict)), {})
-        res.append(F("package.json", 0, via.get("source") or name, v.get("severity"), f"{name}: {via.get('title') or 'vulnerable dependency'}"))
+        res.append(finding("package.json", 0, via.get("source") or name, v.get("severity"), f"{name}: {via.get('title') or 'vulnerable dependency'}"))
     return res, ""
 
 
@@ -166,7 +173,7 @@ def cppcheck(out, err):
     for line in (out + "\n" + err).splitlines():
         m = re.match(r"^(.+?):(\d+):(\w+):([\w.-]+):(.*)$", line)
         if m:
-            res.append(F(m[1], m[2], m[4], "error" if m[3] == "error" else "warning", m[5]))
+            res.append(finding(m[1], m[2], m[4], "error" if m[3] == "error" else "warning", m[5]))
     return res, ""
 
 
@@ -176,7 +183,7 @@ def clang_tidy(out, err):
     for line in out.splitlines():
         m = re.match(r"^(.+?):(\d+):\d+: (warning|error): (.*) \[([\w.,-]+)\]$", line)
         if m:
-            res.append(F(m[1], m[2], m[5], m[3], m[4]))
+            res.append(finding(m[1], m[2], m[5], m[3], m[4]))
     return res, ""
 
 
@@ -185,18 +192,18 @@ def lizard(out, err):
     for line in out.splitlines():
         m = re.match(r"^(.+?):(\d+): warning: (.*)$", line)
         if m:
-            res.append(F(m.group(1), m.group(2), "complexity", "warning", m.group(3)))
+            res.append(finding(m.group(1), m.group(2), "complexity", "warning", m.group(3)))
             continue
-        if line.count(",") >= 10 and not line.startswith("NLOC"):
+        if line.count(",") >= LIZARD_CSV_MIN_COMMAS and not line.startswith("NLOC"):
             row = next(csv.reader(io.StringIO(line)), [])
-            if len(row) >= 11 and row[1].isdigit():
-                res.append(F(row[6], row[9], "complexity", "info", f"{row[7]} ccn={row[1]} nloc={row[0]}"))
+            if len(row) >= LIZARD_CSV_MIN_FIELDS and row[1].isdigit():
+                res.append(finding(row[6], row[9], "complexity", "info", f"{row[7]} ccn={row[1]} nloc={row[0]}"))
     return res, ""
 
 
 def gitleaks(out, err):
     d = json_doc(out) if out.strip() else []
-    return [F(r.get("File"), r.get("StartLine"), r.get("RuleID"), "high", r.get("Description")) for r in d], ""
+    return [finding(r.get("File"), r.get("StartLine"), r.get("RuleID"), "high", r.get("Description")) for r in d], ""
 
 
 def node_cov(out, err):
