@@ -36,9 +36,11 @@ def _stats(a, task_id) -> dict[str, str]:
     out = {}
     for rel, r, w in parts:
         for line in worktree_base.git(w, "diff", "--numstat", f"{worktree_base.base_branch(r, want)}...{branch}", check=False).split("\n"):
-            cols = line.split("\t")
-            if len(cols) == 3:
-                out[os.path.join(rel, cols[2]) if rel else cols[2]] = f"+{cols[0]} -{cols[1]}"
+            try:
+                added, deleted, name = line.split("\t")
+            except ValueError:  # not a numstat row: a blank line, or a path with a tab
+                continue
+            out[os.path.join(rel, name) if rel else name] = f"+{added} -{deleted}"
     return out
 
 

@@ -2,7 +2,7 @@
 
 import os
 
-from . import maincheck, steps_review, steps_verify
+from . import maincheck, rebase_fix, steps_review, steps_verify
 from .briefs import testrun_on
 from .classify import STOP, classify_test_run, env_failure
 from .configuration import (
@@ -107,7 +107,9 @@ def _evidence_green(a, task, last):
     return v == DONE and not any(n in note for n in NOT_GREEN_SKIP_NOTES)
 
 
-def _after_dev_other(a, task, mine, rid, s, last):
+def _dev_stop(a, task, mine, rid, s, last):
+    """The dev verdicts that stop before the checks: no fix, an ESCALATE rerun, a plan gap,
+    a BLOCKED on a reviewer finding with no change. None for the rest."""
     if (
         why := _no_fix(last)
     ) is not None:  # no ladder, no retry: the owner decides once (wait for upstream, accept the risk with `orch.py skip`, or change the brief)
@@ -134,6 +136,12 @@ def _after_dev_other(a, task, mine, rid, s, last):
             f"Decide: the finding {rev['file']} is out of scope (file it in the backlog, then `orch.py skip`) or fix it by hand; report {last['file']}"
             + hint(a, task["id"]),
         }
+    return None
+
+
+def _after_dev_other(a, task, mine, rid, s, last):
+    if (stop := _dev_stop(a, task, mine, rid, s, last)) is not None:
+        return stop
     if _evidence_green(a, task, last):
         append_jsonl(
             os.path.join(paths(a)[0], METRICS_LOG),
@@ -172,23 +180,31 @@ def _reviewer_before(a, mine, dev_report):
     return reviewer_before(getattr(a, "orch_events", None) or mine, mine, dev_report)
 
 
+def _preflight_followup(a, task, mine, rid, last):
+    """The pre-review script ran: FAIL -> the dev reworks, a free round (no review round); otherwise on to the scope check or the reviewer."""
+    if last["verdict"] == FAIL:
+        return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
+    return scope_or_review(a, task, mine, rid)
+
+
+def _env_repair_followup(a, task, mine, rid, last):
+    """The environment repair ran: the red step (test run or task gates) runs again."""
+    if env_repair_kind(mine, last["id"]) == TEST_KIND:
+        return run_test_script(a, task, rid)
+    return taskgates_script(a, task, rid)
+
+
 def _script_followup(a, task, mine, rid, s, last):
     """The script steps that name a follow-up (escalation gate, checks after a BLOCKED dev, environment repair). None for the others."""
-    # FAIL -> the dev reworks, a free round (no review round); otherwise on to the pre-review and the reviewer
     if last["id"] in script_ids(mine, CAUSE_PREFLIGHT):
-        if last["verdict"] == FAIL:
-            return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
-        return scope_or_review(a, task, mine, rid)
+        return _preflight_followup(a, task, mine, rid, last)
     # the gate only guards the step before it: plan that step again without the gate events (`run_gate` then reads the verdict)
     if last["id"] in script_ids(mine, CAUSE_ESCALATION_GATE):
         return _next_step(a, task, [e for e in mine if e.get("id") != last["id"]], rid)
     if last["id"] in script_ids(mine, CAUSE_VERIFY):  # the checks after a BLOCKED dev: green -> review, red -> the dev with the output
         return _after_verify(a, task, mine, rid, s, last)
-    # the environment repair ran: the red step (test run or task gates) runs again
     if last["id"] in script_ids(mine, CAUSE_ENV_REPAIR_TEST, CAUSE_ENV_REPAIR_GATES):
-        if env_repair_kind(mine, last["id"]) == TEST_KIND:
-            return run_test_script(a, task, rid)
-        return taskgates_script(a, task, rid)
+        return _env_repair_followup(a, task, mine, rid, last)
     if last["id"] in script_ids(mine, CAUSE_DOCFIX):
         return _docfix_done(a, task, mine, rid, s, last)
     return None
@@ -196,7 +212,7 @@ def _script_followup(a, task, mine, rid, s, last):
 
 def _after_reviewer(a, task, mine, rid, s, last):
     """The reviewer-report branch (steps_review): the dispatch helper and the extra-round limit come from this module, so a patch here reaches it."""
-    return after_reviewer(a, task, mine, rid, s, last, dispatch_task, REVIEW_EXTRA_ROUNDS, append_event)
+    return after_reviewer(a, task, mine, rid, s, last, steps_review.ReviewerDeps(dispatch_task, REVIEW_EXTRA_ROUNDS, append_event))
 
 
 def _docfix_done(a, task, mine, rid, s, last):
@@ -219,10 +235,19 @@ def _after_script(a, task, mine, rid, s, last):
     if last["id"] in s.gate_ids:  # the task gates: BLOCKED -> lead; FAIL -> free dev rounds, one Sonnet dev, then the lead; DONE -> quality run / review
         return _after_taskgates(a, task, mine, rid, s, last)
     if last["id"] in s.qual_ids:  # advisory: FAIL -> one dev round with the findings (Haiku, or Sonnet for an owner-Sonnet task); anything else -> review
-        if last["verdict"] == FAIL and role_tries(mine, "dev") < MAX_TRIES:
-            return dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
-        return to_review(a, task, mine, rid)
-    # the pre-review: FAIL -> dev reworks with its reason; SKIPPED is no review: the paid reviewer or the lead (setting), never a pass; anything else -> the paid reviewer
+        return _advisory_step(a, task, mine, rid, last)
+    return _pre_review_step(a, task, mine, rid, last)
+
+
+def _advisory_step(a, task, mine, rid, last):
+    """An advisory step: FAIL -> one dev round with the findings while the dev has tries left; anything else -> the review."""
+    if last["verdict"] == FAIL and role_tries(mine, "dev") < MAX_TRIES:
+        return dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
+    return to_review(a, task, mine, rid)
+
+
+def _pre_review_step(a, task, mine, rid, last):
+    """The pre-review: FAIL -> dev reworks with its reason; SKIPPED is no review: the paid reviewer or the lead (setting), never a pass; anything else -> the paid reviewer."""
     if last["verdict"] == SKIPPED and prereview_skip(a) == PREREVIEW_SKIP_ASK:
         return {
             "action": "ask_main",
@@ -261,16 +286,21 @@ def _after_test(a, task, mine, rid, s, last):
             return clear
         return {"action": "ask_main", "message": f"{task['id']}: Test lines cannot run (infrastructure); output {last['file']}" + hint(a, task["id"])}
     if last["verdict"] == FAIL:
-        if (env := _env_red(a, task, mine, rid, last, TEST_KIND)) is not None:
-            return env
-        repo = getattr(a, "dir", ".")
-        cls, why = classify_test_run(read_text(last["file"]), os.path.join(repo, WORK_DIR, a.stage), task["id"], repo)
-        if cls in STOP:  # no dev retry and no Sonnet can fix a wrong Test line or a broken environment
-            return {"action": "ask_main", "message": f"{task['id']}: test run failed, class {cls}: {why}; output {last['file']}" + hint(a, task["id"])}
-        if s.sonnet_dev:  # Sonnet tried already: the lead decides
-            return {"action": "ask_main", "message": f"{task['id']}: Test lines still red after Sonnet; output {last['file']}" + hint(a, task["id"])}
-        return dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
+        return _test_fail_step(a, task, mine, rid, s, last)
     return steps_review.quality_or_review(a, task, mine, rid, s)
+
+
+def _test_fail_step(a, task, mine, rid, s, last):
+    """A red test run: an environment repair once, the lead for a STOP class or a red Sonnet, else one dev rework with the output."""
+    if (env := _env_red(a, task, mine, rid, last, TEST_KIND)) is not None:
+        return env
+    repo = getattr(a, "dir", ".")
+    cls, why = classify_test_run(read_text(last["file"]), os.path.join(repo, WORK_DIR, a.stage), task["id"], repo)
+    if cls in STOP:  # no dev retry and no Sonnet can fix a wrong Test line or a broken environment
+        return {"action": "ask_main", "message": f"{task['id']}: test run failed, class {cls}: {why}; output {last['file']}" + hint(a, task["id"])}
+    if s.sonnet_dev:  # Sonnet tried already: the lead decides
+        return {"action": "ask_main", "message": f"{task['id']}: Test lines still red after Sonnet; output {last['file']}" + hint(a, task["id"])}
+    return dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
 
 
 def _taskgate_fails(a, task, mine):
@@ -294,6 +324,11 @@ def _after_taskgates(a, task, mine, rid, s, last):
         return {"action": "ask_main", "message": f"{task['id']}: task gates cannot run; output {last['file']}" + hint(a, task["id"])}
     if last["verdict"] != FAIL:
         return steps_review.quality_or_review(a, task, mine, rid, s)
+    return _taskgates_fail_step(a, task, mine, rid, s, last)
+
+
+def _taskgates_fail_step(a, task, mine, rid, s, last):
+    """Red task gates: an environment repair once, free dev rounds, then one Sonnet dev with every red output, then the lead."""
     if (env := _env_red(a, task, mine, rid, last, GATES_KIND)) is not None:
         return env
     fails = _taskgate_fails(a, task, mine)
@@ -316,6 +351,8 @@ def _after_plan_fix(a, task, mine, rid, s, last):
 def next_step(a, task, mine, rid) -> dict | None:
     """-> dispatch dict, ask_main dict, or None (task passed) for one task, from its events. Cap: at most MAX_TRIES runs of the dev and of the reviewer
     per task (any model); a fifth one goes to the lead."""
+    if r := rebase_fix.action(a, task["id"], rid):  # a retry's rebase conflict: the merger goes before any step of the task
+        return r
     return capped(a, task, mine, run_gate(a, task, mine, rid, _next_step(a, task, mine, rid)))
 
 

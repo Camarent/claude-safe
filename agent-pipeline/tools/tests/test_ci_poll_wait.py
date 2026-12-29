@@ -80,7 +80,7 @@ class PollPause(unittest.TestCase):
 
         def slow_read():
             clock.now += read_s
-            return None
+            return
 
         self.assertIsNone(pr_wait.poll(slow_read, 1800, clock, what="checks of b"))
         self.assertLess(clock.now, 1800 + read_s + CI_POLL_S)
@@ -108,7 +108,7 @@ class QueuedWithoutStart(unittest.TestCase):
 
     def test_queued_run_with_no_start_time_blocks_early_and_names_the_check(self):
         table = {"gh run list": runs(("queued", ""))}
-        with self.assertRaisesRegex(pr_base.Blocked, "ci of b is QUEUED with no start time"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "ci of b is QUEUED with no start time"):
             self.merge(table)
         self.assertEqual(sum(self.clock.sleeps), QUEUED_NO_START_S)
         self.assertLess(QUEUED_NO_START_S, CHECKS_TIMEOUT_S)
@@ -116,13 +116,13 @@ class QueuedWithoutStart(unittest.TestCase):
     def test_pause_before_the_second_queued_read_still_raises_blocked(self):
         self.clock = FakeClock(jump=3600)
         table = {"gh run list": runs(("queued", ""))}
-        with self.assertRaisesRegex(pr_base.Blocked, "ci of b is QUEUED with no start time"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "ci of b is QUEUED with no start time"):
             self.merge(table)
         self.assertEqual(len(self.clock.sleeps), QUEUED_NO_START_S // CI_POLL_S)
 
     def test_queued_run_that_started_keeps_waiting_to_the_timeout(self):
         table = {"gh run list": runs(("queued", "2026-12-02T10:00:00Z"))}
-        with self.assertRaisesRegex(pr_base.Blocked, "still pending after the wait"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "still pending after the wait"):
             self.merge(table, {"pr_checks_timeout": 60})
         self.assertEqual(sum(self.clock.sleeps), 60)
 

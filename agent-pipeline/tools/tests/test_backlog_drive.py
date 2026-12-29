@@ -28,6 +28,7 @@ from pipeline.configuration import (
     BACKLOG_PLAN_CMD_NAME,
     BACKLOG_REASON_DRIVER_EXIT,
     BACKLOG_REASON_MANUAL,
+    BACKLOG_REASON_NEEDS_LEAD,
     BACKLOG_REASON_NO_LANDING,
     BACKLOG_REASON_PLAN_EXIT,
     BLOCKED_FILE,
@@ -35,11 +36,15 @@ from pipeline.configuration import (
     DRIVER_CMD_NAME,
     ENV_BACKLOG_BATCH,
     EV_REPORT,
+    EV_RETRY,
     EXIT_BLOCKED,
     EXIT_LIMIT,
     FIX_FIXED,
     FIX_NEEDS_LEAD,
+    FIX_PARTIAL,
     FIX_RUN_FAILED,
+    FIXER_FALLBACK_ASK,
+    FIXES_DIR,
     GAPS_FILE,
     LANDING_STEPS,
     ORCH_LOG,
@@ -49,6 +54,7 @@ from pipeline.configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
+from pipeline.fixer_hook import report_path
 from pipeline.fixer_metrics import read_runs, record_run
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -213,6 +219,55 @@ class DriveTest(unittest.TestCase):
         final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
         self.assertEqual(final.phase, BACKLOG_PHASE_GIVING_UP)
         self.assertEqual(final.note, BACKLOG_REASON_MANUAL.format(check=f"phase p1: {BACKLOG_MANUAL_BLOCK} (not run by the driver): `make x`"))
+        self.assertEqual(fakes.session_count, 0)
+        self.assertEqual(fakes.kinds(), ["driver"])
+
+    def _block_on_ask(self, status: str | None) -> Path:
+        """The driver writes a block that names the fallback ask, and the ask's fix report says STATUS (no report when None). -> the report path."""
+        (self.folder / FIXES_DIR).mkdir(parents=True, exist_ok=True)
+        report = Path(report_path(str(self.folder), FIXER_FALLBACK_ASK))
+        report.unlink(missing_ok=True)
+        if status is not None:
+            report.write_text(f"ask id: {FIXER_FALLBACK_ASK}\nstep: s1\ncause: code\nstatus: {status}\nproof command: pytest\n\nbody\n", encoding="utf-8")
+        return report
+
+    def test_a_needs_lead_fix_report_gives_up_at_once_with_retries_left(self) -> None:
+        report = self._block_on_ask(FIX_NEEDS_LEAD)
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False)])
+        self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
+        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+        self.assertEqual(final.phase, BACKLOG_PHASE_GIVING_UP)
+        self.assertEqual(final.note, BACKLOG_REASON_NEEDS_LEAD.format(ask=FIXER_FALLBACK_ASK, report=str(report)))
+        self.assertEqual(fakes.session_count, 0)
+        self.assertEqual(fakes.kinds(), ["driver"])
+
+    def test_a_fixed_partial_or_missing_fix_report_still_retries(self) -> None:
+        for status in (FIX_FIXED, FIX_PARTIAL, None):
+            with self.subTest(status=status):
+                self._block_on_ask(status)
+                fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+                self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
+                final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+                self.assertEqual(final.phase, BACKLOG_PHASE_LANDED)
+                self.assertEqual(fakes.session_count, 1)
+
+    def test_a_lead_retry_of_the_needs_lead_ask_starts_it_over(self) -> None:
+        self._block_on_ask(FIX_NEEDS_LEAD)
+        _write_orch(self.folder, [{"ev": EV_RETRY, "task": FIXER_FALLBACK_ASK, "t": time.time(), "note": "lead retry"}])
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+        self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
+        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+        self.assertEqual(final.phase, BACKLOG_PHASE_LANDED)
+        self.assertEqual(fakes.session_count, 1)
+
+    def test_a_needs_lead_report_written_after_a_lead_retry_gives_up_at_once(self) -> None:
+        _write_orch(self.folder, [{"ev": EV_RETRY, "task": FIXER_FALLBACK_ASK, "t": time.time() - 10, "note": "lead retry"}])
+        report = self._block_on_ask(FIX_NEEDS_LEAD)
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False)])
+        self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
+        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+        self.assertEqual(final.phase, BACKLOG_PHASE_GIVING_UP)
+        self.assertEqual(final.note, BACKLOG_REASON_NEEDS_LEAD.format(ask=FIXER_FALLBACK_ASK, report=str(report)))
         self.assertEqual(fakes.session_count, 0)
         self.assertEqual(fakes.kinds(), ["driver"])
 

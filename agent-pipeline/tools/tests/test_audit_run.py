@@ -24,7 +24,7 @@ class Parsers(unittest.TestCase):
             }
         )
         f, _ = P.clippy("noise\n" + line + '\n{"reason":"build-finished"}', "")
-        self.assertEqual(f, [P.F("a.rs", 7, "clippy::too_many_lines", "warning", "too long")])
+        self.assertEqual(f, [P.finding("a.rs", 7, "clippy::too_many_lines", "warning", "too long")])
 
     def test_eslint(self):
         d = [{"filePath": "x.js", "messages": [{"ruleId": "no-undef", "severity": 2, "line": 3, "message": "u"}]}]

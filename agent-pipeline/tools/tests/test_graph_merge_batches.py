@@ -49,7 +49,6 @@ class LadderIds(unittest.TestCase):
 
     def _record(self, a, evs, steps, n):
         self.ids += [s["id"] for s in steps]
-        return None
 
     def test_batch_key_ids(self):  # C1: b3 gives merge-b3, merge-fix-b3, merge-b3-2, fix-gate-b3, merge-b3-g1, index-b3, pr-push-b3
         graph_merge_steps.merge_wave(self.a, [_report("merge-b3", FAIL)], [], "b3", 0)
@@ -61,7 +60,7 @@ class LadderIds(unittest.TestCase):
         self.assertEqual([e["task"] for e in self.events], ["index-b3"])
         self.assertEqual(graph_merge_steps.pr_push_id("b3"), "pr-push-b3")
         self.ids.clear()
-        graph_merge_fix.fix_gate(self.a, [_report("fix-gate-b3", DONE)], [], "b3", 0, [], "cmd", "rep.md")
+        graph_merge_fix.fix_gate(graph_merge_fix.MergeWave(self.a, [_report("fix-gate-b3", DONE)], [], "b3", 0, [], "cmd"), "rep.md")
         self.assertEqual(self.ids, ["fix-gate-b3", "merge-b3-g1"])
 
     def test_wave_key_gives_old_ids(self):  # C3: key w3 gives the old ids
@@ -73,7 +72,7 @@ class LadderIds(unittest.TestCase):
         self.assertEqual(graph_merge_steps.pr_push_id("w3"), "pr-push-w3")
 
     def test_fix_gate_wave_key_gives_old_ids(self):
-        graph_merge_fix.fix_gate(self.a, [_report("fix-gate-w3", DONE)], [], "w3", 0, [], "cmd", "rep.md")
+        graph_merge_fix.fix_gate(graph_merge_fix.MergeWave(self.a, [_report("fix-gate-w3", DONE)], [], "w3", 0, [], "cmd"), "rep.md")
         self.assertEqual(self.ids, ["fix-gate-w3", "merge-w3-g1"])
 
 

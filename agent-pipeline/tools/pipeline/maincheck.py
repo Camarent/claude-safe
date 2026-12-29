@@ -13,6 +13,8 @@ from pathlib import Path
 
 from . import gitx, util, worktree_base, worktree_marks, worktree_merge
 from .configuration import (
+    FIX_PORCELAIN_MIN_LEN,
+    FIX_PORCELAIN_PATH_AT,
     GUARD_LOG_FILE,
     LINK_WRITE_SHOWN,
     MAIN_BASE_FILE,
@@ -30,7 +32,7 @@ from .configuration import (
     WORK_DIR,
 )
 from .linkguard import ERRORS, PATHSPEC_LITERAL, merging, revert
-from .plan_files import paths_in
+from .plan_files import no_change_allowed, paths_in
 
 RENAME_CODES = ("R", "C")  # a porcelain rename/copy entry is followed by the source path as its own entry
 GUARD_GLOBS_KEY = "main_guard_ignore_globs"  # pipeline.json key that replaces MAIN_GUARD_IGNORE_GLOBS (read like cfg "gate_watch" in audit/taskgates.py)
@@ -45,8 +47,8 @@ def _entries(text):
     while i < len(parts):
         e = parts[i]
         i += 1
-        if len(e) > 3:
-            out.append(e[3:])
+        if len(e) > FIX_PORCELAIN_MIN_LEN:
+            out.append(e[FIX_PORCELAIN_PATH_AT:])
             if e[0] in RENAME_CODES or e[1] in RENAME_CODES:
                 i += 1
     return out
@@ -193,9 +195,11 @@ def dirt(note) -> bool:
 
 
 def no_commit(a_dir, stage, task, text) -> str:
-    """-> "" or NO_COMMIT_NOTE (the job worktree root named) when a DONE dev's job holds no commit although the brief TEXT predicts a path outside WORK_DIR. Exempt: no live job worktree, only WORK_DIR paths predicted, a job marked merged by hand, or a task in the merged-task record. Raises RuntimeError on an unreadable merged-task record."""
+    """-> "" or NO_COMMIT_NOTE (the job worktree root named) when a DONE dev's job holds no commit although the brief TEXT predicts a path outside WORK_DIR. Exempt: no live job worktree, only WORK_DIR paths predicted, a task whose header says `No-change: allowed`, a job marked merged by hand, or a task in the merged-task record. Raises RuntimeError on an unreadable merged-task record."""
     job = worktree_base.live_job(a_dir, stage, task)
     if job is None or not any(Path(p).parts[:1] != (WORK_DIR,) for p in paths_in(text)):
+        return ""
+    if no_change_allowed(text):
         return ""
     if task in worktree_marks.recorded_merged(a_dir, stage) or worktree_marks.marked_merged(a_dir, stage, task):
         return ""

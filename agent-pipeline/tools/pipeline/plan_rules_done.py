@@ -17,8 +17,11 @@ from .configuration import (
     DEFAULT_WORKSPACE,
     DONE_SECTION_RE,
     DONE_WHEN_EXTS,
+    PATH_GREP_OPERANDS,
+    PATH_TEST_ARGS,
     PLAN_FILE,
     PR_TITLE_LINE_RE,
+    PROSE_MIN_WORDS,
     RELEASE_BRIEF_LINE_RE,
     RELEASE_DEFAULT_TYPES,
     REQUEST_FILE,
@@ -141,10 +144,10 @@ ACCEPT_CD_RE = re.compile(r"(?:^|[;&|]\s*)cd(?:\s|$)")
 def reads_as_prose(text) -> bool:
     """True when TEXT is a sentence, not a command, judged from the words alone (never from this host's PATH, so a plan checks the same everywhere): two or more sentence words, a sentence word or opener as the first word, or a full stop at the end. A word that is an option, a path, an assignment or holds a quote or shell character means a command."""
     words = text.split()
-    if len(words) < 2 or any(w.startswith("-") or any(c in w for c in "/=$`|<>;&('\"") for w in words):
+    if len(words) < PROSE_MIN_WORDS or any(w.startswith("-") or any(c in w for c in "/=$`|<>;&('\"") for w in words):
         return False
     low = [w.lower() for w in words]
-    return text.endswith(".") or low[0] in ACCEPTANCE_PROSE_OPENERS or sum(w in ACCEPTANCE_PROSE_WORDS for w in low) >= 2
+    return text.endswith(".") or low[0] in ACCEPTANCE_PROSE_OPENERS or sum(w in ACCEPTANCE_PROSE_WORDS for w in low) >= PROSE_MIN_WORDS
 
 
 def manual_tag(text) -> str | None:
@@ -159,7 +162,7 @@ PATH_GREP_FLAGS = ("-q", "-c")
 
 def _is_path_test(args):
     """`test -f|-e|-s|-d X` (args after `test`, or after `[` with the closing `]` removed)."""
-    return len(args) == 2 and args[0] in PATH_TEST_FLAGS
+    return len(args) == PATH_TEST_ARGS and args[0] in PATH_TEST_FLAGS
 
 
 def _is_path_ls(args):
@@ -171,7 +174,7 @@ def _is_path_grep(args):
     """`grep -q|-c NAME FILE`: only the quiet or count option, two operands."""
     opts = [a for a in args if a.startswith("-")]
     operands = [a for a in args if not a.startswith("-")]
-    return bool(opts) and all(o in PATH_GREP_FLAGS for o in opts) and len(operands) == 2
+    return bool(opts) and all(o in PATH_GREP_FLAGS for o in opts) and len(operands) == PATH_GREP_OPERANDS
 
 
 # command name -> predicate over its arguments; a command not listed here never only tests a path

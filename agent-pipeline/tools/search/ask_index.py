@@ -12,7 +12,15 @@ import threading
 import time
 from pathlib import Path
 
-from pipeline.configuration import HOME, WORK_DIR, tool_setting
+from pipeline.configuration import (
+    CHUNK_MAX_LINES,
+    CHUNK_SLIVER_LINES,
+    COMMENT_BLOCK_MAX_LINES,
+    HOME,
+    LARGE_FILE_BYTES,
+    WORK_DIR,
+    tool_setting,
+)
 from pipeline.prompt_move import is_prompt_note_path
 from pipeline.util import swallowed
 
@@ -166,7 +174,7 @@ def source_files(root):
 def _leading_comment_start(lines, ln):
     """First line of the comment block (at most 12 lines) directly above symbol line `ln`, else `ln`."""
     st, up = ln, 0
-    while st > 1 and up < 12 and lines[st - 2].strip().startswith(COMMENT):
+    while st > 1 and up < COMMENT_BLOCK_MAX_LINES and lines[st - 2].strip().startswith(COMMENT):
         st -= 1
         up += 1
     return st
@@ -174,7 +182,7 @@ def _leading_comment_start(lines, ln):
 
 def _append_piece(out, piece):
     """Add a 40-line-capped piece to `out`; a sliver under 6 lines joins the previous chunk when that stays within 40 lines."""
-    if out and piece[1] - piece[0] + 1 < 6 and piece[1] - out[-1][0] + 1 <= 40:
+    if out and piece[1] - piece[0] + 1 < CHUNK_SLIVER_LINES and piece[1] - out[-1][0] + 1 <= CHUNK_MAX_LINES:
         out[-1] = (out[-1][0], piece[1])  # sliver: join the previous chunk
     else:
         out.append(piece)
@@ -276,7 +284,7 @@ def _cached_vectors(cc, items):
     if cc is not None:
         for k in range(0, len(items), 500):
             chunk = [h for _, _, h in items[k : k + 500]]
-            hit.update(cc.execute("select h, v from vec where h in ({})".format(",".join("?" * len(chunk))), chunk).fetchall())  # noqa: S608  # only ? placeholders are formatted in  # nosec  # only ? placeholders are formatted in
+            hit.update(cc.execute("select h, v from vec where h in ({})".format(",".join("?" * len(chunk))), chunk).fetchall())  # noqa: S608  # nosec B608  # KEEP: only ? placeholders are formatted in
     return hit
 
 
@@ -320,9 +328,9 @@ def vector_ranked(con, question, n=80):
     rows = con.execute("select id, v from vecs").fetchall()
     if not rows:
         return []
-    M = np.frombuffer(b"".join(r[1] for r in rows), dtype="float32").reshape(len(rows), -1)
+    mat = np.frombuffer(b"".join(r[1] for r in rows), dtype="float32").reshape(len(rows), -1)
     q = np.asarray(next(iter(m.query_embed([question]))), dtype="float32")
-    return [rows[j][0] for j in np.argsort(-(M @ q))[:n]]
+    return [rows[j][0] for j in np.argsort(-(mat @ q))[:n]]
 
 
 def refresh(root, fresh=False, embed=None, wait=True):
@@ -359,7 +367,7 @@ def _scan_files(con, root, known):
             continue
         now[rel] = (st.st_mtime, st.st_size)
         k = known.get(rel)
-        if k and (k[0], k[1]) == now[rel] or st.st_size >= 1_000_000:
+        if k and (k[0], k[1]) == now[rel] or st.st_size >= LARGE_FILE_BYTES:
             continue
         try:
             with open(os.path.join(root, rel), "rb") as fh:
@@ -378,7 +386,7 @@ def _drop_files(con, paths):
         con.execute("delete from chunks where rowid in (select id from spans where path=?)", (p,))
         con.execute("delete from vecs where id in (select id from spans where path=?)", (p,))
         for t in ("files", "symbols", "spans"):
-            con.execute(f"delete from {t} where path=?", (p,))  # noqa: S608  # table name comes from the fixed tuple above  # nosec  # table name comes from the fixed tuple above
+            con.execute(f"delete from {t} where path=?", (p,))  # noqa: S608  # nosec B608  # KEEP: table name comes from the fixed tuple above
 
 
 def _store_symbols(con, root, changed):

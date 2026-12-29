@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the s
 from pipeline import task_text
 from pipeline.configuration import (
     AGENTS_DIR,
+    BRIEF_MAX_CHARS,
     CITE_PATTERN_SYMBOL_RE,
     JQ_FILE_MAX_BYTES,
     QRUN_CHAIN_READ_ONLY,
@@ -176,8 +177,8 @@ def lint(text, repo=None, git=None):
     p += _research_rows_problems(text)
     if not re.search(r"(?i)max turns|turn budget|turns?\s*(?:[<=≤]+|:)\s*\d+", text):
         p.append('no turn budget (add "turns <= N")')
-    if len(text) > 6000:
-        p.append(f"brief > 6000 chars ({len(text)}); move reference text to a file slice")
+    if len(text) > BRIEF_MAX_CHARS:
+        p.append(f"brief > {BRIEF_MAX_CHARS} chars ({len(text)}); move reference text to a file slice")
     return p
 
 

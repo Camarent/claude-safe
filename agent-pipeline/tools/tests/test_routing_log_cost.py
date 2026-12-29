@@ -15,8 +15,8 @@ from pipeline.util import append_jsonl, read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
-def dispatch(id, role="dev", task="t1"):
-    return {"ev": "dispatch", "id": id, "task": task, "role": role, "agent": role, "model": "haiku"}
+def dispatch(rid, role="dev", task="t1"):
+    return {"ev": "dispatch", "id": rid, "task": task, "role": role, "agent": role, "model": "haiku"}
 
 
 def usage(cost=0.5):
@@ -44,8 +44,8 @@ class MissingSessionsTest(unittest.TestCase):
         self.assertEqual(out.getvalue(), "no session event: 2 dispatches (cost undercount)\n")
 
     def test_total_line_prints_nothing_when_none_are_missing(self):
-        for id in ("a53", "a246"):
-            metrics.session_line(self.c, id, "dev", "haiku", usage(0))
+        for rid in ("a53", "a246"):
+            metrics.session_line(self.c, rid, "dev", "haiku", usage(0))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             metrics.total_line(self.c)

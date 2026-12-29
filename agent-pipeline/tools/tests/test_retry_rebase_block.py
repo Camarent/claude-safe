@@ -30,7 +30,7 @@ class RetryRebaseBlockTest(unittest.TestCase):
         os.makedirs(self.m)
         os.makedirs(os.path.join(self.t, ".work", "s"))
         with open(os.path.join(self.t, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"repo": "main", "branch_work": "dev"}, f)
+            json.dump({"repo": "main", "branch_work": "dev", "merge_fix_tries": 0}, f)
         sh(self.m, "init", "-q", "-b", "dev")
         self.put(self.m, "f", "x")
         with open(os.path.join(self.t, ".work", "s", "rebase-step.md"), "w", encoding="utf-8") as f:

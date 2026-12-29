@@ -85,7 +85,7 @@ class CiUnavailableReady(unittest.TestCase):
         def runner(args, cwd, timeout, env=None):
             return R(1 if args[-1] == "scripts/dev.sh ccn" else 0)
 
-        with self.assertRaisesRegex(pr_base.Blocked, "scripts/dev.sh ccn"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "scripts/dev.sh ccn"):
             pr_checks.gates_gate(self.tmp.name, OFF, "stage/x", runner=runner)
 
     def test_ready_step_writes_the_ci_sentence_into_the_pr_body(self):
@@ -136,7 +136,7 @@ class CiUnavailableMerge(unittest.TestCase):
         self.assertIn("Squash-merged by the pipeline on green local gates (CI unavailable by setting).", merge[0])
 
     def test_merge_still_blocks_when_squash_is_forbidden(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "allows no squash merge"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "allows no squash merge"):
             self.merge(OFF, {"gh repo view": R(0, json.dumps({"squashMergeAllowed": False}))})
 
     def test_default_merge_still_waits_for_ci(self):

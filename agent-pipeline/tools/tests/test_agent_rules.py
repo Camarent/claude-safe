@@ -35,8 +35,7 @@ def agent_text(name):
     """The agent file plus its split files (<agents>/<name>/*.md)."""
     stem = os.path.splitext(name)[0]
     parts = [read(os.path.join(AGENTS, name))]
-    for path in sorted(glob.glob(os.path.join(AGENTS, stem, "*.md"))):
-        parts.append(read(path))
+    parts.extend(read(path) for path in sorted(glob.glob(os.path.join(AGENTS, stem, "*.md"))))
     return "\n".join(parts)
 
 
@@ -176,6 +175,10 @@ class AgentRules(unittest.TestCase):
         self.assertNotIn("any file", text)
         self.assertIn("reports CONFLICT except add/add on `__init__.py`, merged per step 4", text)
         self.assertIn("Edit and resolve nothing except step 4's `__init__.py` case", text)
+
+    def test_merger_marks_a_job_the_stage_already_holds(self):
+        text = read(os.path.join(AGENTS, "merger.md"))
+        self.assertIn("A job the stage already holds, not re-merged: run `wt.py mark-merged`", text)
 
     def test_architect_estimate_recount_merge_conventions_and_docs_rules(self):
         text = read(os.path.join(AGENTS, "architect.md"))

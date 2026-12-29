@@ -48,6 +48,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
 - [worktree_marks.py](../../agent-pipeline/tools/pipeline/worktree_marks.py) - merged and review state of a job worktree.
 - [worktree_refresh.py](../../agent-pipeline/tools/pipeline/worktree_refresh.py) - refresh of a job worktree onto its stage branch.
+- [rebase_fix.py](../../agent-pipeline/tools/pipeline/rebase_fix.py) - a retry rebase conflict goes to the merger before the dev; the lead is asked when it cannot resolve it.
 - [worktree_setup.py](../../agent-pipeline/tools/pipeline/worktree_setup.py) - seed of a fresh job worktree.
 - [retro_gate_lines.py](../../agent-pipeline/tools/retro/retro_gate_lines.py) - gate and review-round lines of the stage retro.
 - [retro_waves.py](../../agent-pipeline/tools/retro/retro_waves.py) - batch and tool-use numbers of the stage retro.

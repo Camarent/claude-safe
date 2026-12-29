@@ -22,14 +22,14 @@ import argparse
 import json
 import os
 import re
-import shlex
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import testrun
 from audit import final_check
-from pipeline import gate_record, gate_slots, merge_commit, merge_regen, worktree_base, worktree_marks, worktree_merge, worktree_refresh
+from pipeline import ci_drift, gate_record, gate_slots, merge_commit, merge_regen, worktree_base, worktree_marks, worktree_merge, worktree_refresh
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
     BLOCKED,
@@ -43,6 +43,7 @@ from pipeline.configuration import (
     FAIL,
     GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
+    GATE_REUSE_KEY,
     MERGE_CONFLICT_MARK,
     MERGE_KEY_STEP_PREFIX,
     MERGE_RED_MARK,
@@ -50,6 +51,7 @@ from pipeline.configuration import (
     MERGE_STEP_PREFIX,
     METRICS_LOG,
     ORCH_LOG,
+    PROJECT_DEFAULTS,
     SCRIPT,
     TASKS_FILE,
     TEST_ENV_KEY,
@@ -79,20 +81,8 @@ def _drop_merged(a_dir, stage, tasks):
 
 
 def _passed_gates(repo, cmds, env=None):
-    """CMDS whose green run (a qrun record) is on the merged tree of REPO -> {cmd: record}. The base (stage-branch HEAD) is not compared: a squash merge makes a new HEAD, the tree is what was tested. No tree (not a repo): no skip. A command that does not parse has no record."""
-    tree = gate_record.tree_hash(repo)
-    hits: dict[str, dict] = {}
-    if not tree:
-        return hits
-    for c in cmds:
-        try:
-            argv = shlex.split(c)
-        except ValueError:
-            continue
-        rec = gate_record.find_passed(repo, argv, tree=tree, env=env)
-        if rec:
-            hits[c] = rec
-    return hits
+    """CMDS whose green run (a qrun record) is on the merged tree of REPO -> {cmd: record}, keyed as gate_record.passed_gates. The base (stage-branch HEAD) is not compared: a squash merge makes a new HEAD, the tree is what was tested. No tree (not a repo): no skip."""
+    return gate_record.passed_gates(repo, cmds, env)
 
 
 def _log_skipped(a_dir, stage, tasks, skipped, gates):
@@ -102,18 +92,30 @@ def _log_skipped(a_dir, stage, tasks, skipped, gates):
     )
 
 
-def _gate_results(a_dir, stage, tasks, cfg, repo, cmds, gates, runner, lines):
-    """Run the merge gate commands CMDS (`gates`, `gates_merge`, `each`) in REPO. -> the results, with a command accepted by `gate_warn_ok` turned green; LINES gets the notes."""
-    kw = {"runner": runner} if runner else {}
-    env = {**os.environ, **test_env(cfg, a_dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # qrun records the run as a merge gate run (gate_timing: merge limit)
-    n, heavy_n = testrun.slots_of("", cfg)  # the merge has no brief: heavy only when the project sets `gate_heavy`
+@dataclass(frozen=True, slots=True)
+class _GateRun:
+    """One merge gate run: the wave's folder, stage and tasks, the project config, the repo the gates test and the runner (None: the default)."""
+
+    a_dir: str
+    stage: str
+    tasks: list
+    cfg: dict
+    repo: str
+    runner: object
+
+
+def _gate_results(run, cmds, gates, lines):
+    """Run the merge gate commands CMDS (`gates`, `gates_merge`, `each`) in `run.repo`. -> the results, with a command accepted by `gate_warn_ok` turned green; LINES gets the notes."""
+    kw = {"runner": run.runner} if run.runner else {}
+    env = {**os.environ, **test_env(run.cfg, run.a_dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # qrun records the run as a merge gate run (gate_timing: merge limit)
+    n, heavy_n = testrun.slots_of("", run.cfg)  # the merge has no brief: heavy only when the project sets `gate_heavy`
     with gate_slots.held(n, heavy_n=heavy_n):  # the merge gate takes a slot like a task test run; released on red or on an exception
         results = final_check.run_all(
-            cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True), **kw
+            cmds, run.repo, env, groups=final_check.gate_groups(run.cfg, run.repo, merge=True), **kw
         )  # no nested acquire: run_all runs no slot taker
-    final_check.log_gate_cmds(os.path.join(a_dir, WORK_DIR, stage, METRICS_LOG), GATE_KIND_MERGE, results, gates, ",".join(tasks))
-    rules, notes = final_check.warn_ok_rules(cfg, stage)
-    results, accepted = final_check.accept_warnings(results, [g["name"] for g in all_gates_of(cfg)], rules)
+    final_check.log_gate_cmds(os.path.join(run.a_dir, WORK_DIR, run.stage, METRICS_LOG), GATE_KIND_MERGE, results, gates, ",".join(run.tasks))
+    rules, notes = final_check.warn_ok_rules(run.cfg, run.stage)
+    results, accepted = final_check.accept_warnings(results, [g["name"] for g in all_gates_of(run.cfg)], rules)
     lines += notes
     for g, tail in accepted:
         lines.append(f"gate {g}: red, accepted by pipeline.json `gate_warn_ok` for this stage\n" + "\n".join("  " + x for x in tail.splitlines()))
@@ -138,9 +140,9 @@ def _merge_all(a_dir, stage, tasks, lines):
     for t in tasks:
         try:
             res = worktree_merge.merge(a_dir, stage, t)
-        except worktree_merge.Conflict as e:
+        except worktree_merge.ConflictError as e:
             return FAIL, f"{t}: {MERGE_CONFLICT_MARK}, main checkout reset to its last commit. {e}\n" + "\n".join(lines)
-        except worktree_marks.Blocked as e:
+        except worktree_marks.BlockedError as e:
             return BLOCKED, f"{t}: {e}\n" + "\n".join(lines)
         try:
             _record_merged(a_dir, stage, t)
@@ -153,11 +155,14 @@ def _merge_all(a_dir, stage, tasks, lines):
 def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     """Run the merge gate CMDS not already green on the merged tree. -> (verdict, text) on a red gate, else None."""
     gates = final_check.gate_names(cfg, merge=True)
-    passed = _passed_gates(repo, cmds, cfg.get(TEST_ENV_KEY) or {})  # the merged tree was green on this base: no second run
+    passed = (
+        _passed_gates(repo, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, PROJECT_DEFAULTS[GATE_REUSE_KEY]) else {}
+    )  # gate_reuse on: the merged tree was green on this base, no second run
     for c, rec in passed.items():
         lines.append(f"gate {gates.get(c, c)}: skipped, {gate_record.skip_note(repo, rec)}")
     _log_skipped(a_dir, stage, tasks, passed, gates)
-    results = _gate_results(a_dir, stage, tasks, cfg, repo, [c for c in cmds if c not in passed], gates, runner, lines)
+    run = _GateRun(a_dir, stage, tasks, cfg, repo, runner)
+    results = _gate_results(run, [c for c in cmds if c not in passed], gates, lines)
     if final_check.not_started(results):  # a gate that could not start is an infrastructure block, not red tests
         return BLOCKED, f"{GATE_NOT_START_MARK}: the merge gate did not run, fix the pipeline and relaunch\n" + "\n".join(lines) + "\n" + final_check.report(
             results, gates
@@ -213,13 +218,26 @@ def _settle_and_refresh(a_dir, stage, tasks, lines):
     lines += [f"{t}: job branch is behind the stage branch and the rebase conflicts: {why}" for t, why in stale.items()]
 
 
+CI_DRIFT_PREFIX = "ci-drift:"  # the report line of a CI command no gate covers (ci_drift.drift)
+
+
+def _ci_drift_step(a_dir, stage, tasks, cfg, lines):
+    """Check the CI workflows against the gates on the merged tree, notes into LINES. -> (verdict, text) on drift (FAIL, handled as a red gate), else None."""
+    problems = ci_drift.drift(a_dir, cfg)
+    if not problems:
+        return None
+    lines += _drop_merged(a_dir, stage, tasks)  # the same as a red gate: the work is in the stage branch
+    return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + "\n".join(f"{CI_DRIFT_PREFIX} {p}" for p in problems)
+
+
 def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
-    """Run the merge gate commands of the merged tree, notes into LINES. -> (verdict, text) to stop with, else None."""
+    """Run the merge gate commands of the merged tree, then the CI drift check, notes into LINES. -> (verdict, text) to stop with, else None."""
     cmds = final_check.commands(cfg, repo, merge=True)  # the merge gate also runs `gates_merge`
     if not cmds:
         lines.append("no `gates` in pipeline.json: nothing was run")
         return None
-    return _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
+    stop = _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
+    return stop or _ci_drift_step(a_dir, stage, tasks, cfg, lines)
 
 
 def run(a_dir, stage, tasks, runner=None):

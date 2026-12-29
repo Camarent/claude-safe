@@ -15,7 +15,6 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 def _no_git(*_args):
     """A git that cannot answer: the gates must run, so the function returns False."""
-    return None
 
 
 class SwallowedLogTest(unittest.TestCase):

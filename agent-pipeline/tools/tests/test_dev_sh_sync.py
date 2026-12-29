@@ -129,7 +129,7 @@ class LockDriftNoteTest(unittest.TestCase):
 
     def test_runner_blocked_or_oserror_never_blocks_pr_ready(self):
         def timed_out(args, cwd):
-            raise pr_base.Blocked("timed out")
+            raise pr_base.BlockedError("timed out")
 
         def no_exec_bit(args, cwd):
             raise OSError("Permission denied")

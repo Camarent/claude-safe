@@ -122,7 +122,7 @@ def not_run_note(n):
     return f"{n} Affected entry(ies) not run: no such test file in the job tree, or conftest.py"
 
 
-def imported_by_changes(cwd, top):
+def _imported_by_changes(cwd, top):
     """True when a changed or new .py file under cwd has `import top` / `from top`. Git status lists the changes; no git -> False."""
     try:
         st = gitx.run(cwd, "status", "--porcelain", "-z", "-uall", timeout=GIT_TIMEOUT_S)
@@ -156,7 +156,7 @@ def red_verdict(cwd, c, p):
     out = "\n".join(full.splitlines()[-TAIL_LINES:])
     missing = re.search(r"No module named '?([\w.]+)", full)
     top = missing.group(1).split(".")[0] if missing else ""
-    if missing and not (_in_tree(cwd, top) or imported_by_changes(cwd, top)):
+    if missing and not (_in_tree(cwd, top) or _imported_by_changes(cwd, top)):
         return BLOCKED, f"`{c}` cannot run (module {missing.group(1)} not installed):\n{out}"
     if missing:  # a repo module or the dev's own bad import: a red test
         return FAIL, f"`{c}` exited {p.returncode}: repo-local or changed-code import {missing.group(1)} fails:\n{out}"

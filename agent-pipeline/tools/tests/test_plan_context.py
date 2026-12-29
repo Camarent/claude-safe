@@ -304,6 +304,14 @@ class ModelFiles(unittest.TestCase):
         self.assertEqual(stage_recall.find_context_file(tracked_mkdtemp()), "")
 
 
+class SectionsWordMinimumTest(unittest.TestCase):
+    def test_lines_under_six_words_are_not_sections(self):
+        self.assertEqual(plan_context_parts.sections("a b c d e\nf g h i j k"), ["f g h i j k"])
+
+    def test_no_line_of_six_words_falls_back_to_the_whole_text(self):
+        self.assertEqual(plan_context_parts.sections("a b c d e\nf g h i j"), ["a b c d e\nf g h i j"])
+
+
 class SectionVotesBudgetTest(unittest.TestCase):
     def test_sections_after_the_budget_are_skipped(self):
         asked = []

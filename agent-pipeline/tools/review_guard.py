@@ -287,10 +287,12 @@ def _head_verdict(h, words, cwd, root, exported):
     if any(os.path.basename(x) in TOOLS_DENIED for x in h[:3]):
         return "Reviewer sessions may not run commit.py or wt.py: the driver commits and resets.", cwd
     if cmd == "git":
-        return git_verdict(args, cwd, root, exported or any(GIT_ENV.match(w) for w in words)), cwd
-    if cmd == "mktemp":
-        return mktemp_verdict(args, cwd, root), cwd
-    return writer_verdict(cmd, args, cwd, root), cwd
+        why = git_verdict(args, cwd, root, exported or any(GIT_ENV.match(w) for w in words))
+    elif cmd == "mktemp":
+        why = mktemp_verdict(args, cwd, root)
+    else:
+        why = writer_verdict(cmd, args, cwd, root)
+    return why, cwd
 
 
 def chain_verdict(cmd, cwd, root, exported=False):

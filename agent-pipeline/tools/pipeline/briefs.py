@@ -193,6 +193,7 @@ from .configuration import (
     REVIEW_DOCS_MAX_TURNS,
     SCOPE_HINT_NOTE,
     SCRATCH_DIR,
+    TASKS_FILE,
     WORK_DIR,
     project,
     tool_cmd,
@@ -221,7 +222,7 @@ def research_prompt(a, task, rid) -> str:
     saves it."""
     t = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, f"{task['id']}.md")
     return (
-        f"Stage {a.stage}: answer the research question of the task in {t} (read it there; index .work/{a.stage}/TASKS.md). Do its Goal and Steps; read "
+        f"Stage {a.stage}: answer the research question of the task in {t} (read it there; index .work/{a.stage}/{TASKS_FILE}). Do its Goal and Steps; read "
         f"the tree only, never edit or delete."
         " Your reply is the document the task names, not a file: you have no Write tool, so the lead saves your reply as the report."
         " Cite upstream files (outside the repo) as `file.go line 87`: the word line goes between the name and the number, never a colon (`file.go:87`)."
@@ -400,7 +401,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + (done_proof_note(t) if rework_file else "")
         )
         return (
-            f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/TASKS.md).{extra} Mark nothing yourself. "
+            f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/{TASKS_FILE}).{extra} Mark nothing yourself. "
             f"{_where(a, task)}{out}"
         )
     return (
@@ -416,7 +417,7 @@ def plan_fix_prompt(a, task, rid, why, report) -> str:
     t = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, f"{task['id']}.md")
     return (
         f"Stage {a.stage}: the reviewer found a plan error in the task file {t} (the dev's code is not at fault): {why} Review report: {report}. "
-        "Edit ONLY that task file so its Done/Test lines match the code the diff's routes and callers actually use; touch no other task, no TASKS.md row, "
+        f"Edit ONLY that task file so its Done/Test lines match the code the diff's routes and callers actually use; touch no other task, no {TASKS_FILE} row, "
         "no code. "
         "If the report shows no plan error, change nothing and reply BLOCKED."
         + tail(a, rid, "|".join(ROLES["architect"][0][:2]), "a 3-line summary of the change to the task file")

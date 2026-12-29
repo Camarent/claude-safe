@@ -137,7 +137,7 @@ class PrOpsNames(unittest.TestCase):
         self.assertEqual(kept, [])
 
     def test_pr_ready_flake_rerun_is_importable_from_pr_ops(self):  # the pr-ready gate runs a red gate's failing files alone through this name
-        self.assertTrue(callable(getattr(pr_checks, "settles_alone", None)))
+        self.assertTrue(callable(getattr(pr_checks, "_settles_alone", None)))
 
     def test_release_module_imports_first(self):
         rc, err = _fresh_import("pr_release")

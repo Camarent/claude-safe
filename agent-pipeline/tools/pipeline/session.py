@@ -3,11 +3,28 @@ claude module: the command, the usage parse and the limit wait live there. route
 
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from . import claude
 from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, LIMIT_WAIT_MAX_S
+
+
+@dataclass(frozen=True, slots=True)
+class SessionOptions:
+    """The keyword options of a session (see session and routed_session.session). Any other keyword raises TypeError."""
+
+    done_file: str | None = None
+    env_extra: Mapping[str, str] | None = None
+    pgid_file: str | None = None
+    sleep: Callable = time.sleep
+    now: Callable = time.time
+    role: str | None = None
+    tier: int | None = None
+    vibe: Mapping[str, Any] | None = None
+    on_limit: Callable | None = None
+    probe: Callable | None = None
 
 
 class _Run(NamedTuple):
@@ -56,30 +73,28 @@ def _claude_session(args, cwd, run) -> dict[str, Any]:
         waited += claude.limit_sleep(lw, run.sleep, run.now, claude.tool_setting("LIMIT_RECHECK_S"), run.probe)
 
 
-def session(
-    args,
-    cwd,
-    timeout=None,
-    done_file=None,
-    env_extra=None,
-    pgid_file=None,
-    sleep=time.sleep,
-    now=time.time,
-    role=None,
-    tier=None,
-    vibe=None,
-    on_limit=None,
-    probe=None,
-) -> dict[str, Any]:
+def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
     """Run one session on the claude command (timeout default WAVE_TIMEOUT; done_file, pgid_file: see run_claude). -> usage dict.
+    The keyword options are the fields of SessionOptions (an unknown keyword raises TypeError).
     This is the claude-only session: it starts no other provider. ROLE, TIER and VIBE are the route of the session, which only the routed session
     (routed_session.session, the one the entry points inject) reads; here they are accepted so both sessions have one signature, and ignored.
     A usage-limit notice as the result is not a failure of the task: ON_LIMIT(res) may return another answer (the routed session runs the role on the fallback
     provider); with no answer, wait for the printed reset time in LIMIT_RECHECK_S slices and run the session again (at most LIMIT_WAIT_MAX_S in all).
     PROBE (optional, no args -> bool) runs after each wait slice; True ends the wait early and the session runs again (see limit_sleep).
     SLEEP and NOW are the clock of the wait (tests inject fakes)."""
-    env_extra, token = claude.denial_env(env_extra)
-    run = _Run(claude.default_timeout() if timeout is None else timeout, done_file, env_extra, pgid_file, sleep, now, token, on_limit, probe)
+    opts = SessionOptions(**options)
+    env_extra, token = claude.denial_env(opts.env_extra)
+    run = _Run(
+        claude.default_timeout() if timeout is None else timeout,
+        opts.done_file,
+        env_extra,
+        opts.pgid_file,
+        opts.sleep,
+        opts.now,
+        token,
+        opts.on_limit,
+        opts.probe,
+    )
     return _claude_session(args, cwd, run)
 
 

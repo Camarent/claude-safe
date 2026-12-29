@@ -1,8 +1,10 @@
-"""Where a stage's `.work/<stage>` dir lives. Stdlib only. The callers keep thin wrappers (ops_steps.stage_dir, plan_files.stage_dir, util.stage_root, plan_check_task.workspace)."""
+"""Where a stage's `.work/<stage>` dir lives. Stdlib plus one configuration constant. The callers keep thin wrappers (ops_steps.stage_dir, plan_files.stage_dir, util.stage_root, plan_check_task.workspace)."""
 
 import glob
 import os
 import re
+
+from .configuration import STAGE_REPO_ROOTS_STOP
 
 WORK = ".work"
 STAGE_NAME_RE = re.compile(r"\w[\w.-]*(/phases/\d+[\w.-]*)?")  # `<feature>` or `<feature>/phases/<n>`
@@ -41,7 +43,7 @@ def stage_root(d, stage) -> str | None:
                 return cur
             repos += os.path.exists(os.path.join(cur, ".git"))
             up = os.path.dirname(cur)
-            if up == cur or repos >= 2 or os.path.isfile(os.path.join(cur, "pipeline.json")):
+            if up == cur or repos >= STAGE_REPO_ROOTS_STOP or os.path.isfile(os.path.join(cur, "pipeline.json")):
                 break
             cur = up
     return None

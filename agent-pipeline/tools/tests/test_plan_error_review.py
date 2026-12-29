@@ -58,7 +58,7 @@ class PlanErrorTest(_SeqBase):
 
     def test_plan_error_not_a_failed_round(self):
         mine = [dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2", "PLAN-ERROR: x\n"), reviewer("a4"), self.rfail("a4")]
-        self.assertEqual(steps_history.failed_rounds(mine), 1)
+        self.assertEqual(steps_history._failed_rounds(mine), 1)
 
 
 if __name__ == "__main__":

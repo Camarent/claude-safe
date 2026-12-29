@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from .configuration import BACKLOG_NOTES_PATH, CARRIED_NOT_NEEDED, CARRIED_SECTION, project
+from .configuration import BACKLOG_NOTES_PATH, CARRIED_NOT_NEEDED, CARRIED_SECTION, PLAN_FILE, project
 from .plan_check_task import workspace as workspace
 from .plan_files import is_later_phase, started_tasks, task_paths, tasks_path
 from .plan_limit_rule import in_phase_dir, limit_rule_text
@@ -25,7 +25,7 @@ def limit_problems(d, ents) -> list[str]:
         probs.append(msg)
     if size and len(waiting) > size and not in_phase_dir(d):
         probs.append(
-            f"phase-size: {len(waiting)} tasks not yet started in a stage outside phases/, {limit_rule_text(cfg, False)}: split the work into phases (Plan.md) or keep the stage at {size} tasks"
+            f"phase-size: {len(waiting)} tasks not yet started in a stage outside phases/, {limit_rule_text(cfg, False)}: split the work into phases ({PLAN_FILE}) or keep the stage at {size} tasks"
         )
     return probs
 
@@ -37,7 +37,7 @@ def limit_problem(d, waiting_count) -> str:
     if not limit or waiting_count <= limit:
         return ""
     rule = limit_rule_text(cfg, in_phase_dir(d))
-    return f"{waiting_count} tasks not yet started in one stage, the limit is {limit} (max_tasks): merge tasks, or split the work into phases (Plan.md) or two stages; {rule}"
+    return f"{waiting_count} tasks not yet started in one stage, the limit is {limit} (max_tasks): merge tasks, or split the work into phases ({PLAN_FILE}) or two stages; {rule}"
 
 
 def carried_problems(d, ents) -> list[str]:

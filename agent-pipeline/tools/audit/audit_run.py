@@ -15,7 +15,15 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gitx
-from pipeline.configuration import GIT_QUICK_TIMEOUT_S, GIT_TIMEOUT_S, project
+from pipeline.configuration import (
+    AUDIT_PRINT_FINDINGS_MAX,
+    AUDIT_TOOL_FAILED_RC,
+    AUDIT_TOOLS_MIN_FIELDS,
+    COMMAND_NOT_FOUND_RC,
+    GIT_QUICK_TIMEOUT_S,
+    GIT_TIMEOUT_S,
+    project,
+)
 from pipeline.util import script_timeout
 
 from audit.audit_parsers import PARSERS
@@ -33,7 +41,7 @@ def load_tools(repo):
     for line in m.group(1).splitlines() if m else []:
         if line.strip() and not line.lstrip().startswith("#"):
             p = [x.strip() for x in line.split("|")]
-            if len(p) < 4:
+            if len(p) < AUDIT_TOOLS_MIN_FIELDS:
                 raise SystemExit("bad audit-tools line: " + line)
             tools.append((p[0], p[1], "|".join(p[2:-1]), p[-1]))
     return tools
@@ -112,7 +120,7 @@ def run_tool(repo, name, cwd, cmd, parser, rawdir, stamp):
 
 def _parsed(p, name, parser, mirror, orig_cwd):
     """-> (status, findings, summary) from a finished tool process P; paths under the scratch MIRROR are mapped back to ORIG_CWD."""
-    if p.returncode == 127 or (p.returncode != 0 and not p.stdout.strip() and MISSING.search(p.stderr)):
+    if p.returncode == COMMAND_NOT_FOUND_RC or (p.returncode != 0 and not p.stdout.strip() and MISSING.search(p.stderr)):
         return "missing", [], ""
     fn = PARSERS.get(parser)
     if fn is None:
@@ -175,10 +183,10 @@ def _print_result(name, fl, summ, verbose):
     sev = collections.Counter(f["severity"] for f in fl)
     sev_text = ", ".join(f"{k} {v}" for k, v in sorted(sev.items()))
     print(f"FINDINGS {name} {len(fl)} ({sev_text})")
-    for f in fl if verbose else fl[:10]:
+    for f in fl if verbose else fl[:AUDIT_PRINT_FINDINGS_MAX]:
         print("  {}:{} {} {}".format(f["file"], f["line"], f["rule"], f["message"][:160]))
-    if len(fl) > 10 and not verbose:
-        print(f"  ... +{len(fl) - 10} more, see findings.json")
+    if len(fl) > AUDIT_PRINT_FINDINGS_MAX and not verbose:
+        print(f"  ... +{len(fl) - AUDIT_PRINT_FINDINGS_MAX} more, see findings.json")
     if summ:
         print("  " + summ)
     return 1
@@ -290,7 +298,7 @@ def run(argv=None):
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         rc = main(argv)
-    rc = 0 if rc < 2 else rc  # 1 = findings (input for the auditors), 2 = tool missing or crashed
+    rc = 0 if rc < AUDIT_TOOL_FAILED_RC else rc  # 1 = findings (input for the auditors), 2 = tool missing or crashed
     print("VERDICT: " + ("DONE" if rc == 0 else "FAIL"))
     print(buf.getvalue(), end="")
     return rc

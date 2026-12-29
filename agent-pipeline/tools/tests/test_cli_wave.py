@@ -25,42 +25,42 @@ class BehaviourPins(unittest.TestCase):
             {"ev": "skip", "task": "merge-w1-2"},
         ]
         self.assertEqual(
-            cli_wave_status.task_states(evs),
+            cli_wave_status._task_states(evs),
             {"build-a": "done", "merge-w1": "done", "merge-w1-2": "done"},
         )
 
     def test_phase_label_three_states(self):
-        self.assertEqual(cli_wave_status.phase_label({"dir": "02-build"}, True), "planned")
-        self.assertEqual(cli_wave_status.phase_label({"dir": "02-build"}, False), "not planned yet")
+        self.assertEqual(cli_wave_status._phase_label({"dir": "02-build"}, True), "planned")
+        self.assertEqual(cli_wave_status._phase_label({"dir": "02-build"}, False), "not planned yet")
         self.assertEqual(
-            cli_wave_status.phase_label({"dir": "05-finish"}, False),
+            cli_wave_status._phase_label({"dir": "05-finish"}, False),
             "closing phase (tests, audits, merge, push, cleanup, retro)",
         )
 
     def test_ask_entries_counts_repeated_ask_with_paths_ignored(self):
         msg = "merge-w1: FAIL but no conflict in `a.md`\nmerge-w1: FAIL but no conflict in `b.md`\n"
         self.assertEqual(
-            cli_wave_ask.ask_entries(msg),
+            cli_wave_ask._ask_entries(msg),
             [("merge-w1", "FAIL but no conflict in `a.md`", "merge-w1: FAIL but no conflict in `a.md`", 2)],
         )
 
     def test_escape_nonprintable_escapes_format_and_control_keeps_tab(self):
-        self.assertEqual(cli_wave_ask.escape_nonprintable("a\tb\u200bc\x01"), "a\tb\\u200Bc\\u0001")
+        self.assertEqual(cli_wave_ask._escape_nonprintable("a\tb\u200bc\x01"), "a\tb\\u200Bc\\u0001")
 
     def test_ask_tail_without_report_path(self):
-        self.assertEqual(cli_wave_ask.ask_tail("step: cause"), "error tail: none, the ask names no report file")
+        self.assertEqual(cli_wave_ask._ask_tail("step: cause"), "error tail: none, the ask names no report file")
 
     def test_ask_tail_last_lines_of_named_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "r.md")
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write("".join(f"l{i}\n" for i in range(1, 8)))
-            got = cli_wave_ask.ask_tail(f"step: cause see {path}")
+            got = cli_wave_ask._ask_tail(f"step: cause see {path}")
         self.assertEqual(got, f"error tail, {path}:\n" + "\n".join(f"    l{i}" for i in range(3, 8)))
 
 
 class FeatureStatusTasks(unittest.TestCase):
-    """`feature_status` lists the tasks of a phase for both plan forms, and steps outside the tasks apart from them."""
+    """`_feature_status` lists the tasks of a phase for both plan forms, and steps outside the tasks apart from them."""
 
     def feature_out(self, tasks_text, events):
         d = tracked_mkdtemp()
@@ -75,7 +75,7 @@ class FeatureStatusTasks(unittest.TestCase):
             f.writelines(json.dumps(e) + "\n" for e in events)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            found = cli_wave_status.feature_status(SimpleNamespace(dir=d, stage="F", feature=None))
+            found = cli_wave_status._feature_status(SimpleNamespace(dir=d, stage="F", feature=None))
         self.assertTrue(found)
         return out.getvalue()
 

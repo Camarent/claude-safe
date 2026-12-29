@@ -183,9 +183,9 @@ class WtTest(unittest.TestCase):
         self.assertEqual(heads["."], branch_head)
 
     def test_marker_head_comparison_needs_a_real_abbreviation(self):
-        self.assertTrue(worktree_marks.same_head("abcdef0", "abcdef0123456789"))
-        self.assertFalse(worktree_marks.same_head("a", "abcdef0123456789"))  # one hex digit matches a sixteenth of all shas
-        self.assertFalse(worktree_marks.same_head("abcdef0", ""))  # a missing branch has no head
+        self.assertTrue(worktree_marks._same_head("abcdef0", "abcdef0123456789"))
+        self.assertFalse(worktree_marks._same_head("a", "abcdef0123456789"))  # one hex digit matches a sixteenth of all shas
+        self.assertFalse(worktree_marks._same_head("abcdef0", ""))  # a missing branch has no head
 
     def test_a_marker_with_short_shas_still_matches_the_same_heads(self):
         r = worktree.create(self.t, "s", "task-2")
@@ -277,7 +277,7 @@ class WtTest(unittest.TestCase):
         open(f"{r['root']}/m", "w").write("m")
         worktree_merge.commit(self.t, "s", "task-1", "feat(x): add m")
         open(f"{self.m}/stray.txt", "w").write("s")
-        with self.assertRaises(worktree_marks.Blocked) as cm:
+        with self.assertRaises(worktree_marks.BlockedError) as cm:
             worktree_merge.merge(self.t, "s", "task-1")
         self.assertIn("stray.txt", str(cm.exception))
         self.assertIn("stash -u", str(cm.exception))
@@ -412,7 +412,7 @@ class WtTest(unittest.TestCase):
         open(f"{r['root']}/m", "w").write("m")
         with self.assertRaisesRegex(RuntimeError, "commit subject must look like"):
             worktree_merge.commit(self.t, "s", "task-1", "bad subject")
-        with self.assertRaisesRegex(worktree_marks.Blocked, "uncommitted changes"):  # uncommitted job work is never merged
+        with self.assertRaisesRegex(worktree_marks.BlockedError, "uncommitted changes"):  # uncommitted job work is never merged
             worktree_merge.merge(self.t, "s", "task-1")
         out = worktree_merge.commit(self.t, "s", "task-1", "feat(x): add files")
         self.assertEqual(sorted(out), [".", "workspace/c"])
@@ -446,7 +446,7 @@ class WtTest(unittest.TestCase):
     def test_merge_blocks_when_main_checkout_dirty(self):
         self._committed_job("task-3")
         open(f"{self.m}/f", "w").write("dirty")
-        with self.assertRaisesRegex(worktree_marks.Blocked, "main checkout .* has uncommitted changes"):
+        with self.assertRaisesRegex(worktree_marks.BlockedError, "main checkout .* has uncommitted changes"):
             worktree_merge.merge(self.t, "s", "task-3")
 
     def test_merge_blocks_when_commit_refused(self):
@@ -455,7 +455,7 @@ class WtTest(unittest.TestCase):
         with open(hook, "w") as fh:
             fh.write("#!/bin/sh\nexit 1\n")
         os.chmod(hook, 0o755)
-        with self.assertRaisesRegex(worktree_marks.Blocked, "commit in .* refused"):
+        with self.assertRaisesRegex(worktree_marks.BlockedError, "commit in .* refused"):
             worktree_merge.merge(self.t, "s", "task-3")
 
     def test_merge_conflict_resets_and_mark_merged_skips(self):
@@ -464,7 +464,7 @@ class WtTest(unittest.TestCase):
         worktree_merge.commit(self.t, "s", "task-2", "fix(x): job side")
         open(f"{self.m}/f", "w").write("main")
         sh("-C", self.m, "commit", "-qam", "main side")
-        with self.assertRaisesRegex(worktree_merge.Conflict, "conflict merging"):
+        with self.assertRaisesRegex(worktree_merge.ConflictError, "conflict merging"):
             worktree_merge.merge(self.t, "s", "task-2")
         self.assertEqual(open(f"{self.m}/f").read(), "main")  # main checkout reset to its own state
         self.assertEqual(
@@ -541,9 +541,9 @@ class WtTest(unittest.TestCase):
 
     def test_add_repo_refuses_an_unknown_repo_and_a_task_without_worktree(self):
         self._linked_task()
-        with self.assertRaises(worktree_marks.Blocked):
+        with self.assertRaises(worktree_marks.BlockedError):
             worktree.add_repo(self.t, "s", "task-2", "workspace/nope")
-        with self.assertRaises(worktree_marks.Blocked):
+        with self.assertRaises(worktree_marks.BlockedError):
             worktree.add_repo(self.t, "s", "task-9", "workspace/c")
 
     def test_create_keeps_a_repo_added_by_add_repo(self):

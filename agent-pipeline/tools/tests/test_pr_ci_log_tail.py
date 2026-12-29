@@ -11,7 +11,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_base, pr_ready
 from pipeline.configuration import PR_FAILED_NAMES_KEY, PR_GATE_TAIL_LINES_KEY
-from pipeline.pr_checks import CiRed
+from pipeline.pr_checks import CiRedError
 
 SHA = "abc123"
 BR = "stage/x"
@@ -60,7 +60,7 @@ class CiLogTailTest(unittest.TestCase):
         fake, calls = fake_gh(runs, log, view_rc, check_runs)
         with mock.patch.object(pr_base, "run", side_effect=fake):
             err = pr_ready._red(self.repo, cfg, BR, checks_red())
-        self.assertIsInstance(err, CiRed)
+        self.assertIsInstance(err, CiRedError)
         return str(err), calls
 
     def test_run_list_asks_for_database_id(self):

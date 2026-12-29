@@ -17,7 +17,7 @@ class UntrackedDirTest(unittest.TestCase):
             os.makedirs(os.path.join(d, "pkg"))
             with open(os.path.join(d, "pkg", "m.py"), "w", encoding="utf-8") as f:
                 f.write("import foo_missing\n")
-            self.assertTrue(changed_select.imported_by_changes(d, "foo_missing"))
+            self.assertTrue(changed_select._imported_by_changes(d, "foo_missing"))
 
 
 if __name__ == "__main__":

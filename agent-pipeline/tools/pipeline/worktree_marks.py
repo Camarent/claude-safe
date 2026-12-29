@@ -10,6 +10,7 @@ import time
 from . import gitx, util, worktree_base
 from .configuration import (
     BLOCKED,
+    DIRTY_PATHS_SHOWN,
     DONE,
     ESCALATE,
     EV_REPORT,
@@ -24,21 +25,21 @@ from .configuration import (
 from .plan_files import paths_in
 from .steps_history import history
 
-GIT_VERSION: list = []  # one entry once `git --version` was read in this process
+_GIT_VERSION: list = []  # one entry once `git --version` was read in this process
 
 
-def git_version() -> tuple[int, int]:
+def _git_version() -> tuple[int, int]:
     """-> (major, minor) of the installed git, read once per process; (0, 0) when the text does not parse."""
-    if not GIT_VERSION:
+    if not _GIT_VERSION:
         text = gitx.try_out(os.curdir, "--version") or ""
         m = re.search(r"(\d+)\.(\d+)", text)
-        GIT_VERSION.append((int(m.group(1)), int(m.group(2))) if m else (0, 0))
-    return GIT_VERSION[0]
+        _GIT_VERSION.append((int(m.group(1)), int(m.group(2))) if m else (0, 0))
+    return _GIT_VERSION[0]
 
 
-def need_merge_tree() -> None:
+def _need_merge_tree() -> None:
     """RuntimeError when git is older than MERGE_TREE_MIN_GIT: `merge-tree --write-tree` would fail and every branch would read as not merged."""
-    have = git_version()
+    have = _git_version()
     if have != (0, 0) and have < MERGE_TREE_MIN_GIT:
         need = ".".join(map(str, MERGE_TREE_MIN_GIT))
         raise RuntimeError(f"git >= {need} needed for `git merge-tree --write-tree` (merge checks); found {'.'.join(map(str, have))}: upgrade git")
@@ -56,7 +57,7 @@ def unmerged_commits(repo, branch, want, wt="") -> str:
         return f"{branch} in {repo} shares no history with {base}"
     # merging the branch into base adds nothing when base already holds its changes (squash merges leave no ancestry);
     # a later commit on base that touches the same file does not matter. A conflict counts as not merged.
-    need_merge_tree()
+    _need_merge_tree()
     try:
         r = gitx.run(repo, "merge-tree", "--write-tree", base, branch, timeout=GIT_LONG_TIMEOUT_S)
     except subprocess.TimeoutExpired as e:  # same wording as git(): say what hung and what to check
@@ -65,12 +66,12 @@ def unmerged_commits(repo, branch, want, wt="") -> str:
         ) from e
     if r.returncode == 0 and r.stdout.split()[:1] == [worktree_base.git(repo, "rev-parse", f"{base}^{{tree}}", check=False)]:
         return ""
-    if r.returncode != 0 and base_deleted_all(repo, base, branch, mb, r.stdout):
+    if r.returncode != 0 and _base_deleted_all(repo, base, branch, mb, r.stdout):
         return ""
     return f"{branch} in {repo} is not merged into {base}"
 
 
-def base_deleted_all(repo, base, branch, mb, merge_out) -> bool:
+def _base_deleted_all(repo, base, branch, mb, merge_out) -> bool:
     """True when the merge conflicts only as modify/delete and every file the branch changed was in the merge base and is absent from `base`: base deleted those files on purpose, so the branch adds nothing to base."""
     conflicts = [ln for ln in merge_out.splitlines() if ln.startswith("CONFLICT (")]
     if not conflicts or any("(modify/delete)" not in ln and "(delete/modify)" not in ln for ln in conflicts):
@@ -82,7 +83,7 @@ def base_deleted_all(repo, base, branch, mb, merge_out) -> bool:
     return bool(changed) and all(f not in base_files and f in mb_files for f in changed)
 
 
-class Blocked(RuntimeError):
+class BlockedError(RuntimeError):
     """The merge cannot start (dirty or wrong-branch main checkout, uncommitted job work): not a conflict, a person must look."""
 
 
@@ -97,7 +98,7 @@ def task_parts(a_dir, stage, task) -> tuple[dict, str, list[tuple[str, str, str]
     return cfg, branch, out
 
 
-def untracked_skipped(ln, inner, links) -> bool:
+def _untracked_skipped(ln, inner, links) -> bool:
     """True for an untracked status line that names a nested repo (or a wt.py symlink) and so does not count."""
     return ln.startswith("?? ") and (any(i.startswith(ln[3:]) for i in inner) or ln[3:].rstrip("/") in links)
 
@@ -111,13 +112,13 @@ def dirty_tree(path, repo, nested=None, skip_link=False) -> list[str]:
         n for n in worktree_base.LINK if os.path.islink(os.path.join(path, n))
     }  # wt.py's own symlinks: a `node_modules/` ignore entry does not match a symlink
     status = worktree_base.git(path, "status", "--porcelain", check=False).split("\n")
-    return [ln for ln in status if ln and not untracked_skipped(ln, inner, links)]
+    return [ln for ln in status if ln and not _untracked_skipped(ln, inner, links)]
 
 
 PIPELINE_DIRS = (".work/", ".wt/", ".audits/")  # the pipeline's own folders: never a stray edit
 
 
-def plan_paths(a_dir, stage) -> set[str] | None:
+def _plan_paths(a_dir, stage) -> set[str] | None:
     """-> the paths named by the stage's plan .md files and job manifest, or None when the plan folder cannot be listed."""
     plan = os.path.join(os.path.abspath(a_dir), WORK_DIR, stage)
     try:
@@ -129,21 +130,23 @@ def plan_paths(a_dir, stage) -> set[str] | None:
     return named
 
 
-def names_repo(named, rel) -> bool:
+def _names_repo(named, rel) -> bool:
     """True when a named path is the nested repo REL or lies inside it."""
     return any(p == rel or p.startswith(rel + "/") for p in named)
 
 
 def touched_nested(a_dir, stage, nested) -> list[str]:
     """-> the nested repos of NESTED that STAGE touches (a Predicted path of its task files or a job manifest repo lies inside), or NESTED whole when the stage has no plan yet."""
-    named = plan_paths(a_dir, stage)
+    named = _plan_paths(a_dir, stage)
     if not named:
         return nested
-    return [n for n in nested if names_repo(named, n)]
+    return [n for n in nested if _names_repo(named, n)]
 
 
 def dirty_report(a_dir, stage=None) -> str:
-    """ "" when the main checkout and every nested repo hold no uncommitted work, else one line naming the files. Run before a pipeline starts: a hung or hand-run agent may have left edits. With STAGE, a nested repo the stage's plan does not touch is not checked."""
+    """ "" when the main checkout and every nested repo hold no uncommitted work, else one line naming the files.
+    Run before a pipeline starts: a hung or hand-run agent may have left edits.
+    With STAGE, a nested repo the stage's plan does not touch is not checked."""
     out = []
     nested = worktree_base.nested_repos(a_dir)
     for rel in ["", *(touched_nested(a_dir, stage, nested) if stage else nested)]:
@@ -155,7 +158,7 @@ def dirty_report(a_dir, stage=None) -> str:
         ]
     if not out:
         return ""
-    shown = ", ".join(out[:8]) + (f", +{len(out) - 8} more" if len(out) > 8 else "")
+    shown = ", ".join(out[:DIRTY_PATHS_SHOWN]) + (f", +{len(out) - DIRTY_PATHS_SHOWN} more" if len(out) > DIRTY_PATHS_SHOWN else "")
     return f"blocked: uncommitted changes in {a_dir}: {shown}. Commit or drop them (a hung agent may have left them), or rerun with --allow-dirty"
 
 
@@ -168,13 +171,13 @@ MERGED_MIN_SHA = 7  # shortest abbreviated sha a marker head may have and still 
 MERGED_LEGACY = "1"  # marker text of an older mark_merged: no job branch heads recorded, so it cannot be checked
 
 
-def job_heads(a_dir, stage, task) -> dict[str, str]:
+def _job_heads(a_dir, stage, task) -> dict[str, str]:
     """-> {repo rel ("." for the main repo): full head sha of the job branch} for the task's worktrees (a short sha can grow as the repo gains objects, so the same commit would compare unequal)."""
     _cfg, branch, parts = task_parts(a_dir, stage, task)
     return {rel or ".": worktree_base.git(r, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}", check=False) for rel, r, _w in parts}
 
 
-def same_head(recorded, now) -> bool:
+def _same_head(recorded, now) -> bool:
     """True when two shas name the same commit although one may be abbreviated (markers written before the full sha was stored)."""
     return isinstance(recorded, str) and len(recorded) >= MERGED_MIN_SHA and bool(now) and (now.startswith(recorded) or recorded.startswith(now))
 
@@ -191,8 +194,8 @@ def marker_state(a_dir, stage, task) -> str:
         recorded = json.loads(text)
     except ValueError:  # a torn or hand-edited marker proves nothing
         return "stale"
-    heads = job_heads(a_dir, stage, task)
-    same = isinstance(recorded, dict) and set(recorded) == set(heads) and all(same_head(recorded[k], heads[k]) for k in heads)
+    heads = _job_heads(a_dir, stage, task)
+    same = isinstance(recorded, dict) and set(recorded) == set(heads) and all(_same_head(recorded[k], heads[k]) for k in heads)
     return "valid" if heads and same else "stale"
 
 
@@ -212,7 +215,7 @@ def mark_merged(a_dir, stage, task) -> dict:
     """The task's work was merged by hand (a conflict fix): later `merge` skips it and `remove` stops guarding it, while the job branches keep the heads they have now (`marked_merged`)."""
     base = os.path.dirname(worktree_base.layout(a_dir, stage, task)[2])
     os.makedirs(base, exist_ok=True)
-    util.write_text(os.path.join(base, MERGED_MARKER), json.dumps(job_heads(a_dir, stage, task), sort_keys=True) + "\n")
+    util.write_text(os.path.join(base, MERGED_MARKER), json.dumps(_job_heads(a_dir, stage, task), sort_keys=True) + "\n")
     return {"marked": task}
 
 
@@ -267,7 +270,9 @@ def review_begin(a_dir, stage, task) -> dict:
         review_reset(a_dir, stage, task)
     dirty = [f"{rel + ': ' if rel else ''}{ln.strip()}" for rel, r, w in parts for ln in dirty_tree(w, r)]
     if dirty:
-        raise Blocked(f"job worktree of {task} has uncommitted changes, the reviewer would not be able to reset it: {', '.join(dirty[:8])}")
+        raise BlockedError(
+            f"job worktree of {task} has uncommitted changes, the reviewer would not be able to reset it: {', '.join(dirty[:DIRTY_PATHS_SHOWN])}"
+        )
     shas = {rel: worktree_base.git(w, "rev-parse", "HEAD") for rel, _r, w in parts}
     pathlib.Path(marker).write_text(json.dumps({"shas": shas, "time": time.time()}), encoding="utf-8")
     return {"shas": shas}

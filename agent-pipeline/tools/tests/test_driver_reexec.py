@@ -253,7 +253,7 @@ def _sync_tools(tools, text):
 
     def check(_a):
         write(tools, "driver.py", text)
-        return None
+        return
 
     return check
 
@@ -322,9 +322,9 @@ class FeatureRestartTest(unittest.TestCase):
         self.assertTrue(cli_wave.take_lock(lock))
         self.addCleanup(cli_wave.release_lock, lock)
         self.run_phase(_sync_tools(self.tools, "D = 2\n"))
-        held = cli_wave_lock.HELD[lock]
+        held = cli_wave_lock._HELD[lock]
         self.assertFalse(os.get_inheritable(held))  # the exec closes the lock fd
-        os.close(cli_wave_lock.HELD.pop(lock))  # the exec's drop of a non-inheritable fd
+        os.close(cli_wave_lock._HELD.pop(lock))  # the exec's drop of a non-inheritable fd
         self.assertTrue(cli_wave.take_lock(lock))  # the relaunched process takes the feature lock again
 
     def test_last_phase_with_sync_does_not_loop(self):

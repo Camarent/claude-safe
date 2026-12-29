@@ -73,8 +73,8 @@ class LocalMergeTest(unittest.TestCase):
         hook = Path(self.d, ".git", "hooks", "pre-commit")
         hook.write_text("#!/bin/sh\necho hook said no >&2\nexit 1\n")
         hook.chmod(0o755)
-        with self.assertRaises(pr_base.Blocked):
-            pr_land.local_merge_repo(self.d, {}, "stage/f", "f", self.d)
+        with self.assertRaises(pr_base.BlockedError):
+            pr_land._local_merge_repo(self.d, {}, "stage/f", "f", self.d)
         self.assertEqual(git(self.d, "branch", "--show-current"), "stage/f")
 
     def test_ends_redacts_url_credentials(self):

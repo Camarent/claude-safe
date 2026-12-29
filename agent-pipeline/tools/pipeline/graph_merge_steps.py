@@ -102,6 +102,11 @@ def merge_wave(a, evs, members, key, n):
     parts = _wave_parts(a, evs, members)
     if project(a.dir).get("worktrees"):
         return _script_merge(a, evs, members, key, n, parts)
+    return _in_place_merge(a, evs, members, key, n, parts)
+
+
+def _in_place_merge(a, evs, members, key, n, parts):
+    """In-place mode: the Haiku merger merges the wave; on FAIL one Sonnet merger fix and one more merge before the lead is asked."""
     r = run_phase(
         a, evs, [step(f"merge-{key}", "merger", MODEL_HAIKU, merge_prompt(a, f"wave {key}", parts), {DONE, FAIL})], n
     )  # BLOCKED is not satisfied: run_phase asks the lead, the next wave never starts on an unmerged dev
@@ -140,9 +145,10 @@ def _script_merge(a, evs, members, key, n, parts):
     if last_verdict(evs, f"merge-{key}") != FAIL:
         return None
     rep = last_report(evs, f"merge-{key}")
+    w = graph_merge_fix.MergeWave(a, evs, members, key, n, parts, cmd)
     if MERGE_RED_MARK in read_text(rep):  # red gate, not a conflict: the merger cannot fix content or lint, a fix-gate dev can
-        return graph_merge_fix.fix_gate(a, evs, members, key, n, parts, cmd, rep)
-    return graph_merge_fix.merger_path(a, evs, members, key, n, parts, cmd, rep)
+        return graph_merge_fix.fix_gate(w, rep)
+    return graph_merge_fix.merger_path(w, rep)
 
 
 def refresh_index(a, key):
@@ -173,7 +179,8 @@ def partial_merge(a, evs, settled, key, n):
             "action": "ask_main",
             "message": f"merge-{key}{tag}: a gate is red after the partial merge: read {rep}, fix it on the stage branch, then `orch.py retry --step merge-{key}{tag}`.",
         }
-    return graph_merge_fix.merger_path(a, evs, todo, key, n, _wave_parts(a, evs, todo), cmd, rep, tag)
+    w = graph_merge_fix.MergeWave(a, evs, todo, key, n, _wave_parts(a, evs, todo), cmd)
+    return graph_merge_fix.merger_path(w, rep, tag)
 
 
 def step_satisfied(evs, sid):
@@ -252,7 +259,7 @@ def tag_dispatches(r, sid, lost) -> None:
 def late_failed(a, evs, members, key, n, cmd, sid, tag):
     """The late merge step `sid` failed: a red gate goes to a fix-gate dev, a conflict to the merger path."""
     rep = last_report(evs, sid)
-    parts = _wave_parts(a, evs, members)
+    w = graph_merge_fix.MergeWave(a, evs, members, key, n, _wave_parts(a, evs, members), cmd)
     if MERGE_RED_MARK in read_text(rep):  # red gate, not a conflict: a fix-gate dev
-        return graph_merge_fix.fix_gate(a, evs, members, key, n, parts, cmd, rep, tag=tag)
-    return graph_merge_fix.merger_path(a, evs, members, key, n, parts, cmd, rep, tag)
+        return graph_merge_fix.fix_gate(w, rep, tag=tag)
+    return graph_merge_fix.merger_path(w, rep, tag)

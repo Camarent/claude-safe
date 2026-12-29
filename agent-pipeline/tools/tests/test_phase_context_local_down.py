@@ -83,5 +83,41 @@ class PhaseContextLocalDownTest(unittest.TestCase):
         self.assertTrue(os.path.exists(self.cache))
 
 
+class NotesKeyMinCharsTest(unittest.TestCase):
+    """A plan-notes line that names a 3-character phase name is kept by phase_context; a 2-character key selects nothing. The notes file is over NOTES_CAP, so the only way the tail line reaches the context is a key hit."""
+
+    FILLER = "plain filler line\n" * 600  # > NOTES_CAP chars, names no phase key
+
+    def setUp(self):
+        self.repo = tracked_mkdtemp()
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        self.feature_dir = os.path.join(self.repo, WORK_DIR, FEATURE)
+        os.makedirs(self.feature_dir)
+        env = mock.patch.dict(os.environ, {"STRATA": "0"})
+        env.start()
+        self.addCleanup(env.stop)
+        for p in (
+            mock.patch.object(plan_context, "_phase_key", return_value={"goal": "g", "head": "h"}),
+            mock.patch("pipeline.phase_context.ensure_index"),
+            mock.patch.object(plan_context, "_explore_digest", return_value=None),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _context_with_tail(self, dir_name, tail_line):
+        with open(os.path.join(self.feature_dir, "plan-notes.md"), "w", encoding="utf-8") as fh:
+            fh.write(self.FILLER + tail_line + "\n")
+        phase = {"dir": dir_name, "goal": "g", "paths": [], "done_when": "tests pass"}
+        return plan_context.phase_context(self.repo, self.feature_dir, phase, CTX_DEFAULTS, mock.Mock(return_value=""))
+
+    def test_three_char_phase_name_keeps_its_notes_line(self):
+        out = self._context_with_tail("01-abc", "abc note")
+        self.assertIn("abc note", out)
+
+    def test_two_char_phase_name_selects_no_notes_line(self):
+        out = self._context_with_tail("01-ab", "ab note")
+        self.assertNotIn("ab note", out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -24,7 +24,7 @@ TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 from pipeline.configuration import CODESRV_REQUEST_LIMIT_S
 
-SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
+SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # nosec B108  # KEEP: per-uid path in a single-user container
 IDLE = int(os.environ.get("CODESRV_IDLE", "1800"))
 ACCEPT_POLL_S = min(5, max(IDLE, 0.1))  # idle exit is checked once per accept timeout: a short CODESRV_IDLE needs a short poll
 FILES = (
@@ -102,14 +102,14 @@ def _nav(req):
     def work():
         try:
             box["r"] = lsp_pool.nav(req["argv"], req.get("cwd") or os.getcwd())
-        except BaseException as e:  # noqa: BLE001  # KEEP: Fallback or a bug: either way the caller runs the one-shot path
+        except BaseException as e:  # noqa: BLE001  # KEEP: FallbackError or a bug: either way the caller runs the one-shot path
             box["e"] = e
 
     t = threading.Thread(target=work, daemon=True)
     t.start()
     t.join(NAV_WAIT_S)
     if "r" not in box:
-        if "e" in box and not isinstance(box["e"], lsp_pool.Fallback):
+        if "e" in box and not isinstance(box["e"], lsp_pool.FallbackError):
             traceback.print_exception(box["e"], file=sys.__stderr__)
         return {"out": "", "err": "", "code": 0, "fallback": True}
     out, err, code = box["r"]

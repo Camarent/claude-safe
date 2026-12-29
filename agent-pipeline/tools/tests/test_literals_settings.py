@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pipeline.configuration import literals
+from pipeline.configuration import gitbranch, literals, provider_literals
 from pipeline.prices import PRICES
 
 SWALLOWED = "pipeline.util.swallowed"
@@ -98,6 +98,38 @@ class ToolSettingTest(unittest.TestCase):
         with mock.patch(SWALLOWED) as sw:
             self.assertEqual(self._resolve("PRICES_TABLE", block={self._key("PRICES_TABLE"): [["bad", "x", 1, 1, 1]]}), PRICES)
         sw.assert_called_once()
+
+    def test_row_widths(self):
+        """each table row parser takes exactly its field count: one field more or less is a ValueError."""
+        self.assertEqual(literals._string_pairs([["from", "to"]]), (("from", "to"),))
+        with self.assertRaises(ValueError):
+            literals._string_pairs([["from", "to", "extra"]])
+        self.assertEqual(literals._prices([["m", 1, 2, 3, 4]]), (("m", 1, 2, 3, 4),))
+        with self.assertRaises(ValueError):
+            literals._prices([["m", 1, 2, 3]])
+        with self.assertRaises(ValueError):
+            literals._prices([["m", 1, 2, 3, 4, 5]])
+        self.assertEqual(literals._vibe_prices([["m", 1, 2, 3]]), (("m", 1, 2, 3),))
+        with self.assertRaises(ValueError):
+            literals._vibe_prices([["m", 1, 2, 3, 4]])
+        with self.assertRaises(ValueError):
+            literals._vibe_prices([["m", 1, 2]])
+        route = ["builder", None, "provider", "model", "high", 5, 1.0, 60.0]
+        self.assertEqual(len(provider_literals.provider_routes([route])), 1)
+        with self.assertRaises(ValueError):
+            provider_literals.provider_routes([route[:-1]])
+        with self.assertRaises(ValueError):
+            provider_literals.provider_routes([[*route, 1]])
+
+    def test_git_dirs_pair(self):
+        """git_dirs takes exactly two `rev-parse` lines (git dir, common dir); any other line count gives ("", "")."""
+        repo = "/nonexistent/test-repo"
+        with mock.patch.dict(gitbranch.GIT_DIRS_CACHE, {}, clear=True), mock.patch.object(gitbranch, "_git_out", return_value="/r/.git\n/r/.git"):
+            self.assertEqual(gitbranch.git_dirs(repo), ("/r/.git", "/r/.git"))
+        with mock.patch.dict(gitbranch.GIT_DIRS_CACHE, {}, clear=True), mock.patch.object(gitbranch, "_git_out", return_value="/r/.git\n/r/.git\n/extra"):
+            self.assertEqual(gitbranch.git_dirs(repo), ("", ""))
+        with mock.patch.dict(gitbranch.GIT_DIRS_CACHE, {}, clear=True), mock.patch.object(gitbranch, "_git_out", return_value="/r/.git"):
+            self.assertEqual(gitbranch.git_dirs(repo), ("", ""))
 
 
 if __name__ == "__main__":

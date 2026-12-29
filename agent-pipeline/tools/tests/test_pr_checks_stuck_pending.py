@@ -76,7 +76,7 @@ class StuckPendingCheck(unittest.TestCase):
     def test_settled_check_is_dropped_from_head_runs(self):
         table = {**HEAD, "gh run list": runs({"name": "build", "status": "completed", "conclusion": "success"}), "gh api": checks(stuck_check())}
         with mock.patch.object(pr_base, "run", fake(table)):
-            rows = pr_checks.head_runs(".", {}, "sha")
+            rows = pr_checks._head_runs(".", {}, "sha")
         self.assertEqual([x["name"] for x in rows], ["build"])
         self.assertEqual(rows[0]["status"], "COMPLETED")
 

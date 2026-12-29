@@ -168,6 +168,20 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.go("+x", 1, "FAIL", task="job-missing"), "SKIPPED")  # missing brief file
 
 
+class UseLineTest(unittest.TestCase):
+    def test_more_than_five_uses_are_counted_not_listed(self):
+        used = [f"src/m{i}.py:1" for i in range(7)]
+        with mock.patch.object(prereview, "uses_of", return_value=(used, "")):
+            line = prereview._use_line("/repo", "src/a.py", 3, "foo")
+        self.assertEqual(line, "- foo (src/a.py:3): src/m0.py:1, src/m1.py:1, src/m2.py:1, src/m3.py:1, src/m4.py:1 +2")
+
+    def test_five_uses_are_all_listed(self):
+        used = [f"src/m{i}.py:1" for i in range(5)]
+        with mock.patch.object(prereview, "uses_of", return_value=(used, "~")):
+            line = prereview._use_line("/repo", "src/a.py", 3, "foo")
+        self.assertEqual(line, "- ~foo (src/a.py:3): src/m0.py:1, src/m1.py:1, src/m2.py:1, src/m3.py:1, src/m4.py:1")
+
+
 class RoutingTest(OrchHarness):
     """With the gate on: FAIL -> dev with the reason, DONE -> reviewer, and the gate runs before every paid review. With it off: no gate."""
 

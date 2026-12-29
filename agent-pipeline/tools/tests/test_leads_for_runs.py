@@ -60,8 +60,8 @@ class LeadsForRuns(unittest.TestCase):
         cfg = dict(PROJECT_DEFAULTS, audit_file="AUDIT.md")
         audit_dir = self.d
         with fake_local("a.py:1\n"):
-            next(audit_phases._fix_phases(self.a, cfg, flags, tasks, audit_dir, True, False, [("audit-code", "FIXES")], 1))
-            next(audit_phases._fix_phases(self.a, cfg, flags, tasks, audit_dir, True, False, [("audit-code", "FIXES")], 2))
+            next(audit_phases._fix_phases(self.a, cfg, audit_phases.AuditRun(flags, True, False), tasks, audit_dir, [("audit-code", "FIXES")], 1))
+            next(audit_phases._fix_phases(self.a, cfg, audit_phases.AuditRun(flags, True, False), tasks, audit_dir, [("audit-code", "FIXES")], 2))
         found = glob.glob(os.path.join(self.d, ".work", "s", "leads", "leads-fix-plan*.md"))
         names = sorted(os.path.basename(p) for p in found if not p.endswith("-rel.md"))
         self.assertEqual(names, ["leads-fix-plan-1.md", "leads-fix-plan-2.md"])

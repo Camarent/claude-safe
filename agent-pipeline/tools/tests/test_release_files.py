@@ -72,7 +72,7 @@ class VersionFilesTest(unittest.TestCase):
             _entry("pyproject.toml"),
             _entry("pkg/__init__.py", r'^__version__ = "(?P<version>[^"]+)"', count=1),
         )
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             set_version(self.repo, cfg, "1.2.3", "1.2.4")
         self.assertEqual(self._read("pyproject.toml"), PYPROJECT)
         self.assertEqual(self._read("pkg/__init__.py"), '__version__ = "1.2.3"\n__version__ = "1.2.3"\n')
@@ -90,9 +90,9 @@ class VersionFilesTest(unittest.TestCase):
 
     def test_non_semver_version_is_blocked(self):
         self._write("pyproject.toml", PYPROJECT.replace("1.2.3", "1.2"))
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             current(self.repo, _cfg(_entry("pyproject.toml")))
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             set_version(self.repo, _cfg(_entry("pyproject.toml")), "1.2.3", "1.2.4")
 
     def test_set_again_when_already_new_returns_empty_list(self):
@@ -106,7 +106,7 @@ class VersionFilesTest(unittest.TestCase):
         self._write("pyproject.toml", PYPROJECT)
         self._write("pkg/__init__.py", '__version__ = "2.0.0"\n')
         cfg = _cfg(_entry("pyproject.toml"), _entry("pkg/__init__.py", r'^__version__ = "(?P<version>[^"]+)"'))
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             current(self.repo, cfg)
 
 

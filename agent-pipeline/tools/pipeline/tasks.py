@@ -6,16 +6,20 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any
 
+from .configuration import TASK_ROW_CELLS, TASKS_FILE
 from .plan_phases import is_mid_phase
 from .util import read_text
 
+TASKS_HEADING = re.compile(r"##\s+Tasks\s*$")
+SECTION_HEADING = re.compile(r"##\s+(.*)")
+REVIEW_FIELD = re.compile(r"\s[-\u2013\u2014]\s*review\b")  # the field a planned task row carries
 ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
 
 
 def task_row(line):
     """-> the task dict of one TASKS.md line (table row or bullet), or None."""
     c = [x.strip() for x in line.strip().strip("|").split("|")]
-    if len(c) >= 5 and re.fullmatch(r"task-\d+", c[0]):
+    if len(c) >= TASK_ROW_CELLS and re.fullmatch(r"task-\d+", c[0]):
         return {
             "id": c[0],
             "owner_sonnet": False,
@@ -25,7 +29,8 @@ def task_row(line):
         r"\s*[-*]\s*(?:\[[ xX]\]\s*)?(ops-\d+)\b\s*manual:\s*(.*)", line, re.I
     )  # a manual step: a person does it, then `orch.py skip --step ops-N`; the box is optional (old files)
     if m:
-        return {"id": m.group(1), "manual": m.group(2).strip(), "owner_sonnet": False, "review_sonnet": False}
+        text = re.split(r"\s-\s*depends\s*:", m.group(2), maxsplit=1, flags=re.I)[0]  # the ` - depends: ...` tail is read by add_depends, not kept in the text
+        return {"id": m.group(1), "manual": text.strip(), "owner_sonnet": False, "review_sonnet": False}
     b = re.match(r"\s*[-*]\s*(?:\[[ xX]\]\s*)?(task-\d+)\b(.*)", line)  # bullet form (architect.md), '-' or em-dash separators; the box is optional (old files)
     if not b:
         return None
@@ -59,18 +64,58 @@ def add_depends(row, line):
         row["depends"] += [t for t in re.findall(r"(?:task|ops)-\d+", dep.group(1)) if t not in row["depends"]]
 
 
+def task_lines(text, sections=("Tasks",), preamble=False) -> list[str]:
+    """-> the lines of TASKS.md TEXT under the `## ` headings named in SECTIONS, or every line when it has no `## Tasks` heading
+    (the old table form). PREAMBLE also keeps the lines before the first heading (an old table kept by a rewrite). A note in
+    another section that starts like a task line is not a task."""
+    lines = text.splitlines()
+    if not any(TASKS_HEADING.match(line) for line in lines):
+        return lines
+    out, inside = [], preamble
+    for line in lines:
+        if heading := SECTION_HEADING.match(line):
+            inside = heading.group(1).strip() in sections
+        elif inside:
+            out.append(line)
+    return out
+
+
+def row_lines(text) -> list[str]:
+    """-> the lines of TASKS.md TEXT that define tasks: the `## Tasks` and `## Graph` sections and, for old files that keep
+    table rows there, the lines before the first heading."""
+    return task_lines(text, ("Tasks", "Graph"), preamble=True)
+
+
+def stray_problem(tasks_md) -> str | None:
+    """-> a message when a `- task-N ... - review` row of an id no read section defines sits under another heading (it would
+    be dropped without a word), else None."""
+    text = read_text(tasks_md)
+    known = {row["id"] for line in row_lines(text) if (row := task_row(line))}
+    stray = sorted({row["id"] for line in text.splitlines() if REVIEW_FIELD.search(line) and (row := task_row(line)) and row["id"] not in known})
+    return f"{', '.join(stray)}: task row outside the `## Tasks` section of {TASKS_FILE}; move it there" if stray else None
+
+
+def duplicate_problem(tasks_md) -> str | None:
+    """-> a message when one task id is defined on two lines of TASKS.md, else None."""
+    text = read_text(tasks_md)
+    if not any(TASKS_HEADING.match(line) for line in text.splitlines()):
+        return None
+    ids = [row["id"] for line in task_lines(text) if (row := task_row(line))]
+    twice = sorted({i for i in ids if ids.count(i) > 1})
+    return f"{', '.join(twice)}: defined more than once in {TASKS_FILE}" if twice else None
+
+
 def parse_tasks(tasks_md) -> list[dict[str, Any]]:
     """-> ordered list of {id, owner_sonnet, review_sonnet} from the TASKS.md table (Graph order if a Graph line exists)."""
     if not os.path.exists(tasks_md):
         return []  # brief-only stage: the architect writes TASKS.md later
     rows, cur = {}, None
-    with open(tasks_md, encoding="utf-8") as fh:
-        for line in fh:
-            row = task_row(line)
-            if row:
-                rows[row["id"]] = cur = row
-            if cur:  # on the task's own line or on a line after it, until the next task
-                add_depends(cur, line)
+    for line in row_lines(Path(tasks_md).read_text(encoding="utf-8")):
+        row = task_row(line)
+        if row:
+            rows[row["id"]] = cur = row
+        if cur:  # on the task's own line or on a line after it, until the next task
+            add_depends(cur, line)
     for t, row in rows.items():  # the task file next to TASKS.md may also say `Depends:`; its ids join the TASKS.md ones
         tf = os.path.join(os.path.dirname(tasks_md), t + ".md")
         if os.path.exists(tf):
@@ -97,7 +142,7 @@ def depends_problem(tasks) -> str | None:
             if d == t["id"]:
                 return f"{t['id']} depends on itself"
             if d not in by:
-                return f"{t['id']} depends on {d}, which is not in TASKS.md"
+                return f"{t['id']} depends on {d}, which is not in {TASKS_FILE}"
     try:
         TopologicalSorter({tid: t.get("depends", []) for tid, t in by.items()}).prepare()
     except CycleError as err:

@@ -1,6 +1,6 @@
 """agent_files' tool implementations: the read-only tools the explorer model calls (find, nav, bash, git, read) and their result cut (split from agent_files, task-17).
 
-run_tool dispatches one tool call; every tool answers with text or raises _ToolFinal with its last answer. Callers import these names from localmodel.agent_files_rules.
+run_tool dispatches one tool call; every tool answers with text or raises _ToolFinalError with its last answer. Callers import these names from localmodel.agent_files_rules.
 """
 
 import os
@@ -31,7 +31,7 @@ def repo_rel(root, path):
     return None if rel in (os.curdir, os.pardir) or rel.startswith(os.pardir + os.sep) else rel
 
 
-class _ToolFinal(Exception):
+class _ToolFinalError(Exception):
     """A tool result that is returned as is: an error line, or output already cut to its own limit."""
 
 
@@ -47,10 +47,10 @@ _NAV_ARGS = {  # tool -> (nav subcommand, argument keys, timeout)
 
 def _tool_bash(a):
     if a.get("repo") not in BOXES:
-        raise _ToolFinal("error: no shell in this run")
+        raise _ToolFinalError("error: no shell in this run")
     import safeshell
 
-    raise _ToolFinal(safeshell.run(str(a["cmd"]), BOXES[a["repo"]])[: MAX_RESULT * 2])
+    raise _ToolFinalError(safeshell.run(str(a["cmd"]), BOXES[a["repo"]])[: MAX_RESULT * 2])
 
 
 def _tool_git(root, a):
@@ -58,16 +58,16 @@ def _tool_git(root, a):
 
     argv = shlex.split(str(a["args"]))
     if not argv or argv[0] not in GIT_OK or any(x.startswith(("--output", "--ext-diff", "-c")) for x in argv):
-        raise _ToolFinal("error: allowed git commands: " + ", ".join(GIT_OK))
+        raise _ToolFinalError("error: allowed git commands: " + ", ".join(GIT_OK))
     if argv[0] == "grep" and any(x == "-f" or x.startswith(("--file", "--open-files")) or short_flag(x, "fO") for x in argv):
-        raise _ToolFinal("error: git grep: no -f, --file or -O (reads a file or runs a pager)")
+        raise _ToolFinalError("error: git grep: no -f, --file or -O (reads a file or runs a pager)")
     return gitx.run(root, "--no-pager", *argv).stdout
 
 
 def _tool_read(root, a):
     rel = repo_rel(root, str(a["file"]))
     if rel is None:
-        raise _ToolFinal("error: path outside the repo")
+        raise _ToolFinalError("error: path outside the repo")
     p = os.path.join(os.path.realpath(root), rel)
     s, e = max(int(a["start"]), 1), int(a["end"])
     with open(p, encoding="utf-8", errors="replace") as fh:
@@ -76,7 +76,7 @@ def _tool_read(root, a):
 
 
 def _tool_out(root, name, a):
-    """Raw result of tool NAME; raises _ToolFinal for a result that skips the common cut."""
+    """Raw result of tool NAME; raises _ToolFinalError for a result that skips the common cut."""
     if name == "find":
         return _lp(root, "find", str(a["query"]), "--no-model")
     if name in _NAV_ARGS:
@@ -88,7 +88,7 @@ def _tool_out(root, name, a):
         return _tool_git(root, a)
     if name == "read":
         return _tool_read(root, a)
-    raise _ToolFinal("error: unknown tool")
+    raise _ToolFinalError("error: unknown tool")
 
 
 def run_tool(repos, name, a):
@@ -98,7 +98,7 @@ def run_tool(repos, name, a):
         return "error: unknown repo; use one of " + ", ".join(repos)
     try:
         out = _tool_out(root, name, a)
-    except _ToolFinal as fin:
+    except _ToolFinalError as fin:
         return str(fin)
     except (KeyError, ValueError, OSError, subprocess.TimeoutExpired) as ex:
         return f"error: {str(ex)[:100]}"

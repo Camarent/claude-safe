@@ -20,6 +20,7 @@ SEEDED_TIMEOUT = "import subprocess\n\n\ndef run(cmd):\n    return subprocess.ru
 SEEDED_SLEEP = "import time\n\n\ndef wait():\n    time.sleep(2)\n"
 NAMED_SLEEP = "import time\n\n\ndef wait(pause):\n    time.sleep(pause)\n"
 DOCSTRING = 'def push(repo):\n    """Push to master, the default branch."""\n    return repo\n'
+SCOPED = "class Repo:\n    default = 'master'\n\n\nasync def push(repo):\n    return repo.run('master')\n"
 MODULE_FILE = "mod.py"
 
 
@@ -44,6 +45,12 @@ class NoPipelineLiteralsTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = no_pipeline_literals.main(["--dir", self.d, *args])
         return code, out.getvalue()
+
+    def test_hit_is_keyed_to_its_enclosing_class_or_async_function(self):
+        self.put(SCOPED)
+        hits = no_pipeline_literals.find_hits(self.d, NO_LIT_SCAN, ["master"])
+        rel = f"{NO_LIT_SCAN}/{MODULE_FILE}"
+        self.assertEqual(sorted(hits), [no_pipeline_literals.baseline_diff.hit_line(NO_LIT_RULE, rel, symbol) for symbol in ("Repo", "push")])
 
     def test_seeded_branch_name_fails(self):
         self.put(SEEDED)

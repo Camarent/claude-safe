@@ -54,30 +54,46 @@ def committed_paths(root: str) -> set[str]:
     return {line.strip() for line in out.splitlines() if line.strip()}
 
 
-def apply(d: str, stage: str, task: str, report: str) -> tuple[int, str]:
-    """Write and commit the report body. -> (exit code, one-line result)."""
+def _read_inputs(d: str, stage: str, task: str, report: str) -> tuple[str, str, str]:
+    """-> (report body, Outputs: path, ""); or ("", "", FAIL line) when the report or the brief of TASK does not give one body and one output path."""
     if not os.path.isfile(report):
-        return 1, f"FAIL: no report file {report}"
+        return "", "", f"FAIL: no report file {report}"
     try:
         body = body_of(read_text(report))
         brief = read_text(work_path(os.path.join(d, WORK_DIR, stage), task + ".md"))
     except (OSError, UnicodeDecodeError) as ex:
-        return 1, f"FAIL: cannot read report {report} or the brief of {task}: {ex}"
+        return "", "", f"FAIL: cannot read report {report} or the brief of {task}: {ex}"
     if not body:
-        return 1, f"FAIL: empty report body in {report}"
+        return "", "", f"FAIL: empty report body in {report}"
     outs = task_outputs(brief)
     if len(outs) != 1:
-        return 1, f"FAIL: task {task} needs exactly one Outputs: path, has {len(outs)}"
+        return "", "", f"FAIL: task {task} needs exactly one Outputs: path, has {len(outs)}"
     rel = outs[0]
     if os.path.isabs(rel) or ".." in rel.replace("\\", "/").split("/"):
-        return 1, f"FAIL: Outputs: path {rel!r} leaves the worktree"
+        return "", "", f"FAIL: Outputs: path {rel!r} leaves the worktree"
+    return body, rel, ""
+
+
+def _job_root(d: str, stage: str, task: str, rel: str) -> tuple[str, str]:
+    """-> (job worktree root, ""); or ("", FAIL line) when TASK has no worktree or its worktree changes more than REL."""
     info = worktrees.job_info(SimpleNamespace(stage=stage, dir=d, feature=None), task, create=True)
     if not info:
-        return 1, f"FAIL: no job worktree for {task} (worktrees are off)"
+        return "", f"FAIL: no job worktree for {task} (worktrees are off)"
     root = info["root"]
     other = changed_paths(root) - {rel}
     if other:
-        return 1, f"FAIL: worktree has changes outside {rel}: {sorted(other)}"
+        return "", f"FAIL: worktree has changes outside {rel}: {sorted(other)}"
+    return root, ""
+
+
+def apply(d: str, stage: str, task: str, report: str) -> tuple[int, str]:
+    """Write and commit the report body. -> (exit code, one-line result)."""
+    body, rel, problem = _read_inputs(d, stage, task, report)
+    if problem:
+        return 1, problem
+    root, problem = _job_root(d, stage, task, rel)
+    if problem:
+        return 1, problem
     target = os.path.join(root, rel)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "w", encoding="utf-8") as fh:

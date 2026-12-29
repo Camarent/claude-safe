@@ -27,10 +27,12 @@ from .configuration import (
     FAIL,
     FINDINGS_FIX_ROUNDS_KEY,
     LANDING_STEPS,
+    MASTER_MERGED_STEP,
     MODEL_HAIKU,
     PASS_WITH_MANUAL,
     PLAN_FILE,
     PRACTICES_DIR,
+    PRE_APPROVED_MERGE,
     PUBLISH_LINE_RE,
     PUBLISH_RE,
     TASKS_FILE,
@@ -102,26 +104,26 @@ def _nested_note(a, br, rel):
 
 def _release_message(a, cfg, name):
     """Lead message of `master-merged`: how to squash the stage branch into the release branch (never --ff-only)."""
-    S, br, rel = a.stage, stage_work_branch(a, cfg), cfg["branch_release"]
-    skip = f"then run `{tool_cmd('orch.py')} skip {name_of_stage(S)} --step master-merged` so cleanup, push, republish and index follow."
+    stage, br, rel = a.stage, stage_work_branch(a, cfg), cfg["branch_release"]
+    skip = f"then run `{tool_cmd('orch.py')} skip {name_of_stage(stage)} --step {MASTER_MERGED_STEP}` so cleanup, push, republish and index follow."
     extra = _nested_note(a, br, rel) if pr_mode.derived(a) else ""
     if pr_mode.derived(a) and pr_mode.pr_active(a):
         return (
-            f"Stage {S}: CI is green on the PR of `{br}`. Squash-merge it on GitHub with `gh pr merge {br} --squash --delete-branch` (title "
+            f"Stage {stage}: CI is green on the PR of `{br}`. Squash-merge it on GitHub with `gh pr merge {br} --squash --delete-branch` (title "
             f"`{SUBJECT_FORM}`){extra}, {skip}"
         )
     if pr_mode.gh_down(a):
         return (
-            f"Stage {S}: {pr_mode.down_reason(a)}, and the repo has an `origin`, so nothing merged `{br}` (no PR steps, no `local-merge`, no push). "
+            f"Stage {stage}: {pr_mode.down_reason(a)}, and the repo has an `origin`, so nothing merged `{br}` (no PR steps, no `local-merge`, no push). "
             f"Merge it into `{rel}` by hand (`gh pr merge {br} --squash` after `gh auth login`, or a local squash and push; the squash commit subject "
             f"is `{SUBJECT_FORM}`), confirm with `git log {rel} -1`, {skip}"
         )
     if pr_mode.derived(a):
         return (
-            f"Stage {S}: the `local-merge` step already squashed `{br}` into `{rel}` in each repo that has no PR flow (no `origin`, no usable `gh`, "
+            f"Stage {stage}: the `local-merge` step already squashed `{br}` into `{rel}` in each repo that has no PR flow (no `origin`, no usable `gh`, "
             f"pr set to false, and the nested repos). Confirm with `git log {rel} -1`, {skip}"
         )
-    return f"Stage {S}: merge `{br}` into `{rel}` now with `git merge --ff-only` (practices/branches.md), {skip}"
+    return f"Stage {stage}: merge `{br}` into `{rel}` now with `git merge --ff-only` (practices/branches.md), {skip}"
 
 
 class _Final:
@@ -130,15 +132,15 @@ class _Final:
     def __init__(self, a, flags, cfg, tasks=(), evs=()):  # tasks and evs: the pr-ready fix rounds need them (fix_step, last_verdict)
         self.a, self.flags, self.cfg = a, flags, cfg
         self.tasks, self.evs = tasks, evs
-        self.S = a.stage
+        self.stage = a.stage
         tm = os.path.join(paths(a)[0], TASKS_FILE)
         txt = Path(tm).read_text(encoding="utf-8") if os.path.exists(tm) else ""
         self.pub = re.search(PUBLISH_RE, txt, re.I | re.M)
         self.pub_line = " ".join(re.findall(PUBLISH_LINE_RE, txt, re.I | re.M))  # every PUBLISH: line, not just the first
-        self.pre = re.search(r"^\s*PRE-APPROVED\s*:\s*master merge\s*$", txt, re.I | re.M)  # owner pre-approved the merge: no pause
-        self.name = getattr(a, "feature", None) or self.S
+        self.pre = re.search(rf"^\s*PRE-APPROVED\s*:\s*{re.escape(PRE_APPROVED_MERGE)}\s*$", txt, re.I | re.M)  # owner pre-approved the merge: no pause
+        self.name = getattr(a, "feature", None) or self.stage
         self.finish = is_finish_phase(tm)
-        self.last_phase = "/phases/" not in self.S or self.finish  # a feature's PR is ready once, after its closing phase
+        self.last_phase = "/phases/" not in self.stage or self.finish  # a feature's PR is ready once, after its closing phase
         self.rel_on = (
             self.last_phase and flags["release"] and release_enabled(cfg) and pr_mode.cleanup_active(a)
         )  # a git repo with a derived stage branch and a project release hook or release section
@@ -178,7 +180,7 @@ def _bump_and_ready(c):
             c.script(
                 "version-bump",
                 "version-bump",
-                "last phase, after the audits: bump the version (patch unless TASKS.md says `release: minor|major`) and commit it on the stage branch",
+                f"last phase, after the audits: bump the version (patch unless {TASKS_FILE} says `release: minor|major`) and commit it on the stage branch",
             )
         ]
     if c.last_phase and pr_mode.pr_active(c.a):
@@ -188,7 +190,7 @@ def _bump_and_ready(c):
 def _acceptance(c):
     """After the final test, before the merge: the Plan.md `- cmd:` lines run from the merged stage branch in a fresh worktree (script, no model). FAIL
     stops the stage for the lead."""
-    plan = Path(c.a.dir) / WORK_DIR / str(c.S).split("/phases/")[0] / PLAN_FILE
+    plan = Path(c.a.dir) / WORK_DIR / str(c.stage).split("/phases/")[0] / PLAN_FILE
     items = acceptance_items(plan.read_text(encoding="utf-8")) if plan.exists() else []
     if c.last_phase and c.flags["test"] and any(tag for tag, _ in items):
         yield [
@@ -196,10 +198,10 @@ def _acceptance(c):
                 ACCEPTANCE_STEP,
                 "script",
                 None,
-                f"{tool_cmd('acceptance_step.py')} --dir {shlex.quote(os.path.abspath(c.a.dir))} --stage {c.S} --name {c.name}",
+                f"{tool_cmd('acceptance_step.py')} --dir {shlex.quote(os.path.abspath(c.a.dir))} --stage {c.stage} --name {c.name}",
                 {DONE, PASS_WITH_MANUAL},
                 None,
-                "before the merge: run the Plan.md acceptance commands from the stage branch in a fresh worktree (removed after); eyes: items are "
+                f"before the merge: run the {PLAN_FILE} acceptance commands from the stage branch in a fresh worktree (removed after); eyes: items are "
                 "listed as MANUAL",
             )
         ]
@@ -292,16 +294,17 @@ def _docs_links_note(a) -> str:
 
 
 def _docs_step(a, cfg):
-    S, rel = a.stage, cfg.get("branch_release")  # rel: the release branch the BASE-RED check runs on
+    stage, rel = a.stage, cfg.get("branch_release")  # rel: the release branch the BASE-RED check runs on
     return step(
         "final-docs",
         "docs-writer",
         MODEL_HAIKU,
-        f"Stage {S}: update mode. Docs root, first match wins: a `docs:` line in .work/{S}/TASKS.md, then in PROGRESS.md, then the `## Docs` section "
+        f"Stage {stage}: update mode. Docs root, first match wins: a `docs:` line in .work/{stage}/{TASKS_FILE}, "
+        f"then in PROGRESS.md, then the `## Docs` section "
         "of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); "
         "`docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, "
         f"write nothing.{_docs_links_note(a)} Changed files: git diff of the stage on `{stage_work_branch(a, cfg)}`; collect the DOCS-STALE lines of "
-        f".work/{S}/report-*.md. When the docs are done, commit them on `{stage_work_branch(a, cfg)}`: `git add` only the files you changed (docs/ "
+        f".work/{stage}/report-*.md. When the docs are done, commit them on `{stage_work_branch(a, cfg)}`: `git add` only the files you changed (docs/ "
         "and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
         " Locate code with `lp nav outline FILE` and `lp nav symbols NAME` (exact), not a modules list."
         f" BASE-RED: if a check fails, run the same check on the release branch `{rel}` in a scratch worktree (`git -C <repo> worktree add --detach "

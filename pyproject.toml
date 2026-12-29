@@ -1,6 +1,6 @@
 [project]
 name = "claude-safe-pipeline"
-version = "0.6.55"
+version = "0.6.56"
 description = "Agent pipeline tools. Stdlib only at runtime; the dev group holds the checks."
 license = "MIT"
 authors = [{ name = "Camarent" }]
@@ -93,32 +93,28 @@ max-complexity = 15
 max-args = 8
 
 [tool.ruff.lint.per-file-ignores]
-# B011 (assert False) and SIM115 (open without with) in tests: about 100 SIM115 hits from the open().write idiom in test fixtures
-"**/test_*.py" = ["B011", "SIM115"]
-# test fixtures: chmod of fake binaries, tmp paths, dummy tokens, asserts, SQL-looking test strings
-# rules firing in tests: PERF401, RET50x, PLW0603, PLW0108, A001/A002, PLR0912 (cleanup candidates, not source)
-"agent-pipeline/tools/tests/**" = ["S101", "S103", "S104", "S105", "S108", "S608", "PERF401", "RET501", "RET503", "RET504", "PLW0603", "PLW0108", "A001", "A002", "PLR0912"]
-# RET504 in askmodel.py: remove the unnecessary assignment to drop this entry.
-"agent-pipeline/tools/localmodel/askmodel.py" = ["RET504"]
+# SIM115 (open without with) in tests: the open().write idiom in test fixtures; about 100 hits, rewriting each is churn
+"**/test_*.py" = ["SIM115"]
+# S101 (assert) in tests: asserts are the test's check
+# S103 (permissive file mode) in tests: chmod of fake binaries that the test must make executable
+# S104 (bind to all interfaces) in tests: the string is test data, no socket is opened on it
+# S105 (hardcoded password string) in tests: dummy tokens that the code under test reads
+# S108 (hardcoded temp path) in tests: fixed tmp paths that the test names and removes itself
+# S608 (SQL built from strings) in tests: SQL-looking test strings, never run against a real database
+"agent-pipeline/tools/tests/**" = ["S101", "S103", "S104", "S105", "S108", "S608"]
 # E402 (import not at top): tools and scripts run under python3 -I, which ignores PYTHONPATH, so each module inserts its sys.path entry before importing its siblings.
 "agent-pipeline/tools/**" = ["E402"]
+# E402 in scripts: the same sys.path inserts before the sibling imports as the tools entry above
 "scripts/**" = ["E402"]
-# RET503 in scripts/pipeline_auto.py: add an explicit return at the end of the function to drop this entry.
-"scripts/pipeline_auto.py" = ["RET503"]
 
 [tool.mypy]
 python_version = "3.11"
 files = ["agent-pipeline/tools"]
 mypy_path = ["agent-pipeline/tools"]
 ignore_missing_imports = true
-check_untyped_defs = false
+check_untyped_defs = true
 explicit_package_bases = true
 warn_unused_ignores = true
-
-# check_untyped_defs is on for every package and top-level tool module (backlog 53); the tests package is checked too (tests.*)
-[[tool.mypy.overrides]]
-module = ["audit.*", "localmodel.*", "pipeline.*", "search.*", "retro.*", "brieflint", "cmd_guard", "cmd_guard_rules", "codenames", "commit", "index_step", "local", "merge_wave", "model_guard", "ops_steps", "orch", "plan", "pr_steps", "ptest", "qrun", "review_guard", "review_guard_rules", "sync_caveman", "testrun", "ux_run", "wave", "wt", "xtools", "tests.*"]
-check_untyped_defs = true
 
 # fully typed pipeline modules: every public def has parameter and return annotations (see the check command in docs/modules/scripts.md)
 [[tool.mypy.overrides]]

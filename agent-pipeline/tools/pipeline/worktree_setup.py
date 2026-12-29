@@ -41,7 +41,7 @@ def copy_mtimes(src, dst) -> None:
             pass
 
 
-def requirement_steps(root, patterns, python) -> list[tuple[str, list[str]]]:
+def _requirement_steps(root, patterns, python) -> list[tuple[str, list[str]]]:
     """The `worktree_requirements` globs (repo-relative) matched in ROOT -> one `python -m pip install -r` step per requirements file, run with PYTHON (the job venv's python), in glob order, each file once. A glob that matches nothing (a missing file) adds no step."""
     steps, seen = [], set()
     for pat in patterns:
@@ -57,7 +57,7 @@ def run_setup(a_dir, stage, task, root, cfg, clock=time.monotonic, keep=False) -
     """Run the project's `worktree_setup` commands (pipeline.json; sh -c, cwd = the new worktree) in order, then install the `worktree_requirements` files with the job venv's python (`worktree_venv_python`, repo-relative; `python -m pip install -r`). The first failure removes the fresh worktree and raises with its output tail, so no dev starts in a half-ready one (KEEP: a repair of an existing worktree, never removed). Each command or install logs an `EV_SETUP` metrics line with its exit code and seconds (CLOCK = the time source)."""
     venv_python = os.path.join(root, cfg.get("worktree_venv_python") or PROJECT_DEFAULTS["worktree_venv_python"])
     steps = [(cmd, ["sh", "-c", cmd]) for cmd in cfg.get("worktree_setup") or []]
-    steps += requirement_steps(root, cfg.get("worktree_requirements") or [], venv_python)
+    steps += _requirement_steps(root, cfg.get("worktree_requirements") or [], venv_python)
     limit = float(cfg.get("worktree_setup_timeout") or PROJECT_DEFAULTS["worktree_setup_timeout"])  # a cfg without the key (older callers) gets the default
     metrics = os.path.join(os.path.abspath(a_dir), WORK_DIR, stage, METRICS_LOG)
     for cmd, argv in steps:

@@ -187,7 +187,7 @@ class EndMessageTest(unittest.TestCase):
         self.assertIn("Closed: 1, blocked: 0, left open: 1", text)
         self.assertIn("Closed L1: The gate check stayed red.", text)
 
-    def test_self_fed_chain_cost_run_cost_stale_unparsed_failure_and_pause_are_listed(self):
+    def test_give_up_block_names_the_failure_once_and_drops_the_finished_batch_lines(self):
         text = backlog_message.end_message(
             end_of(
                 result="giving_up",
@@ -200,12 +200,12 @@ class EndMessageTest(unittest.TestCase):
             ),
             LIMIT,
         )
-        self.assertIn("Failure: gate red after two retries", text)
-        self.assertIn("Self-fed: 3, chain cost $4.50", text)
-        self.assertIn("Run cost $1.25 (list-price estimate)", text)
-        self.assertIn("Stale files: agents/x.md", text)
-        self.assertIn("Unparsed lines: 2", text)
-        self.assertIn(f"Pause: {PAUSE}", text)
+        self.assertIn("Failure: gate red after two retries.", text.split("\n"))
+        self.assertIn("Closed: 0, blocked: 0, left open: 0", text)
+        self.assertNotIn("Self-fed", text)
+        self.assertNotIn("Stale files", text)
+        self.assertNotIn("Unparsed lines", text)
+        self.assertIn(backlog_message.BACKLOG_GIVE_UP_DECISION, text)
 
     def test_many_long_landed_titles_fall_back_to_a_count_and_keep_counts_and_entries(self):
         outcomes = tuple(backlog_message.Outcome(entry(f"L{i}", f"Problem {i}"), backlog_message.CLOSED, "", (f"Fix item {i} " + "w" * 80,)) for i in range(40))
@@ -231,6 +231,67 @@ class EndMessageTest(unittest.TestCase):
 
 TOKEN = "123456789:" + "AAbbCCdd" * 4
 SECRET_URL = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+
+
+class GiveUpMessageTest(unittest.TestCase):
+    def give_up(self, **changes) -> str:
+        base = {
+            "result": "giving_up",
+            "step": "driver",
+            "root_cause": "driver exit 1\nTraceback: ignored\n",
+            "built": (("01-pipeline", 3), ("02-speed", 2)),
+            "report": "/work/backlog-auto-1/BLOCKED.md",
+        }
+        base.update(changes)
+        return backlog_message.end_message(end_of(**base), LIMIT)
+
+    def test_prompt_block_names_repo_batch_step_root_cause_built_decision_and_report(self):
+        text = self.give_up()
+
+        self.assertEqual(
+            text.split("\n"),
+            [
+                "⛔ proj batch backlog-auto-1: giving_up",
+                "Repo: proj",
+                "Batch: backlog-auto-1",
+                "Step: driver",
+                "Root cause: driver exit 1.",
+                "Built: 01-pipeline (3 landed); 02-speed (2 landed)",
+                "Closed: 0, blocked: 0, left open: 0",
+                backlog_message.BACKLOG_GIVE_UP_DECISION,
+                "Report: /work/backlog-auto-1/BLOCKED.md",
+            ],
+        )
+
+    def test_thirty_entries_and_two_built_phases_list_no_id_and_name_the_failure_once(self):
+        outcomes = tuple(backlog_message.Outcome(entry(f"L{n}", f"Problem {n}"), backlog_message.LEFT, "driver exit 1", ()) for n in range(1, 31))
+
+        text = self.give_up(outcomes=outcomes, failure="gate red after two retries")
+
+        self.assertNotIn("L1", text)
+        self.assertNotIn("Problem", text)
+        self.assertNotIn("No task landed", text)
+        self.assertEqual(text.count("gate red after two retries"), 1)
+        self.assertIn("Closed: 0, blocked: 0, left open: 30", text)
+
+    def test_no_done_phase_says_nothing_built_and_no_root_cause_gives_unknown(self):
+        text = self.give_up(built=(), root_cause="")
+
+        self.assertIn("Built: nothing built", text.split("\n"))
+        self.assertIn("Root cause: unknown", text.split("\n"))
+
+    def test_secret_in_root_cause_is_removed(self):
+        text = self.give_up(root_cause="push refused at https://user:hunter2@example.com/repo.git\n")
+
+        self.assertNotIn("hunter2", text)
+        self.assertIn(backlog_message.REMOVED, text)
+
+    def test_root_cause_with_no_fitting_sentence_gives_unknown_within_the_limit(self):
+        long_line = "word " * 80 + "end."
+        text = backlog_message.end_message(end_of(result="giving_up", root_cause=long_line), LIMIT)
+
+        self.assertLessEqual(len(text), LIMIT)
+        self.assertIn("Root cause: unknown", text.split("\n"))
 
 
 class ShortTitleTest(unittest.TestCase):

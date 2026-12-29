@@ -22,6 +22,7 @@ from pipeline.configuration import (
     DOCS_STALE_TAG,
     FAIL,
     FIXES,
+    NOTES_KEY_MIN_CHARS,
     PHASES_DIR,
     PLAN_FILE,
     REPORTS_DIR,
@@ -46,7 +47,7 @@ def _notes_lines(text, phase):
     if len(text) <= NOTES_CAP:
         return text.strip()
     name = phase["dir"].split("-", 1)[-1]
-    keys = [k for k in [phase["dir"], name, *(p.replace("*", "").rstrip("/") for p in phase["paths"])] if len(k) > 2]
+    keys = [k for k in [phase["dir"], name, *(p.replace("*", "").rstrip("/") for p in phase["paths"])] if len(k) > NOTES_KEY_MIN_CHARS]
     hit, in_decisions = [], False
     for x in text.splitlines():
         if x.startswith("#"):
@@ -210,10 +211,10 @@ def phase_digest(fdir, phase, workspace) -> list:
     devs = _part("deviations", lambda: _deviation_lines(fdir, rows, head, workspace))
     items = _part("open items", lambda: earlier_open_items(fdir, phase, workspace))
     stat = _part("merged", lambda: _stat_lines(workspace, base, head))
-    lines = ["## earlier phases: tasks (final state from TASKS.md)", *(tasks[:DIGEST_TASKS_CAP] or ["(no earlier tasks)"])]
+    lines = [f"## earlier phases: tasks (final state from {TASKS_FILE})", *(tasks[:DIGEST_TASKS_CAP] or ["(no earlier tasks)"])]
     if len(tasks) > DIGEST_TASKS_CAP:
-        lines.append(f"(+{len(tasks) - DIGEST_TASKS_CAP} more tasks, see the earlier TASKS.md files)")
-    lines += ["", "## deviations: predicted paths (TASKS.md) vs changed files per phase", *(devs or ["(no deviations)"])]
+        lines.append(f"(+{len(tasks) - DIGEST_TASKS_CAP} more tasks, see the earlier {TASKS_FILE} files)")
+    lines += ["", f"## deviations: predicted paths ({TASKS_FILE}) vs changed files per phase", *(devs or ["(no deviations)"])]
     lines += ["", "## open items: FAIL reports, DEVIATION, DOCS-STALE, audits still FIXES", *(items[:DIGEST_LINES_CAP] or ["(nothing open)"])]
     if len(items) > DIGEST_LINES_CAP:
         lines.append(f"(+{len(items) - DIGEST_LINES_CAP} more open items, see the reports and audits folders of the earlier phases)")
@@ -242,7 +243,7 @@ def phase_context(repo, feature_dir, phase, cfg=None, digest=None) -> str:
         f"# Phase context for {phase['dir']} (by script; hints to verify, not truth)",
         "",
         f"goal: {phase['goal']}",
-        f"paths: {', '.join(phase['paths']) or '(see Plan.md)'}",
+        f"paths: {', '.join(phase['paths']) or '(see ' + PLAN_FILE + ')'}",
         f"done when: {phase['done_when']}",
     ]
     notes = _notes_lines(_read(os.path.join(feature_dir, "plan-notes.md")), phase)

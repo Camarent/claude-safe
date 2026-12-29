@@ -67,5 +67,15 @@ class AppendJsonlTest(unittest.TestCase):
         self.assertEqual(json.loads(lines[2]), {"ev": "c"})
 
 
+class SplitFenceStrictTest(unittest.TestCase):
+    def test_strict_rejects_a_fence_with_no_lines(self):
+        text = "---\n---\nbody"
+        self.assertEqual(util.split_fence(text, strict=True), ([], text))
+        self.assertEqual(util.split_fence(text), ([], "body"))
+
+    def test_strict_accepts_a_fence_with_one_line(self):
+        self.assertEqual(util.split_fence("---\na\n---\nbody", strict=True), (["a"], "body"))
+
+
 if __name__ == "__main__":
     unittest.main()

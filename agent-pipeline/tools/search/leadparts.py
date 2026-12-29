@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from codenames import code_name, hit_file
+from pipeline.configuration import CODE_MARK_MAX_CHARS, CODE_MARK_MIN_CHARS, OUTLINE_FIELDS
 
 from search.lpcall import lp
 
@@ -20,7 +21,7 @@ def marked_names(text, limit=10):
     """Identifiers the text marks as code with backticks, in order, no repeats."""
     names = []
     for tok in text.split("`")[1::2]:
-        n = code_name(tok) if 2 <= len(tok) <= 60 else None
+        n = code_name(tok) if CODE_MARK_MIN_CHARS <= len(tok) <= CODE_MARK_MAX_CHARS else None
         if n and n not in names:
             names.append(n)
     return names[:limit]
@@ -44,7 +45,7 @@ def parse_outline(lines):
     out = []
     for x in lines:
         parts = x.split(None, 2)
-        if len(parts) == 3 and parts[0].partition(":")[0].isdigit():
+        if len(parts) == OUTLINE_FIELDS and parts[0].partition(":")[0].isdigit():
             out.append((int(parts[0].partition(":")[0]), parts[1], parts[2].strip()))
     return out
 

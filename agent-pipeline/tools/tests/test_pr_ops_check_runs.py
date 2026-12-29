@@ -46,7 +46,7 @@ def checks(rows):
 class CheckRunsTest(unittest.TestCase):
     def test_ci_error_class_is_the_pr_checkruns_one(self):
         self.assertIs(pr_checkruns.CiReadError, pr_checkruns.CiReadError)
-        self.assertTrue(issubclass(pr_checkruns.CiReadError, pr_base.Blocked))
+        self.assertTrue(issubclass(pr_checkruns.CiReadError, pr_base.BlockedError))
 
     def test_failing_check_run_with_green_workflows_is_red(self):
         table = {**HEAD, "gh run list": R(0, RUNS_GREEN), "gh api": checks(json.loads(CODEQL_RED))}
@@ -90,7 +90,7 @@ class CheckRunsTest(unittest.TestCase):
             mock.patch.object(pr_base, "run", fake(table)),
             self.assertRaises(pr_checkruns.CiReadError),
         ):
-            pr_checks.checks_wait(".", {"pr_checks_timeout": 5}, "b", clock)
+            pr_checks._checks_wait(".", {"pr_checks_timeout": 5}, "b", clock)
 
     def test_pending_check_run_keeps_the_wait_polling(self):
         pending = [{"name": "CodeQL", "status": "in_progress", "conclusion": None}]
@@ -99,7 +99,7 @@ class CheckRunsTest(unittest.TestCase):
         with (
             mock.patch.object(pr_wait, "time", clock),
             mock.patch.object(pr_base, "run", fake(table)),
-            self.assertRaisesRegex(pr_base.Blocked, "not finished after 5s"),
+            self.assertRaisesRegex(pr_base.BlockedError, "not finished after 5s"),
         ):
             pr_ready._draft_checks(".", {"pr_checks_timeout": 5}, "b")
 

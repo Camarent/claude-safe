@@ -95,13 +95,13 @@ class RunningPhaseStepTest(unittest.TestCase):
         st = {"id": "s1", "agent": "reviewer", "ok": ["PASS"]}
         evs = [dispatch("a1", "s1")]
         a = Run(dir="x", stage="stg", in_flight=frozenset({"a1"}))
-        self.assertEqual(steps_phase.phase_step(a, evs, st), ("wait", ""))
+        self.assertEqual(steps_phase._phase_step(a, evs, st), ("wait", ""))
 
     def test_unreported_parallel_step_not_running_still_asks(self):
         st = {"id": "s1", "agent": "reviewer", "ok": ["PASS"]}
         evs = [dispatch("a1", "s1")]
         a = Run(dir="x", stage="stg")
-        self.assertEqual((steps_phase.phase_step(a, evs, st) or ("none", ""))[0], "ask")
+        self.assertEqual((steps_phase._phase_step(a, evs, st) or ("none", ""))[0], "ask")
 
 
 class CapTest(unittest.TestCase):

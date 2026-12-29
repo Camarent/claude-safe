@@ -134,6 +134,6 @@ def fixed_on_branch(repo: str, head: str, path: str, package: str, patched: str)
             return False
         key = _py_name(package) if parse in (_toml_map, _req_map) else package
         versions = parse(r.stdout or "").get(key, [])
-    except (pr_base.Blocked, OSError, ValueError, AttributeError, TypeError):
+    except (pr_base.BlockedError, OSError, ValueError, AttributeError, TypeError):
         return False
     return bool(versions) and all(_at_least(v, patched) for v in versions)

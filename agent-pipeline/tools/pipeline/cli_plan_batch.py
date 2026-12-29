@@ -7,6 +7,7 @@ from contextlib import redirect_stderr
 
 from . import plan_check_task, plan_covers, plan_derive, plan_insert
 from . import plan_files as pf
+from .configuration import TASKS_FILE
 from .util import read_text
 
 RECOMPUTED_BY = frozenset({"done", "test", "also"})  # an edit of one of these fields derives Predicted paths and Affected tests again
@@ -107,12 +108,12 @@ def _check_dep(by, tid, dep):
         raise pf.PlanError(f"cycle: {dep} depends on {tid}")
 
 
-def add_depends(ents, e, tid, spec) -> None:
-    """edit-task --depends: add the named tasks to E's dependencies. Each must exist, not be the task itself and not depend on it (no cycle). A started task keeps running: the note of _depends_report says its next retry is held."""
+def add_depends(ents, e, tid, spec, ops=()) -> None:
+    """edit-task --depends: add the named tasks and manual steps (OPS, their entries) to E's dependencies. Each must exist, not be the task itself and not depend on it (no cycle). A started task keeps running: the note of _depends_report says its next retry is held."""
     if e is None:
-        raise pf.PlanError(f"{tid} is not in TASKS.md")
-    by = {x["id"]: x for x in ents}
-    for dep in (x if x.startswith("task-") else f"task-{x}" for x in pf.csv(spec)):
+        raise pf.PlanError(f"{tid} is not in {TASKS_FILE}")
+    by = {x["id"]: x for x in [*ents, *ops]}  # the steps are part of the graph, so a cycle through one is seen
+    for dep in (x if x.startswith(("task-", "ops-")) else f"task-{x}" for x in pf.csv(spec)):
         _check_dep(by, tid, dep)
         if dep not in pf.written_depends(e):  # the bullet persists the explicit depends, not the old-form derived ones
             if dep not in e["depends"]:

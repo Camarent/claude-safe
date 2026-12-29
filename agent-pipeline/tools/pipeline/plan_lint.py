@@ -8,6 +8,7 @@ from . import gitx
 from .configuration import (
     REGISTRY_WORDS,
     SHARED_MIN,
+    TASKS_FILE,
     TEST_ENV_MAX_BYTES,
     TEST_ENV_MAX_FILES,
     TEST_ENV_WORDS,
@@ -15,6 +16,7 @@ from .configuration import (
     project,
 )
 from .plan_files import is_line_based, tasks_path
+from .shared_lists import is_shared_list
 from .tasks import parse_flags
 from .util import TOOLS, read_text
 
@@ -35,7 +37,7 @@ def is_fragmented(path) -> bool:
 def classify_shared(path, modes, minimum=SHARED_MIN) -> str:
     """-> `error`, `warn` or `` for a file listed by `minimum` or more tasks (SHARED_MIN by default) with the given modes (`rows`, `mass`, ``).
     Fragments (directory or glob) are fine. A data file where all listings are `(rows)` is fine; where all but ONE are `(rows)` that one is the owner: warning only. Other data or registry files: error."""
-    if len(modes) < minimum or is_fragmented(path):
+    if len(modes) < minimum or is_fragmented(path) or (is_shared_list(path) and "mass" not in modes):
         return ""
     line = is_line_based(path)
     if not line and not is_registry(path):
@@ -125,5 +127,5 @@ def ux_vars_errors(d, repo) -> list[str]:
     if not missing:
         return []
     return [
-        f"ux-vars: the stage has flag ui and the ```ux block of AUDIT.md has placeholders {', '.join('<' + n + '>' for n in missing)} with no value: add a `UX-VARS: {' '.join(n + '=<value>' for n in missing)}` line to TASKS.md"
+        f"ux-vars: the stage has flag ui and the ```ux block of AUDIT.md has placeholders {', '.join('<' + n + '>' for n in missing)} with no value: add a `UX-VARS: {' '.join(n + '=<value>' for n in missing)}` line to {TASKS_FILE}"
     ]

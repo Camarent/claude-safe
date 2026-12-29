@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from codenames import code_name
+from pipeline.configuration import AUDIT_QUOTED_TOKEN_MAX_CHARS
 from search.lpcall import lp_rc
 
 CLAIM_WORDS = ("unused", "dead", "never used", "never read", "never called", "never constructed", "not used", "unreferenced")
@@ -31,7 +32,7 @@ def quoted_tokens(msg):
     out = []
     for q in "'\"`":
         parts = msg.split(q)
-        out += [p for p in parts[1::2] if p and " " not in p and len(p) <= 120]
+        out += [p for p in parts[1::2] if p and " " not in p and len(p) <= AUDIT_QUOTED_TOKEN_MAX_CHARS]
     return out
 
 

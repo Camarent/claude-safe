@@ -39,7 +39,7 @@ class PlanStartGateTest(unittest.TestCase):
     def _restore(self, orch, orch_inproc, run_claude):
         driver.orch, driver.orch_inproc, claude.run_claude = orch, orch_inproc, run_claude
 
-    def fake_orch(self, cmd, stage, dir, *extra):
+    def fake_orch(self, cmd, stage, stage_dir, *extra):
         self.orch_calls.append(cmd)
         return {"action": "done", "message": "must not run"}
 

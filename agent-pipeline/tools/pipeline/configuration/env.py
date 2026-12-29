@@ -25,6 +25,25 @@ WORKTREE_CWD_AGENTS = ("dev", "pl-dev")  # container and host names of the roles
 NO_REVIEW_ROOT = "/nonexistent/review-root"  # ENV_REVIEW_DIR value when the reviewer has no job worktree: every edit is denied
 ENV_TIMEOUT = "WAVE_TIMEOUT"  # seconds per headless session
 ENV_SCRIPT_TIMEOUT = "ORCH_SCRIPT_TIMEOUT"  # seconds per no-model script step (SCRIPT_TIMEOUT_S default)
+ENV_DRIVER_RUN = "PIPELINE_DRIVER_RUN"  # set by wave.py: no agent tool waits on its commands, so they run to the script ceiling, not GATE_TIMEOUT_S
+ENV_SLOW_LOG = "PIPELINE_SLOW_LOG"  # set per script step: the slow-suite log a command that passed after more than GATE_TIMEOUT_S is added to
+ENV_SLOW_STEP = "PIPELINE_SLOW_STEP"  # the step id written in that row
+# script steps that run test or gate commands
+GATE_STEP_SCRIPTS = (
+    "testrun.py",
+    "taskgates.py",
+    "steps_verify.py",
+    "review_checks.py",
+    "worktree_check.py",
+    "merge_wave.py",
+    "final_check.py",
+    "steps_finaltest.py",
+    "acceptance_step.py",
+    "pr_steps.py",
+)
+# env a driver step adds to its commands; a test run drops it (ptest.py, tests/conftest.py): tests assert the agent-side defaults
+DRIVER_STEP_ENV = (ENV_DRIVER_RUN, ENV_SLOW_LOG, ENV_SLOW_STEP, "CS_SCRIPT_TIMEOUT_S", "CS_SLOW_PASS_WARN_S")
+GATE_STEP_CEILINGS = 8  # their step limit, in script ceilings: each command has its own ceiling, so the step limit must hold several of them
 ENV_NO_INDEX = "ORCH_NO_INDEX"  # set: skip the post-merge index refresh
 ENV_ACCEPT_ROOT = (
     "ORCH_ACCEPT_ROOT"  # set by acceptance for each check: the acceptance worktree, the root qrun's test_env values resolve against (the gate has no such var)
@@ -72,7 +91,7 @@ SCRATCH_ADD_AGENTS = (
     "reviewer",
     "pl-reviewer",
 )  # container and host names of the roles that get ADD_DIR_FLAG for SCRATCH_ADD_DIR only (owner decision 2026-11-17: `ls /tmp` style reads were denied 309 times in 5 days); they never get the project root
-SCRATCH_ADD_DIR = "/tmp"  # noqa: S108  # a read permission for the container scratch space, not a file the pipeline creates  # nosec B108  # the one extra dir SCRATCH_ADD_AGENTS may read (a read permission for the container scratch space, not a file the pipeline creates)
+SCRATCH_ADD_DIR = "/tmp"  # noqa: S108  # nosec B108  # KEEP: a read permission for the container scratch space, not a file the pipeline creates; the one extra dir SCRATCH_ADD_AGENTS may read
 ADD_DIR_FLAG = "--add-dir"  # lets the session cd and read below the project root, outside its cwd; inserted before the prompt's `--`
 ENV_PROJECT_ROOT = "PIPELINE_PROJECT_ROOT"  # project dir the driver was started with; default DEFAULT_WORKSPACE
 ENV_TEST_WORKERS = "PIPELINE_TEST_WORKERS"  # test worker count of ptest (--jobs default, lowered to it when positive); gate_workers.env builds its value; driver run_slots sets it for every step it starts (pipeline/gate_workers.py)

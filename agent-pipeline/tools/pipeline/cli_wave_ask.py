@@ -76,25 +76,25 @@ def open_asks(msg, known=None):
     return [tuple(g[:4]) for g in _ask_groups(msg, known)]
 
 
-ask_entries = open_asks  # the name cli_wave imports
+_ask_entries = open_asks  # the name cli_wave imports
 
 
-def escape_nonprintable(text):
+def _escape_nonprintable(text):
     """Show zero-width, bidi and control characters (tab kept) as \\uXXXX escapes; printable text unchanged."""
     return "".join(f"\\u{ord(ch):04X}" if ch != "\t" and unicodedata.category(ch) in ASK_ESCAPE_CATEGORIES else ch for ch in text)
 
 
-def ask_tail(line):
+def _ask_tail(line):
     """Last lines of the report file the ask names (first one that exists), or a note when it names none."""
     count = ASK_FINDINGS_LINES if ASK_REVIEW_MARK in line else ASK_TAIL_LINES
     for path in ASK_PATH_RE.findall(line):
         if os.path.isfile(path):
             tail = [x for x in read_text(path).splitlines() if x.strip()][-count:]
-            return f"error tail, {path}:\n" + "\n".join(f"    {escape_nonprintable(x)}" for x in tail)
+            return f"error tail, {path}:\n" + "\n".join(f"    {_escape_nonprintable(x)}" for x in tail)
     return "error tail: none, the ask names no report file"
 
 
-def retry_role(step, cause):
+def _retry_role(step, cause):
     """-> the role a retry of STEP runs: '' for a merge or script step (no agent, no note), REVIEWER for a review step or a review-failed ask, else DEV."""
     prefix = re.split(r"[-.]", step, maxsplit=1)[0]
     if prefix in NON_AGENT_STEP_PREFIXES:
@@ -108,9 +108,9 @@ def ask_text(a, msg, known=None):
     for step, cause, line, count, details in _ask_groups(msg, known):
         head = f"{step}: {cause}" if step else cause
         out.append(f"{head} (x{count})" if count > 1 else head)
-        out.append("  " + ask_tail(line))
+        out.append("  " + _ask_tail(line))
         cmd = ASK_CMD_RE.search(line)
-        role = retry_role(step, cause) if step else ""
+        role = _retry_role(step, cause) if step else ""
         if cmd:
             suggested = f"`{cmd.group(1)}{RETRY_NOTE_FLAG if role else ''}`"
         elif step:

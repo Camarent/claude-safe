@@ -1,4 +1,4 @@
-"""Baseline of the pep8-naming (N) rules: the committed files are well formed, and ruff reports N802 on a CamelCase name.
+"""Baseline of the pep8-naming (N) rules: any committed file is well formed (no file is an empty baseline), and ruff reports N802 on a CamelCase name.
 
 Each N rule has its own file in .ruff-baseline (written by ruff_baseline.py --write); a line is rule TAB path TAB symbol."""
 
@@ -48,9 +48,6 @@ def _ruff_n(snippet):
 
 
 class RuffBaselineNTest(unittest.TestCase):
-    def test_baseline_files_exist(self):
-        self.assertTrue(_n_baseline_files(), "no N rule baseline file in .ruff-baseline")
-
     def test_baseline_lines_are_well_formed(self):
         for path in _n_baseline_files():
             rule = os.path.splitext(os.path.basename(path))[0]

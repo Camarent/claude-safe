@@ -104,11 +104,11 @@ def add_repo(a_dir, stage, task, rel) -> dict:
     """A dev needs a nested repo its task does not list: give the task's job worktree a real worktree of REL (on the job branch) and record it, so commit, review and merge handle it like a listed repo. -> the manifest entry."""
     cfg, repo, root, branch = worktree_base.layout(a_dir, stage, task)
     if rel not in worktree_base.nested_repos(repo):
-        raise worktree_marks.Blocked(f"{rel} is not a nested git repo of {repo} (known: {', '.join(worktree_base.nested_repos(repo)) or 'none'})")
+        raise worktree_marks.BlockedError(f"{rel} is not a nested git repo of {repo} (known: {', '.join(worktree_base.nested_repos(repo)) or 'none'})")
     with worktree_base.manifest_lock(a_dir, stage):
         m = worktree_base.read_manifest(a_dir, stage)
         if task not in m or not os.path.isdir(m[task]["root"]):
-            raise worktree_marks.Blocked(f"task {task} has no job worktree in stage {stage}")
+            raise worktree_marks.BlockedError(f"task {task} has no job worktree in stage {stage}")
         m[task]["repos"][rel] = _add_nested(repo, root, rel, branch, work_branch(cfg, stage))
         worktree_base.write_manifest(a_dir, stage, m)
     return m[task]

@@ -76,6 +76,12 @@ class Related(unittest.TestCase):
             self.assertEqual(rf.related_unchanged(self.repo, ["src/a.py"], {"src/a.py": ["foo"]}), [])
         self.assertEqual(rf.fact(self.repo, "nope.py", ["src/a.py"], {}), "")
 
+    def test_stem_of_two_chars_is_no_mention_fact(self):
+        with open(os.path.join(self.repo, "notes.txt"), "w", encoding="utf-8") as fh:
+            fh.write("ab abc")
+        self.assertEqual(rf.fact(self.repo, "notes.txt", ["ab.py"], {}), "")
+        self.assertEqual(rf.fact(self.repo, "notes.txt", ["abc.py"], {}), "mentions abc (abc.py)")
+
     def test_most_named_first(self):
         votes = {"src/b.py": '{"files": ["tests/test_a.py"]}', "docs/x.md": '{"files": ["tests/test_a.py", "src/b.py"]}'}
         self.answer = None

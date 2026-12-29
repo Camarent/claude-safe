@@ -5,7 +5,7 @@ Fourth group split out of plan_check beside feature, publish and notes: the stag
 import os
 
 from . import task_text
-from .configuration import REPEAT_GAP_PREFIX, project
+from .configuration import REPEAT_GAP_PREFIX, TASKS_FILE, project
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
 from .plan_allowed import check_session_commands
@@ -83,6 +83,7 @@ from .plan_e2e import check_e2e
 from .plan_entry_paths import check_affected_entries, digest_pin_problems, ignored_path_problems, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
 from .plan_gap_keys import consecutive_repeats
+from .plan_gate_cmd import task_gate_problems
 from .plan_gatemode import check_gate_modes
 from .plan_hook_site import check_hook_site
 from .plan_hub_chain import hub_chain_warnings
@@ -142,7 +143,7 @@ from .plan_toolblock import check_toolblock
 from .plan_toolcmd import check_toolcmd
 from .plan_wave_chain import cycle_problems, orphan_problems
 from .plan_wiring import check_wiring
-from .tasks import parse_tasks
+from .tasks import duplicate_problem, parse_tasks, stray_problem
 from .util import read_text
 
 
@@ -263,12 +264,13 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += check_docs_target(tasks_path(d), workspace(d))
     repo = repo or repo_root(d)
     probs += check_gate_modes(workspace(d), repo)
+    probs += [p for check in (duplicate_problem, stray_problem) if (p := check(tasks_path(d)))]
     rows = parse_tasks(tasks_path(d))
     parsed = {t["id"]: t for t in rows}
     ids = {e["id"] for e in ents}
     for t in parsed:
         if t not in ids:
-            probs.append(f"{t}: TASKS.md entry not in plan.py format")
+            probs.append(f"{t}: {TASKS_FILE} entry not in plan.py format")
     gates = protected_gates(workspace(d), project(workspace(d)))
     git = git_state(repo, [p for e in ents for p in task_paths(d, e["id"])])
     produced = stage_produced(d, ents)
@@ -281,6 +283,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += done_contract_problems(d, ents, repo)
     probs += delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
     probs += _test_syntax_problems(d, ents)
+    probs += task_gate_problems(d, ents, project(workspace(d)))
     probs += feat_title_problems(d, read_text(tasks_path(d)))
     probs += shape_pin_warnings(d, ents, workspace(d))
     tracked = tracked_files(repo)  # one git call for both repo rules

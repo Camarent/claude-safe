@@ -100,16 +100,16 @@ class DispatchGlue(unittest.TestCase):
     def test_repeated_line_dispatches_the_script_once(self):
         mine = self.fail_event(1, LINE) + self.fail_event(2, LINE)
         last = mine[-1]
-        d = steps_review.docfix_dispatch(None, {"id": "task-1"}, mine, "rid-3", last)
+        d = steps_review._docfix_dispatch(None, {"id": "task-1"}, mine, "rid-3", last)
         self.assertIsNotNone(d)
         self.assertEqual(d and d["agent"], "script")
         self.assertIn("steps_docfix.py --file docs/guide.md", (d or {}).get("prompt", ""))
         mine.append({"ev": EV_DISPATCH, "id": "rid-3", "role": "script", "agent": "script", "task": "task-1", "why": steps_docfix.DOCFIX_WHY})
-        self.assertIsNone(steps_review.docfix_dispatch(None, {"id": "task-1"}, mine, "rid-4", last))
+        self.assertIsNone(steps_review._docfix_dispatch(None, {"id": "task-1"}, mine, "rid-4", last))
 
     def test_single_fail_is_not_a_repeat(self):
         mine = self.fail_event(1, LINE)
-        self.assertIsNone(steps_review.docfix_dispatch(None, {"id": "task-1"}, mine, "rid-2", mine[-1]))
+        self.assertIsNone(steps_review._docfix_dispatch(None, {"id": "task-1"}, mine, "rid-2", mine[-1]))
 
 
 class AuditorFirstPassRetry(unittest.TestCase):

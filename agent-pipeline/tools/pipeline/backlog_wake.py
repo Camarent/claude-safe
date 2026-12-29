@@ -37,19 +37,26 @@ from .configuration import (
     BACKLOG_BATCH_ENTRIES_FILE,
     BACKLOG_BATCH_FEEDBACK_DIR,
     BACKLOG_FEATURE_KIND,
+    BACKLOG_GIVE_UP_STEPS,
     BACKLOG_LOOP_LOG_FILE,
     BACKLOG_LOOP_STUCK_HOURS,
     BACKLOG_PHASE_GIVING_UP,
     BACKLOG_PHASE_LANDED,
     BACKLOG_PHASE_PLANNED,
     BACKLOG_PHASE_PREPARED,
+    BACKLOG_PHASE_STATUS_DONE,
     BACKLOG_PHASE_SYNCED,
     BACKLOG_REASON_RESUME_LIMIT,
+    BACKLOG_STEP_UNKNOWN,
+    BLOCKED_FILE,
     PHASES_DIR,
+    PLAN_FILE,
     TASKS_FILE,
     WORK_DIR,
 )
+from .plan_phases import parse_phase_rows
 from .stuck_reminder import no_driver
+from .tasks import row_lines
 
 logger = logging.getLogger(__name__)
 
@@ -384,10 +391,38 @@ def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
         unparsed=len(store.unparsed()),
         pause_command=settings.pause_command,
         held=tuple(entry.id for entry in held_features(store.entries(include_blocked=True))),
+        step=_step(batch.note),
+        root_cause=_read_text_or_empty(folder / BLOCKED_FILE),
+        built=_built(folder),
+        report=str(folder / BLOCKED_FILE) if (folder / BLOCKED_FILE).is_file() else str(folder),
     )
     deliver(end_message(end, settings.message_limit), ports.send, state)
     state.append_history(HistoryRow(batch=batch.batch, result=finish.phase, ids=finish.ids, self_fed=fed, cost=cost, chain_cost=chained))
     state.drop_batch()
+
+
+def _step(note: str) -> str:
+    """-> the step a give-up note names (plan or driver); the unknown step when the note names neither."""
+    return next((step for prefix, step in BACKLOG_GIVE_UP_STEPS if note.startswith(prefix)), BACKLOG_STEP_UNKNOWN)
+
+
+def _read_text_or_empty(path: Path) -> str:
+    """-> the text of path, or "" when it is not a file."""
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def _built(folder: Path) -> tuple[tuple[str, int], ...]:
+    """-> each done phase of the batch's Plan.md with its task count from its TASKS.md, in plan order; () when there is no plan."""
+    plan = folder / PLAN_FILE
+    if not plan.is_file():
+        return ()
+    done = [row["dir"] for row in parse_phase_rows(plan.read_text(encoding="utf-8")) if row["status"] == BACKLOG_PHASE_STATUS_DONE]
+    return tuple((name, _task_count(folder / PHASES_DIR / name / TASKS_FILE)) for name in done)
+
+
+def _task_count(tasks_file: Path) -> int:
+    """-> the number of task lines in a TASKS.md; 0 when the file is missing."""
+    return sum(1 for line in row_lines(_read_text_or_empty(tasks_file)) if TASK_LINE.match(line))
 
 
 def _retro_session(repo: Path, ports: LoopPorts, batch: BatchState) -> Callable[[str], str | None]:
@@ -409,7 +444,7 @@ def _landed_titles(tasks: str, entry_id: str) -> tuple[str, ...]:
 def _task_lists(folder: Path) -> str:
     """-> the text of the batch's TASKS.md, then of each phase's TASKS.md in phase name order; a phase-less batch has only the first."""
     files = [folder / TASKS_FILE, *sorted((folder / PHASES_DIR).glob(f"*/{TASKS_FILE}"))]
-    return "\n".join(path.read_text(encoding="utf-8") for path in files if path.is_file())
+    return "\n".join(line for path in files if path.is_file() for line in row_lines(path.read_text(encoding="utf-8")))
 
 
 def _outcomes(folder: Path, batch: BatchState, finish: FinishResult) -> tuple[Outcome, ...]:

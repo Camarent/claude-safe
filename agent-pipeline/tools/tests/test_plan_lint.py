@@ -136,6 +136,7 @@ class UxVarsTest(LintBase):
         got = plan_lint.ux_vars_errors(self.d, self.root)
         self.assertEqual(len(got), 1)
         self.assertTrue(got[0].startswith("ux-vars:") and "<page>" in got[0] and "<target>" in got[0])
+        self.assertIn("line to TASKS.md", got[0])
         self.assertEqual(plan_check.errors_of(got), got)
 
     def test_line_missing_a_name_is_error(self):

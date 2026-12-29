@@ -347,7 +347,7 @@ def run_op(op, a, f, lang, root, client):
 
 
 def main(a):
-    if len(a) < 2 or a[0] not in (*COMMANDS, "symbols"):
+    if not a[1:] or a[0] not in (*COMMANDS, "symbols"):
         sys.exit(__doc__)
     op = a[0]
     if op == "symbols":

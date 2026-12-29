@@ -11,6 +11,7 @@ from .configuration import (
     EVENT_KNOWN_KEY,
     FAIL,
     KIND_FIX_PLAN,
+    MASTER_MERGED_STEP,
     METRICS_LOG,
     MODEL_HAIKU,
     MODEL_OPUS,
@@ -18,6 +19,8 @@ from .configuration import (
     TASKS_FILE,
     TRIGGER_ESCALATION_PCT,
     TRIGGER_FIX_SHARE_PCT,
+    TRIGGER_REVIEW_ROUNDS,
+    TRIGGER_STUCK_ASKS,
     WORK_DIR,
     project,
 )
@@ -81,8 +84,9 @@ def fix_task_ids(evs, tasks, stage_dir):
 
 def _review_round_signals(evs, tasks):
     rounds = {t["id"]: sum(1 for e in history(evs, t["id"]) if e["ev"] == EV_REPORT and e["role"] == "reviewer" and e["verdict"] == FAIL) for t in tasks}
-    if any(v >= 2 for v in rounds.values()):
-        return [("review-rounds", "tasks with 2+ failed review rounds: " + ", ".join(k for k, v in rounds.items() if v >= 2))]
+    if any(v >= TRIGGER_REVIEW_ROUNDS for v in rounds.values()):
+        hit = ", ".join(k for k, v in rounds.items() if v >= TRIGGER_REVIEW_ROUNDS)
+        return [("review-rounds", f"tasks with {TRIGGER_REVIEW_ROUNDS}+ failed review rounds: " + hit)]
     return []
 
 
@@ -134,8 +138,8 @@ def _stuck_signals(evs):
     # an ask about a sec/arch audit's FIXES is already counted by audit-fixes: not stuck (asks are "<task id>: ..." messages)
     audit_fix = set(_audit_fix_tasks(evs))
     stuck = sum(1 for e in evs if e["ev"] == "ask" and ask_task(e) not in audit_fix)
-    manual = sum(1 for e in evs if e["ev"] in ("retry", "skip") and e.get("task") != "master-merged" and not e.get("auto"))
-    if stuck >= 3 or manual:
+    manual = sum(1 for e in evs if e["ev"] in ("retry", "skip") and e.get("task") != MASTER_MERGED_STEP and not e.get("auto"))
+    if stuck >= TRIGGER_STUCK_ASKS or manual:
         return [("stuck", f"{stuck} ask_main stop(s), {manual} retry/skip")]
     return []
 

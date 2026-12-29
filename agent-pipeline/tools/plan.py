@@ -15,12 +15,13 @@ if __name__ == "__main__":
     from pipeline.backlog_send import http_post
     from pipeline.cli_plan import main
     from pipeline.configuration import BACKLOG_SECRETS_PATH
+    from pipeline.overload_wait import Host
 
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
     sys.exit(
         run_notice.planner_run(
             sys.argv[1:],
-            lambda: main(session=routed_session.session),
+            lambda: main(session=routed_session.session, host=Host()),
             lambda work_dir: run_notice.make_notice_sender(work_dir, secrets_path, http_post),
             run_notice.utc_now,
         )

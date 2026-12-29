@@ -34,13 +34,7 @@ def strings(node):
 
 
 def hook_commands(data):
-    out = []
-    for entries in data.get("hooks", {}).values():
-        for entry in entries:
-            for hook in entry.get("hooks", []):
-                if "command" in hook:
-                    out.append(hook["command"])
-    return out
+    return [hook["command"] for entries in data.get("hooks", {}).values() for entry in entries for hook in entry.get("hooks", []) if "command" in hook]
 
 
 class SettingsTemplateTest(unittest.TestCase):

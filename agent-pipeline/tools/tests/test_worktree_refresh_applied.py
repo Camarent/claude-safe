@@ -71,7 +71,7 @@ class AppliedRefreshTest(unittest.TestCase):
         _git(self.repo, "add", "-A")
         _git(self.repo, "commit", "-q", "-m", "stage edits d")
         head = gitx.out(self.wt, "rev-parse", "HEAD").strip()
-        res = worktree_refresh.refresh(self.d, "s", "t")  # no RefreshConflict
+        res = worktree_refresh.refresh(self.d, "s", "t")  # no RefreshConflictError
         self.assertEqual(res["rebased"], [])
         self.assertEqual(gitx.out(self.wt, "rev-parse", "HEAD").strip(), head)
 

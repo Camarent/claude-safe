@@ -23,13 +23,16 @@ if __name__ == "__main__":
     from pipeline.backlog_send import http_post
     from pipeline.cli_feature import add_feature_command
     from pipeline.cli_wave import main
-    from pipeline.configuration import BACKLOG_SECRETS_PATH
+    from pipeline.configuration import BACKLOG_SECRETS_PATH, ENV_DRIVER_RUN
+    from pipeline.overload_wait import Host
+
+    os.environ[ENV_DRIVER_RUN] = "1"  # gates and script steps of this run are not held to the agent cap; sessions drop it
 
     def run_driver() -> int:
         supervised = fixer_launch.launch(sys.argv[1:], sys.argv[0], os.environ)
         if supervised is not None:
             return supervised
-        return main(extra_commands=(add_feature_command,), session=routed_session.session)
+        return main(extra_commands=(add_feature_command,), session=routed_session.session, host=Host())
 
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
     sys.exit(

@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import remit_split
-from pipeline.configuration import REAUDIT_OLDER_HEADING
+from pipeline.configuration import PLAN_FILE, REAUDIT_OLDER_HEADING, WORK_DIR
 from pipeline.configuration.verdicts import FIXES
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,6 +36,12 @@ class RemitSplitTest(unittest.TestCase):
         ignored, severe = remit_split.out_of_remit_split(report, ITEMS, ["secrets"])
         self.assertEqual(ignored, ["- FAIL: cmd: y -> ok (ux) broken"])
         self.assertEqual(severe, ["- should-fix: other thing"])
+
+    def test_plan_rel_phase_stage_uses_feature_plan(self):
+        self.assertEqual(remit_split.plan_rel("F/phases/01-x"), os.path.join(WORK_DIR, "F", PLAN_FILE))
+
+    def test_plan_rel_short_stage_uses_its_own_plan(self):
+        self.assertEqual(remit_split.plan_rel("F/phases"), os.path.join(WORK_DIR, "F/phases", PLAN_FILE))
 
     def test_checklist_items_reads_acceptance_section_only(self):
         text = "## Acceptance checklist\n- cmd: a\n## Notes\n- not an item\n"

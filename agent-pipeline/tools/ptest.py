@@ -32,6 +32,7 @@ from pipeline.cmd_trap import CALL_PREVIEW, logged_calls, trapped_path, write_tr
 from pipeline.configuration import (
     DB_FIXTURE_NOTICE_KEY,
     DEFAULT_WORKSPACE,
+    DRIVER_STEP_ENV,
     ENV_IN_PTEST,
     HOME_GUARD_IGNORE_KEY,
     HOME_GUARD_PATHS_KEY,
@@ -89,6 +90,8 @@ def run_file(tests_dir, name, cov_dir=None):
         cmd += [UNIT_RUNNER, tools_dir, "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
         env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch, ENV_IN_PTEST: "1"}
+        for key in DRIVER_STEP_ENV:
+            env.pop(key, None)
         # claude and gh are trapped: a real call from the file is logged, and the file fails (see pipeline/cmd_trap.py)
         trap_dir = os.path.join(scratch, "trap")
         os.mkdir(trap_dir)
@@ -144,7 +147,7 @@ def shuffle_seed(value):
     if value is None:
         return None
     if value == SHUFFLE_DRAW:
-        return random.randrange(1, 2**31)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
+        return random.randrange(1, 2**31)  # noqa: S311  # nosec B311  # KEEP: test order only, not security
     return int(value)
 
 
@@ -163,7 +166,7 @@ def select_files(tests_dir, patterns, merge_only=(), seed=None):
     names = sorted({f.name for pat in picked for f in Path(tests_dir).glob(Path(pat).name) if f.name not in merge_only or f.name in named})
     names.sort(key=lambda n: -os.path.getsize(os.path.join(tests_dir, n)))
     if seed is not None:
-        random.Random(seed).shuffle(names)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
+        random.Random(seed).shuffle(names)  # noqa: S311  # nosec B311  # KEEP: test order only, not security
     return names
 
 

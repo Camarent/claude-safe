@@ -1,4 +1,4 @@
-"""Characterization of pr_land.clean_repo and _sweep branches (real temp git repos, gh faked)."""
+"""Characterization of pr_land._clean_repo and _sweep branches (real temp git repos, gh faked)."""
 
 import os
 import subprocess
@@ -24,7 +24,7 @@ class CleanRepo(unittest.TestCase):
         self.cfg = {}
 
     def clean(self, main=False):
-        return pr_land.clean_repo(self.a, self.d, self.cfg, "stage/s", main)
+        return pr_land._clean_repo(self.a, self.d, self.cfg, "stage/s", main)
 
     def test_already_clean(self):
         self.assertEqual(self.clean(), "already clean")
@@ -35,7 +35,7 @@ class CleanRepo(unittest.TestCase):
             f.write("a")
         git(self.d, "add", "f")
         git(self.d, "commit", "-qm", "work")
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             self.clean()
 
     def test_landed_branch_switches_and_deletes(self):
@@ -71,7 +71,7 @@ class Sweep(unittest.TestCase):
             return pr_land.sweep(self.d, {})
 
     def test_list_failure_blocks(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "gh pr list failed: nope"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "gh pr list failed: nope"):
             self.sweep(lambda a: SimpleNamespace(returncode=1, stdout="", stderr="nope"))
 
     def test_merge_failure_and_fetch_failure_reported(self):
@@ -172,20 +172,20 @@ class MergeBehindHead(unittest.TestCase):
         self.assertEqual(self.calls.count("gh pr update-branch b"), 1)
 
     def test_second_refusal_blocks_with_both_outputs(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "head branch is not up to date.*/ .*conflict again"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "head branch is not up to date.*/ .*conflict again"):
             self.merge([fail(BEHIND), fail("conflict again")])
 
     def test_mutation_match_text_swapped_blocks_without_update(self):
         # mutation check: the update branch is driven by the named HEAD_BEHIND_TEXT only; with another text the same refusal must block
         with (
             mock.patch.object(pr_ops, "HEAD_BEHIND_TEXT", "a text gh never prints"),
-            self.assertRaisesRegex(pr_base.Blocked, "gh pr merge failed: "),
+            self.assertRaisesRegex(pr_base.BlockedError, "gh pr merge failed: "),
         ):
             self.merge([fail(BEHIND), ok()])
         self.assertFalse([c for c in self.calls if c.startswith("gh pr update-branch")])
 
     def test_other_merge_error_blocks_without_update(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "gh pr merge failed: conflict"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "gh pr merge failed: conflict"):
             self.merge([fail("conflict")])
         self.assertFalse([c for c in self.calls if c.startswith("gh pr update-branch")])
 
@@ -200,11 +200,63 @@ class MergeBehindHead(unittest.TestCase):
         self.assertTrue(update < last_head < checks_after[0])
 
     def test_head_that_never_moves_blocks_before_checks(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "head of b did not move after update-branch"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "head of b did not move after update-branch"):
             self.merge([fail(BEHIND), ok()], after_update=["sha-b"])
         update = self.calls.index("gh pr update-branch b")
         self.assertFalse([c for c in self.calls[update:] if c.startswith("gh run list")])
         self.assertEqual(len([c for c in self.calls if c.startswith("gh pr merge")]), 1)
+
+
+class StepDispatch(unittest.TestCase):
+    """run() sends each step word to its own step call; the git-age guard runs first, for cleanup and merge only."""
+
+    STEP_OF_WORD = {
+        "sweep": "sweep",
+        "local-merge": "local_merge",
+        "landed": "landed_step",
+        "cleanup": "branch_cleanup",
+        "version-bump": "version_bump",
+        "release": "release",
+    }
+
+    def run_word(self, what, old_git=None):
+        """-> (verdict, text, mocks): run(WHAT) with every step, the project and the repo read stubbed."""
+        steps = ("sweep", "local_merge", "landed_step", "branch_cleanup", "version_bump", "release", "_pr_step")
+        stubs = dict.fromkeys(steps, mock.DEFAULT)
+        with (
+            mock.patch.multiple(pr_ops, Run=mock.DEFAULT, project=mock.DEFAULT, repo_path=mock.DEFAULT, **stubs) as m,
+            mock.patch.object(pr_ops.pr_mode, "branch", return_value="b"),
+            mock.patch.object(pr_ops.pr_mode, "git_too_old", return_value=old_git),
+            mock.patch.object(pr_ops.pr_mode, "pr_active", return_value=True),
+        ):
+            for name in steps:
+                m[name].return_value = f"{name} text"
+            verdict, text = pr_ops.run(what, "/d", "s", "n")
+        return verdict, text, m
+
+    def test_each_word_calls_its_own_step(self):
+        for word, step in self.STEP_OF_WORD.items():
+            with self.subTest(word=word):
+                verdict, text, m = self.run_word(word)
+                self.assertEqual(verdict, pr_ops.DONE)
+                self.assertEqual(text, f"{step} text")
+                m[step].assert_called_once()
+
+    def test_other_word_goes_to_the_pr_step(self):
+        verdict, text, m = self.run_word("open")
+        self.assertEqual((verdict, text), (pr_ops.DONE, "_pr_step text"))
+        m["_pr_step"].assert_called_once()
+
+    def test_git_guard_blocks_cleanup_and_merge_only(self):
+        for word in ("cleanup", "merge"):
+            with self.subTest(word=word):
+                verdict, text, m = self.run_word(word, old_git="git 2.1")
+                self.assertEqual(verdict, pr_ops.BLOCKED)
+                self.assertIn("git 2.1", text)
+                m[self.STEP_OF_WORD.get(word, "_pr_step")].assert_not_called()
+        verdict, _, m = self.run_word("sweep", old_git="git 2.1")
+        self.assertEqual(verdict, pr_ops.DONE)
+        m["sweep"].assert_called_once()
 
 
 if __name__ == "__main__":

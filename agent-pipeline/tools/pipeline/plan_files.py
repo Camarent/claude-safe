@@ -7,12 +7,9 @@ from typing import Any
 
 from .configuration import (
     ORCH_LOG,
-    PINNED_TESTS_FIELD,
-    QRUN_PATTERN,
     STARTED_EVENTS,
     TASKS_FILE,
     WORK_DIR,
-    tool_cmd,
 )
 from .plan_checklist import (
     BULLET_PREFIX as BULLET_PREFIX,
@@ -111,6 +108,37 @@ from .plan_phases import (
 from .plan_phases import (
     write_phases as write_phases,
 )
+from .plan_task_fields import (
+    MODE_RE as MODE_RE,
+)
+from .plan_task_fields import (
+    NO_CHANGE_VALUE as NO_CHANGE_VALUE,
+)
+from .plan_task_fields import (
+    QRUN as QRUN,
+)
+from .plan_task_fields import (
+    QRUN_HEAD as QRUN_HEAD,
+)
+from .plan_task_fields import (
+    TASK_FIELDS as TASK_FIELDS,
+)
+from .plan_task_fields import (
+    add_test_line as add_test_line,
+)
+from .plan_task_fields import (
+    depends_line as depends_line,
+)
+from .plan_task_fields import (
+    mode_line as mode_line,
+)
+from .plan_task_fields import (
+    set_depends_line as set_depends_line,
+)
+from .plan_task_fields import (
+    with_qrun as with_qrun,
+)
+from .shared_lists import is_shared_list, ordered_modes
 from .stagedir import resolve_stage
 from .tasks import ROW_TYPE
 from .util import read_jsonl, read_text, work_path, write_text
@@ -119,10 +147,6 @@ from .util import read_jsonl, read_text, work_path, write_text
 def plan_digest(w) -> str:
     """-> a digest of the stage plan (TASKS.md) of stage dir W now: a fix-plan dispatch records it, so its report shows whether the round wrote a task."""
     return hashlib.sha256(read_text(os.path.join(w, TASKS_FILE)).encode()).hexdigest()
-
-
-QRUN = f"{tool_cmd('qrun.py')} -- "
-QRUN_HEAD = re.compile(rf"\s*{QRUN_PATTERN}(?:\s|$)")  # a command that already starts with qrun, in the path form or as the cs- wrapper
 
 
 def stage_of(feature, phase) -> str:
@@ -265,9 +289,23 @@ def _adds_first_depends(old, entries) -> bool:
     return not on_disk and any(written_depends(e) for e in entries)
 
 
-def write_tasks(d, entries) -> None:
+OPS_ROW = re.compile(r"^- (?:\[[ xX]\] )?ops-\d+ manual:.*$", re.M)
+
+
+def ops_rows(text) -> list[str]:
+    """-> the manual step rows (`- ops-N manual: ...`) of the Tasks section of TASKS.md TEXT, verbatim and in order. Task entries do not hold them."""
+    at = text.find("## Tasks")
+    if at < 0:
+        return []
+    body = text[at + len("## Tasks") :]
+    nxt = re.search(r"(?m)^## ", body)
+    return OPS_ROW.findall(body[: nxt.start()] if nxt else body)
+
+
+def write_tasks(d, entries, new_ops=()) -> None:
     """Rewrite TASKS.md from ENTRIES. An old-form stage keeps its Graph text and wave tokens and never gains the `Graph: depends` line; a new-form
-    Graph section stays empty (the depends are the graph). The first explicit depends on an old-form plan turns the waves of every task into depends first."""
+    Graph section stays empty (the depends are the graph). The first explicit depends on an old-form plan turns the waves of every task into depends first.
+    The manual step rows of the file are kept after the task bullets, and NEW_OPS rows are added after them."""
     from .graph_legacy import is_new_form  # local: see read_entries
 
     old = read_text(tasks_path(d))
@@ -278,6 +316,7 @@ def write_tasks(d, entries) -> None:
                 e["depends_written"] = list(e["depends"])
     head = old.split("## Tasks")[0].rstrip() + "\n\n"
     body = "".join(bullet(e, new) + "\n" for e in sorted(entries, key=lambda e: int(e["id"][5:])))
+    body += "".join(row + "\n" for row in [*ops_rows(old), *new_ops])
     tail = _sections_after_graph(old)
     graph_body = "" if new else _graph_text(old).strip("\n")
     graph = "\n## Graph\n" + (graph_body + "\n" if graph_body else "")
@@ -332,6 +371,16 @@ def paths_in(text) -> list[str]:
     return [p for p, _ in path_modes(text)]
 
 
+NO_CHANGE_RE = re.compile(r"(?m)^No-change: " + NO_CHANGE_VALUE + r"[ \t]*$")
+
+
+def no_change_allowed(text) -> bool:
+    """True when the task header (the lines before the Done line) holds the exact line `No-change: allowed`.
+    A DONE dev may then end with no commit. Words in the Done text do not count."""
+    header = re.split(r"(?m)^Done: ", text, maxsplit=1)[0]
+    return NO_CHANGE_RE.search(header) is not None
+
+
 def predicted_items(text) -> list[str]:
     """The `Predicted paths:` list of a task file's text as path items: each path keeps its `(rows)`/`(mass)` mark."""
     return [mark_item(p, m) for p, m in path_modes(text)]
@@ -341,11 +390,18 @@ def is_line_based(path) -> bool:
     return path.lower().endswith(LINE_EXTS)
 
 
+def phase_overlap(p1, p2) -> tuple[str, str] | None:
+    """`overlap` of two phase path lists, shared list files excepted unless marked `(mass)`."""
+    return wave_conflict(*([split_mark(p) for p in paths] for paths in (p1, p2)))
+
+
 def wave_conflict(m1, m2) -> tuple[str, str] | None:
     """-> first (a, b) overlapping path pair of two path_modes lists that may NOT run side by side, else None. Allowed: the same line-based file with
-    `(rows)` on both sides."""
+    `(rows)` on both sides, and shared list files (is_shared_list) that neither side rewrites (`(mass)`)."""
     for a, ma in m1:
         for b, mb in m2:
+            if is_shared_list(a) and is_shared_list(b) and "mass" not in (ma, mb):
+                continue
             if overlap([a], [b]) and not (a.rstrip("/") == b.rstrip("/") and is_line_based(a) and ma == mb == "rows"):
                 return a, b
     return None
@@ -398,37 +454,8 @@ def task_paths(d, tid) -> list[str]:
 
 
 def task_path_modes(d, tid) -> list[tuple[str, str]]:
-    return path_modes(read_text(os.path.join(d, f"{tid}.md")))
-
-
-TASK_FIELDS = {
-    "title": None,
-    "paths": "Predicted paths: ",
-    "also": "Also: ",
-    "pattern": "Pattern: ",
-    "test": "Test: ",
-    "done": "Done: ",
-    "turns": "turns <= ",
-    "affected": "Affected tests: ",
-    "inputs": "Inputs: ",
-    "mode": "Mode: ",
-    "pinned": f"{PINNED_TESTS_FIELD}: ",
-}
-MODE_RE = re.compile(r"^Mode:[ \t]*(\S+)[ \t]+([0-7]{3,4})[ \t]*$", re.M)  # one `Mode: <repo-path> <octal>` line; preflight.mode_lines reads it back
-
-
-def with_qrun(cmd) -> str:
-    """-> CMD run through qrun once: unchanged when it already starts with `python3 -I .../qrun.py` or the `cs-qrun` wrapper."""
-    return cmd if QRUN_HEAD.match(cmd) else QRUN + cmd
-
-
-def mode_line(value) -> tuple[str, str]:
-    """VALUE `<repo-path> <octal>` -> (repo-path, the `Mode: ` line); a PlanError when VALUE is not one path and one octal mode."""
-    line = f"Mode: {value}"
-    found = MODE_RE.fullmatch(line)
-    if found is None:
-        raise PlanError(f"mode {value!r} is not `<repo-path> <octal mode>` (for example `tools/run.sh 755`)")
-    return found[1], line
+    text = read_text(os.path.join(d, f"{tid}.md"))
+    return ordered_modes(text, path_modes(text))
 
 
 def set_mode_line(txt, path, line) -> str:
@@ -453,10 +480,12 @@ def set_task_field(txt, tid, field, value) -> str:
         return set_mode_line(txt, *mode_line(value))
     if field == "test":
         value = with_qrun(value)
+    if field == "no_change" and value != NO_CHANGE_VALUE:
+        raise PlanError(f"no_change {value!r} is refused: the only value is {NO_CHANGE_VALUE!r} (the header of a task whose Done allows no commit)")
     pre = TASK_FIELDS[field] or ""  # None only for "title", handled above
     if field == "affected" and not AFFECTED_RE.search(txt):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
-    if field in ("inputs", "pinned", "also") and not re.search(
+    if field in ("inputs", "pinned", "also", "no_change") and not re.search(
         r"(?im)^" + re.escape(pre.strip()), txt
     ):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
@@ -466,30 +495,3 @@ def set_task_field(txt, tid, field, value) -> str:
             return txt
     pat = r"Predicted paths: " if field == "paths" else re.escape(pre)
     return re.sub(r"(?m)^" + pat + r".*$", lambda m: pre + value, txt, count=1)
-
-
-def add_test_line(txt, value) -> str:
-    """-> task-N.md text with one more `Test: ` line after the last existing one (a task may run several test commands); a PlanError when it has no
-    Test line to follow."""
-    found = list(re.finditer(r"(?m)^Test: .*$", txt))
-    if not found:
-        raise PlanError("cs-plan edit-task: a second --field test value needs a Test line in the task to follow")
-    end = found[-1].end()
-    return txt[:end] + "\nTest: " + with_qrun(value) + txt[end:]
-
-
-def depends_line(deps) -> str:
-    """-> the `Depends:` line of a task file (task ids, comma and space), or '' when the task has no dependency."""
-    return f"Depends: {', '.join(deps)}\n" if deps else ""
-
-
-def set_depends_line(txt, deps) -> str:
-    """-> task-N.md text whose `Depends:` line equals DEPS: the old line goes, the new one follows the `Wave:` line
-    when the file has one, else the `UI:` line."""
-    head, *rest = re.split(r"(?m)^(?=## ADDENDUM)", txt, maxsplit=1)  # a retry addendum is the lead's note, never edited here
-    head = re.sub(r"(?m)^Depends: .*\n", "", head, count=1)
-    if re.search(r"(?m)^Wave: W\d+\n", head):
-        head = re.sub(r"(?m)^Wave: W\d+\n", lambda m: m[0] + depends_line(deps), head, count=1)
-    else:  # a task with no wave (the depends-only form, or an old-form task added since): its line follows UI
-        head = re.sub(r"(?m)^UI: [^\n]*\n", lambda m: m[0] + depends_line(deps), head, count=1)
-    return head + "".join(rest)

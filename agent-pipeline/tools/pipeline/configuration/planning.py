@@ -8,6 +8,7 @@ from .limits import EV_DISPATCH, EV_SKIP
 from .paths import QRUN_WRAPPER
 from .pipeline_src import PIPELINE_SRC_DIR
 
+PLAN_ONLY_BLOCK = "blocked: no {tasks} in {dir}, only {plan}: run `{hint}`"  # cli_wave._run_guards: the stop line of a stage with a Plan.md and no TASKS.md
 NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
 TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
@@ -132,6 +133,7 @@ CMD_WRAPPERS = (
 CMD_WRAPPER_OPTS = ("--", "-I", "-u", "-B")  # option words right after a wrapper (`cs-qrun --`, `python3 -I`); also stripped
 CMD_OUTPUT_OPTS = ("-o", "--out", "--output")  # the word after one of these is an output file the command makes, not a checked path
 CMD_BUILD_DIRS = ("target", "dist", "build", "out", "node_modules", ".uv")  # first path part of a file a build makes: never flagged as missing
+CMD_CD_ARGV = 2  # words of a plain `cd DIR` command: command_findings checks the directory only then
 CMD_SUGGEST_DEPTH = 3  # a bare argument may name a directory at most this many path parts deep (`did you mean`)
 CMD_REF_TOOLS = ("git", "gh")  # version-control and forge CLIs: their arguments are refs, revisions or ids, never files; only the executable is checked
 CMD_REF_MARKERS = ("..", "~", "^", "@{")  # an argument holding one of these is a revision (`HEAD~1`, `master..dev`, `HEAD^{tree}`), never a path
@@ -486,3 +488,9 @@ REPO_READ_RE = (
 )
 LS_TREE_ARGS = ("ls-tree", "-r", "--name-only")  # the git command that lists a ref's tracked files (plan_bare_copy._tracked_at_head)
 HEAD_REF = "HEAD"  # the ref _tracked_at_head checks a path against
+PLAN_PHASE_NO_WIDTH = 2  # digits of an NN- phase folder number (plan_phases._is_phase_dir)
+PLAN_PHASE_ROW_TASKS_COLS = 7  # columns of a phase row with the tasks estimate (plan_phases.parse_phase_rows)
+PLAN_FINISH_GOAL = "tests, audits, master merge, push, cleanup, feature retro"  # goal of the NN-finish row (ensure_finish)
+PROSE_MIN_WORDS = 2  # sentence words a done_when text needs to read as prose (plan_rules_done.reads_as_prose)
+PATH_TEST_ARGS = 2  # args of `test FLAG PATH` after the word test (plan_rules_done._is_path_test)
+PATH_GREP_OPERANDS = 2  # operands of `grep FLAG NAME FILE` (plan_rules_done._is_path_grep)

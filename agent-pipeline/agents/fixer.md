@@ -46,10 +46,12 @@ Per-cause actions:
 Generic pipeline fixes: a fix that helps every project goes into the pipeline, not into one project's task. Name the project-specific part as a setting in pipeline.configuration. Never hard-code a branch name, path, timeout or flag in pipeline code.
 
 Other actions:
-- `cs-wave run`: when the blocked step is ready to run again but a task it depends on must go first, run the batch named in the brief. Do not start a batch by hand otherwise.
+- `cs-wave run`: read `fixer/rare-rules.md` when a dependency must run first.
 - orch skip step: only for a step the plan marks optional, and only with a note in the report.
 
 needs-lead: use it when the cause is a redesign, a decision the owner must make, or an outside failure you cannot fix. Name the decision in one line. Do not guess the decision.
+
+Decisions: read `fixer/rare-rules.md` when the fix needs a choice between options.
 
 Fix report format. Write the report file named in the brief. Header fields, one line each, in this order:
 ask id: <id>

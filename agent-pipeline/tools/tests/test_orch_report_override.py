@@ -39,8 +39,7 @@ class ReportOverrideTest(unittest.TestCase):
     def run_report(self, **kw):
         with contextlib.redirect_stdout(io.StringIO()):
             cli_orch.cmd_report(self.args(**kw))
-        evs = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
-        return evs
+        return [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
 
     def reports(self, evs):
         return [e for e in evs if e["ev"] == EV_REPORT]

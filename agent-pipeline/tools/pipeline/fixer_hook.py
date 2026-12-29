@@ -6,15 +6,15 @@ Everything the loop touches is injected (driver, fixer, ask reader, metrics reco
 import hashlib
 import os
 import re
-import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
 from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
+from pipeline.backlog_message import plain
+from pipeline.backlog_send import Sender
 from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
@@ -29,12 +29,11 @@ from pipeline.configuration import (
     EXIT_BLOCKED,
     EXIT_CODES,
     FEATURE_OPT,
-    FIX_COMMIT_CHECK_FAILED,
+    FIX_DECISION_NOTICE,
     FIX_FIXED,
     FIX_GATE_KEY_STEP_PREFIX,
     FIX_NEEDS_LEAD,
     FIX_PARTIAL,
-    FIX_REPORT_NAME,
     FIX_RUN_FAILED,
     FIXER,
     FIXER_ARTIFACT_PROMPT,
@@ -59,7 +58,6 @@ from pipeline.configuration import (
     FIXER_RETRY_REFUSED_NOTE,
     FIXER_SKIP_ALL_LINE,
     FIXER_SKIP_SOME_LINE,
-    FIXES_DIR,
     GATE_ARTIFACT_DIR,
     MERGE_BATCH_STEP_PREFIX,
     MERGE_KEY_STEP_PREFIX,
@@ -73,7 +71,8 @@ from pipeline.configuration import (
     WORK_DIR,
     project,
 )
-from pipeline.fixer_report import FixHeader, parse_header, report_files, uncommitted, uncommitted_note
+from pipeline.fixer_report import report_decision
+from pipeline.fixer_run_status import read_header, report_path, run_status
 from pipeline.util import read_jsonl
 
 RunDriver = Callable[[], int]
@@ -94,64 +93,8 @@ class FixerSettings(NamedTuple):
     max_runs: int  # fixer runs per ask id before the lead is asked
     retry_step: RetryStep | None = None  # writes the retry of a fixed ask when its session did not; None: no retry is written
     max_restarts: int = 0  # relaunches of a crashed driver per block folder since the newest lead retry; 0: a crash stops the run blocked
+    notify: Sender | None = None  # sends the decision lines of each fixer run; None: they go to stderr
     max_extra_attempts: int = 0  # fixer sessions with another approach after a failed or needs-lead run, per block folder since the newest lead retry; 0: none
-
-
-def report_path(stage: str, ask_id: str) -> str:
-    """The fix report of one open ask: the fix folder of the stage, one file per ask."""
-    return os.path.join(stage, FIXES_DIR, FIX_REPORT_NAME.format(ask_id=ask_id))
-
-
-def _read_header(path: str) -> FixHeader | None:
-    """The header of a fix report, or None when the file is missing, unreadable or has no valid header."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            return parse_header(fh.read())
-    except OSError:
-        return None
-
-
-def _run_status(reports: Sequence[str], work_dir: str) -> str:
-    """One status for a fixer run: failed when any report has no valid header, needs-lead when one needs the lead, else fixed or partial.
-
-    A run whose reports are all fixed is partial when a file a report names is not committed in WORK_DIR (see _check_commits).
-    """
-    statuses: list[str] = []
-    for path in reports:
-        header = _read_header(path)
-        if header is None:
-            return FIX_RUN_FAILED
-        statuses.append(header.status)
-    if FIX_NEEDS_LEAD in statuses:
-        return FIX_NEEDS_LEAD
-    if not all(s == FIX_FIXED for s in statuses):
-        return FIX_PARTIAL
-    return _check_commits(reports, work_dir)
-
-
-def _check_commits(reports: Sequence[str], work_dir: str) -> str:
-    """FIX_FIXED when every file the reports name is committed in WORK_DIR, else FIX_PARTIAL.
-
-    Each report with an uncommitted file gets a note line appended, so the next fixer session sees it; one stderr line names the files.
-    """
-    missing: list[str] = []
-    for path in reports:
-        with open(path, encoding="utf-8") as fh:
-            files = report_files(fh.read())
-        try:
-            gone = uncommitted(files, Path(work_dir)) if files else []
-        except (subprocess.CalledProcessError, OSError) as err:
-            sys.stderr.write(FIX_COMMIT_CHECK_FAILED.format(work_dir=work_dir, error=err) + "\n")
-            return FIX_PARTIAL
-        if not gone:
-            continue
-        missing.extend(gone)
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(uncommitted_note(gone) + "\n")
-    if not missing:
-        return FIX_FIXED
-    sys.stderr.write(uncommitted_note(list(dict.fromkeys(missing))) + "\n")
-    return FIX_PARTIAL
 
 
 def blocked_dir(stage: str) -> str:
@@ -187,7 +130,7 @@ def block_digest(folder: str) -> str:
 
 def _report_status(path: str) -> str | None:
     """The status word of a fix report header, or None when the report is missing or has no valid header."""
-    header = _read_header(path)
+    header = read_header(path)
     return None if header is None else header.status
 
 
@@ -281,8 +224,10 @@ def supervise(
     An ask that no_fixer_reasons gives a reason gets no session (one stderr line names the reasons); the other asks run.
     The loop stops and returns the blocked code when the driver exits with another code or the stage has no open asks,
     when every ask has a reason, or when a run ends needs-lead or failed after its extra attempts.
-    A run that ends failed or needs-lead gets extra sessions with another approach while the block has extra attempts left (settings.max_extra_attempts).
+    A run that ends failed gets extra sessions with another approach while the block has extra attempts left
+    (settings.max_extra_attempts); a needs-lead run gets none.
     A run that raises or is interrupted is recorded as failed, then the exception goes on.
+    settings.notify sends the decision lines of each fixer run (_send_decisions); None writes them to stderr.
     """
     while True:
         code = run_driver()
@@ -360,17 +305,17 @@ def _write_missing_retries(folder: str, asks: Sequence[str], since: float, retry
 
 
 def _run_fixer_attempts(folder: str, runnable: list[str], digest: str, run_fixer: RunFixer, record: Record, work_dir: str, settings: FixerSettings) -> str:
-    """One fixer session on RUNNABLE, then extra sessions while the last run ends failed or needs-lead and extra attempts are left; -> the status of the last run.
+    """One fixer session on RUNNABLE, then extra sessions while the last run ends failed and extra attempts are left; -> the status of the last run.
 
-    Each extra session gets FIXER_EXTRA_BRIEF: it names the fix reports of the earlier run and orders another approach.
-    A last run that still ends failed or needs-lead at the limit says so on one stderr line (FIXER_EXTRA_LIMIT_LINE): the run's notification, the blocked exit goes back to the lead.
+    A run that ends needs-lead gets no extra session: the decision goes to the lead. Each extra session gets FIXER_EXTRA_BRIEF: it names the fix reports of the earlier run and orders another approach.
+    A last failed run still failed at the limit says so on one stderr line (FIXER_EXTRA_LIMIT_LINE): the run's notification, the blocked exit goes back to the lead.
     """
-    status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings.retry_step)
-    while status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD) and _extra_attempts_left(folder, settings.max_extra_attempts) > 0:
+    status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings)
+    while status == FIX_RUN_FAILED and _extra_attempts_left(folder, settings.max_extra_attempts) > 0:
         reports = ", ".join(report_path(folder, ask) for ask in runnable)
         brief = FIXER_EXTRA_BRIEF.format(status=status, reports=reports)
-        status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings.retry_step, brief=brief)
-    if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
+        status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings, brief=brief)
+    if status == FIX_RUN_FAILED:
         used = settings.max_extra_attempts - _extra_attempts_left(folder, settings.max_extra_attempts)
         sys.stderr.write(FIXER_EXTRA_LIMIT_LINE.format(status=status, used=used, limit=settings.max_extra_attempts) + "\n")
     return status
@@ -383,7 +328,7 @@ def _run_fixer_once(
     run_fixer: RunFixer,
     record: Record,
     work_dir: str,
-    retry_step: RetryStep | None,
+    settings: FixerSettings,
     brief: str = "",
 ) -> str:
     """Run one fixer session on RUNNABLE and record it; -> the status of the run. A run that raises is recorded as failed first.
@@ -396,9 +341,9 @@ def _run_fixer_once(
         return run_fixer(folder, runnable, reports, brief)
 
     def status_of(_usage: dict | None, start: float) -> str:
-        status = _run_status(reports, work_dir)
-        if status == FIX_FIXED and retry_step is not None:
-            refused = _write_missing_retries(folder, runnable, start, retry_step, work_dir)
+        status = run_status(reports, work_dir)
+        if status == FIX_FIXED and settings.retry_step is not None:
+            refused = _write_missing_retries(folder, runnable, start, settings.retry_step, work_dir)
             if refused:
                 reasons = "; ".join(dict.fromkeys(reason for _ask, reason in refused))
                 sys.stderr.write(FIXER_RETRY_FAILED_LINE.format(asks=", ".join(ask for ask, _reason in refused), reason=reasons) + "\n")
@@ -409,7 +354,36 @@ def _run_fixer_once(
         record(folder, runnable, start, end, status, usage, digest, bool(brief))
 
     status, _usage = fixer_metrics.recorded_session(run, record_row, status_of)
+    _send_decisions(settings.notify, folder, work_dir, runnable, reports)
     return status
+
+
+def _read_decision(path: str) -> str | None:
+    """The decision line of a fix report, or None when the file is missing, unreadable or has no decision line."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return report_decision(fh.read())
+    except OSError:
+        return None
+
+
+def _send_decisions(notify: Sender | None, folder: str, work_dir: str, asks: list[str], reports: list[str]) -> None:
+    """Send one message per decision line of the fix reports of a run, naming project, stage and ask.
+
+    NOTIFY gives the sender; None, a send that gives False and a send that raises (OSError, ValueError) write the text to stderr.
+    A send error never changes the run.
+    """
+    for ask, path in zip(asks, reports, strict=True):
+        decision = _read_decision(path)
+        if decision is None:
+            continue
+        text = FIX_DECISION_NOTICE.format(project=os.path.basename(work_dir), stage=os.path.basename(folder), ask=ask, decision=plain(decision))
+        try:
+            sent = notify is not None and notify(text)
+        except (OSError, ValueError):
+            sent = False
+        if not sent:
+            sys.stderr.write(text + "\n")
 
 
 def read_open_asks(stage: str) -> list[str]:

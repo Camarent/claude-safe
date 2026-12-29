@@ -60,11 +60,13 @@ def owner_agent(path):
 class LoadMapTest(unittest.TestCase):
     def test_cited_practices_exist(self):
         """C1: every practices/NAME.md cited by an agent file exists under practices/."""
-        missing = []
-        for path in agent_files():
-            for stem in cited_practices(read(path)):
-                if not os.path.isfile(os.path.join(PRACTICES, stem + ".md")):
-                    missing.append(f"{owner_agent(path)} ({os.path.basename(path)}) cites missing practice {stem}.md")
+        missing: list[str] = []
+        missing.extend(
+            f"{owner_agent(path)} ({os.path.basename(path)}) cites missing practice {stem}.md"
+            for path in agent_files()
+            for stem in cited_practices(read(path))
+            if not os.path.isfile(os.path.join(PRACTICES, stem + ".md"))
+        )
         self.assertEqual(missing, [], "\n".join(missing))
 
     def test_rare_rules_linked_and_smaller(self):
@@ -100,23 +102,19 @@ class LoadMapTest(unittest.TestCase):
 
     def test_always_loaded_practices_named(self):
         """C4: dev, reviewer, scout and tester each name code-nav.md and bash.md."""
-        problems = []
+        problems: list[str] = []
         for stem in ALWAYS_LOADED_AGENTS:
             agent = stem + ".md"
             cited = set(cited_practices(read(os.path.join(AGENTS, agent))))
-            for practice in ALWAYS_LOADED:
-                if practice not in cited:
-                    problems.append(f"{agent} does not name practices/{practice}.md")
+            problems.extend(f"{agent} does not name practices/{practice}.md" for practice in ALWAYS_LOADED if practice not in cited)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_brief_carries_always_loaded_practices(self):
         """C5: the role brief text (NAV and BASH_NOTE) names each always-loaded practice."""
         brief_text = briefs_text.NAV + briefs_text.BASH_NOTE
-        problems = []
-        for stem in ALWAYS_LOADED_AGENTS:
-            for practice in ALWAYS_LOADED:
-                if f"{practice}.md" not in brief_text:
-                    problems.append(f"brief text for {stem} lacks {practice}.md")
+        problems = [
+            f"brief text for {stem} lacks {practice}.md" for stem in ALWAYS_LOADED_AGENTS for practice in ALWAYS_LOADED if f"{practice}.md" not in brief_text
+        ]
         self.assertEqual(sorted(set(problems)), [], "\n".join(sorted(set(problems))))
 
     def test_mutation_cited_practice_is_found(self):

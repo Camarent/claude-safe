@@ -35,7 +35,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
     def tearDown(self):
         driver.orch, driver.orch_inproc, claude.run_claude = self._o, self._i, self._c
 
-    def fake_orch(self, cmd, stage, dir, *extra):
+    def fake_orch(self, cmd, stage, stage_dir, *extra):
         raise AssertionError(f"driver called: {cmd}")
 
     def fake_claude(self, *args, **kwargs):
@@ -137,7 +137,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
         self.assertIn(NO_TASKS_BLOCK, out)
 
     def test_gh_missing_keeps_the_old_behaviour(self):
-        rc, out = self.run_w(self.fake_gh(pr_base.Blocked("gh: not found")))
+        rc, out = self.run_w(self.fake_gh(pr_base.BlockedError("gh: not found")))
         self.assertEqual(rc, 4)
         self.assertIn(NO_TASKS_BLOCK, out)
 

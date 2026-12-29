@@ -106,13 +106,13 @@ class MergeWaitsForCi(unittest.TestCase):
             "gh pr view b --json mergeable": view("mergeable", "MERGEABLE"),
             "gh run list": R(0, RED),
         }
-        with self.assertRaisesRegex(pr_base.Blocked, "checks of b at .+ are not green \\(lint\\)"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "checks of b at .+ are not green \\(lint\\)"):
             self.merge(table)
         self.assertEqual(self.clock.sleeps, [])
 
     def test_failed_run_list_blocks_merge_not_read_as_no_checks(self):
         table = {"gh pr view b --json mergeable": view("mergeable", "MERGEABLE"), "gh run list": R(1, "", "HTTP 503")}
-        with self.assertRaisesRegex(pr_base.Blocked, "gh run list failed"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "gh run list failed"):
             self.merge(table)
         self.assertEqual(self.clock.sleeps, [])
 
@@ -124,14 +124,14 @@ class MergeWaitsForCi(unittest.TestCase):
 
     def test_pending_checks_past_the_timeout_block(self):
         table = {"gh pr view b --json mergeable": view("mergeable", "MERGEABLE"), "gh run list": PENDING_RUNS}
-        with self.assertRaisesRegex(pr_base.Blocked, "still pending after the wait"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "still pending after the wait"):
             self.merge(table, {"pr_checks_timeout": 60})
         self.assertEqual(sum(self.clock.sleeps), 60)
         self.assertEqual(self.clock.sleeps[0], CI_POLL_S)
 
     def test_unknown_mergeable_past_the_timeout_blocks(self):
         table = {"gh pr view b --json mergeable": view("mergeable", "UNKNOWN"), "gh run list": GREEN_RUNS}
-        with self.assertRaisesRegex(pr_base.Blocked, "of unknown mergeability"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "of unknown mergeability"):
             self.merge(table, {"pr_checks_timeout": 60})
         self.assertEqual(sum(self.clock.sleeps), 60)
 

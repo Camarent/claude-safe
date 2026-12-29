@@ -57,7 +57,7 @@ class SelfReleaseConfigTest(unittest.TestCase):
         # Mutation: drop the `^` anchor. The decoy `target-version = "py311"` then matches too, count 1 fails, Blocked.
         cfg = copy.deepcopy(_repo_cfg())
         cfg["release"]["version_files"][0]["pattern"] = 'version = "(?P<version>[^"]+)"'
-        with self.assertRaisesRegex(pr_base.Blocked, "expected count 1"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "expected count 1"):
             release_files.current(ROOT, cfg)
 
 

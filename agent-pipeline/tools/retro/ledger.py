@@ -29,6 +29,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import prices
+from pipeline.configuration import RETRO_THOUSAND
 
 TOKEN_RATIOS = {"input": 1.0, "cache_creation": 1.25, "cache_read": 0.1, "output": 5.0}
 WEIGHTS = {"haiku": 1.0, "sonnet": 3.0, "opus": 5.0}
@@ -282,7 +283,7 @@ def build(paths, weights, tasks_md=None, sids=None):
 
 
 def fmt(n):
-    return f"{n / 1000:.1f}k" if abs(n) >= 1000 else f"{n:.0f}"
+    return f"{n / RETRO_THOUSAND:.1f}k" if abs(n) >= RETRO_THOUSAND else f"{n:.0f}"
 
 
 def _done_lines(tasks, done):

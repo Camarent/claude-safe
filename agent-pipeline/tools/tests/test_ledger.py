@@ -150,5 +150,11 @@ class DedupeTest(unittest.TestCase):
         self.assertEqual(r["tokens"]["cache_read"], 2500)
 
 
+class FmtTest(unittest.TestCase):
+    def test_thousand_is_the_first_k_value(self):
+        self.assertEqual(ledger.fmt(999), "999")
+        self.assertEqual(ledger.fmt(1000), "1.0k")
+
+
 if __name__ == "__main__":
     unittest.main()

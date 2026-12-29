@@ -77,7 +77,7 @@ class NavTests(PoolBase):
         self.assertEqual((out.strip(), err, code), ("v1:first", "", 0))
 
     def test_unpooled_op_falls_back(self):
-        with self.assertRaises(lsp_pool.Fallback):
+        with self.assertRaises(lsp_pool.FallbackError):
             lsp_pool.nav(["symbols", "x"], self.root)
 
     def test_pids_and_close_all_twice(self):
@@ -184,7 +184,7 @@ class FailureTests(PoolBase):
             real_init(c, *a)
             spawned.append(c)
 
-        with mock.patch.object(Client, "req", short_req), mock.patch.object(Client, "__init__", spy), self.assertRaises(lsp_pool.Fallback):
+        with mock.patch.object(Client, "req", short_req), mock.patch.object(Client, "__init__", spy), self.assertRaises(lsp_pool.FallbackError):
             self.hover()
         self.assertEqual(len(spawned), 2)  # first try plus exactly one retry
         for c in spawned:
@@ -193,7 +193,7 @@ class FailureTests(PoolBase):
         self.assertNotIn(self.key, self.pool.entries)
 
     def test_start_failure_falls_back(self):
-        with mock.patch.dict(lsp_client.SERVERS, {"py": (["/nonexistent-lsp-binary"], "python")}), self.assertRaises(lsp_pool.Fallback):
+        with mock.patch.dict(lsp_client.SERVERS, {"py": (["/nonexistent-lsp-binary"], "python")}), self.assertRaises(lsp_pool.FallbackError):
             self.hover()
 
 

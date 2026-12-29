@@ -84,6 +84,11 @@ class PinsTest(unittest.TestCase):
     def test_spans_for_one_chunk_per_symbol(self):
         self.assertEqual(ask_index.spans_for(["x"] * 20, [1]), [(1, 20)])
 
+    def test_append_piece_sliver_does_not_join_past_max_lines(self):
+        out = [(1, 40)]
+        ask_index._append_piece(out, (41, 41))  # a sliver, but the joined chunk would be 41 lines
+        self.assertEqual(out, [(1, 40), (41, 41)])
+
     def test_interleave_keeps_order_and_drops_repeats(self):
         self.assertEqual(ask_code._interleave([1, 2, 3], [10, 2, 30]), [1, 10, 2, 3, 30])
 

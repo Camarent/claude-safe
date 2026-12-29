@@ -19,7 +19,7 @@ class ManifestTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
-        self.path = worktree_base.manifest(self.d, "s")
+        self.path = worktree_base._manifest(self.d, "s")
         os.makedirs(os.path.dirname(self.path))
 
     def test_truncated_manifest_is_an_error_not_empty(self):
@@ -101,19 +101,19 @@ class CrashAndVersionTest(unittest.TestCase):
 
     def test_old_git_gives_a_clear_error(self):
         out = subprocess.CompletedProcess([], 0, stdout="git version 2.30.1\n", stderr="")
-        with mock.patch.object(worktree_marks, "GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out) as run:
+        with mock.patch.object(worktree_marks, "_GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out) as run:
             for _ in range(2):
                 with self.assertRaisesRegex(RuntimeError, r"git >= 2\.38 needed"):
-                    worktree_marks.need_merge_tree()
+                    worktree_marks._need_merge_tree()
             self.assertEqual(run.call_count, 1)  # read once
         out = subprocess.CompletedProcess([], 0, stdout="git version 2.43.0\n", stderr="")
-        with mock.patch.object(worktree_marks, "GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out):
-            worktree_marks.need_merge_tree()
+        with mock.patch.object(worktree_marks, "_GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out):
+            worktree_marks._need_merge_tree()
 
     def test_save_patch_failure_leaves_one_stderr_line(self):
         err = io.StringIO()
         with mock.patch.object(worktree_base, "base_branch", side_effect=RuntimeError("bad")), redirect_stderr(err):
-            worktree_merge.save_patch(self.d, "s", "t1", "", self.repo, "b", "w")
+            worktree_merge._save_patch(self.d, "s", "t1", "", self.repo, "b", "w")
         self.assertIn("swallowed in worktree._save_patch: RuntimeError: bad", err.getvalue())
 
 

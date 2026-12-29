@@ -19,7 +19,7 @@ MISSING_HARNESS_PHRASES = (  # lowercase whole phrases of a dev ESCALATE reason 
     "missing fixture",
     "fixture is missing",
 )
-LOCAL_MODEL_DOWN_MARKER = "local model down"  # report text that marks a step whose local model was down: plan_context digest lines, the escalation gate's skip line, steps_gate.gate_veto's Haiku-fallback trigger
+LOCAL_MODEL_DOWN_MARKER = "local model down"  # report text that marks a step whose local model was down: plan_context digest lines, the escalation gate's skip line, steps_gate._gate_veto's Haiku-fallback trigger
 NO_DIFF_NOTE = "job-diff checks skipped: the job diff is unavailable"  # the skip note of every job-diff check when the diff cannot be read
 NO_TEST_NOTE = "test run skipped: the task has no Test line"  # the note of a task with no Test line: nothing ran
 NO_COMMIT_NOTE = "FAIL: the dev reported DONE but its job branch has no commit (job worktree {root}): commit the work in the job worktree, then report DONE again"  # the FAIL of a DONE dev whose brief predicts code and whose job holds no commit; {root} is the job worktree root
@@ -274,6 +274,12 @@ SEVERITY_INHERITED = "inherited"  # a finding the base already had: no count, ne
 SEVERITY_NIT = "nit"  # a finding: optional, counted as nit, never blocks a PASS
 SEVERITIES = (SEVERITY_WRONG, SEVERITY_RISKY, SEVERITY_INHERITED, SEVERITY_NIT)  # the severity words of a finding
 FINDING_AREA_SECURITY = "security"  # the optional area of a finding in a security class
+CONFIRMATION_TEXT_RE = re.compile(
+    r"(?:C\d+:)?\s*(?:DONE|PASS|MET|OK)[^\w\s]*", re.I
+)  # a finding whose whole text is a confirmation (`C3: DONE.`, `PASS`); match with fullmatch, so prose after the word keeps the finding
+NO_DEFECT_TEXT_RE = re.compile(
+    r"no (?:defect|issue|finding)s?(?: found)?\.?", re.I
+)  # a finding whose whole text says there is no defect (`No defects found.`); match with fullmatch
 MARK_FINDINGS_ERROR = "findings_error"  # str: why the status block's findings are malformed or missing under risky or nit counts ("" when they are fine)
 FINDINGS_ERROR_REASON = "findings: malformed or missing list in the status block, no PASS"  # verdict reason of a malformed findings list
 FINDINGS_BLOCK_REASON = "findings: a wrong or risky finding in the status block, no PASS"  # verdict reason of a PASS a wrong or risky finding blocks
@@ -340,3 +346,4 @@ VERDICT_STRICTNESS = {
     BLOCKED: 7,
 }
 SUCCESS_VERDICTS = (PASS, DONE, CLEAN, PASS_WITH_MANUAL)  # a block may not claim these over a report's verdict: it becomes the role's safe verdict
+TASK_FAILED_REVIEWS = 2  # failed reviewer verdicts of one task, with no PASS and no FAIL last step, that make it failed (step_state.task_state_of)

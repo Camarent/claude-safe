@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 from pipeline.configuration import SLOT_TIMEOUT_S
 from pipeline.util import local_log
 
-DIR = os.environ.get("LOCALQ_DIR", "/tmp/localq")  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
+DIR = os.environ.get("LOCALQ_DIR", "/tmp/localq")  # noqa: S108  # nosec B108  # KEEP: per-uid path in a single-user container
 _RNG = secrets.SystemRandom()  # slot order and jitter, not security: the CSPRNG clears bandit B311 with the same API
 
 
@@ -37,7 +37,7 @@ def _try_slots(kind, n):
     unopenable = 0
     for i in _RNG.sample(range(n), n):  # random start spreads waiters over the slots
         try:
-            f = open(os.path.join(DIR, f"{kind}{i}.lock"), "a+")  # noqa: SIM115  # handle outlives this function
+            f = open(os.path.join(DIR, f"{kind}{i}.lock"), "a+")  # noqa: SIM115  # KEEP: the locked handle is returned to the caller and outlives this function
         except OSError:  # lock file owned by another uid (container leftover): skip this slot
             unopenable += 1
             continue

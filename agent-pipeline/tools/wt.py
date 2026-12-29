@@ -47,9 +47,9 @@ def main(argv=None):
     a.dir = stage_root(a.dir, a.stage) or a.dir  # run from inside a job worktree, `.` holds no manifest: use the stage root
     try:
         out = _run(a)
-    except worktree_merge.Conflict as e:
+    except worktree_merge.ConflictError as e:
         sys.exit(_fail(e, 2))
-    except worktree_marks.Blocked as e:
+    except worktree_marks.BlockedError as e:
         sys.exit(_fail(e, 3))
     except RuntimeError as e:
         if not a.cmd.startswith("review-"):
