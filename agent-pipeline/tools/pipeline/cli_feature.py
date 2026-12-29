@@ -17,6 +17,7 @@ from . import (
     claude,
     cli_wave,
     driver_reexec,
+    early_plan_state,
     entry,
     feature_install,
     gitx,
@@ -43,6 +44,7 @@ from .cli_plan_phase import mark_phase_done
 from .configuration import (
     BACKLOG_MANUAL_BLOCK,
     BLOCKED_FILE,
+    EARLY_PLAN_PLANNED,
     ENV_BACKLOG_BATCH,
     ENV_GATE_KIND,
     ENV_NO_CONTEXT,
@@ -71,6 +73,7 @@ from .configuration.verdicts import AUDIT_STEP_PREFIX, PLAN_REVIEWER
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .feature_prompt import carried_sentence, ctx_path, ctx_sentence
+from .plan_backup import backup_root_plan
 from .plan_dryrun import run_timed
 from .plan_gate_cmd import full_gate_problem
 from .plan_rules_done import manual_tag
@@ -278,7 +281,7 @@ def _dry_feature(a, ns):
 
     for p in (x for x in pf.read_phases(ns) if x["status"] != "done"):
         folder = os.path.join(pf.feature_dir(a), "phases", p["dir"])
-        planned = os.path.exists(pf.tasks_path(folder))
+        planned = os.path.exists(pf.tasks_path(folder)) and not early_plan_state.holds_record(folder)
         print(
             f"== phase {p['dir']}: {p['goal']} (after {', '.join(p['depends']) or 'nothing'})"
             + ("" if planned else "  NOT PLANNED: an architect session would plan it first")
@@ -347,6 +350,17 @@ def _record_base(a, folder, phase):
         write_text(f, r.stdout.strip() + "\n")
 
 
+def settle_early_plan(folder) -> None:
+    """Settle the early plan record of phase FOLDER before the phase starts, then remove it. A `planned` record keeps the plan. Any other status
+    (planning, failed, unreadable) moves the root plan files away into a backup, so the phase plans again at its start. No record: nothing changes."""
+    record = early_plan_state.read_record(folder)
+    if record is None:
+        return
+    if record.status != EARLY_PLAN_PLANNED:
+        backup_root_plan(folder)
+    os.remove(early_plan_state.record_path(folder))
+
+
 def _run_phase(a, phase):
     """Plan (when needed), run and close one phase. -> None when it is done, else the exit code."""
 
@@ -360,6 +374,7 @@ def _run_phase(a, phase):
             f"{MASTER_BRANCH} merge, push, index, cleanup and the feature retro for all "
             f"phases before it.\n",
         )
+    settle_early_plan(folder)
     if not os.path.exists(pf.tasks_path(folder)):
         print(entry.banner(f"planning {stage_name}"))
         problems = plan_phase(a, phase)

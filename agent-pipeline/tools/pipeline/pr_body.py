@@ -9,7 +9,7 @@ import glob
 import os
 import re
 
-from . import gitx, webskip
+from . import early_plan_state, gitx, webskip
 from .configuration.env import DEFAULT_WORKSPACE
 from .configuration.gitbranch import release_branch
 from .configuration.layout import ORCH_LOG, PHASES_DIR, PLAN_FILE, TASKS_FILE, WORK_DIR
@@ -108,7 +108,10 @@ def _summary_source(root, stage):
     feature_dir = os.path.join(root, WORK_DIR, stage.partition(PHASE_SEPARATOR)[0])
     tasks = []
     for tasks_file in sorted(glob.glob(os.path.join(feature_dir, PHASES_DIR, "*", TASKS_FILE))):
-        tasks += _goal_and_tasks(os.path.dirname(tasks_file))[1]
+        phase_folder = os.path.dirname(tasks_file)
+        if early_plan_state.holds_record(phase_folder):
+            continue
+        tasks += _goal_and_tasks(phase_folder)[1]
     return _plan_goal(_record_text(read_text(os.path.join(feature_dir, PLAN_FILE)))), tasks
 
 
