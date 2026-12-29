@@ -34,15 +34,13 @@ class RunScriptTest(unittest.TestCase):
                     f"import subprocess, sys, time\np = subprocess.Popen(['sleep', '60'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\nopen({pidf!r}, 'w').write(str(p.pid))\ntime.sleep(60)\n"
                 )
             with mock.patch.object(driver_script, "SCRIPT_PREFIX", f"python3 -I {td}/"):
-                r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}gc.py", td, timeout=0.5)
+                # the timeout must outlast python start plus Popen under coverage load: a script killed earlier never writes the pid
+                r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}gc.py", td, timeout=3)
             self.assertIn("timed out", r["result"])
-            end_pid = time.monotonic() + 5  # the script may be killed before it writes the pidf under CI load: wait for the pid with a deadline
             pid_text = ""
-            while not pid_text and time.monotonic() < end_pid:
-                if os.path.exists(pidf):
-                    pid_text = open(pidf, encoding="utf-8").read()
-                if not pid_text:
-                    time.sleep(0.02)
+            if os.path.exists(pidf):
+                with open(pidf, encoding="utf-8") as f:
+                    pid_text = f.read()
             self.assertTrue(pid_text, "grandchild never wrote its pid")
             pid = int(pid_text)
             self.addCleanup(lambda: os.path.exists(f"/proc/{pid}") and os.kill(pid, 9))
