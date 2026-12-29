@@ -129,24 +129,24 @@ class InternalNames(unittest.TestCase):
 class Blocks(TextCase):
     def test_c4_no_pr_title_blocks_and_writes_nothing(self):
         self.w(".work/s/TASKS.md", "goal: something\n")
-        with self.assertRaises(pr_base.Blocked) as cm:
+        with self.assertRaises(pr_base.BlockedError) as cm:
             self.entry("s")
         self.assertIn(os.path.join(".work", "s", "TASKS.md"), str(cm.exception))
         self.assertEqual(Path(self.d, "NEWS.md").read_text(encoding="utf-8"), CHANGELOG)
 
     def test_c4_no_fallback_to_commit_subjects_or_goal(self):
         self.w(".work/s/TASKS.md", "goal: ship the thing\n")
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             self.entry("s")
 
     def test_c4_titles_with_nothing_left_block(self):
         self.tasks("s", "fix: (L12)")
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             self.entry("s")
 
     def test_c4_title_with_a_home_path_only_blocks(self):
         self.tasks("s", f"fix: read {PUBLIC_HOME_PREFIX}someone/notes")
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             self.entry("s")
 
     def test_c5_titles_only_of_skipped_types_give_maintenance_line(self):

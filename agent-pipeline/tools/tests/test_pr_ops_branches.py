@@ -35,7 +35,7 @@ class CleanRepo(unittest.TestCase):
             f.write("a")
         git(self.d, "add", "f")
         git(self.d, "commit", "-qm", "work")
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             self.clean()
 
     def test_landed_branch_switches_and_deletes(self):
@@ -71,7 +71,7 @@ class Sweep(unittest.TestCase):
             return pr_land.sweep(self.d, {})
 
     def test_list_failure_blocks(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "gh pr list failed: nope"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "gh pr list failed: nope"):
             self.sweep(lambda a: SimpleNamespace(returncode=1, stdout="", stderr="nope"))
 
     def test_merge_failure_and_fetch_failure_reported(self):
@@ -172,20 +172,20 @@ class MergeBehindHead(unittest.TestCase):
         self.assertEqual(self.calls.count("gh pr update-branch b"), 1)
 
     def test_second_refusal_blocks_with_both_outputs(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "head branch is not up to date.*/ .*conflict again"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "head branch is not up to date.*/ .*conflict again"):
             self.merge([fail(BEHIND), fail("conflict again")])
 
     def test_mutation_match_text_swapped_blocks_without_update(self):
         # mutation check: the update branch is driven by the named HEAD_BEHIND_TEXT only; with another text the same refusal must block
         with (
             mock.patch.object(pr_ops, "HEAD_BEHIND_TEXT", "a text gh never prints"),
-            self.assertRaisesRegex(pr_base.Blocked, "gh pr merge failed: "),
+            self.assertRaisesRegex(pr_base.BlockedError, "gh pr merge failed: "),
         ):
             self.merge([fail(BEHIND), ok()])
         self.assertFalse([c for c in self.calls if c.startswith("gh pr update-branch")])
 
     def test_other_merge_error_blocks_without_update(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "gh pr merge failed: conflict"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "gh pr merge failed: conflict"):
             self.merge([fail("conflict")])
         self.assertFalse([c for c in self.calls if c.startswith("gh pr update-branch")])
 
@@ -200,7 +200,7 @@ class MergeBehindHead(unittest.TestCase):
         self.assertTrue(update < last_head < checks_after[0])
 
     def test_head_that_never_moves_blocks_before_checks(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "head of b did not move after update-branch"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "head of b did not move after update-branch"):
             self.merge([fail(BEHIND), ok()], after_update=["sha-b"])
         update = self.calls.index("gh pr update-branch b")
         self.assertFalse([c for c in self.calls[update:] if c.startswith("gh run list")])

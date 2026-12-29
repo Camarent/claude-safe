@@ -98,19 +98,19 @@ class TemplateKeysTest(unittest.TestCase):
     def test_unknown_suffix_is_blocked(self):
         self.w("deploy/host.ini", "[x]\n")
         self.commit_stage()
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             release_files.new_template_keys(self.d, _cfg("deploy/*.ini"), "origin/master")
 
     def test_yaml_without_pyyaml_is_blocked_not_an_import_error(self):
         self.w("deploy/host.yaml", "retries: 2\n")
         self.commit_stage()
-        with mock.patch.dict("sys.modules", {"yaml": None}), self.assertRaisesRegex(pr_base.Blocked, "PyYAML"):
+        with mock.patch.dict("sys.modules", {"yaml": None}), self.assertRaisesRegex(pr_base.BlockedError, "PyYAML"):
             release_files.new_template_keys(self.d, _cfg("deploy/*.yaml"), "origin/master")
 
     def test_unparsable_yaml_is_blocked(self):
         self.w("deploy/host.yaml", "retries: [2\n")
         self.commit_stage()
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             release_files.new_template_keys(self.d, _cfg("deploy/*.yaml"), "origin/master")
 
     def test_absolute_glob_is_a_config_error(self):

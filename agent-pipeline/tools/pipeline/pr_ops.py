@@ -20,8 +20,8 @@ from .configuration import (
     repo_path,
 )
 from .configuration.pr_gates import LOCK_CHECK_ARGS, LOCK_DRIFT_MSG
-from .pr_base import Blocked
-from .pr_checks import CI_OFF_NOTE, HEAD_BEHIND_TEXT, FindingsFound, checks_timeout, ci_off, has_origin, head_recheck
+from .pr_base import BlockedError
+from .pr_checks import CI_OFF_NOTE, HEAD_BEHIND_TEXT, FindingsFoundError, checks_timeout, ci_off, has_origin, head_recheck
 from .pr_land import branch_cleanup, landed_step, local_merge, sweep
 from .pr_ready import ready_text
 from .pr_release import release, version_bump
@@ -43,7 +43,7 @@ def _ends(text):
 def _pushed(repo, br):
     r = pr_base.git(repo, "-c", pr_mode.GH_CRED, "push", "-u", "origin", br, timeout=GIT_NETWORK_TIMEOUT_S)
     if r.returncode:
-        raise Blocked(f"push of {br} failed: {_ends((r.stderr or r.stdout).strip())}")
+        raise BlockedError(f"push of {br} failed: {_ends((r.stderr or r.stdout).strip())}")
 
 
 def _pr_title(a_dir, stage, br):
@@ -58,7 +58,7 @@ def _open_pr(a_dir, repo, cfg, stage, br):
     """-> note. Reuses an open PR of the branch; creates none while the branch has no commit beyond the release branch."""
     r = pr_base.run(["gh", "pr", "list", "--head", br, "--state", "open", "--json", "number,url"], repo)
     if r.returncode:
-        raise Blocked(f"gh pr list failed: {r.stderr.strip()[-300:]}")
+        raise BlockedError(f"gh pr list failed: {r.stderr.strip()[-300:]}")
     try:
         found = json.loads(r.stdout or "[]")
     except ValueError:
@@ -76,7 +76,7 @@ def _open_pr(a_dir, repo, cfg, stage, br):
     body = pr_body.build(a_dir, stage)
     r = pr_base.run(["gh", "pr", "create", "--draft", "--base", rel, "--head", br, "--title", title, "--body", body], repo)
     if r.returncode:
-        raise Blocked(f"gh pr create failed: {(r.stderr or r.stdout).strip()[-300:]}")
+        raise BlockedError(f"gh pr create failed: {(r.stderr or r.stdout).strip()[-300:]}")
     return f"PR opened: {r.stdout.strip().splitlines()[-1] if r.stdout.strip() else br}"
 
 
@@ -85,7 +85,7 @@ def stage_pr_merged(repo, br) -> bool:
     No gh, no PR, an open newer PR or a bad reply is False: the run then goes on as before."""
     try:
         r = pr_base.run(["gh", "pr", "list", "--head", br, "--state", "all", "--json", "state,headRefOid,createdAt"], repo)
-    except pr_base.Blocked:
+    except pr_base.BlockedError:
         return False
     if r.returncode:
         return False
@@ -112,7 +112,7 @@ def _tip_matches(repo, br, oid) -> bool:
             t = pr_base.git(repo, "rev-parse", "--verify", "-q", ref)
             if t.returncode == 0 and t.stdout.strip():
                 return t.stdout.strip() == oid
-    except pr_base.Blocked:
+    except pr_base.BlockedError:
         return True
     return True
 
@@ -144,7 +144,7 @@ def _refresh_body(a_dir, repo, cfg, stage, br) -> None:
     body = pr_body.build(a_dir, stage) + (f"\n\n{CI_OFF_NOTE}" if ci_off(cfg) else "")
     try:
         pr_base.run(["gh", "pr", "edit", br, "--body", body], repo)
-    except pr_base.Blocked:
+    except pr_base.BlockedError:
         return
 
 
@@ -156,7 +156,7 @@ def lock_drift_note(repo, runner=None) -> str:
     run_cmd = runner or pr_base.run
     try:
         rc = run_cmd(list(LOCK_CHECK_ARGS), repo).returncode
-    except (pr_base.Blocked, OSError):  # a timeout or a missing exec bit: the warning is advisory, pr-ready goes on
+    except (pr_base.BlockedError, OSError):  # a timeout or a missing exec bit: the warning is advisory, pr-ready goes on
         return ""
     return f"; warning: {LOCK_DRIFT_MSG}" if rc == 1 else ""
 
@@ -169,7 +169,7 @@ def _ready(repo, cfg, br, a_dir=None, stage=None):
     note = "marked ready"
     if r.returncode:
         if pr_base.view(repo, br, "isDraft") is not False:
-            raise Blocked(f"gh pr ready failed and the PR of {br} is still a draft: {(r.stderr or r.stdout).strip()[-200:]}")
+            raise BlockedError(f"gh pr ready failed and the PR of {br} is still a draft: {(r.stderr or r.stdout).strip()[-200:]}")
         note = "already ready"
     return note + lock_drift_note(repo)
 
@@ -205,7 +205,7 @@ def _nested_unlanded(repo, cfg, br, sep=""):
         if why:
             bad.append(f"{n}: {why}")
     if bad:
-        raise Blocked(
+        raise BlockedError(
             f"nested repo with stage work not in its release branch (run local-merge or merge by hand, then skip {MASTER_MERGED_STEP}): " + "; ".join(bad)
         )
     return ""
@@ -226,7 +226,7 @@ def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
     if state != "OPEN" and pr_base.landed(repo, release_branch(repo, cfg), br, False) == "":
         return f"{br} adds nothing to {release_branch(repo, cfg)}: nothing to merge"
     if state != "OPEN":
-        raise Blocked(f"no open PR for {br} (state: {state}): merge by hand, then skip {MASTER_MERGED_STEP}")
+        raise BlockedError(f"no open PR for {br} (state: {state}): merge by hand, then skip {MASTER_MERGED_STEP}")
     _mergeable_gate(repo, cfg, br, clock)
     sha = head_recheck(repo, cfg, br, clock)
     title = pr_base.merge_title(a_dir, stage, br)
@@ -238,7 +238,7 @@ def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
     if r.returncode:
         if pr_base.view(repo, br, "state") == "MERGED":  # merged remotely; only the local branch cleanup failed
             return f"PR squash-merged: {title} (local cleanup failed: {(r.stderr or r.stdout).strip()[-200:]})"
-        raise Blocked(f"gh pr merge failed: {(r.stderr or r.stdout).strip()[-300:]}")
+        raise BlockedError(f"gh pr merge failed: {(r.stderr or r.stdout).strip()[-300:]}")
     return _merged_text(cfg, title)
 
 
@@ -251,25 +251,25 @@ def _update_and_retry(repo, cfg, br, clock, recheck, make_args, first):
     pr_base.run(["gh", "pr", "update-branch", br], repo, 300)
     new_sha = poll(lambda: head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}")
     if new_sha is None:
-        raise Blocked(f"the head of {br} did not move after update-branch: merge by hand, then skip {MASTER_MERGED_STEP}")
+        raise BlockedError(f"the head of {br} did not move after update-branch: merge by hand, then skip {MASTER_MERGED_STEP}")
     new_sha = recheck()
     again = pr_base.run(make_args(new_sha), repo, 300)
     if again.returncode:
-        raise Blocked(f"gh pr merge failed (head behind), then again after update-branch: {behind} / {(again.stderr or again.stdout).strip()[-300:]}")
+        raise BlockedError(f"gh pr merge failed (head behind), then again after update-branch: {behind} / {(again.stderr or again.stdout).strip()[-300:]}")
     return again
 
 
 def _mergeable_gate(repo, cfg, br, clock):
     """Raise Blocked unless the open PR BR is not a draft and reports MERGEABLE (polls an UNKNOWN mergeability first)."""
     if pr_base.view(repo, br, "isDraft") is not False:
-        raise Blocked(f"the PR of {br} is still a draft")
+        raise BlockedError(f"the PR of {br} is still a draft")
     mergeable = mergeable_polled(repo, br, checks_timeout(cfg), clock)
     note = ""
     if mergeable == "CONFLICTING":
         note = _update_conflicting(repo, cfg, br, clock)
         mergeable = mergeable_polled(repo, br, checks_timeout(cfg), clock)
     if mergeable != "MERGEABLE":
-        raise Blocked(f"the PR of {br} is {mergeable or 'of unknown mergeability'}: resolve it by hand, then skip {MASTER_MERGED_STEP}{note}")
+        raise BlockedError(f"the PR of {br} is {mergeable or 'of unknown mergeability'}: resolve it by hand, then skip {MASTER_MERGED_STEP}{note}")
 
 
 def _update_conflicting(repo, cfg, br, clock) -> str:
@@ -280,9 +280,9 @@ def _update_conflicting(repo, cfg, br, clock) -> str:
     out = (r.stderr or r.stdout).strip()[-300:] or "no output"
     by_hand = f"the PR of {br} is CONFLICTING: resolve it by hand, then skip {MASTER_MERGED_STEP} (gh pr update-branch: {out})"
     if r.returncode:
-        raise Blocked(by_hand)
+        raise BlockedError(by_hand)
     if poll(lambda: head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}") is None:
-        raise Blocked(f"{by_hand}; the head of {br} did not move after update-branch")
+        raise BlockedError(f"{by_hand}; the head of {br} did not move after update-branch")
     return f" (gh pr update-branch: {out})"
 
 
@@ -329,7 +329,7 @@ def _open_and_note(a_dir, repo, cfg, stage, br) -> str:
 
 
 def _pr_step(what, a_dir, repo, cfg, stage, br, final=False, rnd=1):
-    """open/push/ready/merge -> the report text (raises Blocked; FindingsFound for new alerts of ready)."""
+    """open/push/ready/merge -> the report text (raises BlockedError; FindingsFoundError for new alerts of ready)."""
     if note := _no_push_note(what, repo, cfg, br):
         return note
     if what == "merge" and pr_base.view(repo, br, "state") == "MERGED":  # a re-run: --delete-branch removed the branch, nothing to push
@@ -369,7 +369,7 @@ def run(what, a_dir, stage, name, final=False, rnd=1) -> tuple[str, str]:
         if what == "landed":
             return DONE, landed_step(a, repo, cfg, br)
         if what in ("cleanup", "merge") and (old := pr_mode.git_too_old(repo)):
-            raise Blocked(f"{old}: `git merge-tree --write-tree` is missing, so the landed-check cannot run; upgrade git, then retry")
+            raise BlockedError(f"{old}: `git merge-tree --write-tree` is missing, so the landed-check cannot run; upgrade git, then retry")
         if what == "cleanup":
             return DONE, branch_cleanup(a, repo, cfg, br)
         if what == "version-bump":
@@ -377,16 +377,16 @@ def run(what, a_dir, stage, name, final=False, rnd=1) -> tuple[str, str]:
         if what == "release":
             pr = pr_mode.pr_active(a)
             if not pr and pr_mode.has_origin(a):
-                raise Blocked(
+                raise BlockedError(
                     "release needs the PR flow: this repo has an `origin` but the PR flow is off "
                     "(run `gh auth login`, check `gh auth status`, and make sure pipeline.json does not set pr to false), "
                     "then retry release"
                 )
             return DONE, release(a_dir, repo, cfg, stage, br, pr)
         return DONE, _pr_step(what, a_dir, repo, cfg, stage, br, final, rnd)
-    except FindingsFound as e:
+    except FindingsFoundError as e:
         return FAIL, str(e)
-    except Blocked as e:
+    except BlockedError as e:
         return BLOCKED, str(e)
 
 

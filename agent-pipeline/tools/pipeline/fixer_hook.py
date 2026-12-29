@@ -6,11 +6,9 @@ Everything the loop touches is injected (driver, fixer, ask reader, metrics reco
 import hashlib
 import os
 import re
-import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
 from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
@@ -30,13 +28,11 @@ from pipeline.configuration import (
     EXIT_BLOCKED,
     EXIT_CODES,
     FEATURE_OPT,
-    FIX_COMMIT_CHECK_FAILED,
     FIX_DECISION_NOTICE,
     FIX_FIXED,
     FIX_GATE_KEY_STEP_PREFIX,
     FIX_NEEDS_LEAD,
     FIX_PARTIAL,
-    FIX_REPORT_NAME,
     FIX_RUN_FAILED,
     FIXER,
     FIXER_ARTIFACT_PROMPT,
@@ -61,7 +57,6 @@ from pipeline.configuration import (
     FIXER_RETRY_REFUSED_NOTE,
     FIXER_SKIP_ALL_LINE,
     FIXER_SKIP_SOME_LINE,
-    FIXES_DIR,
     GATE_ARTIFACT_DIR,
     MERGE_BATCH_STEP_PREFIX,
     MERGE_KEY_STEP_PREFIX,
@@ -75,7 +70,8 @@ from pipeline.configuration import (
     WORK_DIR,
     project,
 )
-from pipeline.fixer_report import FixHeader, parse_header, report_decision, report_files, uncommitted, uncommitted_note
+from pipeline.fixer_report import report_decision
+from pipeline.fixer_run_status import read_header, report_path, run_status
 from pipeline.util import read_jsonl
 
 RunDriver = Callable[[], int]
@@ -98,63 +94,6 @@ class FixerSettings(NamedTuple):
     max_restarts: int = 0  # relaunches of a crashed driver per block folder since the newest lead retry; 0: a crash stops the run blocked
     notify: Sender | None = None  # sends the decision lines of each fixer run; None: they go to stderr
     max_extra_attempts: int = 0  # fixer sessions with another approach after a failed or needs-lead run, per block folder since the newest lead retry; 0: none
-
-
-def report_path(stage: str, ask_id: str) -> str:
-    """The fix report of one open ask: the fix folder of the stage, one file per ask."""
-    return os.path.join(stage, FIXES_DIR, FIX_REPORT_NAME.format(ask_id=ask_id))
-
-
-def _read_header(path: str) -> FixHeader | None:
-    """The header of a fix report, or None when the file is missing, unreadable or has no valid header."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            return parse_header(fh.read())
-    except OSError:
-        return None
-
-
-def _run_status(reports: Sequence[str], work_dir: str) -> str:
-    """One status for a fixer run: failed when any report has no valid header, needs-lead when one needs the lead, else fixed or partial.
-
-    A run whose reports are all fixed is partial when a file a report names is not committed in WORK_DIR (see _check_commits).
-    """
-    statuses: list[str] = []
-    for path in reports:
-        header = _read_header(path)
-        if header is None:
-            return FIX_RUN_FAILED
-        statuses.append(header.status)
-    if FIX_NEEDS_LEAD in statuses:
-        return FIX_NEEDS_LEAD
-    if not all(s == FIX_FIXED for s in statuses):
-        return FIX_PARTIAL
-    return _check_commits(reports, work_dir)
-
-
-def _check_commits(reports: Sequence[str], work_dir: str) -> str:
-    """FIX_FIXED when every file the reports name is committed in WORK_DIR, else FIX_PARTIAL.
-
-    Each report with an uncommitted file gets a note line appended, so the next fixer session sees it; one stderr line names the files.
-    """
-    missing: list[str] = []
-    for path in reports:
-        with open(path, encoding="utf-8") as fh:
-            files = report_files(fh.read())
-        try:
-            gone = uncommitted(files, Path(work_dir)) if files else []
-        except (subprocess.CalledProcessError, OSError) as err:
-            sys.stderr.write(FIX_COMMIT_CHECK_FAILED.format(work_dir=work_dir, error=err) + "\n")
-            return FIX_PARTIAL
-        if not gone:
-            continue
-        missing.extend(gone)
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(uncommitted_note(gone) + "\n")
-    if not missing:
-        return FIX_FIXED
-    sys.stderr.write(uncommitted_note(list(dict.fromkeys(missing))) + "\n")
-    return FIX_PARTIAL
 
 
 def blocked_dir(stage: str) -> str:
@@ -190,7 +129,7 @@ def block_digest(folder: str) -> str:
 
 def _report_status(path: str) -> str | None:
     """The status word of a fix report header, or None when the report is missing or has no valid header."""
-    header = _read_header(path)
+    header = read_header(path)
     return None if header is None else header.status
 
 
@@ -401,7 +340,7 @@ def _run_fixer_once(
         return run_fixer(folder, runnable, reports, brief)
 
     def status_of(_usage: dict | None, start: float) -> str:
-        status = _run_status(reports, work_dir)
+        status = run_status(reports, work_dir)
         if status == FIX_FIXED and settings.retry_step is not None:
             refused = _write_missing_retries(folder, runnable, start, settings.retry_step, work_dir)
             if refused:

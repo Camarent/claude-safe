@@ -58,7 +58,7 @@ class MergeRecheckTest(unittest.TestCase):
         self.assertEqual(args[args.index("--match-head-commit") + 1], HEAD)
 
     def test_red_checks_at_merge_block_without_merge(self):
-        with mock.patch.object(pr_checks, "pr_checks", return_value=RED), self.assertRaises(pr_base.Blocked):
+        with mock.patch.object(pr_checks, "pr_checks", return_value=RED), self.assertRaises(pr_base.BlockedError):
             self.merge()
         self.assertEqual(self.merges(), [])
 

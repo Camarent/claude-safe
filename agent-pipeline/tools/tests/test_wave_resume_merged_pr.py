@@ -137,7 +137,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
         self.assertIn(NO_TASKS_BLOCK, out)
 
     def test_gh_missing_keeps_the_old_behaviour(self):
-        rc, out = self.run_w(self.fake_gh(pr_base.Blocked("gh: not found")))
+        rc, out = self.run_w(self.fake_gh(pr_base.BlockedError("gh: not found")))
         self.assertEqual(rc, 4)
         self.assertIn(NO_TASKS_BLOCK, out)
 

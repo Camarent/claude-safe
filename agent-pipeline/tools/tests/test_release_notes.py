@@ -157,7 +157,7 @@ class ExtraWorkflowTest(ReleaseNotesCase):
     def test_missing_extra_workflow_blocks_before_tagging_or_pushing(self):
         self.cfg["release"]["extra_workflow"] = "release.yml"
         self.gh(self.merged())
-        with self.assertRaisesRegex(pr_base.Blocked, "is not a tracked file"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "is not a tracked file"):
             self.release()
         self.assertEqual(self.tags(), [])
         self.assertFalse([c for c in self.calls if "push" in c])

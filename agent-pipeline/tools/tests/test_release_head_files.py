@@ -95,7 +95,7 @@ class BumpFromHeadFiles(unittest.TestCase):
         self.w("COPY", "v 0.1.4\n")  # the stage disagrees with itself
         self.git("add", "-A")
         self.git("commit", "-qm", "feat: stage copy drift")
-        with self.assertRaisesRegex(pr_base.Blocked, "version files disagree"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "version files disagree"):
             self.bump()
         self.assertEqual(self.r("VERSION"), "0.1.5\n")
 
@@ -154,7 +154,7 @@ class SetVersionEveryListedFile(unittest.TestCase):
     def test_listed_file_holding_neither_old_nor_new_blocks_and_writes_nothing(self):
         self.w("VERSION", "0.1.5\n")
         self.w("COPY", "v 9.9.9\n")  # neither OLD nor NEW
-        with self.assertRaisesRegex(pr_base.Blocked, "COPY"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "COPY"):
             set_version(self.repo, GENERIC_CFG, "0.1.5", "0.1.6")
         self.assertEqual(self.r("VERSION"), "0.1.5\n")
 

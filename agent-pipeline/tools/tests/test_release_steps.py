@@ -44,9 +44,9 @@ class Bump(unittest.TestCase):
         self.assertEqual(pr_release._bump("0.1.5", "major"), "1.0.0")
 
     def test_non_semver_is_blocked(self):
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             pr_release._bump("1.2", "patch")
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             pr_release._bump("1.2.3-rc1", "patch")
 
     def test_level_default_patch_and_owner_override(self):
@@ -172,15 +172,15 @@ class Hook(RepoCase):
         self.assertIn("already at v0.1.6", self.bump())
 
     def test_missing_script_blocks_with_a_pointer(self):
-        with self.assertRaises(pr_base.Blocked) as e:
+        with self.assertRaises(pr_base.BlockedError) as e:
             pr_release._hook(self.d, {"release_script": "nope.sh"}, "current")
         self.assertIn("no-release", str(e.exception))
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             pr_release._hook(self.d, {}, "current")
 
     def test_dirty_tree_blocks(self):
         self.w("VERSION", "0.1.5 \n")
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             self.bump()
 
 
@@ -288,7 +288,7 @@ class ReleaseReal(RepoCase):
 
     def test_merge_commit_missing_locally_is_fetched_first(self):
         self.gh(self.merged("0" * 40))
-        with self.assertRaises(pr_base.Blocked) as cm:
+        with self.assertRaises(pr_base.BlockedError) as cm:
             self.release(True)
         self.assertIn("fetch of origin/master failed", str(cm.exception))
 
@@ -313,20 +313,20 @@ class ReleaseReal(RepoCase):
 
     def test_open_pr_blocks_release(self):
         self.gh({"gh pr view stage/s --json state": R(0, json.dumps({"state": "OPEN"}))})
-        with self.assertRaisesRegex(pr_base.Blocked, "not MERGED: finish master-merged first"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "not MERGED: finish master-merged first"):
             self.release(True)
 
     def test_tag_on_another_commit_blocks(self):
         self.git("tag", "-a", "v0.1.5", "stage/s", "-m", "old")  # stage head is not the release head
         self.gh()
-        with self.assertRaisesRegex(pr_base.Blocked, "tag v0.1.5 already exists on another commit"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "tag v0.1.5 already exists on another commit"):
             self.release(False)
 
     def test_push_failure_blocks(self):
         sha = self.rev("stage/s")
         self.w("CHANGELOG.md", RELEASE_NOTES)
         self.gh({**self.merged(sha), "gh release view": R(1)}, push_rc=1, push_err="rejected")
-        with self.assertRaisesRegex(pr_base.Blocked, "push of v0.1.5 failed: rejected"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "push of v0.1.5 failed: rejected"):
             self.release(True)
         self.assertFalse([c for c in self.calls if c.startswith("gh release create")])
 
@@ -339,7 +339,7 @@ class ReleaseReal(RepoCase):
     def test_release_create_failure_blocks(self):
         sha = self.rev("stage/s")
         self.gh({**self.merged(sha), "gh release view": R(1), "gh release create": R(1, "", "boom")})
-        with self.assertRaisesRegex(pr_base.Blocked, "gh release create failed: boom"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "gh release create failed: boom"):
             self.release(True)
 
     def test_non_semver_version_blocks(self):
@@ -347,7 +347,7 @@ class ReleaseReal(RepoCase):
         self.w("VERSION", "weird\n")
         self.git("commit", "-qam", "weird")
         self.gh()
-        with self.assertRaisesRegex(pr_base.Blocked, "not X.Y.Z"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "not X.Y.Z"):
             self.release(False)
 
 
@@ -370,7 +370,7 @@ class CleanupReal(ReleaseReal):
 
     def test_unlanded_stage_blocks_before_wt_clean_deletes_job_branches(self):
         self.gh({"gh pr view stage/s --json state": R(0, json.dumps({"state": "OPEN"}))})
-        with self.assertRaisesRegex(pr_base.Blocked, "has work that is not in master"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "has work that is not in master"):
             self.cleanup()
         self.assertFalse([c for c in self.calls if "wt.py" in c])
         self.assertEqual(subprocess.run(["git", "-C", self.d, "rev-parse", "--verify", "-q", "refs/heads/stage/s"], check=False).returncode, 0)
@@ -378,7 +378,7 @@ class CleanupReal(ReleaseReal):
     def test_failed_wt_clean_blocks(self):
         self.land()
         self.gh({"gh pr view stage/s --json state": R(0, json.dumps({"state": "MERGED"}))}, wt_rc=1)
-        with self.assertRaisesRegex(pr_base.Blocked, "wt.py clean failed"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "wt.py clean failed"):
             self.cleanup()
 
     def test_landed_stage_is_cleaned(self):
@@ -498,7 +498,7 @@ class LocalMergeRepo(RepoCase):
 
     def test_untracked_file_blocks_before_switching(self):
         self.w("junk", "not tracked\n")
-        with self.assertRaisesRegex(pr_base.Blocked, "working tree is dirty"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "working tree is dirty"):
             self.local()
         self.assertEqual(self.head(), "stage/s")
         self.assertEqual(self.r("junk"), "not tracked\n")
@@ -590,7 +590,7 @@ class VersionBumpNoOrigin(RepoCase):
 
     def test_unreachable_origin_blocks_with_fetch_error(self):
         self.git("remote", "add", "origin", "/nonexistent/origin.git")
-        with self.assertRaisesRegex(pr_base.Blocked, r"fetch of origin/master failed: fatal: .*nonexistent"):
+        with self.assertRaisesRegex(pr_base.BlockedError, r"fetch of origin/master failed: fatal: .*nonexistent"):
             self.bump()  # git's own stderr tail is quoted
 
 

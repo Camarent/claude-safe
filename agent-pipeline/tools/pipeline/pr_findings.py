@@ -7,7 +7,7 @@ from . import pr_base, pr_dep_fix
 from .configuration.pr_gates import ALERTS_OFF_STATUS, ALERTS_PER_PAGE
 
 
-class FindingsReadError(pr_base.Blocked):
+class FindingsReadError(pr_base.BlockedError):
     """The alerts of a PR could not be read: never read as "no alerts" (a merge must not pass on it)."""
 
 
@@ -148,7 +148,7 @@ def _pr_diff(repo, base_ref, head) -> set | None:
     """-> the paths the PR branch HEAD changes against BASE_REF, None when git cannot tell (fail closed)."""
     try:
         r = pr_base.git(repo, "diff", "--name-only", "-z", f"{base_ref}...{head}")
-    except (pr_base.Blocked, OSError):
+    except (pr_base.BlockedError, OSError):
         return None
     if r.returncode:
         return None
@@ -163,7 +163,7 @@ def _secret_paths(run, repo, number) -> list[str]:
     try:
         r = run(["gh", "api", endpoint, "--paginate"], repo)
         locations = [] if r.returncode else _pages(r.stdout, endpoint)
-    except (pr_base.Blocked, FindingsReadError):
+    except (pr_base.BlockedError, FindingsReadError):
         return []
     paths = []
     for loc in locations:

@@ -1,4 +1,4 @@
-"""Git and gh helpers shared by pr_ops.py and pr_release.py: the Blocked error, the command runners, the PR read and the squash title. A leaf: pr_ops and pr_release both import it, neither imports the other."""
+"""Git and gh helpers shared by pr_ops.py and pr_release.py: the BlockedError exception, the command runners, the PR read and the squash title. A leaf: pr_ops and pr_release both import it, neither imports the other."""
 
 import json
 import os
@@ -10,7 +10,7 @@ from . import gitx, pr_mode
 from .configuration import GIT_LONG_TIMEOUT_S, GIT_SAFE_ENV, TASKS_FILE, WORK_DIR
 
 
-class Blocked(Exception):
+class BlockedError(Exception):
     pass
 
 
@@ -35,25 +35,25 @@ def run(args, cwd, timeout=GIT_LONG_TIMEOUT_S, env=None):
     try:
         return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=env or {**os.environ, **GIT_SAFE_ENV}, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as e:
-        raise Blocked(f"{' '.join(args[:4])} timed out after {timeout}s") from e
+        raise BlockedError(f"{' '.join(args[:4])} timed out after {timeout}s") from e
     except OSError as e:
-        raise Blocked(f"{args[0]}: {e}") from e
+        raise BlockedError(f"{args[0]}: {e}") from e
 
 
 def git(repo, *args, timeout=GIT_LONG_TIMEOUT_S):
     try:
         return gitx.run(repo, *args, timeout=timeout)
     except subprocess.TimeoutExpired as e:
-        raise Blocked(f"{' '.join(['git', *args][:4])} timed out after {timeout}s") from e
+        raise BlockedError(f"{' '.join(['git', *args][:4])} timed out after {timeout}s") from e
     except OSError as e:
-        raise Blocked(f"git: {e}") from e
+        raise BlockedError(f"git: {e}") from e
 
 
 def view(repo, br, field):
     """-> the value of `gh pr view --json FIELD`, None when unknown."""
     try:
         r = run(["gh", "pr", "view", br, "--json", field], repo)
-    except Blocked:  # no gh binary or it hangs: no PR
+    except BlockedError:  # no gh binary or it hangs: no PR
         return None
     try:
         return json.loads(r.stdout or "{}").get(field) if r.returncode == 0 else None

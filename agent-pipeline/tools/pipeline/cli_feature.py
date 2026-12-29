@@ -38,7 +38,7 @@ from .backlog_file import backlog_store
 from .branches import dirty_block, ensure_work_branch, red_base_block
 from .briefs_text import NAV
 from .cli_plan import build as plan_parser
-from .cli_plan import mark_phase_done
+from .cli_plan_phase import mark_phase_done
 from .configuration import (
     AUDITS_DIR,
     BACKLOG_MANUAL_BLOCK,

@@ -12,7 +12,7 @@ from pipeline.configuration.pr_gates import (
 )
 
 
-class CiReadError(pr_base.Blocked):
+class CiReadError(pr_base.BlockedError):
     """The check runs of a PR head could not be read: never read as "no checks" (a merge must not pass on it)."""
 
 

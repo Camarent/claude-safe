@@ -111,7 +111,7 @@ class MasterMergedFallbackTest(unittest.TestCase):
 
     def test_403_with_red_workflow_run_blocks_the_merge_wait_naming_it(self):
         table = {"gh api": R(1, "", FORBIDDEN), "gh run list": runs(("build", "completed", "failure"))}
-        with self.assertRaises(pr_base.Blocked) as ctx:
+        with self.assertRaises(pr_base.BlockedError) as ctx:
             self.wait(table)
         self.assertIn("build", str(ctx.exception))
 

@@ -17,7 +17,7 @@ from .configuration import (
     repo_path,
 )
 from .pr_base import (
-    Blocked,
+    BlockedError,
 )
 from .pr_checks import (
     ci_runs,
@@ -31,7 +31,7 @@ def _wt_clean(a) -> None:
     """Run wt.py clean for the stage's job worktrees (before the branch cleanup: it force-deletes the job branches)."""
     w = pr_base.run([sys.executable, "-I", os.path.join(TOOLS, "wt.py"), "clean", "--stage", a.stage, "--dir", a.dir], a.dir, 300)
     if w.returncode:
-        raise Blocked(f"wt.py clean failed: {(w.stderr or w.stdout).strip()[-300:]}")
+        raise BlockedError(f"wt.py clean failed: {(w.stderr or w.stdout).strip()[-300:]}")
 
 
 def _nested_clean(a, repo, cfg, br) -> str:
@@ -43,8 +43,8 @@ def _nested_clean(a, repo, cfg, br) -> str:
             continue
         try:
             res += f"; [{n}] " + _clean_repo(a, sub, cfg, br, False)
-        except Blocked as e:
-            raise Blocked(f"nested repo {n}: {e}") from None
+        except BlockedError as e:
+            raise BlockedError(f"nested repo {n}: {e}") from None
     return res
 
 
@@ -66,7 +66,7 @@ def branch_cleanup(a, repo, cfg, br) -> str:
     if (
         exists and br != (rel := release_branch(repo, cfg)) and (why := pr_base.landed(repo, rel, br, has_origin(repo)))
     ):  # before wt.py clean: it force-deletes the job branches
-        raise Blocked(why)
+        raise BlockedError(why)
     if cfg.get("worktrees"):
         _wt_clean(a)
     res = _clean_repo(a, repo, cfg, br, True)
@@ -81,12 +81,12 @@ def _to_release_branch(repo, rel, cur) -> str | None:
     if pr_base.git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{rel}").returncode == 0:
         r = pr_base.git(repo, "switch", rel)
         if r.returncode:
-            raise Blocked(f"cannot switch to {rel}: {r.stderr.strip()[-200:]}")
+            raise BlockedError(f"cannot switch to {rel}: {r.stderr.strip()[-200:]}")
         return f"on {rel}"
     if pr_base.git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{rel}").returncode == 0:  # no local release branch yet: create it from origin
         r = pr_base.git(repo, "switch", "-c", rel, f"origin/{rel}")
         if r.returncode:
-            raise Blocked(f"cannot create {rel} from origin/{rel}: {r.stderr.strip()[-200:]}")
+            raise BlockedError(f"cannot create {rel} from origin/{rel}: {r.stderr.strip()[-200:]}")
         return f"created {rel} from origin/{rel}"
     return None
 
@@ -97,7 +97,7 @@ def _prune_origin(repo, br, rel) -> list[str]:
     if pr_base.git(repo, "ls-remote", "--exit-code", "--heads", "origin", br).returncode == 0:
         r = pr_base.git(repo, "-c", pr_mode.GH_CRED, "push", "origin", "--delete", br, timeout=GIT_LONG_TIMEOUT_S)
         if r.returncode:
-            raise Blocked(f"origin/{br} not deleted: {r.stderr.strip()[-200:]}")
+            raise BlockedError(f"origin/{br} not deleted: {r.stderr.strip()[-200:]}")
         out.append(f"deleted origin/{br}")
     r = pr_base.git(repo, "-c", pr_mode.GH_CRED, "fetch", "--prune", "origin", timeout=GIT_NETWORK_TIMEOUT_S)
     out.append("fetched" if r.returncode == 0 else f"fetch failed: {r.stderr.strip()[-120:]}")
@@ -111,14 +111,14 @@ def _clean_repo(a, repo, cfg, br, main) -> str:
     rel, out = release_branch(repo, cfg), []
     exists = pr_base.git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode == 0
     if exists and br != rel and (why := pr_base.landed(repo, rel, br, main and has_origin(repo))):
-        raise Blocked(why)
+        raise BlockedError(why)
     cur = pr_base.git(repo, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
     if note := _to_release_branch(repo, rel, cur):
         out.append(note)
     if exists and br != rel:
         r = pr_base.git(repo, "branch", "-D", br)
         if r.returncode:
-            raise Blocked(f"could not delete {br}: {r.stderr.strip()[-200:]}")
+            raise BlockedError(f"could not delete {br}: {r.stderr.strip()[-200:]}")
         out.append(f"deleted {br}")
     if main and pr_mode.has_origin(Run(dir=a.dir)):
         out += _prune_origin(repo, br, rel)
@@ -169,23 +169,23 @@ def _local_merge_repo(repo, cfg, br, name, a_dir) -> str:
         return note
     # untracked files count too (a squash can overwrite them), except the pipeline's own folders
     if pr_base.git(repo, "status", "--porcelain", "--", ".", ":(exclude).work", ":(exclude).wt", ":(exclude).audits").stdout.strip():
-        raise Blocked("working tree is dirty: commit or stash first")
+        raise BlockedError("working tree is dirty: commit or stash first")
     was = pr_base.git(repo, "branch", "--show-current").stdout.strip()
     r = pr_base.git(repo, "switch", rel)
     if r.returncode:
-        raise Blocked(f"cannot switch to {rel}: {r.stderr.strip()[-200:]}")
+        raise BlockedError(f"cannot switch to {rel}: {r.stderr.strip()[-200:]}")
     # the repo stays on `rel` after a good merge (loud note below); a failed one goes back to where the user was
     r = pr_base.git(repo, "merge", "--squash", br)
     if r.returncode:
         files = pr_base.git(repo, "diff", "--name-only", "--diff-filter=U").stdout.split()
         _reset_back(repo, was, rel)
-        raise Blocked(f"conflict squashing {br} into {rel}; files: {', '.join(files) or r.stdout.strip()[-200:]}")
+        raise BlockedError(f"conflict squashing {br} into {rel}; files: {', '.join(files) or r.stdout.strip()[-200:]}")
     if pr_base.git(repo, "diff", "--cached", "--quiet").returncode == 0:
         return f"{br} brings no change to {rel}: already merged"
     c, subject = _squash_commit(repo, name, br, a_dir)
     if c.returncode:
         _reset_back(repo, was, rel)
-        raise Blocked(f"commit failed: {(c.stderr or c.stdout).strip()[-300:]}")
+        raise BlockedError(f"commit failed: {(c.stderr or c.stdout).strip()[-300:]}")
     note = f" NOTE: the checkout is now on `{rel}`, you were on `{was}`" if was and was != rel else ""
     return f"squashed {br} into {rel}: {subject}.{note}"
 
@@ -200,7 +200,7 @@ def landed_step(a, repo, cfg, br) -> str:
         if _skip_note(sub, release_branch(sub, cfg), br) == "":
             bad.append(n)
     if bad:
-        raise Blocked(f"{br} has work that is not in its release branch in {', '.join(bad)}: run `local-merge` or merge by hand, then skip master-merged")
+        raise BlockedError(f"{br} has work that is not in its release branch in {', '.join(bad)}: run `local-merge` or merge by hand, then skip master-merged")
     return f"{br} is in the release branch of every local-only repo"
 
 
@@ -210,13 +210,13 @@ def local_merge(a, cfg, br, name) -> str:
     if pr_mode.direct_flow(a):  # no origin, or `"pr": false`; a repo with an origin waits for the PR flow, however gh auth looks right now
         try:
             out.append(_local_merge_repo(repo, cfg, br, name, a.dir))
-        except Blocked as e:
-            raise Blocked(f"main repo: {e}") from None
+        except BlockedError as e:
+            raise BlockedError(f"main repo: {e}") from None
     for n in worktree_base.nested_repos(repo):
         try:
             out.append(f"[{n}] " + _local_merge_repo(os.path.join(repo, n), cfg, br, name, a.dir))
-        except Blocked as e:
-            raise Blocked(f"repo {n}: {e}") from None
+        except BlockedError as e:
+            raise BlockedError(f"repo {n}: {e}") from None
     return "; ".join(out) or "no local-only repo"
 
 
@@ -260,7 +260,7 @@ def _sweep_ff(repo, rel) -> str:
 def _dependabot_prs(repo, r, token_gap) -> list:
     """Parse the gh pr list reply R; with TOKEN_GAP the checks of each head come from its workflow runs."""
     if r.returncode:
-        raise Blocked(f"gh pr list failed: {r.stderr.strip()[-300:]}")
+        raise BlockedError(f"gh pr list failed: {r.stderr.strip()[-300:]}")
     try:
         prs = json.loads(r.stdout or "[]")
     except ValueError:

@@ -48,7 +48,7 @@ def _block(root: str, alert: Alert) -> str:
 
 
 def write_brief(a_dir: str, stage: str, alerts: list[Alert], rnd: int, ci_red: str = "") -> str:
-    """Write the findings brief of round `rnd` to `<a_dir>/.work/<stage>/reports/pr-findings-<rnd>.md` and -> its path. A non-empty `ci_red` (the CiRed text of red checks) adds a 'Failing CI' section before the alert blocks; "" writes no such section."""
+    """Write the findings brief of round `rnd` to `<a_dir>/.work/<stage>/reports/pr-findings-<rnd>.md` and -> its path. A non-empty `ci_red` (the CiRedError text of red checks) adds a 'Failing CI' section before the alert blocks; "" writes no such section."""
     ci_part = [CI_SECTION_HEADER, CI_SECTION_NOTE, ci_red, ""] if ci_red else []
     text = "\n".join([f"# PR findings of stage {stage}, round {rnd}", "", BRIEF_HEADER, ""] + ci_part + [_block(a_dir, a) for a in alerts])
     # work_path places a name by its prefix; this name has none, so pass the reports subdir as the stage dir (as save_audit_reply does for its audits)

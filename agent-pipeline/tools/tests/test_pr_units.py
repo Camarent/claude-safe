@@ -54,19 +54,19 @@ class PrStepsHelpers(unittest.TestCase):
     def test_run_maps_timeout_and_oserror_to_blocked(self):
         with (
             mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 1)),
-            self.assertRaisesRegex(pr_base.Blocked, "timed out after 5s"),
+            self.assertRaisesRegex(pr_base.BlockedError, "timed out after 5s"),
         ):
             pr_base.run(["git", "a", "b", "c", "d"], ".", 5)
         with (
             mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("no gh")),
-            self.assertRaisesRegex(pr_base.Blocked, "^gh: .*no gh"),
+            self.assertRaisesRegex(pr_base.BlockedError, "^gh: .*no gh"),
         ):
             pr_base.run(["gh", "x"], ".")
 
     def test_pushed_failure_quotes_the_error(self):
         with (
             mock.patch.object(pr_base, "run", fake({"git": R(1, "", "rejected")})),
-            self.assertRaisesRegex(pr_base.Blocked, "push of b failed: rejected"),
+            self.assertRaisesRegex(pr_base.BlockedError, "push of b failed: rejected"),
         ):
             pr_ops._pushed(".", "b")
         with mock.patch.object(pr_base, "run", fake({})):
@@ -74,7 +74,7 @@ class PrStepsHelpers(unittest.TestCase):
 
     def test_pushed_long_error_keeps_head_and_tail(self):
         err = "HEAD" + "x" * 196 + "-" * 5000 + "y" * 596 + "TAIL"
-        with mock.patch.object(pr_base, "run", fake({"git": R(1, "", err)})), self.assertRaises(pr_base.Blocked) as cm:
+        with mock.patch.object(pr_base, "run", fake({"git": R(1, "", err)})), self.assertRaises(pr_base.BlockedError) as cm:
             pr_ops._pushed(".", "b")
         msg = str(cm.exception)
         self.assertIn(err[:200], msg)
@@ -94,7 +94,7 @@ class PrStepsHelpers(unittest.TestCase):
         cfg = {"branch_release": "master"}
         with (
             mock.patch.object(pr_base, "run", fake({"gh pr list": R(1, "", "denied")})),
-            self.assertRaisesRegex(pr_base.Blocked, "gh pr list failed: denied"),
+            self.assertRaisesRegex(pr_base.BlockedError, "gh pr list failed: denied"),
         ):
             pr_ops._open_pr(d, ".", cfg, "s", "br")
         with mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, json.dumps([{"number": 7, "url": "u"}]))})):
@@ -116,7 +116,7 @@ class PrStepsHelpers(unittest.TestCase):
         self.assertEqual(calls[-1][calls[-1].index("--title") + 1], "feat(s): stage s title")
         with (
             mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(1, "", "nope")})),
-            self.assertRaisesRegex(pr_base.Blocked, "gh pr create failed: nope"),
+            self.assertRaisesRegex(pr_base.BlockedError, "gh pr create failed: nope"),
         ):
             pr_ops._open_pr(d, ".", cfg, "s", "br")
         with mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(0, "")})):
@@ -191,7 +191,7 @@ class PrStepsHelpers(unittest.TestCase):
         with (
             mock.patch.object(pr_base, "run", fake({**ok, "gh pr ready": R(1, "", "cannot")})),
             mock.patch.object(pr_base, "view", return_value=True),
-            self.assertRaisesRegex(pr_base.Blocked, "still a draft: cannot"),
+            self.assertRaisesRegex(pr_base.BlockedError, "still a draft: cannot"),
         ):
             pr_ops._ready(".", cfg, "b")
         bare = tempfile.mkdtemp()  # no .github/workflows here: an empty run list means no checks configured, not a wait

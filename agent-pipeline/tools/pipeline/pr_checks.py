@@ -40,7 +40,7 @@ from .configuration.pr_gates import (
     PR_GATES_STEP,
     QUOTE_PREFIX,
 )
-from .pr_base import Blocked
+from .pr_base import BlockedError
 from .pr_checkruns import CiReadError
 from .pr_findings_brief import write_brief
 from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, poll, queued_unstarted
@@ -181,7 +181,7 @@ def _run_log_tail(repo, run, n, names_limit) -> str:
     head = f"{run['name']} (run {run['id']})"
     try:
         r = pr_base.run(["gh", "run", "view", str(run["id"]), "--log-failed"], repo)
-    except Blocked as err:
+    except BlockedError as err:
         return f"{head}: failed log unreadable: {err}"
     if r.returncode:
         return f"{head}: failed log unreadable: {(r.stderr or r.stdout).strip()[-200:]}"
@@ -199,7 +199,7 @@ def red_log_tails(repo, cfg, sha) -> str:
     names_limit = cfg.get(PR_FAILED_NAMES_KEY, PR_FAILED_NAMES_DEFAULT)
     try:
         rows = ci_runs(repo, sha)
-    except (CiReadError, Blocked):  # the red text stands without the tail
+    except (CiReadError, BlockedError):  # the red text stands without the tail
         return ""
     return "\n".join(_run_log_tail(repo, x, n, names_limit) for x in rows if x["id"] is not None and pr_checkruns.red([x]))
 
@@ -302,7 +302,7 @@ def gates_gate(repo, cfg, br, runner=None) -> str:
     finally:
         ci_clean.remove_new(repo, before)
     if red:
-        raise Blocked(f"{PR_GATES_STEP} red on {br}: {'; '.join(red)}; fix them, then run pr-ready again")
+        raise BlockedError(f"{PR_GATES_STEP} red on {br}: {'; '.join(red)}; fix them, then run pr-ready again")
     return "\n".join([f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green", *skipped])
 
 
@@ -317,11 +317,11 @@ def ci_off(cfg) -> bool:
     return not cfg.get("ci_available", True)
 
 
-class CiRed(Blocked):
+class CiRedError(BlockedError):
     """A check of the PR is red: _pr_step still reads the PR alerts first, so a new finding is FAIL with a brief, not BLOCKED."""
 
 
-class FindingsFound(Blocked):
+class FindingsFoundError(BlockedError):
     """New PR alerts before the final round: run maps it to FAIL (the message names the brief), not BLOCKED."""
 
 
@@ -338,22 +338,22 @@ class FindingsRun(NamedTuple):
 
 
 def findings_gate(run: FindingsRun, ci_red: str = "") -> str:
-    """Alerts of the PR -> note. None new: the note lists the old ones. New ones: FindingsFound with the brief of round RND, or Blocked when FINAL. Off without CI or origin. `ci_red` (the CiRed text, "" when CI is not red) goes into the brief."""
+    """Alerts of the PR -> note. None new: the note lists the old ones. New ones: FindingsFoundError with the brief of round RND, or BlockedError when FINAL. Off without CI or origin. `ci_red` (the CiRedError text, "" when CI is not red) goes into the brief."""
     a_dir, repo, cfg, stage, br, final, rnd = run
     if ci_off(cfg) or not has_origin(repo):
         return ""
     number, base_ref = (pr_base.view(repo, br, f) for f in ("number", "baseRefName"))
     if number is None:
-        raise Blocked(f"cannot read the PR number of {br}: its alerts were not checked")
+        raise BlockedError(f"cannot read the PR number of {br}: its alerts were not checked")
     # the final gate ignores the keys of earlier rounds: a review comment reported before and still open blocks the merge
     found = pr_findings.pr_alerts(repo, number, base_ref, br)
     new, old = found["new"], found["old"]
     if not new:
         return f"no new findings; old: {', '.join(pr_findings.alert_urls(old, repo)) or 'none'}"
     if final:
-        raise Blocked(pr_findings.blocked_text(new, repo))
+        raise BlockedError(pr_findings.blocked_text(new, repo))
     path = write_brief(a_dir, stage, new, rnd, ci_red)
-    raise FindingsFound(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
+    raise FindingsFoundError(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
 
 
 def _squash_forbidden(repo) -> bool:
@@ -370,11 +370,11 @@ def _checks_wait(repo, cfg, br, clock=SystemClock) -> None:
     watch = QueuedWatch()
     c = poll(lambda: checks_read(pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, what=f"checks of {br}")
     if c is None:
-        raise Blocked(f"checks of {br} still pending after the wait: merge by hand when green, then skip master-merged")
+        raise BlockedError(f"checks of {br} still pending after the wait: merge by hand when green, then skip master-merged")
     if c.returncode and "no checks reported" not in (c.stdout + c.stderr):
         sha = c.args[-1]
         names = failing(repo, cfg, br, sha)
-        raise Blocked(f"checks of {br} at {sha} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip master-merged")
+        raise BlockedError(f"checks of {br} at {sha} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip master-merged")
 
 
 def _checks_gate(repo, cfg, br, clock=SystemClock) -> None:
@@ -382,7 +382,7 @@ def _checks_gate(repo, cfg, br, clock=SystemClock) -> None:
     if not ci_off(cfg):
         _checks_wait(repo, cfg, br, clock)
     if _squash_forbidden(repo):
-        raise Blocked(f"the repo allows no squash merge (rebase-only or merge-commit-only): merge the PR of {br} by hand, then skip master-merged")
+        raise BlockedError(f"the repo allows no squash merge (rebase-only or merge-commit-only): merge the PR of {br} by hand, then skip master-merged")
 
 
 def head_recheck(repo, cfg, br, clock) -> str:
