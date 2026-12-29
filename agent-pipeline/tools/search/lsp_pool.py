@@ -187,7 +187,8 @@ class Pool:
 
     # shutdown
     def pids(self):
-        return [e.client.p.pid for _k, e in self._snapshot() if e.client is not None and e.client.alive()]
+        clients = [e.client for _k, e in self._snapshot()]  # one read: the janitor may clear e.client at any time
+        return [c.p.pid for c in clients if c is not None and c.alive()]
 
     def close_all(self):
         self.stop.set()
