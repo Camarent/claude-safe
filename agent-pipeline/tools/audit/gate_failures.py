@@ -19,7 +19,7 @@ def _run_ids(text):
         return None
 
 
-def _same_failures(job_text, base_text):
+def same_failures(job_text, base_text):
     """-> True when the job run fails only tests the base run fails too.
     Both runs must name test ids or both must name none: a job naming ids the base does not, or a base naming ids the job does not, is not cleared.
     A cut output is read from its full log (_run_ids); an output whose full log is unreadable is never cleared."""

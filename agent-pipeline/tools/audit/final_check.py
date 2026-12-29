@@ -53,7 +53,7 @@ from pipeline.configuration import (
 )
 from pipeline.util import TOOLS, append_jsonl, limit_env, script_timeout, strip_qrun_prefix
 
-from audit.gate_failures import _same_failures, failing_ids
+from audit.gate_failures import failing_ids, same_failures
 from audit.gate_tail import gate_tail
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
@@ -296,7 +296,7 @@ def _base_red(results, base_cmds):
 
 
 def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=None):
-    """-> (results with every red command that is also red on REPO (the stage base) and fails only the tests the base fails too (_same_failures) turned green,
+    """-> (results with every red command that is also red on REPO (the stage base) and fails only the tests the base fails too (same_failures) turned green,
     [those commands]). Only the red commands run again, there: a red the base already has is not the task's doing. Only a command the base has too
     (BASE_CMDS, e.g. an `each` command for a folder the task added is not) and that really ran (not a timeout or `cannot run`, WARN_BAD_RC, on either side)
     is cleared. A command with no test ids on either side counts as the base's; with test ids, the job's failing ids must all be failing ids of the base."""
@@ -305,7 +305,7 @@ def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=
         return results, []
     job_text = {c: t for c, _rc, _s, t in results}
     again = run_all(red, repo, env, runner=runner, groups=groups)
-    same = {c for c, rc, _s, t in again if rc != 0 and rc not in WARN_BAD_RC and _same_failures(job_text[c], t)}
+    same = {c for c, rc, _s, t in again if rc != 0 and rc not in WARN_BAD_RC and same_failures(job_text[c], t)}
     return [(c, 0 if c in same else rc, secs, text) for c, rc, secs, text in results], [c for c in red if c in same]
 
 

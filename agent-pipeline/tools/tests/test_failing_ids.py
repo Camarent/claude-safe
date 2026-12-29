@@ -19,7 +19,7 @@ class FailingIdsTest(unittest.TestCase):
     def test_unittest_count_line_does_not_block_a_subset_of_base_failures(self):
         job = "FAILED (failures=1)\nFAIL: test_a (mod.Case)\n"
         base = "FAILED (failures=2)\nFAIL: test_a (mod.Case)\nFAIL: test_b (mod.Case)\n"
-        self.assertTrue(final_check._same_failures(job, base))
+        self.assertTrue(final_check.same_failures(job, base))
 
     def test_qrun_head_line_is_no_id(self):
         self.assertEqual(final_check.failing_ids("FAIL exit 1 (log: /x/qrun-1.log)\nboom\n"), [])
@@ -32,12 +32,12 @@ class FailingIdsTest(unittest.TestCase):
             fh.write("".join(f"FAILED t.py::t{i}\n" for i in range(1, 31)))
         cut = f"FAIL exit 1 (log: {log})\nFAILED t.py::t1\n... 25 more lines in {log}\n"
         self.assertEqual(len(gate_failures._run_ids(cut) or ()), 30)
-        self.assertTrue(final_check._same_failures(cut, cut))
+        self.assertTrue(final_check.same_failures(cut, cut))
 
     def test_cut_output_with_no_readable_log_is_never_cleared(self):
         cut = "FAIL exit 1 (log: /nonexistent-dir/run.log)\nFAILED t.py::t1\n... 25 more lines in /nonexistent-dir/run.log\n"
         self.assertIsNone(gate_failures._run_ids(cut))
-        self.assertFalse(final_check._same_failures(cut, cut))
+        self.assertFalse(final_check.same_failures(cut, cut))
 
     def test_qrun_cut_output_holds_the_cut_mark(self):
         d = tempfile.mkdtemp()
