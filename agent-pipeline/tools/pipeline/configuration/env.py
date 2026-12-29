@@ -25,6 +25,14 @@ WORKTREE_CWD_AGENTS = ("dev", "pl-dev")  # container and host names of the roles
 NO_REVIEW_ROOT = "/nonexistent/review-root"  # ENV_REVIEW_DIR value when the reviewer has no job worktree: every edit is denied
 ENV_TIMEOUT = "WAVE_TIMEOUT"  # seconds per headless session
 ENV_SCRIPT_TIMEOUT = "ORCH_SCRIPT_TIMEOUT"  # seconds per no-model script step (SCRIPT_TIMEOUT_S default)
+ENV_DRIVER_RUN = "PIPELINE_DRIVER_RUN"  # set by wave.py: no agent tool waits on its commands, so they run to the script ceiling, not GATE_TIMEOUT_S
+ENV_SLOW_LOG = "PIPELINE_SLOW_LOG"  # set per script step: the slow-suite log a command that passed after more than GATE_TIMEOUT_S is added to
+ENV_SLOW_STEP = "PIPELINE_SLOW_STEP"  # the step id written in that row
+# script steps that run test or gate commands
+GATE_STEP_SCRIPTS = ("testrun.py", "taskgates.py", "worktree_check.py", "merge_wave.py", "final_check.py", "steps_finaltest.py", "acceptance.py")
+# env a driver step adds to its commands; a test run drops it (ptest.py, tests/conftest.py): tests assert the agent-side defaults
+DRIVER_STEP_ENV = (ENV_DRIVER_RUN, ENV_SLOW_LOG, ENV_SLOW_STEP, "CS_SCRIPT_TIMEOUT_S", "CS_SLOW_PASS_WARN_S")
+GATE_STEP_CEILINGS = 8  # their step limit, in script ceilings: each command has its own ceiling, so the step limit must hold several of them
 ENV_NO_INDEX = "ORCH_NO_INDEX"  # set: skip the post-merge index refresh
 ENV_ACCEPT_ROOT = (
     "ORCH_ACCEPT_ROOT"  # set by acceptance for each check: the acceptance worktree, the root qrun's test_env values resolve against (the gate has no such var)

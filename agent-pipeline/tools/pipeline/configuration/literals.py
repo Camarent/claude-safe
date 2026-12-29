@@ -10,7 +10,7 @@ from typing import Any
 
 from .errors import ConfigError
 from .layout import PLAN_FILE, TASKS_FILE
-from .limits import HEARTBEAT_S, LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
+from .limits import GATE_TIMEOUT_S, HEARTBEAT_S, LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .pipeline_src import PIPELINE_SRC_DIR
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
@@ -228,6 +228,7 @@ _SETTINGS = {
     "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", positive, True),
     "LIMIT_PROBE_PROMPT": (LIMIT_PROBE_PROMPT, "limit_probe_prompt", text, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", positive, True),
+    "SLOW_PASS_WARN_S": (GATE_TIMEOUT_S, "slow_pass_warn_s", positive, True),  # a passed driver-run command slower than this is a retro warning
     "HEARTBEAT_S": (HEARTBEAT_S, "heartbeat_s", positive, True),
     "PROVIDERS": (PROVIDERS, "providers", providers, True),
     "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", provider_fallback, False),

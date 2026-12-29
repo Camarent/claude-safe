@@ -345,7 +345,7 @@ def _script_step(c, d, workers) -> dict:
 
     def attempt() -> dict:
         slow_suite.rollback(c.w, rows)
-        return run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir)), step=step, stage_dir=c.w, env_extra=workers)
+        return run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir), d["prompt"]), step=step, stage_dir=c.w, env_extra=workers)
 
     def is_timeout(u) -> bool:
         return overload_wait.only_timeouts(u["result"])

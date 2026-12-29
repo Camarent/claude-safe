@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from pipeline import gitx
-from pipeline.configuration import ORCH_LOG, RETRO_DIR, SLOW_SUITE_FILE, SLOW_SUITE_KIND, WORK_DIR
+from pipeline.configuration import ORCH_LOG, RETRO_DIR, SLOW_PASS_KIND, SLOW_SUITE_FILE, SLOW_SUITE_KIND, WORK_DIR
 from pipeline.util import read_jsonl, work_path
 
 from retro.feature_retro import read
@@ -56,14 +56,14 @@ def _is_trigger(e):
 def _slow_row_ok(r):
     """A slow-suite row from slow_suite.record: kind, project, step, and numeric seconds and limit."""
     nums = all(isinstance(r.get(k), (int, float)) and not isinstance(r.get(k), bool) for k in ("seconds", "limit"))
-    return r.get("kind") == SLOW_SUITE_KIND and nums and isinstance(r.get("project"), str) and isinstance(r.get("step"), str)
+    return r.get("kind") in (SLOW_SUITE_KIND, SLOW_PASS_KIND) and nums and isinstance(r.get("project"), str) and isinstance(r.get("step"), str)
 
 
 def _slow_stub(r):
     """A slow-suite row -> an incident stub with no candidates (no patch matches a timed-out command)."""
     text = f"{r['project']} {r['step']} {r['seconds']}s over limit {r['limit']}s"
     return {
-        "trigger": SLOW_SUITE_KIND,
+        "trigger": r["kind"],
         "project": r["project"],
         "step": r["step"],
         "seconds": r["seconds"],
@@ -128,6 +128,12 @@ def render(stubs, stage):
         f'INCIDENTS: {len(stubs)} suspected; read each, then label with `retro/incidents.py keep --stage {stage} --id <id> --label reviewer-miss|not-a-miss|unclear --cause ".."`'
     ]
     for s in stubs:
+        if s["trigger"] == SLOW_PASS_KIND:
+            out.append(
+                f"  {s['id']}: warning, {SLOW_PASS_KIND} {s['project']} {s['step']} passed in {s['seconds']}s, "
+                f"over the {s['limit']}s slow limit (tool_settings.slow_pass_warn_s): split or speed up the command"
+            )
+            continue
         if s["trigger"] == SLOW_SUITE_KIND:
             out.append(
                 f"  {s['id']}: {SLOW_SUITE_KIND} {s['project']} {s['step']} {s['seconds']}s over limit {s['limit']}s: raise tool_settings.script_timeout_s or skip with --note"

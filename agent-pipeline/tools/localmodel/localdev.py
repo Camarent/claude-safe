@@ -40,6 +40,7 @@ from pathlib import Path
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]
 from pipeline import gitx
 from pipeline.configuration import (
+    ENV_DRIVER_RUN,
     FAIL,
     GIT_SAFE_ENV,
     LOCAL_AGENT_TIMEOUT_S,
@@ -116,6 +117,7 @@ def _run_agent(prompt, cwd, tools, allowed, max_turns, timeout, system, add_dirs
         DISABLE_TELEMETRY="1",
     )
     env.pop("ANTHROPIC_API_KEY", None)
+    env.pop(ENV_DRIVER_RUN, None)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.update(GIT_SAFE_ENV)
     cmd = [

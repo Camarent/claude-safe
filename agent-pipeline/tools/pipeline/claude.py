@@ -52,6 +52,7 @@ from .configuration import (
     ENV_ARTIFACT,
     ENV_CLAUDE_FLAGS,
     ENV_DENIAL_SESSION,
+    ENV_DRIVER_RUN,
     ENV_PROJECT_ROOT,
     ENV_TIMEOUT,
     GIT_SAFE_ENV,
@@ -199,6 +200,7 @@ def session_env(args, env_extra) -> dict[str, str]:
     if any(a in args for a in ARTIFACT_AGENTS):
         env[ENV_ARTIFACT] = ARTIFACT_ON
     env.update(env_extra or {})
+    env.pop(ENV_DRIVER_RUN, None)  # the agent's own tool kills a command: its runs keep the agent cap
     return env
 
 

@@ -1,9 +1,18 @@
 """Slow-suite incident: an acceptance command that hit its time limit is BLOCKED `timed out, not verified`, never FAIL and never a green or red state of the stage.
+A command that passed after more than tool_settings.slow_pass_warn_s (default GATE_TIMEOUT_S) gets a row too (`note_pass`), so the retro warns about it.
 `record` keeps one row per such command in .work/<stage>/retro/slow-suite.jsonl, so the retro sees which limit was hit; the lead raises tool_settings.script_timeout_s if the limit is too low."""
 
 import os
 
-from .configuration import RETRO_DIR, SLOW_SUITE_FILE, SLOW_SUITE_KIND
+from .configuration import (
+    ENV_SLOW_LOG,
+    ENV_SLOW_STEP,
+    RETRO_DIR,
+    SLOW_PASS_KIND,
+    SLOW_SUITE_FILE,
+    SLOW_SUITE_KIND,
+    tool_setting,
+)
 from .util import append_jsonl, read_jsonl
 
 REASON = "timed out, not verified"  # verdict head of an acceptance step that hit its time limit
@@ -23,6 +32,25 @@ def record(stage_dir, project, step, seconds, limit) -> None:
     """Append one row {kind, project, step, seconds, limit} to STAGE_DIR/retro/slow-suite.jsonl (folder created). SECONDS is the measured run time, LIMIT the limit it hit."""
     row = {"kind": SLOW_SUITE_KIND, "project": project, "step": step, "seconds": round(seconds, 1), "limit": limit}
     append_jsonl(_log(stage_dir), row)
+
+
+def note_pass(path, project, step, seconds) -> None:
+    """Add a SLOW_PASS_KIND row to the log at PATH when a command that PASSED took more than
+    the SLOW_PASS_WARN_S tool setting (default GATE_TIMEOUT_S: an agent could not have run it)."""
+    limit = float(tool_setting("SLOW_PASS_WARN_S"))
+    if seconds > limit:
+        append_jsonl(path, {"kind": SLOW_PASS_KIND, "project": project, "step": step, "seconds": round(seconds, 1), "limit": limit})
+
+
+def note_step_pass(cwd, seconds) -> None:
+    """note_pass for a command run in CWD under a driver script step (ENV_SLOW_LOG names the log); nothing outside one."""
+    if path := os.environ.get(ENV_SLOW_LOG):
+        note_pass(path, os.path.basename(os.path.abspath(cwd)), os.environ.get(ENV_SLOW_STEP, ""), seconds)
+
+
+def log_path(stage_dir) -> str:
+    """-> the slow-suite log of STAGE_DIR."""
+    return _log(stage_dir)
 
 
 def _log(stage_dir) -> str:

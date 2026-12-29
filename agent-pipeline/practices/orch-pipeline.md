@@ -136,6 +136,8 @@ Only the full skill text saves tokens; a compact paragraph did not. ON for all a
 - `pr_checks_timeout` (seconds, default 1800): how long the PR merge step waits for pending checks before BLOCKED.
 - `limit_recheck_s` (tool setting, seconds, default 900; env `CS_LIMIT_RECHECK_S`): a usage-limit wait runs in slices of this length, and the session re-reads the clock after each slice.
 - `script_timeout_s` (tool setting, seconds, default 1800; env `CS_SCRIPT_TIMEOUT_S`): kill limit for one no-model script step; env `ORCH_SCRIPT_TIMEOUT` still wins.
+- Driver runs (`wave.py`): test and gate commands are not held to the 540 s agent cap, only to `script_timeout_s` per command (a gate step holds 8 of them); commands agents run keep 540 s.
+- `slow_pass_warn_s` (tool setting, seconds, default 540; env `CS_SLOW_PASS_WARN_S`): a command that passed in a driver run but took longer gets a `slow-pass` row the retro warns about.
 - `max_parallel_tasks` (pipeline.json, default 6): the slot count of the slot loop (`run_slots`): how many dispatches run at once; a finished step frees its slot. A task starts only when its depends are merged and its Predicted paths are free.
 - `acceptance_timing_flag` (pipeline.json, default none): a flag appended to the project test command in the acceptance lines; timing output goes to the stage reports folder.
 - `pipeline_install_check` (pipeline.json, default none): a command run after each phase merge; failure blocks the stage.

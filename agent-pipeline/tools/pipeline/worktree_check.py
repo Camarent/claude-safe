@@ -11,10 +11,13 @@ import os
 import signal
 import subprocess
 import sys
+import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
+from pipeline import slow_suite
 from pipeline.configuration import (
     DONE,
+    ENV_SLOW_LOG,
     FAIL,
     GATE_REUSE_KEY,
     GATE_TIMEOUT_S,
@@ -26,16 +29,19 @@ from pipeline.configuration import (
     project,
 )
 from pipeline.gate_record import needs_shell, passed_gates, record, shell_argv, skip_note, tree_hash
+from pipeline.util import command_timeout
 
 
 def run_check(cmd: str, worktree: str) -> tuple[bool, str]:
     """-> (passed, output tail) of `cmd` run in `worktree` as `sh -c`, the argv the gate record is keyed on (shell_argv).
-    A command that cannot start or runs past GATE_TIMEOUT_S is a red result; on timeout the whole process group
+    A command that cannot start or runs past command_timeout(GATE_TIMEOUT_S) is a red result; on timeout the whole process group
     is killed, so no part of the chain outlives the check."""
+    limit, started = command_timeout(GATE_TIMEOUT_S), time.monotonic()
     try:
         proc = subprocess.Popen(
             shell_argv(cmd),
             cwd=worktree,
+            env={**os.environ, ENV_SLOW_LOG: ""},  # this check writes its own row
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -44,11 +50,13 @@ def run_check(cmd: str, worktree: str) -> tuple[bool, str]:
     except OSError as err:
         return False, f"job check `{cmd}` could not start in {worktree}: {err}"
     try:
-        out, _ = proc.communicate(timeout=GATE_TIMEOUT_S)
+        out, _ = proc.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
         proc.communicate()
-        return False, f"job check `{cmd}` ran past {GATE_TIMEOUT_S} s and was stopped"
+        return False, f"job check `{cmd}` ran past {limit} s and was stopped"
+    if proc.returncode == 0:
+        slow_suite.note_step_pass(worktree, time.monotonic() - started)
     lines = out.splitlines()
     tail = "\n".join(lines[-JOB_CHECK_TAIL_LINES:])
     return proc.returncode == 0, tail

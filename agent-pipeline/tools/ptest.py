@@ -32,6 +32,7 @@ from pipeline.cmd_trap import CALL_PREVIEW, logged_calls, trapped_path, write_tr
 from pipeline.configuration import (
     DB_FIXTURE_NOTICE_KEY,
     DEFAULT_WORKSPACE,
+    DRIVER_STEP_ENV,
     ENV_IN_PTEST,
     HOME_GUARD_IGNORE_KEY,
     HOME_GUARD_PATHS_KEY,
@@ -89,6 +90,8 @@ def run_file(tests_dir, name, cov_dir=None):
         cmd += [UNIT_RUNNER, tools_dir, "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
         env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch, ENV_IN_PTEST: "1"}
+        for key in DRIVER_STEP_ENV:
+            env.pop(key, None)
         # claude and gh are trapped: a real call from the file is logged, and the file fails (see pipeline/cmd_trap.py)
         trap_dir = os.path.join(scratch, "trap")
         os.mkdir(trap_dir)

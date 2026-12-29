@@ -78,6 +78,7 @@ from pipeline.empty_tests import empty_test_findings
 from pipeline.plan_check_task import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.plan_testcmd import bare_part
+from pipeline.util import command_timeout
 
 TIMEOUT_S = GATE_TIMEOUT_S
 SCAN_NOTE_PREFIXES = ("secret scan error:", "gitleaks exit ")  # gate_secrets.scan_diff reports its own failures as lines of these forms: notes, never findings
@@ -171,7 +172,7 @@ def _run_lead(cwd, cmds, runner):
             continue
         for c in and_parts(line):
             try:
-                p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S)
+                p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=command_timeout(TIMEOUT_S))
             except (OSError, ValueError, subprocess.TimeoutExpired) as e:
                 notes.append(f"FAIL lead-verified `{c}` could not run: {e}")
                 break
@@ -284,7 +285,7 @@ def _run_line(cwd, c, runner, slots):
     n, heavy_n = slots
     try:
         with gate_slots.held(n, heavy_n=heavy_n):
-            p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S)
+            p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=command_timeout(TIMEOUT_S))
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         return BLOCKED, f"`{c}` could not run: {e}"
     return red_verdict(cwd, c, p) if p.returncode != 0 else None

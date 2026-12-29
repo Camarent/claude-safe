@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from pipeline.configuration import (
+    ENV_DRIVER_RUN,
     ENV_SCRIPT_TIMEOUT,
     EST_ASCII_CHARS_PER_TOKEN,
     EV_DISPATCH,
@@ -25,6 +26,7 @@ from pipeline.configuration import (
     ORCH_LOG,
     QRUN_PREFIX,
     TASKS_FILE,
+    TOOL_ENV_PREFIX,
     WORK_DIR,
     tool_setting,
 )
@@ -262,6 +264,17 @@ def script_timeout(default=None) -> float:
     except ValueError:
         return default
     return v if math.isfinite(v) and v > 0 else default
+
+
+def command_timeout(cap: float) -> float:
+    """Seconds one test or gate command may run: the script ceiling in a driver run (ENV_DRIVER_RUN), else CAP (below the agent tool timeout)."""
+    return script_timeout() if os.environ.get(ENV_DRIVER_RUN) else cap
+
+
+def limit_env() -> dict[str, str]:
+    """-> the per-project limits of the cwd's workspace as tool-setting env, for a command that runs in a folder with no pipeline.json
+    (a job or base worktree): the script ceiling and the slow-pass warning threshold."""
+    return {TOOL_ENV_PREFIX + name: str(tool_setting(name)) for name in ("SCRIPT_TIMEOUT_S", "SLOW_PASS_WARN_S")}
 
 
 def run_capture(args, cwd=None, timeout=None, env=None, swallow=False, **kw) -> subprocess.CompletedProcess[str] | None:
