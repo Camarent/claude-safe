@@ -4,6 +4,7 @@ tasks, or discarded; every discard moves the root plan away and leaves no record
 import dataclasses
 import itertools
 import os
+import subprocess
 import sys
 import types
 import unittest
@@ -38,7 +39,6 @@ class FakeSeams:
         self.changed_files = list(changed)
         self.check_errors = list(check_errors)
         self.replan_error = replan_error
-        self.planner: int | None = None  # pid the plan run lock names
         self.alive_answers: Iterator[bool] = iter([])  # answers of alive(), then False
         self.ticks: Iterator[float] = iter([0.0])  # clock() values
         self.killed: list[int] = []
@@ -53,7 +53,6 @@ class FakeSeams:
 
     def seams(self):
         return early_plan_recheck.Seams(
-            planner_pid=lambda: self.planner,
             alive=lambda pid: next(self.alive_answers, False),
             kill_group=self.killed.append,
             changed=lambda commit: None if commit == "unknown" else self.changed_files,
@@ -119,7 +118,6 @@ class LivePlannerTest(_RecheckCase):
     def test_live_planner_that_finishes_in_time_plan_is_used(self):
         self._record(EARLY_PLAN_PLANNING)
         fake = FakeSeams(self.folder)
-        fake.planner = PLANNER
         fake.alive_answers = iter([True, True])
         fake.ticks = iter([0.0, 0.0, 1.0])
         # the planner writes its planned status while the recheck waits
@@ -138,7 +136,6 @@ class LivePlannerTest(_RecheckCase):
     def test_live_planner_past_the_session_limit_is_killed_and_discarded(self):
         self._record(EARLY_PLAN_PLANNING)
         fake = FakeSeams(self.folder)
-        fake.planner = PLANNER
         fake.alive_answers = itertools.repeat(True)
         fake.ticks = iter([0.0, 0.0, 500.0])
         self._run(fake)
@@ -266,12 +263,31 @@ class RealSeamsTest(unittest.TestCase):
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", f"edit {rel}")
 
-    def test_lock_file_names_the_live_planner_pid(self):
-        lock = plan_run_lock.lock_path(self.repo)
+    def test_foreign_live_plan_lock_does_not_hold_a_dead_planner_record(self):
+        dead = subprocess.Popen(["true"])  # the recorded planner: a child that already exited
+        dead.wait()
+        early_plan_state.write_record(
+            self.folder,
+            early_plan_state.EarlyPlanState(
+                planned_from=self.planned_from, digest=early_plan_state.row_digest(ROW), status=EARLY_PLAN_PLANNING, planner_pid=dead.pid
+            ),
+        )
+        lock = plan_run_lock.lock_path(self.repo)  # another live plan run holds the repo lock: the test process itself
         os.makedirs(os.path.dirname(lock), exist_ok=True)
         with open(lock, "w", encoding="utf-8") as fh:
-            fh.write(f"{PLANNER}\n")
-        self.assertEqual(early_plan_recheck.real_seams(self.a).planner_pid(), PLANNER)
+            fh.write(f"{os.getpid()}\n")
+        killed: list[int] = []
+        seams = dataclasses.replace(
+            early_plan_recheck.real_seams(self.a),
+            kill_group=killed.append,
+            check=lambda _folder: [],
+            timeout=lambda: 0.0,
+            sleep=lambda _seconds: None,
+        )
+        early_plan_recheck.recheck(ROW, self.folder, seams)
+        self.assertEqual(killed, [])
+        self.assertFalse(early_plan_state.holds_record(self.folder))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, TASKS_FILE)))
 
     def test_real_diff_replans_only_the_task_whose_file_changed(self):
         calls = []

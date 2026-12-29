@@ -29,7 +29,7 @@ from .ctx import Ctx
 from .run import Run
 from .util import TOOLS, swallowed
 
-Spawner = Callable[[list[str]], object]  # starts one child from its argv and returns at once; raises OSError when the start fails
+Spawner = Callable[[list[str]], int]  # starts one child from its argv, returns its pid at once; raises OSError when the start fails
 EARLY_START = {"agent": ARCHITECT, "model": MODEL_SONNET}  # the one architect session an early plan costs: the admission gate counts it
 
 
@@ -38,9 +38,10 @@ def hook(spawn: Spawner) -> Callable[[Run, Ctx], None]:
     return partial(on_closing, spawn=spawn)
 
 
-def spawn_planner(argv: list[str]) -> None:
-    """Start one early planner child in its own process group; nothing waits for it. An OSError from the start goes to on_closing."""
-    subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True)
+def spawn_planner(argv: list[str]) -> int:
+    """Start one early planner child in its own session (its pid is its process group); -> the pid. Nothing waits for it.
+    An OSError from the start goes to on_closing."""
+    return subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True).pid
 
 
 def _current_and_next(a: Run, phases: list[dict]) -> tuple[dict, dict] | None:
@@ -66,12 +67,11 @@ def _stage_head(a: Run, cfg: dict) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def _write(folder: str, commit: str, row: dict, status: str) -> None:
-    """Write the early plan record of the phase folder FOLDER: planned from COMMIT, the digest of ROW, STATUS. The planner pid stays 0:
-    the child writes its own record when it ends."""
+def _write(folder: str, commit: str, row: dict, status: str, pid: int) -> None:
+    """Write the early plan record of the phase folder FOLDER: planned from COMMIT, the digest of ROW, STATUS, the planner PID (0: none)."""
     early_plan_state.write_record(
         folder,
-        early_plan_state.EarlyPlanState(planned_from=commit, digest=early_plan_state.row_digest(row), status=status, planner_pid=0),
+        early_plan_state.EarlyPlanState(planned_from=commit, digest=early_plan_state.row_digest(row), status=status, planner_pid=pid),
     )
 
 
@@ -94,14 +94,17 @@ def _argv(a: Run, nxt: dict, commit: str) -> list[str]:
 
 
 def _start(a: Run, spawn: Spawner, folder: str, nxt: dict, commit: str) -> None:
-    """Write the planning record of NXT, then spawn its planner child. A spawn error writes failed and is logged; the run goes on."""
+    """Write the planning record of NXT, spawn its planner child, then store the child pid in that record. A spawn error writes failed
+    and is logged; the run goes on."""
     os.makedirs(folder, exist_ok=True)
-    _write(folder, commit, nxt, EARLY_PLAN_PLANNING)
+    _write(folder, commit, nxt, EARLY_PLAN_PLANNING, 0)
     try:
-        spawn(_argv(a, nxt, commit))
+        pid = spawn(_argv(a, nxt, commit))
     except OSError as ex:
         swallowed("early_plan_trigger.spawn", ex)
-        _write(folder, commit, nxt, EARLY_PLAN_FAILED)
+        _write(folder, commit, nxt, EARLY_PLAN_FAILED, 0)
+        return
+    _write(folder, commit, nxt, EARLY_PLAN_PLANNING, pid)
 
 
 def _target(a: Run, phases: list[dict]) -> tuple[dict, str] | None:

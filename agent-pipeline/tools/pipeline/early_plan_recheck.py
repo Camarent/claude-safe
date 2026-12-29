@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from . import claude, early_plan_state, gitx, plan_check, plan_check_stage, plan_run_lock, scratch
+from . import claude, early_plan_state, gitx, plan_check, plan_check_stage, scratch
 from . import plan_files as pf
 from . import session as session_mod
 from .configuration import (
@@ -32,7 +32,6 @@ from .util import swallowed
 class Seams:
     """The outside world of one recheck. Real ones come from real_seams; tests pass fakes."""
 
-    planner_pid: Callable[[], int | None]  # the pid the plan run lock names, None when no lock is held
     alive: Callable[[int], bool]  # True while the pid runs
     kill_group: Callable[[int], None]  # kill the process group of the pid (the planner leads its own)
     changed: Callable[[str], list[str] | None]  # files changed from the commit to the stage branch head; None when the commit is unknown
@@ -49,18 +48,17 @@ def recheck(phase: dict, folder: str, seams: Seams) -> None:
     if record is None:
         return
     if record.status == EARLY_PLAN_PLANNING:
-        record = _await_planner(folder, seams)
+        record = _await_planner(folder, record.planner_pid, seams)
     if record is None or record.status != EARLY_PLAN_PLANNED or record.digest != early_plan_state.row_digest(phase):
         discard(folder)  # the Plan.md row changed, the plan failed or never finished, or the record is unreadable
         return
     _keep_or_replan(folder, record, seams)
 
 
-def _await_planner(folder: str, seams: Seams) -> early_plan_state.EarlyPlanState | None:
-    """Wait for the live planner the plan run lock names, up to the session limit; -> the record it left, None when no planner lives or the
-    wait ran out (the planner group is then killed)."""
-    pid = seams.planner_pid()
-    if pid is None or not seams.alive(pid):
+def _await_planner(folder: str, pid: int, seams: Seams) -> early_plan_state.EarlyPlanState | None:
+    """Wait for the planner PID the planning record names (0: none was started), up to the session limit; -> the record it left, None when
+    that planner is not alive or the wait ran out (the planner group is then killed)."""
+    if not pid or not seams.alive(pid):
         return None  # no live planner: the planning record is a failed plan (the driver restarted mid-plan)
     deadline = seams.clock() + seams.timeout()
     while seams.alive(pid):
@@ -126,23 +124,12 @@ def real_seams(a) -> Seams:
     repo = repo_dir(a.dir, cfg)
     branch = work_branch(cfg, a.feature)
     return Seams(
-        planner_pid=lambda: _lock_pid(repo),
         alive=scratch.pid_alive,
         kill_group=_kill_group,
         changed=lambda commit: _changed_since(repo, branch, commit),
         check=lambda folder: plan_check.errors_of(plan_check_stage.check_stage(folder)[1]),
         replan=lambda folder, ids, files: _replan(a, folder, ids, files),
     )
-
-
-def _lock_pid(repo: str) -> int | None:
-    """-> the pid on the first line of the plan run lock of REPO; None when there is no lock file or no pid."""
-    try:
-        with open(plan_run_lock.lock_path(repo), encoding="utf-8") as fh:
-            first = fh.readline().strip()
-    except FileNotFoundError:
-        return None
-    return int(first) if first.isdigit() else None
 
 
 def _kill_group(pid: int) -> None:

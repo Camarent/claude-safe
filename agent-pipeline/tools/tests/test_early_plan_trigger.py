@@ -42,6 +42,7 @@ from pipeline.run import Run
 from pipeline.util import read_jsonl
 
 TASK_1 = "task-1"
+CHILD_PID = 4343  # the pid a fake spawner reports for its planner child
 FIRST_FILE = "f.txt"
 LATER_FILE = "g.txt"
 
@@ -438,8 +439,9 @@ class EarlyPlanTrigger(unittest.TestCase):
         a = Run(dir=self.ws, stage=STAGE, feature=FEATURE_NAME, max_dispatches=dispatches, max_sessions=100, max_budget_usd=budget)
         c = cast("Ctx", types.SimpleNamespace(disp=disp, sessions=0, cost=cost, limit=0))  # test double: on_closing reads only disp/sessions/cost/limit
 
-        def fake_spawn(argv: list[str]) -> None:
+        def fake_spawn(argv: list[str]) -> int:
             self.spawned.append(argv)
+            return CHILD_PID
 
         early_plan_trigger.on_closing(a, c, spawn=spawn or fake_spawn)
         return c
@@ -454,7 +456,7 @@ class EarlyPlanTrigger(unittest.TestCase):
         self.assertIn(early_plan_trigger.EARLY_PLAN_SUBCOMMAND, argv)
         record = early_plan_state.read_record(self.folder)
         assert record is not None  # mypy narrowing: read_record -> None only when no record was written
-        self.assertEqual((record.status, record.planned_from), (EARLY_PLAN_PLANNING, self.head))
+        self.assertEqual((record.status, record.planned_from, record.planner_pid), (EARLY_PLAN_PLANNING, self.head, CHILD_PID))
 
     def test_an_admitted_start_counts_as_one_architect_session(self):
         self.enable()
@@ -514,7 +516,7 @@ class EarlyPlanTrigger(unittest.TestCase):
     def test_a_spawn_error_records_failed_and_the_run_goes_on(self):
         self.enable()
 
-        def failing_spawn(argv: list[str]) -> None:
+        def failing_spawn(argv: list[str]) -> int:
             raise OSError("no such interpreter")
 
         with mock.patch.object(early_plan_trigger, "swallowed") as logged:
@@ -524,6 +526,14 @@ class EarlyPlanTrigger(unittest.TestCase):
         self.assertEqual(record.status, EARLY_PLAN_FAILED)
         self.assertEqual(logged.call_count, 1)
         self.assertEqual(logged.call_args.args[0], "early_plan_trigger.spawn")
+
+
+class SpawnPlanner(unittest.TestCase):
+    def test_returns_the_pid_of_the_started_child(self):
+        with mock.patch.object(early_plan_trigger.subprocess, "Popen", return_value=types.SimpleNamespace(pid=CHILD_PID)) as popen:
+            self.assertEqual(early_plan_trigger.spawn_planner(["x"]), CHILD_PID)
+        self.assertEqual(popen.call_args.args, (["x"],))
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
 
 
 class EarlyPlanSetting(unittest.TestCase):
