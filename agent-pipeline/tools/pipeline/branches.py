@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import sys
 
-from . import gitx, worktree_base, worktree_marks
+from . import gitx, overload_wait, worktree_base, worktree_marks
 from .backlog_file import BacklogError, backlog_store, fit_text
 from .configuration import (
     BACKLOG_NOTES_PATH,
@@ -81,7 +81,7 @@ def red_base_block(a) -> str:
     return _run_preflight(a, cfg, repo, folder, head)
 
 
-def _run_preflight(a, cfg, repo, folder, head):
+def _run_preflight(a, cfg, repo, folder, head, host: overload_wait.Host = overload_wait.HOST):
     """Run the gates (and `gates_merge`) on the base unless HEAD already ran green. -> the blocked text, '' when green."""
     from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
 
@@ -92,7 +92,11 @@ def _run_preflight(a, cfg, repo, folder, head):
     names = final_check.gate_names(cfg, merge=True)
     print(f"preflight: running {len(cmds)} gates on the base before planning (same commands as final-test)", file=sys.stderr, flush=True)
     env = {**os.environ, **test_env(cfg, a.dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
-    results = final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True))
+    results, _ = overload_wait.with_waits(
+        lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True)),
+        lambda rs: any(rc == TEST_TIMEOUT_EXIT for _c, rc, _secs, _text in rs),
+        host,
+    )
     bad = [r for r in results if r[1] != 0]
     if not bad:
         if head:

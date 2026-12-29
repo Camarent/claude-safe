@@ -178,6 +178,17 @@ SCRIPT_TIMEOUT_S = 1800.0  # one no-model script step (audit_run, final_check, u
 HEARTBEAT_S = 60.0  # seconds between the heartbeat lines a running no-model script step prints to stderr (driver.run_script); the start and result lines are always printed
 AGENT_TOOL_TIMEOUT_S = 600  # the agent Bash tool kills a command after this (Claude Code maximum, 600000 ms)
 GATE_TIMEOUT_S = AGENT_TOOL_TIMEOUT_S - 60  # qrun and testrun kill a gate after this: below AGENT_TOOL_TIMEOUT_S, so the agent gets the output line
+# overload_wait: a gate timeout is the host's fault above this 5-minute load per CPU (a hung test adds about one process, so it stays below)
+OVERLOAD_LOAD_PER_CPU = 1.5
+OVERLOAD_WAITS_S = (1800, 3600)  # overload_wait: the waits before each rerun of an overload timeout; after the last one the run stops
+OVERLOAD_GAVE_UP = "wave: host overloaded: still timed out after every wait; free the host, then retry"  # the line after the BLOCKED verdict
+OVERLOAD_POLL_S = 5.0  # overload_wait: a wait sleeps in slices of this many seconds, so a driver stop ends it
+# overload_wait: an output line that says a run hit its time limit (qrun, testrun, final_check, review_checks, the driver, acceptance, subprocess)
+OVERLOAD_TIMEOUT_RE = (
+    r"(?m)^\s*(?:FAIL exit 124 \(log:|qrun: timeout after \d|(?:FAIL lead-verified )?`.*` exited 124:|.*could not run: .*timed out after \d"
+    r"|.*timed out after [\d.]+s \(ORCH_SCRIPT_TIMEOUT\)|wave: script timed out after \d|.*\btimed out, not verified\b"
+    r"|Command .* timed out after [\d.]+ seconds|.*\bran past \d+ s and was stopped)"
+)
 TEST_DRAIN_S = 5  # plan_testrun: after a killed Test line, wait this long for the output pipes: a child that left the process group may hold them open
 TEST_TIMEOUT_EXIT = 124  # exit of a Test or Dry run line the step time limit killed (plan_dryrun.run_timed; the timeout(1) convention)
 MUTATION_GATE_TIMEOUT_S = 300  # qrun kills one gate run of a reviewer mutation check (ENV_GATE_KIND=mutation) after this: a mutation run is one test, not the full gate; never above GATE_TIMEOUT_S

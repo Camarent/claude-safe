@@ -22,6 +22,7 @@ from . import (
     gitx,
     metrics,
     nits_store,
+    overload_wait,
     plan_check,
     plan_check_stage,
     plan_review,
@@ -233,7 +234,7 @@ def _warn_slow_done_when(a, phase, limit: float) -> None:
             )
 
 
-def run_done_when(a, phase) -> tuple[bool, str]:
+def run_done_when(a, phase, host: overload_wait.Host = overload_wait.HOST) -> tuple[bool, str]:
     """-> (ok, tail of output). Runs the phase's done_when in the repo folder with the project's test_env. A full project check runs under the full-gate script
     limit and is marked with the full gate kind; any other done_when runs under GATE_TIMEOUT_S."""
     cfg = project(a.dir)
@@ -244,14 +245,19 @@ def run_done_when(a, phase) -> tuple[bool, str]:
     if full:
         env[ENV_GATE_KIND] = GATE_KIND_FULL
     _warn_slow_done_when(a, phase, limit)
-    try:
-        # runs a command from the plan, authored by the architect; the pipeline trusts the plan
-        r = subprocess.run(  # noqa: S602  # nosec B602 - the plan's done_when is trusted input, authored by the architect
-            phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False
-        )
-        return r.returncode == 0, (r.stdout + r.stderr)[-600:]
-    except (OSError, subprocess.SubprocessError) as e:
-        return False, str(e)
+
+    def attempt() -> tuple[bool, str]:
+        try:
+            # runs a command from the plan, authored by the architect; the pipeline trusts the plan
+            r = subprocess.run(  # noqa: S602  # nosec B602 - the plan's done_when is trusted input, authored by the architect
+                phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False
+            )
+            return r.returncode == 0, (r.stdout + r.stderr)[-600:]
+        except (OSError, subprocess.SubprocessError) as e:
+            return False, str(e)
+
+    result, _ = overload_wait.with_waits(attempt, lambda res: not res[0] and overload_wait.timed_out(res[1]), host)
+    return result
 
 
 def block(a, message) -> int:
