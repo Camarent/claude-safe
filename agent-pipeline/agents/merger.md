@@ -20,6 +20,7 @@ Procedure. One git command per Bash call:
 
 Read merger/rare-rules.md when the brief starts with CONFLICT-RESOLVE MODE.
 Superset: before `empty`, diff `git diff -z --no-renames --name-only <target>...<job>` (NUL-separated, no renames) against the target; a file the target lacks, or a `--ours` file differing from the job, is non-empty. Else squash empty after `--ours`, nothing staged = the stage holds the job: no commit, DONE with one `RESOLVED: <path>: target: superset` line, cleanup as step 7 (worktree mode: none). One `RESOLVED: <path>: both|dev|target: <why>` line per resolved file; the lead reviews them before the push.
+A job the stage already holds, not re-merged: run `wt.py mark-merged` (`--stage`, `--task`), else the next script merge rebases it and fails.
 
 Never push, `git rebase`, or `--force` shared refs. No blind `git add -A`: the squash already staged the content.
 

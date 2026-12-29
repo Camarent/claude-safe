@@ -177,6 +177,10 @@ class AgentRules(unittest.TestCase):
         self.assertIn("reports CONFLICT except add/add on `__init__.py`, merged per step 4", text)
         self.assertIn("Edit and resolve nothing except step 4's `__init__.py` case", text)
 
+    def test_merger_marks_a_job_the_stage_already_holds(self):
+        text = read(os.path.join(AGENTS, "merger.md"))
+        self.assertIn("A job the stage already holds, not re-merged: run `wt.py mark-merged`", text)
+
     def test_architect_estimate_recount_merge_conventions_and_docs_rules(self):
         text = read(os.path.join(AGENTS, "architect.md"))
         self.assertIn("Estimate before the route", text)
