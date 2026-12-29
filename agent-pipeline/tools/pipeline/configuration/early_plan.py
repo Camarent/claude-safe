@@ -11,3 +11,5 @@ EARLY_PLAN_ROW_FIELDS = ("goal", "done_when", "depends", "paths")
 EARLY_PLAN_RECORD_KEYS = ("planned_from", "digest", "status", "planner_pid")  # the keys of one record object, in file order
 EARLY_PLAN_TREE_TMP_PREFIX = "early-plan-tree-"  # early_plan_tree.py: prefix of the temp dir one code tree lives in (removed on exit)
 EARLY_PLAN_TREE_DIR = "tree"  # early_plan_tree.py: the folder name of the tree when the repo is the workspace itself
+EARLY_PLAN_EVENT = "early-plan"  # early_plan_child.py: the metrics event name of one early plan child run
+EARLY_PLAN_SUBCOMMAND = "plan-early"  # early_plan_child.py: the wave subcommand that runs the early plan child

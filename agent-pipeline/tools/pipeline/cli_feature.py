@@ -17,6 +17,7 @@ from . import (
     claude,
     cli_wave,
     driver_reexec,
+    early_plan_child,
     early_plan_state,
     entry,
     feature_install,
@@ -491,6 +492,7 @@ def add_feature_command(sub) -> None:
     p.add_argument("--dir", default=default_dir())
     entry.add_run_flags(p)
     p.set_defaults(fn=cmd_feature_alias)
+    early_plan_child.add_plan_early_command(sub, plan_phase)
     run = sub.choices.get("run")  # the NAME form of run goes to the feature entry (cli_wave cannot import this module)
     if run is not None:
         run.set_defaults(on_name=cmd_feature)
