@@ -4,7 +4,7 @@ FINDING_SKIP_PATTERN = r"^\W*(?:VERDICT\s*:|REPORT\s+a\d+|wrong\W*\d+)"  # lines
 # status block: one fenced JSON object in a report (report_marks.py reads it, verdicts.status_block parses it)
 STATUS_FENCE = "json status"  # info string of the fence: a line ```json status opens it, a line ``` closes it
 EVENT_MARKS_KEY = "marks"  # report event field: the marks of the report (report_marks.record_marks)
-STATUS_BLOCK_ASK = (  # the text the briefs and agent files ask for (task-6 wires it in)
+STATUS_BLOCK_ASK = (  # the closing instruction that briefs and agent files give a report writer for its status block
     "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict "
     "(the same word as the VERDICT line) and the keys of the marks you found, then a line ```; "
     "the VERDICT line stays the first line. "
