@@ -85,6 +85,9 @@ BACKLOG_SHELL_RUNNERS = (
 BACKLOG_SCRIPT = "backlog.py"  # the tool file of cs-backlog
 BACKLOG_LOOP_SCRIPT = "backlog_loop.py"  # the tool file of the unattended backlog.md loop
 BACKLOG_WRAPPER = next((n for n in cs_names() if n.endswith("backlog")), "cs-backlog")  # the wrapper name of backlog.py, resolved like SERVE_WRAPPER
+BACKLOG_LOOP_WRAPPER = next(
+    (n for n in cs_names() if n.endswith("backlog-loop")), "cs-backlog-loop"
+)  # the wrapper name of backlog_loop.py, resolved like BACKLOG_WRAPPER
 BACKLOG_PLAN_SCRIPT = "plan.py"  # the tool file of cs-plan
 BACKLOG_PLAN_SCRIPT_DIR = "tools"  # the folder name a plan script must sit in for cmd_guard to read its call as cs-plan
 BACKLOG_PLAN_PYTHON = "python3"  # the interpreter word of a direct plan script call (`python3 -I .../tools/plan.py SUB`)

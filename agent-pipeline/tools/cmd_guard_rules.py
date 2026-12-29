@@ -16,6 +16,7 @@ from pipeline.configuration import (
     BACKLOG_GLOB_CHARS,
     BACKLOG_GLOB_READERS,
     BACKLOG_LOOP_SCRIPT,
+    BACKLOG_LOOP_WRAPPER,
     BACKLOG_PLAN_CMD_NAME,
     BACKLOG_PLAN_PYTHON,
     BACKLOG_PLAN_PYTHON_ISOLATED,
@@ -299,8 +300,8 @@ def _runs_shell(seg):
 
 
 def _backlog_words(segs):
-    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script or the loop script, unless the segment only reads them (`_words_are_data`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
-    names = (BACKLOG_WRAPPER, BACKLOG_SCRIPT, BACKLOG_LOOP_SCRIPT)
+    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script, the loop script or the loop wrapper, unless the segment only reads them (`_words_are_data`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
+    names = (BACKLOG_WRAPPER, BACKLOG_SCRIPT, BACKLOG_LOOP_SCRIPT, BACKLOG_LOOP_WRAPPER)
     piped_to_shell = any(_runs_shell(seg) for seg in segs)
     for seg in segs:
         if not piped_to_shell and _words_are_data(seg):
@@ -333,10 +334,10 @@ def _python_store_call(seg):
 
 
 def backlog_why(segs):
-    """-> deny reason for an agent's cs-backlog call (BACKLOG_WRAPPER or BACKLOG_SCRIPT) whose subcommand is not in BACKLOG_AGENT_SUBCOMMANDS, for a python3 `-c` text that names the queue store (BACKLOG_STORE_NAMES), or for any call of the unattended loop script (BACKLOG_LOOP_SCRIPT); else ''. Every such word counts wherever it stands, except in a reading command (`_backlog_words`). cmd_guard runs it for agent sessions only."""
+    """-> deny reason for an agent's cs-backlog call (BACKLOG_WRAPPER or BACKLOG_SCRIPT) whose subcommand is not in BACKLOG_AGENT_SUBCOMMANDS, for a python3 `-c` text that names the queue store (BACKLOG_STORE_NAMES), or for any call of the unattended loop (BACKLOG_LOOP_SCRIPT or BACKLOG_LOOP_WRAPPER); else ''. Every such word counts wherever it stands, except in a reading command (`_backlog_words`). cmd_guard runs it for agent sessions only."""
     allowed = ", ".join(BACKLOG_AGENT_SUBCOMMANDS)
     found = list(_backlog_words(segs))
-    if any(name == BACKLOG_LOOP_SCRIPT for name, _ in found):
+    if any(name in (BACKLOG_LOOP_SCRIPT, BACKLOG_LOOP_WRAPPER) for name, _ in found):
         return (
             "The backlog.md loop runs only from its timer, never from an agent session. Leave the loop alone and file the entry with `"
             + BACKLOG_WRAPPER

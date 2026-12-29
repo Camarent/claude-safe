@@ -14,6 +14,7 @@ from cmd_guard_rules import backlog_why
 from pipeline.configuration import (
     BACKLOG_AGENT_SUBCOMMANDS,
     BACKLOG_LOOP_SCRIPT,
+    BACKLOG_LOOP_WRAPPER,
     BACKLOG_PLAN_CMD_NAME,
     BACKLOG_PLAN_SCRIPT,
     BACKLOG_SCRIPT,
@@ -295,6 +296,16 @@ class BacklogGuardTest(unittest.TestCase):
 
     def test_c3_agent_denied_the_loop_script(self):
         for cmd in (LOOP, f"{LOOP} run", f"cd wt && {LOOP} run"):
+            self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "backlog", cmd)
+
+    def test_c3b_agent_denied_the_loop_wrapper_bare_and_by_path(self):
+        for cmd in (
+            f"{BACKLOG_LOOP_WRAPPER} run --project .",
+            f"{BACKLOG_LOOP_WRAPPER} uninstall",
+            f"/usr/local/bin/{BACKLOG_LOOP_WRAPPER} run --project .",
+            f"cd wt && {BACKLOG_LOOP_WRAPPER} uninstall",
+        ):
+            self.assertIn("runs only from its timer", backlog_why([cmd]), cmd)
             self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "backlog", cmd)
 
     def test_c4_lead_not_denied_by_the_backlog_rule(self):
