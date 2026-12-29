@@ -90,6 +90,8 @@ BACKLOG_PLAN_SCRIPT_DIR = "tools"  # the folder name a plan script must sit in f
 BACKLOG_PLAN_PYTHON = "python3"  # the interpreter word of a direct plan script call (`python3 -I .../tools/plan.py SUB`)
 BACKLOG_PLAN_PYTHON_ISOLATED = "-I"  # the isolated-mode flag word of a direct plan script call (`python3 -I .../tools/plan.py SUB`)
 BACKLOG_PYTHON_WORD = "python3"  # the interpreter word of a `python3 -c TEXT` call that the queue store names are read in (cmd_guard_rules._python_store_call)
+BACKLOG_PYTHON_TEXT_FLAG = "-c"  # interpreter flag: run the next word as python text (cmd_guard_rules._python_store_call)
+BACKLOG_PYTHON_MODULE_FLAG = "-m"  # interpreter flag: run a module, named by the next word or attached (cmd_guard_rules._python_store_call)
 BACKLOG_STORE_NAMES = ("backlog_store", "BacklogStore")  # the queue store factory and class: an agent's python -c text may not name them
 BACKLOG_PLAN_TEXT_SUBS = (
     "stage-init",

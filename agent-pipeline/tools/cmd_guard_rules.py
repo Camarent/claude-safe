@@ -22,6 +22,8 @@ from pipeline.configuration import (
     BACKLOG_PLAN_SCRIPT,
     BACKLOG_PLAN_SCRIPT_DIR,
     BACKLOG_PLAN_TEXT_SUBS,
+    BACKLOG_PYTHON_MODULE_FLAG,
+    BACKLOG_PYTHON_TEXT_FLAG,
     BACKLOG_PYTHON_WORD,
     BACKLOG_READERS,
     BACKLOG_RUN_OPTS,
@@ -320,10 +322,11 @@ def _python_store_call(seg):
         return False
     if not words or os.path.basename(words[0]) != BACKLOG_PYTHON_WORD:
         return False
-    text_call = "-c" in words and any(name in w for w in words for name in BACKLOG_STORE_NAMES)
+    text_call = BACKLOG_PYTHON_TEXT_FLAG in words and any(name in w for w in words for name in BACKLOG_STORE_NAMES)
     module = os.path.splitext(BACKLOG_SCRIPT)[0]  # `python3 -m backlog`: the store module by its file stem
     module_call = any(
-        (w == "-m" and words[i + 1 : i + 2] == [module]) or w == "-m" + module  # `-m backlog` or attached `-mbacklog`
+        (w == BACKLOG_PYTHON_MODULE_FLAG and words[i + 1 : i + 2] == [module])
+        or w == BACKLOG_PYTHON_MODULE_FLAG + module  # `-m backlog` or attached `-mbacklog`
         for i, w in enumerate(words)
     )
     return text_call or module_call
