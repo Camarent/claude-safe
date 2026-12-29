@@ -311,13 +311,22 @@ def _backlog_words(segs):
 
 
 def _python_store_call(seg):
-    """-> True when SEG runs python3 with a `-c` text (wrappers removed) that names a BACKLOG_STORE_NAMES name: the text reaches the queue store
-    without a cs-backlog word, so it is judged as one. Unbalanced quotes give False."""
+    """-> True when SEG runs python3 (wrappers removed) against the queue store without a cs-backlog word:
+    a `-c` text that names a BACKLOG_STORE_NAMES name, or a `-m` run of the BACKLOG_SCRIPT module.
+    Such a call is judged as one. Unbalanced quotes give False."""
     try:
         words = _unwrap_wrappers(shlex.split(seg))
     except ValueError:
         return False
-    return bool(words) and os.path.basename(words[0]) == BACKLOG_PYTHON_WORD and "-c" in words and any(name in w for w in words for name in BACKLOG_STORE_NAMES)
+    if not words or os.path.basename(words[0]) != BACKLOG_PYTHON_WORD:
+        return False
+    text_call = "-c" in words and any(name in w for w in words for name in BACKLOG_STORE_NAMES)
+    module = os.path.splitext(BACKLOG_SCRIPT)[0]  # `python3 -m backlog`: the store module by its file stem
+    module_call = any(
+        (w == "-m" and words[i + 1 : i + 2] == [module]) or w == "-m" + module  # `-m backlog` or attached `-mbacklog`
+        for i, w in enumerate(words)
+    )
+    return text_call or module_call
 
 
 def backlog_why(segs):
