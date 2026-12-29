@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import sys
 
-from . import gitx, worktree_base, worktree_marks
+from . import gitx, overload_wait, worktree_base, worktree_marks
 from .backlog_file import BacklogError, backlog_store, fit_text
 from .configuration import (
     BACKLOG_NOTES_PATH,
@@ -92,7 +92,11 @@ def _run_preflight(a, cfg, repo, folder, head):
     names = final_check.gate_names(cfg, merge=True)
     print(f"preflight: running {len(cmds)} gates on the base before planning (same commands as final-test)", file=sys.stderr, flush=True)
     env = {**os.environ, **test_env(cfg, a.dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
-    results = final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True))
+    results, _ = overload_wait.with_waits(
+        lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True)),
+        lambda rs: {r[1] for r in rs if r[1]} == {TEST_TIMEOUT_EXIT},
+        overload_wait.host_of(a),
+    )
     bad = [r for r in results if r[1] != 0]
     if not bad:
         if head:

@@ -22,7 +22,22 @@ def is_timeout(rc, out) -> bool:
 def record(stage_dir, project, step, seconds, limit) -> None:
     """Append one row {kind, project, step, seconds, limit} to STAGE_DIR/retro/slow-suite.jsonl (folder created). SECONDS is the measured run time, LIMIT the limit it hit."""
     row = {"kind": SLOW_SUITE_KIND, "project": project, "step": step, "seconds": round(seconds, 1), "limit": limit}
-    append_jsonl(os.path.join(stage_dir, RETRO_DIR, SLOW_SUITE_FILE), row)
+    append_jsonl(_log(stage_dir), row)
+
+
+def _log(stage_dir) -> str:
+    return os.path.join(stage_dir, RETRO_DIR, SLOW_SUITE_FILE)
+
+
+def mark(stage_dir) -> int:
+    """-> the size of the slow-suite log of STAGE_DIR (0 when there is none), for `rollback`."""
+    return os.path.getsize(_log(stage_dir)) if os.path.exists(_log(stage_dir)) else 0
+
+
+def rollback(stage_dir, size) -> None:
+    """Drop the rows added since `mark` returned SIZE."""
+    if mark(stage_dir) > size:
+        os.truncate(_log(stage_dir), size)
 
 
 def slow_rows(path) -> list[dict]:

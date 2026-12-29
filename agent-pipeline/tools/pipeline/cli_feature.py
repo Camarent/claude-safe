@@ -22,6 +22,7 @@ from . import (
     gitx,
     metrics,
     nits_store,
+    overload_wait,
     plan_check,
     plan_check_stage,
     plan_review,
@@ -60,6 +61,7 @@ from .configuration import (
     RETRO_DIR,
     SLOW_SUITE_FILE,
     TASKS_FILE,
+    TEST_TIMEOUT_EXIT,
     project,
     repo_dir,
     test_env,
@@ -244,14 +246,21 @@ def run_done_when(a, phase) -> tuple[bool, str]:
     if full:
         env[ENV_GATE_KIND] = GATE_KIND_FULL
     _warn_slow_done_when(a, phase, limit)
-    try:
-        # runs a command from the plan, authored by the architect; the pipeline trusts the plan
-        r = subprocess.run(  # noqa: S602  # nosec B602 - the plan's done_when is trusted input, authored by the architect
-            phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False
-        )
-        return r.returncode == 0, (r.stdout + r.stderr)[-600:]
-    except (OSError, subprocess.SubprocessError) as e:
-        return False, str(e)
+
+    def attempt() -> tuple[int, str]:
+        try:
+            # runs a command from the plan, authored by the architect; the pipeline trusts the plan
+            r = subprocess.run(  # noqa: S602  # nosec B602 - the plan's done_when is trusted input, authored by the architect
+                phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False
+            )
+            return r.returncode, (r.stdout + r.stderr)[-600:]
+        except subprocess.TimeoutExpired as e:
+            return TEST_TIMEOUT_EXIT, str(e)
+        except (OSError, subprocess.SubprocessError) as e:
+            return 1, str(e)
+
+    (rc, tail), _ = overload_wait.with_waits(attempt, lambda res: res[0] == TEST_TIMEOUT_EXIT, overload_wait.host_of(a))
+    return rc == 0, tail
 
 
 def block(a, message) -> int:

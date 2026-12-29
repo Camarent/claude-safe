@@ -14,6 +14,7 @@ from .util import write_text
 
 LIVE: list[subprocess.Popen] = []  # Popen objects (sessions and script steps) this process started and has not yet reaped
 STOPPING = False  # set by kill_on_signal: no new session starts once the driver is told to stop
+STOP_LATCHED = False  # set with STOPPING but kept when the guard exits: a waiting pool thread still sees the stop during pool shutdown
 STOP_SIGNAL = ""  # "SIGTERM (15)": name and number of the stop signal, set by kill_on_signal, "" when no stop came
 
 
@@ -79,11 +80,13 @@ def kill_on_signal() -> Iterator[None]:
 
     def stop(signum, _frame) -> NoReturn:
         me.STOPPING = True
+        me.STOP_LATCHED = True
         me.STOP_SIGNAL = f"{signal.Signals(signum).name} ({int(signum)})"  # a standard handler gets no sender: the signal itself is all we know
         print(f"driver: stop signal {me.STOP_SIGNAL}, killing live sessions", file=sys.stderr)
         kill_all()
         raise SystemExit(128 + signum)
 
+    me.STOP_LATCHED = False
     old = {sig: signal.signal(sig, stop) for sig in stop_signals(os.getpid())}
     try:
         yield
