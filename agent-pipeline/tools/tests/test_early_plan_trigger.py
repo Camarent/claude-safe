@@ -562,16 +562,41 @@ class SpawnPlanner(unittest.TestCase):
 
     def test_returns_the_pid_of_the_started_child(self):
         with mock.patch.object(early_plan_trigger.subprocess, "Popen", return_value=types.SimpleNamespace(pid=CHILD_PID)) as popen:
-            self.assertEqual(early_plan_trigger.spawn_planner(["x"], self.log), CHILD_PID)
+            tracked: list[int] = []
+
+            def track(child) -> int:
+                tracked.append(child.pid)
+                return child.pid
+
+            self.assertEqual(early_plan_trigger.spawn_planner(["x"], self.log, track), CHILD_PID)
+        self.assertEqual(tracked, [CHILD_PID])
         self.assertEqual(popen.call_args.args, (["x"],))
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
 
     def test_child_output_goes_to_the_log_file_not_the_inherited_fds(self):
         with mock.patch.object(early_plan_trigger.subprocess, "Popen", return_value=types.SimpleNamespace(pid=CHILD_PID)) as popen:
-            early_plan_trigger.spawn_planner(["x"], self.log)
+            early_plan_trigger.spawn_planner(["x"], self.log, lambda child: child.pid)
         stdout, stderr = popen.call_args.kwargs["stdout"], popen.call_args.kwargs["stderr"]
         self.assertEqual((stdout.name, stderr.name), (self.log, self.log))
         self.assertTrue(os.path.isfile(self.log))
+
+
+class SharedPlannerChildren(unittest.TestCase):
+    def test_every_phase_of_a_run_gets_the_same_planner_children(self):
+        root = tempfile.mkdtemp(prefix="synthetic-wiring-")
+        self.addCleanup(shutil.rmtree, root, True)
+        a = types.SimpleNamespace(dir=root, feature=FEATURE_NAME, dry_run=False)
+        picks = [(phase_row(CURRENT_DIR), None), (phase_row(NEXT_DIR), None), (None, 0)]
+        with (
+            mock.patch.object(cli_feature, "_ready_to_run", return_value=None),
+            mock.patch.object(cli_feature.pf, "ensure_finish", return_value=False),
+            mock.patch.object(cli_feature, "_single_stage", return_value=False),
+            mock.patch.object(cli_feature, "_pick_phase", side_effect=picks),
+            mock.patch.object(cli_feature, "_run_phase", return_value=None) as run_phase,
+        ):
+            self.assertEqual(cli_feature._feature(a), 0)
+        first, second = (call.args[2] for call in run_phase.call_args_list)
+        self.assertIs(first, second)
 
 
 class EarlyPlanSetting(unittest.TestCase):

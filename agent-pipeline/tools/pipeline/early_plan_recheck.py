@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from . import claude, early_plan_children, early_plan_state, gitx, plan_check, plan_check_stage, scratch
+from . import claude, early_plan_state, gitx, plan_check, plan_check_stage, scratch
 from . import plan_files as pf
 from . import session as session_mod
 from .configuration import (
@@ -33,6 +33,7 @@ class Seams:
     """The outside world of one recheck. Real ones come from real_seams; tests pass fakes."""
 
     alive: Callable[[int], bool]  # True while the pid runs
+    reap: Callable[[int], None]  # collect the pid when it is an exited child of this process, so alive reads it as gone
     kill_group: Callable[[int], None]  # kill the process group of the pid (the planner leads its own)
     changed: Callable[[str], list[str] | None]  # files changed from the commit to the stage branch head; None when the commit is unknown
     check: Callable[[str], list[str]]  # the error problems of plan_check_stage.check_stage on the folder; [] = green
@@ -60,7 +61,7 @@ def _await_planner(folder: str, pid: int, seams: Seams) -> early_plan_state.Earl
     that planner is not alive or the wait ran out (the planner group is then killed)."""
 
     def alive() -> bool:
-        early_plan_children.reap(pid)  # an exited child of this driver is a zombie until polled: reap it, or it reads as alive
+        seams.reap(pid)  # an exited child of this driver is a zombie until polled: reap it, or it reads as alive
         return seams.alive(pid)
 
     if not pid or not alive():
@@ -123,13 +124,14 @@ def discard(folder: str) -> None:
         os.remove(early_plan_state.record_path(folder))
 
 
-def real_seams(a) -> Seams:
-    """The seams of a real run: the plan run lock of the repo, the process group kill, git, check_stage and one architect session."""
+def real_seams(a, reap: Callable[[int], None]) -> Seams:
+    """The seams of a real run: the process group kill, git, check_stage and one architect session; REAP collects the planner children."""
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
     branch = work_branch(cfg, a.feature)
     return Seams(
         alive=scratch.pid_alive,
+        reap=reap,
         kill_group=_kill_group,
         changed=lambda commit: _changed_since(repo, branch, commit),
         check=lambda folder: plan_check.errors_of(plan_check_stage.check_stage(folder)[1]),

@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable
 from functools import partial
 
-from . import cli_wave, driver_reexec, early_plan_children, early_plan_state, gitx
+from . import cli_wave, driver_reexec, early_plan_state, gitx
 from . import plan_files as pf
 from .configuration import (
     ARCHITECT,
@@ -22,6 +22,7 @@ from .configuration import (
     EARLY_PLAN_SETTING,
     EARLY_PLAN_SUBCOMMAND,
     MODEL_SONNET,
+    PHASES_DIR,
     project,
     repo_dir,
     work_branch,
@@ -41,13 +42,13 @@ def hook(spawn: Spawner) -> Callable[[Run, Ctx], None]:
     return partial(on_closing, spawn=spawn)
 
 
-def spawn_planner(argv: list[str], log: str) -> int:
+def spawn_planner(argv: list[str], log: str, track: Callable[[subprocess.Popen], int]) -> int:
     """Start one early planner child in its own session (its pid is its process group); -> the pid. Nothing waits for it: the child's
-    Popen is tracked by early_plan_children, so the recheck reaps it once it exits.
+    Popen goes to TRACK, so the recheck can reap it once it exits.
     Its stdout and stderr append to the file LOG, never the driver's pipe, so a driver exit cannot break the child's writes.
     An OSError from the start (or from opening LOG) goes to on_closing."""
     with open(log, "a", encoding="utf-8") as out:
-        return early_plan_children.track(subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True))
+        return track(subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True))
 
 
 def _current_and_next(a: Run, phases: list[dict]) -> tuple[dict, dict] | None:
@@ -124,7 +125,7 @@ def _target(a: Run, phases: list[dict]) -> tuple[dict, str] | None:
     current, nxt = pair
     if pf.is_finish_dir(nxt["dir"]) or not _deps_ready(phases, current, nxt):
         return None
-    folder = os.path.join(pf.feature_dir(a), "phases", nxt["dir"])
+    folder = os.path.join(pf.feature_dir(a), PHASES_DIR, nxt["dir"])
     if os.path.exists(pf.tasks_path(folder)) or early_plan_state.holds_record(folder):
         return None
     return nxt, folder

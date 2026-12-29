@@ -42,6 +42,7 @@ class FakeSeams:
         self.alive_answers: Iterator[bool] = iter([])  # answers of alive(), then False
         self.ticks: Iterator[float] = iter([0.0])  # clock() values
         self.killed: list[int] = []
+        self.probes: list[tuple[str, int]] = []  # ("reap" | "alive", pid) in call order
         self.sessions: list[tuple[list[str], list[str]]] = []  # (ids, files) of each replan
         self.record_during_replan: early_plan_state.EarlyPlanState | None = None
         self.checked = 0
@@ -53,7 +54,8 @@ class FakeSeams:
 
     def seams(self):
         return early_plan_recheck.Seams(
-            alive=lambda pid: next(self.alive_answers, False),
+            alive=self._alive,
+            reap=lambda pid: self.probes.append(("reap", pid)),
             kill_group=self.killed.append,
             changed=lambda commit: None if commit == "unknown" else self.changed_files,
             check=self._check,
@@ -62,6 +64,10 @@ class FakeSeams:
             sleep=self._sleep,
             timeout=lambda: 100.0,
         )
+
+    def _alive(self, pid):
+        self.probes.append(("alive", pid))
+        return next(self.alive_answers, False)
 
     def _check(self, folder):
         self.checked += 1
@@ -144,9 +150,19 @@ class LivePlannerTest(_RecheckCase):
 
 
 class ExitedPlannerTest(_RecheckCase):
+    def test_every_liveness_probe_follows_a_reap_of_the_same_pid(self):
+        self._record(EARLY_PLAN_PLANNING)
+        fake = FakeSeams(self.folder)
+        fake.alive_answers = iter([True, True])
+        fake.ticks = iter([0.0, 0.0, 1.0])
+        self._run(fake)
+        self.assertEqual(fake.probes, [("reap", PLANNER), ("alive", PLANNER)] * 3)
+
     def test_planner_that_exited_without_a_record_is_not_waited_for(self):
         child = subprocess.Popen(["true"])
-        early_plan_children.track(child)
+        children = early_plan_children.PlannerChildren()
+        self.addCleanup(child.wait)
+        children.track(child)
         os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)  # the child exited and stays a zombie: nothing polled it yet
         early_plan_state.write_record(
             self.folder,
@@ -156,7 +172,7 @@ class ExitedPlannerTest(_RecheckCase):
         fake.ticks = iter([0.0, 1000.0])  # past the session limit: a wait that goes on would kill the group
         slept: list[float] = []
         fake.on_sleep = lambda: slept.append(1.0)
-        seams = dataclasses.replace(fake.seams(), alive=scratch.pid_alive)
+        seams = dataclasses.replace(fake.seams(), alive=scratch.pid_alive, reap=children.reap)
         early_plan_recheck.recheck(ROW, self.folder, seams)
         self.assertEqual(slept, [])
         self.assertEqual(fake.killed, [])
@@ -298,7 +314,7 @@ class RealSeamsTest(unittest.TestCase):
             fh.write(f"{os.getpid()}\n")
         killed: list[int] = []
         seams = dataclasses.replace(
-            early_plan_recheck.real_seams(self.a),
+            early_plan_recheck.real_seams(self.a, lambda _pid: None),
             kill_group=killed.append,
             check=lambda _folder: [],
             timeout=lambda: 0.0,
@@ -312,7 +328,7 @@ class RealSeamsTest(unittest.TestCase):
     def test_real_diff_replans_only_the_task_whose_file_changed(self):
         calls = []
         seams = dataclasses.replace(
-            early_plan_recheck.real_seams(self.a),
+            early_plan_recheck.real_seams(self.a, lambda _pid: None),
             check=lambda _folder: [],
             replan=lambda folder, ids, files: calls.append((folder, ids, files)),
         )
