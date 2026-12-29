@@ -11,7 +11,7 @@ import unittest
 from collections.abc import Callable, Iterator
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import early_plan_recheck, early_plan_state, plan_run_lock
+from pipeline import early_plan_children, early_plan_recheck, early_plan_state, plan_run_lock, scratch
 from pipeline.configuration import (
     EARLY_PLAN_FAILED,
     EARLY_PLAN_FILE,
@@ -140,6 +140,26 @@ class LivePlannerTest(_RecheckCase):
         fake.ticks = iter([0.0, 0.0, 500.0])
         self._run(fake)
         self.assertEqual(fake.killed, [PLANNER])
+        self._assert_discarded()
+
+
+class ExitedPlannerTest(_RecheckCase):
+    def test_planner_that_exited_without_a_record_is_not_waited_for(self):
+        child = subprocess.Popen(["true"])
+        early_plan_children.track(child)
+        os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)  # the child exited and stays a zombie: nothing polled it yet
+        early_plan_state.write_record(
+            self.folder,
+            early_plan_state.EarlyPlanState(planned_from="abc", digest=early_plan_state.row_digest(ROW), status=EARLY_PLAN_PLANNING, planner_pid=child.pid),
+        )
+        fake = FakeSeams(self.folder)
+        fake.ticks = iter([0.0, 1000.0])  # past the session limit: a wait that goes on would kill the group
+        slept: list[float] = []
+        fake.on_sleep = lambda: slept.append(1.0)
+        seams = dataclasses.replace(fake.seams(), alive=scratch.pid_alive)
+        early_plan_recheck.recheck(ROW, self.folder, seams)
+        self.assertEqual(slept, [])
+        self.assertEqual(fake.killed, [])
         self._assert_discarded()
 
 

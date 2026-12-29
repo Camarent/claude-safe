@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable
 from functools import partial
 
-from . import cli_wave, driver_reexec, early_plan_state, gitx
+from . import cli_wave, driver_reexec, early_plan_children, early_plan_state, gitx
 from . import plan_files as pf
 from .configuration import (
     ARCHITECT,
@@ -42,11 +42,12 @@ def hook(spawn: Spawner) -> Callable[[Run, Ctx], None]:
 
 
 def spawn_planner(argv: list[str], log: str) -> int:
-    """Start one early planner child in its own session (its pid is its process group); -> the pid. Nothing waits for it.
+    """Start one early planner child in its own session (its pid is its process group); -> the pid. Nothing waits for it: the child's
+    Popen is tracked by early_plan_children, so the recheck reaps it once it exits.
     Its stdout and stderr append to the file LOG, never the driver's pipe, so a driver exit cannot break the child's writes.
     An OSError from the start (or from opening LOG) goes to on_closing."""
     with open(log, "a", encoding="utf-8") as out:
-        return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True).pid
+        return early_plan_children.track(subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True))
 
 
 def _current_and_next(a: Run, phases: list[dict]) -> tuple[dict, dict] | None:

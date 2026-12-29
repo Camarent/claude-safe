@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from . import claude, early_plan_state, gitx, plan_check, plan_check_stage, scratch
+from . import claude, early_plan_children, early_plan_state, gitx, plan_check, plan_check_stage, scratch
 from . import plan_files as pf
 from . import session as session_mod
 from .configuration import (
@@ -58,10 +58,15 @@ def recheck(phase: dict, folder: str, seams: Seams) -> None:
 def _await_planner(folder: str, pid: int, seams: Seams) -> early_plan_state.EarlyPlanState | None:
     """Wait for the planner PID the planning record names (0: none was started), up to the session limit; -> the record it left, None when
     that planner is not alive or the wait ran out (the planner group is then killed)."""
-    if not pid or not seams.alive(pid):
+
+    def alive() -> bool:
+        early_plan_children.reap(pid)  # an exited child of this driver is a zombie until polled: reap it, or it reads as alive
+        return seams.alive(pid)
+
+    if not pid or not alive():
         return None  # no live planner: the planning record is a failed plan (the driver restarted mid-plan)
     deadline = seams.clock() + seams.timeout()
-    while seams.alive(pid):
+    while alive():
         if seams.clock() >= deadline:
             seams.kill_group(pid)
             return None
