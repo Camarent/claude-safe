@@ -4,7 +4,7 @@ from .pipeline_src import PIPELINE_SRC_DIR
 
 WORK_DIR = ".work"  # per-feature / per-stage state folder under the workspace
 WT_DIR = ".wt"  # job worktrees of the project: <dir>/.wt/<stage>/<task>
-JOB_WT_PATH_PARTS = 4  # parts of a job worktree path below the workspace: .wt/<stage>/<task>/<repo> (qrun _test_env)
+JOB_WT_PATH_PARTS = 4  # minimum part count of a job worktree path below the workspace: .wt/<stage>/<task>/<repo> (qrun _test_env; a stage may hold more parts)
 NAV_SKIP_DIRS = frozenset({WT_DIR, WORK_DIR})  # folders below a lookup root that lp nav symbol and text searches never enter (search/lsp.py)
 SCRATCH_DIR = "tmp"  # the stage's scratchpad under WORK_DIR/<stage>: briefs name it; agents write temp files and logs only there
 TASKS_FILE = "TASKS.md"  # a stage's task list inside WORK_DIR

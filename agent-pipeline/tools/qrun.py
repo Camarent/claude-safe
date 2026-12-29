@@ -85,11 +85,15 @@ def _test_env():
     try:
         root = os.path.join(d, cfg.get("repo") or "")
         parts = os.path.relpath(os.getcwd(), d).split(os.sep)
+        repo_name = os.path.basename(os.path.abspath(root))
         if os.environ.get(ENV_ACCEPT_ROOT):  # acceptance check: its fresh worktree is the root, as a job worktree is for a gate
             root = os.environ[ENV_ACCEPT_ROOT]
-        # inside a job worktree `.wt/<stage>/<task>/<repo>`: that copy is the root, not the main checkout
+        # inside a job worktree `.wt/<stage>/<task>/<repo>`: that copy is the root, not the main checkout;
+        # a stage may hold slashes, so take the first repo-named part from the task level on
         elif parts[0] == ".wt" and len(parts) >= JOB_WT_PATH_PARTS:
-            root = os.path.join(d, *parts[:JOB_WT_PATH_PARTS])
+            end = next((i + 1 for i in range(JOB_WT_PATH_PARTS - 1, len(parts)) if parts[i] == repo_name), None)
+            if end is not None:
+                root = os.path.join(d, *parts[:end])
         return {k: os.path.normpath(os.path.join(root, str(v))) for k, v in (cfg.get("test_env") or {}).items() if k not in os.environ}
     except (ValueError, AttributeError):
         return {}
