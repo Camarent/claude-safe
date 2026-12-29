@@ -156,7 +156,7 @@ class VibeTests(unittest.TestCase):
         return argv[argv.index("--max-turns") + 1]
 
     def test_the_brief_turn_budget_caps_the_vibe_max_turns_below_the_route_row(self):
-        # L125: the dev route row allows 40 turns but the brief said `turns <= 12`; the vibe run got the route cap, so it could use 40 turns, not the brief's 12
+        # Contract: a brief `turns <= N` caps the route row's max_turns, never raises it; without the line the route row's cap applies.
         self.assertEqual(self.max_turns_of("mode=ok\nTest: x\nturns <= 12\nReply in 3 lines"), "12")
         self.assertEqual(self.max_turns_of("mode=ok\nturns <= 50\n"), "40", "a brief budget above the route row never raises the cap")
         self.assertEqual(self.max_turns_of("mode=ok\nno budget line\n"), "40")
