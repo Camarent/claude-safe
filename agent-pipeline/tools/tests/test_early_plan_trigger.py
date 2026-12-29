@@ -2,6 +2,7 @@
 Synthetic git repos under a temp dir; HOME points at a temp dir for every child, so no real home is read or written."""
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -34,6 +35,7 @@ from pipeline.configuration import (
     EARLY_PLAN_PLANNING,
     EARLY_PLAN_SETTING,
     ENV_NO_CONTEXT,
+    LOCAL_CONFIG_FILE,
     WORK_DIR,
     project,
     work_branch,
@@ -122,6 +124,14 @@ class TreeAtCommit(unittest.TestCase):
         with self.assertRaises(RuntimeError), early_plan_tree.early_plan_tree(self.repo, "0" * 40):
             pass
         self.assertEqual(len(self.worktrees()), 1)
+
+    def test_local_settings_file_reaches_the_tree(self):
+        with open(os.path.join(self.repo, LOCAL_CONFIG_FILE), "w") as f:
+            json.dump({EARLY_PLAN_SETTING: True}, f)
+        with early_plan_tree.early_plan_tree(self.repo, self.first) as cwd:
+            self.assertIs(project(cwd).get(EARLY_PLAN_SETTING), True)
+        self.assertFalse(os.path.lexists(os.path.join(cwd, LOCAL_CONFIG_FILE)))
+        self.assertTrue(os.path.isfile(os.path.join(self.repo, LOCAL_CONFIG_FILE)))
 
 
 class SubfolderLayout(unittest.TestCase):

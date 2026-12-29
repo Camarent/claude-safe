@@ -14,7 +14,10 @@ from collections.abc import Generator
 from contextlib import contextmanager
 
 from . import gitx
-from .configuration import EARLY_PLAN_TREE_DIR, EARLY_PLAN_TREE_TMP_PREFIX, WORK_DIR
+from .configuration import EARLY_PLAN_TREE_DIR, EARLY_PLAN_TREE_TMP_PREFIX, LOCAL_CONFIG_FILE, PROJECT_FILE, WORK_DIR
+
+# per-machine settings files a git tree at a commit does not hold: linked from the workspace so the planner reads the same overrides
+SETTINGS_FILES = (LOCAL_CONFIG_FILE, PROJECT_FILE)
 
 
 def _link(target, path, links) -> None:
@@ -28,6 +31,16 @@ def _link_entries(workspace, scratch, skip, links) -> None:
     for name in os.listdir(workspace):
         if name != skip:
             _link(os.path.join(workspace, name), os.path.join(scratch, name), links)
+
+
+def _link_settings(workspace, cwd, links) -> None:
+    """Link each SETTINGS_FILES entry of WORKSPACE that exists into CWD, unless CWD already holds that name (a tracked file, or a link
+    from _link_entries)."""
+    for name in SETTINGS_FILES:
+        source = os.path.join(workspace, name)
+        target = os.path.join(cwd, name)
+        if os.path.isfile(source) and not os.path.lexists(target):
+            _link(source, target, links)
 
 
 @contextmanager
@@ -53,7 +66,9 @@ def early_plan_tree(repo, commit, workspace=None) -> Generator[str]:
             work_target = os.path.join(workspace, WORK_DIR)
             os.makedirs(work_target, exist_ok=True)
             _link(work_target, os.path.join(tree, WORK_DIR), links)
-            yield scratch if subfolder else tree
+            cwd = scratch if subfolder else tree
+            _link_settings(workspace, cwd, links)
+            yield cwd
         finally:
             for link in reversed(links):
                 os.unlink(link)
