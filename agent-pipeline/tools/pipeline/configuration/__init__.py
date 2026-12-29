@@ -22,6 +22,7 @@ _SUBMODULES = (
     "cleanup",
     "defaults",
     "docs_join",
+    "early_plan",
     "env",
     "errors",
     "event_causes",

@@ -2485,6 +2485,7 @@
    "denials.log",
    "done-state.json",
    "driver.log",
+   "early-plan.json",
    "entries.md",
    "feature.lock",
    "history.jsonl",
