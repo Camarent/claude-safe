@@ -406,12 +406,19 @@ def _late_merge(a, evs, tasks, n):
 
 
 def _closing_phases(a, flags, tasks, evs, n):
-    """Tests, docs, audits and the fix cycle, then the retro. -> first action dict or None."""
+    """Tests, docs, audits and the fix cycle, then the retro. -> first action dict or None; a dispatch from here carries `closing` true."""
     for phase in final_phases(a, flags, tasks, evs):
         r = run_phase(a, evs, phase, n)
         if r:
-            return r
-    return retro_phases(a, evs, n) if flags["retro"] else None
+            return _as_closing(r)
+    return _as_closing(retro_phases(a, evs, n)) if flags["retro"] else None
+
+
+def _as_closing(r: dict | None) -> dict | None:
+    """Mark a dispatch decision as a closing one (every task merged); other decisions pass through unchanged."""
+    if r and r.get("action") == "dispatch":
+        return {**r, "closing": True}
+    return r
 
 
 def while_running(a, r: dict) -> dict:

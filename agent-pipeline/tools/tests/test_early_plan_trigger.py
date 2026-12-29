@@ -7,12 +7,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context
-from pipeline import cli_feature, early_plan_child, early_plan_state, early_plan_tree, plan_check_stage, plan_run_lock, plan_testrun
+from pipeline import cli_feature, cli_orch, early_plan_child, early_plan_state, early_plan_tree, graph, plan_check_stage, plan_run_lock, plan_testrun
 from pipeline.configuration import EARLY_PLAN_FAILED, EARLY_PLAN_PLANNED, EARLY_PLAN_PLANNING, ENV_NO_CONTEXT, WORK_DIR
 from pipeline.ctx import Ctx
 from pipeline.run import Run
@@ -324,6 +325,52 @@ class PlanEarlyChild(unittest.TestCase):
         self.assertEqual((events[0]["phase"], events[0]["commit"], events[0]["status"]), (PHASE_DIR, self.first, EARLY_PLAN_PLANNED))
         self.assertIn("seconds", events[0])
         self.assertIn("cost_usd", events[0])
+
+
+class ClosingFlagTest(unittest.TestCase):
+    """The closing flag: a dispatch from graph._closing_phases reaches orch next with `closing` true; a task dispatch does not (C1)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = tmp.name
+        self.w = os.path.join(self.d, WORK_DIR, "stg")
+        os.makedirs(self.w)
+        warm = mock.patch.object(cli_orch, "warm_index")
+        warm.start()
+        self.addCleanup(warm.stop)
+
+    def next_with(self, decision) -> dict:
+        a = types.SimpleNamespace(dir=self.d, stage="stg", in_flight=frozenset())
+        with mock.patch.object(cli_orch, "decide", return_value=decision):
+            return cli_orch.next_decision(a)
+
+    def test_closing_phase_dispatch_reaches_orch_next_with_closing(self):
+        step = {"id": "audit-1", "agent": "auditor", "model": "sonnet", "task": "audit", "prompt": "", "role": "audit"}
+        flags = {"retro": False}
+        with (
+            mock.patch.object(graph, "final_phases", return_value=iter([[step]])),
+            mock.patch.object(graph, "run_phase", return_value={"action": "dispatch", "dispatches": [step]}),
+        ):
+            decision = graph._closing_phases(None, flags, [], [], 0)
+        act = self.next_with(decision)
+        self.assertEqual(act["action"], "dispatch")
+        self.assertIs(act.get("closing"), True)
+
+    def test_task_dispatch_reaches_orch_next_without_closing(self):
+        step = {"id": "a1", "agent": "dev", "model": "sonnet", "task": "task-1", "prompt": "", "role": "dev"}
+        act = self.next_with({"action": "dispatch", "dispatches": [step]})
+        self.assertEqual(act["action"], "dispatch")
+        self.assertNotIn("closing", act)
+
+    def test_closing_ask_stays_an_ask_without_closing(self):
+        with (
+            mock.patch.object(graph, "final_phases", return_value=iter([[]])),
+            mock.patch.object(graph, "run_phase", return_value={"action": "ask_main", "message": "stuck"}),
+        ):
+            decision = graph._closing_phases(None, {"retro": False}, [], [], 0)
+        self.assertNotIn("closing", decision)
+        self.assertEqual(decision["action"], "ask_main")
 
 
 if __name__ == "__main__":
