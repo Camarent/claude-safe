@@ -56,7 +56,7 @@ def vocabulary(root, n=100, nfiles=60):
     con = connect(root)
     names = Counter(
         w
-        for (nm,) in con.execute("select name from symbols where kind in ({})".format(",".join("?" * len(FUNC_KINDS))), tuple(FUNC_KINDS))  # noqa: S608  # only ? placeholders are formatted in  # nosec  # only ? placeholders are formatted in
+        for (nm,) in con.execute("select name from symbols where kind in ({})".format(",".join("?" * len(FUNC_KINDS))), tuple(FUNC_KINDS))  # noqa: S608  # nosec B608  # KEEP: only ? placeholders are formatted in
         for w in words(nm)
         if len(w) >= SEARCH_WORD_MIN_CHARS and w not in GENERIC
     )

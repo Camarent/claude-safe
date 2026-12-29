@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_wave, cli_wave_status
 from pipeline.configuration import tuning
-from tests.support.feature_driver import FeatureDriver  # noqa: F401 - the import makes pytest collect the driver tests in this module
+from tests.support.feature_driver import FeatureDriver  # noqa: F401  # KEEP: the import makes pytest collect the driver tests in this module
 from tests.support.tmpdirs import tracked_mkdtemp
 
 

@@ -61,12 +61,10 @@ class AgentDocsRule(unittest.TestCase):
             self.assertIn("lp nav symbols NAME", text, name)
 
     def test_plan_docs_speak_of_batches_not_waves(self):
-        hits = []
+        hits: list[str] = []
         for rel in PLAN_DOCS:
             with open(os.path.join(PIPELINE, rel), encoding="utf-8") as f:
-                for line in f:
-                    if WAVE_WORD.search(line) and not OLD_FORM.search(line):
-                        hits.append(f"{rel}: {line.strip()}")
+                hits.extend(f"{rel}: {line.strip()}" for line in f if WAVE_WORD.search(line) and not OLD_FORM.search(line))
         self.assertEqual(hits, [])
 
     def test_no_agent_file_mentions_the_index(self):

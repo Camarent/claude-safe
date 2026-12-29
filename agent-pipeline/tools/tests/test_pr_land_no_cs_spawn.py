@@ -194,11 +194,12 @@ class ReachableFunctionsHaveNoCsLiteral(unittest.TestCase):
         self.assertIn(("pr_base", "git"), found)  # the walk follows calls into the helper modules
 
     def test_no_reachable_function_names_a_cs_launcher(self):
-        bad = []
-        for (mod, name), node in self.reachable().items():
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.startswith("cs-"):
-                    bad.append(f"{mod}.{name}: {sub.value!r}")
+        bad = [
+            f"{mod}.{name}: {sub.value!r}"
+            for (mod, name), node in self.reachable().items()
+            for sub in ast.walk(node)
+            if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.startswith("cs-")
+        ]
         self.assertEqual(bad, [])
 
 

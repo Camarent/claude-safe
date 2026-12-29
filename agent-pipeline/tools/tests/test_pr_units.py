@@ -11,24 +11,21 @@ import tempfile
 import unittest
 import unittest.mock as mock
 from types import SimpleNamespace
-from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pr_steps
 from pipeline import gitx, pr_base, pr_checkruns, pr_checks, pr_land, pr_mode, pr_ops
 
-_GIT_ROUTE: Any
-
 
 def setUpModule():
     """git calls of pr_ops go through gitx; the fakes below stand in for pr_base.run, so route gitx.run there (as ["git", ...])."""
-    global _GIT_ROUTE
-    _GIT_ROUTE = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
-    _GIT_ROUTE.start()
+    patcher = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 def tearDownModule():
-    _GIT_ROUTE.stop()
+    unittest.doModuleCleanups()  # runs the patcher stop from setUpModule (pytest does not run module cleanups itself)
 
 
 def R(rc=0, out="", err=""):

@@ -35,7 +35,7 @@ class WaveRunNoTasksTest(unittest.TestCase):
     def tearDown(self):
         driver.orch, driver.orch_inproc, claude.run_claude = self._o, self._i, self._c
 
-    def fake_orch(self, cmd, stage, dir, *extra):
+    def fake_orch(self, cmd, stage, stage_dir, *extra):
         if cmd == "next":
             return self.script.pop(0)
         return {"recorded": extra[1], "verdict": "DONE"}

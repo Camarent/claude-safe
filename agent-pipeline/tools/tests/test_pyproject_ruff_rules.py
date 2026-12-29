@@ -24,10 +24,7 @@ def ruff_problems(config):
     ruff = config["tool"]["ruff"]
     select = set(ruff["lint"]["select"])
     baselined = config["tool"]["ruff_baseline"]["rules"]
-    problems = []
-    for rule in CLEAN_RULES:
-        if rule not in select:
-            problems.append(f"clean rule {rule} not in select")
+    problems = [f"clean rule {rule} not in select" for rule in CLEAN_RULES if rule not in select]
     for rule in BASELINED_RULES:
         if rule not in baselined:
             problems.append(f"baselined rule {rule} not in ruff_baseline rules")

@@ -251,7 +251,7 @@ def run_done_when(a, phase) -> tuple[bool, str]:
         started = time.monotonic()
         try:
             # runs a command from the plan, authored by the architect; the pipeline trusts the plan
-            r = subprocess.run(  # noqa: S602  # nosec B602 - the plan's done_when is trusted input, authored by the architect
+            r = subprocess.run(  # noqa: S602  # nosec B602  # KEEP: the plan's done_when is trusted input, authored by the architect
                 phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False
             )
             if r.returncode == 0:

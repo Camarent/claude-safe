@@ -47,7 +47,7 @@ class WaveTest(unittest.TestCase):
     def tearDown(self):
         driver.orch, driver.orch_inproc, claude.run_claude = self._o, self._i, self._c
 
-    def fake_orch(self, cmd, stage, dir, *extra):
+    def fake_orch(self, cmd, stage, stage_dir, *extra):
         if cmd == "next":
             if self.script[0].get("action") != "dispatch" and util.live_dispatch_ids(self.w):  # the real orch answers wait while a step runs
                 return {"action": "wait", "message": ""}

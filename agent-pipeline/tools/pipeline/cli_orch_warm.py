@@ -22,12 +22,14 @@ def warm_index(a) -> None:
             return
         os.makedirs(w, exist_ok=True)
         open(stamp, "w").close()
-        subprocess.Popen(
-            [sys.executable, "-I", tool, "index", "--root", a.dir],
-            stdin=subprocess.DEVNULL,
-            stdout=open(os.path.join(w, "index.log"), "ab"),  # noqa: SIM115  # handle outlives this function
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+        # the started process keeps its own copy of the log handle, so this one closes at once
+        with open(os.path.join(w, "index.log"), "ab") as log:
+            subprocess.Popen(
+                [sys.executable, "-I", tool, "index", "--root", a.dir],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
     except OSError:
         pass  # a missing index only makes search slower, never blocks the stage
