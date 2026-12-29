@@ -293,8 +293,6 @@ FAIL_ID_RES = (  # regexes (group 1 = test id) that read the failing test ids ou
     r"(?m)^(?:FAIL|ERROR):\s+(\S+(?: \([\w.]+\))?)",
     r"(?m)^FAIL\s+(\S+)",
 )
-QRUN_FAIL_HEAD_RE = r"(?m)^FAIL exit \d+ \(log: (.*)\)$"  # qrun's head line of a failing run (group 1 = its full log): not a test id
-QRUN_CUT_MARK = "more lines in"  # qrun's cut line of a failing run, `... N more lines in <log>`: the cut output lacks ids, the full log has them
 FAIL_IDS_SHOWN = 10  # failing test ids named in a base-flake line
 # the test file a red gate's output names; exactly one of them makes the gate a collision candidate (rerun that file alone)
 COLLISION_FILE_RE = r"\btest_\w+\.py\b"

@@ -32,8 +32,6 @@ from pipeline.configuration import (
     CLEAR_WHY_NO_CMD,
     ENV_GATE_KIND,
     EV_GATE_CMD,
-    FAIL_ID_RES,
-    FAIL_IDS_SHOWN,
     GATE_GROUP_MAX_WORKERS,
     GATE_KIND_FULL,
     GATE_NOT_START_MARK,
@@ -42,8 +40,6 @@ from pipeline.configuration import (
     GATE_TIME_GROWTH_KEY,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
-    QRUN_CUT_MARK,
-    QRUN_FAIL_HEAD_RE,
     WORK_DIR,
     ConfigError,
     ci_gate_env,
@@ -57,6 +53,7 @@ from pipeline.configuration import (
 )
 from pipeline.util import TOOLS, append_jsonl, limit_env, script_timeout, strip_qrun_prefix
 
+from audit.gate_failures import _same_failures, failing_ids
 from audit.gate_tail import gate_tail
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
@@ -298,30 +295,6 @@ def _base_red(results, base_cmds):
     return [c for c, rc, _s, _t in results if rc != 0 and rc not in WARN_BAD_RC and (base_cmds is None or c in base_cmds)]
 
 
-def _run_ids(text):
-    """-> the failing test ids of one qrun output, or None when the output is cut (QRUN_CUT_MARK) and the full log its head line names cannot be read."""
-    if QRUN_CUT_MARK not in text:
-        return failing_test_ids(text)
-    head = re.search(QRUN_FAIL_HEAD_RE, text)
-    if not head:
-        return None
-    try:
-        with open(head.group(1), encoding="utf-8", errors="replace") as fh:
-            return failing_test_ids(fh.read())
-    except OSError:
-        return None
-
-
-def _same_failures(job_text, base_text):
-    """-> True when the job run fails only tests the base run fails too.
-    Both runs must name test ids or both must name none: a job naming ids the base does not, or a base naming ids the job does not, is not cleared.
-    A cut output is read from its full log (_run_ids); an output whose full log is unreadable is never cleared."""
-    job, base = _run_ids(job_text), _run_ids(base_text)
-    if job is None or base is None:
-        return False
-    return bool(job) == bool(base) and set(job) <= set(base)
-
-
 def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=None):
     """-> (results with every red command that is also red on REPO (the stage base) and fails only the tests the base fails too (_same_failures) turned green,
     [those commands]). Only the red commands run again, there: a red the base already has is not the task's doing. Only a command the base has too
@@ -408,17 +381,6 @@ def base_red_lines(cleared, gates=None, base=""):
     the failure must be fixed in this batch or marked with a backlog entry."""
     gates = gates or {}
     return [f"gate {gates.get(c, c)}: {BASE_RED_MARK} ({base}): {c}; fix it in this batch or mark it with a backlog entry" for c in cleared]
-
-
-def failing_test_ids(text):
-    """-> every failing test id a gate's output names (FAIL_ID_RES), in order, unique, not cut to FAIL_IDS_SHOWN. qrun's head line is no id."""
-    body = re.sub(QRUN_FAIL_HEAD_RE, "", text)
-    return list(dict.fromkeys(m for rx in FAIL_ID_RES for m in re.findall(rx, body)))
-
-
-def failing_ids(text):
-    """-> the failing test ids a gate's output names (FAIL_ID_RES), in order, unique, at most FAIL_IDS_SHOWN."""
-    return failing_test_ids(text)[:FAIL_IDS_SHOWN]
 
 
 def rerun_red(results, repo, env, groups=None, runner=run_group):
