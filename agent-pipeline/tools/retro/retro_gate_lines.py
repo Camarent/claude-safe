@@ -4,6 +4,7 @@ import collections
 import contextlib
 import os
 import statistics
+from pathlib import Path
 
 from pipeline.configuration import (
     MODEL_SONNET,
@@ -88,7 +89,7 @@ def prereview_lines(orch_path):
     ids = _script_ids(evs, "local pre-review")
     if not ids:
         return []
-    c = {"fail_pass": 0, "fail_fail": 0, "fail_open": 0, "ok_pass": 0, "ok_fail": 0, "ok_open": 0, "skipped": 0}  # nosec  # false positive: dict keys, not a password
+    c = {"fail_pass": 0, "fail_fail": 0, "fail_open": 0, "ok_pass": 0, "ok_fail": 0, "ok_open": 0, "skipped": 0}  # nosec B105  # KEEP: false positive, the dict keys are counter names, not a password
     for i, task in ids.items():
         k = _report_index(evs, i)
         if k is not None:
@@ -182,7 +183,7 @@ def _gate_rows(evs):
         rep = evs[k]
         text = ""
         with contextlib.suppress(OSError):
-            text = open(rep.get("file") or "", encoding="utf-8", errors="replace").read()  # noqa: SIM115
+            text = Path(rep.get("file") or "").read_text(encoding="utf-8", errors="replace")
         veto = rep.get("verdict") == "FAIL"
         rows.append((i, task, veto, "gate skipped" in text, _gate_consequence(evs, k, task, veto), [*text.splitlines(), "", ""][1][:160]))
     return rows
