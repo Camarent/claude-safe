@@ -11,6 +11,7 @@ from . import gitx, util
 from .configuration import (
     GIT_LONG_TIMEOUT_S,
     JOB_BRANCH_PREFIX,
+    NESTED_REPO_MAX_DEPTH,
     WORK_DIR,
     project,
     repo_dir,
@@ -66,7 +67,7 @@ def nested_repos(repo) -> list[str]:
                 found.append(os.path.relpath(root, repo))
             dirs[:] = []
         dirs[:] = [d for d in dirs if d != ".git"]  # seen for the check above; never walk into the repo's own object store
-        if root.count(os.sep) - base >= 3:  # a repo at depth 3 is found above; nothing is searched below it
+        if root.count(os.sep) - base >= NESTED_REPO_MAX_DEPTH:  # a repo at the max depth is found above; nothing is searched below it
             dirs[:] = []
     return found
 

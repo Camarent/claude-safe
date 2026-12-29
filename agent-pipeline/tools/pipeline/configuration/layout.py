@@ -189,3 +189,5 @@ KNOWN_RED_BACKLOG_KIND = "bug"  # kind of the backlog-file entry of a known-red 
 KNOWN_RED_BACKLOG_PROBLEM = "known-red on the base ({stage}): {ids}; evidence: {evidence}"  # problem text of that entry: the ids first, so the cut keeps them
 KNOWN_RED_BACKLOG_DONE = "fix the base so these known-red tests pass"  # done text of that entry; one entry per ids set, a second run adds nothing
 STAGE_RECALL_DIR_NAMES = 4  # stage_recall.pack_paths: file names shown per directory line before the `+n` count
+NESTED_REPO_MAX_DEPTH = 3  # worktree_base.nested_repos: a repo this deep below the root is found; nothing below it is searched
+FENCE_MIN_CLOSE_END = 2  # util.split_fence strict: the closing fence index is past the opening fence and at least one fence line

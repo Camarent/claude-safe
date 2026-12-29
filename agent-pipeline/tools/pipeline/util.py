@@ -19,6 +19,7 @@ from pipeline.configuration import (
     EV_REPORT,
     EV_RETRY,
     EV_SKIP,
+    FENCE_MIN_CLOSE_END,
     HOME,
     IN_FLIGHT_FILE_NAME,
     ORCH_LOG,
@@ -217,7 +218,7 @@ def split_fence(text, *, strict=False) -> tuple[list[str], str]:
     for end in range(1, len(lines)):
         if lines[end] != "---":
             continue
-        if strict and (end < 2 or end == len(lines) - 1):
+        if strict and (end < FENCE_MIN_CLOSE_END or end == len(lines) - 1):
             continue
         return lines[1:end], "\n".join(lines[end + 1 :])
     return [], text

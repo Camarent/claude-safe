@@ -346,3 +346,4 @@ VERDICT_STRICTNESS = {
     BLOCKED: 7,
 }
 SUCCESS_VERDICTS = (PASS, DONE, CLEAN, PASS_WITH_MANUAL)  # a block may not claim these over a report's verdict: it becomes the role's safe verdict
+TASK_FAILED_REVIEWS = 2  # failed reviewer verdicts of one task, with no PASS and no FAIL last step, that make it failed (step_state.task_state_of)

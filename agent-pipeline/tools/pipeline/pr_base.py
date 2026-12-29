@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 from . import gitx, pr_mode
-from .configuration import GIT_LONG_TIMEOUT_S, GIT_SAFE_ENV, TASKS_FILE, WORK_DIR
+from .configuration import GIT_LONG_TIMEOUT_S, GIT_REMOTE, GIT_SAFE_ENV, MASTER_MERGED_STEP, TASKS_FILE, WORK_DIR
 
 
 class BlockedError(Exception):
@@ -65,7 +65,7 @@ def landed(repo, rel, br, pr=True):
     """-> '' when the stage branch is safe to delete (PR merged, or it adds nothing to the release branch), else the reason it is not."""
     if pr and view(repo, br, "state") == "MERGED":
         return ""
-    for ref in (rel, f"origin/{rel}"):
+    for ref in (rel, f"{GIT_REMOTE}/{rel}"):
         if git(repo, "rev-parse", "--verify", "-q", ref).returncode:
             continue
         if git(repo, "diff", "--quiet", ref, br).returncode == 0:
@@ -77,7 +77,7 @@ def landed(repo, rel, br, pr=True):
         merged = git(repo, "merge-tree", "--write-tree", ref, br)
         if merged.returncode == 0 and merged.stdout.split()[:1] == [git(repo, "rev-parse", f"{ref}^{{tree}}").stdout.strip()]:
             return ""
-    return f"{br} has work that is not in {rel} and its PR is not MERGED; merge it first, then skip master-merged again"
+    return f"{br} has work that is not in {rel} and its PR is not MERGED; merge it first, then skip {MASTER_MERGED_STEP} again"
 
 
 TITLE_RE = re.compile(r"^[a-z]+(\([\w./-]+\))?!?: \S.{0,100}$")
