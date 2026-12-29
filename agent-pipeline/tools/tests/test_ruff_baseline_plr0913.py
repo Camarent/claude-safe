@@ -49,8 +49,7 @@ class RuffBaselinePlr0913Test(unittest.TestCase):
         path = os.path.join(REPO, RUFF_BASELINE_DIR, RULE + RUFF_BASELINE_EXT)
         with open(path, encoding="utf-8") as fh:
             rows = [line.rstrip("\n") for line in fh if line.strip() and not line.startswith("#")]
-        self.assertTrue(rows)
-        for row in rows:
+        for row in rows:  # no rows is valid: every accepted hit is fixed
             fields = row.split("\t")
             self.assertEqual(len(fields), 4, row)
             self.assertEqual(fields[0], RULE, row)
