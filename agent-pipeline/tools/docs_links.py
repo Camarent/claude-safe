@@ -44,8 +44,8 @@ def anchors(path):
 
     A repeated heading slug gets GitHub's suffix: the second `x` is `x-1`, the third `x-2`.
     """
-    seen = {}
-    out = set()
+    seen: dict[str, int] = {}
+    out: set[str] = set()
     for line in raw_lines(path.read_text(encoding="utf-8")):
         if not (m := HEADING.match(line)):
             continue
@@ -85,7 +85,7 @@ def markdown_files(paths):
 
 
 def main(argv):
-    errors = []
+    errors: list[str] = []
     for doc, error in markdown_files(argv):
         errors.extend([error] if error else problems(doc))
     for e in errors:

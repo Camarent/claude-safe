@@ -23,6 +23,7 @@ import socket
 import subprocess
 import sys
 import time
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline.configuration import (
@@ -133,7 +134,7 @@ def terminate(rec):
 
 def load_records(d):
     """-> [(path, record)] of the state files in D (empty when D does not exist). Unreadable files are skipped."""
-    out = []
+    out: list[tuple[str, Any]] = []
     if not os.path.isdir(d):
         return out
     for n in sorted(os.listdir(d)):

@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import tomllib
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -59,6 +60,19 @@ class LintConfigTest(unittest.TestCase):
     def test_blind_except_with_code_and_reason_passes(self):
         rc, out = _ruff("try:\n    pass\nexcept Exception:  # noqa: BLE001  # KEEP: fixture reason\n    value = None\n")
         self.assertEqual(rc, 0, out)
+
+
+class MypyUntypedDefsTest(unittest.TestCase):
+    def _mypy_table(self):
+        with open(os.path.join(REPO, "pyproject.toml"), "rb") as fh:
+            return tomllib.load(fh)["tool"]["mypy"]
+
+    def test_mypy_checks_untyped_defs_by_default(self):
+        self.assertIs(self._mypy_table().get("check_untyped_defs"), True)
+
+    def test_no_mypy_override_turns_untyped_defs_checking_off(self):
+        for override in self._mypy_table().get("overrides", []):
+            self.assertIsNot(override.get("check_untyped_defs"), False, override.get("module"))
 
 
 if __name__ == "__main__":

@@ -118,7 +118,7 @@ def _py_files(root):
 
 def find_hits(repo, scan, patterns):
     """-> the hit keys (rule, path, symbol) of every literal hit under <repo>/<scan>, repo-relative paths."""
-    keys = []
+    keys: list[str] = []
     for full in _py_files(os.path.join(repo, scan)):
         with open(full, encoding="utf-8") as fh:
             tree = ast.parse(fh.read())

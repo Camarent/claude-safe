@@ -111,14 +111,9 @@ python_version = "3.11"
 files = ["agent-pipeline/tools"]
 mypy_path = ["agent-pipeline/tools"]
 ignore_missing_imports = true
-check_untyped_defs = false
+check_untyped_defs = true
 explicit_package_bases = true
 warn_unused_ignores = true
-
-# check_untyped_defs is on for every package and top-level tool module (backlog 53); the tests package is checked too (tests.*)
-[[tool.mypy.overrides]]
-module = ["audit.*", "localmodel.*", "pipeline.*", "search.*", "retro.*", "brieflint", "cmd_guard", "cmd_guard_rules", "codenames", "commit", "index_step", "local", "merge_wave", "model_guard", "ops_steps", "orch", "plan", "pr_steps", "ptest", "qrun", "review_guard", "review_guard_rules", "sync_caveman", "testrun", "ux_run", "wave", "wt", "xtools", "tests.*"]
-check_untyped_defs = true
 
 # fully typed pipeline modules: every public def has parameter and return annotations (see the check command in docs/modules/scripts.md)
 [[tool.mypy.overrides]]
