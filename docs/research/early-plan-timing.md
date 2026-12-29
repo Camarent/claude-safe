@@ -7,7 +7,7 @@ Research for L124 (plan the next phase while the current one finishes). Question
 - Work folder: the `.work` folder of the main checkout (first entry of `git worktree list`, read only).
 - 115 feature folders. 87 phases are recorded: each has a `context` or `phase-size` event, and a folder under `phases/`. One row per recorded phase below.
 - Feature folders without a `phases/` folder and their phases are not in the table: no phase record exists.
-- Times are UTC. `n/r` means not recorded; the last column gives the cause.
+- Times are UTC. n/r means not recorded; the last column gives the cause.
 
 ## Sources
 
@@ -26,10 +26,10 @@ Research for L124 (plan the next phase while the current one finishes). Question
 ## Findings
 
 - 72 of 87 phases have a start-to-dispatch figure; 53 of those are over 300 seconds.
-- Parts: only `context` is recorded per phase. `architect`, `checks`, `test run` and `review` are `n/r` for every phase. The planning sessions and `plan-step` events are logged once, at feature startup, before the first phase `context` event, so they fall outside each window. Example: 01-fixes of the current feature has architect sessions of 53.8 s and 185.3 s logged at its startup.
+- Parts: only `context` is recorded per phase. `architect`, `checks`, `test run` and `review` are n/r for every phase. The planning sessions and `plan-step` events are logged once, at feature startup, before the first phase `context` event, so they fall outside each window. Example: 01-fixes of the current feature has architect sessions of 53.8 s and 185.3 s logged at its startup.
 - Start to dispatch is not planning only: `pipeline-addendum` 03-docs-gates has phase-size 218 s after context but first dispatch 10636 s after start. Most of that is a wait.
-- `retro-m25` 05-code-quality has no `phase-size` event: context to phase-size is `n/r`.
-- 15 finish phases have no `context` event: start is `n/r`; their first dispatch is still listed.
+- `retro-m25` 05-code-quality has no `phase-size` event: context to phase-size is n/r.
+- 15 finish phases have no `context` event: start is n/r; their first dispatch is still listed.
 - `public-image` 04-front-door has a `context` event of 6819 s: context build time is recorded as is.
 
 ## Table
