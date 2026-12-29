@@ -3,6 +3,14 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.56] - 2026-12-29
+
+### Fixed
+
+- close backlog entries on plan, review, fixer and merge gaps
+- empty the ruff rule and literal baselines
+- give every lint suppression a reason or remove it
+
 ## [0.6.55] - 2026-12-28
 
 ### Fixed
