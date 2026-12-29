@@ -8,7 +8,7 @@ Prints `VERDICT: DONE` (setting off, or the command exited 0) or `VERDICT: FAIL`
 
 import argparse
 import os
-import shlex
+import signal
 import subprocess
 import sys
 
@@ -29,24 +29,29 @@ from pipeline.gate_record import needs_shell, passed_gates, record, shell_argv, 
 
 
 def run_check(cmd: str, worktree: str) -> tuple[bool, str]:
-    """-> (passed, output tail) of `cmd` run in `worktree`. A command that cannot start or runs past GATE_TIMEOUT_S is a red result."""
+    """-> (passed, output tail) of `cmd` run in `worktree` as `sh -c`, the argv the gate record is keyed on (shell_argv).
+    A command that cannot start or runs past GATE_TIMEOUT_S is a red result; on timeout the whole process group
+    is killed, so no part of the chain outlives the check."""
     try:
-        r = subprocess.run(
-            shlex.split(cmd),
+        proc = subprocess.Popen(
+            shell_argv(cmd),
             cwd=worktree,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-            check=False,
-            timeout=GATE_TIMEOUT_S,
+            start_new_session=True,  # own process group: the timeout kill reaches every part of the chain
         )
-    except subprocess.TimeoutExpired:
-        return False, f"job check `{cmd}` ran past {GATE_TIMEOUT_S} s and was stopped"
     except OSError as err:
         return False, f"job check `{cmd}` could not start in {worktree}: {err}"
-    lines = r.stdout.splitlines()
+    try:
+        out, _ = proc.communicate(timeout=GATE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        return False, f"job check `{cmd}` ran past {GATE_TIMEOUT_S} s and was stopped"
+    lines = out.splitlines()
     tail = "\n".join(lines[-JOB_CHECK_TAIL_LINES:])
-    return r.returncode == 0, tail
+    return proc.returncode == 0, tail
 
 
 def main(argv: list[str] | None = None) -> int:

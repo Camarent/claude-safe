@@ -60,7 +60,12 @@ class RunCheckTest(unittest.TestCase):
     def test_missing_command_is_a_red_result(self):
         passed, tail = worktree_check.run_check("/nonexistent/job-check-binary", self.worktree)
         self.assertFalse(passed)
-        self.assertIn("could not start", tail)
+        self.assertIn("/nonexistent/job-check-binary", tail)
+
+    def test_shell_chain_fails_when_a_later_part_fails(self):
+        # sh -c runs both parts; the second one's red exit must make the whole check red
+        passed, _ = worktree_check.run_check(f"{_py('pass')} && {_py('import sys; sys.exit(2)')}", self.worktree)
+        self.assertFalse(passed)
 
 
 class MainTest(unittest.TestCase):
