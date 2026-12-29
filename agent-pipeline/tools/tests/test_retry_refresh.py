@@ -11,6 +11,7 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from pipeline import cli_orch, cli_retry, steps, steps_history, worktree, worktree_merge, worktree_refresh
+from tests.support.gitrepo import fresh_repo
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -26,11 +27,10 @@ class RefreshTest(unittest.TestCase):
         self.addCleanup(p.stop)
         self.t = tracked_mkdtemp()
         self.m = f"{self.t}/main"
-        os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
         with open(f"{self.t}/pipeline.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev", "merge_fix_tries": 0}, f)
-        sh(self.m, "init", "-q", "-b", "dev")
+        fresh_repo(self.m, "dev")
         self.put(self.m, "f", "x")
         with open(f"{self.t}/.work/s/task-1.md", "w") as f:
             f.write("Predicted paths: src/x")

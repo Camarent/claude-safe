@@ -101,6 +101,12 @@ class RenderTest(unittest.TestCase):
             "the prompt names the allowed forms: named files, or a path inside the worktree",
         )
         self.assertIn("give a path inside the worktree (`grep -rn needle docs`)", vibe_prompt.tool_notes())
+        self.assertIn("The shell starts in the job worktree: run each command there with no `cd`.", vibe_prompt.tool_notes())
+        self.assertIn(
+            "A `cd` out of the worktree is refused, except into a read folder when the rest of the command only reads",
+            vibe_prompt.tool_notes(),
+        )
+        self.assertIn("the job scratch folder above the worktree is not a read folder", vibe_prompt.tool_notes())
         self.assertLess(prompt.index(vibe_prompt.tool_notes()), prompt.index("Assignment:"))
         self.assertIn(
             "Your final answer is your report",

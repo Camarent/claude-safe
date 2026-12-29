@@ -38,3 +38,14 @@ def publish_entries(cfg) -> dict:
             PUBLISH_FILES: dict(files),
         }
     return out
+
+
+REGENERATE_KEY = "regenerate_after_merge"  # the PROJECT_DEFAULTS key above: generated files a wave merge regenerates and commits
+# the publish, release and merge-step entries of PROJECT_DEFAULTS; defaults.py merges this dict in
+__project_defaults__: dict = {
+    PUBLISH_KEY: {},  # {artifact_url: {"cwd": dir below the project, "build": one command, "page": file below cwd, "files": {published_path: file below cwd}}}: the republish step rebuilds the page and publishes it in place; see publish_entries
+    "regenerate_after_merge": [],  # rows [{"cmd", "paths"}]: after a wave merge each cmd runs once in the repo; only changes under its paths are committed; [] = nothing runs (merge_regen.py)
+    "pin_manifest": "Cargo.toml",  # manifest file name whose `path =` dependency pins version-bump rewrites to the new version when the target crate uses `version.workspace`; empty = off
+    "release_script": None,  # repo-relative script run by version-bump and release: `current [REF]` prints X.Y.Z, `set OLD NEW ENTRY` edits the version files and prints them; None = no release steps
+    "release": None,  # opt-in release section {"version_files": [{"path", "pattern", "count"}], "tag_pattern", "types": {commit type: patch|minor|major}, "extra_workflow"}: a release after the squash-merge; None = no release (see release_entries)
+}

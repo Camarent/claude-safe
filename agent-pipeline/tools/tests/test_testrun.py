@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from pipeline import gate_record, worktree_base
 from pipeline.classify import classify_test_run
+from pipeline.configuration import ENV_TEST_WORKERS, GATE_TEST_WORKERS_MIN
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -114,6 +115,12 @@ class TestRun(unittest.TestCase):
         )
         self.assertEqual((v, len(calls)), ("DONE", 1))
         self.assertIn("gate scan could not run: no git", note)
+
+    def test_small_step_worker_share_is_raised_for_a_test_line(self):
+        seen = []
+        with mock.patch.dict(os.environ, {ENV_TEST_WORKERS: "1"}), mock.patch("os.cpu_count", return_value=8):
+            testrun.run("s", "t1", box("Test: true\n"), runner=lambda c, **k: seen.append(k["env"]) or subprocess.CompletedProcess(c, 0, "", ""))
+        self.assertEqual([e[ENV_TEST_WORKERS] for e in seen], [str(GATE_TEST_WORKERS_MIN)])
 
     def test_never_runs_on_main_checkout_when_worktrees_are_on(self):
         calls = []

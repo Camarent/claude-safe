@@ -4,6 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cmd_guard
+import cmd_guard_rules
 
 Q = "python3 -I /root/.claude/tools/qrun.py --"
 
@@ -28,3 +29,17 @@ class CmdGuardParseTest(unittest.TestCase):
     def test_sh_c_single_quotes_keep_verdict(self):
         # C4 decoy: single-quoted body is literal, the `;` inside it is data
         self.assertEqual(cmd_guard.verdict(f"{Q} sh -c 'a; b | c'"), "")
+
+    def test_python_m_backlog_store_call_is_refused(self):
+        # the `-m` form runs the queue store module with no cs-backlog word: same refusal as the `-c` form
+        for cmd in ("python3 -I -m backlog block 3", "python3 -m backlog close 3", "python3 -mbacklog block 3"):
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(cmd_guard_rules.backlog_why([cmd]), "")
+                self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "backlog")
+
+    def test_python_script_add_and_list_still_pass(self):
+        # the script-path form of add and list stays allowed for an agent; the `-m backlog add`/`list` form is refused on purpose (test_python_m_backlog_store_call_is_refused)
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backlog.py")
+        for sub in ("add --kind nit --problem p --done d", "list"):
+            with self.subTest(sub=sub):
+                self.assertEqual(cmd_guard_rules.backlog_why([f"python3 -I {script} {sub}"]), "")

@@ -138,12 +138,12 @@ class EndMessageTest(unittest.TestCase):
         self.assertIn("Why: the fixer gave up.", text)
         self.assertIn("Why: not picked this batch.", text)
 
-    def test_long_title_is_cut_at_a_word_boundary_with_an_ellipsis(self):
+    def test_long_first_sentence_is_shown_whole_in_the_item_line(self):
         long_problem = "Fix the parser, " + "w" * 80 + " in the module."
         text = backlog_message.end_message(end_of(outcomes=(backlog_message.Outcome(entry("L7", long_problem), backlog_message.LEFT, "", ()),)), LIMIT)
-        self.assertIn("Left L7: Fix the parser...\n", text)
+        self.assertIn(f"Left L7: {long_problem}\n", text)
 
-    def test_unbreakable_problem_and_reason_keep_a_cut_title_and_a_log_pointer(self):
+    def test_unbreakable_problem_and_reason_keep_a_whole_title_and_a_log_pointer(self):
         long_word = "w" * 300 + " in the module."
         outcomes = tuple(
             backlog_message.Outcome(entry(f"L{i}", long_word), status, long_word, ())
@@ -152,7 +152,7 @@ class EndMessageTest(unittest.TestCase):
         text = backlog_message.end_message(end_of(outcomes=outcomes, filed=(entry("L9", long_word),)), LIMIT)
         lines = text.splitlines()
         for prefix in ("✅ Closed L0: w", "⛔ Blocked L1: w", "Left L2: w", "- 🆕 L9: w"):
-            self.assertTrue([line for line in lines if line.startswith(prefix) and line.endswith("...")], prefix)
+            self.assertTrue([line for line in lines if line.startswith(prefix) and line.endswith(" in the module.")], prefix)
         self.assertEqual(lines.count("Why: see the batch log."), 2)
         self.assertFalse([line for line in lines if line.endswith(": ")])
 
@@ -303,14 +303,17 @@ class ShortTitleTest(unittest.TestCase):
         self.assertEqual(backlog_message.short_title("Plan: Fix the gate"), "Plan: Fix the gate")
         self.assertEqual(backlog_message.short_title("plan:fix the gate"), "plan:fix the gate")
 
-    def test_long_sentence_is_cut_at_a_word_boundary_with_an_ellipsis(self):
-        title = backlog_message.short_title("Make the cut of every long batch title land on a whole word here now.")
-        self.assertEqual(title, "Make the cut of every long batch title land on a whole...")
-        self.assertLessEqual(len(title), backlog_message.SHORT_TITLE_CHARS)
+    def test_long_first_sentence_is_shown_whole(self):
+        sentence = "Make the cut of every long batch title land on a whole word here now, so no reader guesses the rest."
+        self.assertEqual(backlog_message.short_title(f"{sentence} Then rerun."), sentence)
 
-    def test_word_longer_than_the_title_is_cut_inside_it(self):
-        title = backlog_message.short_title("w" * 200)
-        self.assertEqual(title, "w" * (backlog_message.SHORT_TITLE_CHARS - len(backlog_message.ELLIPSIS)) + "...")
+    def test_word_longer_than_sixty_characters_is_not_cut(self):
+        self.assertEqual(backlog_message.short_title("w" * 200), "w" * 200)
+
+    def test_dot_inside_a_file_name_does_not_end_the_title(self):
+        problem = "Keys in settings.json and backlog_message.py differ. Then rerun."
+        self.assertEqual(backlog_message.short_title(problem), "Keys in settings.json and backlog_message.py differ.")
+        self.assertEqual(backlog_message.short_title("Edit pkg/tool.py now"), "Edit pkg/tool.py now")
 
     def test_title_is_never_empty_for_a_non_empty_problem(self):
         self.assertTrue(backlog_message.short_title("x" * 5000))
@@ -387,6 +390,16 @@ class EmptyReasonTest(unittest.TestCase):
         self.assertIn("Why: no reason recorded.", backlog_message.end_message(end_of(outcomes=(left,)), LIMIT))
 
 
+class EndItemTitleTest(unittest.TestCase):
+    def test_end_message_item_lines_show_the_whole_first_sentence_of_each_title(self):
+        problem = "Lint runs on every batch, so one failing check in a task blocks the whole batch until the gate is green."
+        left = backlog_message.Outcome(entry("L4", problem), backlog_message.LEFT, "", ())
+        filed = entry("L5", "Keys in settings.json differ. Then rerun.")
+        text = backlog_message.end_message(end_of(outcomes=(left,), filed=(filed,)), LIMIT)
+        self.assertIn(f"Left L4: {problem}", text)
+        self.assertIn("- 🆕 L5: Keys in settings.json differ.", text)
+
+
 class SkipMessageTest(unittest.TestCase):
     def test_unbreakable_reason_is_replaced_by_a_log_pointer(self):
         text = backlog_message.skip_message("proj", "x" * 5000, 1, PAUSE, LIMIT)
@@ -445,6 +458,19 @@ class StartMessageTest(unittest.TestCase):
 
 
 class BatchStartMessageTest(unittest.TestCase):
+    def test_long_first_sentence_of_an_entry_is_shown_whole_not_its_bare_id(self):
+        problem = "Lint runs on every batch, so one failing check in a task blocks the whole batch until the gate is green."
+        text = backlog_message.batch_start_message("proj", "b1", ["L4"], [backlog_message.short_title(problem)], PAUSE, LIMIT)
+        self.assertIn(f"- L4: {problem}", text)
+
+    def test_many_long_entries_stay_within_the_limit_and_count_the_lines_left_out(self):
+        ids = [f"L{i}" for i in range(30)]
+        titles = [f"Entry {i} says " + "a long thing about the gate " * 6 + "end." for i in range(30)]
+        text = backlog_message.batch_start_message("proj", "b1", ids, titles, PAUSE, LIMIT)
+        self.assertLessEqual(len(text), LIMIT)
+        self.assertRegex(text, r"\.\.\. \d+ more lines left out")
+        self.assertIn("Entries: 30", text)
+
     def test_entry_with_an_empty_title_is_its_id_alone(self):
         text = backlog_message.batch_start_message("proj", "b1", ["e1"], [""], PAUSE, LIMIT)
         self.assertEqual(text.splitlines()[1], "- e1")

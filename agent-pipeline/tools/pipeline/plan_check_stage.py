@@ -10,6 +10,7 @@ from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
 from .plan_allowed import check_session_commands
 from .plan_bare_copy import bare_copy_problems
+from .plan_chain_advice import chain_advice
 from .plan_check_notes import carried_problems, limit_problems
 from .plan_check_publish import (
     listings,
@@ -82,6 +83,7 @@ from .plan_done_generated import check as check_done_generated
 from .plan_e2e import check_e2e
 from .plan_entry_paths import check_affected_entries, digest_pin_problems, ignored_path_problems, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
+from .plan_filing_paths import filing_path_problems
 from .plan_gap_keys import consecutive_repeats
 from .plan_gate_cmd import task_gate_problems
 from .plan_gatemode import check_gate_modes
@@ -168,6 +170,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_affected_entries(d, e["id"], repo, [p for x in ents for p in task_paths(d, x["id"])])
         + report_path_problems(d, e["id"], repo)
         + ignored_path_problems(d, e["id"], repo)
+        + filing_path_problems(d, e["id"])
         + digest_pin_problems(d, e["id"])
         + check_affected_set(d, e["id"], repo)
         + check_affected_pins(d, e["id"], repo)
@@ -291,8 +294,10 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += reply_stubs_problems(d, ents, repo, tracked)
     return len(ents), probs + overlap_problems(d, ents) + carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + cycle_problems(ents) + orphan_problems(d, ents) + shared_file_errors(
-        listings(d, ents)
-    ) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(
+    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + chain_advice(d, ents) + cycle_problems(ents) + orphan_problems(
         d, ents
-    ) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)
+    ) + shared_file_errors(listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(
+        d, ents
+    ) + check_wiring(d, ents) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(
+        d, ents
+    )

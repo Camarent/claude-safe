@@ -13,8 +13,15 @@ sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the 
 
 import backlog_loop  # needs the sys.path insert above
 from pipeline.backlog_state import BatchState, HistoryRow, LoopState
-from pipeline.configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, ORCH_LOG, WORK_DIR
-from pipeline.configuration.backlog_loop import BACKLOG_LOOP_PAUSE_FILE, BACKLOG_PHASE_GIVING_UP, BACKLOG_STUCK_STATE_FILE
+from pipeline.blocked_notice import blocked_notice
+from pipeline.configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, EV_SKIP, ORCH_LOG, PLAN_FILE, WORK_DIR
+from pipeline.configuration.backlog_loop import (
+    BACKLOG_LOOP_PAUSE_FILE,
+    BACKLOG_PHASE_GIVING_UP,
+    BACKLOG_STUCK_STATE_FILE,
+    RUN_NOTICE_FILE,
+)
+from pipeline.plan_phases import PHASE_HEAD
 from pipeline.stuck_reminder import StuckPorts, remind
 from tests.backlog_test_fakes import FakeGit, FakePorts, _settings
 
@@ -86,6 +93,18 @@ class StuckReminderTest(unittest.TestCase):
         self._remind()
         self.assertEqual(len(self.sent), 1)
         self.assertIn("task-1", self.sent[0])
+
+    def test_a_stop_whose_blocked_message_already_went_out_sends_nothing(self):
+        self.watched.log({"ev": "report", "task": "task-1"})
+        self.watched.block()
+        state_path = self.watched.stage_dir / RUN_NOTICE_FILE
+        state_path.write_text("{}", encoding="utf-8")
+        self.assertTrue(blocked_notice(self._send, str(state_path), str(self.watched.stage_dir)))  # the real blocked message goes out once
+        sent_before = len(self.sent)
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(len(self.sent), sent_before)
 
     def test_a_stop_younger_than_the_limit_sends_nothing(self):
         self.watched.log({"ev": "report", "task": "task-1"})
@@ -304,6 +323,47 @@ class StuckReminderTest(unittest.TestCase):
         self._remind()
         self.assertEqual(len(self.sent), 1)
         self.assertIn("b-open", self.sent[0])
+
+    def _write_plan(self, feature: str, rows: tuple[tuple[str, str], ...]) -> None:
+        """Write the Plan.md of FEATURE with one phase row per (phase dir, status) pair."""
+        body = "".join(f"| {phase} | goal | done when | | | {status} | 1 |\n" for phase, status in rows)
+        (self.watched.folder / WORK_DIR / feature / PLAN_FILE).write_text(PHASE_HEAD + body, encoding="utf-8")
+
+    def test_a_landed_stage_with_a_leftover_block_file_sends_nothing(self):
+        self.watched.log({"ev": EV_SKIP, "task": "local-merge"})
+        self.watched.block()
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(self.sent, [])
+
+    def test_a_phase_of_a_finished_feature_with_a_leftover_block_file_sends_nothing(self):
+        phase = Watched(self.watched.folder, "feat/phases/01-a")
+        self._write_plan("feat", (("01-a", "done"), ("02-b", "done")))
+        phase.block()
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(self.sent, [])
+
+    def test_a_done_phase_with_a_leftover_block_file_sends_nothing(self):
+        phase = Watched(self.watched.folder, "feat/phases/01-a")
+        self._write_plan("feat", (("01-a", "done"), ("02-b", "todo")))
+        phase.block()
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(self.sent, [])
+
+    def test_an_open_later_phase_after_a_done_phase_still_sends(self):
+        phase = Watched(self.watched.folder, "feat/phases/02-b")
+        self._write_plan("feat", (("01-a", "done"), ("02-b", "todo")))
+        phase.block()
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("feat/phases/02-b", self.sent[0])
 
 
 if __name__ == "__main__":

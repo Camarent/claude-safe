@@ -7,9 +7,13 @@ install-claude-config.sh and host_agents.py are stubbed; HOME is a temp dir that
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests.support.gitrepo import fresh_repo
 
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "scripts" / "sync-claude-config.sh"
@@ -29,11 +33,11 @@ class SyncPruneTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.repo = self.tmp / "repo"
         self.home = self.tmp / "home"
+        fresh_repo(str(self.repo), "master")
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "scripts" / "sync-claude-config.sh").write_text(SCRIPT.read_text())
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL)
         (self.repo / "scripts" / "host_agents.py").write_text(FAKE_HOST_AGENTS)
-        self._git("init", "-q", "-b", "master")
         self.env = {**os.environ, **GIT_ENV, "HOME": str(self.home)}
         self.claude = self.home / ".claude"
         self.claude.mkdir(parents=True)

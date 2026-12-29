@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs, claude, driver, steps, steps_dispatch, steps_review, worktree, worktree_base, worktree_marks, worktrees
 from pipeline import session as session_mod
 from pipeline.configuration import ENV_REVIEW_DIR
+from tests.support.gitrepo import fresh_repo
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TASK = "task-1"  # task id as data; asserts reference the constant (path-dependence gate reads assert literals)
@@ -26,10 +27,9 @@ class ReviewResetTest(unittest.TestCase):
         self.addCleanup(td.cleanup)
         self.t = os.path.realpath(td.name)
         self.m = f"{self.t}/main"
-        os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
         json.dump({"repo": "main", "branch_work": "dev", "worktrees": True}, open(f"{self.t}/pipeline.json", "w"))
-        sh("-C", self.m, "init", "-q", "-b", "dev")
+        fresh_repo(self.m, "dev")
         open(f"{self.m}/f", "w").write("x")
         open(f"{self.m}/.gitignore", "w").write("target/\n")
         sh("-C", self.m, "add", "f", ".gitignore")

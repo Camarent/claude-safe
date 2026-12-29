@@ -76,7 +76,7 @@ class FeatureDriver(unittest.TestCase):
         self.assertFalse(os.path.exists(self.feature_lock()))
 
     def run_feature(self, run_rc=lambda s: 0, plan_problems=None, dry=False):
-        def fake_run(ns):
+        def fake_run(ns, on_closing=None):
             self.ran.append(ns.stage)
             return run_rc(ns.stage)
 

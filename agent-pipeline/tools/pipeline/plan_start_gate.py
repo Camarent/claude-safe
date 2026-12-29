@@ -5,7 +5,7 @@ Only the rules in START_RULES run here, not the whole check_stage: they read TAS
 
 import os
 
-from . import plan_check_publish
+from . import early_plan_state, plan_check_publish
 from .configuration import DONE, EV_REPORT, KIND_FIX_PLAN, START_BLOCKING_KINDS, START_DONE_WORDING
 from .plan_files import read_entries, tasks_path
 from .steps_fields import dispatch_kinds, step_kind
@@ -29,6 +29,8 @@ def start_blocking_problems(d, fix_plan: bool = False) -> list[str]:
 
 def start_block_lines(d) -> list[str]:
     """-> the lines to print when the stage folder D may not start: its start-blocking problems, then the Done wording each kind needs. [] when the stage may start."""
+    if early_plan_state.holds_record(d):
+        return [f"early plan record in stage folder {d}, the stage does not start: the early plan is not accepted"]
     probs = start_blocking_problems(d)
     if not probs:
         return []

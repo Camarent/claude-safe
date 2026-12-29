@@ -12,11 +12,17 @@ import os
 import subprocess
 import sys
 import time
+from functools import partial
 
 from . import (
     claude,
     cli_wave,
     driver_reexec,
+    early_plan_child,
+    early_plan_children,
+    early_plan_recheck,
+    early_plan_state,
+    early_plan_trigger,
     entry,
     feature_install,
     gitx,
@@ -278,7 +284,7 @@ def _dry_feature(a, ns):
 
     for p in (x for x in pf.read_phases(ns) if x["status"] != "done"):
         folder = os.path.join(pf.feature_dir(a), "phases", p["dir"])
-        planned = os.path.exists(pf.tasks_path(folder))
+        planned = os.path.exists(pf.tasks_path(folder)) and not early_plan_state.holds_record(folder)
         print(
             f"== phase {p['dir']}: {p['goal']} (after {', '.join(p['depends']) or 'nothing'})"
             + ("" if planned else "  NOT PLANNED: an architect session would plan it first")
@@ -347,8 +353,10 @@ def _record_base(a, folder, phase):
         write_text(f, r.stdout.strip() + "\n")
 
 
-def _run_phase(a, phase):
-    """Plan (when needed), run and close one phase. -> None when it is done, else the exit code."""
+def _run_phase(a, phase, children: early_plan_children.PlannerChildren | None = None):
+    """Plan (when needed), run and close one phase. -> None when it is done, else the exit code.
+    CHILDREN is shared by all phases of a run: a planner started in one phase is reaped at the next (None: a set of its own)."""
+    children = children or early_plan_children.PlannerChildren()
 
     folder = os.path.join(pf.feature_dir(a), "phases", phase["dir"])
     stage_name = pf.stage_of(a.feature, phase)
@@ -360,6 +368,8 @@ def _run_phase(a, phase):
             f"{MASTER_BRANCH} merge, push, index, cleanup and the feature retro for all "
             f"phases before it.\n",
         )
+    if early_plan_state.holds_record(folder):
+        early_plan_recheck.recheck(phase, folder, early_plan_recheck.real_seams(a, children.reap))
     if not os.path.exists(pf.tasks_path(folder)):
         print(entry.banner(f"planning {stage_name}"))
         problems = plan_phase(a, phase)
@@ -367,7 +377,7 @@ def _run_phase(a, phase):
             return block(a, f"phase {phase['dir']} could not be planned cleanly:\n" + "\n".join(problems[:10]))
     _record_base(a, folder, phase)
     print(entry.banner(f"running {stage_name}"))
-    rc = cli_wave.cmd_run(Run.of(a).at(stage=stage_name))
+    rc = cli_wave.cmd_run(Run.of(a).at(stage=stage_name), on_closing=early_plan_trigger.hook(partial(early_plan_trigger.spawn_planner, track=children.track)))
     if rc:
         return rc  # 3 limit, 4 asks the lead (also the last phase's master-merge pause)
     manual = manual_tag(phase["done_when"])
@@ -455,11 +465,12 @@ def _feature(a):
         return rc
     if a.dry_run:
         return _dry_feature(a, ns)
+    children = early_plan_children.PlannerChildren()
     while True:
         phase, rc = _pick_phase(a, ns)
         if phase is None:
             return rc
-        rc = _run_phase(a, phase)
+        rc = _run_phase(a, phase, children)
         if rc:
             return rc
 
@@ -476,6 +487,7 @@ def add_feature_command(sub) -> None:
     p.add_argument("--dir", default=default_dir())
     entry.add_run_flags(p)
     p.set_defaults(fn=cmd_feature_alias)
+    early_plan_child.add_plan_early_command(sub, plan_phase)
     run = sub.choices.get("run")  # the NAME form of run goes to the feature entry (cli_wave cannot import this module)
     if run is not None:
         run.set_defaults(on_name=cmd_feature)

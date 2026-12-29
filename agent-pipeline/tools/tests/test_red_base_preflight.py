@@ -71,6 +71,14 @@ class RedBasePreflightTest(unittest.TestCase):
         with open(self.marker(), encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"head": self.head()})
 
+    def test_preflight_log_names_gates_and_claims_no_final_test(self):
+        self.set_gates([("green", "true"), ("broken", "sh -c 'exit 0'")])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(branches.red_base_block(self.a), "")
+        self.assertIn("green, broken", err.getvalue())
+        self.assertNotIn("final-test", err.getvalue())
+
     def test_red_gate_is_named_and_writes_no_marker(self):
         self.set_gates([("green", "true"), ("broken", "false")])
         msg = branches.red_base_block(self.a)

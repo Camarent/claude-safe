@@ -1,7 +1,11 @@
 """The live log tee: a run's output reaches its live log file while it runs, a child's output too, a re-exec keeps the tee, and the wave entry writes its log."""
 
+import contextlib
+import functools
+import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -13,7 +17,7 @@ from pathlib import Path
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
-from pipeline import live_log
+from pipeline import driver_reexec, live_log
 from pipeline.configuration import (
     ENV_BACKLOG_BATCH,
     ENV_FIXER_CHILD,
@@ -180,20 +184,50 @@ class WaveEntryLineBufferTest(unittest.TestCase):
 
 
 class WaveEntryLiveLogTest(unittest.TestCase):
-    def test_wave_run_writes_its_live_log(self):
-        home = tempfile.TemporaryDirectory()
-        self.addCleanup(home.cleanup)
-        project = tempfile.TemporaryDirectory()
-        self.addCleanup(project.cleanup)
-        run_folder = Path(project.name, ".work", "F")
-        run_folder.mkdir(parents=True)
-        wave = os.path.join(TOOLS_DIR, "wave.py")
+    def setUp(self) -> None:
+        self.home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.home.cleanup)
+        self.project = tempfile.TemporaryDirectory()
+        self.addCleanup(self.project.cleanup)
+        self.run_folder = Path(self.project.name, ".work", "F")
+        self.run_folder.mkdir(parents=True)
+        self.wave = os.path.join(TOOLS_DIR, "wave.py")
         # fixer on with no run allowed: the driver runs as a supervised child and no fixer session can start
-        Path(project.name, PROJECT_FILE).write_text(json.dumps({FIXER_KEY: {FIXER_ENABLED_KEY: True, FIXER_MAX_RUNS_KEY: 0}}), encoding="utf-8")
+        Path(self.project.name, PROJECT_FILE).write_text(json.dumps({FIXER_KEY: {FIXER_ENABLED_KEY: True, FIXER_MAX_RUNS_KEY: 0}}), encoding="utf-8")
+
+    def test_wave_run_writes_its_live_log(self):
+        argv = [self.wave, "run", "F", "--dir", self.project.name]
+        out = io.StringIO()
+        # no re-exec may replace the test runner: the exec sink is a fake for the whole in-process run
+        exec_sink = unittest.mock.Mock()
+        real_reexec_now = driver_reexec.reexec_now
+        # fake gh and claude first on PATH: the run never reaches them, but no real call may happen either
+        fake_bin = Path(self.home.name, "fakebin")
+        fake_bin.mkdir()
+        for tool in ("gh", "claude"):
+            Path(fake_bin, tool).write_text(f"#!/bin/sh\necho fake {tool} >&2\nexit 1\n", encoding="utf-8")
+            Path(fake_bin, tool).chmod(0o755)
+        with (
+            unittest.mock.patch.object(sys, "argv", argv),
+            unittest.mock.patch.object(sys, "path", list(sys.path)),
+            unittest.mock.patch.dict(os.environ, {"HOME": self.home.name, "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"}),
+            unittest.mock.patch.object(driver_reexec, "_execv", exec_sink),
+            unittest.mock.patch.object(driver_reexec, "reexec_now", functools.partial(real_reexec_now, execute=exec_sink)),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(out),
+            self.assertRaises(SystemExit),
+        ):
+            for var in (ENV_RUN_NOTICE, ENV_BACKLOG_BATCH, ENV_FIXER_CHILD):
+                os.environ.pop(var, None)  # patch.dict restores them
+            runpy.run_path(self.wave, run_name="__main__")  # the entry in process; the supervised child still runs as a program
+        self.assertIn(CHILD_BLOCK_TEXT, (self.run_folder / LIVE_LOG_FILE).read_text(encoding="utf-8"))
+
+    def test_wave_entry_runs_as_a_real_program(self):
+        # one real program run of wave.py, kept so the entry itself starts as a process
         env = {k: v for k, v in os.environ.items() if k not in (ENV_RUN_NOTICE, ENV_BACKLOG_BATCH, ENV_FIXER_CHILD)}
-        env["HOME"] = home.name
-        subprocess.run([sys.executable, wave, "run", "F", "--dir", project.name], env=env, capture_output=True, check=False)
-        self.assertIn(CHILD_BLOCK_TEXT, (run_folder / LIVE_LOG_FILE).read_text(encoding="utf-8"))
+        env["HOME"] = self.home.name
+        subprocess.run([sys.executable, self.wave, "run", "F", "--dir", self.project.name], env=env, capture_output=True, check=False)
+        self.assertIn(CHILD_BLOCK_TEXT, (self.run_folder / LIVE_LOG_FILE).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

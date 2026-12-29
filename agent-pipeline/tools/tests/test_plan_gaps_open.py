@@ -68,7 +68,7 @@ class OpenGapsTest(unittest.TestCase):
             mock.patch.object(cli_wave, "run_loop", return_value=0) as loop,
             redirect_stdout(out),
         ):
-            code = cli_wave._run_locked(SimpleNamespace(), SimpleNamespace(w=self.d))
+            code = cli_wave._run_locked(SimpleNamespace(), SimpleNamespace(w=self.d), None)
         self.assertEqual(code, 0)
         loop.assert_called_once()
         self.assertIn("1 plan-review gap line(s) still open", out.getvalue())

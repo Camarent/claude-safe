@@ -130,7 +130,7 @@ class PhasedFeatureTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {ENV_BACKLOG_BATCH: batch}), redirect_stdout(StringIO()):
             self.ports.driver_code = cli_feature.cmd_feature(args)
 
-    def stage_run(self, ns: argparse.Namespace) -> int:
+    def stage_run(self, ns: argparse.Namespace, on_closing=None) -> int:
         """The stage run of a phase, faked: records the stage; the finish phase writes the landing step into its orch log."""
         self.stages.append(ns.stage)
         phase = ns.stage.rsplit("/", 1)[-1]

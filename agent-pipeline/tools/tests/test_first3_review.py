@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audit"))
 
 import taskgates
-from pipeline import backlog_wake, cli_orch, gate_record, graph_legacy, graph_problems, pr_body, script_repeat, worktree_check
+from pipeline import backlog_outcomes, cli_orch, gate_record, graph_legacy, graph_problems, pr_body, script_repeat, worktree_check
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, MANUAL_RETRY_KEY, SCRIPT_REPEAT_MAX, TASKS_FILE
 from pipeline.tasks import duplicate_problem, parse_tasks, stray_problem
 
@@ -63,8 +63,8 @@ class TaskSectionReadersTest(unittest.TestCase):
 
     def test_backlog_and_pr_body_ignore_the_note(self):
         d = self.folder(NOTES)
-        self.assertEqual(backlog_wake._task_count(d / TASKS_FILE), 1)
-        self.assertEqual(backlog_wake._landed_titles(backlog_wake._task_lists(d), "count"), ())
+        self.assertEqual(backlog_outcomes._task_count(d / TASKS_FILE), 1)
+        self.assertEqual(backlog_outcomes._landed_titles(backlog_outcomes._task_lists(d), "count"), ())
         self.assertEqual(pr_body._goal_and_tasks(str(d)), ("g", [("task-1", "real")]))
 
     def test_row_appended_after_a_later_section_is_reported(self):

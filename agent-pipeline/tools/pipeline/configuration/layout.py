@@ -1,5 +1,7 @@
 """Work folder layout (file and folder names), the PUBLISH line and entry keys, and the red-base message parts."""
 
+from .pipeline_src import PIPELINE_SRC_DIR
+
 WORK_DIR = ".work"  # per-feature / per-stage state folder under the workspace
 WT_DIR = ".wt"  # job worktrees of the project: <dir>/.wt/<stage>/<task>
 JOB_WT_PATH_PARTS = 4  # parts of a job worktree path below the workspace: .wt/<stage>/<task>/<repo> (qrun _test_env)
@@ -188,6 +190,45 @@ KNOWN_RED_LINE = "preflight: known-red only, passing for this run: {ids} (logged
 KNOWN_RED_BACKLOG_KIND = "bug"  # kind of the backlog-file entry of a known-red preflight run
 KNOWN_RED_BACKLOG_PROBLEM = "known-red on the base ({stage}): {ids}; evidence: {evidence}"  # problem text of that entry: the ids first, so the cut keeps them
 KNOWN_RED_BACKLOG_DONE = "fix the base so these known-red tests pass"  # done text of that entry; one entry per ids set, a second run adds nothing
+
+# repo, worktree and launcher settings: the folders a project names, its job worktrees and the docs links command
+DOCS_LINKS_CMD_KEY = "docs_links_cmd"  # the PROJECT_DEFAULTS key: the links command the final-docs brief names
+DOCS_LINKS_FALLBACK = (
+    f"{PIPELINE_SRC_DIR}/tools/docs_links.py"  # stdlib link checker (python3 -I, FILE args): named by prepare-repo when docs_links_cmd is not runnable
+)
+JOB_CHECK_CMD_KEY = "job_check_cmd"  # the PROJECT_DEFAULTS key above: the check run in the job worktree after a dev report (worktree_check.py)
+JOB_CHECK_TAIL_LINES = 40  # output lines a red job check names in its FAIL verdict (the tail of its output)
+DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
+LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)
+
 STAGE_RECALL_DIR_NAMES = 4  # stage_recall.pack_paths: file names shown per directory line before the `+n` count
 NESTED_REPO_MAX_DEPTH = 3  # worktree_base.nested_repos: a repo this deep below the root is found; nothing below it is searched
 FENCE_MIN_CLOSE_END = 2  # util.split_fence strict: the closing fence index is past the opening fence and at least one fence line
+
+# the repo, worktree and launcher entries of PROJECT_DEFAULTS; defaults.py merges this dict in
+__project_defaults__: dict = {
+    "repo": None,  # repo folder below the workspace; None = autodetect the one that holds AUDIT.md
+    "repos": None,  # all repo folders below the workspace for the phase digest (git diff --stat each); None = just `repo`
+    "audit_file": "AUDIT.md",
+    "nested_repo_excludes": [],  # globs (repo-relative) written to every nested git repo's .git/info/exclude and .gitignore by prepare-repo, e.g. ["materials/", "sources/*/pages/"]; [] = none
+    "nested_repo_dir_prefix": "",  # prefix (ends with "/") of the dirs that are nested repos a job worktree cannot hold, e.g. "workspace/"; a Predicted path or Test text naming one is a plan problem (only a lead step, `owner: ops`, may name it) and a task naming one without a git repo stops; "" = rule off
+    "docs_dir": "docs",  # folder below the repo that prepare-repo names in a `## Docs` section of CLAUDE.md (written only when the folder exists)
+    # command the final-docs writer runs to find and fix links a refactor broke; "" = no links step in the docs brief
+    DOCS_LINKS_CMD_KEY: "scripts/dev.sh links",
+    "changelog_file": "CHANGELOG.md",  # repo-relative changelog whose added lines the PR body lists as user-visible effects (pr_body.py)
+    "roadmap_file": "",  # repo-relative roadmap file (task 13 reads it); "" = none
+    "branch_work": "stage/{feature}",  # tasks are merged and tested here; {feature} = feature (or stage) name; a fixed name wins
+    "branch_release": None,  # the lead merges work -> release; only release is pushed. None = detected per repo (release_branch); project() fills the main repo's
+    "seed_build": [],  # repo-relative build outputs copied (mtime kept) from the main checkout into each new worktree, so tests work before the first build; [] = none
+    "worktree_setup": [],  # commands (venv, npm ci) run with sh -c in each NEW job worktree right after it is created, so a dev starts with a ready environment; a failing one removes the worktree and stops task creation; [] = none
+    "worktree_setup_timeout": 900,  # seconds one worktree_setup command may run
+    "worktree_requirements": [],  # repo-relative pip requirements globs (e.g. requirements*.txt) installed with `python -m pip install -r` into each NEW job worktree's venv after worktree_setup; a missing file is skipped; [] = none
+    "worktree_venv_python": ".venv/bin/python",  # repo-relative python of the job worktree's venv (made by worktree_setup); the worktree_requirements installs run with it; a missing one fails the setup
+    JOB_CHECK_CMD_KEY: None,  # command that checks the job worktree after a dev report (worktree_check.py); a red exit sends the dev back with its output tail; None = off
+    DEV_FORMAT_CMD_KEY: None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
+    LAUNCHER_KEY: "",  # the repo's launcher command (e.g. "python3 -I scripts/pipeline_auto.py"); "" = no guard. A bare `cs-wave run` is refused unless the auto permission flags are set (launcher_guard.py)
+    "missing_binaries": [
+        "ffmpeg",
+        "ffprobe",
+    ],  # binaries a red-base failure names when its output has MISSING_BINARY_MARK (the red-base message adds a line listing them)
+}

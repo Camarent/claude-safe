@@ -70,7 +70,7 @@ class BlockedPhaseRunTest(unittest.TestCase):
             mock.patch.object(cli_wave, "recover_unreported", side_effect=_Stop),
             self.assertRaises(_Stop),
         ):
-            cli_wave._run_locked(self.a, self.c)
+            cli_wave._run_locked(self.a, self.c, None)
         self.assertFalse(os.path.exists(os.path.join(self.phase, BLOCKED_FILE)))
         self.assertFalse(os.path.exists(os.path.join(self.feature, BLOCKED_FILE)))
 

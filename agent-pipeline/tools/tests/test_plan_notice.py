@@ -84,8 +84,8 @@ class PlanNoticeTest(unittest.TestCase):
     def cost_of(self, _path: Path) -> float:
         return self.costs.pop(0)
 
-    def drive(self, args: list[str], run=lambda: 0) -> int:
-        return run_notice.planner_run(args, run, lambda _work: self.sender, self.clock, cost_of=self.cost_of)
+    def drive(self, args: list[str], run=lambda: 0, environ=None) -> int:
+        return run_notice.planner_run(args, run, lambda _work: self.sender, self.clock, cost_of=self.cost_of, environ=environ or {})
 
     def plan_run(self, code: int):
         """-> a run that moves the fake clock to the end time and exits with CODE."""
@@ -159,11 +159,13 @@ class PlanNoticeTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 2)
         self.assertIn("exit code 2", self.sender.texts[0])
 
-    def test_batch_run_still_sends_its_end(self):
-        with mock.patch.dict(os.environ, {ENV_BACKLOG_BATCH: "1"}):
-            self.assertEqual(self.drive(self.call(), run=self.plan_run(EXIT_OK)), EXIT_OK)
-        self.assertEqual(len(self.sender.texts), 1)
-        self.assertIn("proj F: planned", self.sender.texts[0])
+    def test_batch_run_is_silent_for_planned_and_failed_plans(self):
+        batch = {ENV_BACKLOG_BATCH: "1"}
+        self.costs = [1.0, 3.5, 1.0, 3.5]  # two runs: the start and end cost of each
+        _task(self.work / "F", "task-1", "first feature task")
+        self.assertEqual(self.drive(self.call(), run=self.plan_run(EXIT_OK), environ=batch), EXIT_OK)
+        self.assertEqual(self.drive(self.call(), run=self.plan_run(EXIT_BLOCKED), environ=batch), EXIT_BLOCKED)
+        self.assertEqual(self.sender.texts, [])
 
     def test_dry_run_and_other_plan_commands_send_nothing(self):
         calls = [
@@ -258,6 +260,7 @@ class PlanEntryNoticeTest(unittest.TestCase):
             self.assertLogs(level=logging.INFO) as logs,
             self.assertRaises(SystemExit) as caught,
         ):
+            os.environ.pop(ENV_BACKLOG_BATCH, None)  # outside a batch even when the caller runs in one; patch.dict restores it
             runpy.run_path(PLAN_ENTRY, run_name="__main__")
         self.assertEqual(caught.exception.code, EXIT_BLOCKED)
         self.assertTrue(any("proj F: plan failed" in line for line in logs.output), logs.output)

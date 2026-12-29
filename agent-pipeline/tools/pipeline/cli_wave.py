@@ -18,6 +18,7 @@ import os
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 
 from . import (
     cli_wave_ask,
@@ -92,7 +93,8 @@ def _sweep_roots() -> tuple[str, ...]:
     return tuple(dict.fromkeys((QRUN_TMP_BASE, tempfile.gettempdir())))
 
 
-def cmd_run(a) -> int:
+def cmd_run(a, on_closing: Callable | None = None) -> int:
+    """on_closing(run, ctx): called before a closing dispatch (every task merged) starts; a hook that raises is logged and the run goes on."""
     if getattr(a, "max_waves", None):
         print(entry.alias_line(f"--max-waves {a.max_waves}", f"--max-dispatches {a.max_waves}"))  # the dry run and the real run both read the folded cap
     a = Run.of(a)  # built once here; the whole run path (branches, Ctx, loop, limits) reads the frozen state
@@ -100,10 +102,10 @@ def cmd_run(a) -> int:
     if a.dry_run:
         return dry_walk(a)
     with tmp_sweep.sweeping(_sweep_roots()):  # dead runs' temp dirs go at start, at exit and on a stop signal
-        return _run_stage(a)
+        return _run_stage(a, on_closing)
 
 
-def _run_stage(a) -> int:
+def _run_stage(a, on_closing: Callable | None) -> int:
     """The stage run of cmd_run once the dry run is out: the stage lock, the checkout lock, then the locked run."""
     c = Ctx(a)
     os.makedirs(c.w, exist_ok=True)
@@ -122,7 +124,7 @@ def _run_stage(a) -> int:
                 return EXIT_BLOCKED
             if _closed_by_merged_pr(a):  # a merged PR closes the stage out before the plan is read or a step runs
                 return 0
-            return _run_locked(a, c)
+            return _run_locked(a, c, on_closing)
         finally:
             release_lock(checkout)
     finally:
@@ -169,7 +171,7 @@ def _plan_only(c):
     return os.path.exists(os.path.join(c.w, PLAN_FILE)) and not os.path.exists(os.path.join(c.w, TASKS_FILE))
 
 
-def _run_locked(a, c):
+def _run_locked(a, c, on_closing: Callable | None):
     """The stage run under the stage lock taken by cmd_run: start gate, guards, recovery, then the loop."""
     if lines := plan_start_gate.start_block_lines(c.w):  # before any guard, branch switch or session
         print("\n".join(lines))
@@ -181,7 +183,7 @@ def _run_locked(a, c):
     _warn_open_gaps(c)
     for s in ops_preflight.later_ops(c):  # the run goes on: the lead does these after the task they wait for
         print(f"lead step {s['id']} (after {', '.join(s['after'])}): {s['text']}")
-    return run_loop(a, c)
+    return run_loop(a, c, on_closing)
 
 
 def _closed_by_merged_pr(a) -> bool:
@@ -330,7 +332,7 @@ class _LiveEvents:
         self._emit(quiet=False)
 
 
-def _admit(a, c, batch=None):
+def admit_start(a, c, batch=None):
     """-> the `admit` of driver.run_slots: a start that would break a limit is refused with its
     'limit: ...' message (None when it may start). An admitted start counts at once, so a step
     in flight counts against the limits. The batch's status line prints after its last start."""
@@ -352,7 +354,7 @@ def _admit(a, c, batch=None):
     return admit
 
 
-def _ask(a, c, batch=None) -> dict:
+def _ask(a, c, batch=None, on_closing: Callable | None = None) -> dict:
     """-> the next decision (orch next) for run_slots; a dispatch decision opens a new batch in `batch`
     (its wave counts once, its status line prints once it is admitted)."""
     if batch is None:
@@ -362,6 +364,11 @@ def _ask(a, c, batch=None) -> dict:
     r = driver.orch_inproc("next", a.stage, a.dir)
     if driver_reexec.reexec_pending():  # this decision ran the merge that changed the tools: its starts wait for the restarted driver
         return {"action": "reexec"}
+    if r.get("closing") and on_closing is not None:  # the closing hook runs before its starts; a raise is logged, the run goes on
+        try:
+            on_closing(a, c)
+        except Exception as ex:  # noqa: BLE001  # KEEP: a closing hook that raises is logged and the run goes on
+            swallowed("cli_wave.on_closing", ex)
     if r.get("action") == "dispatch":
         r["dispatches"] = order_by_model(r["dispatches"])  # one model's starts run together: its warm cache is reused
         batch.clear()
@@ -381,12 +388,12 @@ def _blocked(a, c, r):
     return EXIT_BLOCKED
 
 
-def run_loop(a, c) -> int:
+def run_loop(a, c, on_closing: Callable | None = None) -> int:
     live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this run appends print as they happen
     live.start()
-    batch: dict = {}  # the current dispatch decision, shared by _ask and _admit: one wave per batch, its status line after it
+    batch: dict = {}  # the current dispatch decision, shared by _ask and admit_start: one wave per batch, its status line after it
     try:
-        r = driver.run_slots(c, ask=lambda: _ask(a, c, batch), admit=_admit(a, c, batch))
+        r = driver.run_slots(c, ask=lambda: _ask(a, c, batch, on_closing), admit=admit_start(a, c, batch))
     finally:
         live.stop()
         # recount from the logs even when the run raised: a dispatch that ran on another provider does not count (limits.heavy_count)

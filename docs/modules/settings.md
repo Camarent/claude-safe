@@ -13,6 +13,12 @@ Two kinds of settings feed the pipeline: project settings (the `project()` reade
 
 A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source.
 
+### `early_plan`
+
+Plans the next phase while the current one runs ([flow](flow.md), section 1). Default: off (`EARLY_PLAN_SETTING` in `PROJECT_DEFAULTS`). This repo sets it on in `pipeline.json`.
+
+To switch it off for the repo, set `"early_plan": false` in `pipeline.json`. To switch it off on one PC only, set the same key in `pipeline.local.json`.
+
 ## Per-PC local files (task-1 overlay)
 
 These files live in `~/.config/claude-safe/`, outside the checkout, so each PC keeps its own values:

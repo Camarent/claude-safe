@@ -87,6 +87,16 @@ class Check(unittest.TestCase):
         self.assert_bad("cat $'a'")
         self.assert_bad("find . $'-delete'")
 
+    def test_dollar_inside_quotes_is_literal_not_refused(self):
+        self.assert_ok("grep 'a$' f")
+        self.assert_ok('echo "$\'"')
+
+    def test_dollar_quote_in_substitution_inside_double_quotes_refused(self):
+        self.assert_bad("echo \"$(cat $'a')\"")
+
+    def test_undecided_quote_state_with_dollar_quote_refused(self):
+        self.assert_bad("grep \"a$'")
+
     def test_bypasses_refused(self):
         for c in [
             "ls |& rm -rf x",

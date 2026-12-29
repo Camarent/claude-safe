@@ -15,21 +15,32 @@ __all__ = ["project", "subprocess"]  # project: the re-export that shadows the s
 
 # Submodules searched for a name, in order. A name is served by the first submodule that defines it.
 _SUBMODULES = (
+    "audit",
     "overload",
     "ci_poll",
     "cite_check",
     "cleanup",
     "defaults",
     "docs_join",
+    "early_plan",
     "env",
     "errors",
+    "event_causes",
     "flags",
+    "gate_runs",
     "gitbranch",
+    "home_guard",
     "backlog",
+    "backlog_chain",
     "backlog_loop",
+    "backlog_prune",
+    "blocked_notice",
     "layout",
     "limits",
+    "limits_run",
     "literals",
+    "merge_steps",
+    "models",
     "outputs",
     "paths",
     "pipeline_src",
@@ -38,6 +49,8 @@ _SUBMODULES = (
     "planning_affected",
     "planning_scope",
     "planning_testcmd",
+    "planning_wiring",
+    "plan_chain",
     "project",
     "provider_literals",
     "public",
@@ -45,8 +58,11 @@ _SUBMODULES = (
     "qrun",
     "release",
     "reviewer_output",
+    "retro_lists",
     "serve",
     "setting_parsers",
+    "status_marks",
+    "step_texts",
     "tuning",
     "verdicts",
 )
@@ -63,9 +79,13 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+# Submodules that only serve names to a declared submodule (verdicts re-exports them): their package bindings stay out of dir().
+_INTERNAL_SUBMODULES = ("merge_steps", "step_texts")
+
+
 def __dir__() -> list[str]:
     """List the module globals plus every public name of every submodule, so tab completion and `dir()` see them."""
     names = set(globals())
     for sub in _SUBMODULES:
         names.update(n for n in dir(importlib.import_module(f".{sub}", __name__)) if not n.startswith("__"))
-    return sorted(names)
+    return sorted(names - set(_INTERNAL_SUBMODULES))

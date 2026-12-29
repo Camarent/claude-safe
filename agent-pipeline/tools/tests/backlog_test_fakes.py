@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pipeline.backlog_batch import write_batch
-from pipeline.backlog_file import BacklogStore
+from pipeline.backlog_file import BacklogStore, backlog_store
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import BatchState, LoopState
 from pipeline.backlog_wake import WakeSettings
@@ -125,6 +125,7 @@ def _settings(
         message_limit=4096,
         batch_cap=batch_cap,
         gh_refusal=gh_refusal,
+        store=lambda folder: backlog_store(folder, {}),
     )
 
 

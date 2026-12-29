@@ -23,8 +23,6 @@ from .metrics import session_totals
 CLOSED = "closed"
 BLOCKED = "blocked"
 LEFT = "left"
-SHORT_TITLE_CHARS = 60  # the most characters of an entry problem shown as its short title, ellipsis included
-ELLIPSIS = "..."  # the mark that ends a short title cut short
 AREA_PREFIX_RE = re.compile(r"^[a-z][a-z0-9-]*:\s+")  # a leading area of an entry problem, such as `plan: ` or `code: `, left out of its title
 FAILURE_CHARS = 200  # the most characters of a batch failure shown; the rest of a log is left out
 REASON_CHARS = 200  # the most characters of an entry reason shown
@@ -282,21 +280,9 @@ def _landed_sentence(outcomes: Sequence[Outcome], chars: int) -> str:
 
 
 def short_title(problem: str) -> str:
-    """-> the title of an entry problem: its first line, plain, without a leading area prefix (`plan: `), as its first whole sentence; a sentence longer than SHORT_TITLE_CHARS is cut at a word boundary and ends with ELLIPSIS. "" only when the problem has no text."""
+    """-> the title of an entry problem: its first line, plain, without a leading area prefix (`plan: `), as its first whole sentence, never cut. "" only when the problem has no text."""
     raw = _first_sentence(AREA_PREFIX_RE.sub("", _first_line(problem), count=1))
-    sentence = raw.rstrip(",;:") or raw  # punctuation only: keep it, so the title is never empty
-    if len(sentence) <= SHORT_TITLE_CHARS:
-        return sentence
-    return _cut_at_word(sentence, SHORT_TITLE_CHARS)
-
-
-def _cut_at_word(text: str, chars: int) -> str:
-    """-> text cut to at most chars characters, ending with ELLIPSIS, at its last space before the cut; a single word longer than that is cut inside it."""
-    room = chars - len(ELLIPSIS)
-    head = text[: room + 1]
-    space = head.rfind(" ")
-    cut = head[:space] if space > 0 else text[:room]
-    return cut.rstrip(",;:") + ELLIPSIS
+    return raw.rstrip(",;:") or raw  # punctuation only: keep it, so the title is never empty
 
 
 def _item_line(label: str, title: str) -> str:

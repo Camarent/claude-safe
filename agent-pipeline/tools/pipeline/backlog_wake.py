@@ -1,7 +1,7 @@
-"""One wake of the backlog.md loop on one project: the checks, the lock, the waiting texts, then resume the open batch or start a new one, and finish it. Every outside call comes through LoopPorts or WakeSettings; this module imports no real client. Contract: docs/modules/backlog.md (C4 to C7)."""
+"""One wake of the loop on one project: checks, lock, resume or start a batch, finish it.
+Every outside call comes through LoopPorts or WakeSettings; this module imports no real client. Contract: docs/modules/backlog.md (C4 to C7)."""
 
 import logging
-import re
 import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -12,30 +12,29 @@ from typing import Protocol
 from .backlog_batch import batch_name, write_batch, write_feature_batch
 from .backlog_checks import Wake, WakeFacts, plan_run_held, wake_decision, wave_held
 from .backlog_drive import DriveSettings, drive, recorded_session
-from .backlog_file import BacklogError, BacklogStore, Entry, backlog_store, brief_path, parse_line
+from .backlog_file import BacklogError, BacklogStore, Entry, brief_path
 from .backlog_finish import FinishResult, close_ids, finish_given_up, finish_landed
 from .backlog_message import (
-    BLOCKED,
-    CLOSED,
-    LEFT,
     BatchEnd,
-    Outcome,
     batch_cost,
     batch_start_message,
     chain_cost,
     end_message,
+    fit,
+    header,
+    plain,
     self_fed,
     short_title,
     skip_message,
 )
+from .backlog_outcomes import built_phases, outcomes, read_text_or_empty
 from .backlog_ports import LoopPorts
+from .backlog_prune import PrunedFolder
 from .backlog_queue import held_features, next_batch, queue_order
 from .backlog_retro import run_retro
 from .backlog_send import deliver, flush
 from .backlog_state import BatchState, HistoryRow, LoopState
 from .configuration import (
-    BACKLOG_BATCH_ENTRIES_FILE,
-    BACKLOG_BATCH_FEEDBACK_DIR,
     BACKLOG_FEATURE_KIND,
     BACKLOG_GIVE_UP_STEPS,
     BACKLOG_LOOP_LOG_FILE,
@@ -44,31 +43,27 @@ from .configuration import (
     BACKLOG_PHASE_LANDED,
     BACKLOG_PHASE_PLANNED,
     BACKLOG_PHASE_PREPARED,
-    BACKLOG_PHASE_STATUS_DONE,
     BACKLOG_PHASE_SYNCED,
     BACKLOG_REASON_RESUME_LIMIT,
     BACKLOG_STEP_UNKNOWN,
     BLOCKED_FILE,
-    PHASES_DIR,
-    PLAN_FILE,
-    TASKS_FILE,
     WORK_DIR,
 )
-from .plan_phases import parse_phase_rows
+from .configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_SELF_FILED_SKIP
+from .configuration.blocked_notice import (
+    BACKLOG_OPEN_DECISION,
+    BACKLOG_OPEN_NOTE,
+    BACKLOG_OPEN_REASON_LABEL,
+    BACKLOG_OPEN_RESULT,
+    BLOCKED_NOTICE_DECISION_LABEL,
+)
 from .stuck_reminder import no_driver
-from .tasks import row_lines
 
 logger = logging.getLogger(__name__)
 
-TASK_LINE = re.compile(r"^- (task-\S+) (.+?)(?: - |$)")  # a TASKS.md task line: its id, then its title up to the metadata
-
 RESUMABLE_PHASES = (BACKLOG_PHASE_PREPARED, BACKLOG_PHASE_PLANNED)  # phases a resume past resume_max gives up on
-SKIP_ENDING_DECISIONS = (
-    Wake.START,
-    Wake.RESUME,
-    Wake.NO_ENTRY,
-    Wake.ONLY_BLOCKED,
-)  # a running plan or driver says nothing about the checkout, so the last skip reason stays
+# a running plan or driver says nothing about the checkout, so the last skip reason stays
+SKIP_ENDING_DECISIONS = (Wake.START, Wake.RESUME, Wake.NO_ENTRY, Wake.ONLY_BLOCKED)
 
 
 class WakeGit(Protocol):
@@ -105,6 +100,11 @@ class WakeSettings:
     watched: Sequence[Path] = ()
     stuck_hours: float = BACKLOG_LOOP_STUCK_HOURS
     driver_live: Callable[[Path], bool] = no_driver
+    self_filed_limit: int = BACKLOG_LOOP_SELF_FILED_LIMIT  # the self-fed count at which only entries from a person start a batch
+    prune: Callable[[Path, bool], Sequence[PrunedFolder]] | None = None  # the batch folder prune of REPO (dry_run flag); None deletes nothing
+    store: Callable[[Path], BacklogStore] | None = (
+        None  # the queue store of REPO, handed in by the entry script; None refuses the wake, so no queue file is ever picked here
+    )
 
 
 class RunRefusedError(BacklogError):
@@ -122,24 +122,34 @@ class _Run:
     settings: WakeSettings
 
 
-def wake(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
-    """Run one wake of the loop on the project at REPO. Returns at once when another loop run holds the loop lock. An exception from a step propagates; the saved batch state stays, and the lock is released."""
+def _queue_store(repo: Path, settings: WakeSettings) -> BacklogStore:
+    """-> the queue store of REPO from the store factory in SETTINGS. Raises RunRefusedError when the factory is
+    missing: a wake never picks a queue file itself."""
+    if settings.store is None:
+        raise RunRefusedError("no queue store is given to the wake: refused, nothing ran")
+    return settings.store(repo)
+
+
+def wake(repo: Path, ports: LoopPorts, settings: WakeSettings) -> bool:
+    """Run one wake of the loop on the project at REPO. -> True only when this wake ended a batch as synced with no failure reason, so the chain may start the next one. Returns False at once when another loop run holds the loop lock. An exception from a step propagates; the saved batch state stays, and the lock is released. Raises RunRefusedError before the lock when SETTINGS gives no queue store."""
+    store = _queue_store(repo, settings)
     state = LoopState(repo)
     if not state.take_lock():
-        return
+        return False
     try:
-        _wake_locked(_Run(repo, state, backlog_store(repo, {}), ports, settings))  # the loop owns no batch: origin is the project
+        return _wake_locked(_Run(repo, state, store, ports, settings))
     finally:
         state.give_lock()
 
 
 def run_chosen(repo: Path, ids: Sequence[str], ports: LoopPorts, settings: WakeSettings) -> None:
     """Run the open entries IDS of the project at REPO as one batch, now, under the loop lock that a wake takes. The pause flag does not stop it. Raises RunRefusedError before any batch folder, state or model call when the loop lock is held, a batch is open, a plan run or wave holds the checkout, the checkout is dirty or off the release branch, gh is not logged in, or an id is unknown, blocked or given twice. An exception from a step propagates as in wake; the saved batch state stays, and the lock is released."""
+    store = _queue_store(repo, settings)
     state = LoopState(repo)
     if not state.take_lock():
         raise RunRefusedError("the loop lock is held: another batch runs; run again when it has finished")
     try:
-        _run_chosen_locked(_Run(repo, state, backlog_store(repo, {}), ports, settings), ids)
+        _run_chosen_locked(_Run(repo, state, store, ports, settings), ids)
     finally:
         state.give_lock()
 
@@ -185,14 +195,36 @@ def _start_chosen(run: _Run, chosen: Sequence[Entry]) -> None:
     _start_feature(run, feature, brief)
 
 
-def _wake_locked(run: _Run) -> None:
-    repo, state, settings = run.repo, run.state, run.settings
+def _wake_locked(run: _Run) -> bool:
+    state, settings = run.state, run.settings
     if state.is_paused():
-        return
+        return False
+    if settings.prune is not None:
+        settings.prune(run.repo, False)  # the wake holds the loop lock: old batch folders go before a batch starts
     flush(run.ports.send, state)
     batch = state.load_batch()
     entries = run.store.entries(include_blocked=True)
-    held_ids = {entry.id for entry in held_features(entries)}  # a held feature waits behind a blocked one: it counts as blocked
+    decision, open_count = _wake_decision(run, batch, entries)
+    if decision in (Wake.DIRTY, Wake.WRONG_BRANCH, Wake.FOREIGN_BRANCH):
+        _skip(run, decision.value, open_count)
+        return False
+    if decision in (Wake.START, Wake.RESUME) and (refusal := settings.gh_refusal()):
+        _skip(run, refusal, open_count)
+        return False
+    history = state.read_history()
+    if decision is Wake.START:
+        return _start_wake(run, entries, open_count, history)
+    if decision in SKIP_ENDING_DECISIONS:
+        state.clear_last_skip()
+    if decision is Wake.RESUME and batch is not None:
+        return _resume(run, batch)
+    return False
+
+
+def _wake_decision(run: _Run, batch: BatchState | None, entries: Sequence[Entry]) -> tuple[Wake, int]:
+    """-> the wake decision for the project at RUN and the count of its open entries. A held feature waits behind a blocked one: it counts as blocked."""
+    repo, settings = run.repo, run.settings
+    held_ids = {entry.id for entry in held_features(entries)}
     open_count = sum(1 for entry in entries if entry.blocked is None and entry.id not in held_ids)
     branch = settings.git.branch()
     release = settings.git.release_branch()
@@ -207,21 +239,33 @@ def _wake_locked(run: _Run) -> None:
         on_release=branch == release,
         foreign_branch=batch is not None and branch not in (release, settings.git.work_branch(batch.batch)),
     )
-    decision = wake_decision(facts)
-    if decision in (Wake.DIRTY, Wake.WRONG_BRANCH, Wake.FOREIGN_BRANCH):
-        _skip(run, decision.value, open_count)
-        return
-    if decision in (Wake.START, Wake.RESUME):
-        refusal = settings.gh_refusal()
-        if refusal:
-            _skip(run, refusal, open_count)
-            return
-    if decision in SKIP_ENDING_DECISIONS:
-        state.clear_last_skip()
-    if decision is Wake.RESUME and batch is not None:
-        _resume(run, batch)
-    elif decision is Wake.START:
-        _start_queued(run, next_batch(entries, settings.batch_cap))
+    return wake_decision(facts), open_count
+
+
+def _start_wake(run: _Run, entries: Sequence[Entry], open_count: int, history: Sequence[HistoryRow]) -> bool:
+    """Start the next batch for a START decision. At the self-filed limit a batch of only self-filed entries does not start:
+    _skip sends one message. -> the result of _start_queued."""
+    picked = _next_picked(run, entries, history)
+    if _at_self_filed_limit(run, history) and not picked:
+        _skip(run, BACKLOG_SELF_FILED_SKIP.format(limit=run.settings.self_filed_limit), open_count)  # kept out of the clear: the skip text is sent once
+        return False
+    run.state.clear_last_skip()
+    return _start_queued(run, picked)
+
+
+def _at_self_filed_limit(run: _Run, history: Sequence[HistoryRow]) -> bool:
+    """-> True when the last finished batch was self-fed at or above the self_filed_limit setting: only entries from a person may start the next batch."""
+    return bool(history) and history[-1].self_fed >= run.settings.self_filed_limit
+
+
+def _next_picked(run: _Run, entries: Sequence[Entry], history: Sequence[HistoryRow]) -> list[Entry]:
+    """-> the next batch the queue picks. At the self-filed limit the pick looks only at the entries the loop did not file itself,
+    so a batch of self-filed entries never starts there."""
+    if not _at_self_filed_limit(run, history):
+        return next_batch(entries, run.settings.batch_cap)
+    project = run.repo.name
+    outside = [entry for entry in entries if not self_fed(project, (entry.origin,), history)]
+    return next_batch(outside, run.settings.batch_cap)
 
 
 def _skip(run: _Run, reason: str, open_count: int) -> None:
@@ -234,14 +278,14 @@ def _skip(run: _Run, reason: str, open_count: int) -> None:
     deliver(text, run.ports.send, state)
 
 
-def _resume(run: _Run, batch: BatchState) -> None:
-    """Resume an open batch. Past resume_max, a batch before landed gives up with the limit as its note."""
+def _resume(run: _Run, batch: BatchState) -> bool:
+    """Resume an open batch. Past resume_max, a batch before landed gives up with the limit as its note. -> the result of _advance."""
     settings = run.settings
     batch = replace(batch, resumes=batch.resumes + 1)
     if batch.resumes > settings.resume_max and batch.phase in RESUMABLE_PHASES:
         batch = replace(batch, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_RESUME_LIMIT.format(resume_max=settings.resume_max))
     run.state.save_batch(batch)
-    _advance(run, batch)
+    return _advance(run, batch)
 
 
 def _chosen_entries(store: BacklogStore, ids: Sequence[str]) -> list[Entry]:
@@ -271,34 +315,33 @@ def _holding_feature(entries: Sequence[Entry], entry_id: str) -> str:
     return holder
 
 
-def _start_queued(run: _Run, picked: Sequence[Entry]) -> None:
-    """Start the batch that next_batch picked: one feature alone, or small entries together. A feature whose brief is missing is blocked with the reason, and one message names it; no folder or state is written."""
+def _start_queued(run: _Run, picked: Sequence[Entry]) -> bool:
+    """Start the batch that next_batch picked: one feature alone, or small entries together. A feature whose brief is missing is blocked with the reason, and one message names it; no folder or state is written. -> the result of _advance, False when no batch started."""
     head = picked[0]
     if head.kind != BACKLOG_FEATURE_KIND:
-        _start(run, picked)
-        return
+        return _start(run, picked)
     try:
         brief = brief_path(run.repo, head)
     except BacklogError as err:
         run.store.block(head.id, str(err))
         text = skip_message(run.repo.name, str(err), len(run.store.entries()), run.settings.pause_command, run.settings.message_limit)
         deliver(text, run.ports.send, run.state)
-        return
-    _start_feature(run, head, brief)
+        return False
+    return _start_feature(run, head, brief)
 
 
-def _start(run: _Run, entries: Sequence[Entry]) -> None:
-    """Open a batch of ENTRIES (open entries only): its folder with the feedback and prompt, then advance it."""
-    _open(run, entries, lambda folder: write_batch(folder, entries))
+def _start(run: _Run, entries: Sequence[Entry]) -> bool:
+    """Open a batch of ENTRIES (open entries only): its folder with the feedback and prompt, then advance it. -> the result of _advance."""
+    return _open(run, entries, lambda folder: write_batch(folder, entries))
 
 
-def _start_feature(run: _Run, entry: Entry, brief: Path) -> None:
-    """Open a batch of the feature ENTRY alone, with the brief at BRIEF as its prompt, then advance it."""
-    _open(run, (entry,), lambda folder: write_feature_batch(folder, entry, brief))
+def _start_feature(run: _Run, entry: Entry, brief: Path) -> bool:
+    """Open a batch of the feature ENTRY alone, with the brief at BRIEF as its prompt, then advance it. -> the result of _advance."""
+    return _open(run, (entry,), lambda folder: write_feature_batch(folder, entry, brief))
 
 
-def _open(run: _Run, entries: Sequence[Entry], write: Callable[[Path], None]) -> None:
-    """Make the batch folder, fill it through WRITE, save the batch state in phase prepared, then advance it. Any failed write, OSError included, removes the folder again and re-raises."""
+def _open(run: _Run, entries: Sequence[Entry], write: Callable[[Path], None]) -> bool:
+    """Make the batch folder, fill it through WRITE, save the batch state in phase prepared, then advance it. Any failed write, OSError included, removes the folder again and re-raises. -> the result of _advance."""
     now = run.ports.now()
     work_root = run.repo / WORK_DIR
     taken = {path.name for path in work_root.iterdir()} if work_root.is_dir() else set()
@@ -327,17 +370,35 @@ def _open(run: _Run, entries: Sequence[Entry], write: Callable[[Path], None]) ->
     log_path = str((folder / BACKLOG_LOOP_LOG_FILE).absolute())
     start = batch_start_message(run.repo.name, name, batch.ids, batch.titles, run.settings.pause_command, run.settings.message_limit, log_path)
     deliver(start, run.ports.send, run.state)
-    _advance(run, batch)
+    return _advance(run, batch)
 
 
-def _advance(run: _Run, batch: BatchState) -> None:
-    """Drive the batch to landed or giving_up, finish it, and when it is finished send its end message and record it. A landed batch whose sync failed stays open for the next wake."""
+def _advance(run: _Run, batch: BatchState) -> bool:
+    """Drive the batch to landed or giving_up, finish it, and when it is finished send its end message and record it. A landed batch whose sync failed stays open for the next wake and sends its open notice once. -> True only when the batch ends synced with no failure reason."""
     if batch.phase != BACKLOG_PHASE_SYNCED:
         batch = drive(batch, run.state, run.ports, _drive_settings(run.repo, run.settings))
     finish = _finish(run, batch)
-    if finish is None:
-        return
+    if finish.phase == BACKLOG_PHASE_LANDED:
+        _notify_open(run, batch, finish.reason)
+        return False
     _end(run, batch, finish)
+    return finish.phase == BACKLOG_PHASE_SYNCED and not finish.reason
+
+
+def _notify_open(run: _Run, batch: BatchState, reason: str) -> None:
+    """Send the open notice of a landed batch whose sync failed: the batch, the plain reason and the decision needed.
+    The note marks the send, so a later failed wake of the batch sends nothing.
+    The mark is saved before the send, as _skip does."""
+    if batch.note == BACKLOG_OPEN_NOTE:
+        return
+    run.state.save_batch(replace(batch, note=BACKLOG_OPEN_NOTE))
+    text = fit(
+        [header(run.repo.name, batch.batch, BACKLOG_OPEN_RESULT)],
+        [f"{BACKLOG_OPEN_REASON_LABEL}{plain(reason)}", f"{BLOCKED_NOTICE_DECISION_LABEL}{BACKLOG_OPEN_DECISION}"],
+        [],
+        run.settings.message_limit,
+    )
+    deliver(text, run.ports.send, run.state)
 
 
 def _drive_settings(repo: Path, settings: WakeSettings) -> DriveSettings:
@@ -350,8 +411,8 @@ def _drive_settings(repo: Path, settings: WakeSettings) -> DriveSettings:
     )
 
 
-def _finish(run: _Run, batch: BatchState) -> FinishResult | None:
-    """-> the finished batch's result, or None when a landed batch stays open after a failed sync. A synced result names every batch id, also one closed before this call."""
+def _finish(run: _Run, batch: BatchState) -> FinishResult:
+    """-> the batch's result: phase landed with the reason when a landed batch stays open after a failed sync, else the finished result. A synced result names every batch id, also one closed before this call."""
     state, store, settings = run.state, run.store, run.settings
     if batch.phase == BACKLOG_PHASE_GIVING_UP:
         return finish_given_up(batch, state, store, lambda: settings.git.park(settings.git.work_branch(batch.batch)))
@@ -361,7 +422,7 @@ def _finish(run: _Run, batch: BatchState) -> FinishResult | None:
     if batch.phase != BACKLOG_PHASE_LANDED:
         raise ValueError(f"batch {batch.batch} ended in phase {batch.phase}: no finish step for it")
     result = finish_landed(batch, state, store, run.ports, run.repo, settings.git.release_branch(), settings.resume_max, settings.git.update_release)
-    return None if result.phase == BACKLOG_PHASE_LANDED else replace(result, ids=batch.ids)
+    return result if result.phase == BACKLOG_PHASE_LANDED else replace(result, ids=batch.ids)
 
 
 def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
@@ -382,7 +443,7 @@ def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
         seconds=(ports.now() - datetime.fromisoformat(batch.started)).total_seconds(),
         result=finish.phase,
         failure=finish.reason or None,
-        outcomes=_outcomes(folder, batch, finish),
+        outcomes=outcomes(folder, batch, finish),
         filed=tuple(entry for entry in store.entries(include_blocked=True) if entry.origin == f"{project}@{batch.batch}"),
         self_fed=fed,
         chain_cost=chained,
@@ -392,8 +453,8 @@ def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
         pause_command=settings.pause_command,
         held=tuple(entry.id for entry in held_features(store.entries(include_blocked=True))),
         step=_step(batch.note),
-        root_cause=_read_text_or_empty(folder / BLOCKED_FILE),
-        built=_built(folder),
+        root_cause=read_text_or_empty(folder / BLOCKED_FILE),
+        built=built_phases(folder),
         report=str(folder / BLOCKED_FILE) if (folder / BLOCKED_FILE).is_file() else str(folder),
     )
     deliver(end_message(end, settings.message_limit), ports.send, state)
@@ -406,25 +467,6 @@ def _step(note: str) -> str:
     return next((step for prefix, step in BACKLOG_GIVE_UP_STEPS if note.startswith(prefix)), BACKLOG_STEP_UNKNOWN)
 
 
-def _read_text_or_empty(path: Path) -> str:
-    """-> the text of path, or "" when it is not a file."""
-    return path.read_text(encoding="utf-8") if path.is_file() else ""
-
-
-def _built(folder: Path) -> tuple[tuple[str, int], ...]:
-    """-> each done phase of the batch's Plan.md with its task count from its TASKS.md, in plan order; () when there is no plan."""
-    plan = folder / PLAN_FILE
-    if not plan.is_file():
-        return ()
-    done = [row["dir"] for row in parse_phase_rows(plan.read_text(encoding="utf-8")) if row["status"] == BACKLOG_PHASE_STATUS_DONE]
-    return tuple((name, _task_count(folder / PHASES_DIR / name / TASKS_FILE)) for name in done)
-
-
-def _task_count(tasks_file: Path) -> int:
-    """-> the number of task lines in a TASKS.md; 0 when the file is missing."""
-    return sum(1 for line in row_lines(_read_text_or_empty(tasks_file)) if TASK_LINE.match(line))
-
-
 def _retro_session(repo: Path, ports: LoopPorts, batch: BatchState) -> Callable[[str], str | None]:
     """-> the retro's session runner: one recorded headless session in the checkout; None when it ran."""
 
@@ -433,31 +475,3 @@ def _retro_session(repo: Path, ports: LoopPorts, batch: BatchState) -> Callable[
         return None
 
     return run
-
-
-def _landed_titles(tasks: str, entry_id: str) -> tuple[str, ...]:
-    """The titles of the TASKS.md task lines whose title names the entry id as a whole word, in file order. The metadata after the title does not count."""
-    named = re.compile(rf"\b{re.escape(entry_id)}\b")
-    return tuple(match.group(2) for line in tasks.splitlines() if (match := TASK_LINE.match(line)) and named.search(match.group(2)))
-
-
-def _task_lists(folder: Path) -> str:
-    """-> the text of the batch's TASKS.md, then of each phase's TASKS.md in phase name order; a phase-less batch has only the first."""
-    files = [folder / TASKS_FILE, *sorted((folder / PHASES_DIR).glob(f"*/{TASKS_FILE}"))]
-    return "\n".join(line for path in files if path.is_file() for line in row_lines(path.read_text(encoding="utf-8")))
-
-
-def _outcomes(folder: Path, batch: BatchState, finish: FinishResult) -> tuple[Outcome, ...]:
-    """One outcome per entry of the batch, read from its feedback file: closed ids of a synced batch, blocked ids of a given-up one, the rest left. A closed entry gets the titles of the task lines that name it, or its done sentence when no line does."""
-    feedback = folder / BACKLOG_BATCH_FEEDBACK_DIR / BACKLOG_BATCH_ENTRIES_FILE
-    entries = [parsed for line in feedback.read_text(encoding="utf-8").splitlines() if (parsed := parse_line(line)) is not None]
-    tasks = _task_lists(folder)
-    outcomes = []
-    for entry in entries:
-        if entry.id in finish.ids and finish.phase == BACKLOG_PHASE_SYNCED:
-            outcomes.append(Outcome(entry=entry, status=CLOSED, reason="", landed=_landed_titles(tasks, entry.id) or (entry.done,)))
-        elif entry.id in finish.ids:
-            outcomes.append(Outcome(entry=entry, status=BLOCKED, reason=batch.note, landed=()))
-        else:
-            outcomes.append(Outcome(entry=entry, status=LEFT, reason=finish.reason, landed=()))
-    return tuple(outcomes)

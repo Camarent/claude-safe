@@ -201,8 +201,8 @@ def _run_line(runner, wt, cmd, env, sync_cmd, synced) -> tuple[int, str, bool]:
     return code, out, synced
 
 
-def testrun_stage(d, repo, runner=run_timed, sync_cmd=None) -> tuple[int, list[str]]:
-    """-> (count of Test lines run, problems) over the tasks of stage D; each line runs once by RUNNER(wt, cmd) in a throwaway detached worktree of REPO HEAD (removed afterwards). A line that exits TESTRUN_MISSING_RUNNER_EXIT gets one `setup:` note on stderr, not a problem: when SYNC_CMD is set it runs once in the worktree first and the line runs again."""
+def testrun_stage(d, repo, runner=run_timed, sync_cmd=None, ref="HEAD") -> tuple[int, list[str]]:
+    """-> (count of Test lines run, problems) over the tasks of stage D; each line runs once by RUNNER(wt, cmd) in a throwaway detached worktree of REPO at REF (default HEAD; removed afterwards). A line that exits TESTRUN_MISSING_RUNNER_EXIT gets one `setup:` note on stderr, not a problem: when SYNC_CMD is set it runs once in the worktree first and the line runs again."""
     ents = read_entries(d)
     texts = {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}
     jobs = _jobs_of(ents, texts)
@@ -217,7 +217,7 @@ def testrun_stage(d, repo, runner=run_timed, sync_cmd=None) -> tuple[int, list[s
     probs = []
     with tempfile.TemporaryDirectory(prefix=PLAN_TESTRUN_TMP_PREFIX) as tmp:
         wt = os.path.join(tmp, "wt")
-        added = gitx.run(repo, "worktree", "add", "--detach", wt, "HEAD")
+        added = gitx.run(repo, "worktree", "add", "--detach", wt, ref)
         if added.returncode:
             return 0, [f"testrun: git worktree add failed: {added.stderr.strip()}"]
         try:

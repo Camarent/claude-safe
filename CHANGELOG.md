@@ -3,6 +3,39 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.57] - 2026-12-29
+
+### Fixed
+
+- notices, backlog loop, command guard, plan checks and safeshell
+- split configuration, log gate waits, retro lists and faster tests
+- plan the next phase while the current one finishes
+
+### Decision to confirm
+
+- the planner end notice is silent inside a backlog loop batch. This is a default the planner chose; the owner has not confirmed it. To reverse it, remove the `ENV_BACKLOG_BATCH` condition in `planner_run` (`agent-pipeline/tools/pipeline/run_notice.py`)
+
+### Follow-up filed
+
+- planner end notice decision (L83): L311
+- command guard refuses a quoted loop script name (L87): L312
+- stuck reminder ignores a hand-merged branch (L89): L313
+- real queue still writable by shell (L90): L314
+- prune skips watched project folders (L99): L315
+- planning parts not measured, recheck compares paths only (L124): L316
+- turn-cap stops and their message (L125): L317; grep refusal text and the later-batch comparison: L266, L267, L255, L276
+- most slow test files still start programs (L127): L318
+- decision inventory gone (L97, part of L110): L310
+- the full suite passes: 1045 files, 0 failed (run on this branch on 2026-12-29)
+- L97 and L110 are covered only in part, and a backlog follow-up is filed for the rest. The decision inventory is gone, so no task gate for its cites was built (L97) and its test cannot run (L110). The follow-up asks the owner to confirm both parts as obsolete. A test now fails when a path prefix in `pipeline.json` names no tracked file (L97), and the full suite passes, `test_plan.py` included (L110)
+
+### Measured
+
+- cause of the two gate stalls: task gates of one batch waiting for the single host-wide heavy gate slot (inferred; the logs do not name the slot holder). Details in `docs/research/l115-slow-batch.md`
+- verdict guesses used: dev DONE heuristic 28, ESCALATE line heuristic 9, final status line 0, zero-count downgrade 0. Proposal, waiting for the owner: require the status block for any verdict without an explicit `VERDICT:` line and drop those four guesses. Details in `docs/research/l120-verdict-guesses.md`
+- full test time on the same machine and job count: 508.9 s before, 402.4 s after. Details in `docs/research/l127-test-times.md`
+- planning time: 53 of 72 measured phases took over 300 seconds from phase start to first dispatch (this can include waiting; 87 phases recorded). Details in `docs/research/early-plan-timing.md`
+
 ## [0.6.56] - 2026-12-29
 
 ### Fixed

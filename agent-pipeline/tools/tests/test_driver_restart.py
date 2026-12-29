@@ -11,7 +11,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import fixer_launch, fixer_metrics
 from pipeline.configuration import BLOCKED_FILE, EV_RETRY, EXIT_LIMIT, EXIT_OK, ORCH_LOG, WORK_DIR
-from pipeline.fixer_hook import FixerSettings, supervise
+from pipeline.fixer_hook import FixerSettings, SuperviseHooks, supervise
 from pipeline.util import append_jsonl
 
 SIGKILL_CODE = -signal.SIGKILL  # a Popen code of a driver killed by a signal: negative, the signal number
@@ -53,7 +53,7 @@ class SupervisePaths(unittest.TestCase):
 
         settings = FixerSettings(enabled=enabled, max_runs=2, max_restarts=max_restarts)
         with contextlib.redirect_stderr(io.StringIO()):
-            code = supervise(self.stage, self.stage, driver, no_fixer, _no_asks, settings, record, stopped)
+            code = supervise(self.stage, self.stage, driver, no_fixer, _no_asks, settings, record, SuperviseHooks(stopped=stopped))
         return code, driver.starts
 
     def test_signal_death_is_relaunched(self):

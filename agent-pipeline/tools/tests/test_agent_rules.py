@@ -11,6 +11,8 @@ AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "a
 # the # lines keep the history of each raised cap.
 CAP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_caps")
 
+DEV_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "dev.sh")
+
 
 # Gate-rule keywords that existed in the agent files before the split.
 KEYWORDS = ("ccn", "mutation check", "PLAN GAP", "Predicted paths", "VERDICT")
@@ -120,12 +122,23 @@ class AgentRules(unittest.TestCase):
         self.assertIn("a dev never runs the full", text)
         self.assertIn("check-all.sh", text)
 
+    def test_check_case_runs_the_agent_cap_test(self):
+        lines = read(DEV_SCRIPT).splitlines()
+        check_line = next(line for line in lines if line.lstrip().startswith("check)"))
+        self.assertIn("pytest agent-pipeline/tools/tests/test_agent_rules.py", check_line)
+
     def test_architect_measure_needs_and_test_wrap_rules(self):
         text = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
         self.assertIn('never requires "no driver running"', text)
         self.assertIn("Needs: <path> :: <literal>", text)
         self.assertIn("plan-gap: check", text)
         self.assertIn("`test_wrap` wrapper", text)
+
+    def test_architect_parser_swap_names_loosening_verdicts(self):
+        text = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
+        self.assertIn("Parser swap", text)
+        self.assertIn("the task names the verdicts that may loosen", text)
+        self.assertIn("Every other verdict may only tighten.", text)
 
     def test_architect_trigger_rules_live_in_rare_rules(self):
         rare = read(os.path.join(AGENTS, "architect", "rare-rules.md"))

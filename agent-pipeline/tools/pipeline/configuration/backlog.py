@@ -85,3 +85,23 @@ BACKLOG_SHELL_RUNNERS = (
 BACKLOG_SCRIPT = "backlog.py"  # the tool file of cs-backlog
 BACKLOG_LOOP_SCRIPT = "backlog_loop.py"  # the tool file of the unattended backlog.md loop
 BACKLOG_WRAPPER = next((n for n in cs_names() if n.endswith("backlog")), "cs-backlog")  # the wrapper name of backlog.py, resolved like SERVE_WRAPPER
+BACKLOG_LOOP_WRAPPER = next(
+    (n for n in cs_names() if n.endswith("backlog-loop")), "cs-backlog-loop"
+)  # the wrapper name of backlog_loop.py, resolved like BACKLOG_WRAPPER
+BACKLOG_PLAN_SCRIPT = "plan.py"  # the tool file of cs-plan
+BACKLOG_PLAN_SCRIPT_DIR = "tools"  # the folder name a plan script must sit in for cmd_guard to read its call as cs-plan
+BACKLOG_PLAN_PYTHON = "python3"  # the interpreter word of a direct plan script call (`python3 -I .../tools/plan.py SUB`)
+BACKLOG_PLAN_PYTHON_ISOLATED = "-I"  # the isolated-mode flag word of a direct plan script call (`python3 -I .../tools/plan.py SUB`)
+BACKLOG_PYTHON_WORD = "python3"  # the interpreter word of a `python3 -c TEXT` call that the queue store names are read in (cmd_guard_rules._python_store_call)
+BACKLOG_PYTHON_TEXT_FLAG = "-c"  # interpreter flag: run the next word as python text (cmd_guard_rules._python_store_call)
+BACKLOG_PYTHON_MODULE_FLAG = "-m"  # interpreter flag: run a module, named by the next word or attached (cmd_guard_rules._python_store_call)
+BACKLOG_STORE_NAMES = ("backlog_store", "BacklogStore")  # the queue store factory and class: an agent's python -c text may not name them
+BACKLOG_PLAN_TEXT_SUBS = (
+    "stage-init",
+    "plan-init",
+    "phase",
+    "task",
+    "edit-task",
+    "acceptance",
+    "batch",
+)  # cs-plan subcommands that only write plan text: their arguments are data for cmd_guard. `check` and `run` execute, so they stay judged as commands

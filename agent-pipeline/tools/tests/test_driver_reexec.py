@@ -166,6 +166,44 @@ class AskWhilePending(unittest.TestCase):
         self.assertEqual(cli_wave._ask(self.a, None), {"action": "reexec"})
 
 
+class OnClosingHook(unittest.TestCase):
+    """_ask calls the closing hook for a closing dispatch only; a raising hook is logged and the dispatch goes on (C2)."""
+
+    def setUp(self):
+        driver_reexec.PENDING.clear()
+        self.addCleanup(driver_reexec.PENDING.clear)
+        self.a = types.SimpleNamespace(stage="s", dir="d")
+        self.decision: dict = {"action": "dispatch", "dispatches": [{"id": "t1"}]}
+        self.orch = mock.patch.object(driver, "orch_inproc", return_value=self.decision)
+        self.orch.start()
+        self.addCleanup(self.orch.stop)
+
+    def test_closing_decision_calls_hook_with_run_and_ctx(self):
+        self.decision["closing"] = True
+        hook = mock.Mock()
+        result = cli_wave._ask(self.a, "ctx", None, hook)
+        hook.assert_called_once_with(self.a, "ctx")
+        self.assertEqual(result["dispatches"], [{"id": "t1"}])
+
+    def test_task_decision_does_not_call_hook(self):
+        hook = mock.Mock()
+        cli_wave._ask(self.a, "ctx", None, hook)
+        hook.assert_not_called()
+
+    def test_no_hook_closing_decision_is_unchanged(self):
+        self.decision["closing"] = True
+        self.assertEqual(cli_wave._ask(self.a, "ctx")["dispatches"], [{"id": "t1"}])
+
+    def test_raising_hook_is_logged_and_dispatch_goes_on(self):
+        self.decision["closing"] = True
+        hook = mock.Mock(side_effect=RuntimeError("planner gone"))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = cli_wave._ask(self.a, "ctx", None, hook)
+        self.assertEqual(result["dispatches"], [{"id": "t1"}])
+        self.assertIn("swallowed in cli_wave.on_closing: RuntimeError: planner gone", err.getvalue())
+
+
 class _FakePool:
     """A pool whose steps finish only when the test sets their future (C1: the loop waits for them)."""
 

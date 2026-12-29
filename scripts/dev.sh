@@ -49,7 +49,7 @@ case "${1:-}" in
   lockcheck) changes="$(uv sync --frozen --dry-run 2>&1)" || { echo "lockcheck: uv sync failed" >&2; exit 2; }   # uv error = exit 2, so only the grep below decides exit 1
          # uv prints one " + pkg", " - pkg" or " ~ pkg" line per change; none = the venv matches uv.lock
          if grep -q '^ [-+~] ' <<< "$changes"; then echo "venv differs from uv.lock: run scripts/dev.sh sync" >&2; exit 1; fi ;;
-  check) run ruff check . && run ruff format --check . && run mypy && "$root/scripts/dev.sh" public && "$root/scripts/dev.sh" shlint && "$root/scripts/dev.sh" links && "$root/scripts/dev.sh" stale ;;
+  check) run ruff check . && run ruff format --check . && run mypy && "$root/scripts/dev.sh" public && "$root/scripts/dev.sh" shlint && "$root/scripts/dev.sh" links && "$root/scripts/dev.sh" stale && "$root/scripts/dev.sh" pytest agent-pipeline/tools/tests/test_agent_rules.py ;;   # the agent cap test: the pytest case sets ORCH_AGENTS_DIR
   stale) run python3 -I agent-pipeline/tools/stale_names.py ;;   # docs name check: every command, flag, setting and file name in a doc's code formatting must exist (exceptions in stale_names_allow.json)
   public) run python3 -I agent-pipeline/tools/public_words_baseline.py --check ;;   # public-words gate: forbidden words, home and root paths, private names, internal paths vs the baseline
   shlint) "$root/scripts/lint-tools.sh" ;;   # runs shellcheck (runner scripts, scripts/*.sh) and hadolint (Dockerfile), pinned like CI; fetched once into DEV_UV_DIR/tools

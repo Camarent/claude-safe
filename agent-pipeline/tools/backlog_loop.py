@@ -4,6 +4,7 @@
     cs-backlog-loop run --project PATH [--project PATH ...]    one wake per project, in the order given
     cs-backlog-loop install --project PATH [...]               write the user timer units for the projects and enable the timer
     cs-backlog-loop uninstall                                  disable the timer and remove its units
+    cs-backlog-loop prune --project PATH [...]                 list the batch folders the prune would delete; deletes nothing
 
 Each project gets its own wake; a failure in one is logged and the next still runs, and the exit code is then 1. The real command, session, sender and clock are built only in the __main__ block, through real_ports; main without a port builder refuses to run."""
 
@@ -16,23 +17,26 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline import backlog_timer, claude
+from pipeline import backlog_timer, claude, driver_reexec
 from pipeline import session as session_mod
 from pipeline.backlog_checks import wave_held
-from pipeline.backlog_file import BacklogError
+from pipeline.backlog_file import BacklogError, backlog_store
 from pipeline.backlog_gh import gh_login_refusal
 from pipeline.backlog_git import BacklogGit
 from pipeline.backlog_ports import LoopPorts
+from pipeline.backlog_prune import PrunedFolder, default_probes, folder_days_of, prune_batch_folders
 from pipeline.backlog_send import http_post, make_sender, read_secrets
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_timer import TimerError, TimerPorts
 from pipeline.backlog_wake import WakeSettings, wake
 from pipeline.configuration import LAUNCHER_KEY, ORCH_LOG, WORK_DIR, tool_cmd
 from pipeline.configuration.backlog import BACKLOG_WRAPPER
+from pipeline.configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_LOOP_SELF_FILED_LIMIT_KEY
 from pipeline.configuration.backlog_loop import (
     BACKLOG_GH_TOKEN_KEY,
     BACKLOG_LINGER_NO,
@@ -78,6 +82,7 @@ REFUSED_EXIT = 1  # exit code when no port builder is given: nothing ran
 FAILED_EXIT = 1  # exit code when one project's wake raised
 TIMER_INSTALL_CMD = "install"  # subcommand that writes the user timer units and enables the timer
 TIMER_UNINSTALL_CMD = "uninstall"  # subcommand that disables the timer and removes its units
+PRUNE_CMD = "prune"  # subcommand that lists the batch folders the prune would delete; deletes nothing
 
 
 def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
@@ -87,6 +92,7 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
     cap = loop_cfg.get(BACKLOG_LOOP_CAP_KEY, BACKLOG_LOOP_CAP)
     if cap < 1:  # refused here, once per wake, with the setting named: the picker would raise without it
         raise BacklogError(f"{BACKLOG_LOOP_KEY}.{BACKLOG_LOOP_CAP_KEY} must be at least 1, got {cap}: set it in pipeline.json")
+    folder_days = folder_days_of(loop_cfg)  # refused here too, once per wake: a bad setting names itself
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
     gh_env = {
         k: v for k, v in read_secrets(secrets_path, (BACKLOG_GH_TOKEN_KEY,)).items() if v
@@ -112,8 +118,43 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         watched=tuple(Path(folder) for folder in loop_cfg[BACKLOG_LOOP_WATCH_KEY]) if BACKLOG_LOOP_WATCH_KEY in loop_cfg else (repo,),
         stuck_hours=loop_cfg.get(BACKLOG_LOOP_STUCK_HOURS_KEY, BACKLOG_LOOP_STUCK_HOURS),
         driver_live=wave_held,
+        self_filed_limit=loop_cfg.get(BACKLOG_LOOP_SELF_FILED_LIMIT_KEY, BACKLOG_LOOP_SELF_FILED_LIMIT),
+        prune=lambda folder_repo, dry_run: _prune_folders(folder_repo, folder_days, dry_run),
+        store=lambda folder: backlog_store(folder, {}),  # the loop owns no batch: origin is the project
     )
     return ports, settings
+
+
+def _prune_folders(repo: Path, folder_days: int, dry_run: bool) -> list[PrunedFolder]:
+    """-> the batch folders of REPO the prune takes: deleted, or listed on a dry run. A wake calls it with dry_run False while it holds
+    the loop lock of REPO itself, so that lock reads as free; a listing takes no lock and keeps the real lock doubt."""
+    probes = default_probes()
+    if not dry_run:
+        probes = replace(probes, loop_lock_held=lambda _repo: False)
+    return prune_batch_folders([repo], probes, folder_days, dry_run=dry_run)
+
+
+def _list_prunes(projects: Sequence[str], build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None) -> int:
+    """Print the batch folders the prune of each project would delete; nothing is deleted.
+    -> 0, 1 when a project's settings could not be built, 2 when no project is named."""
+    if not projects:
+        print(f"name the project to list with {BACKLOG_PROJECT_OPT} PATH (repeat it for each project)", file=sys.stderr)
+        return NO_PROJECT_EXIT
+    if build is None:
+        print("cs-backlog-loop has no ports to run with: refused", file=sys.stderr)
+        return REFUSED_EXIT
+    code = 0
+    for name in projects:
+        repo = Path(name).resolve()
+        try:
+            _, settings = build(repo)
+        except Exception:  # one project's failure must not stop the others; the traceback is logged here
+            logger.exception("prune listing of %s failed", repo)
+            code = FAILED_EXIT
+            continue
+        for rec in settings.prune(repo, True) if settings.prune is not None else ():
+            print(f"would delete {repo / WORK_DIR / rec.name}, age {rec.age_days:.1f} days")
+    return code
 
 
 def _with_env(extra: Mapping[str, str], env: Mapping[str, str] | None) -> Mapping[str, str] | None:
@@ -226,12 +267,13 @@ def _remind_stuck(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
         logger.exception("stuck reminder of the loop at %s failed", repo)
 
 
-def main(
-    argv: Sequence[str],
-    build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None = None,
-    timer: TimerPorts | None = None,
-) -> int:
-    """Run the wake of each --project in order, or install or uninstall the user timer. -> 0 when done, 1 when a wake raised or a timer command failed or had no ports, 2 when no project is named. BUILD gives the ports and settings of a project; TIMER gives the timer ports. Without a port argument nothing runs and the exit code is 1."""
+def _run_argv(script: str, names: Sequence[str]) -> list[str]:
+    """-> the argv of a `run` of the projects NAMES, under the tool SCRIPT: what a re-exec starts again."""
+    return [script, BACKLOG_LOOP_RUN_CMD, *(part for name in names for part in (BACKLOG_PROJECT_OPT, name))]
+
+
+def _parser() -> argparse.ArgumentParser:
+    """The argument parser of the loop entry script: the run, timer install and uninstall, and prune subcommands."""
     parser = argparse.ArgumentParser(prog="cs-backlog-loop")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser(BACKLOG_LOOP_RUN_CMD, help="one wake per project")
@@ -239,19 +281,75 @@ def main(
     install_cmd = commands.add_parser(TIMER_INSTALL_CMD, help="write the user timer units and enable the timer")
     install_cmd.add_argument(BACKLOG_PROJECT_OPT, action="append", default=[], dest="projects", metavar="PATH")
     commands.add_parser(TIMER_UNINSTALL_CMD, help="disable the timer and remove its units")
-    args = parser.parse_args(argv)
+    prune_cmd = commands.add_parser(PRUNE_CMD, help="list the batch folders the prune would delete; deletes nothing")
+    prune_cmd.add_argument(BACKLOG_PROJECT_OPT, action="append", default=[], dest="projects", metavar="PATH")
+    return parser
+
+
+def _timer_or_prune(args: argparse.Namespace, build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None, timer: TimerPorts | None) -> int:
+    """Run the timer install or uninstall, or the prune listing, as ARGS names it (any other command is the prune). -> its exit code."""
     if args.command == TIMER_INSTALL_CMD:
         return _install(args.projects, timer)
     if args.command == TIMER_UNINSTALL_CMD:
         return _uninstall(timer)
-    if not args.projects:
+    return _list_prunes(args.projects, build)
+
+
+@dataclass(frozen=True, slots=True)
+class _ChainContext:
+    """What every project chain of one `run` shares: the projects in order, the tools fingerprint at start, the fingerprint reader and REEXEC."""
+
+    projects: Sequence[str]
+    started: str
+    fingerprint: Callable[[], str]
+    reexec: Callable[..., None] | None
+
+
+def _chain(
+    repo: Path,
+    ports: LoopPorts,
+    settings: WakeSettings,
+    index: int,
+    ctx: _ChainContext,
+) -> tuple[bool, bool]:
+    """Run the chain of project INDEX of the projects of CTX at REPO: one wake after another, each taking the loop lock and giving it back,
+    until a wake does not sync or the tools change. -> (failed, reexeced): failed when a wake raised; reexeced when REEXEC ran with the pending
+    projects, so the run must end."""
+    failed = False
+    while True:
+        try:
+            synced = wake(repo, ports, settings)
+        except Exception:  # the traceback is logged here, the batch state stays saved
+            logger.exception("loop wake of %s failed", repo)
+            failed = True
+            synced = False
+        changed = ctx.fingerprint() != ctx.started  # the tools changed: no new batch runs in this process
+        pending = ctx.projects[index if synced else index + 1 :]  # an unsynced wake ends the chain of this project
+        if changed and ctx.reexec is not None and pending:
+            _remind_stuck(repo, ports, settings)
+            ctx.reexec(argv=_run_argv(sys.argv[0], pending))
+            return failed, True
+        if changed or not synced:
+            return failed, False
+
+
+def _run_projects(
+    projects: Sequence[str],
+    build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None,
+    fingerprint: Callable[[], str],
+    reexec: Callable[..., None] | None,
+) -> int:
+    """Run the wake chain of each of PROJECTS in order. -> 0 when done, 1 when a wake or a project's ports raised, 2 when no project is named,
+    1 when no BUILD is given (nothing runs)."""
+    if not projects:
         print(f"name the project to wake with {BACKLOG_PROJECT_OPT} PATH (repeat it for each project)", file=sys.stderr)
         return NO_PROJECT_EXIT
     if build is None:
         print("cs-backlog-loop has no ports to run with: refused", file=sys.stderr)
         return REFUSED_EXIT
     code = 0
-    for name in args.projects:
+    ctx = _ChainContext(projects=projects, started=fingerprint(), fingerprint=fingerprint, reexec=reexec)
+    for index, name in enumerate(projects):
         repo = Path(name).resolve()
         try:
             ports, settings = build(repo)
@@ -259,14 +357,34 @@ def main(
             logger.exception("loop wake of %s failed", repo)
             code = FAILED_EXIT
             continue
-        try:
-            wake(repo, ports, settings)
-        except Exception:  # the traceback is logged here, the batch state stays saved
-            logger.exception("loop wake of %s failed", repo)
+        failed, reexeced = _chain(repo, ports, settings, index, ctx)
+        if failed:
             code = FAILED_EXIT
-        _remind_stuck(repo, ports, settings)  # also while the loop is paused: the wake returns early then
+        if reexeced:
+            return code
+        _remind_stuck(repo, ports, settings)  # once per project chain, also while the loop is paused: the wake returns early then
     return code
 
 
+def main(
+    argv: Sequence[str],
+    build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None = None,
+    timer: TimerPorts | None = None,
+    fingerprint: Callable[[], str] = driver_reexec.tools_fingerprint,
+    reexec: Callable[..., None] | None = None,
+) -> int:
+    """Run the wake of each --project in order, or install or uninstall the user timer. -> 0 when done, 1 when a wake raised or a timer
+    command failed or had no ports, 2 when no project is named. BUILD gives the ports and settings of a project; TIMER gives the timer ports.
+    Without a port argument nothing runs and the exit code is 1.
+    A project's chain runs one wake after another while each wake ends a batch synced with no failure reason; the loop lock is given back between them.
+    When the FINGERPRINT of the tools changes during a wake, no further batch starts in this process: REEXEC runs with `run` and the current
+    and remaining projects, without the current one when its wake did not sync (with no REEXEC the chain of that project stops, and the
+    projects after it still get their own first wake in this process; production always passes REEXEC)."""
+    args = _parser().parse_args(argv)
+    if args.command == BACKLOG_LOOP_RUN_CMD:
+        return _run_projects(args.projects, build, fingerprint, reexec)
+    return _timer_or_prune(args, build, timer)
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], real_ports, real_timer_ports()))
+    sys.exit(main(sys.argv[1:], real_ports, real_timer_ports(), reexec=driver_reexec.reexec_process))

@@ -158,12 +158,15 @@ def _dispatch_action(a, log, evs, act):
         return {"action": "ask_main", "message": msg}
     for d in act["dispatches"]:
         _record_dispatch(a, log, evs, d)
-    return {
+    out: dict = {
         "action": "dispatch",
         "dispatches": [
             {k: v for k, v in d.items() if k not in ("task", "why", "free", "head", "tasks") and not (k == "effort" and v is None)} for d in act["dispatches"]
         ],
     }
+    if act.get("closing"):  # the run loop's closing hook reads this flag (graph._as_closing)
+        out["closing"] = True
+    return out
 
 
 def _retro_suffix(a):

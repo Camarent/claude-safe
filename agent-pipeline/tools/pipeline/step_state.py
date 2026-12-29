@@ -21,11 +21,11 @@ from .configuration import (
     STATUS_NEXT_RETRY,
     STEP_LABEL_REVIEW,
     STEP_OK,
-    TASK_FAILED_REVIEWS,
     TASK_STATE_DONE,
     TASK_STATE_FAILED,
     TASK_STATE_OPEN,
 )
+from .configuration.tuning import TASK_FAILED_REVIEWS
 from .steps_history import without_reviewer
 
 

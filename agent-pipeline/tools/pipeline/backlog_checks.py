@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import plan_run_lock
 from .backlog_state import BacklogStateError, LoopState
-from .configuration import BACKLOG_LOOP_LOCK_FILE
+from .configuration import BACKLOG_LOOP_LOCK_FILE, STAGE_LOCK
 from .driver_probe import other_driver
 
 
@@ -64,6 +64,16 @@ def _shared_held(lock) -> bool:
 def plan_run_held(repo) -> bool:
     """-> True when a cs-plan run holds the plan run lock of REPO. A shared flock is tried and dropped at once; no lock file is created."""
     return _shared_held(plan_run_lock.lock_path(str(repo)))
+
+
+def loop_lock_held(repo) -> bool:
+    """-> True when a loop run holds the loop lock of REPO. A probe: the lock is never taken and no file is created."""
+    return _shared_held(LoopState(Path(repo)).folder / BACKLOG_LOOP_LOCK_FILE)
+
+
+def feature_lock_held(folder) -> bool:
+    """-> True when a wave driver holds the feature lock (STAGE_LOCK) in the folder FOLDER. A probe: no lock is taken and no file is created."""
+    return _shared_held(Path(folder) / STAGE_LOCK)
 
 
 def loop_lock_refusal(repo, batch_env: str | None) -> str | None:

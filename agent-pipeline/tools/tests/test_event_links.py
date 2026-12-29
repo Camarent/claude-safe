@@ -167,16 +167,16 @@ class TestGateDispatch(unittest.TestCase):
             disp("g1", DEV, answers="x", cause=CAUSE_ESCALATION_GATE),
             disp("g2", DEV, answers="rf", cause=CAUSE_ESCALATION_GATE),
         ]
-        self.assertEqual(event_links.gate_dispatch(mine, mine, failure)["id"], "g2")
+        self.assertEqual(event_links.gate_dispatch(mine, failure)["id"], "g2")
 
     def test_key_absent_counts_after_failure_only(self):
         failure = rep("rf", DEV, FAIL)
         mine = [disp("gb", DEV, cause=CAUSE_ESCALATION_GATE), failure, disp("ga", DEV, cause=CAUSE_ESCALATION_GATE)]
-        self.assertEqual(event_links.gate_dispatch(mine, mine, failure)["id"], "ga")
+        self.assertEqual(event_links.gate_dispatch(mine, failure)["id"], "ga")
 
     def test_none_when_no_gate(self):
         failure = rep("rf", DEV, FAIL)
-        self.assertIsNone(event_links.gate_dispatch([failure], [failure], failure))
+        self.assertIsNone(event_links.gate_dispatch([failure], failure))
 
 
 class TestRanFor(unittest.TestCase):

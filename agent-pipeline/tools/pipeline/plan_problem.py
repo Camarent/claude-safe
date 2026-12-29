@@ -25,6 +25,8 @@ KIND_LEVELS = {
     "ux-flows-ui": ERROR,  # a UI file of a `ui` stage that no flow covers (plan_check_publish)
     "parallel": WARN,
     "hub-chain": WARN,  # a chain of tasks linked only by one shared hub file (plan_hub_chain)
+    "chain-merge": WARN,  # a straight depends chain of small tasks sharing code files: name it as one mergeable task (plan_chain_advice)
+    "chain-docs": WARN,  # a depends link whose two tasks share only docs or test files: the link can be dropped (plan_chain_advice)
     "hook-site": WARN,  # a Goal, Done or Scope line claims a symbol is hooked in a pipeline file that never calls it (plan_hook_site)
     "tests-use": WARN,
     "neg": WARN,
@@ -118,6 +120,7 @@ KIND_LEVELS = {
     "report-path": ERROR,  # a report task's Test line names its work-folder or git-ignored Outputs path by a relative path (plan_entry_paths)
     "ignored-path": ERROR,  # a non-report task Predicted path is git-ignored or outside the job worktree (plan_entry_paths.ignored_path_problems)
     "digest-pin": ERROR,  # a Goal or Done pins a container registry digest: move it to an ops step (plan_entry_paths.digest_pin_problems)
+    "filing-paths": ERROR,  # a Done says the task edits no tracked file and a Predicted path is tracked (plan_filing_paths.filing_path_problems)
 }
 
 KIND_RE = re.compile(r"([a-z][a-z0-9-]*):")  # a problem line starts with this token (digits allowed: kind `e2e`)

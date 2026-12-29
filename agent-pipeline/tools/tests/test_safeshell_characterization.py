@@ -326,6 +326,9 @@ VERDICTS = {
     # a PID `$$` is one word: the next quote is plain, so the `;` and `|` after it cut and the command is judged
     "echo $$'a\\' ; touch pwned #'": "no $'...' quoting (its escapes differ from what check() reads)",
     "echo $$'a\\' | tee pwned #'": "no $'...' quoting (its escapes differ from what check() reads)",
+    # a mid-word `#` is argument text, not a comment: the command after it is still judged (lex.commenters is empty)
+    "find . -name a#b -delete": "find: no -exec, -delete or -fprint",
+    "sort a# -o out": "sort: no -o or --output (writes a file)",
     # quoted or escaped operator words are literal text in bash: the cut now leaves them alone, so they are allowed (were refused before the shared parser)
     "echo ';' rm x": None,
     "echo \\; rm x": None,

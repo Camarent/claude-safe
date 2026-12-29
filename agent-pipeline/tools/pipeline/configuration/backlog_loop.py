@@ -37,6 +37,9 @@ LIVE_LOG_TEE = ("tee", "-i", "-a")  # the tee command and options that copy a ru
 LIVE_LOG_TEE_WAIT_S = (
     5.0  # seconds a run waits for its tee to end after the output is restored; a longer wait is killed, so a grandchild holding the pipe never hangs the run
 )
+RUN_NOTICE_FILE = (
+    "run-notice.json"  # the state file of a run's start notice, in the run's work folder; it exists while the run has sent its start and has not exited 0
+)
 BACKLOG_WIP_SUBJECT = "wip(backlog-loop): save the batch before the loop stops"  # the commit subject of work the loop saves before it stops
 BACKLOG_RETRY_PROMPT = (  # the prompt of a retry session: one fixer session on the red gate of the open batch
     "The backlog-loop batch is red. Read the gate output below, change only what it names, and stop. Do not start a new task."

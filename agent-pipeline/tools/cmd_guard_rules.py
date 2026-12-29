@@ -16,12 +16,23 @@ from pipeline.configuration import (
     BACKLOG_GLOB_CHARS,
     BACKLOG_GLOB_READERS,
     BACKLOG_LOOP_SCRIPT,
+    BACKLOG_LOOP_WRAPPER,
+    BACKLOG_PLAN_CMD_NAME,
+    BACKLOG_PLAN_PYTHON,
+    BACKLOG_PLAN_PYTHON_ISOLATED,
+    BACKLOG_PLAN_SCRIPT,
+    BACKLOG_PLAN_SCRIPT_DIR,
+    BACKLOG_PLAN_TEXT_SUBS,
+    BACKLOG_PYTHON_MODULE_FLAG,
+    BACKLOG_PYTHON_TEXT_FLAG,
+    BACKLOG_PYTHON_WORD,
     BACKLOG_READERS,
     BACKLOG_RUN_OPTS,
     BACKLOG_RUN_SHORT,
     BACKLOG_RUN_SUBS,
     BACKLOG_SCRIPT,
     BACKLOG_SHELL_RUNNERS,
+    BACKLOG_STORE_NAMES,
     BACKLOG_WRAPPER,
     BACKLOG_WRITE_MARKS,
     BACKLOG_WRITE_OPTS,
@@ -211,19 +222,50 @@ def _writes_output(words, bare):
     return any(mark in bare for mark in BACKLOG_WRITE_MARKS) or any(w.split("=")[0] in BACKLOG_WRITE_OPTS for w in words)
 
 
+def _plan_sub(words):
+    """-> the cs-plan subcommand of WORDS when they are a cs-plan call (`cs-plan SUB`) or a direct plan script call
+    (`python3 [-I] .../tools/plan.py SUB`); "" otherwise."""
+    if words[0] == BACKLOG_PLAN_CMD_NAME:  # the bare wrapper word only: an executable of that name at any path is not the plan tool
+        return words[1]
+    name = os.path.basename(words[0])
+    rest = words[1:]
+    if name == BACKLOG_PLAN_PYTHON and rest[:1] == [BACKLOG_PLAN_PYTHON_ISOLATED]:
+        rest = rest[1:]
+    if name != BACKLOG_PLAN_PYTHON or not rest[1:]:
+        return ""
+    script = rest[0]
+    if os.path.basename(script) != BACKLOG_PLAN_SCRIPT or os.path.basename(os.path.dirname(script)) != BACKLOG_PLAN_SCRIPT_DIR:
+        return ""
+    return rest[1]
+
+
+def _plan_writes_text(words):
+    """-> True when WORDS is a cs-plan call whose subcommand only writes plan text (BACKLOG_PLAN_TEXT_SUBS, `_plan_sub`): its arguments name the
+    backlog tools as text, they run nothing. `check` and `run` stay judged as commands."""
+    return _plan_sub(words) in BACKLOG_PLAN_TEXT_SUBS
+
+
 def _command_is_data(words, bare):
-    """-> True when WORDS (at least a command word and a second word, wrappers removed) is an agent's own cs-backlog call or a reader call
-    that runs no program, writes no output (BACKLOG_WRITE_MARKS, BACKLOG_WRITE_OPTS) and leaves no BACKLOG_EXPANSIONS character in BARE (`_shell_text`),
-    nor a BACKLOG_GLOB_CHARS one unless it is a BACKLOG_GLOB_READERS command. Any other command gives False."""
+    """-> True when WORDS (at least a command word and a second word, wrappers removed) is an agent's own cs-backlog call, a cs-plan text
+    subcommand (`_plan_writes_text`) or a reader call that runs no program, writes no output (BACKLOG_WRITE_MARKS, BACKLOG_WRITE_OPTS) and leaves no
+    BACKLOG_EXPANSIONS character in BARE (`_shell_text`), nor a BACKLOG_GLOB_CHARS one unless it is a BACKLOG_GLOB_READERS command.
+    Any other command gives False."""
     name, sub = os.path.basename(words[0]), words[1]
     if name == BACKLOG_WRAPPER:
         return sub in BACKLOG_AGENT_SUBCOMMANDS
     marks = BACKLOG_EXPANSIONS if name in BACKLOG_GLOB_READERS else BACKLOG_EXPANSIONS + BACKLOG_GLOB_CHARS
     if any(mark in bare for mark in marks) or _writes_output(words, bare):
         return False
+    if _plan_writes_text(words):
+        return True
     if name == "git":
         git_sub = _git_sub(words)
         return git_sub in BACKLOG_GIT_READERS and not _runs_program(f"git {git_sub}", words)
+    return _reader_is_data(name, words)
+
+
+def _reader_is_data(name, words):
+    """-> True when the reader command NAME with WORDS runs no program and writes no output."""
     if name == "sed":
         return _sed_is_print(words)
     if name == "find":
@@ -258,8 +300,8 @@ def _runs_shell(seg):
 
 
 def _backlog_words(segs):
-    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script or the loop script, unless the segment only reads them (`_words_are_data`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
-    names = (BACKLOG_WRAPPER, BACKLOG_SCRIPT, BACKLOG_LOOP_SCRIPT)
+    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script, the loop script or the loop wrapper, unless the segment only reads them (`_words_are_data`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
+    names = (BACKLOG_WRAPPER, BACKLOG_SCRIPT, BACKLOG_LOOP_SCRIPT, BACKLOG_LOOP_WRAPPER)
     piped_to_shell = any(_runs_shell(seg) for seg in segs)
     for seg in segs:
         if not piped_to_shell and _words_are_data(seg):
@@ -271,15 +313,40 @@ def _backlog_words(segs):
                 yield name, seg[m.end() :]
 
 
+def _python_store_call(seg):
+    """-> True when SEG runs python3 (wrappers removed) against the queue store without a cs-backlog word:
+    a `-c` text that names a BACKLOG_STORE_NAMES name, or a `-m` run of the BACKLOG_SCRIPT module.
+    Such a call is judged as one. Unbalanced quotes give False."""
+    try:
+        words = _unwrap_wrappers(shlex.split(seg))
+    except ValueError:
+        return False
+    if not words or os.path.basename(words[0]) != BACKLOG_PYTHON_WORD:
+        return False
+    text_call = BACKLOG_PYTHON_TEXT_FLAG in words and any(name in w for w in words for name in BACKLOG_STORE_NAMES)
+    module = os.path.splitext(BACKLOG_SCRIPT)[0]  # `python3 -m backlog`: the store module by its file stem
+    module_call = any(
+        (w == BACKLOG_PYTHON_MODULE_FLAG and words[i + 1 : i + 2] == [module])
+        or w == BACKLOG_PYTHON_MODULE_FLAG + module  # `-m backlog` or attached `-mbacklog`
+        for i, w in enumerate(words)
+    )
+    return text_call or module_call
+
+
 def backlog_why(segs):
-    """-> deny reason for an agent's cs-backlog call (BACKLOG_WRAPPER or BACKLOG_SCRIPT) whose subcommand is not in BACKLOG_AGENT_SUBCOMMANDS, or for any call of the unattended loop script (BACKLOG_LOOP_SCRIPT); else ''. Every such word counts wherever it stands, except in a reading command (`_backlog_words`). cmd_guard runs it for agent sessions only."""
+    """-> deny reason for an agent's cs-backlog call (BACKLOG_WRAPPER or BACKLOG_SCRIPT) whose subcommand is not in BACKLOG_AGENT_SUBCOMMANDS, for a python3 `-c` text that names the queue store (BACKLOG_STORE_NAMES), or for any call of the unattended loop (BACKLOG_LOOP_SCRIPT or BACKLOG_LOOP_WRAPPER); else ''. Every such word counts wherever it stands, except in a reading command (`_backlog_words`). cmd_guard runs it for agent sessions only."""
     allowed = ", ".join(BACKLOG_AGENT_SUBCOMMANDS)
     found = list(_backlog_words(segs))
-    if any(name == BACKLOG_LOOP_SCRIPT for name, _ in found):
+    if any(name in (BACKLOG_LOOP_SCRIPT, BACKLOG_LOOP_WRAPPER) for name, _ in found):
         return (
             "The backlog.md loop runs only from its timer, never from an agent session. Leave the loop alone and file the entry with `"
             + BACKLOG_WRAPPER
             + " add`."
+        )
+    if any(_python_store_call(seg) for seg in segs):
+        return (
+            "An agent may not run python against the backlog.md queue store (" + ", ".join(BACKLOG_STORE_NAMES) + "). "
+            "File an entry with `" + BACKLOG_WRAPPER + " add ...` and read the open ones with `" + BACKLOG_WRAPPER + " list`."
         )
     for _, rest in found:
         sub = re.split(r"[\s\"'`)]", rest.lstrip(" \t\"'`"), maxsplit=1)[0]  # the word after the name: quotes, backticks and `)` cut off

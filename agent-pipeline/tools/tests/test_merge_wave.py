@@ -10,6 +10,7 @@ sys.path.insert(0, TOOLS)
 import merge_wave
 from pipeline import gate_record, gate_slots, overload_wait, util, worktree, worktree_marks, worktree_merge, worktree_refresh
 from pipeline.configuration import DEV, DONE, EV_REPORT, FAIL, GATE_REUSE_KEY, ORCH_LOG, TEST_TIMEOUT_EXIT, WORK_DIR
+from tests.support.gitrepo import fresh_repo
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1, T2 = "task-1", "task-2"  # task ids; asserts use these names, not literals (path-dependent check)
@@ -27,11 +28,10 @@ class MergeWaveTest(unittest.TestCase):
         self.addCleanup(p.stop)
         self.t = tracked_mkdtemp()
         self.m = f"{self.t}/main"
-        os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
         self.cfg = {"repo": "main", "branch_work": "dev", "worktrees": True, "gates": [{"name": "t", "cmd": "true"}]}
         self._cfg()
-        sh("-C", self.m, "init", "-q", "-b", "dev")
+        fresh_repo(self.m, "dev")
         with open(f"{self.m}/f", "w") as f:
             f.write("x")
         sh("-C", self.m, "add", "f")

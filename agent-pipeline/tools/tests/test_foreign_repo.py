@@ -15,6 +15,9 @@ from pathlib import Path
 
 from repo_layout import pipeline_src, repo_root
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests.support.gitrepo import fresh_repo
+
 # The probe runs in a child interpreter from the copied tree. It imports every pipeline module, then runs the later-clear entry points:
 # plan check of a task (a new name and an existing name), gate mode of a gate command, and the fixer launch of a run with a fake child spawn.
 PROBE = r"""
@@ -103,6 +106,7 @@ NEEDS_CLAUDE_SAFE = (
     "test_ops_preflight.py",
     "test_ptest_merge_only.py",
     "test_public_words_repo.py",
+    "test_queue_isolation.py",  # runs every test_backlog_*.py file, among them ones that read run.sh, scripts/ and the Dockerfile
     "test_release_selfcfg.py",
     "test_ruff_baseline_plr0913.py",
     "test_skip_timed_out.py",
@@ -151,14 +155,12 @@ class ForeignRepoTest(unittest.TestCase):
 
     def make_project(self):
         """A small git project beside the copy: one task that asks for a new name, one that asks for an existing name."""
-        project = self.root / "project"
-        project.mkdir()
+        project = Path(fresh_repo(str(self.root / "project"), "main"))
         (project / "a.py").write_text("def existing_fn():\n    return 1\n")
         tasks = project / "tasks"
         tasks.mkdir()
         (tasks / "t-new.md").write_text("Predicted paths: a.py\nGoal: add `new_fn` to a.py\nTest: none\n")
         (tasks / "t-old.md").write_text("Predicted paths: a.py\nGoal: add `existing_fn` to a.py\nTest: none\n")
-        subprocess.run(["git", "init", "-q", str(project)], check=True)
         return project
 
     def run_probe(self, tools, project):

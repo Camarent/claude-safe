@@ -16,7 +16,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [pipeline](modules/pipeline.md) - the pipeline's module map: the split tool modules and what each part of a planned stage does.
 - [settings](modules/settings.md) - project settings override order (defaults, `pipeline.json`, `pipeline.local.json`, `PIPELINE_OVERRIDES`) and the per-PC local files in `~/.config/claude-safe/`.
 - [flow](modules/flow.md) - one planned stage in order: plan, dependency graph, checks, review, merge batches, with each rule at its step.
-- [shell-parser](modules/shell-parser.md) - the one shell parser (`pipeline/shellwords.py`, quote-aware `split_commands`) and the six command splitters pinned against it in `test_shell_parser_table.py`, used by the cmd_guard, review_guard and safeshell guards.
+- [shell-parser](modules/shell-parser.md) - the one shell parser (`pipeline/shellwords.py`, quote-aware `split_commands`) and the six command splitters, used by the cmd_guard, review_guard and safeshell guards.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
 - [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, backlog.md line, metrics.
@@ -24,6 +24,11 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [report marks](../agent-pipeline/tools/pipeline/report_marks.py) - the facts a report carries (counts, PLAN-ERROR, NO FIX, gate veto), read from its text or its status block and kept on the report event; `marks` is the one reader.
 - [changed_select](../agent-pipeline/tools/pipeline/changed_select.py) - test-line and changed-test selection for testrun: split a Test line into argv, find the test files a job diff changed, read a red command's verdict.
 - [fixer_retry](../agent-pipeline/tools/pipeline/fixer_retry.py) - the retry writer of the fixer hook: runs `orch retry` for the step of a fixed ask when the fixer session did not write it.
+- [early_plan_trigger](../agent-pipeline/tools/pipeline/early_plan_trigger.py) - closing hook of a run: starts the early plan of the next phase when the `early_plan` setting is on and its checks pass.
+- [early_plan_child](../agent-pipeline/tools/pipeline/early_plan_child.py) - the `plan-early` child: plans one phase from the code at its commit and sets the early plan record.
+- [early_plan_recheck](../agent-pipeline/tools/pipeline/early_plan_recheck.py) - recheck of an early plan record at phase start: keeps, replans or discards the plan.
+- [early_plan_state](../agent-pipeline/tools/pipeline/early_plan_state.py) - the early plan record file in a stage folder: its status, commit and Plan.md row digest.
+- [early_plan_tree](../agent-pipeline/tools/pipeline/early_plan_tree.py) - the code tree at a fixed commit that an early planner reads: a detached git worktree, removed on exit.
 - [tests](modules/tests.md) - unit tests of the pipeline tools in `agent-pipeline/tools/tests/`, run through ptest.py with per-test scratch TMPDIR and a suite hygiene guard.
 
 ## Flow
@@ -43,7 +48,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 
 ## Build and test commands
 - Build images: `./run.sh --rebuild`.
-- Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate, shellcheck and hadolint through `shlint`, then `links` and `stale`); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`; `scripts/dev.sh ccn` (complexity limit 15 over the Python and JavaScript of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs); `scripts/dev.sh stale` (names in doc code formatting must exist).
+- Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate, shellcheck and hadolint through `shlint`, then `links` and `stale`, then the agent cap test `pytest agent-pipeline/tools/tests/test_agent_rules.py`); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`; `scripts/dev.sh ccn` (complexity limit 15 over the Python and JavaScript of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs); `scripts/dev.sh stale` (names in doc code formatting must exist).
 - CI (the `ci` workflow) runs lockcheck, check, dead, sec, ccn, ruffbase, nolit, links, shellcheck over the runner scripts, hadolint over the Dockerfile, the node test of the UX shots helper, itest, and the cov run. Fetched binaries (hadolint, gitleaks) are checked against a pinned sha256 before they run.
 - Container suite: `scripts/image_test.sh [IMAGE]`.
 - Pre-PR gate: `scripts/pr-gate.sh`.

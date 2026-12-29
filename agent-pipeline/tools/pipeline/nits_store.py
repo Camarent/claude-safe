@@ -15,7 +15,8 @@ from .configuration import (
     SEVERITY_NIT,
     WORK_DIR,
 )
-from .configuration.verdicts import CONFIRMATION_TEXT_RE, FINDINGS_KEY, NO_DEFECT_TEXT_RE
+from .configuration.tuning import CONFIRMATION_TEXT_RE, NO_DEFECT_TEXT_RE
+from .configuration.verdicts import FINDINGS_KEY
 from .util import write_text
 from .verdicts import status_block
 

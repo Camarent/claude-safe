@@ -115,6 +115,19 @@ class TestHeld(unittest.TestCase):
         self.assertTrue(full.is_set(), "three runners never held slots at once")
         self.assertEqual(gauge.peak, 3)
 
+    def test_symlinked_slot_file_is_refused_and_target_untouched(self):
+        target = os.path.join(self.base, "not-a-slot")
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write("keep me")
+        slot = os.path.join(self.base, "slot-0")
+        os.symlink(target, slot)
+
+        with self.assertRaises(OSError):
+            gate_slots._try_slot(slot)
+
+        with open(target, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "keep me")
+
     def test_waiter_wakes_when_a_non_zero_slot_frees(self):
         fds = [gate_slots._try_slot(os.path.join(self.base, f"slot-{i}")) for i in range(3)]
         self.assertNotIn(None, fds)

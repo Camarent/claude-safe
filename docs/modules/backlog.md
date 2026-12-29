@@ -50,6 +50,8 @@ The backlog file holds the work that waits for a later batch: one line per item.
   - `retry_sessions`: retry sessions of one batch before the failed step runs again (default 2).
   - `resume_max`: resumes of one unfinished batch before it is given up (default 3).
   - `batch_cap`: most small queue entries in one batch (default 30); at least 1.
+  - `self_filed_limit`: the self-fed count at which only entries from a person start a batch (default 2); see C18.
+  - `folder_days`: days a batch folder under `WORK_DIR` may stay untouched before the prune deletes it (default 30); 0 switches the prune off; see C19.
 - `watch` (the project folders the stuck reminder reads) and `stuck_hours` (the hours before it sends) are settings too: see C17.
 
 ## C5 Loop state
@@ -88,6 +90,12 @@ The backlog file holds the work that waits for a later batch: one line per item.
 9. Else start a batch.
 
 No step before the resume or the start call runs a model. Entries added during a batch wait for the next wake.
+
+## C18 Chain of batches
+- The chain is the run of wakes of one project in `cs-backlog-loop run` (`backlog_loop.main`), a loop and not a recursion. Each wake takes and gives back the loop lock. The next wake starts at once while the last one ended a batch synced with no failure reason and entries stay open.
+- The chain stops on a pause, a gave-up batch, a landed batch left open, a synced batch with a sync failure reason, any skip, or an exception. The next project then starts.
+- When the tools fingerprint differs after a wake, no further batch runs in that process: the process re-execs `run` with the current and the remaining projects. When that wake did not sync, the chain of the current project has stopped: only the remaining projects are passed. Without a re-exec the chain of that project stops.
+- `self_filed_limit` (default 2): when the last history row was self-fed at or above it, a batch of only self-filed entries (filed by a batch of this project) does not start, by chain or timer. The skip is sent once. At the limit, a batch of the entries a person filed starts, and self-fed resets. `run_chosen` is not limited.
 
 ## C7 Giving up
 - Leftover changes are committed on the batch branch as a `wip(backlog-loop)` commit. Then the checkout goes to the release branch.
@@ -175,6 +183,11 @@ No step before the resume or the start call runs a model. Entries added during a
 ## C15 Released features and batch rules
 - A released feature starts a new batch. Its old work stays on the parked branch of the giving-up step (C7); the new batch never reuses that branch.
 - The queue rules of C14 must be in place before the timer is installed (see C9).
+
+## C19 Batch folder prune
+- Each wake of a project that is not paused deletes the old batch folders under `WORK_DIR` before a batch starts, holding the loop lock. `cs-backlog-loop prune --project PATH` lists what would go and deletes nothing.
+- A folder is deleted only when its whole name is the batch prefix and a time stamp, it is a real directory, every entry in it is older than `folder_days`, no run holds its feature lock, and no registered worktree lies in it.
+- Kept, whole project: the loop lock is held by another run, a stage driver is live, a plan run holds its lock, a batch is open, or the batch state or the worktree list cannot be read. Kept, one folder: a newer entry inside it, an unreadable entry, a symlink in place of the folder. A symlink inside a deleted folder is removed as a link; its target is never touched.
 
 ## Invariants and gotchas
 - A batch never starts on a dirty checkout or off the release branch.

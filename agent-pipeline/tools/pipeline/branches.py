@@ -91,7 +91,8 @@ def _run_preflight(a, cfg, repo, folder, head):
     if not cmds or (head and _read_marker(marker) == head):
         return ""
     names = final_check.gate_names(cfg, merge=True)
-    print(f"preflight: running {len(cmds)} gates on the base before planning (same commands as final-test)", file=sys.stderr, flush=True)
+    gate_list = ", ".join(names.get(c, c) for c in cmds)
+    print(f"preflight: running {len(cmds)} gates on the base before planning: {gate_list}", file=sys.stderr, flush=True)
     env = {
         **limit_env(a.dir),
         **os.environ,

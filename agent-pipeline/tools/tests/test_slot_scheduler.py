@@ -526,7 +526,7 @@ class SlotLoopTest(unittest.TestCase):
                 calls.append(1)
                 return _dispatches("dev1", "dev2")
 
-            act = driver.run_slots(c, ask=ask, admit=cli_wave._admit(a, c), pool=pool, wait=pool.wait)
+            act = driver.run_slots(c, ask=ask, admit=cli_wave.admit_start(a, c), pool=pool, wait=pool.wait)
             recorded = _recorded(session)
         self.assertEqual([s[0] for s in pool.starts], ["dev1"])  # dev2 is over the limit: never started
         self.assertEqual(recorded, ["dev1"])  # the running step ended and was recorded
@@ -546,7 +546,7 @@ class SlotLoopTest(unittest.TestCase):
                 mock.patch.object(driver, "orch_inproc", side_effect=lambda *_a: replies.pop(0)),
                 mock.patch.object(cli_wave.progress, "status_line", return_value=""),
             ):
-                act = driver.run_slots(c, ask=lambda: cli_wave._ask(a, c, batch), admit=cli_wave._admit(a, c, batch), pool=pool, wait=pool.wait)
+                act = driver.run_slots(c, ask=lambda: cli_wave._ask(a, c, batch), admit=cli_wave.admit_start(a, c, batch), pool=pool, wait=pool.wait)
         self.assertEqual([s[0] for s in pool.starts], ["h1", "h2"])  # the cap of 2 stops the third heavy start of the batch
         self.assertEqual(act["action"], "limit")
         self.assertIn("--max-dispatches", act["message"])

@@ -73,6 +73,7 @@ from pipeline.configuration import (
 )
 from pipeline.fixer_report import report_decision
 from pipeline.fixer_run_status import read_header, report_path, run_status
+from pipeline.supervise_ports import NO_HOOKS, SuperviseHooks
 from pipeline.util import read_jsonl
 
 RunDriver = Callable[[], int]
@@ -213,7 +214,7 @@ def supervise(
     read_asks: ReadAsks,
     settings: FixerSettings,
     record: Record,
-    stopped: Callable[[], bool] = lambda: False,
+    hooks: SuperviseHooks = NO_HOOKS,
 ) -> int:
     """Run the driver; on a block with open asks run one fixer session and relaunch the driver. Returns the last exit code.
 
@@ -231,11 +232,12 @@ def supervise(
     """
     while True:
         code = run_driver()
-        if settings.enabled and is_crash(code) and not stopped():
+        if settings.enabled and is_crash(code) and not hooks.stopped():
             folder = blocked_dir(stage)
             restarts = _restart_count(folder)
             if restarts >= settings.max_restarts:
                 _keep_restart_block(folder, code, restarts)
+                hooks.notify()
                 return code
             fixer_metrics.record_restart(folder, code=code, t=time.time())
             sys.stderr.write(DRIVER_RESTART_LINE.format(code=code, restarts=restarts + 1, limit=settings.max_restarts) + "\n")
@@ -245,6 +247,7 @@ def supervise(
         folder = blocked_dir(stage)
         asks = list(read_asks(folder))
         if not asks:
+            hooks.notify()
             return code
         digest = block_digest(folder)
         report_status = {ask: _report_status(report_path(folder, ask)) for ask in asks}
@@ -252,9 +255,11 @@ def supervise(
         runnable = [ask for ask in asks if ask not in reasons]
         _say_skips(asks, runnable, reasons)
         if not runnable:
+            hooks.notify()
             return code
         status = _run_fixer_attempts(folder, runnable, digest, run_fixer, record, work_dir, settings)
         if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
+            hooks.notify()
             return code
 
 
