@@ -1228,7 +1228,7 @@
   "facade.FAIL": "FAIL",
   "facade.FAIL_IDS_SHOWN": 10,
   "facade.FAIL_ID_RES": [
-   "(?m)^FAILED\\s+(\\S+)",
+   "(?m)^FAILED\\s+(?!\\()(\\S+)",
    "(?m)^(?:FAIL|ERROR):\\s+(\\S+(?: \\([\\w.]+\\))?)",
    "(?m)^FAIL\\s+(\\S+)"
   ],

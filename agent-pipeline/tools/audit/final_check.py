@@ -42,6 +42,8 @@ from pipeline.configuration import (
     GATE_TIME_GROWTH_KEY,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
+    QRUN_CUT_MARK,
+    QRUN_FAIL_HEAD_RE,
     WORK_DIR,
     ConfigError,
     ci_gate_env,
@@ -296,10 +298,27 @@ def _base_red(results, base_cmds):
     return [c for c, rc, _s, _t in results if rc != 0 and rc not in WARN_BAD_RC and (base_cmds is None or c in base_cmds)]
 
 
+def _run_ids(text):
+    """-> the failing test ids of one qrun output, or None when the output is cut (QRUN_CUT_MARK) and the full log its head line names cannot be read."""
+    if QRUN_CUT_MARK not in text:
+        return failing_test_ids(text)
+    head = re.search(QRUN_FAIL_HEAD_RE, text)
+    if not head:
+        return None
+    try:
+        with open(head.group(1), encoding="utf-8", errors="replace") as fh:
+            return failing_test_ids(fh.read())
+    except OSError:
+        return None
+
+
 def _same_failures(job_text, base_text):
     """-> True when the job run fails only tests the base run fails too.
-    Both runs must name test ids or both must name none: a job naming ids the base does not, or a base naming ids the job does not, is not cleared."""
-    job, base = failing_test_ids(job_text), failing_test_ids(base_text)
+    Both runs must name test ids or both must name none: a job naming ids the base does not, or a base naming ids the job does not, is not cleared.
+    A cut output is read from its full log (_run_ids); an output whose full log is unreadable is never cleared."""
+    job, base = _run_ids(job_text), _run_ids(base_text)
+    if job is None or base is None:
+        return False
     return bool(job) == bool(base) and set(job) <= set(base)
 
 
@@ -392,8 +411,9 @@ def base_red_lines(cleared, gates=None, base=""):
 
 
 def failing_test_ids(text):
-    """-> every failing test id a gate's output names (FAIL_ID_RES), in order, unique, not cut to FAIL_IDS_SHOWN."""
-    return list(dict.fromkeys(m for rx in FAIL_ID_RES for m in re.findall(rx, text)))
+    """-> every failing test id a gate's output names (FAIL_ID_RES), in order, unique, not cut to FAIL_IDS_SHOWN. qrun's head line is no id."""
+    body = re.sub(QRUN_FAIL_HEAD_RE, "", text)
+    return list(dict.fromkeys(m for rx in FAIL_ID_RES for m in re.findall(rx, body)))
 
 
 def failing_ids(text):
