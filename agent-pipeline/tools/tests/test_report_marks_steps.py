@@ -186,7 +186,9 @@ class ReviewReadersTest(unittest.TestCase):
     def test_stored_nit_only_decides_when_file_lacks_the_nit_text(self):
         last = _event(self.d, "rev-n1.md", REAL, FAIL, role="reviewer", stored=NITS)
         log = mock.Mock()
-        out = steps_review.after_reviewer(self.a, self.task, [last], "r9", SimpleNamespace(rounds=steps_review.NIT_TIER_ROUNDS), last, self.disp, 0, log)
+        out = steps_review.after_reviewer(
+            self.a, self.task, [last], "r9", SimpleNamespace(rounds=steps_review.NIT_TIER_ROUNDS), last, steps_review.ReviewerDeps(self.disp, 0, log)
+        )
         self.assertIsNone(out)
         self.assertEqual(log.call_args.args[1]["verdict"], PASS)
         self.disp.assert_not_called()
@@ -194,7 +196,9 @@ class ReviewReadersTest(unittest.TestCase):
     def test_event_without_marks_nit_only_reads_the_text(self):
         last = _event(self.d, "rev-n2.md", NITS, FAIL, role="reviewer")
         log = mock.Mock()
-        out = steps_review.after_reviewer(self.a, self.task, [last], "r9", SimpleNamespace(rounds=steps_review.NIT_TIER_ROUNDS), last, self.disp, 0, log)
+        out = steps_review.after_reviewer(
+            self.a, self.task, [last], "r9", SimpleNamespace(rounds=steps_review.NIT_TIER_ROUNDS), last, steps_review.ReviewerDeps(self.disp, 0, log)
+        )
         self.assertIsNone(out)
         self.assertEqual(log.call_args.args[1]["verdict"], PASS)
 

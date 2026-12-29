@@ -96,7 +96,8 @@ class CheckErrorReviewTest(unittest.TestCase):
     def _action(self, last):
         a = SimpleNamespace(stage="s", dir=".")
         dev = {"action": "dispatch", "agent": "dev"}
-        return steps_review.after_reviewer(a, {"id": "t1"}, [last], "a9", SimpleNamespace(rounds=1), last, lambda *_args, **_kw: dev, 0, None)
+        deps = steps_review.ReviewerDeps(lambda *_args, **_kw: dev, 0, lambda *_args, **_kw: None)
+        return steps_review.after_reviewer(a, {"id": "t1"}, [last], "a9", SimpleNamespace(rounds=1), last, deps)
 
     def test_check_error_from_field_when_reason_reworded(self):
         act = self._action(_report(FAIL, "reworded text", CODE_CHECK_ERROR))

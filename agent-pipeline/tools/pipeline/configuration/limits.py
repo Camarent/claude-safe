@@ -19,6 +19,7 @@ NIT_PASS_WHY = "nit-only review FAIL after the failed rounds: PASS with the nits
 NIT_TIER_ROUNDS = (
     MAX_ROUNDS  # failed review rounds after which a nit-only review FAIL closes as PASS, its nits appended to BACKLOG_NOTES_PATH; before it the dev reworks
 )
+DOCFIX_REPEAT_FAILS = 2  # failed review reports in a row that must repeat the same docs-only one-line finding before the docs fix runs by script
 REVIEW_SKIP_RC = 3  # `lp review` exit code for "skipped: diff too big"; callers treat it as no review, never as FAIL
 LOCAL_CONTEXT_TOKENS = 131072  # the Strata launch `--max-context`: one request must fit it
 LOCAL_ANSWER_TOKENS = 5000  # thinking + answer budget of a pre-review call

@@ -60,13 +60,23 @@ def next_research(a, task, mine, rid, disp, test_run_script):
     if last is None:
         return _research_start(a, task, rid, disp)
     if last["ev"] == EV_DISPATCH:
-        if last["id"] in Run.of(a).in_flight:  # still running: its report is not late yet
-            return {"action": "wait", "message": f"{last['id']} ({last['agent']} on {task['id']}) still running"}
-        return never_reported(a, task, last)
+        return _research_pending(a, task, last)
     if last.get("role") == SCOUT:
         return _research_after_scout(a, task, rid, last)
     if last.get("role") == "script" and last["id"] in script_ids(mine, CAUSE_RESEARCH_APPLY):
         return _research_after_apply(a, task, mine, rid, last, test_run_script)
+    return _research_tail(a, task, last)
+
+
+def _research_pending(a, task, last):
+    """The last event is a dispatch with no report: wait while it runs, else the lead (it was never reported)."""
+    if last["id"] in Run.of(a).in_flight:  # still running: its report is not late yet
+        return {"action": "wait", "message": f"{last['id']} ({last['agent']} on {task['id']}) still running"}
+    return never_reported(a, task, last)
+
+
+def _research_tail(a, task, last):
+    """A step that is no scout, apply or dispatch: DONE or SKIPPED ends the task; anything else goes to the lead."""
     if last["verdict"] in (DONE, SKIPPED):
         return None
     return _research_ask(a, task, "the Test lines failed on the scout's report", last)

@@ -57,6 +57,28 @@ def _stale_web_report(a, rep) -> str | None:
     return None if why and _only_docs_since(a, webtest_report.head_line(text), head) else why
 
 
+def _webtest_pending(a, task, last):
+    """The last event is a dispatch with no report: wait while it runs, else the lead (it was never reported)."""
+    if last["id"] in Run.of(a).in_flight:  # still running: its report is not late yet
+        return {"action": "wait", "message": f"{last['id']} ({last['agent']} on {task['id']}) still running"}
+    return {"action": "ask_main", "message": f"{last['id']} ({last['agent']} on {task['id']}) was dispatched but never reported" + hint(a, task["id"])}
+
+
+def _webtest_report_step(a, task, mine, rid, last):
+    """The web-tester report: not PASS or stale -> the lead; PASS -> the task's Test lines by script (once), else done."""
+    if last["verdict"] != PASS:
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: web-tester verdict {last['verdict']} ({last.get('reason', '')}); report {last['file']}" + hint(a, task["id"]),
+        }
+    why = _stale_web_report(a, last)
+    if why:
+        return {"action": "ask_main", "message": f"{why}; report {last['file']}" + hint(a, task["id"])}
+    if testrun_on(a) and not script_ids(mine, CAUSE_TEST_RUN):
+        return run_test_script(a, task, rid, "test run (the task's Test lines check the web-tester's report on the stage branch checkout)")
+    return None
+
+
 def next_webtest(a, task, mine, rid) -> dict | None:
     """The steps of a `Type: webtest` task: web-tester (PASS) -> the task's Test lines by script (they validate its report) -> done. Anything else goes to the lead once; a stale report goes to the lead too."""
     if any(e["ev"] == EV_SKIP for e in mine):
@@ -68,21 +90,9 @@ def next_webtest(a, task, mine, rid) -> dict | None:
         d["why"] = "browser task (Type: webtest): the web-tester runs it, the task's Test lines check its report"
         return d
     if last["ev"] == EV_DISPATCH:
-        if last["id"] in Run.of(a).in_flight:  # still running: its report is not late yet
-            return {"action": "wait", "message": f"{last['id']} ({last['agent']} on {task['id']}) still running"}
-        return {"action": "ask_main", "message": f"{last['id']} ({last['agent']} on {task['id']}) was dispatched but never reported" + hint(a, task["id"])}
+        return _webtest_pending(a, task, last)
     if last.get("role") == WEB_TESTER:
-        if last["verdict"] != PASS:
-            return {
-                "action": "ask_main",
-                "message": f"{task['id']}: web-tester verdict {last['verdict']} ({last.get('reason', '')}); report {last['file']}" + hint(a, task["id"]),
-            }
-        why = _stale_web_report(a, last)
-        if why:
-            return {"action": "ask_main", "message": f"{why}; report {last['file']}" + hint(a, task["id"])}
-        if testrun_on(a) and not script_ids(mine, CAUSE_TEST_RUN):
-            return run_test_script(a, task, rid, "test run (the task's Test lines check the web-tester's report on the stage branch checkout)")
-        return None
+        return _webtest_report_step(a, task, mine, rid, last)
     if last["verdict"] in (DONE, SKIPPED):
         return None
     return {

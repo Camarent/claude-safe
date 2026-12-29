@@ -938,8 +938,8 @@ E501	agent-pipeline/tools/pipeline/stage_recall.py	find_context_files	1
 E501	agent-pipeline/tools/pipeline/stagedir.py	<module>	1
 E501	agent-pipeline/tools/pipeline/stagedir.py	stage_root	2
 E501	agent-pipeline/tools/pipeline/step_state.py	<module>	1
-E501	agent-pipeline/tools/pipeline/steps.py	_after_dev_other	1
-E501	agent-pipeline/tools/pipeline/steps.py	_after_script	1
+E501	agent-pipeline/tools/pipeline/steps.py	_dev_stop	1
+E501	agent-pipeline/tools/pipeline/steps.py	_pre_review_step	1
 E501	agent-pipeline/tools/pipeline/steps.py	_main_dirt_cleared	1
 E501	agent-pipeline/tools/pipeline/steps_dispatch.py	_dirty_rework	2
 E501	agent-pipeline/tools/pipeline/steps_dispatch.py	is_report	1

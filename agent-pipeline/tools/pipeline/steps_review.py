@@ -7,6 +7,8 @@ import hashlib
 import os
 import shlex
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from .briefs import ENV_DRY_NO_CCN, plan_fix_prompt, qualityrun_on
 from .configuration import (
@@ -22,6 +24,7 @@ from .configuration import (
     CAUSE_SCOPE,
     CODE_CHECK_ERROR,
     DIFF_SHA_LEN,
+    DOCFIX_REPEAT_FAILS,
     DONE,
     EMPTY_DIFF_EXEMPT_TYPES,
     EMPTY_DIFF_WHY,
@@ -136,29 +139,43 @@ def _check_error_ask(a, task, last) -> dict:
     }
 
 
-def after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log) -> dict | None:
-    if (act := _reviewer_verdict_action(a, task, mine, rid, last, disp)) is not None:
+@dataclass(frozen=True, slots=True)
+class ReviewerDeps:
+    """The injected seams of a reviewer report: the dispatch helper, the extra dev rounds allowed after the failed rounds, and the event log writer."""
+
+    disp: Callable
+    extra_rounds: int
+    log: Callable
+
+
+def after_reviewer(a, task, mine, rid, s, last, deps: ReviewerDeps) -> dict | None:
+    if (act := _reviewer_verdict_action(a, task, mine, rid, last, deps.disp)) is not None:
         return act
-    if (act := _findings_error_action(a, task, mine, rid, last, disp)) is not None:
+    if (act := _findings_error_action(a, task, mine, rid, last, deps.disp)) is not None:
         return act
     if _check_error_again(last):  # the auto retry already ran (cli_orch_verdicts): a second CHECK-ERROR is no dev defect
         return _check_error_ask(a, task, last)
     if (why := plan_error(last)) is not None:
         return _plan_fix(a, task, mine, rid, last, why)
     if last["verdict"] in (FAIL, ESCALATE):
-        if last["verdict"] == FAIL and (d := _docfix_dispatch(a, task, mine, rid, last)) is not None:
-            return d
-        if (
-            last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and marks(last)[MARK_NIT_ONLY]
-        ):  # nits only after N failed rounds: no defect left, PASS with the nits as notes
-            return _nit_pass(a, task, mine, rid, last, log)
-        if s.rounds > MAX_ROUNDS - 1:
-            if extra_rounds_ran(mine) < extra_rounds and (last["verdict"] == ESCALATE or is_exact_fix(last)):  # a plain FAIL goes to the lead
-                return _extra_round(a, task, mine, rid, disp)
-            return {"action": "ask_main", "message": f"{task['id']}: review failed {s.rounds} rounds; findings {last['file']}" + hint(a, task["id"])}
-        # first FAIL: Haiku rework; Sonnet once the failed rounds passed HAIKU_REWORK_TRIES (e1.model_for, event a)
-        return disp(a, task, rid, "dev", rework=last["file"], mine=mine)
+        return _fail_or_escalate(a, task, mine, rid, s, last, deps)
     return None
+
+
+def _fail_or_escalate(a, task, mine, rid, s, last, deps: ReviewerDeps) -> dict | None:
+    """A reviewer FAIL or ESCALATE that no earlier branch took: the docs fix, the nit pass, an extra round, the lead, or the dev rework."""
+    if last["verdict"] == FAIL and (d := _docfix_dispatch(a, task, mine, rid, last)) is not None:
+        return d
+    if (
+        last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and marks(last)[MARK_NIT_ONLY]
+    ):  # nits only after N failed rounds: no defect left, PASS with the nits as notes
+        return _nit_pass(a, task, mine, rid, last, deps.log)
+    if s.rounds > MAX_ROUNDS - 1:
+        if extra_rounds_ran(mine) < deps.extra_rounds and (last["verdict"] == ESCALATE or is_exact_fix(last)):  # a plain FAIL goes to the lead
+            return _extra_round(a, task, mine, rid, deps.disp)
+        return {"action": "ask_main", "message": f"{task['id']}: review failed {s.rounds} rounds; findings {last['file']}" + hint(a, task["id"])}
+    # first FAIL: Haiku rework; Sonnet once the failed rounds passed HAIKU_REWORK_TRIES (e1.model_for, event a)
+    return deps.disp(a, task, rid, "dev", rework=last["file"], mine=mine)
 
 
 def _nit_pass(a, task, mine, rid, last, log):
@@ -203,7 +220,7 @@ def _docfix_dispatch(a, task, mine, rid, last) -> dict | None:
     if script_ids(mine, CAUSE_DOCFIX):
         return None
     fails = failed_review_reports(mine)
-    if len(fails) < 2 or fails[-1]["id"] != last["id"]:
+    if len(fails) < DOCFIX_REPEAT_FAILS or fails[-1]["id"] != last["id"]:
         return None
     pair = repeated_pair(read_text(fails[-2]["file"]), read_text(fails[-1]["file"]))
     if pair is None:
