@@ -264,9 +264,9 @@ def ci_gate_env(repo) -> dict[str, str]:
     return {"PATH": ci_gate_path(repo), UV_BIN_ENV: uv or ""}  # empty when uv is missing: a stale host value must not reach dev.sh
 
 
-def tool_setting(name) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
+def tool_setting(name, workspace=None) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
     """-> the value of the named tool setting (a key of _SETTINGS): env `CS_<NAME>` first (when allowed), then pipeline.json `tool_settings.<key>` of the
-    project at the cwd (tools run from the workspace root), then the default. A value that does not parse falls back and is reported."""
+    project at WORKSPACE (None = the cwd: tools run from the workspace root), then the default. A value that does not parse falls back and is reported."""
     default, key, parse, env_ok = _SETTINGS[name]
     if env_ok:
         raw = os.environ.get(TOOL_ENV_PREFIX + name, "").strip()
@@ -280,7 +280,7 @@ def tool_setting(name) -> Any:  # the type follows the setting: a float timeout,
             except ValueError as e:
                 _swallow(f"tool_setting {name} (env)", e)
     try:
-        block = project(os.getcwd()).get(TOOL_SETTINGS_KEY) or {}
+        block = project(workspace or os.getcwd()).get(TOOL_SETTINGS_KEY) or {}
     except ConfigError as e:
         _swallow(f"tool_setting {name} (pipeline.json)", e)
         return default

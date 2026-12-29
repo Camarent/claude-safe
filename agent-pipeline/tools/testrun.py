@@ -30,6 +30,7 @@ from pipeline import (
     gitx,
     linkguard,
     maincheck,
+    slow_suite,
     worktree_base,
     worktree_setup,
 )
@@ -317,11 +318,14 @@ def _run_group(argv, **kw):
     """subprocess.run stand-in (keywords cwd, capture_output, text, errors, timeout): the command leads its own process group. A timeout or any interruption kills the group, reaps and re-raises; a normal exit kills the group too, so a stray child dies."""
     pipe = subprocess.PIPE if kw.pop("capture_output", False) else None
     timeout = kw.pop("timeout", None)
-    with subprocess.Popen(argv, stdout=pipe, stderr=pipe, start_new_session=True, **kw) as proc:
+    env, started = kw.pop("env", None) or slow_suite.child_env(), time.monotonic()  # this runner writes the slow-pass row itself
+    with subprocess.Popen(argv, stdout=pipe, stderr=pipe, start_new_session=True, env=env, **kw) as proc:
         try:
             out, err = proc.communicate(timeout=timeout)
         finally:
             _kill_group(proc.pid)
+    if proc.returncode == 0:
+        slow_suite.note_step_pass(kw.get("cwd") or os.getcwd(), time.monotonic() - started)
     return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 

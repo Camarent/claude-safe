@@ -256,9 +256,9 @@ def run_py(script, *args, cwd=None, timeout=None) -> subprocess.CompletedProcess
     return subprocess.run([sys.executable, "-I", os.path.join(TOOLS, script), *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
 
 
-def script_timeout(default=None) -> float:
+def script_timeout(default=None, workspace=None) -> float:
     """Seconds one script step may run: env ORCH_SCRIPT_TIMEOUT, else DEFAULT (the SCRIPT_TIMEOUT_S tool setting when None: pipeline.json tool_settings.script_timeout_s of the project at os.getcwd(), the driver runs from the workspace root). A bad value, 0, a negative, nan (nan > 0 is False) and inf (no finite wait for the OS timer) give DEFAULT."""
-    default = float(tool_setting("SCRIPT_TIMEOUT_S") if default is None else default)
+    default = float(tool_setting("SCRIPT_TIMEOUT_S", workspace) if default is None else default)
     try:
         v = float(os.environ.get(ENV_SCRIPT_TIMEOUT, default))
     except ValueError:
@@ -266,15 +266,17 @@ def script_timeout(default=None) -> float:
     return v if math.isfinite(v) and v > 0 else default
 
 
-def command_timeout(cap: float) -> float:
+def command_timeout(cap: float, workspace=None) -> float:
     """Seconds one test or gate command may run: the script ceiling in a driver run (ENV_DRIVER_RUN), else CAP (below the agent tool timeout)."""
-    return script_timeout() if os.environ.get(ENV_DRIVER_RUN) else cap
+    return script_timeout(workspace=workspace) if os.environ.get(ENV_DRIVER_RUN) else cap
 
 
-def limit_env() -> dict[str, str]:
-    """-> the per-project limits of the cwd's workspace as tool-setting env, for a command that runs in a folder with no pipeline.json
+def limit_env(workspace=None) -> dict[str, str]:
+    """-> the per-project limits of WORKSPACE (None = the cwd) as tool-setting env, for a command that runs in a folder with no pipeline.json
     (a job or base worktree): the script ceiling and the slow-pass warning threshold."""
-    return {TOOL_ENV_PREFIX + name: str(tool_setting(name)) for name in ("SCRIPT_TIMEOUT_S", "SLOW_PASS_WARN_S")}
+    if workspace and not os.path.isfile(os.path.join(workspace, "pipeline.json")):
+        return {}  # no project there: nothing to carry (and no git probe for its branch)
+    return {TOOL_ENV_PREFIX + name: str(tool_setting(name, workspace)) for name in ("SCRIPT_TIMEOUT_S", "SLOW_PASS_WARN_S")}
 
 
 def run_capture(args, cwd=None, timeout=None, env=None, swallow=False, **kw) -> subprocess.CompletedProcess[str] | None:

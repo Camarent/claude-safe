@@ -42,6 +42,7 @@ from .configuration import (
     repo_dir,
     test_env,
 )
+from .util import limit_env
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,12 @@ def _run_preflight(a, cfg, repo, folder, head):
         return ""
     names = final_check.gate_names(cfg, merge=True)
     print(f"preflight: running {len(cmds)} gates on the base before planning (same commands as final-test)", file=sys.stderr, flush=True)
-    env = {**os.environ, **test_env(cfg, a.dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
+    env = {
+        **limit_env(a.dir),
+        **os.environ,
+        **test_env(cfg, a.dir),
+        ENV_GATE_KIND: GATE_KIND_MERGE,
+    }  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
     results, _ = overload_wait.with_waits(
         lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True)),
         lambda rs: {r[1] for r in rs if r[1]} == {TEST_TIMEOUT_EXIT},

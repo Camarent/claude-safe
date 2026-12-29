@@ -17,10 +17,11 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline import gitx
+from pipeline import gitx, slow_suite
 from pipeline.configuration import (
     AFFECTED_SOURCE_ROOT,
     DONE,
@@ -30,12 +31,13 @@ from pipeline.configuration import (
     REVIEW_CHECK_TMP_PREFIX,
     VERDICT_PREFIX,
 )
+from pipeline.util import command_timeout
 
 AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py")  # the affected-tests script of this package
 TESTS_SUBDIR = "tests"
 UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
 PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
-TIMEOUT_EXIT = 124  # the runner's exit status for a run stopped at GATE_TIMEOUT_S (the `timeout` command convention): a check error
+TIMEOUT_EXIT = 124  # the runner's exit status for a run stopped at its time limit (the `timeout` command convention): a check error
 Runner = Callable[[str, str], tuple[int, str]]  # (shell command, cwd) -> (exit status, full output)
 
 
@@ -45,7 +47,7 @@ class CheckRunError(RuntimeError):
 
 def _out(argv: list[str], cwd: str) -> str:
     """stdout of ARGV run in CWD; RuntimeError (with the output tail) when it exits non-zero."""
-    r = subprocess.run(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=GATE_TIMEOUT_S)
+    r = subprocess.run(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=command_timeout(GATE_TIMEOUT_S))
     if r.returncode:
         raise RuntimeError(f"`{shlex.join(argv)}` exit {r.returncode}: {r.stdout.strip()[-200:]}")
     return r.stdout
@@ -97,7 +99,8 @@ def _named_red(tests: list[str], output: str) -> list[str]:
 
 def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
     """(exit status, full output) of CMD run in CWD. A command that cannot start is status 1: red, with the reason.
-    A run past GATE_TIMEOUT_S is status TIMEOUT_EXIT."""
+    A run past command_timeout(GATE_TIMEOUT_S) is status TIMEOUT_EXIT."""
+    limit, started = command_timeout(GATE_TIMEOUT_S), time.monotonic()
     try:
         r = subprocess.run(
             shlex.split(cmd),
@@ -106,12 +109,15 @@ def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
             stderr=subprocess.STDOUT,
             text=True,
             check=False,
-            timeout=GATE_TIMEOUT_S,
+            timeout=limit,
+            env=slow_suite.child_env(),  # this check writes its own slow-pass row
         )
     except subprocess.TimeoutExpired:
-        return TIMEOUT_EXIT, f"`{cmd}` ran past {GATE_TIMEOUT_S} s and was stopped"
+        return TIMEOUT_EXIT, f"`{cmd}` ran past {limit:g} s and was stopped"
     except OSError as err:
         return 1, f"`{cmd}` could not start in {cwd}: {err}"
+    if r.returncode == 0:
+        slow_suite.note_step_pass(cwd, time.monotonic() - started)
     return r.returncode, r.stdout
 
 

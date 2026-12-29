@@ -34,10 +34,10 @@ def record(stage_dir, project, step, seconds, limit) -> None:
     append_jsonl(_log(stage_dir), row)
 
 
-def note_pass(path, project, step, seconds) -> None:
+def note_pass(path, project, step, seconds, workspace=None) -> None:
     """Add a SLOW_PASS_KIND row to the log at PATH when a command that PASSED took more than
     the SLOW_PASS_WARN_S tool setting (default GATE_TIMEOUT_S: an agent could not have run it)."""
-    limit = float(tool_setting("SLOW_PASS_WARN_S"))
+    limit = float(tool_setting("SLOW_PASS_WARN_S", workspace))
     if seconds > limit:
         append_jsonl(path, {"kind": SLOW_PASS_KIND, "project": project, "step": step, "seconds": round(seconds, 1), "limit": limit})
 
@@ -46,6 +46,11 @@ def note_step_pass(cwd, seconds) -> None:
     """note_pass for a command run in CWD under a driver script step (ENV_SLOW_LOG names the log); nothing outside one."""
     if path := os.environ.get(ENV_SLOW_LOG):
         note_pass(path, os.path.basename(os.path.abspath(cwd)), os.environ.get(ENV_SLOW_STEP, ""), seconds)
+
+
+def child_env() -> dict[str, str]:
+    """-> the env of a command whose caller records its slow pass itself: a qrun inside it must not add a second row."""
+    return {**os.environ, ENV_SLOW_LOG: ""}
 
 
 def log_path(stage_dir) -> str:

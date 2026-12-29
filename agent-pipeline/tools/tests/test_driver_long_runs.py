@@ -5,13 +5,27 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import qrun
 import testrun
 from audit import final_check
-from pipeline import claude, driver_script, slow_suite, util, worktree_check
+from pipeline import (
+    claude,
+    driver_script,
+    graph_merge_steps,
+    phases,
+    phases_test,
+    pr_mode,
+    review_checks,
+    slow_suite,
+    steps_review,
+    steps_verify,
+    util,
+    worktree_check,
+)
 from pipeline.configuration import (
     ENV_DRIVER_RUN,
     ENV_GATE_KIND,
@@ -92,6 +106,49 @@ class CeilingTest(_Env):
         self.assertEqual((seen["CS_SCRIPT_TIMEOUT_S"], seen[WARN_ENV]), ("3600.0", "3600.0"))
 
 
+class RealStepCommandTest(_Env):
+    def _commands(self):
+        """-> {name: command line} of every test or gate step, built by the code that dispatches it."""
+        a = SimpleNamespace(dir=self.dir, stage="s")
+        task, info = {"id": "task-1"}, {"root": self.dir, "base": "b"}
+        final = SimpleNamespace(a=a, stage="s", name="s", last_phase=True, flags={"test": True})
+        os.makedirs(os.path.join(self.dir, ".work", "s"))
+        with open(os.path.join(self.dir, ".work", "s", "Plan.md"), "w", encoding="utf-8") as f:
+            f.write("plan")
+        with mock.patch.object(phases, "acceptance_items", return_value=[("cmd:", "true")]):
+            acceptance = next(phases._acceptance(final))[0]
+        with mock.patch.object(steps_review, "project", return_value={"job_check_cmd": "true"}), mock.patch.object(steps_review, "job_info", return_value=info):
+            done = {"ev": "report", "role": "dev", "verdict": "DONE", "id": "d1"}
+            job_check = steps_review._job_check_script(a, task, [done], "r")
+        return {
+            "testrun": steps_review.run_test_script(a, task, "r")["prompt"],
+            "taskgates": steps_review.taskgates_script(a, task, "r")["prompt"],
+            "verify": steps_verify.command(a, "task-1"),
+            "related tests": steps_review._review_check(a, task, "r", "tests", "why", info, "pytest {files}", ".")["prompt"],
+            "job check": job_check["prompt"],
+            "merge": graph_merge_steps.merge_cmd(a, "task-1"),
+            "final test": phases_test._final_test_step(a, {"gates": ["true"]}, "task-1", "final-test", {"DONE"}, {"DONE"})["prompt"],
+            "triage": phases_test._triage_step(a, "report.md", "")["prompt"],
+            "acceptance": acceptance["prompt"],
+            "pr": pr_mode.cmd(a, "x", "ready"),
+        }
+
+    def test_every_gate_step_holds_several_ceilings(self):
+        os.environ[ENV_SCRIPT_TIMEOUT] = "100"
+        cfg = {"pr_checks_timeout": 0.5}
+        plain = driver_script.script_step_limit(cfg, "python3 -I /t/index_step.py")
+        for name, cmd in self._commands().items():
+            self.assertEqual(driver_script.script_step_limit(cfg, cmd) - plain, 100 * (GATE_STEP_CEILINGS - 1), f"{name}: {cmd}")
+
+
+class ProjectLimitTest(_Env):
+    def test_the_limits_are_read_from_the_dir_project_not_the_cwd(self):
+        with open(os.path.join(self.dir, "pipeline.json"), "w", encoding="utf-8") as f:
+            f.write('{"tool_settings": {"script_timeout_s": 77, "slow_pass_warn_s": 7}}')
+        self.assertEqual(util.limit_env(self.dir), {"CS_SCRIPT_TIMEOUT_S": "77.0", WARN_ENV: "7.0"})
+        self.assertEqual(driver_script.script_step_limit({"pr_checks_timeout": 1}, "x.py", self.dir), 78)
+
+
 class SlowPassTest(_Env):
     def rows(self):
         return slow_suite.slow_rows(self.log)
@@ -118,6 +175,14 @@ class SlowPassTest(_Env):
         os.environ.update({ENV_SLOW_LOG: self.log, WARN_ENV: "0.000001"})
         self.assertTrue(worktree_check.run_check("true", self.dir)[0])
         self.assertEqual(len(self.rows()), 1)
+
+    def test_bare_test_lines_and_review_checks_record_their_slow_pass(self):
+        os.environ.update({ENV_SLOW_LOG: self.log, ENV_SLOW_STEP: "testrun-1", WARN_ENV: "0.000001"})
+        testrun._run_line(self.dir, "true", testrun._run_group, (0, None))
+        testrun._run_lead(self.dir, ["true"], testrun._run_group)
+        review_checks._run_test("true", self.dir)
+        testrun._run_line(self.dir, "false", testrun._run_group, (0, None))
+        self.assertEqual(len(self.rows()), 3)
 
     def test_the_retro_warns_about_it(self):
         stage = os.path.join(self.dir, ".work", "s")

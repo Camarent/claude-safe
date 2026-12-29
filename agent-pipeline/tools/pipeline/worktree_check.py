@@ -17,7 +17,6 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # 
 from pipeline import slow_suite
 from pipeline.configuration import (
     DONE,
-    ENV_SLOW_LOG,
     FAIL,
     GATE_REUSE_KEY,
     GATE_TIMEOUT_S,
@@ -41,7 +40,7 @@ def run_check(cmd: str, worktree: str) -> tuple[bool, str]:
         proc = subprocess.Popen(
             shell_argv(cmd),
             cwd=worktree,
-            env={**os.environ, ENV_SLOW_LOG: ""},  # this check writes its own row
+            env=slow_suite.child_env(),  # this check writes its own row
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -54,7 +53,7 @@ def run_check(cmd: str, worktree: str) -> tuple[bool, str]:
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
         proc.communicate()
-        return False, f"job check `{cmd}` ran past {limit} s and was stopped"
+        return False, f"job check `{cmd}` ran past {limit:g} s and was stopped"
     if proc.returncode == 0:
         slow_suite.note_step_pass(worktree, time.monotonic() - started)
     lines = out.splitlines()

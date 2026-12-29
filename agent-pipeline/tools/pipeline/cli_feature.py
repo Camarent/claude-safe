@@ -240,9 +240,9 @@ def run_done_when(a, phase) -> tuple[bool, str]:
     limit and is marked with the full gate kind; any other done_when runs under GATE_TIMEOUT_S."""
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
-    env = {**limit_env(), **os.environ, **test_env(cfg, a.dir)}
+    env = {**limit_env(a.dir), **os.environ, **test_env(cfg, a.dir)}
     full = full_gate_problem(phase["done_when"], cfg) is not None
-    limit = script_timeout() if full else command_timeout(GATE_TIMEOUT_S)
+    limit = script_timeout(workspace=a.dir) if full else command_timeout(GATE_TIMEOUT_S, a.dir)
     if full:
         env[ENV_GATE_KIND] = GATE_KIND_FULL
     _warn_slow_done_when(a, phase, limit)
@@ -256,7 +256,7 @@ def run_done_when(a, phase) -> tuple[bool, str]:
             )
             if r.returncode == 0:
                 log = slow_suite.log_path(resolve_stage(a.dir, pf.stage_of(a.feature, phase)))
-                slow_suite.note_pass(log, os.path.basename(os.path.abspath(repo)), "done_when", time.monotonic() - started)
+                slow_suite.note_pass(log, os.path.basename(os.path.abspath(repo)), "done_when", time.monotonic() - started, a.dir)
             return r.returncode, (r.stdout + r.stderr)[-600:]
         except subprocess.TimeoutExpired as e:
             return TEST_TIMEOUT_EXIT, str(e)

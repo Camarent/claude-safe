@@ -29,7 +29,18 @@ ENV_DRIVER_RUN = "PIPELINE_DRIVER_RUN"  # set by wave.py: no agent tool waits on
 ENV_SLOW_LOG = "PIPELINE_SLOW_LOG"  # set per script step: the slow-suite log a command that passed after more than GATE_TIMEOUT_S is added to
 ENV_SLOW_STEP = "PIPELINE_SLOW_STEP"  # the step id written in that row
 # script steps that run test or gate commands
-GATE_STEP_SCRIPTS = ("testrun.py", "taskgates.py", "worktree_check.py", "merge_wave.py", "final_check.py", "steps_finaltest.py", "acceptance.py")
+GATE_STEP_SCRIPTS = (
+    "testrun.py",
+    "taskgates.py",
+    "steps_verify.py",
+    "review_checks.py",
+    "worktree_check.py",
+    "merge_wave.py",
+    "final_check.py",
+    "steps_finaltest.py",
+    "acceptance_step.py",
+    "pr_steps.py",
+)
 # env a driver step adds to its commands; a test run drops it (ptest.py, tests/conftest.py): tests assert the agent-side defaults
 DRIVER_STEP_ENV = (ENV_DRIVER_RUN, ENV_SLOW_LOG, ENV_SLOW_STEP, "CS_SCRIPT_TIMEOUT_S", "CS_SLOW_PASS_WARN_S")
 GATE_STEP_CEILINGS = 8  # their step limit, in script ceilings: each command has its own ceiling, so the step limit must hold several of them

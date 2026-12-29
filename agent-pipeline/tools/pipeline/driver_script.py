@@ -32,11 +32,11 @@ def script_timeout() -> float:
     return util.script_timeout()
 
 
-def script_step_limit(cfg, cmd="") -> float:
+def script_step_limit(cfg, cmd="", workspace=None) -> float:
     """Driver limit of one script step: the script limit plus the PR checks wait, so a PR step reports pending checks before the driver kills it.
     A step of CMD that runs test or gate commands (GATE_STEP_SCRIPTS) holds GATE_STEP_CEILINGS script limits."""
     gate = any(os.path.basename(word) in GATE_STEP_SCRIPTS for word in cmd.split())
-    return script_timeout() * (GATE_STEP_CEILINGS if gate else 1) + checks_timeout(cfg)
+    return util.script_timeout(workspace=workspace) * (GATE_STEP_CEILINGS if gate else 1) + checks_timeout(cfg)
 
 
 def _say(line: str) -> None:
@@ -89,7 +89,7 @@ def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
             subprocess.Popen(
                 shlex.split(cmd),
                 cwd=cwd,
-                env={**util.limit_env(), **os.environ, **_slow_env(step, stage_dir), **(env_extra or {})},
+                env={**util.limit_env(cwd), **os.environ, **_slow_env(step, stage_dir), **(env_extra or {})},
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
