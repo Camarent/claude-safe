@@ -12,6 +12,7 @@ from .configuration import (
     CI_DENIED_MSG,
     GIT_LONG_TIMEOUT_S,
     GIT_NETWORK_TIMEOUT_S,
+    MASTER_MERGED_STEP,
     WORK_DIR,
     release_branch,
     repo_path,
@@ -200,7 +201,9 @@ def landed_step(a, repo, cfg, br) -> str:
         if _skip_note(sub, release_branch(sub, cfg), br) == "":
             bad.append(n)
     if bad:
-        raise BlockedError(f"{br} has work that is not in its release branch in {', '.join(bad)}: run `local-merge` or merge by hand, then skip master-merged")
+        raise BlockedError(
+            f"{br} has work that is not in its release branch in {', '.join(bad)}: run `local-merge` or merge by hand, then skip {MASTER_MERGED_STEP}"
+        )
     return f"{br} is in the release branch of every local-only repo"
 
 

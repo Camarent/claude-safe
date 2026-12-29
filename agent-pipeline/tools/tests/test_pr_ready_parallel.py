@@ -70,7 +70,7 @@ class ReadyFlowCase(unittest.TestCase):
         self.enter(mock.patch.object(pr_ready, "pr_checks", side_effect=self.fake_checks(checks)))
         self.enter(mock.patch.object(pr_ready, "failing", return_value=["ci-job"]))
         self.enter(mock.patch.object(pr_ready, "findings_gate", side_effect=lambda *a: self.calls.append("findings") or findings))
-        return pr_ready.ready_text(REPO, REPO, CFG, "s", BR, False, 1, open_and_note=self.open_and_note, mark_ready=self.mark_ready)
+        return pr_ready.ready_text(pr_checks.FindingsRun(REPO, REPO, CFG, "s", BR, False, 1), open_and_note=self.open_and_note, mark_ready=self.mark_ready)
 
 
 class OverlapAndOrder(ReadyFlowCase):
@@ -97,7 +97,7 @@ class OverlapAndOrder(ReadyFlowCase):
         self.enter(mock.patch.object(pr_ready, "gates_gate", side_effect=self.fake_gates()))
         self.enter(mock.patch.object(pr_ready, "pr_checks", side_effect=checks))
         self.enter(mock.patch.object(pr_ready, "findings_gate", return_value=""))
-        text = pr_ready.ready_text(REPO, REPO, CFG, "s", BR, False, 1, open_and_note=self.open_and_note, mark_ready=self.mark_ready)
+        text = pr_ready.ready_text(pr_checks.FindingsRun(REPO, REPO, CFG, "s", BR, False, 1), open_and_note=self.open_and_note, mark_ready=self.mark_ready)
         self.assertEqual(len(checks_read), 2)
         self.assertIn("ready", checks_read[1])
         self.assertIn("checks green", text)

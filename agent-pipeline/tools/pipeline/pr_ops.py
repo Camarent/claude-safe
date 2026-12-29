@@ -3,6 +3,8 @@
 import json
 import os
 import re
+from dataclasses import dataclass
+from typing import Any
 
 from . import pr_base, pr_body, pr_mode, webskip, worktree_base
 from .configuration import (
@@ -21,7 +23,7 @@ from .configuration import (
 )
 from .configuration.pr_gates import LOCK_CHECK_ARGS, LOCK_DRIFT_MSG
 from .pr_base import BlockedError
-from .pr_checks import CI_OFF_NOTE, HEAD_BEHIND_TEXT, FindingsFoundError, checks_timeout, ci_off, has_origin, head_recheck
+from .pr_checks import CI_OFF_NOTE, HEAD_BEHIND_TEXT, FindingsFoundError, FindingsRun, checks_timeout, ci_off, has_origin, head_recheck
 from .pr_land import branch_cleanup, landed_step, local_merge, sweep
 from .pr_ready import ready_text
 from .pr_release import release, version_bump
@@ -341,13 +343,7 @@ def _pr_step(what, a_dir, repo, cfg, stage, br, final=False, rnd=1):
         return _merge_step(a_dir, repo, cfg, stage, br)
     if what == "ready":
         ready = ready_text(
-            a_dir,
-            repo,
-            cfg,
-            stage,
-            br,
-            final,
-            rnd,
+            FindingsRun(a_dir, repo, cfg, stage, br, final, rnd),
             open_and_note=lambda: _open_and_note(a_dir, repo, cfg, stage, br),
             mark_ready=lambda: _ready(repo, cfg, br, a_dir, stage),
         )
@@ -355,35 +351,56 @@ def _pr_step(what, a_dir, repo, cfg, stage, br, final=False, rnd=1):
     return _open_pr(a_dir, repo, cfg, stage, br)
 
 
+@dataclass(frozen=True)
+class _StepCtx:
+    """The objects one PR step works on: the run, the stage dir, stage and name, the project config, the repo, and the PR branch."""
+
+    a: Run
+    a_dir: str
+    stage: str
+    name: str
+    cfg: Any
+    repo: str
+    br: str
+
+
+def _release_text(ctx: _StepCtx) -> str:
+    """The release step: needs the PR flow when the repo has an origin."""
+    pr = pr_mode.pr_active(ctx.a)
+    if not pr and pr_mode.has_origin(ctx.a):
+        raise BlockedError(
+            "release needs the PR flow: this repo has an `origin` but the PR flow is off "
+            "(run `gh auth login`, check `gh auth status`, and make sure pipeline.json does not set pr to false), "
+            "then retry release"
+        )
+    return release(ctx.a_dir, ctx.repo, ctx.cfg, ctx.stage, ctx.br, pr)
+
+
+def _step_text(what, ctx: _StepCtx, final, rnd) -> str:
+    """-> the text of the step WHAT; raises BlockedError or FindingsFoundError like the step it runs."""
+    if what in ("cleanup", "merge") and (old := pr_mode.git_too_old(ctx.repo)):
+        raise BlockedError(f"{old}: `git merge-tree --write-tree` is missing, so the landed-check cannot run; upgrade git, then retry")
+    steps = {  # one lookup per step word: the step's own call, with the context it needs
+        "sweep": lambda: sweep(ctx.repo, ctx.cfg),
+        "local-merge": lambda: local_merge(ctx.a, ctx.cfg, ctx.br, ctx.name),
+        "landed": lambda: landed_step(ctx.a, ctx.repo, ctx.cfg, ctx.br),
+        "cleanup": lambda: branch_cleanup(ctx.a, ctx.repo, ctx.cfg, ctx.br),
+        "version-bump": lambda: version_bump(ctx.a_dir, ctx.repo, ctx.cfg, ctx.stage, ctx.br),
+        "release": lambda: _release_text(ctx),
+    }
+    if what in steps:
+        return steps[what]()
+    return _pr_step(what, ctx.a_dir, ctx.repo, ctx.cfg, ctx.stage, ctx.br, final, rnd)
+
+
 def run(what, a_dir, stage, name, final=False, rnd=1) -> tuple[str, str]:
     """-> (verdict, text)."""
     a = Run(dir=a_dir, stage=stage)
     cfg = project(a_dir)
     repo = repo_path(a.dir)
-    br = pr_mode.branch(a, name)
+    ctx = _StepCtx(a, a_dir, stage, name, cfg, repo, pr_mode.branch(a, name))
     try:
-        if what == "sweep":
-            return DONE, sweep(repo, cfg)
-        if what == "local-merge":
-            return DONE, local_merge(a, cfg, br, name)
-        if what == "landed":
-            return DONE, landed_step(a, repo, cfg, br)
-        if what in ("cleanup", "merge") and (old := pr_mode.git_too_old(repo)):
-            raise BlockedError(f"{old}: `git merge-tree --write-tree` is missing, so the landed-check cannot run; upgrade git, then retry")
-        if what == "cleanup":
-            return DONE, branch_cleanup(a, repo, cfg, br)
-        if what == "version-bump":
-            return DONE, version_bump(a_dir, repo, cfg, stage, br)
-        if what == "release":
-            pr = pr_mode.pr_active(a)
-            if not pr and pr_mode.has_origin(a):
-                raise BlockedError(
-                    "release needs the PR flow: this repo has an `origin` but the PR flow is off "
-                    "(run `gh auth login`, check `gh auth status`, and make sure pipeline.json does not set pr to false), "
-                    "then retry release"
-                )
-            return DONE, release(a_dir, repo, cfg, stage, br, pr)
-        return DONE, _pr_step(what, a_dir, repo, cfg, stage, br, final, rnd)
+        return DONE, _step_text(what, ctx, final, rnd)
     except FindingsFoundError as e:
         return FAIL, str(e)
     except BlockedError as e:

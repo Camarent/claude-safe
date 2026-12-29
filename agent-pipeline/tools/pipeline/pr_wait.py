@@ -5,7 +5,14 @@ import time
 from pathlib import Path
 
 from . import pr_base
-from .configuration import CI_EMPTY_POLLS, CI_POLL_MARGIN_S, CI_POLL_S, GH_CHECKS_PENDING_RC, QUEUED_NO_START_S
+from .configuration import (
+    CI_EMPTY_POLLS,
+    CI_POLL_MARGIN_S,
+    CI_POLL_S,
+    GH_CHECKS_PENDING_RC,
+    MASTER_MERGED_STEP,
+    QUEUED_NO_START_S,
+)
 from .pr_base import BlockedError
 
 
@@ -67,7 +74,7 @@ class QueuedWatch:
         self.reads += 1
         if (self.reads - 1) * CI_POLL_S >= QUEUED_NO_START_S:
             raise BlockedError(
-                f"check {stuck[0]} of {br} is QUEUED with no start time after {QUEUED_NO_START_S}s: merge by hand when its checks are green, then skip master-merged"
+                f"check {stuck[0]} of {br} is QUEUED with no start time after {QUEUED_NO_START_S}s: merge by hand when its checks are green, then skip {MASTER_MERGED_STEP}"
             )
 
 

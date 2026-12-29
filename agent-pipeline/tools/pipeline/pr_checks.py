@@ -15,6 +15,7 @@ from .configuration import (
     CI_RUNS_LIMIT,
     GH_CHECKS_PENDING_RC,
     GIT_SAFE_ENV,
+    MASTER_MERGED_STEP,
     PR_FAILED_NAMES_DEFAULT,
     PR_FAILED_NAMES_KEY,
     PR_GATE_TAIL_LINES_DEFAULT,
@@ -370,11 +371,13 @@ def _checks_wait(repo, cfg, br, clock=SystemClock) -> None:
     watch = QueuedWatch()
     c = poll(lambda: checks_read(pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, what=f"checks of {br}")
     if c is None:
-        raise BlockedError(f"checks of {br} still pending after the wait: merge by hand when green, then skip master-merged")
+        raise BlockedError(f"checks of {br} still pending after the wait: merge by hand when green, then skip {MASTER_MERGED_STEP}")
     if c.returncode and "no checks reported" not in (c.stdout + c.stderr):
         sha = c.args[-1]
         names = failing(repo, cfg, br, sha)
-        raise BlockedError(f"checks of {br} at {sha} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip master-merged")
+        raise BlockedError(
+            f"checks of {br} at {sha} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip {MASTER_MERGED_STEP}"
+        )
 
 
 def _checks_gate(repo, cfg, br, clock=SystemClock) -> None:
@@ -382,7 +385,7 @@ def _checks_gate(repo, cfg, br, clock=SystemClock) -> None:
     if not ci_off(cfg):
         _checks_wait(repo, cfg, br, clock)
     if _squash_forbidden(repo):
-        raise BlockedError(f"the repo allows no squash merge (rebase-only or merge-commit-only): merge the PR of {br} by hand, then skip master-merged")
+        raise BlockedError(f"the repo allows no squash merge (rebase-only or merge-commit-only): merge the PR of {br} by hand, then skip {MASTER_MERGED_STEP}")
 
 
 def head_recheck(repo, cfg, br, clock) -> str:

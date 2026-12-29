@@ -66,10 +66,10 @@ def _with_findings(run: FindingsRun, text) -> str:
     return f"{text}; {findings}" if findings else text
 
 
-def ready_text(a_dir, repo, cfg, stage, br, final, rnd, *, open_and_note, mark_ready) -> str:
+def ready_text(run: FindingsRun, *, open_and_note, mark_ready) -> str:
     """-> the pr-ready text. The local gates and the CI part (open, then the check wait) run at once; `mark_ready()` runs only after green gates.
     Raises Blocked for red gates, CiRedError for red CI (after the findings gate), and the Blocked of an unopened PR or unfinished checks."""
-    run = FindingsRun(a_dir, repo, cfg, stage, br, final, rnd)
+    repo, cfg, br = run.repo, run.cfg, run.br
     if ci_off(cfg):  # no CI: the local gates are the only gates, then the PR is opened and marked ready
         gates = gates_gate(repo, cfg, br)
         opened = open_and_note()

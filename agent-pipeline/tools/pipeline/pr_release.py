@@ -3,10 +3,11 @@
 import os
 import re
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import pr_base, pr_mode, release_changelog, release_files
-from .configuration import GIT_NETWORK_TIMEOUT_S, PLAN_FILE, PROJECT_DEFAULTS, TASKS_FILE, WORK_DIR, release_branch
+from .configuration import GIT_NETWORK_TIMEOUT_S, MASTER_MERGED_STEP, PLAN_FILE, PROJECT_DEFAULTS, TASKS_FILE, WORK_DIR, release_branch
 from .configuration.release import (
     PHASE_DIR,
     PHASE_SEGMENT,
@@ -220,7 +221,7 @@ def version_bump(a_dir, repo, cfg, stage, br) -> str:
         old, new, how = _plan_bump(a_dir, stage, base, cur, level)
         if not how:
             return f"version files already at the goal v{new}: no second bump"
-    return _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have, rel)
+    return _write_bump(repo, cfg, a_dir, stage, br, _Bump(old, new, how, have, rel))
 
 
 def _deploy_lines(repo, cfg, rel) -> list[str]:
@@ -228,8 +229,21 @@ def _deploy_lines(repo, cfg, rel) -> list[str]:
     return [f"deploy-keys: {path}: {', '.join(keys)}" for path, keys in release_files.new_template_keys(repo, cfg, rel).items()]
 
 
-def _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have, rel):
+@dataclass(frozen=True)
+class _Bump:
+    """One version bump of a release: the old and new version, `how` the bump is made (the note word),
+    `have` a bump commit already sits on the branch, `rel` the release ref."""
+
+    old: str
+    new: str
+    how: str
+    have: bool
+    rel: str
+
+
+def _write_bump(repo, cfg, a_dir, stage, br, bump: _Bump):
     """-> note. Runs the `set` hook and the pin rewrite, then commits the version files; the note adds the `deploy-keys:` lines, computed before the commit so a Blocked template leaves no bump commit."""
+    old, new, how, have, rel = bump.old, bump.new, bump.how, bump.have, bump.rel
     entry = _changelog_entry(repo, cfg, a_dir, stage, new)  # before any file is written: a Blocked leaves the tree as it was
     files = [f for f in _hook(repo, cfg, "set", old, new, pr_base.merge_title(a_dir, stage, br)).splitlines() if f]
     files += [f for f in _rewrite_pins(repo, cfg, new) if f not in files]
@@ -314,7 +328,7 @@ def _merged_sha(repo, br, rel) -> str:
     """-> the squash SHA of the merged PR of br, fetched when it is not local."""
     sha = (pr_base.view(repo, br, "mergeCommit") or {}).get("oid")
     if pr_base.view(repo, br, "state") != "MERGED" or not sha:
-        raise pr_base.BlockedError(f"the PR of {br} is not MERGED: finish master-merged first")
+        raise pr_base.BlockedError(f"the PR of {br} is not MERGED: finish {MASTER_MERGED_STEP} first")
     if pr_base.git(repo, "cat-file", "-e", f"{sha}^{{commit}}").returncode:  # the squash was made on GitHub: fetch it before tagging
         f = pr_base.git(repo, "-c", pr_mode.GH_CRED, "fetch", "-q", "origin", rel, timeout=GIT_NETWORK_TIMEOUT_S)
         if f.returncode:

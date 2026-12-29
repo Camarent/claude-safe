@@ -207,5 +207,57 @@ class MergeBehindHead(unittest.TestCase):
         self.assertEqual(len([c for c in self.calls if c.startswith("gh pr merge")]), 1)
 
 
+class StepDispatch(unittest.TestCase):
+    """run() sends each step word to its own step call; the git-age guard runs first, for cleanup and merge only."""
+
+    STEP_OF_WORD = {
+        "sweep": "sweep",
+        "local-merge": "local_merge",
+        "landed": "landed_step",
+        "cleanup": "branch_cleanup",
+        "version-bump": "version_bump",
+        "release": "release",
+    }
+
+    def run_word(self, what, old_git=None):
+        """-> (verdict, text, mocks): run(WHAT) with every step, the project and the repo read stubbed."""
+        steps = ("sweep", "local_merge", "landed_step", "branch_cleanup", "version_bump", "release", "_pr_step")
+        stubs = dict.fromkeys(steps, mock.DEFAULT)
+        with (
+            mock.patch.multiple(pr_ops, Run=mock.DEFAULT, project=mock.DEFAULT, repo_path=mock.DEFAULT, **stubs) as m,
+            mock.patch.object(pr_ops.pr_mode, "branch", return_value="b"),
+            mock.patch.object(pr_ops.pr_mode, "git_too_old", return_value=old_git),
+            mock.patch.object(pr_ops.pr_mode, "pr_active", return_value=True),
+        ):
+            for name in steps:
+                m[name].return_value = f"{name} text"
+            verdict, text = pr_ops.run(what, "/d", "s", "n")
+        return verdict, text, m
+
+    def test_each_word_calls_its_own_step(self):
+        for word, step in self.STEP_OF_WORD.items():
+            with self.subTest(word=word):
+                verdict, text, m = self.run_word(word)
+                self.assertEqual(verdict, pr_ops.DONE)
+                self.assertEqual(text, f"{step} text")
+                m[step].assert_called_once()
+
+    def test_other_word_goes_to_the_pr_step(self):
+        verdict, text, m = self.run_word("open")
+        self.assertEqual((verdict, text), (pr_ops.DONE, "_pr_step text"))
+        m["_pr_step"].assert_called_once()
+
+    def test_git_guard_blocks_cleanup_and_merge_only(self):
+        for word in ("cleanup", "merge"):
+            with self.subTest(word=word):
+                verdict, text, m = self.run_word(word, old_git="git 2.1")
+                self.assertEqual(verdict, pr_ops.BLOCKED)
+                self.assertIn("git 2.1", text)
+                m[self.STEP_OF_WORD.get(word, "_pr_step")].assert_not_called()
+        verdict, _, m = self.run_word("sweep", old_git="git 2.1")
+        self.assertEqual(verdict, pr_ops.DONE)
+        m["sweep"].assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
