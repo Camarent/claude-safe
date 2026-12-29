@@ -193,6 +193,11 @@ FINAL_FILES_CMD_KEY = (
 FINALTEST_TRIAGE_STEP = "final-test-triage"  # script after a failed final-test: rerun the failing test files alone, then on the preflight head
 TEST_FILE_RE = r"[\w./-]*test_\w+\.py"  # a test file path named in a failed final-test report
 FLAKY_LINE = "flaky: the failing test files are green on the rerun alone"  # verdict reason of a final-test that passed on its rerun
+FINAL_BASE_RED_RULE = (  # appended to the fix-plan-test prompt: a failure red on base is never left unhandled
+    " Each failure red on the base too gets a fix task in this batch. If it cannot be fixed now, its task marks that test as an expected failure"
+    " (unittest.expectedFailure, or pytest.mark.xfail) with the backlog id in the reason, never a plain skip (the test wrapper exits 3 on a skip),"
+    " and files a backlog entry with `cs-backlog add`. Nothing is ignored."
+)
 FIX_WEB_STEP = "fix-plan-web"  # the fix round after a failed browser check
 WEBTEST_MODEL = "sonnet"  # model of the final browser check: multi-step flows are too much for the cheapest model (pipeline.json `webtest_model` replaces it)
 UX_FLOW_ACTIONS = ("click", "type", "press", "wait", "eval")  # action keys of one flow step (ux_shots.js runAction)

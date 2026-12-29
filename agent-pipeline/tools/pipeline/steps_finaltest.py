@@ -1,9 +1,9 @@
 """Final-test FAIL triage by script, no model: rerun the failing test files alone; green -> flaky (no fix plan);
-red alone -> rerun them on the preflight head in a temp worktree; red there too -> PRE_EXISTING_RED (the lead decides); red only on the stage head -> the fix plan.
+red alone -> rerun them on the preflight head in a temp worktree; red there too -> FAIL, the reason says red on base too and names the files (the fix plan); red only on the stage head -> the fix plan.
 
     python3 -I /root/.claude/tools/pipeline/steps_finaltest.py --dir WORKSPACE --stage S --report FILE [--base-head SHA]
 
-Prints `VERDICT: DONE|FAIL|BLOCKED` and one reason line. `final_files_cmd` (pipeline.json) runs the files: `{files}` is replaced by them."""
+Prints `VERDICT: DONE|FAIL` and one reason line. `final_files_cmd` (pipeline.json) runs the files: `{files}` is replaced by them."""
 
 import argparse
 import os
@@ -23,7 +23,6 @@ from pipeline.configuration import (
     FINAL_FILES_CMD_KEY,
     FLAKY_LINE,
     GATE_KIND_FLAKE,
-    PRE_EXISTING_RED,
     QRUN_TMP_BASE,
     SCRATCH_ENV,
     TEST_FILE_RE,
@@ -34,7 +33,7 @@ from pipeline.configuration import (
 from pipeline.gate_timing import GROWTH_LINE
 from pipeline.scratch import run_tmpdir
 
-BLOCKED = "BLOCKED"  # the verdict word: red on the preflight head too (PRE_EXISTING_RED)
+GATE_LINE_START = "gate "  # line prefix of a final_check base_red_lines line: `gate <name>: red on base (...)`
 
 
 def test_files(text: str) -> list[str]:
@@ -82,10 +81,25 @@ class _BaseTree:
         return False
 
 
-def triage(cfg: dict, repo: str, env: dict, report_text: str, base_head: str = "", runner=final_check.run_group) -> tuple[str, str]:
-    """-> (verdict, reason line). DONE flaky; FAIL the fix plan (red on the stage head only, or nothing to rerun, or a growth-red report: never a rerun); BLOCKED PRE_EXISTING_RED."""
+def _base_red_in(report_text: str) -> bool:
+    """-> True when a report line is a `gate <name>: red on base` line (final_check.base_red_lines)."""
+    return any(line.strip().startswith(GATE_LINE_START) and f": {final_check.BASE_RED_MARK}" in line for line in report_text.splitlines())
+
+
+def _no_rerun_reason(report_text: str) -> str:
+    """-> the FAIL reason when the report holds a growth-red or base-red gate line (no rerun can clear it), '' otherwise."""
     if any(line.strip().startswith(GROWTH_LINE) for line in report_text.splitlines()):  # report() indents gate output lines
-        return FAIL, "gate time growth over the baseline: the fix plan, no rerun can clear it"
+        return "gate time growth over the baseline: the fix plan, no rerun can clear it"
+    if _base_red_in(report_text):  # red on base in the report: no rerun can clear it
+        return "gate red on base in the report: the fix plan, no rerun can clear it"
+    return ""
+
+
+def triage(cfg: dict, repo: str, env: dict, report_text: str, base_head: str = "", runner=final_check.run_group) -> tuple[str, str]:
+    """-> (verdict, reason line). DONE flaky; FAIL the fix plan (red on the stage head only, red on base too, nothing to rerun, or a growth-red or base-red report: never a rerun)."""
+    no_rerun = _no_rerun_reason(report_text)
+    if no_rerun:
+        return FAIL, no_rerun
     files = test_files(report_text)
     cmd = rerun_cmd(cfg, files)
     if not cmd:
@@ -97,13 +111,12 @@ def triage(cfg: dict, repo: str, env: dict, report_text: str, base_head: str = "
     if not base_head:
         return FAIL, f"red alone on the stage head ({', '.join(files)}); no preflight head to compare: the fix plan"
     with _BaseTree(repo, base_head) as base:
-        base_red, tail = _red(cmd, base, env, runner)
+        base_red, _ = _red(cmd, base, env, runner)
         if base_red and not _red(cmd, base, env, runner)[0]:  # red once, green alone on the base: a base flake, not pre-existing
             record_flake(repo, cmd)
             base_red = False
     if base_red:
-        last = tail.splitlines()[-1] if tail else ""
-        return BLOCKED, f"{PRE_EXISTING_RED.replace('<command>', cmd)} (red on the preflight head {base_head[:12]} too; {', '.join(files)}) {last}".rstrip()
+        return FAIL, f"{final_check.BASE_RED_MARK} too on the preflight head {base_head[:12]} ({', '.join(files)}): the fix plan"
     return FAIL, f"red on the stage head only ({', '.join(files)}): the fix plan"
 
 

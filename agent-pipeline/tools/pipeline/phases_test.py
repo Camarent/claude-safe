@@ -20,6 +20,7 @@ from .configuration import (
     DONE,
     EV_DISPATCH,
     FAIL,
+    FINAL_BASE_RED_RULE,
     FINAL_GATES_KEY,
     FINAL_TEST_RERUN_STEP,
     FINALTEST_TRIAGE_STEP,
@@ -269,7 +270,7 @@ def _triage_step(a, report, base_head):
 
 # noassert: a phase generator named for the test phase, not a test; its callers assert on the steps it yields
 def test_phases(a, cfg, flags, tasks, evs):
-    """Final verification, each with one bounded fix round when it comes back FAIL. A failed run is triaged first: flaky -> no fix; PRE_EXISTING_RED -> the lead."""
+    """Final verification, each with one bounded fix round when it comes back FAIL. A failed run is triaged first: flaky -> no fix; FAIL or BLOCKED (red on base too) -> the fix plan, whose prompt holds FINAL_BASE_RED_RULE: each base-red failure is fixed or marked with a backlog entry; final-test-2 must come back DONE."""
     ids = ", ".join(t["id"] for t in tasks)
     yield [
         _with_head(a, cfg, _final_test_step(a, cfg, ids, "final-test", {DONE, FAIL}, {PASS, FAIL}))
@@ -285,20 +286,17 @@ def test_phases(a, cfg, flags, tasks, evs):
         triage = last_verdict(evs, FINALTEST_TRIAGE_STEP)
         if triage is None:  # the triage has not run yet: the driver runs it, then asks again with its verdict
             return
-        if triage == BLOCKED:  # red on the preflight head too: not the stage's doing; the triage report names it
-            return
-        if triage != DONE:  # FAIL (red on the stage head only): the fix plan; DONE is flaky, no fix
-            yield [
-                fix_step(
-                    a,
-                    tasks,
-                    "fix-plan-test",
-                    [last_report(evs, latest)],
-                    "the final verification (full test suite and checks) failed.",
-                    "fix-plan-test",
-                    "final-test FAILED",
-                )
-            ]
+        if triage != DONE:  # FAIL (red on the stage head only) or BLOCKED (red on the preflight head too): the fix plan; DONE is flaky, no fix
+            plan = fix_step(
+                a,
+                tasks,
+                "fix-plan-test",
+                [last_report(evs, latest)],
+                "the final verification (full test suite and checks) failed.",
+                "fix-plan-test",
+                "final-test FAILED",
+            )
+            yield [{**plan, "prompt": plan["prompt"] + FINAL_BASE_RED_RULE}]
             yield [_final_test_step(a, cfg, ids, "final-test-2", {DONE}, {PASS})]  # after the fix tasks have run
     if flags["ui"]:  # after final-test: the browser check needs the rebuilt WASM, and a failed suite makes it pointless
         yield from _web_test_phases(a, cfg, tasks, evs)

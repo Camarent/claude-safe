@@ -35,3 +35,7 @@ __project_defaults__: dict = {
         "max_extra_attempts": FIXER_MAX_EXTRA_DEFAULT,
     },  # {"enabled": bool, "max_runs": int, "max_restarts": int, "max_extra_attempts": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask; max_restarts = relaunches of a crashed driver; max_extra_attempts = sessions with another approach after a failed or needs-lead run
 }
+
+# failing test ids of a qrun output (audit/gate_failures.py)
+QRUN_FAIL_HEAD_RE = r"(?m)^FAIL exit \d+ \(log: (.*)\)$"  # qrun's head line of a failing run (group 1 = its full log): not a test id
+QRUN_CUT_MARK = "more lines in"  # qrun's cut line of a failing run, `... N more lines in <log>`: the cut output lacks ids, the full log has them

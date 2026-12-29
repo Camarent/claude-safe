@@ -826,7 +826,7 @@
   "facade.CLEANUP_WORK_DIR": ".work",
   "facade.CLEANUP_WT_DIR": ".wt",
   "facade.CLEAR_WHY_BAD_RC": "exit {rc} (timeout or cannot run) is never cleared",
-  "facade.CLEAR_WHY_GREEN": "green on the stage base, so the failure is this task's or a collision with a gate run of another task",
+  "facade.CLEAR_WHY_GREEN": "green on the stage base, or it fails tests the stage base does not pass, so the failure is this task's or a collision with a gate run of another task",
   "facade.CLEAR_WHY_NO_CMD": "the stage base has no such command",
   "facade.CLOSE_ID_PREFIX": "close-",
   "facade.CLOSE_WHY_REPAIR": "repair",
@@ -1228,7 +1228,7 @@
   "facade.FAIL": "FAIL",
   "facade.FAIL_IDS_SHOWN": 10,
   "facade.FAIL_ID_RES": [
-   "(?m)^FAILED\\s+(\\S+)",
+   "(?m)^FAILED\\s+(?!\\()(\\S+)",
    "(?m)^(?:FAIL|ERROR):\\s+(\\S+(?: \\([\\w.]+\\))?)",
    "(?m)^FAIL\\s+(\\S+)"
   ],
@@ -1252,6 +1252,7 @@
   "facade.FILING_PREFIX": "filing-paths:",
   "facade.FINALTEST_TRIAGE_STEP": "final-test-triage",
   "facade.FINAL_DOCS": "final-docs",
+  "facade.FINAL_BASE_RED_RULE": " Each failure red on the base too gets a fix task in this batch. If it cannot be fixed now, its task marks that test as an expected failure (unittest.expectedFailure, or pytest.mark.xfail) with the backlog id in the reason, never a plain skip (the test wrapper exits 3 on a skip), and files a backlog entry with `cs-backlog add`. Nothing is ignored.",
   "facade.FINAL_FILES_CMD_KEY": "final_files_cmd",
   "facade.FINAL_GATES_KEY": "gates_final",
   "facade.FINAL_TEST_RERUN_STEP": "final-test-rerun",
@@ -1752,7 +1753,8 @@
    "<DOT_CLAUDE>/paths.json",
    "<DOT_CLAUDE>/.provision-backup",
    "<DOT_CLAUDE>/.provision-manifest",
-   "<DOT_CLAUDE>/*/__pycache__/*.pyc"
+   "<DOT_CLAUDE>/*/__pycache__/*.pyc",
+   "<DOT_CLAUDE>/skills/synced/*/.last-complete-round"
   ],
   "facade.HOME_GUARD_IGNORE_KEY": "home_guard_ignore",
   "facade.HOME_GUARD_PATHS_DEFAULT": [
@@ -1785,7 +1787,8 @@
     "<DOT_CLAUDE>/paths.json",
     "<DOT_CLAUDE>/.provision-backup",
     "<DOT_CLAUDE>/.provision-manifest",
-    "<DOT_CLAUDE>/*/__pycache__/*.pyc"
+    "<DOT_CLAUDE>/*/__pycache__/*.pyc",
+    "<DOT_CLAUDE>/skills/synced/*/.last-complete-round"
    ],
    "home_guard_paths": [
     ".claude",
@@ -2827,7 +2830,8 @@
     "<DOT_CLAUDE>/paths.json",
     "<DOT_CLAUDE>/.provision-backup",
     "<DOT_CLAUDE>/.provision-manifest",
-    "<DOT_CLAUDE>/*/__pycache__/*.pyc"
+    "<DOT_CLAUDE>/*/__pycache__/*.pyc",
+    "<DOT_CLAUDE>/skills/synced/*/.last-complete-round"
    ],
    "home_guard_paths": [
     ".claude",

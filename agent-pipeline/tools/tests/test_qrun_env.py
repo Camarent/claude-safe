@@ -28,6 +28,35 @@ class TestEnvRoot(unittest.TestCase):
             if saved is not None:
                 os.environ["SAMPLE_LIB_ROOT"] = saved
 
+    def test_nested_phase_stage_root_is_the_job_worktree(self):
+        t = os.path.realpath(tracked_mkdtemp())
+        json.dump({"repo": "repo", "test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        wt = f"{t}/.wt/f/phases/01-x/task-1/repo/sub"
+        os.makedirs(wt)
+        old, saved = os.getcwd(), os.environ.pop("SAMPLE_LIB_ROOT", None)
+        try:
+            os.chdir(wt)
+            self.assertEqual(qrun._test_env()["SAMPLE_LIB_ROOT"], f"{t}/.wt/f/phases/01-x/task-1/repo")
+        finally:
+            os.chdir(old)
+            if saved is not None:
+                os.environ["SAMPLE_LIB_ROOT"] = saved
+
+    def test_repo_named_only_outside_pipeline_json_roots_at_the_job_worktree(self):
+        # no `repo` in pipeline.json (set only in an override or pipeline.local.json): no part matches the basename of the checkout
+        t = os.path.realpath(tracked_mkdtemp())
+        json.dump({"test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        wt = f"{t}/.wt/s/task-alpha/kit/sub"
+        os.makedirs(wt)
+        old, saved = os.getcwd(), os.environ.pop("SAMPLE_LIB_ROOT", None)
+        try:
+            os.chdir(wt)
+            self.assertEqual(qrun._test_env()["SAMPLE_LIB_ROOT"], f"{t}/.wt/s/task-alpha/kit")
+        finally:
+            os.chdir(old)
+            if saved is not None:
+                os.environ["SAMPLE_LIB_ROOT"] = saved
+
 
 class TestBytecodeEnv(unittest.TestCase):
     def run_echo(self):

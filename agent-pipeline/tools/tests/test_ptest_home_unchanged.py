@@ -83,6 +83,20 @@ class HomeUnchangedTest(unittest.TestCase):
         after = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
         self.assertEqual(ptest.home_changed(before, after), [os.path.join(".claude", "tools", "retro", "ledger.py")])
 
+    def test_default_ignore_leaves_out_synced_skill_marker_only(self):
+        # the running session rewrites its synced-skill sync marker; a skill file it writes still counts
+        home = self.make_home()
+        skill = os.path.join(home, ".claude", "skills", "synced", "0f3c2a1e-skill")
+        os.makedirs(skill)
+        before = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
+        with open(os.path.join(skill, ".last-complete-round"), "w", encoding="utf-8") as f:
+            f.write("round 1")
+        self.assertEqual(ptest.home_changed(before, ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())), [])
+        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write("# skill")
+        after = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
+        self.assertEqual(ptest.home_changed(before, after), [os.path.join(".claude", "skills", "synced", "0f3c2a1e-skill", "SKILL.md")])
+
     def test_main_exits_1_and_names_changed_home_path(self):
         home = self.make_home()
         changed = os.path.join(".claude", "settings.json")

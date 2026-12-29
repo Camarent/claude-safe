@@ -2,12 +2,11 @@
 """final_check: the stage's final verification by script, no model. Replaces the tester when the project sets `gates`.
 
     python3 -I /root/.claude/tools/audit/final_check.py --dir WORKSPACE --stage S
-
 Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json` (each as one shell command) and then every `each` check:
 `"each": [{"glob": "workspace/*/course.json", "cmd": "my-validator {dir} --strict"}]` runs `cmd` once per match, `{dir}` = the match's folder.
-A gate or an `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most GATE_GROUP_MAX_WORKERS at a time), so a group must never share a build dir.
-Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run even after a failure so one report shows everything;
-`VERDICT: DONE` only when all pass, else `VERDICT: FAIL` with the failing commands first."""
+A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most GATE_GROUP_MAX_WORKERS at a time),
+so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
+even after a failure so one report shows everything; `VERDICT: DONE` only when all pass, else `VERDICT: FAIL` with the failing commands first."""
 
 import argparse
 import contextlib
@@ -33,8 +32,6 @@ from pipeline.configuration import (
     CLEAR_WHY_NO_CMD,
     ENV_GATE_KIND,
     EV_GATE_CMD,
-    FAIL_ID_RES,
-    FAIL_IDS_SHOWN,
     GATE_GROUP_MAX_WORKERS,
     GATE_KIND_FULL,
     GATE_NOT_START_MARK,
@@ -56,13 +53,15 @@ from pipeline.configuration import (
 )
 from pipeline.util import TOOLS, append_jsonl, limit_env, script_timeout, strip_qrun_prefix
 
+from audit.gate_failures import failing_ids, same_failures
 from audit.gate_tail import gate_tail
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
 
 
 def _gates(cfg, merge, final=False):
-    """-> the gates to run: `gates`, plus `gates_merge` when MERGE (the merge gate, the preflight and the final test; never a task's gates), plus `gates_final` when FINAL (the final test only)."""
+    """-> the gates to run: `gates`, plus `gates_merge` when MERGE (the merge gate, the preflight and the final test; never a task's gates),
+    plus `gates_final` when FINAL (the final test only)."""
     return [*gates_of(cfg), *(merge_gates_of(cfg) if merge else []), *(final_gates_of(cfg) if final else [])]
 
 
@@ -98,7 +97,8 @@ def gate_groups(cfg, repo=None, merge=False, final=False):
 
 
 def _timeout():
-    """Seconds one command may run: env ORCH_SCRIPT_TIMEOUT, default SCRIPT_TIMEOUT_S (as qrun.py, which kills its process group at that limit; the +60 s limit here is the backstop for qrun itself)."""
+    """Seconds one command may run: env ORCH_SCRIPT_TIMEOUT, default SCRIPT_TIMEOUT_S (as qrun.py, which kills its process group at that
+    limit; the +60 s limit here is the backstop for qrun itself)."""
     return script_timeout()
 
 
@@ -171,7 +171,8 @@ def _run_once(c, repo, env, runner):
 
 
 def not_started(results) -> bool:
-    """-> True when RESULTS has a red result and every red result is a gate that did not start (rc GATE_NOT_START_RC, text starting with GATE_NOT_START_MARK): an infrastructure block, no test failure."""
+    """-> True when RESULTS has a red result and every red result is a gate that did not start (rc GATE_NOT_START_RC, text starting with
+    GATE_NOT_START_MARK): an infrastructure block, no test failure."""
     red = [(rc, text) for _, rc, _, text in results if rc]
     return bool(red) and all(rc == GATE_NOT_START_RC and text.startswith(GATE_NOT_START_MARK) for rc, text in red)
 
@@ -192,8 +193,8 @@ def _units(cmds, groups):
 
 
 def run_all(cmds, repo, env, runner=run_group, groups=None):
-    """-> [(cmd, returncode, seconds, qrun text)] in config order. Every command runs, red or not, so the report lists all reds together (`report` names the gates).
-    Commands in the same GROUPS ({cmd: group}) entry run concurrently; output is collected per command, so results stay deterministic."""
+    """-> [(cmd, returncode, seconds, qrun text)] in config order. Every command runs, red or not, so the report lists all reds together (`report`
+    names the gates). Commands in the same GROUPS ({cmd: group}) entry run concurrently; output is collected per command, so results stay deterministic."""
     out: list[tuple[int, tuple]] = []  # (config index, result)
     for unit in _units(cmds, groups or {}):
         if len(unit) == 1:
@@ -206,7 +207,11 @@ def run_all(cmds, repo, env, runner=run_group, groups=None):
 
 
 def log_gate_cmds(path, kind, results, names, task="", base_red=(), limits=None, skipped=False):
-    """Append one `gate_cmd` metrics record per command of RESULTS ([(cmd, rc, seconds, text)]) to the metrics file PATH: KIND (`task`, `merge` or `full`), the gate name, exit code, seconds, the gate time level (unit, merge or full), the gate `mode`, `concurrent` (gate commands running at once when the command started, 1 when it ran alone or never ran here), `skipped` (SKIPPED: the command was not run), and `base_red` when the command was red on the stage base too (its `rc` is then 0: it was cleared, not the task's failure). Returns the gate time warning lines of the runs over their LIMITS (gate_time_warn_s; none when LIMITS is None); the exit codes never change. A failed write is ignored: a metric never stops a gate."""
+    """Append one `gate_cmd` metrics record per command of RESULTS ([(cmd, rc, seconds, text)]) to the metrics file PATH: KIND (`task`, `merge` or `full`), the
+    gate name, exit code, seconds, the gate time level (unit, merge or full), the gate `mode`, `concurrent` (gate commands running at once when the command
+    started, 1 when it ran alone or never ran here), `skipped` (SKIPPED: the command was not run), and `base_red` when the command was red on the stage base
+    too (its `rc` is then 0: it was cleared, not the task's failure). Returns the gate time warning lines of the runs over their LIMITS (gate_time_warn_s;
+    none when LIMITS is None); the exit codes never change. A failed write is ignored: a metric never stops a gate."""
     level = gate_timing.LEVEL_OF_KIND.get(kind, gate_timing.LEVEL_MERGE)
     warns = []
     with contextlib.suppress(OSError):
@@ -232,6 +237,7 @@ def log_gate_cmds(path, kind, results, names, task="", base_red=(), limits=None,
 
 WARN_MARKER = r"(?i)\bwarn(ing)?s?\b"
 WARN_BAD_RC = (124, 127)  # timeout, cannot run: never a warning
+BASE_RED_MARK = "red on base"  # a gate red on the stage base too: the failure must be fixed or backlogged
 
 
 def _warn_rule(stage, e):
@@ -252,8 +258,8 @@ def _warn_rule(stage, e):
 
 def warn_ok_rules(cfg, stage):
     """-> ({gate name: {"marker": regex, "exit": [int]}}, [note]) for STAGE from pipeline.json `gate_warn_ok` = {stage: [name | {"name", "marker", "exit"}]}.
-    For a gate that exits non-zero on warnings (a `--strict` validator) when the stage itself adds the rule that warns. The key "*" is refused (noted, ignored): a gate must be listed per stage.
-    Types are checked here once; a bad entry raises ConfigError."""
+    For a gate that exits non-zero on warnings (a `--strict` validator) when the stage itself adds the rule that warns. The key "*" is
+    refused (noted, ignored): a gate must be listed per stage. Types are checked here once; a bad entry raises ConfigError."""
     raw = cfg.get("gate_warn_ok") or {}
     if not isinstance(raw, dict):
         raise ConfigError("pipeline.json: `gate_warn_ok` must be an object {stage: [gate]}")
@@ -290,14 +296,16 @@ def _base_red(results, base_cmds):
 
 
 def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=None):
-    """-> (results with every red command that is also red on REPO (the stage base) turned green, [those commands]). Only the red commands run again, there: a red the base already has is not the task's doing.
-    Only a command the base has too (BASE_CMDS, e.g. an `each` command for a folder the task added is not) and that really ran (not a timeout or `cannot run`, WARN_BAD_RC, on either side) is cleared.
-    A command that is red in both places counts as the base's, whatever the failing lines are."""
+    """-> (results with every red command that is also red on REPO (the stage base) and fails only the tests the base fails too (same_failures) turned green,
+    [those commands]). Only the red commands run again, there: a red the base already has is not the task's doing. Only a command the base has too
+    (BASE_CMDS, e.g. an `each` command for a folder the task added is not) and that really ran (not a timeout or `cannot run`, WARN_BAD_RC, on either side)
+    is cleared. A command with no test ids on either side counts as the base's; with test ids, the job's failing ids must all be failing ids of the base."""
     red = _base_red(results, base_cmds)
     if not red:
         return results, []
+    job_text = {c: t for c, _rc, _s, t in results}
     again = run_all(red, repo, env, runner=runner, groups=groups)
-    same = {c for c, rc, _s, _t in again if rc != 0 and rc not in WARN_BAD_RC}
+    same = {c for c, rc, _s, t in again if rc != 0 and rc not in WARN_BAD_RC and same_failures(job_text[c], t)}
     return [(c, 0 if c in same else rc, secs, text) for c, rc, secs, text in results], [c for c in red if c in same]
 
 
@@ -316,18 +324,22 @@ def base_tree(repo, head):
 
 
 def run_final(cfg, repo, env, base=None, runner=run_group):
-    """-> (results, cleared) of the final check: every command of `gates`, `gates_merge`, `gates_final` and `each` run in REPO. With BASE (a base tree, e.g. base_tree at the stage base head), every red command that is red in BASE too is cleared (clear_base_red over the base's full command list, every tier included): reported `red on base` (base_red_lines) and logged with the base_red metric, not the stage's own fault."""
+    """-> (results, base_red) of the final check: every command of `gates`, `gates_merge`, `gates_final` and `each` run in REPO. Results
+    keep every red command red. With BASE (a base tree, e.g. base_tree at the stage base head), BASE_RED is the list of red commands that are
+    red in BASE too (clear_base_red over the base's full command list, every tier included): reported `red on base` (base_red_lines) and logged
+    with the base_red metric; they still block."""
     cmds = commands(cfg, repo, merge=True, final=True)
     res = run_all(cmds, repo, env, groups=gate_groups(cfg, repo, merge=True, final=True), runner=runner)
-    cleared = []
+    base_red = []
     if base is not None:
         base_cmds = set(commands(cfg, base, merge=True, final=True))
-        res, cleared = clear_base_red(res, base, env, groups=gate_groups(cfg, base, merge=True, final=True), base_cmds=base_cmds, runner=runner)
-    return res, cleared
+        _cleared_results, base_red = clear_base_red(res, base, env, groups=gate_groups(cfg, base, merge=True, final=True), base_cmds=base_cmds, runner=runner)
+    return res, base_red
 
 
 def validate_growth(cfg, gates):
-    """Raises ConfigError when `gate_time_growth` has a bad shape, before any gate runs: it is an object, `baseline_s` an object whose names are gates of GATES (gate name -> gate names of gate_names) and whose values are positive numbers, `max_pct` a number when set. GATES = {cmd: name}."""
+    """Raises ConfigError when `gate_time_growth` has a bad shape, before any gate runs: it is an object, `baseline_s` an object whose names
+    are gates of GATES (gate name -> gate names of gate_names) and whose values are positive numbers, `max_pct` a number when set. GATES = {cmd: name}."""
     growth = cfg[GATE_TIME_GROWTH_KEY]
     if not isinstance(growth, dict):
         raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}` must be an object, got {growth!r}")
@@ -346,7 +358,9 @@ def validate_growth(cfg, gates):
 
 
 def growth_check(cfg, results, gates):
-    """-> (results, lines): with every command green (a red run's time means nothing), each gate over its gate_time_growth baseline turned red (rc 1, its growth line as the text); lines = the growth lines of the gates still within their baseline. GATES = {cmd: name}. Results unchanged when no baseline is set."""
+    """-> (results, lines): with every command green (a red run's time means nothing), each gate over its gate_time_growth baseline
+    turned red (rc 1, its growth line as the text); lines = the growth lines of the gates still within their baseline. GATES = {cmd: name}.
+    Results unchanged when no baseline is set."""
     growth = cfg[GATE_TIME_GROWTH_KEY]
     baseline = growth.get("baseline_s") or {}
     if not baseline or any(rc for _c, rc, _s, _t in results):
@@ -362,20 +376,16 @@ def growth_check(cfg, results, gates):
     return out, within
 
 
-def base_red_lines(cleared, gates=None, base=""):
-    """One `red on base` line per command CLEARED against the stage base: red there too, not this stage's fault."""
+def base_red_lines(base_red, gates=None, base=""):
+    """One `gate <name>: red on base` line per command red on the stage base too (BASE_RED_MARK):
+    the failure must be fixed in this batch or marked with a backlog entry."""
     gates = gates or {}
-    return [f"gate {gates.get(c, c)}: red on base ({base}), not counted against this stage: {c}" for c in cleared]
-
-
-def failing_ids(text):
-    """-> the failing test ids a gate's output names (FAIL_ID_RES), in order, unique, at most FAIL_IDS_SHOWN."""
-    ids = dict.fromkeys(m for rx in FAIL_ID_RES for m in re.findall(rx, text))
-    return list(ids)[:FAIL_IDS_SHOWN]
+    return [f"gate {gates.get(c, c)}: {BASE_RED_MARK} ({base}): {c}; fix it in this batch or mark it with a backlog entry" for c in base_red]
 
 
 def rerun_red(results, repo, env, groups=None, runner=run_group):
-    """-> (results with every red command that is green on a second, unchanged run in REPO turned green, {flaky command: failing test ids of its first run}). Each red command runs once more; a timeout or `cannot run` (WARN_BAD_RC) is never rerun."""
+    """-> (results with every red command that is green on a second, unchanged run in REPO turned green, {flaky command: failing test ids
+    of its first run}). Each red command runs once more; a timeout or `cannot run` (WARN_BAD_RC) is never rerun."""
     red = [c for c, rc, _s, _t in results if rc != 0 and rc not in WARN_BAD_RC]
     if not red:
         return results, {}
@@ -385,7 +395,8 @@ def rerun_red(results, repo, env, groups=None, runner=run_group):
 
 
 def uncleared_reasons(results, cleared, base_cmds, base_problem=""):
-    """-> {red command: why the base check did not clear it}: a timeout or `cannot run` is never cleared; a command the stage base has not; BASE_PROBLEM (the main checkout is no fair base); else the command is green on the base, so the failure is the task's."""
+    """-> {red command: why the base check did not clear it}: a timeout or `cannot run` is never cleared; a command the stage base has
+    not; BASE_PROBLEM (the main checkout is no fair base); else the command is green on the base, so the failure is the task's."""
     out = {}
     for c, rc, _s, _t in results:
         if rc == 0 or c in cleared:
@@ -451,17 +462,17 @@ def main(argv=None):
         env[ENV_GATE_KIND] = GATE_KIND_FULL  # qrun records the run as a full gate run (gate_timing: full limit)
     if a.base_head:
         with base_tree(repo, a.base_head) as base:
-            results, cleared = run_final(cfg, repo, env, base=base)
+            results, base_red = run_final(cfg, repo, env, base=base)
     else:
-        results, cleared = run_final(cfg, repo, env)
+        results, base_red = run_final(cfg, repo, env)
     results, growth_ok = growth_check(cfg, results, gates)
     if a.stage:
         for w in log_gate_cmds(
-            os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, base_red=cleared, limits=cfg[GATE_TIME_WARN_KEY]
+            os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, base_red=base_red, limits=cfg[GATE_TIME_WARN_KEY]
         ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
     out = report(results, gates)
-    lines = [*growth_ok, *base_red_lines(cleared, gates, a.base_head[:12] or repo)]
+    lines = [*growth_ok, *base_red_lines(base_red, gates, a.base_head[:12] or repo)]
     print("\n".join([out, *lines]) if lines else out)
     return 0
 

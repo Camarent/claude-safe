@@ -12,8 +12,9 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from audit import taskgates
+from audit import final_check, taskgates
 from pipeline import briefs, gate_record, steps_dispatch, steps_gate, worktree_base, worktree_marks
+from pipeline.configuration import ENV_QRUN_NO_RECORD
 from pipeline.configuration.layout import SCOPE_WHY
 from tests.support.gate_record import make_repo
 from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
@@ -101,6 +102,11 @@ class GateSequenceTest(_SeqBase):
         self.assertEqual(r["agent"], "reviewer")
 
 
+def failing_shell(ids):
+    """-> a shell command that prints a `FAILED` line per test id and exits 1, the output of a red pytest run."""
+    return "; ".join(f"echo FAILED t.py::t{i}" for i in ids) + "; exit 1"
+
+
 class TaskGatesScriptTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
@@ -111,10 +117,13 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.ran: list = []
         self.base_rc = 0  # result on the stage base (the main checkout, self.d)
         self.base_ok = True  # the main checkout is a fair base (clean, on the stage branch)
+        self.job_out = self.base_out = "boom\n"  # gate output of the job run and of the stage base run
 
     def runner(self, cmd, **kw):
         self.ran.append(kw["cwd"])
-        return SimpleNamespace(returncode=self.rc if kw["cwd"] == "/job" else self.base_rc, stdout="boom\n", stderr="")
+        if kw["cwd"] == "/job":
+            return SimpleNamespace(returncode=self.rc, stdout=self.job_out, stderr="")
+        return SimpleNamespace(returncode=self.base_rc, stdout=self.base_out, stderr="")
 
     def run_it(self, rc=0, sha="aaaa"):
         self.rc = rc
@@ -152,6 +161,38 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.assertIn("red on the stage base too", text)
         self.assertEqual(self.ran, ["/job", self.d])  # the red command ran once more, on the base
 
+    def test_base_red_with_the_same_failing_tests_is_cleared(self):
+        self.job_out = self.base_out = "FAILED tests/test_a.py::test_x\n"
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "DONE", text)
+
+    def test_base_red_with_a_new_failing_test_stays_the_tasks_failure(self):
+        self.job_out = "FAILED tests/test_a.py::test_x\nFAILED tests/test_a.py::test_new\n"
+        self.base_out = "FAILED tests/test_a.py::test_x\n"
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "FAIL", text)
+        self.assertIn("green on the stage base", text)
+        self.assertIn("fails tests the stage base does not pass", text)
+
+    def test_job_naming_test_ids_and_base_naming_none_stays_the_tasks_failure(self):
+        self.job_out = "FAILED tests/test_a.py::test_x\n"
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "FAIL", text)
+
+    def test_job_naming_no_test_ids_and_base_naming_some_stays_the_tasks_failure(self):
+        self.base_out = "FAILED tests/test_a.py::test_x\n"
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "FAIL", text)
+
+    def test_red_naming_no_test_ids_on_either_side_is_cleared(self):
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "DONE", text)
+
     def test_report_names_why_a_red_gate_was_not_cleared(self):
         self.base_ok = False
         self.base_rc = 1
@@ -163,6 +204,39 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.assertIn("green on the stage base", text)
         _v, text = self.run_it(rc=124, sha="s3")
         self.assertIn("exit 124 (timeout or cannot run) is never cleared", text)
+
+    def use_real_qrun(self, job_shell, base_shell):
+        """Gate output comes from real qrun runs (--max-lines 8, so long output is cut): JOB_SHELL in the job worktree, BASE_SHELL on the stage base."""
+        logs = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, logs, True)
+        shells = {"/job": job_shell, self.d: base_shell}
+
+        def runner(cmd, **kw):
+            self.ran.append(kw["cwd"])
+            log = os.path.join(logs, f"{len(self.ran)}.log")
+            r = subprocess.run(
+                [sys.executable, "-I", final_check.QRUN, "--log", log, "--max-lines", "8", "--", "sh", "-c", shells[kw["cwd"]]],
+                capture_output=True,
+                text=True,
+                check=False,
+                env={**os.environ, ENV_QRUN_NO_RECORD: "1"},
+            )
+            return SimpleNamespace(returncode=r.returncode, stdout=r.stdout, stderr=r.stderr)
+
+        self.runner = runner
+
+    def test_cut_base_red_is_read_from_the_full_log(self):
+        self.use_real_qrun(failing_shell(range(1, 31)), failing_shell(range(1, 30)))  # the job fails t30 too, past the cut
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "FAIL", text)
+        self.use_real_qrun(failing_shell(range(1, 30)), failing_shell(range(1, 31)))  # a job failing a subset of the base is cleared
+        v, text = self.run_it(rc=1, sha="s2")
+        self.assertEqual(v, "DONE", text)
+
+    def test_job_crash_naming_no_id_is_not_cleared_by_a_base_naming_one(self):
+        self.use_real_qrun("echo boom; exit 1", failing_shell([1]))
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "FAIL", text)
 
     def set_cfg(self, **kw):
         Path(self.d, "pipeline.json").write_text(json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}], **kw}), encoding="utf-8")
