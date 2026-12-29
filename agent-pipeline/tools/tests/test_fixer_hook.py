@@ -311,6 +311,14 @@ class DecisionNoticeTest(unittest.TestCase):
         self.assertEqual(code, EXIT_OK)
         self.assertIn("keep the gate", err)
 
+    def test_decision_with_bot_token_is_redacted_before_send(self):
+        token = "123456789:" + "AAbbCCdd" * 4
+        sent = []
+        self._supervise(_decision_fixer(f"set the token to {token} and retry"), lambda text: sent.append(text) or True)
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn(token, sent[0])
+        self.assertIn("set the token to", sent[0])
+
 
 def _fixed_report(ask_id, files):
     return f"ask id: {ask_id}\nstep: s1\ncause: code\nstatus: fixed\nproof command: pytest\nfiles: {files}\n\nbody\n"

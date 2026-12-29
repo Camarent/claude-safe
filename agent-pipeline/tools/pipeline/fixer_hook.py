@@ -13,6 +13,7 @@ from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
+from pipeline.backlog_message import plain
 from pipeline.backlog_send import Sender
 from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
@@ -376,7 +377,7 @@ def _send_decisions(notify: Sender | None, folder: str, work_dir: str, asks: lis
         decision = _read_decision(path)
         if decision is None:
             continue
-        text = FIX_DECISION_NOTICE.format(project=os.path.basename(work_dir), stage=os.path.basename(folder), ask=ask, decision=decision)
+        text = FIX_DECISION_NOTICE.format(project=os.path.basename(work_dir), stage=os.path.basename(folder), ask=ask, decision=plain(decision))
         try:
             sent = notify is not None and notify(text)
         except (OSError, ValueError):
