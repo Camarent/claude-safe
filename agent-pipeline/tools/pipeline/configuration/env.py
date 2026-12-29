@@ -72,7 +72,7 @@ SCRATCH_ADD_AGENTS = (
     "reviewer",
     "pl-reviewer",
 )  # container and host names of the roles that get ADD_DIR_FLAG for SCRATCH_ADD_DIR only (owner decision 2026-11-17: `ls /tmp` style reads were denied 309 times in 5 days); they never get the project root
-SCRATCH_ADD_DIR = "/tmp"  # noqa: S108  # a read permission for the container scratch space, not a file the pipeline creates  # nosec B108  # the one extra dir SCRATCH_ADD_AGENTS may read (a read permission for the container scratch space, not a file the pipeline creates)
+SCRATCH_ADD_DIR = "/tmp"  # noqa: S108  # nosec B108  # KEEP: a read permission for the container scratch space, not a file the pipeline creates; the one extra dir SCRATCH_ADD_AGENTS may read
 ADD_DIR_FLAG = "--add-dir"  # lets the session cd and read below the project root, outside its cwd; inserted before the prompt's `--`
 ENV_PROJECT_ROOT = "PIPELINE_PROJECT_ROOT"  # project dir the driver was started with; default DEFAULT_WORKSPACE
 ENV_TEST_WORKERS = "PIPELINE_TEST_WORKERS"  # test worker count of ptest (--jobs default, lowered to it when positive); gate_workers.env builds its value; driver run_slots sets it for every step it starts (pipeline/gate_workers.py)

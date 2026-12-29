@@ -21,9 +21,9 @@ BACKLOG_UNIT_SERVICE = "cs-backlog-loop.service"  # the systemd user unit that r
 BACKLOG_UNIT_TIMER = "cs-backlog-loop.timer"  # the systemd user timer that starts the service
 BACKLOG_TIMER_CALENDAR = "hourly"  # the systemd OnCalendar value of the timer
 BACKLOG_SECRETS_PATH = ".config/secrets.env"  # the file, below $HOME, that holds the Telegram secrets and GH_TOKEN (mode 600)
-BACKLOG_SECRET_TOKEN_KEY = "TELEGRAM_BOT_TOKEN"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
-BACKLOG_SECRET_CHAT_KEY = "TELEGRAM_CHAT_ID"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
-BACKLOG_GH_TOKEN_KEY = "GH_TOKEN"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
+BACKLOG_SECRET_TOKEN_KEY = "TELEGRAM_BOT_TOKEN"  # noqa: S105  # nosec B105  # KEEP: a key name in the secrets file, not a credential
+BACKLOG_SECRET_CHAT_KEY = "TELEGRAM_CHAT_ID"  # noqa: S105  # nosec B105  # KEEP: a key name in the secrets file, not a credential
+BACKLOG_GH_TOKEN_KEY = "GH_TOKEN"  # noqa: S105  # nosec B105  # KEEP: a key name in the secrets file, not a credential
 BACKLOG_SENDER_TELEGRAM = "telegram"  # the sender value that sends notifications through the Telegram bot
 BACKLOG_SENDER_NONE = "none"  # the sender value that only logs notifications and sends nothing
 BACKLOG_TELEGRAM_API = "https://api.telegram.org"  # the Telegram Bot API base URL
@@ -137,8 +137,8 @@ BACKLOG_PATH_VAR = "PATH"  # the environment variable the service copies from th
 BACKLOG_TMPDIR_VAR = "TMPDIR"  # the environment variable of the temporary folder; its folder is one more root a service PATH never names
 # the temporary and runtime folders: a service PATH never names them or a folder under them; a match, not a file written here
 BACKLOG_TEMP_ROOTS = (
-    "/tmp",  # noqa: S108  # nosec B108  # a path the PATH filter matches against, never written
-    "/var/tmp",  # noqa: S108  # nosec B108  # a path the PATH filter matches against, never written
+    "/tmp",  # noqa: S108  # nosec B108  # KEEP: a path the PATH filter matches against, never written
+    "/var/tmp",  # noqa: S108  # nosec B108  # KEEP: a path the PATH filter matches against, never written
     "/run",
 )
 BACKLOG_LOGINCTL = "loginctl"  # the login manager command that reports whether linger is on for a user
