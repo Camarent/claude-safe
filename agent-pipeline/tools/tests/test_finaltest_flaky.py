@@ -10,7 +10,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
 from pipeline import gate_record, phases, phases_test, pr_base, pr_checks, steps_finaltest
-from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, GATE_KIND_FLAKE, PRE_EXISTING_RED
+from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, GATE_KIND_FLAKE
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -101,8 +101,17 @@ class TriageRunTest(unittest.TestCase):
 
         verdict, reason = steps_finaltest.triage(CFG, self.d, {}, REPORT, self.head, runner=red_everywhere)
         self.assertEqual(len(seen), 3)  # the stage run, the base run, the base alone rerun: red all three times
-        self.assertEqual(verdict, BLOCKED)
-        self.assertIn(PRE_EXISTING_RED.replace("<command>", "scripts/dev.sh test"), reason)
+        self.assertEqual(verdict, FAIL)
+        self.assertIn(final_check.BASE_RED_MARK + " too", reason)
+        self.assertIn("agent-pipeline/tools/tests/test_alpha.py", reason)
+
+    def test_gate_line_red_on_base_is_fix_without_a_rerun(self):
+        run, seen = runner_red_where(set())  # green everywhere: only a rerun could turn this into DONE
+        cmd = "scripts/dev.sh test"
+        base_line = final_check.base_red_lines([cmd], gates={cmd: "test"}, base=self.head)[0]
+        verdict, reason = steps_finaltest.triage(CFG, self.d, {}, REPORT + "  " + base_line + "\n", self.head, runner=run)
+        self.assertEqual((verdict, seen), (FAIL, []))
+        self.assertIn("red on base", reason)
 
     def test_green_alone_is_logged_as_a_flake_not_a_pass(self):
         self.triage(set())
