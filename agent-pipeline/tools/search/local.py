@@ -65,8 +65,8 @@ def reexec_venv(argv):
         os.execv(py, [py, "-I", os.path.abspath(__file__), *argv])
 
 
-SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
-LOCK = f"{SOCK}.lock" if "CODESRV_SOCK" in os.environ else f"/tmp/codesrv-{os.getuid()}.lock"  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
+SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # nosec B108  # KEEP: per-uid path in a single-user container
+LOCK = f"{SOCK}.lock" if "CODESRV_SOCK" in os.environ else f"/tmp/codesrv-{os.getuid()}.lock"  # noqa: S108  # nosec B108  # KEEP: per-uid path in a single-user container
 NAV_REPLY_MARGIN_S = 10.0  # the client waits this much longer than the server's nav wait
 NAV_OPS = ("def", "refs", "hover", "outline", "diag")
 
@@ -110,8 +110,8 @@ def srv_start():
             return c  # someone else started it while we waited for the lock
         with contextlib.suppress(FileNotFoundError):
             os.unlink(SOCK)
-        log = open("/tmp/codesrv.log", "ab")  # noqa: SIM115, S108  # handle outlives this function; per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
-        subprocess.Popen([py, "-I", os.path.join(HERE, "codesrv.py")], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        with open("/tmp/codesrv.log", "ab") as log:  # noqa: S108  # nosec B108  # KEEP: per-uid path in a single-user container
+            subprocess.Popen([py, "-I", os.path.join(HERE, "codesrv.py")], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
         for _ in range(100):
             c = srv_connect()
             if c:

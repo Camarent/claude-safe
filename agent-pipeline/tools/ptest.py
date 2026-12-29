@@ -144,7 +144,7 @@ def shuffle_seed(value):
     if value is None:
         return None
     if value == SHUFFLE_DRAW:
-        return random.randrange(1, 2**31)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
+        return random.randrange(1, 2**31)  # noqa: S311  # nosec B311  # KEEP: test order only, not security
     return int(value)
 
 
@@ -163,7 +163,7 @@ def select_files(tests_dir, patterns, merge_only=(), seed=None):
     names = sorted({f.name for pat in picked for f in Path(tests_dir).glob(Path(pat).name) if f.name not in merge_only or f.name in named})
     names.sort(key=lambda n: -os.path.getsize(os.path.join(tests_dir, n)))
     if seed is not None:
-        random.Random(seed).shuffle(names)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
+        random.Random(seed).shuffle(names)  # noqa: S311  # nosec B311  # KEEP: test order only, not security
     return names
 
 
