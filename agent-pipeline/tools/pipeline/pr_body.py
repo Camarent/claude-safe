@@ -124,7 +124,10 @@ def _summary(root, stage, phase_names):
 
 
 def _newest_section(text):
-    """-> the lines of the first (newest) CHANGELOG section, Unreleased or a version; [] when there is none. An Unreleased heading below a version section is old history."""
+    """-> the lines of the first (newest) CHANGELOG section, Unreleased or a version; [] when none.
+
+    An Unreleased heading below a version section is old history.
+    """
     section: list[str] = []
     for line in text.splitlines():
         if line.startswith(SECTION_HEADING):
