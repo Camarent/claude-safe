@@ -3,6 +3,7 @@ message and the env hint keep their output on small fixtures."""
 
 import os
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -75,6 +76,24 @@ class ReleaseMessageTest(unittest.TestCase):
             msg = phases._release_message(a, cfg, "master-merged")
         self.assertIn("git merge --ff-only", msg)
         self.assertIn("--step master-merged", msg)
+
+
+class PreApprovedMergeTest(unittest.TestCase):
+    def _final(self, tasks_text):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        work = os.path.join(d.name, ".work", "stage-x")
+        os.makedirs(work)
+        with open(os.path.join(work, "TASKS.md"), "w", encoding="utf-8") as f:
+            f.write(tasks_text)
+        a = types.SimpleNamespace(stage="stage-x", feature=None, dir=d.name)
+        return phases._Final(a, {"release": False}, {})
+
+    def test_pre_approved_merge_line_sets_pre(self):
+        self.assertIsNotNone(self._final("PRE-APPROVED: master merge\n").pre)
+
+    def test_other_pre_approved_value_leaves_pre_unset(self):
+        self.assertIsNone(self._final("PRE-APPROVED: something else\n").pre)
 
 
 class EnvHintTest(unittest.TestCase):
