@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.58] - 2026-12-29
+
+### Fixed
+
+- block on base-red failures and find the nested job worktree root
+
 ## [0.6.57] - 2026-12-29
 
 ### Fixed
