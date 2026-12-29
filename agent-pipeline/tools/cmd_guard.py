@@ -273,7 +273,11 @@ def cwd_dependent(seg, piped=False):
 
 def plain_cd(words, op):
     """-> True for `cd DIR` (one plain word) joined to the next segment by `&&` or `;`, not backgrounded."""
-    return len(words) == 2 and not UNSAFE_DIR.search(words[1]) and not words[1].startswith("-") and op in ("&&", ";")
+    match words:
+        case [_, target]:
+            return not UNSAFE_DIR.search(target) and not target.startswith("-") and op in ("&&", ";")
+        case _:
+            return False
 
 
 def insert_git_c(seg, directory):

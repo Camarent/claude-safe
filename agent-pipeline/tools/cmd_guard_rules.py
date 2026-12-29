@@ -95,8 +95,11 @@ def _sed_bad(seg):
         words, _env = strip_prefix(shlex.split(seg.lstrip("({ ")))
     except ValueError:  # unbalanced quotes: a sed call like that is denied, any other segment is left alone
         return "sed" in seg
-    if len(words) > 2 and os.path.basename(words[0]) == "snip" and words[1] == "run":
-        words = words[3:] if words[2] == "--" else words[2:]
+    match words:
+        case [first, "run", "--", *rest] if os.path.basename(first) == "snip":
+            words = rest
+        case [first, "run", *rest] if os.path.basename(first) == "snip" and rest:
+            words = rest
     return _sed_call(words) and not _sed_is_print(words)
 
 
