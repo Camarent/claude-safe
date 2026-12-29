@@ -6,6 +6,8 @@ qrun imports and re-exports these names, so every qrun name keeps working for it
 import os
 import re
 
+from pipeline.configuration import QRUN_TAP_EXCERPT_LINES
+
 NODE_KEY = re.compile(r"^(?:ℹ|#)\s+(tests|suites|pass|fail|cancelled|skipped|todo)\s+(\d+)\s*$")
 CARGO_RES = re.compile(r"^test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored")
 PYTEST = re.compile(r"^(?:=+ )?(\d+ (?:passed|failed|skipped|errors?)\b.*) in [\d.]+s")  # `=== ... ===` (default) or bare `-q` line
@@ -113,11 +115,16 @@ def _node_tap_excerpts(lines):
         if re.match(r"^\s*not ok\b", lines[i]):
             blk = [lines[i].rstrip()]
             j = i + 1
-            while j < len(lines) and (lines[j].startswith(" ") or lines[j].startswith("#")) and not re.match(r"^\s*(not )?ok\b", lines[j]) and len(blk) < 8:
+            while (
+                j < len(lines)
+                and (lines[j].startswith(" ") or lines[j].startswith("#"))
+                and not re.match(r"^\s*(not )?ok\b", lines[j])
+                and len(blk) < QRUN_TAP_EXCERPT_LINES
+            ):
                 if lines[j].strip() and "node:" not in lines[j]:
                     blk.append(lines[j].rstrip())
                 j += 1
-            out.extend(blk[:8])
+            out.extend(blk[:QRUN_TAP_EXCERPT_LINES])
             i = j
         else:
             i += 1

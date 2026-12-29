@@ -24,6 +24,7 @@ import os
 import re
 import shlex
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
@@ -102,18 +103,30 @@ def _log_skipped(a_dir, stage, tasks, skipped, gates):
     )
 
 
-def _gate_results(a_dir, stage, tasks, cfg, repo, cmds, gates, runner, lines):
-    """Run the merge gate commands CMDS (`gates`, `gates_merge`, `each`) in REPO. -> the results, with a command accepted by `gate_warn_ok` turned green; LINES gets the notes."""
-    kw = {"runner": runner} if runner else {}
-    env = {**os.environ, **test_env(cfg, a_dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # qrun records the run as a merge gate run (gate_timing: merge limit)
-    n, heavy_n = testrun.slots_of("", cfg)  # the merge has no brief: heavy only when the project sets `gate_heavy`
+@dataclass(frozen=True, slots=True)
+class _GateRun:
+    """One merge gate run: the wave's folder, stage and tasks, the project config, the repo the gates test and the runner (None: the default)."""
+
+    a_dir: str
+    stage: str
+    tasks: list
+    cfg: dict
+    repo: str
+    runner: object
+
+
+def _gate_results(run, cmds, gates, lines):
+    """Run the merge gate commands CMDS (`gates`, `gates_merge`, `each`) in `run.repo`. -> the results, with a command accepted by `gate_warn_ok` turned green; LINES gets the notes."""
+    kw = {"runner": run.runner} if run.runner else {}
+    env = {**os.environ, **test_env(run.cfg, run.a_dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # qrun records the run as a merge gate run (gate_timing: merge limit)
+    n, heavy_n = testrun.slots_of("", run.cfg)  # the merge has no brief: heavy only when the project sets `gate_heavy`
     with gate_slots.held(n, heavy_n=heavy_n):  # the merge gate takes a slot like a task test run; released on red or on an exception
         results = final_check.run_all(
-            cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True), **kw
+            cmds, run.repo, env, groups=final_check.gate_groups(run.cfg, run.repo, merge=True), **kw
         )  # no nested acquire: run_all runs no slot taker
-    final_check.log_gate_cmds(os.path.join(a_dir, WORK_DIR, stage, METRICS_LOG), GATE_KIND_MERGE, results, gates, ",".join(tasks))
-    rules, notes = final_check.warn_ok_rules(cfg, stage)
-    results, accepted = final_check.accept_warnings(results, [g["name"] for g in all_gates_of(cfg)], rules)
+    final_check.log_gate_cmds(os.path.join(run.a_dir, WORK_DIR, run.stage, METRICS_LOG), GATE_KIND_MERGE, results, gates, ",".join(run.tasks))
+    rules, notes = final_check.warn_ok_rules(run.cfg, run.stage)
+    results, accepted = final_check.accept_warnings(results, [g["name"] for g in all_gates_of(run.cfg)], rules)
     lines += notes
     for g, tail in accepted:
         lines.append(f"gate {g}: red, accepted by pipeline.json `gate_warn_ok` for this stage\n" + "\n".join("  " + x for x in tail.splitlines()))
@@ -157,7 +170,8 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     for c, rec in passed.items():
         lines.append(f"gate {gates.get(c, c)}: skipped, {gate_record.skip_note(repo, rec)}")
     _log_skipped(a_dir, stage, tasks, passed, gates)
-    results = _gate_results(a_dir, stage, tasks, cfg, repo, [c for c in cmds if c not in passed], gates, runner, lines)
+    run = _GateRun(a_dir, stage, tasks, cfg, repo, runner)
+    results = _gate_results(run, [c for c in cmds if c not in passed], gates, lines)
     if final_check.not_started(results):  # a gate that could not start is an infrastructure block, not red tests
         return BLOCKED, f"{GATE_NOT_START_MARK}: the merge gate did not run, fix the pipeline and relaunch\n" + "\n".join(lines) + "\n" + final_check.report(
             results, gates

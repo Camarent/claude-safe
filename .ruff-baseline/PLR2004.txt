@@ -37,9 +37,6 @@ PLR2004	agent-pipeline/tools/pipeline/vibe_confine_rules.py	rewrite_command	1
 PLR2004	agent-pipeline/tools/pipeline/vibe_git.py	_config_alias_write	1
 PLR2004	agent-pipeline/tools/pipeline/vibe_git.py	_git_config_names	1
 PLR2004	agent-pipeline/tools/pipeline/worktree_base.py	nested_repos	1
-PLR2004	agent-pipeline/tools/qrun.py	_parallelize	1
-PLR2004	agent-pipeline/tools/qrun.py	_test_env	1
-PLR2004	agent-pipeline/tools/qrun_parts.py	_node_tap_excerpts	1
 PLR2004	agent-pipeline/tools/retro/lead_cost.py	_hours	1
 PLR2004	agent-pipeline/tools/retro/ledger.py	fmt	1
 PLR2004	agent-pipeline/tools/retro/retro_gate_lines.py	_rounds_distribution	1

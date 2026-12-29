@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import qrun_parts
 from pipeline import gate_record as G
 from pipeline.configuration import ENV_QRUN_NO_RECORD
-from qrun import _tested_folder
+from qrun import _test_env, _tested_folder
 from tests.support.tmpdirs import tracked_mkdtemp
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
@@ -365,6 +365,21 @@ class QrunSummaryTests(unittest.TestCase):  # the summary and excerpt parsers th
 
     def test_generic_excerpts_keep_the_failure_lines_unchanged(self):
         self.assertEqual(qrun_parts.generic_excerpts(["a", "ok", "FAIL here", "b"]), ["ok", "FAIL here"])
+
+
+class JobWorktreeRootTests(unittest.TestCase):  # _test_env: a job worktree `.wt/<stage>/<task>/<repo>` is the root of a relative test_env value
+    def test_job_worktree_repo_folder_is_the_root_not_its_parent(self):
+        t = os.path.realpath(tracked_mkdtemp())
+        with open(f"{t}/pipeline.json", "w") as f:
+            json.dump({"repo": "kit", "test_env": {"SAMPLE_JOB_ROOT": "."}}, f)
+        wt = f"{t}/.wt/s/task-alpha/kit/sub"
+        os.makedirs(wt)
+        old = os.getcwd()
+        self.addCleanup(os.chdir, old)
+        with mock.patch.dict(os.environ):
+            os.environ.pop("SAMPLE_JOB_ROOT", None)
+            os.chdir(wt)
+            self.assertEqual(_test_env()["SAMPLE_JOB_ROOT"], f"{t}/.wt/s/task-alpha/kit")
 
 
 if __name__ == "__main__":

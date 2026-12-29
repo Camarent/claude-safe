@@ -429,6 +429,7 @@ LIMIT_PROBE_PROMPT = "Reply with the word ok."  # the probe's prompt: a one-turn
 QRUN_LOG_MAX_AGE_S = int(os.environ.get("QRUN_LOG_MAX_AGE_S", str(7 * 24 * 3600)))  # qrun-*.log older than this may be pruned by the next qrun run ...
 QRUN_LOG_MIN_KEEP = int(os.environ.get("QRUN_LOG_MIN_KEEP", "20"))  # ... but only while at least this many newer logs remain (a minimum, no cap)
 QRUN_LOG_MAX_COUNT = 100  # at most this many qrun-*.log files stay in the temp dir, fresh or not (a cap, not a floor)
+QRUN_TAP_EXCERPT_LINES = 8  # lines kept of one failing TAP test, its `not ok` line included (qrun_parts node excerpts)
 RETRO_ASK_CAUSE_CHARS = 60  # feature_retro: chars of an ask_main message (task id and file paths removed) that name its cause when stops are counted
 QRUN_ENV = {
     "PYTHONDONTWRITEBYTECODE": "1"
