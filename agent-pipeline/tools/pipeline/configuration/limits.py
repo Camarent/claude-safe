@@ -441,6 +441,7 @@ GITHUB_HOSTS = ("github.com",)  # PR-flow hosts (pr_mode.py); `github_hosts` in 
 GIT_MIN_VERSION = (2, 38)  # `git merge-tree --write-tree` (pipeline/pr_base.py `landed`) needs it
 PUSH_ERR_HEAD = 200  # chars from the start of a failed push's output kept in the Blocked message (pipeline/pr_ops.py) ...
 PUSH_ERR_TAIL = 600  # ... and from its end
+DIRTY_PATHS_SHOWN = 8  # paths of a dirty tree named in a Blocked message (worktree_marks, worktree_merge); the rest counted as "+N more"
 SCRIPT_OUTPUT_MAX = 3000  # chars of a script step's output kept in its report (the VERDICT first line is always kept)
 MAX_PARALLEL_TASKS_KEY = "max_parallel_tasks"  # project setting (pipeline.json) that caps how many tasks run at once
 MAX_PARALLEL_TASKS_DEFAULT = 6  # tasks running at once when the project setting is absent

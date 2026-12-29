@@ -10,6 +10,7 @@ import time
 from . import gitx, util, worktree_base
 from .configuration import (
     BLOCKED,
+    DIRTY_PATHS_SHOWN,
     DONE,
     ESCALATE,
     EV_REPORT,
@@ -82,7 +83,7 @@ def _base_deleted_all(repo, base, branch, mb, merge_out) -> bool:
     return bool(changed) and all(f not in base_files and f in mb_files for f in changed)
 
 
-class Blocked(RuntimeError):
+class BlockedError(RuntimeError):
     """The merge cannot start (dirty or wrong-branch main checkout, uncommitted job work): not a conflict, a person must look."""
 
 
@@ -143,7 +144,9 @@ def touched_nested(a_dir, stage, nested) -> list[str]:
 
 
 def dirty_report(a_dir, stage=None) -> str:
-    """ "" when the main checkout and every nested repo hold no uncommitted work, else one line naming the files. Run before a pipeline starts: a hung or hand-run agent may have left edits. With STAGE, a nested repo the stage's plan does not touch is not checked."""
+    """ "" when the main checkout and every nested repo hold no uncommitted work, else one line naming the files.
+    Run before a pipeline starts: a hung or hand-run agent may have left edits.
+    With STAGE, a nested repo the stage's plan does not touch is not checked."""
     out = []
     nested = worktree_base.nested_repos(a_dir)
     for rel in ["", *(touched_nested(a_dir, stage, nested) if stage else nested)]:
@@ -155,7 +158,7 @@ def dirty_report(a_dir, stage=None) -> str:
         ]
     if not out:
         return ""
-    shown = ", ".join(out[:8]) + (f", +{len(out) - 8} more" if len(out) > 8 else "")
+    shown = ", ".join(out[:DIRTY_PATHS_SHOWN]) + (f", +{len(out) - DIRTY_PATHS_SHOWN} more" if len(out) > DIRTY_PATHS_SHOWN else "")
     return f"blocked: uncommitted changes in {a_dir}: {shown}. Commit or drop them (a hung agent may have left them), or rerun with --allow-dirty"
 
 
@@ -267,7 +270,9 @@ def review_begin(a_dir, stage, task) -> dict:
         review_reset(a_dir, stage, task)
     dirty = [f"{rel + ': ' if rel else ''}{ln.strip()}" for rel, r, w in parts for ln in dirty_tree(w, r)]
     if dirty:
-        raise Blocked(f"job worktree of {task} has uncommitted changes, the reviewer would not be able to reset it: {', '.join(dirty[:8])}")
+        raise BlockedError(
+            f"job worktree of {task} has uncommitted changes, the reviewer would not be able to reset it: {', '.join(dirty[:DIRTY_PATHS_SHOWN])}"
+        )
     shas = {rel: worktree_base.git(w, "rev-parse", "HEAD") for rel, _r, w in parts}
     pathlib.Path(marker).write_text(json.dumps({"shas": shas, "time": time.time()}), encoding="utf-8")
     return {"shas": shas}

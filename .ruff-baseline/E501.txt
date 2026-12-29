@@ -1084,7 +1084,6 @@ E501	agent-pipeline/tools/pipeline/worktree_base.py	_stray_ignored	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	<module>	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	_base_deleted_all	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	dev_done_last	1
-E501	agent-pipeline/tools/pipeline/worktree_marks.py	dirty_report	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	dirty_tree	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	is_merged	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	_job_heads	1
@@ -1094,7 +1093,7 @@ E501	agent-pipeline/tools/pipeline/worktree_marks.py	marker_state	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	review_begin	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	touched_nested	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	unmerged_commits	1
-E501	agent-pipeline/tools/pipeline/worktree_refresh.py	RefreshConflict	1
+E501	agent-pipeline/tools/pipeline/worktree_refresh.py	RefreshConflictError	1
 E501	agent-pipeline/tools/pipeline/worktree_refresh.py	_resolve_pick	1
 E501	agent-pipeline/tools/pipeline/worktree_refresh.py	_set_aside_colliding	1
 E501	agent-pipeline/tools/pipeline/worktree_refresh.py	_sh	1

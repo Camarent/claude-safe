@@ -57,7 +57,7 @@ class MainRestoreTest(unittest.TestCase):
 
     def test_dirty_main_checkout_still_blocks(self):  # C2
         open(f"{self.m}/f", "w").write("dirty")
-        with self.assertRaisesRegex(worktree_marks.Blocked, "main checkout .* has uncommitted changes"):
+        with self.assertRaisesRegex(worktree_marks.BlockedError, "main checkout .* has uncommitted changes"):
             worktree_merge.merge(self.t, "s", "job-a")
         self.assertEqual(sh_out(self.m, "branch", "--show-current"), "release")
         self.assertEqual([e for e in self._events() if e.get("ev") == "main_restored"], [])

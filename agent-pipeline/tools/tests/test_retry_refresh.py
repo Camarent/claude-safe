@@ -134,7 +134,7 @@ class RefreshTest(unittest.TestCase):
         a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False)
 
         def rebase_fails(path, rel, base, branch):
-            raise worktree_refresh.RefreshConflict("rebase hangs", [], path, base, worktree_refresh._own_commits(path, base))
+            raise worktree_refresh.RefreshConflictError("rebase hangs", [], path, base, worktree_refresh._own_commits(path, base))
 
         with (
             unittest.mock.patch.object(worktree_refresh, "_rebase_job", side_effect=rebase_fails),

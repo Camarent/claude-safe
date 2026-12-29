@@ -138,9 +138,9 @@ def _merge_all(a_dir, stage, tasks, lines):
     for t in tasks:
         try:
             res = worktree_merge.merge(a_dir, stage, t)
-        except worktree_merge.Conflict as e:
+        except worktree_merge.ConflictError as e:
             return FAIL, f"{t}: {MERGE_CONFLICT_MARK}, main checkout reset to its last commit. {e}\n" + "\n".join(lines)
-        except worktree_marks.Blocked as e:
+        except worktree_marks.BlockedError as e:
             return BLOCKED, f"{t}: {e}\n" + "\n".join(lines)
         try:
             _record_merged(a_dir, stage, t)

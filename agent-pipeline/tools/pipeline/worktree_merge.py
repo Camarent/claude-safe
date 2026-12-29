@@ -9,6 +9,7 @@ import shutil
 
 from . import commit_subject, gitx, util, worktree_base, worktree_marks
 from .configuration import (
+    DIRTY_PATHS_SHOWN,
     EV_FORCED_REMOVE,
     EV_MAIN_RESTORED,
     FORCED_WHY_MAX,
@@ -155,7 +156,7 @@ def _remove_state_files(root) -> None:
             os.rmdir(os.path.dirname(root))
 
 
-class Conflict(RuntimeError):
+class ConflictError(RuntimeError):
     """A squash merge conflicted; the main checkout was reset, nothing is merged for that repo."""
 
 
@@ -321,22 +322,22 @@ def _conflict_hunks(r) -> str:
 def merge(a_dir, stage, task) -> dict:
     """Squash-merge the task's job branch into `branch_work` of every repo it has a worktree in (nested first),
     one commit per repo with the branch's own subject.
-    -> {rel: "merged" | "nothing"}. Conflict: the main checkout is reset, raises Conflict.
-    Cannot start: raises Blocked. A `.merged` marker (mark_merged) skips the task."""
+    -> {rel: "merged" | "nothing"}. Conflict: the main checkout is reset, raises ConflictError.
+    Cannot start: raises BlockedError. A `.merged` marker (mark_merged) skips the task."""
     cfg, branch, parts = worktree_marks.task_parts(a_dir, stage, task)
     want = work_branch(cfg, stage)
     if worktree_marks.marked_merged(a_dir, stage, task):
         return {"skipped": "marked merged"}
     if holder := _driver_holder(a_dir, stage):  # fail fast: a merge under a running driver races its branch switches
-        raise worktree_marks.Blocked(f"stage {stage} driver (pid {holder}) holds {STAGE_LOCK}: merge after it stops")
+        raise worktree_marks.BlockedError(f"stage {stage} driver (pid {holder}) holds {STAGE_LOCK}: merge after it stops")
     tips = [worktree_marks.job_tip(r, branch, w) for _rel, r, w in parts]
     _check_merge_preconditions(a_dir, stage, parts, want)  # everything first so a refusal leaves every repo as it was
     out = {}
     for (rel, r, w), tip in zip(parts, tips, strict=True):
         if not tip:
-            raise worktree_marks.Blocked(f"job branch {branch} is gone and {w} has no commit: cannot tell whether its work is merged")
+            raise worktree_marks.BlockedError(f"job branch {branch} is gone and {w} has no commit: cannot tell whether its work is merged")
         if tip != branch and not adds_no_content(r, want, tip):
-            raise worktree_marks.Blocked(f"job branch {branch} is gone in {r} and {w} holds work {want} lacks: restore the branch, then merge")
+            raise worktree_marks.BlockedError(f"job branch {branch} is gone in {r} and {w} holds work {want} lacks: restore the branch, then merge")
         if not worktree_marks.unmerged_commits(r, tip, want):
             out[rel or "."] = "nothing"
             continue
@@ -347,7 +348,7 @@ def merge(a_dir, stage, task) -> dict:
             worktree_base.git(r, "reset", "--hard", "HEAD", check=False)
             done = [k for k, v in out.items() if v != "nothing"]  # repos merged before this one: their commits stay
             kept = f"\nalready merged, kept: {', '.join(done)}" if done else ""
-            raise Conflict(f"conflict merging {tip} into {want} in {r}: {(sq.stdout + sq.stderr).strip()[-300:]}\n{hunks}{kept}")
+            raise ConflictError(f"conflict merging {tip} into {want} in {r}: {(sq.stdout + sq.stderr).strip()[-300:]}\n{hunks}{kept}")
         out[rel or "."] = _commit_squash(r, tip)
     return out
 
@@ -376,11 +377,13 @@ def _check_merge_preconditions(a_dir, stage, parts, want) -> None:
     switch = []
     for rel, r, w in parts:
         if worktree_marks.dirty_tree(w, r):
-            raise worktree_marks.Blocked(f"uncommitted changes in job worktree {w}: the dev must run wt.py commit")
+            raise worktree_marks.BlockedError(f"uncommitted changes in job worktree {w}: the dev must run wt.py commit")
         dirty = worktree_marks.dirty_tree(r, r)
         if dirty:
-            shown = ", ".join(ln.strip() for ln in dirty[:8]) + (f", +{len(dirty) - 8} more" if len(dirty) > 8 else "")
-            raise worktree_marks.Blocked(
+            shown = ", ".join(ln.strip() for ln in dirty[:DIRTY_PATHS_SHOWN])
+            if len(dirty) > DIRTY_PATHS_SHOWN:
+                shown += f", +{len(dirty) - DIRTY_PATHS_SHOWN} more"
+            raise worktree_marks.BlockedError(
                 f"main checkout {r} has uncommitted changes: {shown}. "
                 f"Commit them, or park them with `git -C {r} stash -u` and `git -C {r} stash pop` after the merge"
             )
@@ -390,7 +393,7 @@ def _check_merge_preconditions(a_dir, stage, parts, want) -> None:
     for rel, r, cur in switch:
         co = gitx.run(r, "checkout", "-q", want, timeout=GIT_LONG_TIMEOUT_S)
         if co.returncode:
-            raise worktree_marks.Blocked(f"{r} is on `{cur}` and cannot switch to `{want}`: {(co.stdout + co.stderr).strip()[-300:]}")
+            raise worktree_marks.BlockedError(f"{r} is on `{cur}` and cannot switch to `{want}`: {(co.stdout + co.stderr).strip()[-300:]}")
         util.append_event(os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG), {"ev": EV_MAIN_RESTORED, "repo": rel or ".", "from": cur, "to": want})
 
 
@@ -400,7 +403,7 @@ def _commit_squash(r, branch) -> str:
     c = gitx.run(r, "commit", "-q", "-m", worktree_base.git(r, "log", "-1", "--format=%s", branch), timeout=GIT_LONG_TIMEOUT_S)
     if c.returncode:
         worktree_base.git(r, "reset", "--hard", "HEAD", check=False)
-        raise worktree_marks.Blocked(f"commit in {r} refused: {(c.stdout + c.stderr).strip()[-300:]}")
+        raise worktree_marks.BlockedError(f"commit in {r} refused: {(c.stdout + c.stderr).strip()[-300:]}")
     return "merged"
 
 

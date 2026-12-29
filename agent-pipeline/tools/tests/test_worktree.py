@@ -1,4 +1,4 @@
-"""worktree behaviour: doc-path check, requirement install steps, nested-repo wish from the brief, and the RefreshConflict error type."""
+"""worktree behaviour: doc-path check, requirement install steps, nested-repo wish from the brief, and the RefreshConflictError error type."""
 
 import os
 import sys
@@ -41,7 +41,7 @@ class WantsNestedTest(unittest.TestCase):
 
 class RefreshConflictTest(unittest.TestCase):
     def test_defaults_and_attributes(self):
-        err = worktree_refresh.RefreshConflict("rebase failed", ["a.py"], "/job", "master")
+        err = worktree_refresh.RefreshConflictError("rebase failed", ["a.py"], "/job", "master")
         self.assertIsInstance(err, RuntimeError)
         self.assertEqual(str(err), "rebase failed")
         self.assertEqual((err.files, err.path, err.base), (["a.py"], "/job", "master"))

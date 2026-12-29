@@ -24,11 +24,11 @@ class MergeWaveUnits(unittest.TestCase):
 
     def test_conflict_and_blocked_stop_early(self):
         write_cfg(self.d, {})
-        with mock.patch.object(worktree_merge, "merge", side_effect=worktree_merge.Conflict("boom")):
+        with mock.patch.object(worktree_merge, "merge", side_effect=worktree_merge.ConflictError("boom")):
             v, text = merge_wave.run(self.d, "s", ["t1"])
         self.assertEqual(v, "FAIL")
         self.assertIn("t1: merge conflict", text)
-        with mock.patch.object(worktree_merge, "merge", side_effect=worktree_marks.Blocked("dirty")):
+        with mock.patch.object(worktree_merge, "merge", side_effect=worktree_marks.BlockedError("dirty")):
             v, text = merge_wave.run(self.d, "s", ["t1"])
         self.assertEqual((v, text.startswith("t1: dirty")), ("BLOCKED", True))
 

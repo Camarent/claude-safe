@@ -56,7 +56,7 @@ def _moved_or_pick(a, picks):
         return worktree_refresh.pick_commits(a.dir, a.stage, a.step, picks)
     try:
         return worktree_refresh.refresh(a.dir, a.stage, a.step, discard=True)
-    except worktree_refresh.RefreshConflict as e:
+    except worktree_refresh.RefreshConflictError as e:
         if not e.commits:  # no own commit listed (none, or the list timed out): nothing to rebuild from
             raise
         try:
@@ -83,7 +83,7 @@ def refresh_job(a, log):
     picks = getattr(a, "pick", [])
     try:
         res = _moved_or_pick(a, picks)
-    except worktree_refresh.RefreshConflict as e:
+    except worktree_refresh.RefreshConflictError as e:
         reason = _record_conflict(a, log, e)
         sys.exit(f"orch: retry {a.step} BLOCKED: {reason}")
     except RuntimeError as e:

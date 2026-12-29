@@ -19,7 +19,7 @@ from .configuration import (
 )
 
 
-class RefreshConflict(RuntimeError):
+class RefreshConflictError(RuntimeError):
     """A rebase that failed and was aborted. `files`: the unmerged paths (may be empty on a timeout), `path`: the job worktree, `base`: the branch the rebase targeted, `commits`: the job's own commits not on base ({sha, subject, doc_only}, oldest first), `rebasing`: the abort failed and the job worktree is still mid-rebase (no commits listed then)."""
 
     def __init__(self, msg, files, path, base, commits=(), rebasing=False, commits_unknown=False):
@@ -33,7 +33,7 @@ class RefreshConflict(RuntimeError):
 
 
 def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
-    """Before a retry: rebase the job branch of every repo in the manifest onto its recorded base (the stage branch), so the retry sees merges that landed after the first dispatch. `discard`: first drop uncommitted files (a retry after BLOCKED starts clean). -> {"rebased": [...], "discarded": [...]}; RefreshConflict (a RuntimeError; rebase aborted, nothing resolved) on a conflict."""
+    """Before a retry: rebase the job branch of every repo in the manifest onto its recorded base (the stage branch), so the retry sees merges that landed after the first dispatch. `discard`: first drop uncommitted files (a retry after BLOCKED starts clean). -> {"rebased": [...], "discarded": [...]}; RefreshConflictError (a RuntimeError; rebase aborted, nothing resolved) on a conflict."""
     info = worktree_base.live_job(a_dir, stage, task)
     res: dict[str, list] = {"rebased": [], "discarded": []}
     if not info:
@@ -184,7 +184,7 @@ def _set_aside_colliding(path, base) -> list[str]:
 
 
 def _rebase_job(path, rel, base, branch) -> None:
-    """Rebase the job worktree `path` onto `base`; on a conflict or a timeout abort the rebase and raise RefreshConflict."""
+    """Rebase the job worktree `path` onto `base`; on a conflict or a timeout abort the rebase and raise RefreshConflictError."""
     try:
         r = gitx.run(path, "rebase", base, timeout=GIT_LONG_TIMEOUT_S)
         failed, why = r.returncode, (r.stdout + r.stderr).strip()[-300:]
@@ -194,11 +194,11 @@ def _rebase_job(path, rel, base, branch) -> None:
         return
     files = worktree_base.git(path, "diff", "--name-only", "--diff-filter=U", check=False).split()  # the unmerged paths, read before the abort clears them
     if not _abort_rebase(path):  # still mid-rebase: base..HEAD would list a partial pick, so list nothing
-        raise RefreshConflict(
+        raise RefreshConflictError(
             f"rebase of {branch} onto {base} in {rel} conflicts or hangs, and the abort left the rebase in place: {why}", files, path, base, rebasing=True
         )
     commits = _own_commits(path, base)  # the abort leaves HEAD on the job branch (_abort_rebase checks it), so base..HEAD is the job's own work
-    raise RefreshConflict(
+    raise RefreshConflictError(
         f"rebase of {branch} onto {base} in {rel} conflicts or hangs (aborted, not resolved): {why}",
         files,
         path,

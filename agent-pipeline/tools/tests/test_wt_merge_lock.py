@@ -70,7 +70,7 @@ class DriverLockMerge(unittest.TestCase):
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
         self.addCleanup(_reap, child)
         self.write_holder(child.pid)
-        with self.assertRaises(worktree_marks.Blocked) as ctx:
+        with self.assertRaises(worktree_marks.BlockedError) as ctx:
             worktree_merge.merge(self.t, "s", T1)
         self.assertIn(f"pid {child.pid}", str(ctx.exception))
         self.assertTrue(os.path.isdir(f"{self.t}/.wt/s/{T1}"))  # refused before any repo changed
