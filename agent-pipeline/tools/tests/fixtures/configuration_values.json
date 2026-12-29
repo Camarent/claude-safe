@@ -826,7 +826,7 @@
   "facade.CLEANUP_WORK_DIR": ".work",
   "facade.CLEANUP_WT_DIR": ".wt",
   "facade.CLEAR_WHY_BAD_RC": "exit {rc} (timeout or cannot run) is never cleared",
-  "facade.CLEAR_WHY_GREEN": "green on the stage base, so the failure is this task's or a collision with a gate run of another task",
+  "facade.CLEAR_WHY_GREEN": "green on the stage base, or it fails tests the stage base does not pass, so the failure is this task's or a collision with a gate run of another task",
   "facade.CLEAR_WHY_NO_CMD": "the stage base has no such command",
   "facade.CLOSE_ID_PREFIX": "close-",
   "facade.CLOSE_WHY_REPAIR": "repair",

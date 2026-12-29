@@ -289,15 +289,23 @@ def _base_red(results, base_cmds):
     return [c for c, rc, _s, _t in results if rc != 0 and rc not in WARN_BAD_RC and (base_cmds is None or c in base_cmds)]
 
 
+def _same_failures(job_text, base_text):
+    """-> True when the job run fails only tests the base run fails too.
+    Both runs must name test ids or both must name none: a job naming ids the base does not, or a base naming ids the job does not, is not cleared."""
+    job, base = failing_test_ids(job_text), failing_test_ids(base_text)
+    return bool(job) == bool(base) and set(job) <= set(base)
+
+
 def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=None):
-    """-> (results with every red command that is also red on REPO (the stage base) turned green, [those commands]). Only the red commands run again, there: a red the base already has is not the task's doing.
+    """-> (results with every red command that is also red on REPO (the stage base) and fails only the tests the base fails too (_same_failures) turned green, [those commands]). Only the red commands run again, there: a red the base already has is not the task's doing.
     Only a command the base has too (BASE_CMDS, e.g. an `each` command for a folder the task added is not) and that really ran (not a timeout or `cannot run`, WARN_BAD_RC, on either side) is cleared.
-    A command that is red in both places counts as the base's, whatever the failing lines are."""
+    A command with no test ids on either side counts as the base's; with test ids, the job's failing ids must all be failing ids of the base."""
     red = _base_red(results, base_cmds)
     if not red:
         return results, []
+    job_text = {c: t for c, _rc, _s, t in results}
     again = run_all(red, repo, env, runner=runner, groups=groups)
-    same = {c for c, rc, _s, _t in again if rc != 0 and rc not in WARN_BAD_RC}
+    same = {c for c, rc, _s, t in again if rc != 0 and rc not in WARN_BAD_RC and _same_failures(job_text[c], t)}
     return [(c, 0 if c in same else rc, secs, text) for c, rc, secs, text in results], [c for c in red if c in same]
 
 
@@ -368,10 +376,14 @@ def base_red_lines(cleared, gates=None, base=""):
     return [f"gate {gates.get(c, c)}: red on base ({base}), not counted against this stage: {c}" for c in cleared]
 
 
+def failing_test_ids(text):
+    """-> every failing test id a gate's output names (FAIL_ID_RES), in order, unique, not cut to FAIL_IDS_SHOWN."""
+    return list(dict.fromkeys(m for rx in FAIL_ID_RES for m in re.findall(rx, text)))
+
+
 def failing_ids(text):
     """-> the failing test ids a gate's output names (FAIL_ID_RES), in order, unique, at most FAIL_IDS_SHOWN."""
-    ids = dict.fromkeys(m for rx in FAIL_ID_RES for m in re.findall(rx, text))
-    return list(ids)[:FAIL_IDS_SHOWN]
+    return failing_test_ids(text)[:FAIL_IDS_SHOWN]
 
 
 def rerun_red(results, repo, env, groups=None, runner=run_group):

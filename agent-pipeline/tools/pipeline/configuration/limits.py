@@ -312,7 +312,9 @@ BASE_WHY_BRANCH = "the main checkout is on `{have}`, not the stage branch `{want
 BASE_WHY_DIRTY = "the main checkout has uncommitted changes"
 CLEAR_WHY_BAD_RC = "exit {rc} (timeout or cannot run) is never cleared"
 CLEAR_WHY_NO_CMD = "the stage base has no such command"
-CLEAR_WHY_GREEN = "green on the stage base, so the failure is this task's or a collision with a gate run of another task"
+CLEAR_WHY_GREEN = (
+    "green on the stage base, or it fails tests the stage base does not pass, so the failure is this task's or a collision with a gate run of another task"
+)
 GATE_LABELS = {"gates": "gate", "gates_merge": "gates_merge", "gates_final": "gates_final"}  # plan_check: how a pipeline.json gate list names its entries
 EV_FORCED_REMOVE = (
     "forced_remove"  # a worktree removed with --force although its refusal check fired; carries no `task` key (the retry ladder reads every event with one)

@@ -111,10 +111,13 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.ran: list = []
         self.base_rc = 0  # result on the stage base (the main checkout, self.d)
         self.base_ok = True  # the main checkout is a fair base (clean, on the stage branch)
+        self.job_out = self.base_out = "boom\n"  # gate output of the job run and of the stage base run
 
     def runner(self, cmd, **kw):
         self.ran.append(kw["cwd"])
-        return SimpleNamespace(returncode=self.rc if kw["cwd"] == "/job" else self.base_rc, stdout="boom\n", stderr="")
+        if kw["cwd"] == "/job":
+            return SimpleNamespace(returncode=self.rc, stdout=self.job_out, stderr="")
+        return SimpleNamespace(returncode=self.base_rc, stdout=self.base_out, stderr="")
 
     def run_it(self, rc=0, sha="aaaa"):
         self.rc = rc
@@ -151,6 +154,37 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.assertEqual(v, "DONE", text)
         self.assertIn("red on the stage base too", text)
         self.assertEqual(self.ran, ["/job", self.d])  # the red command ran once more, on the base
+
+    def test_base_red_with_the_same_failing_tests_is_cleared(self):
+        self.job_out = self.base_out = "FAILED tests/test_a.py::test_x\n"
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "DONE", text)
+
+    def test_base_red_with_a_new_failing_test_stays_the_tasks_failure(self):
+        self.job_out = "FAILED tests/test_a.py::test_x\nFAILED tests/test_a.py::test_new\n"
+        self.base_out = "FAILED tests/test_a.py::test_x\n"
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "FAIL", text)
+        self.assertIn("green on the stage base", text)
+
+    def test_job_naming_test_ids_and_base_naming_none_stays_the_tasks_failure(self):
+        self.job_out = "FAILED tests/test_a.py::test_x\n"
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "FAIL", text)
+
+    def test_job_naming_no_test_ids_and_base_naming_some_stays_the_tasks_failure(self):
+        self.base_out = "FAILED tests/test_a.py::test_x\n"
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "FAIL", text)
+
+    def test_red_naming_no_test_ids_on_either_side_is_cleared(self):
+        self.base_rc = 1
+        v, text = self.run_it(rc=1)
+        self.assertEqual(v, "DONE", text)
 
     def test_report_names_why_a_red_gate_was_not_cleared(self):
         self.base_ok = False
