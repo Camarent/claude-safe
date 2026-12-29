@@ -127,9 +127,7 @@ def cd_reason(argv, cwd, worktree, report="", reads=()) -> str:
     """'' when ARGV is no cd, pushd or popd, or one that moves the shell to a plain path inside WORKTREE (relative to CWD, None when the shell may be elsewhere: then only an
     absolute path counts), into the stage work dir of REPORT (when named) or into one of READS (the read-only dirs; the caller passes them only when the whole command only reads).
     Else the deny text: a directory outside the worktree (`..`, `/etc`, a link out) or one the guard cannot resolve (`~`, `$`, a glob, `-`, no target)."""
-    if not argv:
-        return ""
-    name = argv[0].lstrip("({")
+    name = argv[0].lstrip("({") if argv else ""  # no word: "" is no cd name
     if name not in CD_NAMES:
         return ""
     if name != "cd":

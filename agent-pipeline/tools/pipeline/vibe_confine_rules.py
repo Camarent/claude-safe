@@ -10,7 +10,7 @@ import re
 import shlex
 from dataclasses import dataclass
 
-from .configuration import test_runners
+from .configuration import CD_CHAIN_MIN_PARTS, test_runners
 from .shellwords import split_with_separators, unquoted_text
 from .vibe_deny import retryable
 from .vibe_git import argv_of
@@ -355,7 +355,7 @@ def rewrite_command(cmd, cwd):
             parts[k], changed = new, True
     if not changed:  # a leading cd alone is never a rewrite: the command goes through as written
         return None
-    if len(parts) > 2 and parts[1].strip() in CD_JOINERS and parts[2].strip() and _cd_to_cwd(parts[0], cwd):
+    if len(parts) >= CD_CHAIN_MIN_PARTS and parts[1].strip() in CD_JOINERS and parts[2].strip() and _cd_to_cwd(parts[0], cwd):
         del parts[:2]
         parts[0] = parts[0].lstrip()
     return "".join(parts)

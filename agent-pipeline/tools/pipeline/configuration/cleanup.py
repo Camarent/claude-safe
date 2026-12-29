@@ -12,3 +12,4 @@ CLEANUP_WORK_DIR = ".work"  # the project's work folder: <dir>/.work/<stage>/ ho
 CLEANUP_SCRATCH_SUB = "tmp"  # <dir>/.work/<stage>/tmp/: where the ptest scratch dirs of a stage are kept
 CLEANUP_HEADS_REF = "refs/heads/"  # git ref namespace of local branches: the job branches and the checked-out ones of `git worktree list`
 CLEANUP_STEP = "cleanup"  # step id of the post-publish cleanup (phases_publish.cleanup_step): the stage's last script step, it deletes the task files
+JOB_DIR_MIN_PARTS = 2  # parts under CLEANUP_WT_DIR of a job dir: <stage>/<task>; fewer is the main checkout's own .wt (cli_orch._refuse_in_job_worktree)

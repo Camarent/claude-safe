@@ -45,13 +45,13 @@ State: .work/<stage>/orch.jsonl (append-only events).
 import argparse
 import os
 import re
-import subprocess
 import sys
 
 from . import cli_orch_cmds, cli_orch_logs, cli_orch_retry, cli_orch_verdicts, cli_retry, lead_context, retry_note, worktree_base
 from .audit_intake import intake_report
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_logs import chain_text, cmd_triggers, why_from
+from .cli_orch_warm import warm_index
 from .cli_retry import WHY_MAX, cmd_sync_stage
 from .configuration import (
     ARCHITECT,
@@ -61,13 +61,13 @@ from .configuration import (
     CLEAN,
     CLEANUP_WT_DIR,
     DONE,
-    ENV_NO_INDEX,
     ESCALATE,
     EV_DISPATCH,
     EV_RETRY,
     EV_SESSION_END,
     FAIL,
     FIXES,
+    JOB_DIR_MIN_PARTS,
     KIND_AUDIT,
     KIND_FIX_PLAN,
     PASS,
@@ -92,7 +92,7 @@ from .requests import take_request
 from .run import Run
 from .steps_fields import fix_round_fields, mark_round_origin, step_kind
 from .triggers import is_trigger, log_trigger, retro_signals
-from .util import TOOLS, add_subcommand, append_event, jprint, live_dispatch_ids, now, paths, read_jsonl, read_text, unreported, work_path, write_text
+from .util import add_subcommand, append_event, jprint, live_dispatch_ids, paths, read_jsonl, read_text, unreported, work_path, write_text
 from .verdicts import has_verdict_line
 
 
@@ -107,31 +107,6 @@ def cmd_retro(a) -> None:
     )
     print(cli_orch_logs.incident_lines(a))
     print(f"Write .work/{a.stage}/retro/retro.md (<= 15 lines: tripped signals with numbers, one-line cause each, the pipeline change made in the same pass).")
-
-
-def warm_index(a) -> None:
-    """Keep the code search index fresh without anyone waiting for it: at most once a minute, start `local.py index` for the project in the background.
-    Cheap when nothing changed (about a second); after a merge or on a new worktree only the changed files are re-read, and vectors come from the shared cache.
-    ORCH_NO_INDEX=1 turns it off."""
-    tool = os.path.join(TOOLS, "search", "local.py")
-    w, _ = paths(a)
-    stamp = os.path.join(w, ".index-warm")
-    try:
-        if os.environ.get(ENV_NO_INDEX) or not os.path.exists(tool) or not os.path.isdir(a.dir):
-            return
-        if os.path.exists(stamp) and now() - os.path.getmtime(stamp) < 60:
-            return
-        os.makedirs(w, exist_ok=True)
-        open(stamp, "w").close()
-        subprocess.Popen(
-            [sys.executable, "-I", tool, "index", "--root", a.dir],
-            stdin=subprocess.DEVNULL,
-            stdout=open(os.path.join(w, "index.log"), "ab"),  # noqa: SIM115  # handle outlives this function
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-    except OSError:
-        pass  # a missing index only makes search slower, never blocks the stage
 
 
 def _record_dispatch(a, log, evs, d):
@@ -413,7 +388,7 @@ def _refuse_in_job_worktree(cwd: str, cmd: str) -> None:
     if cmd not in ("retry", "skip") or CLEANUP_WT_DIR not in parts:
         return
     at = len(parts) - 1 - parts[::-1].index(CLEANUP_WT_DIR)  # the last worktree-dir component
-    if len(parts) - at - 1 < 2:  # a job dir is <wt>/<stage>/<task>: a main checkout that lives under a `.wt` dir is not one
+    if len(parts) - at - 1 < JOB_DIR_MIN_PARTS:  # a job dir is <wt>/<stage>/<task>: a main checkout that lives under a `.wt` dir is not one
         return
     main_checkout = os.sep.join(parts[:at]) or os.sep
     sys.exit(f"orch {cmd}: cwd is a job worktree; run it from the main checkout {main_checkout} instead")

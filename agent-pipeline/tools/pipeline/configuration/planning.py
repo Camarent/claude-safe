@@ -8,6 +8,7 @@ from .limits import EV_DISPATCH, EV_SKIP
 from .paths import QRUN_WRAPPER
 from .pipeline_src import PIPELINE_SRC_DIR
 
+PLAN_ONLY_BLOCK = "blocked: no {tasks} in {dir}, only {plan}: run `{hint}`"  # cli_wave._run_guards: the stop line of a stage with a Plan.md and no TASKS.md
 NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
 TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam

@@ -12,7 +12,7 @@ import re
 import shlex
 import sys
 
-from .configuration import PRACTICES_DIR, TOOLS_DIR
+from .configuration import HOOK_LIMIT_ARG, HOOK_MARK_ARG, HOOK_MIN_ARGS, HOOK_STATE_ARG, PRACTICES_DIR, TOOLS_DIR
 from .shellwords import segments_of, substitution_bodies
 from .vibe_brace import (
     BRACE_LIST_RE,
@@ -405,7 +405,9 @@ def _side_hook(mode, argv, state) -> None:
         if mode == "notify":
             record_blocked(_json_in(), state)
             return
-        why = stop_reason(state, int(argv[4]) if len(argv) > 4 else 0, argv[5] if len(argv) > 5 else "blocked")
+        why = stop_reason(
+            state, int(argv[HOOK_LIMIT_ARG]) if len(argv) > HOOK_LIMIT_ARG else 0, argv[HOOK_MARK_ARG] if len(argv) > HOOK_MARK_ARG else "blocked"
+        )
         if why:
             print(json.dumps({"decision": "deny", "reason": why}))
     except (ValueError, OSError):
@@ -420,11 +422,11 @@ def hook_main(argv) -> int:
     `pre-tool` takes the report path only as the named argument `report=<path>` (REPORT_ARG, any position from argv[4]),
     the one write it allows outside the worktree and scratch. `pre-tool` fails closed on bad input;
     `notify` and `pre-llm` fail open."""
-    if len(argv) < 3:
+    if len(argv) < HOOK_MIN_ARGS:
         print(json.dumps({"decision": "deny", "reason": "hook called without mode, worktree and scratch; the call is denied."}))
         return 0
     mode, worktree, scratch = argv[0], argv[1], argv[2]
-    state = argv[3] if len(argv) > 3 else scratch
+    state = argv[HOOK_STATE_ARG] if len(argv) > HOOK_STATE_ARG else scratch
     if mode == "start":
         os.makedirs(scratch, exist_ok=True)
         return 0

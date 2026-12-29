@@ -1,6 +1,7 @@
 """cli_orch.warm_index: background indexer start, once-a-minute stamp, off switch."""
 
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -32,7 +33,7 @@ class WarmIndexTest(unittest.TestCase):
         os.environ.pop(ENV_NO_INDEX, None)
 
     def popen(self):
-        return mock.patch.object(cli_orch.subprocess, "Popen")
+        return mock.patch.object(subprocess, "Popen")
 
     def test_starts_the_indexer_once_per_minute(self):
         with self.popen() as p:
@@ -62,7 +63,7 @@ class WarmIndexTest(unittest.TestCase):
         p.assert_not_called()
 
     def test_start_failure_never_raises(self):
-        with mock.patch.object(cli_orch.subprocess, "Popen", side_effect=OSError("no fork")):
+        with mock.patch.object(subprocess, "Popen", side_effect=OSError("no fork")):
             self.assertIsNone(cli_orch.warm_index(self.a))
 
 
