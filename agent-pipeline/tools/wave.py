@@ -24,12 +24,13 @@ if __name__ == "__main__":
     from pipeline.cli_feature import add_feature_command
     from pipeline.cli_wave import main
     from pipeline.configuration import BACKLOG_SECRETS_PATH
+    from pipeline.overload_wait import Host
 
     def run_driver() -> int:
         supervised = fixer_launch.launch(sys.argv[1:], sys.argv[0], os.environ)
         if supervised is not None:
             return supervised
-        return main(extra_commands=(add_feature_command,), session=routed_session.session)
+        return main(extra_commands=(add_feature_command,), session=routed_session.session, host=Host())
 
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
     sys.exit(

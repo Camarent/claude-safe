@@ -12,7 +12,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, gate_workers, metrics, overload_wait, util
+from . import claude, claude_proc, gate_workers, metrics, overload_wait, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
 from .audit_phases import audit_dir_of, save_audit_reply
@@ -22,7 +22,6 @@ from .configuration import (
     AUDITORS,
     BLOCKED,
     CLAUDE_RC_PREFIX,
-    DONE,
     ENV_AGENT_KIND,
     ENV_GATE_KIND,
     ENV_GUARD_ALLOW,
@@ -338,31 +337,34 @@ def _review_session(c, d, f, args, workers: dict[str, str] | None = None) -> tup
     return u, False
 
 
-def _script_step(c, d, workers, host) -> dict:
-    """A script step; a gate timeout of an overloaded host is waited out and the step rerun (overload_wait), BLOCKED when it never passes."""
+def _script_step(c, d, workers) -> dict:
+    """A script step; a gate timeout of an overloaded host is waited out and the step rerun (overload_wait), BLOCKED when it never passes.
+    A rerun drops the slow-suite rows of the attempt before it: only the last attempt's rows stay."""
+    step, host = dispatch_task(c, d), overload_wait.host_of(c)
+    rows = slow_suite.mark(c.w)
 
     def attempt() -> dict:
-        return run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir)), step=dispatch_task(c, d), stage_dir=c.w, env_extra=workers)
+        slow_suite.rollback(c.w, rows)
+        return run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir)), step=step, stage_dir=c.w, env_extra=workers)
 
     def is_timeout(u) -> bool:
-        text = u["result"]
-        return not text.startswith(f"{VERDICT_PREFIX}{DONE}") and overload_wait.timed_out(text)
+        return overload_wait.only_timeouts(u["result"])
 
     u, gave_up = overload_wait.with_waits(attempt, is_timeout, host)
-    if host.stopping() and is_timeout(u):  # the stop ended the wait: no report, the relaunch runs the step again
+    if host and host.stopping() and is_timeout(u):  # the stop ended the wait: no report, the relaunch runs the step again
         return dict(u, stopped=True)
     if gave_up:
         return dict(u, error=True, result=f"{VERDICT_PREFIX}{BLOCKED}\n{OVERLOAD_GAVE_UP}\n{u['result']}")
     return u
 
 
-def run_one(c, d, workers: dict[str, str] | None = None, host: overload_wait.Host = overload_wait.HOST) -> tuple[dict, dict, dict]:
+def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, dict]:
     """Run dispatch D to its report. `workers` is the test worker cap of the step (run_slots gives each start its share of the host CPUs); None means no cap."""
     workers = workers or {}
     f = work_path(c.w, f"report-{d['id']}.md", create=True)
     reset_failed = False
     if d["agent"] == "script":
-        u = _script_step(c, d, workers, host)
+        u = _script_step(c, d, workers)
     else:
         turns = _auditor_turns(c, d) if d["agent"] in AUDITORS else None
         dev_dirs = (

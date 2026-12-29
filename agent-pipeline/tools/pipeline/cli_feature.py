@@ -61,6 +61,7 @@ from .configuration import (
     RETRO_DIR,
     SLOW_SUITE_FILE,
     TASKS_FILE,
+    TEST_TIMEOUT_EXIT,
     project,
     repo_dir,
     test_env,
@@ -234,7 +235,7 @@ def _warn_slow_done_when(a, phase, limit: float) -> None:
             )
 
 
-def run_done_when(a, phase, host: overload_wait.Host = overload_wait.HOST) -> tuple[bool, str]:
+def run_done_when(a, phase) -> tuple[bool, str]:
     """-> (ok, tail of output). Runs the phase's done_when in the repo folder with the project's test_env. A full project check runs under the full-gate script
     limit and is marked with the full gate kind; any other done_when runs under GATE_TIMEOUT_S."""
     cfg = project(a.dir)
@@ -246,18 +247,20 @@ def run_done_when(a, phase, host: overload_wait.Host = overload_wait.HOST) -> tu
         env[ENV_GATE_KIND] = GATE_KIND_FULL
     _warn_slow_done_when(a, phase, limit)
 
-    def attempt() -> tuple[bool, str]:
+    def attempt() -> tuple[int, str]:
         try:
             # runs a command from the plan, authored by the architect; the pipeline trusts the plan
             r = subprocess.run(  # noqa: S602  # nosec B602 - the plan's done_when is trusted input, authored by the architect
                 phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False
             )
-            return r.returncode == 0, (r.stdout + r.stderr)[-600:]
+            return r.returncode, (r.stdout + r.stderr)[-600:]
+        except subprocess.TimeoutExpired as e:
+            return TEST_TIMEOUT_EXIT, str(e)
         except (OSError, subprocess.SubprocessError) as e:
-            return False, str(e)
+            return 1, str(e)
 
-    result, _ = overload_wait.with_waits(attempt, lambda res: not res[0] and overload_wait.timed_out(res[1]), host)
-    return result
+    (rc, tail), _ = overload_wait.with_waits(attempt, lambda res: res[0] == TEST_TIMEOUT_EXIT, overload_wait.host_of(a))
+    return rc == 0, tail
 
 
 def block(a, message) -> int:

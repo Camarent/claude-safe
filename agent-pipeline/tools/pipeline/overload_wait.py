@@ -10,7 +10,17 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from . import claude_proc
-from .configuration import OVERLOAD_LOAD_PER_CPU, OVERLOAD_POLL_S, OVERLOAD_TIMEOUT_RE, OVERLOAD_WAITS_S
+from .configuration import (
+    OVERLOAD_LINE_RED_RE,
+    OVERLOAD_LINE_TIMEOUT_RE,
+    OVERLOAD_LOAD_PER_CPU,
+    OVERLOAD_OUTPUT_RES,
+    OVERLOAD_POLL_S,
+    OVERLOAD_REPORT_COUNT_RE,
+    OVERLOAD_REPORT_RED_RE,
+    OVERLOAD_REPORT_TIMEOUT_RE,
+    OVERLOAD_WAITS_S,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,16 +31,28 @@ class Host:
     cpus: Callable[[], int | None] = os.cpu_count
     sleep: Callable[[float], None] = time.sleep
     now: Callable[[], float] = time.monotonic
-    stopping: Callable[[], bool] = lambda: claude_proc.STOPPING
+    stopping: Callable[[], bool] = lambda: claude_proc.STOP_LATCHED
 
 
-HOST = Host()
 T = TypeVar("T")
 
 
-def timed_out(text: str) -> bool:
-    """True when TEXT, the output of a run, says a test or gate run hit its time limit."""
-    return bool(re.search(OVERLOAD_TIMEOUT_RE, text))
+def host_of(a: object) -> Host | None:
+    """-> the Host an entry point injected into the run or args A (a.host), else None: nothing is ever waited out."""
+    return getattr(a, "host", None)
+
+
+def only_timeouts(output: str) -> bool:
+    """True when OUTPUT, a red script step's text, says a run hit its time limit and names no other red command.
+    An unknown form, or a report cut so that a red command is missing, is False: a real red is reported at once."""
+    if any(re.search(pattern, output) for pattern in OVERLOAD_OUTPUT_RES):
+        return True
+    count, line = re.search(OVERLOAD_REPORT_COUNT_RE, output), re.search(OVERLOAD_LINE_RED_RE, output)
+    if count and (not line or count.start() < line.start()):
+        reds = list(re.finditer(OVERLOAD_REPORT_RED_RE, output))
+        timeout = re.compile(OVERLOAD_REPORT_TIMEOUT_RE)
+        return 0 < len(reds) == int(count[2]) - int(count[1]) and all(timeout.match(output, red.end()) for red in reds)
+    return bool(line and re.search(OVERLOAD_LINE_TIMEOUT_RE, line[0]))
 
 
 def overloaded(host: Host) -> bool:
@@ -38,10 +60,13 @@ def overloaded(host: Host) -> bool:
     return host.load()[1] > OVERLOAD_LOAD_PER_CPU * (host.cpus() or 1)
 
 
-def with_waits(attempt: Callable[[], T], is_timeout: Callable[[T], bool], host: Host = HOST) -> tuple[T, bool]:
+def with_waits(attempt: Callable[[], T], is_timeout: Callable[[T], bool], host: Host | None) -> tuple[T, bool]:
     """Run ATTEMPT; while its result is a timeout (IS_TIMEOUT) on an overloaded host, wait and rerun, once per OVERLOAD_WAITS_S entry.
+    No HOST (no entry point injected one): one run, no wait.
     A driver stop ends the wait with no further run. -> (last result, gave up: still an overload timeout after every wait)."""
     result = attempt()
+    if host is None:
+        return result, False
     for wait in OVERLOAD_WAITS_S:
         if not (is_timeout(result) and overloaded(host)):
             return result, False

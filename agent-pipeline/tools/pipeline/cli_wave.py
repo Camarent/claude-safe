@@ -430,7 +430,7 @@ def _run_entry(a, ap: argparse.ArgumentParser) -> int:
     return on_name(a)
 
 
-def main(argv=None, extra_commands=(), session=None) -> int:
+def main(argv=None, extra_commands=(), session=None, host=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     add_subcommand(sub, "metrics", cmd_metrics)
@@ -444,6 +444,7 @@ def main(argv=None, extra_commands=(), session=None) -> int:
         add(sub)
     a = ap.parse_args(argv)
     a.session = session  # session function of this run: the entry point injects the routed one, None runs the claude command only (session.py session_of)
+    a.host = host  # overload_wait.Host: the entry point injects the real one, None waits out no timeout
     lead_context.check()
     refusal = launcher_guard.check(project(a.dir), os.environ, a.cmd, getattr(a, "dry_run", False))
     if refusal is not None:

@@ -81,7 +81,7 @@ def red_base_block(a) -> str:
     return _run_preflight(a, cfg, repo, folder, head)
 
 
-def _run_preflight(a, cfg, repo, folder, head, host: overload_wait.Host = overload_wait.HOST):
+def _run_preflight(a, cfg, repo, folder, head):
     """Run the gates (and `gates_merge`) on the base unless HEAD already ran green. -> the blocked text, '' when green."""
     from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
 
@@ -94,8 +94,8 @@ def _run_preflight(a, cfg, repo, folder, head, host: overload_wait.Host = overlo
     env = {**os.environ, **test_env(cfg, a.dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
     results, _ = overload_wait.with_waits(
         lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True)),
-        lambda rs: any(rc == TEST_TIMEOUT_EXIT for _c, rc, _secs, _text in rs),
-        host,
+        lambda rs: {r[1] for r in rs if r[1]} == {TEST_TIMEOUT_EXIT},
+        overload_wait.host_of(a),
     )
     bad = [r for r in results if r[1] != 0]
     if not bad:
