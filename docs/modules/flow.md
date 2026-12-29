@@ -5,6 +5,11 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 ## 1. Plan
 - A task is at most 8 predicted files (`TASK_FILES_FAIL`). A larger task fails `plan check` (`check_task_size`): split it by seam.
 - The predicted file list is a guide for the dev, not a fence.
+- Early plan (`early_plan` setting, off by default): when every task of a phase has merged, `early_plan_trigger.on_closing` starts the planning of the next phase beside the run, as `plan-early` (`cs-wave plan-early --feature F --phase P --commit C --dir D`). It starts nothing when the next phase has TASKS.md or a record already, has an unfinished dependency, or is the finish phase, and nothing when a check fails.
+- State record: the trigger writes the JSON record named by `EARLY_PLAN_FILE` into the next phase's stage folder with status `planning` and the commit the plan is made from. The child sets `planned` or `failed` (`early_plan_state`). The record keeps a digest of the Plan.md row (goal, done_when, depends, paths).
+- Recheck at phase start: `early_plan_recheck.recheck` settles the record before the phase starts (`cli_feature._run_phase`). It keeps the plan when the row digest matches, the status is `planned` and no task file overlaps the files changed since the recorded commit, and the checks are green. It replans only the touched tasks in one session and keeps that result only when the checks are green. Otherwise it discards the plan, and the phase plans from scratch.
+- Every failure falls back to planning at phase start: a `failed` record, an unreadable record, a dead planner, a planner wait past its limit, a replan that raises, red checks, a changed row or an unknown commit. No failure blocks a phase.
+- The phase does not start while its record exists (`plan_start_gate`: the early plan is not accepted). The recheck removes the record on every path.
 
 ## 2. Merge batches and slots
 - Slot loop (`run_slots`): ask the next decision (`orch next`), start its dispatches in the step pool, wait for the first step to finish, record it, ask again. A finished step frees its slot at once. With no step running, a decision that is not a dispatch returns as it is.

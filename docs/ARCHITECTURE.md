@@ -24,6 +24,11 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [report marks](../agent-pipeline/tools/pipeline/report_marks.py) - the facts a report carries (counts, PLAN-ERROR, NO FIX, gate veto), read from its text or its status block and kept on the report event; `marks` is the one reader.
 - [changed_select](../agent-pipeline/tools/pipeline/changed_select.py) - test-line and changed-test selection for testrun: split a Test line into argv, find the test files a job diff changed, read a red command's verdict.
 - [fixer_retry](../agent-pipeline/tools/pipeline/fixer_retry.py) - the retry writer of the fixer hook: runs `orch retry` for the step of a fixed ask when the fixer session did not write it.
+- [early_plan_trigger](../agent-pipeline/tools/pipeline/early_plan_trigger.py) - closing hook of a run: starts the early plan of the next phase when the `early_plan` setting is on and its checks pass.
+- [early_plan_child](../agent-pipeline/tools/pipeline/early_plan_child.py) - the `plan-early` child: plans one phase from the code at its commit and sets the early plan record.
+- [early_plan_recheck](../agent-pipeline/tools/pipeline/early_plan_recheck.py) - recheck of an early plan record at phase start: keeps, replans or discards the plan.
+- [early_plan_state](../agent-pipeline/tools/pipeline/early_plan_state.py) - the early plan record file in a stage folder: its status, commit and Plan.md row digest.
+- [early_plan_tree](../agent-pipeline/tools/pipeline/early_plan_tree.py) - the code tree at a fixed commit that an early planner reads: a detached git worktree, removed on exit.
 - [tests](modules/tests.md) - unit tests of the pipeline tools in `agent-pipeline/tools/tests/`, run through ptest.py with per-test scratch TMPDIR and a suite hygiene guard.
 
 ## Flow

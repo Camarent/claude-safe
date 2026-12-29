@@ -157,6 +157,9 @@ If an agent is refused by the classifier several times in a row inside a job wor
 ## Cost
 Per run: `cs-agent-cost <log> --top N`. Per task, per model, with retries and cost per completed task: `cs-ledger <repo-or-logs-dir>` (at block end and after any stuck round; paste the 5-line summary into the stage retro).
 
+## Early plan
+With the `early_plan` setting on, the next phase is planned while the current one runs. The lead sees an `early-plan` metrics event for each early planner run. A phase with an early plan record that is not accepted does not start: the start gate prints `early plan record in stage folder <dir>, the stage does not start: the early plan is not accepted`. The recheck at phase start settles the record first, so that message stays only when the record remains. Setting: `early_plan` (off by default; see [settings](../docs/modules/settings.md)).
+
 ## Plan checks (`cs-plan check`)
 - `qrun-op:` fails a `Test:` line with a shell operator (`&&`, `||`, `|`, `;`, `!`) right after `cs-qrun --`: the architect wraps it as `cs-qrun -- bash -c '...'`.
 - `pins:` fails a task that edits a data or setting file a test pins without listing that test.
