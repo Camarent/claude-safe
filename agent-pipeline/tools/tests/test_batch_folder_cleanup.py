@@ -155,10 +155,7 @@ class BatchPruneTest(unittest.TestCase):
         theirs_gone = self.make_folder(OLD_BATCH, repo=other)
         state = self.repo / WORK_DIR / BACKLOG_LOOP_STATE_DIR
         state.mkdir()
-        batch_file = state / BACKLOG_LOOP_BATCH_FILE
-        batch_file.write_text('{"version": 1}\n')
-        os.chmod(batch_file, 0)  # the real load_batch read raises PermissionError, an OSError
-        self.addCleanup(os.chmod, batch_file, 0o644)
+        (state / BACKLOG_LOOP_BATCH_FILE).mkdir()  # a directory where the batch file is: load_batch read raises IsADirectoryError, an OSError, for root too
         self.prune(probes=fake_probes(open_batch=backlog_prune._open_batch), repos=[self.repo, other])
         self.assertTrue(mine_kept.is_dir())
         self.assertFalse(theirs_gone.exists())
