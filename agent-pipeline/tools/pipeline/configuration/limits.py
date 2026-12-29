@@ -15,7 +15,8 @@ MAX_ROUNDS = 2  # failed review rounds before the lead is asked
 MAX_TRIES = 4  # runs of one role (dev, reviewer) per task, any model; a fifth goes to the lead
 REVIEW_EXTRA_ROUNDS = 1  # extra dev rounds after the last failed review round (MAX_ROUNDS), each with the verbatim findings; 0 = the lead is asked at once
 EXTRA_ROUND_WHY = "extra review round: the dev reworks the verbatim text of every failed review"  # dispatch reason of an extra dev round (counted from the log)
-NIT_PASS_WHY = "nit-only review FAIL after the failed rounds: PASS with the nits as notes"  # noqa: S105  # nosec B105  # KEEP: a log reason text, not a password; reason of the PASS report that closes such a task (its file names the nits)
+# KEEP: a log reason text, not a password; reason of the PASS report that closes such a task (its file names the nits)
+NIT_PASS_WHY = "nit-only review FAIL after the failed rounds: PASS with the nits as notes"  # noqa: S105  # nosec B105
 NIT_TIER_ROUNDS = (
     MAX_ROUNDS  # failed review rounds after which a nit-only review FAIL closes as PASS, its nits appended to BACKLOG_NOTES_PATH; before it the dev reworks
 )
@@ -27,7 +28,8 @@ LOCAL_PROMPT_OVERHEAD_TOKENS = 4000  # rules, criteria and brief around the revi
 EST_ASCII_CHARS_PER_TOKEN = 3.5  # pipeline.util.est_tokens: ASCII text; any other character counts as one token (conservative)
 PREREVIEW_INPUT_TOKENS = min(
     int((LOCAL_CONTEXT_TOKENS - LOCAL_ANSWER_TOKENS - LOCAL_PROMPT_OVERHEAD_TOKENS) * 0.85), 40_000
-)  # est. tokens one pre-review call may send; start conservative; raise after timing real inputs (5k/20k/50k/90k tokens) on an idle model; the computed figure (window - answer - prompt - 15% safety, 103762) is the hard ceiling; more is SKIPPED, never chunked
+)  # est. tokens one pre-review call may send; start conservative; raise after timing real inputs (5k/20k/50k/90k tokens) on an idle
+# model; the computed figure (window - answer - prompt - 15% safety, 103762) is the hard ceiling; more is SKIPPED, never chunked
 PREREVIEW_DIFF_CHARS = int(
     PREREVIEW_INPUT_TOKENS * EST_ASCII_CHARS_PER_TOKEN
 )  # prereview.py: diff chars read per repo from the job worktree: a longer one is over the token budget anyway, so a cut diff is skipped, not reviewed half
@@ -55,7 +57,8 @@ LANG_IGNORES = (
     (("pyproject.toml", "setup.py", "requirements.txt", "*.py"), ("__pycache__/", "*.pyc", ".venv/", ".coverage", ".coverage.*", ".pytest_cache/")),
     (("package.json",), ("node_modules/", "dist/")),
     (("Cargo.toml",), ("target/",)),
-)  # prepare_repo.py: marker names or `*` globs in the repo root -> .gitignore lines for that language (only detected languages get lines; untracked build output stops the dirty-tree preflight)
+)  # prepare_repo.py: marker names or `*` globs in the repo root -> .gitignore lines for that language (only detected languages get
+# lines; untracked build output stops the dirty-tree preflight)
 GITATTRIBUTES_FILE = ".gitattributes"  # prepare_repo.py: the repo's tracked attributes file, gets GITATTRIBUTES_LINES when a notes or changelog file exists
 GITATTRIBUTES_LINES = (
     ".notes/backlog.md merge=union",
@@ -140,12 +143,14 @@ SHELL_BUILTINS = frozenset(
     }
 )  # prepare_repo.py toolchain check: first words that need no binary on PATH
 PYTHON_MODULE_PROBES = ("pytest",)  # prepare_repo.py: `<python> -m <module>` in a gate -> that interpreter must import the module
-PATH_HINT = "put it on the driver's PATH (install it there, or `export PATH=<its folder>:$PATH` before starting the driver)"  # prepare_repo.py: how to fix a missing tool
+# prepare_repo.py: how to fix a missing tool
+PATH_HINT = "put it on the driver's PATH (install it there, or `export PATH=<its folder>:$PATH` before starting the driver)"
 PREREVIEW_SKIP_REVIEWER, PREREVIEW_SKIP_ASK = "reviewer", "ask_main"  # values of the `prereview_skip` setting
 ENV_PREREVIEW_SKIP = "PIPELINE_PREREVIEW_SKIP"  # env override of `prereview_skip`
 PREREVIEW_FREE_ROUNDS = 2  # pre-review FAILs per task that go back to the dev without costing a dev try; after that the paid reviewer runs
 CHANGELOG_DIFF_FLAG = "--unified=0"  # git diff flag of the PR body changelog read: changed lines only, no context lines
-GATE_FREE_ROUNDS = 2  # task gate runs per task that may go red and back to the dev without costing a dev try; the next red goes to one Sonnet dev run, a red after that to the lead
+GATE_FREE_ROUNDS = 2  # task gate runs per task that may go red and back to the dev without costing a dev try; the next red goes to one Sonnet dev run,
+# a red after that to the lead
 HAIKU_DEV_TRIES = 2  # Haiku dev runs per task before the dev moves to Sonnet
 SESSION_TIMEOUT_S = 1800.0  # one headless session (env WAVE_TIMEOUT overrides)
 GIT_LONG_TIMEOUT_S = 120  # one git call that may merge or check out (pipeline/worktree.py)
@@ -175,12 +180,14 @@ GATE_WATCH_SHOW = 10  # audit/gatewatch.py: changed paths one gate report lists
 GATE_ENV_NAMES = ("TZ", "TMPDIR", "HOME", "PATH")  # a red task gate report lists these environment variables ...
 GATE_ENV_PREFIXES = ("GIT_", "WT_")  # ... and every variable that starts with one of these (plus the names in the project's `test_env`)
 SCRIPT_TIMEOUT_S = 1800.0  # one no-model script step (audit_run, final_check, ux_run ...): killed after this
-HEARTBEAT_S = 60.0  # seconds between the heartbeat lines a running no-model script step prints to stderr (driver.run_script); the start and result lines are always printed
+HEARTBEAT_S = 60.0  # seconds between the heartbeat lines a running no-model script step prints to stderr (driver.run_script); the start and
+# result lines are always printed
 AGENT_TOOL_TIMEOUT_S = 600  # the agent Bash tool kills a command after this (Claude Code maximum, 600000 ms)
 GATE_TIMEOUT_S = AGENT_TOOL_TIMEOUT_S - 60  # qrun and testrun kill a gate after this: below AGENT_TOOL_TIMEOUT_S, so the agent gets the output line
 TEST_DRAIN_S = 5  # plan_testrun: after a killed Test line, wait this long for the output pipes: a child that left the process group may hold them open
 TEST_TIMEOUT_EXIT = 124  # exit of a Test or Dry run line the step time limit killed (plan_dryrun.run_timed; the timeout(1) convention)
-MUTATION_GATE_TIMEOUT_S = 300  # qrun kills one gate run of a reviewer mutation check (ENV_GATE_KIND=mutation) after this: a mutation run is one test, not the full gate; never above GATE_TIMEOUT_S
+MUTATION_GATE_TIMEOUT_S = 300  # qrun kills one gate run of a reviewer mutation check (ENV_GATE_KIND=mutation) after this: a mutation run is one
+# test, not the full gate; never above GATE_TIMEOUT_S
 GIT_NETWORK_TIMEOUT_S = 300  # one git push / fetch (pipeline/pr_ops.py)
 GIT_QUICK_TIMEOUT_S = 30  # one cheap git read (configuration.gitbranch._git_out, audit_run rev-parse)
 LOCAL_FIND_TIMEOUT_S = 120  # one `local.py find` call of the brief builder
@@ -240,7 +247,8 @@ WAVE_UNLIMITED = 10**6  # cli_wave dry loop: stand-in for "no --max-dispatches /
 WAVE_STEP_CAP = 500  # cli_wave dry loop: steps before it stops whatever the plan does
 JOB_DIFF_MAX_CHARS = 14000  # a job's diff handed to a reviewer is cut at this many characters
 LINK_WRITE_SHOWN = 5  # files named in an outside-write note
-LINK_WRITE_PATCH = "linkwrite-{task}-{stamp}-{repo}.patch"  # the reverted outside write, kept in the stage's work folder (one per repo; a retry never overwrites an earlier one)
+# the reverted outside write, kept in the stage's work folder (one per repo; a retry never overwrites an earlier one)
+LINK_WRITE_PATCH = "linkwrite-{task}-{stamp}-{repo}.patch"
 ADD_REPO_CMD = (
     "{tool} add-repo --stage {stage} --task {task} --dir {dir} --repo"  # the command a dev runs to get a real worktree of a nested repo; the repo is appended
 )
@@ -278,7 +286,8 @@ MAIN_DIRT_REWORK_NOTE = (  # dev rework line when the rework file holds a MAIN-D
     " MAIN-DIRT was reported for this task: the main checkout changed while it ran. Your job worktree root is your current directory "
     "(shown as `.`); write only there, by paths relative to it or absolute under it, never into the main checkout."
 )
-BASE_FLAKE_PREFIX = "base-flake:"  # report line for a gate failure that is not the task's (red on the stage base too, or green on an unchanged rerun): `base-flake: <failing test ids>`
+# report line for a gate failure that is not the task's (red on the stage base too, or green on an unchanged rerun): `base-flake: <failing test ids>`
+BASE_FLAKE_PREFIX = "base-flake:"
 FAIL_ID_RES = (  # regexes (group 1 = test id) that read the failing test ids out of a gate's output: pytest summary, unittest header, a plain `FAIL name` line
     r"(?m)^FAILED\s+(\S+)",
     r"(?m)^(?:FAIL|ERROR):\s+(\S+(?: \([\w.]+\))?)",
@@ -289,7 +298,8 @@ FAIL_IDS_SHOWN = 10  # failing test ids named in a base-flake line
 COLLISION_FILE_RE = r"\btest_\w+\.py\b"
 PRE_EXISTING_RED = "pre-existing red: <command>"  # what a dev reports for a gate that is red on the base too
 LINK_FIX = (
-    "If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`; "
+    "If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the "
+    "files under `Extra files:`; "
     "a gate that is red on the base is not yours: report `" + PRE_EXISTING_RED + "` and finish DONE."
 )
 LINK_WRITE_NOTE = (
@@ -301,7 +311,8 @@ LINK_NEW_FILES_NOTE = (
     "They were left in place. If you created them, remove them (`rm`) after you have made them in your own worktree. " + LINK_FIX
 )
 LINK_COMMIT_NOTE = (
-    "FAIL: path outside this task's worktree: a commit was made in the main copy of a nested repo this task does not list ({repos}). It was left in place for the lead to revert. "
+    "FAIL: path outside this task's worktree: a commit was made in the main copy of a nested repo this task does not list ({repos}). It was "
+    "left in place for the lead to revert. "
     "Do not run git commands in a linked repo. " + LINK_FIX
 )
 LINK_UNSAVED_NOTE = (
@@ -319,13 +330,15 @@ GATE_LABELS = {"gates": "gate", "gates_merge": "gates_merge", "gates_final": "ga
 EV_FORCED_REMOVE = (
     "forced_remove"  # a worktree removed with --force although its refusal check fired; carries no `task` key (the retry ladder reads every event with one)
 )
-EV_SETUP = "setup"  # metrics.jsonl: one worktree_setup command of a new job worktree (for = task, cmd, rc, seconds); no `task` key (the retry ladder reads every event with one)
+EV_SETUP = "setup"  # metrics.jsonl: one worktree_setup command of a new job worktree (for = task, cmd, rc, seconds); no `task` key (the retry
+# ladder reads every event with one)
 FORCED_WHY_MAX = 300  # chars of the refusal text kept in a `forced_remove` event
 WHY_MAX = 300  # chars of a reason kept in a retry or override event and in a verdict's why text
 EV_MAIN_DIRT_CLEARED = (
     "main_dirt_cleared"  # a BLOCKED run that named main-checkout dirt ran again once the main checkout was clean; `task` and `step` (the BLOCKED run's id)
 )
-EV_MAIN_RESTORED = "main_restored"  # the main checkout was on another branch at merge time and wt.py switched it back to the stage branch; carries no `task` key (as forced_remove)
+EV_MAIN_RESTORED = "main_restored"  # the main checkout was on another branch at merge time and wt.py switched it back to the stage branch; carries no
+# `task` key (as forced_remove)
 PLAN_MAX_PHASES = 99  # highest NN- phase folder number
 PLAN_REVIEW_ROUNDS = 1  # plan-reviewer rounds per plan before the plan goes on (each fix pass is followed by a re-review)
 PLAN_REVIEW_SMALL_MAX_TASKS = 7  # a one-phase plan with at most this many tasks gets the light review only
@@ -352,7 +365,8 @@ GATE_NOTES_CHARS = 8000  # escalation gate prompt: plan-notes.md (tail cut first
 GATE_RULES_CHARS = 8000  # escalation gate prompt: the repo's AGENTS.md (tail cut first)
 GATE_NEWEST_CHARS = 8000  # escalation gate prompt: the newest failure report, the live failure (never cut for the others)
 GATE_EARLIER_CHARS = 600  # escalation gate prompt: each earlier failure report; a repeated error stays visible, it is never the deciding line
-GATE_ANSWER_TOKENS = 3500  # escalation gate: thinking + answer budget; with the char budgets above (about 32k chars, at most one token each) the prompt fits LOCAL_CONTEXT_TOKENS
+GATE_ANSWER_TOKENS = 3500  # escalation gate: thinking + answer budget; with the char budgets above (about 32k chars, at most one token each) the
+# prompt fits LOCAL_CONTEXT_TOKENS
 GATE_PLAN_ERROR = "plan_error"  # judge kind: the brief contradicts a test, an invariant or itself; the lead edits the task
 GATE_KINDS = (GATE_PLAN_ERROR, "missing_fact", "owner_choice", "environment")  # judge answer `kind`; any other value is ignored
 PLAN_NOTES_FILE, RULES_FILE = "plan-notes.md", "AGENTS.md"  # files the escalation gate shows the judge (stage/feature dir, repo root)
@@ -360,7 +374,8 @@ REPORT_GRACE_S = 60  # a session alive this long after its report got a VERDICT 
 POLL_S = 5
 SEARCH_TOOL_NAMES = (
     tuple(dict.fromkeys(cmdnames.names_for(cs_index(), "lp"))) if cs_index() and "lp" in cs_index()["commands"] else ("lp", "local.py")
-)  # from the command index (name, script file, aliases); names of the local search tool in a Bash command (alias on the container, script on the host); lp_share.py and retro_numbers.py count both
+)  # from the command index (name, script file, aliases); names of the local search tool in a Bash command (alias on the container,
+# script on the host); lp_share.py and retro_numbers.py count both
 RETRO_BIG_READ_CHARS = 30_000  # retro session scan: a whole-file Read (no offset/limit) with a result above this is a big read
 RETRO_GREP_CMD_NAMES = ("grep", "rg", "egrep")  # retro session scan: command words that count as a grep call
 EV_REPORT, EV_DISPATCH, EV_SKIP, EV_SESSION, EV_RETRY = "report", "dispatch", "skip", "session", "retry"  # orch.jsonl / metrics.jsonl event names
@@ -377,7 +392,8 @@ SESS_VIBE_FAILURE_ERROR = "vibe_failure_error"  # first chars of that failure's 
 VIBE_ERROR_KEEP = 300  # chars of a vibe failure error kept in a metrics row or event
 SESS_VIBE_REFUSED = "vibe_refused"  # every refused call of the failed vibe run as {tool, command, why}, in full (no VIBE_ERROR_KEEP cut)
 VIBE_LOG_TEXT_MAX = 4000  # chars of a command or refusal reason kept in the vibe logs: a safety cap far above any real command
-VIBE_REFUSAL_LOG = "vibe-refusals.jsonl"  # the refused calls of the failed vibe runs of a stage, one JSON line per call with its dispatch id; in the stage folder, kept after the run's home is removed (driver._count_fallback)
+VIBE_REFUSAL_LOG = "vibe-refusals.jsonl"  # the refused calls of the failed vibe runs of a stage, one JSON line per call with its dispatch id; in the
+# stage folder, kept after the run's home is removed (driver._count_fallback)
 SESS_VIBE_FAILURE_SECONDS = "vibe_failure_seconds"  # wall seconds the failed vibe run took
 SESS_VIBE_CAP_S = "vibe_cap_s"  # the kill cap the vibe run ran under (vibe session rows)
 SESS_VIBE_STOPPED = "vibe_stopped"  # stopped reason of a vibe run that was not a clean failure (time_limit)
@@ -409,7 +425,8 @@ GATE_MODE_FULL = "full"  # gate mode of a command or script that names no mode f
 HEADER_LINES_MAX = 10  # first lines of a script scanned for the modes its header lists
 EV_GATE_CMD = "gate_cmd"  # metrics.jsonl: one record per gate command run by the task gates or a wave merge (gate name, exit code, seconds)
 EV_RETRY_REFRESH = "retry_refresh"  # orch.jsonl: `retry` rebased the job branch (or dropped leftovers); no verdict, so history() must not end on it
-EV_PROVIDER_FALLBACK = "provider_fallback"  # orch.jsonl: a session of a non-claude provider failed cleanly and reran on claude (provider, role, dispatch); the retro counts them per provider
+EV_PROVIDER_FALLBACK = "provider_fallback"  # orch.jsonl: a session of a non-claude provider failed cleanly and reran on claude (provider, role, dispatch); the
+# retro counts them per provider
 EV_SESSION_END = "session_end"  # orch.jsonl: a dispatch's session ended with no report (id, reason: the stop, the wall or turn cap, the claude exit code)
 SESSION_TIMEOUT_RESULT = "wave: session timeout"  # result of a claude run killed at its wall cap; session_end reason maps it
 CLAUDE_RC_PREFIX = "wave: claude rc="  # result of a claude run that exited non-zero; the exit code follows the prefix
@@ -428,7 +445,8 @@ LIMIT_MARGIN_S = 120  # wait this long after the printed reset time before runni
 LIMIT_FALLBACK_S = 900  # no parsable reset time: wait this long, then try again
 LIMIT_RECHECK_S = 900  # a usage-limit wait runs in slices of this many seconds; the session re-reads the clock after each slice (tool setting limit_recheck_s)
 LIMIT_WAIT_MAX_S = 8 * 3600  # total waiting per session; beyond this the limit notice stays the result (the run then stops as before)
-LIMIT_PROBE_TIMEOUT_S = 120  # the probe of a usage-limit wait (claude.limit_probe): one short claude run that must answer within this many seconds (tool setting limit_probe_timeout_s)
+LIMIT_PROBE_TIMEOUT_S = 120  # the probe of a usage-limit wait (claude.limit_probe): one short claude run that must answer within this many seconds (tool
+# setting limit_probe_timeout_s)
 LIMIT_PROBE_PROMPT = "Reply with the word ok."  # the probe's prompt: a one-turn claude run without tools (tool setting limit_probe_prompt)
 QRUN_LOG_MAX_AGE_S = int(os.environ.get("QRUN_LOG_MAX_AGE_S", str(7 * 24 * 3600)))  # qrun-*.log older than this may be pruned by the next qrun run ...
 QRUN_LOG_MIN_KEEP = int(os.environ.get("QRUN_LOG_MIN_KEEP", "20"))  # ... but only while at least this many newer logs remain (a minimum, no cap)
@@ -437,8 +455,9 @@ QRUN_TAP_EXCERPT_LINES = 8  # lines kept of one failing TAP test, its `not ok` l
 RETRO_ASK_CAUSE_CHARS = 60  # feature_retro: chars of an ask_main message (task id and file paths removed) that name its cause when stops are counted
 QRUN_ENV = {
     "PYTHONDONTWRITEBYTECODE": "1"
-}  # env every qrun command gets before the project's `test_env` (which may override it): a Python test run leaves no untracked `__pycache__` that the dirty-tree preflight would stop on
-QRUN_TMP_PREFIX = "qrun-tmp-"  # each qrun command gets its own TMPDIR with this prefix, removed when the command ends (parallel tasks share /tmp; a project temp-leak guard would blame one task for the other's dirs)
+}  # env every qrun command gets before the project's `test_env` (which may override it): a Python test run leaves no untracked
+# `__pycache__` that the dirty-tree preflight would stop on
+QRUN_TMP_PREFIX = "qrun-tmp-"  # each qrun command gets its own TMPDIR with this prefix, removed when it ends
 # dir the qrun TMPDIR is created in when it exists and is writable; a long parent TMPDIR would break AF_UNIX socket paths (sockets need short paths)
 QRUN_TMP_BASE = os.environ.get("QRUN_TMP_BASE", "/tmp")  # noqa: S108  # nosec B108  # KEEP: only the parent of a private mkdtemp dir
 QRUN_TMP_MAX_PATH = int(
