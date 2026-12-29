@@ -376,11 +376,11 @@ def growth_check(cfg, results, gates):
     return out, within
 
 
-def base_red_lines(cleared, gates=None, base=""):
+def base_red_lines(base_red, gates=None, base=""):
     """One `gate <name>: red on base` line per command red on the stage base too (BASE_RED_MARK):
     the failure must be fixed in this batch or marked with a backlog entry."""
     gates = gates or {}
-    return [f"gate {gates.get(c, c)}: {BASE_RED_MARK} ({base}): {c}; fix it in this batch or mark it with a backlog entry" for c in cleared]
+    return [f"gate {gates.get(c, c)}: {BASE_RED_MARK} ({base}): {c}; fix it in this batch or mark it with a backlog entry" for c in base_red]
 
 
 def rerun_red(results, repo, env, groups=None, runner=run_group):
@@ -462,17 +462,17 @@ def main(argv=None):
         env[ENV_GATE_KIND] = GATE_KIND_FULL  # qrun records the run as a full gate run (gate_timing: full limit)
     if a.base_head:
         with base_tree(repo, a.base_head) as base:
-            results, cleared = run_final(cfg, repo, env, base=base)
+            results, base_red = run_final(cfg, repo, env, base=base)
     else:
-        results, cleared = run_final(cfg, repo, env)
+        results, base_red = run_final(cfg, repo, env)
     results, growth_ok = growth_check(cfg, results, gates)
     if a.stage:
         for w in log_gate_cmds(
-            os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, base_red=cleared, limits=cfg[GATE_TIME_WARN_KEY]
+            os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, base_red=base_red, limits=cfg[GATE_TIME_WARN_KEY]
         ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
     out = report(results, gates)
-    lines = [*growth_ok, *base_red_lines(cleared, gates, a.base_head[:12] or repo)]
+    lines = [*growth_ok, *base_red_lines(base_red, gates, a.base_head[:12] or repo)]
     print("\n".join([out, *lines]) if lines else out)
     return 0
 
