@@ -14,6 +14,8 @@ PIPELINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 AGENTS = os.path.join(PIPELINE, "agents")
 PRACTICES = os.path.join(PIPELINE, "practices")
 BULLET_CAP = 400
+# the architect rule is trigger-only: it lives in the rare rules file, which architect.md names with its trigger
+ARCHITECT_RARE = os.path.join(AGENTS, "architect", "rare-rules.md")
 
 
 def read(path):
@@ -28,12 +30,13 @@ def rule_lines(text, *terms):
 
 class VariantRules(unittest.TestCase):
     def test_c1_architect_bullet_lists_every_variant_of_a_replaced_path(self):
-        bullets = rule_lines(read(os.path.join(AGENTS, "architect.md")), "replaces an existing path", "variant")
+        bullets = rule_lines(read(ARCHITECT_RARE), "replaces an existing path", "variant")
         self.assertEqual(len(bullets), 1)
         self.assertLessEqual(len(bullets[0]), BULLET_CAP)
+        self.assertTrue(rule_lines(read(os.path.join(AGENTS, "architect.md")), "architect/rare-rules.md", "replaced path"))
 
     def test_c1_architect_bullet_names_user_facing_variants_and_a_test_each(self):
-        text = read(os.path.join(AGENTS, "architect.md"))
+        text = read(ARCHITECT_RARE)
         self.assertTrue(rule_lines(text, "user-facing variant", "the brief never names"))
         self.assertTrue(rule_lines(text, "numbered item", "the test that proves it"))
 
