@@ -85,7 +85,14 @@ class _Hits(ast.NodeVisitor):
         self.generic_visit(node)
         self.scope.pop()
 
-    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = _enter
+    def visit_FunctionDef(self, node):
+        self._enter(node)
+
+    def visit_AsyncFunctionDef(self, node):
+        self._enter(node)
+
+    def visit_ClassDef(self, node):
+        self._enter(node)
 
     def _hit(self):
         self.symbols.append(self.scope[-1] if self.scope else RUFF_MODULE_SYMBOL)

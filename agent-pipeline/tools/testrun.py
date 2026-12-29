@@ -337,9 +337,19 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff)
         text = Path(d, WORK_DIR, stage, f"{task}.md").read_text(encoding="utf-8", errors="replace")
     except OSError as e:
         return BLOCKED, f"task brief unreadable, Test lines not run: {e}"
+    refused = _refusal(d, stage, task, text)
+    if refused:
+        return refused
+    cwd = workdir(d, stage, task)
+    if cwd is None:
+        return BLOCKED, "no job worktree for this task: the Test lines would run on the main checkout, so they were not run"
+    return _run_lines(cwd, d, stage, task, text, runner, scan, diff_fn)
+
+
+def _refusal(d, stage, task, text):
+    """-> (verdict, note) that ends the task before any Test line runs, or None when the Test lines may run:
+    outside writes, a no-commit mark, no Test line at all, or a bare command."""
     cmds, leads = test_lines(text), lead_lines(text)
-    cfg = project(d)
-    slots = slots_of(text, cfg)
     outside = outside_writes(d, stage, task)
     if outside:
         return outside_verdict(outside)
@@ -354,18 +364,24 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff)
     bare = _bare_refusals(cmds)
     if bare:
         return FAIL, "\n".join(bare)
-    cwd = workdir(d, stage, task)
-    if cwd is None:
-        return BLOCKED, "no job worktree for this task: the Test lines would run on the main checkout, so they were not run"
+    return None
+
+
+def _run_lines(cwd, d, stage, task, text, runner, scan, diff_fn):
+    """-> (verdict, note) for the Test lines of TASK run in the job worktree CWD: the secret and path gate first,
+    then the Test lines, the extra checks and the lead lines, then the empty-test check."""
+    cmds, leads = test_lines(text), lead_lines(text)
+    cfg = project(d)
+    slots = slots_of(text, cfg)
     findings, gate_notes = _gate(cwd, d, stage, scan)
     if findings:
         return FAIL, "\n".join(["secret or path gate: findings in the task diff", *findings])
     tree = _tree(cwd)  # taken once, before any line runs: each line is keyed on the tree the dev left
     started = time.time()  # the gate artifacts are the files the Test lines write in the job worktree from here on
     red, skipped = _run_cmds(cwd, cmds, tree, runner, slots, cfg.get(TEST_ENV_KEY) or {})
-    if red:
-        return _red_with_artifacts(red, cwd, d, stage, task, started, cfg)
-    red, extra_notes = _extra_checks(cwd, d, stage, text, [*cmds, *leads], runner, slots)
+    extra_notes = []
+    if not red:
+        red, extra_notes = _extra_checks(cwd, d, stage, text, [*cmds, *leads], runner, slots)
     if red:
         return _red_with_artifacts(red, cwd, d, stage, task, started, cfg)
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev

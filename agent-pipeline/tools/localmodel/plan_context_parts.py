@@ -13,14 +13,15 @@ import time
 from pathlib import Path
 
 from pipeline import gitx
+from pipeline.configuration import CONTEXT_SECTION_MIN_WORDS
 from pipeline.prompt_move import is_prompt_note_path
 from pipeline.util import swallowed
 from search.strata import strata_model
 
 
 def sections(text):
-    """Lines of at least 6 words; the whole text when there are none."""
-    return [line.strip() for line in text.splitlines() if len(line.split()) >= 6] or [text.strip()]
+    """Lines of at least CONTEXT_SECTION_MIN_WORDS words; the whole text when there are none."""
+    return [line.strip() for line in text.splitlines() if len(line.split()) >= CONTEXT_SECTION_MIN_WORDS] or [text.strip()]
 
 
 NAMING_HEAD = "Files of a repo:\n"

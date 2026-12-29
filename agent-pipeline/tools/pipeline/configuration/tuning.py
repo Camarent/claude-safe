@@ -83,3 +83,6 @@ GIT_HEAD_MOVE_CMDS = frozenset({"cherry-pick", "commit", "merge", "pull", "rebas
 GIT_LOCK_MARKERS = ("index.lock", "Unable to create")  # text in a git failure that says a lock file is held
 GIT_LOCK_RETRY_MAX = 3  # retries of a commit or worktree add that failed on a lock file (the first try is not counted)
 GIT_LOCK_RETRY_S = 0.5  # seconds gitx.run_locked waits between two tries of a locked git call
+CONTEXT_SECTION_MIN_WORDS = 6  # plan_context_parts.sections: a text line with fewer words is not a section of the plan context
+USE_LINE_MAX_SHOWN = 5  # prereview._use_line: the uses of one definition named in a review bullet; the rest is a count
+FACT_STEM_MIN_CHARS = 2  # related_files.fact: a changed file stem this short or shorter is not a mention fact

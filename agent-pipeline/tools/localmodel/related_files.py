@@ -11,6 +11,7 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
+from pipeline.configuration import FACT_STEM_MIN_CHARS
 from search.ctx_config import CTX_DEFAULTS
 
 from localmodel import plan_context_parts
@@ -83,7 +84,7 @@ def fact(root, f, changed, diff_stat):
                 return f"uses {s} ({c})"
     for c in changed:
         stem = os.path.splitext(os.path.basename(c))[0]
-        if len(stem) > 2 and re.search(rf"\b{re.escape(stem)}\b", text):
+        if len(stem) > FACT_STEM_MIN_CHARS and re.search(rf"\b{re.escape(stem)}\b", text):
             return f"mentions {stem} ({c})"
     return ""
 
