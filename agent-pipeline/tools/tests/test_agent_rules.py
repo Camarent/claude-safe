@@ -35,8 +35,7 @@ def agent_text(name):
     """The agent file plus its split files (<agents>/<name>/*.md)."""
     stem = os.path.splitext(name)[0]
     parts = [read(os.path.join(AGENTS, name))]
-    for path in sorted(glob.glob(os.path.join(AGENTS, stem, "*.md"))):
-        parts.append(read(path))
+    parts.extend(read(path) for path in sorted(glob.glob(os.path.join(AGENTS, stem, "*.md"))))
     return "\n".join(parts)
 
 

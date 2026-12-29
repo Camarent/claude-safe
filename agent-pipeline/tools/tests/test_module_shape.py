@@ -96,12 +96,10 @@ SIZE_BASELINE: dict[str, int] = {}
 
 def _py_files():
     """-> sorted relative posix paths of every .py file under the tools dir, tests folders and __pycache__ skipped."""
-    out = []
+    out: list[str] = []
     for root, dirs, files in os.walk(TOOLS):
         dirs[:] = [d for d in dirs if d not in ("tests", "__pycache__")]
-        for f in files:
-            if f.endswith(".py"):
-                out.append(os.path.relpath(os.path.join(root, f), TOOLS).replace(os.sep, "/"))
+        out.extend(os.path.relpath(os.path.join(root, f), TOOLS).replace(os.sep, "/") for f in files if f.endswith(".py"))
     return sorted(out)
 
 

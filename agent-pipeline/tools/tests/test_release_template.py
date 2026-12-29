@@ -28,9 +28,7 @@ def template_problems(text: str) -> list[str]:
     problems = [f"missing {name}" for name, needle in REQUIRED.items() if needle not in text]
     if re.search(r"^\s*pull_request\s*:", text, re.MULTILINE) or "pull_request_target" in text:
         problems.append("pull_request trigger is not allowed")
-    for name in re.findall(r"secrets\.([A-Za-z0-9_]+)", text):
-        if name not in ALLOWED_SECRETS:
-            problems.append(f"secret {name} is not allowed")
+    problems.extend(f"secret {name} is not allowed" for name in re.findall(r"secrets\.([A-Za-z0-9_]+)", text) if name not in ALLOWED_SECRETS)
     return problems
 
 
