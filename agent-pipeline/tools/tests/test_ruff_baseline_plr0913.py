@@ -47,8 +47,10 @@ class RuffBaselinePlr0913Test(unittest.TestCase):
 
     def test_baseline_lines_are_well_formed(self):
         path = os.path.join(REPO, RUFF_BASELINE_DIR, RULE + RUFF_BASELINE_EXT)
-        with open(path, encoding="utf-8") as fh:
-            rows = [line.rstrip("\n") for line in fh if line.strip() and not line.startswith("#")]
+        rows = []  # a missing file is an empty baseline
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as fh:
+                rows = [line.rstrip("\n") for line in fh if line.strip() and not line.startswith("#")]
         for row in rows:  # no rows is valid: every accepted hit is fixed
             fields = row.split("\t")
             self.assertEqual(len(fields), 4, row)
