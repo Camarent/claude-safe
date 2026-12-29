@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import worktree_base
+from pipeline.configuration import EV_DISPATCH, EV_REPORT, SCRIPT_REPEAT_MAX
 
 
 def _events(path):
@@ -40,6 +41,23 @@ class CliOrchMovedGroupBehaviour(unittest.TestCase):
         with mock.patch.object(cmds, "_job_has_commits", return_value=False), mock.patch.object(cmds, "_checks_green") as green:
             self.assertIsNone(cmds._checks_for_verify(argparse.Namespace(dir=".", stage="s", step="task-1")))
         green.assert_not_called()
+
+
+class DispatchActionRepeatTest(unittest.TestCase):
+    def test_script_step_at_the_repeat_limit_asks_main(self):
+        """Pin 4: a script step that already ran SCRIPT_REPEAT_MAX times with the same why -> _dispatch_action returns ask_main, dispatches nothing."""
+        cli_orch = importlib.import_module("pipeline.cli_orch")
+        why = "job check"
+        evs = [{"ev": EV_REPORT, "id": "r0", "task": "task-1", "role": "dev"}]
+        for i in range(SCRIPT_REPEAT_MAX):
+            evs.append({"ev": EV_DISPATCH, "id": f"a{i}", "task": "task-1", "role": "script", "why": why, "answers": ""})
+            evs.append({"ev": EV_REPORT, "id": f"a{i}", "task": "task-1", "role": "script"})
+        step = {"agent": "script", "task": "task-1", "why": why}
+        with tempfile.TemporaryDirectory() as d:
+            log = os.path.join(d, "orch.jsonl")
+            out = cli_orch._dispatch_action(argparse.Namespace(stage="feat/phases/01-x"), log, evs, {"dispatches": [step]})
+        self.assertEqual(out["action"], "ask_main")
+        self.assertIn("task-1", out["message"])
 
 
 if __name__ == "__main__":

@@ -13,8 +13,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
-from pipeline import briefs, steps_dispatch, steps_gate, worktree_base, worktree_marks
+from pipeline import briefs, gate_record, steps_dispatch, steps_gate, worktree_base, worktree_marks
 from pipeline.configuration.layout import SCOPE_WHY
+from tests.support.gate_record import make_repo
 from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
 
 
@@ -495,6 +496,35 @@ class StraightToSonnetTest(_SeqBase):
         with mock.patch.object(steps_gate, "job_heads", return_value="=abc"), mock.patch.object(steps_gate, "job_diff", return_value="diff"):
             # something was edited: E1(b) sends the step to Sonnet, and the judge gate reads the escalation first
             self.assertEqual(self.who(self.nxt([dev("a1"), e])), ("dispatch", "script", None))
+
+
+class RunOrReuseTest(unittest.TestCase):
+    """_run_or_reuse: a command green on the identical tree is not run again; gate_reuse false runs every command."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = make_repo(os.path.join(tmp.name, "repo"), {"x.txt": "1"})
+        self.ran = []
+
+    def gates(self, fresh):
+        self.ran.extend(fresh)
+        return [(c, 0, 0.0, None) for c in fresh], [], {}, {}, []
+
+    def test_reused_green_command_is_not_run_and_reads_as_passed_with_a_note(self):
+        gate_record.record(self.repo, gate_record.shell_argv("make check"), 0)
+        res, _, _, _, _, reused = taskgates._run_or_reuse({}, self.repo, self.repo, ["make check", "make fresh"], self.gates)
+        self.assertEqual(self.ran, ["make fresh"])
+        self.assertEqual(reused, {"make check"})
+        self.assertEqual([r[0] for r in res], ["make check", "make fresh"])
+        self.assertEqual(res[0][1], 0)
+        self.assertIn("identical passed tree", res[0][3])
+
+    def test_gate_reuse_false_runs_every_command(self):
+        gate_record.record(self.repo, gate_record.shell_argv("make check"), 0)
+        _, _, _, _, _, reused = taskgates._run_or_reuse({"gate_reuse": False}, self.repo, self.repo, ["make check", "make fresh"], self.gates)
+        self.assertEqual(self.ran, ["make check", "make fresh"])
+        self.assertEqual(reused, set())
 
 
 if __name__ == "__main__":
