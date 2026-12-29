@@ -65,8 +65,8 @@ def reexec_venv(argv):
         os.execv(py, [py, "-I", os.path.abspath(__file__), *argv])
 
 
-SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
-LOCK = f"{SOCK}.lock" if "CODESRV_SOCK" in os.environ else f"/tmp/codesrv-{os.getuid()}.lock"  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
+SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # nosec B108  # KEEP: per-uid path in a single-user container
+LOCK = f"{SOCK}.lock" if "CODESRV_SOCK" in os.environ else f"/tmp/codesrv-{os.getuid()}.lock"  # noqa: S108  # nosec B108  # KEEP: per-uid path in a single-user container
 NAV_REPLY_MARGIN_S = 10.0  # the client waits this much longer than the server's nav wait
 NAV_OPS = ("def", "refs", "hover", "outline", "diag")
 
@@ -110,8 +110,8 @@ def srv_start():
             return c  # someone else started it while we waited for the lock
         with contextlib.suppress(FileNotFoundError):
             os.unlink(SOCK)
-        log = open("/tmp/codesrv.log", "ab")  # noqa: SIM115, S108  # handle outlives this function; per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
-        subprocess.Popen([py, "-I", os.path.join(HERE, "codesrv.py")], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        with open("/tmp/codesrv.log", "ab") as log:  # noqa: S108  # nosec B108  # KEEP: per-uid path in a single-user container
+            subprocess.Popen([py, "-I", os.path.join(HERE, "codesrv.py")], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
         for _ in range(100):
             c = srv_connect()
             if c:
@@ -152,35 +152,35 @@ def daemon_call(argv, kind="find", cwd=None):
     for _ in range(2):
         c = srv_connect() or srv_start()
         if c is None:
-            return None
+            break
         try:
             r = _exchange(c, argv, kind, cwd)
         except TimeoutError:  # the server is stuck: kill it, try once with a fresh one, then give up (caller runs in-process)
             if nav:
-                return None  # a slow language server must not take `find` down with it
+                break  # a slow language server must not take `find` down with it
             srv_kill(c)
             if timed_out:
-                return None
+                break
             timed_out = True
             continue
         except (OSError, ValueError):  # server gone or garbled reply: None makes the caller run in-process
-            return None
+            break
         finally:
             c.close()
         if r is None:  # server closed before a full reply
-            return None
+            break
         if r.get("restart"):  # the server was older than the tool files: it exits, we start a fresh one
             import time
 
             time.sleep(0.5)
             continue
         if r.get("fallback"):
-            return None
+            break
         sys.stdout.write(r["out"])
         sys.stderr.write(r["err"])
         sys.stdout.flush()
         return r["code"]
-    return None
+    return None  # no reply from the server: the caller runs the command in-process
 
 
 def with_root(a):

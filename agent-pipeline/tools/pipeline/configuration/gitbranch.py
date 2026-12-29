@@ -8,9 +8,12 @@ from .defaults import PROJECT_DEFAULTS
 from .env import GIT_SAFE_ENV
 from .limits import GIT_QUICK_TIMEOUT_S
 
+GIT_DIR_FIELDS = 2  # `git rev-parse --git-dir --git-common-dir` prints one line each
+
+MASTER_BRANCH = "master"  # the long-lived release branch a stage squash-merges into (the last release-branch candidate)
 DEFAULT_BRANCH_CANDIDATES = (
     "main",
-    "master",
+    MASTER_BRANCH,
 )  # release branch detection order after origin/HEAD and init.defaultBranch; the last one is also the answer outside a git repo
 
 
@@ -31,6 +34,7 @@ def _has_branch(repo, name):
 
 
 JOB_BRANCH_PREFIX = "job/"
+MASTER_BRANCH_NAME = "master"  # the release branch name the landing message of a landed stage names
 MERGE_TREE_MIN_GIT = (2, 38)  # `git merge-tree --write-tree` (worktree._unmerged) needs this git version
 
 
@@ -84,7 +88,7 @@ def git_dirs(repo):
     key = os.path.abspath(repo)
     if key not in GIT_DIRS_CACHE:
         lines = _git_out(key, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").splitlines()
-        GIT_DIRS_CACHE[key] = (lines[0], lines[1]) if len(lines) == 2 else ("", "")
+        GIT_DIRS_CACHE[key] = (lines[0], lines[1]) if len(lines) == GIT_DIR_FIELDS else ("", "")
     return GIT_DIRS_CACHE[key]
 
 

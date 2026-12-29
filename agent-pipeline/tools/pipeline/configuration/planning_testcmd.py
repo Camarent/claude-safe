@@ -14,6 +14,7 @@ QRUN_GLOB_SHELLS = ("bash", "sh")  # programs that expand globs themselves: a `-
 QRUN_GLOB_DEV_SCRIPT = "scripts/dev.sh"  # the dev script expands its own test globs (ptest): no glob error under it
 QRUN_GLOB_USE = "scripts/dev.sh pytest <paths>"  # the runner the qrun-glob error names (plan_testcmd.check_qrun_glob)
 CHAIN_PREFIX = "test-chain:"  # error prefix of plan_testcmd.check_test_chain: a Test: line chains commands and one part is neither cs-qrun nor read-only
+CHAIN_MIN_PARTS = 2  # parts a chain needs before check_test_chain judges its links (one part is no chain)
 CHAIN_AND = "&&"  # the one chain separator the driver runs itself (testrun.and_parts): each part is its own command
 SHELL_ESCAPE_RE = r"\\."  # a backslash and the char it escapes, outside quotes (one token for both chain and bare scans)
 SHELL_QUOTE_RE = (
@@ -25,6 +26,7 @@ CHAIN_SPLIT_RE = (
 BARE_OP_SCAN_RE = (
     SHELL_ESCAPE_RE + "|" + SHELL_QUOTE_RE + r"|&&|\|\||[|;&<>]"
 )  # token scan of a Test: value: an escaped char or quoted text is skipped; `&&` only splits parts, the other operators are bad (plan_testcmd.bare_part)
+SHELL_SYNTAX_RE = r"[|;&<>()*?\[{}~#\n]|^\s*(?:!|\w+=)"  # in unquoted text: a command holding one means something else without a shell
 TEST_COMMENT_PREFIX = (
     "test-comment:"  # error prefix of plan_testcmd.check_test_comment: a Test: line ends with a trailing ` #` comment the gate reads as an argument
 )

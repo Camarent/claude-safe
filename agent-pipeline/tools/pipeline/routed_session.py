@@ -7,7 +7,6 @@ composition root) pass `session` to the commands; nothing else imports this modu
 claude command only and cannot start a real vibe run."""
 
 import sys
-import time
 from typing import Any
 
 from . import claude, provider_vibe, providers, vibe_prompt
@@ -43,15 +42,15 @@ def _escalate_report(res) -> dict[str, Any]:
     return {**res, "result": f"{VERDICT_PREFIX}{ESCALATE}\n{text}"}
 
 
-def session(
-    args, cwd, timeout=None, done_file=None, env_extra=None, pgid_file=None, sleep=time.sleep, now=time.time, role=None, tier=None, vibe=None
-) -> dict[str, Any]:
+def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
     """The session.py session signature. ROLE, TIER: the route of the session (providers.route). A row on a provider other than claude runs the session through
     provider_vibe with the kwargs VIBE (agent_tools, base, allowed_paths, allow_claude, vibe_cmd, sleep); a clean vibe failure reruns it once on claude
     (fallback 'vibe-failed'). A Claude usage limit runs the role once on the provider PROVIDER_FALLBACK names for it, when that provider is enabled and has a
     row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset."""
+    opts = session_mod.SessionOptions(**options)
+    role, tier, vibe = opts.role, opts.tier, opts.vibe
     wait = claude.default_timeout() if timeout is None else timeout
-    env, _ = claude.denial_env(env_extra)
+    env, _ = claude.denial_env(opts.env_extra)
 
     def on_limit(res):
         frow = providers.fallback_route(role, tier, CLAUDE_PROVIDER)
@@ -62,11 +61,11 @@ def session(
 
     claude_run = {
         "timeout": timeout,
-        "done_file": done_file,
-        "env_extra": env_extra,
-        "pgid_file": pgid_file,
-        "sleep": sleep,
-        "now": now,
+        "done_file": opts.done_file,
+        "env_extra": opts.env_extra,
+        "pgid_file": opts.pgid_file,
+        "sleep": opts.sleep,
+        "now": opts.now,
         "probe": claude.limit_probe(cwd),
     }
     row = _route_row(role, tier)

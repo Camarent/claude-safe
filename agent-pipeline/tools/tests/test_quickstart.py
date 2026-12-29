@@ -139,7 +139,7 @@ class QuickstartTest(unittest.TestCase):
                 "--paths",
                 "app.py",
                 "--test",
-                "python3 -m pytest -q",
+                "python3 -m pytest test_app.py -q",  # one test file: a task line must not run the full gate command
                 "--done",
                 "app.py prints hi",
                 "--dir",

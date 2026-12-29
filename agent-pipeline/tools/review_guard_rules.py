@@ -114,7 +114,7 @@ def under(path, root):
 def is_report(real):
     """The reviewer's own report: <...>/.work/<stage>/reports/<file>; a phase stage is deeper (.work/<feature>/phases/<NN-x>/reports/<file>)."""
     parts = real.split(os.sep)
-    return len(parts) >= 4 and parts[-2] == "reports" and WORK_DIR in parts[:-3]
+    return WORK_DIR in parts[:-3] and parts[-2] == "reports"
 
 
 def resolve(tok, cwd):
@@ -153,10 +153,12 @@ def main_checkout_why(path, cwd):
         )
     except (OSError, ValueError, subprocess.SubprocessError):
         return ""
-    lines = out.stdout.splitlines()
-    if out.returncode != 0 or len(lines) != 3:
+    if out.returncode != 0:
         return ""
-    git_dir, common, top = (os.path.realpath(os.path.join(cwd, x)) for x in lines)
+    try:
+        git_dir, common, top = (os.path.realpath(os.path.join(cwd, x)) for x in out.stdout.splitlines())
+    except ValueError:  # git printed other than the three lines the three options give
+        return ""
     if git_dir == common:  # the main checkout itself: nothing to redirect
         return ""
     main = os.path.dirname(common)

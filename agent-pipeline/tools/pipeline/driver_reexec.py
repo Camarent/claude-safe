@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping, MutableMapping
 from . import gitx
 from .configuration import REEXEC_ENV, TOOLS_DIR
 
-PENDING: dict[str, str] = {}  # "sha" -> the merge sha of a tools change not yet re-exec'd; module state, like cli_wave_lock.HELD
+PENDING: dict[str, str] = {}  # "sha" -> the merge sha of a tools change not yet re-exec'd; module state, like cli_wave_lock._HELD
 PYCACHE_DIR = "__pycache__"  # python's bytecode cache: written by running the tools, not part of the installed tools
 PYC_SUFFIX = ".pyc"
 

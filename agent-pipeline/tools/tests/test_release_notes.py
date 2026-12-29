@@ -12,18 +12,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gitx, pr_base, pr_release
 from tests.support.tmpdirs import tracked_mkdtemp
 
-_GIT_ROUTE: Any
-
 
 def setUpModule():
     """git calls of pr_ops go through gitx; route gitx.run to pr_base.run as ["git", ...] (as test_release_steps does)."""
-    global _GIT_ROUTE
-    _GIT_ROUTE = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
-    _GIT_ROUTE.start()
+    patcher = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 def tearDownModule():
-    _GIT_ROUTE.stop()
+    unittest.doModuleCleanups()  # runs the patcher stop from setUpModule (pytest does not run module cleanups itself)
 
 
 def R(rc=0, out="", err=""):
@@ -157,7 +155,7 @@ class ExtraWorkflowTest(ReleaseNotesCase):
     def test_missing_extra_workflow_blocks_before_tagging_or_pushing(self):
         self.cfg["release"]["extra_workflow"] = "release.yml"
         self.gh(self.merged())
-        with self.assertRaisesRegex(pr_base.Blocked, "is not a tracked file"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "is not a tracked file"):
             self.release()
         self.assertEqual(self.tags(), [])
         self.assertFalse([c for c in self.calls if "push" in c])

@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_wave, cli_wave_status
 from pipeline.configuration import tuning
-from tests.support.feature_driver import FeatureDriver  # noqa: F401 - the import makes pytest collect the driver tests in this module
+from tests.support.feature_driver import FeatureDriver  # noqa: F401  # KEEP: the import makes pytest collect the driver tests in this module
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -43,7 +43,7 @@ class WaveStatusSteps(unittest.TestCase):
                     f.write(json.dumps(e) + "\n")
 
         out = StringIO()
-        with mock.patch.object(cli_wave_status, "pause", fake_sleep), redirect_stdout(out):
+        with mock.patch.object(cli_wave_status, "_pause", fake_sleep), redirect_stdout(out):
             rc = cli_wave.cmd_status(cli_wave.argparse.Namespace(dir=d, stage="s", feature=None, follow=True))
         return rc, out.getvalue(), len(polls)
 

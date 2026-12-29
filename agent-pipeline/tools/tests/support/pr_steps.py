@@ -115,7 +115,7 @@ class FlowTest(Base):
                 verdict = {"dev": "DONE", "reviewer": "PASS"}.get(d["agent"], "DONE")
                 Path(f"{self.d}/.work/s/reports/report-{d['id']}.md").write_text(f"VERDICT: {verdict}\n", encoding="utf-8")
                 self.go("report", "--id", d["id"])
-        self.fail("no end")
+        raise AssertionError("no end")
 
     def test_pushed_repo_steps_in_order_then_release_message_and_cleanup(self):
         self.add_origin()

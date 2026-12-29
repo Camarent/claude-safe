@@ -57,6 +57,14 @@ class PassedGatesTest(unittest.TestCase):
         G.record(self.repo, ["t"], 1)
         self.assertEqual(MW._passed_gates(self.repo, ["t"]), {})
 
+    def test_shell_record_of_the_gate_is_reused(self):
+        G.record(self.repo, G.shell_argv("t"), 0)
+        self.assertIn("t", MW._passed_gates(self.repo, ["t"]))
+
+    def test_direct_record_of_a_shell_gate_is_not_reused(self):
+        G.record(self.repo, ["echo", "$X"], 0)
+        self.assertEqual(MW._passed_gates(self.repo, ["echo $X"]), {})
+
 
 class ConflictHunksTest(unittest.TestCase):
     def setUp(self):
@@ -74,7 +82,7 @@ class ConflictHunksTest(unittest.TestCase):
     def test_conflicted_hunks_listed_before_reset(self):
         sq = git(self.repo, "merge", "--squash", "job", check=False)
         self.assertNotEqual(sq.returncode, 0)
-        hunks = worktree_merge.conflict_hunks(self.repo)
+        hunks = worktree_merge._conflict_hunks(self.repo)
         self.assertTrue(hunks.startswith("conflicted hunks:"))
         self.assertIn("x.txt", hunks)
         self.assertIn("job side", hunks)

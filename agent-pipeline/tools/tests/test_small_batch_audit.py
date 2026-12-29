@@ -124,9 +124,11 @@ class SmallBatchTest(unittest.TestCase):
             mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,
         ):
             list(audit_phases.audit_rounds(self.a, CFG, FLAGS, tasks, evs))
-        self.assertFalse(fix.call_args.args[6], "the combined audit's fixes are not small: no Haiku re-check")
+        self.assertFalse(fix.call_args.args[2].small, "the combined audit's fixes are not small: no Haiku re-check")
         flags = {**FLAGS, audit_batch.COMBINED_FLAG: True}
-        again = audit_phases._audit_step(self.a, CFG, flags, False, False, "audit-arch", "arch-auditor", {CLEAN, FIXES}, "-2", "re-audit")
+        again = audit_phases._audit_step(
+            self.a, CFG, audit_phases.AuditRun(flags, False, False), audit_phases.AuditStep("audit-arch", "arch-auditor", {CLEAN, FIXES}, "-2", "re-audit")
+        )
         self.assertEqual(again["id"], "audit-arch-2")
         self.assertEqual(again["model"], MODEL_SONNET)
 
@@ -188,7 +190,9 @@ class SmallBatchTest(unittest.TestCase):
         log = os.path.join(self.sd, "orch.jsonl")
 
         def make_step(k, ag):
-            return audit_phases._audit_step(self.a, CFG, FLAGS, False, False, k, ag, {CLEAN, FIXES}, "", "re-run")
+            return audit_phases._audit_step(
+                self.a, CFG, audit_phases.AuditRun(FLAGS, False, False), audit_phases.AuditStep(k, ag, {CLEAN, FIXES}, "", "re-run")
+            )
 
         first = audit_intake.nits_rerun(log, evs, [arch], make_step)
         again = audit_intake.nits_rerun(log, evs, [arch], make_step)
@@ -204,7 +208,9 @@ class SmallBatchTest(unittest.TestCase):
         log = os.path.join(self.sd, "orch.jsonl")
 
         def make_step(k, ag):
-            return audit_phases._audit_step(self.a, CFG, FLAGS, False, False, k, ag, {CLEAN, FIXES}, "", "re-run", True)
+            return audit_phases._audit_step(
+                self.a, CFG, audit_phases.AuditRun(FLAGS, False, False), audit_phases.AuditStep(k, ag, {CLEAN, FIXES}, "", "re-run", True)
+            )
 
         first = audit_intake.nits_rerun(log, evs, [arch], make_step)
         self.assertEqual([s["id"] for s in first], ["audit-arch-opus"])

@@ -10,14 +10,16 @@ from .paths import cs_index
 from .verdicts import MODEL_HAIKU, MODEL_SONNET
 
 # limits
+NOTES_KEY_MIN_CHARS = 2  # a phase name or path key this short or shorter selects no plan-notes line (phase_context._notes_lines)
 MAX_ROUNDS = 2  # failed review rounds before the lead is asked
 MAX_TRIES = 4  # runs of one role (dev, reviewer) per task, any model; a fifth goes to the lead
 REVIEW_EXTRA_ROUNDS = 1  # extra dev rounds after the last failed review round (MAX_ROUNDS), each with the verbatim findings; 0 = the lead is asked at once
 EXTRA_ROUND_WHY = "extra review round: the dev reworks the verbatim text of every failed review"  # dispatch reason of an extra dev round (counted from the log)
-NIT_PASS_WHY = "nit-only review FAIL after the failed rounds: PASS with the nits as notes"  # noqa: S105  # a log reason text, not a password  # nosec B105  # a log reason text, not a password; reason of the PASS report that closes such a task (its file names the nits)
+NIT_PASS_WHY = "nit-only review FAIL after the failed rounds: PASS with the nits as notes"  # noqa: S105  # nosec B105  # KEEP: a log reason text, not a password; reason of the PASS report that closes such a task (its file names the nits)
 NIT_TIER_ROUNDS = (
     MAX_ROUNDS  # failed review rounds after which a nit-only review FAIL closes as PASS, its nits appended to BACKLOG_NOTES_PATH; before it the dev reworks
 )
+DOCFIX_REPEAT_FAILS = 2  # failed review reports in a row that must repeat the same docs-only one-line finding before the docs fix runs by script
 REVIEW_SKIP_RC = 3  # `lp review` exit code for "skipped: diff too big"; callers treat it as no review, never as FAIL
 LOCAL_CONTEXT_TOKENS = 131072  # the Strata launch `--max-context`: one request must fit it
 LOCAL_ANSWER_TOKENS = 5000  # thinking + answer budget of a pre-review call
@@ -192,7 +194,7 @@ ACCEPTANCE_TIMING_FLAG_KEY = "acceptance_timing_flag"  # pipeline.json: flag app
 ACCEPTANCE_TIMINGS_LOG = "acceptance-timings-{n}.log"  # full output of each flagged acceptance command, in the stage reports folder
 RETRO_DIR = "retro"  # under .work/<stage>/: the retro inputs the pipeline writes (pipeline/slow_suite.py)
 SLOW_SUITE_FILE = "slow-suite.jsonl"  # .work/<stage>/retro/: one row per acceptance command that hit ACCEPTANCE_CMD_TIMEOUT_S
-SLOW_SUITE_KIND = "slow-suite"  # `kind` of a row of SLOW_SUITE_FILE
+SLOW_SUITE_KIND, SLOW_PASS_KIND = "slow-suite", "slow-pass"  # `kind` of a row of SLOW_SUITE_FILE: hit its limit, or passed after more than GATE_TIMEOUT_S
 ACCEPTANCE_CMD_TAG, ACCEPTANCE_EYES_TAG = "cmd:", "eyes:"  # tags of a Plan.md checklist line
 ACCEPTANCE_PROSE_WORDS = frozenset(
     {
@@ -339,6 +341,9 @@ EXPLORE_MAX_TURNS = 8  # local-model explore loop (localmodel/agent_files) turns
 LOCAL_MAX_TOKENS = 2500  # localdev model answer cap
 LOCAL_GOAL_CHARS = 6000  # localdev: goal text given to the planner prompt
 LOCAL_GOAL_SHORT_CHARS = 3000  # localdev: goal text given to the pack prompt
+DOC_LINE_MIN_CHARS = 3  # agent_files.describe: a doc or comment line with fewer body chars is not taken as the description
+PACK_IDENT_MIN_CHARS = 4  # localdev_pack.goal_identifiers: a goal word shorter than this is not an identifier to search for
+PACK_SENTENCE_MIN_WORDS = 6  # localdev_pack._pack_queries: a goal sentence with fewer words is not used as a search query
 LOCAL_AGENT_TIMEOUT_S = 1500  # one localdev agent session
 GATE_TASK_CHARS = 6000  # escalation gate prompt: the whole task brief
 GATE_NOTES_CHARS = 8000  # escalation gate prompt: plan-notes.md (tail cut first)
@@ -426,13 +431,14 @@ LIMIT_PROBE_PROMPT = "Reply with the word ok."  # the probe's prompt: a one-turn
 QRUN_LOG_MAX_AGE_S = int(os.environ.get("QRUN_LOG_MAX_AGE_S", str(7 * 24 * 3600)))  # qrun-*.log older than this may be pruned by the next qrun run ...
 QRUN_LOG_MIN_KEEP = int(os.environ.get("QRUN_LOG_MIN_KEEP", "20"))  # ... but only while at least this many newer logs remain (a minimum, no cap)
 QRUN_LOG_MAX_COUNT = 100  # at most this many qrun-*.log files stay in the temp dir, fresh or not (a cap, not a floor)
+QRUN_TAP_EXCERPT_LINES = 8  # lines kept of one failing TAP test, its `not ok` line included (qrun_parts node excerpts)
 RETRO_ASK_CAUSE_CHARS = 60  # feature_retro: chars of an ask_main message (task id and file paths removed) that name its cause when stops are counted
 QRUN_ENV = {
     "PYTHONDONTWRITEBYTECODE": "1"
 }  # env every qrun command gets before the project's `test_env` (which may override it): a Python test run leaves no untracked `__pycache__` that the dirty-tree preflight would stop on
 QRUN_TMP_PREFIX = "qrun-tmp-"  # each qrun command gets its own TMPDIR with this prefix, removed when the command ends (parallel tasks share /tmp; a project temp-leak guard would blame one task for the other's dirs)
 # dir the qrun TMPDIR is created in when it exists and is writable; a long parent TMPDIR would break AF_UNIX socket paths (sockets need short paths)
-QRUN_TMP_BASE = os.environ.get("QRUN_TMP_BASE", "/tmp")  # noqa: S108  # only the parent of a private mkdtemp dir  # nosec B108 - only the parent of a private mkdtemp dir
+QRUN_TMP_BASE = os.environ.get("QRUN_TMP_BASE", "/tmp")  # noqa: S108  # nosec B108  # KEEP: only the parent of a private mkdtemp dir
 QRUN_TMP_MAX_PATH = int(
     os.environ.get("QRUN_TMP_MAX_PATH", "60")
 )  # bytes: a qrun TMPDIR path longer than this is not used; the tempfile default is used instead
@@ -441,11 +447,11 @@ GITHUB_HOSTS = ("github.com",)  # PR-flow hosts (pr_mode.py); `github_hosts` in 
 GIT_MIN_VERSION = (2, 38)  # `git merge-tree --write-tree` (pipeline/pr_base.py `landed`) needs it
 PUSH_ERR_HEAD = 200  # chars from the start of a failed push's output kept in the Blocked message (pipeline/pr_ops.py) ...
 PUSH_ERR_TAIL = 600  # ... and from its end
+DIRTY_PATHS_SHOWN = 8  # paths of a dirty tree named in a Blocked message (worktree_marks, worktree_merge); the rest counted as "+N more"
 SCRIPT_OUTPUT_MAX = 3000  # chars of a script step's output kept in its report (the VERDICT first line is always kept)
 MAX_PARALLEL_TASKS_KEY = "max_parallel_tasks"  # project setting (pipeline.json) that caps how many tasks run at once
 MAX_PARALLEL_TASKS_DEFAULT = 6  # tasks running at once when the project setting is absent
 LANDING_STEPS = ("local-merge", "master-merged")  # step ids that land the stage branch on master; no wave or task step runs after one of them
-
 STALE_REPORT_NOTE = (
     " First compare the failing report's head (the commit it names, or its timestamp) with the stage branch HEAD now:"
     " when the stage moved on since the report, the report is old, so plan nothing and request a rerun with `{retry}`, then reply DONE, not BLOCKED."
@@ -459,3 +465,14 @@ GATE_WARN_RES = (r"isn't a coverage data file", r"no such table: coverage_schema
 # plan check network need (plan_check_network): a Type: code task whose Done or Test matches this needs a registry or docs-site lookup
 NETWORK_TRIGGER_RE = r"\bnpm view\b|\bpip index\b|\b(?:curl|wget)\b.*https?://"  # a fetch of a URL, or a package registry query
 NETWORK_NEED_PREFIX = "network-need:"  # error prefix of plan_check_network
+
+# audit tools (agent-pipeline/tools/audit): output caps, parser thresholds and exit codes
+AUDIT_FOOTER_LIST_MAX = 30  # changed files named in the audit context footer before "(+N)"
+AUDIT_QUOTED_TOKEN_MAX_CHARS = 120  # longest single-word quoted token of an audit message that is kept
+AUDIT_PRINT_FINDINGS_MAX = 10  # findings printed per tool before "... +N more, see findings.json"
+AUDIT_TOOL_FAILED_RC = 2  # audit_run exit code of a tool that is missing or crashed (1 = findings)
+COMMAND_NOT_FOUND_RC = 127  # shell exit code of a command that is not on PATH
+ESLINT_SEVERITY_ERROR = 2  # eslint JSON severity of an error (1 = warning)
+LIZARD_CSV_MIN_COMMAS = 10  # comma count of a lizard CSV row (a line with fewer is not one)
+LIZARD_CSV_MIN_FIELDS = 11  # fields of a lizard CSV row: nloc, ccn, ... up to the function name and line
+BRIEF_MAX_CHARS = 6000  # brieflint: longest brief text before a warning to move reference text to a file slice

@@ -1536,6 +1536,7 @@
    "gate_flake_rerun": true,
    "gate_heavy": false,
    "gate_heavy_slots": 1,
+   "gate_reuse": true,
    "gate_slots": 3,
    "gate_time_growth": {
     "baseline_s": {},
@@ -2470,6 +2471,7 @@
    "BLOCKED.md",
    "ESCALATE.md",
    "GAPS.md",
+   "PIPELINE_SLOW_LOG",
    "Plan.md",
    "TASKS.md",
    "acceptance.md",
@@ -2493,6 +2495,7 @@
    "loop.log",
    "mainbase.json",
    "manual-review.md",
+   "master",
    "merge-residue.txt",
    "merged-tasks.json",
    "metrics.jsonl",
@@ -2510,6 +2513,7 @@
    "pr-body.md",
    "preflight-green.json",
    "prompt.md",
+   "push-master.md",
    "request.md",
    "retro-numbers.log",
    "retro-numbers.md",
@@ -4418,9 +4422,6 @@
   },
   "facade.subprocess": {
    "module": "subprocess"
-  },
-  "facade.swallow": {
-   "function": "swallow"
   },
   "facade.sys": {
    "module": "sys"

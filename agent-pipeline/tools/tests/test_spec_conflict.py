@@ -41,13 +41,13 @@ class SpecConflictTest(_SeqBase):
 
     def test_spec_conflict_not_a_failed_round(self):
         mine = [dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2", "SPEC-CONFLICT: x\n"), reviewer("a4"), self.rfail("a4")]
-        self.assertEqual(steps_history.failed_rounds(mine), 1)
+        self.assertEqual(steps_history._failed_rounds(mine), 1)
         self.assertEqual(e1._failed_review_rounds(mine), 1)
 
     def test_plain_fail_still_goes_to_dev(self):
         r = self.nxt([dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2")])
         self.assertEqual(self.who(r), ("dispatch", "dev", "haiku"))
-        self.assertEqual(steps_history.failed_rounds([dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2")]), 1)
+        self.assertEqual(steps_history._failed_rounds([dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2")]), 1)
 
 
 if __name__ == "__main__":

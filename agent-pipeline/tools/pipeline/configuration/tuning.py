@@ -1,5 +1,7 @@
 """Named settings of the stage's tuning knobs: error patterns that mark an environment failure, repair and rerun caps, gate skip paths, slice sizes, rework and review limits, and the names of the state files the stage writes. One owner: other modules import these from pipeline.configuration."""
 
+import re
+
 ENV_ERROR_PATTERN = r"No module named|ModuleNotFoundError|no config path|command not found"  # regex: a failing output that names a missing environment piece (the repair step may fix it)
 ENV_REPAIR_MAX = 1  # how many environment repair attempts a failing step gets before it is reported
 STALE_RERUN_MAX = 1  # how many times a dispatch that ended with no report is re-run on its own (canned note) before the lead decides
@@ -8,6 +10,8 @@ GATE_SKIP_PATHS = DOC_PATHS  # changed-file globs that never trigger a task gate
 LEAD_SLICE_CHARS = 6000  # chars of code slices a brief carries under the code leads (no Pattern file named)
 LEAD_SLICE_CHARS_WITH_PATTERN = 3000  # chars of a brief the lead reads when a pattern file is named
 ESCALATE_DRAFT_CHARS = 4000  # chars of each Sonnet draft file (Plan.md, TASKS.md) the Opus plan rerun is handed
+TRIGGER_REVIEW_ROUNDS = 2  # triggers.py: a task with this many failed review rounds is a retro trigger (review-rounds)
+TRIGGER_STUCK_ASKS = 3  # triggers.py: this many ask_main stops (or any retry or skip by hand) is a retro trigger (stuck)
 HAIKU_REWORK_TRIES = 1  # rework rounds a Haiku dev gets before the task escalates
 RETRY_NOTE_MAX = (
     500  # chars of a retry --note; a longer note is refused before any write (the long value goes in a file under RETRY_NOTE_DIR, named by retry --note-file)
@@ -94,6 +98,46 @@ UI_SHOTS_DIR_KEY = "ui_shots_dir"
 UI_SHOTS_DIR_DEFAULT = "ui-shots"  # folder under the stage work folder when ui_shots_dir is unset
 # file-name globs of shared styling: a stage that changes one gives the ux-reviewer every screen, not only the changed ones
 UI_SHARED_STYLE_GLOBS = ("*.css", "*.scss", "*.sass", "*.less", "*theme*", "*style*")
+
+CONTEXT_SECTION_MIN_WORDS = 6  # plan_context_parts.sections: a text line with fewer words is not a section of the plan context
+USE_LINE_MAX_SHOWN = 5  # prereview._use_line: the uses of one definition named in a review bullet; the rest is a count
+FACT_STEM_MIN_CHARS = 2  # related_files.fact: a changed file stem this short or shorter is not a mention fact
+SEARCH_WORD_MIN_CHARS = 3  # ask_code vocabulary and stems: a shorter word is no search term
+COMMENT_BLOCK_MAX_LINES = 12  # ask_index._leading_comment_start: most comment lines read up from a symbol line
+CHUNK_SLIVER_LINES = 6  # ask_index._append_piece: a piece under this many lines joins the previous chunk
+CHUNK_MAX_LINES = 40  # ask_index._append_piece: a joined chunk never spans more lines than this
+LARGE_FILE_BYTES = 1_000_000  # ask_index._scan_files: a source file this big or bigger is not indexed
+CODE_MARK_MIN_CHARS = 2  # leadparts.marked_names: shortest backticked token read as a code name
+CODE_MARK_MAX_CHARS = 60  # leadparts.marked_names: longest backticked token read as a code name
+OUTLINE_FIELDS = 3  # leadparts.parse_outline: fields of one outline line (line number, kind, name)
+JSON_KEYS_SUMMARY_MAX = 12  # leads_docs._json_top: a dict with more keys is summarised by its key count
+STEM_MIN_CHARS = 4  # leads_docs._refs_in: a file stem shorter than this is never taken as named in a text
+MENTION_MAX_FILES = 2  # leads_docs._code_lines: a name mentioned in more files than this is not listed
+RETRO_ROUNDS_TAIL_FROM = 3  # retro round distribution: a task that passed at this review round or later counts in the "3+" bucket
+RETRO_COST_SHAPE_MIN_TASKS = 3  # retro cost-shape signal: fewer tasks than this give no median to compare with
+RETRO_THOUSAND = 1000  # retro token counts: the divisor and the threshold of the "k" suffix
+SECONDS_PER_HOUR = 3600  # retro lead cost: a duration at or above this prints in hours
+GREP_ARGS_WITH_FILE_MIN = 2  # lp_share: a grep with a pattern and a named file (last argument) is a known location
+EXTRA_TOOLS_STATUS_COLUMN = 6  # extra tools: 0-based cell index of the Status column in a EXTRA-TOOLS.md row; a row needs this many cells
+WARM_INDEX_EVERY_S = 60  # cli_orch_warm.warm_index: a start less than this many seconds after the last one is skipped
+HOOK_MIN_ARGS = 3  # vibe hook argv: the mode, worktree and scratch words before the optional ones
+HOOK_STATE_ARG = 3  # vibe hook argv index of the state dir (the scratch dir when absent)
+HOOK_LIMIT_ARG = 4  # vibe hook argv index of the LIMIT of `pre-llm` (vibe_confine._side_hook)
+HOOK_MARK_ARG = 5  # vibe hook argv index of the MARK of `pre-llm`
+CD_CHAIN_MIN_PARTS = 3  # split parts of `cd DIR && rest`: the cd segment, its joiner and the next segment (vibe_confine_rules.rewrite_command)
+GIT_ALIAS_VALUE_WORDS = 2  # words of `git config alias.NAME VALUE` after the subcommand: the name and the value (vibe_git)
+STAGE_REPO_ROOTS_STOP = 2  # stagedir.stage_root: the upward walk stops after this many git repo roots (a nested repo sits inside its workspace)
+TASK_ROW_CELLS = 5  # tasks.task_row: a TASKS.md table row needs at least this many cells (id and the rest of the row)
+SCRIPT_REPEAT_MAX = 6  # cli_orch: one script step of a task runs at most this often between two agent reports
+MANUAL_RETRY_KEY = "manual"  # retry event field: written by `orch.py retry`, not by an automatic re-run
+
+TASK_FAILED_REVIEWS = 2  # failed reviewer verdicts of one task, with no PASS and no FAIL last step, that make it failed (step_state.task_state_of)
+CONFIRMATION_TEXT_RE = re.compile(
+    r"(?:C\d+:)?\s*(?:DONE|PASS|MET|OK)[^\w\s]*", re.I
+)  # a finding whose whole text is a confirmation (`C3: DONE.`, `PASS`); match with fullmatch, so prose after the word keeps the finding
+NO_DEFECT_TEXT_RE = re.compile(
+    r"no (?:defect|issue|finding)s?(?: found)?\.?", re.I
+)  # a finding whose whole text says there is no defect (`No defects found.`); match with fullmatch
 
 # the tuning, check and review entries of PROJECT_DEFAULTS; defaults.py merges this dict in
 __project_defaults__: dict = {

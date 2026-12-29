@@ -25,6 +25,7 @@ from .configuration import (
     TASK_STATE_FAILED,
     TASK_STATE_OPEN,
 )
+from .configuration.tuning import TASK_FAILED_REVIEWS
 from .steps_history import without_reviewer
 
 
@@ -68,7 +69,7 @@ def task_state_of(rv: list[str], last: str) -> str:
     """-> done / failed / open of a task from its reviewer verdicts and last step verdict."""
     if PASS in rv or last in STEP_OK:
         return TASK_STATE_DONE
-    if last == FAIL or rv.count(FAIL) >= 2:
+    if last == FAIL or rv.count(FAIL) >= TASK_FAILED_REVIEWS:
         return TASK_STATE_FAILED
     return TASK_STATE_OPEN
 

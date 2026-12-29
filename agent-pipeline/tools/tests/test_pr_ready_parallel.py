@@ -70,7 +70,7 @@ class ReadyFlowCase(unittest.TestCase):
         self.enter(mock.patch.object(pr_ready, "pr_checks", side_effect=self.fake_checks(checks)))
         self.enter(mock.patch.object(pr_ready, "failing", return_value=["ci-job"]))
         self.enter(mock.patch.object(pr_ready, "findings_gate", side_effect=lambda *a: self.calls.append("findings") or findings))
-        return pr_ready.ready_text(REPO, REPO, CFG, "s", BR, False, 1, open_and_note=self.open_and_note, mark_ready=self.mark_ready)
+        return pr_ready.ready_text(pr_checks.FindingsRun(REPO, REPO, CFG, "s", BR, False, 1), open_and_note=self.open_and_note, mark_ready=self.mark_ready)
 
 
 class OverlapAndOrder(ReadyFlowCase):
@@ -97,7 +97,7 @@ class OverlapAndOrder(ReadyFlowCase):
         self.enter(mock.patch.object(pr_ready, "gates_gate", side_effect=self.fake_gates()))
         self.enter(mock.patch.object(pr_ready, "pr_checks", side_effect=checks))
         self.enter(mock.patch.object(pr_ready, "findings_gate", return_value=""))
-        text = pr_ready.ready_text(REPO, REPO, CFG, "s", BR, False, 1, open_and_note=self.open_and_note, mark_ready=self.mark_ready)
+        text = pr_ready.ready_text(pr_checks.FindingsRun(REPO, REPO, CFG, "s", BR, False, 1), open_and_note=self.open_and_note, mark_ready=self.mark_ready)
         self.assertEqual(len(checks_read), 2)
         self.assertIn("ready", checks_read[1])
         self.assertIn("checks green", text)
@@ -105,19 +105,19 @@ class OverlapAndOrder(ReadyFlowCase):
 
 class Outcomes(ReadyFlowCase):
     def test_red_gate_green_ci_blocks_with_gate_text_and_marks_nothing_ready(self):
-        with self.assertRaisesRegex(pr_base.Blocked, "gate red"):
-            self.ready(gate_outcome=pr_base.Blocked("gate red"))
+        with self.assertRaisesRegex(pr_base.BlockedError, "gate red"):
+            self.ready(gate_outcome=pr_base.BlockedError("gate red"))
         self.assertNotIn("ready", self.order)
 
     def test_green_gates_red_ci_blocks_after_marking_ready(self):
-        with self.assertRaisesRegex(pr_checks.CiRed, "CI red on stage/x at sha-b: ci-job"):
+        with self.assertRaisesRegex(pr_checks.CiRedError, "CI red on stage/x at sha-b: ci-job"):
             self.ready(checks=RED)
         self.assertEqual(self.order[-1], "ready")
         self.assertEqual(self.calls, ["findings"])
 
     def test_red_gate_and_red_ci_block_with_both_texts(self):
-        with self.assertRaises(pr_base.Blocked) as caught:
-            self.ready(checks=RED, gate_outcome=pr_base.Blocked("gate red"))
+        with self.assertRaises(pr_base.BlockedError) as caught:
+            self.ready(checks=RED, gate_outcome=pr_base.BlockedError("gate red"))
         self.assertIn("CI red on stage/x at sha-b: ci-job", str(caught.exception))
         self.assertIn("gate red", str(caught.exception))
         self.assertNotIn("ready", self.order)

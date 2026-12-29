@@ -6,6 +6,7 @@ import sys
 import threading
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -495,7 +496,7 @@ class RealShapeTests(unittest.TestCase):
 
     def test_a_denial_record_keeps_its_command_and_denial_text(self):
         export = pv._with_journal({"result": "FINISHED"}, self.JOURNAL)
-        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", dict)
         self.assertEqual(
             res["permission_denials"],
             [{"tool_name": "file_system.bash", "tool_input": {"command": "cat /etc/passwd"}, "reason": "denied"}],
@@ -512,7 +513,7 @@ class RealShapeTests(unittest.TestCase):
             ]
         )
         export = pv._with_journal({"result": "FINISHED"}, journal)
-        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", dict)
         self.assertEqual(
             res["permission_denials"],
             [{"tool_name": "file_system.write_file", "tool_input": {"command": "notes/out.md"}, "reason": "denied"}],
@@ -529,7 +530,7 @@ class RealShapeTests(unittest.TestCase):
             ]
         )
         export = pv._with_journal({"result": "FINISHED"}, journal)
-        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", dict)
         self.assertEqual(
             res["permission_denials"],
             [{"tool_name": "file_system.write_file", "tool_input": {"command": "notes/out.md"}, "reason": "denied"}],
@@ -548,6 +549,19 @@ class RealShapeTests(unittest.TestCase):
         self.assertEqual(len(res["denials"]), 1)
         self.assertEqual(res["cache_read"], 600)
         self.assertEqual(res["input"], 400)
+
+
+class VibeOptionsTests(unittest.TestCase):
+    def test_the_defaults_are_the_run_defaults_and_an_unknown_keyword_raises(self):
+        opts = pv.VibeOptions(shape=dict)
+        self.assertIsNone(opts.base)
+        self.assertEqual(opts.allowed_paths, ())
+        self.assertFalse(opts.allow_claude)
+        self.assertIsNone(opts.vibe_cmd)
+        self.assertEqual(opts.read_dirs, ())
+        unknown: dict[str, Any] = {"no_such_option": 1}
+        with self.assertRaises(TypeError):
+            pv.VibeOptions(shape=dict, **unknown)
 
 
 if __name__ == "__main__":

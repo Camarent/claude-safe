@@ -1,9 +1,7 @@
 """The Graph: decide() returns the next action (dispatch / wait / ask_main / done) from TASKS.md and orch.jsonl."""
 
 import os
-import re
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from . import graph_merge_fix, graph_merge_steps, pr_mode, worktree_merge
 from .configuration import (
@@ -13,8 +11,9 @@ from .configuration import (
     EV_SKIP,
     FAIL,
     KIND_AUDIT,
-    KIND_FIX_PLAN,
     LANDING_STEPS,
+    LEAD_STEP_PREFIX,
+    MASTER_BRANCH_NAME,
     STARTED_EVENTS,
     TASKS_FILE,
     project,
@@ -25,16 +24,16 @@ from .graph_batch import dispatch_batch, open_manual
 from .graph_batch import state as readiness_state
 from .graph_batch_merge import batch_action
 from .graph_legacy import batch_ladders, merge_batches, read_tasks
+from .graph_problems import task_list_problem
 from .graph_retro import retro_phases
 from .phases import final_phases
 from .plan_files import earlier_phase_tasks_mds, is_finish_phase
-from .plan_limit_rule import in_phase_dir, limit_rule_text
 from .run import Run
 from .steps import next_step
 from .steps_fields import dispatch_kinds, step_kind
 from .steps_history import history
 from .steps_phase import last_verdict, run_phase, step
-from .tasks import depends_problem, parse_flags, parse_tasks
+from .tasks import parse_flags, parse_tasks
 from .util import paths, read_jsonl
 from .worktrees import job_info, tasks_merged
 
@@ -42,30 +41,6 @@ from .worktrees import job_info, tasks_merged
 def ask_all(asks) -> dict:
     """One ask_main for every blocked item of the wave, so the ladder runs once per wave, not once per task."""
     return {"action": "ask_main", "message": "\n".join(x["message"] for x in asks)}
-
-
-def _task_list_problem(a, tm, tasks, evs):
-    """-> ask_main dict when TASKS.md is unreadable, over the max_tasks limit or has bad `Depends:` lines, else None."""
-    if msg := depends_problem(tasks):
-        return {"action": "ask_main", "message": f"TASKS.md: {msg}"}
-    if not tasks and os.path.exists(tm) and re.search(r"task-\d+", Path(tm).read_text(encoding="utf-8")):
-        return {"action": "ask_main", "message": "TASKS.md names tasks but none parsed (bad format?)"}
-    return _limit_problem(a, tasks, evs)
-
-
-def _limit_problem(a, tasks, evs):
-    """-> ask_main dict when more tasks than `max_tasks` have not started (started tasks do not count: a running phase can take a fix task; a fix round's tasks come on top), else None."""
-    cfg = project(a.dir)
-    limit = int(cfg.get("max_tasks") or 0)
-    if not limit:
-        return None
-    began = {e.get("task") for e in evs if e.get("ev") in STARTED_EVENTS}
-    waiting = [t for t in tasks if t["id"] not in began]
-    kinds = dispatch_kinds(evs)
-    if len(waiting) <= limit or any(e["ev"] == EV_REPORT and step_kind(e, kinds) == KIND_FIX_PLAN for e in evs):
-        return None
-    msg = f"TASKS.md has {len(waiting)} tasks not yet started, the limit is {limit} (max_tasks in pipeline.json): split the stage into phases (Plan.md) or two stages; {limit_rule_text(cfg, in_phase_dir(a.dir))}"
-    return {"action": "ask_main", "message": msg}
 
 
 def _wave_steps(a, evs, members, n):
@@ -333,9 +308,13 @@ def _batch_dispatch(a, evs, tasks, flags, n, gone, held) -> dict | None:
     batch = dispatch_batch(a, evs, tasks, flags, n, gone)
     if batch.dispatches:
         return {"action": "dispatch", "dispatches": batch.dispatches}
+    merged = readiness_state(a, evs, tasks, flags, gone).merged
     asks += batch.asks + [
-        {"message": f"manual step {t['id']}: {t['manual']}. Do it, then run `orch.py skip --step {t['id']}` (stage {a.stage}); its dependents wait for it."}
-        for t in open_manual(evs, tasks)
+        {
+            "message": f"{LEAD_STEP_PREFIX} manual step {t['id']}: {t['manual']}. "
+            f"Do it, then run `orch.py skip --step {t['id']}` (stage {a.stage}); its dependents wait for it."
+        }
+        for t in open_manual(evs, tasks, merged)
     ]
     if asks:
         return _asks_action(batch, asks)
@@ -364,7 +343,7 @@ def _landing_cut(a, evs, r):
     return ask_all(
         [
             {
-                "message": f"stage {a.stage} already landed (step {landed} is done): not running {ids}, the stage branch is on master. Skip each with `{tool_cmd('orch.py')} skip {a.stage} --step <id>`."
+                "message": f"stage {a.stage} already landed (step {landed} is done): not running {ids}, the stage branch is on {MASTER_BRANCH_NAME}. Skip each with `{tool_cmd('orch.py')} skip {a.stage} --step <id>`."
             }
         ]
     )
@@ -455,7 +434,7 @@ def _decide(a) -> dict:
     tasks = read_tasks(tm)
     evs = read_jsonl(log)
     a = Run.of(a).at(orch_events=evs, wt_memo={})  # the whole log for counts that history() resets; a per-call cache of git answers (the log is the cache key)
-    problem = _task_list_problem(a, tm, tasks, evs)
+    problem = task_list_problem(a, tm, tasks, evs)
     if problem:
         return problem
     flags = parse_flags(tm)

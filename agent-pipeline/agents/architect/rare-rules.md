@@ -98,6 +98,8 @@
 
 - `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_<x>.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`.
 
+- Registry files (i18n catalogs, schemas, snapshots, index lists): never let several tasks append; either ONE owner task adds all entries (later tasks read the file, not list it) or each task adds its own new per-feature file the registry loads (`cs-plan check` warns `shared:` at 3+).
 - Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.
 
 - Parser swap (a regex or hand parser replaced by another): the task names the verdicts that may loosen, with an example such as literal operator words that the old parser rejected and the new one accepts. Every other verdict may only tighten.
+- A task that replaces an existing path or moves a choice from the user to the server lists every existing user-facing variant of that path from the code, also those the brief never names, in `Done:`: one numbered item each with the test that proves it.

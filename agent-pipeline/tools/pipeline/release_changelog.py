@@ -4,7 +4,7 @@ import datetime
 import re
 
 from .configuration import PUBLIC_HOME_PREFIX, PUBLIC_ROOT_HOME_PREFIX
-from .configuration.release import CHANGELOG_INTERNAL_RES
+from .configuration.release import CHANGELOG_EMPTY_SECTION_LINES, CHANGELOG_INTERNAL_RES
 
 SECTION_HEADING = "## ["  # a version section starts with this; the new one goes above the first
 TITLE_TYPE = re.compile(r"^(?P<type>[a-z]+)(\([^)]*\))?!?: (?P<text>.+)$")
@@ -82,7 +82,7 @@ def section(titles, version: str, today: datetime.date | None = None, names=()) 
     for group in order:
         if buckets.get(group):
             out += [f"### {group}", ""] + [f"- {t}" for t in buckets[group]] + [""]
-    if len(out) == 2:
+    if len(out) == CHANGELOG_EMPTY_SECTION_LINES:
         out += ["- Maintenance release.", ""]
     return "\n".join(out)
 

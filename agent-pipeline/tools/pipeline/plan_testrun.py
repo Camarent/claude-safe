@@ -1,4 +1,4 @@
-"""plan.py testrun: run each task's `Test:` line once in a throwaway worktree of the repo HEAD before dispatch, and reject a line that cannot validate its task (no test matches, bad command, a setup failure on a module or file the task does not create). Each line runs with the project's test_env. A failing test is accepted: the change it checks is the missing work. Tasks of Type webtest or report are skipped; the checkout and `.work` stay untouched."""
+"""plan.py testrun: run each task's `Test:` line once in a throwaway worktree of the repo HEAD before dispatch, and reject a line that cannot validate its task (no test matches, bad command, a setup failure on a module or file the task does not create). Each line runs with the project's test_env, after the project's `worktree_setup` (and `worktree_requirements`) ran once in the worktree; a failing setup is a problem. A failing test is accepted: the change it checks is the missing work. Tasks of Type webtest or report are skipped; the checkout and `.work` stay untouched."""
 
 import glob
 import os
@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-from . import gitx, task_text
+from . import gitx, task_text, worktree_setup
 from .configuration import (
     JOB_CHECK_CMD_KEY,
     KNOWN_RED_FAILED_RE,
@@ -17,6 +17,7 @@ from .configuration import (
     TEST_TIMEOUT_EXIT,
     TESTRUN_MISSING_RUNNER_EXIT,
     TESTRUN_SYNC_SETTING,
+    WORK_DIR,
 )
 from .configuration.project import final_gates_of, gates_of, merge_gates_of, project, test_env
 from .plan_done_exist import names_predicted
@@ -26,6 +27,7 @@ from .plan_rules_gates import transitive_deps
 from .util import read_text, strip_qrun_prefix
 
 TEST_FIELD = "Test"
+SETUP_STEP = "testrun"  # the name the worktree setup of the throwaway worktree is logged under
 SKIP_TYPES = ("webtest", "report")  # no dev worktree to test: the web-tester or the report reader checks them
 NO_MATCH_EXIT = 3  # the runner's "skipped or empty" exit: nothing ran
 BAD_COMMAND_EXITS = (126,)  # shell: found but not executable (a missing runner, exit TESTRUN_MISSING_RUNNER_EXIT, is a setup note)
@@ -209,7 +211,9 @@ def testrun_stage(d, repo, runner=run_timed, sync_cmd=None) -> tuple[int, list[s
     own = {tid: paths_in(text) for tid, text in texts.items()}
     predicted = {tid: predicted_with_deps(ents, tid, own) for tid, _ in jobs}
     done = {tid: "\n".join(task_text.done_block(text)) for tid, text in texts.items()}
-    gates = gate_cmds_of(project(repo))
+    cfg = project(repo)
+    gates = gate_cmds_of(cfg)
+    stage = os.path.relpath(d, os.path.join(repo, WORK_DIR))
     probs = []
     with tempfile.TemporaryDirectory(prefix=PLAN_TESTRUN_TMP_PREFIX) as tmp:
         wt = os.path.join(tmp, "wt")
@@ -217,9 +221,13 @@ def testrun_stage(d, repo, runner=run_timed, sync_cmd=None) -> tuple[int, list[s
         if added.returncode:
             return 0, [f"testrun: git worktree add failed: {added.stderr.strip()}"]
         try:
+            try:  # the lines run in the environment a job worktree gets; KEEP: the finally below removes the worktree
+                worktree_setup.run_setup(repo, stage, SETUP_STEP, wt, cfg, keep=True)
+            except RuntimeError as e:
+                return 0, [f"testrun: {e}"]
             t0 = time.monotonic()
             synced = False
-            env = test_env(project(repo), wt)  # the env a phase done check gets, made absolute against the worktree the lines run in
+            env = test_env(cfg, wt)  # the env a phase done check gets, made absolute against the worktree the lines run in
             for i, (tid, cmd) in enumerate(jobs, 1):
                 code, out, synced = _run_line(runner, wt, cmd, env, sync_cmd, synced)  # the sync runs once per stage
                 if code == TESTRUN_MISSING_RUNNER_EXIT:

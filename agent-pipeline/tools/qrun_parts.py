@@ -6,6 +6,8 @@ qrun imports and re-exports these names, so every qrun name keeps working for it
 import os
 import re
 
+from pipeline.configuration import QRUN_TAP_EXCERPT_LINES
+
 NODE_KEY = re.compile(r"^(?:ℹ|#)\s+(tests|suites|pass|fail|cancelled|skipped|todo)\s+(\d+)\s*$")
 CARGO_RES = re.compile(r"^test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored")
 PYTEST = re.compile(r"^(?:=+ )?(\d+ (?:passed|failed|skipped|errors?)\b.*) in [\d.]+s")  # `=== ... ===` (default) or bare `-q` line
@@ -18,7 +20,7 @@ RUFF_FOUND = re.compile(r"^Found (\d+) errors?\b")  # ruff's closing count line
 RUFF_KEEP = re.compile(r"^(?:\S.*:\d+:\d+: [A-Z]{1,4}\d{3,4} |[A-Z]{1,4}\d{3,4} (?:\[\*\] )?|\s*--> \S+:\d+:\d+|\s*help: )")  # concise or full format
 
 
-def node_summary(lines):
+def _node_summary(lines):
     node = {}
     for line in lines:
         m = NODE_KEY.match(line.strip())
@@ -32,7 +34,7 @@ def node_summary(lines):
     return None
 
 
-def cargo_summary(lines):
+def _cargo_summary(lines):
     res = [CARGO_RES.match(line) for line in lines]
     hits = [m for m in res if m]
     if not hits:
@@ -43,7 +45,7 @@ def cargo_summary(lines):
     return f"cargo: {p} passed, {f} failed, {i} ignored", p + f + i, i
 
 
-def pytest_summary(lines):
+def _pytest_summary(lines):
     for line in reversed(lines):
         m = PYTEST.search(line)
         if m:
@@ -54,14 +56,14 @@ def pytest_summary(lines):
     return None
 
 
-def ruff_summary(lines):
+def _ruff_summary(lines):
     found = [int(m.group(1)) for m in (RUFF_FOUND.match(line) for line in lines) if m]
     if not found:
         return None
     return f"ruff: {found[-1]} findings", found[-1], 0
 
 
-def unittest_summary(lines):
+def _unittest_summary(lines):
     ran = [int(m.group(1)) for m in (UNITTEST_RAN.match(line) for line in lines) if m]
     ends = [line for line in lines if UNITTEST_END.match(line)]
     if not ran or not ends:
@@ -74,10 +76,10 @@ def unittest_summary(lines):
 
 def summary(lines):
     """Return (text, total, skipped) or None."""
-    return node_summary(lines) or cargo_summary(lines) or pytest_summary(lines) or ruff_summary(lines) or unittest_summary(lines)
+    return _node_summary(lines) or _cargo_summary(lines) or _pytest_summary(lines) or _ruff_summary(lines) or _unittest_summary(lines)
 
 
-def node_failing_blocks(lines, start):
+def _node_failing_blocks(lines, start):
     """Split the 'failing tests:' section after line START into one block of lines per failed test."""
     blocks, cur = [], None
     for line in lines[start + 1 :]:
@@ -91,7 +93,7 @@ def node_failing_blocks(lines, start):
     return blocks
 
 
-def node_block_keep(block):
+def _node_block_keep(block):
     """Keep a failure block's text and its first user stack frame (no node: internals); at most 8 lines."""
     keep, frame = [], False
     for line in block:
@@ -105,7 +107,7 @@ def node_block_keep(block):
     return keep[:8]
 
 
-def node_tap_excerpts(lines):
+def _node_tap_excerpts(lines):
     """TAP output (no 'failing tests:' section): each 'not ok' line plus its indented detail."""
     out = []
     i = 0
@@ -113,11 +115,16 @@ def node_tap_excerpts(lines):
         if re.match(r"^\s*not ok\b", lines[i]):
             blk = [lines[i].rstrip()]
             j = i + 1
-            while j < len(lines) and (lines[j].startswith(" ") or lines[j].startswith("#")) and not re.match(r"^\s*(not )?ok\b", lines[j]) and len(blk) < 8:
+            while (
+                j < len(lines)
+                and (lines[j].startswith(" ") or lines[j].startswith("#"))
+                and not re.match(r"^\s*(not )?ok\b", lines[j])
+                and len(blk) < QRUN_TAP_EXCERPT_LINES
+            ):
                 if lines[j].strip() and "node:" not in lines[j]:
                     blk.append(lines[j].rstrip())
                 j += 1
-            out.extend(blk[:8])
+            out.extend(blk[:QRUN_TAP_EXCERPT_LINES])
             i = j
         else:
             i += 1
@@ -127,14 +134,14 @@ def node_tap_excerpts(lines):
 def node_excerpts(lines):
     start = next((i for i, line in enumerate(lines) if line.strip().endswith("failing tests:")), None)
     if start is None:
-        return node_tap_excerpts(lines)
+        return _node_tap_excerpts(lines)
     out = []
-    for b in node_failing_blocks(lines, start):
-        out.extend(node_block_keep(b))
+    for b in _node_failing_blocks(lines, start):
+        out.extend(_node_block_keep(b))
     return out
 
 
-def cargo_stdout_blocks(lines):
+def _cargo_stdout_blocks(lines):
     """The '---- name stdout ----' panic sections, 8 lines each at most."""
     out, i = [], 0
     while i < len(lines):
@@ -151,7 +158,7 @@ def cargo_stdout_blocks(lines):
     return out
 
 
-def cargo_failure_names(lines):
+def _cargo_failure_names(lines):
     """The indented test names listed under a 'failures:' heading."""
     out = []
     for k, line in enumerate(lines):
@@ -165,7 +172,7 @@ def cargo_failure_names(lines):
 
 
 def cargo_excerpts(lines):
-    out = cargo_stdout_blocks(lines) + cargo_failure_names(lines)
+    out = _cargo_stdout_blocks(lines) + _cargo_failure_names(lines)
     out.extend(line for line in lines if line.startswith("test result: FAILED"))
     return out
 

@@ -23,7 +23,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import prices
-from pipeline.configuration import METRICS_LOG, ORCH_LOG
+from pipeline.configuration import METRICS_LOG, ORCH_LOG, SECONDS_PER_HOUR
 
 from retro import ledger
 
@@ -138,7 +138,7 @@ def analyse_lead(path, lo=0.0, hi=float("inf")):
 
 
 def _hours(s):
-    return f"{s / 3600:.1f}h" if s >= 3600 else f"{s / 60:.0f}min"
+    return f"{s / SECONDS_PER_HOUR:.1f}h" if s >= SECONDS_PER_HOUR else f"{s / 60:.0f}min"
 
 
 def _split(r):

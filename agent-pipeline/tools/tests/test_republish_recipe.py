@@ -33,7 +33,7 @@ class RepublishRecipe(unittest.TestCase):
         c = types.SimpleNamespace(
             a=self.a,
             flags={"index": False, "ui": False, "live": False},
-            S="s1",
+            stage="s1",
             cfg={PUBLISH_KEY: publish_entries({PUBLISH_KEY: entries})},
             pub=True,
             pub_line=pub_line,

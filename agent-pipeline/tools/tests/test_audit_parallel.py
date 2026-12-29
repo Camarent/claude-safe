@@ -57,7 +57,7 @@ class BesideTest(unittest.TestCase):
 class FirstPassTest(unittest.TestCase):
     def batches(self, first, beside=()):
         a = argparse.Namespace(dir="/x", stage="s")
-        with mock.patch.object(audit_phases, "_audit_step", side_effect=lambda a, c, f, h, s, k, *r: {"id": k}):
+        with mock.patch.object(audit_phases, "_audit_step", side_effect=lambda a, c, run, spec: {"id": spec.k}):
             return [[x["id"] for x in b] for b in audit_phases._audit_passes(a, {}, {}, False, False, [], first, beside)]
 
     def test_all_audits_in_one_batch(self):
@@ -77,7 +77,7 @@ class RetroDigestTest(unittest.TestCase):
 
             def fake(a, evs, steps, n):
                 seen["ok"] = steps[0]["ok"]
-                return None
+                return
 
             with mock.patch.object(graph_retro, "run_phase", side_effect=fake), mock.patch.object(graph_retro, "is_finish_phase", return_value=False):
                 graph_retro.retro_phases(a, evs, 0)

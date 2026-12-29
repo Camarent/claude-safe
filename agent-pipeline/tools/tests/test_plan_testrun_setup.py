@@ -66,6 +66,37 @@ class RunnerEnv(Repo):
         self.assertEqual(env[TEST_ENV_KEY], os.path.normpath(os.path.join(wt, TEST_ENV_DIR)))
 
 
+class WorktreeSetup(Repo):
+    def configure(self, command):
+        with open(os.path.join(self.root, "pipeline.json"), "w") as f:
+            json.dump({"worktree_setup": [command]}, f)
+        self.task(TASK_1, "pytest -q x")
+
+    def test_setup_runs_in_the_worktree_before_the_first_test_line(self):
+        self.configure("echo ok > setup-done")
+        seen = []
+
+        def run(wt, cmd, env=None):
+            seen.append(os.path.isfile(os.path.join(wt, "setup-done")))
+            return 0, "1 passed"
+
+        self.assertEqual(plan_testrun.testrun_stage(self.d, self.root, runner=run), (1, []))
+        self.assertEqual(seen, [True])
+
+    def test_failing_setup_is_a_problem_and_runs_no_test_line(self):
+        self.configure("exit 3")
+        calls = []
+
+        def run(wt, cmd, env=None):
+            calls.append(cmd)
+            return 0, "1 passed"
+
+        n, probs = plan_testrun.testrun_stage(self.d, self.root, runner=run)
+        self.assertEqual((n, calls), (0, []))
+        self.assertEqual(len(probs), 1)
+        self.assertIn("exit 3", probs[0])
+
+
 class Judge(unittest.TestCase):
     def test_missing_module_not_predicted_is_problem(self):
         msg = plan_testrun.judge(TASK_1, "pytest -q x", 1, MODULE_GONE, predicted=PREDICTED_OTHER)

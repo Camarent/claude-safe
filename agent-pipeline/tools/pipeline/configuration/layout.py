@@ -4,12 +4,17 @@ from .pipeline_src import PIPELINE_SRC_DIR
 
 WORK_DIR = ".work"  # per-feature / per-stage state folder under the workspace
 WT_DIR = ".wt"  # job worktrees of the project: <dir>/.wt/<stage>/<task>
+JOB_WT_PATH_PARTS = 4  # parts of a job worktree path below the workspace: .wt/<stage>/<task>/<repo> (qrun _test_env)
 NAV_SKIP_DIRS = frozenset({WT_DIR, WORK_DIR})  # folders below a lookup root that lp nav symbol and text searches never enter (search/lsp.py)
 SCRATCH_DIR = "tmp"  # the stage's scratchpad under WORK_DIR/<stage>: briefs name it; agents write temp files and logs only there
 TASKS_FILE = "TASKS.md"  # a stage's task list inside WORK_DIR
 PLAN_CONTEXT_FILE = "plan-context.md"  # the code leads a phase architect was given (written by cli_feature / plan_context)
 PLAN_FILE = "Plan.md"  # a feature's plan inside WORK_DIR
+PHASE_STAGE_PARTS = 3  # parts of a phase stage name FEATURE/phases/NN: a name with fewer parts is not a phase stage
 MASTER_MERGED_STEP = "master-merged"  # the driver step that squash-merges the stage PR
+PUSH_MASTER_STEP = "push-master"  # the ops step that pushes the release branch after the merge (phases_publish.py)
+PUSH_MASTER_FILE = "push-master.md"  # the verdict file of PUSH_MASTER_STEP, inside the stage's work folder
+PRE_APPROVED_MERGE = "master merge"  # the PRE-APPROVED: value that lets the stage merge without a pause (phases.py _Final)
 TASK_FILE_RE = r"^task-.*\.md$"  # a stage's task file inside WORK_DIR (task-N.md): never a vibe output, even when listed
 VERDICT_FILE_RE = r"^report-.*\.md$"  # a verdict file (report-<id>.md): the driver reads its VERDICT line; never a vibe output, even when listed (the dev's own report goes by ENV_REPORT_FILE)
 AUDIT_FILE_RE = r"^audit-.*\.md$"  # an audit verdict file (audit-<kind>.md) the driver reads: never a vibe output, even when listed
@@ -109,15 +114,19 @@ FIX_REPORT_NAME = "fix-{ask_id}.md"  # the fix report of one open ask, written i
 FIX_FIXED = "fixed"  # fix report status: the thing that blocked the driver now passes
 FIX_PARTIAL = "partial"  # fix report status: some of the block is fixed, the rest is open
 FIX_NEEDS_LEAD = "needs-lead"  # fix report status: the fixer cannot fix it and the lead must decide
+LEAD_STEP_PREFIX = "needs-lead:"  # the ask message of a manual step the lead must run: the driver's sign that the lead acts, not a fix status
 FIX_RUN_FAILED = "failed"  # run status of a fixer run that left no valid report for one ask (not a header word)
 FIX_STATUSES = (FIX_FIXED, FIX_PARTIAL, FIX_NEEDS_LEAD)  # the status words of a fix report header: what the fixer did with the ask
 FIX_CAUSES = ("plan", "code", "pipeline", "environment", "flaky", "reviewer", "other")  # the cause words of a fix report header
 FIX_FILES_KEY = "files"  # optional fix report header line after the five fields: the paths the fixer changed
 FIX_FILES_SEP = ","  # separates the paths of a fix report files line and of an uncommitted note
+FIX_DECISION_KEY = "decision"  # optional fix report line after the header and files lines: a decision the fixer took or left to the lead
+FIX_DECISION_NOTICE = "{project} / {stage} / {ask}: {decision}"  # the message of one decision line: project, stage, ask id and the decision text
 FIX_TOPLEVEL_CMD = ("git", "rev-parse", "--show-toplevel")  # git call printing the top folder of the repo: porcelain paths are relative to it
 FIX_PORCELAIN_NUL = "\0"  # separates the entries of a `git status --porcelain -z` output
 FIX_PORCELAIN_STATUS_LEN = 2  # width of the XY status code at the start of a porcelain entry
 FIX_PORCELAIN_PATH_AT = 3  # index where the path starts in a porcelain entry: after the status code and one space
+FIX_PORCELAIN_MIN_LEN = 3  # a porcelain entry longer than this holds a path: the status code, one space and a path character
 FIX_PORCELAIN_RENAME = "R"  # status letter of a renamed entry: its origin path follows as the next NUL field
 FIX_PORCELAIN_COPY = "C"  # status letter of a copied entry: its origin path follows as the next NUL field
 FIX_GIT_CMD = ("git", "status", "--porcelain", "-z", "--untracked-files=all")  # git call listing the paths of a repo with uncommitted changes (run in the repo)
@@ -191,6 +200,10 @@ JOB_CHECK_CMD_KEY = "job_check_cmd"  # the PROJECT_DEFAULTS key above: the check
 JOB_CHECK_TAIL_LINES = 40  # output lines a red job check names in its FAIL verdict (the tail of its output)
 DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
 LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)
+
+STAGE_RECALL_DIR_NAMES = 4  # stage_recall.pack_paths: file names shown per directory line before the `+n` count
+NESTED_REPO_MAX_DEPTH = 3  # worktree_base.nested_repos: a repo this deep below the root is found; nothing below it is searched
+FENCE_MIN_CLOSE_END = 2  # util.split_fence strict: the closing fence index is past the opening fence and at least one fence line
 
 # the repo, worktree and launcher entries of PROJECT_DEFAULTS; defaults.py merges this dict in
 __project_defaults__: dict = {

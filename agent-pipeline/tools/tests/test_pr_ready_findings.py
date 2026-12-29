@@ -76,7 +76,7 @@ class FindingsGateTest(unittest.TestCase):
         return pr_checks.findings_gate(findings_run(self.tmp.name, CFG, final))
 
     def test_new_alert_is_found_and_brief_written(self):
-        with self.assertRaises(pr_checks.FindingsFound) as cm:
+        with self.assertRaises(pr_checks.FindingsFoundError) as cm:
             self.gate({"new": [alert()], "old": []})
         text = str(cm.exception)
         self.assertIn("py/sql", text)
@@ -85,9 +85,9 @@ class FindingsGateTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(brief))
 
     def test_final_new_alert_is_blocked_not_found(self):
-        with self.assertRaises(pr_base.Blocked) as cm:
+        with self.assertRaises(pr_base.BlockedError) as cm:
             self.gate({"new": [alert()], "old": []}, final=True)
-        self.assertNotIsInstance(cm.exception, pr_checks.FindingsFound)
+        self.assertNotIsInstance(cm.exception, pr_checks.FindingsFoundError)
         self.assertIn("https://github.com/o/r/security/code-scanning/1", str(cm.exception))
 
     def test_old_alert_only_passes_with_note(self):
@@ -96,7 +96,7 @@ class FindingsGateTest(unittest.TestCase):
 
     def test_unreadable_alerts_block(self):
         self.enter(mock.patch.object(pr_findings, "pr_alerts", side_effect=pr_findings.FindingsReadError("gh api failed")))
-        with self.assertRaises(pr_base.Blocked) as cm:
+        with self.assertRaises(pr_base.BlockedError) as cm:
             pr_checks.findings_gate(findings_run(self.tmp.name, CFG, False))
         self.assertIsInstance(cm.exception, pr_findings.FindingsReadError)
 
@@ -143,20 +143,20 @@ class ReadyStepTest(unittest.TestCase):
             return pr_ops._pr_step("ready", self.tmp.name, self.tmp.name, CFG, "s", "b", final, 1)
 
     def test_new_alert_stops_the_ready_step(self):
-        with self.assertRaises(pr_checks.FindingsFound):
+        with self.assertRaises(pr_checks.FindingsFoundError):
             self.step({"new": [alert()], "old": []})
 
     def test_clean_ready_step_ends_with_the_findings_note(self):
         self.assertTrue(self.step({"new": [], "old": []}).endswith("no new findings; old: none"))
 
     def test_red_ci_with_new_alert_is_found_not_blocked(self):
-        with self.red_ci(), self.assertRaises(pr_checks.FindingsFound) as cm:
+        with self.red_ci(), self.assertRaises(pr_checks.FindingsFoundError) as cm:
             self.step({"new": [alert()], "old": []})
         self.assertIn("brief: ", str(cm.exception))
 
     def test_red_ci_with_new_alert_puts_the_failed_tests_in_the_brief(self):
         tails = "CodeQL (run 9), failed tests: tests/test_login.py::test_redirect_loop, last 2 lines:\n> assert 1 == 2"
-        with mock.patch.object(pr_ready, "red_log_tails", return_value=tails), self.red_ci(), self.assertRaises(pr_checks.FindingsFound) as cm:
+        with mock.patch.object(pr_ready, "red_log_tails", return_value=tails), self.red_ci(), self.assertRaises(pr_checks.FindingsFoundError) as cm:
             self.step({"new": [alert()], "old": []})
         brief = str(cm.exception).split("brief: ")[1].split("\n")[0]
         with open(brief, encoding="utf-8") as f:
@@ -169,9 +169,9 @@ class ReadyStepTest(unittest.TestCase):
         tails = "CodeQL (run 9), failed tests: tests/test_login.py::test_redirect_loop, last 2 lines:\n> assert 1 == 2"
         with (
             mock.patch.object(pr_ready, "red_log_tails", return_value=tails),
-            mock.patch.object(pr_ready, "gates_gate", side_effect=pr_base.Blocked("gates red")),
+            mock.patch.object(pr_ready, "gates_gate", side_effect=pr_base.BlockedError("gates red")),
             self.red_ci(),
-            self.assertRaises(pr_checks.FindingsFound) as cm,
+            self.assertRaises(pr_checks.FindingsFoundError) as cm,
         ):
             self.step({"new": [alert()], "old": []})
         brief = str(cm.exception).split("brief: ")[1].split("\n")[0]
@@ -182,24 +182,24 @@ class ReadyStepTest(unittest.TestCase):
         self.assertIn("CI red on b at sha: CodeQL", text)
 
     def test_red_ci_without_new_alert_stays_ci_red(self):
-        with self.red_ci(), self.assertRaises(pr_checks.CiRed) as cm:
+        with self.red_ci(), self.assertRaises(pr_checks.CiRedError) as cm:
             self.step({"new": [], "old": []})
         self.assertIn("CI red on b at sha: CodeQL", str(cm.exception))
 
     def test_red_ci_final_with_new_alert_is_blocked_with_alert_text(self):
-        with self.red_ci(), self.assertRaises(pr_base.Blocked) as cm:
+        with self.red_ci(), self.assertRaises(pr_base.BlockedError) as cm:
             self.step({"new": [alert()], "old": []}, final=True)
-        self.assertNotIsInstance(cm.exception, pr_checks.FindingsFound)
+        self.assertNotIsInstance(cm.exception, pr_checks.FindingsFoundError)
         self.assertIn("https://github.com/o/r/security/code-scanning/1", str(cm.exception))
 
     def test_still_running_checks_do_not_run_the_findings_gate(self):
         with (
-            mock.patch.object(pr_ready, "pr_checks", side_effect=pr_base.Blocked("checks still running")),
+            mock.patch.object(pr_ready, "pr_checks", side_effect=pr_base.BlockedError("checks still running")),
             mock.patch.object(pr_findings, "pr_alerts", side_effect=AssertionError("must not be called")),
-            self.assertRaises(pr_base.Blocked) as cm,
+            self.assertRaises(pr_base.BlockedError) as cm,
         ):
             pr_ops._pr_step("ready", self.tmp.name, self.tmp.name, CFG, "s", "b")
-        self.assertNotIsInstance(cm.exception, pr_checks.CiRed)
+        self.assertNotIsInstance(cm.exception, pr_checks.CiRedError)
 
     def test_unreadable_check_runs_do_not_run_the_findings_gate(self):
         with (
@@ -228,7 +228,7 @@ class MarkReadyTest(unittest.TestCase):
 
 
 class ReadyStepRedCheckRunTest(unittest.TestCase):
-    """The ready step with the real CI read: a red CodeQL check run with a new alert is FindingsFound, without one CiRed."""
+    """The ready step with the real CI read: a red CodeQL check run with a new alert is FindingsFoundError, without one CiRedError."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -259,12 +259,12 @@ class ReadyStepRedCheckRunTest(unittest.TestCase):
             return pr_ops._pr_step("ready", self.tmp.name, self.tmp.name, CFG, "s", "b", final, 1)
 
     def test_red_codeql_with_new_alert_is_found_with_the_brief(self):
-        with self.assertRaises(pr_checks.FindingsFound) as cm:
+        with self.assertRaises(pr_checks.FindingsFoundError) as cm:
             self.step({"new": [alert()], "old": []})
         self.assertIn("brief: ", str(cm.exception))
 
     def test_red_codeql_without_new_alert_stays_ci_red(self):
-        with self.assertRaises(pr_checks.CiRed) as cm:
+        with self.assertRaises(pr_checks.CiRedError) as cm:
             self.step({"new": [], "old": []})
         self.assertIn("CodeQL", str(cm.exception))
 
@@ -275,13 +275,13 @@ class RunVerdictTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def test_new_alert_maps_to_fail_with_the_brief(self):
-        with mock.patch.object(pr_ops, "_pr_step", side_effect=pr_checks.FindingsFound("1 new finding(s); brief: /x/pr-findings-1.md")):
+        with mock.patch.object(pr_ops, "_pr_step", side_effect=pr_checks.FindingsFoundError("1 new finding(s); brief: /x/pr-findings-1.md")):
             verdict, text = pr_ops.run("ready", self.tmp.name, "s", "s")
         self.assertEqual(verdict, FAIL)
         self.assertIn("/x/pr-findings-1.md", text)
 
     def test_other_blocked_stays_blocked(self):
-        with mock.patch.object(pr_ops, "_pr_step", side_effect=pr_base.Blocked("CI red")):
+        with mock.patch.object(pr_ops, "_pr_step", side_effect=pr_base.BlockedError("CI red")):
             verdict, _ = pr_ops.run("ready", self.tmp.name, "s", "s")
         self.assertEqual(verdict, configuration.BLOCKED)
 

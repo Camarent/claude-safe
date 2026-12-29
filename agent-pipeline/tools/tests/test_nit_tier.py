@@ -29,7 +29,13 @@ class NitTierTest(unittest.TestCase):
         with open(self.last["file"], "w", encoding="utf-8") as f:
             f.write(text)
         return steps_review.after_reviewer(
-            self.a, self.task, [self.last], "r9", types.SimpleNamespace(rounds=rounds), self.last, self.disp, extra_rounds, self.log
+            self.a,
+            self.task,
+            [self.last],
+            "r9",
+            types.SimpleNamespace(rounds=rounds),
+            self.last,
+            steps_review.ReviewerDeps(self.disp, extra_rounds, self.log),
         )
 
     def test_nit_only_fail_before_n_is_not_closed(self):

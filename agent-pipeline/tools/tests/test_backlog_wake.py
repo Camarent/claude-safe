@@ -19,6 +19,7 @@ from pipeline.configuration import (
     BACKLOG_BATCH_ENTRIES_FILE,
     BACKLOG_BATCH_FEEDBACK_DIR,
     BACKLOG_LOOP_LOG_FILE,
+    BACKLOG_MANUAL_BLOCK,
     BACKLOG_PHASE_GIVING_UP,
     BACKLOG_PHASE_LANDED,
     BACKLOG_PHASE_PLANNED,
@@ -28,8 +29,11 @@ from pipeline.configuration import (
     BACKLOG_RETRO_DIR,
     BACKLOG_RETRO_NUMBERS_FILE,
     BACKLOG_TAIL_COMMAND,
+    BLOCKED_FILE,
     ENV_BACKLOG_BATCH,
+    EXIT_BLOCKED,
     PHASES_DIR,
+    PLAN_FILE,
     TASKS_FILE,
     WORK_DIR,
 )
@@ -303,6 +307,50 @@ class BacklogWakeTest(unittest.TestCase):
         self.assertEqual(sent_after_first, 2)
         self.assertEqual(len(ports.sent), 2)
         self.assertEqual(len(ports.commands), commands_after_first)
+
+    def test_give_up_end_message_names_the_step_root_cause_and_built_phases(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        _add(store, "a bug")
+
+        def write_batch_files(_cwd: Path) -> None:
+            folder = _batch_dir(repo)
+            (folder / BLOCKED_FILE).write_text("driver exit 1 in the stage\nmore detail\n", encoding="utf-8")
+            (folder / PLAN_FILE).write_text(
+                "| phase | goal | done_when | depends | paths | status | tasks |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| 01-pipeline | goal | done | | paths | done | 2 |\n"
+                "| 02-speed | goal | done | | paths | todo | 0 |\n",
+                encoding="utf-8",
+            )
+            phase = folder / PHASES_DIR / "01-pipeline"
+            phase.mkdir(parents=True)
+            (phase / TASKS_FILE).write_text("- task-1 first\n- task-2 second\n", encoding="utf-8")
+
+        ports = FakePorts(driver_code=1, on_driver=write_batch_files)
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        lines = ports.sent[-1].split("\n")
+        self.assertIn("Step: driver", lines)
+        self.assertIn("Root cause: driver exit 1 in the stage.", lines)
+        self.assertIn("Built: 01-pipeline (2 landed)", lines)
+
+    def test_give_up_on_a_manual_driver_block_names_the_driver_step(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        _add(store, "a bug")
+
+        def write_manual_block(_cwd: Path) -> None:
+            (_batch_dir(repo) / BLOCKED_FILE).write_text(f"phase p1: {BACKLOG_MANUAL_BLOCK} `make x`\n", encoding="utf-8")
+
+        ports = FakePorts(driver_code=EXIT_BLOCKED, on_driver=write_manual_block)
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        lines = ports.sent[-1].split("\n")
+        self.assertIn("Step: driver", lines)
+        self.assertNotIn("Step: unknown", lines)
 
     def test_resume_runs_the_open_batch_from_each_saved_phase(self):
         cases = [

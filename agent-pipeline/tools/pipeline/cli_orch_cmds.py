@@ -13,6 +13,7 @@ from .configuration import (
     BLOCKED,
     EV_REPORT,
     FIX_GATE_KEY_STEP_PREFIX,
+    MANUAL_RETRY_KEY,
     MERGE_KEY_STEP_PREFIX,
     NOT_GREEN_SKIP_NOTES,
     RETRY_NOTE_DIR,
@@ -28,7 +29,7 @@ from .steps_verify import blocked_for_checks
 from .util import append_event, jprint, paths, read_jsonl, read_text, work_path, write_text
 
 
-def checks_green(a):
+def _checks_green(a):
     """-> (note, gate command count) when the task's Test lines and the gates are green in its worktree, else None."""
     import testrun  # lazy: imports wt, which imports this package
     from audit import final_check
@@ -44,7 +45,7 @@ def checks_green(a):
     return None if any(r[1] for r in results) else (note, len(cmds))
 
 
-def job_has_commits(a):
+def _job_has_commits(a):
     """True when the task's job branch holds commits its base branch lacks (a blocked dev with nothing committed has nothing to call done)."""
     info = worktree_base.live_job(a.dir, a.stage, a.step)
     if not info:
@@ -53,15 +54,15 @@ def job_has_commits(a):
     return bool(r) and str(r).strip().isdigit() and int(str(r).strip()) > 0
 
 
-def blocked_dev_is_green(a, log):
+def _blocked_dev_is_green(a, log):
     """retry of a task whose last dev report is BLOCKED: run its Test lines and the gates in its worktree. -> True when both are green and `done` is recorded (no model call)."""
     evs = read_jsonl(log)
     reps = [e for e in evs if e.get("task") == a.step and e["ev"] == EV_REPORT and e.get("role") == "dev"]
     if not reps or reps[-1]["verdict"] != BLOCKED or not os.path.isfile(os.path.join(a.dir, WORK_DIR, a.stage, f"{a.step}.md")):
         return False
-    if not blocked_for_checks(reps[-1]) or not job_has_commits(a):
+    if not blocked_for_checks(reps[-1]) or not _job_has_commits(a):
         return False
-    ok = checks_green(a)
+    ok = _checks_green(a)
     if not ok:
         return False
     note, n = ok
@@ -92,7 +93,7 @@ def reset_fix_chain(log, a) -> list[str]:
     if tag:  # a late or partial batch is finished once ANY step of its ladder is DONE, so the merger fix and the re-merge must restart too
         ladder += [f"merge-fix-{key}{tag}", f"{MERGE_KEY_STEP_PREFIX}{key}{tag}-2"]
     for sid in ladder:
-        append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}"})
+        append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}", MANUAL_RETRY_KEY: True})
     return ladder
 
 
@@ -120,7 +121,7 @@ def _note_file_text(a) -> str:
     return read_text(f)
 
 
-def lint_retry_note(a, log) -> None:
+def _lint_retry_note(a, log) -> None:
     """retry --note / --note-file: refuse a note that names no path[:line] (a note file counts with its text); print a warning for a retry that repeats a PLAN GAP the task file did not close. Runs before any write."""
     body = a.note  # the text the path lint reads: the note, or the file text (never the pointer line)
     if getattr(a, "note_file", ""):
@@ -138,28 +139,28 @@ def lint_retry_note(a, log) -> None:
         print(m, file=sys.stderr)
 
 
-def checks_for_verify(a):
+def _checks_for_verify(a):
     """retry --verify: the checks run only on a job that holds commits; no commits -> nothing to verify."""
-    return checks_green(a) if job_has_commits(a) else None
+    return _checks_green(a) if _job_has_commits(a) else None
 
 
-def verify_or_green(a, log):
+def _verify_or_green(a, log):
     """retry: --verify checks the existing job commit and returns True (no dev, no reset, no refresh). Otherwise True when a BLOCKED task is green already."""
     if getattr(a, "verify", False):
-        verify_retry.verify_step(a, log, checks_for_verify)
+        verify_retry.verify_step(a, log, _checks_for_verify)
         return True
-    return not getattr(a, "from_step", "") and blocked_dev_is_green(a, log)
+    return not getattr(a, "from_step", "") and _blocked_dev_is_green(a, log)
 
 
 def retry_prepare(a, log) -> tuple[bool, list]:
     """retry checks before any write -> (done: step was verified or green, no event needed; unmerged prereq warnings)."""
     refuse_dirty(a)  # first: a refused retry writes nothing, not even the task-file edit or addendum
     if getattr(a, "note", "") or getattr(a, "note_file", ""):  # a refused note changes nothing: lint before any write
-        lint_retry_note(a, log)
+        _lint_retry_note(a, log)
     apply_task_edit(a)  # --field/--value: the task-file line edit, before any check or reset
     if getattr(a, "addendum", ""):  # before any other write: a refused script step changes nothing
         apply_addendum(a)
-    if verify_or_green(a, log):
+    if _verify_or_green(a, log):
         return True, []
     warn = unmerged_prereqs(a, read_jsonl(log))  # before the retry writes anything
     refresh_job(a, log)

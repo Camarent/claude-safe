@@ -71,11 +71,7 @@ def tracked_files():
 
 def missing(tracked, required):
     """Required paths that no tracked file is (or sits under)."""
-    found = []
-    for req in required:
-        if not any(p == req or p.startswith(req + "/") for p in tracked):
-            found.append(req)
-    return found
+    return [req for req in required if not any(p == req or p.startswith(req + "/") for p in tracked)]
 
 
 def git_ignored(claude_dir, names):

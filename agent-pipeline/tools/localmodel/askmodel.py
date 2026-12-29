@@ -87,7 +87,7 @@ def judge(root, question, cands):
     def norm(t):
         return re.sub(r"\s+", " ", t).strip()
 
-    keep = [
+    return [
         r["n"]
         for r in j.get("relevant", [])
         if isinstance(r, dict)
@@ -96,7 +96,6 @@ def judge(root, question, cands):
         and norm(str(r.get("evidence", "")))
         and norm(str(r["evidence"])) in norm(snippet(root, cands[r["n"]]))
     ]
-    return keep
 
 
 def use_model(a):

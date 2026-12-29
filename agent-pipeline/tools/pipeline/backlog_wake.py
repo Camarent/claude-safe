@@ -27,7 +27,7 @@ from .backlog_message import (
     short_title,
     skip_message,
 )
-from .backlog_outcomes import outcomes
+from .backlog_outcomes import built_phases, outcomes, read_text_or_empty
 from .backlog_ports import LoopPorts
 from .backlog_prune import PrunedFolder
 from .backlog_queue import held_features, next_batch, queue_order
@@ -36,6 +36,7 @@ from .backlog_send import deliver, flush
 from .backlog_state import BatchState, HistoryRow, LoopState
 from .configuration import (
     BACKLOG_FEATURE_KIND,
+    BACKLOG_GIVE_UP_STEPS,
     BACKLOG_LOOP_LOG_FILE,
     BACKLOG_LOOP_STUCK_HOURS,
     BACKLOG_PHASE_GIVING_UP,
@@ -44,6 +45,8 @@ from .configuration import (
     BACKLOG_PHASE_PREPARED,
     BACKLOG_PHASE_SYNCED,
     BACKLOG_REASON_RESUME_LIMIT,
+    BACKLOG_STEP_UNKNOWN,
+    BLOCKED_FILE,
     WORK_DIR,
 )
 from .configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_SELF_FILED_SKIP
@@ -449,10 +452,19 @@ def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
         unparsed=len(store.unparsed()),
         pause_command=settings.pause_command,
         held=tuple(entry.id for entry in held_features(store.entries(include_blocked=True))),
+        step=_step(batch.note),
+        root_cause=read_text_or_empty(folder / BLOCKED_FILE),
+        built=built_phases(folder),
+        report=str(folder / BLOCKED_FILE) if (folder / BLOCKED_FILE).is_file() else str(folder),
     )
     deliver(end_message(end, settings.message_limit), ports.send, state)
     state.append_history(HistoryRow(batch=batch.batch, result=finish.phase, ids=finish.ids, self_fed=fed, cost=cost, chain_cost=chained))
     state.drop_batch()
+
+
+def _step(note: str) -> str:
+    """-> the step a give-up note names (plan or driver); the unknown step when the note names neither."""
+    return next((step for prefix, step in BACKLOG_GIVE_UP_STEPS if note.startswith(prefix)), BACKLOG_STEP_UNKNOWN)
 
 
 def _retro_session(repo: Path, ports: LoopPorts, batch: BatchState) -> Callable[[str], str | None]:

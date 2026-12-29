@@ -34,6 +34,9 @@ def box(test_lines, worktrees=False):
 def git_box(test_lines):
     d = box(test_lines)
     subprocess.run(["git", "init", "-q", d], check=True)
+    with open(f"{d}/.git/info/exclude", "a") as f:
+        f.write(".work/\n")
+    subprocess.run(["git", "-C", d, "add", "-A"], check=True)  # a tree with untracked files has no record
     return d
 
 

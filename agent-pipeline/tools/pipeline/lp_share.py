@@ -9,7 +9,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline.configuration import SEARCH_TOOL_NAMES
+from pipeline.configuration import GREP_ARGS_WITH_FILE_MIN, SEARCH_TOOL_NAMES
 from pipeline.shellwords import split_commands, strip_heredocs
 
 TOOL_RE = "(?:" + "|".join(rf"(?:^|[\s;|&(/]){re.escape(n)}" for n in SEARCH_TOOL_NAMES) + ")"  # local search tool by any of its names
@@ -46,7 +46,7 @@ def _segment_kind(seg) -> str | None:
     if not words or words[0] not in GREP_WORD or NONCODE_RE.search(seg):
         return None
     args = [w for w in words[1:] if not w.startswith("-")]
-    if len(args) >= 2 and _known_file(args[-1]):
+    if len(args) >= GREP_ARGS_WITH_FILE_MIN and _known_file(args[-1]):
         return None  # pattern + one named file: known location
     return "grep"
 

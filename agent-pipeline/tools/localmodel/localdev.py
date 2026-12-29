@@ -34,11 +34,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]
 from pipeline import gitx
 from pipeline.configuration import (
+    ENV_DRIVER_RUN,
     FAIL,
     GIT_SAFE_ENV,
     LOCAL_AGENT_TIMEOUT_S,
@@ -98,7 +100,7 @@ def run_agent(prompt, cwd, tools, allowed, max_turns=LOCAL_MAX_TURNS, timeout=LO
 def _run_agent(prompt, cwd, tools, allowed, max_turns, timeout, system, add_dirs):
     t0 = time.time()
     if os.environ.get("LOCALDEV_CMD"):
-        p = sh(os.environ["LOCALDEV_CMD"], cwd, shell=True, env=dict(os.environ, LOCALDEV_PROMPT=prompt), timeout=timeout)  # noqa: S604  # LOCALDEV_CMD is an operator-set test hook  # nosec  # LOCALDEV_CMD is an operator-set test hook
+        p = sh(os.environ["LOCALDEV_CMD"], cwd, shell=True, env=dict(os.environ, LOCALDEV_PROMPT=prompt), timeout=timeout)  # noqa: S604  # nosec B604  # KEEP: LOCALDEV_CMD is an operator-set test hook
         return {"rc": p.returncode, "turns": 0, "secs": round(time.time() - t0, 1), "reply": p.stdout[-300:]}
     m = strata_model()
     config_dir = tempfile.mkdtemp()
@@ -115,6 +117,7 @@ def _run_agent(prompt, cwd, tools, allowed, max_turns, timeout, system, add_dirs
         DISABLE_TELEMETRY="1",
     )
     env.pop("ANTHROPIC_API_KEY", None)
+    env.pop(ENV_DRIVER_RUN, None)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.update(GIT_SAFE_ENV)
     cmd = [
@@ -160,8 +163,9 @@ def changed_files(cwd):
     while i < len(items):
         e = items[i]
         i += 1
-        if len(e) > 3:
-            out.append(e[3:])
+        path = e[3:]  # "XY path": the status is 3 chars, an entry with no path is skipped
+        if path:
+            out.append(path)
         if e[:1] in ("R", "C") or e[1:2] in ("R", "C"):  # rename/copy: the old path is the next entry
             i += 1
     return sorted(out)
@@ -277,12 +281,28 @@ def _commit_leftovers(wt, cid, task_rel, task_paths):
     return c.returncode == 0
 
 
-def _code_report(rep, cid, verdict, branch, base, files, viol, test, t, res):
+@dataclass(frozen=True)
+class _CodeRun:
+    """One finished code task: the verdict and the facts the report and the summary print."""
+
+    cid: str
+    verdict: str
+    branch: str
+    base: str
+    files: list
+    viol: list
+    test: str
+    t: subprocess.CompletedProcess
+    res: dict
+
+
+def _code_report(rep, run):
     with open(rep, "w", encoding="utf-8") as fh:
         fh.write(
-            f"# localdev {cid}: {verdict}\nbranch {branch}, base {base[:10]}\nfiles: {files}\nreverted (outside the task paths): {viol}\n"
-            f"test `{test}` exit {t.returncode}\nturns {res['turns']}, secs {res['secs']}\nagent said: {res['reply']}\n\n"
-            f"## test output (tail)\n{(t.stdout + t.stderr)[-1500:]}\n"
+            f"# localdev {run.cid}: {run.verdict}\nbranch {run.branch}, base {run.base[:10]}\nfiles: {run.files}\n"
+            f"reverted (outside the task paths): {run.viol}\n"
+            f"test `{run.test}` exit {run.t.returncode}\nturns {run.res['turns']}, secs {run.res['secs']}\nagent said: {run.res['reply']}\n\n"
+            f"## test output (tail)\n{(run.t.stdout + run.t.stderr)[-1500:]}\n"
         )
 
 
@@ -308,12 +328,15 @@ def _code_test(test, wt):
         return subprocess.CompletedProcess(test, 1, stdout="", stderr=f"test run failed: {e}")
 
 
-def _code_summary(root, cid, verdict, branch, wt, files, viol, t, res, rep):
+def _code_summary(root, wt, rep, run):
     """Print the two result lines of a code task: verdict, files, test, turns, reverts; then branch and report."""
-    test_state = "OK" if t.returncode == 0 else FAIL
-    print(f"LOCALDEV code {verdict} id={cid} files={files} test={test_state} turns={res['turns']} secs={res['secs']}" + (f" reverted={viol}" if viol else ""))
-    state = "committed" if verdict == PASS else "left as is for inspection"
-    print(f"branch {branch} (worktree {wt}, {state})   report: {os.path.relpath(rep, root)}")
+    test_state = "OK" if run.t.returncode == 0 else FAIL
+    print(
+        f"LOCALDEV code {run.verdict} id={run.cid} files={run.files} test={test_state} turns={run.res['turns']} secs={run.res['secs']}"
+        + (f" reverted={run.viol}" if run.viol else "")
+    )
+    state = "committed" if run.verdict == PASS else "left as is for inspection"
+    print(f"branch {run.branch} (worktree {wt}, {state})   report: {os.path.relpath(rep, root)}")
 
 
 def code_task(a):
@@ -350,8 +373,9 @@ def code_task(a):
     verdict = PASS if t.returncode == 0 and files else FAIL
     committed = _commit_leftovers(wt, cid, task_rel, task_paths) if verdict == PASS else False
     rep = os.path.join(base_dir, "report.md")
-    _code_report(rep, cid, verdict, branch, base, files, viol, a.test, t, res)
-    _code_summary(root, cid, verdict, branch, wt, files, viol, t, res, rep)
+    run = _CodeRun(cid, verdict, branch, base, files, viol, a.test, t, res)
+    _code_report(rep, run)
+    _code_summary(root, wt, rep, run)
     log_run(
         root,
         {

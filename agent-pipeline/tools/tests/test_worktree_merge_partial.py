@@ -49,7 +49,7 @@ class MergePartialConflict(unittest.TestCase):
 
     def test_conflict_in_main_names_the_nested_repo_already_merged(self):
         self.edit_job("g", "main")
-        with self.assertRaises(worktree_merge.Conflict) as ctx:
+        with self.assertRaises(worktree_merge.ConflictError) as ctx:
             worktree_merge.merge(self.t, "s", T1)
         self.assertIn(f"already merged, kept: {NESTED}", str(ctx.exception))
         self.assertTrue(os.path.exists(f"{self.m}/{NESTED}/g"))  # the nested merge stayed
@@ -60,7 +60,7 @@ class MergePartialConflict(unittest.TestCase):
         worktree_merge.commit(self.t, "s", T1, "feat(x): job side")
         open(f"{self.m}/f", "w").write("main")
         sh("-C", self.m, "commit", "-qam", "main side")
-        with self.assertRaises(worktree_merge.Conflict) as ctx:
+        with self.assertRaises(worktree_merge.ConflictError) as ctx:
             worktree_merge.merge(self.t, "s", T1)
         self.assertNotIn("already merged", str(ctx.exception))
         self.assertFalse(os.path.exists(f"{self.m}/{NESTED}/g"))  # nothing was merged into the nested repo
@@ -70,7 +70,7 @@ class MergePartialConflict(unittest.TestCase):
         open(f"{self.m}/{NESTED}/g", "w").write("main")  # the nested main moves too: the nested merge conflicts first
         sh("-C", f"{self.m}/{NESTED}", "add", "g")
         sh("-C", f"{self.m}/{NESTED}", "commit", "-qm", "nested main side conflict")
-        with self.assertRaises(worktree_merge.Conflict) as ctx:
+        with self.assertRaises(worktree_merge.ConflictError) as ctx:
             worktree_merge.merge(self.t, "s", T1)
         self.assertNotIn("already merged", str(ctx.exception))
 

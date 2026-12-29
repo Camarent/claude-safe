@@ -219,7 +219,8 @@ STEPS_FAMILY = (
 class StepsNamesTest(unittest.TestCase):
     def test_head_names_defined_in_steps_family(self):
         # the moved names have no re-export in pipeline.steps: each one lives on its owner module
-        missing = [n for n in HEAD_NAMES if n not in RENAMED and not any(hasattr(m, n) for m in STEPS_FAMILY + OWNERS)]
+        # a moved name may carry the leading underscore it got after the split (a module-only name)
+        missing = [n for n in HEAD_NAMES if n not in RENAMED and not any(hasattr(m, n) or hasattr(m, "_" + n) for m in STEPS_FAMILY + OWNERS)]
         self.assertEqual(missing, [])
         for name, (module, attr) in RENAMED.items():
             self.assertTrue(hasattr(module, attr), name)

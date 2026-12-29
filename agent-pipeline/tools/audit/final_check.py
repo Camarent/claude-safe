@@ -54,7 +54,7 @@ from pipeline.configuration import (
     repo_dir,
     test_env,
 )
-from pipeline.util import TOOLS, append_jsonl, script_timeout, strip_qrun_prefix
+from pipeline.util import TOOLS, append_jsonl, limit_env, script_timeout, strip_qrun_prefix
 
 from audit.gate_tail import gate_tail
 
@@ -159,6 +159,7 @@ def _run_once(c, repo, env, runner):
     shell_cmd = strip_qrun_prefix(c)  # the run is already under qrun: a second cs-qrun would not be found
     if missing := pipeline_moved.missing_scripts(shell_cmd, repo, TOOLS):  # the pipeline script is gone: nothing to run
         return (c, GATE_NOT_START_RC, 0, f"{GATE_NOT_START_MARK}: missing script {', '.join(missing)}")
+    env = {**limit_env(), **env}  # the run's folder may hold no pipeline.json
     try:
         r = runner([sys.executable, "-I", QRUN, "--", "sh", "-c", shell_cmd], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout() + 60)
         rc, text = r.returncode, (r.stdout + r.stderr).strip()

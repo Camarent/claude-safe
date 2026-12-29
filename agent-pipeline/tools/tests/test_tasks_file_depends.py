@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline.tasks import depends_problem, parse_tasks
+from pipeline.stagedir import stage_root
+from pipeline.tasks import depends_problem, parse_tasks, task_row
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASK_1 = "task-1"
@@ -60,6 +61,22 @@ class TaskFileDepends(unittest.TestCase):
         t = parse_tasks(md)
         self.assertEqual([x["id"] for x in t], [f"{TASK_1}"])
         self.assertNotIn("depends", t[0])
+
+
+class TaskRowAndStageRoot(unittest.TestCase):
+    def test_task_row_needs_all_cells(self):
+        self.assertEqual(task_row("| task-1 | a | dev | 1 | wave W1, haiku |")["id"], TASK_1)
+        self.assertIsNone(task_row("| task-1 | a | dev | 1 |"))  # four cells: too short for a task row
+
+    def test_stage_root_stops_at_the_second_git_repo_root(self):
+        top = Path(tracked_mkdtemp())
+        (top / ".work" / "zz-probe").mkdir(parents=True)
+        mid = top / "mid"
+        low = mid / "low"
+        (mid / ".git").mkdir(parents=True)
+        (low / ".git").mkdir(parents=True)
+        self.assertIsNone(stage_root(str(low), "zz-probe"))  # the walk passes two repo roots (mid, low) before top
+        self.assertEqual(stage_root(str(mid), "zz-probe"), str(top))
 
 
 if __name__ == "__main__":

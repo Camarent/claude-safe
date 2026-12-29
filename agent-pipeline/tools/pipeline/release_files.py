@@ -28,11 +28,11 @@ def _yaml_load(text: str):
     try:
         import yaml
     except ImportError as err:
-        raise pr_base.Blocked(f"host template YAML needs the PyYAML module, which is not installed ({err})") from err
+        raise pr_base.BlockedError(f"host template YAML needs the PyYAML module, which is not installed ({err})") from err
     try:
         return yaml.safe_load(text)
     except yaml.YAMLError as err:
-        raise pr_base.Blocked(f"host template YAML does not parse ({err})") from err
+        raise pr_base.BlockedError(f"host template YAML does not parse ({err})") from err
 
 
 _TEMPLATE_LOADERS: dict[str, Callable[[str], object]] = {
@@ -45,13 +45,13 @@ _TEMPLATE_LOADERS: dict[str, Callable[[str], object]] = {
 
 def _check_semver(version: str) -> None:
     if not _SEMVER.fullmatch(version):
-        raise pr_base.Blocked(f"version {version!r} is not X.Y.Z")
+        raise pr_base.BlockedError(f"version {version!r} is not X.Y.Z")
 
 
 def _entries(cfg) -> list[dict]:
     section = release_entries(cfg)
     if section is None:
-        raise pr_base.Blocked("no `release` section: version files are not configured")
+        raise pr_base.BlockedError("no `release` section: version files are not configured")
     return section[RELEASE_VERSION_FILES]
 
 
@@ -61,10 +61,10 @@ def _read(repo, rel: str, ref: str | None) -> str:
         try:
             return (Path(repo) / rel).read_bytes().decode("utf-8")
         except (OSError, UnicodeDecodeError) as err:
-            raise pr_base.Blocked(f"version file {rel}: cannot read it ({err})") from err
+            raise pr_base.BlockedError(f"version file {rel}: cannot read it ({err})") from err
     res = pr_base.git(repo, "show", f"{ref}:{rel}")
     if res.returncode:
-        raise pr_base.Blocked(f"version file {rel} at {ref}: {(res.stderr or '').strip()[-200:]}")
+        raise pr_base.BlockedError(f"version file {rel} at {ref}: {(res.stderr or '').strip()[-200:]}")
     return res.stdout
 
 
@@ -77,13 +77,13 @@ def _versions_found(rel: str, text: str, entry: dict) -> list[str]:
     """-> the version of each match; Blocked unless the match count is the entry's count and every version is X.Y.Z."""
     found = [m.group(RELEASE_VERSION_GROUP) for m in _matches(text, entry)]
     if len(found) != entry[RELEASE_FILE_COUNT]:
-        raise pr_base.Blocked(f"version file {rel}: pattern matched {found} ({len(found)}), expected count {entry[RELEASE_FILE_COUNT]}")
+        raise pr_base.BlockedError(f"version file {rel}: pattern matched {found} ({len(found)}), expected count {entry[RELEASE_FILE_COUNT]}")
     for version in found:
         _check_semver(version)
     return found
 
 
-class VersionsDisagree(pr_base.Blocked):
+class VersionsDisagreeError(pr_base.BlockedError):
     """The version files of one ref hold different versions; the caller may read another ref instead."""
 
 
@@ -95,7 +95,7 @@ def current(repo, cfg, ref: str | None = None) -> str:
         per_file[rel] = _versions_found(rel, _read(repo, rel, ref), entry)
     distinct = {v for versions in per_file.values() for v in versions}
     if len(distinct) != 1:
-        raise VersionsDisagree(f"version files disagree: {per_file}")
+        raise VersionsDisagreeError(f"version files disagree: {per_file}")
     return distinct.pop()
 
 
@@ -114,11 +114,11 @@ def _template_keys(rel: str, text: str) -> set[str]:
     """-> the dotted keys of the host template REL, parsed by its suffix; Blocked for a suffix with no parser or a text that does not parse."""
     loader = _TEMPLATE_LOADERS.get(Path(rel).suffix)
     if loader is None:
-        raise pr_base.Blocked(f"host template {rel}: suffix has no parser (use json, toml or yaml)")
+        raise pr_base.BlockedError(f"host template {rel}: suffix has no parser (use json, toml or yaml)")
     try:
         return _flat_keys(loader(text))
     except ValueError as err:
-        raise pr_base.Blocked(f"host template {rel}: does not parse ({err})") from err
+        raise pr_base.BlockedError(f"host template {rel}: does not parse ({err})") from err
 
 
 def _exists_at(repo, ref: str, rel: str) -> bool:
@@ -161,7 +161,7 @@ def _plan(rel: str, text: str, entry: dict, old: str, new: str) -> list[tuple[in
     found = [m.group(RELEASE_VERSION_GROUP) for m in matches]
     if found and found.count(new) == count and len(found) == count:
         return []
-    raise pr_base.Blocked(f"version file {rel}: expected {count} match(es) of {old}, found {found}")
+    raise pr_base.BlockedError(f"version file {rel}: expected {count} match(es) of {old}, found {found}")
 
 
 def _write(repo, rel: str, text: str) -> None:
@@ -175,7 +175,7 @@ def _write(repo, rel: str, text: str) -> None:
         os.replace(tmp, path)
     except OSError as err:
         Path(tmp).unlink(missing_ok=True)
-        raise pr_base.Blocked(f"version file {rel}: write failed ({err})") from err
+        raise pr_base.BlockedError(f"version file {rel}: write failed ({err})") from err
 
 
 def set_version(repo, cfg, old: str, new: str) -> list[str]:
@@ -196,5 +196,5 @@ def set_version(repo, cfg, old: str, new: str) -> list[str]:
     for rel, text in edits:
         _write(repo, rel, text)
     if current(repo, cfg) != new:
-        raise pr_base.Blocked(f"version files do not read {new} after the set")
+        raise pr_base.BlockedError(f"version files do not read {new} after the set")
     return [rel for rel, _ in edits]

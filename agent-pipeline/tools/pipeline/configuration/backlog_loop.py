@@ -21,9 +21,9 @@ BACKLOG_UNIT_SERVICE = "cs-backlog-loop.service"  # the systemd user unit that r
 BACKLOG_UNIT_TIMER = "cs-backlog-loop.timer"  # the systemd user timer that starts the service
 BACKLOG_TIMER_CALENDAR = "hourly"  # the systemd OnCalendar value of the timer
 BACKLOG_SECRETS_PATH = ".config/secrets.env"  # the file, below $HOME, that holds the Telegram secrets and GH_TOKEN (mode 600)
-BACKLOG_SECRET_TOKEN_KEY = "TELEGRAM_BOT_TOKEN"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
-BACKLOG_SECRET_CHAT_KEY = "TELEGRAM_CHAT_ID"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
-BACKLOG_GH_TOKEN_KEY = "GH_TOKEN"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
+BACKLOG_SECRET_TOKEN_KEY = "TELEGRAM_BOT_TOKEN"  # noqa: S105  # nosec B105  # KEEP: a key name in the secrets file, not a credential
+BACKLOG_SECRET_CHAT_KEY = "TELEGRAM_CHAT_ID"  # noqa: S105  # nosec B105  # KEEP: a key name in the secrets file, not a credential
+BACKLOG_GH_TOKEN_KEY = "GH_TOKEN"  # noqa: S105  # nosec B105  # KEEP: a key name in the secrets file, not a credential
 BACKLOG_SENDER_TELEGRAM = "telegram"  # the sender value that sends notifications through the Telegram bot
 BACKLOG_SENDER_NONE = "none"  # the sender value that only logs notifications and sends nothing
 BACKLOG_TELEGRAM_API = "https://api.telegram.org"  # the Telegram Bot API base URL
@@ -87,6 +87,9 @@ BACKLOG_LOOP_DEFAULT = {  # the backlog_loop setting when pipeline.json does not
 }
 BACKLOG_MANUAL_BLOCK = "manual check for the lead"  # the block file text a feature phase writes when it waits for a person
 BACKLOG_REASON_MANUAL = "a person must check: {check}"  # the block reason of a phase that waits for a person; {check} is the check the person makes
+BACKLOG_REASON_NEEDS_LEAD = (  # the block reason of a driver block whose open ask the fixer reports as needs-lead
+    "the lead must decide {ask}: its fix report {report} says needs-lead"  # {ask} is the ask, {report} its fix report
+)
 BACKLOG_BATCH_TIME_FORMAT = "%Y%m%d-%H%M%S"  # the strftime format of the time part of a batch folder name, after BACKLOG_BATCH_PREFIX
 BACKLOG_BATCH_FEEDBACK_DIR = "feedback"  # the folder under a batch folder that holds the open entries file
 BACKLOG_BATCH_ENTRIES_FILE = "entries.md"  # the open backlog entries of a batch, one line each, unchanged from the backlog file
@@ -137,8 +140,8 @@ BACKLOG_PATH_VAR = "PATH"  # the environment variable the service copies from th
 BACKLOG_TMPDIR_VAR = "TMPDIR"  # the environment variable of the temporary folder; its folder is one more root a service PATH never names
 # the temporary and runtime folders: a service PATH never names them or a folder under them; a match, not a file written here
 BACKLOG_TEMP_ROOTS = (
-    "/tmp",  # noqa: S108  # nosec B108  # a path the PATH filter matches against, never written
-    "/var/tmp",  # noqa: S108  # nosec B108  # a path the PATH filter matches against, never written
+    "/tmp",  # noqa: S108  # nosec B108  # KEEP: a path the PATH filter matches against, never written
+    "/var/tmp",  # noqa: S108  # nosec B108  # KEEP: a path the PATH filter matches against, never written
     "/run",
 )
 BACKLOG_LOGINCTL = "loginctl"  # the login manager command that reports whether linger is on for a user
@@ -151,4 +154,17 @@ BACKLOG_LOGINCTL_VALUE = "--value"  # the loginctl option that prints only the p
 BACKLOG_LINGER_OFF_NOTICE = "linger is off: the timer runs only while you are logged in. `loginctl enable-linger` makes it run after logout too."
 # the note install prints when linger cannot be read
 BACKLOG_LINGER_UNKNOWN_NOTICE = "could not check linger (loginctl is missing or failed): the timer runs only while you are logged in unless linger is on."
+BACKLOG_GIVE_UP_STEPS = (  # the start of a give-up note and the step it names, in the order they are tried
+    ("plan run exit", "plan"),
+    ("driver exit", "driver"),
+    ("a person must check", "driver"),  # the note of a driver block that waits for a person (BACKLOG_REASON_MANUAL)
+    ("the lead must decide", "driver"),  # the note of a driver block whose fixer reports needs-lead (BACKLOG_REASON_NEEDS_LEAD)
+)
+BACKLOG_STEP_UNKNOWN = "unknown"  # the step of a give-up whose note names neither the plan run nor the driver
+BACKLOG_ROOT_CAUSE_UNKNOWN = "unknown"  # the root cause of a give-up whose batch folder has no BLOCKED.md text
+BACKLOG_PHASE_STATUS_DONE = "done"  # the status a Plan.md phase row holds once the phase is built
+BACKLOG_NOTHING_BUILT = "nothing built"  # the built line of a give-up batch with no done phase
+BACKLOG_GIVE_UP_DECISION = (  # the decision a give-up message asks the owner for, with the recommendation
+    "Decide: retry the batch after the root cause is fixed, or park its entries for a person. Recommended: retry."
+)
 BACKLOG_GH_REFUSAL = "The backlog loop refused the batch: gh is not logged in. Set GH_TOKEN in ~/.config/secrets.env (mode 600), then the loop plans again."  # the refusal text the loop sends when the gh login probe fails

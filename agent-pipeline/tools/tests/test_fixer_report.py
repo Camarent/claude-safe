@@ -17,7 +17,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fix_report
 from pipeline.backlog_file import BacklogStore
 from pipeline.configuration import BACKLOG_NOTES_PATH, BACKLOG_PROBLEM_MAX, ENV_BACKLOG_BATCH, FIX_FILES_SEP, FIX_UNCOMMITTED_NOTE
-from pipeline.fixer_report import FixHeader, add_backlog_line, parse_header, report_files, uncommitted, uncommitted_note
+from pipeline.fixer_report import (
+    FixHeader,
+    add_backlog_line,
+    parse_header,
+    report_decision,
+    report_files,
+    uncommitted,
+    uncommitted_note,
+)
 
 HEADER = "ask id: a2\nstep: merge\ncause: code\nstatus: fixed\nproof command: cs-qrun -- pytest x\n"
 
@@ -80,6 +88,31 @@ class ReportFilesTest(unittest.TestCase):
     def test_five_field_report_with_files_line_still_parses(self):
         self.assertEqual(
             parse_header(HEADER + "files: a.py\n"),
+            FixHeader(ask_id="a2", step="merge", cause="code", status="fixed", proof="cs-qrun -- pytest x"),
+        )
+
+
+class ReportDecisionTest(unittest.TestCase):
+    def test_decision_line_after_header_gives_text(self):
+        self.assertEqual(report_decision(HEADER + "decision: took option B, it keeps the check\nbody\n"), "took option B, it keeps the check")
+
+    def test_decision_line_after_files_line_gives_text(self):
+        self.assertEqual(report_decision(HEADER + "files: a.py\ndecision: needs the lead: widen the gate?\n"), "needs the lead: widen the gate?")
+
+    def test_report_without_decision_line_gives_none(self):
+        self.assertIsNone(report_decision(HEADER + "files: a.py\nbody\n"))
+        self.assertIsNone(report_decision(HEADER + "\nbody text\n"))
+
+    def test_empty_decision_value_gives_none(self):
+        self.assertIsNone(report_decision(HEADER + "decision:\n"))
+
+    def test_decision_before_header_or_with_invalid_header_gives_none(self):
+        self.assertIsNone(report_decision("decision: x\n" + HEADER))
+        self.assertIsNone(report_decision(HEADER.replace("cause: code", "cause: magic") + "decision: x\n"))
+
+    def test_decision_line_does_not_change_header_parse(self):
+        self.assertEqual(
+            parse_header(HEADER + "decision: x\n"),
             FixHeader(ask_id="a2", step="merge", cause="code", status="fixed", proof="cs-qrun -- pytest x"),
         )
 

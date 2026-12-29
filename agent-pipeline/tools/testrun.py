@@ -31,6 +31,7 @@ from pipeline import (
     gitx,
     linkguard,
     maincheck,
+    slow_suite,
     worktree_base,
     worktree_setup,
 )
@@ -80,6 +81,7 @@ from pipeline.empty_tests import empty_test_findings
 from pipeline.plan_check_task import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.plan_testcmd import bare_part
+from pipeline.util import command_timeout
 
 TIMEOUT_S = GATE_TIMEOUT_S
 SCAN_NOTE_PREFIXES = ("secret scan error:", "gitleaks exit ")  # gate_secrets.scan_diff reports its own failures as lines of these forms: notes, never findings
@@ -173,7 +175,7 @@ def _run_lead(cwd, cmds, runner):
             continue
         for c in and_parts(line):
             try:
-                p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S)
+                p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=command_timeout(TIMEOUT_S))
             except (OSError, ValueError, subprocess.TimeoutExpired) as e:
                 notes.append(f"FAIL lead-verified `{c}` could not run: {e}")
                 break
@@ -288,7 +290,7 @@ def _run_line(cwd, c, runner, slots):
     extra = {"env": {**os.environ, **workers}} if workers else {}
     try:
         with gate_slots.held(n, heavy_n=heavy_n):
-            p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S, **extra)
+            p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=command_timeout(TIMEOUT_S), **extra)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         return BLOCKED, f"`{c}` could not run: {e}"
     return red_verdict(cwd, c, p) if p.returncode != 0 else None
@@ -320,11 +322,14 @@ def _run_group(argv, **kw):
     """subprocess.run stand-in (keywords cwd, capture_output, text, errors, timeout): the command leads its own process group. A timeout or any interruption kills the group, reaps and re-raises; a normal exit kills the group too, so a stray child dies."""
     pipe = subprocess.PIPE if kw.pop("capture_output", False) else None
     timeout = kw.pop("timeout", None)
-    with subprocess.Popen(argv, stdout=pipe, stderr=pipe, start_new_session=True, **kw) as proc:
+    env, started = kw.pop("env", None) or slow_suite.child_env(), time.monotonic()  # this runner writes the slow-pass row itself
+    with subprocess.Popen(argv, stdout=pipe, stderr=pipe, start_new_session=True, env=env, **kw) as proc:
         try:
             out, err = proc.communicate(timeout=timeout)
         finally:
             _kill_group(proc.pid)
+    if proc.returncode == 0:
+        slow_suite.note_step_pass(kw.get("cwd") or os.getcwd(), time.monotonic() - started)
     return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
@@ -341,9 +346,19 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff)
         text = Path(d, WORK_DIR, stage, f"{task}.md").read_text(encoding="utf-8", errors="replace")
     except OSError as e:
         return BLOCKED, f"task brief unreadable, Test lines not run: {e}"
+    refused = _refusal(d, stage, task, text)
+    if refused:
+        return refused
+    cwd = workdir(d, stage, task)
+    if cwd is None:
+        return BLOCKED, "no job worktree for this task: the Test lines would run on the main checkout, so they were not run"
+    return _run_lines(cwd, d, stage, task, text, runner, scan, diff_fn)
+
+
+def _refusal(d, stage, task, text):
+    """-> (verdict, note) that ends the task before any Test line runs, or None when the Test lines may run:
+    outside writes, a no-commit mark, no Test line at all, or a bare command."""
     cmds, leads = test_lines(text), lead_lines(text)
-    cfg = project(d)
-    slots = slots_of(text, cfg)
     outside = outside_writes(d, stage, task)
     if outside:
         return outside_verdict(outside)
@@ -358,18 +373,24 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff)
     bare = _bare_refusals(cmds)
     if bare:
         return FAIL, "\n".join(bare)
-    cwd = workdir(d, stage, task)
-    if cwd is None:
-        return BLOCKED, "no job worktree for this task: the Test lines would run on the main checkout, so they were not run"
+    return None
+
+
+def _run_lines(cwd, d, stage, task, text, runner, scan, diff_fn):
+    """-> (verdict, note) for the Test lines of TASK run in the job worktree CWD: the secret and path gate first,
+    then the Test lines, the extra checks and the lead lines, then the empty-test check."""
+    cmds, leads = test_lines(text), lead_lines(text)
+    cfg = project(d)
+    slots = slots_of(text, cfg)
     findings, gate_notes = _gate(cwd, d, stage, scan)
     if findings:
         return FAIL, "\n".join(["secret or path gate: findings in the task diff", *findings])
     tree = _tree(cwd)  # taken once, before any line runs: each line is keyed on the tree the dev left
     started = time.time()  # the gate artifacts are the files the Test lines write in the job worktree from here on
     red, skipped = _run_cmds(cwd, cmds, tree, runner, slots, cfg.get(TEST_ENV_KEY) or {})
-    if red:
-        return _red_with_artifacts(red, cwd, d, stage, task, started, cfg)
-    red, extra_notes = _extra_checks(cwd, d, stage, text, [*cmds, *leads], runner, slots)
+    extra_notes = []
+    if not red:
+        red, extra_notes = _extra_checks(cwd, d, stage, text, [*cmds, *leads], runner, slots)
     if red:
         return _red_with_artifacts(red, cwd, d, stage, task, started, cfg)
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev

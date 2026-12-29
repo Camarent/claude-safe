@@ -25,7 +25,7 @@ PIPE_OPS = ("|", "||")  # the operators that run the cd beside them in a pipelin
 CD_NAMES = ("cd", "pushd", "popd")  # the shell words that move the shell's directory
 
 
-def cd_dir(seg, cur, roots):
+def _cd_dir(seg, cur, roots):
     """-> the real directory that the `cd TARGET` segment SEG moves the shell to, from CUR, when TARGET is one plain word naming an existing directory under one of ROOTS; else None."""
     m = CD_SEGMENT_RE.match(seg.strip())
     if cur is None or not m:
@@ -106,15 +106,15 @@ def _cwd_after(hop: _Segment, cur, ctx: GuardContext) -> str | None:
     if hop.in_pipe:
         return None
     roots = (ctx.worktree, *ctx.read_dirs) if hop.leading else (ctx.worktree,)
-    return cd_dir(hop.seg, cur, roots)
+    return _cd_dir(hop.seg, cur, roots)
 
 
-def stage_dir(report) -> str:
+def _stage_dir(report) -> str:
     """-> the stage work dir that the REPORT file sits in (`<stage>/reports/report-aN.md` gives `<stage>`). A cd there is allowed when a report is named and the rest of the command only reads (reads_only): each write is still checked on its own, so only the report file is writable."""
     return os.path.dirname(os.path.dirname(report))
 
 
-def cd_target(argv):
+def _cd_target(argv):
     """-> the one target word of `cd ARGV` (redirects dropped), or None when there is no single target or the guard cannot resolve it (`-`, `~`, `$`, a glob or a brace list)."""
     targets = [w for w in argv[1:] if not REDIRECT_WORD_RE.match(w)]
     target = targets[0] if len(targets) == 1 else None
@@ -127,16 +127,14 @@ def cd_reason(argv, cwd, worktree, report="", reads=()) -> str:
     """'' when ARGV is no cd, pushd or popd, or one that moves the shell to a plain path inside WORKTREE (relative to CWD, None when the shell may be elsewhere: then only an
     absolute path counts), into the stage work dir of REPORT (when named) or into one of READS (the read-only dirs; the caller passes them only when the whole command only reads).
     Else the deny text: a directory outside the worktree (`..`, `/etc`, a link out) or one the guard cannot resolve (`~`, `$`, a glob, `-`, no target)."""
-    if not argv:
-        return ""
-    name = argv[0].lstrip("({")
+    name = argv[0].lstrip("({") if argv else ""  # no word: "" is no cd name
     if name not in CD_NAMES:
         return ""
     if name != "cd":
         return retryable(
             f"`{name}` moves the shell in a way the guard does not follow. Move with `cd DIR` to a plain path under the worktree {worktree}.", CD_EXAMPLE
         )
-    target = cd_target(argv)
+    target = _cd_target(argv)
     if target is None:
         return retryable(
             f"`cd` target cannot be resolved by the guard, so the shell may leave the job worktree {worktree}. Move with `cd DIR` to a plain path under the worktree.",
@@ -148,7 +146,7 @@ def cd_reason(argv, cwd, worktree, report="", reads=()) -> str:
             CD_EXAMPLE,
         )
     path = target if os.path.isabs(target) or cwd is None else os.path.join(cwd, target)
-    if under(path, worktree) or (report and under(path, stage_dir(report))) or any(under(path, d) for d in reads):
+    if under(path, worktree) or (report and under(path, _stage_dir(report))) or any(under(path, d) for d in reads):
         return ""
     return retryable(
         f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths.",

@@ -61,6 +61,11 @@ def push(uri, version, text):
 docs: dict[str, list] = {}  # uri -> [version, text]
 
 
+def flood(n):
+    for i in range(n):
+        publish(f"file:///flood/{i}", 1, "x" * 1000)
+
+
 def handle(m):
     method, rid, p = m.get("method"), m.get("id"), m.get("params")
     if method == "initialize":
@@ -88,8 +93,7 @@ def handle(m):
     elif method == "fake/publish":
         publish(p["uri"], p["version"], p["message"])
     elif method == "fake/flood":
-        for i in range(p["n"]):
-            publish(f"file:///flood/{i}", 1, "x" * 1000)
+        flood(p["n"])
     elif rid is not None:
         send({"jsonrpc": "2.0", "id": rid, "result": None})
 

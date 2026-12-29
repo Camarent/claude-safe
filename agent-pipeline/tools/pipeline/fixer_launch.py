@@ -8,9 +8,11 @@ import signal
 import subprocess
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
-from pipeline import fixer_hook, fixer_retry, supervise_ports
-from pipeline.configuration import ENV_FIXER_CHILD, FIXER_CHILD_ON, NO_FIXER_FLAG, WAVE_MODES
+from pipeline import fixer_hook, fixer_retry, run_notice, supervise_ports
+from pipeline.backlog_send import Sender, http_post
+from pipeline.configuration import BACKLOG_SECRETS_PATH, ENV_FIXER_CHILD, FIXER_CHILD_ON, NO_FIXER_FLAG, WAVE_MODES
 from pipeline.util import default_dir
 
 DIR_OPT = "--dir"  # wave option naming the workspace dir (the stage folder and the fixer cwd)
@@ -42,6 +44,11 @@ def with_dir(args, work_dir) -> list:
     return out
 
 
+def _notice_sender(work_dir: str) -> Sender | None:
+    """-> the sender of the decision messages of the project at WORK_DIR (its backlog_loop sender setting); None when nothing is sent."""
+    return run_notice.make_notice_sender(work_dir, Path.home() / BACKLOG_SECRETS_PATH, http_post)
+
+
 def launch(
     args,
     script,
@@ -50,6 +57,7 @@ def launch(
     make_fixer=fixer_hook.run_fixer_in,
     make_retry=fixer_retry.retry_step_in,
     notify: Callable[[], None] = supervise_ports.no_notify,
+    make_notify=_notice_sender,
 ):
     """-> the exit code of the supervised run of ARGS (the wave arguments), or None when the run goes in process.
 
@@ -65,7 +73,7 @@ def launch(
     settings = fixer_hook.fixer_settings(work_dir, NO_FIXER_FLAG not in args)
     if not settings.enabled:
         return None
-    settings = settings._replace(retry_step=make_retry(work_dir))
+    settings = settings._replace(retry_step=make_retry(work_dir), notify=make_notify(work_dir))
     stage = os.path.join(work_dir, fixer_hook.stage_dir_of(name))
     cmd = [sys.executable, "-I", os.path.abspath(script), *with_dir(args, work_dir)]
     child_env = {**environ, ENV_FIXER_CHILD: FIXER_CHILD_ON}

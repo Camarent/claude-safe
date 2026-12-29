@@ -5,15 +5,12 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gitx, pr_base, pr_release
 from pipeline.release_files import set_version
 from tests.support.tmpdirs import tracked_mkdtemp
-
-_GIT_ROUTE: Any
 
 VERSION_FILE = {"path": "VERSION", "pattern": r"^(?P<version>\d+\.\d+\.\d+)$", "count": 1}
 COPY_FILE = {"path": "COPY", "pattern": r"^v (?P<version>\d+\.\d+\.\d+)$", "count": 1}
@@ -31,13 +28,13 @@ GENERIC_CFG = {"release": {"version_files": [VERSION_FILE, COPY_FILE]}, "branch_
 
 def setUpModule():
     """git calls of pr_ops go through gitx; route gitx.run to a real git, as the release step tests do."""
-    global _GIT_ROUTE
-    _GIT_ROUTE = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
-    _GIT_ROUTE.start()
+    patcher = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 def tearDownModule():
-    _GIT_ROUTE.stop()
+    unittest.doModuleCleanups()  # runs the patcher stop from setUpModule (pytest does not run module cleanups itself)
 
 
 class BumpFromHeadFiles(unittest.TestCase):
@@ -95,7 +92,7 @@ class BumpFromHeadFiles(unittest.TestCase):
         self.w("COPY", "v 0.1.4\n")  # the stage disagrees with itself
         self.git("add", "-A")
         self.git("commit", "-qm", "feat: stage copy drift")
-        with self.assertRaisesRegex(pr_base.Blocked, "version files disagree"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "version files disagree"):
             self.bump()
         self.assertEqual(self.r("VERSION"), "0.1.5\n")
 
@@ -154,7 +151,7 @@ class SetVersionEveryListedFile(unittest.TestCase):
     def test_listed_file_holding_neither_old_nor_new_blocks_and_writes_nothing(self):
         self.w("VERSION", "0.1.5\n")
         self.w("COPY", "v 9.9.9\n")  # neither OLD nor NEW
-        with self.assertRaisesRegex(pr_base.Blocked, "COPY"):
+        with self.assertRaisesRegex(pr_base.BlockedError, "COPY"):
             set_version(self.repo, GENERIC_CFG, "0.1.5", "0.1.6")
         self.assertEqual(self.r("VERSION"), "0.1.5\n")
 

@@ -39,13 +39,17 @@ class AuditOpusRouteTest(unittest.TestCase):
         self.assertEqual(routing_log.unlogged_routes([dispatch_event(steps[0])]), [])
 
     def test_effort_high_first_pass_logs_the_route(self):
-        step = audit_phases._audit_step(self.a, project(self.d), HIGH, False, False, "audit-sec", "sec-auditor", {CLEAN})
+        step = audit_phases._audit_step(
+            self.a, project(self.d), audit_phases.AuditRun(HIGH, False, False), audit_phases.AuditStep("audit-sec", "sec-auditor", {CLEAN})
+        )
         self.assertEqual(step["model"], MODEL_OPUS)
         self.assertTrue(step["why"].startswith("route: audit effort high -> opus"), step["why"])
         self.assertEqual(routing_log.unlogged_routes([dispatch_event(step)]), [])
 
     def test_sonnet_first_pass_logs_no_route(self):
-        step = audit_phases._audit_step(self.a, project(self.d), FLAGS, False, False, "audit-sec", "sec-auditor", {CLEAN})
+        step = audit_phases._audit_step(
+            self.a, project(self.d), audit_phases.AuditRun(FLAGS, False, False), audit_phases.AuditStep("audit-sec", "sec-auditor", {CLEAN})
+        )
         self.assertEqual(step["model"], "sonnet")
         self.assertFalse(step["why"].startswith("route:"), step["why"])
 

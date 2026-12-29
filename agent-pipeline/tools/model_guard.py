@@ -39,6 +39,26 @@ def malformed(tool_input):
     return ""
 
 
+def missing_model_why(kind):
+    """-> deny reason when the Agent call of type KIND has no `model`, else ''.
+
+    A mechanical agent file pins haiku, so omitting `model` cannot inherit the lead's.
+    """
+    if kind in MECHANICAL:
+        return ""
+    return "Set `model` explicitly on every Agent call (Haiku first, see ORCHESTRATOR.md 'Models'). Omitting it inherits the lead's model."
+
+
+def model_reason_why(model, prompt):
+    """-> deny reason when the non-haiku MODEL lacks a MODEL-REASON line in PROMPT, else ''."""
+    if REASON_LINE.search(prompt or ""):
+        return ""
+    return (
+        f"Use model haiku, or add a line `MODEL-REASON: <what new logic is written or changed>` to the prompt for model {model}. "
+        "Transcription, extraction, counting, running tools and diffing are mechanical: use haiku (ops for bulk)."
+    )
+
+
 def verdict(tool_input):
     """-> deny reason or ''."""
     bad = malformed(tool_input)
@@ -46,20 +66,13 @@ def verdict(tool_input):
         return bad
     kind = tool_input.get("subagent_type") or ""
     model = (tool_input.get("model") or "").strip()
-    if not model and kind in MECHANICAL:
-        return ""  # the agent file pins haiku, so omitting `model` cannot inherit the lead's
     if not model:
-        return "Set `model` explicitly on every Agent call (Haiku first, see ORCHESTRATOR.md 'Models'). Omitting it inherits the lead's model."
+        return missing_model_why(kind)
     if is_haiku(model):
         return ""
     if kind in MECHANICAL:
         return f"`{kind}` is a mechanical agent: use model haiku. Escalation goes to dev/general-purpose with a reason."
-    if not REASON_LINE.search(tool_input.get("prompt") or ""):
-        return (
-            f"Use model haiku, or add a line `MODEL-REASON: <what new logic is written or changed>` to the prompt for model {model}. "
-            "Transcription, extraction, counting, running tools and diffing are mechanical: use haiku (ops for bulk)."
-        )
-    return ""
+    return model_reason_why(model, tool_input.get("prompt"))
 
 
 def main():

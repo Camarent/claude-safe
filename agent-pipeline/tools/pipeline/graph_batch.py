@@ -5,6 +5,7 @@ The rules are pure (graph_ready); this module only reads the event log, the job 
 
 from dataclasses import dataclass, field
 
+from . import rebase_fix
 from .configuration import EV_DISPATCH, EV_SKIP, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TASKS_KEY, SCOUT, STARTED_EVENTS, WEB_TESTER, project
 from .event_links import batch_covered
 from .graph_legacy import batch_ladders
@@ -42,10 +43,13 @@ class State:
     merged: set
 
 
-def open_manual(evs, tasks) -> list:
-    """Manual tasks no skip has closed yet."""
+def open_manual(evs, tasks, merged) -> list:
+    """Manual tasks no skip has closed yet whose depends are all merged (merged: the merged ids of the readiness state).
+
+    A row with no depends is open at once.
+    """
     skipped = {e.get("task") for e in evs if e["ev"] == EV_SKIP}
-    return [t for t in tasks if t.get("manual") and t["id"] not in skipped]
+    return [t for t in tasks if t.get("manual") and t["id"] not in skipped and all(d in merged for d in t.get("depends", []))]
 
 
 def _merge_closed(evs, flags, wave) -> bool:
@@ -128,7 +132,7 @@ def _take(batch, a, evs, task, n) -> None:
 def running_task_steps(evs, tasks, in_flight) -> int:
     """How many in-flight steps belong to a task (a merge step does not count against the task cap)."""
     ids = {t["id"] for t in tasks}
-    return sum(1 for e in running_dispatches(evs, in_flight) if e.get("task") in ids)
+    return sum(1 for e in running_dispatches(evs, in_flight) if (rebase_fix.task_of(e.get("task")) or e.get("task")) in ids)
 
 
 def _eligible(tasks) -> set:
@@ -137,9 +141,9 @@ def _eligible(tasks) -> set:
 
 
 def _continue_started(a, evs, tasks, st, batch, n) -> None:
-    """The next step of every started task that is neither skipped nor manual."""
+    """Next step of every started, non-skipped, non-manual task whose dependencies are merged; a dependency added after the start holds its next step."""
     for t in tasks:
-        if t["id"] in st.started and t["id"] not in st.skipped and not t.get("manual"):
+        if t["id"] in st.started and t["id"] not in st.skipped and not t.get("manual") and all(d in st.merged for d in t.get("depends", [])):
             _take(batch, a, evs, t, n)
 
 

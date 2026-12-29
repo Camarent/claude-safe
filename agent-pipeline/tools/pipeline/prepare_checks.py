@@ -214,7 +214,7 @@ def _version_problems(repo: str, data: dict, section: dict) -> list[str]:
         return [f"{where}: {path!r} is not a file in the repo" for path in missing]
     try:
         release_files.current(repo, data)
-    except pr_base.Blocked as err:
+    except pr_base.BlockedError as err:
         return [f"{where}: {err}"]
     return []
 

@@ -96,7 +96,7 @@ def record_answers(root: str, stage: str, answers: dict[str, dict]) -> bool:
     return True
 
 
-def open_items(root: str, stage: str) -> list[tuple[str, dict]]:
+def _open_items(root: str, stage: str) -> list[tuple[str, dict]]:
     """-> the nits items of the stage's feature that no audit has answered yet, as (id, item). An unreadable nits or answered file is logged and gives none."""
     feature = split_stage(stage)[0]
     try:
@@ -211,7 +211,7 @@ def nits_clause(root: str, stage: str, ag: str, flags: dict, report_name: str | 
     """-> the prompt text naming the open nits items routed to auditor AG ("" for the others), and writes those ids next to the report REPORT_NAME (read by intake)."""
     if ag not in (SEC_AGENT, ARCH_AGENT):
         return ""
-    offered = offered_to(open_items(root, stage), ag, flags.get(SEC_RUNS_FLAG, False))
+    offered = offered_to(_open_items(root, stage), ag, flags.get(SEC_RUNS_FLAG, False))
     write_offered(os.path.join(root, WORK_DIR, stage), report_name, offered)
     return offer_clause(offered)
 

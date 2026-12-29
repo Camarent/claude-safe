@@ -1,4 +1,4 @@
-"""PLR0911 baseline: the file is well formed, and ruff reports too many returns at its default limit."""
+"""PLR0911 baseline: its lines are well formed (a missing file is an empty baseline), and ruff reports too many returns at its default limit."""
 
 import json
 import os
@@ -40,9 +40,10 @@ def _function_with_returns(count):
 
 class BaselineFileTest(unittest.TestCase):
     def test_every_line_is_rule_path_symbol(self):
-        with open(BASELINE, encoding="utf-8") as fh:
-            keys = [line.rstrip("\n") for line in fh if line.strip() and not line.startswith("#")]
-        self.assertTrue(keys, "the PLR0911 baseline lists no hits")
+        keys = []  # a missing file is an empty baseline: every accepted hit is fixed
+        if os.path.isfile(BASELINE):
+            with open(BASELINE, encoding="utf-8") as fh:
+                keys = [line.rstrip("\n") for line in fh if line.strip() and not line.startswith("#")]
         for key in keys:
             fields = key.split(TAB)
             self.assertEqual(len(fields), 4, f"not rule TAB path TAB symbol TAB count: {key!r}")

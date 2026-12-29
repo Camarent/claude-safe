@@ -108,37 +108,37 @@ class TestImportReader(unittest.TestCase):
 
     def test_reader_returns_in_repo_module_text(self):
         repo, _ = self._repo()
-        reader = empty_tests.import_reader(repo, PATH, FILE_RE)
+        reader = empty_tests._import_reader(repo, PATH, FILE_RE)
         self.assertEqual(reader("tests.helpers", "check"), HELPER)
 
     def test_reader_returns_none_for_missing_module(self):
         repo, _ = self._repo()
-        reader = empty_tests.import_reader(repo, PATH, FILE_RE)
+        reader = empty_tests._import_reader(repo, PATH, FILE_RE)
         self.assertIsNone(reader("tests.nope", "check"))
 
     def test_reader_returns_none_for_undecodable_module(self):
         repo, _ = self._repo()
         with open(os.path.join(repo, "tests", "bad.py"), "wb") as f:
             f.write(b"\xff\xfe\x80")
-        reader = empty_tests.import_reader(repo, PATH, FILE_RE)
+        reader = empty_tests._import_reader(repo, PATH, FILE_RE)
         self.assertIsNone(reader("tests.bad", "check"))
 
     def test_reader_refuses_path_escaping_repo(self):
         repo, outside = self._repo()
         rel = os.path.relpath(os.path.join(outside, "escape"), repo).replace(os.sep, ".")
-        reader = empty_tests.import_reader(repo, PATH, FILE_RE)
+        reader = empty_tests._import_reader(repo, PATH, FILE_RE)
         self.assertIsNone(reader(rel, "check"))
 
     def test_reader_resolves_absolute_module_beside_test_file(self):
         repo, _ = self._repo()
-        reader = empty_tests.import_reader(repo, PATH, FILE_RE)
+        reader = empty_tests._import_reader(repo, PATH, FILE_RE)
         self.assertEqual(reader("helpers", "check"), HELPER)
 
     def test_reader_returns_test_named_module_outside_tests_folder(self):
         repo, _ = self._repo()
         with open(os.path.join(repo, "checks_test.py"), "w", encoding="utf-8") as f:
             f.write(HELPER)
-        reader = empty_tests.import_reader(repo, PATH, FILE_RE)
+        reader = empty_tests._import_reader(repo, PATH, FILE_RE)
         self.assertEqual(reader("checks_test", "check"), HELPER)
 
     def test_production_module_with_assert_is_not_a_helper(self):
@@ -147,7 +147,7 @@ class TestImportReader(unittest.TestCase):
         with open(os.path.join(repo, "app", "checks.py"), "w", encoding="utf-8") as f:
             f.write(HELPER)
         src = "from app.checks import check\n\ndef test_a():\n    check(1)\n"
-        reader = empty_tests.import_reader(repo, PATH, FILE_RE)
+        reader = empty_tests._import_reader(repo, PATH, FILE_RE)
         self.assertEqual([name for name, _ in empty_tests.find(src, PATH, reader=reader)], ["test_a"])
 
     def test_spec_named_production_module_with_assert_is_not_a_helper(self):
@@ -156,7 +156,7 @@ class TestImportReader(unittest.TestCase):
         with open(os.path.join(repo, "app", "checks", "spec.py"), "w", encoding="utf-8") as f:
             f.write(HELPER)
         src = "from app.checks.spec import check\n\ndef test_a():\n    check(1)\n"
-        reader = empty_tests.import_reader(repo, PATH, FILE_RE)
+        reader = empty_tests._import_reader(repo, PATH, FILE_RE)
         self.assertIsNone(reader("app.checks.spec", "check"))
         self.assertEqual([name for name, _ in empty_tests.find(src, PATH, reader=reader)], ["test_a"])
 
@@ -186,7 +186,7 @@ class TestNestedPackageRoot(unittest.TestCase):
         return root
 
     def _names(self, root):
-        reader = empty_tests.import_reader(root, NESTED_PATH, FILE_RE)
+        reader = empty_tests._import_reader(root, NESTED_PATH, FILE_RE)
         return [name for name, _ in empty_tests.find(NESTED_SRC, NESTED_PATH, reader=reader)]
 
     def test_helper_in_ancestor_package_root_with_assert_passes(self):

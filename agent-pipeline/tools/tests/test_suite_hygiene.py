@@ -70,21 +70,18 @@ def _listing_target(call: ast.Call) -> ast.AST | None:
 def scan_source(source: str, name: str) -> list[str]:
     """Return one 'name:line: reason' string per hygiene offender in source."""
     tree = ast.parse(source, filename=name)
-    found = []
+    found: list[str] = []
     for stmt in _module_level_statements(tree.body):
-        for line in _env_write_lines(stmt):
-            found.append(f"{name}:{line}: os.environ written at import time")
+        found.extend(f"{name}:{line}: os.environ written at import time" for line in _env_write_lines(stmt))
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name.split(".")[-1].startswith("test_"):
-                    found.append(f"{name}:{node.lineno}: imports test module {alias.name}")
+            found.extend(f"{name}:{node.lineno}: imports test module {alias.name}" for alias in node.names if alias.name.split(".")[-1].startswith("test_"))
         elif isinstance(node, ast.ImportFrom) and node.module:
             if node.module.split(".")[-1].startswith("test_"):
                 found.append(f"{name}:{node.lineno}: imports test module {node.module}")
-            for alias in node.names:
-                if node.module == "tests" and alias.name.startswith("test_"):
-                    found.append(f"{name}:{node.lineno}: imports test module {alias.name}")
+            found.extend(
+                f"{name}:{node.lineno}: imports test module {alias.name}" for alias in node.names if node.module == "tests" and alias.name.startswith("test_")
+            )
         elif isinstance(node, ast.Call):
             target = _listing_target(node)
             if target is not None and _mentions_temp(target):

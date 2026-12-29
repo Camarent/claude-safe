@@ -1,5 +1,6 @@
 """plan_commands: executable and path arguments of done_when / Test / gate commands are checked before the run, without running them."""
 
+import argparse
 import os
 import subprocess
 import sys
@@ -8,7 +9,10 @@ import unittest
 import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_commands, public_words
+from pipeline import plan_commands, plan_phases, public_words
+from pipeline.plan_rules_done import acceptance_problems, reads_as_prose
+
+PATH_ONLY_WHY = "only tests that a path exists"  # the path-only acceptance error text (plan_rules_done._path_only_segment)
 
 
 class T(unittest.TestCase):
@@ -220,6 +224,58 @@ class PublicWords(unittest.TestCase):
         failed = unittest.mock.Mock(returncode=128, stdout="")
         with unittest.mock.patch.object(public_words.gitx, "try_run", return_value=failed), self.assertRaises(public_words.ScanError):
             public_words.hits(self.repo, ["sauce"])
+
+
+class PathTestFlagTest(unittest.TestCase):
+    """`test FLAG PATH` is path-only only with exactly two args: one flag and one path (plan_rules_done._is_path_test)."""
+
+    def _problems(self, cmd):
+        return acceptance_problems(f"## Acceptance checklist\n- cmd: {cmd}\n")
+
+    def test_flag_and_one_path_is_path_only(self):
+        probs = self._problems("test -f a/b.py")
+        self.assertEqual(len(probs), 1, probs)
+        self.assertIn(PATH_ONLY_WHY, probs[0])
+
+    def test_flag_with_two_paths_is_not_path_only(self):
+        probs = self._problems("test -f a/b.py c/d.py")
+        self.assertNotIn(PATH_ONLY_WHY, " ".join(probs))
+
+    def test_quiet_grep_with_name_and_file_is_path_only(self):
+        probs = self._problems("grep -q needle a/b.py")
+        self.assertIn(PATH_ONLY_WHY, " ".join(probs))
+
+
+class ProseTest(unittest.TestCase):
+    def test_two_word_sentence_reads_as_prose(self):
+        self.assertTrue(reads_as_prose("Tests pass."))
+        self.assertFalse(reads_as_prose("pass."))
+
+
+class PhaseTableTest(unittest.TestCase):
+    """Phase rows of Plan.md (plan_phases): the NN- folder name, the tasks column and the appended finish row."""
+
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.args = argparse.Namespace(dir=td.name, feature="F")
+        os.makedirs(os.path.join(td.name, ".work", "F"))
+        self.plan = os.path.join(td.name, ".work", "F", "Plan.md")
+
+    def test_phase_folder_has_exactly_two_digits(self):
+        rows = plan_phases.parse_phase_rows("| 01-a | g | true | | | todo | 3 |\n| 1-ab | g | true | | | todo | 3 |\n")
+        self.assertEqual([r["dir"] for r in rows], ["01-a"])
+
+    def test_seventh_column_is_the_tasks_estimate(self):
+        rows = plan_phases.parse_phase_rows("| 01-a | g | true | | | todo | 12 |\n")
+        self.assertEqual(rows[0]["tasks"], 12)
+
+    def test_finish_row_carries_the_finish_goal(self):
+        with open(self.plan, "w", encoding="utf-8") as f:
+            f.write("## Phases\n" + plan_phases.PHASE_HEAD + "| 01-a | g | true | | | done | 1 |\n")
+        self.assertTrue(plan_phases.ensure_finish(self.args))
+        goals = [p["goal"] for p in plan_phases.read_phases(self.args)]
+        self.assertEqual(goals[-1], "tests, audits, master merge, push, cleanup, feature retro")
 
 
 if __name__ == "__main__":

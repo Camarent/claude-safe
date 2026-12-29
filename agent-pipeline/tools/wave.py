@@ -24,7 +24,10 @@ if __name__ == "__main__":
     from pipeline.backlog_send import http_post
     from pipeline.cli_feature import add_feature_command
     from pipeline.cli_wave import main
-    from pipeline.configuration import BACKLOG_SECRETS_PATH, EXIT_BLOCKED
+    from pipeline.configuration import BACKLOG_SECRETS_PATH, ENV_DRIVER_RUN, EXIT_BLOCKED
+    from pipeline.overload_wait import Host
+
+    os.environ[ENV_DRIVER_RUN] = "1"  # gates and script steps of this run are not held to the agent cap; sessions drop it
 
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
 
@@ -37,7 +40,7 @@ if __name__ == "__main__":
         supervised = fixer_launch.launch(args, sys.argv[0], os.environ, notify=notify)
         if supervised is not None:
             return supervised
-        code = main(extra_commands=(add_feature_command,), session=routed_session.session)
+        code = main(extra_commands=(add_feature_command,), session=routed_session.session, host=Host())
         if code == EXIT_BLOCKED:  # the fixer off: no supervise reports the block, so this run does
             notify()
         return code

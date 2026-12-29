@@ -32,6 +32,7 @@ SUBCOMMANDS = {
     "task",
     "batch",
     "edit-task",
+    "manual-step",
     "copy-input",
     "amend",
     "acceptance",

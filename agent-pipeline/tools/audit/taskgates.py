@@ -19,7 +19,7 @@ import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
-from pipeline import gate_artifacts, gate_slots, gitx, worktree_base, worktree_marks
+from pipeline import gate_artifacts, gate_record, gate_slots, gitx, worktree_base, worktree_marks
 from pipeline.configuration import (
     BASE_FLAKE_PREFIX,
     BASE_TIERS_LOCK_DIR,
@@ -39,10 +39,12 @@ from pipeline.configuration import (
     GATE_HEAVY_SLOTS_KEY,
     GATE_KIND_FULL,
     GATE_KIND_TASK,
+    GATE_REUSE_KEY,
     GATE_SKIP_PATHS,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
     TASKGATES_SHA_NAME,
+    TEST_ENV_KEY,
     WORK_DIR,
     project,
     repo_dir,
@@ -303,6 +305,33 @@ def _with_artifacts(verdict, out, cwd, d, stage, task, started, cfg):
     return out + "\n" + GATE_ARTIFACT_LINE.format(folder) if folder else out
 
 
+def _run_or_reuse(cfg, d, cwd, cmds, gates):
+    """-> the `_run_gates` tuple for CMDS plus the set of reused commands. GATES(fresh commands) runs them;
+    a command already green on the identical tree is not run again and reads as passed with a note."""
+    reused = gate_record.passed_gates(cwd, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, True) else {}  # raw setting, as qrun records it
+    res, cleared, why, flaky, collisions = gates([c for c in cmds if c not in reused])
+    ran = iter(res)
+    res = [(c, 0, 0.0, gate_record.skip_note(cwd, reused[c])) if c in reused else next(ran) for c in cmds]
+    return res, cleared, why, flaky, collisions, set(reused)
+
+
+def _tier_text(cfg, d, stage, root, cmds, env, runner, git):
+    """-> the skipped-tier lines as a text tail ('' when none); no tier is checked when the stage base itself has a problem."""
+    if _base_problem(cfg, root, stage, git or gitx.try_out):
+        return ""
+    tiers = base_tier_lines(cfg, d, stage, root, cmds, env, runner)
+    return "\n" + "\n".join(tiers) if tiers else ""
+
+
+def _log_gates(metrics, res, reused, names, task, base_red, warn_s):
+    """-> the slow-gate warnings. A reused command was not run: its record says skipped, so retro gate_stats keeps it out of the run times."""
+    fresh = [r for r in res if r[0] not in reused]
+    done = [r for r in res if r[0] in reused]
+    return final_check.log_gate_cmds(metrics, GATE_KIND_TASK, fresh, names, task, base_red, warn_s) + final_check.log_gate_cmds(
+        metrics, GATE_KIND_TASK, done, names, task, base_red, warn_s, skipped=True
+    )
+
+
 def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     """-> (verdict word, text). `runner` (final_check.run_group signature) and `git` are injectable for tests; `run_id` prefixes the run ids of the collision reruns (default: this process id)."""
     cfg = project(d)
@@ -320,13 +349,14 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     n, heavy_n = testrun.slots_of(_brief_text(d, stage, task), cfg)
     # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
     with gate_slots.held(n if heavy_n is not None else 0, heavy_n=heavy_n):
-        res, cleared, why, flaky, collisions = _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id or str(os.getpid()))
-    tiers = [] if _base_problem(cfg, root, stage, git or gitx.try_out) else base_tier_lines(cfg, d, stage, root, cmds, env, runner)
+        res, cleared, why, flaky, collisions, reused = _run_or_reuse(
+            cfg, d, cwd, cmds, lambda fresh: _run_gates(cfg, fresh, cwd, root, env, runner, stage, run_id or str(os.getpid()))
+        )
+    tier_text = _tier_text(cfg, d, stage, root, cmds, env, runner, git)
     names = final_check.gate_names(cfg)
-    slow = final_check.log_gate_cmds(
-        os.path.join(d, WORK_DIR, stage, METRICS_LOG), GATE_KIND_TASK, res, names, task, [*cleared, *flaky], cfg[GATE_TIME_WARN_KEY]
-    )
-    text = _gate_text(res, names, cleared, why, root, flaky, collisions) + ("\n" + "\n".join(tiers) if tiers else "")
+    metrics, base_red, warn_s = os.path.join(d, WORK_DIR, stage, METRICS_LOG), [*cleared, *flaky], cfg[GATE_TIME_WARN_KEY]
+    slow = _log_gates(metrics, res, reused, names, task, base_red, warn_s)
+    text = _gate_text(res, names, cleared, why, root, flaky, collisions) + tier_text
     green = text.startswith("VERDICT: DONE")
     _stamp_green(d, stage, task, text, sha)
     note = text.split("\n", 1)[1]

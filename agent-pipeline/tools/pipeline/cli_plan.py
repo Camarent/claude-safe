@@ -18,6 +18,8 @@
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...
                  task-N.md + TASKS.md entry + Graph (tasks with no depends between them must not share paths;
                      --mode repeats, one Mode: line per repo path with an octal mode)
+    cs-plan manual-step --stage S --text TEXT [--depends task-M,ops-K]   add a manual step row (ops-N) to TASKS.md: the lead runs it, then `orch.py skip`;
+        its dependents wait for it
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task is held until they are
         merged)
     cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also
@@ -37,6 +39,7 @@ Every command takes --dir (default .). --stage S = folder .work/S or .work/F/pha
 
 import argparse
 import os
+import re
 import sys
 
 from . import (
@@ -46,6 +49,7 @@ from . import (
     plan_check,
     plan_check_feature,
     plan_check_notes,
+    plan_check_stage,
     plan_check_task,
     plan_derive,
     plan_dryrun,
@@ -63,6 +67,12 @@ from . import plan_files as pf
 from .acceptance import checklist_lines
 from .branches import dirty_block, red_base_block
 from .cli_plan_check import cmd_check, cmd_rewave_removed
+from .cli_plan_phase import (
+    cmd_next_phase,
+    cmd_phase,
+    cmd_phase_done,
+    cmd_plan_init,
+)
 from .configuration import (
     BLOCKED_FILE,
     EXIT_BLOCKED,
@@ -76,115 +86,11 @@ from .configuration import (
 )
 from .fixer_hook import read_open_asks
 from .plan_amend import amend_phase
-from .plan_backup import backup_root_plan
 from .plan_covers import check_pairs as check_covers_pairs
-from .plan_phases import PHASE_PREFIX
 from .plan_report import cmd_copy_input
 from .plan_run import run
-from .util import default_dir, jprint, read_text, write_text
-
-
-def cmd_plan_init(a) -> int:
-    backup_root_plan(pf.feature_dir(a))
-    pf.init_plan(a)
-    return 0
-
-
-def _validate_phase_args(a, phases):
-    """Raise PlanError for a bad `phase` request; return the `--before` phase ref (or None)."""
-    if not os.path.exists(pf.plan_path(a)):
-        raise pf.PlanError(f"{PLAN_FILE} missing: run plan-init first")
-    if a.after and a.before:
-        raise pf.PlanError("--after and --before: give one of them")
-    if pf.phase_ref(phases, a.name):
-        raise pf.PlanError(f"phase {a.name} exists")
-    for dep in pf.csv(a.depends):
-        if not pf.phase_ref(phases, dep):
-            raise pf.PlanError(f"depends on unknown phase {dep}")
-    before = pf.phase_ref(phases, a.before) if a.before else None
-    if a.before and before is None:
-        raise pf.PlanError(f"--before: unknown phase {a.before}")
-    return before
-
-
-def _resolve_deps(a, phases, before):
-    """Depends of the new phase: --depends, else --after's phase, else the phase before `before`."""
-    prev = []  # the phase before `before` (none when first)
-    if before is not None and phases.index(before):
-        prev = [phases[phases.index(before) - 1]["dir"]]
-    after = pf.phase_ref(phases, a.after) if a.after else None  # None when --after names no phase
-    return pf.csv(a.depends) or ([after["dir"]] if after else prev)
-
-
-def _check_overlap(a, phases, paths, deps, before):
-    """Raise PlanError when `paths` overlap an existing phase that is not ordered against the new one."""
-    probe = {
-        "dir": a.name,
-        "depends": deps + ([before["dir"]] if before else []),
-    }  # the new phase, so ordering sees its depends chain (and `before` waits for it)
-    for p in phases:
-        ov = pf.overlap(paths, p["paths"])
-        if ov and not pf.phases_ordered([*phases, probe], a.name, p["dir"]):
-            raise pf.PlanError(f"paths overlap with phase {p['dir']}: {ov[0]} / {ov[1]}")
-
-
-def _new_phase(a, phases, paths, deps):
-    """The phase record; numbered `NN-name` unless placed with --after/--before."""
-    nn = max([int(p["dir"][:2]) for p in phases] or [0]) + 1
-    bare = PHASE_PREFIX.sub("", a.name, count=1)  # `--name 01-x` gives 01-x, not 01-01-x
-    return {
-        "dir": a.name if (a.after or a.before) else f"{nn:02d}-{bare}",
-        "goal": a.goal,
-        "done_when": a.done_when,
-        "depends": deps,
-        "paths": paths,
-        "status": "todo",
-        "tasks": a.tasks,
-    }
-
-
-def _place_phase(a, phases, new):
-    """The phase list with `new` inserted at --before, after --after, or appended."""
-    if a.before:
-        return pf.insert_before(a, phases, new, a.before)
-    if a.after:
-        return pf.insert_phase(a, phases, new, a.after)
-    return [*phases, new]
-
-
-def cmd_phase(a) -> int:
-    phases, paths = pf.read_phases(a), pf.csv(a.paths)
-    before = _validate_phase_args(a, phases)
-    deps = _resolve_deps(a, phases, before)
-    _check_overlap(a, phases, paths, deps, before)
-    new = _new_phase(a, phases, paths, deps)
-    pf.write_phases(a, _place_phase(a, phases, new))
-    os.makedirs(os.path.join(pf.feature_dir(a), "phases", new["dir"]), exist_ok=True)
-    jprint({"phase": new["dir"]})
-    return 0
-
-
-def cmd_phase_done(a) -> int:
-    return mark_phase_done(a, a.name)
-
-
-def mark_phase_done(a, name) -> int:
-    phases = pf.read_phases(a)
-    p = pf.phase_ref(phases, name)
-    if not p:
-        raise pf.PlanError(f"unknown phase {name}")
-    p["status"] = "done"
-    pf.write_phases(a, phases)
-    return 0
-
-
-def cmd_next_phase(a) -> int:
-    phases = pf.read_phases(a)
-    p = pf.next_open_phase(phases)
-    jprint(
-        {**p, "folder": os.path.join(pf.feature_dir(a), "phases", p["dir"])} if p else {"phase": None, "all_done": all(x["status"] == "done" for x in phases)}
-    )
-    return 0
+from .tasks import parse_tasks
+from .util import default_dir, read_text, write_text
 
 
 def cmd_stage_init(a) -> int:
@@ -206,9 +112,33 @@ def _insert(a):
 def cmd_task(a) -> int:
     if not a.before and not a.id:
         raise pf.PlanError("task needs --id (or --before N)")
+    d = pf.stage_dir(a)
+    watched = bool(pf.started_tasks(d))  # a stage not yet started gets no stage-check notice
+    before = _stage_errors(d) if watched else []
+    if watched and a.before:  # a renumbering insert moves the ids the old errors name: compare them under the new ids
+        before = _renamed(before, plan_insert.renumber_preview(d, a.before))
     rc = _insert(a) if a.before else _add_task(a)
-    _notice_open_asks(pf.stage_dir(a))
+    if watched:
+        _notice_new_errors(before, _stage_errors(d))
+    _notice_open_asks(d)
     return rc
+
+
+def _renamed(lines, ren) -> list[str]:
+    """LINES with each task id that REN maps (old -> new) replaced by its new id."""
+    return [re.sub(r"task-\d+\b", lambda m: ren.get(m[0], m[0]), x) for x in lines] if ren else lines
+
+
+def _stage_errors(d) -> list[str]:
+    """The error lines of the stage check of D (warnings left out)."""
+    return plan_check.errors_of(plan_check_stage.check_stage(d)[1])
+
+
+def _notice_new_errors(before, after) -> None:
+    """Print to stderr each error of AFTER that BEFORE did not have: a task that breaks the stage says so; old errors are not repeated."""
+    for line in after:
+        if line not in before:
+            print(line, file=sys.stderr)
 
 
 def _notice_open_asks(d) -> None:
@@ -217,10 +147,18 @@ def _notice_open_asks(d) -> None:
         print(OPEN_ASK_NOTICE.format(asks=", ".join(asks)), file=sys.stderr)
 
 
-def _known_deps(a, ents):
-    """--depends as task ids; an unknown one is a PlanError."""
-    deps = [x if x.startswith("task-") else f"task-{x}" for x in pf.csv(a.depends)]
-    known = {e["id"] for e in ents}
+OPS_ID = re.compile(r"^- (?:\[[ xX]\] )?(ops-\d+) manual:", re.M)
+
+
+def _ops_ids(d) -> set:
+    """The ids of the manual step rows of stage D's TASKS.md."""
+    return set(OPS_ID.findall(read_text(pf.tasks_path(d))))
+
+
+def _known_deps(a, ents, d):
+    """--depends as ids: `task-N` (a bare N is task N) or `ops-N` (a manual step); an unknown one is a PlanError."""
+    deps = [x if x.startswith(("task-", "ops-")) else f"task-{x}" for x in pf.csv(a.depends)]
+    known = {e["id"] for e in ents} | _ops_ids(d)
     for dep in deps:
         if dep not in known:
             raise pf.PlanError(f"depends on unknown {dep}")
@@ -244,7 +182,7 @@ def _add_task(a):
         raise pf.PlanError(f"{tid} already started (orch.jsonl has a dispatch or skip for it): pick a free id")
     ents = [e for e in pf.read_entries(d) if e["id"] != tid]
     _check_room(d, ents)
-    deps = _known_deps(a, ents)
+    deps = _known_deps(a, ents, d)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
     e = {"id": tid, "title": a.title, "owner": a.model, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
     plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents})
@@ -252,6 +190,23 @@ def _add_task(a):
     write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
     plan_ui.mark_ui(d, paths, project(a.dir))
+    return 0
+
+
+def cmd_manual_step(a) -> int:
+    """Add a manual step row `- ops-N manual: TEXT - depends: ...` to TASKS.md: a person does it, then `orch.py skip --step ops-N`."""
+    d = pf.stage_dir(a)
+    if not os.path.exists(pf.tasks_path(d)):
+        raise pf.PlanError(f"{pf.tasks_path(d)} missing: run stage-init first")
+    if not a.text.strip() or "\n" in a.text:
+        raise pf.PlanError("manual-step needs --text on one line")
+    nums = [int(x[4:]) for x in _ops_ids(d)]
+    ops_id = f"ops-{max(nums, default=0) + 1}"
+    ents = pf.read_entries(d)
+    deps = _known_deps(a, ents, d)
+    row = f"- {ops_id} manual: {a.text.strip()}" + (f" - depends: {','.join(deps)}" if deps else "")
+    pf.write_tasks(d, ents, [row])
+    print(ops_id)
     return 0
 
 
@@ -281,7 +236,8 @@ def cmd_edit_task(a) -> int:
     e = next((x for x in ents if x["id"] == tid), None)
     had_deps = any(pf.written_depends(x) for x in ents)
     if a.depends:
-        cli_plan_batch.add_depends(ents, e, tid, a.depends)
+        steps = [{"depends": [], **t} for t in parse_tasks(pf.tasks_path(d)) if "manual" in t]
+        cli_plan_batch.add_depends(ents, e, tid, a.depends, steps)
     if e and a.depends == "":  # --depends "" clears the dependencies of the task (TASKS.md and its Depends line)
         e["depends"] = []
         e["depends_written"] = []
@@ -432,6 +388,7 @@ def build() -> argparse.ArgumentParser:
     sub.choices["task"].add_argument("--mode", action="append", default=[], help="path and octal mode, e.g. tools/run.sh 755; one Mode: line per path")
     add("batch", cmd_batch, stage=True, file=True)
     add("edit-task", cmd_edit_task, stage=True, id=True)
+    add("manual-step", cmd_manual_step, stage=True, text=True, depends="")
     add("copy-input", cmd_copy_input, stage=True, src=True, dest=True)
     ep = sub.choices["edit-task"]
     ep.add_argument("--field", action="append", default=[])
@@ -468,9 +425,10 @@ def build() -> argparse.ArgumentParser:
     return ap
 
 
-def main(argv=None, session=None) -> int:
+def main(argv=None, session=None, host=None) -> int:
     a = build().parse_args(argv)
     a.session = session  # the session function of this run (see cli_wave.main)
+    a.host = host
     try:
         return a.fn(a)
     except pf.PlanError as e:

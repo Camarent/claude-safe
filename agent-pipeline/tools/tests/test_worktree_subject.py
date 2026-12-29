@@ -38,7 +38,7 @@ class SubjectTest(unittest.TestCase):
             os.makedirs(os.path.join(d, ".work", "s"))
             with open(os.path.join(d, ".work", "s", "t1.md"), "w") as fh:
                 fh.write(f"Predicted paths: `{d}/course-a/src/x.py`, `{d}/course-a/doc/`\n")
-            worktree_merge.record_scope(d, "s", "t1", "course-a", ["src/x.py", "doc/a.md", "other.py"])
+            worktree_merge._record_scope(d, "s", "t1", "course-a", ["src/x.py", "doc/a.md", "other.py"])
             with open(os.path.join(d, ".work", "s", "metrics.jsonl")) as fh:
                 rec = json.loads(fh.readline())
         self.assertEqual(rec["extra"], ["other.py"])

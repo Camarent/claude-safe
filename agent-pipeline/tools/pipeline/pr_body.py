@@ -20,6 +20,7 @@ from .configuration.public import PUBLIC_HOME_PREFIX
 from .configuration.reviewer_output import REVIEWER_LINE_MARKUP, REVIEWER_LINES
 from .release_changelog import SECTION_HEADING
 from .stagedir import stage_root
+from .tasks import row_lines
 from .util import read_jsonl, read_text
 
 NOT_RECORDED = "not recorded"
@@ -64,11 +65,14 @@ def _scrub(text, phase_names=()):
 def _goal_and_tasks(w):
     """-> (goal, [(task id, title)]) from the stage TASKS.md; ('', []) when the file is missing."""
     goal, tasks = "", []
-    for line in read_text(os.path.join(w, TASKS_FILE)).splitlines():
+    text = read_text(os.path.join(w, TASKS_FILE))
+    for line in text.splitlines():
+        if line.strip().startswith("Goal:"):
+            goal = line.strip()[len("Goal:") :].strip()
+            break
+    for line in row_lines(text):
         s = line.strip()
-        if s.startswith("Goal:") and not goal:
-            goal = s[len("Goal:") :].strip()
-        elif s.startswith("- task-"):
+        if s.startswith("- task-"):
             tid, _, title = s[2:].partition(" ")
             tasks.append((tid, title.partition(" - ")[0].strip()))
     return goal, tasks

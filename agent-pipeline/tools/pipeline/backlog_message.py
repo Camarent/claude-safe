@@ -8,7 +8,14 @@ from pathlib import Path
 
 from .backlog_file import Entry
 from .backlog_state import HistoryRow
-from .configuration.backlog_loop import BACKLOG_TAIL_COMMAND
+from .configuration.backlog_loop import (
+    BACKLOG_GIVE_UP_DECISION,
+    BACKLOG_NOTHING_BUILT,
+    BACKLOG_PHASE_GIVING_UP,
+    BACKLOG_ROOT_CAUSE_UNKNOWN,
+    BACKLOG_STEP_UNKNOWN,
+    BACKLOG_TAIL_COMMAND,
+)
 from .configuration.layout import METRICS_LOG
 from .fixer_metrics import read_runs
 from .metrics import session_totals
@@ -76,6 +83,10 @@ class BatchEnd:
     unparsed: int
     pause_command: str
     held: tuple[str, ...] = ()
+    step: str = BACKLOG_STEP_UNKNOWN  # the step that gave up: plan or driver; read only when the batch gave up
+    root_cause: str = ""  # the text of the batch BLOCKED.md; its first line is the root cause of a give-up
+    built: tuple[tuple[str, int], ...] = ()  # the done phases of a give-up batch: (phase folder name, landed task count)
+    report: str = ""  # the path of the report a give-up points the owner to
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,12 +212,14 @@ def skip_message(project: str, reason: str, open_count: int, pause_command: str,
 
 
 def end_message(end: BatchEnd, limit: int) -> str:
-    """-> the text sent when a batch ends: the result, the counts, one summary per entry, the filed entries, stale files, unparsed lines, the self-fed chain and the cost."""
+    """-> the text sent when a batch ends: a prompt block when it gave up (see _give_up_message), else the result, the counts, one summary per entry, the filed entries, stale files, unparsed lines, the self-fed chain and the cost."""
+    if end.result == BACKLOG_PHASE_GIVING_UP:
+        return _give_up_message(end, limit)
     head = [header(end.project, f"batch {end.batch}", end.result), duration_line(end.seconds), cost_line(end.run_cost)]
     counts = _counts_line(end.outcomes)
     tail = [
         f"Self-fed: {end.self_fed}, chain cost ${end.chain_cost:.2f}",
-        *([f"Held back: {', '.join(plain(entry_id) for entry_id in end.held)}"] if end.held else []),
+        *_held_line(end.held),
         f"Pause: {end.pause_command}",
     ]
     room = limit - len("\n".join([*head, counts, *tail])) - len("\n") - LEFT_OUT_RESERVE
@@ -224,6 +237,36 @@ def end_message(end: BatchEnd, limit: int) -> str:
     if end.unparsed:
         body.append(f"Unparsed lines: {end.unparsed}")
     return fit(head, body, tail, limit)
+
+
+def _give_up_message(end: BatchEnd, limit: int) -> str:
+    """-> the prompt block of a batch that gave up.
+
+    Lines: header, repo, batch, step, root cause, the built phases, the counts, then the decision with its
+    recommendation and the report path. No entry id is listed.
+    """
+    head = [header(end.project, f"batch {end.batch}", end.result)]
+    body = [
+        f"Repo: {plain(end.project)}",
+        f"Batch: {plain(end.batch)}",
+        f"Step: {end.step}",
+        f"Root cause: {_sentence(_first_line(end.root_cause), FAILURE_CHARS) or BACKLOG_ROOT_CAUSE_UNKNOWN}",
+        *([f"Failure: {_sentence(_first_line(end.failure), FAILURE_CHARS) or SEE_LOG}"] if end.failure is not None else []),
+        f"Built: {_built_text(end.built)}",
+        _counts_line(end.outcomes),
+    ]
+    tail = [*_held_line(end.held), BACKLOG_GIVE_UP_DECISION, f"Report: {plain(end.report)}"]
+    return fit(head, body, tail, limit)
+
+
+def _held_line(held: Sequence[str]) -> list[str]:
+    """-> the line naming the later features a blocked feature holds back, as a list; [] when none is held."""
+    return [f"Held back: {', '.join(plain(entry_id) for entry_id in held)}"] if held else []
+
+
+def _built_text(built: Sequence[tuple[str, int]]) -> str:
+    """-> each built phase with its landed task count, joined by `; `; the nothing-built text when no phase is done."""
+    return "; ".join(f"{plain(name)} ({count} landed)" for name, count in built) or BACKLOG_NOTHING_BUILT
 
 
 def _landed_sentence(outcomes: Sequence[Outcome], chars: int) -> str:

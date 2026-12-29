@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, providers
+from pipeline import graph, graph_problems, providers
 from pipeline.audit_phases import audit_report_name
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, FIX_PLAN, KIND_AUDIT, KIND_FIX_PLAN
 from pipeline.configuration.verdicts import ARCHITECT, DEV
@@ -66,8 +66,8 @@ class LimitProblemTest(unittest.TestCase):
     TASKS = [{"id": "task-1"}, {"id": "task-2"}, {"id": "task-3"}]
 
     def _limit(self, evs):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(graph, "project", return_value={"max_tasks": 1}):
-            return graph._limit_problem(SimpleNamespace(dir=tmp), self.TASKS, evs)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(graph_problems, "project", return_value={"max_tasks": 1}):
+            return graph_problems.limit_problem(SimpleNamespace(dir=tmp), self.TASKS, evs)
 
     def test_fix_plan_kind_with_reworded_id_lifts_the_limit(self):
         evs = [

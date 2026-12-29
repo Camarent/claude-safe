@@ -4,7 +4,7 @@ import os
 import re
 import sys
 
-from . import driver_probe, gitx, worktree_refresh
+from . import driver_probe, gitx, rebase_fix, shared_lists, worktree_refresh
 from .configuration import BLOCKED, RETRY_DISCARD_FLAG, WHY_MAX, project, repo_dir, tool_cmd, work_branch
 from .entry import resolve_open_phase
 from .util import append_event, jprint, paths, read_jsonl, stage_root, work_path, write_text
@@ -18,20 +18,22 @@ def next_retry_id(evs) -> str:
     return f"retry-{max(nums, default=0) + 1}"
 
 
+def _resolve_line(a, e) -> str:
+    """The by-hand way out of the rebase conflict E."""
+    return (
+        f"rebase onto {e.base} conflicts in {', '.join(e.files) or 'none listed (timeout)'}; resolve: git -C {e.path} rebase {e.base}, "
+        f"fix the files, git add them, git rebase --continue; then retry {a.step}"
+    )
+
+
 def _record_conflict(a, log, e):
     """retry hit a rebase conflict: record the step BLOCKED (a dev report, so the next retry and the lead see it) with the conflicting files and the resolve command. -> the reason text."""
     evs = read_jsonl(log)
     rid = next_retry_id(evs)
-    files = ", ".join(e.files) or "none listed (timeout)"
     if e.rebasing:  # the abort failed: the job worktree is mid-rebase, so no commit list and no rebuild line
         lines = [f"rebase still in progress in {e.path} (abort failed); git -C {e.path} rebase --abort, then retry {a.step}"]
     else:
-        lines = [
-            (
-                f"rebase onto {e.base} conflicts in {files}; resolve: git -C {e.path} rebase {e.base}, "
-                f"fix the files, git add them, git rebase --continue; then retry {a.step}"
-            )
-        ]
+        lines = [_resolve_line(a, e)]
         if e.commits:  # the job's own commits: the lead picks the ones to keep; nothing is dropped here
             lines.append(f"own commits not on {e.base} (oldest first):")
             lines += [f"  {c['sha']} {c['subject']}" + (" [doc-only]" if c["doc_only"] else "") for c in e.commits]
@@ -56,7 +58,7 @@ def _moved_or_pick(a, picks):
         return worktree_refresh.pick_commits(a.dir, a.stage, a.step, picks)
     try:
         return worktree_refresh.refresh(a.dir, a.stage, a.step, discard=True)
-    except worktree_refresh.RefreshConflict as e:
+    except worktree_refresh.RefreshConflictError as e:
         if not e.commits:  # no own commit listed (none, or the list timed out): nothing to rebuild from
             raise
         try:
@@ -67,7 +69,8 @@ def _moved_or_pick(a, picks):
 
 
 def refuse_dirty(a) -> None:
-    """retry, before any write: refuse when a job worktree has uncommitted tracked edits and the step was not given RETRY_DISCARD_FLAG (the refresh would reset them). Untracked files do not count."""
+    """retry, before any write: refuse when a job worktree has uncommitted tracked edits and the step was not given RETRY_DISCARD_FLAG (the refresh would reset them). Untracked files do not count. A rebase left in progress is aborted first: its conflicts are no edits of the dev."""
+    worktree_refresh.abort_leftovers(a.dir, a.stage, a.step)
     edits = worktree_refresh.dirty_tracked(a.dir, a.stage, a.step)
     if edits and not getattr(a, "discard", False):
         sys.exit(
@@ -77,13 +80,17 @@ def refuse_dirty(a) -> None:
 
 
 def refresh_job(a, log):
-    """retry: rebase the job branch onto the stage branch; drop uncommitted leftovers of the dead dev (logged, commits kept). A conflict is rebuilt from the stage tip with the job's own commits; if that conflicts too, the step is recorded BLOCKED and the retry stops with the resolve command."""
+    """retry: rebase the job branch onto the stage branch; drop uncommitted leftovers of the dead dev (logged, commits kept). A conflict is rebuilt from the stage tip with the job's own commits; if that conflicts too, `a.conflict` is set for the retry event (rebase_fix: the merger resolves it). When no merger can take it, the step is recorded BLOCKED and the retry stops with the resolve command."""
     refuse_dirty(a)
     print(REFRESH_PROGRESS.format(step=a.step), file=sys.stderr, flush=True)
     picks = getattr(a, "pick", [])
     try:
         res = _moved_or_pick(a, picks)
-    except worktree_refresh.RefreshConflict as e:
+    except worktree_refresh.RefreshConflictError as e:
+        a.conflict = rebase_fix.record(a, e, _resolve_line(a, e))
+        if a.conflict:
+            print(f"orch: retry {a.step}: rebase conflicts in {', '.join(e.files)}; the merger resolves it first (merge-fix-{a.step})", file=sys.stderr)
+            return
         reason = _record_conflict(a, log, e)
         sys.exit(f"orch: retry {a.step} BLOCKED: {reason}")
     except RuntimeError as e:
@@ -131,7 +138,9 @@ def cmd_sync_stage(a) -> None:
     try:
         before = gitx.out(repo, "rev-parse", "HEAD")
         r = gitx.run(repo, "merge", "--no-edit", main_br)
-        if r.returncode:
+        if r.returncode and shared_lists.resolve(repo):
+            gitx.out(repo, "commit", "--no-edit", "-q")
+        elif r.returncode:
             if gitx.try_out(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD") is None:  # no merge started: git refused it
                 sys.exit(f"orch: sync-stage: merge of {main_br} into {stage_br} refused by git, nothing changed: {(r.stderr or r.stdout).strip()}")
             files = (gitx.try_out(repo, "diff", "--name-only", "--diff-filter=U") or "").split()

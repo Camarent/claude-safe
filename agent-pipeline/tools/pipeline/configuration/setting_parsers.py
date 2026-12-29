@@ -2,6 +2,11 @@
 
 import math
 
+PAIR_FIELDS = 2  # a [from, to] or [provider, fallback] row
+VIBE_PRICE_ROW_FIELDS = 4  # a bake-off price row [model, input, cached, output]
+PRICE_ROW_FIELDS = 5  # a price row [name, input, output, cache_read, cache_write]
+ROUTE_ROW_FIELDS = 8  # a route row [role, tier, provider, model, reasoning, max_turns, max_price, time_limit]
+
 
 def positive(raw):
     """-> raw as a finite number above zero; ValueError otherwise (a bool is not a number here)."""

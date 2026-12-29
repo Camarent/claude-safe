@@ -42,7 +42,7 @@ class ReportOnlyFixRoundTest(unittest.TestCase):
             mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,
         ):
             list(audit_phases.audit_rounds(self.a, CFG, FLAGS, tasks, evs))
-        return [c.args[8] if len(c.args) > 8 else 1 for c in fix.call_args_list]
+        return [c.args[6] if len(c.args) > 6 else 1 for c in fix.call_args_list]
 
     def test_report_only_stage_ends_after_round_one(self):
         tasks = [self._task("task-1", "report"), self._task("task-2", "report")]

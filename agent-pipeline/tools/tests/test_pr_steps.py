@@ -279,7 +279,7 @@ class NoChangeStageTest(unittest.TestCase):
             Path(d, "f").write_text("y", encoding="utf-8")
             git(d, "commit", "-q", "-am", "work")
             cfg = {"branch_release": "master", "release_script": "no-such-script.sh"}
-            with self.assertRaises(pr_base.Blocked):
+            with self.assertRaises(pr_base.BlockedError):
                 pr_release.version_bump(d, d, cfg, "s", "stage/s")
 
 

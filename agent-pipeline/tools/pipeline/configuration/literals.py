@@ -10,12 +10,12 @@ from typing import Any
 
 from .errors import ConfigError
 from .layout import PLAN_FILE, TASKS_FILE
-from .limits import HEARTBEAT_S, LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
+from .limits import GATE_TIMEOUT_S, HEARTBEAT_S, LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .pipeline_src import PIPELINE_SRC_DIR
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
 from .provider_literals import names, provider_fallback, provider_routes, providers
-from .setting_parsers import count_setting, non_negative, positive, text
+from .setting_parsers import PAIR_FIELDS, PRICE_ROW_FIELDS, VIBE_PRICE_ROW_FIELDS, count_setting, non_negative, positive, text
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
 TOOL_ENV_PREFIX = "CS_"  # env override = this prefix + the setting name, e.g. CS_LSP_RUN_TIMEOUT_S
@@ -28,6 +28,7 @@ SAFESHELL_TIMEOUT_S = 60  # default run timeout of localmodel/safeshell.py
 INDEX_DB_TIMEOUT_S = 5  # sqlite3 connect timeout of the index step (index_step.py)
 SERVE_CONNECT_TIMEOUT_S = 0.5  # socket connect timeout of the servectl port wait (servectl.py)
 LSP_LOCK_TIMEOUT_S = 2  # lock wait of the language-server pool shutdown (search/lsp_pool.py)
+LSP_POOL_ATTEMPTS = 2  # tries one pooled op gets on a fresh client before it falls back to the one-shot path (search/lsp_pool.py)
 LP_NAV_TIMEOUT_S = 30  # seconds one `lp nav def` probe of a Predicted path may take (pipeline/plan_check_task.py)
 UX_PROBE_TIMEOUT_S = 2  # seconds one probe of the served ux url waits for an answer (ux_run.py)
 UX_WAIT_UP_S = 30  # seconds ux_run waits, polled once a second, for the served url to answer (ux_run.py)
@@ -112,7 +113,7 @@ def _vibe_prices(raw: object) -> tuple[tuple[str, float, float, float], ...]:
         raise ValueError(f"not a non-empty list of price rows: {raw!r}")
     rows = []
     for row in raw:
-        if not isinstance(row, list) or len(row) != 4 or not isinstance(row[0], str) or not row[0]:
+        if not isinstance(row, list) or len(row) != VIBE_PRICE_ROW_FIELDS or not isinstance(row[0], str) or not row[0]:
             raise ValueError(f"not a price row [model, input, cached, output]: {row!r}")
         rows.append((row[0], *(non_negative(x) for x in row[1:])))
     return tuple(rows)
@@ -131,7 +132,7 @@ def _prices(raw):
         raise ValueError(f"not a non-empty list of price rows: {raw!r}")
     rows = []
     for row in raw:
-        if not isinstance(row, list) or len(row) != 5 or not isinstance(row[0], str) or not row[0]:
+        if not isinstance(row, list) or len(row) != PRICE_ROW_FIELDS or not isinstance(row[0], str) or not row[0]:
             raise ValueError(f"not a price row [name, input, output, cache_read, cache_write]: {row!r}")
         rows.append((row[0], *(non_negative(x) for x in row[1:])))
     return tuple(rows)
@@ -151,7 +152,7 @@ def _string_pairs(raw):
         raise ValueError(f"not a non-empty list of name pairs: {raw!r}")
     rows = []
     for row in raw:
-        if not isinstance(row, list) or len(row) != 2:
+        if not isinstance(row, list) or len(row) != PAIR_FIELDS:
             raise ValueError(f"not a name pair [from, to]: {row!r}")
         rows.append((text(row[0]), text(row[1])))
     return tuple(rows)
@@ -167,6 +168,9 @@ GUARD_INSTALL_FIX = "install the guard wrappers and put them on PATH"  # fix lin
 JOB_CHECK_WHY = "job check: the job worktree check (job_check_cmd) run by script after a dev DONE; FAIL goes back to the dev"  # the `why` of the job-check dispatch (steps_review.py)
 
 RUFF_BASELINE_DIR = ".ruff-baseline"  # repo-relative folder: one baseline file per rule code (ruff_baseline.py)
+SHARED_LIST_DIRS = (RUFF_BASELINE_DIR,)  # folders of shared list files (tasks only delete their own lines): never a path conflict, never a depends
+SHARED_LIST_REWRITE_RE = r"--write\b|\bruffwrite\b"  # a task that runs this rewrites the shared lists: no exemption from path order
+SHARED_LIST_REWRITE_NEGATION_RE = r"(?i)\b(never|not|no|without)\b"  # a clause that forbids the rewrite does not run it
 RUFF_BASELINE_EXT = ".txt"  # suffix of a rule's baseline file: <RUFF_BASELINE_DIR>/<rule code><RUFF_BASELINE_EXT>
 RUFF_BASELINE_SCAN = f"{PIPELINE_SRC_DIR}/tools"  # repo-relative tree ruff scans for the baselined rules
 RUFF_BASELINE_EXCLUDE = "tests"  # ruff exclude name: test folders are not gated
@@ -226,6 +230,7 @@ _SETTINGS = {
     "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", positive, True),
     "LIMIT_PROBE_PROMPT": (LIMIT_PROBE_PROMPT, "limit_probe_prompt", text, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", positive, True),
+    "SLOW_PASS_WARN_S": (GATE_TIMEOUT_S, "slow_pass_warn_s", positive, True),  # a passed driver-run command slower than this is a retro warning
     "HEARTBEAT_S": (HEARTBEAT_S, "heartbeat_s", positive, True),
     "PROVIDERS": (PROVIDERS, "providers", providers, True),
     "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", provider_fallback, False),
@@ -243,7 +248,7 @@ _SETTINGS = {
 }
 
 
-def swallow(where, exc):
+def _swallow(where, exc):
     from ..util import swallowed  # lazy: pipeline.util imports this package
 
     swallowed(where, exc)
@@ -261,9 +266,9 @@ def ci_gate_env(repo) -> dict[str, str]:
     return {"PATH": ci_gate_path(repo), UV_BIN_ENV: uv or ""}  # empty when uv is missing: a stale host value must not reach dev.sh
 
 
-def tool_setting(name) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
+def tool_setting(name, workspace=None) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
     """-> the value of the named tool setting (a key of _SETTINGS): env `CS_<NAME>` first (when allowed), then pipeline.json `tool_settings.<key>` of the
-    project at the cwd (tools run from the workspace root), then the default. A value that does not parse falls back and is reported."""
+    project at WORKSPACE (None = the cwd: tools run from the workspace root), then the default. A value that does not parse falls back and is reported."""
     default, key, parse, env_ok = _SETTINGS[name]
     if env_ok:
         raw = os.environ.get(TOOL_ENV_PREFIX + name, "").strip()
@@ -275,18 +280,18 @@ def tool_setting(name) -> Any:  # the type follows the setting: a float timeout,
             try:
                 return parse(raw)
             except ValueError as e:
-                swallow(f"tool_setting {name} (env)", e)
+                _swallow(f"tool_setting {name} (env)", e)
     try:
-        block = project(os.getcwd()).get(TOOL_SETTINGS_KEY) or {}
+        block = project(workspace or os.getcwd()).get(TOOL_SETTINGS_KEY) or {}
     except ConfigError as e:
-        swallow(f"tool_setting {name} (pipeline.json)", e)
+        _swallow(f"tool_setting {name} (pipeline.json)", e)
         return default
     if not isinstance(block, dict):
-        swallow(f"tool_setting {name} (pipeline.json)", ValueError(f"`{TOOL_SETTINGS_KEY}` must be an object"))
+        _swallow(f"tool_setting {name} (pipeline.json)", ValueError(f"`{TOOL_SETTINGS_KEY}` must be an object"))
         return default
     if key in block:
         try:
             return parse(block[key])
         except ValueError as e:
-            swallow(f"tool_setting {name} (pipeline.json)", e)
+            _swallow(f"tool_setting {name} (pipeline.json)", e)
     return default

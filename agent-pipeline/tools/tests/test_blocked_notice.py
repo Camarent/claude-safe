@@ -170,7 +170,7 @@ class BlockedNoticeTest(unittest.TestCase):
             for path in reports:
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(f"ask id: {asks[0]}\nstep: s1\ncause: code\nstatus: {FIX_FIXED}\nproof command: pytest\n\nbody\n")
-            return None
+            return
 
         def notify() -> None:
             calls["notify"] += 1

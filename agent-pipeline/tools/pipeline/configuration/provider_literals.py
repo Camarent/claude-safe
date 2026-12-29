@@ -1,7 +1,7 @@
 """Parsers of the provider tool settings (PROVIDERS, PROVIDER_FALLBACK, PROVIDER_ROUTES, VIBE_ENV_ALLOW names): each takes the raw
 JSON or env value and returns the parsed tuple, or raises ValueError. literals.py holds the defaults and the _SETTINGS table that uses them."""
 
-from .setting_parsers import count_setting, positive, text
+from .setting_parsers import PAIR_FIELDS, ROUTE_ROW_FIELDS, count_setting, positive, text
 
 
 def providers(raw):
@@ -25,7 +25,7 @@ def provider_fallback(raw):
         raise ValueError(f"not a non-empty list of fallback rows: {raw!r}")
     rows = []
     for row in raw:
-        if not isinstance(row, list) or len(row) != 2:
+        if not isinstance(row, list) or len(row) != PAIR_FIELDS:
             raise ValueError(f"not a fallback row [provider, fallback provider]: {row!r}")
         rows.append((text(row[0]), text(row[1])))
     return tuple(rows)
@@ -37,7 +37,7 @@ def provider_routes(raw):
         raise ValueError(f"not a non-empty list of route rows: {raw!r}")
     rows = []
     for row in raw:
-        if not isinstance(row, list) or len(row) != 8:
+        if not isinstance(row, list) or len(row) != ROUTE_ROW_FIELDS:
             raise ValueError(f"not a route row [role, tier, provider, model, reasoning, max_turns, max_price, time_limit]: {row!r}")
         role, tier, provider, model, reasoning, max_turns, max_price, time_limit = row
         rows.append(

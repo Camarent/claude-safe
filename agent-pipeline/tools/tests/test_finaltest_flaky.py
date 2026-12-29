@@ -172,13 +172,13 @@ class PrReadyFlakeTest(unittest.TestCase):
         self.assertEqual(flake_rows(self.d), 1)
 
     def test_red_gate_still_red_alone_blocks_and_is_not_a_flake(self):
-        with self.assertRaises(pr_base.Blocked) as cm:
+        with self.assertRaises(pr_base.BlockedError) as cm:
             self.gate({"scripts/dev.sh test"}, rerun_red=True)
         self.assertIn("`scripts/dev.sh test`", str(cm.exception))
         self.assertEqual(flake_rows(self.d), 0)
 
     def test_red_gate_naming_no_file_is_not_rerun(self):
-        with self.assertRaises(pr_base.Blocked):
+        with self.assertRaises(pr_base.BlockedError):
             pr_checks.gates_gate(self.d, PR_CFG, "stage/x", runner=lambda args, cwd, timeout, env=None: SimpleNamespace(returncode=1, stdout="", stderr=""))
 
 

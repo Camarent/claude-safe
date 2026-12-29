@@ -9,7 +9,7 @@ import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_base, pr_checks, pr_findings, pr_ops
-from pipeline.pr_base import Blocked
+from pipeline.pr_base import BlockedError
 from pipeline.pr_checks import CiReadError
 
 CFG = {"ci_available": True, "pr_checks_timeout": 30}
@@ -99,7 +99,7 @@ class ConflictingPrTest(unittest.TestCase):
     def test_failed_update_branch_blocks_with_gh_output(self):
         self.mergeables = ["CONFLICTING"]
         self.update_result = subprocess.CompletedProcess(["gh"], 1, "", "boom refused")
-        with self.assertRaisesRegex(Blocked, "boom refused") as ctx:
+        with self.assertRaisesRegex(BlockedError, "boom refused") as ctx:
             self.merge()
         self.assertIn("is CONFLICTING: resolve it by hand, then skip master-merged", str(ctx.exception))
         self.assertEqual(self.merges(), [])
@@ -108,14 +108,14 @@ class ConflictingPrTest(unittest.TestCase):
         self.mergeables = ["CONFLICTING"]
         self.heads = [HEAD]
         self.update_result = subprocess.CompletedProcess(["gh"], 0, "update queued", "")
-        with self.assertRaisesRegex(Blocked, "is CONFLICTING: resolve it by hand, then skip master-merged .*update queued.*did not move"):
+        with self.assertRaisesRegex(BlockedError, "is CONFLICTING: resolve it by hand, then skip master-merged .*update queued.*did not move"):
             self.merge()
         self.assertEqual(self.merges(), [])
 
     def test_second_conflicting_blocks_with_resolve_by_hand_text(self):
         self.mergeables = ["CONFLICTING"]
         self.heads = [HEAD, NEW_HEAD]
-        with self.assertRaisesRegex(Blocked, "CONFLICTING: resolve it by hand"):
+        with self.assertRaisesRegex(BlockedError, "CONFLICTING: resolve it by hand"):
             self.merge()
         self.assertEqual(len(self.updates()), 1)
         self.assertEqual(self.merges(), [])

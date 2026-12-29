@@ -1,4 +1,4 @@
-"""Warm language-server pool: one Client per (lang, root), one lock per entry, LRU cap, idle reaping, retry once then Fallback.
+"""Warm language-server pool: one Client per (lang, root), one lock per entry, LRU cap, idle reaping, retry once then FallbackError.
 
 nav(argv, cwd) runs one lsp op (`def|refs|hover|outline|diag FILE SPEC`) and returns (out, err, code). Env: LSP_POOL_MAX (default 6), LSP_POOL_IDLE (seconds, default 600).
 """
@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 
-from pipeline.configuration import tool_setting
+from pipeline.configuration import LSP_POOL_ATTEMPTS, tool_setting
 from pipeline.util import swallowed
 
 from search import codesrv, lsp
@@ -20,7 +20,7 @@ JANITOR_EVERY = 30.0  # seconds between reap/drain passes
 FAILURES = (TimeoutError, EOFError, OSError, ValueError)  # server dead, silent or garbled: retry on a fresh client
 
 
-class Fallback(Exception):
+class FallbackError(Exception):
     """The warm pool cannot answer; the caller runs the one-shot path."""
 
 
@@ -105,7 +105,7 @@ class Pool:
             try:
                 e.client, e.sig = Client(lang, root), sig
             except (OSError, EOFError, RuntimeError, TimeoutError, KeyError) as exc:
-                raise Fallback(f"server failed to start: {exc}") from exc
+                raise FallbackError(f"server failed to start: {exc}") from exc
             self._start_janitor()
         return e.client
 
@@ -117,7 +117,7 @@ class Pool:
 
     # one request
     def run(self, key, argv, f):
-        for attempt in (1, 2):
+        for attempt in range(1, LSP_POOL_ATTEMPTS + 1):
             e = self.entry(key)
             with e.lock:
                 if e.gone:
@@ -126,17 +126,17 @@ class Pool:
                     return self._once(key, e, argv, f)
                 except FAILURES as exc:
                     self._discard(e)
-                    if attempt == 2:
+                    if attempt == LSP_POOL_ATTEMPTS:
                         self._drop(key, e)
-                        raise Fallback(f"server failed twice: {exc}") from exc
+                        raise FallbackError(f"server failed twice: {exc}") from exc
                 finally:
                     e.last = time.time()
-        raise Fallback("pool entry kept vanishing")
+        raise FallbackError("pool entry kept vanishing")
 
     def _once(self, key, e, argv, f):
         c = self._ensure(key, e)
         c.drain()
-        with _capture() as (out, err):
+        with _Capture() as (out, err):
             try:
                 code = lsp.COMMANDS[argv[0]](c, argv, f, key[0], key[1])
             except RuntimeError as exc:  # the server answered with an error: report it like lsp.run_op
@@ -187,7 +187,8 @@ class Pool:
 
     # shutdown
     def pids(self):
-        return [e.client.p.pid for _k, e in self._snapshot() if e.client is not None and e.client.alive()]
+        clients = [e.client for _k, e in self._snapshot()]  # one read: the janitor may clear e.client at any time
+        return [c.p.pid for c in clients if c is not None and c.alive()]
 
     def close_all(self):
         self.stop.set()
@@ -210,7 +211,7 @@ def _say(msg):
     return 3
 
 
-class _capture:
+class _Capture:
     """Point this thread's stdout/stderr at fresh buffers via codesrv's per-thread Router (never a global swap per call)."""
 
     def __enter__(self):
@@ -238,13 +239,13 @@ POOL = Pool()
 
 
 def nav(argv, cwd):
-    """Run one op on a pooled client; return (out, err, code). Raises Fallback when the warm path cannot answer."""
-    if len(argv) < 2 or argv[0] not in lsp.COMMANDS:
-        raise Fallback("not a pooled op")
+    """Run one op on a pooled client; return (out, err, code). Raises FallbackError when the warm path cannot answer."""
+    if not argv[1:] or argv[0] not in lsp.COMMANDS:
+        raise FallbackError("not a pooled op")
     f = argv[1] if os.path.isabs(argv[1]) else os.path.join(cwd, argv[1])
     lang = EXT.get(os.path.splitext(f)[1].lower())
     if not lang or not os.path.exists(f):
-        raise Fallback("no server or no such file")
+        raise FallbackError("no server or no such file")
     return POOL.run((lang, root_of(f, cwd)), argv, f)
 
 

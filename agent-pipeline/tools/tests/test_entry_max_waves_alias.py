@@ -74,7 +74,7 @@ class MaxWavesAliasTest(unittest.TestCase):
             if os.path.exists(path):
                 os.remove(path)
 
-    def fake_orch(self, cmd, stage, dir, *extra):
+    def fake_orch(self, cmd, stage, stage_dir, *extra):
         if cmd == "next":
             answer = self.script.pop(0)
             with open(f"{self.w}/orch.jsonl", "a", encoding="utf-8") as fh:  # the real orch logs each dispatch; the driver recounts its limits from it

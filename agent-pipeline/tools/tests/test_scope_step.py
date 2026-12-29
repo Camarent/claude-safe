@@ -33,7 +33,7 @@ class ScopeStepOrder(unittest.TestCase):
                 "pipeline.steps_review.task_gates_on": False,
                 "pipeline.steps_review.prereview_on": False,
                 "pipeline.steps_review.no_commit_ask": None,
-                "pipeline.steps_review.pre_review_diff": "",
+                "pipeline.steps_review._pre_review_diff": "",
             }
         )
 

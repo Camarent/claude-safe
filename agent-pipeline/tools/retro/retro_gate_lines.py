@@ -4,9 +4,11 @@ import collections
 import contextlib
 import os
 import statistics
+from pathlib import Path
 
 from pipeline.configuration import (
     MODEL_SONNET,
+    RETRO_ROUNDS_TAIL_FROM,
 )
 
 from retro.retro_waves import CTX_RECALL_MIN, json_lines
@@ -87,7 +89,7 @@ def prereview_lines(orch_path):
     ids = _script_ids(evs, "local pre-review")
     if not ids:
         return []
-    c = {"fail_pass": 0, "fail_fail": 0, "fail_open": 0, "ok_pass": 0, "ok_fail": 0, "ok_open": 0, "skipped": 0}  # nosec  # false positive: dict keys, not a password
+    c = {"fail_pass": 0, "fail_fail": 0, "fail_open": 0, "ok_pass": 0, "ok_fail": 0, "ok_open": 0, "skipped": 0}  # nosec B105  # KEEP: false positive, the dict keys are counter names, not a password
     for i, task in ids.items():
         k = _report_index(evs, i)
         if k is not None:
@@ -133,7 +135,10 @@ def _count_review_round(rounds, e):
 
 def _rounds_distribution(done):
     """`1: a, 2: b, 3+: c` for the round counts of the tasks that reached a PASS."""
-    return ", ".join(f"{k}: {sum(1 for n in done if n == k)}" for k in (1, 2)) + f", 3+: {sum(1 for n in done if n >= 3)}"
+    return (
+        ", ".join(f"{k}: {sum(1 for n in done if n == k)}" for k in (1, 2))
+        + f", {RETRO_ROUNDS_TAIL_FROM}+: {sum(1 for n in done if n >= RETRO_ROUNDS_TAIL_FROM)}"
+    )
 
 
 def review_round_lines(orch_path):
@@ -178,7 +183,7 @@ def _gate_rows(evs):
         rep = evs[k]
         text = ""
         with contextlib.suppress(OSError):
-            text = open(rep.get("file") or "", encoding="utf-8", errors="replace").read()  # noqa: SIM115
+            text = Path(rep.get("file") or "").read_text(encoding="utf-8", errors="replace")
         veto = rep.get("verdict") == "FAIL"
         rows.append((i, task, veto, "gate skipped" in text, _gate_consequence(evs, k, task, veto), [*text.splitlines(), "", ""][1][:160]))
     return rows

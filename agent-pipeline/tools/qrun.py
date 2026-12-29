@@ -15,15 +15,17 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import time
 
-from pipeline import gate_record, gitx
+from pipeline import gate_record, gitx, slow_suite
 from pipeline.configuration import (
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
     ENV_QRUN_NO_RECORD,
+    ENV_SLOW_LOG,
     GATE_KIND_FULL,
     GATE_KIND_MERGE,
     GATE_KIND_MUTATION,
     GATE_TIMEOUT_S,
+    JOB_WT_PATH_PARTS,
     MUTATION_GATE_TIMEOUT_S,
     QRUN_ENV,
     QRUN_LOG_MAX_AGE_S,
@@ -40,7 +42,7 @@ from pipeline.configuration import (
     TEST_ENV_KEY,
 )
 from pipeline.scratch import dead_owner_dirs, new_scratch_dir
-from pipeline.util import script_timeout, write_text
+from pipeline.util import command_timeout, script_timeout, write_text
 from qrun_parts import (
     FAILWORD,
     RUFF_KEEP,
@@ -85,8 +87,9 @@ def _test_env():
         parts = os.path.relpath(os.getcwd(), d).split(os.sep)
         if os.environ.get(ENV_ACCEPT_ROOT):  # acceptance check: its fresh worktree is the root, as a job worktree is for a gate
             root = os.environ[ENV_ACCEPT_ROOT]
-        elif parts[0] == ".wt" and len(parts) >= 4:  # inside a job worktree `.wt/<stage>/<task>/<repo>`: that copy is the root, not the main checkout
-            root = os.path.join(d, *parts[:4])
+        # inside a job worktree `.wt/<stage>/<task>/<repo>`: that copy is the root, not the main checkout
+        elif parts[0] == ".wt" and len(parts) >= JOB_WT_PATH_PARTS:
+            root = os.path.join(d, *parts[:JOB_WT_PATH_PARTS])
         return {k: os.path.normpath(os.path.join(root, str(v))) for k, v in (cfg.get("test_env") or {}).items() if k not in os.environ}
     except (ValueError, AttributeError):
         return {}
@@ -133,9 +136,9 @@ def _postgres(deadline):
 
 def _parallelize(cmd, cwd):
     """`python[3] [-I] -m unittest discover` (no other args) in a folder with ptest.py runs `python3 -I ptest.py` there instead (parallel). Any other arg (`-s`, `-k`, `-p`, ...) keeps the command: ptest runs its own default dir."""
-    if len(cmd) < 4 or os.path.basename(cmd[0]) not in ("python", "python3"):
+    if not cmd or os.path.basename(cmd[0]) not in ("python", "python3"):
         return cmd
-    rest = cmd[2:] if cmd[1] == "-I" else cmd[1:]
+    rest = cmd[2:] if cmd[1:2] == ["-I"] else cmd[1:]  # the three-part `-m unittest discover` never fits a shorter command
     if rest != ["-m", "unittest", "discover"]:
         return cmd
     if not os.path.isfile(os.path.join(cwd, "ptest.py")):
@@ -145,15 +148,13 @@ def _parallelize(cmd, cwd):
 
 
 def _timeout():
-    """Seconds one run may take: env ORCH_SCRIPT_TIMEOUT (same name as the pipeline script steps), default SCRIPT_TIMEOUT_S, never above GATE_TIMEOUT_S (below the agent tool timeout) unless the driver runs it as a merge or full gate (ENV_GATE_KIND: the script limit alone), or MUTATION_GATE_TIMEOUT_S in a reviewer mutation check (ENV_GATE_KIND)."""
+    """Seconds one run may take: env ORCH_SCRIPT_TIMEOUT (same name as the pipeline script steps), default SCRIPT_TIMEOUT_S. Outside a driver run (ENV_DRIVER_RUN) and a merge or full gate (ENV_GATE_KIND) it is never above GATE_TIMEOUT_S (below the agent tool timeout); a reviewer mutation check (ENV_GATE_KIND) is never above MUTATION_GATE_TIMEOUT_S."""
     kind = os.environ.get(ENV_GATE_KIND)
-    if kind in (
-        GATE_KIND_MERGE,
-        GATE_KIND_FULL,
-    ):  # the driver's own merge and full gates (merge_wave, final_check set the kind): no agent tool call waits on them, so the agent cap does not apply
+    if kind == GATE_KIND_MUTATION:
+        return min(script_timeout(), MUTATION_GATE_TIMEOUT_S)
+    if kind in (GATE_KIND_MERGE, GATE_KIND_FULL):  # merge_wave and final_check set the kind: no agent tool call waits on them
         return script_timeout()
-    limit = MUTATION_GATE_TIMEOUT_S if kind == GATE_KIND_MUTATION else GATE_TIMEOUT_S
-    return min(script_timeout(), limit)
+    return min(script_timeout(), command_timeout(GATE_TIMEOUT_S))
 
 
 def _descendants(pid):
@@ -239,7 +240,15 @@ def _run_in(cmd, log, scratch, extra_env, wait):
     try:
         p = subprocess.Popen(
             cmd,
-            env={**os.environ, **QRUN_ENV, "TMPDIR": scratch, "COVERAGE_FILE": os.path.join(scratch, ".coverage"), **_test_env(), **extra_env},
+            env={
+                **os.environ,
+                **QRUN_ENV,
+                "TMPDIR": scratch,
+                "COVERAGE_FILE": os.path.join(scratch, ".coverage"),
+                **_test_env(),
+                **extra_env,
+                ENV_SLOW_LOG: "",  # one row per slow command: an inner qrun adds no second one
+            },
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
@@ -402,6 +411,8 @@ def main(argv=None):
     except _PgError as e:
         print(e, file=sys.stderr)
         return 2
+    if rc == 0:
+        slow_suite.note_step_pass(cwd, time.monotonic() - started)
     if recording:
         _record_run(
             cwd, cmd_argv, rc, tree, secs=round(time.monotonic() - started, 3), level=level, kind=os.environ.get(ENV_GATE_KIND), env=_test_env_setting()

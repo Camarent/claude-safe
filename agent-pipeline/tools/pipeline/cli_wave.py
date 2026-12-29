@@ -57,6 +57,7 @@ from .configuration import (
     GATE_SMOKE_MODULES,
     NO_TASKS_HINT,
     PLAN_FILE,
+    PLAN_ONLY_BLOCK,
     QRUN_TMP_BASE,
     SQUASH_MSG_FILE,
     STAGE_LOCK,
@@ -211,7 +212,8 @@ def _warn_open_gaps(c):
 def _run_guards(a, c):
     """-> EXIT_BLOCKED when the stage cannot start (after printing why), else None. Clears stale state and recovers unreported steps."""
     if _plan_only(c):  # a feature plan with no tasks yet: the loop would say `done: no tasks` with exit 0
-        print(f"blocked: no TASKS.md in {c.w}, only Plan.md: run `{NO_TASKS_HINT.format(stage=a.stage)}`")
+        hint = NO_TASKS_HINT.format(stage=a.stage)
+        print(PLAN_ONLY_BLOCK.format(tasks=TASKS_FILE, dir=c.w, plan=PLAN_FILE, hint=hint))
         return EXIT_BLOCKED
     if files := reset_squash_residue(a, c):
         print(f"reset {len(files)} file(s) left by an interrupted squash merge: {', '.join(files)}")
@@ -428,7 +430,7 @@ def _run_entry(a, ap: argparse.ArgumentParser) -> int:
     return on_name(a)
 
 
-def main(argv=None, extra_commands=(), session=None) -> int:
+def main(argv=None, extra_commands=(), session=None, host=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     add_subcommand(sub, "metrics", cmd_metrics)
@@ -442,6 +444,7 @@ def main(argv=None, extra_commands=(), session=None) -> int:
         add(sub)
     a = ap.parse_args(argv)
     a.session = session  # session function of this run: the entry point injects the routed one, None runs the claude command only (session.py session_of)
+    a.host = host  # overload_wait.Host: the entry point injects the real one, None waits out no timeout
     lead_context.check()
     refusal = launcher_guard.check(project(a.dir), os.environ, a.cmd, getattr(a, "dry_run", False))
     if refusal is not None:

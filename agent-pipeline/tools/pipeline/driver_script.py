@@ -10,7 +10,17 @@ import sys
 import time
 
 from . import claude, slow_suite, util
-from .configuration import ACCEPTANCE_STEP, BLOCKED, SCRIPT_OUTPUT_MAX, TOOLS_DIR, VERDICT_PREFIX
+from .configuration import (
+    ACCEPTANCE_STEP,
+    BLOCKED,
+    ENV_SLOW_LOG,
+    ENV_SLOW_STEP,
+    GATE_STEP_CEILINGS,
+    GATE_STEP_SCRIPTS,
+    SCRIPT_OUTPUT_MAX,
+    TOOLS_DIR,
+    VERDICT_PREFIX,
+)
 from .pr_checks import checks_timeout
 
 SCRIPT_PREFIX = f"python3 -I {TOOLS_DIR}/"
@@ -22,9 +32,11 @@ def script_timeout() -> float:
     return util.script_timeout()
 
 
-def script_step_limit(cfg) -> float:
-    """Driver limit of one script step: the script limit plus the PR checks wait, so a PR step reports pending checks before the driver kills it."""
-    return script_timeout() + checks_timeout(cfg)
+def script_step_limit(cfg, cmd="", workspace=None) -> float:
+    """Driver limit of one script step: the script limit plus the PR checks wait, so a PR step reports pending checks before the driver kills it.
+    A step of CMD that runs test or gate commands (GATE_STEP_SCRIPTS) holds GATE_STEP_CEILINGS script limits."""
+    gate = any(os.path.basename(word) in GATE_STEP_SCRIPTS for word in cmd.split())
+    return util.script_timeout(workspace=workspace) * (GATE_STEP_CEILINGS if gate else 1) + checks_timeout(cfg)
 
 
 def _say(line: str) -> None:
@@ -59,6 +71,13 @@ def run_script(cmd, cwd, timeout=None, step=None, stage_dir=None, env_extra=None
     return res
 
 
+def _slow_env(step, stage_dir) -> dict[str, str]:
+    """-> the env that tells a step's commands where a slow passed run is recorded ({} with no stage)."""
+    if not stage_dir:
+        return {}
+    return {ENV_SLOW_LOG: os.path.abspath(slow_suite.log_path(stage_dir)), ENV_SLOW_STEP: step or ""}
+
+
 def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
     """The step itself: the command runs in its own session, the limit kills it. -> session dict (see run_script)."""
     if not cmd.startswith(SCRIPT_PREFIX):
@@ -70,7 +89,7 @@ def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
             subprocess.Popen(
                 shlex.split(cmd),
                 cwd=cwd,
-                env={**os.environ, **(env_extra or {})},
+                env={**util.limit_env(cwd), **os.environ, **_slow_env(step, stage_dir), **(env_extra or {})},
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,

@@ -7,6 +7,7 @@ import subprocess
 from . import gitx
 from .configuration import (
     CMD_BUILD_DIRS,
+    CMD_CD_ARGV,
     CMD_OUTPUT_OPTS,
     CMD_REF_MARKERS,
     CMD_REF_PREFIX,
@@ -148,7 +149,7 @@ def command_findings(label, cmd, repo, produced=(), nested=()) -> list[str]:
         if words is None:
             continue
         if words[0] == "cd":
-            if len(words) == 2 and not _dynamic(words[1]):
+            if len(words) == CMD_CD_ARGV and not _dynamic(words[1]):
                 dirs = [os.path.join(repo, words[1]), *nested]
             continue
         out += _segment_findings(label, words, repo, dirs, produced)

@@ -37,6 +37,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - `task-<N>.md`: one concern, small enough for a cheap developer. Goal; exact files/functions; `Pattern:` (see Pattern rule); test command and tests to add (incl. one mutation check, run through the task's own `Test:`); `Done when:`; `turns: N`; reply format (3 lines).
 - Script-derived, never hand-written: `Predicted paths:`, `Affected tests:`, the `Graph: depends` header line and the reply line. Done and Test name every file the task edits; `Also:` (`cs-plan task --also`) holds a file named nowhere else; the script derives the rest. Hand-written: Goal, Done, Test, Pattern, Covers, Depends, turns.
 - The brief names the UNIT of a check (per reading, file or item). Paths are repo-relative to the worktree root (an absolute path makes the dev edit the real repo; `cs-plan check` rejects a repo-folder prefix). Plan.md `paths` and `done_when` stay workspace-relative.
+- A task whose Done allows a no-change outcome (nothing to commit) gets the header line `No-change: allowed` (`cs-plan edit-task --field no_change --value allowed`); without it a DONE dev with no commit fails the test-run step.
 - A task that removes doc claims states as a Done item: each removed claim is checked against the code, and every claim the code still satisfies is kept.
 - A docs task lists docs files only in `Predicted paths:`; code and test files go in their own tasks. Why: the final-docs step writes docs. Its leftover grep and cite regex cover `[,:][0-9]+`.
 - Pattern: `Pattern: path symbol`, no line, the FULL repo-relative path; a new file: `Pattern: none, new file`. Every Done line names symbols, not line numbers. Find the symbol first (`lp nav def`). Why: line numbers go stale after a merge; `cs-plan check` accepts `path symbol`.
@@ -50,13 +51,13 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Research whose evidence can vanish (logs, session folders): its Done allows `not recoverable` with the cause.
 - Scout on Haiku writes nothing; the driver commits the file. Research that writes files is a dev task.
 - An `Inputs:` path nobody produces needs an `ops-N` manual row the task depends on; the driver blocks once up front, listing the open ops steps.
+- A step only the lead or the owner can run (a key, a sign-off, an account action) is a manual step, never a dev task or a phase: `cs-plan manual-step --stage S --text "<what the person does>" [--depends task-N]`. The driver asks the lead for it once its depends are merged; tasks that depend on it wait for its `skip`.
   | Trigger in the task | Plan |
   |---|---|
   | Done/Test needs facts the repo lacks (tool semantics, API behaviour, peer deps, call-site inventory) | first task `Type: research`; code tasks depend on it, name its `Outputs:` |
   | Goal/Done says `unknown`, `check whether`, `verify that X supports`, `investigate`, `find out` | the same; else `cs-plan check` warns `research-hint:` |
 - Done that reuses a cache names the record writer that fills it. A sha256 pin names the exact asset file it hashes.
 - A `Done:` with cases or alternatives: each is its own numbered item with the test that proves it.
-- A task that replaces an existing path or moves a choice from the user to the server lists every existing user-facing variant of that path from the code, also those the brief never names, in `Done:`: one numbered item each with the test that proves it.
 - A reply-format change lists every test fixture stubbing that reply (`reply-stubs:`). A Haiku inventory brief gets the `inventory_candidates.py` list.
 - Read the full tool output before counting findings; never count from a shortened tail.
 - Write the acceptance checklist with `cs-plan acceptance --feature F --file P`.
@@ -92,15 +93,14 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - A derived test list in a bare copy states its exclusion rule or a named exclusion constant.
 - A new suite-wide trap: run the old tests against it before the final run.
 
-Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registries, time-based tests, nested repos, UI goals, agent-file edits, publish, CI parity, raw extractions, release, UI: yes, flags: docs, Plan.md, phase size, owner load, measure, Needs, test wrapper, worktree retry): read `architect/rare-rules.md` when the task touches one. Triggers: lint config, front-end or ui, gate, guard spec, real path, scan tool, qrun errors, find-then-edit, pipeline change, headless dev.
+Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registries, time-based tests, nested repos, UI goals, agent-file edits, publish, CI parity, raw extractions, release, UI: yes, flags: docs, Plan.md, phase size, owner load, measure, Needs, test wrapper, worktree retry): read `architect/rare-rules.md` when the task touches one. Triggers: lint config, front-end or ui, gate, guard spec, real path, scan tool, qrun errors, find-then-edit, pipeline change, headless dev, replaced path.
 - No absolute claims in a spec ("snapshot unchanged", "exactly N lines", "no other file changes") unless you read the fixtures and data they pin; else write the relative form ("regenerate the snapshot; every changed line must be the intended one").
 - Goal coverage: every deliverable in the goal gets its own task. Extraction briefs capture content that sits on another page or in an image (price tables, schedules, notices).
 - Disjoint predicted paths (incl. generated files, lockfiles) run in parallel; two tasks listing the same Predicted file: the later one `--depends` on the earlier (`cs-plan check` fails otherwise). Cross-task edits of one generated file need one owner task.
-- Registry files (i18n catalogs, schemas, snapshots, index lists): never let several tasks append; either ONE owner task adds all entries (later tasks read the file, not list it) or each task adds its own new per-feature file the registry loads (`cs-plan check` warns `shared:` at 3+).
 - Order by real code dependencies only. A BLOCKED dependency blocks only its dependents.
 - Shared hub file (package export file, shared test helper, registry list): do not chain sibling tasks through it; one final task makes the hub edit. Rules: `practices/planning.md`, section "Hub files".
-- Order: a task starts after its `depends` tasks; a task sharing a Predicted file with an earlier task depends on it. Never order by layer. Ready tasks run in parallel within `max_parallel_tasks` and the gate-slots cap. Done on a git-ignored path: not planned (`ignored-done:`). Rules: `practices/planning.md`.
-- Task size: at most 8 predicted files (`cs-plan check` fails above). Split by seam.
+- Order: a task starts after its `depends` tasks; a task sharing a Predicted file with an earlier task depends on it. Add a depends only for shared code or a needed result, never for line deletions in a shared list file (`.ruff-baseline/`). Never order by layer. Ready tasks run in parallel within `max_parallel_tasks` and the gate-slots cap. Done on a git-ignored path: not planned (`ignored-done:`). Rules: `practices/planning.md`.
+- Task size: at most 8 predicted files (`cs-plan check` fails above). Split by seam. Many `Affected tests:` files or several Done criteria: split by seam, or raise `turns`.
 - Name each protected insert-only gate or validator (pipeline.json `protected_gates`, AUDIT.md `protected gate <name>: <globs>`, `gates`) a task touches, with its new behaviour (`gate:` warning otherwise).
 - A `Test:` never uses `grep -c` (use `! grep -q`); a `jq` path must exist in the named file. A phase `done_when` file comes from a Predicted path or an `ops-N` step.
 - Estimate before the route: count each task's files (about one task per 2 to 4 predicted files) before choosing `stage-init` + tasks or `plan-init` + `phase`. Why: a late count forces a re-plan.

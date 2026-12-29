@@ -30,6 +30,7 @@ from .configuration import (
     PREFLIGHT_MARKER,
     SKIPPED,
     STARTED_EVENTS,
+    TASKS_FILE,
     WEBTEST_AGAIN_SUFFIX,
     WEBTEST_BATCH,
     WEBTEST_BATCH_SUFFIX,
@@ -60,9 +61,9 @@ def env_hint(cfg) -> str:
 
 
 def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
-    S = a.stage
+    stage = a.stage
     if cfg.get("gates") or cfg.get(MERGE_GATES_KEY) or cfg.get(FINAL_GATES_KEY):
-        cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {S}"
+        cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {stage}"
         base_head = _preflight_head(a)
         if base_head:  # the final check compares a red gate with the base commit (red on base is not the stage's fault)
             cmd += f" --base-head {shlex.quote(base_head)}"
@@ -79,7 +80,7 @@ def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
         sid,
         "tester",
         MODEL_HAIKU,
-        f"Stage {S}: verify the merged result on branch `{stage_work_branch(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the done criteria in .work/{S}/TASKS.md. For node tests: {env_hint(cfg)}pass globs not directories; run python tests as python3 -I <file>. Warning gate (owner 2026-10-28): also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
+        f"Stage {stage}: verify the merged result on branch `{stage_work_branch(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the done criteria in .work/{stage}/{TASKS_FILE}. For node tests: {env_hint(cfg)}pass globs not directories; run python tests as python3 -I <file>. Warning gate (owner 2026-10-28): also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
         + tail(a, "{rid}", allowed(PASS, FAIL)),
         ok_t,
     )
@@ -100,12 +101,12 @@ def serve_stop_step(a, sid):
 
 def _web_test_step(a, cfg, ids, sid, ok, prev=""):
     """One browser check of the UI tasks IDS (a batch): every `Done:` criterion of each task, the project flows, both widths and themes. PREV: the report of the earlier run of this batch; a re-check then verifies only its FAIL and UNVERIFIED items."""
-    S = a.stage
+    stage = a.stage
     return step(
         sid,
         "web-tester",
         webtest_model(cfg),
-        f"Stage {S}: browser-check the UI changed by tasks {ids} on branch `{stage_work_branch(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{S}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
+        f"Stage {stage}: browser-check the UI changed by tasks {ids} on branch `{stage_work_branch(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{stage}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
         f" UI paths (globs): {', '.join(ui_paths(cfg))}."
         f" Serve only with servectl and this state dir: `--state-dir {shlex.quote(serve_dir(a))}`."
         + webtest_build_note(cfg)

@@ -29,7 +29,7 @@ class RefreshTest(unittest.TestCase):
         self.m = f"{self.t}/main"
         os.makedirs(f"{self.t}/.work/s")
         with open(f"{self.t}/pipeline.json", "w") as f:
-            json.dump({"repo": "main", "branch_work": "dev"}, f)
+            json.dump({"repo": "main", "branch_work": "dev", "merge_fix_tries": 0}, f)
         fresh_repo(self.m, "dev")
         self.put(self.m, "f", "x")
         with open(f"{self.t}/.work/s/task-1.md", "w") as f:
@@ -134,10 +134,10 @@ class RefreshTest(unittest.TestCase):
         a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False)
 
         def rebase_fails(path, rel, base, branch):
-            raise worktree_refresh.RefreshConflict("rebase hangs", [], path, base, worktree_refresh.own_commits(path, base))
+            raise worktree_refresh.RefreshConflictError("rebase hangs", [], path, base, worktree_refresh._own_commits(path, base))
 
         with (
-            unittest.mock.patch.object(worktree_refresh, "rebase_job", side_effect=rebase_fails),
+            unittest.mock.patch.object(worktree_refresh, "_rebase_job", side_effect=rebase_fails),
             unittest.mock.patch.object(cli_orch, "jprint"),
             contextlib.redirect_stderr(io.StringIO()),
         ):

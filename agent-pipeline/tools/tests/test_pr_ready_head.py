@@ -11,8 +11,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_base, pr_checks, pr_ready, pr_wait
-from pipeline.pr_base import Blocked
-from pipeline.pr_checks import CiRed
+from pipeline.pr_base import BlockedError
+from pipeline.pr_checks import CiRedError
 
 BR = "stage/x"
 RED = [{"name": "ci", "status": "completed", "conclusion": "failure"}]
@@ -102,7 +102,7 @@ class PushedHeadTest(unittest.TestCase):
 
     def test_head_that_never_catches_up_blocks_naming_both_shas(self):
         self.use_gh([self.old], {})
-        with self.assertRaises(Blocked) as cm:
+        with self.assertRaises(BlockedError) as cm:
             pr_ready._draft_checks(self.d, {"pr_checks_timeout": 60}, BR, clock=FakeClock)
         self.assertIn(self.old, str(cm.exception))
         self.assertIn(self.tip, str(cm.exception))
@@ -110,14 +110,14 @@ class PushedHeadTest(unittest.TestCase):
     def test_ci_red_text_names_the_sha_it_read(self):
         self.use_gh([self.tip], {self.tip: RED})
         checks = pr_checks.pr_checks(self.d, {}, BR)
-        with self.assertRaises(CiRed) as cm:
+        with self.assertRaises(CiRedError) as cm:
             pr_ready._ci_note(self.d, {}, BR, checks)
         self.assertIn(self.tip, str(cm.exception))
 
     def test_merge_gate_red_text_names_the_sha_it_read(self):
         self.use_gh([self.tip], {self.tip: RED})
-        with self.assertRaises(Blocked) as cm:
-            pr_checks.checks_wait(self.d, {}, BR, clock=FakeClock)
+        with self.assertRaises(BlockedError) as cm:
+            pr_checks._checks_wait(self.d, {}, BR, clock=FakeClock)
         self.assertIn(self.tip, str(cm.exception))
 
     def test_no_local_branch_reads_the_pr_head_once(self):

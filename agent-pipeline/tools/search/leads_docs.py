@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-from pipeline.configuration import WORK_DIR
+from pipeline.configuration import JSON_KEYS_SUMMARY_MAX, MENTION_MAX_FILES, STEM_MIN_CHARS, WORK_DIR
 
 from search.leadparts import is_test
 
@@ -38,7 +38,7 @@ def _json_top(path):
     except (OSError, ValueError):  # unreadable or malformed config file: no summary line, which is a normal state
         return ""
     if isinstance(d, dict):
-        return "keys: " + ", ".join(list(d)[:8]) if len(d) <= 12 else f"object, {len(d)} entries"
+        return "keys: " + ", ".join(list(d)[:8]) if len(d) <= JSON_KEYS_SUMMARY_MAX else f"object, {len(d)} entries"
     return f"list of {len(d)}" if isinstance(d, list) else ""
 
 
@@ -128,8 +128,8 @@ def _refs_in(text, src):
     base = os.path.basename(src)
     stem = os.path.splitext(base)[0]
     if base in text:
-        return len(stem) >= 4
-    return len(stem) >= 4 and re.search(r"[/'\"]" + re.escape(stem) + r"""(?:\.\w+)?['"]""", text) is not None
+        return len(stem) >= STEM_MIN_CHARS
+    return len(stem) >= STEM_MIN_CHARS and re.search(r"[/'\"]" + re.escape(stem) + r"""(?:\.\w+)?['"]""", text) is not None
 
 
 def with_tests(root, files, cap=12, per_src=4):
@@ -194,7 +194,7 @@ def _code_lines(root, code):
             res.append(f"- {f}")
             continue
         t = top_line(root, f)[:80]
-        res.append(f"- {f}" + (f" - {t}" if t else "") + "".join(f"\n    {m[:110]}" for m in men.get(f, []) if seen[m] <= 2))
+        res.append(f"- {f}" + (f" - {t}" if t else "") + "".join(f"\n    {m[:110]}" for m in men.get(f, []) if seen[m] <= MENTION_MAX_FILES))
     return res
 
 

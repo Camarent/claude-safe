@@ -28,6 +28,7 @@ from pipeline.configuration import (
     REASON_CUT,
     REVIEW_SKIP_RC,
     SKIPPED,
+    USE_LINE_MAX_SHOWN,
     WORK_DIR,
 )
 from pipeline.context_fallback import haiku_answer
@@ -104,7 +105,11 @@ def _changed_defs(d, paths):
 def _use_line(d, f, ln, sym):
     """One bullet: the definition, its uses (`lp nav refs`), ~ when only a word search found them."""
     used, text = uses_of(d, f, sym)
-    where = "no other use" if not used else ", ".join(map(str, used[:5])) + (f" +{len(used) - 5}" if len(used) > 5 else "")
+    where = (
+        "no other use"
+        if not used
+        else ", ".join(map(str, used[:USE_LINE_MAX_SHOWN])) + (f" +{len(used) - USE_LINE_MAX_SHOWN}" if len(used) > USE_LINE_MAX_SHOWN else "")
+    )
     return f"- {'~' if text else ''}{sym} ({f}:{ln}): {where}"
 
 

@@ -40,7 +40,7 @@ class ReviewResetTest(unittest.TestCase):
 
     def test_begin_clean_ok_dirty_refused(self):
         open(f"{self.job}/f", "w").write("d")
-        with self.assertRaises(worktree_marks.Blocked):
+        with self.assertRaises(worktree_marks.BlockedError):
             worktree_marks.review_begin(self.t, "s", TASK)
         self.assertIn("f", worktrees.review_begin(self.a, TASK))
         sh("-C", self.job, "checkout", "--", "f")

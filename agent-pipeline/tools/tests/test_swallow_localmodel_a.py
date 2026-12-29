@@ -71,7 +71,9 @@ class SwallowedLocalmodelTest(unittest.TestCase):
         self.assertIn("swallowed in agent_files.describe: IsADirectoryError", err)
 
     def test_explore_failure_logs_and_returns_none(self):
-        out, err = self._run_quiet(agent_files.agent_files, {"r": self.d}, "where is x", leads="", post=_boom, arch="", listing="", tail="")
+        out, err = self._run_quiet(
+            agent_files.agent_files, {"r": self.d}, "where is x", leads="", post=_boom, ctx=agent_files.FileContext(arch="", listing=None, tail="")
+        )
         self.assertIsNone(out)
         self.assertIn("swallowed in agent_files.explore: RuntimeError", err)
 

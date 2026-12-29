@@ -15,6 +15,7 @@ from .configuration import (
     SEVERITY_NIT,
     WORK_DIR,
 )
+from .configuration.tuning import CONFIRMATION_TEXT_RE, NO_DEFECT_TEXT_RE
 from .configuration.verdicts import FINDINGS_KEY
 from .util import write_text
 from .verdicts import status_block
@@ -22,6 +23,10 @@ from .verdicts import status_block
 logger = logging.getLogger(__name__)
 
 KEPT_SEVERITIES = (SEVERITY_NIT, SEVERITY_INHERITED)  # the findings the store keeps; the others stay in the report
+NON_FINDING_RES = (
+    CONFIRMATION_TEXT_RE,
+    NO_DEFECT_TEXT_RE,
+)  # a kept-severity item whose whole text matches one of these is a confirmation or a no-defect line, not a finding
 JSON_SUFFIX = ".json"
 NITS_ERROR_KEY = "nits_error"  # report event field: why the report's nits file was not stored (report_nits); absent when it was
 
@@ -41,11 +46,17 @@ def nits_folder(root: str, feature: str) -> str:
     return os.path.join(root, WORK_DIR, feature, NITS_DIR)
 
 
+def _is_non_finding(finding: dict) -> bool:
+    """-> True when the finding's whole text is a confirmation (`C3: DONE.`) or a no-defect line (`No defects found.`): it is not a nit."""
+    text = str(finding.get("text", "")).strip()
+    return any(pattern.fullmatch(text) for pattern in NON_FINDING_RES)
+
+
 def write_nits(root: str, stage: str, report_id: str, findings: list[dict]) -> str | None:
     """Write the nit and inherited findings of one report (area kept) to its file, overwriting an earlier write of the same report. -> the file path, or None when the report has no such finding: no file is written, and an earlier file of the report is removed."""
     feature, name = split_stage(stage)
     path = os.path.join(nits_folder(root, feature), f"{name}-{report_id}{JSON_SUFFIX}")
-    kept = [dict(f) for f in findings if f.get("severity") in KEPT_SEVERITIES]
+    kept = [dict(f) for f in findings if f.get("severity") in KEPT_SEVERITIES and not _is_non_finding(f)]
     if not kept:
         if os.path.exists(path):
             os.remove(path)

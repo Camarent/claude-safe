@@ -8,7 +8,7 @@ import os
 import re
 import shlex
 
-from .configuration import tool_cmd
+from .configuration import GIT_ALIAS_VALUE_WORDS, tool_cmd
 from .shellwords import segments_of
 from .vibe_deny import retryable
 
@@ -22,6 +22,7 @@ GIT_VALUE_OPTS = (
     "--config-env",
 )  # global git options that take the next token as value
 GIT_CONFIG_OPTS = ("-c", "--config-env")  # global git options whose value is `NAME=...`: NAME is a config key
+GIT_C_OPT = "-c"  # the short global git option `-c NAME=VALUE`, attached (-cNAME=VALUE) or separate
 GIT_ALIAS_PREFIX = "alias."  # an alias can hide a push or commit behind any other subcommand name
 GIT_ALIAS_DENY = retryable(
     "git -c alias.* is not allowed in a job: an alias can hide a push or commit. Remove the alias config.",
@@ -205,7 +206,7 @@ def _config_alias_write(argv) -> bool:
         positional = positional[1:]
     if not positional or not positional[0].lower().startswith(GIT_ALIAS_PREFIX):
         return False
-    return sub_write or len(positional) >= 2 or any(a in GIT_CONFIG_WRITE_OPTS for a in args)
+    return sub_write or len(positional) >= GIT_ALIAS_VALUE_WORDS or any(a in GIT_CONFIG_WRITE_OPTS for a in args)
 
 
 def is_git_call(cmd) -> bool:
@@ -247,7 +248,7 @@ def _git_config_names(argv) -> list[str]:
         elif word.startswith("--config-env="):
             names.append(word[len("--config-env=") :].split("=", 1)[0])
             i += 1
-        elif word.startswith("-c") and not word.startswith("--") and len(word) > 2:
+        elif word.startswith(GIT_C_OPT) and not word.startswith("--") and len(word) > len(GIT_C_OPT):
             names.append(word[2:].split("=", 1)[0])  # attached form `-cNAME=VALUE`
             i += 1
         elif word.startswith("-"):

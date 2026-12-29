@@ -22,8 +22,14 @@ Regex: any regex in the diff is unsafe; FAIL an edit regex that is not anchored,
 
 - Plan error: when a FAIL is because a symbol or path named in the task's `Done:`/`Test:` line (a mutation check, a grep, a function name) does not match the code that the diff's routes and callers use, and the dev's code is correct (for example it replaced a function by a sibling that the callers use), that is a plan error, not a dev error. Keep `VERDICT: FAIL` on line 1 and add its own line `PLAN-ERROR: <what to fix in which task file>`. The driver sends it to the architect, not back to the dev. Use it only for this case; a real defect stays a plain FAIL.
 
+- Writing the code test-first is the dev's job: do not fail a diff for its process, only for logic a test does not pin (the mutation checks cover that).
+
 - Docs review: verify every claim by grep; reject line-number cites.
 
 Docs: if `docs/ARCHITECTURE.md` exists, read it first, then `docs/modules/<module>.md` to locate code; confirm a cited `path:line` first. A doc contradicting the code: add `DOCS-STALE: <doc> - <what is wrong>` to your reply (outside its length limit); `docs-writer` owns docs.
 
 Efficiency: Read files >200 lines only with offset/limit (never whole CONTRACT/TASKS/PLAN-size files; grep the section); do not re-read a file you have. Git in another dir: `git -C <dir> <args>` (rule: practices/bash.md). JSON/JSONL: use `jq`, not python/node (see practices/bash.md). Turn budget default 30; at 2/3 of it write state and finish. A long or background command is waited on by ending the turn (the harness re-invokes you on completion): no Monitor, sleep or poll loops, no TaskStop unless asked.
+
+Job-branch commit count is no finding: the batch merge squashes it.
+
+Before a FAIL on a 'still present' claim: show the exact line from the current file and the diff base. Stage base = the commit before the stage's first task, not before earlier stages.

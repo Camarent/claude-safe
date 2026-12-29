@@ -52,6 +52,7 @@ from .configuration import (
     ENV_ARTIFACT,
     ENV_CLAUDE_FLAGS,
     ENV_DENIAL_SESSION,
+    ENV_DRIVER_RUN,
     ENV_PROJECT_ROOT,
     ENV_TIMEOUT,
     GIT_SAFE_ENV,
@@ -76,7 +77,7 @@ from .configuration import (
     INIT_PID as INIT_PID,
 )
 
-ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # the env var NAME, not a secret  # nosec B105 (the env var NAME, not a secret); long-lived `claude setup-token` token of a second account, for headless sessions only
+ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # nosec B105  # KEEP: the env var NAME, not a secret; long-lived `claude setup-token` token of a second account, for headless sessions only
 NO_TOKEN_AGENTS = ("publisher", "pl-publisher")  # container name, host name; need the main login (artifacts): a setup-token token only makes model requests
 
 SUMS = ("turns", "input", "output", "cache_read", "cache_write", "cost_usd", "seconds")
@@ -199,6 +200,7 @@ def session_env(args, env_extra) -> dict[str, str]:
     if any(a in args for a in ARTIFACT_AGENTS):
         env[ENV_ARTIFACT] = ARTIFACT_ON
     env.update(env_extra or {})
+    env.pop(ENV_DRIVER_RUN, None)  # the agent's own tool kills a command: its runs keep the agent cap
     return env
 
 

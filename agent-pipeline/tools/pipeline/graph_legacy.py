@@ -7,12 +7,12 @@ import re
 from dataclasses import dataclass
 
 from .configuration import BATCH_KEY_PREFIX, EV_DISPATCH, EV_SKIP, MERGE_BATCH_STEP_PREFIX, MERGE_STEP_PREFIX
-from .tasks import add_depends, parse_tasks, task_row
+from .tasks import add_depends, parse_tasks, row_lines, task_row
 from .util import read_text
 
 TASK_FILE_EXT = ".md"  # the suffix of a task file: <task_dir>/<id>.md
 NEW_FORM_LINE = re.compile(r"^\s*Graph\s*:\s*depends\s*$", re.I | re.M)  # the header line that marks a plan in the new form
-MERGE_STEP = re.compile(
+_MERGE_STEP = re.compile(
     rf"{re.escape(MERGE_STEP_PREFIX)}(\d+)(?:-(late|p)(\d*))?"
 )  # <prefix><N> (base), <prefix><N>-late[k], <prefix><N>-p[k]; other ladder ids do not match
 BATCH_STEP = re.compile(rf"{re.escape(MERGE_BATCH_STEP_PREFIX)}(\d+)")  # the base step of a batch: merge-b<k>; its ladder ids do not match
@@ -66,7 +66,7 @@ def _new_form_tasks(tasks_text: str, task_dir: str) -> list[dict]:
     their task files in TASK_DIR; no wave is read or derived."""
     rows: list[dict] = []
     cur = None
-    for line in tasks_text.splitlines():
+    for line in row_lines(tasks_text):
         row = task_row(line)
         if row:
             row.setdefault("depends", [])
@@ -110,10 +110,10 @@ def effective_depends(tasks: list[dict]) -> dict[str, tuple[str, ...]]:
 def merge_batches(evs: list[dict], tasks: list[dict]) -> list[MergeBatch]:
     """-> one MergeBatch per batch key in the log, first dispatch first.
     Members: the dispatch's `tasks` field, else the tasks of its wave. A skip of `merge-w<N>` closes every batch of wave N."""
-    skipped = {int(m[1]) for e in evs if e["ev"] == EV_SKIP for m in [MERGE_STEP.fullmatch(str(e.get("task", "")))] if m and m[2] is None}
+    skipped = {int(m[1]) for e in evs if e["ev"] == EV_SKIP for m in [_MERGE_STEP.fullmatch(str(e.get("task", "")))] if m and m[2] is None}
     found: dict[str, MergeBatch] = {}
     for e in evs:
-        m = MERGE_STEP.fullmatch(str(e.get("task", ""))) if e["ev"] == EV_DISPATCH else None
+        m = _MERGE_STEP.fullmatch(str(e.get("task", ""))) if e["ev"] == EV_DISPATCH else None
         if not m:
             continue
         wave = int(m[1])

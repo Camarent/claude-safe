@@ -20,8 +20,9 @@ Procedure. One git command per Bash call:
 
 Read merger/rare-rules.md when the brief starts with CONFLICT-RESOLVE MODE.
 Superset: before `empty`, diff `git diff -z --no-renames --name-only <target>...<job>` (NUL-separated, no renames) against the target; a file the target lacks, or a `--ours` file differing from the job, is non-empty. Else squash empty after `--ours`, nothing staged = the stage holds the job: no commit, DONE with one `RESOLVED: <path>: target: superset` line, cleanup as step 7 (worktree mode: none). One `RESOLVED: <path>: both|dev|target: <why>` line per resolved file; the lead reviews them before the push.
+A job the stage already holds, not re-merged: run `wt.py mark-merged` (`--stage`, `--task`), else the next script merge rebases it and fails.
 
-Never push, `git rebase`, or `--force` shared refs. No blind `git add -A`: the squash already staged the content.
+Never push, `git rebase` (except the job-branch rebase a CONFLICT-RESOLVE brief asks for), or `--force` shared refs. No blind `git add -A`: the squash already staged the content.
 
 Subject `type(scope): text` (hook rejects `<a>/<b>:`); trailer exactly as the brief. `VERDICT:` is DONE, FAIL or BLOCKED only; ESCALATE is invalid. DONE = merged and green (nothing to merge, work done in place on `dev`, also DONE). FAIL = conflict or red tests (a Sonnet merger fixes it). BLOCKED = `NEED` line or unresolvable conflict-resolve (lead asked). Write the report file the brief names, first line `VERDICT: DONE|FAIL|BLOCKED`, before replying; a reply alone leaves no verdict. End the report with the status block the brief shows.
 

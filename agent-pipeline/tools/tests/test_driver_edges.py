@@ -120,7 +120,7 @@ class BlockedTaskRun(unittest.TestCase):
                 self.dispatched.append(d["task"])
                 self.done.add(d["task"])
                 evs.append({"ev": "dispatch", "task": d["task"], "id": d["id"], "agent": "dev", "role": "dev", "model": "haiku", "why": None})
-        self.fail("run did not settle")
+        raise AssertionError("run did not settle")
 
     def test_independent_tasks_run_before_exit_with_the_block(self):
         r = self._run_until_settled()

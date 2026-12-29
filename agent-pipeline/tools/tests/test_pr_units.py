@@ -11,24 +11,21 @@ import tempfile
 import unittest
 import unittest.mock as mock
 from types import SimpleNamespace
-from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pr_steps
 from pipeline import gitx, pr_base, pr_checkruns, pr_checks, pr_land, pr_mode, pr_ops
 
-_GIT_ROUTE: Any
-
 
 def setUpModule():
     """git calls of pr_ops go through gitx; the fakes below stand in for pr_base.run, so route gitx.run there (as ["git", ...])."""
-    global _GIT_ROUTE
-    _GIT_ROUTE = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
-    _GIT_ROUTE.start()
+    patcher = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 def tearDownModule():
-    _GIT_ROUTE.stop()
+    unittest.doModuleCleanups()  # runs the patcher stop from setUpModule (pytest does not run module cleanups itself)
 
 
 def R(rc=0, out="", err=""):
@@ -54,19 +51,19 @@ class PrStepsHelpers(unittest.TestCase):
     def test_run_maps_timeout_and_oserror_to_blocked(self):
         with (
             mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 1)),
-            self.assertRaisesRegex(pr_base.Blocked, "timed out after 5s"),
+            self.assertRaisesRegex(pr_base.BlockedError, "timed out after 5s"),
         ):
             pr_base.run(["git", "a", "b", "c", "d"], ".", 5)
         with (
             mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("no gh")),
-            self.assertRaisesRegex(pr_base.Blocked, "^gh: .*no gh"),
+            self.assertRaisesRegex(pr_base.BlockedError, "^gh: .*no gh"),
         ):
             pr_base.run(["gh", "x"], ".")
 
     def test_pushed_failure_quotes_the_error(self):
         with (
             mock.patch.object(pr_base, "run", fake({"git": R(1, "", "rejected")})),
-            self.assertRaisesRegex(pr_base.Blocked, "push of b failed: rejected"),
+            self.assertRaisesRegex(pr_base.BlockedError, "push of b failed: rejected"),
         ):
             pr_ops._pushed(".", "b")
         with mock.patch.object(pr_base, "run", fake({})):
@@ -74,7 +71,7 @@ class PrStepsHelpers(unittest.TestCase):
 
     def test_pushed_long_error_keeps_head_and_tail(self):
         err = "HEAD" + "x" * 196 + "-" * 5000 + "y" * 596 + "TAIL"
-        with mock.patch.object(pr_base, "run", fake({"git": R(1, "", err)})), self.assertRaises(pr_base.Blocked) as cm:
+        with mock.patch.object(pr_base, "run", fake({"git": R(1, "", err)})), self.assertRaises(pr_base.BlockedError) as cm:
             pr_ops._pushed(".", "b")
         msg = str(cm.exception)
         self.assertIn(err[:200], msg)
@@ -84,7 +81,7 @@ class PrStepsHelpers(unittest.TestCase):
     def test_red_entry_shows_fail_line_before_the_last_lines(self):
         # Warnings come last in the log; the FAIL line sits far above the last-N window.
         out = "\n".join(["FAILED tests/test_x.py::test_y"] + ["step ok"] * 10 + ["no such table: coverage_schema"] * 30)
-        entry = pr_checks.red_entry("make test", out, out, 3)
+        entry = pr_checks._red_entry("make test", out, out, 3)
         self.assertIn("FAILED tests/test_x.py::test_y", entry)
         self.assertNotIn("no such table", entry)
 
@@ -94,7 +91,7 @@ class PrStepsHelpers(unittest.TestCase):
         cfg = {"branch_release": "master"}
         with (
             mock.patch.object(pr_base, "run", fake({"gh pr list": R(1, "", "denied")})),
-            self.assertRaisesRegex(pr_base.Blocked, "gh pr list failed: denied"),
+            self.assertRaisesRegex(pr_base.BlockedError, "gh pr list failed: denied"),
         ):
             pr_ops._open_pr(d, ".", cfg, "s", "br")
         with mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, json.dumps([{"number": 7, "url": "u"}]))})):
@@ -116,7 +113,7 @@ class PrStepsHelpers(unittest.TestCase):
         self.assertEqual(calls[-1][calls[-1].index("--title") + 1], "feat(s): stage s title")
         with (
             mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(1, "", "nope")})),
-            self.assertRaisesRegex(pr_base.Blocked, "gh pr create failed: nope"),
+            self.assertRaisesRegex(pr_base.BlockedError, "gh pr create failed: nope"),
         ):
             pr_ops._open_pr(d, ".", cfg, "s", "br")
         with mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(0, "")})):
@@ -191,7 +188,7 @@ class PrStepsHelpers(unittest.TestCase):
         with (
             mock.patch.object(pr_base, "run", fake({**ok, "gh pr ready": R(1, "", "cannot")})),
             mock.patch.object(pr_base, "view", return_value=True),
-            self.assertRaisesRegex(pr_base.Blocked, "still a draft: cannot"),
+            self.assertRaisesRegex(pr_base.BlockedError, "still a draft: cannot"),
         ):
             pr_ops._ready(".", cfg, "b")
         bare = tempfile.mkdtemp()  # no .github/workflows here: an empty run list means no checks configured, not a wait
@@ -281,23 +278,23 @@ class PrstepsUnits(unittest.TestCase):
 
 class GateHelperPins(unittest.TestCase):
     def test_tail_keeps_last_lines(self):
-        self.assertEqual(pr_checks.tail("l1\nl2\nl3\nl4\n", 2), "l3\nl4")
+        self.assertEqual(pr_checks._tail("l1\nl2\nl3\nl4\n", 2), "l3\nl4")
 
     def test_tail_zero_is_empty(self):
-        self.assertEqual(pr_checks.tail("l1\nl2\nl3\nl4\n", 0), "")
+        self.assertEqual(pr_checks._tail("l1\nl2\nl3\nl4\n", 0), "")
 
     def test_red_entry_with_tails(self):
         self.assertEqual(
-            pr_checks.red_entry("make x", "a1\na2\na3", "b1\nb2", 1),
+            pr_checks._red_entry("make x", "a1\na2\na3", "b1\nb2", 1),
             "`make x`\n  first run, last 1 lines:\na3\n  retry, last 1 lines:\nb2",
         )
 
     def test_red_entry_command_only(self):
-        self.assertEqual(pr_checks.red_entry("make x", "a1", "b1", 0), "`make x`")
+        self.assertEqual(pr_checks._red_entry("make x", "a1", "b1", 0), "`make x`")
 
     def test_green_needs_finished_passing_checks(self):
-        self.assertTrue(pr_land.green([{"status": "COMPLETED", "conclusion": "SUCCESS"}]))
-        self.assertFalse(pr_land.green([]))
+        self.assertTrue(pr_land._green([{"status": "COMPLETED", "conclusion": "SUCCESS"}]))
+        self.assertFalse(pr_land._green([]))
 
     def test_red_flags_failing_conclusion(self):
         self.assertTrue(pr_land.rollup_red([{"conclusion": "FAILURE"}]))
@@ -306,15 +303,15 @@ class GateHelperPins(unittest.TestCase):
     def test_squash_forbidden_when_repo_says_so(self):
         done = subprocess.CompletedProcess(args=[], returncode=0, stdout='{"squashMergeAllowed": false}', stderr="")
         with mock.patch.object(pr_base, "run", autospec=True, return_value=done):
-            self.assertTrue(pr_checks.squash_forbidden("/repo"))
+            self.assertTrue(pr_checks._squash_forbidden("/repo"))
 
     def test_squash_allowed_or_unknown_is_not_forbidden(self):
         allowed = subprocess.CompletedProcess(args=[], returncode=0, stdout='{"squashMergeAllowed": true}', stderr="")
         failed = subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr="gh: error")
         with mock.patch.object(pr_base, "run", autospec=True, return_value=allowed):
-            self.assertFalse(pr_checks.squash_forbidden("/repo"))
+            self.assertFalse(pr_checks._squash_forbidden("/repo"))
         with mock.patch.object(pr_base, "run", autospec=True, return_value=failed):
-            self.assertFalse(pr_checks.squash_forbidden("/repo"))
+            self.assertFalse(pr_checks._squash_forbidden("/repo"))
 
     def test_merge_args_pin_the_head(self):
         self.assertEqual(

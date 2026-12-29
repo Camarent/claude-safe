@@ -61,7 +61,7 @@ class PrereviewFixes(unittest.TestCase):
             evs.insert(2, {"ev": "retry", "task": "t", "auto": True})  # history() would drop the first round
             mine = steps_history.history(evs, "t")
             a = SimpleNamespace(orch_events=evs, stage="s", dir=tmp)
-            self.assertTrue(steps_review.prereview_done(a, {"id": "t"}, mine))
+            self.assertTrue(steps_review._prereview_done(a, {"id": "t"}, mine))
 
     def test_missing_job_diff_does_not_skip(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,7 +70,7 @@ class PrereviewFixes(unittest.TestCase):
                 fh.write("diff-sha: abcdef\n")
             a = SimpleNamespace(orch_events=evs, stage="s", dir=tmp)
             with mock.patch.object(steps_review, "job_diff", return_value=None):
-                self.assertFalse(steps_review.prereview_done(a, {"id": "t"}, evs))
+                self.assertFalse(steps_review._prereview_done(a, {"id": "t"}, evs))
 
     def test_job_diff_memoized_per_decide(self):
         a = SimpleNamespace(wt_memo={}, stage="s", dir=".")
@@ -124,10 +124,10 @@ class PrereviewFixes(unittest.TestCase):
             with open(evs[1]["file"], "a") as fh:
                 fh.write(note.split("\n")[-1] + "\n")
             a = SimpleNamespace(orch_events=evs, stage="s", dir=tmp)
-            self.assertTrue(steps_review.prereview_done(a, {"id": "t"}, evs))  # unchanged tree: no second pre-review
+            self.assertTrue(steps_review._prereview_done(a, {"id": "t"}, evs))  # unchanged tree: no second pre-review
             with open(os.path.join(tmp, "a.txt"), "w") as fh:
                 fh.write("three\n")
-            self.assertFalse(steps_review.prereview_done(a, {"id": "t"}, evs))  # the dev changed it
+            self.assertFalse(steps_review._prereview_done(a, {"id": "t"}, evs))  # the dev changed it
 
     def test_sha_only_for_job_diff(self):
         def rev(*x, **k):

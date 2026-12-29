@@ -1401,7 +1401,7 @@ class VibeConfineHelperResultTest(unittest.TestCase):
         self.assertEqual(vibe_confine_rules.grep_parts(["grep", "-rn", "foo", "src"]), (["src"], ["-rn"]))
 
     def test_absolute_operand_under_the_worktree_becomes_relative_unchanged(self):
-        self.assertEqual(vibe_confine_rules.relative_operand("/w/wt/docs/a.md", "/w/wt"), "docs/a.md")
+        self.assertEqual(vibe_confine_rules._relative_operand("/w/wt/docs/a.md", "/w/wt"), "docs/a.md")
 
     def test_recursive_grep_over_a_file_is_rewritten_unchanged(self):
         wt = tracked_mkdtemp(prefix="wt-")

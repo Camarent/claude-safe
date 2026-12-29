@@ -5,8 +5,15 @@ import time
 from pathlib import Path
 
 from . import pr_base
-from .configuration import CI_EMPTY_POLLS, CI_POLL_MARGIN_S, CI_POLL_S, GH_CHECKS_PENDING_RC, QUEUED_NO_START_S
-from .pr_base import Blocked
+from .configuration import (
+    CI_EMPTY_POLLS,
+    CI_POLL_MARGIN_S,
+    CI_POLL_S,
+    GH_CHECKS_PENDING_RC,
+    MASTER_MERGED_STEP,
+    QUEUED_NO_START_S,
+)
+from .pr_base import BlockedError
 
 
 class SystemClock:
@@ -66,8 +73,8 @@ class QueuedWatch:
             return
         self.reads += 1
         if (self.reads - 1) * CI_POLL_S >= QUEUED_NO_START_S:
-            raise Blocked(
-                f"check {stuck[0]} of {br} is QUEUED with no start time after {QUEUED_NO_START_S}s: merge by hand when its checks are green, then skip master-merged"
+            raise BlockedError(
+                f"check {stuck[0]} of {br} is QUEUED with no start time after {QUEUED_NO_START_S}s: merge by hand when its checks are green, then skip {MASTER_MERGED_STEP}"
             )
 
 
@@ -92,7 +99,7 @@ def ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock, sha=None):
 
     got = poll(read, limit, clock, what=f"checks of {br}")
     if got is None:
-        raise Blocked(f"checks of {br} still running after {limit}s")
+        raise BlockedError(f"checks of {br} still running after {limit}s")
     return got
 
 
@@ -149,5 +156,5 @@ def head_pushed(repo, br, limit, clock=SystemClock) -> str | None:
 
     got = poll(read, limit, clock, what=f"head of {br}")
     if got is None:
-        raise Blocked(f"PR head of {br} is {seen[0]}, behind the pushed tip {tip}: GitHub has not caught up after {limit}s")
+        raise BlockedError(f"PR head of {br} is {seen[0]}, behind the pushed tip {tip}: GitHub has not caught up after {limit}s")
     return got[0]

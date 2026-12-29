@@ -26,6 +26,7 @@ from pipeline.configuration import (
     METRICS_LOG,
     READ_ONLY_FLAG,
     RETRO_BIG_READ_CHARS,
+    RETRO_COST_SHAPE_MIN_TASKS,
     SESS_LP_CALLS,
     SESS_SEARCH_CALLS,
 )
@@ -133,7 +134,7 @@ def _cost_shape_signals(total, heavy, by_task):
     sig = []
     if total and heavy / total > HEAVY_SHARE:
         sig.append(("cost-shape", f"audits + architect = {heavy / total:.0%} of weighted tokens (> {HEAVY_SHARE:.0%})"))
-    if len(by_task) >= 3:
+    if len(by_task) >= RETRO_COST_SHAPE_MIN_TASKS:
         med = statistics.median(by_task.values())
         for k, v in sorted(by_task.items(), key=lambda kv: -kv[1]):
             if med and v > TASK_MULT * med:

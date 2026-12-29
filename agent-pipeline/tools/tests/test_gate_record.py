@@ -32,16 +32,18 @@ class TestTreeHash(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = tmp.name
 
-    def test_tree_changes_with_untracked_and_tracked_edits(self):
+    def test_tree_changes_with_staged_and_tracked_edits_and_untracked_has_none(self):
         repo = make_repo(os.path.join(self.root, "a"), {"x.txt": "1"})
         before = G.tree_hash(repo)
         with open(os.path.join(repo, "new.txt"), "w", encoding="utf-8") as f:
             f.write("n")
-        with_untracked = G.tree_hash(repo)
-        self.assertNotEqual(before, with_untracked)
+        self.assertIsNone(G.tree_hash(repo))
+        git(repo, "add", "new.txt")
+        staged = G.tree_hash(repo)
+        self.assertNotEqual(before, staged)
         with open(os.path.join(repo, "x.txt"), "w", encoding="utf-8") as f:
             f.write("2")
-        self.assertNotEqual(with_untracked, G.tree_hash(repo))
+        self.assertNotEqual(staged, G.tree_hash(repo))
 
     def test_same_content_same_tree(self):
         one = make_repo(os.path.join(self.root, "b"), {"x.txt": "same"})
@@ -50,12 +52,11 @@ class TestTreeHash(unittest.TestCase):
 
     def test_real_index_untouched(self):
         repo = make_repo(os.path.join(self.root, "d"), {"x.txt": "1"})
-        with open(os.path.join(repo, "new.txt"), "w", encoding="utf-8") as f:
-            f.write("n")
+        with open(os.path.join(repo, "x.txt"), "w", encoding="utf-8") as f:
+            f.write("2")
         status_before = git(repo, "status", "--porcelain")
-        G.tree_hash(repo)
+        self.assertIsNotNone(G.tree_hash(repo))
         self.assertEqual(git(repo, "status", "--porcelain"), status_before)
-        self.assertNotIn("new.txt", git(repo, "ls-files"))
 
     def test_non_git_dir_is_none(self):
         plain = os.path.join(self.root, "plain")

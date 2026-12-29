@@ -61,7 +61,7 @@ class NoTaskWaveRun(PhaseHarness, unittest.TestCase):
             pa = mock.patch.object(pr_mode, name, return_value=val)
             pa.start()
             self.addCleanup(pa.stop)
-        head = mock.patch.object(steps_phase, "branch_head", return_value="f00dbeef" + "0" * 32)
+        head = mock.patch.object(steps_phase, "_branch_head", return_value="f00dbeef" + "0" * 32)
         head.start()
         self.addCleanup(head.stop)
         home = tracked_mkdtemp()  # the run starts processes: a scratch HOME, never the real one

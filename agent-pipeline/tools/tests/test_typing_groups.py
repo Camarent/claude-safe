@@ -43,12 +43,14 @@ MODULES = (
 def unannotated_public(source):
     """-> names of the module-level and method defs in SOURCE, not starting with `_`, that have no return annotation."""
     tree = ast.parse(source)
-    found = []
+    found: list[str] = []
     for parent in ast.walk(tree):
         if isinstance(parent, (ast.Module, ast.ClassDef)):
-            for node in parent.body:
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_") and node.returns is None:
-                    found.append(node.name)
+            found.extend(
+                node.name
+                for node in parent.body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_") and node.returns is None
+            )
     return found
 
 

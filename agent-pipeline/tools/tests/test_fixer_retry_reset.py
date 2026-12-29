@@ -56,7 +56,7 @@ class RetryResetTest(unittest.TestCase):
             for ask, report in zip(runnable, reports, strict=True):
                 with open(report, "w", encoding="utf-8") as fh:
                     fh.write(_header(ask, FIX_FIXED))
-            return None
+            return
 
         code = supervise(self.stage, self.stage, run_driver, run_fixer, lambda folder: asks, FixerSettings(enabled=True, max_runs=max_runs), record_to_stage)
         return code, calls

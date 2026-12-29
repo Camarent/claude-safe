@@ -18,7 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline.configuration import CONTEXT_FALLBACK_MODEL, CONTEXT_FALLBACK_TURNS, METRICS_LOG
+from pipeline.configuration import AUDIT_FOOTER_LIST_MAX, CONTEXT_FALLBACK_MODEL, CONTEXT_FALLBACK_TURNS, METRICS_LOG
 from pipeline.util import swallowed
 from search.leadparts import definitions, is_test, uses_of
 from search.lpcall import added_ranges, lp
@@ -120,8 +120,8 @@ def _footer(code, noout, cut):
     if noout:
         lines.append(
             "Changed files with no outline from `lp nav` (docs, data, assets, or a language it has no server for; read the diff): "
-            + ", ".join(noout[:30])
-            + (f" (+{len(noout) - 30})" if len(noout) > 30 else "")
+            + ", ".join(noout[:AUDIT_FOOTER_LIST_MAX])
+            + (f" (+{len(noout) - AUDIT_FOOTER_LIST_MAX})" if len(noout) > AUDIT_FOOTER_LIST_MAX else "")
         )
     if cut:
         lines.append(f"(stopped after {BUDGET_S}s: remaining files not listed)")
