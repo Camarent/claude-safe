@@ -146,3 +146,254 @@ Method: each test file except test_foreign_repo.py (it reruns other test files i
 ## Full table (every selected file, one run)
 
 The table is in [l127-test-times.tsv](l127-test-times.tsv) (tab-separated; columns: seconds, returncode, file).
+
+## After run (same method, on the task commits)
+
+- Command: the command of the Method section, unchanged except for the script's first lines: `os.environ["PIPELINE_TEST_WORKERS"]="2"` is set before `import ptest`, so `--jobs` resolves to 2 as in the before run. The output went to the scratchpad by absolute path (the worktree has no `.work` folder).
+- Jobs: 2 (the same as before). CPU count: 8 (the same machine).
+- Commit: `d6a17951` (the job branch head when timed; this report's commit comes after).
+- Load: one run only, no repeat. A first try with `PIPELINE_TEST_WORKERS` unset resolved to 8 jobs (wall 245.5 s, 1041 files); discarded, because the job count differs from the before run.
+- Total wall time: before 508.9 s, after 402.4 s. Sum of per-file seconds: before 993.1 s, after 789.98 s.
+- Same set: the 1018 files in both runs. Sum before 993.1 s, after 773.7 s. The 23 files added in this phase are listed apart below.
+- Exit codes: 24 files returned non-zero before, 21 after. Seconds are kept for all of them.
+- Changed test files: 200 `test_*.py` files modified since the base, all in both runs. 25 of them ran slower after; they are written as measured. Changed helpers (`conftest.py`, `orch_harness.py`, `support/*.py`) have no row of their own; their effect is inside the file times.
+
+### Changed files, before and after
+
+| file | before s | after s | change s | rc before/after |
+|---|---:|---:|---:|---|
+| test_agent_docs_rule.py | 0.37 | 0.31 | -0.06 | 0/0 |
+| test_agent_rules.py | 0.32 | 0.38 | +0.06 | 0/0 |
+| test_ask_code_query.py | 0.71 | 0.42 | -0.29 | 0/0 |
+| test_ask_tail_escape.py | 0.54 | 0.31 | -0.23 | 0/0 |
+| test_audit_archive.py | 0.59 | 0.54 | -0.05 | 0/0 |
+| test_audit_brief_scope.py | 1.12 | 0.85 | -0.27 | 0/0 |
+| test_audit_diff_range.py | 0.58 | 0.57 | -0.01 | 0/0 |
+| test_audit_escalate.py | 0.77 | 0.82 | +0.05 | 0/0 |
+| test_audit_freshness.py | 0.54 | 0.49 | -0.05 | 0/0 |
+| test_audit_parallel.py | 0.62 | 0.65 | +0.03 | 0/0 |
+| test_audit_run.py | 0.52 | 0.39 | -0.13 | 0/0 |
+| test_audit_sec_alerts.py | 0.52 | 0.53 | +0.01 | 0/0 |
+| test_backlog_drive.py | 0.39 | 0.43 | +0.04 | 0/0 |
+| test_backlog_message.py | 0.29 | 0.29 | +0.00 | 0/0 |
+| test_backlog_wake.py | 0.78 | 0.78 | +0.00 | 0/0 |
+| test_blocked_notice.py | 1.03 | 0.72 | -0.31 | 0/0 |
+| test_changelog_text.py | 0.50 | 0.37 | -0.13 | 0/0 |
+| test_ci_poll.py | 0.48 | 0.42 | -0.06 | 0/0 |
+| test_ci_poll_wait.py | 0.49 | 0.43 | -0.06 | 0/0 |
+| test_cli_orch.py | 0.73 | 0.60 | -0.13 | 0/0 |
+| test_cli_wave.py | 0.75 | 0.58 | -0.17 | 0/0 |
+| test_consumer_files.py | 0.29 | 0.26 | -0.03 | 0/0 |
+| test_depends.py | 2.08 | 1.30 | -0.78 | 0/0 |
+| test_dev_sh_sync.py | 0.53 | 0.39 | -0.14 | 0/0 |
+| test_docfix_step.py | 0.44 | 0.42 | -0.02 | 0/0 |
+| test_driver_edges.py | 1.24 | 1.00 | -0.24 | 0/0 |
+| test_driver_reexec.py | 0.82 | 0.78 | -0.04 | 0/0 |
+| test_driver_test_workers.py | 0.69 | 0.54 | -0.15 | 0/0 |
+| test_empty_dev_end.py | 0.90 | 0.45 | -0.45 | 0/0 |
+| test_empty_tests_imported.py | 0.31 | 0.26 | -0.05 | 0/0 |
+| test_entry_max_waves_alias.py | 0.99 | 0.88 | -0.11 | 0/0 |
+| test_escalation_gate_input.py | 0.54 | 0.46 | -0.08 | 0/0 |
+| test_event_cause_history.py | 0.51 | 0.48 | -0.03 | 0/0 |
+| test_event_cause_steps.py | 0.54 | 0.46 | -0.08 | 0/0 |
+| test_event_links.py | 0.58 | 0.90 | +0.32 | 0/0 |
+| test_event_links_steps.py | 0.55 | 0.50 | -0.05 | 0/0 |
+| test_feature.py | 2.58 | 2.11 | -0.47 | 0/0 |
+| test_final_check.py | 1.73 | 1.59 | -0.14 | 0/0 |
+| test_finaltest_flaky.py | 1.26 | 1.65 | +0.39 | 0/0 |
+| test_findings_block.py | 1.04 | 0.60 | -0.44 | 0/0 |
+| test_fix_plan_cite_rule.py | 0.63 | 0.54 | -0.09 | 0/0 |
+| test_fix_stale.py | 0.77 | 0.55 | -0.22 | 0/0 |
+| test_fixer_extra_attempt.py | 0.40 | 0.37 | -0.03 | 0/0 |
+| test_fixer_hook.py | 0.31 | 0.36 | +0.05 | 0/0 |
+| test_fixer_launch.py | 2.41 | 1.63 | -0.78 | 0/0 |
+| test_fixer_report.py | 0.41 | 0.37 | -0.04 | 0/0 |
+| test_fixer_retry_reset.py | 0.50 | 0.41 | -0.09 | 0/0 |
+| test_fixer_retry_write.py | 0.73 | 0.76 | +0.03 | 0/0 |
+| test_foreign_repo.py | 127.47 | 94.02 | -33.45 | 1/1 |
+| test_gate_ci_path.py | 0.52 | 0.47 | -0.05 | 0/0 |
+| test_gate_record.py | 0.64 | 0.61 | -0.03 | 0/0 |
+| test_gate_run_tmpdir.py | 0.55 | 0.46 | -0.09 | 0/0 |
+| test_gate_veto_marker.py | 0.55 | 0.59 | +0.04 | 0/0 |
+| test_gate_workers.py | 0.59 | 0.39 | -0.20 | 0/0 |
+| test_git_paths.py | 0.46 | 0.39 | -0.07 | 0/0 |
+| test_graph_landing_cutoff.py | 0.63 | 0.56 | -0.07 | 0/0 |
+| test_graph_merge_batches.py | 0.68 | 0.54 | -0.14 | 0/0 |
+| test_keep_reason_gate.py | 0.77 | 0.82 | +0.05 | 0/0 |
+| test_leads_for_runs.py | 0.54 | 0.64 | +0.10 | 0/0 |
+| test_ledger.py | 0.54 | 0.43 | -0.11 | 0/0 |
+| test_lint_config.py | 0.54 | 0.31 | -0.23 | 0/0 |
+| test_literals_settings.py | 0.59 | 0.53 | -0.06 | 0/0 |
+| test_live_log.py | 3.22 | 2.81 | -0.41 | 0/0 |
+| test_load_map.py | 0.31 | 0.25 | -0.06 | 0/0 |
+| test_local_merge.py | 2.13 | 1.68 | -0.45 | 0/0 |
+| test_local_model_fallback_gaps.py | 0.82 | 0.79 | -0.03 | 0/0 |
+| test_lsp_pool.py | 2.18 | 1.70 | -0.48 | 0/0 |
+| test_main_restore.py | 1.62 | 0.58 | -1.04 | 0/0 |
+| test_merge_dedup.py | 0.87 | 0.66 | -0.21 | 0/0 |
+| test_merge_final_units.py | 0.81 | 0.67 | -0.14 | 0/0 |
+| test_merge_wave.py | 5.08 | 5.26 | +0.18 | 0/0 |
+| test_merge_wave_close.py | 1.35 | 1.43 | +0.08 | 0/0 |
+| test_module_shape.py | 1.16 | 1.03 | -0.13 | 1/0 |
+| test_nit_tier.py | 0.94 | 0.51 | -0.43 | 0/0 |
+| test_nits_store.py | 0.73 | 0.71 | -0.02 | 0/0 |
+| test_no_fix_webtest.py | 0.83 | 0.61 | -0.22 | 0/0 |
+| test_no_pipeline_literals.py | 0.39 | 0.35 | -0.04 | 0/0 |
+| test_no_task_waves.py | 1.53 | 1.23 | -0.30 | 1/0 |
+| test_orch.py | 3.14 | 2.04 | -1.10 | 0/0 |
+| test_orch_report_override.py | 0.57 | 0.58 | +0.01 | 0/0 |
+| test_phase_audit.py | 0.92 | 0.84 | -0.08 | 0/0 |
+| test_phase_context_local_down.py | 0.67 | 0.53 | -0.14 | 0/0 |
+| test_phases.py | 0.56 | 0.47 | -0.09 | 0/0 |
+| test_pipeline_json_paths.py | 0.55 | 0.34 | -0.21 | 0/0 |
+| test_plan_batch.py | 1.19 | 0.87 | -0.32 | 0/0 |
+| test_plan_commands.py | 0.69 | 0.45 | -0.24 | 0/0 |
+| test_plan_context.py | 0.61 | 0.53 | -0.08 | 0/0 |
+| test_plan_error_review.py | 0.55 | 0.60 | +0.05 | 0/0 |
+| test_plan_hub_chain.py | 0.65 | 0.30 | -0.35 | 0/0 |
+| test_plan_lint.py | 0.55 | 0.40 | -0.15 | 0/0 |
+| test_plan_marker_select.py | 0.37 | 0.32 | -0.05 | 0/0 |
+| test_plan_start_gate.py | 0.79 | 0.70 | -0.09 | 0/0 |
+| test_plan_testcmd.py | 0.59 | 0.52 | -0.07 | 0/0 |
+| test_plan_testrun_setup.py | 1.20 | 0.85 | -0.35 | 0/0 |
+| test_pr_checks_stuck_pending.py | 0.45 | 0.37 | -0.08 | 0/0 |
+| test_pr_ci_fallback.py | 0.47 | 0.38 | -0.09 | 0/0 |
+| test_pr_ci_log_tail.py | 0.57 | 0.39 | -0.18 | 0/0 |
+| test_pr_conflict_and_read_retry.py | 0.55 | 0.43 | -0.12 | 0/0 |
+| test_pr_dep_fix.py | 0.79 | 0.64 | -0.15 | 0/0 |
+| test_pr_gates_repeat.py | 0.66 | 0.60 | -0.06 | 0/0 |
+| test_pr_land_no_cs_spawn.py | 2.21 | 0.74 | -1.47 | 0/0 |
+| test_pr_merge_recheck.py | 0.53 | 0.45 | -0.08 | 0/0 |
+| test_pr_ops_branches.py | 1.59 | 0.55 | -1.04 | 0/0 |
+| test_pr_ops_check_runs.py | 0.53 | 0.40 | -0.13 | 0/0 |
+| test_pr_ops_ci_unavailable.py | 0.59 | 0.54 | -0.05 | 0/0 |
+| test_pr_ops_names.py | 0.99 | 0.48 | -0.51 | 0/0 |
+| test_pr_ready_findings.py | 0.54 | 0.49 | -0.05 | 0/0 |
+| test_pr_ready_gates.py | 0.74 | 0.48 | -0.26 | 0/0 |
+| test_pr_ready_head.py | 0.53 | 0.48 | -0.05 | 0/0 |
+| test_pr_ready_parallel.py | 0.55 | 0.44 | -0.11 | 0/0 |
+| test_pr_steps.py | 1.96 | 1.83 | -0.13 | 0/0 |
+| test_pr_units.py | 0.58 | 0.49 | -0.09 | 0/0 |
+| test_prereview.py | 0.83 | 0.68 | -0.15 | 0/0 |
+| test_prereview_fixes.py | 0.61 | 0.48 | -0.13 | 0/0 |
+| test_provider_vibe.py | 2.32 | 1.96 | -0.36 | 0/0 |
+| test_pyproject_ruff_rules.py | 0.34 | 0.22 | -0.12 | 0/0 |
+| test_qrun.py | 2.41 | 2.28 | -0.13 | 0/0 |
+| test_qrun_postgres.py | 6.02 | 4.77 | -1.25 | 0/0 |
+| test_quickstart.py | 0.71 | 0.53 | -0.18 | 1/1 |
+| test_related_files.py | 0.55 | 0.44 | -0.11 | 0/0 |
+| test_release_branch.py | 6.21 | 3.70 | -2.51 | 0/0 |
+| test_release_bump_recompute.py | 0.61 | 0.57 | -0.04 | 0/0 |
+| test_release_files.py | 0.31 | 0.28 | -0.03 | 0/0 |
+| test_release_head_files.py | 0.73 | 0.55 | -0.18 | 0/0 |
+| test_release_notes.py | 0.80 | 0.63 | -0.17 | 0/0 |
+| test_release_selfcfg.py | 0.52 | 0.32 | -0.20 | 0/0 |
+| test_release_steps.py | 3.72 | 3.29 | -0.43 | 0/0 |
+| test_release_template.py | 0.27 | 0.25 | -0.02 | 0/0 |
+| test_release_template_keys.py | 0.72 | 0.54 | -0.18 | 0/0 |
+| test_remit_split.py | 0.58 | 0.34 | -0.24 | 0/0 |
+| test_report_marks_briefs.py | 0.74 | 0.50 | -0.24 | 0/0 |
+| test_report_marks_steps.py | 0.45 | 0.47 | +0.02 | 0/0 |
+| test_report_only_fix_round.py | 1.08 | 0.61 | -0.47 | 0/0 |
+| test_report_preflight.py | 0.63 | 0.53 | -0.10 | 0/0 |
+| test_republish_recipe.py | 0.49 | 0.41 | -0.08 | 0/0 |
+| test_resume_wave_logs.py | 1.93 | 1.53 | -0.40 | 0/0 |
+| test_retro_numbers_golden.py | 0.42 | 0.36 | -0.06 | 0/0 |
+| test_retry_addendum.py | 2.58 | 1.09 | -1.49 | 0/0 |
+| test_retry_blocked_check.py | 0.95 | 0.78 | -0.17 | 0/0 |
+| test_retry_conflict.py | 1.26 | 0.72 | -0.54 | 0/0 |
+| test_retry_conflict_no_dev.py | 0.90 | 0.76 | -0.14 | 0/0 |
+| test_retry_from_review_clears.py | 0.78 | 0.59 | -0.19 | 0/0 |
+| test_retry_note_limit.py | 0.61 | 0.54 | -0.07 | 0/0 |
+| test_retry_note_lint.py | 0.54 | 0.45 | -0.09 | 0/0 |
+| test_retry_pick_conflict.py | 1.57 | 2.50 | +0.93 | 0/0 |
+| test_retry_prereq_warning.py | 0.64 | 0.62 | -0.02 | 0/0 |
+| test_retry_rebase_block.py | 0.92 | 0.91 | -0.01 | 0/0 |
+| test_retry_refresh.py | 4.32 | 1.11 | -3.21 | 0/0 |
+| test_retry_task_edit.py | 0.68 | 0.69 | +0.01 | 0/0 |
+| test_retry_verify.py | 0.67 | 0.54 | -0.13 | 0/0 |
+| test_review_reset.py | 4.19 | 2.61 | -1.58 | 0/0 |
+| test_routing_log_cost.py | 0.58 | 0.32 | -0.26 | 0/0 |
+| test_routing_log_opus.py | 0.82 | 0.73 | -0.09 | 0/0 |
+| test_ruff_baseline_n.py | 0.40 | 0.24 | -0.16 | 1/1 |
+| test_ruff_baseline_plr0911.py | 0.45 | 0.30 | -0.15 | 1/1 |
+| test_ruff_baseline_plr0913.py | 0.59 | 0.30 | -0.29 | 1/1 |
+| test_ruff_baseline_plr2004.py | 0.42 | 0.26 | -0.16 | 1/1 |
+| test_scope_list.py | 0.72 | 0.80 | +0.08 | 0/0 |
+| test_scope_record.py | 0.44 | 0.38 | -0.06 | 0/0 |
+| test_scope_step.py | 0.92 | 0.73 | -0.19 | 0/0 |
+| test_settings_template.py | 0.60 | 0.20 | -0.40 | 0/0 |
+| test_skipped_prereview_round.py | 0.83 | 0.51 | -0.32 | 0/0 |
+| test_slot_scheduler.py | 0.61 | 0.61 | +0.00 | 0/0 |
+| test_small_batch_audit.py | 1.54 | 1.37 | -0.17 | 0/0 |
+| test_spec_conflict.py | 1.01 | 0.55 | -0.46 | 0/0 |
+| test_step_kind_readers.py | 0.52 | 0.51 | -0.01 | 0/0 |
+| test_step_state_parity.py | 0.90 | 0.45 | -0.45 | 0/0 |
+| test_steps_core.py | 0.52 | 0.56 | +0.04 | 0/0 |
+| test_steps_names.py | 1.38 | 1.02 | -0.36 | 0/0 |
+| test_suite_hygiene.py | 1.24 | 1.18 | -0.06 | 0/0 |
+| test_swallow_audit.py | 0.86 | 0.51 | -0.35 | 0/0 |
+| test_swallow_localmodel_a.py | 0.49 | 0.40 | -0.09 | 0/0 |
+| test_sync_prune.py | 3.87 | 1.90 | -1.97 | 0/0 |
+| test_task_gates.py | 0.86 | 0.99 | +0.13 | 0/0 |
+| test_tasks_file_depends.py | 0.67 | 0.30 | -0.37 | 0/0 |
+| test_testrun.py | 4.22 | 4.01 | -0.21 | 0/0 |
+| test_testrun_uall.py | 0.32 | 0.30 | -0.02 | 0/0 |
+| test_typing_groups.py | 0.46 | 0.25 | -0.21 | 0/0 |
+| test_ui_shots_steps.py | 1.98 | 1.88 | -0.10 | 0/0 |
+| test_util_jsonl.py | 0.55 | 0.29 | -0.26 | 0/0 |
+| test_variant_rules.py | 0.29 | 0.19 | -0.10 | 0/0 |
+| test_vibe_blocked_report.py | 0.67 | 0.55 | -0.12 | 0/0 |
+| test_vibe_guard.py | 0.61 | 0.61 | +0.00 | 0/0 |
+| test_vibe_prompt.py | 0.47 | 0.38 | -0.09 | 0/0 |
+| test_warm_index.py | 0.85 | 0.63 | -0.22 | 1/1 |
+| test_wave.py | 2.84 | 2.72 | -0.12 | 0/0 |
+| test_wave_preflight.py | 0.85 | 0.71 | -0.14 | 0/0 |
+| test_wave_resume_merged_pr.py | 0.73 | 0.71 | -0.02 | 0/0 |
+| test_wave_run_no_tasks.py | 1.33 | 0.73 | -0.60 | 0/0 |
+| test_web_check_skip.py | 0.59 | 0.62 | +0.03 | 0/0 |
+| test_worktree.py | 0.73 | 0.38 | -0.35 | 0/0 |
+| test_worktree_check.py | 0.95 | 1.21 | +0.26 | 0/0 |
+| test_worktree_manifest.py | 0.50 | 0.41 | -0.09 | 0/0 |
+| test_worktree_merge.py | 0.43 | 0.41 | -0.02 | 0/0 |
+| test_worktree_merge_partial.py | 0.78 | 0.76 | -0.02 | 0/0 |
+| test_worktree_names.py | 0.55 | 0.34 | -0.21 | 0/0 |
+| test_worktree_refresh_applied.py | 0.58 | 0.47 | -0.11 | 0/0 |
+| test_worktree_subject.py | 0.57 | 0.31 | -0.26 | 0/0 |
+| test_wt.py | 3.31 | 3.44 | +0.13 | 0/0 |
+| test_wt_merge_lock.py | 1.07 | 0.61 | -0.46 | 0/0 |
+
+### Added in this phase (after only)
+
+| file | after s | rc |
+|---|---:|---|
+| test_blocked_report_depends.py | 0.88 | 0 |
+| test_configuration_values.py | 0.48 | 0 |
+| test_driver_long_runs.py | 0.82 | 0 |
+| test_first3_review.py | 0.69 | 0 |
+| test_gate_wait_log.py | 0.25 | 0 |
+| test_gitrepo_template.py | 0.28 | 0 |
+| test_lead_step.py | 0.63 | 0 |
+| test_loop_speed_fixes.py | 0.41 | 0 |
+| test_merge_wave_ci_drift.py | 1.70 | 0 |
+| test_overload_wait.py | 1.80 | 0 |
+| test_plan_chain_advice.py | 0.28 | 0 |
+| test_plan_no_change.py | 0.63 | 0 |
+| test_plan_run_brief_live.py | 0.64 | 0 |
+| test_plan_task_full_gate.py | 0.45 | 0 |
+| test_plan_task_stage_checks.py | 1.48 | 0 |
+| test_pr_base_landed.py | 0.35 | 0 |
+| test_retro_shared_files.py | 0.37 | 0 |
+| test_retro_vibe_failures.py | 0.64 | 0 |
+| test_retry_rebase_resolve.py | 1.89 | 0 |
+| test_shared_lists.py | 0.56 | 0 |
+| test_step_state_task_state.py | 0.32 | 0 |
+| test_worktree_dirty_cap.py | 0.44 | 0 |
+| test_worktree_nested_depth.py | 0.31 | 0 |
+
+
+### Coverage after the timed run
+
+- Command: `scripts/dev.sh cov` (the check script's coverage subcommand), once, inside `cs-qrun`, after the timed run. Result: 1041 files, 0 failed, 460.9 s; exit 0.
+- Branch coverage total: 96% (`TOTAL` row: 42742 statements, 1499 missed, 13558 branches, 758 partial). The audit floor `fail_under` in `pyproject.toml` is 90 percent; the total is above it, so no file lost coverage below the floor.
+- One coverage data shard was dropped as unreadable during the report (`ptest` reports it by name in the run output); the total above is the report without it.
