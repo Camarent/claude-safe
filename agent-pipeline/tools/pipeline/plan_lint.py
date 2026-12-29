@@ -15,7 +15,7 @@ from .configuration import (
     TEST_NAME_RE,
     project,
 )
-from .plan_files import is_line_based, tasks_path
+from .plan_files import is_line_based, is_shared_list, tasks_path
 from .tasks import parse_flags
 from .util import TOOLS, read_text
 
@@ -36,7 +36,7 @@ def is_fragmented(path) -> bool:
 def classify_shared(path, modes, minimum=SHARED_MIN) -> str:
     """-> `error`, `warn` or `` for a file listed by `minimum` or more tasks (SHARED_MIN by default) with the given modes (`rows`, `mass`, ``).
     Fragments (directory or glob) are fine. A data file where all listings are `(rows)` is fine; where all but ONE are `(rows)` that one is the owner: warning only. Other data or registry files: error."""
-    if len(modes) < minimum or is_fragmented(path):
+    if len(modes) < minimum or is_fragmented(path) or is_shared_list(path):
         return ""
     line = is_line_based(path)
     if not line and not is_registry(path):

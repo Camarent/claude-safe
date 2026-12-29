@@ -166,6 +166,7 @@ GUARD_INSTALL_FIX = "install the guard wrappers and put them on PATH"  # fix lin
 JOB_CHECK_WHY = "job check: the job worktree check (job_check_cmd) run by script after a dev DONE; FAIL goes back to the dev"  # the `why` of the job-check dispatch (steps_review.py)
 
 RUFF_BASELINE_DIR = ".ruff-baseline"  # repo-relative folder: one baseline file per rule code (ruff_baseline.py)
+SHARED_LIST_DIRS = (RUFF_BASELINE_DIR,)  # folders of shared list files (tasks only delete their own lines): never a path conflict, never a depends
 RUFF_BASELINE_EXT = ".txt"  # suffix of a rule's baseline file: <RUFF_BASELINE_DIR>/<rule code><RUFF_BASELINE_EXT>
 RUFF_BASELINE_SCAN = f"{PIPELINE_SRC_DIR}/tools"  # repo-relative tree ruff scans for the baselined rules
 RUFF_BASELINE_EXCLUDE = "tests"  # ruff exclude name: test folders are not gated
