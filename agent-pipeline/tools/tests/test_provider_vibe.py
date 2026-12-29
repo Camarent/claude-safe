@@ -485,7 +485,7 @@ class RealShapeTests(unittest.TestCase):
 
     def test_a_denial_record_keeps_its_command_and_denial_text(self):
         export = pv._with_journal({"result": "FINISHED"}, self.JOURNAL)
-        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", dict)
         self.assertEqual(
             res["permission_denials"],
             [{"tool_name": "file_system.bash", "tool_input": {"command": "cat /etc/passwd"}, "reason": "denied"}],
@@ -502,7 +502,7 @@ class RealShapeTests(unittest.TestCase):
             ]
         )
         export = pv._with_journal({"result": "FINISHED"}, journal)
-        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", dict)
         self.assertEqual(
             res["permission_denials"],
             [{"tool_name": "file_system.write_file", "tool_input": {"command": "notes/out.md"}, "reason": "denied"}],
@@ -519,7 +519,7 @@ class RealShapeTests(unittest.TestCase):
             ]
         )
         export = pv._with_journal({"result": "FINISHED"}, journal)
-        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", dict)
         self.assertEqual(
             res["permission_denials"],
             [{"tool_name": "file_system.write_file", "tool_input": {"command": "notes/out.md"}, "reason": "denied"}],

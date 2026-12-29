@@ -98,13 +98,9 @@ max-args = 8
 # test fixtures: chmod of fake binaries, tmp paths, dummy tokens, asserts, SQL-looking test strings
 # rules firing in tests: PERF401, RET50x, PLW0603, PLW0108, A001/A002, PLR0912 (cleanup candidates, not source)
 "agent-pipeline/tools/tests/**" = ["S101", "S103", "S104", "S105", "S108", "S608", "PERF401", "RET501", "RET503", "RET504", "PLW0603", "PLW0108", "A001", "A002", "PLR0912"]
-# RET504 in askmodel.py: remove the unnecessary assignment to drop this entry.
-"agent-pipeline/tools/localmodel/askmodel.py" = ["RET504"]
 # E402 (import not at top): tools and scripts run under python3 -I, which ignores PYTHONPATH, so each module inserts its sys.path entry before importing its siblings.
 "agent-pipeline/tools/**" = ["E402"]
 "scripts/**" = ["E402"]
-# RET503 in scripts/pipeline_auto.py: add an explicit return at the end of the function to drop this entry.
-"scripts/pipeline_auto.py" = ["RET503"]
 
 [tool.mypy]
 python_version = "3.11"

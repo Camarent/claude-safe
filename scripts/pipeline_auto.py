@@ -66,6 +66,7 @@ def main(argv=None, environ=None):
         sys.stderr.write(NO_TERMINAL_NOTE)
         sys.stderr.flush()
     os.execve(cmd[0], cmd, env)  # replaces this process; returns only on error (raises OSError)
+    return None
 
 
 if __name__ == "__main__":

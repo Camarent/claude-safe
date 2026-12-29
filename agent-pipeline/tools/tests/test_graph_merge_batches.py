@@ -49,7 +49,6 @@ class LadderIds(unittest.TestCase):
 
     def _record(self, a, evs, steps, n):
         self.ids += [s["id"] for s in steps]
-        return None
 
     def test_batch_key_ids(self):  # C1: b3 gives merge-b3, merge-fix-b3, merge-b3-2, fix-gate-b3, merge-b3-g1, index-b3, pr-push-b3
         graph_merge_steps.merge_wave(self.a, [_report("merge-b3", FAIL)], [], "b3", 0)
