@@ -232,6 +232,7 @@ def log_gate_cmds(path, kind, results, names, task="", base_red=(), limits=None,
 
 WARN_MARKER = r"(?i)\bwarn(ing)?s?\b"
 WARN_BAD_RC = (124, 127)  # timeout, cannot run: never a warning
+BASE_RED_MARK = "red on base"  # a gate red on the stage base too: the failure must be fixed or backlogged
 
 
 def _warn_rule(stage, e):
@@ -324,14 +325,14 @@ def base_tree(repo, head):
 
 
 def run_final(cfg, repo, env, base=None, runner=run_group):
-    """-> (results, cleared) of the final check: every command of `gates`, `gates_merge`, `gates_final` and `each` run in REPO. With BASE (a base tree, e.g. base_tree at the stage base head), every red command that is red in BASE too is cleared (clear_base_red over the base's full command list, every tier included): reported `red on base` (base_red_lines) and logged with the base_red metric, not the stage's own fault."""
+    """-> (results, base_red) of the final check: every command of `gates`, `gates_merge`, `gates_final` and `each` run in REPO. Results keep every red command red. With BASE (a base tree, e.g. base_tree at the stage base head), BASE_RED is the list of red commands that are red in BASE too (clear_base_red over the base's full command list, every tier included): reported `red on base` (base_red_lines) and logged with the base_red metric; they still block."""
     cmds = commands(cfg, repo, merge=True, final=True)
     res = run_all(cmds, repo, env, groups=gate_groups(cfg, repo, merge=True, final=True), runner=runner)
-    cleared = []
+    base_red = []
     if base is not None:
         base_cmds = set(commands(cfg, base, merge=True, final=True))
-        res, cleared = clear_base_red(res, base, env, groups=gate_groups(cfg, base, merge=True, final=True), base_cmds=base_cmds, runner=runner)
-    return res, cleared
+        _cleared_results, base_red = clear_base_red(res, base, env, groups=gate_groups(cfg, base, merge=True, final=True), base_cmds=base_cmds, runner=runner)
+    return res, base_red
 
 
 def validate_growth(cfg, gates):
@@ -371,9 +372,10 @@ def growth_check(cfg, results, gates):
 
 
 def base_red_lines(cleared, gates=None, base=""):
-    """One `red on base` line per command CLEARED against the stage base: red there too, not this stage's fault."""
+    """One `gate <name>: red on base` line per command red on the stage base too (BASE_RED_MARK):
+    the failure must be fixed in this batch or marked with a backlog entry."""
     gates = gates or {}
-    return [f"gate {gates.get(c, c)}: red on base ({base}), not counted against this stage: {c}" for c in cleared]
+    return [f"gate {gates.get(c, c)}: {BASE_RED_MARK} ({base}): {c}; fix it in this batch or mark it with a backlog entry" for c in cleared]
 
 
 def failing_test_ids(text):
