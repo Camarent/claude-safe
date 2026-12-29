@@ -170,6 +170,16 @@ class T(unittest.TestCase):
         self.task("Test: make test")
         self.assertEqual(plan_check.errors_of(plan_testcmd.check_bare_test_runner(self.d, TID, self.ws)), [])
 
+    def test_one_part_test_line_is_not_judged_as_a_chain(self):
+        self.task("Test: python3 -I check.py")  # one part, no `&&`: the chain rule does not judge it
+        self.assertEqual(plan_testcmd.check_test_chain(self.d, TID), [])
+
+    def test_two_part_chain_with_a_bad_link_is_judged(self):
+        self.task("Test: cs-qrun -- scripts/dev.sh test x && python3 -I y.py")  # the second part is neither cs-qrun nor read-only
+        got = plan_testcmd.check_test_chain(self.d, TID)
+        self.assertEqual(len(got), 1, got)
+        self.assertTrue(got[0].startswith(plan_testcmd.CHAIN_PREFIX), got)
+
 
 if __name__ == "__main__":
     unittest.main()

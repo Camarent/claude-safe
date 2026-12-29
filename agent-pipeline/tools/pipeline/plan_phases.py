@@ -3,7 +3,16 @@
 import os
 import re
 
-from .configuration import PHASES_DIR, PLAN_FILE, PLAN_MAX_PHASES, TASKS_FILE, WORK_DIR
+from .configuration import (
+    PHASES_DIR,
+    PLAN_FILE,
+    PLAN_FINISH_GOAL,
+    PLAN_MAX_PHASES,
+    PLAN_PHASE_NO_WIDTH,
+    PLAN_PHASE_ROW_TASKS_COLS,
+    TASKS_FILE,
+    WORK_DIR,
+)
 from .util import read_text, write_text
 
 PHASE_HEAD = "| phase | goal | done_when | depends | paths | status | tasks |\n|---|---|---|---|---|---|---|\n"
@@ -37,7 +46,12 @@ def read_phases(a) -> list[dict]:
 
 def _is_phase_dir(name):
     """`NN-name`: two digits, a dash, then a non-empty single-line rest."""
-    return len(name) > 3 and name[:2].isdecimal() and name[2] == "-" and "\n" not in name[3:]
+    return (
+        len(name) > PLAN_PHASE_NO_WIDTH + 1
+        and name[:PLAN_PHASE_NO_WIDTH].isdecimal()
+        and name[PLAN_PHASE_NO_WIDTH] == "-"
+        and "\n" not in name[PLAN_PHASE_NO_WIDTH + 1 :]
+    )
 
 
 def parse_phase_rows(plan_md_text) -> list[dict]:
@@ -45,7 +59,7 @@ def parse_phase_rows(plan_md_text) -> list[dict]:
     for line in plan_md_text.splitlines():
         c = [x.strip() for x in line.strip().strip("|").split("|")]
         if len(c) in (6, 7) and _is_phase_dir(c[0]):  # 6 columns = a Plan.md written before the tasks estimate
-            est = int(c[6]) if len(c) == 7 and c[6].isdigit() else 0
+            est = int(c[6]) if len(c) == PLAN_PHASE_ROW_TASKS_COLS and c[6].isdigit() else 0
             out.append({"dir": c[0], "goal": c[1], "done_when": c[2], "depends": csv(c[3]), "paths": csv(c[4]), "status": c[5], "tasks": est})
     return out
 
@@ -106,7 +120,7 @@ def next_phase_no(phases) -> int:
     """Number of the phase after the last one. 99 is the last: `100-` breaks the NN- folder names."""
     n = int(phases[-1]["dir"][:2]) + 1
     if n > PLAN_MAX_PHASES:
-        raise ValueError(f"Plan.md has phase {phases[-1]['dir']}: no NN- number left for the finish phase (phases end at 99)")
+        raise ValueError(f"{PLAN_FILE} has phase {phases[-1]['dir']}: no NN- number left for the finish phase (phases end at 99)")
     return n
 
 
@@ -119,7 +133,7 @@ def ensure_finish(a) -> bool:
     phases.append(
         {
             "dir": f"{n:02d}-finish",
-            "goal": "tests, audits, master merge, push, cleanup, feature retro",
+            "goal": PLAN_FINISH_GOAL,
             "done_when": "true",
             "depends": [phases[-1]["dir"]],
             "paths": [],

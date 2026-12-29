@@ -15,6 +15,7 @@ from .configuration import (
     PREREQ_WARN_PREFIX,
     TASK_DIR_WEIGHT,
     TASK_FILES_FAIL,
+    TASKS_FILE,
 )
 from .plan_files import paths_in, task_type, written_depends
 from .plan_pins import pinning_tests
@@ -106,7 +107,7 @@ def check_docs_target(tasks_md, workspace) -> list[str]:
     if os.path.isdir(os.path.join(workspace, "docs")):
         return []
     return [
-        "flags: docs is set but there is no docs target: no `docs/` folder in the workspace and no `docs: <folder>` (or `docs: skip`) line in TASKS.md or PROGRESS.md"
+        f"flags: docs is set but there is no docs target: no `docs/` folder in the workspace and no `docs: <folder>` (or `docs: skip`) line in {TASKS_FILE} or PROGRESS.md"
     ]
 
 

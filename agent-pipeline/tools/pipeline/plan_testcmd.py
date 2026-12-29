@@ -10,6 +10,7 @@ from .configuration import (
     BARE_OP_SCAN_RE,
     BARE_RUNNER_RE,
     CHAIN_AND,
+    CHAIN_MIN_PARTS,
     CHAIN_PREFIX,
     COV_TEST_PREFIX,
     COV_TEST_RE,
@@ -238,7 +239,7 @@ def check_test_chain(d, tid) -> list[str]:
             )
             continue
         parts = _chain_parts(value.replace("`", " "))
-        if len(parts) < 2:
+        if len(parts) < CHAIN_MIN_PARTS:
             continue
         bad = _bad_link(parts)
         if bad is not None:
