@@ -34,6 +34,7 @@ def _has_branch(repo, name):
 
 
 JOB_BRANCH_PREFIX = "job/"
+MASTER_BRANCH_NAME = "master"  # the release branch name the landing message of a landed stage names
 MERGE_TREE_MIN_GIT = (2, 38)  # `git merge-tree --write-tree` (worktree._unmerged) needs this git version
 
 

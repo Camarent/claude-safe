@@ -433,7 +433,6 @@ E501	agent-pipeline/tools/pipeline/graph.py	_empty_job_removed	1
 E501	agent-pipeline/tools/pipeline/graph.py	_job_gone_ids	1
 E501	agent-pipeline/tools/pipeline/graph.py	_landing_cut	2
 E501	agent-pipeline/tools/pipeline/graph.py	_late_merge	1
-E501	agent-pipeline/tools/pipeline/graph.py	_limit_problem	2
 E501	agent-pipeline/tools/pipeline/graph.py	_manual_gate	1
 E501	agent-pipeline/tools/pipeline/graph.py	_merge_tail	1
 E501	agent-pipeline/tools/pipeline/graph.py	_unmerged_ask	1
@@ -460,6 +459,7 @@ E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	ladder_done	1
 E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	late_batch	1
 E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	late_batches	1
 E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	partial_merge	1
+E501	agent-pipeline/tools/pipeline/graph_problems.py	limit_problem	2
 E501	agent-pipeline/tools/pipeline/graph_retro.py	retro_phases	4
 E501	agent-pipeline/tools/pipeline/launcher_guard.py	check	1
 E501	agent-pipeline/tools/pipeline/launcher_guard.py	launch_line	1

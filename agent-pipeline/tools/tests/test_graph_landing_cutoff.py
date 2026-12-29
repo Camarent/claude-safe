@@ -38,6 +38,7 @@ class LandingCutoff(Base):
         self.assertEqual(r["action"], "ask_main")
         self.assertNotIn("dispatches", r)
         self.assertIn("already landed", r["message"])
+        self.assertIn("the stage branch is on master.", r["message"])
         self.assertIn(MERGE_W1, r["message"])
 
     def test_replayed_wave_stays_merged_after_its_branches_are_cleaned_up(self):
