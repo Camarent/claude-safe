@@ -1753,7 +1753,8 @@
    "<DOT_CLAUDE>/paths.json",
    "<DOT_CLAUDE>/.provision-backup",
    "<DOT_CLAUDE>/.provision-manifest",
-   "<DOT_CLAUDE>/*/__pycache__/*.pyc"
+   "<DOT_CLAUDE>/*/__pycache__/*.pyc",
+   "<DOT_CLAUDE>/skills/synced/*/.last-complete-round"
   ],
   "facade.HOME_GUARD_IGNORE_KEY": "home_guard_ignore",
   "facade.HOME_GUARD_PATHS_DEFAULT": [
@@ -1786,7 +1787,8 @@
     "<DOT_CLAUDE>/paths.json",
     "<DOT_CLAUDE>/.provision-backup",
     "<DOT_CLAUDE>/.provision-manifest",
-    "<DOT_CLAUDE>/*/__pycache__/*.pyc"
+    "<DOT_CLAUDE>/*/__pycache__/*.pyc",
+    "<DOT_CLAUDE>/skills/synced/*/.last-complete-round"
    ],
    "home_guard_paths": [
     ".claude",
@@ -2828,7 +2830,8 @@
     "<DOT_CLAUDE>/paths.json",
     "<DOT_CLAUDE>/.provision-backup",
     "<DOT_CLAUDE>/.provision-manifest",
-    "<DOT_CLAUDE>/*/__pycache__/*.pyc"
+    "<DOT_CLAUDE>/*/__pycache__/*.pyc",
+    "<DOT_CLAUDE>/skills/synced/*/.last-complete-round"
    ],
    "home_guard_paths": [
     ".claude",
