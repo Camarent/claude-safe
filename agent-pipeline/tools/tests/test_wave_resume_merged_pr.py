@@ -35,7 +35,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
     def tearDown(self):
         driver.orch, driver.orch_inproc, claude.run_claude = self._o, self._i, self._c
 
-    def fake_orch(self, cmd, stage, dir, *extra):
+    def fake_orch(self, cmd, stage, stage_dir, *extra):
         raise AssertionError(f"driver called: {cmd}")
 
     def fake_claude(self, *args, **kwargs):
