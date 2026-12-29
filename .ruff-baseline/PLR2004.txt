@@ -73,6 +73,3 @@ PLR2004	agent-pipeline/tools/search/leadparts.py	parse_outline	1
 PLR2004	agent-pipeline/tools/search/leads_docs.py	_code_lines	1
 PLR2004	agent-pipeline/tools/search/leads_docs.py	_json_top	1
 PLR2004	agent-pipeline/tools/search/leads_docs.py	_refs_in	2
-PLR2004	agent-pipeline/tools/search/lsp.py	main	1
-PLR2004	agent-pipeline/tools/search/lsp_pool.py	nav	1
-PLR2004	agent-pipeline/tools/search/lsp_pool.py	run	1
