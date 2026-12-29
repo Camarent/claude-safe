@@ -7,6 +7,7 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
@@ -87,6 +88,15 @@ class StuckReminderTest(unittest.TestCase):
         self._remind()
         self.assertEqual(len(self.sent), 1)
         self.assertIn("task-1", self.sent[0])
+
+    def test_a_stop_whose_blocked_message_already_went_out_sends_nothing(self):
+        self.watched.log({"ev": "report", "task": "task-1"})
+        self.watched.block()
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        with patch("pipeline.stuck_reminder._blocked_notified", return_value=True):
+            self._remind()
+        self.assertEqual(self.sent, [])
 
     def test_a_stop_younger_than_the_limit_sends_nothing(self):
         self.watched.log({"ev": "report", "task": "task-1"})
