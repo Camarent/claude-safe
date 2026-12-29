@@ -21,6 +21,8 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 from . import gitx, vibe_guard, vibe_log
 from .configuration import (
@@ -112,7 +114,21 @@ def _try(fn, *args) -> None:
         fn(*args)
 
 
-def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, home, read_dirs=()):
+@dataclass(frozen=True, slots=True)
+class VibeOptions:
+    """The keyword options of run (see run): shape is the claude.usage of the caller; the rest default as in run. Any other keyword raises TypeError."""
+
+    shape: Callable
+    base: str | None = None
+    allowed_paths: tuple = ()
+    allow_claude: bool = False
+    vibe_cmd: Sequence[str] | None = None
+    sleep: Callable = time.sleep
+    read_dirs: tuple = ()
+    clock: Callable = time.monotonic
+
+
+def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, read_dirs=()):
     """One vibe process -> {rc, err, export, seconds}; rc None when it timed out or did not start. The output dir goes with the call.
     The prompt goes in a file in the output dir (--prompt-file), not on the command line."""
     with tempfile.TemporaryDirectory(prefix="vibe-run-") as outdir:
@@ -379,9 +395,11 @@ def _report_failure(route, res, export, report_path, shape):
     return _result(route, export, res["seconds"], f"vibe report has no VERDICT line: {report[:ERROR_MAX] or 'no report file'}", True, "", shape)
 
 
-def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path=None):
+def _outcome(route, res, retries, cwd, opts, report_path=None):
     """Classify the last attempt RES -> the _result dict: transient, crash, no export, diff violation, time limit or success.
+    opts: the VibeOptions of the run (shape, base, allowed_paths, allow_claude).
     report_path: the report file the run had to write; its VERDICT line decides. Without it the reply text decides."""
+    shape = opts.shape
     failed = _failed_run(route, res, retries, shape)
     if failed is not None:
         return failed
@@ -394,46 +412,34 @@ def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape,
     report = _report_failure(route, res, export, report_path, shape)
     if report is not None:
         return report
-    if base is not None:
-        bad = diff_check(cwd, base, allowed_paths, allow_claude)
+    if opts.base is not None:
+        bad = diff_check(cwd, opts.base, opts.allowed_paths, opts.allow_claude)
         if bad:
             return _result(route, export, seconds, "BLOCKED: " + "; ".join(bad), False, "", shape)
     return _result(route, export, seconds, "", False, "time_limit" if rc == TIME_LIMIT_EXIT else "", shape)
 
 
-def run(
-    route,
-    prompt,
-    cwd,
-    timeout,
-    env_extra,
-    agent_tools,
-    *,
-    shape,
-    base=None,
-    allowed_paths=(),
-    allow_claude=False,
-    vibe_cmd=None,
-    sleep=time.sleep,
-    read_dirs=(),
-    clock=time.monotonic,
-):
+def run(route, prompt, cwd, timeout, env_extra, agent_tools, **options):
     """One vibe run for ROUTE -> the usage dict plus provider, model, lp_calls, clean_failure.
-    A caller that gives no job scratch dir (the plan, plan-review and fix-plan sessions have no stage scratch) runs in a private temporary one that is removed afterwards.
-    read_dirs: extra dirs the run may read (each as --add-dir, read-only). The other arguments are those of _run_in."""
+    A caller that gives no job scratch dir (the plan, plan-review and fix-plan sessions have no stage scratch)
+    runs in a private temporary one that is removed afterwards.
+    The keyword options are the fields of VibeOptions (shape is required; an unknown keyword raises TypeError)."""
+    opts = VibeOptions(**options)
     if (env_extra or {}).get(ENV_SCRATCH_DIR) or os.environ.get(ENV_SCRATCH_DIR):
-        return _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs, clock)
+        return _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts)
     with tempfile.TemporaryDirectory(prefix="vibe-scratch-") as own:
         env = {**(env_extra or {}), ENV_SCRATCH_DIR: own}
-        return _run_in(route, prompt, cwd, timeout, env, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs, clock)
+        return _run_in(route, prompt, cwd, timeout, env, agent_tools, opts)
 
 
-def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs, clock):
-    """One vibe run for ROUTE with the scratch dir in env_extra or the process environment.
+def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
+    """One vibe run for ROUTE with the scratch dir in env_extra or the process environment. OPTS: the VibeOptions of the run (see run).
     shape: the claude.usage of the caller (session.py session passes it); this module does not import claude, which imports it.
     base: the git base the job diff is checked against (vibe_guard.diff_check); None skips the check. vibe_cmd: the command, split (default VIBE_CMD).
-    sleep, clock: the wait between retries and the clock the time cap counts by (injected by tests). The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
-    cmd = tuple(vibe_cmd) if vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
+    sleep, clock: the wait between retries and the clock the time cap counts by (injected by tests).
+    The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
+    shape, read_dirs, sleep, clock = opts.shape, opts.read_dirs, opts.sleep, opts.clock
+    cmd = tuple(opts.vibe_cmd) if opts.vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
     home = os.path.expanduser("~")
     try:
         config = _confine_for(cwd, home, env_extra, read_dirs)
@@ -446,13 +452,13 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     report_path = (env_extra or {}).get(ENV_REPORT_FILE, "")
 
     def attempt_for(text):
-        return functools.partial(_run_once, cmd, route, text, cwd, env=env, agent_tools=agent_tools, home=home, read_dirs=read_dirs)
+        return functools.partial(_run_once, cmd, route, text, cwd, env=env, agent_tools=agent_tools, read_dirs=read_dirs)
 
     def rerun_of(text, rerun_cap):
         return _with_retries(attempt_for(text), retries, backoff, sleep, rerun_cap, clock)
 
     def outcome_of(res):
-        return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path)
+        return _outcome(route, res, retries, cwd, opts, report_path)
 
     try:
         head_before = _head(cwd)

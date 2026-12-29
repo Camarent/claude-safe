@@ -861,8 +861,6 @@ E501	agent-pipeline/tools/pipeline/provider_vibe.py	_early_result	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_no_verdict_reruns	2
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_rerun_plan	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_result	1
-E501	agent-pipeline/tools/pipeline/provider_vibe.py	_run_in	1
-E501	agent-pipeline/tools/pipeline/provider_vibe.py	run	1
 E501	agent-pipeline/tools/pipeline/providers.py	fallback_provider	1
 E501	agent-pipeline/tools/pipeline/public_words.py	_has_hashed_token	1
 E501	agent-pipeline/tools/pipeline/public_words.py	_rule_hits	1
