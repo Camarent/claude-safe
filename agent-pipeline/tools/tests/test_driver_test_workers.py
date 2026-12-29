@@ -84,9 +84,14 @@ class RunScriptCapTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, mock.patch("os.cpu_count", return_value=HOST_CPUS), mock.patch.dict(os.environ, env_before):
             proc = mock.Mock(args=[], returncode=0)
             proc.communicate.return_value = ("", "")
-            with mock.patch.object(driver.subprocess, "Popen", return_value=proc) as popen:
+            real_popen = driver.subprocess.Popen
+
+            def popen_script_only(argv, *args, **kwargs):  # the settings lookup runs git through the same Popen
+                return real_popen(argv, *args, **kwargs) if argv[0] == "git" else proc
+
+            with mock.patch.object(driver.subprocess, "Popen", side_effect=popen_script_only) as popen:
                 driver.run_script(f"{driver.SCRIPT_PREFIX}x.py", root, timeout=5, env_extra=gate_workers.env(2, HOST_CPUS))
-        env = popen.call_args.kwargs["env"]
+        env = next(c for c in popen.call_args_list if c.args[0][0] != "git").kwargs["env"]
         self.assertEqual(env[ENV_TEST_WORKERS], "4")
         self.assertEqual(env[PYTEST_XDIST_WORKERS_ENV], "4")
 
