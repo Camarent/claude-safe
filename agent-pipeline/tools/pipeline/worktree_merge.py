@@ -7,7 +7,7 @@ import os
 import pathlib
 import shutil
 
-from . import commit_subject, gitx, util, worktree_base, worktree_marks
+from . import commit_subject, gitx, shared_lists, util, worktree_base, worktree_marks
 from .configuration import (
     DIRTY_PATHS_SHOWN,
     EV_FORCED_REMOVE,
@@ -343,7 +343,7 @@ def merge(a_dir, stage, task) -> dict:
             continue
         _save_patch(a_dir, stage, task, rel, r, tip, want)
         sq = gitx.run(r, "merge", "--squash", tip, timeout=GIT_LONG_TIMEOUT_S)
-        if sq.returncode:
+        if sq.returncode and not shared_lists.resolve(r):
             hunks = _conflict_hunks(r)  # read before the reset: the reset removes the conflict markers
             worktree_base.git(r, "reset", "--hard", "HEAD", check=False)
             done = [k for k, v in out.items() if v != "nothing"]  # repos merged before this one: their commits stay

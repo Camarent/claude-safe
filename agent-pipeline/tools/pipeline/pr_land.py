@@ -7,7 +7,7 @@ import sys
 
 import commit  # tools-dir module, loaded with this one: before any land step replaces the files
 
-from . import cleanup, pr_base, pr_mode, worktree_base
+from . import cleanup, pr_base, pr_mode, shared_lists, worktree_base
 from .configuration import (
     CI_DENIED_MSG,
     GIT_LONG_TIMEOUT_S,
@@ -177,7 +177,7 @@ def _local_merge_repo(repo, cfg, br, name, a_dir) -> str:
         raise BlockedError(f"cannot switch to {rel}: {r.stderr.strip()[-200:]}")
     # the repo stays on `rel` after a good merge (loud note below); a failed one goes back to where the user was
     r = pr_base.git(repo, "merge", "--squash", br)
-    if r.returncode:
+    if r.returncode and not shared_lists.resolve(repo):
         files = pr_base.git(repo, "diff", "--name-only", "--diff-filter=U").stdout.split()
         _reset_back(repo, was, rel)
         raise BlockedError(f"conflict squashing {br} into {rel}; files: {', '.join(files) or r.stdout.strip()[-200:]}")

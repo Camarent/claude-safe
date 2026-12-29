@@ -21,7 +21,18 @@ from .plan_check_publish import feature_root, publish_problems_in
 from .plan_check_stage import check_stage
 from .plan_check_task import workspace as workspace
 from .plan_commands import command_findings
-from .plan_files import acceptance_items, checklist_items, overlap, phases_ordered, plan_path, read_entries, read_phases, task_outputs, task_paths, tasks_path
+from .plan_files import (
+    acceptance_items,
+    checklist_items,
+    phase_overlap,
+    phases_ordered,
+    plan_path,
+    read_entries,
+    read_phases,
+    task_outputs,
+    task_paths,
+    tasks_path,
+)
 from .plan_gate_cmd import full_gate_problem
 from .plan_rules_done import acceptance_problems, done_when_problems, manual_tag, reads_as_prose, release_flag_problems
 from .plan_shell_syntax import shell_syntax_problem
@@ -134,7 +145,7 @@ def _phase_link_problems(p, earlier):
     """Problems for phase P against the phases listed before it: shared paths, unknown or later depends."""
     probs = []
     for q in earlier:
-        ov = overlap(p["paths"], q["paths"])
+        ov = phase_overlap(p["paths"], q["paths"])
         if ov and not phases_ordered([*earlier, p], p["dir"], q["dir"]):
             probs.append(f"{p['dir']} and {q['dir']} share paths: {ov[0]} / {ov[1]}")
     probs.extend(f"{p['dir']}: depends on unknown or later phase {dep}" for dep in p["depends"] if not any(dep in (q["dir"], q["dir"][3:]) for q in earlier))

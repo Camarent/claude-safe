@@ -6,7 +6,7 @@ import os
 import shlex
 import subprocess
 
-from . import gitx, worktree_base, worktree_marks, worktree_merge
+from . import gitx, shared_lists, worktree_base, worktree_marks, worktree_merge
 from .configuration import (
     DOC_PATHS,
     DOCS_WAVE_DIR,
@@ -126,14 +126,14 @@ def _unmerged_stages(path) -> dict[str, dict[int, str]]:
 
 
 def _resolve_pick(path) -> bool:
-    """Finish a failed cherry-pick in `path` when every conflict is trivial: a file whose two sides hold the same blob is staged as it is; a pick that leaves nothing to commit (the stage has its change already) is skipped. -> True when the pick is finished; False leaves the cherry-pick as it is (the caller aborts it)."""
+    """Finish a failed cherry-pick in `path` when every conflict is trivial: a file whose two sides hold the same blob is staged as it is; shared list files are merged by shared_lists; a pick that leaves nothing to commit (the stage has its change already) is skipped. -> True when the pick is finished; False leaves the cherry-pick as it is (the caller aborts it)."""
     stages = _unmerged_stages(path)
     if not stages and gitx.run(path, "status", "--porcelain", "--untracked-files=no").stdout.strip():
         return False  # no conflict and a dirty tree: not a trivial pick, nothing to finish here
     real = [name for name, s in stages.items() if s.get(2) is None or s.get(2) != s.get(3)]
     for name in stages.keys() - set(real):
         worktree_base.git(path, "add", "--", name)  # the trivial ones are staged even when a real conflict stays: the abort message names only the real ones
-    if real:
+    if real and not shared_lists.resolve(path):
         return False
     action = "--continue" if gitx.run(path, "diff", "--cached", "--quiet").returncode else "--skip"
     return gitx.run(path, "-c", "core.editor=true", "cherry-pick", action, timeout=GIT_LONG_TIMEOUT_S).returncode == 0
@@ -187,6 +187,9 @@ def _rebase_job(path, rel, base, branch) -> None:
     """Rebase the job worktree `path` onto `base`; on a conflict or a timeout abort the rebase and raise RefreshConflictError."""
     try:
         r = gitx.run(path, "rebase", base, timeout=GIT_LONG_TIMEOUT_S)
+        while r.returncode and shared_lists.resolve(path):  # one round per commit that clashes in a list file
+            action = "--continue" if gitx.run(path, "diff", "--cached", "--quiet").returncode else "--skip"
+            r = gitx.run(path, "-c", "core.editor=true", "rebase", action, timeout=GIT_LONG_TIMEOUT_S)
         failed, why = r.returncode, (r.stdout + r.stderr).strip()[-300:]
     except subprocess.TimeoutExpired:  # git may still hold the rebase state: abort it below, then report
         failed, why = True, f"timed out after {GIT_LONG_TIMEOUT_S} s"

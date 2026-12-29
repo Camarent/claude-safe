@@ -4,7 +4,7 @@ import os
 import re
 import sys
 
-from . import driver_probe, gitx, rebase_fix, worktree_refresh
+from . import driver_probe, gitx, rebase_fix, shared_lists, worktree_refresh
 from .configuration import BLOCKED, RETRY_DISCARD_FLAG, WHY_MAX, project, repo_dir, tool_cmd, work_branch
 from .entry import resolve_open_phase
 from .util import append_event, jprint, paths, read_jsonl, stage_root, work_path, write_text
@@ -138,7 +138,9 @@ def cmd_sync_stage(a) -> None:
     try:
         before = gitx.out(repo, "rev-parse", "HEAD")
         r = gitx.run(repo, "merge", "--no-edit", main_br)
-        if r.returncode:
+        if r.returncode and shared_lists.resolve(repo):
+            gitx.out(repo, "commit", "--no-edit", "-q")
+        elif r.returncode:
             if gitx.try_out(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD") is None:  # no merge started: git refused it
                 sys.exit(f"orch: sync-stage: merge of {main_br} into {stage_br} refused by git, nothing changed: {(r.stderr or r.stdout).strip()}")
             files = (gitx.try_out(repo, "diff", "--name-only", "--diff-filter=U") or "").split()

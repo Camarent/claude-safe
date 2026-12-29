@@ -608,7 +608,7 @@ E501	agent-pipeline/tools/pipeline/plan_gatemode.py	check_gate_modes	2
 E501	agent-pipeline/tools/pipeline/plan_hook_site.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_hook_site.py	check_hook_site	1
 E501	agent-pipeline/tools/pipeline/plan_hub_chain.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_hub_chain.py	hub_chain_warnings	2
+E501	agent-pipeline/tools/pipeline/plan_hub_chain.py	hub_chain_warnings	1
 E501	agent-pipeline/tools/pipeline/plan_insert.py	<module>	2
 E501	agent-pipeline/tools/pipeline/plan_kinds.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_kinds.py	check_kinds	1
@@ -630,7 +630,6 @@ E501	agent-pipeline/tools/pipeline/plan_outputs.py	check_abs_main_paths	1
 E501	agent-pipeline/tools/pipeline/plan_outputs.py	check_output_paths	3
 E501	agent-pipeline/tools/pipeline/plan_outputs.py	check_worktree_paths	2
 E501	agent-pipeline/tools/pipeline/plan_parallel.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_parallel.py	_droppable_edges	1
 E501	agent-pipeline/tools/pipeline/plan_parallel.py	parallel_candidates	2
 E501	agent-pipeline/tools/pipeline/plan_phases.py	_place	1
 E501	agent-pipeline/tools/pipeline/plan_phases.py	insert_before	1
