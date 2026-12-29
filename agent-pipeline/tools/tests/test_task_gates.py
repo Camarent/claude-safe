@@ -417,6 +417,34 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.assertTrue(all(isinstance(r["seconds"], (int, float)) for r in recs))
         self.assertEqual([bool(r.get("base_red")) for r in recs], [False, True])
 
+    def _reuse_metrics(self, cfg, reused):
+        self.rc = 0  # every fresh gate command is green in the job worktree
+        Path(self.d, "pipeline.json").write_text(
+            json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}], **cfg}), encoding="utf-8"
+        )
+        os.makedirs(f"{self.d}/.work/s")
+        with (
+            mock.patch.object(taskgates.testrun, "workdir", return_value="/job"),
+            mock.patch.object(taskgates, "content_sha", return_value="eeee"),
+            mock.patch.object(taskgates, "no_change", return_value=False),
+            mock.patch.object(taskgates, "_base_problem", return_value=""),
+            mock.patch.object(taskgates.gate_record, "passed_gates", return_value=reused),  # the green-record lookup is the boundary
+        ):
+            v, text = taskgates.run("s", "task-1", self.d, runner=self.runner)
+        recs = [json.loads(x) for x in open(f"{self.d}/.work/s/metrics.jsonl", encoding="utf-8")]
+        return v, text, sorted((r["gate"], r["skipped"]) for r in recs)
+
+    def test_reused_gate_is_logged_skipped_and_fresh_gate_is_not(self):
+        rec = {"ts": 0, "tree": "t" * 40}
+        v, text, logged = self._reuse_metrics({}, {"mylint": rec})
+        self.assertEqual((v, logged), ("DONE", [("audit", False), ("lint", True)]))
+        self.assertIn("2 of 2 commands passed", text)  # the verdict text of a reused command is unchanged
+
+    def test_gate_reuse_off_logs_every_command_as_run(self):
+        rec = {"ts": 0, "tree": "t" * 40}
+        v, _text, logged = self._reuse_metrics({"gate_reuse": False}, {"mylint": rec})
+        self.assertEqual((v, logged), ("DONE", [("audit", False), ("lint", False)]))
+
     def test_a_metrics_write_failure_does_not_stop_the_gates(self):
         os.makedirs(f"{self.d}/.work/s")
         os.makedirs(f"{self.d}/.work/s/metrics.jsonl")  # a directory: the append fails
