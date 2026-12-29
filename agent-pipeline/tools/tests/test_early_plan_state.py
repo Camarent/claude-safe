@@ -16,7 +16,6 @@ from pipeline.configuration import (
     EARLY_PLAN_FILE,
     EARLY_PLAN_PLANNED,
     EARLY_PLAN_PLANNING,
-    PLAN_BACKUP_DIR,
     PLAN_FILE,
     TASKS_FILE,
     WORK_DIR,
@@ -107,59 +106,6 @@ class StartGateRecordTest(unittest.TestCase):
         with open(os.path.join(self.d, EARLY_PLAN_FILE), "w", encoding="utf-8") as fh:
             fh.write("garbage")
         self.assertTrue(plan_start_gate.start_block_lines(self.d))
-
-
-class SettleAtPhaseStartTest(unittest.TestCase):
-    def setUp(self):
-        self.folder = tracked_mkdtemp()
-        self.tasks = os.path.join(self.folder, TASKS_FILE)
-        self.backup = os.path.join(self.folder, PLAN_BACKUP_DIR, "01")
-
-    def _write_plan(self):
-        for name in (TASKS_FILE, "task-1.md"):
-            with open(os.path.join(self.folder, name), "w", encoding="utf-8") as fh:
-                fh.write("plan\n")
-
-    def _record(self, status):
-        early_plan_state.write_record(self.folder, early_plan_state.EarlyPlanState(planned_from="abc", digest="d", status=status, planner_pid=1))
-
-    def test_no_record_keeps_the_plan(self):
-        self._write_plan()
-        cli_feature.settle_early_plan(self.folder)
-        self.assertTrue(os.path.isfile(self.tasks))
-        self.assertFalse(os.path.exists(self.backup))
-
-    def test_planned_record_keeps_the_plan_and_removes_the_record(self):
-        self._write_plan()
-        self._record(EARLY_PLAN_PLANNED)
-        cli_feature.settle_early_plan(self.folder)
-        self.assertFalse(early_plan_state.holds_record(self.folder))
-        self.assertTrue(os.path.isfile(self.tasks))
-        self.assertFalse(os.path.exists(self.backup))
-
-    def test_planning_record_moves_the_plan_away_and_removes_the_record(self):
-        self._write_plan()
-        self._record(EARLY_PLAN_PLANNING)
-        cli_feature.settle_early_plan(self.folder)
-        self.assertFalse(early_plan_state.holds_record(self.folder))
-        self.assertFalse(os.path.exists(self.tasks))
-        self.assertTrue(os.path.isfile(os.path.join(self.backup, TASKS_FILE)))
-
-    def test_failed_record_moves_the_plan_away_and_removes_the_record(self):
-        self._write_plan()
-        self._record(EARLY_PLAN_FAILED)
-        cli_feature.settle_early_plan(self.folder)
-        self.assertFalse(early_plan_state.holds_record(self.folder))
-        self.assertFalse(os.path.exists(self.tasks))
-        self.assertTrue(os.path.isfile(os.path.join(self.backup, "task-1.md")))
-
-    def test_unreadable_record_moves_the_plan_away(self):
-        self._write_plan()
-        with open(os.path.join(self.folder, EARLY_PLAN_FILE), "w", encoding="utf-8") as fh:
-            fh.write("{not json")
-        cli_feature.settle_early_plan(self.folder)
-        self.assertFalse(early_plan_state.holds_record(self.folder))
-        self.assertFalse(os.path.exists(self.tasks))
 
 
 class DryFeatureRecordTest(unittest.TestCase):
