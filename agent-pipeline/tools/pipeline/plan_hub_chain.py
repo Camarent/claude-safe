@@ -2,8 +2,9 @@
 
 from graphlib import CycleError, TopologicalSorter
 
-from .plan_files import is_shared_list, task_paths
+from .plan_files import task_paths
 from .plan_parallel import codeless_edges
+from .shared_lists import is_shared_list
 
 HUB_CHAIN_PREFIX = "hub-chain: "
 MIN_CHAIN = 3  # tasks linked in one chain before it is reported

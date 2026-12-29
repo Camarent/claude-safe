@@ -48,7 +48,7 @@ def _check_overlap(a, phases, paths, deps, before):
         "depends": deps + ([before["dir"]] if before else []),
     }  # the new phase, so ordering sees its depends chain (and `before` waits for it)
     for p in phases:
-        ov = pf.overlap(paths, p["paths"])
+        ov = pf.phase_overlap(paths, p["paths"])
         if ov and not pf.phases_ordered([*phases, probe], a.name, p["dir"]):
             raise pf.PlanError(f"paths overlap with phase {p['dir']}: {ov[0]} / {ov[1]}")
 

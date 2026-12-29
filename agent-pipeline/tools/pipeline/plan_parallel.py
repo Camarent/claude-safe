@@ -3,8 +3,9 @@
 import os
 import re
 
-from .configuration import PARALLEL_HINT_GAP_DEFAULT, PARALLEL_HINT_GAP_KEY, project
-from .plan_files import is_shared_list, task_path_modes, wave_conflict
+from .configuration import PARALLEL_HINT_GAP_DEFAULT, PARALLEL_HINT_GAP_KEY, QRUN_PATTERN, project
+from .plan_files import task_path_modes, wave_conflict
+from .shared_lists import is_shared_list
 from .stagedir import workspace_of
 from .util import read_text
 
@@ -12,8 +13,10 @@ PARALLEL_WARN_PREFIX = "parallel: "  # a warning line: never fails a check (erro
 
 
 def _names(text, path) -> bool:
-    """True when TEXT names the repo-relative PATH; the tail of a longer path (the absolute test wrapper of a Test line) is not a name."""
-    return re.search(rf"(?<![\w./-]){re.escape(path)}", text) is not None
+    """True when TEXT names the repo-relative PATH, bare, as `./PATH` or under an absolute folder (a worktree). The tail of another relative path
+    is not a name, nor is the test wrapper a command runs through (QRUN_PATTERN)."""
+    text = re.sub(rf"{QRUN_PATTERN}\s+--(?=\s)", "", text)
+    return re.search(rf"(?<![\w./-])(?:\./|/(?:[\w.-]+/)*)?{re.escape(path)}(?![\w-])", text) is not None
 
 
 def codeless_edges(d, ents) -> list[tuple[str, str]]:

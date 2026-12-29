@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_lint
 from pipeline.configuration import WORK_DIR
 from pipeline.plan_check_publish import listings, overlap_problems, shared_warnings
+from pipeline.plan_files import phase_overlap
 from pipeline.plan_hub_chain import HUB_CHAIN_PREFIX, hub_chain_warnings
 
 HUB = "pkg/__init__.py"
@@ -88,11 +89,40 @@ class CodelessChainTest(StageCase):
     def test_absolute_wrapper_path_in_a_test_line_is_no_name(self):
         ents = self.chain()
         with open(os.path.join(self.d, "task-3.md"), "a", encoding="utf-8") as f:
-            f.write("Test: python3 /synthetic/repo/pkg/m2.py -- pytest\n")
-        self.assertEqual(len(hub_chain_warnings(self.d, ents)), 1)
+            f.write("Test: python3 -I /synthetic/repo/pkg/qrun.py -- pytest\n")
+        self.assertEqual(len(hub_chain_warnings(self.d, self.chain_without_wrapper(ents))), 1)
+
+    def chain_without_wrapper(self, ents):
+        with open(os.path.join(self.d, "task-2.md"), "a", encoding="utf-8") as f:
+            f.write("Also: pkg/qrun.py\n")
+        return ents
+
+    def test_dot_slash_and_absolute_worktree_paths_are_names(self):
+        for name in ("./pkg/m2.py", "/synthetic/.wt/s/task-3/pkg/m2.py"):
+            with self.subTest(name=name):
+                ents = self.chain()
+                with open(os.path.join(self.d, "task-3.md"), "a", encoding="utf-8") as f:
+                    f.write(f"Done: calls {name}\n")
+                self.assertEqual(hub_chain_warnings(self.d, ents), [])
 
     def test_shared_list_file_is_no_path_conflict(self):
         ents = [self.task(n, f"pkg/m{n}.py, {BASELINE}") for n in range(1, 4)]
         self.assertEqual(overlap_problems(self.d, ents), [])
         self.assertEqual(shared_warnings(self.d, ents), [])
         self.assertEqual(plan_lint.shared_file_errors(listings(self.d, ents)), [])
+
+    def test_a_rewrite_of_the_lists_is_a_conflict(self):
+        for extra in (f"Predicted paths: {BASELINE} (mass)\n", f"Predicted paths: {BASELINE}\nTest: scripts/dev.sh ruffwrite\n"):
+            with self.subTest(extra=extra):
+                ents = [self.task(1, f"pkg/m1.py, {BASELINE}"), {"id": "task-2", "wave": 2, "depends": []}]
+                with open(os.path.join(self.d, "task-2.md"), "w", encoding="utf-8") as f:
+                    f.write(f"# T2\n{extra}")
+                self.assertEqual(len(overlap_problems(self.d, ents)), 1)
+
+    def test_a_forbidden_rewrite_is_no_conflict(self):
+        ents = [self.task(n, f"pkg/m{n}.py, {BASELINE}\nDone: edit by hand, never run ruffwrite or a --write mode.") for n in (1, 2)]
+        self.assertEqual(overlap_problems(self.d, ents), [])
+
+    def test_phases_sharing_only_list_files_need_no_order(self):
+        self.assertIsNone(phase_overlap(["pkg/a.py", BASELINE], ["pkg/b.py", BASELINE]))
+        self.assertIsNotNone(phase_overlap([f"{BASELINE} (mass)"], [BASELINE]))

@@ -7,7 +7,6 @@ from typing import Any
 
 from .configuration import (
     ORCH_LOG,
-    SHARED_LIST_DIRS,
     STARTED_EVENTS,
     TASKS_FILE,
     WORK_DIR,
@@ -139,6 +138,7 @@ from .plan_task_fields import (
 from .plan_task_fields import (
     with_qrun as with_qrun,
 )
+from .shared_lists import is_shared_list, ordered_modes
 from .stagedir import resolve_stage
 from .tasks import ROW_TYPE
 from .util import read_jsonl, read_text, work_path, write_text
@@ -390,17 +390,17 @@ def is_line_based(path) -> bool:
     return path.lower().endswith(LINE_EXTS)
 
 
-def is_shared_list(path) -> bool:
-    """True for a shared list file or folder (SHARED_LIST_DIRS): tasks only delete their own lines from it."""
-    return any(folder in path.rstrip("/").split("/") for folder in SHARED_LIST_DIRS)
+def phase_overlap(p1, p2) -> tuple[str, str] | None:
+    """`overlap` of two phase path lists, shared list files excepted unless marked `(mass)`."""
+    return wave_conflict(*([split_mark(p) for p in paths] for paths in (p1, p2)))
 
 
 def wave_conflict(m1, m2) -> tuple[str, str] | None:
     """-> first (a, b) overlapping path pair of two path_modes lists that may NOT run side by side, else None. Allowed: the same line-based file with
-    `(rows)` on both sides, and shared list files (is_shared_list)."""
+    `(rows)` on both sides, and shared list files (is_shared_list) that neither side rewrites (`(mass)`)."""
     for a, ma in m1:
         for b, mb in m2:
-            if is_shared_list(a) and is_shared_list(b):
+            if is_shared_list(a) and is_shared_list(b) and "mass" not in (ma, mb):
                 continue
             if overlap([a], [b]) and not (a.rstrip("/") == b.rstrip("/") and is_line_based(a) and ma == mb == "rows"):
                 return a, b
@@ -454,7 +454,8 @@ def task_paths(d, tid) -> list[str]:
 
 
 def task_path_modes(d, tid) -> list[tuple[str, str]]:
-    return path_modes(read_text(os.path.join(d, f"{tid}.md")))
+    text = read_text(os.path.join(d, f"{tid}.md"))
+    return ordered_modes(text, path_modes(text))
 
 
 def set_mode_line(txt, path, line) -> str:
