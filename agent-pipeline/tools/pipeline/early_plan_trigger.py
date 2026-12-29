@@ -17,6 +17,7 @@ from .configuration import (
     ARCHITECT,
     EARLY_PLAN_ENTRY,
     EARLY_PLAN_FAILED,
+    EARLY_PLAN_LOG,
     EARLY_PLAN_PLANNING,
     EARLY_PLAN_SETTING,
     EARLY_PLAN_SUBCOMMAND,
@@ -29,7 +30,9 @@ from .ctx import Ctx
 from .run import Run
 from .util import TOOLS, swallowed
 
-Spawner = Callable[[list[str]], int]  # starts one child from its argv, returns its pid at once; raises OSError when the start fails
+Spawner = Callable[
+    [list[str], str], int
+]  # starts one child from its argv with its output in the log path, returns its pid at once; raises OSError when the start fails
 EARLY_START = {"agent": ARCHITECT, "model": MODEL_SONNET}  # the one architect session an early plan costs: the admission gate counts it
 
 
@@ -38,10 +41,12 @@ def hook(spawn: Spawner) -> Callable[[Run, Ctx], None]:
     return partial(on_closing, spawn=spawn)
 
 
-def spawn_planner(argv: list[str]) -> int:
+def spawn_planner(argv: list[str], log: str) -> int:
     """Start one early planner child in its own session (its pid is its process group); -> the pid. Nothing waits for it.
-    An OSError from the start goes to on_closing."""
-    return subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True).pid
+    Its stdout and stderr append to the file LOG, never the driver's pipe, so a driver exit cannot break the child's writes.
+    An OSError from the start (or from opening LOG) goes to on_closing."""
+    with open(log, "a", encoding="utf-8") as out:
+        return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True).pid
 
 
 def _current_and_next(a: Run, phases: list[dict]) -> tuple[dict, dict] | None:
@@ -99,7 +104,7 @@ def _start(a: Run, spawn: Spawner, folder: str, nxt: dict, commit: str) -> None:
     os.makedirs(folder, exist_ok=True)
     _write(folder, commit, nxt, EARLY_PLAN_PLANNING, 0)
     try:
-        pid = spawn(_argv(a, nxt, commit))
+        pid = spawn(_argv(a, nxt, commit), os.path.join(folder, EARLY_PLAN_LOG))
     except OSError as ex:
         swallowed("early_plan_trigger.spawn", ex)
         _write(folder, commit, nxt, EARLY_PLAN_FAILED, 0)

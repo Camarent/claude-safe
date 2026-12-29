@@ -29,6 +29,7 @@ from pipeline import (
 )
 from pipeline.configuration import (
     EARLY_PLAN_FAILED,
+    EARLY_PLAN_LOG,
     EARLY_PLAN_PLANNED,
     EARLY_PLAN_PLANNING,
     EARLY_PLAN_SETTING,
@@ -427,6 +428,7 @@ class EarlyPlanTrigger(unittest.TestCase):
         reader.start()
         self.addCleanup(reader.stop)
         self.spawned: list[list[str]] = []
+        self.logs: list[str] = []
         self.folder = os.path.join(self.ws, WORK_DIR, FEATURE_NAME, "phases", NEXT_DIR)
 
     def enable(self) -> None:
@@ -439,8 +441,9 @@ class EarlyPlanTrigger(unittest.TestCase):
         a = Run(dir=self.ws, stage=STAGE, feature=FEATURE_NAME, max_dispatches=dispatches, max_sessions=100, max_budget_usd=budget)
         c = cast("Ctx", types.SimpleNamespace(disp=disp, sessions=0, cost=cost, limit=0))  # test double: on_closing reads only disp/sessions/cost/limit
 
-        def fake_spawn(argv: list[str]) -> int:
+        def fake_spawn(argv: list[str], log: str) -> int:
             self.spawned.append(argv)
+            self.logs.append(log)
             return CHILD_PID
 
         early_plan_trigger.on_closing(a, c, spawn=spawn or fake_spawn)
@@ -454,6 +457,7 @@ class EarlyPlanTrigger(unittest.TestCase):
         self.assertEqual(argv[argv.index("--phase") + 1], NEXT_DIR)
         self.assertEqual(argv[argv.index("--commit") + 1], self.head)
         self.assertIn(early_plan_trigger.EARLY_PLAN_SUBCOMMAND, argv)
+        self.assertEqual(self.logs, [os.path.join(self.folder, EARLY_PLAN_LOG)])
         record = early_plan_state.read_record(self.folder)
         assert record is not None  # mypy narrowing: read_record -> None only when no record was written
         self.assertEqual((record.status, record.planned_from, record.planner_pid), (EARLY_PLAN_PLANNING, self.head, CHILD_PID))
@@ -516,7 +520,7 @@ class EarlyPlanTrigger(unittest.TestCase):
     def test_a_spawn_error_records_failed_and_the_run_goes_on(self):
         self.enable()
 
-        def failing_spawn(argv: list[str]) -> int:
+        def failing_spawn(argv: list[str], log: str) -> int:
             raise OSError("no such interpreter")
 
         with mock.patch.object(early_plan_trigger, "swallowed") as logged:
@@ -529,11 +533,23 @@ class EarlyPlanTrigger(unittest.TestCase):
 
 
 class SpawnPlanner(unittest.TestCase):
+    def setUp(self):
+        root = tempfile.mkdtemp(prefix="synthetic-spawn-")
+        self.addCleanup(shutil.rmtree, root, True)
+        self.log = os.path.join(root, EARLY_PLAN_LOG)
+
     def test_returns_the_pid_of_the_started_child(self):
         with mock.patch.object(early_plan_trigger.subprocess, "Popen", return_value=types.SimpleNamespace(pid=CHILD_PID)) as popen:
-            self.assertEqual(early_plan_trigger.spawn_planner(["x"]), CHILD_PID)
+            self.assertEqual(early_plan_trigger.spawn_planner(["x"], self.log), CHILD_PID)
         self.assertEqual(popen.call_args.args, (["x"],))
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
+
+    def test_child_output_goes_to_the_log_file_not_the_inherited_fds(self):
+        with mock.patch.object(early_plan_trigger.subprocess, "Popen", return_value=types.SimpleNamespace(pid=CHILD_PID)) as popen:
+            early_plan_trigger.spawn_planner(["x"], self.log)
+        stdout, stderr = popen.call_args.kwargs["stdout"], popen.call_args.kwargs["stderr"]
+        self.assertEqual((stdout.name, stderr.name), (self.log, self.log))
+        self.assertTrue(os.path.isfile(self.log))
 
 
 class EarlyPlanSetting(unittest.TestCase):

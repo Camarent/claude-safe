@@ -2,6 +2,7 @@
 its status words, and the Plan.md row fields its digest covers (early_plan_state)."""
 
 EARLY_PLAN_FILE = "early-plan.json"  # the early plan state record, inside the stage folder it plans beside
+EARLY_PLAN_LOG = "early-plan.log"  # the output log of one early planner child, in the phase folder it plans (appended, never the driver's pipe)
 EARLY_PLAN_PLANNING = "planning"  # status: the early planner is still writing the next phase
 EARLY_PLAN_PLANNED = "planned"  # status: the early plan finished and waits for its acceptance check
 EARLY_PLAN_FAILED = "failed"  # status: the early plan failed, or its record cannot be read
