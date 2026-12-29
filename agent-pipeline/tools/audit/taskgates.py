@@ -19,7 +19,7 @@ import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
-from pipeline import gate_artifacts, gate_slots, gitx, worktree_base, worktree_marks
+from pipeline import gate_artifacts, gate_record, gate_slots, gitx, worktree_base, worktree_marks
 from pipeline.configuration import (
     BASE_FLAKE_PREFIX,
     BASE_TIERS_LOCK_DIR,
@@ -39,6 +39,7 @@ from pipeline.configuration import (
     GATE_HEAVY_SLOTS_KEY,
     GATE_KIND_FULL,
     GATE_KIND_TASK,
+    GATE_REUSE_KEY,
     GATE_SKIP_PATHS,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
@@ -320,7 +321,11 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     n, heavy_n = testrun.slots_of(_brief_text(d, stage, task), cfg)
     # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
     with gate_slots.held(n if heavy_n is not None else 0, heavy_n=heavy_n):
-        res, cleared, why, flaky, collisions = _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id or str(os.getpid()))
+        reused = gate_record.passed_gates(cwd, cmds, test_env(cfg, d)) if cfg.get(GATE_REUSE_KEY, True) else {}
+        fresh = [c for c in cmds if c not in reused]
+        res, cleared, why, flaky, collisions = _run_gates(cfg, fresh, cwd, root, env, runner, stage, run_id or str(os.getpid()))
+        ran = iter(res)
+        res = [(c, 0, 0.0, gate_record.skip_note(cwd, reused[c])) if c in reused else next(ran) for c in cmds]
     tiers = [] if _base_problem(cfg, root, stage, git or gitx.try_out) else base_tier_lines(cfg, d, stage, root, cmds, env, runner)
     names = final_check.gate_names(cfg)
     slow = final_check.log_gate_cmds(

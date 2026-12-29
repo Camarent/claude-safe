@@ -63,6 +63,7 @@ from .configuration import (
     DONE,
     ESCALATE,
     EV_DISPATCH,
+    EV_REPORT,
     EV_RETRY,
     EV_SESSION_END,
     FAIL,
@@ -74,6 +75,7 @@ from .configuration import (
     RETRY_DISCARD_FLAG,
     RETRY_FROM_FLAG,
     REVIEWER,
+    SCRIPT_REPEAT_MAX,
     SESSION_END_UNKNOWN,
     SKIP_REMINDER,
     WORK_DIR,
@@ -151,7 +153,26 @@ def _record_dispatch(a, log, evs, d):
         )
 
 
+def _repeating_script(evs, d) -> bool:
+    """True when the script step `d` already ran SCRIPT_REPEAT_MAX times with the same `why` since the task's last agent report:
+    its result is not being read, and running it again would loop."""
+    if d["agent"] != "script":
+        return False
+    why, runs = d.get("why") or why_from(evs, d), 0
+    for e in reversed(evs):
+        if e.get("task") != d["task"]:
+            continue
+        if e["ev"] == EV_REPORT and e.get("role") != "script":
+            break
+        runs += e["ev"] == EV_DISPATCH and e.get("role") == "script" and e.get("why") == why
+    return runs >= SCRIPT_REPEAT_MAX
+
+
 def _dispatch_action(a, log, evs, act):
+    if stuck := next((d for d in act["dispatches"] if _repeating_script(evs, d)), None):
+        msg = f"{stuck['task']}: the same script step ran {SCRIPT_REPEAT_MAX} times with no new agent report; see orch.jsonl"
+        _log_ask(log, evs, msg)
+        return {"action": "ask_main", "message": msg}
     for d in act["dispatches"]:
         _record_dispatch(a, log, evs, d)
     return {

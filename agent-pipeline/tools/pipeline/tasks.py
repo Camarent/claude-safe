@@ -10,6 +10,8 @@ from .configuration import TASK_ROW_CELLS, TASKS_FILE
 from .plan_phases import is_mid_phase
 from .util import read_text
 
+TASKS_HEADING = re.compile(r"##\s+Tasks\s*$")
+SECTION_HEADING = re.compile(r"##\s+(.*)")
 ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
 
 
@@ -61,18 +63,43 @@ def add_depends(row, line):
         row["depends"] += [t for t in re.findall(r"(?:task|ops)-\d+", dep.group(1)) if t not in row["depends"]]
 
 
+def task_lines(text, sections=("Tasks",), preamble=False) -> list[str]:
+    """-> the lines of TASKS.md TEXT under the `## ` headings named in SECTIONS, or every line when it has no `## Tasks` heading
+    (the old table form). PREAMBLE also keeps the lines before the first heading (an old table kept by a rewrite). A note in
+    another section that starts like a task line is not a task."""
+    lines = text.splitlines()
+    if not any(TASKS_HEADING.match(line) for line in lines):
+        return lines
+    out, inside = [], preamble
+    for line in lines:
+        if heading := SECTION_HEADING.match(line):
+            inside = heading.group(1).strip() in sections
+        elif inside:
+            out.append(line)
+    return out
+
+
+def duplicate_problem(tasks_md) -> str | None:
+    """-> a message when one task id is defined on two lines of TASKS.md, else None."""
+    text = read_text(tasks_md)
+    if not any(TASKS_HEADING.match(line) for line in text.splitlines()):
+        return None
+    ids = [row["id"] for line in task_lines(text) if (row := task_row(line))]
+    twice = sorted({i for i in ids if ids.count(i) > 1})
+    return f"{', '.join(twice)}: defined more than once in {TASKS_FILE}" if twice else None
+
+
 def parse_tasks(tasks_md) -> list[dict[str, Any]]:
     """-> ordered list of {id, owner_sonnet, review_sonnet} from the TASKS.md table (Graph order if a Graph line exists)."""
     if not os.path.exists(tasks_md):
         return []  # brief-only stage: the architect writes TASKS.md later
     rows, cur = {}, None
-    with open(tasks_md, encoding="utf-8") as fh:
-        for line in fh:
-            row = task_row(line)
-            if row:
-                rows[row["id"]] = cur = row
-            if cur:  # on the task's own line or on a line after it, until the next task
-                add_depends(cur, line)
+    for line in task_lines(Path(tasks_md).read_text(encoding="utf-8"), ("Tasks", "Graph"), preamble=True):  # old files keep table rows there
+        row = task_row(line)
+        if row:
+            rows[row["id"]] = cur = row
+        if cur:  # on the task's own line or on a line after it, until the next task
+            add_depends(cur, line)
     for t, row in rows.items():  # the task file next to TASKS.md may also say `Depends:`; its ids join the TASKS.md ones
         tf = os.path.join(os.path.dirname(tasks_md), t + ".md")
         if os.path.exists(tf):

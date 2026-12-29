@@ -46,8 +46,9 @@ def _dispatch_of(full, report) -> dict | None:
 
 def reacts_to(full, disp, report_id) -> bool | None:
     """True when the chain of answers from dispatch `disp` reaches `report_id`; False when the chain ends ('', an unknown id or a
-    repeated id); None when a link of the chain has no usable key."""
-    dispatches = _dispatch_by_id(full)
+    repeated id); None when a link of the chain has no usable key, or is a report recorded with no dispatch (a `retry` record, a
+    blocked rebase), so the chain cannot be followed past it."""
+    dispatches, reports = _dispatch_by_id(full), _report_by_id(full)
     seen: set[str] = set()
     unusable = False
     todo = [disp]
@@ -65,6 +66,8 @@ def reacts_to(full, disp, report_id) -> bool | None:
             seen.add(rid)
             if rid in dispatches:
                 todo.append(dispatches[rid])
+            elif rid in reports:
+                unusable = True
     return None if unusable else False
 
 

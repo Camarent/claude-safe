@@ -16,12 +16,14 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # 
 from pipeline.configuration import (
     DONE,
     FAIL,
+    GATE_REUSE_KEY,
     GATE_TIMEOUT_S,
     JOB_CHECK_CMD_KEY,
     JOB_CHECK_TAIL_LINES,
     VERDICT_PREFIX,
     project,
 )
+from pipeline.gate_record import passed_gates, record, shell_argv, skip_note, tree_hash
 
 
 def run_check(cmd: str, worktree: str) -> tuple[bool, str]:
@@ -55,7 +57,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{VERDICT_PREFIX}{DONE}")
         print("job check: off (job_check_cmd not set)")
         return 0
+    if project(a.dir)[GATE_REUSE_KEY] and (hit := passed_gates(a.worktree, [cmd]).get(cmd)):
+        print(f"{VERDICT_PREFIX}{DONE}")
+        print(f"job check: `{cmd}` not rerun, {skip_note(a.worktree, hit)}")
+        return 0
+    tree = tree_hash(a.worktree)  # before the run: a test may write files
     passed, tail = run_check(cmd, a.worktree)
+    record(a.worktree, shell_argv(cmd), 0 if passed else 1, tree=tree)
     if passed:
         print(f"{VERDICT_PREFIX}{DONE}")
         print(f"job check: `{cmd}` exited 0")

@@ -8,12 +8,12 @@ from pathlib import Path
 from .configuration import EV_REPORT, KIND_FIX_PLAN, PLAN_FILE, STARTED_EVENTS, TASKS_FILE, project
 from .plan_limit_rule import in_phase_dir, limit_rule_text
 from .steps_fields import dispatch_kinds, step_kind
-from .tasks import depends_problem
+from .tasks import depends_problem, duplicate_problem
 
 
 def task_list_problem(a, tm, tasks, evs):
     """-> ask_main dict when TASKS.md is unreadable, over the max_tasks limit or has bad `Depends:` lines, else None."""
-    if msg := depends_problem(tasks):
+    if msg := duplicate_problem(tm) or depends_problem(tasks):
         return {"action": "ask_main", "message": f"{TASKS_FILE}: {msg}"}
     if not tasks and os.path.exists(tm) and re.search(r"task-\d+", Path(tm).read_text(encoding="utf-8")):
         return {"action": "ask_main", "message": f"{TASKS_FILE} names tasks but none parsed (bad format?)"}

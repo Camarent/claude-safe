@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 
 from .configuration import GATE_KIND_FLAKE
 from .gitx import try_run
+from .util import strip_qrun_prefix
 
 RECORD_FILE = "gate-runs.jsonl"
 QRUN_NAMES = ("cs-qrun", "qrun.py")  # launcher names stripped from the front of argv: the same gate run either way
@@ -126,6 +127,19 @@ def records(cwd) -> list[dict]:
     """Every record of the gate-run log of the repo at cwd, oldest first; [] when there is no log or no repo."""
     path = _log_path(cwd)
     return _entries(path) if path else []
+
+
+def shell_argv(cmd) -> list[str]:
+    """The argv under which a project gate command (a shell string) is recorded: `sh -c <cmd without its qrun prefix>`."""
+    return ["sh", "-c", strip_qrun_prefix(cmd)]
+
+
+def passed_gates(cwd, cmds, env=None) -> dict[str, dict]:
+    """The gate commands of CMDS (shell strings) with a green record on the current tree of CWD under test_env ENV -> {cmd: record}."""
+    tree = tree_hash(cwd)
+    if tree is None:
+        return {}
+    return {c: rec for c in cmds if (rec := find_passed(cwd, shell_argv(c), tree=tree, env=env))}
 
 
 def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:
