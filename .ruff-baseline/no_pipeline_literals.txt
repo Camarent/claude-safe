@@ -7,5 +7,3 @@ no_pipeline_literals	agent-pipeline/tools/pipeline/plan_phases.py	ensure_finish	
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_phases.py	next_phase_no	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_rules_gates.py	check_docs_target	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/pr_base.py	landed	1
-no_pipeline_literals	agent-pipeline/tools/pipeline/tasks.py	depends_problem	1
-no_pipeline_literals	agent-pipeline/tools/pipeline/triggers.py	_stuck_signals	1

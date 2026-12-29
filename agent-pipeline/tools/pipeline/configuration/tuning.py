@@ -8,6 +8,8 @@ GATE_SKIP_PATHS = DOC_PATHS  # changed-file globs that never trigger a task gate
 LEAD_SLICE_CHARS = 6000  # chars of code slices a brief carries under the code leads (no Pattern file named)
 LEAD_SLICE_CHARS_WITH_PATTERN = 3000  # chars of a brief the lead reads when a pattern file is named
 ESCALATE_DRAFT_CHARS = 4000  # chars of each Sonnet draft file (Plan.md, TASKS.md) the Opus plan rerun is handed
+TRIGGER_REVIEW_ROUNDS = 2  # triggers.py: a task with this many failed review rounds is a retro trigger (review-rounds)
+TRIGGER_STUCK_ASKS = 3  # triggers.py: this many ask_main stops (or any retry or skip by hand) is a retro trigger (stuck)
 HAIKU_REWORK_TRIES = 1  # rework rounds a Haiku dev gets before the task escalates
 RETRY_NOTE_MAX = (
     500  # chars of a retry --note; a longer note is refused before any write (the long value goes in a file under RETRY_NOTE_DIR, named by retry --note-file)
@@ -110,3 +112,5 @@ HOOK_LIMIT_ARG = 4  # vibe hook argv index of the LIMIT of `pre-llm` (vibe_confi
 HOOK_MARK_ARG = 5  # vibe hook argv index of the MARK of `pre-llm`
 CD_CHAIN_MIN_PARTS = 3  # split parts of `cd DIR && rest`: the cd segment, its joiner and the next segment (vibe_confine_rules.rewrite_command)
 GIT_ALIAS_VALUE_WORDS = 2  # words of `git config alias.NAME VALUE` after the subcommand: the name and the value (vibe_git)
+STAGE_REPO_ROOTS_STOP = 2  # stagedir.stage_root: the upward walk stops after this many git repo roots (a nested repo sits inside its workspace)
+TASK_ROW_CELLS = 5  # tasks.task_row: a TASKS.md table row needs at least this many cells (id and the rest of the row)

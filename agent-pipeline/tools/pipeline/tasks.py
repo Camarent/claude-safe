@@ -6,6 +6,7 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any
 
+from .configuration import TASK_ROW_CELLS, TASKS_FILE
 from .plan_phases import is_mid_phase
 from .util import read_text
 
@@ -15,7 +16,7 @@ ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after 
 def task_row(line):
     """-> the task dict of one TASKS.md line (table row or bullet), or None."""
     c = [x.strip() for x in line.strip().strip("|").split("|")]
-    if len(c) >= 5 and re.fullmatch(r"task-\d+", c[0]):
+    if len(c) >= TASK_ROW_CELLS and re.fullmatch(r"task-\d+", c[0]):
         return {
             "id": c[0],
             "owner_sonnet": False,
@@ -98,7 +99,7 @@ def depends_problem(tasks) -> str | None:
             if d == t["id"]:
                 return f"{t['id']} depends on itself"
             if d not in by:
-                return f"{t['id']} depends on {d}, which is not in TASKS.md"
+                return f"{t['id']} depends on {d}, which is not in {TASKS_FILE}"
     try:
         TopologicalSorter({tid: t.get("depends", []) for tid, t in by.items()}).prepare()
     except CycleError as err:
