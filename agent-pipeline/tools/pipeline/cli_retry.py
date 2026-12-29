@@ -69,7 +69,8 @@ def _moved_or_pick(a, picks):
 
 
 def refuse_dirty(a) -> None:
-    """retry, before any write: refuse when a job worktree has uncommitted tracked edits and the step was not given RETRY_DISCARD_FLAG (the refresh would reset them). Untracked files do not count."""
+    """retry, before any write: refuse when a job worktree has uncommitted tracked edits and the step was not given RETRY_DISCARD_FLAG (the refresh would reset them). Untracked files do not count. A rebase left in progress is aborted first: its conflicts are no edits of the dev."""
+    worktree_refresh.abort_leftovers(a.dir, a.stage, a.step)
     edits = worktree_refresh.dirty_tracked(a.dir, a.stage, a.step)
     if edits and not getattr(a, "discard", False):
         sys.exit(
