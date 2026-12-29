@@ -27,12 +27,22 @@ from pipeline import (
     plan_run_lock,
     plan_testrun,
 )
-from pipeline.configuration import EARLY_PLAN_FAILED, EARLY_PLAN_PLANNED, EARLY_PLAN_PLANNING, ENV_NO_CONTEXT, WORK_DIR, project, work_branch
+from pipeline.configuration import (
+    EARLY_PLAN_FAILED,
+    EARLY_PLAN_PLANNED,
+    EARLY_PLAN_PLANNING,
+    EARLY_PLAN_SETTING,
+    ENV_NO_CONTEXT,
+    WORK_DIR,
+    project,
+    work_branch,
+)
 from pipeline.ctx import Ctx
 from pipeline.run import Run
 from pipeline.util import read_jsonl
 
 TASK_1 = "task-1"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 FIRST_FILE = "f.txt"
 LATER_FILE = "g.txt"
 
@@ -515,6 +525,25 @@ class EarlyPlanTrigger(unittest.TestCase):
         self.assertEqual(record.status, EARLY_PLAN_FAILED)
         self.assertEqual(logged.call_count, 1)
         self.assertEqual(logged.call_args.args[0], "early_plan_trigger.spawn")
+
+
+class EarlyPlanSetting(unittest.TestCase):
+    """The early_plan project setting: this repo turns it on, its default stays off."""
+
+    def test_this_repo_turns_early_planning_on(self):
+        self.assertIs(project(REPO_ROOT).get(EARLY_PLAN_SETTING), True)
+
+    def test_default_stays_off_for_a_workspace_without_pipeline_json(self):
+        root = tempfile.mkdtemp(prefix="synthetic-setting-")
+        self.addCleanup(shutil.rmtree, root, True)
+        home = tempfile.mkdtemp(prefix="synthetic-home-")
+        self.addCleanup(shutil.rmtree, home, True)
+        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        ws = os.path.join(root, "ws")
+        make_repo(ws)
+        self.assertIs(project(ws).get(EARLY_PLAN_SETTING), False)
 
 
 if __name__ == "__main__":

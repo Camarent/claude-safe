@@ -1,6 +1,7 @@
 {
   "audit_file": "AUDIT.md",
   "branch_release": "master",
+  "early_plan": true,
   "affected_test_cmd": "scripts/dev.sh test {files}",
   "source_guard_tests": [
     "agent-pipeline/tools/tests/test_subprocess_env_home.py",
