@@ -2486,6 +2486,7 @@
    "done-state.json",
    "driver.log",
    "early-plan.json",
+   "early-plan.log",
    "entries.md",
    "feature.lock",
    "history.jsonl",
