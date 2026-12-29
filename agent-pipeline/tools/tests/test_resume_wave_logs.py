@@ -97,7 +97,7 @@ class ResumeOldLogsTest(PhaseHarness, unittest.TestCase):
             self.assertEqual(r["action"], "dispatch", r)
             for d in r["dispatches"]:
                 self.answer(d, VERDICTS.get(d["agent"], "DONE"))
-        self.fail(f"no done after {MAX_CALLS} next calls")
+        raise AssertionError(f"no done after {MAX_CALLS} next calls")
 
     def resume(self, log, finished):
         """Write the old log, drive it to done, and assert no step in FINISHED was dispatched again."""

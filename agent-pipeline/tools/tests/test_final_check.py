@@ -309,7 +309,7 @@ class FinalFixRoute(OrchHarness):
             if pred(d):
                 return d
             self.answer(d, "VERDICT: " + (verdicts or {}).get(d["agent"], "PASS" if d["agent"] in ("reviewer", "tester", "web-tester") else "DONE"))
-        self.fail("step not reached")
+        raise AssertionError("step not reached")
 
     def triage(self):
         """The final-test triage step after a red suite: red on the stage head only, so the fix round follows."""
