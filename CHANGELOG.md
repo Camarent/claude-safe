@@ -17,6 +17,16 @@ All notable changes to this project are listed here. The format follows
 
 ### Follow-up filed
 
+- planner end notice decision (L83): L311
+- command guard refuses a quoted loop script name (L87): L312
+- stuck reminder ignores a hand-merged branch (L89): L313
+- real queue still writable by shell (L90): L314
+- prune skips watched project folders (L99): L315
+- planning parts not measured, recheck compares paths only (L124): L316
+- turn-cap stops and their message (L125): L317; grep refusal text and the later-batch comparison: L266, L267, L255, L276
+- most slow test files still start programs (L127): L318
+- decision inventory gone (L97, part of L110): L310
+- the full suite passes: 1045 files, 0 failed (run on this branch on 2026-12-29)
 - L97 and L110 are covered only in part, and a backlog follow-up is filed for the rest. The decision inventory is gone, so no task gate for its cites was built (L97) and its test cannot run (L110). The follow-up asks the owner to confirm both parts as obsolete. A test now fails when a path prefix in `pipeline.json` names no tracked file (L97), and the full suite passes, `test_plan.py` included (L110)
 
 ### Measured
