@@ -362,6 +362,7 @@ SEARCH_TOOL_NAMES = (
 RETRO_BIG_READ_CHARS = 30_000  # retro session scan: a whole-file Read (no offset/limit) with a result above this is a big read
 RETRO_GREP_CMD_NAMES = ("grep", "rg", "egrep")  # retro session scan: command words that count as a grep call
 EV_REPORT, EV_DISPATCH, EV_SKIP, EV_SESSION, EV_RETRY = "report", "dispatch", "skip", "session", "retry"  # orch.jsonl / metrics.jsonl event names
+MANUAL_RETRY_KEY = "manual"  # retry event field: written by `orch.py retry`, not by an automatic re-run
 # session row fields (metrics.jsonl, ev "session"): one name each, written by metrics._add_optional
 SESS_ESCALATION_REASON = "escalation_reason"  # why the session escalated
 SESS_TURN_CAP = "turn_cap"  # turn cap the session ran under

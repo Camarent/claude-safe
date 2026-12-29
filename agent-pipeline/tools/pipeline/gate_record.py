@@ -1,18 +1,20 @@
-"""Gate-run record: which command passed on which working tree. `tree_hash` names the tree (tracked + untracked, ignored
-excluded) through a temp index, so the real index is never touched. `record` appends one JSON line per gate run to
+"""Gate-run record: which command passed on which working tree. `tree_hash` names the tracked tree, nested repos included,
+through a temp index, so the real index is never touched; a tree with untracked files has no name. `record` appends one JSON line per gate run to
 <git common dir>/gate-runs.jsonl; `find_passed` looks up a green run of the same command on the same tree.
 Nothing here raises on a git or file error: a failure means "no record" (None)."""
 
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 import time
 import uuid
 from datetime import UTC, datetime
 
-from .configuration import GATE_KIND_FLAKE
+from . import worktree_base
+from .configuration import GATE_KIND_FLAKE, SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_SYNTAX_RE
 from .gitx import try_run
 from .util import strip_qrun_prefix
 
@@ -30,13 +32,50 @@ def _git(cwd, *args, env=None):
 
 
 def tree_hash(cwd) -> str | None:
-    """Tree sha of the working tree at cwd (tracked + untracked, ignored excluded) -> str, or None (not a repo, any git error)."""
+    """Name of the repo state at cwd -> str, or None (not a repo, any git error, or an untracked file that is not ignored:
+    a tracked-only scan passes over it, so its green would not hold once it is committed).
+    The tracked files count, ignored ones included. A repo with nested repos gives a digest over its own tree and each
+    nested state (same rules), so a change the root tree cannot see changes the name."""
+    top = _git(cwd, "rev-parse", "--show-toplevel")
+    if not top:
+        return None
+    nested = sorted(worktree_base.nested_repos(top))
+    parts = [_own_tree(top, nested)]
+    for rel in nested:
+        sub = tree_hash(os.path.join(top, rel))
+        parts.append(sub and f"{rel}:{sub}")
+    if None in parts:
+        return None
+    return hashlib.sha256("\n".join(map(str, parts)).encode("utf-8")).hexdigest() if nested else parts[0]
+
+
+def _paths(top, *args) -> list[str] | None:
+    """`git ls-files -z ARGS` in TOP -> the paths, or None on a git error."""
+    r = try_run(top, "ls-files", "-z", *args)
+    return [p for p in r.stdout.split("\0") if p] if r and r.returncode == 0 else None
+
+
+def _is_link_view(path) -> bool:
+    """True for a symlink wt.py puts into a job worktree: a shared folder (worktree_base.LINK) or a view of another repo."""
+    return os.path.islink(path) and (os.path.basename(path) in worktree_base.LINK or os.path.exists(os.path.join(path, ".git")))
+
+
+def _own_tree(top, nested) -> str | None:
+    """Tree sha of the files of the repo at TOP (NESTED repos aside) -> str, or None (untracked file, git error)."""
+    untracked = _paths(top, "--others", "--exclude-standard")
+    ignored = _paths(top, "--cached", "--ignored", "--exclude-standard")
+    inner = {n + "/" for n in nested}
+    if untracked is None or ignored is None or any(p not in inner and not _is_link_view(os.path.join(top, p)) for p in untracked):
+        return None
     tmp = tempfile.mkdtemp(prefix="gate-tree-")
     try:
         env = {**os.environ, "GIT_INDEX_FILE": os.path.join(tmp, INDEX_NAME)}
-        if _git(cwd, "add", "-A", env=env) is None:
+        if _git(top, "add", "-A", env=env) is None:
             return None
-        return _git(cwd, "write-tree", env=env) or None
+        tracked = [p for p in ignored if os.path.lexists(os.path.join(top, p))]  # `add -A` leaves them out of a new index
+        if tracked and _git(top, "--literal-pathspecs", "add", "-f", "--", *tracked, env=env) is None:
+            return None
+        return _git(top, "write-tree", env=env) or None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -132,6 +171,15 @@ def records(cwd) -> list[dict]:
 def shell_argv(cmd) -> list[str]:
     """The argv under which a project gate command (a shell string) is recorded: `sh -c <cmd without its qrun prefix>`."""
     return ["sh", "-c", strip_qrun_prefix(cmd)]
+
+
+def needs_shell(cmd) -> bool:
+    """True when CMD reads differently with and without a shell (an unquoted operator, glob, expansion or assignment):
+    a run without a shell must not record it, or reuse a record, as `shell_argv`."""
+    bare = re.sub(SHELL_ESCAPE_RE + "|'[^']*'", " ", strip_qrun_prefix(cmd))
+    if "$" in bare or "`" in bare:  # expanded inside double quotes too
+        return True
+    return re.search(SHELL_SYNTAX_RE, re.sub(SHELL_QUOTE_RE, " ", bare)) is not None
 
 
 def passed_gates(cwd, cmds, env=None) -> dict[str, dict]:

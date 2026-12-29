@@ -44,6 +44,7 @@ from pipeline.configuration import (
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
     TASKGATES_SHA_NAME,
+    TEST_ENV_KEY,
     WORK_DIR,
     project,
     repo_dir,
@@ -307,7 +308,7 @@ def _with_artifacts(verdict, out, cwd, d, stage, task, started, cfg):
 def _run_or_reuse(cfg, d, cwd, cmds, gates):
     """-> the `_run_gates` tuple for CMDS. GATES(fresh commands) runs them;
     a command already green on the identical tree is not run again and reads as passed with a note."""
-    reused = gate_record.passed_gates(cwd, cmds, test_env(cfg, d)) if cfg.get(GATE_REUSE_KEY, True) else {}
+    reused = gate_record.passed_gates(cwd, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, True) else {}  # raw setting, as qrun records it
     res, cleared, why, flaky, collisions = gates([c for c in cmds if c not in reused])
     ran = iter(res)
     res = [(c, 0, 0.0, gate_record.skip_note(cwd, reused[c])) if c in reused else next(ran) for c in cmds]

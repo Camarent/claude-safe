@@ -71,6 +71,7 @@ from .configuration import (
     JOB_DIR_MIN_PARTS,
     KIND_AUDIT,
     KIND_FIX_PLAN,
+    MANUAL_RETRY_KEY,
     PASS,
     RETRY_DISCARD_FLAG,
     RETRY_FROM_FLAG,
@@ -82,6 +83,7 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.verdicts import EVENT_MARKS_KEY
+from .entry import name_of_stage
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
 from .graph import decide, while_running
@@ -154,7 +156,8 @@ def _record_dispatch(a, log, evs, d):
 
 
 def _repeating_script(evs, d) -> bool:
-    """True when the script step `d` already ran SCRIPT_REPEAT_MAX times with the same `why` since the task's last agent report:
+    """True when the script step `d` already ran SCRIPT_REPEAT_MAX times with the same `why` since the task's last agent report
+    or manual `retry`:
     its result is not being read, and running it again would loop."""
     if d["agent"] != "script":
         return False
@@ -162,7 +165,7 @@ def _repeating_script(evs, d) -> bool:
     for e in reversed(evs):
         if e.get("task") != d["task"]:
             continue
-        if e["ev"] == EV_REPORT and e.get("role") != "script":
+        if (e["ev"] == EV_REPORT and e.get("role") != "script") or (e["ev"] == EV_RETRY and e.get(MANUAL_RETRY_KEY)):
             break
         runs += e["ev"] == EV_DISPATCH and e.get("role") == "script" and e.get("why") == why
     return runs >= SCRIPT_REPEAT_MAX
@@ -170,7 +173,11 @@ def _repeating_script(evs, d) -> bool:
 
 def _dispatch_action(a, log, evs, act):
     if stuck := next((d for d in act["dispatches"] if _repeating_script(evs, d)), None):
-        msg = f"{stuck['task']}: the same script step ran {SCRIPT_REPEAT_MAX} times with no new agent report; see orch.jsonl"
+        orch, name, step_id = tool_cmd("orch.py"), name_of_stage(a.stage), stuck["task"]
+        msg = (
+            f"{step_id}: the same script step ran {SCRIPT_REPEAT_MAX} times with no new agent report; see orch.jsonl. "
+            f"Fix the cause, then `{orch} retry {name} --step {step_id}`, or drop the step with `{orch} skip {name} --step {step_id}`"
+        )
         _log_ask(log, evs, msg)
         return {"action": "ask_main", "message": msg}
     for d in act["dispatches"]:
@@ -380,6 +387,7 @@ def cmd_reset(a) -> None:
         "ev": a.cmd,
         "task": a.step,
         "note": a.note,
+        **({MANUAL_RETRY_KEY: True} if a.cmd == "retry" else {}),
         **({"from": "review", "role": "reviewer"} if getattr(a, "from_step", "") == "review" else {}),
         **({"timed_out": True} if timed_out else {}),
     }

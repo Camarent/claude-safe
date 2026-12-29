@@ -13,6 +13,7 @@ from .configuration import (
     BLOCKED,
     EV_REPORT,
     FIX_GATE_KEY_STEP_PREFIX,
+    MANUAL_RETRY_KEY,
     MERGE_KEY_STEP_PREFIX,
     NOT_GREEN_SKIP_NOTES,
     RETRY_NOTE_DIR,
@@ -92,7 +93,7 @@ def reset_fix_chain(log, a) -> list[str]:
     if tag:  # a late or partial batch is finished once ANY step of its ladder is DONE, so the merger fix and the re-merge must restart too
         ladder += [f"merge-fix-{key}{tag}", f"{MERGE_KEY_STEP_PREFIX}{key}{tag}-2"]
     for sid in ladder:
-        append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}"})
+        append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}", MANUAL_RETRY_KEY: True})
     return ladder
 
 

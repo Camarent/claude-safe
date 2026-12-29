@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 
 from .configuration import BATCH_KEY_PREFIX, EV_DISPATCH, EV_SKIP, MERGE_BATCH_STEP_PREFIX, MERGE_STEP_PREFIX
-from .tasks import add_depends, parse_tasks, task_row
+from .tasks import add_depends, parse_tasks, row_lines, task_row
 from .util import read_text
 
 TASK_FILE_EXT = ".md"  # the suffix of a task file: <task_dir>/<id>.md
@@ -66,7 +66,7 @@ def _new_form_tasks(tasks_text: str, task_dir: str) -> list[dict]:
     their task files in TASK_DIR; no wave is read or derived."""
     rows: list[dict] = []
     cur = None
-    for line in tasks_text.splitlines():
+    for line in row_lines(tasks_text):
         row = task_row(line)
         if row:
             row.setdefault("depends", [])

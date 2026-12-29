@@ -52,6 +52,7 @@ class PrGatesRepeatTest(unittest.TestCase):
         with open(os.path.join(wf, "ci.yml"), "w", encoding="utf-8") as fh:
             fh.write(CI_YML)
         git(self.repo, "init", "-q")
+        git(self.repo, "add", "-A")  # a tree with untracked files has no record
 
     def record_pass(self, cmd=CHECK, rc=0):
         gate_record.record(self.repo, ["sh", "-c", cmd], rc)

@@ -12,6 +12,7 @@ from .util import read_text
 
 TASKS_HEADING = re.compile(r"##\s+Tasks\s*$")
 SECTION_HEADING = re.compile(r"##\s+(.*)")
+REVIEW_FIELD = re.compile(r"\s[-\u2013\u2014]\s*review\b")  # the field a planned task row carries
 ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
 
 
@@ -79,6 +80,21 @@ def task_lines(text, sections=("Tasks",), preamble=False) -> list[str]:
     return out
 
 
+def row_lines(text) -> list[str]:
+    """-> the lines of TASKS.md TEXT that define tasks: the `## Tasks` and `## Graph` sections and, for old files that keep
+    table rows there, the lines before the first heading."""
+    return task_lines(text, ("Tasks", "Graph"), preamble=True)
+
+
+def stray_problem(tasks_md) -> str | None:
+    """-> a message when a `- task-N ... - review` row of an id no read section defines sits under another heading (it would
+    be dropped without a word), else None."""
+    text = read_text(tasks_md)
+    known = {row["id"] for line in row_lines(text) if (row := task_row(line))}
+    stray = sorted({row["id"] for line in text.splitlines() if REVIEW_FIELD.search(line) and (row := task_row(line)) and row["id"] not in known})
+    return f"{', '.join(stray)}: task row outside the `## Tasks` section of {TASKS_FILE}; move it there" if stray else None
+
+
 def duplicate_problem(tasks_md) -> str | None:
     """-> a message when one task id is defined on two lines of TASKS.md, else None."""
     text = read_text(tasks_md)
@@ -94,7 +110,7 @@ def parse_tasks(tasks_md) -> list[dict[str, Any]]:
     if not os.path.exists(tasks_md):
         return []  # brief-only stage: the architect writes TASKS.md later
     rows, cur = {}, None
-    for line in task_lines(Path(tasks_md).read_text(encoding="utf-8"), ("Tasks", "Graph"), preamble=True):  # old files keep table rows there
+    for line in row_lines(Path(tasks_md).read_text(encoding="utf-8")):
         row = task_row(line)
         if row:
             rows[row["id"]] = cur = row

@@ -26,6 +26,7 @@ CHAIN_SPLIT_RE = (
 BARE_OP_SCAN_RE = (
     SHELL_ESCAPE_RE + "|" + SHELL_QUOTE_RE + r"|&&|\|\||[|;&<>]"
 )  # token scan of a Test: value: an escaped char or quoted text is skipped; `&&` only splits parts, the other operators are bad (plan_testcmd.bare_part)
+SHELL_SYNTAX_RE = r"[|;&<>()*?\[{}~#\n]|^\s*(?:!|\w+=)"  # in unquoted text: a command holding one means something else without a shell
 TEST_COMMENT_PREFIX = (
     "test-comment:"  # error prefix of plan_testcmd.check_test_comment: a Test: line ends with a trailing ` #` comment the gate reads as an argument
 )

@@ -143,7 +143,7 @@ from .plan_toolblock import check_toolblock
 from .plan_toolcmd import check_toolcmd
 from .plan_wave_chain import cycle_problems, orphan_problems
 from .plan_wiring import check_wiring
-from .tasks import duplicate_problem, parse_tasks
+from .tasks import duplicate_problem, parse_tasks, stray_problem
 from .util import read_text
 
 
@@ -264,8 +264,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += check_docs_target(tasks_path(d), workspace(d))
     repo = repo or repo_root(d)
     probs += check_gate_modes(workspace(d), repo)
-    if twice := duplicate_problem(tasks_path(d)):
-        probs.append(twice)
+    probs += [p for check in (duplicate_problem, stray_problem) if (p := check(tasks_path(d)))]
     rows = parse_tasks(tasks_path(d))
     parsed = {t["id"]: t for t in rows}
     ids = {e["id"] for e in ents}

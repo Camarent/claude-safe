@@ -20,10 +20,12 @@ from pipeline.configuration import (
     GATE_TIMEOUT_S,
     JOB_CHECK_CMD_KEY,
     JOB_CHECK_TAIL_LINES,
+    QRUN_PREFIX,
+    TEST_ENV_KEY,
     VERDICT_PREFIX,
     project,
 )
-from pipeline.gate_record import passed_gates, record, shell_argv, skip_note, tree_hash
+from pipeline.gate_record import needs_shell, passed_gates, record, shell_argv, skip_note, tree_hash
 
 
 def run_check(cmd: str, worktree: str) -> tuple[bool, str]:
@@ -52,18 +54,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dir", required=True, help="the workspace whose pipeline.json holds the setting")
     p.add_argument("--worktree", required=True, help="the job worktree the check runs in")
     a = p.parse_args(argv)
-    cmd = project(a.dir)[JOB_CHECK_CMD_KEY]
+    cfg = project(a.dir)
+    cmd = cfg[JOB_CHECK_CMD_KEY]
     if not cmd:
         print(f"{VERDICT_PREFIX}{DONE}")
         print("job check: off (job_check_cmd not set)")
         return 0
-    if project(a.dir)[GATE_REUSE_KEY] and (hit := passed_gates(a.worktree, [cmd]).get(cmd)):
+    shared = not needs_shell(cmd)  # the check runs without a shell, the record says `sh -c`: only where both read alike
+    env = cfg.get(TEST_ENV_KEY) if cmd.lstrip().startswith(QRUN_PREFIX) else None  # only qrun applies test_env
+    if shared and cfg[GATE_REUSE_KEY] and (hit := passed_gates(a.worktree, [cmd], env).get(cmd)):
         print(f"{VERDICT_PREFIX}{DONE}")
         print(f"job check: `{cmd}` not rerun, {skip_note(a.worktree, hit)}")
         return 0
     tree = tree_hash(a.worktree)  # before the run: a test may write files
     passed, tail = run_check(cmd, a.worktree)
-    record(a.worktree, shell_argv(cmd), 0 if passed else 1, tree=tree)
+    if shared:
+        record(a.worktree, shell_argv(cmd), 0 if passed else 1, tree=tree, env=env)
     if passed:
         print(f"{VERDICT_PREFIX}{DONE}")
         print(f"job check: `{cmd}` exited 0")
