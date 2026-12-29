@@ -10,7 +10,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
 from pipeline import gate_record, phases, phases_test, pr_base, pr_checks, steps_finaltest
-from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, GATE_KIND_FLAKE
+from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_BASE_RED_RULE, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, GATE_KIND_FLAKE
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -201,8 +201,11 @@ class TriagePhasesTest(unittest.TestCase):
         git(self.d, "commit", "-q", "--allow-empty", "-m", "one")
         git(self.d, "branch", "-f", self.branch)
 
+    def steps(self, evs):
+        return [s for g in phases_test.test_phases(self.a, self.cfg, {"ui": False}, [{"id": "task-1", "wave": 1}], evs) for s in g]
+
     def ids(self, evs):
-        return [s["id"] for g in phases_test.test_phases(self.a, self.cfg, {"ui": False}, [{"id": "task-1", "wave": 1}], evs) for s in g]
+        return [s["id"] for s in self.steps(evs)]
 
     def evs(self, triage_verdict=None):
         out = [
@@ -224,8 +227,16 @@ class TriagePhasesTest(unittest.TestCase):
     def test_fail_triage_goes_to_fix_plan(self):
         self.assertEqual(self.ids(self.evs(FAIL)), ["final-test", FINALTEST_TRIAGE_STEP, "fix-plan-test", "final-test-2"])
 
-    def test_pre_existing_red_stops_before_fix(self):
-        self.assertEqual(self.ids(self.evs(BLOCKED)), ["final-test", FINALTEST_TRIAGE_STEP])
+    def test_pre_existing_red_goes_to_fix_plan(self):
+        self.assertEqual(self.ids(self.evs(BLOCKED)), ["final-test", FINALTEST_TRIAGE_STEP, "fix-plan-test", "final-test-2"])
+
+    def test_fix_plan_prompt_holds_base_red_rule(self):
+        plan = next(s for s in self.steps(self.evs(BLOCKED)) if s["id"] == "fix-plan-test")
+        self.assertIn(FINAL_BASE_RED_RULE, plan["prompt"])
+
+    def test_final_test_2_accepts_only_done(self):
+        final2 = next(s for s in self.steps(self.evs(BLOCKED)) if s["id"] == "final-test-2")
+        self.assertEqual(final2["ok"], {DONE})
 
 
 class RepoPipelineJsonTest(unittest.TestCase):

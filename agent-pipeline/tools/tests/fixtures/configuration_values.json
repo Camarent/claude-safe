@@ -1252,6 +1252,7 @@
   "facade.FILING_PREFIX": "filing-paths:",
   "facade.FINALTEST_TRIAGE_STEP": "final-test-triage",
   "facade.FINAL_DOCS": "final-docs",
+  "facade.FINAL_BASE_RED_RULE": " Each failure red on the base too gets a fix task in this batch. If it cannot be fixed now, its task marks that test as an expected failure (unittest.expectedFailure, or pytest.mark.xfail) with the backlog id in the reason, never a plain skip (the test wrapper exits 3 on a skip), and files a backlog entry with `cs-backlog add`. Nothing is ignored.",
   "facade.FINAL_FILES_CMD_KEY": "final_files_cmd",
   "facade.FINAL_GATES_KEY": "gates_final",
   "facade.FINAL_TEST_RERUN_STEP": "final-test-rerun",
