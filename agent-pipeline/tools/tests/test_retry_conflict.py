@@ -12,7 +12,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, worktree, worktree_merge
+from pipeline import cli_orch, cli_retry, worktree, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -72,3 +72,51 @@ class RetryConflictTest(unittest.TestCase):
         with open(rep[0]["file"], encoding="utf-8") as f:
             self.assertTrue(f.readline().startswith("VERDICT: BLOCKED"))
         self.assertFalse([e for e in self.log() if e["ev"] == "retry"])
+
+
+CFG = {"branch_work": "stage/{feature}", "branch_release": "master", "repo": ""}
+SHARED = ".ruff-baseline/E501.txt"  # a shared list folder (RUFF_BASELINE_DIR): its conflicts resolve by script
+
+
+class SyncStageCommitFails(unittest.TestCase):
+    """orch sync-stage: a shared-list conflict resolves, then the merge commit is refused by a pre-commit hook: the error surfaces, the stage tip does not move."""
+
+    def setUp(self):
+        ident = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}
+        p = unittest.mock.patch.dict(os.environ, ident)
+        p.start()
+        self.addCleanup(p.stop)
+        self.t = tracked_mkdtemp()
+        os.makedirs(f"{self.t}/.work/s")
+        os.makedirs(f"{self.t}/.ruff-baseline")
+        sh(self.t, "init", "-q", "-b", "master")
+        self.put("a\nb\n", "base")
+        sh(self.t, "checkout", "-q", "-b", "stage/s")
+        self.put("b\n", "stage deletes a")
+        sh(self.t, "checkout", "-q", "master")
+        self.put("a\n", "master deletes b")
+        hook = f"{self.t}/.git/hooks/pre-commit"
+        with open(hook, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho 'pre-commit refused the merge' >&2\nexit 1\n")
+        os.chmod(hook, 0o755)
+
+    def put(self, text, msg):
+        with open(f"{self.t}/{SHARED}", "w", encoding="utf-8") as f:
+            f.write(text)
+        sh(self.t, "add", SHARED)
+        sh(self.t, "commit", "-qm", msg)
+
+    def test_failed_merge_commit_surfaces_and_stage_tip_stays(self):
+        tip = sh(self.t, "rev-parse", "stage/s")
+        a = argparse.Namespace(cmd="sync-stage", stage="s", name="", dir=self.t)
+        with (
+            unittest.mock.patch.object(cli_retry, "project", return_value=CFG),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaises(RuntimeError) as cm,
+        ):
+            cli_retry.cmd_sync_stage(a)
+        self.assertIn("pre-commit refused the merge", str(cm.exception))
+        self.assertEqual(sh(self.t, "rev-parse", "stage/s"), tip)
+        # the refused commit left the merge in progress (MERGE_HEAD set, nothing committed); the next sync-stage refuses it by name
+        merge_head = subprocess.run(["git", "-C", self.t, "rev-parse", "-q", "--verify", "MERGE_HEAD"], check=False, capture_output=True, text=True)
+        self.assertEqual(merge_head.returncode, 0)
