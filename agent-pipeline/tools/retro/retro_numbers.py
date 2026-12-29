@@ -35,6 +35,7 @@ from pipeline.report_marks import retro_block
 from pipeline.util import append_jsonl, now
 
 from retro import lead_cost, ledger
+from retro import retro_vibe_failures as vibe_failures
 from retro.retro_gate_lines import (
     blocked_lines,
     gate_lines,
@@ -375,6 +376,7 @@ def main(argv=None):
             *recall_lines(m),
             *phase_size_lines(m),
             *(shared_lines(os.path.dirname(a.orch)) if a.orch else []),
+            *vibe_failures.section([a.orch] if a.orch else []),
         ]
     )
     if a.verdict:

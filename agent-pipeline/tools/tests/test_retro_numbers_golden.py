@@ -35,6 +35,9 @@ LEAD-COST stage: $0.00, reason: no lead turns
 
 ## Files shared between tasks (script, top 5 by task count, then chain)
 - no file is in two tasks
+
+## Vibe failures (script)
+- vibe failures: none
 """
 
 

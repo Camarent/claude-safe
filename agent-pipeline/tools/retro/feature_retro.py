@@ -27,6 +27,7 @@ from pipeline.configuration import (
 from pipeline.util import read_jsonl, work_path
 
 from retro import agent_cost, block_causes, gate_stats, lead_cost, ledger
+from retro import retro_vibe_failures as vibe_failures
 from retro.retro_shared_files import shared_lines
 
 SIGNAL_RE = re.compile(r"^RETRO ([\w-]+):\s*(.*)$")
@@ -124,6 +125,11 @@ def lsp_health_line(usage_path=None):
     return [f"language server: {len(bad)} nav calls failed or fell back"] if bad else []
 
 
+def phase_orch_logs(feature_dir):
+    """-> the orch.jsonl of every phase of the feature, in phase order."""
+    return [os.path.join(feature_dir, "phases", ph, ORCH_LOG) for ph in phase_dirs(feature_dir)]
+
+
 def fixer_line(feature_dir):
     """-> the fixer summary line (fixer_metrics.summary_line) over the fixer_run rows of every phase's metrics log."""
     rows = []
@@ -201,6 +207,7 @@ def main(argv=None):
         fallback_lines(a.feature_dir, a.dir),
     )
     text += "\n## Fixer runs (script)\n- " + fixer_line(a.feature_dir) + "\n"
+    text += "\n".join(vibe_failures.section(phase_orch_logs(a.feature_dir))) + "\n"
     text += "\n".join(shared_lines(a.feature_dir)) + "\n"
     lead = lead_cost.feature_lines(a.feature_dir, a.lead_log or [os.path.join(HOME, "projects")])
     if lead:
