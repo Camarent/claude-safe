@@ -344,13 +344,18 @@ def merge(a_dir, stage, task) -> dict:
         _save_patch(a_dir, stage, task, rel, r, tip, want)
         sq = gitx.run(r, "merge", "--squash", tip, timeout=GIT_LONG_TIMEOUT_S)
         if sq.returncode and not shared_lists.resolve(r):
-            hunks = _conflict_hunks(r)  # read before the reset: the reset removes the conflict markers
-            worktree_base.git(r, "reset", "--hard", "HEAD", check=False)
-            done = [k for k, v in out.items() if v != "nothing"]  # repos merged before this one: their commits stay
-            kept = f"\nalready merged, kept: {', '.join(done)}" if done else ""
-            raise ConflictError(f"conflict merging {tip} into {want} in {r}: {(sq.stdout + sq.stderr).strip()[-300:]}\n{hunks}{kept}")
+            _abort_squash(r, tip, want, sq, out)
         out[rel or "."] = _commit_squash(r, tip)
     return out
+
+
+def _abort_squash(r, tip, want, sq, out) -> None:
+    """Reset the main checkout after the failed squash SQ of TIP into WANT in repo R and raise ConflictError; OUT names the repos merged before."""
+    hunks = _conflict_hunks(r)  # read before the reset: the reset removes the conflict markers
+    worktree_base.git(r, "reset", "--hard", "HEAD", check=False)
+    done = [k for k, v in out.items() if v != "nothing"]  # repos merged before this one: their commits stay
+    kept = f"\nalready merged, kept: {', '.join(done)}" if done else ""
+    raise ConflictError(f"conflict merging {tip} into {want} in {r}: {(sq.stdout + sq.stderr).strip()[-300:]}\n{hunks}{kept}")
 
 
 def _driver_holder(a_dir, stage) -> int | None:

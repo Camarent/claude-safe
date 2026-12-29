@@ -47,7 +47,7 @@ import os
 import re
 import sys
 
-from . import cli_orch_cmds, cli_orch_logs, cli_orch_retry, cli_orch_verdicts, cli_retry, lead_context, rebase_fix, retry_note, worktree_base
+from . import cli_orch_cmds, cli_orch_logs, cli_orch_retry, cli_orch_verdicts, cli_retry, lead_context, rebase_fix, retry_note, script_repeat, worktree_base
 from .audit_intake import intake_report
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_logs import chain_text, cmd_triggers, why_from
@@ -63,7 +63,6 @@ from .configuration import (
     DONE,
     ESCALATE,
     EV_DISPATCH,
-    EV_REPORT,
     EV_RETRY,
     EV_SESSION_END,
     FAIL,
@@ -76,14 +75,12 @@ from .configuration import (
     RETRY_DISCARD_FLAG,
     RETRY_FROM_FLAG,
     REVIEWER,
-    SCRIPT_REPEAT_MAX,
     SESSION_END_UNKNOWN,
     SKIP_REMINDER,
     WORK_DIR,
     tool_cmd,
 )
 from .configuration.verdicts import EVENT_MARKS_KEY
-from .entry import name_of_stage
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
 from .graph import decide, while_running
@@ -155,29 +152,8 @@ def _record_dispatch(a, log, evs, d):
         )
 
 
-def _repeating_script(evs, d) -> bool:
-    """True when the script step `d` already ran SCRIPT_REPEAT_MAX times with the same `why` since the task's last agent report
-    or manual `retry`:
-    its result is not being read, and running it again would loop."""
-    if d["agent"] != "script":
-        return False
-    why, runs = d.get("why") or why_from(evs, d), 0
-    for e in reversed(evs):
-        if e.get("task") != d["task"]:
-            continue
-        if (e["ev"] == EV_REPORT and e.get("role") != "script") or (e["ev"] == EV_RETRY and e.get(MANUAL_RETRY_KEY)):
-            break
-        runs += e["ev"] == EV_DISPATCH and e.get("role") == "script" and e.get("why") == why
-    return runs >= SCRIPT_REPEAT_MAX
-
-
 def _dispatch_action(a, log, evs, act):
-    if stuck := next((d for d in act["dispatches"] if _repeating_script(evs, d)), None):
-        orch, name, step_id = tool_cmd("orch.py"), name_of_stage(a.stage), stuck["task"]
-        msg = (
-            f"{step_id}: the same script step ran {SCRIPT_REPEAT_MAX} times with no new agent report; see orch.jsonl. "
-            f"Fix the cause, then `{orch} retry {name} --step {step_id}`, or drop the step with `{orch} skip {name} --step {step_id}`"
-        )
+    if msg := script_repeat.problem(a.stage, evs, act["dispatches"], why_from):
         _log_ask(log, evs, msg)
         return {"action": "ask_main", "message": msg}
     for d in act["dispatches"]:

@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audit"))
 
 import taskgates
-from pipeline import backlog_wake, cli_orch, gate_record, graph_legacy, graph_problems, pr_body, worktree_check
+from pipeline import backlog_wake, cli_orch, gate_record, graph_legacy, graph_problems, pr_body, script_repeat, worktree_check
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, MANUAL_RETRY_KEY, SCRIPT_REPEAT_MAX, TASKS_FILE
 from pipeline.tasks import duplicate_problem, parse_tasks, stray_problem
 
@@ -35,13 +35,13 @@ class ManualRetryTest(unittest.TestCase):
 
     def test_manual_retry_resets_the_count(self):
         retry = {"ev": EV_RETRY, "task": "task-1", MANUAL_RETRY_KEY: True}
-        self.assertFalse(cli_orch._repeating_script(self.evs(retry), STEP))
+        self.assertFalse(script_repeat.repeating(self.evs(retry), STEP, None))
 
     def test_automatic_retry_does_not_reset_the_count(self):
-        self.assertTrue(cli_orch._repeating_script(self.evs({"ev": EV_RETRY, "task": "task-1", "auto": True}), STEP))
+        self.assertTrue(script_repeat.repeating(self.evs({"ev": EV_RETRY, "task": "task-1", "auto": True}), STEP, None))
 
     def test_agent_report_still_resets(self):
-        self.assertFalse(cli_orch._repeating_script(self.evs({"ev": EV_REPORT, "task": "task-1", "role": "dev"}), STEP))
+        self.assertFalse(script_repeat.repeating(self.evs({"ev": EV_REPORT, "task": "task-1", "role": "dev"}), STEP, None))
 
     def test_stop_message_names_retry_and_skip(self):
         a = type("A", (), {"stage": "feat"})()

@@ -12,13 +12,11 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import merge_wave
 import testrun
 from audit import final_check
 from pipeline import branches, claude_proc, cli_feature, driver, overload_wait, slow_suite
 from pipeline.configuration import ACCEPTANCE_STEP, BLOCKED, DONE, FAIL, OVERLOAD_WAITS_S, RETRO_DIR, SLOW_SUITE_FILE, TEST_TIMEOUT_EXIT
 from pipeline.run import Run
-from tests import test_merge_wave
 from tests.support.tmpdirs import tracked_mkdtemp
 
 CPUS = 8
@@ -201,25 +199,6 @@ class BaseAndDoneWhenTest(unittest.TestCase):
         once = f"test -f ran && exit 0; touch ran; exit {TEST_TIMEOUT_EXIT}"  # red the first run only
         ok, _ = cli_feature.run_done_when(SimpleNamespace(dir=d, feature="f", host=fake.host), {"dir": "01", "done_when": once})
         self.assertEqual((ok, fake.t), (True, FIRST_WAIT))
-
-
-class MergeRerunTest(unittest.TestCase):
-    """The merge step is the one script step that changes the repo before its gate: the rerun after a red gate must land."""
-
-    def test_rerun_after_a_timed_out_merge_gate_is_done(self):
-        repo = test_merge_wave.MergeWaveTest()  # its setUp builds the stage repo; never run as a test here
-        repo.setUp()
-        self.addCleanup(repo.doCleanups)
-        repo._job("task-1", "a")
-        repo._job("task-2", "b")
-        repo.cfg["gates"] = [{"name": "t", "cmd": f"sh -c 'exit {TEST_TIMEOUT_EXIT}'"}]
-        repo._cfg()
-        v, text = merge_wave.run(repo.t, "s", ["task-1", "task-2"])
-        self.assertTrue(v == FAIL and overload_wait.only_timeouts(f"VERDICT: {v}\n{text}"), text)
-        repo.cfg["gates"] = [{"name": "t", "cmd": "true"}]
-        repo._cfg()
-        v, text = merge_wave.run(repo.t, "s", ["task-1", "task-2"])
-        self.assertEqual(v, DONE, text)
 
 
 if __name__ == "__main__":

@@ -115,3 +115,4 @@ GIT_ALIAS_VALUE_WORDS = 2  # words of `git config alias.NAME VALUE` after the su
 STAGE_REPO_ROOTS_STOP = 2  # stagedir.stage_root: the upward walk stops after this many git repo roots (a nested repo sits inside its workspace)
 TASK_ROW_CELLS = 5  # tasks.task_row: a TASKS.md table row needs at least this many cells (id and the rest of the row)
 SCRIPT_REPEAT_MAX = 6  # cli_orch: one script step of a task runs at most this often between two agent reports
+MANUAL_RETRY_KEY = "manual"  # retry event field: written by `orch.py retry`, not by an automatic re-run

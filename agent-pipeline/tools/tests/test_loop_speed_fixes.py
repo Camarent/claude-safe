@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from pipeline import cli_orch, event_links, gate_record
+from pipeline import event_links, gate_record, script_repeat
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, SCRIPT_REPEAT_MAX
 from pipeline.tasks import duplicate_problem, parse_tasks
 
@@ -35,12 +35,12 @@ class RepeatingScriptTest(unittest.TestCase):
 
     def test_stops_at_the_limit(self):
         step = {"agent": "script", "task": "task-1", "why": WHY}
-        self.assertFalse(cli_orch._repeating_script(self.evs(SCRIPT_REPEAT_MAX - 1), step))
-        self.assertTrue(cli_orch._repeating_script(self.evs(SCRIPT_REPEAT_MAX), step))
+        self.assertFalse(script_repeat.repeating(self.evs(SCRIPT_REPEAT_MAX - 1), step, None))
+        self.assertTrue(script_repeat.repeating(self.evs(SCRIPT_REPEAT_MAX), step, None))
 
     def test_a_new_agent_report_resets_the_count(self):
         step = {"agent": "script", "task": "task-1", "why": WHY}
-        self.assertFalse(cli_orch._repeating_script([*self.evs(SCRIPT_REPEAT_MAX), report("r1", "dev")], step))
+        self.assertFalse(script_repeat.repeating([*self.evs(SCRIPT_REPEAT_MAX), report("r1", "dev")], step, None))
 
 
 class TasksSectionTest(unittest.TestCase):
