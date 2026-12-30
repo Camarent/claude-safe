@@ -99,6 +99,14 @@ class RecoverUnreportedTest(unittest.TestCase):
             self.dispatch(i + 1)
         self.assertEqual(cli_wave.recover_unreported(self.c), 0)
 
+    def test_script_step_is_capped_across_two_reboots(self):
+        # a script gate step cut by two driver deaths: its one stale re-run is used up, the second death is the lead's call
+        self.dispatch(1, task="task-1", role="script")
+        self.assertEqual(cli_wave.recover_unreported(self.c), 1)
+        self.dispatch(2, task="task-1", role="script")
+        self.assertEqual(cli_wave.recover_unreported(self.c), 0)
+        self.assertEqual(len(self.retries()), 1)
+
     def test_other_role_has_its_own_rerun(self):
         self.dispatch(1, role="dev")
         self.assertEqual(cli_wave.recover_unreported(self.c), 1)
