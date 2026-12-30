@@ -486,9 +486,9 @@ class PhaseBlockTest(unittest.TestCase):
 
 
 class CloseCoversTest(unittest.TestCase):
-    """_close_covers: a late fix-gate ask (fix-gate-b<N>-late<k>) is covered by the DONE of its own ladder (merge-b<N>-late<k>), not by the wave merge report alone."""
+    """_close_covers: a fix-gate ask (fix-gate-b<k>, fix-gate-b<k>-2) is covered by the DONE report of its merge step merge-b<k>."""
 
-    def test_wave_merge_done_still_covers_wave_fix_gate_ask(self):
+    def test_merge_done_covers_the_fix_gate_asks_of_its_batch(self):
         self.assertTrue(_close_covers("fix-gate-b1", {"merge-b1"}))
         self.assertTrue(_close_covers("fix-gate-b1-2", {"merge-b1"}))
 

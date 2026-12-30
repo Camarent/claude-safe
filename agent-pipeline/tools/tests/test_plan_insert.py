@@ -70,6 +70,24 @@ class InsertBefore(unittest.TestCase):
             self.assertIn("- review: task", err)
             self.assertEqual({p.name: p.read_bytes() for p in self.w.iterdir()}, was)
 
+    def test_an_open_old_form_stage_refuses_every_write_and_changes_nothing(self):
+        """The order of an old plan is in its waves: a rewrite would drop it without a word, so each writing command refuses first."""
+        self.chain()
+        rows = f"- {T1} Do 1 - review: wave W1\n- {T2} Do 2 - review: wave W2\n- {T3} Do 3 - review: wave W3, sonnet\n"
+        text = f"# Stage: s\nGoal: g\nflags: {FLAGS}\n\n## Tasks\n{rows}\n## Graph\nwave 1: {T1}\nwave 2: {T2}\nwave 3: {T3}\n"
+        (self.w / "TASKS.md").write_text(text, encoding="utf-8")
+        was = {p.name: p.read_bytes() for p in self.w.iterdir()}
+        for call in (
+            lambda: self.task(4, "d/w.py"),
+            lambda: self.before(2, "d/w.py"),
+            lambda: self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1"),
+            lambda: self.p("manual-step", "--stage", "s", "--text", "ask the owner"),
+        ):
+            rc, _out, err = call()
+            self.assertEqual({p.name: p.read_bytes() for p in self.w.iterdir()}, was)
+            self.assertEqual(rc, 2, err)
+            self.assertIn("Graph: depends", err)
+
     def parsed(self):
         return {t["id"]: t.get("depends", []) for t in parse_tasks(str(self.w / "TASKS.md"))}
 
