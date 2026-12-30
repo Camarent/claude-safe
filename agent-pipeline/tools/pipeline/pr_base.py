@@ -83,6 +83,18 @@ def view(repo, br, field):
         return None
 
 
+def adds_nothing(repo, ref, br):
+    """-> True when stage branch BR adds no content to REF (an existing ref): its diff is empty, its commits are all
+    in REF by cherry-pick, or a clean merge leaves REF's tree unchanged (a squash of several commits after REF moved on)."""
+    if git(repo, "diff", "--quiet", ref, br).returncode == 0:
+        return True
+    cherry = git(repo, "cherry", ref, br)
+    if cherry.returncode == 0 and not any(x.startswith("+") for x in cherry.stdout.splitlines()):
+        return True
+    merged = git(repo, "merge-tree", "--write-tree", ref, br)
+    return merged.returncode == 0 and merged.stdout.split()[:1] == [git(repo, "rev-parse", f"{ref}^{{tree}}").stdout.strip()]
+
+
 def landed(repo, rel, br, pr=True):
     """-> '' when the stage branch is safe to delete (PR merged, or it adds nothing to the release branch), else the reason it is not."""
     if pr and view(repo, br, "state") == "MERGED":
@@ -90,14 +102,7 @@ def landed(repo, rel, br, pr=True):
     for ref in (rel, f"{GIT_REMOTE}/{rel}"):
         if git(repo, "rev-parse", "--verify", "-q", ref).returncode:
             continue
-        if git(repo, "diff", "--quiet", ref, br).returncode == 0:
-            return ""
-        cherry = git(repo, "cherry", ref, br)
-        if cherry.returncode == 0 and not any(x.startswith("+") for x in cherry.stdout.splitlines()):
-            return ""
-        # squash of several commits, release moved on: a clean merge that leaves the release tree unchanged adds nothing
-        merged = git(repo, "merge-tree", "--write-tree", ref, br)
-        if merged.returncode == 0 and merged.stdout.split()[:1] == [git(repo, "rev-parse", f"{ref}^{{tree}}").stdout.strip()]:
+        if adds_nothing(repo, ref, br):
             return ""
     return f"{br} has work that is not in {rel} and its PR is not MERGED; merge it first, then skip {MASTER_MERGED_STEP} again"
 

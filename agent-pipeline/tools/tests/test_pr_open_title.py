@@ -27,10 +27,15 @@ class OpenPrTitle(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.a_dir = tmp.name
         self.created: list[list[str]] = []
+        self.open_prs = "[]"  # gh pr list reply: the open PRs of the branch
+        self.diff_rc = 1  # git diff --quiet: 1 = the branch differs from the release branch
+        self.cherry_out = "+abc\n"  # git cherry: a '+' line = a commit not in the release branch
+        self.merge_tree = ("tree1\n", 1)  # git merge-tree --write-tree: (stdout, returncode)
+        self.release_tree = "tree1"  # git rev-parse REL^{tree}
 
         def fake_run(argv, _repo):
             if argv[:3] == ["gh", "pr", "list"]:
-                return _run_result("[]")
+                return _run_result(self.open_prs)
             if argv[:3] == ["gh", "pr", "create"]:
                 self.created.append(argv)
                 return _run_result("https://example.test/pr/1\n")
@@ -41,6 +46,14 @@ class OpenPrTitle(unittest.TestCase):
                 return _run_result("", returncode=1)  # no origin ref: base is the local release branch
             if args[:2] == ("rev-list", "--count"):
                 return _run_result("2\n")
+            if args[:1] == ("diff",):
+                return _run_result("", returncode=self.diff_rc)
+            if args[:1] == ("cherry",):
+                return _run_result(self.cherry_out)
+            if args[:1] == ("merge-tree",):
+                return _run_result(self.merge_tree[0], returncode=self.merge_tree[1])
+            if args[:1] == ("rev-parse",) and args[-1].endswith("^{tree}"):
+                return _run_result(f"{self.release_tree}\n")
             raise AssertionError(f"unexpected git {args}")
 
         patchers = (
@@ -82,6 +95,31 @@ class OpenPrTitle(unittest.TestCase):
         title = self._title_sent()
         self.assertTrue(title.startswith("chore(one): "), title)
         self.assertIn("make the thing work", title)
+
+    def test_branch_adding_no_content_opens_no_pr(self):
+        self.diff_rc = 0  # the branch tree equals the release branch tree
+        note = pr_ops._open_pr(self.a_dir, "/repo", None, PLAIN_STAGE, BRANCH)
+        self.assertEqual(self.created, [])
+        self.assertIn("adds nothing", note)
+
+    def test_squashed_branch_after_release_moved_on_opens_no_pr(self):
+        self.cherry_out = "+abc\n"  # the squash commit is not an ancestor of the release branch
+        self.merge_tree = ("tree1\n", 0)  # a clean merge leaves the release tree unchanged
+        note = pr_ops._open_pr(self.a_dir, "/repo", None, PLAIN_STAGE, BRANCH)
+        self.assertEqual(self.created, [])
+        self.assertIn("adds nothing", note)
+
+    def test_branch_with_new_content_after_merge_still_gets_a_pr(self):
+        self._write_tasks(PLAIN_STAGE, f"# Stage one\n\npr-title: {PLANNED}\ngoal: Do it.\n")
+        self.merge_tree = ("tree2\n", 0)  # the clean merge changes the release tree: new content
+        pr_ops._open_pr(self.a_dir, "/repo", None, PLAIN_STAGE, BRANCH)
+        self.assertEqual(self._title_sent(), PLANNED)
+
+    def test_existing_open_pr_is_reused_before_the_content_check(self):
+        self.open_prs = '[{"number": 7, "url": "https://example.test/pr/7"}]'
+        self.diff_rc = 0  # would say "adds nothing", but the open PR wins
+        self.assertEqual(pr_ops._open_pr(self.a_dir, "/repo", None, PLAIN_STAGE, BRANCH), "PR #7 reused")
+        self.assertEqual(self.created, [])
 
 
 if __name__ == "__main__":
