@@ -5,7 +5,6 @@ Stdlib only, so arming it imports no pipeline module before the test does. It se
 """
 
 import os
-import subprocess
 import sys
 
 ENV_QUEUE_FILE = "PTEST_QUEUE_FILE"  # the real path of the queue file no test may write; unset or empty: no trap
@@ -15,13 +14,10 @@ PATH_EVENTS = ("os.rename", "os.remove", "os.truncate", "shutil.copyfile", "shut
 
 def real_queue(folder: str, notes_path: str) -> str:
     """-> the real path of the queue file NOTES_PATH of the main checkout that holds FOLDER (also from a worktree); "" outside a git repo or without git."""
-    cmd = ["git", "-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir"]
-    try:
-        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    except OSError:
-        return ""
-    common = done.stdout.strip()
-    return os.path.realpath(os.path.join(os.path.dirname(common), notes_path)) if done.returncode == 0 and common else ""
+    from pipeline import gitx  # lazy: the test children arm the trap without it (ptest_unit.py loads this file alone)
+
+    common = gitx.try_text(folder, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    return os.path.realpath(os.path.join(os.path.dirname(common), notes_path)) if common else ""
 
 
 def _is_file(value: object, target: str) -> bool:

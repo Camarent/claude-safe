@@ -41,6 +41,7 @@ from pipeline.configuration import (
     GATE_KIND_TASK,
     GATE_REUSE_KEY,
     GATE_SKIP_PATHS,
+    GATE_SLOT_WAIT_MAX_S,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
     TASKGATES_SHA_NAME,
@@ -348,7 +349,7 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     before = gatewatch.snapshot(root, watch)
     n, heavy_n = testrun.slots_of(_brief_text(d, stage, task), cfg)
     # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
-    with gate_slots.held(n if heavy_n is not None else 0, heavy_n=heavy_n):
+    with gate_slots.held(n if heavy_n is not None else 0, heavy_n=heavy_n, max_wait=GATE_SLOT_WAIT_MAX_S):
         res, cleared, why, flaky, collisions, reused = _run_or_reuse(
             cfg, d, cwd, cmds, lambda fresh: _run_gates(cfg, fresh, cwd, root, env, runner, stage, run_id or str(os.getpid()))
         )

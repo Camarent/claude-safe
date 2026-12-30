@@ -42,6 +42,9 @@ GATE_ARTIFACT_MTIME_SLACK_S = 0.05  # seconds a file mtime may lag the gate star
 GATE_ARTIFACT_GLOBS_KEY = "gate_artifact_globs"  # the PROJECT_DEFAULTS key below
 GATE_ARTIFACT_KEEP_DEFAULT = 5  # the `gate_artifact_keep` default: run folders kept per task, the newest ones (gate_artifacts.py)
 GATE_ARTIFACT_KEEP_KEY = "gate_artifact_keep"  # the PROJECT_DEFAULTS key below
+GATE_SLOT_WAIT_MAX_S = (
+    600.0  # most seconds a gate waits for a normal slot before it runs without one: a third of SCRIPT_TIMEOUT_S, the limit of the step around it
+)
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
 GATE_SLOT_HOLDER_UNKNOWN = "unknown"  # the holder text a waiter logs for a slot whose holder text is empty or unreadable (gate_slots.py)
@@ -90,7 +93,7 @@ GATE_RUNS_PROJECT_DEFAULTS: dict = {  # the PROJECT_DEFAULTS entries of the gate
     "dev_gate_repeat_max": DEV_GATE_REPEAT_MAX_DEFAULT,  # most times the dev gate repeats a red run; 1 = no repeat
     "pr_gate_tail_lines": PR_GATE_TAIL_LINES_DEFAULT,  # last lines of each output (first run, retry) a red pr-ready gate names in its Blocked text; 0 = no tail
     "pr_failed_names": PR_FAILED_NAMES_DEFAULT,  # failed test names a red pr-ready CI run names from its failed log (`gh run view --log-failed`); 0 = none; needs pr_gate_tail_lines above 0
-    "gate_slots": GATE_SLOTS_DEFAULT,  # gate commands that may run at once across every driver on this host (gate_slots.py); 0 = no cap. Caps the load so a step's gate runs fit the 540 s budget
+    "gate_slots": None,  # None: GATE_SLOTS_DEFAULT cut to the CPUs of the host (gate_slots.fit_cpus); a project count is kept as it is. Gate commands that may run at once across every driver on this host (gate_slots.py); 0 = no cap. Caps the load so a step's gate runs fit the 540 s budget
     "gate_heavy_slots": GATE_HEAVY_SLOTS_DEFAULT,  # heavy gate commands that may run at once on this host (gate_slots.py heavy_n); 0 = no heavy cap
     "gate_heavy": False,  # true = the stage declares every gate heavy, so each gate takes a heavy slot first
 }

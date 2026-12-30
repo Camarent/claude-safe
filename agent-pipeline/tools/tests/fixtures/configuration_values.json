@@ -1256,8 +1256,8 @@
   ],
   "facade.FILING_PREFIX": "filing-paths:",
   "facade.FINALTEST_TRIAGE_STEP": "final-test-triage",
-  "facade.FINAL_DOCS": "final-docs",
   "facade.FINAL_BASE_RED_RULE": " Each failure red on the base too gets a fix task in this batch. If it cannot be fixed now, its task marks that test as an expected failure (unittest.expectedFailure, or pytest.mark.xfail) with the backlog id in the reason, never a plain skip (the test wrapper exits 3 on a skip), and files a backlog entry with `cs-backlog add`. Nothing is ignored.",
+  "facade.FINAL_DOCS": "final-docs",
   "facade.FINAL_FILES_CMD_KEY": "final_files_cmd",
   "facade.FINAL_GATES_KEY": "gates_final",
   "facade.FINAL_TEST_RERUN_STEP": "final-test-rerun",
@@ -1543,7 +1543,7 @@
    "gate_heavy": false,
    "gate_heavy_slots": 1,
    "gate_reuse": true,
-   "gate_slots": 3,
+   "gate_slots": null,
    "gate_time_growth": {
     "baseline_s": {},
     "max_pct": 25
@@ -2714,6 +2714,13 @@
   "facade.PRE_EXISTING_RED": "pre-existing red: <command>",
   "facade.PRICES_TABLE": [
    [
+    "opus-5-6",
+    4.0,
+    20.0,
+    0.2,
+    5.0
+   ],
+   [
     "opus-5-5",
     4.0,
     20.0,
@@ -2726,6 +2733,20 @@
     25.0,
     0.5,
     6.25
+   ],
+   [
+    "sonnet-5-6",
+    2.0,
+    10.0,
+    0.1,
+    2.5
+   ],
+   [
+    "sonnet-5-5",
+    2.0,
+    10.0,
+    0.1,
+    2.5
    ],
    [
     "sonnet-5",
@@ -2831,7 +2852,7 @@
    "gate_flake_rerun": true,
    "gate_heavy": false,
    "gate_heavy_slots": 1,
-   "gate_slots": 3,
+   "gate_slots": null,
    "gate_time_growth": {
     "baseline_s": {},
     "max_pct": 25
@@ -3863,7 +3884,7 @@
    "_LOCK"
   ],
   "facade.STATUS_BLOCK_ASK": "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict (the same word as the VERDICT line) and the keys of the marks you found, then a line ```; the VERDICT line stays the first line. Mark keys and shapes: counts {\"wrong\": int, \"risky\": int, \"nit\": int}; plan_error str; spec_conflict str; plan_gap {\"cause\": str, \"text\": str}; no_fix str; exact_fix bool; need str; check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {\"kind\": str, \"why\": str}; local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; findings [{\"severity\": \"wrong\" | \"risky\" | \"inherited\" | \"nit\", \"file\": str, \"line\": int, \"text\": str}], one object per finding, with \"area\": \"security\" added when it is a security class; the counts then come from this list (inherited counts in none). Leave out a mark you did not find.",
-  "facade.STATUS_FEATURE_COST_FORMAT": " \u00b7 feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
+  "facade.STATUS_FEATURE_COST_FORMAT": " · feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
   "facade.STATUS_FENCE": "json status",
   "facade.STATUS_LINE_DONE": "{task} done",
   "facade.STATUS_LINE_FORMAT": "{task} {step} {verdict} {round_word} {round}, {next}",

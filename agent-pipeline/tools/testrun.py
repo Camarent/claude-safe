@@ -60,6 +60,7 @@ from pipeline.configuration import (
     GATE_HEAVY_KEY,
     GATE_HEAVY_SLOTS_DEFAULT,
     GATE_HEAVY_SLOTS_KEY,
+    GATE_SLOT_WAIT_MAX_S,
     GATE_SLOTS_DEFAULT,
     GATE_SLOTS_KEY,
     GATE_TEST_WORKERS_MIN,
@@ -283,7 +284,8 @@ def _affected_cmd(text, d, cwd="."):
 def slots_of(text, cfg) -> tuple[int, int | None]:
     """-> (normal slots, heavy slots or None). A task is heavy when its brief has a `Heavy: yes` line or the `gate_heavy` key is true; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
     heavy = bool(HEAVY_YES_RE.search(text)) or bool(cfg.get(GATE_HEAVY_KEY))
-    return gate_slots.fit_cpus(cfg.get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT), os.cpu_count()), (
+    slots = cfg.get(GATE_SLOTS_KEY)  # None: not set by the project, so the default is cut to the CPUs; a project count is kept
+    return gate_slots.fit_cpus(GATE_SLOTS_DEFAULT, os.cpu_count()) if slots is None else slots, (
         cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None
     )
 
@@ -294,7 +296,7 @@ def _run_line(cwd, c, runner, slots, notes=None):
     workers = gate_workers.raised(os.environ, GATE_TEST_WORKERS_MIN)  # the slot caps the parallel runs, so a tiny step share is lifted
     extra = {"env": {**os.environ, **workers}} if workers else {}
     try:
-        with gate_slots.held(n, heavy_n=heavy_n):
+        with gate_slots.held(n, heavy_n=heavy_n, max_wait=GATE_SLOT_WAIT_MAX_S):
             started = CLOCK()  # in the slot: the wait for one is not the line's own time
             p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=command_timeout(TIMEOUT_S), **extra)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:

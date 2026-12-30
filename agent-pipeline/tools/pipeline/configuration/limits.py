@@ -181,6 +181,8 @@ GATE_WATCH_FILE_BYTES = 200_000  # audit/gatewatch.py: bytes read of each such f
 GATE_WATCH_SHOW = 10  # audit/gatewatch.py: changed paths one gate report lists
 GATE_ENV_NAMES = ("TZ", "TMPDIR", "HOME", "PATH")  # a red task gate report lists these environment variables ...
 GATE_ENV_PREFIXES = ("GIT_", "WT_")  # ... and every variable that starts with one of these (plus the names in the project's `test_env`)
+RUN_MEMORY_SHARE = 0.4  # the share of the host memory one qrun command (its whole process tree) may hold before it is stopped; tool setting run_memory_share
+RUN_MEMORY_POLL_S = 0.5  # seconds between two reads of that memory
 SCRIPT_TIMEOUT_S = 1800.0  # one no-model script step (audit_run, final_check, ux_run ...): killed after this
 HEARTBEAT_S = 60.0  # seconds between the heartbeat lines a running no-model script step prints to stderr (driver.run_script); the start and
 # result lines are always printed

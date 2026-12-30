@@ -9,9 +9,36 @@ All notable changes to this project are listed here. The format follows
 
 - dev: `dev_end_check_cmd` is a quick lint check that `wt.py commit` runs after the commit, so the dev gets the findings in the same session
 - `scripts/dev.sh treeguards` runs the tests that scan the whole tree; `check` includes it
+- gates: a gate or test run that holds more memory than its share (`run_memory_share`) is stopped alone, with a message that says so
+- planning: a `phase-plan` line in `metrics.jsonl` gives the seconds of the context, architect, checks, test run and review of each phase
+- costs: price rows for Opus 5.6, Sonnet 5.6 and Sonnet 5.5
 
 ### Fixed
 
+- backlog loop: a wake on a plain folder inside another checkout is refused and leaves the outer queue alone, a batch whose branch or pull request is merged gets no reminder, and the prune covers every watched project
+- guards: only `cs-backlog` may write the queue file, a quoted loop script name and the full installed path of a plan command pass, and every common interpreter fed by a pipe has a stated rule
+- audit: a `fix` answer on a nit survives a re-run, an escalation and a re-audit, nits written after the last audit are filed at the finish, and a combined audit keeps a red security item
+- review: a FAIL that counts a wrong item stays FAIL, and a PASS that counts a nit without a readable status block is asked again
+- review check: a changed test file that is red stops the job before the review, and a base run that cannot import a test proves nothing
+- plan checks: a Test line that names a deleted test file, a Done line that contradicts the plan and a needed file named only in the Goal are reported; the bare-copy rule stays quiet in other repos
+- plan: a `Plan.md` phase row that cannot be read is an error, never dropped
+- release: the squash commit of a phased feature takes the planned pull request title
+- merge: a partial merge is not closed while a task of its own command is unmerged
+- driver: a usage error or an interrupt does not start the driver again, and a fixer's own retry counts against its run limit
+- driver: `overload_waits_s` is read from the project that `--dir` names
+- notices: a blocked message carries the decision line of each open ask that has one
+- final test: a failure is a flake only when no red gate of the report lacks a rerun test file
+- task gate: a command that names no test ids (lint, type check) is cleared against the base only when every finding is one of the base
+- gates: a gate slot count set by the project is kept, and the wait for a slot ends after ten minutes
+- early plan: the recheck also sees changes to a task's Pattern file, inputs and test files
+- vibe: the prompt names the practices and tools folders by the path the run may read
+- testrun: a redirect or a pipe in a Test line no longer reaches the changed-test run as arguments
+- commit: a failing `dev_fix_cmd` is reported, and it runs in nested repos too
+- docs links: a broken reference-style link is reported
+- pr-ready: an exact version range (`= 1.0`) of an alert is compared with the base
+- retro: only sessions that worked in the stage's repo count in the signals and the lead cost, and only tasks marked as fix tasks count as such
+- plan output reaches a log line by line while the run goes on
+- agents: rules that need a trigger moved from the architect and reviewer files to their rare rules
 - pr-ready: a transient `gh` read is retried, a branch that adds nothing opens no pull request, and only alerts the branch adds block it
 - driver: a script step the driver lost runs again without a limit, a crashed script step asks the lead and starts no dev run, and a tools change re-execs the driver
 - review: a clean report with the word DONE counts as PASS, `retry --from review` runs the tests and gates again, and a base run that cannot load a test proves nothing

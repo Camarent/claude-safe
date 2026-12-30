@@ -231,7 +231,26 @@ class FitCpusTest(unittest.TestCase):
 
     def test_the_gate_runs_take_the_fitted_count(self):
         with mock.patch.object(testrun.os, "cpu_count", return_value=4):
-            self.assertEqual(testrun.slots_of("", {"gate_slots": 3})[0], 1)
+            self.assertEqual(testrun.slots_of("", {})[0], 1)
+
+
+class SlotLimitsTest(unittest.TestCase):
+    def test_a_project_count_is_kept_and_the_default_is_cut_to_the_cpus(self):
+        with mock.patch.object(testrun.os, "cpu_count", return_value=4):
+            self.assertEqual([testrun.slots_of("", {"gate_slots": n})[0] for n in (3, 1, 0)], [3, 1, 0])
+            self.assertEqual(testrun.slots_of("", {"gate_slots": None})[0], gate_slots.fit_cpus(testrun.GATE_SLOTS_DEFAULT, 4))
+
+    def test_the_wait_for_a_normal_slot_ends_at_max_wait_and_the_run_goes_on(self):
+        now = [0.0]
+        lines: list[str] = []
+
+        def sleep(seconds):
+            now[0] += 100 * seconds
+
+        with tempfile.TemporaryDirectory() as base, gate_slots.held(1, base=base):
+            with gate_slots.held(1, base=base, sleep=sleep, clock=lambda: now[0], log=lines.append, max_wait=600):
+                self.assertGreaterEqual(now[0], 600)
+            self.assertIn("runs without a slot", lines[-1])
 
 
 if __name__ == "__main__":

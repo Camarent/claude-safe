@@ -87,8 +87,8 @@ def _take(paths: list[str]) -> int | None:
     return None
 
 
-def _acquire(folder: str, prefix: str, kind: str, count: int, waits: WaitIO) -> int:
-    """-> the fd of one free `{prefix}-{i}` slot file in `folder`, out of `count`; waits (`waits.sleep`) until one frees.
+def _acquire(folder: str, prefix: str, kind: str, count: int, waits: WaitIO, max_wait: float | None = None) -> int | None:
+    """-> None when no slot freed within MAX_WAIT seconds (None = no limit), logged; else the fd of one free `{prefix}-{i}` slot file in `folder`, out of `count`; waits (`waits.sleep`) until one frees.
     `kind` names the slot in the log lines. A waiter logs one line when it starts to wait (the holder text of each slot)
     and one line when it gets a slot (the seconds waited, by `waits.clock`); a free slot logs nothing."""
     os.makedirs(folder, exist_ok=True)
@@ -100,6 +100,9 @@ def _acquire(folder: str, prefix: str, kind: str, count: int, waits: WaitIO) -> 
     holders = "; ".join(f"{os.path.basename(path)} held by {_holder_text(path)}" for path in paths)
     waits.log(f"gate waits for a {kind}: {holders}")
     while fd is None:  # all held: retry every slot, so any slot that frees wakes the waiter
+        if max_wait is not None and waits.clock() - started >= max_wait:
+            waits.log(f"gate runs without a {kind}: none was free after {max_wait:g}s")
+            return None
         waits.sleep(GATE_SLOT_POLL_S)
         fd = _take(paths)
     waits.log(f"gate got a {kind} after {waits.clock() - started:.1f}s")
@@ -114,10 +117,12 @@ def held(
     heavy_n: int | None = None,
     log: Callable[[str], None] = _stderr_line,
     clock: Callable[[], float] = time.monotonic,
+    max_wait: float | None = None,
 ) -> Generator[None]:
     """Hold one of the `n` slots under `base` (default slot_dir()) for the with-block. Waits (calls `sleep` every GATE_SLOT_POLL_S) until any slot is free. `n` <= 0 = no cap: no normal slot is held.
     `heavy_n` (None or <= 0 = not heavy): first take one of the `heavy_n` heavy slots, then the normal slot. Every heavy runner takes heavy before normal, so no two runners wait on each other in a cycle. Both are released when the with-block ends, the heavy slot last.
-    `log` gets the wait lines (default: stderr); `clock` (seconds, monotonic) times the wait."""
+    `log` gets the wait lines (default: stderr); `clock` (seconds, monotonic) times the wait.
+    `max_wait`: most seconds to wait for a normal slot, then the block runs without one, so the wait never uses up the time limit of the step around it. None (a lock) and the heavy slot (it guards the memory) wait without a limit."""
     heavy_fd = None
     waits = WaitIO(sleep, clock, log)
     try:
@@ -126,7 +131,7 @@ def held(
         normal_fd = None
         try:
             if n > 0:
-                normal_fd = _acquire(base or slot_dir(), "slot", "slot", n, waits)
+                normal_fd = _acquire(base or slot_dir(), "slot", "slot", n, waits, max_wait)
             yield
         finally:
             if normal_fd is not None:

@@ -15,7 +15,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import time
 
-from pipeline import gate_record, gitx, slow_suite
+from pipeline import gate_record, gitx, run_memory, slow_suite
 from pipeline.configuration import (
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
@@ -263,9 +263,11 @@ def _run_in(cmd, log, scratch, extra_env, wait):
     else:
         old = signal.signal(signal.SIGTERM, _on_term)
         try:
-            raw, rc = p.communicate(timeout=wait)[0], p.returncode
+            raw, rc = run_memory.communicate(p, wait, lambda: _descendants(os.getpid()), run_memory.limit_mb()), p.returncode
         except subprocess.TimeoutExpired:
             raw, rc = (_kill_tree(p) or b"") + f"qrun: timeout after {_timeout():g} s (ORCH_SCRIPT_TIMEOUT)\n".encode(), 124
+        except run_memory.MemoryLimitError as e:
+            raw, rc = (_kill_tree(p) or b"") + f"qrun: {e}\n".encode(), 128 + signal.SIGKILL
         except BaseException:
             _kill_tree(p)
             raise
