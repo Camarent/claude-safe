@@ -25,7 +25,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
   - `convert --map PATH` converts old unparsed lines (see C2).
   - `move --from PATH` folds an existing queue file into the backlog file, then removes it (see C11).
   - `run ID...` runs the chosen entries as one batch through the loop, under the loop lock (see C12).
-- Only `cs-backlog` writes the queue file. The command guard refuses a shell write to it (a redirect, `sed -i`, `tee`, a heredoc script), and a test process that writes it gets a `PermissionError` (see [tests.md](tests.md)).
+- Only `cs-backlog` writes the queue file. The command guard refuses a shell write to it (`cmd_guard_queue.py`: a redirect, an in-place edit, `tee`, `cp` onto it, `git checkout` or `restore` of it, a removal or move of its folder, a python, node, perl or ruby text that writes it, a script the same command writes and runs). A read passes, also in a python text that writes another file. The guard does not see a script file that an earlier call wrote, and a test process that writes it gets a `PermissionError` (see [tests.md](tests.md)).
 - A project folder that is not the root of its own git checkout is refused, so a wake on a plain folder inside another checkout never reaches the outer queue.
 - `--repo` defaults to the main checkout of the current directory. A worktree writes to the main checkout's file.
 - Writes hold an exclusive flock on the open notes folder, with a wait limit. A reader never sees a half-written file.

@@ -33,7 +33,7 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - The reviewer reads the diff against the task's Done lines. Its verdict is `PASS`, `FAIL` or `ESCALATE`.
 - The related-tests check (`review_checks.py`) ignores a test that is red on the job base too. A base run that cannot load a test, or that fails and names no test, proves nothing: the check reports that the tests could not run.
 - An audit report that says `FIXES` and lists only nits is taken as `CLEAN` (`audit_intake.nits_only`), because the fix plan skips nits. A re-audit opens no new round for a nit.
-- An audit answers each open nit with `fix` or a reason. A `fix` answer reaches the next fix plan, also when the audit ran again or escalated; when no fix plan follows, it goes to the backlog. Nits written after the last audit are filed into the backlog at the finish.
+- An audit answers each open nit with `fix` or a reason. A `fix` answer reaches the next fix plan, also when the audit ran again or escalated; the nit counts as planned only when the first fix plan reports `DONE`; when no fix plan follows, it goes to the backlog. Nits written after the last audit are filed into the backlog at the finish.
 
 ## 5. Merge
 - A dirty checkout blocks the merge (`_local_merge_repo`). Nothing is deleted. The docs files that a docs-writer session leaves changed in the main checkout are committed when it ends (`docs_commit.py`), whatever its verdict. While a merge is open in that checkout they are not committed.

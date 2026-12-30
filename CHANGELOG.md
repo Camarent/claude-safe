@@ -9,15 +9,15 @@ All notable changes to this project are listed here. The format follows
 
 - dev: `dev_end_check_cmd` is a quick lint check that `wt.py commit` runs after the commit, so the dev gets the findings in the same session
 - `scripts/dev.sh treeguards` runs the tests that scan the whole tree; `check` includes it
-- gates: a gate or test run that holds more memory than its share (`run_memory_share`) is stopped alone, with a message that says so
+- gates: a gate, test or pre-review test run that holds more memory than its share (`run_memory_share`) is stopped alone, with a message that says so; the share shrinks while the host is nearly full, and a stopped run counts as neither red nor green
 - planning: a `phase-plan` line in `metrics.jsonl` gives the seconds of the context, architect, checks, test run and review of each phase
 - costs: price rows for Opus 5.6, Sonnet 5.6 and Sonnet 5.5
 
 ### Fixed
 
-- backlog loop: a wake on a plain folder inside another checkout is refused and leaves the outer queue alone, a batch whose branch or pull request is merged gets no reminder, and the prune covers every watched project
-- guards: only `cs-backlog` may write the queue file, a quoted loop script name and the full installed path of a plan command pass, and every common interpreter fed by a pipe has a stated rule
-- audit: a `fix` answer on a nit survives a re-run, an escalation and a re-audit, nits written after the last audit are filed at the finish, and a combined audit keeps a red security item
+- backlog loop: a wake on a plain folder inside another checkout is refused and leaves the outer queue alone, a batch whose branch (squash or merge commit) or pull request is merged gets no reminder, and the prune covers every watched project
+- guards: only `cs-backlog` may write the queue file (a redirect before `;`, `&&` or `)`, a loop body, `git checkout`, `sort -o`, `sudo tee` and program text included), a quoted loop script name and the full installed path of a plan command pass, and every common interpreter fed by a pipe has a stated rule
+- audit: a `fix` answer on a nit survives a re-run (also one for a stale report), an escalation and a re-audit, nits written after the last audit are filed at the finish, and a combined audit keeps a red security item
 - review: a FAIL that counts a wrong item stays FAIL, and a PASS that counts a nit without a readable status block is asked again
 - review check: a changed test file that is red stops the job before the review, and a base run that cannot import a test proves nothing
 - plan checks: a Test line that names a deleted test file, a Done line that contradicts the plan and a needed file named only in the Goal are reported; the bare-copy rule stays quiet in other repos
@@ -28,11 +28,11 @@ All notable changes to this project are listed here. The format follows
 - driver: `overload_waits_s` is read from the project that `--dir` names
 - notices: a blocked message carries the decision line of each open ask that has one
 - final test: a failure is a flake only when no red gate of the report lacks a rerun test file
-- task gate: a command that names no test ids (lint, type check) is cleared against the base only when every finding is one of the base
-- gates: a gate slot count set by the project is kept, and the wait for a slot ends after ten minutes
+- task gate: a command that names no test ids (lint, type check) is cleared against the base only when every finding is one of the base and no number in it (a complexity, a size, a count) grew
+- gates: a gate slot count set by the project is kept, and all slot waits of one step together end after ten minutes
 - early plan: the recheck also sees changes to a task's Pattern file, inputs and test files
 - vibe: the prompt names the practices and tools folders by the path the run may read
-- testrun: a redirect or a pipe in a Test line no longer reaches the changed-test run as arguments
+- testrun: a redirect or a pipe in a Test line no longer reaches the changed-test run as arguments, also without blanks around it
 - commit: a failing `dev_fix_cmd` is reported, and it runs in nested repos too
 - docs links: a broken reference-style link is reported
 - pr-ready: an exact version range (`= 1.0`) of an alert is compared with the base
