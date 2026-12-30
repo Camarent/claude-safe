@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import gitx, pr_mode
 from .configuration import GIT_LONG_TIMEOUT_S, GIT_REMOTE, GIT_SAFE_ENV, MASTER_MERGED_STEP, TASKS_FILE, WORK_DIR
+from .configuration.pr_gates import GH_API_WRITE_FLAGS, GH_READ_RETRIES, GH_TRANSIENT_MARKERS
 
 
 class BlockedError(Exception):
@@ -29,15 +30,36 @@ def json_pages(text, fail):
     return docs
 
 
-def run(args, cwd, timeout=GIT_LONG_TIMEOUT_S, env=None):
-    if args[:2] == ["gh", "pr"] and (slug := pr_mode.origin_parts(cwd)[1]):  # a fork's origin: name the repo, never let gh pick the upstream
-        args = [*args[:3], "--repo", slug, *args[3:]]
+def _is_read_api(args):
+    """-> True for a `gh api` call that makes no write (no method, field or input flag): the only calls run() retries."""
+    return args[:2] == ["gh", "api"] and not any(a.startswith(GH_API_WRITE_FLAGS) for a in args[2:])
+
+
+def _is_transient(r):
+    """-> True when a failed call's output names a transient network failure (GH_TRANSIENT_MARKERS)."""
+    text = f"{r.stderr or ''} {r.stdout or ''}".lower()
+    return r.returncode != 0 and any(m in text for m in GH_TRANSIENT_MARKERS)
+
+
+def _call(args, cwd, timeout, env):
     try:
         return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=env or {**os.environ, **GIT_SAFE_ENV}, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as e:
         raise BlockedError(f"{' '.join(args[:4])} timed out after {timeout}s") from e
     except OSError as e:
         raise BlockedError(f"{args[0]}: {e}") from e
+
+
+def run(args, cwd, timeout=GIT_LONG_TIMEOUT_S, env=None):
+    if args[:2] == ["gh", "pr"] and (slug := pr_mode.origin_parts(cwd)[1]):  # a fork's origin: name the repo, never let gh pick the upstream
+        args = [*args[:3], "--repo", slug, *args[3:]]
+    r = _call(args, cwd, timeout, env)
+    if _is_read_api(args):
+        for _ in range(GH_READ_RETRIES):  # a read that failed on a network blip is tried again; the last result is returned
+            if not _is_transient(r):
+                break
+            r = _call(args, cwd, timeout, env)
+    return r
 
 
 def git(repo, *args, timeout=GIT_LONG_TIMEOUT_S):

@@ -39,6 +39,7 @@ GH_TRANSIENT_MARKERS = (
     "i/o timeout",
     "unexpected eof",
 )  # lower-case gh/network failure fragments a read may retry
+GH_API_WRITE_FLAGS = ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--input")  # gh api flags that make a call a write (prefix match): never retried
 ACTIONS_APP_SLUG = "github-actions"  # the app slug of a check run created by GitHub Actions: its name is a job name, settled by the workflow runs
 # pr-ready code-scanning alerts: HTTP statuses that mean the alerts API is off for the repo (not readable, not a failure)
 ALERTS_OFF_STATUS = (403, 404)
