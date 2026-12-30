@@ -24,8 +24,11 @@ from pipeline.configuration import (
     TEST_SLOT_SETTLE_S,
     TEST_WORKER_MB_DEFAULT,
 )
+from pipeline.session_procs import ancestors
+from pipeline.util import read_text
 
 MEMINFO = "/proc/meminfo"
+PID_NAMESPACE = "/proc/self/ns/pid"  # a link whose text names the pid namespace
 MEM_AVAILABLE = "MemAvailable:"  # the MEMINFO line: kB that new processes can use without swapping
 KB_PER_MB = 1024
 ADMISSION_FILE = "admission"  # its flock makes one worker at a time count the slots and take one
@@ -86,6 +89,14 @@ def slot_dir() -> str:
     return os.path.join(QRUN_TMP_BASE, TEST_SLOT_DIR, str(os.getuid()))
 
 
+def _holder(pid: int) -> str:
+    """-> the name of process PID in a slot file: its pid and the pid namespace, since two sandboxes can use the same pid."""
+    try:
+        return f"{os.readlink(PID_NAMESPACE)} {pid}"
+    except OSError:
+        return str(pid)
+
+
 def _open(path: str) -> int:
     """-> an fd of the lock file PATH, made when it is absent; a planted symlink is refused."""
     return os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
@@ -119,8 +130,26 @@ def _take(folder: str, limits: Limits, free_mb: Callable[[], int | None]) -> int
     if not may_start(held, starting, free_mb(), limits):
         os.close(mine)
         return None
+    os.ftruncate(mine, 0)
+    os.write(mine, _holder(os.getpid()).encode())
     os.utime(mine)
     return mine
+
+
+def inside_worker(folder: str, limits: Limits, above: set[str]) -> bool:
+    """-> True when one of the processes ABOVE this run holds a slot of FOLDER: a test started this run, and that slot covers it. To wait for another
+    one could wait for ever: its holder waits for this run. A file nobody holds keeps the name of its last holder, so the flock decides."""
+    for n in range(limits.workers):
+        path = os.path.join(folder, f"slot-{n}")
+        with contextlib.suppress(OSError):
+            if read_text(path) in above:
+                fd = _open(path)
+                try:
+                    if not _lock(fd):
+                        return True
+                finally:
+                    os.close(fd)
+    return False
 
 
 @contextlib.contextmanager
@@ -152,11 +181,12 @@ def _say_once(line: str) -> None:
 
 
 def in_slot(run: Callable[..., T], *args: object) -> T:
-    """-> RUN(*ARGS), run while holding one worker slot of the host. A ptest run started by a test takes none: the worker of that test holds one. A slot
-    folder that cannot be used (a read-only temp dir) means no cap, never a failed run."""
-    if ENV_IN_PTEST in os.environ:
+    """-> RUN(*ARGS), run while holding one worker slot of the host. A ptest run started by a test takes none: the worker of that test holds one, also when the
+    test gave the run an environment of its own. A slot folder that cannot be used (a read-only temp dir) means no cap, never a failed run."""
+    folder, limits = slot_dir(), host_limits()
+    if ENV_IN_PTEST in os.environ or inside_worker(folder, limits, {_holder(pid) for pid in ancestors(os.getpid())}):
         return run(*args)
     with contextlib.ExitStack() as stack:
         with contextlib.suppress(OSError):
-            stack.enter_context(held(slot_dir(), host_limits(), available_mb, time.sleep, _say_once))
+            stack.enter_context(held(folder, limits, available_mb, time.sleep, _say_once))
         return run(*args)

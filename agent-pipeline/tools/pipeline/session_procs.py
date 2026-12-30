@@ -8,6 +8,7 @@ from pathlib import Path
 from .configuration import ZOMBIE
 
 PROC = Path("/proc")
+STAT_PPID_FIELD = 1  # the parent pid, counted as STAT_SESSION_FIELD
 STAT_SESSION_FIELD = 3  # fields after the `)` that closes the command name: state, ppid, pgrp, session
 
 
@@ -35,3 +36,15 @@ def kill_members(members: list[tuple[int, str]]) -> None:
     for pid, _cmd in members:
         with contextlib.suppress(ProcessLookupError):
             os.kill(pid, signal.SIGKILL)
+
+
+def ancestors(pid: int, proc: Path = PROC) -> set[int]:
+    """-> the pids of the processes above PID, read from PROC; a process that ended or a missing PROC ends the walk."""
+    found: set[int] = set()
+    while pid > 1:
+        try:
+            pid = int((proc / str(pid) / "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()[STAT_PPID_FIELD])
+        except (OSError, ValueError, IndexError):
+            break
+        found.add(pid)
+    return found

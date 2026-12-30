@@ -96,6 +96,21 @@ class TwoRuns(unittest.TestCase):
         self.assertEqual((len(spans), most_at_once(spans)), (6, 1))
         self.assertIn("a test worker waits", out)
 
+    def test_a_run_that_a_test_starts_with_its_own_environment_does_not_wait_for_its_parent(self):
+        d = Path(tracked_mkdtemp())
+        inner, outer = d / "inner", d / "outer"
+        inner.mkdir()
+        outer.mkdir()
+        (inner / "test_in.py").write_text(FILE.format(log=str(d / "spans")), encoding="utf-8")
+        env = {"PATH": os.environ["PATH"], "HOME": str(d), "QRUN_TMP_BASE": str(d), ENV_TEST_WORKER_MB: str(10**9)}
+        cmd = [sys.executable, "-I", os.path.join(TOOLS, "ptest.py"), "--dir"]
+        call = f"subprocess.run({[*cmd, str(inner)]!r}, env={env!r}, check=True, timeout=30)"
+        text = f"import subprocess, unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        {call}\n"
+        (outer / "test_out.py").write_text(text, encoding="utf-8")
+        p = subprocess.run([*cmd, str(outer)], env=env, capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertTrue((d / "spans").exists())
+
     def test_two_runs_go_at_once_when_there_is_room(self):
         self.assertGreaterEqual(most_at_once(self.runs(worker_mb=1)[0]), min(2, os.cpu_count() or 1))
 
