@@ -39,7 +39,7 @@ Install location: outside every project tree (`uv tool install`, `cargo install 
 Vetted by sec-auditor 2026-10-24 (installed before the rule existed; report: /workspace/.work/fr-numbers/l23/tool-vetting.md). Notes: vulture needs a whitelist file per project; lizard has one maintainer but is long-lived and popular (classifier says "Freeware", licence field says MIT); `cargo audit --version` prints "cargo-audit-audit 0.22.2", a display quirk. No telemetry found; network use is advisory-DB fetches only.
 
 ## Recommended for permanent install (owner decides; the sec-auditor rated these common and useful for every project)
-- Baked into the image (2026-10-29): coverage, pip-audit, bandit, vulture, lizard, ruff, pytest+pytest-cov (base, /usr/local/bin); knip, jscpd, madge, eslint (base, /opt/jstools); cargo-audit, cargo-deny, cargo-machete, cargo-llvm-cov, cargo-bloat (rust profile). Bumping a row also means bumping the ARG in the Dockerfile.
+- Baked into the image (2026-10-29): coverage, pip-audit, bandit, vulture, lizard, ruff, pytest+pytest-cov (base, /usr/local/bin); knip, jscpd, madge, eslint (base, /opt/jstools); cargo-audit, cargo-deny, cargo-machete, cargo-llvm-cov, cargo-bloat (rust profile); golangci-lint, deadcode, govulncheck, gopls (go profile, added 2026-12-30, not vetted by the sec-auditor yet). Bumping a row also means bumping the ARG in the Dockerfile.
 
 ## Rejected
 (none yet)

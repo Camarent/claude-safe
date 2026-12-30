@@ -186,6 +186,12 @@ class PrepareExtrasTest(unittest.TestCase):
         self.assertTrue({"target/", "__pycache__/", "*.pyc", ".venv/"} <= set(ignore_lines(self.repo)))
         self.assertNotIn("node_modules/", ignore_lines(self.repo))
 
+    def test_go_marker(self):
+        write(self.repo, "go.mod", "module example.com/x\n")
+        self.run_main()
+        self.assertTrue({"*.test", "coverage.out"} <= set(ignore_lines(self.repo)))
+        self.assertNotIn("target/", ignore_lines(self.repo))
+
     def test_python_repo_gets_cache_and_coverage_lines_once(self):
         write(self.repo, "pyproject.toml", "")
         write(self.repo, ".gitignore", "mine\n")

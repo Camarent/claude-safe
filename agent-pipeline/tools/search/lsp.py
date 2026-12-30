@@ -3,11 +3,11 @@
 
   lsp.py def|refs|hover FILE LINE[:COL] | FILE SYMBOL     where is it defined / who uses it / type+doc
   lsp.py outline FILE                                     symbols in one file
-  lsp.py symbols NAME [--lang py|js|ts|cpp|rs]        where is NAME defined, project-wide (ctags: exact, prefix, substring)
+  lsp.py symbols NAME [--lang py|js|ts|cpp|rs|go]     where is NAME defined, project-wide (ctags: exact, prefix, substring)
   lsp.py diag FILE                                        type/compile errors in one file
 
 Positions are 1-based. Give a SYMBOL name instead of LINE:COL and the first whole-word match in FILE is used.
-Servers: pyright (py), tsc --lsp (TypeScript 7 native, js/ts), clangd (c/cpp, needs compile_commands.json), rust-analyzer (rs).
+Servers: pyright (py), tsc --lsp (TypeScript 7 native, js/ts), clangd (c/cpp, needs compile_commands.json), rust-analyzer (rs), gopls (go).
 Output is `path:line:col  text`, paths relative to the project root (nearest .git / config file above FILE, else cwd).
 Exit 0 = no server for that file type (def/refs/hover/outline: a hint to use Grep or Read), 3 = server failed. diag: never a false clean: NOT CHECKED (exit 3) if nothing was checked; falls back to py_compile / node --check. `lp nav` runs these ops on the warm pool (lsp_pool.py); this file is the per-call fallback and the path for `symbols`."""
 
@@ -101,7 +101,7 @@ def missing_file_hint(f):
     return f'{f}: no such file; search for it with lp find "<question>"'
 
 
-CTAGS_LANG = {"py": "Python", "js": "JavaScript", "ts": "TypeScript", "cpp": "C,C++", "rs": "Rust"}
+CTAGS_LANG = {"py": "Python", "js": "JavaScript", "ts": "TypeScript", "cpp": "C,C++", "rs": "Rust", "go": "Go"}
 
 
 def below_skipped(f, root):

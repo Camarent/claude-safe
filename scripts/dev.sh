@@ -18,12 +18,12 @@ export UV_NO_PROGRESS=1
 uv() { if [ -n "${UV_BIN:-}" ]; then "$UV_BIN" "$@"; else command uv "$@"; fi; }   # UV_BIN: absolute uv for a run under a CI-like PATH (pr-ready and final gates)
 run() { uv run --frozen --no-sync "$@"; }
 
-# ccn [-C N] [PATH...]: lizard CCN check; default limit 15 over agent-pipeline/tools, a given -C N and PATHs replace them
+# ccn [-C N] [PATH...]: lizard CCN check of the Python, JavaScript and Go files; default limit 15 over agent-pipeline/tools, a given -C N and PATHs replace them
 ccn_check() {
   local limit=15 paths=()
   if [ "${1:-}" = -C ]; then limit="${2:?usage: scripts/dev.sh ccn [-C N] [PATH...]}"; shift 2; fi
   if [ $# -eq 0 ]; then paths=(agent-pipeline/tools); else paths=("$@"); fi
-  run lizard "${paths[@]}" -l python -l javascript -C "$limit" -x "*/tests/*" -w
+  run lizard "${paths[@]}" -l python -l javascript -l go -C "$limit" -x "*/tests/*" -w
 }
 
 # pytest_targets [ARG...]: a basename glob (has *, no slash, not an option) expands to the files under the repo that match it;

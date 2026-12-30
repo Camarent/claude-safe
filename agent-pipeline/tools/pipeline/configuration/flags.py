@@ -135,6 +135,7 @@ TEST_RUNNERS = (  # cmd_guard.py: regexes of command heads that count as a test 
     r"python3?\s+(?:-\w+\s+)*-m\s+(?:pytest|unittest)",
     r"python3?\s+(?:-\w+\s+)*\S*ptest\.py",
     r"(?:\S*/)?cargo\s+test",
+    r"(?:\S*/)?go\s+(?:-C\s+\S+\s+)?test",
     r"(?:\S*/)?npm\s+(?:run\s+)?test",
     r"(?:\S*/)?ctest",
     r"(?:\S*/)?make\s+(?:\S+\s+)*?(?:test|check)",

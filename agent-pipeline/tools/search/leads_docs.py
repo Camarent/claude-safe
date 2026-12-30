@@ -176,7 +176,7 @@ def _tests_for_src(src, tests, extra, text_of, per_src):
 def group_of(f):
     if is_test(f):
         return "tests"
-    if f.endswith((".py", ".js", ".rs", ".ts", ".sh")):
+    if f.endswith((".py", ".js", ".rs", ".go", ".ts", ".sh")):
         return "code"
     return "docs" if f.endswith(".md") else "data"
 

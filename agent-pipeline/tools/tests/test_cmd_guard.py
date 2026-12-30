@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -91,6 +92,9 @@ class CmdGuardTest(unittest.TestCase):
 
         self.assertEqual(test_runners({"test_runners": ["zig test"]}), ("zig test",))
         self.assertIn(r"(?:\S*/)?ctest", test_runners({}))
+        for head in ("go test ./...", "/usr/local/go/bin/go test -race ./pkg", "go -C sub test ./..."):
+            self.assertTrue(any(re.match(r, head) for r in test_runners({})), head)
+        self.assertFalse(any(re.match(r, "go vet ./...") for r in test_runners({})))
 
     def test_cs_qrun_pipe_denied_like_python_form(self):
         for head in ("cs-qrun", "/root/.claude/bin/cs-qrun"):

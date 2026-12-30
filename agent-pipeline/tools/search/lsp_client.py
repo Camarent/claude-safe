@@ -17,6 +17,7 @@ SERVERS = {
     "ts": (["tsc", "--lsp", "--stdio"], "typescript"),
     "cpp": (["clangd", "--background-index=false"], "cpp"),
     "rs": (["rust-analyzer"], "rust"),
+    "go": (["gopls"], "go"),
 }
 EXT = {
     ".py": "py",
@@ -33,8 +34,9 @@ EXT = {
     ".hpp": "cpp",
     ".cxx": "cpp",
     ".rs": "rs",
+    ".go": "go",
 }
-MARKERS = (".git", "pyrightconfig.json", "pyproject.toml", "jsconfig.json", "tsconfig.json", "package.json", "compile_commands.json", "Cargo.toml")
+MARKERS = (".git", "pyrightconfig.json", "pyproject.toml", "jsconfig.json", "tsconfig.json", "package.json", "compile_commands.json", "Cargo.toml", "go.mod")
 
 
 def uri(p):

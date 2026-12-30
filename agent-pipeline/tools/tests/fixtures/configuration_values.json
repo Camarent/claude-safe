@@ -95,7 +95,8 @@
    ".cjs",
    ".ts",
    ".py",
-   ".rs"
+   ".rs",
+   ".go"
   ],
   "facade.AFFECTED_ENTRY_PREFIX": "affected-entry:",
   "facade.AFFECTED_MARKUP_ROOTS": [
@@ -1886,6 +1887,12 @@
     ]
    ],
    [
+    "go",
+    [
+     ".go"
+    ]
+   ],
+   [
     "typescript",
     [
      ".ts",
@@ -1956,6 +1963,15 @@
     [
      "target/"
     ]
+   ],
+   [
+    [
+     "go.mod"
+    ],
+    [
+     "*.test",
+     "coverage.out"
+    ]
    ]
   ],
   "facade.LANG_MARKERS": [
@@ -1977,6 +1993,15 @@
     "rust",
     [
      "Cargo.toml"
+    ],
+    [
+     ""
+    ]
+   ],
+   [
+    "go",
+    [
+     "go.mod"
     ],
     [
      ""
@@ -3944,6 +3969,7 @@
    "python3?\\s+(?:-\\w+\\s+)*-m\\s+(?:pytest|unittest)",
    "python3?\\s+(?:-\\w+\\s+)*\\S*ptest\\.py",
    "(?:\\S*/)?cargo\\s+test",
+   "(?:\\S*/)?go\\s+(?:-C\\s+\\S+\\s+)?test",
    "(?:\\S*/)?npm\\s+(?:run\\s+)?test",
    "(?:\\S*/)?ctest",
    "(?:\\S*/)?make\\s+(?:\\S+\\s+)*?(?:test|check)",

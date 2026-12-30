@@ -85,6 +85,46 @@ class Parsers(unittest.TestCase):
         _, s = P.node_cov("ℹ all files | 85.2 | 70.0 | 80.0 |\n", "")
         self.assertEqual(s, "line 85.2% branch 70.0% funcs 80.0%")
 
+        _, s = P.go_cov("example.com/demo/main.go:5:\tgreet\t100.0%\ntotal:\t\t\t(statements)\t33.3%\n", "")
+        self.assertEqual(s, "statements 33.3%")
+        with self.assertRaises(ValueError):
+            P.go_cov("no coverage\n", "")
+
+    def test_golangci_lint(self):
+        issue = {
+            "FromLinter": "errcheck",
+            "Text": "Error return value of `os.Remove` is not checked",
+            "Severity": "",
+            "Pos": {"Filename": "main.go", "Line": 8},
+        }
+        f, _ = P.golangci_lint(json.dumps({"Issues": [issue], "Report": {}}) + "\n1 issues:\n* errcheck: 1\n", "")
+        self.assertEqual([(x["file"], x["line"], x["rule"], x["severity"]) for x in f], [("main.go", 8, "errcheck", "warning")])
+        self.assertEqual(P.golangci_lint(json.dumps({"Issues": None}), "")[0], [])
+
+    def test_govulncheck_ranks_a_called_vulnerability_over_an_unused_one(self):
+        def found(osv, *trace):
+            return {"finding": {"osv": osv, "fixed_version": "v0.3.7", "trace": list(trace)}}
+
+        module = {"module": "golang.org/x/text", "version": "v0.3.5"}
+        called = {**module, "function": "Parse", "position": {"filename": "language/parse.go", "line": 33}}
+        site = {"module": "example.com/v", "function": "parse", "position": {"filename": "main.go", "line": 5}}
+        entry = {"module": "example.com/v", "function": "main", "position": {"filename": "main.go", "line": 9}}
+        docs = [
+            {"config": {}},
+            {"osv": {"id": "GO-1", "summary": "out of bounds"}},
+            found("GO-1", module),
+            found("GO-2", module),
+            found("GO-1", called, site, entry),
+        ]
+        f, _ = P.govulncheck("\n".join(json.dumps(d, indent=2) for d in docs), "")
+        self.assertEqual([(x["file"], x["line"], x["rule"], x["severity"]) for x in f], [("main.go", 5, "GO-1", "high"), ("go.mod", 0, "GO-2", "warning")])
+        self.assertIn("out of bounds (fixed in v0.3.7); parse calls Parse", f[0]["message"])
+
+    def test_govulncheck_without_a_report_is_an_error_not_a_clean_run(self):
+        for out in ("", "govulncheck: no go.mod file\n"):
+            with self.assertRaises(ValueError):
+                P.govulncheck(out, "")
+
 
 class Runner(unittest.TestCase):
     def fnd(self, tool, file, rule, msg, line=1):

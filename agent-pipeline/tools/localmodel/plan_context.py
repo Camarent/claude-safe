@@ -96,7 +96,7 @@ def _goal_one(repo, text, cfg):
     named = plan_context_parts.model_files(repo, text, cfg)
     lines += ["", f"## files the local model names for each request section (repo {os.path.basename(repo)}; exist, read the ones you need)"]
     lines += digest(repo, with_tests(repo, with_docs(repo, named))) or ["(none)"]
-    out = outline_lines(repo, [f for f in named if f.endswith((".py", ".js", ".rs", ".ts"))][:OUTLINED])
+    out = outline_lines(repo, [f for f in named if f.endswith((".py", ".js", ".rs", ".go", ".ts"))][:OUTLINED])
     if out:
         lines += ["", "## outline of the first named files", *out]
     lines.append(f"\n(built in {round(time.time() - t0)} s: index {t_index} s, local model {round(time.time() - t1)} s)")
@@ -125,7 +125,7 @@ def _explore_one(root, files, whys):
     named = list(with_tests(root, with_docs(root, files)))
     lines += digest(root, named) or ["(none)"]
     lines += _why_lines(whys)
-    out = outline_lines(root, [f for f in files if f.endswith((".py", ".js", ".rs", ".ts"))][:OUTLINED])
+    out = outline_lines(root, [f for f in files if f.endswith((".py", ".js", ".rs", ".go", ".ts"))][:OUTLINED])
     if out:
         lines += ["", "## outline of the first named files", *out]
     return lines

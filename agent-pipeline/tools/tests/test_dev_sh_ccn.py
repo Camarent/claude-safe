@@ -44,6 +44,16 @@ class CcnArgsTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("busy", r.stdout)
 
+    def test_go_over_limit_fails(self):
+        go_dir = tracked_mkdtemp()
+        branches = "".join(f"\tif n == {i} {{\n\t\treturn {i}\n\t}}\n" for i in range(12))
+        with open(os.path.join(go_dir, "busy.go"), "w", encoding="utf-8") as f:
+            f.write(f"package x\n\nfunc busy(n int) int {{\n{branches}\treturn -1\n}}\n")
+        self.assertEqual(self._ccn("-C", "13", go_dir).returncode, 0)
+        r = self._ccn("-C", "12", go_dir)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("busy", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

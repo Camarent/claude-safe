@@ -9,15 +9,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(TOOLS))
-DOCKERFILES = ["Dockerfile", "profiles/rust.Dockerfile"]
+DOCKERFILES = ["Dockerfile", "profiles/rust.Dockerfile", "profiles/go.Dockerfile"]
 PROFILE = "profiles/rust.Dockerfile"
+GO_PROFILE = "profiles/go.Dockerfile"
 LOCAL_BASE_REF = "${BASE}"
 LOCAL_BASE_DEFAULT = "ARG BASE=claude-safe:latest"
 DIGEST_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
 FROM_RE = re.compile(r"^\s*FROM\s+(\S+)")
 SHA_CHECK = "sha256sum -c"
 # Number of checksum verifications per file: one per downloaded tarball or installer.
-EXPECTED_CHECKS = {"Dockerfile": 3, PROFILE: 2}
+EXPECTED_CHECKS = {"Dockerfile": 3, PROFILE: 2, GO_PROFILE: 2}
 # Values from pins.md; each must appear in the file that uses it.
 PINS = {
     "Dockerfile": [
@@ -32,6 +33,12 @@ PINS = {
         "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55",  # rustup-init x86_64
         "9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282",  # rustup-init aarch64
         "410101009739b9d01c7d5affaaad6e9c9a24b4cba6791a4805db8e89b9bf7af2",  # wasm-pack x86_64
+    ],
+    GO_PROFILE: [
+        "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91",  # go amd64
+        "6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb",  # go arm64
+        "9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758",  # golangci-lint amd64
+        "528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066",  # golangci-lint arm64
     ],
 }
 # Lines that fetch a moving target or run remote code without a checksum.
@@ -63,10 +70,18 @@ class ImagePins(unittest.TestCase):
             self.assertRegex(ref, DIGEST_RE)
 
     def test_profile_from_is_only_local_base(self):
-        text = read(PROFILE)
-        self.assertIn(LOCAL_BASE_DEFAULT, text.splitlines())
-        refs = froms(text)
-        self.assertEqual([r for r in refs if not DIGEST_RE.search(r)], [LOCAL_BASE_REF])
+        for rel in (PROFILE, GO_PROFILE):
+            text = read(rel)
+            self.assertIn(LOCAL_BASE_DEFAULT, text.splitlines(), rel)
+            self.assertEqual([r for r in froms(text) if not DIGEST_RE.search(r)], [LOCAL_BASE_REF], rel)
+
+    def test_go_tools_are_installed_at_a_pinned_version(self):
+        text = read(GO_PROFILE)
+        installs = re.findall(r'go install "([^"]+)"', text)
+        self.assertEqual([i.split("@v")[0].rsplit("/", 1)[1] for i in installs], ["gopls", "deadcode", "govulncheck"])
+        for name in (re.search(r"@v\$\{(\w+)\}$", i) for i in installs):
+            assert name is not None
+            self.assertRegex(text, rf"(?m)^ARG {name[1]}=\d+\.\d+\.\d+$")
 
     def test_no_latest_or_latest_fallback_or_pipe_to_shell(self):
         for rel in DOCKERFILES:

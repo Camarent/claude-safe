@@ -83,3 +83,14 @@ AUDIT_PROJECT_DEFAULTS: dict = {
     "sec_audit_paths": SEC_AUDIT_PATHS,  # see above; a project list replaces it
     "small_batch_audit_max_tasks": SMALL_BATCH_AUDIT_MAX_TASKS,  # see above; a project value replaces it, 0 = off
 }
+
+# audit tools (agent-pipeline/tools/audit): output caps, parser thresholds and exit codes
+AUDIT_FOOTER_LIST_MAX = 30  # changed files named in the audit context footer before "(+N)"
+AUDIT_QUOTED_TOKEN_MAX_CHARS = 120  # longest single-word quoted token of an audit message that is kept
+AUDIT_PRINT_FINDINGS_MAX = 10  # findings printed per tool before "... +N more, see findings.json"
+AUDIT_TOOL_FAILED_RC = 2  # audit_run exit code of a tool that is missing or crashed (1 = findings)
+COMMAND_NOT_FOUND_RC = 127  # shell exit code of a command that is not on PATH
+ESLINT_SEVERITY_ERROR = 2  # eslint JSON severity of an error (1 = warning)
+LIZARD_CSV_MIN_COMMAS = 10  # comma count of a lizard CSV row (a line with fewer is not one)
+LIZARD_CSV_MIN_FIELDS = 11  # fields of a lizard CSV row: nloc, ccn, ... up to the function name and line
+BRIEF_MAX_CHARS = 6000  # brieflint: longest brief text before a warning to move reference text to a file slice

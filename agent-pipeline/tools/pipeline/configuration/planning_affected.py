@@ -11,6 +11,7 @@ AFFECTED_CODE_EXTS = (
     ".ts",
     ".py",
     ".rs",
+    ".go",
 )  # only code files and code tests are matched by name (data, docs and styles are named by far too many tests)
 AFFECTED_TEST_DIRS = {"test", "tests"}  # a file under a directory of this name is a test file
 # import root of the pipeline package: a planned path maps to its dotted module under it; its `tests` dir is scanned for importers
