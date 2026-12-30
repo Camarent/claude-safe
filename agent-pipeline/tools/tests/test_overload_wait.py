@@ -66,7 +66,7 @@ class FakeHost:
         self.t = 0.0
         self.stopped = False
         self.load = lambda: (load, load, load)
-        self.host = overload_wait.Host(self.read_load, lambda: CPUS, self.sleep, lambda: self.t, lambda: self.stopped, lambda: NOON + self.t, lambda: False)
+        self.host = overload_wait.Host(self.read_load, lambda: CPUS, self.sleep, lambda: self.t, lambda: self.stopped, lambda: NOON + self.t, lambda: None)
         self.stop_on_sleep = stop_on_sleep
 
     def read_load(self):

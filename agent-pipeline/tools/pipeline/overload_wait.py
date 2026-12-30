@@ -26,15 +26,21 @@ from .configuration import (
 )
 
 
-def _tools_unmerged() -> bool:
-    """True when git lists an unmerged file under the tools dir (False for tools that are in no git checkout)."""
-    return bool(gitx.try_text(TOOLS_DIR, "ls-files", "--unmerged", "--", ".").strip())
+def _tools_unmerged() -> float | None:
+    """The wall time the present merge began when git lists an unmerged file under the tools dir, else None (also for tools in no git checkout).
+    Git writes AUTO_MERGE when a merge stops on a conflict; without that file the start is unknown (0.0): the cap is over, so nothing waits."""
+    if not gitx.try_text(TOOLS_DIR, "ls-files", "--unmerged", "--", ".").strip():
+        return None
+    try:
+        return os.path.getmtime(os.path.join(TOOLS_DIR, gitx.try_text(TOOLS_DIR, "rev-parse", "--git-path", "AUTO_MERGE").strip()))
+    except OSError:
+        return 0.0
 
 
 @dataclass(frozen=True, slots=True)
 class Host:
     """What the wait reads from the host: load averages, CPU count, clock, sleep, the driver's stop flag, the wall clock
-    and whether a tools file waits for a hand merge (merge_settle)."""
+    and the wall time a hand merge that still holds a tools file began, None without one (merge_settle)."""
 
     load: Callable[[], tuple[float, float, float]] = os.getloadavg
     cpus: Callable[[], int | None] = os.cpu_count
@@ -42,7 +48,7 @@ class Host:
     now: Callable[[], float] = time.monotonic
     stopping: Callable[[], bool] = lambda: claude_proc.STOP_LATCHED
     wall: Callable[[], float] = time.time
-    unmerged: Callable[[], bool] = _tools_unmerged
+    unmerged: Callable[[], float | None] = _tools_unmerged
 
 
 T = TypeVar("T")

@@ -5,6 +5,7 @@ import contextlib
 import io
 import os
 import sys
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -26,7 +27,13 @@ class FakeHost:
     def __init__(self, *merges, stop_at=None):
         self.t, self.merges, self.stop_at = 0.0, merges, stop_at
         self.host = overload_wait.Host(
-            load=lambda: (0.0, 0.0, 0.0), cpus=lambda: 8, sleep=self.sleep, now=lambda: self.t, stopping=self.stopping, unmerged=self.unmerged
+            load=lambda: (0.0, 0.0, 0.0),
+            cpus=lambda: 8,
+            sleep=self.sleep,
+            now=lambda: self.t,
+            wall=lambda: self.t,
+            stopping=self.stopping,
+            unmerged=self.unmerged,
         )
 
     def sleep(self, seconds):
@@ -36,7 +43,7 @@ class FakeHost:
         return self.stop_at is not None and self.t >= self.stop_at
 
     def unmerged(self):
-        return any(start <= self.t < end for start, end in self.merges)
+        return next((start for start, end in self.merges if start <= self.t < end), None)
 
 
 class ScriptStepTest(unittest.TestCase):
@@ -78,6 +85,12 @@ class ScriptStepTest(unittest.TestCase):
         self.assertEqual(self.step(FakeHost((0, 10 * MERGE_SETTLE_WAIT_S)), [(0, GREEN)]), (GREEN, [MERGE_SETTLE_WAIT_S]))
         self.assertEqual(self.step(FakeHost((0, 600), stop_at=30), [(0, GREEN)]), (GREEN, [30]))
 
+    def test_all_steps_share_one_cap_per_merge_and_none_reruns_while_it_is_on(self):
+        fake = FakeHost((0, 10 * MERGE_SETTLE_WAIT_S))
+        self.assertEqual(self.step(fake, [(10, CRASH)]), (CRASH, [MERGE_SETTLE_WAIT_S]))
+        self.assertEqual(self.step(fake, [(10, CRASH)]), (CRASH, [MERGE_SETTLE_WAIT_S + 10]))
+        self.assertEqual(fake.t, MERGE_SETTLE_WAIT_S + 20)
+
     def test_a_merge_step_reports_its_own_conflict_at_once(self):
         fake = FakeHost((5, 600))
         self.assertEqual(self.step(fake, [(10, RED)], task=f"{MERGE_STEP_PREFIX}1"), (RED, [0]))
@@ -116,14 +129,16 @@ class RealConflictTest(unittest.TestCase):
         git(repo, "checkout", "-q", "main")
         commit("main")
         with mock.patch.object(overload_wait, "TOOLS_DIR", tools):
-            self.assertFalse(overload_wait.Host().unmerged())
+            self.assertIsNone(overload_wait.Host().unmerged())
             git(repo, "merge", "--squash", "job", check=False)
-            self.assertTrue(overload_wait.Host().unmerged())
+            self.assertAlmostEqual(overload_wait.Host().unmerged() or 0.0, time.time(), delta=60)
+            os.remove(os.path.join(repo, ".git", "AUTO_MERGE"))  # an unknown start: still unmerged, with the cap over
+            self.assertEqual(overload_wait.Host().unmerged(), 0.0)
             git(repo, "checkout", "--ours", "tools/a.py")
             git(repo, "add", "tools/a.py")
-            self.assertFalse(overload_wait.Host().unmerged())
+            self.assertIsNone(overload_wait.Host().unmerged())
         with mock.patch.object(overload_wait, "TOOLS_DIR", tracked_mkdtemp()):  # installed tools: no git checkout
-            self.assertFalse(overload_wait.Host().unmerged())
+            self.assertIsNone(overload_wait.Host().unmerged())
 
 
 if __name__ == "__main__":

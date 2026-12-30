@@ -76,6 +76,36 @@ class DocsLeftoverTest(unittest.TestCase):
         self.run_step(DEV)
         self.assertIn(f"?? {PARTIAL}", self.status_at_report)
 
+    def _merge_during_the_session(self, main_text):
+        """A squash merge of a branch that rewrites PARTIAL starts during the session; MAIN_TEXT is PARTIAL on the stage branch (None: no such file)."""
+        git(self.repo, "checkout", "-q", "-b", "job")
+        self.write(PARTIAL, "job\n")
+        git(self.repo, "add", PARTIAL)
+        git(self.repo, "commit", "-qm", "job", "--", PARTIAL)
+        git(self.repo, "checkout", "-q", "stage/s")
+        if main_text is not None:
+            self.write(PARTIAL, main_text)
+            git(self.repo, "add", PARTIAL)
+            git(self.repo, "commit", "-qm", "main", "--", PARTIAL)
+        head = git(self.repo, "rev-parse", "HEAD")
+
+        def merging(*_a, **_k):
+            git(self.repo, "merge", "-q", "--squash", "job", check=False)
+            return {**claude.usage({}), "result": "VERDICT: DONE\n"}
+
+        self.c.session = merging
+        err = self.run_step(DOCS_WRITER)
+        self.assertIn(f"NOT committed: {PARTIAL}", err)
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), head)
+
+    def test_a_conflict_that_starts_during_the_session_is_not_committed(self):
+        self._merge_during_the_session("main\n")
+        self.assertIn(f"AA {PARTIAL}", self.status_at_report)
+
+    def test_the_files_of_a_clean_open_merge_are_not_committed(self):
+        self._merge_during_the_session(None)
+        self.assertIn(f"A  {PARTIAL}", self.status_at_report)
+
     def test_a_real_vibe_fallback_leaves_a_clean_docs_tree(self):
         """The same through the routed session: vibe ends at its turn cap, claude reruns the step."""
         self.c.session = routed_session.session

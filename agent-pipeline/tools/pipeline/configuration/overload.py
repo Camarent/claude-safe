@@ -23,6 +23,6 @@ OVERLOAD_REPORT_RED_RE = r"(?m)^(?:gate [^\n]+: FAILED|FAIL) \(\d+s\) [^\n]*$"  
 OVERLOAD_REPORT_TIMEOUT_RE = r"(?m)\n  (?:FAIL exit 124 \(log: [^\n]*\)|timed out after [\d.]+s \(ORCH_SCRIPT_TIMEOUT\))$"
 OVERLOAD_LINE_RED_RE = r"(?m)^`[^\n]*` (?:exited \d+|could not run|cannot run)[^\n]*$"  # testrun: the header of a red Test line
 OVERLOAD_LINE_TIMEOUT_RE = r"` (?:exited 124:|could not run: Command [^\n]* timed out after [\d.]+ seconds)$"  # that header for a timeout
-MERGE_SETTLE_WAIT_S = 1800  # merge_settle: the longest a script step waits for a hand merge in the checkout the tools run from; then it runs as before
+MERGE_SETTLE_WAIT_S = 1800  # merge_settle: how long after its start a hand merge in the tools checkout holds script steps back
 MERGE_SETTLE_POLL_S = 5.0  # merge_settle: seconds between two looks at the merge
 CONFLICT_MARKER = "<<<<<<< "  # merge_settle: git's first conflict marker, as a crash on a half-merged tools file quotes it
