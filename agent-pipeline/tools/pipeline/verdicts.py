@@ -91,9 +91,9 @@ CHECK_ERROR_ESCALATE_RE = re.compile(
 CHECK_ERROR_DEFECT_RE = re.compile(
     r"^[^\w\n]*(?:\d+[^\w\n]*)?(?:wrong|risky)[^\w\n]*:", re.I | re.M
 )  # a `wrong:` / `risky:` finding line, a numbered one too (`1. risky: <finding>`)
-CHECK_ERROR_NOT_DONE_RE = re.compile(
-    r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b[^\n]*\bNOT DONE\b", re.M
-)  # a criteria line (`- C2 routing: NOT DONE, ...`) still open: no CHECK-ERROR-only result
+# a criteria line whose status is NOT DONE (`- C2 routing: NOT DONE, ...`) still open: no CHECK-ERROR-only result;
+# the status follows a colon (the title may hold colons too), so a history word after the status does not count
+CHECK_ERROR_NOT_DONE_RE = re.compile(r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b[^\n]*:\s*\W*NOT DONE\b", re.M)
 PLAN_OR_SPEC_RE = re.compile(
     rf"^\W*(?:{re.escape(PLAN_ERROR)}|{re.escape(SPEC_CONFLICT)})\W*:", re.I | re.M
 )  # a plan or spec line routes elsewhere (steps_review)
@@ -188,6 +188,29 @@ def is_nit_only_fail(text) -> bool:
     return bool(NIT_ONLY_RE.search(text)) and not WRONG_NONZERO_RE.search(text) and not WRONG_BULLET_RE.search(text) and not CITED_BULLET_RE.search(text)
 
 
+def _names_open_defect(text) -> bool:
+    """True when a report names an open defect: a wrong or risky count or bullet, a cited bullet, a security ESCALATE,
+    or a criteria line still NOT DONE. Shared by _done_zero_counts and _check_error_only."""
+    return bool(
+        WRONG_NONZERO_RE.search(text)
+        or WRONG_BULLET_RE.search(text)
+        or CITED_BULLET_RE.search(text)
+        or CHECK_ERROR_DEFECT_RE.search(text)
+        or CHECK_ERROR_ESCALATE_RE.search(text)
+        or CHECK_ERROR_NOT_DONE_RE.search(text)
+    )
+
+
+def _done_zero_counts(role, m, text) -> bool:
+    """True for a reviewer `VERDICT: DONE` with the counts line `wrong 0, risky 0, nit 0`, no open defect (see _names_open_defect),
+    and no ESCALATE, CHECK-ERROR, PLAN-ERROR or SPEC-CONFLICT line: a clean report written with the wrong word."""
+    if not (bool(m) and m.group(1) == DONE and role == REVIEWER):
+        return False
+    if not ZERO_COUNTS_RE.search(text):
+        return False
+    return not (_names_open_defect(text) or ESCALATE_LINE_RE.search(text) or CHECK_ERROR_RE.search(text) or PLAN_OR_SPEC_RE.search(text))
+
+
 def _reviewer_undefined_escalate(role, m, text):
     """True for a reviewer ESCALATE with no `ESCALATE:` security line and no defect named as file:line: nothing for the dev to act on, so the reviewer runs once more."""
     return bool(m) and m.group(1) == ESCALATE and role == "reviewer" and not ESCALATE_LINE_RE.search(text) and not ESCALATE_DEFECT_RE.search(text)
@@ -221,12 +244,7 @@ def _check_error_only(role, m, text):
     if not (bool(m) and m.group(1) == FAIL and role == REVIEWER and CHECK_ERROR_RE.search(text) and CHECK_ERROR_COUNTS_RE.search(text)):
         return False
     return not (
-        WRONG_NONZERO_RE.search(text)
-        or WRONG_BULLET_RE.search(text)
-        or CITED_BULLET_RE.search(text)
-        or CHECK_ERROR_DEFECT_RE.search(text)
-        or CHECK_ERROR_ESCALATE_RE.search(text)
-        or CHECK_ERROR_NOT_DONE_RE.search(text)
+        _names_open_defect(text)
         or PLAN_OR_SPEC_RE.search(text)
         or any(ESCALATE_DEFECT_RE.search(ln) and not CHECK_ERROR_RE.search(ln) for ln in text.splitlines())
     )
@@ -390,6 +408,11 @@ def _findings_verdict(role, result, block, text, safe) -> tuple[str, str]:
 def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False) -> tuple[str, str]:
     """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks. A status block with a wrong or risky count
     turns the zero-count downgrade off."""
+    if not block_defect and _done_zero_counts(role, m, text):
+        return (
+            "PASS",
+            f"done_normalised: reviewer DONE with wrong 0, risky 0, nit 0 and no defect line: PASS, report {report_id or '-'}",
+        )  # a reviewer that wrote DONE for a clean report: the rubric words are PASS, FAIL, ESCALATE
     if not block_defect and _zero_wrong_downgrade(role, m, text):
         return (
             "PASS",

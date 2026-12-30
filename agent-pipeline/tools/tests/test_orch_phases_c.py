@@ -55,7 +55,7 @@ class PhaseTest(PhaseHarness, unittest.TestCase):
         self.run_batch(["dev"], "DONE")
         self.run_batch(["reviewer"], "PASS")
         self.go("retry", "--step", "task-1", "--from", "review")
-        self.assertEqual([x["agent"] for x in self.batch()], ["reviewer"])
+        self.assertEqual([x["agent"] for x in self.batch_agents()], ["reviewer"])  # past the script checks that run again on the rebased head
 
     def test_index_refresh_done_then_live_check(self):
         self.post("flags: index\nPUBLISH: https://x/y\n")
