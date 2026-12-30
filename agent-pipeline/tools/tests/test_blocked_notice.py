@@ -17,7 +17,6 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools dir first, before the pipeline imports
 
 from pipeline import blocked_notice, fixer_hook, fixer_launch, ops_preflight, stuck_reminder
-from pipeline.backlog_send import SECRET_KEYS
 from pipeline.configuration import (
     AGENT_SESSION_ON,
     BACKLOG_MANUAL_BLOCK,
@@ -351,7 +350,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         (stage / BLOCKED_FILE).write_text(block + "\n", encoding="utf-8")
         secrets = root / "home" / BACKLOG_SECRETS_PATH
         secrets.parent.mkdir(parents=True, exist_ok=True)
-        secrets.write_text("".join(f"{key}=x\n" for key in SECRET_KEYS), encoding="utf-8")
+        secrets.write_text("TELEGRAM_BOT_TOKEN=x\nTELEGRAM_CHAT_ID=x\n", encoding="utf-8")
         out = root / "posts"
         out.write_text("", encoding="utf-8")
         args = ["run", "feat", "--dir", str(root / "proj"), *flags]
