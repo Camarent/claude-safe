@@ -2,10 +2,15 @@
 
 import datetime
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import pr_release
 from pipeline import release_changelog as rc
 from pipeline.configuration import PUBLIC_HOME_PREFIX, PUBLIC_ROOT_HOME_PREFIX
 
@@ -59,6 +64,37 @@ class InsertTest(unittest.TestCase):
     def test_a_file_with_no_version_section_gets_it_at_the_end(self):
         got = rc.insert("# Changelog\n", "## [0.1.0] - d\n", "0.1.0")
         self.assertEqual(got, "# Changelog\n\n## [0.1.0] - d\n")
+
+
+class WriteBumpTest(unittest.TestCase):
+    """_write_bump on a temp git repo: the changelog write lands on disk before the bump commit."""
+
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        env = {"HOME": home.name, **{f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}}
+        p = mock.patch.dict(os.environ, env)
+        p.start()
+        self.addCleanup(p.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = tmp.name
+        version = {"path": "VERSION", "pattern": r"^(?P<version>\d+\.\d+\.\d+)$", "count": 1}
+        self.cfg = {"release": {"version_files": [version]}, "branch_release": "master", "changelog_file": "NEWS.md"}
+        Path(self.d, "NEWS.md").write_text(BASE, encoding="utf-8")
+        Path(self.d, "VERSION").write_text("0.1.0\n", encoding="utf-8")
+        Path(self.d, ".work", "s").mkdir(parents=True)
+        Path(self.d, ".work", "s", "TASKS.md").write_text("pr-title: fix(x): stop a crash\n", encoding="utf-8")
+        subprocess.run(["git", "-C", self.d, "init", "-q", "-b", "master"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", self.d, "add", "-A"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", self.d, "commit", "-qm", "init"], check=True, capture_output=True)
+
+    def test_write_bump_puts_the_new_version_section_on_disk(self):
+        bump = pr_release._Bump("0.1.0", "0.1.1", "bumped", False, "master")
+        pr_release._write_bump(self.d, self.cfg, self.d, "s", "master", bump)
+        text = Path(self.d, "NEWS.md").read_text(encoding="utf-8")
+        self.assertIn("## [0.1.1]", text)
+        self.assertLess(text.index("## [0.1.1]"), text.index("## [0.1.0]"))
 
 
 if __name__ == "__main__":

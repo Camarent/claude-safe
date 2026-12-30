@@ -98,7 +98,6 @@ NEEDS_CLAUDE_SAFE = (
     "test_gate_time_config.py",
     "test_gates_final.py",
     "test_install_check.py",
-    "test_line_length_gate.py",  # its real-rules test reads the repo-root pyproject.toml, which a bare copy lacks
     "test_backlog_clear_7_gates.py",
     "test_lead_returns.py",
     "test_line_length_gate.py",  # test_real_rules_list_holds_e501 reads the repo-root pyproject.toml and ruff baseline; the copy has neither
@@ -219,6 +218,9 @@ class ForeignRepoTest(unittest.TestCase):
         self.assertNotIn("test_pipeline_auto.py", names)
         self.assertNotIn("test_shared_wiring.py", names)
         self.assertFalse(set(NEEDS_CLAUDE_SAFE) & set(names))
+
+    def test_needs_claude_safe_names_listed_once(self):
+        self.assertEqual(len(NEEDS_CLAUDE_SAFE), len(set(NEEDS_CLAUDE_SAFE)))
 
     def test_changed_behaviour_tests_pass_in_a_tree_with_no_claude_safe_files(self):
         tools = self.make_copy()
