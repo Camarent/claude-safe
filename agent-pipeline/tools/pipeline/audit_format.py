@@ -214,8 +214,8 @@ def diff_slice_names(a) -> list[str]:
 
 RUN_BOUNDARY = (
     " The check gate and the tests already ran on this head: run no test suite, no gate and no mutation copy, do not list folders; a missing test is a finding."
-    " Turn budget: each message sends the whole context again. Read all the slice files in one message, as parallel Read calls, before any search; send independent searches together "
-    "the same way. Search again only for what will be a finding: a search that shows the code is fine needs no second one."
+    " Turn budget: each message sends the whole context again. Read all the slice files in one message, as parallel Read calls, before any search; "
+    "send independent searches together the same way. Search again only for what will be a finding: a search that shows the code is fine needs no second one."
 )
 COVERAGE_WORD_RE = re.compile(r"\bcov(?:erage)?\b", re.I)  # a gate command that measures coverage
 

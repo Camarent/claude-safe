@@ -4,7 +4,6 @@ driver_run wraps the whole entry script (the fixer launch and the in-process mai
 
 planner_run wraps the plan entry script the same way, for a plan `run` call only: no start, one end message (planned, or plan
 failed) at the end, none inside a loop batch.
-
 A run or plan started inside an agent session (ENV_AGENT_SESSION) sends nothing: only the owner's own runs report.
 """
 
@@ -313,14 +312,14 @@ def _begin_run(
 ) -> tuple[datetime, str | None, bool]:
     """-> (start time, live log path, start sent) of the first process of the run NAME.
 
-    Sets the ENV_RUN_NOTICE marker in ENVIRON. A batch, and a launch that will be refused, sends nothing and opens no live log. A run whose state file says it started
-    sends no second start. The state file is written only after a sent start, and only when the run folder exists.
+    Sets the ENV_RUN_NOTICE marker in ENVIRON. A batch, and a launch that will be refused, sends nothing and opens no live log.
+    A run whose state file says it started sends no second start. The state file is written only after a sent start, and only when the run folder exists.
     """
     start = now()
     environ[ENV_RUN_NOTICE] = _marker_text(os.getpid(), start)
     if environ.get(ENV_BACKLOG_BATCH):
         return start, None, False
-    if launch_refused(work_dir, folder_of(work_dir, entry.name_of_stage(name)), None):  # the run that holds the lock has sent its own start
+    if launch_refused(work_dir, folder_of(work_dir, entry.name_of_stage(name)), None):  # the running one sent its start
         return start, None, False
     log_path = _open_live_log(work_dir, name)
     state_path = run_state_path(work_dir, name)

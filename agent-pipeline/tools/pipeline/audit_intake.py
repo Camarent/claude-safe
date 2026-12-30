@@ -249,8 +249,9 @@ def nits_rerun(log: str, evs: list[dict], kinds: list[tuple[str, str]], make_ste
 
 
 def nits_only(role: str, body: str) -> bool:
-    """-> True when the status block of an audit report BODY lists nits and no other finding. A fix plan skips nits, so a FIXES for them would only bring the same
-    nits back in the re-audit. A report without a well-formed findings list, and a UX audit (its unseen screens count as fixes), is never nits only."""
+    """-> True when the status block of an audit report BODY lists nits and no other finding. A fix plan skips nits,
+    so a FIXES for them would only bring the same nits back in the re-audit.
+    A report without a well-formed findings list, and a UX audit (its unseen screens count as fixes), is never nits only."""
     block = status_block(body)
     if role == UX_REVIEWER or block is None or MARK_FINDINGS_ERROR in block:
         return False

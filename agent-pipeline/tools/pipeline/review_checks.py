@@ -140,6 +140,12 @@ def _names(test: str, line: str) -> bool:
     return any(tok == test or tok.endswith("/" + test) or os.path.basename(test) == tok for tok in re.findall(r"[^\s,:]+", line))
 
 
+def _check_proof(root: str, tests: list[str], named: list[str], status: int, output: str) -> None:
+    """CheckRunError when a red run of TESTS in ROOT proves no file red: it names none (the runner itself failed), or it could not load a file."""
+    if not named or UNLOADED_TEST in output:
+        raise CheckRunError(f"related tests {', '.join(tests)} could not run in `{root}`: exit {status}: {_tail(output)}")
+
+
 def red_tests(root: str, tests: list[str], test_cmd: str, runner: Runner = _run_test, *, prove: bool = False) -> list[tuple[str, str]]:
     """(test, output tail) of each test in TESTS that is red in ROOT, in TESTS order. One runner call runs them all; the names come from the full
     output, so a long run never hides a failed file. After a red run the files it did not name run again, in one call, until that call is green:
@@ -152,8 +158,8 @@ def red_tests(root: str, tests: list[str], test_cmd: str, runner: Runner = _run_
         if not status:
             break
         named = _named_red(left, output)
-        if prove and (not named or UNLOADED_TEST in output):  # the runner failed, not the tests: nothing is proven red
-            raise CheckRunError(f"related tests {', '.join(left)} could not run in `{root}`: exit {status}: {_tail(output)}")
+        if prove:
+            _check_proof(root, left, named, status, output)
         for t in named or left:
             red[t] = "\n".join(ln for ln in output.splitlines() if _names(t, ln)) or _tail(output)
         if not any(t in red for t in left):  # progress guard: a red run that adds no file would loop forever

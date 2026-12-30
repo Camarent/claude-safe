@@ -46,8 +46,8 @@ DONE_COUNT = DoneCountPhrases(
 
 
 class ExitClausePhrases(NamedTuple):
-    """Regexes (case-insensitive) of plan_check_scope.check_exit_clause: `all_zero` matches a Done clause that asks exit 0 of every step; `excepted` marks a clause that
-    names an exception; `exits_nonzero` matches a step that exits 1 by design."""
+    """Regexes (case-insensitive) of plan_check_scope.check_exit_clause: `all_zero` matches a Done clause that asks exit 0 of every step; `excepted` marks a
+    clause that names an exception; `exits_nonzero` matches a step that exits 1 by design."""
 
     all_zero: str
     excepted: str

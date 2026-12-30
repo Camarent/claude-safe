@@ -1,5 +1,5 @@
-"""The phases the lead skipped, for the acceptance step: a checklist command that needs a file only a skipped phase would have made is not run, and the reviewer of the
-MANUAL items is told which phases are out of scope. The Plan.md checklist itself stays as written."""
+"""The phases the lead skipped, for the acceptance step: a checklist command that needs a file only a skipped phase would have made
+is not run, and the reviewer of the MANUAL items is told which phases are out of scope. The Plan.md checklist itself stays as written."""
 
 import os
 import re
@@ -8,10 +8,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import task_text
-from .configuration import ACCEPTANCE_CMD_TAG, ACCEPTANCE_SKIPPED, EV_SKIP, ORCH_LOG, PHASES_DIR, WORK_DIR
+from .configuration import ACCEPTANCE_CMD_TAG, EV_SKIP, ORCH_LOG, PHASES_DIR, WORK_DIR
 from .plan_files import paths_in
 from .steps_history import history
 from .util import read_jsonl, read_text
+
+ACCEPTANCE_SKIPPED = "SKIPPED"  # acceptance.md status of a `cmd:` line that needs a file of a skipped phase (not run)
 
 
 class SkippedPhase(NamedTuple):
@@ -42,7 +44,8 @@ def skipped_phases(workspace: str, feature: str) -> list[SkippedPhase]:
 
 
 def _names(cmd: str, path: str) -> bool:
-    """True when a word of the command CMD names the file PATH: its path, the end of that path (`test_x.py`, `tests/test_x.py`), or a longer path that ends with it."""
+    """True when a word of the command CMD names the file PATH: its path, the end of that path (`test_x.py`, `tests/test_x.py`),
+    or a longer path that ends with it."""
     words = [w.removeprefix("./") for w in re.findall(r"[\w./-]+", cmd)]
     return any(w and (w == path or path.endswith("/" + w) or w.endswith("/" + path)) for w in words)
 
@@ -78,4 +81,7 @@ def scope_note(phases: list[SkippedPhase]) -> str:
     if not phases:
         return ""
     named = "; ".join(f"{ph.name} ({ph.note or 'no reason given'})" for ph in phases)
-    return f"The lead skipped every task of these phases: {named}. Their work is out of scope: judge each item without it, and give no FAIL for work only they would have done.\n"
+    return (
+        f"The lead skipped every task of these phases: {named}. Their work is out of scope: judge each item without it, "
+        "and give no FAIL for work only they would have done.\n"
+    )
