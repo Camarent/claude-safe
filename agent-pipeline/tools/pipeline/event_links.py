@@ -156,13 +156,12 @@ def gate_dispatch(full, failure):
 
 
 def ran_for(full, mine, report, cause) -> bool:
-    """True when a dispatch of cause `cause` in `mine` reacts to `report`; a dispatch with no usable key counts when it stands after
-    `report` in `mine`."""
+    """True when a dispatch of cause `cause` in `mine` reacts to `report`, or stands after it in `mine`. The answers chain alone misses a report
+    logged while an earlier check was in flight: the next check answers that check's report, so no later chain ever reaches `report`."""
     for g in mine:
         if g["ev"] != EV_DISPATCH or event_cause.cause(g) != cause:
             continue
-        r = reacts_to(full, g, report.get("id"))
-        if r is True or (r is None and _after(mine, g, report)):
+        if _after(mine, g, report) or reacts_to(full, g, report.get("id")) is True:
             return True
     return False
 

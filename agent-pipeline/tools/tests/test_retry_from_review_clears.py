@@ -70,10 +70,12 @@ class RetryFromReviewClearsBlockedTest(unittest.TestCase):
         self.assertEqual([e["id"] for e in history(evs, TASK["id"])], ["a1", "a1"])
 
     def test_test_run_is_dropped_after_retry_from_review(self):
-        # arrange: dev DONE, green test run, then the lead retries from the review step
-        evs = [dev("a1"), done("a1"), script_test_run("a2"), script_test_run_rep("a2", "DONE"), review_retry()]
-        # act / assert: the test-run events go, the dev's events stay
-        self.assertEqual([e["id"] for e in history(evs, TASK["id"])], ["a1", "a1"])
+        for verdict in ("DONE", "FAIL"):  # a red test run that is kept would raise the same ask again
+            with self.subTest(verdict=verdict):
+                # arrange: dev DONE, a test run, then the lead retries from the review step
+                evs = [dev("a1"), done("a1"), script_test_run("a2"), script_test_run_rep("a2", verdict), review_retry()]
+                # act / assert: the test-run events go, the dev's events stay
+                self.assertEqual([e["id"] for e in history(evs, TASK["id"])], ["a1", "a1"])
 
     def test_plain_retry_still_resets_the_whole_task(self):
         # decoy: a plain retry (no --from) drops every earlier event of the task
