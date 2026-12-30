@@ -12,7 +12,7 @@ import tempfile
 import time
 from collections.abc import Callable
 
-from . import gitx, pr_body, retry_note, worktree, worktree_base, worktree_setup
+from . import acceptance_skips, gitx, pr_body, retry_note, worktree, worktree_base, worktree_setup
 from .acceptance_rows import count_row_items
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
@@ -363,11 +363,14 @@ def _passed_verdict(items, reviewer, human=0, scripted=()) -> str:
 def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str, str]:
     """-> (verdict, text). Writes .work/<stage>/acceptance.md; DONE when every cmd passed (no cmd = DONE), PASS-WITH-MANUAL when they passed and eyes: (MANUAL) items stay for the lead, else FAIL; BLOCKED when a cmd timed out and none failed (slow_suite: REASON, one slow-suite row each).
     REVIEWER(brief) -> reply text dispatches the reviewer for the MANUAL items: an item answered FAIL, or with no line (MISSING), makes the step FAIL; an item answered UNKNOWN (a human judgement) stays for the lead and does not fail. No reviewer: MANUAL items stay for the lead.
+    A command that needs a file of a phase whose every task was skipped is not run (acceptance_skips): its line says SKIPPED and it fails nothing.
     The newest retry note of the step (the orch log's `retry` event for ACCEPTANCE_STEP) goes in front of the reviewer brief."""
     cfg = project(workspace)
     repo, branch = repo_dir(workspace, cfg), work_branch(cfg, name)
-    plan = os.path.join(workspace, WORK_DIR, str(stage).split("/phases/")[0], PLAN_FILE)
-    items = _run_items(read_text(plan))
+    feature = str(stage).split("/phases/")[0]
+    items = _run_items(read_text(os.path.join(workspace, WORK_DIR, feature, PLAN_FILE)))
+    phases = acceptance_skips.skipped_phases(workspace, feature)
+    reviewer = acceptance_skips.in_scope(reviewer, phases)
     try:
         wt = _add_worktree(repo, branch)
     except RuntimeError as e:
@@ -382,6 +385,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
         prep = [(ACCEPTANCE_CMD_TAG, c) for c in cfg.get("acceptance_prep") or []]
         reports = os.path.join(workspace, WORK_DIR, stage, REPORTS_DIR)
         prep_lines, prep_bad, prep_slow = run_items(prep, wt, runner, ACCEPTANCE_CMD_TIMEOUT_S, keep=lambda n, out: _keep_failed_log(out, reports, n))
+        items, skipped = acceptance_skips.split_items(items, phases, wt)
         lines, bad, slow = run_items(
             items,
             wt,
@@ -392,7 +396,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
             flag=cfg.get(ACCEPTANCE_TIMING_FLAG_KEY),
             keep_all=lambda n, out: _keep_timing_log(out, reports, n),
         )
-        lines, bad = prep_lines + lines, prep_bad + bad
+        lines, bad = prep_lines + lines + skipped, prep_bad + bad
         slow = prep_slow + slow
         scripted = count_row_items([text for tag, text in items if tag == ACCEPTANCE_EYES_TAG], wt)  # reads the files of WT: before the drop
     finally:

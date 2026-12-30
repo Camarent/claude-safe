@@ -236,6 +236,7 @@ ACCEPTANCE_PROSE_OPENERS = ACCEPTANCE_PROSE_WORDS | {
     "no",
     "check",
 }  # a checklist `cmd:` starting with one of these reads as a sentence
+ACCEPTANCE_SKIPPED = "SKIPPED"  # acceptance.md status of a `cmd:` line that needs a file of a skipped phase (not run)
 ACCEPTANCE_MANUAL = "MANUAL"  # acceptance.md status of an `eyes:` line (not run)
 # an `eyes:` text the script counts rows for, whole item: `path` has N rows | has at least N rows (acceptance_rows.count_row_items)
 ROW_COUNT_EYES_RE = re.compile(r"`(?P<path>[^`\s]+\.(?i:md|csv|jsonl))` has (?P<at_least>at least )?(?P<rows>\d{1,9}) rows?\.?")
