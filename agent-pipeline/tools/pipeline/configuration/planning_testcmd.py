@@ -115,3 +115,9 @@ BROWSER_MARKER_PREFIX = (
 BROWSER_MARK_RE = r"\bmark\." + BROWSER_MARKER + r"\b"  # a test file line that marks a test as a browser test (`@pytest.mark.browser`)
 BROWSER_EXPR_RE = r"\b" + BROWSER_MARKER + r"\b"  # a `-m` expression that names the browser marker
 WEBTEST_BUILD_KEY = "webtest_build"  # pipeline.json key: the build command a browser test run must hold before its tests (plan_marker_select)
+# pytest options that pick tests by name: with their value, dropped from a changed-test run (changed_select._kept_tail),
+# or it selects none of the changed files
+AFFECTED_DROP_OPTS = (
+    "-k",
+    "--deselect",
+)

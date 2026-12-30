@@ -79,6 +79,9 @@ class LeadReturns(OrchHarness):
         self.assertEqual(self.go("next")["action"], "ask_main")  # reviewer dispatched, never reported: driver died
         ctx = Ctx(SimpleNamespace(stage="s", dir=self.d))
         self.assertEqual(cli_wave.recover_unreported(ctx), 1)
+        scope = self.next()
+        self.assertEqual(scope["agent"], "script")  # a retry from review runs the scope check again
+        self.answer(scope, "VERDICT: DONE")
         again = self.next()
         self.assertEqual(again["agent"], "reviewer")  # the re-run is the reviewer, not a new dev run over the finished work
         self.assertNotEqual(again["agent"], "dev")
