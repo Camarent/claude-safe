@@ -5,7 +5,8 @@ import re
 
 from pipeline.configuration import FAIL_ID_RES, FAIL_IDS_SHOWN, QRUN_CUT_MARK, QRUN_FAIL_HEAD_RE
 
-ABSOLUTE_DIRS_RE = re.compile(r"(?<![\w.])/(?:[^\s:/]+/)+(?=[^\s:/]+/)")  # the upper folders of an absolute path (the last one stays): two checkouts differ there
+# the upper folders of an absolute path (the last one stays): the job worktree and the base differ there
+ABSOLUTE_DIRS_RE = re.compile(r"(?<![\w.])/(?:[^\s:/]+/)+(?=[^\s:/]+/)")
 
 
 def full_text(text):
