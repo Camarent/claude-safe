@@ -2,11 +2,15 @@
 Fake host: no real sleep, clock or load read."""
 
 import argparse
+import contextlib
+import functools
+import io
 import json
 import os
 import signal
 import subprocess
 import sys
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -20,6 +24,7 @@ from pipeline.run import Run
 from tests.support.tmpdirs import tracked_mkdtemp
 
 CPUS = 8
+NOON = 1_800_000_000.0  # the fake wall clock at the start
 BUSY, IDLE = 20.0, 3.0  # 5-minute load averages above and below the threshold of CPUS
 FIRST_WAIT, SECOND_WAIT = OVERLOAD_WAITS_S
 QRUN_LINE = f"FAIL exit {TEST_TIMEOUT_EXIT} (log: /x.log)"
@@ -60,8 +65,12 @@ class FakeHost:
     def __init__(self, load=BUSY, stop_on_sleep=False):
         self.t = 0.0
         self.stopped = False
-        self.host = overload_wait.Host(lambda: (load, load, load), lambda: CPUS, self.sleep, lambda: self.t, lambda: self.stopped)
+        self.load = lambda: (load, load, load)
+        self.host = overload_wait.Host(self.read_load, lambda: CPUS, self.sleep, lambda: self.t, lambda: self.stopped, lambda: NOON + self.t, lambda: False)
         self.stop_on_sleep = stop_on_sleep
+
+    def read_load(self):
+        return self.load()
 
     def sleep(self, seconds):
         self.t += seconds
@@ -113,6 +122,25 @@ class ScriptStepTest(unittest.TestCase):
         u, runs = self.step([TIMED_OUT[0]], fake)
         self.assertEqual((u["stopped"], runs), (True, 1))
         self.assertLess(fake.t, FIRST_WAIT)
+
+    def test_the_wait_ends_when_the_load_is_low_again_and_the_log_says_so(self):
+        fake, err = FakeHost(), io.StringIO()
+        fake.load = lambda: (BUSY, BUSY, BUSY) if fake.t < 300 else (IDLE, IDLE, BUSY)
+        with contextlib.redirect_stderr(err):
+            u, runs = self.step([TIMED_OUT[0], GREEN], fake)
+        self.assertEqual((u["result"], runs, fake.t), (GREEN, 2, 300))
+        start, end = err.getvalue().splitlines()
+        self.assertIn(f"5-minute load {BUSY}, limit 12.0", start)
+        self.assertIn(f"at {time.strftime('%H:%M', time.localtime(NOON + FIRST_WAIT))} at the latest (30 min)", start)
+        self.assertIn(f"load is low again ({IDLE}) after 5 min", end)
+
+    def test_one_low_average_does_not_end_the_wait(self):
+        for dip in ((IDLE, BUSY, BUSY), (BUSY, IDLE, IDLE)):
+            with self.subTest(dip=dip):
+                fake = FakeHost()
+                fake.load = functools.partial(lambda f, low: low if f.t else (BUSY, BUSY, BUSY), fake, dip)
+                _, runs = self.step([TIMED_OUT[0], GREEN], fake)
+                self.assertEqual((runs, fake.t), (2, FIRST_WAIT))
 
 
 class NoHostTest(unittest.TestCase):

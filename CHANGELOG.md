@@ -34,6 +34,12 @@ All notable changes to this project are listed here. The format follows
 - vibe: the prompt names the job worktree and the scratch folder, and a run that took all its turns reports the turn cap
 - review: a dev DONE logged while a job check runs gets one more check, not an endless row of them
 - retro: the untasked-cost signal counts only dev and reviewer sessions
+- driver: docs edits a docs-writer session leaves uncommitted are committed when it ends, so the next merge finds a clean checkout
+- driver: a script step waits for a hand merge in the checkout the tools run from, runs again when the merge broke it, and a driver restart waits too
+- driver: the overload wait ends when the load is low again and logs why and until when it waits; `gate_slots` is cut to what the CPUs carry
+- testrun: a green Test line part that nears the gate time limit is named in a warning
+- backlog loop: no new batch starts while the batch before it gave up with unmerged work on its branch; one message names the branch
+- notices: a block that a fix report calls a pipeline, environment or flaky fault goes to the lead session, not to the person
 
 ## [0.6.58] - 2026-12-29
 

@@ -30,8 +30,10 @@ from . import (
     launcher_guard,
     lead_context,
     limits,
+    merge_settle,
     metrics,
     ops_preflight,
+    overload_wait,
     plan_start_gate,
     pr_ops,
     progress,
@@ -413,6 +415,7 @@ def run_loop(a, c, on_closing: Callable | None = None) -> int:
         print(entry.done_line(r.get("message", "")))
         return 0
     if act == "reexec":  # no step runs now: the driver restarts on the new tools (state is on disk); only a fake execute returns
+        merge_settle.settle(overload_wait.host_of(c), "the driver restart")
         driver_reexec.reexec_now()
         return 0
     if act == "ask_main":

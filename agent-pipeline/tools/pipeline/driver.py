@@ -12,7 +12,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, gate_workers, metrics, overload_wait, slow_suite, util
+from . import claude, claude_proc, docs_commit, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
 from .audit_phases import audit_dir_of, save_audit_reply
@@ -350,7 +350,7 @@ def _script_step(c, d, workers) -> dict:
     def is_timeout(u) -> bool:
         return overload_wait.only_timeouts(u["result"])
 
-    u, gave_up = overload_wait.with_waits(attempt, is_timeout, host)
+    u, gave_up = overload_wait.with_waits(lambda: merge_settle.run_settled(attempt, step, host), is_timeout, host)
     if host and host.stopping() and is_timeout(u):  # the stop ended the wait: no report, the relaunch runs the step again
         return dict(u, stopped=True)
     if gave_up:
@@ -374,7 +374,8 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
             d["agent"], d["model"], d.get("effort"), d["prompt"], run_dir=c.dir, max_turns=turns, scratch=scratch_env(c)[ENV_SCRATCH_DIR], add_dirs=dev_dirs
         )
         if d["agent"] != REVIEWER:  # dev runs in its job worktree with the write guard env; the read-only roles keep the project dir
-            u = _dev_session(c, d, f, args, workers)
+            with docs_commit.no_edits_left(c, d):
+                u = _dev_session(c, d, f, args, workers)
         else:
             u, reset_failed = _review_session(c, d, f, args, workers)
     if _driver_stopped(u):  # the driver is stopping: the session has no answer, so the report is not written

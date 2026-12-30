@@ -24,7 +24,9 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 ## 3. Checks
 - A test that fails in the full run and passes when rerun alone is flaky (`FLAKY_LINE`).
 - A script step whose own program breaks (its output ends in a Python traceback, or the file cannot be opened) is `BLOCKED` with the reason `SCRIPT_CRASH_REASON`: a pipeline fault. The driver asks the lead and starts no dev run. A script step that only gave no verdict runs again once, and the dev's result stays.
-- A test or gate run that hits its time limit on an overloaded host (5-minute load above `OVERLOAD_LOAD_PER_CPU` per CPU) is waited out and rerun (`overload_wait`, `OVERLOAD_WAITS_S`: 30 min, then 1 hour). This covers driver script steps, the base preflight and `done_when`; no fixer run or retry session is used. A script step that still times out is BLOCKED.
+- A test or gate run that hits its time limit on an overloaded host (5-minute load above `OVERLOAD_LOAD_PER_CPU` per CPU) is waited out and rerun (`overload_wait`, `OVERLOAD_WAITS_S`: at most 30 min, then 1 hour; the wait ends when the 1-minute and 5-minute loads are low again, and the log says why and until when it waits). This covers driver script steps, the base preflight and `done_when`; no fixer run or retry session is used. A script step that still times out is BLOCKED.
+- A script step waits while a file of the pipeline's own tools is unmerged (`merge_settle.py`, at most `MERGE_SETTLE_WAIT_S`): a hand merge in that checkout breaks each script that imports it. A red run that the merge overlapped runs once more. A merge step does not wait.
+- A green Test line part that took `TEST_LINE_WARN_SHARE` of `GATE_TIMEOUT_S` or more is named in the step's report, so it is split before the merged-tree run times out on it.
 
 ## 4. Review
 - The reviewer reads the diff against the task's Done lines. Its verdict is `PASS`, `FAIL` or `ESCALATE`.
@@ -32,7 +34,7 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - An audit report that says `FIXES` and lists only nits is taken as `CLEAN` (`audit_intake.nits_only`), because the fix plan skips nits. A re-audit opens no new round for a nit.
 
 ## 5. Merge
-- A dirty checkout blocks the merge (`_local_merge_repo`). Nothing is deleted.
+- A dirty checkout blocks the merge (`_local_merge_repo`). Nothing is deleted. The docs files that a docs-writer session leaves changed in the main checkout are committed when it ends (`docs_commit.py`), whatever its verdict.
 - Unreadable CI blocks the merge: a failed CI read raises `CiReadError` (`pr_checkruns`).
 - Only the checked commit merges.
 - CI drift fails the merge gate (checked only with `gates` configured): a CI run line no gate covers removes the merged job branches, as a red gate does. Controls: the `ci_drift_ignore` list and `"ci_drift": false` in `pipeline.json`.

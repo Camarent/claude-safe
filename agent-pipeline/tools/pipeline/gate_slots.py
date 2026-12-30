@@ -15,6 +15,8 @@ from pipeline.configuration import (
     GATE_SLOT_HOLDER_UNKNOWN,
     GATE_SLOT_POLL_S,
     GATE_SLOT_TIME_FORMAT,
+    GATE_TEST_WORKERS_MIN,
+    OVERLOAD_LOAD_PER_CPU,
 )
 
 
@@ -24,6 +26,12 @@ class WaitIO(NamedTuple):
     sleep: Callable[[float], None]
     clock: Callable[[], float]
     log: Callable[[str], None]
+
+
+def fit_cpus(slots: int, cpus: int | None) -> int:
+    """-> SLOTS cut to the runs that fit CPUS: each run in a slot starts at least GATE_TEST_WORKERS_MIN test workers, and all of them together stay
+    at or under the load that counts as an overload (OVERLOAD_LOAD_PER_CPU per CPU). At least 1; no cap (0 or less) stays no cap."""
+    return min(slots, max(1, int(OVERLOAD_LOAD_PER_CPU * (cpus or 1)) // GATE_TEST_WORKERS_MIN))
 
 
 def slot_dir() -> str:
