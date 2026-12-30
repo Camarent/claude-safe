@@ -24,9 +24,8 @@ from .configuration import (
 from .configuration import (
     JOB_CHECK_TAIL_LINES as TAIL_LINES,
 )
+from .shellwords import drop_redirects, split_commands
 
-SHELL_END_WORDS = ("|", "|&", ";", "||", "&")  # a word that ends the first command of a Test line part
-REDIRECT_RE = re.compile(r"(?:\d*|&)(?:>>|>\||>&|>|<<<|<&|<)")  # a redirect word; its target is in the word or is the next one
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
 
@@ -71,7 +70,7 @@ def shell_argv(argv):
     return False
 
 
-def _test_class(name):
+def test_class(name):
     """-> the runner class of the test file NAME (a pytest node id is cut off): its extension's class in TEST_EXT_CLASS, else the bare extension."""
     ext = os.path.splitext(name.split(MARKER_NODE_SEP)[0])[1].lstrip(".")
     return TEST_EXT_CLASS.get(ext, ext)
@@ -104,33 +103,22 @@ def _kept_tail(words, cwd):
     return out
 
 
-def _command_words(argv):
-    """-> the words of the first command of ARGV: cut at a pipe or `;`, without its redirects and their targets."""
-    out: list[str] = []
-    target = False  # the word before was a bare redirect, so this word is its target
-    for word in argv:
-        if target:
-            target = False
-        elif word in SHELL_END_WORDS:
-            break
-        elif m := REDIRECT_RE.match(word):
-            target = m.end() == len(word)
-        else:
-            out.append(word)
-    return out
+def _command_words(part):
+    """-> the words of the first command of the Test line part PART: cut at a pipe or `;`, without its redirects and their targets."""
+    return split(drop_redirects(split_commands(part)[0]))
 
 
 def runner_prefixes(parts, cwd):
     """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file, argv after the test-file arguments without any test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. The last item keeps options such as `-m browser` and drops `-k expr` (also `-kexpr`) and `--deselect`. A shell-string part (shell_argv) is never a runner."""
     out = []
     for part in parts:
-        argv = _command_words(split(part))
+        argv = _command_words(part)
         if shell_argv(argv):
             continue
         sel = argv_selectors(argv)
         if sel and argv.index(sel[0]):
             tail = _kept_tail([t for t in argv[argv.index(sel[0]) + 1 :] if t not in sel], cwd)
-            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], _test_class(sel[0]), tail))
+            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], test_class(sel[0]), tail))
     return out
 
 
@@ -154,7 +142,7 @@ def split_by_runner(todo, runners):
     groups: dict[str, list[str]] = {}
     rest: list[str] = []
     for n in todo:
-        cls = _test_class(n)
+        cls = test_class(n)
         if cls in runners:
             groups.setdefault(cls, []).append(n)
         else:
