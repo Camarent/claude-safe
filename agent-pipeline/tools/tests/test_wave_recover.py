@@ -99,6 +99,14 @@ class RecoverUnreportedTest(unittest.TestCase):
             self.dispatch(i + 1)
         self.assertEqual(cli_wave.recover_unreported(self.c), 0)
 
+    def test_script_step_is_re_run_after_every_reboot(self):
+        # a script step cut by more driver deaths than STALE_RERUN_MAX allows a session: each one re-runs it, none blocks the driver
+        for role in ("script", "merge"):
+            with self.subTest(role=role):
+                for i in range(1, STALE_RERUN_MAX + 4):
+                    self.dispatch(f"{role}{i}", task=f"task-{role}", role=role, agent="script")
+                    self.assertEqual(cli_wave.recover_unreported(self.c), 1, f"death {i}")
+
     def test_other_role_has_its_own_rerun(self):
         self.dispatch(1, role="dev")
         self.assertEqual(cli_wave.recover_unreported(self.c), 1)

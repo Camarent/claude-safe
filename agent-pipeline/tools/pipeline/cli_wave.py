@@ -47,7 +47,7 @@ from .branches import dirty_block, ensure_work_branch, red_base_block
 from .cli_wave_ask import known_steps
 from .cli_wave_dry import dry_walk
 from .cli_wave_lock import release_lock, take_lock
-from .cli_wave_recover import recover_unreported
+from .cli_wave_recover import recover_unreported, release_unstarted
 from .cli_wave_status import cmd_metrics, cmd_status
 from .configuration import (
     BLOCKED_FILE,
@@ -354,15 +354,19 @@ def admit_start(a, c, batch=None):
     return admit
 
 
-def _ask(a, c, batch=None, on_closing: Callable | None = None) -> dict:
+def _ask(a, c, batch=None, on_closing: Callable | None = None, tools_baseline: str | None = None) -> dict:
     """-> the next decision (orch next) for run_slots; a dispatch decision opens a new batch in `batch`
-    (its wave counts once, its status line prints once it is admitted)."""
+    (its wave counts once, its status line prints once it is admitted). tools_baseline is the tools fingerprint the run started with."""
     if batch is None:
         batch = {}
-    if driver_reexec.reexec_pending():  # a tools change is pending: nothing new starts, the running steps end, then the driver re-execs
+    if driver_reexec.reexec_pending() or driver_reexec.tools_changed_since(
+        tools_baseline
+    ):  # a tools change is pending or the tools changed since the run started: nothing new starts, the running steps end, then the driver re-execs
         return {"action": "reexec"}
     r = driver.orch_inproc("next", a.stage, a.dir)
     if driver_reexec.reexec_pending():  # this decision ran the merge that changed the tools: its starts wait for the restarted driver
+        if r.get("action") == "dispatch":  # `next` logged these dispatches already: they never start here
+            release_unstarted(paths(a)[1], {d["id"] for d in r["dispatches"]})
         return {"action": "reexec"}
     if r.get("closing") and on_closing is not None:  # the closing hook runs before its starts; a raise is logged, the run goes on
         try:
@@ -392,8 +396,9 @@ def run_loop(a, c, on_closing: Callable | None = None) -> int:
     live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this run appends print as they happen
     live.start()
     batch: dict = {}  # the current dispatch decision, shared by _ask and admit_start: one wave per batch, its status line after it
+    baseline = driver_reexec.tools_fingerprint()  # the tools this run starts with: a later change re-execs the driver (_ask)
     try:
-        r = driver.run_slots(c, ask=lambda: _ask(a, c, batch, on_closing), admit=admit_start(a, c, batch))
+        r = driver.run_slots(c, ask=lambda: _ask(a, c, batch, on_closing, baseline), admit=admit_start(a, c, batch))
     finally:
         live.stop()
         # recount from the logs even when the run raised: a dispatch that ran on another provider does not count (limits.heavy_count)
