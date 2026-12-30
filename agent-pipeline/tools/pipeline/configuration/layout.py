@@ -199,6 +199,7 @@ DOCS_LINKS_FALLBACK = (
 JOB_CHECK_CMD_KEY = "job_check_cmd"  # the PROJECT_DEFAULTS key above: the check run in the job worktree after a dev report (worktree_check.py)
 JOB_CHECK_TAIL_LINES = 40  # output lines a red job check names in its FAIL verdict (the tail of its output)
 DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
+DEV_END_CHECK_CMD_KEY = "dev_end_check_cmd"  # the PROJECT_DEFAULTS key above: the quick check `wt.py commit` runs after the dev's commit
 LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)
 
 STAGE_RECALL_DIR_NAMES = 4  # stage_recall.pack_paths: file names shown per directory line before the `+n` count
@@ -226,6 +227,8 @@ __project_defaults__: dict = {
     "worktree_venv_python": ".venv/bin/python",  # repo-relative python of the job worktree's venv (made by worktree_setup); the worktree_requirements installs run with it; a missing one fails the setup
     JOB_CHECK_CMD_KEY: None,  # command that checks the job worktree after a dev report (worktree_check.py); a red exit sends the dev back with its output tail; None = off
     DEV_FORMAT_CMD_KEY: None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
+    # quick lint command `wt.py commit` runs in the job worktree after the commit; a red exit gives the dev the findings in the same session; None = off
+    DEV_END_CHECK_CMD_KEY: None,
     LAUNCHER_KEY: "",  # the repo's launcher command (e.g. "python3 -I scripts/pipeline_auto.py"); "" = no guard. A bare `cs-wave run` is refused unless the auto permission flags are set (launcher_guard.py)
     "missing_binaries": [
         "ffmpeg",

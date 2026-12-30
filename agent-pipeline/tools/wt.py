@@ -7,7 +7,8 @@
     wt.py show   --stage S [--dir .]                  -> the persisted structure: {task: {branch, base, root, repos}}
     wt.py remove --stage S --task task-3 [--dir .]    -> removes the task's worktrees and branches (after the merge; refuses when work is uncommitted or unmerged, --force discards)
     wt.py clean  --stage S [--dir .]                  -> removes all of the stage's job worktrees and branches, prunes records (stage end)
-    wt.py commit --stage S --task T --subject "<type>(<area>): <what>"  -> commits the task's changes in every worktree (the dev's last step)
+    wt.py commit --stage S --task T --subject "<type>(<area>): <what>"  -> commits the task's changes in every worktree (the dev's last step), then runs the
+                                                      project's `dev_end_check_cmd` there: red = exit 5 with the findings, the commit stays
     wt.py merge  --stage S --task T [--dir .]         -> squash-merges the job branch into the work branch (`branch_work`, default stage/<feature>) in every repo; exit 2 on a conflict, 3 when blocked
     wt.py mark-merged --stage S --task T              -> after a hand merge: merge skips the task, remove stops guarding it
     wt.py diff   --stage S --task T [--dir .]         -> the task's stat + diff per repo (the reviewer's context)
@@ -27,8 +28,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from pipeline import worktree, worktree_base, worktree_marks, worktree_merge
+from pipeline import worktree, worktree_base, worktree_check, worktree_marks, worktree_merge
+from pipeline.configuration import DEV_END_CHECK_CMD_KEY, project
 from pipeline.util import stage_root
+
+END_CHECK_RED = 5  # exit code of `commit` when the work is committed and the project's end check is red
 
 
 def main(argv=None):
@@ -58,6 +62,25 @@ def main(argv=None):
     if a.cmd == "commit" and not out:
         _nothing_committed(a, out)
     print(out if isinstance(out, str) else json.dumps(out))
+    if a.cmd == "commit" and (findings := _end_check(a)):
+        print(findings, file=sys.stderr)
+        sys.exit(END_CHECK_RED)
+
+
+def _end_check(a) -> str:
+    """-> the text for the dev when the project's `dev_end_check_cmd` is red in the job worktree, "" when it is green or not set. It runs after the
+    commit, so a red check never loses work: the dev fixes the lines and commits again."""
+    cmd = project(a.dir)[DEV_END_CHECK_CMD_KEY]
+    info = worktree_base.live_job(a.dir, a.stage, a.task) if cmd else None
+    if not info:
+        return ""
+    passed, tail = worktree_check.run_check(cmd, info["root"])
+    if passed:
+        return ""
+    return (
+        f"wt.py commit: the work is committed, but the end check `{cmd}` is red. The task gates run it too: fix each finding in a file you changed, "
+        f"then commit again. A finding in a file you did not change is not yours.\n{tail}"
+    )
 
 
 def _check_args(ap, a):

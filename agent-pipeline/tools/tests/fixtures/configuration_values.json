@@ -956,6 +956,7 @@
   "facade.DEV": "dev",
   "facade.DEVIATION_TAG": "DEVIATION",
   "facade.DEV_COMMITS_NOTE": "; the job branch already holds these commits, do only what is left of the brief: {commits}",
+  "facade.DEV_END_CHECK_CMD_KEY": "dev_end_check_cmd",
   "facade.DEV_FORMAT_CMD_KEY": "dev_format_cmd",
   "facade.DEV_GATE_FULL_CMDS_DEFAULT": [
    "scripts/dev.sh cov",
@@ -2767,6 +2768,7 @@
    "checks_optional": [],
    "ci_available": true,
    "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
+   "dev_end_check_cmd": null,
    "dev_format_cmd": null,
    "dev_gate_full_cmds": [
     "scripts/dev.sh cov",

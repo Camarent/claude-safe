@@ -3,7 +3,7 @@
 import os
 import re
 
-from .configuration import EV_RETRY, RETRY_NOTE_DIR, RETRY_NOTE_MAX
+from .configuration import EV_RETRY, RETRY_NOTE_DIR, RETRY_NOTE_MAX, SCRIPT
 
 # a path token: optional folders, then either a name with an extension and an optional `:line`,
 # or an extensionless name (`Makefile:12`, `scripts/dev:3`) that must carry a `:line` (so `10:30` is no path),
@@ -59,8 +59,9 @@ def same_path(a, b) -> bool:
 
 
 def latest_note(evs, task) -> str:
-    """-> the note of the newest `retry` event of TASK in EVS (the orch log records), "" when none."""
-    return next((e.get("note") for e in reversed([e for e in evs if e.get("task") == task and e["ev"] == EV_RETRY])), "")
+    """-> the note of the newest `retry` event of TASK in EVS (the orch log records), "" when none.
+    The marker of a script step that runs again is skipped: it is no note to the dev and would hide the lead's."""
+    return next((e.get("note") for e in reversed([e for e in evs if e.get("task") == task and e["ev"] == EV_RETRY and e.get("from") != SCRIPT])), "")
 
 
 def refused(note) -> bool:

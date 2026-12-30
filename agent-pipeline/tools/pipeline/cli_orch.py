@@ -47,7 +47,19 @@ import os
 import re
 import sys
 
-from . import cli_orch_cmds, cli_orch_logs, cli_orch_retry, cli_orch_verdicts, cli_retry, lead_context, rebase_fix, retry_note, script_repeat, worktree_base
+from . import (
+    cli_orch_cmds,
+    cli_orch_logs,
+    cli_orch_retry,
+    cli_orch_verdicts,
+    cli_retry,
+    lead_context,
+    rebase_fix,
+    retry_note,
+    script_repeat,
+    stale_base,
+    worktree_base,
+)
 from .audit_intake import intake_report
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_logs import chain_text, cmd_triggers, why_from
@@ -343,7 +355,7 @@ def cmd_report(a) -> None:
     )
     mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
     plan_check_after_report(w, log, evs, d, v)
-    retried = cli_orch_verdicts.auto_retry(log, evs, d, reason)
+    retried = cli_orch_verdicts.auto_retry(log, evs, d, reason) or stale_base.rerun_after_rebase(a, log, evs, d, v)
     if d.get("trig"):
         log_trigger(a, {"ev": "outcome", "id": a.id, "step": d["task"], "agent": d["agent"], "verdict": v, "report": f})
     jprint({"recorded": a.id, "verdict": v, "why": cli_orch_verdicts.report_why(body), **({"retry": True} if retried else {})})
