@@ -22,7 +22,7 @@ class UntrackedDirTest(unittest.TestCase):
 
 class RunnerWordsTest(unittest.TestCase):
     def test_a_redirect_or_a_pipe_tail_is_no_argument_of_the_changed_test_run(self):
-        want = [(["pytest"], True, "python", ["-q", "-m", "browser"])]
+        want = [(["pytest"], True, "python")]
         for tail in (
             "",
             " > out/x.log",
@@ -38,8 +38,7 @@ class RunnerWordsTest(unittest.TestCase):
             ">out/x.log|tail -5",
         ):
             with self.subTest(tail=tail):
-                self.assertEqual(changed_select.runner_prefixes(["pytest tests/test_a.py -q -m browser" + tail], "/nowhere"), want)
-        self.assertEqual(changed_select.runner_prefixes(["pytest tests/test_a.py > out/x.log -q"], "/nowhere")[0][3], ["-q"])
+                self.assertEqual(changed_select.runner_prefixes(["pytest tests/test_a.py -q -m browser" + tail]), want)
 
 
 if __name__ == "__main__":

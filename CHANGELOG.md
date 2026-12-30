@@ -5,6 +5,11 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- a red task gate counts against the task: excusing a gate that is red on the base (`gate_base_check`) and the one-file collision rerun (`gate_collision_reruns`) are off by default, because reading runner output to excuse a failure passed new failing tests outside Python
+- the changed-tests run no longer carries over the words written after the test file on a Test line: a name filter there hid new failing tests
+
 ### Added
 
 - backlog features: a probe runs the real code for each entry before the plan and writes an entry card (reproduction, scenarios, seams, finish phase, decisions run or marked not checked); the entry line and its card go unchanged into the dev, reviewer, audit and fix-plan briefs (`entry_probe`, `entry_briefs`)

@@ -76,40 +76,13 @@ def test_class(name):
     return TEST_EXT_CLASS.get(ext, ext)
 
 
-def _kept_tail(words, cwd):
-    """-> the words of a Test line tail that a changed-test run keeps: options (not AFFECTED_DROP_OPTS, with their
-    value), the value of a kept option (`-m browser`), path words (`tests/unit`) and bare words naming an existing
-    directory under CWD (`tests`). Other bare words are dropped."""
-    out = []
-    after_opt = False  # the word before was a kept option, so this word is its value
-    skip_value = False  # the word before was a dropped option, so this word is its value
-    for w in words:
-        if skip_value:
-            skip_value = after_opt = False
-            continue
-        name, eq, _ = w.partition("=")
-        if name in AFFECTED_DROP_OPTS:
-            skip_value = not eq
-            after_opt = False
-        elif w.startswith("-k") and not w.startswith("--"):
-            after_opt = False  # `-klisted_once`: dropped option, its value is in the word
-        elif w.startswith("-"):
-            out.append(w)
-            after_opt = True
-        else:
-            if after_opt or REPO_PATH_SEP in w or os.path.isdir(os.path.join(cwd, w)):
-                out.append(w)
-            after_opt = False
-    return out
-
-
 def _command_words(part):
     """-> the words of the first command of the Test line part PART: cut at a pipe or `;`, without its redirects and their targets."""
     return split(drop_redirects(split_commands(part)[0]))
 
 
-def runner_prefixes(parts, cwd):
-    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file, argv after the test-file arguments without any test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. The last item keeps options such as `-m browser` and drops `-k expr` (also `-kexpr`) and `--deselect`. A shell-string part (shell_argv) is never a runner."""
+def runner_prefixes(parts):
+    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. Words after the test file are not carried over: an option there may filter tests by name in that runner. A shell-string part (shell_argv) is never a runner."""
     out = []
     for part in parts:
         argv = _command_words(part)
@@ -117,8 +90,7 @@ def runner_prefixes(parts, cwd):
             continue
         sel = argv_selectors(argv)
         if sel and argv.index(sel[0]):
-            tail = _kept_tail([t for t in argv[argv.index(sel[0]) + 1 :] if t not in sel], cwd)
-            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], test_class(sel[0]), tail))
+            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], test_class(sel[0])))
     return out
 
 

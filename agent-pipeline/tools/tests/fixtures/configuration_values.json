@@ -1539,8 +1539,8 @@
     "logs/**"
    ],
    "gate_artifact_keep": 5,
-   "gate_base_check": true,
-   "gate_collision_reruns": 1,
+   "gate_base_check": false,
+   "gate_collision_reruns": 0,
    "gate_flake_rerun": true,
    "gate_heavy": false,
    "gate_heavy_slots": 1,
@@ -2853,8 +2853,8 @@
     "logs/**"
    ],
    "gate_artifact_keep": 5,
-   "gate_base_check": true,
-   "gate_collision_reruns": 1,
+   "gate_base_check": false,
+   "gate_collision_reruns": 0,
    "gate_flake_rerun": true,
    "gate_heavy": false,
    "gate_heavy_slots": 1,

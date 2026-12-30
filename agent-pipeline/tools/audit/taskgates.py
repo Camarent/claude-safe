@@ -139,7 +139,7 @@ def _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id):
     kw = {"runner": runner} if runner else {}
     res = final_check.run_all(cmds, cwd, env, groups=final_check.gate_groups(cfg, cwd), **kw)
     cleared, why = [], {}
-    if cfg.get(GATE_BASE_CHECK_KEY, True):
+    if cfg.get(GATE_BASE_CHECK_KEY, False):
         problem = _base_problem(cfg, root, stage)
         base_cmds = set(final_check.commands(cfg, root, merge=True, final=True))  # every tier of the final checks, the skipped ones included
         if problem:
