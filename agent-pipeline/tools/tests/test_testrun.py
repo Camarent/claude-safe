@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from pipeline import gate_record, worktree_base
 from pipeline.classify import classify_test_run
-from pipeline.configuration import ENV_TEST_WORKERS, GATE_TEST_WORKERS_MIN
+from pipeline.configuration import ENV_TEST_WORKERS, GATE_TEST_WORKERS_MIN, TEST_LINE_WARN_SHARE
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -217,6 +217,34 @@ class TestRun(unittest.TestCase):
             v, note = testrun.run("s", "t1", box("Test: true\n"), runner=ok, scan=lambda cwd, d, stage: [])
         self.assertEqual(v, "DONE")
         self.assertIn(warn, note.splitlines())
+
+
+class SlowLineWarning(unittest.TestCase):
+    """A green Test line part that nears GATE_TIMEOUT_S is named, so it is split before the merged-tree run times out on it."""
+
+    def run_with(self, seconds, rc=0):
+        """-> (verdict, note) of the line `true && slow-suite` whose second part takes SECONDS on a fake clock."""
+        now = [0.0]
+
+        def runner(argv, **_kw):
+            if argv[0] == "slow-suite":
+                now[0] += seconds
+            return subprocess.CompletedProcess(argv, rc if argv[0] == "slow-suite" else 0, "", "")
+
+        with mock.patch.object(testrun, "CLOCK", lambda: now[0]):
+            return testrun.run("s", "t1", box("Test: true && slow-suite\n"), runner=runner, scan=lambda cwd, d, stage: [])
+
+    def test_a_green_part_near_the_limit_is_named(self):
+        limit = testrun.GATE_TIMEOUT_S
+        verdict, note = self.run_with(TEST_LINE_WARN_SHARE * limit)
+        warns = [line for line in note.splitlines() if line.startswith("WARN slow Test line")]
+        self.assertEqual((verdict, len(warns)), ("DONE", 1), note)
+        self.assertIn("`slow-suite`", warns[0])
+        self.assertIn(f"{limit:.0f} s gate limit", warns[0])
+
+    def test_a_quick_green_part_and_a_red_one_give_no_warning(self):
+        self.assertNotIn("WARN slow", self.run_with(TEST_LINE_WARN_SHARE * testrun.GATE_TIMEOUT_S - 1)[1])
+        self.assertNotIn("WARN slow", self.run_with(testrun.GATE_TIMEOUT_S - 1, rc=1)[1])
 
 
 class TestChainedLine(unittest.TestCase):

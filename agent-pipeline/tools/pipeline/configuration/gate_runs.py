@@ -26,6 +26,8 @@ DEV_GATE_REPEAT_MAX_DEFAULT = 1  # the `dev_gate_repeat_max` default: a red dev 
 GATE_SLOTS_DEFAULT = 3  # the `gate_slots` default: gate commands running at once on this host; 0 = no cap
 GATE_HEAVY_SLOTS_DEFAULT = 1  # the `gate_heavy_slots` default: heavy gate commands running at once on this host (gate_slots.held heavy_n)
 GATE_TEST_WORKERS_MIN = 4  # fewest test workers of a Test line in a gate slot; with the step share of 1 a full suite overruns GATE_TIMEOUT_S
+TEST_LINE_WARN_SHARE = 0.8  # testrun: a green Test line part that took this share of GATE_TIMEOUT_S or more gets TEST_LINE_SLOW_NOTE
+TEST_LINE_SLOW_NOTE = "WARN slow Test line: `{c}` took {seconds:.0f} s of the {limit:.0f} s gate limit: split it, or it times out on the merged tree"
 GATE_ARTIFACT_GLOBS_DEFAULT = [
     "test-results/**",
     "playwright-report/**",
