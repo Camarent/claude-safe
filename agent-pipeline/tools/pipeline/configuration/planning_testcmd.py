@@ -108,3 +108,16 @@ FRONT_PKG_MANAGERS = ("npm", "pnpm", "yarn")  # a Test: line that runs one of th
 FRONT_PKG_RUN_WORD = "run"  # the optional word between a package manager and its script name (`npm run test:web`)
 FRONT_PKG_FILE = "package.json"  # the repo-root package file whose `scripts` table plan_testroot reads
 FRONT_PKG_SCRIPTS_KEY = "scripts"  # the package.json key that maps a script name to its command text
+BROWSER_MARKER = "browser"  # the pytest marker name of a browser test (plan_marker_select.check_browser_marker)
+BROWSER_MARKER_PREFIX = (
+    "marker-browser:"  # error prefix of plan_marker_select.check_browser_marker: a browser test file runs without the browser marker or the build
+)
+BROWSER_MARK_RE = r"\bmark\." + BROWSER_MARKER + r"\b"  # a test file line that marks a test as a browser test (`@pytest.mark.browser`)
+BROWSER_EXPR_RE = r"\b" + BROWSER_MARKER + r"\b"  # a `-m` expression that names the browser marker
+WEBTEST_BUILD_KEY = "webtest_build"  # pipeline.json key: the build command a browser test run must hold before its tests (plan_marker_select)
+# pytest options that pick tests by name: with their value, dropped from a changed-test run (changed_select._kept_tail),
+# or it selects none of the changed files
+AFFECTED_DROP_OPTS = (
+    "-k",
+    "--deselect",
+)

@@ -1,4 +1,5 @@
-"""plan_check rule: a `Test:` line whose pytest `-m EXPR` selects no test (the run is empty and the dev stops BLOCKED)."""
+"""plan_check rules on a `Test:` line's pytest parts: `-m EXPR` selects no test (the run is empty and the dev stops BLOCKED);
+a browser test file runs without `-m browser` or the build."""
 
 import os
 import re
@@ -18,6 +19,7 @@ from .configuration import (
     MARKER_PYTEST_WORDS,
     MARKER_TEST_FILE_SUFFIX,
 )
+from .configuration.planning_testcmd import BROWSER_EXPR_RE, BROWSER_MARK_RE, BROWSER_MARKER, BROWSER_MARKER_PREFIX
 from .plan_testcmd import test_values
 from .shellwords import split_commands
 from .util import read_text
@@ -36,9 +38,10 @@ def _pytest_args(toks: Sequence[str]) -> list[str] | None:
     return None
 
 
-def _marker_runs(line: str) -> list[tuple[str, list[str]]]:
-    """-> (EXPR, test files) for each pytest part of the Test: line that passes `-m EXPR`; the files are the `.py` words of that part."""
-    runs: list[tuple[str, list[str]]] = []
+def _pytest_parts(line: str) -> list[tuple[str | None, list[str]]]:
+    """-> (EXPR or None, test files) for each pytest part of the Test: line.
+    EXPR is None when the part passes no `-m`; the files are the `.py` words of that part."""
+    parts: list[tuple[str | None, list[str]]] = []
     for part in split_commands(line.replace("`", " "), amp=False, newline=False):
         try:
             toks = shlex.split(part)
@@ -48,13 +51,18 @@ def _marker_runs(line: str) -> list[tuple[str, list[str]]]:
         if args is None:
             continue
         at = next((j for j, a in enumerate(args) if a == MARKER_OPT or (a.startswith(MARKER_OPT) and not a.startswith("--"))), None)
-        if at is None:
-            continue
-        attached = args[at][len(MARKER_OPT) :]  # `-mEXPR`: the expression is glued to the option
-        expr = attached or (args[at + 1] if at + 1 < len(args) else "")
+        expr = None
+        if at is not None:
+            attached = args[at][len(MARKER_OPT) :]  # `-mEXPR`: the expression is glued to the option
+            expr = attached or (args[at + 1] if at + 1 < len(args) else "")
         files = [a.split(MARKER_NODE_SEP)[0] for a in args if a.endswith(MARKER_TEST_FILE_SUFFIX) or MARKER_NODE_SEP in a]
-        runs.append((expr, files))
-    return runs
+        parts.append((expr, files))
+    return parts
+
+
+def _marker_runs(line: str) -> list[tuple[str, list[str]]]:
+    """-> (EXPR, test files) for each pytest part of the Test: line that passes `-m EXPR`."""
+    return [(expr, files) for expr, files in _pytest_parts(line) if expr is not None]
 
 
 def collect_count(argv: list[str], cwd: str) -> int:
@@ -82,4 +90,32 @@ def check_empty_marker(d: str, tid: str, workspace: str, collect: Callable[[list
                 continue
             if n == 0:
                 probs.append(f"{MARKER_EMPTY_PREFIX} {tid}: Test selects no test: `-m {expr}` matches zero tests in {where}; fix the expression")
+    return probs
+
+
+def _holds_browser_mark(path: str) -> bool:
+    """-> True when `path` is an existing file that marks a test with the browser marker."""
+    return os.path.isfile(path) and re.search(BROWSER_MARK_RE, read_text(path)) is not None
+
+
+def check_browser_marker(d: str, tid: str, workspace: str, build: str | None = None) -> list[str]:
+    """`marker-browser:` error for one task: a pytest part of its `Test:` line runs a browser test file
+    (a `.py` file of the workspace that holds the browser mark) with no `-m` expression naming `browser`,
+    or `build` (the project's `webtest_build` command, None when unset) is set and the Test: line does not hold it."""
+    probs: list[str] = []
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        browser_files: list[str] = []
+        for expr, files in _pytest_parts(value):
+            found = [f for f in files if _holds_browser_mark(os.path.join(workspace, f))]
+            if not found:
+                continue
+            browser_files.extend(found)
+            if expr is None or not re.search(BROWSER_EXPR_RE, expr):
+                given = "no `-m` expression" if expr is None else f"`-m {expr}`"
+                probs.append(f"{BROWSER_MARKER_PREFIX} {tid}: Test runs the browser test {' '.join(found)} with {given}: select it with `-m {BROWSER_MARKER}`")
+        if browser_files and build and build not in value:
+            probs.append(
+                f"{BROWSER_MARKER_PREFIX} {tid}: Test runs the browser test {' '.join(browser_files)} "
+                f"without the build `{build}` in its Test: line: run it first"
+            )
     return probs

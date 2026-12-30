@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import subprocess
 import sys
 import unittest
@@ -160,6 +161,44 @@ class TestChangedTestFiles(unittest.TestCase):
         self.assertEqual(verdict, "DONE")
         self.assertEqual(len(calls), 1)
         self.assertIn("node_modules/test_vendor.py", note)
+
+    def test_runner_keeps_options_written_after_the_test_file(self):
+        verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py -m browser\n", [self.LISTED], [self.NEW])
+        self.assertEqual(verdict, "DONE")
+        self.assertIn(["scripts/dev.sh", "test", "test_guard.py", "-m", "browser"], calls)
+
+    def test_runner_drops_k_expression_written_after_the_test_file(self):
+        verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py -k listed_once\n", ["tests/test_a.py"], ["tests/test_b.py"])
+        self.assertEqual(verdict, "DONE")
+        self.assertEqual(calls[1:], [["pytest", "tests/test_b.py"]])  # calls[0] is the Test line itself
+
+    def test_runner_drops_attached_k_expression_after_the_test_file(self):
+        verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py -klisted_once\n", ["tests/test_a.py"], ["tests/test_b.py"])
+        self.assertEqual(verdict, "DONE")
+        self.assertEqual(calls[1:], [["pytest", "tests/test_b.py"]])  # calls[0] is the Test line itself
+
+    def test_runner_drops_stray_positional_word_after_the_test_file(self):
+        verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py foo\n", ["tests/test_a.py"], ["tests/test_b.py"])
+        self.assertEqual(verdict, "DONE")
+        self.assertEqual(calls[1:], [["pytest", "tests/test_b.py"]])  # calls[0] is the Test line itself
+
+    def test_runner_drops_deselect_with_its_value(self):
+        for tail in (["--deselect", "tests/test_b.py::test_x"], ["--deselect=tests/test_b.py::test_x"]):
+            with self.subTest(tail=tail):
+                _verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py " + shlex.join(tail) + "\n", ["tests/test_a.py"], ["tests/test_b.py"])
+                self.assertEqual(calls[1:], [["pytest", "tests/test_b.py"]])  # calls[0] is the Test line itself
+
+    def test_runner_keeps_directory_word_after_the_test_file(self):
+        _verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py tests/unit\n", ["tests/test_a.py"], ["tests/test_b.py"])
+        self.assertIn(["pytest", "tests/test_b.py", "tests/unit"], calls)
+
+    def test_runner_keeps_bare_directory_word_after_the_test_file(self):
+        _verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py tests\n", ["tests/test_a.py"], ["tests/test_b.py"])
+        self.assertIn(["pytest", "tests/test_b.py", "tests"], calls)
+
+    def test_two_test_files_without_trailing_option_give_the_same_command(self):
+        _verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py test_other.py\n", [self.LISTED], [self.NEW])
+        self.assertIn(["scripts/dev.sh", "test", "test_guard.py"], calls)
 
 
 if __name__ == "__main__":

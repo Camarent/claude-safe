@@ -7,6 +7,7 @@ import subprocess
 
 from . import gitx
 from .configuration import (
+    AFFECTED_DROP_OPTS,
     AFFECTED_NOT_TEST_PATHS,
     AFFECTED_SKIP_DIRS,
     AFFECTED_SKIP_FILE,
@@ -36,8 +37,23 @@ def split(line):
 
 
 def argv_selectors(argv):
-    """-> the test-file arguments of ARGV: tokens whose path (before a pytest `::` node id) has a test file name (AFFECTED_TEST_NAME_RE on the basename)."""
-    return [t for t in argv if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t.split(MARKER_NODE_SEP)[0]))]
+    """-> the test-file arguments of ARGV: tokens whose path (before a pytest `::` node id) has a test file name
+    (AFFECTED_TEST_NAME_RE on the basename). The value of a bare AFFECTED_DROP_OPTS option
+    (`--deselect tests/test_b.py::x`) is not a test-file argument."""
+    out: list[str] = []
+    drop_value = False  # the word before was a bare AFFECTED_DROP_OPTS option, so this word is its value
+    for t in argv:
+        if drop_value:
+            drop_value = False
+        elif t in AFFECTED_DROP_OPTS:
+            drop_value = True
+        elif t.partition("=")[0] in AFFECTED_DROP_OPTS:
+            continue  # `--deselect=tests/test_b.py::x`: the value is in this word
+        elif t.startswith("-k") and not t.startswith("--"):
+            continue  # `-klisted_once`: the value is in this word
+        elif re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t.split(MARKER_NODE_SEP)[0])):
+            out.append(t)
+    return out
 
 
 def shell_argv(argv):
@@ -59,8 +75,35 @@ def _test_class(name):
     return TEST_EXT_CLASS.get(ext, ext)
 
 
-def runner_prefixes(parts):
-    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. A shell-string part (shell_argv) is never a runner."""
+def _kept_tail(words, cwd):
+    """-> the words of a Test line tail that a changed-test run keeps: options (not AFFECTED_DROP_OPTS, with their
+    value), the value of a kept option (`-m browser`), path words (`tests/unit`) and bare words naming an existing
+    directory under CWD (`tests`). Other bare words are dropped."""
+    out = []
+    after_opt = False  # the word before was a kept option, so this word is its value
+    skip_value = False  # the word before was a dropped option, so this word is its value
+    for w in words:
+        if skip_value:
+            skip_value = after_opt = False
+            continue
+        name, eq, _ = w.partition("=")
+        if name in AFFECTED_DROP_OPTS:
+            skip_value = not eq
+            after_opt = False
+        elif w.startswith("-k") and not w.startswith("--"):
+            after_opt = False  # `-klisted_once`: dropped option, its value is in the word
+        elif w.startswith("-"):
+            out.append(w)
+            after_opt = True
+        else:
+            if after_opt or REPO_PATH_SEP in w or os.path.isdir(os.path.join(cwd, w)):
+                out.append(w)
+            after_opt = False
+    return out
+
+
+def runner_prefixes(parts, cwd):
+    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file, argv after the test-file arguments without any test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. The last item keeps options such as `-m browser` and drops `-k expr` (also `-kexpr`) and `--deselect`. A shell-string part (shell_argv) is never a runner."""
     out = []
     for part in parts:
         argv = split(part)
@@ -68,7 +111,8 @@ def runner_prefixes(parts):
             continue
         sel = argv_selectors(argv)
         if sel and argv.index(sel[0]):
-            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], _test_class(sel[0])))
+            tail = _kept_tail([t for t in argv[argv.index(sel[0]) + 1 :] if t not in sel], cwd)
+            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], _test_class(sel[0]), tail))
     return out
 
 
