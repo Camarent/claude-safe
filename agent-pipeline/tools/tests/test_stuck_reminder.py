@@ -1,6 +1,7 @@
 """The stuck reminder of the backlog loop: one message for a watched run blocked at the same point for the limit, read only in the watched folder."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -96,19 +97,37 @@ class StuckReminderTest(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
         self.assertIn("task-1", self.sent[0])
 
-    def test_a_stop_whose_blocked_message_already_went_out_sends_nothing(self):
+    def _question(self) -> None:
+        report = Path(fixer_hook.report_path(str(self.watched.stage_dir), FIXER_FALLBACK_ASK))
+        report.parent.mkdir(exist_ok=True)
+        report.write_text("ask id: a\nstep: s\ncause: plan\nstatus: needs-owner\nproof command: none\ndecision: keep the old flag?\n", encoding="utf-8")
+
+    def test_a_stop_whose_question_already_went_out_sends_nothing(self):
         self.watched.log({"ev": "report", "task": "task-1"})
         self.watched.block()
+        self._question()
         state_path = self.watched.stage_dir / RUN_NOTICE_FILE
         state_path.write_text("{}", encoding="utf-8")
-        self.assertTrue(
-            blocked_notice(self._send, str(state_path), str(self.watched.stage_dir), "watched / stage-a", lambda: False)
-        )  # the real blocked message goes out once
+        self.assertTrue(blocked_notice(self._send, None, str(state_path), str(self.watched.stage_dir), "watched / stage-a"))
         sent_before = len(self.sent)
         self._remind()
         self.clock.after(LIMIT_HOURS)
         self._remind()
         self.assertEqual(len(self.sent), sent_before)
+
+    def test_a_second_block_at_the_same_log_point_gets_its_own_reminder(self):
+        self.watched.block()  # no log event at all: a run that stops before its first step
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(len(self.sent), 1)
+        os.utime(self.watched.stage_dir / BLOCKED_FILE, (1, 1))  # written again by the next run
+        self._remind()
+        self.assertEqual(len(self.sent), 1)
+        self.clock.after(2 * LIMIT_HOURS)
+        self._remind()
+        self._remind()
+        self.assertEqual(len(self.sent), 2)
 
     def test_a_stop_younger_than_the_limit_sends_nothing(self):
         self.watched.log({"ev": "report", "task": "task-1"})
@@ -239,9 +258,7 @@ class StuckReminderTest(unittest.TestCase):
     def test_the_reminder_of_an_unsent_question_carries_the_question(self):
         self.watched.log({"ev": "report", "task": "task-1"})
         self.watched.block()
-        report = Path(fixer_hook.report_path(str(self.watched.stage_dir), FIXER_FALLBACK_ASK))
-        report.parent.mkdir()
-        report.write_text("ask id: a\nstep: s\ncause: plan\nstatus: needs-owner\nproof command: none\ndecision: keep the old flag?\n", encoding="utf-8")
+        self._question()
         self._remind()
         self.clock.after(LIMIT_HOURS)
         self._remind()

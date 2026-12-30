@@ -68,7 +68,6 @@ BACKLOG_LOOP_CAP_KEY = "batch_cap"  # the setting of the most queue entries one 
 BACKLOG_LOOP_WATCH_KEY = "watch"  # the setting of the project folders the stuck reminder reads; absent means the loop's own project
 BACKLOG_LOOP_STUCK_HOURS_KEY = "stuck_hours"  # the setting of the hours a run may stay blocked at one point before the reminder sends
 BACKLOG_LOOP_STUCK_HOURS = 2  # the stuck_hours value when the backlog_loop setting does not set it
-BACKLOG_WATCH_FRESH_HOURS = 2  # a loop whose last reminder wake is older watches nothing: two wakes of its hourly timer
 BACKLOG_STUCK_STATE_FILE = "stuck-reminder.json"  # the loop state file that keeps the stuck reminder's clock per watched stage
 BACKLOG_STUCK_NAME = "backlog loop"  # the name in the title line of a stuck reminder
 BACKLOG_STUCK_REASON = (

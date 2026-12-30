@@ -1,7 +1,8 @@
 """The stuck reminder of the backlog loop: one message for a watched project whose run stayed blocked at the same point for the limit.
 
 Each timer wake reads the watched project folders and nothing else: a stage folder with a BLOCKED.md, or the open batch of the loop, that has no live driver. A
-stop is a stage and its last step; its clock restarts when the step moves or the stage log grows (progress). The clock and the sent flag live in the loop's own
+stop is a stage and its last step; its clock restarts when the step moves, the stage log grows (progress) or BLOCKED.md is written again
+(another block). The clock and the sent flag live in the loop's own
 state file. The clock, the sender and the driver check come through StuckPorts, and so does the merge check: a stage merged by hand with a leftover BLOCKED.md
 sends nothing."""
 
@@ -19,7 +20,7 @@ from .backlog_merged import never_merged
 from .backlog_message import BLOCKED, header, message, plain
 from .backlog_send import deliver
 from .backlog_state import LoopState
-from .blocked_notice import notice_digest, owner_question, stored_blocked_digest
+from .blocked_notice import block_time, owner_question, question_sent
 from .configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, ORCH_LOG, PHASES_DIR, WORK_DIR
 from .configuration.backlog_loop import (
     BACKLOG_PHASE_GIVING_UP,
@@ -94,31 +95,25 @@ def _remind_folder(folder: Path, loop: LoopState, old: dict[str, dict], ports: S
     kept: dict[str, dict] = {}
     for stop in _stops(folder):
         key = _key(folder, stop.stage)
+        point = [stop.stage, stop.step, block_time(str(folder / WORK_DIR / stop.stage))]  # a block file written again is another block
         record = old.get(key)
-        if record is None or record["point"] != [stop.stage, stop.step] or record["lines"] != stop.lines:  # moved or progressed: the clock restarts
-            record = {"point": [stop.stage, stop.step], "lines": stop.lines, "since": now.isoformat(), "sent": False}
+        if record is None or record["point"] != point or record["lines"] != stop.lines:  # moved or progressed: the clock restarts
+            record = {"point": point, "lines": stop.lines, "since": now.isoformat(), "sent": False}
         if not record["sent"] and now - datetime.fromisoformat(record["since"]) >= timedelta(hours=hours):
-            if not _blocked_notified(folder, stop.stage) and not is_merged(
-                ports.merged, folder, stop.stage
-            ):  # asked once per stop, only when a reminder is due
+            if not _blocked_notified(folder, stop.stage) and not _is_merged(ports, folder, stop.stage):  # asked once per stop, only when a reminder is due
                 deliver(_message(folder, stop, hours), ports.send, loop)
             record = {**record, "sent": True}
         kept[key] = record
     return kept
 
 
-def is_merged(merged: Callable[[Path, str], bool], folder: Path, stage: str) -> bool:
-    """-> the merge check MERGED of STAGE; a check that raises is logged and counts as not merged, so the reminder still goes out."""
+def _is_merged(ports: StuckPorts, folder: Path, stage: str) -> bool:
+    """-> the merge check of STAGE; a check that raises is logged and counts as not merged, so the reminder still goes out."""
     try:
-        return merged(folder, stage)
+        return ports.merged(folder, stage)
     except Exception:
         logger.exception("merge check of %s in %s failed", stage, folder)
         return False
-
-
-def is_stop(folder: Path, stage: str) -> bool:
-    """-> True when the reminder counts STAGE of FOLDER as blocked now, so its clock runs."""
-    return any(stop.stage == stage for stop in _stops(folder))
 
 
 def _stops(folder: Path) -> list[_Stop]:
@@ -208,15 +203,14 @@ def _message(folder: Path, stop: _Stop, hours: float) -> str:
 
 
 def _blocked_notified(folder: Path, stage: str) -> bool:
-    """-> True when the run-notice state file of STAGE's feature keeps the digest of the stop's BLOCKED.md now (the blocked message already went out).
+    """-> True when the run-notice state file of STAGE's feature says the owner got the question of the block that stands now.
 
-    The digest is taken the same way blocked_notice takes it: of the BLOCKED.md of blocked_dir of the feature folder,
-    which is the phase folder the feature block file names.
+    The block is the BLOCKED.md of blocked_dir of the feature folder, which is the phase folder the feature block file names.
     """
     feature, _, _ = stage.partition(PHASES_SEP)  # no separator: the whole stage is the feature
     feature_dir = str(folder / WORK_DIR / feature)
     state_path = folder / WORK_DIR / feature / RUN_NOTICE_FILE
-    return stored_blocked_digest(str(state_path)) == notice_digest(fixer_hook.blocked_dir(feature_dir))
+    return question_sent(str(state_path), fixer_hook.blocked_dir(feature_dir))
 
 
 def _key(folder: Path, stage: str) -> str:

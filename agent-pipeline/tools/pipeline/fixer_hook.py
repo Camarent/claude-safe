@@ -70,7 +70,6 @@ from pipeline.configuration import (
     WORK_DIR,
     project,
 )
-from pipeline.fixer_report import report_decision
 from pipeline.fixer_run_status import read_header, report_path, run_status
 from pipeline.supervise_ports import NO_HOOKS, SuperviseHooks
 from pipeline.util import read_jsonl
@@ -374,15 +373,6 @@ def _run_fixer_once(
     return status
 
 
-def read_decision(path: str) -> str | None:
-    """The decision line of a fix report, or None when the file is missing, unreadable or has no decision line."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            return report_decision(fh.read())
-    except OSError:
-        return None
-
-
 def read_open_asks(stage: str) -> list[str]:
     """The open asks of a paused stage: the step of each BLOCKED.md line whose step the stage knows, in order, each once.
 
@@ -400,18 +390,22 @@ def read_open_asks(stage: str) -> list[str]:
     return steps or [FIXER_FALLBACK_ASK]
 
 
-def left_open(folder: str) -> list[OpenReport]:
-    """The open asks of the block folder FOLDER whose fix report gives them back (FIX_LEFT_OPEN), in order.
+def current_reports(folder: str) -> list[tuple[str, str]]:
+    """-> (ask, path) of the fix report of each open ask of the block folder FOLDER, in order.
 
-    An ask the lead retried (retry_times) starts over: its report counts only when it is newer than the retry.
-    A missing, unreadable or invalid report gives nothing back.
+    An ask the lead retried (retry_times) starts over: its report counts only when it is newer than the retry. A missing report is left out.
     """
     retried = retry_times(folder)
+    pairs = [(ask, report_path(folder, ask)) for ask in read_open_asks(folder)]
+    return [(ask, path) for ask, path in pairs if os.path.isfile(path) and (ask not in retried or os.path.getmtime(path) > retried[ask])]
+
+
+def left_open(folder: str) -> list[OpenReport]:
+    """The current fix reports of the block folder FOLDER that give their ask back (FIX_LEFT_OPEN), in order."""
     found = []
-    for ask in read_open_asks(folder):
-        path = report_path(folder, ask)
+    for ask, path in current_reports(folder):
         status = _report_status(path)
-        if status is not None and status in FIX_LEFT_OPEN and (ask not in retried or os.path.getmtime(path) > retried[ask]):
+        if status is not None and status in FIX_LEFT_OPEN:
             found.append(OpenReport(ask, path, status))
     return found
 

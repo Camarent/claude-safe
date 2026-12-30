@@ -131,12 +131,12 @@ No step before the resume or the start call runs a model. Entries added during a
 - The stuck reminder (`stuck_reminder.py`, called from each loop wake) sends one message for a stop that stayed blocked at one point for `stuck_hours`. Its title carries the blocked mark (C16).
 - A stop is a stage with a `BLOCKED.md` file, or the open batch of the loop, with no live driver.
 - A batch whose branch or pull request is merged gets no reminder, also when a block file is left over (`backlog_merged.py`).
-- The clock of a stop restarts when its step moves or its stage log grows (progress). A live driver holds the clock still.
+- The clock of a stop restarts when its step moves or its stage log grows (progress), or when `BLOCKED.md` is written again (another block). A live driver holds the clock still.
 - Each stop sends at most one reminder until it moves or progresses again. The sent flag and the clock live in the loop's state file `stuck-reminder.json`.
 - Settings under the `backlog_loop` key:
   - `watch`: the project folders the reminder reads. Absent, it reads the loop's own project.
   - `stuck_hours`: the hours a stop may stay blocked before the reminder sends (default 2). The timer wakes hourly and the clock starts at the first wake that sees the stop, so the message can come up to two hours after the limit.
-- A run the owner started that blocks on tooling or environment sends no message of its own when this reminder will follow. A question for the owner is sent at once ([fixer](fixer.md), Who hears of a block).
+- The reminder is a second call: a run the owner started has told its block already ([fixer](fixer.md), Who hears of a block). A block whose question the owner got needs no reminder. While the loop works a batch, no wake runs and the reminder comes later.
 - The reminder message names the reason (`stuck <hours> h at <where>: no progress and no live driver`), the stage, and the open question for the owner or that no decision is needed yet. A folder that raises is logged, and the other folders still run.
 
 ## C9 Timer

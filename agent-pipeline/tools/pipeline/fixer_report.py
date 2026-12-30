@@ -16,6 +16,7 @@ from pipeline.configuration import (
     FIX_FILES_SEP,
     FIX_FIXED,
     FIX_GIT_CMD,
+    FIX_PARTIAL,
     FIX_PORCELAIN_COPY,
     FIX_PORCELAIN_NUL,
     FIX_PORCELAIN_PATH_AT,
@@ -29,6 +30,9 @@ from pipeline.verdicts import reports_finished_work
 
 HEADER_FIELDS = ("ask id", "step", "cause", "status", "proof command")
 _FIELD_RE = re.compile(r"^(?P<key>[a-z ]+):[ \t]*(?P<value>.*?)[ \t]*$")
+
+_LOOSE_DECISION_RE = re.compile(rf"^\W*{FIX_DECISION_KEY}\W*:\W*(?P<value>\w.*?)\s*$", re.IGNORECASE | re.MULTILINE)  # a decision line in any spelling
+_LOOSE_OWNER_RE = re.compile(r"^\W*status\W*:.*owner", re.IGNORECASE | re.MULTILINE)  # a status line that names the owner
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +98,19 @@ def report_decision(text: str) -> str | None:
     if m is None or m["key"] != FIX_DECISION_KEY or not m["value"]:
         return None
     return m["value"]
+
+
+def report_question(text: str) -> tuple[bool, str | None]:
+    """-> (True when only the owner can answer the ask of this fix report, its decision text or None).
+
+    Read loosely, so a mistyped report never hides a question: a decision line counts anywhere, unless a valid header says fixed or partial
+    (then it is a choice the fixer made itself). A status that names the owner counts without a decision line too.
+    """
+    header = parse_header(text)
+    if header is not None and header.status in (FIX_FIXED, FIX_PARTIAL):
+        return False, None
+    decision = _LOOSE_DECISION_RE.search(text)
+    return decision is not None or _LOOSE_OWNER_RE.search(text) is not None, decision["value"] if decision else None
 
 
 def uncommitted(files: list[str], repo: Path) -> list[str]:

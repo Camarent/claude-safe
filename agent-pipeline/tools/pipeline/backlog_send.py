@@ -62,8 +62,8 @@ def _tail_entities(text: str) -> str | None:
     return json.dumps([{"type": "pre", "offset": text_units(text[:start]), "length": text_units(line)}])
 
 
-def telegram_sender(secrets: Mapping[str, str], post: Post) -> Sender:
-    """-> a sender that posts each text to the chat of `secrets` through `post`, a text over the Telegram limit as numbered parts (split_message). A text whose last line is the tail command also sends its `pre` entities; the text itself is unchanged. A missing key, a network error or a status other than the OK status gives False and one log line with the error class or the status only."""
+def telegram_sender(secrets: Mapping[str, str], post: Post, quiet: bool = False) -> Sender:
+    """-> a sender that posts each text to the chat of `secrets` through `post`, a text over the Telegram limit as numbered parts (split_message). A text whose last line is the tail command also sends its `pre` entities; the text itself is unchanged. A QUIET sender delivers without a sound. A missing key, a network error or a status other than the OK status gives False and one log line with the error class or the status only."""
     missing = [key for key in SECRET_KEYS if not secrets.get(key)]
 
     def send(text: str) -> bool:
@@ -75,6 +75,8 @@ def telegram_sender(secrets: Mapping[str, str], post: Post) -> Sender:
     def send_part(text: str) -> bool:
         url = f"{BACKLOG_TELEGRAM_API}/bot{secrets[BACKLOG_SECRET_TOKEN_KEY]}/{BACKLOG_TELEGRAM_METHOD}"
         fields = {"chat_id": secrets[BACKLOG_SECRET_CHAT_KEY], "text": text}
+        if quiet:
+            fields["disable_notification"] = "true"
         if (entities := _tail_entities(text)) is not None:
             fields["entities"] = entities
         body = urllib.parse.urlencode(fields)
@@ -97,10 +99,10 @@ def _log_sender(text: str) -> bool:
     return True
 
 
-def make_sender(sender: str, secrets_path: Path, post: Post) -> Sender:
-    """-> the sender that the `sender` setting names. Any other name raises ValueError listing the valid names."""
+def make_sender(sender: str, secrets_path: Path, post: Post, quiet: bool = False) -> Sender:
+    """-> the sender that the `sender` setting names; QUIET: it delivers without a sound. Any other name raises ValueError listing the valid names."""
     if sender == BACKLOG_SENDER_TELEGRAM:
-        return telegram_sender(read_secrets(secrets_path), post)
+        return telegram_sender(read_secrets(secrets_path), post, quiet)
     if sender == BACKLOG_SENDER_NONE:
         return _log_sender
     raise ValueError(f"unknown notification sender {sender!r}; valid senders: {', '.join(VALID_SENDERS)}")

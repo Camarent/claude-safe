@@ -59,6 +59,7 @@ from pipeline.configuration.backlog_loop import (
     BACKLOG_LOOP_SENDER_KEY,
     BACKLOG_LOOP_STUCK_HOURS,
     BACKLOG_LOOP_STUCK_HOURS_KEY,
+    BACKLOG_LOOP_WATCH_KEY,
     BACKLOG_PATH_VAR,
     BACKLOG_PROJECT_OPT,
     BACKLOG_RETRO_DIR,
@@ -72,7 +73,6 @@ from pipeline.configuration.backlog_loop import (
     BACKLOG_UNITS_DIR,
 )
 from pipeline.configuration.project import project as project_config
-from pipeline.reminder_watch import watched_folders
 from pipeline.stuck_reminder import StuckPorts, remind
 
 logger = logging.getLogger(__name__)
@@ -93,7 +93,7 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
     if cap < 1:  # refused here, once per wake, with the setting named: the picker would raise without it
         raise BacklogError(f"{BACKLOG_LOOP_KEY}.{BACKLOG_LOOP_CAP_KEY} must be at least 1, got {cap}: set it in pipeline.json")
     folder_days = folder_days_of(loop_cfg)  # refused here too, once per wake: a bad setting names itself
-    watched = watched_folders(loop_cfg, repo)
+    watched = tuple(Path(folder) for folder in loop_cfg[BACKLOG_LOOP_WATCH_KEY]) if BACKLOG_LOOP_WATCH_KEY in loop_cfg else (repo,)
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
     gh_env = {
         k: v for k, v in read_secrets(secrets_path, (BACKLOG_GH_TOKEN_KEY,)).items() if v

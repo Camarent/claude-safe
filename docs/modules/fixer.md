@@ -56,9 +56,10 @@ One line per fix: date, cause category, one sentence of cause, the report path. 
 ## Who hears of a block
 `blocked_notifier` ([blocked_notice.py](../../agent-pipeline/tools/pipeline/blocked_notice.py)) is called once at each final block of a run the owner started.
 - A question goes to the owner at once, with its text. `owner_question` takes it from each `needs-owner` report and from the block lines the driver marks as waiting for a person: a manual step, a manual check of a phase, and `NO FIX`.
-- Any other block, also one with a missing or failed report, is tooling or environment. The terminal says so for the lead session, and no message goes out. If nobody fixes it, the stuck reminder reports it ([backlog](backlog.md), C17).
-- The message is held back only when that reminder is sure to come ([reminder_watch.py](../../agent-pipeline/tools/pipeline/reminder_watch.py)): an installed loop timer watches the project, its last wake is recent, it sends messages, and the reminder counts this stop. Else the message goes out at once, marked as tooling.
-- One message per block: the stored digest covers the block text and the question, so a new question on the same text is sent.
+- Any other block, also one with a missing or failed report, is tooling or environment. The terminal says so for the lead session. The owner's message goes out at once too, but without a sound, and says that no decision is needed yet.
+- No message is held back for another job to send later: such a job can be off, busy or killed, and the block would reach nobody. The stuck reminder is a second call, with a sound, in a project the loop timer watches ([backlog](backlog.md), C17).
+- A run that blocks again is told again, also with the same text. A message that cannot be sent is shown in the terminal.
+- A mistyped report does not hide a question (`report_question`): a `decision:` line counts under any status but `fixed` and `partial`.
 
 ## Metrics
 Each fixer run writes one `fixer_run` row (`EV_FIXER_RUN`) to the stage's metrics log through `record_run` in `pipeline/fixer_metrics.py`. The row holds the stage, the ask ids, start and end, the run status (`fixed`, `partial`, `needs-lead`, `needs-owner` or `failed`), and tokens and cost when the session reports them. `summary_line` prints the counts for the feature retro, so the retro shows how many blocks the fixer cleared and how many came back to the lead.
