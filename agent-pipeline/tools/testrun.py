@@ -212,9 +212,9 @@ def _changed_tests(cwd, d, stage, parts, runner, slots):
     notes = [f"{len(skipped)} changed test file(s) not run, the runner cannot discover them: {' '.join(skipped)}"] if skipped else []
     if not todo:
         return None, notes
-    runners: dict[str, tuple[list[str], bool]] = {}  # class -> (prefix, by_path) of the first Test line runner of that class
-    for prefix, by_path, cls in runner_prefixes(parts):
-        runners.setdefault(cls, (prefix, by_path))
+    runners: dict[str, tuple[list[str], bool, list[str]]] = {}  # class -> (prefix, by_path, tail) of the first Test line runner of that class
+    for prefix, by_path, cls, tail in runner_prefixes(parts):
+        runners.setdefault(cls, (prefix, by_path, tail))
     groups, rest = split_by_runner(todo, runners)
     reds, run_notes = _run_by_class(cwd, groups, runners, runner, slots)
     notes.extend(run_notes)
@@ -231,9 +231,9 @@ def _run_by_class(cwd, groups, runners, runner, slots):
     reds: list[tuple[str, str]] = []
     notes: list[str] = []
     for cls, files in groups.items():
-        prefix, by_path = runners[cls]
+        prefix, by_path, tail = runners[cls]
         names = [n if by_path else os.path.basename(n) for n in files]
-        red = _run_line(cwd, shlex.join([*prefix, *names]), runner, slots)
+        red = _run_line(cwd, shlex.join([*prefix, *names, *tail]), runner, slots)
         if red:
             reds.append(red)
         notes.append(f"{len(names)} changed test file(s) run with the Test line runner: {' '.join(names)}")

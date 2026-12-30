@@ -60,7 +60,7 @@ def _test_class(name):
 
 
 def runner_prefixes(parts):
-    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. A shell-string part (shell_argv) is never a runner."""
+    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file, argv after the test-file arguments without any test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. The last item keeps options such as `-m browser`. A shell-string part (shell_argv) is never a runner."""
     out = []
     for part in parts:
         argv = split(part)
@@ -68,7 +68,8 @@ def runner_prefixes(parts):
             continue
         sel = argv_selectors(argv)
         if sel and argv.index(sel[0]):
-            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], _test_class(sel[0])))
+            tail = [t for t in argv[argv.index(sel[0]) + 1 :] if t not in sel]
+            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], _test_class(sel[0]), tail))
     return out
 
 
