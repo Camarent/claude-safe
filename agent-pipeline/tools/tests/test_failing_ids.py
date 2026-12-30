@@ -39,6 +39,12 @@ class FailingIdsTest(unittest.TestCase):
         self.assertIsNone(gate_failures.full_text(cut))
         self.assertFalse(final_check.same_failures(cut, cut))
 
+    def test_findings_without_test_ids_are_compared_by_rule_file_and_count(self):
+        base = "/main/src/a.py:3:1: F401 unused\n"
+        self.assertTrue(final_check.same_failures("/job/x/src/a.py:8:1: F401 unused\n", base))
+        for job in ("/job/x/src/a.py:3:1: F811 unused\n", "/job/x/lib/a.py:3:1: F401 unused\n", base + base):
+            self.assertFalse(final_check.same_failures(job, base), job)
+
     def test_qrun_cut_output_holds_the_cut_mark(self):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)

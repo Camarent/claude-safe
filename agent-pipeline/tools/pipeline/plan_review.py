@@ -103,8 +103,9 @@ VARIANT_CHECK = (
 
 # the numbered check every review kind runs; the plan-reviewer agent file carries the same check in its own words
 CONTRADICTION_CHECK = (
-    "Check 3 (every stage): compare each task's Done criteria (its task-N.md in the plan folder) with the plan: the request, the goal and done_when of its phase, "
-    "and the Done criteria of the other tasks. When both cannot be true at once (one keeps a behaviour the other removes, two values for one setting, "
+    "Check 3 (every stage): compare each task's Done criteria (its task-N.md in the plan folder) with the plan: the request, the goal and "
+    "done_when of its phase, and the Done criteria of the other tasks. When both cannot be true at once (one keeps a behaviour the other removes, "
+    "two values for one setting, "
     "a file one deletes and the other edits), the verdict is FAIL. "
     'Write one `GAP: contradiction: <task> Done "<quoted text>" against <request, phase or task> "<quoted text>"` line per pair.'
 )
@@ -139,7 +140,8 @@ def run_review(
 ) -> ReviewResult:
     """One review, then up to PLAN_REVIEW_ROUNDS fix rounds: FAIL -> fix(report), then dispatch again to re-review.
 
-    The verdict and gaps come from the last review. Never raises on a bad report: an empty or garbled verdict returns '' at once; a DONE with a contradiction GAP counts as FAIL;
+    The verdict and gaps come from the last review. Never raises on a bad report: an empty or garbled verdict returns '' at once; a DONE with a contradiction
+    GAP counts as FAIL;
     a dispatch or fix exception returns ERROR."""
     model = review_model(kind, n_tasks)
     try:

@@ -300,7 +300,8 @@ def _words_are_data(seg):
 
 
 def _runs_shell(seg):
-    """-> True when the command word of SEG, after wrappers, is a BACKLOG_SHELL_RUNNERS word (a shell or xargs) or an interpreter that reads its code from the input (`_runs_its_input`): it runs the text a reader prints. Unbalanced quotes give False (`_words_are_data` already judges such a segment as a command)."""
+    """-> True when the command word of SEG, after wrappers, is a BACKLOG_SHELL_RUNNERS word (a shell or xargs) or an interpreter that reads its code from the
+    input (`_runs_its_input`): it runs the text a reader prints. Unbalanced quotes give False (`_words_are_data` already judges such a segment as a command)."""
     try:
         words = _unwrap_wrappers(shlex.split(seg))
     except ValueError:
@@ -311,7 +312,8 @@ def _runs_shell(seg):
 
 
 def _runs_its_input(words):
-    """-> True when WORDS is an interpreter call (BACKLOG_STDIN_INTERPRETERS) that reads its code from the input: no script operand and no option that gives the code or a module.
+    """-> True when WORDS is an interpreter call (BACKLOG_STDIN_INTERPRETERS) that reads its code from the input: no script operand and no option that gives
+    the code or a module.
     With one of these the input is data for that code, so the call passes."""
     letters = BACKLOG_STDIN_INTERPRETERS.get(os.path.basename(words[0]))
     if letters is None:

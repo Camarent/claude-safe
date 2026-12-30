@@ -1,6 +1,9 @@
 """The stuck reminder of the backlog loop: one message for a watched project whose run stayed blocked at the same point for the limit.
 
-Each timer wake reads the watched project folders and nothing else: a stage folder with a BLOCKED.md, or the open batch of the loop, that has no live driver. A stop is a stage and its last step; its clock restarts when the step moves or the stage log grows (progress). The clock and the sent flag live in the loop's own state file. The clock, the sender and the driver check come through StuckPorts, and so does the merge check: a stage merged by hand with a leftover BLOCKED.md sends nothing."""
+Each timer wake reads the watched project folders and nothing else: a stage folder with a BLOCKED.md, or the open batch of the loop, that has no live driver. A
+stop is a stage and its last step; its clock restarts when the step moves or the stage log grows (progress). The clock and the sent flag live in the loop's own
+state file. The clock, the sender and the driver check come through StuckPorts, and so does the merge check: a stage merged by hand with a leftover BLOCKED.md
+sends nothing."""
 
 import json
 import logging
@@ -41,7 +44,8 @@ PHASE_DONE_STATUS = "done"  # the status cell of a Plan.md phase row that has fi
 
 @dataclass(frozen=True, slots=True)
 class StuckPorts:
-    """The outside calls of one reminder: the clock, the sender, the driver check of a watched folder (True while a driver runs there) and the merge check of a stage."""
+    """The outside calls of one reminder: the clock, the sender, the driver check of a watched folder (True while a driver runs there) and the merge check of a
+    stage."""
 
     now: Callable[[], datetime]
     send: Callable[[str], bool]

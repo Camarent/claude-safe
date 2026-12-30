@@ -1,4 +1,5 @@
-"""Verdict words, verdict word tables, role names, the role table (allowed verdicts) and the auditor names. No other configuration name lives or is re-exported here."""
+"""Verdict words, verdict word tables, role names, the role table (allowed verdicts) and the auditor names. No other configuration name lives or is re-exported
+here."""
 
 from .models import AUDITOR_ESCALATE
 

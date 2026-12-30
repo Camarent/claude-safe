@@ -87,7 +87,8 @@ def _calm(host: Host) -> bool:
 
 
 def with_waits(attempt: Callable[[], T], is_timeout: Callable[[T], bool], host: Host | None, workspace: str | None = None) -> tuple[T, bool]:
-    """Run ATTEMPT; while its result is a timeout (IS_TIMEOUT) on an overloaded host, wait and rerun, once per entry of the OVERLOAD_WAITS_S tool setting of the project WORKSPACE (the driver's --dir).
+    """Run ATTEMPT; while its result is a timeout (IS_TIMEOUT) on an overloaded host, wait and rerun, once per entry of the OVERLOAD_WAITS_S tool setting of
+    the project WORKSPACE (the driver's --dir).
     A wait ends early when the load is low again; the log says why it waits, until when, and when it ended early.
     No HOST (no entry point injected one): one run, no wait.
     A driver stop ends the wait with no further run. -> (last result, gave up: still an overload timeout after every wait)."""

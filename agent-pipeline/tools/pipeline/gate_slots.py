@@ -88,7 +88,8 @@ def _take(paths: list[str]) -> int | None:
 
 
 def _acquire(folder: str, prefix: str, kind: str, count: int, waits: WaitIO, max_wait: float | None = None) -> int | None:
-    """-> None when no slot freed within MAX_WAIT seconds (None = no limit), logged; else the fd of one free `{prefix}-{i}` slot file in `folder`, out of `count`; waits (`waits.sleep`) until one frees.
+    """-> None when no slot freed within MAX_WAIT seconds (None = no limit), logged; else the fd of one free `{prefix}-{i}` slot file in `folder`, out of
+    `count`; waits (`waits.sleep`) until one frees.
     `kind` names the slot in the log lines. A waiter logs one line when it starts to wait (the holder text of each slot)
     and one line when it gets a slot (the seconds waited, by `waits.clock`); a free slot logs nothing."""
     os.makedirs(folder, exist_ok=True)
@@ -122,7 +123,8 @@ def held(
     """Hold one of the `n` slots under `base` (default slot_dir()) for the with-block. Waits (calls `sleep` every GATE_SLOT_POLL_S) until any slot is free. `n` <= 0 = no cap: no normal slot is held.
     `heavy_n` (None or <= 0 = not heavy): first take one of the `heavy_n` heavy slots, then the normal slot. Every heavy runner takes heavy before normal, so no two runners wait on each other in a cycle. Both are released when the with-block ends, the heavy slot last.
     `log` gets the wait lines (default: stderr); `clock` (seconds, monotonic) times the wait.
-    `max_wait`: most seconds to wait for a normal slot, then the block runs without one, so the wait never uses up the time limit of the step around it. None (a lock) and the heavy slot (it guards the memory) wait without a limit."""
+    `max_wait`: most seconds to wait for a normal slot, then the block runs without one, so the wait never uses up the time limit of the step around it. None
+    (a lock) and the heavy slot (it guards the memory) wait without a limit."""
     heavy_fd = None
     waits = WaitIO(sleep, clock, log)
     try:

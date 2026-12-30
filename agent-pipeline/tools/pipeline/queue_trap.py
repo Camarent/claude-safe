@@ -1,6 +1,7 @@
 """Trap for the test runners: any write of a test process to the real backlog queue file raises PermissionError and changes nothing.
 
-ptest.py names the file in the env var ENV_QUEUE_FILE and ptest_unit.py arms the trap in the child of each test file; tests/conftest.py arms it for a pytest run.
+ptest.py names the file in the env var ENV_QUEUE_FILE and ptest_unit.py arms the trap in the child of each test file; tests/conftest.py arms it for a pytest
+run.
 Stdlib only, so arming it imports no pipeline module before the test does. It sees the writes of the test process itself, not of programs it starts.
 """
 

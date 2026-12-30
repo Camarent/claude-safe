@@ -193,7 +193,8 @@ def _retried(step: str, evs: list[dict]) -> bool:
 def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, body: str, result: tuple[str, str], evs: list[dict]) -> tuple[str, str, dict]:
     """Audit intake of one audit report (auditor roles, cli_orch.cmd_report). -> (verdict, reason, report event fields).
     Every offered id needs an answer with a reason: the answered ones are recorded; a missing one gives NITS_MISSING_KEY (the one free re-run, nits_rerun),
-    or BLOCKED when the re-run already ran. A fix answer that no fix plan took yet makes a CLEAN first-pass audit FIXES, naming the ids: also one this audit gave
+    or BLOCKED when the re-run already ran. A fix answer that no fix plan took yet makes a CLEAN first-pass audit FIXES, naming the ids: also one this audit
+    gave
     before a re-run or before its ESCALATE. A re-audit opens no new round for a nit: its fix answers wait for the finish, which files them (settled_nits).
     Answers come from the audit report file REPORT_NAME and from BODY (the auditor's reply, which may be a summary only); BODY wins per id."""
     verdict, reason = result

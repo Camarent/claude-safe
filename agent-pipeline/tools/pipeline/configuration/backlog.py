@@ -85,13 +85,15 @@ BACKLOG_SHELL_RUNNERS = (
     "xargs",
     "parallel",
 )  # command words that run text read from their input (`grep ... | sh`, `git log | xargs`): with one in a command, a reader's output is code, so no segment counts as data (cmd_guard_rules._runs_shell)
+# interpreters that run their input as code when the call names no script, with the short option letters that give the code or module instead (then
+# the input is data)
 BACKLOG_STDIN_INTERPRETERS = {
     "python": "cm",
     "python3": "cm",
     "perl": "eE",
     "ruby": "e",
     "node": "ep",
-}  # interpreters that run their input as code when the call names no script, with the short option letters that give the code or module instead (then the input is data)
+}
 BACKLOG_INTERPRETER_VALUE_OPTS = ("-X", "-W")  # interpreter options that take the next word as their value: it is no script operand
 BACKLOG_STDIN_WORDS = ("-", "/dev/stdin")  # script operands that mean "read the code from the input"
 BACKLOG_PYTHON_WORDS = ("python3", "python")  # the interpreter words whose text cmd_guard_queue reads for a write of the queue file

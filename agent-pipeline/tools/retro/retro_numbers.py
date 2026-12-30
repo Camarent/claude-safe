@@ -169,7 +169,8 @@ def _add_lead(sid, lead, since, rows, sig, sess):
 
 
 def analyse(paths, since=0.0, sids=None, sess=None, repo=""):
-    """-> (signals, rows, total units). REPO: only the stage's own sessions (SIDS) and those that worked in that folder count; "" counts all. SESS: metrics session records by sid; a headless session's lead row takes its stage and call counts."""
+    """-> (signals, rows, total units). REPO: only the stage's own sessions (SIDS) and those that worked in that folder count; "" counts all. SESS: metrics
+    session records by sid; a headless session's lead row takes its stage and call counts."""
     sig: list[tuple[str, str]] = []
     rows: list[tuple[str, str, dict]] = []
     total, heavy = 0.0, 0.0
@@ -227,7 +228,8 @@ def _stage_zero(reason):
 
 
 def _stage_lead_lines(orch, paths):
-    """LEAD-COST lines for the stage over the lead transcripts PATHS: leads (not the stage's headless sessions) inside the stage's time window, then the whole-session line.
+    """LEAD-COST lines for the stage over the lead transcripts PATHS: leads (not the stage's headless sessions) inside the stage's time window, then the
+    whole-session line.
     Never []: without cost one line says why (`no orch`, `no window`, `no lead turns`)."""
     if not orch:
         return [_stage_zero("no orch")]

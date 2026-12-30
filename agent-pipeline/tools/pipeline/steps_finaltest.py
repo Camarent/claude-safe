@@ -109,13 +109,16 @@ def _gate_without_tests(report_text: str) -> str:
     return ""
 
 
+def _gate_reason(report_text: str) -> str:
+    """-> why no rerun can clear a red gate of the report, '' when every red gate names a test file."""
+    gate = _gate_without_tests(report_text)
+    return f"{gate}: this red gate names no test file, no rerun can clear it: the fix plan" if gate else ""
+
+
 def triage(cfg: dict, repo: str, env: dict, report_text: str, base_head: str = "", runner=final_check.run_group) -> tuple[str, str]:
     """-> (verdict, reason line). DONE flaky; FAIL the fix plan (red on the stage head only, red on base too, nothing to rerun, or a growth-red or base-red report: never a rerun)."""
-    no_rerun = _no_rerun_reason(report_text)
-    if no_rerun:
+    if no_rerun := _no_rerun_reason(report_text) or _gate_reason(report_text):
         return FAIL, no_rerun
-    if gate := _gate_without_tests(report_text):
-        return FAIL, f"{gate}: this red gate names no test file, no rerun can clear it: the fix plan"
     files = test_files(report_text)
     cmd = rerun_cmd(cfg, files)
     if not cmd:

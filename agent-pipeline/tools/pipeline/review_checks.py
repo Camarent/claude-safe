@@ -37,9 +37,9 @@ AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py
 TESTS_SUBDIR = "tests"
 UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
 PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
-UNLOADED_TEST_RE = re.compile(
-    r"Failed to import test module|errors? during collection|^ERROR \S+\.py(?:\s|$)", re.M
-)  # pytest: a collection error, `ERROR <file>` without a `::test` id; and what unittest (so the ptest runner, which exits 1 for every red) prints for a test file it cannot load
+# pytest: a collection error, `ERROR <file>` without a `::test` id; and what unittest (so the ptest runner, which exits 1 for every red) prints for a
+# test file it cannot load
+UNLOADED_TEST_RE = re.compile(r"Failed to import test module|errors? during collection|^ERROR \S+\.py(?:\s|$)", re.M)
 TIMEOUT_EXIT = 124  # the runner's exit status for a run stopped at its time limit (the `timeout` command convention): a check error
 Runner = Callable[[str, str], tuple[int, str]]  # (shell command, cwd) -> (exit status, full output)
 
@@ -85,7 +85,8 @@ def _own_tests(root: str, paths: list[str], source_root: str, test_cmd: str) -> 
 
 
 def related_tests(root: str, paths: list[str], source_root: str, test_cmd: str = "") -> list[str]:
-    """The test files affected.py picks for PATHS, as paths relative to ROOT (its last output line, comma separated), and the changed test files themselves (_own_tests). Empty when there are no paths.
+    """The test files affected.py picks for PATHS, as paths relative to ROOT (its last output line, comma separated), and the changed test files themselves
+    (_own_tests). Empty when there are no paths.
     SOURCE_ROOT (repo-relative, the project's affected_source_root) is affected.py's --root; its tests dir is the one scanned."""
     if not paths:
         return []

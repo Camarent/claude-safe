@@ -21,7 +21,8 @@ def changed_files(worktree: str) -> list[str]:
 
 def autofix(a_dir: str, worktree: str, nested: Sequence[str] = ()) -> str:
     """Run the `dev_fix_cmd` of the project A_DIR on the changed files of WORKTREE; nothing when it is not set or no file changed.
-    NESTED: the job's nested repos, relative to WORKTREE; their changed files are in the same one run. -> "" when it exits 0, else the text for the dev. A red one stops nothing:
+    NESTED: the job's nested repos, relative to WORKTREE; their changed files are in the same one run. -> "" when it exits 0, else the text for the dev. A red
+    one stops nothing:
     a fixer exits red while findings remain, and the end check and the gates judge those; a broken command must still be seen."""
     cmd = project(a_dir)[DEV_FIX_CMD_KEY]
     if not cmd:

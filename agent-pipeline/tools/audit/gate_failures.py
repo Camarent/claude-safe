@@ -5,7 +5,7 @@ import re
 
 from pipeline.configuration import FAIL_ID_RES, FAIL_IDS_SHOWN, QRUN_CUT_MARK, QRUN_FAIL_HEAD_RE
 
-ABSOLUTE_DIRS_RE = re.compile(r"(?<![\w.])/(?:[^\s:/]+/)+")  # the folders of an absolute path: the job worktree and the base lie in different ones
+ABSOLUTE_DIRS_RE = re.compile(r"(?<![\w.])/(?:[^\s:/]+/)+(?=[^\s:/]+/)")  # the upper folders of an absolute path (the last one stays): two checkouts differ there
 
 
 def full_text(text):
@@ -37,10 +37,10 @@ def same_failures(job_text, base_text):
 
 
 def _findings(text):
-    """-> the output lines of a run with their counts, comparable between two checkouts: numbers (line, column, seconds) and the folders of an
-    absolute path are blanked. A second finding of the same text in one file still counts as one more."""
+    """-> the output lines of a run with their counts, comparable between two checkouts: numbers (line, column, seconds; not a rule code such as
+    F401) and the upper folders of an absolute path are blanked. A second finding of the same text in one file still counts as one more."""
     body = re.sub(QRUN_FAIL_HEAD_RE, "", text)
-    return collections.Counter(re.sub(r"\d+", "0", ABSOLUTE_DIRS_RE.sub("", line)).strip() for line in body.splitlines() if line.strip())
+    return collections.Counter(re.sub(r"(?<![A-Za-z\d])\d+", "0", ABSOLUTE_DIRS_RE.sub("", line)).strip() for line in body.splitlines() if line.strip())
 
 
 def failing_test_ids(text):

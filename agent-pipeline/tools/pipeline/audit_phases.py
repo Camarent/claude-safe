@@ -238,6 +238,22 @@ def reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix) -> list[dict]
     return sts
 
 
+def _reshoot(a, cfg, flags, audit_dir, suffix):
+    """Fresh screenshots after the fixes of a ux audit, before its re-audit SUFFIX."""
+    # The fixed screens are shot again into this round's folder (ui-shots-2), so the ux re-check judges the post-fix picture.
+    if flags.get(UI_SHOTS_FLAG):
+        sid = f"ui-shots{suffix}"
+        yield [
+            ui_shots_step(
+                a, audit_dir, "after the fixes: fresh screenshots of the changed UI for the ux re-check", sid, ui_shots_round_folder(a.stage, suffix, cfg)
+            )
+        ]
+    # The ux-shots step needs a ux block in AUDIT.md: without one, ux_run.py has no flow to shoot and stops the stage.
+    audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
+    if has_ux_block(flags, audit_md):
+        yield [ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
+
+
 def _fix_phases(a, cfg, run: AuditRun, tasks, audit_dir, bad, rnd=1):
     """Fix round for the audits that said FIXES, then those audits once more (-2); an audit that was CLEAN is never re-run."""
     stage = a.stage
@@ -259,18 +275,8 @@ def _fix_phases(a, cfg, run: AuditRun, tasks, audit_dir, bad, rnd=1):
         )
     ]
     # After the fix tasks have run: every audit that said FIXES runs once more (-2); an audit that was CLEAN is never re-run.
-    # The fixed screens are shot again into this round's folder (ui-shots-2), so the ux re-check judges the post-fix picture.
-    if flags.get(UI_SHOTS_FLAG) and any(k == "audit-ux" for k, _ in bad):
-        sid = f"ui-shots{suffix}"
-        yield [
-            ui_shots_step(
-                a, audit_dir, "after the fixes: fresh screenshots of the changed UI for the ux re-check", sid, ui_shots_round_folder(stage, suffix, cfg)
-            )
-        ]
-    # The ux-shots step needs a ux block in AUDIT.md: without one, ux_run.py has no flow to shoot and stops the stage.
-    audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
-    if any(k == "audit-ux" for k, _ in bad) and has_ux_block(flags, audit_md):
-        yield [ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
+    if any(k == "audit-ux" for k, _ in bad):
+        yield from _reshoot(a, cfg, flags, audit_dir, suffix)
     yield reaudit_context_steps(a, cfg, audit_dir, run.has_audit_md, suffix)
     yield [
         _audit_step(
