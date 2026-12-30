@@ -17,18 +17,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from pipeline.cmd_trap import CALL_PREVIEW, logged_calls, trapped_path, write_trap
-from pipeline.configuration import DRIVER_STEP_ENV, ENV_NO_INDEX
+from pipeline import queue_trap
+from pipeline.cmd_trap import CALL_PREVIEW, QUIET_GIT, logged_calls, trapped_path, write_trap
+from pipeline.configuration import BACKLOG_NOTES_PATH, DRIVER_STEP_ENV, ENV_NO_INDEX
 from tests.support.child_leak import install_start_recorder, live_children, remove_start_recorder, started_pids
-
-# No background `git maintenance` / gc in test repos (same as ptest.py QUIET_GIT).
-_GIT_QUIET = {
-    "GIT_CONFIG_COUNT": "2",
-    "GIT_CONFIG_KEY_0": "gc.auto",
-    "GIT_CONFIG_VALUE_0": "0",
-    "GIT_CONFIG_KEY_1": "maintenance.auto",
-    "GIT_CONFIG_VALUE_1": "false",
-}
 
 # Suite-wide env, set once per session in pytest_configure (not at test-module import time).
 # PIPELINE_NO_LEADS: skip the first code search in pipeline runs; LOCALDEV_HOME: local model data dir.
@@ -76,12 +68,12 @@ def _worker_dir() -> Path:
 def pytest_configure(config: pytest.Config) -> None:
     del config  # pytest hook signature; unused here
     _session.session_dir = Path(tempfile.mkdtemp(prefix=f"ps-{_worker_id()}-"))
-    _session.saved_env.update({key: os.environ.get(key) for key in ("TMPDIR", "PATH", *_GIT_QUIET, *_SUITE_ENV, *DRIVER_STEP_ENV)})
+    _session.saved_env.update({key: os.environ.get(key) for key in ("TMPDIR", "PATH", *QUIET_GIT, *_SUITE_ENV, *DRIVER_STEP_ENV)})
     _session.saved_tempdir = tempfile.tempdir
     os.environ["TMPDIR"] = str(_session.session_dir)
     tempfile.tempdir = str(_session.session_dir)
     if "GIT_CONFIG_COUNT" not in os.environ:
-        os.environ.update(_GIT_QUIET)
+        os.environ.update(QUIET_GIT)
     os.environ.update(_SUITE_ENV)
     for key in DRIVER_STEP_ENV:  # a suite run by a driver step: the tests assert the agent-side defaults
         os.environ.pop(key, None)
@@ -90,6 +82,8 @@ def pytest_configure(config: pytest.Config) -> None:
     _session.trap_log = write_trap(trap_dir)
     os.environ["PATH"] = trapped_path(trap_dir, os.environ.get("PATH"))
     install_start_recorder()
+    if queue_file := queue_trap.real_queue(os.path.dirname(os.path.abspath(__file__)), BACKLOG_NOTES_PATH):
+        queue_trap.arm(queue_file)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:

@@ -80,8 +80,24 @@ BACKLOG_SHELL_RUNNERS = (
     "bash",
     "zsh",
     "dash",
+    "ksh",
+    "fish",
     "xargs",
+    "parallel",
 )  # command words that run text read from their input (`grep ... | sh`, `git log | xargs`): with one in a command, a reader's output is code, so no segment counts as data (cmd_guard_rules._runs_shell)
+BACKLOG_STDIN_INTERPRETERS = {
+    "python": "cm",
+    "python3": "cm",
+    "perl": "eE",
+    "ruby": "e",
+    "node": "ep",
+}  # interpreters that run their input as code when the call names no script, with the short option letters that give the code or module instead (then the input is data)
+BACKLOG_INTERPRETER_VALUE_OPTS = ("-X", "-W")  # interpreter options that take the next word as their value: it is no script operand
+BACKLOG_STDIN_WORDS = ("-", "/dev/stdin")  # script operands that mean "read the code from the input"
+BACKLOG_PYTHON_WORDS = ("python3", "python")  # the interpreter words whose text cmd_guard_queue reads for a write of the queue file
+QUEUE_IN_PLACE_EDITORS = ("sed", "perl")  # editors that change the queue file only with their in-place option
+QUEUE_LAST_OPERAND_WRITERS = ("cp", "install", "ln", "rsync")  # commands that write their last operand: a queue file named first is only read
+QUEUE_WRITERS = ("dd", "ed", "ex", "mv", "patch", "rm", "shred", "tee", "truncate", "unlink")  # commands that change or remove a queue file they name
 BACKLOG_SCRIPT = "backlog.py"  # the tool file of cs-backlog
 BACKLOG_LOOP_SCRIPT = "backlog_loop.py"  # the tool file of the unattended backlog.md loop
 BACKLOG_WRAPPER = next((n for n in cs_names() if n.endswith("backlog")), "cs-backlog")  # the wrapper name of backlog.py, resolved like SERVE_WRAPPER

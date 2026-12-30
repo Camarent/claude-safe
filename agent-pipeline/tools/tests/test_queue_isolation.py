@@ -9,10 +9,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 import cmd_guard
+import ptest
 from cmd_guard_rules import backlog_why
 from pipeline.backlog_file import main_checkout
 from pipeline.backlog_wake import RunRefusedError, run_chosen, wake
@@ -125,6 +127,48 @@ class QueueIsolationTest(unittest.TestCase):
             hits, done = _run_child(target, "probe")
             self.assertEqual(done.returncode, 0, done.stderr[-2000:])
             self.assertEqual(hits, [["open", str(target)]])
+
+    def test_every_write_of_a_test_process_to_the_trapped_queue_raises_and_changes_nothing(self):
+        script = """
+import os, shutil, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from pipeline import queue_trap
+target = Path(sys.argv[2])
+other = target.with_name("other.md")
+queue_trap.arm(str(target))
+for write in (
+    lambda: target.write_text("x"), lambda: open(target, "a"), lambda: open(target, "r+"), lambda: os.replace(other, target), lambda: shutil.copyfile(other, target),
+    lambda: target.unlink(), lambda: os.truncate(target, 0), lambda: os.open(target, os.O_RDWR),
+):
+    try:
+        write()
+    except PermissionError as err:
+        assert "its own store" in str(err)
+    else:
+        raise SystemExit("a write passed the trap")
+other.write_text(target.read_text() + "a read and a write next to it pass")
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp).resolve() / "backlog.md"
+            target.write_text("the queue", encoding="utf-8")
+            (target.parent / "other.md").write_text("other", encoding="utf-8")
+            done = subprocess.run([sys.executable, "-I", "-c", script, str(TOOLS_DIR), str(target)], capture_output=True, text=True, check=False)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertEqual(target.read_text(encoding="utf-8"), "the queue")
+
+    def test_ptest_arms_the_trap_with_the_real_queue_of_the_main_checkout(self):
+        self.assertEqual(ptest.QUEUE_FILE, str(_real_queue().resolve()))
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = Path(tmp).resolve() / "backlog.md"
+            (Path(tmp) / "test_probe.py").write_text(
+                f"import unittest\nfrom pathlib import Path\nclass T(unittest.TestCase):\n    def test_a(self):\n        Path({str(queue)!r}).write_text('x')\n",
+                encoding="utf-8",
+            )
+            with mock.patch.object(ptest, "QUEUE_FILE", str(queue)):
+                result = ptest.run_file(tmp, "test_probe.py")
+            self.assertIn("a test wrote the real backlog queue", result[-1])
+            self.assertFalse(queue.exists())
 
     def test_c4_agent_python_path_to_the_store_is_refused(self):
         script = str(TOOLS_DIR / BACKLOG_SCRIPT)
