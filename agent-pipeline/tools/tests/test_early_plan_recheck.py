@@ -213,6 +213,18 @@ class NoOverlapTest(_RecheckCase):
 
 
 class OverlapReplanTest(_RecheckCase):
+    def test_a_changed_pattern_input_or_test_file_touches_the_task(self):
+        for line, changed in (
+            ("Pattern: lib/p.py helper", "lib/p.py"),
+            ("Inputs: docs/facts.md, after:task-9:data/x.json", "data/x.json"),
+            ("Test: python3 -I tools/ptest.py test_n.py 'test_m*.py'", "tools/tests/test_more.py"),
+            ("Affected tests: `tools/tests/test_n.py`", "tools/tests/test_n.py"),
+        ):
+            text = f"Predicted paths: x/a.py\n{line}\nDone: x\n"
+            with self.subTest(line=line):
+                self.assertTrue(early_plan_recheck._touched(text, [changed]))
+                self.assertFalse(early_plan_recheck._touched(text, ["lib/other.py", "tools/tests/test_other.py"]))
+
     def test_overlap_replans_only_the_touched_task_with_the_record_planning(self):
         self._record(EARLY_PLAN_PLANNED)
         fake = FakeSeams(self.folder, changed=["x/a.py"])

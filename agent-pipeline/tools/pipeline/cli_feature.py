@@ -153,13 +153,27 @@ def plan_prompt(a, phase) -> str:
 
 def plan_phase(a, phase, runner=run_timed) -> list[str]:
     """Architect session for one phase; then the Test lines of its TASKS.md run once by RUNNER (testrun_stage, as in a plan run).
-    -> problems list ([] = planned and valid)."""
+    One `phase-plan` line in metrics.jsonl holds the seconds of each part that ran. -> problems list ([] = planned and valid)."""
+    parts: dict[str, float] = {}
+    try:
+        return _plan_phase(a, phase, runner, parts)
+    finally:
+        metrics.event(_feature_ctx(a), "phase-plan", phase=phase["dir"], **parts)
+
+
+def _feature_ctx(a) -> Ctx:
+    return Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
+
+
+def _plan_phase(a, phase, runner, parts) -> list[str]:
+    """plan_phase; PARTS gets the seconds of each part."""
     folder = os.path.join(pf.feature_dir(a), "phases", phase["dir"])
     print(progress.phase_line(folder, "planning started: building the phase context"), flush=True)
-    t = time.time()
-    phase_ctx(a, phase)
-    print(progress.phase_line(folder, f"phase context done in {time.time() - t:.0f}s, architect planning"), flush=True)
-    res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir), a.dir, None)
+    with metrics.timed(parts, "context_s"):
+        phase_ctx(a, phase)
+    print(progress.phase_line(folder, f"phase context done in {parts['context_s']:.0f}s, architect planning"), flush=True)
+    with metrics.timed(parts, "architect_s"):
+        res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir), a.dir, None)
     if not os.path.exists(pf.tasks_path(folder)):
         why = ""
         if res.get("denials"):
@@ -167,21 +181,22 @@ def plan_phase(a, phase, runner=run_timed) -> list[str]:
         if res.get("result"):
             why += "; session said: " + res["result"][:200].replace("\n", " ")
         return [f"{phase['dir']}: the architect wrote no {TASKS_FILE}{why}"]
-    n, found = plan_check_stage.check_stage(folder)
+    with metrics.timed(parts, "checks_s"):
+        n, found = plan_check_stage.check_stage(folder)
     probs = plan_check.errors_of(found)
     for w in found:
         if w not in probs:
             print(w, flush=True)  # warnings (shared:, size:, publish) never block, same as `cs-plan check`
-    metrics.event(
-        Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None))), "phase-size", phase=phase["dir"], estimate=phase.get("tasks", 0), actual=n
-    )
+    metrics.event(_feature_ctx(a), "phase-size", phase=phase["dir"], estimate=phase.get("tasks", 0), actual=n)
     print(progress.phase_line(folder, f"planned: {n} tasks" + (f", {len(probs)} problems" if probs else "")), flush=True)
     if probs:
         return probs
-    _, run_probs = plan_testrun.testrun_stage(folder, a.dir, runner=runner, sync_cmd=plan_testrun.sync_cmd_of(a.dir))
+    with metrics.timed(parts, "test_run_s"):
+        _, run_probs = plan_testrun.testrun_stage(folder, a.dir, runner=runner, sync_cmd=plan_testrun.sync_cmd_of(a.dir))
     if run_probs:
         return run_probs
-    return _review_plan(a, phase, folder, n)
+    with metrics.timed(parts, "review_s"):
+        return _review_plan(a, phase, folder, n)
 
 
 def _review_kind(a, phase):
@@ -267,7 +282,7 @@ def run_done_when(a, phase) -> tuple[bool, str]:
         except (OSError, subprocess.SubprocessError) as e:
             return 1, str(e)
 
-    (rc, tail), _ = overload_wait.with_waits(attempt, lambda res: res[0] == TEST_TIMEOUT_EXIT, overload_wait.host_of(a))
+    (rc, tail), _ = overload_wait.with_waits(attempt, lambda res: res[0] == TEST_TIMEOUT_EXIT, overload_wait.host_of(a), a.dir)
     return rc == 0, tail
 
 
