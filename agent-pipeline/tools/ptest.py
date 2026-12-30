@@ -45,6 +45,7 @@ from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELIN
 from pipeline.gate_workers import jobs_default
 from pipeline.head_guard import foreign_head_move
 from pipeline.session_procs import kill_members, session_members
+from pipeline.worker_slots import in_slot
 from ptest_cov import cov_rc, report_cov
 from ptest_db import db_fixture_tests
 from ptest_shard import add_shard_args, check_args, parse_shard_arg, shard_share
@@ -370,7 +371,7 @@ def run_guarded(tests_dir, name, cov_dir=None):
 def run_all(tests_dir, names, cov_dir, jobs):
     """-> (results sorted, names whose run window saw a main checkout branch switch: parallel runs make every overlapping file one)."""
     with ThreadPoolExecutor(jobs) as pool:
-        guarded = list(pool.map(lambda n: run_guarded(tests_dir, n, cov_dir), names))
+        guarded = list(pool.map(lambda n: in_slot(run_guarded, tests_dir, n, cov_dir), names))  # one worker cap for every ptest run on the host
     return sorted((r for r, _ in guarded), reverse=True), [n for _, n in guarded if n]
 
 
