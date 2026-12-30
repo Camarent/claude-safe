@@ -25,6 +25,8 @@ from .configuration import (
     JOB_CHECK_TAIL_LINES as TAIL_LINES,
 )
 
+SHELL_END_WORDS = ("|", "|&", ";", "||", "&")  # a word that ends the first command of a Test line part
+REDIRECT_RE = re.compile(r"(?:\d*|&)(?:>>|>\||>&|>|<<<|<&|<)")  # a redirect word; its target is in the word or is the next one
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
 
@@ -102,11 +104,27 @@ def _kept_tail(words, cwd):
     return out
 
 
+def _command_words(argv):
+    """-> the words of the first command of ARGV: cut at a pipe or `;`, without its redirects and their targets."""
+    out: list[str] = []
+    target = False  # the word before was a bare redirect, so this word is its target
+    for word in argv:
+        if target:
+            target = False
+        elif word in SHELL_END_WORDS:
+            break
+        elif m := REDIRECT_RE.match(word):
+            target = m.end() == len(word)
+        else:
+            out.append(word)
+    return out
+
+
 def runner_prefixes(parts, cwd):
     """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file, argv after the test-file arguments without any test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. The last item keeps options such as `-m browser` and drops `-k expr` (also `-kexpr`) and `--deselect`. A shell-string part (shell_argv) is never a runner."""
     out = []
     for part in parts:
-        argv = split(part)
+        argv = _command_words(split(part))
         if shell_argv(argv):
             continue
         sel = argv_selectors(argv)

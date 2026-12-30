@@ -84,9 +84,29 @@ class EndCheckTest(unittest.TestCase):
     def test_the_autofix_gets_the_changed_files_only_and_a_red_one_stops_nothing(self):
         self.start(None, fix="echo {files} > ../seen; exit 1")
         (self.job / "src" / "b.py").write_text("y = 1\n", encoding="utf-8")
-        self.assertEqual(self.commit("x = 4\n"), (0, ""))
-        self.assertEqual(self.commit("x = 5\n"), (0, ""))
+        self.assertEqual(self.commit("x = 4\n")[0], 0)
+        self.assertEqual(self.commit("x = 5\n")[0], 0)
         self.assertEqual((self.job.parent / "seen").read_text(encoding="utf-8"), "src/a.py\n")
+
+    def test_a_broken_fix_command_is_reported_and_the_commit_stays(self):
+        self.start(None, fix="no-such-fixer {files}")
+        code, err = self.commit("x = 6\n")
+        self.assertEqual(code, 0)
+        self.assertIn("the autofix `no-such-fixer {files}` exited red", err)
+        self.assertIn("not found", err)
+        self.assertEqual(git(str(self.job), "show", "HEAD:src/a.py"), "x = 6")
+
+    def test_the_changed_files_of_a_nested_repo_are_fixed_in_the_same_run(self):
+        nested = fresh_repo(f"{self.main}/inner", "dev")
+        Path(nested, "n.py").write_text("n = 1\n", encoding="utf-8")
+        git(nested, "add", "-A")
+        git(nested, "commit", "-qm", "base")
+        Path(self.d, ".work", "s", "task-1.md").write_text("Predicted paths: src/a.py, inner/n.py\n", encoding="utf-8")
+        self.start(None, fix="echo run >> ../runs; sed -i s/BAD/good/ {files}")
+        (self.job / "inner" / "n.py").write_text("n = 'BAD'\n", encoding="utf-8")
+        self.assertEqual(self.commit("x = 'BAD'\n"), (0, ""))
+        self.assertEqual(git(str(self.job / "inner"), "show", "HEAD:n.py"), "n = 'good'")
+        self.assertEqual((self.job.parent / "runs").read_text(encoding="utf-8"), "run\n")
 
 
 if __name__ == "__main__":

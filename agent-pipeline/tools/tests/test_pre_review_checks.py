@@ -476,6 +476,32 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.assertIn("could not run", text)
         self.assertIn("no venv", text)
 
+    def test_a_new_or_edited_red_test_file_is_selected_and_fails_the_check(self):
+        for rel in ("tests/test_new.py", "tests/test_a.py"):
+            with self.subTest(rel=rel):
+                self.job_commit(rel, "x = 'BROKEN'\n")
+                passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, ".", runner=self.runner)
+                self.assertFalse(passed)
+                self.assertIn(rel, text)
+
+    def test_a_pytest_collection_error_on_the_base_is_a_check_error(self):
+        base_output = "ERROR collecting tests/test_a.py\nERROR tests/test_a.py\nInterrupted: 1 error during collection\n"
+        self.job_commit("tests/test_a.py", "BROKEN\n")
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+            passed, text = review_checks.check_tests(
+                self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=lambda cmd, cwd: self.runner(cmd, cwd) if cwd == self.root else (2, base_output)
+            )
+        self.assertFalse(passed)
+        self.assertIn("could not run", text)
+
+    def test_the_real_pytest_import_error_on_the_base_is_a_check_error(self):
+        self.base_and_job("import no_such_module_on_the_base\n")
+        cmd = f"{shlex.quote(sys.executable)} -m pytest -q -p no:cacheprovider {{files}}"
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+            passed, text = review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT)
+        self.assertFalse(passed)
+        self.assertIn("could not run", text)
+
 
 if __name__ == "__main__":
     unittest.main()

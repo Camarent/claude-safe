@@ -87,7 +87,9 @@ def _end_check(a) -> str:
 def _commit(a) -> dict:
     """Autofix the changed files of the job worktree (dev_fix.autofix), then commit. -> the result of worktree_merge.commit."""
     if info := worktree_base.live_job(a.dir, a.stage, a.task):
-        dev_fix.autofix(a.dir, info["root"])
+        nested = [rel for rel, path in worktree_base.job_worktrees(info).items() if os.path.abspath(path) != os.path.abspath(info["root"])]
+        if said := dev_fix.autofix(a.dir, info["root"], nested):
+            print(said, file=sys.stderr)
     return worktree_merge.commit(a.dir, a.stage, a.task, a.subject)
 
 
