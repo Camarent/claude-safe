@@ -73,6 +73,21 @@ class StageAuditBriefTest(unittest.TestCase):
                 self.assertIn("a missing test is a finding", text)
                 self.assertIn("Run coverage only when AUDIT.md names a coverage command, once.", text)
 
+    def test_no_coverage_run_when_a_project_gate_measures_it(self):
+        for key, cmd in (("gates", "make coverage"), ("gates_final", "scripts/dev.sh cov --cov-xml coverage.xml")):
+            with self.subTest(key):
+                cfg = {**CFG, key: [{"name": "g", "cmd": cmd}]}
+                text = audit_format.audit_prompt(self.a, cfg, FLAGS, True, audit_format.PromptSpec("arch", "arch-auditor", "", None, findings=""))
+                self.assertIn(f"Run no coverage: the project gate `{cmd}` measures it", text)
+                self.assertNotIn("Run coverage only when", text)
+
+    def test_stage_auditors_are_told_to_batch_reads_and_searches(self):
+        for ag in ("sec-auditor", "arch-auditor"):
+            with self.subTest(ag=ag):
+                text = self.prompt(ag)
+                self.assertIn("Read all the slice files in one message", text)
+                self.assertIn("send independent searches together", text)
+
     def test_run_boundary_is_not_given_to_the_ux_reviewer(self):
         self.assertNotIn(RUN_BOUNDARY_TEXT, self.prompt("ux-reviewer"))
 

@@ -36,6 +36,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .configuration.project import all_gates_of
 from .remit_split import checklist_items, plan_rel, remit_items
 from .util import read_text, write_text
 
@@ -213,11 +214,21 @@ def diff_slice_names(a) -> list[str]:
 
 RUN_BOUNDARY = (
     " The check gate and the tests already ran on this head: run no test suite, no gate and no mutation copy, do not list folders; a missing test is a finding."
-    " Run coverage only when AUDIT.md names a coverage command, once."
+    " Turn budget: each message sends the whole context again. Read all the slice files in one message, as parallel Read calls, before any search; send independent searches together "
+    "the same way. Search again only for what will be a finding: a search that shows the code is fine needs no second one."
 )
+COVERAGE_WORD_RE = re.compile(r"\bcov(?:erage)?\b", re.I)  # a gate command that measures coverage
 
 
-def _stage_run_clause(a, ag) -> str:
+def _coverage_clause(cfg) -> str:
+    """-> the brief line on coverage: none to run when a project gate measures it (the driver runs every gate), else the AUDIT.md command, once."""
+    gate = next((g["cmd"] for g in all_gates_of(cfg) if COVERAGE_WORD_RE.search(g["cmd"])), "")
+    if gate:
+        return f" Run no coverage: the project gate `{gate}` measures it and fails the stage below its floor."
+    return " Run coverage only when AUDIT.md names a coverage command, once."
+
+
+def _stage_run_clause(a, cfg, ag) -> str:
     """The sec and arch briefs: the diff slice files to read instead of git diff (when the stage has any), and the run boundary. "" for the other auditors."""
     if ag not in ("sec-auditor", "arch-auditor"):
         return ""
@@ -229,7 +240,7 @@ def _stage_run_clause(a, ag) -> str:
         if names
         else ""
     )
-    return slices + RUN_BOUNDARY
+    return slices + RUN_BOUNDARY + _coverage_clause(cfg)
 
 
 def _archive_note(ag):
@@ -307,7 +318,7 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
         )
         + range_note(a, cfg, rng)
         + _freshness_clause(a, cfg, ag)
-        + _stage_run_clause(a, ag)
+        + _stage_run_clause(a, cfg, ag)
         + _arch_clause(a, flags, ag, suffix)
         + _reaudit_clause(a, cfg, k, suffix)
         + checklist_clause(a, cfg, ag)
