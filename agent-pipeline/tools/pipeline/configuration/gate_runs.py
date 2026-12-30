@@ -47,13 +47,6 @@ GATE_SLOT_HOLDER_FORMAT = (
     "pid {pid} cwd {cwd} started {started}"  # the holder text a gate writes into its slot file once it holds the flock (gate_slots.py _write_holder)
 )
 GATE_SLOT_TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"  # the time format of the start time in the holder text (gate_slots.py _write_holder)
-TEST_SLOT_DIR = "cs-test-slots"  # the folder under QRUN_TMP_BASE (one for all runs, whatever their TMPDIR) that holds the slot files of worker_slots.py
-TEST_SLOT_POLL_S = 0.5  # seconds a test worker waits between two tries for a slot
-TEST_SLOT_SETTLE_S = 5.0  # seconds after its start in which a worker may not use its memory yet: until then its TEST_WORKER_MB is taken off the free memory
-ENV_TEST_WORKER_MB = "PIPELINE_TEST_WORKER_MB"  # env override of TEST_WORKER_MB_DEFAULT
-TEST_WORKER_MB_DEFAULT = 256  # MB one test file (its process and the tools it starts) is taken to need
-ENV_TEST_RESERVE_MB = "PIPELINE_TEST_RESERVE_MB"  # env override of TEST_RESERVE_MB_DEFAULT
-TEST_RESERVE_MB_DEFAULT = 1024  # MB of free memory that test workers leave to the rest of the host
 PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines of each red pr-ready gate run the Blocked text names
 PR_FAILED_NAMES_DEFAULT = 10  # the `pr_failed_names` default: failed test names a red CI run names to the fixer (from its log); 0 = none
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above

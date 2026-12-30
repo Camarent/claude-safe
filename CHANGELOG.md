@@ -7,7 +7,6 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
-- tests: all `ptest` runs of a user share one cap on test workers, sized from the CPUs and the free memory; a run waits while memory is low
 - dev: `dev_end_check_cmd` is a quick lint check that `wt.py commit` runs after the commit, so the dev gets the findings in the same session
 - `scripts/dev.sh treeguards` runs the tests that scan the whole tree; `check` includes it
 
