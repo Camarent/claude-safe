@@ -706,7 +706,6 @@ E501	agent-pipeline/tools/pipeline/plan_testcmd.py	_gate_usage_problems	2
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	_script_index	1
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	bare_part	1
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_bare_test_runner	3
-E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_cov_test	1
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_gate_usage	1
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_grep_case	2
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_isolated_pytest	1
@@ -716,7 +715,6 @@ E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_test_ban	1
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_test_chain	3
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_test_comment	2
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_timing_guard	2
-E501	agent-pipeline/tools/pipeline/plan_testcmd.py	check_unittest_path	1
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	test_command_hint	1
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	test_values	1
 E501	agent-pipeline/tools/pipeline/plan_testroot.py	<module>	1

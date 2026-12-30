@@ -93,8 +93,6 @@ KIND_LEVELS = {
     "qrun-op": ERROR,
     "qrun-glob": ERROR,  # a Test: line passes a glob or a bare test path to cs-qrun, which runs no shell (plan_testcmd.check_qrun_glob)
     "test-chain": ERROR,  # a Test: line chains commands with && || ; and a part is neither cs-qrun nor read-only (plan_testcmd)
-    "unittest-path": ERROR,  # a Test: line runs python3 -m unittest on a file, outside the project runner (plan_testcmd)
-    "cov-test": ERROR,  # the task asks for --cov but no Test: line runs scripts/dev.sh pytest (plan_testcmd)
     "timing-guard": ERROR,  # a Test: line names a test file whose timing tests skip unless TIMING_TESTS is set (plan_testcmd)
     "isolated-pytest": ERROR,  # a Test: line runs python -I -m pytest: -I drops PYTHONPATH and the venv (plan_testcmd)
     "grep-case": WARN,  # a Test: grep -q without -i on one of the task's own Outputs files (plan_testcmd)
@@ -113,7 +111,7 @@ KIND_LEVELS = {
     "done-counts": ERROR,  # a Done line asks for the same test count as before with no number or commit hash (plan_done_counts.check_done_counts)
     "done-commits": ERROR,  # a Done line asks for one or N commits and does not name the stage branch (plan_done_counts.check_done_counts)
     "test-scope": ERROR,  # a Done line bans touching tests while a Goal or Done line asks to change them (plan_check_scope)
-    "cleanup-test": ERROR,  # a cleanup task's Test lines lack the docs link check or a lead-verified dead-code scan (plan_check_scope)
+    "cleanup-test": ERROR,  # a cleanup task's Test lines lack the project's docs link check (plan_check_scope)
     "test-line": ERROR,  # plan_check_test_lines
     "carried-notes": ERROR,
     "wiring": ERROR,  # a new module under a wiring dir with no mount (plan_wiring)

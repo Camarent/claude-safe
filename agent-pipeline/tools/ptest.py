@@ -179,13 +179,13 @@ def print_slowest(res):
         print(f"{t:6.1f}s {n}")
 
 
-def db_fixture_notice(tests_dir):
-    """-> the notice line (configuration db_fixture_notice) naming the db-fixture tests of tests_dir that ptest does not run; "" when there are none."""
+def db_fixture_notice(tests_dir, workspace):
+    """-> the `db_fixture_notice` line of WORKSPACE naming the db-fixture tests of tests_dir that ptest does not run; "" when there are none."""
     found = db_fixture_tests(tests_dir)
     if not found:
         return ""
     files = dict.fromkeys(name.split("::")[0] for name in found)  # unique test files, in order
-    template = project(DEFAULT_WORKSPACE)[DB_FIXTURE_NOTICE_KEY]
+    template = project(workspace)[DB_FIXTURE_NOTICE_KEY]
     return template.format(count=len(found), names=", ".join(found[:DB_NOTICE_NAMES]), files=" ".join(files))
 
 
@@ -470,7 +470,7 @@ def main(argv=None):
     print_failures(bad)
     skipped = count_skipped(res)
     print(summary_line(names, bad, skipped, time.time() - start))
-    notice = db_fixture_notice(a.dir)  # a notice only: never changes the exit code
+    notice = db_fixture_notice(a.dir, os.getcwd())  # cwd is the repo root (dev.sh); a notice only: never changes the exit code
     if notice:
         print(notice)
     warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code

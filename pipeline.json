@@ -10,6 +10,19 @@
   "dev_format_cmd": "cs-qrun -- scripts/dev.sh fmt",
   "dev_fix_cmd": "scripts/dev.sh fix {files}",
   "dev_end_check_cmd": "scripts/dev.sh quick",
+  "dev_gate_full_cmds": [
+    "scripts/dev.sh cov",
+    "scripts/dev.sh gate"
+  ],
+  "preflight_solo_rerun": "scripts/dev.sh pytest {ids}",
+  "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
+  "docs_links_cmd": "scripts/dev.sh links",
+  "test_ban": [
+    {
+      "pattern": "\\bunittest\\s+(?:-\\S+\\s+)*\\S+\\.py(?=\\s|$)",
+      "use": "the project runner: scripts/dev.sh ptest <file name>"
+    }
+  ],
   "job_check_cmd": "scripts/dev.sh check",
   "final_files_cmd": "scripts/dev.sh test {files}",
   "launcher": "python3 -I scripts/pipeline_auto.py",

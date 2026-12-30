@@ -129,7 +129,6 @@ from .plan_shape_pins import shape_pin_warnings
 from .plan_shell_syntax import shell_syntax_problem
 from .plan_testcmd import (
     check_bare_test_runner,
-    check_cov_test,
     check_gate_usage,
     check_grep_case,
     check_isolated_pytest,
@@ -139,7 +138,6 @@ from .plan_testcmd import (
     check_test_chain,
     check_test_comment,
     check_timing_guard,
-    check_unittest_path,
 )
 from .plan_testroot import check_front_config, check_vitest_root
 from .plan_testwrap import check_test_wrap
@@ -198,8 +196,6 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_qrun_operator(d, e["id"])
         + check_test_chain(d, e["id"])
         + check_test_comment(d, e["id"])
-        + check_unittest_path(d, e["id"])
-        + check_cov_test(d, e["id"])
         + check_timing_guard(d, e["id"], repo)
         + check_isolated_pytest(d, e["id"])
         + check_qrun_glob(d, e["id"])

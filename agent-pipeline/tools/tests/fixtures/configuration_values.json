@@ -809,14 +809,6 @@
   "facade.CLAUDE_PROVIDER": "claude",
   "facade.CLAUDE_RC_PREFIX": "wave: claude rc=",
   "facade.CLEAN": "CLEAN",
-  "facade.CLEANUP": [
-   [
-    "\\bclean[- ]?up\\b",
-    "\\bdead[- ]code\\b",
-    "\\bstale\\b"
-   ],
-   "\\bdead\\b"
-  ],
   "facade.CLEANUP_DRY_RUN_FLAG": "--dry-run",
   "facade.CLEANUP_HEADS_REF": "refs/heads/",
   "facade.CLEANUP_PTEST_MIN_AGE_S": 3600,
@@ -824,6 +816,11 @@
   "facade.CLEANUP_QRUN_TMP_MIN_AGE_S": 3600,
   "facade.CLEANUP_SCRATCH_SUB": "tmp",
   "facade.CLEANUP_STEP": "cleanup",
+  "facade.CLEANUP_TASK_RES": [
+   "\\bclean[- ]?up\\b",
+   "\\bdead[- ]code\\b",
+   "\\bstale\\b"
+  ],
   "facade.CLEANUP_TMP_MIN_AGE_S": 3600,
   "facade.CLEANUP_WORK_DIR": ".work",
   "facade.CLEANUP_WT_DIR": ".wt",
@@ -926,20 +923,14 @@
    "subprocess",
    "none"
   ],
-  "facade.COV_TEST_PREFIX": "cov-test:",
-  "facade.COV_TEST_RE": "--cov(?:-xml)?\\b",
-  "facade.COV_TEST_RUNNER_RE": "\\bscripts/dev\\.sh\\s+pytest\\b",
   "facade.CRITERION_ID_RE": "\\b(C\\d+):",
   "facade.CS_WAVE": "<CHECKOUT>/agent-pipeline/bin/cs-wave",
-  "facade.CleanupPhrases": {
-   "class": "CleanupPhrases"
-  },
   "facade.ConfigError": {
    "class": "ConfigError"
   },
   "facade.DB_ENV_FIELD": "DB env",
   "facade.DB_ENV_WARN_PREFIX": "db-env:",
-  "facade.DB_FIXTURE_NOTICE_DEFAULT": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
+  "facade.DB_FIXTURE_NOTICE_DEFAULT": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files: {files}",
   "facade.DB_FIXTURE_NOTICE_KEY": "db_fixture_notice",
   "facade.DB_START_PREFIX": "db-start:",
   "facade.DB_TEST_RE": "pg\\.sh|postgres|\\bdb[-_ ]?tests?\\b",
@@ -960,10 +951,7 @@
   "facade.DEV_COMMITS_NOTE": "; the job branch already holds these commits, do only what is left of the brief: {commits}",
   "facade.DEV_END_CHECK_CMD_KEY": "dev_end_check_cmd",
   "facade.DEV_FORMAT_CMD_KEY": "dev_format_cmd",
-  "facade.DEV_GATE_FULL_CMDS_DEFAULT": [
-   "scripts/dev.sh cov",
-   "scripts/dev.sh gate"
-  ],
+  "facade.DEV_GATE_FULL_CMDS_DEFAULT": [],
   "facade.DEV_GATE_FULL_CMDS_KEY": "dev_gate_full_cmds",
   "facade.DEV_GATE_REPEAT_MAX_DEFAULT": 1,
   "facade.DEV_GATE_REPEAT_MAX_KEY": "dev_gate_repeat_max",
@@ -1336,7 +1324,7 @@
    "fixed",
    "partial",
    "needs-lead",
-    "needs-owner"
+   "needs-owner"
   ],
   "facade.FIX_TOPLEVEL_CMD": [
    "git",
@@ -1520,11 +1508,8 @@
   ],
   "facade.GATE_RULES_CHARS": 8000,
   "facade.GATE_RUNS_PROJECT_DEFAULTS": {
-   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
-   "dev_gate_full_cmds": [
-    "scripts/dev.sh cov",
-    "scripts/dev.sh gate"
-   ],
+   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files: {files}",
+   "dev_gate_full_cmds": [],
    "dev_gate_repeat_max": 1,
    "empty_test_file_re": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
    "empty_test_gate": true,
@@ -2693,7 +2678,7 @@
   "facade.PREFLIGHT_KEY": "preflight_gates",
   "facade.PREFLIGHT_MARKER": "preflight-green.json",
   "facade.PREFLIGHT_MSG_MAX": 1500,
-  "facade.PREFLIGHT_SOLO_DEFAULT": "scripts/dev.sh pytest {ids}",
+  "facade.PREFLIGHT_SOLO_DEFAULT": "",
   "facade.PREFLIGHT_SOLO_IDS_MARK": "{ids}",
   "facade.PREFLIGHT_SOLO_KEY": "preflight_solo_rerun",
   "facade.PREFLIGHT_WHY": "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev",
@@ -2819,17 +2804,14 @@
    "changelog_file": "CHANGELOG.md",
    "checks_optional": [],
    "ci_available": true,
-   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
+   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files: {files}",
    "dev_end_check_cmd": null,
    "dev_format_cmd": null,
-   "dev_gate_full_cmds": [
-    "scripts/dev.sh cov",
-    "scripts/dev.sh gate"
-   ],
+   "dev_gate_full_cmds": [],
    "dev_gate_repeat_max": 1,
    "docs_dir": "docs",
    "docs_fresh_audit": true,
-   "docs_links_cmd": "scripts/dev.sh links",
+   "docs_links_cmd": "",
    "e2e_globs": [],
    "e2e_harness": [],
    "empty_test_file_re": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
@@ -2921,7 +2903,7 @@
    "pr_failed_names": 10,
    "pr_gate_tail_lines": 20,
    "preflight_gates": true,
-   "preflight_solo_rerun": "scripts/dev.sh pytest {ids}",
+   "preflight_solo_rerun": "",
    "prereview_skip": "reviewer",
    "publish": {},
    "quality_tools": null,
@@ -4088,9 +4070,6 @@
    "reviewer FAIL with only a CHECK-ERROR: the harness check did not run",
    "examination missing, malformed or without proof"
   ],
-  "facade.UNITTEST_PATH_PREFIX": "unittest-path:",
-  "facade.UNITTEST_PATH_RE": "\\bunittest\\s+(?:-\\S+\\s+)*(\\S+\\.py)(?=\\s|$)",
-  "facade.UNITTEST_PATH_USE": "the project runner: scripts/dev.sh ptest {name}",
   "facade.UNLOGGED_WHY": "route: unlogged: Sonnet dispatch with no E1(x) letter",
   "facade.UNREPORTED_RERUN_NOTE": "the driver stopped while this was running: one automatic re-run",
   "facade.UNTRACKED_BACKUP_SUFFIX": ".dev-untracked",

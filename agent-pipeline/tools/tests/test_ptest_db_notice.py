@@ -34,7 +34,7 @@ class TestDbFixtureTests(unittest.TestCase):
 
     def test_no_db_test_gives_no_notice(self):
         d = make_tests_dir("def test_plain():\n    pass\n")
-        self.assertEqual(ptest.db_fixture_notice(d), "")
+        self.assertEqual(ptest.db_fixture_notice(d, d), "")
 
 
 class TestDbFixtureNotice(unittest.TestCase):
@@ -46,7 +46,12 @@ class TestDbFixtureNotice(unittest.TestCase):
         notices = [ln for ln in out.getvalue().splitlines() if "db-fixture" in ln]
         self.assertEqual(len(notices), 1)
         self.assertIn(DB_TEST, notices[0])
-        self.assertIn(f"scripts/dev.sh pytest {DB_TEST_FILE}", notices[0])
+        self.assertIn(DB_TEST_FILE, notices[0])
+
+    def test_notice_text_comes_from_the_project_file(self):
+        d = make_tests_dir(SOURCE)
+        Path(d, "pipeline.json").write_text('{"db_fixture_notice": "{count} left: make db {files}"}', encoding="utf-8")
+        self.assertEqual(ptest.db_fixture_notice(d, d), f"1 left: make db {DB_TEST_FILE}")
 
 
 if __name__ == "__main__":

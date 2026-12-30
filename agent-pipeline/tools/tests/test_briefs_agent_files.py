@@ -59,7 +59,9 @@ class AgentFilesTest(unittest.TestCase):
         self.assertIn("count line in a baseline is pinned without an exact number", _read("architect.md"))
 
     def test_architect_states_coverage_test_rule(self):
-        coverage_sentence = "a task whose test needs coverage (`ptest --cov` or `--cov-xml`) gets `Test: scripts/dev.sh pytest -q <path>`"
+        coverage_sentence = (
+            "a task whose test needs coverage (`ptest --cov` or `--cov-xml`) gets a Test line on the project's runner that takes the coverage flags"
+        )
         self.assertIn(coverage_sentence, _read(os.path.join("architect", "rare-rules.md")))
 
     def test_auditors_and_docs_writer_state_rerun_and_symbol_rules(self):
