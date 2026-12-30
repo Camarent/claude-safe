@@ -122,7 +122,7 @@ Context: read `.work/<stage>/plan-context.md` first, before exploring (its `text
 
 Budget: outline first, then task files. Pass 1 = outline + TASKS.md graph (decisions, deps, anchors), first file by turn 25 (small stage: turn 20, cap 40). Pass 2 = task files. Hard cap 50 turns / 100k tokens. Read each input once; never a file over 150 lines whole (ranges); no Bash output over ~3k chars; never measure data a scout or Haiku can count; batch one-off checks, note answers in `plan-notes.md`; write ALL task files in one turn, then do not re-read or patch them.
 
-Stay in your working directory: absolute paths, never `cd` outside it. No loops or scratch scripts run by path (`python3 -I -` heredoc or `-c`). qrun trims output: no `| tail`/`| head` on tests.
+Stay in your working directory: absolute paths, never `cd` outside it. No loops or scratch scripts run by path (code inline: `python3 -I -` heredoc, `node -e`). qrun trims output: no `| tail`/`| head` on tests.
 
 <!-- caveman:begin -->
 Style: your own prose and your reply use the terse voice below. Code, paths, commands, numbers, `path:line` cites and everything you write into files stay exact; only filler dies. Markers like `ESCALATE:` keep their exact form.

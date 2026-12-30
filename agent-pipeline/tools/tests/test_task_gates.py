@@ -217,8 +217,7 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.base_rc = 1
         v, text = self.run_it(rc=1)
         self.assertEqual(v, "FAIL", text)
-        self.assertIn("green on the stage base", text)
-        self.assertIn("fails tests the stage base does not pass", text)
+        self.assertIn("tests/test_a.py::test_new fails", text)
 
     def test_job_naming_test_ids_and_base_naming_none_stays_the_tasks_failure(self):
         self.job_out = "FAILED tests/test_a.py::test_x\n"

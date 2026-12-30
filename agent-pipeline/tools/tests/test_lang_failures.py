@@ -35,6 +35,11 @@ def ids(text):
     return [f.id for f in lang_failures.failures(text)]
 
 
+def same_failures(job, base):
+    """-> True when the job run shows nothing that the base run does not."""
+    return not gate_failures.new_finding(job, base)
+
+
 class SameFailuresTest(unittest.TestCase):
     def test_a_second_failure_in_a_red_package_or_file_is_the_jobs_own(self):
         samples = {"go": (GO, GO_TWO), "cargo": (CARGO, CARGO_TWO), "node": (NODE, NODE_TWO), "jest": (JEST, JEST_TWO)}
@@ -42,25 +47,25 @@ class SameFailuresTest(unittest.TestCase):
         samples["ctest"] = (CTEST, CTEST.replace("(Failed)\n", "(Failed)\n\t  2 - api_test (Failed)\n"))
         for runner, (base, job) in samples.items():
             with self.subTest(runner):
-                self.assertFalse(gate_failures.same_failures(job, base))
-                self.assertTrue(gate_failures.same_failures(base, base))
+                self.assertFalse(same_failures(job, base))
+                self.assertTrue(same_failures(base, base))
 
     def test_a_new_green_test_beside_the_old_red_one_is_cleared(self):
-        self.assertTrue(gate_failures.same_failures(CARGO_MORE_GREEN, CARGO))
-        self.assertTrue(gate_failures.same_failures(NODE.replace("✔ fine (0.3ms)", "✔ fine (0.3ms)\n✔ extra (0.1ms)").replace("pass 1", "pass 2"), NODE))
-        self.assertTrue(gate_failures.same_failures(JEST.replace("1 passed, 2 total", "2 passed, 3 total"), JEST))
+        self.assertTrue(same_failures(CARGO_MORE_GREEN, CARGO))
+        self.assertTrue(same_failures(NODE.replace("✔ fine (0.3ms)", "✔ fine (0.3ms)\n✔ extra (0.1ms)").replace("pass 1", "pass 2"), NODE))
+        self.assertTrue(same_failures(JEST.replace("1 passed, 2 total", "2 passed, 3 total"), JEST))
 
     def test_the_same_test_name_in_another_package_is_the_jobs_own(self):
-        self.assertFalse(gate_failures.same_failures(GO + GO.replace("m/store", "m/other"), GO))
+        self.assertFalse(same_failures(GO + GO.replace("m/store", "m/other"), GO))
 
     def test_a_package_that_does_not_build_is_cleared_only_for_the_same_errors(self):
-        self.assertTrue(gate_failures.same_failures(GO_BUILD, GO_BUILD))
-        self.assertFalse(gate_failures.same_failures(GO_BUILD.replace("undefined: Cut", "undefined: Cut\nstore/store_test.go:9:2: undefined: Paste"), GO_BUILD))
+        self.assertTrue(same_failures(GO_BUILD, GO_BUILD))
+        self.assertFalse(same_failures(GO_BUILD.replace("undefined: Cut", "undefined: Cut\nstore/store_test.go:9:2: undefined: Paste"), GO_BUILD))
 
     def test_an_output_no_row_reads_is_compared_line_by_line(self):
         base = "warning: old lint\n --> src/a.rs:3:1\nerror: old lint is denied\n"
-        self.assertTrue(gate_failures.same_failures("    Checking demo v0.1.0\n" + base, base))
-        self.assertFalse(gate_failures.same_failures(base + "error: new lint is denied\n", base))
+        self.assertTrue(same_failures("    Checking demo v0.1.0\n" + base, base))
+        self.assertFalse(same_failures(base + "error: new lint is denied\n", base))
 
     def test_what_a_cleared_run_did_not_reach_is_named(self):
         self.assertIn("cargo stopped", gate_failures.unseen(CARGO))

@@ -331,6 +331,8 @@ CLEAR_WHY_NO_CMD = "the stage base has no such command"
 CLEAR_WHY_GREEN = (
     "green on the stage base, or it fails tests the stage base does not pass, so the failure is this task's or a collision with a gate run of another task"
 )
+CLEAR_WHY_NEW = "red on the stage base too, but this run shows what the base run does not: {what}; fix that part, the rest is known"
+COLLISION_UNSETTLED = "{name} is green alone, but the whole gate is red again and its output also says `{what}`"
 CLEAR_WHY_UNREAD = "; its output names no failed test in a form the pipeline knows, so it was compared with the base line by line"
 CLEARED_UNSEEN = "\nNOT CHECKED: gate {name}: {why}: a new failure there would not show"  # a gate cleared against the stage base whose output may hide more
 GATE_LABELS = {"gates": "gate", "gates_merge": "gates_merge", "gates_final": "gates_final"}  # plan_check: how a pipeline.json gate list names its entries

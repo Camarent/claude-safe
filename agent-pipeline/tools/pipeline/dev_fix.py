@@ -11,6 +11,8 @@ from .configuration import DEV_FIX_CMD_KEY, project
 
 FILES_RE = re.compile(r"\{files(?::([\w,]+))?\}")  # the place of the changed files in dev_fix_cmd; `{files:go}`, `{files:ts,tsx}` take those extensions only
 PART_SEP = " && "
+QUOTED_RE = r"'[^']*'|\"(?:[^\"\\]|\\.)*\""  # a quoted word: a shell string such as `sh -c '...'` is a chain of its own
+DROPPED = "\0"  # stands for a quoted chain of which no part is left
 ALL_FILES_HINT = "The command got every changed file, of any type: write `{files:<ext>,<ext>}` in `dev_fix_cmd` to give a tool its own files only.\n"
 
 
@@ -22,15 +24,38 @@ def changed_files(worktree: str) -> list[str]:
     return sorted(name for name, path in paths.items() if os.path.isfile(path) and not os.path.islink(path))
 
 
+def _parts(cmd: str) -> list[str]:
+    """-> the parts of the `&&` chain CMD; a `&&` inside quotes belongs to its part."""
+    parts, start = [], 0
+    for m in re.finditer(rf"{QUOTED_RE}|{PART_SEP}", cmd):
+        if m[0] == PART_SEP:
+            parts.append(cmd[start : m.start()])
+            start = m.end()
+    return [*parts, cmd[start:]]
+
+
 def _filled(cmd: str, files: list[str]) -> str:
-    """-> CMD with FILES in place of its fields. A part of a `&&` chain whose fields take none of FILES is left out; "" when no part is left."""
+    """-> CMD with FILES in place of its fields. A part of a `&&` chain, in a shell string too, whose fields take
+    none of FILES is left out; "" when no part is left."""
 
     def of(m: re.Match) -> list[str]:
         exts = tuple(f".{ext}" for ext in m[1].split(",") if ext) if m[1] else ("",)
         return [f for f in files if f.endswith(exts)]
 
-    parts = [part for part in cmd.split(PART_SEP) if all(of(m) for m in FILES_RE.finditer(part))] if FILES_RE.search(cmd) else [cmd]
-    return PART_SEP.join(FILES_RE.sub(lambda m: shlex.join(of(m)), part) for part in parts)
+    def quoted(m: re.Match) -> str:
+        if not FILES_RE.search(m[0]):
+            return m[0]
+        inner = _filled(m[0][1:-1], files)
+        if not inner:
+            return DROPPED
+        return shlex.quote(inner) if m[0][0] == "'" else f'"{inner}"'
+
+    out = []
+    for part in _parts(cmd):
+        text = re.sub(QUOTED_RE, quoted, part)
+        if DROPPED not in text and all(of(m) for m in FILES_RE.finditer(text)):
+            out.append(FILES_RE.sub(lambda m: shlex.join(of(m)), text))
+    return PART_SEP.join(out)
 
 
 def autofix(a_dir: str, worktree: str, nested: Sequence[str] = ()) -> str:

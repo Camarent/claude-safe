@@ -13,6 +13,7 @@ What the check does not run (a language the T command does not test) is named on
 Prints `VERDICT: DONE` or `VERDICT: FAIL` plus an output tail. Exit status is 0 in every case; a check that cannot run prints DONE with the error."""
 
 import argparse
+import collections
 import os
 import re
 import shlex
@@ -24,8 +25,9 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline import affected, changed_select, gitx, run_memory, slow_suite, worktree_setup
+from pipeline import affected, changed_select, gitx, lang_users, run_memory, slow_suite, worktree_setup
 from pipeline.configuration import (
+    AFFECTED_RUN_MAX,
     AFFECTED_SKIP_DIRS,
     AFFECTED_SOURCE_ROOT,
     DONE,
@@ -40,9 +42,10 @@ from pipeline.configuration import (
     project,
     repo_dir,
 )
-from pipeline.configuration.languages import CODE_EXTS, FILE_UNIT, OTHER_CODE_EXTS
-from pipeline.lang_failures import Failure, failures, ran_no_test
-from pipeline.lang_tests import command_language, fill, holds_inline_test, is_test_file, lies_in, maybe_test
+from pipeline.configuration.languages import FILE_UNIT
+from pipeline.lang_failures import Failure, failures, not_started, ran_no_test, read_failures, stops
+from pipeline.lang_tests import fill, holds_tests, is_helper, is_test_file, kept_out, maybe_test, runner_language
+from pipeline.lang_units import lies_in
 from pipeline.util import command_timeout
 
 AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py")  # the affected-tests script of this package
@@ -87,7 +90,7 @@ def _repo_path(root: str, name: str, source_root: str) -> str:
 def _runner_class(root: str, test_cmd: str) -> str:
     """-> the class of the test files TEST_CMD runs. A command that names no runner of the table (a project script) runs the one language the tests of ROOT are
     written in; in a project with several it is taken to run Python, and the changed tests of the others are named as not checked."""
-    lang = command_language(changed_select.split(test_cmd))
+    lang = runner_language(root, changed_select.split(test_cmd))
     if lang or affected.runs_ptest(test_cmd):
         return lang.name if lang else TEST_CLASS_DEFAULT
     used = {changed_select.test_class(p) for p in (gitx.try_out(root, "ls-files") or "").splitlines() if is_test_file(p)}
@@ -95,8 +98,8 @@ def _runner_class(root: str, test_cmd: str) -> str:
 
 
 def _changed_tests(root: str, paths: list[str]) -> list[str]:
-    """The test files among PATHS that exist in ROOT, source files with tests of their own included."""
-    return [p for p in paths if os.path.isfile(os.path.join(root, p)) and (is_test_file(p) or holds_inline_test(root, p))]
+    """The files among PATHS that exist in ROOT and hold tests, source files with tests of their own included."""
+    return [p for p in paths if os.path.isfile(os.path.join(root, p)) and holds_tests(root, p)]
 
 
 def _own_tests(root: str, paths: list[str], source_root: str, test_cmd: str) -> list[str]:
@@ -113,19 +116,31 @@ def _own_tests(root: str, paths: list[str], source_root: str, test_cmd: str) -> 
     return [p for p in fits if p not in left]
 
 
-def unchecked(root: str, paths: list[str], tests: list[str]) -> str:
+def _users(root: str, paths: list[str], source_root: str, test_cmd: str) -> lang_users.Users:
+    """-> the tests that use the changed code PATHS, for a TEST_CMD that does not run Python (that is affected.py's part): found by the imports of their
+    language, at most AFFECTED_RUN_MAX; the changed code without one."""
+    if _runner_class(root, test_cmd) == TEST_CLASS_DEFAULT:
+        return lang_users.Users([], lang_users.foreign_code(paths), [])
+    found = lang_users.users(root, paths)
+    fits = _own_tests(root, found.tests, source_root, test_cmd)
+    return found._replace(tests=fits[:AFFECTED_RUN_MAX], over=fits[AFFECTED_RUN_MAX:])
+
+
+def unchecked(root: str, paths: list[str], tests: list[str], found: lang_users.Users, test_cmd: str = "") -> str:
     """-> the NOT CHECKED lines for a job that changes PATHS and whose related tests are TESTS: the changed test files that did not run, the files of a test
-    folder no rule reads, and the changed code whose users only a Python project can look up (affected.py). "" when nothing is left out."""
+    folder no rule reads, the changed code no test was found for, and the tests the build of TEST_CMD leaves out. "" when nothing is left out."""
     own = _changed_tests(root, paths)
     kinds = (
         ("changed test file(s) not run by the affected_test_cmd", [p for p in own if p not in tests]),
-        ("changed file(s) in a test folder that no known test file name fits", [p for p in paths if maybe_test(p) and os.path.isfile(os.path.join(root, p))]),
         (
-            "changed code file(s) whose tests are not looked up, only Python imports are",
-            [p for p in paths if p not in own and not p.endswith(".py") and not maybe_test(p) and p.rpartition(".")[2] in (*CODE_EXTS, *OTHER_CODE_EXTS)],
+            "changed file(s) in a test folder that no known test file name fits",
+            [p for p in paths if (maybe_test(p) or is_helper(root, p)) and os.path.isfile(os.path.join(root, p))],
         ),
+        ("changed code file(s) that no test was found to use", [p for p in found.unused if p not in own and not maybe_test(p)]),
+        (f"test file(s) that use the changed code, over the cap of {AFFECTED_RUN_MAX}", found.over),
     )
-    return "".join(f"\nNOT CHECKED: {len(files)} {what}: {' '.join(files)}" for what, files in kinds if files)
+    lines = [f"\nNOT CHECKED: {len(files)} {what}: {' '.join(files)}" for what, files in kinds if files]
+    return "".join([*lines, *(f"\nNOT CHECKED: {p}: {why}" for p, why in kept_out(root, tests, changed_select.split(test_cmd)).items())])
 
 
 def related_tests(root: str, paths: list[str], source_root: str, test_cmd: str = "") -> list[str]:
@@ -193,7 +208,7 @@ def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
 def _run_once(runner: Runner, tests: list[str], cwd: str, test_cmd: str) -> tuple[int, str]:
     """(exit status, full output) of TESTS run together in CWD: one runner call, or one per crate or module; CheckRunError when pytest exits with a
     check-error status or a run passes its time budget or is killed (all files share one budget, so no file is proven red)."""
-    lang = command_language(changed_select.split(test_cmd))
+    lang = runner_language(cwd, changed_select.split(test_cmd))
     ran = [runner(cmd, cwd) for cmd in fill(test_cmd, tests, cwd, prefix=cwd)[0]]
     status, output = next((code for code, _ in ran if code), 0), "\n".join(text for _, text in ran)
     for code, text in ran:
@@ -217,24 +232,28 @@ def _check_proof(root: str, tests: list[str], named: list[str], status: int, out
 
 
 class Red(NamedTuple):
-    """A red test file, the output lines that name it, the ids of the failed tests in it (empty when the runner names none), and whether one of them is a
-    whole file, package or program, in which a second failure does not show."""
+    """A red test file, the output lines that name it, how often each failed test in it is named (empty when the runner names none), whether one of them is
+    a whole file, package or program, in which a second failure does not show, and why the run ended early."""
 
     test: str
     tail: str
-    ids: frozenset[str] = frozenset()
+    ids: collections.Counter[str] = collections.Counter()
     whole: bool = False
+    ended: collections.Counter[str] = collections.Counter()
+
+    def new(self, base: "Red | None") -> list[str]:
+        """-> what is red here and not in BASE, the same file on the job base: its failed tests, or that the run ended early."""
+        return list(self.ids - base.ids) + list(self.ended - base.ended) if base else [self.test]
 
 
 def _red(root: str, test: str, output: str) -> Red:
     """-> the Red of the file TEST in the run OUTPUT. A failed test whose place the output does not say may lie in any file, so it counts here too."""
     bare = output.replace(root.rstrip("/") + "/", "")
-    found = failures(bare)
+    found = read_failures(bare)[0]
     loose = [f for f in found if not f.target and not f.whole]  # without a place; a whole program that does not match is another file's
     mine = [f for f in found if _holds(root, test, f)] + loose or [f for f in found if not f.target]
-    return Red(
-        test, "\n".join(ln for ln in output.splitlines() if _names(test, ln)) or _tail(output), frozenset(f.id for f in mine), any(f.whole for f in mine)
-    )
+    lines = "\n".join(ln for ln in output.splitlines() if _names(test, ln)) or _tail(output)
+    return Red(test, lines, collections.Counter(f.id for f in mine), any(f.whole for f in mine), stops(bare))
 
 
 def red_tests(root: str, tests: list[str], test_cmd: str, runner: Runner = _run_test, *, prove: bool = False) -> list[Red]:
@@ -266,10 +285,8 @@ def _link_uv(root: str, wt: str) -> None:
         os.symlink(os.path.realpath(src), os.path.join(wt, UV_LINK))
 
 
-def red_on_base(
-    root: str, base: str, tests: list[str], test_cmd: str, runner: Runner = _run_test, prepare: Prepare = lambda _wt: None
-) -> dict[str, frozenset[str]]:
-    """The tests of TESTS that are red on BASE too, each with its failed test ids there: red_tests in a throwaway detached worktree of BASE, removed
+def red_on_base(root: str, base: str, tests: list[str], test_cmd: str, runner: Runner = _run_test, prepare: Prepare = lambda _wt: None) -> dict[str, Red]:
+    """The tests of TESTS that are red on BASE too, each with its Red there: red_tests in a throwaway detached worktree of BASE, removed
     afterwards, so the base proves
     red files by the same rule as the job (files a red run does not name run again until a call is green). A test file that is not on BASE (the job
     added it) is never run there; of a Go file its package is, when BASE has that.
@@ -292,7 +309,7 @@ def red_on_base(
                 prepare(wt)
             except RuntimeError as err:
                 raise CheckRunError(f"the base worktree for {', '.join(on_base)} could not be set up: {err}") from err
-            return {red.test: red.ids for red in red_tests(wt, on_base, test_cmd, runner, prove=True)}
+            return {red.test: red for red in red_tests(wt, on_base, test_cmd, runner, prove=True)}
         finally:
             gitx.run(root, "worktree", "remove", "--force", wt)
             gitx.run(root, "worktree", "prune")
@@ -323,13 +340,15 @@ def check_tests(root: str, base: str, test_cmd: str, source_root: str, runner: R
     SOURCE_ROOT the project's affected_source_root. A test that cannot run (see CheckRunError) fails the check with the reason named. What the check
     cannot see is named too (unchecked)."""
     paths = changed_paths(root, base)
-    tests = related_tests(root, paths, source_root, test_cmd)
+    found = _users(root, paths, source_root, test_cmd)
+    tests = sorted({*related_tests(root, paths, source_root, test_cmd), *found.tests})
     empty: list[str] = []
 
     def watched(cmd: str, cwd: str) -> tuple[int, str]:
         code, output = runner(cmd, cwd)
-        if not code and ran_no_test(output):
+        if not_started(output) if code else ran_no_test(output):
             empty.append(cmd)
+            return 0, output  # no test was judged: named below, neither red nor green
         return code, output
 
     try:
@@ -337,18 +356,18 @@ def check_tests(root: str, base: str, test_cmd: str, source_root: str, runner: R
         proven = red_on_base(root, base, [r.test for r in red], test_cmd, runner, prepare)
     except CheckRunError as err:
         return False, str(err)
-    real = [r for r in red if r.test not in proven or r.ids - proven[r.test]]
+    real = [r for r in red if r.new(proven.get(r.test))]
     if real:
-        return False, "\n".join(f"related test red on the job, not on `{base}`: {_what(r, proven.get(r.test, frozenset()))}\n{r.tail}" for r in real)
+        return False, "\n".join(f"related test red on the job, not on `{base}`: {_what(r, proven.get(r.test))}\n{r.tail}" for r in real)
     unseen = [f"`{cmd}` held no test" for cmd in empty]
     unseen += [f"{r.test} is red on `{base}` too, as a whole: a second failure in it does not show" for r in red if r.whole]
-    notes = unchecked(root, paths, tests) + "".join(f"\nNOT CHECKED: {why}" for why in unseen)
+    notes = unchecked(root, paths, tests, found, test_cmd) + "".join(f"\nNOT CHECKED: {why}" for why in unseen)
     return True, f"related tests: {len(tests)} run, none red only on the job{notes}"
 
 
-def _what(red: Red, known: frozenset[str]) -> str:
-    """-> the name of the file of RED; with the new failures when the file is red on the base too (KNOWN)."""
-    return f"{red.test} ({', '.join(sorted(red.ids - known))})" if known else red.test
+def _what(red: Red, base: Red | None) -> str:
+    """-> the name of the file of RED; with the new failures when the file is red on the base too (BASE)."""
+    return f"{red.test} ({', '.join(sorted(red.new(base)))})" if base else red.test
 
 
 CHECKS = {

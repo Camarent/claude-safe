@@ -9,7 +9,7 @@ import shlex
 import subprocess
 import sys
 
-from . import gitx, overload_wait, worktree_base, worktree_marks
+from . import gitx, overload_wait, removed_defaults, worktree_base, worktree_marks
 from .backlog_file import BacklogError, backlog_store, fit_text
 from .configuration import (
     BACKLOG_NOTES_PATH,
@@ -22,7 +22,6 @@ from .configuration import (
     KNOWN_RED_BACKLOG_KIND,
     KNOWN_RED_BACKLOG_PROBLEM,
     KNOWN_RED_LINE,
-    MARKER_NODE_SEP,
     MISSING_BINARIES_KEY,
     MISSING_BINARY_MARK,
     ORCH_LOG,
@@ -44,6 +43,7 @@ from .configuration import (
     repo_dir,
     test_env,
 )
+from .configuration.languages import PYTEST
 from .lang_failures import Failure, failures, ran_no_test
 from .lang_tests import FILES_FIELD, fill_targets
 from .util import limit_env
@@ -74,6 +74,8 @@ def red_base_block(a) -> str:
         return ""
     from .graph_merge_fix import stage_name
 
+    for line in removed_defaults.lines(a.dir):
+        print(line, file=sys.stderr, flush=True)
     cfg = project(a.dir)
     if cfg.get(PREFLIGHT_KEY) is False:
         return ""
@@ -176,9 +178,10 @@ def _known_red_ids(bad, known, names):
     for c, rc, _secs, text in bad:
         if rc in final_check.WARN_BAD_RC:  # a timeout or a cannot-run gate is never known-red, even when it printed a FAILED line
             return None
-        found = [f.id for f in _failed_tests(text)]
+        failed = _failed_tests(text)
+        found = [f.id for f in failed]
         name = names.get(c, c)
-        if not found or (name in known and not any(MARKER_NODE_SEP in i for i in found)):
+        if not found or (name in known and not any(f.runner == PYTEST for f in failed)):
             if name not in known:
                 return None
             out.append((name, f"gate {name}: FAILED"))

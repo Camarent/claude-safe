@@ -42,7 +42,7 @@ Bash: denied forms and run rules: practices/bash.md (Agent run rules, Headless d
 
 Tests: run every test/build/check command as `cs-qrun -- <command>`. Never `| tail`/`| head` on tests; exit 3 = skipped or empty = not green. A SKIPPED or exit 3 on a Test line is a failure, never DONE: reply BLOCKED with the `DB start:` command from the brief. Never add a hard-coded `{skip: ...}`.
 
-Stay in your working directory: edit only paths relative to it or absolute paths under it, never a path into the main checkout, never `cd` outside it. A draft written to the main checkout makes the driver fail your step and blocks the merge; if you wrote one there, copy it into your worktree and remove the stray copy at once (`rm` for a new file, `git checkout -- <file>` for a tracked one). No loops or scratch scripts run by path (use `python3 -I -` heredoc or `-c`).
+Stay in your working directory: edit only paths relative to it or absolute paths under it, never a path into the main checkout, never `cd` outside it. A draft written to the main checkout makes the driver fail your step and blocks the merge; if you wrote one there, copy it into your worktree and remove the stray copy at once (`rm` for a new file, `git checkout -- <file>` for a tracked one). No loops or scratch scripts run by path (pass the code inline: `python3 -I -` heredoc, `node -e`, or a test of the project's own language).
 
 Docs or closing-record task: if it finds an unfixed item from its Done line, it writes no code and replies `BLOCKED: <item>` naming that item. A record never cites hashes of its own job commits.
 Mutation: when the Done line asks a mutation or a predicted path is a test file, name the mutation in the report as `mutation: <what was changed>` before reporting.

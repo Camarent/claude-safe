@@ -28,6 +28,7 @@ from pipeline.configuration import (
     BLOCKED,
     CLEARED_UNSEEN,
     COLLISION_FILE_RE,
+    COLLISION_UNSETTLED,
     DIFF_SHA_LEN,
     DONE,
     ENV_GATE_KIND,
@@ -123,7 +124,9 @@ def _collision(cmd, text):
 
 def _collision_reruns(cfg, res, cwd, env, kw, run_id):
     """-> (results with each red command whose output names one test file, package or target turned green when that passes alone on a rerun, [(command, name,
-    run ids, passed)]). It runs alone in the job worktree up to `gate_collision_reruns` times; the first green rerun ends it. Run ids: `<run_id>.1` is the first run, `.2`, `.3`... the reruns."""
+    run ids, passed)]). It runs alone in the job worktree up to `gate_collision_reruns` times; the first green
+    rerun ends it. When the output holds more than that
+    test (a lint or coverage finding), the whole command must be green once more. Run ids: `<run_id>.1` is the first run, `.2`, `.3`... the reruns."""
     n = cfg[GATE_COLLISION_RERUNS_KEY]
     out, seen = [], []
     for c, rc, secs, text in res:
@@ -137,6 +140,11 @@ def _collision_reruns(cfg, res, cwd, env, kw, run_id):
             ids.append(f"{run_id}.{k + 2}")
             if again_rc == 0:
                 break
+        extra = gate_failures.unexplained(text) if again_rc == 0 else ""
+        if extra:  # the failed test does not explain all of the red: only the whole gate can
+            again_rc = final_check.run_all([c], cwd, env, **kw)[0][1]
+            ids.append(f"{run_id}.{len(ids) + 1}")
+            f = f if again_rc == 0 else COLLISION_UNSETTLED.format(name=f, what=extra)
         passed = again_rc == 0
         seen.append((c, f, ids, passed))
         out.append((c, 0 if passed else rc, secs, text))
@@ -155,8 +163,11 @@ def _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id):
         if problem:
             why = final_check.uncleared_reasons(res, [], base_cmds, problem)
         else:
-            res, cleared = final_check.clear_base_red(res, root, env, groups=final_check.gate_groups(cfg, root), base_cmds=base_cmds, job_root=cwd, **kw)
-            why = final_check.uncleared_reasons(res, cleared, base_cmds)
+            new: dict[str, str] = {}
+            res, cleared = final_check.clear_base_red(
+                res, root, env, groups=final_check.gate_groups(cfg, root), base_cmds=base_cmds, job_root=cwd, new=new, **kw
+            )
+            why = final_check.uncleared_reasons(res, cleared, base_cmds, new=new)
     flaky = {}
     if cfg.get(GATE_FLAKE_RERUN_KEY, True):
         res, flaky = final_check.rerun_red(res, cwd, env, groups=final_check.gate_groups(cfg, cwd), **kw)

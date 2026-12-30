@@ -46,6 +46,7 @@ from pipeline.configuration import (
     TEST_RUNNERS,
     test_runners,
 )
+from pipeline.configuration.languages import NO_FILES
 from pipeline.lang_failures import picked_nothing, ran_no_test
 from pipeline.scratch import dead_owner_dirs, new_scratch_dir
 from pipeline.util import command_timeout, script_timeout, write_text
@@ -282,7 +283,8 @@ def _report_ok(lines, sm, log, argv):
     text = "\n".join(lines)
     if why := picked_nothing(argv, text):
         return [f"SKIPPED/EMPTY: {why}", f"(log: {log})"], EMPTY_EXIT
-    if runner := ran_no_test(text):
+    runner = ran_no_test(text)
+    if runner and runner != NO_FILES:  # without a file it is an empty run, as any run of zero tests
         return [f"OK exit 0, but no test ran ({runner}) (log: {log})", *lines[-2:]], 0
     if sm and (sm[1] == 0 or sm[2] > 0):
         why = "zero tests detected" if sm[1] == 0 else f"{sm[2]} skipped"

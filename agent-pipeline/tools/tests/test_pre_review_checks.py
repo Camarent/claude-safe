@@ -177,7 +177,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
             mock.patch.object(review_checks, "changed_paths", return_value=["a.py"]),
             mock.patch.object(review_checks, "related_tests", return_value=["t1", "t2"]),
             mock.patch.object(review_checks, "red_tests", return_value=[review_checks.Red("t1", "boom"), review_checks.Red("t2", "crash")]),
-            mock.patch.object(review_checks, "red_on_base", return_value={"t1": frozenset()}),
+            mock.patch.object(review_checks, "red_on_base", return_value={"t1": review_checks.Red("t1", "")}),
         ):
             passed, text = review_checks.check_tests("/root", BASE, TEST_CMD, SOURCE_ROOT)
         self.assertFalse(passed)
@@ -189,7 +189,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
             mock.patch.object(review_checks, "changed_paths", return_value=["a.py"]),
             mock.patch.object(review_checks, "related_tests", return_value=["t1"]),
             mock.patch.object(review_checks, "red_tests", return_value=[review_checks.Red("t1", "boom")]),
-            mock.patch.object(review_checks, "red_on_base", return_value={"t1": frozenset()}),
+            mock.patch.object(review_checks, "red_on_base", return_value={"t1": review_checks.Red("t1", "")}),
         ):
             self.assertTrue(review_checks.check_tests("/root", BASE, TEST_CMD, SOURCE_ROOT)[0])
 

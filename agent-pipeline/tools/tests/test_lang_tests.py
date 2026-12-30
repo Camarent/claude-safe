@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import lang_tests
+from pipeline import lang_tests, lang_units
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TREE = {
@@ -68,14 +68,14 @@ class LangTestsTest(unittest.TestCase):
         self.assertEqual(lang_tests.alone("make test", ("example.com/m/store",)), "")
 
     def test_the_place_of_a_failure_is_matched_to_the_file_and_the_checkout(self):
-        self.assertTrue(lang_tests.lies_in(self.d, "store/store_test.go", ("example.com/m/store",), lang_tests.GO_UNIT))
-        self.assertFalse(lang_tests.lies_in(self.d, "api/api_test.go", ("example.com/m/store",), lang_tests.GO_UNIT))
-        self.assertTrue(lang_tests.lies_in(self.d, "src/lib.rs", ("--lib",), lang_tests.CARGO_UNIT))
-        self.assertFalse(lang_tests.lies_in(self.d, "crates/x/tests/deep.rs", ("-p", "demo", "--test", "deep"), lang_tests.CARGO_UNIT))
-        self.assertTrue(lang_tests.target_exists(self.d, ("example.com/m/store",), lang_tests.GO_UNIT))
-        self.assertFalse(lang_tests.target_exists(self.d, ("example.com/m/gone",), lang_tests.GO_UNIT))
-        self.assertTrue(lang_tests.target_exists(self.d, ("-p", "x", "--test", "deep"), lang_tests.CARGO_UNIT))
-        self.assertFalse(lang_tests.target_exists(self.d, ("--test", "gone"), lang_tests.CARGO_UNIT))
+        self.assertTrue(lang_units.lies_in(self.d, "store/store_test.go", ("example.com/m/store",), lang_tests.GO_UNIT))
+        self.assertFalse(lang_units.lies_in(self.d, "api/api_test.go", ("example.com/m/store",), lang_tests.GO_UNIT))
+        self.assertTrue(lang_units.lies_in(self.d, "src/lib.rs", ("--lib",), lang_tests.CARGO_UNIT))
+        self.assertFalse(lang_units.lies_in(self.d, "crates/x/tests/deep.rs", ("-p", "demo", "--test", "deep"), lang_tests.CARGO_UNIT))
+        self.assertTrue(lang_units.target_exists(self.d, ("example.com/m/store",), lang_tests.GO_UNIT))
+        self.assertFalse(lang_units.target_exists(self.d, ("example.com/m/gone",), lang_tests.GO_UNIT))
+        self.assertTrue(lang_units.target_exists(self.d, ("-p", "x", "--test", "deep"), lang_tests.CARGO_UNIT))
+        self.assertFalse(lang_units.target_exists(self.d, ("--test", "gone"), lang_tests.CARGO_UNIT))
 
 
 if __name__ == "__main__":

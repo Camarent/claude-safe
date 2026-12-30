@@ -13,6 +13,11 @@ from audit import final_check, gate_failures
 from pipeline.configuration import ENV_QRUN_NO_RECORD, QRUN_CUT_MARK
 
 
+def same_failures(job, base):
+    """-> True when the job run shows nothing that the base run does not."""
+    return not gate_failures.new_finding(job, base)
+
+
 class FailingIdsTest(unittest.TestCase):
     def test_unittest_count_line_is_no_id(self):
         self.assertEqual(final_check.failing_ids("FAILED (failures=1)\nFAIL: test_a (mod.Case)\n"), ["test_a (mod.Case)"])
@@ -20,7 +25,7 @@ class FailingIdsTest(unittest.TestCase):
     def test_unittest_count_line_does_not_block_a_subset_of_base_failures(self):
         job = "FAILED (failures=1)\nFAIL: test_a (mod.Case)\n"
         base = "FAILED (failures=2)\nFAIL: test_a (mod.Case)\nFAIL: test_b (mod.Case)\n"
-        self.assertTrue(final_check.same_failures(job, base))
+        self.assertTrue(same_failures(job, base))
 
     def test_qrun_head_line_is_no_id(self):
         self.assertEqual(final_check.failing_ids("FAIL exit 1 (log: /x/qrun-1.log)\nboom\n"), [])
@@ -33,18 +38,18 @@ class FailingIdsTest(unittest.TestCase):
             fh.write("".join(f"FAILED t.py::t{i}\n" for i in range(1, 31)))
         cut = f"FAIL exit 1 (log: {log})\nFAILED t.py::t1\n... 25 more lines in {log}\n"
         self.assertEqual(len(gate_failures.failing_test_ids(gate_failures.full_text(cut) or "")), 30)
-        self.assertTrue(final_check.same_failures(cut, cut))
+        self.assertTrue(same_failures(cut, cut))
 
     def test_cut_output_with_no_readable_log_is_never_cleared(self):
         cut = "FAIL exit 1 (log: /nonexistent-dir/run.log)\nFAILED t.py::t1\n... 25 more lines in /nonexistent-dir/run.log\n"
         self.assertIsNone(gate_failures.full_text(cut))
-        self.assertFalse(final_check.same_failures(cut, cut))
+        self.assertFalse(same_failures(cut, cut))
 
     def test_findings_without_test_ids_are_compared_by_rule_file_and_count(self):
         base = "/main/src/a.py:3:1: F401 unused\n"
-        self.assertTrue(final_check.same_failures("/job/x/src/a.py:8:1: F401 unused\n", base))
+        self.assertTrue(same_failures("/job/x/src/a.py:8:1: F401 unused\n", base))
         for job in ("/job/x/src/a.py:3:1: F811 unused\n", "/job/x/lib/a.py:3:1: F401 unused\n", base + base):
-            self.assertFalse(final_check.same_failures(job, base), job)
+            self.assertFalse(same_failures(job, base), job)
 
     def test_a_finding_with_a_bigger_number_than_the_base_is_the_jobs_own(self):
         for base, worse in (
@@ -53,9 +58,9 @@ class FailingIdsTest(unittest.TestCase):
             ("1\tF401\tunused-import", "9\tF401\tunused-import"),
             ("a.py: f ccn 16\na.py: f ccn 30", "a.py: f ccn 17\na.py: f ccn 31"),
         ):
-            self.assertFalse(final_check.same_failures(worse, base), worse)
-            self.assertTrue(final_check.same_failures(base, worse), base)
-            self.assertTrue(final_check.same_failures(base, base), base)
+            self.assertFalse(same_failures(worse, base), worse)
+            self.assertTrue(same_failures(base, worse), base)
+            self.assertTrue(same_failures(base, base), base)
 
     def test_a_moved_finding_and_the_run_time_do_not_count(self):
         for base, job in (
@@ -65,7 +70,7 @@ class FailingIdsTest(unittest.TestCase):
             ("--> a.py:3\n3 | import os\nline 3, column 4: x", "--> a.py:41\n41 | import os\nline 41, column 9: x"),
             ("bad a.py\n12 files already formatted", "bad a.py\n13 files already formatted"),
         ):
-            self.assertTrue(final_check.same_failures(job, base), job)
+            self.assertTrue(same_failures(job, base), job)
 
     def test_a_file_at_the_checkout_root_is_compared_without_the_root(self):
         results = [("lint", 1, 1.0, "/job/task-1/x.py:3: F401 os")]

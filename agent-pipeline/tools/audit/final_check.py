@@ -29,6 +29,7 @@ from pipeline import gate_mode, gate_timing, gitx, pipeline_moved
 from pipeline.configuration import (
     CLEAR_WHY_BAD_RC,
     CLEAR_WHY_GREEN,
+    CLEAR_WHY_NEW,
     CLEAR_WHY_NO_CMD,
     CLEAR_WHY_UNREAD,
     ENV_GATE_KIND,
@@ -55,7 +56,7 @@ from pipeline.configuration import (
 )
 from pipeline.util import TOOLS, append_jsonl, limit_env, script_timeout, strip_qrun_prefix
 
-from audit.gate_failures import failing_ids, same_failures
+from audit.gate_failures import failing_ids, new_finding
 from audit.gate_tail import gate_tail
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
@@ -297,19 +298,22 @@ def _base_red(results, base_cmds):
     return [c for c, rc, _s, _t in results if rc != 0 and rc not in WARN_BAD_RC and (base_cmds is None or c in base_cmds)]
 
 
-def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=None, job_root=""):
+def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=None, job_root="", new=None):
     """-> (results with every red command that is also red on REPO (the stage base) and fails only the tests the base fails too (same_failures) turned green,
     [those commands]). Only the red commands run again, there: a red the base already has is not the task's doing. Only a command the base has too
     (BASE_CMDS, e.g. an `each` command for a folder the task added is not) and that really ran (not a timeout or `cannot run`, WARN_BAD_RC, on either side)
     is cleared. A command with no test ids on either side is the base's when every finding line is one of the base (JOB_ROOT: the folder RESULTS
     come from); with test ids, the job's failing ids must
-    all be failing ids of the base."""
+    all be failing ids of the base, and nothing else in its output may be new. NEW, a dict, gets {command: what is new} of those red on REPO too."""
     red = _base_red(results, base_cmds)
     if not red:
         return results, []
     job_text = {c: t for c, _rc, _s, t in results}
     again = run_all(red, repo, env, runner=runner, groups=groups)
-    same = {c for c, rc, _s, t in again if rc != 0 and rc not in WARN_BAD_RC and same_failures(job_text[c], t, job_root, repo)}
+    found = {c: new_finding(job_text[c], t, job_root, repo) for c, rc, _s, t in again if rc != 0 and rc not in WARN_BAD_RC}
+    same = {c for c, why in found.items() if not why}
+    if new is not None:
+        new.update({c: why for c, why in found.items() if why})
     return [(c, 0 if c in same else rc, secs, text) for c, rc, secs, text in results], [c for c in red if c in same]
 
 
@@ -400,7 +404,7 @@ def rerun_red(results, repo, env, groups=None, runner=run_group):
     return [(c, 0 if c in flaky else rc, secs, text) for c, rc, secs, text in results], flaky
 
 
-def uncleared_reasons(results, cleared, base_cmds, base_problem=""):
+def uncleared_reasons(results, cleared, base_cmds, base_problem="", new=None):
     """-> {red command: why the base check did not clear it}: a timeout or `cannot run` is never cleared; a command the stage base has
     not; BASE_PROBLEM (the main checkout is no fair base); else the command is green on the base, so the failure is the task's."""
     out = {}
@@ -413,6 +417,8 @@ def uncleared_reasons(results, cleared, base_cmds, base_problem=""):
             out[c] = CLEAR_WHY_NO_CMD
         elif base_problem:
             out[c] = base_problem
+        elif new and c in new:
+            out[c] = CLEAR_WHY_NEW.format(what=new[c])
         else:
             out[c] = CLEAR_WHY_GREEN + ("" if failing_ids(text) else CLEAR_WHY_UNREAD)
     return out

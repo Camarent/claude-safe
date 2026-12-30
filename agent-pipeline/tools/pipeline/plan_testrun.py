@@ -28,7 +28,7 @@ from .configuration import (
 )
 from .configuration.project import final_gates_of, gates_of, merge_gates_of, project, test_env
 from .lang_failures import failures
-from .lang_tests import target_exists
+from .lang_units import target_exists
 from .plan_done_exist import names_predicted
 from .plan_dryrun import TIMED_OUT_RE, run_timed
 from .plan_files import paths_in, read_entries, task_type

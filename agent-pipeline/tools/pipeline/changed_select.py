@@ -2,11 +2,13 @@
 
 import os
 import re
+import shlex
 import subprocess
 from typing import NamedTuple
 
 from . import gitx, lang_failures, lang_tests
 from .configuration import (
+    AFFECTED_RUN_MAX,
     AFFECTED_SKIP_DIRS,
     BLOCKED,
     FAIL,
@@ -98,12 +100,13 @@ def _command_words(part):
 
 class LineRunner(NamedTuple):
     """The part of a Test line that runs test files: its argv before the first test file and the options after the last one, both without name filters, and
-    whether it takes repo paths (else bare file names). ARGV is the whole command."""
+    whether it takes repo paths (else bare file names). ARGV is the whole command, FOLDER the package folder it runs in (lang_tests.work_folder)."""
 
     argv: list[str]
     prefix: list[str]
     by_path: bool
     tail: list[str]
+    folder: str | None = ""
 
 
 def _runner_of(argv, cwd):
@@ -113,7 +116,8 @@ def _runner_of(argv, cwd):
         return (lang.name, LineRunner(argv, [], True, [])) if lang and lang.unit in (CARGO_UNIT, GO_UNIT) else None
     at, own = argv.index(sel[0]), lang_tests.language_of(sel[0]) or _picker(argv)
     prefix = lang_tests.without_name_picks(argv[:at], own)
-    return test_class(sel[0]), LineRunner(argv, prefix, REPO_PATH_SEP in sel[0], _kept_tail([t for t in argv[at + 1 :] if t not in sel], cwd, own))
+    tail, folder = _kept_tail([t for t in argv[at + 1 :] if t not in sel], cwd, own), lang_tests.work_folder(cwd, argv)
+    return test_class(sel[0]), LineRunner(argv, prefix, REPO_PATH_SEP in sel[0] or folder != "", tail, folder)
 
 
 def line_runners(parts, cwd):
@@ -128,18 +132,52 @@ def line_runners(parts, cwd):
 
 
 def runs_of(line_runner, files, cwd):
-    """-> (the commands that run the test FILES in CWD with LINE_RUNNER, the files it cannot run): whole packages or targets for a runner that takes those."""
+    """-> (the commands that run the test FILES in CWD with LINE_RUNNER, the files it cannot run): whole packages or targets for a runner that takes those.
+    A runner that works in one package takes the files of that package only, by their path in it."""
     units = lang_tests.unit_runs(line_runner.argv, files, cwd)
     if units is not None:
         return units
+    if line_runner.folder != "":
+        folder = line_runner.folder
+        mine = [f for f in files if folder is not None and f.startswith(folder + "/")]
+        runs = [[*line_runner.prefix, *(os.path.relpath(f, folder) for f in mine), *line_runner.tail]] if mine else []
+        return runs, [f for f in files if f not in mine]
     names = files if line_runner.by_path else [os.path.basename(n) for n in files]
     return [[*line_runner.prefix, *names, *line_runner.tail]], []
 
 
-def is_selected(name, selectors):
-    """-> True when one of the Test line arguments SELECTORS names the changed test file NAME: its path, or its bare file name."""
-    paths = [os.path.normpath(s.split(MARKER_NODE_SEP)[0]) for s in selectors]
+def line_selectors(parts, cwd):
+    """-> the test-file arguments of the Test line PARTS, as paths of CWD: a package manager call that runs in one package names them from there."""
+    out = []
+    for argv in map(split, parts):
+        folder = lang_tests.work_folder(cwd, argv)
+        out += [os.path.join(folder, s) if folder else s for s in argv_selectors(argv)]
+    return out
+
+
+def fits_several(name, selectors, files):
+    """-> the first of the Test line arguments SELECTORS that names NAME by the end of its path and names another one of the tracked FILES too, "" when none
+    does: which of them the Test line runs is not known."""
+    for s in selectors:
+        path = os.path.normpath(s.split(MARKER_NODE_SEP)[0])
+        fits = [f for f in files if f.endswith("/" + path)] if path not in files else []
+        if len(fits) > 1 and name in fits:
+            return path
+    return ""
+
+
+def is_selected(name, selectors, files=()):
+    """-> True when one of the Test line arguments SELECTORS names the changed test file NAME: its path, or its bare file name. One that is the path of
+    another one of the tracked FILES names that one only."""
+    paths = [p for p in (os.path.normpath(s.split(MARKER_NODE_SEP)[0]) for s in selectors) if p == name or p not in files]
     return any(p in (name, os.path.basename(name)) or name.endswith("/" + p) or p.endswith("/" + name) for p in paths)
+
+
+def not_selected(cwd, runnable, selectors):
+    """-> (the RUNNABLE test files that no argument of SELECTORS names, {file: the argument that names it and another file too})."""
+    files = (gitx.try_out(cwd, "ls-files", "--cached", "--others", "--exclude-standard") or "").splitlines()
+    unsure = {n: s for n in runnable if (s := fits_several(n, selectors, files))}
+    return [n for n in runnable if n not in unsure and not is_selected(n, selectors, files)], unsure
 
 
 class ChangedTests(NamedTuple):
@@ -160,9 +198,9 @@ def changed_test_files(cwd, base):
     found = ChangedTests([], [], [])
     for name in sorted(names):
         in_skipped_dir = any(p in AFFECTED_SKIP_DIRS for p in name.split(REPO_PATH_SEP)[:-1])
-        if lang_tests.is_test_file(name) or lang_tests.holds_inline_test(cwd, name):
+        if lang_tests.holds_tests(cwd, name):
             (found.skipped if in_skipped_dir else found.runnable).append(name)
-        elif lang_tests.maybe_test(name) and not in_skipped_dir:
+        elif (lang_tests.maybe_test(name) or lang_tests.is_helper(cwd, name)) and not in_skipped_dir:
             found.unknown.append(name)
     return found
 
@@ -201,6 +239,23 @@ def affected_file(cwd, item):
 def not_run_note(n):
     """-> the note for N `Affected tests:` entries that are no runnable test file."""
     return f"{n} Affected entry(ies) not run: no such test file in the job tree, or a file the project's affected_test_cmd cannot run"
+
+
+def affected_cmds(template, listed, cwd="."):
+    """-> (commands, note): the project's `affected_test_cmd` TEMPLATE for the first AFFECTED_RUN_MAX runnable files of LISTED, the
+    task's `Affected tests:` line (see
+    affected_file; lang_tests.fill), and a note when entries are left out: over the cap, or not a test file the command can run. No runnable file at all
+    gives no command and the not-run note."""
+    items = [f.strip() for f in listed.split(",") if f.strip()]
+    if not template or not items:
+        return [], ""
+    if shell_argv(split(template)):
+        return [], not_run_note(len(items))
+    files = [f for f in (affected_file(cwd, i) for i in items) if f]
+    cmds, left = lang_tests.fill(template, files[:AFFECTED_RUN_MAX], cwd)
+    rest, unfit = len(files) - AFFECTED_RUN_MAX, len(items) - len(files) + len(left)
+    notes = [f"{rest} Affected test file(s) over the cap of {AFFECTED_RUN_MAX} not run here; the final test runs them"] if rest > 0 else []
+    return cmds, "; ".join([*notes, *([not_run_note(unfit)] if unfit else [])])
 
 
 def _changed_paths(cwd):
@@ -255,3 +310,17 @@ def red_verdict(cwd, c, p):
     if p.returncode in BLOCKED_EXIT or "command not found" in full:
         return BLOCKED, f"`{c}` cannot run (exit {p.returncode}; missing command):\n{out}"
     return FAIL, f"`{c}` exited {p.returncode}:\n{out}"
+
+
+def judged(cwd, c, p, notes, empty):
+    """-> what testrun._run_line returns for the finished process P of the command C."""
+    output = (p.stdout or "") + (p.stderr or "")
+    if empty is not None and (lang_failures.not_started(output) if p.returncode else lang_failures.ran_no_test(output)):
+        empty.append(c)
+        return None
+    if p.returncode != 0:
+        return red_verdict(cwd, c, p)
+    nothing = lang_failures.picked_nothing(shlex.split(c), output)
+    if notes is not None and not nothing and lang_failures.ran_no_test(output):
+        notes.append(f"NOT CHECKED: `{c}` exited 0, but it held no test")
+    return (FAIL, f"`{c}` exited 0, but {nothing}") if nothing else None

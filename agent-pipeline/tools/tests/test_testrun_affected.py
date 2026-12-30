@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
+from pipeline.configuration import AFFECTED_RUN_MAX
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -58,9 +59,9 @@ class AffectedRun(unittest.TestCase):
         self.assertIn("not run", note)
 
     def test_files_over_the_cap_are_left_to_the_final_test(self):
-        names = ",".join(f"test_{i}.py" for i in range(testrun.AFFECTED_RUN_MAX + 3))
-        v, note, calls = run(box(f"Test: true\nAffected tests: {names}\n", "ptest {files}", [f"test_{i}.py" for i in range(testrun.AFFECTED_RUN_MAX + 3)]))
-        self.assertEqual((v, len(calls[1]) - 1), ("DONE", testrun.AFFECTED_RUN_MAX))
+        names = ",".join(f"test_{i}.py" for i in range(AFFECTED_RUN_MAX + 3))
+        v, note, calls = run(box(f"Test: true\nAffected tests: {names}\n", "ptest {files}", [f"test_{i}.py" for i in range(AFFECTED_RUN_MAX + 3)]))
+        self.assertEqual((v, len(calls[1]) - 1), ("DONE", AFFECTED_RUN_MAX))
         self.assertIn("3 Affected test file(s) over the cap", note)
 
     def test_prose_conftest_and_missing_entries_are_not_run(self):

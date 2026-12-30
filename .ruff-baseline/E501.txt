@@ -18,7 +18,6 @@ E501	agent-pipeline/tools/audit/gatewatch.py	warning	1
 E501	agent-pipeline/tools/audit/qualityrun.py	<module>	1
 E501	agent-pipeline/tools/audit/scans.py	stale_section	1
 E501	agent-pipeline/tools/audit/taskgates.py	_base_problem	1
-E501	agent-pipeline/tools/audit/taskgates.py	_collision_reruns	1
 E501	agent-pipeline/tools/audit/taskgates.py	_gate_text	1
 E501	agent-pipeline/tools/audit/taskgates.py	_run_base_tiers	1
 E501	agent-pipeline/tools/audit/taskgates.py	_run_gates	1

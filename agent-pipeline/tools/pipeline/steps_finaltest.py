@@ -38,6 +38,7 @@ from pipeline.lang_tests import fill_targets
 from pipeline.scratch import run_tmpdir
 
 RED_GATE_RE = re.compile(r"(?:gate [^:]+: FAILED|FAIL) \(")  # the head line of a red command in a final_check report
+HEAD_CMD_RE = re.compile(r"^.*? \(\d+(?:\.\d+)?s\) ")  # what stands before the command in that line
 GATE_LINE_START = "gate "  # line prefix of a final_check base_red_lines line: `gate <name>: red on base (...)`
 
 
@@ -162,6 +163,16 @@ def _gate_reason(report_text: str) -> str:
     return f"{gate}, no rerun can clear it: the fix plan" if gate else ""
 
 
+def _unexplained(report_text: str) -> dict[str, str]:
+    """-> {command: what its output says besides its failed tests} of the red gates of the report: a green rerun of those tests does not clear it."""
+    out = {}
+    for head, block in _red_blocks(report_text):
+        what = "its output is cut" if _runner_failures(block)[1].startswith("is cut") else gate_failures.unexplained(block)
+        if what:
+            out[HEAD_CMD_RE.sub("", head)] = what
+    return out
+
+
 def triage(cfg: dict, repo: str, env: dict, report_text: str, base_head: str = "", runner=final_check.run_group) -> tuple[str, str]:
     """-> (verdict, reason line). DONE flaky; FAIL the fix plan (red on the stage head only, red on base too, nothing to rerun, or a growth-red or base-red report: never a rerun)."""
     if no_rerun := _no_rerun_reason(report_text) or _gate_reason(report_text):
@@ -173,8 +184,14 @@ def triage(cfg: dict, repo: str, env: dict, report_text: str, base_head: str = "
         return FAIL, "no failing test file, package or target named or no `final_files_cmd` in pipeline.json: the fix plan"
     red, _ = _red(cmd, repo, env, runner)
     if not red:
-        record_flake(repo, cmd)
-        return DONE, f"{FLAKY_LINE} ({', '.join(files)})"
+        still = next(((gate, what) for gate, what in _unexplained(report_text).items() if _red(gate, repo, env, runner)[0]), None)
+        if not still:
+            record_flake(repo, cmd)
+        return (
+            (FAIL, f"the failed tests are green alone ({', '.join(files)}), but `{still[0]}` is still red and also says `{still[1]}`: the fix plan")
+            if still
+            else (DONE, f"{FLAKY_LINE} ({', '.join(files)})")
+        )
     if not base_head:
         return FAIL, f"red alone on the stage head ({', '.join(files)}); no preflight head to compare: the fix plan"
     with _BaseTree(repo, base_head) as base:

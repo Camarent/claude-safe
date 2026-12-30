@@ -25,8 +25,11 @@ The project names its own commands; none is assumed. `{files}` stands for the te
 | `docs_links_cmd`, `dev_gate_full_cmds` | none | the docs link check; the full gate commands a dev must not run |
 | `dev_fix_cmd` | none | autofix before the commit; `{files:go}` or `{files:ts,tsx}` gives a tool its own files only, and a part of a `&&` chain with no such file is left out |
 
+- Four settings had a value from claude-safe once: `docs_links_cmd`, `dev_gate_full_cmds`, `preflight_solo_rerun` and `affected_source_root`. When the project holds `scripts/dev.sh` and does not set one, each start of the driver and `prepare-repo` print a line, until the project sets it (also to an empty value).
 - What `{files}` becomes depends on the runner: paths for most, package folders for `go test {files}`, targets for `cargo test {files}`, a name pattern for `ctest --test-dir build -R {files}` (each test named as its source file).
-- A command that hides its runner (a project script, `sh -c`) gets the paths. A C++ project gives such a script when the tests must be built first: `ctest` runs what is there.
+- In `sh -c '...'` the runner of the string decides. An npm script runs what `package.json` says, and `-w`, `--workspace` or `--prefix` makes the paths relative to that package.
+- A Cargo target is read from `[[test]]` in `Cargo.toml`; one whose `required-features` the command does not turn on is left to the phase gate.
+- A command that hides its runner (a project script) gets the paths. A C++ project gives such a script when the tests must be built first: `ctest` runs what is there.
 - A base worktree is made ready with `seed_build` and `worktree_setup`, as a job worktree is.
 
 ### Entry settings

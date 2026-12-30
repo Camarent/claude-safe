@@ -18,11 +18,11 @@ def _changes_test(cwd, base):
 
 
 def guard_cmds(cfg, cwd, base):
-    """-> the `affected_test_cmd` lines that run the listed guard files present in CWD (one per crate or module); [] when nothing runs: the setting is
-    empty, there is no `affected_test_cmd`, the job diff against BASE changes no test file, or no listed file exists."""
+    """-> (the `affected_test_cmd` lines that run the listed guard files present in CWD, one per crate or module; the files they cannot run); ([], [])
+    when nothing runs: the setting is empty, there is no `affected_test_cmd`, the job diff against BASE changes no test file, or no listed file exists."""
     listed = cfg.get(SOURCE_GUARD_TESTS_KEY) or []
     template = cfg.get(AFFECTED_TEST_CMD_KEY)
     if not listed or not template or not _changes_test(cwd, base):
-        return []
+        return [], []
     files = [f for f in listed if os.path.isfile(os.path.join(cwd, f))]
-    return lang_tests.fill(template, files, cwd)[0] if files else []
+    return lang_tests.fill(template, files, cwd) if files else ([], [])

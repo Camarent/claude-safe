@@ -4,13 +4,38 @@ how is one changed test file run. A file or command the table does not cover is 
 import functools
 import glob
 import itertools
+import json
 import os
 import re
 import shlex
+import subprocess
 
-from .configuration import AFFECTED_NOT_TEST_PATHS, AFFECTED_SKIP_FILE, AFFECTED_TEST_NAME_RE, MARKER_NODE_SEP, REPO_PATH_SEP
-from .configuration.languages import CARGO_UNIT, CTEST_UNIT, FILE_UNIT, GO_UNIT, LANGUAGES, OTHER_CODE_EXTS, TEST_DIRS, Language
+from .configuration import (
+    AFFECTED_NOT_TEST_PATHS,
+    AFFECTED_SKIP_FILE,
+    AFFECTED_TEST_NAME_RE,
+    MARKER_NODE_SEP,
+    REPO_PATH_SEP,
+    SHELL_COMMAND_FLAG_RE,
+    SHELL_RUNNER_WORDS,
+)
+from .configuration.languages import (
+    BUILD_WORDS,
+    CARGO_UNIT,
+    CTEST_UNIT,
+    FILE_UNIT,
+    GO_UNIT,
+    LANGUAGES,
+    OTHER_CODE_EXTS,
+    PACKAGE_MANAGERS,
+    PACKAGE_OPTS,
+    RUST_FEATURE_RE,
+    STALE_BUILD,
+    TEST_DIRS,
+    Language,
+)
 from .configuration.planning_testcmd import SHELL_SYNTAX_RE
+from .lang_units import crate_of, features_off, go_ignored, target_off, text_of, units_of
 from .util import strip_qrun_prefix
 
 FILES_FIELD = "{files}"  # the place of the test files in a command setting such as `affected_test_cmd`
@@ -46,10 +71,19 @@ def is_test_file(path: str) -> bool:
 def holds_inline_test(root: str, path: str) -> bool:
     """-> True when the source file PATH under ROOT holds a test of its own, as its language allows."""
     lang = language_of(path)
-    if not lang or not lang.inline:
-        return False
-    with open(os.path.join(root, path), encoding="utf-8", errors="replace") as fh:
-        return re.search(lang.inline, fh.read()) is not None
+    return bool(lang and lang.inline and re.search(lang.inline, text_of(root, path)))
+
+
+def is_helper(root: str, path: str) -> bool:
+    """-> True when PATH counts as a test file only by its folder (`__tests__`) and holds no test."""
+    lang = language_of(path)
+    by_name = re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(path))
+    return bool(lang and lang.body and not by_name and is_test_file(path) and not re.search(lang.body, text_of(root, path)))
+
+
+def holds_tests(root: str, path: str) -> bool:
+    """-> True when the file PATH of ROOT holds tests a runner can run: a test file that is no helper, or a source file with tests of its own."""
+    return (is_test_file(path) and not is_helper(root, path)) or holds_inline_test(root, path)
 
 
 def maybe_test(path: str) -> bool:
@@ -81,6 +115,57 @@ def command_language(argv: list[str]) -> Language | None:
     return next(iter(found.values())) if len(found) == 1 else None
 
 
+def _script_text(root: str, argv: list[str]) -> str:
+    """-> the text of the package.json script that the package manager call ARGV (`npm run x`, `npm test`) runs in ROOT, "" when there is none."""
+    if not argv or os.path.basename(argv[0]) not in PACKAGE_MANAGERS:
+        return ""
+    folder = work_folder(root, argv)
+    try:
+        scripts = json.loads(text_of(root, os.path.join(folder or "", "package.json"))).get("scripts") or {}
+    except (ValueError, AttributeError):
+        return ""
+    return next((str(scripts[w]) for w in argv[1:] if w in scripts), "") if isinstance(scripts, dict) else ""
+
+
+def runner_language(root: str, argv: list[str]) -> Language | None:
+    """-> the language whose tests the command ARGV runs in ROOT: a package manager runs what the script of the package.json says, which may be pytest."""
+    return command_language(words_of(_script_text(root, argv))) or command_language(argv)
+
+
+def work_folder(root: str, argv: list[str]) -> str | None:
+    """-> the folder below ROOT that a package manager call ARGV runs its script in (`npm test -w packages/a`), "" for ROOT itself, None when ARGV names a
+    package that is not found or several."""
+    if not any(os.path.basename(w) in PACKAGE_MANAGERS for w in argv[:RUNNER_WORD_GAP]):
+        return ""
+    words = argv[: argv.index("--")] if "--" in argv else argv
+    named = [b for a, b in itertools.pairwise(words) if a in PACKAGE_OPTS]
+    named += [w.partition("=")[2] for w in words if "=" in w and w.partition("=")[0] in PACKAGE_OPTS]
+    if not named:
+        return ""
+    folder = _package_folder(root, named[0]) if len(named) == 1 else None
+    return None if folder is None else "" if folder == os.curdir else folder
+
+
+def in_package(root: str, argv: list[str], files: list[str]) -> tuple[list[str], list[str]]:
+    """-> (the FILES that the command ARGV can reach, by their path in the package it runs in (work_folder), those of other packages)."""
+    folder = work_folder(root, argv)
+    if not folder:
+        return ([], list(files)) if folder is None else (list(files), [])
+    mine = [f for f in files if f.startswith(folder + "/")]
+    return [os.path.relpath(f, folder) for f in mine], [f for f in files if f not in mine]
+
+
+def _package_folder(root: str, name: str) -> str | None:
+    """-> the folder of the npm package NAME, a path below ROOT or the name in its package.json; None when it is not found."""
+    if os.path.isdir(os.path.join(root, name)):
+        return os.path.relpath(os.path.join(root, name), root)
+    for pattern in ("*", "*/*"):
+        for found in glob.glob(f"{pattern}/package.json", root_dir=root):
+            if re.search(rf'"name"\s*:\s*"{re.escape(name)}"', text_of(root, found)):
+                return os.path.dirname(found)
+    return None
+
+
 @functools.cache
 def _glued(lang: Language) -> tuple[str, ...]:
     """-> the one-letter name options of LANG, which may hold their value in the same word (`-kexpr`)."""
@@ -93,6 +178,19 @@ def picks_by_name(word: str, lang: Language) -> tuple[bool, bool]:
     if name in lang.name_opts:
         return True, not eq
     return name in lang.name_flags or (word.startswith(_glued(lang)) and not word.startswith("--") if _glued(lang) else False), False
+
+
+def names_a_filter(argv: list[str], lang: Language) -> bool:
+    """-> True when ARGV, a runner of LANG, picks its tests by name: for cargo a plain word (`cargo test store`), as its options pick a
+    package or a target; for the others an option."""
+    if lang.unit != CARGO_UNIT:
+        return any(picks_by_name(w, lang)[0] for w in argv)
+    end = _runner_end(argv, lang)
+    if not end:
+        return False
+    valued = (*lang.value_opts, *lang.name_opts, *lang.rest_opts)
+    rest = list(itertools.takewhile(lambda w: not re.search(SHELL_SYNTAX_RE, w), argv[end:]))
+    return any(not w.startswith("-") and argv[i] not in valued for i, w in enumerate(rest, end - 1) if w)
 
 
 def without_name_picks(argv: list[str], lang: Language) -> list[str]:
@@ -148,61 +246,28 @@ def units_named(line: str) -> list[str]:
     return [f"tests/{name}.rs" for name in named]
 
 
-def _above(root: str, path: str, marker: str) -> str | None:
-    """-> the nearest folder above the file PATH that holds MARKER, relative to ROOT ("" = ROOT itself), None when none does."""
-    folder = os.path.dirname(path)
-    while True:
-        if os.path.isfile(os.path.join(root, folder, marker)):
-            return folder
-        if not folder:
-            return None
-        folder = os.path.dirname(folder)
-
-
-def _go_units(root: str, files: list[str]) -> tuple[list[list[str]], list[str]]:
-    """-> ([the package folders of FILES], the files of another module, which a run from ROOT cannot reach)."""
-    whole = os.path.isfile(os.path.join(root, "go.work"))
-    here = [f for f in files if _above(root, f, "go.mod") == "" or (whole and _above(root, f, "go.mod") is not None)]
-    units = list(dict.fromkeys("./" + os.path.dirname(f) for f in here))
-    return ([units] if units else []), [f for f in files if f not in here]
-
-
-def _cargo_target(root: str, package: str, path: str) -> list[str]:
-    """-> the options that run the tests of the file PATH of the crate in the folder PACKAGE; [] when its target is not clear."""
-    base = os.path.join(root, package)
-    parts = os.path.relpath(path, package or os.curdir).split(os.sep)
-    if parts[0] == "tests":
-        if len(parts) == len(("tests", "x.rs")):
-            return ["--test", os.path.splitext(parts[1])[0]]
-        return ["--test", parts[1]] if os.path.isfile(os.path.join(base, "tests", parts[1], "main.rs")) else []
-    lib = ["--lib"] if os.path.isfile(os.path.join(base, "src", "lib.rs")) else []
-    has_bins = os.path.isfile(os.path.join(base, "src", "main.rs")) or os.path.isdir(os.path.join(base, "src", "bin"))
-    return [*lib, *(["--bins"] if has_bins else [])] if parts[0] == "src" else []
-
-
-def _cargo_units(root: str, files: list[str]) -> tuple[list[list[str]], list[str]]:
-    """-> (per crate the options that run the targets of FILES, the files whose target is not clear)."""
-    crates: dict[str, list[str]] = {}
-    left = []
-    for f in files:
-        package = _above(root, f, "Cargo.toml")
-        target = _cargo_target(root, package, f) if package is not None else []
-        if package is None or not target:
-            left.append(f)
-            continue
-        have = crates.setdefault(package, ["--manifest-path", f"{package}/Cargo.toml"] if package else [])
-        if target[0] != "--test" or target[1] not in have:
-            have.extend(t for t in target if t == "--test" or t not in have)
-    return list(crates.values()), left
-
-
-def units_of(root: str, files: list[str], lang: Language) -> tuple[list[list[str]], list[str]]:
-    """-> (the words that name FILES in each run of a runner of LANG in ROOT, the files that no run can name)."""
+def _why_out(root: str, path: str, lang: Language, words: list[str], run) -> str:
+    """-> why the command WORDS, a runner of LANG, builds the test file PATH without some or all of its tests, "" when it does not."""
     if lang.unit == GO_UNIT:
-        return _go_units(root, files)
+        return go_ignored(root, path, words, run)
     if lang.unit == CARGO_UNIT:
-        return _cargo_units(root, files)
-    return ([list(files)], []) if lang.unit == FILE_UNIT else ([], list(files))
+        crate = crate_of(root, path) or ""
+        needed = [*re.findall(RUST_FEATURE_RE, text_of(root, path)), *target_off(root, crate, path, words)]
+        off = features_off(root, crate, list(dict.fromkeys(needed)), words)
+        return f"feature `{off[0]}` is off: what stands behind it did not run" if off else ""
+    return STALE_BUILD if lang.unit == CTEST_UNIT and BUILD_WORDS.isdisjoint(words) else ""
+
+
+def kept_out(root: str, files: list[str], argv: list[str], run=subprocess.run) -> dict[str, str]:
+    """-> {file: why} of the test FILES of ROOT that the command ARGV builds without some or all of their tests: a Go build constraint, a Rust feature, a
+    C++ program that was built before."""
+    inner = (command_language(words_of(w)) for w in argv if " " in w)
+    lang = command_language(argv) or next((found for found in inner if found), None)
+    if lang is None:
+        return {}
+    words = [part for w in argv for part in (words_of(w) if " " in w else [w])]
+    found = {path: _why_out(root, path, lang, words, run) for path in files}
+    return {path: why for path, why in found.items() if why}
 
 
 def unit_runs(argv: list[str], files: list[str], root: str) -> tuple[list[list[str]], list[str]] | None:
@@ -215,7 +280,7 @@ def unit_runs(argv: list[str], files: list[str], root: str) -> tuple[list[list[s
     if lang.folder_opt in argv:
         return [], list(files)  # it runs in another folder, so the paths of this one do not hold there
     words, rest = _split_rest(without_name_picks(argv, lang)[end:], lang)
-    units, left = units_of(root, files, lang)
+    units, left = units_of(root, files, lang, argv)
     return [[*argv[:end], *_kept_options(words, lang), *unit, *rest] for unit in units], left
 
 
@@ -231,63 +296,6 @@ def alone(cmd: str, target: tuple[str, ...]) -> str:
     end = _runner_end(argv, lang)
     words, rest = _split_rest(without_name_picks(argv, lang)[end:], lang)
     return shlex.join([*argv[:end], *_kept_options(words, lang), *target, *rest])
-
-
-def _first_match(path: str, regex: str) -> str:
-    """-> group 1 of the first match of REGEX in the file PATH, "" when there is none."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            found = re.search(regex, fh.read(), re.M)
-    except OSError:
-        return ""
-    return found[1] if found else ""
-
-
-def _go_package(root: str, path: str) -> str:
-    """-> the import path of the package that holds the Go file PATH, "" outside a module."""
-    module = _above(root, path, "go.mod")
-    if module is None:
-        return ""
-    name = _first_match(os.path.join(root, module, "go.mod"), r"^module\s+\"?([^\s\"]+)")
-    folder = os.path.relpath(os.path.dirname(path) or os.curdir, module or os.curdir)
-    return name if folder == os.curdir else f"{name}/{folder}"
-
-
-def lies_in(root: str, path: str, target: tuple[str, ...], unit: str) -> bool:
-    """-> True when the tests of the file PATH of ROOT run in TARGET, the place of a failure (lang_failures.Failure.target) of the kind UNIT."""
-    if not target:
-        return False
-    if unit == GO_UNIT:
-        return target[0] == _go_package(root, path)
-    if unit != CARGO_UNIT:
-        return target[0] in (path, os.path.basename(path)) or (os.path.isabs(target[0]) and target[0].endswith("/" + path))
-    crate = _above(root, path, "Cargo.toml")
-    if crate is None:
-        return False
-    own, words = _cargo_target(root, crate, path), [*target, ""]
-    named = words[words.index("-p") + 1] if "-p" in words else ""
-    if named and named != _first_match(os.path.join(root, crate, "Cargo.toml"), r"^name\s*=\s*\"([^\"]+)\""):
-        return False
-    return own == [w for w in target if w in own] if "--test" in own else bool({"--lib", "--bin"} & {w.removesuffix("s") for w in own} & set(target))
-
-
-def target_exists(root: str, target: tuple[str, ...], unit: str) -> bool:
-    """-> True when TARGET, the place of a failure of the kind UNIT, is in the checkout ROOT; False too when the output did not say the place."""
-    if not target:
-        return False
-    if unit == GO_UNIT:
-        module = _go_package(root, "x.go")
-        folder = target[0].removeprefix(module).lstrip("/")
-        return bool(module) and target[0].startswith(module) and os.path.isdir(os.path.join(root, folder))
-    if unit == CARGO_UNIT and "--test" in target:
-        name = target[target.index("--test") + 1]
-        return any(os.path.exists(os.path.join(root, d, "tests", t)) for d in ("", *_crates(root)) for t in (f"{name}.rs", name))
-    return unit == CARGO_UNIT or os.path.isfile(os.path.join(root, target[0]))
-
-
-def _crates(root: str) -> list[str]:
-    """-> the folders of the crates one or two levels below ROOT."""
-    return [os.path.dirname(m) for pattern in ("*", "*/*") for m in glob.glob(f"{pattern}/Cargo.toml", root_dir=root)]
 
 
 def _fill_ctest(argv: list[str], files: list[str]) -> list[str] | None:
@@ -308,23 +316,51 @@ def _fill_units(argv: list[str], unit: list[str]) -> list[str]:
     return [*head, *unit, *argv[at + 1 :]]
 
 
+def _fill_names(argv: list[str], files: list[str], lang: Language, root: str) -> tuple[list[str], list[str]]:
+    """-> what fill gives for a runner ARGV of LANG that takes no paths: test names of ctest, packages or targets."""
+    if lang.unit == CTEST_UNIT:
+        filled = _fill_ctest(argv, files)
+        return ([shlex.join(filled)], []) if filled else ([], files)
+    units, unnamed = units_of(root, files, lang, argv)
+    return [shlex.join(_fill_units(argv, unit)) for unit in units], unnamed
+
+
+def _fill_shell(argv: list[str], files: list[str], root: str, prefix: str) -> tuple[list[str], list[str]] | None:
+    """-> what fill gives for a shell call ARGV (`sh -c 'go test {files}'`): the command of the string that holds the field is filled, the rest stays as it
+    is. None when ARGV is no such call."""
+    at = next((i for i, w in enumerate(argv) if FILES_FIELD in w and " " in w), 0)
+    if not at or os.path.basename(argv[0]) not in SHELL_RUNNER_WORDS or not re.fullmatch(SHELL_COMMAND_FLAG_RE, argv[at - 1]):
+        return None
+    if re.search(r"(?:^|[;&|(]\s*)cd\s", argv[at]):
+        return [], list(files)  # the paths of ROOT do not hold in another folder
+    parts = re.split(r"(&&|\|\||;|\|)", argv[at])
+    here = next(i for i, part in enumerate(parts) if FILES_FIELD in part)
+    if command_language(words_of(parts[here])) is None:
+        return None
+    cmds, left = fill(parts[here].strip(), files, root, prefix)
+    return [
+        shlex.join([*argv[:at], "".join([*parts[:here], f" {cmd} " if len(parts) > 1 else cmd, *parts[here + 1 :]]).strip(), *argv[at + 1 :]]) for cmd in cmds
+    ], left
+
+
 def fill(template: str, files: list[str], root: str, prefix: str = "") -> tuple[list[str], list[str]]:
     """-> (the commands that run the test FILES with the command setting TEMPLATE in ROOT, the files it cannot run). A runner that takes packages or targets
     gets those in place of the files; any other command gets the paths, below the folder PREFIX when given. A runner of the table never gets a file of
     another language."""
     argv = words_of(template)
-    lang = command_language(argv)
-    mine = [f for f in files if lang is None or language_of(f) in (lang, None)]
-    left = [f for f in files if f not in mine]
+    if shell := _fill_shell(argv, files, root, prefix):
+        return shell
+    lang = runner_language(root, argv)
+    left = [f for f in files if lang and language_of(f) not in (lang, None)]
+    mine = [f for f in files if f not in left]
+    mine, far = (mine, []) if prefix else in_package(root, argv, mine)
+    left += far
     if not mine:
         return [], left
     if lang is None or lang.unit == FILE_UNIT or FILES_FIELD not in argv:
         return [template.replace(FILES_FIELD, shlex.join(os.path.join(prefix, f) for f in mine))], left
-    if lang.unit == CTEST_UNIT:
-        filled = _fill_ctest(argv, mine)
-        return ([shlex.join(filled)], left) if filled else ([], files)
-    units, unnamed = units_of(root, mine, lang)
-    return [shlex.join(_fill_units(argv, unit)) for unit in units], [*left, *unnamed]
+    cmds, unnamed = _fill_names(argv, mine, lang, root)
+    return cmds, [*left, *unnamed]
 
 
 def fill_targets(template: str, targets: list[tuple[str, ...]]) -> str:

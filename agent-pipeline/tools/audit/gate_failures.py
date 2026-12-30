@@ -6,7 +6,7 @@ import os
 import re
 
 from pipeline.configuration import FAIL_IDS_SHOWN, QRUN_CUT_MARK, QRUN_FAIL_HEAD_RE
-from pipeline.lang_failures import failures, incomplete, is_progress, read_failures
+from pipeline.lang_failures import failures, incomplete, is_progress, read_failures, stops
 
 # the upper folders of an absolute path (the last one stays): the job worktree and the base differ there
 ABSOLUTE_DIRS_RE = re.compile(r"(?<![\w.])/(?:[^\s:/]+/)+(?=[^\s:/]+/)")
@@ -17,6 +17,7 @@ POSITION_RES = tuple(
     re.compile(rx)
     for rx in (
         r"@@ [-+,\d ]+ @@",  # a diff hunk
+        r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:[.,]\d+)?)?Z?)?|\b\d\d:\d\d:\d\d(?:[.,]\d+)?\b|\b0x[0-9a-fA-F]+\b",  # a time, an address
         r"^\d+(?::\d+)?(?=\s*\|)|^\d+:\d+\b",  # a source line number before `|`, an eslint finding
         r"(?<=\S):\d+(?::\d+|(?=:))",  # path:12:3 and path:12:
         r"\(\d+,\s?\d+\)",  # tsc: a.ts(12,5)
@@ -25,6 +26,9 @@ POSITION_RES = tuple(
         r"\b\d+ (?:source )?files? (?:already formatted|left unchanged|would be left unchanged|checked|analyzed)|\(checked \d+ source files?\)",
     )
 )
+
+
+FINDING_RE = re.compile(r"(?i)error|fail|warn|coverage|\w:\d+")  # the line to show among several that nothing explains
 
 
 def full_text(text):
@@ -38,25 +42,36 @@ def full_text(text):
         return None if QRUN_CUT_MARK in text else text
 
 
-def same_failures(job_text, base_text, job_root="", base_root=""):
-    """-> True when the job run fails only what the base run fails too.
-    Both runs must name failed tests or both must name none: a job naming ids the base does not, one id more often than the base, or a base naming ids the
-    job does not, is not cleared.
-    Two runs that name no test (lint, type check, a runner the table configuration.languages does not hold) are compared by their finding lines (_findings): a
-    line the base has not, or one whose number (a complexity, a size, a count) is above the base's, is the job's own. So are two runs that name a file,
-    package or program which failed as a whole: its name says nothing about a second fault in it. JOB_ROOT and BASE_ROOT are the folders the runs checked.
-    The output is read from its full log (full_text); a cut output whose full log is unreadable is never cleared."""
+def new_finding(job_text, base_text, job_root="", base_root=""):
+    """-> what the red job run shows that the red base run does not, "" when it shows nothing new: only then is the gate red for old reasons.
+    Each part of the job's output must be known on the base: each failed test (as often as the base names it), each early end, and each line that is neither
+    a failed test, its details nor the progress of the run (_findings): a lint, type or coverage finding beside the tests. A line the base has not, or one
+    whose number is worse than the base's (a complexity, a size, a count above it, a coverage below it), is new. The other way round, a base that names
+    tests while the job names none was not the same run. JOB_ROOT and BASE_ROOT are the folders the runs checked.
+    The output is read from its full log (full_text); a cut output whose full log is unreadable shows nothing for sure."""
     job_full, base_full = full_text(job_text), full_text(base_text)
     if job_full is None or base_full is None:
-        return False
+        return "its output is cut and the full log cannot be read"
     (job, job_lines), (base, base_lines) = (_read(text, root) for text, root in ((job_full, job_root), (base_full, base_root)))
     ids, known_ids = (collections.Counter(f.id for f in found) for found in (job, base))
-    if bool(ids) != bool(known_ids) or ids - known_ids:
-        return False
-    if ids and not any(f.whole for f in job):
-        return True
-    known = _findings(base_lines)
-    return all(_covered(found, known.get(line, [])) for line, found in _findings(job_lines).items())
+    if new := ids - known_ids:
+        return f"{next(iter(new))} fails"
+    if known_ids and not ids:
+        return "it names no failed test, the base does"
+    if ended := stops(job_full) - stops(base_full):
+        return next(iter(ended))
+    known = _findings(base_lines, bool(ids))
+    return next((f"`{shown}`" for line, (shown, found) in _findings(job_lines, bool(ids)).items() if not _covered(found, known.get(line, ("", []))[1])), "")
+
+
+def unexplained(text):
+    """-> the first part of the red output TEXT that is neither a failed test, its details nor the progress of the run, "" when there is none: only then do
+    the failed tests alone explain the red."""
+    whole = full_text(text)
+    if whole is None:
+        return "its output is cut"
+    left = [line.strip() for line in _read(whole, "")[1] if line.strip() and not is_progress(line)]
+    return next((line for line in left if FINDING_RE.search(line)), left[0] if left else "")
 
 
 def _read(text, root):
@@ -67,16 +82,18 @@ def _read(text, root):
     return read_failures(bare)
 
 
-def _findings(lines):
-    """-> {line with its numbers blanked: the numbers of each such line} of the LINES of a run, comparable between two checkouts: the upper folders of
+def _findings(lines, named=False):
+    """-> {line with its numbers blanked: (the line as it stands, the numbers of each such line)} of the LINES of a run,
+    comparable between two checkouts: the upper folders of
     an absolute path are removed, positions and durations (POSITION_RES) blanked. A rule code such as F401 is no number. Lines that only tell the progress
-    of the run are left out, unless there are no others."""
-    found = collections.defaultdict(list)
-    for raw in [line for line in lines if not is_progress(line)] or lines:
+    of the run are left out, unless there are no others and the run names no failed test (NAMED). Of a coverage, less is worse: its numbers are negated."""
+    found: dict[str, tuple[str, list[list[float]]]] = {}
+    for raw in [line for line in lines if not is_progress(line)] or ([] if named else lines):
         placed = PATH_LINE_RE.sub(r"\1@", ABSOLUTE_DIRS_RE.sub("", raw).strip())
         line = functools.reduce(lambda out, rx: rx.sub("@", out), POSITION_RES, placed)
         if line:
-            found[NUMBER_RE.sub("0", line)].append([float(n) for n in NUMBER_RE.findall(line)])
+            sign = -1 if "coverage" in line.lower() else 1
+            found.setdefault(NUMBER_RE.sub("0", line), (raw.strip(), []))[1].append([sign * float(n) for n in NUMBER_RE.findall(line)])
     return found
 
 

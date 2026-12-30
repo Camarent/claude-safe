@@ -13,7 +13,7 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
-from pipeline import gitx, worktree_base
+from pipeline import gitx, removed_defaults, worktree_base
 from pipeline.configuration import (
     CLAUDE_FILE,
     CONVENTIONS_HEADING,
@@ -239,6 +239,7 @@ def report(repo: str) -> list[str]:
         + gates_missing(repo)
         + ci_drift_findings(repo)
         + docs_links_missing(repo)
+        + removed_defaults.lines(repo)
         + release_problems(repo)
     )
 

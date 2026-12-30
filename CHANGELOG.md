@@ -28,6 +28,8 @@ All notable changes to this project are listed here. The format follows
 - settings: `docs_links_cmd`, `dev_gate_full_cmds` and `preflight_solo_rerun` are empty by default, and `affected_source_root` is `.`; a project that relied on the old values names them in its `pipeline.json`
 - `dev_fix_cmd`: `{files:go}` or `{files:ts,tsx}` gives a tool its own files only
 - a name filter that matches no test is no pass: `cs-qrun` exits 3 and a task's test run is red (Go, Rust, `node --test`, ctest, jest, vitest, googletest)
+- a project with `scripts/dev.sh` that does not set a setting whose default was removed gets one line per setting at each driver start and in `prepare-repo`
+- the related-tests check runs the tests that use the changed JavaScript, TypeScript, Go, Rust or C++ code
 - the related-tests check sets its base worktree up with `seed_build` and `worktree_setup`
 - entries: the probe, the examiner and their briefs work for a project in any language: they use the commands of its settings and files, and a throwaway check in its own language in the scratch folder. A scenario that cannot run is `not checked`: shown to the lead, in the pull request and in the end message, never passed as met and no block (`examiner_unchecked_blocks` asks the lead), and an entry of which nothing could run stays in the backlog, blocked (`examiner_unexamined_stays`)
 - plan checks: `done-design:` reads test names and values of any language
@@ -40,6 +42,9 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 
 - gates: one table of languages and test runners says what a test file is, how one is run and what a run names as failed, in place of separate Python patterns. A second failure in a red Go package or Jest file no longer passes as known, and a job with a new green test beside a known red one is no longer blocked (Go, Rust, C++, JavaScript, TypeScript)
+- gates: a red gate is cleared only when all of its output is known on the base or explained by a flaky test; a new lint, type or coverage finding beside a known or flaky failed test, a new panic, and a test of the same name in another suite keep it red, and the report says what is new
+- changed tests: a Cargo target is read from `Cargo.toml`; a test that a build tag, a feature, a workspace or its ctest name keeps out of the run is named as not checked, neither red nor reported as run
+- `dev_fix_cmd`: a `&&` chain inside quotes stays whole
 - changed tests, related tests, the flaky rerun, the red-base checks and the mutation rule work for Go, Rust, C++, JavaScript and TypeScript; what cannot be checked gives a visible `NOT CHECKED` line
 - plan checks: test names of any style, a skipped phase's Go package or Cargo target, a Playwright line without its build, and missing files with any source extension are read
 - pr-ready: an alert that the base has already is known for go.mod, go.sum, Cargo.lock, pnpm-lock.yaml and yarn.lock

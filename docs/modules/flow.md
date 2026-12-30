@@ -30,7 +30,9 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 
 ## 3. Checks
 - A test that fails in the full run and passes when rerun alone is flaky (`FLAKY_LINE`). That holds for each runner whose output says where the failure lies: a file, a Go package, a Cargo target. A failure without a place, a run that ended early, a cut report and a rerun that held no test are never flaky.
-- What a run says is read through one table of languages and runners (`agent-pipeline/tools/pipeline/configuration/languages.py`). A gate that is red on the base too is cleared by failed test, not by file or package. When a run names only a whole file, package or program, or ended early, the output is compared line by line and a `NOT CHECKED` line says what may be hidden.
+- What a run says is read through one table of languages and runners (`agent-pipeline/tools/pipeline/configuration/languages.py`). A gate that is red on the base too is cleared only when every part of its output is known there: each failed test (with its suite and parameters), each early end of the run, and each other line that is not progress or the trace of a named failure. A new lint, type or coverage finding beside a known failed test keeps the gate red, and the report names it. A `NOT CHECKED` line says what a cleared run may hide.
+- A failed test that passes alone clears a gate only when the output holds nothing else. Otherwise the whole gate must be green once more.
+- A command that the pipeline built to run a changed test and that ran no test is no red of the task: the file is named as `NOT CHECKED`. So is a Go file behind a build constraint, Rust code behind a feature that is off, and a C++ program that the command does not build.
 - A changed test file that no rule or runner covers is named in the step's report (`NOT CHECKED`, or left to the phase gate). It never counts as run.
 - A run whose name filter matched no test is no pass: `cs-qrun` exits 3 and the test run is red.
 - A script step whose own program breaks (its output ends in a Python traceback, or the file cannot be opened) is `BLOCKED` with the reason `SCRIPT_CRASH_REASON`: a pipeline fault. The driver asks the lead and starts no dev run. A script step that only gave no verdict runs again once, and the dev's result stays.
@@ -40,7 +42,7 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 
 ## 4. Review
 - The reviewer reads the diff against the task's Done lines. Its verdict is `PASS`, `FAIL` or `ESCALATE`.
-- The related-tests check (`review_checks.py`) ignores a failed test that is red on the job base too; a new failure in a file that was red already counts. A base run that cannot load a test, or that fails and names no test, proves nothing: the check reports that the tests could not run.
+- The related-tests check (`review_checks.py`) ignores a failed test that is red on the job base too; a new failure in a file that was red already counts. For JavaScript, TypeScript, Go, Rust and C++ it also runs the tests that use the changed code (`agent-pipeline/tools/pipeline/lang_users.py`, by imports, at most `AFFECTED_RUN_MAX` files); changed code without such a test is named. A base run that cannot load a test, or that fails and names no test, proves nothing: the check reports that the tests could not run.
 - An audit report that says `FIXES` and lists only nits is taken as `CLEAN` (`audit_intake.nits_only`), because the fix plan skips nits. A re-audit opens no new round for a nit.
 - An audit answers each open nit with `fix` or a reason. A `fix` answer reaches the next fix plan, also when the audit ran again or escalated; the nit counts as planned only when the first fix plan reports `DONE`; when no fix plan follows, it goes to the backlog. Nits written after the last audit are filed into the backlog at the finish.
 

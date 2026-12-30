@@ -6,6 +6,7 @@ import os
 import subprocess
 from typing import Any, NamedTuple
 
+from audit import gate_failures
 from audit.gate_tail import gate_tail, is_warning
 
 from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings
@@ -216,7 +217,7 @@ def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
     """True when a red gate's output names failing test files (or packages, or targets) that are green when rerun alone (`final_files_cmd`): a flake,
     logged in REPO (GATE_KIND_FLAKE). No file named, no command, or still red -> False: the gate stays red."""
     rerun = alone_cmd(cfg, out.replace(repo.rstrip("/") + "/", ""))
-    if not rerun:
+    if not rerun or gate_failures.unexplained(out):  # what else the gate found would pass unseen: the caller runs the whole gate again
         return False
     done = run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S, **kw)
     if done.returncode or ran_no_test(done.stdout or ""):
