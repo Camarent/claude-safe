@@ -67,7 +67,8 @@ BACKLOG_LOOP_RESUME_KEY = "resume_max"  # the setting of the most resumes of one
 BACKLOG_LOOP_CAP_KEY = "batch_cap"  # the setting of the most queue entries one batch may take
 BACKLOG_LOOP_WATCH_KEY = "watch"  # the setting of the project folders the stuck reminder reads; absent means the loop's own project
 BACKLOG_LOOP_STUCK_HOURS_KEY = "stuck_hours"  # the setting of the hours a run may stay blocked at one point before the reminder sends
-BACKLOG_LOOP_STUCK_HOURS = 8  # the stuck_hours value when the backlog_loop setting does not set it
+BACKLOG_LOOP_STUCK_HOURS = 2  # the stuck_hours value when the backlog_loop setting does not set it
+BACKLOG_WATCH_FRESH_HOURS = 2  # a loop whose last reminder wake is older watches nothing: two wakes of its hourly timer
 BACKLOG_STUCK_STATE_FILE = "stuck-reminder.json"  # the loop state file that keeps the stuck reminder's clock per watched stage
 BACKLOG_STUCK_NAME = "backlog loop"  # the name in the title line of a stuck reminder
 BACKLOG_STUCK_REASON = (
@@ -87,8 +88,8 @@ BACKLOG_LOOP_DEFAULT = {  # the backlog_loop setting when pipeline.json does not
 }
 BACKLOG_MANUAL_BLOCK = "manual check for the lead"  # the block file text a feature phase writes when it waits for a person
 BACKLOG_REASON_MANUAL = "a person must check: {check}"  # the block reason of a phase that waits for a person; {check} is the check the person makes
-BACKLOG_REASON_NEEDS_LEAD = (  # the block reason of a driver block whose open ask the fixer reports as needs-lead
-    "the lead must decide {ask}: its fix report {report} says needs-lead"  # {ask} is the ask, {report} its fix report
+BACKLOG_REASON_NEEDS_LEAD = (  # the block reason of a driver block whose open ask the fixer gives back (FIX_LEFT_OPEN)
+    "the lead must decide {ask}: its fix report {report} says {status}"  # {ask} is the ask, {report} its fix report, {status} its status word
 )
 BACKLOG_BATCH_TIME_FORMAT = "%Y%m%d-%H%M%S"  # the strftime format of the time part of a batch folder name, after BACKLOG_BATCH_PREFIX
 BACKLOG_BATCH_FEEDBACK_DIR = "feedback"  # the folder under a batch folder that holds the open entries file
@@ -158,7 +159,7 @@ BACKLOG_GIVE_UP_STEPS = (  # the start of a give-up note and the step it names, 
     ("plan run exit", "plan"),
     ("driver exit", "driver"),
     ("a person must check", "driver"),  # the note of a driver block that waits for a person (BACKLOG_REASON_MANUAL)
-    ("the lead must decide", "driver"),  # the note of a driver block whose fixer reports needs-lead (BACKLOG_REASON_NEEDS_LEAD)
+    ("the lead must decide", "driver"),  # the note of a driver block whose fixer gives an ask back (BACKLOG_REASON_NEEDS_LEAD)
 )
 BACKLOG_STEP_UNKNOWN = "unknown"  # the step of a give-up whose note names neither the plan run nor the driver
 BACKLOG_ROOT_CAUSE_UNKNOWN = "unknown"  # the root cause of a give-up whose batch folder has no BLOCKED.md text

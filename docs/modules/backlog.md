@@ -135,8 +135,9 @@ No step before the resume or the start call runs a model. Entries added during a
 - Each stop sends at most one reminder until it moves or progresses again. The sent flag and the clock live in the loop's state file `stuck-reminder.json`.
 - Settings under the `backlog_loop` key:
   - `watch`: the project folders the reminder reads. Absent, it reads the loop's own project.
-  - `stuck_hours`: the hours a stop may stay blocked before the reminder sends (default 8).
-- The reminder message names the reason (`stuck <hours> h at <where>: no progress and no live driver`) and the stage. A folder that raises is logged, and the other folders still run.
+  - `stuck_hours`: the hours a stop may stay blocked before the reminder sends (default 2). The timer wakes hourly and the clock starts at the first wake that sees the stop, so the message can come up to two hours after the limit.
+- A run the owner started that blocks on tooling or environment sends no message of its own when this reminder will follow. A question for the owner is sent at once ([fixer](fixer.md), Who hears of a block).
+- The reminder message names the reason (`stuck <hours> h at <where>: no progress and no live driver`), the stage, and the open question for the owner or that no decision is needed yet. A folder that raises is logged, and the other folders still run.
 
 ## C9 Timer
 - A oneshot service `cs-backlog-loop.service` and an hourly persistent timer `cs-backlog-loop.timer` live in the systemd user units folder.

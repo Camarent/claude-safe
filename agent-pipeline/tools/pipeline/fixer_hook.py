@@ -13,8 +13,6 @@ from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
-from pipeline.backlog_message import plain
-from pipeline.backlog_send import Sender
 from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
     AGENT_RETRY_KEY,
@@ -31,10 +29,9 @@ from pipeline.configuration import (
     EXIT_CODES,
     EXIT_NO_RESTART,
     FEATURE_OPT,
-    FIX_DECISION_NOTICE,
     FIX_FIXED,
     FIX_GATE_KEY_STEP_PREFIX,
-    FIX_NEEDS_LEAD,
+    FIX_LEFT_OPEN,
     FIX_PARTIAL,
     FIX_RUN_FAILED,
     FIXER,
@@ -91,13 +88,20 @@ RetryStep = Callable[
 ]  # (folder, ask id, note) -> (True, "") when the retry event was written, else (False, orch's reason) (fixer_retry.retry_step_in)
 
 
+class OpenReport(NamedTuple):
+    """A fix report that gives its ask back to a person."""
+
+    ask: str
+    path: str
+    status: str  # one of FIX_LEFT_OPEN
+
+
 class FixerSettings(NamedTuple):
     enabled: bool  # false: the driver exits blocked as before and no fixer runs
     max_runs: int  # fixer runs per ask id before the lead is asked
     retry_step: RetryStep | None = None  # writes the retry of a fixed ask when its session did not; None: no retry is written
     max_restarts: int = 0  # relaunches of a crashed driver per block folder since the newest lead retry; 0: a crash stops the run blocked
-    notify: Sender | None = None  # sends the decision lines of each fixer run; None: they go to stderr
-    max_extra_attempts: int = 0  # fixer sessions with another approach after a failed or needs-lead run, per block folder since the newest lead retry; 0: none
+    max_extra_attempts: int = 0  # fixer sessions with another approach after a failed run, per block folder since the newest lead retry; 0: none
 
 
 def blocked_dir(stage: str) -> str:
@@ -163,8 +167,8 @@ def no_fixer_reasons(
     """Why no fixer session may start on each ask that gets none: ask id -> reason. An ask not in the result may run.
 
     RUNS: the stored fixer_run rows of the block folder, oldest first. An ask that used max_runs runs gets no session.
-    An ask whose last run ended needs-lead or failed on the same block text (DIGEST) gets no session, and so does an ask
-    whose fix report still says needs-lead on that text (REPORT_STATUS: ask id -> the status word of its report now).
+    An ask whose last run ended needs-lead, needs-owner or failed on the same block text (DIGEST) gets no session, and so does an ask
+    whose fix report still gives it back (FIX_LEFT_OPEN) on that text (REPORT_STATUS: ask id -> the status word of its report now).
     A changed block text gets a session.
     RETRIED_AT: ask id -> the time of its newest lead retry (see retry_times). Runs that ended before that time do not count
     for the ask: a retry starts the ask over.
@@ -176,10 +180,10 @@ def no_fixer_reasons(
         if len(own) >= max_runs:
             reasons[ask] = FIXER_REASON_MAX_RUNS.format(ask=ask, max_runs=max_runs)
         elif own and own[-1].get("block_digest") == digest:
-            if own[-1].get("status") in (FIX_NEEDS_LEAD, FIX_RUN_FAILED):
+            if own[-1].get("status") in (*FIX_LEFT_OPEN, FIX_RUN_FAILED):
                 reasons[ask] = FIXER_REASON_LAST_RUN.format(ask=ask, status=own[-1]["status"])
-            elif report_status.get(ask) == FIX_NEEDS_LEAD:
-                reasons[ask] = FIXER_REASON_REPORT.format(ask=ask, status=FIX_NEEDS_LEAD)
+            elif (status := report_status.get(ask)) in FIX_LEFT_OPEN:
+                reasons[ask] = FIXER_REASON_REPORT.format(ask=ask, status=status)
     return reasons
 
 
@@ -233,11 +237,10 @@ def supervise(
     False) a crash is returned at once, as before. STOPPED() True (a signal the parent forwarded to the driver) never restarts it.
     An ask that no_fixer_reasons gives a reason gets no session (one stderr line names the reasons); the other asks run.
     The loop stops and returns the blocked code when the driver exits with another code or the stage has no open asks,
-    when every ask has a reason, or when a run ends needs-lead or failed after its extra attempts.
+    when every ask has a reason, or when a run ends needs-lead, needs-owner or failed after its extra attempts.
     A run that ends failed gets extra sessions with another approach while the block has extra attempts left
-    (settings.max_extra_attempts); a needs-lead run gets none.
+    (settings.max_extra_attempts); a run that gives an ask back (FIX_LEFT_OPEN) gets none.
     A run that raises or is interrupted is recorded as failed, then the exception goes on.
-    settings.notify sends the decision lines of each fixer run (_send_decisions); None writes them to stderr.
     """
     while True:
         code = run_driver()
@@ -267,7 +270,7 @@ def supervise(
             hooks.notify()
             return code
         status = _run_fixer_attempts(folder, runnable, digest, run_fixer, record, work_dir, settings)
-        if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
+        if status in (FIX_RUN_FAILED, *FIX_LEFT_OPEN):
             hooks.notify()
             return code
 
@@ -321,7 +324,7 @@ def _write_missing_retries(folder: str, asks: Sequence[str], since: float, retry
 def _run_fixer_attempts(folder: str, runnable: list[str], digest: str, run_fixer: RunFixer, record: Record, work_dir: str, settings: FixerSettings) -> str:
     """One fixer session on RUNNABLE, then extra sessions while the last run ends failed and extra attempts are left; -> the status of the last run.
 
-    A run that ends needs-lead gets no extra session: the decision goes to the lead. Each extra session gets FIXER_EXTRA_BRIEF: it names the fix reports of the earlier run and orders another approach.
+    A run that gives an ask back (FIX_LEFT_OPEN) gets no extra session. Each extra session gets FIXER_EXTRA_BRIEF: it names the fix reports of the earlier run and orders another approach.
     A last failed run still failed at the limit says so on one stderr line (FIXER_EXTRA_LIMIT_LINE): the run's notification, the blocked exit goes back to the lead.
     """
     status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings)
@@ -368,7 +371,6 @@ def _run_fixer_once(
         record(folder, runnable, start, end, status, usage, digest, bool(brief))
 
     status, _usage = fixer_metrics.recorded_session(run, record_row, status_of)
-    _send_decisions(settings.notify, folder, work_dir, runnable, reports)
     return status
 
 
@@ -379,25 +381,6 @@ def read_decision(path: str) -> str | None:
             return report_decision(fh.read())
     except OSError:
         return None
-
-
-def _send_decisions(notify: Sender | None, folder: str, work_dir: str, asks: list[str], reports: list[str]) -> None:
-    """Send one message per decision line of the fix reports of a run, naming project, stage and ask.
-
-    NOTIFY gives the sender; None, a send that gives False and a send that raises (OSError, ValueError) write the text to stderr.
-    A send error never changes the run.
-    """
-    for ask, path in zip(asks, reports, strict=True):
-        decision = read_decision(path)
-        if decision is None:
-            continue
-        text = FIX_DECISION_NOTICE.format(project=os.path.basename(work_dir), stage=os.path.basename(folder), ask=ask, decision=plain(decision))
-        try:
-            sent = notify is not None and notify(text)
-        except (OSError, ValueError):
-            sent = False
-        if not sent:
-            sys.stderr.write(text + "\n")
 
 
 def read_open_asks(stage: str) -> list[str]:
@@ -415,6 +398,22 @@ def read_open_asks(stage: str) -> list[str]:
     known = known_steps(stage)
     steps = list(dict.fromkeys(step for step, _cause, _line, _count in open_asks(msg, known) if step in known))
     return steps or [FIXER_FALLBACK_ASK]
+
+
+def left_open(folder: str) -> list[OpenReport]:
+    """The open asks of the block folder FOLDER whose fix report gives them back (FIX_LEFT_OPEN), in order.
+
+    An ask the lead retried (retry_times) starts over: its report counts only when it is newer than the retry.
+    A missing, unreadable or invalid report gives nothing back.
+    """
+    retried = retry_times(folder)
+    found = []
+    for ask in read_open_asks(folder):
+        path = report_path(folder, ask)
+        status = _report_status(path)
+        if status is not None and status in FIX_LEFT_OPEN and (ask not in retried or os.path.getmtime(path) > retried[ask]):
+            found.append(OpenReport(ask, path, status))
+    return found
 
 
 def _artifact_folder(cwd: str, stage: str) -> str:

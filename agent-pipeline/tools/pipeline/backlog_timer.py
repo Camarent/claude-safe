@@ -2,8 +2,10 @@
 
 The units hold no token, chat id or permission flag: the loop reads its secrets from the secrets file at each wake."""
 
+import shlex
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path, PurePosixPath
 
 from pipeline.configuration.backlog_loop import (
@@ -27,6 +29,8 @@ from pipeline.configuration.backlog_loop import (
     BACKLOG_UNIT_SERVICE,
     BACKLOG_UNIT_TIMER,
 )
+
+SERVICE_COMMAND = "ExecStart="  # starts the command line of a service unit
 
 
 class TimerError(Exception):
@@ -84,7 +88,17 @@ def render_service(script: Path, projects: Sequence[Path], path_env: str) -> str
         argv += [BACKLOG_PROJECT_OPT, str(project)]
     exec_start = " ".join(unit_word(word) for word in argv)
     path_assignment = unit_word(f"{BACKLOG_PATH_VAR}={path_env}")
-    return f"[Unit]\nDescription=one wake of the backlog.md loop\n\n[Service]\nType={BACKLOG_SERVICE_TYPE}\nEnvironment={path_assignment}\nExecStart={exec_start}\n"
+    return f"[Unit]\nDescription=one wake of the backlog.md loop\n\n[Service]\nType={BACKLOG_SERVICE_TYPE}\nEnvironment={path_assignment}\n{SERVICE_COMMAND}{exec_start}\n"
+
+
+def service_projects(units_dir: Path) -> list[Path]:
+    """-> the projects the installed timer wakes, read back from the service unit render_service wrote; [] when the timer is not installed."""
+    service = units_dir / BACKLOG_UNIT_SERVICE
+    if not service.is_file() or not (units_dir / BACKLOG_UNIT_TIMER).is_file():
+        return []
+    commands = [line.removeprefix(SERVICE_COMMAND) for line in service.read_text(encoding="utf-8").splitlines() if line.startswith(SERVICE_COMMAND)]
+    words = [word.replace("%%", "%").replace("$$", "$") for command in commands for word in shlex.split(command)]
+    return [Path(value) for option, value in pairwise(words) if option == BACKLOG_PROJECT_OPT]
 
 
 def render_timer() -> str:

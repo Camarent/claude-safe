@@ -407,7 +407,7 @@
   "facade.BACKLOG_LOOP_SENDER_KEY": "sender",
   "facade.BACKLOG_LOOP_STATE_DIR": "backlog-loop-state",
   "facade.BACKLOG_LOOP_STATE_VERSION": 1,
-  "facade.BACKLOG_LOOP_STUCK_HOURS": 8,
+  "facade.BACKLOG_LOOP_STUCK_HOURS": 2,
   "facade.BACKLOG_LOOP_STUCK_HOURS_KEY": "stuck_hours",
   "facade.BACKLOG_LOOP_WATCH_KEY": "watch",
   "facade.BACKLOG_MANUAL_BLOCK": "manual check for the lead",
@@ -418,7 +418,6 @@
   "facade.BACKLOG_NIT_KIND": "nit",
   "facade.BACKLOG_NOTES_PATH": ".notes/backlog.md",
   "facade.BACKLOG_NO_BLOCKS": "none",
-  "facade.BACKLOG_OPEN_DECISION": "fix the failed sync; the loop retries it on each wake",
   "facade.BACKLOG_OPEN_NOTE": "open batch: notice sent",
   "facade.BACKLOG_OPEN_REASON_LABEL": "Reason: ",
   "facade.BACKLOG_OPEN_RESULT": "open",
@@ -667,10 +666,8 @@
   "facade.BLOCKED": "BLOCKED",
   "facade.BLOCKED_FILE": "BLOCKED.md",
   "facade.BLOCKED_NOTICE_BLOCK_LABEL": "Block: ",
-  "facade.BLOCKED_NOTICE_CAUSE_LABEL": "Needs lead: ",
   "facade.BLOCKED_NOTICE_DECISION_LABEL": "Decision needed: ",
   "facade.BLOCKED_NOTICE_KEY": "blocked",
-  "facade.BLOCKED_NOTICE_NO_ASK": "none",
   "facade.BLOCKED_NOTICE_TITLE": "Pipeline blocked",
   "facade.BLOCKED_PHASE_HEADER": "# Blocked in phase {phase}: see {phase}/BLOCKED.md",
   "facade.BUSY_LOOP_NOOP": {
@@ -1338,7 +1335,8 @@
   "facade.FIX_STATUSES": [
    "fixed",
    "partial",
-   "needs-lead"
+   "needs-lead",
+    "needs-owner"
   ],
   "facade.FIX_TOPLEVEL_CMD": [
    "git",

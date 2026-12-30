@@ -6,7 +6,7 @@ import unittest
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
 
 CAUSES = ("plan", "code", "pipeline", "environment", "flaky", "reviewer", "other")
-STATUSES = ("fixed", "partial", "needs-lead")
+STATUSES = ("fixed", "partial", "needs-lead", "needs-owner")
 HEADER_FIELDS = ("ask id:", "step:", "cause:", "status:", "proof command:")
 FRAME_STEPS = ("a. Read the block", "b. Classify", "c. Act", "d. Run the proof", "e. Write the fix report")
 ACTION_PHRASES = (

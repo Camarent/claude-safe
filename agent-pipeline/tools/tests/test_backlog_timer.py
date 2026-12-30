@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 import cs_backlog_loop
-from pipeline.backlog_timer import TimerError, TimerPorts, install, linger_notice, render_service, uninstall, unit_path, unit_word
+from pipeline.backlog_timer import TimerError, TimerPorts, install, linger_notice, render_service, service_projects, uninstall, unit_path, unit_word
 from pipeline.configuration.backlog_loop import (
     BACKLOG_LINGER_OFF_NOTICE,
     BACKLOG_LINGER_UNKNOWN_NOTICE,
@@ -118,6 +118,15 @@ class BacklogTimerTest(unittest.TestCase):
         self.assertNotIn(f'"{project}"', service)
         self.assertIn('"--project" "' + str(project).replace("%", "%%") + '"', service)
         self.assertIn(f'Environment="PATH={str(spaced)}:{str(percent).replace("%", "%%")}"', service)
+
+    def test_service_projects_reads_back_the_projects_install_wrote(self):
+        projects = [_checkout(self.tmp_dir, name) for name in ("plain", 'a b%c$d"e\\f')]
+        ports, _ = _ports(self.tmp_dir)
+        self.assertEqual(service_projects(ports.units_dir), [])
+        install(ports, SCRIPT, projects, CALLER_PATH, NO_TEMP_ROOTS)
+        self.assertEqual(service_projects(ports.units_dir), projects)
+        uninstall(ports)
+        self.assertEqual(service_projects(ports.units_dir), [])
 
     def test_unit_word_escapes_quotes_backslashes_percent_and_dollar(self):
         self.assertEqual(unit_word('a "b" \\c %d $e'), '"a \\"b\\" \\\\c %%d $$e"')

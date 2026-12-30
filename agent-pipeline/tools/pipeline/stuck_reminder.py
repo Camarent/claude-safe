@@ -19,7 +19,7 @@ from .backlog_merged import never_merged
 from .backlog_message import BLOCKED, header, message, plain
 from .backlog_send import deliver
 from .backlog_state import LoopState
-from .blocked_notice import stored_blocked_digest
+from .blocked_notice import notice_digest, owner_question, stored_blocked_digest
 from .configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, ORCH_LOG, PHASES_DIR, WORK_DIR
 from .configuration.backlog_loop import (
     BACKLOG_PHASE_GIVING_UP,
@@ -32,6 +32,7 @@ from .configuration.backlog_loop import (
     BACKLOG_STUCK_STEP_KEYS,
     RUN_NOTICE_FILE,
 )
+from .configuration.blocked_notice import BLOCKED_NOTICE_DECISION_LABEL, BLOCKED_NOTICE_TOOLING
 from .entry import PHASES_SEP
 from .run import Run
 from .util import write_text
@@ -97,20 +98,27 @@ def _remind_folder(folder: Path, loop: LoopState, old: dict[str, dict], ports: S
         if record is None or record["point"] != [stop.stage, stop.step] or record["lines"] != stop.lines:  # moved or progressed: the clock restarts
             record = {"point": [stop.stage, stop.step], "lines": stop.lines, "since": now.isoformat(), "sent": False}
         if not record["sent"] and now - datetime.fromisoformat(record["since"]) >= timedelta(hours=hours):
-            if not _blocked_notified(folder, stop.stage) and not _is_merged(ports, folder, stop.stage):  # asked once per stop, only when a reminder is due
-                deliver(_message(folder.name, stop, hours), ports.send, loop)
+            if not _blocked_notified(folder, stop.stage) and not is_merged(
+                ports.merged, folder, stop.stage
+            ):  # asked once per stop, only when a reminder is due
+                deliver(_message(folder, stop, hours), ports.send, loop)
             record = {**record, "sent": True}
         kept[key] = record
     return kept
 
 
-def _is_merged(ports: StuckPorts, folder: Path, stage: str) -> bool:
-    """-> the merge check of STAGE; a check that raises is logged and counts as not merged, so the reminder still goes out."""
+def is_merged(merged: Callable[[Path, str], bool], folder: Path, stage: str) -> bool:
+    """-> the merge check MERGED of STAGE; a check that raises is logged and counts as not merged, so the reminder still goes out."""
     try:
-        return ports.merged(folder, stage)
+        return merged(folder, stage)
     except Exception:
         logger.exception("merge check of %s in %s failed", stage, folder)
         return False
+
+
+def is_stop(folder: Path, stage: str) -> bool:
+    """-> True when the reminder counts STAGE of FOLDER as blocked now, so its clock runs."""
+    return any(stop.stage == stage for stop in _stops(folder))
 
 
 def _stops(folder: Path) -> list[_Stop]:
@@ -185,14 +193,16 @@ def _last_step(lines: Sequence[str]) -> str:
     return BACKLOG_STUCK_NO_STEP
 
 
-def _message(project: str, stop: _Stop, hours: float) -> str:
-    """-> the reminder text in the loop's message layout: the title line, the reason, and the stage."""
+def _message(folder: Path, stop: _Stop, hours: float) -> str:
+    """-> the reminder text in the loop's message layout: the title line, the reason, the stage, and the owner's question or that none is open."""
+    question = owner_question(str(folder / WORK_DIR / stop.stage))
     where = plain(" ".join(part for part in (stop.stage, stop.step) if part))
     return message(
         [
-            header(project, BACKLOG_STUCK_NAME, BLOCKED),
+            header(folder.name, BACKLOG_STUCK_NAME, BLOCKED),
             f"{BACKLOG_STUCK_REASON_LABEL}{BACKLOG_STUCK_REASON.format(hours=f'{hours:g}', where=where)}",
             f"{BACKLOG_STUCK_STAGE_LABEL}{plain(stop.stage)}",
+            f"{BLOCKED_NOTICE_DECISION_LABEL}{question}" if question else BLOCKED_NOTICE_TOOLING,
         ]
     )
 
@@ -206,7 +216,7 @@ def _blocked_notified(folder: Path, stage: str) -> bool:
     feature, _, _ = stage.partition(PHASES_SEP)  # no separator: the whole stage is the feature
     feature_dir = str(folder / WORK_DIR / feature)
     state_path = folder / WORK_DIR / feature / RUN_NOTICE_FILE
-    return stored_blocked_digest(str(state_path)) == fixer_hook.block_digest(fixer_hook.blocked_dir(feature_dir))
+    return stored_blocked_digest(str(state_path)) == notice_digest(fixer_hook.blocked_dir(feature_dir))
 
 
 def _key(folder: Path, stage: str) -> str:
