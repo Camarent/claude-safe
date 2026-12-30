@@ -21,6 +21,8 @@ from .configuration import (
     SCRIPT_OUTPUT_MAX,
     STEP_COMMAND_LIMITS,
     TOOLS_DIR,
+    UX_BUILD_TIMEOUT_S,
+    UX_RUN_SCRIPT,
     VERDICT_PREFIX,
     setting_key,
 )
@@ -37,12 +39,21 @@ def script_timeout() -> float:
 
 def _step_ceiling(cmd, workspace=None) -> tuple[float, str]:
     """-> (seconds one command of the script step CMD may run, the tool_settings key that sets them): the script limit, or the step's own command limit
-    (STEP_COMMAND_LIMITS) when that is longer. Env ORCH_SCRIPT_TIMEOUT wins; the key is then ""."""
+    (STEP_COMMAND_LIMITS, for ux_run with its build and start) when that is longer. Env ORCH_SCRIPT_TIMEOUT wins; the key is then ""."""
     if ENV_SCRIPT_TIMEOUT in os.environ:
         return util.script_timeout(workspace=workspace), ""
-    names = ["SCRIPT_TIMEOUT_S", *(STEP_COMMAND_LIMITS[w] for w in map(os.path.basename, cmd.split()) if w in STEP_COMMAND_LIMITS)]
-    seconds, name = max(((float(util.tool_setting(n, workspace)), n) for n in names), key=lambda row: row[0])
+    limits = [(float(util.tool_setting("SCRIPT_TIMEOUT_S", workspace)), "SCRIPT_TIMEOUT_S")]
+    for script in map(os.path.basename, cmd.split()):
+        if name := STEP_COMMAND_LIMITS.get(script):
+            room = _ux_start_s(workspace) if script == UX_RUN_SCRIPT else 0
+            limits.append((float(util.tool_setting(name, workspace)) + room, name))
+    seconds, name = max(limits, key=lambda row: row[0])
     return seconds, setting_key(name)
+
+
+def _ux_start_s(workspace) -> float:
+    """-> the seconds ux_run may use before its screenshots: the build, then one probe and one second of sleep per poll of the served url."""
+    return UX_BUILD_TIMEOUT_S + util.tool_setting("UX_WAIT_UP_S", workspace) * (util.tool_setting("UX_PROBE_TIMEOUT_S", workspace) + 1)
 
 
 def script_step_limit(cfg, cmd="", workspace=None) -> float:
@@ -128,11 +139,12 @@ def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
                 error=True,
                 result=f"{VERDICT_PREFIX}{BLOCKED}\nwave: {slow_suite.REASON}: {limit:.0f}s limit: {cmd[:80]}",
             )
+        source = _step_ceiling(cmd, cwd)[1] or ENV_SCRIPT_TIMEOUT
         return dict(
             claude.usage({}),
             seconds=round(seconds),
             error=True,
-            result=f"{VERDICT_PREFIX}FAIL\nwave: script timed out after {limit:.0f}s: {cmd[:80]}",
+            result=f"{VERDICT_PREFIX}FAIL\nwave: script timed out after {limit:.0f}s: {cmd[:80]} (limit from {source})",
         )
     except (OSError, ValueError, OverflowError) as e:  # unparsable command, missing cwd or binary, a non-finite limit: an error result, the driver goes on
         return dict(claude.usage({}), seconds=round(time.time() - t0), error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: script could not run: {e}")

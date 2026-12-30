@@ -45,10 +45,10 @@ def has_png(out, since):
     return any(f.endswith(PNG_SUFFIX) and os.path.getmtime(os.path.join(root, f)) >= since for root, _, files in os.walk(out) for f in files)
 
 
-def run_shots(cmd, out, cwd):
+def run_shots(cmd, out, cwd, workspace=None):
     """Run the split command CMD with `{out}` set to OUT, in the folder CWD (the audit repo: a relative command finds its files
-    there), no shell; -> (ok, text of the output tail)."""
-    limit = tool_setting("LONG_CMD_TIMEOUT_S", workspace_of(cwd))
+    there), no shell, within the time limit of WORKSPACE (None = the one CWD is in); -> (ok, text of the output tail)."""
+    limit = tool_setting("LONG_CMD_TIMEOUT_S", workspace or workspace_of(cwd))
     try:
         argv = [part.replace(OUT_PLACEHOLDER, out) for part in shlex.split(cmd)]
         os.makedirs(out, exist_ok=True)
@@ -71,7 +71,7 @@ def main(argv=None):
     out = os.path.abspath(a.out or (os.path.join(d, cfg[UI_SHOTS_DIR_KEY]) if cfg.get(UI_SHOTS_DIR_KEY) else default_out))
     repo = os.path.abspath(a.repo or d)
     started = time.time()
-    ok, text = run_shots(cmd, out, repo)
+    ok, text = run_shots(cmd, out, repo, d)
     if not ok:
         return _fail("ui shots command failed: " + text)
     if not has_png(out, started):

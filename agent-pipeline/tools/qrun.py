@@ -18,10 +18,10 @@ import time
 
 from pipeline import gate_record, gitx, proc_tree, run_memory, slow_suite, worker_limits, worker_pool
 from pipeline.configuration import (
+    AGENT_CAP_NAME,
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
     ENV_QRUN_NO_RECORD,
-    ENV_SCRIPT_TIMEOUT,
     ENV_SLOW_LOG,
     ENV_TEST_WORKERS,
     GATE_KIND_FULL,
@@ -49,7 +49,7 @@ from pipeline.configuration import (
     tool_setting,
 )
 from pipeline.scratch import dead_owner_dirs, new_scratch_dir
-from pipeline.util import command_timeout, script_timeout, write_text
+from pipeline.util import command_timeout, script_limit_name, script_timeout, write_text
 from qrun_parts import (
     FAILWORD,
     RUFF_KEEP,
@@ -175,9 +175,6 @@ def _workers(cmd):
         yield found.cmd, {**env, **found.env}
 
 
-AGENT_CAP_NAME = "fixed cap of a command an agent runs"  # no setting raises it: the agent tool kills the command soon after
-
-
 def _timeout():
     """Seconds one run may take: env ORCH_SCRIPT_TIMEOUT (same name as the pipeline script steps), default SCRIPT_TIMEOUT_S. Outside a driver run (ENV_DRIVER_RUN) and a merge or full gate (ENV_GATE_KIND) it is never above GATE_TIMEOUT_S (below the agent tool timeout); a reviewer mutation check (ENV_GATE_KIND) is never above the MUTATION_GATE_TIMEOUT_S tool setting either."""
     return _limit()[0]
@@ -186,7 +183,7 @@ def _timeout():
 def _limit():
     """-> (the seconds of _timeout, the name of the limit that gives them)."""
     kind = os.environ.get(ENV_GATE_KIND)
-    limits = [(script_timeout(), ENV_SCRIPT_TIMEOUT if ENV_SCRIPT_TIMEOUT in os.environ else setting_key("SCRIPT_TIMEOUT_S"))]
+    limits = [(script_timeout(), script_limit_name())]
     if kind == GATE_KIND_MUTATION:
         limits.append((tool_setting("MUTATION_GATE_TIMEOUT_S"), setting_key("MUTATION_GATE_TIMEOUT_S")))
     if kind not in (GATE_KIND_MERGE, GATE_KIND_FULL):  # merge_wave and final_check set the kind: no agent tool call waits on them

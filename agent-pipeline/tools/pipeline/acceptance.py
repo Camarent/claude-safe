@@ -27,11 +27,14 @@ from .configuration import (
     ACCEPTANCE_TIMING_FLAG_KEY,
     ACCEPTANCE_TIMINGS_LOG,
     ACCEPTANCE_TMP_PREFIX,
+    AGENT_CAP_NAME,
     BLOCKED,
     DONE,
     ENV_ACCEPT_ROOT,
+    ENV_DRIVER_RUN,
     ENV_SCRIPT_TIMEOUT,
     FAIL,
+    GATE_TIMEOUT_S,
     GIT_LONG_TIMEOUT_S,
     ORCH_LOG,
     PASS_WITH_MANUAL,
@@ -339,11 +342,20 @@ def _write_pr_body(workspace, stage, reviewer) -> str:
     return path
 
 
+def _limit(workspace) -> tuple[float, str, str]:
+    """-> (seconds one command may run, the tool_settings key that sets them, the words of a time-out text): the ACCEPTANCE_TIMEOUT_S tool setting.
+    Outside a driver run qrun stops a command at GATE_TIMEOUT_S, so a longer setting is that cap here, and the key is ""."""
+    seconds = tool_setting(LIMIT_SETTING, workspace)
+    if ENV_DRIVER_RUN not in os.environ and seconds > GATE_TIMEOUT_S:
+        return GATE_TIMEOUT_S, "", f"hit the {AGENT_CAP_NAME} ({GATE_TIMEOUT_S} s); a driver run holds `{setting_key(LIMIT_SETTING)}` = {seconds:g}"
+    return seconds, setting_key(LIMIT_SETTING), limit_text(LIMIT_SETTING, seconds)
+
+
 def _record_slow(workspace, stage, slow, limit):
-    """One slow-suite row per timed-out command in SLOW (seconds) that hit LIMIT, under .work/<stage>/retro/."""
+    """One slow-suite row per timed-out command in SLOW (seconds) that hit LIMIT (_limit), under .work/<stage>/retro/."""
     stage_dir = os.path.join(workspace, WORK_DIR, stage)
     for seconds in slow:
-        record(stage_dir, os.path.basename(os.path.abspath(workspace)), ACCEPTANCE_STEP, seconds, limit, setting_key(LIMIT_SETTING))
+        record(stage_dir, os.path.basename(os.path.abspath(workspace)), ACCEPTANCE_STEP, seconds, *limit[:2])
 
 
 def _head(bad, not_pass, slow, limit, n_cmds, n_manual) -> str:
@@ -353,7 +365,7 @@ def _head(bad, not_pass, slow, limit, n_cmds, n_manual) -> str:
     if not_pass:
         return f"{not_pass} of {n_manual} {ACCEPTANCE_MANUAL} item(s) not PASS"
     if slow:
-        return f"{REASON}: {len(slow)} command(s) {limit_text(LIMIT_SETTING, limit)}"
+        return f"{REASON}: {len(slow)} command(s) {limit[2]}"
     return "all commands passed"
 
 
@@ -368,7 +380,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     REVIEWER(brief) -> reply text dispatches the reviewer for the MANUAL items: an item answered FAIL, or with no line (MISSING), makes the step FAIL; an item answered UNKNOWN (a human judgement) stays for the lead and does not fail. No reviewer: MANUAL items stay for the lead.
     A command that needs a file of a phase whose every task was skipped is not run (acceptance_skips): its line says SKIPPED and it fails nothing.
     The newest retry note of the step (the orch log's `retry` event for ACCEPTANCE_STEP) goes in front of the reviewer brief."""
-    cfg, limit = project(workspace), tool_setting(LIMIT_SETTING, workspace)
+    cfg, limit = project(workspace), _limit(workspace)
     repo, branch = repo_dir(workspace, cfg), work_branch(cfg, name)
     feature = str(stage).split("/phases/")[0]
     items = _run_items(read_text(os.path.join(workspace, WORK_DIR, feature, PLAN_FILE)))
@@ -387,13 +399,13 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
             return FAIL, str(e)
         prep = [(ACCEPTANCE_CMD_TAG, c) for c in cfg.get("acceptance_prep") or []]
         reports = os.path.join(workspace, WORK_DIR, stage, REPORTS_DIR)
-        prep_lines, prep_bad, prep_slow = run_items(prep, wt, runner, limit, keep=lambda n, out: _keep_failed_log(out, reports, n))
+        prep_lines, prep_bad, prep_slow = run_items(prep, wt, runner, limit[0], keep=lambda n, out: _keep_failed_log(out, reports, n))
         items, skipped = acceptance_skips.split_items(items, phases, wt)
         lines, bad, slow = run_items(
             items,
             wt,
             runner,
-            limit,
+            limit[0],
             keep=lambda n, out: _keep_failed_log(out, reports, prep_bad + n),
             hint=cfg.get(TESTCMD_HINT_KEY),
             flag=cfg.get(ACCEPTANCE_TIMING_FLAG_KEY),

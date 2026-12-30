@@ -4,11 +4,12 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 # the sys.path line below must run before the pipeline import
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import acceptance
-from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, REPORTS_DIR, WORK_DIR, tool_setting, work_branch
+from pipeline.configuration import ACCEPTANCE_FILE, DONE, ENV_DRIVER_RUN, FAIL, REPORTS_DIR, WORK_DIR, tool_setting, work_branch
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -110,5 +111,6 @@ class TimingFlagTest(unittest.TestCase):
             timeouts.append(timeout)
             return 0, "ok"
 
-        acceptance.run(d, "f", "f", runner)
+        with mock.patch.dict(os.environ, {ENV_DRIVER_RUN: "1"}):
+            acceptance.run(d, "f", "f", runner)
         self.assertEqual(set(timeouts), {tool_setting(acceptance.LIMIT_SETTING)})

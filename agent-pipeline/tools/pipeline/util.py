@@ -30,6 +30,7 @@ from pipeline.configuration import (
     TOOL_ENV_PREFIX,
     WORK_DIR,
     nearest_project,
+    setting_key,
     tool_setting,
 )
 from pipeline.scratch import pid_alive
@@ -266,6 +267,11 @@ def script_timeout(default=None, workspace=None) -> float:
     except ValueError:
         return default
     return v if math.isfinite(v) and v > 0 else default
+
+
+def script_limit_name() -> str:
+    """-> the name of what sets script_timeout: env ORCH_SCRIPT_TIMEOUT when set, else its tool_settings key."""
+    return ENV_SCRIPT_TIMEOUT if ENV_SCRIPT_TIMEOUT in os.environ else setting_key("SCRIPT_TIMEOUT_S")
 
 
 def command_timeout(cap: float, workspace=None) -> float:

@@ -333,9 +333,10 @@ def _warn_unknown(key) -> None:
         sys.stderr.write(f"pipeline.json: unknown name `{key}` in `{TOOL_SETTINGS_KEY}` is ignored: no tool setting has this key (configuration/literals.py)\n")
 
 
-def tool_setting(name, workspace=None) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
+def tool_setting(name, workspace=None, cfg=None) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
     """-> the value of the named tool setting (a key of _SETTINGS): env `CS_<NAME>` first (when allowed), then pipeline.json `tool_settings.<key>` of the
-    project at WORKSPACE (None = the cwd: tools run from the workspace root), then the default. A value that does not parse falls back and is reported."""
+    project at WORKSPACE (None = the cwd: tools run from the workspace root), or of the project config CFG when given,
+    then the default. A value that does not parse falls back and is reported."""
     default, key, parse, env_ok = _SETTINGS[name]
     if env_ok:
         raw = os.environ.get(TOOL_ENV_PREFIX + name, "").strip()
@@ -349,7 +350,7 @@ def tool_setting(name, workspace=None) -> Any:  # the type follows the setting: 
             except ValueError as e:
                 _swallow(f"tool_setting {name} (env)", e)
     try:
-        block = project(workspace or os.getcwd()).get(TOOL_SETTINGS_KEY) or {}
+        block = (project(workspace or os.getcwd()) if cfg is None else cfg).get(TOOL_SETTINGS_KEY) or {}
     except ConfigError as e:
         _swallow(f"tool_setting {name} (pipeline.json)", e)
         return default

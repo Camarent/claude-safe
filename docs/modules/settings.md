@@ -45,14 +45,16 @@ All are keys of `tool_settings`; env `CS_<NAME>` wins (for example `CS_SLOW_PASS
 | Setting | Default | Limits |
 |---|---|---|
 | `script_timeout_s` | 1800 | one script step, and one gate or test command in a driver run; env `ORCH_SCRIPT_TIMEOUT` wins |
-| `acceptance_timeout_s` | 900 | one acceptance command |
+| `acceptance_timeout_s` | 900 | one acceptance command; a step run by hand, outside a driver run, stops each command at 540 |
 | `long_cmd_timeout_s` | 900 | one install check, screenshot run, extra-tool install or local dev test run |
 | `pr_gate_timeout_s` | 1800 | one gate of the pr-ready step; a gate behind `cs-qrun` is held to `script_timeout_s` too |
 | `mutation_gate_timeout_s` | 300 | one mutation check of a reviewer; a value above 540 acts as 540, because the agent tool stops a command at 600 |
 | `session_timeout_s` | 1800 | one agent session; env `WAVE_TIMEOUT` wins |
 | `gate_group_max_workers` | 4 | commands of one `parallel` gate group at the same time |
 
-A name in `tool_settings` that no tool reads gives one warning line on stderr. The 540 s cap of a command an agent runs is no setting.
+A name in `tool_settings` that no tool reads gives one warning line on stderr. The 540 s cap of a command outside a driver run is no setting.
+
+When a repo folder holds its own `pipeline.json`, the limits of the workspace hold, not those of the inner file. The driver's limit of a script step grows with the command limit of that step (`STEP_COMMAND_LIMITS`); the text of a stopped step names the setting.
 
 ### `early_plan`
 

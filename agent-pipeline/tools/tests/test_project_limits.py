@@ -20,7 +20,21 @@ import ui_shots
 import ux_run
 from audit import final_check
 from localmodel import localdev
-from pipeline import acceptance, claude, driver, driver_script, extra_tools, feature_install, pr_base, pr_checks, session, util
+from pipeline import (
+    acceptance,
+    branches,
+    claude,
+    driver,
+    driver_script,
+    early_plan_recheck,
+    extra_tools,
+    feature_install,
+    overload_wait,
+    pr_base,
+    pr_checks,
+    session,
+    util,
+)
 from pipeline.configuration import (
     ENV_DRIVER_RUN,
     ENV_GATE_KIND,
@@ -32,6 +46,7 @@ from pipeline.configuration import (
     LIMIT_SETTINGS,
     TOOL_ENV_PREFIX,
     literals,
+    project,
     tool_setting,
     workspace_of,
 )
@@ -111,6 +126,14 @@ class AcceptanceLimitTest(_Workspace):
         self.assertIn("over limit 0.3s: raise tool_settings.acceptance_timeout_s", advice)
         self.assertNotIn("script_timeout_s", advice)
 
+    def test_a_run_by_hand_names_the_cap_that_cuts(self):
+        self.settings(acceptance_timeout_s=5000)
+        seconds, key, text = acceptance._limit(self.dir)
+        self.assertEqual((seconds, key), (GATE_TIMEOUT_S, ""))
+        self.assertIn(f"hit the {qrun.AGENT_CAP_NAME} (540 s)", text)
+        os.environ[ENV_DRIVER_RUN] = "1"
+        self.assertEqual(acceptance._limit(self.dir), (5000, "acceptance_timeout_s", "hit `acceptance_timeout_s` = 5000"))
+
     def test_the_step_limit_holds_a_longer_command_limit(self):
         for script, key in (("acceptance_step.py", "acceptance_timeout_s"), ("pr_steps.py", "pr_gate_timeout_s")):
             with self.subTest(script=script):
@@ -145,7 +168,7 @@ class LongCommandLimitTest(_Workspace):
         self.assertIn(self.TEXT, text)
 
     def test_install_check(self):
-        r = self.assert_stopped(lambda: feature_install._run_install_cmd(f"exec {SLEEP}", "b", self.job, subprocess.run))
+        r = self.assert_stopped(lambda: feature_install._run_install_cmd(f"exec {SLEEP}", "b", project(self.dir), self.job, subprocess.run))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn(self.TEXT, r.stderr)
 
@@ -166,18 +189,124 @@ class LongCommandLimitTest(_Workspace):
         self.assertIn(self.TEXT, out.getvalue())
 
 
+class UxStepLimitTest(_Workspace):
+    def limit(self, script):
+        return driver_script.script_step_limit({"pr_checks_timeout": 1}, f"python3 -I /t/{script} --stage s", self.dir)
+
+    def test_the_defaults_keep_the_step_limit(self):
+        self.assertEqual({self.limit("ui_shots.py"), self.limit("other.py")}, {1801})
+
+    def test_a_longer_command_limit_fits_with_the_build_before_it(self):
+        self.settings(long_cmd_timeout_s=5000)
+        self.assertEqual(self.limit("ui_shots.py"), 5001)
+        self.assertGreaterEqual(self.limit("ux_run.py"), 5000 + ux_run.BUILD_TIMEOUT_S + tool_setting("UX_WAIT_UP_S", self.dir))
+
+    def test_the_kill_text_names_the_setting(self):
+        self.settings(long_cmd_timeout_s=5000)
+        stuck = subprocess.TimeoutExpired("x", 1)
+        with mock.patch.object(driver_script, "_wait", side_effect=stuck):
+            r = driver_script.run_script(f"{driver_script.SCRIPT_PREFIX}ui_shots.py --help", self.dir, timeout=7)
+            self.assertIn("timed out after 7s", r["result"])
+            self.assertIn("(limit from long_cmd_timeout_s)", r["result"])
+            self.assertTrue(overload_wait.only_timeouts(r["result"]))
+
+
+class NestedProjectTest(_Workspace):
+    """The inner repo holds its own pipeline.json: the limits of the workspace hold, not those of the inner file."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = os.path.join(self.dir, "inner")
+        os.makedirs(self.repo)
+        with open(os.path.join(self.repo, "pipeline.json"), "w", encoding="utf-8") as f:
+            json.dump({"branch_release": "main"}, f)
+        self.run_args = SimpleNamespace(dir=self.dir, stage="s", feature="s")
+
+    def write(self, **cfg):
+        with open(os.path.join(self.dir, "pipeline.json"), "w", encoding="utf-8") as f:
+            json.dump({"branch_release": "main", "repo": "inner", **cfg}, f)
+
+    def test_install_check(self):
+        self.write(pipeline_install_check="true", tool_settings={"long_cmd_timeout_s": 77})
+        seen = []
+
+        def run(cmd, **kw):
+            seen.append(kw["timeout"])
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        self.assertIsNone(feature_install.install_check(self.run_args, run=run))
+        self.assertEqual(seen, [77])
+
+    def test_pr_gate(self):
+        self.write(tool_settings={"pr_gate_timeout_s": 77})
+        seen = []
+
+        def run(args, cwd, timeout):
+            seen.append(timeout)
+
+        pr_checks._run_gate(run, "true", self.repo, project(self.dir))
+        self.assertEqual(seen, [77])
+
+    def test_ui_shots(self):
+        self.write(tool_settings={"long_cmd_timeout_s": SHORT_S})
+        ok, text = self.assert_stopped(lambda: ui_shots.run_shots(SLEEP, os.path.join(self.dir, "out"), self.repo, self.dir))
+        self.assertFalse(ok)
+        self.assertIn("= 0.3", text)
+
+    def test_the_base_preflight_hands_its_workspace_to_the_gates(self):
+        self.write(gates=[{"name": "g", "cmd": "true"}], tool_settings={"gate_group_max_workers": 1})
+        folder = os.path.join(self.dir, "folder")
+        os.makedirs(folder)
+        with mock.patch.object(final_check, "run_all", return_value=[]) as run_all, contextlib.redirect_stderr(io.StringIO()):
+            branches._run_preflight(self.run_args, project(self.dir), self.repo, folder, "")
+        self.assertEqual(run_all.call_args.kwargs["workspace"], self.dir)
+
+    def test_gates_of_a_workspace(self):
+        self.write(tool_settings={"gate_group_max_workers": 1, "script_timeout_s": 77})
+        seen = []
+
+        def runner(args, **kw):
+            seen.append((kw["timeout"], kw["env"][f"{TOOL_ENV_PREFIX}SCRIPT_TIMEOUT_S"]))
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        with mock.patch.object(final_check, "ThreadPoolExecutor", wraps=final_check.ThreadPoolExecutor) as pool:
+            final_check.run_all(["true 1", "true 2"], self.repo, {}, runner=runner, groups={"true 1": "g", "true 2": "g"}, workspace=self.dir)
+        self.assertEqual(pool.call_args.kwargs["max_workers"], 1)
+        self.assertEqual(seen, [(77 + 60, "77.0")] * 2)
+
+
+class ScriptLimitNameTest(_Workspace):
+    def report(self):
+        """-> the final_check report of one command whose backstop limit cut it."""
+
+        def stuck(args, **kw):
+            raise subprocess.TimeoutExpired(args, 1)
+
+        return final_check.report(final_check.run_all(["true"], self.job, {}, runner=stuck, workspace=self.dir), {})
+
+    def test_the_time_out_text_names_what_set_the_limit_and_stays_a_time_out(self):
+        self.settings(script_timeout_s=77)
+        text = self.report()
+        self.assertIn("timed out after 77s (script_timeout_s)", text)
+        self.assertTrue(overload_wait.only_timeouts(text), text)
+        os.environ[ENV_SCRIPT_TIMEOUT] = "55"
+        text = self.report()
+        self.assertIn("timed out after 55s (ORCH_SCRIPT_TIMEOUT)", text)
+        self.assertTrue(overload_wait.only_timeouts(text), text)
+
+
 class PrGateLimitTest(_Workspace):
     def test_the_override_stops_the_gate_and_is_named(self):
         self.settings(pr_gate_timeout_s=SHORT_S)
         with self.assertRaisesRegex(pr_base.BlockedError, "hit `pr_gate_timeout_s` = 0.3"):
-            self.assert_stopped(lambda: pr_checks._run_gate(pr_base.run, f"exec {SLEEP}", self.job))
+            self.assert_stopped(lambda: pr_checks._run_gate(pr_base.run, f"exec {SLEEP}", self.job, project(self.dir)))
 
     def test_another_block_does_not_name_the_limit(self):
         def refuse(args, cwd, timeout):
             raise pr_base.BlockedError("sh: not found")
 
         with self.assertRaises(pr_base.BlockedError) as cm:
-            pr_checks._run_gate(refuse, "true", self.job)
+            pr_checks._run_gate(refuse, "true", self.job, {})
         self.assertEqual(str(cm.exception), "sh: not found")
 
 
@@ -252,6 +381,11 @@ class SessionLimitTest(_Workspace):
 
     def test_a_timeout_the_caller_sets_names_no_setting(self):
         self.assertEqual(self.run_session(SHORT_S), "wall cap")
+
+    def test_the_early_plan_recheck_reads_the_limit_of_its_dir(self):
+        self.settings(session_timeout_s=77)
+        a = SimpleNamespace(dir=self.dir, feature="f")
+        self.assertEqual(early_plan_recheck.real_seams(a, lambda _pid: None).timeout(), 77)
 
     def test_default(self):
         self.assertEqual(claude.default_timeout(self.job), 1800)

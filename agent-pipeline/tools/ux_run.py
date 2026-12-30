@@ -26,12 +26,12 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 
-from pipeline.configuration import VERDICT_PREFIX, WORK_DIR, limit_text, project, tool_setting, ux_extension_dir
+from pipeline.configuration import UX_BUILD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, limit_text, project, tool_setting, ux_extension_dir
 from pipeline.ux_flows import flows_file, flows_rel, path_problem, sub, variables
 from pipeline.ux_flows import read as read_flows
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BUILD_TIMEOUT_S = float(os.environ.get("ORCH_SCRIPT_TIMEOUT", "900"))
+BUILD_TIMEOUT_S = float(os.environ.get("ORCH_SCRIPT_TIMEOUT", UX_BUILD_TIMEOUT_S))
 
 
 def block(text):
