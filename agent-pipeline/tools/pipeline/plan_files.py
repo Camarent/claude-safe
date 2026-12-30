@@ -140,7 +140,7 @@ from .plan_task_fields import (
 )
 from .shared_lists import is_shared_list, ordered_modes
 from .stagedir import resolve_stage
-from .tasks import ROW_TYPE
+from .tasks import FORM_LINE, ROW_TYPE
 from .util import read_jsonl, read_text, work_path, write_text
 
 
@@ -193,10 +193,7 @@ def tasks_path(d) -> str:
     return os.path.join(d, TASKS_FILE)
 
 
-# the review marker is `wave W<N>[, kind]` in the old form and `task` in the new form (`Graph: depends`), which carries no wave
-BULLET = re.compile(
-    r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: (?:wave W(\d+)(?:, (\w+))?|task)(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$"
-)
+BULLET = re.compile(r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: task(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$")
 
 
 def depth_of(rows: list[dict]) -> dict[str, int]:
@@ -215,38 +212,18 @@ def depth_of(rows: list[dict]) -> dict[str, int]:
 
 
 def read_entries(d) -> list[dict]:
-    """-> ordered list of {id, title, owner, review, type, depends[], depends_written[]} (and `wave` when the bullet
-    has a wave token) from the TASKS.md bullets plan.py wrote.
-    The depends are the explicit ids; in the old form they are graph_legacy.effective_depends instead. `depends_written` is what the bullet carries:
-    the explicit ids, which `write_tasks` persists; the old-form derived depends stay in memory only. No wave is derived: order is the depends."""
-    from .graph_legacy import add_task_file_depends, effective_depends, is_new_form  # local: tasks imports this module, so a top-level import is a cycle
-    from .tasks import parse_tasks
+    """-> ordered list of {id, title, owner, review, type, depends[], depends_written[]} from the TASKS.md bullets plan.py wrote.
+    The depends are the ids of the bullet and of the task file's Depends line; `depends_written` is what `write_tasks` persists in the bullet."""
+    from .tasks import add_task_file_depends  # local: tasks imports this module, so a top-level import is a cycle
 
-    text = read_text(tasks_path(d))
     rows: list[dict[str, Any]] = []
-    for line in text.splitlines():
+    for line in read_text(tasks_path(d)).splitlines():
         m = BULLET.match(line)
         if m:
-            row: dict[str, Any] = {
-                "id": m[1],
-                "title": m[2],
-                "owner": m[3] or "",
-                "review": m[5] or "",
-                "type": (m[6] or "").lower(),
-                "depends": csv(m[7]),
-                "depends_written": csv(m[7]),
-            }
-            if m[4]:
-                row["wave"] = int(m[4])  # the old form's written wave token; a task of a new-form stage or added since has none
+            row: dict[str, Any] = {"id": m[1], "title": m[2], "owner": m[3] or "", "review": "", "type": (m[4] or "").lower(), "depends": csv(m[5])}
+            add_task_file_depends(row, d)
+            row["depends_written"] = list(row["depends"])
             rows.append(row)
-    if not is_new_form(text):
-        legacy = effective_depends(parse_tasks(tasks_path(d)))
-        for r in rows:
-            r["depends"] = list(legacy.get(r["id"], ()))
-    else:  # a task file's Depends line is an explicit depends too: written back into the bullet, so write_tasks keeps it
-        for r in rows:
-            add_task_file_depends(r, d)
-            r["depends_written"] = list(r["depends"])
     return rows
 
 
@@ -255,22 +232,11 @@ def written_depends(e) -> list:
     return e.get("depends_written", e["depends"])
 
 
-def bullet(e, new_form=False) -> str:
+def bullet(e) -> str:
     kind = f" - type: {e['type']}" if e.get("type") else ""  # the row keeps the Type after cleanup deletes the task file
     deps = written_depends(e)
     dep = f" - depends: {','.join(deps)}" if deps else ""
-    review = f"wave W{e['wave']}" if "wave" in e and not new_form else "task"  # an old-form bullet keeps its wave token; any other task has none
-    return f"- {e['id']} {e['title']} - review: {review}{kind}{dep}"
-
-
-def _graph_text(text) -> str:
-    """-> the lines of the `## Graph` section of TASKS.md TEXT as written ("" when there is none), without the next `## ` section."""
-    at = text.find("## Graph")
-    if at < 0:
-        return ""
-    body = text[at + len("## Graph") :]
-    nxt = re.search(r"(?m)^## ", body)
-    return body[: nxt.start()] if nxt else body
+    return f"- {e['id']} {e['title']} - review: task{kind}{dep}"
 
 
 def _sections_after_graph(text):
@@ -281,12 +247,6 @@ def _sections_after_graph(text):
         return ""
     nxt = re.search(r"(?m)^## ", text[at + len("## Graph") :])
     return text[at + len("## Graph") + nxt.start() :].rstrip() + "\n" if nxt else ""
-
-
-def _adds_first_depends(old, entries) -> bool:
-    """True when the old-form TASKS.md text has no explicit `- depends:` and an entry now has one."""
-    on_disk = any(m and m[7] for m in (BULLET.match(line) for line in old.splitlines()))
-    return not on_disk and any(written_depends(e) for e in entries)
 
 
 OPS_ROW = re.compile(r"^- (?:\[[ xX]\] )?ops-\d+ manual:.*$", re.M)
@@ -303,24 +263,17 @@ def ops_rows(text) -> list[str]:
 
 
 def write_tasks(d, entries, new_ops=()) -> None:
-    """Rewrite TASKS.md from ENTRIES. An old-form stage keeps its Graph text and wave tokens and never gains the `Graph: depends` line; a new-form
-    Graph section stays empty (the depends are the graph). The first explicit depends on an old-form plan turns the waves of every task into depends first.
+    """Rewrite TASKS.md from ENTRIES. The Graph section stays empty (the depends are the graph).
     The manual step rows of the file are kept after the task bullets, and NEW_OPS rows are added after them."""
-    from .graph_legacy import is_new_form  # local: see read_entries
-
     old = read_text(tasks_path(d))
-    new = is_new_form(old)
-    if not new and _adds_first_depends(old, entries):
-        for e in entries:  # the wave-derived depends of the old form, so the engine order of the other tasks does not change
-            if "wave" in e:
-                e["depends_written"] = list(e["depends"])
-    head = old.split("## Tasks")[0].rstrip() + "\n\n"
-    body = "".join(bullet(e, new) + "\n" for e in sorted(entries, key=lambda e: int(e["id"][5:])))
+    head = old.split("## Tasks")[0].rstrip()
+    if FORM_LINE.search(old) and not FORM_LINE.search(head):  # a plan that has the line under "## Graph": keep it, the section is written empty
+        head += "\nGraph: depends"
+    head += "\n\n"
+    body = "".join(bullet(e) + "\n" for e in sorted(entries, key=lambda e: int(e["id"][5:])))
     body += "".join(row + "\n" for row in [*ops_rows(old), *new_ops])
     tail = _sections_after_graph(old)
-    graph_body = "" if new else _graph_text(old).strip("\n")
-    graph = "\n## Graph\n" + (graph_body + "\n" if graph_body else "")
-    write_text(tasks_path(d), head + "## Tasks\n" + body + graph + ("\n" + tail if tail else ""))
+    write_text(tasks_path(d), head + "## Tasks\n" + body + "\n## Graph\n" + ("\n" + tail if tail else ""))
     for e in entries:  # each task file's Depends line follows its bullet
         _sync_depends_line(d, e)
 

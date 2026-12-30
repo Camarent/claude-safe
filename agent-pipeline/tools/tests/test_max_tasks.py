@@ -13,10 +13,8 @@ from tests.support.tmpdirs import tracked_mkdtemp
 def table(n):
     return (
         "| task | what | owner | price | review |\n|---|---|---|---|---|\n"
-        + "".join(f"| task-{i} | x | dev | 1 | wave 1, haiku |\n" for i in range(1, n + 1))
-        + "\n## Graph\nwave 1: "
-        + ", ".join(f"task-{i}" for i in range(1, n + 1))
-        + "\nflags: no-merge no-test no-audit no-retro\n"
+        + "".join(f"| task-{i} | x | dev | 1 | task |\n" for i in range(1, n + 1))
+        + "\n## Graph\nGraph: depends\nflags: no-merge no-test no-audit no-retro\n"
     )
 
 

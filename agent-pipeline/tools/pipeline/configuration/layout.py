@@ -48,7 +48,7 @@ PUBLISH_CWD, PUBLISH_BUILD, PUBLISH_PAGE, PUBLISH_FILES = "cwd", "build", "page"
 PUBLISH_OUT = "{out}"  # placeholder in a `build` string: replaced by the stage scratch dir (absolute, shell-quoted)
 PUBLISH_NO_CHAIN = "&&"  # a `build` string must be one command: chaining is refused
 EXIT_OK = 0  # exit code of plan.py / wave.py when a run finishes
-EXIT_LIMIT = 3  # exit code of plan.py / wave.py when a run stops at a limit (max-waves, plan-review fix rounds and the like)
+EXIT_LIMIT = 3  # exit code of plan.py / wave.py when a run stops at a limit (max-dispatches, plan-review fix rounds and the like)
 EXIT_BLOCKED = 4  # exit code of plan.py / wave.py when a run stops blocked (back to the lead)
 EXIT_CODES = {
     EXIT_OK: "done",

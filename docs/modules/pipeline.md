@@ -4,9 +4,9 @@ summary: the pipeline's module map: the split tool modules and what each part of
 ---
 # pipeline
 
-## Plan forms
-- `Graph: depends` (the current form): the header line `Graph: depends` in a stage's `TASKS.md`. Each task carries a `Depends:` list, and the driver runs the tasks in that dependency graph. Merge batches are keyed `b<k>`.
-- Old form (group tokens): a `TASKS.md` without the header. The reader in `graph_legacy` takes it as is, its group tokens included. The file is never converted: no `Graph: depends` line is added to it.
+## Plan form
+- The header line `Graph: depends` in a stage's `TASKS.md`. Each task carries a `Depends:` list, and the driver runs the tasks in that dependency graph. Merge batches are keyed `b<k>`.
+- A `TASKS.md` with tasks and without the header is not run (`tasks.form_problem`): the driver asks the lead, and `cs-plan check` reports it. Readers of a finished stage still list its tasks.
 - An older driver cannot read `b<k>` batch ids. Run a stage that has them only with a driver of this version.
 
 ## Split tool modules

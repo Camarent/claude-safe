@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,12 +13,11 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = """| task | what | owner | price | review |
 |---|---|---|---|---|
-| task-1 | a | dev | 1 | wave W1, haiku |
-| task-2 | b | dev | 1 | wave W2, haiku |
+| task-1 | a | dev | 1 | task |
+| task-2 | b | dev | 1 | Depends: task-1 |
 
 ## Graph
-wave 1: task-1
-wave 2: task-2
+Graph: depends
 flags: {flags}
 PRE-APPROVED: master merge
 """
@@ -28,8 +28,11 @@ def ev(kind, task, **kw):
     return {"ev": kind, "task": task, **kw}
 
 
-def done(task, i, role="dev", verdict="DONE", file="f.md"):
-    return [ev("dispatch", task, id=i, agent=role, role=role, model="haiku"), ev("report", task, id=i, role=role, verdict=verdict, file=file)]
+def done(task, i, role="dev", verdict="DONE", file="f.md", tasks=None):
+    """The events of one finished step. The base dispatch of batch k (merge-b<k>) covers TASKS (default: task-k), as the driver logs it."""
+    batch = re.fullmatch(r"merge-b(\d+)", task)
+    covers = {"tasks": tasks or [f"task-{batch[1]}"]} if batch else {}
+    return [ev("dispatch", task, id=i, agent=role, role=role, model="haiku", **covers), ev("report", task, id=i, role=role, verdict=verdict, file=file)]
 
 
 def passed(task, i):

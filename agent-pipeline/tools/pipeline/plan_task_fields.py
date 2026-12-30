@@ -56,12 +56,8 @@ def depends_line(deps) -> str:
 
 
 def set_depends_line(txt, deps) -> str:
-    """-> task-N.md text whose `Depends:` line equals DEPS: the old line goes, the new one follows the `Wave:` line
-    when the file has one, else the `UI:` line."""
+    """-> task-N.md text whose `Depends:` line equals DEPS: the old line goes, the new one follows the `UI:` line."""
     head, *rest = re.split(r"(?m)^(?=## ADDENDUM)", txt, maxsplit=1)  # a retry addendum is the lead's note, never edited here
     head = re.sub(r"(?m)^Depends: .*\n", "", head, count=1)
-    if re.search(r"(?m)^Wave: W\d+\n", head):
-        head = re.sub(r"(?m)^Wave: W\d+\n", lambda m: m[0] + depends_line(deps), head, count=1)
-    else:  # a task with no wave (the depends-only form, or an old-form task added since): its line follows UI
-        head = re.sub(r"(?m)^UI: [^\n]*\n", lambda m: m[0] + depends_line(deps), head, count=1)
+    head = re.sub(r"(?m)^UI: [^\n]*\n", lambda m: m[0] + depends_line(deps), head, count=1)
     return head + "".join(rest)

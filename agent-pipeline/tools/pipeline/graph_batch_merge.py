@@ -1,9 +1,8 @@
-"""The late merge batch of a new-form plan: the open batch's merge ladder, index refresh and PR push, then the next batch."""
+"""The merge batches of a stage: the open batch's merge ladder, index refresh and PR push, then the next batch."""
 
 from . import graph_merge_fix, graph_merge_steps, pr_mode
 from .configuration import DONE
 from .graph_batch import main_step_running, pending_tasks
-from .graph_legacy import batch_ladders
 from .steps_phase import run_phase, step
 
 
@@ -47,7 +46,7 @@ def batch_action(a, evs, tasks, flags, st, n):
     if not flags["merge"]:
         return None
     by_id = {t["id"]: t for t in tasks}
-    ladders = batch_ladders(evs)
+    ladders = graph_merge_steps.batch_ladders(evs)
     if ladders:
         last = ladders[-1]
         r = _batch_tail(a, evs, [by_id[i] for i in last.members if i in by_id], flags, last.key, n)

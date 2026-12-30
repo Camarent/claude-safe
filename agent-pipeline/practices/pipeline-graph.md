@@ -28,7 +28,7 @@ for each task whose `depends` are merged (tasks with no open depends run in para
    merge-b<k>: script `merge_wave.py` in worktree mode (agent `merger`, haiku, only in in-place mode)   squash-merge the batch's branches into the stage branch `stage/<feature>`, run gates and `each`
    [pr-push-b<k> (script)    push the stage branch after each batch merge, only with an open PR]
         `- on FAIL: merge-fix-b<k> (agent `merger`, sonnet, CONFLICT-RESOLVE MODE) fixes once, merge-b<k>-2 runs again, then the lead is asked
-        `- no dispatch when `orch.py skip --step merge-b<k>` closed it (for good: no late batch either) or, before any merge ran, every job branch is already in the work branch
+        `- no dispatch when `orch.py skip --step merge-b<k>` closed it (for good) or, before any merge ran, every job branch is already in the work branch
    [index-b<k> (script)      refresh the code index, only with flag `index`]
         BLOCKED "done task(s) ... still have an unmerged worktree branch" (graph `_unmerged_done`): a done task whose job branch has commits ahead of the stage branch, or uncommitted work, asks the lead. A done task with no commits ahead and nothing uncommitted (e.g. a retried scout that wrote only files outside git) has its job worktree and branch removed by the driver and does not block.
 before the first task starts (feature level): deps-sweep (merge green Dependabot PRs); the draft PR opens at the first `pr-push-b<k>` (no `pr-open` step any more)

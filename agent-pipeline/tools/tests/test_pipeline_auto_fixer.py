@@ -101,10 +101,10 @@ class ReadAsksTests(unittest.TestCase):
 
     def test_steps_of_blocked_lines_each_once(self):
         with open(os.path.join(self.stage, BLOCKED_FILE), "w", encoding="utf-8") as fh:
-            fh.write("merge-w1: FAIL no conflict\nmerge-w1: other cause\nreview-b: review failed\n")
+            fh.write("merge-b1: FAIL no conflict\nmerge-b1: other cause\nreview-b: review failed\n")
         with open(os.path.join(self.stage, ORCH_LOG), "w", encoding="utf-8") as fh:
-            fh.write('{"ev": "dispatch", "task": "merge-w1"}\n{"ev": "dispatch", "task": "review-b"}\n')
-        self.assertEqual(fixer_hook.read_open_asks(self.stage), ["merge-w1", "review-b"])
+            fh.write('{"ev": "dispatch", "task": "merge-b1"}\n{"ev": "dispatch", "task": "review-b"}\n')
+        self.assertEqual(fixer_hook.read_open_asks(self.stage), ["merge-b1", "review-b"])
 
     def test_no_blocked_file_no_asks(self):
         self.assertEqual(fixer_hook.read_open_asks(self.stage), [])

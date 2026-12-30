@@ -12,8 +12,8 @@ from pipeline.steps_phase import step
 from tests.support.graph_units import NOFLAGS, Base, done, ev, passed
 
 NO_INDEX = NOFLAGS + " no-index"  # the index step is not under test
-MERGE_W1, MERGE_W2 = "merge-w1", "merge-w2"  # wave merge step ids
-PUSH_W1, RELEASE, CLEANUP = "pr-push-w1", "release", "branch-cleanup"  # steps that must wait for the wave merge
+MERGE_W1, MERGE_W2 = "merge-b1", "merge-b2"  # wave merge step ids
+PUSH_W1, RELEASE, CLEANUP = "pr-push-b1", "release", "branch-cleanup"  # steps that must wait for the wave merge
 FINAL_STEPS = (PUSH_W1, LANDING_STEPS[1], RELEASE, CLEANUP)
 PR_READY = "pr-ready"
 
@@ -31,6 +31,7 @@ class LandingCutoff(Base):
         return [e for e in map(json.loads, lines) if e["ev"] == "skip" and e["task"] == MERGE_W1]
 
     def test_landed_stage_asks_instead_of_dispatching_the_wave_merge(self):
+        self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
         self.tasks(NO_INDEX)
         self.log(*passed("task-1", "a1"), *done(LANDING_STEPS[1], "a3", "script"))
         self.patch(graph_merge_fix, "already_merged", return_value=False)  # git says: wave 1 not merged
@@ -42,6 +43,7 @@ class LandingCutoff(Base):
         self.assertIn(MERGE_W1, r["message"])
 
     def test_replayed_wave_stays_merged_after_its_branches_are_cleaned_up(self):
+        self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
         self.tasks(NO_INDEX)
         self.log(*passed("task-1", "a1"), *passed("task-2", "a3"))
         already = self.patch(graph_merge_fix, "already_merged", return_value=True)
@@ -52,6 +54,7 @@ class LandingCutoff(Base):
         self.assertNotIn(MERGE_W1, self.dispatch_ids(r))
 
     def test_final_steps_wait_while_the_wave_merge_is_open(self):
+        self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
         self.tasks(NO_INDEX)
         self.log(*passed("task-1", "a1"), *passed("task-2", "a3"))
         self.patch(graph_merge_fix, "already_merged", return_value=False)

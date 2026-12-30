@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audit"))
 
 import taskgates
-from pipeline import backlog_outcomes, cli_orch, gate_record, graph_legacy, graph_problems, pr_body, script_repeat, worktree_check
+from pipeline import backlog_outcomes, cli_orch, gate_record, graph_problems, pr_body, script_repeat, worktree_check
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, MANUAL_RETRY_KEY, SCRIPT_REPEAT_MAX, TASKS_FILE
 from pipeline.tasks import duplicate_problem, parse_tasks, stray_problem
 
@@ -57,8 +57,8 @@ class TaskSectionReadersTest(unittest.TestCase):
         (d / TASKS_FILE).write_text(text, encoding="utf-8")
         return d
 
-    def test_new_form_ignores_a_note_under_another_heading(self):
-        rows = graph_legacy._new_form_tasks("Graph: depends\n" + NOTES, str(scratch(self)))
+    def test_parse_tasks_ignores_a_note_under_another_heading(self):
+        rows = parse_tasks(self.folder("Graph: depends\n" + NOTES) / TASKS_FILE)
         self.assertEqual([r["id"] for r in rows], ["task-1"])
 
     def test_backlog_and_pr_body_ignore_the_note(self):
@@ -73,7 +73,7 @@ class TaskSectionReadersTest(unittest.TestCase):
         self.assertIsNone(duplicate_problem(p))
 
     def test_driver_stops_on_a_stray_row(self):
-        tm = str(self.folder(NOTES + "- task-2 fix - review\n") / TASKS_FILE)
+        tm = str(self.folder("Graph: depends\n" + NOTES + "- task-2 fix - review\n") / TASKS_FILE)
         out = graph_problems.task_list_problem(None, tm, parse_tasks(tm), [])
         self.assertIn("task-2", out["message"])
 

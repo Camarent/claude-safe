@@ -14,7 +14,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 FLAGS = {"effort": None, "why": "", "ui": False}
 HIGH = dict(FLAGS, effort="high", why="flag")
-TABLE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n## Graph\nwave 1: task-1\n"
+TABLE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n## Graph\nGraph: depends\n"
 
 
 def rep(task, v):

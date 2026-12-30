@@ -48,7 +48,7 @@ FEATURE_CASES = {
         plan([row("01-a"), row("02-b", paths="src/b")]),
         None,
         ["01-a", "02-b"],
-        {"phases/01-a/TASKS.md": "## Tasks\n- [ ] task-1 one - owner: haiku - review: wave W1, haiku - depends: task-9\n"},
+        {"phases/01-a/TASKS.md": "Graph: depends\n\n## Tasks\n- [ ] task-1 one - owner: haiku - review: task - depends: task-9\n"},
     ),
 }
 

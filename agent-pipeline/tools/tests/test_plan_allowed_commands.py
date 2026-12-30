@@ -114,7 +114,7 @@ class SessionCommands(unittest.TestCase):
     def test_check_stage_reports_the_error(self):
         # the check command mounts the rule: plan_check_stage runs it per task
         with open(os.path.join(self.d, "TASKS.md"), "w", encoding="utf-8") as f:
-            f.write("## Tasks\n- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: task-1\n")
+            f.write("## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
         self.task("Test: sudo rm -rf x")
         _, probs = plan_check_stage.check_stage(self.d, repo=self.ws)
         self.assertTrue(any(p.startswith("sessioncmd: task-1:") for p in probs), probs)

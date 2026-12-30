@@ -191,7 +191,7 @@ class TestrunFromRef(unittest.TestCase):
         with open(os.path.join(self.d, TASK_1 + ".md"), "w") as f:
             f.write(f"Type: code\nPredicted paths: {FIRST_FILE}\nTest: pytest -q x\n")
         with open(os.path.join(self.d, "TASKS.md"), "w") as f:
-            f.write(f"## Tasks\n- [ ] {TASK_1} one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: {TASK_1}\n")
+            f.write(f"## Tasks\n- [ ] {TASK_1} one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
 
     def seen_files(self, **kwargs) -> dict:
         """Run testrun_stage with a runner that records which files its worktree holds; -> the record."""

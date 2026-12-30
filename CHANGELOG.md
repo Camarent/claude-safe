@@ -23,6 +23,11 @@ All notable changes to this project are listed here. The format follows
 - docs: the design rule that the pipeline is project agnostic, in `docs/ARCHITECTURE.md` and in the practices that planners and reviewers read
 - costs: price rows for Opus 5.6, Sonnet 5.6 and Sonnet 5.5
 
+### Removed
+
+- plans: a `TASKS.md` with tasks and without the header line `Graph: depends` is not run any more; the driver asks the lead and `cs-plan check` reports it. The reader for the old wave plans and their merge steps (`merge-w<N>`, late and partial merges) is gone
+- `cs-merge-wave --close-wave` (use `--close-batch b<k>`) and `cs-wave run --max-waves` (use `--max-dispatches`)
+
 ### Changed
 
 - entries: the probe, the examiner and their briefs work for a project in any language: they use the commands of its settings and files, and a throwaway check in its own language in the scratch folder. A scenario that cannot run is `not checked`: shown to the lead, in the pull request and in the end message, never passed as met and no block (`examiner_unchecked_blocks` asks the lead), and an entry of which nothing could run stays in the backlog, blocked (`examiner_unexamined_stays`)
@@ -35,6 +40,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- stage driver: a project without worktrees whose tasks worked in place closes its merge batch at once; before, a `Graph: depends` plan stopped there with "no task can start"
+- plan writer: a rewrite of `TASKS.md` keeps a `Graph: depends` line that stood under `## Graph`
 - rebase: a conflict in one repo of a job puts that repo and the ones rebased before it back as they were, files set aside included
 - task gate: the wait for another gate run's comparison with the stage base ends with the step's wait budget
 - tests: `ptest.py` without qrun holds the memory limit of one run and exits with 137 when it is stopped

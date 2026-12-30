@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -14,24 +15,22 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = """| task | what | owner | price | review |
 |---|---|---|---|---|
-| task-1 | a | dev | 1 | wave W1, haiku |
-| task-2 | b | dev | 1 | wave W2, haiku |
+| task-1 | a | dev | 1 | task |
+| task-2 | b | dev | 1 | Depends: task-1 |
 
 ## Graph
-wave 1: task-1
-wave 2: task-2
+Graph: depends
 flags: no-test no-audit no-retro no-push no-clean no-index
 PRE-APPROVED: master merge
 """
 
 
 TASKS_WITH_DEPENDS = """## Tasks
-- task-1 a - review: wave W1
-- task-2 b - review: wave W2 - depends: task-1
+- task-1 a - review: task
+- task-2 b - review: task - depends: task-1
 
 ## Graph
-wave 1: task-1
-wave 2: task-2
+Graph: depends
 flags: no-test no-audit no-retro no-push no-clean no-index
 PRE-APPROVED: master merge
 """
@@ -42,7 +41,10 @@ def ev(kind, task, **kw):
 
 
 def done(task, i, role="dev", verdict="DONE", file="f.md"):
-    return [ev("dispatch", task, id=i, agent=role, role=role, model="haiku"), ev("report", task, id=i, role=role, verdict=verdict, file=file)]
+    """The events of one finished step. The base dispatch of batch k (merge-b<k>) covers task-k, as the driver logs it."""
+    batch = re.fullmatch(r"merge-b(\d+)", task)
+    covers = {"tasks": [f"task-{batch[1]}"]} if batch else {}
+    return [ev("dispatch", task, id=i, agent=role, role=role, model="haiku", **covers), ev("report", task, id=i, role=role, verdict=verdict, file=file)]
 
 
 def passed(task, i):
@@ -89,21 +91,22 @@ class Base(unittest.TestCase):
 
 class SkippedMerge(Base):
     def test_skipped_wave_merge_is_not_dispatched_and_no_late_merge(self):
-        self.log(*passed("task-1", "a1"), ev("skip", "merge-w1"))
+        self.log(*passed("task-1", "a1"), ev("skip", "merge-b1"))
         d = self.first()
         self.assertNotIn("merge", d["task"])
         self.assertEqual(d["agent"], "dev")
 
     def test_skip_after_failed_merge_closes_the_merge_fix_too(self):
-        self.log(*passed("task-1", "a1"), *done("merge-w1", "a3", "script", "FAIL", "m1.md"), ev("skip", "merge-w1"))
+        self.log(*passed("task-1", "a1"), *done("merge-b1", "a3", "script", "FAIL", "m1.md"), ev("skip", "merge-b1"))
         d = self.first()
         self.assertNotIn("merge", d["task"])
         self.assertEqual(d["agent"], "dev")
 
     def test_unskipped_wave_merge_is_still_dispatched(self):
+        self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
         self.log(*passed("task-1", "a1"))
         d = self.first()
-        self.assertEqual((d["task"], d["agent"]), ("merge-w1", "script"))
+        self.assertEqual((d["task"], d["agent"]), ("merge-b1", "script"))
 
 
 class WaveClosedByRemerge(Base):
@@ -115,28 +118,22 @@ class WaveClosedByRemerge(Base):
         report = self.w / "m1.md"
         report.write_text(report_text, encoding="utf-8")
         self.evs = []
-        self.log(*passed("task-1", "a1"), *done("merge-w1", "a2", "script", "FAIL", str(report)), *ladder)
-        self.log(*passed("task-2", "a8"), *done("merge-w2", "a9", "script"))
+        self.log(*passed("task-1", "a1"), *done("merge-b1", "a2", "script", "FAIL", str(report)), *ladder)
+        self.log(*passed("task-2", "a8"), *done("merge-b2", "a9", "script"))
         return json.dumps(graph.decide(self.a))
 
     def test_remerge_done_closes_the_wave(self):
         red = graph_merge_fix.MERGE_RED_MARK
-        gate_fix = done("fix-gate-w1", "a3")
-        second_gate_fix = done("merge-w1-g1", "a4", "script", "FAIL", str(self.w / "m1.md")) + done("fix-gate-w1-2", "a5")
+        gate_fix = done("fix-gate-b1", "a3")
+        second_gate_fix = done("merge-b1-g1", "a4", "script", "FAIL", str(self.w / "m1.md")) + done("fix-gate-b1-2", "a5")
         ladders = {
-            "merge-w1-g1": (red, gate_fix + done("merge-w1-g1", "a4", "script")),
-            "merge-w1-g2": (red, gate_fix + second_gate_fix + done("merge-w1-g2", "a6", "script")),
-            "merge-w1-2": ("conflict", done("merge-fix-w1", "a3", "merger") + done("merge-w1-2", "a4", "script")),
+            "merge-b1-g1": (red, gate_fix + done("merge-b1-g1", "a4", "script")),
+            "merge-b1-g2": (red, gate_fix + second_gate_fix + done("merge-b1-g2", "a6", "script")),
+            "merge-b1-2": ("conflict", done("merge-fix-b1", "a3", "merger") + done("merge-b1-2", "a4", "script")),
         }
         for sid, (report_text, ladder) in ladders.items():
             with self.subTest(sid):
                 self.assertNotIn("no task can start", self.decided(report_text, *ladder))
-
-    def test_failed_remerge_partial_or_late_merge_does_not_close_the_wave(self):
-        for sid, verdict in (("merge-w1-g1", "FAIL"), ("merge-w1-p1", "DONE"), ("merge-w1-late", "DONE")):
-            with self.subTest(sid):
-                evs = done("merge-w1", "a1", "script", "FAIL") + done(sid, "a2", "script", verdict)
-                self.assertFalse(graph_merge_steps.ladder_done(evs, "w1"))
 
 
 class AlreadyMerged(Base):
@@ -149,8 +146,9 @@ class AlreadyMerged(Base):
         self.assertEqual(d["agent"], "dev")
 
     def test_unmerged_branch_still_dispatches_the_merge(self):
+        self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
         self.log(*passed("task-1", "a1"))
-        self.assertEqual(self.first()["task"], "merge-w1")
+        self.assertEqual(self.first()["task"], "merge-b1")
 
 
 if __name__ == "__main__":

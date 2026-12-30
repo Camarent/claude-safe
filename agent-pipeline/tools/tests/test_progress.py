@@ -57,8 +57,8 @@ class StatusLine(unittest.TestCase):
         with open(os.path.join(stage, "TASKS.md"), "w") as f:
             f.write(
                 "| task | what | owner | price | review |\n|---|---|---|---|---|\n"
-                + "".join(f"| task-{i} | x | dev | 1 | wave {1 if i < 3 else 2}, haiku |\n" for i in range(1, 6))
-                + "\n## Graph\nwave 1: task-1, task-2 | wave 2: task-3, task-4, task-5\n"
+                + "".join(f"| task-{i} | x | dev | 1 | task |\n" for i in range(1, 6))
+                + "\n## Graph\nGraph: depends\n"
             )
         ev = [
             {"ev": "dispatch", "id": "a1", "task": "task-1", "role": "dev"},
@@ -146,10 +146,10 @@ class EventLine(unittest.TestCase):
             "t3 report reviewer PASS",
         )
         self.assertEqual(
-            progress.event_line({"ev": "report", "id": "merge-w1", "role": "script", "verdict": "FAIL"}),
-            "merge-w1 report script FAIL",
+            progress.event_line({"ev": "report", "id": "merge-b1", "role": "script", "verdict": "FAIL"}),
+            "merge-b1 report script FAIL",
         )  # a merge step has no task: its id shows
-        self.assertEqual(progress.event_line({"ev": "dispatch", "id": "pr-push-w1", "role": "script"}), "pr-push-w1 dispatch script")
+        self.assertEqual(progress.event_line({"ev": "dispatch", "id": "pr-push-b1", "role": "script"}), "pr-push-b1 dispatch script")
         self.assertEqual(progress.event_line({"ev": "skip", "id": "a3", "task": "t5", "role": "dev"}), "t5 skip dev")
 
     def test_event_lines_skip_other_events(self):
@@ -173,7 +173,7 @@ class RunWaveEvents(unittest.TestCase):
                 + "".join(f"| {n} | g | true | | src/{n} | todo |\n" for n in ("01-a", "02-b", "03-c"))
             )
         with open(os.path.join(stage, "TASKS.md"), "w") as f:
-            f.write("| task | what | owner | price | review |\n|---|---|---|---|---|\n| u7 | x | dev | 1 | wave 1, haiku |\n")
+            f.write("| task | what | owner | price | review |\n|---|---|---|---|---|\n| u7 | x | dev | 1 | task |\n")
         with open(os.path.join(stage, "orch.jsonl"), "w") as f:
             f.write(json.dumps({"ev": "dispatch", "id": "old1", "task": "task-0", "role": "dev"}) + "\n")
         c = Ctx(SimpleNamespace(stage="F/phases/02-b", dir=d))
@@ -200,7 +200,7 @@ class RunWaveEvents(unittest.TestCase):
                 + "".join(f"| {n} | g | true | | src/{n} | todo |\n" for n in ("01-a", "02-b", "03-c"))
             )
         with open(os.path.join(stage, "TASKS.md"), "w") as f:
-            f.write("| task | what | owner | price | review |\n|---|---|---|---|---|\n| u7 | x | dev | 1 | wave 1, haiku |\n")
+            f.write("| task | what | owner | price | review |\n|---|---|---|---|---|\n| u7 | x | dev | 1 | task |\n")
         open(os.path.join(stage, "orch.jsonl"), "w").close()
         return Ctx(SimpleNamespace(stage="F/phases/02-b", dir=d))
 
@@ -256,10 +256,10 @@ class RunWaveEvents(unittest.TestCase):
 
     def test_merge_and_push_step_events_each_print_one_line(self):
         evs = [
-            {"ev": "report", "id": "merge-w1", "role": "script", "verdict": "FAIL"},
-            {"ev": "dispatch", "id": "pr-push-w1", "role": "script"},
+            {"ev": "report", "id": "merge-b1", "role": "script", "verdict": "FAIL"},
+            {"ev": "dispatch", "id": "pr-push-b1", "role": "script"},
         ]
-        self.assertEqual(progress.event_lines(evs), ["merge-w1 report script FAIL", "pr-push-w1 dispatch script"])
+        self.assertEqual(progress.event_lines(evs), ["merge-b1 report script FAIL", "pr-push-b1 dispatch script"])
 
 
 if __name__ == "__main__":

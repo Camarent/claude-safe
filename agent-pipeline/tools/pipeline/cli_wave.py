@@ -7,7 +7,6 @@
 Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS;
 a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
 Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from the task list, pipeline/limits.py),
---max-waves N: an alias of --max-dispatches N (the smaller applies), printed as a note;
 --max-sessions (loop guard over all model sessions; default 60 + 8 per task).
 Haiku and scripts are free. Exit: 0 done, 3 limit hit, 4 blocked: back to the lead (.work/S/BLOCKED.md).
 Metrics: .work/S/metrics.jsonl (append-only).
@@ -97,8 +96,6 @@ def _sweep_roots() -> tuple[str, ...]:
 
 def cmd_run(a, on_closing: Callable | None = None) -> int:
     """on_closing(run, ctx): called before a closing dispatch (every task merged) starts; a hook that raises is logged and the run goes on."""
-    if getattr(a, "max_waves", None):
-        print(entry.alias_line(f"--max-waves {a.max_waves}", f"--max-dispatches {a.max_waves}"))  # the dry run and the real run both read the folded cap
     a = Run.of(a)  # built once here; the whole run path (branches, Ctx, loop, limits) reads the frozen state
     launcher_guard.announce(project(a.dir), a.stage, a.dry_run)  # the driver launch line; a dry run prints nothing
     if a.dry_run:

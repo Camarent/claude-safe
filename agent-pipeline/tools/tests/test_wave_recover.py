@@ -21,9 +21,9 @@ MAX_CALLS = 200  # bound on `next` calls for the drive: a run that never reaches
 TASKS_MD = (
     "| task | what | owner | price | review |\n"
     "|---|---|---|---|---|\n"
-    "| task-1 | a | dev | 1 | wave 1, haiku |\n"
-    "| task-2 | b | dev | 1 | wave 1, haiku |\n"
-    "\n## Graph\nwave 1: task-1, task-2\nflags: no-retro\n"
+    "| task-1 | a | dev | 1 | task |\n"
+    "| task-2 | b | dev | 1 | task |\n"
+    "\n## Graph\nGraph: depends\nflags: no-retro\n"
 )
 UNREPORTED_RE = re.compile(r"^(\S+) \(.*\) was dispatched but never reported")  # the message `next` gives for an open dispatch
 VERDICTS = {  # the verdict each agent's fake session reports; agents not listed answer DONE

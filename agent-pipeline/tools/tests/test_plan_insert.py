@@ -12,8 +12,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, graph, graph_legacy, graph_merge_steps, progress
-from pipeline.configuration import EV_DISPATCH, MERGE_STEP_PREFIX
+from pipeline import cli_plan, graph, graph_merge_steps, progress
 from pipeline.plan_insert import _rename_files
 from pipeline.tasks import parse_tasks
 from tests.isolated import isolate_cwd
@@ -241,63 +240,3 @@ def _run(d, *argv):
     with redirect_stdout(out), redirect_stderr(err):
         rc = cli_plan.main([*argv, "--dir", d])
     return rc, out.getvalue(), err.getvalue()
-
-
-class OldFormEdits(unittest.TestCase):
-    """An old-form stage (wave tokens, Graph text, no Graph: depends header) edited in place: no header, no wave on a new task, no renumber."""
-
-    def setUp(self):
-        isolate_cwd(self)
-        self.d = tracked_mkdtemp()
-        subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)
-        self.w = Path(self.d, ".work", "s")
-        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
-        _run(self.d, "stage-init", "--stage", "s", "--goal", "g", "--flags", FLAGS)
-        for n, path in ((1, "a/x.py"), (2, "b/y.py"), (3, "c/z.py")):
-            _run(self.d, "task", "--stage", "s", "--id", str(n), "--title", f"Do {n}", "--paths", path, "--test", "echo ok", "--done", "ok")
-        lines = ["# Stage: s", "Goal: g", f"flags: {FLAGS}", "", "## Tasks"]
-        lines += [f"- {t} Do {n} - review: wave W{n}" for n, t in ((1, T1), (2, T2), (3, T3))]
-        lines += ["", "## Graph", "wave 1: task-1 | wave 2: task-2 | wave 3: task-3", ""]
-        (self.w / "TASKS.md").write_text("\n".join(lines), encoding="utf-8")
-
-    def engine(self):
-        """-> {task id: ids it waits for}, the view the engine takes of the old form (waves for a plan with no Depends lines)."""
-        return graph_legacy.effective_depends(parse_tasks(str(self.w / "TASKS.md")))
-
-    def first_wave_members(self):
-        evs = [{"ev": EV_DISPATCH, "task": f"{MERGE_STEP_PREFIX}1"}]
-        return [b.members for b in graph_legacy.merge_batches(evs, parse_tasks(str(self.w / "TASKS.md")))]
-
-    def test_task_added_to_old_form_has_no_wave_and_keeps_the_graph(self):
-        rc, out, err = _run(self.d, "task", "--stage", "s", "--id", "4", "--title", "Do 4", "--paths", "d/w.py", "--test", "echo ok", "--done", "ok")
-        self.assertEqual(rc, 0, out + err)
-        text = (self.w / "TASKS.md").read_text(encoding="utf-8")
-        self.assertIn(f"- {T4} Do 4 - review: task\n", text)
-        self.assertIn(f"- {T1} Do 1 - review: wave W1\n", text)
-        self.assertIn("wave 1: task-1 | wave 2: task-2 | wave 3: task-3", text)
-        self.assertNotIn("Graph: depends", text)
-        self.assertNotIn("Wave:", (self.w / f"{T4}.md").read_text(encoding="utf-8"))
-
-    def test_edit_depends_on_old_form_keeps_every_other_engine_depends(self):
-        before = self.engine()
-        rc, out, err = _run(self.d, "edit-task", "--stage", "s", "--id", "3", "--depends", "1")
-        self.assertEqual(rc, 0, out + err)
-        after = self.engine()
-        self.assertEqual(after[T1], before[T1])
-        self.assertEqual(after[T2], before[T2])
-        self.assertEqual(set(after[T3]), {T1, T2})
-
-    def test_before_on_old_form_never_renumbers(self):
-        rc, out, err = _run(self.d, "task", "--stage", "s", "--before", "2", "--title", "New", "--paths", "e/v.py", "--test", "echo ok", "--done", "ok")
-        self.assertEqual(rc, 0, out + err)
-        self.assertIn("# task-2: Do 2", (self.w / "task-2.md").read_text(encoding="utf-8"))
-        self.assertIn(f"# {T4}: New", (self.w / f"{T4}.md").read_text(encoding="utf-8"))
-        self.assertEqual(set(self.engine()), {T1, T2, T3, T4})
-        self.assertIn(T4, self.engine()[T2])
-
-    def test_wave_one_members_do_not_change_after_old_form_edits(self):
-        before = self.first_wave_members()
-        _run(self.d, "task", "--stage", "s", "--id", "4", "--title", "Do 4", "--paths", "d/w.py", "--test", "echo ok", "--done", "ok")
-        _run(self.d, "edit-task", "--stage", "s", "--id", "3", "--depends", "1")
-        _run(self.d, "task", "--stage", "s", "--before", "2", "--title", "New", "--paths", "e/v.py", "--test", "echo ok", "--done", "ok")
-        self.assertEqual(self.first_wave_members(), before)

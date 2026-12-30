@@ -68,7 +68,7 @@ class RetryTaskEdit(unittest.TestCase):
         self.assertEqual([e["ev"] for e in self.events()], ["report"])
 
     def test_unknown_task_exits_non_zero_and_changes_nothing(self):
-        for step in ("task-99", "merge-w1"):
+        for step in ("task-99", "merge-b1"):
             with self.subTest(step=step):
                 with self.assertRaises(SystemExit) as cm:
                     self.retry(step=step, field=["done"], value=[DONE_TEXT])

@@ -110,7 +110,7 @@ class ToolBlockTest(unittest.TestCase):
     def test_plan_check_wires_the_rule(self):
         self.task("task-1", "# T1\nPredicted paths: a.js\nTest: npx madge --circular src\nDone: C1: no cycles\n")
         with open(os.path.join(self.d, "TASKS.md"), "w", encoding="utf-8") as f:
-            f.write("## Tasks\n- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: task-1\n")
+            f.write("## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
         fake, _ = self.probe(BAD)
 
         def with_fake_probe(d, ents):

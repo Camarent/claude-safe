@@ -1,4 +1,4 @@
-"""C1/C2/C3: a merge FAIL after a merger round gets up to merge_fix_tries merger rounds: round 2 is merge-fix-w<N>-2 with its re-merge merge-w<N>-2-2; the round limit then goes to the lead (ask_main). merge_fix_tries 1 keeps one round."""
+"""C1/C2/C3: a merge FAIL after a merger round gets up to merge_fix_tries merger rounds: round 2 is merge-fix-b<N>-2 with its re-merge merge-b<N>-2-2; the round limit then goes to the lead (ask_main). merge_fix_tries 1 keeps one round."""
 
 import os
 import subprocess
@@ -13,11 +13,11 @@ from tests.support import graph_units as gmu
 
 TASKS = """| task | what | owner | price | review |
 |---|---|---|---|---|
-| task-1 | a | dev | 1 | wave W1, haiku |
-| task-2 | b | dev | 1 | wave W1, haiku |
+| task-1 | a | dev | 1 | task |
+| task-2 | b | dev | 1 | task |
 
 ## Graph
-wave 1: task-1, task-2
+Graph: depends
 flags: {flags}
 PRE-APPROVED: master merge
 """
@@ -77,19 +77,19 @@ class MergeFixRounds(gmu.Base):
         return r
 
     def wave_verdict(self):
-        return graph.last_verdict(graph.read_jsonl(str(self.w / "orch.jsonl")), "merge-w1")
+        return graph_merge_steps.last_verdict(graph.read_jsonl(str(self.w / "orch.jsonl")), "merge-b1")
 
     def start_with_first_round(self):
-        """The script merge FAILs on a conflict, merger round 1 reports DONE, the re-merge merge-w1-2 is dispatched next."""
+        """The script merge FAILs on a conflict, merger round 1 reports DONE, the re-merge merge-b1-2 is dispatched next."""
         self.scenario()
         self.log(
             *gmu.passed("task-1", "a1"),
             *gmu.passed("task-2", "a2"),
-            *gmu.done("merge-w1", "a3", "script", "FAIL", self.report("m1.md", f"VERDICT: FAIL\ntask-1: {MERGE_CONFLICT_MARK}\n")),
+            *gmu.done("merge-b1", "a3", "script", "FAIL", self.report("m1.md", f"VERDICT: FAIL\ntask-1: {MERGE_CONFLICT_MARK}\n")),
         )
-        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-fix-w1")
-        self.log(*gmu.done("merge-fix-w1", "a4", "merger", "DONE", self.report("fix1.md", "VERDICT: DONE\nRESOLVED: docs/x.md: both: merged both sides\n")))
-        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-w1-2")
+        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-fix-b1")
+        self.log(*gmu.done("merge-fix-b1", "a4", "merger", "DONE", self.report("fix1.md", "VERDICT: DONE\nRESOLVED: docs/x.md: both: merged both sides\n")))
+        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-b1-2")
 
     def re_merge_fails(self, step_id, event_id):
         """The re-merge `step_id` FAILs on a conflict (no red gate): the next decide() decides the next round."""
@@ -99,43 +99,43 @@ class MergeFixRounds(gmu.Base):
         self.log(*gmu.done(step_id, event_id, "merger", "DONE", self.report(f"{step_id}.md", "VERDICT: DONE\nRESOLVED: docs/x.md: both: merged both sides\n")))
 
     def test_second_round_after_a_failed_remerge_ends_done(self):
-        """C1/C3, the project-x shape: FAIL, fix, FAIL again, second fix, DONE. Round 2 is merge-fix-w1-2 with re-merge merge-w1-2-2, the step ids stay unique and the wave ends DONE."""
+        """C1/C3, the project-x shape: FAIL, fix, FAIL again, second fix, DONE. Round 2 is merge-fix-b1-2 with re-merge merge-b1-2-2, the step ids stay unique and the wave ends DONE."""
         self.start_with_first_round()
-        self.re_merge_fails("merge-w1-2", "a5")
-        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-fix-w1-2")
-        self.merger_done("merge-fix-w1-2", "a6")
-        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-w1-2-2")
-        self.log(*gmu.done("merge-w1-2-2", "a7", "script", "DONE", self.report("m3.md", "VERDICT: DONE\n")))
+        self.re_merge_fails("merge-b1-2", "a5")
+        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-fix-b1-2")
+        self.merger_done("merge-fix-b1-2", "a6")
+        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-b1-2-2")
+        self.log(*gmu.done("merge-b1-2-2", "a7", "script", "DONE", self.report("m3.md", "VERDICT: DONE\n")))
         r = self.decide()
-        self.assertNotIn("merge-w1", [d["task"] for d in r.get("dispatches", [])])
+        self.assertNotIn("merge-b1", [d["task"] for d in r.get("dispatches", [])])
         self.assertEqual(self.wave_verdict(), DONE)
         merges = [t for t in self.dispatched if t.startswith("merge")]
-        self.assertEqual(merges, ["merge-fix-w1", "merge-w1-2", "merge-fix-w1-2", "merge-w1-2-2"])
+        self.assertEqual(merges, ["merge-fix-b1", "merge-b1-2", "merge-fix-b1-2", "merge-b1-2-2"])
         self.assertEqual(len(merges), len(set(merges)))
 
     def test_second_round_fail_goes_to_the_lead(self):
         """C3, blocked after the limit: round 2 is also FAIL (no red gate) with merge_fix_tries 2 -> ask_main, no third merger."""
         self.start_with_first_round()
-        self.re_merge_fails("merge-w1-2", "a5")
-        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-fix-w1-2")
-        self.merger_done("merge-fix-w1-2", "a6")
-        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-w1-2-2")
-        self.re_merge_fails("merge-w1-2-2", "a7")
+        self.re_merge_fails("merge-b1-2", "a5")
+        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-fix-b1-2")
+        self.merger_done("merge-fix-b1-2", "a6")
+        self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-b1-2-2")
+        self.re_merge_fails("merge-b1-2-2", "a7")
         r = self.decide()
         self.assertEqual(r["action"], "ask_main")
-        self.assertNotIn("merge-fix-w1-3", self.dispatched)
-        self.assertEqual(self.dispatched.count("merge-fix-w1-2"), 1)
+        self.assertNotIn("merge-fix-b1-3", self.dispatched)
+        self.assertEqual(self.dispatched.count("merge-fix-b1-2"), 1)
         self.assertEqual(self.wave_verdict(), FAIL)
-        self.assertIn("merge-w1-2-2", r["message"])
+        self.assertIn("merge-b1-2-2", r["message"])
 
     def test_one_round_limit_asks_the_lead_after_the_first_fail(self):
         """C2: merge_fix_tries 1 keeps one round: the first re-merge FAIL goes to the lead, no second merger."""
         self.cfg(worktrees=True, merge_fix_tries=1)
         self.start_with_first_round()
-        self.re_merge_fails("merge-w1-2", "a5")
+        self.re_merge_fails("merge-b1-2", "a5")
         r = self.decide()
         self.assertEqual(r["action"], "ask_main")
-        self.assertNotIn("merge-fix-w1-2", self.dispatched)
+        self.assertNotIn("merge-fix-b1-2", self.dispatched)
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ from retro import retro_vibe_failures as vibe_failures
 from retro.retro_shared_files import shared_lines
 
 SIGNAL_RE = re.compile(r"^RETRO ([\w-]+):\s*(.*)$")
-ASK_TASK_RE = re.compile(r"^[\w.-]*\d[\w.-]*: ")  # "task-5: " or "merge-w1: " (an id with a digit) in front of the cause; "error: ..." is part of the cause
+ASK_TASK_RE = re.compile(r"^[\w.-]*\d[\w.-]*: ")  # "task-5: " or "merge-b1: " (an id with a digit) in front of the cause; "error: ..." is part of the cause
 
 
 def read(path):

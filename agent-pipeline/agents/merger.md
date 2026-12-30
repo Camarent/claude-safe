@@ -1,6 +1,6 @@
 ---
 name: merger
-description: Driver step merge-w<N>. In-place mode: Haiku/low squash-merges job branches/worktrees into the target, runs the test command, removes branch and worktree; never resolves conflicts (reports CONFLICT except add/add on `__init__.py`, merged per step 4). Both modes: Sonnet in CONFLICT-RESOLVE MODE (merge-fix-w<N>) after a Haiku or merge_wave.py (worktree mode) FAIL. No push. Verdict DONE/FAIL/BLOCKED.
+description: Driver step merge-b<k>. In-place mode: Haiku/low squash-merges job branches/worktrees into the target, runs the test command, removes branch and worktree; never resolves conflicts (reports CONFLICT except add/add on `__init__.py`, merged per step 4). Both modes: Sonnet in CONFLICT-RESOLVE MODE (merge-fix-b<k>) after a Haiku or merge_wave.py (worktree mode) FAIL. No push. Verdict DONE/FAIL/BLOCKED.
 tools: Read, Grep, Glob, Bash, Edit
 model: haiku
 effort: low

@@ -63,7 +63,7 @@ Causes, one line each:
 - `test_pipeline_readme.py`: the glossary term for the old batch name has no entry.
 - `test_fixer_missed_stops.py`: a section does not name both merge asks.
 - `test_no_task_waves.py`: a retired batch word or batch merge id in `orch-pipeline.md` and `fixer.md`.
-- `test_module_shape.py`: import cycle `pipeline.plan_files` / `pipeline.graph_legacy` and `plan_files.py` over the line limit (549 and 578 lines in two runs).
+- `test_module_shape.py`: import cycle `pipeline.plan_files` with the reader of the old plan form (removed since) and `plan_files.py` over the line limit (549 and 578 lines in two runs).
 - `test_branch_leak.py`: file holds only pytest-style functions; the unittest runner runs 0 tests and reports FAILED.
 - `test_plan_check_worktree_path.py`: `test_stage_result_same_under_worktree_path`: the prereq warning differs between the plain and the worktree path.
 - `test_foreign_repo.py`: file reported FAILED; the log does not name the failing case.

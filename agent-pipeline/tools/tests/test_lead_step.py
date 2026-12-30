@@ -179,7 +179,7 @@ class LeadAskWaitsForDepends(unittest.TestCase):
         self.assertEqual(graph_batch._eligible(self.tasks), {"task-1", "task-2"})
 
     def test_dependent_waits_for_the_skip_of_its_step(self):
-        task = GraphTask("task-2", 1, ("ops-1",))
+        task = GraphTask("task-2", ("ops-1",))
         self.assertEqual(startable([task], set(), {"task-1"}, {}, 0), [])
         self.assertEqual(startable([task], set(), {"task-1", "ops-1"}, {}, 0), ["task-2"])
 

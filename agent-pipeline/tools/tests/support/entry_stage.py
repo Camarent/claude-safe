@@ -18,7 +18,7 @@ def report(status, *findings, word="CLEAN", **extra):
 class EntryStage(PhaseHarness):
     def setUp(self):
         super().setUp()
-        tasks = "# s\n\n## Tasks\n- task-1 a - review: task\n\nflags: no-docs no-index no-retro\n"
+        tasks = "# s\n\n## Tasks\n- task-1 a - review: task\n\nGraph: depends\nflags: no-docs no-index no-retro\n"
         Path(self.d, ".work/s/TASKS.md").write_text(tasks, encoding="utf-8")
         entries = Path(self.d, ".work/s/feedback/entries.md")
         entries.parent.mkdir()

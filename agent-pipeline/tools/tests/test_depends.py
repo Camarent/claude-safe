@@ -31,8 +31,8 @@ class Parse(unittest.TestCase):
     def test_depends_on_the_row_or_a_later_line(self):
         t = parse(
             md(
-                "| task-1 | a | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | wave W2, haiku |\n| task-3 | c | dev | 1 | wave W2, haiku |\nDepends: task-1, task-2\n",
-                "wave 1: task-1\nwave 2: task-2\nwave 3: task-3",
+                "| task-1 | a | dev | 1 | task |\n| task-2 | b Depends: task-1 | dev | 1 | task |\n| task-3 | c | dev | 1 | task |\nDepends: task-1, task-2\n",
+                "Graph: depends",
             )
         )
         by = {x["id"]: x.get("depends", []) for x in t}
@@ -41,20 +41,20 @@ class Parse(unittest.TestCase):
 
     def test_bad_depends_are_named(self):
         for dep, word in (("task-1", "itself"), ("task-9", "not in TASKS.md")):
-            t = parse(md(f"| task-1 | a Depends: {dep} | dev | 1 | wave W1, haiku |\n", "wave 1: task-1"))
+            t = parse(md(f"| task-1 | a Depends: {dep} | dev | 1 | task |\n", "Graph: depends"))
             self.assertIn(word, depends_problem(t) or "")
 
     def test_same_wave_is_fine_and_a_cycle_is_a_problem(self):
-        t = parse(md("| task-1 | a | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | wave W1, haiku |\n", "wave 1: task-1, task-2"))
+        t = parse(md("| task-1 | a | dev | 1 | task |\n| task-2 | b Depends: task-1 | dev | 1 | task |\n", "Graph: depends"))
         self.assertIsNone(depends_problem(t))
         t = parse(
             md(
-                "| task-1 | a Depends: task-2 | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | wave W1, haiku |\n",
-                "wave 1: task-1, task-2",
+                "| task-1 | a Depends: task-2 | dev | 1 | task |\n| task-2 | b Depends: task-1 | dev | 1 | task |\n",
+                "Graph: depends",
             )
         )
         self.assertIn("Depends cycle", depends_problem(t) or "")
-        t = parse(md("| task-1 | a | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | none |\n", "wave 1: task-1"))
+        t = parse(md("| task-1 | a | dev | 1 | task |\n| task-2 | b Depends: task-1 | dev | 1 | none |\n", "Graph: depends"))
         self.assertIsNone(depends_problem(t))
 
 
@@ -69,7 +69,7 @@ class Schedule(unittest.TestCase):
         rows = "".join(
             f"| task-{i} | x{dep} | dev | 1 | wave W, haiku |\n" for i, dep in ((1, ""), (2, ""), (3, " Depends: task-1"), (4, ""), (5, " Depends: task-2"))
         )
-        (self.w / "TASKS.md").write_text(md(rows, "wave 1: task-1, task-2\nwave 2: task-3, task-4, task-5"), encoding="utf-8")
+        (self.w / "TASKS.md").write_text(md(rows, "Graph: depends"), encoding="utf-8")
 
     def log(self, *events):
         self.evs.extend(events)
@@ -104,8 +104,8 @@ class Schedule(unittest.TestCase):
     def test_a_wave_with_every_task_held_dispatches_no_merger(self):
         (self.w / "TASKS.md").write_text(
             md(
-                "| task-1 | a | dev | 1 | wave W1, haiku |\n| task-2 | b Depends: task-1 | dev | 1 | wave W2, haiku |\n",
-                "wave 1: task-1\nwave 2: task-2",
+                "| task-1 | a | dev | 1 | task |\n| task-2 | b Depends: task-1 | dev | 1 | task |\n",
+                "Graph: depends",
                 flags="no-test no-audit no-retro no-index no-push no-clean",
             ),
             encoding="utf-8",
@@ -115,17 +115,9 @@ class Schedule(unittest.TestCase):
         self.assertEqual(r["action"], "ask_main")  # not a merger for the empty wave 2
         self.assertIn(T2, r["message"])
 
-    def test_without_depends_a_blocked_task_stops_the_stage(self):
-        rows = "".join(f"| task-{i} | x | dev | 1 | wave W, haiku |\n" for i in (1, 2, 3))
-        (self.w / "TASKS.md").write_text(md(rows, "wave 1: task-1, task-2\nwave 2: task-3"), encoding="utf-8")
-        self.blocked("task-1", 1)
-        self.done("task-2", 2)
-        r = graph.decide(self.a)
-        self.assertEqual(r["action"], "ask_main")
-
     def test_manual_step_does_not_stop_the_dev_tasks_of_its_wave(self):
-        rows = "| task-1 | a | dev | 1 | wave W1, haiku |\n- [ ] ops-1 manual: rotate the key\n"
-        (self.w / "TASKS.md").write_text(md(rows, "wave 1: task-1, ops-1"), encoding="utf-8")
+        rows = "| task-1 | a | dev | 1 | task |\n- [ ] ops-1 manual: rotate the key\n"
+        (self.w / "TASKS.md").write_text(md(rows, "Graph: depends"), encoding="utf-8")
         r = graph.decide(self.a)
         self.assertEqual([d["task"] for d in r["dispatches"]], [T1])
         self.done("task-1", 1)
@@ -134,23 +126,10 @@ class Schedule(unittest.TestCase):
         self.assertIn("ops-1", r["message"])
 
     def test_bad_depends_ask_the_lead(self):
-        (self.w / "TASKS.md").write_text(md("| task-1 | a Depends: task-7 | dev | 1 | wave W1, haiku |\n", "wave 1: task-1"), encoding="utf-8")
+        (self.w / "TASKS.md").write_text(md("| task-1 | a Depends: task-7 | dev | 1 | task |\n", "Graph: depends"), encoding="utf-8")
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
         self.assertIn(T7, r["message"])
-
-
-class UnmergedDeps(unittest.TestCase):
-    def test_dependent_is_held_while_its_dependency_work_is_not_merged(self):
-        t = {"id": "task-16", "depends": ["task-14"]}
-        with mock.patch.object(graph, "job_info", return_value={"root": "x"}), mock.patch.object(graph, "tasks_merged", return_value=False) as tm:
-            self.assertTrue(graph._unmerged_deps(SimpleNamespace(), t))
-        tm.assert_called_once_with(mock.ANY, ["task-14"])
-        with mock.patch.object(graph, "job_info", return_value={"root": "x"}), mock.patch.object(graph, "tasks_merged", return_value=True):
-            self.assertFalse(graph._unmerged_deps(SimpleNamespace(), t))
-        with mock.patch.object(graph, "job_info", return_value=None):  # no job worktree left: nothing to wait for
-            self.assertFalse(graph._unmerged_deps(SimpleNamespace(), t))
-        self.assertFalse(graph._unmerged_deps(SimpleNamespace(), {"id": "task-1"}))
 
 
 class DryStub(unittest.TestCase):
@@ -165,9 +144,9 @@ class FlagResolved(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             rep, log = Path(d, "r.md"), Path(d, "log.jsonl")
             rep.write_text("VERDICT: DONE\nRESOLVED: a.py: dev: other side contained\nnoise\n")
-            log.write_text(json.dumps({"ev": "report", "task": "merge-fix-w1", "file": str(rep)}) + "\n")
+            log.write_text(json.dumps({"ev": "report", "task": "merge-fix-b1", "file": str(rep)}) + "\n")
             with mock.patch.object(graph_merge_fix, "paths", return_value=(d, str(log))):
-                graph_merge_fix.flag_resolved(SimpleNamespace(), "w1")
+                graph_merge_fix.flag_resolved(SimpleNamespace(), "b1")
             evs = [json.loads(x) for x in log.read_text().splitlines()]
             self.assertEqual([e["ev"] for e in evs], ["report", "resolved"])
             self.assertIn("a.py: dev", evs[1]["line"])

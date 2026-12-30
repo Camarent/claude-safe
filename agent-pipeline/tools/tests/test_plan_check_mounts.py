@@ -23,10 +23,10 @@ NEW_PROMPT = AGENT_PROMPTS_DIR + "new_agent.md"
 
 
 def stage_tasks(waves):
-    """-> TASKS.md text listing each task id of WAVES ({id: wave}) with its wave in the Graph."""
-    rows = "".join(f"- [ ] {t} stage - owner: haiku - review: wave W{w}, haiku\n" for t, w in waves.items())
-    graph = " | ".join(f"wave {w}: " + ", ".join(t for t, x in waves.items() if x == w) for w in sorted(set(waves.values())))
-    return f"## Tasks\n{rows}\n## Graph\n{graph}\n"
+    """-> TASKS.md text listing each task id of WAVES ({id: depth}); a task of depth 2 depends on every task of depth 1."""
+    first = ",".join(t for t, depth in waves.items() if depth == 1)
+    rows = "".join(f"- [ ] {t} stage - owner: haiku - review: task{f' - depends: {first}' if depth > 1 else ''}\n" for t, depth in waves.items())
+    return f"Graph: depends\n\n## Tasks\n{rows}\n## Graph\n"
 
 
 class MountedChecksTest(unittest.TestCase):

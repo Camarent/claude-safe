@@ -1,4 +1,4 @@
-"""Readiness selection: a task starts when its dependencies are merged and its paths are free; a wave merges when every member passed."""
+"""Readiness selection: a task starts when its dependencies are merged and its paths are free; a batch merges when every member passed."""
 
 import os
 import sys
@@ -7,9 +7,9 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.graph_ready import GraphTask, mergeable, startable
 
-A = GraphTask("A", 1, ())
-B = GraphTask("B", 2, ("A",))
-C = GraphTask("C", 3, ("A",))
+A = GraphTask("A", ())
+B = GraphTask("B", ("A",))
+C = GraphTask("C", ("A",))
 TASKS = [A, B, C]
 SHARED = [("pkg/shared.py", "")]
 FREE = [("pkg/other.py", "")]
@@ -35,7 +35,7 @@ class StartableTest(unittest.TestCase):
         self.assertEqual(got, ["A"])
 
     def test_zero_limit_means_no_cap(self):
-        got = startable([A, GraphTask("D", 1, ())], started=set(), merged=set(), modes={}, limit=0)
+        got = startable([A, GraphTask("D", ())], started=set(), merged=set(), modes={}, limit=0)
         self.assertEqual(got, ["A", "D"])
 
     def test_unmerged_dependency_blocks_the_task(self):
@@ -43,7 +43,7 @@ class StartableTest(unittest.TestCase):
         self.assertEqual(got, [])
 
     def test_two_chosen_tasks_on_one_path_do_not_start_together(self):
-        tasks = [GraphTask("X", 1, ()), GraphTask("Y", 1, ())]
+        tasks = [GraphTask("X", ()), GraphTask("Y", ())]
         modes = {"X": SHARED, "Y": SHARED}
         got = startable(tasks, started=set(), merged=set(), modes=modes, limit=0)
         self.assertEqual(got, ["X"])

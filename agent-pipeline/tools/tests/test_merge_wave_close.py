@@ -11,7 +11,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
 from pipeline import cli_orch_cmds, cli_wave_status, fixer_hook, steps_fields, worktree, worktree_marks, worktree_merge
-from pipeline.configuration import DONE, KIND_MERGE, MERGE_KEY_STEP_PREFIX, MERGE_STEP_PREFIX, TASK_STATE_DONE
+from pipeline.configuration import DONE, KIND_MERGE, MERGE_BATCH_STEP_PREFIX, MERGE_KEY_STEP_PREFIX, TASK_STATE_DONE
 from pipeline.graph_merge_steps import step_satisfied
 from pipeline.util import append_event, read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -28,7 +28,7 @@ def git_out(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
-class CloseWaveTest(unittest.TestCase):
+class CloseBatchTest(unittest.TestCase):
     def setUp(self):
         ident = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}
         p = unittest.mock.patch.dict(os.environ, ident)
@@ -42,13 +42,14 @@ class CloseWaveTest(unittest.TestCase):
         with open(f"{self.t}/pipeline.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev", "worktrees": True, "gates": [{"name": "t", "cmd": "true"}]}, f)
         with open(f"{self.t}/.work/s/TASKS.md", "w") as f:
-            f.write(f"- {T1} first\n- {T2} second\n\n## Graph\nwave 1: {T1} {T2}\n")
+            f.write(f"- {T1} first\n- {T2} second\n\n## Graph\nGraph: depends\n")
         sh("-C", self.m, "init", "-q", "-b", "dev")
         with open(f"{self.m}/f", "w") as f:
             f.write("x")
         sh("-C", self.m, "add", "f")
         sh("-C", self.m, "commit", "-qm", "i")
         self._record(T1, T2)
+        append_event(self.log, {"ev": "dispatch", "id": "m0", "task": "merge-b1", "tasks": [T1, T2]})
         self._ladder("FAIL")
 
     def _record(self, *tasks):
@@ -56,10 +57,10 @@ class CloseWaveTest(unittest.TestCase):
             merge_wave._record_merged(self.t, "s", t)
 
     def _ladder(self, verdict):
-        rep = f"{self.t}/.work/s/merge-w1-2.md"
+        rep = f"{self.t}/.work/s/merge-b1-2.md"
         with open(rep, "w") as f:
             f.write("tests are red after the merge\n")
-        append_event(self.log, {"ev": "report", "id": "m1", "task": "merge-w1-2", "role": "script", "verdict": verdict, "file": rep})
+        append_event(self.log, {"ev": "report", "id": "m1", "task": "merge-b1-2", "role": "script", "verdict": verdict, "file": rep})
         return rep
 
     def _repair(self, name="repair.txt"):
@@ -76,13 +77,13 @@ class CloseWaveTest(unittest.TestCase):
         return runner
 
     def _close(self, files=("repair.txt",), subject=SUBJ, calls=None, red=()):
-        return merge_wave.close_wave(self.t, "s", 1, subject, list(files), runner=self._runner(calls if calls is not None else [], red))
+        return merge_wave.close_batch(self.t, "s", "b1", subject, list(files), runner=self._runner(calls if calls is not None else [], red))
 
     def _head(self):
         return git_out(self.m, "log", "-1", "--format=%s")
 
     def _done_events(self):
-        return [e for e in read_jsonl(self.log) if e["ev"] == "report" and e.get("task") == f"{MERGE_STEP_PREFIX}1" and e.get("verdict") == DONE]
+        return [e for e in read_jsonl(self.log) if e["ev"] == "report" and e.get("task") == f"{MERGE_BATCH_STEP_PREFIX}1" and e.get("verdict") == DONE]
 
     def test_commits_only_the_files_with_subject(self):
         self._repair()
@@ -185,7 +186,7 @@ class CloseWaveTest(unittest.TestCase):
         self.assertEqual(v, DONE, text)
         self.assertEqual(git_out(self.m, "show", "--name-only", "--format=", "HEAD"), "my file.txt")
 
-    def test_unmerged_wave_member_is_blocked_and_named(self):
+    def test_unmerged_member_is_blocked_and_named(self):
         os.remove(worktree_marks.merged_log(self.t, "s"))  # task-2 stays out of the merged-task record
         self._record(T1)
         root = worktree.create(self.t, "s", T2)["root"]
@@ -213,18 +214,18 @@ class CloseWaveTest(unittest.TestCase):
         self.assertEqual(self._head(), SUBJ)
         self.assertEqual(self._done_events(), [])
 
-    def test_green_gates_record_the_wave_merge_done(self):
+    def test_green_gates_record_the_batch_merge_done(self):
         self._repair()
-        rep = f"{self.t}/.work/s/merge-w1-2.md"
+        rep = f"{self.t}/.work/s/merge-b1-2.md"
         v, text = self._close()
         self.assertEqual(v, DONE, text)
         ev = self._done_events()
         self.assertEqual(len(ev), 1)
         self.assertEqual(ev[0]["role"], "script")
         self.assertEqual(ev[0]["why"], "repair")
-        self.assertTrue(ev[0]["id"].startswith("close-merge-w1-"))
+        self.assertTrue(ev[0]["id"].startswith("close-merge-b1-"))
         self.assertEqual(ev[0]["file"], rep)
-        self.assertTrue(step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1"))
+        self.assertTrue(step_satisfied(read_jsonl(self.log), f"{MERGE_BATCH_STEP_PREFIX}1"))
 
     def test_second_call_is_done_without_event_or_commit(self):
         self._repair()
@@ -245,37 +246,6 @@ class CloseWaveTest(unittest.TestCase):
         self.assertIn("true", calls)
         self.assertEqual(len(self._done_events()), 1)
 
-    def _late_red(self):
-        """The wave merge DONE, then a late batch whose merge ladder is red."""
-        append_event(self.log, {"ev": "report", "id": "m0", "task": f"{MERGE_STEP_PREFIX}1", "role": "script", "verdict": DONE, "file": ""})
-        append_event(self.log, {"ev": "dispatch", "id": "d1", "task": f"{MERGE_STEP_PREFIX}1-late", "tasks": [T2]})
-        rep = f"{self.t}/.work/s/merge-w1-late.md"
-        with open(rep, "w") as f:
-            f.write("tests are red after the merge\n")
-        append_event(self.log, {"ev": "report", "id": "m2", "task": f"{MERGE_STEP_PREFIX}1-late", "role": "script", "verdict": "FAIL", "file": rep})
-        return rep
-
-    def test_late_red_ladder_is_closed_under_its_own_step(self):
-        rep = self._late_red()
-        self._repair()
-        v, text = self._close()
-        self.assertEqual(v, DONE, text)
-        self.assertEqual(self._head(), SUBJ)
-        ev = [e for e in read_jsonl(self.log) if e["ev"] == "report" and e.get("task") == f"{MERGE_STEP_PREFIX}1-late" and e.get("verdict") == DONE]
-        self.assertEqual(len(ev), 1)
-        self.assertEqual(ev[0]["file"], rep)
-        self.assertTrue(step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1-late"))
-
-    def test_second_call_after_late_close_is_done_without_change(self):
-        self._late_red()
-        self._repair()
-        self._close()
-        events, head = len(read_jsonl(self.log)), self._head()
-        v, text = self._close(files=())
-        self.assertEqual(v, DONE, text)
-        self.assertEqual(len(read_jsonl(self.log)), events)
-        self.assertEqual(self._head(), head)
-
     def test_already_closed_with_a_pending_file_is_blocked_and_nothing_committed(self):
         self._repair()
         self._close()
@@ -287,99 +257,8 @@ class CloseWaveTest(unittest.TestCase):
         self.assertIn("orch.py retry", text)
         self.assertEqual(self._head(), before)
 
-    def _fresh_log(self):
-        """Empty stage log: no wave merge ever ran, so only the ladders the test appends exist."""
-        os.remove(self.log)
-
-    def _partial_red(self, tag="-p1", tasks=(T1,)):
-        """A partial merge ladder `merge-w1<tag>` whose merge is red."""
-        step = f"{MERGE_STEP_PREFIX}1{tag}"
-        append_event(self.log, {"ev": "dispatch", "id": f"d{tag}", "task": step, "tasks": list(tasks)})
-        rep = f"{self.t}/.work/s/{step}.md"
-        with open(rep, "w") as f:
-            f.write("tests are red after the merge\n")
-        append_event(self.log, {"ev": "report", "id": f"r{tag}", "task": step, "role": "script", "verdict": "FAIL", "file": rep})
-        return rep
-
     def _done_for(self, step):
         return [e for e in read_jsonl(self.log) if e["ev"] == "report" and e.get("task") == step and e.get("verdict") == DONE]
-
-    def test_red_partial_ladder_is_closed_under_its_own_step(self):
-        self._fresh_log()
-        rep = self._partial_red()
-        self._repair()
-        v, text = self._close()
-        self.assertEqual(v, DONE, text)
-        self.assertEqual(self._head(), SUBJ)
-        ev = self._done_for(f"{MERGE_STEP_PREFIX}1-p1")
-        self.assertEqual(len(ev), 1)
-        self.assertEqual(ev[0]["file"], rep)
-        self.assertTrue(step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1-p1"))
-
-    def test_wave_member_the_partial_did_not_take_neither_blocks_nor_gets_recorded(self):
-        self._fresh_log()
-        os.remove(worktree_marks.merged_log(self.t, "s"))
-        self._record(T1)  # the partial took task-1 only; task-2 has no job and is not merged
-        self._partial_red()
-        self._repair()
-        v, text = self._close()
-        self.assertEqual(v, DONE, text)
-        self.assertEqual(worktree_marks.recorded_merged(self.t, "s"), [T1])
-
-    def test_a_partial_with_an_unmerged_task_of_its_own_command_is_not_closed(self):
-        self._fresh_log()
-        os.remove(worktree_marks.merged_log(self.t, "s"))
-        self._record(T1)
-        self._partial_red("-p2", [T1, T2])  # task-2 was in the merge command and is not merged
-        self._repair()
-        before = self._head()
-        v, text = self._close()
-        self.assertEqual(v, "BLOCKED", text)
-        self.assertIn(T2, text)
-        self.assertEqual(self._head(), before)
-
-    def test_newest_open_ladder_wins_when_partial_is_older_than_late(self):
-        self._fresh_log()
-        self._partial_red()
-        self._late_red()
-        self._repair()
-        v, text = self._close()
-        self.assertEqual(v, DONE, text)
-        self.assertEqual(len(self._done_for(f"{MERGE_STEP_PREFIX}1-late")), 1)
-        self.assertEqual(self._done_for(f"{MERGE_STEP_PREFIX}1-p1"), [])
-
-    def test_newest_open_ladder_wins_when_partial_is_newer_than_late(self):
-        self._fresh_log()
-        self._late_red()
-        self._partial_red()
-        self._repair()
-        v, text = self._close()
-        self.assertEqual(v, DONE, text)
-        self.assertEqual(len(self._done_for(f"{MERGE_STEP_PREFIX}1-p1")), 1)
-        self.assertEqual(self._done_for(f"{MERGE_STEP_PREFIX}1-late"), [])
-
-    def test_second_call_after_partial_close_is_done_without_change(self):
-        self._fresh_log()
-        self._partial_red()
-        self._repair()
-        self._close()
-        events, head = len(read_jsonl(self.log)), self._head()
-        v, text = self._close(files=())
-        self.assertEqual(v, DONE, text)
-        self.assertEqual(len(read_jsonl(self.log)), events)
-        self.assertEqual(self._head(), head)
-
-    def test_change_outside_files_blocks_partial_close_and_nothing_is_committed(self):
-        self._fresh_log()
-        self._partial_red()
-        self._repair()
-        self._repair("stray.txt")
-        before = self._head()
-        v, text = self._close()
-        self.assertEqual(v, "BLOCKED", text)
-        self.assertIn("stray.txt", text)
-        self.assertEqual(self._head(), before)
-        self.assertEqual(self._done_for(f"{MERGE_STEP_PREFIX}1-p1"), [])
 
     def _batch_red(self, key="b1", tasks=(T2,)):
         """A late batch ladder `merge-<key>` covering TASKS whose merge is red."""
@@ -416,6 +295,7 @@ class CloseWaveTest(unittest.TestCase):
         self.assertEqual(self._head(), head)
 
     def test_batch_key_b1_never_closes_the_ladder_of_b11(self):
+        os.remove(self.log)  # no ladder of b1 in the log
         self._batch_red("b11")
         self._repair()
         v, text = self._close_batch("b1")
@@ -440,7 +320,7 @@ class CloseWaveTest(unittest.TestCase):
 
 
 class BatchKeyReadersTest(unittest.TestCase):
-    """The step readers accept batch ids (merge-b<k>, fix-gate-b<k>) as merge steps, next to the wave ids."""
+    """The step readers accept batch ids (merge-b<k>, fix-gate-b<k>) as merge steps."""
 
     def setUp(self):
         self.log = os.path.join(tracked_mkdtemp(), "orch.jsonl")

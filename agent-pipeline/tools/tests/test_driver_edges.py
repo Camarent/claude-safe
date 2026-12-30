@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import cli_wave, driver, graph, graph_batch, graph_merge_steps
+from pipeline import cli_wave, driver, graph, graph_batch
 from pipeline.configuration import AUDIT_HISTORY_DIR, AUDIT_HISTORY_INDEX, SCRIPT_OUTPUT_MAX
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -75,26 +75,19 @@ class TestDriver(unittest.TestCase):
 
 
 class BlockedTaskRun(unittest.TestCase):
-    """A blocked task stops only what depends on it: independent ready tasks of this and later waves still run."""
+    """A blocked task stops only what depends on it: independent ready tasks still run."""
 
     def setUp(self):
         self.a = SimpleNamespace(dir=".", stage="s")
         self.tasks = [
-            {"id": "t1", "wave": 1, "depends": []},  # blocked
-            {"id": "t2", "wave": 1, "depends": []},
-            {"id": "t3", "wave": 2, "depends": []},
-            {"id": "t4", "wave": 2, "depends": ["t1"]},
-            {"id": "t5", "wave": 2, "depends": ["t4"]},  # waits on t4, which waits on the blocked t1: held transitively
+            {"id": "t1", "depends": []},  # blocked
+            {"id": "t2", "depends": []},
+            {"id": "t3", "depends": []},
+            {"id": "t4", "depends": ["t1"]},
+            {"id": "t5", "depends": ["t4"]},  # waits on t4, which waits on the blocked t1: held transitively
         ]
         self.done: set = set()
         self.dispatched: list = []
-
-    def _steps(self, _a, _evs, members, _n):
-        return [
-            {"action": "ask_main", "message": "t1 BLOCKED: boom"} if t["id"] == "t1" else {"action": "dispatch", "task": t["id"]}
-            for t in members
-            if t["id"] not in self.done
-        ]
 
     def _next_step(self, _a, t, _h, step_id):
         # t1 is blocked from the start; a finished task has no step left; any other task dispatches
@@ -109,11 +102,10 @@ class BlockedTaskRun(unittest.TestCase):
         evs: list = []
         for _ in range(10):
             with (
-                mock.patch.object(graph, "_wave_steps", side_effect=self._steps),
                 mock.patch.object(graph, "next_step", side_effect=self._next_step),
                 mock.patch.object(graph_batch, "next_step", side_effect=self._next_step),
             ):
-                r = graph._run_waves(self.a, evs, self.tasks, flags or {"merge": False}, 0)
+                r = graph._run_tasks(self.a, evs, self.tasks, flags or {"merge": False}, 0)
             if r is None or r["action"] != "dispatch":
                 return r or {}
             for d in r["dispatches"]:
@@ -128,28 +120,13 @@ class BlockedTaskRun(unittest.TestCase):
         self.assertEqual(r["action"], "ask_main")
         self.assertIn("t1 BLOCKED: boom", r["message"])
 
-    def test_backlog_wave_merge_waits_for_the_blocked_task(self):
-        self.done |= {"t2", "t3"}  # every independent task is finished; t1 is still blocked
-        with mock.patch.object(graph, "_merge_tail", return_value=None) as tail:
-            r = self._run_until_settled()
-        tail.assert_not_called()  # no merge of the finished work past the block
-        self.assertEqual(r["action"], "ask_main")
-
     def test_dependent_of_blocked_task_never_starts(self):
         r = self._run_until_settled()
         self.assertNotIn("t4", self.dispatched)
         self.assertNotIn("t5", self.dispatched)  # t5 waits on t4 only: held through t4, not dispatched
         self.assertIn("(held back by them, not started: t4, t5)", r["message"])
 
-    def test_no_depends_stage_merges_nothing_while_a_task_is_blocked(self):
-        self.tasks = [{"id": "t1", "wave": 1, "depends": []}, {"id": "t2", "wave": 1, "depends": []}]  # t1 blocked, t2 finished
-        self.done.add("t2")
-        with mock.patch.object(graph_merge_steps, "partial_merge", return_value=None) as partial:
-            r = self._run_until_settled({"merge": True})
-        partial.assert_not_called()  # without Depends lines the merge waits until every task is settled
-        self.assertEqual(r["action"], "ask_main")
-
-    def test_run_loop_exits_blocked_after_the_independent_wave(self):
+    def test_run_loop_exits_blocked_after_the_independent_task(self):
         # the real cli_wave loop: the independent dispatch runs first, then the ask ends the run with EXIT_BLOCKED
         replies = [
             {"action": "dispatch", "dispatches": [{"task": "t2", "agent": "dev"}]},

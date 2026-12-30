@@ -14,13 +14,13 @@ from pipeline import tasks
 ID_FIRST = "task-1"
 ID_SECOND = "task-2"
 ID_PREV = "task-0"
-PLAIN = f"- {ID_FIRST} Build the a module - review: wave W1\n"
-BOXED = f"- [ ] {ID_FIRST} Build the a module - review: wave W1\n"
-GRAPH = f"\n## Graph\nwave 1: ops-1 | wave 2: {ID_FIRST}, {ID_SECOND}\nflags: no-merge\n"
+PLAIN = f"- {ID_FIRST} Build the a module - review: task\n"
+BOXED = f"- [ ] {ID_FIRST} Build the a module - review: task - depends: ops-1\n"
+GRAPH = "\n## Graph\nGraph: depends\nflags: no-merge\n"
 
 
 def _entry(**kw):
-    e = {"id": ID_FIRST, "title": "Build the a module", "owner": "", "wave": 1, "review": "", "depends": []}
+    e = {"id": ID_FIRST, "title": "Build the a module", "owner": "", "review": "", "depends": []}
     e.update(kw)
     return e
 
@@ -37,15 +37,15 @@ class TaskLineFormatTest(unittest.TestCase):
 
     def test_writer_emits_plain_bullet_without_box(self):
         line = pf.bullet(_entry(depends=[ID_PREV]))
-        self.assertEqual(line, f"- {ID_FIRST} Build the a module - review: wave W1 - depends: {ID_PREV}")
+        self.assertEqual(line, f"- {ID_FIRST} Build the a module - review: task - depends: {ID_PREV}")
         self.assertNotIn("[", line)
 
     def test_writer_keeps_type_in_row_and_reader_reads_it_back(self):
         line = pf.bullet(_entry(type="webtest", depends=[ID_PREV]))
-        self.assertEqual(line, f"- {ID_FIRST} Build the a module - review: wave W1 - type: webtest - depends: {ID_PREV}")
+        self.assertEqual(line, f"- {ID_FIRST} Build the a module - review: task - type: webtest - depends: {ID_PREV}")
         m = pf.BULLET.match(line)
         assert m is not None
-        self.assertEqual(m[6], "webtest")  # reader group 6 is the Type
+        self.assertEqual(m[4], "webtest")  # reader group 4 is the Type
         self.assertNotIn("type:", pf.bullet(_entry()))  # no Type given: the row stays as before
 
     def test_plain_and_boxed_bullets_match_reader_regex(self):
@@ -55,7 +55,6 @@ class TaskLineFormatTest(unittest.TestCase):
             assert m is not None
             self.assertEqual(m[1], ID_FIRST)
             self.assertEqual(m[2], "Build the a module")
-            self.assertEqual(m[4], "1")
 
     def test_task_row_accepts_both_forms(self):
         for line in (PLAIN, BOXED, f"- [x] {ID_FIRST} Build\n", f"* {ID_FIRST} Build\n"):
@@ -69,8 +68,8 @@ class TaskLineFormatTest(unittest.TestCase):
             self.assertEqual(row["manual"], "rotate the key")
 
     def test_parse_tasks_plain_and_boxed_with_graph_order(self):
-        second = f"{ID_SECOND} Second - review: wave W2 - depends: {ID_FIRST}\n"
-        graph = f"\n## Graph\nwave 1: {ID_FIRST} | wave 2: {ID_SECOND}\nflags: no-merge\n"
+        second = f"{ID_SECOND} Second - review: task - depends: {ID_FIRST}\n"
+        graph = "\n## Graph\nGraph: depends\nflags: no-merge\n"
         for body in (PLAIN + f"- {second}", BOXED + f"- [ ] {second}"):
             self._write("## Tasks\n" + body + graph)
             rows = tasks.parse_tasks(self.path)
@@ -79,8 +78,13 @@ class TaskLineFormatTest(unittest.TestCase):
     def test_parse_tasks_plain_manual_step_in_graph(self):
         self._write("## Tasks\n" + PLAIN + "- ops-1 manual: apply the forms\n" + GRAPH)
         rows = tasks.parse_tasks(self.path)
-        self.assertEqual([r["id"] for r in rows], ["ops-1", ID_FIRST])
-        self.assertEqual(rows[0]["manual"], "apply the forms")
+        self.assertEqual([r["id"] for r in rows], [ID_FIRST, "ops-1"])
+        self.assertEqual(rows[1]["manual"], "apply the forms")
+
+    def test_a_rewrite_keeps_the_form_line_that_stood_under_the_graph_heading(self):
+        self._write("# Stage: s\n\n## Tasks\n" + PLAIN + "\n## Graph\nGraph: depends\n")
+        pf.write_tasks(self.dir, pf.read_entries(self.dir))
+        self.assertIsNone(tasks.form_problem(self.path))
 
     def test_read_entries_reads_plain_lines_the_writer_wrote(self):
         entries = [_entry(id=ID_FIRST), _entry(id=ID_SECOND, title="Second", depends=[ID_FIRST], wave=2)]
