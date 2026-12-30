@@ -46,7 +46,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Opt-in tests: a `Test:` relying on `skipif` or `pytest.skip` is wrong (cs-qrun exits 3; `cs-plan check` warns `skip-gate:`). Use a registered marker the conftest deselects.
 - A test line runs in the environment the task has: never rely on a skip. A task that writes browser tests is `Type: code` and its Test line runs them; `Type: webtest` only runs a flow that already exists and writes only its report. Other optional binaries: name the install command.
 - Outputs go to a tracked file or the task report: `cs-plan check` fails a git-ignored or `.work/` Predicted or Outputs path (report tasks excepted).
-- Reader, report and research tasks: Outputs and `test -s` paths are relative to the worktree, never a main-checkout absolute path (`cs-plan check` fails `outputs-abs:`). A document collecting facts from several tasks is a research task or the final-docs step.
+- Reader, report and research tasks: Outputs and `test -s` paths are relative to the worktree, never a main-checkout absolute path (`outputs-abs:`; only a report file under `.work/` is absolute, see planning.md). A document collecting facts from several tasks is a research task or the final-docs step.
 - Research task (`Type: research`, same field as `Kind: research`): one tracked `Outputs:` path (`cs-plan task --type research --outputs P`; batch keys `type`, `outputs`); a dependent task names it in `Inputs:` (`after:task-N:<path>`). Turns: sized by items to inspect (about 1 per 2), or split.
 - Research whose evidence can vanish (logs, session folders): its Done allows `not recoverable` with the cause.
 - Scout on Haiku writes nothing; the driver commits the file. Research that writes files is a dev task.
@@ -79,6 +79,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - The architect states what a task must do (Goal, Done, Test). A code task whose work sits next to a shared module names its boundary in one line: `Scope: X only, do not touch Y`. The dev may still touch Y when a test or gate needs it, and names it under `Extra files:`.
 - Check notes: `cite-missing:` (a cited file is not in the tree and no dependency lists it) and `testban:` (a banned `Test:` command) are fixed before `cs-plan check` is OK.
 - `pins:`: a task editing a pinned data or setting file lists the pinning test. `docs-count:`: no machine counts or line numbers in hand-written docs.
+- Audit fix: a finding names a class of fault, its example is one member. The task lists every place and form of the class (search the tree, do not copy the example) and gives each its own `Done:` item with a test.
 - Audit-fix task (a refactor answering an audit finding): its Test includes the import-cycle and facade-guard tests and the importers of its Predicted paths (`python3 -I agent-pipeline/tools/pipeline/affected.py --root agent-pipeline/tools <predicted paths>`). Never split claude.py by a lazy re-export: move the call sites instead.
 - Guard or security spec: its Done names the boundary layer (the route handler that checks the input, not the screen that calls it).
 - Lint-config task: verify with `ruff check <paths>`, never a narrowed `--select`.
@@ -112,6 +113,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - Open decisions first: list each open decision a task depends on (a brief rule against a test invariant; a strict gate against a marker removal; a lock file covering some kinds; missing data).
 - Settle it in `plan-notes.md` from existing rules (AGENTS.md, CONTRACT.md, project notes) or put `ESCALATE-PLAN: <decision>` in your reply and TASKS.md BEFORE any task file exists.
 - A task never says "lead must decide".
+- A `Done:` that fixes a call count ("one call", "exactly N runs") also states the partial-failure case: what runs again, and which result counts. Two `Done:` items that cannot both hold in that case are a plan fault.
 - A count in `Done:` comes from the guard's own checker at plan time, never an audit estimate; an external-data criterion names its source file and command.
 - `cs-plan check` errors to fix: `shared-file:` (3+ tasks list one data file: fragments, a glob, or one owner with the rest `(rows)`), `test-env:` (a live-Chrome test reads a git-ignored path: use a synthetic fixture), `ux-vars:` (a `<name>` placeholder in AUDIT.md's ux block needs `UX-VARS: name=value` in TASKS.md).
 - Fixers write backlog lines to `.notes/backlog.md`, never to a backlog file at the repo root.

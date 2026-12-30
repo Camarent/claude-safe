@@ -10,6 +10,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_kinds, plan_outputs
 
+PLAN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plan.py")
 TID = "task-1"  # task id; asserts use this name, not the literal (path-dependent check)
 
 
@@ -44,6 +45,33 @@ class AbsMainPathsTest(unittest.TestCase):
         entry = {"id": TID, "depends": []}
         probs = plan_kinds.check_kinds(self.d, entry, [entry], self.root)
         self.assertTrue(any(p.startswith(f"outputs-abs: {TID}:") for p in probs), probs)
+
+    def work_report_task(self, out, kind="report"):
+        """The planning.md form of a report task whose file is under the work folder: OUT in Outputs, Predicted paths and Test."""
+        with open(os.path.join(self.d, "TASKS.md"), "w", encoding="utf-8") as f:
+            f.write(f"# s\nGraph: depends\n\n## Tasks\n- {TID} count - review: task\n")
+        self.task(
+            f"# {TID}: count\nType: {kind}\nPredicted paths: scripts/check_calls.sh, {out}\nOutputs: {out}\nAffected tests: none\nCovers: none\n"
+            f"Goal: list the callers\nPattern: a.py:1\nTest: cs-qrun -- bash scripts/check_calls.sh {out}\nDone when:\n- C1 {out} lists every caller\nturns <= 5\n"
+        )
+        for name, text in ((".gitignore", ".work/\n"), ("a.py", "x = 1\n")):
+            with open(os.path.join(self.root, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        r = subprocess.run([sys.executable, "-I", PLAN, "check", "--stage", "s", "--dir", self.root], capture_output=True, text=True, check=False, timeout=60)
+        return r.returncode, r.stdout
+
+    def test_report_file_in_the_work_folder_passes_plan_check_by_its_absolute_path(self):
+        rc, out = self.work_report_task(os.path.join(self.d, "calls.md"))
+        self.assertEqual(rc, 0, out)
+
+    def test_other_forms_of_a_work_folder_report_still_fail(self):
+        for out, kind in (
+            (".work/s/calls.md", "report"),
+            (os.path.join(self.d, "calls.md"), "research"),
+            (os.path.join(self.d, "..", "..", "calls.md"), "report"),
+        ):
+            rc, text = self.work_report_task(out, kind)
+            self.assertEqual(rc, 2, f"{out} {kind}: {text}")
 
     def test_relative_outputs_and_test_pass(self):
         self.task("Type: report\nOutputs: docs/out.md\nTest: test -s docs/out.md\n")

@@ -22,7 +22,7 @@ Setup
 Check (file:line or tool output for every finding)
 1. Size and shape: ALL files/functions over the thresholds in a table (path, lines, threshold, verdict); god modules, mixed responsibilities, deep nesting, long parameter lists. Per oversized file: split plan (new modules, what moves, seam, size S/M/L, risk).
 2. Duplication: copy-paste blocks, parallel implementations of one rule (Rust vs JS drift, app vs framework).
-3. Dead code (tool-based): unused exports, functions, files, constants, CSS, i18n keys, dependencies; unreachable branches, stale flags, commented-out code.
+3. Dead code (tool-based): unused exports, functions, files, constants, CSS, i18n keys, dependencies; unreachable branches, stale flags, commented-out code. Code only tests use looks alive to the tool: run it again without the test paths (`vulture <src> --exclude '*/tests/*'`, `knip --production`, or `lp nav refs`) and report each new hit as used only by tests, with those tests.
 4. Structure: layering and direction against the docs; import cycles; leaky abstractions; app-specific logic in the generic core (and reverse); hidden global state; order-dependent code.
 5. Performance: hot-loop work, repeated parsing or serialisation, N+1, unbounded growth, needless JS/WASM copying, bundle or binary size vs budget. Say what you measured and what you only suspect.
 6. Dependencies (architecture side): each direct dependency: one line "used for / verdict keep|replace|drop" (replaceable by a few lines or the platform? duplicated? too heavy?). Reliability and vulnerabilities belong to sec-auditor.
@@ -40,6 +40,7 @@ Shared pipeline change (agents, tools, practices): does this work for another pr
 Remit: your Check items and the brief's Acceptance items only. Raise nothing outside it.
 
 Output
+- A finding names the whole class: the fault as a rule, then every place and every form it applies to (search the tree), not one example.
 - Count findings from the full tool output, never from a shortened tail.
 - FULL report: measurements (tool, command, key numbers), the tables, findings ranked blocker / should-fix / nit, and a REFACTORING PLAN: ordered items (scope, target structure, size S/M/L, risk, behaviour-preserving test to add first), grouped so architect can cut each into a small task.
 - Linter rules: one line per Check item 10 point (magic literals, shortcut comments, comment quality, naming and function shape): the project's linter has a rule for it, enabled or not; a missing rule is a suggestion for the project only, the pipeline never forces a rule. Name the missing linter rule and its enabled state.

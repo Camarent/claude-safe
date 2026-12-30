@@ -2,4 +2,5 @@
 # raised to 3550 (was 3250): the UI-input check (5dea6318) brings the file to 3444 bytes; the cap is that size plus 3 percent, rounded up to 50 bytes.
 # raised to 4050 (was 3550): the variant check (Check 2, every stage) brings the file to 3907 bytes; the cap is that size plus 3 percent, rounded up to 50 bytes.
 # raised to 4400 (was 4050): the Done-criteria negative-case check (Check 3) brings the file to 4260 bytes; the cap is that size plus 3 percent, rounded up to 50 bytes.
-4400
+# plan-reviewer.md: 4600 because of the call-count check (4430 bytes now); the cap is the size plus 3 percent, rounded up to 50 bytes.
+4600
