@@ -291,10 +291,10 @@ class CloseWaveTest(unittest.TestCase):
         """Empty stage log: no wave merge ever ran, so only the ladders the test appends exist."""
         os.remove(self.log)
 
-    def _partial_red(self, tag="-p1"):
+    def _partial_red(self, tag="-p1", tasks=(T1,)):
         """A partial merge ladder `merge-w1<tag>` whose merge is red."""
         step = f"{MERGE_STEP_PREFIX}1{tag}"
-        append_event(self.log, {"ev": "dispatch", "id": f"d{tag}", "task": step, "tasks": [T1]})
+        append_event(self.log, {"ev": "dispatch", "id": f"d{tag}", "task": step, "tasks": list(tasks)})
         rep = f"{self.t}/.work/s/{step}.md"
         with open(rep, "w") as f:
             f.write("tests are red after the merge\n")
@@ -325,6 +325,18 @@ class CloseWaveTest(unittest.TestCase):
         v, text = self._close()
         self.assertEqual(v, DONE, text)
         self.assertEqual(worktree_marks.recorded_merged(self.t, "s"), [T1])
+
+    def test_a_partial_with_an_unmerged_task_of_its_own_command_is_not_closed(self):
+        self._fresh_log()
+        os.remove(worktree_marks.merged_log(self.t, "s"))
+        self._record(T1)
+        self._partial_red("-p2", [T1, T2])  # task-2 was in the merge command and is not merged
+        self._repair()
+        before = self._head()
+        v, text = self._close()
+        self.assertEqual(v, "BLOCKED", text)
+        self.assertIn(T2, text)
+        self.assertEqual(self._head(), before)
 
     def test_newest_open_ladder_wins_when_partial_is_older_than_late(self):
         self._fresh_log()

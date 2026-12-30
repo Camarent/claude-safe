@@ -169,6 +169,7 @@ def partial_merge(a, evs, settled, key, n):
     cmd = f"{tool_cmd('merge_wave.py')} --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --tasks {ids}"
     tag = f"-p{len(todo)}"
     r = run_phase(a, evs, [step(f"merge-{key}{tag}", "script", None, cmd, {DONE, FAIL}, None, "merge the finished tasks of a wave with a stuck task")], n)
+    tag_dispatches(r, f"merge-{key}{tag}", [t["id"] for t in todo])  # the close of a red ladder checks them (merge_wave._wave_blocker)
     if r or last_verdict(evs, f"merge-{key}{tag}") != FAIL:
         return r
     rep = last_report(

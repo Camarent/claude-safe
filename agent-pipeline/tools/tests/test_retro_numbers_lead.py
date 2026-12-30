@@ -9,7 +9,7 @@ import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from retro import feature_retro, retro_numbers
+from retro import feature_retro, lead_cost, retro_numbers
 
 
 def epoch(iso):
@@ -40,6 +40,9 @@ class StageLeadLinesTest(unittest.TestCase):
         self.projects = os.path.join(self.root, "projects")
         os.makedirs(self.projects)
 
+    def lines(self, a):
+        return retro_numbers._stage_lead_lines(a.orch, lead_cost.lead_paths(a.paths))
+
     def stage(self, orch="", paths=None):
         return types.SimpleNamespace(orch=orch, paths=paths if paths is not None else [self.projects])
 
@@ -47,22 +50,22 @@ class StageLeadLinesTest(unittest.TestCase):
         write_jsonl(self.orch, [{"ev": "start", "t": epoch(s)} for s in stamps])
 
     def test_no_orch_gives_zero_line(self):
-        self.assertEqual(retro_numbers._stage_lead_lines(self.stage(orch="")), ["LEAD-COST stage: $0.00, reason: no orch"])
+        self.assertEqual(self.lines(self.stage(orch="")), ["LEAD-COST stage: $0.00, reason: no orch"])
 
     def test_no_window_gives_zero_line(self):
         write_jsonl(self.orch, [{"ev": "start"}])  # no `t` stamp: window (0, 0)
-        self.assertEqual(retro_numbers._stage_lead_lines(self.stage(self.orch)), ["LEAD-COST stage: $0.00, reason: no window"])
+        self.assertEqual(self.lines(self.stage(self.orch)), ["LEAD-COST stage: $0.00, reason: no window"])
 
     def test_no_lead_turns_gives_zero_line(self):
         self.write_orch("2026-11-05T10:00:00Z", "2026-11-05T12:00:00Z")
-        self.assertEqual(retro_numbers._stage_lead_lines(self.stage(self.orch)), ["LEAD-COST stage: $0.00, reason: no lead turns"])
+        self.assertEqual(self.lines(self.stage(self.orch)), ["LEAD-COST stage: $0.00, reason: no lead turns"])
 
     def test_lead_cost_gives_stage_lines_and_whole_session_last(self):
         self.write_orch("2026-11-05T10:00:00Z", "2026-11-05T12:00:00Z")
         lead = os.path.join(self.projects, "sid1.jsonl")
         write_jsonl(lead, [bash("python3 -I wave.py run --stage s"), turn(1, "2026-11-05T11:00:00Z")])
         write_jsonl(os.path.join(self.projects, "sid1", "subagents", "agent-a.jsonl"), [turn(2, "2026-11-05T11:30:00Z")])
-        out = retro_numbers._stage_lead_lines(self.stage(self.orch))
+        out = self.lines(self.stage(self.orch))
         self.assertTrue(out[0].startswith("LEAD-COST sid1:"))
         self.assertTrue(out[-3].startswith("LEAD-COST total:"))
         self.assertTrue(out[-2].startswith("LEAD-DAY 2026-11-05: $"))

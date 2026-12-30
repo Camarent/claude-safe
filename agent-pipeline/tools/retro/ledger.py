@@ -29,7 +29,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import prices
-from pipeline.configuration import RETRO_THOUSAND
+from pipeline.configuration import RETRO_THOUSAND, WORK_DIR
 
 TOKEN_RATIOS = {"input": 1.0, "cache_creation": 1.25, "cache_read": 0.1, "output": 5.0}
 WEIGHTS = {"haiku": 1.0, "sonnet": 3.0, "opus": 5.0}
@@ -193,6 +193,34 @@ def _add_headless_sids(root, files, sids, sessions):
     for fn in sorted(files):
         if sids and fn.endswith(".jsonl") and fn[:-6] in sids:
             sessions.setdefault(os.path.join(root, fn), (fn[:-6], os.path.join(root, fn), []))
+
+
+CWD_RE = re.compile(r'"cwd": ?"([^"]*)"')  # the working folder a session log names on its lines
+
+
+def worked_in(log, repo) -> bool:
+    """True when the session log LOG has a line whose working folder is REPO or lies below it (a job worktree). A log that names no folder
+    counts as the repo's own: only a session that surely worked elsewhere is left out. REPO "" accepts every log."""
+    if not repo:
+        return True
+    folders = {os.path.abspath(repo), os.path.realpath(repo)}
+    named = False
+    try:
+        with open(log, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                for cwd in CWD_RE.findall(line):
+                    named = True
+                    if any(cwd == d or cwd.startswith(d + os.sep) for d in folders):
+                        return True
+    except OSError:
+        return False
+    return not named
+
+
+def repo_of(stage_path) -> str:
+    """-> the folder that holds the work folder of STAGE_PATH (<repo>/.work/<stage>/...); "" when the path has none."""
+    parts = os.path.abspath(stage_path).split(os.sep) if stage_path else []
+    return os.sep.join(parts[: parts.index(WORK_DIR)]) if WORK_DIR in parts else ""
 
 
 def find_sessions(paths, sids=None):

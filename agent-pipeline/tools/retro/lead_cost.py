@@ -6,8 +6,8 @@
 A script, no model: the numbers are exact sums over the transcripts; prices come from `pipeline/prices.py` (the only place prices live).
 
 A lead is the interactive session (entrypoint `cli`) that runs wave.py / plan.py / orch.py; headless `sdk-cli` sessions are the
-pipeline's own agents and already in metrics.jsonl. The transcripts do not name their project, so a lead belongs to a stage or feature by TIME: only turns inside the
-window (first to last `t` in the orch.jsonl files) count. A second project's lead running at the same time would be counted too.
+pipeline's own agents and already in metrics.jsonl. A lead belongs to a stage or feature by the working folder its lines name (the stage's repo or a folder below it) and by
+TIME: only turns inside the window (first to last `t` in the orch.jsonl files) count.
 
 A *gap* is the time between two consecutive assistant turns (a long tool run counts too: the prompt cache expires either way).
 After a gap longer than `CACHE_TTL_S` the context is written to the cache again instead of read; `rewrite` is the extra cost of
@@ -268,8 +268,8 @@ def is_lead(path):
     return False
 
 
-def lead_paths(projects):
-    """-> transcripts of the leads under `projects` (files or folders; subagent logs are skipped)."""
+def lead_paths(projects, repo=""):
+    """-> transcripts of the leads under `projects` (files or folders; subagent logs are skipped) that worked in the folder `repo` ("" = all)."""
     out = []
     for p in projects:
         if os.path.isfile(p):
@@ -278,7 +278,7 @@ def lead_paths(projects):
         for root, _dirs, files in os.walk(p):
             if "subagents" not in root.split(os.sep):
                 out += [os.path.join(root, f) for f in sorted(files) if f.endswith(".jsonl")]
-    return [p for p in out if is_lead(p)]
+    return [p for p in out if is_lead(p) and ledger.worked_in(p, repo)]
 
 
 def _agent_logs(lead_path):
@@ -404,7 +404,7 @@ def feature_lines(feature_dir, projects):
     Never []: without lead cost one line says why (`reason: ...`) and the feature's name.
     `feature_dir` is .work/<feature> with phases/<n>/orch.jsonl (+ metrics.jsonl)."""
     phases, orchs = _phases(feature_dir)
-    paths = lead_paths(projects)
+    paths = lead_paths(projects, ledger.repo_of(feature_dir))
     name = os.path.basename(os.path.normpath(feature_dir))
     lo, hi = window(orchs + [os.path.join(os.path.dirname(o), METRICS_LOG) for o in orchs])
     rs, tot = _tot(paths, lo, hi) if hi and paths else ([], {"usd": {}})

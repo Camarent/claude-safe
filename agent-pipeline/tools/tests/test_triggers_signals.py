@@ -88,6 +88,8 @@ class RetroSignalsTest(unittest.TestCase):
         self.assertEqual(self.go(evs=evs), [("audit-fixes", "sec/arch audits asked for fixes: audit-sec")])
 
     def test_fix_share(self):
+        for tid in ("task-3", "task-4"):
+            self.write(os.path.join(self.w, tid + ".md"), "Origin: fix-plan\nDone: x\n")
         evs = [rep("fix-plan-1", "DONE"), {"ev": "dispatch", "task": "task-4", "role": "dev"}, {"ev": "dispatch", "task": "task-3", "role": "dev"}]
         self.assertEqual(self.go(evs=evs), [("fix-share", "2 fix task(s) vs 2 base task(s) (>20%)")])
 
@@ -122,64 +124,28 @@ class RetroSignalsTest(unittest.TestCase):
         self.assertIsNone(triggers.missing_harness_escalate({"file": os.path.join(self.d, "r2.md")}))
         self.assertIsNone(triggers.missing_harness_escalate({"file": os.path.join(self.d, "r3.md")}))
 
-    def fix_ids(self, evs, headed=("task-1",)):
+    def fix_ids(self, headed=("task-1",)):
         tasks = [{"id": "task-1"}, {"id": "task-2"}]
         for tid in headed:
             self.write(os.path.join(self.w, tid + ".md"), "Origin: fix-plan\nDone: x\n")
-        return triggers.fix_task_ids(evs, tasks, self.w)
+        return triggers.fix_task_ids(tasks, self.w)
 
-    def test_header_marks_fix_task_dispatched_before_its_report(self):
-        evs = [
-            KNOWN_FIX_DISPATCH,
-            {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"},
-            {"ev": "report", "task": "fix-plan-1", "role": "architect", "kind": "fix-plan", "verdict": "DONE"},
-            {"ev": "dispatch", "id": "d2", "task": "task-2", "role": "dev", "kind": "other"},
-        ]
-        self.assertEqual(self.fix_ids(evs), {"task-1"})
+    def test_only_the_fix_plan_header_makes_a_fix_task(self):
+        self.write(os.path.join(self.w, "task-2.md"), "Audit-fix: yes\nDone: x\n")  # an audit fix has another header
+        self.assertEqual(self.fix_ids(), {"task-1"})
 
-    def test_header_ignores_base_task_dispatched_after_report(self):
-        evs = [
-            KNOWN_FIX_DISPATCH,
-            {"ev": "report", "task": "fix-plan-1", "role": "architect", "kind": "fix-plan", "verdict": "DONE"},
-            {"ev": "dispatch", "id": "d2", "task": "task-2", "role": "dev", "kind": "other"},
-        ]
-        self.assertEqual(self.fix_ids(evs, headed=()), set())
+    def test_no_task_file_or_no_header_is_no_fix_task(self):
+        self.assertEqual(self.fix_ids(headed=()), set())
 
-    def test_header_survives_replan_retry_and_reordered_wave(self):
-        evs = [
-            KNOWN_FIX_DISPATCH,
-            {"ev": "report", "task": "fix-plan-1", "role": "architect", "kind": "fix-plan", "verdict": "DONE"},
-            {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"},
-            {"ev": "dispatch", "id": "d2", "task": "task-1", "role": "dev", "kind": "other"},
-            {"ev": "dispatch", "id": "d3", "task": "task-2", "role": "dev", "kind": "other"},
-        ]
-        self.assertEqual(self.fix_ids(evs), {"task-1"})
-
-    def test_header_with_missing_task_file_is_not_a_fix_task(self):
-        evs = [KNOWN_FIX_DISPATCH, {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"}]
-        self.assertEqual(self.fix_ids(evs, headed=()), set())
-
-    def test_audit_fix_header_alone_is_not_a_fix_task(self):
-        self.write(os.path.join(self.w, "task-1.md"), "Audit-fix: yes\nDone: x\n")
-        evs = [KNOWN_FIX_DISPATCH, {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"}]
-        self.assertEqual(triggers.fix_task_ids(evs, [{"id": "task-1"}], self.w), set())
-
-    def test_mixed_log_with_kind_but_no_known_keeps_the_order_reading(self):
-        # events carry kind, none carries known: the header on task-1 must not decide; the order reading gives task-2
-        evs = [
-            {"ev": "dispatch", "id": "d0", "task": "task-1", "role": "dev", EVENT_KIND_KEY: "other"},
-            {"ev": "report", "task": "fix-plan-1", "role": "architect", EVENT_KIND_KEY: "fix-plan", "verdict": "DONE"},
-            {"ev": "dispatch", "id": "d1", "task": "task-2", "role": "dev", EVENT_KIND_KEY: "other"},
-        ]
-        self.assertEqual(self.fix_ids(evs), {"task-2"})
-
-    def test_log_without_known_key_keeps_the_order_reading(self):
-        evs = [
-            {"ev": "dispatch", "id": "d0", "task": "task-1", "role": "dev"},
-            {"ev": "report", "task": "fix-plan-1", "role": "architect", "verdict": "DONE"},
-            {"ev": "dispatch", "id": "d1", "task": "task-2", "role": "dev"},
-        ]
-        self.assertEqual(self.fix_ids(evs), {"task-2"})
+    def test_plan_tasks_dispatched_after_a_fix_plan_report_do_not_trip_the_fix_share_signal(self):
+        tasks = [{"id": f"task-{i}"} for i in range(1, 5)]
+        evs = [{"ev": "report", "task": "fix-plan-1", "role": "architect", "verdict": "DONE"}]
+        evs += [{"ev": "dispatch", "id": f"d{i}", "task": t["id"], "role": "dev"} for i, t in enumerate(tasks)]
+        quiet = triggers._fix_share_signals(evs, tasks, self.w)
+        for t in tasks[:2]:
+            self.write(os.path.join(self.w, t["id"] + ".md"), "Origin: fix-plan\nDone: x\n")
+        self.assertEqual(quiet, [])
+        self.assertNotEqual(triggers._fix_share_signals(evs, tasks, self.w), [])
 
     def test_retro_numbers_lines_are_passed_through(self):
         self.write(os.path.join(self.w, "retro", "retro-numbers.md"), "text\nRETRO context: agent a hit 150k\nRETRO cost-x: 12 usd\n")
