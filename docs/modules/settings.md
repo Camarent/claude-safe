@@ -13,6 +13,22 @@ Two kinds of settings feed the pipeline: project settings (the `project()` reade
 
 A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source.
 
+### Test and check commands
+The project names its own commands; none is assumed. `{files}` stands for the test files.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `affected_test_cmd` | none | runs named test files: the changed tests of a job, the related tests, the `Affected tests:` line |
+| `affected_source_root` | `.` | the folder whose Python imports are searched for the tests of a changed file |
+| `final_files_cmd` | none | runs the failed tests of the final test or of a pull-request gate alone; without it there is no flaky rerun |
+| `preflight_solo_rerun` | none | runs the failed tests of a red base alone, by `{ids}` or `{files}` |
+| `docs_links_cmd`, `dev_gate_full_cmds` | none | the docs link check; the full gate commands a dev must not run |
+| `dev_fix_cmd` | none | autofix before the commit; `{files:go}` or `{files:ts,tsx}` gives a tool its own files only, and a part of a `&&` chain with no such file is left out |
+
+- What `{files}` becomes depends on the runner: paths for most, package folders for `go test {files}`, targets for `cargo test {files}`, a name pattern for `ctest --test-dir build -R {files}` (each test named as its source file).
+- A command that hides its runner (a project script, `sh -c`) gets the paths. A C++ project gives such a script when the tests must be built first: `ctest` runs what is there.
+- A base worktree is made ready with `seed_build` and `worktree_setup`, as a job worktree is.
+
 ### Entry settings
 Names and defaults: `configuration/entry_flow.py`. Each switch set to false gives the flow without that step. They act only in a feature made from backlog entries, `fix_class_check` and the auditor budgets everywhere.
 

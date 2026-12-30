@@ -46,6 +46,7 @@ from pipeline.configuration import (
     TEST_RUNNERS,
     test_runners,
 )
+from pipeline.lang_failures import picked_nothing, ran_no_test
 from pipeline.scratch import dead_owner_dirs, new_scratch_dir
 from pipeline.util import command_timeout, script_timeout, write_text
 from qrun_parts import (
@@ -267,11 +268,25 @@ def _run_in(cmd, log, scratch, extra_env, wait):
     return text.splitlines(), rc
 
 
-def _report_ok(lines, sm, log):
-    """Output lines and exit code for a command that exited 0."""
+EMPTY_EXIT = 3  # the command exited 0, but its tests were skipped or none ran
+
+
+def _recorded_exit(rc, argv, lines):
+    """-> the exit code to record for the run ARGV: RC, or EMPTY_EXIT when it is green, picked its tests by name and its output LINES say that none ran."""
+    return EMPTY_EXIT if not rc and picked_nothing(argv, "\n".join(lines)) else rc
+
+
+def _report_ok(lines, sm, log, argv):
+    """Output lines and exit code for the command ARGV that exited 0. A test name filter that matched no test is no pass; a run without one that held no test
+    (a package that has none) passes with a visible note."""
+    text = "\n".join(lines)
+    if why := picked_nothing(argv, text):
+        return [f"SKIPPED/EMPTY: {why}", f"(log: {log})"], EMPTY_EXIT
+    if runner := ran_no_test(text):
+        return [f"OK exit 0, but no test ran ({runner}) (log: {log})", *lines[-2:]], 0
     if sm and (sm[1] == 0 or sm[2] > 0):
         why = "zero tests detected" if sm[1] == 0 else f"{sm[2]} skipped"
-        return [f"SKIPPED/EMPTY: {why} ({sm[0]})", f"(log: {log})"], 3
+        return [f"SKIPPED/EMPTY: {why} ({sm[0]})", f"(log: {log})"], EMPTY_EXIT
     if sm:
         return [f"OK {sm[0]} (log: {log})"], 0
     return [f"OK exit 0 (log: {log})", *lines[-2:]], 0
@@ -413,13 +428,17 @@ def main(argv=None):
         slow_suite.note_step_pass(cwd, time.monotonic() - started)
     if recording:
         _record_run(
-            cwd, cmd_argv, rc, tree, secs=round(time.monotonic() - started, 3), level=level, kind=os.environ.get(ENV_GATE_KIND), env=_test_env_setting()
+            cwd,
+            cmd_argv,
+            _recorded_exit(rc, cmd_argv, lines),
+            tree,
+            secs=round(time.monotonic() - started, 3),
+            level=level,
+            kind=os.environ.get(ENV_GATE_KIND),
+            env=_test_env_setting(),
         )
     sm = summary(lines)
-    if rc == 0:
-        out, code = _report_ok(lines, sm, log)
-    else:
-        out, code = _report_fail(lines, sm, rc, log, a.max_lines), rc
+    out, code = (_report_fail(lines, sm, rc, log, a.max_lines), rc) if rc else _report_ok(lines, sm, log, cmd_argv)
     if rc == 0 and clean_tree:
         out.insert(0, QRUN_NO_MUTANT_MSG.format(tree=clean_tree))
     print("\n".join(out[: a.max_lines]))

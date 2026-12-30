@@ -3,6 +3,14 @@
   "branch_release": "master",
   "early_plan": true,
   "affected_test_cmd": "scripts/dev.sh test {files}",
+  "affected_source_root": "agent-pipeline/tools",
+  "docs_links_cmd": "scripts/dev.sh links",
+  "dev_gate_full_cmds": [
+    "scripts/dev.sh cov",
+    "scripts/dev.sh gate"
+  ],
+  "preflight_solo_rerun": "scripts/dev.sh pytest {ids}",
+  "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
   "source_guard_tests": [
     "agent-pipeline/tools/tests/test_subprocess_env_home.py",
     "agent-pipeline/tools/tests/test_configuration_facade_guard.py"

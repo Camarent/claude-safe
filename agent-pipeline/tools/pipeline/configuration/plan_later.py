@@ -2,6 +2,8 @@
 
 import re
 
+from .languages import CODE_EXTS
+
 PIN_TESTS_NOT_SIZED = True  # a test file that plan_pins requires for a data or setting file a task edits is not counted toward TASK_FILES_FAIL
 
 # fnmatch globs of generated-list paths (API exports, knip baseline, pinned lists): a gate rewrites them, so a Done that names one needs it in Predicted paths (plan_done_generated.check)
@@ -11,7 +13,7 @@ GENERATED_LIST_GLOBS = ("*api-exports*", "*knip*baseline*.json", "*pinned*.txt")
 DIGEST_PIN_WORDS = ("@sha256:", "image digest", "digest pin", "pin the digest", "digest-pinned")
 
 # Done and Test targets (plan_done_exist.check): a token ending in one of these file extensions is a path when it has a `/` or a lowercase bare name; a Done that names a missing one errors `done-missing:`
-DONE_PATH_EXTS = ("py", "md", "sh", "json", "toml", "txt", "ts", "tsx", "js", "yml", "yaml", "cfg", "ini", "sql", "html", "css")
+DONE_PATH_EXTS = (*CODE_EXTS, "md", "sh", "json", "toml", "txt", "yml", "yaml", "cfg", "ini", "sql", "html", "css")
 DONE_MISSING_PREFIX = "done-missing:"  # error prefix: a Done or Test path is neither in the repo nor a Predicted path visible to the task
 
 # a Test: line that matches DB_TEST_RE is a DB test; its task then needs a `DB env:` line (plan_done_exist.check), or the warning `db-env:` follows
@@ -22,6 +24,7 @@ DB_ENV_FIELD = "DB env"  # the task-file field that names the DB env command (fo
 MISSING_ENV_RES = (
     re.compile(r"environ\b[^\n]*(?:\n[^\n]*){0,12}?\nKeyError: '([A-Z][A-Z0-9_]*)'"),
     re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b[`'\"]? (?:(?:environment|env) variable )?(?:is )?(?:not set|unset)\b"),
+    re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b[`'\"]? (?:must be set|(?:is )?not defined|is required|is missing)\b"),
     re.compile(r"(?i:environment|env) variable [`'\"]?([A-Z][A-Z0-9_]+)[`'\"]? (?:is )?(?:not set|unset|missing|required)\b"),
     re.compile(r"\b([A-Z][A-Z0-9_]+)\b[`'\"]? (?i:environment|env) variable (?:is )?(?:missing|required)\b"),
     re.compile(r"(could not connect to (?:the )?(?:database )?server)\b"),

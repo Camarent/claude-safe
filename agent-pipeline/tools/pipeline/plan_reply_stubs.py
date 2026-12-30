@@ -3,13 +3,13 @@
 import os
 import re
 
+from .lang_tests import is_test_file
 from .plan_files import task_affected_tests, task_paths
 from .task_text import done_block, field_block
 from .util import read_text
 
 REPLY_FORMAT_RE = re.compile(r"(?:reply|report)[- ]format|reply line", re.I)  # the trigger phrases of a reply format change, with a space or a dash
 MARKER_RE = re.compile(r"`([^`\n]*:)`")  # a backticked marker that ends in ':'
-TEST_FILE_RE = re.compile(r"test_[^/]*\.py$")  # a test file name, repo-relative
 PREFIX = "reply-stubs:"
 
 
@@ -36,7 +36,7 @@ def reply_stubs_problems(d, ents, repo, tracked) -> list[str]:
     """`reply-stubs:` warnings for the entries of ENTS whose Goal or Done names a reply format change and a marker; one per tracked test file (from TRACKED, the tracked_files of REPO) that holds the marker and is in neither the task's Predicted paths nor its Affected tests line. [] when TRACKED is None."""
     if tracked is None:
         return []
-    test_files = sorted(path for _, path in tracked if TEST_FILE_RE.search(path))
+    test_files = sorted(path for _, path in tracked if is_test_file(path))
     probs: list[str] = []
     for e in ents:
         text = read_text(os.path.join(d, e["id"] + ".md"))

@@ -17,6 +17,7 @@ import sys
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from pipeline.configuration import DONE, FAIL, MUTATION_LABEL, VERDICT_PREFIX, VERIFY_REPORT_FILE_PATTERN
 from pipeline.configuration import PREFLIGHT_WHY as PREFLIGHT_WHY  # re-exported: steps_review.py and the tests import it from here
+from pipeline.lang_tests import is_test_file
 from pipeline.task_text import done_block
 
 PREFLIGHT_TOOLS = ("vulture", "lizard", "madge", "knip")  # the audit tools of AUDIT.md: a Done line naming one needs its output in the report
@@ -28,7 +29,6 @@ VERIFY_DONE_LINE = re.compile(rf"^{re.escape(VERDICT_PREFIX)}{re.escape(DONE)}\s
 CANDIDATE_WORD = re.compile(r"\bcandidates?\b", re.I)
 DIFF_PATH = re.compile(r"^diff --git a/\S+ b/(\S+)", re.M)  # one per changed file of a `git diff` text
 DELETED_FILE = re.compile(r"^deleted file mode ", re.M)  # a block of a `git diff` text that removes the file
-TEST_FILE = re.compile(r"(^|/)test_[^/]*\.py$")  # a changed test: a test_*.py file of the diff
 
 
 def _names(word: str, text: str) -> bool:
@@ -50,7 +50,7 @@ def _tool_msgs(done_text: str, report_text: str) -> list[str]:
 
 def _mutation_msgs(done_text: str, report_text: str, changed: list[str], verify: bool = False, earlier: list[str] | tuple[str, ...] = ()) -> list[str]:
     """-> one message when the Done line asks a mutation or a test file changed, and neither the report nor an earlier dev report of the task names a mutation. The retry --verify report (`verify`) is exempt."""
-    tests = [p for p in changed if TEST_FILE.search(p)]
+    tests = [p for p in changed if is_test_file(p)]
     asked = _names("mutation", done_text)
     named = MUTATION_NAMED.search(report_text) or any(MUTATION_NAMED.search(text) for text in earlier)
     if not (asked or tests) or named or verify:

@@ -1,6 +1,8 @@
 """plan check: the `Affected tests:` line of a task must name every test file that imports a module of its Predicted paths or snapshots one of its markup files.
 
-The list joins the Python tests affected.importers finds over AFFECTED_SOURCE_ROOT and the repo-relative snapshot tests affected.markup_tests finds under the markup roots; expected_tests is the line builder cli_plan uses when no --affected is given, so the planner and the check read one list. A missing importer is an `affected-set:` warning (never fails a check). A task with no code path gives nothing.
+The list joins the Python tests affected.importers finds over the project's `affected_source_root` and the repo-relative snapshot tests
+affected.markup_tests finds under the markup roots; expected_tests is the line builder cli_plan uses when no --affected is given, so the planner and the
+check read one list. A missing importer is an `affected-set:` warning (never fails a check). A task with no code path gives nothing.
 
 The project's runner decides which files it can run: when its `affected_test_cmd` runs ptest, the tests dir is flat and a file in a sub-folder is neither expected nor accepted (`affected-entry:` error).
 """
@@ -13,6 +15,7 @@ from .configuration import (
     AFFECTED_MARKUP_ROOTS,
     AFFECTED_MARKUP_ROOTS_KEY,
     AFFECTED_SOURCE_ROOT,
+    AFFECTED_SOURCE_ROOT_KEY,
     AFFECTED_TEST_CMD_KEY,
     SNAPSHOT_MARKERS,
     SNAPSHOT_MARKERS_KEY,
@@ -24,7 +27,15 @@ from .plan_files import csv, paths_in, task_affected_tests
 from .plan_ptest import runs_ptest
 from .util import read_text
 
-FLAT_DIR = os.path.normpath(os.path.join(AFFECTED_SOURCE_ROOT, "tests"))  # the only tests folder a flat runner (ptest) reads, repo-relative
+
+def _source_root(repo) -> str:
+    """-> the project's `affected_source_root` of REPO."""
+    return project(repo).get(AFFECTED_SOURCE_ROOT_KEY) or AFFECTED_SOURCE_ROOT
+
+
+def _flat_dir(repo) -> str:
+    """-> the only tests folder a flat runner (ptest) reads, repo-relative."""
+    return os.path.normpath(os.path.join(_source_root(repo), "tests"))
 
 
 def flat_tests(repo) -> bool:
@@ -41,7 +52,7 @@ def _project_list(cfg, key, default) -> tuple[str, ...]:
 
 def expected_tests(repo, paths) -> list[str]:
     """-> the test files under repo that import a module of PATHS (repo-relative), sorted, plus the snapshot tests of PATHS' markup files; the `Affected tests:` value the planner writes."""
-    root = os.path.join(repo, AFFECTED_SOURCE_ROOT)
+    root = os.path.join(repo, _source_root(repo))
     cfg = project(repo)
     planned = [os.path.join(repo, p) for p in paths]
     flat = flat_tests(repo)
@@ -52,7 +63,7 @@ def expected_tests(repo, paths) -> list[str]:
         _project_list(cfg, AFFECTED_MARKUP_ROOTS_KEY, AFFECTED_MARKUP_ROOTS),
         _project_list(cfg, SNAPSHOT_SUFFIXES_KEY, SNAPSHOT_SUFFIXES),
         _project_list(cfg, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS),
-        flat_dir=FLAT_DIR if flat else None,
+        flat_dir=_flat_dir(repo) if flat else None,
         run=gitx.run,
     )
     return sorted(set(py_tests) | set(markup))
@@ -96,7 +107,7 @@ def check_affected_set(d, tid, repo) -> list[str]:
         probs += [
             f"{AFFECTED_ENTRY_PREFIX} {tid}: Affected tests lists {word}, which the project runner cannot run (its affected_test_cmd runs ptest, which reads only the flat tests folder): drop it or move it there"
             for word in _listed_items(text)
-            if os.path.dirname(os.path.normpath(word)) not in ("", FLAT_DIR)
+            if os.path.dirname(os.path.normpath(word)) not in ("", _flat_dir(repo))
         ]
     listed = _listed(text)
     missing = [t for t in expected_tests(repo, predicted) if t not in listed and os.path.basename(t) not in listed]

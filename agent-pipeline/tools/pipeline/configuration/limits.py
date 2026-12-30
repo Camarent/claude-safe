@@ -58,6 +58,7 @@ LANG_IGNORES = (
     (("package.json",), ("node_modules/", "dist/")),
     (("Cargo.toml",), ("target/",)),
     (("go.mod",), ("*.test", "coverage.out")),
+    (("CMakeLists.txt", "meson.build"), ("build/", "cmake-build-*/", "builddir/", "CMakeUserPresets.json")),
 )  # prepare_repo.py: marker names or `*` globs in the repo root -> .gitignore lines of that language
 GITATTRIBUTES_FILE = ".gitattributes"  # prepare_repo.py: the repo's tracked attributes file, gets GITATTRIBUTES_LINES when a notes or changelog file exists
 GITATTRIBUTES_LINES = (
@@ -297,11 +298,6 @@ MAIN_DIRT_REWORK_NOTE = (  # dev rework line when the rework file holds a MAIN-D
 )
 # report line for a gate failure that is not the task's (red on the stage base too, or green on an unchanged rerun): `base-flake: <failing test ids>`
 BASE_FLAKE_PREFIX = "base-flake:"
-FAIL_ID_RES = (  # regexes (group 1 = test id) that read the failing test ids out of a gate's output: pytest summary, unittest header, a plain `FAIL name` line
-    r"(?m)^FAILED\s+(?!\()(\S+)",  # not `FAILED (failures=1)`: unittest's count line names no test
-    r"(?m)^(?:FAIL|ERROR):\s+(\S+(?: \([\w.]+\))?)",
-    r"(?m)^FAIL\s+(\S+)",
-)
 FAIL_IDS_SHOWN = 10  # failing test ids named in a base-flake line
 # the test file a red gate's output names; exactly one of them makes the gate a collision candidate (rerun that file alone)
 COLLISION_FILE_RE = r"\btest_\w+\.py\b"
@@ -335,6 +331,8 @@ CLEAR_WHY_NO_CMD = "the stage base has no such command"
 CLEAR_WHY_GREEN = (
     "green on the stage base, or it fails tests the stage base does not pass, so the failure is this task's or a collision with a gate run of another task"
 )
+CLEAR_WHY_UNREAD = "; its output names no failed test in a form the pipeline knows, so it was compared with the base line by line"
+CLEARED_UNSEEN = "\nNOT CHECKED: gate {name}: {why}: a new failure there would not show"  # a gate cleared against the stage base whose output may hide more
 GATE_LABELS = {"gates": "gate", "gates_merge": "gates_merge", "gates_final": "gates_final"}  # plan_check: how a pipeline.json gate list names its entries
 EV_FORCED_REMOVE = (
     "forced_remove"  # a worktree removed with --force although its refusal check fired; carries no `task` key (the retry ladder reads every event with one)

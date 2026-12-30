@@ -101,7 +101,7 @@ class QrunGlobStageTest(unittest.TestCase):
         probs = self.stage_problems("cs-qrun -- 'test_x*.py'")
         glob = [p for p in probs if p.startswith("qrun-glob:")]
         self.assertEqual(len(glob), 1, probs)
-        self.assertIn("scripts/dev.sh pytest <paths>", glob[0])
+        self.assertIn("<runner> <paths>", glob[0])
 
     def test_stage_check_accepts_dev_script_pytest_line(self):
         probs = self.stage_problems("scripts/dev.sh pytest tests/test_x.py")

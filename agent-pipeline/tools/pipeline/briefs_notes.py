@@ -9,7 +9,7 @@ from . import maincheck
 from .briefs_leads import PATTERN_RE
 from .configuration import (
     AFFECTED_RUN_MAX,
-    AFFECTED_SOURCE_ROOT,
+    AFFECTED_SOURCE_ROOT_KEY,
     CLAUDE_FILE,
     DB_START_PREFIX,
     DEV_FORMAT_CMD_KEY,
@@ -33,9 +33,10 @@ from .configuration import (
 )
 from .configuration.verdicts import DEV, FAIL, PASS, ROLES
 from .guidelines import served
+from .lang_tests import is_test_file
 from .plan_check_task import lead_verified_lines
 from .plan_files import paths_in, task_affected_tests
-from .report_preflight import TEST_FILE, done_line
+from .report_preflight import done_line
 from .task_text import field
 from .util import read_text
 
@@ -123,7 +124,8 @@ def dev_format_note(a) -> str:
 AFFECTED_DEV = (
     " Affected tests (hint, may be incomplete): {named}. Check them first; update them if the new behavior is intended."
     " {run}"
-    " After the Test line passes, run the tests that import each changed module (`{affected} <changed paths>`) and fix the ones your change breaks."
+    " After the Test line passes, run the tests that import each changed module"
+    " (Python: `{affected} <changed paths>`; else the tests of the changed package or folder) and fix the ones your change breaks."
 )
 
 AFFECTED_RUN_ALL = " Run every Affected test in one {wrapper} command with your Test line's runner: {files}."
@@ -142,8 +144,9 @@ def lead_note(task_file) -> str:
     return f" {n} line(s) of the task file are marked lead-verified: not yours to run or to count as criteria; the driver runs them after you." if n else ""
 
 
-def affected_note(task_file, text) -> str:
-    """Brief sentence for a task file with an `Affected tests:` line, else ''. TEXT is the sentence template."""
+def affected_note(task_file, text, ws=".") -> str:
+    """Brief sentence for a task file with an `Affected tests:` line, else ''. TEXT is the sentence template, WS the workspace whose `affected_source_root`
+    the importer lookup reads."""
     named = task_affected_tests(Path(task_file).read_text(encoding="utf-8", errors="replace")) if os.path.isfile(task_file) else ""
     if not named:
         return ""
@@ -154,7 +157,7 @@ def affected_note(task_file, text) -> str:
         run = AFFECTED_RUN_FIRST.format(
             wrapper=QRUN_WRAPPER, cap=AFFECTED_RUN_MAX, rest=len(files) - AFFECTED_RUN_MAX, files=" ".join(files[:AFFECTED_RUN_MAX])
         )
-    return text.format(named=named, run=run, affected=f"{tool_cmd('pipeline/affected.py')} --root {AFFECTED_SOURCE_ROOT}")
+    return text.format(named=named, run=run, affected=f"{tool_cmd('pipeline/affected.py')} --root {project(ws)[AFFECTED_SOURCE_ROOT_KEY]}")
 
 
 def guidelines_note(task_file, ws) -> str:
@@ -341,7 +344,7 @@ def mutation_note(task_file) -> str:
     """The mutation-name line only when the task's Done line asks a mutation or a predicted path is a test file; '' otherwise."""
     text = read_text(task_file)
     asked = re.search(r"\bmutation\b", done_line(text), re.I)
-    tests = any(TEST_FILE.search(p) for p in paths_in(text))
+    tests = any(is_test_file(p) for p in paths_in(text))
     return MUTATION_NOTE if asked or tests else ""
 
 

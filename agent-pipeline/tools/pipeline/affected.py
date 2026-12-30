@@ -23,6 +23,7 @@ import sys
 # The script runs under python3 -I, which ignores PYTHONPATH: put the tools folder on the import path before the pipeline imports.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import planning, planning_affected
+from pipeline.lang_tests import is_test_file
 from pipeline.plan_ptest import DEV_TEST_CMD
 
 # The basename of a test file: the pipeline's pattern, compiled once.
@@ -111,7 +112,8 @@ def importers(paths, tests_dir, root, recursive=True) -> list[str]:
 
 
 def tracked_tests(repo, roots, run=None) -> list[str]:
-    """-> the git-tracked files of REPO under ROOTS (repo-relative) whose basename matches AFFECTED_TEST_NAME_RE; [] when REPO is not a git work tree, and [] with git's message on stderr when the listing fails inside one. RUN is a git runner shaped like gitx.run; None lists nothing."""
+    """-> the git-tracked files of REPO under ROOTS (repo-relative) that are test files in any language; [] when REPO is not a git work tree, and [] with
+    git's message on stderr when the listing fails inside one. RUN is a git runner shaped like gitx.run; None lists nothing."""
     if run is None:
         return []
     git = run
@@ -125,7 +127,7 @@ def tracked_tests(repo, roots, run=None) -> list[str]:
             sys.stderr.write(f"affected: git ls-files failed in {repo}, no markup snapshot tests listed (check {AFFECTED_MARKUP_ROOTS_KEY}): {detail}\n")
         return []
     names = done.stdout.split("\0")
-    return [name for name in names if name and AFFECTED_TEST_NAME_RE.fullmatch(os.path.basename(name))]
+    return [name for name in names if name and is_test_file(name)]
 
 
 def markup_tests(repo, paths, roots, suffixes, markers, flat_dir=None, run=None) -> list[str]:

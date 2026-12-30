@@ -12,7 +12,7 @@ QRUN_GLOB_PATH_RE = r"/|\.\w+['\"]?$|^[^'\"]+$"
 QRUN_GLOB_TEST_SUFFIX = ".py"  # the suffix of a bare test file given as the cs-qrun program (plan_testcmd.check_qrun_glob)
 QRUN_GLOB_SHELLS = ("bash", "sh")  # programs that expand globs themselves: a `-c` script under them is no glob error
 QRUN_GLOB_DEV_SCRIPT = "scripts/dev.sh"  # the dev script expands its own test globs (ptest): no glob error under it
-QRUN_GLOB_USE = "scripts/dev.sh pytest <paths>"  # the runner the qrun-glob error names (plan_testcmd.check_qrun_glob)
+QRUN_GLOB_USE = "the test command of the project, <runner> <paths>"  # the runner the qrun-glob error names (plan_testcmd.check_qrun_glob)
 CHAIN_PREFIX = "test-chain:"  # error prefix of plan_testcmd.check_test_chain: a Test: line chains commands and one part is neither cs-qrun nor read-only
 CHAIN_MIN_PARTS = 2  # parts a chain needs before check_test_chain judges its links (one part is no chain)
 CHAIN_AND = "&&"  # the one chain separator the driver runs itself (testrun.and_parts): each part is its own command
@@ -36,7 +36,7 @@ UNITTEST_PATH_PREFIX = (
 )
 UNITTEST_PATH_RE = r"\bunittest\s+(?:-\S+\s+)*(\S+\.py)(?=\s|$)"  # the test file a `-m unittest` Test: part names (plan_testcmd.check_unittest_path)
 # the runner the unittest-path error names; {name} is the test file basename (plan_testcmd.check_unittest_path)
-UNITTEST_PATH_USE = "the project runner: scripts/dev.sh ptest {name}"
+UNITTEST_PATH_USE = "the test command of the project, with {name}"
 COV_TEST_PREFIX = "cov-test:"  # error prefix of plan_testcmd.check_cov_test: the task text asks for --cov but no Test: line runs scripts/dev.sh pytest
 COV_TEST_RE = r"--cov(?:-xml)?\b"  # a coverage flag in the task text outside its Test: lines (plan_testcmd.check_cov_test)
 # a Test: part that runs the project pytest wrapper, the only runner that takes the coverage flags (plan_testcmd.check_cov_test)
@@ -54,7 +54,7 @@ ISOLATED_PYTEST_PREFIX = "isolated-pytest:"  # error prefix of plan_testcmd.chec
 ISOLATED_PYTEST_RE = (
     r"\bpython3?\s+-I\s+(?:-\S+\s+)*-m\s+pytest\b"  # python -I -m pytest: -I drops PYTHONPATH and the venv (plan_testcmd.check_isolated_pytest)
 )
-ISOLATED_PYTEST_USE = "scripts/dev.sh pytest"  # the runner the isolated-pytest error names (plan_testcmd.check_isolated_pytest)
+ISOLATED_PYTEST_USE = "the test command of the project"  # the runner the isolated-pytest error names (plan_testcmd.check_isolated_pytest)
 GREP_CASE_PREFIX = (
     "grep-case:"  # warning prefix of plan_testcmd.check_grep_case: a Test: `grep -q` without -i reads an Outputs file a model wrote, whose case may differ
 )
@@ -115,9 +115,6 @@ BROWSER_MARKER_PREFIX = (
 BROWSER_MARK_RE = r"\bmark\." + BROWSER_MARKER + r"\b"  # a test file line that marks a test as a browser test (`@pytest.mark.browser`)
 BROWSER_EXPR_RE = r"\b" + BROWSER_MARKER + r"\b"  # a `-m` expression that names the browser marker
 WEBTEST_BUILD_KEY = "webtest_build"  # pipeline.json key: the build command a browser test run must hold before its tests (plan_marker_select)
-# pytest options that pick tests by name: with their value, dropped from a changed-test run (changed_select._kept_tail),
-# or it selects none of the changed files
-AFFECTED_DROP_OPTS = (
-    "-k",
-    "--deselect",
-)
+# a Test: line that runs browser tests with another runner than pytest, and a test file that such a runner runs (plan_marker_select.check_browser_marker)
+BROWSER_RUN_RE = r"\bplaywright\s+test\b|\bcypress\s+run\b"
+BROWSER_IMPORT_RE = r"""(?:from|require\(|import)\s*["'](?:@playwright/test|playwright|puppeteer|selenium-webdriver)["']"""

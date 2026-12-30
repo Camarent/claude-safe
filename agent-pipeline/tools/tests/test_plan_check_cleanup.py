@@ -20,7 +20,7 @@ PASS_TESTS = f"Test: scripts/dev.sh pytest x.py\nTest: {DOCS}\nTest: {SCAN}\n"
 
 def _cleanup_repo():
     repo = tracked_mkdtemp()
-    Path(repo, "pipeline.json").write_text(json.dumps({}), encoding="utf-8")
+    Path(repo, "pipeline.json").write_text(json.dumps({DOCS_LINKS_CMD_KEY: DOCS}), encoding="utf-8")
     return repo
 
 

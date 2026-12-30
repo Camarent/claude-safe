@@ -82,13 +82,13 @@
 - Owner load: a plan never hands the owner bulk work. No task may need the owner to listen to, read, label or verify more than ~10 items or ~5 minutes; hundreds of items = no gate.
 - Automate quality control first (checks, agent sampling), then build it into the product as an in-flow action. Every owner step states "Owner effort: <items, minutes>"; over the limit, replace it with a product feature or an agent check. Ask the owner only for owner-only zones (data, contracts, money, rights, publishing, pushing) or when two options differ in a way no agent can judge. Never schedule an owner step "just to be safe".
 
-- Coverage tests: a task whose test needs coverage (`ptest --cov` or `--cov-xml`) gets `Test: scripts/dev.sh pytest -q <path>` (the venv serial runner, no coverage floor); `cs-plan check` fails `cov-test:` otherwise.
+- Coverage tests (a project with `scripts/dev.sh pytest`): a task whose test needs coverage (`ptest --cov` or `--cov-xml`) gets `Test: scripts/dev.sh pytest -q <path>` (the venv serial runner, no coverage floor); `cs-plan check` fails `cov-test:` otherwise.
 
-- Agent-file edits (`agent-pipeline/agents/*.md`): Affected tests lists test_briefs_agent_files.py, test_agent_docs_rule.py, test_plan_reviewer_rules.py, test_agent_rules.py; the task keeps the file under its `agent_caps` cap.
+- Agent-file edits (claude-safe only, `agent-pipeline/agents/*.md`): Affected tests lists test_briefs_agent_files.py, test_agent_docs_rule.py, test_plan_reviewer_rules.py, test_agent_rules.py; the task keeps the file under its `agent_caps` cap.
 
-- Pin tests: a task that adds a CLI argument names in Affected tests every test that builds that args namespace (e.g. the `cmd_report` tests). Why: a new flag breaks those namespaces otherwise.
+- Pin tests: a task that adds a CLI argument names in Affected tests every test that builds those arguments. Why: a new flag breaks those namespaces otherwise.
 
-- Pin tests: a task that adds a step or a public def, or edits an agent file, names in Affected tests the snapshot pin (test_dry_run_steps.py), the public-def count pin (test_typing_g2.py) and the size-cap pin (test_agent_rules.py). `cs-plan check` warns `affected-pin:` when an Outputs path or new public name appears in a tests/ file that no Test or Affected line runs.
+- Pin tests (claude-safe only): a task that adds a step or a public def, or edits an agent file, names in Affected tests the snapshot pin (test_dry_run_steps.py), the public-def count pin (test_typing_g2.py) and the size-cap pin (test_agent_rules.py). `cs-plan check` warns `affected-pin:` when an Outputs path or new public name appears in a tests/ file that no Test or Affected line runs.
 
 - Lint lines name `.js`/`.mjs` paths (ESLint exits 2 on none). Audit tools run as `cs-audit <repo> --only <tool>`, never a bare tool name or `npx`. Tests reach files outside their repo depth-independently (walk-up helper); no hard-coded skips.
 
@@ -98,7 +98,7 @@
 
 - Find-then-edit: split into a list task (scout/Haiku writes the exact list) and an apply task (`dev`). Task price: 1 narrow, 1.5 medium/guard test, 2 large. A warning-fix task covers at most ~25 warnings: state the count in the Goal, never "fix all warnings in X" (`size:`).
 
-- `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_<x>.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`.
+- `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_<x>.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the test command of the project with the paths.
 
 - Registry files (i18n catalogs, schemas, snapshots, index lists): never let several tasks append; either ONE owner task adds all entries (later tasks read the file, not list it) or each task adds its own new per-feature file the registry loads (`cs-plan check` warns `shared:` at 3+).
 - Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.

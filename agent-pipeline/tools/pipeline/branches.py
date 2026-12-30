@@ -1,5 +1,6 @@
 """The main checkout's work branch: the dirty guard and the switch to the stage or feature branch."""
 
+import itertools
 import json
 import logging
 import os
@@ -20,8 +21,8 @@ from .configuration import (
     KNOWN_RED_BACKLOG_DONE,
     KNOWN_RED_BACKLOG_KIND,
     KNOWN_RED_BACKLOG_PROBLEM,
-    KNOWN_RED_FAILED_RE,
     KNOWN_RED_LINE,
+    MARKER_NODE_SEP,
     MISSING_BINARIES_KEY,
     MISSING_BINARY_MARK,
     ORCH_LOG,
@@ -31,6 +32,7 @@ from .configuration import (
     PREFLIGHT_MSG_MAX,
     PREFLIGHT_SOLO_IDS_MARK,
     PREFLIGHT_SOLO_KEY,
+    QRUN_FAIL_HEAD_RE,
     RED_BASE_LAST_LINE,
     RED_BASE_MISSING_LINE,
     RED_BASE_TIMEOUT_LAST_LINE,
@@ -42,6 +44,8 @@ from .configuration import (
     repo_dir,
     test_env,
 )
+from .lang_failures import Failure, failures, ran_no_test
+from .lang_tests import FILES_FIELD, fill_targets
 from .util import limit_env
 
 logger = logging.getLogger(__name__)
@@ -121,28 +125,49 @@ def _run_preflight(a, cfg, repo, folder, head):
     return _red_base_message(bad, names, cfg, _solo_rerun(cfg, repo, env, bad))
 
 
+def _failed_tests(text) -> list[Failure]:
+    """-> the failed tests that a gate output TEXT names in any runner's format, read from its full log when there is one."""
+    from audit.gate_failures import full_text  # tools folder is on sys.path (pipeline is imported from there)
+
+    return failures(re.sub(QRUN_FAIL_HEAD_RE, "", full_text(text) or text))
+
+
+def _solo_cmd(template, failed) -> str:
+    """-> the command that runs the FAILED tests alone: TEMPLATE with their ids or their files, packages or targets; "" when it wants files and the output
+    does not name the file of each."""
+    targets = list(dict.fromkeys(f.target for f in failed))
+    if () in targets and FILES_FIELD in template:
+        return ""
+    ids = dict.fromkeys(f.id for f in failed)
+    return fill_targets(template.replace(PREFLIGHT_SOLO_IDS_MARK, " ".join(shlex.quote(i) for i in ids)), targets)
+
+
 def _solo_rerun(cfg, repo, env, bad):
-    """-> {test id: passed alone} for the FAILED ids of BAD after one run of just those ids through the `preflight_solo_rerun` command; None when no rerun: the template is empty, a gate timed out or could not run, a red gate named no FAILED id (a crash), or the rerun itself crashed."""
+    """-> {test id: passed alone} for the failed tests of BAD after one run of just those (their ids, or their files, packages or targets) through the
+    `preflight_solo_rerun` command; None when no rerun: the template is empty, a gate timed out or could not run, a red gate named no failed test (a
+    crash), or the rerun itself crashed or held no test."""
     from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
 
     template = cfg.get(PREFLIGHT_SOLO_KEY) or ""
-    ids: list[str] = []
-    for _c, rc, _secs, text in bad:
-        found = re.findall(KNOWN_RED_FAILED_RE, text, re.M)
-        if not template or rc in final_check.WARN_BAD_RC or not found:
-            return None
-        ids.extend(found)
-    ids = list(dict.fromkeys(ids))
-    cmd = template.replace(PREFLIGHT_SOLO_IDS_MARK, " ".join(shlex.quote(i) for i in ids))
-    _c, rc, _secs, text = final_check.run_all([cmd], repo, env)[0]
-    failing = set(re.findall(KNOWN_RED_FAILED_RE, text, re.M))
-    if rc in final_check.WARN_BAD_RC or (rc and not failing):
+    named = [_failed_tests(text) for _c, _rc, _secs, text in bad]
+    if not template or not all(named) or any(rc in final_check.WARN_BAD_RC for _c, rc, _secs, _text in bad):
         return None
-    return {i: i not in failing for i in ids}
+    failed = list(itertools.chain.from_iterable(named))
+    cmd = _solo_cmd(template, failed)
+    if not cmd:
+        return None
+    _c, rc, _secs, text = final_check.run_all([cmd], repo, env)[0]
+    failing = {f.id for f in _failed_tests(text)}
+    silent = not failing if rc else bool(ran_no_test(text))
+    if silent or rc in final_check.WARN_BAD_RC:
+        return None
+    return {f.id: f.id not in failing for f in failed}
 
 
 def _known_red_ids(bad, known, names):
-    """-> (label, evidence) per failed gate in BAD when every gate is known: a gate whose name is in KNOWN passes by name when it printed no FAILED line; otherwise every FAILED id must equal an id in KNOWN or start with one followed by "::" (a file path in KNOWN matches its tests). None otherwise (a crash, a timeout or an unknown id keeps the base red)."""
+    """-> (label, evidence) per failed gate in BAD when every gate is known: a gate whose name is in KNOWN passes by name when it printed no pytest id;
+    otherwise every failed test must equal an id in KNOWN or start with one followed by "::" (a file path in KNOWN matches its tests). None otherwise (a
+    crash, a timeout or an unknown id keeps the base red)."""
     from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
 
     if not known:
@@ -151,9 +176,9 @@ def _known_red_ids(bad, known, names):
     for c, rc, _secs, text in bad:
         if rc in final_check.WARN_BAD_RC:  # a timeout or a cannot-run gate is never known-red, even when it printed a FAILED line
             return None
-        found = re.findall(KNOWN_RED_FAILED_RE, text, re.M)
-        if not found:
-            name = names.get(c, c)
+        found = [f.id for f in _failed_tests(text)]
+        name = names.get(c, c)
+        if not found or (name in known and not any(MARKER_NODE_SEP in i for i in found)):
             if name not in known:
                 return None
             out.append((name, f"gate {name}: FAILED"))

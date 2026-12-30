@@ -19,13 +19,14 @@ import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
-from pipeline import gate_artifacts, gate_record, gate_slots, gitx, worktree_base, worktree_marks
+from pipeline import gate_artifacts, gate_record, gate_slots, gitx, lang_failures, lang_tests, worktree_base, worktree_marks
 from pipeline.configuration import (
     BASE_FLAKE_PREFIX,
     BASE_TIERS_LOCK_DIR,
     BASE_WHY_BRANCH,
     BASE_WHY_DIRTY,
     BLOCKED,
+    CLEARED_UNSEEN,
     COLLISION_FILE_RE,
     DIFF_SHA_LEN,
     DONE,
@@ -53,7 +54,7 @@ from pipeline.configuration import (
 )
 from pipeline.util import read_text, swallowed, write_text
 
-from audit import final_check, gatewatch
+from audit import final_check, gate_failures, gatewatch
 
 BASE_TIERS_BUSY_LINE = (
     "skipped tiers not compared with the stage base here, not green: another gate run of the stage still compares them; the next gate run reads its result"
@@ -105,25 +106,34 @@ def _extra(warn, green, env, cwd, git, names=()):
     return "\n".join(x for x in (warn, gatewatch.environment(env, cwd, hooks, names)) if x)
 
 
-def _collision_file(text):
-    """-> the one test file the red output names (COLLISION_FILE_RE), or "" when it names none or several."""
+def _collision(cmd, text):
+    """-> (what the red output of the gate CMD names as its one failed test file, package or target, the command that runs it alone); ("", "") when it names
+    none or several, or when CMD cannot run one alone. A Python test file is found by its name (COLLISION_FILE_RE) and added to CMD."""
     names = set(re.findall(COLLISION_FILE_RE, text))
-    return names.pop() if len(names) == 1 else ""
+    if names:
+        return (name := names.pop(), f"{cmd} {name}") if len(names) == 1 else ("", "")
+    whole = gate_failures.full_text(text) or ""
+    targets = {f.target for f in lang_failures.failures(whole)}
+    if len(targets) != 1 or lang_failures.incomplete(whole):  # what an ended run did not reach would pass unseen
+        return "", ""
+    target = targets.pop()
+    alone = lang_tests.alone(cmd, target) if target else ""
+    return (" ".join(target), alone) if alone else ("", "")
 
 
 def _collision_reruns(cfg, res, cwd, env, kw, run_id):
-    """-> (results with each red command whose output names one test file turned green when that file passes alone on a rerun, [(command, file, run ids, passed)]).
-    The file runs alone in the job worktree up to `gate_collision_reruns` times; the first green rerun ends it. Run ids: `<run_id>.1` is the first run, `.2`, `.3`... the reruns."""
+    """-> (results with each red command whose output names one test file, package or target turned green when that passes alone on a rerun, [(command, name,
+    run ids, passed)]). It runs alone in the job worktree up to `gate_collision_reruns` times; the first green rerun ends it. Run ids: `<run_id>.1` is the first run, `.2`, `.3`... the reruns."""
     n = cfg[GATE_COLLISION_RERUNS_KEY]
     out, seen = [], []
     for c, rc, secs, text in res:
-        f = _collision_file(text) if rc != 0 and rc not in final_check.WARN_BAD_RC else ""
+        f, alone = _collision(c, text) if rc != 0 and rc not in final_check.WARN_BAD_RC else ("", "")
         if not f or n < 1:
             out.append((c, rc, secs, text))
             continue
         ids, again_rc = [f"{run_id}.1"], rc
         for k in range(n):
-            again_rc = final_check.run_all([f"{c} {f}"], cwd, env, **kw)[0][1]
+            again_rc = final_check.run_all([alone], cwd, env, **kw)[0][1]
             ids.append(f"{run_id}.{k + 2}")
             if again_rc == 0:
                 break
@@ -256,6 +266,12 @@ def _flake_line(c, res, names, why):
     return f"\n{BASE_FLAKE_PREFIX} {ids} (gate {names.get(c, c)}: {why})"
 
 
+def _unseen_line(c, res, names):
+    """-> the NOT CHECKED line of the cleared command C whose output may hide a new failure, "" when it may not."""
+    why = gate_failures.unseen(next((t for cmd, _rc, _s, t in res if cmd == c), ""))
+    return CLEARED_UNSEEN.format(name=names.get(c, c), why=why) if why else ""
+
+
 def _gate_text(res, names, cleared, why, root, flaky=(), collisions=()):
     """The gate report plus one line per command cleared against the stage base, one per flaky command, one per collision rerun, and one per red command that was not cleared (and why)."""
     return (
@@ -263,6 +279,7 @@ def _gate_text(res, names, cleared, why, root, flaky=(), collisions=()):
         + "".join(
             f"\ngate {names.get(c, c)}: red on the stage base too ({root}), not counted against this task: {c}"
             + _flake_line(c, res, names, "red on the stage base too")
+            + _unseen_line(c, res, names)
             for c in cleared
         )
         + "".join(_flake_line(c, res, names, "red once, green on an unchanged rerun in the job worktree; not counted against this task") for c in flaky)

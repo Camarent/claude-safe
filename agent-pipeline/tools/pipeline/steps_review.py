@@ -339,6 +339,7 @@ def _review_check(a, task, rid, check, why, info, test_cmd=None, source_root=Non
     worktree = shlex.quote(info["root"])
     base = shlex.quote(info["base"])
     cmd = f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {worktree} --base {base}{test_arg}{root_arg}"
+    cmd += f" --dir {shlex.quote(os.path.abspath(a.dir))} --stage {shlex.quote(a.stage)}"
     return review_script(task, rid, why, cmd)
 
 

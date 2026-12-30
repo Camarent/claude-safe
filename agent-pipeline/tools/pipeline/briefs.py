@@ -402,7 +402,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + DEV_CITE_NOTE
             + docs_owner_note(t)
             + dev_notes(t, rework_file)
-            + affected_note(t, AFFECTED_DEV)
+            + affected_note(t, AFFECTED_DEV, ws)
             + lead_note(t)
             + guidelines_note(t, ws)
             + dev_report_prose_note(read_text(t))
@@ -414,7 +414,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
         )
     return (
         f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the "
-        f"exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}"
+        f"exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW, ws)}"
         f"{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{REVIEW_PRODUCER_NOTE}{scope_review_note(a, task['id'])}"
         f"{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}"
         f"{entry_cards.task_note(ws, a.stage, task['id'], entry_cards.REVIEW_USE)}{out}"

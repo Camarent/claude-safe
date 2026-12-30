@@ -41,12 +41,13 @@ from .configuration.pr_gates import (
     PR_GATES_STEP,
     QUOTE_PREFIX,
 )
+from .lang_failures import ran_no_test
 from .pr_base import BlockedError
 from .pr_checkruns import CiReadError
 from .pr_findings_brief import write_brief
 from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, poll, queued_unstarted
 from .scratch import run_tmpdir
-from .steps_finaltest import record_flake, rerun_cmd, test_files
+from .steps_finaltest import alone_cmd, record_flake
 
 
 def checks_timeout(cfg) -> float:
@@ -212,9 +213,13 @@ def _gate_kw(name, repo) -> dict:
 
 
 def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
-    """True when a red gate's output names failing test files that are green when rerun alone (`final_files_cmd`): a flake, logged in REPO (GATE_KIND_FLAKE). No file named, no command, or still red -> False: the gate stays red."""
-    rerun = rerun_cmd(cfg, test_files(out))
-    if not rerun or run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S, **kw).returncode:
+    """True when a red gate's output names failing test files (or packages, or targets) that are green when rerun alone (`final_files_cmd`): a flake,
+    logged in REPO (GATE_KIND_FLAKE). No file named, no command, or still red -> False: the gate stays red."""
+    rerun = alone_cmd(cfg, out.replace(repo.rstrip("/") + "/", ""))
+    if not rerun:
+        return False
+    done = run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S, **kw)
+    if done.returncode or ran_no_test(done.stdout or ""):
         return False
     record_flake(repo, rerun)
     return True

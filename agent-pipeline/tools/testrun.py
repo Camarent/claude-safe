@@ -29,6 +29,7 @@ from pipeline import (
     gate_source_guards,
     gate_workers,
     gitx,
+    lang_failures,
     linkguard,
     maincheck,
     slow_suite,
@@ -39,9 +40,11 @@ from pipeline.changed_select import (
     affected_file,
     argv_selectors,
     changed_test_files,
+    is_selected,
+    line_runners,
     not_run_note,
     red_verdict,
-    runner_prefixes,
+    runs_of,
     shell_argv,
     split,
     split_by_runner,
@@ -64,7 +67,6 @@ from pipeline.configuration import (
     GATE_SLOTS_KEY,
     GATE_TEST_WORKERS_MIN,
     GATE_TIMEOUT_S,
-    MARKER_NODE_SEP,
     NO_TEST_NOTE,
     TEST_ENV_KEY,
     TEST_LINE_SLOW_NOTE,
@@ -80,6 +82,7 @@ from pipeline.configuration import (
 )
 from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 from pipeline.empty_tests import empty_test_findings
+from pipeline.lang_tests import fill
 from pipeline.plan_check_task import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.plan_testcmd import bare_part
@@ -203,53 +206,57 @@ def gate_findings(cwd, d, stage):
 
 def _guard_red(cwd, d, stage, runner, slots):
     """-> (verdict, note) of the source guard run when it is red, else None. Nothing runs unless `source_guard_tests` lists a file that exists and the diff changes a test file."""
-    cmd = gate_source_guards.guard_cmd(project(d), cwd, job_base(cwd, d, stage))
-    return _run_line(cwd, cmd, runner, slots) if cmd else None
+    cmds = gate_source_guards.guard_cmds(project(d), cwd, job_base(cwd, d, stage))
+    return next((red for cmd in cmds if (red := _run_line(cwd, cmd, runner, slots))), None)
 
 
 def _changed_tests(cwd, d, stage, parts, runner, slots):
-    """-> (red verdict or None, notes). Runs the changed or new test files of the job diff that no Test line PARTS selects: each file with the Test line runner whose named test file has the same runner class (test_class), the rest with the project's affected_test_cmd. A file no runner covers is a note only ('left to the phase gate'), never a new failure."""
-    runnable, skipped = changed_test_files(cwd, job_base(cwd, d, stage))
-    selected = {os.path.basename(s.split(MARKER_NODE_SEP)[0]) for part in parts for s in argv_selectors(split(part))}
-    todo = [n for n in runnable if os.path.basename(n) not in selected]
+    """-> (red verdict or None, notes). Runs the changed or new test files of the job diff that no Test line PARTS selects: each file with the Test line
+    runner whose named test file has the same runner class (test_class), the rest with the project's affected_test_cmd. A name filter of the Test line is
+    dropped: it would leave the tests of another file out. A file no runner covers is a note only ('left to the phase gate'), never a new failure."""
+    runnable, skipped, unknown = changed_test_files(cwd, job_base(cwd, d, stage))
+    selectors = [s for part in parts for s in argv_selectors(split(part))]
     notes = [f"{len(skipped)} changed test file(s) not run, the runner cannot discover them: {' '.join(skipped)}"] if skipped else []
-    if not todo:
-        return None, notes
-    runners: dict[str, tuple[list[str], bool, list[str]]] = {}  # class -> (prefix, by_path, tail) of the first Test line runner of that class
-    for prefix, by_path, cls, tail in runner_prefixes(parts, cwd):
-        runners.setdefault(cls, (prefix, by_path, tail))
-    groups, rest = split_by_runner(todo, runners)
-    reds, run_notes = _run_by_class(cwd, groups, runners, runner, slots)
+    if unknown:
+        notes.append(f"NOT CHECKED: {len(unknown)} changed file(s) in a test folder that no known test file name fits: {' '.join(unknown)}")
+    runners = line_runners(parts, cwd)
+    groups, rest = split_by_runner([n for n in runnable if not is_selected(n, selectors)], runners)
+    reds, run_notes, left = _run_by_class(cwd, groups, runners, runner, slots)
     notes.extend(run_notes)
-    if rest:
-        red, note = _run_rest(cwd, d, rest, runner, slots)
-        if red:
-            reds.append(red)
-        notes.append(note)
+    if left or rest:
+        rest_reds, rest_notes = _run_rest(cwd, d, [*rest, *left], runner, slots)
+        reds.extend(rest_reds)
+        notes.extend(rest_notes)
     return (reds[0] if reds else None), notes
 
 
 def _run_by_class(cwd, groups, runners, runner, slots):
-    """-> (red verdicts, notes): one run per runner class of GROUPS, with the Test line runner prefix of that class from RUNNERS."""
+    """-> (red verdicts, notes, files not run): the runs per runner class of GROUPS, with the Test line runner of that class from RUNNERS."""
     reds: list[tuple[str, str]] = []
     notes: list[str] = []
+    left: list[str] = []
     for cls, files in groups.items():
-        prefix, by_path, tail = runners[cls]
-        names = [n if by_path else os.path.basename(n) for n in files]
-        red = _run_line(cwd, shlex.join([*prefix, *names, *tail]), runner, slots)
-        if red:
-            reds.append(red)
-        notes.append(f"{len(names)} changed test file(s) run with the Test line runner: {' '.join(names)}")
-    return reds, notes
+        runs, unnamed = runs_of(runners[cls], files, cwd)
+        left.extend(unnamed)
+        reds.extend(red for argv in runs if (red := _run_line(cwd, shlex.join(argv), runner, slots, notes)))
+        ran = [n if runners[cls].by_path else os.path.basename(n) for n in files if n not in unnamed]
+        if ran:
+            notes.append(f"{len(ran)} changed test file(s) run with the Test line runner: {' '.join(ran)}")
+    return reds, notes, left
 
 
 def _run_rest(cwd, d, rest, runner, slots):
-    """-> (red verdict or None, note) for the REST files no Test line runner covers: the project's affected_test_cmd runs them, or they are left to the phase gate."""
+    """-> (red verdicts, notes) for the REST files no Test line runner covers: the project's affected_test_cmd runs them, or they are left to the phase gate."""
     template = project(d).get(AFFECTED_TEST_CMD_KEY)
-    if not template or shell_argv(split(template)):
-        return None, f"{len(rest)} changed test file(s) not run, left to the phase gate: {' '.join(rest)}"
-    red = _run_line(cwd, template.replace("{files}", " ".join(shlex.quote(n) for n in rest)), runner, slots)
-    return red, f"{len(rest)} changed test file(s) run with the affected_test_cmd: {' '.join(rest)}"
+    cmds, left = ([], rest) if not template or shell_argv(split(template)) else fill(template, rest, cwd)
+    notes: list[str] = []
+    reds = [red for c in cmds if (red := _run_line(cwd, c, runner, slots, notes))]
+    ran = [n for n in rest if n not in left]
+    if ran:
+        notes.append(f"{len(ran)} changed test file(s) run with the affected_test_cmd: {' '.join(ran)}")
+    if left:
+        notes.append(f"{len(left)} changed test file(s) not run, left to the phase gate: {' '.join(left)}")
+    return reds, notes
 
 
 def _gate(cwd, d, stage, scan):
@@ -262,22 +269,21 @@ def _gate(cwd, d, stage, scan):
     return [x for x in lines if not x.startswith(SCAN_NOTE_PREFIXES)], notes
 
 
-def _affected_cmd(text, d, cwd="."):
-    """-> (command, note): the project's `affected_test_cmd` with {files} set to the first AFFECTED_RUN_MAX runnable files of the task's `Affected tests:` line (see affected_file), and a note when entries are left out: over the cap, or not a test file. No runnable file at all gives no command and the not-run note."""
+def _affected_cmds(text, d, cwd="."):
+    """-> (commands, note): the project's `affected_test_cmd` for the first AFFECTED_RUN_MAX runnable files of the task's `Affected tests:` line (see
+    affected_file; lang_tests.fill), and a note when entries are left out: over the cap, or not a test file the command can run. No runnable file at all
+    gives no command and the not-run note."""
     template = project(d).get(AFFECTED_TEST_CMD_KEY)
     items = [f.strip() for f in task_affected_tests(text).split(",") if f.strip()]
     if not template or not items:
-        return "", ""
+        return [], ""
     if shell_argv(split(template)):
-        return "", not_run_note(len(items))
+        return [], not_run_note(len(items))
     files = [f for f in (affected_file(cwd, i) for i in items) if f]
-    if not files:
-        return "", not_run_note(len(items))
-    run, rest = files[:AFFECTED_RUN_MAX], len(files) - AFFECTED_RUN_MAX
+    cmds, left = fill(template, files[:AFFECTED_RUN_MAX], cwd)
+    rest, unfit = len(files) - AFFECTED_RUN_MAX, len(items) - len(files) + len(left)
     notes = [f"{rest} Affected test file(s) over the cap of {AFFECTED_RUN_MAX} not run here; the final test runs them"] if rest > 0 else []
-    if len(files) < len(items):
-        notes.append(not_run_note(len(items) - len(files)))
-    return template.replace("{files}", " ".join(shlex.quote(f) for f in run)), "; ".join(notes)
+    return cmds, "; ".join([*notes, *([not_run_note(unfit)] if unfit else [])])
 
 
 def slots_of(text, cfg) -> gate_slots.Slots:
@@ -301,14 +307,20 @@ def _run_line(cwd, c, runner, slots, notes=None):
     seconds = CLOCK() - started
     if p.returncode == 0 and notes is not None and seconds >= TEST_LINE_WARN_SHARE * GATE_TIMEOUT_S:
         notes.append(TEST_LINE_SLOW_NOTE.format(c=c, seconds=seconds, limit=GATE_TIMEOUT_S))
-    return red_verdict(cwd, c, p) if p.returncode != 0 else None
+    if p.returncode != 0:
+        return red_verdict(cwd, c, p)
+    output = (p.stdout or "") + (p.stderr or "")
+    nothing = lang_failures.picked_nothing(shlex.split(c), output)
+    if notes is not None and not nothing and lang_failures.ran_no_test(output):
+        notes.append(f"NOT CHECKED: `{c}` exited 0, but it held no test")
+    return (FAIL, f"`{c}` exited 0, but {nothing}") if nothing else None
 
 
 def _extra_checks(cwd, d, stage, text, lines, runner, slots):
     """-> (red verdict or None, notes): the Affected tests line, the guard tests and the changed test files of the job diff. The first red one returns at once with no notes."""
-    affected, affected_note = _affected_cmd(text, d, cwd)
-    if affected:
-        red = _run_line(cwd, affected, runner, slots)
+    affected, affected_note = _affected_cmds(text, d, cwd)
+    for cmd in affected:
+        red = _run_line(cwd, cmd, runner, slots)
         if red:
             return red, []
     red = _guard_red(cwd, d, stage, runner, slots)

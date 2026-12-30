@@ -12,7 +12,6 @@ from .configuration import (
     AFFECTED_MAX_TESTS,
     AFFECTED_MIN_STEM,
     AFFECTED_SHOWN,
-    AFFECTED_TEST_NAME_RE,
     AFFECTED_WARN_PREFIX,
     BARE_TAG_RE,
     COVERS_PER_FILE,
@@ -34,6 +33,7 @@ from .configuration import (
     WEBTEST_WARN_PREFIX,
 )
 from .generated import generated_among, marker
+from .lang_tests import is_test_file
 from .plan_files import paths_in, task_type
 from .plan_pins import check_pinned_tests, is_test_path, referencing_tests
 from .stagedir import workspace_of
@@ -202,9 +202,7 @@ def _unlisted_users(repo, rels, p, stem, text):
     """The test files that mention STEM (the name of predicted file P) and are not named anywhere in the task TEXT; none for a too short, too common name."""
     if len(stem) < AFFECTED_MIN_STEM:
         return []
-    users = [
-        t for t in referencing_tests(repo, rels, stem) if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t))
-    ]  # a page helper is no test: `affected-entry:` refuses it under Affected tests
+    users = [t for t in referencing_tests(repo, rels, stem) if is_test_file(t)]  # a page helper is no test: `affected-entry:` refuses it under Affected tests
     if len(users) > AFFECTED_MAX_TESTS:
         return []
     return [t for t in users if t != p and t not in text and os.path.basename(t) not in text]

@@ -190,8 +190,9 @@ MISSING_BINARIES_KEY = "missing_binaries"  # the PROJECT_DEFAULTS key above
 RED_BASE_MISSING_LINE = "missing binaries: {names} (install them, then rerun)"  # red-base message line naming the missing binaries
 RED_BASE_LAST_LINE = "blocked: base is red: {gate}; fix the base first"  # the last line of the red-base message
 RED_BASE_TIMEOUT_LAST_LINE = "blocked: base gates timed out: {gate}; raise {env} (seconds per gate) or speed the gate up"  # the last line of the red-base message when every bad gate hit its time limit (no red test on the base)
-KNOWN_RED_FAILED_RE = r"^FAILED (\S+)"  # a pytest short-summary line; group 1 = the failed test id
-PREFLIGHT_SOLO_DEFAULT = "scripts/dev.sh pytest {ids}"  # default command of the preflight solo rerun: runs the failed test ids alone; "" = no rerun
+PREFLIGHT_SOLO_DEFAULT = (
+    ""  # default command of the preflight solo rerun: runs the failed tests alone ({ids}, or {files} for their files, packages or targets); "" = no rerun
+)
 PREFLIGHT_SOLO_IDS_MARK = "{ids}"  # placeholder in the solo rerun command for the shell-quoted failed test ids
 SOLO_GREEN_LINE = "{id}: passes alone (load flake)"  # red-base message line: a failed test id green on its solo rerun
 SOLO_FAIL_LINE = "{id}: fails alone (real red)"  # red-base message line: a failed test id still red on its solo rerun
@@ -225,7 +226,7 @@ __project_defaults__: dict = {
     "nested_repo_dir_prefix": "",  # prefix (ends with "/") of the dirs that are nested repos a job worktree cannot hold, e.g. "workspace/"; a Predicted path or Test text naming one is a plan problem (only a lead step, `owner: ops`, may name it) and a task naming one without a git repo stops; "" = rule off
     "docs_dir": "docs",  # folder below the repo that prepare-repo names in a `## Docs` section of CLAUDE.md (written only when the folder exists)
     # command the final-docs writer runs to find and fix links a refactor broke; "" = no links step in the docs brief
-    DOCS_LINKS_CMD_KEY: "scripts/dev.sh links",
+    DOCS_LINKS_CMD_KEY: "",
     "changelog_file": "CHANGELOG.md",  # repo-relative changelog whose added lines the PR body lists as user-visible effects (pr_body.py)
     "roadmap_file": "",  # repo-relative roadmap file (task 13 reads it); "" = none
     "branch_work": "stage/{feature}",  # tasks are merged and tested here; {feature} = feature (or stage) name; a fixed name wins

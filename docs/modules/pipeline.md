@@ -17,6 +17,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [localdev_pack.py](../../agent-pipeline/tools/localmodel/localdev_pack.py) - local developer context pack.
 - [localdev_prompt.py](../../agent-pipeline/tools/localmodel/localdev_prompt.py) - local developer policy and system prompt.
 - [plan_context_parts.py](../../agent-pipeline/tools/localmodel/plan_context_parts.py) - files the local model names per plan section.
+- [lock_files.py](../../agent-pipeline/tools/pipeline/lock_files.py) - installed packages of go.mod, go.sum, Cargo.lock, pnpm-lock.yaml and yarn.lock, for the Dependabot check of a pull request.
 - [audit_web_phases.py](../../agent-pipeline/tools/pipeline/audit_web_phases.py) - web and UI audit steps.
 - [briefs_leads.py](../../agent-pipeline/tools/pipeline/briefs_leads.py) - code, doc and test slices of the briefs.
 - [briefs_notes.py](../../agent-pipeline/tools/pipeline/briefs_notes.py) - note lines the briefs carry.

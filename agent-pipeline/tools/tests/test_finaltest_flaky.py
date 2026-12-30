@@ -42,10 +42,10 @@ class TriageUnitTest(unittest.TestCase):
         )
 
     def test_rerun_cmd_quotes_the_files(self):
-        self.assertEqual(steps_finaltest.rerun_cmd(CFG, ["a b/test_x.py"]), "scripts/dev.sh test 'a b/test_x.py'")
+        self.assertEqual(steps_finaltest.rerun_cmd(CFG, [("a b/test_x.py",)]), "scripts/dev.sh test 'a b/test_x.py'")
 
     def test_no_key_or_no_file_means_no_rerun(self):
-        self.assertEqual(steps_finaltest.rerun_cmd({}, ["test_x.py"]), "")
+        self.assertEqual(steps_finaltest.rerun_cmd({}, [("test_x.py",)]), "")
         self.assertEqual(steps_finaltest.rerun_cmd(CFG, []), "")
 
     def test_no_rerun_command_goes_to_fix_without_running(self):

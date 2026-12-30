@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from . import claude, early_plan_state, gitx, plan_check, plan_check_stage, scratch
+from . import claude, early_plan_state, gitx, lang_tests, plan_check, plan_check_stage, scratch
 from . import plan_files as pf
 from . import session as session_mod
 from .briefs_leads import PATTERN_RE
@@ -26,9 +26,12 @@ from .configuration import (
     repo_dir,
     work_branch,
 )
+from .configuration.languages import CODE_EXTS, OTHER_CODE_EXTS
 from .plan_backup import backup_root_plan
 from .plan_testcmd import test_values
 from .util import read_text, swallowed
+
+CODE_SUFFIXES = tuple(f".{ext}" for ext in (*CODE_EXTS, *OTHER_CODE_EXTS))  # a word of a Test line that ends so names a file
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,7 +122,8 @@ def _touched(text: str, changed: list[str]) -> bool:
         return True
     lines = [*test_values(text), pf.task_affected_tests(text)]
     names = {w.strip("`'\",.;") for line in lines for w in line.split()}
-    return any(_names_test(n, c) for n in names if n.endswith(".py") for c in changed)
+    units = [u for line in test_values(text) for u in lang_tests.units_named(line.strip("` "))]
+    return any(_names_test(os.path.normpath(n), c) for n in [*names, *units] if n.endswith(CODE_SUFFIXES) for c in changed) or _overlaps(units, changed)
 
 
 def _names_test(name: str, path: str) -> bool:

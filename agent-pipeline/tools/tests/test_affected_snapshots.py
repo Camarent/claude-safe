@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import affected, gitx, plan_affected_set
 from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
+from tests.support.project import set_source_root
 from tests.support.tmpdirs import tracked_mkdtemp
 
 MARKUP = "web/templates/tile.html"
@@ -49,6 +50,7 @@ def write(repo, rel, text) -> None:
 class MarkupSnapshotTest(unittest.TestCase):
     def setUp(self):
         self.repo = tracked_mkdtemp()
+        set_source_root(self.repo)
         git(self.repo, "init", "-q")
         write(self.repo, TILE_SPEC, SNAPSHOT_TILE)
         write(self.repo, NAV_SPEC, SNAPSHOT_NAV)
@@ -83,6 +85,7 @@ class WebSnapshotTest(unittest.TestCase):
 
     def setUp(self):
         self.repo = tracked_mkdtemp()
+        set_source_root(self.repo)
         git(self.repo, "init", "-q")
         write(self.repo, MARKUP, "<p>tile</p>\n")
         write(self.repo, WEB_SPEC, SNAPSHOT_TILE)
@@ -163,6 +166,7 @@ class FlatRunnerMarkupTest(unittest.TestCase):
         write(self.repo, WEB_SPEC, SNAPSHOT_TILE)
         write(self.repo, TILE_SPEC, SNAPSHOT_TILE)
         Path(self.repo, "pipeline.json").write_text(json.dumps(FLAT_RUNNER), encoding="utf-8")
+        set_source_root(self.repo)
         git(self.repo, "add", "-A")
 
     def test_flat_runner_expects_only_the_flat_folder_spec(self):
@@ -224,6 +228,7 @@ class NonObjectConfigTest(unittest.TestCase):
 
     def setUp(self):
         self.repo = tracked_mkdtemp()
+        set_source_root(self.repo)
 
     def test_flat_runner_is_false_for_an_array_config(self):
         Path(self.repo, "pipeline.json").write_text(json.dumps([FLAT_RUNNER]), encoding="utf-8")

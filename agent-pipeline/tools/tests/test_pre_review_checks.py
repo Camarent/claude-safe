@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import review_checks, steps_review
+from pipeline import lang_tests, review_checks, steps_review
 from pipeline.configuration import (
     AFFECTED_SOURCE_ROOT,
     AFFECTED_SOURCE_ROOT_KEY,
@@ -176,8 +176,8 @@ class ReviewCheckScriptTest(unittest.TestCase):
         with (
             mock.patch.object(review_checks, "changed_paths", return_value=["a.py"]),
             mock.patch.object(review_checks, "related_tests", return_value=["t1", "t2"]),
-            mock.patch.object(review_checks, "red_tests", return_value=[("t1", "boom"), ("t2", "crash")]),
-            mock.patch.object(review_checks, "red_on_base", return_value={"t1"}),
+            mock.patch.object(review_checks, "red_tests", return_value=[review_checks.Red("t1", "boom"), review_checks.Red("t2", "crash")]),
+            mock.patch.object(review_checks, "red_on_base", return_value={"t1": frozenset()}),
         ):
             passed, text = review_checks.check_tests("/root", BASE, TEST_CMD, SOURCE_ROOT)
         self.assertFalse(passed)
@@ -188,16 +188,16 @@ class ReviewCheckScriptTest(unittest.TestCase):
         with (
             mock.patch.object(review_checks, "changed_paths", return_value=["a.py"]),
             mock.patch.object(review_checks, "related_tests", return_value=["t1"]),
-            mock.patch.object(review_checks, "red_tests", return_value=[("t1", "boom")]),
-            mock.patch.object(review_checks, "red_on_base", return_value={"t1"}),
+            mock.patch.object(review_checks, "red_tests", return_value=[review_checks.Red("t1", "boom")]),
+            mock.patch.object(review_checks, "red_on_base", return_value={"t1": frozenset()}),
         ):
             self.assertTrue(review_checks.check_tests("/root", BASE, TEST_CMD, SOURCE_ROOT)[0])
 
     def test_bare_test_name_resolves_under_the_source_roots_tests_dir(self):
         with mock.patch.object(review_checks, "_out", return_value="test_nits_store.py\n"):
             found = review_checks.related_tests("/wt", ["x.py"], SOURCE_ROOT)
-        self.assertEqual(found, [os.path.join(SOURCE_ROOT, "tests", "test_nits_store.py")])
-        self.assertIn(os.path.join("/wt", found[0]), review_checks._test_cmd("/wt", found, TEST_CMD))
+        self.assertEqual(found, [os.path.normpath(os.path.join(SOURCE_ROOT, "tests", "test_nits_store.py"))])
+        self.assertIn(os.path.join("/wt", found[0]), lang_tests.fill(TEST_CMD, found, "/wt", prefix="/wt")[0][0])
 
     def test_affected_is_run_with_the_project_source_root_not_the_pipeline_package(self):
         with mock.patch.object(review_checks, "_out", return_value="tests/test_a.py\n") as out:
@@ -208,7 +208,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
         tests = [f"tests/test_{i}.py" for i in range(45)]
         output = "\n".join(f"FAILED {t}" for t in tests)  # 45 failures: the last JOB_CHECK_TAIL_LINES name only some of them
         red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=lambda cmd, cwd: (1, output))
-        self.assertEqual(sorted(t for t, _ in red), sorted(tests))
+        self.assertEqual(sorted(t for t, *_ in red), sorted(tests))
 
     def test_a_red_run_with_long_output_and_no_named_file_counts_every_file_red(self):
         tests = [f"tests/test_{i}.py" for i in range(3)]
@@ -222,7 +222,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
             return 1, output
 
         red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
-        self.assertEqual([t for t, _ in red], tests)
+        self.assertEqual([t for t, *_ in red], tests)
         self.assertEqual(len(calls), 1)
 
     def test_a_red_file_the_first_run_leaves_unnamed_is_still_reported(self):
@@ -233,7 +233,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
             return 1, f"FAILED {red[0]}"
 
         red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
-        self.assertEqual([t for t, _ in red], tests)
+        self.assertEqual([t for t, *_ in red], tests)
 
     def test_a_green_file_the_red_run_does_not_name_is_not_red(self):
         tests = ["tests/test_a.py", "tests/test_b.py"]
@@ -242,7 +242,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
             return (1, "FAILED tests/test_a.py") if "test_a.py" in cmd else (0, "")
 
         red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
-        self.assertEqual([t for t, _ in red], ["tests/test_a.py"])
+        self.assertEqual([t for t, *_ in red], ["tests/test_a.py"])
 
     def test_bare_file_names_of_a_summary_line_name_their_tests(self):  # ptest prints file names, not paths
         tests = ["tools/tests/test_a.py", "tools/tests/test_b.py", "tools/tests/test_c.py"]
@@ -261,7 +261,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
             return (1, "FAILED tools/tests/test_x.py::test_a - AssertionError") if "tools/tests/test_x.py" in cmd else (0, "")
 
         red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
-        self.assertEqual([t for t, _ in red], ["tools/tests/test_x.py"])
+        self.assertEqual([t for t, *_ in red], ["tools/tests/test_x.py"])
 
     def test_output_lines_attach_to_a_red_file_by_whole_token_not_substring(self):
         tests = ["tests/test_x.py", "tools/tests/test_x.py"]
@@ -271,7 +271,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
             return (1, output) if "tools/tests/test_x.py" in cmd else (0, "")
 
         red = review_checks.red_tests("/wt", tests, TEST_CMD, runner=runner)
-        self.assertEqual([t for t, _ in red], ["tools/tests/test_x.py"])
+        self.assertEqual([t for t, *_ in red], ["tools/tests/test_x.py"])
         self.assertNotIn("note about tests/test_x.py", red[0][1])
 
     def test_a_run_past_the_time_budget_is_a_named_check_error_not_red_tests(self):

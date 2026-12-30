@@ -32,9 +32,10 @@ _HELPER_RE = re.compile(
 )  # name(), snake_case, _private, camelCase
 _SPAN = r"`(?:(?!==)[^`<>!])+`"  # a backticked text without an operator
 _NAMED = r"(?:settings?|options?|flags?|environment variables?|env(?:ironment)? vars?)"
+_TEST_STYLE = r"\w*(?:_|(?-i:[a-z](?=[A-Z])))\w+(?!\w|\(\)|[.=])"  # the name of a test in any language: `rejects_empty_input`, `rejectsEmptyInput`
 _STATED_RE = re.compile(  # what a Done line must be able to say: the name of a setting, an environment variable or a test, an input, a result the user sees
     rf"\b{_NAMED}\s+(?:named\s+|called\s+)?(?:`\w+`|\w*_\w+)|(?:`\w+`|\b\w*_\w+)\s+{_NAMED}\b|\$\w+"
-    rf"|\btests?\s+(?:named\s+|called\s+)?{_SPAN}"
+    rf"|\btests?:?\s+(?:named\s+|called\s+)?{_SPAN}|\b(?:tests?\s+(?:named|called)|test:?)\s+{_TEST_STYLE}|(?:`\w+`|\b{_TEST_STYLE})\s+tests?\b"
     rf"|\binputs?\s+(?:{_SPAN}|\w+=[\w\"']+)|\b(?:given|gives?|returns?|prints?|says?|shows?|reports?|answers?|ends with)\s+{_SPAN}",
     re.I,
 )
@@ -73,7 +74,7 @@ def done_design_problems(tid: str, text: str, known: str) -> list[str]:
     setting names, which a Done line may quote."""
     return [
         f"{DONE_DESIGN_PREFIX} {tid}: Done names {kind} `{token}`, which is on no card: say what must be true for which input, and move the design idea to a "
-        f"`{SUGGESTION_FIELD}:` line"
+        f"`{SUGGESTION_FIELD}:` line; a test is written: test `name`"
         for kind, token in dict.fromkeys(t for line in done_block(text) for t in _design_tokens(line, known))
     ]
 

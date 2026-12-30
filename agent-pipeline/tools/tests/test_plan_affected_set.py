@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_affected_set, plan_check
 from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
+from tests.support.project import set_source_root
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TID = "task-1"
@@ -21,6 +22,7 @@ PLAIN = "def test_plain():\n    assert True\n"
 class AffectedSetTest(unittest.TestCase):
     def setUp(self):
         self.repo = tracked_mkdtemp()
+        set_source_root(self.repo)
         self.d = tracked_mkdtemp()
         self.tests = Path(self.repo, PIPELINE_SRC_DIR, "tools", "tests")
         self.tests.mkdir(parents=True)
@@ -65,6 +67,7 @@ class AffectedSetTest(unittest.TestCase):
 
     def flat_runner(self):
         Path(self.repo, "pipeline.json").write_text(json.dumps({"affected_test_cmd": "scripts/dev.sh test {files}"}), encoding="utf-8")
+        set_source_root(self.repo)
 
     def test_pytest_runner_expects_the_sub_folder_importer(self):
         self.sub_folder_importer()

@@ -19,7 +19,8 @@ from .configuration import (
     MARKER_PYTEST_WORDS,
     MARKER_TEST_FILE_SUFFIX,
 )
-from .configuration.planning_testcmd import BROWSER_EXPR_RE, BROWSER_MARK_RE, BROWSER_MARKER, BROWSER_MARKER_PREFIX
+from .configuration.planning_testcmd import BROWSER_EXPR_RE, BROWSER_IMPORT_RE, BROWSER_MARK_RE, BROWSER_MARKER, BROWSER_MARKER_PREFIX, BROWSER_RUN_RE
+from .lang_tests import is_test_file
 from .plan_testcmd import test_values
 from .shellwords import split_commands
 from .util import read_text
@@ -98,10 +99,19 @@ def _holds_browser_mark(path: str) -> bool:
     return os.path.isfile(path) and re.search(BROWSER_MARK_RE, read_text(path)) is not None
 
 
+def _other_browser_runs(line: str, workspace: str) -> list[str]:
+    """-> what the Test: LINE runs in a browser with another runner than pytest: the test files of WORKSPACE that import a browser driver, else the command."""
+    words = [w.strip("`'\"") for w in line.split()]
+    files = [w for w in words if is_test_file(w) and not w.endswith(".py") and os.path.isfile(os.path.join(workspace, w))]
+    found = [f for f in files if re.search(BROWSER_IMPORT_RE, read_text(os.path.join(workspace, f)))]
+    return found or ([m[0]] if (m := re.search(BROWSER_RUN_RE, line)) else [])
+
+
 def check_browser_marker(d: str, tid: str, workspace: str, build: str | None = None) -> list[str]:
     """`marker-browser:` error for one task: a pytest part of its `Test:` line runs a browser test file
     (a `.py` file of the workspace that holds the browser mark) with no `-m` expression naming `browser`,
-    or `build` (the project's `webtest_build` command, None when unset) is set and the Test: line does not hold it."""
+    or `build` (the project's `webtest_build` command, None when unset) is set and the Test: line does not hold it.
+    The build rule holds for the browser tests of any other runner too (_other_browser_runs)."""
     probs: list[str] = []
     for value in test_values(read_text(os.path.join(d, tid + ".md"))):
         browser_files: list[str] = []
@@ -113,6 +123,7 @@ def check_browser_marker(d: str, tid: str, workspace: str, build: str | None = N
             if expr is None or not re.search(BROWSER_EXPR_RE, expr):
                 given = "no `-m` expression" if expr is None else f"`-m {expr}`"
                 probs.append(f"{BROWSER_MARKER_PREFIX} {tid}: Test runs the browser test {' '.join(found)} with {given}: select it with `-m {BROWSER_MARKER}`")
+        browser_files.extend(_other_browser_runs(value, workspace))
         if browser_files and build and build not in value:
             probs.append(
                 f"{BROWSER_MARKER_PREFIX} {tid}: Test runs the browser test {' '.join(browser_files)} "

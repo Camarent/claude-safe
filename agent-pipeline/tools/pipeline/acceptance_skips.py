@@ -7,8 +7,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
-from . import gitx, task_text, worktree_base
+from . import gitx, lang_tests, task_text, worktree_base
 from .configuration import ACCEPTANCE_CMD_TAG, BASE_FILE, EV_REPORT, EV_SKIP, ORCH_LOG, PHASES_DIR, SCRIPT, SUCCESS_VERDICTS, WORK_DIR
+from .configuration.languages import SCRIPT_RUNNERS
 from .plan_files import paths_in
 from .steps_history import history
 from .util import read_jsonl, read_text
@@ -16,7 +17,8 @@ from .util import read_jsonl, read_text
 ACCEPTANCE_SKIPPED = "SKIPPED"  # acceptance.md status of a `cmd:` line that needs a file of a skipped phase (not run)
 
 
-SCRIPT_RUN_RE = re.compile(r"\bpython[\d.]*\s+(?:-\S+\s+)*\S+\.py\b")  # `python3 -I tools/ptest.py`: the program that runs the named files
+# `python3 -I tools/ptest.py`, `node scripts/run.mjs`: the program that runs the named files, group 1
+SCRIPT_RUN_RE = re.compile(rf"\b(?:{'|'.join(SCRIPT_RUNNERS)})[\d.]*\s+(?:-\S+\s+)*(\S+\.\w+)")
 
 
 class SkippedPhase(NamedTuple):
@@ -80,6 +82,12 @@ def _names(word: str, path: str) -> bool:
     return word == path or path.endswith("/" + word) or word.endswith("/" + path)
 
 
+def _program(cmd: str) -> str:
+    """-> the script that the command CMD runs, "" when it runs none; a test file is what the command checks, not its program."""
+    m = SCRIPT_RUN_RE.search(cmd)
+    return m[1].removeprefix("./") if m and not lang_tests.is_test_file(m[1].removeprefix("./")) else ""
+
+
 def _in_tree(word: str, root: str) -> bool:
     """True when WORD names something below ROOT: the path itself, or the end of the path of a file (a test runner finds `test_x.py` by its name)."""
     return os.path.exists(os.path.join(root, word)) or any(p.as_posix().endswith("/" + word) for p in Path(root).rglob(os.path.basename(word) or word))
@@ -93,13 +101,15 @@ def _words(cmd: str) -> list[str]:
 def _missing_for(cmd: str, phases: list[SkippedPhase], root: str) -> tuple[str, str] | None:
     """-> (phase name, path) of the first file that CMD names, a phase of PHASES would have made, and ROOT lacks; None when CMD needs no such file.
     None too when CMD also names a file of the same kind that ROOT has: that part of the command is a real check, so the command runs.
-    The program itself (SCRIPT_RUN_RE) is no such file."""
-    named = [(ph.name, p, w) for ph in phases for p in sorted(ph.paths) for w in _words(cmd) if _names(w, p)]
+    The program itself (_program) is no such file. A package or target that a test command names (lang_tests.units_named) counts as its folder or file."""
+    units = lang_tests.units_named(cmd)
+    words = [*units, *_words(cmd)]
+    named = [(ph.name, p, w) for ph in phases for p in sorted(ph.paths) for w in words if _names(w, p) or (w in units and p.startswith(w + "/"))]
     gap = next(((name, p) for name, p, w in named if not _in_tree(w, root)), None)
     if gap is None:
         return None
-    kind = os.path.splitext(gap[1])[1]
-    return None if any(os.path.splitext(w)[1] == kind and _in_tree(w, root) for w in _words(SCRIPT_RUN_RE.sub("", cmd))) else gap
+    kind, program = os.path.splitext(gap[1])[1], _program(cmd)
+    return None if any((w in units or os.path.splitext(w)[1] == kind) and w != program and _in_tree(w, root) for w in words) else gap
 
 
 def split_items(items: list[tuple[str, str]], phases: list[SkippedPhase], root: str) -> tuple[list[tuple[str, str]], list[str]]:

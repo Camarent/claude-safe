@@ -7,27 +7,15 @@ from .layout import PREFLIGHT_SOLO_DEFAULT
 
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
-TEST_EXT_CLASS = {
-    "py": "python",
-    "ts": "javascript",
-    "tsx": "javascript",
-    "js": "javascript",
-    "jsx": "javascript",
-    "mjs": "javascript",
-    "cjs": "javascript",
-}  # extension -> runner class of a test file (testrun._changed_tests): a test file goes to the Test line runner only when its class matches the class of the file that runner's Test line names; an extension not listed is its own class
-TEST_CLASS_DEFAULT = "python"  # the class of a related-test command that holds none of the words below (pytest, ptest, a project script)
-TEST_RUNNER_CLASS = dict.fromkeys(
-    ("node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "jest", "vitest", "mocha", "playwright", "tsx"), "javascript"
-)  # word of a test command -> the class (TEST_EXT_CLASS) of the test files it can run
+TEST_CLASS_DEFAULT = "python"  # the class of a related-test command that names no known runner, in a project with tests in several languages
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
 GATE_TIME_GROWTH_DEFAULT = {
     "baseline_s": {},
     "max_pct": 25,
 }  # the `gate_time_growth` default: baseline_s {gate name: seconds} (empty = no check); max_pct = most a gate may grow over its baseline, in percent
 MERGE_ONLY_TESTS_DEFAULT: list[str] = []  # the `merge_only_tests` default: test files only the merge gate runs
-DB_FIXTURE_NOTICE_DEFAULT = "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}"  # the `db_fixture_notice` default: ptest's notice line; {count}, {names} (first ones shown), {files} (their test files) are filled in
-DEV_GATE_FULL_CMDS_DEFAULT = ["scripts/dev.sh cov", "scripts/dev.sh gate"]  # the `dev_gate_full_cmds` default: the dev gate's full commands
+DB_FIXTURE_NOTICE_DEFAULT = "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with the pytest command of the project: {files}"  # the `db_fixture_notice` default: ptest's notice line; {count}, {names} (first ones shown), {files} (their test files) are filled in
+DEV_GATE_FULL_CMDS_DEFAULT: list[str] = []  # the `dev_gate_full_cmds` default: a project names its own full gate commands
 DEV_GATE_REPEAT_MAX_DEFAULT = 1  # the `dev_gate_repeat_max` default: a red dev gate run repeats no more than this many times
 GATE_SLOTS_DEFAULT = 3  # the `gate_slots` default: gate commands running at once on this host; 0 = no cap
 GATE_HEAVY_SLOTS_DEFAULT = 1  # the `gate_heavy_slots` default: heavy gate commands running at once on this host (gate_slots.held heavy_n)

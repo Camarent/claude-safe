@@ -30,6 +30,7 @@ from pipeline.configuration import (
     CLEAR_WHY_BAD_RC,
     CLEAR_WHY_GREEN,
     CLEAR_WHY_NO_CMD,
+    CLEAR_WHY_UNREAD,
     ENV_GATE_KIND,
     EV_GATE_CMD,
     GATE_GROUP_MAX_WORKERS,
@@ -403,7 +404,7 @@ def uncleared_reasons(results, cleared, base_cmds, base_problem=""):
     """-> {red command: why the base check did not clear it}: a timeout or `cannot run` is never cleared; a command the stage base has
     not; BASE_PROBLEM (the main checkout is no fair base); else the command is green on the base, so the failure is the task's."""
     out = {}
-    for c, rc, _s, _t in results:
+    for c, rc, _s, text in results:
         if rc == 0 or c in cleared:
             continue
         if rc in WARN_BAD_RC:
@@ -413,15 +414,18 @@ def uncleared_reasons(results, cleared, base_cmds, base_problem=""):
         elif base_problem:
             out[c] = base_problem
         else:
-            out[c] = CLEAR_WHY_GREEN
+            out[c] = CLEAR_WHY_GREEN + ("" if failing_ids(text) else CLEAR_WHY_UNREAD)
     return out
+
+
+REPORT_LINES = 25  # output lines of a red command that the report shows
 
 
 def _result_line(c, rc, secs, text, gates):
     """One report block for a command: a failing gate shows its output tail, any other failure its head, a pass only its name."""
     if rc and c in gates:
-        return f"gate {gates[c]}: FAILED ({secs}s) {c}\n" + "\n".join("  " + line for line in gate_tail(text, 25).splitlines())
-    head = "\n" + "\n".join("  " + line for line in text.splitlines()[:25]) if rc else ""
+        return f"gate {gates[c]}: FAILED ({secs}s) {c}\n" + "\n".join("  " + line for line in gate_tail(text, REPORT_LINES).splitlines())
+    head = "\n" + "\n".join("  " + line for line in text.splitlines()[:REPORT_LINES]) if rc else ""
     return f"{'FAIL' if rc else 'ok'} ({secs}s) {c}" + head
 
 

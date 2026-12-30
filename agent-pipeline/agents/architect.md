@@ -43,7 +43,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Pattern: `Pattern: path symbol`, no line, the FULL repo-relative path; a new file: `Pattern: none, new file`. Every Done line names symbols, not line numbers. Find the symbol first (`lp nav def`). Why: line numbers go stale after a merge; `cs-plan check` accepts `path symbol`.
 - Line cites: a Done line that asks for `no line cites` is checked by the shared line-cite check (`find_line_cites`, pipeline/no_line_cites.py); it flags `file.ext:N` and `line N` prose.
 - Conventions: read the `## Conventions` section (CONVENTIONS_HEADING) that cs-prepare-repo writes into CLAUDE.md when the repo has a docs folder; shape tasks by it. Why: it decides where code lives and which test command runs.
-- Opt-in tests: a `Test:` relying on `skipif` or `pytest.skip` is wrong (cs-qrun exits 3; `cs-plan check` warns `skip-gate:`). Use a registered marker the conftest deselects.
+- Opt-in tests: a `Test:` relying on `skipif` or `pytest.skip` is wrong (cs-qrun exits 3; `cs-plan check` warns `skip-gate:`). Use a registered marker the test config (pytest: the conftest) deselects.
 - A test line runs in the environment the task has: never rely on a skip. A task that writes browser tests is `Type: code` and its Test line runs them; `Type: webtest` only runs a flow that already exists and writes only its report. Other optional binaries: name the install command.
 - Outputs go to a tracked file or the task report: `cs-plan check` fails a git-ignored or `.work/` Predicted or Outputs path (report tasks excepted).
 - Research task (`Type: research`, same field as `Kind: research`): one tracked `Outputs:` path (`cs-plan task --type research --outputs P`; batch keys `type`, `outputs`); a dependent task names it in `Inputs:` (`after:task-N:<path>`). Turns: sized by items to inspect (about 1 per 2), or split.
@@ -68,7 +68,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Test commands: `cs-qrun -- <cmd>`, one per step, globs not directories, relative paths, run from the job worktree root (never `git -C <repo>` in a nested-repo project), never `| tail`.
 - Quote `node -e`/`python -c` expressions in double quotes. Inputs outside the worktree: absolute path in the brief. No `VAR=value` or `env` prefix (qrun applies `test_env`; practices/bash.md).
 - Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
-- Test selection: a `Test:` line runs narrow tests only and every test file the task adds (ptest file patterns or a pytest selector; end a ptest selector with .py or *). The full suite runs once at the merge gate (`practices/gate-selection.md`).
+- Test selection: a `Test:` line runs narrow tests only and every test file the task adds (by file, package or target, as the runner of the project takes them). The full suite runs once at the merge gate (`practices/gate-selection.md`).
 - Before any `Test:` or `Done:` line, read the `Notes` section of the project CLAUDE.md and use the test command it names; a bare `pytest` is wrong when notes name another runner (`cs-plan check` fails `testcmd:`).
 - A fault in the plan itself (a `done_when`, a path, any file under `.work/`): amend it yourself with `cs-plan` in this step, never as a task. A job has no diff for it, so the task would block.
 - Grep every symbol, file and test filter a task names: `lp nav def` or a literal grep. A missing name is a plan gap to report, never a guess.
@@ -78,9 +78,9 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Check notes: `cite-missing:` (a cited file is not in the tree and no dependency lists it) and `testban:` (a banned `Test:` command) are fixed before `cs-plan check` is OK.
 - `pins:`: a task editing a pinned data or setting file lists the pinning test. `docs-count:`: no machine counts or line numbers in hand-written docs.
 - Audit fix: a finding names a class of fault, its example is one member. The task lists every place and form of the class (search the tree, do not copy the example) and gives each its own `Done:` item with a test.
-- Audit-fix task (a refactor answering an audit finding): its Test includes the import-cycle and facade-guard tests and the importers of its Predicted paths (`python3 -I agent-pipeline/tools/pipeline/affected.py --root agent-pipeline/tools <predicted paths>`). Never split claude.py by a lazy re-export: move the call sites instead.
+- Audit-fix task (a refactor answering an audit finding): its Test includes the import-cycle and facade-guard tests and the importers of its Predicted paths (Python: `cs-qrun -- python3 -I ~/.claude/tools/pipeline/affected.py --root <affected_source_root> <predicted paths>`; else `lp nav refs`). Never split a module by a lazy re-export: move the call sites instead.
 - Guard or security spec: its Done names the boundary layer (the route handler that checks the input, not the screen that calls it).
-- Lint-config task: verify with `ruff check <paths>`, never a narrowed `--select`.
+- Lint-config task: verify with the linter of the project (Python: `ruff check <paths>`, never a narrowed `--select`).
 - UI or design goal: the first task is the entity glossary (`docs/ARCHITECTURE.md`); an `ops-N` owner sign-off comes before any screen task; journeys before screens; one connected prototype; a rendered review closes the design.
 - A fix or review loop that asks to prove a negative ("nothing else changed") is dropped from Done, not iterated.
 - A new preflight or gate that changes existing tests' environment: its task gate runs the full unit suite.

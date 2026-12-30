@@ -90,13 +90,24 @@
   "facade.ADD_DIR_FLAG": "--add-dir",
   "facade.ADD_REPO_CMD": "{tool} add-repo --stage {stage} --task {task} --dir {dir} --repo",
   "facade.AFFECTED_CODE_EXTS": [
+   ".py",
    ".js",
    ".mjs",
    ".cjs",
+   ".jsx",
    ".ts",
-   ".py",
+   ".tsx",
+   ".mts",
+   ".cts",
    ".rs",
-   ".go"
+   ".go",
+   ".c",
+   ".cc",
+   ".cpp",
+   ".cxx",
+   ".h",
+   ".hpp",
+   ".hxx"
   ],
   "facade.AFFECTED_ENTRY_PREFIX": "affected-entry:",
   "facade.AFFECTED_MARKUP_ROOTS": [
@@ -122,7 +133,7 @@
    ]
   },
   "facade.AFFECTED_SKIP_FILE": "conftest.py",
-  "facade.AFFECTED_SOURCE_ROOT": "agent-pipeline/tools",
+  "facade.AFFECTED_SOURCE_ROOT": ".",
   "facade.AFFECTED_SOURCE_ROOT_KEY": "affected_source_root",
   "facade.AFFECTED_TEST_CMD_KEY": "affected_test_cmd",
   "facade.AFFECTED_TEST_DIRS": {
@@ -942,7 +953,7 @@
   },
   "facade.DB_ENV_FIELD": "DB env",
   "facade.DB_ENV_WARN_PREFIX": "db-env:",
-  "facade.DB_FIXTURE_NOTICE_DEFAULT": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
+  "facade.DB_FIXTURE_NOTICE_DEFAULT": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with the pytest command of the project: {files}",
   "facade.DB_FIXTURE_NOTICE_KEY": "db_fixture_notice",
   "facade.DB_START_PREFIX": "db-start:",
   "facade.DB_TEST_RE": "pg\\.sh|postgres|\\bdb[-_ ]?tests?\\b",
@@ -963,10 +974,7 @@
   "facade.DEV_COMMITS_NOTE": "; the job branch already holds these commits, do only what is left of the brief: {commits}",
   "facade.DEV_END_CHECK_CMD_KEY": "dev_end_check_cmd",
   "facade.DEV_FORMAT_CMD_KEY": "dev_format_cmd",
-  "facade.DEV_GATE_FULL_CMDS_DEFAULT": [
-   "scripts/dev.sh cov",
-   "scripts/dev.sh gate"
-  ],
+  "facade.DEV_GATE_FULL_CMDS_DEFAULT": [],
   "facade.DEV_GATE_FULL_CMDS_KEY": "dev_gate_full_cmds",
   "facade.DEV_GATE_REPEAT_MAX_DEFAULT": 1,
   "facade.DEV_GATE_REPEAT_MAX_KEY": "dev_gate_repeat_max",
@@ -1023,14 +1031,28 @@
   "facade.DONE_MISSING_PREFIX": "done-missing:",
   "facade.DONE_PATH_EXTS": [
    "py",
+   "js",
+   "mjs",
+   "cjs",
+   "jsx",
+   "ts",
+   "tsx",
+   "mts",
+   "cts",
+   "rs",
+   "go",
+   "c",
+   "cc",
+   "cpp",
+   "cxx",
+   "h",
+   "hpp",
+   "hxx",
    "md",
    "sh",
    "json",
    "toml",
    "txt",
-   "ts",
-   "tsx",
-   "js",
    "yml",
    "yaml",
    "cfg",
@@ -1234,11 +1256,6 @@
   "facade.EXTRA_ROUND_WHY": "extra review round: the dev reworks the verbatim text of every failed review",
   "facade.FAIL": "FAIL",
   "facade.FAIL_IDS_SHOWN": 10,
-  "facade.FAIL_ID_RES": [
-   "(?m)^FAILED\\s+(?!\\()(\\S+)",
-   "(?m)^(?:FAIL|ERROR):\\s+(\\S+(?: \\([\\w.]+\\))?)",
-   "(?m)^FAIL\\s+(\\S+)"
-  ],
   "facade.FEATURE_HANDOFF_FILE": "ESCALATE.md",
   "facade.FEATURE_LOCK": "feature.lock",
   "facade.FEATURE_OPT": "--feature",
@@ -1522,11 +1539,8 @@
   ],
   "facade.GATE_RULES_CHARS": 8000,
   "facade.GATE_RUNS_PROJECT_DEFAULTS": {
-   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
-   "dev_gate_full_cmds": [
-    "scripts/dev.sh cov",
-    "scripts/dev.sh gate"
-   ],
+   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with the pytest command of the project: {files}",
+   "dev_gate_full_cmds": [],
    "dev_gate_repeat_max": 1,
    "empty_test_file_re": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
    "empty_test_gate": true,
@@ -1836,7 +1850,7 @@
   "facade.IN_FLIGHT_FILE_NAME": "wave.in-flight",
   "facade.ISOLATED_PYTEST_PREFIX": "isolated-pytest:",
   "facade.ISOLATED_PYTEST_RE": "\\bpython3?\\s+-I\\s+(?:-\\S+\\s+)*-m\\s+pytest\\b",
-  "facade.ISOLATED_PYTEST_USE": "scripts/dev.sh pytest",
+  "facade.ISOLATED_PYTEST_USE": "the test command of the project",
   "facade.JOB_BRANCH_PREFIX": "job/",
   "facade.JOB_CHECK_CMD_KEY": "job_check_cmd",
   "facade.JOB_CHECK_TAIL_LINES": 40,
@@ -1865,7 +1879,6 @@
   "facade.KNOWN_RED_BACKLOG_DONE": "fix the base so these known-red tests pass",
   "facade.KNOWN_RED_BACKLOG_KIND": "bug",
   "facade.KNOWN_RED_BACKLOG_PROBLEM": "known-red on the base ({stage}): {ids}; evidence: {evidence}",
-  "facade.KNOWN_RED_FAILED_RE": "^FAILED (\\S+)",
   "facade.KNOWN_RED_LINE": "preflight: known-red only, passing for this run: {ids} (logged in {log})",
   "facade.LANDED": "LANDED",
   "facade.LANDING_STEPS": [
@@ -1976,6 +1989,18 @@
     [
      "*.test",
      "coverage.out"
+    ]
+   ],
+   [
+    [
+     "CMakeLists.txt",
+     "meson.build"
+    ],
+    [
+     "build/",
+     "cmake-build-*/",
+     "builddir/",
+     "CMakeUserPresets.json"
     ]
    ]
   ],
@@ -2695,7 +2720,7 @@
   "facade.PREFLIGHT_KEY": "preflight_gates",
   "facade.PREFLIGHT_MARKER": "preflight-green.json",
   "facade.PREFLIGHT_MSG_MAX": 1500,
-  "facade.PREFLIGHT_SOLO_DEFAULT": "scripts/dev.sh pytest {ids}",
+  "facade.PREFLIGHT_SOLO_DEFAULT": "",
   "facade.PREFLIGHT_SOLO_IDS_MARK": "{ids}",
   "facade.PREFLIGHT_SOLO_KEY": "preflight_solo_rerun",
   "facade.PREFLIGHT_WHY": "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev",
@@ -2786,7 +2811,7 @@
   "facade.PROJECT_DEFAULTS": {
    "acceptance_prep": [],
    "acceptance_timing_flag": null,
-   "affected_source_root": "agent-pipeline/tools",
+   "affected_source_root": ".",
    "affected_test_cmd": null,
    "audit_file": "AUDIT.md",
    "auditor_diff_max_chars": 150000,
@@ -2822,17 +2847,14 @@
    "changelog_file": "CHANGELOG.md",
    "checks_optional": [],
    "ci_available": true,
-   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
+   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with the pytest command of the project: {files}",
    "dev_end_check_cmd": null,
    "dev_format_cmd": null,
-   "dev_gate_full_cmds": [
-    "scripts/dev.sh cov",
-    "scripts/dev.sh gate"
-   ],
+   "dev_gate_full_cmds": [],
    "dev_gate_repeat_max": 1,
    "docs_dir": "docs",
    "docs_fresh_audit": true,
-   "docs_links_cmd": "scripts/dev.sh links",
+   "docs_links_cmd": "",
    "e2e_globs": [],
    "e2e_harness": [],
    "empty_test_file_re": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
@@ -2924,7 +2946,7 @@
    "pr_failed_names": 10,
    "pr_gate_tail_lines": 20,
    "preflight_gates": true,
-   "preflight_solo_rerun": "scripts/dev.sh pytest {ids}",
+   "preflight_solo_rerun": "",
    "prereview_skip": "reviewer",
    "publish": {},
    "quality_tools": null,
@@ -3166,7 +3188,7 @@
    "sh"
   ],
   "facade.QRUN_GLOB_TEST_SUFFIX": ".py",
-  "facade.QRUN_GLOB_USE": "scripts/dev.sh pytest <paths>",
+  "facade.QRUN_GLOB_USE": "the test command of the project, <runner> <paths>",
   "facade.QRUN_HEAD_WRAPPERS": {
    "set": [
     "builtin",
@@ -3990,15 +4012,6 @@
    "--remote-debugging",
    "headless"
   ],
-  "facade.TEST_EXT_CLASS": {
-   "cjs": "javascript",
-   "js": "javascript",
-   "jsx": "javascript",
-   "mjs": "javascript",
-   "py": "python",
-   "ts": "javascript",
-   "tsx": "javascript"
-  },
   "facade.TEST_FILE_RE": "[\\w./-]*test_\\w+\\.py",
   "facade.TEST_NAME_RE": "(?i)(?:^|[._-])(?:tests?|spec)(?:[._-]|$)",
   "facade.TEST_ROOTS_KEY": "test_roots",
@@ -4098,7 +4111,7 @@
   ],
   "facade.UNITTEST_PATH_PREFIX": "unittest-path:",
   "facade.UNITTEST_PATH_RE": "\\bunittest\\s+(?:-\\S+\\s+)*(\\S+\\.py)(?=\\s|$)",
-  "facade.UNITTEST_PATH_USE": "the project runner: scripts/dev.sh ptest {name}",
+  "facade.UNITTEST_PATH_USE": "the test command of the project, with {name}",
   "facade.UNLOGGED_WHY": "route: unlogged: Sonnet dispatch with no E1(x) letter",
   "facade.UNREPORTED_RERUN_NOTE": "the driver stopped while this was running: one automatic re-run",
   "facade.UNTRACKED_BACKUP_SUFFIX": ".dev-untracked",

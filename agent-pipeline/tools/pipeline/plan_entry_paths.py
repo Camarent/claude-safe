@@ -15,13 +15,13 @@ from .configuration.plan_later import DIGEST_PIN_WORDS
 from .configuration.planning import (
     AFFECTED_ENTRY_PREFIX,
     AFFECTED_SKIP_FILE,
-    AFFECTED_TEST_NAME_RE,
     DIGEST_PIN_PREFIX,
     IGNORED_DONE_TRIM,
     IGNORED_PATH_PREFIX,
     OUTPUTS_FIELD,
     REPORT_PATH_PREFIX,
 )
+from .lang_tests import holds_inline_test, is_test_file
 from .plan_files import task_affected_tests, task_paths, task_type
 from .stagedir import workspace_of
 from .util import read_text
@@ -50,8 +50,9 @@ def _entry_fault(tok, repo, stage) -> str:
     name = os.path.basename(tok)
     if name == AFFECTED_SKIP_FILE:
         return "is a pytest conftest module, not a test file (name the test file that runs it)"
-    if not re.fullmatch(AFFECTED_TEST_NAME_RE, name):
-        return "is not a test file (test_*, *_test, *.test or *.spec with an extension)"
+    held = os.path.isfile(os.path.join(repo, tok)) and holds_inline_test(repo, tok)
+    if not is_test_file(tok) and not held:
+        return "is not a test file (test_*, *_test, *.test or *.spec with an extension, or a path its language reserves for tests)"
     if _covered(tok, stage) or os.path.isfile(os.path.join(repo, tok)) or ("/" not in tok and _basename_in_repo(repo, tok)):
         return ""
     return "is not in the repo and in no stage task's Predicted paths (fix the path, or list the test file in Predicted paths)"

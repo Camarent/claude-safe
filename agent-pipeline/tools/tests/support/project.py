@@ -12,10 +12,22 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from pipeline import cli_wave
+from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TABLE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n## Graph\nwave 1: task-1\n"
 STEP = re.compile(r"^step (\d+) (\S+) (\S+?)/(\S+)\s*(.*)$")
+
+
+def set_source_root(repo, folder=f"{PIPELINE_SRC_DIR}/tools"):
+    """Add `affected_source_root` = FOLDER, as the pipeline's own repo sets it, to the pipeline.json of REPO."""
+    path = os.path.join(repo, "pipeline.json")
+    cfg = {}
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({**cfg, "affected_source_root": folder}, f)
 
 
 def make_project(flags="", config=None, extra_lines="", audit_md=None, stage="s"):

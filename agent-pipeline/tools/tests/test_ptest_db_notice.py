@@ -46,7 +46,7 @@ class TestDbFixtureNotice(unittest.TestCase):
         notices = [ln for ln in out.getvalue().splitlines() if "db-fixture" in ln]
         self.assertEqual(len(notices), 1)
         self.assertIn(DB_TEST, notices[0])
-        self.assertIn(f"scripts/dev.sh pytest {DB_TEST_FILE}", notices[0])
+        self.assertIn(f"the pytest command of the project: {DB_TEST_FILE}", notices[0])
 
 
 if __name__ == "__main__":

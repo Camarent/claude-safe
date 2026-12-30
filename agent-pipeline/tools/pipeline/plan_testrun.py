@@ -15,7 +15,7 @@ from .configuration import (
     COMPARE_LOOKBACK,
     DIFF_LINE_RE,
     JOB_CHECK_CMD_KEY,
-    KNOWN_RED_FAILED_RE,
+    MARKER_NODE_SEP,
     MISSING_ENV_RES,
     PLAN_TESTRUN_TMP_PREFIX,
     REPORT_SPLIT_RE,
@@ -27,6 +27,8 @@ from .configuration import (
     WORK_DIR,
 )
 from .configuration.project import final_gates_of, gates_of, merge_gates_of, project, test_env
+from .lang_failures import failures
+from .lang_tests import target_exists
 from .plan_done_exist import names_predicted
 from .plan_dryrun import TIMED_OUT_RE, run_timed
 from .plan_files import paths_in, read_entries, task_type
@@ -42,8 +44,6 @@ PY_EXT = ".py"  # a module file: a dotted module name maps to `<path>.py`
 INIT_FILE = "__init__.py"  # a package: a dotted module name maps to `<path>/__init__.py`
 PATH_SEP = "/"
 MODULE_SEP = "."
-KNOWN_RED_FAILED = re.compile(KNOWN_RED_FAILED_RE, re.MULTILINE)  # group 1 = a failed test id of the runner's summary
-TEST_ID_SEP = "::"  # a pytest test id: `<file>::<name>`; the file part is the path checked at HEAD
 
 
 def sync_cmd_of(repo) -> str | None:
@@ -177,11 +177,18 @@ def _names_id(test_id, text) -> bool:
 
 def red_base_problem(tid, cmd, output, done, wt, gate_cmds=frozenset()) -> str:
     """-> problem string or '' for a failed Test line CMD run on the base WT (HEAD). Refused: CMD is one of GATE_CMDS (a gate
-    that is red on the base is not a test of the task), or the output names a failed test id whose file exists in WT and that the
-    task's DONE text does not name (a test red on the base before the task starts). Any other failing line is accepted."""
+    that is red on the base is not a test of the task), or the output names a failed test whose file, package or target exists in WT and that the
+    task's DONE text does not name (a test red on the base before the task starts). Any other failing line is accepted, and so is a file that does not
+    build: the task
+    writes the missing code."""
     if strip_qrun_prefix(cmd.strip()) in gate_cmds:
         return f"{tid}: Test `{cmd}` is a configured gate and exits non-zero on the base: fix the base first, or give the task its own test line"
-    red = [i for i in KNOWN_RED_FAILED.findall(output) if wt and os.path.isfile(os.path.join(wt, i.split(TEST_ID_SEP, 1)[0])) and not _names_id(i, done)]
+    failed = [
+        f for f in failures(output.replace(f"{wt}/", "")) if wt and (not f.unloaded or f"FAILED {f.id}" in output) and target_exists(wt, f.target, f.unit)
+    ]
+    red = [
+        f.id for f in failed if not any(_names_id(name, done) for name in {f.id, f.id if MARKER_NODE_SEP in f.id else f.id.removeprefix(f.at).strip() or f.id})
+    ]
     if red:
         return (
             f"{tid}: Test `{cmd}` fails on the base in {', '.join(red)}: the test file exists at HEAD; "

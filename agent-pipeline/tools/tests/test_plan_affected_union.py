@@ -9,6 +9,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_derive
 from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
+from tests.support.project import set_source_root
 from tests.support.tmpdirs import tracked_mkdtemp
 
 PREDICTED = "agent-pipeline/tools/pipeline/plan_widget.py"
@@ -19,6 +20,7 @@ PLAIN = "def test_plain():\n    assert True\n"
 class AffectedUnionTest(unittest.TestCase):
     def setUp(self):
         self.repo = tracked_mkdtemp()
+        set_source_root(self.repo)
         tests = Path(self.repo, PIPELINE_SRC_DIR, "tools", "tests")
         tests.mkdir(parents=True)
         self.importers = [f"test_widget_{i:02d}.py" for i in range(3)]

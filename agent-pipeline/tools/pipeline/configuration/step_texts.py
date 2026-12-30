@@ -11,6 +11,8 @@ NO_TEST_NOTE = "test run skipped: the task has no Test line"  # the note of a ta
 
 NO_COMMIT_NOTE = "FAIL: the dev reported DONE but its job branch has no commit (job worktree {root}): commit the work in the job worktree, then report DONE again"  # the FAIL of a DONE dev whose brief predicts code and whose job holds no commit; {root} is the job worktree root
 
+# the test-quality checks read Python: a changed test file in another language is named, never passed in silence
+TESTS_UNREAD_NOTE = "NOT CHECKED: {n} changed test file(s) not in Python, for tests without an assertion and asserts on a worktree path: {files}"
 NOT_GREEN_SKIP_NOTES = (NO_TEST_NOTE, NO_DIFF_NOTE)  # skip notes that mean no green check: a task with no Test line, an unreadable job diff
 
 FEATURE_LOCK = "feature.lock"  # inside the feature's WORK_DIR folder: one `wave.py feature` per feature: two of them would plan the same phase and write the same TASKS.md/Plan.md

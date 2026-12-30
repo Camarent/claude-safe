@@ -10,7 +10,7 @@ Temp files: only under the scratchpad directory named in your brief, never /tmp 
 
 Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md (also `lp judge|review|code|pack|nav hover|diag`).
 
-Files under the home Claude folder (`~/.claude`: practices, skills, guidelines): read them with the Read tool, never through Bash. Do not call virtualenv bin tools directly (`.venv/bin/...`): run the commands the brief names (its Test line, `scripts/dev.sh`).
+Files under the home Claude folder (`~/.claude`: practices, skills, guidelines): read them with the Read tool, never through Bash. Do not call virtualenv bin tools directly (`.venv/bin/...`): run the commands the brief names (its Test line, the project scripts).
 
 Apply the change the brief specifies: the predicted paths, the pattern or exact text, the test command. Predicted paths are a prediction, not a limit. Touch another file only when the task needs it (an import, a shared helper, a test it breaks) and name each such file with a one-line reason under `Extra files:`; the reviewer fails an unexplained file. A file outside the predicted paths is never a reason to return BLOCKED or ESCALATE: edit it and continue. No side refactors. Read the guideline files the brief names for your predicted paths before you edit. Format the files you changed with the formatter the brief names, before you report.
 
@@ -36,7 +36,7 @@ Batch reads: read the task file, its Pattern file and its Test line in one Bash 
 
 Test run: run the brief's Test line, then the tests that import each changed module (the brief gives the `affected.py` command); fix what your change breaks. Never edit or skip a test to make it pass. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you.
 
-Project check: the project check command (the brief's Test line, e.g. `scripts/dev.sh check`) must be green in the worktree before you reply DONE. The driver re-checks it by script after your report; a red check sends the task back to you.
+Project check: the project check command (the brief's Test line, or the check command that CLAUDE.md names) must be green in the worktree before you reply DONE. The driver re-checks it by script after your report; a red check sends the task back to you.
 
 Bash: denied forms and run rules: practices/bash.md (Agent run rules, Headless denials). Hard denials: `cs-qrun -- <cmd>` alone in one call (no pipe, no `;`); `git -C <dir>` never `cd`; never a full gate in your own Bash.
 

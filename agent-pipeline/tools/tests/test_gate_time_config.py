@@ -42,7 +42,7 @@ class TestDefaults(unittest.TestCase):
     def test_merge_only_and_dev_gate_defaults(self):
         cfg = project(tracked_mkdtemp())
         self.assertEqual(cfg[MERGE_ONLY_TESTS_KEY], [])
-        self.assertEqual(cfg[DEV_GATE_FULL_CMDS_KEY], ["scripts/dev.sh cov", "scripts/dev.sh gate"])
+        self.assertEqual(cfg[DEV_GATE_FULL_CMDS_KEY], [])
         self.assertEqual(cfg[DEV_GATE_REPEAT_MAX_KEY], 1)
 
     def test_empty_workspace_gets_the_defaults(self):

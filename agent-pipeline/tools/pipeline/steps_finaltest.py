@@ -3,18 +3,19 @@ red alone -> rerun them on the preflight head in a temp worktree; red there too 
 
     python3 -I /root/.claude/tools/pipeline/steps_finaltest.py --dir WORKSPACE --stage S --report FILE [--base-head SHA]
 
-Prints `VERDICT: DONE|FAIL` and one reason line. `final_files_cmd` (pipeline.json) runs the files: `{files}` is replaced by them."""
+Prints `VERDICT: DONE|FAIL` and one reason line. `final_files_cmd` (pipeline.json) runs them: `{files}` is replaced by the
+failing test files, or by the packages or targets of a runner that takes those (`go test`, `cargo test`)."""
 
 import argparse
 import os
 import re
-import shlex
 import shutil
 import sys
 import tempfile
+import textwrap
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from audit import final_check
+from audit import final_check, gate_failures
 
 from pipeline import gate_record, gitx
 from pipeline.configuration import (
@@ -30,7 +31,10 @@ from pipeline.configuration import (
     repo_dir,
     test_env,
 )
+from pipeline.configuration.languages import FILELESS_FORMATS
 from pipeline.gate_timing import GROWTH_LINE
+from pipeline.lang_failures import Failure, failures, incomplete, ran_no_test
+from pipeline.lang_tests import fill_targets
 from pipeline.scratch import run_tmpdir
 
 RED_GATE_RE = re.compile(r"(?:gate [^:]+: FAILED|FAIL) \(")  # the head line of a red command in a final_check report
@@ -42,18 +46,50 @@ def test_files(text: str) -> list[str]:
     return list(dict.fromkeys(re.findall(TEST_FILE_RE, text)))
 
 
-def rerun_cmd(cfg: dict, files: list[str]) -> str:
-    """-> the `final_files_cmd` line with the FILES quoted in, '' when the project sets none or no file is named."""
+def _red_blocks(report_text: str) -> list[tuple[str, str]]:
+    """-> (head line, output without its indent) of each red gate of the report (RED_GATE_RE); the output is the full log that qrun's head line names, when
+    readable."""
+    blocks: list[tuple[str, list[str]]] = []
+    inside = False
+    for line in report_text.splitlines():
+        if inside and line.startswith(" "):
+            blocks[-1][1].append(line)
+        elif inside := RED_GATE_RE.match(line) is not None:
+            blocks.append((line, []))
+    return [(head, textwrap.dedent("\n".join(lines))) for head, lines in blocks]
+
+
+def _runner_failures(text: str, limit: int = final_check.REPORT_LINES) -> tuple[list[Failure], str]:
+    """-> (the failures that the output TEXT of a gate names, why it cannot name all: "" when it can). The log that qrun's head line names is read in place
+    of the shown part;
+    without one, a TEXT of LIMIT lines may be cut (0 = TEXT is whole)."""
+    whole = gate_failures.full_text(text)
+    logged = whole is not None and whole != text
+    full = whole if whole is not None else text
+    if why := incomplete(full):
+        return failures(full), f"ended early, {why}"
+    cut = not logged and (whole is None or 0 < limit <= len(text.splitlines()))
+    return failures(full), "is cut in the report" if cut else ""
+
+
+def failed_targets(text: str) -> list[tuple[str, ...]]:
+    """-> what runs the failed tests of a final-test report again: the test files it names, then the files, packages or targets that the output of any other
+    runner names; unique, in order."""
+    files = [(f,) for f in test_files(text)]
+    named = [f.target for block in [b for _, b in _red_blocks(text)] or [text] for f in _runner_failures(block)[0] if f.target]
+    return list(dict.fromkeys([*files, *(t for t in named if not any(path.endswith(t[0]) for (path,) in files))]))
+
+
+def rerun_cmd(cfg: dict, targets: list[tuple[str, ...]]) -> str:
+    """-> the `final_files_cmd` line with the words of TARGETS quoted in, '' when the project sets none or nothing is named."""
     tmpl = cfg.get(FINAL_FILES_CMD_KEY) or ""
-    if not tmpl or not files:
-        return ""
-    return tmpl.replace("{files}", " ".join(shlex.quote(f) for f in files))
+    return fill_targets(tmpl, targets) if tmpl and targets else ""
 
 
 def _red(cmd, repo, env, runner):
-    """-> (red, output tail) of CMD run once in REPO."""
+    """-> (red, output tail) of CMD run once in REPO. A green run that says it held no test shows nothing: it counts as red."""
     res = final_check.run_all([cmd], repo, env, runner=runner)[0]
-    return res[1] != 0, res[3]
+    return res[1] != 0 or bool(ran_no_test(res[3])), res[3]
 
 
 def record_flake(repo: str, cmd: str) -> None:
@@ -96,33 +132,45 @@ def _no_rerun_reason(report_text: str) -> str:
     return ""
 
 
+def _unplaced(block: str, limit: int = final_check.REPORT_LINES) -> str:
+    """-> why the output BLOCK of one red gate does not say what to run again; "" when it does. A run that ended early, or a failed test whose file is not
+    named, may hide a failure that no rerun would show. A cut output is taken only from a runner of Python tests, which prints its failed files first."""
+    python = test_files(block)
+    found, unsure = _runner_failures(block, limit)
+    if not python and not any(f.target for f in found):
+        return "names no test file, package or target that failed"
+    if unsure and not (python and unsure.startswith("is cut")):
+        return unsure
+    lost = [f.id for f in found if not f.target and not (f.runner in FILELESS_FORMATS and python)]
+    return f"does not say where {lost[0]} lies" if lost else ""
+
+
+def alone_cmd(cfg: dict, out: str) -> str:
+    """-> the `final_files_cmd` line that runs the failed tests of the whole gate output OUT alone; "" when none is set or OUT does not say what to run
+    (_unplaced)."""
+    return "" if _unplaced(out, 0) else rerun_cmd(cfg, failed_targets(out))
+
+
 def _gate_without_tests(report_text: str) -> str:
-    """-> the head line of the first red gate block of the report (RED_GATE_RE, then its indented output) that names no test file; "" when there is none."""
-    head, block = "", ""
-    for line in [*report_text.splitlines(), ""]:
-        if head and line.startswith(" "):
-            block += line + "\n"
-            continue
-        if head and not test_files(block):
-            return head
-        head, block = (line, line + "\n") if RED_GATE_RE.match(line) else ("", "")
-    return ""
+    """-> the head line of the first red gate of the report that no rerun can clear, with the reason (_unplaced); "" when there is none."""
+    return next((f"{head}: this red gate {why}" for head, block in _red_blocks(report_text) if (why := _unplaced(block))), "")
 
 
 def _gate_reason(report_text: str) -> str:
-    """-> why no rerun can clear a red gate of the report, '' when every red gate names a test file."""
+    """-> why no rerun can clear a red gate of the report, '' when every red gate says what to run again."""
     gate = _gate_without_tests(report_text)
-    return f"{gate}: this red gate names no test file, no rerun can clear it: the fix plan" if gate else ""
+    return f"{gate}, no rerun can clear it: the fix plan" if gate else ""
 
 
 def triage(cfg: dict, repo: str, env: dict, report_text: str, base_head: str = "", runner=final_check.run_group) -> tuple[str, str]:
     """-> (verdict, reason line). DONE flaky; FAIL the fix plan (red on the stage head only, red on base too, nothing to rerun, or a growth-red or base-red report: never a rerun)."""
     if no_rerun := _no_rerun_reason(report_text) or _gate_reason(report_text):
         return FAIL, no_rerun
-    files = test_files(report_text)
-    cmd = rerun_cmd(cfg, files)
+    targets = failed_targets(report_text.replace(repo.rstrip("/") + "/", ""))
+    files = [" ".join(t) for t in targets]
+    cmd = rerun_cmd(cfg, targets)
     if not cmd:
-        return FAIL, "no failing test file named or no `final_files_cmd` in pipeline.json: the fix plan"
+        return FAIL, "no failing test file, package or target named or no `final_files_cmd` in pipeline.json: the fix plan"
     red, _ = _red(cmd, repo, env, runner)
     if not red:
         record_flake(repo, cmd)

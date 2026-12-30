@@ -1,4 +1,6 @@
-"""Dependabot alerts the PR can fix: is the dependency already at its patched version in the PR head manifest? The manifest is read with `git show` and parsed (json for package-lock.json, tomllib for uv.lock and poetry.lock, a line split for requirements*.txt). Fail closed: an unknown manifest type, a read or parse error, a missing package and a non-numeric version all answer not fixed."""
+"""Dependabot alerts the PR can fix: is the dependency already at its patched version in the PR head manifest? The manifest is read with `git show` and
+parsed (json for package-lock.json, tomllib for uv.lock and poetry.lock, a line split for requirements*.txt, the Go, Rust, pnpm and Yarn files in
+lock_files). Fail closed: an unknown manifest type, a read or parse error, a missing package and a non-numeric version all answer not fixed."""
 
 import json
 import operator
@@ -7,7 +9,7 @@ import tomllib
 from collections.abc import Callable
 from pathlib import PurePosixPath
 
-from . import pr_base
+from . import lock_files, pr_base
 
 RELEASE_RE = re.compile(r"\d+(?:\.\d+)*")
 
@@ -92,7 +94,7 @@ def _parser(path: str) -> Callable[[str], dict] | None:
         return _toml_map
     if name.startswith("requirements") and name.endswith(".txt"):
         return _req_map
-    return None
+    return lock_files.PARSERS.get(name)
 
 
 def _release(version) -> tuple[int, ...] | None:

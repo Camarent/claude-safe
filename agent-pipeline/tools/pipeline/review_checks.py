@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Review checks by script, run in the task's job worktree after a dev DONE and before the report preflight. One check per call:
 
-    python3 -I PATH/review_checks.py --check empty|tests --worktree W --base B [--test-cmd T] [--source-root S]
+    python3 -I PATH/review_checks.py --check empty|tests --worktree W --base B [--test-cmd T] [--source-root S] [--dir WORKSPACE --stage S]
 
 `empty`: the job branch changes no file over its job base B -> FAIL (the dev reworks as a free round, no reviewer).
 `tests`: the test files `affected.py` picks for the files the job changed, run together in one call with T (the project's affected_test_cmd,
-`{files}` is every test file path) in the job worktree; the files a red run does not name run again. A test red
+`{files}` is every test file path, or the packages or targets of `go test`, `cargo test` and `ctest`) in the job worktree; the files a red run does not
+name run again. A test red
 here and not red on a throwaway worktree of the job base B does not pass -> FAIL. A test red on the base too does not count.
+What the check does not run (a language the T command does not test) is named on a NOT CHECKED line.
 
 Prints `VERDICT: DONE` or `VERDICT: FAIL` plus an output tail. Exit status is 0 in every case; a check that cannot run prints DONE with the error."""
 
@@ -19,11 +21,11 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
+from typing import NamedTuple
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline import affected, changed_select, gitx, run_memory, slow_suite
+from pipeline import affected, changed_select, gitx, run_memory, slow_suite, worktree_setup
 from pipeline.configuration import (
-    AFFECTED_NOT_TEST_PATHS,
     AFFECTED_SKIP_DIRS,
     AFFECTED_SOURCE_ROOT,
     DONE,
@@ -34,13 +36,18 @@ from pipeline.configuration import (
     MEMORY_STOP_EXIT,
     REVIEW_CHECK_TMP_PREFIX,
     TEST_CLASS_DEFAULT,
-    TEST_RUNNER_CLASS,
     VERDICT_PREFIX,
+    project,
+    repo_dir,
 )
+from pipeline.configuration.languages import CODE_EXTS, FILE_UNIT, OTHER_CODE_EXTS
+from pipeline.lang_failures import Failure, failures, ran_no_test
+from pipeline.lang_tests import command_language, fill, holds_inline_test, is_test_file, lies_in, maybe_test
 from pipeline.util import command_timeout
 
 AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py")  # the affected-tests script of this package
 TESTS_SUBDIR = "tests"
+GO_SUFFIX = ".go"  # its tests run as a package: a new file runs together with those the base has
 UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
 PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
 # pytest: a collection error, `ERROR <file>` without a `::test` id; and what unittest (so the ptest runner, which exits 1 for every red) prints for a
@@ -48,6 +55,8 @@ PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests
 UNLOADED_TEST_RE = re.compile(r"Failed to import test module|errors? during collection|^ERROR \S+\.py(?:\s|$)", re.M)
 TIMEOUT_EXIT = 124  # the runner's exit status for a run stopped at its time limit (the `timeout` command convention): a check error
 Runner = Callable[[str, str], tuple[int, str]]  # (shell command, cwd) -> (exit status, full output)
+Prepare = Callable[[str], None]  # makes the fresh worktree at a path ready to run tests; RuntimeError when it cannot
+BASE_SETUP = "review-base"  # the name the setup of the base worktree is logged under
 
 
 class CheckRunError(RuntimeError):
@@ -75,26 +84,48 @@ def _repo_path(root: str, name: str, source_root: str) -> str:
     return os.path.normpath(os.path.join(source_root, TESTS_SUBDIR, name))
 
 
-def _runner_class(test_cmd: str) -> str:
-    """-> the class of the test files TEST_CMD runs (TEST_RUNNER_CLASS, by the base name of a word)."""
-    names = (os.path.basename(w) for w in changed_select.split(test_cmd))
-    return next((TEST_RUNNER_CLASS[n] for n in names if n in TEST_RUNNER_CLASS), TEST_CLASS_DEFAULT)
+def _runner_class(root: str, test_cmd: str) -> str:
+    """-> the class of the test files TEST_CMD runs. A command that names no runner of the table (a project script) runs the one language the tests of ROOT are
+    written in; in a project with several it is taken to run Python, and the changed tests of the others are named as not checked."""
+    lang = command_language(changed_select.split(test_cmd))
+    if lang or affected.runs_ptest(test_cmd):
+        return lang.name if lang else TEST_CLASS_DEFAULT
+    used = {changed_select.test_class(p) for p in (gitx.try_out(root, "ls-files") or "").splitlines() if is_test_file(p)}
+    return used.pop() if len(used) == 1 else TEST_CLASS_DEFAULT
+
+
+def _changed_tests(root: str, paths: list[str]) -> list[str]:
+    """The test files among PATHS that exist in ROOT, source files with tests of their own included."""
+    return [p for p in paths if os.path.isfile(os.path.join(root, p)) and (is_test_file(p) or holds_inline_test(root, p))]
 
 
 def _own_tests(root: str, paths: list[str], source_root: str, test_cmd: str) -> list[str]:
     """The test files among PATHS that exist in ROOT and that TEST_CMD can run: a new or edited test is related to its own change, wherever it lies.
     A TEST_CMD that runs ptest reads the flat tests dir of SOURCE_ROOT only; a file under an AFFECTED_SKIP_DIRS folder is never run."""
     tests_dir = os.path.normpath(os.path.join(source_root, TESTS_SUBDIR))
-    flat, runs = affected.runs_ptest(test_cmd), _runner_class(test_cmd)
-    return [
+    flat, runs = affected.runs_ptest(test_cmd), _runner_class(root, test_cmd)
+    fits = [
         p
-        for p in paths
-        if affected.AFFECTED_TEST_NAME_RE.fullmatch(os.path.basename(p))
-        and p not in AFFECTED_NOT_TEST_PATHS
-        and changed_select.test_class(p) == runs
-        and (os.path.dirname(p) == tests_dir if flat else AFFECTED_SKIP_DIRS.isdisjoint(p.split("/")))
-        and os.path.isfile(os.path.join(root, p))
+        for p in _changed_tests(root, paths)
+        if changed_select.test_class(p) == runs and (os.path.dirname(p) == tests_dir if flat else AFFECTED_SKIP_DIRS.isdisjoint(p.split("/")))
     ]
+    left = fill(test_cmd, fits, root)[1]
+    return [p for p in fits if p not in left]
+
+
+def unchecked(root: str, paths: list[str], tests: list[str]) -> str:
+    """-> the NOT CHECKED lines for a job that changes PATHS and whose related tests are TESTS: the changed test files that did not run, the files of a test
+    folder no rule reads, and the changed code whose users only a Python project can look up (affected.py). "" when nothing is left out."""
+    own = _changed_tests(root, paths)
+    kinds = (
+        ("changed test file(s) not run by the affected_test_cmd", [p for p in own if p not in tests]),
+        ("changed file(s) in a test folder that no known test file name fits", [p for p in paths if maybe_test(p) and os.path.isfile(os.path.join(root, p))]),
+        (
+            "changed code file(s) whose tests are not looked up, only Python imports are",
+            [p for p in paths if p not in own and not p.endswith(".py") and not maybe_test(p) and p.rpartition(".")[2] in (*CODE_EXTS, *OTHER_CODE_EXTS)],
+        ),
+    )
+    return "".join(f"\nNOT CHECKED: {len(files)} {what}: {' '.join(files)}" for what, files in kinds if files)
 
 
 def related_tests(root: str, paths: list[str], source_root: str, test_cmd: str = "") -> list[str]:
@@ -108,27 +139,38 @@ def related_tests(root: str, paths: list[str], source_root: str, test_cmd: str =
     return sorted({*picked, *_own_tests(root, paths, source_root, test_cmd)})
 
 
-def _test_cmd(worktree: str, tests: list[str], test_cmd: str) -> str:
-    """The related-test command for TESTS (relative to WORKTREE): TEST_CMD (the affected_test_cmd template) with its {files} set to every
-    path under WORKTREE, shell quoted, in one run."""
-    return test_cmd.replace("{files}", " ".join(shlex.quote(os.path.join(worktree, t)) for t in tests))
-
-
 def _tail(output: str) -> str:
     """The last JOB_CHECK_TAIL_LINES lines of OUTPUT: what a report shows of a long run."""
     return "\n".join(output.splitlines()[-JOB_CHECK_TAIL_LINES:])
 
 
-def _named_red(tests: list[str], output: str) -> list[str]:
+def _holds(root: str, test: str, failure: Failure) -> bool:
+    """-> True when FAILURE lies in the file TEST of ROOT: in its package or target, or it is the program named as the file is (ctest names no file)."""
+    program = failure.whole and not failure.target and failure.id == os.path.splitext(os.path.basename(test))[0]
+    return program or lies_in(root, test, failure.target, failure.unit)
+
+
+def _failed_tokens(output: str) -> set[str]:
+    """-> the words of the FAILED and ERROR lines of OUTPUT."""
+    return {tok for ln in output.splitlines() if "FAILED" in ln or "ERROR" in ln for tok in re.findall(r"[^\s,:]+", ln)}
+
+
+def _tests_at(tests: list[str], tok: str) -> list[str]:
+    """-> the tests of TESTS that the word TOK names: the longest path it ends with, else each with that bare file name."""
+    full = [t for t in tests if tok == t or tok.endswith("/" + t)]
+    return [max(full, key=len)] if full else [t for t in tests if os.path.basename(t) == tok]
+
+
+def _named_red(tests: list[str], output: str, root: str = "") -> list[str]:
     """The tests of TESTS that the full run OUTPUT names as failed: a FAILED or ERROR line whose token is a test path (the pytest short summary,
     absolute or repo-relative) or a bare file name (the ptest summary line). A path token names the longest test path it ends with, so
-    tests/test_x.py is not named by tools/tests/test_x.py. Never the tail only: a long run names failures above the tail."""
-    tokens = {tok for ln in output.splitlines() if "FAILED" in ln or "ERROR" in ln for tok in re.findall(r"[^\s,:]+", ln)}
-    named: set[str] = set()
-    for tok in tokens:
-        full = [t for t in tests if tok == t or tok.endswith("/" + t)]
-        named.update([max(full, key=len)] if full else [t for t in tests if os.path.basename(t) == tok])
-    return [t for t in tests if t in named]
+    tests/test_x.py is not named by tools/tests/test_x.py. Any other runner of the table names the file, or the package or target it lies in (ROOT is the
+    checkout). Never the tail only: a long run names failures above the tail."""
+    found = failures(output)
+    in_files = {f.at for f in found if f.unit == FILE_UNIT and f.at}
+    placed = [f for f in found if f.at not in in_files]
+    named = {t for tok in _failed_tokens(output) | in_files for t in _tests_at(tests, tok)}
+    return [t for t in tests if t in named or any(_holds(root, t, f) for f in placed)]
 
 
 def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
@@ -149,13 +191,16 @@ def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
 
 
 def _run_once(runner: Runner, tests: list[str], cwd: str, test_cmd: str) -> tuple[int, str]:
-    """(exit status, full output) of TESTS run together in one runner call in CWD; CheckRunError when pytest exits with a check-error status
-    or the run passes its time budget or is killed (all files share one budget, so no file is proven red)."""
-    status, output = runner(_test_cmd(cwd, tests, test_cmd), cwd)
-    if status == TIMEOUT_EXIT or status in KILLED_EXITS:
-        raise CheckRunError(f"related tests {', '.join(tests)} did not finish in `{cwd}`: {_tail(output)}")
-    if status in PYTEST_CHECK_ERROR_EXITS:
-        raise CheckRunError(f"related tests {', '.join(tests)} could not run in `{cwd}`: pytest exit {status}: {_tail(output)}")
+    """(exit status, full output) of TESTS run together in CWD: one runner call, or one per crate or module; CheckRunError when pytest exits with a
+    check-error status or a run passes its time budget or is killed (all files share one budget, so no file is proven red)."""
+    lang = command_language(changed_select.split(test_cmd))
+    ran = [runner(cmd, cwd) for cmd in fill(test_cmd, tests, cwd, prefix=cwd)[0]]
+    status, output = next((code for code, _ in ran if code), 0), "\n".join(text for _, text in ran)
+    for code, text in ran:
+        if code == TIMEOUT_EXIT or code in KILLED_EXITS:
+            raise CheckRunError(f"related tests {', '.join(tests)} did not finish in `{cwd}`: {_tail(text)}")
+        if code in PYTEST_CHECK_ERROR_EXITS and (lang is None or lang.name == TEST_CLASS_DEFAULT):
+            raise CheckRunError(f"related tests {', '.join(tests)} could not run in `{cwd}`: pytest exit {code}: {_tail(text)}")
     return status, output
 
 
@@ -167,30 +212,51 @@ def _names(test: str, line: str) -> bool:
 
 def _check_proof(root: str, tests: list[str], named: list[str], status: int, output: str) -> None:
     """CheckRunError when a red run of TESTS in ROOT proves no file red: it names none (the runner itself failed), or it could not load a file."""
-    if not named or UNLOADED_TEST_RE.search(output):
+    if not named or UNLOADED_TEST_RE.search(output) or any(f.unloaded for f in failures(output)):
         raise CheckRunError(f"related tests {', '.join(tests)} could not run in `{root}`: exit {status}: {_tail(output)}")
 
 
-def red_tests(root: str, tests: list[str], test_cmd: str, runner: Runner = _run_test, *, prove: bool = False) -> list[tuple[str, str]]:
-    """(test, output tail) of each test in TESTS that is red in ROOT, in TESTS order. One runner call runs them all; the names come from the full
+class Red(NamedTuple):
+    """A red test file, the output lines that name it, the ids of the failed tests in it (empty when the runner names none), and whether one of them is a
+    whole file, package or program, in which a second failure does not show."""
+
+    test: str
+    tail: str
+    ids: frozenset[str] = frozenset()
+    whole: bool = False
+
+
+def _red(root: str, test: str, output: str) -> Red:
+    """-> the Red of the file TEST in the run OUTPUT. A failed test whose place the output does not say may lie in any file, so it counts here too."""
+    bare = output.replace(root.rstrip("/") + "/", "")
+    found = failures(bare)
+    loose = [f for f in found if not f.target and not f.whole]  # without a place; a whole program that does not match is another file's
+    mine = [f for f in found if _holds(root, test, f)] + loose or [f for f in found if not f.target]
+    return Red(
+        test, "\n".join(ln for ln in output.splitlines() if _names(test, ln)) or _tail(output), frozenset(f.id for f in mine), any(f.whole for f in mine)
+    )
+
+
+def red_tests(root: str, tests: list[str], test_cmd: str, runner: Runner = _run_test, *, prove: bool = False) -> list[Red]:
+    """The Red of each test in TESTS that is red in ROOT, in TESTS order. One runner call runs them all; the names come from the full
     output, so a long run never hides a failed file. After a red run the files it did not name run again, in one call, until that call is green:
     a runner that names only some failures hides none. A red run that names no file counts every file of that run as red.
     PROVE: the result must prove a file red, so a run that names no file, or that could not load one, is a CheckRunError."""
-    red: dict[str, str] = {}
+    red: dict[str, Red] = {}
     left = list(tests)
     while left:
         status, output = _run_once(runner, left, root, test_cmd)
         if not status:
             break
-        named = _named_red(left, output)
+        named = _named_red(left, output, root)
         if prove:
             _check_proof(root, left, named, status, output)
         for t in named or left:
-            red[t] = "\n".join(ln for ln in output.splitlines() if _names(t, ln)) or _tail(output)
+            red[t] = _red(root, t, output)
         if not any(t in red for t in left):  # progress guard: a red run that adds no file would loop forever
             raise CheckRunError(f"related tests {', '.join(left)} gave a red run with no file to name in `{root}`")
         left = [t for t in left if t not in red]
-    return [(t, red[t]) for t in tests if t in red]
+    return [red[t] for t in tests if t in red]
 
 
 def _link_uv(root: str, wt: str) -> None:
@@ -200,25 +266,33 @@ def _link_uv(root: str, wt: str) -> None:
         os.symlink(os.path.realpath(src), os.path.join(wt, UV_LINK))
 
 
-def red_on_base(root: str, base: str, tests: list[str], test_cmd: str, runner: Runner = _run_test) -> set[str]:
-    """The tests of TESTS that are red on BASE too: red_tests in a throwaway detached worktree of BASE, removed afterwards, so the base proves
+def red_on_base(
+    root: str, base: str, tests: list[str], test_cmd: str, runner: Runner = _run_test, prepare: Prepare = lambda _wt: None
+) -> dict[str, frozenset[str]]:
+    """The tests of TESTS that are red on BASE too, each with its failed test ids there: red_tests in a throwaway detached worktree of BASE, removed
+    afterwards, so the base proves
     red files by the same rule as the job (files a red run does not name run again until a call is green). A test file that is not on BASE (the job
-    added it) is never run there.
-    A runner that cannot run a test there proves nothing: CheckRunError.
+    added it) is never run there; of a Go file its package is, when BASE has that.
+    PREPARE makes that worktree ready for a run (the packages of a JavaScript project, the build of a C++ one).
+    A runner that cannot run a test there proves nothing, nor does a PREPARE that fails: CheckRunError.
     When that worktree cannot be made, no test is proven red on the base: the set is empty and the tests count."""
     if not tests:
-        return set()
+        return {}
     with tempfile.TemporaryDirectory(prefix=REVIEW_CHECK_TMP_PREFIX) as tmp:
         wt = os.path.join(tmp, "wt")
         added = gitx.run(root, "worktree", "add", "--detach", wt, base)
         if added.returncode:
-            return set()
+            return {}
         try:
             _link_uv(root, wt)
-            on_base = [t for t in tests if os.path.exists(os.path.join(wt, t))]
+            on_base = [t for t in tests if os.path.exists(os.path.join(wt, os.path.dirname(t) if t.endswith(GO_SUFFIX) else t))]
             if not on_base:
-                return set()
-            return {t for t, _ in red_tests(wt, on_base, test_cmd, runner, prove=True)}
+                return {}
+            try:
+                prepare(wt)
+            except RuntimeError as err:
+                raise CheckRunError(f"the base worktree for {', '.join(on_base)} could not be set up: {err}") from err
+            return {red.test: red.ids for red in red_tests(wt, on_base, test_cmd, runner, prove=True)}
         finally:
             gitx.run(root, "worktree", "remove", "--force", wt)
             gitx.run(root, "worktree", "prune")
@@ -232,24 +306,54 @@ def check_empty(root: str, base: str) -> tuple[bool, str]:
     return True, f"job diff: {len(paths)} file(s) changed over `{base}`"
 
 
-def check_tests(root: str, base: str, test_cmd: str, source_root: str, runner: Runner = _run_test) -> tuple[bool, str]:
+def _preparer(workspace: str | None, stage: str) -> Prepare:
+    """-> what makes a fresh worktree ready as a job worktree is: the `seed_build` files and the `worktree_setup` commands of the project WORKSPACE."""
+
+    def prepare(wt: str) -> None:
+        if workspace:
+            cfg = project(workspace)
+            worktree_setup.seed_build_files(repo_dir(workspace, cfg), wt, cfg.get("seed_build") or [])
+            worktree_setup.run_setup(workspace, stage, BASE_SETUP, wt, cfg, keep=True)
+
+    return prepare
+
+
+def check_tests(root: str, base: str, test_cmd: str, source_root: str, runner: Runner = _run_test, prepare: Prepare = lambda _wt: None) -> tuple[bool, str]:
     """(passed, text): passed when no related test is red on the job worktree while green on BASE. TEST_CMD is the project's affected_test_cmd;
-    SOURCE_ROOT the project's affected_source_root. A test that cannot run (see CheckRunError) fails the check with the reason named."""
-    tests = related_tests(root, changed_paths(root, base), source_root, test_cmd)
+    SOURCE_ROOT the project's affected_source_root. A test that cannot run (see CheckRunError) fails the check with the reason named. What the check
+    cannot see is named too (unchecked)."""
+    paths = changed_paths(root, base)
+    tests = related_tests(root, paths, source_root, test_cmd)
+    empty: list[str] = []
+
+    def watched(cmd: str, cwd: str) -> tuple[int, str]:
+        code, output = runner(cmd, cwd)
+        if not code and ran_no_test(output):
+            empty.append(cmd)
+        return code, output
+
     try:
-        red = red_tests(root, tests, test_cmd, runner)
-        proven = red_on_base(root, base, [t for t, _ in red], test_cmd, runner)
+        red = red_tests(root, tests, test_cmd, watched)
+        proven = red_on_base(root, base, [r.test for r in red], test_cmd, runner, prepare)
     except CheckRunError as err:
         return False, str(err)
-    real = [(t, tail) for t, tail in red if t not in proven]
+    real = [r for r in red if r.test not in proven or r.ids - proven[r.test]]
     if real:
-        return False, "\n".join(f"related test red on the job, not on `{base}`: {t}\n{tail}" for t, tail in real)
-    return True, f"related tests: {len(tests)} run, none red only on the job"
+        return False, "\n".join(f"related test red on the job, not on `{base}`: {_what(r, proven.get(r.test, frozenset()))}\n{r.tail}" for r in real)
+    unseen = [f"`{cmd}` held no test" for cmd in empty]
+    unseen += [f"{r.test} is red on `{base}` too, as a whole: a second failure in it does not show" for r in red if r.whole]
+    notes = unchecked(root, paths, tests) + "".join(f"\nNOT CHECKED: {why}" for why in unseen)
+    return True, f"related tests: {len(tests)} run, none red only on the job{notes}"
+
+
+def _what(red: Red, known: frozenset[str]) -> str:
+    """-> the name of the file of RED; with the new failures when the file is red on the base too (KNOWN)."""
+    return f"{red.test} ({', '.join(sorted(red.ids - known))})" if known else red.test
 
 
 CHECKS = {
     "empty": lambda a: check_empty(a.worktree, a.base),
-    "tests": lambda a: check_tests(a.worktree, a.base, a.test_cmd, a.source_root),
+    "tests": lambda a: check_tests(a.worktree, a.base, a.test_cmd, a.source_root, prepare=_preparer(a.dir, a.stage)),
 }
 
 
@@ -260,6 +364,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--base", required=True, help="the job base branch the job diff is taken against")
     p.add_argument("--test-cmd", help="the project's affected_test_cmd template for the tests check; {files} is the test file path")
     p.add_argument("--source-root", default=AFFECTED_SOURCE_ROOT, help="the project's affected_source_root (repo-relative) whose tests the tests check scans")
+    p.add_argument("--dir", help="the workspace whose worktree settings make the base worktree ready to run the tests")
+    p.add_argument("--stage", default="", help="the stage whose metrics get the setup times")
     a = p.parse_args(argv)
     if a.check == "tests" and not a.test_cmd:
         p.error("--check tests needs --test-cmd (the project's affected_test_cmd)")

@@ -25,6 +25,10 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- settings: `docs_links_cmd`, `dev_gate_full_cmds` and `preflight_solo_rerun` are empty by default, and `affected_source_root` is `.`; a project that relied on the old values names them in its `pipeline.json`
+- `dev_fix_cmd`: `{files:go}` or `{files:ts,tsx}` gives a tool its own files only
+- a name filter that matches no test is no pass: `cs-qrun` exits 3 and a task's test run is red (Go, Rust, `node --test`, ctest, jest, vitest, googletest)
+- the related-tests check sets its base worktree up with `seed_build` and `worktree_setup`
 - entries: the probe, the examiner and their briefs work for a project in any language: they use the commands of its settings and files, and a throwaway check in its own language in the scratch folder. A scenario that cannot run is `not checked`: shown to the lead, in the pull request and in the end message, never passed as met and no block (`examiner_unchecked_blocks` asks the lead), and an entry of which nothing could run stays in the backlog, blocked (`examiner_unexamined_stays`)
 - plan checks: `done-design:` reads test names and values of any language
 - backlog tools: the files are `cs_backlog.py` and `cs_backlog_loop.py`; `backlog_loop.py` forwards for installed timers, and the guard no longer blocks another project's `backlog.py`; the old names in a checkout from before the rename stay denied
@@ -35,6 +39,12 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- gates: one table of languages and test runners says what a test file is, how one is run and what a run names as failed, in place of separate Python patterns. A second failure in a red Go package or Jest file no longer passes as known, and a job with a new green test beside a known red one is no longer blocked (Go, Rust, C++, JavaScript, TypeScript)
+- changed tests, related tests, the flaky rerun, the red-base checks and the mutation rule work for Go, Rust, C++, JavaScript and TypeScript; what cannot be checked gives a visible `NOT CHECKED` line
+- plan checks: test names of any style, a skipped phase's Go package or Cargo target, a Playwright line without its build, and missing files with any source extension are read
+- pr-ready: an alert that the base has already is known for go.mod, go.sum, Cargo.lock, pnpm-lock.yaml and yarn.lock
+- a missing Node, Go, Rust or C++ package is the environment's fault, not the dev's
+- agents: the dev, fixer and architect files name no script or folder of claude-safe
 - rebase: a conflict in one repo of a job puts that repo and the ones rebased before it back as they were, files set aside included
 - task gate: the wait for another gate run's comparison with the stage base ends with the step's wait budget
 - tests: `ptest.py` without qrun holds the memory limit of one run and exits with 137 when it is stopped

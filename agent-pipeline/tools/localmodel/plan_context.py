@@ -25,6 +25,7 @@ from codenames import hit_file
 from pipeline import gitx
 from pipeline import phase_context as _phase
 from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER, WORK_DIR
+from pipeline.configuration.languages import CODE_EXTS
 from pipeline.context_fallback import context_fallback
 from pipeline.ctx import Ctx
 from pipeline.phase_context import plan_rows
@@ -33,6 +34,8 @@ from pipeline.prompt_move import is_prompt_note_path
 from pipeline.run import Run
 from pipeline.stage_recall import stage_context
 from pipeline.util import swallowed
+
+OUTLINE_EXTS = tuple(f".{ext}" for ext in CODE_EXTS)  # the files the planner gets an outline of
 from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, pick_roots
 from search.leadparts import outline_lines, symbol_lines
 from search.leads_docs import digest, with_docs, with_tests
@@ -96,7 +99,7 @@ def _goal_one(repo, text, cfg):
     named = plan_context_parts.model_files(repo, text, cfg)
     lines += ["", f"## files the local model names for each request section (repo {os.path.basename(repo)}; exist, read the ones you need)"]
     lines += digest(repo, with_tests(repo, with_docs(repo, named))) or ["(none)"]
-    out = outline_lines(repo, [f for f in named if f.endswith((".py", ".js", ".rs", ".go", ".ts"))][:OUTLINED])
+    out = outline_lines(repo, [f for f in named if f.endswith(OUTLINE_EXTS)][:OUTLINED])
     if out:
         lines += ["", "## outline of the first named files", *out]
     lines.append(f"\n(built in {round(time.time() - t0)} s: index {t_index} s, local model {round(time.time() - t1)} s)")
@@ -125,7 +128,7 @@ def _explore_one(root, files, whys):
     named = list(with_tests(root, with_docs(root, files)))
     lines += digest(root, named) or ["(none)"]
     lines += _why_lines(whys)
-    out = outline_lines(root, [f for f in files if f.endswith((".py", ".js", ".rs", ".go", ".ts"))][:OUTLINED])
+    out = outline_lines(root, [f for f in files if f.endswith(OUTLINE_EXTS)][:OUTLINED])
     if out:
         lines += ["", "## outline of the first named files", *out]
     return lines

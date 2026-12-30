@@ -7,8 +7,11 @@ import re
 from pathlib import Path
 
 from pipeline.configuration import JSON_KEYS_SUMMARY_MAX, MENTION_MAX_FILES, STEM_MIN_CHARS, WORK_DIR
+from pipeline.configuration.languages import CODE_EXTS, OTHER_CODE_EXTS
 
 from search.leadparts import is_test
+
+CODE_SUFFIXES = tuple(f".{ext}" for ext in (*CODE_EXTS, *OTHER_CODE_EXTS))
 
 DESCRIBED = 25  # files with a description and a doc cite; the rest are bare paths
 DOC_GLOBS = ["CONTRACT.md", "AUDIT.md", "README.md", "ARCHITECTURE.md", "docs/*.md", "docs/modules/*.md"]
@@ -176,7 +179,7 @@ def _tests_for_src(src, tests, extra, text_of, per_src):
 def group_of(f):
     if is_test(f):
         return "tests"
-    if f.endswith((".py", ".js", ".rs", ".go", ".ts", ".sh")):
+    if f.endswith(CODE_SUFFIXES):
         return "code"
     return "docs" if f.endswith(".md") else "data"
 

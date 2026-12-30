@@ -16,8 +16,10 @@ from .configuration import (
     EMPTY_TEST_MARKER_KEY,
     EMPTY_TEST_MARKER_MIN_LINE,
     NO_DIFF_NOTE,
+    TESTS_UNREAD_NOTE,
     project,
 )
+from .lang_tests import is_test_file
 from .util import read_text
 
 ASSERT_PREFIXES = ("assert", "_assert")  # assertEqual, assertRaises, assert_called_once, _assert_ok, pytest-free helpers
@@ -236,7 +238,9 @@ def _import_reader(cwd, path, file_re):
 
 
 def empty_test_findings(cwd, d, diff):
-    """-> (FAIL note naming each test function the job diff's test files hold with no assertion, skip note). The test files are the changed files matching `empty_test_file_re` that exist in cwd. Off when the `empty_test_gate` key of pipeline.json is false; no job diff -> no finding, the skip note NO_DIFF_NOTE."""
+    """-> (FAIL note naming each test function the job diff's test files hold with no assertion, skip note). The test files are the changed files matching
+    `empty_test_file_re` that exist in cwd. Off when the `empty_test_gate` key of pipeline.json is false; no job diff -> no finding, the skip note
+    NO_DIFF_NOTE. The finder reads Python only: a test file in another language is named in the note TESTS_UNREAD_NOTE."""
     cfg = project(d)
     if not cfg.get(EMPTY_TEST_KEY, EMPTY_TEST_DEFAULT):
         return "", ""
@@ -245,11 +249,14 @@ def empty_test_findings(cwd, d, diff):
     if not diff:
         return "", ""
     file_re, marker = re.compile(cfg.get(EMPTY_TEST_FILE_KEY, EMPTY_TEST_FILE_RE)), cfg.get(EMPTY_TEST_MARKER_KEY, EMPTY_TEST_MARKER_DEFAULT)
-    msgs = []
+    msgs, unread = [], []
     for path in gitx.added_lines(diff):
         full = os.path.join(cwd, path)
+        if not path.endswith(".py") and is_test_file(path) and os.path.isfile(full):
+            unread.append(path)
+            continue
         if not file_re.search(path) or not os.path.isfile(full):
             continue
         for name, line in find(read_text(full), path, marker, _import_reader(cwd, path, file_re)):
             msgs.append(f"FAIL empty test: {path}:{line} {name} has no assert, raises check or mock assertion")
-    return "\n".join(msgs), ""
+    return "\n".join(msgs), TESTS_UNREAD_NOTE.format(n=len(unread), files=" ".join(unread)) if unread else ""

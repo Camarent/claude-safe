@@ -29,7 +29,10 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - Restart: after a merge changes the pipeline tools, or an install sync changes them, the driver (it compares with the tools the process started with, so a change during planning counts) stops new starts, waits for the running steps, and re-execs (`request_reexec`, `reexec_now`). A re-exec never kills a running step. Driver state is on disk, so the new process resumes where the old one stopped. Dispatches that the deciding `next` logged and the driver did not start get a retry that does not count against `STALE_RERUN_MAX` (`release_unstarted`).
 
 ## 3. Checks
-- A test that fails in the full run and passes when rerun alone is flaky (`FLAKY_LINE`).
+- A test that fails in the full run and passes when rerun alone is flaky (`FLAKY_LINE`). That holds for each runner whose output says where the failure lies: a file, a Go package, a Cargo target. A failure without a place, a run that ended early, a cut report and a rerun that held no test are never flaky.
+- What a run says is read through one table of languages and runners (`agent-pipeline/tools/pipeline/configuration/languages.py`). A gate that is red on the base too is cleared by failed test, not by file or package. When a run names only a whole file, package or program, or ended early, the output is compared line by line and a `NOT CHECKED` line says what may be hidden.
+- A changed test file that no rule or runner covers is named in the step's report (`NOT CHECKED`, or left to the phase gate). It never counts as run.
+- A run whose name filter matched no test is no pass: `cs-qrun` exits 3 and the test run is red.
 - A script step whose own program breaks (its output ends in a Python traceback, or the file cannot be opened) is `BLOCKED` with the reason `SCRIPT_CRASH_REASON`: a pipeline fault. The driver asks the lead and starts no dev run. A script step that only gave no verdict runs again once, and the dev's result stays.
 - A test or gate run that hits its time limit on an overloaded host (5-minute load above `OVERLOAD_LOAD_PER_CPU` per CPU) is waited out and rerun (`overload_wait`, `OVERLOAD_WAITS_S`: at most 30 min, then 1 hour; the wait ends when the 1-minute and 5-minute loads are low again, and the log says why and until when it waits). This covers driver script steps, the base preflight and `done_when`; no fixer run or retry session is used. A script step that still times out is BLOCKED.
 - A script step waits while a file of the pipeline's own tools is unmerged (`merge_settle.py`, at most `MERGE_SETTLE_WAIT_S` after the merge began, one cap for all steps): a hand merge in that checkout breaks each script that imports it. A red run that the merge overlapped runs once more when the merge is over. A merge step does not wait.
@@ -37,7 +40,7 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 
 ## 4. Review
 - The reviewer reads the diff against the task's Done lines. Its verdict is `PASS`, `FAIL` or `ESCALATE`.
-- The related-tests check (`review_checks.py`) ignores a test that is red on the job base too. A base run that cannot load a test, or that fails and names no test, proves nothing: the check reports that the tests could not run.
+- The related-tests check (`review_checks.py`) ignores a failed test that is red on the job base too; a new failure in a file that was red already counts. A base run that cannot load a test, or that fails and names no test, proves nothing: the check reports that the tests could not run.
 - An audit report that says `FIXES` and lists only nits is taken as `CLEAN` (`audit_intake.nits_only`), because the fix plan skips nits. A re-audit opens no new round for a nit.
 - An audit answers each open nit with `fix` or a reason. A `fix` answer reaches the next fix plan, also when the audit ran again or escalated; the nit counts as planned only when the first fix plan reports `DONE`; when no fix plan follows, it goes to the backlog. Nits written after the last audit are filed into the backlog at the finish.
 

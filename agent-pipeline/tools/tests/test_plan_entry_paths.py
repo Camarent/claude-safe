@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_affected_set, plan_check_stage, plan_entry_paths, plan_problem
 from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
+from tests.support.project import set_source_root
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TID = "task-1"
@@ -20,6 +21,7 @@ PREFIX = "affected-entry:"
 class AffectedEntryTest(unittest.TestCase):
     def setUp(self):
         self.repo = tracked_mkdtemp()
+        set_source_root(self.repo)
         self.d = tracked_mkdtemp()
         Path(self.repo, "tests").mkdir()
         Path(self.repo, "tests", "test_engine.py").write_text("x = 1\n", encoding="utf-8")
@@ -88,6 +90,7 @@ class ReportPathTest(unittest.TestCase):
         self.d = os.path.join(self.ws, ".work", "stage-x")
         os.makedirs(self.d)
         self.repo = tracked_mkdtemp()
+        set_source_root(self.repo)
 
     def task(self, outputs, test):
         text = f"Type: report\nOutputs: {outputs}\nTest: {test}\n"

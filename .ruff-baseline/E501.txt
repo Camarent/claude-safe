@@ -18,7 +18,7 @@ E501	agent-pipeline/tools/audit/gatewatch.py	warning	1
 E501	agent-pipeline/tools/audit/qualityrun.py	<module>	1
 E501	agent-pipeline/tools/audit/scans.py	stale_section	1
 E501	agent-pipeline/tools/audit/taskgates.py	_base_problem	1
-E501	agent-pipeline/tools/audit/taskgates.py	_collision_reruns	2
+E501	agent-pipeline/tools/audit/taskgates.py	_collision_reruns	1
 E501	agent-pipeline/tools/audit/taskgates.py	_gate_text	1
 E501	agent-pipeline/tools/audit/taskgates.py	_run_base_tiers	1
 E501	agent-pipeline/tools/audit/taskgates.py	_run_gates	1
@@ -116,7 +116,6 @@ E501	agent-pipeline/tools/pipeline/affected.py	<module>	1
 E501	agent-pipeline/tools/pipeline/affected.py	importers	1
 E501	agent-pipeline/tools/pipeline/affected.py	main	1
 E501	agent-pipeline/tools/pipeline/affected.py	markup_tests	1
-E501	agent-pipeline/tools/pipeline/affected.py	tracked_tests	1
 E501	agent-pipeline/tools/pipeline/audit_archive.py	<module>	1
 E501	agent-pipeline/tools/pipeline/audit_archive.py	archive_stage_report	1
 E501	agent-pipeline/tools/pipeline/audit_batch.py	batch_max	1
@@ -220,10 +219,8 @@ E501	agent-pipeline/tools/pipeline/backlog_wake.py	wake	1
 E501	agent-pipeline/tools/pipeline/baseline_diff.py	<module>	1
 E501	agent-pipeline/tools/pipeline/baseline_diff.py	compare	1
 E501	agent-pipeline/tools/pipeline/baseline_diff.py	read	1
-E501	agent-pipeline/tools/pipeline/branches.py	_known_red_ids	1
 E501	agent-pipeline/tools/pipeline/branches.py	_log_known_red	1
 E501	agent-pipeline/tools/pipeline/branches.py	_red_base_message	1
-E501	agent-pipeline/tools/pipeline/branches.py	_solo_rerun	1
 E501	agent-pipeline/tools/pipeline/branches.py	ensure_work_branch	1
 E501	agent-pipeline/tools/pipeline/briefs_leads.py	<module>	1
 E501	agent-pipeline/tools/pipeline/briefs_leads.py	extra_leads	1
@@ -234,10 +231,6 @@ E501	agent-pipeline/tools/pipeline/briefs_notes.py	gates_note	1
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	guidelines_note	1
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	lead_note_line	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	<module>	1
-E501	agent-pipeline/tools/pipeline/changed_select.py	affected_file	1
-E501	agent-pipeline/tools/pipeline/changed_select.py	changed_test_files	1
-E501	agent-pipeline/tools/pipeline/changed_select.py	red_verdict	1
-E501	agent-pipeline/tools/pipeline/changed_select.py	runner_prefixes	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	shell_argv	1
 E501	agent-pipeline/tools/pipeline/ci_clean.py	<module>	1
 E501	agent-pipeline/tools/pipeline/ci_clean.py	remove_new	1
@@ -314,7 +307,7 @@ E501	agent-pipeline/tools/pipeline/configuration/flags.py	<module>	11
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	scratch_allow	1
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	session_allow	1
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	webtest_tools_missing	1
-E501	agent-pipeline/tools/pipeline/configuration/gate_runs.py	<module>	14
+E501	agent-pipeline/tools/pipeline/configuration/gate_runs.py	<module>	13
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	_current_branch_guess	1
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	_git_state_sig	1
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	detected_release_branch	1
@@ -328,7 +321,7 @@ E501	agent-pipeline/tools/pipeline/configuration/literals.py	ci_gate_path	1
 E501	agent-pipeline/tools/pipeline/configuration/merge_steps.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/outputs.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/plan_later.py	<module>	3
-E501	agent-pipeline/tools/pipeline/configuration/planning_affected.py	<module>	2
+E501	agent-pipeline/tools/pipeline/configuration/planning_affected.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/planning_scope.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/planning_wiring.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/pr_gates.py	<module>	2
@@ -380,7 +373,6 @@ E501	agent-pipeline/tools/pipeline/empty_tests.py	_import_reader	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	_imported_checks	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	_imported_targets	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	_join_module	1
-E501	agent-pipeline/tools/pipeline/empty_tests.py	empty_test_findings	1
 E501	agent-pipeline/tools/pipeline/empty_tests.py	find	1
 E501	agent-pipeline/tools/pipeline/entry.py	resolve_open_phase	1
 E501	agent-pipeline/tools/pipeline/entry.py	write_blocked	1
@@ -405,7 +397,6 @@ E501	agent-pipeline/tools/pipeline/gate_artifacts.py	collect	1
 E501	agent-pipeline/tools/pipeline/gate_paths.py	_file_findings	1
 E501	agent-pipeline/tools/pipeline/gate_slots.py	<module>	1
 E501	agent-pipeline/tools/pipeline/gate_slots.py	held	2
-E501	agent-pipeline/tools/pipeline/gate_source_guards.py	guard_cmd	1
 E501	agent-pipeline/tools/pipeline/gate_timing.py	check	1
 E501	agent-pipeline/tools/pipeline/gate_timing.py	growth_lines	1
 E501	agent-pipeline/tools/pipeline/gate_workers.py	<module>	1
@@ -494,7 +485,7 @@ E501	agent-pipeline/tools/pipeline/phases_test.py	_web_test_step	3
 E501	agent-pipeline/tools/pipeline/phases_test.py	_webskip_step	1
 E501	agent-pipeline/tools/pipeline/phases_test.py	test_phases	1
 E501	agent-pipeline/tools/pipeline/pipeline_moved.py	missing_scripts	1
-E501	agent-pipeline/tools/pipeline/plan_affected_set.py	<module>	2
+E501	agent-pipeline/tools/pipeline/plan_affected_set.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_affected_set.py	check_affected_set	3
 E501	agent-pipeline/tools/pipeline/plan_affected_set.py	expected_tests	1
 E501	agent-pipeline/tools/pipeline/plan_affected_set.py	with_computed	1
@@ -771,14 +762,12 @@ E501	agent-pipeline/tools/pipeline/pr_checks.py	_red_ci_line	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	_red_gate	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	_run_list_read	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	_run_log_tail	1
-E501	agent-pipeline/tools/pipeline/pr_checks.py	_settles_alone	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	ci_runs	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	findings_gate	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	gates_gate	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	head_recheck	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	pr_checks	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	red_log_tails	1
-E501	agent-pipeline/tools/pipeline/pr_dep_fix.py	<module>	1
 E501	agent-pipeline/tools/pipeline/pr_dep_fix.py	_npm_map	1
 E501	agent-pipeline/tools/pipeline/pr_dep_fix.py	_req_map	1
 E501	agent-pipeline/tools/pipeline/pr_dep_fix.py	fixed_on_branch	1
@@ -1173,8 +1162,6 @@ E501	agent-pipeline/tools/search/strata.py	preflight	1
 E501	agent-pipeline/tools/servectl.py	<module>	1
 E501	agent-pipeline/tools/sync_caveman.py	<module>	1
 E501	agent-pipeline/tools/testrun.py	<module>	1
-E501	agent-pipeline/tools/testrun.py	_affected_cmd	1
-E501	agent-pipeline/tools/testrun.py	_changed_tests	1
 E501	agent-pipeline/tools/testrun.py	_extra_checks	1
 E501	agent-pipeline/tools/testrun.py	_guard_red	1
 E501	agent-pipeline/tools/testrun.py	_red_with_artifacts	1
@@ -1182,7 +1169,6 @@ E501	agent-pipeline/tools/testrun.py	_run_cmds	1
 E501	agent-pipeline/tools/testrun.py	_run_group	1
 E501	agent-pipeline/tools/testrun.py	_run_lead	1
 E501	agent-pipeline/tools/testrun.py	_run_line	1
-E501	agent-pipeline/tools/testrun.py	_run_rest	1
 E501	agent-pipeline/tools/testrun.py	and_parts	1
 E501	agent-pipeline/tools/testrun.py	outside_verdict	1
 E501	agent-pipeline/tools/testrun.py	outside_writes	1

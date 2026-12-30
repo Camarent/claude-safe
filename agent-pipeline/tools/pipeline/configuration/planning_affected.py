@@ -1,21 +1,15 @@
 """Affected-test and snapshot rules: the literals that map a changed file to the tests that use it (affected, plan_affected_set)."""
 
-from .pipeline_src import PIPELINE_SRC_DIR
+from .languages import CODE_EXTS
 
 AFFECTED_MIN_STEM = 4  # a file name stem shorter than this (`io`, `app`) matches too much to say which tests use it
 AFFECTED_MAX_TESTS = 10  # more tests than this mention one name: it is too common to say which assert the old behaviour, no warning
 AFFECTED_CODE_EXTS = (
-    ".js",
-    ".mjs",
-    ".cjs",
-    ".ts",
-    ".py",
-    ".rs",
-    ".go",
+    *(f".{ext}" for ext in CODE_EXTS),
 )  # only code files and code tests are matched by name (data, docs and styles are named by far too many tests)
 AFFECTED_TEST_DIRS = {"test", "tests"}  # a file under a directory of this name is a test file
-# import root of the pipeline package: a planned path maps to its dotted module under it; its `tests` dir is scanned for importers
-AFFECTED_SOURCE_ROOT = f"{PIPELINE_SRC_DIR}/tools"
+# default import root of a project: a planned path maps to its dotted module under it; its `tests` dir is scanned for importers
+AFFECTED_SOURCE_ROOT = "."
 AFFECTED_SHOWN = 5  # tests named in one `affected:` line
 SNAPSHOT_SUFFIXES = (
     ".html",
@@ -44,9 +38,10 @@ SOURCE_GUARD_TESTS_KEY = "source_guard_tests"  # the PROJECT_DEFAULTS key: sourc
 
 # the affected-tests entries of PROJECT_DEFAULTS; defaults.py merges this dict in
 __project_defaults__: dict = {
-    AFFECTED_TEST_CMD_KEY: None,  # command that runs the task's `Affected tests:` files after its Test lines ({files} = the file names, space separated); None = the step does not run
-    # repo-relative source root of the project: its `tests` dir is scanned for the related tests of a changed file (affected.py --root);
-    # the default is this pipeline's own package
+    # command that runs the task's changed tests, with {files} (paths for most runners; `go test` gets their packages, `cargo test` their targets,
+    # `ctest -R` a pattern of their names); None = the step does not run
+    AFFECTED_TEST_CMD_KEY: None,
+    # repo-relative source root of the project: its `tests` dir is scanned for the related tests of a changed Python file (affected.py --root)
     AFFECTED_SOURCE_ROOT_KEY: AFFECTED_SOURCE_ROOT,
     SOURCE_GUARD_TESTS_KEY: [],  # test files that scan the test tree (source guards); run through affected_test_cmd when the task diff changes a test file; [] = none
 }

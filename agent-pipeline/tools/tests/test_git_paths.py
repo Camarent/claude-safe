@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import changed_select, gitx
+from pipeline.lang_tests import language_of
 from retro import incidents
 
 NAMES = ("with space.py", "café.py")
@@ -30,11 +31,11 @@ class GitPathTest(unittest.TestCase):
             for n in NAMES:
                 with open(os.path.join(d, n), "w", encoding="utf-8") as f:
                     f.write("import foo\n")
-            self.assertTrue(changed_select._imported_by_changes(d, "foo"))
+            self.assertTrue(changed_select._imported_by_changes(d, language_of("a.py"), "foo"))
             os.remove(os.path.join(d, NAMES[0]))
-            self.assertTrue(changed_select._imported_by_changes(d, "foo"))
+            self.assertTrue(changed_select._imported_by_changes(d, language_of("a.py"), "foo"))
             os.remove(os.path.join(d, NAMES[1]))
-            self.assertFalse(changed_select._imported_by_changes(d, "foo"))
+            self.assertFalse(changed_select._imported_by_changes(d, language_of("a.py"), "foo"))
 
 
 if __name__ == "__main__":
