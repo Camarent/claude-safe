@@ -307,6 +307,8 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     ui = parse_flags(tasks_path(d))["ui"]
 
     def dispatch(review_model, k) -> str:
+        if os.path.exists(report_path):  # an old report must not read as this review's verdict
+            os.remove(report_path)
         session_mod.session_of(a)(
             claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path, ui=ui)),
             a.dir,
