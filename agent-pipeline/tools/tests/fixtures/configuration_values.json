@@ -2467,6 +2467,10 @@
    [
     "AUDIT_HISTORY_NAME",
     "archived stage report in AUDIT_HISTORY_DIR (.audits, gitignored), written by the driver only; a name pattern would match every dashed .md"
+   ],
+   [
+    "BROWSER_MARKER",
+    "pytest marker name of a browser test, not a file name"
    ]
   ],
   "facade.OUTPUT_PATH_PREFIX": "outputs:",
