@@ -259,7 +259,7 @@ class BacklogWakeTest(unittest.TestCase):
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual(len(ports.sent), 2)
-        self.assertIn(f"Landed: Fix the first gate for {entry_id}.", ports.sent[1])
+        self.assertIn(f"\n- Fix the first gate for {entry_id}\n", ports.sent[1])
         self.assertNotIn("Unrelated work", ports.sent[1])
 
     def test_phased_batch_closed_entry_names_the_titles_of_its_phase_lists(self):
@@ -277,7 +277,7 @@ class BacklogWakeTest(unittest.TestCase):
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual(len(ports.sent), 2)
-        self.assertIn(f"Landed: Fix the phased gate for {entry_id}.", ports.sent[1])
+        self.assertIn(f"\n- Fix the phased gate for {entry_id}\n", ports.sent[1])
 
     def test_closed_entry_without_a_naming_task_line_states_its_done_sentence(self):
         repo = _project(self.tmp_path)
@@ -287,7 +287,7 @@ class BacklogWakeTest(unittest.TestCase):
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual(len(ports.sent), 2)
-        self.assertIn("Landed: fixed.", ports.sent[1])
+        self.assertIn("\n- fixed\n", ports.sent[1])
         self.assertNotIn("no task title recorded", ports.sent[1])
 
     def test_feature_with_non_utf8_brief_is_blocked_with_one_message(self):

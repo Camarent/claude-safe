@@ -110,18 +110,18 @@ No step before the resume or the start call runs a model. Entries added during a
 - `chain_cost` sums that chain.
 - `cost` is a list-price estimate: it sums `session_totals` and `read_runs` over all metrics files of the batch. The loop records its own sessions with `record_run`.
 - An error shows its class and HTTP status. It never shows the URL, the token or the chat id.
-- Telegram accepts a bounded message size; a longer text is trimmed before it is sent.
+- Telegram accepts a bounded message size. A longer text goes out as numbered parts (`split_message` in `message_split.py`): nothing is dropped. A part ends at a blank line, else at a line end, else at a sentence end. The outbox keeps only the parts that were not sent.
 - The bot is send-only. The loop never reads or acts on incoming messages.
 
 ## C16 Message layout and state marks
 - Every loop message starts with a title line built by `header`: the state mark, the project, the name, a colon and the result.
-- The state marks, one per title or item line at most:
+- The state marks, one per state, only on the title of a message or of a group of entries:
   - 🟡 started: a run or batch that is under way (result `started`);
-  - ✅ done: a result in the done set (`done`, `synced`, `planned`);
-  - ⛔ blocked: any other result, a failure or a skip.
-  - 🆕 marks an entry filed by the batch; it shows on the item line of that entry under `Filed by this batch:`.
-- The body follows the title. `fit` keeps the title and the closing lines whole, keeps as many leading body lines as fit the message limit, and adds a line `... N more lines left out` for the rest. A line is never cut.
-- A message that cannot fit its title and closing lines in the limit is an error, not a trimmed message.
+  - 🏁 finished: a result in the done set (`done`, `synced`, `planned`);
+  - ⛔ blocked: any other result, a failure or a skip; also the title of the blocked entries;
+  - ✅ closed, ⏳ left open and 🆕 filed by the batch: the titles of these groups of entries.
+- The body is short blocks with a blank line between them (`message`). An end message groups the entries by state. The block of a closed entry is its id and title, then one line per landed task; the block of any other entry is its id and title, then `Why:`.
+- A title, a reason and a failure are whole sentences. A first sentence over the character limit of its line is a log line, not a sentence: `see the batch log.` stands there.
 - Secrets and URLs never reach a message (see the secret patterns of `backlog_message.py`).
 
 ## C17 Silent blocks and the stuck reminder

@@ -156,7 +156,7 @@ class LoopEntryTest(unittest.TestCase):
         _add(_store(healthy), "another bug")
         reminded = []
 
-        def fake_remind(loop, _folders, _ports, _hours, _message_limit):
+        def fake_remind(loop, _folders, _ports, _hours):
             reminded.append(loop.repo)
             if loop.repo == crashing.resolve():
                 raise RuntimeError("reminder crashed")

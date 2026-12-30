@@ -12,7 +12,7 @@ from pathlib import Path
 from . import fixer_hook
 from . import plan_files as pf
 from .backlog_landed import landed
-from .backlog_message import BLOCKED, fit, header, plain
+from .backlog_message import BLOCKED, header, message, plain
 from .backlog_send import deliver
 from .backlog_state import LoopState
 from .blocked_notice import stored_blocked_digest
@@ -61,14 +61,14 @@ class _Stop:
     lines: int
 
 
-def remind(loop: LoopState, folders: Sequence[Path], ports: StuckPorts, hours: float, message_limit: int) -> None:
+def remind(loop: LoopState, folders: Sequence[Path], ports: StuckPorts, hours: float) -> None:
     """Send one message for each stop of each of FOLDERS that stayed at the same point for HOURS, and keep the clock in LOOP's state file. A folder that raises is logged and the next folder still runs."""
     now = ports.now()
     old = _read_state(loop)
     new: dict[str, dict] = {}
     for folder in folders:
         try:
-            new.update(_remind_folder(folder, loop, old, ports, now, hours, message_limit))
+            new.update(_remind_folder(folder, loop, old, ports, now, hours))
         except Exception:  # one watched folder's failure must not stop the others or the wake; the traceback is logged here
             logger.exception("stuck reminder of %s failed", folder)
             new.update(_carry(folder, old))
@@ -80,7 +80,7 @@ def _carry(folder: Path, old: dict[str, dict]) -> dict[str, dict]:
     return {key: record for key, record in old.items() if key.startswith(_folder_prefix(folder))}
 
 
-def _remind_folder(folder: Path, loop: LoopState, old: dict[str, dict], ports: StuckPorts, now: datetime, hours: float, message_limit: int) -> dict[str, dict]:
+def _remind_folder(folder: Path, loop: LoopState, old: dict[str, dict], ports: StuckPorts, now: datetime, hours: float) -> dict[str, dict]:
     """-> the clock records of the stops of FOLDER that are still open; a stop past HOURS gets its one message here. A live driver holds the clock: the records wait unchanged."""
     if ports.driver_live(folder):
         return _carry(folder, old)
@@ -92,7 +92,7 @@ def _remind_folder(folder: Path, loop: LoopState, old: dict[str, dict], ports: S
             record = {"point": [stop.stage, stop.step], "lines": stop.lines, "since": now.isoformat(), "sent": False}
         if not record["sent"] and now - datetime.fromisoformat(record["since"]) >= timedelta(hours=hours):
             if not _blocked_notified(folder, stop.stage):
-                deliver(_message(folder.name, stop, hours, message_limit), ports.send, loop)
+                deliver(_message(folder.name, stop, hours), ports.send, loop)
             record = {**record, "sent": True}
         kept[key] = record
     return kept
@@ -170,14 +170,15 @@ def _last_step(lines: Sequence[str]) -> str:
     return BACKLOG_STUCK_NO_STEP
 
 
-def _message(project: str, stop: _Stop, hours: float, limit: int) -> str:
+def _message(project: str, stop: _Stop, hours: float) -> str:
     """-> the reminder text in the loop's message layout: the title line, the reason, and the stage."""
     where = plain(" ".join(part for part in (stop.stage, stop.step) if part))
-    return fit(
-        [header(project, BACKLOG_STUCK_NAME, BLOCKED)],
-        [f"{BACKLOG_STUCK_REASON_LABEL}{BACKLOG_STUCK_REASON.format(hours=f'{hours:g}', where=where)}"],
-        [f"{BACKLOG_STUCK_STAGE_LABEL}{plain(stop.stage)}"],
-        limit,
+    return message(
+        [
+            header(project, BACKLOG_STUCK_NAME, BLOCKED),
+            f"{BACKLOG_STUCK_REASON_LABEL}{BACKLOG_STUCK_REASON.format(hours=f'{hours:g}', where=where)}",
+            f"{BACKLOG_STUCK_STAGE_LABEL}{plain(stop.stage)}",
+        ]
     )
 
 

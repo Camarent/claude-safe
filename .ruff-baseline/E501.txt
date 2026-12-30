@@ -189,7 +189,6 @@ E501	agent-pipeline/tools/pipeline/backlog_message.py	_tail_line	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	batch_start_message	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	chain_cost	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	end_message	1
-E501	agent-pipeline/tools/pipeline/backlog_message.py	fit	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	short_title	1
 E501	agent-pipeline/tools/pipeline/backlog_move.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_move.py	_Merge	1

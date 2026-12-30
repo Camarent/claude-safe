@@ -28,7 +28,6 @@ from .configuration import (
     BACKLOG_LOOP_KEY,
     BACKLOG_LOOP_SENDER_KEY,
     BACKLOG_SENDER_TELEGRAM,
-    BACKLOG_TELEGRAM_MAX_CHARS,
     BLOCKED_FILE,
     ENV_AGENT_SESSION,
     ENV_BACKLOG_BATCH,
@@ -257,7 +256,7 @@ def _start_cost(work_dir: str, cost_of: CostOf) -> float:
 def _start_text(work_dir: str, name: str, log_path: str | None) -> str:
     """-> the start message of the run NAME in WORK_DIR: the project, the name, the task count and, with LOG_PATH, the tail command of the live log."""
     titles, estimate = _task_folders_titles(work_dir, name)
-    return start_message(os.path.basename(work_dir), name, len(titles) + estimate, BACKLOG_TELEGRAM_MAX_CHARS, log_path)
+    return start_message(os.path.basename(work_dir), name, len(titles) + estimate, log_path)
 
 
 def _open_live_log(work_dir: str, name: str) -> str | None:
@@ -300,7 +299,7 @@ def _end_text(work_dir: str, name: str, start: datetime, now: Clock, cost_of: Co
         line for stage in stages for line in webskip.skips(work_dir, stage)
     )  # the UNVERIFIED-WEB lines: a browser check the run did not make is said at its end
     end = RunEnd(os.path.basename(work_dir), name, DONE_RESULT, seconds, cost, tuple(_titles(folders)) + tuple(skipped))
-    return run_end_message(end, BACKLOG_TELEGRAM_MAX_CHARS)
+    return run_end_message(end)
 
 
 def _begin_run(
@@ -440,7 +439,7 @@ def _plan_end_text(work_dir: str, name: str, start: datetime, start_cost: float,
         summary = (block,) if block != NO_BLOCK_LINE else (EXIT_LINE.format(code=code),)
         result = PLAN_FAILED_RESULT
     end = RunEnd(os.path.basename(work_dir), name, result, seconds, cost, summary)
-    return run_end_message(end, BACKLOG_TELEGRAM_MAX_CHARS)
+    return run_end_message(end)
 
 
 def planner_run(

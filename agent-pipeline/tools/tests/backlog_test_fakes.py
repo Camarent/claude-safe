@@ -126,7 +126,6 @@ def _settings(
         block_files=lambda _batch: (),
         retro_command=lambda _batch: ("never-run",),
         pause_command="cs-backlog pause",
-        message_limit=4096,
         batch_cap=batch_cap,
         gh_refusal=gh_refusal,
         store=lambda folder: backlog_store(folder, {}),
