@@ -41,9 +41,9 @@ class Seams:
     changed: Callable[[str], list[str] | None]  # files changed from the commit to the stage branch head; None when the commit is unknown
     check: Callable[[str], list[str]]  # the error problems of plan_check_stage.check_stage on the folder; [] = green
     replan: Callable[[str, list[str], list[str]], None]  # (folder, touched task ids, changed files): one architect session; raises on error
+    timeout: Callable[[], float]  # the session limit: how long a live planner may run at phase start
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
-    timeout: Callable[[], float] = claude.default_timeout  # the session limit: how long a live planner may run at phase start
 
 
 def recheck(phase: dict, folder: str, seams: Seams) -> None:
@@ -155,6 +155,7 @@ def real_seams(a, reap: Callable[[int], None]) -> Seams:
         changed=lambda commit: _changed_since(repo, branch, commit),
         check=lambda folder: plan_check.errors_of(plan_check_stage.check_stage(folder)[1]),
         replan=lambda folder, ids, files: _replan(a, folder, ids, files),
+        timeout=lambda: claude.default_timeout(a.dir),
     )
 
 

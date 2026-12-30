@@ -4,7 +4,7 @@
     python3 -I /root/.claude/tools/audit/final_check.py --dir WORKSPACE --stage S
 Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json` (each as one shell command) and then every `each` check:
 `"each": [{"glob": "workspace/*/course.json", "cmd": "my-validator {dir} --strict"}]` runs `cmd` once per match, `{dir}` = the match's folder.
-A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most GATE_GROUP_MAX_WORKERS at a time),
+A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
 even after a failure so one report shows everything; `VERDICT: DONE` only when all pass, else `VERDICT: FAIL` with the failing commands first."""
 
@@ -32,7 +32,6 @@ from pipeline.configuration import (
     CLEAR_WHY_NO_CMD,
     ENV_GATE_KIND,
     EV_GATE_CMD,
-    GATE_GROUP_MAX_WORKERS,
     GATE_KIND_FULL,
     GATE_NOT_START_MARK,
     GATE_NOT_START_RC,
@@ -51,8 +50,10 @@ from pipeline.configuration import (
     project,
     repo_dir,
     test_env,
+    tool_setting,
+    workspace_of,
 )
-from pipeline.util import TOOLS, append_jsonl, limit_env, script_timeout, strip_qrun_prefix
+from pipeline.util import TOOLS, append_jsonl, limit_env, script_limit_name, script_timeout, strip_qrun_prefix
 
 from audit.gate_failures import failing_ids, same_failures
 from audit.gate_tail import gate_tail
@@ -97,10 +98,10 @@ def gate_groups(cfg, repo=None, merge=False, final=False):
     return groups
 
 
-def _timeout():
+def _timeout(workspace=None):
     """Seconds one command may run: env ORCH_SCRIPT_TIMEOUT, default SCRIPT_TIMEOUT_S (as qrun.py, which kills its process group at that
     limit; the +60 s limit here is the backstop for qrun itself)."""
-    return script_timeout()
+    return script_timeout(workspace=workspace)
 
 
 def run_group(cmd, **kw):
@@ -133,7 +134,7 @@ _active = 0  # gate commands running now (all threads)
 _concurrent: dict[str, int] = {}  # cmd -> _active when that cmd started; log_gate_cmds consumes it
 
 
-def _run_one(c, repo, env, runner):
+def _run_one(c, repo, env, runner, workspace=None):
     """-> (cmd, rc, secs, text); a red run caused by a fetch failure is retried FETCH_RETRIES times, then labelled FETCH_FAIL_LINE."""
     from pipeline.configuration import FETCH_FAIL_LINE, FETCH_RETRIES
 
@@ -142,11 +143,11 @@ def _run_one(c, repo, env, runner):
         me._active += 1
         _concurrent[c] = me._active
     try:
-        res = _run_once(c, repo, env, runner)
+        res = _run_once(c, repo, env, runner, workspace)
         for _ in range(FETCH_RETRIES):
             if not _fetch_failed(res[1], res[3]):
                 return res
-            res = _run_once(c, repo, env, runner)
+            res = _run_once(c, repo, env, runner, workspace)
         if _fetch_failed(res[1], res[3]):
             res = (*res[:3], f"{FETCH_FAIL_LINE}\n{res[3]}")
         return res
@@ -155,17 +156,19 @@ def _run_one(c, repo, env, runner):
             me._active -= 1
 
 
-def _run_once(c, repo, env, runner):
+def _run_once(c, repo, env, runner, workspace=None):
     t0 = time.time()
     shell_cmd = strip_qrun_prefix(c)  # the run is already under qrun: a second cs-qrun would not be found
     if missing := pipeline_moved.missing_scripts(shell_cmd, repo, TOOLS):  # the pipeline script is gone: nothing to run
         return (c, GATE_NOT_START_RC, 0, f"{GATE_NOT_START_MARK}: missing script {', '.join(missing)}")
-    env = {**limit_env(), **env}  # the run's folder may hold no pipeline.json
+    env = {**limit_env(workspace), **env}  # the run's folder may hold no pipeline.json
     try:
-        r = runner([sys.executable, "-I", QRUN, "--", "sh", "-c", shell_cmd], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout() + 60)
+        r = runner(
+            [sys.executable, "-I", QRUN, "--", "sh", "-c", shell_cmd], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout(workspace) + 60
+        )
         rc, text = r.returncode, (r.stdout + r.stderr).strip()
     except subprocess.TimeoutExpired:
-        rc, text = 124, f"timed out after {_timeout():g}s (ORCH_SCRIPT_TIMEOUT)"
+        rc, text = 124, f"timed out after {_timeout(workspace):g}s ({script_limit_name()})"
     except OSError as e:
         rc, text = GATE_NOT_START_RC, f"{GATE_NOT_START_MARK}: cannot run: {e}"
     return (c, rc, round(time.time() - t0), text)
@@ -193,16 +196,18 @@ def _units(cmds, groups):
     return units
 
 
-def run_all(cmds, repo, env, runner=run_group, groups=None):
+def run_all(cmds, repo, env, runner=run_group, groups=None, workspace=None):
     """-> [(cmd, returncode, seconds, qrun text)] in config order. Every command runs, red or not, so the report lists all reds together (`report`
-    names the gates). Commands in the same GROUPS ({cmd: group}) entry run concurrently; output is collected per command, so results stay deterministic."""
+    names the gates). Commands in the same GROUPS ({cmd: group}) entry run concurrently; output is collected per command, so results stay deterministic.
+    WORKSPACE: the project folder whose limits hold; None = the settings of the cwd, and the group size of the workspace REPO is in."""
     out: list[tuple[int, tuple]] = []  # (config index, result)
+    most = tool_setting("GATE_GROUP_MAX_WORKERS", workspace or workspace_of(repo))
     for unit in _units(cmds, groups or {}):
         if len(unit) == 1:
-            res = [_run_one(cmds[unit[0]], repo, env, runner)]
+            res = [_run_one(cmds[unit[0]], repo, env, runner, workspace)]
         else:
-            with ThreadPoolExecutor(max_workers=min(len(unit), GATE_GROUP_MAX_WORKERS)) as pool:
-                res = list(pool.map(lambda i: _run_one(cmds[i], repo, env, runner), unit))
+            with ThreadPoolExecutor(max_workers=min(len(unit), most)) as pool:
+                res = list(pool.map(lambda i: _run_one(cmds[i], repo, env, runner, workspace), unit))
         out.extend(zip(unit, res, strict=True))
     return [r for _, r in sorted(out, key=lambda x: x[0])]
 

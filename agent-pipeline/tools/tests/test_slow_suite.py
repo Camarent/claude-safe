@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import acceptance_step
 from pipeline import acceptance
-from pipeline.configuration import ACCEPTANCE_CMD_TIMEOUT_S, ACCEPTANCE_FILE, BLOCKED, FAIL, SLOW_SUITE_FILE
+from pipeline.configuration import ACCEPTANCE_CMD_TIMEOUT_S, ACCEPTANCE_FILE, BLOCKED, ENV_DRIVER_RUN, FAIL, SLOW_SUITE_FILE
 from pipeline.slow_suite import REASON, is_timeout, record
 from tests.support.acceptance import make_repo, worktrees
 from tests.support.entry_stage import L7
@@ -99,7 +99,8 @@ class TimeoutRunTest(unittest.TestCase):
 
     def test_timeout_writes_one_slow_suite_row_with_the_limit(self):
         d = make_repo(PLAN_SLOW)
-        acceptance.run(d, "f", "f", runner_for({"slow": QRUN_TIMEOUT}, []))
+        with mock.patch.dict(os.environ, {ENV_DRIVER_RUN: "1"}):
+            acceptance.run(d, "f", "f", runner_for({"slow": QRUN_TIMEOUT}, []))
         rows = _rows(os.path.join(d, ".work", "f", ROW_PATH))
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["kind"], "slow-suite")

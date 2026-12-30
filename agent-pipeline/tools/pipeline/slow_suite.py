@@ -1,6 +1,6 @@
 """Slow-suite incident: an acceptance command that hit its time limit is BLOCKED `timed out, not verified`, never FAIL and never a green or red state of the stage.
 A command that passed after more than tool_settings.slow_pass_warn_s (default GATE_TIMEOUT_S) gets a row too (`note_pass`), so the retro warns about it.
-`record` keeps one row per such command in .work/<stage>/retro/slow-suite.jsonl, so the retro sees which limit was hit; the lead raises tool_settings.script_timeout_s if the limit is too low."""
+`record` keeps one row per such command in .work/<stage>/retro/slow-suite.jsonl, so the retro sees which limit was hit and which tool setting sets it; the lead raises that one if the limit is too low."""
 
 import os
 
@@ -28,9 +28,12 @@ def is_timeout(rc, out) -> bool:
     return QRUN_TIMEOUT_MARK in out or (CANNOT_RUN_MARK in out and TIMED_OUT_MARK in out)
 
 
-def record(stage_dir, project, step, seconds, limit) -> None:
-    """Append one row {kind, project, step, seconds, limit} to STAGE_DIR/retro/slow-suite.jsonl (folder created). SECONDS is the measured run time, LIMIT the limit it hit."""
+def record(stage_dir, project, step, seconds, limit, setting="") -> None:
+    """Append one row {kind, project, step, seconds, limit} to STAGE_DIR/retro/slow-suite.jsonl (folder created). SECONDS is the measured run time, LIMIT the limit it hit,
+    SETTING the tool_settings key that sets it ("" = not known: the row has no `setting`)."""
     row = {"kind": SLOW_SUITE_KIND, "project": project, "step": step, "seconds": round(seconds, 1), "limit": limit}
+    if setting:
+        row["setting"] = setting
     append_jsonl(_log(stage_dir), row)
 
 

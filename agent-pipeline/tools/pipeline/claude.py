@@ -2,6 +2,7 @@
 
 import calendar
 import collections
+import contextlib
 import json
 import os
 import re
@@ -68,14 +69,15 @@ from .configuration import (
     SCRATCH_ADD_AGENTS,
     SCRATCH_ADD_DIR,
     SESSION_TIMEOUT_RESULT,
-    SESSION_TIMEOUT_S,
     TUNING_EXEMPT_AGENTS,
     ConfigError,
+    limit_text,
     ops_flags,
     project,
     repo_dirs,
     scratch_allow,
     tool_setting,
+    workspace_of,
 )  # module-level names so tests can patch them
 from .configuration import (
     INIT_PID as INIT_PID,
@@ -95,11 +97,17 @@ def flags(agent=None) -> list[str]:
     return args
 
 
-def default_timeout() -> float:
-    try:
-        return float(os.environ.get(ENV_TIMEOUT, SESSION_TIMEOUT_S))
-    except ValueError:
-        return SESSION_TIMEOUT_S
+def default_limit(cwd=None) -> tuple[float, str]:
+    """-> (seconds a session in CWD (None = the cwd) may take, the text that names the limit): env WAVE_TIMEOUT, else the workspace's setting."""
+    with contextlib.suppress(ValueError):
+        seconds = float(os.environ.get(ENV_TIMEOUT, ""))
+        return seconds, f"hit env {ENV_TIMEOUT} = {seconds:g}"
+    seconds = float(tool_setting("SESSION_TIMEOUT_S", workspace_of(cwd or os.getcwd())))
+    return seconds, limit_text("SESSION_TIMEOUT_S", seconds)
+
+
+def default_timeout(cwd=None) -> float:
+    return default_limit(cwd)[0]
 
 
 def project_allow(d=None) -> list[str]:

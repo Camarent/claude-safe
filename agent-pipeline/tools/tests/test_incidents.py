@@ -93,7 +93,7 @@ class IncidentsTest(unittest.TestCase):
         self.assertEqual(stubs[0]["candidates"], [])
         self.assertIn("proj cmd: pytest 612.3s over limit 600s", stubs[0]["failure"])
         self.assertIn(
-            "  i1: slow-suite proj cmd: pytest 612.3s over limit 600s: raise tool_settings.script_timeout_s or skip with --note",
+            "  i1: slow-suite proj cmd: pytest 612.3s over limit 600s: split or speed up the command or skip with --note",  # an old row names no setting
             incidents.render(stubs, "s"),
         )
 

@@ -2,37 +2,43 @@
 `CS_<NAME>` (numbers, and the remote name) and a pipeline.json override under `tool_settings` win over it. A bad value falls back to the default
 and leaves a swallowed() line on stderr."""
 
+import functools
 import os
 import re
 import shutil
 import sys
 from typing import Any
 
+from .env import TOOL_ENV_PREFIX
 from .errors import ConfigError
 from .gate_runs import TEST_WORKER_MB
 from .layout import PLAN_FILE, TASKS_FILE
 from .limits import (
+    ACCEPTANCE_CMD_TIMEOUT_S,
     GATE_FREE_ROUNDS,
+    GATE_GROUP_MAX_WORKERS,
     GATE_TIMEOUT_S,
     HEARTBEAT_S,
     LIMIT_PROBE_PROMPT,
     LIMIT_PROBE_TIMEOUT_S,
     LIMIT_RECHECK_S,
+    LONG_CMD_TIMEOUT_S,
     MAX_ROUNDS,
     MAX_TRIES,
+    MUTATION_GATE_TIMEOUT_S,
     PREREVIEW_FREE_ROUNDS,
     RUN_MEMORY_SHARE,
     SCRIPT_TIMEOUT_S,
+    SESSION_TIMEOUT_S,
 )
 from .overload import OVERLOAD_WAITS_S
 from .pipeline_src import PIPELINE_SRC_DIR
-from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
+from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, CI_PATH_LEGACY_KEY, PR_GATE_TIMEOUT_S, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
 from .provider_literals import names, provider_fallback, provider_routes, providers
 from .setting_parsers import PAIR_FIELDS, PRICE_ROW_FIELDS, VIBE_PRICE_ROW_FIELDS, count_setting, non_negative, positive, text
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
-TOOL_ENV_PREFIX = "CS_"  # env override = this prefix + the setting name, e.g. CS_LSP_RUN_TIMEOUT_S
 LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")  # agent-file lines that teach lp navigation (vibe_prompt, host_agents)
 ASK_PATH_RE = re.compile(r"\S+\.md\b")  # a report file named in a BLOCKED ask (cli_wave_ask, feature_retro)
 
@@ -264,6 +270,12 @@ _SETTINGS = {
     "TEST_WORKER_MB": (TEST_WORKER_MB, "test_worker_mb", _retries, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", positive, True),
     "SLOW_PASS_WARN_S": (GATE_TIMEOUT_S, "slow_pass_warn_s", positive, True),  # a passed driver-run command slower than this is a retro warning
+    "ACCEPTANCE_TIMEOUT_S": (ACCEPTANCE_CMD_TIMEOUT_S, "acceptance_timeout_s", positive, True),
+    "LONG_CMD_TIMEOUT_S": (LONG_CMD_TIMEOUT_S, "long_cmd_timeout_s", positive, True),
+    "PR_GATE_TIMEOUT_S": (PR_GATE_TIMEOUT_S, "pr_gate_timeout_s", positive, True),
+    "MUTATION_GATE_TIMEOUT_S": (MUTATION_GATE_TIMEOUT_S, "mutation_gate_timeout_s", positive, True),
+    "SESSION_TIMEOUT_S": (SESSION_TIMEOUT_S, "session_timeout_s", positive, True),
+    "GATE_GROUP_MAX_WORKERS": (GATE_GROUP_MAX_WORKERS, "gate_group_max_workers", _max_parallel, True),
     "MAX_TRIES": (MAX_TRIES, "max_tries", _tries, True),
     "MAX_ROUNDS": (MAX_ROUNDS, "max_rounds", _tries, True),
     "PREREVIEW_FREE_ROUNDS": (PREREVIEW_FREE_ROUNDS, "prereview_free_rounds", _tries, True),
@@ -304,9 +316,27 @@ def ci_gate_env(repo) -> dict[str, str]:
     return {"PATH": ci_gate_path(repo), UV_BIN_ENV: uv or ""}  # empty when uv is missing: a stale host value must not reach dev.sh
 
 
-def tool_setting(name, workspace=None) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
+def setting_key(name) -> str:
+    """-> the pipeline.json `tool_settings` key of the named tool setting (a key of _SETTINGS)."""
+    return _SETTINGS[name][1]
+
+
+def limit_text(name, seconds) -> str:
+    """-> the words of a time-out text for the limit setting NAME that cut a run after SECONDS."""
+    return f"hit `{setting_key(name)}` = {seconds:g}"
+
+
+@functools.cache  # one line per name and process: every read of a setting comes here
+def _warn_unknown(key) -> None:
+    """stderr: one line when no tool setting reads the `tool_settings` KEY: a typo there has no effect. The renamed CI_PATH_LEGACY_KEY has its own warning."""
+    if key != CI_PATH_LEGACY_KEY and key not in {row[1] for row in _SETTINGS.values()}:
+        sys.stderr.write(f"pipeline.json: unknown name `{key}` in `{TOOL_SETTINGS_KEY}` is ignored: no tool setting has this key (configuration/literals.py)\n")
+
+
+def tool_setting(name, workspace=None, cfg=None) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
     """-> the value of the named tool setting (a key of _SETTINGS): env `CS_<NAME>` first (when allowed), then pipeline.json `tool_settings.<key>` of the
-    project at WORKSPACE (None = the cwd: tools run from the workspace root), then the default. A value that does not parse falls back and is reported."""
+    project at WORKSPACE (None = the cwd: tools run from the workspace root), or of the project config CFG when given,
+    then the default. A value that does not parse falls back and is reported."""
     default, key, parse, env_ok = _SETTINGS[name]
     if env_ok:
         raw = os.environ.get(TOOL_ENV_PREFIX + name, "").strip()
@@ -320,13 +350,15 @@ def tool_setting(name, workspace=None) -> Any:  # the type follows the setting: 
             except ValueError as e:
                 _swallow(f"tool_setting {name} (env)", e)
     try:
-        block = project(workspace or os.getcwd()).get(TOOL_SETTINGS_KEY) or {}
+        block = (project(workspace or os.getcwd()) if cfg is None else cfg).get(TOOL_SETTINGS_KEY) or {}
     except ConfigError as e:
         _swallow(f"tool_setting {name} (pipeline.json)", e)
         return default
     if not isinstance(block, dict):
         _swallow(f"tool_setting {name} (pipeline.json)", ValueError(f"`{TOOL_SETTINGS_KEY}` must be an object"))
         return default
+    for written in block:
+        _warn_unknown(written)
     if key in block:
         try:
             return parse(block[key])

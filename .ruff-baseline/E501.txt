@@ -1121,7 +1121,7 @@ E501	agent-pipeline/tools/retro/feature_retro.py	gate_lines	1
 E501	agent-pipeline/tools/retro/feature_retro.py	lsp_health_line	1
 E501	agent-pipeline/tools/retro/gate_stats.py	<module>	1
 E501	agent-pipeline/tools/retro/gate_stats.py	stats	1
-E501	agent-pipeline/tools/retro/incidents.py	render	2
+E501	agent-pipeline/tools/retro/incidents.py	render	1
 E501	agent-pipeline/tools/retro/lead_cost.py	<module>	1
 E501	agent-pipeline/tools/retro/lead_cost.py	_total_lines	1
 E501	agent-pipeline/tools/retro/lead_cost.py	_zero_reason	1
