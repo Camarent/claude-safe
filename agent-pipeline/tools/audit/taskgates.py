@@ -41,7 +41,6 @@ from pipeline.configuration import (
     GATE_KIND_TASK,
     GATE_REUSE_KEY,
     GATE_SKIP_PATHS,
-    GATE_SLOT_WAIT_MAX_S,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
     TASKGATES_SHA_NAME,
@@ -143,7 +142,7 @@ def _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id):
         if problem:
             why = final_check.uncleared_reasons(res, [], base_cmds, problem)
         else:
-            res, cleared = final_check.clear_base_red(res, root, env, groups=final_check.gate_groups(cfg, root), base_cmds=base_cmds, **kw)
+            res, cleared = final_check.clear_base_red(res, root, env, groups=final_check.gate_groups(cfg, root), base_cmds=base_cmds, job_root=cwd, **kw)
             why = final_check.uncleared_reasons(res, cleared, base_cmds)
     flaky = {}
     if cfg.get(GATE_FLAKE_RERUN_KEY, True):
@@ -178,18 +177,18 @@ def _read_red(stamp):
         return None
 
 
-def _run_base_tiers(cfg, root, skipped, env, runner):
-    """-> (red, unchecked): the commands among SKIPPED that are red on the stage base ROOT, and those that timed out or could not run there (final_check.WARN_BAD_RC: not checked). They run inside one machine-wide heavy slot (`gate_heavy_slots`), so the base run takes the same slot as a heavy gate run. They are full tiers, so they run with the full gate's time limit, not the task gate's."""
+def _run_base_tiers(cfg, root, skipped, env, runner, wait):
+    """-> (red, unchecked): the commands among SKIPPED that are red on the stage base ROOT, and those that timed out or could not run there (final_check.WARN_BAD_RC: not checked). They run inside one machine-wide heavy slot (`gate_heavy_slots`), so the base run takes the same slot as a heavy gate run, and wait for it on the WaitBudget WAIT of the step. They are full tiers, so they run with the full gate's time limit, not the task gate's."""
     env = {**env, ENV_GATE_KIND: GATE_KIND_FULL}
     kw = {"runner": runner} if runner else {}
-    with gate_slots.held(0, heavy_n=cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT)):
+    with gate_slots.held(0, heavy_n=cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT), budget=wait):
         res = final_check.run_all(skipped, root, env, groups=final_check.gate_groups(cfg, root, merge=True, final=True), **kw)
     red = [c for c, rc, _s, _t in res if rc != 0 and rc not in final_check.WARN_BAD_RC]
     unchecked = [c for c, rc, _s, _t in res if rc in final_check.WARN_BAD_RC]
     return red, unchecked
 
 
-def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None):
+def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None, wait=None):
     """-> one line per skipped-tier command that is red on the stage base ROOT, and one per one that timed out or could not run there (not checked, not green). The comparison runs once per stage (stamp BASE_TIERS_STAMP in .work/<stage>), under one stage lock: a parallel call waits for it, then reads the stamp the first call wrote. The stamp is written only when every command finished, so a call with an unchecked command compares again at the next gate run. Every later gate run logs the recorded lines, so a base-red tier shows at the first gate, not after every task."""
     skipped = _skipped_tiers(cfg, root, cmds)
     if not skipped:
@@ -201,7 +200,7 @@ def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None):
         with gate_slots.held(1, base=os.path.join(d, WORK_DIR, stage, BASE_TIERS_LOCK_DIR)):
             red = _read_red(stamp)  # another call may have written the stamp while this one waited for the lock
             if red is None:
-                red, unchecked = _run_base_tiers(cfg, root, skipped, env, runner)
+                red, unchecked = _run_base_tiers(cfg, root, skipped, env, runner, wait)
                 if not unchecked:
                     with contextlib.suppress(OSError):  # a stamp that cannot be written just makes the next gate run compare again
                         write_text(stamp, json.dumps(red) + "\n")
@@ -316,11 +315,11 @@ def _run_or_reuse(cfg, d, cwd, cmds, gates):
     return res, cleared, why, flaky, collisions, set(reused)
 
 
-def _tier_text(cfg, d, stage, root, cmds, env, runner, git):
-    """-> the skipped-tier lines as a text tail ('' when none); no tier is checked when the stage base itself has a problem."""
-    if _base_problem(cfg, root, stage, git or gitx.try_out):
+def _tier_text(base_problem, tier_lines):
+    """-> the skipped-tier lines as a text tail ('' when none); TIER_LINES() is not asked when the stage base itself has a problem (BASE_PROBLEM)."""
+    if base_problem:
         return ""
-    tiers = base_tier_lines(cfg, d, stage, root, cmds, env, runner)
+    tiers = tier_lines()
     return "\n" + "\n".join(tiers) if tiers else ""
 
 
@@ -347,13 +346,13 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     env = {**os.environ, **test_env(cfg, d)}
     root, watch = repo_dir(d, cfg), cfg.get("gate_watch") or []
     before = gatewatch.snapshot(root, watch)
-    n, heavy_n = testrun.slots_of(_brief_text(d, stage, task), cfg)
+    slots = testrun.slots_of(_brief_text(d, stage, task), cfg)
     # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
-    with gate_slots.held(n if heavy_n is not None else 0, heavy_n=heavy_n, max_wait=GATE_SLOT_WAIT_MAX_S):
+    with gate_slots.held(slots.normal if slots.heavy is not None else 0, heavy_n=slots.heavy, budget=slots.wait):
         res, cleared, why, flaky, collisions, reused = _run_or_reuse(
             cfg, d, cwd, cmds, lambda fresh: _run_gates(cfg, fresh, cwd, root, env, runner, stage, run_id or str(os.getpid()))
         )
-    tier_text = _tier_text(cfg, d, stage, root, cmds, env, runner, git)
+    tier_text = _tier_text(_base_problem(cfg, root, stage, git or gitx.try_out), lambda: base_tier_lines(cfg, d, stage, root, cmds, env, runner, slots.wait))
     names = final_check.gate_names(cfg)
     metrics, base_red, warn_s = os.path.join(d, WORK_DIR, stage, METRICS_LOG), [*cleared, *flaky], cfg[GATE_TIME_WARN_KEY]
     slow = _log_gates(metrics, res, reused, names, task, base_red, warn_s)

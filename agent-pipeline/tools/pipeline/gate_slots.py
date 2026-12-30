@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Generator
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from pipeline.configuration import (
@@ -15,6 +16,7 @@ from pipeline.configuration import (
     GATE_SLOT_HOLDER_UNKNOWN,
     GATE_SLOT_POLL_S,
     GATE_SLOT_TIME_FORMAT,
+    GATE_SLOT_WAIT_MAX_S,
     GATE_TEST_WORKERS_MIN,
     OVERLOAD_LOAD_PER_CPU,
 )
@@ -26,6 +28,26 @@ class WaitIO(NamedTuple):
     sleep: Callable[[float], None]
     clock: Callable[[], float]
     log: Callable[[str], None]
+
+
+class WaitBudget:
+    """The seconds one step may still wait for slots. Every wait of the step takes from it, so many short gate runs cannot use up the step's time limit."""
+
+    def __init__(self, seconds: float) -> None:
+        self.left = seconds
+
+    def take(self, seconds: float) -> None:
+        self.left = max(0.0, self.left - seconds)
+
+
+@dataclass(frozen=True)
+class Slots:
+    """What the gate runs of one step take: a normal slot out of `normal` (0 = no cap), first a heavy one out of `heavy` (None = not heavy), and the
+    `wait` budget they share."""
+
+    normal: int
+    heavy: int | None = None
+    wait: WaitBudget = field(default_factory=lambda: WaitBudget(GATE_SLOT_WAIT_MAX_S))
 
 
 def fit_cpus(slots: int, cpus: int | None) -> int:
@@ -87,8 +109,8 @@ def _take(paths: list[str]) -> int | None:
     return None
 
 
-def _acquire(folder: str, prefix: str, kind: str, count: int, waits: WaitIO, max_wait: float | None = None) -> int | None:
-    """-> None when no slot freed within MAX_WAIT seconds (None = no limit), logged; else the fd of one free `{prefix}-{i}` slot file in `folder`, out of
+def _acquire(folder: str, prefix: str, kind: str, count: int, waits: WaitIO, budget: WaitBudget | None = None) -> int | None:
+    """-> None when no slot freed before BUDGET was used up (None = no limit), logged; else the fd of one free `{prefix}-{i}` slot file in `folder`, out of
     `count`; waits (`waits.sleep`) until one frees.
     `kind` names the slot in the log lines. A waiter logs one line when it starts to wait (the holder text of each slot)
     and one line when it gets a slot (the seconds waited, by `waits.clock`); a free slot logs nothing."""
@@ -101,12 +123,17 @@ def _acquire(folder: str, prefix: str, kind: str, count: int, waits: WaitIO, max
     holders = "; ".join(f"{os.path.basename(path)} held by {_holder_text(path)}" for path in paths)
     waits.log(f"gate waits for a {kind}: {holders}")
     while fd is None:  # all held: retry every slot, so any slot that frees wakes the waiter
-        if max_wait is not None and waits.clock() - started >= max_wait:
-            waits.log(f"gate runs without a {kind}: none was free after {max_wait:g}s")
+        waited = waits.clock() - started
+        if budget is not None and waited >= budget.left:
+            budget.take(waited)
+            waits.log(f"gate runs without a {kind}: none was free after {waited:.0f}s, and the step's wait budget is used up")
             return None
         waits.sleep(GATE_SLOT_POLL_S)
         fd = _take(paths)
-    waits.log(f"gate got a {kind} after {waits.clock() - started:.1f}s")
+    waited = waits.clock() - started
+    if budget is not None:
+        budget.take(waited)
+    waits.log(f"gate got a {kind} after {waited:.1f}s")
     return fd
 
 
@@ -118,22 +145,22 @@ def held(
     heavy_n: int | None = None,
     log: Callable[[str], None] = _stderr_line,
     clock: Callable[[], float] = time.monotonic,
-    max_wait: float | None = None,
+    budget: WaitBudget | None = None,
 ) -> Generator[None]:
     """Hold one of the `n` slots under `base` (default slot_dir()) for the with-block. Waits (calls `sleep` every GATE_SLOT_POLL_S) until any slot is free. `n` <= 0 = no cap: no normal slot is held.
     `heavy_n` (None or <= 0 = not heavy): first take one of the `heavy_n` heavy slots, then the normal slot. Every heavy runner takes heavy before normal, so no two runners wait on each other in a cycle. Both are released when the with-block ends, the heavy slot last.
     `log` gets the wait lines (default: stderr); `clock` (seconds, monotonic) times the wait.
-    `max_wait`: most seconds to wait for a normal slot, then the block runs without one, so the wait never uses up the time limit of the step around it. None
-    (a lock) and the heavy slot (it guards the memory) wait without a limit."""
+    `budget`: the seconds the step may still wait, for the heavy and the normal slot together; at its end the block runs without the slot, so the waits never
+    use up the time limit of the step around them (the memory limit of each run, run_memory, still holds). None (a lock) waits without a limit."""
     heavy_fd = None
     waits = WaitIO(sleep, clock, log)
     try:
         if heavy_n is not None and heavy_n > 0:
-            heavy_fd = _acquire(base or slot_dir(), "heavy", "heavy slot", heavy_n, waits)
+            heavy_fd = _acquire(base or slot_dir(), "heavy", "heavy slot", heavy_n, waits, budget)
         normal_fd = None
         try:
             if n > 0:
-                normal_fd = _acquire(base or slot_dir(), "slot", "slot", n, waits, max_wait)
+                normal_fd = _acquire(base or slot_dir(), "slot", "slot", n, waits, budget)
             yield
         finally:
             if normal_fd is not None:

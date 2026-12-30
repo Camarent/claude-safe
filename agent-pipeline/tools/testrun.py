@@ -60,7 +60,6 @@ from pipeline.configuration import (
     GATE_HEAVY_KEY,
     GATE_HEAVY_SLOTS_DEFAULT,
     GATE_HEAVY_SLOTS_KEY,
-    GATE_SLOT_WAIT_MAX_S,
     GATE_SLOTS_DEFAULT,
     GATE_SLOTS_KEY,
     GATE_TEST_WORKERS_MIN,
@@ -209,7 +208,7 @@ def _guard_red(cwd, d, stage, runner, slots):
 
 
 def _changed_tests(cwd, d, stage, parts, runner, slots):
-    """-> (red verdict or None, notes). Runs the changed or new test files of the job diff that no Test line PARTS selects: each file with the Test line runner whose named test file has the same runner class (_test_class), the rest with the project's affected_test_cmd. A file no runner covers is a note only ('left to the phase gate'), never a new failure."""
+    """-> (red verdict or None, notes). Runs the changed or new test files of the job diff that no Test line PARTS selects: each file with the Test line runner whose named test file has the same runner class (test_class), the rest with the project's affected_test_cmd. A file no runner covers is a note only ('left to the phase gate'), never a new failure."""
     runnable, skipped = changed_test_files(cwd, job_base(cwd, d, stage))
     selected = {os.path.basename(s.split(MARKER_NODE_SEP)[0]) for part in parts for s in argv_selectors(split(part))}
     todo = [n for n in runnable if os.path.basename(n) not in selected]
@@ -281,22 +280,20 @@ def _affected_cmd(text, d, cwd="."):
     return template.replace("{files}", " ".join(shlex.quote(f) for f in run)), "; ".join(notes)
 
 
-def slots_of(text, cfg) -> tuple[int, int | None]:
-    """-> (normal slots, heavy slots or None). A task is heavy when its brief has a `Heavy: yes` line or the `gate_heavy` key is true; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
+def slots_of(text, cfg) -> gate_slots.Slots:
+    """-> the slots the gate runs of one step take, with one new wait budget for all of them: call it once per step. A task is heavy when its brief has a `Heavy: yes` line or the `gate_heavy` key is true; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
     heavy = bool(HEAVY_YES_RE.search(text)) or bool(cfg.get(GATE_HEAVY_KEY))
     slots = cfg.get(GATE_SLOTS_KEY)  # None: not set by the project, so the default is cut to the CPUs; a project count is kept
-    return gate_slots.fit_cpus(GATE_SLOTS_DEFAULT, os.cpu_count()) if slots is None else slots, (
-        cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None
-    )
+    normal = gate_slots.fit_cpus(GATE_SLOTS_DEFAULT, os.cpu_count()) if slots is None else slots
+    return gate_slots.Slots(normal, cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None)
 
 
 def _run_line(cwd, c, runner, slots, notes=None):
-    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. A green one that took nearly GATE_TIMEOUT_S adds a warning to the list NOTES. The command runs inside one of the `slots` gate slots (`slots` = (normal, heavy) from _slots_of, gate_slots.held), so parallel drivers share the cap."""
-    n, heavy_n = slots
+    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. A green one that took nearly GATE_TIMEOUT_S adds a warning to the list NOTES. The command runs inside one of the `slots` gate slots (from slots_of), waiting on their shared budget, so parallel drivers share the cap."""
     workers = gate_workers.raised(os.environ, GATE_TEST_WORKERS_MIN)  # the slot caps the parallel runs, so a tiny step share is lifted
     extra = {"env": {**os.environ, **workers}} if workers else {}
     try:
-        with gate_slots.held(n, heavy_n=heavy_n, max_wait=GATE_SLOT_WAIT_MAX_S):
+        with gate_slots.held(slots.normal, heavy_n=slots.heavy, budget=slots.wait):
             started = CLOCK()  # in the slot: the wait for one is not the line's own time
             p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=command_timeout(TIMEOUT_S), **extra)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:

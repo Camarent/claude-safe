@@ -181,7 +181,12 @@ GATE_WATCH_FILE_BYTES = 200_000  # audit/gatewatch.py: bytes read of each such f
 GATE_WATCH_SHOW = 10  # audit/gatewatch.py: changed paths one gate report lists
 GATE_ENV_NAMES = ("TZ", "TMPDIR", "HOME", "PATH")  # a red task gate report lists these environment variables ...
 GATE_ENV_PREFIXES = ("GIT_", "WT_")  # ... and every variable that starts with one of these (plus the names in the project's `test_env`)
-RUN_MEMORY_SHARE = 0.4  # the share of the host memory one qrun command (its whole process tree) may hold before it is stopped; tool setting run_memory_share
+# the share of the host memory one qrun or pre-review test command (its whole process tree) may hold before it is stopped; tool setting run_memory_share
+RUN_MEMORY_SHARE = 0.4
+RUN_MEMORY_FREE_SHARE = 0.05  # with less than this share of the host memory free, one command may hold only run_memory_share divided by GATE_SLOTS_DEFAULT:
+# several commands, each under its own limit, can together fill the host
+MEMORY_STOP_EXIT = 137  # exit of a command stopped at the memory limit, and of one the kernel killed (128 + SIGKILL, as a shell reports it)
+KILLED_EXITS = (MEMORY_STOP_EXIT, -9)  # -9: the same as Popen reports it. A killed command proves nothing: neither red nor green
 RUN_MEMORY_POLL_S = 0.5  # seconds between two reads of that memory
 SCRIPT_TIMEOUT_S = 1800.0  # one no-model script step (audit_run, final_check, ux_run ...): killed after this
 HEARTBEAT_S = 60.0  # seconds between the heartbeat lines a running no-model script step prints to stderr (driver.run_script); the start and

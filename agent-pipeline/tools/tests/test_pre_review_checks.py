@@ -276,7 +276,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
 
     def test_a_run_past_the_time_budget_is_a_named_check_error_not_red_tests(self):
         expired = review_checks.subprocess.TimeoutExpired("t", 1)
-        with mock.patch.object(review_checks.subprocess, "run", side_effect=expired), self.assertRaisesRegex(review_checks.CheckRunError, "ran past"):
+        with mock.patch.object(review_checks.run_memory, "run", side_effect=expired), self.assertRaisesRegex(review_checks.CheckRunError, "ran past"):
             review_checks.red_tests("/wt", ["tests/test_a.py"], TEST_CMD)
 
 
@@ -344,6 +344,18 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         paths = [a for a in shlex.split(cmd) if a.endswith(".py")]
         red = [p for p in paths if not os.path.exists(p) or "BROKEN" in Path(p).read_text(encoding="utf-8")]
         return (1 if red else 0), "\n".join(f"FAILED {p}" for p in red)
+
+    def test_a_changed_test_outside_the_tests_dir_or_in_another_language_counts_for_a_runner_that_can_run_it(self):
+        for rel in ("pkg/test_b.py", "web/b.test.ts", "node_modules/x/c.test.ts", "tests/sub/test_c.py"):
+            self.write(rel, "ok\n")
+        paths = ["pkg/test_b.py", "web/b.test.ts", "node_modules/x/c.test.ts", "tests/sub/test_c.py"]
+        for cmd, want in (
+            ("pytest -q {files}", ["pkg/test_b.py", "tests/sub/test_c.py"]),
+            ("npx vitest run {files}", ["web/b.test.ts"]),
+            ("scripts/dev.sh test {files}", []),  # ptest reads the flat tests dir only
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review_checks._own_tests(self.root, paths, SOURCE_ROOT, cmd), want)
 
     def test_many_green_files_run_in_one_runner_call(self):
         self.write("tests/test_b.py", "ok\n")

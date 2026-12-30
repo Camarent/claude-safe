@@ -24,7 +24,7 @@ import os
 import re
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
@@ -45,11 +45,11 @@ from pipeline.configuration import (
     GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
     GATE_REUSE_KEY,
-    GATE_SLOT_WAIT_MAX_S,
     MERGE_CONFLICT_MARK,
     MERGE_KEY_STEP_PREFIX,
     MERGE_RED_MARK,
     MERGE_REPEAT_SUFFIX,
+    MERGE_SLOT_WAIT_MAX_S,
     MERGE_STEP_PREFIX,
     METRICS_LOG,
     ORCH_LOG,
@@ -112,10 +112,10 @@ def _gate_results(run, cmds, gates, lines):
     """Run the merge gate commands CMDS (`gates`, `gates_merge`, `each`) in `run.repo`. -> the results, with a command accepted by `gate_warn_ok` turned green; LINES gets the notes."""
     kw = {"runner": run.runner} if run.runner else {}
     env = {**os.environ, **test_env(run.cfg, run.a_dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # qrun records the run as a merge gate run (gate_timing: merge limit)
-    n, heavy_n = testrun.slots_of("", run.cfg)  # the merge has no brief: heavy only when the project sets `gate_heavy`
+    slots = testrun.slots_of("", run.cfg)  # the merge has no brief: heavy only when the project sets `gate_heavy`
     started = CLOCK()
     with gate_slots.held(
-        n, heavy_n=heavy_n, max_wait=GATE_SLOT_WAIT_MAX_S
+        slots.normal, heavy_n=slots.heavy, budget=gate_slots.WaitBudget(MERGE_SLOT_WAIT_MAX_S)
     ):  # the merge gate takes a slot like a task test run; released on red or on an exception
         lines.append(f"gate slot wait: {CLOCK() - started:.1f}s")
         results = final_check.run_all(
@@ -197,7 +197,8 @@ def _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines):
     cmds = list(dict.fromkeys(c for text in texts for c in testrun.test_lines(text)))
     if not cmds:
         return None
-    red, skipped = testrun.run_merged_lines(repo, cmds, runner, testrun.slots_of("\n".join(texts), cfg), cfg.get(TEST_ENV_KEY) or {})
+    slots = replace(testrun.slots_of("\n".join(texts), cfg), wait=gate_slots.WaitBudget(MERGE_SLOT_WAIT_MAX_S))
+    red, skipped = testrun.run_merged_lines(repo, cmds, runner, slots, cfg.get(TEST_ENV_KEY) or {})
     lines += skipped
     if red:
         verdict, detail = red

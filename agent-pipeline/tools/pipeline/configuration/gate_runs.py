@@ -14,6 +14,10 @@ TEST_EXT_CLASS = {
     "mjs": "javascript",
     "cjs": "javascript",
 }  # extension -> runner class of a test file (testrun._changed_tests): a test file goes to the Test line runner only when its class matches the class of the file that runner's Test line names; an extension not listed is its own class
+TEST_CLASS_DEFAULT = "python"  # the class of a related-test command that holds none of the words below (pytest, ptest, a project script)
+TEST_RUNNER_CLASS = dict.fromkeys(
+    ("node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "jest", "vitest", "mocha", "playwright", "tsx"), "javascript"
+)  # word of a test command -> the class (TEST_EXT_CLASS) of the test files it can run
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
 GATE_TIME_GROWTH_DEFAULT = {
     "baseline_s": {},
@@ -43,8 +47,9 @@ GATE_ARTIFACT_GLOBS_KEY = "gate_artifact_globs"  # the PROJECT_DEFAULTS key belo
 GATE_ARTIFACT_KEEP_DEFAULT = 5  # the `gate_artifact_keep` default: run folders kept per task, the newest ones (gate_artifacts.py)
 GATE_ARTIFACT_KEEP_KEY = "gate_artifact_keep"  # the PROJECT_DEFAULTS key below
 GATE_SLOT_WAIT_MAX_S = (
-    600.0  # most seconds a gate waits for a normal slot before it runs without one: a third of SCRIPT_TIMEOUT_S, the limit of the step around it
+    600.0  # most seconds all gate runs of one step together wait for a slot before they run without one: a third of SCRIPT_TIMEOUT_S, the step's limit
 )
+MERGE_SLOT_WAIT_MAX_S = GATE_SLOT_WAIT_MAX_S / 2  # the same for each of the two parts of a merge step: its gate and the Test lines of the merged tasks
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
 GATE_SLOT_HOLDER_UNKNOWN = "unknown"  # the holder text a waiter logs for a slot whose holder text is empty or unreadable (gate_slots.py)

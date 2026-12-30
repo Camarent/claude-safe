@@ -19,7 +19,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from audit import final_check
-from pipeline import branches, claude_proc, cli_feature, driver, overload_wait, slow_suite
+from pipeline import branches, claude_proc, cli_feature, driver, gate_slots, overload_wait, slow_suite
 from pipeline.configuration import ACCEPTANCE_STEP, BLOCKED, DONE, FAIL, OVERLOAD_WAITS_S, RETRO_DIR, SLOW_SUITE_FILE, TEST_TIMEOUT_EXIT
 from pipeline.run import Run
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -168,7 +168,7 @@ class RealOutputTest(unittest.TestCase):
         def runner(argv, **_kw):
             raise subprocess.TimeoutExpired(argv, testrun.TIMEOUT_S)
 
-        verdict, note = testrun._run_line(".", "pytest", runner, (0, None))
+        verdict, note = testrun._run_line(".", "pytest", runner, gate_slots.Slots(0))
         self.assertTrue(overload_wait.only_timeouts(f"VERDICT: {verdict}\n{note}"), note)
 
 

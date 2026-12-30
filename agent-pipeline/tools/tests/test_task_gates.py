@@ -200,7 +200,7 @@ class TaskGatesScriptTest(unittest.TestCase):
         return self.run_it(rc=1)
 
     def test_a_lint_finding_the_base_has_too_is_cleared_when_it_only_moved(self):
-        v, text = self.lint_gate("/job/x/src/a.py:9:1: F401 unused import\nFound 1 error in 0.4s.\n")
+        v, text = self.lint_gate("/job/src/a.py:9:1: F401 unused import\nFound 1 error in 0.4s.\n")
         self.assertEqual(v, "DONE", text)
 
     def test_a_new_lint_finding_on_a_red_base_stays_the_tasks_failure(self):
