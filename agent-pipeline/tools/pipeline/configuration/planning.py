@@ -91,6 +91,14 @@ SETUP_FAILURE = SetupFailurePatterns(
     module=re.compile(r"No module named '([\w.]+)'"),  # import and collection errors
     file=re.compile(r"No such file or directory: '([^']+)'"),  # a config or data file the line reads
 )
+# output of a test that lacks the project's test_env: group 1 is what is missing (plan_testrun.missing_env_problem). An unset variable, named by the
+# lookup that failed or by the test's own message, or a database server that the default address does not reach
+MISSING_ENV_RES = (
+    re.compile(r"environ\b[^\n]*(?:\n[^\n]*){0,12}?\nKeyError: '([A-Z][A-Z0-9_]*)'"),
+    re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b[`'\"]? (?:(?:environment|env) variable )?(?:is )?(?:not set|unset)\b"),
+    re.compile(r"(?i:environment|env) variable [`'\"]?([A-Z][A-Z0-9_]+)[`'\"]? (?:is )?(?:not set|unset|missing|required)\b"),
+    re.compile(r"(connection to server (?:at|on socket) [^\n]{1,160}? failed)"),
+)
 TASK_DIR_WEIGHT = 5  # a Predicted directory or glob entry counts as this many files for the size cap
 DONE_WHEN_EXTS = frozenset(  # a bare name (no `/`) in `done_when` is taken as a file only with one of these extensions
     (

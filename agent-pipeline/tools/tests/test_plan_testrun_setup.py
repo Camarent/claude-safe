@@ -220,5 +220,45 @@ class Stage(Repo):
         self.assertIn(TASK_2, probs[0])
 
 
+class MissingTestEnv(Repo):
+    """A Test line that needs a setting the project does not give fails on its environment, not on the missing work: testrun says so before the stage starts."""
+
+    def run_real(self, body, done="x"):
+        """The Test line runs BODY as a real unittest file of the repo at HEAD. -> the problems."""
+        with open(os.path.join(self.root, "test_db.py"), "w") as f:
+            f.write(f"import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        {body}\n")
+        for a in (["add", "test_db.py"], ["commit", "-qm", "db test"]):
+            subprocess.run(["git", "-C", self.root, *a], check=True, capture_output=True)
+        with open(os.path.join(self.d, TASK_1 + ".md"), "w") as f:
+            f.write(f"Type: code\nPredicted paths: f.txt\nTest: python3 -m unittest test_db.py\nDone: {done}\n")
+        return plan_testrun.testrun_stage(self.d, self.root)[1]
+
+    def test_an_unset_variable_is_named_with_the_setting_that_gives_it(self):
+        for body in (
+            'self.assertTrue(os.environ["SYNTH_DB_URL"])',
+            'self.fail("SYNTH_DB_URL is not set")',
+            'self.fail("environment variable SYNTH_DB_URL is required")',
+        ):
+            with self.subTest(body=body):
+                probs = self.run_real(body + f"  # {len(body)}")
+                self.assertEqual(len(probs), 1, probs)
+                self.assertIn("SYNTH_DB_URL", probs[0])
+                self.assertIn("test_env", probs[0])
+
+    def test_a_database_the_default_address_does_not_reach_is_named(self):
+        probs = self.run_real("raise OSError('connection to server at \"127.0.0.1\", port 1 failed: Connection refused')")
+        self.assertEqual(len(probs), 1, probs)
+        self.assertIn("test_env", probs[0])
+
+    def test_with_the_setting_the_line_is_accepted(self):
+        with open(os.path.join(self.root, "pipeline.json"), "w") as f:
+            json.dump({"test_env": {"SYNTH_DB_URL": "x"}}, f)
+        self.assertEqual(self.run_real('self.assertEqual(os.environ["SYNTH_DB_URL"], "y")'), [])
+
+    def test_a_variable_the_task_introduces_and_a_plain_key_error_are_accepted(self):
+        self.assertEqual(self.run_real('self.assertTrue(os.environ["SYNTH_DB_URL"])', done="SYNTH_DB_URL is read"), [])
+        self.assertEqual(self.run_real('{}["SYNTH_KEY"]'), [])
+
+
 if __name__ == "__main__":
     unittest.main()
