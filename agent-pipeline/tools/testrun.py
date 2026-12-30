@@ -213,7 +213,7 @@ def _changed_tests(cwd, d, stage, parts, runner, slots):
     if not todo:
         return None, notes
     runners: dict[str, tuple[list[str], bool, list[str]]] = {}  # class -> (prefix, by_path, tail) of the first Test line runner of that class
-    for prefix, by_path, cls, tail in runner_prefixes(parts):
+    for prefix, by_path, cls, tail in runner_prefixes(parts, cwd):
         runners.setdefault(cls, (prefix, by_path, tail))
     groups, rest = split_by_runner(todo, runners)
     reds, run_notes = _run_by_class(cwd, groups, runners, runner, slots)

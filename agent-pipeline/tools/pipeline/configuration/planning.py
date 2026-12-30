@@ -27,6 +27,12 @@ OPEN_ASK_NOTICE = "cs-plan: the driver has an open ask on {asks}; the new task w
 # cs-plan run stopped on a plan problem before the review
 PLAN_REVIEW_SKIPPED_NOTICE = f"plan review did not run: fix the plan problems above, then run cs-plan run again with {REUSE_OPT}"
 AFFECTED_SKIP_DIRS = frozenset({".git", ".wt", ".venv", ".uv", "node_modules"})  # trees the Affected run does not search for a bare test file name
+# pytest options that pick tests by name: with their value, dropped from a changed-test run (changed_select._kept_tail),
+# or it selects none of the changed files
+AFFECTED_DROP_OPTS = (
+    "-k",
+    "--deselect",
+)
 REPO_PATH_SEP = "/"  # the separator of a repo path: a test-file argument with it is a path, not a bare name (testrun._runner_prefix, _changed_test_files)
 # the basename of a test file: test_*.<ext>, *_test.<ext>, *.test.<ext>, *.spec.<ext> (conftest.py and helpers fail); affected.py repeats it, it runs without
 # the pipeline package
