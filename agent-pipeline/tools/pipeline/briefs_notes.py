@@ -31,6 +31,7 @@ from .configuration import (
     project,
     tool_cmd,
 )
+from .configuration.verdicts import DEV, FAIL, PASS, ROLES
 from .guidelines import served
 from .plan_check_task import lead_verified_lines
 from .plan_files import paths_in, task_affected_tests
@@ -177,6 +178,12 @@ def lead_note_line(note, report_file) -> str:
     return f"Lead note (read first): the findings of the last try are in {report_file}; read that file, they are not pasted here. {note[:LEAD_NOTE_CHARS]}"
 
 
+# The dev verdict words come from ROLES; PASS and FAIL in the quoted review are the reviewer's.
+REWORK_VERDICT_NOTE = (
+    " Your verdict words are {dev} (the dev role in ROLES). {pass_word} and {fail_word} in the quoted review belong to the reviewer, not to you."
+)
+
+
 def rework_note(rework_file, main_dirt=False) -> str:
     """Dev brief lines for a rework: the findings of the rework file verbatim, with the rule to fix all of them in one pass. "" without a rework file.
     MAIN_DIRT (main_dirt True) adds the worktree-relative path rule."""
@@ -185,7 +192,9 @@ def rework_note(rework_file, main_dirt=False) -> str:
     dirt_line = MAIN_DIRT_REWORK_NOTE if main_dirt else ""
     if not os.path.isfile(rework_file):  # the file is gone: the path alone still names the findings
         return f" Rework: fix the findings in {rework_file} first. Fix ALL of them in one pass.{dirt_line}"
-    return f" Rework: fix the findings in {rework_file} first. Fix ALL of them in one pass; they are verbatim below:\n{read_text(rework_file)}\n{dirt_line}"
+    verdict_line = REWORK_VERDICT_NOTE.format(dev=" | ".join(ROLES[DEV][0]), pass_word=PASS, fail_word=FAIL)
+    head = f" Rework: fix the findings in {rework_file} first. Fix ALL of them in one pass.{verdict_line} They are verbatim below:"
+    return f"{head}\n{read_text(rework_file)}\n{dirt_line}"
 
 
 def main_dirt_report(rework_file) -> bool:

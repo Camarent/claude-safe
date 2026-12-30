@@ -106,7 +106,11 @@ class ReworkNoteMainDirtTest(unittest.TestCase):
         plain = briefs.rework_note(path)
         self.assertEqual(plain, briefs.rework_note(path, False))
         self.assertNotIn(MAIN_DIRT_REWORK_NOTE, plain)
-        self.assertEqual(plain, f" Rework: fix the findings in {path} first. Fix ALL of them in one pass; they are verbatim below:\nFAIL: a test broke\n\n")
+        self.assertEqual(
+            plain,
+            f" Rework: fix the findings in {path} first. Fix ALL of them in one pass. Your verdict words are DONE | ESCALATE | BLOCKED (the dev role in ROLES)."
+            " PASS and FAIL in the quoted review belong to the reviewer, not to you. They are verbatim below:\nFAIL: a test broke\n\n",
+        )
 
     def test_missing_file_no_flag_unchanged(self):
         self.assertEqual(briefs_notes.main_dirt_report(""), False)
