@@ -140,6 +140,11 @@ class AgentRules(unittest.TestCase):
         self.assertIn("the task names the verdicts that may loosen", text)
         self.assertIn("Every other verdict may only tighten.", text)
 
+    def test_architect_mutation_and_unchanged_behaviour_rules(self):
+        text = read(os.path.join(AGENTS, "architect.md"))
+        self.assertIn("its named test never mocks the function the mutation reverts", text)
+        self.assertIn('no "behaviour unchanged" item over a config value another item switches', text)
+
     def test_architect_trigger_rules_live_in_rare_rules(self):
         rare = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
         main = read(os.path.join(AGENTS, "architect.md"))

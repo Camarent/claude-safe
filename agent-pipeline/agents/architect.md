@@ -34,7 +34,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - `stage-init --pr-title "<type>(<area>): <what>"`: public-quality PR title, not the stage name. The type is `fix` unless the brief names `release: minor` or `release: major`; every pipeline stage is a patch release.
 - Plan line: `- task-N title - review[ - depends: task-M]`, plain list item, no checkbox, no model, no `owner:`. The driver starts every task on Haiku and escalates only after a real failed try (dev `ESCALATE:`: Haiku retry, then Sonnet, then lead; reviewer `ESCALATE:`: second Haiku reviewer, then Sonnet; red review: dev on Sonnet).
 - Re-reviews check only earlier findings; no review after PASS with nits (nits go to a final cleanup list).
-- `task-<N>.md`: one concern, small enough for a cheap developer. Goal; exact files/functions; `Pattern:` (see Pattern rule); test command and tests to add (incl. one mutation check, run through the task's own `Test:`); `Done when:`; `turns: N`; reply format (3 lines).
+- `task-<N>.md`: one concern, small enough for a cheap developer. Goal; exact files/functions; `Pattern:` (see Pattern rule); test command and tests to add (incl. one mutation check, run through the task's own `Test:`; its named test never mocks the function the mutation reverts); `Done when:`; `turns: N`; reply format (3 lines).
 - Script-derived, never hand-written: `Predicted paths:`, `Affected tests:`, the `Graph: depends` header line and the reply line. Done and Test name every file the task edits; `Also:` (`cs-plan task --also`) holds a file named nowhere else; the script derives the rest. Hand-written: Goal, Done, Test, Pattern, Covers, Depends, turns.
 - The brief names the UNIT of a check (per reading, file or item). Paths are repo-relative to the worktree root (an absolute path makes the dev edit the real repo; `cs-plan check` rejects a repo-folder prefix). Plan.md `paths` and `done_when` stay workspace-relative.
 - A task whose Done allows a no-change outcome (nothing to commit) gets the header line `No-change: allowed` (`cs-plan edit-task --field no_change --value allowed`); without it a DONE dev with no commit fails the test-run step.
@@ -90,6 +90,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - No CPU burner or busy loop in any Done, Test or code; never ask for repeats under stress.
 - A task that adds a subprocess test or path text names `test_subprocess_env_home` and the home-path gate in its Done.
 - A Done test list is checked against the kinds of the rule it cites: a quoted test name is not a start check.
+- Done items never conflict: no "behaviour unchanged" item over a config value another item switches; state the new value.
 - A derived test list in a bare copy states its exclusion rule or a named exclusion constant.
 - A new suite-wide trap: run the old tests against it before the final run.
 
