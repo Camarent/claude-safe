@@ -3,7 +3,7 @@ branch and runs the checks again before any dev round or question. Once per dev 
 
 import subprocess
 
-from . import worktree_refresh
+from . import cli_orch_verdicts, worktree_refresh
 from .configuration import (
     CAUSE_JOB_CHECK,
     CAUSE_RELATED_TESTS,
@@ -61,3 +61,10 @@ def rerun_after_rebase(a, log: str, evs: list[dict], d: dict, verdict: str) -> b
 def rerun_ids(evs: list[dict]) -> set[str]:
     """-> the ids of the script steps in EVS whose result was dropped for a rebase: a red among them is no red of the dev's work."""
     return {e["id"] for e in evs if e["ev"] == EV_RETRY and e.get(STALE_BASE_KEY)}
+
+
+def runs_again(a, log, evs, d, result) -> bool:
+    """-> True when a retry of the reported step is logged with no agent and no ask: an environment failure, or a red check on an old base.
+    RESULT: the (verdict, reason) of dispatch D."""
+    verdict, reason = result
+    return bool(cli_orch_verdicts.auto_retry(log, evs, d, reason) or rerun_after_rebase(a, log, evs, d, verdict))

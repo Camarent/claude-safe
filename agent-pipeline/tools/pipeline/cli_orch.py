@@ -355,7 +355,7 @@ def cmd_report(a) -> None:
     )
     mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
     plan_check_after_report(w, log, evs, d, v)
-    retried = cli_orch_verdicts.auto_retry(log, evs, d, reason) or stale_base.rerun_after_rebase(a, log, evs, d, v)
+    retried = stale_base.runs_again(a, log, evs, d, (v, reason))
     if d.get("trig"):
         log_trigger(a, {"ev": "outcome", "id": a.id, "step": d["task"], "agent": d["agent"], "verdict": v, "report": f})
     jprint({"recorded": a.id, "verdict": v, "why": cli_orch_verdicts.report_why(body), **({"retry": True} if retried else {})})

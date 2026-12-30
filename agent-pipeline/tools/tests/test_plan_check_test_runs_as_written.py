@@ -22,7 +22,12 @@ Done when:
 - C1 alpha returns 2, proven by tests/test_a.py
 turns: 5
 """
-FILES = {".gitignore": ".work/\n", "a.py": "def alpha():\n    return 1\n", "tests/test_a.py": "def test_a():\n    assert 1\n", "scripts/dev.sh": "#!/bin/bash\n"}
+FILES = {
+    ".gitignore": ".work/\n",
+    "a.py": "def alpha():\n    return 1\n",
+    "tests/test_a.py": "def test_a():\n    assert 1\n",
+    "scripts/dev.sh": "#!/bin/bash\n",
+}
 RUN = "cs-qrun -- scripts/dev.sh pytest tests/"
 
 
