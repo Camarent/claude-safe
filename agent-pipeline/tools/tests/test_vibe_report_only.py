@@ -24,7 +24,7 @@ from pipeline.configuration import (
 )
 from tests.support.tmpdirs import tracked_mkdtemp
 
-ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "max_price": 0.5, "time_limit": 900}
+ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "time_limit": 900}
 AGENT_TOOLS = ("Read", "Edit", "Bash", "Task")
 NO_VERDICT = "notes, no verdict line\n"
 VERDICT = "VERDICT: DONE\n"

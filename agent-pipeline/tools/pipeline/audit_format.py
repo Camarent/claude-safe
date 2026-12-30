@@ -8,7 +8,6 @@ from datetime import datetime
 from typing import NamedTuple
 
 from . import gitx
-from .audit_limits import audit_budget_clause
 from .audit_web_phases import UI_SHOTS_FLAG, ui_shots_brief
 from .briefs import leads_for, read_head, tail
 from .briefs_text import NAV
@@ -356,11 +355,11 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
         + _entries_clause(a, spec.security)
         + " VERDICT: CLEAN = nothing to fix; FIXES = blocker or should-fix findings exist; BLOCKED = audit could not run (e.g. TOOL-REQUEST)."
         + (
-            " ESCALATE = your depth ran out with areas of the remit still UNKNOWN: name them; the driver reruns the audit once on a stronger model."
+            " ESCALATE = the turn cap or your depth ran out with areas of the remit still UNKNOWN: name them; "
+            "the driver reruns the audit once on a stronger model."
             if escalates
             else ""
         )
-        + audit_budget_clause(cfg, escalates, esc)
         + (f" Effort is high because: {flags['why']}." if effort == "high" else "")
         + NAV
         + leads_for(a, k + suffix, ANGLE.get(ag, "") + " " + read_head(a, TASKS_FILE, 400))

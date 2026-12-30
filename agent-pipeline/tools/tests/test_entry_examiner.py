@@ -157,11 +157,10 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
         Path(self.d, ".work/s/orch.jsonl").write_text(json.dumps({"ev": "skip", "task": "master-merged"}) + "\n", encoding="utf-8")
         self.assertEqual(examiner.examiner_kinds(a, {"entry_examiner": True}), [])
 
-    def test_the_brief_names_the_repo_folder_and_the_budget(self):
+    def test_the_brief_names_the_repo_folder(self):
         self.setting(repo="code")
-        prompt = examiner.exam_prompt(argparse.Namespace(dir=self.d, stage="s"), {**project(self.d), "auditor_max_budget_usd": 1.5}, "audit-exam-L7", "")
+        prompt = examiner.exam_prompt(argparse.Namespace(dir=self.d, stage="s"), project(self.d), "audit-exam-L7", "")
         self.assertIn(f"{self.d}/code", prompt)
-        self.assertIn("1.5 USD", prompt)
 
     def test_a_docs_entry_is_examined_by_checking_its_text(self):
         Path(self.d, ".work/s/feedback/entries.md").write_text(f"{L7}\n{L8.replace('[bug]', '[docs]')}\n", encoding="utf-8")

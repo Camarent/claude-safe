@@ -343,7 +343,6 @@ E501	agent-pipeline/tools/pipeline/configuration/project.py	openapi_pin	1
 E501	agent-pipeline/tools/pipeline/configuration/project.py	project	3
 E501	agent-pipeline/tools/pipeline/configuration/project.py	regenerate_rows	1
 E501	agent-pipeline/tools/pipeline/configuration/project.py	registry_files_of	1
-E501	agent-pipeline/tools/pipeline/configuration/provider_literals.py	provider_routes	1
 E501	agent-pipeline/tools/pipeline/configuration/public.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/publish.py	<module>	5
 E501	agent-pipeline/tools/pipeline/configuration/publish.py	publish_entries	1

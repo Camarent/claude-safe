@@ -116,7 +116,7 @@ class ToolSettingTest(unittest.TestCase):
         sw.assert_called_once()
 
     def test_row_widths(self):
-        """each table row parser takes exactly its field count: one field more or less is a ValueError."""
+        """each table row parser takes exactly its field count: a field more or less is a ValueError (a route row may still have its old price)."""
         self.assertEqual(literals._string_pairs([["from", "to"]]), (("from", "to"),))
         with self.assertRaises(ValueError):
             literals._string_pairs([["from", "to", "extra"]])
@@ -130,12 +130,12 @@ class ToolSettingTest(unittest.TestCase):
             literals._vibe_prices([["m", 1, 2, 3, 4]])
         with self.assertRaises(ValueError):
             literals._vibe_prices([["m", 1, 2]])
-        route = ["builder", None, "provider", "model", "high", 5, 1.0, 60.0]
+        route = ["builder", None, "provider", "model", "high", 5, 60.0]
         self.assertEqual(len(provider_literals.provider_routes([route])), 1)
         with self.assertRaises(ValueError):
             provider_literals.provider_routes([route[:-1]])
         with self.assertRaises(ValueError):
-            provider_literals.provider_routes([[*route, 1]])
+            provider_literals.provider_routes([[*route, 1, 1]])  # one more is the old row with a price cap
 
     def test_git_dirs_pair(self):
         """git_dirs takes exactly two `rev-parse` lines (git dir, common dir); any other line count gives ("", "")."""

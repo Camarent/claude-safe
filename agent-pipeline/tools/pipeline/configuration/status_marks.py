@@ -14,6 +14,8 @@ STATUS_BLOCK_ASK = (  # the closing instruction that briefs and agent files give
     "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; "
     'findings [{"severity": "wrong" | "risky" | "inherited" | "nit", "file": str, "line": int, "text": str}], one object per finding, '
     'with "area": "security" added when it is a security class; the counts then come from this list (inherited counts in none). '
+    'unchecked ["<part of your work you did not check>"] of a reviewer or an auditor, the only place a script reads it: '
+    "a PASS or CLEAN with an entry does not count. "
     "Leave out a mark you did not find."
 )
 # mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block

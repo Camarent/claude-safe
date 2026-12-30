@@ -23,6 +23,7 @@ from .configuration import (
     CAUSE_RELATED_TESTS,
     CAUSE_SCOPE,
     CODE_CHECK_ERROR,
+    CODE_NO_REPORT,
     DIFF_SHA_LEN,
     DOCFIX_REPEAT_FAILS,
     DONE,
@@ -51,6 +52,7 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.status_marks import MARK_DIFF_SHA, MARK_FINDINGS_ERROR, MARK_GATES_LINE, MARK_NIT_ONLY
+from .configuration.turn_limits import REVIEWER_TURNS_KEY
 from .configuration.verdicts import REVIEWER
 from .e1 import is_exact_fix
 from .event_cause import reason_code, script_ids
@@ -63,6 +65,7 @@ from .steps_dispatch import disp_reviewer, dispatch_task, is_report, no_commit_a
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import extra_rounds_ran, failed_review_reports, hint, plan_error, reviewer_reports, spec_conflict
 from .util import paths, read_text, work_path, write_text
+from .verdicts import unchecked_of
 from .worktrees import deliverable_texts, files_sha, job_diff, job_info, uncommitted_diff
 
 
@@ -128,6 +131,19 @@ def _check_error_again(last) -> bool:
     return last["verdict"] == FAIL and reason_code(last) == CODE_CHECK_ERROR
 
 
+def _second_failure_ask(a, task, last) -> dict | None:
+    """The ask_main of a reviewer whose auto retry (cli_orch_verdicts) failed the same way: a CHECK-ERROR or no report gives a dev no defect to work on."""
+    if _check_error_again(last):
+        return _check_error_ask(a, task, last)
+    if last["verdict"] != FAIL or reason_code(last) != CODE_NO_REPORT:
+        return None
+    return {
+        "action": "ask_main",
+        "message": f"{task['id']}: the reviewer ended twice with no report, so nothing was reviewed (a session cut at its turn cap leaves none, see "
+        f"`{REVIEWER_TURNS_KEY}`); output {last['file']}" + hint(a, task["id"]),
+    }
+
+
 def _check_error_ask(a, task, last) -> dict:
     """The ask_main of a reviewer CHECK-ERROR again after the automatic re-run: the harness check and the reviewer disagree."""
     return {
@@ -151,8 +167,8 @@ def after_reviewer(a, task, mine, rid, s, last, deps: ReviewerDeps) -> dict | No
         return act
     if (act := _findings_error_action(a, task, mine, rid, last, deps.disp)) is not None:
         return act
-    if _check_error_again(last):  # the auto retry already ran (cli_orch_verdicts): a second CHECK-ERROR is no dev defect
-        return _check_error_ask(a, task, last)
+    if (ask := _second_failure_ask(a, task, last)) is not None:
+        return ask
     if (why := plan_error(last)) is not None:
         return _plan_fix(a, task, mine, rid, last, why)
     if last["verdict"] in (FAIL, ESCALATE):
@@ -165,7 +181,7 @@ def _fail_or_escalate(a, task, mine, rid, s, last, deps: ReviewerDeps) -> dict |
     if last["verdict"] == FAIL and (d := _docfix_dispatch(a, task, mine, rid, last)) is not None:
         return d
     if (
-        last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and marks(last)[MARK_NIT_ONLY]
+        last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and marks(last)[MARK_NIT_ONLY] and not unchecked_of(read_text(last["file"]))
     ):  # nits only after N failed rounds: no defect left, PASS with the nits as notes
         return _nit_pass(a, task, mine, rid, last, deps.log)
     if s.rounds >= (limit := step_limit(a, "MAX_ROUNDS")):

@@ -148,8 +148,6 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, read_dirs=()):
             route["model"],
             "--max-turns",
             str(route["max_turns"]),
-            "--max-price",
-            str(route["max_price"]),
             "--time-limit",
             str(route["time_limit"]),
             "--workdir",
