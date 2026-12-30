@@ -155,6 +155,19 @@ class WaveTest(unittest.TestCase):
         self.assertIn(note_cmd, text)
         self.assertIn("verdict words: PASS|FAIL|ESCALATE", text)
 
+    def test_review_failed_ask_keeps_numbered_and_cited_findings(self):
+        rep = f"{self.d}/report-numbered.md"
+        lines = ["VERDICT: FAIL", "counts: wrong 2, risky 1, nit 0"]
+        lines += [f"{i}. wrong: N{i}: fix text {i}" for i in range(1, 9)]
+        lines += ["1. risky: R1 cited", "- a.py:3 cited bullet finding"]
+        Path(rep).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        msg = f"task-1: review failed 2 rounds; findings {rep}; fix the cause, then `orch.py retry s --step task-1` (or `skip`)"
+        text = cli_wave_ask.ask_text(type("A", (), {"stage": "s"})(), msg)
+        self.assertIn("summary, ", text)
+        self.assertIn("1. wrong: N1: fix text 1", text)
+        self.assertIn("1. risky: R1 cited", text)
+        self.assertIn("- a.py:3 cited bullet finding", text)
+
     def test_start_clears_stale_blocked_file(self):
         Path(f"{self.w}/BLOCKED.md").write_text("old block\n", encoding="utf-8")
         self.script = [self.disp("a1", "a2"), {"action": "done", "message": "ok"}]
