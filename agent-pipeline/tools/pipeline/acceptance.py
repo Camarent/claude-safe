@@ -369,7 +369,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     repo, branch = repo_dir(workspace, cfg), work_branch(cfg, name)
     feature = str(stage).split("/phases/")[0]
     items = _run_items(read_text(os.path.join(workspace, WORK_DIR, feature, PLAN_FILE)))
-    phases = acceptance_skips.skipped_phases(workspace, feature)
+    phases = acceptance_skips.skipped_phases(workspace, feature, repo, branch)
     reviewer = acceptance_skips.in_scope(reviewer, phases)
     try:
         wt = _add_worktree(repo, branch)

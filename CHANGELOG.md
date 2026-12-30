@@ -11,7 +11,7 @@ All notable changes to this project are listed here. The format follows
 - driver: a script step the driver lost runs again without a limit, a crashed script step asks the lead and starts no dev run, and a tools change re-execs the driver
 - review: a clean report with the word DONE counts as PASS, `retry --from review` runs the tests and gates again, and a base run that cannot load a test proves nothing
 - audit: a report with only nits opens no fix round, and the stage auditors batch their reads and run no coverage that a gate runs
-- acceptance: a phase that the lead skipped whole does not fail the checklist
+- acceptance: a phase that the lead skipped whole, with no work made, does not fail the checklist
 - plan checks: every line of a Done block counts, manual steps (`ops-N`) are accepted, and an "all exit 0" clause over a `prepare-repo --check` step gives a warning
 - notices: a refused launch and a run that an agent starts send no message
 - merge: the log gives the seconds of each merge step
