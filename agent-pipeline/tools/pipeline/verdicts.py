@@ -188,15 +188,27 @@ def is_nit_only_fail(text) -> bool:
     return bool(NIT_ONLY_RE.search(text)) and not WRONG_NONZERO_RE.search(text) and not WRONG_BULLET_RE.search(text) and not CITED_BULLET_RE.search(text)
 
 
+def _names_open_defect(text) -> bool:
+    """True when a report names an open defect: a wrong or risky count or bullet, a cited bullet, a security ESCALATE,
+    or a criteria line still NOT DONE. Shared by _done_zero_counts and _check_error_only."""
+    return bool(
+        WRONG_NONZERO_RE.search(text)
+        or WRONG_BULLET_RE.search(text)
+        or CITED_BULLET_RE.search(text)
+        or CHECK_ERROR_DEFECT_RE.search(text)
+        or CHECK_ERROR_ESCALATE_RE.search(text)
+        or CHECK_ERROR_NOT_DONE_RE.search(text)
+    )
+
+
 def _done_zero_counts(role, m, text) -> bool:
-    """True for a reviewer `VERDICT: DONE` with the counts line `wrong 0, risky 0, nit 0`, no wrong or risky finding line,
+    """True for a reviewer `VERDICT: DONE` with the counts line `wrong 0, risky 0, nit 0`, no open defect (see _names_open_defect),
     and no ESCALATE, CHECK-ERROR, PLAN-ERROR or SPEC-CONFLICT line: a clean report written with the wrong word."""
     if not (bool(m) and m.group(1) == DONE and role == REVIEWER):
         return False
     if not ZERO_COUNTS_RE.search(text):
         return False
-    defect = WRONG_NONZERO_RE.search(text) or WRONG_BULLET_RE.search(text) or CHECK_ERROR_DEFECT_RE.search(text) or CITED_BULLET_RE.search(text)
-    return not (defect or ESCALATE_LINE_RE.search(text) or CHECK_ERROR_RE.search(text) or PLAN_OR_SPEC_RE.search(text))
+    return not (_names_open_defect(text) or ESCALATE_LINE_RE.search(text) or CHECK_ERROR_RE.search(text) or PLAN_OR_SPEC_RE.search(text))
 
 
 def _reviewer_undefined_escalate(role, m, text):
@@ -232,12 +244,7 @@ def _check_error_only(role, m, text):
     if not (bool(m) and m.group(1) == FAIL and role == REVIEWER and CHECK_ERROR_RE.search(text) and CHECK_ERROR_COUNTS_RE.search(text)):
         return False
     return not (
-        WRONG_NONZERO_RE.search(text)
-        or WRONG_BULLET_RE.search(text)
-        or CITED_BULLET_RE.search(text)
-        or CHECK_ERROR_DEFECT_RE.search(text)
-        or CHECK_ERROR_ESCALATE_RE.search(text)
-        or CHECK_ERROR_NOT_DONE_RE.search(text)
+        _names_open_defect(text)
         or PLAN_OR_SPEC_RE.search(text)
         or any(ESCALATE_DEFECT_RE.search(ln) and not CHECK_ERROR_RE.search(ln) for ln in text.splitlines())
     )

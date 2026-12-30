@@ -52,6 +52,11 @@ class CheckErrorVerdict(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(verdicts.verdict("reviewer", text), ("FAIL", "report line"))
 
+    def test_done_report_with_criterion_not_done_stays_fail(self):
+        text = f"VERDICT: DONE\n{COUNTS}\n- C1 verdict parser: DONE\n- C2 routing: NOT DONE, no dev rework branch exists"
+        v, _ = verdicts.verdict("reviewer", text)
+        self.assertEqual(v, "FAIL")
+
     def test_positive_controls_stay_check_error_only(self):
         controls = {
             "bold escalate none": REPORT.replace("ESCALATE: none", "**ESCALATE:** none"),
