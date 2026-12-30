@@ -38,6 +38,14 @@ class AgentRuleText(unittest.TestCase):
     def test_c2_dev_reports_a_mutation_that_stays_green(self):
         self.assertTrue(rule_lines(self.dev, "mutation", "stays green"))
 
+    def test_dev_reports_a_red_gate_it_cannot_fix_as_blocked(self):
+        self.assertTrue(rule_lines(self.dev, "red on the base", "BLOCKED: <gate>: <test>"))
+        self.assertNotIn("pre-existing red", self.dev)
+
+    def test_known_reds_go_into_one_task(self):
+        for path in (os.path.join(PIPELINE, "ORCHESTRATOR.md"), os.path.join(AGENTS, "architect", "rare-rules.md")):
+            self.assertTrue(rule_lines(read(path), "--known-red", "all known reds go into one task"), path)
+
     def test_c3_new_preflight_or_gate_runs_full_unit_suite(self):
         self.assertTrue(rule_lines(self.architect, "preflight", "full unit suite"))
 

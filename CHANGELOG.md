@@ -7,8 +7,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
-- a red task gate counts against the task: excusing a gate that is red on the base (`gate_base_check`) and the one-file collision rerun (`gate_collision_reruns`) are off by default, because reading runner output to excuse a failure passed new failing tests outside Python
-- the changed-tests run no longer carries over the words written after the test file on a Test line: a name filter there hid new failing tests
+- a red task gate counts against the task: excusing a gate that is red on the base (`gate_base_check`) and the one-file collision rerun (`gate_collision_reruns`) are off by default, because reading runner output to excuse a failure passed new failing tests outside Python; a dev that cannot fix a red gate inside its task reports BLOCKED with the gate and the test, and all known reds of a `--known-red` plan go into one task
+- the changed-tests run does not use a Test line runner that has words after its test file (`-m browser`, a name filter): the changed test files are named in a note and left to the phase gate, because running them with or without these words hid failures or failed correct tasks
 
 ### Added
 

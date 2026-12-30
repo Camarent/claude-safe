@@ -286,7 +286,9 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.assertEqual(v, "FAIL", text)
 
     def set_cfg(self, **kw):
-        Path(self.d, "pipeline.json").write_text(json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}], **kw}), encoding="utf-8")
+        Path(self.d, "pipeline.json").write_text(
+            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}], **kw}), encoding="utf-8"
+        )
 
     def test_red_that_is_green_on_an_unchanged_rerun_is_a_flake_not_the_tasks_failure(self):
         self.set_cfg()
@@ -546,7 +548,8 @@ class TaskGatesScriptTest(unittest.TestCase):
     def _reuse_metrics(self, cfg, reused):
         self.rc = 0  # every fresh gate command is green in the job worktree
         Path(self.d, "pipeline.json").write_text(
-            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}], **cfg}), encoding="utf-8"
+            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}], **cfg}),
+            encoding="utf-8",
         )
         os.makedirs(f"{self.d}/.work/s")
         with (

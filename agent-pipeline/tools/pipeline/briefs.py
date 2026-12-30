@@ -196,7 +196,7 @@ from .configuration import (
     GATE_OUTPUT_CHARS,
     GATE_SKIP_PATHS,
     HEADLESS_GREP_NOTE,
-    PRE_EXISTING_RED,
+    RED_GATE_RULE,
     REVIEW_DOCS_MAX_TURNS,
     SCOPE_HINT_NOTE,
     SCRATCH_DIR,
@@ -280,7 +280,7 @@ def _where(a, task):
         f"(type feat|fix|test|docs|refactor|chore; one line). Do not run `git commit` yourself. Do not merge, do not remove worktrees. "
         f"A nested repo not listed above is a read-only link: never edit through it; if the task needs to change one, first run "
         f"`{tool_cmd('wt.py')} add-repo --stage {a.stage} --task {task['id']} --repo <nested repo path> --dir {os.path.abspath(getattr(a, 'dir', '.'))}`. "
-        f"A gate that is red on the base too is not yours: report `{PRE_EXISTING_RED}` and finish DONE."
+        + RED_GATE_RULE
     )
 
 

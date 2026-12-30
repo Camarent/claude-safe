@@ -82,7 +82,7 @@ def _command_words(part):
 
 
 def runner_prefixes(parts):
-    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. Words after the test file are not carried over: an option there may filter tests by name in that runner. A shell-string part (shell_argv) is never a runner."""
+    """-> [(argv before the test-file argument, or [] when other words follow the test files, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. A runner with such words cannot run another test file: with them it may select no test, without them it may fail. A shell-string part (shell_argv) is never a runner."""
     out = []
     for part in parts:
         argv = _command_words(part)
@@ -90,7 +90,9 @@ def runner_prefixes(parts):
             continue
         sel = argv_selectors(argv)
         if sel and argv.index(sel[0]):
-            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], test_class(sel[0])))
+            first = argv.index(sel[0])
+            prefix = [] if any(w not in sel for w in argv[first:]) else argv[:first]
+            out.append((prefix, REPO_PATH_SEP in sel[0], test_class(sel[0])))
     return out
 
 

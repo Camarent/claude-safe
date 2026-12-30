@@ -38,7 +38,8 @@ class RunnerWordsTest(unittest.TestCase):
             ">out/x.log|tail -5",
         ):
             with self.subTest(tail=tail):
-                self.assertEqual(changed_select.runner_prefixes(["pytest tests/test_a.py -q -m browser" + tail]), want)
+                self.assertEqual(changed_select.runner_prefixes(["pytest tests/test_a.py" + tail]), want)
+        self.assertEqual(changed_select.runner_prefixes(["pytest tests/test_a.py > out/x.log -q"]), [([], True, "python")])
 
 
 if __name__ == "__main__":
