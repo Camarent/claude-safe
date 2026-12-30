@@ -8,6 +8,7 @@
     "agent-pipeline/tools/tests/test_configuration_facade_guard.py"
   ],
   "dev_format_cmd": "cs-qrun -- scripts/dev.sh fmt",
+  "dev_end_check_cmd": "scripts/dev.sh ruffbase",
   "job_check_cmd": "scripts/dev.sh check",
   "final_files_cmd": "scripts/dev.sh test {files}",
   "launcher": "python3 -I scripts/pipeline_auto.py",

@@ -74,6 +74,32 @@ class GateSequenceTest(_SeqBase):
         m += [dev("a9", "sonnet"), done("a9"), gate("a10"), gate_rep("a10", "FAIL", f3)]
         self.assertEqual(self.nxt(m)["action"], "ask_main")
 
+    def review_rework(self, model="sonnet"):
+        """-> the events up to the red gates of a dev rework that answers a review FAIL, after two gate reds the dev had fixed before."""
+        reds = [dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "FAIL"), dev("a3", free=True), done("a3"), gate("a4"), gate_rep("a4", "FAIL")]
+        green = [dev("a5", model, free=True), done("a5"), gate("a6"), gate_rep("a6", "DONE")]
+        review = [
+            ev("dispatch", id="a7", agent="reviewer", role="reviewer", model="haiku"),
+            ev("report", id="a7", role="reviewer", verdict="FAIL", file="r.md"),
+            ev("dispatch", id="a8", agent="script", role="script", model=None, why="escalation gate (lp judge)"),
+            ev("report", id="a8", role="script", verdict="DONE", file="j.md"),
+        ]
+        return [*reds, *green, *review, dev("a9", model), done("a9"), gate("b1"), gate_rep("b1", "FAIL", "mypy.md")]
+
+    def test_a_gate_the_rework_of_a_review_broke_goes_back_to_the_dev(self):
+        """The reds before the review are fixed: a new one, such as a type error of the rework, is the dev's to fix, also when that dev is Sonnet."""
+        for model in ("haiku", "sonnet"):
+            r = self.nxt(self.review_rework(model))
+            self.assertEqual(self.who(r)[:2], ("dispatch", "dev"), model)
+            self.assertTrue(r["free"])
+            self.assertIn("mypy.md", r["prompt"])
+
+    def test_a_gate_still_red_after_that_round_goes_to_the_lead(self):
+        evs = [*self.review_rework(), dev("b2", "sonnet", free=True), done("b2"), gate("b3"), gate_rep("b3", "FAIL")]
+        r = self.nxt(evs)
+        self.assertEqual(r["action"], "ask_main")
+        self.assertIn("task gates still red after Sonnet", r["message"])
+
     def test_a_rework_without_new_dev_done_does_not_rerun_gates(self):
         mine = [dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "DONE")]
         self.assertNotEqual(self.nxt(mine).get("why"), GATE_WHY)

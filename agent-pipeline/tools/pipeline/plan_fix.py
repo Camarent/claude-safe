@@ -15,6 +15,7 @@ from .plan_check_task import check_test_refs
 from .plan_finding_fmt import MENTIONS_RE
 from .plan_phases import PlanError
 from .plan_pins import pinning_tests
+from .plan_rows import entries_to_write
 from .plan_rules_gates import predicted_weight, transitive_deps
 from .util import read_text, write_text
 
@@ -36,7 +37,7 @@ def _with_paths(text, paths) -> str:
 
 def _shared_depends(d, grown) -> list[str]:
     """A task that shares a Predicted file with an earlier task, one of them GROWN by this fix, and has no depends path to it, gets a dependency on it (edit-task --depends). -> one line per new dependency, and per pair that cannot take one (a cycle)."""
-    ents = sorted(pf.read_entries(d), key=lambda x: int(x["id"][5:]))
+    ents = sorted(entries_to_write(d), key=lambda x: int(x["id"][5:]))
     files = {e["id"]: set(pf.paths_in(read_text(os.path.join(d, e["id"] + ".md")))) for e in ents}
     had_deps = any(pf.written_depends(x) for x in ents)
     notes = []

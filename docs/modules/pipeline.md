@@ -37,6 +37,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [plan_check_stage.py](../../agent-pipeline/tools/pipeline/plan_check_stage.py) - one stage's TASKS.md checks.
 - [plan_check_task_rules.py](../../agent-pipeline/tools/pipeline/plan_check_task_rules.py) - affected-pin warnings of a task.
 - [plan_phases.py](../../agent-pipeline/tools/pipeline/plan_phases.py) - Plan.md phase rows and phase folders.
+- [plan_rows.py](../../agent-pipeline/tools/pipeline/plan_rows.py) - refusal of a TASKS.md write that would drop a task row it cannot read.
 - [plan_rules_done.py](../../agent-pipeline/tools/pipeline/plan_rules_done.py) - done-when, acceptance and release-flag rules.
 - [plan_rules_gates.py](../../agent-pipeline/tools/pipeline/plan_rules_gates.py) - gate and path rules of plan_rules.
 - [pr_checks.py](../../agent-pipeline/tools/pipeline/pr_checks.py) - CI, check-run and PR-alert gates before a stage PR merges.
@@ -48,6 +49,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
 - [worktree_marks.py](../../agent-pipeline/tools/pipeline/worktree_marks.py) - merged and review state of a job worktree.
 - [worktree_refresh.py](../../agent-pipeline/tools/pipeline/worktree_refresh.py) - refresh of a job worktree onto its stage branch.
+- [stale_base.py](../../agent-pipeline/tools/pipeline/stale_base.py) - a red check on a job branch behind the stage: rebase, then run the checks again.
 - [rebase_fix.py](../../agent-pipeline/tools/pipeline/rebase_fix.py) - a retry rebase conflict goes to the merger before the dev; the lead is asked when it cannot resolve it.
 - [worktree_setup.py](../../agent-pipeline/tools/pipeline/worktree_setup.py) - seed of a fresh job worktree.
 - [retro_gate_lines.py](../../agent-pipeline/tools/retro/retro_gate_lines.py) - gate and review-round lines of the stage retro.

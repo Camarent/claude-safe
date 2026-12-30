@@ -37,6 +37,18 @@ class ModelGuardTest(unittest.TestCase):
         p = "job\nMODEL-REASON: writes a new diff script with parsing logic\n"
         self.assertEqual(model_guard.verdict({"subagent_type": "dev", "model": "sonnet", "prompt": p}), "")
 
+    def test_allows_sonnet_for_the_researcher_without_a_reason(self):
+        for kind in ("researcher", "pl-researcher"):
+            for model in ("sonnet", "claude-sonnet-5", " Sonnet"):
+                with self.subTest(kind=kind, model=model):
+                    self.assertEqual(model_guard.verdict({"subagent_type": kind, "model": model, "prompt": "compare the two vendors"}), "")
+
+    def test_other_models_and_agents_still_need_the_reason(self):
+        for kind, model in (("researcher", "opus"), ("researcher", "fable"), ("researcher", "sonnetx"), ("general-purpose", "sonnet"), ("dev", "sonnet")):
+            with self.subTest(kind=kind, model=model):
+                self.assertIn("MODEL-REASON", model_guard.verdict({"subagent_type": kind, "model": model, "prompt": "compare the two vendors"}))
+        self.assertIn("mechanical", model_guard.verdict({"subagent_type": "ops", "model": "sonnet", "prompt": "count the rows"}))
+
     def test_denies_sonnet_for_ops_even_with_reason(self):
         p = "MODEL-REASON: long enough reason text here"
         self.assertIn("mechanical", model_guard.verdict({"subagent_type": "ops", "model": "sonnet", "prompt": p}))

@@ -28,6 +28,7 @@ KIND_LEVELS = {
     "chain-merge": WARN,  # a straight depends chain of small tasks sharing code files: name it as one mergeable task (plan_chain_advice)
     "chain-docs": WARN,  # a depends link whose two tasks share only docs or test files: the link can be dropped (plan_chain_advice)
     "hook-site": WARN,  # a Goal, Done or Scope line claims a symbol is hooked in a pipeline file that never calls it (plan_hook_site)
+    "done-symbol": WARN,  # a Done line removes, renames or keeps a text that no listed file holds (plan_done_exist)
     "tests-use": WARN,
     "neg": WARN,
     "skip-gate": WARN,

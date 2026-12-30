@@ -9,6 +9,7 @@ Then
    `mkdir` and `cat` are not checked, `snip run <cmd>` is judged as <cmd>): a redirect, `tee`, `sed -i`, `rm`/`mv`/`cp`/`touch`/`ln`/`chmod`/`dd of=`,
    `git checkout -- <paths>` and `git restore` (undo a mutation) only with the cwd or `-C` inside the job worktree, the read-only forms of `branch`, `tag`, `remote`, `stash`, `worktree`, `config`
    anywhere, and every other git command that changes the work tree, index or shared repo (commit, add, reset, clean, push, update-ref ...) never; `xargs` (unless it runs only ls/cat/head/tail/wc/grep/file/stat/test), `sudo`, `find -delete/-exec` and `--output=` are denied.
+3. a Bash test run through qrun starts in the job worktree: from another folder it would test other code than the mutated one.
 Known limits: no full shell parser. `$(...)`, variables in a path (denied when they are a write target), `python -c`/`node -e` writes and
 scripts that write files are NOT detected; the brief and the agent file carry the rest of the rule.
 A malformed hook input (with the env var set) exits 2 with the reason on stderr (fail closed).
@@ -82,6 +83,7 @@ from review_guard_rules import (
     git_verdict,
     in_scratch,
     in_scratch_write,
+    is_fix_report,
     is_report,
     is_reviewer,
     main_checkout_why,
@@ -98,6 +100,7 @@ from review_guard_rules import (
     scratch_dir,
     target_dir,
     target_ok,
+    test_run_why,
     under,
 )
 
@@ -133,6 +136,7 @@ __all__ = [  # the names moved to review_guard_rules.py: re-exported here so the
     "GIT_BIN",
     "GIT_TIMEOUT",
     "under",
+    "is_fix_report",
     "is_report",
     "resolve",
     "malformed",
@@ -141,6 +145,7 @@ __all__ = [  # the names moved to review_guard_rules.py: re-exported here so the
     "file_verdict",
     "target_ok",
     "report_target",
+    "test_run_why",
     "in_scratch_write",
     "moves_git",
     "after_option",
@@ -286,6 +291,8 @@ def _head_verdict(h, words, cwd, root, exported):
         return judged
     if any(os.path.basename(x) in TOOLS_DENIED for x in h[:3]):
         return "Reviewer sessions may not run commit.py or wt.py: the driver commits and resets.", cwd
+    if why := test_run_why(h, cwd, root):
+        return why, cwd
     if cmd == "git":
         why = git_verdict(args, cwd, root, exported or any(GIT_ENV.match(w) for w in words))
     elif cmd == "mktemp":

@@ -3,10 +3,12 @@
 import io
 import json
 import os
+import re
 import sys
 import threading
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -34,6 +36,11 @@ def _run_steps(c, wave, steps):
         mock.patch.object(cli_wave.driver, "orch_inproc", return_value={"action": "dispatch", "dispatches": wave}),
     ):
         return cli_wave.run_loop(a, c)
+
+
+def form(line):
+    """LINE with every figure (or its `<n>` placeholder) and the phase name replaced: what is left is the form of a status line."""
+    return re.sub(r"\d+(\.\d+)?|<\w+>", "0", re.sub(r"\d\d-\w+", "PHASE", line))
 
 
 class StatusLine(unittest.TestCase):
@@ -67,6 +74,12 @@ class StatusLine(unittest.TestCase):
         c.cost = 0.4
         line = progress.status_line(c, [{"id": "a2", "agent": "dev"}, {"id": "a3", "agent": "dev"}])
         self.assertEqual(line, "[p2/3 02-b] task-3, task-4 · tasks 1/5 done · dev×2 · planned 7 Sonnet/Opus calls · $0.40 · feature $0.00 (fixer $0.00, 0%)")
+        practice = (Path(__file__).resolve().parents[2] / "practices" / "orch-pipeline.md").read_text(encoding="utf-8")
+        for name, text in (("practice", practice), ("docstring", progress.status_line.__doc__ or "")):
+            with self.subTest(example=name):  # the example has the fields of the printed line, in its order: only names and figures differ
+                example = re.search(r"`(\[p[\d<].*?)`", text)
+                assert example is not None
+                self.assertEqual(form(example[1]), form(line))
         self.assertIn("final-test", progress.status_line(c, [{"id": "a4", "agent": "script"}]))  # a stage-end step shows its id
         plain = os.path.join(d, ".work", "plain")
         os.makedirs(plain)

@@ -1,5 +1,6 @@
 """Temp dirs that are removed when the test ends, so a suite run leaves nothing in the temp dir."""
 
+import os
 import shutil
 import sys
 import tempfile
@@ -37,3 +38,11 @@ def tracked_tmpdir(*args, **kwargs) -> tempfile.TemporaryDirectory:
     t = tempfile.TemporaryDirectory(*args, **kwargs)
     _register(t.cleanup)
     return t
+
+
+def enter_dir(path) -> None:
+    """os.chdir(path) until the calling test ends. A test that runs qrun in-process enters its own dir first: qrun appends to the
+    gate-run record of the repo its cwd is in, so from the checkout a fixture command would land in the real log."""
+    old = os.getcwd()
+    os.chdir(path)
+    _register(os.chdir, old)

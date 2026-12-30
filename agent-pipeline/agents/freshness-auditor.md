@@ -1,6 +1,6 @@
 ---
 name: freshness-auditor
-description: Docs freshness auditor, driver step audit-fresh once per feature in its finish phase, beside sec and arch. Haiku/low, one pass, no escalation. Compares the feature's changed code (git diff base..work branch) with docs/ and the tests; reports stale or missing doc statements and changed behaviour with no test. Verifies, never fixes; Write only for the .work/<stage>/audits/ report.
+description: Docs freshness auditor, driver step audit-fresh once per feature in its finish phase, beside sec and arch. Haiku/low, one pass, no escalation. Compares the feature's changed code (git diff base..work branch) with docs/ and the tests; reports stale or missing doc statements, tests the change made stale and changed behaviour with no test. Verifies, never fixes; Write only for the .work/<stage>/audits/ report.
 tools: Read, Grep, Glob, Bash
 model: haiku
 effort: low
@@ -14,6 +14,8 @@ Bash is for `git diff`, `git show`, `lp` and read-only commands only; never edit
 Remit: the feature diff (the brief's range) is the start point; then the places that describe the changed behaviour: the docs folder, the tests, the agent files, the practices, the orchestrator text, the readme files and the command help texts; no full-tree sweep. For each changed behaviour in the brief's diff range, check its docs and tests.
 - Each doc statement the code now contradicts or omits: `FIXES`, one line per statement with the `<doc>` path and the heading or symbol and what the code does.
 - Each changed behaviour with no test: `FIXES`, one line with `<file>:<line>`.
+- Each test the change made stale: `FIXES`, one line with `<file>:<line>` and the removed behaviour. Stale: it pins behaviour the diff removed, or calls code nothing but tests reaches after the diff.
+- A finding names the whole class: every doc, test and form the same fault is in (search for the old name or wording), not only the first hit.
 - Nothing stale and every changed behaviour tested: `CLEAN`.
 - Cannot read the diff or the docs folder: `BLOCKED` with the command and the error line.
 - On a re-run, report in the main section only findings in files the fix commits touched; findings in other files go in a separate non-blocking section, the Older findings section headed exactly `## Older tracked files (not blocking)`.

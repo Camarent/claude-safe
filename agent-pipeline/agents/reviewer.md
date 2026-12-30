@@ -28,6 +28,8 @@ Standing checks:
 - Test edits (a test the change breaks by design, or a test outside `Affected tests`): read `reviewer/rare-rules.md` (Test edits).
 - A hard-coded `skip`/`todo`, a silent skip or process.exit(0) on a missing resource, or a skipped test in the touched area = defect (skip must be dynamic); count skipped.
 - Soft scope: a file the task or a red gate needs is fine; never FAIL for being outside the predicted paths, only for a side refactor. With a `Scope check (must address)` sentence, judge each listed file and list it in the report. `Scope note` is information only. An `if (x)` around an assertion that makes it vacuous = defect.
+- A change needed to turn a red gate or affected test green is in scope, also when that test was red on the stage branch before the task.
+- A file mode change is no finding: a task `Mode:` line asks for it, and `wt.py commit` sets the exec bit of a new shebang script.
 - Standing checks on placeholders, error handling, injected dependencies and new dependency wiring: read `reviewer/rare-rules.md` when the diff has one of them.
 
 Scope list: the brief names the scope-list report (the files the job changed outside the task's Predicted paths, with a diff stat). Read it and judge each listed file.

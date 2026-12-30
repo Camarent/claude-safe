@@ -29,6 +29,7 @@ from pipeline import (
     util,
 )
 from pipeline.configuration import BLOCKED, EV_DISPATCH, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TASKS_KEY, ORCH_LOG, SCOUT, WEB_TESTER, WORK_DIR
+from pipeline.ctx import Ctx
 from pipeline.run import Run
 from pipeline.steps_research import next_research
 from tests.support.graph_units import NOFLAGS, Base, ev, passed
@@ -514,6 +515,28 @@ class SlotLoopTest(unittest.TestCase):
         self.assertEqual(act["action"], "done")
         self.assertEqual(starts["dep"], 1)
         self.assertLess(starts["dep"], 10)
+
+    def test_a_step_started_after_the_loop_began_is_recorded_with_its_task(self):
+        """The session row names the task and its type: the log gets the dispatch only when the decision is made, after the loop began."""
+        d = tracked_mkdtemp()
+        c = Ctx(types.SimpleNamespace(dir=d, stage="stg"))
+        os.makedirs(c.w)
+        for tid in ("task-1", "task-2"):
+            with open(os.path.join(c.w, f"{tid}.md"), "w", encoding="utf-8") as fh:
+                fh.write("# t\nType: report\n")
+        pool = FakePool(VirtualClock(), {"a1": 1, "a2": 1})
+
+        def ask():
+            n = len(pool.starts) + 1
+            if n > 2:
+                return {"action": "done", "message": "all"}
+            util.append_event(c.log, {"ev": "dispatch", "id": f"a{n}", "task": f"task-{n}", "agent": "dev", "model": "haiku"})
+            return _dispatches(f"a{n}")
+
+        with mock.patch.object(driver, "safe_run_one", new=_step_ok):
+            driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait)
+        rows = [r for r in util.read_jsonl(c.metrics) if r["ev"] == "session"]
+        self.assertEqual([(r["task"], r.get("task_type")) for r in rows], [("task-1", "report"), ("task-2", "report")])
 
     def test_a_limit_stops_new_starts_and_lets_the_running_step_end(self):  # C2
         clock = VirtualClock()

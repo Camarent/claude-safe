@@ -69,7 +69,7 @@ def feature_cost(c) -> tuple[float, float]:
 
 
 def status_line(c, ds) -> str:
-    """`[p2/3 02-api] task-3, task-4 · tasks 2/5 done · dev×2 reviewer · 14 model calls · $0.42 · feature $1.10 (fixer $0.20, 18%)` (a step with no task shows its id)."""
+    """`[p2/3 02-api] task-3, task-4 · tasks 2/5 done · dev×2 · planned 7 Sonnet/Opus calls · $0.40 · feature $1.10 (fixer $0.20, 18%)` (a step with no task shows its id)."""
     tm = os.path.join(c.w, TASKS_FILE)
     tasks = {t["id"]: t for t in parse_tasks(tm)}
     evs = read_jsonl(c.log)

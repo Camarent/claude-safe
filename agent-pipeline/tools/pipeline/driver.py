@@ -461,7 +461,6 @@ def run_slots(c, ask, admit, *, pool=None, wait=futures_wait) -> dict:
     and {"action": "limit", "message": msg} comes back.
     With no step running, a decision that is not a dispatch comes back as it is (done, ask_main, wait).
     `pool` and `wait` are injectable: a test or replay runs on a virtual clock."""
-    tasks = c.tasks()
     own = pool is None
     if own:
         pool = ThreadPoolExecutor(max_workers=_pool_size(c))
@@ -481,6 +480,7 @@ def run_slots(c, ask, admit, *, pool=None, wait=futures_wait) -> dict:
                         continue
                     return act
                 done, _ = wait(list(running), return_when=FIRST_COMPLETED)
+                tasks = c.tasks()  # read here: a step started after the loop began is in the log only now
                 for f in done:
                     _record_step(c, tasks, _step_result(running.pop(f), f))
                 _mark_running(c, running.values())

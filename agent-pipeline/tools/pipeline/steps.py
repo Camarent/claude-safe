@@ -2,7 +2,7 @@
 
 import os
 
-from . import maincheck, rebase_fix, steps_review, steps_verify
+from . import maincheck, rebase_fix, stale_base, steps_review, steps_verify
 from .briefs import testrun_on
 from .classify import STOP, classify_test_run, env_failure
 from .configuration import (
@@ -311,15 +311,27 @@ def _test_fail_step(a, task, mine, rid, s, last):
     cls, why = classify_test_run(read_text(last["file"]), os.path.join(repo, WORK_DIR, a.stage), task["id"], repo)
     if cls in STOP:  # no dev retry and no Sonnet can fix a wrong Test line or a broken environment
         return {"action": "ask_main", "message": f"{task['id']}: test run failed, class {cls}: {why}; output {last['file']}" + hint(a, task["id"])}
+    if s.sonnet_dev and _reworked_a_review(mine):  # the rework of a review broke a test it had green: one free round, then the lead
+        return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
     if s.sonnet_dev:  # Sonnet tried already: the lead decides
         return {"action": "ask_main", "message": f"{task['id']}: Test lines still red after Sonnet; output {last['file']}" + hint(a, task["id"])}
     return dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
 
 
+def _reworked_a_review(mine) -> bool:
+    """True when the last dev run answered a reviewer report. Its red gate or test is a fault that run made, not one the dev already failed to fix;
+    the round that follows answers the red itself, so there is one such round per review."""
+    runs = [i for i, e in enumerate(mine) if e["ev"] == EV_DISPATCH and e.get("role") == "dev"]
+    gate_ids = script_ids(mine, CAUSE_ESCALATION_GATE)  # the gate between the review and its rework is no answer
+    before = [e for e in mine[: runs[-1]] if e["ev"] == EV_REPORT and e.get("id") not in gate_ids] if runs else []
+    return bool(before) and before[-1].get("role") == "reviewer"
+
+
 def _taskgate_fails(a, task, mine):
-    """Red task-gate reports of the task over the whole event log (an auto-retry does not reset the count), oldest first."""
+    """Red task-gate reports of the task over the whole event log (an auto-retry does not reset the count; a red that a rebase
+    dropped is not counted), oldest first."""
     full = [e for e in (getattr(a, "orch_events", None) or mine) if e.get("task") == task["id"]]
-    ids = script_ids(full, CAUSE_TASK_GATES)
+    ids = script_ids(full, CAUSE_TASK_GATES) - stale_base.rerun_ids(full)
     return [e for e in full if e["ev"] == EV_REPORT and e["id"] in ids and e["verdict"] == FAIL]
 
 
@@ -346,6 +358,8 @@ def _taskgates_fail_step(a, task, mine, rid, s, last):
         return env
     fails = _taskgate_fails(a, task, mine)
     if len(fails) <= GATE_FREE_ROUNDS:  # free rounds: no dev try, the dev keeps its model
+        return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
+    if _reworked_a_review(mine):  # a new fault of a review rework, whatever the model: one free round, a second red goes on below
         return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
     if s.sonnet_dev:  # red after the Sonnet rework: the lead decides
         return {"action": "ask_main", "message": f"{task['id']}: task gates still red after Sonnet; output {last['file']}" + hint(a, task["id"])}

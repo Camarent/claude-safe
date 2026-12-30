@@ -11,17 +11,15 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import qrun
 import qrun_parts
-from tests.support.tmpdirs import tracked_tmpdir
+from tests.support.tmpdirs import enter_dir, tracked_tmpdir
 
 
 class TestSkipsSeen(unittest.TestCase):
     def setUp(self):
         self.tmp = tracked_tmpdir()
         self.d = self.tmp.name
+        enter_dir(self.d)
         self.log = os.path.join(self.d, "q.log")
-
-    def tearDown(self):
-        self.tmp.cleanup()
 
     def fake(self, name, output, rc):
         out = Path(self.d, name + ".out")

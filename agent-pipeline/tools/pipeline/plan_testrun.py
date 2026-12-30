@@ -12,8 +12,10 @@ from . import gitx, task_text, worktree_setup
 from .configuration import (
     JOB_CHECK_CMD_KEY,
     KNOWN_RED_FAILED_RE,
+    MISSING_ENV_RES,
     PLAN_TESTRUN_TMP_PREFIX,
     SETUP_FAILURE,
+    TEST_ENV_KEY,
     TEST_TIMEOUT_EXIT,
     TESTRUN_MISSING_RUNNER_EXIT,
     TESTRUN_SYNC_SETTING,
@@ -130,6 +132,15 @@ def setup_problem(tid, cmd, output, predicted, wt=None) -> str:
     return ""
 
 
+def missing_env_problem(tid, cmd, output, done) -> str:
+    """-> problem string or '' for a failed Test line CMD whose OUTPUT shows that its environment is missing (MISSING_ENV_RES): each dev would fail
+    on it too. A variable that DONE names is the task's own work."""
+    missing = next((m[1] for pattern in MISSING_ENV_RES if (m := pattern.search(output))), None)
+    if missing is None or _names_id(missing, done):
+        return ""
+    return f"{tid}: Test `{cmd}` lacks its test environment ({missing}): set `{TEST_ENV_KEY}` in pipeline.json before the stage starts"
+
+
 def gate_cmds_of(cfg) -> frozenset[str]:
     """-> the commands of the configured gates (`gates`, `gates_merge`, `gates_final`) and of `job_check_cmd`, without the qrun wrapper:
     a Test line that is one of them is a gate, not a test."""
@@ -171,7 +182,10 @@ def judge(tid, cmd, code, output, predicted=(), wt=None, done="", gate_cmds=froz
         return f"{tid}: Test `{cmd}` cannot run (exit {code}): {output.strip()[-200:]}"
     if not code:
         return ""
-    return red_base_problem(tid, cmd, output, done, wt, gate_cmds) or setup_problem(tid, cmd, output, predicted, wt)
+    # the missing environment first: the red ids it causes would read as a red base
+    return (
+        missing_env_problem(tid, cmd, output, done) or red_base_problem(tid, cmd, output, done, wt, gate_cmds) or setup_problem(tid, cmd, output, predicted, wt)
+    )
 
 
 def _cannot_run(cmd, code, output) -> bool:

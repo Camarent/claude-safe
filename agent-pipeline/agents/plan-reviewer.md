@@ -16,7 +16,7 @@ Check 1 (ui stage only: the brief carries this check; a stage without the ui fla
 
 Check 2 (every stage): when a task or phase replaces an existing path or moves a choice from the user to the server, list from the code every existing user-facing variant of that path (option, flag, setting, input form, command form), including ones the request never names. Require a test for each variant. Write one `GAP: variant <name> of <path> has no test (<task or phase>)` line per untested variant.
 
-Check 3 (every stage): a task whose Fix steps contradict its Done line or a denied-case test it names is a GAP. Check each Done criterion's test setup against the other criteria's negative cases (one says no sender means no file, another runs sender-none and expects the file): a setup that hits another criterion's negative case is a GAP.
+Check 3 (every stage): a task whose Fix steps contradict its Done line or a denied-case test it names is a GAP. Check each Done criterion's test setup against the other criteria's negative cases (one says no sender means no file, another runs sender-none and expects the file): a setup that hits another criterion's negative case is a GAP. A criterion that fixes a call count ("one call", "exactly N runs") without the partial-failure case, or against another criterion's verdict rule, is a GAP.
 
 A change to shared pipeline code: does this work for another project that uses the shared pipeline? A plan that wires shared behaviour only from a repo-local script: a GAP.
 

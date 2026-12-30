@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | lockcheck | check | public | shlint | fmt [FILE...] | fix | test | pytest | cov | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | stale | ruffbase [ARGS] | ruffwrite [ARGS] | nolit [ARGS] | privnames [--write] | lintrule RULES | gate [--ext|--pytest] | clean
+#   scripts/dev.sh sync | lockcheck | check | public | shlint | fmt [FILE...] | fix | test | pytest | cov | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | stale | ruffbase [ARGS] | ruffwrite [ARGS] | nolit [ARGS] | treeguards | privnames [--write] | lintrule RULES | gate [--ext|--pytest] | clean
 #   gate: --ext runs check, dead, sec, ccn, ruffbase, nolit, lockcheck; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 #   itest is not in --ext: it is a gates_final gate and a CI step (real project settings, opt in through PIPELINE_PROJECT_DIR)
 set -euo pipefail
@@ -43,13 +43,17 @@ pytest_targets() {
   done
 }
 
+# the tests that scan the whole tree (private imports, keep reasons, module size and imports, wording, test setup): a task's own Test lines do not run them
+tree_guards=(test_private_imports.py test_keep_reason_gate.py test_module_shape.py test_no_task_waves.py test_tests_syspath_guard.py
+             test_subprocess_env_home.py test_configuration_facade_guard.py test_doc_size.py)
+
 case "${1:-}" in
   sync)  if [ -L "$uvdir" ]; then echo "shared venv: $(readlink -f "$uvdir")"; fi   # a worktree's .uv is a symlink to the main checkout's venv: sync writes through the link to that venv
          uv sync --frozen 2>/dev/null || { uv lock && uv sync --frozen; } ;;
   lockcheck) changes="$(uv sync --frozen --dry-run 2>&1)" || { echo "lockcheck: uv sync failed" >&2; exit 2; }   # uv error = exit 2, so only the grep below decides exit 1
          # uv prints one " + pkg", " - pkg" or " ~ pkg" line per change; none = the venv matches uv.lock
          if grep -q '^ [-+~] ' <<< "$changes"; then echo "venv differs from uv.lock: run scripts/dev.sh sync" >&2; exit 1; fi ;;
-  check) run ruff check . && run ruff format --check . && run mypy && "$root/scripts/dev.sh" public && "$root/scripts/dev.sh" shlint && "$root/scripts/dev.sh" links && "$root/scripts/dev.sh" stale && "$root/scripts/dev.sh" pytest agent-pipeline/tools/tests/test_agent_rules.py ;;   # the agent cap test: the pytest case sets ORCH_AGENTS_DIR
+  check) run ruff check . && run ruff format --check . && run mypy && "$root/scripts/dev.sh" public && "$root/scripts/dev.sh" shlint && "$root/scripts/dev.sh" links && "$root/scripts/dev.sh" stale && "$root/scripts/dev.sh" pytest agent-pipeline/tools/tests/test_agent_rules.py && "$root/scripts/dev.sh" treeguards ;;   # the agent cap test: the pytest case sets ORCH_AGENTS_DIR
   stale) run python3 -I agent-pipeline/tools/stale_names.py ;;   # docs name check: every command, flag, setting and file name in a doc's code formatting must exist (exceptions in stale_names_allow.json)
   public) run python3 -I agent-pipeline/tools/public_words_baseline.py --check ;;   # public-words gate: forbidden words, home and root paths, private names, internal paths vs the baseline
   shlint) "$root/scripts/lint-tools.sh" ;;   # runs shellcheck (runner scripts, scripts/*.sh) and hadolint (Dockerfile), pinned like CI; fetched once into DEV_UV_DIR/tools
@@ -61,6 +65,7 @@ case "${1:-}" in
   cov)   ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run python agent-pipeline/tools/ptest.py --cov "${@:2}" ;;   # parallel coverage (one file per process, data combined)
   ruffbase) run python3 -I agent-pipeline/tools/ruff_baseline.py --check "${@:2}" ;;   # ruff rules vs their per-rule baseline files; extra ARGS e.g. --rules N (--check is fixed here; use the script directly for --write or --dry-run)
   nolit) run python3 -I agent-pipeline/tools/no_pipeline_literals.py --check "${@:2}" ;;   # pipeline literals (branch names, work-file names, workspace path, bare timeouts) vs the baseline; --write or --dry-run via the script
+  treeguards) "$root/scripts/dev.sh" test "${tree_guards[@]}" ;;   # tests that scan the whole tree: any change can turn them red, so check runs them in the job and after each merge
   privnames) run python3 -I agent-pipeline/tools/tests/test_private_imports.py "${@:2}" ;;   # private cross-module names: the tree must have none (no baseline); prints each hit and exits 1
   ruffwrite) run python3 -I agent-pipeline/tools/ruff_baseline.py --write "${@:2}" ;;   # rewrite the ruff rule baselines from the current hits (extra ARGS e.g. --rules N)
   lintrule) run ruff check --no-cache --extend-exclude tests --config "lint.mccabe.max-complexity=15" --select "${2:?usage: scripts/dev.sh lintrule RULES}" agent-pipeline/tools ;;   # one ruff run over the tools tree, tests excluded; max-complexity 15 = the ccn gate (ruff's default 10 would flag functions the gate allows)

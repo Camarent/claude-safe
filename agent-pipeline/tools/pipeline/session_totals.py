@@ -6,6 +6,7 @@ The claude result json covers only the last segment of a segmented session; the 
 import glob
 import json
 import os
+from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 
@@ -47,23 +48,42 @@ def _assistant_usage(rec: dict) -> tuple[str, dict[str, int]] | None:
     return msg["id"], counts
 
 
-def _read_records(path, last_usage: dict, stamps: list) -> None:
-    """Add the last usage of each assistant message id (into LAST_USAGE) and each record timestamp
-    (into STAMPS) of one transcript; bad lines and records are skipped."""
+def _records(path) -> Iterator[dict]:
+    """The JSON object lines of one transcript; a line that is no JSON object is skipped and a bad UTF-8 byte is replaced. An OSError goes to the caller."""
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
                 rec = json.loads(line)
             except ValueError:
                 continue
-            if not isinstance(rec, dict):
-                continue
-            stamp = _stamp(rec.get("timestamp"))
-            if stamp:
-                stamps.append(stamp)
-            found = _assistant_usage(rec)
-            if found:
-                last_usage[found[0]] = found[1]
+            if isinstance(rec, dict):
+                yield rec
+
+
+def tool_uses(path) -> Iterator[tuple[str, dict]]:
+    """(tool name, input) of each tool_use block of one transcript; malformed records and blocks are skipped, an unreadable file gives none."""
+    try:
+        for rec in _records(path):
+            msg = rec.get("message")
+            content = msg.get("content") if isinstance(msg, dict) else None
+            for block in content if isinstance(content, list) else []:
+                if isinstance(block, dict) and block.get("type") == "tool_use" and isinstance(block.get("name"), str) and block["name"]:
+                    inp = block.get("input")
+                    yield block["name"], inp if isinstance(inp, dict) else {}
+    except OSError:
+        return
+
+
+def _read_records(path, last_usage: dict, stamps: list) -> None:
+    """Add the last usage of each assistant message id (into LAST_USAGE) and each record timestamp
+    (into STAMPS) of one transcript; bad lines and records are skipped."""
+    for rec in _records(path):
+        stamp = _stamp(rec.get("timestamp"))
+        if stamp:
+            stamps.append(stamp)
+        found = _assistant_usage(rec)
+        if found:
+            last_usage[found[0]] = found[1]
 
 
 def totals_of(session_id) -> dict[str, Any]:

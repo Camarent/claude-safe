@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from pipeline.configuration import GREP_ARGS_WITH_FILE_MIN, SEARCH_TOOL_NAMES
+from pipeline.session_totals import tool_uses
 from pipeline.shellwords import split_commands, strip_heredocs
 
 TOOL_RE = "(?:" + "|".join(rf"(?:^|[\s;|&(/]){re.escape(n)}" for n in SEARCH_TOOL_NAMES) + ")"  # local search tool by any of its names
@@ -81,20 +82,10 @@ def classify(name, inp) -> str | None:
 def count_file(path, c=None) -> collections.Counter:
     """Add the search-call counts of one transcript file to Counter c."""
     c = collections.Counter() if c is None else c
-    try:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                try:
-                    m = (json.loads(line).get("message") or {}).get("content")
-                except ValueError:
-                    continue
-                for b in m if isinstance(m, list) else []:
-                    if isinstance(b, dict) and b.get("type") == "tool_use":
-                        k = classify(b.get("name"), b.get("input"))
-                        if k:
-                            c[k] += 1
-    except OSError:
-        pass
+    for name, inp in tool_uses(path):
+        k = classify(name, inp)
+        if k:
+            c[k] += 1
     return c
 
 

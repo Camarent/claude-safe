@@ -5,6 +5,11 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- dev: `dev_end_check_cmd` is a quick lint check that `wt.py commit` runs after the commit, so the dev gets the findings in the same session
+- `scripts/dev.sh treeguards` runs the tests that scan the whole tree; `check` includes it
+
 ### Fixed
 
 - pr-ready: a transient `gh` read is retried, a branch that adds nothing opens no pull request, and only alerts the branch adds block it
@@ -15,6 +20,13 @@ All notable changes to this project are listed here. The format follows
 - plan checks: every line of a Done block counts, manual steps (`ops-N`) are accepted, and an "all exit 0" clause over a `prepare-repo --check` step gives a warning
 - notices: a refused launch and a run that an agent starts send no message
 - merge: the log gives the seconds of each merge step
+- driver: a red check on a job branch behind the stage branch is run again after a rebase, and a fault that a review rework makes goes back to the dev before an ask
+- driver: a phase whose tasks were all skipped closes with a note, `retry --from review` is refused when it would raise the same ask, and a step started late in the slot loop is named by its task
+- plan: a write that would drop an unreadable task row is refused, a report task may name its file under `.work` by the absolute path, and a Done line about a text no listed file holds gives a warning
+- plan testrun: a Test line that lacks its test environment is named before the stage starts
+- guards: the researcher may run on Sonnet, a fix report may be written, and a reviewer's test run outside the job worktree is refused
+- agents: audit findings name the whole class, the audits report stale tests and code only tests use, and a reviewer does not fail a change that turns a red gate green or a file mode change
+- costs: a malformed transcript line no longer stops the session counters
 
 ## [0.6.58] - 2026-12-29
 
