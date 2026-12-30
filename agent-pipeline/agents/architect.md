@@ -46,7 +46,6 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Opt-in tests: a `Test:` relying on `skipif` or `pytest.skip` is wrong (cs-qrun exits 3; `cs-plan check` warns `skip-gate:`). Use a registered marker the conftest deselects.
 - A test line runs in the environment the task has: never rely on a skip. A task that writes browser tests is `Type: code` and its Test line runs them; `Type: webtest` only runs a flow that already exists and writes only its report. Other optional binaries: name the install command.
 - Outputs go to a tracked file or the task report: `cs-plan check` fails a git-ignored or `.work/` Predicted or Outputs path (report tasks excepted).
-- Reader, report and research tasks: Outputs and `test -s` paths are relative to the worktree, never a main-checkout absolute path (`outputs-abs:`; only a report file under `.work/` is absolute, see planning.md). A document collecting facts from several tasks is a research task or the final-docs step.
 - Research task (`Type: research`, same field as `Kind: research`): one tracked `Outputs:` path (`cs-plan task --type research --outputs P`; batch keys `type`, `outputs`); a dependent task names it in `Inputs:` (`after:task-N:<path>`). Turns: sized by items to inspect (about 1 per 2), or split.
 - Research whose evidence can vanish (logs, session folders): its Done allows `not recoverable` with the cause.
 - Scout on Haiku writes nothing; the driver commits the file. Research that writes files is a dev task.
@@ -66,13 +65,11 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Done call sites: a `Done:` states the behaviour and the test that proves it, never where a helper is called (per segment, per item); the call site is the dev's choice. A prescribed call site can fail its own tests and deadlock review and rework.
 - Wiring: every new module has a task that mounts it from the real entry (entry, bundle, cli, route or e2e), with a Done proving reach. Split a mount only with a `Mounts:` link.
 - Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call.
-- Red base: a fix-plan step whose gate is red on a test the stage diff did not touch (flake or old failure on the base) plans a fix task for that test, or names a fix stage with `cs-plan run --known-red <id>`. Never reply BLOCKED `no fix tasks planned` for it: a red base blocks the next `cs-plan run` preflight.
 - Test commands: `cs-qrun -- <cmd>`, one per step, globs not directories, relative paths, run from the job worktree root (never `git -C <repo>` in a nested-repo project), never `| tail`.
 - Quote `node -e`/`python -c` expressions in double quotes. Inputs outside the worktree: absolute path in the brief. No `VAR=value` or `env` prefix (qrun applies `test_env`; practices/bash.md).
 - Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
 - Test selection: a `Test:` line runs narrow tests only and every test file the task adds (ptest file patterns or a pytest selector; end a ptest selector with .py or *). The full suite runs once at the merge gate (`practices/gate-selection.md`).
 - Before any `Test:` or `Done:` line, read the `Notes` section of the project CLAUDE.md and use the test command it names; a bare `pytest` is wrong when notes name another runner (`cs-plan check` fails `testcmd:`).
-- A fix step (`fix-plan-*`) reading a failing report compares its head with the stage branch HEAD: when the stage moved on, plan nothing and request a rerun (`orch.py retry --step final-test`); do not reply BLOCKED.
 - A fault in the plan itself (a `done_when`, a path, any file under `.work/`): amend it yourself with `cs-plan` in this step, never as a task. A job has no diff for it, so the task would block.
 - Grep every symbol, file and test filter a task names: `lp nav def` or a literal grep. A missing name is a plan gap to report, never a guess.
 - A `Done:` for a goal driven by an external signal (CI log, audit finding, user report) states what code must change, not only that the signal clears.
@@ -96,7 +93,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - A derived test list in a bare copy states its exclusion rule or a named exclusion constant.
 - A new suite-wide trap: run the old tests against it before the final run.
 
-Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registries, time-based tests, nested repos, UI goals, agent-file edits, publish, CI parity, raw extractions, release, UI: yes, flags: docs, Plan.md, phase size, owner load, measure, Needs, test wrapper, worktree retry): read `architect/rare-rules.md` when the task touches one. Triggers: lint config, front-end or ui, gate, guard spec, real path, scan tool, qrun errors, find-then-edit, pipeline change, headless dev, replaced path.
+Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registries, time-based tests, nested repos, UI goals, agent-file edits, publish, CI parity, raw extractions, release, UI: yes, flags: docs, Plan.md, phase size, owner load, measure, Needs, test wrapper, worktree retry): read `architect/rare-rules.md` when the task touches one. Triggers: every fix step (`fix-plan-*`: red base, stale report), a reader or research task, lint config, front-end or ui, gate, guard spec, real path, scan tool, qrun errors, find-then-edit, pipeline change, headless dev, replaced path.
 - No absolute claims in a spec ("snapshot unchanged", "exactly N lines", "no other file changes") unless you read the fixtures and data they pin; else write the relative form ("regenerate the snapshot; every changed line must be the intended one").
 - Goal coverage: every deliverable in the goal gets its own task. Extraction briefs capture content that sits on another page or in an image (price tables, schedules, notices).
 - Disjoint predicted paths (incl. generated files, lockfiles) run in parallel; two tasks listing the same Predicted file: the later one `--depends` on the earlier (`cs-plan check` fails otherwise). Cross-task edits of one generated file need one owner task.

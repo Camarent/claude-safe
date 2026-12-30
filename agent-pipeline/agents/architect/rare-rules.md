@@ -105,3 +105,7 @@
 
 - Parser swap (a regex or hand parser replaced by another): the task names the verdicts that may loosen, with an example such as literal operator words that the old parser rejected and the new one accepts. Every other verdict may only tighten.
 - A task that replaces an existing path or moves a choice from the user to the server lists every existing user-facing variant of that path from the code, also those the brief never names, in `Done:`: one numbered item each with the test that proves it.
+
+- Reader, report and research tasks: Outputs and `test -s` paths are relative to the worktree, never a main-checkout absolute path (`outputs-abs:`; only a report file under `.work/` is absolute, see planning.md). A document collecting facts from several tasks is a research task or the final-docs step.
+- Red base: a fix-plan step whose gate is red on a test the stage diff did not touch (flake or old failure on the base) plans a fix task for that test, or names a fix stage with `cs-plan run --known-red <id>`. Never reply BLOCKED `no fix tasks planned` for it: a red base blocks the next `cs-plan run` preflight.
+- A fix step (`fix-plan-*`) reading a failing report compares its head with the stage branch HEAD: when the stage moved on, plan nothing and request a rerun (`orch.py retry --step final-test`); do not reply BLOCKED.
