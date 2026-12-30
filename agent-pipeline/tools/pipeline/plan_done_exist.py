@@ -1,4 +1,5 @@
-"""Done and Test targets that must exist when the task runs (`done-missing:` error), and DB tests whose task has no DB env field (`db-env:` warning)."""
+"""Done and Test targets that must exist when the task runs (`done-missing:` error), quoted texts a Done line changes or keeps
+that no listed file holds (`done-symbol:` warning), and DB tests whose task has no DB env field (`db-env:` warning)."""
 
 import fnmatch
 import glob
@@ -6,14 +7,20 @@ import os
 import re
 
 from . import plan_files as pf
-from .configuration import DB_ENV_FIELD, DB_ENV_WARN_PREFIX, DB_TEST_RE, DONE_MISSING_PREFIX, DONE_PATH_EXTS
+from .configuration import DB_ENV_FIELD, DB_ENV_WARN_PREFIX, DB_TEST_RE, DONE_MISSING_PREFIX, DONE_PATH_EXTS, DONE_SYMBOL_PREFIX
 from .plan_files import paths_in, task_paths
 from .plan_rules_gates import transitive_deps
-from .task_text import field
+from .task_text import done_block, field
 from .util import read_text
 
 DB_TEST = re.compile(DB_TEST_RE, re.IGNORECASE)
 GLOB_TOKEN_RE = re.compile(r"[\w.\-/*]+")  # task_text.TOKEN_RE plus `*`: a glob word is one token
+QUOTED = r"(?:`([^`\n]{3,80})`|\"([^\"\n]{3,80})\")"  # a symbol or help text as a Done line quotes it
+# a quoted text that must exist before the task: the object of a removal or rename, or the subject of a line that says it stays or goes
+OLD_TEXT_RES = (
+    re.compile(r"\b(?:remov(?:e|es|ed)|drop(?:s|ped)?|delet(?:e|es|ed)|renam(?:e|es|ed)|replac(?:e|es|ed)) (?:\w+ ){0,2}" + QUOTED, re.IGNORECASE),
+    re.compile(QUOTED + r" (?:stays?|(?:is|are) (?:kept|removed|gone|renamed|unchanged|no longer))\b", re.IGNORECASE),
+)
 GLOB_STAR = "*"  # a Done or Test word with this character is a glob: it is in the repo when a repo file matches it
 
 
@@ -76,6 +83,30 @@ def _done_missing(d, tid, repo, ents) -> list[str]:
     ]
 
 
+def _held_texts(repo, predicted) -> list[str] | None:
+    """-> the text of each PREDICTED file that REPO holds; None when an entry is a folder or a glob (the task lists no single files)."""
+    paths = [os.path.join(repo, p) for p in predicted]
+    if any(GLOB_STAR in p or os.path.isdir(p) for p in paths):
+        return None
+    return [read_text(p) for p in paths if os.path.isfile(p)]
+
+
+def _done_symbols(d, tid, repo, ents) -> list[str]:
+    """-> [a `done-symbol:` warning] per quoted text that the Done lines of TID remove, rename or keep and that no file of its Predicted paths holds.
+    Silent when no such file exists yet, and for a text a task it depends on names (that task may make it)."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    held = _held_texts(repo, paths_in(text))
+    if not held:
+        return []
+    before = "\n".join(read_text(os.path.join(d, dep + ".md")) for dep in transitive_deps(ents, tid))
+    quoted = {q for pattern in OLD_TEXT_RES for m in pattern.finditer("\n".join(done_block(text))) for q in m.groups() if q}
+    return [
+        f"{DONE_SYMBOL_PREFIX} {tid}: Done changes or keeps `{q}`, which no file of Predicted paths holds: name the file that has it, or correct the text"
+        for q in sorted(quoted)
+        if (name := q.split("(")[0].strip() or q) not in before and not any(name in t for t in held)
+    ]
+
+
 def _db_env(d, tid) -> list[str]:
     """-> [a `db-env:` warning] when TID runs a DB test in its Test field and has no non-empty DB env field."""
     text = read_text(os.path.join(d, tid + ".md"))
@@ -86,5 +117,5 @@ def _db_env(d, tid) -> list[str]:
 
 
 def check(d, tid, repo, ents) -> list[str]:
-    """-> the `done-missing:` errors and `db-env:` warnings of task TID. ENTS are read_entries(d); REPO is the project root."""
-    return _done_missing(d, tid, repo, ents) + _db_env(d, tid)
+    """-> the `done-missing:` errors and the `done-symbol:` and `db-env:` warnings of task TID. ENTS are read_entries(d); REPO is the project root."""
+    return _done_missing(d, tid, repo, ents) + _done_symbols(d, tid, repo, ents) + _db_env(d, tid)

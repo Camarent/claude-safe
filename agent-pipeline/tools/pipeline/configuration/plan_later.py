@@ -25,6 +25,7 @@ MISSING_ENV_RES = (
     re.compile(r"(?i:environment|env) variable [`'\"]?([A-Z][A-Z0-9_]+)[`'\"]? (?:is )?(?:not set|unset|missing|required)\b"),
     re.compile(r"(connection to server (?:at|on socket) [^\n]{1,160}? failed)"),
 )
+DONE_SYMBOL_PREFIX = "done-symbol:"  # warning prefix: a Done line removes, renames or keeps a quoted text that no listed file holds
 DB_ENV_WARN_PREFIX = "db-env:"  # warning prefix of a DB test with no DB env field
 
 # hook-site check (plan_hook_site.check_hook_site): the task fields whose lines may claim a hook, the claim regex (group sym: the check symbol, group file: the pipeline file that should call it), the warning prefix, and the pipeline subfolder the call sites are searched in

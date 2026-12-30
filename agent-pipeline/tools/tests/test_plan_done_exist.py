@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_done_exist, plan_problem
-from pipeline.configuration import DB_ENV_WARN_PREFIX, DONE_MISSING_PREFIX
+from pipeline.configuration import DB_ENV_WARN_PREFIX, DONE_MISSING_PREFIX, DONE_SYMBOL_PREFIX
 from tests.support.tmpdirs import tracked_mkdtemp
 
 ME = "task-2"  # the task under check; asserts use these names, not literals
@@ -48,6 +48,25 @@ class DoneExist(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith(DONE_MISSING_PREFIX + " " + ME + ":"))
         self.assertIn("src/nowhere.py", out[0])
+
+    def test_a_done_line_about_a_text_no_listed_file_holds_is_a_warning(self):
+        self.put("src/engine.py", 'def run():\n    """Run one round."""\n')
+        head = "Predicted paths: src/engine.py, src/new.py\nDone: "
+        for done in ("C1 remove `old_cost`", "C1 the engine renames the helper `old_cost(x)` to `cost`", 'C1 the help text "Run all rounds" stays'):
+            with self.subTest(done=done):
+                out = self.check(head + done + "\n")
+                self.assertEqual(len(out), 1, out)
+                self.assertTrue(out[0].startswith(f"{DONE_SYMBOL_PREFIX} {ME}:"), out)
+        self.assertEqual(plan_problem.KIND_LEVELS["done-symbol"], plan_problem.WARN)
+
+    def test_a_done_line_about_a_text_that_exists_or_is_new_passes(self):
+        self.put("src/engine.py", 'def run():\n    """Run one round."""\n')
+        for done in ("C1 remove `run()`", 'C1 "Run one round" is unchanged', "C1 `new_cost` returns the cost"):
+            with self.subTest(done=done):
+                self.assertEqual(self.check(f"Predicted paths: src/engine.py\nDone: {done}\n"), [])
+        self.assertEqual(self.check("Predicted paths: src/new.py\nDone: C1 remove `old_cost`\n"), [])  # nothing to read yet
+        self.task(DEP, "Predicted paths: src/engine.py\nDone: C1 add `dep_made`\n")
+        self.assertEqual(self.check("Predicted paths: src/engine.py\nDone: C1 replace `dep_made` by a table\n"), [])
 
     def test_a_test_path_missing_everywhere_is_an_error(self):
         out = self.check("Predicted paths: src/engine.py\nTest: pytest tests/test_gone.py\n")
