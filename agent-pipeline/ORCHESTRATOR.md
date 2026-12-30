@@ -47,7 +47,7 @@ Read only when starting pipeline work (planning or running stages). Agents and o
 
 **NEVER SKIP WITHOUT LOG:** every `orch.py skip`, and every red base, red test or warning left unfixed, gets a backlog entry through `cs-backlog add` in the same pass: step, reason, evidence (command and output line) and the proper treatment (fix stage or task).
 
-**Red base:** a flaky or failing test the stage did not touch is fixed through a small stage: `cs-plan run`, then `/run-feature <name>`, so review, gates and retro run. The lead never hand-builds and hand-merges a fix PR, and never skips the red step. While the base is red, plan the fixing stage with `cs-plan run --known-red <test-id>` (repeatable), which names each known red test so the red-base preflight lets the stage start.
+**Red base:** a flaky or failing test the stage did not touch is fixed through a small stage: `cs-plan run`, then `/run-feature <name>`, so review, gates and retro run. The lead never hand-builds and hand-merges a fix PR, and never skips the red step. While the base is red, plan the fixing stage with `cs-plan run --known-red <test-id>` (repeatable), which names each known red test so the red-base preflight lets the stage start. Say in the prompt that all known reds go into one task: a red task gate counts against its task, so with two fix tasks neither passes alone.
 
 **Main-dirt BLOCKED:** a dev or anyone who wrote into the main checkout ends the step BLOCKED with a `MAIN-DIRT:` note; the driver never deletes or reverts. The lead finds the writer, clears or commits the files, then retries. Details: `practices/pipeline-steps.md` "MAIN-DIRT attribution". Guard-ignored globs: `main_guard_ignore_globs` in `pipeline.json`.
 

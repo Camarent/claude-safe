@@ -1,4 +1,4 @@
-"""A dev BLOCKED for a tests or environment reason with a commit: one verify script step (Test lines, then gates). Green goes to review with no ask; red goes back to the dev with the output; no commit still asks the lead."""
+"""A dev BLOCKED for a tests or environment reason with a commit: one verify script step (Test lines, then gates). Green goes to review with no ask; red asks the lead; no commit still asks the lead."""
 
 import os
 import sys
@@ -60,10 +60,11 @@ class BlockedDevVerifyTest(_Base):
         self.assertNotEqual(r["action"], "ask_main")
         self.assertEqual((r["action"], r["role"]), ("dispatch", "reviewer"))
 
-    def test_red_verify_sends_the_dev_back_with_the_output(self):
+    def test_red_verify_asks_the_lead_and_names_the_output(self):
         r = self.nxt(self.verify_run("FAIL", "VERDICT: FAIL\nflake8: E501 line too long\n"))
-        self.assertEqual((r["action"], r["role"]), ("dispatch", "dev"))
-        self.assertIn("v.md", r["prompt"])  # the dev's prompt names the verify output file it reworks from
+        self.assertEqual(r["action"], "ask_main")  # another dev run would only repeat the BLOCKED
+        self.assertIn("checks are red", r["message"])
+        self.assertIn("v.md", r["message"])
 
     def test_blocked_verify_asks_the_lead(self):
         r = self.nxt(self.verify_run("BLOCKED", "VERDICT: BLOCKED\nno job worktree\n"))

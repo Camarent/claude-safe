@@ -130,7 +130,7 @@ Moves, renames, rewrites: a script with a dry run first, `--apply` to execute; t
 
 ## Lesson: red base gates and nested course repos
 - Cause: a dev edited through a nested repo link (`workspace/<course>`); parallel gates collided on one fixed test file.
-- Rule: a link is not read-only. `linkguard.py` snapshots it at dev start, reverts tracked changes after, keeps the patch. The dev reports `pre-existing red` or runs `wt.py add-repo`; it never asks the lead. A red gate on the base is reported, never BLOCKED; a base-red-to-BLOCKED rule contradicts the driver's base clearing.
+- Rule: a link is not read-only. `linkguard.py` snapshots it at dev start, reverts tracked changes after, keeps the patch. A dev that must change that repo runs `wt.py add-repo`. A red gate counts against the task, also when it is red on the base: a dev that cannot fix it inside the task reports BLOCKED with the gate and the test.
 - Rule: an event with a `task` key carries what the retry ladder reads (`role`); a log-only event uses another key. Wait/sleep functions take an injected clock and sleep, so a test never sleeps for real; messages and file names live in `pipeline.configuration` (`LINK_*`, `BASE_WHY_*`, `CLEAR_WHY_*`). See `agents/dev.md`, `ORCHESTRATOR.md`.
 
 ## Lesson: a missing hook binary on Edit or Write must fail open

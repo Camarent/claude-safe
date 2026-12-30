@@ -1538,8 +1538,8 @@
     "logs/**"
    ],
    "gate_artifact_keep": 5,
-   "gate_base_check": true,
-   "gate_collision_reruns": 1,
+   "gate_base_check": false,
+   "gate_collision_reruns": 0,
    "gate_flake_rerun": true,
    "gate_heavy": false,
    "gate_heavy_slots": 1,
@@ -2079,15 +2079,15 @@
    "regex_sha256": "99740dc1e4f9f337a6eb0a2484aaf4f842523f4d972dbf4399863d26a5b90f9b"
   },
   "facade.LINK_BASE_FILE": "linkbase.json",
-  "facade.LINK_COMMIT_NOTE": "FAIL: path outside this task's worktree: a commit was made in the main copy of a nested repo this task does not list ({repos}). It was left in place for the lead to revert. Do not run git commands in a linked repo. If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`; a gate that is red on the base is not yours: report `pre-existing red: <command>` and finish DONE.",
-  "facade.LINK_FIX": "If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`; a gate that is red on the base is not yours: report `pre-existing red: <command>` and finish DONE.",
+  "facade.LINK_COMMIT_NOTE": "FAIL: path outside this task's worktree: a commit was made in the main copy of a nested repo this task does not list ({repos}). It was left in place for the lead to revert. Do not run git commands in a linked repo. If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`. A red gate counts against this task, also when it is red on the base: if you cannot fix it inside the task, reply `BLOCKED: <gate>: <test>`.",
+  "facade.LINK_FIX": "If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`. A red gate counts against this task, also when it is red on the base: if you cannot fix it inside the task, reply `BLOCKED: <gate>: <test>`.",
   "facade.LINK_GIT_MERGE_FILES": [
    "MERGE_HEAD",
    "SQUASH_MSG"
   ],
-  "facade.LINK_NEW_FILES_NOTE": "FAIL: path outside this task's worktree: new untracked files appeared in a nested repo this task does not list ({files}, +{more} more). They were left in place. If you created them, remove them (`rm`) after you have made them in your own worktree. If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`; a gate that is red on the base is not yours: report `pre-existing red: <command>` and finish DONE.",
-  "facade.LINK_UNSAVED_NOTE": "FAIL: path outside this task's worktree: you changed tracked files of a nested repo this task does not list ({files}, +{more} more). They were left in place because a patch of them could not be saved. Do not edit files outside your worktree. If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`; a gate that is red on the base is not yours: report `pre-existing red: <command>` and finish DONE.",
-  "facade.LINK_WRITE_NOTE": "FAIL: path outside this task's worktree: you changed tracked files of a nested repo this task does not list ({files}, +{more} more). Your change was reverted there and kept as a patch: {patch} (`git apply` it in that repo). Do not edit files outside your worktree. If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`; a gate that is red on the base is not yours: report `pre-existing red: <command>` and finish DONE.",
+  "facade.LINK_NEW_FILES_NOTE": "FAIL: path outside this task's worktree: new untracked files appeared in a nested repo this task does not list ({files}, +{more} more). They were left in place. If you created them, remove them (`rm`) after you have made them in your own worktree. If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`. A red gate counts against this task, also when it is red on the base: if you cannot fix it inside the task, reply `BLOCKED: <gate>: <test>`.",
+  "facade.LINK_UNSAVED_NOTE": "FAIL: path outside this task's worktree: you changed tracked files of a nested repo this task does not list ({files}, +{more} more). They were left in place because a patch of them could not be saved. Do not edit files outside your worktree. If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`. A red gate counts against this task, also when it is red on the base: if you cannot fix it inside the task, reply `BLOCKED: <gate>: <test>`.",
+  "facade.LINK_WRITE_NOTE": "FAIL: path outside this task's worktree: you changed tracked files of a nested repo this task does not list ({files}, +{more} more). Your change was reverted there and kept as a patch: {patch} (`git apply` it in that repo). Do not edit files outside your worktree. If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the files under `Extra files:`. A red gate counts against this task, also when it is red on the base: if you cannot fix it inside the task, reply `BLOCKED: <gate>: <test>`.",
   "facade.LINK_WRITE_PATCH": "linkwrite-{task}-{stamp}-{repo}.patch",
   "facade.LINK_WRITE_SHOWN": 5,
   "facade.LIVE_LOG_FILE": "driver.log",
@@ -2715,7 +2715,6 @@
   "facade.PREREVIEW_SKIP_ASK": "ask_main",
   "facade.PREREVIEW_SKIP_REVIEWER": "reviewer",
   "facade.PREREVIEW_WHY": "local pre-review",
-  "facade.PRE_EXISTING_RED": "pre-existing red: <command>",
   "facade.PRICES_TABLE": [
    [
     "opus-5-6",
@@ -2851,8 +2850,8 @@
     "logs/**"
    ],
    "gate_artifact_keep": 5,
-   "gate_base_check": true,
-   "gate_collision_reruns": 1,
+   "gate_base_check": false,
+   "gate_collision_reruns": 0,
    "gate_flake_rerun": true,
    "gate_heavy": false,
    "gate_heavy_slots": 1,
@@ -4140,7 +4139,7 @@
   },
   "facade.VERIFY_REPORT_FILE_PATTERN": "report-retry-\\d+\\.md",
   "facade.VERIFY_REPORT_LABEL": "retry --verify",
-  "facade.VERIFY_WHY": "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red goes back to the dev",
+  "facade.VERIFY_WHY": "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red asks the lead",
   "facade.VIBE_BACKOFF_S": 5,
   "facade.VIBE_BAKEOFF_CMD": "vibe",
   "facade.VIBE_BAKEOFF_PRICES": [

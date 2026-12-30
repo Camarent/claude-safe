@@ -65,9 +65,7 @@ DOCFIX_WHY = "docfix: repeated docs-only one-line finding applied by script, the
 
 ENV_REPAIR_WHY = "environment repair (worktree_setup rerun in the job worktree)"  # steps_env: `why` prefix of the repair dispatch
 
-VERIFY_WHY = (
-    "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red goes back to the dev"  # steps_verify: the why of the check step
-)
+VERIFY_WHY = "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red asks the lead"  # steps_verify: the why of the check step
 
 TEST_RUN_WHY = "test run"  # steps_env: the red step kind of a test run that runs again after the repair
 
