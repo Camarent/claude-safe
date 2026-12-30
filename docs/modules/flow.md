@@ -23,10 +23,13 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 
 ## 3. Checks
 - A test that fails in the full run and passes when rerun alone is flaky (`FLAKY_LINE`).
+- A script step whose own program breaks (its output ends in a Python traceback, or the file cannot be opened) is `BLOCKED` with the reason `SCRIPT_CRASH_REASON`: a pipeline fault. The driver asks the lead and starts no dev run. A script step that only gave no verdict runs again once, and the dev's result stays.
 - A test or gate run that hits its time limit on an overloaded host (5-minute load above `OVERLOAD_LOAD_PER_CPU` per CPU) is waited out and rerun (`overload_wait`, `OVERLOAD_WAITS_S`: 30 min, then 1 hour). This covers driver script steps, the base preflight and `done_when`; no fixer run or retry session is used. A script step that still times out is BLOCKED.
 
 ## 4. Review
 - The reviewer reads the diff against the task's Done lines. Its verdict is `PASS`, `FAIL` or `ESCALATE`.
+- The related-tests check (`review_checks.py`) ignores a test that is red on the job base too. A base run that cannot load a test, or that fails and names no test, proves nothing: the check reports that the tests could not run.
+- An audit report that says `FIXES` and lists only nits is taken as `CLEAN` (`audit_intake.nits_only`), because the fix plan skips nits. A re-audit opens no new round for a nit.
 
 ## 5. Merge
 - A dirty checkout blocks the merge (`_local_merge_repo`). Nothing is deleted.
