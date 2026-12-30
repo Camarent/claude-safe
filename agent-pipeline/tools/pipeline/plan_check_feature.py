@@ -34,6 +34,7 @@ from .plan_files import (
     tasks_path,
 )
 from .plan_gate_cmd import full_gate_problem
+from .plan_phases import broken_phase_rows
 from .plan_rules_done import acceptance_problems, done_when_problems, manual_tag, reads_as_prose, release_flag_problems
 from .plan_shell_syntax import shell_syntax_problem
 from .util import read_text
@@ -204,7 +205,7 @@ def _produced_paths(fdir, phases) -> list[str]:
 
 def _plan_head_problems(a, phases, fdir):
     """Problems for Plan.md itself: phase sizes, the acceptance checklist."""
-    probs = phase_size_problems(phases)
+    probs = broken_phase_rows(read_text(plan_path(a))) + phase_size_problems(phases)
     if not checklist_items(read_text(plan_path(a))):
         probs.append(f"{PLAN_FILE}: `## Acceptance checklist` is missing or empty: one `- cmd:` or `- eyes:` line per checkable end-state item")
     checklist = acceptance_problems(read_text(plan_path(a)), repo_dir(a.dir, project(a.dir)), _produced_paths(fdir, phases))

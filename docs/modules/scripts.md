@@ -24,7 +24,7 @@ They check code, gate a branch before PR, and copy `agent-pipeline/` into `~/.cl
 - Plan commands added in the later-clear-8 stage (run from the workspace root, `cs-plan`):
   - `cs-plan check --fix --stage S` repairs the mechanical findings of stage S first, then checks (`fix_stage`, [plan_fix.py](../../agent-pipeline/tools/pipeline/plan_fix.py)). It adds Depends for two tasks that share a file with no depends path between them and adds a mentioned test file to Predicted paths.
   - `cs-plan replan --feature F --phase P --note TEXT` backs up the plan files of phase P and notes the lesson in the phase's plan notes (`replan_phase`, [plan_replan.py](../../agent-pipeline/tools/pipeline/plan_replan.py)). The phase status stays as it is.
-  - `cs-plan amend --feature F --phase P --done-when CMD --note TEXT` changes the done_when of one not-done phase (`amend_phase`, [plan_amend.py](../../agent-pipeline/tools/pipeline/plan_amend.py)).
+  - `cs-plan amend --feature F --phase P --done-when CMD --note TEXT` changes the done_when of one not-done phase (`amend_phase`, [plan_amend.py](../../agent-pipeline/tools/pipeline/plan_amend.py)). A `|` in a cell is written `\|`; a write is refused while a row of the phase table has the wrong column count.
 
 ## Key files
 - [dev.sh](../../scripts/dev.sh) - dev checks. All tool caches live in `./.uv`, or in `DEV_UV_DIR`.

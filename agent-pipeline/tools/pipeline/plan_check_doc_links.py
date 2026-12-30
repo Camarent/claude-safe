@@ -4,7 +4,7 @@ import os
 import re
 
 from . import task_text
-from .configuration import project
+from .configuration import README_DOC, project
 from .plan_files import PATH_FILE, paths_in
 from .util import read_text
 
@@ -25,20 +25,26 @@ def removed_paths(text) -> set[str]:
     return names
 
 
+MD_TARGET_RE = re.compile(r"\]\(\s*<?([^)\s>#]+)")  # the target of a markdown link, without its `#anchor`
+
+
 def _docs(repo) -> list[str]:
-    """Repo-relative paths of each markdown file under the project's docs_dir, [] when none is set or it is absent."""
+    """Repo-relative paths of the README and of each markdown file under the project's docs_dir (none when it is not set or absent)."""
     docs_dir = str(project(repo).get("docs_dir") or "")
     root = os.path.join(repo, docs_dir)
+    found = [README_DOC] if os.path.isfile(os.path.join(repo, README_DOC)) else []
     if not docs_dir or not os.path.isdir(root):
-        return []
-    found: list[str] = []
+        return found
     for dirpath, _, files in os.walk(root):
         found.extend(os.path.relpath(os.path.join(dirpath, f), repo) for f in files if f.endswith(".md"))
-    return sorted(found)
+    return sorted(set(found))
 
 
-def links(path, doc_text) -> bool:
-    """True when DOC_TEXT names PATH as a whole path, not as part of a longer one (`PATH.bak` is another file; `PATH.` at a sentence end is the same one)."""
+def links(path, doc_text, doc="") -> bool:
+    """True when DOC_TEXT names PATH as a whole path, not as part of a longer one (`PATH.bak` is another file; `PATH.` at a sentence end is the same one), or has a markdown link to it relative to the folder of DOC, the repo path of the text."""
+    here = os.path.dirname(doc)
+    if any(os.path.normpath(os.path.join(here, m)) == path for m in MD_TARGET_RE.findall(doc_text)):
+        return True
     return re.search(r"(?<![\w/.-])(?:\./)?" + re.escape(path) + r"(?![\w-]|\.\w)", doc_text) is not None
 
 
@@ -57,6 +63,6 @@ def check_doc_links(d, tid, repo) -> list[str]:
         probs.extend(
             f"docs-link: {tid}: {doc} links {path}, which this task deletes or renames; list {doc} in Predicted paths"
             for path in sorted(removed)
-            if links(path, doc_text)
+            if links(path, doc_text, doc)
         )
     return probs

@@ -27,6 +27,13 @@ All notable changes to this project are listed here. The format follows
 - guards: the researcher may run on Sonnet, a fix report may be written, and a reviewer's test run outside the job worktree is refused
 - agents: audit findings name the whole class, the audits report stale tests and code only tests use, and a reviewer does not fail a change that turns a red gate green or a file mode change
 - costs: a malformed transcript line no longer stops the session counters
+- plan: a `|` in a goal or done_when cell of `Plan.md` is escaped and read back, and a broken phase row is named instead of an unmet dependency
+- plan checks: a code task whose only files are under `.work` is refused, and `docs-link:` sees relative links and links in `README.md`
+- planner sessions take the Bash allow list of the `--dir` project, not of the folder they were started from
+- `cs-prepare-repo --check` lists the CI commands no gate covers, which `cs-plan run` would block on
+- vibe: the prompt names the job worktree and the scratch folder, and a run that took all its turns reports the turn cap
+- review: a dev DONE logged while a job check runs gets one more check, not an endless row of them
+- retro: the untasked-cost signal counts only dev and reviewer sessions
 
 ## [0.6.58] - 2026-12-29
 

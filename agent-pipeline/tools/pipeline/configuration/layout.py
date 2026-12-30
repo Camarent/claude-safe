@@ -10,6 +10,7 @@ SCRATCH_DIR = "tmp"  # the stage's scratchpad under WORK_DIR/<stage>: briefs nam
 TASKS_FILE = "TASKS.md"  # a stage's task list inside WORK_DIR
 PLAN_CONTEXT_FILE = "plan-context.md"  # the code leads a phase architect was given (written by cli_feature / plan_context)
 PLAN_FILE = "Plan.md"  # a feature's plan inside WORK_DIR
+README_DOC = "README.md"  # plan_check_doc_links.py: the repo file checked, besides docs_dir, for links to a deleted module
 PHASE_STAGE_PARTS = 3  # parts of a phase stage name FEATURE/phases/NN: a name with fewer parts is not a phase stage
 MASTER_MERGED_STEP = "master-merged"  # the driver step that squash-merges the stage PR
 PUSH_MASTER_STEP = "push-master"  # the ops step that pushes the release branch after the merge (phases_publish.py)

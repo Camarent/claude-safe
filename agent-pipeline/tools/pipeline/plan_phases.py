@@ -16,6 +16,8 @@ from .configuration import (
 from .util import read_text, write_text
 
 PHASE_HEAD = "| phase | goal | done_when | depends | paths | status | tasks |\n|---|---|---|---|---|---|---|\n"
+PHASE_ROW_COLS = (6, PLAN_PHASE_ROW_TASKS_COLS)  # 6 columns = a Plan.md written before the tasks estimate
+CELL_PIPE_RE = re.compile(r"(\\*)\|")  # a pipe with the backslashes before it: an odd count escapes the pipe
 PHASE_PREFIX = re.compile(r"^\d{2}-")  # the NN- a phase name may carry before the command adds its own
 
 
@@ -32,7 +34,28 @@ def csv(s) -> list[str]:
 
 
 def cell(s) -> str:
-    return str(s).replace("|", "/").replace("\n", " ").strip()
+    """-> the text S as one table cell: line breaks become spaces, each `|` is written `\\|` (a backslash before it is doubled), so split_row reads S back."""
+    return CELL_PIPE_RE.sub(lambda m: m[1] * 2 + "\\|", " ".join(str(s).split("\n"))).strip()
+
+
+def split_row(line) -> list[str]:
+    """-> the cells of a table row, each as it was before `cell` escaped it: a `|` after an odd number of backslashes belongs to its cell."""
+    cells, text, pos = [], "", 0
+    for m in CELL_PIPE_RE.finditer(line):
+        slashes = m[1]
+        text += line[pos : m.start()] + "\\" * (len(slashes) // 2)
+        pos = m.end()
+        if len(slashes) % 2:
+            text += "|"
+        else:
+            cells.append(text)
+            text = ""
+    cells.append(text + line[pos:])
+    if cells and not cells[0].strip():
+        cells = cells[1:]  # the pipe that opens the row
+    if cells and not cells[-1].strip():
+        cells = cells[:-1]  # the pipe that closes it
+    return [c.strip() for c in cells]
 
 
 def plan_path(a) -> str:
@@ -57,10 +80,22 @@ def _is_phase_dir(name):
 def parse_phase_rows(plan_md_text) -> list[dict]:
     out = []
     for line in plan_md_text.splitlines():
-        c = [x.strip() for x in line.strip().strip("|").split("|")]
-        if len(c) in (6, 7) and _is_phase_dir(c[0]):  # 6 columns = a Plan.md written before the tasks estimate
+        c = split_row(line)
+        if len(c) in PHASE_ROW_COLS and _is_phase_dir(c[0]):
             est = int(c[6]) if len(c) == PLAN_PHASE_ROW_TASKS_COLS and c[6].isdigit() else 0
             out.append({"dir": c[0], "goal": c[1], "done_when": c[2], "depends": csv(c[3]), "paths": csv(c[4]), "status": c[5], "tasks": est})
+    return out
+
+
+def broken_phase_rows(plan_md_text) -> list[str]:
+    """-> one text per phase row that parse_phase_rows cannot read: the row starts with a phase folder name and its column count is wrong."""
+    out = []
+    for line in plan_md_text.splitlines():
+        c = split_row(line) if line.lstrip().startswith("|") else []
+        if c and _is_phase_dir(c[0]) and len(c) not in PHASE_ROW_COLS:
+            out.append(
+                f"{PLAN_FILE}: the row of phase {c[0]} is broken: {len(c)} columns, needs {PLAN_PHASE_ROW_TASKS_COLS}; write a `|` inside a cell as `\\|` (cs-plan amend does it)"
+            )
     return out
 
 
@@ -190,10 +225,14 @@ def insert_before(a, phases, new, before) -> list[dict]:
 
 
 def write_phases(a, phases) -> None:
-    txt = read_text(plan_path(a)).split("## Phases")[0]
+    """Write the phase table of Plan.md from PHASES. PlanError when a row of the present table is broken: read_phases left it out, so the write would drop it."""
+    old = read_text(plan_path(a))
+    if broken := broken_phase_rows(old):
+        raise PlanError("; ".join(broken))
+    txt = old.split("## Phases")[0]
     rows = "".join(
         "| "
-        + " | ".join([p["dir"], cell(p["goal"]), cell(p["done_when"]), ",".join(p["depends"]), ",".join(p["paths"]), p["status"], str(p.get("tasks", 0))])
+        + " | ".join([p["dir"], cell(p["goal"]), cell(p["done_when"]), ",".join(p["depends"]), cell(",".join(p["paths"])), p["status"], str(p.get("tasks", 0))])
         + " |\n"
         for p in phases
     )

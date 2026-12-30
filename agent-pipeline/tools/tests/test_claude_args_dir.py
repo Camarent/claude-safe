@@ -1,13 +1,19 @@
 """claude_args: allowedTools and the ops rm pattern come from the run dir, not the process cwd."""
 
+import ast
 import json
 import os
+import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude
 from tests.support.tmpdirs import tracked_mkdtemp
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUN_DIR_POSITION = 5  # claude_args(agent, model, effort, prompt, run_dir)
 
 
 class RunDirTest(unittest.TestCase):
@@ -43,6 +49,25 @@ class RunDirTest(unittest.TestCase):
             json.dump({"bash_allow": ["ls *"]}, f)
         args = claude.claude_args("dev", None, None, "p", run_dir=self.d, scratch=f"{self.d}/.work/s/tmp")
         self.assertFalse(any("python3 -I" in a and ".work" in a for a in args))
+
+    def test_plan_dry_run_started_elsewhere_takes_the_allow_list_of_dir(self):
+        other = tracked_mkdtemp()
+        with open(os.path.join(other, "pipeline.json"), "w", encoding="utf-8") as f:
+            json.dump({"allow": ["Bash(other-project *)"]}, f)
+        cmd = [sys.executable, "-I", os.path.join(TOOLS, "plan.py"), "run", "--feature", "f", "--prompt", "goal", "--dir", self.d, "--dry-run"]
+        out = subprocess.run(cmd, cwd=other, capture_output=True, text=True, check=False)
+        self.assertIn("Bash(x validate *)", out.stdout, out.stderr)
+        self.assertNotIn("other-project", out.stdout)
+
+    def test_every_pipeline_call_names_the_run_dir(self):
+        missing = []
+        for path in sorted(Path(TOOLS, "pipeline").glob("*.py")):
+            calls = [n for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Call)]
+            for call in calls:
+                called = getattr(call.func, "attr", getattr(call.func, "id", ""))
+                if called == "claude_args" and len(call.args) < RUN_DIR_POSITION and not any(k.arg == "run_dir" for k in call.keywords):
+                    missing.append(f"{path.name}:{call.lineno}")
+        self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":
