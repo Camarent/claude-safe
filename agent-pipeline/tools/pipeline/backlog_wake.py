@@ -35,6 +35,7 @@ from .backlog_queue import held_features, next_batch, queue_order
 from .backlog_retro import run_retro
 from .backlog_send import deliver, flush
 from .backlog_state import BatchState, HistoryRow, LoopState
+from .blocked_notice import owner_question
 from .configuration import (
     BACKLOG_FEATURE_KIND,
     BACKLOG_GIVE_UP_STEPS,
@@ -52,12 +53,12 @@ from .configuration import (
 )
 from .configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_SELF_FILED_SKIP
 from .configuration.blocked_notice import (
-    BACKLOG_OPEN_DECISION,
     BACKLOG_OPEN_NOTE,
     BACKLOG_OPEN_REASON_LABEL,
     BACKLOG_OPEN_RESULT,
-    BLOCKED_NOTICE_DECISION_LABEL,
+    BACKLOG_OPEN_RETRY,
 )
+from .fixer_hook import blocked_dir
 from .stuck_reminder import no_driver
 
 logger = logging.getLogger(__name__)
@@ -391,7 +392,7 @@ def _advance(run: _Run, batch: BatchState) -> bool:
 
 
 def _notify_open(run: _Run, batch: BatchState, reason: str) -> None:
-    """Send the open notice of a landed batch whose sync failed: the batch, the plain reason and the decision needed.
+    """Send the open notice of a landed batch whose sync failed: the batch, the plain reason, and that the loop retries it alone.
     The note marks the send, so a later failed wake of the batch sends nothing.
     The mark is saved before the send, as _skip does."""
     if batch.note == BACKLOG_OPEN_NOTE:
@@ -401,7 +402,7 @@ def _notify_open(run: _Run, batch: BatchState, reason: str) -> None:
         [
             header(run.repo.name, batch.batch, BACKLOG_OPEN_RESULT),
             f"{BACKLOG_OPEN_REASON_LABEL}{plain(reason)}",
-            f"{BLOCKED_NOTICE_DECISION_LABEL}{BACKLOG_OPEN_DECISION}",
+            BACKLOG_OPEN_RETRY,
         ]
     )
     deliver(text, run.ports.send, run.state)
@@ -460,6 +461,7 @@ def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
         pause_command=settings.pause_command,
         held=tuple(entry.id for entry in held_features(store.entries(include_blocked=True))),
         step=_step(batch.note),
+        question=owner_question(blocked_dir(str(folder))),
         root_cause=read_text_or_empty(folder / BLOCKED_FILE),
         built=built_phases(folder),
         report=str(folder / BLOCKED_FILE) if (folder / BLOCKED_FILE).is_file() else str(folder),

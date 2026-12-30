@@ -23,6 +23,7 @@ from .configuration import (
     EV_SKIP,
     FAIL,
     METRICS_LOG,
+    NO_FIX_ASK,
     NOT_GREEN_SKIP_NOTES,
     PASS,
     PREREVIEW_SKIP_ASK,
@@ -115,7 +116,7 @@ def _dev_stop(a, task, mine, rid, s, last):
     ) is not None:  # no ladder, no retry: the owner decides once (wait for upstream, accept the risk with `orch.py skip`, or change the brief)
         return {
             "action": "ask_main",
-            "message": f"{task['id']}: NO FIX, owner decision: {why}; report {last['file']}. No further tries run. "
+            "message": f"{task['id']}: {NO_FIX_ASK}: {why}; report {last['file']}. No further tries run. "
             "Decide: wait for the cause to be fixed (then `orch.py retry`), accept the risk (`orch.py skip`), or change the brief." + hint(a, task["id"]),
         }
     if last["verdict"] == ESCALATE and not (s.sonnet_dev or s.dev_esc > 1):

@@ -151,7 +151,7 @@ def _batch_dispatch(a, evs, tasks, flags, n, gone, held) -> dict | None:
     merged = readiness_state(a, evs, tasks, flags, gone).merged
     asks += batch.asks + [
         {
-            "message": f"{LEAD_STEP_PREFIX} manual step {t['id']}: {t['manual']}. "
+            "message": f"{LEAD_STEP_PREFIX} {t['id']}: {t['manual']}. "
             f"Do it, then run `orch.py skip --step {t['id']}` (stage {a.stage}); its dependents wait for it."
         }
         for t in open_manual(evs, tasks, merged)

@@ -41,6 +41,7 @@ from pipeline.configuration import (
     EXIT_LIMIT,
     FIX_FIXED,
     FIX_NEEDS_LEAD,
+    FIX_NEEDS_OWNER,
     FIX_PARTIAL,
     FIX_RUN_FAILED,
     FIXER_FALLBACK_ASK,
@@ -231,15 +232,17 @@ class DriveTest(unittest.TestCase):
             report.write_text(f"ask id: {FIXER_FALLBACK_ASK}\nstep: s1\ncause: code\nstatus: {status}\nproof command: pytest\n\nbody\n", encoding="utf-8")
         return report
 
-    def test_a_needs_lead_fix_report_gives_up_at_once_with_retries_left(self) -> None:
-        report = self._block_on_ask(FIX_NEEDS_LEAD)
-        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False)])
-        self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
-        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
-        self.assertEqual(final.phase, BACKLOG_PHASE_GIVING_UP)
-        self.assertEqual(final.note, BACKLOG_REASON_NEEDS_LEAD.format(ask=FIXER_FALLBACK_ASK, report=str(report)))
-        self.assertEqual(fakes.session_count, 0)
-        self.assertEqual(fakes.kinds(), ["driver"])
+    def test_a_fix_report_that_gives_the_ask_back_gives_up_at_once_with_retries_left(self) -> None:
+        for status in (FIX_NEEDS_LEAD, FIX_NEEDS_OWNER):
+            with self.subTest(status=status):
+                report = self._block_on_ask(status)
+                fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False)])
+                self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
+                final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+                self.assertEqual(final.phase, BACKLOG_PHASE_GIVING_UP)
+                self.assertEqual(final.note, BACKLOG_REASON_NEEDS_LEAD.format(ask=FIXER_FALLBACK_ASK, report=str(report), status=status))
+                self.assertEqual(fakes.session_count, 0)
+                self.assertEqual(fakes.kinds(), ["driver"])
 
     def test_a_fixed_partial_or_missing_fix_report_still_retries(self) -> None:
         for status in (FIX_FIXED, FIX_PARTIAL, None):
@@ -267,7 +270,7 @@ class DriveTest(unittest.TestCase):
         self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
         final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
         self.assertEqual(final.phase, BACKLOG_PHASE_GIVING_UP)
-        self.assertEqual(final.note, BACKLOG_REASON_NEEDS_LEAD.format(ask=FIXER_FALLBACK_ASK, report=str(report)))
+        self.assertEqual(final.note, BACKLOG_REASON_NEEDS_LEAD.format(ask=FIXER_FALLBACK_ASK, report=str(report), status=FIX_NEEDS_LEAD))
         self.assertEqual(fakes.session_count, 0)
         self.assertEqual(fakes.kinds(), ["driver"])
 

@@ -36,14 +36,12 @@ from .configuration import (
     EXIT_LIMIT,
     FEATURE_OPT,
     FIX_FIXED,
-    FIX_NEEDS_LEAD,
     REUSE_OPT,
     RUN_MODE,
     USAGE_TOKEN_KEYS,
     WORK_DIR,
 )
-from .fixer_hook import blocked_dir, read_open_asks, report_path, retry_times
-from .fixer_report import parse_header
+from .fixer_hook import blocked_dir, left_open
 from .plan_run_guard import holds_job
 
 
@@ -91,7 +89,7 @@ def _plan(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: 
 
 
 def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings) -> BatchState:
-    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer reports as needs-lead, gives up at once: no retry session can answer it."""
+    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer gives back, gives up at once: no retry session can answer it."""
     folder = _folder(settings, state)
     (folder / BLOCKED_FILE).unlink(missing_ok=True)  # a block file from an earlier run must not read as this run's block
     code = ports.command(_driver_argv(settings.launcher, state.batch), settings.repo, _env(state), folder / BACKLOG_LOOP_LOG_FILE)
@@ -99,9 +97,9 @@ def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings
         return _save(loop_state, state, phase=BACKLOG_PHASE_LANDED, note="")
     if code == EXIT_BLOCKED and (check := _manual_check(folder)) is not None:
         return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_MANUAL.format(check=check))
-    if code == EXIT_BLOCKED and (decision := _needs_lead_decision(folder)) is not None:
-        ask, report = decision
-        return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_NEEDS_LEAD.format(ask=ask, report=report))
+    if code == EXIT_BLOCKED and (back := left_open(blocked_dir(str(folder)))):
+        ask, report, status = back[0]
+        return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_NEEDS_LEAD.format(ask=ask, report=report, status=status))
     reason = BACKLOG_REASON_NO_LANDING if code == 0 else BACKLOG_REASON_DRIVER_EXIT.format(code=code)
     return _block(state, loop_state, ports, settings, reason)
 
@@ -127,42 +125,6 @@ def _manual_check(folder: Path) -> str | None:
     if BACKLOG_MANUAL_BLOCK not in text:
         return None
     return text.splitlines()[0]
-
-
-def _needs_lead_decision(folder: Path) -> tuple[str, str] | None:
-    """The first open ask of the block folder whose fix report header says needs-lead, with its report path; None when none does.
-
-    An ask the lead retried (fixer_hook.retry_times) starts over when its needs-lead report predates the retry, so it is not a give-up.
-    A missing, unreadable or invalid report is not needs-lead.
-    """
-    block_folder = blocked_dir(str(folder))
-    retried = retry_times(block_folder)
-    for ask in read_open_asks(block_folder):
-        report = report_path(block_folder, ask)
-        if _header_status(report) != FIX_NEEDS_LEAD:
-            continue
-        if ask in retried and _report_mtime(report) <= retried[ask]:
-            continue
-        return ask, report
-    return None
-
-
-def _report_mtime(report: str) -> float:
-    """The modification time of the fix report at REPORT (epoch seconds), 0.0 when the file is missing."""
-    try:
-        return Path(report).stat().st_mtime
-    except OSError:
-        return 0.0
-
-
-def _header_status(report: str) -> str | None:
-    """The status word of the fix report at REPORT, or None when the file is missing, unreadable or has no valid header."""
-    try:
-        text = Path(report).read_text(encoding="utf-8")
-    except OSError:
-        return None
-    header = parse_header(text)
-    return None if header is None else header.status
 
 
 def _retry_session(state: BatchState, ports: LoopPorts, settings: DriveSettings) -> None:

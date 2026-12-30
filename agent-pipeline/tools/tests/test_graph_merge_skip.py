@@ -1,4 +1,4 @@
-"""pipeline.graph: a wave's merge step skipped (`orch.py skip`) or already in the work branch is not dispatched again, late batches included."""
+"""pipeline.graph: a batch's merge step skipped (`orch.py skip`) or already in the work branch is not dispatched again."""
 
 import json
 import os

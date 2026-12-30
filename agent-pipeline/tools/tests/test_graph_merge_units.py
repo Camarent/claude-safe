@@ -1,4 +1,4 @@
-"""pipeline.graph: worktree-mode script merge ladder, dependency-mode partial merge, manual steps, index refresh warning, PR steps."""
+"""pipeline.graph: worktree-mode script merge ladder, manual steps, index refresh warning, PR steps."""
 
 import io
 import json

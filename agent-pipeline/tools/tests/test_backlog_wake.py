@@ -167,7 +167,8 @@ class BacklogWakeTest(unittest.TestCase):
         notice = ports.sent[1]
         self.assertIn(_batch_dir(repo).name, notice)
         self.assertIn(f"Reason: sync failed: update: {DIVERGED}", notice)
-        self.assertIn("Decision needed: ", notice)
+        self.assertNotIn("Decision needed", notice)  # the loop retries the sync alone
+        self.assertIn("No decision needed", notice)
         batch = LoopState(repo).load_batch()
         self.assertEqual((batch and batch.phase, batch and batch.note), (BACKLOG_PHASE_LANDED, BACKLOG_OPEN_NOTE))
 
@@ -369,6 +370,7 @@ class BacklogWakeTest(unittest.TestCase):
         lines = ports.sent[-1].split("\n")
         self.assertIn("Step: driver", lines)
         self.assertNotIn("Step: unknown", lines)
+        self.assertIn(f"Decision needed: phase p1: {BACKLOG_MANUAL_BLOCK} make x", lines)  # the question itself, not "retry or park"
 
     def test_resume_runs_the_open_batch_from_each_saved_phase(self):
         cases = [

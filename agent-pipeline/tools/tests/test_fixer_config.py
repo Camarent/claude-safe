@@ -25,7 +25,7 @@ class FixerConfigTest(unittest.TestCase):
         self.assertEqual(FIX_REPORT_NAME.format(ask_id="a2"), "fix-a2.md")
 
     def test_status_and_cause_words(self):
-        self.assertEqual(FIX_STATUSES, ("fixed", "partial", "needs-lead"))
+        self.assertEqual(FIX_STATUSES, ("fixed", "partial", "needs-lead", "needs-owner"))
         self.assertEqual(FIX_CAUSES, ("plan", "code", "pipeline", "environment", "flaky", "reviewer", "other"))
 
     def test_metrics_event_name(self):

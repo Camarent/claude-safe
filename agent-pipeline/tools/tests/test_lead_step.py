@@ -18,7 +18,7 @@ from pipeline.plan_files import PlanError
 from pipeline.tasks import parse_tasks
 from tests.support.tmpdirs import tracked_mkdtemp
 
-STAGE_TASKS = "# Stage: s\nGoal: g\n## Tasks\n- task-1 a - review: task\n\n## Graph\nflags: no-merge no-test no-audit no-retro no-index no-push no-clean\n"
+STAGE_TASKS = "# Stage: s\nGoal: g\nGraph: depends\n\n## Tasks\n- task-1 a - review: task\n\n## Graph\nflags: no-merge no-test no-audit no-retro no-index no-push no-clean\n"
 
 
 class StageBase(unittest.TestCase):

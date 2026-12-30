@@ -18,6 +18,7 @@ from pipeline.configuration import (
     EXIT_OK,
     FIX_FIXED,
     FIX_NEEDS_LEAD,
+    FIX_NEEDS_OWNER,
     FIX_PARTIAL,
     FIX_REPORT_NAME,
     FIX_RUN_FAILED,
@@ -39,6 +40,7 @@ from pipeline.fixer_hook import (
     supervise,
 )
 from pipeline.fixer_report import uncommitted_note
+from pipeline.supervise_ports import SuperviseHooks
 from pipeline.util import read_jsonl
 
 ON = FixerSettings(enabled=True, max_runs=2)
@@ -253,6 +255,18 @@ class FixerHookTest(unittest.TestCase):
         self.assertEqual(again.supervise(), EXIT_BLOCKED)
         self.assertNotIn("fixer", again.calls)
 
+    def test_a_needs_owner_run_stops_with_one_notify_and_gets_no_second_session(self):
+        self._write_block("a1: dev BLOCKED\n")
+        calls = []
+        stub = Stub(self.stage, [EXIT_BLOCKED], [["a1"]], status=FIX_NEEDS_OWNER)
+        code = supervise(
+            self.stage, self.stage, stub.run_driver, stub.run_fixer, stub.read_asks, ON, stub.record, SuperviseHooks(notify=lambda: calls.append(1))
+        )
+        self.assertEqual((code, len(calls)), (EXIT_BLOCKED, 1))
+        again = Stub(self.stage, [EXIT_BLOCKED], [["a1"]])
+        self.assertEqual(again.supervise(), EXIT_BLOCKED)
+        self.assertNotIn("fixer", again.calls)
+
     def test_stuck_ask_does_not_block_a_new_ask_in_the_same_pause(self):
         self._write_block("a1: dev BLOCKED\nb2: dev BLOCKED\n")
         Stub(self.stage, [EXIT_BLOCKED], [["a1"]], status=FIX_NEEDS_LEAD).supervise()
@@ -260,72 +274,6 @@ class FixerHookTest(unittest.TestCase):
         self.assertEqual(again.supervise(), EXIT_OK)
         self.assertEqual(again.fixer_args[1], ["b2"])
         self.assertEqual(again.records[-1][1], ["b2"])
-
-
-def _decision_fixer(decision):
-    """A fixer stub whose fixed reports carry one decision line after the header."""
-
-    def run_fixer(stage, asks, reports, brief=""):
-        os.makedirs(os.path.join(stage, FIXES_DIR), exist_ok=True)
-        for ask, path in zip(asks, reports, strict=True):
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(f"ask id: {ask}\nstep: s1\ncause: code\nstatus: fixed\nproof command: pytest\ndecision: {decision}\n\nbody\n")
-        return
-
-    return run_fixer
-
-
-class DecisionNoticeTest(unittest.TestCase):
-    """Each decision line of a fixer run is sent once, naming project, stage and ask; a send error never changes the run."""
-
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.stage = os.path.join(tmp.name, "stage-x")
-        os.makedirs(self.stage)
-
-    def _supervise(self, fixer, notify):
-        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_OK], [["a1"]])
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            code = supervise(self.stage, self.stage, stub.run_driver, fixer, stub.read_asks, ON._replace(notify=notify), stub.record)
-        return code, err.getvalue()
-
-    def test_decision_sent_once_naming_project_stage_and_ask(self):
-        sent = []
-        code, err = self._supervise(_decision_fixer("took option B, it keeps the check"), lambda text: sent.append(text) or True)
-        self.assertEqual(code, EXIT_OK)
-        self.assertEqual(len(sent), 1)
-        for part in ("stage-x", "a1", "took option B, it keeps the check"):
-            self.assertIn(part, sent[0])
-        self.assertNotIn("decision", err)
-
-    def test_report_without_decision_sends_nothing(self):
-        sent = []
-        _, err = self._supervise(Stub(self.stage, [], []).run_fixer, lambda text: sent.append(text) or True)
-        self.assertEqual(sent, [])
-        self.assertEqual(err, "")
-
-    def test_no_sender_writes_decision_to_stderr(self):
-        code, err = self._supervise(_decision_fixer("needs a rule change"), None)
-        self.assertEqual(code, EXIT_OK)
-        self.assertIn("needs a rule change", err)
-
-    def test_send_error_does_not_change_run(self):
-        def down(text):
-            raise OSError("network down")
-
-        code, err = self._supervise(_decision_fixer("keep the gate"), down)
-        self.assertEqual(code, EXIT_OK)
-        self.assertIn("keep the gate", err)
-
-    def test_decision_with_bot_token_is_redacted_before_send(self):
-        token = "123456789:" + "AAbbCCdd" * 4
-        sent = []
-        self._supervise(_decision_fixer(f"set the token to {token} and retry"), lambda text: sent.append(text) or True)
-        self.assertEqual(len(sent), 1)
-        self.assertNotIn(token, sent[0])
-        self.assertIn("set the token to", sent[0])
 
 
 def _fixed_report(ask_id, files):

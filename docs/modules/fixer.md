@@ -15,7 +15,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 - After the session, `_run_status` reads the headers of the reports and sets one run status. `record` writes the metrics event (see below). Then `supervise` relaunches the driver.
 - Loop stops, and the blocked code goes to the lead, when:
   - an ask returns after a fixer run (`fixed` set): the fix did not clear it;
-  - the run status is `needs-lead` or `failed`;
+  - the run status is `needs-lead`, `needs-owner` or `failed`;
   - an ask has used `max_runs` fixer runs (counted per ask id in `runs`).
 - A run with no valid report for one ask has status `failed` (`FIX_RUN_FAILED`); it is not a header word.
 
@@ -37,8 +37,9 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 - Path: `<stage>/fixes/fix-<ask-id>.md`. The folder is `FIXES_DIR` (`fixes`); the file name is `FIX_REPORT_NAME`. One file per ask.
 - Header, first in the file: the fields of `FixHeader` (`ask_id`, `step`, `cause`, `status`, `proof`), read by `parse_header`. Their words are fixed:
   - `cause`: one of `FIX_CAUSES` (`plan`, `code`, `pipeline`, `environment`, `flaky`, `reviewer`, `other`).
-  - `status`: one of `FIX_STATUSES` (`fixed`, `partial`, `needs-lead`). `proof` is the command that shows the fix.
+  - `status`: one of `FIX_STATUSES` (`fixed`, `partial`, `needs-lead`, `needs-owner`). `needs-lead`: the lead session can clear it (a tool, the environment, a replan). `needs-owner`: only the owner can answer. `proof` is the command that shows the fix.
 - Files line: an optional line right after the five header fields, `files:`, holds the repo-relative paths the fix changed. `report_files` reads it.
+- Decision line: an optional line after those, `decision:`, read by `report_decision`. A `needs-owner` report must have it: it is the question to the owner. In any other report it is a choice the fixer made itself; it stays in the report and nobody gets a message.
 - Body: the block, how the cause was found, every changed file with its reason, the verification run and its result, what is left open.
 
 ## Committed fixes
@@ -52,8 +53,16 @@ A pipeline-cause or code-cause fix edits files. Before this rule, those edits co
 ## backlog.md line
 One line per fix: date, cause category, one sentence of cause, the report path. `add_backlog_line` (`pipeline/fixer_report.py`) writes the line through the `BacklogStore` of `pipeline/backlog_file.py`, the same store that `cs-backlog add` uses, so the lock and the id rules are shared. It adds the line once per cause: when a line with the same cause already exists, it adds the report path to that line instead of a new one. `add_backlog_line` rejects a line that reports finished work (`reports_finished_work`: `C<n>: DONE`, `PASS` or `MET` with the status right after the label's colon, then at most a full stop and one `[...]` note) with a ValueError, and the `fix_report.py backlog` command exits 1 with the file unchanged.
 
+## Who hears of a block
+`blocked_notifier` ([blocked_notice.py](../../agent-pipeline/tools/pipeline/blocked_notice.py)) is called once at each final block of a run the owner started.
+- A question goes to the owner at once, with its text. `owner_question` takes it from each `needs-owner` report and from the block lines the driver marks as waiting for a person: a manual step, a manual check of a phase, and `NO FIX`.
+- Any other block, also one with a missing or failed report, is tooling or environment. The terminal says so for the lead session. The owner's message goes out at once too, but without a sound, and says that no decision is needed yet.
+- No message is held back for another job to send later: such a job can be off, busy or killed, and the block would reach nobody. The stuck reminder is a second call, with a sound, in a project the loop timer watches ([backlog](backlog.md), C17).
+- A run that blocks again is told again, also with the same text. A message that cannot be sent is shown in the terminal.
+- A mistyped report does not hide a question (`report_question`): a `decision:` line counts under any status but `fixed` and `partial`.
+
 ## Metrics
-Each fixer run writes one `fixer_run` row (`EV_FIXER_RUN`) to the stage's metrics log through `record_run` in `pipeline/fixer_metrics.py`. The row holds the stage, the ask ids, start and end, the run status (`fixed`, `partial`, `needs-lead` or `failed`), and tokens and cost when the session reports them. `summary_line` prints the counts for the feature retro, so the retro shows how many blocks the fixer cleared and how many came back to the lead.
+Each fixer run writes one `fixer_run` row (`EV_FIXER_RUN`) to the stage's metrics log through `record_run` in `pipeline/fixer_metrics.py`. The row holds the stage, the ask ids, start and end, the run status (`fixed`, `partial`, `needs-lead`, `needs-owner` or `failed`), and tokens and cost when the session reports them. `summary_line` prints the counts for the feature retro, so the retro shows how many blocks the fixer cleared and how many came back to the lead.
 
 ## Tests
 `agent-pipeline/tools/tests/test_fixer_hook.py` (stub driver and fixer: one pause with open asks starts one fixer run and relaunches the driver; the same ask returning stops the loop; a run with no report counts as failed). `test_fixer_launch.py` covers the child run of `launch`. `test_pipeline_auto_fixer.py` covers `--no-fixer`, and `test_fixer_config.py` the `fixer` project key. `test_fixer_report.py`, `test_fixer_metrics.py` and `test_agent_fixer.py` cover the report header, the metrics row and the agent file.

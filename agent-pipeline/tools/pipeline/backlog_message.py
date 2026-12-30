@@ -16,6 +16,7 @@ from .configuration.backlog_loop import (
     BACKLOG_STEP_UNKNOWN,
     BACKLOG_TAIL_COMMAND,
 )
+from .configuration.blocked_notice import BLOCKED_NOTICE_DECISION_LABEL
 from .configuration.layout import METRICS_LOG
 from .fixer_metrics import read_runs
 from .metrics import session_totals
@@ -83,6 +84,7 @@ class BatchEnd:
     pause_command: str
     held: tuple[str, ...] = ()
     step: str = BACKLOG_STEP_UNKNOWN  # the step that gave up: plan or driver; read only when the batch gave up
+    question: str = ""  # what only the owner can answer (blocked_notice.owner_question): a give-up asks this, not the general decision
     root_cause: str = ""  # the text of the batch BLOCKED.md; its first line is the root cause of a give-up
     built: tuple[tuple[str, int], ...] = ()  # the done phases of a give-up batch: (phase folder name, landed task count)
     report: str = ""  # the path of the report a give-up points the owner to
@@ -236,7 +238,7 @@ def _give_up_message(end: BatchEnd) -> str:
             f"Built: {_built_text(end.built)}",
             _counts_line(end.outcomes),
         ],
-        [*_held_line(end.held), BACKLOG_GIVE_UP_DECISION, f"Report: {plain(end.report)}"],
+        [*_held_line(end.held), f"{BLOCKED_NOTICE_DECISION_LABEL}{end.question}" if end.question else BACKLOG_GIVE_UP_DECISION, f"Report: {plain(end.report)}"],
     )
 
 

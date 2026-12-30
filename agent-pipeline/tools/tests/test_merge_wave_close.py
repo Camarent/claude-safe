@@ -261,7 +261,7 @@ class CloseBatchTest(unittest.TestCase):
         return [e for e in read_jsonl(self.log) if e["ev"] == "report" and e.get("task") == step and e.get("verdict") == DONE]
 
     def _batch_red(self, key="b1", tasks=(T2,)):
-        """A late batch ladder `merge-<key>` covering TASKS whose merge is red."""
+        """A batch ladder `merge-<key>` covering TASKS whose merge is red."""
         step = f"{MERGE_KEY_STEP_PREFIX}{key}"
         append_event(self.log, {"ev": "dispatch", "id": f"d-{key}", "task": step, "tasks": list(tasks)})
         rep = f"{self.t}/.work/s/{step}.md"
