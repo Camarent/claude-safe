@@ -10,10 +10,7 @@ TASK_FILE_RE = re.compile(r"task-\d+\.md")  # a task file of the stage folder (o
 
 
 def depends_closure(ents) -> dict[str, set]:
-    """-> {task id: every id it waits for, directly or through other tasks}, from the `depends` of each entry.
-
-    An old-form entry carries its derived depends.
-    """
+    """-> {task id: every id it waits for, directly or through other tasks}, from the `depends` of each entry."""
     by = {e["id"]: e for e in ents}
     out: dict[str, set] = {}
     for e in ents:

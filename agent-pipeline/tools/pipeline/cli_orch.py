@@ -144,7 +144,7 @@ def _record_dispatch(a, log, evs, d):
             "why": (why := d.get("why") or why_from(evs, d)),  # computed once: the cause and extra_round fields read it too
             **dispatch_fields(why),
             **dispatch_links(evs, d),  # the report this dispatch reacts to (answers)
-            **({"tasks": d["tasks"]} if d.get("tasks") else {}),  # a late merge batch: the tasks it covers
+            **({"tasks": d["tasks"]} if d.get("tasks") else {}),  # a merge batch: the tasks it covers
             **fix_round_fields(paths(a)[0], evs, d),
         },
     )

@@ -27,6 +27,7 @@ All notable changes to this project are listed here. The format follows
 
 - plans: a `TASKS.md` with tasks and without the header line `Graph: depends` is not run any more; the driver asks the lead and `cs-plan check` reports it. The reader for the old wave plans and their merge steps (`merge-w<N>`, late and partial merges) is gone
 - `cs-merge-wave --close-wave` (use `--close-batch b<k>`) and `cs-wave run --max-waves` (use `--max-dispatches`)
+- `cs-plan check` of a feature counts the tasks of a finished phase in the old form and does not check it
 
 ### Changed
 
@@ -42,6 +43,8 @@ All notable changes to this project are listed here. The format follows
 
 - stage driver: a project without worktrees whose tasks worked in place closes its merge batch at once; before, a `Graph: depends` plan stopped there with "no task can start"
 - plan writer: a rewrite of `TASKS.md` keeps a `Graph: depends` line that stood under `## Graph`
+- plan writer: the first task written to a `TASKS.md` without tasks adds the `Graph: depends` line
+- `cs-wave run --dry-run` of a project with worktrees shows its merge steps
 - rebase: a conflict in one repo of a job puts that repo and the ones rebased before it back as they were, files set aside included
 - task gate: the wait for another gate run's comparison with the stage base ends with the step's wait budget
 - tests: `ptest.py` without qrun holds the memory limit of one run and exits with 137 when it is stopped

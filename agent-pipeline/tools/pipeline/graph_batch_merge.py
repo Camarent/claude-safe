@@ -7,7 +7,7 @@ from .steps_phase import run_phase, step
 
 
 def _batch_tail(a, evs, members, flags, key, n):
-    """One late batch's merge over MEMBERS: the merge ladder of KEY, the index refresh, the PR push.
+    """One batch's merge over MEMBERS: the merge ladder of KEY, the index refresh, the PR push.
 
     The members are logged on the batch's base dispatch. -> an action while that is open, else None.
     """
@@ -39,7 +39,7 @@ def _batch_tail(a, evs, members, flags, key, n):
 
 
 def batch_action(a, evs, tasks, flags, st, n):
-    """The late batch: the open one (its ladder, index, PR push) until its ladder closes.
+    """The merge batch: the open one (its ladder, index, PR push) until its ladder closes.
 
     Then one new batch of the passed tasks not merged yet. At most one batch is open. -> action or None.
     """

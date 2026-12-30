@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check_feature, plan_check_task
@@ -120,6 +121,21 @@ class FeatureGoldenTest(unittest.TestCase):
         for case in FEATURE_CASES:
             with self.subTest(case):
                 self.assertEqual(run_feature(case), self.golden["feature"][case])
+
+    def _old_phase(self, status):
+        """check_feature on a plan whose first phase has an old-form TASKS.md and STATUS. -> [task count, problems...]."""
+        old = "## Tasks\n- task-1 one - review: wave W1\n- task-2 two - review: wave W2\n\n## Graph\nwave 1: task-1\nwave 2: task-2\n"
+        body = "Predicted paths: src/a/x.py\nTest: cs-qrun -- true\nDone: x\n"
+        extra = {"phases/01-a/TASKS.md": old, "phases/01-a/task-1.md": body, "phases/01-a/task-2.md": body}
+        md = plan([row("01-a").replace("| todo |", f"| {status} |"), row("02-b", paths="src/b")])
+        with mock.patch.dict(FEATURE_CASES, {"old": (md, None, ["01-a", "02-b"], extra)}):
+            return run_feature("old")
+
+    def test_a_done_phase_in_the_old_form_is_counted_and_not_checked(self):
+        self.assertEqual(self._old_phase("done"), [2])
+
+    def test_an_open_phase_in_the_old_form_is_a_problem(self):
+        self.assertTrue(any("Graph: depends" in p for p in self._old_phase("todo")[1:]))
 
     def test_refs_cases(self):
         for case in REFS_CASES:

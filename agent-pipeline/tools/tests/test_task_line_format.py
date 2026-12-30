@@ -86,6 +86,28 @@ class TaskLineFormatTest(unittest.TestCase):
         pf.write_tasks(self.dir, pf.read_entries(self.dir))
         self.assertIsNone(tasks.form_problem(self.path))
 
+    def test_a_rewrite_of_a_file_without_tasks_adds_the_form_line(self):
+        for start in ("", "# Stage: s\nGoal: g\nflags: no-merge\n"):
+            with self.subTest(start):
+                self._write(start)
+                pf.write_tasks(self.dir, [_entry()])
+                self.assertIsNone(tasks.form_problem(self.path))
+                self.assertEqual([e["id"] for e in pf.read_entries(self.dir)], [ID_FIRST])
+
+    def test_a_rewrite_does_not_pass_off_an_old_plan_as_the_new_form(self):
+        self._write(f"# Stage: s\n\n## Tasks\n- {ID_FIRST} Build - review: wave W1\n\n## Graph\nwave 1: {ID_FIRST}\n")
+        pf.write_tasks(self.dir, pf.read_entries(self.dir))
+        self.assertIsNotNone(tasks.form_problem(self.path))  # its order was in the waves: it must be planned again
+
+    def test_read_entries_keeps_the_tasks_of_a_finished_old_plan(self):
+        self._write(
+            f"## Tasks\n- {ID_FIRST} Build - owner: haiku - review: wave W1\n- [x] {ID_SECOND} Test - review: wave W12, sonnet - type: report - depends: {ID_FIRST}\n"
+        )
+        got = pf.read_entries(self.dir)
+        self.assertEqual(
+            [(e["id"], e["title"], e["type"], e["depends"]) for e in got], [(ID_FIRST, "Build", "", []), (ID_SECOND, "Test", "report", [ID_FIRST])]
+        )
+
     def test_read_entries_reads_plain_lines_the_writer_wrote(self):
         entries = [_entry(id=ID_FIRST), _entry(id=ID_SECOND, title="Second", depends=[ID_FIRST], wave=2)]
         pf.write_tasks(self.dir, entries)

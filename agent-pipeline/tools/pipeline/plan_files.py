@@ -140,7 +140,7 @@ from .plan_task_fields import (
 )
 from .shared_lists import is_shared_list, ordered_modes
 from .stagedir import resolve_stage
-from .tasks import FORM_LINE, ROW_TYPE
+from .tasks import FORM_LINE, ROW_TYPE, form_problem
 from .util import read_jsonl, read_text, work_path, write_text
 
 
@@ -193,7 +193,10 @@ def tasks_path(d) -> str:
     return os.path.join(d, TASKS_FILE)
 
 
-BULLET = re.compile(r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: task(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$")
+# `review: wave W<N>` is the bullet of a plan written before `Graph: depends`: a finished phase keeps its tasks, the driver never runs one (tasks.form_problem)
+BULLET = re.compile(
+    r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: (?:wave W\d+(?:, \w+)?|task)(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$"
+)
 
 
 def depth_of(rows: list[dict]) -> dict[str, int]:
@@ -264,11 +267,12 @@ def ops_rows(text) -> list[str]:
 
 def write_tasks(d, entries, new_ops=()) -> None:
     """Rewrite TASKS.md from ENTRIES. The Graph section stays empty (the depends are the graph).
+    The head gets the `Graph: depends` line when it stood elsewhere or the file had no tasks yet; a file with tasks and without the line never gains it.
     The manual step rows of the file are kept after the task bullets, and NEW_OPS rows are added after them."""
     old = read_text(tasks_path(d))
     head = old.split("## Tasks")[0].rstrip()
-    if FORM_LINE.search(old) and not FORM_LINE.search(head):  # a plan that has the line under "## Graph": keep it, the section is written empty
-        head += "\nGraph: depends"
+    if not form_problem(tasks_path(d)) and not FORM_LINE.search(head):
+        head = f"{head}\nGraph: depends".lstrip()
     head += "\n\n"
     body = "".join(bullet(e) + "\n" for e in sorted(entries, key=lambda e: int(e["id"][5:])))
     body += "".join(row + "\n" for row in [*ops_rows(old), *new_ops])

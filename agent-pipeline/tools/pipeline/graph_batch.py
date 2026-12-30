@@ -90,7 +90,7 @@ def state(a, evs, tasks, flags, gone) -> State:
 
 
 def pending_tasks(st: State, tasks) -> list[str]:
-    """Ids of the tasks that passed and are not merged yet, in task-list order: the members of the next late batch."""
+    """Ids of the tasks that passed and are not merged yet, in task-list order: the members of the next batch."""
     return [t["id"] for t in tasks if t["id"] in st.passed and t["id"] not in st.merged and not t.get("manual")]
 
 

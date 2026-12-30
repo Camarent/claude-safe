@@ -43,15 +43,16 @@ class LandingCutoff(Base):
         self.assertIn(MERGE_W1, r["message"])
 
     def test_replayed_wave_stays_merged_after_its_branches_are_cleaned_up(self):
-        self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
+        gone = self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
         self.tasks(NO_INDEX)
         self.log(*passed("task-1", "a1"), *passed("task-2", "a3"))
         already = self.patch(graph_merge_fix, "already_merged", return_value=True)
         graph.decide(self.a)  # first pass: the job branch is an ancestor, so the wave gets a durable skip
         self.assertEqual(len(self.skips()), 1)
         already.return_value = False  # later pass: squash merge and branch cleanup make git say "not merged"
+        gone.return_value = {"task-1", "task-2"}
         r = graph.decide(self.a)
-        self.assertNotIn(MERGE_W1, self.dispatch_ids(r))
+        self.assertFalse([t for t in self.dispatch_ids(r) if t.startswith("merge-")], r)
 
     def test_final_steps_wait_while_the_wave_merge_is_open(self):
         self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there

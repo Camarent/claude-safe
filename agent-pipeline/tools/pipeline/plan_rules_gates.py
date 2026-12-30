@@ -45,7 +45,7 @@ def transitive_deps(ents, tid) -> set:
 
 
 def _engine_deps(e) -> list:
-    """The dependencies the engine orders by: an old-form task's derived depends count too."""
+    """The dependencies the engine orders by: the ids of the bullet and of the task file's Depends line."""
     return e["depends"]
 
 

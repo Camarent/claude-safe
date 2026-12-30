@@ -90,13 +90,14 @@ class Base(unittest.TestCase):
 
 
 class SkippedMerge(Base):
-    def test_skipped_wave_merge_is_not_dispatched_and_no_late_merge(self):
-        self.log(*passed("task-1", "a1"), ev("skip", "merge-b1"))
+    def test_a_skip_of_a_batch_never_dispatched_moves_its_tasks_to_the_next_batch(self):
+        self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
+        self.log(*passed("task-1", "a1"), ev("skip", "merge-b1"))  # no dispatch yet: the log names no task of merge-b1
         d = self.first()
-        self.assertNotIn("merge", d["task"])
-        self.assertEqual(d["agent"], "dev")
+        self.assertEqual((d["task"], d["tasks"]), ("merge-b2", ["task-1"]))
 
     def test_skip_after_failed_merge_closes_the_merge_fix_too(self):
+        self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
         self.log(*passed("task-1", "a1"), *done("merge-b1", "a3", "script", "FAIL", "m1.md"), ev("skip", "merge-b1"))
         d = self.first()
         self.assertNotIn("merge", d["task"])
