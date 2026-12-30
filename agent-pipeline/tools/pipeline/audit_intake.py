@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Container
 
 from .audit_batch import ARCH_AGENT, SEC_AGENT
 from .configuration import (
@@ -12,6 +13,7 @@ from .configuration import (
     AUDITORS,
     BLOCKED,
     CLEAN,
+    DONE,
     ESCALATE,
     EV_REPORT,
     EV_RETRY,
@@ -29,7 +31,7 @@ from .configuration.status_marks import (
     NITS_RETRY_KEY,
     SEVERITY_NIT,
 )
-from .configuration.verdicts import UX_REVIEWER
+from .configuration.verdicts import FIX_PLAN, UX_REVIEWER
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
 from .steps_fields import kind_of_task
 from .steps_history import history
@@ -49,6 +51,7 @@ KEY_REASON = "reason"  # key of the reason in a nits answer row
 KEY_AUDIT = "audit"  # key of the audit that gave the answer (its first-pass step name) in the answered record
 KEY_PLANNED = "planned"  # key of the stage whose fix plan takes a fix answer in the answered record; absent: no fix plan took it yet
 KEY_AREA = "area"  # key of the finding area in a nits item
+FIRST_FIX_PLAN = f"{FIX_PLAN}-1"  # the fix plan of the first audit pass: the only one whose prompt names the nits to fix (fix_nits_clause)
 ANSWERS = (ANSWER_FIX, ANSWER_DROP)
 MD_SUFFIX = ".md"
 NITS_ONLY_REASON = "nits only: no wrong or risky finding, the nits stay in the report"
@@ -214,8 +217,6 @@ def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, b
     fixes = _waiting_fixes(root, stage, audit)
     if not fixes:
         return verdict, reason, fields
-    if not missing:  # with an answer missing the audit runs again, and its next report decides
-        record_answers(root, stage, {item_id: {KEY_PLANNED: stage} for item_id in fixes})
     return FIXES, reason if verdict == FIXES else f"nits items to fix: {', '.join(fixes)}", fields
 
 
@@ -227,7 +228,25 @@ def _first_pass_name(step: str) -> str:
 def _waiting_fixes(root: str, stage: str, audit: str) -> list[str]:
     """-> the ids that AUDIT answered fix and no fix plan took yet, sorted. An unreadable record raises NitsError."""
     record = read_answered(root, split_stage(stage)[0])
-    return sorted(i for i, row in record.items() if row.get(KEY_ANSWER) == ANSWER_FIX and row.get(KEY_AUDIT) == audit and KEY_PLANNED not in row)
+    return sorted(i for i, row in record.items() if _is_fix(row, (audit,)) and KEY_PLANNED not in row)
+
+
+def _is_fix(row: dict, audits: Container[str]) -> bool:
+    """-> True when the answered ROW is a fix answer of one of AUDITS."""
+    return row.get(KEY_ANSWER) == ANSWER_FIX and row.get(KEY_AUDIT) in audits
+
+
+def mark_planned(root: str, stage: str, evs: list[dict]) -> None:
+    """Record that the first fix plan of STAGE took the fix answers of the audits that asked for it (a FIXES report in EVS). Only a finished plan marks them:
+    until then a re-run of the audit still has to say FIXES for them (_waiting_fixes), or no fix plan follows and the finish must file them."""
+    asked = {_first_pass_name(e["task"]) for e in evs if e.get("ev") == EV_REPORT and e.get("verdict") == FIXES and audit_report_name(e["task"])}
+    try:
+        fixes = [i for audit in asked for i in _waiting_fixes(root, stage, audit)]
+    except NitsError as err:
+        logger.warning("stage %s: nits of its fix plan not marked, the finish files them: %s", stage, err)
+        return
+    if fixes:
+        record_answers(root, stage, {item_id: {KEY_PLANNED: stage} for item_id in fixes})
 
 
 def fix_nits_clause(root: str, stage: str, audits: list[str]) -> str:
@@ -236,7 +255,7 @@ def fix_nits_clause(root: str, stage: str, audits: list[str]) -> str:
     feature = split_stage(stage)[0]
     try:
         record = read_answered(root, feature)
-        items = [(i, item) for i, item in read_nits(root, feature) if record.get(i, {}).get(KEY_PLANNED) == stage and record[i].get(KEY_AUDIT) in audits]
+        items = [(i, item) for i, item in read_nits(root, feature) if _is_fix(record.get(i, {}), audits) and record[i].get(KEY_PLANNED, stage) == stage]
     except NitsError as err:
         logger.warning("feature %s: nits to fix not named in the fix plan: %s", feature, err)
         return ""
@@ -306,7 +325,10 @@ def nits_only(role: str, body: str) -> bool:
 
 
 def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
-    """-> (verdict, reason, report event fields) of the report of dispatch D (cli_orch.cmd_report). Only auditor reports go through intake; the others pass unchanged."""
+    """-> (verdict, reason, report event fields) of the report of dispatch D (cli_orch.cmd_report). Only auditor reports go through intake; the others pass unchanged.
+    The report of the stage's first fix plan marks the nits it took (mark_planned)."""
+    if d["task"] == FIRST_FIX_PLAN and verdict == DONE:
+        mark_planned(root, stage, evs)
     report_name = audit_report_name(d["task"])
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}

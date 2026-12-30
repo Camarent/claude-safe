@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_intake, cli_feature, cli_orch, nits_store, steps_review
 from pipeline.audit_batch import ARCH_AGENT, SEC_AGENT
 from pipeline.backlog_file import BacklogError, BacklogStore
-from pipeline.configuration import BLOCKED, CLEAN, ESCALATE, EV_DISPATCH, EV_REPORT, FIXES, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
+from pipeline.configuration import BLOCKED, CLEAN, DONE, ESCALATE, EV_DISPATCH, EV_REPORT, FIXES, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
 from pipeline.configuration.status_marks import ANSWER_DROP, ANSWER_FIX, NITS_MISSING_KEY
 from pipeline.configuration.verdicts import FAIL, PASS
 from pipeline.util import work_path
@@ -407,12 +407,19 @@ class AuditIntakeTest(unittest.TestCase):
         rows = [{"id": item_id, "answer": ANSWER_DROP, "reason": "cosmetic"} for item_id, _ in still_open]
         return audit_intake.intake(self.root, self.STAGE, self.stage_dir, step, self.REPORT, self._body(rows), (CLEAN, ""), list(evs))
 
+    def _report_fix_plan(self, step="fix-plan-1", verdict=DONE):
+        asked = [{"ev": "report", "task": "audit-arch", "verdict": FIXES}]
+        audit_intake.intake_report(self.root, self.STAGE, self.stage_dir, {"role": "architect", "task": step}, "", verdict, "", asked)
+
     def _assert_planned(self, verdict, reason):
         self.assertEqual(verdict, FIXES)
         self.assertIn(self.open[0], reason)
         clause = audit_intake.fix_nits_clause(self.root, self.STAGE, ["audit-arch"])
         self.assertIn("rename x", clause)
         self.assertNotIn("escape the path", clause)
+        self.assertEqual(audit_intake.settled_nits(self.root, self.STAGE), {self.open[1]})  # no fix plan reported yet
+        self._report_fix_plan()
+        self.assertIn("rename x", audit_intake.fix_nits_clause(self.root, self.STAGE, ["audit-arch"]))
         self.assertEqual(audit_intake.settled_nits(self.root, self.STAGE), set(self.open))
 
     def test_a_fix_answer_reaches_the_fix_plan_after_the_free_re_run(self):
@@ -431,7 +438,21 @@ class AuditIntakeTest(unittest.TestCase):
         self._fix_first("audit-arch", ESCALATE, drop)
         self.assertEqual(self._next_pass("audit-sec")[0], CLEAN)
         self.assertEqual(self._next_pass("audit-arch-opus")[0], FIXES)
+        self._report_fix_plan()
         self.assertEqual(self._next_pass("audit-arch")[0], CLEAN)
+
+    def test_a_stale_re_run_of_the_audit_before_the_fix_plan_keeps_the_fix_answer(self):
+        drop = {"id": self.open[1], "answer": ANSWER_DROP, "reason": "cosmetic"}
+        self.assertEqual(self._fix_first("audit-arch", CLEAN, drop)[0], FIXES)
+        verdict, reason, _fields = self._next_pass("audit-arch")  # the stage head moved: the audit runs again and finds nothing more
+        self._assert_planned(verdict, reason)
+
+    def test_only_a_finished_first_fix_plan_takes_the_fix_answers(self):
+        drop = {"id": self.open[1], "answer": ANSWER_DROP, "reason": "cosmetic"}
+        self._fix_first("audit-arch", CLEAN, drop)
+        self._report_fix_plan(verdict=BLOCKED)
+        self._report_fix_plan("fix-plan-2")
+        self.assertEqual(audit_intake.settled_nits(self.root, self.STAGE), {self.open[1]})
 
     def test_a_fix_answer_of_a_re_audit_stays_open_for_the_finish(self):
         drop = {"id": self.open[1], "answer": ANSWER_DROP, "reason": "cosmetic"}
