@@ -55,6 +55,21 @@ class AskSummaryTest(unittest.TestCase):
         self.assertIn(f"error tail, {rep}:\n    l6\n    l7\n    l8\n    l9\n    l10", text)
         self.assertNotIn("summary", text)
 
+    def test_summary_that_names_no_cause_keeps_the_last_lines(self):
+        cause = "CI red on stage/dev-cwd: ci"
+        for name, head in (
+            ("verdict", "VERDICT: BLOCKED"),
+            ("counts", "VERDICT: FAIL\ncounts: wrong 1, risky 0, nit 0"),
+            ("exit", "VERDICT: BLOCKED\nFAIL exit 127 (log: /x/q.log)"),
+        ):
+            with self.subTest(name):
+                rep = f"{self.d}/report-{name}.md"
+                Path(rep).write_text(f"{head}\n" + "".join(f"l{i}\n" for i in range(1, 7)) + f"{cause}\n", encoding="utf-8")
+                text = self._ask(rep)
+                self.assertIn(f"error tail, {rep}:\n    VERDICT: ", text)
+                self.assertIn(f"    l6\n    {cause}", text)
+                self.assertNotIn("    l1\n", text)
+
     def test_summary_escapes_non_printable_text(self):
         rep = f"{self.d}/report-escape.md"
         Path(rep).write_text("VERDICT: FAIL\nwrong: a\u200bb\n", encoding="utf-8")

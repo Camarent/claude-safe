@@ -31,6 +31,9 @@ ASK_SUMMARY_RE = re.compile(
     r"\s*(?:[-*]\s*|\d+[.)]\s*)?(?:VERDICT:|counts\b|wrong\b|risky\b|ESCALATE\b|PLAN-ERROR\b|SPEC-CONFLICT\b|FAIL\b)"
     rf"|\s*(?:[-*]\s*|\d+[.)]\s*)?{ESCALATE_DEFECT_RE.pattern}"
 )
+ASK_BARE_RE = re.compile(
+    r"\W*(?:VERDICT:\W*[\w-]+\W*$|counts\b|FAIL exit \d+ \(log: [^)]*\)$|(?:wrong|risky)\W*\d+\W+(?:risky|nit)\b)"
+)  # a summary line that names no cause: the bare verdict word, a counts line or the exit code of a command
 TASK_TITLE_RE = re.compile(
     r"\s*[-*]\s*(?:\[[ xX]\]\s*)?(?P<id>task-\d+)\b\s*(?:L\d+:\s*)?(?P<title>.*?)(?:\s[-\u2013\u2014]\s*(?:review|depends|type)\b.*)?$"
 )  # a TASKS.md bullet: the task id and its title (the text before its ` - review` / ` - depends` / ` - type` fields)
@@ -107,7 +110,8 @@ def _task_titles(stage):
 
 
 def _ask_tail(line):
-    """Summary of the first report file the ask names that exists: its verdict, counts and blocking lines, else its last lines.
+    """Summary of the first report file the ask names that exists: its verdict, counts and blocking lines. When none of them names a cause
+    (ASK_BARE_RE: a script stop writes it as plain text), its last lines, after the verdict and counts lines they leave out.
 
     A note when the ask names no report file.
     """
@@ -115,9 +119,10 @@ def _ask_tail(line):
         if os.path.isfile(path):
             lines = [x for x in read_text(path).splitlines() if x.strip()]
             picked = [x for x in lines if ASK_SUMMARY_RE.match(x)][:ASK_SUMMARY_LINES]
-            if picked:
+            if any(not ASK_BARE_RE.match(x) for x in picked):
                 return f"summary, {path}:\n" + "\n".join(f"    {_escape_nonprintable(x)}"[:ASK_SUMMARY_CHARS] for x in picked)
-            return f"error tail, {path}:\n" + "\n".join(f"    {_escape_nonprintable(x)}" for x in lines[-ASK_TAIL_LINES:])
+            tail = lines[-ASK_TAIL_LINES:]
+            return f"error tail, {path}:\n" + "\n".join(f"    {_escape_nonprintable(x)}" for x in [*(x for x in picked if x not in tail), *tail])
     return "error tail: none, the ask names no report file"
 
 
