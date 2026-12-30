@@ -41,7 +41,8 @@ def _docs(repo) -> list[str]:
 
 
 def links(path, doc_text, doc="") -> bool:
-    """True when DOC_TEXT names PATH as a whole path, not as part of a longer one (`PATH.bak` is another file; `PATH.` at a sentence end is the same one), or has a markdown link to it relative to the folder of DOC, the repo path of the text."""
+    """True when DOC_TEXT names PATH as a whole path, not as part of a longer one (`PATH.bak` is another file;
+    `PATH.` at a sentence end is the same one), or has a markdown link to it relative to the folder of DOC, the repo path of the text."""
     here = os.path.dirname(doc)
     if any(os.path.normpath(os.path.join(here, m)) == path for m in MD_TARGET_RE.findall(doc_text)):
         return True

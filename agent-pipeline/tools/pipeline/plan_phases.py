@@ -94,7 +94,8 @@ def broken_phase_rows(plan_md_text) -> list[str]:
         c = split_row(line) if line.lstrip().startswith("|") else []
         if c and _is_phase_dir(c[0]) and len(c) not in PHASE_ROW_COLS:
             out.append(
-                f"{PLAN_FILE}: the row of phase {c[0]} is broken: {len(c)} columns, needs {PLAN_PHASE_ROW_TASKS_COLS}; write a `|` inside a cell as `\\|` (cs-plan amend does it)"
+                f"{PLAN_FILE}: the row of phase {c[0]} is broken: {len(c)} columns, needs {PLAN_PHASE_ROW_TASKS_COLS}; "
+                "write a `|` inside a cell as `\\|` (cs-plan amend does it)"
             )
     return out
 
@@ -225,7 +226,8 @@ def insert_before(a, phases, new, before) -> list[dict]:
 
 
 def write_phases(a, phases) -> None:
-    """Write the phase table of Plan.md from PHASES. PlanError when a row of the present table is broken: read_phases left it out, so the write would drop it."""
+    """Write the phase table of Plan.md from PHASES. PlanError when a row of the present table is broken:
+    read_phases left it out, so the write would drop it."""
     old = read_text(plan_path(a))
     if broken := broken_phase_rows(old):
         raise PlanError("; ".join(broken))

@@ -379,7 +379,8 @@ def _early_result(route, res, export, answer, shape):
     if answer.startswith(VIBE_BLOCKED_MARK):  # the stop hook ended the run: calls waited for an approval a headless run cannot give; the role reruns on claude
         return _result(route, export, seconds, answer, True, "", shape)
     capped = _steps(export) >= route["max_turns"]
-    # no answer to report, so the role reruns on claude; a run that took all its turns was ended by the turn cap, also when vibe gives the exit code of a time limit
+    # no answer to report, so the role reruns on claude; a run that took all its turns was ended by the turn cap,
+    # also when vibe gives the exit code of a time limit
     if (rc == 0 and not answer) or (rc == TIME_LIMIT_EXIT and capped):
         why = f"the turn cap of {route['max_turns']} turns" if capped else "an empty reply"
         return _result(route, export, seconds, f"{VIBE_TURN_CAP_MARK} ({why})", True, "", shape)

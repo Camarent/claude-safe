@@ -849,7 +849,6 @@ E501	agent-pipeline/tools/pipeline/prompt_move.py	<module>	1
 E501	agent-pipeline/tools/pipeline/prompt_move.py	is_prompt_note	1
 E501	agent-pipeline/tools/pipeline/prompt_move.py	move_prompt_notes	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_call_row	1
-E501	agent-pipeline/tools/pipeline/provider_vibe.py	_early_result	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_no_verdict_reruns	2
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_rerun_plan	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_result	1

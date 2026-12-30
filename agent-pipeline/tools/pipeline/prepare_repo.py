@@ -224,7 +224,8 @@ def prepare(repo: str, dry_run: bool = False, add_worktrees: bool = False) -> li
 
 
 def report(repo: str) -> list[str]:
-    """-> problem lines nothing is written for: malformed audit-tools lines, no `worktrees` setting, gate tools missing, no gates, CI commands no gate covers, docs-links tool missing."""
+    """-> problem lines nothing is written for: malformed audit-tools lines, no `worktrees` setting, gate tools missing, no gates,
+    CI commands no gate covers, docs-links tool missing."""
     out = malformed_audit_lines(repo)
     if worktrees_missing(repo):
         out.append(

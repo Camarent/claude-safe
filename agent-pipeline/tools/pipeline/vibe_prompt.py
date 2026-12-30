@@ -62,7 +62,10 @@ def paths_note(worktree, scratch="") -> str:
     """-> the line that names the folders the run may write: the job worktree and, when set, its scratch folder, each by its absolute path."""
     root = os.path.abspath(worktree)
     where = f"`{root}` (the job worktree)" + (f" and `{os.path.abspath(scratch)}` (the scratch folder, for temp files)" if scratch else "")
-    return f"Allowed folders: write only under {where}, plus the files the Outputs line of the assignment names. A recursive grep (`grep -r`) outside the worktree is refused: use the grep tool."
+    return (
+        f"Allowed folders: write only under {where}, plus the files the Outputs line of the assignment names. "
+        "A recursive grep (`grep -r`) outside the worktree is refused: use the grep tool."
+    )
 
 
 def stop_rule() -> str:
@@ -86,7 +89,8 @@ def report_lines(task_prompt) -> str:
 
 
 def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELINES_DIR, scratch=""):
-    """-> (prompt, session args) for one vibe run. The frontmatter is not sent; `repo` is the folder the run works in, `scratch` its scratch folder (both named in the prompt)."""
+    """-> (prompt, session args) for one vibe run. The frontmatter is not sent; `repo` is the folder the run works in,
+    `scratch` its scratch folder (both named in the prompt)."""
     _, body = split_fence(agent_text)
     lp_lines = [line for line in body.split("\n") if LP_LINE.match(line)]
     rules = [_drop_claude_sentences(line) for line in body.split("\n") if not LP_LINE.match(line)]
