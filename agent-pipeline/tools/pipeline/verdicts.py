@@ -92,8 +92,8 @@ CHECK_ERROR_DEFECT_RE = re.compile(
     r"^[^\w\n]*(?:\d+[^\w\n]*)?(?:wrong|risky)[^\w\n]*:", re.I | re.M
 )  # a `wrong:` / `risky:` finding line, a numbered one too (`1. risky: <finding>`)
 # a criteria line whose status is NOT DONE (`- C2 routing: NOT DONE, ...`) still open: no CHECK-ERROR-only result;
-# a history word after the status does not count
-CHECK_ERROR_NOT_DONE_RE = re.compile(r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b[^\n:]*:\s*\W*NOT DONE\b", re.M)
+# the status follows a colon (the title may hold colons too), so a history word after the status does not count
+CHECK_ERROR_NOT_DONE_RE = re.compile(r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b[^\n]*:\s*\W*NOT DONE\b", re.M)
 PLAN_OR_SPEC_RE = re.compile(
     rf"^\W*(?:{re.escape(PLAN_ERROR)}|{re.escape(SPEC_CONFLICT)})\W*:", re.I | re.M
 )  # a plan or spec line routes elsewhere (steps_review)

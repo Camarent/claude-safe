@@ -70,6 +70,10 @@ class CheckErrorVerdict(unittest.TestCase):
         v, _ = verdicts.verdict("reviewer", text)
         self.assertEqual(v, "FAIL")
 
+    def test_done_report_with_colon_titled_criterion_not_done_stays_fail(self):
+        text = f"VERDICT: DONE\n{COUNTS}\n- C1 verdict parser: DONE\n- C2 verdict parser: routing: NOT DONE, no test"
+        self.assertEqual(verdicts.verdict("reviewer", text)[0], "FAIL")
+
     def test_done_report_with_history_not_done_stays_pass(self):
         text = f"VERDICT: DONE\n{COUNTS}\n- C1 verdict parser: DONE\n- C2 routing: done, was NOT DONE in round 1"
         self.assertEqual(verdicts.verdict("reviewer", text)[0], "PASS")
