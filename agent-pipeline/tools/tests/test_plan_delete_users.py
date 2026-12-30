@@ -27,7 +27,16 @@ class DeleteTestTest(unittest.TestCase):
 
     def test_a_test_line_naming_a_file_another_task_deletes_is_an_error(self):
         name = os.path.basename(TEST)
-        for goal in (f"delete `{TEST}`.", f"remove the old file {SCRIPT} and {TEST}", f"`{TEST}` is deleted", f"rename {TEST} to tests/test_new.py"):
+        for goal in (
+            f"delete `{TEST}`.",
+            f"remove the old file {SCRIPT} and {TEST}",
+            f"`{TEST}` is deleted",
+            f"rename {TEST} to tests/test_new.py",
+            f"drop {TEST}",
+            f"`{TEST}` was deleted",
+            f"{TEST} no longer exists",
+            f"remove {TEST} from the repo",
+        ):
             for line in (f"pytest {TEST}", f"scripts/dev.sh test test_a.py {name}"):
                 for depends in ((), ("task-1",)):
                     with self.subTest(goal=goal, line=line, depends=depends):
@@ -39,6 +48,9 @@ class DeleteTestTest(unittest.TestCase):
         for goal, line in (
             (f"remove the stale case from {TEST}", f"pytest {TEST}"),
             (f"delete {SCRIPT} and update {TEST}", f"pytest {TEST}"),
+            (f"do not delete {TEST}", f"pytest {TEST}"),
+            (f"never remove {TEST}; {TEST} must not be deleted", f"pytest {TEST}"),
+            (f"remove {TEST} from the slow list", f"pytest {TEST}"),
             (f"delete {TEST}", f"test ! -e {TEST} && pytest {UNRELATED}"),
             (f"delete {TEST}", f"pytest {UNRELATED}"),
         ):

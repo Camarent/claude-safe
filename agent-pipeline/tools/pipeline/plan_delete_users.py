@@ -14,10 +14,21 @@ DELETE_SPLIT_KIND = "delete-split"
 DELETE_TEST_KIND = "delete-test"
 # a delete or rename verb and the paths right after it: only filler words, `and` and commas may stand between them
 DELETE_OBJECTS_RE = re.compile(
-    rf"\b(?:delet|remov|renam)(?:e|es|ing)\b(?P<objects>(?:[\s,]+(?:(?:the|both|old|stale|obsolete|whole|test|tests|file|files|module|and)\b(?![/.])|(?:{PATH_FILE})(?![\w/])))+)",
+    rf"\b(?:(?:delet|remov|renam)(?:e|es|ing)|drop(?:s|ping)?)\b(?P<objects>(?:[\s,]+(?:(?:the|both|old|stale|obsolete|whole|test|tests|file|files|module|and)\b(?![/.])|(?:{PATH_FILE})(?![\w/])))+)",
     re.IGNORECASE,
 )
-DELETED_RE = re.compile(rf"(?P<path>{PATH_FILE})\s+(?:is|are|gets?)\s+(?:deleted|removed|renamed|gone)\b", re.IGNORECASE)
+DELETED_RE = re.compile(
+    rf"(?P<path>{PATH_FILE})\s+(?:(?:is|are|gets?|was|were|ha(?:s|ve) been|(?:must|shall|should|will) be)\s+(?:deleted|removed|renamed|dropped|gone)"
+    r"|no longer exists?|do(?:es)? not exist)\b",
+    re.IGNORECASE,
+)
+NEGATED_RE = re.compile(
+    r"(?:\bnot|n't|\bnever|\bwithout|\bno)\s+(?:\w+\s+)?$", re.IGNORECASE
+)  # the words before the verb: `do not delete`, `never again remove`
+# `remove tests/test_a.py from the slow list`: an entry of a list goes, the file stays
+FROM_LIST_RE = re.compile(
+    r"\s+from\s+(?:\S+\s+){0,3}?(?:\w*lists?|lines?|config\w*|settings?|baseline|table|matrix|index|\S+\.(?:json|toml|ya?ml|ini|cfg|md|txt))\b", re.IGNORECASE
+)
 ABSENCE_RE = re.compile(r"!\s+(?:test\s+)?-[ef]\s+\S+|\[\s+!\s+-[ef]\s+\S+")  # `test ! -e FILE`: this command passes only when the file is gone
 
 
@@ -53,9 +64,11 @@ def delete_split_problems(d, ents, repo) -> list[str]:
 
 def _deleted_tests(text) -> list[str]:
     """-> the test files the Goal or Done of a task TEXT deletes or renames, sorted: only a path that is the object of the verb
-    (`delete the old tests/test_a.py`, `tests/test_a.py is removed`), so `remove a case from tests/test_a.py` names none."""
+    (`delete the old tests/test_a.py`, `tests/test_a.py is removed`), so `remove a case from tests/test_a.py`,
+    `do not delete tests/test_a.py` and `remove tests/test_a.py from the slow list` name none."""
     prose = " ".join(value for name in ("Goal", "Done") for value in field_block(text, name)).replace("`", "")
-    found = {path for m in DELETE_OBJECTS_RE.finditer(prose) for path in re.findall(PATH_FILE, m.group("objects"))}
+    verbs = [m for m in DELETE_OBJECTS_RE.finditer(prose) if not NEGATED_RE.search(prose[: m.start()]) and not FROM_LIST_RE.match(prose, m.end())]
+    found = {path for m in verbs for path in re.findall(PATH_FILE, m.group("objects"))}
     found |= {m.group("path") for m in DELETED_RE.finditer(prose)}
     return sorted(p for p in found if TEST_FILE_RE.search(p))
 
