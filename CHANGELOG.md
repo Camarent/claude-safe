@@ -29,9 +29,9 @@ All notable changes to this project are listed here. The format follows
 - plan checks: `done-design:` reads test names and values of any language
 - backlog tools: the files are `cs_backlog.py` and `cs_backlog_loop.py`; `backlog_loop.py` forwards for installed timers, and the guard no longer blocks another project's `backlog.py`; the old names in a checkout from before the rename stay denied
 - verdicts: a report without a `VERDICT:` line has no verdict and runs once more; the guesses from its prose, its last line and its counts are gone
-- audits: a cost budget (`auditor_max_budget_usd`, `auditor_escalate_max_budget_usd`) ends an auditor session; the turn caps `auditor_max_turns` and `auditor_escalate_max_turns` are off by default
+- audits and reviews: a turn cap bounds each auditor, reviewer, examiner and probe session, never a sum of money, because the same sum buys different work on each model. The cap grows with the changed lines up to a maximum (`reviewer_max_turns`, `examiner_max_turns`, `probe_max_turns`, `turn_cap_lines`, `turn_cap_step`, `turn_cap_max`)
+- audits and reviews: from three quarters of its turn cap a session is told to write its report and to list what it did not check, which never counts as passed
 - audits: an auditor may run one test file or a short script to prove a finding, and a finding outside the entries of a backlog feature goes to the backlog instead of a fix round; a critical or high security finding there still blocks (`off_entry_security_blocks`)
-- audits: a session cut at its cost budget is not run again with the same budget: a first sec or arch pass goes to the Opus rerun, any other audit asks the lead
 
 ### Fixed
 

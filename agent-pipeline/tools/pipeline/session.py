@@ -52,7 +52,7 @@ def _claude_usage(res, args, run, before) -> dict[str, Any]:
     out = claude.usage(res, claude.guard_rows(run.env_extra.get(ENV_SCRATCH_DIR, ""), run.token), turn_cap=claude.max_turns_of(args))
     if before:
         out = session_resume.since(out, res, before)
-    out.update(provider=CLAUDE_PROVIDER, model=_claude_model(args), budget=claude.max_budget_of(args))
+    out.update(provider=CLAUDE_PROVIDER, model=_claude_model(args))
     return out
 
 

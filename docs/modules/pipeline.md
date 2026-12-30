@@ -71,6 +71,6 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [entry_drops.py](../../agent-pipeline/tools/pipeline/entry_drops.py) - entries whose every task the owner skipped.
 - [examiner_checkout.py](../../agent-pipeline/tools/pipeline/examiner_checkout.py) - names what an examiner changed in the main checkout.
 - [feature_review.py](../../agent-pipeline/tools/pipeline/feature_review.py) - the plan review of one phase: reviewer, fix round and the step for the gaps still named.
-- [audit_limits.py](../../agent-pipeline/tools/pipeline/audit_limits.py) - cost budget and turn cap of an auditor session.
+- [turn_caps.py](../../agent-pipeline/tools/pipeline/turn_caps.py) - turn cap of an auditor, reviewer, examiner or probe session: its size, its brief text and the hook that warns before it.
 - [audit_scan_phases.py](../../agent-pipeline/tools/pipeline/audit_scan_phases.py) - scans and open PR alerts before the audits.
 - [caller_stream.py](../../agent-pipeline/tools/pipeline/caller_stream.py) - output capture of one thread.

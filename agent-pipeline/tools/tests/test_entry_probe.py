@@ -97,11 +97,19 @@ class EntryProbeTest(unittest.TestCase):
         self.assertIn(".work/f/cards", plan)
         self.assertIn("One entry is one task", plan)
 
-    def test_the_session_has_a_budget_and_the_probe_model(self):
-        self.setting(probe_max_budget_usd=1.5)
+    def test_the_session_has_a_turn_cap_and_the_probe_model(self):
         self.probe()
         args = self.seen[0][1]
-        self.assertEqual((args[args.index("--model") + 1], args[args.index("--max-budget-usd") + 1]), ("sonnet", "1.5"))
+        self.assertEqual((args[args.index("--model") + 1], claude.max_turns_of(args)), ("sonnet", 80))
+        self.assertIn("cut after 80 turns", args[-1])
+        self.assertIn("turn_warning.py 60 80", args[args.index("--settings") + 1])
+
+    def test_a_project_sets_the_cap_and_a_removed_budget_key_does_nothing(self):
+        self.setting(probe_max_turns=9, probe_max_budget_usd=1.5)
+        self.probe()
+        args = self.seen[0][1]
+        self.assertEqual(claude.max_turns_of(args), 9)
+        self.assertNotIn("--max-budget-usd", args)
 
     def test_each_decision_is_run_or_marked_not_checked(self):
         self.probe()

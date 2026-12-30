@@ -101,7 +101,7 @@ class ReviewResetTest(unittest.TestCase):
         self.assertEqual(worktree_marks.review_pending(self.t, "s"), [])
 
     def run_one(self, agent, mutate=None):
-        c = SimpleNamespace(dir=self.t, stage="s", w=f"{self.t}/.work/s")
+        c = SimpleNamespace(a=self.a, dir=self.t, stage="s", w=f"{self.t}/.work/s")
         seen = {}
 
         def fake(args, cwd, done_file=None, env_extra=None, pgid_file=None, role=None, tier=None):
@@ -135,7 +135,7 @@ class ReviewResetTest(unittest.TestCase):
         self.assertEqual(worktree_marks.review_pending(self.t, "s"), [])
 
     def test_failed_reset_overrides_written_report(self):  # review audit H3
-        c = SimpleNamespace(dir=self.t, stage="s", w=f"{self.t}/.work/s")
+        c = SimpleNamespace(a=self.a, dir=self.t, stage="s", w=f"{self.t}/.work/s")
         d = {"id": "r1", "agent": "reviewer", "model": "haiku", "prompt": "p", "task": TASK}
         report = driver.work_path(c.w, "report-r1.md", create=True)
 

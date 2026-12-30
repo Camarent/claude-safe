@@ -18,13 +18,11 @@ EXAMINER_MODEL_KEY = "examiner_model"  # model of the examiner sessions
 UNCHECKED_BLOCKS_KEY = "examiner_unchecked_blocks"  # true: an entry with a scenario nobody could run asks the lead instead of only being shown
 UNEXAMINED_STAYS_KEY = "examiner_unexamined_stays"  # an entry no scenario of which could run stays in the backlog, blocked, when the loop lands it
 PROBE_MODEL_KEY = "probe_model"  # model of the probe sessions
-AUDITOR_BUDGET_KEY = "auditor_max_budget_usd"  # cost budget of an auditor or examiner session
-AUDITOR_ESCALATE_BUDGET_KEY = "auditor_escalate_max_budget_usd"  # cost budget of the Opus rerun after an auditor ESCALATE
-PROBE_BUDGET_KEY = "probe_max_budget_usd"  # cost budget of a probe session
+EXAMINER_TURNS_KEY = "examiner_max_turns"  # `claude --max-turns` of an examiner session
+PROBE_TURNS_KEY = "probe_max_turns"  # `claude --max-turns` of a probe session
 ENTRY_SESSION_CONTEXT_KEY = "entry_session_max_context"  # most context tokens of a session that a dev still goes on in
-AUDITOR_MAX_BUDGET_USD = 2.5  # default of AUDITOR_BUDGET_KEY; 0 = no budget
-AUDITOR_ESCALATE_MAX_BUDGET_USD = 6.0  # default of AUDITOR_ESCALATE_BUDGET_KEY; 0 = no budget
-PROBE_MAX_BUDGET_USD = 2.0  # default of PROBE_BUDGET_KEY; 0 = no budget
+EXAMINER_MAX_TURNS = 80  # default of EXAMINER_TURNS_KEY, 0 = no cap: the cap of the auditors' rerun, as it runs six or more scenarios and a cut loses its reply
+PROBE_MAX_TURNS = 80  # default of PROBE_TURNS_KEY, 0 = no cap: a probe is the same agent with the same method as the examiner
 ENTRY_SESSION_MAX_CONTEXT = 80000  # default of ENTRY_SESSION_CONTEXT_KEY: below the 100k step where a Haiku token costs more
 PROBE_EFFORT = "medium"  # effort of a probe session
 PROBE_STEP_PREFIX = "probe-"  # session id prefix of a probe in metrics.jsonl
@@ -106,8 +104,7 @@ __project_defaults__: dict = {
     UNEXAMINED_STAYS_KEY: True,
     EXAMINER_MODEL_KEY: MODEL_SONNET,
     PROBE_MODEL_KEY: MODEL_SONNET,
-    AUDITOR_BUDGET_KEY: AUDITOR_MAX_BUDGET_USD,
-    AUDITOR_ESCALATE_BUDGET_KEY: AUDITOR_ESCALATE_MAX_BUDGET_USD,
-    PROBE_BUDGET_KEY: PROBE_MAX_BUDGET_USD,
+    EXAMINER_TURNS_KEY: EXAMINER_MAX_TURNS,
+    PROBE_TURNS_KEY: PROBE_MAX_TURNS,
     ENTRY_SESSION_CONTEXT_KEY: ENTRY_SESSION_MAX_CONTEXT,
 }

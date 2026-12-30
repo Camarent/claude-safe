@@ -25,7 +25,6 @@ from .configuration.entry_flow import (
     CARD_SECTIONS,
     CARDS_DIR,
     ENTRY_PROBE_KEY,
-    PROBE_BUDGET_KEY,
     PROBE_EFFORT,
     PROBE_MODEL_KEY,
     PROBE_PARALLEL,
@@ -38,6 +37,7 @@ from .entry_cards import card_path, card_sections, folder_entries, is_research, 
 from .plan_entries import CARD_RULES
 from .plan_files import feature_dir
 from .project_commands import commands_clause
+from .turn_caps import probe_cap
 from .util import read_text, write_text
 
 _BULLET = "- "
@@ -108,8 +108,9 @@ def _probe_one(a, cfg: dict, entry: Entry) -> dict:
     """Run the probe session of ENTRY. -> its usage dict."""
     scratch = os.path.join(feature_dir(a), SCRATCH_DIR)
     os.makedirs(scratch, exist_ok=True)
-    args = claude.claude_args(EXAMINER, cfg.get(PROBE_MODEL_KEY), PROBE_EFFORT, probe_prompt(a, cfg, entry), a.dir, scratch=scratch)
-    args = claude.with_budget(args, cfg.get(PROBE_BUDGET_KEY))
+    cap = probe_cap(cfg)
+    prompt = cap.prompt(probe_prompt(a, cfg, entry))
+    args = cap.args(claude.claude_args(EXAMINER, cfg.get(PROBE_MODEL_KEY), PROBE_EFFORT, prompt, a.dir, max_turns=cap.turns, scratch=scratch))
     return session_mod.session_of(a)(args, a.dir, env_extra={ENV_SCRATCH_DIR: scratch, SCRATCH_ENV: scratch}, role=EXAMINER)
 
 

@@ -329,22 +329,6 @@ def max_turns_of(args) -> int:
     return int(args[args.index("--max-turns") + 1]) if "--max-turns" in args else 0
 
 
-MAX_BUDGET_SUBTYPE = "error_max_budget_usd"  # claude result subtype of a session that reached its --max-budget-usd
-
-
-def with_budget(args, max_budget) -> list[str]:
-    """-> claude ARGS that end the session at a cost of MAX_BUDGET USD; ARGS unchanged for 0 or None."""
-    if not max_budget or max_budget <= 0:
-        return args
-    split = args.index("--")
-    return [*args[:split], "--max-budget-usd", str(max_budget), *args[split:]]
-
-
-def max_budget_of(args) -> float:
-    """-> the `--max-budget-usd` value of claude ARGS, 0 when the run has none."""
-    return float(args[args.index("--max-budget-usd") + 1]) if "--max-budget-usd" in args else 0
-
-
 def usage(res, guards=(), turn_cap=0) -> dict[str, Any]:
     """Raw claude json -> {turns, input, output, cache_read, cache_write, cost_usd, seconds, seconds_api, result, error, turn_cap}; guards: see denial_lines; turn_cap: see max_turns_of()."""
     u = res.get("usage") or {}
@@ -368,9 +352,8 @@ def usage(res, guards=(), turn_cap=0) -> dict[str, Any]:
     }
     if segmented(res):  # the result json holds the last segment only: take the whole session from the transcript
         out.update(session_totals.totals_of(res.get("session_id")))
-    if res.get("subtype") in (MAX_TURNS_SUBTYPE, MAX_BUDGET_SUBTYPE):
+    if res.get("subtype") == MAX_TURNS_SUBTYPE:
         out["cap_hit"] = True
-        out["budget_hit"] = res["subtype"] == MAX_BUDGET_SUBTYPE
     return out
 
 

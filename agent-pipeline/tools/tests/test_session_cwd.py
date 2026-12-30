@@ -36,6 +36,7 @@ class TestSessionCwd(unittest.TestCase):
             f.write('{"worktrees": true}')
         self.wt = os.path.join(self.root, "wt-task-1")
         self.c = SimpleNamespace(
+            a=SimpleNamespace(stage="s", dir=self.root),
             stage="s",
             dir=self.root,
             w=os.path.join(self.root, WORK_DIR, "s"),

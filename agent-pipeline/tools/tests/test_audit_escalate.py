@@ -10,8 +10,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases
-from pipeline.audit_limits import auditor_limits
 from pipeline.configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE_MAX_TURNS, AUDITOR_MAX_TURNS, project
+from pipeline.ctx import Ctx
+from pipeline.run import Run
+from pipeline.turn_caps import cap_of
 from pipeline.verdicts import verdict
 
 FLAGS = {"effort": None, "why": "", "ui": False}
@@ -74,11 +76,12 @@ class EscalateTest(unittest.TestCase):
         self.assertEqual(audit_phases._escalated_steps(*args, [rep("audit-sec", "CLEAN")], kinds), [])
 
     def test_turn_cap_of_the_rerun(self):
-        self.assertEqual(auditor_limits(project(self.d), "audit-sec-opus")[0], AUDITOR_ESCALATE_MAX_TURNS)
-        self.assertEqual(auditor_limits(project(self.d), "audit-sec")[0], AUDITOR_MAX_TURNS)
+        a = Ctx(Run(dir=self.d, stage="s"))
+        self.assertEqual(cap_of(a, "sec-auditor", "audit-sec-opus").turns, AUDITOR_ESCALATE_MAX_TURNS)
+        self.assertEqual(cap_of(a, "sec-auditor", "audit-sec").turns, AUDITOR_MAX_TURNS)
         with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
             json.dump({"auditor_escalate_max_turns": 7}, f)
-        self.assertEqual(auditor_limits(project(self.d), "audit-sec-opus")[0], 7)
+        self.assertEqual(cap_of(a, "sec-auditor", "audit-sec-opus").turns, 7)
 
 
 if __name__ == "__main__":

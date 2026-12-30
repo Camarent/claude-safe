@@ -41,7 +41,7 @@ class MutationTimeoutTest(unittest.TestCase):
         sh("-C", self.m, "commit", "-qm", "i")
         open(f"{self.t}/.work/s/task-1.md", "w").write("Predicted paths: f")
         self.job = worktree.create(self.t, "s", TASK)["root"]
-        self.c = SimpleNamespace(dir=self.t, stage="s", w=f"{self.t}/.work/s")
+        self.c = SimpleNamespace(a=SimpleNamespace(dir=self.t, stage="s"), dir=self.t, stage="s", w=f"{self.t}/.work/s")
 
     def run_one(self, agent):
         seen = {}

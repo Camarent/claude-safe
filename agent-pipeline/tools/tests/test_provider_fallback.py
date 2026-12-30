@@ -29,6 +29,7 @@ from pipeline.configuration import (
     REVIEWER,
     literals,
 )
+from pipeline.turn_caps import TurnCap
 
 
 def dispatch(sid, role, model=MODEL_HAIKU, why=None):
@@ -244,7 +245,7 @@ class RunOneRouteTest(unittest.TestCase):
             "review_begin": lambda c, task: "",
             "review_reset": lambda c, task: "",
             "review_root": lambda c, task: c.w,
-            "auditor_limits": lambda cfg, step: (0, 0),
+            "cap_of": lambda c, role, step: TurnCap(0, ""),
             "save_audit_reply": lambda *a: None,
         }
         for name, fake in fakes.items():

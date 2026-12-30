@@ -125,6 +125,12 @@ def try_text(repo, *args, timeout=GIT_TIMEOUT_S) -> str:
     return r.stdout if r and r.returncode == 0 else ""
 
 
+def changed_lines(repo, spec) -> int:
+    """-> the added and deleted lines of the diff SPEC (`base...head`) in REPO; a binary file counts none, and a diff git cannot make is 0."""
+    rows = (line.split("\t")[:2] for line in try_text(repo, "diff", "--numstat", spec).splitlines())
+    return sum(int(count) for row in rows for count in row if count.isdigit())
+
+
 def _status_paths(text) -> set[str]:
     """The paths of a `git status --porcelain` text."""
     return {ln[3:] for ln in text.splitlines() if ln.strip()}
