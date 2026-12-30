@@ -19,7 +19,7 @@ from .configuration import (
     KIND_AUDIT,
     WORK_DIR,
 )
-from .configuration.verdicts import (
+from .configuration.status_marks import (
     ANSWER_DROP,
     ANSWER_FIX,
     MARK_COUNTS,
@@ -28,8 +28,8 @@ from .configuration.verdicts import (
     NITS_MISSING_KEY,
     NITS_RETRY_KEY,
     SEVERITY_NIT,
-    UX_REVIEWER,
 )
+from .configuration.verdicts import UX_REVIEWER
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
 from .steps_fields import kind_of_task
 from .steps_history import history
@@ -46,6 +46,8 @@ SECURITY_AREA = "security"  # the "area" of a finding in a security class (the r
 KEY_ID = "id"  # key of the item id in a nits item and in a nits answer row
 KEY_ANSWER = "answer"  # key of the answer word (fix|drop) in a nits answer row
 KEY_REASON = "reason"  # key of the reason in a nits answer row
+KEY_AUDIT = "audit"  # key of the audit that gave the answer (its first-pass step name) in the answered record
+KEY_PLANNED = "planned"  # key of the stage whose fix plan takes a fix answer in the answered record; absent: no fix plan took it yet
 KEY_AREA = "area"  # key of the finding area in a nits item
 ANSWERS = (ANSWER_FIX, ANSWER_DROP)
 MD_SUFFIX = ".md"
@@ -96,7 +98,7 @@ def record_answers(root: str, stage: str, answers: dict[str, dict]) -> bool:
         return False
     feature = split_stage(stage)[0]
     known = read_answered(root, feature)
-    merged = {**known, **answers}
+    merged = {**known, **{item_id: {**known.get(item_id, {}), **row} for item_id, row in answers.items()}}
     if merged == known:
         return False
     write_text(answered_path(root, feature), json.dumps(merged, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
@@ -191,22 +193,65 @@ def _retried(step: str, evs: list[dict]) -> bool:
 def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, body: str, result: tuple[str, str], evs: list[dict]) -> tuple[str, str, dict]:
     """Audit intake of one audit report (auditor roles, cli_orch.cmd_report). -> (verdict, reason, report event fields).
     Every offered id needs an answer with a reason: the answered ones are recorded; a missing one gives NITS_MISSING_KEY (the one free re-run, nits_rerun),
-    or BLOCKED when the re-run already ran. A fix answer makes a CLEAN first-pass audit FIXES, naming the ids.
+    or BLOCKED when the re-run already ran. A fix answer that no fix plan took yet makes a CLEAN first-pass audit FIXES, naming the ids: also one this audit gave
+    before a re-run or before its ESCALATE. A re-audit opens no new round for a nit: its fix answers wait for the finish, which files them (settled_nits).
     Answers come from the audit report file REPORT_NAME and from BODY (the auditor's reply, which may be a summary only); BODY wins per id."""
     verdict, reason = result
     offered = read_offered(stage_dir, report_name)
-    if not offered:
-        return verdict, reason, {}
     answers = parse_answers(read_text(work_path(stage_dir, report_name))) | parse_answers(body)
     answered, missing = split_answers(offered, answers)
-    record_answers(root, stage, answered)
+    audit = _first_pass_name(step)
+    record_answers(root, stage, {item_id: {**row, KEY_AUDIT: audit} for item_id, row in answered.items()})
     if missing and _retried(step, evs):
         return BLOCKED, f"nits items without an answer and reason after the re-run: {', '.join(missing)}", {}
     fields = {NITS_MISSING_KEY: missing} if missing else {}
-    fixes = [item_id for item_id, row in answered.items() if row[KEY_ANSWER] == ANSWER_FIX]
-    if fixes and verdict == CLEAN and not REAUDIT_STEP_RE.search(step.removesuffix(AUDIT_ESCALATE_SUFFIX)):  # a re-audit opens no new round for a nit
-        return FIXES, f"nits items to fix: {', '.join(fixes)}", fields
-    return verdict, reason, fields
+    if audit != step.removesuffix(AUDIT_ESCALATE_SUFFIX) or verdict not in (
+        CLEAN,
+        FIXES,
+    ):  # a re-audit, or no final verdict yet: the answers stay in the record
+        return verdict, reason, fields
+    fixes = _waiting_fixes(root, stage, audit)
+    if not fixes:
+        return verdict, reason, fields
+    if not missing:  # with an answer missing the audit runs again, and its next report decides
+        record_answers(root, stage, {item_id: {KEY_PLANNED: stage} for item_id in fixes})
+    return FIXES, reason if verdict == FIXES else f"nits items to fix: {', '.join(fixes)}", fields
+
+
+def _first_pass_name(step: str) -> str:
+    """-> the first-pass name of audit STEP: `audit-arch` for `audit-arch-opus`, `audit-arch-2` and `audit-arch-3-opus`."""
+    return REAUDIT_STEP_RE.sub("", step.removesuffix(AUDIT_ESCALATE_SUFFIX))
+
+
+def _waiting_fixes(root: str, stage: str, audit: str) -> list[str]:
+    """-> the ids that AUDIT answered fix and no fix plan took yet, sorted. An unreadable record raises NitsError."""
+    record = read_answered(root, split_stage(stage)[0])
+    return sorted(i for i, row in record.items() if row.get(KEY_ANSWER) == ANSWER_FIX and row.get(KEY_AUDIT) == audit and KEY_PLANNED not in row)
+
+
+def fix_nits_clause(root: str, stage: str, audits: list[str]) -> str:
+    """-> the fix plan's text that names each nits item the first pass of AUDITS answered fix for STAGE, with its place and text; "" when none.
+    The audit report may lack them: a re-run or an Opus rerun overwrites it."""
+    feature = split_stage(stage)[0]
+    try:
+        record = read_answered(root, feature)
+        items = [(i, item) for i, item in read_nits(root, feature) if record.get(i, {}).get(KEY_PLANNED) == stage and record[i].get(KEY_AUDIT) in audits]
+    except NitsError as err:
+        logger.warning("feature %s: nits to fix not named in the fix plan: %s", feature, err)
+        return ""
+    listing = "; ".join(f"`{i}` ({item.get('file', '')}:{item.get('line', '')}): {item.get('text', '')}" for i, item in items)
+    return f" The audits answered fix for these nits: plan them too, they are no skipped nits: {listing}." if listing else ""
+
+
+def settled_nits(root: str, feature: str) -> set[str]:
+    """-> the ids of the feature's nits that need no backlog entry at the finish: an audit dropped them, or a fix plan took them. An unreadable record is logged
+    and settles none, so no nit is lost."""
+    try:
+        record = read_answered(root, feature)
+    except NitsError as err:
+        logger.warning("feature %s: every nit counts as open: %s", feature, err)
+        return set()
+    return {i for i, row in record.items() if row.get(KEY_ANSWER) == ANSWER_DROP or KEY_PLANNED in row}
 
 
 def retry_event(step: str, missing: list[str]) -> dict:

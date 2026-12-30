@@ -15,8 +15,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_intake, cli_feature, cli_orch, nits_store, steps_review
 from pipeline.audit_batch import ARCH_AGENT, SEC_AGENT
 from pipeline.backlog_file import BacklogError, BacklogStore
-from pipeline.configuration import BLOCKED, CLEAN, EV_DISPATCH, EV_REPORT, FIXES, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
-from pipeline.configuration.verdicts import ANSWER_DROP, ANSWER_FIX, FAIL, NITS_MISSING_KEY, PASS
+from pipeline.configuration import BLOCKED, CLEAN, ESCALATE, EV_DISPATCH, EV_REPORT, FIXES, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
+from pipeline.configuration.status_marks import ANSWER_DROP, ANSWER_FIX, NITS_MISSING_KEY
+from pipeline.configuration.verdicts import FAIL, PASS
 from pipeline.util import work_path
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -269,13 +270,6 @@ class FileFeatureNitsTest(unittest.TestCase):
         self.assertEqual(self._run_single_stage(0), 0)
         self.assertEqual([e.problem for e in self.store.entries()], ["rename x"])
 
-    def test_c3_single_stage_audit_log_in_the_feature_folder_files_nothing(self):
-        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
-        log = Path(self.dir, WORK_DIR, "feat", ORCH_LOG)
-        log.write_text(json.dumps({"ev": EV_REPORT, "id": "d1", "task": "audit-arch"}) + "\n", encoding="utf-8")
-        self.assertEqual(self._run_single_stage(0), 0)
-        self.assertEqual(self.store.entries(), [])
-
     def test_c2_a_second_finish_adds_no_second_entry(self):
         nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
         filed1 = nits_store.file_feature_nits(self.dir, "feat", self.store)
@@ -286,13 +280,28 @@ class FileFeatureNitsTest(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].src, ("r1",))
 
-    def test_c3_a_feature_whose_audit_ran_files_nothing(self):
-        nits_store.write_nits(self.dir, "feat/phases/01-x", "r1", [_finding("nit", "rename x")])
-        self._phase_log(task="audit-sec")  # an audit step ran
-        with mock.patch.object(cli_feature, "backlog_store", return_value=self.store):
+    def test_c3_a_nit_written_after_the_last_audit_is_filed_and_a_settled_one_is_not(self):
+        findings = [_finding("nit", text) for text in ("dropped", "planned", "answered fix in a re-audit")]
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r1", findings)
+        self._phase_log(task="audit-arch")  # an audit step ran
+        for index, row in enumerate(({"answer": ANSWER_DROP}, {"answer": ANSWER_FIX, "planned": "feat/phases/01-x"}, {"answer": ANSWER_FIX})):
+            audit_intake.record_answers(self.dir, "feat", {f"01-x-r1#{index}": {**row, "reason": "r", "audit": "audit-arch"}})
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r9", [_finding("nit", "found in the review of a fix task")])
+        with mock.patch.object(cli_feature, "backlog_store", return_value=self.store), contextlib.redirect_stdout(io.StringIO()) as out:
             cli_feature._file_leftover_nits(self._a())
-        self.assertEqual(self.store.entries(), [])
-        self.assertEqual(len(nits_store.read_nits(self.dir, "feat")), 1)  # the item stays in the nits file
+        self.assertEqual([e.problem for e in self.store.entries()], ["answered fix in a re-audit", "found in the review of a fix task"])
+        self.assertIn("filed 2 leftover nit(s)", out.getvalue())
+
+    def test_c3_an_unreadable_answered_record_files_every_nit(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        Path(audit_intake.answered_path(self.dir, "feat")).write_text("{", encoding="utf-8")
+        with (
+            mock.patch.object(cli_feature, "backlog_store", return_value=self.store),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertLogs("pipeline.audit_intake", level="WARNING"),
+        ):
+            cli_feature._file_leftover_nits(self._a())
+        self.assertEqual([e.problem for e in self.store.entries()], ["rename x"])
 
     def test_c4_a_store_error_is_logged_and_the_finish_goes_on(self):
         nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
@@ -385,6 +394,49 @@ class AuditIntakeTest(unittest.TestCase):
             with self.subTest(step):
                 verdict, _reason, _fields = audit_intake.intake(self.root, self.STAGE, self.stage_dir, step, self.REPORT, self._body(rows), (CLEAN, ""), [])
                 self.assertEqual(verdict, CLEAN)
+
+    def _fix_first(self, step, verdict, second_row=None):
+        """The first report of STEP answers fix for the first item; SECOND_ROW is its answer for the second one."""
+        rows = [{"id": self.open[0], "answer": ANSWER_FIX, "reason": "real"}, *([second_row] if second_row else [])]
+        return audit_intake.intake(self.root, self.STAGE, self.stage_dir, step, self.REPORT, self._body(rows, verdict), (verdict, ""), [])
+
+    def _next_pass(self, step, evs=()):
+        """The next pass of the audit is offered only the open items, drops them, and overwrites the report."""
+        still_open = audit_intake._open_items(self.root, self.STAGE)
+        audit_intake.write_offered(self.stage_dir, self.REPORT, still_open)
+        rows = [{"id": item_id, "answer": ANSWER_DROP, "reason": "cosmetic"} for item_id, _ in still_open]
+        return audit_intake.intake(self.root, self.STAGE, self.stage_dir, step, self.REPORT, self._body(rows), (CLEAN, ""), list(evs))
+
+    def _assert_planned(self, verdict, reason):
+        self.assertEqual(verdict, FIXES)
+        self.assertIn(self.open[0], reason)
+        clause = audit_intake.fix_nits_clause(self.root, self.STAGE, ["audit-arch"])
+        self.assertIn("rename x", clause)
+        self.assertNotIn("escape the path", clause)
+        self.assertEqual(audit_intake.settled_nits(self.root, self.STAGE), set(self.open))
+
+    def test_a_fix_answer_reaches_the_fix_plan_after_the_free_re_run(self):
+        self._fix_first("audit-arch", CLEAN)  # the second item has no answer: the audit runs again
+        verdict, reason, _fields = self._next_pass("audit-arch", [audit_intake.retry_event("audit-arch", [self.open[1]])])
+        self._assert_planned(verdict, reason)
+
+    def test_a_fix_answer_reaches_the_fix_plan_after_the_opus_rerun(self):
+        drop = {"id": self.open[1], "answer": ANSWER_DROP, "reason": "cosmetic"}
+        self.assertEqual(self._fix_first("audit-arch", ESCALATE, drop)[0], ESCALATE)  # every item is answered: the rerun is offered none
+        verdict, reason, _fields = self._next_pass("audit-arch-opus")
+        self._assert_planned(verdict, reason)
+
+    def test_a_fix_answer_is_planned_once_and_only_by_its_own_audit(self):
+        drop = {"id": self.open[1], "answer": ANSWER_DROP, "reason": "cosmetic"}
+        self._fix_first("audit-arch", ESCALATE, drop)
+        self.assertEqual(self._next_pass("audit-sec")[0], CLEAN)
+        self.assertEqual(self._next_pass("audit-arch-opus")[0], FIXES)
+        self.assertEqual(self._next_pass("audit-arch")[0], CLEAN)
+
+    def test_a_fix_answer_of_a_re_audit_stays_open_for_the_finish(self):
+        drop = {"id": self.open[1], "answer": ANSWER_DROP, "reason": "cosmetic"}
+        self.assertEqual(self._fix_first("audit-arch-2", CLEAN, drop)[0], CLEAN)
+        self.assertEqual(audit_intake.settled_nits(self.root, self.STAGE), {self.open[1]})
 
     def _report(self, findings, role="arch-auditor", task="audit-arch-3"):
         """-> the verdict cmd_report keeps for a FIXES audit report whose status block lists FINDINGS (None: no list, two nits counted)."""

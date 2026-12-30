@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from collections.abc import Collection
 
 from .backlog_file import BacklogError, BacklogStore, fit_text
 from .configuration import (
@@ -15,8 +16,8 @@ from .configuration import (
     SEVERITY_NIT,
     WORK_DIR,
 )
+from .configuration.status_marks import FINDINGS_KEY
 from .configuration.tuning import CONFIRMATION_TEXT_RE, NO_DEFECT_TEXT_RE
-from .configuration.verdicts import FINDINGS_KEY
 from .util import write_text
 from .verdicts import status_block
 
@@ -107,8 +108,8 @@ def _report_id(item_id: str) -> str:
     return item_id.rsplit("#", 1)[0].rsplit("-", 1)[-1]
 
 
-def file_feature_nits(root: str, feature: str, store: BacklogStore) -> list[str]:
-    """File each leftover nits item of the feature as an open `nit` backlog entry through `store` (add_or_extend), its src the report id.
+def file_feature_nits(root: str, feature: str, store: BacklogStore, settled: Collection[str] = ()) -> list[str]:
+    """File each nits item of the feature whose id is not in SETTLED as an open `nit` backlog entry through `store` (add_or_extend), its src the report id.
     -> the filed problem texts. A second call adds no second entry: add_or_extend extends the entry that has the same problem.
     A nits file that cannot be read, a store error or a refused entry is logged as a warning and the filing goes on: the items stay in the nits files."""
     try:
@@ -118,6 +119,8 @@ def file_feature_nits(root: str, feature: str, store: BacklogStore) -> list[str]
         return []
     filed: list[str] = []
     for item_id, item in items:
+        if item_id in settled:
+            continue
         rid = _report_id(item_id)
         problem = fit_text(str(item.get("text", "")), BACKLOG_PROBLEM_MAX)
         try:

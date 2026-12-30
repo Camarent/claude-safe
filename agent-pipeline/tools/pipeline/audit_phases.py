@@ -11,7 +11,7 @@ from .audit_fix_plan import fix_step
 from .audit_fix_size import fix_rounds as _fix_rounds
 from .audit_fix_size import small_fix
 from .audit_format import PromptSpec, audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
-from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
+from .audit_intake import SEC_RUNS_FLAG, audit_report_name, fix_nits_clause, nits_clause, nits_rerun, opus_gap, sec_runs
 from .audit_intake import save_audit_reply as save_audit_reply  # re-export: driver.py imports it from here
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
@@ -253,7 +253,7 @@ def _fix_phases(a, cfg, run: AuditRun, tasks, audit_dir, bad, rnd=1):
             tasks,
             f"fix-plan-{rnd}",
             [f".work/{stage}/audits/{k}{prev}.md" for k, _ in bad],
-            f"the audits found blocker / should-fix items in {reports}.",
+            f"the audits found blocker / should-fix items in {reports}." + (fix_nits_clause(a.dir, stage, [k for k, _ in bad]) if rnd == 1 else ""),
             f"fix-plan-{rnd}",  # the lead cache is per round: round 2 must not get round 1's leads
             f"{', '.join(k + prev for k, _ in bad)} said FIXES",
         )
