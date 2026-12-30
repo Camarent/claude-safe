@@ -20,6 +20,7 @@ HOME_GUARD_IGNORE_DEFAULT = [
     ".claude/file-history/*",
     ".claude/logs/*",
     ".claude/paste-cache/*",
+    ".claude/rm-guard/*",  # per-session `rm` stand-ins Claude Code writes for its own shell commands
     ".claude/session-env/*",
     ".claude/telemetry/*",
     ".claude/history.jsonl",
