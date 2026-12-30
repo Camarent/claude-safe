@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import gitx, pr_mode
 from .configuration import GIT_LONG_TIMEOUT_S, GIT_REMOTE, GIT_SAFE_ENV, MASTER_MERGED_STEP, TASKS_FILE, WORK_DIR
+from .configuration.pr_gates import GH_API_METHOD_FLAGS, GH_API_QUERY_FLAGS, GH_API_WRITE_FLAGS, GH_READ_RETRIES, GH_READ_VERBS, GH_TRANSIENT_MARKERS
 
 
 class BlockedError(Exception):
@@ -29,15 +30,53 @@ def json_pages(text, fail):
     return docs
 
 
-def run(args, cwd, timeout=GIT_LONG_TIMEOUT_S, env=None):
-    if args[:2] == ["gh", "pr"] and (slug := pr_mode.origin_parts(cwd)[1]):  # a fork's origin: name the repo, never let gh pick the upstream
-        args = [*args[:3], "--repo", slug, *args[3:]]
+def _is_read(args):
+    """-> True for a gh call that makes no write, the only calls run() retries: `gh pr|run|repo|release view|list`, or a `gh api`
+    call with no method, field or input flag, or with an explicit GET whose field flags are query parameters."""
+    if args[:1] != ["gh"]:
+        return False
+    if args[1:2] != ["api"]:
+        return any(args[2:3] == [verb] for verb in GH_READ_VERBS)
+    methods, flags, it = [], [], iter(args[2:])
+    for a in it:
+        if a in GH_API_METHOD_FLAGS:
+            methods.append(next(it, ""))
+        elif a.startswith(GH_API_METHOD_FLAGS):  # -XGET or --method=GET
+            methods.append(a.split("=", 1)[-1] if a.startswith("--method") else a[2:])
+        else:
+            flags.append(a)
+    if any(m.upper() != "GET" for m in methods):
+        return False
+    if methods:
+        flags = [a for a in flags if not a.startswith(GH_API_QUERY_FLAGS)]
+    return not any(a.startswith(GH_API_WRITE_FLAGS) for a in flags)
+
+
+def _is_transient(r):
+    """-> True when a failed call's output names a transient network failure (GH_TRANSIENT_MARKERS)."""
+    text = f"{r.stderr or ''} {r.stdout or ''}".lower()
+    return r.returncode != 0 and any(m in text for m in GH_TRANSIENT_MARKERS)
+
+
+def _call(args, cwd, timeout, env):
     try:
         return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=env or {**os.environ, **GIT_SAFE_ENV}, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as e:
         raise BlockedError(f"{' '.join(args[:4])} timed out after {timeout}s") from e
     except OSError as e:
         raise BlockedError(f"{args[0]}: {e}") from e
+
+
+def run(args, cwd, timeout=GIT_LONG_TIMEOUT_S, env=None):
+    if args[:2] == ["gh", "pr"] and (slug := pr_mode.origin_parts(cwd)[1]):  # a fork's origin: name the repo, never let gh pick the upstream
+        args = [*args[:3], "--repo", slug, *args[3:]]
+    r = _call(args, cwd, timeout, env)
+    if _is_read(args):
+        for _ in range(GH_READ_RETRIES):  # a read that failed on a network blip is tried again; the last result is returned
+            if not _is_transient(r):
+                break
+            r = _call(args, cwd, timeout, env)
+    return r
 
 
 def git(repo, *args, timeout=GIT_LONG_TIMEOUT_S):
@@ -61,6 +100,18 @@ def view(repo, br, field):
         return None
 
 
+def adds_nothing(repo, ref, br):
+    """-> True when stage branch BR adds no content to REF (an existing ref): its diff is empty, its commits are all
+    in REF by cherry-pick, or a clean merge leaves REF's tree unchanged (a squash of several commits after REF moved on)."""
+    if git(repo, "diff", "--quiet", ref, br).returncode == 0:
+        return True
+    cherry = git(repo, "cherry", ref, br)
+    if cherry.returncode == 0 and not any(x.startswith("+") for x in cherry.stdout.splitlines()):
+        return True
+    merged = git(repo, "merge-tree", "--write-tree", ref, br)
+    return merged.returncode == 0 and merged.stdout.split()[:1] == [git(repo, "rev-parse", f"{ref}^{{tree}}").stdout.strip()]
+
+
 def landed(repo, rel, br, pr=True):
     """-> '' when the stage branch is safe to delete (PR merged, or it adds nothing to the release branch), else the reason it is not."""
     if pr and view(repo, br, "state") == "MERGED":
@@ -68,14 +119,7 @@ def landed(repo, rel, br, pr=True):
     for ref in (rel, f"{GIT_REMOTE}/{rel}"):
         if git(repo, "rev-parse", "--verify", "-q", ref).returncode:
             continue
-        if git(repo, "diff", "--quiet", ref, br).returncode == 0:
-            return ""
-        cherry = git(repo, "cherry", ref, br)
-        if cherry.returncode == 0 and not any(x.startswith("+") for x in cherry.stdout.splitlines()):
-            return ""
-        # squash of several commits, release moved on: a clean merge that leaves the release tree unchanged adds nothing
-        merged = git(repo, "merge-tree", "--write-tree", ref, br)
-        if merged.returncode == 0 and merged.stdout.split()[:1] == [git(repo, "rev-parse", f"{ref}^{{tree}}").stdout.strip()]:
+        if adds_nothing(repo, ref, br):
             return ""
     return f"{br} has work that is not in {rel} and its PR is not MERGED; merge it first, then skip {MASTER_MERGED_STEP} again"
 

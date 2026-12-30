@@ -102,7 +102,15 @@ class PrStepsHelpers(unittest.TestCase):
         with open(f"{d}/.work/s/TASKS.md", "w") as f:
             f.write("\n# Stage S title\npr-title: feat(s): stage s title\nrest\n")
         calls = []
-        base = fake({"gh pr list": R(0, "[]"), "git rev-list": R(0, "3\n"), "gh pr create": R(0, "x\nhttps://pr/1\n")})
+        base = fake(
+            {
+                "gh pr list": R(0, "[]"),
+                "git rev-list": R(0, "3\n"),
+                "git diff": R(1),  # the branch has content the release branch lacks
+                "git cherry": R(0, "+abc\n"),
+                "gh pr create": R(0, "x\nhttps://pr/1\n"),
+            }
+        )
 
         def spy(args, cwd=None, timeout=120):
             calls.append(args)
@@ -112,11 +120,17 @@ class PrStepsHelpers(unittest.TestCase):
             self.assertEqual(pr_ops._open_pr(d, ".", cfg, "s", "br"), "PR opened: https://pr/1")
         self.assertEqual(calls[-1][calls[-1].index("--title") + 1], "feat(s): stage s title")
         with (
-            mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(1, "", "nope")})),
+            mock.patch.object(
+                pr_base,
+                "run",
+                fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "git diff": R(1), "git cherry": R(0, "+abc\n"), "gh pr create": R(1, "", "nope")}),
+            ),
             self.assertRaisesRegex(pr_base.BlockedError, "gh pr create failed: nope"),
         ):
             pr_ops._open_pr(d, ".", cfg, "s", "br")
-        with mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(0, "")})):
+        with mock.patch.object(
+            pr_base, "run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "git diff": R(1), "git cherry": R(0, "+abc\n"), "gh pr create": R(0, "")})
+        ):
             self.assertEqual(pr_ops._open_pr(d, ".", cfg, "s", "br"), "PR opened: br")
 
     def test_view_and_failing_tolerate_bad_json(self):
