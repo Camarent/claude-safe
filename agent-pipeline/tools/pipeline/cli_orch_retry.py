@@ -7,10 +7,11 @@ import sys
 
 from . import worktree_base, worktree_marks, worktree_merge
 from .briefs import last_report_file
-from .configuration import ADDENDUM_HEADING, ADDENDUM_TIME_FORMAT, DONE, EV_REPORT, WORK_DIR, tool_cmd
+from .configuration import ADDENDUM_HEADING, ADDENDUM_TIME_FORMAT, DEV, DONE, ESCALATE, EV_REPORT, RETRY_FROM_FLAG, WORK_DIR, tool_cmd
 from .configuration.verdicts import MARK_PLAN_GAP
 from .report_marks import marks
 from .slow_suite import REASON
+from .steps_history import history, role_reports, sonnet_dev_dispatched
 from .util import read_jsonl, read_text
 
 
@@ -33,6 +34,23 @@ def skip_guard(a):
             f"orch: skip {a.step} refused: its job branch has work the stage branch lacks ({why}). "
             f"Run `{tool_cmd('wt.py')} merge --stage {a.stage} --task {a.step} --dir {a.dir}` first to keep it, or `{tool_cmd('wt.py')} remove --force --stage {a.stage} --task {a.step} --dir {a.dir}` to discard it, then skip again."
         )
+
+
+def from_review_guard(a, log) -> None:
+    """retry --from review reruns the reviewer on a finished dev result. Refuse it, before any write, when the last dev report is an ESCALATE that no
+    dev try is left for (a Sonnet dev ran, or it is the second one): the driver would keep that report and raise the same ask again."""
+    if not getattr(a, "from_step", ""):
+        return
+    mine = history(read_jsonl(log), a.step)
+    last = next((e for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == DEV), None)
+    if last is None or last["verdict"] != ESCALATE or not (sonnet_dev_dispatched(mine) or role_reports(mine, DEV, ESCALATE) > 1):
+        return
+    cmd = f"{tool_cmd('orch.py')} retry --stage {a.stage} --step {a.step} --dir {a.dir}"
+    sys.exit(
+        f"orch: retry {RETRY_FROM_FLAG} {a.from_step} refused: the last dev report of {a.step} is {ESCALATE} ({last.get('file', '')}), so there is no finished "
+        f"dev result to review and the same ask would come back. When the job commit holds the finished work, run `{cmd} --verify` (green checks record it as "
+        f"{DONE}, then the reviewer runs); otherwise fix the cause and run `{cmd}` for a new dev run"
+    )
 
 
 def _timed_out_unverified(log, step) -> bool:
