@@ -37,8 +37,10 @@ def _without_script_dispatch(mine, i):
 
 
 def without_reviewer(mine: list[dict], i: int) -> list[dict]:
-    """Keep the dev events before retry marker `mine[i]`, drop the reviewer's and a trailing red script step (it runs again); a dev BLOCKED report reads as DONE, the reviewer reruns on the dev's existing result."""
-    return _without_trailing_red_script([_dev_blocked_as_done(e) for e in mine[:i] if e["ev"] != EV_RETRY and e.get("role") != "reviewer"])
+    """Keep the dev events before retry marker `mine[i]`, drop the reviewer's, the test-run and task-gate script steps (green or red: they run again on the rebased head) and a trailing red script step; a dev BLOCKED report reads as DONE, the reviewer reruns on the dev's existing result."""
+    rerun = script_ids(mine[:i], CAUSE_TEST_RUN, CAUSE_TASK_GATES)
+    kept = [e for e in mine[:i] if e["ev"] != EV_RETRY and e.get("role") != "reviewer" and e.get("id") not in rerun]
+    return _without_trailing_red_script([_dev_blocked_as_done(e) for e in kept])
 
 
 def _without_trailing_red_script(evs):

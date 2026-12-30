@@ -5,6 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration import TEST_RUN_WHY
 from pipeline.step_state import task_step
 from pipeline.steps_history import history
 from tests.support.task_gates import TASK, dev, done, ev, gate, gate_rep
@@ -20,6 +21,14 @@ def review_retry():
 
 def plain_retry():
     return ev("retry", note="retry of task-1")
+
+
+def script_test_run(i):
+    return ev("dispatch", id=i, agent="script", role="script", model=None, why=TEST_RUN_WHY)
+
+
+def script_test_run_rep(i, verdict):
+    return ev("report", id=i, role="script", verdict=verdict, file="t.md")
 
 
 def dev_verdicts(evs):
@@ -46,10 +55,17 @@ class RetryFromReviewClearsBlockedTest(unittest.TestCase):
         # act / assert: the dev's events stay, the red script step goes, so it runs again
         self.assertEqual([e["id"] for e in history(evs, TASK["id"])], ["a1", "a1"])
 
-    def test_green_gate_run_is_kept_after_retry_from_review(self):
-        # decoy: a green script step is not dropped
+    def test_green_gate_run_is_dropped_after_retry_from_review(self):
+        # arrange: dev DONE, green task gates, then the lead retries from the review step
         evs = [dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "DONE"), review_retry()]
-        self.assertEqual([e["id"] for e in history(evs, TASK["id"])], ["a1", "a1", "a2", "a2"])
+        # act / assert: the green gate run goes too, so the driver reruns it on the rebased head
+        self.assertEqual([e["id"] for e in history(evs, TASK["id"])], ["a1", "a1"])
+
+    def test_test_run_is_dropped_after_retry_from_review(self):
+        # arrange: dev DONE, green test run, then the lead retries from the review step
+        evs = [dev("a1"), done("a1"), script_test_run("a2"), script_test_run_rep("a2", "DONE"), review_retry()]
+        # act / assert: the test-run events go, the dev's events stay
+        self.assertEqual([e["id"] for e in history(evs, TASK["id"])], ["a1", "a1"])
 
     def test_plain_retry_still_resets_the_whole_task(self):
         # decoy: a plain retry (no --from) drops every earlier event of the task
