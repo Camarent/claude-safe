@@ -50,10 +50,15 @@ class BacklogGit:
 
     def is_merged(self, work: str) -> bool:
         """-> True when the branch WORK has commits of its own since it left the release branch, and the release branch holds them.
-        A branch with none (fresh, or fast-forwarded) is False: nothing tells the two apart."""
-        ref = f"refs/heads/{work}"
-        own = gitx.try_text(self.repo, "rev-list", "--count", f"{self.release_branch()}..{ref}").strip()
-        return own not in ("", "0") and not self.has_unmerged(work)
+        A branch with none is merged when a merge commit there took its tip (`git merge --no-ff`). Else it is fresh or fast-forwarded: nothing tells
+        the two apart, so it is False."""
+        ref, rel = f"refs/heads/{work}", self.release_branch()
+        own = gitx.try_text(self.repo, "rev-list", "--count", f"{rel}..{ref}").strip()
+        if own == "0":
+            tip = gitx.try_text(self.repo, "rev-parse", ref).strip()
+            merges = gitx.try_text(self.repo, "rev-list", "--first-parent", "--merges", "--parents", f"{tip}..{rel}").splitlines()
+            return any(tip in line.split()[2:] for line in merges)  # words: the merge, its first parent (the release branch), the merged tips
+        return own != "" and not self.has_unmerged(work)
 
     def _holds(self, commit: str, work: str) -> bool:
         """-> True when a merge of the branch WORK into COMMIT changes nothing. A conflict, or a git that cannot tell, is False."""

@@ -67,6 +67,18 @@ class StageMergedTest(unittest.TestCase):
         self.remind_after_limit(self.real_check)
         self.assertEqual(self.sent, [])
 
+    def test_a_merge_commit_by_hand_counts_and_a_fast_forward_does_not(self):
+        self.commit("b.txt", "work")
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--ff-only", f"stage/{STAGE}")
+        self.assertFalse(stage_merged(self.repo, STAGE, {}))  # looks like a fresh branch
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.git("merge", "-q", "--no-ff", "-m", "by hand", f"stage/{STAGE}")
+        self.commit("c.txt", "later work on main")
+        self.git("branch", "stage/fresh")
+        self.assertFalse(stage_merged(self.repo, "fresh", {}))
+        self.assertTrue(stage_merged(self.repo, STAGE, {}))
+
     def test_unmerged_fresh_and_missing_branches_still_remind(self):
         self.assertFalse(stage_merged(self.repo, STAGE, {}))  # no commit of its own yet
         self.assertFalse(stage_merged(self.repo, "never-made", {}))
