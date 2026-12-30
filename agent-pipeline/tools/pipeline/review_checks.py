@@ -40,7 +40,6 @@ from pipeline.configuration import (
 from pipeline.util import command_timeout
 
 AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py")  # the affected-tests script of this package
-TESTS_SUBDIR = "tests"
 UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
 PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
 # pytest: a collection error, `ERROR <file>` without a `::test` id; and what unittest (so the ptest runner, which exits 1 for every red) prints for a
@@ -72,7 +71,7 @@ def _repo_path(root: str, name: str, source_root: str) -> str:
     """NAME (a test file name relative to the tests dir of SOURCE_ROOT, or a path already relative to ROOT) as a path relative to ROOT."""
     if os.path.exists(os.path.join(root, name)):
         return os.path.normpath(name)
-    return os.path.normpath(os.path.join(source_root, TESTS_SUBDIR, name))
+    return os.path.normpath(os.path.join(source_root, affected.TESTS_SUBDIR, name))
 
 
 def _runner_class(test_cmd: str) -> str:
@@ -84,15 +83,15 @@ def _runner_class(test_cmd: str) -> str:
 def _own_tests(root: str, paths: list[str], source_root: str, test_cmd: str) -> list[str]:
     """The test files among PATHS that exist in ROOT and that TEST_CMD can run: a new or edited test is related to its own change, wherever it lies.
     A TEST_CMD that runs ptest reads the flat tests dir of SOURCE_ROOT only; a file under an AFFECTED_SKIP_DIRS folder is never run."""
-    tests_dir = os.path.normpath(os.path.join(source_root, TESTS_SUBDIR))
-    flat, runs = affected.runs_ptest(test_cmd), _runner_class(test_cmd)
+    runs = _runner_class(test_cmd)
     return [
         p
         for p in paths
         if affected.AFFECTED_TEST_NAME_RE.fullmatch(os.path.basename(p))
         and p not in AFFECTED_NOT_TEST_PATHS
         and changed_select.test_class(p) == runs
-        and (os.path.dirname(p) == tests_dir if flat else AFFECTED_SKIP_DIRS.isdisjoint(p.split("/")))
+        and affected.runner_reads(test_cmd, source_root, p)
+        and AFFECTED_SKIP_DIRS.isdisjoint(p.split("/"))
         and os.path.isfile(os.path.join(root, p))
     ]
 

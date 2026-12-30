@@ -237,7 +237,6 @@ E501	agent-pipeline/tools/pipeline/changed_select.py	<module>	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	affected_file	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	changed_test_files	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	red_verdict	1
-E501	agent-pipeline/tools/pipeline/changed_select.py	runner_prefixes	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	shell_argv	1
 E501	agent-pipeline/tools/pipeline/ci_clean.py	<module>	1
 E501	agent-pipeline/tools/pipeline/ci_clean.py	remove_new	1
@@ -314,7 +313,7 @@ E501	agent-pipeline/tools/pipeline/configuration/flags.py	<module>	11
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	scratch_allow	1
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	session_allow	1
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	webtest_tools_missing	1
-E501	agent-pipeline/tools/pipeline/configuration/gate_runs.py	<module>	14
+E501	agent-pipeline/tools/pipeline/configuration/gate_runs.py	<module>	13
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	_current_branch_guess	1
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	_git_state_sig	1
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	detected_release_branch	1
@@ -1181,7 +1180,6 @@ E501	agent-pipeline/tools/testrun.py	_run_cmds	1
 E501	agent-pipeline/tools/testrun.py	_run_group	1
 E501	agent-pipeline/tools/testrun.py	_run_lead	1
 E501	agent-pipeline/tools/testrun.py	_run_line	1
-E501	agent-pipeline/tools/testrun.py	_run_rest	1
 E501	agent-pipeline/tools/testrun.py	and_parts	1
 E501	agent-pipeline/tools/testrun.py	outside_verdict	1
 E501	agent-pipeline/tools/testrun.py	outside_writes	1

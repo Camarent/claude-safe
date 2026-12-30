@@ -24,7 +24,6 @@ from .configuration import (
 from .configuration import (
     JOB_CHECK_TAIL_LINES as TAIL_LINES,
 )
-from .shellwords import drop_redirects, split_commands
 
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
@@ -76,26 +75,6 @@ def test_class(name):
     return TEST_EXT_CLASS.get(ext, ext)
 
 
-def _command_words(part):
-    """-> the words of the first command of the Test line part PART: cut at a pipe or `;`, without its redirects and their targets."""
-    return split(drop_redirects(split_commands(part)[0]))
-
-
-def runner_prefixes(parts):
-    """-> [(argv before the test-file argument, or [] when other words follow the test files, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. A runner with such words cannot run another test file: with them it may select no test, without them it may fail. A shell-string part (shell_argv) is never a runner."""
-    out = []
-    for part in parts:
-        argv = _command_words(part)
-        if shell_argv(argv):
-            continue
-        sel = argv_selectors(argv)
-        if sel and argv.index(sel[0]):
-            first = argv.index(sel[0])
-            prefix = [] if any(w not in sel for w in argv[first:]) else argv[:first]
-            out.append((prefix, REPO_PATH_SEP in sel[0], test_class(sel[0])))
-    return out
-
-
 def changed_test_files(cwd, base):
     """-> (runnable, skipped): the test files the job diff against BASE changes or adds and that exist in CWD, as sorted repo paths. A file under an AFFECTED_SKIP_DIRS folder is skipped (the runner cannot discover it). Deleted files and helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
     tracked = gitx.try_out(cwd, "diff", "--name-only", "--diff-filter=d", base, timeout=GIT_TIMEOUT_S) or ""
@@ -109,19 +88,6 @@ def changed_test_files(cwd, base):
         in_skipped_dir = any(p in AFFECTED_SKIP_DIRS for p in name.split(REPO_PATH_SEP)[:-1])
         (skipped if in_skipped_dir else runnable).append(name)
     return runnable, skipped
-
-
-def split_by_runner(todo, runners):
-    """-> (groups, rest): TODO files grouped by their runner class when RUNNERS (class -> prefix) holds that class, the rest in REST."""
-    groups: dict[str, list[str]] = {}
-    rest: list[str] = []
-    for n in todo:
-        cls = test_class(n)
-        if cls in runners:
-            groups.setdefault(cls, []).append(n)
-        else:
-            rest.append(n)
-    return groups, rest
 
 
 def affected_file(cwd, item):

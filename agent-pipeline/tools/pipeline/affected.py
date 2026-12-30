@@ -33,6 +33,7 @@ SNAPSHOT_MARKERS = planning_affected.SNAPSHOT_MARKERS
 SNAPSHOT_MARKERS_KEY = planning_affected.SNAPSHOT_MARKERS_KEY
 AFFECTED_MARKUP_ROOTS = planning_affected.AFFECTED_MARKUP_ROOTS
 AFFECTED_MARKUP_ROOTS_KEY = planning_affected.AFFECTED_MARKUP_ROOTS_KEY
+TESTS_SUBDIR = "tests"  # the folder of a source root that holds its tests
 
 
 def runs_ptest(cmd) -> bool:
@@ -42,6 +43,12 @@ def runs_ptest(cmd) -> bool:
     except ValueError:
         return False
     return any(tok.endswith("ptest.py") for tok in toks) or any(tuple(toks[i : i + 2]) == DEV_TEST_CMD for i in range(len(toks) - 1))
+
+
+def runner_reads(test_cmd, source_root, path) -> bool:
+    """-> True when TEST_CMD can take the test file PATH (repo-relative): one that runs ptest reads only the
+    flat tests dir of SOURCE_ROOT, any other takes every file."""
+    return not runs_ptest(test_cmd) or os.path.dirname(path) == os.path.normpath(os.path.join(source_root, TESTS_SUBDIR))
 
 
 def module_name(path, root) -> str:
@@ -213,7 +220,7 @@ def main(argv, run=None) -> int:
     suffixes = _project_list(repo, SNAPSHOT_SUFFIXES_KEY, SNAPSHOT_SUFFIXES) if repo else SNAPSHOT_SUFFIXES
     markers = _project_list(repo, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS) if repo else SNAPSHOT_MARKERS
     roots = _project_list(repo, AFFECTED_MARKUP_ROOTS_KEY, AFFECTED_MARKUP_ROOTS) if repo else AFFECTED_MARKUP_ROOTS
-    tests_dir = os.path.join(root, "tests")
+    tests_dir = os.path.join(root, TESTS_SUBDIR)
     py_tests = importers(paths, tests_dir, root, recursive=not flat)
     flat_dir = os.path.relpath(tests_dir, search) if flat else None
     markup = markup_tests(search, paths, roots, suffixes, markers, flat_dir=flat_dir, run=run)

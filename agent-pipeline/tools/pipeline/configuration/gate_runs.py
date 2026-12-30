@@ -15,7 +15,7 @@ TEST_EXT_CLASS = {
     "jsx": "javascript",
     "mjs": "javascript",
     "cjs": "javascript",
-}  # extension -> runner class of a test file (testrun._changed_tests): a test file goes to the Test line runner only when its class matches the class of the file that runner's Test line names; an extension not listed is its own class
+}  # extension -> class of a test file (review_checks._own_tests); an extension not listed is its own class
 TEST_CLASS_DEFAULT = "python"  # the class of a related-test command that holds none of the words below (pytest, ptest, a project script)
 TEST_RUNNER_CLASS = dict.fromkeys(
     ("node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "jest", "vitest", "mocha", "playwright", "tsx"), "javascript"
