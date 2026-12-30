@@ -36,6 +36,7 @@ from pipeline.configuration import (
     GATE_KIND_MUTATION,
     GATE_STEP_CEILINGS,
     GATE_TIMEOUT_S,
+    LIMIT_SETTINGS,
     MUTATION_GATE_TIMEOUT_S,
     SLOW_PASS_KIND,
 )
@@ -146,7 +147,9 @@ class ProjectLimitTest(_Env):
     def test_the_limits_are_read_from_the_dir_project_not_the_cwd(self):
         with open(os.path.join(self.dir, "pipeline.json"), "w", encoding="utf-8") as f:
             f.write('{"tool_settings": {"script_timeout_s": 77, "slow_pass_warn_s": 7}}')
-        self.assertEqual(util.limit_env(self.dir), {"CS_SCRIPT_TIMEOUT_S": "77.0", WARN_ENV: "7.0"})
+        env = util.limit_env(self.dir)
+        self.assertEqual((env["CS_SCRIPT_TIMEOUT_S"], env[WARN_ENV]), ("77.0", "7.0"))
+        self.assertEqual(set(env), {f"CS_{name}" for name in LIMIT_SETTINGS})
         self.assertEqual(driver_script.script_step_limit({"pr_checks_timeout": 1}, "x.py", self.dir), 78)
 
 

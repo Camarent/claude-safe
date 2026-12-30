@@ -154,7 +154,7 @@ CHANGELOG_DIFF_FLAG = "--unified=0"  # git diff flag of the PR body changelog re
 GATE_FREE_ROUNDS = 2  # task gate runs per task that may go red and back to the dev without costing a dev try; the next red goes to one Sonnet dev run,
 # a red after that to the lead
 HAIKU_DEV_TRIES = 2  # Haiku dev runs per task before the dev moves to Sonnet
-SESSION_TIMEOUT_S = 1800.0  # one headless session (env WAVE_TIMEOUT overrides)
+SESSION_TIMEOUT_S = 1800.0  # one headless session: default of tool setting session_timeout_s (env WAVE_TIMEOUT overrides)
 GIT_LONG_TIMEOUT_S = 120  # one git call that may merge or check out (pipeline/worktree.py)
 GIT_SAFE_DIR = "*"  # the one safe.directory value, as git -c args and as env below
 GIT_SAFE_DIR_ARGS = ("-c", f"safe.directory={GIT_SAFE_DIR}")  # repos may be owned by another uid (GIT_SAFE_ENV is the same setting for the environment)
@@ -174,7 +174,7 @@ INDEX_TIMEOUT_S = 900.0  # one `local.py index` run of index_step (ORCH_SCRIPT_T
 CI_EMPTY_POLLS = 3  # fallback CI wait: reads that may return no run (not registered yet) before "no checks" is believed, when the repo has workflows
 CI_RUNS_LIMIT = 50  # fallback CI wait: workflow runs read per commit
 CI_DENIED_MSG = "Resource not accessible by personal access token"  # gh stderr when the token cannot read check runs (fine-grained tokens have no checks:read)
-GATE_GROUP_MAX_WORKERS = 4  # final_check: commands of one `parallel` group that run at the same time; a bigger group runs in waves
+GATE_GROUP_MAX_WORKERS = 4  # tool setting gate_group_max_workers: commands of one `parallel` group that run at the same time; a bigger group runs in waves
 GATE_WATCH_MAX_ENTRIES = 5000  # audit/gatewatch.py: files recorded per snapshot of a `gate_watch` folder (a bigger folder is cut and the report says so)
 GATE_WATCH_GREP_FILES = 50  # audit/gatewatch.py: most files that name a changed path that are read to say which path they name
 GATE_WATCH_FILE_BYTES = 200_000  # audit/gatewatch.py: bytes read of each such file
@@ -196,7 +196,7 @@ GATE_TIMEOUT_S = AGENT_TOOL_TIMEOUT_S - 60  # qrun and testrun kill a gate after
 TEST_DRAIN_S = 5  # plan_testrun: after a killed Test line, wait this long for the output pipes: a child that left the process group may hold them open
 TEST_TIMEOUT_EXIT = 124  # exit of a Test or Dry run line the step time limit killed (plan_dryrun.run_timed; the timeout(1) convention)
 MUTATION_GATE_TIMEOUT_S = 300  # qrun kills one gate run of a reviewer mutation check (ENV_GATE_KIND=mutation) after this: a mutation run is one
-# test, not the full gate; never above GATE_TIMEOUT_S
+# test, not the full gate; never above GATE_TIMEOUT_S (default of tool setting mutation_gate_timeout_s)
 GIT_NETWORK_TIMEOUT_S = 300  # one git push / fetch (pipeline/pr_ops.py)
 GIT_QUICK_TIMEOUT_S = 30  # one cheap git read (configuration.gitbranch._git_out, audit_run rev-parse)
 LOCAL_FIND_TIMEOUT_S = 120  # one `local.py find` call of the brief builder
@@ -204,12 +204,12 @@ ACCEPTANCE_STEP = "acceptance"  # driver step id: runs the Plan.md `- cmd:` line
 ACCEPTANCE_REVIEW_FILE = "manual-review.md"  # written by the acceptance reviewer agent to .work/<stage>/reports/: one `MANUAL n: ...` line per item
 ACCEPTANCE_REVIEW_AGENT = "reviewer"  # agent that checks the MANUAL items
 ACCEPTANCE_FILE = "acceptance.md"  # written to .work/<stage>/: one line per checklist item
-ACCEPTANCE_CMD_TIMEOUT_S = 900  # one acceptance command (qrun kills its process group at this limit)
+ACCEPTANCE_CMD_TIMEOUT_S = 900  # one acceptance command (qrun kills its process group at this limit): default of tool setting acceptance_timeout_s
 ACCEPTANCE_TAIL_LINES = 3  # last output lines kept per command in acceptance.md
 ACCEPTANCE_TIMING_FLAG_KEY = "acceptance_timing_flag"  # pipeline.json: flag appended to the project test command in the acceptance command lines
 ACCEPTANCE_TIMINGS_LOG = "acceptance-timings-{n}.log"  # full output of each flagged acceptance command, in the stage reports folder
 RETRO_DIR = "retro"  # under .work/<stage>/: the retro inputs the pipeline writes (pipeline/slow_suite.py)
-SLOW_SUITE_FILE = "slow-suite.jsonl"  # .work/<stage>/retro/: one row per acceptance command that hit ACCEPTANCE_CMD_TIMEOUT_S
+SLOW_SUITE_FILE = "slow-suite.jsonl"  # .work/<stage>/retro/: one row per acceptance command that hit its time limit
 SLOW_SUITE_KIND, SLOW_PASS_KIND = "slow-suite", "slow-pass"  # `kind` of a row of SLOW_SUITE_FILE: hit its limit, or passed after more than GATE_TIMEOUT_S
 ACCEPTANCE_CMD_TAG, ACCEPTANCE_EYES_TAG = "cmd:", "eyes:"  # tags of a Plan.md checklist line
 ACCEPTANCE_PROSE_WORDS = frozenset(
@@ -248,7 +248,7 @@ ACCEPTANCE_PROSE_OPENERS = ACCEPTANCE_PROSE_WORDS | {
 ACCEPTANCE_MANUAL = "MANUAL"  # acceptance.md status of an `eyes:` line (not run)
 # an `eyes:` text the script counts rows for, whole item: `path` has N rows | has at least N rows (acceptance_rows.count_row_items)
 ROW_COUNT_EYES_RE = re.compile(r"`(?P<path>[^`\s]+\.(?i:md|csv|jsonl))` has (?P<at_least>at least )?(?P<rows>\d{1,9}) rows?\.?")
-LONG_CMD_TIMEOUT_S = 900  # one long command: done_when check, ux screenshots, extra-tool run, localdev test run
+LONG_CMD_TIMEOUT_S = 900  # one long command: install check, ux screenshots, extra-tool run, localdev test run (default of tool setting long_cmd_timeout_s)
 SLOT_TIMEOUT_S = 3600  # wait for a local-model queue slot (search/localq.py)
 TRIGGER_ESCALATION_PCT = 25  # triggers.py: more of the tasks escalated to Sonnet than this share (percent) is a retro trigger
 TRIGGER_FIX_SHARE_PCT = 20  # triggers.py: more fix tasks than this share (percent) of the base tasks is a retro trigger

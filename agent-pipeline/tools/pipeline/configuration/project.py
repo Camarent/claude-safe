@@ -11,7 +11,7 @@ from .defaults import PROJECT_DEFAULTS, REGENERATE_KEY, WEB_CHECK_SKIP_KEY
 from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
-from .layout import PUBLISH_KEY
+from .layout import PUBLISH_KEY, WT_DIR
 from .planning import OPENAPI_PIN_KEY
 from .pr_gates import CI_PATH_LEGACY_KEY
 from .publish import publish_entries
@@ -282,6 +282,22 @@ def _load_project(workspace, env_text=""):
     each_of(cfg)
     cfg[PUBLISH_KEY] = publish_entries(cfg)
     return cfg
+
+
+def nearest_project(path) -> str | None:
+    """-> the nearest folder from PATH upward that holds pipeline.json; None when there is none."""
+    d = os.path.abspath(path)
+    while not os.path.isfile(os.path.join(d, "pipeline.json")):
+        if os.path.dirname(d) == d:
+            return None
+        d = os.path.dirname(d)
+    return d
+
+
+def workspace_of(path) -> str | None:
+    """-> the workspace whose settings hold in PATH: the owner of the job worktree PATH is in, else the nearest project; None when there is none."""
+    head, sep, _ = os.path.abspath(path).partition(f"{os.sep}{WT_DIR}{os.sep}")
+    return (nearest_project(head) if sep else None) or nearest_project(path)
 
 
 def registry_files_of(cfg) -> list[dict]:

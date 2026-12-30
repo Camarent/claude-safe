@@ -24,7 +24,7 @@ from pipeline.configuration import (
     GIT_TIMEOUT_S,
     project,
 )
-from pipeline.util import script_timeout
+from pipeline.util import script_limit_name, script_timeout
 
 from audit.audit_parsers import PARSERS
 
@@ -107,7 +107,7 @@ def run_tool(repo, name, cwd, cmd, parser, rawdir, stamp):
     try:
         p = subprocess.run(["bash", "-c", cmd], cwd=run_cwd, capture_output=True, text=True, errors="replace", check=False, timeout=_timeout())
     except subprocess.TimeoutExpired:
-        return "crash", [], f"timed out after {_timeout():g}s (ORCH_SCRIPT_TIMEOUT)"
+        return "crash", [], f"timed out after {_timeout():g}s ({script_limit_name()})"
     except OSError as e:
         return "crash", [], f"cannot run: {e}"
     finally:
