@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import review_guard
 from pipeline import briefs
-from pipeline.configuration import ENV_SCRATCH_DIR, WORK_DIR
+from pipeline.configuration import ENV_SCRATCH_DIR, NO_REVIEW_ROOT, WORK_DIR
 
 GUARD = os.path.abspath(review_guard.__file__)
 PHASE_STAGE = "backlog-batch-9/phases/01-01-gaps-denials-rounds"
@@ -48,6 +48,50 @@ class ReportMainPathTest(unittest.TestCase):
         report = web_tester_report(self.main)
         self.assertIn(f"{WORK_DIR}/{PHASE_STAGE}/reports/report-web1.md", report)
         self.assertEqual(review_guard.main_checkout_why(report, self.wt), "")
+
+    def test_fix_report_of_the_fixer_allowed(self):
+        """A fixer whose shell is in a job worktree writes its fix report in the main checkout."""
+        for stage in ("pipeline-tuning", PHASE_STAGE):
+            report = f"{self.main}/{WORK_DIR}/{stage}/fixes/fix-task-10.md"
+            self.assertEqual(review_guard.main_checkout_why(report, self.wt), "", stage)
+
+    def test_other_files_near_a_fix_report_still_denied(self):
+        work = f"{self.main}/{WORK_DIR}"
+        decoys = [
+            f"{work}/s/fixes/notes.md",
+            f"{work}/s/fixes/fix-a.py",
+            f"{work}/s/fixes/sub/fix-a.md",
+            f"{work}/fixes/fix-a.md",
+            f"{self.main}/fixes/fix-a.md",
+        ]
+        for path in decoys:
+            self.assertIn("Edit the job worktree, not the main checkout", review_guard.main_checkout_why(path, self.wt), path)
+
+    def test_a_fix_report_is_no_report_of_the_reviewer(self):
+        fix = f"{self.main}/{WORK_DIR}/s/fixes/fix-a.md"
+        self.assertNotEqual(review_guard.verdict({"tool_name": "Write", "tool_input": {"file_path": fix}}, self.wt), "")
+
+    def test_reviewer_mutation_in_the_main_checkout_is_refused(self):
+        """The edit of a mutation check, by the Edit tool or by the shell, is refused outside the job worktree and allowed in it."""
+        for root, denied in ((self.main, True), (self.wt, False)):
+            for call in (
+                {"tool_name": "Edit", "tool_input": {"file_path": f"{root}/src/a.py"}},
+                {"tool_name": "Bash", "tool_input": {"command": f"sed -i s/a/b/ {root}/src/a.py"}, "cwd": self.main},
+            ):
+                self.assertEqual(bool(review_guard.verdict(call, self.wt)), denied, call)
+
+    def test_reviewer_test_run_outside_the_worktree_is_refused(self):
+        """The reviewer session starts in the main checkout: a run there tests unmutated code, so the check would say nothing."""
+        run = "cs-qrun -- scripts/dev.sh test test_a.py"
+        for cmd in (run, f"timeout 60 {run}", f"python3 -I /x/tools/qrun.py -- pytest && {run}", f"cd {self.t} && {run}", f"snip run {run}"):
+            why = review_guard.bash_verdict(cmd, self.main, self.wt)
+            self.assertIn(f"cd {self.wt} && cs-qrun -- <test command>", why, cmd)
+        for cmd, cwd in ((run, self.wt), (f"cd {self.wt} && {run}", self.main), ("grep -rn cs-qrun docs", self.main)):
+            self.assertEqual(review_guard.bash_verdict(cmd, cwd, self.wt), "", cmd)
+
+    def test_reviewer_without_a_worktree_may_run_tests(self):
+        for root in (review_guard.NO_WORKTREE, NO_REVIEW_ROOT):
+            self.assertEqual(review_guard.bash_verdict("cs-qrun -- scripts/dev.sh check", self.main, root), "")
 
     def test_other_main_path_still_denied(self):  # C1: a source file, and a non-report file under .work/
         for path in (f"{self.main}/src/a.py", f"{self.main}/{WORK_DIR}/pipeline-tuning/notes.md"):

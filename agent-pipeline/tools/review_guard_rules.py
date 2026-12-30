@@ -7,7 +7,8 @@ import os
 import re
 import subprocess
 
-from pipeline.configuration import ENV_SCRATCH_DIR, HOST_AGENT_PREFIX, SCRATCH_ENV, WORK_DIR
+from pipeline.configuration import ENV_SCRATCH_DIR, HOST_AGENT_PREFIX, QRUN_WRAPPER, SCRATCH_ENV, WORK_DIR
+from pipeline.qrun_chain import is_qrun, strip_prefix
 
 PATH_KEYS = {"Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
 DEST_ONLY = {"cp", "install", "rsync", "ln"}
@@ -117,6 +118,13 @@ def is_report(real):
     return WORK_DIR in parts[:-3] and parts[-2] == "reports"
 
 
+def is_fix_report(real):
+    """The fixer's own report: <...>/.work/<stage>/fixes/fix-<id>.md. The fixer keeps it in the main checkout while it repairs a job worktree;
+    a reviewer has no such file (is_report)."""
+    parts = real.split(os.sep)
+    return WORK_DIR in parts[:-3] and parts[-2] == "fixes" and re.fullmatch(r"fix-[\w.-]+\.md", parts[-1]) is not None
+
+
 def resolve(tok, cwd):
     return os.path.realpath(os.path.join(cwd, os.path.expanduser(tok)))
 
@@ -163,7 +171,7 @@ def main_checkout_why(path, cwd):
         return ""
     main = os.path.dirname(common)
     real = resolve(path, cwd)
-    if under(real, top) or not under(real, main) or is_report(real):  # the reviewer's report lives in the main checkout's .work/ by design
+    if under(real, top) or not under(real, main) or is_report(real) or is_fix_report(real):  # both reports live in the main checkout's .work/ by design
         return ""
     rel = os.path.relpath(real, main)  # the same file, as a path inside the worktree
     return f"Edit the job worktree, not the main checkout: {path} is in {main}, outside this worktree {top}. Use the worktree-relative path {rel} (under {top}) instead."
@@ -186,6 +194,14 @@ def target_ok(tok, cwd, root):
         return False
     real = resolve(tok, cwd)
     return under(real, root) or in_scratch_write(real, root)
+
+
+def test_run_why(h, cwd, root):
+    """-> deny reason when the command words H run qrun outside the job worktree ROOT, else ''. A mutation is an edit in ROOT, so a test run from another
+    folder tests other code and proves nothing. '' for a reviewer session with no worktree: it has nothing to mutate."""
+    if under(cwd, root) or not os.path.isdir(root) or not is_qrun(" ".join(strip_prefix(list(h))[0])):
+        return ""
+    return f"Run tests in the job worktree: this run starts in another folder and would test other code than the one you mutated. Use `cd {root} && {QRUN_WRAPPER} -- <test command>`."
 
 
 def report_target(tok, cwd):
