@@ -299,7 +299,7 @@ def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=
     """-> (results with every red command that is also red on REPO (the stage base) and fails only the tests the base fails too (same_failures) turned green,
     [those commands]). Only the red commands run again, there: a red the base already has is not the task's doing. Only a command the base has too
     (BASE_CMDS, e.g. an `each` command for a folder the task added is not) and that really ran (not a timeout or `cannot run`, WARN_BAD_RC, on either side)
-    is cleared. A command with no test ids on either side counts as the base's; with test ids, the job's failing ids must all be failing ids of the base."""
+    is cleared. A command with no test ids on either side is the base's when every finding line is one of the base; with test ids, the job's failing ids must all be failing ids of the base."""
     red = _base_red(results, base_cmds)
     if not red:
         return results, []

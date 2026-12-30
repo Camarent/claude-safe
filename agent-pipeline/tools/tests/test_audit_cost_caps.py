@@ -51,6 +51,13 @@ class RemitVerdictTest(unittest.TestCase):
     def test_role_without_remit_untouched(self):
         self.assertEqual(remit_split.remit_verdict(self.a, {"role": "ux-reviewer"}, "FIXES", REPORT), ("FIXES", []))
 
+    def test_a_security_fail_of_the_combined_audit_stays_fixes(self):
+        report = REPORT.replace("(secrets): PASS", "(secrets): FAIL a secret in the tree")
+        arch, sec = {"role": "arch-auditor"}, {"ev": "dispatch", "role": "sec-auditor"}
+        self.assertEqual(remit_split.remit_verdict(self.a, arch, "FIXES", report, [{"ev": "dispatch", **arch}]), ("FIXES", []))
+        self.assertEqual(remit_split.remit_verdict(self.a, arch, "FIXES", report, [sec])[0], "CLEAN")  # audit-sec ran and owns the item
+        self.assertEqual(remit_split.remit_verdict(self.a, arch, "FIXES", REPORT, [])[0], "CLEAN")  # a content goal is in no audit's remit
+
 
 if __name__ == "__main__":
     unittest.main()

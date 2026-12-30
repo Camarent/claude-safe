@@ -53,6 +53,19 @@ class TriageUnitTest(unittest.TestCase):
         verdict, _ = steps_finaltest.triage({}, "/repo", {}, REPORT, "abc", runner=run)
         self.assertEqual((verdict, seen), (FAIL, []))
 
+    def test_a_red_gate_that_names_no_test_file_is_never_flaky(self):
+        tests = "gate suite: FAILED (9s) scripts/dev.sh test\n  FAILED test_alpha.py: 3 files, 1 failed\n"
+        lint = "gate lint: FAILED (2s) scripts/dev.sh lint\n  src/a.py:3 unused import\n"
+        head = "VERDICT: FAIL\n1 of 3 commands passed\n"
+        for other in (lint, "FAIL (2s) make types\n  src/a.py: error\n"):
+            for text in (head + tests + other + "ok (1s) true", head + other + tests):
+                with self.subTest(text=text):
+                    run, seen = runner_red_where(set())
+                    verdict, reason = steps_finaltest.triage(CFG, "/repo", {}, text, "abc", runner=run)
+                    self.assertEqual((verdict, seen), (FAIL, []))
+                    self.assertIn("names no test file", reason)
+        self.assertEqual(steps_finaltest._gate_without_tests(head + tests + "ok (1s) true"), "")
+
 
 class TriageRunTest(unittest.TestCase):
     def setUp(self):

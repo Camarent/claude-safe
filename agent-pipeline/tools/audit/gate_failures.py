@@ -1,20 +1,23 @@
 """gate_failures: the test ids a gate's qrun output names, and whether a job run fails only tests its stage base fails too."""
 
+import collections
 import re
 
 from pipeline.configuration import FAIL_ID_RES, FAIL_IDS_SHOWN, QRUN_CUT_MARK, QRUN_FAIL_HEAD_RE
 
+ABSOLUTE_DIRS_RE = re.compile(r"(?<![\w.])/(?:[^\s:/]+/)+")  # the folders of an absolute path: the job worktree and the base lie in different ones
 
-def _run_ids(text):
-    """-> the failing test ids of one qrun output, or None when the output is cut (QRUN_CUT_MARK) and the full log its head line names cannot be read."""
+
+def full_text(text):
+    """-> the whole output of one qrun run, or None when the output is cut (QRUN_CUT_MARK) and the full log its head line names cannot be read."""
     if QRUN_CUT_MARK not in text:
-        return failing_test_ids(text)
+        return text
     head = re.search(QRUN_FAIL_HEAD_RE, text)
     if not head:
         return None
     try:
         with open(head.group(1), encoding="utf-8", errors="replace") as fh:
-            return failing_test_ids(fh.read())
+            return fh.read()
     except OSError:
         return None
 
@@ -22,11 +25,22 @@ def _run_ids(text):
 def same_failures(job_text, base_text):
     """-> True when the job run fails only tests the base run fails too.
     Both runs must name test ids or both must name none: a job naming ids the base does not, or a base naming ids the job does not, is not cleared.
-    A cut output is read from its full log (_run_ids); an output whose full log is unreadable is never cleared."""
-    job, base = _run_ids(job_text), _run_ids(base_text)
-    if job is None or base is None:
+    Two runs that name no test id (lint, type check) are compared by their finding lines (_findings): a line the base has not is the job's own.
+    A cut output is read from its full log (full_text); an output whose full log is unreadable is never cleared."""
+    job_full, base_full = full_text(job_text), full_text(base_text)
+    if job_full is None or base_full is None:
         return False
+    job, base = failing_test_ids(job_full), failing_test_ids(base_full)
+    if not job and not base:
+        return not _findings(job_full) - _findings(base_full)
     return bool(job) == bool(base) and set(job) <= set(base)
+
+
+def _findings(text):
+    """-> the output lines of a run with their counts, comparable between two checkouts: numbers (line, column, seconds) and the folders of an
+    absolute path are blanked. A second finding of the same text in one file still counts as one more."""
+    body = re.sub(QRUN_FAIL_HEAD_RE, "", text)
+    return collections.Counter(re.sub(r"\d+", "0", ABSOLUTE_DIRS_RE.sub("", line)).strip() for line in body.splitlines() if line.strip())
 
 
 def failing_test_ids(text):

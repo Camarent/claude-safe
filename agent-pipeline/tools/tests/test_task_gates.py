@@ -193,6 +193,24 @@ class TaskGatesScriptTest(unittest.TestCase):
         v, text = self.run_it(rc=1)
         self.assertEqual(v, "DONE", text)
 
+    def lint_gate(self, job):
+        """-> the task gate verdict of a lint command that prints JOB in the job worktree and one finding on the stage base."""
+        self.base_rc = 1
+        self.job_out, self.base_out = job, "/main/src/a.py:3:1: F401 unused import\nFound 1 error in 0.2s.\n"
+        return self.run_it(rc=1)
+
+    def test_a_lint_finding_the_base_has_too_is_cleared_when_it_only_moved(self):
+        v, text = self.lint_gate("/job/x/src/a.py:9:1: F401 unused import\nFound 1 error in 0.4s.\n")
+        self.assertEqual(v, "DONE", text)
+
+    def test_a_new_lint_finding_on_a_red_base_stays_the_tasks_failure(self):
+        v, text = self.lint_gate("/job/x/src/a.py:9:1: F401 unused import\n/job/x/src/b.py:1:1: E999 bad\nFound 2 errors in 0.4s.\n")
+        self.assertNotEqual(v, "DONE", text)
+
+    def test_a_second_finding_of_the_same_rule_and_file_stays_the_tasks_failure(self):
+        v, text = self.lint_gate("/job/x/src/a.py:9:1: F401 unused import\n/job/x/src/a.py:12:1: F401 unused import\nFound 2 errors in 0.4s.\n")
+        self.assertNotEqual(v, "DONE", text)
+
     def test_base_red_with_a_new_failing_test_stays_the_tasks_failure(self):
         self.job_out = "FAILED tests/test_a.py::test_x\nFAILED tests/test_a.py::test_new\n"
         self.base_out = "FAILED tests/test_a.py::test_x\n"

@@ -82,7 +82,6 @@ from .configuration import (
     JOB_DIR_MIN_PARTS,
     KIND_AUDIT,
     KIND_FIX_PLAN,
-    MANUAL_RETRY_KEY,
     PASS,
     RETRY_DISCARD_FLAG,
     RETRY_FROM_FLAG,
@@ -341,7 +340,7 @@ def cmd_report(a) -> None:
             _fill_report_file(a, d, f)
         body = read_text(f)
         v, reason = cli_orch_verdicts.report_verdict(d, body, a.id)
-        v, ignored = remit_verdict(a, d, v, body)
+        v, ignored = remit_verdict(a, d, v, body, evs)
     if ignored:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
@@ -378,7 +377,7 @@ def cmd_reset(a) -> None:
         "ev": a.cmd,
         "task": a.step,
         "note": a.note,
-        **({MANUAL_RETRY_KEY: True} if a.cmd == "retry" else {}),
+        **(cli_orch_retry.retry_marks(os.environ) if a.cmd == "retry" else {}),
         **({"from": "review", "role": "reviewer"} if getattr(a, "from_step", "") == "review" else {}),
         **({"timed_out": True} if timed_out else {}),
     }

@@ -199,5 +199,23 @@ class AskNamesFindings(unittest.TestCase):
                 self.assertIn(severity, STATUS_BLOCK_ASK)
 
 
+class CountsAgainstList(unittest.TestCase):
+    def test_a_fail_that_counts_a_wrong_finding_the_list_lacks_stays_fail(self):
+        for counts in ("wrong 1, risky 0, nit 1", "wrong 0, risky 2, nit 1"):
+            with self.subTest(counts=counts):
+                text = _report("FAIL", _block("FAIL", findings=[_item("nit")])).replace("wrong 0, risky 0, nit 1", counts)
+                self.assertEqual(verdicts.verdict(REVIEWER, text)[0], FAIL)
+        self.assertEqual(verdicts.verdict(REVIEWER, _report("FAIL", _block("FAIL", findings=[_item("nit")]))), (PASS, FINDINGS_OVER_FAIL_REASON))
+
+    def test_a_pass_that_counts_a_nit_without_a_valid_block_is_asked_again_like_a_missing_list(self):
+        missing_list = verdicts.verdict(REVIEWER, _report("PASS", _block("PASS", counts={"wrong": 0, "risky": 0, "nit": 1})))
+        for text in (_report("PASS", "{broken"), f"VERDICT: PASS\nwrong 0, risky 0, nit 1\n{NIT_LINE}\n"):
+            with self.subTest(text=text):
+                word, reason = verdicts.verdict(REVIEWER, text)
+                self.assertEqual(word, missing_list[0])
+                self.assertEqual(reason.split(":")[0], missing_list[1].split(":")[0])
+        self.assertEqual(verdicts.verdict(REVIEWER, "VERDICT: PASS\nwrong 0, risky 0, nit 0\n")[0], PASS)
+
+
 if __name__ == "__main__":
     unittest.main()

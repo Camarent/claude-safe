@@ -378,15 +378,23 @@ def verdict(role, text, report_id="") -> tuple[str, str]:
     else:
         result = _unlabelled_verdict(role, text, allowed, safe)
     if block is None:
-        return result
+        return _uncounted_nit(role, result, text, safe)
     result = _with_block(result, block, allowed, safe, m.group(1) if m else None)
     return _findings_verdict(role, result, block, text, safe)
+
+
+def _uncounted_nit(role, result, text, safe) -> tuple[str, str]:
+    """RESULT of a report with no readable status block. A reviewer success whose counts line has a nit gives the role's safe verdict with the
+    findings reason: the nit is in no list, so the store would lose it."""
+    if role == REVIEWER and result[0] in SUCCESS_VERDICTS and NIT_ONLY_RE.search(text):
+        return safe, f"{FINDINGS_ERROR_REASON}: the counts line has a nit but the report has no valid status block"
+    return result
 
 
 def _findings_verdict(role, result, block, text, safe) -> tuple[str, str]:
     """RESULT, the reviewer verdict with the status block's findings (findings.py). A malformed list, or a wrong or risky finding, never gives a
     success word: the role's safe verdict. A well-formed list of inherited and nit findings gives PASS over a FAIL line unless the report has a
-    PLAN-ERROR, SPEC-CONFLICT, CHECK-ERROR or ESCALATE line."""
+    PLAN-ERROR, SPEC-CONFLICT, CHECK-ERROR or ESCALATE line, or its counts line has a wrong or risky finding the list does not hold."""
     word, _ = result
     if role != REVIEWER:
         return result
@@ -397,7 +405,7 @@ def _findings_verdict(role, result, block, text, safe) -> tuple[str, str]:
         return result
     if has_blocking(items):
         return (safe, FINDINGS_BLOCK_REASON) if word in SUCCESS_VERDICTS else result
-    if word == FAIL and not (PLAN_OR_SPEC_RE.search(text) or CHECK_ERROR_RE.search(text) or ESCALATE_LINE_RE.search(text)):
+    if word == FAIL and not (PLAN_OR_SPEC_RE.search(text) or CHECK_ERROR_RE.search(text) or ESCALATE_LINE_RE.search(text) or WRONG_NONZERO_RE.search(text)):
         return PASS, FINDINGS_OVER_FAIL_REASON
     return result
 

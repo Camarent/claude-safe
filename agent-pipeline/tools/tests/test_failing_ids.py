@@ -31,12 +31,12 @@ class FailingIdsTest(unittest.TestCase):
         with open(log, "w", encoding="utf-8") as fh:
             fh.write("".join(f"FAILED t.py::t{i}\n" for i in range(1, 31)))
         cut = f"FAIL exit 1 (log: {log})\nFAILED t.py::t1\n... 25 more lines in {log}\n"
-        self.assertEqual(len(gate_failures._run_ids(cut) or ()), 30)
+        self.assertEqual(len(gate_failures.failing_test_ids(gate_failures.full_text(cut) or "")), 30)
         self.assertTrue(final_check.same_failures(cut, cut))
 
     def test_cut_output_with_no_readable_log_is_never_cleared(self):
         cut = "FAIL exit 1 (log: /nonexistent-dir/run.log)\nFAILED t.py::t1\n... 25 more lines in /nonexistent-dir/run.log\n"
-        self.assertIsNone(gate_failures._run_ids(cut))
+        self.assertIsNone(gate_failures.full_text(cut))
         self.assertFalse(final_check.same_failures(cut, cut))
 
     def test_qrun_cut_output_holds_the_cut_mark(self):
@@ -52,7 +52,9 @@ class FailingIdsTest(unittest.TestCase):
             env={**os.environ, ENV_QRUN_NO_RECORD: "1"},
         )
         self.assertIn(QRUN_CUT_MARK, r.stdout)
-        self.assertEqual(len(gate_failures._run_ids(r.stdout) or ()), 30)  # the real cut output reads all 30 ids from its full log
+        self.assertEqual(
+            len(gate_failures.failing_test_ids(gate_failures.full_text(r.stdout) or "")), 30
+        )  # the real cut output reads all 30 ids from its full log
 
     def test_pytest_unittest_and_plain_lines(self):
         text = (
