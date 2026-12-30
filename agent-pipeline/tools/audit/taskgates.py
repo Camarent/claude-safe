@@ -134,12 +134,12 @@ def _collision_reruns(cfg, res, cwd, env, kw, run_id):
 
 
 def _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id):
-    """-> (results, commands cleared, {red command: why it was not cleared}, {flaky command: test ids}, collisions). The gates run in the job worktree CWD; with `gate_base_check` (default on) a red command that is red on the stage base ROOT too is not this task's failure; with `gate_flake_rerun` (default on) a red command runs once more, unchanged, and one that is green then is a flake; a command still red whose output names one test file reruns that file alone (`gate_collision_reruns`, default 1)."""
+    """-> (results, commands cleared, {red command: why it was not cleared}, {flaky command: test ids}, collisions). The gates run in the job worktree CWD; with `gate_base_check` (default off) a red command that is red on the stage base ROOT too is not this task's failure; with `gate_flake_rerun` (default on) a red command runs once more, unchanged, and one that is green then is a flake; a command still red whose output names one test file reruns that file alone (`gate_collision_reruns`, default 0)."""
     env = {**env, ENV_GATE_KIND: GATE_KIND_TASK}  # qrun records the run as a task gate run (gate_timing: unit limit)
     kw = {"runner": runner} if runner else {}
     res = final_check.run_all(cmds, cwd, env, groups=final_check.gate_groups(cfg, cwd), **kw)
     cleared, why = [], {}
-    if cfg.get(GATE_BASE_CHECK_KEY, True):
+    if cfg.get(GATE_BASE_CHECK_KEY, False):
         problem = _base_problem(cfg, root, stage)
         base_cmds = set(final_check.commands(cfg, root, merge=True, final=True))  # every tier of the final checks, the skipped ones included
         if problem:

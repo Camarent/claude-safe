@@ -1,6 +1,5 @@
 import json
 import os
-import shlex
 import subprocess
 import sys
 import unittest
@@ -53,8 +52,11 @@ class TestChangedTestFiles(unittest.TestCase):
     LISTED = "tests/test_listed.py"
     NEW = "tests/test_guard.py"
 
-    def run_case(self, test_line, base, changed=(), deleted=(), red_name=""):
+    def run_case(self, test_line, base, changed=(), deleted=(), red_name="", cfg=""):
         d = repo(test_line, base, changed, deleted)
+        if cfg:
+            with open(os.path.join(d, "pipeline.json"), "w") as f:
+                f.write(cfg)
         calls = []
 
         def runner(argv, **_kw):
@@ -162,39 +164,27 @@ class TestChangedTestFiles(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertIn("node_modules/test_vendor.py", note)
 
-    def test_runner_keeps_options_written_after_the_test_file(self):
-        verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py -m browser\n", [self.LISTED], [self.NEW])
-        self.assertEqual(verdict, "DONE")
-        self.assertIn(["scripts/dev.sh", "test", "test_guard.py", "-m", "browser"], calls)
-
-    def test_runner_drops_k_expression_written_after_the_test_file(self):
-        verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py -k listed_once\n", ["tests/test_a.py"], ["tests/test_b.py"])
-        self.assertEqual(verdict, "DONE")
-        self.assertEqual(calls[1:], [["pytest", "tests/test_b.py"]])  # calls[0] is the Test line itself
-
-    def test_runner_drops_attached_k_expression_after_the_test_file(self):
-        verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py -klisted_once\n", ["tests/test_a.py"], ["tests/test_b.py"])
-        self.assertEqual(verdict, "DONE")
-        self.assertEqual(calls[1:], [["pytest", "tests/test_b.py"]])  # calls[0] is the Test line itself
-
-    def test_runner_drops_stray_positional_word_after_the_test_file(self):
-        verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py foo\n", ["tests/test_a.py"], ["tests/test_b.py"])
-        self.assertEqual(verdict, "DONE")
-        self.assertEqual(calls[1:], [["pytest", "tests/test_b.py"]])  # calls[0] is the Test line itself
-
-    def test_runner_drops_deselect_with_its_value(self):
-        for tail in (["--deselect", "tests/test_b.py::test_x"], ["--deselect=tests/test_b.py::test_x"]):
+    def test_runner_with_words_after_the_test_file_runs_no_other_test_file(self):
+        tails = ("-m browser", "-run TestListed", "-k listed_once", "-klisted_once", "foo", "tests/unit", "--deselect tests/test_guard.py::test_x")
+        for tail in tails:
             with self.subTest(tail=tail):
-                _verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py " + shlex.join(tail) + "\n", ["tests/test_a.py"], ["tests/test_b.py"])
-                self.assertEqual(calls[1:], [["pytest", "tests/test_b.py"]])  # calls[0] is the Test line itself
+                verdict, note, calls = self.run_case(f"Test: scripts/dev.sh test test_listed.py {tail}\n", [self.LISTED], [self.NEW], red_name="test_guard.py")
+                self.assertEqual((verdict, len(calls)), ("DONE", 1))  # the one call is the Test line itself
+                self.assertIn(f"left to the phase gate: {self.NEW}", note)
 
-    def test_runner_keeps_directory_word_after_the_test_file(self):
-        _verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py tests/unit\n", ["tests/test_a.py"], ["tests/test_b.py"])
-        self.assertIn(["pytest", "tests/test_b.py", "tests/unit"], calls)
+    def test_runner_with_words_after_the_test_file_does_not_fall_back_to_affected_test_cmd(self):
+        cfg = json.dumps({"affected_test_cmd": "ptest {files}"})
+        _verdict, note, calls = self.run_case("Test: pytest tests/test_listed.py -m browser\n", [self.LISTED], [self.NEW], cfg=cfg)
+        self.assertEqual(len(calls), 1)
+        self.assertIn(f"left to the phase gate: {self.NEW}", note)
 
-    def test_runner_keeps_bare_directory_word_after_the_test_file(self):
-        _verdict, _note, calls = self.run_case("Test: pytest tests/test_a.py tests\n", ["tests/test_a.py"], ["tests/test_b.py"])
-        self.assertIn(["pytest", "tests/test_b.py", "tests"], calls)
+    def test_one_test_line_with_words_after_the_test_file_leaves_the_class_to_the_phase_gate(self):
+        lines = ("Test: pytest tests/test_listed.py -m browser\n", "Test: ptest tests/test_listed.py\n")
+        for order in (lines, lines[::-1]):
+            with self.subTest(order=order):
+                _verdict, note, calls = self.run_case("".join(order), [self.LISTED], [self.NEW])
+                self.assertEqual(len(calls), 2)  # the Test lines themselves
+                self.assertIn(f"left to the phase gate: {self.NEW}", note)
 
     def test_two_test_files_without_trailing_option_give_the_same_command(self):
         _verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py test_other.py\n", [self.LISTED], [self.NEW])

@@ -58,6 +58,7 @@ class LinkGuardTest(unittest.TestCase):
         open(f"{self.link}/f", "w").write("edited through the link")
         note = self.check()
         self.assertIn("path outside this task's worktree", note)
+        self.assertIn("reply `BLOCKED: <gate>: <test>`", note)
         self.assertIn("workspace/c/f", note)
         self.assertIn(f"{ADD} workspace/c", note)  # the way out is named
         self.assertEqual(open(f"{self.c}/f").read(), "x")
