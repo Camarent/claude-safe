@@ -5,6 +5,7 @@ The digest of the sent block is kept in the run-notice state file under BLOCKED_
 """
 
 import os
+import sys
 from collections.abc import Callable, Mapping, Sequence
 
 from . import entry, fixer_hook
@@ -15,13 +16,16 @@ from .configuration.blocked_notice import (
     BLOCKED_NOTICE_CAUSE_LABEL,
     BLOCKED_NOTICE_DECISION_LABEL,
     BLOCKED_NOTICE_KEY,
+    BLOCKED_NOTICE_LEAD_CAUSES,
+    BLOCKED_NOTICE_LEAD_LINE,
     BLOCKED_NOTICE_NO_ASK,
     BLOCKED_NOTICE_TITLE,
 )
-from .fixer_report import FixHeader, parse_header
+from .fixer_report import FixHeader, parse_header, report_decision
 from .run_notice import Sender, SenderFor, call_of, folder_of, notify_send, run_state_path
 from .run_state import merge_state, state_of
 from .supervise_ports import no_notify
+from .util import read_text
 
 
 def blocked_text(folder: str, asks: Sequence[str]) -> str:
@@ -39,6 +43,19 @@ def blocked_text(folder: str, asks: Sequence[str]) -> str:
             lines.append(BLOCKED_NOTICE_CAUSE_LABEL + plain(header.cause))
     lines.append(BLOCKED_NOTICE_DECISION_LABEL + (plain(", ".join(asks)) or BLOCKED_NOTICE_NO_ASK))
     return "\n".join(lines)
+
+
+def _lead_clears(folder: str, asks: Sequence[str]) -> str:
+    """-> `<ask> (<cause>)` of each of ASKS when all of them are tooling or environment blocks: the fix report names such a cause and no decision.
+    "" when the person must hear: no open ask, an ask with no valid report, another cause, or a decision to make."""
+    named = []
+    for ask in asks:
+        text = read_text(fixer_hook.report_path(folder, ask))
+        header = parse_header(text)
+        if header is None or header.cause not in BLOCKED_NOTICE_LEAD_CAUSES or report_decision(text) is not None:
+            return ""
+        named.append(f"{ask} ({header.cause})")
+    return ", ".join(named)
 
 
 def _header_of(path: str) -> FixHeader | None:
@@ -60,13 +77,17 @@ def blocked_notice(sender: Sender | None, state_path: str, stage: str) -> bool:
     """Send the blocked message of the feature folder STAGE once per block text. -> True when sent.
 
     Nothing is sent when the state file keeps the digest of the current BLOCKED.md of the stop. The digest is stored only after a sent message,
-    and only when the state file exists (a run that sent its start has one).
+    and only when the state file exists (a run that sent its start has one). A block the lead session clears by itself (_lead_clears) is one stderr
+    line for the lead and no message; its digest is not stored, so the stuck reminder still tells the person of a block that stays.
     """
     folder = fixer_hook.blocked_dir(stage)
     digest = fixer_hook.block_digest(folder)
     if stored_blocked_digest(state_path) == digest:
         return False
     asks = fixer_hook.read_open_asks(folder)
+    if named := _lead_clears(folder, asks):
+        print(BLOCKED_NOTICE_LEAD_LINE.format(asks=named), file=sys.stderr, flush=True)
+        return False
     sent = notify_send(sender, lambda: blocked_text(folder, asks))
     if sent and os.path.exists(state_path):
         merge_state(state_path, {BLOCKED_NOTICE_KEY: digest})

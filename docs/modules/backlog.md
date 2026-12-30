@@ -74,6 +74,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
 
 - The phase and each counter are saved before the action. Every action is safe to repeat.
 - `resumes` counts the wakes that found an open batch. Above `resume_max`, a batch before `landed` goes to `giving_up`. A `landed` batch closes its ids and reports the failed sync.
+- After a batch that gave up, no new batch starts while its work branch holds work the release branch lacks (`has_unmerged`, `backlog_git.py`): a batch cut from the release branch would conflict with it. One message names the batch and the branch. Merge the branch or delete it, and the next wake starts a batch.
 - Success is exit 0 plus a landing step.
 - Exit `EXIT_LIMIT` of the plan gives one re-plan with the gaps. Every other failure starts a retry session.
 - A batch takes its entries into `.work/<batch>/` as `feedback/entries.md` and `prompt.md`.
@@ -126,6 +127,7 @@ No step before the resume or the start call runs a model. Entries added during a
 ## C17 Silent blocks and the stuck reminder
 - A blocked driver run sends no end message when it stops. Only a run that exits done sends its end message (`run_end_message`); a blocked exit, an exception or another exit code sends nothing. The start message is unchanged.
 - The stuck reminder (`stuck_reminder.py`, called from each loop wake) sends one message for a stop that stayed blocked at one point for `stuck_hours`. Its title carries the blocked mark (C16).
+- The blocked message of a run (`blocked_notice.py`) is not sent when each open ask has a fix report with cause `pipeline`, `environment` or `flaky` and no `decision:` line: the lead session clears it, and a stderr line says so. The stuck reminder still covers a block that stays.
 - A stop is a stage with a `BLOCKED.md` file, or the open batch of the loop, with no live driver.
 - The clock of a stop restarts when its step moves or its stage log grows (progress). A live driver holds the clock still.
 - Each stop sends at most one reminder until it moves or progresses again. The sent flag and the clock live in the loop's state file `stuck-reminder.json`.

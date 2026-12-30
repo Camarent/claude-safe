@@ -5,6 +5,12 @@ BLOCKED_NOTICE_TITLE = "Pipeline blocked"  # the first line of the blocked messa
 BLOCKED_NOTICE_BLOCK_LABEL = "Block: "  # the label before the first line of the BLOCKED.md of the stop
 BLOCKED_NOTICE_CAUSE_LABEL = "Needs lead: "  # the label before the needs-lead reason of a fix report
 BLOCKED_NOTICE_DECISION_LABEL = "Decision needed: "  # the label before the open asks the lead must decide
+BLOCKED_NOTICE_LEAD_CAUSES = (
+    "pipeline",
+    "environment",
+    "flaky",
+)  # the fix-report causes the lead session clears by itself: such a block sends the person no message
+BLOCKED_NOTICE_LEAD_LINE = "blocked: for the lead session, no message to the person: {asks}. The stuck reminder tells the person if it stays blocked."
 BLOCKED_NOTICE_NO_ASK = "none"  # the decision text when no ask is open
 BACKLOG_OPEN_NOTE = "open batch: notice sent"  # the note of a landed batch whose failed sync already sent its one open notice: later failed wakes send nothing
 BACKLOG_OPEN_RESULT = "open"  # the result word of the title of the open-batch notice

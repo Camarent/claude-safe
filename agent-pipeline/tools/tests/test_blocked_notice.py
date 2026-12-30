@@ -1,5 +1,7 @@
 """The blocked message of a final block: one send per block text, a failed send stores nothing, batch and fixer child stay silent, and the launch wiring sends it."""
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -26,7 +28,7 @@ from pipeline.configuration import (
     RUN_NOTICE_FILE,
     WORK_DIR,
 )
-from pipeline.configuration.blocked_notice import BLOCKED_NOTICE_KEY, BLOCKED_NOTICE_TITLE
+from pipeline.configuration.blocked_notice import BLOCKED_NOTICE_KEY, BLOCKED_NOTICE_LEAD_CAUSES, BLOCKED_NOTICE_TITLE
 from pipeline.supervise_ports import SuperviseHooks
 
 
@@ -120,6 +122,33 @@ class BlockedNoticeTest(unittest.TestCase):
         sender = _Sender()
         self.assertTrue(blocked_notice.blocked_notice(sender, self.state, self.stage))
         self.assertFalse(os.path.exists(self.state))
+
+    def _report(self, cause, status="needs-lead", extra=""):
+        """One open ask (the fallback ask of a block that names no step) with a fix report of CAUSE."""
+        path = fixer_hook.report_path(self.stage, fixer_hook.read_open_asks(self.stage)[0])
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(f"ask id: a1\nstep: s1\ncause: {cause}\nstatus: {status}\nproof command: true\n{extra}\nbody\n")
+
+    def test_a_tooling_block_goes_to_the_lead_and_not_to_the_person(self):
+        self._write_state({"started": "t"})
+        for cause in BLOCKED_NOTICE_LEAD_CAUSES:
+            with self.subTest(cause=cause), contextlib.redirect_stderr(io.StringIO()) as err:
+                self._report(cause)
+                sender = _Sender()
+                self.assertFalse(blocked_notice.blocked_notice(sender, self.state, self.stage))
+                self.assertEqual(sender.texts, [])
+                self.assertIn("for the lead session", err.getvalue())
+                self.assertIn(f"({cause})", err.getvalue())
+        self.assertFalse(stuck_reminder._blocked_notified(Path(self.project), "feat"))  # a block that stays still reaches the person
+
+    def test_a_block_that_needs_the_person_is_sent(self):
+        for cause, extra in (("plan", ""), ("other", ""), ("environment", "decision: buy a bigger host?\n")):
+            with self.subTest(cause=cause):
+                self._report(cause, extra=extra)
+                sender = _Sender()
+                self.assertTrue(blocked_notice.blocked_notice(sender, self.state, self.stage))
+                self.assertEqual(len(sender.texts), 1)
 
     def test_batch_notifier_sends_nothing(self):
         sender = _Sender()
