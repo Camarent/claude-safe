@@ -47,6 +47,8 @@ from .configuration.verdicts import (
     PLAN_ERROR,
     SEVERITY_NIT,
     SEVERITY_RISKY,
+    SCRIPT,
+    SCRIPT_CRASH_REASON,
     SPEC_CONFLICT,
     STATUS_FENCE,
     STUB_REASON,
@@ -59,6 +61,8 @@ from .findings import findings_counts, findings_error, has_blocking
 
 __all__ = ["AUDITORS", "KILLED_RC", "UNCLEAR_REASONS"]  # re-exported for the other modules; the other imports above are used here
 
+TRACEBACK_HEADER = "Traceback (most recent call last):"  # the first line of an interpreter traceback
+CRASH_LINE_RE = re.compile(r"(?:[\w.]+(?:Error|Exception)\b|python3?: can't open file )")  # the last line of a crashed script
 ZERO_COUNTS_RE = re.compile(
     r"^\W*wrong\W*0\W+risky\W*0\W+nit\W*0\b", re.I | re.M
 )  # the reviewer rubric counts line, `wrong 0, risky 0, nit 0`, on its own line
@@ -427,8 +431,18 @@ def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=Fals
     return safe, f"verdict {m.group(1)} not valid for {role}"
 
 
+def _crash_line(text) -> str:
+    """-> the last line of a script step's output that ends in an interpreter error (a traceback, an exception line, a file python cannot open), else ""."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    return lines[-1] if TRACEBACK_HEADER in lines or CRASH_LINE_RE.match(lines[-1]) else ""
+
+
 def _unlabelled_verdict(role, text, allowed, safe) -> tuple[str, str]:
     """Verdict of a report without a `VERDICT:` line: ESCALATE:/final status word/dev heuristic, else the safe verdict."""
+    if role == SCRIPT and (crash := _crash_line(text)):  # the step's own program broke: the lead or the fixer repairs it, no dev run can
+        return BLOCKED, f"{SCRIPT_CRASH_REASON}: {crash}"
     if ESCALATE in allowed and ESCALATE_LINE_RE.search(text):
         return ESCALATE, "heuristic"
     final = _final_word(text)

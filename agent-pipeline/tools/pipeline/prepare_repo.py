@@ -13,7 +13,7 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
-from pipeline import gitx
+from pipeline import gitx, worktree_base
 from pipeline.configuration import (
     CLAUDE_FILE,
     CONVENTIONS_HEADING,
@@ -39,8 +39,6 @@ from pipeline.configuration import (
 )
 from pipeline.prepare_checks import docs_links_missing, gates_missing, malformed_audit_lines, release_problems, toolchain_problems, worktrees_missing
 from pipeline.util import read_text
-
-from . import worktree_base
 
 
 def _raw(path):

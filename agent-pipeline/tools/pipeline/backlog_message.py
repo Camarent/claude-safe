@@ -19,6 +19,7 @@ from .configuration.backlog_loop import (
 from .configuration.layout import METRICS_LOG
 from .fixer_metrics import read_runs
 from .metrics import session_totals
+from .verdicts import TRACEBACK_HEADER
 
 CLOSED = "closed"
 BLOCKED = "blocked"
@@ -42,7 +43,6 @@ ORIGIN_SEPARATOR = "@"  # an origin is `project@batch`, or the bare project when
 REMOVED = "[removed]"
 NO_REASON = "no reason recorded"
 SEE_LOG = "see the batch log."  # shown for a failure or reason with no sentence or clause that fits
-TRACEBACK_HEADER = "Traceback (most recent call last):"
 SECRET_PATTERNS = (  # what never reaches a message: URLs, bot tokens, bearer values, named secrets and long opaque keys
     re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^\s'\"<>]*[^\s'\"<>.,;:)]", re.IGNORECASE),
     re.compile(r"\b\d{6,}:[A-Za-z0-9_-]{30,}"),

@@ -25,7 +25,11 @@ from .report_marks import SPEC_CONFLICT_RE as SPEC_CONFLICT_RE
 
 def history(evs: list[dict], tid: str) -> list[dict]:
     """Events of one task/step since its last `retry` (the owner's reset)."""
-    mine = [e for e in evs if e.get("task") == tid]
+    return _since_reset([e for e in evs if e.get("task") == tid])
+
+
+def _since_reset(mine: list[dict]) -> list[dict]:
+    """The events of MINE (one task) that count after its last retry marker."""
     for i in range(len(mine) - 1, -1, -1):
         if mine[i]["ev"] == EV_RETRY:
             return _after_retry(mine, i)
@@ -33,8 +37,8 @@ def history(evs: list[dict], tid: str) -> list[dict]:
 
 
 def _without_script_dispatch(mine, i):
-    """A lost script step: only its own dispatch goes, the task's events stay."""
-    return [e for e in mine[:i] if e.get("id") != mine[i].get("id")]
+    """A script step that runs again: only its own dispatch and report go, the task's other events stay. An earlier marker keeps its own effect."""
+    return [e for e in _since_reset(mine[:i]) if e.get("id") != mine[i].get("id")]
 
 
 def without_reviewer(mine: list[dict], i: int) -> list[dict]:

@@ -14,6 +14,7 @@ from orch_harness import PhaseHarness, start_index_patch, stop_index_patch
 from pipeline import cli_wave
 from pipeline.configuration import EV_DISPATCH, EV_RETRY, MERGE_BATCH_STEP_PREFIX, PGID_FILE_NAME, STALE_RERUN_MAX
 from pipeline.ctx import Ctx
+from pipeline.steps_history import history
 from pipeline.util import append_event, read_jsonl
 
 MAX_CALLS = 200  # bound on `next` calls for the drive: a run that never reaches `done` fails instead of looping
@@ -106,6 +107,15 @@ class RecoverUnreportedTest(unittest.TestCase):
                 for i in range(1, STALE_RERUN_MAX + 4):
                     self.dispatch(f"{role}{i}", task=f"task-{role}", role=role, agent="script")
                     self.assertEqual(cli_wave.recover_unreported(self.c), 1, f"death {i}")
+
+    def test_history_after_two_lost_runs_of_a_script_step_ends_at_the_dev_report(self):
+        # both lost runs leave the history: the next step is computed from the dev's result, not from a retry marker
+        self.dispatch("a", role="dev")
+        append_event(self.c.log, {"ev": "report", "id": "da", "task": "task-1", "role": "dev", "verdict": "DONE", "file": "r.md"})
+        for i in ("b", "c"):
+            self.dispatch(i, role="script", agent="script")
+            self.assertEqual(cli_wave.recover_unreported(self.c), 1)
+        self.assertEqual([(e["ev"], e["id"]) for e in history(read_jsonl(self.c.log), "task-1")], [("dispatch", "da"), ("report", "da")])
 
     def test_other_role_has_its_own_rerun(self):
         self.dispatch(1, role="dev")

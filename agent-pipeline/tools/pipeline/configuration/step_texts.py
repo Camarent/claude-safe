@@ -92,6 +92,8 @@ REVIEW_CHECK_TMP_PREFIX = "review-check-base-"  # prefix of the temp folder the 
 
 NO_VERDICT_REASON = "no clear verdict"  # the reason of a report with no `VERDICT:` line that the role's safe verdict answers
 
+SCRIPT_CRASH_REASON = "script step crashed"  # the reason prefix of a script step that ended in an error with no VERDICT line: a pipeline fault, never the dev's
+
 UNCLEAR_REASONS = (
     NO_VERDICT_REASON,
     NO_REPORT_REASON,
