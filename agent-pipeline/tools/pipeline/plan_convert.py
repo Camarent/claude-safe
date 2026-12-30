@@ -5,9 +5,10 @@ import re
 
 from .configuration import ACCEPTANCE_NONE_TAG, PHASES_DIR, project
 from .configuration.limits import PHASE_CONVERT_MIN_TASKS
-from .plan_files import checklist_items, checklist_with, depth_of, read_entries, task_paths, tasks_path, write_tasks
+from .plan_files import checklist_items, checklist_with, depth_of, task_paths, tasks_path, write_tasks
 from .plan_limit_rule import in_phase_dir
 from .plan_phases import PlanError, feature_dir, plan_path, write_phases
+from .plan_rows import entries_to_write
 from .plan_testcmd import test_command_hint, test_values
 from .util import read_text, write_text
 
@@ -202,7 +203,7 @@ def convert_stage_to_phases(a) -> list[str] | None:
     cap = int(cfg.get("phase_size") or 0)
     if not os.path.exists(tasks_path(d)):
         return None
-    entries = read_entries(d)
+    entries = entries_to_write(d)
     if not cap or len(entries) <= cap:
         return None
     _check_task_files(d, entries)

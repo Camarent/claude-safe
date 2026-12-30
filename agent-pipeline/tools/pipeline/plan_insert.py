@@ -8,7 +8,7 @@ When N itself has started the new task cannot go ahead of it: it takes the next 
 import os
 import re
 
-from . import plan_check_stage, plan_check_task, plan_derive, plan_ui
+from . import plan_check_stage, plan_check_task, plan_derive, plan_rows, plan_ui
 from . import plan_files as pf
 from .configuration import project
 from .graph_legacy import is_new_form
@@ -173,7 +173,7 @@ def insert_task(a) -> tuple[int, list[str]]:
         raise pf.PlanError(f"{pf.tasks_path(d)} missing: run stage-init first")
     if a.id:
         raise pf.PlanError("--before picks the id itself: leave out --id")
-    ents = pf.read_entries(d)
+    ents = plan_rows.entries_to_write(d)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
     new, ren = _plan(a, d, ents, int(a.before), paths)
     a.affected = plan_derive.affected_value(a, paths)

@@ -52,6 +52,25 @@ class InsertBefore(unittest.TestCase):
         self.task(2, "b/y.py", depends="1")
         self.task(3, "c/z.py", depends="2")
 
+    def test_a_row_the_writer_cannot_read_refuses_every_write_and_changes_nothing(self):
+        """The driver runs a hand-written ` - review` row, but a rewrite of TASKS.md would drop it: each writing command refuses first."""
+        self.chain()
+        tasks = self.w / "TASKS.md"
+        tasks.write_text(tasks.read_text(encoding="utf-8").replace(" - review: task", " - review"), encoding="utf-8")
+        self.assertEqual(sorted(self.parsed()), [T1, T2, T3])
+        was = {p.name: p.read_bytes() for p in self.w.iterdir()}
+        for call in (
+            lambda: self.task(4, "d/w.py"),
+            lambda: self.before(2, "d/w.py"),
+            lambda: self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1"),
+            lambda: self.p("manual-step", "--stage", "s", "--text", "ask the owner"),
+        ):
+            rc, _out, err = call()
+            self.assertEqual(rc, 2, err)
+            self.assertIn(f"{T1}, {T2}, {T3}", err)
+            self.assertIn("- review: task", err)
+            self.assertEqual({p.name: p.read_bytes() for p in self.w.iterdir()}, was)
+
     def parsed(self):
         return {t["id"]: t.get("depends", []) for t in parse_tasks(str(self.w / "TASKS.md"))}
 

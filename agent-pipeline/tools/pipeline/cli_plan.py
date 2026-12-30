@@ -55,6 +55,7 @@ from . import (
     plan_dryrun,
     plan_insert,
     plan_replan,
+    plan_rows,
     plan_run_guard,
     plan_run_lock,
     plan_stage_finished,
@@ -180,7 +181,7 @@ def _add_task(a):
     tid = f"task-{int(a.id)}"
     if tid in pf.started_tasks(d):
         raise pf.PlanError(f"{tid} already started (orch.jsonl has a dispatch or skip for it): pick a free id")
-    ents = [e for e in pf.read_entries(d) if e["id"] != tid]
+    ents = [e for e in plan_rows.entries_to_write(d) if e["id"] != tid]
     _check_room(d, ents)
     deps = _known_deps(a, ents, d)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
@@ -202,7 +203,7 @@ def cmd_manual_step(a) -> int:
         raise pf.PlanError("manual-step needs --text on one line")
     nums = [int(x[4:]) for x in _ops_ids(d)]
     ops_id = f"ops-{max(nums, default=0) + 1}"
-    ents = pf.read_entries(d)
+    ents = plan_rows.entries_to_write(d)
     deps = _known_deps(a, ents, d)
     row = f"- {ops_id} manual: {a.text.strip()}" + (f" - depends: {','.join(deps)}" if deps else "")
     pf.write_tasks(d, ents, [row])
@@ -232,7 +233,7 @@ def cmd_edit_task(a) -> int:
     if not os.path.exists(f):
         raise pf.PlanError(f"unknown task {tid} in {d}")
     _check_edit_args(a)
-    ents = pf.read_entries(d)
+    ents = plan_rows.entries_to_write(d)
     e = next((x for x in ents if x["id"] == tid), None)
     had_deps = any(pf.written_depends(x) for x in ents)
     if a.depends:
