@@ -403,11 +403,13 @@ def _preflight_script(a, task, mine, rid) -> dict | None:
     if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, CAUSE_PREFLIGHT)) >= PREREVIEW_FREE_ROUNDS:
         return None
     changed = "".join(f" --changed {shlex.quote(p)}" for p in diff_paths(_pre_review_diff(a, task)))
+    earlier_reps = dict.fromkeys(e["file"] for e in mine if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file") and e["file"] != rep)
+    earlier = "".join(f" --earlier {shlex.quote(p)}" for p in earlier_reps)  # the task's earlier dev reports: a mutation one names still counts
     return review_script(
         task,
         rid,
         PREFLIGHT_WHY,
-        f"{tool_cmd('pipeline/report_preflight.py')} --brief {shlex.quote(brief)} --report {shlex.quote(rep)}{changed}",
+        f"{tool_cmd('pipeline/report_preflight.py')} --brief {shlex.quote(brief)} --report {shlex.quote(rep)}{changed}{earlier}",
     )
 
 

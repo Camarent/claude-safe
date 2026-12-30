@@ -18,7 +18,8 @@ VERIFY = "VERDICT: DONE\nretry --verify: Test lines green; 2 gate command(s) gre
 
 
 class PreflightScriptTest(unittest.TestCase):
-    def run_preflight(self, report_text, report_name="report-a3.md"):
+    def run_preflight(self, report_text, report_name="report-a3.md", earlier=()):
+        """`earlier` holds (file name, text) pairs of the task's earlier dev reports; a None text leaves the file missing."""
         with tempfile.TemporaryDirectory() as d:
             brief = os.path.join(d, "task.md")
             report = os.path.join(d, report_name)
@@ -27,6 +28,12 @@ class PreflightScriptTest(unittest.TestCase):
             with open(report, "w", encoding="utf-8") as f:
                 f.write(report_text)
             cmd = [*shlex.split(tool_cmd("pipeline/report_preflight.py")), "--brief", brief, "--report", report]
+            for name, text in earlier:
+                path = os.path.join(d, name)
+                if text is not None:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(text)
+                cmd += ["--earlier", path]
             return subprocess.run(cmd, cwd=d, capture_output=True, text=True, check=False, timeout=120)
 
     def test_script_passes_a_report_that_names_the_mutation(self):
@@ -36,6 +43,23 @@ class PreflightScriptTest(unittest.TestCase):
 
     def test_script_fails_a_report_without_the_mutation(self):
         r = self.run_preflight(RED)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines()[0], f"{VERDICT_PREFIX}{FAIL}")
+        self.assertIn("mutation", r.stdout)
+
+    def test_script_passes_when_an_earlier_dev_report_names_the_mutation(self):
+        r = self.run_preflight(RED, earlier=[("report-a2.md", GREEN)])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines()[0], f"{VERDICT_PREFIX}{DONE}")
+
+    def test_script_fails_when_no_report_names_the_mutation(self):
+        r = self.run_preflight(RED, earlier=[("report-a2.md", RED)])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines()[0], f"{VERDICT_PREFIX}{FAIL}")
+        self.assertIn("mutation", r.stdout)
+
+    def test_script_skips_a_missing_earlier_file(self):
+        r = self.run_preflight(RED, earlier=[("report-gone.md", None)])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.splitlines()[0], f"{VERDICT_PREFIX}{FAIL}")
         self.assertIn("mutation", r.stdout)
