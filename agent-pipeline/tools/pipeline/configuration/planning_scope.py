@@ -43,3 +43,19 @@ DONE_COUNT = DoneCountPhrases(
     commit_count=r"\b(?:one|a single|single|n|\d+)\s+commits?\b",
     stage_branch=r"\bstage branch\b",
 )  # a Done line that asks for a commit count or a same test count without a number is unverifiable (plan_done_counts.check_done_counts)
+
+
+class ExitClausePhrases(NamedTuple):
+    """Regexes (case-insensitive) of plan_check_scope.check_exit_clause: `all_zero` matches a Done clause that asks exit 0 of every step; `excepted` marks a clause that
+    names an exception; `exits_nonzero` matches a step that exits 1 by design."""
+
+    all_zero: str
+    excepted: str
+    exits_nonzero: str
+
+
+EXIT_CLAUSE = ExitClausePhrases(
+    all_zero=r"\b(?:all|every|each)\b[^.;\n]{0,80}\bexits?\s+(?:with\s+)?(?:code\s+)?0\b[^.;\n]*",
+    excepted=r"\b(?:except|but|apart from|other than|unless)\b",
+    exits_nonzero=r"\bprepare[-_]repo(?:\.py)?\b[^.;\n]{0,40}(?:--check|\bcheck\b)",  # it exits 1 on a repo that is not prepared yet
+)

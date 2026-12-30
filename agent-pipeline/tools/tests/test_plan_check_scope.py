@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check_scope, plan_check_task
-from pipeline.plan_problem import ERROR, Problem
+from pipeline.plan_problem import ERROR, WARN, Problem
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TID = "task-1"
@@ -52,6 +52,30 @@ class DoneScopeTest(unittest.TestCase):
     def test_ban_line_is_not_its_own_ask(self):
         probs = self.task("Goal: add a helper.\nDone: do not edit tests.\n")
         self.assertEqual(probs, [])
+
+
+class ExitClauseTest(unittest.TestCase):
+    STEPS = "Goal: write the quickstart: `prepare_repo.py --check`, then the write run.\n"
+
+    def probs(self, body):
+        d = tracked_mkdtemp()
+        Path(d, TID + ".md").write_text(f"# T\n{body}\n", encoding="utf-8")
+        return [p for p in plan_check_task.check_new_rules(d, TID, d) if p.startswith("exit-clause:")]
+
+    def test_exit_0_of_all_steps_over_a_prepare_check_is_a_warning(self):
+        for done in ("Done: C1 the text exists\nC2: all no-model steps exit 0", "Done: every step exits with code 0.", "Done: each command exits 0"):
+            with self.subTest(done):
+                (prob,) = self.probs(self.STEPS + done)
+                self.assertEqual(Problem.parse(prob).level, WARN)
+
+    def test_named_exception_or_no_such_step_is_clean(self):
+        for body in (
+            self.STEPS + "Done: every step exits 0 except the first prepare-repo check, which exits 1.",
+            self.STEPS + "Done: the write run exits 0.",
+            "Goal: a script.\nDone: all steps exit 0.",
+        ):
+            with self.subTest(body):
+                self.assertEqual(self.probs(body), [])
 
 
 class NewRulesWiringTest(unittest.TestCase):

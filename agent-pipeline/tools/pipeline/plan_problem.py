@@ -59,6 +59,7 @@ KIND_LEVELS = {
     "toolcmd": WARN,  # a task changes a tool_cmd pipeline module with no test of its own that runs it (plan_toolcmd)
     "bare-copy": WARN,  # advisory: a new test reads repo files and does not list the foreign-repo test (plan_bare_copy)
     "agent-cap": WARN,  # advisory: a new agent prompt does not list the agent caps test (plan_bare_copy)
+    "exit-clause": WARN,  # a Done clause asks exit 0 of every step and the task names one that exits 1 by design (plan_check_scope.check_exit_clause)
     # errors
     "delete-split": ERROR,  # a task deletes a file that a later-wave test or docs file still names (plan_delete_users)
     "mode-644": ERROR,  # a Predicted script tracked as 100644 with no Mode line for it (plan_check_repo.mode_644_problems)

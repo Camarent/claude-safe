@@ -237,8 +237,9 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + dryrun_missing_problems(d, e["id"])
         + test_env_errors(d, e["id"], repo)
     )
+    known = {x["id"] for x in ents} | {t["id"] for t in rows or [] if "manual" in t}  # an ops-N row is a step of the plan too
     for dep in e["depends"]:
-        if not any(x["id"] == dep for x in ents):
+        if dep not in known:
             probs.append(f"{e['id']}: depends on missing {dep}")
     return probs
 
@@ -273,8 +274,8 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     rows = parse_tasks(tasks_path(d))
     parsed = {t["id"]: t for t in rows}
     ids = {e["id"] for e in ents}
-    for t in parsed:
-        if t not in ids:
+    for t, row in parsed.items():
+        if t not in ids and "manual" not in row:  # read_entries holds the tasks only; cs-plan manual-step writes the ops-N rows
             probs.append(f"{t}: {TASKS_FILE} entry not in plan.py format")
     gates = protected_gates(workspace(d), project(workspace(d)))
     git = git_state(repo, [p for e in ents for p in task_paths(d, e["id"])])

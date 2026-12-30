@@ -41,6 +41,10 @@ class PreflightRulesTest(unittest.TestCase):
     def test_mutation_named_in_report_is_fine(self):
         self.assertEqual(report_preflight.check("Done: C4: mutation: skip the rule", "mutation: skipped the rule, test red"), [])
 
+    def test_a_mutation_asked_on_a_later_criterion_line_counts(self):
+        done = report_preflight.done_line("Goal: g\nDone: C1: the rule holds\nC2: mutation: skip the rule\nturns <= 9\n")
+        self.assertEqual(len(report_preflight.check(done, "tests pass")), 1)
+
     def test_mutation_named_in_an_earlier_dev_report_is_fine(self):
         self.assertEqual(
             report_preflight.check("Done: C4: mutation: skip the rule", "tests pass", (), "report-a3.md", ["mutation: skipped the rule, test red"]), []
@@ -117,7 +121,7 @@ class PreflightRulesTest(unittest.TestCase):
         self.assertEqual(report_preflight.check("Done: fix it", "see agent-pipeline/tools/pipeline/steps.py:274"), [])
 
     def test_done_line_is_read_from_the_brief(self):
-        self.assertEqual(report_preflight.done_line("Title\nDone: one\nTest: x\nDone: two\n"), "Done: one\nDone: two")
+        self.assertEqual(report_preflight.done_line("Title\nDone: one\nTest: x\nDone: two\n"), "one\ntwo")
         self.assertEqual(report_preflight.done_line("no done here"), "")
 
     def test_mutation_asked_on_a_later_numbered_done_line_is_checked(self):

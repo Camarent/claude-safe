@@ -11,7 +11,7 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_plan, graph, graph_batch, plan_files
+from pipeline import cli_plan, graph, graph_batch, plan_check_stage, plan_files
 from pipeline.configuration import EV_SKIP
 from pipeline.graph_ready import GraphTask, startable
 from pipeline.plan_files import PlanError
@@ -69,6 +69,19 @@ class ManualStepCommand(StageBase):
         self.assertEqual(deps, ["ops-1", "task-1"])
         with self.assertRaises(PlanError):
             cli_plan._known_deps(argparse.Namespace(depends="ops-7"), ents, str(self.stage))
+
+    def test_plan_check_accepts_the_row_and_a_task_that_depends_on_it(self):
+        self.manual("sign")
+        path = self.stage / "TASKS.md"
+        path.write_text(self.tasks_md().replace("review: task\n", "review: task - depends: ops-1\n"), encoding="utf-8")
+        _, probs = plan_check_stage.check_stage(str(self.stage), repo=self.d)
+        self.assertEqual([p for p in probs if "ops-1" in p], [])
+
+    def test_plan_check_still_reports_a_missing_manual_step(self):
+        path = self.stage / "TASKS.md"
+        path.write_text(self.tasks_md().replace("review: task\n", "review: task - depends: ops-7\n"), encoding="utf-8")
+        _, probs = plan_check_stage.check_stage(str(self.stage), repo=self.d)
+        self.assertIn("task-1: depends on missing ops-7", probs)
 
 
 class OpsRowsKept(StageBase):

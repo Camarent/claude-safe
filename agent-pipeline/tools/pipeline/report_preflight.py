@@ -17,9 +17,9 @@ import sys
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from pipeline.configuration import DONE, FAIL, MUTATION_LABEL, VERDICT_PREFIX, VERIFY_REPORT_FILE_PATTERN
 from pipeline.configuration import PREFLIGHT_WHY as PREFLIGHT_WHY  # re-exported: steps_review.py and the tests import it from here
+from pipeline.task_text import done_block
 
 PREFLIGHT_TOOLS = ("vulture", "lizard", "madge", "knip")  # the audit tools of AUDIT.md: a Done line naming one needs its output in the report
-DONE_LINE = re.compile(r"^Done:.*$", re.M)
 MUTATION_NAMED = re.compile(
     rf"{re.escape(MUTATION_LABEL)}\s*[:\-]\s*(?!<)\S", re.I
 )  # the report names the mutation it ran: `mutation: <what was changed>`; an unfilled `<...>` template placeholder does not count
@@ -75,8 +75,8 @@ def check(
 
 
 def done_line(brief_text: str) -> str:
-    """-> the task brief's `Done:` line(s), or '' when the brief has none."""
-    return "\n".join(DONE_LINE.findall(brief_text))
+    """-> the text of the task brief's `Done:` block(s), every criterion line of it, or '' when the brief has none."""
+    return "\n".join(line.strip() for line in done_block(brief_text))
 
 
 def _read_earlier(paths: list[str]) -> list[str]:

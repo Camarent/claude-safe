@@ -4,7 +4,7 @@ import os
 import re
 
 from . import task_text
-from .configuration import CLEANUP, DOCS_LINKS_CMD_KEY, TEST_SCOPE, project
+from .configuration import CLEANUP, DOCS_LINKS_CMD_KEY, EXIT_CLAUSE, TEST_SCOPE, project
 from .util import read_text
 
 
@@ -40,3 +40,14 @@ def check_done_scope(d, tid) -> list[str]:
     if not asks:
         return []
     return [f"test-scope: {tid}: Done bans touching tests ({bans[0]}) while a Goal or Done line asks to change them ({asks[0]}); keep one of the two"]
+
+
+def check_exit_clause(d, tid) -> list[str]:
+    """`exit-clause:` warning when a Done clause asks exit 0 of every step and the task also names a prepare-repo check, which exits 1 on a repo that is not prepared yet."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    step = re.search(EXIT_CLAUSE.exits_nonzero, text, re.IGNORECASE)
+    clauses = [m[0] for line in task_text.done_block(text) for m in re.finditer(EXIT_CLAUSE.all_zero, line, re.IGNORECASE)]
+    strict = [c for c in clauses if not _matches((EXIT_CLAUSE.excepted,), c)]
+    if not step or not strict:
+        return []
+    return [f"exit-clause: {tid}: Done asks `{strict[0]}`, but `{step[0]}` exits 1 on an unprepared repo; name that step as the exception with its exit code"]
