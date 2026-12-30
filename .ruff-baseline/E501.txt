@@ -363,13 +363,11 @@ E501	agent-pipeline/tools/pipeline/context_fallback.py	_prompt	1
 E501	agent-pipeline/tools/pipeline/context_fallback.py	context_fallback	1
 E501	agent-pipeline/tools/pipeline/docs_join_check.py	_block_joins	1
 E501	agent-pipeline/tools/pipeline/driver.py	_count_fallback	1
-E501	agent-pipeline/tools/pipeline/driver.py	_driver_stopped	1
 E501	agent-pipeline/tools/pipeline/driver.py	_keep_refusals	1
 E501	agent-pipeline/tools/pipeline/driver.py	guard_env	1
 E501	agent-pipeline/tools/pipeline/driver.py	output_env	2
 E501	agent-pipeline/tools/pipeline/driver.py	reviewer_env	1
 E501	agent-pipeline/tools/pipeline/driver.py	session_cwd	1
-E501	agent-pipeline/tools/pipeline/driver.py	session_end_reason	1
 E501	agent-pipeline/tools/pipeline/driver_probe.py	<module>	1
 E501	agent-pipeline/tools/pipeline/driver_probe.py	other_driver	2
 E501	agent-pipeline/tools/pipeline/driver_reexec.py	_merge_change	1

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .backlog_batch import batch_name, write_batch, write_feature_batch
-from .backlog_checks import Wake, WakeFacts, plan_run_held, wake_decision, wave_held
+from .backlog_checks import UnmergedGit, Wake, WakeFacts, plan_run_held, unfinished_batch, wake_decision, wave_held
 from .backlog_drive import DriveSettings, drive, recorded_session
 from .backlog_file import BacklogError, BacklogStore, Entry, brief_path
 from .backlog_finish import FinishResult, close_ids, finish_given_up, finish_landed
@@ -49,7 +49,7 @@ from .configuration import (
     BLOCKED_FILE,
     WORK_DIR,
 )
-from .configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_SELF_FILED_SKIP, BACKLOG_UNFINISHED_SKIP
+from .configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_SELF_FILED_SKIP
 from .configuration.blocked_notice import (
     BACKLOG_OPEN_DECISION,
     BACKLOG_OPEN_NOTE,
@@ -66,7 +66,7 @@ RESUMABLE_PHASES = (BACKLOG_PHASE_PREPARED, BACKLOG_PHASE_PLANNED)  # phases a r
 SKIP_ENDING_DECISIONS = (Wake.START, Wake.RESUME, Wake.NO_ENTRY, Wake.ONLY_BLOCKED)
 
 
-class WakeGit(Protocol):
+class WakeGit(UnmergedGit, Protocol):
     """The checkout of the project: its branch state and the two steps of finishing a batch."""
 
     def release_branch(self) -> str: ...
@@ -74,12 +74,6 @@ class WakeGit(Protocol):
     def branch(self) -> str: ...
 
     def is_dirty(self) -> bool: ...
-
-    def work_branch(self, batch: str) -> str: ...
-
-    def has_unmerged(self, work: str) -> bool: ...
-
-    def update_release(self) -> str: ...
 
     def park(self, work: str) -> str: ...
 
@@ -248,7 +242,7 @@ def _start_wake(run: _Run, entries: Sequence[Entry], open_count: int, history: S
     """Start the next batch for a START decision. After a batch that gave up with unmerged work none starts: a second batch cut from the release
     branch would conflict with that work. _skip sends one message. At the self-filed limit a batch of only self-filed entries does not start:
     _skip sends one message. -> the result of _start_queued."""
-    if unfinished := _unfinished(run, history):
+    if unfinished := unfinished_batch(run.settings.git, history):
         _skip(run, unfinished, open_count)
         return False
     picked = _next_picked(run, entries, history)
@@ -257,20 +251,6 @@ def _start_wake(run: _Run, entries: Sequence[Entry], open_count: int, history: S
         return False
     run.state.clear_last_skip()
     return _start_queued(run, picked)
-
-
-def _unfinished(run: _Run, history: Sequence[HistoryRow]) -> str:
-    """-> the skip reason when the last batch gave up and its work branch still holds work the release branch lacks, else "". The release branch is
-    updated from its origin before the verdict, so a branch merged on the remote does not hold the loop."""
-    if not history or history[-1].result != BACKLOG_PHASE_GIVING_UP:
-        return ""
-    git, batch = run.settings.git, history[-1].batch
-    work = git.work_branch(batch)
-    if not git.has_unmerged(work):
-        return ""
-    if failed := git.update_release():
-        logger.warning("release branch not updated before the check of %s: %s", work, failed)
-    return BACKLOG_UNFINISHED_SKIP.format(batch=batch, branch=work) if git.has_unmerged(work) else ""
 
 
 def _at_self_filed_limit(run: _Run, history: Sequence[HistoryRow]) -> bool:

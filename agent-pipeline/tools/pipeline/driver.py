@@ -175,13 +175,13 @@ def _dev_job(c, d):
 
 
 def session_cwd(c, d) -> str:
-    """-> the dir the session of dispatch D runs in: the job worktree root for the dev roles when worktrees are on, else the project dir. Reviewer and read-only roles keep the project dir."""
+    """-> the dir the session of dispatch D runs in: the job worktree root for the dev roles when worktrees are on, else (and for every other role) the project dir."""
     info = _dev_job(c, d)
     return info["root"] if info else c.dir
 
 
 def guard_env(c, d) -> dict[str, str]:
-    """-> env that binds a dev session to its job worktree (write_guard): the one tree it may write, the main checkout denied, the reports and scratch dirs allowed. {} when there is no job worktree."""
+    """-> env that binds a dev session to its job worktree (write_guard): the one tree it may write, the main checkout denied, the reports and scratch dirs allowed. {} with no job worktree."""
     info = _dev_job(c, d)
     if not info:
         return {}
@@ -232,12 +232,12 @@ def safe_run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dic
 
 
 def _driver_stopped(u) -> bool:
-    """-> True when the driver's stop cut the session of usage U. A vibe run that hit its own limit has the reason text in `stopped`: it ended, and is reported."""
+    """-> True when the driver's stop cut the session of usage U. A vibe run that hit its own limit has its reason text in `stopped`: it is reported."""
     return u.get("stopped") is True
 
 
 def session_end_reason(u) -> str:
-    """-> why a dispatch's session ended with no report, from its usage U: the driver stop, the wall cap, the turn cap, the claude exit code; else the first line of its result."""
+    """-> why a dispatch's session ended with no report, from its usage U: driver stop, wall cap, turn cap or claude exit code, else its result's first line."""
     if _driver_stopped(u):
         return SESSION_END_STOPPED_BY.format(claude_proc.STOP_SIGNAL) if claude_proc.STOP_SIGNAL else SESSION_END_STOPPED
     result = u.get("result") or ""
