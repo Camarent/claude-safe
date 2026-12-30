@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 
 from .audit_batch import ARCH_AGENT, SEC_AGENT
 from .configuration import (
@@ -21,9 +22,13 @@ from .configuration import (
 from .configuration.verdicts import (
     ANSWER_DROP,
     ANSWER_FIX,
+    MARK_COUNTS,
+    MARK_FINDINGS_ERROR,
     MARK_NITS_ANSWERS,
     NITS_MISSING_KEY,
     NITS_RETRY_KEY,
+    SEVERITY_NIT,
+    UX_REVIEWER,
 )
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
 from .steps_fields import kind_of_task
@@ -44,6 +49,8 @@ KEY_REASON = "reason"  # key of the reason in a nits answer row
 KEY_AREA = "area"  # key of the finding area in a nits item
 ANSWERS = (ANSWER_FIX, ANSWER_DROP)
 MD_SUFFIX = ".md"
+NITS_ONLY_REASON = "nits only: no wrong or risky finding, the nits stay in the report"
+REAUDIT_STEP_RE = re.compile(r"-\d+$")  # `audit-arch-2`: the audit after a fix round
 
 
 def audit_report_name(task: str | None) -> str | None:
@@ -184,7 +191,7 @@ def _retried(step: str, evs: list[dict]) -> bool:
 def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, body: str, result: tuple[str, str], evs: list[dict]) -> tuple[str, str, dict]:
     """Audit intake of one audit report (auditor roles, cli_orch.cmd_report). -> (verdict, reason, report event fields).
     Every offered id needs an answer with a reason: the answered ones are recorded; a missing one gives NITS_MISSING_KEY (the one free re-run, nits_rerun),
-    or BLOCKED when the re-run already ran. A fix answer makes a CLEAN audit FIXES, naming the ids.
+    or BLOCKED when the re-run already ran. A fix answer makes a CLEAN first-pass audit FIXES, naming the ids.
     Answers come from the audit report file REPORT_NAME and from BODY (the auditor's reply, which may be a summary only); BODY wins per id."""
     verdict, reason = result
     offered = read_offered(stage_dir, report_name)
@@ -197,7 +204,7 @@ def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, b
         return BLOCKED, f"nits items without an answer and reason after the re-run: {', '.join(missing)}", {}
     fields = {NITS_MISSING_KEY: missing} if missing else {}
     fixes = [item_id for item_id, row in answered.items() if row[KEY_ANSWER] == ANSWER_FIX]
-    if fixes and verdict == CLEAN:
+    if fixes and verdict == CLEAN and not REAUDIT_STEP_RE.search(step.removesuffix(AUDIT_ESCALATE_SUFFIX)):  # a re-audit opens no new round for a nit
         return FIXES, f"nits items to fix: {', '.join(fixes)}", fields
     return verdict, reason, fields
 
@@ -241,11 +248,23 @@ def nits_rerun(log: str, evs: list[dict], kinds: list[tuple[str, str]], make_ste
     return steps
 
 
+def nits_only(role: str, body: str) -> bool:
+    """-> True when the status block of an audit report BODY lists nits and no other finding. A fix plan skips nits, so a FIXES for them would only bring the same
+    nits back in the re-audit. A report without a well-formed findings list, and a UX audit (its unseen screens count as fixes), is never nits only."""
+    block = status_block(body)
+    if role == UX_REVIEWER or block is None or MARK_FINDINGS_ERROR in block:
+        return False
+    counts = block.get(MARK_COUNTS, {})
+    return counts.get(SEVERITY_NIT, 0) > 0 and not any(n for key, n in counts.items() if key != SEVERITY_NIT)
+
+
 def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
     """-> (verdict, reason, report event fields) of the report of dispatch D (cli_orch.cmd_report). Only auditor reports go through intake; the others pass unchanged."""
     report_name = audit_report_name(d["task"])
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
+    if verdict == FIXES and nits_only(d["role"], body):
+        verdict, reason = CLEAN, NITS_ONLY_REASON
     return intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
 
 
