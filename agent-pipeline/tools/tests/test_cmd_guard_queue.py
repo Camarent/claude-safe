@@ -45,6 +45,63 @@ class QueueWriteTest(unittest.TestCase):
                 self.assertEqual(_rule(cmd), "backlog")
                 self.assertIn(BACKLOG_WRAPPER, cmd_guard.verdict(cmd, True))
 
+    def test_a_write_next_to_other_shell_words_is_refused(self):
+        for cmd in (
+            f"echo x >> {QUEUE}; ls",
+            f"echo x >> {QUEUE}&& ls",
+            f"(echo x >> {QUEUE})",
+            f"for i in 1; do echo x >> {QUEUE}; done",
+            f"for i in 1; do sed -i 1d {QUEUE}; done",
+            f"if true; then rm {QUEUE}; fi",
+            f"echo x >> {QUEUE} # it's",
+            f"echo $(rm {QUEUE})",
+            f"cp f {QUEUE} 2>/dev/null",
+            f"cp f {QUEUE} # done",
+            f"echo x >> {QUEUE} 'open",
+            f"Q={QUEUE}; echo x >> $Q",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(_rule(cmd), "backlog")
+
+    def test_other_commands_that_write_the_queue_are_refused(self):
+        folder = QUEUE.rpartition("/")[0]
+        for cmd in (
+            f"cp -t {folder} /tmp/backlog.md",
+            f"cp /tmp/backlog.md {folder}/",
+            f"cp /tmp/new/* {folder}/",
+            f"mv {folder} /tmp/away",
+            f"rm -rf {folder}",
+            f"find {folder} -name '*.md' -delete",
+            f"sort -o {QUEUE} {QUEUE}",
+            f"awk -i inplace 1 {QUEUE}",
+            f"git checkout -- {QUEUE}",
+            f"git -C /repo restore {QUEUE}",
+            f"sudo tee {QUEUE} < f",
+            f"ls | xargs -n 1 cp f {QUEUE}",
+            f"node -e \"require('fs').writeFileSync('{QUEUE}','')\"",
+            f"ruby -e \"File.write('{QUEUE}', '')\"",
+            f"python3.12 -c \"open('{QUEUE}', 'w')\"",
+            f"python3 -c \"import os;p='{QUEUE}';open(p,'a').write('x')\"",
+            f"python3 -c \"import subprocess; subprocess.run('sed -i 1d {QUEUE}', shell=True)\"",
+            f"cat > /tmp/x.py <<'E'\nopen('{QUEUE}','w')\nE\npython3 /tmp/x.py",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(_rule(cmd), "backlog")
+
+    def test_text_that_reads_the_queue_and_writes_another_file_passes(self):
+        for cmd in (
+            f"python3 -c \"s=open('{QUEUE}').read(); open('/tmp/o','w').write(s)\"",
+            f"python3 -c \"import shutil; shutil.copy('{QUEUE}', '/tmp/o')\"",
+            f"python3 -c \"print(open('{QUEUE}').read().replace('a', 'b'))\"",
+            f"perl -Mstrict -ne print {QUEUE}",
+            f"grep x {QUEUE} > /tmp/o; ls",
+            f"git diff -- {QUEUE}",
+            f"find {QUEUE.rpartition('/')[0]} -name '*.md'",
+            f"cp /tmp/report.md {QUEUE.rpartition('/')[0]}/",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(cmd_guard.verdict(cmd, True), "")
+
     def test_reads_of_the_queue_and_other_files_pass(self):
         for cmd in (
             f"grep -n '> x' {QUEUE}",
@@ -74,6 +131,7 @@ class PipedInterpreterTest(unittest.TestCase):
             "sh", "bash", "bash -s", "zsh", "dash", "ksh", "fish", "xargs", "parallel",  # shells and command builders: each input line is a command
             "python3", "python", "python3 -", "python3 -I", "python3 -X utf8", "python3 /dev/stdin",  # no script and no -c: the input is the program
             "perl", "perl -w", "ruby", "node", "node -",
+            "python3.12", "/usr/bin/python3.12 -I", "perl5.36", "nodejs", "node --trace-warnings", "node -r ./hook.js", "perl -Mstrict", "ruby -rjson",
         ):  # fmt: skip
             with self.subTest(runner=runner):
                 self.assertEqual(_rule(f"grep -h '{LINE}' notes | {runner}"), "backlog")
@@ -82,6 +140,7 @@ class PipedInterpreterTest(unittest.TestCase):
         for runner in (
             "python3 -c 'import sys; print(len(sys.stdin.read()))'", "python3 -m json.tool", "python3 count.py",  # the code is named: the input is data
             "perl -ne 'print if /x/'", "ruby -e 'puts gets'", "node -e '1'", "node count.js",
+            "python3.12 count.py", "node --trace-warnings count.js", "node --eval '1'", "node --print=1", "perl -Mstrict -ne print",
             "awk '{print $1}'", "jq .", "sort", "wc -l",  # they never run their input
         ):  # fmt: skip
             with self.subTest(runner=runner):

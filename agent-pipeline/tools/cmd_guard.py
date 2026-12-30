@@ -426,7 +426,7 @@ def verdict_rule(cmd, agent=False):
         ("servectl", lambda: servectl_why(segs)),
         ("sed", lambda: sed_why(unquoted_segments(cmd))),
         ("busy_loop", lambda: busy_loop_why(text)),
-    ) + ((("backlog", lambda: backlog_why(segs) or queue_write_why(cmd, segs)),) if agent else ()):
+    ) + ((("backlog", lambda: backlog_why(segs) or queue_write_why(cmd)),) if agent else ()):
         reason = why()
         if reason:
             return rule, reason

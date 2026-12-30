@@ -157,6 +157,38 @@ other.write_text(target.read_text() + "a read and a write next to it pass")
             self.assertEqual((done.returncode, done.stderr), (0, ""))
             self.assertEqual(target.read_text(encoding="utf-8"), "the queue")
 
+    def test_a_folder_move_and_a_started_writer_are_trapped_too(self):
+        script = """
+import os, shutil, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from pipeline import queue_trap
+target = sys.argv[2]
+folder = os.path.dirname(target)
+queue_trap.arm(target)
+fd = os.open(folder, os.O_RDONLY)
+for write in (
+    lambda: os.rename(folder, folder + "2"), lambda: shutil.rmtree(folder), lambda: os.rename("other.md", "backlog.md", src_dir_fd=fd, dst_dir_fd=fd),
+    lambda: subprocess.run(["sed", "-i", "1d", target]), lambda: subprocess.run(f"echo x >> {target}", shell=True), lambda: os.system(f"rm {target}"),
+    lambda: subprocess.run(["bash", "-c", "echo x > backlog.md"], cwd=folder),
+):
+    try:
+        write()
+    except PermissionError as err:
+        assert "its own store" in str(err)
+    else:
+        raise SystemExit("a write passed the trap")
+subprocess.run(["cat", target], check=True, stdout=subprocess.DEVNULL)
+subprocess.run([sys.executable, "-c", "pass", target], check=True)
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp).resolve() / "notes" / "backlog.md"
+            target.parent.mkdir()
+            target.write_text("the queue", encoding="utf-8")
+            (target.parent / "other.md").write_text("other", encoding="utf-8")
+            done = subprocess.run([sys.executable, "-I", "-c", script, str(TOOLS_DIR), str(target)], capture_output=True, text=True, check=False)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertEqual(target.read_text(encoding="utf-8"), "the queue")
+
     def test_ptest_arms_the_trap_with_the_real_queue_of_the_main_checkout(self):
         self.assertEqual(ptest.QUEUE_FILE, str(_real_queue().resolve()))
         with tempfile.TemporaryDirectory() as tmp:

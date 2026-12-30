@@ -15,6 +15,7 @@ from pipeline.configuration import (
     BACKLOG_GIT_READERS,
     BACKLOG_GLOB_CHARS,
     BACKLOG_GLOB_READERS,
+    BACKLOG_INTERPRETER_CODE_OPTS,
     BACKLOG_INTERPRETER_VALUE_OPTS,
     BACKLOG_LOOP_SCRIPT,
     BACKLOG_LOOP_WRAPPER,
@@ -311,20 +312,30 @@ def _runs_shell(seg):
     return os.path.basename(words[0]) in BACKLOG_SHELL_RUNNERS or _runs_its_input(words)
 
 
+INTERPRETER_VERSION = re.compile(r"[\d.]+$")
+
+
 def _runs_its_input(words):
     """-> True when WORDS is an interpreter call (BACKLOG_STDIN_INTERPRETERS) that reads its code from the input: no script operand and no option that gives
     the code or a module.
     With one of these the input is data for that code, so the call passes."""
-    letters = BACKLOG_STDIN_INTERPRETERS.get(os.path.basename(words[0]))
+    name = INTERPRETER_VERSION.sub("", os.path.basename(words[0])).removesuffix("js")  # `python3.12` is python, `nodejs` is node
+    letters = BACKLOG_STDIN_INTERPRETERS.get(name)
     if letters is None:
         return False
+    value_opts = BACKLOG_INTERPRETER_VALUE_OPTS[name]
     args = iter(words[1:])
     for w in args:
-        if w in BACKLOG_INTERPRETER_VALUE_OPTS:
+        if w in value_opts:
             next(args, "")
         elif w in BACKLOG_STDIN_WORDS:
             return True
-        elif not w.startswith("-") or any(c in w for c in letters):  # a script operand, or `-c TEXT`; a long option that holds a letter counts too
+        elif w.startswith("--"):
+            if w.partition("=")[0] in BACKLOG_INTERPRETER_CODE_OPTS:
+                return False
+        elif w[:2] in value_opts:
+            continue  # `-Mstrict`, `-Werror`: the value is in the word
+        elif not w.startswith("-") or any(c in w for c in letters):  # a script operand, or `-c TEXT`
             return False
     return True
 

@@ -85,21 +85,46 @@ BACKLOG_SHELL_RUNNERS = (
     "xargs",
     "parallel",
 )  # command words that run text read from their input (`grep ... | sh`, `git log | xargs`): with one in a command, a reader's output is code, so no segment counts as data (cmd_guard_rules._runs_shell)
-# interpreters that run their input as code when the call names no script, with the short option letters that give the code or module instead (then
-# the input is data)
+# interpreters (versions cut off: `python3.12` is python) that run their input as code when the call names no script, with the short option letters that
+# give the code or module instead (then the input is data)
 BACKLOG_STDIN_INTERPRETERS = {
     "python": "cm",
-    "python3": "cm",
     "perl": "eE",
     "ruby": "e",
     "node": "ep",
 }
-BACKLOG_INTERPRETER_VALUE_OPTS = ("-X", "-W")  # interpreter options that take the next word as their value: it is no script operand
+BACKLOG_INTERPRETER_VALUE_OPTS = {
+    "python": ("-X", "-W"),
+    "perl": ("-I", "-M", "-m"),
+    "ruby": ("-I", "-r"),
+    "node": ("-r", "--require", "--import", "--loader", "-C", "--conditions"),
+}  # interpreter options with a value, in the word or the next one: it is no script operand and gives no code
+BACKLOG_INTERPRETER_CODE_OPTS = ("--eval", "--print")  # long options that give the code
 BACKLOG_STDIN_WORDS = ("-", "/dev/stdin")  # script operands that mean "read the code from the input"
-BACKLOG_PYTHON_WORDS = ("python3", "python")  # the interpreter words whose text cmd_guard_queue reads for a write of the queue file
-QUEUE_IN_PLACE_EDITORS = ("sed", "perl")  # editors that change the queue file only with their in-place option
+BACKLOG_PYTHON_WORDS = ("python", "pypy")  # interpreter names, versions cut off, whose text cmd_guard_queue reads as python
+# option clusters that edit a file in place, per editor: `sed -Ei.bak`, `perl -pi`; the other awk names take `-i inplace`
+QUEUE_IN_PLACE_CLUSTERS = {"sed": r"-[nErsuz]*i", "perl": r"-[acnplswtTuUWX0-9]*i", "ruby": r"-[aclnpswW0-9]*i"}
 QUEUE_LAST_OPERAND_WRITERS = ("cp", "install", "ln", "rsync")  # commands that write their last operand: a queue file named first is only read
-QUEUE_WRITERS = ("dd", "ed", "ex", "mv", "patch", "rm", "shred", "tee", "truncate", "unlink")  # commands that change or remove a queue file they name
+QUEUE_WRITERS = (
+    *("dd", "ed", "ex", "mv", "patch", "rm", "shred", "sponge", "tee", "truncate", "unlink", "vi", "vim"),
+)  # commands that change or remove a queue file they name
+QUEUE_GIT_WRITERS = ("checkout", "restore", "rm", "mv", "clean")  # git subcommands that change the working copy of a file they name
+QUEUE_OUTPUT_OPTIONS = ("--output-document", "--output-file", "--output", "-o", "-O")  # options whose value is a file the command writes (sort, curl, wget)
+QUEUE_OUTPUT_OPTION_READERS = ("grep", "egrep", "fgrep", "rg", "cs-backlog", "echo", "printf")  # commands whose -o or -O names no output file, or is text
+QUEUE_COMMAND_OPENERS = ("do", "then", "else", "elif", "if", "while", "until", "!", "{", "in")  # shell words a command follows
+QUEUE_RUN_WRAPPERS = (
+    *("sudo", "doas", "command", "builtin", "exec", "xargs", "parallel", "stdbuf", "setsid", "nice", "ionice", "nohup", "snip", "cs-qrun", "busybox"),
+)  # commands that run the command among their words
+QUEUE_CODE_FLAGS = {
+    "python": r"-\w*c$",
+    "node": r"-\w*[ep]$|--eval$|--print$",
+    "perl": r"-\w*[eE]$",
+    "ruby": r"-\w*e$",
+}  # the option of an interpreter whose next word is its program text
+QUEUE_CODE_WRITE = (
+    r"(?i)write_?file|append_?file|write_?stream|copy_?file|\bunlink|\brename|\btruncate|\brm(?:Sync)?\(|\.(?:write|delete|rm|mv|cp)\b"
+    r"|open\b[^;\n]*[\"'][rbt]*[wax+]|open\b[^;\n]*[\"']\+?>"
+)  # a call in node, perl or ruby text that writes, moves or removes a file
 BACKLOG_SCRIPT = "backlog.py"  # the tool file of cs-backlog
 BACKLOG_LOOP_SCRIPT = "backlog_loop.py"  # the tool file of the unattended backlog.md loop
 BACKLOG_WRAPPER = next((n for n in cs_names() if n.endswith("backlog")), "cs-backlog")  # the wrapper name of backlog.py, resolved like SERVE_WRAPPER

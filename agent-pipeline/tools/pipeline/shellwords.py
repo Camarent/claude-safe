@@ -1,6 +1,7 @@
 """Shell-word helpers shared by the command guards: the separator splitters and the quote-aware scanner that cuts a command line into segments."""
 
 import re
+import shlex
 import string
 
 ALWAYS = ("\\|\\|", "&&", ";")  # separators every caller splits at
@@ -237,6 +238,43 @@ def quote_undecided(cmd) -> bool:
     """-> True when CMD ends inside an open quote or an open `[[` body, so which of its characters are quoted cannot be decided from the text."""
     _, _, open_quote, bracket_open = _scan_unquoted(cmd)
     return open_quote is not None or bracket_open
+
+
+# an output or input redirect with its target, found in the mask of a command: a quoted blank there is `_`. A digit belongs to it only as a whole word.
+REDIRECT_RE = re.compile(r"(?:(?<![^\s;&|(])\d+|&)?(?:(?P<out>>>|>\||>&|<>|>)|<<<|<&|<)[ \t]*(?P<target>[^\s;&|()<>`]*)")
+
+
+def _comment_spans(cmd, mask) -> list[tuple[int, int]]:
+    """-> the span of each comment of CMD: a `#` that MASK (unquoted_text) hides although the character before it is an unquoted word break."""
+    spans, end = [], 0
+    for i, c in enumerate(cmd):
+        if c == "#" and i >= end and mask[i] == "_" and (i == 0 or mask[i - 1] in COMMENT_WORD_BREAK):
+            end = cmd.find("\n", i) if "\n" in cmd[i:] else len(cmd)
+            spans.append((i, end))
+    return spans
+
+
+def redirect_targets(cmd) -> list[str]:
+    """-> the file each output redirect of CMD names, quotes removed."""
+    targets = []
+    for m in REDIRECT_RE.finditer(unquoted_text(cmd)):
+        if m.group("out"):
+            word = cmd[m.start("target") : m.end("target")]
+            try:
+                targets.extend(shlex.split(word)[:1])
+            except ValueError:
+                targets.append(word)
+    return targets
+
+
+def drop_redirects(cmd) -> str:
+    """-> CMD with each redirect (operator and target) and each comment replaced by a blank."""
+    mask = unquoted_text(cmd)
+    out, pos = [], 0
+    for start, end in sorted([m.span() for m in REDIRECT_RE.finditer(mask)] + _comment_spans(cmd, mask)):
+        out.append(cmd[pos:start])
+        pos = max(pos, end)
+    return " ".join([*out, cmd[pos:]])
 
 
 SEPARATOR_MASK = str.maketrans(dict.fromkeys(";&|\n", "_"))
