@@ -8,7 +8,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch, cli_orch_cmds, cli_orch_verdicts, retry_note
-from pipeline.configuration.verdicts import BLOCKED, DEV, NO_REPORT_REASON
+from pipeline.configuration.step_texts import NO_REPORT_REASON
+from pipeline.configuration.verdicts import BLOCKED, DEV
 
 TASK = """# task-9: demo
 Predicted paths: agent-pipeline/tools/pipeline/cli_orch.py, agent-pipeline/tools/tests/test_empty_dev_end.py

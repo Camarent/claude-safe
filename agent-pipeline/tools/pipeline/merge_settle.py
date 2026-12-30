@@ -7,7 +7,8 @@ import sys
 from collections.abc import Callable
 
 from .configuration import CONFLICT_MARKER, MERGE_SETTLE_POLL_S, MERGE_SETTLE_WAIT_S, TOOLS_DIR, VERDICT_PREFIX
-from .configuration.verdicts import KIND_MERGE, SUCCESS_VERDICTS
+from .configuration.event_causes import KIND_MERGE
+from .configuration.verdicts import SUCCESS_VERDICTS
 from .overload_wait import Host
 from .steps_fields import kind_of_task
 

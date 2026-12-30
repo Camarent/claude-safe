@@ -92,7 +92,7 @@ from .configuration import (
     WORK_DIR,
     tool_cmd,
 )
-from .configuration.verdicts import EVENT_MARKS_KEY
+from .configuration.status_marks import EVENT_MARKS_KEY
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
 from .graph import decide, while_running

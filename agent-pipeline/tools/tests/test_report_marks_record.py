@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch
 from pipeline.cli_orch_retry import plan_gap_report
 from pipeline.configuration import DEV, EV_DISPATCH, EV_REPORT, MODEL_HAIKU, ORCH_LOG
-from pipeline.configuration.verdicts import EVENT_MARKS_KEY, MARK_PLAN_ERROR, MARK_PLAN_GAP, MARK_SOURCE, SOURCE_BLOCK, SOURCE_TEXT
+from pipeline.configuration.status_marks import EVENT_MARKS_KEY, MARK_PLAN_ERROR, MARK_PLAN_GAP, MARK_SOURCE, SOURCE_BLOCK, SOURCE_TEXT
 from tests.support.tmpdirs import tracked_mkdtemp
 
 STAGE = "s"

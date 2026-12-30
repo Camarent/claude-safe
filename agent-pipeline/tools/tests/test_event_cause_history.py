@@ -9,7 +9,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps, steps_review
 from pipeline.configuration import BLOCKED, CAUSE_TEST_RUN, DONE, EV_DISPATCH, EV_REPORT, EV_RETRY, EXTRA_ROUND_WHY, FAIL, TEST_RUN_WHY
-from pipeline.configuration.verdicts import CHECK_ERROR_REASON, CODE_CHECK_ERROR, CODE_OTHER
+from pipeline.configuration.event_causes import CODE_CHECK_ERROR, CODE_OTHER
+from pipeline.configuration.step_texts import CHECK_ERROR_REASON
 from pipeline.steps_history import TaskState, extra_rounds_ran, history
 
 

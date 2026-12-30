@@ -24,7 +24,7 @@ from pipeline.configuration import (
     ORCH_LOG,
     TEST_RUN_WHY,
 )
-from pipeline.configuration.verdicts import CHECK_ERROR_REASON
+from pipeline.configuration.step_texts import CHECK_ERROR_REASON
 from tests.support.tmpdirs import tracked_mkdtemp
 
 STAGE = "s"

@@ -14,7 +14,8 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude_proc, cli_wave, driver
 from pipeline.configuration import EV_DISPATCH
-from pipeline.configuration.verdicts import DEV, WIP_SUBJECT
+from pipeline.configuration.step_texts import WIP_SUBJECT
+from pipeline.configuration.verdicts import DEV
 from pipeline.util import append_event
 
 TASK = "task-1"

@@ -206,7 +206,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
-from .configuration.verdicts import STATUS_BLOCK_ASK
+from .configuration.status_marks import STATUS_BLOCK_ASK
 from .docs_join_check import task_join_notes
 from .event_cause import script_ids
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note

@@ -54,7 +54,7 @@ from pipeline.configuration import (
     TEST_RUN_WHY,
     VERIFY_WHY,
 )
-from pipeline.configuration.verdicts import CHECK_ERROR_REASON
+from pipeline.configuration.step_texts import CHECK_ERROR_REASON
 
 REWORDED_WHY = "the dev was sent back with new words"
 

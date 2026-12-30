@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from .configuration import DONE, LOCAL_MODEL_DOWN_MARKER
-from .configuration.verdicts import (
+from .configuration.status_marks import (
     EVENT_MARKS_KEY,
     EXACT_FIX_LINE,
     MARK_CHECK_ERROR,
@@ -33,12 +33,11 @@ from .configuration.verdicts import (
     MARK_TYPES,
     MARK_VERDICT,
     NEED_MAX,
-    PLAN_ERROR,
     SOURCE_BLOCK,
     SOURCE_TEXT,
-    SPEC_CONFLICT,
     STATUS_FENCE,
 )
+from .configuration.verdicts import PLAN_ERROR, SPEC_CONFLICT
 from .steps_fields import escalate_reason
 from .verdicts import (
     CHECK_ERROR_RE,

@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import verdicts
-from pipeline.configuration.verdicts import EVENT_MARKS_KEY, MARK_COUNTS, MARK_FINDINGS_ERROR, MARK_NIT_ONLY
+from pipeline.configuration.status_marks import EVENT_MARKS_KEY, MARK_COUNTS, MARK_FINDINGS_ERROR, MARK_NIT_ONLY
 from pipeline.report_marks import marks
 
 FENCED_REPORT = (

@@ -519,7 +519,10 @@
    "bash",
    "zsh",
    "dash",
-   "xargs"
+   "ksh",
+   "fish",
+   "xargs",
+   "parallel"
   ],
   "facade.BACKLOG_STORE_NAMES": [
    "backlog_store",
@@ -4488,9 +4491,6 @@
   "facade.tool_setting": {
    "function": "tool_setting"
   },
-  "facade.status_marks": {
-   "module": "pipeline.configuration.status_marks"
-  },
   "facade.tuning": {
    "module": "pipeline.configuration.tuning"
   },
@@ -4502,9 +4502,6 @@
   },
   "facade.ux_flows": {
    "function": "ux_flows"
-  },
-  "facade.verdicts": {
-   "module": "pipeline.configuration.verdicts"
   },
   "facade.webtest_fallback_cmds": {
    "function": "webtest_fallback_cmds"

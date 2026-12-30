@@ -22,19 +22,13 @@ from .configuration import (
     UX_REVIEWER,
     WEB_TESTER,
 )
-from .configuration.verdicts import (
-    CHECK_ERROR_REASON,
-    CODE_CHECK_ERROR,
-    CODE_NO_REPORT,
-    CODE_OTHER,
-    CODE_STUB,
-    DEV_COMMITS_NOTE,
+from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_OTHER, CODE_STUB
+from .configuration.status_marks import (
     FINDING_SKIP_PATTERN,
     FINDINGS_BLOCK_REASON,
     FINDINGS_ERROR_REASON,
     FINDINGS_KEY,
     FINDINGS_OVER_FAIL_REASON,
-    KILLED_RC,
     MARK_COUNTS,
     MARK_FINDINGS_ERROR,
     MARK_GATE,
@@ -43,19 +37,12 @@ from .configuration.verdicts import (
     MARK_TYPES,
     MARK_VERDICT,
     NEED_MAX,
-    NO_VERDICT_REASON,
-    PLAN_ERROR,
-    SCRIPT,
-    SCRIPT_CRASH_REASON,
     SEVERITY_NIT,
     SEVERITY_RISKY,
-    SPEC_CONFLICT,
     STATUS_FENCE,
-    STUB_REASON,
-    SUCCESS_VERDICTS,
-    UNCLEAR_REASONS,
-    VERDICT_STRICTNESS,
 )
+from .configuration.step_texts import CHECK_ERROR_REASON, DEV_COMMITS_NOTE, KILLED_RC, NO_VERDICT_REASON, SCRIPT_CRASH_REASON, STUB_REASON, UNCLEAR_REASONS
+from .configuration.verdicts import PLAN_ERROR, SCRIPT, SPEC_CONFLICT, SUCCESS_VERDICTS, VERDICT_STRICTNESS
 from .event_cause import code_of_reason
 from .findings import findings_counts, findings_error, has_blocking
 

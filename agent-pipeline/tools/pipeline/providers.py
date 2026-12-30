@@ -4,8 +4,10 @@ route() returns the PROVIDER_ROUTES row for a role and tier. It returns the clau
 provider is not enabled in PROVIDERS. A setting that names a provider
 the code does not know raises ProviderConfigError: a config error, never a silent run on claude."""
 
+from .configuration.event_causes import KIND_FIX_PLAN
 from .configuration.literals import CLAUDE_PROVIDER, KNOWN_PROVIDERS, tool_setting
-from .configuration.verdicts import ARCHITECT, DEV, DOCS_WRITER, FINAL_DOCS, FIX_PLAN, KIND_FIX_PLAN, MODEL_SONNET, PLAN_REVIEWER
+from .configuration.models import MODEL_SONNET
+from .configuration.verdicts import ARCHITECT, DEV, DOCS_WRITER, FINAL_DOCS, FIX_PLAN, PLAN_REVIEWER
 from .steps_fields import step_kind
 
 ROUTE_FIELDS = ("role", "tier", "provider", "model", "reasoning", "max_turns", "max_price", "time_limit")

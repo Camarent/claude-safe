@@ -11,7 +11,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch, cli_orch_verdicts, driver
-from pipeline.configuration.verdicts import DEV, REVIEWER, WIP_SUBJECT
+from pipeline.configuration.step_texts import WIP_SUBJECT
+from pipeline.configuration.verdicts import DEV, REVIEWER
 
 TASK = "task-1"
 JOB_BRANCH = "job/stg-task-1"

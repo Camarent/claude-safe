@@ -15,8 +15,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps, steps_gate, steps_review
 from pipeline.configuration import BLOCKED, DONE, ESCALATE, EV_DISPATCH, EV_REPORT, FAIL, PASS
+from pipeline.configuration.event_causes import CAUSE_PREREVIEW, EVENT_CAUSE_KEY
 from pipeline.configuration.limits import DIFF_SHA_LEN
-from pipeline.configuration.verdicts import CAUSE_PREREVIEW, EVENT_CAUSE_KEY, EVENT_MARKS_KEY
+from pipeline.configuration.status_marks import EVENT_MARKS_KEY
 from pipeline.report_marks import text_marks
 
 PLAN_GAP_TEXT = "ESCALATE: PLAN GAP: missing: the brief names no file\n"

@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch_verdicts, verdicts
-from pipeline.configuration.verdicts import STUB_REASON
+from pipeline.configuration.step_texts import STUB_REASON
 
 STUB = "VERDICT: FAIL\nwrong 2, risky 0, nit 0\nREPORT a11"
 WITH_FINDING = "- wrong: pipeline/x.py:12 off-by-one in the loop\n" + STUB

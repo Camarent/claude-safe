@@ -10,17 +10,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import report_marks, steps_review, verdicts
 from pipeline.configuration import EV_REPORT
-from pipeline.configuration.verdicts import (
-    FAIL,
-    FINDINGS_BLOCK_REASON,
-    FINDINGS_OVER_FAIL_REASON,
-    MARK_COUNTS,
-    MARK_FINDINGS_ERROR,
-    PASS,
-    REVIEWER,
-    SEVERITIES,
-    STATUS_BLOCK_ASK,
-)
+from pipeline.configuration.status_marks import FINDINGS_BLOCK_REASON, FINDINGS_OVER_FAIL_REASON, MARK_COUNTS, MARK_FINDINGS_ERROR, SEVERITIES, STATUS_BLOCK_ASK
+from pipeline.configuration.verdicts import FAIL, PASS, REVIEWER
 from pipeline.findings import findings_counts, findings_error
 from tests.support.tmpdirs import tracked_mkdtemp
 

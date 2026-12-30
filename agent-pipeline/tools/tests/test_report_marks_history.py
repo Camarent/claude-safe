@@ -14,13 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import e1, report_marks, steps_history
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, FAIL, MODEL_HAIKU, PASS
-from pipeline.configuration.verdicts import (
-    EVENT_MARKS_KEY,
-    MARK_ESCALATE_REASON,
-    MARK_EXACT_FIX,
-    MARK_PLAN_ERROR,
-    MARK_SPEC_CONFLICT,
-)
+from pipeline.configuration.status_marks import EVENT_MARKS_KEY, MARK_ESCALATE_REASON, MARK_EXACT_FIX, MARK_PLAN_ERROR, MARK_SPEC_CONFLICT
 
 PLAIN_FAIL = "VERDICT: FAIL\nwrong 1, risky 0, nit 0\n"  # a report text with no marker line
 

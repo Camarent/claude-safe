@@ -8,7 +8,7 @@ import sys
 from . import worktree_base, worktree_marks, worktree_merge
 from .briefs import last_report_file
 from .configuration import ADDENDUM_HEADING, ADDENDUM_TIME_FORMAT, DEV, DONE, ESCALATE, EV_REPORT, RETRY_FROM_FLAG, WORK_DIR, tool_cmd
-from .configuration.verdicts import MARK_PLAN_GAP
+from .configuration.status_marks import MARK_PLAN_GAP
 from .report_marks import marks
 from .slow_suite import REASON
 from .steps_history import history, role_reports, sonnet_dev_dispatched

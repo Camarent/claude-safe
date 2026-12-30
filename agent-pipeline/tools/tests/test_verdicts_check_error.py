@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch_verdicts, steps, steps_history, verdicts
 from pipeline.configuration.layout import SCOPE_WHY
-from pipeline.configuration.verdicts import CHECK_ERROR_REASON, STUB_REASON
+from pipeline.configuration.step_texts import CHECK_ERROR_REASON, STUB_REASON
 from pipeline.util import read_jsonl
 from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
