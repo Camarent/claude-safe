@@ -7,12 +7,31 @@ import sys
 
 from . import worktree_base, worktree_marks, worktree_merge
 from .briefs import last_report_file
-from .configuration import ADDENDUM_HEADING, ADDENDUM_TIME_FORMAT, DEV, DONE, ESCALATE, EV_REPORT, RETRY_FROM_FLAG, WORK_DIR, tool_cmd
+from .configuration import (
+    ADDENDUM_HEADING,
+    ADDENDUM_TIME_FORMAT,
+    AGENT_RETRY_KEY,
+    DEV,
+    DONE,
+    ENV_AGENT_SESSION,
+    ESCALATE,
+    EV_REPORT,
+    MANUAL_RETRY_KEY,
+    RETRY_FROM_FLAG,
+    WORK_DIR,
+    tool_cmd,
+)
 from .configuration.status_marks import MARK_PLAN_GAP
 from .report_marks import marks
 from .slow_suite import REASON
 from .steps_history import history, role_reports, sonnet_dev_dispatched
 from .util import read_jsonl, read_text
+
+
+def retry_marks(environ) -> dict:
+    """-> the marks of a `retry` event written by a person or an agent session (ENV_AGENT_SESSION in ENVIRON): an agent's own retry carries
+    AGENT_RETRY_KEY, so it never resets the fixer run cap (fixer_hook.retry_times)."""
+    return {MANUAL_RETRY_KEY: True, **({AGENT_RETRY_KEY: True} if environ.get(ENV_AGENT_SESSION) else {})}
 
 
 def _write_addendum(a):

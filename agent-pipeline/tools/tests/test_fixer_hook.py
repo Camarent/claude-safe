@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import entry, fixer_metrics
+from pipeline import entry, fixer_hook, fixer_metrics
 from pipeline.configuration import (
     BLOCKED_FILE,
     EV_FIXER_RUN,
@@ -168,6 +168,14 @@ class FixerHookTest(unittest.TestCase):
         stub = Stub(self.stage, [3], [["a1"]])
         self.assertEqual(stub.supervise(), 3)
         self.assertEqual(stub.calls, ["driver"])
+
+    def test_a_usage_error_or_an_interrupt_is_not_relaunched_and_a_crash_is(self):
+        for code in (2, 130, 143, -2, -15, EXIT_OK):
+            with self.subTest(code=code):
+                self.assertFalse(fixer_hook.is_crash(code))
+        for code in (1, -9, -11, 137):
+            with self.subTest(code=code):
+                self.assertTrue(fixer_hook.is_crash(code))
 
     def test_block_without_open_asks_returns_code(self):
         stub = Stub(self.stage, [EXIT_BLOCKED], [[]])
