@@ -8,7 +8,7 @@ import unittest
 # the sys.path line below must run before the pipeline import
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import acceptance
-from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, REPORTS_DIR, WORK_DIR, work_branch
+from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, REPORTS_DIR, WORK_DIR, tool_setting, work_branch
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -111,4 +111,4 @@ class TimingFlagTest(unittest.TestCase):
             return 0, "ok"
 
         acceptance.run(d, "f", "f", runner)
-        self.assertEqual(set(timeouts), {acceptance.ACCEPTANCE_CMD_TIMEOUT_S})
+        self.assertEqual(set(timeouts), {tool_setting(acceptance.LIMIT_SETTING)})

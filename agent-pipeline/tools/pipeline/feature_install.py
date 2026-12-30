@@ -5,24 +5,28 @@ import subprocess
 
 from . import driver_probe, gitx
 from . import plan_files as pf
-from .configuration import LONG_CMD_TIMEOUT_S, project, repo_dir, work_branch
+from .configuration import TEST_TIMEOUT_EXIT, limit_text, project, repo_dir, tool_setting, work_branch, workspace_of
 from .run import Run
 
 WORK_BRANCH_PLACEHOLDER = "{work_branch}"  # in pipeline_install_check: replaced by the project's work branch name
 
 
 def _run_install_cmd(cmd: str, branch: str, repo: str, run) -> subprocess.CompletedProcess:
-    """Run one pipeline_install_* command in REPO with the work branch name in place of the placeholder."""
+    """Run one pipeline_install_* command in REPO with the work branch name in place of the placeholder; a run past its time limit is a failed one."""
+    limit = tool_setting("LONG_CMD_TIMEOUT_S", workspace_of(repo))
     # the command is set by the project's pipeline.json, not by user input
-    return run(  # noqa: S604  # nosec B602,B604  # KEEP: the command comes from the project's pipeline.json, not user input
-        cmd.replace(WORK_BRANCH_PLACEHOLDER, branch),
-        shell=True,
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        timeout=LONG_CMD_TIMEOUT_S,
-        check=False,
-    )
+    try:
+        return run(  # noqa: S604  # nosec B602,B604  # KEEP: the command comes from the project's pipeline.json, not user input
+            cmd.replace(WORK_BRANCH_PLACEHOLDER, branch),
+            shell=True,
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            timeout=limit,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as e:
+        return subprocess.CompletedProcess(cmd, TEST_TIMEOUT_EXIT, stdout="", stderr=f"{e}: {limit_text('LONG_CMD_TIMEOUT_S', limit)}")
 
 
 def _install_branch(cfg, repo: str, own: str) -> str:

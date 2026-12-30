@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 
-from pipeline.configuration import LONG_CMD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, project
+from pipeline.configuration import VERDICT_PREFIX, WORK_DIR, limit_text, project, tool_setting, workspace_of
 from pipeline.configuration.defaults import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_DEFAULT, UI_SHOTS_DIR_KEY
 
 OUT_PLACEHOLDER = "{out}"  # token in ui_shots_cmd replaced by the output folder
@@ -48,11 +48,14 @@ def has_png(out, since):
 def run_shots(cmd, out, cwd):
     """Run the split command CMD with `{out}` set to OUT, in the folder CWD (the audit repo: a relative command finds its files
     there), no shell; -> (ok, text of the output tail)."""
+    limit = tool_setting("LONG_CMD_TIMEOUT_S", workspace_of(cwd))
     try:
         argv = [part.replace(OUT_PLACEHOLDER, out) for part in shlex.split(cmd)]
         os.makedirs(out, exist_ok=True)
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False, env=os.environ.copy(), cwd=cwd)
-    except (ValueError, OSError, subprocess.TimeoutExpired) as e:  # bad quoting, missing binary or timeout: a failed run, not a crash
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=limit, check=False, env=os.environ.copy(), cwd=cwd)
+    except subprocess.TimeoutExpired as e:
+        return False, f"{e}: {limit_text('LONG_CMD_TIMEOUT_S', limit)}"
+    except (ValueError, OSError) as e:  # bad quoting or missing binary: a failed run, not a crash
         return False, str(e)
     return r.returncode == 0, (r.stdout + r.stderr).strip()[-600:]
 

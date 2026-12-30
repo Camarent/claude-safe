@@ -2,7 +2,7 @@
 
 import re
 
-PR_GATE_TIMEOUT_S = 1800  # seconds one pr-ready gate command may run before the step is BLOCKED
+PR_GATE_TIMEOUT_S = 1800  # seconds one pr-ready gate command may run before the step is BLOCKED (default of tool setting pr_gate_timeout_s)
 PR_GATES_STEP = "pr-ready gates"  # step name in the pr-ready report and the BLOCKED text
 CACHED_GREEN_NOTE = "skipped {c}: {how}"  # the note of a Test line or gate not run again: it passed on the identical tree ({how}: the record)
 UV_BIN_ENV = "UV_BIN"  # env var scripts/dev.sh reads for the absolute path of uv (gate runs have a CI-like PATH without the host uv dir)

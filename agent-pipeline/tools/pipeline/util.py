@@ -23,11 +23,13 @@ from pipeline.configuration import (
     FENCE_MIN_CLOSE_END,
     HOME,
     IN_FLIGHT_FILE_NAME,
+    LIMIT_SETTINGS,
     ORCH_LOG,
     QRUN_PREFIX,
     TASKS_FILE,
     TOOL_ENV_PREFIX,
     WORK_DIR,
+    nearest_project,
     tool_setting,
 )
 from pipeline.scratch import pid_alive
@@ -273,10 +275,10 @@ def command_timeout(cap: float, workspace=None) -> float:
 
 def limit_env(workspace=None) -> dict[str, str]:
     """-> the per-project limits of WORKSPACE (None = the cwd) as tool-setting env, for a command that runs in a folder with no pipeline.json
-    (a job or base worktree): the script ceiling and the slow-pass warning threshold."""
+    (a job or base worktree): the settings LIMIT_SETTINGS names."""
     if workspace and not os.path.isfile(os.path.join(workspace, "pipeline.json")):
         return {}  # no project there: nothing to carry (and no git probe for its branch)
-    return {TOOL_ENV_PREFIX + name: str(tool_setting(name, workspace)) for name in ("SCRIPT_TIMEOUT_S", "SLOW_PASS_WARN_S")}
+    return {TOOL_ENV_PREFIX + name: str(tool_setting(name, workspace)) for name in LIMIT_SETTINGS}
 
 
 def run_capture(args, cwd=None, timeout=None, env=None, swallow=False, **kw) -> subprocess.CompletedProcess[str] | None:
@@ -291,14 +293,7 @@ def run_capture(args, cwd=None, timeout=None, env=None, swallow=False, **kw) -> 
 
 def default_dir() -> str:
     """Default for `--dir`: the nearest dir upward from the cwd that holds pipeline.json, else `.`. An agent that `cd`s into a nested repo still reaches the workspace's `.work`."""
-    d = os.getcwd()
-    while True:
-        if os.path.isfile(os.path.join(d, "pipeline.json")):
-            return d
-        up = os.path.dirname(d)
-        if up == d:
-            return "."
-        d = up
+    return nearest_project(os.getcwd()) or "."
 
 
 def unreported(evs) -> list[str]:

@@ -16,7 +16,7 @@ import re
 import subprocess
 
 from .ci_drift import drift
-from .configuration import EXTRA_TOOLS_STATUS_COLUMN, LONG_CMD_TIMEOUT_S, project
+from .configuration import EXTRA_TOOLS_STATUS_COLUMN, limit_text, project, tool_setting
 from .util import read_text, write_text
 
 TABLE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "EXTRA-TOOLS.md")
@@ -74,11 +74,15 @@ def install_cmd(name, ver, kind) -> list[str]:
     return ["npm", "i", "--prefix", JS, "--ignore-scripts", f"{name}@{ver}"]
 
 
-def run(cmd, timeout=LONG_CMD_TIMEOUT_S) -> tuple[int, str]:
+def run(cmd, timeout=None) -> tuple[int, str]:
+    """-> (exit code, output) of CMD, 127 when it cannot run or runs past TIMEOUT seconds (None = the LONG_CMD_TIMEOUT_S tool setting)."""
+    limit = tool_setting("LONG_CMD_TIMEOUT_S") if timeout is None else timeout
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=limit, check=False)
         return r.returncode, (r.stdout + r.stderr).strip()
-    except (OSError, subprocess.TimeoutExpired) as e:
+    except subprocess.TimeoutExpired as e:
+        return 127, str(e) if timeout is not None else f"{e}: {limit_text('LONG_CMD_TIMEOUT_S', limit)}"
+    except OSError as e:
         return 127, str(e)
 
 

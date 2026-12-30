@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 
-from pipeline.configuration import LONG_CMD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, project, tool_setting, ux_extension_dir
+from pipeline.configuration import VERDICT_PREFIX, WORK_DIR, limit_text, project, tool_setting, ux_extension_dir
 from pipeline.ux_flows import flows_file, flows_rel, path_problem, sub, variables
 from pipeline.ux_flows import read as read_flows
 
@@ -126,6 +126,7 @@ def _serve_and_shoot(b, repo, d, out, steps="", ext=""):
         if b.get("serve")
         else None
     )
+    limit = tool_setting("LONG_CMD_TIMEOUT_S", d)
     try:
         if not _wait_up(b["url"]):
             return _fail("server not reachable at " + b["url"])
@@ -142,13 +143,15 @@ def _serve_and_shoot(b, repo, d, out, steps="", ext=""):
             ],
             capture_output=True,
             text=True,
-            timeout=LONG_CMD_TIMEOUT_S,
+            timeout=limit,
             check=False,
         )
         if r.returncode:
             return _fail("ux_shots failed: " + (r.stdout + r.stderr).strip()[-600:])
         print(f"{VERDICT_PREFIX}DONE\nshots and SUMMARY.md in {os.path.relpath(out, d)}; url {b['url']}")
         return 0
+    except subprocess.TimeoutExpired as e:
+        return _fail(f"ux_shots failed: {e}: {limit_text('LONG_CMD_TIMEOUT_S', limit)}")
     finally:
         if srv:
             with contextlib.suppress(ProcessLookupError):  # server already exited

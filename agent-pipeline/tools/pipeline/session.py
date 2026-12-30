@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from . import claude, session_resume
-from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, LIMIT_WAIT_MAX_S
+from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, LIMIT_WAIT_MAX_S, SESSION_TIMEOUT_RESULT
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +39,7 @@ class _Run(NamedTuple):
     token: str
     on_limit: Callable | None
     probe: Callable | None
+    limit_text: str = ""  # names the setting behind the timeout; "" when the caller set the timeout
 
 
 def _claude_model(args) -> str:
@@ -64,6 +65,8 @@ def _claude_session(args, cwd, run) -> dict[str, Any]:
     while True:
         extra = {k: v for k, v in (("done_file", run.done_file), ("env_extra", run.env_extra), ("pgid_file", run.pgid_file)) if v}
         res = claude.run_claude(args, cwd, run.timeout, **extra)
+        if run.limit_text and res.get("result") == SESSION_TIMEOUT_RESULT:
+            res = {**res, "result": f"{SESSION_TIMEOUT_RESULT}: {run.limit_text}"}
         if res.get("stopped"):
             return _claude_usage(res, args, run, before)
         lw = claude.limit_wait(res, run.now())
@@ -79,7 +82,7 @@ def _claude_session(args, cwd, run) -> dict[str, Any]:
 
 
 def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
-    """Run one session on the claude command (timeout default WAVE_TIMEOUT; done_file, pgid_file: see run_claude). -> usage dict.
+    """Run one session on the claude command (timeout default claude.default_limit; done_file, pgid_file: see run_claude). -> usage dict.
     The keyword options are the fields of SessionOptions (an unknown keyword raises TypeError).
     This is the claude-only session: it starts no other provider. ROLE, TIER and VIBE are the route of the session, which only the routed session
     (routed_session.session, the one the entry points inject) reads; here they are accepted so both sessions have one signature, and ignored.
@@ -89,8 +92,9 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
     SLEEP and NOW are the clock of the wait (tests inject fakes)."""
     opts = SessionOptions(**options)
     env_extra, token = claude.denial_env(opts.env_extra)
+    seconds, limit = claude.default_limit(cwd) if timeout is None else (timeout, "")
     run = _Run(
-        claude.default_timeout() if timeout is None else timeout,
+        seconds,
         opts.done_file,
         env_extra,
         opts.pgid_file,
@@ -99,6 +103,7 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         token,
         opts.on_limit,
         opts.probe,
+        limit,
     )
     return _claude_session(args, cwd, run)
 

@@ -4,7 +4,7 @@
     python3 -I /root/.claude/tools/audit/final_check.py --dir WORKSPACE --stage S
 Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json` (each as one shell command) and then every `each` check:
 `"each": [{"glob": "workspace/*/course.json", "cmd": "my-validator {dir} --strict"}]` runs `cmd` once per match, `{dir}` = the match's folder.
-A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most GATE_GROUP_MAX_WORKERS at a time),
+A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
 even after a failure so one report shows everything; `VERDICT: DONE` only when all pass, else `VERDICT: FAIL` with the failing commands first."""
 
@@ -32,7 +32,6 @@ from pipeline.configuration import (
     CLEAR_WHY_NO_CMD,
     ENV_GATE_KIND,
     EV_GATE_CMD,
-    GATE_GROUP_MAX_WORKERS,
     GATE_KIND_FULL,
     GATE_NOT_START_MARK,
     GATE_NOT_START_RC,
@@ -51,6 +50,8 @@ from pipeline.configuration import (
     project,
     repo_dir,
     test_env,
+    tool_setting,
+    workspace_of,
 )
 from pipeline.util import TOOLS, append_jsonl, limit_env, script_timeout, strip_qrun_prefix
 
@@ -197,11 +198,12 @@ def run_all(cmds, repo, env, runner=run_group, groups=None):
     """-> [(cmd, returncode, seconds, qrun text)] in config order. Every command runs, red or not, so the report lists all reds together (`report`
     names the gates). Commands in the same GROUPS ({cmd: group}) entry run concurrently; output is collected per command, so results stay deterministic."""
     out: list[tuple[int, tuple]] = []  # (config index, result)
+    most = tool_setting("GATE_GROUP_MAX_WORKERS", workspace_of(repo))
     for unit in _units(cmds, groups or {}):
         if len(unit) == 1:
             res = [_run_one(cmds[unit[0]], repo, env, runner)]
         else:
-            with ThreadPoolExecutor(max_workers=min(len(unit), GATE_GROUP_MAX_WORKERS)) as pool:
+            with ThreadPoolExecutor(max_workers=min(len(unit), most)) as pool:
                 res = list(pool.map(lambda i: _run_one(cmds[i], repo, env, runner), unit))
         out.extend(zip(unit, res, strict=True))
     return [r for _, r in sorted(out, key=lambda x: x[0])]

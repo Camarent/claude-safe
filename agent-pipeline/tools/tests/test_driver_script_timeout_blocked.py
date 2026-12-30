@@ -25,6 +25,8 @@ class ScriptTimeoutBlockedTest(unittest.TestCase):
         self.stage = tracked_mkdtemp()
         self.cwd = os.path.join(tracked_mkdtemp(), "proj")
         os.makedirs(self.cwd)
+        with open(os.path.join(self.cwd, "pipeline.json"), "w", encoding="utf-8") as f:
+            f.write('{"branch_release": "main"}')  # a set release branch: no git call meets the patched Popen
         kill = mock.patch.object(driver.claude, "kill_group")
         kill.start()
         self.addCleanup(kill.stop)
@@ -43,6 +45,7 @@ class ScriptTimeoutBlockedTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]["step"], rows[0]["project"], rows[0]["limit"]), (ACCEPTANCE_STEP, "proj", 7))
         self.assertIn("seconds", rows[0])
+        self.assertEqual(rows[0]["setting"], "script_timeout_s")
 
     def test_other_step_timeout_stays_a_fail_and_writes_no_row(self):
         with _timed_out_popen():

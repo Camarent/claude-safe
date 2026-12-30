@@ -13,13 +13,16 @@ from . import claude, slow_suite, util
 from .configuration import (
     ACCEPTANCE_STEP,
     BLOCKED,
+    ENV_SCRIPT_TIMEOUT,
     ENV_SLOW_LOG,
     ENV_SLOW_STEP,
     GATE_STEP_CEILINGS,
     GATE_STEP_SCRIPTS,
     SCRIPT_OUTPUT_MAX,
+    STEP_COMMAND_LIMITS,
     TOOLS_DIR,
     VERDICT_PREFIX,
+    setting_key,
 )
 from .pr_checks import checks_timeout
 
@@ -32,11 +35,21 @@ def script_timeout() -> float:
     return util.script_timeout()
 
 
+def _step_ceiling(cmd, workspace=None) -> tuple[float, str]:
+    """-> (seconds one command of the script step CMD may run, the tool_settings key that sets them): the script limit, or the step's own command limit
+    (STEP_COMMAND_LIMITS) when that is longer. Env ORCH_SCRIPT_TIMEOUT wins; the key is then ""."""
+    if ENV_SCRIPT_TIMEOUT in os.environ:
+        return util.script_timeout(workspace=workspace), ""
+    names = ["SCRIPT_TIMEOUT_S", *(STEP_COMMAND_LIMITS[w] for w in map(os.path.basename, cmd.split()) if w in STEP_COMMAND_LIMITS)]
+    seconds, name = max(((float(util.tool_setting(n, workspace)), n) for n in names), key=lambda row: row[0])
+    return seconds, setting_key(name)
+
+
 def script_step_limit(cfg, cmd="", workspace=None) -> float:
     """Driver limit of one script step: the script limit plus the PR checks wait, so a PR step reports pending checks before the driver kills it.
-    A step of CMD that runs test or gate commands (GATE_STEP_SCRIPTS) holds GATE_STEP_CEILINGS script limits."""
+    A step of CMD that runs test or gate commands (GATE_STEP_SCRIPTS) holds GATE_STEP_CEILINGS command limits (_step_ceiling)."""
     gate = any(os.path.basename(word) in GATE_STEP_SCRIPTS for word in cmd.split())
-    return util.script_timeout(workspace=workspace) * (GATE_STEP_CEILINGS if gate else 1) + checks_timeout(cfg)
+    return _step_ceiling(cmd, workspace)[0] * (GATE_STEP_CEILINGS if gate else 1) + checks_timeout(cfg)
 
 
 def _say(line: str) -> None:
@@ -108,7 +121,7 @@ def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
     except subprocess.TimeoutExpired:
         seconds = time.time() - t0
         if step == ACCEPTANCE_STEP:  # slow-suite incident: BLOCKED, not FAIL; the retro row says which limit was hit
-            slow_suite.record(stage_dir, os.path.basename(os.path.abspath(cwd)), step, seconds, limit)
+            slow_suite.record(stage_dir, os.path.basename(os.path.abspath(cwd)), step, seconds, limit, _step_ceiling(cmd, cwd)[1])
             return dict(
                 claude.usage({}),
                 seconds=round(seconds),

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 
 from pipeline import claude
 from pipeline import session as session_mod
-from pipeline.configuration import LIMIT_WAIT_MAX_S
+from pipeline.configuration import LIMIT_WAIT_MAX_S, SESSION_TIMEOUT_S
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -144,7 +144,7 @@ class SmallHelpersTest(unittest.TestCase):
 
     def test_default_timeout_falls_back_on_garbage_in_the_env(self):
         with mock.patch.dict(os.environ, {claude.ENV_TIMEOUT: "soon"}):
-            self.assertEqual(claude.default_timeout(), claude.SESSION_TIMEOUT_S)
+            self.assertEqual(claude.default_timeout(), SESSION_TIMEOUT_S)
         with mock.patch.dict(os.environ, {claude.ENV_TIMEOUT: "12.5"}):
             self.assertEqual(claude.default_timeout(), 12.5)
 

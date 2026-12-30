@@ -16,7 +16,6 @@ from . import acceptance_skips, gitx, pr_body, retry_note, worktree, worktree_ba
 from .acceptance_rows import count_row_items
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
-    ACCEPTANCE_CMD_TIMEOUT_S,
     ACCEPTANCE_EYES_TAG,
     ACCEPTANCE_FILE,
     ACCEPTANCE_MANUAL,
@@ -44,14 +43,18 @@ from .configuration import (
     TESTCMD_HINT_KEY,
     TOOLS_DIR,
     WORK_DIR,
+    limit_text,
     project,
     repo_dir,
+    setting_key,
+    tool_setting,
     work_branch,
 )
 from .plan_files import BULLET_PREFIX, PlanError, acceptance_items, checklist_items, none_line_reason
 from .slow_suite import REASON, is_timeout, record
 from .util import read_jsonl, read_text, strip_qrun_prefix, write_text
 
+LIMIT_SETTING = "ACCEPTANCE_TIMEOUT_S"  # the tool setting that limits one acceptance command
 QRUN = os.path.join(TOOLS_DIR, "qrun.py")
 EXTRA_S = 60  # backstop over the per-command limit that qrun enforces itself
 
@@ -336,21 +339,21 @@ def _write_pr_body(workspace, stage, reviewer) -> str:
     return path
 
 
-def _record_slow(workspace, stage, slow):
-    """One slow-suite row per timed-out command in SLOW (seconds), under .work/<stage>/retro/."""
+def _record_slow(workspace, stage, slow, limit):
+    """One slow-suite row per timed-out command in SLOW (seconds) that hit LIMIT, under .work/<stage>/retro/."""
     stage_dir = os.path.join(workspace, WORK_DIR, stage)
     for seconds in slow:
-        record(stage_dir, os.path.basename(os.path.abspath(workspace)), ACCEPTANCE_STEP, seconds, ACCEPTANCE_CMD_TIMEOUT_S)
+        record(stage_dir, os.path.basename(os.path.abspath(workspace)), ACCEPTANCE_STEP, seconds, limit, setting_key(LIMIT_SETTING))
 
 
-def _head(bad, not_pass, slow, n_cmds, n_manual) -> str:
+def _head(bad, not_pass, slow, limit, n_cmds, n_manual) -> str:
     """-> the first line of the step text: the failed, not-PASS or timed-out count, or all passed. N_CMDS: automatic commands; N_MANUAL: MANUAL items."""
     if bad:
         return f"{bad} of {n_cmds} commands failed"
     if not_pass:
         return f"{not_pass} of {n_manual} {ACCEPTANCE_MANUAL} item(s) not PASS"
     if slow:
-        return f"{REASON}: {len(slow)} command(s) hit the {ACCEPTANCE_CMD_TIMEOUT_S} s limit"
+        return f"{REASON}: {len(slow)} command(s) {limit_text(LIMIT_SETTING, limit)}"
     return "all commands passed"
 
 
@@ -365,7 +368,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     REVIEWER(brief) -> reply text dispatches the reviewer for the MANUAL items: an item answered FAIL, or with no line (MISSING), makes the step FAIL; an item answered UNKNOWN (a human judgement) stays for the lead and does not fail. No reviewer: MANUAL items stay for the lead.
     A command that needs a file of a phase whose every task was skipped is not run (acceptance_skips): its line says SKIPPED and it fails nothing.
     The newest retry note of the step (the orch log's `retry` event for ACCEPTANCE_STEP) goes in front of the reviewer brief."""
-    cfg = project(workspace)
+    cfg, limit = project(workspace), tool_setting(LIMIT_SETTING, workspace)
     repo, branch = repo_dir(workspace, cfg), work_branch(cfg, name)
     feature = str(stage).split("/phases/")[0]
     items = _run_items(read_text(os.path.join(workspace, WORK_DIR, feature, PLAN_FILE)))
@@ -384,13 +387,13 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
             return FAIL, str(e)
         prep = [(ACCEPTANCE_CMD_TAG, c) for c in cfg.get("acceptance_prep") or []]
         reports = os.path.join(workspace, WORK_DIR, stage, REPORTS_DIR)
-        prep_lines, prep_bad, prep_slow = run_items(prep, wt, runner, ACCEPTANCE_CMD_TIMEOUT_S, keep=lambda n, out: _keep_failed_log(out, reports, n))
+        prep_lines, prep_bad, prep_slow = run_items(prep, wt, runner, limit, keep=lambda n, out: _keep_failed_log(out, reports, n))
         items, skipped = acceptance_skips.split_items(items, phases, wt)
         lines, bad, slow = run_items(
             items,
             wt,
             runner,
-            ACCEPTANCE_CMD_TIMEOUT_S,
+            limit,
             keep=lambda n, out: _keep_failed_log(out, reports, prep_bad + n),
             hint=cfg.get(TESTCMD_HINT_KEY),
             flag=cfg.get(ACCEPTANCE_TIMING_FLAG_KEY),
@@ -407,7 +410,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     verdict = FAIL if bad or not_pass else BLOCKED if slow else _passed_verdict(items, reviewer, human, scripted)
     body = "\n".join(lines)
     write_text(os.path.join(workspace, WORK_DIR, stage, ACCEPTANCE_FILE), f"# Acceptance of `{branch}`: {verdict}\n\n{body}\n")
-    _record_slow(workspace, stage, slow)
+    _record_slow(workspace, stage, slow, limit)
     manual = [ln for ln in lines if ln.startswith(f"- {ACCEPTANCE_MANUAL}")]
-    head = _head(bad, not_pass, slow, len(items) - len(manual), len(manual))
+    head = _head(bad, not_pass, slow, limit, len(items) - len(manual), len(manual))
     return verdict, f"{head}; {len(manual)} {ACCEPTANCE_MANUAL} item(s) for the lead\n{body}"
