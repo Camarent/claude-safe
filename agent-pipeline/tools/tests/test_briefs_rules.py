@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs
+from pipeline import briefs, briefs_notes
 
 TASK_ID = "t1"
 BASH_PHRASES = [
@@ -146,6 +146,14 @@ class BriefRulesTest(unittest.TestCase):
     def test_non_public_words_task_brief_has_no_public_words_note(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
         self.assertNotIn("fix only new hits.", prompt)
+
+    def test_reviewer_brief_says_read_producer_for_data_finding(self):
+        prompt = self._prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n", role="reviewer")
+        self.assertIn(briefs_notes.REVIEW_PRODUCER_NOTE, prompt)
+
+    def test_dev_brief_has_no_producer_note(self):
+        prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
+        self.assertNotIn(briefs_notes.REVIEW_PRODUCER_NOTE, prompt)
 
 
 if __name__ == "__main__":

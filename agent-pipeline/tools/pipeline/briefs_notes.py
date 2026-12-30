@@ -71,6 +71,9 @@ def pattern_header_note(root, task_file) -> str:
     )
 
 
+REVIEW_PRODUCER_NOTE = " Before a finding about data that another module produces, read the producing code and cite it as `path:line`."
+
+
 TASK_GATES_NOTE = (
     " Run your task's own `Test:` lines and the tests of the code you touch while you work; if you know of tests elsewhere that your change could affect, run those too."
     " Do not run the full suite: the driver runs the full gate set after you finish and sends any failure back to you with its output."
