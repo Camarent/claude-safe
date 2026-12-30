@@ -215,9 +215,9 @@ def _changed_tests(cwd, d, stage, parts, runner, slots):
     notes = [f"{len(skipped)} changed test file(s) not run, the runner cannot discover them: {' '.join(skipped)}"] if skipped else []
     if not todo:
         return None, notes
-    runners: dict[str, tuple[list[str], bool]] = {}  # class -> (prefix, by_path) of the first usable Test line runner of that class, else prefix []
+    runners: dict[str, tuple[list[str], bool]] = {}  # class -> (prefix, by_path) of its first Test line runner; one with an empty prefix wins
     for prefix, by_path, cls in runner_prefixes(parts):
-        if cls not in runners or not runners[cls][0]:
+        if cls not in runners or not prefix:
             runners[cls] = (prefix, by_path)
     groups, rest = split_by_runner(todo, runners)
     reds, run_notes = _run_by_class(cwd, groups, runners, runner, slots)

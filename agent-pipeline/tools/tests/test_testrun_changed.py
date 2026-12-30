@@ -178,12 +178,13 @@ class TestChangedTestFiles(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertIn(f"left to the phase gate: {self.NEW}", note)
 
-    def test_a_test_line_without_words_after_the_test_file_is_the_runner_beside_one_with_words(self):
+    def test_one_test_line_with_words_after_the_test_file_leaves_the_class_to_the_phase_gate(self):
         lines = ("Test: pytest tests/test_listed.py -m browser\n", "Test: ptest tests/test_listed.py\n")
         for order in (lines, lines[::-1]):
             with self.subTest(order=order):
-                _verdict, _note, calls = self.run_case("".join(order), [self.LISTED], [self.NEW])
-                self.assertEqual(calls[2:], [["ptest", self.NEW]])  # the first two calls are the Test lines
+                _verdict, note, calls = self.run_case("".join(order), [self.LISTED], [self.NEW])
+                self.assertEqual(len(calls), 2)  # the Test lines themselves
+                self.assertIn(f"left to the phase gate: {self.NEW}", note)
 
     def test_two_test_files_without_trailing_option_give_the_same_command(self):
         _verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py test_other.py\n", [self.LISTED], [self.NEW])

@@ -4141,7 +4141,7 @@
   },
   "facade.VERIFY_REPORT_FILE_PATTERN": "report-retry-\\d+\\.md",
   "facade.VERIFY_REPORT_LABEL": "retry --verify",
-  "facade.VERIFY_WHY": "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red goes back to the dev",
+  "facade.VERIFY_WHY": "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red asks the lead",
   "facade.VIBE_BACKOFF_S": 5,
   "facade.VIBE_BAKEOFF_CMD": "vibe",
   "facade.VIBE_BAKEOFF_PRICES": [
