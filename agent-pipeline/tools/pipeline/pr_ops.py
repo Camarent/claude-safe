@@ -84,11 +84,11 @@ def _open_pr(a_dir, repo, cfg, stage, br):
     return f"PR opened: {r.stdout.strip().splitlines()[-1] if r.stdout.strip() else br}"
 
 
-def stage_pr_merged(repo, br) -> bool:
+def stage_pr_merged(repo, br, env=None) -> bool:
     """-> True when the newest PR of branch BR is MERGED and covers the branch tip (no commit pushed after it).
-    No gh, no PR, an open newer PR or a bad reply is False: the run then goes on as before."""
+    No gh, no PR, an open newer PR or a bad reply is False: the run then goes on as before. ENV is the environment of the gh call (None: this process's)."""
     try:
-        r = pr_base.run(["gh", "pr", "list", "--head", br, "--state", "all", "--json", "state,headRefOid,createdAt"], repo)
+        r = pr_base.run(["gh", "pr", "list", "--head", br, "--state", "all", "--json", "state,headRefOid,createdAt"], repo, **({"env": env} if env else {}))
     except pr_base.BlockedError:
         return False
     if r.returncode:

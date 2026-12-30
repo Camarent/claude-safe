@@ -29,6 +29,7 @@ from .configuration import (
     LOCK_RETRY_S,
 )
 from .configuration.gitbranch import git_dirs
+from .gitx import try_text
 from .verdicts import reports_finished_work
 
 _ENTRY_RE = re.compile(r"- (L[0-9]+) (\d{4}-\d{2}-\d{2}) \[([^\]\s]+)\] (.*)")  # the fixed head of an entry line; the rest is split on the separator
@@ -123,6 +124,12 @@ def main_checkout(cwd: str | os.PathLike[str]) -> Path:
     """-> the main checkout of the repo that holds `cwd`, also when `cwd` is a worktree; `cwd` itself outside a repo."""
     _, common = git_dirs(os.fspath(cwd))
     return Path(common).parent if common else Path(cwd).resolve()
+
+
+def outer_checkout(repo: str | os.PathLike[str]) -> Path | None:
+    """-> the root of the git checkout that holds the plain folder `repo`; None when `repo` is itself a checkout root, or lies in no checkout."""
+    top = try_text(os.fspath(repo), "rev-parse", "--show-toplevel").rstrip("\n")
+    return Path(top) if top and Path(top).resolve() != Path(repo).resolve() else None
 
 
 def _utc_now() -> datetime:

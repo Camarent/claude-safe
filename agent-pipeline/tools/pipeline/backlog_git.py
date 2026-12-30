@@ -48,6 +48,13 @@ class BacklogGit:
         later = gitx.try_text(self.repo, "--literal-pathspecs", "rev-list", f"{base}..{rel}", "--", *files).split() if files else []
         return not any(self._holds(commit, work) for commit in (rel, *later))
 
+    def is_merged(self, work: str) -> bool:
+        """-> True when the branch WORK has commits of its own since it left the release branch, and the release branch holds them.
+        A branch with none (fresh, or fast-forwarded) is False: nothing tells the two apart."""
+        ref = f"refs/heads/{work}"
+        own = gitx.try_text(self.repo, "rev-list", "--count", f"{self.release_branch()}..{ref}").strip()
+        return own not in ("", "0") and not self.has_unmerged(work)
+
     def _holds(self, commit: str, work: str) -> bool:
         """-> True when a merge of the branch WORK into COMMIT changes nothing. A conflict, or a git that cannot tell, is False."""
         merged = gitx.try_text(self.repo, "merge-tree", "--write-tree", commit, work).splitlines()

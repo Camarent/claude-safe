@@ -1,6 +1,6 @@
 """The stuck reminder of the backlog loop: one message for a watched project whose run stayed blocked at the same point for the limit.
 
-Each timer wake reads the watched project folders and nothing else: a stage folder with a BLOCKED.md, or the open batch of the loop, that has no live driver. A stop is a stage and its last step; its clock restarts when the step moves or the stage log grows (progress). The clock and the sent flag live in the loop's own state file. The clock, the sender and the driver check come through StuckPorts."""
+Each timer wake reads the watched project folders and nothing else: a stage folder with a BLOCKED.md, or the open batch of the loop, that has no live driver. A stop is a stage and its last step; its clock restarts when the step moves or the stage log grows (progress). The clock and the sent flag live in the loop's own state file. The clock, the sender and the driver check come through StuckPorts, and so does the merge check: a stage merged by hand with a leftover BLOCKED.md sends nothing."""
 
 import json
 import logging
@@ -12,6 +12,7 @@ from pathlib import Path
 from . import fixer_hook
 from . import plan_files as pf
 from .backlog_landed import landed
+from .backlog_merged import never_merged
 from .backlog_message import BLOCKED, header, message, plain
 from .backlog_send import deliver
 from .backlog_state import LoopState
@@ -40,11 +41,12 @@ PHASE_DONE_STATUS = "done"  # the status cell of a Plan.md phase row that has fi
 
 @dataclass(frozen=True, slots=True)
 class StuckPorts:
-    """The outside calls of one reminder: the clock, the sender and the driver check of a watched folder (True while a driver runs there)."""
+    """The outside calls of one reminder: the clock, the sender, the driver check of a watched folder (True while a driver runs there) and the merge check of a stage."""
 
     now: Callable[[], datetime]
     send: Callable[[str], bool]
     driver_live: Callable[[Path], bool]
+    merged: Callable[[Path, str], bool] = never_merged  # True when the branch or the pull request of a stage of the folder is merged
 
 
 def no_driver(folder: Path) -> bool:
@@ -91,11 +93,20 @@ def _remind_folder(folder: Path, loop: LoopState, old: dict[str, dict], ports: S
         if record is None or record["point"] != [stop.stage, stop.step] or record["lines"] != stop.lines:  # moved or progressed: the clock restarts
             record = {"point": [stop.stage, stop.step], "lines": stop.lines, "since": now.isoformat(), "sent": False}
         if not record["sent"] and now - datetime.fromisoformat(record["since"]) >= timedelta(hours=hours):
-            if not _blocked_notified(folder, stop.stage):
+            if not _blocked_notified(folder, stop.stage) and not _is_merged(ports, folder, stop.stage):  # asked once per stop, only when a reminder is due
                 deliver(_message(folder.name, stop, hours), ports.send, loop)
             record = {**record, "sent": True}
         kept[key] = record
     return kept
+
+
+def _is_merged(ports: StuckPorts, folder: Path, stage: str) -> bool:
+    """-> the merge check of STAGE; a check that raises is logged and counts as not merged, so the reminder still goes out."""
+    try:
+        return ports.merged(folder, stage)
+    except Exception:
+        logger.exception("merge check of %s in %s failed", stage, folder)
+        return False
 
 
 def _stops(folder: Path) -> list[_Stop]:

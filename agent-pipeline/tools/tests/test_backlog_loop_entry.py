@@ -202,6 +202,38 @@ class LoopEntryTest(unittest.TestCase):
 
         self.assertFalse(folder.exists())
 
+    def test_wake_prune_covers_the_watched_projects_with_their_own_limit(self):
+        repo, watched, off, busy = (self.git_project(name) for name in ("own", "watched", "off", "busy"))
+        folders = {project: self.old_folder(project) for project in (repo, watched, off, busy)}
+        (off / "pipeline.json").write_text(json.dumps({"backlog_loop": {"folder_days": 0}}), encoding="utf-8")  # this project switched its prune off
+        (repo / "pipeline.json").write_text(
+            json.dumps(
+                {
+                    "branch_release": "main",
+                    "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3, "watch": [str(p) for p in folders]},
+                }
+            ),
+            encoding="utf-8",
+        )
+        state = LoopState(busy)
+        self.assertTrue(state.take_lock())
+        try:
+            _ports, settings = backlog_loop.real_ports(repo)
+            assert settings.prune is not None  # narrows the optional port for mypy
+            settings.prune(repo, False)
+        finally:
+            state.give_lock()
+
+        self.assertEqual({p.name: f.exists() for p, f in folders.items()}, {"own": False, "watched": False, "off": True, "busy": True})
+
+    def test_a_broken_watched_project_does_not_stop_the_prune_of_the_next(self):
+        repo, broken, healthy = (self.git_project(name) for name in ("own", "broken", "healthy"))
+        folder = self.old_folder(healthy)
+        (broken / "pipeline.json").write_text("{", encoding="utf-8")
+        with self.assertLogs(backlog_loop.logger, level="ERROR"):
+            backlog_loop._prune_folders(repo, 30, False, (broken, healthy))
+        self.assertFalse(folder.exists())
+
     def test_prune_subcommand_lists_the_old_folder_and_deletes_nothing(self):
         repo = self.git_project("listed")
         folder = self.old_folder(repo)
