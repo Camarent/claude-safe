@@ -304,7 +304,6 @@ E501	agent-pipeline/tools/pipeline/cli_wave_dry.py	dry_walk	1
 E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	_flock_ex	1
 E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	checkout_lock	1
 E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	take_lock	1
-E501	agent-pipeline/tools/pipeline/cli_wave_recover.py	recover_unreported	1
 E501	agent-pipeline/tools/pipeline/cli_wave_status.py	_follow_status	1
 E501	agent-pipeline/tools/pipeline/cmd_trap.py	<module>	1
 E501	agent-pipeline/tools/pipeline/cmdindex.py	root	1
@@ -356,7 +355,6 @@ E501	agent-pipeline/tools/pipeline/configuration/reviewer_output.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/serve.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/setting_parsers.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/status_marks.py	<module>	4
-E501	agent-pipeline/tools/pipeline/configuration/step_texts.py	<module>	11
 E501	agent-pipeline/tools/pipeline/configuration/tuning.py	<module>	12
 E501	agent-pipeline/tools/pipeline/configuration/verdicts.py	<module>	4
 E501	agent-pipeline/tools/pipeline/context_fallback.py	<module>	2

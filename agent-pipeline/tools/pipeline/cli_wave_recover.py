@@ -57,14 +57,21 @@ def _rerun_event(dispatch, note, **extra) -> dict:
 
 
 def release_unstarted(log, ids) -> None:
-    """The driver logged the dispatches IDS and re-execs before it starts them: run their steps again. No `stale` mark, so the re-run budget of cut sessions (STALE_RERUN_MAX) is not used."""
+    """The driver logged the dispatches IDS and re-execs before it starts them: run their steps again.
+
+    No `stale` mark, so the re-run budget of cut sessions (STALE_RERUN_MAX) is not used.
+    """
     for e in read_jsonl(log):
         if e["ev"] == EV_DISPATCH and e["id"] in ids:
             append_event(log, _rerun_event(e, UNSTARTED_RERUN_NOTE))
 
 
 def recover_unreported(c) -> int:
-    """A dispatch with no report and no later retry/skip/dispatch of its task means the driver died while it ran: give it an automatic re-run (per task and role, up to STALE_RERUN_MAX) instead of asking the lead. Live sessions of the dead driver are killed first. -> number re-run."""
+    """A dispatch with no report and no later retry/skip/dispatch of its task means the driver died while it ran.
+
+    Give it an automatic re-run (per task and role, up to STALE_RERUN_MAX) instead of asking the lead.
+    Live sessions of the dead driver are killed first. -> number re-run.
+    """
     evs = read_jsonl(c.log)
     clear_live_dispatch_ids(c.w)  # the dead driver's wave is gone: nothing is in flight, even when no dispatch is open
     open_ids = set(unreported(evs))
