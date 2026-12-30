@@ -39,6 +39,7 @@ class FakeGit:
     release: str = "main"
     parks: int = 0
     updates: int = 0
+    unmerged: tuple[str, ...] = ()  # the work branches with work the release branch lacks
 
     def release_branch(self) -> str:
         return self.release
@@ -55,6 +56,9 @@ class FakeGit:
 
     def work_branch(self, batch: str) -> str:
         return f"stage/{batch}"
+
+    def has_unmerged(self, work: str) -> bool:
+        return work in self.unmerged
 
     def park(self, work: str) -> str:
         self.parks += 1

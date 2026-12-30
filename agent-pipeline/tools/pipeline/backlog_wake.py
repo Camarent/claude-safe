@@ -49,7 +49,7 @@ from .configuration import (
     BLOCKED_FILE,
     WORK_DIR,
 )
-from .configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_SELF_FILED_SKIP
+from .configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_SELF_FILED_SKIP, BACKLOG_UNFINISHED_SKIP
 from .configuration.blocked_notice import (
     BACKLOG_OPEN_DECISION,
     BACKLOG_OPEN_NOTE,
@@ -76,6 +76,8 @@ class WakeGit(Protocol):
     def is_dirty(self) -> bool: ...
 
     def work_branch(self, batch: str) -> str: ...
+
+    def has_unmerged(self, work: str) -> bool: ...
 
     def update_release(self) -> str: ...
 
@@ -243,14 +245,32 @@ def _wake_decision(run: _Run, batch: BatchState | None, entries: Sequence[Entry]
 
 
 def _start_wake(run: _Run, entries: Sequence[Entry], open_count: int, history: Sequence[HistoryRow]) -> bool:
-    """Start the next batch for a START decision. At the self-filed limit a batch of only self-filed entries does not start:
+    """Start the next batch for a START decision. After a batch that gave up with unmerged work none starts: a second batch cut from the release
+    branch would conflict with that work. _skip sends one message. At the self-filed limit a batch of only self-filed entries does not start:
     _skip sends one message. -> the result of _start_queued."""
+    if unfinished := _unfinished(run, history):
+        _skip(run, unfinished, open_count)
+        return False
     picked = _next_picked(run, entries, history)
     if _at_self_filed_limit(run, history) and not picked:
         _skip(run, BACKLOG_SELF_FILED_SKIP.format(limit=run.settings.self_filed_limit), open_count)  # kept out of the clear: the skip text is sent once
         return False
     run.state.clear_last_skip()
     return _start_queued(run, picked)
+
+
+def _unfinished(run: _Run, history: Sequence[HistoryRow]) -> str:
+    """-> the skip reason when the last batch gave up and its work branch still holds work the release branch lacks, else "". The release branch is
+    updated from its origin before the verdict, so a branch merged on the remote does not hold the loop."""
+    if not history or history[-1].result != BACKLOG_PHASE_GIVING_UP:
+        return ""
+    git, batch = run.settings.git, history[-1].batch
+    work = git.work_branch(batch)
+    if not git.has_unmerged(work):
+        return ""
+    if failed := git.update_release():
+        logger.warning("release branch not updated before the check of %s: %s", work, failed)
+    return BACKLOG_UNFINISHED_SKIP.format(batch=batch, branch=work) if git.has_unmerged(work) else ""
 
 
 def _at_self_filed_limit(run: _Run, history: Sequence[HistoryRow]) -> bool:

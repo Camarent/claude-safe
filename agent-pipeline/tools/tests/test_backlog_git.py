@@ -202,3 +202,29 @@ class UpdateReleaseTest(_Origin):
         head = _git(self.repo, "rev-parse", "HEAD")
         self.assertIn("not on the release branch", BacklogGit(self.repo, RELEASE).update_release())
         self.assertEqual(_git(self.repo, "rev-parse", "HEAD"), head)
+
+
+class UnmergedTest(_Repo):
+    def _commit(self, name, text):
+        (self.repo / name).write_text(text)
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-q", "-m", name)
+
+    def test_a_branch_counts_until_its_work_is_on_the_release_branch(self):
+        git = BacklogGit(self.repo, RELEASE)
+        self.assertFalse(git.has_unmerged("stage/none"))
+        self.assertFalse(git.has_unmerged(STAGE))  # no commit of its own
+        self._commit("work.txt", "one\n")
+        self.assertTrue(git.has_unmerged(STAGE))
+        _git(self.repo, "switch", "-q", RELEASE)
+        _git(self.repo, "merge", "-q", "--squash", STAGE)
+        _git(self.repo, "commit", "-q", "-m", "squash")
+        self._commit("later.txt", "x\n")
+        self.assertFalse(git.has_unmerged(STAGE))  # squash-merged: no ancestry, but nothing left to merge
+
+    def test_a_branch_that_conflicts_counts(self):
+        self._commit("tracked.txt", "stage\n")
+        _git(self.repo, "switch", "-q", RELEASE)
+        self._commit("tracked.txt", "release\n")
+        self.assertTrue(BacklogGit(self.repo, RELEASE).has_unmerged(STAGE))
+        self.assertEqual(self._status(), "")

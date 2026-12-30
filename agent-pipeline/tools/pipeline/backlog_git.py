@@ -35,6 +35,15 @@ class BacklogGit:
         """-> the work branch of BATCH: the cfg `branch_work` template with the batch as its feature."""
         return detect_work_branch(project(self.repo), batch)
 
+    def has_unmerged(self, work: str) -> bool:
+        """-> True when the branch WORK exists and a merge of it would change the release branch. A squash-merged branch changes nothing, so it does
+        not count; a branch that no longer merges cleanly does."""
+        rel = self.release_branch()
+        if not gitx.try_text(self.repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{work}"):
+            return False
+        merged = gitx.try_text(self.repo, "merge-tree", "--write-tree", rel, work).splitlines()  # empty: conflicts, or git cannot tell
+        return not merged or merged[0] != gitx.try_text(self.repo, "rev-parse", f"{rel}^{{tree}}").strip()
+
     def park(self, work: str) -> str:
         """Save the leftover changes of the batch branch WORK on WORK and leave the checkout on the release branch.
         A checkout on any other branch, a detached HEAD, changes on the release branch are refused (nothing is saved). A missing release branch is refused before any change. A failed switch undoes the save. -> "" or the reason."""
