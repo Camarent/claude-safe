@@ -9,13 +9,14 @@ from pipeline.configuration import MEMORY_STOP_EXIT
 from pipeline.configuration.gate_runs import ENV_WORKERS_HELD
 
 
-def capped(jobs: int, run: Callable[[int, Callable[[], bool]], Any]) -> Any:
-    """-> what RUN(worker count, stopped) gives, run with at most JOBS workers of the pool; stopped() is true once the memory limit ended the run. A qrun around
-    this run holds both limits already."""
+def capped(jobs: int, run: Callable[[int, Callable[[], bool]], Any]) -> tuple[Any, bool]:
+    """-> (what RUN(worker count, stopped) gives, whether the memory limit ended the run), run with at most JOBS workers of the pool, at least one; stopped()
+    is true once the memory limit ended the run. A qrun around this run holds both limits already."""
+    jobs = max(1, jobs)
     if os.environ.get(ENV_WORKERS_HELD):
-        return run(jobs, lambda: False)
+        return run(jobs, lambda: False), False
     with worker_pool.held(os.environ, wanted=jobs) as env, run_memory.watched(os.getpid()) as stopped:
-        return run(worker_pool.granted(env, jobs), stopped.is_set)
+        return run(worker_pool.granted(env, jobs), stopped.is_set), stopped.is_set()
 
 
 def not_started(name: str) -> tuple:

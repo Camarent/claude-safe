@@ -75,13 +75,16 @@ class PlanRunGapsFinalTest(unittest.TestCase):
     def run_with_answers(self, *answers):
         """-> (exit code, prompts of the plan-fix sessions) of a plan whose reviewer gives ANSWERS one after the other."""
         reports, fixes = iter(answers), []
+        self.repeats = repeats = []
 
         def reviewer(args, cwd, timeout=None, role=None):
             self.write(self.report, next(reports))
             return {"result": "", "error": False}
 
         def plan_session(a, c, model, prompt, tag):
-            fixes.extend([prompt] if tag == plan_run.PLAN_FIX else [])
+            if tag == plan_run.PLAN_FIX:
+                fixes.append(prompt)
+                repeats.append(plan_run.plan_gap_keys.consecutive_repeats(self.folder))
             return "DONE"
 
         with (
@@ -101,6 +104,13 @@ class PlanRunGapsFinalTest(unittest.TestCase):
         self.assertEqual((rc, len(fixes)), (0, 2))
         self.assertIn("Close exactly these and change nothing else in the plan:\nGAP: a\nGAP: b\n", fixes[1])
         self.assertEqual(plan_run.plan_gap_keys.consecutive_repeats(self.folder), [])
+
+    def test_the_gap_step_starts_with_a_plan_check_it_can_pass(self):
+        gaps = "VERDICT: FAIL\nGAP: a\n"
+        self.run_with_answers(gaps, gaps, gaps)
+        self.assertEqual(self.repeats, [[], []])
+        self.assertEqual(plan_run.plan_gap_keys.consecutive_repeats(self.folder), [plan_run.plan_gap_keys.gap_key("GAP: a")])
+        self.assertIn("GAP: a", plan_run.plan_gap_keys.gap_checklist(self.folder))
 
     def test_the_setting_turns_the_named_gap_step_off(self):
         self.write(os.path.join(self.d, "pipeline.json"), '{"plan_gap_fix": false}')

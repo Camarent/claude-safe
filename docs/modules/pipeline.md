@@ -10,7 +10,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - An older driver cannot read `b<k>` batch ids. Run a stage that has them only with a driver of this version.
 
 ## Split tool modules
-- [cmd_guard_rules.py](../../agent-pipeline/tools/cmd_guard_rules.py) - sed and servectl rules of cmd_guard.
+- [cmd_guard_rules.py](../../agent-pipeline/tools/cmd_guard_rules.py) - sed, servectl and backlog tool rules of cmd_guard. A `backlog.py` or `backlog_loop.py` is another project's file only when it exists and `pipeline/backlog_wake.py` does not lie beside it; in a checkout from before the rename both stay denied.
 - [review_guard_rules.py](../../agent-pipeline/tools/review_guard_rules.py) - path, git and redirect rules of review_guard.
 - [qrun_parts.py](../../agent-pipeline/tools/qrun_parts.py) - parsers of a finished test command's output.
 - [agent_files_rules.py](../../agent-pipeline/tools/localmodel/agent_files_rules.py) - read-only tools of the explorer model.

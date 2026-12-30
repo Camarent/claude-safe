@@ -35,13 +35,16 @@ def _task_lists(folder: Path) -> str:
 
 
 def outcomes(folder: Path, batch: BatchState, finish: FinishResult) -> tuple[Outcome, ...]:
-    """One outcome per entry of the batch, read from its feedback file: closed ids of a synced batch, blocked ids of a given-up one, the rest left. A closed entry gets the titles of the task lines that name it, or its done sentence when no line does."""
+    """One outcome per entry of the batch, read from its feedback file: closed ids of a synced batch, blocked ids of a given-up one and a landed entry nobody could examine, the rest left. A closed entry gets the titles of the task lines that name it, or its done sentence when no line does."""
     feedback = folder / BACKLOG_BATCH_FEEDBACK_DIR / BACKLOG_BATCH_ENTRIES_FILE
     entries = [parsed for line in feedback.read_text(encoding="utf-8").splitlines() if (parsed := parse_line(line)) is not None]
     tasks = _task_lists(folder)
     found = []
+    kept = dict(finish.kept)
     for entry in entries:
-        if entry.id in finish.ids and finish.phase == BACKLOG_PHASE_SYNCED:
+        if entry.id in kept:
+            found.append(Outcome(entry=entry, status=BLOCKED, reason=kept[entry.id], landed=()))
+        elif entry.id in finish.ids and finish.phase == BACKLOG_PHASE_SYNCED:
             found.append(Outcome(entry=entry, status=CLOSED, reason="", landed=_landed_titles(tasks, entry.id) or (entry.done,)))
         elif entry.id in finish.ids:
             found.append(Outcome(entry=entry, status=BLOCKED, reason=batch.note, landed=()))

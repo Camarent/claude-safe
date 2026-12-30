@@ -30,7 +30,7 @@ class JudgeTest(unittest.TestCase):
     def test_only_a_reproduced_new_high_or_medium_finding_inside_the_entry_blocks(self):
         self.assertEqual(self.verdict(report("partly met", FAULT)).verdict, FIXES)
         self.assertEqual(self.verdict(report("partly met", {**FAULT, "severity": "medium"})).verdict, FIXES)
-        for change in ({"severity": "low"}, {"how": "read"}, {"scope": "other"}, {"new": False}):
+        for change in ({"severity": "low"}, {"scope": "other"}, {"new": False}):
             with self.subTest(change):
                 self.assertEqual(self.verdict(report("met", {**FAULT, **change})).verdict, CLEAN)
 

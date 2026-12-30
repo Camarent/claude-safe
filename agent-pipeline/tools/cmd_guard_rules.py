@@ -20,6 +20,7 @@ from pipeline.configuration import (
     BACKLOG_LOOP_FORWARDER,
     BACKLOG_LOOP_SCRIPT,
     BACKLOG_LOOP_WRAPPER,
+    BACKLOG_OLD_SCRIPT,
     BACKLOG_PLAN_CMD_NAME,
     BACKLOG_PLAN_PYTHON,
     BACKLOG_PLAN_PYTHON_ISOLATED,
@@ -38,6 +39,7 @@ from pipeline.configuration import (
     BACKLOG_STDIN_INTERPRETERS,
     BACKLOG_STDIN_WORDS,
     BACKLOG_STORE_NAMES,
+    BACKLOG_TOOL_NEIGHBOUR,
     BACKLOG_WRAPPER,
     BACKLOG_WRITE_MARKS,
     BACKLOG_WRITE_OPTS,
@@ -342,21 +344,41 @@ def _runs_its_input(words):
 
 
 LOOP_NAMES = (BACKLOG_LOOP_SCRIPT, BACKLOG_LOOP_FORWARDER, BACKLOG_LOOP_WRAPPER)  # every name that starts the unattended loop
-TOOL_MODULES = tuple(os.path.splitext(name)[0] for name in (BACKLOG_SCRIPT, BACKLOG_LOOP_SCRIPT, BACKLOG_LOOP_FORWARDER))  # as `python3 -m` names
+OLD_NAMES = (BACKLOG_OLD_SCRIPT, BACKLOG_LOOP_FORWARDER)  # tool files of a checkout from before the rename, and names another project may use
+TOOL_MODULES = tuple(os.path.splitext(name)[0] for name in (BACKLOG_SCRIPT, BACKLOG_LOOP_SCRIPT))  # as `python3 -m` names
+OLD_MODULES = {os.path.splitext(name)[0]: name for name in OLD_NAMES}
+_CHANGES_FOLDER = re.compile(r"\b(?:cd|pushd|chdir)\b|\benv\b.*\s-\w*C")
+_MAX_FOLDERS = 64  # more folders than this are not followed
+_PLAIN_CD = re.compile(r"(?:cd|pushd)\s+([\w./+@:,][\w./+@:,-]*)")
 
 
-def _is_foreign_loop(word, segs):
-    """-> True when WORD, a path with the forwarder's name, is a file of another project: it exists from the current folder and no loop tool sits
-    beside it. False when the path cannot be resolved here (a missing file, or a folder change in SEGS): it is then judged as ours."""
-    if any(re.search(r"\b(?:cd|pushd|chdir)\b", seg) for seg in segs):
-        return False
-    path = os.path.realpath(word)
-    return os.path.isfile(path) and not os.path.exists(os.path.join(os.path.dirname(path), BACKLOG_LOOP_SCRIPT))
+def _folders(segs):
+    """-> the folders a command of SEGS may run in: the current one and the target of each plain `cd DIR`; None when a folder change cannot be read."""
+    found = [os.getcwd()]
+    for seg in segs:
+        if not _CHANGES_FOLDER.search(seg):
+            continue
+        plain = _PLAIN_CD.fullmatch(seg.strip())
+        if plain is None:
+            return None
+        found = list(dict.fromkeys([*found, *(os.path.normpath(os.path.join(folder, plain[1])) for folder in found)]))
+        if len(found) > _MAX_FOLDERS:
+            return None
+    return found
+
+
+def _is_foreign(path, segs):
+    """-> True when PATH, whose last part is one of OLD_NAMES, is a file of another project: it exists from a folder of `_folders` and no folder holds one
+    with our BACKLOG_TOOL_NEIGHBOUR beside it. False when that cannot be seen here (a missing file, a variable in the path, an unreadable folder change):
+    it is then judged as ours."""
+    folders = _folders(segs)
+    files = [real for folder in folders or () if os.path.isfile(real := os.path.realpath(os.path.join(folder, path)))]
+    return bool(files) and not any(os.path.exists(os.path.join(os.path.dirname(f), BACKLOG_TOOL_NEIGHBOUR)) for f in files)
 
 
 def _backlog_words(segs):
-    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script or the loop (LOOP_NAMES; another project's file with the forwarder's name is none, `_is_foreign_loop`), unless the segment only reads them (`_words_are_data`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
-    names = (BACKLOG_WRAPPER, BACKLOG_SCRIPT, *LOOP_NAMES)
+    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script (the old name too) or the loop (LOOP_NAMES); another project's file with an old name is none (`_is_foreign`), unless the segment only reads them (`_words_are_data`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
+    names = (BACKLOG_WRAPPER, BACKLOG_SCRIPT, BACKLOG_OLD_SCRIPT, *LOOP_NAMES)
     piped_to_shell = any(_runs_shell(seg) for seg in segs)
     for seg in segs:
         if not piped_to_shell and _words_are_data(seg):
@@ -364,13 +386,21 @@ def _backlog_words(segs):
         for m in BACKLOG_TOKEN.finditer(seg):
             word = m.group(0).rsplit("=", 1)[-1].lstrip("!")  # `NAME=cs-backlog` env or git -c value, `!cs-backlog` git alias
             name = os.path.basename(word)
-            if name in names and not (name == BACKLOG_LOOP_FORWARDER and _is_foreign_loop(word, segs)):
+            whole = seg[: m.start()][-1:] not in ("$", "}", ")", "`")  # after one of these the word is the rest of a path the shell fills in
+            if name in names and not (name in OLD_NAMES and whole and _is_foreign(word, segs)):
                 yield name, seg[m.end() :]
 
 
-def _python_store_call(seg):
-    """-> True when SEG runs python3 (wrappers removed) against the queue store without a cs-backlog word:
-    a `-c` text that names a BACKLOG_STORE_NAMES name, or a `-m` run of a tool file (TOOL_MODULES).
+def _runs_module(words, segs):
+    """-> True when WORDS, a python3 call, runs a queue tool as a module (`-m NAME` or `-mNAME`); an old name of another project's file is none."""
+    flag = BACKLOG_PYTHON_MODULE_FLAG
+    names = {words[i + 1] if w == flag else w.removeprefix(flag) for i, w in enumerate(words) if w.startswith(flag) and (w != flag or i + 1 < len(words))}
+    return any(name in names for name in TOOL_MODULES) or any(name in names and not _is_foreign(path, segs) for name, path in OLD_MODULES.items())
+
+
+def _python_store_call(seg, segs):
+    """-> True when SEG, one of SEGS, runs python3 (wrappers removed) against the queue store without a cs-backlog word:
+    a `-c` text that names a BACKLOG_STORE_NAMES name, or a `-m` run of a tool file (`_runs_module`).
     Such a call is judged as one. Unbalanced quotes give False."""
     try:
         words = _unwrap_wrappers(shlex.split(seg))
@@ -379,12 +409,7 @@ def _python_store_call(seg):
     if not words or os.path.basename(words[0]) != BACKLOG_PYTHON_WORD:
         return False
     text_call = BACKLOG_PYTHON_TEXT_FLAG in words and any(name in w for w in words for name in BACKLOG_STORE_NAMES)
-    module_call = any(  # `-m cs_backlog` or attached `-mcs_backlog`
-        (w == BACKLOG_PYTHON_MODULE_FLAG and words[i + 1 : i + 2] == [module]) or w == BACKLOG_PYTHON_MODULE_FLAG + module
-        for i, w in enumerate(words)
-        for module in TOOL_MODULES
-    )
-    return text_call or module_call
+    return text_call or _runs_module(words, segs)
 
 
 def backlog_why(segs):
@@ -397,7 +422,7 @@ def backlog_why(segs):
             + BACKLOG_WRAPPER
             + " add`."
         )
-    if any(_python_store_call(seg) for seg in segs):
+    if any(_python_store_call(seg, segs) for seg in segs):
         return (
             "An agent may not run python against the backlog.md queue store (" + ", ".join(BACKLOG_STORE_NAMES) + "). "
             "File an entry with `" + BACKLOG_WRAPPER + " add ...` and read the open ones with `" + BACKLOG_WRAPPER + " list`."

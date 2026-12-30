@@ -33,7 +33,7 @@ class RefreshConflictError(RuntimeError):
 
 
 def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
-    """Before a retry: rebase the job branch of every repo in the manifest onto its recorded base (the stage branch), so the retry sees merges that landed after the first dispatch. `discard`: first drop uncommitted files (a retry after BLOCKED starts clean). -> {"rebased": [...], "discarded": [...]}; RefreshConflictError (a RuntimeError; rebase aborted, nothing resolved) on a conflict: the repos rebased before it go back to their old tips, so the job never spans two bases unseen."""
+    """Before a retry: rebase the job branch of every repo in the manifest onto its recorded base (the stage branch), so the retry sees merges that landed after the first dispatch. `discard`: first drop uncommitted files (a retry after BLOCKED starts clean). -> {"rebased": [...], "discarded": [...]}; RefreshConflictError (a RuntimeError; rebase aborted, nothing resolved) on a conflict: that repo and the ones rebased before it go back to their old tips, with the files set aside, so the job never spans two bases unseen."""
     info = worktree_base.live_job(a_dir, stage, task)
     res: dict[str, list] = {"rebased": [], "discarded": []}
     if not info:
@@ -61,8 +61,8 @@ def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
         aside = _set_aside_colliding(path, base)
         try:
             _rebase_job(path, rel, base, info["branch"])
-        except RefreshConflictError:
-            _take_back(moved)
+        except RefreshConflictError as conflict:  # its own files go back too, unless its rebase could not be aborted
+            _take_back(moved if conflict.rebasing else [*moved, (path, tip, aside)])
             raise
         moved.append((path, tip, aside))
         res["rebased"].append(rel)

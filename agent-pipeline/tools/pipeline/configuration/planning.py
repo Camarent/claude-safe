@@ -462,6 +462,7 @@ PYTEST_COLLECT_TIMEOUT_S = 120  # one `--collect-only` run of a pytest Test: com
 GAP_HISTORY_FILE = "plan-gap-history.jsonl"  # plan folder file: one JSON line per plan review with its gap keys and gap lines (plan_gap_keys.record_gaps)
 GAP_HISTORY_KEYS_FIELD = "keys"  # field of a history line: the class key of each gap of that review (plan_gap_keys)
 GAP_HISTORY_GAPS_FIELD = "gaps"  # field of a history line: the GAP lines of that review (plan_gap_keys)
+GAP_HISTORY_FIX_FIELD = "fixing"  # a history line with it is no review: a fix step for the gaps of the last review has started
 GAP_CLASS_OTHER = "other"  # class key of a GAP line that no GAP_CLASS_RULES entry matches (plan_gap_keys.gap_key)
 GAP_CLASS_RULES = (  # (class key, regex) in order: the first regex that finds a match in a GAP line gives its class (plan_gap_keys.gap_key)
     ("missing-gate", r"(?i)\bgates?\b|\bccn\b|\bcov\b"),

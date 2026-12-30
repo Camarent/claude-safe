@@ -16,12 +16,13 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import time
 
-from pipeline import gate_record, gitx, proc_tree, run_memory, slow_suite, worker_pool
+from pipeline import gate_record, gitx, proc_tree, run_memory, slow_suite, worker_limits, worker_pool
 from pipeline.configuration import (
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
     ENV_QRUN_NO_RECORD,
     ENV_SLOW_LOG,
+    ENV_TEST_WORKERS,
     GATE_KIND_FULL,
     GATE_KIND_MERGE,
     GATE_KIND_MUTATION,
@@ -154,11 +155,22 @@ def _parallelize(cmd, cwd):
     return ["python3", "-I", "ptest.py"]
 
 
+@contextlib.contextmanager
 def _workers(cmd):
-    """The share of the host's test workers (worker_pool.held) of a CMD that is a test run by the project's `test_runners`; any other command holds none."""
-    text = shlex.join(cmd)
-    runs_tests = any(re.match(pattern, text) for pattern in test_runners(_nearest_pipeline()[1]) if pattern != TEST_RUNNERS[0])
-    return worker_pool.held(os.environ) if runs_tests else contextlib.nullcontext({})
+    """Hold the share of the host's test workers (worker_pool.held) of a CMD that is a test run by the project's `test_runners` or MORE_TEST_RUNNERS;
+    any other command holds none. -> (the command to run, its env values); the worker count reaches the command through worker_limits."""
+    patterns = tuple(p for p in test_runners(_nearest_pipeline()[1]) if p != TEST_RUNNERS[0])
+    if not worker_limits.runs_tests(shlex.join(cmd), patterns):
+        yield cmd, {}
+        return
+    with worker_pool.held(os.environ, wanted=worker_limits.named_files(cmd)) as env:
+        if ENV_TEST_WORKERS not in env:
+            yield cmd, env
+            return
+        found = worker_limits.limited(cmd, os.environ, int(env[ENV_TEST_WORKERS]))
+        if found.note:
+            print(f"qrun: more than {env[ENV_TEST_WORKERS]} test workers may run: {found.note}", file=sys.stderr)
+        yield found.cmd, {**env, **found.env}
 
 
 def _timeout():
@@ -388,9 +400,9 @@ def main(argv=None):
     level = "parallel" if cmd != cmd_argv else "serial"  # _parallelize swapped in ptest
     try:
         with contextlib.ExitStack() as stack:
-            extra_env = stack.enter_context(_workers(cmd))
+            deadline = time.monotonic() + _timeout()  # one budget for the wait for workers, the start command and the run
+            cmd, extra_env = stack.enter_context(_workers(cmd))
             started = time.monotonic()  # with its workers: the wait for them is not the run's own time
-            deadline = started + _timeout()  # one budget for the start command and the run
             if a.postgres:
                 extra_env = {**extra_env, **stack.enter_context(_postgres(deadline))}
             lines, rc = _run(cmd, log, extra_env, deadline)

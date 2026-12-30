@@ -36,6 +36,12 @@ class RunDirTest(unittest.TestCase):
         self.assertEqual(self.allowed(lang_allow={}), [])
         self.assertEqual(self.allowed(bash_allow=["git *"]), [])
 
+    def test_a_value_that_is_no_list_of_patterns_allows_nothing(self):
+        Path(self.d, "go.work").write_text("go 1.24\n", encoding="utf-8")
+        for value in ({"go": "go *"}, {"go": ["go *", 1]}, {"go": [""]}, ["go *"]):
+            with self.subTest(value), self.assertLogs("pipeline.guidelines", "WARNING"):
+                self.assertEqual(self.allowed(lang_allow=value), [])
+
     def test_the_repo_below_the_workspace_decides(self):
         repo = Path(self.d, "app")
         repo.mkdir()

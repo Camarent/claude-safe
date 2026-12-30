@@ -331,6 +331,7 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         review_fix(a, c, model, goal, f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands.")
 
     def close(review_model, gaps) -> str:
+        plan_gap_keys.record_fix(d)
         review_fix(a, c, model, goal, plan_review.gap_fix_note(gaps))
         return review(review_model, plan_review.build_gap_prompt(a.feature, report_path, gaps))
 

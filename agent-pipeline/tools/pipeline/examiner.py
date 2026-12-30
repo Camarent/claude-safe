@@ -5,7 +5,7 @@ a high or medium finding that was run, is inside the entry and is new. Every oth
 
 import os
 import shlex
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,7 +32,9 @@ from .configuration.entry_flow import (
     EXAM_WORDS,
     EXAMINER_STEP_PREFIX,
     PAIRS_STEP,
+    READ_ONLY_FAULT,
     UNCHECKED_KEY,
+    UNCHECKED_RAN_KEY,
 )
 from .configuration.status_marks import MARK_EXAMINATION, MARK_VERDICT, STATUS_FENCE
 from .configuration.step_texts import EXAM_UNPROVEN_REASON
@@ -41,6 +43,7 @@ from .entry_cards import entries_text, entry_of_step, feature_folder, last_phase
 from .entry_drops import dropped_entries
 from .project_commands import commands_clause
 from .verdicts import status_block
+from .webskip import unchecked_of
 
 _SHAPE = (
     f'End it with one fenced block: a line ```{STATUS_FENCE}, one JSON object with the key "{MARK_VERDICT}" (the word of the VERDICT line) and the key '
@@ -63,13 +66,14 @@ _SHAPE = (
 @dataclass(frozen=True, slots=True)
 class Judgement:
     """What a script read from an examiner report: the step verdict with its reason, the spec findings that block, the proved findings that do
-    not, and the scenarios nobody could run."""
+    not, the scenarios nobody could run, and whether that is all of them."""
 
     verdict: str
     reason: str
     spec: tuple[str, ...] = ()
     leftover: tuple[str, ...] = ()
     unchecked: tuple[str, ...] = ()
+    unexamined: bool = False
 
 
 def examiner_kinds(a, cfg) -> list[tuple[str, str]]:
@@ -101,7 +105,7 @@ def _task(a, cfg, step_id: str) -> str:
         return (
             " Mode: pairs. Another examiner checks each entry alone; you check how the entries meet: a value one entry changes and another reads, a file, "
             "setting, event or step both touch, an order that matters. List the pairs that meet in code, run a case for each, and add the key "
-            f'"pairs": ["<L1>+<L2>: <what you ran and saw>"] to "{MARK_EXAMINATION}". The entries:\n{entries_text(folder, entries)}\n'
+            f'"pairs": ["<L1>+<L2>: <what you ran and saw, or {EXAM_NOT_CHECKED}>"] to "{MARK_EXAMINATION}". The entries:\n{entries_text(folder, entries)}\n'
         )
     mine = [e for e in entries if e.id == entry_of_step(step_id)]
     return (
@@ -111,16 +115,26 @@ def _task(a, cfg, step_id: str) -> str:
     )
 
 
+def _again(a, k: str) -> str:
+    """-> the part of the brief of a second look at step K: what failed, and what the first look could not run."""
+    open_items = unchecked_of(a.dir, a.stage, entry_of_step(k) or k)
+    listed = "; ".join(f"({i}) {text}" for i, text in enumerate(open_items, 1))
+    return (
+        f" This is the second look, after the fixes: read .work/{a.stage}/audits/{k}.md, run each failed case of it again, then two cases where the fix "
+        "meets other code. A defect the fix brought is new and in scope."
+    ) + (
+        f" The first look could not check these: {listed}. Try each again. Copy the text of one that ran now, word for word, into the list "
+        f'"{UNCHECKED_RAN_KEY}" of "{MARK_EXAMINATION}"; a script keeps the others as not checked.'
+        if open_items
+        else ""
+    )
+
+
 def exam_prompt(a, cfg, k: str, suffix: str) -> str:
     """-> the brief of examiner step K; SUFFIX `-2` is the one look after the fix round."""
     branch, repo = stage_work_branch(a, cfg), os.path.abspath(repo_dir(a.dir, cfg))
     scratch = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, SCRATCH_DIR)
-    again = (
-        f" This is the second look, after the fixes: read .work/{a.stage}/audits/{k}.md, run each failed case of it again, then two cases where the fix "
-        "meets other code. A defect the fix brought is new and in scope."
-        if suffix
-        else ""
-    )
+    again = _again(a, k) if suffix else ""
     return (
         f"Stage {a.stage}: examine what was built on branch `{branch}`, change: `git diff {audit_base(a, cfg)}...{branch}`. Follow the method of your agent "
         f"file. The repo is `{repo}`: run git and the code there. It has that branch checked out; when "
@@ -152,28 +166,41 @@ def _finding(f: Any) -> dict | None:
     return None if None in words.values() else {**f, **words}
 
 
+def _of_change(f: dict) -> bool:
+    """-> True for a high or medium finding inside the entry that is not older than the change."""
+    return f["severity"] in EXAM_BLOCKING_SEVERITIES and f["scope"] == EXAM_SCOPE_ENTRY and f["new"]
+
+
 def _blocks(f: dict) -> bool:
-    """-> True for a finding that blocks: high or medium, reproduced, inside the entry, and not older than the change."""
-    return f["severity"] in EXAM_BLOCKING_SEVERITIES and f["how"] == EXAM_RAN and f["scope"] == EXAM_SCOPE_ENTRY and f["new"]
+    """-> True for a finding that blocks: one of the change (`_of_change`) that was reproduced."""
+    return _of_change(f) and f["how"] == EXAM_RAN
 
 
-def _unchecked(exam: dict) -> tuple[str, ...] | None:
-    """-> the scenarios of examination EXAM that could not be run, None when the key holds anything but texts."""
-    raw = exam.get(UNCHECKED_KEY, [])
+def _scenarios(exam: dict, key: str, default: Any = None) -> tuple[str, ...] | None:
+    """-> the scenarios under KEY of examination EXAM; None when the key is missing (and there is no DEFAULT) or holds anything but texts."""
+    raw = exam.get(key, default)
     if not isinstance(raw, list) or not all(isinstance(text, str) and text.strip() for text in raw):
         return None
     return tuple(" ".join(text.split()) for text in raw)
 
 
 def _examination(exam: Any) -> tuple[str, list[dict], tuple[str, ...]] | None:
-    """-> (status, findings, unchecked scenarios) of a well-formed examination EXAM, None when it is missing or malformed."""
+    """-> (status, findings, unchecked scenarios) of a well-formed examination EXAM, None when it is missing or malformed. A high or medium fault of the
+    entry that was only read is a scenario nobody ran."""
     status = _word(exam.get("status"), EXAM_STATUSES) if isinstance(exam, dict) else None
     raw = exam.get("findings", []) if status else None
-    unchecked = _unchecked(exam) if status else None
+    unchecked = _scenarios(exam, UNCHECKED_KEY) if status else None
     if status is None or unchecked is None or not isinstance(raw, list):
         return None
     findings = [found for f in raw if (found := _finding(f)) is not None]
-    return (status, findings, unchecked) if len(findings) == len(raw) else None
+    only_read = tuple(READ_ONLY_FAULT.format(text=f["text"]) for f in findings if _of_change(f) and not _blocks(f))
+    return (status, findings, (*unchecked, *only_read)) if len(findings) == len(raw) else None
+
+
+def _still_open(exam: Any, carried: Collection[str]) -> tuple[str, ...]:
+    """-> the scenarios of CARRIED, those the first look could not run, that examination EXAM does not name as run now."""
+    ran = _scenarios(exam, UNCHECKED_RAN_KEY, []) if isinstance(exam, dict) else None
+    return tuple(text for text in carried if text not in (ran or ()))
 
 
 def _texts(findings: list[dict], key: str, word: str) -> tuple[str, ...]:
@@ -186,25 +213,29 @@ def _pairs_missing(step_id: str, exam: dict) -> bool:
     return step_id.startswith(PAIRS_STEP) and not exam.get("pairs")
 
 
-def judge(step_id: str, body: str, verdict: str, reason: str) -> Judgement:
-    """-> the Judgement of examiner report BODY of STEP_ID, whose verdict line gave VERDICT and REASON. A blocking finding is FIXES, whatever the status and the
-    verdict line say. A report that names scenarios it could not run, and no fault, is NOT_CHECKED: never CLEAN, and no block. Everything a script cannot
+def judge(step_id: str, body: str, verdict: str, reason: str, carried: Collection[str] = ()) -> Judgement:
+    """-> the Judgement of examiner report BODY of STEP_ID, whose verdict line gave VERDICT and REASON. CARRIED: the scenarios the first look could not run;
+    each stays unchecked until this report says it ran. A blocking finding is FIXES, whatever the status and the verdict line say. A verdict BLOCKED stays
+    BLOCKED: the examiner did not see the work. A clean report with unchecked scenarios is NOT_CHECKED: never CLEAN, and no block. Everything a script cannot
     take as proof is BLOCKED with EXAM_UNPROVEN_REASON, so the step runs once more: a missing or malformed examination (a bare BLOCKED too), a verdict line or
     a status that names a fault with no blocking finding, a pairs report that names no pair."""
     exam: Any = (status_block(body) or {}).get(MARK_EXAMINATION)
-    read = _examination(exam)
+    read, still = _examination(exam), _still_open(exam, carried)
     if read is None:
-        return Judgement(BLOCKED, EXAM_UNPROVEN_REASON)
-    status, findings, unchecked = read
+        return Judgement(BLOCKED, EXAM_UNPROVEN_REASON, unchecked=still)
+    status, findings, listed = read
+    unchecked = tuple(dict.fromkeys([*listed, *still]))
     blocking = [f for f in findings if _blocks(f)]
     leftover = _texts([f for f in findings if not _blocks(f)], "how", EXAM_RAN)
     if blocking:
         spec = _texts(blocking, "kind", EXAM_KIND_SPEC)
         return Judgement(FIXES, f"{len(blocking)} reproduced finding(s): {blocking[0]['text']}", spec, leftover, unchecked)
-    if unchecked and status in (EXAM_MET, EXAM_NOT_CHECKED) and verdict in (CLEAN, BLOCKED):
-        return Judgement(NOT_CHECKED, f"{len(unchecked)} scenario(s) not checked: {unchecked[0]}", leftover=leftover, unchecked=unchecked)
     if verdict == BLOCKED:
-        return Judgement(BLOCKED, reason, leftover=leftover)
-    if status != EXAM_MET or verdict != CLEAN or _pairs_missing(step_id, exam):
-        return Judgement(BLOCKED, EXAM_UNPROVEN_REASON, leftover=leftover)
+        return Judgement(BLOCKED, reason, leftover=leftover, unchecked=unchecked)
+    proven = verdict == CLEAN and not _pairs_missing(step_id, exam)
+    if proven and unchecked and status in (EXAM_MET, EXAM_NOT_CHECKED):
+        text = f"{len(unchecked)} scenario(s) not checked: {unchecked[0]}"
+        return Judgement(NOT_CHECKED, text, leftover=leftover, unchecked=unchecked, unexamined=status == EXAM_NOT_CHECKED)
+    if not proven or status != EXAM_MET:
+        return Judgement(BLOCKED, EXAM_UNPROVEN_REASON, leftover=leftover, unchecked=unchecked)
     return Judgement(CLEAN, f"{status}: no reproduced high or medium finding inside the entry", leftover=leftover)

@@ -4,8 +4,18 @@ import glob
 import os
 from typing import Any
 
-from .configuration import EV_REPORT, ORCH_LOG, UX_SKIP_LINE, UX_SKIP_STEP, WEBTEST_SKIP_LINE, WEBTEST_SKIP_MARK, WEBTEST_STEP, webtest_tools_missing
-from .configuration.entry_flow import EXAMINER_STEP_PREFIX, UNCHECKED_KEY, UNCHECKED_LINE
+from .configuration import (
+    EV_REPORT,
+    ORCH_LOG,
+    PHASES_DIR,
+    UX_SKIP_LINE,
+    UX_SKIP_STEP,
+    WEBTEST_SKIP_LINE,
+    WEBTEST_SKIP_MARK,
+    WEBTEST_STEP,
+    webtest_tools_missing,
+)
+from .configuration.entry_flow import EXAMINER_STEP_PREFIX, UNCHECKED_KEY, UNCHECKED_LINE, UNEXAMINED_KEY, UNEXAMINED_REASON
 from .entry_cards import entry_of_step
 from .stagedir import resolve_stage
 from .util import read_jsonl, read_text
@@ -21,14 +31,32 @@ def ux_line() -> str:
     return UX_SKIP_LINE
 
 
-def _unchecked_lines(root: str) -> list[str]:
-    """-> one line per scenario an examiner of the stage folder ROOT could not run; the newest report of an entry counts."""
-    newest = {
-        entry_of_step(step) or step: e.get(UNCHECKED_KEY, [])
+def _newest_examined(root: str) -> dict[str, dict[str, Any]]:
+    """-> {entry id, or the step id of the pairs step: the newest examiner report event} of the stage folder ROOT. A second look's event holds what is still
+    open of the first look too (audit_intake)."""
+    return {
+        entry_of_step(step) or step: e
         for e in read_jsonl(os.path.join(root, ORCH_LOG))
         if e.get("ev") == EV_REPORT and (step := str(e.get("task") or "")).startswith(EXAMINER_STEP_PREFIX)
     }
-    return [UNCHECKED_LINE.format(entry=entry, text=text) for entry, texts in newest.items() for text in texts]
+
+
+def unchecked_of(d: str, stage: str, entry: str) -> list[str]:
+    """-> the scenarios of ENTRY (or of the pairs step, by its step id) the newest examiner of the stage (project D) could not run."""
+    return _newest_examined(resolve_stage(d, stage)).get(entry, {}).get(UNCHECKED_KEY, [])
+
+
+def _unchecked_lines(root: str) -> list[str]:
+    """-> one line per scenario an examiner of the stage folder ROOT could not run."""
+    return [UNCHECKED_LINE.format(entry=entry, text=text) for entry, e in _newest_examined(root).items() for text in e.get(UNCHECKED_KEY, [])]
+
+
+def unexamined(feature_dir: str) -> dict[str, str]:
+    """-> {entry id: reason} of the entries of the feature in FEATURE_DIR whose examiner could run no scenario at all."""
+    found: dict[str, dict[str, Any]] = {}
+    for folder in (feature_dir, *sorted(glob.glob(os.path.join(glob.escape(feature_dir), PHASES_DIR, "*")))):
+        found |= _newest_examined(folder)
+    return {entry: UNEXAMINED_REASON.format(text="; ".join(e[UNCHECKED_KEY])) for entry, e in found.items() if e.get(UNEXAMINED_KEY)}
 
 
 def skips(d: str, stage: str) -> list[str]:

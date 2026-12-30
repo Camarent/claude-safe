@@ -1,6 +1,8 @@
 """Gate and test-run settings: the empty-test, gate-run, gate-slot, gate-artifact, dev-gate, PR-gate and test-run constants and keys,
 with their PROJECT_DEFAULTS entries (GATE_RUNS_PROJECT_DEFAULTS; defaults.py merges them in)."""
 
+import re
+
 from .layout import PREFLIGHT_SOLO_DEFAULT
 
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
@@ -54,9 +56,56 @@ GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot
 # the pool of test workers that all test runs of one user share (worker_pool.py)
 WORKER_POOL_DIR = "cs-test-workers"  # its folder of worker files, with the user id behind it
 TEST_WORKER_MB = 512  # free memory one test worker needs before it may start, in MB; tool setting test_worker_mb, 0 = no shared pool
-WORKER_WAIT_MAX_S = 120.0  # most seconds a test run waits for enough workers before it starts with fewer: a small part of GATE_TIMEOUT_S, which includes it
+WORKER_WAIT_MAX_S = 120.0  # most seconds a test run waits for enough workers before it starts with fewer; the time limit of a qrun covers this wait too
 WORKER_POLL_S = 1.0  # seconds between two tries
 WORKER_START_S = 20.0  # a run this young has not filled its memory yet: its workers count as memory in use
+# how a test runner takes its worker count (worker_limits.py); a runner that is not here still gets the env names, and the run says that it may not keep to them
+WORKER_BY_ENV = (  # env names that lower the parallel tests of a run; each is a plain count
+    "GOMAXPROCS",
+    "CARGO_BUILD_JOBS",
+    "RUST_TEST_THREADS",
+    "NEXTEST_TEST_THREADS",
+    "VITEST_MAX_WORKERS",
+    "VITEST_MAX_THREADS",
+    "VITEST_MAX_FORKS",
+)
+_VITEST_PIN = (
+    (":(glob)**/vitest.*", ":(glob)**/vite.config.*"),
+    r"fileParallelism|maxWorkers|maxThreads|maxForks|singleThread|singleFork",
+)
+WORKER_ENV_PINS = {  # env name -> (git pathspecs, regex): a repo whose config file sets this count itself keeps it, because the env name would replace it
+    "RUST_TEST_THREADS": ((":(glob)**/.cargo/config*",), r"RUST_TEST_THREADS"),
+    "NEXTEST_TEST_THREADS": ((":(glob)**/.config/nextest.toml",), r"test-threads"),
+    "VITEST_MAX_WORKERS": _VITEST_PIN,
+    "VITEST_MAX_THREADS": _VITEST_PIN,
+    "VITEST_MAX_FORKS": _VITEST_PIN,
+}
+_PM_WORDS = (  # what may stand between a package manager and its script or runner: `exec`, `run`, and options with an optional value
+    r"(?:(?:exec|run|dlx|x)\s+|-\S+\s+(?:(?!(?:exec|run|dlx|x|test|jest|vitest|playwright)(?:[\s:]|$))[\w.@/]\S*\s+)?)*"
+)
+_JS_RUN = r"(?:\S*/)?(?:(?:npx|bunx|pnpm|yarn|npm|bun)\s+" + _PM_WORDS + r")?(?:\S*/)?"
+_PY_RUN = r"(?:(?:uv|poetry|pdm|pipenv|hatch)\s+run\s+(?:-\S+\s+)*)?(?:\S*/)?"
+WORKER_RUNNERS = (  # (regex of the command head, how it takes the count): an option to add behind the head, or the names it reads (env names, or `serial`)
+    (_JS_RUN + r"jest(?=\s|$)", "--maxWorkers={count}"),
+    (_JS_RUN + r"playwright\s+test(?=\s|$)", "--workers={count}"),
+    (r"(?:\S*/)?node\s+--test(?=\s|$)", "--test-concurrency={count}"),
+    (_JS_RUN + r"vitest(?=\s|$)", "VITEST_MAX_WORKERS"),
+    (r"(?:\S*/)?cargo\s+(?:\+\S+\s+)?nextest(?=\s|$)", "NEXTEST_TEST_THREADS"),
+    (r"(?:\S*/)?cargo\s+(?:\+\S+\s+)?test(?=\s|$)", "RUST_TEST_THREADS"),
+    (r"(?:\S*/)?(?:go\s+(?:-C\s+\S+\s+)?test|gotestsum)(?=\s|$)", "GOMAXPROCS"),
+    (_PY_RUN + r"(?:python3?\s+(?:-\w+\s+)*-m\s+)?(?:pytest|unittest)(?=\s|$)", "serial"),
+    (_PY_RUN + r"python3?\s+(?:-\w+\s+)*\S*ptest\.py(?=\s|$)", "PIPELINE_TEST_WORKERS"),
+    (r"(?:\S*/)?ctest(?=\s|$)", "serial"),
+)
+MORE_TEST_RUNNERS = (  # command heads that qrun takes for a test run besides the project's `test_runners`; the guard does not read them
+    *(pattern for pattern, _ in WORKER_RUNNERS),
+    r"(?:\S*/)?(?:npm|pnpm|yarn|bun|deno|dotnet|swift|mix)\s+" + _PM_WORDS + "test",
+    r"(?:\S*/)?(?:mvnw?|gradlew?)\s+(?:\S+\s+)*?\S*test",
+)
+OWN_COUNT_RE = re.compile(  # an option by which a command sets its worker count itself
+    r"(?:^|\s)(?:-j\s*\d+|--jobs[ =]\d|--parallel[ =]\d|-n\s*\d+|--numprocesses[ =]\d|-p[ =]\d|-parallel[ =]\d"
+    r"|--max-?[wW]orkers[ =]|--workers[ =]|--test-(?:concurrency|threads)[ =])"
+)
 ENV_WORKERS_HELD = "PIPELINE_WORKERS_HELD"  # set for the command of a run that holds its workers (and its memory limit): a test run inside it takes none
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
 GATE_SLOT_HOLDER_UNKNOWN = "unknown"  # the holder text a waiter logs for a slot whose holder text is empty or unreadable (gate_slots.py)

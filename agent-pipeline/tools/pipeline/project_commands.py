@@ -30,5 +30,7 @@ def commands_clause(cfg, scratch: str) -> str:
         f"or test file you need. Start each one from the repo folder as `{QRUN_WRAPPER} -- <command>`; a direct call may "
         "be denied. The first line it prints names the log that holds the whole output. For a case no command reaches, write a "
         f"small throwaway check in the project's language under {scratch}/, as a project of its own that uses the code of the repo, with its build output "
-        "there too, and never a file in the repo folder."
+        "there too, and never a file in the repo folder. When the language lets only code of the same package use what you test, give that "
+        "project a name below the repo's own package name and point its dependency at the repo folder, or lay the check over "
+        "the repo with an option of the build tool."
     )

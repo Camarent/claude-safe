@@ -22,7 +22,7 @@ The architect misses items from the prompt. A second reviewer model reads the re
 ## Why one fix round and no re-review
 
 - One fix round bounds cost: at most one reviewer call and one architect fix call per review point.
-- Gaps still named after the fix round get one step for just these gaps (setting `plan_gap_fix`): the architect closes them and changes nothing else, then the reviewer checks only them. So a big plan with a few real gaps does not run the whole planner again.
+- Gaps still named after the fix round get one step for just these gaps (setting `plan_gap_fix`): the architect closes them and changes nothing else, then the reviewer checks only them. `cs-plan check` gives no `repeat-gap:` error during that step. So a big plan with a few real gaps does not run the whole planner again.
 - Each fix round is followed by a re-review (a new dispatch of the same kind and model); the verdict and gaps come from the last review. Gaps that remain after the last round are printed and logged (`plan-review-gaps.md` in the phase folder for task-plan review). The run continues; the lead sees the gaps.
 - The plan check still runs after the fix, so structural errors are still caught.
 

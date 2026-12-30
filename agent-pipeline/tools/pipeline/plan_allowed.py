@@ -6,7 +6,7 @@ import re
 
 from . import task_text
 from .configuration import COMMAND_HEADS, SESSION_CMD_PREFIX, project, repo_dirs, session_allow, test_runners
-from .guidelines import lang_allow
+from .guidelines import lang_allow, lang_allow_hint
 from .qrun_chain import QRUN_HEAD, command_head, is_qrun
 from .shellwords import split_commands
 from .util import read_text
@@ -43,10 +43,10 @@ def _part_denied(part, allow, runners) -> bool:
     return not _allowed(text, allow)
 
 
-def _denied_parts(tid, where, text, allow, runners) -> list[str]:
-    """-> one `sessioncmd:` error per part of TEXT (split at `&&`, `||`, `;`, `|`, a lone `&`) that a dev session may not run; WHERE names the field (Test or Done)."""
+def _denied_parts(tid, where, text, allow, runners, hint) -> list[str]:
+    """-> one `sessioncmd:` error per part of TEXT (split at `&&`, `||`, `;`, `|`, a lone `&`) that a dev session may not run; WHERE names the field (Test or Done), HINT(part) adds a reason."""
     return [
-        f"{SESSION_CMD_PREFIX} {tid}: {where} runs `{part.strip()}`, which a dev session may not run (not in its Bash allowlist, and not a test run inside cs-qrun --): wrap the test run as cs-qrun -- <test command>"
+        f"{SESSION_CMD_PREFIX} {tid}: {where} runs `{part.strip()}`, which a dev session may not run (not in its Bash allowlist, and not a test run inside cs-qrun --): wrap the test run as cs-qrun -- <test command>{hint(part.strip())}"
         for part in split_commands(text, newline=False)
         if _part_denied(part, allow, runners)
     ]
@@ -67,13 +67,18 @@ def _matches_bin(word) -> bool:
 def check_session_commands(d, tid, workspace) -> list[str]:
     """`sessioncmd:` errors for one task: a `Test:` part, or a backticked Done command, that the dev session's Bash allowlist (project `bash_allow` or BASH_ALLOW, plus `serve_allow`) does not allow, unless it is a test run inside cs-qrun."""
     cfg = project(workspace)
-    allow, runners = (*session_allow(cfg), *lang_allow(repo_dirs(workspace, cfg), cfg)), test_runners(cfg)
+    repos = repo_dirs(workspace, cfg)
+    allow, runners = (*session_allow(cfg), *lang_allow(repos, cfg)), test_runners(cfg)
+
+    def hint(part):
+        return lang_allow_hint(part, repos, cfg)
+
     text = read_text(os.path.join(d, tid + ".md"))
     out: list[str] = []
     for value in task_text.field(text, "Test"):
-        out += _denied_parts(tid, "Test", value.replace("`", " "), allow, runners)
+        out += _denied_parts(tid, "Test", value.replace("`", " "), allow, runners, hint)
     for line in task_text.done_block(text):
         for span in DONE_SPAN_RE.findall(line):
             if _is_command_span(span):
-                out += _denied_parts(tid, "Done", span, allow, runners)
+                out += _denied_parts(tid, "Done", span, allow, runners, hint)
     return out

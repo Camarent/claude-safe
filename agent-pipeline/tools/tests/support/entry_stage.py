@@ -11,7 +11,7 @@ FAULT = {"severity": "high", "how": "ran", "scope": "entry", "new": True, "kind"
 
 
 def report(status, *findings, word="CLEAN", **extra):
-    block = json.dumps({"verdict": word, "examination": {"status": status, "findings": list(findings), **extra}})
+    block = json.dumps({"verdict": word, "examination": {"status": status, "findings": list(findings), "unchecked": [], **extra}})
     return f"# examiner, b (abcdef1)\nVERDICT: {word}\n- cut after row 2: ran\n\n```json status\n{block}\n```\n"
 
 

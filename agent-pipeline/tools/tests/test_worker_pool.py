@@ -100,14 +100,28 @@ class WorkerPoolTest(unittest.TestCase):
         with held({}, self.host(base=f"{self.base}/file")) as env:
             self.assertEqual(list(env), [ENV_WORKERS_HELD])
 
-    def test_qrun_takes_workers_for_test_runs_of_any_language_only(self):
-        with mock.patch.object(worker_pool, "held") as pool:
-            for cmd in (["cargo", "test"], ["go", "test", "./..."], ["ctest"], ["npm", "test"], ["pytest", "-q"]):
-                qrun._workers(cmd)
-            self.assertEqual(pool.call_count, 5)
-            for cmd in (["ls"], ["go", "build"]):
-                qrun._workers(cmd)
-            self.assertEqual(pool.call_count, 5)
+    def test_a_run_of_few_files_takes_no_more_workers_than_files(self):
+        with held({}, self.host(), wanted=1) as env, held({}, self.host(), wanted=1), held({}, self.host()) as full:
+            self.assertEqual(env[NAME], "1")
+            self.assertNotIn(NAME, full)
+        self.assertEqual(self.now, 0)
+
+    def test_the_wait_for_workers_counts_in_the_time_limit_of_a_qrun(self):
+        @contextlib.contextmanager
+        def slow_workers(cmd):
+            self.now += 60
+            yield cmd, {}
+
+        with (
+            mock.patch.object(qrun.time, "monotonic", lambda: self.now),
+            mock.patch.object(qrun, "_workers", slow_workers),
+            mock.patch.object(qrun, "_timeout", return_value=90),
+            mock.patch.object(qrun, "_run", return_value=(["x"], 1)) as run,
+            mock.patch.dict(os.environ, {"QRUN_NO_RECORD": "1"}),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            qrun.main(["--log", f"{self.base}/log", "--", "true"])
+        self.assertEqual(run.call_args.args[3], 90)
 
     def test_the_command_of_a_qrun_sees_its_worker_count(self):
         host = self.host(free_mb=lambda: 2 * MB)
@@ -145,10 +159,15 @@ class PtestAloneTest(unittest.TestCase):
             mock.patch.object(run_memory, "watched", lambda pid: watched(pid, lambda: 60.0)),
             contextlib.redirect_stderr(err),
         ):
-            res, _ = ptest_limits.capped(1, lambda jobs, stopped: ptest.run_all(self.d, ["test_a.py", "test_b.py"], None, jobs, stopped))
+            (res, _), over = ptest_limits.capped(1, lambda jobs, stopped: ptest.run_all(self.d, ["test_a.py", "test_b.py"], None, jobs, stopped))
+        self.assertTrue(over)
         self.assertTrue(all(row[1] for row in res), res)
         self.assertIn("over its limit of 60 MB (tool setting run_memory_share)", err.getvalue())
         self.assertIn("not run", str([row for row in res if row[2] == "test_b.py"]))
+
+    def test_ptest_ends_a_stopped_run_with_the_exit_code_of_qrun(self):
+        with mock.patch.object(ptest, "capped", return_value=(([], []), True)), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ptest.main(["--dir", self.d]), 137)
 
 
 if __name__ == "__main__":

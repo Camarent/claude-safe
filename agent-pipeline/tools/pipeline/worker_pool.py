@@ -74,9 +74,9 @@ def _take(host: Host, wanted: int, worker_mb: float) -> list[int]:
 
 @contextlib.contextmanager
 def held(environ: Mapping[str, str], host: Host | None = None, wanted: int | None = None) -> Generator[dict[str, str]]:
-    """Hold the workers of one test run for the with-block; -> the env values for its command: the worker count, only when it is lower than what the run asks
-    for (WANTED, else the count in ENVIRON, else one per CPU), and the mark that a run inside this one takes none. Such an inner run and tool setting
-    `test_worker_mb` 0 hold nothing."""
+    """Hold the workers of one test run for the with-block; -> the env values for its command: the worker count, only when it is lower than one per CPU,
+    and the mark that a run inside this one takes none. The run asks for WANTED workers, but no more than the count in ENVIRON (else one per CPU).
+    Such an inner run and tool setting `test_worker_mb` 0 hold nothing."""
     if environ.get(ENV_WORKERS_HELD):
         yield {}
         return
@@ -86,7 +86,7 @@ def held(environ: Mapping[str, str], host: Host | None = None, wanted: int | Non
         yield mark
         return
     host = host or Host()
-    asked = jobs_default(environ, host.cpus) if wanted is None else wanted
+    asked = max(1, min(jobs_default(environ, host.cpus), host.cpus if wanted is None else wanted))
     try:
         fds = _take(host, asked, worker_mb)
     except OSError as e:  # no usable pool folder: the run goes on without the pool
@@ -95,7 +95,7 @@ def held(environ: Mapping[str, str], host: Host | None = None, wanted: int | Non
         return
     try:
         count = max(1, len(fds))
-        yield {**mark, **(dict.fromkeys(TEST_WORKER_ENV_NAMES, str(count)) if count < asked else {})}
+        yield {**mark, **(dict.fromkeys(TEST_WORKER_ENV_NAMES, str(count)) if count < host.cpus else {})}
     finally:
         _close(fds)
 

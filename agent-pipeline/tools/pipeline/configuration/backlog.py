@@ -128,6 +128,10 @@ QUEUE_CODE_WRITE = (
 BACKLOG_SCRIPT = "cs_backlog.py"  # the tool file of cs-backlog
 BACKLOG_LOOP_SCRIPT = "cs_backlog_loop.py"  # the tool file of the unattended backlog.md loop
 BACKLOG_LOOP_FORWARDER = "backlog_loop.py"  # the old name of the loop tool file: it only forwards, for a timer unit installed before the rename
+BACKLOG_OLD_SCRIPT = "backlog.py"  # the name of the cs-backlog tool file in a checkout from before the rename
+BACKLOG_TOOL_NEIGHBOUR = (
+    "pipeline/backlog_wake.py"  # lies beside our queue tools in every checkout, old or new: a file with an old name and without it is another project's
+)
 BACKLOG_WRAPPER = next((n for n in cs_names() if n.endswith("backlog")), "cs-backlog")  # the wrapper name of cs_backlog.py, resolved like SERVE_WRAPPER
 BACKLOG_LOOP_WRAPPER = next(
     (n for n in cs_names() if n.endswith("backlog-loop")), "cs-backlog-loop"

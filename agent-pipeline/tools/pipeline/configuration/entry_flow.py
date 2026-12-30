@@ -16,6 +16,7 @@ FIX_CLASS_KEY = "fix_class_check"  # a fix plan names the fault class and its ot
 # models and limits
 EXAMINER_MODEL_KEY = "examiner_model"  # model of the examiner sessions
 UNCHECKED_BLOCKS_KEY = "examiner_unchecked_blocks"  # true: an entry with a scenario nobody could run asks the lead instead of only being shown
+UNEXAMINED_STAYS_KEY = "examiner_unexamined_stays"  # an entry no scenario of which could run stays in the backlog, blocked, when the loop lands it
 PROBE_MODEL_KEY = "probe_model"  # model of the probe sessions
 AUDITOR_BUDGET_KEY = "auditor_max_budget_usd"  # cost budget of an auditor or examiner session
 AUDITOR_ESCALATE_BUDGET_KEY = "auditor_escalate_max_budget_usd"  # cost budget of the Opus rerun after an auditor ESCALATE
@@ -51,11 +52,16 @@ CARD_MAX_CHARS = 9000  # most card characters one brief carries; the brief names
 
 # examiner steps and their findings
 EXAMINER_STEP_PREFIX = "audit-exam-"  # step id prefix of the examiner of one entry (`audit-exam-L12`): an audit step by its prefix
+EXAM_AGAIN_SUFFIX = "-2"  # step id suffix of the second look, after the fix round
 PAIRS_STEP = "audit-exam-pairs"  # step id of the examiner of the entry pairs
 EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET = "met", "partly met", "not met"  # the status words of an examination
 EXAM_NOT_CHECKED = "not checked"  # the status when no scenario could be run
 EXAM_STATUSES = (EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET, EXAM_NOT_CHECKED)
 UNCHECKED_KEY = "unchecked"  # key of an examination, and of its report event: the scenarios that could not be run, each with the command and its error
+UNCHECKED_RAN_KEY = "unchecked_ran"  # key of a second examination: the unchecked scenarios of the first one that ran this time, copied word for word
+UNEXAMINED_KEY = "unexamined"  # key of an examiner's report event: true when it could run no scenario of the entry
+UNEXAMINED_REASON = "landed, but nothing of it could be checked here: {text}"  # why such an entry stays in the backlog, blocked
+READ_ONLY_FAULT = "read, not run: {text}"  # how a high or medium fault of the entry that was only read is listed under UNCHECKED_KEY
 UNCHECKED_LINE = "NOT CHECKED: {entry}: {text}"  # how the PR body and the end message show one of them
 EXAM_BLOCKING_SEVERITIES = ("high", "medium")  # a finding of these severities blocks the entry when it was reproduced
 EXAM_SEVERITIES = (*EXAM_BLOCKING_SEVERITIES, "low")
@@ -97,6 +103,7 @@ __project_defaults__: dict = {
     OFF_ENTRY_SECURITY_KEY: True,
     FIX_CLASS_KEY: True,
     UNCHECKED_BLOCKS_KEY: False,
+    UNEXAMINED_STAYS_KEY: True,
     EXAMINER_MODEL_KEY: MODEL_SONNET,
     PROBE_MODEL_KEY: MODEL_SONNET,
     AUDITOR_BUDGET_KEY: AUDITOR_MAX_BUDGET_USD,

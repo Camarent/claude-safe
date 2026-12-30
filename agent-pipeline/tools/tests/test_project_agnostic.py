@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_format, entry_probe, examiner, plan_entries, pr_body, webskip
+from pipeline import audit_format, audit_intake, entry_probe, examiner, plan_entries, pr_body, webskip
 from pipeline.backlog_file import parse_line
 from pipeline.configuration import AGENTS_DIR, BLOCKED, CLEAN, FIXES, project
 from pipeline.configuration.flags import session_allow
@@ -71,6 +71,10 @@ class BriefTest(EntryStage, unittest.TestCase):
         self.assertTrue(os.path.isabs(scratch[1]))
         self.assertIn("never a file in the repo folder", self.briefs()[0])
 
+    def test_the_brief_says_how_to_reach_code_only_its_own_package_may_use(self):
+        for brief in self.briefs():
+            self.assertIn("give that project a name below the repo's own package name", brief)
+
     def test_every_command_a_brief_names_is_allowed_in_the_form_it_gives(self):
         for language in SAMPLES:
             cfg = settings(language)
@@ -96,24 +100,56 @@ class NotCheckedTest(EntryStage, unittest.TestCase):
         return examiner.judge("audit-exam-L7", body, word, "report line")
 
     def test_a_scenario_that_could_not_run_is_never_clean_and_never_a_block(self):
-        for status, word in (("met", CLEAN), ("not checked", CLEAN), ("not checked", BLOCKED)):
-            with self.subTest(status=status, word=word):
-                found = self.judged(report(status, unchecked=[CANNOT_RUN], word=word), word)
+        for status in ("met", "not checked"):
+            with self.subTest(status):
+                found = self.judged(report(status, unchecked=[CANNOT_RUN]))
                 self.assertEqual((found.verdict, found.unchecked), (NOT_CHECKED, (CANNOT_RUN,)))
                 self.assertIn(CANNOT_RUN, found.reason)
+
+    def test_an_examiner_that_says_blocked_stays_blocked(self):
+        for status in ("met", "not checked"):
+            with self.subTest(status):
+                found = self.judged(report(status, unchecked=["all: the repo is at master"], word=BLOCKED), BLOCKED)
+                self.assertEqual((found.verdict, found.reason), (BLOCKED, "report line"))
+
+    def test_a_report_without_the_unchecked_key_is_no_verdict(self):
+        body = report("met").replace(', "unchecked": []', "")
+        self.assertEqual((self.judged(body).verdict, self.judged(body).reason), (BLOCKED, EXAM_UNPROVEN_REASON))
+
+    def test_a_high_fault_that_was_only_read_is_shown_as_not_checked(self):
+        for extra in ({}, {"unchecked": [CANNOT_RUN]}):
+            with self.subTest(extra):
+                found = self.judged(report("met", {**FAULT, "how": "read"}, **extra))
+                self.assertEqual((found.verdict, found.unchecked[-1]), (NOT_CHECKED, f"read, not run: {FAULT['text']}"))
+
+    def test_a_pairs_report_that_names_no_pair_does_not_pass_as_not_checked(self):
+        def judged(**extra):
+            return examiner.judge("audit-exam-pairs", report("not checked", unchecked=[CANNOT_RUN], **extra), CLEAN, "").verdict
+
+        self.assertEqual((judged(), judged(pairs=["L7+L8: not checked"])), (BLOCKED, NOT_CHECKED))
+
+    def test_the_second_look_keeps_what_the_first_could_not_check_until_it_ran(self):
+        for extra, verdict, left in (
+            ({}, NOT_CHECKED, (CANNOT_RUN,)),
+            ({"unchecked_ran": [CANNOT_RUN]}, CLEAN, ()),
+            ({"unchecked_ran": "all"}, NOT_CHECKED, (CANNOT_RUN,)),
+        ):
+            with self.subTest(extra):
+                found = examiner.judge("audit-exam-L7-2", report("met", **extra), CLEAN, "", [CANNOT_RUN])
+                self.assertEqual((found.verdict, found.unchecked), (verdict, left))
 
     def test_a_reproduced_fault_wins_over_a_scenario_that_could_not_run(self):
         self.assertEqual(self.judged(report("partly met", FAULT, unchecked=[CANNOT_RUN], word=FIXES), FIXES).verdict, FIXES)
 
     def test_not_checked_without_a_named_scenario_is_no_verdict(self):
-        extras: tuple[dict, ...] = ({}, {"unchecked": []}, {"unchecked": [" "]}, {"unchecked": "all"}, {"unchecked": None})
+        extras: tuple[dict, ...] = ({"unchecked": []}, {"unchecked": [" "]}, {"unchecked": "all"}, {"unchecked": None})
         for extra in extras:
             with self.subTest(extra):
                 found = self.judged(report("not checked", **extra))
                 self.assertEqual((found.verdict, found.reason), (BLOCKED, EXAM_UNPROVEN_REASON))
 
     def test_a_stage_whose_code_cannot_run_goes_on_and_shows_it(self):
-        got = self.finish_audits(self.to_audits(), report("not checked", unchecked=[CANNOT_RUN], word=BLOCKED))
+        got = self.finish_audits(self.to_audits(), report("not checked", unchecked=[CANNOT_RUN]))
         self.assertEqual(got["verdict"], NOT_CHECKED)
         self.assertNotIn("retry", got)
         r = self.go("next")
@@ -131,6 +167,18 @@ class NotCheckedTest(EntryStage, unittest.TestCase):
         r = self.go("next")
         self.assertEqual(r["action"], "ask_main", r)
         self.assertIn(CANNOT_RUN, r["message"])
+
+    def test_a_clean_second_look_does_not_hide_what_the_first_could_not_check(self):
+        steps = self.to_audits()
+        self.finish_audits(steps, report("partly met", FAULT, unchecked=[CANNOT_RUN], word=FIXES))
+        self.assertIn(CANNOT_RUN, examiner.exam_prompt(argparse.Namespace(dir=self.d, stage="s", feature="s"), project(self.d), "audit-exam-L7", "-2"))
+        evs = [json.loads(line) for line in Path(self.d, ".work/s/orch.jsonl").read_text(encoding="utf-8").splitlines()]
+        found = audit_intake.intake_report(self.d, "s", f"{self.d}/.work/s", {"task": "audit-exam-L7-2", "role": "examiner"}, report("met"), CLEAN, "", evs)
+        self.assertEqual((found[0], found[2]), (NOT_CHECKED, {"unchecked": [CANNOT_RUN]}))
+
+    def test_an_entry_nobody_could_examine_is_told_apart(self):
+        self.finish_audits(self.to_audits(), report("not checked", unchecked=[CANNOT_RUN]))
+        self.assertEqual(webskip.unexamined(f"{self.d}/.work/s"), {"L7": f"landed, but nothing of it could be checked here: {CANNOT_RUN}"})
 
     def test_the_newest_report_of_an_entry_counts(self):
         rows = [("audit-exam-L7", [CANNOT_RUN]), ("audit-exam-L8", ["b"]), ("audit-exam-L7-2", [])]

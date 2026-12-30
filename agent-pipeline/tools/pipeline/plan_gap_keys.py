@@ -12,6 +12,7 @@ from .configuration import (
     GAP_CLASS_OTHER,
     GAP_CLASS_RULES,
     GAP_HISTORY_FILE,
+    GAP_HISTORY_FIX_FIELD,
     GAP_HISTORY_GAPS_FIELD,
     GAP_HISTORY_KEYS_FIELD,
 )
@@ -53,6 +54,18 @@ def record_gaps(d: str | Path, gaps: list[str]) -> None:
         fh.write(json.dumps(entry) + "\n")
 
 
+def record_fix(d: str | Path) -> None:
+    """Append the line that says a fix step for the gaps of the last review starts: until the next review their repeat is not reported, since only that
+    review can clear it (`plan.py check` runs inside the step)."""
+    with (Path(d) / GAP_HISTORY_FILE).open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({GAP_HISTORY_FIX_FIELD: True}) + "\n")
+
+
+def _reviews(entries: list[dict]) -> list[dict]:
+    """-> the history lines ENTRIES without the fix lines."""
+    return [e for e in entries if not e.get(GAP_HISTORY_FIX_FIELD)]
+
+
 def clear_history(d: str | Path) -> None:
     """Drop the history of the plan folder `d`: a new plan run is a new review cycle, so no repeat carries over from an earlier run."""
     (Path(d) / GAP_HISTORY_FILE).unlink(missing_ok=True)
@@ -63,20 +76,23 @@ def _shared(entry: dict, keys: list[str]) -> list[str]:
     return sorted(set(keys) & set(entry.get(GAP_HISTORY_KEYS_FIELD, [])))
 
 
-REPEAT_WINDOW = 2  # a repeat needs the last two history lines
+REPEAT_WINDOW = 2  # a repeat needs the last two reviews
 
 
 def consecutive_repeats(d: str | Path) -> list[str]:
-    """-> the sorted class keys that the last two history lines both hold; [] with fewer than two lines."""
+    """-> the sorted class keys that the last two reviews both hold; [] with fewer than two reviews, and while a fix step for the last one runs."""
     entries = _entries(d)
+    if entries and entries[-1].get(GAP_HISTORY_FIX_FIELD):
+        return []
+    entries = _reviews(entries)
     if len(entries) < REPEAT_WINDOW:
         return []
     return _shared(entries[-2], entries[-1].get(GAP_HISTORY_KEYS_FIELD, []))
 
 
 def gap_checklist(d: str | Path) -> str:
-    """-> the head line and the GAP lines of the last history line, for the next planner run; '' when there are none."""
-    entries = _entries(d)
+    """-> the head line and the GAP lines of the last review, for the next planner run; '' when there are none."""
+    entries = _reviews(_entries(d))
     gaps = entries[-1].get(GAP_HISTORY_GAPS_FIELD, []) if entries else []
     if not gaps:
         return ""

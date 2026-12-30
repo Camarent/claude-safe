@@ -89,6 +89,15 @@ class PickConflictTest(unittest.TestCase):
             _git(self.repo, "reset", "-q", "--hard", "HEAD~1")  # without the conflict the first repo is rebased
             self.assertEqual(worktree_refresh.refresh(self.d, "s", "t")["rebased"], ["first"])
 
+    def test_a_file_the_conflicting_repo_set_aside_is_back_in_its_place(self):
+        self._job_commit("a.txt", "1\nJOB\n3\n4\n5\n6\n7\n8\n9\n")
+        self._stage_commit("a.txt", "1\nSTAGE\n3\n4\n5\n6\n7\n8\n9\n")
+        self._stage_commit("new.txt", "STAGE\n")
+        _write(self.wt, "new.txt", "JOB\n")
+        with self.assertRaises(worktree_refresh.RefreshConflictError):
+            worktree_refresh.refresh(self.d, "s", "t", discard=True)
+        self.assertEqual(gitx.out(self.wt, "status", "--porcelain").strip(), "?? new.txt")
+
     def test_a_file_set_aside_for_an_undone_rebase_is_back_in_its_place(self):
         old = gitx.out(self.wt, "rev-parse", "HEAD").strip()
         self._stage_commit("new.txt", "STAGE\n")

@@ -37,7 +37,9 @@ class SessionCommands(unittest.TestCase):
         self.assertIn("sudo rm -rf x", probs[0])
 
     def test_go_commands_pass_in_a_go_repo_only(self):
-        self.assertEqual(len(self.task("Test: go vet ./...")), 1)
+        denied = self.task("Test: go vet ./...")
+        self.assertEqual(len(denied), 1)
+        self.assertIn("only in a repo with go.mod or go.work in its root", denied[0])
         with open(os.path.join(self.ws, "go.mod"), "w", encoding="utf-8") as f:
             f.write("module example.com/x\n")
         for cmd in ("go vet ./...", "gofmt -l .", "golangci-lint run", f"{QRUN} -- go test ./..."):

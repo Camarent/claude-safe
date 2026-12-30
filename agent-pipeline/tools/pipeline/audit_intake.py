@@ -22,7 +22,7 @@ from .configuration import (
     WORK_DIR,
     project,
 )
-from .configuration.entry_flow import OFF_ENTRY_SECURITY_FIELD, UNCHECKED_BLOCKS_KEY, UNCHECKED_KEY
+from .configuration.entry_flow import EXAM_AGAIN_SUFFIX, OFF_ENTRY_SECURITY_FIELD, UNCHECKED_BLOCKS_KEY, UNCHECKED_KEY, UNEXAMINED_KEY
 from .configuration.event_causes import FIRST_FIX_PLAN
 from .configuration.status_marks import (
     ANSWER_DROP,
@@ -331,7 +331,7 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
     if d["role"] == EXAMINER:
-        return _examined(root, stage, d["task"], body, verdict, reason)
+        return _examined(root, stage, d["task"], body, verdict, reason, evs)
     if verdict == FIXES and nits_only(d["role"], body):
         verdict, reason = CLEAN, NITS_ONLY_REASON
     verdict, reason, fields = intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
@@ -341,16 +341,18 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     return FIXES, reason if verdict == FIXES else f"security finding outside the entries: {blocking[0]}", {**fields, OFF_ENTRY_SECURITY_FIELD: blocking}
 
 
-def _examined(root: str, stage: str, step: str, body: str, verdict: str, reason: str) -> tuple[str, str, dict]:
+def _examined(root: str, stage: str, step: str, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
     """-> (verdict, reason, report event fields) of an examiner report. What it proved wrong in the spec goes to the
-    card of its entry, so the fix plan replans it."""
-    found = judge(step, body, verdict, reason)
+    card of its entry, so the fix plan replans it. A second look starts from what the first one (in EVS) could not check."""
+    first = [e for e in evs if e["ev"] == EV_REPORT and e.get("task") == step.removesuffix(EXAM_AGAIN_SUFFIX)] if step.endswith(EXAM_AGAIN_SUFFIX) else []
+    found = judge(step, body, verdict, reason, first[-1].get(UNCHECKED_KEY, []) if first else ())
     entry = entry_of_step(step)
     if entry and found.spec:
         add_spec_findings(feature_folder(root, stage), entry, found.spec)
     lists = {LEFTOVERS_KEY: list(found.leftover), UNCHECKED_KEY: list(found.unchecked)}
     asks = found.verdict == NOT_CHECKED and project(root).get(UNCHECKED_BLOCKS_KEY)
-    return BLOCKED if asks else found.verdict, found.reason, {key: texts for key, texts in lists.items() if texts}
+    fields = {**{key: texts for key, texts in lists.items() if texts}, **({UNEXAMINED_KEY: True} if found.unexamined else {})}
+    return BLOCKED if asks else found.verdict, found.reason, fields
 
 
 def leftovers_of(stage_dir: str, d: dict, body: str, fields: dict) -> list[str]:

@@ -173,7 +173,7 @@ class SpecFindingTest(PlanEntriesTest):
         self.task(1, "L7: keep the rows")
         self.task(2, "L8: count")
         finding = {"severity": "high", "how": "ran", "scope": "entry", "new": True, "kind": "spec", "text": "store.py: a cut in row 2 must drop row 2"}
-        block = json.dumps({"verdict": "FIXES", "examination": {"status": "partly met", "findings": [finding]}})
+        block = json.dumps({"verdict": "FIXES", "examination": {"status": "partly met", "findings": [finding], "unchecked": []}})
         body = f"VERDICT: FIXES\n```json status\n{block}\n```\n"
         events = []
         for entry, text in (("L7", body), ("L8", body.replace('"high"', '"low"').replace("partly met", "met").replace("FIXES", "CLEAN"))):
