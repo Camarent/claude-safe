@@ -20,6 +20,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .fix_round import held_tasks
 from .graph_batch import dispatch_batch, open_manual
 from .graph_batch import state as readiness_state
 from .graph_batch_merge import batch_action
@@ -434,8 +435,15 @@ def decide(a) -> dict:
     return while_running(a, _decide(a))
 
 
+def _without_held(evs, tasks) -> list:
+    """-> TASKS without those of a fix plan the start checks sent back: it is written again before they start."""
+    held = held_tasks(evs, [t["id"] for t in tasks])
+    return [t for t in tasks if t["id"] not in held]
+
+
 def _decide(a) -> dict:
-    """Waves first (dev -> reviewer per task, parallel inside a wave, merger after each wave), then tests, docs, audits and the fix cycle."""
+    """Waves first (dev -> reviewer per task, parallel inside a wave, merger after each wave;
+    the tasks of a fix plan that failed its check wait), then tests, docs, audits and the fix cycle."""
     w, log = paths(a)
     tm = os.path.join(w, TASKS_FILE)
     tasks = read_tasks(tm)
@@ -444,6 +452,7 @@ def _decide(a) -> dict:
     problem = task_list_problem(a, tm, tasks, evs)
     if problem:
         return problem
+    tasks = _without_held(evs, tasks)
     flags = parse_flags(tm)
     n = sum(1 for e in evs if e["ev"] == EV_DISPATCH)
     r = _sweep_phase(a, evs, n) or _landing_cut(a, evs, _run_waves(a, evs, tasks, flags, n))

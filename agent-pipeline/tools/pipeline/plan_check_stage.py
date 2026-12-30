@@ -82,6 +82,7 @@ from .plan_done_contract import done_contract_problems
 from .plan_done_exist import check as check_done_exist
 from .plan_done_generated import check as check_done_generated
 from .plan_e2e import check_e2e
+from .plan_entries import entry_problems
 from .plan_entry_paths import check_affected_entries, digest_pin_problems, ignored_path_problems, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
 from .plan_filing_paths import filing_path_problems
@@ -283,6 +284,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     for e in ents:
         probs += _task_file_problems(d, e, ents, repo, gates, git, produced, rows)
         probs += check_needs(d, e["id"], repo)
+    probs += entry_problems(d, ents)
     probs += publish_recipe_problems(d)
     probs += stress_problems(d, ents)
     probs += report_claim_problems(d, ents)

@@ -33,7 +33,8 @@ FINAL_DOCS = "final-docs"  # role of the final-docs docs-writer step (PROVIDER_R
 FIX_PLAN = "fix-plan"  # step id prefix of a fix-plan architect round, and the role its route row names
 UX_REVIEWER = "ux-reviewer"
 FRESHNESS_AUDITOR = "freshness-auditor"  # docs freshness audit: one Haiku pass per feature at its finish phase (no escalation)
-AUDITORS = ("sec-auditor", "arch-auditor", UX_REVIEWER, FRESHNESS_AUDITOR)
+EXAMINER = "examiner"  # proves one backlog entry by running code (examiner.py); the probe of an entry runs as this agent too (entry_probe.py)
+AUDITORS = ("sec-auditor", "arch-auditor", UX_REVIEWER, FRESHNESS_AUDITOR, EXAMINER)
 
 ROLES = {  # role -> (allowed verdicts, safe verdict when the report is unclear)
     DEV: ((DONE, ESCALATE, BLOCKED), BLOCKED),

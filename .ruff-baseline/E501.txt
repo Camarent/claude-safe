@@ -128,13 +128,12 @@ E501	agent-pipeline/tools/pipeline/audit_format.py	_reaudit_clause	2
 E501	agent-pipeline/tools/pipeline/audit_format.py	_squash_head	1
 E501	agent-pipeline/tools/pipeline/audit_format.py	_ux_clause	2
 E501	agent-pipeline/tools/pipeline/audit_format.py	audit_base	1
-E501	agent-pipeline/tools/pipeline/audit_format.py	audit_prompt	6
+E501	agent-pipeline/tools/pipeline/audit_format.py	audit_prompt	5
 E501	agent-pipeline/tools/pipeline/audit_format.py	checklist_clause	3
 E501	agent-pipeline/tools/pipeline/audit_format.py	fix_touched_files	1
 E501	agent-pipeline/tools/pipeline/audit_format.py	range_note	1
 E501	agent-pipeline/tools/pipeline/audit_format.py	stage_range	1
 E501	agent-pipeline/tools/pipeline/audit_intake.py	<module>	1
-E501	agent-pipeline/tools/pipeline/audit_intake.py	audit_report_name	1
 E501	agent-pipeline/tools/pipeline/audit_intake.py	intake_report	1
 E501	agent-pipeline/tools/pipeline/audit_intake.py	nits_clause	1
 E501	agent-pipeline/tools/pipeline/audit_intake.py	nits_rerun	1
@@ -931,7 +930,6 @@ E501	agent-pipeline/tools/pipeline/steps_dispatch.py	is_report	1
 E501	agent-pipeline/tools/pipeline/steps_dispatch.py	lead_retry_prefix	1
 E501	agent-pipeline/tools/pipeline/steps_env.py	<module>	1
 E501	agent-pipeline/tools/pipeline/steps_fields.py	fix_plan_known	1
-E501	agent-pipeline/tools/pipeline/steps_fields.py	fix_round_fields	1
 E501	agent-pipeline/tools/pipeline/steps_fields.py	mark_round_origin	1
 E501	agent-pipeline/tools/pipeline/steps_fields.py	step_kind	1
 E501	agent-pipeline/tools/pipeline/steps_finaltest.py	<module>	1

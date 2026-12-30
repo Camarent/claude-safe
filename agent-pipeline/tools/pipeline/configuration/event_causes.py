@@ -8,8 +8,11 @@ EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (on
 # step kind fields: a dispatch event carries `kind` (one of EVENT_KINDS); the kind of a step reads it first, the step id prefix is the fallback (steps_fields.step_kind)
 EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
 EVENT_KNOWN_KEY = "known"  # dispatch event field: the ids of the task files present when the fix-plan round started; task files outside it are the round's own (a list of task ids)
+EVENT_CLASS_ASKED_KEY = "class_asked"  # dispatch event field: true when the brief of the fix-plan round asked for the fault class headers
+PLAN_CHECK_RETRY = "plan_check"  # key of a retry event that carries the start-check problems of a fix plan
 EVENT_ANSWERS_KEY = "answers"  # dispatch event field: the report id this dispatch reacts to (a str; a late merge batch carries a list of ids); event_links.py reads it, the position reading is the fallback
 KIND_FIX_PLAN = "fix-plan"  # step kind: a fix-plan architect round
+FIRST_FIX_PLAN = f"{KIND_FIX_PLAN}-1"  # step id of the fix plan of the first audit pass: it answers the audits and the examiners and gets the nits to fix
 KIND_AUDIT = "audit"  # step kind: an audit step (AUDIT_STEP_PREFIX)
 KIND_MERGE = "merge"  # step kind: a wave merge step (MERGE_STEP_PREFIX)
 KIND_OTHER = "other"  # step kind: no kind word matched
@@ -55,12 +58,13 @@ EVENT_CAUSES = (
     CAUSE_RELATED_TESTS,
     CAUSE_OTHER,
 )
-CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER = (
+CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_UNPROVEN, CODE_KILLED, CODE_OTHER = (
     "no_verdict",
     "no_report",
     "stub",
     "check_error",
+    "unproven",
     "killed",
     "other",
 )  # reason codes of a report event: the unclear reasons of the auto retry, a killed run, and other
-EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER)
+EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_UNPROVEN, CODE_KILLED, CODE_OTHER)

@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import NamedTuple
 
 from . import gitx
+from .audit_limits import audit_budget_clause
 from .audit_web_phases import UI_SHOTS_FLAG, ui_shots_brief
 from .briefs import leads_for, read_head, tail
 from .briefs_text import NAV
@@ -33,10 +34,13 @@ from .configuration import (
     TASKS_FILE,
     WORK_DIR,
     allowed,
+    project,
     tool_cmd,
     work_branch,
 )
+from .configuration.entry_flow import OFF_ENTRY_HEADING, OFF_ENTRY_SECURITY_KEY
 from .configuration.project import all_gates_of
+from .entry_cards import briefs_on, entries_text, feature_folder, stage_entries
 from .remit_split import checklist_items, plan_rel, remit_items
 from .util import read_text, write_text
 
@@ -214,6 +218,8 @@ def diff_slice_names(a) -> list[str]:
 
 RUN_BOUNDARY = (
     " The check gate and the tests already ran on this head: run no test suite, no gate and no mutation copy, do not list folders; a missing test is a finding."
+    " To prove a finding you may run one test file at a time through the project's test command, or a short script on standard input (`python3 -I -`) that "
+    "imports the changed module and gives it the case. Mark a finding `ran` when you saw the wrong result, else `read`."
     " Turn budget: each message sends the whole context again. Read all the slice files in one message, as parallel Read calls, before any search; "
     "send independent searches together the same way. Search again only for what will be a finding: a search that shows the code is fine needs no second one."
 )
@@ -241,6 +247,29 @@ def _stage_run_clause(a, cfg, ag) -> str:
         else ""
     )
     return slices + RUN_BOUNDARY + _coverage_clause(cfg)
+
+
+_SECURITY_CLAUSE = (
+    f" The exception: this audit covers security, so a critical or high finding there, or one without a severity word, counts: it stays under that heading, "
+    f"the verdict is {FIXES}, and the fix plan takes it."
+)
+
+
+def _entries_clause(a, security: bool = False) -> str:
+    """SECURITY: this audit covers security.
+    -> the brief text with the backlog entries the stage's feature closes, and where a finding outside them goes; "" without entries."""
+    entries = stage_entries(a.dir, a.stage) if briefs_on(a.dir) else []
+    if not entries:
+        return ""
+    return (
+        " This feature closes the backlog entries below. A fault in what an entry asks for, or that the change brought, is in your remit whatever the "
+        f"checklist says. A finding about anything else goes under the heading `{OFF_ENTRY_HEADING}` at the end of the full "
+        "report, one `- <critical|high|medium|low> <file symbol>: <the case and "
+        "its wrong result>` line each: a script files it to the backlog, and it does not count for the verdict."
+        + (_SECURITY_CLAUSE if security and project(a.dir).get(OFF_ENTRY_SECURITY_KEY) else "")
+        + "\n"
+        f"{entries_text(feature_folder(a.dir, a.stage), entries)}\n"
+    )
 
 
 def _archive_note(ag):
@@ -273,7 +302,7 @@ def _ux_clause(a, cfg, ag, suffix, ui_info) -> str:
 @dataclass(frozen=True, slots=True)
 class PromptSpec:
     """The audit one prompt is for: its kind and suffix (the report it writes), its effort, and the optional inputs
-    (the Opus rerun flag, the stage range, the newest findings file)."""
+    (the Opus rerun flag, the stage range, the newest findings file, whether this audit covers security)."""
 
     k: str
     ag: str
@@ -282,12 +311,14 @@ class PromptSpec:
     esc: bool = False
     rng: StageRange | None = None
     findings: str = ""
+    security: bool = False
 
 
 def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
     k, ag, suffix, effort, esc = spec.k, spec.ag, spec.suffix, spec.effort, spec.esc
     rng = spec.rng if spec.rng is not None else StageRange("", "", [])
     stage = a.stage
+    escalates = ag in AUDITOR_ESCALATE and not suffix and not esc
     findings_ref = f"`{spec.findings}`" if spec.findings else AUDIT_RAW_FINDINGS_GLOB
     ui_info = flags.get(UI_SHOTS_FLAG)  # set when the stage has screenshots from ui_shots.py (see ui_shots_info)
     return (
@@ -322,12 +353,14 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
         + _arch_clause(a, flags, ag, suffix)
         + _reaudit_clause(a, cfg, k, suffix)
         + checklist_clause(a, cfg, ag)
+        + _entries_clause(a, spec.security)
         + " VERDICT: CLEAN = nothing to fix; FIXES = blocker or should-fix findings exist; BLOCKED = audit could not run (e.g. TOOL-REQUEST)."
         + (
-            " ESCALATE = the turn cap or your depth ran out with areas of the remit still UNKNOWN: name them; the driver reruns the audit once on a stronger model."
-            if ag in AUDITOR_ESCALATE and not suffix and not esc
+            " ESCALATE = your depth ran out with areas of the remit still UNKNOWN: name them; the driver reruns the audit once on a stronger model."
+            if escalates
             else ""
         )
+        + audit_budget_clause(cfg, escalates, esc)
         + (f" Effort is high because: {flags['why']}." if effort == "high" else "")
         + NAV
         + leads_for(a, k + suffix, ANGLE.get(ag, "") + " " + read_head(a, TASKS_FILE, 400))

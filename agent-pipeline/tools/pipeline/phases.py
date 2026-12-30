@@ -13,6 +13,7 @@ from .audit_phases import (
     audit_base,
     audit_dir_of,
     audit_rounds,
+    examiner_rounds,
     fix_step,
     last_report,
 )
@@ -349,5 +350,6 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
             )
         ]
     if not audits_follow:
+        yield from examiner_rounds(a, cfg, flags, tasks, evs)  # an entry is proved also when the stage has no audits
         return
     yield from audit_rounds(a, cfg, flags, tasks, evs, beside)

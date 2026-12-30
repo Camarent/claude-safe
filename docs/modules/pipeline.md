@@ -58,3 +58,17 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [vibe_log.py](../../agent-pipeline/tools/pipeline/vibe_log.py) - call and refused-call logs of a Mistral Vibe session.
 - [plan_report_claims.py](../../agent-pipeline/tools/pipeline/plan_report_claims.py) - report-prose and unverified-claim plan warnings.
 - [pipeline_moved.py](../../agent-pipeline/tools/pipeline/pipeline_moved.py) - check of a gate's pipeline scripts that are not on disk.
+- [entry_cards.py](../../agent-pipeline/tools/pipeline/entry_cards.py) - backlog entries of a feature, their cards and the brief text that carries both.
+- [entry_probe.py](../../agent-pipeline/tools/pipeline/entry_probe.py) - the probe session that writes an entry card before the plan.
+- [plan_entries.py](../../agent-pipeline/tools/pipeline/plan_entries.py) - plan checks and planner rules of a feature made from backlog entries.
+- [entry_session.py](../../agent-pipeline/tools/pipeline/entry_session.py) - a dev goes on in the finished session of the same entry.
+- [session_resume.py](../../agent-pipeline/tools/pipeline/session_resume.py) - a claude run that goes on in an earlier session.
+- [entry_leftovers.py](../../agent-pipeline/tools/pipeline/entry_leftovers.py) - audit findings outside the entries, filed to the backlog.
+- [examiner.py](../../agent-pipeline/tools/pipeline/examiner.py) - examiner steps, their brief and the verdict taken from the report.
+- [fix_class.py](../../agent-pipeline/tools/pipeline/fix_class.py) - fault class, other sites and entry scope of fix tasks.
+- [fix_round.py](../../agent-pipeline/tools/pipeline/fix_round.py) - the tasks a fix-plan round added, and the plans that are written again.
+- [entry_drops.py](../../agent-pipeline/tools/pipeline/entry_drops.py) - entries whose every task the owner skipped.
+- [examiner_checkout.py](../../agent-pipeline/tools/pipeline/examiner_checkout.py) - names what an examiner changed in the main checkout.
+- [audit_limits.py](../../agent-pipeline/tools/pipeline/audit_limits.py) - cost budget and turn cap of an auditor session.
+- [audit_scan_phases.py](../../agent-pipeline/tools/pipeline/audit_scan_phases.py) - scans and open PR alerts before the audits.
+- [caller_stream.py](../../agent-pipeline/tools/pipeline/caller_stream.py) - output capture of one thread.

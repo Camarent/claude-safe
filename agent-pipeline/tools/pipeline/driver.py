@@ -1,24 +1,25 @@
 """Wave execution: call orch.py, run each dispatch as a headless claude session, record metrics."""
 
 import contextlib
+import functools
 import io
 import json
 import os
 import re
 import subprocess as subprocess  # re-export: the script-step tests patch driver.subprocess
 import sys
-import threading
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, docs_commit, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
+from . import claude, claude_proc, docs_commit, entry_session, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
+from .audit_limits import auditor_limits, budget_report
 from .audit_phases import audit_dir_of, save_audit_reply
+from .caller_stream import CallerStream
 from .cli_orch_verdicts import wip_commit
 from .configuration import (
-    AUDIT_ESCALATE_SUFFIX,
     AUDITORS,
     BLOCKED,
     CLAUDE_RC_PREFIX,
@@ -49,6 +50,7 @@ from .configuration import (
     REVIEWER_ENV_GATE,
     SCRATCH_DIR,
     SCRATCH_ENV,
+    SESSION_END_BUDGET,
     SESSION_END_EXIT_CODE,
     SESSION_END_STOPPED,
     SESSION_END_STOPPED_BY,
@@ -85,26 +87,6 @@ def orch(cmd, stage, run_dir, *extra) -> dict:
         return {"action": "ask_main", "message": f"orch {cmd} gave no JSON: {lines[-1][:200]}"}
 
 
-class _CallerStream(io.TextIOBase):
-    """Stand-in for sys.stdout or sys.stderr during an in-process orch call. The calling thread's writes go to buf; every other
-    thread's writes (a step thread's progress or heartbeat line, a live-events line) go to real, so they reach the process stream."""
-
-    def __init__(self, real, buf):
-        super().__init__()
-        self.real = real
-        self.buf = buf
-        self.owner = threading.get_ident()
-
-    def _target(self):
-        return self.buf if threading.get_ident() == self.owner else self.real
-
-    def write(self, s) -> int:
-        return self._target().write(s)
-
-    def flush(self) -> None:
-        self._target().flush()
-
-
 def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
     """Same result as `orch`, in this process (no 100 ms interpreter start per call); `next` returns its decision as a value. Used by the dry run.
     The output of the call itself is captured; the lines other threads print meanwhile reach the real stdout / stderr."""
@@ -113,7 +95,7 @@ def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
     out, err = io.StringIO(), io.StringIO()
     real_out, real_err = sys.stdout, sys.stderr  # captured at call start, before the redirect
     code, value = 0, None
-    with contextlib.redirect_stdout(_CallerStream(real_out, out)), contextlib.redirect_stderr(_CallerStream(real_err, err)):
+    with contextlib.redirect_stdout(CallerStream(real_out, out)), contextlib.redirect_stderr(CallerStream(real_err, err)):
         try:
             value = cli_orch.main([cmd, "--stage", stage, "--dir", run_dir, *extra])
         except SystemExit as e:
@@ -134,12 +116,6 @@ def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
 def dispatch_task(c, d) -> str | None:
     """-> the task id of dispatch D: `orch next` strips it from the dispatch, the dispatch event in the log keeps it."""
     return d.get("task") or next((e.get("task") for e in read_jsonl(c.log) if e["ev"] == EV_DISPATCH and e["id"] == d["id"]), None)
-
-
-def _auditor_turns(c, d):
-    """-> the `--max-turns` of an auditor session: the larger escalation cap for the Opus rerun (step id ends with the escalate suffix), else the normal cap."""
-    cfg = project(c.dir)
-    return cfg.get("auditor_escalate_max_turns" if (dispatch_task(c, d) or "").endswith(AUDIT_ESCALATE_SUFFIX) else "auditor_max_turns")
 
 
 def scratch_env(c) -> dict[str, str]:
@@ -237,12 +213,15 @@ def _driver_stopped(u) -> bool:
 
 
 def session_end_reason(u) -> str:
-    """-> why a dispatch's session ended with no report, from its usage U: driver stop, wall cap, turn cap or claude exit code, else its result's first line."""
+    """-> why a dispatch's session ended with no report, from its usage U: driver stop, wall cap, cost budget, turn cap or claude exit code, else the
+    first line of its result."""
     if _driver_stopped(u):
         return SESSION_END_STOPPED_BY.format(claude_proc.STOP_SIGNAL) if claude_proc.STOP_SIGNAL else SESSION_END_STOPPED
     result = u.get("result") or ""
     if result == SESSION_TIMEOUT_RESULT:
         return SESSION_END_WALL_CAP
+    if u.get("budget_hit"):
+        return SESSION_END_BUDGET.format(u.get("budget", 0))
     if u.get("cap_hit"):
         return SESSION_END_TURN_CAP.format(u.get("turn_cap", 0))
     rc = re.match(re.escape(CLAUDE_RC_PREFIX) + r"(-?\d+)", result)
@@ -288,9 +267,9 @@ def _dev_session(c, d, f, args, workers: dict[str, str] | None = None) -> dict:
     """One dev session in its job worktree, with the write guard env; the route of its dispatch
     (route_of) picks the provider. `workers` is the test worker cap of its step."""
     role, tier = route_of(d)
-    u = session_mod.session_of(c)(
-        args,
-        session_cwd(c, d),
+    start = functools.partial(
+        session_mod.session_of(c),
+        cwd=session_cwd(c, d),
         done_file=f,
         env_extra={
             **scratch_env(c),
@@ -304,6 +283,7 @@ def _dev_session(c, d, f, args, workers: dict[str, str] | None = None) -> dict:
         role=role,
         tier=tier,
     )
+    u = entry_session.run_dev(c, d, dispatch_task, args, start)
     _count_fallback(c, d, role, u)
     return u
 
@@ -358,6 +338,20 @@ def _script_step(c, d, workers) -> dict:
     return u
 
 
+def _fill_report(c, d, u, f, reset_failed) -> None:
+    """Write the report file F of dispatch D from its usage U where the session left none, or where the reset before a review failed (RESET_FAILED)."""
+    if u.get("budget_hit") and d["agent"] in AUDITORS and not read_text(f).strip():  # no second run with the same budget
+        _session_end(c, d, u)
+        write_text(f, budget_report(dispatch_task(c, d) or "", d["agent"], u.get("budget", 0)))
+    elif not read_text(f).strip():  # the session ended with no report: its work in progress goes to the job branch before the next try
+        wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})
+        if u.get("error"):  # a failed session that wrote no report: log why it ended
+            _session_end(c, d, u)
+        write_text(f, u["result"])
+    elif reset_failed:  # the reviewer already wrote a report: the failed reset still decides the verdict, its text stays below
+        write_text(f, u["result"] + "\n\n" + read_text(f))
+
+
 def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, dict]:
     """Run dispatch D to its report. `workers` is the test worker cap of the step (run_slots gives each start its share of the host CPUs); None means no cap."""
     workers = workers or {}
@@ -366,15 +360,16 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
     if d["agent"] == "script":
         u = _script_step(c, d, workers)
     else:
-        turns = _auditor_turns(c, d) if d["agent"] in AUDITORS else None
+        turns, budget = auditor_limits(project(c.dir), dispatch_task(c, d)) if d["agent"] in AUDITORS else (0, 0)
         dev_dirs = (
             (os.path.join(c.dir, WORK_DIR),) if d["agent"] in WORKTREE_CWD_AGENTS else ()
         )  # dev reads the stage reports and scratch under the project .work
         args = claude.claude_args(
             d["agent"], d["model"], d.get("effort"), d["prompt"], run_dir=c.dir, max_turns=turns, scratch=scratch_env(c)[ENV_SCRATCH_DIR], add_dirs=dev_dirs
         )
+        args = claude.with_budget(args, budget)
         if d["agent"] != REVIEWER:  # dev runs in its job worktree with the write guard env; the read-only roles keep the project dir
-            with docs_commit.no_edits_left(c, d):
+            with docs_commit.no_edits_left(c, d), examiner_checkout.edits_named(c, d):
                 u = _dev_session(c, d, f, args, workers)
         else:
             u, reset_failed = _review_session(c, d, f, args, workers)
@@ -382,14 +377,8 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
         _session_end(c, d, u)
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})  # a cut keeps the worktree's work: WIP commit on the job branch
         return d, u, {}
-    if not read_text(f).strip():  # the session ended with no report: its work in progress goes to the job branch before the next try
-        wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})
-        if u.get("error"):  # a failed session that wrote no report: log why it ended
-            _session_end(c, d, u)
-        write_text(f, u["result"])
-    elif reset_failed:  # the reviewer already wrote a report: the failed reset still decides the verdict, its text stays below
-        write_text(f, u["result"] + "\n\n" + read_text(f))
-    if d["agent"] in AUDITORS:
+    _fill_report(c, d, u, f, reset_failed)
+    if d["agent"] in AUDITORS and not u.get("budget_hit"):
         save_audit_reply(c.w, dispatch_task(c, d), u["result"])
     rep = orch("report", c.stage, c.dir, "--id", d["id"])
     if d["agent"] in AUDITORS:  # the driver archives a stage sec or arch report (audit_archive); the auditor never writes history

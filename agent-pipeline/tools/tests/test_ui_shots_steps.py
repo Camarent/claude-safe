@@ -40,8 +40,8 @@ class UiShotsStepsTest(unittest.TestCase):
             mock.patch.object(audit_phases, "audit_dir_of", return_value=self.d),
             mock.patch.object(audit_phases, "stage_changed_names", return_value=changed),
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
-            mock.patch.object(audit_phases, "_scans_phase", return_value=iter(())),
-            mock.patch.object(audit_phases, "_pr_alerts_phase", return_value=iter(())),
+            mock.patch.object(audit_phases, "scans_phase", return_value=iter(())),
+            mock.patch.object(audit_phases, "pr_alerts_phase", return_value=iter(())),
             mock.patch.object(audit_phases, "_audit_passes", return_value=iter([[{"id": PASSES}]])) as passes,
         ):
             batches = list(audit_phases.audit_rounds(self.a, cfg, flags, [], []))

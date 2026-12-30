@@ -21,6 +21,8 @@ from .configuration import (
     KIND_AUDIT,
     WORK_DIR,
 )
+from .configuration.entry_flow import OFF_ENTRY_SECURITY_FIELD
+from .configuration.event_causes import FIRST_FIX_PLAN
 from .configuration.status_marks import (
     ANSWER_DROP,
     ANSWER_FIX,
@@ -31,9 +33,12 @@ from .configuration.status_marks import (
     NITS_RETRY_KEY,
     SEVERITY_NIT,
 )
-from .configuration.verdicts import FIX_PLAN, UX_REVIEWER
+from .configuration.verdicts import EXAMINER, UX_REVIEWER
+from .entry_cards import add_spec_findings, entry_of_step, feature_folder
+from .entry_leftovers import audit_leftovers, security_findings
+from .examiner import judge
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
-from .steps_fields import kind_of_task
+from .steps_fields import MD_SUFFIX, audit_report_name, step_kind
 from .steps_history import history
 from .steps_phase import last_verdict
 from .util import append_event, read_text, work_path, write_text
@@ -51,18 +56,10 @@ KEY_REASON = "reason"  # key of the reason in a nits answer row
 KEY_AUDIT = "audit"  # key of the audit that gave the answer (its first-pass step name) in the answered record
 KEY_PLANNED = "planned"  # key of the stage whose fix plan takes a fix answer in the answered record; absent: no fix plan took it yet
 KEY_AREA = "area"  # key of the finding area in a nits item
-FIRST_FIX_PLAN = f"{FIX_PLAN}-1"  # the fix plan of the first audit pass: the only one whose prompt names the nits to fix (fix_nits_clause)
+LEFTOVERS_KEY = "leftovers"  # report event field: the proved findings of an examiner that block nothing; the backlog gets them
 ANSWERS = (ANSWER_FIX, ANSWER_DROP)
-MD_SUFFIX = ".md"
 NITS_ONLY_REASON = "nits only: no wrong or risky finding, the nits stay in the report"
 REAUDIT_STEP_RE = re.compile(r"-\d+$")  # `audit-arch-2`: the audit after a fix round
-
-
-def audit_report_name(task: str | None) -> str | None:
-    """-> the report file name of audit step TASK (`audit-sec-2`, `audit-arch-opus` -> audit-arch.md; the Opus rerun writes the first pass file), or None for a step that is no audit."""
-    if task is None or kind_of_task(task) != KIND_AUDIT:
-        return None
-    return task.removesuffix(AUDIT_ESCALATE_SUFFIX) + MD_SUFFIX
 
 
 def sec_runs(first: list[tuple[str, str]]) -> bool:
@@ -332,9 +329,37 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     report_name = audit_report_name(d["task"])
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
+    if d["role"] == EXAMINER:
+        return _examined(root, stage, d["task"], body, verdict, reason)
     if verdict == FIXES and nits_only(d["role"], body):
         verdict, reason = CLEAN, NITS_ONLY_REASON
-    return intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
+    verdict, reason, fields = intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
+    blocking = security_findings(root, stage_dir, d, body, evs) if verdict in (CLEAN, FIXES) else []
+    if not blocking:
+        return verdict, reason, fields
+    return FIXES, reason if verdict == FIXES else f"security finding outside the entries: {blocking[0]}", {**fields, OFF_ENTRY_SECURITY_FIELD: blocking}
+
+
+def _examined(root: str, stage: str, step: str, body: str, verdict: str, reason: str) -> tuple[str, str, dict]:
+    """-> (verdict, reason, report event fields) of an examiner report. What it proved wrong in the spec goes to the
+    card of its entry, so the fix plan replans it."""
+    found = judge(step, body, verdict, reason)
+    entry = entry_of_step(step)
+    if entry and found.spec:
+        add_spec_findings(feature_folder(root, stage), entry, found.spec)
+    return found.verdict, found.reason, {LEFTOVERS_KEY: list(found.leftover)} if found.leftover else {}
+
+
+def leftovers_of(stage_dir: str, d: dict, body: str, fields: dict) -> list[str]:
+    """-> the findings of the report of audit dispatch D that belong in the backlog: what an examiner proved and what does not block its entry, or an audit's
+    off-entry section without the security findings that block (the fix plan takes those)."""
+    name = audit_report_name(d["task"])
+    if d["role"] not in AUDITORS or name is None:
+        return []
+    if d["role"] == EXAMINER:
+        return fields.get(LEFTOVERS_KEY, [])
+    blocking = fields.get(OFF_ENTRY_SECURITY_FIELD, [])
+    return [item for item in audit_leftovers(stage_dir, name, body) if item not in blocking]
 
 
 def save_audit_reply(stage_dir, task, reply) -> str | None:
@@ -348,3 +373,13 @@ def save_audit_reply(stage_dir, task, reply) -> str | None:
         return None
     write_text(path, reply)
     return path
+
+
+def materialize_audit(w, d, v, body):
+    """Auditors have no Write tool: copy the report to audits/<step>.md when a FIXES/CLEAN audit left no such file. An existing file is
+    kept, except an examiner's: its reply is the report, so a second run replaces the first."""
+    if d["role"] not in AUDITORS or v not in (CLEAN, FIXES) or step_kind(d) != KIND_AUDIT:
+        return
+    dest = work_path(w, f"{d['task']}.md", create=True)
+    if d["role"] == EXAMINER or not os.path.exists(dest):
+        write_text(dest, body)

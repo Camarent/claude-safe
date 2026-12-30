@@ -12,6 +12,7 @@ WARN = "warn"  # a warning line: never fails a check
 KIND_LEVELS = {
     # warnings: the prefixes errors_of used to filter out
     "combine": WARN,
+    "entry-split": WARN,  # tasks of one entry that can run side by side while a dev may go on in the session of its entry (plan_entries)
     "required-checks": WARN,
     "size": WARN,
     "shared": WARN,

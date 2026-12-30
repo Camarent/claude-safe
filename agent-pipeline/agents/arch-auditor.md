@@ -37,7 +37,7 @@ Check (file:line or tool output for every finding)
 
 Shared pipeline change (agents, tools, practices): does this work for another project that uses the shared pipeline? Shared behaviour wired only from a repo-local script: a finding.
 
-Remit: your Check items and the brief's Acceptance items only. Raise nothing outside it.
+Remit: your Check items, the brief's Acceptance items and the backlog entries it lists (a fault in what an entry asks for, or that the change brought). Anything else goes in the section the brief names for it; without one, do not raise it.
 
 Output
 - A finding names the whole class: the fault as a rule, then every place and every form it applies to (search the tree), not one example.

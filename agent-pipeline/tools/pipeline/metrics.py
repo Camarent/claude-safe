@@ -28,6 +28,7 @@ from .configuration import (
     VIBE_ERROR_KEEP,
     VIBE_PROVIDER,
 )
+from .configuration.entry_flow import SESS_RESUMED
 from .util import append_jsonl, now, read_jsonl
 
 
@@ -92,6 +93,8 @@ def _add_session_fields(rec, u) -> None:
     """Add the session fields the wave wires in (cap hit, failed vibe cost, escalation reason, task type); each is absent when its source is empty."""
     if u.get("cap_hit"):
         rec[SESS_CAP_HIT] = True  # the run ended at its turn cap (claude result subtype error_max_turns); absent otherwise
+    if u.get("resumed"):
+        rec[SESS_RESUMED] = True  # the dev went on in an earlier session (entry_session): `sid` then holds the earlier runs too; absent otherwise
     if u.get("vibe_failed_cost") is not None:
         rec[SESS_FALLBACK_COST] = float(u["vibe_failed_cost"])  # cost of the failed vibe attempt, on the claude row that reran it
     _add_vibe_fields(rec, u)

@@ -1,6 +1,7 @@
 """--dry-run of the wave driver: walks a stage in a scratch copy, answering every dispatch with a stub verdict. Nothing real runs. cli_wave re-exports these names."""
 
 import contextlib
+import json
 import os
 import shutil
 import tempfile
@@ -9,11 +10,17 @@ from . import driver, entry, limits
 from .briefs import ENV_DRY_NO_CCN
 from .configuration import CLEAN, DONE, EV_DISPATCH, EXIT_LIMIT, PASS, TOOLS_DIR, WAVE_STEP_CAP, WAVE_UNLIMITED, WORK_DIR
 from .configuration import CLEANUP_STEP as CLEANUP_STEP
+from .configuration.entry_flow import EXAM_MET
+from .configuration.status_marks import MARK_EXAMINATION, MARK_VERDICT, STATUS_FENCE
+from .configuration.verdicts import EXAMINER
 from .ctx import Ctx
 from .run import Run
 from .util import read_jsonl, work_path, write_text
 
-STUB_VERDICT = {"reviewer": PASS, "tester": PASS, "web-tester": PASS, "sec-auditor": CLEAN, "arch-auditor": CLEAN, "ux-reviewer": CLEAN}
+STUB_VERDICT = {"reviewer": PASS, "tester": PASS, "web-tester": PASS, "sec-auditor": CLEAN, "arch-auditor": CLEAN, "ux-reviewer": CLEAN, EXAMINER: CLEAN}
+STUB_BODY = {  # what a stub report needs besides its verdict line: an examiner's verdict is read from its status block
+    EXAMINER: f"```{STATUS_FENCE}\n{json.dumps({MARK_VERDICT: CLEAN, MARK_EXAMINATION: {'status': EXAM_MET, 'findings': [], 'pairs': ['stub']}})}\n```\n"
+}
 
 
 def _dry_copy(a):
@@ -50,7 +57,7 @@ def _dry_answer(a, c, tmp, d, steps):
     forced = _stub_plan(a).get((task, d["agent"]))
     if forced:  # --stub: this task's role answers the listed verdicts in order, the last one repeats
         verdict = forced.pop(0) if len(forced) > 1 else forced[0]
-    write_text(work_path(c.w, f"report-{d['id']}.md", create=True), f"VERDICT: {verdict}\n")
+    write_text(work_path(c.w, f"report-{d['id']}.md", create=True), f"VERDICT: {verdict}\n{STUB_BODY.get(d['agent'], '')}")
     driver.orch_inproc("report", a.stage, tmp, "--id", d["id"])
 
 

@@ -5,9 +5,11 @@ import re
 
 from .configuration import (
     ARCHITECT,
+    AUDIT_ESCALATE_SUFFIX,
     AUDIT_STEP_PREFIX,
     EV_DISPATCH,
     EV_REPORT,
+    EVENT_CLASS_ASKED_KEY,
     EVENT_KIND_KEY,
     EVENT_KINDS,
     EVENT_KNOWN_KEY,
@@ -20,12 +22,14 @@ from .configuration import (
     MERGE_STEP_PREFIX,
     WORK_DIR,
 )
+from .configuration.entry_flow import FAULT_CLASS_HEADER
 from .plan_files import plan_digest, task_type
 from .task_text import mark_fix_origin, task_ids
 from .util import read_text, work_path
 
 ESCALATE_COLON_RE = re.compile(r"^\s*(?:VERDICT:\s*)?ESCALATE:[ \t]*(.*)$", re.MULTILINE)  # `ESCALATE: <reason>`, text after the colon
 ESCALATE_BARE_RE = re.compile(r"^\s*VERDICT:[ \t]*ESCALATE[ \t]*(.*)$", re.MULTILINE)  # the verdict line alone; its reason is on the next line
+MD_SUFFIX = ".md"
 TYPE_HEADER_RE = re.compile(r"(?im)^(?:Type|Kind):")  # the Type header a task file may carry (plan_files.task_type reads its value)
 
 
@@ -55,6 +59,14 @@ def kind_of_task(task_id) -> str:
     if tid.startswith((MERGE_STEP_PREFIX, MERGE_BATCH_STEP_PREFIX)):
         return KIND_MERGE
     return KIND_OTHER
+
+
+def audit_report_name(task: str | None) -> str | None:
+    """-> the report file name of audit step TASK (`audit-sec-2` -> audit-sec-2.md; the Opus rerun `audit-arch-opus` writes the first pass file audit-arch.md),
+    or None for a step that is no audit."""
+    if task is None or kind_of_task(task) != KIND_AUDIT:
+        return None
+    return task.removesuffix(AUDIT_ESCALATE_SUFFIX) + MD_SUFFIX
 
 
 def dispatch_kinds(evs) -> dict:
@@ -87,10 +99,12 @@ def step_kind(e, kinds=None) -> str:
 
 
 def fix_round_fields(w, evs, d) -> dict:
-    """-> the event fields of dispatch D of stage folder W: a fix-plan architect round carries its plan digest and its known task ids (EVENT_KNOWN_KEY); any other dispatch carries none."""
+    """-> the event fields of dispatch D of stage folder W: a fix-plan architect round carries its plan digest,
+    its known task ids (EVENT_KNOWN_KEY) and whether its brief asks for the fault class headers (EVENT_CLASS_ASKED_KEY); any other dispatch carries none."""
     if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN:
         return {}
-    return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w)}
+    asked = {EVENT_CLASS_ASKED_KEY: True} if FAULT_CLASS_HEADER in (d.get("prompt") or "") else {}
+    return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w), **asked}
 
 
 def mark_round_origin(w, d) -> None:

@@ -31,6 +31,7 @@ from .configuration import (
 from .configuration.status_marks import STATUS_BLOCK_ASK
 from .context_fallback import context_fallback
 from .ctx import Ctx
+from .entry_probe import card_rules, probe_entries
 from .phase_context import brief_digest
 from .plan_brief_rules import brief_rules
 from .plan_check import errors_of
@@ -72,6 +73,7 @@ BRIEF_CHECKLIST = (
 
 
 def build_prompt(a, model, goal, extra="") -> str:
+    extra = card_rules(a.dir, feature_dir(a)) + extra  # every architect round of a feature with entry cards plans from them
     feature = a.feature
     usage = f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{a.usage}"  # a.usage: set by cli_plan.cmd_run
     small = (
@@ -417,6 +419,9 @@ def run(a) -> int:
     step(c, "startup", "start")
     extra = code_context(a, goal)
     step(c, "startup", "done")
+    step(c, "probe", "start")
+    probe_entries(a, c)
+    step(c, "probe", "done")
     model, v = _architect_session(a, c, model, goal, extra)
     if v == "BLOCKED":
         print(blocked_report(a))

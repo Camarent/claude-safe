@@ -6,6 +6,8 @@ import json
 import os
 import sys
 import unittest
+from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import acceptance_step
@@ -13,6 +15,7 @@ from pipeline import acceptance
 from pipeline.configuration import ACCEPTANCE_CMD_TIMEOUT_S, ACCEPTANCE_FILE, BLOCKED, FAIL, SLOW_SUITE_FILE
 from pipeline.slow_suite import REASON, is_timeout, record
 from tests.support.acceptance import make_repo, worktrees
+from tests.support.entry_stage import L7
 from tests.support.tmpdirs import tracked_mkdtemp
 
 PLAN_SLOW = "# Plan: f\n\n## Acceptance checklist\n- cmd: `slow`\n- cmd: `true`\n\n## Phases\n"
@@ -131,3 +134,12 @@ class StepTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(lines[0], f"VERDICT: {BLOCKED}")
         self.assertTrue(lines[1].startswith(REASON), lines[1])
+
+    def test_a_feature_with_entries_still_has_its_manual_items_reviewed(self):
+        d = make_repo(PLAN_SLOW)
+        entries = Path(d, ".work", "f", "feedback", "entries.md")
+        entries.parent.mkdir(parents=True)
+        entries.write_text(f"{L7}\n", encoding="utf-8")
+        with mock.patch.object(acceptance_step, "run", return_value=("DONE", "")) as run, contextlib.redirect_stdout(io.StringIO()):
+            acceptance_step.main(["--dir", d, "--stage", "f", "--name", "f"], runner=runner_for({}, []))
+        self.assertIsNotNone(run.call_args.kwargs["reviewer"])

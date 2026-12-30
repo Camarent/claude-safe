@@ -164,7 +164,8 @@
    "sec-auditor",
    "arch-auditor",
    "ux-reviewer",
-   "freshness-auditor"
+   "freshness-auditor",
+   "examiner"
   ],
   "facade.AUDITOR_DIFF_MAX_CHARS": 150000,
   "facade.AUDITOR_DIFF_MAX_KEY": "auditor_diff_max_chars",
@@ -174,10 +175,10 @@
    "sec-auditor",
    "arch-auditor"
   ],
-  "facade.AUDITOR_ESCALATE_MAX_TURNS": 80,
+  "facade.AUDITOR_ESCALATE_MAX_TURNS": 0,
   "facade.AUDITOR_ESCALATE_MODEL": "opus",
   "facade.AUDITOR_MAX_LIST_FILES": 60,
-  "facade.AUDITOR_MAX_TURNS": 40,
+  "facade.AUDITOR_MAX_TURNS": 0,
   "facade.AUDITOR_REMIT": {
    "arch-auditor": [
     "architect",
@@ -214,9 +215,9 @@
   "facade.AUDIT_PROJECT_DEFAULTS": {
    "auditor_diff_max_chars": 150000,
    "auditor_diff_part_chars": 24000,
-   "auditor_escalate_max_turns": 80,
+   "auditor_escalate_max_turns": 0,
    "auditor_max_list_files": 60,
-   "auditor_max_turns": 40,
+   "auditor_max_turns": 0,
    "auditor_remit": {
     "arch-auditor": [
      "architect",
@@ -1199,6 +1200,7 @@
    "no_report",
    "stub",
    "check_error",
+   "unproven",
    "killed",
    "other"
   ],
@@ -2242,6 +2244,9 @@
    "exact_fix": {
     "class": "bool"
    },
+   "examination": {
+    "class": "dict"
+   },
    "findings_error": {
     "class": "str"
    },
@@ -2785,9 +2790,9 @@
    "audit_file": "AUDIT.md",
    "auditor_diff_max_chars": 150000,
    "auditor_diff_part_chars": 24000,
-   "auditor_escalate_max_turns": 80,
+   "auditor_escalate_max_turns": 0,
    "auditor_max_list_files": 60,
-   "auditor_max_turns": 40,
+   "auditor_max_turns": 0,
    "auditor_remit": {
     "arch-auditor": [
      "architect",
@@ -3415,6 +3420,14 @@
     ],
     "BLOCKED"
    ],
+   "examiner": [
+    [
+     "CLEAN",
+     "FIXES",
+     "BLOCKED"
+    ],
+    "BLOCKED"
+   ],
    "freshness-auditor": [
     [
      "CLEAN",
@@ -3871,7 +3884,9 @@
    "skip"
   ],
   "facade.START_BLOCKING_KINDS": [
-   "e2e"
+   "e2e",
+   "fix-class",
+   "fix-scope"
   ],
   "facade.START_DONE_WORDING": {
    "e2e": "Done: an end-to-end flow runs in a browser against the running server and passes"
@@ -3884,7 +3899,7 @@
    "_LOCK"
   ],
   "facade.STATUS_BLOCK_ASK": "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict (the same word as the VERDICT line) and the keys of the marks you found, then a line ```; the VERDICT line stays the first line. Mark keys and shapes: counts {\"wrong\": int, \"risky\": int, \"nit\": int}; plan_error str; spec_conflict str; plan_gap {\"cause\": str, \"text\": str}; no_fix str; exact_fix bool; need str; check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {\"kind\": str, \"why\": str}; local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; findings [{\"severity\": \"wrong\" | \"risky\" | \"inherited\" | \"nit\", \"file\": str, \"line\": int, \"text\": str}], one object per finding, with \"area\": \"security\" added when it is a security class; the counts then come from this list (inherited counts in none). Leave out a mark you did not find.",
-  "facade.STATUS_FEATURE_COST_FORMAT": " · feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
+  "facade.STATUS_FEATURE_COST_FORMAT": " \u00b7 feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
   "facade.STATUS_FENCE": "json status",
   "facade.STATUS_LINE_DONE": "{task} done",
   "facade.STATUS_LINE_FORMAT": "{task} {step} {verdict} {round_word} {round}, {next}",
@@ -4076,7 +4091,8 @@
    "no clear verdict",
    "no report file written",
    "reviewer FAIL without findings",
-   "reviewer FAIL with only a CHECK-ERROR: the harness check did not run"
+   "reviewer FAIL with only a CHECK-ERROR: the harness check did not run",
+   "examination missing, malformed or without proof"
   ],
   "facade.UNITTEST_PATH_PREFIX": "unittest-path:",
   "facade.UNITTEST_PATH_RE": "\\bunittest\\s+(?:-\\S+\\s+)*(\\S+\\.py)(?=\\s|$)",

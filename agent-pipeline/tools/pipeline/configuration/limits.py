@@ -436,12 +436,14 @@ EV_GATE_CMD = "gate_cmd"  # metrics.jsonl: one record per gate command run by th
 EV_RETRY_REFRESH = "retry_refresh"  # orch.jsonl: `retry` rebased the job branch (or dropped leftovers); no verdict, so history() must not end on it
 EV_PROVIDER_FALLBACK = "provider_fallback"  # orch.jsonl: a session of a non-claude provider failed cleanly and reran on claude (provider, role, dispatch); the
 # retro counts them per provider
+EV_CHECKOUT_DIRTY = "checkout_dirty"  # orch.jsonl: paths of the main checkout that became dirty while an examiner ran (id, files)
 EV_SESSION_END = "session_end"  # orch.jsonl: a dispatch's session ended with no report (id, reason: the stop, the wall or turn cap, the claude exit code)
 SESSION_TIMEOUT_RESULT = "wave: session timeout"  # result of a claude run killed at its wall cap; session_end reason maps it
 CLAUDE_RC_PREFIX = "wave: claude rc="  # result of a claude run that exited non-zero; the exit code follows the prefix
 SESSION_END_STOPPED = "driver stopped"  # session_end reason: the driver stopped while the session ran
 SESSION_END_STOPPED_BY = "driver stopped by {}"  # the same reason once the stop signal is known (its name and number fill the braces)
 SESSION_END_WALL_CAP = "wall cap"  # session_end reason: the session hit its wall-clock cap
+SESSION_END_BUDGET = "cost budget {} USD"  # session_end reason: the session reached its cost budget (the budget fills the braces)
 SESSION_END_TURN_CAP = "turn cap {}"  # session_end reason: the session hit its turn cap (the cap value fills the braces)
 SESSION_END_UNKNOWN = "unknown"  # session_end reason as cmd_next names it when the stage log has no session_end event for the dispatch
 SESSION_END_EXIT_CODE = "exit code {}"  # session_end reason: claude exited non-zero (the exit code fills the braces)
