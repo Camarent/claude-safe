@@ -1,5 +1,7 @@
 """The turn caps of auditors, reviewers and examiners: they grow with the changed lines, no money cap is left, and a hook warns the session before the cut."""
 
+import contextlib
+import io
 import json
 import subprocess
 import sys
@@ -11,8 +13,10 @@ from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from pipeline import claude, driver, turn_caps
+from pipeline import claude, driver, review_size, turn_caps, vibe_prompt
 from pipeline.configuration import AUDITORS, DEV, REVIEWER, project
+from pipeline.configuration.errors import ConfigError
+from pipeline.configuration.turn_limits import TURN_KEYS
 from pipeline.configuration.verdicts import EXAMINER
 from pipeline.ctx import Ctx
 from pipeline.run import Run
@@ -85,9 +89,71 @@ class SizeTest(ProjectCase):
     def test_a_project_sets_each_number(self):
         self.change(2000)
         self.setting(auditor_max_turns=10, turn_cap_lines=500, turn_cap_step=3, turn_cap_max=20)
-        self.assertEqual(self.turns("sec-auditor", "audit-sec"), 20)
+        self.assertEqual(self.turns("ux-reviewer", "audit-ux"), 20)
         self.setting(auditor_max_turns=10, turn_cap_lines=500, turn_cap_step=2)
         self.assertEqual(self.turns("sec-auditor", "audit-sec"), 18)
+
+    def test_a_maximum_of_zero_is_no_maximum(self):
+        cfg = {**project(self.root), "turn_cap_max": 0}
+        self.assertEqual(turn_caps.grown(cfg, 40, 900000), 4540)
+
+    def test_a_setting_that_is_no_count_is_refused_by_name(self):
+        for key in TURN_KEYS:
+            for value in (-1, 2.5, True, "many", None):
+                with self.subTest(key=key, value=value):
+                    self.setting(**{key: value})
+                    with self.assertRaisesRegex(ConfigError, f"`{key}`"):
+                        project(self.root)
+
+    def test_the_rerun_stays_above_the_first_pass(self):
+        self.change(3000)
+        for values in ({}, {"turn_cap_max": 60}, {"turn_cap_max": 30}, {"auditor_max_turns": 90}, {"auditor_escalate_max_turns": 20}, {"turn_cap_max": 0}):
+            with self.subTest(values):
+                self.setting(**values)
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertGreater(self.turns("sec-auditor", "audit-sec-opus"), self.turns("sec-auditor", "audit-sec"))
+
+    def test_a_cap_cut_by_the_maximum_is_named_in_the_output(self):
+        for value, said in ((30, "`reviewer_max_turns` 40 is cut to 30 turns by `turn_cap_max` 30"), (40, ""), (0, "")):
+            with self.subTest(value):
+                self.setting(turn_cap_max=value)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.turns(REVIEWER, "task-1")
+                self.assertIn(said, err.getvalue())
+                self.assertEqual(bool(said), bool(err.getvalue()))
+
+
+class GeneratedTest(ProjectCase):
+    def lines(self, files, **setting):
+        """-> the size of a change that adds FILES (path -> text) to a project with SETTING."""
+        self.setting(**setting)
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "base")
+        for name, text in files.items():
+            path = Path(self.root, name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        git(self.root, "add", *files)
+        git(self.root, "commit", "-q", "-m", "work")
+        return review_size.changed_lines(self.root, self.root, "main~1...main")
+
+    def test_a_file_that_git_marks_does_not_count(self):
+        marks = "a.lock -diff\nb.lock linguist-generated\nc.lock linguist-generated=true\nd.any linguist-generated=false\n"
+        files = dict.fromkeys(("a.lock", "b.lock", "c.lock", "d.any"), "x\n" * 100)
+        self.assertEqual(self.lines({".gitattributes": marks, **files}), 104)
+
+    def test_a_file_that_the_project_marks_does_not_count(self):
+        files = {"made/a": "x\n" * 100, "made.any": "x\n" * 10, "head.any": "made by a tool\n" * 100}
+        rows = [{"cmd": "true", "paths": ["made"]}]
+        self.assertEqual(self.lines(files, regenerate_after_merge=rows, generated_marker="made by a tool"), 10)
+
+    def test_a_renamed_file_counts_its_changed_lines_only(self):
+        self.lines({"old.any": "".join(f"{i}\n" for i in range(100))})
+        git(self.root, "mv", "old.any", "new name.any")
+        Path(self.root, "new name.any").write_text("".join(f"{i}\n" for i in range(102)), encoding="utf-8")
+        git(self.root, "commit", "-qam", "move")
+        self.assertEqual(review_size.changed_lines(self.root, self.root, "main~1...main"), 2)
 
 
 class SessionTest(ProjectCase):
@@ -117,9 +183,9 @@ class SessionTest(ProjectCase):
                 args, turns = self.args_of(role, "audit-x"), 80 if role == EXAMINER else 40
                 self.assertEqual(claude.max_turns_of(args), turns)
                 self.assertNotIn("--max-budget-usd", args)
-                self.assertIn(f"cut after {turns} turns", args[-1])
+                self.assertIn(f"cut after {turns} turns", args[args.index("--append-system-prompt") + 1])
                 hooks = json.loads(args[args.index("--settings") + 1])["hooks"]
-                self.assertIn(f"turn_warning.py {turns * 3 // 4} {turns} ", hooks["PostToolUse"][0]["hooks"][0]["command"])
+                self.assertIn(f"turn_warning.py {turns * 3 // 4} {turns} ", hooks["PostToolBatch"][0]["hooks"][0]["command"])
 
     def test_a_dev_and_a_role_without_a_cap_get_neither_text_nor_hook(self):
         self.setting(auditor_max_turns=0)
@@ -128,6 +194,7 @@ class SessionTest(ProjectCase):
                 args = self.args_of(role, "x")
                 self.assertEqual(args[-1], "BRIEF")
                 self.assertNotIn("--settings", args)
+                self.assertNotIn("--append-system-prompt", args)
                 self.assertNotIn("--max-turns", args)
 
     def test_what_is_left_is_never_a_pass(self):
@@ -135,35 +202,49 @@ class SessionTest(ProjectCase):
             ("sec-auditor", "audit-sec", "answer ESCALATE"),
             ("sec-auditor", "audit-sec-opus", "answer BLOCKED"),
             ("arch-auditor", "audit-arch-2", "answer BLOCKED"),
-            (REVIEWER, "task-1", "ESCALATE: not checked:"),
+            (REVIEWER, "task-1", "`NOT CHECKED: <what>`"),
             (EXAMINER, "audit-exam-L7", 'under "unchecked"'),
         ):
             with self.subTest(step=step, role=role):
-                brief = self.args_of(role, step)[-1]
-                self.assertIn(words, brief)
-                self.assertIn("never as passed", brief)
+                args = self.args_of(role, step)
+                text = args[args.index("--append-system-prompt") + 1]
+                self.assertIn(words, text)
+                self.assertIn("never as passed", text)
+
+    def test_a_vibe_run_is_promised_neither_a_cap_nor_a_warning(self):
+        args = self.args_of(REVIEWER, "task-1")
+        self.assertIn("Turn cap:", " ".join(args))
+        prompt = vibe_prompt.session_inputs(args, self.root)[0]
+        self.assertIn("BRIEF", prompt)
+        for words in ("Turn cap:", "is cut after", "warns you at turn"):
+            self.assertNotIn(words, prompt)
 
 
 class WarningTest(ProjectCase):
-    def message(self, answers, event="PostToolUse"):
-        """-> what the hook that the driver passes prints in a session with ANSWERS model answers, each written as two transcript lines."""
+    def message(self, answers, calls):
+        """-> what the hook that the driver passes prints after the tool CALLS of a session whose transcript holds ANSWERS answers, each written as two lines."""
         path = Path(self.root, "t.jsonl")
-        rows: list[dict] = [{"type": "assistant", "message": {"id": f"m{i // 2}"}} for i in range(answers * 2)]
+        rows: list[dict] = [
+            {"type": "assistant", "message": {"id": f"m{i // 2}", "content": [{"type": "tool_use", "id": f"call{i // 2}"}]}} for i in range(answers * 2)
+        ]
         rows += [{"type": "assistant", "isSidechain": True, "message": {"id": f"sub{i}"}} for i in range(50)] + [{"type": "user", "message": {}}]
         path.write_text("".join(json.dumps(r) + "\n" for r in rows) + "cut li", encoding="utf-8")
         args = turn_caps.TurnCap(40, "List what's left.").args(["-p", "--", "x"])
-        command = json.loads(args[2])["hooks"][event][0]["hooks"][0]["command"]
-        stdin = json.dumps({"transcript_path": str(path), "hook_event_name": event})
-        return subprocess.run(["sh", "-c", command], input=stdin, capture_output=True, text=True, check=True).stdout
+        hooks = json.loads(args[args.index("--settings") + 1])["hooks"]
+        ((event, rules),) = hooks.items()
+        stdin = json.dumps({"transcript_path": str(path), "hook_event_name": event, "tool_calls": [{"tool_use_id": c} for c in calls]})
+        return subprocess.run(["sh", "-c", rules[0]["hooks"][0]["command"]], input=stdin, capture_output=True, text=True, check=True).stdout
 
     def test_the_session_is_warned_from_three_quarters_of_its_cap(self):
-        self.assertEqual(self.message(29), "")
-        for event in ("PostToolUse", "PostToolUseFailure"):
-            with self.subTest(event):
-                got = json.loads(self.message(30, event))["hookSpecificOutput"]
-                self.assertEqual(got["hookEventName"], event)
-                self.assertIn("Turn 30 of 40", got["additionalContext"])
-                self.assertIn("write your report now. List what's left.", got["additionalContext"])
+        self.assertEqual(self.message(29, ["call28"]), "")
+        got = json.loads(self.message(30, ["call29"]))["hookSpecificOutput"]
+        self.assertEqual(got["hookEventName"], "PostToolBatch")  # the event that also fires when each call of the turn was refused
+        self.assertIn("Turn 30 of 40", got["additionalContext"])
+        self.assertIn("write your report now. List what's left.", got["additionalContext"])
+
+    def test_an_answer_that_the_transcript_does_not_hold_yet_counts(self):
+        self.assertIn("Turn 30 of 40", self.message(29, ["call29", "call29b"]))
+        self.assertEqual(self.message(28, ["call28"]), "")
 
     def test_a_broken_input_never_disturbs_the_session(self):
         for text in ("", "[]", "{}", json.dumps({"transcript_path": "/no/such", "hook_event_name": "PostToolUse"})):

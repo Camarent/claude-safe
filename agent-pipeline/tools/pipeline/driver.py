@@ -70,6 +70,7 @@ from .plan_files import task_outputs, task_type
 from .providers import route_of
 from .steps_fields import escalate_reason, task_type_field
 from .turn_caps import cap_of
+from .unfinished import cut_report
 from .util import read_jsonl, read_text, run_py, work_path, write_text
 from .worktrees import job_info, review_begin, review_reset, review_root
 
@@ -341,7 +342,7 @@ def _fill_report(c, d, u, f, reset_failed) -> None:
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})
         if u.get("error"):  # a failed session that wrote no report: log why it ended
             _session_end(c, d, u)
-        write_text(f, u["result"])
+        write_text(f, cut_report(d["agent"], dispatch_task(c, d) or "", u))
     elif reset_failed:  # the reviewer already wrote a report: the failed reset still decides the verdict, its text stays below
         write_text(f, u["result"] + "\n\n" + read_text(f))
 
@@ -362,7 +363,7 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
             d["agent"],
             d["model"],
             d.get("effort"),
-            cap.prompt(d["prompt"]),
+            d["prompt"],
             run_dir=c.dir,
             max_turns=cap.turns,
             scratch=scratch_env(c)[ENV_SCRATCH_DIR],

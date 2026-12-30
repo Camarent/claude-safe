@@ -16,7 +16,7 @@ from pipeline.configuration import ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATC
 from tests.support.tmpdirs import tracked_mkdtemp
 
 KEY = "sk-test-FAKEKEY-123"
-ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "max_price": 0.5, "time_limit": 900}
+ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "time_limit": 900}
 AGENT_TOOLS = ("Read", "Edit", "Bash", "Task")
 FAKE_REPLIES = {"stub": "REPORT a182", "noverdict": "done, nothing to report", "report": "REPORT a133", "notes": "REPORT a133", "noreport": "REPORT a133"}
 # the report file each mode writes at the report env path; `noreport` writes none
@@ -261,7 +261,7 @@ class VibeTests(unittest.TestCase):
 
         self.assertEqual(val("--model"), MISTRAL_LARGE)
         self.assertEqual(val("--max-turns"), "40")
-        self.assertEqual(val("--max-price"), "0.5")
+        self.assertNotIn("--max-price", argv)  # turns and time bound a run, never money
         self.assertEqual(val("--time-limit"), "900")
         self.assertEqual(val("--workdir"), self.cwd)
         self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--enabled-tools"], vibe_guard.enabled_tools(AGENT_TOOLS))
@@ -457,7 +457,7 @@ class FailureKindTests(unittest.TestCase):
     def test_default_cap_is_above_every_route_time_limit(self):
         from pipeline.configuration import PROVIDER_ROUTES
 
-        self.assertGreater(tool_setting("VIBE_TIME_CAP_S"), max(r[7] for r in PROVIDER_ROUTES))
+        self.assertGreater(tool_setting("VIBE_TIME_CAP_S"), max(r[-1] for r in PROVIDER_ROUTES))
 
 
 class RemoveHomeTests(unittest.TestCase):

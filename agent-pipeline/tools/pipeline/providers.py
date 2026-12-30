@@ -10,7 +10,7 @@ from .configuration.models import MODEL_SONNET
 from .configuration.verdicts import ARCHITECT, DEV, DOCS_WRITER, FINAL_DOCS, FIX_PLAN, PLAN_REVIEWER
 from .steps_fields import step_kind
 
-ROUTE_FIELDS = ("role", "tier", "provider", "model", "reasoning", "max_turns", "max_price", "time_limit")
+ROUTE_FIELDS = ("role", "tier", "provider", "model", "reasoning", "max_turns", "time_limit")
 
 
 class ProviderConfigError(ValueError):
@@ -19,7 +19,7 @@ class ProviderConfigError(ValueError):
 
 def claude_row(role, tier):
     """-> the route row of a role that runs on the claude provider: no model, no limits."""
-    return dict(zip(ROUTE_FIELDS, (role, tier, CLAUDE_PROVIDER, "", "", None, None, None), strict=True))
+    return dict(zip(ROUTE_FIELDS, (role, tier, CLAUDE_PROVIDER, "", "", None, None), strict=True))
 
 
 def _config():

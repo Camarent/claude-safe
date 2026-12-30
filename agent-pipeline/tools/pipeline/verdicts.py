@@ -51,6 +51,7 @@ from .configuration.step_texts import (
     UNCLEAR_REASONS,
     UNPROVEN_NOTE,
 )
+from .configuration.turn_limits import LEFT_LINE_MARK
 from .configuration.verdicts import PLAN_ERROR, SCRIPT, SPEC_CONFLICT, SUCCESS_VERDICTS, VERDICT_STRICTNESS
 from .event_cause import code_of_reason
 from .findings import findings_counts, findings_error, has_blocking
@@ -193,9 +194,21 @@ def _done_zero_counts(role, m, text) -> bool:
     return not (ESCALATE_LINE_RE.search(text) or CHECK_ERROR_RE.search(text) or PLAN_OR_SPEC_RE.search(text))
 
 
+# `NOT CHECKED: none` names nothing, nor does an empty line before the verdict
+_LEFT_RE = re.compile(rf"^[\s>*_-]*{LEFT_LINE_MARK}\W*?:[\s*_`-]*+(?!(?:none|nothing|n/a|verdict)\b)([^\n]+)", re.M | re.I)
+
+
+def names_left(text: str) -> str:
+    """-> what the first `NOT CHECKED:` line of the report TEXT names, "" when there is none."""
+    found = _LEFT_RE.search(text)
+    return found.group(1).strip() if found else ""
+
+
 def _reviewer_undefined_escalate(role, m, text):
-    """True for a reviewer ESCALATE with no `ESCALATE:` security line and no defect named as file:line: nothing for the dev to act on, so the reviewer runs once more."""
-    return bool(m) and m.group(1) == ESCALATE and role == "reviewer" and not ESCALATE_LINE_RE.search(text) and not ESCALATE_DEFECT_RE.search(text)
+    """True for a reviewer ESCALATE with no `ESCALATE:` security line, no defect named as file:line and no `NOT CHECKED:` line: nothing for the dev to act on, so the reviewer runs once more."""
+    if not m or m.group(1) != ESCALATE or role != "reviewer":
+        return False
+    return not (ESCALATE_LINE_RE.search(text) or ESCALATE_DEFECT_RE.search(text) or names_left(text))
 
 
 def finding_lines(text):

@@ -1,27 +1,30 @@
-"""The turn cap of a session that checks work (auditor, reviewer, examiner, probe): its size, the brief text that names it, and the warning before it ends.
+"""The turn cap of a session that checks work (auditor, reviewer, examiner, probe): its size, the text that names it, and the warning before it ends.
 A cap counts turns, never money: the same sum buys different work on each model. It grows with the changed lines the session has to read."""
 
 import json
-import re
 import shlex
+import sys
 from typing import NamedTuple
 
-from . import gitx, worktree_base, worktree_marks
+from . import worktree_base, worktree_marks
 from .audit_format import stage_range, stage_work_branch
 from .audit_phases import audit_dir_of
-from .configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE, AUDITORS, BLOCKED, ESCALATE, REVIEWER, project, tool_cmd
+from .configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE, AUDITORS, REVIEWER, project, tool_cmd
 from .configuration.entry_flow import CARD_NOT_CHECKED, EXAMINER_TURNS_KEY, PROBE_TURNS_KEY, UNCHECKED_KEY
 from .configuration.turn_limits import (
+    AUDITOR_RERUN_TURNS_KEY,
+    AUDITOR_TURNS_KEY,
+    LEFT_LINE_MARK,
     REVIEWER_TURNS_KEY,
     TURN_CAP_LINES_KEY,
     TURN_CAP_MAX_KEY,
     TURN_CAP_STEP_KEY,
-    TURN_WARN_EVENTS,
+    TURN_WARN_EVENT,
     TURN_WARN_SHARE,
 )
 from .configuration.verdicts import EXAMINER
-
-_LATER_PASS_RE = re.compile(rf"(?:-\d+|{re.escape(AUDIT_ESCALATE_SUFFIX)})$")  # a re-audit or the Opus rerun: neither may escalate
+from .review_size import changed_lines
+from .unfinished import left_verdict
 
 
 class TurnCap(NamedTuple):
@@ -30,55 +33,60 @@ class TurnCap(NamedTuple):
     turns: int
     left: str
 
-    def prompt(self, text: str) -> str:
-        """-> the brief TEXT with the cap named at its end; TEXT unchanged without a cap."""
-        if not self.turns:
-            return text
-        return (
-            f"{text}\nTurn cap: your session is cut after {self.turns} turns, and a cut session may leave no report. Do the most important check first. "
-            f"A message warns you at turn {_warn_at(self.turns)}: then write the report. {self.left}"
-        )
-
     def args(self, args: list[str]) -> list[str]:
-        """-> claude ARGS with the hook that warns the session at TURN_WARN_SHARE of its cap; ARGS unchanged without a cap."""
+        """-> claude ARGS with the text that names the cap and the hook that warns at TURN_WARN_SHARE of it; ARGS unchanged without a cap. Both are claude
+        options and not a part of the prompt: another provider gets the prompt alone and has the limits of its own route."""
         if not self.turns:
             return args
-        command = f"{tool_cmd('turn_warning.py')} {_warn_at(self.turns)} {self.turns} {shlex.quote(self.left)}"
-        hook = [{"hooks": [{"type": "command", "command": command}]}]
-        return [args[0], "--settings", json.dumps({"hooks": dict.fromkeys(TURN_WARN_EVENTS, hook)}), *args[1:]]
-
-
-def _warn_at(turns: int) -> int:
-    return max(1, int(turns * TURN_WARN_SHARE))
+        warn_at = max(1, int(self.turns * TURN_WARN_SHARE))
+        text = (
+            f"Turn cap: your session is cut after {self.turns} turns, and a cut session may leave no report. Do the most important check first. "
+            f"A message warns you at turn {warn_at}: then write the report. {self.left}"
+        )
+        command = f"{tool_cmd('turn_warning.py')} {warn_at} {self.turns} {shlex.quote(self.left)}"
+        hooks = {TURN_WARN_EVENT: [{"hooks": [{"type": "command", "command": command}]}]}
+        return [args[0], "--append-system-prompt", text, "--settings", json.dumps({"hooks": hooks}), *args[1:]]
 
 
 def _left_text(role: str, step: str) -> str:
     """-> what the report of ROLE in STEP does with what it did not check."""
-    if role == REVIEWER:
-        how = f"When a criterion is left, answer {ESCALATE} with a line `ESCALATE: not checked: <what>`."
-    elif role == EXAMINER:
-        how = f'Put each scenario that is left under "{UNCHECKED_KEY}".'
-    else:
-        word = ESCALATE if role in AUDITOR_ESCALATE and not _LATER_PASS_RE.search(step) else BLOCKED
-        how = f"When a part of your remit is left, mark it UNKNOWN and answer {word}."
-    return f"List what you did not check: it counts as not checked, never as passed. {how}"
-
-
-def _base_key(role: str, step: str) -> str:
-    """-> the setting with the cap of ROLE in STEP for a small change."""
-    if role == REVIEWER:
-        return REVIEWER_TURNS_KEY
     if role == EXAMINER:
-        return EXAMINER_TURNS_KEY
-    return "auditor_escalate_max_turns" if step.endswith(AUDIT_ESCALATE_SUFFIX) else "auditor_max_turns"
+        return f'What you did not check counts as not checked, never as passed: put each scenario that is left under "{UNCHECKED_KEY}".'
+    return (
+        f"What you did not check counts as not checked, never as passed: name each such part in a line `{LEFT_LINE_MARK}: <what>` of your report and your "
+        f"reply, and answer {left_verdict(role, step)}."
+    )
 
 
-def grown(cfg: dict, base: int, lines: int) -> int:
-    """-> the cap for LINES changed lines: BASE plus one step per full TURN_CAP_LINES_KEY lines, at most TURN_CAP_MAX_KEY; 0 (no cap) stays 0."""
+def _under(cfg: dict, turns: int, room: int = 0) -> int:
+    """-> TURNS, at most TURN_CAP_MAX_KEY less ROOM; a maximum of 0 is none."""
+    top = cfg[TURN_CAP_MAX_KEY]
+    return min(turns, max(1, top - room)) if top else turns
+
+
+def grown(cfg: dict, base: int, lines: int, room: int = 0) -> int:
+    """-> the cap for LINES changed lines: BASE plus one step per full TURN_CAP_LINES_KEY lines, at most the maximum less ROOM; 0 (no cap) stays 0."""
     if not base:
         return 0
     per = cfg[TURN_CAP_LINES_KEY]
-    return min(base + (lines // per * cfg[TURN_CAP_STEP_KEY] if per else 0), cfg[TURN_CAP_MAX_KEY])
+    return _under(cfg, base + (lines // per * cfg[TURN_CAP_STEP_KEY] if per else 0), room)
+
+
+def _audit_turns(cfg: dict, lines: int, rerun: bool) -> int:
+    """-> the cap of an audit that has an Opus RERUN: the first pass stays one step below the maximum, the rerun is at least one step above the first pass."""
+    step = max(1, cfg[TURN_CAP_STEP_KEY])
+    first = grown(cfg, cfg[AUDITOR_TURNS_KEY], lines, step)
+    if not rerun:
+        return first
+    turns = grown(cfg, cfg[AUDITOR_RERUN_TURNS_KEY], lines)
+    return _under(cfg, max(turns, first + step)) if turns and first else turns
+
+
+def _told(cfg: dict, key: str, turns: int) -> int:
+    """-> TURNS, the cap that came from the setting KEY; one stderr line when it is below what the setting asks for."""
+    if turns < cfg[key]:
+        print(f"wave: `{key}` {cfg[key]} is cut to {turns} turns by `{TURN_CAP_MAX_KEY}` {cfg[TURN_CAP_MAX_KEY]}", file=sys.stderr, flush=True)
+    return turns
 
 
 def _review_lines(a, task: str) -> int:
@@ -86,7 +94,7 @@ def _review_lines(a, task: str) -> int:
     try:
         cfg, branch, parts = worktree_marks.task_parts(a.dir, a.stage, task)
         want = stage_work_branch(a, cfg)
-        return sum(gitx.changed_lines(tree, f"{worktree_base.base_branch(repo, want)}...{branch}") for _rel, repo, tree in parts)
+        return sum(changed_lines(a.dir, tree, f"{worktree_base.base_branch(repo, want)}...{branch}") for _rel, repo, tree in parts)
     except (RuntimeError, OSError):
         return 0
 
@@ -95,7 +103,7 @@ def _audit_lines(a, cfg: dict) -> int:
     """-> the changed lines of the stage's range; 0 when git knows no range."""
     repo = audit_dir_of(a, cfg)
     rng = stage_range(a, cfg, repo)
-    return gitx.changed_lines(repo, f"{rng.base}...{rng.head}") if rng.base and rng.head else 0
+    return changed_lines(a.dir, repo, f"{rng.base}...{rng.head}") if rng.base and rng.head else 0
 
 
 def cap_of(c, role: str, step: str | None) -> TurnCap:
@@ -104,9 +112,13 @@ def cap_of(c, role: str, step: str | None) -> TurnCap:
         return TurnCap(0, "")
     cfg, step = project(c.dir), step or ""
     lines = _review_lines(c.a, step) if role == REVIEWER else _audit_lines(c.a, cfg)
-    return TurnCap(grown(cfg, cfg[_base_key(role, step)], lines), _left_text(role, step))
+    rerun = step.endswith(AUDIT_ESCALATE_SUFFIX)
+    key = {REVIEWER: REVIEWER_TURNS_KEY, EXAMINER: EXAMINER_TURNS_KEY}.get(role, AUDITOR_RERUN_TURNS_KEY if rerun else AUDITOR_TURNS_KEY)
+    turns = _audit_turns(cfg, lines, rerun) if role in AUDITOR_ESCALATE else grown(cfg, cfg[key], lines)
+    return TurnCap(_told(cfg, key, turns), _left_text(role, step))
 
 
 def probe_cap(cfg: dict) -> TurnCap:
     """-> the cap of a probe: it runs before there is a change, so nothing makes it grow."""
-    return TurnCap(grown(cfg, cfg[PROBE_TURNS_KEY], 0), f"Write the card with what you have, and end each line you did not run with {CARD_NOT_CHECKED}.")
+    turns = _told(cfg, PROBE_TURNS_KEY, grown(cfg, cfg[PROBE_TURNS_KEY], 0))
+    return TurnCap(turns, f"Write the card with what you have, and end each line you did not run with {CARD_NOT_CHECKED}.")

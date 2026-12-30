@@ -32,14 +32,15 @@ def provider_fallback(raw):
 
 
 def provider_routes(raw):
-    """-> the route rows as tuples (role, tier, provider, model, reasoning, max_turns, max_price, time_limit); ValueError unless a non-empty list of such rows."""
+    """-> the route rows as tuples (role, tier, provider, model, reasoning, max_turns, time_limit); ValueError unless a non-empty list of such rows.
+    A row of a project that still has the removed price cap before its time limit is read without it."""
     if not isinstance(raw, list) or not raw:
         raise ValueError(f"not a non-empty list of route rows: {raw!r}")
     rows = []
     for row in raw:
-        if not isinstance(row, list) or len(row) != ROUTE_ROW_FIELDS:
-            raise ValueError(f"not a route row [role, tier, provider, model, reasoning, max_turns, max_price, time_limit]: {row!r}")
-        role, tier, provider, model, reasoning, max_turns, max_price, time_limit = row
+        if not isinstance(row, list) or len(row) not in (ROUTE_ROW_FIELDS, ROUTE_ROW_FIELDS + 1):
+            raise ValueError(f"not a route row [role, tier, provider, model, reasoning, max_turns, time_limit]: {row!r}")
+        role, tier, provider, model, reasoning, max_turns = row[: ROUTE_ROW_FIELDS - 1]
         rows.append(
             (
                 text(role),
@@ -48,8 +49,7 @@ def provider_routes(raw):
                 text(model),
                 text(reasoning),
                 count_setting(max_turns, 1),
-                positive(max_price),
-                positive(time_limit),
+                positive(row[-1]),
             )
         )
     return tuple(rows)

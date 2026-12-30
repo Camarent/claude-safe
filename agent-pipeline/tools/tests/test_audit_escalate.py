@@ -80,8 +80,8 @@ class EscalateTest(unittest.TestCase):
         self.assertEqual(cap_of(a, "sec-auditor", "audit-sec-opus").turns, AUDITOR_ESCALATE_MAX_TURNS)
         self.assertEqual(cap_of(a, "sec-auditor", "audit-sec").turns, AUDITOR_MAX_TURNS)
         with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"auditor_escalate_max_turns": 7}, f)
-        self.assertEqual(cap_of(a, "sec-auditor", "audit-sec-opus").turns, 7)
+            json.dump({"auditor_escalate_max_turns": 70}, f)
+        self.assertEqual(cap_of(a, "sec-auditor", "audit-sec-opus").turns, 70)
 
 
 if __name__ == "__main__":

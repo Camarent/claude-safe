@@ -32,7 +32,11 @@ Names and defaults: `configuration/entry_flow.py`. Each switch set to false give
 
 A session that checks work ends at a turn cap, never at a sum of money, because the same sum buys different work on each model. Code: `turn_caps.py`.
 
-The cap is the base of the role plus `turn_cap_step` turns per full `turn_cap_lines` changed lines, at most `turn_cap_max`. Git counts the lines (added and deleted) of the stage range for an auditor or examiner, and of the job branch for a reviewer. Without a diff to measure (a probe) the base stays. The brief names the cap. From three quarters of it a hook (`turn_warning.py`, passed with `--settings`) tells the session after each tool call to write its report and to list what it did not check.
+The cap is the base of the role plus `turn_cap_step` turns per full `turn_cap_lines` changed lines, at most `turn_cap_max`. When the maximum cuts a base, the driver says so on stderr. The Opus rerun of a sec or arch audit always gets at least one step more than the first pass, so the first pass stays one step below the maximum. Git counts the lines (added and deleted) of the stage range for an auditor or examiner, and of the job branch for a reviewer. Generated files are left out ([review_size.py](../../agent-pipeline/tools/pipeline/review_size.py)): those that `.gitattributes` marks with `-diff` or `linguist-generated`, those whose header has the `generated_marker`, and those under a `regenerate_after_merge` path. A lock file that none of these marks still counts. Without a diff to measure (a probe) the base stays.
+
+The system prompt names the cap. From three quarters of it a hook (`turn_warning.py`, passed with `--settings`) tells the session after the tool calls of each turn, refused calls too, to write its report. Both are options of the claude command: a run on another provider gets neither, because the `max_turns` of its route bounds it.
+
+Work that is left never counts as passed ([unfinished.py](../../agent-pipeline/tools/pipeline/unfinished.py)). A report names it in a line `NOT CHECKED: <what>`, and a script then turns CLEAN or PASS into ESCALATE for a reviewer and for a first sec or arch pass, and into BLOCKED for each other audit. The examiner has its own `unchecked` list. A first sec or arch pass that is cut with no report goes to the Opus rerun. A reviewer that twice leaves no report goes to the lead, not to the dev.
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -40,7 +44,9 @@ The cap is the base of the role plus `turn_cap_step` turns per full `turn_cap_li
 | `reviewer_max_turns` | 40 | base of a reviewer session; 0 = no cap |
 | `examiner_max_turns`, `probe_max_turns` | 80, 80 | base of an examiner and a probe session; 0 = no cap |
 | `turn_cap_lines`, `turn_cap_step` | 1000, 5 | changed lines per step, 0 = the cap never grows; turns per step |
-| `turn_cap_max` | 100 | no cap is above this |
+| `turn_cap_max` | 100 | no cap is above this; 0 = no maximum |
+
+Each of these is a whole number of 0 or more; any other value stops the run with an error that names the setting.
 
 The defaults come from 2750 stored sessions, up to 2026-12-30. `claude --max-turns` counts the answers of the model, so these were counted in the transcripts; the `turns` field of `metrics.jsonl` also counts tool results and is two to four times larger. A first arch audit took at most 31 turns below 3000 changed lines, and at most 38 above; the median rose from about 13 to about 30. With 5 turns per 1000 lines the warning at 3000 lines comes at turn 41, after the longest of them. Reviews took 12 turns in the median, and 2 of 2362 took more than 40. The examiner and the probe have no stored session yet: they get the base of the auditors' rerun, because they run six or more scenarios and their reply is the only result.
 

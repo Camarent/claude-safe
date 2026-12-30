@@ -43,11 +43,17 @@ class ProviderSettingLoadTest(unittest.TestCase):
         self.assertEqual(self._load("PROVIDER_ROUTES"), literals.PROVIDER_ROUTES)
 
     def test_provider_routes_pipeline_json_read(self):
-        row = ["dev", None, "claude", "m", "low", 5, 0.5, 60]
+        row = ["dev", None, "claude", "m", "low", 5, 60]
         self.assertEqual(
             self._load("PROVIDER_ROUTES", tool_settings={"provider_routes": [row]}),
             provider_literals.provider_routes([row]),
         )
+
+    def test_a_route_row_that_still_has_a_price_cap_is_read_without_it(self):
+        for price in (0.5, 0, None):
+            with self.subTest(price):
+                old = [["dev", 2, "vibe", "m", "low", 5, price, 60]]
+                self.assertEqual(self._load("PROVIDER_ROUTES", tool_settings={"provider_routes": old}), (("dev", 2, "vibe", "m", "low", 5, 60.0),))
 
     def test_provider_routes_env_not_read(self):
         # PROVIDER_ROUTES has env_ok False in _SETTINGS: CS_PROVIDER_ROUTES is ignored, the default stays

@@ -101,7 +101,7 @@ class EntryProbeTest(unittest.TestCase):
         self.probe()
         args = self.seen[0][1]
         self.assertEqual((args[args.index("--model") + 1], claude.max_turns_of(args)), ("sonnet", 80))
-        self.assertIn("cut after 80 turns", args[-1])
+        self.assertIn("cut after 80 turns", args[args.index("--append-system-prompt") + 1])
         self.assertIn("turn_warning.py 60 80", args[args.index("--settings") + 1])
 
     def test_a_project_sets_the_cap_and_a_removed_budget_key_does_nothing(self):

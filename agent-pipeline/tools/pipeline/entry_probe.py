@@ -109,7 +109,7 @@ def _probe_one(a, cfg: dict, entry: Entry) -> dict:
     scratch = os.path.join(feature_dir(a), SCRATCH_DIR)
     os.makedirs(scratch, exist_ok=True)
     cap = probe_cap(cfg)
-    prompt = cap.prompt(probe_prompt(a, cfg, entry))
+    prompt = probe_prompt(a, cfg, entry)
     args = cap.args(claude.claude_args(EXAMINER, cfg.get(PROBE_MODEL_KEY), PROBE_EFFORT, prompt, a.dir, max_turns=cap.turns, scratch=scratch))
     return session_mod.session_of(a)(args, a.dir, env_extra={ENV_SCRATCH_DIR: scratch, SCRATCH_ENV: scratch}, role=EXAMINER)
 

@@ -15,6 +15,8 @@ from .layout import PUBLISH_KEY
 from .planning import OPENAPI_PIN_KEY
 from .pr_gates import CI_PATH_LEGACY_KEY
 from .publish import publish_entries
+from .setting_parsers import count_setting
+from .turn_limits import TURN_KEYS
 
 
 def test_env(cfg, workspace) -> dict[str, str]:
@@ -277,6 +279,7 @@ def _load_project(workspace, env_text=""):
         cfg["gates"] = gates_of(cfg)
     _check_gate_lists(cfg)
     _check_web_check_skip(cfg)
+    _check_turn_caps(cfg)
     if REGISTRY_FILES_KEY in cfg:
         cfg[REGISTRY_FILES_KEY] = registry_files_of(cfg)
     each_of(cfg)
@@ -303,6 +306,15 @@ def registry_files_of(cfg) -> list[dict]:
             raise ConfigError(f"pipeline.json: `{REGISTRY_FILES_KEY}` entry `{path}`: `when` is not a valid regex ({err})") from err
         out.append({"path": path, "when": when})
     return out
+
+
+def _check_turn_caps(cfg) -> None:
+    """Make each turn cap setting (TURN_KEYS) a count; ConfigError names the key of one that is no count of 0 or more."""
+    for key in TURN_KEYS:
+        try:
+            cfg[key] = count_setting(cfg[key], 0)
+        except ValueError as e:
+            raise ConfigError(f"pipeline.json: `{key}` must be a whole number of 0 or more ({e})") from e
 
 
 def _check_web_check_skip(cfg):
