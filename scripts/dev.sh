@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | lockcheck | check | public | shlint | fmt [FILE...] | fix | test | pytest | cov | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | stale | ruffbase [ARGS] | ruffwrite [ARGS] | nolit [ARGS] | treeguards | privnames [--write] | lintrule RULES | gate [--ext|--pytest] | clean
+#   scripts/dev.sh sync | lockcheck | check | quick | size | public | shlint | fmt [FILE...] | fix [FILE...] | test | pytest | cov | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | stale | ruffbase [ARGS] | ruffwrite [ARGS] | nolit [ARGS] | treeguards | privnames [--write] | lintrule RULES | gate [--ext|--pytest] | clean
 #   gate: --ext runs check, dead, sec, ccn, ruffbase, nolit, lockcheck; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 #   itest is not in --ext: it is a gates_final gate and a CI step (real project settings, opt in through PIPELINE_PROJECT_DIR)
 set -euo pipefail
@@ -43,6 +43,34 @@ pytest_targets() {
   done
 }
 
+# run_steps STEP...: every STEP (a subcommand of this script) runs, also after a red one, so one run shows every finding.
+# Exit 1 when a step is red; the output then ends with the last lines of each red step (a caller may keep only the tail of the output).
+run_steps() {
+  local step dir code failed=()
+  dir="$(mktemp -d)"
+  for step in "$@"; do
+    code=0
+    "$root/scripts/dev.sh" "$step" >"$dir/$step" 2>&1 || code=$?
+    cat "$dir/$step"
+    if [ "$code" -ne 0 ]; then failed+=("$step"); fi
+  done
+  for step in ${failed[@]+"${failed[@]}"}; do
+    echo "--- red step: scripts/dev.sh $step"
+    tail -n $(( 30 / ${#failed[@]} + 1 )) "$dir/$step"
+  done
+  rm -rf "$dir"
+  if [ "${#failed[@]}" -gt 0 ]; then echo "${#failed[@]} of $# steps red: ${failed[*]}"; return 1; fi
+}
+
+# fix_files FILE...: format and safe lint fixes of the Python files among FILE; other files are left alone
+fix_files() {
+  local f py=()
+  for f in "$@"; do if [[ "$f" == *.py ]]; then py+=("$f"); fi; done
+  if [ "${#py[@]}" -eq 0 ]; then return 0; fi
+  run ruff check --fix --unfixable F401 "${py[@]}" || true   # the findings left are reported by the checks
+  run ruff format "${py[@]}"
+}
+
 # the tests that scan the whole tree (private imports, keep reasons, module size and imports, wording, test setup): a task's own Test lines do not run them
 tree_guards=(test_private_imports.py test_keep_reason_gate.py test_module_shape.py test_no_task_waves.py test_tests_syspath_guard.py
              test_subprocess_env_home.py test_configuration_facade_guard.py test_doc_size.py)
@@ -53,12 +81,19 @@ case "${1:-}" in
   lockcheck) changes="$(uv sync --frozen --dry-run 2>&1)" || { echo "lockcheck: uv sync failed" >&2; exit 2; }   # uv error = exit 2, so only the grep below decides exit 1
          # uv prints one " + pkg", " - pkg" or " ~ pkg" line per change; none = the venv matches uv.lock
          if grep -q '^ [-+~] ' <<< "$changes"; then echo "venv differs from uv.lock: run scripts/dev.sh sync" >&2; exit 1; fi ;;
-  check) run ruff check . && run ruff format --check . && run mypy && "$root/scripts/dev.sh" public && "$root/scripts/dev.sh" shlint && "$root/scripts/dev.sh" links && "$root/scripts/dev.sh" stale && "$root/scripts/dev.sh" pytest agent-pipeline/tools/tests/test_agent_rules.py && "$root/scripts/dev.sh" treeguards ;;   # the agent cap test: the pytest case sets ORCH_AGENTS_DIR
+  check) run_steps lint fmtcheck types public shlint links stale agentcap treeguards ;;
+  quick) run_steps size ruffbase ;;   # a few seconds: the dev_end_check_cmd of pipeline.json, run at each job commit
+  lint)  run ruff check . ;;
+  fmtcheck) run ruff format --check . ;;
+  types) run mypy ;;
+  size)  run python3 agent-pipeline/tools/tests/test_module_shape.py ModuleSizeTest ;;   # the module line limit alone, under a second
+  agentcap) "$root/scripts/dev.sh" pytest agent-pipeline/tools/tests/test_agent_rules.py ;;   # the agent cap test: the pytest case sets ORCH_AGENTS_DIR
   stale) run python3 -I agent-pipeline/tools/stale_names.py ;;   # docs name check: every command, flag, setting and file name in a doc's code formatting must exist (exceptions in stale_names_allow.json)
   public) run python3 -I agent-pipeline/tools/public_words_baseline.py --check ;;   # public-words gate: forbidden words, home and root paths, private names, internal paths vs the baseline
   shlint) "$root/scripts/lint-tools.sh" ;;   # runs shellcheck (runner scripts, scripts/*.sh) and hadolint (Dockerfile), pinned like CI; fetched once into DEV_UV_DIR/tools
   fmt)   run ruff format "${@:2}" ;;   # format the given files (the dev brief's dev_format_cmd); no args = the whole tree
-  fix)   run ruff format . ; run ruff check --fix --unfixable F401 . ;;   # format first (check exits 1 while findings remain); F401 stays manual: some "unused" imports are re-exports
+  fix)   if [ $# -gt 1 ]; then fix_files "${@:2}"; exit 0; fi   # the given files (dev_fix_cmd of pipeline.json); no args = the whole tree
+         run ruff format . ; run ruff check --fix --unfixable F401 . ;;   # format first (check exits 1 while findings remain); F401 stays manual: some "unused" imports are re-exports
   test|ptest)  ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run python agent-pipeline/tools/ptest.py "${@:2}" ;;   # parallel, one file per process (patterns optional); ptest is the alias the task Test lines use
   pytest) mapfile -t targets < <(pytest_targets "${@:2}"); ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q -m "not db and not integration" ${targets[@]+"${targets[@]}"} ;;   # serial runner, for -k / single tests; the unit gate: deselects the auto-marked integration folder and DB-fixture tests (tests/conftest.py pytest_collection_modifyitems)
   itest) PIPELINE_PROJECT_DIR="${PIPELINE_PROJECT_DIR:-$root}" run pytest -q agent-pipeline/tools/tests/integration "${@:2}" ;;   # real project settings, read-only; default: this repo root (set PIPELINE_PROJECT_DIR to point elsewhere)

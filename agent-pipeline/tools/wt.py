@@ -7,8 +7,9 @@
     wt.py show   --stage S [--dir .]                  -> the persisted structure: {task: {branch, base, root, repos}}
     wt.py remove --stage S --task task-3 [--dir .]    -> removes the task's worktrees and branches (after the merge; refuses when work is uncommitted or unmerged, --force discards)
     wt.py clean  --stage S [--dir .]                  -> removes all of the stage's job worktrees and branches, prunes records (stage end)
-    wt.py commit --stage S --task T --subject "<type>(<area>): <what>"  -> commits the task's changes in every worktree (the dev's last step), then runs the
-                                                      project's `dev_end_check_cmd` there: red = exit 5 with the findings, the commit stays
+    wt.py commit --stage S --task T --subject "<type>(<area>): <what>"  -> runs the project's `dev_fix_cmd` on the changed files,
+                                                      commits in every worktree (the dev's last step), then runs its
+                                                      `dev_end_check_cmd` there: red = exit 5 with the findings, the commit stays
     wt.py merge  --stage S --task T [--dir .]         -> squash-merges the job branch into the work branch (`branch_work`, default stage/<feature>) in every repo; exit 2 on a conflict, 3 when blocked
     wt.py mark-merged --stage S --task T              -> after a hand merge: merge skips the task, remove stops guarding it
     wt.py diff   --stage S --task T [--dir .]         -> the task's stat + diff per repo (the reviewer's context)
@@ -28,7 +29,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from pipeline import worktree, worktree_base, worktree_check, worktree_marks, worktree_merge
+from pipeline import dev_fix, worktree, worktree_base, worktree_check, worktree_marks, worktree_merge
 from pipeline.configuration import DEV_END_CHECK_CMD_KEY, project
 from pipeline.util import stage_root
 
@@ -83,6 +84,13 @@ def _end_check(a) -> str:
     )
 
 
+def _commit(a) -> dict:
+    """Autofix the changed files of the job worktree (dev_fix.autofix), then commit. -> the result of worktree_merge.commit."""
+    if info := worktree_base.live_job(a.dir, a.stage, a.task):
+        dev_fix.autofix(a.dir, info["root"])
+    return worktree_merge.commit(a.dir, a.stage, a.task, a.subject)
+
+
 def _check_args(ap, a):
     if a.cmd in ("create", "add-repo", "remove", "commit", "merge", "mark-merged", "diff", "review-begin", "review-reset") and not a.task:
         ap.error("--task is required")
@@ -114,7 +122,7 @@ def _run(a):
         "list": lambda: worktree_marks.list_wt(a.dir, a.stage),
         "show": lambda: worktree_base.read_manifest(a.dir, a.stage),
         "clean": lambda: worktree_merge.clean(a.dir, a.stage),
-        "commit": lambda: worktree_merge.commit(a.dir, a.stage, a.task, a.subject),
+        "commit": lambda: _commit(a),
         "merge": lambda: worktree_merge.merge(a.dir, a.stage, a.task),
         "mark-merged": lambda: worktree_marks.mark_merged(a.dir, a.stage, a.task),
         "diff": lambda: worktree_merge.diff(a.dir, a.stage, a.task),

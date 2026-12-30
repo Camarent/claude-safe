@@ -54,7 +54,7 @@ Agent (a file in `agents/`):
 |---|---|
 | `scripts/dev.sh sync` | create the repo-local venv from `uv.lock` (all of it stays in `./.uv`) |
 | `scripts/dev.sh lockcheck` | exit 1 when the venv differs from `uv.lock` (run `sync` to fix); exit 2 when uv fails |
-| `scripts/dev.sh check` | ruff lint, ruff format check, mypy. Must be clean |
+| `scripts/dev.sh check` | ruff lint, ruff format check, mypy, docs and tree guards; runs every step and names each red one. Must be clean |
 | `scripts/dev.sh fix` | ruff format + safe autofixes (F401 manual: some unused imports are re-exports) |
 | `scripts/dev.sh test [PATTERN...]` | unit and synthetic tests via `ptest.py` (parallel); `dev.sh pytest` = serial for `-k`; container-only tests skip with "container only: X not installed" |
 | `scripts/dev.sh itest` | opt-in: needs `PIPELINE_PROJECT_DIR` (exits 2 without it); the project is read, never modified |

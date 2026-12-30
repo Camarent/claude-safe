@@ -39,6 +39,7 @@ All notable changes to this project are listed here. The format follows
 - driver: the overload wait ends when the load is low again and logs why and until when it waits; `gate_slots` is cut to what the CPUs carry
 - testrun: a green Test line part that nears the gate time limit is named in a warning
 - backlog loop: no new batch starts while the batch before it gave up with unmerged work on its branch; one message names the branch
+- tasks: `wt.py commit` runs the project's autofix (`dev_fix_cmd`) on the changed files before the commit; `scripts/dev.sh quick` is the end check with the module size limit; `scripts/dev.sh check` runs every step and names each red one
 - notices: a long message is split into numbered parts with nothing dropped, an end message has one short block per entry grouped by state, and each state has its own mark
 - notices: a block that a fix report calls a pipeline, environment or flaky fault goes to the lead session, not to the person
 
