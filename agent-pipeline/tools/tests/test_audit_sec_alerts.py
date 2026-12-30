@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_format, audit_phases
+from pipeline import audit_format, audit_phases, audit_scan_phases
 
 
 def _ids(rounds):
@@ -20,16 +20,16 @@ class PrAlertsStepTest(unittest.TestCase):
         self.a = argparse.Namespace(dir="/x", stage="s")
 
     def test_step_when_pr_active(self):
-        with mock.patch.object(audit_phases.pr_mode, "pr_active", return_value=True):
-            rounds = list(audit_phases._pr_alerts_phase(self.a))
+        with mock.patch.object(audit_scan_phases.pr_mode, "pr_active", return_value=True):
+            rounds = list(audit_scan_phases.pr_alerts_phase(self.a))
         self.assertEqual(_ids(rounds), ["pr-alerts"])
         cmd = rounds[0][0]["prompt"]
         self.assertIn("pr_findings_audit.py", cmd)
         self.assertIn(".work/s/audits/pr-alerts.md", cmd)
 
     def test_no_step_without_pr(self):
-        with mock.patch.object(audit_phases.pr_mode, "pr_active", return_value=False):
-            self.assertEqual(list(audit_phases._pr_alerts_phase(self.a)), [])
+        with mock.patch.object(audit_scan_phases.pr_mode, "pr_active", return_value=False):
+            self.assertEqual(list(audit_scan_phases.pr_alerts_phase(self.a)), [])
 
 
 class AuditOrderTest(unittest.TestCase):
@@ -46,9 +46,9 @@ class AuditOrderTest(unittest.TestCase):
             mock.patch.object(audit_phases, "read_text", return_value=""),
             mock.patch.object(audit_phases, "sec_audit_needed", return_value=True),
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter([])),
-            mock.patch.object(audit_phases, "_scans_phase", return_value=iter([])),
+            mock.patch.object(audit_phases, "scans_phase", return_value=iter([])),
             mock.patch.object(audit_phases, "_audit_passes", side_effect=passes),
-            mock.patch.object(audit_phases.pr_mode, "pr_active", return_value=pr),
+            mock.patch.object(audit_scan_phases.pr_mode, "pr_active", return_value=pr),
         ):
             return _ids(audit_phases.audit_rounds(a, {"audit_file": "AUDIT.md"}, {"ui": False, "effort": "low"}, tasks, []))
 

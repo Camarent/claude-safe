@@ -343,7 +343,7 @@ COVERS_VALUES = (
     COVERS_SUBPROCESS,
     COVERS_NONE,
 )  # every value a Covers header may name, e2e first
-START_BLOCKING_KINDS = ("e2e",)  # plan check error kinds (the word before the colon) that stop cs-wave run from starting a stage (plan_start_gate)
+START_BLOCKING_KINDS = ("e2e", "fix-class", "fix-scope")  # plan check error kinds that stop cs-wave run from starting a stage (plan_start_gate)
 START_DONE_WORDING = {
     "e2e": "Done: an end-to-end flow runs in a browser against the running server and passes"
 }  # the exact Done wording a task needs to clear each start-blocking kind

@@ -48,7 +48,7 @@ class SmallBatchTest(unittest.TestCase):
             mock.patch.object(audit_phases, "audit_dir_of", return_value=self.d),
             mock.patch.object(audit_phases, "sec_audit_needed", return_value=True),
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
-            mock.patch.object(audit_phases, "_pr_alerts_phase", return_value=iter(())),
+            mock.patch.object(audit_phases, "pr_alerts_phase", return_value=iter(())),
             mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())),
         ):
             rounds = list(audit_phases.audit_rounds(self.a, cfg, FLAGS, tasks, list(evs)))
@@ -119,7 +119,7 @@ class SmallBatchTest(unittest.TestCase):
         with (
             mock.patch.object(audit_phases, "audit_dir_of", return_value=self.d),
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
-            mock.patch.object(audit_phases, "_pr_alerts_phase", return_value=iter(())),
+            mock.patch.object(audit_phases, "pr_alerts_phase", return_value=iter(())),
             mock.patch.object(audit_phases, "stale_rerun", return_value=None),
             mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,
         ):

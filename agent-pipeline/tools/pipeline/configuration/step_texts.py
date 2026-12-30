@@ -97,11 +97,18 @@ NO_VERDICT_REASON = "no clear verdict"  # the reason of a report with no `VERDIC
 
 SCRIPT_CRASH_REASON = "script step crashed"  # the reason prefix of a script step that ended in an error with no VERDICT line: a pipeline fault, never the dev's
 
+EXAM_UNPROVEN_REASON = "examination missing, malformed or without proof"  # the reason of an examiner report no script can take a verdict from
+UNPROVEN_NOTE = (  # the retry prompt of such a report
+    "the previous report gave no proof a script can read: its status block needs the examination key in the shape the brief gives; "
+    "`not met` needs a high or medium finding you ran, and a pairs report names each pair it ran"
+)
+
 UNCLEAR_REASONS = (
     NO_VERDICT_REASON,
     NO_REPORT_REASON,
     STUB_REASON,
     CHECK_ERROR_REASON,
+    EXAM_UNPROVEN_REASON,
 )  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
 
 KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way

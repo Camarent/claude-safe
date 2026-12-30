@@ -49,6 +49,7 @@ MARK_NITS_ANSWERS = "nits_answers"  # status block only: list of {"id", "answer"
 ANSWER_FIX, ANSWER_DROP = "fix", "drop"  # the two answers an audit gives a nits item
 NITS_MISSING_KEY = "nits_missing"  # report event field: the offered nits ids an audit left unanswered (audit_intake); absent when none
 NITS_RETRY_KEY = "nits_retry"  # retry event field: the one free re-run of an audit for its missing nits answers (audit_intake)
+MARK_EXAMINATION = "examination"  # status block only: {"status": word, "findings": [finding], "pairs": [text]} of an examiner report (examiner.judge)
 MARK_SOURCE = "source"  # stored marks only: where the marks came from, SOURCE_BLOCK or SOURCE_TEXT
 SOURCE_BLOCK = "block"  # the marks hold a status block of the report
 SOURCE_TEXT = "text"  # the marks were read from the report text (no status block, or an old event)
@@ -89,6 +90,7 @@ MARK_TYPES = {
     MARK_GAP_TASKS: int,
     MARK_RETRO: list,
     MARK_NITS_ANSWERS: list,
+    MARK_EXAMINATION: dict,
 }
 
 EXACT_FIX_LINE = r"^\s*EXACT-FIX:\s*(\S+):(\d+)\s+(\S.*?)\s*$"  # reviewer report line `EXACT-FIX: <file>:<line> <replacement text>`: a one-line exact fix; a FAIL past the Haiku rework limit with it gets one Sonnet dev round, without it BLOCKED

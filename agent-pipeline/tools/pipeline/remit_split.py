@@ -18,6 +18,7 @@ from .configuration import (
     WORK_DIR,
     project,
 )
+from .configuration.entry_flow import OFF_ENTRY_HEADING
 from .util import read_text
 
 
@@ -78,14 +79,17 @@ def roadmap_split(report, roadmap_text) -> tuple[list[str], list[str]]:
     return listed, severe
 
 
+NOT_BLOCKING_HEADINGS = (REAUDIT_OLDER_HEADING, OFF_ENTRY_HEADING)
+
+
 def older_split(report) -> tuple[list[str], list[str]]:
-    """-> (severe, older). `older`: the severe lines under the `REAUDIT_OLDER_HEADING` section (up to the next `## ` heading), findings in files the fix commits did not touch; `severe`: every other FAIL / blocker / should-fix line. Without that heading `older` is []."""
+    """-> (severe, older). `older`: the severe lines under a section that never blocks (NOT_BLOCKING_HEADINGS, up to the next `## ` heading): findings in files the fix commits did not touch, or outside the entries of the feature; `severe`: every other FAIL / blocker / should-fix line. Without such a heading `older` is []."""
     severe: list[str] = []
     older: list[str] = []
     in_older = False
     for ln in report.splitlines():
         if ln.strip().startswith("## "):
-            in_older = ln.strip() == REAUDIT_OLDER_HEADING
+            in_older = ln.strip() in NOT_BLOCKING_HEADINGS
             continue
         if _SEVERE_RE.search(ln):
             (older if in_older else severe).append(ln.strip())

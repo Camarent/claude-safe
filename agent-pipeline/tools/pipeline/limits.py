@@ -5,6 +5,7 @@ import sys
 
 from .agents import agent_types
 from .configuration import CLAUDE_PROVIDER, ENV_MAX_DISPATCH, EV_DISPATCH, MODEL_OPUS, MODEL_SONNET
+from .entry_cards import examiner_count
 from .tasks import parse_flags, parse_tasks
 
 # fixed part: heavy sessions every stage may use besides its tasks (each is one Sonnet or Opus session)
@@ -36,7 +37,7 @@ def heavy_limit(tasks_md, cfg=None) -> tuple[int, int, int]:
     s_mult = cfg.get("heavy_per_sonnet_task", PER_SONNET_TASK)
     h_mult = cfg.get("heavy_per_haiku_task", PER_HAIKU_TASK)
     per_task = sum(s_mult if (t["owner_sonnet"] or t["review_sonnet"]) else h_mult for t in tasks)
-    fixed = fixed_part(flags)
+    fixed = fixed_part(flags) + examiner_count(os.path.dirname(os.path.abspath(tasks_md)))
     return round(fixed + per_task), fixed, round(per_task)
 
 

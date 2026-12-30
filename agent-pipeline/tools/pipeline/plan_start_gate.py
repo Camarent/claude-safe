@@ -5,12 +5,16 @@ Only the rules in START_RULES run here, not the whole check_stage: they read TAS
 
 import os
 
-from . import early_plan_state, plan_check_publish
+from . import early_plan_state, fix_class, plan_check_publish
 from .configuration import DONE, EV_REPORT, KIND_FIX_PLAN, START_BLOCKING_KINDS, START_DONE_WORDING
 from .plan_files import read_entries, tasks_path
 from .steps_fields import dispatch_kinds, step_kind
 
-START_RULES = (plan_check_publish.ui_e2e_problems,)  # each rule: (stage folder, task entries, fix_plan flag) -> problem lines with a `kind:` prefix
+START_RULES = (
+    plan_check_publish.ui_e2e_problems,
+    fix_class.fix_class_problems,
+    fix_class.fix_scope_problems,
+)  # each rule: (stage folder, task entries, fix_plan flag) -> problem lines with a `kind:` prefix
 
 
 def _kind(problem: str) -> str:

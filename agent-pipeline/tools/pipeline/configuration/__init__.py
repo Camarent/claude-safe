@@ -23,6 +23,7 @@ _SUBMODULES = (
     "defaults",
     "docs_join",
     "early_plan",
+    "entry_flow",
     "env",
     "errors",
     "event_causes",

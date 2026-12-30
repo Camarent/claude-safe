@@ -128,7 +128,7 @@ E501	agent-pipeline/tools/pipeline/audit_format.py	_reaudit_clause	2
 E501	agent-pipeline/tools/pipeline/audit_format.py	_squash_head	1
 E501	agent-pipeline/tools/pipeline/audit_format.py	_ux_clause	2
 E501	agent-pipeline/tools/pipeline/audit_format.py	audit_base	1
-E501	agent-pipeline/tools/pipeline/audit_format.py	audit_prompt	6
+E501	agent-pipeline/tools/pipeline/audit_format.py	audit_prompt	5
 E501	agent-pipeline/tools/pipeline/audit_format.py	checklist_clause	3
 E501	agent-pipeline/tools/pipeline/audit_format.py	fix_touched_files	1
 E501	agent-pipeline/tools/pipeline/audit_format.py	range_note	1

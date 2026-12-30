@@ -12,6 +12,12 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - Every failure falls back to planning at phase start: a `failed` record, an unreadable record, a dead planner, a planner wait past its limit, a replan that raises, red checks, a changed row or an unknown commit. No failure blocks a phase.
 - The phase does not start while its record exists (`plan_start_gate`: the early plan is not accepted). The recheck removes the record on every path.
 
+### Entries and their cards
+- A feature made from backlog entries keeps them in `feedback/entries.md` of its folder (`entry_cards`). `cs-plan run` first probes each entry (`entry_probe`): one session runs the real code and its reply becomes `cards/<id>.md`: reproduction, scenarios, seams, the walk through the finish phase, decisions. A script marks each decision that was not run `[not checked]`. A probe that gives no card does not stop the plan.
+- The entry line and its card go, unchanged, into the dev, reviewer, audit and fix-plan briefs. The examiner gets the card without its scenarios and without its path, so it writes its own.
+- Plan checks for such a feature (`plan_entries`): `done-design:`, `entry-split:`, `entry-research:` (`practices/planning.md`).
+- With `entry_session` on, a dev goes on in the finished session of the same entry (`entry_session.run_dev`), so an entry has one dev transcript. It starts fresh for another model, after a failed session, above `entry_session_max_context`, or when another dev is in that session.
+
 ## 2. Merge batches and slots
 - Slot loop (`run_slots`): ask the next decision (`orch next`), start its dispatches in the step pool, wait for the first step to finish, record it, ask again. A finished step frees its slot at once. With no step running, a decision that is not a dispatch returns as it is.
 - Order of choice: one model's starts run together (`order_by_model`), so its warm cache is reused.
@@ -34,6 +40,10 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - The related-tests check (`review_checks.py`) ignores a test that is red on the job base too. A base run that cannot load a test, or that fails and names no test, proves nothing: the check reports that the tests could not run.
 - An audit report that says `FIXES` and lists only nits is taken as `CLEAN` (`audit_intake.nits_only`), because the fix plan skips nits. A re-audit opens no new round for a nit.
 - An audit answers each open nit with `fix` or a reason. A `fix` answer reaches the next fix plan, also when the audit ran again or escalated; the nit counts as planned only when the first fix plan reports `DONE`; when no fix plan follows, it goes to the backlog. Nits written after the last audit are filed into the backlog at the finish.
+
+- The last phase of a feature made from backlog entries runs one examiner per entry (`audit-exam-<id>`, `examiner.py`), also when it has no audits. `examiner.judge` reads the findings of the status block: a finding blocks when it was reproduced, is new, is inside the entry and is high or medium. A block opens one fix round; the second look (`-2`) that still says `FIXES` goes to the lead, so the feature does not close. A report without a readable examination runs once more, then asks the lead.
+- What an examiner proves wrong in the entry's card is added to that card (`Spec findings`), and the fix plan replans that entry only (`fix-scope:`, a start check). A fix task names its fault class and the other sites (`fix-class:`).
+- A finding outside the entries is filed to the backlog (`entry_leftovers`) and never opens a fix round.
 
 ## 5. Merge
 - A dirty checkout blocks the merge (`_local_merge_repo`). Nothing is deleted. The docs files that a docs-writer session leaves changed in the main checkout are committed when it ends (`docs_commit.py`), whatever its verdict. While a merge is open in that checkout they are not committed.

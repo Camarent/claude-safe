@@ -1,0 +1,175 @@
+"""The backlog entries of a feature and their cards: which entry a task closes, and the text that carries both into a brief.
+
+A feature made from backlog entries keeps them in its feedback file (backlog_batch). A probe may add one card per entry
+(`cards/<id>.md`, entry_probe). A feature without that file has no entries: every function here then gives nothing."""
+
+import os
+import re
+from collections.abc import Collection, Iterable
+
+from .backlog_file import Entry, parse_line, render_line
+from .configuration import BACKLOG_BATCH_ENTRIES_FILE, BACKLOG_BATCH_FEEDBACK_DIR, PHASES_DIR, WORK_DIR, project
+from .configuration.entry_flow import (
+    CARD_MAX_CHARS,
+    CARD_RESEARCH_LINE,
+    CARD_SCENARIOS,
+    CARD_SPEC_FINDINGS,
+    CARDS_DIR,
+    ENTRY_BRIEFS_KEY,
+    ENTRY_HEADER,
+    ENTRY_ID_PATTERN,
+    EXAMINER_STEP_PREFIX,
+    PAIRS_STEP,
+)
+from .nits_store import split_stage
+from .plan_files import is_finish_dir
+from .task_text import field
+from .util import read_text, write_text
+
+_ID_RE = re.compile(ENTRY_ID_PATTERN)
+_SECTION_RE = re.compile(r"^## (.+?)\s*$")
+
+
+def feature_folder(root: str, stage: str) -> str:
+    """-> the work folder of the feature of STAGE (a phase stage gives the folder of its feature)."""
+    return os.path.join(os.path.abspath(root), WORK_DIR, split_stage(stage)[0])
+
+
+def folder_entries(feature_dir: str) -> list[Entry]:
+    """-> the backlog entries of the feature in FEATURE_DIR, in file order; [] when it was not made from entries."""
+    text = read_text(os.path.join(feature_dir, BACKLOG_BATCH_FEEDBACK_DIR, BACKLOG_BATCH_ENTRIES_FILE))
+    return [entry for line in text.splitlines() if (entry := parse_line(line)) is not None]
+
+
+def stage_entries(root: str, stage: str) -> list[Entry]:
+    """-> the backlog entries of the feature of STAGE."""
+    return folder_entries(feature_folder(root, stage))
+
+
+def feature_of_stage_dir(stage_dir: str) -> str:
+    """-> the feature folder of a stage folder path (`.work/F` or `.work/F/phases/NN-x`)."""
+    head, sep, _ = os.path.abspath(stage_dir).partition(f"/{PHASES_DIR}/")
+    return head if sep else os.path.abspath(stage_dir)
+
+
+def last_phase(stage: str) -> bool:
+    """-> True for a plain stage (its name or folder) and for the finish phase of a feature: every task of the feature is merged there."""
+    head, sep, _ = stage.rpartition(f"/{PHASES_DIR}/")
+    return not (head and sep) or is_finish_dir(stage.rsplit("/", 1)[-1])
+
+
+def examiner_count(stage_dir: str) -> int:
+    """-> the most examiner sessions of the stage in STAGE_DIR: a first and a second look per entry, and at the entry pairs; 0 before the last phase."""
+    entries = folder_entries(feature_of_stage_dir(stage_dir)) if last_phase(stage_dir) else []
+    return 2 * (len(entries) + 1) if entries else 0
+
+
+def entry_of_step(step_id: str) -> str:
+    """-> the entry id an examiner step judges (`audit-exam-L7-2` -> L7); "" for the pairs step and for any other step."""
+    if not step_id.startswith(EXAMINER_STEP_PREFIX) or step_id.startswith(PAIRS_STEP):
+        return ""
+    return step_id.removeprefix(EXAMINER_STEP_PREFIX).split("-", 1)[0]
+
+
+def entries_of_text(entries: Iterable[Entry], text: str) -> list[Entry]:
+    """-> the ENTRIES a task file TEXT closes: the ids of its `Entry:` header, else those of its title line, else the only entry of the feature."""
+    entries = list(entries)
+    title = text.lstrip().split("\n", 1)[0]
+    named = set(_ID_RE.findall(" ".join(field(text, ENTRY_HEADER)))) or set(_ID_RE.findall(title))
+    return [e for e in entries if e.id in named] if named else entries if len(entries) == 1 else []
+
+
+def task_entries(root: str, stage: str, task_id: str) -> list[Entry]:
+    """-> the entries task TASK_ID of STAGE closes."""
+    return entries_of_text(stage_entries(root, stage), read_text(os.path.join(os.path.abspath(root), WORK_DIR, stage, f"{task_id}.md")))
+
+
+def card_path(feature_dir: str, entry_id: str) -> str:
+    """-> the card file of entry ENTRY_ID, which may not exist."""
+    return os.path.join(feature_dir, CARDS_DIR, f"{entry_id}.md")
+
+
+def read_card(feature_dir: str, entry_id: str) -> str:
+    """-> the card text of entry ENTRY_ID, "" when it has none."""
+    return read_text(card_path(feature_dir, entry_id))
+
+
+def is_research(card: str) -> bool:
+    """-> True when the CARD says its entry needs a research task before its design."""
+    return CARD_RESEARCH_LINE.lower() in (line.strip().lower() for line in card.splitlines())
+
+
+def card_sections(card: str) -> dict[str, str]:
+    """-> {heading: body} of the `## ` sections of CARD, in order; the text before the first one is left out."""
+    found: dict[str, list[str]] = {}
+    body: list[str] | None = None
+    for line in card.splitlines():
+        if m := _SECTION_RE.match(line):
+            body = found.setdefault(m[1], [])
+        elif body is not None:
+            body.append(line)
+    return {name: "\n".join(lines).strip() for name, lines in found.items()}
+
+
+def without_section(card: str, name: str) -> str:
+    """-> CARD without its `## NAME` section."""
+    kept, skip = [], False
+    for line in card.splitlines():
+        if m := _SECTION_RE.match(line):
+            skip = m[1] == name
+        if not skip:
+            kept.append(line)
+    return "\n".join(kept).strip()
+
+
+def add_spec_findings(feature_dir: str, entry_id: str, findings: Collection[str]) -> bool:
+    """Add the FINDINGS an examiner made about the spec to the card of ENTRY_ID, under their own heading; one already there is not added again.
+    -> True when the card changed. An entry without a card gets one that holds them."""
+    card = read_card(feature_dir, entry_id).rstrip()
+    new = [line for text in findings if (line := f"- {' '.join(text.split())}") not in card.splitlines()]
+    if not new:
+        return False
+    heading = f"## {CARD_SPEC_FINDINGS}"
+    if heading not in card.splitlines():
+        card = f"{card}\n\n{heading}".lstrip()
+    write_text(card_path(feature_dir, entry_id), "\n".join([card, *new]) + "\n")
+    return True
+
+
+def _card_text(feature_dir: str, entry_id: str, hidden: Collection[str]) -> str:
+    card = read_card(feature_dir, entry_id)
+    for name in hidden:
+        card = without_section(card, name)
+    if not card.strip():
+        return ""
+    where = f"(from {card_path(feature_dir, entry_id)})"
+    cut = f"\n... cut: read the rest in {card_path(feature_dir, entry_id)}" if len(card) > CARD_MAX_CHARS and not hidden else ""
+    return f"\nCard of {entry_id} {where if not hidden else ''}:\n{card[:CARD_MAX_CHARS].strip()}{cut}"
+
+
+def entries_text(feature_dir: str, entries: Iterable[Entry], hidden: Collection[str] = ()) -> str:
+    """-> the line of each entry, unchanged, with its card below it. HIDDEN card sections are left out, and the card file is then not named."""
+    return "\n".join(f"{render_line(e)}{_card_text(feature_dir, e.id, hidden)}" for e in entries)
+
+
+def briefs_on(root: str) -> bool:
+    """-> True when the project's briefs carry the entries (ENTRY_BRIEFS_KEY)."""
+    return bool(project(root).get(ENTRY_BRIEFS_KEY))
+
+
+def task_note(root: str, stage: str, task_id: str, use: str) -> str:
+    """-> the brief text with the entries of a task and their cards, after the sentence USE that says what they are for; "" when it has none."""
+    entries = task_entries(root, stage, task_id) if briefs_on(root) else []
+    if not entries:
+        return ""
+    return f"\n{use}\n{entries_text(feature_folder(root, stage), entries)}\n"
+
+
+DEV_USE = (
+    "Backlog entry of this task: the owner's own words, which the task file serves. Build what the entry asks for; when the task file misses or "
+    "contradicts it, say so in your report (ESCALATE when it changes what you build):"
+)
+REVIEW_USE = (
+    "Backlog entry of this task: judge the diff against the entry too, not only against the Done lines. A diff that meets the Done lines and leaves "
+    f"the entry's own case or a card scenario ({CARD_SCENARIOS}) broken is a FAIL:"
+)

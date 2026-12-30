@@ -5,7 +5,7 @@ import shlex
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from . import gitx, plan_files, pr_mode
+from . import gitx, plan_files
 from .audit_batch import COMBINED_FLAG, combined_audit, combined_clause
 from .audit_fix_plan import fix_step
 from .audit_fix_size import fix_rounds as _fix_rounds
@@ -13,6 +13,7 @@ from .audit_fix_size import small_fix
 from .audit_format import PromptSpec, audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
 from .audit_intake import SEC_RUNS_FLAG, audit_report_name, fix_nits_clause, nits_clause, nits_rerun, opus_gap, sec_runs
 from .audit_intake import save_audit_reply as save_audit_reply  # re-export: driver.py imports it from here
+from .audit_scan_phases import pr_alerts_phase, scans_phase
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
 from .audit_web_phases import UI_SHOTS_FLAG, has_ux_block, ui_e2e_finding, ui_shots_info, ui_shots_round_folder, ui_shots_step, ux_shots_step, ux_skip_step
@@ -38,6 +39,9 @@ from .configuration import (
     WIRING_DIRS_KEY,
     tool_cmd,
 )
+from .configuration.entry_flow import EXAMINER_MODEL_KEY
+from .configuration.verdicts import EXAMINER
+from .examiner import exam_prompt, examiner_kinds
 from .steps_history import history
 from .steps_phase import last_verdict, step
 from .util import append_event, paths, read_text
@@ -117,6 +121,8 @@ class AuditStep:
 def _audit_step(a, cfg, run: AuditRun, spec: AuditStep):
     """One audit step. spec.esc: the Opus rerun after the first pass said ESCALATE (id `k` + escalate suffix, same report file)."""
     flags, k, ag, suffix, esc, why = run.flags, spec.k, spec.ag, spec.suffix, spec.esc, spec.why
+    if ag == EXAMINER:  # its one look after the fixes decides: FIXES there goes to the lead, never into a second fix round
+        return step(k + suffix, ag, cfg.get(EXAMINER_MODEL_KEY), exam_prompt(a, cfg, k, suffix), {CLEAN} if suffix else spec.ok, None, why)
     effort, model = _audit_effort_model(flags, ag, suffix, run.small)
     if esc:
         model = AUDITOR_ESCALATE_MODEL
@@ -327,12 +333,13 @@ def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]
 def _first_audits(a, cfg, audit_dir, has_ux, combined=False):
     """The audits that run in parallel with arch on the first pass: sec unless the combined small-batch audit
     covers it or `sec_audit_paths` rules it out, ux when it applies, the docs freshness audit once per feature
-    (its finish phase)."""
+    (its finish phase), and one examiner per backlog entry (examiner_kinds)."""
     fresh = cfg.get("docs_fresh_audit") and plan_files.is_finish_dir(a.stage.split("/")[-1])
     return (
         ([("audit-sec", "sec-auditor")] if not combined and sec_audit_needed(a, cfg, audit_dir) else [])
         + ([("audit-ux", "ux-reviewer")] if has_ux else [])
         + ([("audit-fresh", FRESHNESS_AUDITOR)] if fresh else [])
+        + examiner_kinds(a, cfg)
     )
 
 
@@ -360,39 +367,6 @@ def audit_verdict(evs, k) -> str | None:
     return last_verdict(evs, k + AUDIT_ESCALATE_SUFFIX) or last_verdict(evs, k)
 
 
-def _scans_phase(a, cfg):
-    if cfg.get("scans"):  # deterministic scans (gitleaks, cargo audit ...) by script: the auditors read the file
-        yield [
-            step(
-                "scans",
-                "script",
-                None,
-                f"{tool_cmd('audit/scans.py')} --dir {shlex.quote(a.dir)} --stage {a.stage}",
-                {DONE},
-                None,
-                "before the audits: pipeline.json `scans` commands by script, output in scans.md",
-            )
-        ]
-
-
-def _pr_alerts_phase(a):
-    """Best-effort script step before the audits: the open alerts of the stage's changed files, by script;
-    only when the stage has a PR (informational, never blocks)."""
-    if pr_mode.pr_active(a):
-        yield [
-            step(
-                "pr-alerts",
-                "script",
-                None,
-                f"{tool_cmd('pipeline/pr_findings_audit.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} "
-                f"--name {shlex.quote(getattr(a, 'feature', None) or a.stage)} --out .work/{a.stage}/audits/pr-alerts.md",
-                {DONE},
-                None,
-                "before audit-sec: open alerts of the changed files, by script (best effort, never blocks)",
-            )
-        ]
-
-
 def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
     """The first audits and the arch audit in one parallel batch (BESIDE: extra steps that start with them), then the Opus rerun of each that said ESCALATE."""
     arch = ("audit-arch", "arch-auditor")
@@ -407,7 +381,7 @@ def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
 def _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad) -> Iterator[list[dict]]:
     """The second fix round for the audits that still said FIXES, the last one of a code stage: a FIXES from the -3 audits is not accepted, back to the lead."""
     audit_dir = audit_dir_of(a, cfg)
-    bad2 = [(k, ag) for k, ag in bad if last_verdict(evs, k + "-2") == "FIXES"]
+    bad2 = [(k, ag) for k, ag in bad if ag != EXAMINER and last_verdict(evs, k + "-2") == FIXES]
     if not bad2 or _fix_rounds(a, tasks) < FIX_ROUNDS_MAX:
         return
     rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad2, 2)
@@ -415,6 +389,18 @@ def _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad) -> It
         yield rerun
         return
     yield from _fix_phases(a, cfg, AuditRun(flags, has_audit_md, small), tasks, audit_dir, bad2, 2)
+
+
+def examiner_rounds(a, cfg, flags, tasks, evs) -> Iterator[list[dict]]:
+    """The examiners of a last phase that has no audits, and the fix round of those that said FIXES."""
+    kinds = examiner_kinds(a, cfg)
+    if not kinds:
+        return
+    run = AuditRun(flags, False, _small_fix(a, tasks, flags))
+    yield [_audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES})) for k, ag in kinds]
+    bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == FIXES]
+    if bad:
+        yield from _fix_phases(a, cfg, run, tasks, audit_dir_of(a, cfg), bad)
 
 
 def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
@@ -452,8 +438,8 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     run = AuditRun(flags, has_audit_md, small)
 
     yield from _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md)
-    yield from _scans_phase(a, cfg)
-    yield from _pr_alerts_phase(a)
+    yield from scans_phase(a, cfg)
+    yield from pr_alerts_phase(a)
     if ui_info:
         yield [ui_shots_step(a, audit_dir, "before ux-reviewer: screenshots of the changed UI by script")]
     if has_ux:

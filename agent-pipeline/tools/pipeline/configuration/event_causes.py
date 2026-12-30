@@ -55,12 +55,13 @@ EVENT_CAUSES = (
     CAUSE_RELATED_TESTS,
     CAUSE_OTHER,
 )
-CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER = (
+CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_UNPROVEN, CODE_KILLED, CODE_OTHER = (
     "no_verdict",
     "no_report",
     "stub",
     "check_error",
+    "unproven",
     "killed",
     "other",
 )  # reason codes of a report event: the unclear reasons of the auto retry, a killed run, and other
-EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER)
+EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_UNPROVEN, CODE_KILLED, CODE_OTHER)

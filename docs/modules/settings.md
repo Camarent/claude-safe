@@ -13,6 +13,19 @@ Two kinds of settings feed the pipeline: project settings (the `project()` reade
 
 A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source.
 
+### Entry settings
+Names and defaults: `configuration/entry_flow.py`. Each switch set to false gives the flow without that step. They act only in a feature made from backlog entries, `fix_class_check` and the auditor budgets everywhere.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `entry_briefs` | true | entry line and card in the dev, reviewer, audit and fix-plan briefs |
+| `entry_probe` | true | a probe writes each entry's card before the plan; `probe_model`, `probe_max_budget_usd` |
+| `entry_examiner` | true | one examiner per entry in the last phase; `examiner_model` |
+| `entry_pairs_examiner` | false | one more examiner for how the entries meet; not measured yet |
+| `entry_session` | false | a dev goes on in the session of the same entry; `entry_session_max_context`; the plan check then warns of side-by-side tasks (`entry-split:`); not measured yet |
+| `fix_class_check` | true | a fix task names its fault class and covers the other sites |
+| `auditor_max_budget_usd`, `auditor_escalate_max_budget_usd` | 2.5, 6.0 | cost budget of an auditor or examiner session, and of the Opus rerun; 0 = none |
+
 ### `early_plan`
 
 Plans the next phase while the current one runs ([flow](flow.md), section 1). Default: off (`EARLY_PLAN_SETTING` in `PROJECT_DEFAULTS`). This repo sets it on in `pipeline.json`.

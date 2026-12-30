@@ -244,7 +244,7 @@ class RunOneRouteTest(unittest.TestCase):
             "review_begin": lambda c, task: "",
             "review_reset": lambda c, task: "",
             "review_root": lambda c, task: c.w,
-            "_auditor_turns": lambda c, d: None,
+            "auditor_limits": lambda cfg, step: (0, 0),
             "save_audit_reply": lambda *a: None,
         }
         for name, fake in fakes.items():

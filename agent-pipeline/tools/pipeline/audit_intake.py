@@ -31,9 +31,12 @@ from .configuration.status_marks import (
     NITS_RETRY_KEY,
     SEVERITY_NIT,
 )
-from .configuration.verdicts import FIX_PLAN, UX_REVIEWER
+from .configuration.verdicts import EXAMINER, FIX_PLAN, UX_REVIEWER
+from .entry_cards import add_spec_findings, entry_of_step, feature_folder
+from .entry_leftovers import audit_leftovers
+from .examiner import judge
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
-from .steps_fields import kind_of_task
+from .steps_fields import kind_of_task, step_kind
 from .steps_history import history
 from .steps_phase import last_verdict
 from .util import append_event, read_text, work_path, write_text
@@ -52,6 +55,7 @@ KEY_AUDIT = "audit"  # key of the audit that gave the answer (its first-pass ste
 KEY_PLANNED = "planned"  # key of the stage whose fix plan takes a fix answer in the answered record; absent: no fix plan took it yet
 KEY_AREA = "area"  # key of the finding area in a nits item
 FIRST_FIX_PLAN = f"{FIX_PLAN}-1"  # the fix plan of the first audit pass: the only one whose prompt names the nits to fix (fix_nits_clause)
+LEFTOVERS_KEY = "leftovers"  # report event field: the proved findings of an examiner that block nothing; the backlog gets them
 ANSWERS = (ANSWER_FIX, ANSWER_DROP)
 MD_SUFFIX = ".md"
 NITS_ONLY_REASON = "nits only: no wrong or risky finding, the nits stay in the report"
@@ -332,9 +336,30 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     report_name = audit_report_name(d["task"])
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
+    if d["role"] == EXAMINER:
+        return _examined(root, stage, d["task"], body, verdict, reason)
     if verdict == FIXES and nits_only(d["role"], body):
         verdict, reason = CLEAN, NITS_ONLY_REASON
     return intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
+
+
+def _examined(root: str, stage: str, step: str, body: str, verdict: str, reason: str) -> tuple[str, str, dict]:
+    """-> (verdict, reason, report event fields) of an examiner report. What it proved wrong in the spec goes to the
+    card of its entry, so the fix plan replans it."""
+    found = judge(step, body, verdict, reason)
+    entry = entry_of_step(step)
+    if entry and found.spec:
+        add_spec_findings(feature_folder(root, stage), entry, found.spec)
+    return found.verdict, found.reason, {LEFTOVERS_KEY: list(found.leftover)} if found.leftover else {}
+
+
+def leftovers_of(stage_dir: str, d: dict, body: str, fields: dict) -> list[str]:
+    """-> the findings of the report of audit dispatch D that belong in the backlog: what an examiner proved outside its entry, or an
+    audit's off-entry section."""
+    name = audit_report_name(d["task"])
+    if d["role"] not in AUDITORS or name is None:
+        return []
+    return fields.get(LEFTOVERS_KEY, []) if d["role"] == EXAMINER else audit_leftovers(stage_dir, name, body)
 
 
 def save_audit_reply(stage_dir, task, reply) -> str | None:
@@ -348,3 +373,13 @@ def save_audit_reply(stage_dir, task, reply) -> str | None:
         return None
     write_text(path, reply)
     return path
+
+
+def materialize_audit(w, d, v, body):
+    """Auditors have no Write tool: copy the report to audits/<step>.md when a FIXES/CLEAN audit left no such file. An existing file is
+    kept, except an examiner's: its reply is the report, so a second run replaces the first."""
+    if d["role"] not in AUDITORS or v not in (CLEAN, FIXES) or step_kind(d) != KIND_AUDIT:
+        return
+    dest = work_path(w, f"{d['task']}.md", create=True)
+    if d["role"] == EXAMINER or not os.path.exists(dest):
+        write_text(dest, body)

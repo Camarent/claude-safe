@@ -60,17 +60,17 @@ from . import (
     stale_base,
     worktree_base,
 )
-from .audit_intake import intake_report
+from .audit_intake import audit_report_name, intake_report, leftovers_of, materialize_audit
+from .backlog_file import backlog_store
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_logs import chain_text, cmd_triggers, why_from
 from .cli_orch_warm import warm_index
 from .cli_retry import WHY_MAX, cmd_sync_stage
 from .configuration import (
     ARCHITECT,
-    AUDITORS,
+    AUDITS_DIR,
     BACKLOG_WRAPPER,
     CHAIN_FILE,
-    CLEAN,
     CLEANUP_WT_DIR,
     DONE,
     ESCALATE,
@@ -78,9 +78,7 @@ from .configuration import (
     EV_RETRY,
     EV_SESSION_END,
     FAIL,
-    FIXES,
     JOB_DIR_MIN_PARTS,
-    KIND_AUDIT,
     KIND_FIX_PLAN,
     PASS,
     RETRY_DISCARD_FLAG,
@@ -92,6 +90,7 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.status_marks import EVENT_MARKS_KEY
+from .entry_leftovers import file_leftovers
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
 from .graph import decide, while_running
@@ -261,15 +260,6 @@ def cmd_chain(a) -> None:
     print(text, end="")
 
 
-def _materialize_audit(w, d, v, body):
-    """Auditors have no Write tool: copy the report to audits/<step>.md when a FIXES/CLEAN audit left no such file. Never overwrites."""
-    if d["role"] not in AUDITORS or v not in (CLEAN, FIXES) or step_kind(d) != KIND_AUDIT:
-        return
-    dest = work_path(w, f"{d['task']}.md", create=True)
-    if not os.path.exists(dest):
-        write_text(dest, body)
-
-
 def _worktree_report(a, d):
     """-> the job worktree's report file of dispatch d (the dev wrote it there, not in the main checkout) when it exists, else None."""
     if not (a.dir and d.get("task")):  # no job worktree without a project dir or a task (non-dev dispatches)
@@ -318,6 +308,13 @@ def plan_check_after_report(w, log, evs, d, v) -> None:
         append_event(log, {"ev": EV_RETRY, "task": d["task"], "note": "\n".join(probs), PLAN_CHECK_RETRY: True})
 
 
+def _keep_audit(a, w, d, v, body, intake_fields) -> None:
+    """Save an audit reply as the step's report file, and file its findings outside the entries to the backlog."""
+    materialize_audit(w, d, v, body)
+    if left := leftovers_of(w, d, body, intake_fields):
+        file_leftovers(backlog_store(a.dir, os.environ), left, os.path.join(WORK_DIR, a.stage, AUDITS_DIR, audit_report_name(d["task"]) or ""))
+
+
 def cmd_report(a) -> None:
     w, log = paths(a)
     evs = read_jsonl(log)
@@ -345,7 +342,7 @@ def cmd_report(a) -> None:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
     v, reason, intake_fields = intake_report(a.dir, a.stage, w, d, body, v, reason, evs)  # auditor reports: the nits answers (audit_intake)
-    _materialize_audit(w, d, v, body)
+    _keep_audit(a, w, d, v, body, intake_fields)
     nits_err = report_nits(a.dir, a.stage, a.id, body) if d["role"] == REVIEWER else ""  # every reviewer report: its nit and inherited items
     rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
     nits_field = {**({NITS_ERROR_KEY: nits_err} if nits_err else {}), **intake_fields}

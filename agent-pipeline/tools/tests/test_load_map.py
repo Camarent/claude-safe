@@ -27,6 +27,7 @@ EXPECTED = {
     "scout": {"code-nav", "bash"},
     "tester": {"code-nav", "bash"},
     "freshness-auditor": {"code-nav"},
+    "examiner": {"code-nav"},
     "plan-reviewer": {"code-nav"},
 }
 

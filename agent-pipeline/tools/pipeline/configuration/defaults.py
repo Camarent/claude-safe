@@ -6,6 +6,7 @@ The names re-exported below have a direct importer in this package or in tests."
 
 from .audit import AUDIT_PROJECT_DEFAULTS
 from .early_plan import __project_defaults__ as _early_plan
+from .entry_flow import __project_defaults__ as _entry_flow
 from .gate_runs import GATE_RUNS_PROJECT_DEFAULTS
 from .gate_runs import __project_defaults__ as _gate_runs_extra
 from .home_guard import HOME_GUARD_PROJECT_DEFAULTS
@@ -34,6 +35,7 @@ PROJECT_DEFAULTS: dict = {
     **GATE_RUNS_PROJECT_DEFAULTS,
     **HOME_GUARD_PROJECT_DEFAULTS,
     **_early_plan,
+    **_entry_flow,
     **_gate_runs_extra,
     **_layout,
     **_limits_run,

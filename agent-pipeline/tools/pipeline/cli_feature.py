@@ -73,6 +73,7 @@ from .configuration import (
 from .configuration.verdicts import PLAN_REVIEWER
 from .context_fallback import context_fallback
 from .ctx import Ctx
+from .entry_probe import card_rules
 from .feature_prompt import carried_sentence, ctx_path, ctx_sentence
 from .plan_dryrun import run_timed
 from .plan_gate_cmd import full_gate_problem
@@ -147,7 +148,7 @@ def plan_prompt(a, phase) -> str:
         f"audits and the publish tail from the phase order), then one `task` per unit of work, "
         f"parallel only when paths do not overlap, then `plan.py check --stage {stage_name}` until it prints OK. "
         f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{plan_syntax.usage_text(plan_parser())}"
-        "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason." + NAV
+        "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason.\n" + card_rules(a.dir, pf.feature_dir(a)) + NAV
     )
 
 

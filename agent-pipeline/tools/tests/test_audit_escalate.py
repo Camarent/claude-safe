@@ -9,8 +9,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, driver
-from pipeline.configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE_MAX_TURNS, project
+from pipeline import audit_phases
+from pipeline.audit_limits import auditor_limits
+from pipeline.configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE_MAX_TURNS, AUDITOR_MAX_TURNS, project
 from pipeline.verdicts import verdict
 
 FLAGS = {"effort": None, "why": "", "ui": False}
@@ -73,12 +74,11 @@ class EscalateTest(unittest.TestCase):
         self.assertEqual(audit_phases._escalated_steps(*args, [rep("audit-sec", "CLEAN")], kinds), [])
 
     def test_turn_cap_of_the_rerun(self):
-        c = argparse.Namespace(dir=self.d, log=os.path.join(self.d, "none.jsonl"))
-        self.assertEqual(driver._auditor_turns(c, {"id": "r", "task": "audit-sec-opus"}), AUDITOR_ESCALATE_MAX_TURNS)
-        self.assertEqual(driver._auditor_turns(c, {"id": "r", "task": "audit-sec"}), project(self.d)["auditor_max_turns"])
+        self.assertEqual(auditor_limits(project(self.d), "audit-sec-opus")[0], AUDITOR_ESCALATE_MAX_TURNS)
+        self.assertEqual(auditor_limits(project(self.d), "audit-sec")[0], AUDITOR_MAX_TURNS)
         with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
             json.dump({"auditor_escalate_max_turns": 7}, f)
-        self.assertEqual(driver._auditor_turns(c, {"id": "r", "task": "audit-sec-opus"}), 7)
+        self.assertEqual(auditor_limits(project(self.d), "audit-sec-opus")[0], 7)
 
 
 if __name__ == "__main__":

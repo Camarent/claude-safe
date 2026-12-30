@@ -1,4 +1,4 @@
-"""Agent frontmatter models match the model tables in pipeline.configuration; sec-auditor.md states the turn caps of the constants."""
+"""Agent frontmatter models match the model tables in pipeline.configuration; sec-auditor.md names the cost budget settings."""
 
 import os
 import re
@@ -8,6 +8,7 @@ import unittest
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from pipeline import configuration as cfg
+from pipeline.configuration.entry_flow import AUDITOR_BUDGET_KEY, AUDITOR_ESCALATE_BUDGET_KEY
 
 AGENTS = os.path.join(TOOLS, "..", "agents")
 
@@ -37,11 +38,12 @@ class AgentModelTables(unittest.TestCase):
         for name, model in DOCUMENTED.items():
             self.assertEqual(_model(name), model, name)
 
-    def test_sec_auditor_turn_caps_match_constants(self):
+    def test_sec_auditor_names_the_budget_settings(self):
         with open(os.path.join(AGENTS, "sec-auditor.md"), encoding="utf-8") as fh:
             text = fh.read()
-        self.assertIn(f"`auditor_max_turns` turns (default {cfg.AUDITOR_MAX_TURNS})", text)
-        self.assertIn(f"`auditor_escalate_max_turns`, default {cfg.AUDITOR_ESCALATE_MAX_TURNS}", text)
+        for key in (AUDITOR_BUDGET_KEY, AUDITOR_ESCALATE_BUDGET_KEY):
+            self.assertIn(f"(`{key}`)", text)
+        self.assertNotIn("max_turns", text)
 
 
 if __name__ == "__main__":
