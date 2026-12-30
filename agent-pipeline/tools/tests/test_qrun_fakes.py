@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import qrun
 import qrun_parts
-from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.tmpdirs import enter_dir, tracked_mkdtemp
 
 NODE_FAIL_OUT = """\
 ▶ suite
@@ -152,6 +152,7 @@ class ExcerptTest(unittest.TestCase):
 class FakeToolTest(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()
+        enter_dir(self.d)
         self.log = os.path.join(self.d, "q.log")
         env = mock.patch.dict(os.environ, {"PATH": self.d + os.pathsep + os.environ["PATH"]})
         env.start()
