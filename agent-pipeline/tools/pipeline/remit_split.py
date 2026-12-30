@@ -3,12 +3,11 @@
 import os
 import re
 
-from .audit_batch import ARCH_AGENT, SEC_AGENT
+from .audit_batch import ARCH_AGENT, SEC_AGENT, covers_security
 from .configuration import (
     AUDITOR_REMIT,
     AUDITORS,
     CLEAN,
-    EV_DISPATCH,
     FIXES,
     PHASE_STAGE_PARTS,
     PLAN_FILE,
@@ -19,6 +18,7 @@ from .configuration import (
     project,
 )
 from .configuration.entry_flow import OFF_ENTRY_HEADING
+from .entry_leftovers import security_findings
 from .util import read_text
 
 
@@ -104,29 +104,36 @@ def _older_only(d, v, body):
     return [] if severe else older
 
 
+def _roadmap_only(a, cfg, d, v, body) -> list[str]:
+    """-> the should-fix lines of an auditor's FIXES when every severe line of it repeats an open roadmap item; [] otherwise."""
+    rel = cfg.get("roadmap_file", "")
+    road = os.path.realpath(os.path.join(a.dir, rel)) if rel else ""
+    inside = road and os.path.commonpath([road, os.path.realpath(a.dir)]) == os.path.realpath(a.dir)  # an absolute or ../ path never leaves the repo
+    if d["role"] not in AUDITORS or v != FIXES or not inside or not os.path.isfile(road):
+        return []
+    listed, severe = roadmap_split(body, read_text(road))
+    return listed if len(listed) == len(severe) else []
+
+
 def _remit(remit, role, evs) -> tuple[str, ...]:
     """-> the remit topics of ROLE. The arch audit of a stage whose log EVS dispatched no sec-auditor (the combined small-batch audit, audit_batch) covers
     security too, so its remit holds the sec-auditor topics as well."""
     topics = tuple(remit[role])
-    if role == ARCH_AGENT and not any(e.get("ev") == EV_DISPATCH and e.get("role") == SEC_AGENT for e in evs):
+    if role == ARCH_AGENT and covers_security(role, evs):
         topics += tuple(remit.get(SEC_AGENT, ()))
     return topics
 
 
 def remit_verdict(a, d, v, body, evs=()):
     """EVS: the events of the stage log (_remit reads which audits ran). -> (verdict, ignored lines). An auditor's FIXES caused only by FAIL lines on Plan.md checklist items outside its remit becomes CLEAN: those findings are logged as ignored, not fixed.
-    An auditor's FIXES whose every severe line is a should-fix that repeats an open roadmap item (pipeline.json `roadmap_file`) becomes CLEAN the same way."""
+    An auditor's FIXES whose every severe line is a should-fix that repeats an open roadmap item (pipeline.json `roadmap_file`) becomes CLEAN the same way.
+    A critical or high security finding outside the entries (entry_leftovers.security_findings) keeps the FIXES."""
+    if v == FIXES and security_findings(a.dir, os.path.join(a.dir, WORK_DIR, a.stage), d, body, evs):
+        return v, []
     cfg = project(a.dir)
-    rel = cfg.get("roadmap_file", "")
-    road = os.path.realpath(os.path.join(a.dir, rel)) if rel else ""
-    inside = road and os.path.commonpath([road, os.path.realpath(a.dir)]) == os.path.realpath(a.dir)  # an absolute or ../ path never leaves the repo
-    if d["role"] in AUDITORS and v == FIXES and inside and os.path.isfile(road):
-        listed, severe = roadmap_split(body, read_text(road))
-        if listed and len(listed) == len(severe):
-            return CLEAN, listed
-    older = _older_only(d, v, body)
-    if older:
-        return CLEAN, older
+    known = _roadmap_only(a, cfg, d, v, body) or _older_only(d, v, body)
+    if known:
+        return CLEAN, known
 
     remit = cfg.get("auditor_remit", AUDITOR_REMIT)
     if d["role"] not in remit or v != FIXES:

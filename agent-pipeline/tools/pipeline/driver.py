@@ -12,10 +12,10 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, docs_commit, entry_session, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
+from . import claude, claude_proc, docs_commit, entry_session, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
-from .audit_limits import auditor_limits
+from .audit_limits import auditor_limits, budget_report
 from .audit_phases import audit_dir_of, save_audit_reply
 from .caller_stream import CallerStream
 from .cli_orch_verdicts import wip_commit
@@ -338,6 +338,20 @@ def _script_step(c, d, workers) -> dict:
     return u
 
 
+def _fill_report(c, d, u, f, reset_failed) -> None:
+    """Write the report file F of dispatch D from its usage U where the session left none, or where the reset before a review failed (RESET_FAILED)."""
+    if u.get("budget_hit") and d["agent"] in AUDITORS and not read_text(f).strip():  # no second run with the same budget
+        _session_end(c, d, u)
+        write_text(f, budget_report(dispatch_task(c, d) or "", d["agent"], u.get("budget", 0)))
+    elif not read_text(f).strip():  # the session ended with no report: its work in progress goes to the job branch before the next try
+        wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})
+        if u.get("error"):  # a failed session that wrote no report: log why it ended
+            _session_end(c, d, u)
+        write_text(f, u["result"])
+    elif reset_failed:  # the reviewer already wrote a report: the failed reset still decides the verdict, its text stays below
+        write_text(f, u["result"] + "\n\n" + read_text(f))
+
+
 def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, dict]:
     """Run dispatch D to its report. `workers` is the test worker cap of the step (run_slots gives each start its share of the host CPUs); None means no cap."""
     workers = workers or {}
@@ -355,7 +369,7 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
         )
         args = claude.with_budget(args, budget)
         if d["agent"] != REVIEWER:  # dev runs in its job worktree with the write guard env; the read-only roles keep the project dir
-            with docs_commit.no_edits_left(c, d):
+            with docs_commit.no_edits_left(c, d), examiner_checkout.edits_named(c, d):
                 u = _dev_session(c, d, f, args, workers)
         else:
             u, reset_failed = _review_session(c, d, f, args, workers)
@@ -363,14 +377,8 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
         _session_end(c, d, u)
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})  # a cut keeps the worktree's work: WIP commit on the job branch
         return d, u, {}
-    if not read_text(f).strip():  # the session ended with no report: its work in progress goes to the job branch before the next try
-        wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})
-        if u.get("error"):  # a failed session that wrote no report: log why it ended
-            _session_end(c, d, u)
-        write_text(f, u["result"])
-    elif reset_failed:  # the reviewer already wrote a report: the failed reset still decides the verdict, its text stays below
-        write_text(f, u["result"] + "\n\n" + read_text(f))
-    if d["agent"] in AUDITORS:
+    _fill_report(c, d, u, f, reset_failed)
+    if d["agent"] in AUDITORS and not u.get("budget_hit"):
         save_audit_reply(c.w, dispatch_task(c, d), u["result"])
     rep = orch("report", c.stage, c.dir, "--id", d["id"])
     if d["agent"] in AUDITORS:  # the driver archives a stage sec or arch report (audit_archive); the auditor never writes history

@@ -15,6 +15,7 @@ from pipeline import audit_fix_plan, entry_cards, plan_check_stage, plan_start_g
 from pipeline.audit_intake import intake_report
 from pipeline.plan_check import errors_of
 from pipeline.plan_entries import entry_problems
+from pipeline.util import read_jsonl
 
 L7 = "- L7 2026-12-30 [bug] a cut run loses its rows | done: a cut run keeps every row | from: demo"
 L8 = "- L8 2026-12-30 [bug] the total is wrong | done: the total counts each row | from: demo"
@@ -76,6 +77,27 @@ class DoneDesignTest(PlanEntriesTest):
     def test_scenarios_files_tests_settings_and_card_names_pass(self):
         self.check("a cut after row 2 keeps rows 1 and 2; tools/store_rows.py and test_store_rows cover it", 0)
         self.check("with entry_probe off nothing changes, and read_rows in report.py shows the open row", 0)
+
+    def test_what_a_reader_must_be_told_is_no_design(self):
+        for done in (
+            "the run ends the same way on macOS and iPhone",
+            "with the new setting `cut_rows` off nothing changes",
+            "the `cut_rows` setting is off by default",
+            "the environment variable CUT_ROWS_DIR names the folder",
+            "for the input `a=1` the row holds 1",
+            "the cut row prints `row_cut`",
+            "each entry keeps its source, src = the report it came from",
+        ):
+            with self.subTest(done):
+                self.check(done, 0)
+
+    def test_an_output_with_an_operator_is_still_design(self):
+        self.check("the run returns `rows >= 3`")
+
+    def test_spec_findings_alone_are_no_card(self):
+        entry_cards.add_spec_findings(str(self.feature), "L8", ["store.py: drop row 2"])
+        self.task(1, "L8: count", "a cut run calls count_rows")
+        self.assertEqual(self.problems(), [])
 
     def test_the_lines_below_the_first_done_line_count_too(self):
         self.check("rows stay\nC2: the limit is >= 3")
@@ -154,10 +176,10 @@ class SpecFindingTest(PlanEntriesTest):
         block = json.dumps({"verdict": "FIXES", "examination": {"status": "partly met", "findings": [finding]}})
         body = f"VERDICT: FIXES\n```json status\n{block}\n```\n"
         events = []
-        for entry, text in (("L7", body), ("L8", body.replace('"high"', '"low"'))):
+        for entry, text in (("L7", body), ("L8", body.replace('"high"', '"low"').replace("partly met", "met").replace("FIXES", "CLEAN"))):
             step = f"audit-exam-{entry}"
             d = {"task": step, "role": "examiner"}
-            verdict, _, _ = intake_report(self.root, "f", str(self.feature), d, text, "FIXES", "report line", [])
+            verdict, _, _ = intake_report(self.root, "f", str(self.feature), d, text, "FIXES" if entry == "L7" else "CLEAN", "report line", [])
             events.append({"ev": "report", "task": step, "verdict": verdict})
         (self.feature / "orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
 
@@ -167,7 +189,9 @@ class SpecFindingTest(PlanEntriesTest):
             self.task(n, title, head="Origin: fix-plan\n")
             rows.append(f"- task-{n} {title} - review: task")
         (self.feature / "TASKS.md").write_text("# f\n\n## Tasks\n" + "\n".join(rows) + "\n", encoding="utf-8")
-        return plan_start_gate.start_blocking_problems(str(self.feature), fix_plan=True)
+        evs = read_jsonl(str(self.feature / "orch.jsonl"))
+        evs.append({"ev": "dispatch", "id": "a1", "task": "fix-plan-1", "known": ["task-1", "task-2"], "class_asked": True})
+        return plan_start_gate.fix_round_problems(str(self.feature), evs, "fix-plan-1")
 
     def test_the_finding_goes_to_the_card_of_its_entry_only(self):
         self.assertIn("## Spec findings\n- store.py: a cut in row 2 must drop row 2", entry_cards.read_card(str(self.feature), "L7"))

@@ -81,6 +81,7 @@ from .configuration import (
     JOB_DIR_MIN_PARTS,
     KIND_FIX_PLAN,
     PASS,
+    PLAN_CHECK_RETRY,
     RETRY_DISCARD_FLAG,
     RETRY_FROM_FLAG,
     REVIEWER,
@@ -96,7 +97,7 @@ from .event_links import dispatch_links
 from .graph import decide, while_running
 from .nits_store import NITS_ERROR_KEY, report_nits
 from .plan_files import is_last_phase, plan_digest
-from .plan_start_gate import plan_check_ask, start_blocking_problems
+from .plan_start_gate import fix_round_problems, plan_check_ask, start_blocking_problems
 from .remit_split import remit_verdict
 from .report_marks import record_marks
 from .requests import take_request
@@ -293,9 +294,6 @@ def _override_verdict(a, d, f):
     return m.group(1), f"lead override: {a.text.strip()}"[:WHY_MAX]
 
 
-PLAN_CHECK_RETRY = "plan_check"  # key of a retry event that carries the start-check problems of a fix plan
-
-
 def plan_check_after_report(w, log, evs, d, v) -> None:
     """A fix-plan architect report DONE: the start checks run on stage folder W at once. Problems go back as the note of one more
     fix-plan run (one retry event, the retry note path); a clean plan changes nothing."""
@@ -303,7 +301,7 @@ def plan_check_after_report(w, log, evs, d, v) -> None:
         return
     if d.get("plan") == plan_digest(w):  # the round wrote no task: the stage plan is unchanged, nothing new to check
         return
-    probs = start_blocking_problems(w, fix_plan=True)
+    probs = start_blocking_problems(w, fix_plan=True) + fix_round_problems(w, evs, d["task"])
     if probs and not any(e["ev"] == EV_RETRY and e.get(PLAN_CHECK_RETRY) and e["task"] == d["task"] for e in evs):
         append_event(log, {"ev": EV_RETRY, "task": d["task"], "note": "\n".join(probs), PLAN_CHECK_RETRY: True})
 

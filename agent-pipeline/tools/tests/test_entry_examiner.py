@@ -6,10 +6,11 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import examiner, limits
-from pipeline.configuration import BACKLOG_NOTES_PATH, BLOCKED, CLEAN, FIXES
+from pipeline import audit_stale, examiner, limits
+from pipeline.configuration import BACKLOG_NOTES_PATH, BLOCKED, CLEAN, FIXES, project
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FAULT, L7, L8, EntryStage, report
 
@@ -31,7 +32,26 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(self.verdict(report("partly met", {**FAULT, "severity": "medium"})).verdict, FIXES)
         for change in ({"severity": "low"}, {"how": "read"}, {"scope": "other"}, {"new": False}):
             with self.subTest(change):
-                self.assertEqual(self.verdict(report("partly met", {**FAULT, **change})).verdict, CLEAN)
+                self.assertEqual(self.verdict(report("met", {**FAULT, **change})).verdict, CLEAN)
+
+    def test_a_field_in_other_case_still_blocks(self):
+        for change in ({"severity": "High"}, {"how": "Ran"}, {"scope": "Entry"}, {"kind": "Code"}):
+            with self.subTest(change):
+                self.assertEqual(self.verdict(report("Partly met", {**FAULT, **change}), word=FIXES).verdict, FIXES)
+
+    def test_a_field_that_is_missing_or_holds_another_word_is_no_proof(self):
+        changes: tuple[dict, ...] = ({"how": "reproduced"}, {"scope": "L7"}, {"kind": "bug"}, {"new": "yes"}, *({key: None} for key in FAULT))
+        for change in changes:
+            finding = {key: value for key, value in {**FAULT, **change}.items() if value is not None}
+            with self.subTest(change):
+                found = self.verdict(report("met", finding))
+                self.assertEqual((found.verdict, found.reason), (BLOCKED, examiner.EXAM_UNPROVEN_REASON))
+
+    def test_a_fault_named_without_a_blocking_finding_is_no_verdict(self):
+        read = {**FAULT, "how": "read"}
+        for status, word in (("met", FIXES), ("partly met", FIXES), ("partly met", CLEAN), ("not met", CLEAN)):
+            with self.subTest(status=status, word=word):
+                self.assertEqual(self.verdict(report(status, read), word=word).reason, examiner.EXAM_UNPROVEN_REASON)
 
     def test_a_met_status_does_not_hide_a_blocking_finding(self):
         self.assertEqual(self.verdict(report("met", FAULT)).verdict, FIXES)
@@ -130,6 +150,38 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
     def test_a_proved_finding_outside_the_entry_goes_to_the_backlog(self):
         self.finish_audits(self.to_audits(), report("met", {**FAULT, "scope": "other"}))
         self.assertIn(FAULT["text"], Path(self.d, BACKLOG_NOTES_PATH).read_text(encoding="utf-8"))
+
+    def test_a_stage_that_landed_gets_no_examiner(self):
+        a = argparse.Namespace(dir=self.d, stage="s")
+        self.assertEqual(len(examiner.examiner_kinds(a, {"entry_examiner": True})), 2)
+        Path(self.d, ".work/s/orch.jsonl").write_text(json.dumps({"ev": "skip", "task": "master-merged"}) + "\n", encoding="utf-8")
+        self.assertEqual(examiner.examiner_kinds(a, {"entry_examiner": True}), [])
+
+    def test_the_brief_names_the_repo_folder_and_the_budget(self):
+        self.setting(repo="code")
+        prompt = examiner.exam_prompt(argparse.Namespace(dir=self.d, stage="s"), {**project(self.d), "auditor_max_budget_usd": 1.5}, "audit-exam-L7", "")
+        self.assertIn(f"{self.d}/code", prompt)
+        self.assertIn("1.5 USD", prompt)
+
+    def test_a_docs_entry_is_examined_by_checking_its_text(self):
+        Path(self.d, ".work/s/feedback/entries.md").write_text(f"{L7}\n{L8.replace('[bug]', '[docs]')}\n", encoding="utf-8")
+        a, cfg = argparse.Namespace(dir=self.d, stage="s"), project(self.d)
+        self.assertIn("no reason for BLOCKED", examiner.exam_prompt(a, cfg, "audit-exam-L8", ""))
+        self.assertNotIn("no reason for BLOCKED", examiner.exam_prompt(a, cfg, "audit-exam-L7", ""))
+
+    def test_a_report_of_an_older_head_runs_again_before_the_fix_plan(self):
+        self.flags("no-docs", "no-docs no-audit")
+        steps = self.to_audits()
+        with mock.patch.object(audit_stale.gitx, "try_text", return_value="f" * 40):
+            self.finish_audits(steps, report("partly met", FAULT, word="FIXES"))
+            again: list[str] = []
+            while "audit-exam-L7" not in again:
+                ds = self.batch()
+                again += [self.step_of(d) for d in ds]
+                self.assertNotIn("fix-plan-1", again)
+                for d in ds:
+                    if d["agent"] != "examiner":
+                        self.answer(d, "VERDICT: DONE")
 
     def test_a_stage_without_audits_is_still_examined(self):
         self.flags("no-docs", "no-docs no-audit")

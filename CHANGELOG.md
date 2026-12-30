@@ -12,7 +12,7 @@ All notable changes to this project are listed here. The format follows
 - backlog features: an optional examiner for how the entries meet (`entry_pairs_examiner`, off)
 - backlog features: a dev can go on in the finished session of the same entry (`entry_session`, off)
 - plan checks: `done-design:` and `entry-research:` for features made from backlog entries, and the warning `entry-split:` when `entry_session` is on
-- fix plans: a fix task names its fault class and every other site, and after an examiner only the failed entry is planned again; the stage does not start otherwise (`fix_class_check`)
+- fix plans: a fix task names its fault class and every other site, and after an examiner only the failed entry is planned again; a plan that misses this is written again before anybody builds its tasks (`fix_class_check`)
 - dev: `dev_end_check_cmd` is a quick lint check that `wt.py commit` runs after the commit, so the dev gets the findings in the same session
 - `scripts/dev.sh treeguards` runs the tests that scan the whole tree; `check` includes it
 - gates: a gate, test or pre-review test run that holds more memory than its share (`run_memory_share`) is stopped alone, with a message that says so; the share shrinks while the host is nearly full, and a stopped run counts as neither red nor green
@@ -22,7 +22,8 @@ All notable changes to this project are listed here. The format follows
 ### Changed
 
 - audits: a cost budget (`auditor_max_budget_usd`, `auditor_escalate_max_budget_usd`) ends an auditor session; the turn caps `auditor_max_turns` and `auditor_escalate_max_turns` are off by default
-- audits: an auditor may run one test file or a short script to prove a finding, and a finding outside the entries of a backlog feature goes to the backlog instead of a fix round
+- audits: an auditor may run one test file or a short script to prove a finding, and a finding outside the entries of a backlog feature goes to the backlog instead of a fix round; a critical or high security finding there still blocks (`off_entry_security_blocks`)
+- audits: a session cut at its cost budget is not run again with the same budget: a first sec or arch pass goes to the Opus rerun, any other audit asks the lead
 
 ### Fixed
 

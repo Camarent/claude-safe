@@ -10,6 +10,7 @@ ENTRY_EXAMINER_KEY = "entry_examiner"  # the last phase of a feature runs one ex
 ENTRY_PAIRS_KEY = "entry_pairs_examiner"  # one more examiner looks at how the entries of a feature meet; off until its value is measured
 ENTRY_SESSION_KEY = "entry_session"  # a dev goes on in the finished session of the same entry; off until its cost is measured
 SESS_RESUMED = "resumed"  # metrics session field of such a run
+OFF_ENTRY_SECURITY_KEY = "off_entry_security_blocks"  # a critical or high security finding outside the entries still asks for a fix
 FIX_CLASS_KEY = "fix_class_check"  # a fix plan names the fault class and its other sites, checked by script
 
 # models and limits
@@ -55,9 +56,20 @@ EXAM_STATUSES = (EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET)
 EXAM_BLOCKING_SEVERITIES = ("high", "medium")  # a finding of these severities blocks the entry when it was reproduced
 EXAM_SEVERITIES = (*EXAM_BLOCKING_SEVERITIES, "low")
 EXAM_RAN = "ran"  # the finding was reproduced by running code; anything else was only read
+EXAM_READ = "read"  # the other word: the finding was only read
+EXAM_KIND_CODE = "code"  # the finding is about the code
 EXAM_KIND_SPEC = "spec"  # the finding is about the entry's card or task text, not the code
 EXAM_SCOPE_ENTRY = "entry"  # the finding is inside the entry; anything else goes to the backlog
+EXAM_SCOPE_OTHER = "other"  # the finding is outside the entry
+EXAM_WORDS = {  # finding fields and the words each may hold; a finding with another word is no proof
+    "severity": EXAM_SEVERITIES,
+    "how": (EXAM_RAN, EXAM_READ),
+    "scope": (EXAM_SCOPE_ENTRY, EXAM_SCOPE_OTHER),
+    "kind": (EXAM_KIND_CODE, EXAM_KIND_SPEC),
+}
+EXAM_TEXT_KINDS = ("docs",)  # entry kinds whose result is text: the examiner checks its statements, it need not run new code
 OFF_ENTRY_HEADING = "## Outside the entries (not blocking)"  # audit report section: findings outside the entries, filed to the backlog
+OFF_ENTRY_SECURITY_FIELD = "off_entry_security"  # report event field: the off-entry security findings that block
 OFF_ENTRY_BACKLOG_KIND = "bug"  # kind of the backlog entry of such a finding
 OFF_ENTRY_BACKLOG_DONE = "the case in {report} gives the right result"  # its done text; {report} is the report file name
 
@@ -78,6 +90,7 @@ __project_defaults__: dict = {
     ENTRY_EXAMINER_KEY: True,
     ENTRY_PAIRS_KEY: False,
     ENTRY_SESSION_KEY: False,
+    OFF_ENTRY_SECURITY_KEY: True,
     FIX_CLASS_KEY: True,
     EXAMINER_MODEL_KEY: MODEL_SONNET,
     PROBE_MODEL_KEY: MODEL_SONNET,

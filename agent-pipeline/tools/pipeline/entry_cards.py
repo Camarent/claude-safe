@@ -13,6 +13,7 @@ from .configuration.entry_flow import (
     CARD_MAX_CHARS,
     CARD_RESEARCH_LINE,
     CARD_SCENARIOS,
+    CARD_SECTIONS,
     CARD_SPEC_FINDINGS,
     CARDS_DIR,
     ENTRY_BRIEFS_KEY,
@@ -27,7 +28,10 @@ from .task_text import field
 from .util import read_text, write_text
 
 _ID_RE = re.compile(ENTRY_ID_PATTERN)
-_SECTION_RE = re.compile(r"^## (.+?)\s*$")
+_HEADING_RE = re.compile(r"^(#{2,3})\s+(.+?)\s*$")
+_HEADING_LEAD_RE = re.compile(r"^(?:\d+\s*[.):]\s*)?")  # `2. Reproduction`
+_MARKUP_RE = re.compile(r"[*_`]")
+_FENCE = "```"
 
 
 def feature_folder(root: str, stage: str) -> str:
@@ -96,7 +100,40 @@ def read_card(feature_dir: str, entry_id: str) -> str:
 
 def is_research(card: str) -> bool:
     """-> True when the CARD says its entry needs a research task before its design."""
-    return CARD_RESEARCH_LINE.lower() in (line.strip().lower() for line in card.splitlines())
+    return any(is_research_line(line) for line in card.splitlines())
+
+
+def is_research_line(line: str) -> bool:
+    """-> True for the CARD_RESEARCH_LINE, also in bold, as a list item, in other case or with a full stop."""
+    return " ".join(_MARKUP_RE.sub("", line).strip(" -.").lower().split()) == CARD_RESEARCH_LINE.lower()
+
+
+def heading_of(line: str) -> tuple[str, str] | None:
+    """-> (section name, the words after it) of a card heading LINE, None for any other line. A known section is found under a number, markup, other case
+    or words behind its name (`### 3. **Scenarios** (runnable):`); an unknown `## ` heading keeps its text, an unknown `### ` one is part of its section."""
+    m = _HEADING_RE.match(line)
+    if not m:
+        return None
+    text = _HEADING_LEAD_RE.sub("", _MARKUP_RE.sub("", m[2]))
+    for name in (*CARD_SECTIONS, CARD_SPEC_FINDINGS):
+        if re.match(rf"{re.escape(name)}(?!\w)", text, re.I):
+            return name, text[len(name) :].strip(" :-\u2013\u2014")
+    return (m[2], "") if m[1] == "##" else None
+
+
+def plain_headings(text: str) -> str:
+    """-> card TEXT with each known section under its plain heading; words that stood behind the name become the first line of the section. Code fences stay."""
+    lines, fenced = [], False
+    for line in text.splitlines():
+        fenced ^= line.lstrip().startswith(_FENCE)
+        found = None if fenced else heading_of(line)
+        lines += [line] if found is None else [f"## {found[0]}", *([found[1]] if found[1] else [])]
+    return "\n".join(lines)
+
+
+def probed(card: str) -> bool:
+    """-> True when CARD holds more than the spec findings a script added: a probe or a person wrote it."""
+    return bool(without_section(card, CARD_SPEC_FINDINGS))
 
 
 def card_sections(card: str) -> dict[str, str]:
@@ -104,8 +141,8 @@ def card_sections(card: str) -> dict[str, str]:
     found: dict[str, list[str]] = {}
     body: list[str] | None = None
     for line in card.splitlines():
-        if m := _SECTION_RE.match(line):
-            body = found.setdefault(m[1], [])
+        if heading := heading_of(line):
+            body = found.setdefault(heading[0], [])
         elif body is not None:
             body.append(line)
     return {name: "\n".join(lines).strip() for name, lines in found.items()}
@@ -115,8 +152,8 @@ def without_section(card: str, name: str) -> str:
     """-> CARD without its `## NAME` section."""
     kept, skip = [], False
     for line in card.splitlines():
-        if m := _SECTION_RE.match(line):
-            skip = m[1] == name
+        if heading := heading_of(line):
+            skip = heading[0] == name
         if not skip:
             kept.append(line)
     return "\n".join(kept).strip()

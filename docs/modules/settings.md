@@ -23,6 +23,7 @@ Names and defaults: `configuration/entry_flow.py`. Each switch set to false give
 | `entry_examiner` | true | one examiner per entry in the last phase; `examiner_model` |
 | `entry_pairs_examiner` | false | one more examiner for how the entries meet; not measured yet |
 | `entry_session` | false | a dev goes on in the session of the same entry; `entry_session_max_context`; the plan check then warns of side-by-side tasks (`entry-split:`); not measured yet |
+| `off_entry_security_blocks` | true | a critical or high security finding outside the entries asks for a fix; false files it to the backlog |
 | `fix_class_check` | true | a fix task names its fault class and covers the other sites |
 | `auditor_max_budget_usd`, `auditor_escalate_max_budget_usd` | 2.5, 6.0 | cost budget of an auditor or examiner session, and of the Opus rerun; 0 = none |
 

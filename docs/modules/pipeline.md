@@ -66,6 +66,9 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [entry_leftovers.py](../../agent-pipeline/tools/pipeline/entry_leftovers.py) - audit findings outside the entries, filed to the backlog.
 - [examiner.py](../../agent-pipeline/tools/pipeline/examiner.py) - examiner steps, their brief and the verdict taken from the report.
 - [fix_class.py](../../agent-pipeline/tools/pipeline/fix_class.py) - fault class, other sites and entry scope of fix tasks.
+- [fix_round.py](../../agent-pipeline/tools/pipeline/fix_round.py) - the tasks a fix-plan round added, and the plans that are written again.
+- [entry_drops.py](../../agent-pipeline/tools/pipeline/entry_drops.py) - entries whose every task the owner skipped.
+- [examiner_checkout.py](../../agent-pipeline/tools/pipeline/examiner_checkout.py) - names what an examiner changed in the main checkout.
 - [audit_limits.py](../../agent-pipeline/tools/pipeline/audit_limits.py) - cost budget and turn cap of an auditor session.
 - [audit_scan_phases.py](../../agent-pipeline/tools/pipeline/audit_scan_phases.py) - scans and open PR alerts before the audits.
 - [caller_stream.py](../../agent-pipeline/tools/pipeline/caller_stream.py) - output capture of one thread.

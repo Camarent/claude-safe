@@ -1,8 +1,6 @@
 """Fix tasks cover a class of fault and the entries that failed: the clauses of the fix-plan brief that ask for it, and the start checks that read it back."""
 
-import os
-
-from .configuration import AUDIT_STEP_PREFIX, EV_REPORT, FIXES, ORCH_LOG, project
+from .configuration import AUDIT_STEP_PREFIX, EV_REPORT, EV_SKIP, FIXES, project
 from .configuration.entry_flow import (
     CARDS_DIR,
     ENTRY_HEADER,
@@ -12,13 +10,13 @@ from .configuration.entry_flow import (
     FIX_CLASS_PREFIX,
     FIX_SCOPE_PREFIX,
     OFF_ENTRY_HEADING,
+    OFF_ENTRY_SECURITY_KEY,
     OTHER_SITES_HEADER,
 )
 from .entry_cards import briefs_on, entries_of_text, entries_text, entry_of_step, feature_folder, feature_of_stage_dir, folder_entries, stage_entries
 from .plan_check_task import workspace
 from .plan_files import paths_in
-from .task_text import done_block, field, has_fix_origin
-from .util import read_jsonl, read_text
+from .task_text import done_block, field
 
 SITE_SEP = ";"
 NO_SITES = "none"
@@ -29,6 +27,12 @@ _CLASS_CLAUSE = (
     f"file gets two more header lines: `{FAULT_CLASS_HEADER}: <the rule that was broken>` and `{OTHER_SITES_HEADER}: <path symbol>; <path symbol>` "
     f"(or `{OTHER_SITES_HEADER}: none - <the search that found no other>`). The task covers each site it lists: its path is in the task's Done or "
     "Predicted paths. A script checks both lines."
+)
+
+
+_SECURITY_CLAUSE = (
+    " The exception: a critical or high finding there, or one without a severity word, in the report of the audit that covers security (the sec audit, or the "
+    "arch audit when no sec audit ran). It is not in the backlog: plan it."
 )
 
 
@@ -46,36 +50,36 @@ def entries_clause(root: str, stage: str) -> str:
         f" A fix task for a backlog entry gets the header line `{ENTRY_HEADER}: <id>`. When a finding is about the spec (the card or the task text asked "
         f"for the wrong thing), replan that entry only: correct its card under `{CARDS_DIR}/`, write new tasks for it, and leave the tasks and the "
         f"cards of every other entry as they are. Skip the report section `{OFF_ENTRY_HEADING}`: a script filed it to the backlog."
-        f" The entries of this feature:\n{entries_text(feature_folder(root, stage), entries)}\n"
+        + (_SECURITY_CLAUSE if project(root).get(OFF_ENTRY_SECURITY_KEY) else "")
+        + f" The entries of this feature:\n{entries_text(feature_folder(root, stage), entries)}\n"
     )
 
 
-def _exam_verdicts(d: str) -> tuple[dict[str, str], bool]:
-    """-> ({entry id: the last first-look verdict of its examiner}, whether another audit asked for fixes too) of stage folder D; ({}, False) once a second
-    look ran: a later fix plan is not about the examiners."""
+def _exam_verdicts(evs: list[dict]) -> tuple[dict[str, str], bool]:
+    """-> ({entry id: the last first-look verdict of its examiner}, whether another audit asked for fixes too), from the stage log EVS; a step the owner
+    skipped counts for neither. ({}, False) once a second look ran: a later fix plan is not about the examiners."""
     looks: dict[str, str] = {}
     others: dict[str, str] = {}
-    for e in read_jsonl(os.path.join(d, ORCH_LOG)):
+    for e in evs:
         task = str(e.get("task") or "")
-        if e.get("ev") != EV_REPORT or not task.startswith(AUDIT_STEP_PREFIX):
+        if e.get("ev") not in (EV_REPORT, EV_SKIP) or not task.startswith(AUDIT_STEP_PREFIX):
             continue
         entry = entry_of_step(task)
         if entry and task != EXAMINER_STEP_PREFIX + entry:
             return {}, False
-        (looks if entry else others)[entry or task] = e.get("verdict", "")
+        (looks if entry else others)[entry or task] = e.get("verdict", "") if e["ev"] == EV_REPORT else ""
     return looks, FIXES in others.values()
 
 
-def fix_scope_problems(d: str, ents: list[dict], fix_plan: bool = False) -> list[str]:
-    """-> the `fix-scope:` problems of the fix-plan round after the examiners: an entry they failed that no fix task names, and, when only examiners asked
-    for fixes, a fix task for an entry they found met."""
-    looks, others = _exam_verdicts(d) if fix_plan else ({}, False)
+def scope_problems(d: str, evs: list[dict], texts: dict[str, str]) -> list[str]:
+    """-> the `fix-scope:` problems of the fix-plan round that answers the examiners, TEXTS being the task files it added to stage folder D: an entry they
+    failed that no task names, and, when only examiners asked for fixes, a task for an entry they found met."""
+    looks, others = _exam_verdicts(evs)
     failed = {entry for entry, verdict in looks.items() if verdict == FIXES}
     if not failed:
         return []
     entries = folder_entries(feature_of_stage_dir(d))
-    texts = {e["id"]: read_text(os.path.join(d, f"{e['id']}.md")) for e in ents}
-    planned = {tid: {e.id for e in entries_of_text(entries, text)} for tid, text in texts.items() if has_fix_origin(text)}
+    planned = {tid: {e.id for e in entries_of_text(entries, text)} for tid, text in texts.items()}
     probs = [
         f"{FIX_SCOPE_PREFIX} the examiner failed {entry}, but no fix task has the header line `{ENTRY_HEADER}: {entry}`"
         for entry in sorted(failed - set().union(*planned.values()))
@@ -117,10 +121,9 @@ def _task_problems(tid: str, text: str) -> list[str]:
     return probs
 
 
-def fix_class_problems(d: str, ents: list[dict], fix_plan: bool = False) -> list[str]:
-    """-> one `fix-class:` problem per fix task of stage folder D that names no fault class or no other sites, or leaves a site it names out.
-    Only a fix-plan round (FIX_PLAN) is checked, and only the tasks it wrote (their Origin header)."""
-    if not fix_plan or not project(workspace(d)).get(FIX_CLASS_KEY):
+def class_problems(d: str, texts: dict[str, str]) -> list[str]:
+    """-> one `fix-class:` problem per task of TEXTS ({task id: file text}, the tasks one fix-plan round added to stage folder D) that names no fault class or
+    no other sites, or leaves a site it names out."""
+    if not project(workspace(d)).get(FIX_CLASS_KEY):
         return []
-    texts = {e["id"]: read_text(os.path.join(d, f"{e['id']}.md")) for e in ents}
-    return [p for tid, text in texts.items() if has_fix_origin(text) for p in _task_problems(tid, text)]
+    return [p for tid, text in texts.items() for p in _task_problems(tid, text)]

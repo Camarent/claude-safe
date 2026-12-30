@@ -2,7 +2,7 @@
 
 import os
 
-from .configuration import DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, SMALL_BATCH_AUDIT_MAX_TASKS, WORK_DIR
+from .configuration import DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, EV_DISPATCH, SMALL_BATCH_AUDIT_MAX_TASKS, WORK_DIR
 from .task_text import has_fix_origin
 from .util import read_text
 
@@ -10,6 +10,11 @@ COMBINED_FLAG = "combined_audit"  # key in the audit flags: True when the stage 
 SMALL_BATCH_KEY = "small_batch_audit_max_tasks"  # pipeline.json setting; 0 turns the combined audit off
 ARCH_AGENT = "arch-auditor"
 SEC_AGENT = "sec-auditor"
+
+
+def covers_security(role: str, evs: list[dict]) -> bool:
+    """-> True for the sec audit, and for the arch audit of a stage whose log EVS dispatched no sec-auditor (the combined small-batch audit)."""
+    return role == SEC_AGENT or (role == ARCH_AGENT and not any(e.get("ev") == EV_DISPATCH and e.get("role") == SEC_AGENT for e in evs))
 
 
 def batch_max(cfg) -> int:

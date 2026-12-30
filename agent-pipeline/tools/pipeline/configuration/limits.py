@@ -436,6 +436,7 @@ EV_GATE_CMD = "gate_cmd"  # metrics.jsonl: one record per gate command run by th
 EV_RETRY_REFRESH = "retry_refresh"  # orch.jsonl: `retry` rebased the job branch (or dropped leftovers); no verdict, so history() must not end on it
 EV_PROVIDER_FALLBACK = "provider_fallback"  # orch.jsonl: a session of a non-claude provider failed cleanly and reran on claude (provider, role, dispatch); the
 # retro counts them per provider
+EV_CHECKOUT_DIRTY = "checkout_dirty"  # orch.jsonl: paths of the main checkout that became dirty while an examiner ran (id, files)
 EV_SESSION_END = "session_end"  # orch.jsonl: a dispatch's session ended with no report (id, reason: the stop, the wall or turn cap, the claude exit code)
 SESSION_TIMEOUT_RESULT = "wave: session timeout"  # result of a claude run killed at its wall cap; session_end reason maps it
 CLAUDE_RC_PREFIX = "wave: claude rc="  # result of a claude run that exited non-zero; the exit code follows the prefix

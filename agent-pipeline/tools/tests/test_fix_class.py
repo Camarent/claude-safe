@@ -31,9 +31,10 @@ class FixClassTest(unittest.TestCase):
         (self.stage / "TASKS.md").write_text("# f\n\n## Tasks\n- task-1 L7: first - review: task\n- task-2 L7: fix - review: task\n", encoding="utf-8")
         (self.stage / "task-1.md").write_text("# task-1: L7: first\n\nTest: x\nDone: y\n", encoding="utf-8")
 
-    def problems(self, text, fix_plan=True):
+    def problems(self, text, known=("task-1",), asked=True):
         (self.stage / "task-2.md").write_text(text, encoding="utf-8")
-        return plan_start_gate.start_blocking_problems(str(self.stage), fix_plan=fix_plan)
+        evs = [{"ev": "dispatch", "id": "a1", "task": "fix-plan-1", "known": list(known), "class_asked": asked}]
+        return plan_start_gate.fix_round_problems(str(self.stage), evs, "fix-plan-1")
 
     def test_the_brief_asks_for_the_class_and_its_other_sites(self):
         a = argparse.Namespace(dir=self.root, stage="f")
@@ -57,8 +58,11 @@ class FixClassTest(unittest.TestCase):
         self.assertEqual(self.problems(HEAD + CLASS + "Other-sites: none - grep read_setting over tools\n" + BODY), [])
 
     def test_only_tasks_of_a_fix_round_are_checked(self):
-        self.assertEqual(self.problems(HEAD.replace("Origin: fix-plan\n", "") + BODY), [])
-        self.assertEqual(self.problems(HEAD + BODY, fix_plan=False), [])
+        self.assertEqual(self.problems(HEAD + BODY, known=("task-1", "task-2")), [])
+        self.assertEqual(self.problems(HEAD + BODY, asked=False), [])
+
+    def test_a_task_file_the_cleanup_deleted_is_no_problem(self):
+        self.assertEqual(self.problems(""), [])
 
     def test_the_setting_turns_the_check_and_the_clause_off(self):
         Path(self.root, "pipeline.json").write_text(json.dumps({"fix_class_check": False}), encoding="utf-8")

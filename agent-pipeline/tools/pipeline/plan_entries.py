@@ -15,7 +15,7 @@ from .configuration.entry_flow import (
     ENTRY_SPLIT_PREFIX,
     SUGGESTION_FIELD,
 )
-from .entry_cards import entries_of_text, feature_of_stage_dir, folder_entries, is_research, read_card
+from .entry_cards import entries_of_text, feature_of_stage_dir, folder_entries, is_research, probed, read_card
 from .plan_check_task import workspace
 from .plan_files import task_type
 from .plan_rules_gates import transitive_deps
@@ -25,10 +25,18 @@ from .util import read_text
 CODE, RESEARCH = "code", "research"
 _PATH_RE = re.compile(r"[\w.*-]*/[\w./*-]+|\b[\w*-]+\.[A-Za-z]\w{0,4}\b")  # a path or a file name: a Done line may name files
 _OPERATOR_RE = re.compile(r"==|!=|<=|>=|=~|&&|\|\||(?<=\s)[<>](?=\s*[\w\"'])")
-_VALUE_RE = re.compile(r"\b[A-Za-z_]\w*\s*=\s*[\w\"'(\[{.-]+|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b")  # `name = value`, or the name of a constant
+_LITERAL = r"(?:[\"'(\[{]|[-.]?\d|(?:true|false|null|none)\b|[A-Z][A-Z0-9_]+\b|\w+[.(_]\w*)"  # what stands right of `=` in code; plain prose does not
+_VALUE_RE = re.compile(rf"\b[A-Za-z_]\w*\s*=\s*(?:{_LITERAL})[\w\"'(\[{{.-]*|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b")  # `name = value`, or a constant's name
 _HELPER_RE = re.compile(
-    r"\b[A-Za-z_]\w*(?=\(\))|\b_?[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|\b_[a-z][a-z0-9]*\b|\b[a-z]+[A-Z]\w*\b"
+    r"\b[A-Za-z_]\w*(?=\(\))|\b_?[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|\b_[a-z][a-z0-9]*\b|\b[a-z]{2,}(?:[A-Z][a-z0-9]+)+\b"
 )  # name(), snake_case, _private, camelCase
+_SPAN = r"`(?:(?!==)[^`<>!])+`"  # a backticked text without an operator
+_NAMED = r"(?:settings?|options?|flags?|environment variables?|env(?:ironment)? vars?)"
+_STATED_RE = re.compile(  # what a Done line must be able to say: the name of a setting or environment variable, an input, a result the user sees
+    rf"\b{_NAMED}\s+(?:named\s+|called\s+)?(?:`\w+`|\w*_\w+)|(?:`\w+`|\b\w*_\w+)\s+{_NAMED}\b|\$\w+"
+    rf"|\binputs?\s+(?:{_SPAN}|\w+=[\w\"']+)|\b(?:given|gives?|returns?|prints?|says?|shows?|reports?|answers?|ends with)\s+{_SPAN}",
+    re.I,
+)
 _TEST_PREFIX = "test_"
 _DESIGN_KINDS = (("the operator", _OPERATOR_RE), ("the constant or value", _VALUE_RE), ("the name", _HELPER_RE))
 
@@ -46,8 +54,9 @@ class _Stage:
 
 
 def _design_tokens(line: str, known: str) -> list[tuple[str, str]]:
-    """-> (kind, token) of each design detail in Done LINE that the text KNOWN does not hold. A path, a file name and a test name are no design detail."""
-    text = _PATH_RE.sub(" ", line)
+    """-> (kind, token) of each design detail in Done LINE that the text KNOWN does not hold. A path, a file name, a test name, and what
+    _STATED_RE names are no design detail."""
+    text = _STATED_RE.sub(" ", _PATH_RE.sub(" ", line))
     found = []
     for kind, pattern in _DESIGN_KINDS:
         for m in pattern.finditer(text):
@@ -117,9 +126,9 @@ def _problems_of(entry: Entry, stage: _Stage) -> list[str]:
 
 
 def _done_problems(tid: str, stage: _Stage) -> list[str]:
-    """-> the `done-design:` errors of code task TID, when an entry it closes has a card."""
+    """-> the `done-design:` errors of code task TID, when an entry it closes has a card (one that holds spec findings alone is none)."""
     owned = stage.owners[tid]
-    cards = [card for e in owned if (card := read_card(stage.feature, e.id))]
+    cards = [card for e in owned if probed(card := read_card(stage.feature, e.id))]
     if not cards or task_type(stage.texts[tid]) != CODE:
         return []
     return done_design_problems(tid, stage.texts[tid], "\n".join([*stage.cfg, *map(render_line, owned), *cards]))
@@ -141,9 +150,11 @@ CARD_RULES = (
     "This request is a set of backlog entries. {folder} holds a card per entry: what a probe saw when it ran the code. Read the cards first; plan from them, "
     "not from a guess.\n"
     "- One entry is one task, unless its files force a split.\n"
-    "- Done holds the card's scenarios as input and expected result, plus constraints: the files, a named setting, `no permission widened`. This rule wins "
-    "over the general one that a Done line names symbols: no operators, constant values or helper names that are not on the card, and no mutation. A design "
-    "idea goes to a `{suggestion}:` line; the dev may choose another one.\n"
+    "- Done holds the card's scenarios as input and expected result, plus constraints: the "
+    "files, a named setting (write ``setting `name` ``), an input (``input `a=1` ``), a result the user sees (``prints `x` ``), "
+    "`no permission widened`. "
+    "This rule wins over the general one that a Done line names symbols: no operators, constant values or helper names that are "
+    "not on the card, and no mutation. A design idea goes to a `{suggestion}:` line; the dev may choose another one.\n"
     "- A card with the line `{research}`: a `Type: research` task for the entry comes first, and its other tasks depend on it.\n"
     "- A card line marked {unchecked} is a guess: keep it out of Done, or let the task check it.\n"
 )

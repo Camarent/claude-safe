@@ -27,26 +27,27 @@ class SkippedPhase(NamedTuple):
     paths: frozenset[str]
 
 
-def _skip_note(evs: list[dict], tid: str) -> str | None:
+def skip_note(evs: list[dict], tid: str) -> str | None:
     """-> the note of task TID's skip when a skip is its newest event ("" for a skip with no note), else None."""
     mine = history(evs, tid)
     return str(mine[-1].get("note") or "") if mine and mine[-1]["ev"] == EV_SKIP else None
 
 
-def _reported_done(evs: list[dict], tids: list[str]) -> bool:
+def reported_done(evs: list[dict], tids: list[str]) -> bool:
     """True when a session finished one of the tasks TIDS or a reviewer passed it: the skip then accepts that work as it is."""
     return any(e["ev"] == EV_REPORT and e.get("task") in tids and e.get("role") != SCRIPT and e.get("verdict") in SUCCESS_VERDICTS for e in evs)
 
 
-def _committed(folder: Path, repo: str, branch: str, evs: list[dict], tids: list[str], paths: frozenset[str]) -> bool:
+def committed(folder: Path, repo: str, branch: str, evs: list[dict], tids: list[str], paths: frozenset[str], release: str = "") -> bool:
     """True when BRANCH of REPO may hold work of the phase FOLDER: a commit made after the phase start (BASE_FILE) and up to its last skip changes one of PATHS.
+    A folder without a BASE_FILE (a plain stage) starts at the ref RELEASE.
     The lead commits the work of a stuck task by hand, then skips it. Later commits belong to other phases. True too when git cannot tell."""
     if not paths:
         return False
     if any(p.startswith(rel.rstrip("/") + "/") for rel in worktree_base.nested_repos(repo) for p in paths):
         return True  # a nested repo has its own history, not read here
-    base = folder / BASE_FILE
-    out = gitx.try_out(repo, "log", "--format=%ct", f"{read_text(str(base)).strip()}..{branch}", "--", *sorted(paths)) if base.is_file() else None
+    base = read_text(str(folder / BASE_FILE)).strip() or release
+    out = gitx.try_out(repo, "log", "--format=%ct", f"{base}..{branch}", "--", *sorted(paths)) if base else None
     if out is None:
         return True
     last = max(e.get("t", float("inf")) for e in evs if e["ev"] == EV_SKIP and e.get("task") in tids)
@@ -55,15 +56,15 @@ def _committed(folder: Path, repo: str, branch: str, evs: list[dict], tids: list
 
 def skipped_phases(workspace: str, feature: str, repo: str, branch: str) -> list[SkippedPhase]:
     """-> the phases of FEATURE that have tasks, whose every task was skipped, and that left no work on BRANCH of REPO, in folder order.
-    A skip that accepts finished work puts nothing out of scope (_reported_done, _committed)."""
+    A skip that accepts finished work puts nothing out of scope (reported_done, committed)."""
     found = []
     for folder in sorted(Path(workspace, WORK_DIR, feature, PHASES_DIR).glob("*/")):
         tids = task_text.task_ids(str(folder))
         evs = read_jsonl(str(folder / ORCH_LOG))
-        notes = [_skip_note(evs, tid) for tid in tids]
+        notes = [skip_note(evs, tid) for tid in tids]
         if tids and all(n is not None for n in notes):
             paths = frozenset(p for tid in tids for p in paths_in(read_text(str(folder / f"{tid}.md"))))
-            if not _reported_done(evs, tids) and not _committed(folder, repo, branch, evs, tids, paths):
+            if not reported_done(evs, tids) and not committed(folder, repo, branch, evs, tids, paths):
                 found.append(SkippedPhase(folder.name, notes[-1] or "", paths))
     return found
 

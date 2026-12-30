@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from . import gitx, plan_files
-from .audit_batch import COMBINED_FLAG, combined_audit, combined_clause
+from .audit_batch import ARCH_AGENT, COMBINED_FLAG, SEC_AGENT, combined_audit, combined_clause
 from .audit_fix_plan import fix_step
 from .audit_fix_size import fix_rounds as _fix_rounds
 from .audit_fix_size import small_fix
@@ -139,7 +139,16 @@ def _audit_step(a, cfg, run: AuditRun, spec: AuditStep):
             cfg,
             flags,
             run.has_audit_md,
-            PromptSpec(k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir), findings=newest_findings(a, audit_dir)),
+            PromptSpec(
+                k,
+                ag,
+                suffix,
+                effort,
+                esc,
+                rng=stage_range(a, cfg, audit_dir),
+                findings=newest_findings(a, audit_dir),
+                security=ag == SEC_AGENT or (ag == ARCH_AGENT and not flags.get(SEC_RUNS_FLAG)),
+            ),
         )
         + combined_clause(flags, ag)
         + nits_clause(a.dir, a.stage, ag, flags, audit_report_name(step_id)),  # the nits items routed to this audit
@@ -399,8 +408,13 @@ def examiner_rounds(a, cfg, flags, tasks, evs) -> Iterator[list[dict]]:
     run = AuditRun(flags, False, _small_fix(a, tasks, flags))
     yield [_audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES})) for k, ag in kinds]
     bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == FIXES]
-    if bad:
-        yield from _fix_phases(a, cfg, run, tasks, audit_dir_of(a, cfg), bad)
+    if not bad:
+        return
+    rerun = stale_rerun(a, cfg, flags, False, run.small, evs, bad, 1)  # as in audit_rounds: the fix plan starts only on a report of the current head
+    if rerun:
+        yield rerun
+        return
+    yield from _fix_phases(a, cfg, run, tasks, audit_dir_of(a, cfg), bad)
 
 
 def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:

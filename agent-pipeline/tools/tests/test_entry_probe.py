@@ -1,6 +1,8 @@
 """The probe before the plan: one session per entry writes its card, a script marks what was not proved, and every later brief carries the card."""
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import sys
@@ -13,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_fix_plan, audit_format, claude, cli_feature, entry_probe, plan_run
 from pipeline.briefs import prompt_for
 from pipeline.ctx import Ctx
+from pipeline.entry_cards import add_spec_findings, card_sections, entries_text, folder_entries, is_research, without_section
 from pipeline.run import Run
 from pipeline.util import read_jsonl
 
@@ -117,12 +120,52 @@ class EntryProbeTest(unittest.TestCase):
         self.assertNotIn("json status", self.card())
 
     def test_no_reproduction_or_a_failed_session_is_no_card(self):
-        self.reply = CARD.replace("## Reproduction", "## Notes")
+        self.error = True
         self.probe()
-        self.reply, self.error = CARD, True
+        self.reply, self.error = CARD.replace("## Reproduction", "## Notes"), False
         self.probe()
         self.assertEqual((len(self.seen), self.card()), (2, ""))
         self.assertEqual(entry_probe.card_rules(self.root, str(self.folder)), "")
+
+    def test_a_heading_with_a_suffix_a_number_or_markup_is_still_a_section(self):
+        self.reply = (
+            CARD.replace("## Scenarios", "## Scenarios (runnable in scratch/x.py)").replace("## Seams", "### **Seams:**").replace("## Repro", "## 2. Repro")
+        )
+        self.reply = "**Status: research**\n\n" + self.reply
+        self.probe()
+        self.assertTrue(is_research(self.card()))
+        self.assertEqual(
+            [name for name in card_sections(self.card()) if name in ("Reproduction", "Scenarios", "Seams")], ["Reproduction", "Scenarios", "Seams"]
+        )
+        shown = entries_text(str(self.folder), folder_entries(str(self.folder)), hidden=("Scenarios",))
+        self.assertNotIn("rows 1 and 2 stay", shown)
+        self.assertNotIn("scratch/x.py", shown)
+        self.assertIn("report.py read_rows", shown)
+
+    def test_a_hidden_section_stays_hidden_in_a_card_a_person_edited(self):
+        self.assertNotIn("a secret", without_section("## Scenarios (mine)\n- a secret\n\n## Seams\n- x\n", "Scenarios"))
+
+    def test_a_reply_that_is_no_card_is_told_kept_and_not_paid_for_again(self):
+        self.reply = CARD.replace("## Seams", "## Notes")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.probe()
+            self.probe()
+        self.assertEqual((len(self.seen), self.card()), (1, ""))
+        kept = self.folder / "tmp" / "probe-L7-reply.md"
+        self.assertIn("probe of L7 gave no card", err.getvalue())
+        self.assertIn(str(kept), err.getvalue())
+        kept.write_text(CARD, encoding="utf-8")
+        self.probe()
+        self.assertEqual(len(self.seen), 1)
+        self.assertIn("## Seams", self.card())
+
+    def test_a_card_of_spec_findings_alone_is_probed_and_keeps_them(self):
+        add_spec_findings(str(self.folder), "L7", ["store.py: drop row 2"])
+        self.assertEqual(entry_probe.card_rules(self.root, str(self.folder)), "")
+        self.probe()
+        self.assertEqual(len(self.seen), 1)
+        self.assertIn("## Seams", self.card())
+        self.assertIn("## Spec findings\n- store.py: drop row 2", self.card())
 
     def test_a_card_is_kept_on_a_new_plan_run_and_small_kinds_get_none(self):
         self.probe()
