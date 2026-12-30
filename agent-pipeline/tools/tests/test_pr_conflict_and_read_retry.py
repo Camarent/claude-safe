@@ -8,7 +8,7 @@ import unittest
 import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_checks, pr_findings, pr_ops
+from pipeline import pr_base, pr_checkruns, pr_checks, pr_findings, pr_ops
 from pipeline.configuration.pr_gates import GH_READ_RETRIES
 from pipeline.pr_base import BlockedError
 from pipeline.pr_checks import CiReadError
@@ -202,6 +202,19 @@ class PrBaseRunRetryTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertEqual(len(self.calls), 1 + GH_READ_RETRIES)
 
+    def test_check_runs_explicit_get_tls_timeout_then_success_gets_success(self):
+        self.answers = [
+            (0, '{"nameWithOwner": "o/r"}', ""),
+            (1, "", "Get https://api.github.com: TLS handshake timeout"),
+            (0, '{"check_runs": []}', ""),
+        ]
+        self.assertEqual(pr_checkruns.check_runs("tmp", "abc"), [])
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(
+            self.calls[2],
+            ["gh", "api", "repos/o/r/commits/abc/check-runs", "--paginate", "-X", "GET", "-f", f"per_page={pr_checkruns.CHECK_RUNS_PER_PAGE}"],
+        )
+
     def test_http_404_runs_once(self):
         self.answers = [(1, "", "HTTP 404: Not Found")]
         r = self.run_once(["gh", "api", "repos/o/r/code-scanning/alerts"])
@@ -215,6 +228,8 @@ class PrBaseRunRetryTest(unittest.TestCase):
             ["gh", "api", "--method=PATCH", "repos/o/r/pulls/1"],
             ["gh", "api", "repos/o/r/issues", "-f", "title=x"],
             ["gh", "api", "repos/o/r/issues", "--input", "body.json"],
+            ["gh", "api", "-X", "GET", "repos/o/r/issues", "--input", "body.json"],
+            ["gh", "api", "--method", "POST", "repos/o/r/issues", "-f", "title=x"],
         ):
             self.calls.clear()
             self.run_once(args)

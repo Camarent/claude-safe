@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import gitx, pr_mode
 from .configuration import GIT_LONG_TIMEOUT_S, GIT_REMOTE, GIT_SAFE_ENV, MASTER_MERGED_STEP, TASKS_FILE, WORK_DIR
-from .configuration.pr_gates import GH_API_WRITE_FLAGS, GH_READ_RETRIES, GH_TRANSIENT_MARKERS
+from .configuration.pr_gates import GH_API_METHOD_FLAGS, GH_API_QUERY_FLAGS, GH_API_WRITE_FLAGS, GH_READ_RETRIES, GH_TRANSIENT_MARKERS
 
 
 class BlockedError(Exception):
@@ -31,8 +31,23 @@ def json_pages(text, fail):
 
 
 def _is_read_api(args):
-    """-> True for a `gh api` call that makes no write (no method, field or input flag): the only calls run() retries."""
-    return args[:2] == ["gh", "api"] and not any(a.startswith(GH_API_WRITE_FLAGS) for a in args[2:])
+    """-> True for a `gh api` call that makes no write: no method, field or input flag,
+    or an explicit GET whose field flags are query parameters. The only calls run() retries."""
+    if args[:2] != ["gh", "api"]:
+        return False
+    methods, flags, it = [], [], iter(args[2:])
+    for a in it:
+        if a in GH_API_METHOD_FLAGS:
+            methods.append(next(it, ""))
+        elif a.startswith(GH_API_METHOD_FLAGS):  # -XGET or --method=GET
+            methods.append(a.split("=", 1)[-1] if a.startswith("--method") else a[2:])
+        else:
+            flags.append(a)
+    if any(m.upper() != "GET" for m in methods):
+        return False
+    if methods:
+        flags = [a for a in flags if not a.startswith(GH_API_QUERY_FLAGS)]
+    return not any(a.startswith(GH_API_WRITE_FLAGS) for a in flags)
 
 
 def _is_transient(r):
