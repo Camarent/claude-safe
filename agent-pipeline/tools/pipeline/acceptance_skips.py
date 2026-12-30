@@ -68,6 +68,12 @@ def skipped_phases(workspace: str, feature: str, repo: str, branch: str) -> list
     return found
 
 
+def nothing_made(workspace: str, feature: str, folder_name: str, repo: str, branch: str) -> str | None:
+    """-> the note of the last skip when every task of the phase FOLDER_NAME was skipped and left no work ("" for a skip with no note), else None.
+    Such a phase has nothing its done_when could check."""
+    return next((ph.note for ph in skipped_phases(workspace, feature, repo, branch) if ph.name == folder_name), None)
+
+
 def _names(word: str, path: str) -> bool:
     """True when WORD of a command names the file PATH: its path, the end of that path (`test_x.py`, `tests/test_x.py`), or a longer path that ends with it."""
     return word == path or path.endswith("/" + word) or word.endswith("/" + path)

@@ -15,6 +15,7 @@ import time
 from functools import partial
 
 from . import (
+    acceptance_skips,
     claude,
     cli_wave,
     driver_reexec,
@@ -380,14 +381,15 @@ def _run_phase(a, phase, children: early_plan_children.PlannerChildren | None = 
     rc = cli_wave.cmd_run(Run.of(a).at(stage=stage_name), on_closing=early_plan_trigger.hook(partial(early_plan_trigger.spawn_planner, track=children.track)))
     if rc:
         return rc  # 3 limit, 4 asks the lead (also the last phase's master-merge pause)
-    manual = manual_tag(phase["done_when"])
+    skip_note = acceptance_skips.nothing_made(a.dir, a.feature, phase["dir"], repo_dir(a.dir, project(a.dir)), work_branch(project(a.dir), a.feature))
+    manual = manual_tag(phase["done_when"]) if skip_note is None else None
     if manual is not None:
         return block(a, f"phase {phase['dir']}: {BACKLOG_MANUAL_BLOCK} (not run by the driver): {manual}\nWhen it holds, mark the phase done and rerun.")
-    ok, out = run_done_when(a, phase)
+    ok, out = run_done_when(a, phase) if skip_note is None else (True, "")
     if not ok:
         return block(a, f"phase {phase['dir']}: done_when failed: `{phase['done_when']}`\n{out}")
     mark_phase_done(Run(dir=a.dir, feature=a.feature), phase["dir"])
-    print(entry.banner(f"phase {phase['dir']} done"))
+    print(entry.banner(f"phase {phase['dir']} done" + ("" if skip_note is None else f": every task was skipped, done_when not run ({skip_note or 'no note'})")))
     # the phase stays done: a relaunch after the sync continues with the next phase
     if msg := _install_then_restart(a):
         return block(a, msg)
