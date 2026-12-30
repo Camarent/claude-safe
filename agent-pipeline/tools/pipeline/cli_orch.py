@@ -104,6 +104,7 @@ from .requests import take_request
 from .run import Run
 from .steps_fields import fix_round_fields, mark_round_origin, step_kind
 from .triggers import is_trigger, log_trigger, retro_signals
+from .unfinished import with_left
 from .util import add_subcommand, append_event, jprint, live_dispatch_ids, paths, read_jsonl, read_text, unreported, work_path, write_text
 from .verdicts import has_verdict_line
 
@@ -313,6 +314,13 @@ def _keep_audit(a, w, d, v, body, intake_fields) -> None:
         file_leftovers(backlog_store(a.dir, os.environ), left, os.path.join(WORK_DIR, a.stage, AUDITS_DIR, audit_report_name(d["task"]) or ""))
 
 
+def _taken_in(a, w, d, body, result, evs) -> tuple[str, str, dict]:
+    """-> (verdict, reason, report event fields) of RESULT after the nits answers of an auditor (audit_intake) and the check for work that is left (unfinished);
+    a verdict of the lead stands."""
+    v, reason, fields = intake_report(a.dir, a.stage, w, d, body, result[0], result[1], evs)
+    return (v, reason, fields) if a.override else (*with_left(w, d, body, (v, reason)), fields)
+
+
 def cmd_report(a) -> None:
     w, log = paths(a)
     evs = read_jsonl(log)
@@ -339,7 +347,7 @@ def cmd_report(a) -> None:
     if ignored:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
-    v, reason, intake_fields = intake_report(a.dir, a.stage, w, d, body, v, reason, evs)  # auditor reports: the nits answers (audit_intake)
+    v, reason, intake_fields = _taken_in(a, w, d, body, (v, reason), evs)
     _keep_audit(a, w, d, v, body, intake_fields)
     nits_err = report_nits(a.dir, a.stage, a.id, body) if d["role"] == REVIEWER else ""  # every reviewer report: its nit and inherited items
     rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}

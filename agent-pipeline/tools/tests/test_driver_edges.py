@@ -160,7 +160,7 @@ class StageArchiveWiring(unittest.TestCase):
         os.makedirs(self.w)
         with open(os.path.join(self.a_dir, "AUDIT.md"), "w", encoding="utf-8") as fh:
             fh.write("audit\n")
-        self.c = SimpleNamespace(dir=self.a_dir, stage="s", w=self.w, log=os.path.join(self.w, "orch.jsonl"))
+        self.c = SimpleNamespace(a=SimpleNamespace(dir=self.a_dir, stage="s"), dir=self.a_dir, stage="s", w=self.w, log=os.path.join(self.w, "orch.jsonl"))
 
     def finished_auditor(self, c, d, f, args, workers=None):
         """A finished sec-auditor session: it writes its report to the report path and returns the same text."""

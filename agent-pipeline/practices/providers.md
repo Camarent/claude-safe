@@ -3,7 +3,7 @@
 How to change which role runs on Mistral Vibe. The mechanics are in [docs/modules/providers.md](../../docs/modules/providers.md).
 
 ## Add a role or model to the route table
-1. Add the route row to `PROVIDER_ROUTES` in `configuration/literals.py` with its trial result: the role, tier, model, reasoning, max-turns, max-price and time-limit the trial run measured. No route without a trial result.
+1. Add the route row to `PROVIDER_ROUTES` in `configuration/literals.py` with its trial result: the role, tier, model, reasoning, max-turns and time-limit the trial run measured. No route without a trial result.
 2. Add the model's price to `PROVIDER_PRICES` so its cost is counted.
 3. Run the provider tests (`test_providers_router.py` checks the route rows).
 4. A new model is enabled only when `PROVIDERS` names its provider. Keep `claude` as the default.

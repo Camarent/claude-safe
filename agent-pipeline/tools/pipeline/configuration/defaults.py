@@ -19,6 +19,7 @@ from .publish import REGENERATE_KEY
 from .publish import __project_defaults__ as _publish
 from .tuning import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_DEFAULT, UI_SHOTS_DIR_KEY, WEB_CHECK_SKIP_KEY
 from .tuning import __project_defaults__ as _tuning
+from .turn_limits import __project_defaults__ as _turn_limits
 
 __all__ = [
     "DOCS_LINKS_FALLBACK",
@@ -36,6 +37,7 @@ PROJECT_DEFAULTS: dict = {
     **HOME_GUARD_PROJECT_DEFAULTS,
     **_early_plan,
     **_entry_flow,
+    **_turn_limits,
     **_gate_runs_extra,
     **_layout,
     **_limits_run,

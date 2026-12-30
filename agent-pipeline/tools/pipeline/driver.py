@@ -15,7 +15,6 @@ from datetime import UTC, datetime
 from . import claude, claude_proc, docs_commit, entry_session, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
-from .audit_limits import auditor_limits, budget_report
 from .audit_phases import audit_dir_of, save_audit_reply
 from .caller_stream import CallerStream
 from .cli_orch_verdicts import wip_commit
@@ -50,7 +49,6 @@ from .configuration import (
     REVIEWER_ENV_GATE,
     SCRATCH_DIR,
     SCRATCH_ENV,
-    SESSION_END_BUDGET,
     SESSION_END_EXIT_CODE,
     SESSION_END_STOPPED,
     SESSION_END_STOPPED_BY,
@@ -71,6 +69,8 @@ from .driver_script import script_timeout as script_timeout  # re-export, as abo
 from .plan_files import task_outputs, task_type
 from .providers import route_of
 from .steps_fields import escalate_reason, task_type_field
+from .turn_caps import cap_of
+from .unfinished import cut_report
 from .util import read_jsonl, read_text, run_py, work_path, write_text
 from .worktrees import job_info, review_begin, review_reset, review_root
 
@@ -213,15 +213,13 @@ def _driver_stopped(u) -> bool:
 
 
 def session_end_reason(u) -> str:
-    """-> why a dispatch's session ended with no report, from its usage U: driver stop, wall cap, cost budget, turn cap or claude exit code, else the
-    first line of its result."""
+    """-> why a dispatch's session ended with no report, from its usage U: driver stop, wall cap, turn cap or claude exit code, else the first
+    line of its result."""
     if _driver_stopped(u):
         return SESSION_END_STOPPED_BY.format(claude_proc.STOP_SIGNAL) if claude_proc.STOP_SIGNAL else SESSION_END_STOPPED
     result = u.get("result") or ""
     if result.startswith(SESSION_TIMEOUT_RESULT):
         return SESSION_END_WALL_CAP + result.removeprefix(SESSION_TIMEOUT_RESULT)  # the rest names the setting
-    if u.get("budget_hit"):
-        return SESSION_END_BUDGET.format(u.get("budget", 0))
     if u.get("cap_hit"):
         return SESSION_END_TURN_CAP.format(u.get("turn_cap", 0))
     rc = re.match(re.escape(CLAUDE_RC_PREFIX) + r"(-?\d+)", result)
@@ -341,14 +339,11 @@ def _script_step(c, d, workers) -> dict:
 
 def _fill_report(c, d, u, f, reset_failed) -> None:
     """Write the report file F of dispatch D from its usage U where the session left none, or where the reset before a review failed (RESET_FAILED)."""
-    if u.get("budget_hit") and d["agent"] in AUDITORS and not read_text(f).strip():  # no second run with the same budget
-        _session_end(c, d, u)
-        write_text(f, budget_report(dispatch_task(c, d) or "", d["agent"], u.get("budget", 0)))
-    elif not read_text(f).strip():  # the session ended with no report: its work in progress goes to the job branch before the next try
+    if not read_text(f).strip():  # the session ended with no report: its work in progress goes to the job branch before the next try
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})
         if u.get("error"):  # a failed session that wrote no report: log why it ended
             _session_end(c, d, u)
-        write_text(f, u["result"])
+        write_text(f, cut_report(d["agent"], dispatch_task(c, d) or "", u))
     elif reset_failed:  # the reviewer already wrote a report: the failed reset still decides the verdict, its text stays below
         write_text(f, u["result"] + "\n\n" + read_text(f))
 
@@ -361,14 +356,21 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
     if d["agent"] == "script":
         u = _script_step(c, d, workers)
     else:
-        turns, budget = auditor_limits(project(c.dir), dispatch_task(c, d)) if d["agent"] in AUDITORS else (0, 0)
+        cap = cap_of(c, d["agent"], dispatch_task(c, d))
         dev_dirs = (
             (os.path.join(c.dir, WORK_DIR),) if d["agent"] in WORKTREE_CWD_AGENTS else ()
         )  # dev reads the stage reports and scratch under the project .work
         args = claude.claude_args(
-            d["agent"], d["model"], d.get("effort"), d["prompt"], run_dir=c.dir, max_turns=turns, scratch=scratch_env(c)[ENV_SCRATCH_DIR], add_dirs=dev_dirs
+            d["agent"],
+            d["model"],
+            d.get("effort"),
+            d["prompt"],
+            run_dir=c.dir,
+            max_turns=cap.turns,
+            scratch=scratch_env(c)[ENV_SCRATCH_DIR],
+            add_dirs=dev_dirs,
         )
-        args = claude.with_budget(args, budget)
+        args = cap.args(args)
         if d["agent"] != REVIEWER:  # dev runs in its job worktree with the write guard env; the read-only roles keep the project dir
             with docs_commit.no_edits_left(c, d), examiner_checkout.edits_named(c, d):
                 u = _dev_session(c, d, f, args, workers)
@@ -379,7 +381,7 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})  # a cut keeps the worktree's work: WIP commit on the job branch
         return d, u, {}
     _fill_report(c, d, u, f, reset_failed)
-    if d["agent"] in AUDITORS and not u.get("budget_hit"):
+    if d["agent"] in AUDITORS:
         save_audit_reply(c.w, dispatch_task(c, d), u["result"])
     rep = orch("report", c.stage, c.dir, "--id", d["id"])
     if d["agent"] in AUDITORS:  # the driver archives a stage sec or arch report (audit_archive); the auditor never writes history

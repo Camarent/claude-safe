@@ -59,11 +59,11 @@ AUDITOR_REMIT = {
     "arch-auditor": ("architect", "code health", "duplicat", "dead code", "module boundar"),
 }
 REVIEWER_ENV_GATE = "gate"  # reviewer_env value: the reviewer gets the whole test_env of the gates
-AUDITOR_MAX_TURNS = 0  # `claude --max-turns` for an auditor session; pipeline.json `auditor_max_turns`, 0 = no cap: the cost budget `auditor_max_budget_usd` ends a session instead
+AUDITOR_MAX_TURNS = 40  # `claude --max-turns` for an auditor session (sec-auditor ran 64 turns, 116 tool calls, 57% of a phase's cost); pipeline.json `auditor_max_turns`, 0 = no cap
 AUDITOR_MAX_LIST_FILES = (
     60  # most changed-file names an audit brief inlines; a longer list goes to a file the brief points to; pipeline.json `auditor_max_list_files`
 )
-AUDITOR_ESCALATE_MAX_TURNS = 0  # `--max-turns` of the Opus rerun after an auditor ESCALATE; pipeline.json `auditor_escalate_max_turns`, 0 = no cap
+AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an auditor ESCALATE; pipeline.json `auditor_escalate_max_turns`, 0 = no cap
 AUDITOR_DIFF_PART_CHARS = 24000  # chars of one diff slice file the auditors read (diff_slices.py); pipeline.json `auditor_diff_part_chars`
 AUDITOR_DIFF_MAX_CHARS = (
     150000  # chars of the whole stage diff cut into slice files; a file past it is named as left out; pipeline.json `auditor_diff_max_chars`

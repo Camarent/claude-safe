@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import audit_limits
 from .audit_format import audit_base, stage_work_branch
 from .backlog_file import Entry
 from .backlog_landed import landed
@@ -146,7 +145,6 @@ def exam_prompt(a, cfg, k: str, suffix: str) -> str:
         " VERDICT: CLEAN = no fault in what you ran, FIXES = partly met or not met, BLOCKED = the repo is not at the branch. Code that cannot run here is no "
         f'reason for BLOCKED: list it under "{UNCHECKED_KEY}".'
         + commands_clause(cfg, scratch)
-        + audit_limits.exam_budget_clause(cfg)
         + f" Scratchpad for temp files: {scratch}/ (write nothing temporary elsewhere). Report id: {{rid}}."
         + NAV
     )

@@ -442,7 +442,6 @@ CLAUDE_RC_PREFIX = "wave: claude rc="  # result of a claude run that exited non-
 SESSION_END_STOPPED = "driver stopped"  # session_end reason: the driver stopped while the session ran
 SESSION_END_STOPPED_BY = "driver stopped by {}"  # the same reason once the stop signal is known (its name and number fill the braces)
 SESSION_END_WALL_CAP = "wall cap"  # session_end reason: the session hit its wall-clock cap
-SESSION_END_BUDGET = "cost budget {} USD"  # session_end reason: the session reached its cost budget (the budget fills the braces)
 SESSION_END_TURN_CAP = "turn cap {}"  # session_end reason: the session hit its turn cap (the cap value fills the braces)
 SESSION_END_UNKNOWN = "unknown"  # session_end reason as cmd_next names it when the stage log has no session_end event for the dispatch
 SESSION_END_EXIT_CODE = "exit code {}"  # session_end reason: claude exited non-zero (the exit code fills the braces)

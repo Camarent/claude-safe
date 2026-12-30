@@ -54,6 +54,10 @@ class NitTierTest(unittest.TestCase):
         self.assertEqual(self.log.call_args.args[1]["verdict"], PASS)
         self.assertFalse(os.path.exists(self.backlog))
 
+    def test_nit_only_fail_with_work_left_is_never_closed(self):
+        self.assertIsNotNone(self._run(MAX_ROUNDS, NITS + '\n```json status\n{"verdict": "FAIL", "unchecked": ["the lock path"]}\n```\n'))
+        self.log.assert_not_called()
+
     def test_real_finding_is_never_closed(self):
         out = self._run(MAX_ROUNDS, REAL)
         self.assertIsNotNone(out)  # the lead is asked, or an extra round runs: never a PASS

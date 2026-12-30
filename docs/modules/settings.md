@@ -14,20 +14,41 @@ Two kinds of settings feed the pipeline: project settings (the `project()` reade
 A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source.
 
 ### Entry settings
-Names and defaults: `configuration/entry_flow.py`. Each switch set to false gives the flow without that step. They act only in a feature made from backlog entries, `fix_class_check` and the auditor budgets everywhere.
+Names and defaults: `configuration/entry_flow.py`. Each switch set to false gives the flow without that step. They act only in a feature made from backlog entries, `fix_class_check` everywhere.
 
 | Setting | Default | Effect |
 |---|---|---|
 | `entry_briefs` | true | entry line and card in the dev, reviewer, audit and fix-plan briefs |
-| `entry_probe` | true | a probe writes each entry's card before the plan; `probe_model`, `probe_max_budget_usd` |
-| `entry_examiner` | true | one examiner per entry in the last phase; `examiner_model` |
+| `entry_probe` | true | a probe writes each entry's card before the plan; `probe_model`, `probe_max_turns` |
+| `entry_examiner` | true | one examiner per entry in the last phase; `examiner_model`, `examiner_max_turns` |
 | `examiner_unchecked_blocks` | false | a scenario an examiner could not run asks the lead; false shows it and goes on |
 | `examiner_unexamined_stays` | true | an entry of which an examiner could run nothing stays in the backlog, blocked, when the loop lands it; false closes it like any other |
 | `entry_pairs_examiner` | false | one more examiner for how the entries meet; not measured yet |
 | `entry_session` | false | a dev goes on in the session of the same entry; `entry_session_max_context`; the plan check then warns of side-by-side tasks (`entry-split:`); not measured yet |
 | `off_entry_security_blocks` | true | a critical or high security finding outside the entries asks for a fix; false files it to the backlog |
 | `fix_class_check` | true | a fix task names its fault class and covers the other sites |
-| `auditor_max_budget_usd`, `auditor_escalate_max_budget_usd` | 2.5, 6.0 | cost budget of an auditor or examiner session, and of the Opus rerun; 0 = none |
+
+### Turn caps
+
+A session that checks work ends at a turn cap, never at a sum of money, because the same sum buys different work on each model. Code: `turn_caps.py`.
+
+The cap is the base of the role plus `turn_cap_step` turns per full `turn_cap_lines` changed lines, at most `turn_cap_max`. When the maximum cuts a base, the driver says so on stderr. The Opus rerun of a sec or arch audit always gets at least one step more than the first pass, so the first pass stays one step below the maximum. Git counts the lines (added and deleted) of the stage range for an auditor or examiner, and of the job branch for a reviewer. Generated files are left out ([review_size.py](../../agent-pipeline/tools/pipeline/review_size.py)): those that `.gitattributes` marks with `-diff` or `linguist-generated`, those whose header has the `generated_marker`, and those under a `regenerate_after_merge` path. A lock file that none of these marks still counts. Without a diff to measure (a probe) the base stays.
+
+The system prompt names the cap. From three quarters of it a hook (`turn_warning.py`, passed with `--settings`) tells the session after the tool calls of each turn, refused calls too, to write its report. Both are options of the claude command: a run on another provider gets neither, because the `max_turns` of its route bounds it.
+
+Work that is left never counts as passed ([unfinished.py](../../agent-pipeline/tools/pipeline/unfinished.py)). A report names it in the `unchecked` list of its status block, the only place a script reads, and the script then turns CLEAN or PASS into ESCALATE for a reviewer and for a first sec or arch pass, and into BLOCKED for each other audit. A list of the wrong shape, or a single status block that cannot be read, counts as work left. The examiner has the list inside its `examination`. A first sec or arch pass that is cut with no report goes to the Opus rerun. A reviewer that twice leaves no report goes to the lead, not to the dev.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `auditor_max_turns`, `auditor_escalate_max_turns` | 40, 80 | base of an auditor session, and of the Opus rerun; 0 = no cap |
+| `reviewer_max_turns` | 40 | base of a reviewer session; 0 = no cap |
+| `examiner_max_turns`, `probe_max_turns` | 80, 80 | base of an examiner and a probe session; 0 = no cap |
+| `turn_cap_lines`, `turn_cap_step` | 1000, 5 | changed lines per step, 0 = the cap never grows; turns per step |
+| `turn_cap_max` | 100 | no cap is above this; 0 = no maximum |
+
+Each of these is a whole number of 0 or more; any other value stops the run with an error that names the setting.
+
+The defaults come from 2750 stored sessions, up to 2026-12-30. `claude --max-turns` counts the answers of the model, so these were counted in the transcripts; the `turns` field of `metrics.jsonl` also counts tool results and is two to four times larger. A first arch audit took at most 31 turns below 3000 changed lines, and at most 38 above; the median rose from about 13 to about 30. With 5 turns per 1000 lines the warning at 3000 lines comes at turn 41, after the longest of them. Reviews took 12 turns in the median, and 2 of 2362 took more than 40. The examiner and the probe have no stored session yet: they get the base of the auditors' rerun, because they run six or more scenarios and their reply is the only result.
 
 ### Host and plan settings
 

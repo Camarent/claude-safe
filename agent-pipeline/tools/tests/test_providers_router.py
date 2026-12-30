@@ -121,7 +121,7 @@ class RouteRowsTest(unittest.TestCase):
 
     def test_final_docs_route_allows_seventy_turns_within_the_time_cap(self):
         final_docs = next(row for row in literals.PROVIDER_ROUTES if row[0] == "final-docs")
-        max_turns, time_limit = final_docs[5], final_docs[7]  # the max_turns and time_limit positions of ROUTE_FIELDS
+        max_turns, time_limit = final_docs[5], final_docs[6]  # the max_turns and time_limit positions of ROUTE_FIELDS
         self.assertGreaterEqual(max_turns, 70)
         self.assertLess(time_limit, literals.VIBE_TIME_CAP_S)
 

@@ -29,6 +29,7 @@ from pipeline.configuration import (
     REVIEWER,
     literals,
 )
+from pipeline.turn_caps import TurnCap
 
 
 def dispatch(sid, role, model=MODEL_HAIKU, why=None):
@@ -78,8 +79,8 @@ class ProviderForTest(unittest.TestCase):
         self.assertEqual(providers.route("dev", 2), providers.claude_row("dev", 2))
 
 
-CLAUDE_ROW = ("dev", 2, "claude", "", "", None, None, None)
-VIBE_ROW = ("dev", 2, "vibe", literals.MISTRAL_LARGE, "medium", 40, 0.50, 900)
+CLAUDE_ROW = ("dev", 2, "claude", "", "", None, None)
+VIBE_ROW = ("dev", 2, "vibe", literals.MISTRAL_LARGE, "medium", 40, 900)
 SESSION_ARGS = ["-p", "--model", MODEL_HAIKU, "--", "PROMPT"]
 LIMIT = {"is_error": True, "result": "You've hit your 5-hour limit · resets in 2 hours"}
 DONE = {"is_error": False, "result": "done", "num_turns": 3}
@@ -244,7 +245,7 @@ class RunOneRouteTest(unittest.TestCase):
             "review_begin": lambda c, task: "",
             "review_reset": lambda c, task: "",
             "review_root": lambda c, task: c.w,
-            "auditor_limits": lambda cfg, step: (0, 0),
+            "cap_of": lambda c, role, step: TurnCap(0, ""),
             "save_audit_reply": lambda *a: None,
         }
         for name, fake in fakes.items():
