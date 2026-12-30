@@ -111,7 +111,9 @@ def manual_review_brief(manual, branch, base, docs, missing=None, note="", body_
         "Answer with exactly one line per item, in this form and no other: `MANUAL n: PASS|FAIL|UNKNOWN - <evidence>`. "
         "PASS = the code shows the item holds; FAIL = it does not. "
         "UNKNOWN = a human judgement the diff and docs cannot settle (UNKNOWN does not fail the step; the lead decides): give it only when the item needs a person's eyes, never as a guess. "
-        "A missing line counts as MISSING and blocks.\n"
+        "A missing line counts as MISSING and blocks. "
+        "A re-find of a DOM node the app redraws, which the task requires, is not a test retry "
+        "and does not fail a no-retry item; re-running a failed test or assertion is still a retry.\n"
         f"{body}{lead}Items:\n{items}\n"
     )
 

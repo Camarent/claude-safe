@@ -2,6 +2,8 @@
 
 - Republish: a task whose Predicted paths lie inside a pipeline.json `publish` entry (its cwd, the folders its `build` names, its page or files) needs a `PUBLISH: <url>` line in TASKS.md, or `flags: no-publish` when the artifact must stay as it is. `cs-plan check` fails without one (multi-phase plan: the last phase, against the paths of every phase).
 
+- UI selectors: each UI element or term a Done line names gets its selector or source field (path symbol), checked against the code before the task is written. A thing the screen does not draw yet is named as new, with the file that will draw it.
+
 - UI flows: when pipeline.json sets `ux_flows` and a task adds or changes a screen, the same task updates the flows file (a flow that reaches the screen, with `covers` globs of the files that render it). `cs-plan check` warns `ux-flows:` for planned UI files no flow covers.
 
 - CI parity: a task that makes a test stricter (a skip becomes a failure) or adds a tool requirement also updates `.github/workflows` in the same phase. Why: local gates cannot see a tool only CI lacks, so the PR check goes red after the merge. List the workflow file under Predicted paths and name the tool in `Done:`.

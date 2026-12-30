@@ -107,6 +107,11 @@ from .briefs_notes import (
     PUBLIC_WORDS_NOTE as PUBLIC_WORDS_NOTE,
 )
 from .briefs_notes import (
+    REVIEW_PRODUCER_NOTE,
+    done_proof_note,
+    scope_review_note,
+)
+from .briefs_notes import (
     TASK_GATES_NOTE as TASK_GATES_NOTE,
 )
 from .briefs_notes import (
@@ -136,7 +141,6 @@ from .briefs_notes import (
 from .briefs_notes import (
     docs_written as docs_written,
 )
-from .briefs_notes import done_proof_note, scope_review_note
 from .briefs_notes import (
     gates_note as gates_note,
 )
@@ -407,7 +411,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
     return (
         f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the "
         f"exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}"
-        f"{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_review_note(a, task['id'])}"
+        f"{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{REVIEW_PRODUCER_NOTE}{scope_review_note(a, task['id'])}"
         f"{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{out}"
     )
 

@@ -148,6 +148,13 @@ class AgentRules(unittest.TestCase):
                 self.assertIn(anchor, rare)
                 self.assertNotIn(anchor, main)
 
+    def test_architect_ui_selector_rule_lives_in_rare_rules(self):
+        rare = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
+        self.assertIn("UI selectors: each UI element or term a Done line names", rare)
+        self.assertIn("gets its selector or source field (path symbol)", rare)
+        self.assertIn("checked against the code before the task is written", rare)
+        self.assertIn("named as new, with the file that will draw it", rare)
+
     def test_reviewer_pass_report_is_counts_only(self):
         text = read(os.path.join(AGENTS, "reviewer.md"))
         self.assertIn("PASS: report only the verdict, the counts line", text)
