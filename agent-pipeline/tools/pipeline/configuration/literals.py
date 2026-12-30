@@ -9,6 +9,7 @@ import sys
 from typing import Any
 
 from .errors import ConfigError
+from .gate_runs import TEST_WORKER_MB
 from .layout import PLAN_FILE, TASKS_FILE
 from .limits import (
     GATE_FREE_ROUNDS,
@@ -260,6 +261,7 @@ _SETTINGS = {
     "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", positive, True),
     "LIMIT_PROBE_PROMPT": (LIMIT_PROBE_PROMPT, "limit_probe_prompt", text, True),
     "RUN_MEMORY_SHARE": (RUN_MEMORY_SHARE, "run_memory_share", positive, True),
+    "TEST_WORKER_MB": (TEST_WORKER_MB, "test_worker_mb", _retries, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", positive, True),
     "SLOW_PASS_WARN_S": (GATE_TIMEOUT_S, "slow_pass_warn_s", positive, True),  # a passed driver-run command slower than this is a retro warning
     "MAX_TRIES": (MAX_TRIES, "max_tries", _tries, True),

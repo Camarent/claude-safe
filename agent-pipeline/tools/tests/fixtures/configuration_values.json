@@ -401,7 +401,7 @@
   "facade.BACKLOG_LOOP_RESUME_KEY": "resume_max",
   "facade.BACKLOG_LOOP_RETRY_KEY": "retry_sessions",
   "facade.BACKLOG_LOOP_RUN_CMD": "run",
-  "facade.BACKLOG_LOOP_SCRIPT": "backlog_loop.py",
+  "facade.BACKLOG_LOOP_SCRIPT": "cs_backlog_loop.py",
   "facade.BACKLOG_LOOP_SELF_FILED_LIMIT": 2,
   "facade.BACKLOG_LOOP_SELF_FILED_LIMIT_KEY": "self_filed_limit",
   "facade.BACKLOG_LOOP_SENDER_KEY": "sender",
@@ -507,7 +507,7 @@
     "format"
    ]
   },
-  "facade.BACKLOG_SCRIPT": "backlog.py",
+  "facade.BACKLOG_SCRIPT": "cs_backlog.py",
   "facade.BACKLOG_SECRETS_PATH": ".config/secrets.env",
   "facade.BACKLOG_SECRET_CHAT_KEY": "TELEGRAM_CHAT_ID",
   "facade.BACKLOG_SECRET_TOKEN_KEY": "TELEGRAM_BOT_TOKEN",
@@ -2006,7 +2006,8 @@
    [
     "go",
     [
-     "go.mod"
+     "go.mod",
+     "go.work"
     ],
     [
      ""
@@ -3914,7 +3915,8 @@
    "PASS",
    "DONE",
    "CLEAN",
-   "PASS-WITH-MANUAL"
+   "PASS-WITH-MANUAL",
+   "NOT-CHECKED"
   ],
   "facade.STOP_SIGNALS": [
    "SIGTERM",

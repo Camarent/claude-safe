@@ -18,6 +18,7 @@ from .configuration.entry_flow import (
     CARD_NOT_CHECKED,
     CARD_NOT_WALKED,
     CARD_RAN,
+    CARD_REPRODUCTION,
     CARD_REQUIRED,
     CARD_RESEARCH_LINE,
     CARD_SEAMS,
@@ -36,6 +37,7 @@ from .configuration.verdicts import EXAMINER
 from .entry_cards import card_path, card_sections, folder_entries, is_research, is_research_line, plain_headings, probed, read_card
 from .plan_entries import CARD_RULES
 from .plan_files import feature_dir
+from .project_commands import commands_clause
 from .util import read_text, write_text
 
 _BULLET = "- "
@@ -44,7 +46,10 @@ _FENCE_RE = re.compile(r"\n```json status\n.*", re.S)
 
 _WALK = {
     CARD_SECTIONS[0]: "what the owner wants to be true, in one paragraph, and the incident behind it",
-    CARD_SECTIONS[1]: "the command that shows the incident or the missing behaviour, and its real output; when you could not reproduce it, what you tried",
+    CARD_SECTIONS[
+        1
+    ]: "the command that shows the incident or the missing behaviour, and its real output; when you could not reproduce it, what you tried; when "
+    f"the code cannot run here, the command, its error and {CARD_NOT_CHECKED}",
     CARD_SECTIONS[2]: "six or more, each as input and expected result, with boundary values, wrong input, and cases where the change meets existing code",
     CARD_SEAMS: "every existing mechanism that consumes, filters, counts or rewrites what the change will make: file and symbol, and what goes wrong there "
     "when the change ignores it",
@@ -56,8 +61,9 @@ _WALK = {
 }
 
 
-def probe_prompt(a, entry: Entry) -> str:
-    """-> the brief of the probe of ENTRY."""
+def probe_prompt(a, cfg: dict, entry: Entry) -> str:
+    """-> the brief of the probe of ENTRY in the project with settings CFG."""
+    scratch = os.path.abspath(os.path.join(feature_dir(a), SCRATCH_DIR))
     shape = "\n".join(f"## {name}\n{what}" for name, what in _WALK.items())
     return (
         f"Mode: probe. Project dir: {os.path.abspath(a.dir)}. You run before anybody plans or builds backlog entry {entry.id}. Change nothing and design "
@@ -65,9 +71,10 @@ def probe_prompt(a, entry: Entry) -> str:
         f"{render_line(entry)}\n"
         "Your reply is the card, about 40 to 60 lines, with these sections in this order, one `- ` line per point:\n"
         f"{shape}\n"
-        f"Put the line `{CARD_RESEARCH_LINE}` above the first section when the cause is not the one the entry names, or when you could not reproduce the "
-        f"problem: the plan then finds the facts before it designs.\n"
-        f"Scratchpad for temp files: {os.path.join(feature_dir(a), SCRATCH_DIR)}/ (write nothing elsewhere).{NAV}"
+        f"Put the line `{CARD_RESEARCH_LINE}` above the first section when the cause is not the one the entry names, or when the code ran and did "
+        f"not show the problem: the plan then finds the facts before it designs. Code that cannot run here is no reason for that line.\n"
+        f"{commands_clause(cfg, scratch).strip()}\n"
+        f"Scratchpad for temp files: {scratch}/ (write nothing elsewhere).{NAV}"
     )
 
 
@@ -101,7 +108,7 @@ def _probe_one(a, cfg: dict, entry: Entry) -> dict:
     """Run the probe session of ENTRY. -> its usage dict."""
     scratch = os.path.join(feature_dir(a), SCRATCH_DIR)
     os.makedirs(scratch, exist_ok=True)
-    args = claude.claude_args(EXAMINER, cfg.get(PROBE_MODEL_KEY), PROBE_EFFORT, probe_prompt(a, entry), a.dir, scratch=scratch)
+    args = claude.claude_args(EXAMINER, cfg.get(PROBE_MODEL_KEY), PROBE_EFFORT, probe_prompt(a, cfg, entry), a.dir, scratch=scratch)
     args = claude.with_budget(args, cfg.get(PROBE_BUDGET_KEY))
     return session_mod.session_of(a)(args, a.dir, env_extra={ENV_SCRATCH_DIR: scratch, SCRATCH_ENV: scratch}, role=EXAMINER)
 
@@ -125,6 +132,13 @@ def _no_card(folder: str, entry: Entry, reply: str) -> None:
         write_text(path, reply)
         where = f"its reply lacks one of the sections {', '.join(CARD_REQUIRED)}: see {path} (delete it to probe again, or write {card_path(folder, entry.id)})"
     print(f"cs-plan: the probe of {entry.id} gave no card, so the entry is planned from its line alone; {where}", file=sys.stderr, flush=True)
+
+
+def _tell_not_run(entry: Entry, card: str) -> None:
+    """Tell the user when the probe of ENTRY could not run the project's code, so its CARD holds what was read, not what was seen."""
+    lines = [line for line in card_sections(card).get(CARD_REPRODUCTION, "").splitlines() if CARD_NOT_CHECKED in line]
+    if lines:
+        print(f"cs-plan: the probe of {entry.id} could not run the code: {lines[0].removeprefix(_BULLET)}", file=sys.stderr, flush=True)
 
 
 def _kept_reply(folder: str, entry: Entry) -> bool:
@@ -154,6 +168,7 @@ def probe_entries(a, c) -> None:
             card = "" if used["error"] else card_of(used["result"] or "")
             if card:
                 _save(folder, entry, card)
+                _tell_not_run(entry, card)
             else:
                 _no_card(folder, entry, "" if used["error"] else used["result"] or "")
             metrics.session_line(c, f"{PROBE_STEP_PREFIX}{entry.id}", EXAMINER, cfg.get(PROBE_MODEL_KEY), used, verdict="DONE" if card else "BLOCKED")

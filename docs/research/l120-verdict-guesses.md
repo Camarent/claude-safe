@@ -145,3 +145,5 @@ Net effect of the drops if accepted: 37 verdicts (9 ESCALATE, 28 DONE) would tur
 ## C4: follow-up
 
 Filed with `cs-backlog add` as entry L271. After the owner accepts C3, the entry removes the dropped guesses with these counts: dev DONE heuristic 28, ESCALATE line heuristic 9, final status line 0, zero-count downgrade 0.
+
+Done 2026-12-30: the owner accepted C3 and the dropped guesses are removed (entry L271).

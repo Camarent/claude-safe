@@ -86,6 +86,9 @@ class ReportMainPathTest(unittest.TestCase):
         for cmd in (run, f"timeout 60 {run}", f"python3 -I /x/tools/qrun.py -- pytest && {run}", f"cd {self.t} && {run}", f"snip run {run}"):
             why = review_guard.bash_verdict(cmd, self.main, self.wt)
             self.assertIn(f"cd {self.wt} && cs-qrun -- <test command>", why, cmd)
+        for target in ("2>/dev/null", "2> /dev/null", ">/dev/null 2>&1"):  # a redirect on the cd moves nothing
+            self.assertEqual(review_guard.bash_verdict(f"cd {self.wt} {target} && {run}", self.main, self.wt), "", target)
+            self.assertIn("Run tests in the job worktree", review_guard.bash_verdict(f"cd {self.t} {target} && {run}", self.main, self.wt), target)
         for cmd, cwd in ((run, self.wt), (f"cd {self.wt} && {run}", self.main), ("grep -rn cs-qrun docs", self.main)):
             self.assertEqual(review_guard.bash_verdict(cmd, cwd, self.wt), "", cmd)
 

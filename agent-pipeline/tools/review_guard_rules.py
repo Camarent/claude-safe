@@ -331,8 +331,22 @@ def target_dir(args):
     return ""
 
 
+def _without_redirects(args):
+    """-> ARGS without the output redirects (`2>/dev/null`, `> file`); redirect_verdict judges their targets."""
+    out, i = [], 0
+    while i < len(args):
+        m = REDIRECT.match(args[i])
+        if not m:
+            out.append(args[i])
+        elif not m[1]:  # `2> file`: the target is the next word
+            i += 1
+        i += 1
+    return out
+
+
 def cd_target(args, cwd):
-    """-> cwd after `cd ARGS`; UNKNOWN_CWD for a bare cd, `cd -`, options, `~`, variables or substitutions."""
+    """-> cwd after `cd ARGS` (an output redirect moves nothing); UNKNOWN_CWD for a bare cd, `cd -`, options, `~`, variables or substitutions."""
+    args = _without_redirects(args)
     if len(args) != 1 or args[0].startswith(("-", "~")) or re.search(r"[$`]", args[0]):
         return UNKNOWN_CWD
     return resolve(args[0], cwd)

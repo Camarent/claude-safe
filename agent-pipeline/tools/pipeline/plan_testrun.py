@@ -10,10 +10,15 @@ import time
 
 from . import gitx, task_text, worktree_setup
 from .configuration import (
+    ASSERTION_LINE_RE,
+    COMPARE_HEAD_RE,
+    COMPARE_LOOKBACK,
+    DIFF_LINE_RE,
     JOB_CHECK_CMD_KEY,
     KNOWN_RED_FAILED_RE,
     MISSING_ENV_RES,
     PLAN_TESTRUN_TMP_PREFIX,
+    REPORT_SPLIT_RE,
     SETUP_FAILURE,
     TEST_ENV_KEY,
     TEST_TIMEOUT_EXIT,
@@ -132,10 +137,26 @@ def setup_problem(tid, cmd, output, predicted, wt=None) -> str:
     return ""
 
 
+def _compared(text, at) -> bool:
+    """-> True when the character AT of TEXT is in a value that a failed comparison prints: on an ASSERTION_LINE_RE line, or below a COMPARE_HEAD_RE line, on
+    a diff line or before the next blank line."""
+    above = text[: text.rfind("\n", 0, at) + 1]
+    line = text[len(above) :].split("\n", 1)[0]
+    if ASSERTION_LINE_RE.search(line):
+        return True
+    in_diff = DIFF_LINE_RE.match(line)
+    for before in reversed(above.splitlines()[-COMPARE_LOOKBACK:]):
+        if COMPARE_HEAD_RE.search(before):
+            return True
+        if REPORT_SPLIT_RE.match(before) or not (in_diff or before.strip()):
+            return False
+    return False
+
+
 def missing_env_problem(tid, cmd, output, done) -> str:
     """-> problem string or '' for a failed Test line CMD whose OUTPUT shows that its environment is missing (MISSING_ENV_RES): each dev would fail
     on it too. A variable that DONE names is the task's own work."""
-    missing = next((m[1] for pattern in MISSING_ENV_RES if (m := pattern.search(output))), None)
+    missing = next((m[1] for pattern in MISSING_ENV_RES for m in pattern.finditer(output) if not _compared(output, m.start(1))), None)
     if missing is None or _names_id(missing, done):
         return ""
     return f"{tid}: Test `{cmd}` lacks its test environment ({missing}): set `{TEST_ENV_KEY}` in pipeline.json before the stage starts"

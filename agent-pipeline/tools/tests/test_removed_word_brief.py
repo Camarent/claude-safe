@@ -21,6 +21,8 @@ class RemovedWordBrief(unittest.TestCase):
         for text in (
             "# task-1: briefs and comments drop the wave wording\n",
             "# task-1: x\nDone: C1 no task wave wording is left in the file\n",
+            '# task-1: x\nGoal: remove every mention of "wave" from the messages\n',
+            "# task-1: x\nDone: C1 the help texts no longer say wave\n",
             "# task-1: x\nGoal: `old_key` is renamed to `new_key` in every message\n",
         ):
             with self.subTest(text=text):
@@ -29,7 +31,12 @@ class RemovedWordBrief(unittest.TestCase):
                 self.assertIn("word left:", note)
 
     def test_another_task_gets_no_such_line(self):
-        for text in ("# task-1: add a limit\nDone: C1 the limit holds\n", "# task-1: x\nPattern: rename a to b\n", "# task-1: remove the dead helper\n"):
+        for text in (
+            "# task-1: add a limit\nDone: C1 the limit holds\n",
+            "# task-1: x\nPattern: rename a to b\n",
+            "# task-1: remove the dead helper\n",
+            "# task-1: the gate no longer fails\n",
+        ):
             with self.subTest(text=text):
                 self.assertNotIn("git grep -n -i -w", self.note(text))
 

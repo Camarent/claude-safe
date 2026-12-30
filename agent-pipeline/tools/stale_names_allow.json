@@ -984,6 +984,11 @@
       "kind": "file",
       "name": "FAIL/UNVERIFIED",
       "reason": "webtest verdict label the pipeline parses; a runtime name"
+    },
+    {
+      "kind": "setting",
+      "name": "escalate_downgraded",
+      "reason": "reason text of a verdict guess that was removed; quoted in docs/research/l120-verdict-guesses.md as measured in the logs"
     }
   ]
 }

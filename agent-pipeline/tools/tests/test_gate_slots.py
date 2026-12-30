@@ -127,13 +127,13 @@ class TestHeld(unittest.TestCase):
         os.symlink(target, slot)
 
         with self.assertRaises(OSError):
-            gate_slots._try_slot(slot)
+            gate_slots.try_slot(slot)
 
         with open(target, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "keep me")
 
     def test_waiter_wakes_when_a_non_zero_slot_frees(self):
-        fds = [gate_slots._try_slot(os.path.join(self.base, f"slot-{i}")) for i in range(3)]
+        fds = [gate_slots.try_slot(os.path.join(self.base, f"slot-{i}")) for i in range(3)]
         self.assertNotIn(None, fds)
         self.addCleanup(lambda: [os.close(fd) for fd in fds if fd is not None])
         spin = Spinner()

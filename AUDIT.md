@@ -2,6 +2,8 @@
 
 Scope: `agent-pipeline/tools/` (Python, stdlib only at runtime). Norms: `agent-pipeline/practices/audits.md`. Dev setup and commands: `agent-pipeline/practices/pipeline-dev.md`.
 
+Design rule to check: the pipeline is project agnostic (`agent-pipeline/practices/pipeline-dev.md`, Rules). Code or agent text that assumes one language, layout or toolchain is a finding.
+
 ## Tools
 
 Quiet run (container, tools on PATH): `python3 -I agent-pipeline/tools/audit/audit_run.py .`

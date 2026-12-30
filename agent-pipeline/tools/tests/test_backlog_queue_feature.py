@@ -11,8 +11,8 @@ from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # the tool lives one folder up
-import backlog
 import cmd_guard
+import cs_backlog
 from cmd_guard_rules import backlog_why
 from pipeline.backlog_file import BacklogError, BacklogStore, brief_path, parse_line
 from pipeline.configuration import BACKLOG_AGENT_SUBCOMMANDS, BACKLOG_FEATURE_KIND, BACKLOG_WRAPPER, ENV_BACKLOG_BATCH
@@ -37,7 +37,7 @@ def _run(argv: list[str], cwd: Path, environ: dict[str, str] = CLEAN_ENV) -> tup
     """Run the command line once. -> (exit code, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = backlog.main(argv, environ, cwd)
+        code = cs_backlog.main(argv, environ, cwd)
     return code, out.getvalue(), err.getvalue()
 
 
@@ -190,4 +190,4 @@ class QueueFeatureTest(unittest.TestCase):
                 brief_path(self.repo, replace(entry, src=src))
 
     def test_c8_tool_docstring_lists_queue_feature(self):
-        self.assertIn("cs-backlog queue-feature", backlog.__doc__ or "")
+        self.assertIn("cs-backlog queue-feature", cs_backlog.__doc__ or "")

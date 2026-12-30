@@ -15,15 +15,15 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
 
-import backlog_loop  # needs the sys.path insert above
+import cs_backlog_loop  # needs the sys.path insert above
 from pipeline.backlog_checks import wave_held
 from pipeline.backlog_file import BacklogError
 from pipeline.backlog_state import LoopState
 from pipeline.configuration import BACKLOG_RETRO_DIR, BACKLOG_RETRO_NUMBERS_FILE, BLOCKED_FILE, GAPS_FILE, ORCH_LOG, WORK_DIR
 from tests.backlog_test_fakes import FakeGit, FakePorts, _add, _land, _project, _settings, _store
 
-BACKLOG_MODULES = [*sorted((TOOLS / "pipeline").glob("backlog_*.py")), TOOLS / "backlog_loop.py", TOOLS / "backlog.py"]
-ENTRY = TOOLS / "backlog_loop.py"
+BACKLOG_MODULES = [*sorted((TOOLS / "pipeline").glob("backlog_*.py")), TOOLS / "cs_backlog_loop.py", TOOLS / "cs_backlog.py"]
+ENTRY = TOOLS / "cs_backlog_loop.py"
 
 
 class LoopEntryTest(unittest.TestCase):
@@ -35,6 +35,13 @@ class LoopEntryTest(unittest.TestCase):
         done = subprocess.run([sys.executable, "-I", str(ENTRY), "--help"], capture_output=True, text=True, check=False)
 
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_old_path_of_an_installed_timer_unit_runs_the_loop_tool(self):
+        old = TOOLS / "backlog_loop.py"
+        done = subprocess.run([sys.executable, "-I", str(old), "run"], capture_output=True, text=True, check=False)
+
+        self.assertEqual(done.returncode, 2, done.stderr)  # the loop's own refusal of a run without a project
+        self.assertIn("--project", done.stderr)
 
     def test_failure_in_one_project_is_logged_and_the_next_project_still_runs(self):
         crashing = _project(self.tmp_path / "crashing")
@@ -50,8 +57,8 @@ class LoopEntryTest(unittest.TestCase):
                 return FakePorts(on_driver=crash).as_ports(), _settings(FakeGit())
             return FakePorts(on_driver=lambda cwd: _land(healthy)).as_ports(), _settings(FakeGit())
 
-        with self.assertLogs(backlog_loop.logger, level="ERROR") as logs:
-            code = backlog_loop.main(["run", "--project", str(crashing), "--project", str(healthy)], build)
+        with self.assertLogs(cs_backlog_loop.logger, level="ERROR") as logs:
+            code = cs_backlog_loop.main(["run", "--project", str(crashing), "--project", str(healthy)], build)
 
         self.assertEqual(code, 1)
         self.assertIn(f"loop wake of {crashing.resolve()} failed", [record.getMessage() for record in logs.records])
@@ -62,7 +69,7 @@ class LoopEntryTest(unittest.TestCase):
 
     def test_no_project_named_prints_how_to_name_one_and_exits_2(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
-            code = backlog_loop.main(["run"], lambda repo: (FakePorts().as_ports(), _settings(FakeGit())))
+            code = cs_backlog_loop.main(["run"], lambda repo: (FakePorts().as_ports(), _settings(FakeGit())))
 
         self.assertEqual(code, 2)
         self.assertIn("--project", err.getvalue())
@@ -75,7 +82,7 @@ class LoopEntryTest(unittest.TestCase):
             mock.patch.object(subprocess, "run", autospec=True, side_effect=AssertionError("a process started")),
             mock.patch.object(subprocess, "Popen", autospec=True, side_effect=AssertionError("a process started")),
         ):
-            code = backlog_loop.main(["run", "--project", str(repo)])
+            code = cs_backlog_loop.main(["run", "--project", str(repo)])
 
         self.assertEqual(code, 1)
         self.assertIsNone(LoopState(repo).load_batch())
@@ -91,7 +98,7 @@ class LoopEntryTest(unittest.TestCase):
         (batch / BLOCKED_FILE).write_text("blocked\n", encoding="utf-8")
         (batch / GAPS_FILE).write_text("gap\n", encoding="utf-8")
 
-        _ports, settings = backlog_loop.real_ports(repo)
+        _ports, settings = cs_backlog_loop.real_ports(repo)
 
         self.assertEqual(settings.block_files(batch.name), (BLOCKED_FILE, GAPS_FILE))
         self.assertEqual(settings.block_files("backlog-auto-missing"), ())
@@ -103,7 +110,7 @@ class LoopEntryTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-        _ports, settings = backlog_loop.real_ports(repo)
+        _ports, settings = cs_backlog_loop.real_ports(repo)
 
         self.assertEqual(settings.batch_cap, 7)
 
@@ -114,9 +121,9 @@ class LoopEntryTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-        _ports, settings = backlog_loop.real_ports(repo)
+        _ports, settings = cs_backlog_loop.real_ports(repo)
 
-        self.assertEqual(settings.batch_cap, backlog_loop.BACKLOG_LOOP_CAP)
+        self.assertEqual(settings.batch_cap, cs_backlog_loop.BACKLOG_LOOP_CAP)
         self.assertEqual(settings.batch_cap, 30)
 
     def test_real_settings_refuse_a_batch_cap_below_one_and_name_the_setting(self):
@@ -127,7 +134,7 @@ class LoopEntryTest(unittest.TestCase):
         )
 
         with self.assertRaisesRegex(BacklogError, "backlog_loop.batch_cap must be at least 1, got 0"):
-            backlog_loop.real_ports(repo)
+            cs_backlog_loop.real_ports(repo)
 
     def test_real_settings_wire_the_stuck_reminder_of_the_project(self):
         repo = _project(self.tmp_path)
@@ -143,7 +150,7 @@ class LoopEntryTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-        _ports, settings = backlog_loop.real_ports(repo)
+        _ports, settings = cs_backlog_loop.real_ports(repo)
 
         self.assertEqual(settings.watched, (alpha, beta))
         self.assertEqual(settings.stuck_hours, 5)
@@ -165,10 +172,10 @@ class LoopEntryTest(unittest.TestCase):
             return FakePorts(on_driver=lambda cwd: _land(repo)).as_ports(), _settings(FakeGit())
 
         with (
-            mock.patch.object(backlog_loop, "remind", side_effect=fake_remind),
-            self.assertLogs(backlog_loop.logger, level="ERROR") as logs,
+            mock.patch.object(cs_backlog_loop, "remind", side_effect=fake_remind),
+            self.assertLogs(cs_backlog_loop.logger, level="ERROR") as logs,
         ):
-            code = backlog_loop.main(["run", "--project", str(crashing), "--project", str(healthy)], build)
+            code = cs_backlog_loop.main(["run", "--project", str(crashing), "--project", str(healthy)], build)
 
         self.assertEqual(code, 0)
         self.assertEqual(reminded, [crashing.resolve(), healthy.resolve()])
@@ -196,7 +203,7 @@ class LoopEntryTest(unittest.TestCase):
         state = LoopState(repo)
         self.assertTrue(state.take_lock())
         try:
-            backlog_loop._prune_folders(repo, 30, dry_run=False)
+            cs_backlog_loop._prune_folders(repo, 30, dry_run=False)
         finally:
             state.give_lock()
 
@@ -218,7 +225,7 @@ class LoopEntryTest(unittest.TestCase):
         state = LoopState(busy)
         self.assertTrue(state.take_lock())
         try:
-            _ports, settings = backlog_loop.real_ports(repo)
+            _ports, settings = cs_backlog_loop.real_ports(repo)
             assert settings.prune is not None  # narrows the optional port for mypy
             settings.prune(repo, False)
         finally:
@@ -230,15 +237,15 @@ class LoopEntryTest(unittest.TestCase):
         repo, broken, healthy = (self.git_project(name) for name in ("own", "broken", "healthy"))
         folder = self.old_folder(healthy)
         (broken / "pipeline.json").write_text("{", encoding="utf-8")
-        with self.assertLogs(backlog_loop.logger, level="ERROR"):
-            backlog_loop._prune_folders(repo, 30, False, (broken, healthy))
+        with self.assertLogs(cs_backlog_loop.logger, level="ERROR"):
+            cs_backlog_loop._prune_folders(repo, 30, False, (broken, healthy))
         self.assertFalse(folder.exists())
 
     def test_prune_subcommand_lists_the_old_folder_and_deletes_nothing(self):
         repo = self.git_project("listed")
         folder = self.old_folder(repo)
         with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
-            code = backlog_loop.main(["prune", "--project", str(repo)], backlog_loop.real_ports)
+            code = cs_backlog_loop.main(["prune", "--project", str(repo)], cs_backlog_loop.real_ports)
 
         self.assertEqual(code, 0)
         self.assertIn(f"would delete {repo.resolve() / WORK_DIR / folder.name}", out.getvalue())
@@ -272,7 +279,7 @@ class LoopEntryTest(unittest.TestCase):
         _add(_store(repo), "a bug")
         LoopState(repo).pause()
 
-        code = backlog_loop.main(["run", "--project", str(repo)], lambda _repo: (FakePorts().as_ports(), _settings(FakeGit())))
+        code = cs_backlog_loop.main(["run", "--project", str(repo)], lambda _repo: (FakePorts().as_ports(), _settings(FakeGit())))
 
         self.assertEqual(code, 0)
 
@@ -282,7 +289,7 @@ class LoopEntryTest(unittest.TestCase):
             json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}), encoding="utf-8"
         )
 
-        _ports, settings = backlog_loop.real_ports(repo)
+        _ports, settings = cs_backlog_loop.real_ports(repo)
         argv = list(settings.retro_command("backlog-auto-1"))
 
         batch = repo / WORK_DIR / "backlog-auto-1"
@@ -301,8 +308,8 @@ class LoopEntryTest(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0)
 
         with mock.patch.object(subprocess, "run", autospec=True, side_effect=fake_run):
-            backlog_loop._command_exit(["one"], self.tmp_path, None, log)
-            backlog_loop._command_exit(["two"], self.tmp_path, None, log)
+            cs_backlog_loop._command_exit(["one"], self.tmp_path, None, log)
+            cs_backlog_loop._command_exit(["two"], self.tmp_path, None, log)
 
         self.assertEqual(log.read_text(encoding="utf-8"), "first\nsecond\n")
 

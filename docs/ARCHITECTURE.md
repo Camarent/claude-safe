@@ -9,6 +9,11 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - `agent-pipeline/` - agents, tools and practices of the pipeline.
 - `docs/` - this map, and per-module contracts in `modules/`.
 
+## Design rule: project agnostic
+- The pipeline works on any project. No step, check, brief or agent text assumes a language, a folder layout or a toolchain.
+- Commands come from the project's configuration (`pipeline.json`) and its files, never from the pipeline's code.
+- What cannot be run is reported as not checked and shown to the lead. It never passes silently.
+
 ## Modules
 - [scripts](modules/scripts.md) - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
 - [profiles](modules/profiles.md) - optional toolchain layers (`profiles/*.Dockerfile`) stacked on the base image.

@@ -40,7 +40,7 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.entry_flow import EXAMINER_MODEL_KEY
-from .configuration.verdicts import EXAMINER
+from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .examiner import exam_prompt, examiner_kinds
 from .steps_history import history
 from .steps_phase import last_verdict, step
@@ -122,7 +122,9 @@ def _audit_step(a, cfg, run: AuditRun, spec: AuditStep):
     """One audit step. spec.esc: the Opus rerun after the first pass said ESCALATE (id `k` + escalate suffix, same report file)."""
     flags, k, ag, suffix, esc, why = run.flags, spec.k, spec.ag, spec.suffix, spec.esc, spec.why
     if ag == EXAMINER:  # its one look after the fixes decides: FIXES there goes to the lead, never into a second fix round
-        return step(k + suffix, ag, cfg.get(EXAMINER_MODEL_KEY), exam_prompt(a, cfg, k, suffix), {CLEAN} if suffix else spec.ok, None, why)
+        return step(
+            k + suffix, ag, cfg.get(EXAMINER_MODEL_KEY), exam_prompt(a, cfg, k, suffix), {CLEAN, NOT_CHECKED} if suffix else {*spec.ok, NOT_CHECKED}, None, why
+        )
     effort, model = _audit_effort_model(flags, ag, suffix, run.small)
     if esc:
         model = AUDITOR_ESCALATE_MODEL

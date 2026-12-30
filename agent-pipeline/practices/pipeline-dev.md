@@ -20,6 +20,7 @@ claude-safe/                      git repo (master is the only long-lived branch
 ```
 
 ## Rules
+- Project agnostic (`docs/ARCHITECTURE.md`): assume no language, layout or toolchain. Commands come from the project's configuration and files; what cannot be run is reported as not checked, never passed silently. A new check is tried on projects of more than one language; a branch per language in code or agent text is a fault.
 - Main-dirt guard: `maincheck.py` reports a dev's writes to the main checkout; the `main_guard_ignore_globs` pipeline.json key (default `MAIN_GUARD_IGNORE_GLOBS` in `limits.py`) sets the globs it never reports.
 - No literal `/root/.claude` in code: use `pipeline.configuration` (`TOOLS_DIR`, `tool_cmd("x.py")`, ...). Env `PIPELINE_HOME` overrides.
 - No project names or `/workspace` in core code or shared docs; per-project values live in the project `pipeline.json` and its own CLAUDE.md / AUDIT.md.

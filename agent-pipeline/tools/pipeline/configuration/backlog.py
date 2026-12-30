@@ -1,4 +1,4 @@
-"""Named settings of `cs-backlog` (tools/backlog.py): the backlog.md entry kinds, field labels, size limits, the lock wait, the agent subcommands and the tool names."""
+"""Named settings of `cs-backlog` (tools/cs_backlog.py): the backlog.md entry kinds, field labels, size limits, the lock wait, the agent subcommands and the tool names."""
 
 from .paths import cs_names
 
@@ -125,12 +125,17 @@ QUEUE_CODE_WRITE = (
     r"(?i)write_?file|append_?file|write_?stream|copy_?file|\bunlink|\brename|\btruncate|\brm(?:Sync)?\(|\.(?:write|delete|rm|mv|cp)\b"
     r"|open\b[^;\n]*[\"'][rbt]*[wax+]|open\b[^;\n]*[\"']\+?>"
 )  # a call in node, perl or ruby text that writes, moves or removes a file
-BACKLOG_SCRIPT = "backlog.py"  # the tool file of cs-backlog
-BACKLOG_LOOP_SCRIPT = "backlog_loop.py"  # the tool file of the unattended backlog.md loop
-BACKLOG_WRAPPER = next((n for n in cs_names() if n.endswith("backlog")), "cs-backlog")  # the wrapper name of backlog.py, resolved like SERVE_WRAPPER
+BACKLOG_SCRIPT = "cs_backlog.py"  # the tool file of cs-backlog
+BACKLOG_LOOP_SCRIPT = "cs_backlog_loop.py"  # the tool file of the unattended backlog.md loop
+BACKLOG_LOOP_FORWARDER = "backlog_loop.py"  # the old name of the loop tool file: it only forwards, for a timer unit installed before the rename
+BACKLOG_OLD_SCRIPT = "backlog.py"  # the name of the cs-backlog tool file in a checkout from before the rename
+BACKLOG_TOOL_NEIGHBOUR = (
+    "pipeline/backlog_wake.py"  # lies beside our queue tools in every checkout, old or new: a file with an old name and without it is another project's
+)
+BACKLOG_WRAPPER = next((n for n in cs_names() if n.endswith("backlog")), "cs-backlog")  # the wrapper name of cs_backlog.py, resolved like SERVE_WRAPPER
 BACKLOG_LOOP_WRAPPER = next(
     (n for n in cs_names() if n.endswith("backlog-loop")), "cs-backlog-loop"
-)  # the wrapper name of backlog_loop.py, resolved like BACKLOG_WRAPPER
+)  # the wrapper name of cs_backlog_loop.py, resolved like BACKLOG_WRAPPER
 BACKLOG_PLAN_SCRIPT = "plan.py"  # the tool file of cs-plan
 BACKLOG_PLAN_SCRIPT_DIR = "tools"  # the folder name a plan script must sit in for cmd_guard to read its call as cs-plan
 BACKLOG_PLAN_PYTHON = "python3"  # the interpreter word of a direct plan script call (`python3 -I .../tools/plan.py SUB`)

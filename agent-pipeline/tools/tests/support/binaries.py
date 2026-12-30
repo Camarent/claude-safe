@@ -4,6 +4,7 @@
 install_fake(bin_dir, name, source): writes a stand-in for a binary a test cannot rely on (rsync, jq) as an executable script.
 FAKE_RSYNC and FAKE_JQ implement only the options and filters the install script uses; any other filter exits 3 instead of guessing."""
 
+import importlib.util
 import shutil
 import sys
 import unittest
@@ -13,6 +14,11 @@ from pathlib import Path
 def requires_binary(name: str):
     """Skip the decorated test unless `name` is on PATH; the skip reason names the binary."""
     return unittest.skipUnless(shutil.which(name), f"needs the {name} binary on PATH (install it, or run where CI installs it)")
+
+
+def requires_module(name: str):
+    """Skip the decorated test unless this interpreter can run `python -m NAME`, the way the tools start it; a binary NAME on PATH proves nothing here."""
+    return unittest.skipUnless(importlib.util.find_spec(name), f"needs `python -m {name}` in this interpreter (install it, or run where CI installs it)")
 
 
 def install_fake(bin_dir: Path, name: str, source: str) -> Path:

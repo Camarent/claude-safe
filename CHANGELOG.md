@@ -17,16 +17,32 @@ All notable changes to this project are listed here. The format follows
 - `scripts/dev.sh treeguards` runs the tests that scan the whole tree; `check` includes it
 - gates: a gate, test or pre-review test run that holds more memory than its share (`run_memory_share`) is stopped alone, with a message that says so; the share shrinks while the host is nearly full, and a stopped run counts as neither red nor green
 - planning: a `phase-plan` line in `metrics.jsonl` gives the seconds of the context, architect, checks, test run and review of each phase
+- plan review: gaps that are still named after the fix round get one step for just these gaps, so the planner does not run again for them (`plan_gap_fix`)
+- tests: all test runs on a host share one pool of test workers sized from the free memory; a run that finds too few waits up to two minutes, then starts with fewer (`test_worker_mb`). The count reaches the runners of Python, Go, Rust, vitest, jest, Playwright and `node --test`; any other run says that it may not keep to it
+- permissions: `go`, `gofmt` and `golangci-lint` are allowed by default in a repo with `go.mod` or `go.work` in its root (`lang_allow`)
+- docs: the design rule that the pipeline is project agnostic, in `docs/ARCHITECTURE.md` and in the practices that planners and reviewers read
 - costs: price rows for Opus 5.6, Sonnet 5.6 and Sonnet 5.5
 
 ### Changed
 
+- entries: the probe, the examiner and their briefs work for a project in any language: they use the commands of its settings and files, and a throwaway check in its own language in the scratch folder. A scenario that cannot run is `not checked`: shown to the lead, in the pull request and in the end message, never passed as met and no block (`examiner_unchecked_blocks` asks the lead), and an entry of which nothing could run stays in the backlog, blocked (`examiner_unexamined_stays`)
+- plan checks: `done-design:` reads test names and values of any language
+- backlog tools: the files are `cs_backlog.py` and `cs_backlog_loop.py`; `backlog_loop.py` forwards for installed timers, and the guard no longer blocks another project's `backlog.py`; the old names in a checkout from before the rename stay denied
+- verdicts: a report without a `VERDICT:` line has no verdict and runs once more; the guesses from its prose, its last line and its counts are gone
 - audits: a cost budget (`auditor_max_budget_usd`, `auditor_escalate_max_budget_usd`) ends an auditor session; the turn caps `auditor_max_turns` and `auditor_escalate_max_turns` are off by default
 - audits: an auditor may run one test file or a short script to prove a finding, and a finding outside the entries of a backlog feature goes to the backlog instead of a fix round; a critical or high security finding there still blocks (`off_entry_security_blocks`)
 - audits: a session cut at its cost budget is not run again with the same budget: a first sec or arch pass goes to the Opus rerun, any other audit asks the lead
 
 ### Fixed
 
+- rebase: a conflict in one repo of a job puts that repo and the ones rebased before it back as they were, files set aside included
+- task gate: the wait for another gate run's comparison with the stage base ends with the step's wait budget
+- tests: `ptest.py` without qrun holds the memory limit of one run and exits with 137 when it is stopped
+- review guard: `cd <worktree> 2>/dev/null && cs-qrun -- ...` is allowed
+- plan test run: a text that an assertion compares, diff lines included, is no missing `test_env`; a database server that does not answer is one
+- dev brief: the search for a removed word is also asked for "every mention of" and "no longer say"
+- ux audit: a finding names the whole class of a fault
+- `sync_caveman.py`: `--help` and an unknown option write nothing
 - backlog loop: a wake on a plain folder inside another checkout is refused and leaves the outer queue alone, a batch whose branch (squash or merge commit) or pull request is merged gets no reminder, and the prune covers every watched project
 - guards: only `cs-backlog` may write the queue file (a redirect before `;`, `&&` or `)`, a loop body, `git checkout`, `sort -o`, `sudo tee` and program text included), a quoted loop script name and the full installed path of a plan command pass, and every common interpreter fed by a pipe has a stated rule
 - audit: a `fix` answer on a nit survives a re-run (also one for a stale report), an escalation and a re-audit, nits written after the last audit are filed at the finish, and a combined audit keeps a red security item

@@ -11,7 +11,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
 
-import backlog_loop  # needs the sys.path insert above
+import cs_backlog_loop  # needs the sys.path insert above
 from pipeline.backlog_state import BatchState, HistoryRow, LoopState
 from pipeline.blocked_notice import blocked_notice
 from pipeline.configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, EV_SKIP, ORCH_LOG, PLAN_FILE, WORK_DIR
@@ -242,9 +242,9 @@ class StuckReminderTest(unittest.TestCase):
         def build(repo: Path) -> tuple:
             return ports, settings
 
-        backlog_loop.main(["run", "--project", str(self.loop.repo)], build)
+        cs_backlog_loop.main(["run", "--project", str(self.loop.repo)], build)
         self.clock.after(LIMIT_HOURS)
-        backlog_loop.main(["run", "--project", str(self.loop.repo)], build)
+        cs_backlog_loop.main(["run", "--project", str(self.loop.repo)], build)
         self.assertEqual(len(fake.sent), 1)
 
     def test_the_reason_and_stage_are_plain_text_with_one_line_each(self):

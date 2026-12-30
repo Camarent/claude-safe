@@ -1,6 +1,6 @@
 """Finish a batch of the backlog.md loop. A landed batch: update the release branch, sync ~/.claude, list the stale files, then close the batch ids. A given-up batch: block its ids, then park the checkout. Both repeat safely: a second call after a reboot gives the same end state. Contract: docs/modules/backlog.md (C4, C6)."""
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -16,7 +16,11 @@ from .configuration import (
     BACKLOG_PROBLEM_MAX,
     BACKLOG_SYNC_CMD,
     BACKLOG_SYNC_LOG_FILE,
+    WORK_DIR,
+    project,
 )
+from .configuration.entry_flow import UNEXAMINED_STAYS_KEY
+from .webskip import unexamined
 
 Update = Callable[[], str]  # fast-forwards the release branch; gives "" or the reason
 Park = Callable[[], str]  # saves the leftover changes and leaves the checkout on the release branch; gives "" or the reason
@@ -24,13 +28,15 @@ Park = Callable[[], str]  # saves the leftover changes and leaves the checkout o
 
 @dataclass(frozen=True, slots=True)
 class FinishResult:
-    """The end of one finish call: the phase the batch is in, the reason it did not finish ("" when it did), the stale files a sync left, the ids it closed or blocked, and a note on a skipped step."""
+    """The end of one finish call: the phase the batch is in, the reason it did not finish ("" when it did), the stale files a sync left, the ids it closed or blocked, a note on a skipped step,
+    and (id, reason) of each landed entry that stays blocked in the backlog."""
 
     phase: str
     reason: str
     stale: tuple[str, ...] = ()
     ids: tuple[str, ...] = ()
     note: str = ""
+    kept: tuple[tuple[str, str], ...] = ()
 
 
 def _present(store: BacklogStore, ids: Collection[str]) -> list[str]:
@@ -82,16 +88,29 @@ def finish_landed(
     if failure and batch.resumes <= resume_max:
         return FinishResult(phase=BACKLOG_PHASE_LANDED, reason=failure)
     state.save_batch(replace(batch, phase=BACKLOG_PHASE_SYNCED))
-    closed = tuple(close_ids(store, batch.ids))
-    return FinishResult(phase=BACKLOG_PHASE_SYNCED, reason=failure, stale=stale, ids=closed, note=note)
+    kept = kept_open(repo, batch)
+    closed = tuple(close_ids(store, batch.ids, kept))
+    return FinishResult(phase=BACKLOG_PHASE_SYNCED, reason=failure, stale=stale, ids=closed, note=note, kept=tuple(kept.items()))
 
 
-def close_ids(store: BacklogStore, ids: Sequence[str]) -> list[str]:
-    """Close each id of `ids` that the backlog file still holds; -> the ids closed. An id already gone is no error."""
-    closed = _present(store, ids)
-    for entry_id in closed:
-        store.close(entry_id)
-    return closed
+def kept_open(repo: Path, batch: BatchState) -> dict[str, str]:
+    """-> {id: reason} of the entries of the landed `batch` nobody could examine: they stay in the backlog, blocked, for a person to
+    check. {} when setting `examiner_unexamined_stays` is off."""
+    if not project(str(repo)).get(UNEXAMINED_STAYS_KEY):
+        return {}
+    found = unexamined(str(repo / WORK_DIR / batch.batch))
+    return {entry_id: fit_text(found[entry_id], BACKLOG_PROBLEM_MAX) for entry_id in batch.ids if entry_id in found}
+
+
+def close_ids(store: BacklogStore, ids: Sequence[str], kept: Mapping[str, str]) -> list[str]:
+    """Close each id of `ids` that the backlog file still holds, but block one of `kept` with its reason; -> the ids handled. An id already gone is no error."""
+    present = _present(store, ids)
+    for entry_id in present:
+        if entry_id in kept:
+            store.block(entry_id, kept[entry_id])
+        else:
+            store.close(entry_id)
+    return present
 
 
 def finish_given_up(batch: BatchState, state: LoopState, store: BacklogStore, park: Park) -> FinishResult:

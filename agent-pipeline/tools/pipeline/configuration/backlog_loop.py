@@ -1,4 +1,4 @@
-"""Named settings of the unattended backlog.md loop (tools/backlog_loop.py): the state folder and its files, batch phases, the systemd timer, the Telegram sender and the loop's project setting."""
+"""Named settings of the unattended backlog.md loop (tools/cs_backlog_loop.py): the state folder and its files, batch phases, the systemd timer, the Telegram sender and the loop's project setting."""
 
 from .layout import BLOCKED_FILE, GAPS_FILE
 

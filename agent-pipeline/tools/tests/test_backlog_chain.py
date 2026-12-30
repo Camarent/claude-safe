@@ -12,7 +12,7 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
 
-import backlog_loop  # needs the sys.path insert above
+import cs_backlog_loop  # needs the sys.path insert above
 from pipeline.backlog_state import HistoryRow, LoopState
 from pipeline.backlog_wake import run_chosen, wake
 from pipeline.configuration import (
@@ -77,7 +77,7 @@ class ChainTest(unittest.TestCase):
         first = _add(_store(self.repo), "first bug")
         second = _add(_store(self.repo), "second bug")
 
-        code = backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
+        code = cs_backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
 
         self.assertEqual(code, 0)
         rows = _rows(self.repo)
@@ -90,7 +90,7 @@ class ChainTest(unittest.TestCase):
         _add(_store(self.repo), "first bug")
         _add(_store(self.repo), "second bug")
 
-        code = backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
+        code = cs_backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
 
         self.assertEqual(code, 0)
         self.assertEqual(_rows(self.repo), [])
@@ -133,17 +133,17 @@ class ChainTest(unittest.TestCase):
         def build(repo: Path):
             return fake.as_ports(), _settings(_FlakyGit(failures=1))  # the second wake would sync and end the batch
 
-        code = backlog_loop.main(["run", "--project", str(self.repo)], build, fingerprint=lambda: "same")
+        code = cs_backlog_loop.main(["run", "--project", str(self.repo)], build, fingerprint=lambda: "same")
 
         self.assertEqual(code, 0)
         self.assertEqual(_rows(self.repo), [])  # no second wake ran: a batch that ended would have a row
 
     def test_chain_stops_on_an_exception_and_exits_1(self):  # C2
         with (
-            mock.patch.object(backlog_loop, "wake", side_effect=[RuntimeError("boom"), True]) as wake,
-            self.assertLogs(backlog_loop.logger, level="ERROR"),
+            mock.patch.object(cs_backlog_loop, "wake", side_effect=[RuntimeError("boom"), True]) as wake,
+            self.assertLogs(cs_backlog_loop.logger, level="ERROR"),
         ):
-            code = backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
+            code = cs_backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
         self.assertEqual(wake.call_count, 1)
         self.assertEqual(code, 1)
 
@@ -155,7 +155,7 @@ class ChainTest(unittest.TestCase):
         fingerprints = iter(["old", "new"])
         reexec = mock.Mock()
 
-        code = backlog_loop.main(
+        code = cs_backlog_loop.main(
             ["run", "--project", str(self.repo), "--project", str(other)],
             _build(self.made),
             fingerprint=lambda: next(fingerprints),
@@ -174,7 +174,7 @@ class ChainTest(unittest.TestCase):
         _add(_store(other), "other bug")
         fingerprints = iter(["old", "new", "new"])
 
-        backlog_loop.main(
+        cs_backlog_loop.main(
             ["run", "--project", str(self.repo), "--project", str(other)],
             _build(self.made),
             fingerprint=lambda: next(fingerprints),
@@ -191,7 +191,7 @@ class ChainTest(unittest.TestCase):
         reexec = mock.Mock()
         fake = FakePorts(driver_code=1)  # the first project's batch gives up
 
-        code = backlog_loop.main(
+        code = cs_backlog_loop.main(
             ["run", "--project", str(self.repo), "--project", str(other)],
             lambda repo: (fake.as_ports(), _settings(FakeGit())),
             fingerprint=lambda: next(fingerprints),
@@ -211,7 +211,7 @@ class ChainTest(unittest.TestCase):
         self._self_filed_history()
 
         for _ in range(2):
-            backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
+            cs_backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
 
         self.assertEqual(len(_rows(self.repo)), 1)
         self.assertEqual(len(self.made[str(self.repo.resolve())].sent), 1)
@@ -221,7 +221,7 @@ class ChainTest(unittest.TestCase):
         self._self_filed_history()
         person = _add(_store(self.repo), "person bug")
 
-        backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
+        cs_backlog_loop.main(["run", "--project", str(self.repo)], _build(self.made), fingerprint=lambda: "same")
 
         rows = _rows(self.repo)
         self.assertEqual(rows[1].ids, (person,))
@@ -245,7 +245,7 @@ class ChainTest(unittest.TestCase):
         _add(_store(other), "other first")
         _add(_store(other), "other second")
 
-        code = backlog_loop.main(["run", "--project", str(self.repo), "--project", str(other)], _build(self.made), fingerprint=lambda: "same")
+        code = cs_backlog_loop.main(["run", "--project", str(self.repo), "--project", str(other)], _build(self.made), fingerprint=lambda: "same")
 
         self.assertEqual(code, 0)
         self.assertEqual([row.result for row in _rows(self.repo)], ["synced", "synced"])
@@ -256,7 +256,7 @@ class ChainTest(unittest.TestCase):
         _add(_store(self.repo), "first bug")
         _add(_store(other), "other first")
         _add(_store(other), "other second")
-        real_wake = backlog_loop.wake
+        real_wake = cs_backlog_loop.wake
 
         def wake_first_raises(repo: Path, ports, settings) -> bool:
             if repo == self.repo.resolve():
@@ -264,10 +264,10 @@ class ChainTest(unittest.TestCase):
             return real_wake(repo, ports, settings)
 
         with (
-            mock.patch.object(backlog_loop, "wake", side_effect=wake_first_raises),
-            self.assertLogs(backlog_loop.logger, level="ERROR"),
+            mock.patch.object(cs_backlog_loop, "wake", side_effect=wake_first_raises),
+            self.assertLogs(cs_backlog_loop.logger, level="ERROR"),
         ):
-            code = backlog_loop.main(["run", "--project", str(self.repo), "--project", str(other)], _build(self.made), fingerprint=lambda: "same")
+            code = cs_backlog_loop.main(["run", "--project", str(self.repo), "--project", str(other)], _build(self.made), fingerprint=lambda: "same")
 
         self.assertEqual(code, 1)
         self.assertEqual(_rows(self.repo), [])

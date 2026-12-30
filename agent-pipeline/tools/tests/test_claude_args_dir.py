@@ -25,6 +25,29 @@ class RunDirTest(unittest.TestCase):
     def test_project_allow_reads_given_dir(self):
         self.assertEqual(claude.project_allow(self.d), ["--allowedTools", "Bash(x validate *)"])
 
+    def allowed(self, **settings):
+        Path(self.d, "pipeline.json").write_text(json.dumps(settings), encoding="utf-8")
+        return [a for a in claude.claude_args("dev", None, None, "p", run_dir=self.d) if a.startswith("Bash(go")]
+
+    def test_go_commands_are_allowed_in_a_go_repo_only(self):
+        self.assertEqual(self.allowed(), [])
+        Path(self.d, "go.mod").write_text("module example.com/x\n", encoding="utf-8")
+        self.assertEqual(self.allowed(), ["Bash(go *)", "Bash(gofmt *)", "Bash(golangci-lint *)"])
+        self.assertEqual(self.allowed(lang_allow={}), [])
+        self.assertEqual(self.allowed(bash_allow=["git *"]), [])
+
+    def test_a_value_that_is_no_list_of_patterns_allows_nothing(self):
+        Path(self.d, "go.work").write_text("go 1.24\n", encoding="utf-8")
+        for value in ({"go": "go *"}, {"go": ["go *", 1]}, {"go": [""]}, ["go *"]):
+            with self.subTest(value), self.assertLogs("pipeline.guidelines", "WARNING"):
+                self.assertEqual(self.allowed(lang_allow=value), [])
+
+    def test_the_repo_below_the_workspace_decides(self):
+        repo = Path(self.d, "app")
+        repo.mkdir()
+        (repo / "go.mod").write_text("module example.com/x\n", encoding="utf-8")
+        self.assertEqual(len(self.allowed(repo="app")), 3)
+
     def test_claude_args_uses_run_dir_for_allow(self):
         args = claude.claude_args("dev", None, None, "p", run_dir=self.d)
         self.assertIn("Bash(x validate *)", args)

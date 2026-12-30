@@ -73,12 +73,14 @@ from .configuration import (
     ConfigError,
     ops_flags,
     project,
+    repo_dirs,
     scratch_allow,
     tool_setting,
 )  # module-level names so tests can patch them
 from .configuration import (
     INIT_PID as INIT_PID,
 )
+from .guidelines import lang_allow
 
 ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # nosec B105  # KEEP: the env var NAME, not a secret; long-lived `claude setup-token` token of a second account, for headless sessions only
 NO_TOKEN_AGENTS = ("publisher", "pl-publisher")  # container name, host name; need the main login (artifacts): a setup-token token only makes model requests
@@ -108,6 +110,14 @@ def project_allow(d=None) -> list[str]:
     return ["--allowedTools", *(str(a) for a in allow)]
 
 
+def lang_allow_args(d=None) -> list[str]:
+    """`--allowedTools` entries for the languages of the project's repos (setting `lang_allow`); [] when none."""
+    workspace = d or os.getcwd()
+    cfg = project(workspace)
+    allow = lang_allow(repo_dirs(workspace, cfg), cfg)
+    return ["--allowedTools", *(f"Bash({a})" for a in allow)] if allow else []
+
+
 def scratch_allow_args(scratch, d=None) -> list[str]:
     """`--allowedTools` entries letting the agent run python scripts from SCRATCH; [] when none."""
     allow = scratch_allow(scratch, project(d or os.getcwd()))
@@ -128,6 +138,7 @@ def claude_args(agent, model, effort, prompt, run_dir=None, max_turns=None, scra
         *(x for d in add_dirs for x in (ADD_DIR_FLAG, d)),
         *((ops_flags(run_dir) if run_dir else OPS_FLAGS) if agent == "ops" else []),
         *project_allow(run_dir),
+        *lang_allow_args(run_dir),
         *scratch_allow_args(scratch, run_dir),
         "--",
         prompt,

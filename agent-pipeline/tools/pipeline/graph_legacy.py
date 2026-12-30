@@ -1,5 +1,8 @@
 """Old-form reader: turns a plan's TASKS.md (old wave form or new `Graph: depends` form) and the
-merge dispatches of an orch.jsonl into the new form: `depends` per task, batch keys per merge step."""
+merge dispatches of an orch.jsonl into the new form: `depends` per task, batch keys per merge step.
+
+It stays, with the aliases `--max-waves` and `--close-wave`, as long as a stage without a finished retro has wave ids (`merge-w<N>`) in its orch.jsonl: such a
+stage could not resume without them, and the fixer closes its red merge with `--close-wave`. Remove all three together once no project holds such a stage."""
 
 import itertools
 import os

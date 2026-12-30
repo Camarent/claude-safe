@@ -14,7 +14,7 @@ sys.path.insert(0, TOOLS)
 import wt
 from pipeline import worktree, worktree_merge
 from pipeline.configuration import DEV_END_CHECK_CMD_KEY, DEV_FIX_CMD_KEY
-from tests.support.binaries import requires_binary
+from tests.support.binaries import requires_module
 from tests.support.gitrepo import fresh_repo, git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -55,7 +55,7 @@ class EndCheckTest(unittest.TestCase):
                 return e.code, err.getvalue()
         return 0, err.getvalue()
 
-    @requires_binary("ruff")
+    @requires_module("ruff")
     def test_an_over_long_line_of_the_change_comes_back_to_the_dev(self):
         self.start(RUFFBASE)
         code, err = self.commit(f'x = "{"y" * 400}"\n')

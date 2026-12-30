@@ -61,6 +61,54 @@ class PickConflictTest(unittest.TestCase):
         _git(self.repo, "add", "-A")
         _git(self.repo, "commit", "-q", "-m", f"stage {name}")
 
+    def test_a_conflict_in_the_second_repo_leaves_the_first_one_as_it_was(self):
+        first = os.path.join(self.repo, "first")  # a repo of the same job whose branch rebases without a conflict
+        os.makedirs(first)
+        _git(first, "init", "-q", "-b", self.base)
+        _write(first, "f.txt", "1\n")
+        _git(first, "add", "-A")
+        _git(first, "commit", "-q", "-m", "init")
+        first_wt = os.path.join(self.d, "job", "first")
+        _git(first, "worktree", "add", "-q", "-b", "job", first_wt)
+        _write(first, "note.txt", "stage\n")
+        _git(first, "add", "-A")
+        _git(first, "commit", "-q", "-m", "stage")
+        _write(first_wt, "own.txt", "job\n")
+        _git(first_wt, "add", "-A")
+        _git(first_wt, "commit", "-q", "-m", "job")
+        self._job_commit("a.txt", "1\nJOB\n3\n4\n5\n6\n7\n8\n9\n")
+        _write(self.repo, "a.txt", "1\nSTAGE\n3\n4\n5\n6\n7\n8\n9\n")
+        _git(self.repo, "commit", "-q", "-am", "stage")
+        paths = {"first": first_wt, "repo": self.wt}
+        tips = {rel: gitx.out(path, "rev-parse", "HEAD") for rel, path in paths.items()}
+        with mock.patch.object(worktree_base, "job_worktrees", return_value=paths):
+            with self.assertRaises(worktree_refresh.RefreshConflictError):
+                worktree_refresh.refresh(self.d, "s", "t")
+            self.assertEqual({rel: gitx.out(path, "rev-parse", "HEAD") for rel, path in paths.items()}, tips)
+            self.assertEqual([gitx.out(path, "status", "--porcelain") for path in paths.values()], ["", ""])
+            _git(self.repo, "reset", "-q", "--hard", "HEAD~1")  # without the conflict the first repo is rebased
+            self.assertEqual(worktree_refresh.refresh(self.d, "s", "t")["rebased"], ["first"])
+
+    def test_a_file_the_conflicting_repo_set_aside_is_back_in_its_place(self):
+        self._job_commit("a.txt", "1\nJOB\n3\n4\n5\n6\n7\n8\n9\n")
+        self._stage_commit("a.txt", "1\nSTAGE\n3\n4\n5\n6\n7\n8\n9\n")
+        self._stage_commit("new.txt", "STAGE\n")
+        _write(self.wt, "new.txt", "JOB\n")
+        with self.assertRaises(worktree_refresh.RefreshConflictError):
+            worktree_refresh.refresh(self.d, "s", "t", discard=True)
+        self.assertEqual(gitx.out(self.wt, "status", "--porcelain").strip(), "?? new.txt")
+
+    def test_a_file_set_aside_for_an_undone_rebase_is_back_in_its_place(self):
+        old = gitx.out(self.wt, "rev-parse", "HEAD").strip()
+        self._stage_commit("new.txt", "STAGE\n")
+        _write(self.wt, "new.txt", "JOB\n")
+        aside = worktree_refresh._set_aside_colliding(self.wt, self.base)
+        worktree_refresh._rebase_job(self.wt, "repo", self.base, "job")
+        worktree_refresh._take_back([(self.wt, old, aside)])
+        self.assertEqual(gitx.out(self.wt, "status", "--porcelain").strip(), "?? new.txt")
+        with open(os.path.join(self.wt, "new.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "JOB\n")
+
     def test_two_sided_identical_new_file_is_resolved(self):
         # the job and the stage added the same new file: the pick leaves nothing to commit and is skipped
         sha = self._job_commit("new.txt", "N\n")

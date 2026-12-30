@@ -87,7 +87,7 @@ CONVENTIONS_SECTION_TEMPLATE = (
 LANG_MARKERS = (
     ("cpp", ("CMakeLists.txt", "meson.build", "*.cpp", "*.cc", "*.hpp"), ("", "src")),
     ("rust", ("Cargo.toml",), ("",)),
-    ("go", ("go.mod",), ("",)),
+    ("go", ("go.mod", "go.work"), ("",)),
     ("typescript", ("tsconfig.json",), ("",)),
     ("js", ("package.json",), ("",)),
     ("python", ("pyproject.toml", "setup.py", "requirements.txt"), ("",)),

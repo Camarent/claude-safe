@@ -1,6 +1,7 @@
 """Detect the languages of a repo from marker files in its root (top level only, no deep walk)."""
 
 import fnmatch
+import logging
 import os
 
 from pipeline.configuration import (
@@ -11,6 +12,9 @@ from pipeline.configuration import (
     LANG_EXTENSIONS,
     LANG_MARKERS,
 )
+from pipeline.configuration.limits_run import LANG_ALLOW_KEY
+
+logger = logging.getLogger(__name__)
 
 
 def _has(repo, patterns, subdirs):
@@ -27,6 +31,38 @@ def _has(repo, patterns, subdirs):
 def detect(repo) -> list[str]:
     """-> the sorted language slugs whose marker files are in the repo root (cpp also looks in `src/`)."""
     return sorted(lang for lang, patterns, subdirs in LANG_MARKERS if _has(repo, patterns, subdirs))
+
+
+def lang_allow(repos, cfg) -> list[str]:
+    """-> the Bash patterns that setting `lang_allow` adds to the allowlist for the languages found in the roots of REPOS; [] when the project replaces the
+    allowlist (`bash_allow`)."""
+    found = {lang for repo in repos for lang in detect(repo)}
+    return [pattern for lang, patterns in sorted(_lang_patterns(cfg).items()) if lang in found for pattern in patterns]
+
+
+def _lang_patterns(cfg) -> dict[str, list[str]]:
+    """-> the valid entries of setting `lang_allow`; {} when the project replaces the allowlist. A value that is no list of patterns allows nothing and is
+    logged: read letter by letter, the text `go *` would allow every command."""
+    by_lang = {} if cfg.get("bash_allow") else cfg.get(LANG_ALLOW_KEY) or {}
+    if not isinstance(by_lang, dict):
+        logger.warning("setting %s ignored: it must map a language to a list of command patterns", LANG_ALLOW_KEY)
+        return {}
+    valid = {}
+    for lang, patterns in by_lang.items():
+        if isinstance(patterns, list) and all(isinstance(p, str) and p.strip() for p in patterns):
+            valid[lang] = patterns
+        else:
+            logger.warning("setting %s ignored for %s: it must be a list of command patterns", LANG_ALLOW_KEY, lang)
+    return valid
+
+
+def lang_allow_hint(command, repos, cfg) -> str:
+    """-> why `lang_allow` does not allow COMMAND although it lists it: no repo of REPOS has a marker file of that language in its root; else ''."""
+    found = {lang for repo in repos for lang in detect(repo)}
+    for lang, files, _ in LANG_MARKERS:
+        if lang not in found and any(fnmatch.fnmatchcase(command, p) for p in _lang_patterns(cfg).get(lang, ())):
+            return f"; setting `{LANG_ALLOW_KEY}` allows it only in a repo with {' or '.join(files)} in its root"
+    return ""
 
 
 def _langs_for(path):

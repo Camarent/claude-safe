@@ -73,15 +73,16 @@ class PlanReviewRunTest(unittest.TestCase):
         self.assertEqual(self.reviews[0][0], PLAN_REVIEW_MODEL_LIGHT)
         self.assertNotIn("plan-fix", self.tags)
 
-    def test_big_route_fail_runs_one_fix_and_prints_gaps(self):
+    def test_big_route_fail_runs_one_fix_and_one_named_gap_step_and_prints_gaps(self):
         self.make_plan_md()
         report = "GAP: task 3 has no test line\nVERDICT: FAIL\n"
         with mock.patch.object(session_mod, "session", side_effect=self.fake_reviewer(report)):
             rc = self.run_plan()
         self.assertEqual(rc, EXIT_LIMIT)
-        self.assertEqual(len(self.reviews), 2)  # the review, then the re-review after the one fix round
-        self.assertEqual(self.tags, ["plan", "plan-fix"])
-        self.assertIn(self.report, self.fix_prompts[-1])
+        self.assertEqual(len(self.reviews), 3)  # the review, the re-review after the one fix round, the check of the gaps still named
+        self.assertEqual(self.tags, ["plan", "plan-fix", "plan-fix"])
+        self.assertIn(self.report, self.fix_prompts[1])
+        self.assertIn("GAP: task 3 has no test line", self.fix_prompts[2])
         self.assertIn("plan-review: gap task 3 has no test line", "\n".join(self.printed).splitlines())
 
     def test_silent_reviewer_with_old_fail_report_records_no_gaps(self):

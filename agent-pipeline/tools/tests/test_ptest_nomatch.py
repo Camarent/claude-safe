@@ -70,6 +70,7 @@ class ImportTreeTest(unittest.TestCase):
         shutil.copy(os.path.join(TOOLS, "ptest_db.py"), tools)  # ptest imports it
         shutil.copy(os.path.join(TOOLS, "ptest_cov.py"), tools)  # ptest imports it
         shutil.copy(os.path.join(TOOLS, "ptest_shard.py"), tools)  # ptest imports it
+        shutil.copy(os.path.join(TOOLS, "ptest_limits.py"), tools)
         shutil.copytree(os.path.join(TOOLS, "pipeline"), os.path.join(tools, "pipeline"), ignore=shutil.ignore_patterns("__pycache__"))
         with open(os.path.join(tools, "tests", "test_ok.py"), "w", encoding="utf-8") as f:
             f.write(OK)

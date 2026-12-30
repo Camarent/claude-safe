@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -15,12 +16,13 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import time
 
-from pipeline import gate_record, gitx, proc_tree, run_memory, slow_suite
+from pipeline import gate_record, gitx, proc_tree, run_memory, slow_suite, worker_limits, worker_pool
 from pipeline.configuration import (
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
     ENV_QRUN_NO_RECORD,
     ENV_SLOW_LOG,
+    ENV_TEST_WORKERS,
     GATE_KIND_FULL,
     GATE_KIND_MERGE,
     GATE_KIND_MUTATION,
@@ -41,6 +43,8 @@ from pipeline.configuration import (
     QRUN_TMP_MAX_PATH,
     QRUN_TMP_PREFIX,
     TEST_ENV_KEY,
+    TEST_RUNNERS,
+    test_runners,
 )
 from pipeline.scratch import dead_owner_dirs, new_scratch_dir
 from pipeline.util import command_timeout, script_timeout, write_text
@@ -149,6 +153,24 @@ def _parallelize(cmd, cwd):
         return cmd
     print("qrun: unittest discover -> ptest (parallel)", file=sys.stderr)
     return ["python3", "-I", "ptest.py"]
+
+
+@contextlib.contextmanager
+def _workers(cmd):
+    """Hold the share of the host's test workers (worker_pool.held) of a CMD that is a test run by the project's `test_runners` or MORE_TEST_RUNNERS;
+    any other command holds none. -> (the command to run, its env values); the worker count reaches the command through worker_limits."""
+    patterns = tuple(p for p in test_runners(_nearest_pipeline()[1]) if p != TEST_RUNNERS[0])
+    if not worker_limits.runs_tests(shlex.join(cmd), patterns):
+        yield cmd, {}
+        return
+    with worker_pool.held(os.environ, wanted=worker_limits.named_files(cmd)) as env:
+        if ENV_TEST_WORKERS not in env:
+            yield cmd, env
+            return
+        found = worker_limits.limited(cmd, os.environ, int(env[ENV_TEST_WORKERS]))
+        if found.note:
+            print(f"qrun: more than {env[ENV_TEST_WORKERS]} test workers may run: {found.note}", file=sys.stderr)
+        yield found.cmd, {**env, **found.env}
 
 
 def _timeout():
@@ -376,11 +398,13 @@ def main(argv=None):
         clean_tree = _clean_tree(_tested_folder(cmd_argv[0], cwd))
     cmd = _parallelize(cmd, cwd)
     level = "parallel" if cmd != cmd_argv else "serial"  # _parallelize swapped in ptest
-    deadline = time.monotonic() + _timeout()  # one budget for the start command and the run
-    started = time.monotonic()
     try:
         with contextlib.ExitStack() as stack:
-            extra_env = stack.enter_context(_postgres(deadline)) if a.postgres else {}
+            deadline = time.monotonic() + _timeout()  # one budget for the wait for workers, the start command and the run
+            cmd, extra_env = stack.enter_context(_workers(cmd))
+            started = time.monotonic()  # with its workers: the wait for them is not the run's own time
+            if a.postgres:
+                extra_env = {**extra_env, **stack.enter_context(_postgres(deadline))}
             lines, rc = _run(cmd, log, extra_env, deadline)
     except _PgError as e:
         print(e, file=sys.stderr)

@@ -21,7 +21,7 @@ class AuditAndReviewRules(unittest.TestCase):
         self.assertTrue(lines, f"{agent}.md: no line with {terms}")
 
     def test_every_auditor_names_the_whole_class_of_a_finding(self):
-        for agent in ("arch-auditor", "sec-auditor", "freshness-auditor"):
+        for agent in ("arch-auditor", "sec-auditor", "freshness-auditor", "ux-reviewer"):
             with self.subTest(agent=agent):
                 self.assert_rule(agent, "finding names the whole class", "every", "form")
 

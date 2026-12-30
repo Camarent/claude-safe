@@ -55,6 +55,9 @@ from pipeline.util import read_text, swallowed, write_text
 
 from audit import final_check, gatewatch
 
+BASE_TIERS_BUSY_LINE = (
+    "skipped tiers not compared with the stage base here, not green: another gate run of the stage still compares them; the next gate run reads its result"
+)
 BASE_TIERS_STAMP = "base-tiers.json"  # .work/<stage>/: the skipped-tier commands found red on the stage base at the first gate run of the stage
 
 
@@ -189,7 +192,7 @@ def _run_base_tiers(cfg, root, skipped, env, runner, wait):
 
 
 def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None, wait=None):
-    """-> one line per skipped-tier command that is red on the stage base ROOT, and one per one that timed out or could not run there (not checked, not green). The comparison runs once per stage (stamp BASE_TIERS_STAMP in .work/<stage>), under one stage lock: a parallel call waits for it, then reads the stamp the first call wrote. The stamp is written only when every command finished, so a call with an unchecked command compares again at the next gate run. Every later gate run logs the recorded lines, so a base-red tier shows at the first gate, not after every task."""
+    """-> one line per skipped-tier command that is red on the stage base ROOT, and one per one that timed out or could not run there (not checked, not green). The comparison runs once per stage (stamp BASE_TIERS_STAMP in .work/<stage>), under one stage lock: a parallel call waits for it on the WaitBudget WAIT of its step, then reads the stamp the first call wrote; a wait that ends without one gives a line that says so. The stamp is written only when every command finished, so a call with an unchecked command compares again at the next gate run. Every later gate run logs the recorded lines, so a base-red tier shows at the first gate, not after every task."""
     skipped = _skipped_tiers(cfg, root, cmds)
     if not skipped:
         return []
@@ -197,8 +200,10 @@ def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None, wait=None):
     red = _read_red(stamp)
     unchecked = []
     if red is None:
-        with gate_slots.held(1, base=os.path.join(d, WORK_DIR, stage, BASE_TIERS_LOCK_DIR)):
+        with gate_slots.held(1, base=os.path.join(d, WORK_DIR, stage, BASE_TIERS_LOCK_DIR), budget=wait) as locked:
             red = _read_red(stamp)  # another call may have written the stamp while this one waited for the lock
+            if red is None and not locked:
+                return [BASE_TIERS_BUSY_LINE]
             if red is None:
                 red, unchecked = _run_base_tiers(cfg, root, skipped, env, runner, wait)
                 if not unchecked:

@@ -1,5 +1,6 @@
 """The finish of a backlog-loop batch: landed (update, sync, list stale, close) and given up (block, park). Every outside call is a fake port, so no git, sync or Telegram runs."""
 
+import json
 import sys
 import unittest
 from collections.abc import Callable, Mapping, Sequence
@@ -11,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the scr
 
 from pipeline.backlog_file import BacklogStore
 from pipeline.backlog_finish import finish_given_up, finish_landed
+from pipeline.backlog_outcomes import outcomes
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import BatchState, LoopState
 from pipeline.configuration import BACKLOG_LIST_STALE_CMD, BACKLOG_LIST_STALE_EXIT, BACKLOG_LIST_STALE_LOG_FILE, BACKLOG_PHASE_LANDED, BACKLOG_SYNC_CMD
@@ -118,6 +120,30 @@ class FinishTest(unittest.TestCase):
         if batch is None:
             raise AssertionError("no batch saved before the reboot")
         return batch
+
+    def _unexamined_log(self) -> None:
+        log = self.repo / ".work" / "backlog-auto-1" / "phases" / "99-finish" / "orch.jsonl"
+        log.parent.mkdir(parents=True)
+        event = {"ev": "report", "task": f"audit-exam-{self.ids[0]}", "unchecked": ["build: no compiler"], "unexamined": True}
+        log.write_text(json.dumps(event) + "\n", encoding="utf-8")
+
+    def test_a_landed_entry_nobody_could_examine_stays_blocked_in_the_backlog(self):
+        self._unexamined_log()
+        result = self._landed(_batch(ids=self.ids))
+        reason = "landed, but nothing of it could be checked here: build: no compiler"
+        self.assertEqual([(e.id, e.blocked) for e in self.store.entries(include_blocked=True)], [(self.ids[0], reason)])
+        self.assertEqual(result.kept, ((self.ids[0], reason),))
+        feedback = self.repo / ".work" / "backlog-auto-1" / "feedback"
+        feedback.mkdir()
+        (feedback / "entries.md").write_text("".join(f"- {i} 2026-12-30 [bug] x | done: y | from: p\n" for i in self.ids), encoding="utf-8")
+        told = outcomes(feedback.parent, _batch(ids=self.ids), result)
+        self.assertEqual([(o.status, o.reason) for o in told], [("blocked", reason), ("closed", "")])
+
+    def test_the_setting_closes_such_an_entry_too(self):
+        self._unexamined_log()
+        (self.repo / "pipeline.json").write_text('{"examiner_unexamined_stays": false}', encoding="utf-8")
+        self._landed(_batch(ids=self.ids))
+        self.assertEqual(self._open_ids(), [])
 
     def test_order_is_update_sync_list_stale_save_then_close(self):
         result = self._landed(_batch(ids=self.ids))

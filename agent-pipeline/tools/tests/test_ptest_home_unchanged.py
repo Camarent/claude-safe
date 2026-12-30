@@ -113,7 +113,7 @@ class HomeUnchangedTest(unittest.TestCase):
         home = self.make_home()
         changed = os.path.join(".claude", "settings.json")
 
-        def fake_run_all(tests_dir, names, cov_dir, jobs):
+        def fake_run_all(tests_dir, names, cov_dir, jobs, *_):
             with open(os.path.join(home, changed), "a", encoding="utf-8") as f:
                 f.write("mutated")
             return [], []
@@ -237,7 +237,7 @@ class HomeRelinkTest(unittest.TestCase):
     def test_main_passes_when_only_the_launcher_relinks(self):
         home = self.make_tmp_home()
 
-        def fake_run_all(tests_dir, names, cov_dir, jobs):
+        def fake_run_all(tests_dir, names, cov_dir, jobs, *_):
             self.relink(home, os.path.join(home, ".local", "share", "claude", "versions", "2.0"))
             return [], []
 

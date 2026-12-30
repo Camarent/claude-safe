@@ -24,6 +24,73 @@ PREDICTED_NEW_DIR = ("agent-pipeline/tools/pipeline/newpkg/",)
 PREDICTED_NEW_PACKAGE = ("agent-pipeline/tools/pipeline/sub/__init__.py",)
 
 
+COMPARISONS = {  # what each runner prints for a failed comparison of 'BUILD_ID not set' with 'BUILD_ID missing'
+    "pytest": """=================================== FAILURES ===================================
+____________________________________ T.test_a ____________________________________
+
+self = <test_x.T testMethod=test_a>
+
+>   def test_a(self): self.assertEqual(msg(), 'BUILD_ID missing')
+E   AssertionError: 'BUILD_ID not set' != 'BUILD_ID missing'
+E   - BUILD_ID not set
+E   + BUILD_ID missing
+
+test_x.py:4: AssertionError
+____________________________________ T.test_l ____________________________________
+E   AssertionError: Lists differ: ['BUILD_ID not set', 'a'] != ['BUILD_ID missing', 'a']
+E   
+E   First differing element 0:
+E   'BUILD_ID not set'
+E   'BUILD_ID missing'
+E   
+E   - ['BUILD_ID not set', 'a']
+E   ?             ^^^^^^
+E   
+E   + ['BUILD_ID missing', 'a']
+
+test_x.py:5: AssertionError
+=========================== short test summary info ============================
+FAILED test_x.py::T::test_l - AssertionError: Lists differ: ['BUILD_ID not set...
+""",
+    "node": """test at x.test.mjs:3:1
+✖ x (1.341643ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'BUILD_ID not set'
+  - 'BUILD_ID missing'
+             ^
+  
+      at TestContext.<anonymous> (file:///r/x.test.mjs:3:16) {
+    actual: 'BUILD_ID not set',
+    expected: 'BUILD_ID missing',
+""",
+    "gtest": """x_test.cc:5: Failure
+Expected equality of these values:
+  msg()
+    Which is: "BUILD_ID not set"
+  "BUILD_ID missing"
+""",
+    "cargo": """assertion `left == right` failed
+  left: "BUILD_ID not set"
+ right: "BUILD_ID missing"
+""",
+    "jest": """    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "BUILD_ID missing"
+    Received: "BUILD_ID not set"
+""",
+    "vitest": """AssertionError: expected 'BUILD_ID not set' to be 'BUILD_ID missing' // Object.is equality
+
+- Expected
++ Received
+
+- BUILD_ID missing
++ BUILD_ID not set
+""",
+}
+
+
 class Repo(unittest.TestCase):
     """A throwaway git repo with two code tasks in its stage folder."""
 
@@ -244,6 +311,38 @@ class MissingTestEnv(Repo):
                 self.assertEqual(len(probs), 1, probs)
                 self.assertIn("SYNTH_DB_URL", probs[0])
                 self.assertIn("test_env", probs[0])
+
+    def test_a_text_that_an_assertion_compares_is_no_missing_variable(self):
+        self.assertEqual(self.run_real('self.assertIn("BUILD_ID not set", "")'), [])
+        for line in (
+            "E       assert 'BUILD_ID not set' in ''",
+            '  left: "BUILD_ID not set"',
+            "    expect(out).toContain('BUILD_ID not set')",
+            'Expected substring: "BUILD_ID not set"',
+            '    store_test.go:9: got "", want "BUILD_ID not set"',
+        ):
+            with self.subTest(line):
+                self.assertEqual(plan_testrun.missing_env_problem("task-1", "run it", line, ""), "")
+
+    def test_the_whole_report_of_a_failed_comparison_names_no_missing_variable(self):
+        self.assertEqual(self.run_real('self.assertEqual("BUILD_ID not set", "BUILD_ID missing")'), [])
+        self.assertEqual(self.run_real('self.assertEqual(["BUILD_ID not set", "a"], ["BUILD_ID missing", "a"])'), [])
+        for runner, output in COMPARISONS.items():
+            with self.subTest(runner):
+                self.assertEqual(plan_testrun.missing_env_problem("task-1", "run it", output, ""), "")
+
+    def test_a_missing_variable_beside_a_failed_comparison_is_still_named(self):
+        for text in ("- SYNTH_DB_URL is not set\n", "Missing settings:\n- SYNTH_DB_URL is not set\n", COMPARISONS["pytest"] + "\nSYNTH_DB_URL is not set\n"):
+            with self.subTest(text):
+                self.assertIn("SYNTH_DB_URL", plan_testrun.missing_env_problem("task-1", "run it", text, ""))
+
+    def test_a_database_server_that_does_not_answer_is_named(self):
+        for line, name in (
+            ("psql: error: could not connect to server: Connection refused", "could not connect to server"),
+            ("AssertionError: DATABASE_URL environment variable is missing", "DATABASE_URL"),
+        ):
+            with self.subTest(line):
+                self.assertIn(name, plan_testrun.missing_env_problem("task-1", "run it", line, ""))
 
     def test_a_database_the_default_address_does_not_reach_is_named(self):
         probs = self.run_real("raise OSError('connection to server at \"127.0.0.1\", port 1 failed: Connection refused')")

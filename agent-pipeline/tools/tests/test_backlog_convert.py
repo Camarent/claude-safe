@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # the tool lives one folder up
-import backlog
+import cs_backlog
 from pipeline.backlog_convert import MapItem, convert, load_map
 from pipeline.backlog_file import BacklogError, BacklogLockError, BacklogStore
 from pipeline.configuration import BACKLOG_DETAIL_DIR
@@ -182,7 +182,7 @@ class TestBacklogConvert(unittest.TestCase):
         path = _seed(self.folder, f"{OLD_PARSER}\n- keep me\n")
         map_path = self.folder / "map.json"
         map_path.write_text(json.dumps([{"match": "- old parser note", "kind": "nit", "problem": "Old parser note", "done": "parser fixed"}]), encoding="utf-8")
-        assert backlog.main(["convert", "--map", str(map_path), "--repo", str(self.folder)], {}, self.folder) == 0
+        assert cs_backlog.main(["convert", "--map", str(map_path), "--repo", str(self.folder)], {}, self.folder) == 0
         out = self.readouterr().out
         assert "detail: .notes/backlog-detail/L1.md" in out
         assert "unparsed: - keep me" in out

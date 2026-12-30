@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
-import backlog_loop
+import cs_backlog_loop
 from pipeline import backlog_message
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_wake import RunRefusedError, run_chosen, wake
@@ -140,9 +140,9 @@ class GhRefusalWiringTest(unittest.TestCase):
         secrets = self.home / ".config" / "secrets.env"
         secrets.parent.mkdir(parents=True, exist_ok=True)
         secrets.write_text(f"GH_TOKEN={FAKE_GH_TOKEN}\n", encoding="utf-8")
-        _ports, settings = backlog_loop.real_ports(self.repo)
+        _ports, settings = cs_backlog_loop.real_ports(self.repo)
 
-        with mock.patch.object(backlog_loop, "gh_login_refusal", return_value=REFUSAL) as probe:
+        with mock.patch.object(cs_backlog_loop, "gh_login_refusal", return_value=REFUSAL) as probe:
             self.assertEqual(settings.gh_refusal(), REFUSAL)
 
         probe.assert_called_once_with(str(self.repo), {"GH_TOKEN": FAKE_GH_TOKEN})

@@ -8,6 +8,7 @@ from .models import AUDITOR_ESCALATE
 PASS, FAIL, DONE, ESCALATE, BLOCKED, PASS_WITH_MANUAL = "PASS", "FAIL", "DONE", "ESCALATE", "BLOCKED", "PASS-WITH-MANUAL"
 NEED = "NEED"  # merger status line `NEED: <what>`: a denied commit or missing brief item; the verdict is BLOCKED, the stage is flagged
 CLEAN, FIXES = "CLEAN", "FIXES"  # auditors
+NOT_CHECKED = "NOT-CHECKED"  # an examiner found no fault but could not run every scenario: the step is finished and the lead is shown what was not checked
 LANDED, MISSING = "LANDED", "MISSING"  # architect checking a fix
 PLAN_ERROR = "PLAN-ERROR"  # reviewer report line `PLAN-ERROR: <what to fix in which task file>`: the task file (a Done-line symbol or path) is wrong, not the dev; the architect fixes it, no dev retry
 SPEC_CONFLICT = "SPEC-CONFLICT"  # reviewer report line `SPEC-CONFLICT: <Done line text and the plan or code path it contradicts>`: the lead amends the task file (ask_main), no dev round, no failed round
@@ -62,7 +63,7 @@ RERUN_FROM = {  # role -> the history() rule of its automatic re-run (cli_wave.r
 }
 
 # verdicts that count as a finished step in `wave.py status`
-STEP_OK = (PASS, DONE, CLEAN, PASS_WITH_MANUAL)
+STEP_OK = (PASS, DONE, CLEAN, PASS_WITH_MANUAL, NOT_CHECKED)
 
 # verdict strictness: a higher rank is stricter; a block can only raise the rank of a report's verdict
 VERDICT_STRICTNESS = {

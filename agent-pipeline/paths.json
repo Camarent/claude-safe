@@ -44,10 +44,10 @@
       "script": "tools/servectl.py"
     },
     "backlog": {
-      "script": "tools/backlog.py"
+      "script": "tools/cs_backlog.py"
     },
     "backlog-loop": {
-      "script": "tools/backlog_loop.py"
+      "script": "tools/cs_backlog_loop.py"
     },
     "brieflint": {
       "script": "tools/brieflint.py"

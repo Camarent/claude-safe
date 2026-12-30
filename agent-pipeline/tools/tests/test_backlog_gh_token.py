@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import backlog_loop  # needs the sys.path insert above
+import cs_backlog_loop  # needs the sys.path insert above
 from pipeline.backlog_send import read_secrets
 from pipeline.backlog_timer import render_service
 from tests.backlog_test_fakes import _project
@@ -60,9 +60,9 @@ class LoopGhTokenTest(unittest.TestCase):
 
     def test_command_env_gets_gh_token_when_env_is_none(self):
         self.write_secrets(f"GH_TOKEN={FAKE_GH_TOKEN}\n")
-        ports, _settings = backlog_loop.real_ports(self.repo)
+        ports, _settings = cs_backlog_loop.real_ports(self.repo)
 
-        with mock.patch.object(backlog_loop.subprocess, "run", autospec=True) as run:
+        with mock.patch.object(cs_backlog_loop.subprocess, "run", autospec=True) as run:
             run.return_value.returncode = 0
             ports.command(["gh", "auth", "status"], self.repo, None, self.log)
 
@@ -70,9 +70,9 @@ class LoopGhTokenTest(unittest.TestCase):
 
     def test_command_env_gets_gh_token_added_to_the_given_env(self):
         self.write_secrets(f"GH_TOKEN={FAKE_GH_TOKEN}\n")
-        ports, _settings = backlog_loop.real_ports(self.repo)
+        ports, _settings = cs_backlog_loop.real_ports(self.repo)
 
-        with mock.patch.object(backlog_loop.subprocess, "run", autospec=True) as run:
+        with mock.patch.object(cs_backlog_loop.subprocess, "run", autospec=True) as run:
             run.return_value.returncode = 0
             ports.command(["git", "status"], self.repo, {"BACKLOG_PATH": "/x"}, self.log)
 
@@ -81,18 +81,18 @@ class LoopGhTokenTest(unittest.TestCase):
 
     def test_session_env_gets_gh_token(self):
         self.write_secrets(f"GH_TOKEN={FAKE_GH_TOKEN}\n")
-        ports, _settings = backlog_loop.real_ports(self.repo)
+        ports, _settings = cs_backlog_loop.real_ports(self.repo)
 
-        with mock.patch.object(backlog_loop.session_mod, "session", autospec=True, return_value={}) as session:
+        with mock.patch.object(cs_backlog_loop.session_mod, "session", autospec=True, return_value={}) as session:
             ports.session("prompt", self.repo, {"BACKLOG_PATH": "/x"})
 
         self.assertEqual(session.call_args.kwargs["env_extra"], {"GH_TOKEN": FAKE_GH_TOKEN, "BACKLOG_PATH": "/x"})
 
     def test_token_is_in_no_argv_and_no_command_log(self):
         self.write_secrets(f"GH_TOKEN={FAKE_GH_TOKEN}\n")
-        ports, _settings = backlog_loop.real_ports(self.repo)
+        ports, _settings = cs_backlog_loop.real_ports(self.repo)
 
-        with mock.patch.object(backlog_loop.subprocess, "run", autospec=True) as run:
+        with mock.patch.object(cs_backlog_loop.subprocess, "run", autospec=True) as run:
             run.return_value.returncode = 0
             with self.assertNoLogs(level=logging.DEBUG):  # no log record at all, so none carries the token
                 ports.command(["gh", "auth", "status"], self.repo, None, self.log)
@@ -103,25 +103,25 @@ class LoopGhTokenTest(unittest.TestCase):
     def test_timer_service_text_holds_no_token(self):
         self.write_secrets(f"GH_TOKEN={FAKE_GH_TOKEN}\n")
 
-        text = render_service(Path(backlog_loop.__file__), [self.repo], os.environ.get("PATH", ""))
+        text = render_service(Path(cs_backlog_loop.__file__), [self.repo], os.environ.get("PATH", ""))
 
         self.assertNotIn(FAKE_GH_TOKEN, text)
 
     def test_empty_gh_token_keeps_the_ambient_token(self):
         self.write_secrets("GH_TOKEN=\n")
         os.environ["GH_TOKEN"] = "ambient-gh-token"  # patch.dict in setUp restores the environment
-        ports, _settings = backlog_loop.real_ports(self.repo)
+        ports, _settings = cs_backlog_loop.real_ports(self.repo)
 
-        with mock.patch.object(backlog_loop.subprocess, "run", autospec=True) as run:
+        with mock.patch.object(cs_backlog_loop.subprocess, "run", autospec=True) as run:
             run.return_value.returncode = 0
             ports.command(["gh", "auth", "status"], self.repo, None, self.log)
 
         self.assertIsNone(run.call_args.kwargs["env"])
 
     def test_no_secrets_file_adds_nothing(self):
-        ports, _settings = backlog_loop.real_ports(self.repo)
+        ports, _settings = cs_backlog_loop.real_ports(self.repo)
 
-        with mock.patch.object(backlog_loop.subprocess, "run", autospec=True) as run:
+        with mock.patch.object(cs_backlog_loop.subprocess, "run", autospec=True) as run:
             run.return_value.returncode = 0
             ports.command(["gh", "auth", "status"], self.repo, None, self.log)
 
@@ -129,9 +129,9 @@ class LoopGhTokenTest(unittest.TestCase):
 
     def test_secrets_file_without_gh_token_adds_nothing(self):
         self.write_secrets(f"TELEGRAM_BOT_TOKEN={TELEGRAM_TOKEN}\n")
-        ports, _settings = backlog_loop.real_ports(self.repo)
+        ports, _settings = cs_backlog_loop.real_ports(self.repo)
 
-        with mock.patch.object(backlog_loop.subprocess, "run", autospec=True) as run:
+        with mock.patch.object(cs_backlog_loop.subprocess, "run", autospec=True) as run:
             run.return_value.returncode = 0
             ports.command(["gh", "auth", "status"], self.repo, None, self.log)
 
