@@ -33,7 +33,7 @@ VERDICTS = {  # the verdict each agent's fake session reports; agents not listed
     "arch-auditor": "CLEAN",
     "sec-auditor": "CLEAN",
     "ux-reviewer": "CLEAN",
-    "script": "VERDICT: DONE",
+    "script": "DONE",
 }
 
 
@@ -199,11 +199,11 @@ class CutBatchDrivesToDoneTest(PhaseHarness, unittest.TestCase):
                 d = next((e for e in self.log_events() if e["ev"] == EV_DISPATCH and e["id"] == m[1]), None)
                 if d is None:
                     self.fail(f"open step {m[1]} has no dispatch event: {r['message']}")
-                self.answer({"id": m[1], "agent": d["agent"]}, VERDICTS.get(d["agent"], "DONE"))
+                self.answer({"id": m[1], "agent": d["agent"]}, "VERDICT: " + VERDICTS.get(d["agent"], "DONE"))
                 continue
             self.assertEqual(r["action"], "dispatch", r)
             for d in r["dispatches"]:
-                self.answer(d, VERDICTS.get(d["agent"], "DONE"))
+                self.answer(d, "VERDICT: " + VERDICTS.get(d["agent"], "DONE"))
         else:
             self.fail(f"no done after {MAX_CALLS} next calls")
         again = {(e["task"], e["role"]) for e in self.log_events()[base:] if e["ev"] == EV_DISPATCH} & finished

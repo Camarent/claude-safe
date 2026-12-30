@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch_verdicts, steps, steps_history, verdicts
 from pipeline.configuration.layout import SCOPE_WHY
-from pipeline.configuration.step_texts import CHECK_ERROR_REASON, STUB_REASON
+from pipeline.configuration.step_texts import CHECK_ERROR_REASON, NO_VERDICT_REASON, STUB_REASON
 from pipeline.util import read_jsonl
 from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
@@ -119,10 +119,8 @@ class EscalateNoneVerdict(unittest.TestCase):
     UNDEFINED = "VERDICT: ESCALATE\nCriteria all DONE\nESCALATE: none"
     SECRET = "ESCALATE: secret token logged"
 
-    def test_zero_counts_with_escalate_none_pass_with_notes(self):
-        v, reason = verdicts.verdict("reviewer", self.ZERO)
-        self.assertEqual(v, "PASS")
-        self.assertIn("escalate_downgraded", reason)
+    def test_zero_counts_with_escalate_none_is_unclear(self):
+        self.assertEqual(verdicts.verdict("reviewer", self.ZERO), ("FAIL", STUB_REASON))
 
     def test_zero_counts_with_escalate_secret_stays_escalate(self):
         v, reason = verdicts.verdict("reviewer", self.ZERO.replace("ESCALATE: none", self.SECRET))
@@ -139,9 +137,8 @@ class EscalateNoneVerdict(unittest.TestCase):
         v, _ = verdicts.verdict("reviewer", "Criteria all DONE\nESCALATE: none")
         self.assertNotEqual(v, "ESCALATE")
 
-    def test_no_verdict_line_with_escalate_secret_stays_escalate(self):
-        v, reason = verdicts.verdict("reviewer", "Criteria all DONE\n" + self.SECRET)
-        self.assertEqual((v, reason), ("ESCALATE", "heuristic"))
+    def test_no_verdict_line_with_escalate_secret_is_unclear(self):
+        self.assertEqual(verdicts.verdict("reviewer", "Criteria all DONE\n" + self.SECRET), ("FAIL", NO_VERDICT_REASON))
 
 
 class CheckErrorRouting(_SeqBase):

@@ -1,4 +1,4 @@
-"""Verdict parsing: a bare final status word counts, merger BLOCKED and NEED are valid, the retry note names the words, merger.md matches ROLES."""
+"""Verdict parsing: a bare final status word does not count, merger BLOCKED and NEED are valid, the retry note names the words, merger.md matches ROLES."""
 
 import json
 import os
@@ -17,7 +17,6 @@ from pipeline.configuration import (
     AGENTS_DIR,
     BLOCKED,
     DEV,
-    DONE,
     EV_REPORT,
     EXTRA_ROUND_WHY,
     FAIL,
@@ -29,7 +28,7 @@ from pipeline.configuration import (
     REVIEWER,
     ROLES,
 )
-from pipeline.configuration.step_texts import NO_REPORT_REASON
+from pipeline.configuration.step_texts import NO_REPORT_REASON, NO_VERDICT_REASON
 from pipeline.util import read_jsonl
 from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
@@ -39,18 +38,9 @@ def rev_dispatch(i):
 
 
 class FinalStatusWord(unittest.TestCase):
-    def test_bare_final_word_accepted(self):
-        self.assertEqual(verdicts.verdict(DEV, "Changed the answer block.\nDONE"), (DONE, "final status line"))
-
-    def test_bold_final_word_accepted(self):
-        self.assertEqual(verdicts.verdict(REVIEWER, "one finding in x.py:3\n**FAIL**"), (FAIL, "final status line"))
-
-    def test_final_word_not_allowed_for_role_is_unclear(self):
-        self.assertEqual(verdicts.verdict(REVIEWER, "looks fine\nDONE")[0], FAIL)
-
-    def test_word_in_middle_is_not_a_final_word(self):
-        self.assertEqual(verdicts.verdict(REVIEWER, "FAIL is not the end\nmore text here")[0], FAIL)
-        self.assertEqual(verdicts.verdict(DEV, "DONE\nmore text here")[1], "no clear verdict")
+    def test_bare_final_word_is_unclear(self):
+        self.assertEqual(verdicts.verdict(DEV, "Changed the answer block.\nDONE"), (BLOCKED, NO_VERDICT_REASON))
+        self.assertEqual(verdicts.verdict(REVIEWER, "all checked\n**PASS**"), (FAIL, NO_VERDICT_REASON))
 
 
 class MergerVerdicts(unittest.TestCase):

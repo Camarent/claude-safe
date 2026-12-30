@@ -75,7 +75,6 @@ WRONG_BULLET_RE = re.compile(
 CITED_BULLET_RE = re.compile(
     r"^\s*[-*]\s*[\w./-]+\.\w+:\d+\b", re.M
 )  # a bullet opening with a file:line cite names a defect even when the counts line says 0 (a nit bullet has no cite)
-ZERO_TAIL_LINES = 8  # the wrong-0 counts line sits among the last lines of a reviewer report
 ESCALATE_NONE_GUARD = r"(?![^\w\n]*none\b)"  # shared by the ESCALATE patterns: `ESCALATE: none` is no escalate
 ESCALATE_LINE_RE = re.compile(rf"^\s*ESCALATE:{ESCALATE_NONE_GUARD}\s*\S", re.M)  # reviewer.md: the line that names a security class
 NEED_LINE_RE = re.compile(
@@ -101,7 +100,6 @@ OPEN_STATUS_RE = re.compile(r"(?:\bC\d+|:|[-\u2013\u2014])\s*[^\w\s]*(?:NOT DONE
 PLAN_OR_SPEC_RE = re.compile(
     rf"^\W*(?:{re.escape(PLAN_ERROR)}|{re.escape(SPEC_CONFLICT)})\W*:", re.I | re.M
 )  # a plan or spec line routes elsewhere (steps_review)
-FINAL_WORD_RE = re.compile(r"^\W*([A-Z]+)\W*$")  # a bare status word alone on the last non-empty line, e.g. `DONE` or `**FAIL**`
 STATUS_FENCE_RE = re.compile(
     rf"^```{re.escape(STATUS_FENCE)}[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S
 )  # the one fenced status block of a report: its opening line, the JSON body, the closing line
@@ -122,13 +120,6 @@ def has_bold_verdict_line(text) -> bool:
 UNVERIFIED_RE = re.compile(
     r"^\s*(?:UNVERIFIED|PARTIAL)\b|^\s*VERDICT\s*:\s*PASS\W+(?:partial|unverified)\b", re.I | re.M
 )  # web-tester.md: a UI check that could not run or skipped items
-
-
-def _final_word(text):
-    """The bare word on the last non-empty line of a report, or None."""
-    lines = [ln for ln in text.splitlines() if ln.strip()]
-    m = FINAL_WORD_RE.match(lines[-1]) if lines else None
-    return m.group(1) if m else None
 
 
 FINDING_SKIP_RE = re.compile(FINDING_SKIP_PATTERN, re.I)
@@ -158,14 +149,6 @@ def missing_note(role, reason, commits=()) -> str:
     return f"the previous report had no `VERDICT:` line: put `VERDICT: {words}` on its own line in the report (the first line, as the brief says); no other word counts"
 
 
-def _dev_heuristic_done(role, text):
-    return (
-        role == DEV
-        and not re.search(rf"\b({BLOCKED}|cannot|unable to)\b", text, re.I)
-        and (re.search(r"\b(pass|passed|passes|green)\b", text, re.I) or re.search(r"\bOK\b", text))
-    )
-
-
 def _partial_ui_pass(role, m, text):
     return bool(m) and m.group(1) == "PASS" and role == WEB_TESTER and bool(UNVERIFIED_RE.search(text))
 
@@ -178,15 +161,6 @@ UX_UNVERIFIED_RE = re.compile(
 def _unverified_clean(role, m, text):
     """True for a UX audit that says CLEAN yet lists UNVERIFIED screens: a changed screen nobody saw is no clean audit."""
     return bool(m) and m.group(1) == CLEAN and role == UX_REVIEWER and bool(UX_UNVERIFIED_RE.search(text))
-
-
-def _zero_wrong_downgrade(role, m, text):
-    """True for a reviewer ESCALATE with `wrong 0, risky 0, nit 0` among the last lines, no finding `wrong N` (N>0) and no `ESCALATE:` line: nothing to fix, PASS with notes."""
-    if not (bool(m) and m.group(1) == ESCALATE and role == "reviewer"):
-        return False
-    lines = [ln for ln in text.splitlines() if ln.strip()]
-    tail = "\n".join(lines[-ZERO_TAIL_LINES:])
-    return bool(ZERO_COUNTS_RE.search(tail)) and not WRONG_NONZERO_RE.search(text) and not ESCALATE_LINE_RE.search(text)
 
 
 def is_nit_only_fail(text) -> bool:
@@ -347,7 +321,7 @@ def stricter_verdict(word, text, allowed=tuple(VERDICT_STRICTNESS)) -> str:
 
 
 def block_defects(block) -> bool:
-    """True when a status block counts a wrong or a risky finding: the zero-count downgrades are then off."""
+    """True when a status block counts a wrong or a risky finding: the zero-count readings are then off."""
     counts = block.get(MARK_COUNTS, {}) if block else {}
     return counts.get("wrong", 0) > 0 or counts.get("risky", 0) > 0
 
@@ -356,7 +330,7 @@ def _with_block(result, block, allowed, safe, report_word) -> tuple[str, str]:
     """The status block's verdict against the report's: the stricter one wins. A success word, or a word the role may not use, counts as the role's safe verdict. A block never loosens. A block repeating the report's `VERDICT:` word changes nothing, whatever the guards made of it; an unlabelled report is compared on the word read from it."""
     line_word, _ = result
     block_word = block[MARK_VERDICT]
-    # checked on the block's own word, before a success word turns into the safe verdict; the report's word and the line word (a downgraded ESCALATE) both count
+    # checked on the block's own word, before a success word turns into the safe verdict; the report's word and the line word both count
     if block_word in (report_word, line_word):
         return result
     if block_word in SUCCESS_VERDICTS or block_word not in allowed:
@@ -370,7 +344,7 @@ def _with_block(result, block, allowed, safe, report_word) -> tuple[str, str]:
 
 
 def verdict(role, text, report_id="") -> tuple[str, str]:
-    """-> (verdict, reason). `VERDICT: X` on its own line wins; else ESCALATE:/dev heuristics; unclear = the role's safe verdict. A status block can only make the result stricter."""
+    """-> (verdict, reason). `VERDICT: X` on its own line wins; a report without it is unclear and gives the role's safe verdict: no word of its prose counts. A status block can only make the result stricter."""
     allowed, safe = ROLES[role]
     block = status_block(text)
     if role == MERGER:
@@ -387,7 +361,7 @@ def verdict(role, text, report_id="") -> tuple[str, str]:
     elif m:  # an explicit line decides, even a wrong one (then the safe verdict)
         result = _explicit_verdict(role, m, text, report_id, allowed, safe, block_defects(block))
     else:
-        result = _unlabelled_verdict(role, text, allowed, safe)
+        result = _unlabelled_verdict(role, text, safe)
     if block is None:
         return _uncounted_nit(role, result, text, safe)
     result = _with_block(result, block, allowed, safe, m.group(1) if m else None)
@@ -422,18 +396,13 @@ def _findings_verdict(role, result, block, text, safe) -> tuple[str, str]:
 
 
 def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False) -> tuple[str, str]:
-    """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks. A status block with a wrong or risky count
-    turns the zero-count downgrade off."""
+    """Verdict of a report with a `VERDICT: X` line: the wrong-word, stub and allowed-set checks. A status block with a wrong or risky count
+    turns the zero-count readings off."""
     if not block_defect and _done_zero_counts(role, m, text):
         return (
             "PASS",
             f"done_normalised: reviewer DONE with wrong 0, risky 0, nit 0 and no defect line: PASS, report {report_id or '-'}",
         )  # a reviewer that wrote DONE for a clean report: the rubric words are PASS, FAIL, ESCALATE
-    if not block_defect and _zero_wrong_downgrade(role, m, text):
-        return (
-            "PASS",
-            f"escalate_downgraded: ESCALATE with wrong 0, risky 0, nit 0 and no security line: PASS with notes, report {report_id or '-'}",
-        )  # nothing to fix: a second paid review would only repeat it
     if not block_defect and _check_error_only(role, m, text):
         return FAIL, CHECK_ERROR_REASON  # the harness check did not run: unclear, the auto retry reruns the reviewer once (cli_orch_verdicts._auto_retry)
     if _reviewer_stub(role, m, text) or _reviewer_undefined_escalate(role, m, text):
@@ -451,15 +420,8 @@ def _crash_line(text) -> str:
     return lines[-1] if TRACEBACK_HEADER in lines or CRASH_LINE_RE.match(lines[-1]) else ""
 
 
-def _unlabelled_verdict(role, text, allowed, safe) -> tuple[str, str]:
-    """Verdict of a report without a `VERDICT:` line: ESCALATE:/final status word/dev heuristic, else the safe verdict."""
+def _unlabelled_verdict(role, text, safe) -> tuple[str, str]:
+    """Verdict of a report without a `VERDICT:` line: BLOCKED for a crashed script step, else the safe verdict."""
     if role == SCRIPT and (crash := _crash_line(text)):  # the step's own program broke: the lead or the fixer repairs it, no dev run can
         return BLOCKED, f"{SCRIPT_CRASH_REASON}: {crash}"
-    if ESCALATE in allowed and ESCALATE_LINE_RE.search(text):
-        return ESCALATE, "heuristic"
-    final = _final_word(text)
-    if final is not None and final in allowed:  # no VERDICT line, but the report ends with a bare status word the role may use
-        return final, "final status line"
-    if _dev_heuristic_done(role, text):
-        return DONE, "heuristic"
     return safe, NO_VERDICT_REASON

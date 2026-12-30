@@ -218,8 +218,8 @@ def diff_slice_names(a) -> list[str]:
 
 RUN_BOUNDARY = (
     " The check gate and the tests already ran on this head: run no test suite, no gate and no mutation copy, do not list folders; a missing test is a finding."
-    " To prove a finding you may run one test file at a time through the project's test command, or a short script on standard input (`python3 -I -`) that "
-    "imports the changed module and gives it the case. Mark a finding `ran` when you saw the wrong result, else `read`."
+    " To prove a finding you may run one test file at a time through the project's test command, or a small throwaway check in the project's own "
+    "language, in your scratchpad, that gives the changed code the case. Mark a finding `ran` when you saw the wrong result, else `read`."
     " Turn budget: each message sends the whole context again. Read all the slice files in one message, as parallel Read calls, before any search; "
     "send independent searches together the same way. Search again only for what will be a finding: a search that shows the code is fine needs no second one."
 )

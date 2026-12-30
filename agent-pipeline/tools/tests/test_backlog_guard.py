@@ -5,7 +5,9 @@ import io
 import json
 import os
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -13,6 +15,7 @@ import cmd_guard
 from cmd_guard_rules import backlog_why
 from pipeline.configuration import (
     BACKLOG_AGENT_SUBCOMMANDS,
+    BACKLOG_LOOP_FORWARDER,
     BACKLOG_LOOP_SCRIPT,
     BACKLOG_LOOP_WRAPPER,
     BACKLOG_PLAN_CMD_NAME,
@@ -113,6 +116,22 @@ class BacklogGuardTest(unittest.TestCase):
         ):
             self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "backlog", cmd)
 
+    def test_backlog_file_of_another_project_is_allowed(self):
+        with tempfile.TemporaryDirectory() as other:
+            loop = os.path.join(other, BACKLOG_LOOP_FORWARDER)
+            Path(loop).touch()
+            for cmd in ("python3 backlog.py close 1", "python3 -m backlog close 1", "python3 app/backlog.py", f"python3 {loop} run"):
+                self.assertEqual(cmd_guard.verdict_rule(cmd, True), ("", ""), cmd)
+
+    def test_forwarder_of_the_loop_is_refused(self):
+        ours = os.path.dirname(cmd_guard.__file__)
+        for cmd in (
+            f"python3 -I {ours}/{BACKLOG_LOOP_FORWARDER} run",
+            f"cd {ours} && python3 {BACKLOG_LOOP_FORWARDER} run",
+            f"python3 $DIR/{BACKLOG_LOOP_FORWARDER} run",
+        ):
+            self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "backlog", cmd)
+
     def test_long_repeated_words_are_judged_without_backtracking(self):
         for cmd in ("env " + "-u 1 " * 5000 + f"x {BACKLOG_WRAPPER} close", "echo " + "a=" * 5000 + f" y {BACKLOG_WRAPPER}"):
             self.assertNotEqual(backlog_why([cmd]), "", cmd[:40])
@@ -120,8 +139,8 @@ class BacklogGuardTest(unittest.TestCase):
     def test_argument_naming_later_script_allowed_for_agent(self):
         for cmd in (
             f"git diff -- agent-pipeline/tools/{BACKLOG_SCRIPT}",
-            "git log --oneline -- agent-pipeline/tools/backlog_loop.py",
-            "lp nav outline agent-pipeline/tools/backlog_loop.py",
+            "git log --oneline -- agent-pipeline/tools/cs_backlog_loop.py",
+            "lp nav outline agent-pipeline/tools/cs_backlog_loop.py",
             f"lp nav refs agent-pipeline/tools/{BACKLOG_SCRIPT} main",
             f"wc -l agent-pipeline/tools/{BACKLOG_SCRIPT}",
             f"git add agent-pipeline/tools/{BACKLOG_SCRIPT}",

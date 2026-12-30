@@ -1,5 +1,5 @@
 ---
-paths: [agent-pipeline/tools/backlog.py, agent-pipeline/tools/backlog_loop.py, agent-pipeline/tools/pipeline/backlog_*.py, agent-pipeline/tools/pipeline/configuration/backlog*.py]
+paths: [agent-pipeline/tools/cs_backlog.py, agent-pipeline/tools/cs_backlog_loop.py, agent-pipeline/tools/pipeline/backlog_*.py, agent-pipeline/tools/pipeline/configuration/backlog*.py]
 summary: the backlog file (.notes/backlog.md), its entry format and cs-backlog tool (add, list, close, block, convert, move, run ID..., queue-feature), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal while a batch holds the loop lock, wake order, giving up, notification, timer, the queue of features with its batch cap and held features, and how-to
 ---
 # backlog
@@ -95,7 +95,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
 No step before the resume or the start call runs a model. Entries added during a batch wait for the next wake.
 
 ## C18 Chain of batches
-- The chain is the run of wakes of one project in `cs-backlog-loop run` (`backlog_loop.main`), a loop and not a recursion. Each wake takes and gives back the loop lock. The next wake starts at once while the last one ended a batch synced with no failure reason and entries stay open.
+- The chain is the run of wakes of one project in `cs-backlog-loop run` (`cs_backlog_loop.main`), a loop and not a recursion. Each wake takes and gives back the loop lock. The next wake starts at once while the last one ended a batch synced with no failure reason and entries stay open.
 - The chain stops on a pause, a gave-up batch, a landed batch left open, a synced batch with a sync failure reason, any skip, or an exception. The next project then starts.
 - When the tools fingerprint differs after a wake, no further batch runs in that process: the process re-execs `run` with the current and the remaining projects. When that wake did not sync, the chain of the current project has stopped: only the remaining projects are passed. Without a re-exec the chain of that project stops.
 - `self_filed_limit` (default 2): when the last history row was self-fed at or above it, a batch of only self-filed entries (filed by a batch of this project) does not start, by chain or timer. The skip is sent once. At the limit, a batch of the entries a person filed starts, and self-fed resets. `run_chosen` is not limited.
@@ -207,13 +207,13 @@ No step before the resume or the start call runs a model. Entries added during a
 1. Sync the Claude home: `scripts/sync-claude-config.sh --apply` from master.
 2. Fold an existing queue file into the backlog: `cs-backlog move --from PATH`. Convert old unparsed entries: `cs-backlog convert --map PATH`. The map file follows C2.
 3. Set up the Telegram bot. Create the untracked secrets file `~/.config/secrets.env` and put the two Telegram keys in it: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Run `chmod 600` on it. Neither key goes into the repo, a log or a command line. The same file also holds `GH_TOKEN`: the token the batch uses for gh (push and pull requests on the project repo). It stays out of the repo, the log and the command line too. Check it with the live test and the journal in steps 6 and 7.
-4. Install the timer for the project: `python3 -I agent-pipeline/tools/backlog_loop.py install --project PATH`. It writes the units and enables the timer.
+4. Install the timer for the project: `python3 -I agent-pipeline/tools/cs_backlog_loop.py install --project PATH`. It writes the units and enables the timer.
 5. Let the user services run after logout: `loginctl enable-linger $USER`.
 6. Run a live test from the timer itself: `systemctl --user start cs-backlog-loop.service`.
 7. Read the log: `journalctl --user -u cs-backlog-loop.service`.
 8. Pause the loop: `cs-backlog pause`. A running batch finishes; no new batch starts. Resume with `cs-backlog resume`.
 9. Run chosen entries now: `cs-backlog run ID...`. It refuses while the loop holds its lock.
-10. Uninstall: `python3 -I agent-pipeline/tools/backlog_loop.py uninstall`.
+10. Uninstall: `python3 -I agent-pipeline/tools/cs_backlog_loop.py uninstall`.
 
 ## Depends on / used by
 - Depends on: the planner and the driver of the pipeline (`cs-plan`, the stage driver), `record_run` for the session metrics, the Telegram sender, systemd user units.

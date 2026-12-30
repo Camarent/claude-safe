@@ -15,6 +15,7 @@ FIX_CLASS_KEY = "fix_class_check"  # a fix plan names the fault class and its ot
 
 # models and limits
 EXAMINER_MODEL_KEY = "examiner_model"  # model of the examiner sessions
+UNCHECKED_BLOCKS_KEY = "examiner_unchecked_blocks"  # true: an entry with a scenario nobody could run asks the lead instead of only being shown
 PROBE_MODEL_KEY = "probe_model"  # model of the probe sessions
 AUDITOR_BUDGET_KEY = "auditor_max_budget_usd"  # cost budget of an auditor or examiner session
 AUDITOR_ESCALATE_BUDGET_KEY = "auditor_escalate_max_budget_usd"  # cost budget of the Opus rerun after an auditor ESCALATE
@@ -52,7 +53,10 @@ CARD_MAX_CHARS = 9000  # most card characters one brief carries; the brief names
 EXAMINER_STEP_PREFIX = "audit-exam-"  # step id prefix of the examiner of one entry (`audit-exam-L12`): an audit step by its prefix
 PAIRS_STEP = "audit-exam-pairs"  # step id of the examiner of the entry pairs
 EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET = "met", "partly met", "not met"  # the status words of an examination
-EXAM_STATUSES = (EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET)
+EXAM_NOT_CHECKED = "not checked"  # the status when no scenario could be run
+EXAM_STATUSES = (EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET, EXAM_NOT_CHECKED)
+UNCHECKED_KEY = "unchecked"  # key of an examination, and of its report event: the scenarios that could not be run, each with the command and its error
+UNCHECKED_LINE = "NOT CHECKED: {entry}: {text}"  # how the PR body and the end message show one of them
 EXAM_BLOCKING_SEVERITIES = ("high", "medium")  # a finding of these severities blocks the entry when it was reproduced
 EXAM_SEVERITIES = (*EXAM_BLOCKING_SEVERITIES, "low")
 EXAM_RAN = "ran"  # the finding was reproduced by running code; anything else was only read
@@ -92,6 +96,7 @@ __project_defaults__: dict = {
     ENTRY_SESSION_KEY: False,
     OFF_ENTRY_SECURITY_KEY: True,
     FIX_CLASS_KEY: True,
+    UNCHECKED_BLOCKS_KEY: False,
     EXAMINER_MODEL_KEY: MODEL_SONNET,
     PROBE_MODEL_KEY: MODEL_SONNET,
     AUDITOR_BUDGET_KEY: AUDITOR_MAX_BUDGET_USD,

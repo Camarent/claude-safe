@@ -1,4 +1,4 @@
-"""Named settings of the chain of the backlog.md loop (tools/backlog_loop.py main): the self-filed limit that stops a run of batches
+"""Named settings of the chain of the backlog.md loop (tools/cs_backlog_loop.py main): the self-filed limit that stops a run of batches
 made only of entries the loop filed itself, and the skip texts of a held wake."""
 
 BACKLOG_LOOP_SELF_FILED_LIMIT_KEY = "self_filed_limit"  # the backlog_loop setting: the self-fed count at which only self-filed entries wait

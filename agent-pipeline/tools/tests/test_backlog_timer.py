@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
-import backlog_loop
+import cs_backlog_loop
 from pipeline.backlog_timer import TimerError, TimerPorts, install, linger_notice, render_service, uninstall, unit_path, unit_word
 from pipeline.configuration.backlog_loop import (
     BACKLOG_LINGER_OFF_NOTICE,
@@ -25,7 +25,7 @@ from pipeline.configuration.backlog_loop import (
 
 TOOLS = Path(__file__).resolve().parents[1]
 REPO = Path(__file__).resolve().parents[3]
-SCRIPT = TOOLS / "backlog_loop.py"
+SCRIPT = TOOLS / "cs_backlog_loop.py"
 CALLER_PATH = "/usr/local/bin:/usr/bin"
 NO_TEMP_ROOTS: tuple[str, ...] = ()  # the temp roots of the tests that do not check them: the test folders may sit under the real temp folder
 SECRET_WORDS = ("TELEGRAM", "chat", "token", "dangerously", "permission", "bypass")
@@ -65,7 +65,7 @@ def _main(argv: list[str], **kwargs) -> tuple[int, str]:
     """Run the loop entry once. -> (exit code, stderr)."""
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
-        code = backlog_loop.main(argv, **kwargs)
+        code = cs_backlog_loop.main(argv, **kwargs)
     return code, err.getvalue()
 
 

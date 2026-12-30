@@ -2,6 +2,7 @@
 
 Plan rules the architect acts on live in `agents/architect.md`. Entry route: ORCHESTRATOR.md.
 
+- A change to the pipeline itself is planned and reviewed as project agnostic: no language, layout or toolchain is assumed, commands come from the project's configuration and files, and what cannot be run is reported as not checked (`practices/pipeline-dev.md`, Rules).
 - Who plans: a big block of several stages = ONE `architect` call for the whole block (plan + task files). Small stage, bug pack, screenshot fixes = `architect` too. Model ladder and ESCALATE: `practices/orch-pipeline.md`; the lead does not escalate to Opus on its own.
 - Planner split: big plans go in 2 passes (outline + TASKS.md graph, then task files), first file by turn 25; check with `retro/agent_cost.py` after the run.
 - Release in a brief: name only the level (`release: minor`) or the target `vX.Y.Z` in the goal. Never list "bump version / CHANGELOG / tag" as work: the finish step does it (see "No bump phase").

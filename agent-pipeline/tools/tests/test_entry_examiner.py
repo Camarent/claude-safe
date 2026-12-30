@@ -66,8 +66,8 @@ class JudgeTest(unittest.TestCase):
                 found = self.verdict(body)
                 self.assertEqual((found.verdict, found.reason), (BLOCKED, examiner.EXAM_UNPROVEN_REASON))
 
-    def test_an_examiner_that_could_not_run_the_code_stays_blocked(self):
-        self.assertEqual(self.verdict("VERDICT: BLOCKED\nno python\n", word=BLOCKED).reason, "report line")
+    def test_a_bare_block_is_no_verdict(self):
+        self.assertEqual(self.verdict("VERDICT: BLOCKED\nno compiler\n", word=BLOCKED).reason, examiner.EXAM_UNPROVEN_REASON)
 
     def test_a_pairs_report_names_the_pairs_it_ran_or_a_fault(self):
         self.assertEqual(self.verdict(report("met"), "audit-exam-pairs").verdict, BLOCKED)
@@ -166,8 +166,8 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
     def test_a_docs_entry_is_examined_by_checking_its_text(self):
         Path(self.d, ".work/s/feedback/entries.md").write_text(f"{L7}\n{L8.replace('[bug]', '[docs]')}\n", encoding="utf-8")
         a, cfg = argparse.Namespace(dir=self.d, stage="s"), project(self.d)
-        self.assertIn("no reason for BLOCKED", examiner.exam_prompt(a, cfg, "audit-exam-L8", ""))
-        self.assertNotIn("no reason for BLOCKED", examiner.exam_prompt(a, cfg, "audit-exam-L7", ""))
+        self.assertIn("This entry asks for text", examiner.exam_prompt(a, cfg, "audit-exam-L8", ""))
+        self.assertNotIn("This entry asks for text", examiner.exam_prompt(a, cfg, "audit-exam-L7", ""))
 
     def test_a_report_of_an_older_head_runs_again_before_the_fix_plan(self):
         self.flags("no-docs", "no-docs no-audit")

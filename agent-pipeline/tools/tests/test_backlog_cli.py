@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # the tool lives one folder up
-import backlog
+import cs_backlog
 from pipeline.backlog_file import BacklogStore
 from pipeline.backlog_state import LoopState
 
@@ -36,7 +36,7 @@ def _run(argv: list[str], cwd: Path, environ: dict[str, str] = CLEAN_ENV) -> tup
     """Run the command line once. -> (exit code, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = backlog.main(argv, environ, cwd)
+        code = cs_backlog.main(argv, environ, cwd)
     return code, out.getvalue(), err.getvalue()
 
 

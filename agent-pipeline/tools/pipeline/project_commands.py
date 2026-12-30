@@ -1,0 +1,34 @@
+"""The brief text that tells a session how to run the project's code, in any language: the commands of the project's own configuration, the place to find the
+others, and the rule for a throwaway check. It names no language, build tool or layout."""
+
+from .configuration import JOB_CHECK_CMD_KEY, QRUN_WRAPPER
+from .configuration.planning_affected import AFFECTED_TEST_CMD_KEY
+from .configuration.project import all_gates_of
+
+FILES_FORM = "`{files}` stands for the test files"
+
+
+def configured_commands(cfg) -> list[str]:
+    """-> the build, check and test commands of the project configuration CFG as `name: cmd`, each command once, in the order a session needs them."""
+    gates = [(g["name"], g["cmd"]) for g in all_gates_of(cfg)]
+    named = [("tests of named files", cfg.get(AFFECTED_TEST_CMD_KEY)), ("job check", cfg.get(JOB_CHECK_CMD_KEY)), *gates]
+    first: dict[str, str] = {}
+    for name, cmd in named:
+        if cmd:
+            first.setdefault(cmd, name)
+    return [f"{name}: `{cmd}`" for cmd, name in first.items()]
+
+
+def commands_clause(cfg, scratch: str) -> str:
+    """-> the brief text on how to run the project's code; SCRATCH is the absolute path of the session's scratch folder."""
+    known = configured_commands(cfg)
+    listed = f" Its configuration names these commands ({FILES_FORM}): {'; '.join(known)}." if known else " Its configuration names no command."
+    return (
+        " How to run the code: use the project's own commands and its own language."
+        + listed
+        + " Find the others in its files (readme, build and package files, CI, scripts). They show how it builds and runs: narrow each to the one case "
+        f"or test file you need. Start each one from the repo folder as `{QRUN_WRAPPER} -- <command>`; a direct call may "
+        "be denied. The first line it prints names the log that holds the whole output. For a case no command reaches, write a "
+        f"small throwaway check in the project's language under {scratch}/, as a project of its own that uses the code of the repo, with its build output "
+        "there too, and never a file in the repo folder."
+    )

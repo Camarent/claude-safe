@@ -165,7 +165,7 @@ class ResearchApply(unittest.TestCase):
 
     def test_scout_role_allows_done_or_blocked(self):
         self.assertEqual(ROLES[SCOUT], ((DONE, BLOCKED), BLOCKED))
-        self.assertEqual(verdicts.verdict(SCOUT, "report written\nDONE")[0], DONE)
+        self.assertEqual(verdicts.verdict(SCOUT, "VERDICT: DONE\nreport written")[0], DONE)
 
     def _main_output(self, code, line):
         out = io.StringIO()

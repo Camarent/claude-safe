@@ -17,8 +17,8 @@ or {"action":"done"|"ask_main","message":"..."}. All dispatches of one `next` ar
 starts them together in ONE message, then calls `report` for each id. It never reads, summarizes or retypes agent output: the
 agents write full reports to files and reply with one fixed line, so its context stays flat. Agents may use local.py for search.
 The Graph, the rounds and the prompts are plain code (from .work/<stage>/TASKS.md). A verdict is the first line `VERDICT: X` of the
-agent's report (dev: DONE|ESCALATE|BLOCKED, reviewer: PASS|FAIL|ESCALATE); without it, an `ESCALATE:` line or plain heuristics apply and
-an unclear report takes the safe verdict (BLOCKED/FAIL), so a bad guess costs at most a round. 2 failed rounds go to the main session.
+agent's report (dev: DONE|ESCALATE|BLOCKED, reviewer: PASS|FAIL|ESCALATE); without it the
+report is unclear and takes the safe verdict (BLOCKED/FAIL) after one retry; no word of its prose counts. 2 failed rounds go to the main session.
 Extra agents (any type) can be requested by file by whoever writes it (a planner, the main session): a brief file and
 .work/<stage>/requests/<name>.json {"agent":"researcher","model":"haiku"|null,"brief":".work/<stage>/brief-x.md"};
 `next` validates it (agent exists in the agents dir, brief inside .work/<stage>/, dispatch budget, gate for outward-facing

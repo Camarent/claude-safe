@@ -26,6 +26,7 @@ TASKS_MD = (
 )
 VERDICTS = {"reviewer": "PASS", "tester": "PASS", "web-tester": "PASS", "arch-auditor": "CLEAN", "sec-auditor": "CLEAN", "ux-reviewer": "CLEAN"}
 PASSING = ("DONE", "PASS", "CLEAN")  # verdicts that finish a step
+VERDICT_LINE = "VERDICT: {}"
 UNREPORTED_RE = re.compile(r"dispatch (\S+) was never reported")  # the message `next` gives for an open dispatch
 
 
@@ -92,11 +93,11 @@ class ResumeOldLogsTest(PhaseHarness, unittest.TestCase):
             if m:
                 d = self.dispatch_of(m[1])
                 self.assertNotIn((d["task"], d["role"]), finished, f"finished step {d['task']} {d['role']} has no DONE report")
-                self.answer({"id": m[1], "agent": d["agent"]}, VERDICTS.get(d["agent"], "DONE"))
+                self.answer({"id": m[1], "agent": d["agent"]}, VERDICT_LINE.format(VERDICTS.get(d["agent"], "DONE")))
                 continue
             self.assertEqual(r["action"], "dispatch", r)
             for d in r["dispatches"]:
-                self.answer(d, VERDICTS.get(d["agent"], "DONE"))
+                self.answer(d, VERDICT_LINE.format(VERDICTS.get(d["agent"], "DONE")))
         raise AssertionError(f"no done after {MAX_CALLS} next calls")
 
     def resume(self, log, finished):

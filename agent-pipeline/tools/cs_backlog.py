@@ -184,6 +184,6 @@ def main(
 
 
 if __name__ == "__main__":
-    from backlog_loop import real_ports  # the real ports of the loop tool: passed to main from this block only
+    from cs_backlog_loop import real_ports  # the real ports of the loop tool: passed to main from this block only
 
     sys.exit(main(sys.argv[1:], build=real_ports))

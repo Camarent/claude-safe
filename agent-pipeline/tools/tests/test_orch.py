@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs, cli_orch, graph_merge_steps, phases, steps_history, tasks, triggers, verdicts
+from pipeline.configuration.step_texts import NO_VERDICT_REASON
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -124,10 +125,10 @@ class OrchTest(unittest.TestCase):
         a = self.nxt()
         self.assertEqual((a["agent"], a["model"]), ("dev", "haiku"))
         self.assertIn(f"{TASK1}.md", a["prompt"])
-        self.rep(a["id"], "task-1 changed, tests pass")
+        self.rep(a["id"], "VERDICT: DONE\ntask-1 changed, tests pass")
         a = self.nxt_past_scope()
         self.assertEqual((a["agent"], a["model"]), ("reviewer", "haiku"))
-        self.rep(a["id"], "ESCALATE: logic needs judgment")  # reviewer asks for a stronger one
+        self.rep(a["id"], "VERDICT: ESCALATE\nESCALATE: logic needs judgment")  # reviewer asks for a stronger one
         a = self.nxt()
         self.assertEqual((a["agent"], a["model"]), ("reviewer", "sonnet"))  # a Haiku ESCALATE goes straight to Sonnet
         self.assertNotIn("LOGIC " + "REVIEW", a["prompt"])
@@ -174,11 +175,11 @@ class OrchTest(unittest.TestCase):
     def test_dev_escalate_goes_to_sonnet_once(self):
         # E1(b): the first ESCALATE with a reason moves the step to Sonnet; E4: a second ESCALATE blocks to the lead
         a = self.nxt()
-        self.rep(a["id"], "ESCALATE: needs a decision")
+        self.rep(a["id"], "VERDICT: ESCALATE\nneeds a decision")
         a = self.nxt()
         self.assertEqual((a["agent"], a["model"]), ("dev", "sonnet"))
         self.assertNotIn("LOGIC " + "OK", a["prompt"])
-        self.rep(a["id"], "ESCALATE: still unclear")
+        self.rep(a["id"], "VERDICT: ESCALATE\nstill unclear")
         a = self.nxt()
         self.assertEqual(a["action"], "ask_main")
         self.assertIn("ESCALATE", a["message"])
@@ -187,7 +188,7 @@ class OrchTest(unittest.TestCase):
         a = self.nxt()
         self.assertIn("report-a1.md", a["prompt"])
         self.assertIn("REPORT a1", a["prompt"])
-        Path(f"{self.d}/.work/s/reports/report-a1.md").write_text("changed, tests pass", encoding="utf-8")
+        Path(f"{self.d}/.work/s/reports/report-a1.md").write_text("VERDICT: DONE\nchanged, tests pass", encoding="utf-8")
         self.assertEqual(self.run_cmd("report", "--id", "a1")["verdict"], "DONE")  # no --text
         b = self.nxt_past_scope()
         self.assertEqual(b["agent"], "reviewer")
@@ -282,7 +283,7 @@ class OrchTest(unittest.TestCase):
         rows = read_jsonl(os.path.join(self.d, ".work", "s", "metrics.jsonl"))
         self.assertEqual([(r["ev"], r["id"], r["reason"]) for r in rows if r["ev"] == "auto_retry"], [("auto_retry", a["id"], "no clear verdict")])
         b = self.nxt()
-        self.rep(b["id"], "all green, tests pass")
+        self.rep(b["id"], "VERDICT: DONE\nall green, tests pass")
         r = self.nxt_past_scope()
         self.assertEqual(r["agent"], "reviewer")
         self.assertTrue(self.rep(r["id"], "dunno").get("retry"))
@@ -442,18 +443,23 @@ class LeadRequestTest(OrchTest):
 
     def test_verdict_line_and_unclear_report(self):
         self.assertEqual(verdicts.verdict("dev", "VERDICT: BLOCKED\nall tests pass"), ("BLOCKED", "report line"))
-        self.assertEqual(verdicts.verdict("reviewer", "wrong 0, risky 0, nit 0\nVERDICT: ESCALATE")[0], "PASS")  # nothing found: no second paid review
+        self.assertEqual(
+            verdicts.verdict("reviewer", "wrong 0, risky 0, nit 0\nVERDICT: ESCALATE"), ("FAIL", verdicts.STUB_REASON)
+        )  # no defect named: the reviewer runs once more
         self.assertEqual(verdicts.verdict("reviewer", "wrong 0, risky 1, nit 0\n- tools/x.py:3 race\nVERDICT: ESCALATE")[0], "ESCALATE")
         self.assertEqual(verdicts.verdict("reviewer", "x\nVERDICT: PASS\n")[0], "PASS")
         self.assertEqual(verdicts.verdict("reviewer", "looks fine to me")[0], "FAIL")  # unclear -> safe
         self.assertEqual(verdicts.verdict("dev", "VERDICT: PASS")[0], "BLOCKED")  # not allowed for dev -> falls through
 
-    def test_dev_heuristic_matches_whole_words_only(self):
-        self.assertEqual(verdicts.verdict("dev", "Rotated the token file, not sure it worked.")[0], "BLOCKED")  # 'ok' inside 'token'
-        self.assertEqual(verdicts.verdict("dev", "passport config touched, unclear")[0], "BLOCKED")  # 'pass' inside 'passport'
-        self.assertEqual(verdicts.verdict("dev", "All tests passed.")[0], "DONE")
-        self.assertEqual(verdicts.verdict("dev", "Suite is green. OK")[0], "DONE")
-        self.assertEqual(verdicts.verdict("dev", "result: ok")[0], "BLOCKED")  # OK is case-sensitive
+    def test_report_prose_gives_no_verdict(self):
+        for role, text, safe in (
+            ("dev", "All tests passed.", "BLOCKED"),
+            ("dev", "Suite is green. OK", "BLOCKED"),
+            ("dev", "ESCALATE: needs a decision", "BLOCKED"),
+            ("reviewer", "Criteria all DONE\nESCALATE: secret token logged", "FAIL"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(verdicts.verdict(role, text), (safe, NO_VERDICT_REASON))
 
 
 class UiLineTest(unittest.TestCase):

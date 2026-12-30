@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # the tool lives one folder up
-import backlog
+import cs_backlog
 from cmd_guard_rules import backlog_why
 from pipeline import plan_run_lock
 from pipeline.backlog_file import parse_line
@@ -77,7 +77,7 @@ def _main(argv: list[str], cwd: Path, build=None) -> tuple[int, str]:
     """Run one cs-backlog command line with the given port builder. -> (exit code, stderr text)."""
     err = io.StringIO()
     with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-        code = backlog.main(argv, {}, cwd, build=build)
+        code = cs_backlog.main(argv, {}, cwd, build=build)
     return code, err.getvalue()
 
 

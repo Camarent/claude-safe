@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # the tool lives one folder up
-import backlog
+import cs_backlog
 from cmd_guard_rules import backlog_why
 from pipeline.backlog_state import BatchState, LoopState
 from pipeline.configuration import (
@@ -36,7 +36,7 @@ def _run(argv: list[str], cwd: Path) -> tuple[int, str, str]:
     """Run the command line once. -> (exit code, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = backlog.main(argv, {}, cwd)
+        code = cs_backlog.main(argv, {}, cwd)
     return code, out.getvalue(), err.getvalue()
 
 

@@ -29,9 +29,6 @@ E501	agent-pipeline/tools/audit/taskgates.py	content_sha	1
 E501	agent-pipeline/tools/audit/taskgates.py	docs_only	1
 E501	agent-pipeline/tools/audit/taskgates.py	no_change	1
 E501	agent-pipeline/tools/audit/taskgates.py	run	1
-E501	agent-pipeline/tools/backlog.py	<module>	1
-E501	agent-pipeline/tools/backlog.py	main	1
-E501	agent-pipeline/tools/backlog_loop.py	<module>	1
 E501	agent-pipeline/tools/brieflint.py	_anchor_problem	1
 E501	agent-pipeline/tools/brieflint.py	_missing_jq_key	1
 E501	agent-pipeline/tools/brieflint.py	_research_rows_problems	2
@@ -54,6 +51,9 @@ E501	agent-pipeline/tools/cmd_guard_rules.py	backlog_why	2
 E501	agent-pipeline/tools/cmd_guard_rules.py	busy_loop_why	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	sed_why	2
 E501	agent-pipeline/tools/cmd_guard_rules.py	servectl_why	2
+E501	agent-pipeline/tools/cs_backlog.py	<module>	1
+E501	agent-pipeline/tools/cs_backlog.py	main	1
+E501	agent-pipeline/tools/cs_backlog_loop.py	<module>	1
 E501	agent-pipeline/tools/denial_log.py	append	1
 E501	agent-pipeline/tools/denial_log.py	rows	1
 E501	agent-pipeline/tools/fix_report.py	_store	1
@@ -983,7 +983,6 @@ E501	agent-pipeline/tools/pipeline/verdicts.py	<module>	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	_check_error_only	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	_reviewer_undefined_escalate	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	_with_block	1
-E501	agent-pipeline/tools/pipeline/verdicts.py	_zero_wrong_downgrade	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	mark_shape_ok	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	missing_note	2
 E501	agent-pipeline/tools/pipeline/verdicts.py	reports_finished_work	1
