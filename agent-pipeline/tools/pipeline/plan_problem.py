@@ -51,6 +51,7 @@ KIND_LEVELS = {
     "shape-pin": WARN,  # a Predicted path matches a shape_pins source and its test is in neither Predicted paths nor Affected tests (plan_shape_pins)
     "config-doc": WARN,  # a Predicted path matches a config_reference source and its doc is predicted by no task that this one leads to (plan_shape_pins)
     "host-key": WARN,  # a Predicted path matches the release host_template glob and the task has no Deploy line (plan_shape_pins)
+    "marker-browser": ERROR,  # a browser test file on a Test: line: no -m browser, or no webtest_build command (plan_marker_select.check_browser_marker)
     "e2e": ERROR,  # a ui stage where no task in any wave has an end-to-end Done against a real server or browser (plan_check_publish.ui_e2e_problems)
     "e2e-advisory": WARN,  # the same missing e2e task on a finish phase or a stage of fix tasks: a warning only (plan_check_publish.ui_e2e_problems)
     "affected-set": WARN,  # a task's Affected tests: line lacks an importer of its Predicted paths (plan_affected_set)
@@ -58,6 +59,7 @@ KIND_LEVELS = {
     "toolcmd": WARN,  # a task changes a tool_cmd pipeline module with no test of its own that runs it (plan_toolcmd)
     "bare-copy": WARN,  # advisory: a new test reads repo files and does not list the foreign-repo test (plan_bare_copy)
     "agent-cap": WARN,  # advisory: a new agent prompt does not list the agent caps test (plan_bare_copy)
+    "exit-clause": WARN,  # a Done clause asks exit 0 of every step and the task names one that exits 1 by design (plan_check_scope.check_exit_clause)
     # errors
     "delete-split": ERROR,  # a task deletes a file that a later-wave test or docs file still names (plan_delete_users)
     "mode-644": ERROR,  # a Predicted script tracked as 100644 with no Mode line for it (plan_check_repo.mode_644_problems)

@@ -1,3 +1,4 @@
+import itertools
 import json
 import os
 import subprocess
@@ -146,6 +147,27 @@ class MergeWaveTest(unittest.TestCase):
             [(r["ev"], r["kind"], r["task"], r["gate"], r["rc"]) for r in recs],
             [("gate_cmd", "merge", f"{T1},{T2}", "t", 0), ("gate_cmd", "merge", f"{T1},{T2}", "u", 1)],
         )
+
+    def test_the_merge_report_times_each_step_on_green(self):
+        self._job("task-1", "a")
+        with unittest.mock.patch.object(merge_wave, "CLOCK", side_effect=itertools.count(0, 2)):
+            v, text = merge_wave.run(self.t, "s", [T1])
+        self.assertEqual(v, "DONE", text)
+        self.assertRegex(text, r"(?m)^squash merges: 2\.0s$")
+        self.assertRegex(text, r"(?m)^gate slot wait: 2\.0s$")
+        self.assertRegex(text, r"(?m)^gate t: \d+\.\d+s$")
+        self.assertRegex(text, r"(?m)^ci drift check: 2\.0s$")
+
+    def test_the_merge_report_times_each_step_on_red(self):
+        self._job("task-1", "a")
+        self.cfg["gates"] = [{"name": "t", "cmd": "false"}]
+        self._cfg()
+        with unittest.mock.patch.object(merge_wave, "CLOCK", side_effect=itertools.count(0, 2)):
+            v, text = merge_wave.run(self.t, "s", [T1])
+        self.assertEqual(v, "FAIL", text)
+        self.assertRegex(text, r"(?m)^squash merges: 2\.0s$")
+        self.assertRegex(text, r"(?m)^gate slot wait: 2\.0s$")
+        self.assertRegex(text, r"(?m)^gate t: \d+\.\d+s$")
 
     def test_red_tests_remove_merged_branches_and_rerun_is_idempotent(self):
         self._job("task-1", "a")

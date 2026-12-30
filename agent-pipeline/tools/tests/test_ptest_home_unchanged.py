@@ -83,6 +83,18 @@ class HomeUnchangedTest(unittest.TestCase):
         after = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
         self.assertEqual(ptest.home_changed(before, after), [os.path.join(".claude", "tools", "retro", "ledger.py")])
 
+    def test_default_ignore_leaves_out_rm_guard_shims(self):
+        # a Claude session starting during a test run writes its `rm` stand-in; a sibling config file it writes still counts
+        home = self.make_home()
+        shim_dir = os.path.join(home, ".claude", "rm-guard", "0f3c2a1e", "direct")
+        before = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
+        os.makedirs(shim_dir)
+        for path in (os.path.join(shim_dir, "rm"), os.path.join(home, ".claude", "rm-guard.json")):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("x")
+        after = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
+        self.assertEqual(ptest.home_changed(before, after), [os.path.join(".claude", "rm-guard.json")])
+
     def test_default_ignore_leaves_out_synced_skill_marker_only(self):
         # the running session rewrites its synced-skill sync marker; a skill file it writes still counts
         home = self.make_home()

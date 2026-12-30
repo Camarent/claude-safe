@@ -172,6 +172,19 @@ class MalformedFindingsReview(unittest.TestCase):
             with self.subTest(report=rid):
                 self.assertEqual(self._event(rid, self.MALFORMED)["verdict"], FAIL)
 
+    def test_counts_without_list_reruns_reviewer_free(self):
+        # a FAIL status block with counts but no findings list: the free reviewer re-run, never a dev rework
+        for name, counts, body in (
+            ("risky 1", {"wrong": 0, "risky": 1, "nit": 0}, "- risky: pipeline/x.py:3 a finding"),
+            ("nit 2", {"wrong": 0, "risky": 0, "nit": 2}, "- nit: pipeline/x.py:3 a finding"),
+        ):
+            with self.subTest(case=name):
+                self.disp.reset_mock()
+                first = self._event(name, _report("FAIL", _block("FAIL", counts=counts), body=body))
+                self.assertEqual(first["verdict"], FAIL)
+                self.assertIs(self._after([first]), self.disp.return_value)
+                self.disp.assert_called_once_with(self.a, self.task, "r9", REVIEWER, free=True, mine=[first])
+
 
 class NoFindingsKey(unittest.TestCase):
     def test_pass_with_zero_counts_keeps_verdict_and_marks(self):

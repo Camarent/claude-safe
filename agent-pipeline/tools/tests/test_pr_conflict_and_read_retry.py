@@ -8,7 +8,8 @@ import unittest
 import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_checks, pr_findings, pr_ops
+from pipeline import pr_base, pr_checkruns, pr_checks, pr_findings, pr_ops
+from pipeline.configuration.pr_gates import GH_READ_RETRIES
 from pipeline.pr_base import BlockedError
 from pipeline.pr_checks import CiReadError
 
@@ -166,6 +167,91 @@ class GhRunListReadTest(unittest.TestCase):
     def test_valid_empty_list_is_not_retried(self):
         self.answers = [(0, "[]", "")]
         self.assertEqual(self.read(), [])
+        self.assertEqual(len(self.calls), 1)
+
+
+class PrBaseRunRetryTest(unittest.TestCase):
+    """pr_base.run retries a failed gh api read on a transient network marker, at most GH_READ_RETRIES times; the process call is faked."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.answers = []
+        self.calls = []
+        patcher = mock.patch.object(pr_base.subprocess, "run", side_effect=self.fake_subprocess)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def fake_subprocess(self, args, **kwargs):
+        self.calls.append(args)
+        rc, out, err = self.answers[min(len(self.calls), len(self.answers)) - 1]
+        return subprocess.CompletedProcess(args, rc, out, err)
+
+    def run_once(self, args):
+        return pr_base.run(args, self.tmp.name)
+
+    def test_tls_handshake_timeout_then_success_gets_success(self):
+        self.answers = [(1, "", "Get https://api.github.com: TLS handshake timeout"), (0, "{}", "")]
+        r = self.run_once(["gh", "api", "repos/o/r/commits/abc/check-runs"])
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_persistent_transient_error_returns_last_result_after_the_bound(self):
+        self.answers = [(1, "", "connection reset by peer")]
+        r = self.run_once(["gh", "api", "repos/o/r"])
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(len(self.calls), 1 + GH_READ_RETRIES)
+
+    def test_check_runs_explicit_get_tls_timeout_then_success_gets_success(self):
+        self.answers = [
+            (0, '{"nameWithOwner": "o/r"}', ""),
+            (1, "", "Get https://api.github.com: TLS handshake timeout"),
+            (0, '{"check_runs": []}', ""),
+        ]
+        self.assertEqual(pr_checkruns.check_runs("tmp", "abc"), [])
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(
+            self.calls[2],
+            ["gh", "api", "repos/o/r/commits/abc/check-runs", "--paginate", "-X", "GET", "-f", f"per_page={pr_checkruns.CHECK_RUNS_PER_PAGE}"],
+        )
+
+    def test_a_gh_view_or_list_is_retried_and_other_verbs_are_not(self):
+        for args, tries in (
+            (["gh", "pr", "view", "br", "--json", "state"], 1 + GH_READ_RETRIES),
+            (["gh", "pr", "list", "--head", "br"], 1 + GH_READ_RETRIES),
+            (["gh", "repo", "view", "--json", "nameWithOwner"], 1 + GH_READ_RETRIES),
+            (["gh", "pr", "create", "--draft"], 1),
+            (["gh", "pr", "merge", "br", "--squash"], 1),
+        ):
+            with self.subTest(args=args):
+                self.calls.clear()
+                self.answers = [(1, "", "TLS handshake timeout")]
+                self.run_once(args)
+                self.assertEqual(len([c for c in self.calls if c[0] == "gh"]), tries)
+
+    def test_http_404_runs_once(self):
+        self.answers = [(1, "", "HTTP 404: Not Found")]
+        r = self.run_once(["gh", "api", "repos/o/r/code-scanning/alerts"])
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_gh_api_write_runs_once_even_on_a_transient_error(self):
+        self.answers = [(1, "", "TLS handshake timeout")]
+        for args in (
+            ["gh", "api", "-X", "POST", "repos/o/r/issues"],
+            ["gh", "api", "--method=PATCH", "repos/o/r/pulls/1"],
+            ["gh", "api", "repos/o/r/issues", "-f", "title=x"],
+            ["gh", "api", "repos/o/r/issues", "--input", "body.json"],
+            ["gh", "api", "-X", "GET", "repos/o/r/issues", "--input", "body.json"],
+            ["gh", "api", "--method", "POST", "repos/o/r/issues", "-f", "title=x"],
+        ):
+            self.calls.clear()
+            self.run_once(args)
+            self.assertEqual(len(self.calls), 1, args)
+
+    def test_other_commands_run_once_even_on_a_transient_error(self):
+        self.answers = [(1, "", "TLS handshake timeout")]
+        self.run_once(["git", "fetch", "origin"])
         self.assertEqual(len(self.calls), 1)
 
 

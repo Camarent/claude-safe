@@ -36,6 +36,11 @@ class BriefAndParseTest(unittest.TestCase):
         self.assertIn("human judgement", brief)
         self.assertIn("UNKNOWN does not fail", brief)
 
+    def test_brief_says_a_redrawn_dom_re_find_is_no_test_retry(self):
+        brief = acceptance.manual_review_brief(["menu opens"], "feat/x", "main", [])
+        self.assertIn("re-find of a DOM node the app redraws", brief)
+        self.assertIn("re-running a failed test or assertion is still a retry", brief)
+
     def test_verdicts_parse_and_a_missing_line_is_missing(self):
         self.assertEqual(acceptance.manual_verdicts(PASS_ALL, 2), ["PASS", "PASS"])
         self.assertEqual(acceptance.manual_verdicts("MANUAL 2: FAIL - no\n", 2), ["MISSING", "FAIL"])

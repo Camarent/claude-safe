@@ -17,6 +17,7 @@ import stat
 import subprocess
 import sys
 
+sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 from pipeline import cmdnames
 from pipeline.cmdnames import DEFAULT_SIDE, INDEX_NAME, command_name, commands, names_for, side_of
 from pipeline.configuration import HOME

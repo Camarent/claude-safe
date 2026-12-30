@@ -4,7 +4,7 @@ A Done line that names a tool (vulture, lizard, madge, knip) the report has no o
 candidate list the report lacks, is a FAIL: the dev reworks it with the messages, no review round.
 A changed test file (`--changed`, the diff's paths) without a named mutation is a message too.
 
-    python3 -I /root/.claude/tools/pipeline/report_preflight.py --brief PATH --report PATH [--changed PATH ...]
+    python3 -I /root/.claude/tools/pipeline/report_preflight.py --brief PATH --report PATH [--changed PATH ...] [--earlier PATH ...]
 
 Prints `VERDICT: DONE` (nothing to check, or every rule holds) or `VERDICT: FAIL` plus one message line per problem.
 Imported by steps.py for the dispatch line."""
@@ -17,9 +17,9 @@ import sys
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from pipeline.configuration import DONE, FAIL, MUTATION_LABEL, VERDICT_PREFIX, VERIFY_REPORT_FILE_PATTERN
 from pipeline.configuration import PREFLIGHT_WHY as PREFLIGHT_WHY  # re-exported: steps_review.py and the tests import it from here
+from pipeline.task_text import done_block
 
 PREFLIGHT_TOOLS = ("vulture", "lizard", "madge", "knip")  # the audit tools of AUDIT.md: a Done line naming one needs its output in the report
-DONE_LINE = re.compile(r"^Done:.*$", re.M)
 MUTATION_NAMED = re.compile(
     rf"{re.escape(MUTATION_LABEL)}\s*[:\-]\s*(?!<)\S", re.I
 )  # the report names the mutation it ran: `mutation: <what was changed>`; an unfilled `<...>` template placeholder does not count
@@ -48,28 +48,47 @@ def _tool_msgs(done_text: str, report_text: str) -> list[str]:
     ]
 
 
-def _mutation_msgs(done_text: str, report_text: str, changed: list[str], verify: bool = False) -> list[str]:
-    """-> one message when the Done line asks a mutation or a test file changed, and the report names no mutation. The retry --verify report (`verify`) is exempt."""
+def _mutation_msgs(done_text: str, report_text: str, changed: list[str], verify: bool = False, earlier: list[str] | tuple[str, ...] = ()) -> list[str]:
+    """-> one message when the Done line asks a mutation or a test file changed, and neither the report nor an earlier dev report of the task names a mutation. The retry --verify report (`verify`) is exempt."""
     tests = [p for p in changed if TEST_FILE.search(p)]
     asked = _names("mutation", done_text)
-    if not (asked or tests) or MUTATION_NAMED.search(report_text) or verify:
+    named = MUTATION_NAMED.search(report_text) or any(MUTATION_NAMED.search(text) for text in earlier)
+    if not (asked or tests) or named or verify:
         return []
     why = "the Done line asks a mutation" if asked else "a changed test (" + ", ".join(tests) + ")"
     return [f"{why}; the report names none (`mutation: <what was changed>`)"]
 
 
-def check(done_text: str, report_text: str, changed: list[str] | tuple[str, ...] = (), report_name: str = "") -> list[str]:
-    """-> one message per rule the dev report breaks against the Done line text and the changed files; [] when every rule holds or the Done line asks nothing. `report_name` is the report's file name: a retry --verify report is exempt from the mutation rule."""
+def check(
+    done_text: str,
+    report_text: str,
+    changed: list[str] | tuple[str, ...] = (),
+    report_name: str = "",
+    earlier: list[str] | tuple[str, ...] = (),
+) -> list[str]:
+    """-> one message per rule the dev report breaks against the Done line text and the changed files; [] when every rule holds or the Done line asks nothing. `report_name` is the report's file name: a retry --verify report is exempt from the mutation rule. `earlier` holds the texts of the task's earlier dev reports: a mutation named in one of them counts for the mutation rule only."""
     verify = VERIFY_REPORT_FILE.fullmatch(report_name) is not None and VERIFY_DONE_LINE.search(report_text) is not None
-    msgs = _tool_msgs(done_text, report_text) + _mutation_msgs(done_text, report_text, list(changed), verify)
+    msgs = _tool_msgs(done_text, report_text) + _mutation_msgs(done_text, report_text, list(changed), verify, earlier)
     if CANDIDATE_WORD.search(done_text) and not CANDIDATE_WORD.search(report_text):
         msgs.append("the Done line asks a candidate list; the report has none")
     return msgs
 
 
 def done_line(brief_text: str) -> str:
-    """-> the task brief's `Done:` line(s), or '' when the brief has none."""
-    return "\n".join(DONE_LINE.findall(brief_text))
+    """-> the text of the task brief's `Done:` block(s), every criterion line of it, or '' when the brief has none."""
+    return "\n".join(line.strip() for line in done_block(brief_text))
+
+
+def _read_earlier(paths: list[str]) -> list[str]:
+    """-> the text of each earlier dev report that exists; a missing file names no mutation and is skipped."""
+    texts = []
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                texts.append(f.read())
+        except FileNotFoundError:
+            continue
+    return texts
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -77,12 +96,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--brief", required=True)
     p.add_argument("--report", required=True)
     p.add_argument("--changed", action="append", default=[], help="a file the task's diff changes (repeat per file)")
+    p.add_argument("--earlier", action="append", default=[], help="an earlier dev report of the task (repeat per file); a mutation it names counts")
     a = p.parse_args(argv)
     with open(a.brief, encoding="utf-8", errors="replace") as f:
         done = done_line(f.read())
     with open(a.report, encoding="utf-8", errors="replace") as f:
         report = f.read()
-    msgs = check(done, report, a.changed, os.path.basename(a.report)) if done else []
+    msgs = check(done, report, a.changed, os.path.basename(a.report), _read_earlier(a.earlier)) if done else []
     print(f"{VERDICT_PREFIX}{FAIL if msgs else DONE}")
     print("\n".join(msgs) or "report preflight: every Done rule holds")
     return 0

@@ -39,6 +39,10 @@ TEST_CMD = "scripts/dev.sh test {files}"  # this repo's affected_test_cmd (pipel
 SOURCE_ROOT = AFFECTED_SOURCE_ROOT  # this repo's affected_source_root (the default)
 
 
+PTEST = str(Path(__file__).resolve().parent.parent / "ptest.py")
+UNIT_TEST = "{head}\nimport unittest\n\n\nclass A(unittest.TestCase):\n    def test_x(self):\n        {call}\n"
+
+
 class ReviewChecksDispatchTest(_SeqBase):
     def setUp(self):
         super().setUp()
@@ -433,6 +437,44 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("pytest exit 5", text)
         self.assertNotIn("related test red on the job", text)
+
+    def check_with_ptest(self):
+        """-> check_tests of the job over the base for tests/test_a.py, run by the real ptest runner in both worktrees."""
+        cmd = f"{shlex.quote(sys.executable)} -I {shlex.quote(PTEST)} --dir tests {{files}}"
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+            return review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT)
+
+    def base_and_job(self, base_text):
+        """The base holds tests/test_a.py with BASE_TEXT; the job makes that test fail."""
+        self.write("tests/test_a.py", base_text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base 2")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.job_commit("tests/test_a.py", UNIT_TEST.format(head="# job", call="self.fail()"))
+
+    def test_a_test_the_ptest_runner_cannot_load_on_the_base_is_a_check_error(self):
+        self.base_and_job(UNIT_TEST.format(head="import no_such_module_on_the_base", call="self.fail()"))
+        passed, text = self.check_with_ptest()
+        self.assertFalse(passed)
+        self.assertIn("related tests tests/test_a.py could not run in", text)
+        self.assertIn("no_such_module_on_the_base", text)
+
+    def test_a_test_the_ptest_runner_runs_red_on_the_base_is_still_proven_red(self):
+        self.base_and_job(UNIT_TEST.format(head="# base", call="self.fail()"))
+        passed, text = self.check_with_ptest()
+        self.assertTrue(passed, text)
+
+    def test_a_base_run_that_fails_and_names_no_file_proves_nothing(self):
+        self.job_commit("tests/test_a.py", "BROKEN\n")
+
+        def runner(cmd, cwd):  # the runner itself does not start in the base worktree
+            return self.runner(cmd, cwd) if cwd == self.root else (1, "dev.sh: no venv")
+
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+            passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=runner)
+        self.assertFalse(passed)
+        self.assertIn("could not run", text)
+        self.assertIn("no venv", text)
 
 
 if __name__ == "__main__":

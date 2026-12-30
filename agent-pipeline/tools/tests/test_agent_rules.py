@@ -140,6 +140,11 @@ class AgentRules(unittest.TestCase):
         self.assertIn("the task names the verdicts that may loosen", text)
         self.assertIn("Every other verdict may only tighten.", text)
 
+    def test_architect_mutation_and_unchanged_behaviour_rules(self):
+        text = read(os.path.join(AGENTS, "architect.md"))
+        self.assertIn("its named test never mocks the function the mutation reverts", text)
+        self.assertIn('no "behaviour unchanged" item over a config value another item switches', text)
+
     def test_architect_trigger_rules_live_in_rare_rules(self):
         rare = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
         main = read(os.path.join(AGENTS, "architect.md"))
@@ -147,6 +152,13 @@ class AgentRules(unittest.TestCase):
             with self.subTest(anchor=anchor):
                 self.assertIn(anchor, rare)
                 self.assertNotIn(anchor, main)
+
+    def test_architect_ui_selector_rule_lives_in_rare_rules(self):
+        rare = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
+        self.assertIn("UI selectors: each UI element or term a Done line names", rare)
+        self.assertIn("gets its selector or source field (path symbol)", rare)
+        self.assertIn("checked against the code before the task is written", rare)
+        self.assertIn("named as new, with the file that will draw it", rare)
 
     def test_reviewer_pass_report_is_counts_only(self):
         text = read(os.path.join(AGENTS, "reviewer.md"))

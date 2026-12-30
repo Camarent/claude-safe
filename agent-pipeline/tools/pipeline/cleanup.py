@@ -15,8 +15,9 @@ import tempfile
 import time
 from typing import Any
 
-from . import gitx, scratch, worktree_base, worktree_marks, worktree_merge
-from .configuration import (
+sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
+from pipeline import gitx, scratch, worktree_base, worktree_marks, worktree_merge
+from pipeline.configuration import (
     ACCEPTANCE_TMP_PREFIX,
     CLEANUP_DRY_RUN_FLAG,
     CLEANUP_HEADS_REF,

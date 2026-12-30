@@ -14,6 +14,7 @@ from .configuration import (
     FAIL,
     MODEL_SONNET,
     RETRY_FROM_FLAG,
+    SCRIPT,
 )
 from .entry import name_of_stage
 from .event_cause import extra_round, script_ids
@@ -24,7 +25,11 @@ from .report_marks import SPEC_CONFLICT_RE as SPEC_CONFLICT_RE
 
 def history(evs: list[dict], tid: str) -> list[dict]:
     """Events of one task/step since its last `retry` (the owner's reset)."""
-    mine = [e for e in evs if e.get("task") == tid]
+    return _since_reset([e for e in evs if e.get("task") == tid])
+
+
+def _since_reset(mine: list[dict]) -> list[dict]:
+    """The events of MINE (one task) that count after its last retry marker."""
     for i in range(len(mine) - 1, -1, -1):
         if mine[i]["ev"] == EV_RETRY:
             return _after_retry(mine, i)
@@ -32,13 +37,21 @@ def history(evs: list[dict], tid: str) -> list[dict]:
 
 
 def _without_script_dispatch(mine, i):
-    """A lost script step: only its own dispatch goes, the task's events stay."""
-    return [e for e in mine[:i] if e.get("id") != mine[i].get("id")]
+    """A script step that runs again: only its own dispatch and report go, the task's other events stay. An earlier marker keeps its own effect."""
+    return [e for e in _since_reset(mine[:i]) if e.get("id") != mine[i].get("id")]
 
 
 def without_reviewer(mine: list[dict], i: int) -> list[dict]:
-    """Keep the dev events before retry marker `mine[i]`, drop the reviewer's and a trailing red script step (it runs again); a dev BLOCKED report reads as DONE, the reviewer reruns on the dev's existing result."""
-    return _without_trailing_red_script([_dev_blocked_as_done(e) for e in mine[:i] if e["ev"] != EV_RETRY and e.get("role") != "reviewer"])
+    """Keep the dev events before retry marker `mine[i]`, drop the reviewer's, every script step after the last dev result (they run again on the rebased head), the test-run and task-gate script steps wherever they sit, and a trailing red script step; a dev BLOCKED report reads as DONE, the reviewer reruns on the dev's existing result."""
+    rerun = script_ids(mine[:i], CAUSE_TEST_RUN, CAUSE_TASK_GATES) | _script_ids_after_dev_result(mine, i)
+    kept = [e for e in mine[:i] if e["ev"] != EV_RETRY and e.get("role") != "reviewer" and e.get("id") not in rerun]
+    return _without_trailing_red_script([_dev_blocked_as_done(e) for e in kept])
+
+
+def _script_ids_after_dev_result(mine: list[dict], i: int) -> set[str]:
+    """Ids of the script dispatches in `mine[:i]` that follow the last dev report before marker `i` (DONE, or BLOCKED which reads as DONE)."""
+    last = max((k for k in range(i) if mine[k]["ev"] == EV_REPORT and mine[k].get("role") == "dev" and mine[k]["verdict"] in (DONE, BLOCKED)), default=-1)
+    return {e["id"] for e in mine[last + 1 : i] if e["ev"] == EV_DISPATCH and e.get("role") == SCRIPT}
 
 
 def _without_trailing_red_script(evs):

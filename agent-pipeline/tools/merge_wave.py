@@ -23,6 +23,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -64,6 +65,8 @@ from pipeline.configuration import (
 from pipeline.graph_merge_steps import ladder_done, late_batches, wave_key
 from pipeline.tasks import parse_tasks
 from pipeline.util import add_common_args, append_event, read_jsonl, write_text
+
+CLOCK = time.monotonic  # seconds; the merge report times its steps with it (a test patches it)
 
 
 def _drop_merged(a_dir, stage, tasks):
@@ -109,10 +112,14 @@ def _gate_results(run, cmds, gates, lines):
     kw = {"runner": run.runner} if run.runner else {}
     env = {**os.environ, **test_env(run.cfg, run.a_dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # qrun records the run as a merge gate run (gate_timing: merge limit)
     n, heavy_n = testrun.slots_of("", run.cfg)  # the merge has no brief: heavy only when the project sets `gate_heavy`
+    started = CLOCK()
     with gate_slots.held(n, heavy_n=heavy_n):  # the merge gate takes a slot like a task test run; released on red or on an exception
+        lines.append(f"gate slot wait: {CLOCK() - started:.1f}s")
         results = final_check.run_all(
             cmds, run.repo, env, groups=final_check.gate_groups(run.cfg, run.repo, merge=True), **kw
         )  # no nested acquire: run_all runs no slot taker
+    for c, _rc, secs, _text in results:
+        lines.append(f"gate {gates.get(c, c)}: {secs:.1f}s")
     final_check.log_gate_cmds(os.path.join(run.a_dir, WORK_DIR, run.stage, METRICS_LOG), GATE_KIND_MERGE, results, gates, ",".join(run.tasks))
     rules, notes = final_check.warn_ok_rules(run.cfg, run.stage)
     results, accepted = final_check.accept_warnings(results, [g["name"] for g in all_gates_of(run.cfg)], rules)
@@ -223,7 +230,9 @@ CI_DRIFT_PREFIX = "ci-drift:"  # the report line of a CI command no gate covers 
 
 def _ci_drift_step(a_dir, stage, tasks, cfg, lines):
     """Check the CI workflows against the gates on the merged tree, notes into LINES. -> (verdict, text) on drift (FAIL, handled as a red gate), else None."""
+    started = CLOCK()
     problems = ci_drift.drift(a_dir, cfg)
+    lines.append(f"ci drift check: {CLOCK() - started:.1f}s")
     if not problems:
         return None
     lines += _drop_merged(a_dir, stage, tasks)  # the same as a red gate: the work is in the stage branch
@@ -244,7 +253,9 @@ def run(a_dir, stage, tasks, runner=None):
     """-> (verdict, report text)."""
     lines: list[str] = []
     _settle_and_refresh(a_dir, stage, tasks, lines)
+    started = CLOCK()
     stop = _merge_all(a_dir, stage, tasks, lines)
+    lines.append(f"squash merges: {CLOCK() - started:.1f}s")
     if stop:
         return stop
     cfg = project(a_dir)

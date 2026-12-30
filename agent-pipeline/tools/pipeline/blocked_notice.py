@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 
 from . import entry, fixer_hook
 from .backlog_message import plain
-from .configuration import BLOCKED_FILE, ENV_BACKLOG_BATCH, ENV_FIXER_CHILD, FIX_NEEDS_LEAD
+from .configuration import BLOCKED_FILE, ENV_AGENT_SESSION, ENV_BACKLOG_BATCH, ENV_FIXER_CHILD, FIX_NEEDS_LEAD
 from .configuration.blocked_notice import (
     BLOCKED_NOTICE_BLOCK_LABEL,
     BLOCKED_NOTICE_CAUSE_LABEL,
@@ -76,10 +76,11 @@ def blocked_notice(sender: Sender | None, state_path: str, stage: str) -> bool:
 def blocked_notifier(args: list[str], environ: Mapping[str, str], send: SenderFor) -> Callable[[], None]:
     """-> the notify port of the run ARGS: a call sends the blocked message of its feature folder (see blocked_notice) through the sender of its project.
 
-    The port is the no-op for a call that is not a run, for a batch (the loop sends its own), and for a fixer child (its parent reports the block).
+    The port is the no-op for a call that is not a run, for a batch (the loop sends its own), for a fixer child (its parent reports the block),
+    and for a run an agent session started.
     """
     call = call_of(args)
-    if call is None or environ.get(ENV_BACKLOG_BATCH) or environ.get(ENV_FIXER_CHILD):
+    if call is None or environ.get(ENV_BACKLOG_BATCH) or environ.get(ENV_FIXER_CHILD) or environ.get(ENV_AGENT_SESSION):
         return no_notify
     name, work_dir = call
     sender = send(work_dir)

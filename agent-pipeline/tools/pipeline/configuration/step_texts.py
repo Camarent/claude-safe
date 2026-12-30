@@ -16,6 +16,8 @@ NOT_GREEN_SKIP_NOTES = (NO_TEST_NOTE, NO_DIFF_NOTE)  # skip notes that mean no g
 FEATURE_LOCK = "feature.lock"  # inside the feature's WORK_DIR folder: one `wave.py feature` per feature: two of them would plan the same phase and write the same TASKS.md/Plan.md
 
 UNREPORTED_RERUN_NOTE = "the driver stopped while this was running: one automatic re-run"  # canned note of the automatic re-run of a dispatch that ended with no report (cli_wave.recover_unreported)
+# canned note for a logged dispatch that a re-exec never started (cli_wave_recover.release_unstarted)
+UNSTARTED_RERUN_NOTE = "the driver restarted on new tools before this step started: it runs again"
 
 REAUDIT_OLDER_HEADING = (
     "## Older tracked files (not blocking)"  # re-audit report section: findings in files the fix commits did not touch; never blocks (audit_phases.older_split)
@@ -89,6 +91,8 @@ RELATED_TESTS_OFF_LINE = (  # stderr line when the related-tests check has no ru
 REVIEW_CHECK_TMP_PREFIX = "review-check-base-"  # prefix of the temp folder the related-tests check puts its job base worktree in
 
 NO_VERDICT_REASON = "no clear verdict"  # the reason of a report with no `VERDICT:` line that the role's safe verdict answers
+
+SCRIPT_CRASH_REASON = "script step crashed"  # the reason prefix of a script step that ended in an error with no VERDICT line: a pipeline fault, never the dev's
 
 UNCLEAR_REASONS = (
     NO_VERDICT_REASON,

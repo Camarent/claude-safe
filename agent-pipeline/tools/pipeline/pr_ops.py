@@ -74,6 +74,8 @@ def _open_pr(a_dir, repo, cfg, stage, br):
     ahead = pr_base.git(repo, "rev-list", "--count", f"{base}..{br}")
     if ahead.returncode == 0 and ahead.stdout.strip() == "0":
         return "no commit beyond the release branch yet: the PR opens at the next push"
+    if pr_base.adds_nothing(repo, base, br):
+        return f"{br} adds nothing to {rel}: no PR opened"
     title = _pr_title(a_dir, stage, br)
     body = pr_body.build(a_dir, stage)
     r = pr_base.run(["gh", "pr", "create", "--draft", "--base", rel, "--head", br, "--title", title, "--body", body], repo)

@@ -10,7 +10,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch_verdicts, steps, steps_history, verdicts
 from pipeline.configuration.layout import SCOPE_WHY
 from pipeline.configuration.verdicts import CHECK_ERROR_REASON, STUB_REASON
-from pipeline.steps_history import history
 from pipeline.util import read_jsonl
 from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
@@ -24,6 +23,20 @@ D = {"role": "reviewer", "task": "task-1", "id": "a9", "agent": "reviewer"}
 def check_error_event(i, path):
     """A reviewer FAIL report event with the CHECK-ERROR reason the verdict gave it."""
     return ev("report", id=i, role="reviewer", verdict="FAIL", reason=CHECK_ERROR_REASON, file=str(path))
+
+
+def _next_after_scope_rerun(test, evs):
+    """-> the next step after a retry from review: the scope check the retry dropped runs again first, then the reviewer."""
+    test.a.orch_events = evs
+    r = steps.next_step(test.a, TASK, steps_history.history(evs, TASK["id"]), "a9")
+    if r is not None and r.get("why") == SCOPE_WHY:
+        evs += [
+            ev("dispatch", id="s2", agent="script", role="script", model=None, why=SCOPE_WHY, free=False),
+            ev("report", id="s2", role="script", verdict="DONE", file="s.md"),
+        ]
+        test.a.orch_events = evs
+        r = steps.next_step(test.a, TASK, steps_history.history(evs, TASK["id"]), "a9")
+    return r
 
 
 class CheckErrorVerdict(unittest.TestCase):
@@ -47,10 +60,39 @@ class CheckErrorVerdict(unittest.TestCase):
             "numbered risky": REPORT + "\n1. risky: token logged",
             "prose cite": REPORT + "\nThe token is logged at pipeline/x.py:12",
             "criteria not done": REPORT + "\n- C2 routing: NOT DONE, no dev rework branch exists",
+            "criteria not done, no colon": REPORT + "\n- C2 NOT DONE, no code",
+            "criteria not done, dash": REPORT + "\n- C2 routing - NOT DONE",
         }
         for name, text in decoys.items():
             with self.subTest(name):
                 self.assertEqual(verdicts.verdict("reviewer", text), ("FAIL", "report line"))
+
+    def test_done_report_with_criterion_not_done_stays_fail(self):
+        text = f"VERDICT: DONE\n{COUNTS}\n- C1 verdict parser: DONE\n- C2 routing: NOT DONE, no dev rework branch exists"
+        v, _ = verdicts.verdict("reviewer", text)
+        self.assertEqual(v, "FAIL")
+
+    def test_done_report_with_colon_titled_criterion_not_done_stays_fail(self):
+        text = f"VERDICT: DONE\n{COUNTS}\n- C1 verdict parser: DONE\n- C2 verdict parser: routing: NOT DONE, no test"
+        self.assertEqual(verdicts.verdict("reviewer", text)[0], "FAIL")
+
+    def test_done_report_with_an_open_criterion_in_any_form_stays_fail(self):
+        for line in (
+            "- C2 NOT DONE, no code",
+            "2. C2 NOT DONE: tools/x.py has no test",
+            "- C2 - NOT DONE",
+            "- C2 (NOT DONE)",
+            "- C2 routing **NOT DONE**",
+            "- C2 done in part, NOT DONE: the test",
+            "- No new literal: NOT DONE",
+            "- C2 UNCLEAR",
+        ):
+            with self.subTest(line):
+                self.assertEqual(verdicts.verdict("reviewer", f"VERDICT: DONE\n{COUNTS}\n- C1 parser: DONE\n{line}")[0], "FAIL")
+
+    def test_done_report_with_history_not_done_stays_pass(self):
+        text = f"VERDICT: DONE\n{COUNTS}\n- C1 verdict parser: DONE\n- C2 routing: done, was NOT DONE in round 1"
+        self.assertEqual(verdicts.verdict("reviewer", text)[0], "PASS")
 
     def test_positive_controls_stay_check_error_only(self):
         controls = {
@@ -128,8 +170,7 @@ class CheckErrorRouting(_SeqBase):
             retry,
         ]
         self.cfg(gates=[], prereview=False)  # the scope list ran; no task gate or local pre-review before the reviewer
-        self.a.orch_events = evs
-        r = steps.next_step(self.a, TASK, history(evs, "task-1"), "a9")
+        r = _next_after_scope_rerun(self, evs)
         if r is None:
             self.fail("the first CHECK-ERROR report after the auto retry dispatched nothing")
         self.assertEqual(self.who(r)[1], "reviewer")
@@ -155,8 +196,7 @@ class CheckErrorRouting(_SeqBase):
             rerun,
         ]
         self.cfg(gates=[], prereview=False)
-        self.a.orch_events = evs
-        r = steps.next_step(self.a, TASK, history(evs, "task-1"), "a9")
+        r = _next_after_scope_rerun(self, evs)
         if r is None:
             self.fail("the first CHECK-ERROR report after a STUB auto retry dispatched nothing")
         self.assertNotEqual(r["action"], "ask_main")

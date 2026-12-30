@@ -11,6 +11,7 @@ from . import plan_files as pf
 from .configuration import is_ui_path
 from .plan_check_repo import tracked_files
 from .plan_covers import covers_text
+from .task_text import done_block
 
 PUNCT = "`'\"()[],;:"  # wrapped around a file name in prose and in a command
 EXT_RE = re.compile(r"\.[A-Za-z0-9]+$")
@@ -63,10 +64,10 @@ def _field_values(txt, head) -> list[str]:
 
 
 def text_paths(txt, repo) -> list[str]:
-    """-> the paths the task file text TXT names: its Also and Outputs lines, the files its Done line names and the test files of its Test lines, each once (the same rule as task_paths)."""
+    """-> the paths the task file text TXT names: its Also and Outputs lines, the files its Done block names (every line of it) and the test files of its Test lines, each once (the same rule as task_paths)."""
     tracked = _tracked(repo)
     given = [p for line in (*_field_values(txt, "Also: "), *_field_values(txt, "Outputs: ")) for p in pf.csv(line)]
-    named = _resolve(_words("".join(_field_values(txt, "Done: "))), tracked, repo)
+    named = _resolve(_words("\n".join(done_block(txt.split("## ADDENDUM")[0]))), tracked, repo)
     for line in _field_values(txt, "Test: "):
         named += [p for p in _resolve(_words(line), tracked, repo) if os.path.basename(p).startswith(TEST_PREFIX)]
     return plan_marks.dedup_marked([*given, *named])

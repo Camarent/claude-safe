@@ -56,6 +56,7 @@ OUTPUT_EXEMPT_NAMES = (
         "AUDIT_HISTORY_NAME",
         "archived stage report in AUDIT_HISTORY_DIR (.audits, gitignored), written by the driver only; a name pattern would match every dashed .md",
     ),
+    ("BROWSER_MARKER", "pytest marker name of a browser test, not a file name"),
 )  # bare file name constants that are no driver state: name, one-line reason (the guard test checks each)
 
 OUTPUT_PROTECTED_NAMES = tuple(

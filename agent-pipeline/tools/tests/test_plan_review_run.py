@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_run
+from pipeline import plan_gap_keys, plan_run
 from pipeline import session as session_mod
 from pipeline.configuration import EXIT_LIMIT, PLAN_FILE, PLAN_REVIEW_MODEL_HEAVY, PLAN_REVIEW_MODEL_LIGHT, PLAN_REVIEW_REPORT_FILE, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -83,6 +83,42 @@ class PlanReviewRunTest(unittest.TestCase):
         self.assertEqual(self.tags, ["plan", "plan-fix"])
         self.assertIn(self.report, self.fix_prompts[-1])
         self.assertIn("plan-review: gap task 3 has no test line", "\n".join(self.printed).splitlines())
+
+    def test_silent_reviewer_with_old_fail_report_records_no_gaps(self):
+        # the review session writes nothing: the FAIL report left on disk must not count as this review's verdict
+        self.make_plan_md()
+        with open(self.report, "w") as f:
+            f.write("GAP: old gap\nVERDICT: FAIL\n")
+        silent = mock.Mock(return_value={"result": "", "error": False})
+        with (
+            mock.patch.object(session_mod, "session", side_effect=silent),
+            mock.patch.object(plan_gap_keys, "record_gaps") as record,
+        ):
+            rc = self.run_plan()
+        self.assertEqual(rc, 0)
+        self.assertEqual(silent.call_count, 1)  # no VERDICT: no FAIL, so no fix round
+        record.assert_not_called()
+        self.assertFalse(os.path.exists(self.report))
+
+    def test_fail_then_silent_re_review_records_gaps_once(self):
+        self.make_plan_md()
+        calls = []
+
+        def session(args, cwd, timeout=None, role=None):
+            calls.append(role)
+            if len(calls) == 1:  # the first review writes FAIL; the re-review after the fix writes nothing
+                with open(self.report, "w") as f:
+                    f.write("GAP: task 3 has no test line\nVERDICT: FAIL\n")
+            return {"result": "", "error": False}
+
+        with (
+            mock.patch.object(session_mod, "session", side_effect=session),
+            mock.patch.object(plan_gap_keys, "record_gaps", wraps=plan_gap_keys.record_gaps) as record,
+        ):
+            self.run_plan()
+        self.assertEqual(len(calls), 2)  # the review, then the re-review after the one fix round
+        self.assertEqual(record.call_count, 1)
+        self.assertEqual(record.call_args[0][1], ["GAP: task 3 has no test line"])
 
     def test_one_phase_seven_tasks_is_light_eight_is_heavy(self):
         for n, model in ((7, PLAN_REVIEW_MODEL_LIGHT), (8, PLAN_REVIEW_MODEL_HEAVY)):

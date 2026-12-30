@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import plan_run_lock
 from .backlog_state import BacklogStateError, LoopState
-from .configuration import BACKLOG_LOOP_LOCK_FILE, STAGE_LOCK
+from .configuration import BACKLOG_LOOP_LOCK_FILE, FEATURE_LOCK, STAGE_LOCK
 from .driver_probe import other_driver
 
 
@@ -94,6 +94,12 @@ def loop_lock_refusal(repo, batch_env: str | None) -> str | None:
 def wave_held(repo) -> bool:
     """-> True when a wave driver of any stage of REPO is live (see other_driver)."""
     return other_driver(str(repo), None) is not None  # no own stage: any live driver is a rival
+
+
+def launch_refused(repo, folder, batch_env: str | None) -> bool:
+    """-> True when a driver started now in REPO for the feature folder FOLDER would be refused: its feature lock is held, a driver of any stage is live, or the
+    backlog loop holds REPO for another batch than BATCH_ENV. A probe: no lock is taken."""
+    return _shared_held(Path(folder) / FEATURE_LOCK) or wave_held(repo) or loop_lock_refusal(repo, batch_env) is not None
 
 
 def wake_decision(facts: WakeFacts) -> Wake:

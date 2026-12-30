@@ -1,9 +1,11 @@
-"""pr-ready alerts of a PR, split into new (the PR adds them) and old (the base has them too). Code scanning is compared with the base branch by (rule, path, message); Dependabot and secret-scanning are repo-level with no per-branch view, so they count as new when their file (manifest path, secret location) is in the PR diff; a Dependabot alert also counts as old when it has no patched version or the PR head already holds it (pr_dep_fix). The alerts API is read through `gh api`; the status codes in ALERTS_OFF_STATUS mean the API is off for the repo and are skipped, any other failure blocks."""
+"""pr-ready alerts of a PR, split into new (the PR adds them) and old (the base has them too). Code scanning is compared with the base branch by (rule, path, message); Dependabot and secret-scanning are repo-level with no per-branch view, so they count as new when their file (manifest path, secret location) is in the PR diff; a Dependabot alert also counts as old when it has no patched version, the PR head already holds it (pr_dep_fix), or the current base already holds the package vulnerable. The diff and the base are taken against origin/<base> after a fetch. The alerts API is read through `gh api`; the status codes in ALERTS_OFF_STATUS mean the API is off for the repo and are skipped, any other failure blocks."""
 
 import re
 from dataclasses import dataclass
 
-from . import pr_base, pr_dep_fix
+from . import pr_base, pr_dep_fix, pr_mode
+from .configuration.limits import GIT_NETWORK_TIMEOUT_S
+from .configuration.literals import GIT_REMOTE
 from .configuration.pr_gates import ALERTS_OFF_STATUS, ALERTS_PER_PAGE
 
 
@@ -112,6 +114,24 @@ def _range_patched(x) -> list[str]:
     ]
 
 
+def _vuln_ranges(x) -> list[tuple[str, str]]:
+    """-> (vulnerable_version_range, first_patched_version) of every vulnerable range of Dependabot alert X for its
+    package, the alert's own range first; the range string may be empty (reads as every version below the patched)."""
+    name = _package(x)
+    out = []
+    sv = x.get("security_vulnerability") or {}
+    patched = (sv.get("first_patched_version") or {}).get("identifier") or ""
+    if patched:
+        out.append((sv.get("vulnerable_version_range") or "", patched))
+    vulns = (x.get("security_advisory") or {}).get("vulnerabilities") or []
+    out.extend(
+        (v.get("vulnerable_version_range") or "", (v.get("first_patched_version") or {}).get("identifier") or "")
+        for v in vulns
+        if isinstance(v, dict) and (v.get("package") or {}).get("name") == name
+    )
+    return out
+
+
 def _secret_alert(x) -> Alert:
     return Alert(
         kind="secret-scanning",
@@ -183,40 +203,54 @@ def _time_split(pairs, diff):
     return new, old
 
 
-def _dependabot_split(items, diff, repo, head, say):
-    """-> (new, old) of the Dependabot alerts ITEMS. Old when the alert has no patched version (said), or when its manifest is in DIFF and HEAD already holds the patched version (said). Otherwise new: an unknown DIFF or missing path counts as new (fail closed)."""
+def _dependabot_split(items, diff, repo, base, head, say):
+    """-> (new, old) of the Dependabot alerts ITEMS. Old when the alert has no patched version (said), when its manifest is in DIFF and HEAD already holds the patched version (said), or when its manifest is in DIFF and BASE already holds the package vulnerable (said: the PR does not add it). Otherwise new: an unknown DIFF or missing path counts as new (fail closed)."""
     new, old = [], []
     for x in items:
         a = _dependabot_alert(x)
         patched = _patched(x)
+        ranges = [patched, *_range_patched(x)] if patched else []
         if not patched:
             say(f"dependabot alert {a.number} on {a.path}: no patched version, kept old")
             old.append(a)
         elif diff is not None and a.path and a.path not in diff:
             old.append(a)
-        elif (
-            diff is not None
-            and a.path
-            and pr_dep_fix.fixed_on_branch(repo, head, a.path, _package(x), pr_dep_fix.highest_patched([patched, *_range_patched(x)]))
-        ):
+        elif diff is not None and a.path and pr_dep_fix.fixed_on_branch(repo, head, a.path, _package(x), pr_dep_fix.highest_patched(ranges)):
             say(f"dependabot alert {a.number} on {a.path}: fixed on {head}, kept old")
+            old.append(a)
+        elif diff is not None and a.path and pr_dep_fix.vulnerable_on_base(repo, base, a.path, _package(x), _vuln_ranges(x)):
+            say(f"dependabot alert {a.number} on {a.path}: vulnerable on {base} already, kept old")
             old.append(a)
         else:
             new.append(a)
     return new, old
 
 
+def _current_base(repo, base_ref, say) -> str:
+    """-> GIT_REMOTE/BASE_REF after a fetch of that branch; the local BASE_REF (said) when the fetch fails.
+    The alerts are split against the base as it is now, not the merge base a reused stage branch was cut from."""
+    try:
+        r = pr_base.git(repo, "-c", pr_mode.GH_CRED, "fetch", GIT_REMOTE, base_ref, timeout=GIT_NETWORK_TIMEOUT_S)
+    except (pr_base.BlockedError, OSError):
+        r = None
+    if r is not None and r.returncode == 0:
+        return f"{GIT_REMOTE}/{base_ref}"
+    say(f"base {base_ref} not fetched: dependabot alerts split against the local {base_ref}")
+    return base_ref
+
+
 def pr_alerts(repo, pr_number, base_ref, head, run=pr_base.run, say=print) -> dict:
-    """-> {new: [Alert], old: [Alert], diff: set | None} of the alerts of PR_NUMBER whose branch is HEAD. Dependabot alerts are new when their manifest is in the PR diff and not yet fixed on HEAD; secret alerts are new when their file is in the PR diff. DIFF is the paths of that diff (None when git cannot tell), one `git diff` per call. Raises FindingsReadError when a read fails."""
+    """-> {new: [Alert], old: [Alert], diff: set | None} of the alerts of PR_NUMBER whose branch is HEAD. Dependabot alerts are new when their manifest is in the PR diff and not yet fixed on HEAD nor already vulnerable on the current base; secret alerts are new when their file is in the PR diff. DIFF is the paths of that diff against the current base (None when git cannot tell), one `git diff` per call. Raises FindingsReadError when a read fails."""
     new, old = [], []
     code = _code_scanning(run, repo, pr_number, base_ref, say)
     if code is not None:
         new.extend(code[0])
         old.extend(code[1])
-    diff = _pr_diff(repo, base_ref, head)
+    base = _current_base(repo, base_ref, say)
+    diff = _pr_diff(repo, base, head)
     dependabot = _read(run, repo, "repos/{owner}/{repo}/dependabot/alerts?state=open", "dependabot", say)
     if dependabot is not None:
-        n, o = _dependabot_split(dependabot, diff, repo, head, say)
+        n, o = _dependabot_split(dependabot, diff, repo, base, head, say)
         new.extend(n)
         old.extend(o)
     secrets = _read(run, repo, "repos/{owner}/{repo}/secret-scanning/alerts?state=open", "secret-scanning", say)

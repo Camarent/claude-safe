@@ -95,6 +95,16 @@ class UiE2eFindingTest(unittest.TestCase):
         ]
         self.assertTrue((audit_phases.ui_e2e_finding(self.a, UI, tasks) or "").startswith("FAIL"))
 
+    def test_e2e_fix_plan_task_without_audit_fix_header_passes(self):
+        # an e2e task added after the fix-plan report: Origin: fix-plan, no Audit-fix header, so it counts
+        self.write_task("task-1", DECOY_DONE)
+        self.write_task("task-2", f"Origin: fix-plan\n{E2E_DONE}")
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, tasks))
+
     def test_fix_task_with_e2e_and_header_does_not_count(self):
         self.write_task("task-1", DECOY_DONE)
         self.write_fix("task-2", E2E_DONE)

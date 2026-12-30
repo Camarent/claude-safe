@@ -6,7 +6,7 @@ import re
 from . import gitx, worktree_base, worktree_merge
 from .cli_retry import WHY_MAX
 from .configuration import EV_RETRY, EVENT_REASON_CODE_KEY, METRICS_LOG
-from .configuration.verdicts import CODE_CHECK_ERROR, DEV, NO_REPORT_REASON, WIP_SUBJECT
+from .configuration.verdicts import CODE_CHECK_ERROR, DEV, NO_REPORT_REASON, RERUN_FROM, WIP_SUBJECT
 from .event_cause import code_of_reason, reason_code, report_fields
 from .util import append_event, append_jsonl, now
 from .verdicts import ROLES, is_unclear, missing_note, verdict
@@ -96,10 +96,11 @@ def auto_retry(log, evs, d, reason):
             "task": d["task"],
             "auto": True,
             "role": d["role"],
+            "id": d["id"],
             "reason": reason,
             **report_fields(reason),
             "note": missing_note(d["role"], reason, commits),
-            **({"from": "review"} if d["role"] == "reviewer" else {}),
+            **RERUN_FROM.get(d["role"], {}),  # a reviewer or script re-run keeps the dev's finished work
         },
     )
     # a clean retry, no dev try consumed (the retry resets the task's history); the reason is kept for the retro

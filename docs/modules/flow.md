@@ -19,14 +19,17 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - Merge batches: a late batch has key `b<k>` and step id `merge-b<k>`. Close it with `merge_wave --close-batch b<k>`; `--close-wave N` closes an old-form step (graph_legacy).
 - Haiku runs the dev first. Sonnet runs only after a Haiku failure. A plan gap, or a first run with no edit, goes to Sonnet at once with no second Haiku try (`straight_to_sonnet`).
 - Old plans and logs: `graph_legacy` reads a plan's old-form TASKS.md and the merge dispatches of an old orch.jsonl. An older driver that reads a log with `b<k>` step ids is not supported.
-- Restart: after a merge changes the pipeline tools, or an install sync changes them, the driver stops new starts, waits for the running steps, and re-execs (`request_reexec`, `reexec_now`). A re-exec never kills a running step. Driver state is on disk, so the new process resumes where the old one stopped.
+- Restart: after a merge changes the pipeline tools, or an install sync changes them, the driver (it compares with the tools the process started with, so a change during planning counts) stops new starts, waits for the running steps, and re-execs (`request_reexec`, `reexec_now`). A re-exec never kills a running step. Driver state is on disk, so the new process resumes where the old one stopped. Dispatches that the deciding `next` logged and the driver did not start get a retry that does not count against `STALE_RERUN_MAX` (`release_unstarted`).
 
 ## 3. Checks
 - A test that fails in the full run and passes when rerun alone is flaky (`FLAKY_LINE`).
+- A script step whose own program breaks (its output ends in a Python traceback, or the file cannot be opened) is `BLOCKED` with the reason `SCRIPT_CRASH_REASON`: a pipeline fault. The driver asks the lead and starts no dev run. A script step that only gave no verdict runs again once, and the dev's result stays.
 - A test or gate run that hits its time limit on an overloaded host (5-minute load above `OVERLOAD_LOAD_PER_CPU` per CPU) is waited out and rerun (`overload_wait`, `OVERLOAD_WAITS_S`: 30 min, then 1 hour). This covers driver script steps, the base preflight and `done_when`; no fixer run or retry session is used. A script step that still times out is BLOCKED.
 
 ## 4. Review
 - The reviewer reads the diff against the task's Done lines. Its verdict is `PASS`, `FAIL` or `ESCALATE`.
+- The related-tests check (`review_checks.py`) ignores a test that is red on the job base too. A base run that cannot load a test, or that fails and names no test, proves nothing: the check reports that the tests could not run.
+- An audit report that says `FIXES` and lists only nits is taken as `CLEAN` (`audit_intake.nits_only`), because the fix plan skips nits. A re-audit opens no new round for a nit.
 
 ## 5. Merge
 - A dirty checkout blocks the merge (`_local_merge_repo`). Nothing is deleted.

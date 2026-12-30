@@ -395,11 +395,12 @@ def _run_phase(a, phase, children: early_plan_children.PlannerChildren | None = 
 
 
 def _install_then_restart(a) -> str | None:
-    """Check the installed pipeline after a phase merge (sync when set). A sync that changed the installed tools re-execs the driver once the check passed.
+    """Check the installed pipeline after a phase merge (sync when set). Installed tools that changed since the driver started
+    (this sync or an earlier change) re-exec it once the check passed.
     -> the block text when the check fails, else None."""
     if not feature_install.install_check_due(a):
         return None
-    tools_before = driver_reexec.tools_fingerprint()
+    tools_before = getattr(a, "tools_baseline", None) or driver_reexec.tools_fingerprint()  # the tools this process started with
     if msg := feature_install.install_check(a):
         return msg
     if driver_reexec.tools_fingerprint() != tools_before:

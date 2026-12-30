@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping, MutableMapping
 
 from . import gitx
 from .configuration import REEXEC_ENV, TOOLS_DIR
+from .util import swallowed
 
 PENDING: dict[str, str] = {}  # "sha" -> the merge sha of a tools change not yet re-exec'd; module state, like cli_wave_lock._HELD
 PYCACHE_DIR = "__pycache__"  # python's bytecode cache: written by running the tools, not part of the installed tools
@@ -56,20 +57,54 @@ def request_reexec(
         return False
     if not any(_under_tools(f) for f in files):
         return False
-    PENDING["sha"] = head
+    note_tools_change(head)
     return True
 
 
+def note_tools_change(marker: str) -> None:
+    """Note a pending tools change: nothing new starts, and reexec_now runs once the running steps end. MARKER goes to REEXEC_ENV
+    on the re-exec; a tools fingerprint never equals a merge sha, so request_reexec is not blocked by it."""
+    PENDING["sha"] = marker
+
+
 def reexec_pending() -> bool:
-    """True when a tools change was noted by request_reexec and no re-exec ran yet."""
+    """True when a tools change was noted by request_reexec or tools_changed_since and no re-exec ran yet."""
     return bool(PENDING)
+
+
+def tools_changed_since(baseline: str | None) -> bool:
+    """True when the installed tools differ from BASELINE, the fingerprint the run recorded when it started; the change is noted
+    for the re-exec. No baseline: no check. A tools file that a sync removes or rewrites mid-walk is not a verdict:
+    the check answers False and the next tick checks again. -> True when a change is noted."""
+    if baseline is None:
+        return False
+    try:
+        current = tools_fingerprint()
+    except OSError as ex:  # KEEP: a sync that races the walk is retried on the next tick, the run goes on
+        swallowed("driver_reexec.tools_changed_since", ex)
+        return False
+    if current == baseline:
+        return False
+    note_tools_change(current)
+    return True
+
+
+def start_baseline() -> str | None:
+    """-> the tools fingerprint for the start of a driver process; None when a sync rewrites the tools at that moment (run_loop then takes its own)."""
+    try:
+        return tools_fingerprint()
+    except OSError as ex:  # KEEP: a sync that races the walk must not stop the launch
+        swallowed("driver_reexec.start_baseline", ex)
+        return None
 
 
 def tools_fingerprint() -> str:
     """sha256 over the relative path and bytes of every file under TOOLS_DIR; `__pycache__` dirs and `.pyc`
     files are left out, so running the tools does not change it.
 
-    A changed value means the installed tools changed (an install sync wrote them)."""
+    Every file is read on every call: stat data would miss a same-size rewrite within one mtime tick. A changed
+    value means the installed tools changed (an install sync wrote them). A file removed mid-walk raises OSError
+    (see tools_changed_since)."""
     digest = hashlib.sha256()
     root = TOOLS_DIR
     for dirpath, dirnames, filenames in os.walk(root):

@@ -45,6 +45,8 @@ from .configuration.verdicts import (
     NEED_MAX,
     NO_VERDICT_REASON,
     PLAN_ERROR,
+    SCRIPT,
+    SCRIPT_CRASH_REASON,
     SEVERITY_NIT,
     SEVERITY_RISKY,
     SPEC_CONFLICT,
@@ -59,6 +61,8 @@ from .findings import findings_counts, findings_error, has_blocking
 
 __all__ = ["AUDITORS", "KILLED_RC", "UNCLEAR_REASONS"]  # re-exported for the other modules; the other imports above are used here
 
+TRACEBACK_HEADER = "Traceback (most recent call last):"  # the first line of an interpreter traceback
+CRASH_LINE_RE = re.compile(r"(?:[\w.]+(?:Error|Exception)\b|python3?: can't open file )")  # the last line of a crashed script
 ZERO_COUNTS_RE = re.compile(
     r"^\W*wrong\W*0\W+risky\W*0\W+nit\W*0\b", re.I | re.M
 )  # the reviewer rubric counts line, `wrong 0, risky 0, nit 0`, on its own line
@@ -91,9 +95,13 @@ CHECK_ERROR_ESCALATE_RE = re.compile(
 CHECK_ERROR_DEFECT_RE = re.compile(
     r"^[^\w\n]*(?:\d+[^\w\n]*)?(?:wrong|risky)[^\w\n]*:", re.I | re.M
 )  # a `wrong:` / `risky:` finding line, a numbered one too (`1. risky: <finding>`)
+# a criteria line still open, with any separator (`- C2 routing: NOT DONE`, `- C2 NOT DONE, no code`, `- C2 - NOT DONE`): no CHECK-ERROR-only result.
+# Only history does not count: a finished status first, then `was NOT DONE` (`- C2 routing: done, was NOT DONE in round 1`)
 CHECK_ERROR_NOT_DONE_RE = re.compile(
-    r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b[^\n]*\bNOT DONE\b", re.M
-)  # a criteria line (`- C2 routing: NOT DONE, ...`) still open: no CHECK-ERROR-only result
+    r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b(?:[^\n]*(?<!\bwas )(?<!\bwere )(?<!\bbeen )|(?:(?!\b(?i:done|pass|met)\b)[^\n])*)\bNOT DONE\b", re.M
+)
+# a line whose status word is open, the criterion labelled or not (`- No new literal: NOT DONE`, `- C3 UNCLEAR`): never a clean DONE report
+OPEN_STATUS_RE = re.compile(r"(?:\bC\d+|:|[-\u2013\u2014])\s*[^\w\s]*(?:NOT DONE|UNCLEAR)\b")
 PLAN_OR_SPEC_RE = re.compile(
     rf"^\W*(?:{re.escape(PLAN_ERROR)}|{re.escape(SPEC_CONFLICT)})\W*:", re.I | re.M
 )  # a plan or spec line routes elsewhere (steps_review)
@@ -188,6 +196,31 @@ def is_nit_only_fail(text) -> bool:
     return bool(NIT_ONLY_RE.search(text)) and not WRONG_NONZERO_RE.search(text) and not WRONG_BULLET_RE.search(text) and not CITED_BULLET_RE.search(text)
 
 
+def _names_open_defect(text) -> bool:
+    """True when a report names an open defect: a wrong or risky count or bullet, a cited bullet, a security ESCALATE,
+    or a criteria line still NOT DONE. Shared by _done_zero_counts and _check_error_only."""
+    return bool(
+        WRONG_NONZERO_RE.search(text)
+        or WRONG_BULLET_RE.search(text)
+        or CITED_BULLET_RE.search(text)
+        or CHECK_ERROR_DEFECT_RE.search(text)
+        or CHECK_ERROR_ESCALATE_RE.search(text)
+        or CHECK_ERROR_NOT_DONE_RE.search(text)
+    )
+
+
+def _done_zero_counts(role, m, text) -> bool:
+    """True for a reviewer `VERDICT: DONE` with the counts line `wrong 0, risky 0, nit 0`, no open defect (see _names_open_defect),
+    no open criterion status (OPEN_STATUS_RE) and no ESCALATE, CHECK-ERROR, PLAN-ERROR or SPEC-CONFLICT line: a clean report written with the wrong word."""
+    if not (bool(m) and m.group(1) == DONE and role == REVIEWER):
+        return False
+    if not ZERO_COUNTS_RE.search(text):
+        return False
+    if _names_open_defect(text) or OPEN_STATUS_RE.search(text):
+        return False
+    return not (ESCALATE_LINE_RE.search(text) or CHECK_ERROR_RE.search(text) or PLAN_OR_SPEC_RE.search(text))
+
+
 def _reviewer_undefined_escalate(role, m, text):
     """True for a reviewer ESCALATE with no `ESCALATE:` security line and no defect named as file:line: nothing for the dev to act on, so the reviewer runs once more."""
     return bool(m) and m.group(1) == ESCALATE and role == "reviewer" and not ESCALATE_LINE_RE.search(text) and not ESCALATE_DEFECT_RE.search(text)
@@ -221,12 +254,7 @@ def _check_error_only(role, m, text):
     if not (bool(m) and m.group(1) == FAIL and role == REVIEWER and CHECK_ERROR_RE.search(text) and CHECK_ERROR_COUNTS_RE.search(text)):
         return False
     return not (
-        WRONG_NONZERO_RE.search(text)
-        or WRONG_BULLET_RE.search(text)
-        or CITED_BULLET_RE.search(text)
-        or CHECK_ERROR_DEFECT_RE.search(text)
-        or CHECK_ERROR_ESCALATE_RE.search(text)
-        or CHECK_ERROR_NOT_DONE_RE.search(text)
+        _names_open_defect(text)
         or PLAN_OR_SPEC_RE.search(text)
         or any(ESCALATE_DEFECT_RE.search(ln) and not CHECK_ERROR_RE.search(ln) for ln in text.splitlines())
     )
@@ -390,6 +418,11 @@ def _findings_verdict(role, result, block, text, safe) -> tuple[str, str]:
 def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False) -> tuple[str, str]:
     """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks. A status block with a wrong or risky count
     turns the zero-count downgrade off."""
+    if not block_defect and _done_zero_counts(role, m, text):
+        return (
+            "PASS",
+            f"done_normalised: reviewer DONE with wrong 0, risky 0, nit 0 and no defect line: PASS, report {report_id or '-'}",
+        )  # a reviewer that wrote DONE for a clean report: the rubric words are PASS, FAIL, ESCALATE
     if not block_defect and _zero_wrong_downgrade(role, m, text):
         return (
             "PASS",
@@ -404,8 +437,18 @@ def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=Fals
     return safe, f"verdict {m.group(1)} not valid for {role}"
 
 
+def _crash_line(text) -> str:
+    """-> the last line of a script step's output that ends in an interpreter error (a traceback, an exception line, a file python cannot open), else ""."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    return lines[-1] if TRACEBACK_HEADER in lines or CRASH_LINE_RE.match(lines[-1]) else ""
+
+
 def _unlabelled_verdict(role, text, allowed, safe) -> tuple[str, str]:
     """Verdict of a report without a `VERDICT:` line: ESCALATE:/final status word/dev heuristic, else the safe verdict."""
+    if role == SCRIPT and (crash := _crash_line(text)):  # the step's own program broke: the lead or the fixer repairs it, no dev run can
+        return BLOCKED, f"{SCRIPT_CRASH_REASON}: {crash}"
     if ESCALATE in allowed and ESCALATE_LINE_RE.search(text):
         return ESCALATE, "heuristic"
     final = _final_word(text)

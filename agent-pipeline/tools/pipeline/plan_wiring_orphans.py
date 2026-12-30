@@ -11,8 +11,9 @@ import re
 import subprocess
 import sys
 
-from . import gitx
-from .configuration import (
+sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
+from pipeline import gitx
+from pipeline.configuration import (
     KNIP_CONFIG_FILE,
     KNIP_ENTRY_KEY,
     WIRING_ALIAS_PREFIXES,

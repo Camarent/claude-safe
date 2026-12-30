@@ -13,6 +13,7 @@ import subprocess
 import sys
 from collections import Counter
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import denial_log
 from pipeline import gitx
 from pipeline.configuration import GIT_TIMEOUT_S, ORCH_LOG, SCRATCH_DIR, WORK_DIR, project, work_branch

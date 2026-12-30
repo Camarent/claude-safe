@@ -379,6 +379,33 @@ class AuditIntakeTest(unittest.TestCase):
         self.assertEqual((verdict, fields), (FIXES, {}))
         self.assertIn(self.open[1], reason)
 
+    def test_a_fix_answer_in_a_re_audit_opens_no_new_round(self):
+        rows = [{"id": item_id, "answer": ANSWER_FIX, "reason": "small"} for item_id in self.open]
+        for step in ("audit-arch-2", "audit-arch-3-opus"):
+            with self.subTest(step):
+                verdict, _reason, _fields = audit_intake.intake(self.root, self.STAGE, self.stage_dir, step, self.REPORT, self._body(rows), (CLEAN, ""), [])
+                self.assertEqual(verdict, CLEAN)
+
+    def _report(self, findings, role="arch-auditor", task="audit-arch-3"):
+        """-> the verdict cmd_report keeps for a FIXES audit report whose status block lists FINDINGS (None: no list, two nits counted)."""
+        block = {"verdict": FIXES, "counts": {"wrong": 0, "risky": 0, "nit": 2}}
+        if findings is not None:
+            block["findings"] = [{"severity": s, "file": "a.py", "line": 1, "text": "x"} for s in findings]
+        body = f"VERDICT: FIXES\n0 blocker, 0 should-fix, 2 nit.\n\n```json status\n{json.dumps(block)}\n```\n"
+        return audit_intake.intake_report(self.root, self.STAGE, self.stage_dir, {"role": role, "task": task}, body, FIXES, "", [])[0]
+
+    def test_an_audit_with_only_nits_is_clean_so_the_driver_asks_nothing(self):
+        for task in ("audit-arch", "audit-arch-3"):
+            with self.subTest(task):
+                self.assertEqual(self._report(["nit", "nit"], task=task), CLEAN)
+
+    def test_a_defect_an_unlisted_count_or_a_ux_report_keeps_fixes(self):
+        self.assertEqual(self._report(["nit", "risky"]), FIXES)
+        self.assertEqual(self._report(["wrong"]), FIXES)
+        self.assertEqual(self._report(None), FIXES)
+        self.assertEqual(self._report([]), FIXES)
+        self.assertEqual(self._report(["nit"], role="ux-reviewer", task="audit-ux"), FIXES)
+
     def test_all_drop_answers_keep_the_audit_clean(self):
         rows = [{"id": item_id, "answer": ANSWER_DROP, "reason": "not worth it"} for item_id in self.open]
         self.assertEqual(self._intake(self._body(rows))[0], CLEAN)

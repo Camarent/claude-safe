@@ -26,7 +26,7 @@ from .configuration import (
 from .plan_check_doc_links import check_doc_links
 from .plan_check_network import check_network_need
 from .plan_check_ops_record import check_ops_record
-from .plan_check_scope import check_cleanup_test, check_done_scope
+from .plan_check_scope import check_cleanup_test, check_done_scope, check_exit_clause
 from .plan_check_task_rules import (  # the affected-pin group; re-exported, plan_check imports it from here
     AFFECTED_PIN_CAP as AFFECTED_PIN_CAP,
 )
@@ -429,7 +429,6 @@ def check_repo_prefix(d, tid, repo) -> list[str]:
     return [f"{tid}: path starts with `{name}/` ({hits[0]}...): the dev runs in the {name} root, use repo-relative paths without that prefix"] if hits else []
 
 
-WORK_OUTPUT_RE = re.compile(r"(?im)^Done:\s*(.*)$")
 RELATIVE_WORK_RE = re.compile(r"(?<![\w./-])\.work/[\w./-]+")
 
 
@@ -437,7 +436,7 @@ def check_work_paths(d, tid) -> list[str]:
     """Problems for one task file: a relative `.work/` output path in Predicted paths / Done. A scout or dev task runs in a job worktree that is
     deleted afterwards, so such an output is lost; the absolute main-tree path is required."""
     text = read_text(os.path.join(d, tid + ".md"))
-    hits = [m[0] for line in [", ".join(paths_in(text)), *WORK_OUTPUT_RE.findall(text)] for m in [RELATIVE_WORK_RE.search(line)] if m]
+    hits = [m[0] for line in [", ".join(paths_in(text)), *task_text.done_block(text)] for m in [RELATIVE_WORK_RE.search(line)] if m]
     if not hits:
         return []
     stage = os.path.basename(os.path.normpath(d))
@@ -447,13 +446,14 @@ def check_work_paths(d, tid) -> list[str]:
 
 def check_new_rules(d, tid, repo) -> list[str]:
     """Problems of one task from the plan-check rules added by the pipeline-hardening stage: docs links, Test grep brackets, lead-only ops records,
-    network need, contradictory test scope."""
+    network need, contradictory test scope, an exit 0 clause over a step that exits 1 by design."""
     return (
         check_doc_links(d, tid, repo)
         + check_test_lines(d, tid, repo)
         + check_ops_record(d, tid, repo)
         + check_network_need(d, tid, repo)
         + check_done_scope(d, tid)
+        + check_exit_clause(d, tid)
         + check_cleanup_test(d, tid, repo, is_lead_verified)
         + check_done_counts(d, tid)
     )

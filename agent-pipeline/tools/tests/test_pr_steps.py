@@ -48,6 +48,9 @@ class RunTest(Base):
     def test_open_push_ready_order_and_draft(self):
         self.add_origin()
         self.commit_on_stage()
+        Path(self.d, "work.txt").write_text("work\n", encoding="utf-8")  # an empty commit adds nothing: no PR
+        git(self.d, "add", "work.txt")
+        git(self.d, "commit", "-q", "-m", "real work")
         self.assertEqual(pr_ops.run("open", self.d, "s", "x")[0], "DONE")
         self.assertEqual(pr_ops.run("push", self.d, "s", "x")[0], "DONE")
         v, text = pr_ops.run("ready", self.d, "s", "x")

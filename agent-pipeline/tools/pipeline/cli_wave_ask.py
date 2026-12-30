@@ -19,12 +19,25 @@ from .configuration import (
 )
 from .tasks import parse_tasks
 from .util import read_jsonl, read_text
+from .verdicts import ESCALATE_DEFECT_RE
 
 ASK_STEP_RE = re.compile(r"^(?P<step>[\w.-]+): (?P<cause>.+)$")  # "merge-w1: FAIL but no conflict ..." -> step, cause
 ASK_CMD_RE = re.compile(r"`([^`]*\bretry --step \S+)`")  # a command the ask already suggests
-ASK_TAIL_LINES = 5  # last lines of the named report shown as the error tail
+ASK_TAIL_LINES = 5  # last lines of the named report shown as the error tail, when it has no summary line
+ASK_SUMMARY_LINES = 12  # most report lines a summary shows: the verdict, the counts and the blocking findings
+ASK_SUMMARY_CHARS = 200  # chars of each summary line, indent included
+# report lines a summary keeps: the verdict, counts and defect lines, bulleted or numbered; a defect line opens with a file:line cite (verdicts defect regex)
+ASK_SUMMARY_RE = re.compile(
+    r"\s*(?:[-*]\s*|\d+[.)]\s*)?(?:VERDICT:|counts\b|wrong\b|risky\b|ESCALATE\b|PLAN-ERROR\b|SPEC-CONFLICT\b|FAIL\b)"
+    rf"|\s*(?:[-*]\s*|\d+[.)]\s*)?{ESCALATE_DEFECT_RE.pattern}"
+)
+ASK_BARE_RE = re.compile(
+    r"\W*(?:VERDICT:\W*[\w-]+\W*$|counts\b|FAIL exit \d+ \(log: [^)]*\)$|(?:wrong|risky)\W*\d+\W+(?:risky|nit)\b)"
+)  # a summary line that names no cause: the bare verdict word, a counts line or the exit code of a command
+TASK_TITLE_RE = re.compile(
+    r"\s*[-*]\s*(?:\[[ xX]\]\s*)?(?P<id>task-\d+)\b\s*(?:L\d+:\s*)?(?P<title>.*?)(?:\s[-\u2013\u2014]\s*(?:review|depends|type)\b.*)?$"
+)  # a TASKS.md bullet: the task id and its title (the text before its ` - review` / ` - depends` / ` - type` fields)
 ASK_REVIEW_MARK = "review failed"  # an ask cause that carries the reviewer's findings
-ASK_FINDINGS_LINES = 30  # report lines shown for such an ask (the findings and their fixes)
 ASK_ESCAPE_CATEGORIES = ("Cc", "Cf")  # unicode categories shown escaped in an error tail: control (Cc) and format, zero-width and bidi (Cf)
 
 
@@ -84,13 +97,32 @@ def _escape_nonprintable(text):
     return "".join(f"\\u{ord(ch):04X}" if ch != "\t" and unicodedata.category(ch) in ASK_ESCAPE_CATEGORIES else ch for ch in text)
 
 
+def _task_titles(stage):
+    """-> {task id: title} from the TASKS.md bullets of a stage; empty when the stage has no TASKS.md."""
+    path = os.path.join(stage, TASKS_FILE)
+    titles: dict[str, str] = {}
+    if os.path.isfile(path):
+        for line in read_text(path).splitlines():
+            m = TASK_TITLE_RE.match(line)
+            if m:
+                titles.setdefault(m["id"], m["title"].strip())
+    return titles
+
+
 def _ask_tail(line):
-    """Last lines of the report file the ask names (first one that exists), or a note when it names none."""
-    count = ASK_FINDINGS_LINES if ASK_REVIEW_MARK in line else ASK_TAIL_LINES
+    """Summary of the first report file the ask names that exists: its verdict, counts and blocking lines. When none of them names a cause
+    (ASK_BARE_RE: a script stop writes it as plain text), its last lines, after the verdict and counts lines they leave out.
+
+    A note when the ask names no report file.
+    """
     for path in ASK_PATH_RE.findall(line):
         if os.path.isfile(path):
-            tail = [x for x in read_text(path).splitlines() if x.strip()][-count:]
-            return f"error tail, {path}:\n" + "\n".join(f"    {_escape_nonprintable(x)}" for x in tail)
+            lines = [x for x in read_text(path).splitlines() if x.strip()]
+            picked = [x for x in lines if ASK_SUMMARY_RE.match(x)][:ASK_SUMMARY_LINES]
+            if any(not ASK_BARE_RE.match(x) for x in picked):
+                return f"summary, {path}:\n" + "\n".join(f"    {_escape_nonprintable(x)}"[:ASK_SUMMARY_CHARS] for x in picked)
+            tail = lines[-ASK_TAIL_LINES:]
+            return f"error tail, {path}:\n" + "\n".join(f"    {_escape_nonprintable(x)}" for x in [*(x for x in picked if x not in tail), *tail])
     return "error tail: none, the ask names no report file"
 
 
@@ -105,9 +137,13 @@ def _retry_role(step, cause):
 def ask_text(a, msg, known=None):
     """Each ask with its cause, error tail and suggested command; a repeated identical ask is one entry with a count. known: see open_asks."""
     out = []
+    titles = _task_titles(a.stage)
     for step, cause, line, count, details in _ask_groups(msg, known):
         head = f"{step}: {cause}" if step else cause
         out.append(f"{head} (x{count})" if count > 1 else head)
+        task = re.search(r"task-\d+", step)
+        if task and task.group(0) in titles:
+            out.append(f"  task: {_escape_nonprintable(titles[task.group(0)])}")
         out.append("  " + _ask_tail(line))
         cmd = ASK_CMD_RE.search(line)
         role = _retry_role(step, cause) if step else ""

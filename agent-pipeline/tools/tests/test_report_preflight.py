@@ -4,6 +4,7 @@ goes back to the dev as a free round (no review round, no reviewer dispatch)."""
 import contextlib
 import io
 import os
+import shlex
 import sys
 import tempfile
 import unittest
@@ -39,6 +40,20 @@ class PreflightRulesTest(unittest.TestCase):
 
     def test_mutation_named_in_report_is_fine(self):
         self.assertEqual(report_preflight.check("Done: C4: mutation: skip the rule", "mutation: skipped the rule, test red"), [])
+
+    def test_a_mutation_asked_on_a_later_criterion_line_counts(self):
+        done = report_preflight.done_line("Goal: g\nDone: C1: the rule holds\nC2: mutation: skip the rule\nturns <= 9\n")
+        self.assertEqual(len(report_preflight.check(done, "tests pass")), 1)
+
+    def test_mutation_named_in_an_earlier_dev_report_is_fine(self):
+        self.assertEqual(
+            report_preflight.check("Done: C4: mutation: skip the rule", "tests pass", (), "report-a3.md", ["mutation: skipped the rule, test red"]), []
+        )
+
+    def test_mutation_named_in_no_dev_report_still_asks(self):
+        msgs = report_preflight.check("Done: C4: mutation: skip the rule", "tests pass", (), "report-a3.md", ["tests pass too"])
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("mutation", msgs[0])
 
     def test_unfilled_mutation_placeholder_does_not_count_as_named(self):
         msgs = report_preflight.check("Done: C4: mutation: skip the rule", "mutation: <what was changed, or none>")
@@ -106,7 +121,7 @@ class PreflightRulesTest(unittest.TestCase):
         self.assertEqual(report_preflight.check("Done: fix it", "see agent-pipeline/tools/pipeline/steps.py:274"), [])
 
     def test_done_line_is_read_from_the_brief(self):
-        self.assertEqual(report_preflight.done_line("Title\nDone: one\nTest: x\nDone: two\n"), "Done: one\nDone: two")
+        self.assertEqual(report_preflight.done_line("Title\nDone: one\nTest: x\nDone: two\n"), "one\ntwo")
         self.assertEqual(report_preflight.done_line("no done here"), "")
 
     def test_mutation_asked_on_a_later_numbered_done_line_is_checked(self):
@@ -151,6 +166,22 @@ class PreflightStepTest(_SeqBase):
         self.assertEqual((r["role"], r["why"]), ("script", PREFLIGHT_WHY))
         self.assertIn("pipeline/report_preflight.py", r["prompt"])
         self.assertIn(str(self.rep), r["prompt"])
+
+    def test_earlier_dev_report_of_the_task_is_passed_to_the_preflight(self):
+        earlier = Path(self.d, "d0.md")
+        earlier.write_text("mutation: skipped the rule, test red\n", encoding="utf-8")
+        mine = [
+            dev("d0"),
+            ev("report", id="d0", role="dev", verdict=DONE, file=str(earlier)),
+            self.preflight("p0"),
+            self.preflight_report("p0", DONE),
+            dev("d1"),
+            ev("report", id="d1", role="dev", verdict=DONE, file=str(self.rep)),
+        ]
+        r = self.nxt(mine)
+        self.assertEqual(r["why"], PREFLIGHT_WHY)
+        self.assertIn(f"--earlier {shlex.quote(str(earlier))}", r["prompt"])
+        self.assertNotIn("p0.md", r["prompt"])
 
     def test_preflight_fail_sends_the_dev_back_free_with_no_reviewer(self):
         mine = [*self.dev_done(), self.preflight("p1"), self.preflight_report("p1", FAIL)]

@@ -41,6 +41,7 @@ from .configuration import (
     ADD_DIR_AGENTS,
     ADD_DIR_FLAG,
     ADD_DIRS_KEY,
+    AGENT_SESSION_ON,
     AGENT_TUNING_FLAGS,
     ARTIFACT_AGENTS,
     ARTIFACT_ALLOW_FLAGS,
@@ -49,6 +50,7 @@ from .configuration import (
     DEFAULT_FLAGS,
     DEFAULT_WORKSPACE,
     DENIED_CMD_MAX,
+    ENV_AGENT_SESSION,
     ENV_ARTIFACT,
     ENV_CLAUDE_FLAGS,
     ENV_DENIAL_SESSION,
@@ -192,7 +194,7 @@ def add_dir_allow(args) -> list[str]:
 
 
 def session_env(args, env_extra) -> dict[str, str]:
-    """Environment of one `claude` session: GIT_SAFE_ENV, the pipeline token unless the agent is in NO_TOKEN_AGENTS, the artifact flag for ARTIFACT_AGENTS, then env_extra."""
+    """Environment of one `claude` session: GIT_SAFE_ENV, the pipeline token unless the agent is in NO_TOKEN_AGENTS, the artifact flag for ARTIFACT_AGENTS, then env_extra, and the agent session mark."""
     env = {**os.environ, **GIT_SAFE_ENV}
     token = os.environ.get(ENV_PIPELINE_TOKEN)
     if token and not any(a in args for a in NO_TOKEN_AGENTS):
@@ -200,6 +202,7 @@ def session_env(args, env_extra) -> dict[str, str]:
     if any(a in args for a in ARTIFACT_AGENTS):
         env[ENV_ARTIFACT] = ARTIFACT_ON
     env.update(env_extra or {})
+    env[ENV_AGENT_SESSION] = AGENT_SESSION_ON  # a run this agent starts is not the owner's: it sends no message (run_notice, blocked_notice)
     env.pop(ENV_DRIVER_RUN, None)  # the agent's own tool kills a command: its runs keep the agent cap
     return env
 

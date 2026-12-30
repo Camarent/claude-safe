@@ -185,6 +185,14 @@ class ReworkNoteTest(unittest.TestCase):
         self.assertEqual(briefs.rework_note(""), "")
         self.assertEqual(briefs.rework_note(None), "")
 
+    def test_verdict_words_name_the_dev_role_and_reviewer_words_are_not_the_devs(self):
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write("VERDICT: FAIL\n- reviewer: the guard misses the empty token\n")
+        note = briefs.rework_note(self.path)
+        self.assertIn("Your verdict words are DONE | ESCALATE | BLOCKED (the dev role in ROLES).", note)
+        self.assertIn("PASS and FAIL in the quoted review belong to the reviewer, not to you.", note)
+        self.assertLess(note.index("verdict words"), note.index("VERDICT: FAIL"))
+
 
 class DocsOnlyTest(unittest.TestCase):
     def test_markdown_only_diff_is_docs_only(self):

@@ -71,6 +71,12 @@ class RecomputeOnEdit(EditBase):
         self.assertEqual(rc, 0)
         self.assertEqual(self.predicted("task-1"), ["lib/a.py", TESTFILE])
 
+    def test_done_edit_counts_a_file_named_on_a_later_line_of_the_block(self):
+        self.task(1, done="touch lib/a.py")
+        rc, _, _ = self.edit(1, ("done", "C1: touch lib/a.py\nC2: lib/b.py holds the rule"))
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.predicted("task-1"), ["lib/a.py", "lib/b.py", TESTFILE])
+
     def test_done_edit_keeps_hand_given_paths_and_affected(self):
         self.task(1, paths="lib/c.py", affected=OTHER_TEST, done="touch lib/a.py")
         rc, _, _ = self.edit(1, ("done", "touch lib/b.py"))

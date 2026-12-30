@@ -33,7 +33,7 @@ from .configuration import (
     VERIFY_WHY,
     WORK_DIR,
 )
-from .configuration.verdicts import MARK_ESCALATE_REASON, MARK_NO_FIX, MARK_PLAN_GAP
+from .configuration.verdicts import MARK_ESCALATE_REASON, MARK_NO_FIX, MARK_PLAN_GAP, SCRIPT_CRASH_REASON
 from .e1 import is_missing_harness
 from .event_cause import is_unclear, script_ids
 from .event_links import reviewer_before
@@ -227,7 +227,19 @@ def _docfix_done(a, task, mine, rid, s, last):
     return _after_reviewer(a, task, mine, rid, s, rev)
 
 
+def _script_crash(a, task, last):
+    """The ask for a script step that broke with no verdict (verdicts._crash_line): a pipeline fault, so no dev run. None for a step that answered."""
+    if not str(last.get("reason") or "").startswith(SCRIPT_CRASH_REASON):
+        return None
+    return {
+        "action": "ask_main",
+        "message": f"{task['id']}: {last['reason']}; no dev run: fix the pipeline tool; output {last['file']}" + hint(a, task["id"], "review"),
+    }
+
+
 def _after_script(a, task, mine, rid, s, last):
+    if (crash := _script_crash(a, task, last)) is not None:
+        return crash
     followup = _script_followup(a, task, mine, rid, s, last) or after_gate(a, task, mine, rid, last)
     if followup is not None:
         return followup

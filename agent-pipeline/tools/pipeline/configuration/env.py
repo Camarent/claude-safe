@@ -26,6 +26,8 @@ NO_REVIEW_ROOT = "/nonexistent/review-root"  # ENV_REVIEW_DIR value when the rev
 ENV_TIMEOUT = "WAVE_TIMEOUT"  # seconds per headless session
 ENV_SCRIPT_TIMEOUT = "ORCH_SCRIPT_TIMEOUT"  # seconds per no-model script step (SCRIPT_TIMEOUT_S default)
 ENV_DRIVER_RUN = "PIPELINE_DRIVER_RUN"  # set by wave.py: no agent tool waits on its commands, so they run to the script ceiling, not GATE_TIMEOUT_S
+ENV_AGENT_SESSION = "PIPELINE_AGENT_SESSION"  # set (value AGENT_SESSION_ON) for every agent session: a run or plan an agent starts sends no message
+AGENT_SESSION_ON = "1"  # ENV_AGENT_SESSION value
 ENV_SLOW_LOG = "PIPELINE_SLOW_LOG"  # set per script step: the slow-suite log a command that passed after more than GATE_TIMEOUT_S is added to
 ENV_SLOW_STEP = "PIPELINE_SLOW_STEP"  # the step id written in that row
 # script steps that run test or gate commands
@@ -42,7 +44,7 @@ GATE_STEP_SCRIPTS = (
     "pr_steps.py",
 )
 # env a driver step adds to its commands; a test run drops it (ptest.py, tests/conftest.py): tests assert the agent-side defaults
-DRIVER_STEP_ENV = (ENV_DRIVER_RUN, ENV_SLOW_LOG, ENV_SLOW_STEP, "CS_SCRIPT_TIMEOUT_S", "CS_SLOW_PASS_WARN_S")
+DRIVER_STEP_ENV = (ENV_DRIVER_RUN, ENV_AGENT_SESSION, ENV_SLOW_LOG, ENV_SLOW_STEP, "CS_SCRIPT_TIMEOUT_S", "CS_SLOW_PASS_WARN_S")
 GATE_STEP_CEILINGS = 8  # their step limit, in script ceilings: each command has its own ceiling, so the step limit must hold several of them
 ENV_NO_INDEX = "ORCH_NO_INDEX"  # set: skip the post-merge index refresh
 ENV_ACCEPT_ROOT = (

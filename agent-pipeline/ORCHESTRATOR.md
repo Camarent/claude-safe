@@ -27,6 +27,8 @@ Read only when starting pipeline work (planning or running stages). Agents and o
 
 **Pipeline errors: fix the root cause.** On a BLOCKED step or pipeline error, do not just patch the task file and retry: find why the pipeline allowed it (plan check, brief, tool, docs), fix that with a test, then retry. Report the symptom fix and the root fix.
 
+**Driver stop summary:** a BLOCKED stop prints a block summary per ask: the task title, then the report's verdict, counts and blocking lines. The lead acts on that summary; it opens a report or greps only when the summary does not answer.
+
 **Research task (`Type: research`):** read-only, answered by `scout` on Haiku. The lead relays the reply with `orch.py report --text`; the driver's `research_apply.py` writes it to the task's `Outputs:` path and commits it. The lead never edits the output file.
 
 **Ops preflight:** before any dispatch the driver stops once and writes `BLOCKED.md` listing each open `ops-N` manual step with no skip event and no task dependency. The lead does each step, then `orch.py skip --step ops-N`. A step that waits for a task does not block.
