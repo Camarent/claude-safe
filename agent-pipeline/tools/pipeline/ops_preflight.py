@@ -4,7 +4,7 @@
 
 import os
 
-from .configuration import EV_SKIP, TASKS_FILE, tool_cmd
+from .configuration import EV_SKIP, MANUAL_ROW_MARK, TASKS_FILE, tool_cmd
 from .tasks import parse_tasks
 from .util import read_jsonl
 
@@ -44,5 +44,5 @@ def later_ops(c) -> list[dict]:
 
 def blocked_text(steps) -> str:
     """-> the BLOCKED.md body for the open steps: step, text, the tasks that wait for it and the skip command."""
-    body = "".join(f"- {s['id']}: {s['text']}\n  dependents: {', '.join(s['dependents']) or 'none'}\n  skip: {s['skip']}\n" for s in steps)
+    body = "".join(f"- {s['id']}: {s['text']} {MANUAL_ROW_MARK}\n  dependents: {', '.join(s['dependents']) or 'none'}\n  skip: {s['skip']}\n" for s in steps)
     return "# Open manual steps: blocked\n\n" + body

@@ -42,6 +42,9 @@ All notable changes to this project are listed here. The format follows
 - audits and reviews: a first sec or arch audit that is cut with no report goes to the Opus rerun, and a reviewer that twice leaves no report goes to the lead instead of the dev
 - providers: a vibe route has no price cap any more (`max_price` is gone from `PROVIDER_ROUTES`); its turn cap and time limit bound the run. A project row that still has the price works, and the price is ignored
 - audits: an auditor may run one test file or a short script to prove a finding, and a finding outside the entries of a backlog feature goes to the backlog instead of a fix round; a critical or high security finding there still blocks (`off_entry_security_blocks`)
+- notices: a blocked run asks for a decision only when the owner must answer (the new fix report status `needs-owner`, or a step only a person can do). A tooling or environment block is for the lead session: the terminal says so, and its message arrives without a sound
+- notices: the reminder of a blocked run comes after 2 hours instead of 8 (`stuck_hours`) and gives the open question, or says that no decision is needed yet; a block written again is a new block with its own reminder
+- notices: a choice the fixer made itself stays in its report and sends no message, a failed sync of the loop no longer asks for a decision, and a batch that gave up on a question asks that question
 
 ### Fixed
 

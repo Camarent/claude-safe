@@ -10,6 +10,7 @@ from pipeline.configuration import (
     FIX_COMMIT_CHECK_FAILED,
     FIX_FIXED,
     FIX_NEEDS_LEAD,
+    FIX_NEEDS_OWNER,
     FIX_PARTIAL,
     FIX_REPORT_NAME,
     FIX_RUN_FAILED,
@@ -33,7 +34,7 @@ def read_header(path: str) -> FixHeader | None:
 
 
 def run_status(reports: Sequence[str], work_dir: str) -> str:
-    """One status for a fixer run: failed when any report has no valid header, needs-lead when one needs the lead, else fixed or partial.
+    """One status for a fixer run: failed when any report has no valid header, else needs-owner or needs-lead when one says so, else fixed or partial.
 
     A run whose reports are all fixed is partial when a file a report names is not committed in WORK_DIR (see _check_commits).
     """
@@ -43,8 +44,9 @@ def run_status(reports: Sequence[str], work_dir: str) -> str:
         if header is None:
             return FIX_RUN_FAILED
         statuses.append(header.status)
-    if FIX_NEEDS_LEAD in statuses:
-        return FIX_NEEDS_LEAD
+    for word in (FIX_NEEDS_OWNER, FIX_NEEDS_LEAD):
+        if word in statuses:
+            return word
     if not all(s == FIX_FIXED for s in statuses):
         return FIX_PARTIAL
     return _check_commits(reports, work_dir)

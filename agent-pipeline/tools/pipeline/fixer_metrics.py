@@ -83,7 +83,7 @@ def read_restarts(stage_dir) -> list[dict]:
 
 
 def summary_line(rows) -> str:
-    """-> `fixer runs: N, fixed a, partial b, needs-lead c, failed d, cost $X` over the fixer_run rows of rows.
+    """-> `fixer runs: N, fixed a, partial b, needs-lead c, needs-owner d, failed e, cost $X` over the fixer_run rows of rows.
 
     Rows of other events are skipped. Cost sums the reported cost_usd values; runs without one are named after the cost.
     """
