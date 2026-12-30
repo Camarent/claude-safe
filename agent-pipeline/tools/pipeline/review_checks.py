@@ -37,12 +37,14 @@ AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py
 TESTS_SUBDIR = "tests"
 UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
 PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
+UNLOADED_TEST = "Failed to import test module"  # what unittest (so the ptest runner, which exits 1 for every red) prints for a test file it cannot load
 TIMEOUT_EXIT = 124  # the runner's exit status for a run stopped at its time limit (the `timeout` command convention): a check error
 Runner = Callable[[str, str], tuple[int, str]]  # (shell command, cwd) -> (exit status, full output)
 
 
 class CheckRunError(RuntimeError):
-    """A related test that cannot be run to a verdict (pytest exit 4 or 5, or a run past its time budget): the check reports it, neither red nor green."""
+    """A related test that cannot be run to a verdict (pytest exit 4 or 5, a run past its time budget, or a base run that
+    loads no test or names none): the check reports it, neither red nor green."""
 
 
 def _out(argv: list[str], cwd: str) -> str:
@@ -138,17 +140,21 @@ def _names(test: str, line: str) -> bool:
     return any(tok == test or tok.endswith("/" + test) or os.path.basename(test) == tok for tok in re.findall(r"[^\s,:]+", line))
 
 
-def red_tests(root: str, tests: list[str], test_cmd: str, runner: Runner = _run_test) -> list[tuple[str, str]]:
+def red_tests(root: str, tests: list[str], test_cmd: str, runner: Runner = _run_test, *, prove: bool = False) -> list[tuple[str, str]]:
     """(test, output tail) of each test in TESTS that is red in ROOT, in TESTS order. One runner call runs them all; the names come from the full
     output, so a long run never hides a failed file. After a red run the files it did not name run again, in one call, until that call is green:
-    a runner that names only some failures hides none. A red run that names no file counts every file of that run as red."""
+    a runner that names only some failures hides none. A red run that names no file counts every file of that run as red.
+    PROVE: the result must prove a file red, so a run that names no file, or that could not load one, is a CheckRunError."""
     red: dict[str, str] = {}
     left = list(tests)
     while left:
         status, output = _run_once(runner, left, root, test_cmd)
         if not status:
             break
-        for t in _named_red(left, output) or left:
+        named = _named_red(left, output)
+        if prove and (not named or UNLOADED_TEST in output):  # the runner failed, not the tests: nothing is proven red
+            raise CheckRunError(f"related tests {', '.join(left)} could not run in `{root}`: exit {status}: {_tail(output)}")
+        for t in named or left:
             red[t] = "\n".join(ln for ln in output.splitlines() if _names(t, ln)) or _tail(output)
         if not any(t in red for t in left):  # progress guard: a red run that adds no file would loop forever
             raise CheckRunError(f"related tests {', '.join(left)} gave a red run with no file to name in `{root}`")
@@ -167,6 +173,7 @@ def red_on_base(root: str, base: str, tests: list[str], test_cmd: str, runner: R
     """The tests of TESTS that are red on BASE too: red_tests in a throwaway detached worktree of BASE, removed afterwards, so the base proves
     red files by the same rule as the job (files a red run does not name run again until a call is green). A test file that is not on BASE (the job
     added it) is never run there.
+    A runner that cannot run a test there proves nothing: CheckRunError.
     When that worktree cannot be made, no test is proven red on the base: the set is empty and the tests count."""
     if not tests:
         return set()
@@ -180,7 +187,7 @@ def red_on_base(root: str, base: str, tests: list[str], test_cmd: str, runner: R
             on_base = [t for t in tests if os.path.exists(os.path.join(wt, t))]
             if not on_base:
                 return set()
-            return {t for t, _ in red_tests(wt, on_base, test_cmd, runner)}
+            return {t for t, _ in red_tests(wt, on_base, test_cmd, runner, prove=True)}
         finally:
             gitx.run(root, "worktree", "remove", "--force", wt)
             gitx.run(root, "worktree", "prune")
@@ -196,7 +203,7 @@ def check_empty(root: str, base: str) -> tuple[bool, str]:
 
 def check_tests(root: str, base: str, test_cmd: str, source_root: str, runner: Runner = _run_test) -> tuple[bool, str]:
     """(passed, text): passed when no related test is red on the job worktree while green on BASE. TEST_CMD is the project's affected_test_cmd;
-    SOURCE_ROOT the project's affected_source_root. A test pytest cannot run (exit 4/5) fails the check with its exit status named."""
+    SOURCE_ROOT the project's affected_source_root. A test that cannot run (see CheckRunError) fails the check with the reason named."""
     tests = related_tests(root, changed_paths(root, base), source_root)
     try:
         red = red_tests(root, tests, test_cmd, runner)
