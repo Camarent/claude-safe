@@ -68,6 +68,7 @@ def _slow_stub(r):
         "step": r["step"],
         "seconds": r["seconds"],
         "limit": r["limit"],
+        "setting": str(r.get("setting") or ""),
         "failure": text,
         "candidates": [],
     }
@@ -135,9 +136,8 @@ def render(stubs, stage):
             )
             continue
         if s["trigger"] == SLOW_SUITE_KIND:
-            out.append(
-                f"  {s['id']}: {SLOW_SUITE_KIND} {s['project']} {s['step']} {s['seconds']}s over limit {s['limit']}s: raise tool_settings.script_timeout_s or skip with --note"
-            )
+            fix = f"raise tool_settings.{s['setting']}" if s["setting"] else "split or speed up the command"  # an old row names no setting
+            out.append(f"  {s['id']}: {SLOW_SUITE_KIND} {s['project']} {s['step']} {s['seconds']}s over limit {s['limit']}s: {fix} or skip with --note")
             continue
         who = (
             ", ".join(f"{c['task']} (review: {'/'.join(map(str, c['reviewer'])) or 'none'})" for c in s["candidates"])

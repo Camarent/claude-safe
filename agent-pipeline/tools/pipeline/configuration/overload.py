@@ -20,7 +20,7 @@ OVERLOAD_OUTPUT_RES = (
 OVERLOAD_REPORT_COUNT_RE = r"(?m)^(\d+) of (\d+) commands passed$"  # final_check.report: its count line
 OVERLOAD_REPORT_RED_RE = r"(?m)^(?:gate [^\n]+: FAILED|FAIL) \(\d+s\) [^\n]*$"  # final_check.report: the header of one red command
 # the line right under a red header of a timed-out command (qrun's summary, or the backstop of final_check)
-OVERLOAD_REPORT_TIMEOUT_RE = r"(?m)\n  (?:FAIL exit 124 \(log: [^\n]*\)|timed out after [\d.]+s \(ORCH_SCRIPT_TIMEOUT\))$"
+OVERLOAD_REPORT_TIMEOUT_RE = r"(?m)\n  (?:FAIL exit 124 \(log: [^\n]*\)|timed out after [\d.]+s \((?:ORCH_SCRIPT_TIMEOUT|script_timeout_s)\))$"
 OVERLOAD_LINE_RED_RE = r"(?m)^`[^\n]*` (?:exited \d+|could not run|cannot run)[^\n]*$"  # testrun: the header of a red Test line
 OVERLOAD_LINE_TIMEOUT_RE = r"` (?:exited 124:|could not run: Command [^\n]* timed out after [\d.]+ seconds)$"  # that header for a timeout
 MERGE_SETTLE_WAIT_S = 1800  # merge_settle: how long after its start a hand merge in the tools checkout holds script steps back
