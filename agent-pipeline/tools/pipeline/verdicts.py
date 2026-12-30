@@ -188,6 +188,17 @@ def is_nit_only_fail(text) -> bool:
     return bool(NIT_ONLY_RE.search(text)) and not WRONG_NONZERO_RE.search(text) and not WRONG_BULLET_RE.search(text) and not CITED_BULLET_RE.search(text)
 
 
+def _done_zero_counts(role, m, text) -> bool:
+    """True for a reviewer `VERDICT: DONE` with the counts line `wrong 0, risky 0, nit 0`, no wrong or risky finding line,
+    and no ESCALATE, CHECK-ERROR, PLAN-ERROR or SPEC-CONFLICT line: a clean report written with the wrong word."""
+    if not (bool(m) and m.group(1) == DONE and role == REVIEWER):
+        return False
+    if not ZERO_COUNTS_RE.search(text):
+        return False
+    defect = WRONG_NONZERO_RE.search(text) or WRONG_BULLET_RE.search(text) or CHECK_ERROR_DEFECT_RE.search(text) or CITED_BULLET_RE.search(text)
+    return not (defect or ESCALATE_LINE_RE.search(text) or CHECK_ERROR_RE.search(text) or PLAN_OR_SPEC_RE.search(text))
+
+
 def _reviewer_undefined_escalate(role, m, text):
     """True for a reviewer ESCALATE with no `ESCALATE:` security line and no defect named as file:line: nothing for the dev to act on, so the reviewer runs once more."""
     return bool(m) and m.group(1) == ESCALATE and role == "reviewer" and not ESCALATE_LINE_RE.search(text) and not ESCALATE_DEFECT_RE.search(text)
@@ -390,6 +401,11 @@ def _findings_verdict(role, result, block, text, safe) -> tuple[str, str]:
 def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False) -> tuple[str, str]:
     """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks. A status block with a wrong or risky count
     turns the zero-count downgrade off."""
+    if not block_defect and _done_zero_counts(role, m, text):
+        return (
+            "PASS",
+            f"done_normalised: reviewer DONE with wrong 0, risky 0, nit 0 and no defect line: PASS, report {report_id or '-'}",
+        )  # a reviewer that wrote DONE for a clean report: the rubric words are PASS, FAIL, ESCALATE
     if not block_defect and _zero_wrong_downgrade(role, m, text):
         return (
             "PASS",

@@ -83,5 +83,54 @@ class ReviewerVerdictWord(unittest.TestCase):
         self.assertFalse(names_the_three(scratch, RULE_LINE))
 
 
+CLEAN_COUNTS = "wrong 0, risky 0, nit 0\n"
+CLEAN_BLOCK = '```json status\n{"verdict": "DONE", "counts": {"wrong": 0, "risky": 0, "nit": 0}}\n```\n'
+DEFECT_BLOCK = '```json status\n{"verdict": "DONE", "counts": {"wrong": 1, "risky": 0, "nit": 0}}\n```\n'
+MALFORMED_BLOCK = '```json status\n{"verdict": "DONE", "counts": {"wrong": 0, "risky": 0, "nit": 0}, "findings": "x"}\n```\n'
+
+
+class ReviewerDoneWord(unittest.TestCase):
+    def v(self, text):
+        return verdicts.verdict("reviewer", text)
+
+    def test_done_with_zero_counts_passes_with_normalised_reason(self):
+        word, reason = self.v(CLEAN_COUNTS + "notes: style only\nVERDICT: DONE")
+        self.assertEqual(word, "PASS")
+        self.assertIn("done_normalised", reason)
+
+    def test_done_with_zero_counts_and_matching_block_passes(self):
+        self.assertEqual(self.v(CLEAN_COUNTS + "VERDICT: DONE\n" + CLEAN_BLOCK)[0], "PASS")
+
+    def test_done_without_counts_line_stays_fail(self):
+        self.assertEqual(self.v("notes: looked fine\nVERDICT: DONE")[0], "FAIL")
+
+    def test_done_with_nonzero_wrong_count_stays_fail(self):
+        self.assertEqual(self.v("wrong 2, risky 0, nit 0\nVERDICT: DONE")[0], "FAIL")
+
+    def test_done_with_wrong_bullet_stays_fail(self):
+        self.assertEqual(self.v(CLEAN_COUNTS + "- wrong: missing check\nVERDICT: DONE")[0], "FAIL")
+
+    def test_done_with_cited_defect_bullet_stays_fail(self):
+        self.assertEqual(self.v(CLEAN_COUNTS + "- tools/x.py:3 unsafe call\nVERDICT: DONE")[0], "FAIL")
+
+    def test_done_with_defect_block_stays_fail(self):
+        self.assertEqual(self.v(CLEAN_COUNTS + "VERDICT: DONE\n" + DEFECT_BLOCK)[0], "FAIL")
+
+    def test_done_with_escalate_line_stays_fail(self):
+        self.assertEqual(self.v(CLEAN_COUNTS + "ESCALATE: tools/x.py:12 subprocess\nVERDICT: DONE")[0], "FAIL")
+
+    def test_done_with_plan_error_line_stays_fail(self):
+        self.assertEqual(self.v(CLEAN_COUNTS + "PLAN-ERROR: task 3 names a missing file\nVERDICT: DONE")[0], "FAIL")
+
+    def test_done_with_spec_conflict_line_stays_fail(self):
+        self.assertEqual(self.v(CLEAN_COUNTS + "SPEC-CONFLICT: brief and spec differ\nVERDICT: DONE")[0], "FAIL")
+
+    def test_done_with_check_error_line_stays_fail(self):
+        self.assertEqual(self.v(CLEAN_COUNTS + "CHECK-ERROR: the harness check did not run\nVERDICT: DONE")[0], "FAIL")
+
+    def test_done_with_malformed_findings_block_stays_fail(self):
+        self.assertEqual(self.v(CLEAN_COUNTS + "VERDICT: DONE\n" + MALFORMED_BLOCK)[0], "FAIL")
+
+
 if __name__ == "__main__":
     unittest.main()
