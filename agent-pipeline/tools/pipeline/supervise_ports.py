@@ -11,7 +11,7 @@ def no_notify() -> None:
 
 class SuperviseHooks(NamedTuple):
     """The optional ports of supervise: stopped() is True once the user asked a stop. notify() is called once at each final block:
-    the restart limit, no open ask, no runnable ask, or a fixer run that ends needs-lead or failed; it sends the blocked message."""
+    the restart limit, no open ask, no runnable ask, or a fixer run that ends needs-lead, needs-owner or failed; it sends the blocked message."""
 
     stopped: Callable[[], bool] = lambda: False
     notify: Callable[[], None] = no_notify

@@ -64,26 +64,26 @@ class SummaryLineTest(unittest.TestCase):
         rows = [_run("fixed", 0.25), _run("fixed", 0.25), _run("partial", 0.5), _run("needs-lead", 0.0), _run("failed", 1.0)]
         self.assertEqual(
             fixer_metrics.summary_line(rows),
-            "fixer runs: 5, fixed 2, partial 1, needs-lead 1, failed 1, cost $2.00",
+            "fixer runs: 5, fixed 2, partial 1, needs-lead 1, needs-owner 0, failed 1, cost $2.00",
         )
 
     def test_needs_lead_is_not_counted_as_fixed(self):
         rows = [_run("needs-lead", 0.0)]
-        self.assertEqual(fixer_metrics.summary_line(rows), "fixer runs: 1, fixed 0, partial 0, needs-lead 1, failed 0, cost $0.00")
+        self.assertEqual(fixer_metrics.summary_line(rows), "fixer runs: 1, fixed 0, partial 0, needs-lead 1, needs-owner 0, failed 0, cost $0.00")
 
     def test_names_runs_without_cost(self):
         rows = [_run("fixed", 0.1), _run("failed", None)]
         self.assertEqual(
             fixer_metrics.summary_line(rows),
-            "fixer runs: 2, fixed 1, partial 0, needs-lead 0, failed 1, cost $0.10 (1 runs without cost)",
+            "fixer runs: 2, fixed 1, partial 0, needs-lead 0, needs-owner 0, failed 1, cost $0.10 (1 runs without cost)",
         )
 
     def test_skips_rows_of_other_events(self):
         rows = [{"ev": "session", "status": "fixed", "cost_usd": 9.0}, _run("partial", 0.3)]
-        self.assertEqual(fixer_metrics.summary_line(rows), "fixer runs: 1, fixed 0, partial 1, needs-lead 0, failed 0, cost $0.30")
+        self.assertEqual(fixer_metrics.summary_line(rows), "fixer runs: 1, fixed 0, partial 1, needs-lead 0, needs-owner 0, failed 0, cost $0.30")
 
     def test_no_rows_gives_zero_line(self):
-        self.assertEqual(fixer_metrics.summary_line([]), "fixer runs: 0, fixed 0, partial 0, needs-lead 0, failed 0, cost $0.00")
+        self.assertEqual(fixer_metrics.summary_line([]), "fixer runs: 0, fixed 0, partial 0, needs-lead 0, needs-owner 0, failed 0, cost $0.00")
 
 
 class FeatureRetroFixerLineTest(unittest.TestCase):
@@ -99,13 +99,13 @@ class FeatureRetroFixerLineTest(unittest.TestCase):
         fixer_metrics.record_run(p2, ask_ids=["a2"], start=3.0, end=4.0, status="needs-lead")
         self.assertEqual(
             feature_retro.fixer_line(self.feature_dir),
-            "fixer runs: 2, fixed 1, partial 0, needs-lead 1, failed 0, cost $0.20 (1 runs without cost)",
+            "fixer runs: 2, fixed 1, partial 0, needs-lead 1, needs-owner 0, failed 0, cost $0.20 (1 runs without cost)",
         )
 
     def test_no_phases_gives_zero_line(self):
         self.assertEqual(
             feature_retro.fixer_line(self.feature_dir),
-            "fixer runs: 0, fixed 0, partial 0, needs-lead 0, failed 0, cost $0.00",
+            "fixer runs: 0, fixed 0, partial 0, needs-lead 0, needs-owner 0, failed 0, cost $0.00",
         )
 
 

@@ -34,9 +34,12 @@ if __name__ == "__main__":
     def send_of(work_dir: str):
         return run_notice.make_notice_sender(work_dir, secrets_path, http_post)
 
+    def quiet_of(work_dir: str):
+        return run_notice.make_notice_sender(work_dir, secrets_path, http_post, quiet=True)
+
     def run_driver() -> int:
         args = sys.argv[1:]
-        notify = blocked_notice.blocked_notifier(args, os.environ, send_of)
+        notify = blocked_notice.blocked_notifier(args, os.environ, send_of, quiet_of)
         supervised = fixer_launch.launch(args, sys.argv[0], os.environ, notify=notify)
         if supervised is not None:
             return supervised

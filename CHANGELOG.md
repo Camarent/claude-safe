@@ -40,6 +40,9 @@ All notable changes to this project are listed here. The format follows
 - audits: a cost budget (`auditor_max_budget_usd`, `auditor_escalate_max_budget_usd`) ends an auditor session; the turn caps `auditor_max_turns` and `auditor_escalate_max_turns` are off by default
 - audits: an auditor may run one test file or a short script to prove a finding, and a finding outside the entries of a backlog feature goes to the backlog instead of a fix round; a critical or high security finding there still blocks (`off_entry_security_blocks`)
 - audits: a session cut at its cost budget is not run again with the same budget: a first sec or arch pass goes to the Opus rerun, any other audit asks the lead
+- notices: a blocked run asks for a decision only when the owner must answer (the new fix report status `needs-owner`, or a step only a person can do). A tooling or environment block is for the lead session: the terminal says so, and its message arrives without a sound
+- notices: the reminder of a blocked run comes after 2 hours instead of 8 (`stuck_hours`) and gives the open question, or says that no decision is needed yet; a block written again is a new block with its own reminder
+- notices: a choice the fixer made itself stays in its report and sends no message, a failed sync of the loop no longer asks for a decision, and a batch that gave up on a question asks that question
 
 ### Fixed
 

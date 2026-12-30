@@ -468,13 +468,13 @@ def planner_run(
         notify_send(sender, lambda: _plan_end_text(work_dir, name, start, start_cost, now, cost_of, code))
 
 
-def make_notice_sender(work_dir: str, secrets_path: Path, post: Post) -> Sender | None:
-    """-> the sender of the project at WORK_DIR, from its backlog_loop sender setting. None when the Telegram secrets lack a key (nothing sent, nothing logged) or when the setting, the plan or the secrets file cannot be read (logged by error class only)."""
+def make_notice_sender(work_dir: str, secrets_path: Path, post: Post, quiet: bool = False) -> Sender | None:
+    """-> the sender of the project at WORK_DIR, from its backlog_loop sender setting; QUIET: it delivers without a sound. None when the Telegram secrets lack a key (nothing sent, nothing logged) or when the setting, the plan or the secrets file cannot be read (logged by error class only)."""
     try:
         setting = project_config(Path(work_dir)).get(BACKLOG_LOOP_KEY, BACKLOG_LOOP_DEFAULT)[BACKLOG_LOOP_SENDER_KEY]
         if setting == BACKLOG_SENDER_TELEGRAM and not all(read_secrets(secrets_path).get(key) for key in SECRET_KEYS):
             return None
-        return make_sender(setting, secrets_path, post)
+        return make_sender(setting, secrets_path, post, quiet)
     except Exception as err:  # noqa: BLE001  # KEEP: the notice must not change the run; any error is logged by its class only
         logger.error("run notice off: %s", type(err).__name__)
         return None

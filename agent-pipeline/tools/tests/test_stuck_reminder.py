@@ -1,6 +1,7 @@
 """The stuck reminder of the backlog loop: one message for a watched run blocked at the same point for the limit, read only in the watched folder."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -12,21 +13,24 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
 
 import cs_backlog_loop  # needs the sys.path insert above
+from pipeline import fixer_hook
 from pipeline.backlog_state import BatchState, HistoryRow, LoopState
 from pipeline.blocked_notice import blocked_notice
-from pipeline.configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, EV_SKIP, ORCH_LOG, PLAN_FILE, WORK_DIR
+from pipeline.configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, EV_SKIP, FIXER_FALLBACK_ASK, ORCH_LOG, PLAN_FILE, WORK_DIR
 from pipeline.configuration.backlog_loop import (
     BACKLOG_LOOP_PAUSE_FILE,
+    BACKLOG_LOOP_STUCK_HOURS,
     BACKLOG_PHASE_GIVING_UP,
     BACKLOG_STUCK_STATE_FILE,
     RUN_NOTICE_FILE,
 )
+from pipeline.configuration.blocked_notice import BLOCKED_NOTICE_TOOLING
 from pipeline.plan_phases import PHASE_HEAD
 from pipeline.stuck_reminder import StuckPorts, remind
 from tests.backlog_test_fakes import FakeGit, FakePorts, _settings
 
 START = datetime(2026, 12, 25, 0, 0, tzinfo=UTC)
-LIMIT_HOURS = 8
+LIMIT_HOURS = BACKLOG_LOOP_STUCK_HOURS
 
 
 class Clock:
@@ -93,17 +97,37 @@ class StuckReminderTest(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
         self.assertIn("task-1", self.sent[0])
 
-    def test_a_stop_whose_blocked_message_already_went_out_sends_nothing(self):
+    def _question(self) -> None:
+        report = Path(fixer_hook.report_path(str(self.watched.stage_dir), FIXER_FALLBACK_ASK))
+        report.parent.mkdir(exist_ok=True)
+        report.write_text("ask id: a\nstep: s\ncause: plan\nstatus: needs-owner\nproof command: none\ndecision: keep the old flag?\n", encoding="utf-8")
+
+    def test_a_stop_whose_question_already_went_out_sends_nothing(self):
         self.watched.log({"ev": "report", "task": "task-1"})
         self.watched.block()
+        self._question()
         state_path = self.watched.stage_dir / RUN_NOTICE_FILE
         state_path.write_text("{}", encoding="utf-8")
-        self.assertTrue(blocked_notice(self._send, str(state_path), str(self.watched.stage_dir)))  # the real blocked message goes out once
+        self.assertTrue(blocked_notice(self._send, None, str(state_path), str(self.watched.stage_dir), "watched / stage-a"))
         sent_before = len(self.sent)
         self._remind()
         self.clock.after(LIMIT_HOURS)
         self._remind()
         self.assertEqual(len(self.sent), sent_before)
+
+    def test_a_second_block_at_the_same_log_point_gets_its_own_reminder(self):
+        self.watched.block()  # no log event at all: a run that stops before its first step
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(len(self.sent), 1)
+        os.utime(self.watched.stage_dir / BLOCKED_FILE, (1, 1))  # written again by the next run
+        self._remind()
+        self.assertEqual(len(self.sent), 1)
+        self.clock.after(2 * LIMIT_HOURS)
+        self._remind()
+        self._remind()
+        self.assertEqual(len(self.sent), 2)
 
     def test_a_stop_younger_than_the_limit_sends_nothing(self):
         self.watched.log({"ev": "report", "task": "task-1"})
@@ -224,11 +248,21 @@ class StuckReminderTest(unittest.TestCase):
         self._remind()
         self.clock.after(LIMIT_HOURS)
         self._remind()
-        title, reason, stage = self.sent[0].splitlines()
+        title, reason, stage, need = self.sent[0].splitlines()
         self.assertIn("backlog loop", title)
         self.assertIn("blocked", title)
-        self.assertEqual(reason, "Reason: stuck 8 h at stage-a task-1: no progress and no live driver")
+        self.assertEqual(reason, "Reason: stuck 2 h at stage-a task-1: no progress and no live driver")
         self.assertEqual(stage, "Stage: stage-a")
+        self.assertEqual(need, BLOCKED_NOTICE_TOOLING)
+
+    def test_the_reminder_of_an_unsent_question_carries_the_question(self):
+        self.watched.log({"ev": "report", "task": "task-1"})
+        self.watched.block()
+        self._question()
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(self.sent[0].splitlines()[-1], f"Decision needed: {FIXER_FALLBACK_ASK}: keep the old flag?")
 
     def test_the_wake_sends_while_the_loop_is_paused(self):
         self.watched.log({"ev": "report", "task": "task-1"})
@@ -255,7 +289,7 @@ class StuckReminderTest(unittest.TestCase):
         self._remind()
         self.assertEqual(len(self.sent), 1)
         self.assertNotIn("s3cret", self.sent[0])
-        self.assertEqual(len(self.sent[0].splitlines()), 3)
+        self.assertEqual(len(self.sent[0].splitlines()), 4)
         self.assertNotIn("`", self.sent[0])
 
     def test_a_stop_in_a_scratch_folder_sends_nothing(self):
