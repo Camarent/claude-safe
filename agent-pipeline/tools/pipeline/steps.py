@@ -149,7 +149,7 @@ def _after_dev_other(a, task, mine, rid, s, last):
             {"ev": "note", "ts": now(), "stage": a.stage, "task": task["id"], "text": "verdict from evidence: commit + green Test lines"},
         )
         return to_review(a, task, mine, rid)
-    if _checks_blocked(a, task, last):  # the checks decide, not the lead: the Test lines and gates run once, green -> review, red -> dev
+    if _checks_blocked(a, task, last):  # the checks decide, not the lead: the Test lines and gates run once, green -> review, red -> the lead
         return review_script(task, rid, VERIFY_WHY, steps_verify.command(a, task["id"]))
     return {
         "action": "ask_main",
@@ -163,12 +163,11 @@ def _checks_blocked(a, task, last):
 
 
 def _after_verify(a, task, mine, rid, s, last):
-    """The verify step after a BLOCKED dev: green -> the review (no ask); red -> the dev reworks with the output; anything else -> the lead."""
+    """The verify step after a BLOCKED dev: green -> the review (no ask); red or not run -> the lead (the dev said that it cannot fix it)."""
     if last["verdict"] == DONE:
         return to_review(a, task, mine, rid)
-    if last["verdict"] == FAIL:
-        return dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
-    return {"action": "ask_main", "message": f"{task['id']}: checks cannot run after the dev BLOCKED; output {last['file']}" + hint(a, task["id"])}
+    state = "are red" if last["verdict"] == FAIL else "cannot run"
+    return {"action": "ask_main", "message": f"{task['id']}: checks {state} after the dev BLOCKED; output {last['file']}" + hint(a, task["id"])}
 
 
 def _gap_text(last):
@@ -203,7 +202,7 @@ def _script_followup(a, task, mine, rid, s, last):
     gates = script_ids(mine, CAUSE_ESCALATION_GATE)
     if last["id"] in gates:  # all of them at once: one per recursion level runs into the recursion limit
         return _next_step(a, task, [e for e in mine if e.get("id") not in gates], rid)
-    if last["id"] in script_ids(mine, CAUSE_VERIFY):  # the checks after a BLOCKED dev: green -> review, red -> the dev with the output
+    if last["id"] in script_ids(mine, CAUSE_VERIFY):  # the checks after a BLOCKED dev: green -> review, red -> the lead
         return _after_verify(a, task, mine, rid, s, last)
     if last["id"] in script_ids(mine, CAUSE_ENV_REPAIR_TEST, CAUSE_ENV_REPAIR_GATES):
         return _env_repair_followup(a, task, mine, rid, last)

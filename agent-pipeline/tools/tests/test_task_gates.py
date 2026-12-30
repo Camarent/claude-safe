@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check, taskgates
-from pipeline import briefs, gate_record, steps_dispatch, steps_gate, worktree_base, worktree_marks
+from pipeline import briefs, configuration, gate_record, steps_dispatch, steps_gate, worktree_base, worktree_marks
 from pipeline.configuration import ENV_QRUN_NO_RECORD
 from pipeline.configuration.layout import SCOPE_WHY
 from tests.support.gate_record import make_repo
@@ -23,6 +23,9 @@ from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, ga
 def scope(rid):
     """The scope-list script dispatch (always DONE) that follows the gates."""
     return ev("dispatch", id=rid, agent="script", role="script", model=None, why=SCOPE_WHY)
+
+
+EXCUSES_ON = {"gate_base_check": True, "gate_collision_reruns": 1}  # both are off by default
 
 
 class GateSequenceTest(_SeqBase):
@@ -138,7 +141,7 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
         Path(self.d, "pipeline.json").write_text(
-            json.dumps({"worktrees": True, "gate_flake_rerun": False, "gates": [{"name": "lint", "cmd": "mylint"}]}), encoding="utf-8"
+            json.dumps({**EXCUSES_ON, "worktrees": True, "gate_flake_rerun": False, "gates": [{"name": "lint", "cmd": "mylint"}]}), encoding="utf-8"
         )
         self.ran: list = []
         self.base_rc = 0  # result on the stage base (the main checkout, self.d)
@@ -283,7 +286,9 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.assertEqual(v, "FAIL", text)
 
     def set_cfg(self, **kw):
-        Path(self.d, "pipeline.json").write_text(json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}], **kw}), encoding="utf-8")
+        Path(self.d, "pipeline.json").write_text(
+            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}], **kw}), encoding="utf-8"
+        )
 
     def test_red_that_is_green_on_an_unchanged_rerun_is_a_flake_not_the_tasks_failure(self):
         self.set_cfg()
@@ -483,6 +488,10 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.run_it(rc=0)
         self.assertEqual(self.ran, ["/job"])
 
+    def test_no_red_gate_is_excused_by_default(self):
+        cfg = configuration.PROJECT_DEFAULTS
+        self.assertEqual((cfg["gate_base_check"], cfg["gate_collision_reruns"]), (False, 0))
+
     def test_gate_base_check_off_keeps_every_red(self):
         Path(self.d, "pipeline.json").write_text(
             json.dumps({"worktrees": True, "gate_base_check": False, "gate_flake_rerun": False, "gates": [{"name": "lint", "cmd": "mylint"}]}), encoding="utf-8"
@@ -493,7 +502,7 @@ class TaskGatesScriptTest(unittest.TestCase):
 
     def test_only_the_gate_that_is_red_on_the_base_is_cleared(self):
         Path(self.d, "pipeline.json").write_text(
-            json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}]}), encoding="utf-8"
+            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}]}), encoding="utf-8"
         )
 
         def runner(cmd, **kw):
@@ -514,7 +523,7 @@ class TaskGatesScriptTest(unittest.TestCase):
 
     def test_each_gate_command_is_logged_with_seconds_and_the_base_red_flag(self):
         Path(self.d, "pipeline.json").write_text(
-            json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}]}), encoding="utf-8"
+            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}]}), encoding="utf-8"
         )
 
         def runner(cmd, **kw):
@@ -539,7 +548,8 @@ class TaskGatesScriptTest(unittest.TestCase):
     def _reuse_metrics(self, cfg, reused):
         self.rc = 0  # every fresh gate command is green in the job worktree
         Path(self.d, "pipeline.json").write_text(
-            json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}], **cfg}), encoding="utf-8"
+            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}], **cfg}),
+            encoding="utf-8",
         )
         os.makedirs(f"{self.d}/.work/s")
         with (
