@@ -36,13 +36,22 @@ class BacklogGit:
         return detect_work_branch(project(self.repo), batch)
 
     def has_unmerged(self, work: str) -> bool:
-        """-> True when the branch WORK exists and a merge of it would change the release branch. A squash-merged branch changes nothing, so it does
-        not count; a branch that no longer merges cleanly does."""
+        """-> True when the branch WORK exists and the release branch never held its work.
+
+        A squash merge leaves no ancestry, so the branch counts as merged when a merge of it changes nothing on the release branch,
+        or changed nothing at an earlier commit there that touched the branch's files: a later change of the same file does not undo the merge."""
         rel = self.release_branch()
         if not gitx.try_text(self.repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{work}"):
             return False
-        merged = gitx.try_text(self.repo, "merge-tree", "--write-tree", rel, work).splitlines()  # empty: conflicts, or git cannot tell
-        return not merged or merged[0] != gitx.try_text(self.repo, "rev-parse", f"{rel}^{{tree}}").strip()
+        base = gitx.try_text(self.repo, "merge-base", rel, work).strip()
+        files = gitx.try_text(self.repo, "diff", "--name-only", "--no-renames", "-z", base, work).split("\0")[:-1] if base else []
+        later = gitx.try_text(self.repo, "--literal-pathspecs", "rev-list", f"{base}..{rel}", "--", *files).split() if files else []
+        return not any(self._holds(commit, work) for commit in (rel, *later))
+
+    def _holds(self, commit: str, work: str) -> bool:
+        """-> True when a merge of the branch WORK into COMMIT changes nothing. A conflict, or a git that cannot tell, is False."""
+        merged = gitx.try_text(self.repo, "merge-tree", "--write-tree", commit, work).splitlines()
+        return bool(merged) and merged[0] == gitx.try_text(self.repo, "rev-parse", f"{commit}^{{tree}}").strip()
 
     def park(self, work: str) -> str:
         """Save the leftover changes of the batch branch WORK on WORK and leave the checkout on the release branch.

@@ -43,7 +43,6 @@ All notable changes to this project are listed here. The format follows
 - go: image profile `--with go` (Go, gopls, golangci-lint, deadcode, govulncheck), language detection, a guideline file, code navigation, complexity and audit parsers; `go test` counts as a test run
 - tasks: `wt.py commit` runs the project's autofix (`dev_fix_cmd`) on the changed files before the commit; `scripts/dev.sh quick` is the end check with the module size limit; `scripts/dev.sh check` runs every step and names each red one
 - notices: a long message is split into numbered parts with nothing dropped, an end message has one short block per entry grouped by state, and each state has its own mark
-- notices: a block that a fix report calls a pipeline, environment or flaky fault goes to the lead session, not to the person
 
 ## [0.6.58] - 2026-12-29
 

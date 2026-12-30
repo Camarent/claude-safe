@@ -222,6 +222,19 @@ class UnmergedTest(_Repo):
         self._commit("later.txt", "x\n")
         self.assertFalse(git.has_unmerged(STAGE))  # squash-merged: no ancestry, but nothing left to merge
 
+    def test_a_squash_merged_branch_stays_merged_when_its_file_changes_later(self):
+        git = BacklogGit(self.repo, RELEASE)
+        self._commit("work.txt", "one\n")
+        _git(self.repo, "switch", "-q", RELEASE)
+        _git(self.repo, "merge", "-q", "--squash", STAGE)
+        _git(self.repo, "commit", "-q", "-m", "squash")
+        self._commit("work.txt", "two\n")
+        self._commit("work.txt", "three\n")
+        self.assertFalse(git.has_unmerged(STAGE))
+        _git(self.repo, "switch", "-q", STAGE)
+        self._commit("more.txt", "new work\n")  # work after the merge counts again
+        self.assertTrue(git.has_unmerged(STAGE))
+
     def test_a_branch_that_conflicts_counts(self):
         self._commit("tracked.txt", "stage\n")
         _git(self.repo, "switch", "-q", RELEASE)
