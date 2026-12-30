@@ -55,7 +55,7 @@ class NitTierTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.backlog))
 
     def test_nit_only_fail_with_work_left_is_never_closed(self):
-        self.assertIsNotNone(self._run(MAX_ROUNDS, NITS + "\nNOT CHECKED: the lock path\n"))
+        self.assertIsNotNone(self._run(MAX_ROUNDS, NITS + '\n```json status\n{"verdict": "FAIL", "unchecked": ["the lock path"]}\n```\n'))
         self.log.assert_not_called()
 
     def test_real_finding_is_never_closed(self):

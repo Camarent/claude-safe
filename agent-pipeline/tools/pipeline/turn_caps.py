@@ -14,7 +14,6 @@ from .configuration.entry_flow import CARD_NOT_CHECKED, EXAMINER_TURNS_KEY, PROB
 from .configuration.turn_limits import (
     AUDITOR_RERUN_TURNS_KEY,
     AUDITOR_TURNS_KEY,
-    LEFT_LINE_MARK,
     REVIEWER_TURNS_KEY,
     TURN_CAP_LINES_KEY,
     TURN_CAP_MAX_KEY,
@@ -53,8 +52,8 @@ def _left_text(role: str, step: str) -> str:
     if role == EXAMINER:
         return f'What you did not check counts as not checked, never as passed: put each scenario that is left under "{UNCHECKED_KEY}".'
     return (
-        f"What you did not check counts as not checked, never as passed: name each such part in a line `{LEFT_LINE_MARK}: <what>` of your report and your "
-        f"reply, and answer {left_verdict(role, step)}."
+        f'What you did not check counts as not checked, never as passed: name each such part in the list "{UNCHECKED_KEY}" of your '
+        f"status block, and answer {left_verdict(role, step)}."
     )
 
 

@@ -202,7 +202,7 @@ class SessionTest(ProjectCase):
             ("sec-auditor", "audit-sec", "answer ESCALATE"),
             ("sec-auditor", "audit-sec-opus", "answer BLOCKED"),
             ("arch-auditor", "audit-arch-2", "answer BLOCKED"),
-            (REVIEWER, "task-1", "`NOT CHECKED: <what>`"),
+            (REVIEWER, "task-1", 'list "unchecked" of your status block'),
             (EXAMINER, "audit-exam-L7", 'under "unchecked"'),
         ):
             with self.subTest(step=step, role=role):

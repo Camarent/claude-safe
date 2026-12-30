@@ -22,7 +22,6 @@ TURN_KEYS = (  # each is a count of 0 or more (project._check_turn_caps)
 )
 TURN_WARN_SHARE = 0.75  # share of the cap at which the session is told to write its report
 TURN_WARN_EVENT = "PostToolBatch"  # hook event of the warning: once per turn, after all its tool calls, also when each was refused
-LEFT_LINE_MARK = "NOT CHECKED"  # first words of the report line that names work left undone
 GENERATED_ATTRIBUTE = "linguist-generated"  # the .gitattributes attribute that marks a generated file for review tools
 
 __project_defaults__: dict = {

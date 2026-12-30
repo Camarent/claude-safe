@@ -1,4 +1,4 @@
-"""A check that was not finished never counts as passed: a script turns CLEAN or PASS beside a `NOT CHECKED:` line around, and a session cut at its turn cap
+"""A check that was not finished never counts as passed: a script turns CLEAN or PASS with an `unchecked` list around, and a session cut at its turn cap
 goes to the stronger model or to the lead."""
 
 import contextlib
@@ -19,7 +19,13 @@ from pipeline.configuration.step_texts import NO_REPORT_REASON
 from pipeline.ctx import Ctx
 from pipeline.run import Run
 
-LEFT = "NOT CHECKED: the lock path"
+LEFT = ["the lock path"]
+
+
+def report(word, unchecked=None, text="") -> str:
+    """-> a report with the verdict WORD, the body TEXT and a status block with the UNCHECKED list (None: no such key)."""
+    fields = {"verdict": word} | ({} if unchecked is None else {"unchecked": unchecked})
+    return f"VERDICT: {word}\n{text}\n```json status\n{json.dumps(fields)}\n```\n"
 
 
 class StageCase(unittest.TestCase):
@@ -53,27 +59,35 @@ class LeftLineTest(StageCase):
             ("ux-reviewer", "audit-ux", "CLEAN", "BLOCKED"),
             ("freshness-auditor", "audit-fresh", "CLEAN", "BLOCKED"),
         ):
-            for line in (LEFT, f"- **{LEFT}**", "**NOT CHECKED:**\n- the lock path", "not checked: the lock path"):
-                with self.subTest(step=step, line=line):
-                    got = self.recorded(role, step, f"VERDICT: {said}\n{line}\n")
-                    self.assertEqual(got["verdict"], verdict)
-                    self.assertIn("the lock path", got["reason"])
+            with self.subTest(step):
+                got = self.recorded(role, step, report(said, LEFT))
+                self.assertEqual(got["verdict"], verdict)
+                self.assertIn("the lock path", got["reason"])
 
-    def test_a_line_that_names_nothing_changes_nothing(self):
-        for line in ("NOT CHECKED: none", "**NOT CHECKED:** none", "The lock path was not checked: see above", "NOT CHECKED:\n\nVERDICT: CLEAN"):
-            with self.subTest(line):
-                self.assertEqual(self.recorded("sec-auditor", "audit-sec", f"VERDICT: CLEAN\n{line}\n")["verdict"], "CLEAN")
+    def test_only_the_list_in_the_status_block_counts(self):
+        quoted = "NOT CHECKED: no language server\n```\nNOT CHECKED: x\n```\n## NOT CHECKED: (none)\n1. `NOT CHECKED: y`"
+        for unchecked in (None, [], ["", " "]):
+            with self.subTest(unchecked):
+                self.assertEqual(self.recorded("sec-auditor", "audit-sec", report("CLEAN", unchecked, quoted))["verdict"], "CLEAN")
+        self.assertEqual(self.recorded("sec-auditor", "audit-sec", f"VERDICT: CLEAN\n{quoted}\n")["verdict"], "CLEAN")
+
+    def test_a_slip_in_the_json_never_hides_what_is_left(self):
+        for unchecked in ("the lock path", ["the lock path", 3], {"what": "the lock path"}):
+            with self.subTest(unchecked):
+                self.assertEqual(self.recorded("sec-auditor", "audit-sec", report("CLEAN", unchecked))["verdict"], "ESCALATE")
+        cut = report("CLEAN", LEFT).replace("]}", "]")
+        self.assertEqual(self.recorded("sec-auditor", "audit-sec", cut)["verdict"], "ESCALATE")
 
     def test_a_reviewer_that_escalates_for_work_left_keeps_its_verdict(self):
-        self.assertEqual(self.recorded("reviewer", "task-1", f"VERDICT: ESCALATE\n{LEFT}\n")["verdict"], "ESCALATE")
+        self.assertEqual(self.recorded("reviewer", "task-1", report("ESCALATE", LEFT))["verdict"], "ESCALATE")
 
     def test_a_defect_that_was_found_stays_the_verdict(self):
-        text = f"VERDICT: FAIL\nwrong 1, risky 0, nit 0\n- wrong: a.any:3 off by one\n{LEFT}\n"
-        self.assertEqual(self.recorded("reviewer", "task-1", text)["verdict"], "FAIL")
-        self.assertEqual(self.recorded("sec-auditor", "audit-sec", f"VERDICT: FIXES\n{LEFT}\n")["verdict"], "FIXES")
+        found = "wrong 1, risky 0, nit 0\n- wrong: a.any:3 off by one"
+        self.assertEqual(self.recorded("reviewer", "task-1", report("FAIL", LEFT, found))["verdict"], "FAIL")
+        self.assertEqual(self.recorded("sec-auditor", "audit-sec", report("FIXES", LEFT))["verdict"], "FIXES")
 
-    def test_the_line_counts_in_the_audit_file_when_the_reply_is_a_summary(self):
-        (self.work / "audits" / "audit-sec.md").write_text(f"VERDICT: CLEAN\n{LEFT}\n", encoding="utf-8")
+    def test_the_list_counts_in_the_audit_file_when_the_reply_is_a_summary(self):
+        (self.work / "audits" / "audit-sec.md").write_text(report("CLEAN", LEFT), encoding="utf-8")
         self.assertEqual(self.recorded("sec-auditor", "audit-sec", "VERDICT: CLEAN\n")["verdict"], "ESCALATE")
         self.assertEqual(self.recorded("sec-auditor", "audit-sec-opus", "VERDICT: CLEAN\n")["verdict"], "CLEAN")
 

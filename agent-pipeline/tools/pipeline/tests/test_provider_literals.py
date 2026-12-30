@@ -106,12 +106,12 @@ class ProviderParserTest(unittest.TestCase):
             provider_literals.provider_fallback([["vibe", "claude", "x"]])
 
     def test_provider_routes_row_parses_tier_and_numbers(self):
-        row = ["dev", None, "vibe", "m", "low", 5, 0.5, 60]
-        self.assertEqual(provider_literals.provider_routes([row]), (("dev", None, "vibe", "m", "low", 5, 0.5, 60),))
+        row = ["dev", None, "vibe", "m", "low", 5, 60]
+        self.assertEqual(provider_literals.provider_routes([row]), (("dev", None, "vibe", "m", "low", 5, 60),))
 
     def test_provider_routes_rejects_bool_turns(self):
         with self.assertRaises(ValueError):
-            provider_literals.provider_routes([["dev", None, "vibe", "m", "low", True, 0.5, 60]])
+            provider_literals.provider_routes([["dev", None, "vibe", "m", "low", True, 60]])
 
 
 if __name__ == "__main__":

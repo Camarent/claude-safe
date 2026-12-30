@@ -22,6 +22,7 @@ from .configuration import (
     UX_REVIEWER,
     WEB_TESTER,
 )
+from .configuration.entry_flow import UNCHECKED_KEY
 from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_OTHER, CODE_STUB, CODE_UNPROVEN
 from .configuration.status_marks import (
     FINDING_SKIP_PATTERN,
@@ -51,7 +52,6 @@ from .configuration.step_texts import (
     UNCLEAR_REASONS,
     UNPROVEN_NOTE,
 )
-from .configuration.turn_limits import LEFT_LINE_MARK
 from .configuration.verdicts import PLAN_ERROR, SCRIPT, SPEC_CONFLICT, SUCCESS_VERDICTS, VERDICT_STRICTNESS
 from .event_cause import code_of_reason
 from .findings import findings_counts, findings_error, has_blocking
@@ -194,21 +194,11 @@ def _done_zero_counts(role, m, text) -> bool:
     return not (ESCALATE_LINE_RE.search(text) or CHECK_ERROR_RE.search(text) or PLAN_OR_SPEC_RE.search(text))
 
 
-# `NOT CHECKED: none` names nothing, nor does an empty line before the verdict
-_LEFT_RE = re.compile(rf"^[\s>*_-]*{LEFT_LINE_MARK}\W*?:[\s*_`-]*+(?!(?:none|nothing|n/a|verdict)\b)([^\n]+)", re.M | re.I)
-
-
-def names_left(text: str) -> str:
-    """-> what the first `NOT CHECKED:` line of the report TEXT names, "" when there is none."""
-    found = _LEFT_RE.search(text)
-    return found.group(1).strip() if found else ""
-
-
 def _reviewer_undefined_escalate(role, m, text):
-    """True for a reviewer ESCALATE with no `ESCALATE:` security line, no defect named as file:line and no `NOT CHECKED:` line: nothing for the dev to act on, so the reviewer runs once more."""
+    """True for a reviewer ESCALATE with no `ESCALATE:` security line, no defect named as file:line and no unchecked list: nothing for the dev to act on, so the reviewer runs once more."""
     if not m or m.group(1) != ESCALATE or role != "reviewer":
         return False
-    return not (ESCALATE_LINE_RE.search(text) or ESCALATE_DEFECT_RE.search(text) or names_left(text))
+    return not (ESCALATE_LINE_RE.search(text) or ESCALATE_DEFECT_RE.search(text) or unchecked_of(text))
 
 
 def finding_lines(text):
@@ -277,6 +267,20 @@ def status_block(text) -> dict | None:
     block.pop(MARK_FINDINGS_ERROR, None)  # computed by _add_findings, never the agent's own value
     _add_findings(data, block)
     return block
+
+
+def unchecked_of(text: str) -> list[str]:
+    """-> the parts of the work that the report TEXT says were not checked: the UNCHECKED_KEY list of its status block, the only place that counts. A value
+    that is no list of texts, and a single block that cannot be read, count as one entry, so a slip in the JSON never hides what is left."""
+    fences = STATUS_FENCE_RE.findall(text or "")
+    if len(fences) != 1:
+        return []
+    if status_block(text) is None:
+        return ["the status block cannot be read"]
+    value = json.loads(fences[0]).get(UNCHECKED_KEY) or []
+    if not isinstance(value, list) or not all(isinstance(part, str) for part in value):
+        return [f"{UNCHECKED_KEY} is no list of texts: {json.dumps(value)}"]
+    return [part.strip() for part in value if part.strip()]
 
 
 def _add_findings(data: dict, block: dict) -> None:

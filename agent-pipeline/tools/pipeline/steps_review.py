@@ -65,7 +65,7 @@ from .steps_dispatch import disp_reviewer, dispatch_task, is_report, no_commit_a
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import extra_rounds_ran, failed_review_reports, hint, plan_error, reviewer_reports, spec_conflict
 from .util import paths, read_text, work_path, write_text
-from .verdicts import names_left
+from .verdicts import unchecked_of
 from .worktrees import deliverable_texts, files_sha, job_diff, job_info, uncommitted_diff
 
 
@@ -181,7 +181,7 @@ def _fail_or_escalate(a, task, mine, rid, s, last, deps: ReviewerDeps) -> dict |
     if last["verdict"] == FAIL and (d := _docfix_dispatch(a, task, mine, rid, last)) is not None:
         return d
     if (
-        last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and marks(last)[MARK_NIT_ONLY] and not names_left(read_text(last["file"]))
+        last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and marks(last)[MARK_NIT_ONLY] and not unchecked_of(read_text(last["file"]))
     ):  # nits only after N failed rounds: no defect left, PASS with the nits as notes
         return _nit_pass(a, task, mine, rid, last, deps.log)
     if s.rounds >= (limit := step_limit(a, "MAX_ROUNDS")):
