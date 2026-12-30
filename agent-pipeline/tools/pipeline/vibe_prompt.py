@@ -58,6 +58,13 @@ def tool_notes() -> str:
     )
 
 
+def paths_note(worktree, scratch="") -> str:
+    """-> the line that names the folders the run may write: the job worktree and, when set, its scratch folder, each by its absolute path."""
+    root = os.path.abspath(worktree)
+    where = f"`{root}` (the job worktree)" + (f" and `{os.path.abspath(scratch)}` (the scratch folder, for temp files)" if scratch else "")
+    return f"Allowed folders: write only under {where}, plus the files the Outputs line of the assignment names. A recursive grep (`grep -r`) outside the worktree is refused: use the grep tool."
+
+
 def stop_rule() -> str:
     """-> the stop rule, naming wt.py in the installed tools folder (read at call time, so a patched TOOLS_DIR shows)."""
     return (
@@ -78,8 +85,8 @@ def report_lines(task_prompt) -> str:
     return ""
 
 
-def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELINES_DIR):
-    """-> (prompt, session args) for one vibe run. The frontmatter is not sent; `repo` only names the repo the paths belong to."""
+def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELINES_DIR, scratch=""):
+    """-> (prompt, session args) for one vibe run. The frontmatter is not sent; `repo` is the folder the run works in, `scratch` its scratch folder (both named in the prompt)."""
     _, body = split_fence(agent_text)
     lp_lines = [line for line in body.split("\n") if LP_LINE.match(line)]
     rules = [_drop_claude_sentences(line) for line in body.split("\n") if not LP_LINE.match(line)]
@@ -90,6 +97,7 @@ def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELIN
         "Role rules:\n" + "\n".join(rules).strip(),
         "Guidelines for the changed files:\n" + "\n".join(digest),
         tool_notes(),
+        paths_note(repo, scratch),
         report_lines(task_prompt),
         VIBE_PATH_RULE,
         stop_rule(),
@@ -109,7 +117,7 @@ def work_dirs(dirs):
     return [d for d in dirs if os.path.basename(os.path.normpath(d)) == WORK_DIR]
 
 
-def session_inputs(args, repo, changed_paths=()):
+def session_inputs(args, repo, changed_paths=(), scratch=""):
     """-> (prompt, agent tools, read dirs) of the vibe run for the claude session ARGS (claude.claude_args: `--agent NAME`, `--add-dir D`, the task prompt last).
     The prompt is render() of the agent file and the task prompt; the tools are the agent file's frontmatter tools; the read dirs are the `.work` dirs the
     session may read (its task file and the stage reports) and the `.notes` dir next to each, the only add-dir the vibe run takes besides the practices folder: the project root stays out.
@@ -124,5 +132,5 @@ def session_inputs(args, repo, changed_paths=()):
         return task_prompt, (), read_dirs
     with open(agent_file, encoding="utf-8") as f:
         agent_text = f.read()
-    prompt, _ = render(agent_text, task_prompt, repo, changed_paths)
+    prompt, _ = render(agent_text, task_prompt, repo, changed_paths, scratch=scratch)
     return prompt, vibe_guard.frontmatter_tools(agent_file), read_dirs

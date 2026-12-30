@@ -261,6 +261,15 @@ class SessionInputsTest(unittest.TestCase):
         self.assertIn(vibe_prompt.stop_rule(), prompt)
         self.assertTrue(prompt.rstrip().endswith("TASK TEXT"))
 
+    def test_the_prompt_names_the_worktree_and_the_scratch_folder(self):
+        scratch = os.path.join(self.tmp.name, "tmp")
+        prompt, _, _ = vibe_prompt.session_inputs(["-p", "--agent", "fixture", "--", "T"], self.tmp.name, scratch=scratch)
+        self.assertIn(f"`{self.tmp.name}` (the job worktree)", prompt)
+        self.assertIn(f"`{scratch}` (the scratch folder", prompt)
+        self.assertIn("`grep -r`) outside the worktree is refused", prompt)
+        prompt, _, _ = vibe_prompt.session_inputs(["-p", "--agent", "fixture", "--", "T"], self.tmp.name)
+        self.assertNotIn("scratch folder, for temp files", prompt)  # a session with no scratch folder names none
+
     def test_the_tools_are_the_agent_frontmatter_tools(self):
         _, tools, _ = vibe_prompt.session_inputs(["-p", "--agent", "fixture", "--", "t"], self.tmp.name)
         self.assertEqual(tools, ["Read", "Edit", "Bash", "Task", "TodoWrite"])

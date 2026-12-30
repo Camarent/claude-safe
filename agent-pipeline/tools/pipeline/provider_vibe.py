@@ -374,14 +374,15 @@ def _confine_for(cwd, home, env_extra, read_dirs):
 
 
 def _early_result(route, res, export, answer, shape):
-    """-> the _result of a run that ends before the report check, or None: the stop hook's BLOCKED mark, a turn cap or an empty reply, a time limit at the turn cap."""
+    """-> the _result of a run that ends before the report check, or None: the stop hook's BLOCKED mark, the turn cap or an empty reply."""
     seconds, rc = res["seconds"], res["rc"]
     if answer.startswith(VIBE_BLOCKED_MARK):  # the stop hook ended the run: calls waited for an approval a headless run cannot give; the role reruns on claude
         return _result(route, export, seconds, answer, True, "", shape)
-    if rc == 0 and not answer:  # the turn cap or an empty reply: no answer to report, so the role reruns on claude
-        return _result(route, export, seconds, f"{VIBE_TURN_CAP_MARK} (the turn cap or an empty reply)", True, "", shape)
-    if rc == TIME_LIMIT_EXIT and _steps(export) >= route["max_turns"]:  # the run took all its turns when the time limit cut it: a turn cap, not a time limit
-        return _result(route, export, seconds, f"{VIBE_TURN_CAP_MARK} (the time limit came at the turn cap)", True, "", shape)
+    capped = _steps(export) >= route["max_turns"]
+    # no answer to report, so the role reruns on claude; a run that took all its turns was ended by the turn cap, also when vibe gives the exit code of a time limit
+    if (rc == 0 and not answer) or (rc == TIME_LIMIT_EXIT and capped):
+        why = f"the turn cap of {route['max_turns']} turns" if capped else "an empty reply"
+        return _result(route, export, seconds, f"{VIBE_TURN_CAP_MARK} ({why})", True, "", shape)
     return None
 
 

@@ -333,6 +333,8 @@ class VibeTests(unittest.TestCase):
         self.assertEqual(res["stopped"], "")
         self.assertTrue(res["clean_failure"])
         self.assertTrue(res["error"].startswith(VIBE_TURN_CAP_MARK), res["error"])
+        self.assertIn("the turn cap of 4 turns", res["error"])
+        self.assertNotIn("time limit", res["error"])
 
     def test_a_time_limit_below_the_route_turn_cap_stays_a_time_limit(self):
         res = pv.run(
