@@ -29,8 +29,17 @@ class BareCopyProblems(unittest.TestCase):
         git(self.repo, "init", "-q", "-b", "main")
         self.put("agent-pipeline/tools/tests/test_old.py", "x = 1\n")
         self.put("agent-pipeline/agents/dev.md", "# dev\n")
+        for guard in (FOREIGN_REPO_TEST, AGENT_CAP_TEST):  # the two test files a claude-safe checkout has
+            self.put(guard, "x = 1\n")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "base")
+
+    def test_a_repo_without_the_two_guard_tests_gets_no_advisory(self):
+        ents = self.task([NEW_TEST, NEW_PROMPT], REPO_READING_TEST)
+        self.assertEqual([p.split(":")[0] for p in bare_copy_problems(self.d, ents, self.repo)], [BARE_COPY_KIND, AGENT_CAP_KIND])
+        git(self.repo, "rm", "-q", FOREIGN_REPO_TEST, AGENT_CAP_TEST)
+        git(self.repo, "commit", "-q", "-m", "another project")
+        self.assertEqual(bare_copy_problems(self.d, ents, self.repo), [])
 
     def put(self, rel, text):
         p = Path(self.repo, rel)

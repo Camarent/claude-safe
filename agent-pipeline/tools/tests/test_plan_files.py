@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_files
+from pipeline import plan_files, plan_phases
 from pipeline.configuration import WORK_DIR
 
 PHASES_TEXT = (
@@ -40,6 +40,27 @@ class PhaseFixtureTest(unittest.TestCase):
                 {"dir": "02-b", "goal": "goal b", "done_when": "done b", "depends": ["01-a"], "paths": [], "status": "todo", "tasks": 0},
             ],
         )
+
+    def test_a_pipe_in_a_cell_keeps_the_row(self):
+        for goal, want in (("run `a | b` once", "run `a | b` once"), ('print "x | y"', 'print "x | y"'), ("a \\| b", "a | b"), ("`a \\| b`", "`a | b`")):
+            for tail in ("| true | | | todo | 3 |", "| true | | | todo |"):
+                with self.subTest(goal=goal, tail=tail):
+                    text = plan_phases.PHASE_HEAD + f"| 01-a | {goal} {tail}\n"
+                    self.assertEqual([p["goal"] for p in plan_phases.parse_phase_rows(text)], [want])
+                    self.assertEqual(plan_phases.broken_phase_rows(text), [])
+
+    def test_a_row_that_cannot_be_parsed_is_named_and_never_dropped(self):
+        for row, why in (
+            ("| 01-a | a | b | true | | | todo | 3 |", "8 columns"),
+            ("| 01-a | a | b | true | | | todo |", "tasks column holds `todo`"),  # an old 6-column row: the bare pipe makes it 7
+            ("| 1-a | goal | true | | | todo | 3 |", "`1-a` is no `NN-name`"),
+        ):
+            with self.subTest(row=row):
+                text = plan_phases.PHASE_HEAD + row + "\n| 02-b | goal | true | 01-a | | todo | 1 |\n"
+                self.assertEqual([p["dir"] for p in plan_phases.parse_phase_rows(text)], ["02-b"])
+                broken = plan_phases.broken_phase_rows(text)
+                self.assertEqual(len(broken), 1)
+                self.assertIn(why, broken[0])
 
     def test_phase_ref_by_full_or_suffix_name(self):
         phases = plan_files.parse_phase_rows(PHASES_TEXT)

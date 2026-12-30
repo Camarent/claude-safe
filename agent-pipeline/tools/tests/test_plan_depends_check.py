@@ -143,6 +143,24 @@ class TestAndDonePathsClosure(unittest.TestCase):
             [f"{TASK_3}: reads src/base.py, which {TASK_2} produces, but {TASK_2} is not in {TASK_3}'s depends closure: add it to Depends"],
         )
 
+    def goal_problems(self, on_base):
+        d = stage(
+            {
+                f"{TASK_2}.md": task_with("src/base.py", "none"),
+                f"{TASK_3}.md": "Predicted paths: a.py\nGoal: call the reader of\n  src/base.py.\nTest: true\nDone: none\n",
+            }
+        )
+        return depends_line_problems(d, [ent(TASK_3)], [ent(TASK_2), ent(TASK_3)], repo=base_repo(on_base))
+
+    def test_a_new_file_named_only_in_the_goal_needs_the_task_that_makes_it(self):
+        self.assertEqual(
+            self.goal_problems([]),
+            [f"{TASK_3}: reads src/base.py, which {TASK_2} produces, but {TASK_2} is not in {TASK_3}'s depends closure: add it to Depends"],
+        )
+
+    def test_a_goal_that_names_a_file_of_the_base_is_not_a_problem(self):
+        self.assertEqual(self.goal_problems(["src/base.py"]), [])
+
     def test_done_path_missing_on_base_produced_by_a_task_depending_on_this_one_is_not_a_problem(self):
         # task-2 reads src/new.py; task-3 depends on task-2 and produces it: a Depends line on task-3 would cycle
         d = stage({f"{TASK_2}.md": task_with("a.py", "reads src/new.py"), f"{TASK_3}.md": f"Depends: {TASK_2}\n" + task_with("src/new.py", "none")})

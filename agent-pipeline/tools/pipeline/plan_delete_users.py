@@ -1,14 +1,24 @@
-"""plan.py check, cross-task part: a task that deletes or renames a file F while a later-wave task still edits a test file or docs markdown that names F. `delete-split:` is an error: the deletion and the test or docs removal belong in one task. Not mounted in plan_check yet; the task that mounts it re-exports delete_split_problems."""
+"""plan.py check, cross-task part: a task that deletes or renames a file F while a later-wave task still edits a test file or docs markdown that names F. `delete-split:` is an error: the deletion and the test or docs removal belong in one task. `delete-test:` is an error too: a task deletes a test file that the Test line of another task still runs."""
 
 import os
+import re
 
 from . import plan_files as pf
 from .plan_check_doc_links import links, removed_paths
 from .plan_check_task_rules import TEST_FILE_RE
-from .plan_files import paths_in
+from .plan_files import PATH_FILE, paths_in
+from .task_text import field_block
 from .util import read_text
 
 DELETE_SPLIT_KIND = "delete-split"
+DELETE_TEST_KIND = "delete-test"
+# a delete or rename verb and the paths right after it: only filler words, `and` and commas may stand between them
+DELETE_OBJECTS_RE = re.compile(
+    rf"\b(?:delet|remov|renam)(?:e|es|ing)\b(?P<objects>(?:[\s,]+(?:(?:the|both|old|stale|obsolete|whole|test|tests|file|files|module|and)\b(?![/.])|(?:{PATH_FILE})(?![\w/])))+)",
+    re.IGNORECASE,
+)
+DELETED_RE = re.compile(rf"(?P<path>{PATH_FILE})\s+(?:is|are|gets?)\s+(?:deleted|removed|renamed|gone)\b", re.IGNORECASE)
+ABSENCE_RE = re.compile(r"!\s+(?:test\s+)?-[ef]\s+\S+|\[\s+!\s+-[ef]\s+\S+")  # `test ! -e FILE`: this command passes only when the file is gone
 
 
 def _is_test_or_doc(path) -> bool:
@@ -39,3 +49,27 @@ def delete_split_problems(d, ents, repo) -> list[str]:
                     if links(gone, late_text, path)
                 )
     return out
+
+
+def _deleted_tests(text) -> list[str]:
+    """-> the test files the Goal or Done of a task TEXT deletes or renames, sorted: only a path that is the object of the verb
+    (`delete the old tests/test_a.py`, `tests/test_a.py is removed`), so `remove a case from tests/test_a.py` names none."""
+    prose = " ".join(value for name in ("Goal", "Done") for value in field_block(text, name)).replace("`", "")
+    found = {path for m in DELETE_OBJECTS_RE.finditer(prose) for path in re.findall(PATH_FILE, m.group("objects"))}
+    found |= {m.group("path") for m in DELETED_RE.finditer(prose)}
+    return sorted(p for p in found if TEST_FILE_RE.search(p))
+
+
+def delete_test_problems(d, ents) -> list[str]:
+    """-> one `delete-test:` error per (task X, other task Y, test file F) where X deletes or renames F and the Test line of Y names it.
+    The order of X and Y does not matter: the merged test run repeats every Test line after both. A `test ! -e F` in the line is no use of F."""
+    texts = {e["id"]: read_text(os.path.join(d, f"{e['id']}.md")) for e in ents}
+    runs = {tid: ABSENCE_RE.sub("", " ".join(field_block(text, "Test"))) for tid, text in texts.items()}
+    return [
+        f"{DELETE_TEST_KIND}: {tid} deletes or renames {gone}, but the Test line of {other} runs it, and the merged test run repeats that line: "
+        f"take {gone} out of the Test line of {other}, or move the deletion into {other}"
+        for tid, text in texts.items()
+        for gone in _deleted_tests(text)
+        for other, run in runs.items()
+        if other != tid and (links(gone, run) or links(os.path.basename(gone), run))
+    ]

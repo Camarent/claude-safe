@@ -19,7 +19,7 @@ from .configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
-from .configuration.verdicts import MARK_GAP_TASKS, STATUS_BLOCK_ASK
+from .configuration.status_marks import MARK_GAP_TASKS, STATUS_BLOCK_ASK
 from .verdicts import block_int, stricter_verdict
 
 logger = logging.getLogger(__name__)
@@ -101,6 +101,16 @@ VARIANT_CHECK = (
 )
 
 
+# the numbered check every review kind runs; the plan-reviewer agent file carries the same check in its own words
+CONTRADICTION_CHECK = (
+    "Check 3 (every stage): compare each task's Done criteria (its task-N.md in the plan folder) with the plan: the request, the goal and done_when of its phase, "
+    "and the Done criteria of the other tasks. When both cannot be true at once (one keeps a behaviour the other removes, two values for one setting, "
+    "a file one deletes and the other edits), the verdict is FAIL. "
+    'Write one `GAP: contradiction: <task> Done "<quoted text>" against <request, phase or task> "<quoted text>"` line per pair.'
+)
+_CONTRADICTION_RE = re.compile(r"^GAP:\s*contradiction\b", re.I)
+
+
 def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) -> str:
     """Prompt for the plan-reviewer: reads the request, Plan.md and TASKS.md of the feature, writes the report to report_path.
     ui: the stage has the ui flag; then the prompt adds UI_INPUT_CHECK."""
@@ -113,7 +123,7 @@ def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) ->
         f"Review the plan of feature {feature}. Scope: {_KIND_SCOPE[kind]}.\n"
         f"Read {os.path.join(folder, REQUEST_FILE)}, {os.path.join(folder, PLAN_FILE)} and {os.path.join(folder, TASKS_FILE)}.\n"
         "An Inputs path that is the Outputs of a task the reader lists in Depends: is not missing: the plan makes it. Do not report it.\n"
-        f"{ui_check}{VARIANT_CHECK}\n"
+        f"{ui_check}{VARIANT_CHECK}\n{CONTRADICTION_CHECK}\n"
         f"Write your report to {report_path}. For each problem write one line `GAP: <what is missing or wrong, and where>`.{gap_tasks}\n"
         "Put exactly one line as the first line of the report: `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (gaps the architect can fix) or `VERDICT: BLOCKED` (the request cannot be planned as written).\n"
         f"{STATUS_BLOCK_ASK}"
@@ -129,7 +139,7 @@ def run_review(
 ) -> ReviewResult:
     """One review, then up to PLAN_REVIEW_ROUNDS fix rounds: FAIL -> fix(report), then dispatch again to re-review.
 
-    The verdict and gaps come from the last review. Never raises on a bad report: an empty or garbled verdict returns '' at once;
+    The verdict and gaps come from the last review. Never raises on a bad report: an empty or garbled verdict returns '' at once; a DONE with a contradiction GAP counts as FAIL;
     a dispatch or fix exception returns ERROR."""
     model = review_model(kind, n_tasks)
     try:
@@ -141,6 +151,8 @@ def run_review(
     while True:
         verdict = parse_verdict(report)
         gaps = parse_gaps(report)
+        if verdict == VERDICT_DONE and any(_CONTRADICTION_RE.match(gap) for gap in gaps):
+            verdict = VERDICT_FAIL  # a reported contradiction never passes: both texts reach a dev otherwise
         if kind == KIND_COVER and (verdict == VERDICT_BLOCKED or cover_blocked(n_tasks, parse_gap_tasks(report), limit)):
             logger.warning("plan review cover: blocked (verdict %s, %d gap tasks)", verdict or "none", parse_gap_tasks(report))
             return ReviewResult(VERDICT_BLOCKED, gaps, model, rounds)

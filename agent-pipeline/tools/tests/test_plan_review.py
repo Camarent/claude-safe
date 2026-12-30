@@ -40,6 +40,34 @@ class Recorder:
             raise self.fix_error
 
 
+class ContradictionTest(unittest.TestCase):
+    GAP = 'GAP: contradiction: task-2 Done "the flag stays" against 01-a done_when "the flag is gone"'
+
+    def test_every_review_kind_compares_done_criteria_with_the_plan(self):
+        for kind in pr.REVIEW_KINDS:
+            with self.subTest(kind=kind):
+                text = pr.build_prompt(kind, "feat", "r.md")
+                self.assertIn(pr.CONTRADICTION_CHECK, text)
+                self.assertIn("GAP: contradiction:", text)
+
+    def test_a_contradicting_plan_fails_and_goes_to_the_planner_also_when_the_report_says_done(self):
+        for verdict in ("FAIL", "DONE"):
+            with self.subTest(verdict=verdict):
+                rec = Recorder(f"{self.GAP}\nVERDICT: {verdict}")
+                result = pr.run_review(pr.KIND_TASK, rec.dispatch, rec.fix)
+                self.assertEqual((result.verdict, result.gaps), ("FAIL", [self.GAP]))
+                self.assertIn(self.GAP, rec.fixed[0])
+
+    def test_another_gap_does_not_change_a_done_report(self):
+        rec = Recorder("GAP: task 3 names no test\nVERDICT: DONE")
+        self.assertEqual(pr.run_review(pr.KIND_TASK, rec.dispatch, rec.fix).verdict, "DONE")
+
+    def test_the_agent_file_carries_the_check(self):
+        agent = os.path.join(os.path.dirname(os.path.abspath(pr.__file__)), "..", "..", "agents", "plan-reviewer.md")
+        with open(agent, encoding="utf-8") as f:
+            self.assertIn("`GAP: contradiction: <task> Done", f.read())
+
+
 class ParseVerdictTest(unittest.TestCase):
     def test_done_fail_blocked(self):
         self.assertEqual(pr.parse_verdict(DONE_REPORT), "DONE")

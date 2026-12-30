@@ -63,6 +63,7 @@ KIND_LEVELS = {
     "exit-clause": WARN,  # a Done clause asks exit 0 of every step and the task names one that exits 1 by design (plan_check_scope.check_exit_clause)
     # errors
     "delete-split": ERROR,  # a task deletes a file that a later-wave test or docs file still names (plan_delete_users)
+    "delete-test": ERROR,  # a task deletes a test file that another task's Test line runs (plan_delete_users)
     "mode-644": ERROR,  # a Predicted script tracked as 100644 with no Mode line for it (plan_check_repo.mode_644_problems)
     "reply-stubs": WARN,  # a Goal or Done names a reply format change and a marker a tracked test file holds, unpredicted and unlisted (plan_reply_stubs)
     "const-drift": ERROR,  # a Done sets an UPPER_NAME a tracked .py file assigns a different string to, unquoted (plan_check_repo.const_drift_problems)

@@ -44,8 +44,8 @@ def _reads_repo_files(text):
 
 
 def _bare_copy_line(tid, text, predicted, repo):
-    """-> the `bare-copy:` advisory of one task, or None when it has no new test that reads repo files, or it lists the foreign-repo test."""
-    if FOREIGN_REPO_TEST in predicted:
+    """-> the `bare-copy:` advisory of one task, or None when it has no new test that reads repo files, it lists the foreign-repo test, or REPO has no such test (another project)."""
+    if FOREIGN_REPO_TEST in predicted or not os.path.isfile(os.path.join(repo, FOREIGN_REPO_TEST)):
         return None
     new_tests = _new_test_paths(repo, predicted)
     if not new_tests or not _reads_repo_files(text):
@@ -54,8 +54,8 @@ def _bare_copy_line(tid, text, predicted, repo):
 
 
 def _agent_cap_line(tid, predicted, repo):
-    """-> the `agent-cap:` advisory of one task, or None when it adds no agent prompt or lists the agent caps test."""
-    if AGENT_CAP_TEST in predicted:
+    """-> the `agent-cap:` advisory of one task, or None when it adds no agent prompt lists the agent caps test, or REPO has no such test (another project)."""
+    if AGENT_CAP_TEST in predicted or not os.path.isfile(os.path.join(repo, AGENT_CAP_TEST)):
         return None
     prompts = _new_agent_prompts(repo, predicted)
     if not prompts:

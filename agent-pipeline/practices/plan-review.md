@@ -42,6 +42,10 @@ A `BLOCKED` result stops the feature with the message `plan-review BLOCKED: anot
 
 `VARIANT_CHECK` in the review brief (`build_prompt`) asks the reviewer to list, from the code, every existing user-facing variant of a path that a task or phase replaces or moves from the user to the server: option, flag, setting, input form or command form. Variants the request never names count too. Each variant without a test gets one `GAP: variant <name> of <path> has no test (<task or phase>)` line. The plan-reviewer agent file carries the same check in its own words.
 
+## Contradiction check (every review kind)
+
+`CONTRADICTION_CHECK` in the review brief asks the reviewer to compare each task's Done criteria with the request, the goal and `done_when` of its phase and the Done criteria of the other tasks. Two texts that cannot both be true get one `GAP: contradiction: <task> Done "<text>" against <request, phase or task> "<text>"` line. A report with such a line counts as `FAIL`, also when its verdict says `DONE`, so the planner fixes the plan before a dev sees it.
+
 ## Verdict format
 
 The reviewer writes its report to the report path named in the prompt. A `VERDICT:` line ends the report (the parser takes the last one). It is one of:
