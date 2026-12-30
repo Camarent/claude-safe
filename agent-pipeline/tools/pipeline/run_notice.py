@@ -4,6 +4,8 @@ driver_run wraps the whole entry script (the fixer launch and the in-process mai
 
 planner_run wraps the plan entry script the same way, for a plan `run` call only: no start, one end message (planned, or plan
 failed) at the end, none inside a loop batch.
+
+A run or plan started inside an agent session (ENV_AGENT_SESSION) sends nothing: only the owner's own runs report.
 """
 
 import argparse
@@ -19,6 +21,7 @@ from typing import NamedTuple, NoReturn
 
 from . import entry, task_text, webskip
 from . import plan_files as pf
+from .backlog_checks import launch_refused
 from .backlog_message import RunEnd, batch_cost, run_end_message, start_message
 from .backlog_send import SECRET_KEYS, Post, Sender, make_sender, read_secrets
 from .configuration import (
@@ -28,6 +31,7 @@ from .configuration import (
     BACKLOG_SENDER_TELEGRAM,
     BACKLOG_TELEGRAM_MAX_CHARS,
     BLOCKED_FILE,
+    ENV_AGENT_SESSION,
     ENV_BACKLOG_BATCH,
     ENV_RUN_NOTICE,
     EXIT_LIMIT,
@@ -309,12 +313,14 @@ def _begin_run(
 ) -> tuple[datetime, str | None, bool]:
     """-> (start time, live log path, start sent) of the first process of the run NAME.
 
-    Sets the ENV_RUN_NOTICE marker in ENVIRON. A batch sends nothing and opens no live log. A run whose state file says it started
+    Sets the ENV_RUN_NOTICE marker in ENVIRON. A batch, and a launch that will be refused, sends nothing and opens no live log. A run whose state file says it started
     sends no second start. The state file is written only after a sent start, and only when the run folder exists.
     """
     start = now()
     environ[ENV_RUN_NOTICE] = _marker_text(os.getpid(), start)
     if environ.get(ENV_BACKLOG_BATCH):
+        return start, None, False
+    if launch_refused(work_dir, folder_of(work_dir, entry.name_of_stage(name)), None):  # the run that holds the lock has sent its own start
         return start, None, False
     log_path = _open_live_log(work_dir, name)
     state_path = run_state_path(work_dir, name)
@@ -338,7 +344,7 @@ def driver_run(
     """-> the exit code of RUN, the whole entry script, with one start message for a run ARGS names and one end message when it exits 0 (done). A blocked exit (any other code, or an exception) sends no end message. The start sets the ENV_RUN_NOTICE marker (its pid and start time) in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). The end cost is the batch cost of the feature folder of the run at the end, with no start cost subtracted: it counts every stage and phase of the feature, earlier runs included. A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends neither start nor end: the loop sends its own start and end. The first process of a run with a run folder copies its output into the run's live log file through LIVE, the scope the start message names; a batch, a child or a restart of the same pid opens none."""
     call = call_of(args)
     marker = _marker_of(environ.get(ENV_RUN_NOTICE))
-    if call is None or (marker is not None and marker.pid != os.getpid()):
+    if call is None or environ.get(ENV_AGENT_SESSION) or (marker is not None and marker.pid != os.getpid()):
         return run()
     name, work_dir = call
     sender = send(work_dir)
@@ -451,7 +457,7 @@ def planner_run(
     if call is None:
         return run()
     name, work_dir = call
-    sender = None if environ.get(ENV_BACKLOG_BATCH) else send(work_dir)
+    sender = None if environ.get(ENV_BACKLOG_BATCH) or environ.get(ENV_AGENT_SESSION) else send(work_dir)
     start, start_cost = now(), _start_cost(work_dir, cost_of)
     code = UNCAUGHT_EXIT
     try:

@@ -16,9 +16,11 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_run_lock, run_notice
 from pipeline.configuration import (
+    AGENT_SESSION_ON,
     BACKLOG_LOOP_KEY,
     BACKLOG_LOOP_SENDER_KEY,
     BLOCKED_FILE,
+    ENV_AGENT_SESSION,
     ENV_BACKLOG_BATCH,
     EXIT_BLOCKED,
     EXIT_LIMIT,
@@ -159,6 +161,10 @@ class PlanNoticeTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 2)
         self.assertIn("exit code 2", self.sender.texts[0])
 
+    def test_a_plan_started_in_an_agent_session_sends_nothing(self):
+        self.assertEqual(self.drive(self.call(), self.plan_run(0), environ={ENV_AGENT_SESSION: AGENT_SESSION_ON}), 0)
+        self.assertEqual(self.sender.texts, [])
+
     def test_batch_run_is_silent_for_planned_and_failed_plans(self):
         batch = {ENV_BACKLOG_BATCH: "1"}
         self.costs = [1.0, 3.5, 1.0, 3.5]  # two runs: the start and end cost of each
@@ -260,6 +266,7 @@ class PlanEntryNoticeTest(unittest.TestCase):
             self.assertLogs(level=logging.INFO) as logs,
             self.assertRaises(SystemExit) as caught,
         ):
+            os.environ.pop(ENV_AGENT_SESSION, None)  # the suite may itself run in an agent session
             os.environ.pop(ENV_BACKLOG_BATCH, None)  # outside a batch even when the caller runs in one; patch.dict restores it
             runpy.run_path(PLAN_ENTRY, run_name="__main__")
         self.assertEqual(caught.exception.code, EXIT_BLOCKED)

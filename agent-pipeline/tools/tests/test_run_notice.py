@@ -14,15 +14,18 @@ from pathlib import Path
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
 from pipeline import run_notice
+from pipeline.claude import session_env
 from pipeline.configuration import (
     BACKLOG_LOOP_LOCK_FILE,
     BACKLOG_LOOP_STATE_DIR,
     BACKLOG_SECRET_CHAT_KEY,
     BACKLOG_SECRET_TOKEN_KEY,
     BLOCKED_FILE,
+    ENV_AGENT_SESSION,
     ENV_BACKLOG_BATCH,
     ENV_RUN_NOTICE,
     EXIT_BLOCKED,
+    FEATURE_LOCK,
     FIXER_ENABLED_KEY,
     FIXER_KEY,
     FIXER_MAX_RUNS_DEFAULT,
@@ -30,6 +33,7 @@ from pipeline.configuration import (
     LIVE_LOG_FILE,
     METRICS_LOG,
     NO_FIXER_FLAG,
+    STAGE_LOCK,
     WEBTEST_SKIP_MARK,
     WEBTEST_STEP,
     WORK_DIR,
@@ -105,7 +109,7 @@ def _block(folder: Path, text: str, mtime: datetime) -> None:
     os.utime(path, (mtime.timestamp(), mtime.timestamp()))
 
 
-class RunNoticeTest(unittest.TestCase):
+class RunNoticeBase(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -123,6 +127,8 @@ class RunNoticeTest(unittest.TestCase):
     def drive(self, args: list[str], run=lambda: 0) -> int:
         return run_notice.driver_run(args, self.environ, run, lambda _work: self.sender, self.clock, cost_of=self.cost_of)
 
+
+class RunNoticeTest(RunNoticeBase):
     def drive_metrics(self, args: list[str], run) -> int:
         """Runs the driver with the real batch_cost, so the cost is read from the metrics logs of the project."""
         return run_notice.driver_run(args, self.environ, run, lambda _work: self.sender, self.clock)
@@ -493,6 +499,54 @@ class RunNoticeTest(unittest.TestCase):
         self.assertIsNone(run_notice.call_of(["run", "F/phases/01-a", "--dir", self.project]))
 
 
+class QuietLaunchTest(RunNoticeBase):
+    """A launch that is refused and a run an agent starts send nothing; a relaunch after a block sends no second start."""
+
+    ARGS = ("run", "F")
+
+    def setUp(self) -> None:
+        super().setUp()
+        _task(self.work / "F", "task-1", "a")
+
+    def launch(self, code: int = 0) -> int:
+        """One launch in its own process: the marker of an earlier launch is not inherited."""
+        self.environ.pop(ENV_RUN_NOTICE, None)
+        self.costs = [2.5]
+        return self.drive([*self.ARGS, "--dir", self.project], run=lambda: code)
+
+    def hold(self, lock: Path) -> int:
+        """-> the open descriptor that holds LOCK exclusively, closed after the test."""
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o644)
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return fd
+
+    def test_a_launch_refused_by_a_running_driver_sends_no_start(self):
+        for lock in (self.work / "F" / FEATURE_LOCK, self.work / "F" / "phases" / "01-a" / STAGE_LOCK, self.work / "other" / STAGE_LOCK):
+            with self.subTest(lock=str(lock.relative_to(self.work))):
+                fd = self.hold(lock)
+                self.assertEqual(self.launch(EXIT_BLOCKED), EXIT_BLOCKED)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                self.assertEqual(self.sender.texts, [])
+
+    def test_a_relaunch_after_a_block_sends_no_second_start(self):
+        for code in (EXIT_BLOCKED, EXIT_BLOCKED, 0):
+            self.launch(code)
+        self.assertEqual([("started" in text, "done" in text) for text in self.sender.texts], [(True, False), (False, True)])
+
+    def test_a_free_lock_file_left_by_a_dead_driver_does_not_silence_the_start(self):
+        Path(self.work, "F", FEATURE_LOCK).write_text("1\n", encoding="utf-8")
+        self.launch(EXIT_BLOCKED)
+        self.assertEqual(len(self.sender.texts), 1)
+
+    def test_a_run_started_in_an_agent_session_sends_nothing(self):
+        self.environ.update({k: v for k, v in session_env([], None).items() if k == ENV_AGENT_SESSION})
+        self.assertIn(ENV_AGENT_SESSION, self.environ)
+        self.launch()
+        self.assertEqual(self.sender.texts, [])
+
+
 class RunNoticeEntryTest(unittest.TestCase):
     """The composition root end to end: wave.py runs in a child process with INFO logging, a scratch HOME and a scratch project whose loop lock is held, so the driver is refused before any step."""
 
@@ -528,22 +582,22 @@ class RunNoticeEntryTest(unittest.TestCase):
     def notices(self, proc: subprocess.CompletedProcess) -> list[str]:
         return [line for line in proc.stderr.splitlines() if NOTICE_MARK in line]
 
-    def test_refused_in_process_sends_start_only_no_blocked_end(self):
+    def test_refused_in_process_sends_no_start(self):
         self.write_settings({"backlog_loop": {"sender": "none"}})
         proc = self.run_entry([NO_FIXER_FLAG])
         notices = self.notices(proc)
         self.assertEqual(proc.returncode, EXIT_BLOCKED, proc.stderr)
-        self.assertEqual(len(notices), 2, proc.stderr)
-        self.assertEqual(sum("proj S: started" in line for line in notices), 1, proc.stderr)
+        self.assertEqual(len(notices), 1, proc.stderr)
+        self.assertEqual(sum("proj S: started" in line for line in notices), 0, proc.stderr)
         self.assertEqual(sum("Pipeline blocked" in line for line in notices), 1, proc.stderr)
 
-    def test_refused_supervised_sends_start_only_from_the_parent(self):
+    def test_refused_supervised_sends_no_start(self):
         self.write_settings({"backlog_loop": {"sender": "none"}, FIXER_KEY: {FIXER_ENABLED_KEY: True, FIXER_MAX_RUNS_KEY: FIXER_MAX_RUNS_DEFAULT}})
         proc = self.run_entry([])
         notices = self.notices(proc)
         self.assertEqual(proc.returncode, EXIT_BLOCKED, proc.stderr)
-        self.assertEqual(len(notices), 2, proc.stderr)
-        self.assertEqual(sum("proj S: started" in line for line in notices), 1, proc.stderr)
+        self.assertEqual(len(notices), 1, proc.stderr)
+        self.assertEqual(sum("proj S: started" in line for line in notices), 0, proc.stderr)
         self.assertEqual(sum("Pipeline blocked" in line for line in notices), 1, proc.stderr)
 
 

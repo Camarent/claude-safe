@@ -11,8 +11,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 
 from pipeline import blocked_notice, fixer_hook, fixer_launch, stuck_reminder
 from pipeline.configuration import (
+    AGENT_SESSION_ON,
     BLOCKED_FILE,
     BLOCKED_PHASE_HEADER,
+    ENV_AGENT_SESSION,
     ENV_BACKLOG_BATCH,
     ENV_FIXER_CHILD,
     EXIT_BLOCKED,
@@ -123,6 +125,13 @@ class BlockedNoticeTest(unittest.TestCase):
         sender = _Sender()
         args = ["run", "feat", "--dir", self.project]
         notify = blocked_notice.blocked_notifier(args, {ENV_BACKLOG_BATCH: "1"}, lambda work_dir: sender)
+        notify()
+        self.assertEqual(sender.texts, [])
+
+    def test_a_run_of_an_agent_session_sends_no_blocked_message(self):
+        sender = _Sender()
+        args = ["run", "feat", "--dir", self.project]
+        notify = blocked_notice.blocked_notifier(args, {ENV_AGENT_SESSION: AGENT_SESSION_ON}, lambda work_dir: sender)
         notify()
         self.assertEqual(sender.texts, [])
 
