@@ -37,8 +37,14 @@ def blocked_text(folder: str, asks: Sequence[str]) -> str:
         header = _header_of(fixer_hook.report_path(folder, ask))
         if header is not None and header.status == FIX_NEEDS_LEAD:
             lines.append(BLOCKED_NOTICE_CAUSE_LABEL + plain(header.cause))
-    lines.append(BLOCKED_NOTICE_DECISION_LABEL + (plain(", ".join(asks)) or BLOCKED_NOTICE_NO_ASK))
+    lines.append(BLOCKED_NOTICE_DECISION_LABEL + (plain("; ".join(_ask_line(folder, ask) for ask in asks)) or BLOCKED_NOTICE_NO_ASK))
     return "\n".join(lines)
+
+
+def _ask_line(folder: str, ask: str) -> str:
+    """-> ASK with the decision line of its fix report, the ask id alone when the report has none."""
+    decision = fixer_hook.read_decision(fixer_hook.report_path(folder, ask))
+    return f"{ask}: {decision}" if decision else ask
 
 
 def _header_of(path: str) -> FixHeader | None:

@@ -12,6 +12,7 @@ from .public import PUBLIC_ROOT_CLAUDE_DIR
 HOME = os.environ.get("PIPELINE_HOME") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 TOOLS_DIR = os.path.join(HOME, "tools")
 CS_WAVE = os.path.join(HOME, "bin", "cs-wave")  # the stage/feature driver entry point (scripts/pipeline_auto.py execs it)
+CS_PLAN = os.path.join(HOME, "bin", "cs-plan")  # the installed plan wrapper: host agents call it by this full path
 WAVE_MODES = ("feature", "run")  # cs-wave subcommands the auto-mode launcher starts
 NO_TERMINAL_NOTE = (  # printed by the auto-mode launcher when it has no terminal: the stage would die with its session
     "pipeline_auto: no terminal attached. Launch this through the Bash tool with run_in_background, never a plain &\n"

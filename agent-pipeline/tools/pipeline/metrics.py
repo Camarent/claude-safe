@@ -1,5 +1,7 @@
 """metrics.jsonl: one line per session and one total, plus free-form event lines; per model/agent summary. Old `wave` rows/fields are ignored."""
 
+import contextlib
+import time
 from collections import defaultdict
 
 from .claude import SUMS
@@ -120,6 +122,16 @@ def _add_vibe_fields(rec, u) -> None:
 def event(c, name, **fields) -> None:
     """One free-form stat line (ev = NAME), e.g. the plan-context step; readers that look for ev == "session" skip it."""
     append_jsonl(c.metrics, {"ev": name, "ts": now(), "stage": c.stage, **fields})
+
+
+@contextlib.contextmanager
+def timed(parts, name):
+    """Set PARTS[NAME] to the seconds the `with` body took, also when it raises or returns early."""
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        parts[name] = round(time.monotonic() - start, 1)
 
 
 def missing_sessions(events, rows) -> list[str]:

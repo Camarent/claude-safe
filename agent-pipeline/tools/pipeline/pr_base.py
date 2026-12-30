@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 from . import gitx, pr_mode
-from .configuration import GIT_LONG_TIMEOUT_S, GIT_REMOTE, GIT_SAFE_ENV, MASTER_MERGED_STEP, TASKS_FILE, WORK_DIR
+from .configuration import GIT_LONG_TIMEOUT_S, GIT_REMOTE, GIT_SAFE_ENV, MASTER_MERGED_STEP, PHASE_DIR, PHASE_SEGMENT, PR_TITLE_TEXT_RE, TASKS_FILE, WORK_DIR
 from .configuration.pr_gates import GH_API_METHOD_FLAGS, GH_API_QUERY_FLAGS, GH_API_WRITE_FLAGS, GH_READ_RETRIES, GH_READ_VERBS, GH_TRANSIENT_MARKERS
 
 
@@ -124,16 +124,52 @@ def landed(repo, rel, br, pr=True):
     return f"{br} has work that is not in {rel} and its PR is not MERGED; merge it first, then skip {MASTER_MERGED_STEP} again"
 
 
+TITLE_TYPE_RANK = ("feat", "fix", "perf")  # the commit types a release is cut for, the one that raises the version most first
 TITLE_RE = re.compile(r"^[a-z]+(\([\w./-]+\))?!?: \S.{0,100}$")
 
 
+def task_lists(a_dir, stage) -> list[Path]:
+    """-> the task lists whose `pr-title:` lines are the release text of STAGE: its own,
+    and for a phase stage (FEATURE/phases/NN) every phase's and the feature's."""
+    root = Path(a_dir, WORK_DIR)
+    feature = stage.split(PHASE_SEGMENT)[0]
+    lists = [root / stage / TASKS_FILE]
+    if feature != stage:
+        lists += sorted((root / feature / PHASE_DIR).glob(f"*/{TASKS_FILE}"))
+        lists.append(root / feature / TASKS_FILE)
+    return lists
+
+
+def _title_rank(title) -> int:
+    """-> how much of a release a conventional TITLE asks for, 0 = the most: a breaking change, then the types of TITLE_TYPE_RANK, then any other type."""
+    head = title.split(":", 1)[0]
+    kind = re.split(r"[(!]", head, maxsplit=1)[0]
+    return 0 if head.endswith("!") else 1 + (TITLE_TYPE_RANK.index(kind) if kind in TITLE_TYPE_RANK else len(TITLE_TYPE_RANK))
+
+
+def _planned_title(a_dir, stage) -> str:
+    """-> the planned `pr-title:` of the feature of a phase STAGE: the title of the feature's own TASKS.md, else the phase title of the highest rank
+    (the first of equals), so a `chore` phase never hides a `fix`. "" for a plain stage and when no usable title is planned."""
+    lists = task_lists(a_dir, stage)
+    if len(lists) == 1:
+        return ""
+    *phases, feature = [
+        [t.strip() for t in PR_TITLE_TEXT_RE.findall(p.read_text(encoding="utf-8")) if TITLE_RE.match(t.strip())] if p.is_file() else [] for p in lists
+    ]
+    titles = feature or [t for found in phases for t in found]
+    return min(titles, key=_title_rank, default="")
+
+
 def merge_title(a_dir, stage, br):
-    """-> the squash commit title: the `pr-title:` line of the stage TASKS.md when it is `<type>(<area>): <what>`, else `chore(<stage>): <goal>`."""
+    """-> the squash commit title: the `pr-title:` line of the stage TASKS.md when it is `<type>(<area>): <what>`. A phase stage without one
+    (the finish phase lands the feature and plans no title) takes the planned title of its feature (_planned_title); else `chore(<stage>): <goal>`."""
     tl = os.path.join(a_dir, WORK_DIR, stage, TASKS_FILE)
     text = Path(tl).read_text(encoding="utf-8") if os.path.isfile(tl) else ""
-    m = re.search(r"(?im)^pr-title:\s*(.+)$", text)
-    if m and TITLE_RE.match(m[1].strip()):
-        return m[1].strip()
+    own = PR_TITLE_TEXT_RE.search(text)
+    if own and TITLE_RE.match(own[1].strip()):
+        return own[1].strip()
+    if title := _planned_title(a_dir, stage):
+        return title
     g = re.search(r"(?im)^goal:\s*(.+)$", text)
     goal = re.sub(r"\s+", " ", g[1]).strip(" .")[:80] if g else stage
     return f"chore({stage.split('/phases/')[0].split('/')[-1]}): {goal[:1].lower() + goal[1:]}"

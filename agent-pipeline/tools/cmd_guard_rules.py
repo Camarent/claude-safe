@@ -15,6 +15,8 @@ from pipeline.configuration import (
     BACKLOG_GIT_READERS,
     BACKLOG_GLOB_CHARS,
     BACKLOG_GLOB_READERS,
+    BACKLOG_INTERPRETER_CODE_OPTS,
+    BACKLOG_INTERPRETER_VALUE_OPTS,
     BACKLOG_LOOP_SCRIPT,
     BACKLOG_LOOP_WRAPPER,
     BACKLOG_PLAN_CMD_NAME,
@@ -32,12 +34,15 @@ from pipeline.configuration import (
     BACKLOG_RUN_SUBS,
     BACKLOG_SCRIPT,
     BACKLOG_SHELL_RUNNERS,
+    BACKLOG_STDIN_INTERPRETERS,
+    BACKLOG_STDIN_WORDS,
     BACKLOG_STORE_NAMES,
     BACKLOG_WRAPPER,
     BACKLOG_WRITE_MARKS,
     BACKLOG_WRITE_OPTS,
     BUSY_LOOP_NOOP,
     BUSY_LOOP_WAIT,
+    CS_PLAN,
     QRUN_WRAPPER,
     SED_PRINT_SCRIPT,
     SERVE_SCRIPT,
@@ -156,6 +161,7 @@ def servectl_why(segs):
 BACKLOG_TOKEN = re.compile(r"[^\s()`'\"$;&|<>{}]+")  # a shell word, cut at quotes, substitution and operator characters
 BACKLOG_SUBSTITUTIONS = ("$(", "`", "<(", ">(", "<<")  # text that runs a command from inside an argument, or feeds a here-string or heredoc into one
 BACKLOG_QUOTED = re.compile(r'''\\.|'[^']*'|"(?:\\.|[^"\\])*"''')  # an escaped character or a quoted span
+BACKLOG_ANSI_QUOTE = "$'"  # opens an ANSI-C string: a backslash-quote does not end it, so BACKLOG_QUOTED cannot read it
 BACKLOG_REFLOG = re.compile(r"@\{\d+\}")  # a git reflog selector (HEAD@{1}): no brace expansion
 
 
@@ -225,7 +231,10 @@ def _writes_output(words, bare):
 def _plan_sub(words):
     """-> the cs-plan subcommand of WORDS when they are a cs-plan call (`cs-plan SUB`) or a direct plan script call
     (`python3 [-I] .../tools/plan.py SUB`); "" otherwise."""
-    if words[0] == BACKLOG_PLAN_CMD_NAME:  # the bare wrapper word only: an executable of that name at any path is not the plan tool
+    if words[0] in (
+        BACKLOG_PLAN_CMD_NAME,
+        CS_PLAN,
+    ):  # the bare wrapper word or its installed full path: an executable of that name at any other path is not the plan tool
         return words[1]
     name = os.path.basename(words[0])
     rest = words[1:]
@@ -281,7 +290,8 @@ def _words_are_data(seg):
     (BACKLOG_READERS, `git` with a BACKLOG_GIT_READERS subcommand, `sed -n` print-only, `find` without a BACKLOG_FIND_RUN option; none of them runs a program
     through a BACKLOG_RUN_OPTS or BACKLOG_RUN_SHORT option, and the shell rewrites nothing that matters, see `_command_is_data`) or an agent's own cs-backlog call,
     each optionally behind `snip`, `snip run [--]` or `cs-qrun --`. The words come from shlex, so quotes and escapes resolve as the shell resolves them; unbalanced quotes give False."""
-    if any(mark in seg for mark in BACKLOG_SUBSTITUTIONS):
+    live = seg if BACKLOG_ANSI_QUOTE in seg else BACKLOG_QUOTED.sub(lambda m: "_" if m.group(0)[0] == "'" else m.group(0), seg)
+    if any(mark in live for mark in BACKLOG_SUBSTITUTIONS):  # the shell runs nothing inside single quotes, so a backtick there is text
         return False
     try:
         words = _unwrap_wrappers(shlex.split(seg))
@@ -291,12 +301,43 @@ def _words_are_data(seg):
 
 
 def _runs_shell(seg):
-    """-> True when the command word of SEG, after wrappers, is a BACKLOG_SHELL_RUNNERS word (a shell or xargs): it runs the text a reader prints. Unbalanced quotes give False (`_words_are_data` already judges such a segment as a command)."""
+    """-> True when the command word of SEG, after wrappers, is a BACKLOG_SHELL_RUNNERS word (a shell or xargs) or an interpreter that reads its code from the
+    input (`_runs_its_input`): it runs the text a reader prints. Unbalanced quotes give False (`_words_are_data` already judges such a segment as a command)."""
     try:
         words = _unwrap_wrappers(shlex.split(seg))
     except ValueError:
         return False
-    return bool(words) and os.path.basename(words[0]) in BACKLOG_SHELL_RUNNERS
+    if not words:
+        return False
+    return os.path.basename(words[0]) in BACKLOG_SHELL_RUNNERS or _runs_its_input(words)
+
+
+INTERPRETER_VERSION = re.compile(r"[\d.]+$")
+
+
+def _runs_its_input(words):
+    """-> True when WORDS is an interpreter call (BACKLOG_STDIN_INTERPRETERS) that reads its code from the input: no script operand and no option that gives
+    the code or a module.
+    With one of these the input is data for that code, so the call passes."""
+    name = INTERPRETER_VERSION.sub("", os.path.basename(words[0])).removesuffix("js")  # `python3.12` is python, `nodejs` is node
+    letters = BACKLOG_STDIN_INTERPRETERS.get(name)
+    if letters is None:
+        return False
+    value_opts = BACKLOG_INTERPRETER_VALUE_OPTS[name]
+    args = iter(words[1:])
+    for w in args:
+        if w in value_opts:
+            next(args, "")
+        elif w in BACKLOG_STDIN_WORDS:
+            return True
+        elif w.startswith("--"):
+            if w.partition("=")[0] in BACKLOG_INTERPRETER_CODE_OPTS:
+                return False
+        elif w[:2] in value_opts:
+            continue  # `-Mstrict`, `-Werror`: the value is in the word
+        elif not w.startswith("-") or any(c in w for c in letters):  # a script operand, or `-c TEXT`
+            return False
+    return True
 
 
 def _backlog_words(segs):

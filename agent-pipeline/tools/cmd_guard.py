@@ -36,6 +36,7 @@ IMPORT_FAILURE = ""  # set when the pipeline package does not import: verdict() 
 try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import denial_log
+    from cmd_guard_queue import queue_write_why
     from cmd_guard_rules import (
         BENIGN_REDIRECT,
         backlog_why,
@@ -425,7 +426,7 @@ def verdict_rule(cmd, agent=False):
         ("servectl", lambda: servectl_why(segs)),
         ("sed", lambda: sed_why(unquoted_segments(cmd))),
         ("busy_loop", lambda: busy_loop_why(text)),
-    ) + ((("backlog", lambda: backlog_why(segs)),) if agent else ()):
+    ) + ((("backlog", lambda: backlog_why(segs) or queue_write_why(cmd)),) if agent else ()):
         reason = why()
         if reason:
             return rule, reason

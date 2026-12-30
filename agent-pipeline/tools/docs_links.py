@@ -14,6 +14,7 @@ from pathlib import Path
 FENCE = re.compile(r"^\s*(```|~~~)")
 CODE_SPAN = re.compile(r"`[^`]*`")
 LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+REFERENCE = re.compile(r"^ {0,3}\[([^\]^][^\]]*)\]:\s*<?([^\s>]+)")  # a reference definition `[text]: target`; `[^1]:` is a footnote
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 EXTERNAL = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
@@ -60,7 +61,7 @@ def problems(doc):
     """Return one message per broken relative link or anchor in the markdown file doc."""
     out = []
     for line in prose_lines(doc.read_text(encoding="utf-8")):
-        for text, target in LINK.findall(line):
+        for text, target in LINK.findall(line) + REFERENCE.findall(line):
             if EXTERNAL.match(target):
                 continue
             path, _, fragment = target.partition("#")

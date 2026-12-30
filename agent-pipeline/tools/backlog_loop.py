@@ -28,6 +28,7 @@ from pipeline.backlog_checks import wave_held
 from pipeline.backlog_file import BacklogError, backlog_store
 from pipeline.backlog_gh import gh_login_refusal
 from pipeline.backlog_git import BacklogGit
+from pipeline.backlog_merged import stage_merged
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_prune import PrunedFolder, default_probes, folder_days_of, prune_batch_folders
 from pipeline.backlog_send import http_post, make_sender, read_secrets
@@ -92,6 +93,7 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
     if cap < 1:  # refused here, once per wake, with the setting named: the picker would raise without it
         raise BacklogError(f"{BACKLOG_LOOP_KEY}.{BACKLOG_LOOP_CAP_KEY} must be at least 1, got {cap}: set it in pipeline.json")
     folder_days = folder_days_of(loop_cfg)  # refused here too, once per wake: a bad setting names itself
+    watched = tuple(Path(folder) for folder in loop_cfg[BACKLOG_LOOP_WATCH_KEY]) if BACKLOG_LOOP_WATCH_KEY in loop_cfg else (repo,)
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
     gh_env = {
         k: v for k, v in read_secrets(secrets_path, (BACKLOG_GH_TOKEN_KEY,)).items() if v
@@ -113,23 +115,35 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         pause_command=f"{BACKLOG_WRAPPER} pause",
         batch_cap=cap,
         gh_refusal=lambda: gh_login_refusal(str(repo), gh_env),
-        watched=tuple(Path(folder) for folder in loop_cfg[BACKLOG_LOOP_WATCH_KEY]) if BACKLOG_LOOP_WATCH_KEY in loop_cfg else (repo,),
+        watched=watched,
         stuck_hours=loop_cfg.get(BACKLOG_LOOP_STUCK_HOURS_KEY, BACKLOG_LOOP_STUCK_HOURS),
         driver_live=wave_held,
         self_filed_limit=loop_cfg.get(BACKLOG_LOOP_SELF_FILED_LIMIT_KEY, BACKLOG_LOOP_SELF_FILED_LIMIT),
-        prune=lambda folder_repo, dry_run: _prune_folders(folder_repo, folder_days, dry_run),
+        merged=lambda folder, stage: stage_merged(folder, stage, gh_env),
+        prune=lambda folder_repo, dry_run: _prune_folders(folder_repo, folder_days, dry_run, watched),
         store=lambda folder: backlog_store(folder, {}),  # the loop owns no batch: origin is the project
     )
     return ports, settings
 
 
-def _prune_folders(repo: Path, folder_days: int, dry_run: bool) -> list[PrunedFolder]:
-    """-> the batch folders of REPO the prune takes: deleted, or listed on a dry run. A wake calls it with dry_run False while it holds
-    the loop lock of REPO itself, so that lock reads as free; a listing takes no lock and keeps the real lock doubt."""
+def _prune_folders(repo: Path, folder_days: int, dry_run: bool, watched: Sequence[Path] = ()) -> list[PrunedFolder]:
+    """-> the batch folders of REPO and of the WATCHED projects the prune takes: deleted, or listed on a dry run. A wake calls it with dry_run
+    False while it holds the loop lock of REPO itself, so that lock reads as free; every other lock, and each lock of a listing, is really probed.
+    FOLDER_DAYS is REPO's limit; a watched project keeps its own folder_days setting."""
     probes = default_probes()
+    real_held = probes.loop_lock_held
     if not dry_run:
-        probes = replace(probes, loop_lock_held=lambda _repo: False)
-    return prune_batch_folders([repo], probes, folder_days, dry_run=dry_run)
+        probes = replace(probes, loop_lock_held=lambda folder: folder != repo and real_held(folder))
+    pruned = prune_batch_folders([repo], probes, folder_days, dry_run=dry_run)
+    for folder in dict.fromkeys(path.resolve() for path in watched):
+        if folder == repo.resolve():
+            continue
+        try:
+            days = folder_days_of(project_config(folder).get(BACKLOG_LOOP_KEY, BACKLOG_LOOP_DEFAULT))
+            pruned += prune_batch_folders([folder], probes, days, dry_run=dry_run)
+        except Exception:  # one watched project's failure must not stop the wake of this one; the traceback is logged here
+            logger.exception("batch folder prune of the watched project %s failed", folder)
+    return pruned
 
 
 def _list_prunes(projects: Sequence[str], build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None) -> int:
@@ -151,7 +165,7 @@ def _list_prunes(projects: Sequence[str], build: Callable[[Path], tuple[LoopPort
             code = FAILED_EXIT
             continue
         for rec in settings.prune(repo, True) if settings.prune is not None else ():
-            print(f"would delete {repo / WORK_DIR / rec.name}, age {rec.age_days:.1f} days")
+            print(f"would delete {rec.project / WORK_DIR / rec.name}, age {rec.age_days:.1f} days")
     return code
 
 
@@ -258,7 +272,7 @@ def _uninstall(timer: TimerPorts | None) -> int:
 
 def _remind_stuck(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
     """Run the stuck reminder over the watched folders of the loop at REPO. A failure is logged here and never stops the wake."""
-    stuck_ports = StuckPorts(now=ports.now, send=ports.send, driver_live=settings.driver_live)
+    stuck_ports = StuckPorts(now=ports.now, send=ports.send, driver_live=settings.driver_live, merged=settings.merged)
     try:
         remind(LoopState(repo), settings.watched, stuck_ports, settings.stuck_hours)
     except Exception:

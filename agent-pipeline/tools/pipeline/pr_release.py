@@ -10,7 +10,6 @@ from . import pr_base, pr_mode, release_changelog, release_files
 from .configuration import GIT_NETWORK_TIMEOUT_S, MASTER_MERGED_STEP, PLAN_FILE, PROJECT_DEFAULTS, TASKS_FILE, WORK_DIR, release_branch
 from .configuration.release import (
     PHASE_DIR,
-    PHASE_SEGMENT,
     PR_TITLE_TEXT_RE,
     RELEASE_EXTRA_WORKFLOW,
     RELEASE_KEY,
@@ -265,22 +264,10 @@ def _changelog_name(cfg) -> str:
     return cfg.get("changelog_file", PROJECT_DEFAULTS["changelog_file"])
 
 
-def _task_lists(a_dir, stage) -> list[Path]:
-    """-> the task lists whose `pr-title:` lines are the release text of STAGE: its own,
-    and for a phase stage (FEATURE/phases/NN) every phase's and the feature's."""
-    root = Path(a_dir, WORK_DIR)
-    feature = stage.split(PHASE_SEGMENT)[0]
-    lists = [root / stage / TASKS_FILE]
-    if feature != stage:
-        lists += sorted((root / feature / PHASE_DIR).glob(f"*/{TASKS_FILE}"))
-        lists.append(root / feature / TASKS_FILE)
-    return lists
-
-
 def _pr_titles(a_dir, stage) -> list[str]:
-    """-> the `pr-title:` texts of the task lists of STAGE (_task_lists), each text once, first seen first. Commit subjects are never read."""
+    """-> the `pr-title:` texts of the task lists of STAGE (pr_base.task_lists), each text once, first seen first. Commit subjects are never read."""
     titles: list[str] = []
-    for tl in _task_lists(a_dir, stage):
+    for tl in pr_base.task_lists(a_dir, stage):
         if tl.is_file():
             titles += PR_TITLE_TEXT_RE.findall(tl.read_text(encoding="utf-8"))
     return list(dict.fromkeys(titles))
@@ -306,7 +293,7 @@ def _changelog_entry(repo, cfg, a_dir, stage, new) -> tuple[str, str] | None:
         return None
     titles, names = _pr_titles(a_dir, stage), _stage_names(stage)
     if not release_changelog.has_text(titles, names):
-        raise pr_base.BlockedError(f"no usable pr-title for the {name} entry: add `pr-title: <type>(<area>): <what>` to {_task_lists(a_dir, stage)[0]}")
+        raise pr_base.BlockedError(f"no usable pr-title for the {name} entry: add `pr-title: <type>(<area>): <what>` to {pr_base.task_lists(a_dir, stage)[0]}")
     new_text = release_changelog.insert(text, release_changelog.section(titles, new, names=names), new)
     return None if new_text is None else (name, new_text)
 

@@ -15,7 +15,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import time
 
-from pipeline import gate_record, gitx, slow_suite
+from pipeline import gate_record, gitx, proc_tree, run_memory, slow_suite
 from pipeline.configuration import (
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
@@ -26,6 +26,7 @@ from pipeline.configuration import (
     GATE_KIND_MUTATION,
     GATE_TIMEOUT_S,
     JOB_WT_PATH_PARTS,
+    MEMORY_STOP_EXIT,
     MUTATION_GATE_TIMEOUT_S,
     QRUN_ENV,
     QRUN_LOG_MAX_AGE_S,
@@ -54,8 +55,6 @@ from qrun_parts import (
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 PR_SET_CHILD_SUBREAPER = 36  # prctl option (Linux): orphaned descendants reparent to qrun, so the /proc walk still finds them
-KILL_ROUNDS = 5  # snapshot-and-kill passes: a process forked between snapshot and kill dies in the next
-REAP_S = 5  # seconds to wait for the pipe to close after the kill
 
 
 def _nearest_pipeline():
@@ -135,7 +134,7 @@ def _postgres(deadline):
             raise _PgError(f"qrun: {QRUN_PG_FLAG}: start command exit {p.returncode}, no URL printed")
         yield {var: lines[-1].strip()}
     finally:
-        _kill_descendants()
+        proc_tree.kill_below(os.getpid())
         shutil.rmtree(inst, ignore_errors=True)
 
 
@@ -162,42 +161,10 @@ def _timeout():
     return min(script_timeout(), command_timeout(GATE_TIMEOUT_S))
 
 
-def _descendants(pid):
-    """-> pids of every process below PID (read from /proc; a Linux host)."""
-    kids: dict = {}
-    for e in os.listdir("/proc"):
-        if e.isdigit():
-            try:
-                with open(f"/proc/{e}/stat", encoding="utf-8") as f:
-                    kids.setdefault(int(f.read().rsplit(")", 1)[1].split()[1]), []).append(int(e))
-            except (OSError, ValueError, IndexError):
-                continue
-    out, todo = [], [pid]
-    while todo:
-        for c in kids.get(todo.pop(), []):
-            out.append(c)
-            todo.append(c)
-    return out
-
-
-def _kill_descendants():
-    """Kill everything qrun started, its tree and the orphans that reparented to qrun (qrun is their subreaper)."""
-    for _ in range(KILL_ROUNDS):
-        pids = _descendants(os.getpid())
-        if not pids:
-            break
-        for pid in pids:
-            with contextlib.suppress(OSError):
-                os.kill(pid, signal.SIGKILL)
-
-
 def _kill_tree(p):
     """Kill P and everything it started (also orphans, qrun is their subreaper), then reap it; return its output. P stays in qrun's own process group, so a kill of that group (a session timeout, Ctrl-C) reaches it too."""
-    _kill_descendants()
-    try:
-        return p.communicate(timeout=REAP_S)[0]
-    except subprocess.TimeoutExpired:  # a grandchild that left the tree still holds the pipe
-        return b""
+    proc_tree.kill_below(os.getpid())
+    return proc_tree.reap(p)
 
 
 def _on_term(_signum, _frame):
@@ -263,9 +230,11 @@ def _run_in(cmd, log, scratch, extra_env, wait):
     else:
         old = signal.signal(signal.SIGTERM, _on_term)
         try:
-            raw, rc = p.communicate(timeout=wait)[0], p.returncode
+            raw, rc = run_memory.communicate(p, wait, lambda: proc_tree.descendants(os.getpid()), run_memory.limit_mb), p.returncode
         except subprocess.TimeoutExpired:
-            raw, rc = (_kill_tree(p) or b"") + f"qrun: timeout after {_timeout():g} s (ORCH_SCRIPT_TIMEOUT)\n".encode(), 124
+            raw, rc = _kill_tree(p) + f"qrun: timeout after {_timeout():g} s (ORCH_SCRIPT_TIMEOUT)\n".encode(), 124
+        except run_memory.MemoryLimitError as e:
+            raw, rc = _kill_tree(p) + f"qrun: {e}\n".encode(), MEMORY_STOP_EXIT
         except BaseException:
             _kill_tree(p)
             raise

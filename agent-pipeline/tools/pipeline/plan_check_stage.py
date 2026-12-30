@@ -75,7 +75,7 @@ from .plan_check_task import (
     workspace as workspace,
 )
 from .plan_collect import collect_problems
-from .plan_delete_users import delete_split_problems
+from .plan_delete_users import delete_split_problems, delete_test_problems
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
 from .plan_done_contract import done_contract_problems
@@ -287,7 +287,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += stress_problems(d, ents)
     probs += report_claim_problems(d, ents)
     probs += done_contract_problems(d, ents, repo)
-    probs += delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
+    probs += delete_split_problems(d, ents, repo) + delete_test_problems(d, ents) + bare_copy_problems(d, ents, repo)
     probs += _test_syntax_problems(d, ents)
     probs += task_gate_problems(d, ents, project(workspace(d)))
     probs += feat_title_problems(d, read_text(tasks_path(d)))

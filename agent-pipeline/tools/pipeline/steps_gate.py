@@ -18,7 +18,7 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
-from .configuration.verdicts import MARK_GATE, MARK_LOCAL_DOWN, MARK_PLAN_GAP
+from .configuration.status_marks import MARK_GATE, MARK_LOCAL_DOWN, MARK_PLAN_GAP
 from .event_cause import script_ids
 from .event_links import gate_dispatch
 from .report_marks import marks

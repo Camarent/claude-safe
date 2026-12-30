@@ -103,6 +103,7 @@ def _run_preflight(a, cfg, repo, folder, head):
         lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True)),
         lambda rs: {r[1] for r in rs if r[1]} == {TEST_TIMEOUT_EXIT},
         overload_wait.host_of(a),
+        a.dir,
     )
     bad = [r for r in results if r[1] != 0]
     if not bad:

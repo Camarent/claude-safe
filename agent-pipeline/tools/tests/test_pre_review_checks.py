@@ -276,7 +276,7 @@ class ReviewCheckScriptTest(unittest.TestCase):
 
     def test_a_run_past_the_time_budget_is_a_named_check_error_not_red_tests(self):
         expired = review_checks.subprocess.TimeoutExpired("t", 1)
-        with mock.patch.object(review_checks.subprocess, "run", side_effect=expired), self.assertRaisesRegex(review_checks.CheckRunError, "ran past"):
+        with mock.patch.object(review_checks.run_memory, "run", side_effect=expired), self.assertRaisesRegex(review_checks.CheckRunError, "ran past"):
             review_checks.red_tests("/wt", ["tests/test_a.py"], TEST_CMD)
 
 
@@ -344,6 +344,18 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         paths = [a for a in shlex.split(cmd) if a.endswith(".py")]
         red = [p for p in paths if not os.path.exists(p) or "BROKEN" in Path(p).read_text(encoding="utf-8")]
         return (1 if red else 0), "\n".join(f"FAILED {p}" for p in red)
+
+    def test_a_changed_test_outside_the_tests_dir_or_in_another_language_counts_for_a_runner_that_can_run_it(self):
+        for rel in ("pkg/test_b.py", "web/b.test.ts", "node_modules/x/c.test.ts", "tests/sub/test_c.py"):
+            self.write(rel, "ok\n")
+        paths = ["pkg/test_b.py", "web/b.test.ts", "node_modules/x/c.test.ts", "tests/sub/test_c.py"]
+        for cmd, want in (
+            ("pytest -q {files}", ["pkg/test_b.py", "tests/sub/test_c.py"]),
+            ("npx vitest run {files}", ["web/b.test.ts"]),
+            ("scripts/dev.sh test {files}", []),  # ptest reads the flat tests dir only
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review_checks._own_tests(self.root, paths, SOURCE_ROOT, cmd), want)
 
     def test_many_green_files_run_in_one_runner_call(self):
         self.write("tests/test_b.py", "ok\n")
@@ -475,6 +487,32 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("could not run", text)
         self.assertIn("no venv", text)
+
+    def test_a_new_or_edited_red_test_file_is_selected_and_fails_the_check(self):
+        for rel in ("tests/test_new.py", "tests/test_a.py"):
+            with self.subTest(rel=rel):
+                self.job_commit(rel, "x = 'BROKEN'\n")
+                passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, ".", runner=self.runner)
+                self.assertFalse(passed)
+                self.assertIn(rel, text)
+
+    def test_a_pytest_collection_error_on_the_base_is_a_check_error(self):
+        base_output = "ERROR collecting tests/test_a.py\nERROR tests/test_a.py\nInterrupted: 1 error during collection\n"
+        self.job_commit("tests/test_a.py", "BROKEN\n")
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+            passed, text = review_checks.check_tests(
+                self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=lambda cmd, cwd: self.runner(cmd, cwd) if cwd == self.root else (2, base_output)
+            )
+        self.assertFalse(passed)
+        self.assertIn("could not run", text)
+
+    def test_the_real_pytest_import_error_on_the_base_is_a_check_error(self):
+        self.base_and_job("import no_such_module_on_the_base\n")
+        cmd = f"{shlex.quote(sys.executable)} -m pytest -q -p no:cacheprovider {{files}}"
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+            passed, text = review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT)
+        self.assertFalse(passed)
+        self.assertIn("could not run", text)
 
 
 if __name__ == "__main__":

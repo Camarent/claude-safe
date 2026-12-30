@@ -27,6 +27,11 @@ class DocsLinksTest(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def test_a_broken_reference_link_is_reported(self):
+        doc = self.root / "r.md"
+        doc.write_text('[good]: b.md#intro\n[gone]: <nope.md> "t"\n[web]: https://example.com\n[^1]: a footnote\n[anchor]: b.md#no\n', encoding="utf-8")
+        self.assertEqual(docs_links.problems(doc), [f"{doc}: [gone](nope.md): no such file", f"{doc}: [anchor](b.md#no): no such anchor"])
+
     def test_missing_file_and_missing_anchor_fail_naming_doc_and_link(self):
         errors = docs_links.problems(self.root / "a.md")
         self.assertEqual(len(errors), 2, errors)

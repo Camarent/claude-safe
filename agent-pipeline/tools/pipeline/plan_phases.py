@@ -18,6 +18,9 @@ from .util import read_text, write_text
 PHASE_HEAD = "| phase | goal | done_when | depends | paths | status | tasks |\n|---|---|---|---|---|---|---|\n"
 PHASE_ROW_COLS = (6, PLAN_PHASE_ROW_TASKS_COLS)  # 6 columns = a Plan.md written before the tasks estimate
 CELL_PIPE_RE = re.compile(r"(\\*)\|")  # a pipe with the backslashes before it: an odd count escapes the pipe
+QUOTED_SPAN_RE = re.compile(r'`[^`]*`|"[^"]*"')  # a code span or a quoted text of a hand-written row
+PHASE_HEAD_CELL = "phase"  # the first cell of the header row of the phase table
+ROW_PREVIEW = 80  # characters of a broken row shown in its message
 PHASE_PREFIX = re.compile(r"^\d{2}-")  # the NN- a phase name may carry before the command adds its own
 
 
@@ -77,26 +80,48 @@ def _is_phase_dir(name):
     )
 
 
+def _phase_cells(line) -> list[str]:
+    """-> the cells of the phase row LINE. When the plain cut gives no phase row, a `|` inside backticks or double quotes is read as text of its cell."""
+    cells = split_row(line)
+    if not cells or not _is_phase_dir(cells[0]) or not _row_problem(cells):
+        return cells
+    quoted = split_row(QUOTED_SPAN_RE.sub(lambda m: CELL_PIPE_RE.sub(lambda p: p[0] if len(p[1]) % 2 else p[1] + "\\|", m[0]), line))
+    return cells if _row_problem(quoted) else quoted
+
+
+def _row_problem(cells) -> str:
+    """-> why CELLS (a row that starts with a phase folder name) are no phase row, "" when they are one."""
+    if len(cells) not in PHASE_ROW_COLS:
+        return f"{len(cells)} columns, needs {PLAN_PHASE_ROW_TASKS_COLS}"
+    if len(cells) == PLAN_PHASE_ROW_TASKS_COLS and cells[-1].isalpha():  # a 6-column row cut once more by a `|` in a cell: the status sits in the tasks column
+        return f"the tasks column holds `{cells[-1]}`, not a number"
+    return ""
+
+
 def parse_phase_rows(plan_md_text) -> list[dict]:
     out = []
     for line in plan_md_text.splitlines():
-        c = split_row(line)
-        if len(c) in PHASE_ROW_COLS and _is_phase_dir(c[0]):
+        c = _phase_cells(line)
+        if c and _is_phase_dir(c[0]) and not _row_problem(c):
             est = int(c[6]) if len(c) == PLAN_PHASE_ROW_TASKS_COLS and c[6].isdigit() else 0
             out.append({"dir": c[0], "goal": c[1], "done_when": c[2], "depends": csv(c[3]), "paths": csv(c[4]), "status": c[5], "tasks": est})
     return out
 
 
 def broken_phase_rows(plan_md_text) -> list[str]:
-    """-> one text per phase row that parse_phase_rows cannot read: the row starts with a phase folder name and its column count is wrong."""
+    """-> one text per phase row that parse_phase_rows cannot read: a row that starts with a phase folder name and has wrong columns,
+    or a row of the phase table (the lines right under its header) whose first cell is no phase folder name."""
     out = []
+    in_table = False
     for line in plan_md_text.splitlines():
-        c = split_row(line) if line.lstrip().startswith("|") else []
-        if c and _is_phase_dir(c[0]) and len(c) not in PHASE_ROW_COLS:
-            out.append(
-                f"{PLAN_FILE}: the row of phase {c[0]} is broken: {len(c)} columns, needs {PLAN_PHASE_ROW_TASKS_COLS}; "
-                "write a `|` inside a cell as `\\|` (cs-plan amend does it)"
-            )
+        c = _phase_cells(line) if line.lstrip().startswith("|") else []
+        if not c or c[0] == PHASE_HEAD_CELL:
+            in_table = bool(c)
+        elif not _is_phase_dir(c[0]):
+            if in_table and c[0].strip("-: "):
+                out.append(f"{PLAN_FILE}: the row `{line.strip()[:ROW_PREVIEW]}` is broken: its first cell `{c[0]}` is no `NN-name` phase folder")
+        elif why := _row_problem(c):
+            out.append(f"{PLAN_FILE}: the row of phase {c[0]} is broken: {why}; write a `|` inside a cell as `\\|` (cs-plan amend does it)")
     return out
 
 

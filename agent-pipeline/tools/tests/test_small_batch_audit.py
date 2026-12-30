@@ -10,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_batch, audit_intake, audit_phases, nits_store
 from pipeline.configuration import CLEAN, ESCALATE, FIXES, MODEL_SONNET, WORK_DIR
-from pipeline.configuration.verdicts import NITS_MISSING_KEY
+from pipeline.configuration.status_marks import NITS_MISSING_KEY
 
 FLAGS = {"effort": None, "why": "", "ui": False}
 CFG = {"branch_release": "master", "branch_work": "dev", "docs_dir": "docs", "audit_file": "AUDIT.md", "repo": None}

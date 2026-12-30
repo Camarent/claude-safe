@@ -28,8 +28,9 @@ from pathlib import Path
 # so a job worktree run imports the worktree's agent-pipeline/tools pipeline, not the main checkout's. Test: test_ptest_nomatch.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import gitx
-from pipeline.cmd_trap import CALL_PREVIEW, logged_calls, trapped_path, write_trap
+from pipeline.cmd_trap import CALL_PREVIEW, QUIET_GIT, logged_calls, trapped_path, write_trap
 from pipeline.configuration import (
+    BACKLOG_NOTES_PATH,
     DB_FIXTURE_NOTICE_KEY,
     DEFAULT_WORKSPACE,
     DRIVER_STEP_ENV,
@@ -44,6 +45,7 @@ from pipeline.configuration import (
 from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from pipeline.gate_workers import jobs_default
 from pipeline.head_guard import foreign_head_move
+from pipeline.queue_trap import ENV_QUEUE_FILE, real_queue
 from pipeline.session_procs import kill_members, session_members
 from ptest_cov import cov_rc, report_cov
 from ptest_db import db_fixture_tests
@@ -59,14 +61,7 @@ LOG_DIR = os.path.join(
 )  # default when the env is unset: inside the repo's ignored .work/
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT_RUNNER = os.path.join(HERE, "ptest_unit.py")  # bound at import: a test that patches HERE to a temp repo still runs the real runner
-# Test repos never need background housekeeping: each commit would otherwise start `git maintenance` (404 runs per suite).
-QUIET_GIT = {
-    "GIT_CONFIG_COUNT": "2",
-    "GIT_CONFIG_KEY_0": "gc.auto",
-    "GIT_CONFIG_VALUE_0": "0",
-    "GIT_CONFIG_KEY_1": "maintenance.auto",
-    "GIT_CONFIG_VALUE_1": "false",
-}
+QUEUE_FILE = real_queue(HERE, BACKLOG_NOTES_PATH)  # the backlog queue file no test may write (pipeline/queue_trap.py); read once, at import
 
 
 def output_tail(p):
@@ -89,7 +84,7 @@ def run_file(tests_dir, name, cov_dir=None):
         tools_dir = os.path.dirname(os.path.abspath(tests_dir))
         cmd += [UNIT_RUNNER, tools_dir, "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
-        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch, ENV_IN_PTEST: "1"}
+        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch, ENV_IN_PTEST: "1", ENV_QUEUE_FILE: QUEUE_FILE}
         for key in DRIVER_STEP_ENV:
             env.pop(key, None)
         # claude and gh are trapped: a real call from the file is logged, and the file fails (see pipeline/cmd_trap.py)

@@ -16,6 +16,48 @@ EARLY_TASK = "task-1"
 BACKLOG_TASK = "task-2"
 
 
+class DeleteTestTest(unittest.TestCase):
+    """`delete-test:`: a task deletes a test file that the Test line of another task still runs."""
+
+    def problems(self, goal, test_line, depends=("task-1",)):
+        d = tracked_mkdtemp()
+        Path(d, "task-1.md").write_text(f"# T1\nPredicted paths: {TEST}\nGoal: fix the caller.\nTest: {test_line}\nDone: C1: works\n", encoding="utf-8")
+        Path(d, "task-2.md").write_text(f"# T2\nPredicted paths: {TEST}\nGoal: {goal}\nTest: test ! -e {TEST}\nDone: C1: gone\n", encoding="utf-8")
+        return plan_delete_users.delete_test_problems(d, [{"id": "task-1", "depends": []}, {"id": "task-2", "depends": list(depends)}])
+
+    def test_a_test_line_naming_a_file_another_task_deletes_is_an_error(self):
+        name = os.path.basename(TEST)
+        for goal in (
+            f"delete `{TEST}`.",
+            f"remove the old file {SCRIPT} and {TEST}",
+            f"`{TEST}` is deleted",
+            f"rename {TEST} to tests/test_new.py",
+            f"drop {TEST}",
+            f"`{TEST}` was deleted",
+            f"{TEST} no longer exists",
+            f"remove {TEST} from the repo",
+        ):
+            for line in (f"pytest {TEST}", f"scripts/dev.sh test test_a.py {name}"):
+                for depends in ((), ("task-1",)):
+                    with self.subTest(goal=goal, line=line, depends=depends):
+                        probs = self.problems(goal, line, depends)
+                        self.assertEqual(len(probs), 1)
+                        self.assertTrue(probs[0].startswith(f"delete-test: task-2 deletes or renames {TEST}, but the Test line of task-1"))
+
+    def test_an_edit_of_the_file_an_absence_check_and_another_file_are_clean(self):
+        for goal, line in (
+            (f"remove the stale case from {TEST}", f"pytest {TEST}"),
+            (f"delete {SCRIPT} and update {TEST}", f"pytest {TEST}"),
+            (f"do not delete {TEST}", f"pytest {TEST}"),
+            (f"never remove {TEST}; {TEST} must not be deleted", f"pytest {TEST}"),
+            (f"remove {TEST} from the slow list", f"pytest {TEST}"),
+            (f"delete {TEST}", f"test ! -e {TEST} && pytest {UNRELATED}"),
+            (f"delete {TEST}", f"pytest {UNRELATED}"),
+        ):
+            with self.subTest(goal=goal, line=line):
+                self.assertEqual(self.problems(goal, line), [])
+
+
 class DeleteSplitTest(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()

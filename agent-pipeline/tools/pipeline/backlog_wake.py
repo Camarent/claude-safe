@@ -12,8 +12,9 @@ from typing import Protocol
 from .backlog_batch import batch_name, write_batch, write_feature_batch
 from .backlog_checks import UnmergedGit, Wake, WakeFacts, plan_run_held, unfinished_batch, wake_decision, wave_held
 from .backlog_drive import DriveSettings, drive, recorded_session
-from .backlog_file import BacklogError, BacklogStore, Entry, brief_path
+from .backlog_file import BacklogError, BacklogStore, Entry, brief_path, outer_checkout
 from .backlog_finish import FinishResult, close_ids, finish_given_up, finish_landed
+from .backlog_merged import never_merged
 from .backlog_message import (
     BatchEnd,
     batch_cost,
@@ -95,8 +96,11 @@ class WakeSettings:
     watched: Sequence[Path] = ()
     stuck_hours: float = BACKLOG_LOOP_STUCK_HOURS
     driver_live: Callable[[Path], bool] = no_driver
+    merged: Callable[[Path, str], bool] = never_merged  # the merge check of a stage of a watched folder, for the stuck reminder
     self_filed_limit: int = BACKLOG_LOOP_SELF_FILED_LIMIT  # the self-fed count at which only entries from a person start a batch
-    prune: Callable[[Path, bool], Sequence[PrunedFolder]] | None = None  # the batch folder prune of REPO (dry_run flag); None deletes nothing
+    prune: Callable[[Path, bool], Sequence[PrunedFolder]] | None = (
+        None  # the batch folder prune of REPO and the watched folders (dry_run flag); None deletes nothing
+    )
     store: Callable[[Path], BacklogStore] | None = (
         None  # the queue store of REPO, handed in by the entry script; None refuses the wake, so no queue file is ever picked here
     )
@@ -119,14 +123,16 @@ class _Run:
 
 def _queue_store(repo: Path, settings: WakeSettings) -> BacklogStore:
     """-> the queue store of REPO from the store factory in SETTINGS. Raises RunRefusedError when the factory is
-    missing: a wake never picks a queue file itself."""
+    missing (a wake never picks a queue file itself) and when REPO is a plain folder inside another checkout."""
     if settings.store is None:
         raise RunRefusedError("no queue store is given to the wake: refused, nothing ran")
+    if (outer := outer_checkout(repo)) is not None:
+        raise RunRefusedError(f"{repo} is a plain folder inside the git checkout {outer}, whose queue it would use: refused, nothing ran")
     return settings.store(repo)
 
 
 def wake(repo: Path, ports: LoopPorts, settings: WakeSettings) -> bool:
-    """Run one wake of the loop on the project at REPO. -> True only when this wake ended a batch as synced with no failure reason, so the chain may start the next one. Returns False at once when another loop run holds the loop lock. An exception from a step propagates; the saved batch state stays, and the lock is released. Raises RunRefusedError before the lock when SETTINGS gives no queue store."""
+    """Run one wake of the loop on the project at REPO. -> True only when this wake ended a batch as synced with no failure reason, so the chain may start the next one. Returns False at once when another loop run holds the loop lock. An exception from a step propagates; the saved batch state stays, and the lock is released. Raises RunRefusedError before the lock when SETTINGS gives no queue store or REPO is a plain folder inside another checkout."""
     store = _queue_store(repo, settings)
     state = LoopState(repo)
     if not state.take_lock():

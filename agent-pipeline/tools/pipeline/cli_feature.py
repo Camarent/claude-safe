@@ -7,7 +7,6 @@ planning that does not check out, a stage that asks the lead (the last phase end
 was hit. Re-running continues where it stopped: the state lives in each phase's .work folder and in Plan.md. --dry-run prints what would happen and changes
     nothing."""
 
-import glob
 import os
 import subprocess
 import sys
@@ -16,6 +15,7 @@ from functools import partial
 
 from . import (
     acceptance_skips,
+    audit_intake,
     claude,
     cli_wave,
     driver_reexec,
@@ -53,15 +53,11 @@ from .configuration import (
     ENV_BACKLOG_BATCH,
     ENV_GATE_KIND,
     ENV_NO_CONTEXT,
-    EV_DISPATCH,
-    EV_REPORT,
     EXIT_BLOCKED,
     FEATURE_LOCK,
     GATE_KIND_FULL,
     GATE_TIMEOUT_S,
     MASTER_BRANCH,
-    ORCH_LOG,
-    PHASES_DIR,
     PLAN_FILE,
     PLAN_REVIEW_GAPS_FILE,
     PLAN_REVIEW_REPORT_FILE,
@@ -74,7 +70,7 @@ from .configuration import (
     test_env,
     work_branch,
 )
-from .configuration.verdicts import AUDIT_STEP_PREFIX, PLAN_REVIEWER
+from .configuration.verdicts import PLAN_REVIEWER
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .feature_prompt import carried_sentence, ctx_path, ctx_sentence
@@ -86,7 +82,7 @@ from .plan_run import PLAN_FIX
 from .run import Run
 from .stagedir import resolve_stage
 from .tasks import parse_flags
-from .util import TOOLS, command_timeout, default_dir, limit_env, read_jsonl, read_text, script_timeout, swallowed, write_text
+from .util import TOOLS, command_timeout, default_dir, limit_env, read_text, script_timeout, swallowed, write_text
 
 
 def repo_phase(a, phase) -> dict:
@@ -157,13 +153,27 @@ def plan_prompt(a, phase) -> str:
 
 def plan_phase(a, phase, runner=run_timed) -> list[str]:
     """Architect session for one phase; then the Test lines of its TASKS.md run once by RUNNER (testrun_stage, as in a plan run).
-    -> problems list ([] = planned and valid)."""
+    One `phase-plan` line in metrics.jsonl holds the seconds of each part that ran. -> problems list ([] = planned and valid)."""
+    parts: dict[str, float] = {}
+    try:
+        return _plan_phase(a, phase, runner, parts)
+    finally:
+        metrics.event(_feature_ctx(a), "phase-plan", phase=phase["dir"], **parts)
+
+
+def _feature_ctx(a) -> Ctx:
+    return Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
+
+
+def _plan_phase(a, phase, runner, parts) -> list[str]:
+    """plan_phase; PARTS gets the seconds of each part."""
     folder = os.path.join(pf.feature_dir(a), "phases", phase["dir"])
     print(progress.phase_line(folder, "planning started: building the phase context"), flush=True)
-    t = time.time()
-    phase_ctx(a, phase)
-    print(progress.phase_line(folder, f"phase context done in {time.time() - t:.0f}s, architect planning"), flush=True)
-    res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir), a.dir, None)
+    with metrics.timed(parts, "context_s"):
+        phase_ctx(a, phase)
+    print(progress.phase_line(folder, f"phase context done in {parts['context_s']:.0f}s, architect planning"), flush=True)
+    with metrics.timed(parts, "architect_s"):
+        res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir), a.dir, None)
     if not os.path.exists(pf.tasks_path(folder)):
         why = ""
         if res.get("denials"):
@@ -171,21 +181,22 @@ def plan_phase(a, phase, runner=run_timed) -> list[str]:
         if res.get("result"):
             why += "; session said: " + res["result"][:200].replace("\n", " ")
         return [f"{phase['dir']}: the architect wrote no {TASKS_FILE}{why}"]
-    n, found = plan_check_stage.check_stage(folder)
+    with metrics.timed(parts, "checks_s"):
+        n, found = plan_check_stage.check_stage(folder)
     probs = plan_check.errors_of(found)
     for w in found:
         if w not in probs:
             print(w, flush=True)  # warnings (shared:, size:, publish) never block, same as `cs-plan check`
-    metrics.event(
-        Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None))), "phase-size", phase=phase["dir"], estimate=phase.get("tasks", 0), actual=n
-    )
+    metrics.event(_feature_ctx(a), "phase-size", phase=phase["dir"], estimate=phase.get("tasks", 0), actual=n)
     print(progress.phase_line(folder, f"planned: {n} tasks" + (f", {len(probs)} problems" if probs else "")), flush=True)
     if probs:
         return probs
-    _, run_probs = plan_testrun.testrun_stage(folder, a.dir, runner=runner, sync_cmd=plan_testrun.sync_cmd_of(a.dir))
+    with metrics.timed(parts, "test_run_s"):
+        _, run_probs = plan_testrun.testrun_stage(folder, a.dir, runner=runner, sync_cmd=plan_testrun.sync_cmd_of(a.dir))
     if run_probs:
         return run_probs
-    return _review_plan(a, phase, folder, n)
+    with metrics.timed(parts, "review_s"):
+        return _review_plan(a, phase, folder, n)
 
 
 def _review_kind(a, phase):
@@ -271,7 +282,7 @@ def run_done_when(a, phase) -> tuple[bool, str]:
         except (OSError, subprocess.SubprocessError) as e:
             return 1, str(e)
 
-    (rc, tail), _ = overload_wait.with_waits(attempt, lambda res: res[0] == TEST_TIMEOUT_EXIT, overload_wait.host_of(a))
+    (rc, tail), _ = overload_wait.with_waits(attempt, lambda res: res[0] == TEST_TIMEOUT_EXIT, overload_wait.host_of(a), a.dir)
     return rc == 0, tail
 
 
@@ -304,24 +315,12 @@ def _dry_feature(a, ns):
     return 0
 
 
-def _feature_audited(a) -> bool:
-    """-> True when any phase of the feature dispatched or reported an audit step (a step id with the `audit-` prefix). A feature with no audit step files its
-    leftover nits at the finish."""
-    fd = pf.feature_dir(a)
-    logs = glob.glob(os.path.join(fd, PHASES_DIR, "*", ORCH_LOG))
-    if os.path.exists(os.path.join(fd, ORCH_LOG)):  # a single-stage feature keeps its log in the feature folder itself
-        logs.append(os.path.join(fd, ORCH_LOG))
-    return any(str(e.get("task", "")).startswith(AUDIT_STEP_PREFIX) for log in logs for e in read_jsonl(log) if e.get("ev") in (EV_DISPATCH, EV_REPORT))
-
-
 def _file_leftover_nits(a) -> None:
-    """A feature that finished with no audit step (a `no-audit` flag, or no audit phase ran): file each leftover nits item as an open `nit` backlog entry, src
-    the report id (nits_store.file_feature_nits). A store error is logged there and the finish goes on."""
-    if _feature_audited(a):
-        return
-    filed = nits_store.file_feature_nits(a.dir, a.feature, backlog_store(a.dir, os.environ))
+    """The feature finished: file each nits item that no audit dropped and no fix plan took as an open `nit` backlog entry, src the report id
+    (nits_store.file_feature_nits), also one written after the last audit. A store error is logged there and the finish goes on."""
+    filed = nits_store.file_feature_nits(a.dir, a.feature, backlog_store(a.dir, os.environ), audit_intake.settled_nits(a.dir, a.feature))
     if filed:
-        print(f"feature {a.feature}: no audit ran: filed {len(filed)} leftover nit(s) into the backlog")
+        print(f"feature {a.feature}: filed {len(filed)} leftover nit(s) into the backlog")
 
 
 def _pick_phase(a, ns):

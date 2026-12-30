@@ -20,5 +20,27 @@ class UntrackedDirTest(unittest.TestCase):
             self.assertTrue(changed_select._imported_by_changes(d, "foo_missing"))
 
 
+class RunnerWordsTest(unittest.TestCase):
+    def test_a_redirect_or_a_pipe_tail_is_no_argument_of_the_changed_test_run(self):
+        want = [(["pytest"], True, "python", ["-q", "-m", "browser"])]
+        for tail in (
+            "",
+            " > out/x.log",
+            " >out/x.log 2>&1",
+            " 2>> e.log",
+            " &> all.log",
+            " | tail -5",
+            " |& grep -v x/y",
+            " > out/x.log | tail -5",
+            "|tail -5",
+            "; echo x",
+            ";echo x",
+            ">out/x.log|tail -5",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(changed_select.runner_prefixes(["pytest tests/test_a.py -q -m browser" + tail], "/nowhere"), want)
+        self.assertEqual(changed_select.runner_prefixes(["pytest tests/test_a.py > out/x.log -q"], "/nowhere")[0][3], ["-q"])
+
+
 if __name__ == "__main__":
     unittest.main()

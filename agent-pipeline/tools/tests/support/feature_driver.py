@@ -101,8 +101,26 @@ class FeatureDriver(unittest.TestCase):
         with mock.patch.object(cli_feature.session_mod, "session"), mock.patch.object(cli_feature.plan_check_stage, "check_stage", return_value=(7, [])):
             self.assertEqual(cli_feature.plan_phase(a, phase), [])
         with open(os.path.join(self.d, ".work", "F", "metrics.jsonl"), encoding="utf-8") as f:
-            ev = [json.loads(line) for line in f][-1]
-        self.assertEqual((ev["ev"], ev["estimate"], ev["actual"]), ("phase-size", 12, 7))
+            evs = {e["ev"]: e for e in map(json.loads, f)}
+        self.assertEqual((evs["phase-size"]["estimate"], evs["phase-size"]["actual"]), (12, 7))
+        parts = {"context_s", "architect_s", "checks_s", "test_run_s", "review_s"}
+        self.assertEqual({k for k in evs["phase-plan"] if k.endswith("_s")}, parts)
+        self.assertEqual(evs["phase-plan"]["phase"], "01-a")
+
+    def test_phase_plan_line_is_written_when_the_checks_refuse_the_plan(self):
+        a = cli_wave.argparse.Namespace(feature="F", dir=self.d)
+        phase = pf.read_phases(a)[0]
+        self.plan("01-a")
+        with (
+            mock.patch.object(cli_feature.session_mod, "session"),
+            mock.patch.object(cli_feature.plan_check_stage, "check_stage", return_value=(7, ["bad task"])),
+            mock.patch.object(cli_feature.plan_check, "errors_of", side_effect=list),
+            redirect_stdout(StringIO()),
+        ):
+            self.assertEqual(cli_feature.plan_phase(a, phase), ["bad task"])
+        with open(os.path.join(self.d, ".work", "F", "metrics.jsonl"), encoding="utf-8") as f:
+            last = [json.loads(line) for line in f][-1]
+        self.assertEqual({k for k in last if k.endswith("_s")}, {"context_s", "architect_s", "checks_s"})
 
     def test_plan_phase_prints_status_lines(self):
         a = cli_wave.argparse.Namespace(feature="F", dir=self.d)

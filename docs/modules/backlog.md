@@ -25,6 +25,8 @@ The backlog file holds the work that waits for a later batch: one line per item.
   - `convert --map PATH` converts old unparsed lines (see C2).
   - `move --from PATH` folds an existing queue file into the backlog file, then removes it (see C11).
   - `run ID...` runs the chosen entries as one batch through the loop, under the loop lock (see C12).
+- Only `cs-backlog` writes the queue file. The command guard refuses a shell write to it (`cmd_guard_queue.py`: a redirect, an in-place edit, `tee`, `cp` onto it, `git checkout` or `restore` of it, a removal or move of its folder, a python, node, perl or ruby text that writes it, a script the same command writes and runs). A read passes, also in a python text that writes another file. The guard does not see a script file that an earlier call wrote, and a test process that writes it gets a `PermissionError` (see [tests.md](tests.md)).
+- A project folder that is not the root of its own git checkout is refused, so a wake on a plain folder inside another checkout never reaches the outer queue.
 - `--repo` defaults to the main checkout of the current directory. A worktree writes to the main checkout's file.
 - Writes hold an exclusive flock on the open notes folder, with a wait limit. A reader never sees a half-written file.
 - A hand-written line that does not parse is reported by `list`, never dropped.
@@ -128,6 +130,7 @@ No step before the resume or the start call runs a model. Entries added during a
 - A blocked driver run sends no end message when it stops. Only a run that exits done sends its end message (`run_end_message`); a blocked exit, an exception or another exit code sends nothing. The start message is unchanged.
 - The stuck reminder (`stuck_reminder.py`, called from each loop wake) sends one message for a stop that stayed blocked at one point for `stuck_hours`. Its title carries the blocked mark (C16).
 - A stop is a stage with a `BLOCKED.md` file, or the open batch of the loop, with no live driver.
+- A batch whose branch or pull request is merged gets no reminder, also when a block file is left over (`backlog_merged.py`).
 - The clock of a stop restarts when its step moves or its stage log grows (progress). A live driver holds the clock still.
 - Each stop sends at most one reminder until it moves or progresses again. The sent flag and the clock live in the loop's state file `stuck-reminder.json`.
 - Settings under the `backlog_loop` key:
@@ -186,7 +189,7 @@ No step before the resume or the start call runs a model. Entries added during a
 - The queue rules of C14 must be in place before the timer is installed (see C9).
 
 ## C19 Batch folder prune
-- Each wake of a project that is not paused deletes the old batch folders under `WORK_DIR` before a batch starts, holding the loop lock. `cs-backlog-loop prune --project PATH` lists what would go and deletes nothing.
+- Each wake of a project that is not paused deletes the old batch folders under `WORK_DIR` before a batch starts, holding the loop lock. `cs-backlog-loop prune --project PATH` lists what would go and deletes nothing. The prune covers every watched project folder (`watch`), not only the woken one.
 - A folder is deleted only when its whole name is the batch prefix and a time stamp, it is a real directory, every entry in it is older than `folder_days`, no run holds its feature lock, and no registered worktree lies in it.
 - Kept, whole project: the loop lock is held by another run, a stage driver is live, a plan run holds its lock, a batch is open, or the batch state or the worktree list cannot be read. Kept, one folder: a newer entry inside it, an unreadable entry, a symlink in place of the folder. A symlink inside a deleted folder is removed as a link; its target is never touched.
 

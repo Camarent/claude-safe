@@ -28,6 +28,11 @@ def _verified_paths(text):
     return {p for v in field_block(text, "Test") + done_block(text) for p in re.findall(PATH_FILE, v)}
 
 
+def _goal_paths(text):
+    """-> repo paths the `Goal:` block of a task file names."""
+    return {p for v in field_block(text, "Goal") for p in re.findall(PATH_FILE, v)}
+
+
 def _file_depends(text):
     """-> set of task ids on the `Depends:` lines of a task file (line start, case-insensitive)."""
     ids = set()
@@ -48,7 +53,7 @@ def _on_base(repo, path) -> bool:
 
 
 def _closure_problems(d, e, universe, repo=None) -> list[str]:
-    """-> messages for each path task E reads that a task outside E's transitive depends closure predicts. UNIVERSE is every entry of the stage. A path only the Test or Done line names is a problem when it is missing on the base or E predicts it too (both edit); no such finding when the other task depends on E (a Depends line on it would cycle)."""
+    """-> messages for each path task E reads that a task outside E's transitive depends closure predicts. UNIVERSE is every entry of the stage. A path only the Test or Done line names is a problem when it is missing on the base or E predicts it too (both edit), a path only the Goal names when it is missing on the base and E does not predict it; no such finding when the other task depends on E (a Depends line on it would cycle)."""
     f = os.path.join(d, e["id"] + ".md")
     if not os.path.isfile(f):
         return []
@@ -56,6 +61,7 @@ def _closure_problems(d, e, universe, repo=None) -> list[str]:
     used = _used_paths(text)
     verified = _verified_paths(text) - used
     own = set(paths_in(text))
+    verified |= {p for p in _goal_paths(text) - used - own if not _on_base(repo, p)}  # a file on the base may be named for orientation only
     closure = transitive_deps(universe, e["id"])
     probs: list[str] = []
     for other in universe:

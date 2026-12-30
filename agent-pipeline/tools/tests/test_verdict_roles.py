@@ -29,7 +29,7 @@ from pipeline.configuration import (
     REVIEWER,
     ROLES,
 )
-from pipeline.configuration.verdicts import NO_REPORT_REASON
+from pipeline.configuration.step_texts import NO_REPORT_REASON
 from pipeline.util import read_jsonl
 from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 

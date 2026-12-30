@@ -13,10 +13,11 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import fixer_hook, fixer_metrics, fixer_retry
+from pipeline import cli_orch_retry, fixer_hook, fixer_metrics, fixer_retry
 from pipeline.configuration import (
     BLOCKED_FILE,
     DONE,
+    ENV_AGENT_SESSION,
     EV_REPORT,
     EV_RETRY,
     EV_SKIP,
@@ -165,6 +166,16 @@ class HookRetryTest(unittest.TestCase):
         code, _err = self._supervise(_RetryFake(), max_runs=1, driver_codes=(EXIT_BLOCKED, EXIT_OK))
         self.assertEqual(code, EXIT_BLOCKED)
         self.assertEqual(self.fixer_calls, 0)
+
+    def test_a_retry_of_the_fixer_itself_does_not_reset_max_runs_and_a_lead_retry_does(self):
+        fixer_metrics.record_run(self.stage, ask_ids=["a1"], start=99, end=100, status=FIX_FIXED, block_digest=self.digest)
+        for environ, calls in (({ENV_AGENT_SESSION: "1"}, 0), ({}, 1)):
+            with self.subTest(environ=environ):
+                append_jsonl(
+                    os.path.join(self.stage, ORCH_LOG), {"ev": EV_RETRY, "task": "a1", "note": "done", "t": 200, **cli_orch_retry.retry_marks(environ)}
+                )
+                self._supervise(_RetryFake(), max_runs=1, driver_codes=(EXIT_BLOCKED, EXIT_OK))
+                self.assertEqual(self.fixer_calls, calls)
 
 
 class MissingRetriesTest(unittest.TestCase):

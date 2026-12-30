@@ -36,6 +36,10 @@ class DocLinksTest(unittest.TestCase):
         self.assertTrue(probs[0].startswith("docs-link:"))
         self.assertEqual(Problem.parse(probs[0]).level, ERROR)
 
+    def test_a_reference_link_to_the_deleted_module_errors(self):
+        Path(self.repo, DOC).write_text("The [widget][w] lives there.\n\n[w]: ../src/old_widget.py\n", encoding="utf-8")
+        self.assertEqual(len(self.task(f"# T\nPredicted paths: {OLD}\nGoal: delete `{OLD}`.\n")), 1)
+
     def test_rename_of_linked_module_errors(self):
         probs = self.task(f"# T\nPredicted paths: {OLD}\nDone: rename {OLD} to src/new.py.\n")
         self.assertEqual(len(probs), 1)

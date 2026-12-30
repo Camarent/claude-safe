@@ -28,7 +28,7 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
-from .configuration.verdicts import STATUS_BLOCK_ASK
+from .configuration.status_marks import STATUS_BLOCK_ASK
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .phase_context import brief_digest

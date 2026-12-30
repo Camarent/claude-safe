@@ -33,3 +33,6 @@ Efficiency: Read files >200 lines only with offset/limit (never whole CONTRACT/T
 Job-branch commit count is no finding: the batch merge squashes it.
 
 Before a FAIL on a 'still present' claim: show the exact line from the current file and the diff base. Stage base = the commit before the stage's first task, not before earlier stages.
+
+- A module split needed to keep a file under the module size limit is in scope, also when line wrapping pushed it over, even when the Done line names only SIZE_BASELINE entries. Not an unrequested change: do not fail it as a side refactor.
+- Mutation run: run the mutant with the worktree as cwd; a log with no `Checking` or `Compiling` line is a loud `CHECK-ERROR:` (the check did not run), never a finding against the dev, and the verdict is FAIL with no wrong item.

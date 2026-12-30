@@ -3,10 +3,12 @@
 import os
 import re
 
+from .audit_batch import ARCH_AGENT, SEC_AGENT
 from .configuration import (
     AUDITOR_REMIT,
     AUDITORS,
     CLEAN,
+    EV_DISPATCH,
     FIXES,
     PHASE_STAGE_PARTS,
     PLAN_FILE,
@@ -98,8 +100,17 @@ def _older_only(d, v, body):
     return [] if severe else older
 
 
-def remit_verdict(a, d, v, body):
-    """-> (verdict, ignored lines). An auditor's FIXES caused only by FAIL lines on Plan.md checklist items outside its remit becomes CLEAN: those findings are logged as ignored, not fixed.
+def _remit(remit, role, evs) -> tuple[str, ...]:
+    """-> the remit topics of ROLE. The arch audit of a stage whose log EVS dispatched no sec-auditor (the combined small-batch audit, audit_batch) covers
+    security too, so its remit holds the sec-auditor topics as well."""
+    topics = tuple(remit[role])
+    if role == ARCH_AGENT and not any(e.get("ev") == EV_DISPATCH and e.get("role") == SEC_AGENT for e in evs):
+        topics += tuple(remit.get(SEC_AGENT, ()))
+    return topics
+
+
+def remit_verdict(a, d, v, body, evs=()):
+    """EVS: the events of the stage log (_remit reads which audits ran). -> (verdict, ignored lines). An auditor's FIXES caused only by FAIL lines on Plan.md checklist items outside its remit becomes CLEAN: those findings are logged as ignored, not fixed.
     An auditor's FIXES whose every severe line is a should-fix that repeats an open roadmap item (pipeline.json `roadmap_file`) becomes CLEAN the same way."""
     cfg = project(a.dir)
     rel = cfg.get("roadmap_file", "")
@@ -117,5 +128,5 @@ def remit_verdict(a, d, v, body):
     if d["role"] not in remit or v != FIXES:
         return v, []
     items = checklist_items(read_text(os.path.join(a.dir, plan_rel(a.stage))))
-    ignored, severe = out_of_remit_split(body, items, remit[d["role"]]) if items else ([], [])
+    ignored, severe = out_of_remit_split(body, items, _remit(remit, d["role"], evs)) if items else ([], [])
     return (CLEAN, ignored) if ignored and not severe else (v, [])

@@ -168,17 +168,20 @@ def _add_lead(sid, lead, since, rows, sig, sess):
     return r["units"]
 
 
-def analyse(paths, since=0.0, sids=None, sess=None):
-    """-> (signals, rows, total units). SESS: metrics session records by sid; a headless session's lead row takes its stage and call counts."""
+def analyse(paths, since=0.0, sids=None, sess=None, repo=""):
+    """-> (signals, rows, total units). REPO: only the stage's own sessions (SIDS) and those that worked in that folder count; "" counts all. SESS: metrics
+    session records by sid; a headless session's lead row takes its stage and call counts."""
     sig: list[tuple[str, str]] = []
     rows: list[tuple[str, str, dict]] = []
     total, heavy = 0.0, 0.0
     by_task: dict = {}
     sess = sess or {}
     for sid, lead, agents in ledger.find_sessions(paths, sids):
-        if lead:
+        if lead and (sid in sess or ledger.worked_in(lead, repo)):
             total += _add_lead(sid, lead, since, rows, sig, sess)
         for path, meta in agents:
+            if not ledger.worked_in(path, repo):
+                continue
             r = scan(path)
             if _before(r, since):
                 continue
@@ -224,15 +227,15 @@ def _stage_zero(reason):
     return f"LEAD-COST stage: $0.00, reason: {reason}"
 
 
-def _stage_lead_lines(a):
-    """LEAD-COST lines for the stage: leads (not the stage's headless sessions) inside the stage's time window, then the whole-session line.
+def _stage_lead_lines(orch, paths):
+    """LEAD-COST lines for the stage over the lead transcripts PATHS: leads (not the stage's headless sessions) inside the stage's time window, then the
+    whole-session line.
     Never []: without cost one line says why (`no orch`, `no window`, `no lead turns`)."""
-    if not a.orch:
+    if not orch:
         return [_stage_zero("no orch")]
-    lo, hi = lead_cost.window([a.orch])
+    lo, hi = lead_cost.window([orch])
     if not hi:
         return [_stage_zero("no window")]
-    paths = lead_cost.lead_paths(a.paths)
     lines = lead_cost.lead_lines(paths, lo, hi)
     if not lines:
         return [_stage_zero("no lead turns")]
@@ -352,10 +355,12 @@ def main(argv=None):
     m = a.metrics or (os.path.join(os.path.dirname(a.orch), METRICS_LOG) if a.orch else "")
     metric_rows = _read_metrics(m)
     sess = {str(r["sid"]): r for r in metric_rows if r.get("ev") == "session" and r.get("sid")}
-    sig, rows, total = analyse(a.paths, stage_start(a.orch), ledger.metrics_sids(m), sess)
+    repo = ledger.repo_of(a.orch)
+    leads = lead_cost.lead_paths(a.paths, repo)
+    sig, rows, total = analyse(a.paths, stage_start(a.orch), ledger.metrics_sids(m), sess, repo)
     if not a.read_only:
-        lead_rows(m, a.orch, a.paths)
-        lead_agent_events(m, a.orch, a.paths)
+        lead_rows(m, a.orch, leads)
+        lead_agent_events(m, a.orch, leads)
     digest = os.path.join(os.path.dirname(m), "retro", "retro-digest.md") if m else ""
     text = render(sig + metrics_signals(m) + digest_check(m, digest), rows, total)
     first_stage = _stage_of(metric_rows)
@@ -366,7 +371,7 @@ def main(argv=None):
         [
             text,
             *role_lines(by_stage, _sessions_by_stage(metric_rows, first_stage)),
-            *_stage_lead_lines(a),
+            *_stage_lead_lines(a.orch, leads),
             *wave_breakdown(m),
             *prereview_lines(a.orch),
             *review_round_lines(a.orch),

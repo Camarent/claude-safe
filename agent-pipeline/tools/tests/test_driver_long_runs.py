@@ -15,6 +15,7 @@ from audit import final_check
 from pipeline import (
     claude,
     driver_script,
+    gate_slots,
     graph_merge_steps,
     phases,
     phases_test,
@@ -82,7 +83,7 @@ class CeilingTest(_Env):
             seen.append(kw["timeout"])
             return subprocess.CompletedProcess(argv, 0, "", "")
 
-        testrun._run_line(self.dir, "true", runner, (0, None))
+        testrun._run_line(self.dir, "true", runner, gate_slots.Slots(0))
         self.assertEqual(seen, [util.script_timeout()])
         with mock.patch.object(worktree_check, "GATE_TIMEOUT_S", 0.01):
             passed, tail = worktree_check.run_check(f"{sys.executable} -c 'import time; time.sleep(0.2)'", self.dir)
@@ -178,10 +179,10 @@ class SlowPassTest(_Env):
 
     def test_bare_test_lines_and_review_checks_record_their_slow_pass(self):
         os.environ.update({ENV_SLOW_LOG: self.log, ENV_SLOW_STEP: "testrun-1", WARN_ENV: "0.000001"})
-        testrun._run_line(self.dir, "true", testrun._run_group, (0, None))
+        testrun._run_line(self.dir, "true", testrun._run_group, gate_slots.Slots(0))
         testrun._run_lead(self.dir, ["true"], testrun._run_group)
         review_checks._run_test("true", self.dir)
-        testrun._run_line(self.dir, "false", testrun._run_group, (0, None))
+        testrun._run_line(self.dir, "false", testrun._run_group, gate_slots.Slots(0))
         self.assertEqual(len(self.rows()), 3)
 
     def test_the_retro_warns_about_it(self):

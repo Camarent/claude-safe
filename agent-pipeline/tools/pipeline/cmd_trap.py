@@ -10,6 +10,14 @@ from pathlib import Path
 
 TRAPPED_COMMANDS = ("claude", "gh")
 LOG_NAME = "calls.log"
+# Test repos never need background housekeeping: each commit would otherwise start `git maintenance` (404 runs per suite).
+QUIET_GIT = {
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "gc.auto",
+    "GIT_CONFIG_VALUE_0": "0",
+    "GIT_CONFIG_KEY_1": "maintenance.auto",
+    "GIT_CONFIG_VALUE_1": "false",
+}
 CALL_PREVIEW = 200  # chars of a logged call shown in a failure listing
 
 

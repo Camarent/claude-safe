@@ -25,7 +25,9 @@ def removed_paths(text) -> set[str]:
     return names
 
 
-MD_TARGET_RE = re.compile(r"\]\(\s*<?([^)\s>#]+)")  # the target of a markdown link, without its `#anchor`
+MD_TARGET_RE = re.compile(
+    r"(?:\]\(\s*|^ {0,3}\[[^\]^][^\]]*\]:\s*)<?([^)\s>#]+)", re.M
+)  # the target of a markdown link or of a reference definition (`[a]: ../x.py`), without its `#anchor`
 
 
 def _docs(repo) -> list[str]:

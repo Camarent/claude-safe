@@ -1,5 +1,6 @@
 """pipeline.gate_slots.held: N slots cap the gate runs that hold one at once; 0 = no cap; a slot is free again when its holder leaves the with-block. Runners are threads (each opens its own slot file, so flock treats them as separate holders). Polls go through an injected `Spinner` instead of time.sleep: it yields the CPU and reads no clock."""
 
+import functools
 import os
 import sys
 import tempfile
@@ -10,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from pipeline import gate_slots
-from pipeline.configuration import GATE_TEST_WORKERS_MIN, OVERLOAD_LOAD_PER_CPU
+from pipeline.configuration import GATE_SLOT_WAIT_MAX_S, GATE_TEST_WORKERS_MIN, OVERLOAD_LOAD_PER_CPU
 
 WAIT_S = 10  # guard only: a barrier or event that never opens fails the test instead of hanging it
 SPIN_LIMIT = 1_000_000  # guard only: a slot that never frees fails the waiter instead of spinning forever
@@ -231,7 +232,43 @@ class FitCpusTest(unittest.TestCase):
 
     def test_the_gate_runs_take_the_fitted_count(self):
         with mock.patch.object(testrun.os, "cpu_count", return_value=4):
-            self.assertEqual(testrun.slots_of("", {"gate_slots": 3})[0], 1)
+            self.assertEqual(testrun.slots_of("", {}).normal, 1)
+
+
+class SlotLimitsTest(unittest.TestCase):
+    def test_a_project_count_is_kept_and_the_default_is_cut_to_the_cpus(self):
+        with mock.patch.object(testrun.os, "cpu_count", return_value=4):
+            self.assertEqual([testrun.slots_of("", {"gate_slots": n}).normal for n in (3, 1, 0)], [3, 1, 0])
+            self.assertEqual(testrun.slots_of("", {"gate_slots": None}).normal, gate_slots.fit_cpus(testrun.GATE_SLOTS_DEFAULT, 4))
+
+    def test_the_wait_for_a_normal_slot_ends_at_max_wait_and_the_run_goes_on(self):
+        now = [0.0]
+        lines: list[str] = []
+
+        def sleep(seconds):
+            now[0] += 100 * seconds
+
+        with tempfile.TemporaryDirectory() as base, gate_slots.held(1, base=base):
+            with gate_slots.held(1, base=base, sleep=sleep, clock=lambda: now[0], log=lines.append, budget=gate_slots.WaitBudget(600)):
+                self.assertGreaterEqual(now[0], 600)
+            self.assertIn("runs without a slot", lines[-1])
+
+    def test_all_test_lines_of_one_step_share_one_wait_budget_heavy_slot_included(self):
+        now = [0.0]
+
+        def sleep(seconds):
+            now[0] += 100 * seconds
+
+        real = gate_slots.held
+        lines = mock.Mock()
+        with tempfile.TemporaryDirectory() as base, real(1, base=base, heavy_n=1):
+            held = functools.partial(real, base=base, sleep=sleep, clock=lambda: now[0], log=lines)
+            slots = testrun.slots_of("Heavy: yes", {"gate_slots": 1})
+            with mock.patch.object(gate_slots, "held", held):
+                red, _notes = testrun.run_merged_lines(base, ["true", "true a", "true b"], testrun._run_group, slots, {})
+        self.assertIsNone(red)
+        self.assertGreaterEqual(now[0], GATE_SLOT_WAIT_MAX_S)
+        self.assertLess(now[0], GATE_SLOT_WAIT_MAX_S * 1.2)
 
 
 if __name__ == "__main__":

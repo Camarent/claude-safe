@@ -33,6 +33,7 @@ from pipeline.configuration import (
 from pipeline.gate_timing import GROWTH_LINE
 from pipeline.scratch import run_tmpdir
 
+RED_GATE_RE = re.compile(r"(?:gate [^:]+: FAILED|FAIL) \(")  # the head line of a red command in a final_check report
 GATE_LINE_START = "gate "  # line prefix of a final_check base_red_lines line: `gate <name>: red on base (...)`
 
 
@@ -95,10 +96,28 @@ def _no_rerun_reason(report_text: str) -> str:
     return ""
 
 
+def _gate_without_tests(report_text: str) -> str:
+    """-> the head line of the first red gate block of the report (RED_GATE_RE, then its indented output) that names no test file; "" when there is none."""
+    head, block = "", ""
+    for line in [*report_text.splitlines(), ""]:
+        if head and line.startswith(" "):
+            block += line + "\n"
+            continue
+        if head and not test_files(block):
+            return head
+        head, block = (line, line + "\n") if RED_GATE_RE.match(line) else ("", "")
+    return ""
+
+
+def _gate_reason(report_text: str) -> str:
+    """-> why no rerun can clear a red gate of the report, '' when every red gate names a test file."""
+    gate = _gate_without_tests(report_text)
+    return f"{gate}: this red gate names no test file, no rerun can clear it: the fix plan" if gate else ""
+
+
 def triage(cfg: dict, repo: str, env: dict, report_text: str, base_head: str = "", runner=final_check.run_group) -> tuple[str, str]:
     """-> (verdict, reason line). DONE flaky; FAIL the fix plan (red on the stage head only, red on base too, nothing to rerun, or a growth-red or base-red report: never a rerun)."""
-    no_rerun = _no_rerun_reason(report_text)
-    if no_rerun:
+    if no_rerun := _no_rerun_reason(report_text) or _gate_reason(report_text):
         return FAIL, no_rerun
     files = test_files(report_text)
     cmd = rerun_cmd(cfg, files)

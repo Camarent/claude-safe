@@ -39,6 +39,7 @@ from pipeline.configuration import (
     GATE_PARALLEL_KEY,
     GATE_TIME_GROWTH_KEY,
     GATE_TIME_WARN_KEY,
+    KILLED_EXITS,
     METRICS_LOG,
     WORK_DIR,
     ConfigError,
@@ -236,7 +237,7 @@ def log_gate_cmds(path, kind, results, names, task="", base_red=(), limits=None,
 
 
 WARN_MARKER = r"(?i)\bwarn(ing)?s?\b"
-WARN_BAD_RC = (124, 127)  # timeout, cannot run: never a warning
+WARN_BAD_RC = (124, 127, *KILLED_EXITS)  # timeout, cannot run, killed (the memory limit): never a warning, never compared with the base
 BASE_RED_MARK = "red on base"  # a gate red on the stage base too: the failure must be fixed or backlogged
 
 
@@ -295,17 +296,19 @@ def _base_red(results, base_cmds):
     return [c for c, rc, _s, _t in results if rc != 0 and rc not in WARN_BAD_RC and (base_cmds is None or c in base_cmds)]
 
 
-def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=None):
+def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=None, job_root=""):
     """-> (results with every red command that is also red on REPO (the stage base) and fails only the tests the base fails too (same_failures) turned green,
     [those commands]). Only the red commands run again, there: a red the base already has is not the task's doing. Only a command the base has too
     (BASE_CMDS, e.g. an `each` command for a folder the task added is not) and that really ran (not a timeout or `cannot run`, WARN_BAD_RC, on either side)
-    is cleared. A command with no test ids on either side counts as the base's; with test ids, the job's failing ids must all be failing ids of the base."""
+    is cleared. A command with no test ids on either side is the base's when every finding line is one of the base (JOB_ROOT: the folder RESULTS
+    come from); with test ids, the job's failing ids must
+    all be failing ids of the base."""
     red = _base_red(results, base_cmds)
     if not red:
         return results, []
     job_text = {c: t for c, _rc, _s, t in results}
     again = run_all(red, repo, env, runner=runner, groups=groups)
-    same = {c for c, rc, _s, t in again if rc != 0 and rc not in WARN_BAD_RC and same_failures(job_text[c], t)}
+    same = {c for c, rc, _s, t in again if rc != 0 and rc not in WARN_BAD_RC and same_failures(job_text[c], t, job_root, repo)}
     return [(c, 0 if c in same else rc, secs, text) for c, rc, secs, text in results], [c for c in red if c in same]
 
 
@@ -333,7 +336,9 @@ def run_final(cfg, repo, env, base=None, runner=run_group):
     base_red = []
     if base is not None:
         base_cmds = set(commands(cfg, base, merge=True, final=True))
-        _cleared_results, base_red = clear_base_red(res, base, env, groups=gate_groups(cfg, base, merge=True, final=True), base_cmds=base_cmds, runner=runner)
+        _cleared_results, base_red = clear_base_red(
+            res, base, env, groups=gate_groups(cfg, base, merge=True, final=True), base_cmds=base_cmds, runner=runner, job_root=repo
+        )
     return res, base_red
 
 

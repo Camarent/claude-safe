@@ -179,6 +179,32 @@ class MergeTest(Base):
         self.assertEqual(pr_base.merge_title(self.d, stage, "stage/x"), "chore(feat): add the demo link")
 
 
+class PhasedTitleTest(Base):
+    """The finish phase lands the feature: its squash subject is the planned pr-title, not `chore(<feature>)`."""
+
+    FINISH = "feat/phases/03-finish"
+
+    def plan(self, titles, feature=""):
+        root = Path(self.d, ".work", "feat")
+        for name, title in {**titles, "03-finish": ""}.items():
+            folder = root / "phases" / name
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "TASKS.md").write_text(f"# Stage: {name}\nGoal: close it.\n" + (f"pr-title: {title}\n" if title else ""), encoding="utf-8")
+        if feature:
+            (root / "TASKS.md").write_text(f"pr-title: {feature}\n", encoding="utf-8")
+        return pr_base.merge_title(self.d, self.FINISH, "stage/feat")
+
+    def test_the_finish_phase_takes_the_planned_title_of_highest_rank(self):
+        self.assertEqual(self.plan({"01-a": "chore(x): tidy", "02-b": "fix(pipeline): close the gap"}), "fix(pipeline): close the gap")
+
+    def test_the_title_of_the_feature_wins(self):
+        self.assertEqual(self.plan({"01-a": "feat(x): one part"}, feature="fix(x): the whole"), "fix(x): the whole")
+
+    def test_a_breaking_title_ranks_first_and_unusable_ones_are_left_out(self):
+        self.assertEqual(self.plan({"01-a": "feat(x): new", "02-b": "chore(x)!: drop the old form"}), "chore(x)!: drop the old form")
+        self.assertEqual(self.plan({"01-a": "no title", "02-b": ""}), "chore(feat): close it")
+
+
 class ReadyFailTest(Base):
     def test_ready_failure_on_draft_is_blocked(self):
         self.add_origin()

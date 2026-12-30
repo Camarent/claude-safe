@@ -31,7 +31,8 @@ from .configuration import (
     VERIFY_WHY,
     WORK_DIR,
 )
-from .configuration.verdicts import MARK_ESCALATE_REASON, MARK_NO_FIX, MARK_PLAN_GAP, SCRIPT_CRASH_REASON
+from .configuration.status_marks import MARK_ESCALATE_REASON, MARK_NO_FIX, MARK_PLAN_GAP
+from .configuration.step_texts import SCRIPT_CRASH_REASON
 from .e1 import is_missing_harness
 from .event_cause import is_unclear, script_ids
 from .event_links import reviewer_before

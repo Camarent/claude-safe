@@ -50,7 +50,8 @@ from .configuration import (
     project,
     tool_cmd,
 )
-from .configuration.verdicts import MARK_DIFF_SHA, MARK_FINDINGS_ERROR, MARK_GATES_LINE, MARK_NIT_ONLY, REVIEWER
+from .configuration.status_marks import MARK_DIFF_SHA, MARK_FINDINGS_ERROR, MARK_GATES_LINE, MARK_NIT_ONLY
+from .configuration.verdicts import REVIEWER
 from .e1 import is_exact_fix
 from .event_cause import reason_code, script_ids
 from .event_links import ran_for

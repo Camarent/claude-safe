@@ -5,6 +5,7 @@ plan leaves no record, a discarded one moves the root plan files away (plan_back
 a phase done or blocks it. Every seam (clock, sleep, pid checks, git, checks, architect session) is injected through Seams."""
 
 import contextlib
+import fnmatch
 import os
 import signal
 import time
@@ -14,6 +15,7 @@ from dataclasses import dataclass
 from . import claude, early_plan_state, gitx, plan_check, plan_check_stage, scratch
 from . import plan_files as pf
 from . import session as session_mod
+from .briefs_leads import PATTERN_RE
 from .configuration import (
     EARLY_PLAN_PLANNED,
     EARLY_PLAN_PLANNING,
@@ -25,7 +27,8 @@ from .configuration import (
     work_branch,
 )
 from .plan_backup import backup_root_plan
-from .util import swallowed
+from .plan_testcmd import test_values
+from .util import read_text, swallowed
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,14 +79,14 @@ def _await_planner(folder: str, pid: int, seams: Seams) -> early_plan_state.Earl
 
 
 def _keep_or_replan(folder: str, record: early_plan_state.EarlyPlanState, seams: Seams) -> None:
-    """A planned record for the current row: keep the plan when no task file overlaps the changed files and the checks are green, else
+    """A planned record for the current row: keep the plan when no task reads or edits a changed file (_touched) and the checks are green, else
     replan the touched tasks in one session and keep the result only when the checks are green."""
     changed = seams.changed(record.planned_from)
     if changed is None:
         discard(folder)  # the recorded commit is unknown to git, so the changed files cannot be compared
         return
     ids = [e["id"] for e in pf.read_entries(folder)]
-    touched = [tid for tid in ids if _overlaps(pf.task_paths(folder, tid), changed)]
+    touched = [tid for tid in ids if _touched(read_text(os.path.join(folder, f"{tid}.md")), changed)]
     if not touched:
         _settle(folder, seams)  # no task file overlaps the changed files: the plan stays when the checks are green
         return
@@ -106,6 +109,22 @@ def _settle(folder: str, seams: Seams) -> None:
         discard(folder)  # the checks are red after the replan or without one
         return
     os.remove(early_plan_state.record_path(folder))
+
+
+def _touched(text: str, changed: list[str]) -> bool:
+    """True when the task file TEXT rests on a file of CHANGED: a predicted path, the Pattern file, an input, or a test file of its Test and
+    Affected tests lines."""
+    inputs = [i.rsplit(":", 1)[-1] for i in pf.task_inputs(text)]  # `after:task-N:<path>` names the path last
+    if _overlaps([*pf.paths_in(text), *PATTERN_RE.findall(text), *inputs], changed):
+        return True
+    lines = [*test_values(text), pf.task_affected_tests(text)]
+    names = {w.strip("`'\",.;") for line in lines for w in line.split()}
+    return any(_names_test(n, c) for n in names if n.endswith(".py") for c in changed)
+
+
+def _names_test(name: str, path: str) -> bool:
+    """True when the test file NAME (a path, a bare file name or a pattern, relative to any folder) names the changed file PATH."""
+    return fnmatch.fnmatchcase(path, name) or fnmatch.fnmatchcase(path, "*/" + name)
 
 
 def _overlaps(paths: list[str], changed: list[str]) -> bool:

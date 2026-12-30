@@ -55,6 +55,14 @@ EXIT_CODES = {
     EXIT_LIMIT: "limit",
     EXIT_BLOCKED: "blocked, back to lead",
 }  # exit code -> its meaning (the table the entry points and the lead read)
+EXIT_NO_RESTART = (
+    2,
+    128 + 2,
+    128 + 15,
+    -2,
+    -15,
+)  # driver exits that are no crash: a usage error (argparse), and SIGINT or SIGTERM as a shell code and as a Popen code
+AGENT_RETRY_KEY = "agent"  # orch.jsonl retry event: True when an agent session (a fixer) wrote it, not the lead
 REQUEST_FILE = "request.md"  # copy of the feature's request prompt, written into its folder at plan time (plan check reads its PUBLISH line)
 PLAN_DONE_STATE_FILE = "done-state.json"  # hashes of the Done: lines the driver last wrote into the task files of a plan-fix folder (plan_fix_guard reads it)
 FETCH_FAIL_MARKS = (

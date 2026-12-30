@@ -33,7 +33,7 @@ class LeadCostTest(unittest.TestCase):
         r = lead_cost.analyse_lead(p)
         self.assertEqual((r["turns"], r["gaps"], r["long_gaps"], r["rewrite_tokens"]), (3, 1, 1, 100_000))
         self.assertAlmostEqual(r["usd"]["cache_write"], 2 * 100_000 * 2.5 / 1e6)
-        self.assertAlmostEqual(r["rewrite"], 100_000 * (2.5 - 0.2) / 1e6)
+        self.assertAlmostEqual(r["rewrite"], 100_000 * (2.5 - 0.1) / 1e6)
         self.assertAlmostEqual(r["active"], 60.0)
         self.assertAlmostEqual(r["wall"], 5400.0)
 

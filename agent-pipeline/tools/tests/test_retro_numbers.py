@@ -51,6 +51,27 @@ class RetroNumbersTest(unittest.TestCase):
     def run_it(self, since=0.0):
         return rn.analyse([self.d], since)[0]
 
+    def test_a_session_of_another_project_in_the_same_time_adds_no_signal(self):
+        self.agent("dev", "s " + KEY1, 41, 30_000)
+        for repo, sid in (("/w/mine", "lead-a"), ("/w/other", "lead-b"), ("/w/mine/.work/s/wt/task-1", "lead-c")):
+            path = f"{self.d}/p/{sid}.jsonl"
+            log(path, 3, 300_000, "claude-opus-5-5")
+            with open(path, encoding="utf-8") as fh:
+                rows = fh.read()
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "user", "cwd": repo}) + "\n" + rows)
+        paths = [f"{self.d}/p/{sid}.jsonl" for sid in ("lead-a", "lead-b", "lead-c")]
+
+        def named(repo):
+            return {m.rsplit(" ", 1)[-1] for k, m in rn.analyse([*paths, self.sub], repo=repo)[0] if k == "context" and " in session " in m}
+
+        self.assertEqual(named("/w/mine"), {"lead-a.jsonl", "lead-c.jsonl"})
+        self.assertIn("lead-b.jsonl", named(""))
+
+    def test_the_repo_is_the_folder_that_holds_the_stage_work_folder(self):
+        self.assertEqual(rn.ledger.repo_of("/w/mine/.work/f/phases/01-a/orch.jsonl"), "/w/mine")
+        self.assertEqual(rn.ledger.repo_of(""), "")
+
     def test_quiet_stage_trips_nothing(self):
         self.agent("dev", "s task-1", 10, 20_000)
         self.agent("reviewer", "s task-1 review", 8, 20_000)

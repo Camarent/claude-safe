@@ -17,6 +17,7 @@ from pipeline.backlog_message import plain
 from pipeline.backlog_send import Sender
 from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
+    AGENT_RETRY_KEY,
     BATCH_KEY_PREFIX,
     BLOCKED_FILE,
     BLOCKED_PHASE_HEADER,
@@ -28,6 +29,7 @@ from pipeline.configuration import (
     EV_SKIP,
     EXIT_BLOCKED,
     EXIT_CODES,
+    EXIT_NO_RESTART,
     FEATURE_OPT,
     FIX_DECISION_NOTICE,
     FIX_FIXED,
@@ -136,10 +138,16 @@ def _report_status(path: str) -> str | None:
 
 
 def retry_times(folder: str) -> dict[str, float]:
-    """The newest lead retry of each ask in the orch log of FOLDER: ask id -> the event time t (epoch seconds). {} when the log has none."""
+    """The newest lead retry of each ask in the orch log of FOLDER: ask id -> the event time t (epoch seconds). {} when the log has none.
+    A retry written by the fixer hook or by an agent session (AGENT_RETRY_KEY) is no lead retry: it never resets the run cap."""
     times: dict[str, float] = {}
     for ev in read_jsonl(os.path.join(folder, ORCH_LOG)):
-        if ev.get("ev") == EV_RETRY and ev.get("t") is not None and not str(ev.get("note") or "").startswith(FIXER_RETRY_NOTE_PREFIX):
+        if (
+            ev.get("ev") == EV_RETRY
+            and ev.get("t") is not None
+            and not str(ev.get("note") or "").startswith(FIXER_RETRY_NOTE_PREFIX)
+            and not ev.get(AGENT_RETRY_KEY)
+        ):
             times[ev["task"]] = max(times.get(ev["task"], 0.0), ev["t"])
     return times
 
@@ -176,8 +184,9 @@ def no_fixer_reasons(
 
 
 def is_crash(code: int) -> bool:
-    """True when the driver died by a signal (a negative Popen code) or exited with a code EXIT_CODES does not name (an uncaught error)."""
-    return code < 0 or code not in EXIT_CODES
+    """True when the driver died by a signal (a negative Popen code) or exited with a code EXIT_CODES does not name (an uncaught error).
+    A usage error and a stop by an interrupt or terminate signal (EXIT_NO_RESTART) are no crash: a relaunch repeats the first and undoes the second."""
+    return code not in EXIT_CODES and code not in EXIT_NO_RESTART
 
 
 def _since_lead_retry(folder: str) -> float | None:
@@ -363,7 +372,7 @@ def _run_fixer_once(
     return status
 
 
-def _read_decision(path: str) -> str | None:
+def read_decision(path: str) -> str | None:
     """The decision line of a fix report, or None when the file is missing, unreadable or has no decision line."""
     try:
         with open(path, encoding="utf-8") as fh:
@@ -379,7 +388,7 @@ def _send_decisions(notify: Sender | None, folder: str, work_dir: str, asks: lis
     A send error never changes the run.
     """
     for ask, path in zip(asks, reports, strict=True):
-        decision = _read_decision(path)
+        decision = read_decision(path)
         if decision is None:
             continue
         text = FIX_DECISION_NOTICE.format(project=os.path.basename(work_dir), stage=os.path.basename(folder), ask=ask, decision=plain(decision))

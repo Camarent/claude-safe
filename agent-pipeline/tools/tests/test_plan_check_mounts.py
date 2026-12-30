@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check_feature, plan_check_stage
-from pipeline.configuration.planning import AGENT_PROMPTS_DIR
+from pipeline.configuration.planning import AGENT_CAP_TEST, AGENT_PROMPTS_DIR, FOREIGN_REPO_TEST
 from pipeline.plan_files import PHASE_HEAD
 from pipeline.plan_problem import WARN, Problem
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -35,7 +35,13 @@ class MountedChecksTest(unittest.TestCase):
         self.d = os.path.join(self.root, ".work", "s")
         os.makedirs(self.d)
         Path(self.root, "pipeline.json").write_text(json.dumps({"gates": [{"name": "check", "cmd": "scripts/dev.sh check"}]}), encoding="utf-8")
-        for rel, text in ((SHARED, "x = 1\n"), (OLD, "y = 2\n"), (WIDGET_TEST, f"from {OLD[:-3].replace('/', '.')} import y  # {OLD}\n")):
+        for rel, text in (
+            (SHARED, "x = 1\n"),
+            (OLD, "y = 2\n"),
+            (WIDGET_TEST, f"from {OLD[:-3].replace('/', '.')} import y  # {OLD}\n"),
+            (FOREIGN_REPO_TEST, ""),
+            (AGENT_CAP_TEST, ""),
+        ):
             Path(self.root, rel).parent.mkdir(parents=True, exist_ok=True)
             Path(self.root, rel).write_text(text, encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
@@ -53,7 +59,7 @@ class MountedChecksTest(unittest.TestCase):
 
     def test_check_stage_reports_each_stage_fault(self):
         probs = self.stage_problems(
-            {"task-1": 1, "task-2": 1, "task-3": 1, "task-4": 2, "task-5": 1, "task-6": 1, "task-7": 1},
+            {"task-1": 1, "task-2": 1, "task-3": 1, "task-4": 2, "task-5": 1, "task-6": 1, "task-7": 1, "task-8": 2},
             {
                 "task-1": f"Predicted paths: {SHARED}\nGoal: add a helper.\nTest: cs-qrun -- pytest tests/test_widget.py\n",
                 "task-2": f"Predicted paths: src/two.py\nGoal: edit {SHARED} to log.\nTest: cs-qrun -- pytest tests/test_widget.py\n",
@@ -62,9 +68,11 @@ class MountedChecksTest(unittest.TestCase):
                 "task-5": 'Predicted paths: src/five.py\nGoal: write five.\nTest: echo "unterminated\n',
                 "task-6": f"Predicted paths: {NEW_TEST}\nGoal: add the test.\nDone: C1: {NEW_TEST} reads pipeline.json\nTest: cs-qrun -- pytest {NEW_TEST}\n",
                 "task-7": f"Predicted paths: {NEW_PROMPT}\nGoal: add the agent prompt.\nTest: cs-qrun -- pytest {WIDGET_TEST}\n",
+                "task-8": f"Predicted paths: {WIDGET_TEST}\nGoal: delete `{WIDGET_TEST}`.\nTest: test ! -e {WIDGET_TEST}\n",
             },
         )
         self.assertTrue(any(p.startswith("delete-split:") and "task-3" in p and "task-4" in p for p in probs), probs)
+        self.assertTrue(any(p.startswith("delete-test: task-8") and "task-4" in p for p in probs), probs)
         self.assertTrue(any(p.startswith("shell-syntax:") and "task-5" in p for p in probs), probs)
         bare = [p for p in probs if p.startswith("bare-copy:") and "task-6" in p]
         self.assertEqual(len(bare), 1, probs)

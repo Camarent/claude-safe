@@ -6,7 +6,12 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if __name__ == "__main__":
+    from io import TextIOWrapper
     from pathlib import Path
+
+    # the loop reads the planner's output from its log while the planner runs: each line must reach it at once, not at exit (see wave.py)
+    if isinstance(sys.stdout, TextIOWrapper):
+        sys.stdout.reconfigure(line_buffering=True)
 
     from pipeline import (
         routed_session,  # the composition root: only a real run builds the routed session (Mistral for the routed roles)

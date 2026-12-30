@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import report_marks, verdicts
 from pipeline.configuration import BLOCKED, DEV, DONE, ESCALATE, FAIL, MERGER, PASS, REVIEWER
-from pipeline.configuration.verdicts import (
+from pipeline.configuration.status_marks import (
     EVENT_MARKS_KEY,
     MARK_COUNTS,
     MARK_NEED,
@@ -21,8 +21,8 @@ from pipeline.configuration.verdicts import (
     MARK_VERDICT,
     SOURCE_BLOCK,
     SOURCE_TEXT,
-    UNCLEAR_REASONS,
 )
+from pipeline.configuration.step_texts import UNCLEAR_REASONS
 
 
 def _block(**fields) -> str:

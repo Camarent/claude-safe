@@ -9,7 +9,7 @@ from unittest import mock
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
-from pipeline import pr_findings
+from pipeline import pr_dep_fix, pr_findings
 
 REPO = "/work/repo"
 
@@ -238,6 +238,14 @@ class PrAlertsTest(unittest.TestCase):
         self.assertEqual(result["new"], [])
         self.assertEqual([a.rule for a in result["old"]], ["GHSA-1"])
         self.assertIn("vulnerable on origin/master", said[0])
+
+    def test_an_exact_range_in_the_form_of_github_reads_like_a_double_equals(self):
+        for spec in ("= 1.0", "== 1.0"):
+            with self.subTest(spec=spec):
+                self.assertEqual(pr_dep_fix._range_clauses(spec, "1.1"), pr_dep_fix._range_clauses("== 1.0", "1.1"))
+                for base, held in (("1.0", True), ("0.9", False)):
+                    with mock.patch.object(pr_dep_fix, "_versions_at", return_value=[base]):
+                        self.assertEqual(pr_dep_fix.vulnerable_on_base("/r", "b", "requirements.txt", "x", [(spec, "1.1")]), held)
 
     def test_dependabot_base_not_definitely_vulnerable_stays_new(self):
         cases = {

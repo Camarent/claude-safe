@@ -21,14 +21,20 @@ import time
 from collections.abc import Callable
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline import gitx, slow_suite
+from pipeline import affected, changed_select, gitx, run_memory, slow_suite
 from pipeline.configuration import (
+    AFFECTED_NOT_TEST_PATHS,
+    AFFECTED_SKIP_DIRS,
     AFFECTED_SOURCE_ROOT,
     DONE,
     FAIL,
     GATE_TIMEOUT_S,
     JOB_CHECK_TAIL_LINES,
+    KILLED_EXITS,
+    MEMORY_STOP_EXIT,
     REVIEW_CHECK_TMP_PREFIX,
+    TEST_CLASS_DEFAULT,
+    TEST_RUNNER_CLASS,
     VERDICT_PREFIX,
 )
 from pipeline.util import command_timeout
@@ -37,13 +43,15 @@ AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py
 TESTS_SUBDIR = "tests"
 UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
 PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
-UNLOADED_TEST = "Failed to import test module"  # what unittest (so the ptest runner, which exits 1 for every red) prints for a test file it cannot load
+# pytest: a collection error, `ERROR <file>` without a `::test` id; and what unittest (so the ptest runner, which exits 1 for every red) prints for a
+# test file it cannot load
+UNLOADED_TEST_RE = re.compile(r"Failed to import test module|errors? during collection|^ERROR \S+\.py(?:\s|$)", re.M)
 TIMEOUT_EXIT = 124  # the runner's exit status for a run stopped at its time limit (the `timeout` command convention): a check error
 Runner = Callable[[str, str], tuple[int, str]]  # (shell command, cwd) -> (exit status, full output)
 
 
 class CheckRunError(RuntimeError):
-    """A related test that cannot be run to a verdict (pytest exit 4 or 5, a run past its time budget, or a base run that
+    """A related test that cannot be run to a verdict (pytest exit 4 or 5, a run past its time budget or its memory limit, or a base run that
     loads no test or names none): the check reports it, neither red nor green."""
 
 
@@ -67,13 +75,37 @@ def _repo_path(root: str, name: str, source_root: str) -> str:
     return os.path.normpath(os.path.join(source_root, TESTS_SUBDIR, name))
 
 
-def related_tests(root: str, paths: list[str], source_root: str) -> list[str]:
-    """The test files affected.py picks for PATHS, as paths relative to ROOT (its last output line, comma separated). Empty when there are no paths.
+def _runner_class(test_cmd: str) -> str:
+    """-> the class of the test files TEST_CMD runs (TEST_RUNNER_CLASS, by the base name of a word)."""
+    names = (os.path.basename(w) for w in changed_select.split(test_cmd))
+    return next((TEST_RUNNER_CLASS[n] for n in names if n in TEST_RUNNER_CLASS), TEST_CLASS_DEFAULT)
+
+
+def _own_tests(root: str, paths: list[str], source_root: str, test_cmd: str) -> list[str]:
+    """The test files among PATHS that exist in ROOT and that TEST_CMD can run: a new or edited test is related to its own change, wherever it lies.
+    A TEST_CMD that runs ptest reads the flat tests dir of SOURCE_ROOT only; a file under an AFFECTED_SKIP_DIRS folder is never run."""
+    tests_dir = os.path.normpath(os.path.join(source_root, TESTS_SUBDIR))
+    flat, runs = affected.runs_ptest(test_cmd), _runner_class(test_cmd)
+    return [
+        p
+        for p in paths
+        if affected.AFFECTED_TEST_NAME_RE.fullmatch(os.path.basename(p))
+        and p not in AFFECTED_NOT_TEST_PATHS
+        and changed_select.test_class(p) == runs
+        and (os.path.dirname(p) == tests_dir if flat else AFFECTED_SKIP_DIRS.isdisjoint(p.split("/")))
+        and os.path.isfile(os.path.join(root, p))
+    ]
+
+
+def related_tests(root: str, paths: list[str], source_root: str, test_cmd: str = "") -> list[str]:
+    """The test files affected.py picks for PATHS, as paths relative to ROOT (its last output line, comma separated), and the changed test files themselves
+    (_own_tests). Empty when there are no paths.
     SOURCE_ROOT (repo-relative, the project's affected_source_root) is affected.py's --root; its tests dir is the one scanned."""
     if not paths:
         return []
     lines = _out([sys.executable, "-I", AFFECTED, "--root", source_root, *paths], root).strip().splitlines()
-    return [_repo_path(root, t, source_root) for t in (lines[-1].split(",") if lines else []) if t]
+    picked = [_repo_path(root, t, source_root) for t in (lines[-1].split(",") if lines else []) if t]
+    return sorted({*picked, *_own_tests(root, paths, source_root, test_cmd)})
 
 
 def _test_cmd(worktree: str, tests: list[str], test_cmd: str) -> str:
@@ -101,33 +133,26 @@ def _named_red(tests: list[str], output: str) -> list[str]:
 
 def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
     """(exit status, full output) of CMD run in CWD. A command that cannot start is status 1: red, with the reason.
-    A run past command_timeout(GATE_TIMEOUT_S) is status TIMEOUT_EXIT."""
+    A run past command_timeout(GATE_TIMEOUT_S) is status TIMEOUT_EXIT, one over the memory limit (run_memory) MEMORY_STOP_EXIT."""
     limit, started = command_timeout(GATE_TIMEOUT_S), time.monotonic()
     try:
-        r = subprocess.run(
-            shlex.split(cmd),
-            cwd=cwd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
-            timeout=limit,
-            env=slow_suite.child_env(),  # this check writes its own slow-pass row
-        )
+        status, raw = run_memory.run(shlex.split(cmd), cwd, limit, slow_suite.child_env())  # child_env: this check writes its own slow-pass row
     except subprocess.TimeoutExpired:
         return TIMEOUT_EXIT, f"`{cmd}` ran past {limit:g} s and was stopped"
+    except run_memory.MemoryLimitError as err:
+        return MEMORY_STOP_EXIT, f"`{cmd}`: {err}"
     except OSError as err:
         return 1, f"`{cmd}` could not start in {cwd}: {err}"
-    if r.returncode == 0:
+    if status == 0:
         slow_suite.note_step_pass(cwd, time.monotonic() - started)
-    return r.returncode, r.stdout
+    return status, raw.decode("utf-8", "replace")
 
 
 def _run_once(runner: Runner, tests: list[str], cwd: str, test_cmd: str) -> tuple[int, str]:
     """(exit status, full output) of TESTS run together in one runner call in CWD; CheckRunError when pytest exits with a check-error status
-    or the run passes its time budget (all files share one budget, so no file is proven red)."""
+    or the run passes its time budget or is killed (all files share one budget, so no file is proven red)."""
     status, output = runner(_test_cmd(cwd, tests, test_cmd), cwd)
-    if status == TIMEOUT_EXIT:
+    if status == TIMEOUT_EXIT or status in KILLED_EXITS:
         raise CheckRunError(f"related tests {', '.join(tests)} did not finish in `{cwd}`: {_tail(output)}")
     if status in PYTEST_CHECK_ERROR_EXITS:
         raise CheckRunError(f"related tests {', '.join(tests)} could not run in `{cwd}`: pytest exit {status}: {_tail(output)}")
@@ -142,7 +167,7 @@ def _names(test: str, line: str) -> bool:
 
 def _check_proof(root: str, tests: list[str], named: list[str], status: int, output: str) -> None:
     """CheckRunError when a red run of TESTS in ROOT proves no file red: it names none (the runner itself failed), or it could not load a file."""
-    if not named or UNLOADED_TEST in output:
+    if not named or UNLOADED_TEST_RE.search(output):
         raise CheckRunError(f"related tests {', '.join(tests)} could not run in `{root}`: exit {status}: {_tail(output)}")
 
 
@@ -210,7 +235,7 @@ def check_empty(root: str, base: str) -> tuple[bool, str]:
 def check_tests(root: str, base: str, test_cmd: str, source_root: str, runner: Runner = _run_test) -> tuple[bool, str]:
     """(passed, text): passed when no related test is red on the job worktree while green on BASE. TEST_CMD is the project's affected_test_cmd;
     SOURCE_ROOT the project's affected_source_root. A test that cannot run (see CheckRunError) fails the check with the reason named."""
-    tests = related_tests(root, changed_paths(root, base), source_root)
+    tests = related_tests(root, changed_paths(root, base), source_root, test_cmd)
     try:
         red = red_tests(root, tests, test_cmd, runner)
         proven = red_on_base(root, base, [t for t, _ in red], test_cmd, runner)

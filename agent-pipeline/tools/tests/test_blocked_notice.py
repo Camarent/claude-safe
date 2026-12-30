@@ -82,6 +82,15 @@ class BlockedNoticeTest(unittest.TestCase):
         with open(self.state, encoding="utf-8") as fh:
             return json.load(fh)
 
+    def test_an_ask_with_a_decision_line_carries_it_and_another_is_its_id(self):
+        path = fixer_hook.report_path(self.stage, "a1")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("ask id: a1\nstep: task-1\ncause: plan\nstatus: needs-lead\nproof command: true\ndecision: keep the old flag or drop it\n")
+        self.assertEqual(fixer_hook.read_decision(path), "keep the old flag or drop it")
+        last = blocked_notice.blocked_text(self.stage, ["a1", "a2"]).splitlines()[-1]
+        self.assertTrue(last.endswith("a1: keep the old flag or drop it; a2"), last)
+
     def test_same_block_text_sends_once(self):
         self._write_state({"started": "t"})
         sender = _Sender()

@@ -10,7 +10,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_format, briefs, phases, verdicts
 from pipeline.configuration import PASS
-from pipeline.configuration.verdicts import FAIL, MARK_VERDICT, REVIEWER, STATUS_BLOCK_ASK
+from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_BLOCK_ASK
+from pipeline.configuration.verdicts import FAIL, REVIEWER
 
 AUDIT_CFG = {"audit_file": "AUDIT.md", "branch_release": "master", "branch_work": "dev", "repo": None}
 AUDIT_FLAGS = {"ui": False, "effort": None, "why": ""}

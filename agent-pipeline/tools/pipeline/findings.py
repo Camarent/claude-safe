@@ -4,14 +4,7 @@ A finding is an object {severity, file, line, text} with an optional area. sever
 the diff) block a PASS and count; inherited (the base already had it) counts in none; nit counts as nit. The list is well formed when every
 item is; findings_error names the first defect. This module imports only configuration, verdicts.py imports it."""
 
-from .configuration.verdicts import (
-    FINDING_AREA_SECURITY,
-    FINDINGS_KEY,
-    SEVERITIES,
-    SEVERITY_NIT,
-    SEVERITY_RISKY,
-    SEVERITY_WRONG,
-)
+from .configuration.status_marks import FINDING_AREA_SECURITY, FINDINGS_KEY, SEVERITIES, SEVERITY_NIT, SEVERITY_RISKY, SEVERITY_WRONG
 
 BLOCKING_SEVERITIES = (SEVERITY_WRONG, SEVERITY_RISKY)  # the findings that block a PASS and count as a defect
 
