@@ -60,6 +60,8 @@ class CheckErrorVerdict(unittest.TestCase):
             "numbered risky": REPORT + "\n1. risky: token logged",
             "prose cite": REPORT + "\nThe token is logged at pipeline/x.py:12",
             "criteria not done": REPORT + "\n- C2 routing: NOT DONE, no dev rework branch exists",
+            "criteria not done, no colon": REPORT + "\n- C2 NOT DONE, no code",
+            "criteria not done, dash": REPORT + "\n- C2 routing - NOT DONE",
         }
         for name, text in decoys.items():
             with self.subTest(name):
@@ -73,6 +75,20 @@ class CheckErrorVerdict(unittest.TestCase):
     def test_done_report_with_colon_titled_criterion_not_done_stays_fail(self):
         text = f"VERDICT: DONE\n{COUNTS}\n- C1 verdict parser: DONE\n- C2 verdict parser: routing: NOT DONE, no test"
         self.assertEqual(verdicts.verdict("reviewer", text)[0], "FAIL")
+
+    def test_done_report_with_an_open_criterion_in_any_form_stays_fail(self):
+        for line in (
+            "- C2 NOT DONE, no code",
+            "2. C2 NOT DONE: tools/x.py has no test",
+            "- C2 - NOT DONE",
+            "- C2 (NOT DONE)",
+            "- C2 routing **NOT DONE**",
+            "- C2 done in part, NOT DONE: the test",
+            "- No new literal: NOT DONE",
+            "- C2 UNCLEAR",
+        ):
+            with self.subTest(line):
+                self.assertEqual(verdicts.verdict("reviewer", f"VERDICT: DONE\n{COUNTS}\n- C1 parser: DONE\n{line}")[0], "FAIL")
 
     def test_done_report_with_history_not_done_stays_pass(self):
         text = f"VERDICT: DONE\n{COUNTS}\n- C1 verdict parser: DONE\n- C2 routing: done, was NOT DONE in round 1"

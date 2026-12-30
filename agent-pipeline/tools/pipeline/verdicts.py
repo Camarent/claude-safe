@@ -95,9 +95,13 @@ CHECK_ERROR_ESCALATE_RE = re.compile(
 CHECK_ERROR_DEFECT_RE = re.compile(
     r"^[^\w\n]*(?:\d+[^\w\n]*)?(?:wrong|risky)[^\w\n]*:", re.I | re.M
 )  # a `wrong:` / `risky:` finding line, a numbered one too (`1. risky: <finding>`)
-# a criteria line whose status is NOT DONE (`- C2 routing: NOT DONE, ...`) still open: no CHECK-ERROR-only result;
-# the status follows a colon (the title may hold colons too), so a history word after the status does not count
-CHECK_ERROR_NOT_DONE_RE = re.compile(r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b[^\n]*:\s*\W*NOT DONE\b", re.M)
+# a criteria line still open, with any separator (`- C2 routing: NOT DONE`, `- C2 NOT DONE, no code`, `- C2 - NOT DONE`): no CHECK-ERROR-only result.
+# Only history does not count: a finished status first, then `was NOT DONE` (`- C2 routing: done, was NOT DONE in round 1`)
+CHECK_ERROR_NOT_DONE_RE = re.compile(
+    r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b(?:[^\n]*(?<!\bwas )(?<!\bwere )(?<!\bbeen )|(?:(?!\b(?i:done|pass|met)\b)[^\n])*)\bNOT DONE\b", re.M
+)
+# a line whose status word is open, the criterion labelled or not (`- No new literal: NOT DONE`, `- C3 UNCLEAR`): never a clean DONE report
+OPEN_STATUS_RE = re.compile(r"(?:\bC\d+|:|[-\u2013\u2014])\s*[^\w\s]*(?:NOT DONE|UNCLEAR)\b")
 PLAN_OR_SPEC_RE = re.compile(
     rf"^\W*(?:{re.escape(PLAN_ERROR)}|{re.escape(SPEC_CONFLICT)})\W*:", re.I | re.M
 )  # a plan or spec line routes elsewhere (steps_review)
@@ -207,12 +211,14 @@ def _names_open_defect(text) -> bool:
 
 def _done_zero_counts(role, m, text) -> bool:
     """True for a reviewer `VERDICT: DONE` with the counts line `wrong 0, risky 0, nit 0`, no open defect (see _names_open_defect),
-    and no ESCALATE, CHECK-ERROR, PLAN-ERROR or SPEC-CONFLICT line: a clean report written with the wrong word."""
+    no open criterion status (OPEN_STATUS_RE) and no ESCALATE, CHECK-ERROR, PLAN-ERROR or SPEC-CONFLICT line: a clean report written with the wrong word."""
     if not (bool(m) and m.group(1) == DONE and role == REVIEWER):
         return False
     if not ZERO_COUNTS_RE.search(text):
         return False
-    return not (_names_open_defect(text) or ESCALATE_LINE_RE.search(text) or CHECK_ERROR_RE.search(text) or PLAN_OR_SPEC_RE.search(text))
+    if _names_open_defect(text) or OPEN_STATUS_RE.search(text):
+        return False
+    return not (ESCALATE_LINE_RE.search(text) or CHECK_ERROR_RE.search(text) or PLAN_OR_SPEC_RE.search(text))
 
 
 def _reviewer_undefined_escalate(role, m, text):
