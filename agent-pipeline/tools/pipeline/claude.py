@@ -1,6 +1,7 @@
 """Headless `claude -p` session: build args, run with a timeout, parse the usage into one flat dict."""
 
 import calendar
+import collections
 import json
 import os
 import re
@@ -256,46 +257,18 @@ def _session_result(p, out, err, closed, timed_out) -> dict[str, Any]:
         return {"is_error": True, "result": f"{CLAUDE_RC_PREFIX}{p.returncode}: {(err or out)[:300]}"}
 
 
-def _transcript_tool_uses(path, c) -> None:
-    """Add the tool_use names of one session transcript (JSONL) to the counter `c`; unreadable or bad lines are skipped."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                try:
-                    m = (json.loads(line).get("message") or {}).get("content")
-                except ValueError:
-                    continue
-                for b in m if isinstance(m, list) else []:
-                    if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name"):
-                        c[b["name"]] += 1
-    except OSError:
-        pass
-
-
 def tool_counts(session_id) -> dict[str, int]:
     """Per-tool call counts from the persisted session transcript (~/.claude/projects/*/<id>.jsonl); {} if absent."""
-    import collections
-    import glob
-
-    if not session_id or not str(session_id).replace("-", "").isalnum():
-        return {}
-    c: collections.Counter[str] = collections.Counter()
-    for f in glob.glob(os.path.join(os.path.expanduser("~/.claude/projects"), "*", f"{session_id}.jsonl")):
-        _transcript_tool_uses(f, c)
-    return dict(c)
+    return dict(collections.Counter(name for f in session_totals.transcript_paths(session_id) for name, _inp in session_totals.tool_uses(f)))
 
 
 def search_counts(session_id) -> dict[str, int]:
     """local.py vs grep/glob call counts of a session transcript (see lp_share.py); {} if absent."""
-    import glob
-
     from . import lp_share
 
-    if not session_id or not str(session_id).replace("-", "").isalnum():
-        return {}
-    c: dict = {}
-    for f in glob.glob(os.path.join(os.path.expanduser("~/.claude/projects"), "*", f"{session_id}.jsonl")):
-        c = lp_share.count_file(f, c) if c else lp_share.count_file(f)
+    c: collections.Counter[str] = collections.Counter()
+    for f in session_totals.transcript_paths(session_id):
+        lp_share.count_file(f, c)
     return dict(c)
 
 

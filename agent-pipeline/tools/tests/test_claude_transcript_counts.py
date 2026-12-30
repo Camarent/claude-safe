@@ -36,6 +36,19 @@ class Counts(unittest.TestCase):
         )
         self.assertEqual(claude.tool_counts("abc-1"), {"Read": 2, "Bash": 1})
 
+    def test_usage_reads_past_a_bad_byte_and_a_message_that_is_no_object(self):
+        self._write("abc-3", [_use("Grep", pattern="x"), {"message": ["no", "object"]}, {"message": "text"}, ["no record"], _use("Read", file_path="a")])
+        odd = [
+            {"type": "tool_use", "name": ["Bash"]},
+            {"type": "tool_use", "name": "Bash", "input": "ls"},
+            {"type": "tool_use", "name": "Glob", "input": {"pattern": "*"}},
+        ]
+        with open(f"{self.home}/.claude/projects/p/abc-3.jsonl", "ab") as fh:
+            fh.write(b'{"message": {"content": "\xff\xfe"}}\n' + b"\xff\n" + json.dumps({"message": {"content": odd}}).encode() + b"\n")
+        got = claude.usage({"session_id": "abc-3"})
+        self.assertEqual(got["tools"], {"Grep": 1, "Read": 1, "Bash": 1, "Glob": 1})
+        self.assertEqual(got["search"], {"grep": 1, "glob": 1})
+
     def test_missing_or_unsafe_session_id_gives_empty(self):
         self.assertEqual(claude.tool_counts("nope"), {})
         self.assertEqual(claude.tool_counts(None), {})
