@@ -20,6 +20,7 @@ from .configuration import (
     BACKLOG_TELEGRAM_OK_STATUS,
     BACKLOG_TELEGRAM_TIMEOUT_S,
 )
+from .message_split import split_message, text_units
 
 logger = logging.getLogger(__name__)
 
@@ -52,32 +53,29 @@ def read_secrets(path: Path, keys: Sequence[str] = SECRET_KEYS) -> dict[str, str
     return found
 
 
-def _utf16_len(text: str) -> int:
-    """-> the length of text in UTF-16 units, the unit Telegram counts entity offsets in (a character outside the BMP counts 2)."""
-    return len(text.encode("utf-16-le")) // 2
-
-
 def _tail_entities(text: str) -> str | None:
     """-> the JSON list of one `pre` entity over the last line of text when that line starts with the tail command and a space; None otherwise. Offset and length are in UTF-16 units."""
     start = text.rfind("\n") + 1
     line = text[start:]
     if not line.startswith(f"{BACKLOG_TAIL_COMMAND} "):
         return None
-    return json.dumps([{"type": "pre", "offset": _utf16_len(text[:start]), "length": _utf16_len(line)}])
+    return json.dumps([{"type": "pre", "offset": text_units(text[:start]), "length": text_units(line)}])
 
 
 def telegram_sender(secrets: Mapping[str, str], post: Post) -> Sender:
-    """-> a sender that posts each text to the chat of `secrets` through `post`. A text whose last line is the tail command also sends its `pre` entities; the text itself is unchanged. A missing key, a network error or a status other than the OK status gives False and one log line with the error class or the status only."""
+    """-> a sender that posts each text to the chat of `secrets` through `post`, a text over the Telegram limit as numbered parts (split_message). A text whose last line is the tail command also sends its `pre` entities; the text itself is unchanged. A missing key, a network error or a status other than the OK status gives False and one log line with the error class or the status only."""
     missing = [key for key in SECRET_KEYS if not secrets.get(key)]
 
     def send(text: str) -> bool:
         if missing:
             logger.error("telegram send skipped: the secrets file lacks %s", ", ".join(missing))
             return False
+        return all(send_part(part) for part in split_message(text, BACKLOG_TELEGRAM_MAX_CHARS))
+
+    def send_part(text: str) -> bool:
         url = f"{BACKLOG_TELEGRAM_API}/bot{secrets[BACKLOG_SECRET_TOKEN_KEY]}/{BACKLOG_TELEGRAM_METHOD}"
-        sent = text[:BACKLOG_TELEGRAM_MAX_CHARS]
-        fields = {"chat_id": secrets[BACKLOG_SECRET_CHAT_KEY], "text": sent}
-        if (entities := _tail_entities(sent)) is not None:
+        fields = {"chat_id": secrets[BACKLOG_SECRET_CHAT_KEY], "text": text}
+        if (entities := _tail_entities(text)) is not None:
             fields["entities"] = entities
         body = urllib.parse.urlencode(fields)
         try:
@@ -114,8 +112,8 @@ def deliver(text: str, send: Sender, loop_state: LoopState) -> bool:
 
 
 def flush(send: Sender, loop_state: LoopState, *texts: str) -> bool:
-    """Send the outbox texts, oldest first, then `texts`. The first text that fails stays in the outbox with the texts after it. -> True when every text was sent."""
-    queued = [*loop_state.read_outbox(), *texts]
+    """Send the outbox texts, oldest first, then `texts`. A text over the Telegram limit goes as numbered parts (split_message). The first part that fails stays in the outbox with the parts after it, so a sent part is not sent again. -> True when every text was sent."""
+    queued = [part for text in [*loop_state.read_outbox(), *texts] for part in split_message(text, BACKLOG_TELEGRAM_MAX_CHARS)]
     if not queued:
         return True
     for index, pending in enumerate(queued):

@@ -5,9 +5,12 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import testrun
 from pipeline import gate_slots
+from pipeline.configuration import GATE_TEST_WORKERS_MIN, OVERLOAD_LOAD_PER_CPU
 
 WAIT_S = 10  # guard only: a barrier or event that never opens fails the test instead of hanging it
 SPIN_LIMIT = 1_000_000  # guard only: a slot that never frees fails the waiter instead of spinning forever
@@ -212,6 +215,23 @@ class TestHeld(unittest.TestCase):
 
     def test_slot_dir_is_per_user(self):
         self.assertEqual(os.path.basename(gate_slots.slot_dir()), str(os.getuid()))
+
+
+class FitCpusTest(unittest.TestCase):
+    def test_the_workers_of_all_slots_stay_under_the_overload_load(self):
+        for cpus in (4, 8, 16, 64):
+            with self.subTest(cpus=cpus):
+                got = gate_slots.fit_cpus(100, cpus)
+                self.assertLessEqual(got * GATE_TEST_WORKERS_MIN, OVERLOAD_LOAD_PER_CPU * cpus)
+                self.assertGreater((got + 1) * GATE_TEST_WORKERS_MIN, OVERLOAD_LOAD_PER_CPU * cpus)
+
+    def test_a_small_host_keeps_one_slot_and_a_lower_setting_wins(self):
+        self.assertEqual([gate_slots.fit_cpus(3, n) for n in (None, 1, 2)], [1, 1, 1])
+        self.assertEqual((gate_slots.fit_cpus(2, 64), gate_slots.fit_cpus(0, 1)), (2, 0))  # 0 = no cap
+
+    def test_the_gate_runs_take_the_fitted_count(self):
+        with mock.patch.object(testrun.os, "cpu_count", return_value=4):
+            self.assertEqual(testrun.slots_of("", {"gate_slots": 3})[0], 1)
 
 
 if __name__ == "__main__":

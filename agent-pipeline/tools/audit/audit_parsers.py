@@ -37,6 +37,15 @@ def json_lines(text):
     return parse_jsonl([ln for ln in text.splitlines() if ln.strip().startswith("{")])[0]
 
 
+def json_docs(text):
+    """-> every JSON document of TEXT, one after another (a stream of documents over several lines each). A cut-off document raises ValueError."""
+    docs, decoder, at = [], json.JSONDecoder(), 0
+    while (at := len(text) - len(text[at:].lstrip())) < len(text):
+        doc, at = decoder.raw_decode(text, at)
+        docs.append(doc)
+    return docs
+
+
 def clippy(out, err):
     res = []
     for d in json_lines(out):
@@ -167,6 +176,47 @@ def npm_audit(out, err):
     return res, ""
 
 
+def golangci_lint(out, err):
+    """The report of `--output.json.path stdout`; the text summary that follows it is skipped."""
+    res = []
+    for issue in json_doc(out).get("Issues") or []:
+        pos = issue.get("Pos") or {}
+        res.append(finding(pos.get("Filename"), pos.get("Line"), issue.get("FromLinter"), issue.get("Severity"), issue.get("Text")))
+    return res, ""
+
+
+def govulncheck(out, err):
+    """One finding per advisory of `-format json`: high at the call site when the code calls the vulnerable function, else a warning on go.mod."""
+    docs = json_docs(out)
+    if not any("config" in d for d in docs):
+        raise ValueError("no govulncheck report in output")
+    titles = {d["osv"].get("id"): d["osv"].get("summary") for d in docs if "osv" in d}
+    best: dict = {}
+    for found in (d["finding"] for d in docs if "finding" in d):
+        if found["osv"] not in best or found["trace"][0].get("function"):  # the module, the imported package, then the called function are reported in turn
+            best[found["osv"]] = found
+    return [_go_advisory(found, titles.get(osv)) for osv, found in best.items()], ""
+
+
+def _go_advisory(found, title):
+    vulnerable, caller = found["trace"][0], found["trace"][-1]
+    fixed = found.get("fixed_version") or "no release"
+    text = f"{vulnerable.get('module')} {vulnerable.get('version') or ''}: {title or 'vulnerable dependency'} (fixed in {fixed})"
+    if not vulnerable.get("function"):
+        return finding("go.mod", 0, found["osv"], "warning", f"{text}; not called")
+    site = next(frame for frame in found["trace"] if frame.get("module") == caller.get("module"))  # the first frame of the project's own code
+    pos = site.get("position") or {}
+    return finding(pos.get("filename"), pos.get("line"), found["osv"], "high", f"{text}; {site.get('function')} calls {vulnerable['function']}")
+
+
+def go_cov(out, err):
+    """The total line of `go tool cover -func=FILE`."""
+    m = re.search(r"^total:\s+\(statements\)\s+([\d.]+)%", out, re.MULTILINE)
+    if not m:
+        raise ValueError("no total line in go coverage output")
+    return [], f"statements {m[1]}%"
+
+
 def cppcheck(out, err):
     """Lines `file:line:severity:id:message` from the --template of the starter command; cppcheck prints them on stderr."""
     res = []
@@ -230,6 +280,9 @@ PARSERS = {
     "lizard": lizard,
     "ruff": ruff,
     "npm-audit": npm_audit,
+    "golangci-lint": golangci_lint,
+    "govulncheck": govulncheck,
+    "go-coverage": go_cov,
     "cppcheck": cppcheck,
     "clang-tidy": clang_tidy,
     "gitleaks": gitleaks,

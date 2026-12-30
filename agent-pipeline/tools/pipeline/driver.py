@@ -12,7 +12,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, gate_workers, metrics, overload_wait, slow_suite, util
+from . import claude, claude_proc, docs_commit, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
 from .audit_phases import audit_dir_of, save_audit_reply
@@ -175,13 +175,13 @@ def _dev_job(c, d):
 
 
 def session_cwd(c, d) -> str:
-    """-> the dir the session of dispatch D runs in: the job worktree root for the dev roles when worktrees are on, else the project dir. Reviewer and read-only roles keep the project dir."""
+    """-> the dir the session of dispatch D runs in: the job worktree root for the dev roles when worktrees are on, else (and for every other role) the project dir."""
     info = _dev_job(c, d)
     return info["root"] if info else c.dir
 
 
 def guard_env(c, d) -> dict[str, str]:
-    """-> env that binds a dev session to its job worktree (write_guard): the one tree it may write, the main checkout denied, the reports and scratch dirs allowed. {} when there is no job worktree."""
+    """-> env that binds a dev session to its job worktree (write_guard): the one tree it may write, the main checkout denied, the reports and scratch dirs allowed. {} with no job worktree."""
     info = _dev_job(c, d)
     if not info:
         return {}
@@ -232,12 +232,12 @@ def safe_run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dic
 
 
 def _driver_stopped(u) -> bool:
-    """-> True when the driver's stop cut the session of usage U. A vibe run that hit its own limit has the reason text in `stopped`: it ended, and is reported."""
+    """-> True when the driver's stop cut the session of usage U. A vibe run that hit its own limit has its reason text in `stopped`: it is reported."""
     return u.get("stopped") is True
 
 
 def session_end_reason(u) -> str:
-    """-> why a dispatch's session ended with no report, from its usage U: the driver stop, the wall cap, the turn cap, the claude exit code; else the first line of its result."""
+    """-> why a dispatch's session ended with no report, from its usage U: driver stop, wall cap, turn cap or claude exit code, else its result's first line."""
     if _driver_stopped(u):
         return SESSION_END_STOPPED_BY.format(claude_proc.STOP_SIGNAL) if claude_proc.STOP_SIGNAL else SESSION_END_STOPPED
     result = u.get("result") or ""
@@ -350,7 +350,7 @@ def _script_step(c, d, workers) -> dict:
     def is_timeout(u) -> bool:
         return overload_wait.only_timeouts(u["result"])
 
-    u, gave_up = overload_wait.with_waits(attempt, is_timeout, host)
+    u, gave_up = overload_wait.with_waits(lambda: merge_settle.run_settled(attempt, step, host), is_timeout, host)
     if host and host.stopping() and is_timeout(u):  # the stop ended the wait: no report, the relaunch runs the step again
         return dict(u, stopped=True)
     if gave_up:
@@ -374,7 +374,8 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
             d["agent"], d["model"], d.get("effort"), d["prompt"], run_dir=c.dir, max_turns=turns, scratch=scratch_env(c)[ENV_SCRATCH_DIR], add_dirs=dev_dirs
         )
         if d["agent"] != REVIEWER:  # dev runs in its job worktree with the write guard env; the read-only roles keep the project dir
-            u = _dev_session(c, d, f, args, workers)
+            with docs_commit.no_edits_left(c, d):
+                u = _dev_session(c, d, f, args, workers)
         else:
             u, reset_failed = _review_session(c, d, f, args, workers)
     if _driver_stopped(u):  # the driver is stopping: the session has no answer, so the report is not written

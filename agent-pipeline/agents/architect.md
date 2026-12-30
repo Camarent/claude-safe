@@ -73,6 +73,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Test selection: a `Test:` line runs narrow tests only and every test file the task adds (ptest file patterns or a pytest selector; end a ptest selector with .py or *). The full suite runs once at the merge gate (`practices/gate-selection.md`).
 - Before any `Test:` or `Done:` line, read the `Notes` section of the project CLAUDE.md and use the test command it names; a bare `pytest` is wrong when notes name another runner (`cs-plan check` fails `testcmd:`).
 - A fix step (`fix-plan-*`) reading a failing report compares its head with the stage branch HEAD: when the stage moved on, plan nothing and request a rerun (`orch.py retry --step final-test`); do not reply BLOCKED.
+- A fault in the plan itself (a `done_when`, a path, any file under `.work/`): amend it yourself with `cs-plan` in this step, never as a task. A job has no diff for it, so the task would block.
 - Grep every symbol, file and test filter a task names: `lp nav def` or a literal grep. A missing name is a plan gap to report, never a guess.
 - A `Done:` for a goal driven by an external signal (CI log, audit finding, user report) states what code must change, not only that the signal clears.
 - Predicted paths are a recommendation (soft scope), not a fence: the dev may edit another file a test or gate needs and names it under `Extra files:`.

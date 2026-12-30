@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline import backlog_wake, fixer_metrics, plan_run_lock
-from pipeline.backlog_state import LoopState
+from pipeline.backlog_state import HistoryRow, LoopState
 from pipeline.backlog_wake import wake
 from pipeline.configuration import (
     BACKLOG_BATCH_ENTRIES_FILE,
@@ -83,6 +83,24 @@ class BacklogWakeTest(unittest.TestCase):
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual((ports.commands, ports.sessions, ports.sent), ([], [], []))
+
+    def test_unmerged_work_of_a_given_up_batch_holds_the_next_one_with_one_message(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+        old, branch = "backlog-auto-20261224-000000", "stage/backlog-auto-20261224-000000"
+        LoopState(repo).append_history(HistoryRow(batch=old, result=BACKLOG_PHASE_GIVING_UP, ids=("L1",), self_fed=0, cost=0.0, chain_cost=0.0))
+        git, ports = FakeGit(unmerged=(branch,)), FakePorts(on_driver=lambda cwd: _land(repo))
+
+        for _ in range(2):
+            wake(repo, ports.as_ports(), _settings(git))
+
+        self.assertEqual((ports.commands, len(ports.sent), git.updates), ([], 1, 2))  # the release branch is updated before each verdict
+        self.assertIn(old, ports.sent[0])
+        self.assertIn(branch, ports.sent[0])
+
+        git.unmerged = ()  # the branch was merged or deleted
+        wake(repo, ports.as_ports(), _settings(git))
+        self.assertEqual(LoopState(repo).read_history()[-1].result, BACKLOG_PHASE_SYNCED)
 
     def test_held_loop_lock_wake_runs_nothing_and_sends_nothing(self):
         repo = _project(self.tmp_path)
@@ -241,7 +259,7 @@ class BacklogWakeTest(unittest.TestCase):
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual(len(ports.sent), 2)
-        self.assertIn(f"Landed: Fix the first gate for {entry_id}.", ports.sent[1])
+        self.assertIn(f"\n- Fix the first gate for {entry_id}\n", ports.sent[1])
         self.assertNotIn("Unrelated work", ports.sent[1])
 
     def test_phased_batch_closed_entry_names_the_titles_of_its_phase_lists(self):
@@ -259,7 +277,7 @@ class BacklogWakeTest(unittest.TestCase):
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual(len(ports.sent), 2)
-        self.assertIn(f"Landed: Fix the phased gate for {entry_id}.", ports.sent[1])
+        self.assertIn(f"\n- Fix the phased gate for {entry_id}\n", ports.sent[1])
 
     def test_closed_entry_without_a_naming_task_line_states_its_done_sentence(self):
         repo = _project(self.tmp_path)
@@ -269,7 +287,7 @@ class BacklogWakeTest(unittest.TestCase):
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual(len(ports.sent), 2)
-        self.assertIn("Landed: fixed.", ports.sent[1])
+        self.assertIn("\n- fixed\n", ports.sent[1])
         self.assertNotIn("no task title recorded", ports.sent[1])
 
     def test_feature_with_non_utf8_brief_is_blocked_with_one_message(self):

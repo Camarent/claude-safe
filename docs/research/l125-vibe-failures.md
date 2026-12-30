@@ -52,6 +52,22 @@ Run 5 (a332): the model ran `grep -n` and `grep -rn` with a recursive option ove
 
 Proposed change: name the worktree and the scratch folder as allowed paths in the Vibe prompt, and say that recursive grep is refused, so the model does not try it. Also: `stop_reason` stops after two refusals of one rule, which is a low limit for a model that retries a form of the same call. Raise it only with the owner's decision.
 
+## Later batches
+
+Counted from the same sources: `provider_fallback` events, Vibe `session` rows and `vibe-refusals.jsonl`. The prompt sentence that says to use no `cd` landed with the merge of batch `20261228-015606`.
+
+| Batch | Vibe sessions | Failed | Time lost (s) | Causes | Refused `cd` calls |
+|---|---|---|---|---|---|
+| 20261226-020024 | 36 | 5 | 1147.0 | 3 blocked, 2 turn_cap | 6 |
+| 20261227-043626 | 34 | 1 | 575.6 | 1 turn_cap | 1 |
+| 20261227-194836 | 27 | 0 | 0.0 | none | 0 |
+| 20261228-015606 | 35 | 2 | 702.3 | 2 blocked | 4 |
+| 20261228-184133 | 21 | 1 | 384.7 | 1 blocked | 3 |
+| 20261229-183717 | 6 | 0 | 0.0 | none | 0 |
+| 20261229-230008 | 9 | 0 | 0.0 | none | 0 |
+
+Result: fewer failures and less time lost than batch `20261226-020024` in every later batch. No refused `cd` call in the last batch, the one that surely ran with the new sentence. It had 9 Vibe sessions, too few to prove that the sentence is the cause.
+
 ## Filed
 
 Two further confirmed causes are filed with `cs-backlog add`: the brief `turns` value not reaching the vibe cap (A), and the two-refusal stop rule (B).

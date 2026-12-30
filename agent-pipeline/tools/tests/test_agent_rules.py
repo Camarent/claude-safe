@@ -125,7 +125,8 @@ class AgentRules(unittest.TestCase):
     def test_check_case_runs_the_agent_cap_test(self):
         lines = read(DEV_SCRIPT).splitlines()
         check_line = next(line for line in lines if line.lstrip().startswith("check)"))
-        self.assertIn("pytest agent-pipeline/tools/tests/test_agent_rules.py", check_line)
+        self.assertIn(" agentcap ", check_line)
+        self.assertTrue([line for line in lines if line.startswith("  agentcap)") and "pytest agent-pipeline/tools/tests/test_agent_rules.py" in line])
 
     def test_architect_measure_needs_and_test_wrap_rules(self):
         text = read(os.path.join(AGENTS, "architect", "rare-rules.md"))

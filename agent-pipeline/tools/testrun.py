@@ -67,6 +67,8 @@ from pipeline.configuration import (
     MARKER_NODE_SEP,
     NO_TEST_NOTE,
     TEST_ENV_KEY,
+    TEST_LINE_SLOW_NOTE,
+    TEST_LINE_WARN_SHARE,
     WORK_DIR,
     project,
     repo_dir,
@@ -84,6 +86,7 @@ from pipeline.plan_testcmd import bare_part
 from pipeline.util import command_timeout
 
 TIMEOUT_S = GATE_TIMEOUT_S
+CLOCK = time.monotonic
 SCAN_NOTE_PREFIXES = ("secret scan error:", "gitleaks exit ")  # gate_secrets.scan_diff reports its own failures as lines of these forms: notes, never findings
 # a `Heavy: yes` line in the task brief: its gate runs take a heavy slot first (_slots_of)
 HEAVY_YES_RE = re.compile(r"^[ \t]*Heavy[ \t]*:[ \t]*yes\b", re.I | re.M)
@@ -280,19 +283,25 @@ def _affected_cmd(text, d, cwd="."):
 def slots_of(text, cfg) -> tuple[int, int | None]:
     """-> (normal slots, heavy slots or None). A task is heavy when its brief has a `Heavy: yes` line or the `gate_heavy` key is true; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
     heavy = bool(HEAVY_YES_RE.search(text)) or bool(cfg.get(GATE_HEAVY_KEY))
-    return cfg.get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT), (cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None)
+    return gate_slots.fit_cpus(cfg.get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT), os.cpu_count()), (
+        cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None
+    )
 
 
-def _run_line(cwd, c, runner, slots):
-    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. The command runs inside one of the `slots` gate slots (`slots` = (normal, heavy) from _slots_of, gate_slots.held), so parallel drivers share the cap."""
+def _run_line(cwd, c, runner, slots, notes=None):
+    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. A green one that took nearly GATE_TIMEOUT_S adds a warning to the list NOTES. The command runs inside one of the `slots` gate slots (`slots` = (normal, heavy) from _slots_of, gate_slots.held), so parallel drivers share the cap."""
     n, heavy_n = slots
     workers = gate_workers.raised(os.environ, GATE_TEST_WORKERS_MIN)  # the slot caps the parallel runs, so a tiny step share is lifted
     extra = {"env": {**os.environ, **workers}} if workers else {}
     try:
         with gate_slots.held(n, heavy_n=heavy_n):
+            started = CLOCK()  # in the slot: the wait for one is not the line's own time
             p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=command_timeout(TIMEOUT_S), **extra)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         return BLOCKED, f"`{c}` could not run: {e}"
+    seconds = CLOCK() - started
+    if p.returncode == 0 and notes is not None and seconds >= TEST_LINE_WARN_SHARE * GATE_TIMEOUT_S:
+        notes.append(TEST_LINE_SLOW_NOTE.format(c=c, seconds=seconds, limit=GATE_TIMEOUT_S))
     return red_verdict(cwd, c, p) if p.returncode != 0 else None
 
 
@@ -412,14 +421,14 @@ def _run_lines(cwd, d, stage, task, text, runner, scan, diff_fn):
 
 
 def _run_cmds(cwd, cmds, tree, runner, slots, env):
-    """-> (red verdict or None, skip notes). Each Test line part runs unless it already passed on the same `tree` under the test_env setting ENV; the first red part returns at once."""
+    """-> (red verdict or None, skip and slow-line notes). Each Test line part runs unless it already passed on the same `tree` under the test_env setting ENV; the first red part returns at once."""
     skipped = []
     for c in (part for line in cmds for part in and_parts(line)):
         hit = _passed(cwd, c, tree, env) if tree else None
         if hit:
             skipped.append(CACHED_GREEN_NOTE.format(c=c, how=gate_record.skip_note(cwd, hit)))
             continue
-        red = _run_line(cwd, c, runner, slots)
+        red = _run_line(cwd, c, runner, slots, skipped)
         if red:
             return red, skipped
     return None, skipped

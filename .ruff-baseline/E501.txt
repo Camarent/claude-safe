@@ -189,7 +189,6 @@ E501	agent-pipeline/tools/pipeline/backlog_message.py	_tail_line	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	batch_start_message	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	chain_cost	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	end_message	1
-E501	agent-pipeline/tools/pipeline/backlog_message.py	fit	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	short_title	1
 E501	agent-pipeline/tools/pipeline/backlog_move.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_move.py	_Merge	1
@@ -363,13 +362,11 @@ E501	agent-pipeline/tools/pipeline/context_fallback.py	_prompt	1
 E501	agent-pipeline/tools/pipeline/context_fallback.py	context_fallback	1
 E501	agent-pipeline/tools/pipeline/docs_join_check.py	_block_joins	1
 E501	agent-pipeline/tools/pipeline/driver.py	_count_fallback	1
-E501	agent-pipeline/tools/pipeline/driver.py	_driver_stopped	1
 E501	agent-pipeline/tools/pipeline/driver.py	_keep_refusals	1
 E501	agent-pipeline/tools/pipeline/driver.py	guard_env	1
 E501	agent-pipeline/tools/pipeline/driver.py	output_env	2
 E501	agent-pipeline/tools/pipeline/driver.py	reviewer_env	1
 E501	agent-pipeline/tools/pipeline/driver.py	session_cwd	1
-E501	agent-pipeline/tools/pipeline/driver.py	session_end_reason	1
 E501	agent-pipeline/tools/pipeline/driver_probe.py	<module>	1
 E501	agent-pipeline/tools/pipeline/driver_probe.py	other_driver	2
 E501	agent-pipeline/tools/pipeline/driver_reexec.py	_merge_change	1
@@ -849,7 +846,6 @@ E501	agent-pipeline/tools/pipeline/prompt_move.py	<module>	1
 E501	agent-pipeline/tools/pipeline/prompt_move.py	is_prompt_note	1
 E501	agent-pipeline/tools/pipeline/prompt_move.py	move_prompt_notes	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_call_row	1
-E501	agent-pipeline/tools/pipeline/provider_vibe.py	_early_result	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_no_verdict_reruns	2
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_rerun_plan	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_result	1

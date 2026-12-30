@@ -20,7 +20,7 @@ def repo_with(*files):
 
 class StarterTest(unittest.TestCase):
     def test_each_marker_picks_its_language(self):
-        for marker, lang in (("pyproject.toml", "Python"), ("Cargo.toml", "Rust"), ("package.json", "JavaScript"), ("CMakeLists.txt", "C++")):
+        for marker, lang in (("pyproject.toml", "Python"), ("Cargo.toml", "Rust"), ("go.mod", "Go"), ("package.json", "JavaScript"), ("CMakeLists.txt", "C++")):
             self.assertEqual([x[0] for x in starter_tools.detect(repo_with(marker))], [lang])
 
     def test_mixed_repo_gets_every_language_and_unknown_gets_nothing(self):
@@ -28,7 +28,7 @@ class StarterTest(unittest.TestCase):
         self.assertEqual(starter_tools.draft(repo_with("README.md")), "")
 
     def test_draft_loads_with_audit_run_and_every_parser_exists(self):
-        d = repo_with("pyproject.toml", "Cargo.toml", "package.json", "CMakeLists.txt")
+        d = repo_with("pyproject.toml", "Cargo.toml", "go.mod", "package.json", "CMakeLists.txt")
         with open(os.path.join(d, "AUDIT.md"), "w", encoding="utf-8") as fh:
             fh.write(starter_tools.draft(d))
         tools = audit_run.load_tools(d)

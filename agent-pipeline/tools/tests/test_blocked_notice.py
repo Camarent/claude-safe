@@ -19,7 +19,9 @@ from pipeline.configuration import (
     ENV_FIXER_CHILD,
     EXIT_BLOCKED,
     EXIT_OK,
+    FIX_CAUSES,
     FIX_FIXED,
+    FIX_NEEDS_LEAD,
     FIXES_DIR,
     NO_FIXER_FLAG,
     PHASES_DIR,
@@ -120,6 +122,27 @@ class BlockedNoticeTest(unittest.TestCase):
         sender = _Sender()
         self.assertTrue(blocked_notice.blocked_notice(sender, self.state, self.stage))
         self.assertFalse(os.path.exists(self.state))
+
+    def _report(self, cause, status):
+        """One open ask (the fallback ask of a block that names no step) with a fix report of CAUSE."""
+        path = fixer_hook.report_path(self.stage, fixer_hook.read_open_asks(self.stage)[0])
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(f"ask id: a1\nstep: s1\ncause: {cause}\nstatus: {status}\nproof command: true\n\nthe owner must renew the login\n")
+
+    def test_a_needs_lead_block_is_sent_whatever_its_cause(self):
+        """The fixer puts the decision in the body of the report, so no cause may hold the message back."""
+        for cause in FIX_CAUSES:
+            with self.subTest(cause=cause):
+                self._report(cause, FIX_NEEDS_LEAD)
+                sender = _Sender()
+                self.assertTrue(blocked_notice.blocked_notice(sender, self.state, self.stage))
+                self.assertIn(cause, sender.texts[0])
+
+    def test_the_report_of_an_earlier_block_does_not_silence_a_new_one(self):
+        self._report("environment", FIX_FIXED)
+        os.utime(fixer_hook.report_path(self.stage, fixer_hook.read_open_asks(self.stage)[0]), (1, 1))
+        self.assertTrue(blocked_notice.blocked_notice(_Sender(), self.state, self.stage))
 
     def test_batch_notifier_sends_nothing(self):
         sender = _Sender()

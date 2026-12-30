@@ -80,6 +80,7 @@ from .ctx import Ctx
 from .feature_prompt import carried_sentence, ctx_path, ctx_sentence
 from .plan_dryrun import run_timed
 from .plan_gate_cmd import full_gate_problem
+from .plan_phases import broken_phase_rows
 from .plan_rules_done import manual_tag
 from .plan_run import PLAN_FIX
 from .run import Run
@@ -162,7 +163,7 @@ def plan_phase(a, phase, runner=run_timed) -> list[str]:
     t = time.time()
     phase_ctx(a, phase)
     print(progress.phase_line(folder, f"phase context done in {time.time() - t:.0f}s, architect planning"), flush=True)
-    res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase)), a.dir, None)
+    res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir), a.dir, None)
     if not os.path.exists(pf.tasks_path(folder)):
         why = ""
         if res.get("denials"):
@@ -203,7 +204,7 @@ def _review_plan(a, phase, folder, n):
 
     def dispatch(model, k) -> str:
         session_mod.session_of(a)(
-            claude.claude_args(PLAN_REVIEWER, model, None, plan_review.build_prompt(k, a.feature, report_path, ui=ui)), a.dir, None, role=PLAN_REVIEWER
+            claude.claude_args(PLAN_REVIEWER, model, None, plan_review.build_prompt(k, a.feature, report_path, ui=ui), a.dir), a.dir, None, role=PLAN_REVIEWER
         )
         return read_text(report_path)
 
@@ -212,7 +213,7 @@ def _review_plan(a, phase, folder, n):
             f"\n\nThe plan review found these gaps; fix them in the task files and run "
             f"`plan.py check --stage {pf.stage_of(a.feature, phase)}` until it prints OK:\n{report}"
         )
-        session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase) + note), a.dir, None, role=PLAN_FIX)
+        session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase) + note, a.dir), a.dir, None, role=PLAN_FIX)
 
     limit = int(project(a.dir).get("max_tasks") or 0)
     res = plan_review.run_review(kind, dispatch, fix, n_tasks=n, limit=limit)
@@ -325,6 +326,8 @@ def _file_leftover_nits(a) -> None:
 
 def _pick_phase(a, ns):
     """-> (next open phase, None), or (None, exit code) when the feature is finished or stuck."""
+    if broken := broken_phase_rows(read_text(pf.plan_path(a))):  # an unread row would show as an unmet dependency of the next phase
+        return None, block(a, "; ".join(broken))
     phases = pf.read_phases(ns)
     if not phases:
         d = pf.feature_dir(a)

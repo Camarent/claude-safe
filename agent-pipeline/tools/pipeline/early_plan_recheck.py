@@ -167,4 +167,4 @@ def replan_prompt(feature: str, phase_dir: str, ids: list[str], files: list[str]
 def _replan(a, folder: str, ids: list[str], files: list[str]) -> None:
     """One architect session that replans the touched tasks of FOLDER (the phase folder of the run A)."""
     prompt = replan_prompt(a.feature, os.path.basename(folder), ids, files)
-    session_mod.session_of(a)(claude.claude_args("architect", None, None, prompt), a.dir, None)
+    session_mod.session_of(a)(claude.claude_args("architect", None, None, prompt, a.dir), a.dir, None)

@@ -41,7 +41,29 @@ SKIP_DIRS = {
 }
 KEEP_DOT_DIRS = {".github", ".notes", ".githooks"}  # dot-folders still indexed; every other dot-folder (.cache, .wt, .ruff_cache, ...) is skipped
 NOISE = ("/tests/", "/test/", "tests/", "docs/", ".md", "/i18n/", ".json", "/snapshots/", ".css")  # real source should outrank these
-EXTS = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".c", ".h", ".cc", ".cpp", ".hpp", ".cxx", ".rs", ".md", ".json", ".html", ".css", ".toml", ".sh"}
+EXTS = {
+    ".py",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".jsx",
+    ".ts",
+    ".tsx",
+    ".c",
+    ".h",
+    ".cc",
+    ".cpp",
+    ".hpp",
+    ".cxx",
+    ".rs",
+    ".go",
+    ".md",
+    ".json",
+    ".html",
+    ".css",
+    ".toml",
+    ".sh",
+}
 CHUNK = 30
 STOP = {
     "the",
@@ -132,7 +154,7 @@ class _PerThread:
 
 LAST = _PerThread()  # last call's diagnostics: candidates judged, chunks still to embed
 SCHEMA = 3  # bump when tables change: the index then rebuilds itself once
-CODE_EXT = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".c", ".h", ".cc", ".cpp", ".hpp", ".cxx", ".rs"}
+CODE_EXT = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".c", ".h", ".cc", ".cpp", ".hpp", ".cxx", ".rs", ".go"}
 FUNC_KINDS = {"function", "method", "class", "struct", "interface", "enum", "module", "namespace", "trait", "implementation", "generator", "union", "member"}
 COMMENT = ("//", "#", "/*", "*", "*/", "///", "--")
 GENERIC = {"get", "set", "is", "has", "init", "make", "run", "do", "on", "to", "from", "with", "new_", "add"}

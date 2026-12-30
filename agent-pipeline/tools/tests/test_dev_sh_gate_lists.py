@@ -53,11 +53,14 @@ class TreeGuardsTest(unittest.TestCase):
     def test_check_runs_the_tests_that_scan_the_whole_tree(self):
         text = DEV_SH.read_text(encoding="utf-8")
         check = next(line for line in text.splitlines() if line.lstrip().startswith("check)"))
-        self.assertIn('"$root/scripts/dev.sh" treeguards', check)
+        self.assertIn(" treeguards ", check)
         listed = re.search(r"^tree_guards=\(([^)]*)\)", text, re.MULTILINE)
         assert listed is not None
         names = listed[1].split()
         self.assertLessEqual({"test_private_imports.py", "test_keep_reason_gate.py", "test_module_shape.py"}, set(names))
+        # the doc gates: a docs-only task has no task gates, so the job check and the merge gate are what stops a red doc
+        self.assertLessEqual({"test_doc_size.py", "test_no_task_waves.py"}, set(names))
+        self.assertIn(" stale ", check)
         self.assertEqual([n for n in names if not (REPO_ROOT / "agent-pipeline" / "tools" / "tests" / n).is_file()], [])
 
 

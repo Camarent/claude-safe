@@ -6,9 +6,10 @@ import os
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan
+from pipeline import cli_feature, cli_plan
 from pipeline import plan_files as pf
 from tests.isolated import isolate_cwd
 from tests.support.gitrepo import git
@@ -119,6 +120,45 @@ class PlanAmendTest(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("orphan-task", out)
         self.assertIn("task-2", out)
+
+    def test_pipes_in_a_cell_survive_the_table(self):
+        done = r"grep -qE 'a|b\|c\\|d' notes.txt || true"
+        self.p("amend", "--feature", "f", "--phase", "core", "--note", "x | y", "--done-when", done)
+        row = self.phase("01-core")
+        self.assertEqual(row["done_when"], done)
+        self.assertIn("x | y", row["goal"])
+        self.assertEqual((row["paths"], row["status"]), (["src/core"], "todo"))
+        self.assertEqual(self.phase("02-ui")["depends"], ["core"])  # the next phase still finds its dependency
+        self.p("amend", "--feature", "f", "--phase", "core", "--note", "again")
+        self.assertEqual(self.phase("01-core")["done_when"], done)  # a second write does not escape it again
+
+    def break_row(self):
+        plan = pf.plan_path(argparse.Namespace(dir=self.d, feature="f"))
+        with open(plan, encoding="utf-8") as fh:
+            text = fh.read()
+        with open(plan, "w", encoding="utf-8") as fh:  # a hand edit: a bare pipe in the done_when cell of 01-core
+            fh.write(text.replace("| true |", "| grep -qE 'a|b' f |", 1))
+        return plan, text
+
+    def test_a_broken_row_is_named_and_never_dropped_by_a_write(self):
+        plan, _ = self.break_row()
+        with open(plan, encoding="utf-8") as fh:
+            broken = fh.read()
+        rc, _, err = self.p("amend", "--feature", "f", "--phase", "ui", "--note", "n")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("the row of phase 01-core is broken", err)
+        with open(plan, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), broken)
+
+    def test_the_driver_names_the_broken_row(self):
+        self.break_row()
+        ns = argparse.Namespace(dir=self.d, feature="f")
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(out), mock.patch.object(cli_feature, "block", side_effect=lambda _a, why: why):
+            phase, why = cli_feature._pick_phase(ns, ns)
+        self.assertIsNone(phase)
+        self.assertIn("the row of phase 01-core is broken", why)
+        self.assertNotIn("dependency", why)
 
 
 if __name__ == "__main__":

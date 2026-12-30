@@ -27,6 +27,22 @@ All notable changes to this project are listed here. The format follows
 - guards: the researcher may run on Sonnet, a fix report may be written, and a reviewer's test run outside the job worktree is refused
 - agents: audit findings name the whole class, the audits report stale tests and code only tests use, and a reviewer does not fail a change that turns a red gate green or a file mode change
 - costs: a malformed transcript line no longer stops the session counters
+- plan: a `|` in a goal or done_when cell of `Plan.md` is escaped and read back, and a broken phase row is named instead of an unmet dependency
+- plan checks: a code task whose only files are under `.work` is refused, and `docs-link:` sees relative links and links in `README.md`
+- planner sessions take the Bash allow list of the `--dir` project, not of the folder they were started from
+- `cs-prepare-repo --check` lists the CI commands no gate covers, which `cs-plan run` would block on
+- vibe: the prompt names the job worktree and the scratch folder, and a run that took all its turns reports the turn cap
+- review: a dev DONE logged while a job check runs gets one more check, not an endless row of them
+- retro: the untasked-cost signal counts only dev and reviewer sessions
+- driver: docs edits a docs-writer session leaves uncommitted are committed when it ends, so the next merge finds a clean checkout
+- driver: a script step waits for a hand merge in the checkout the tools run from, runs again when the merge broke it, and a driver restart waits too
+- driver: the overload wait ends when the load is low again and logs why and until when it waits; `gate_slots` is cut to what the CPUs carry
+- testrun: a green Test line part that nears the gate time limit is named in a warning
+- backlog loop: no new batch starts while the batch before it gave up with unmerged work on its branch; one message names the branch
+- settings: the try, review round, free round and overload wait limits are per-project tool settings; an ask names the limit in force
+- go: image profile `--with go` (Go, gopls, golangci-lint, deadcode, govulncheck), language detection, a guideline file, code navigation, complexity and audit parsers; `go test` counts as a test run
+- tasks: `wt.py commit` runs the project's autofix (`dev_fix_cmd`) on the changed files before the commit; `scripts/dev.sh quick` is the end check with the module size limit; `scripts/dev.sh check` runs every step and names each red one
+- notices: a long message is split into numbered parts with nothing dropped, an end message has one short block per entry grouped by state, and each state has its own mark
 
 ## [0.6.58] - 2026-12-29
 

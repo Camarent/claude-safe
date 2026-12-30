@@ -3,11 +3,13 @@
 import os
 import statistics
 
+from pipeline.configuration import DEV, REVIEWER
 from pipeline.util import read_jsonl
 
 WAVE_MULT, WAVE_MIN = 2.0, 3  # cost signal (kind wave-cost): a task above this x the median task cost of its kind, needs this many tasks of that kind
 WAVE_FLOOR_USD = 0.25  # cost signal: cheaper tasks are never flagged (with `depends` a task is one scheduler tick worth cents, so the ratio alone is noise)
 NOTOOLS_SHARE = 0.5  # tools-missing: more than this share of sessions without tool data
+TASK_AGENTS = frozenset(f"{prefix}{role}" for prefix in ("", "pl-") for role in (DEV, REVIEWER))  # the agents that always work on one task
 NO_TASK_GROUP = "(no task)"  # cost group of session rows that name no task (old rows, steps outside a task)
 
 
@@ -119,7 +121,7 @@ def metrics_signals(metrics_path):
     sessions = _session_records(metrics_path)
     miss = sum(1 for r in sessions if _no_tool_data(r))
     sig = _task_cost_signals(_task_costs(sessions), _task_kinds(sessions))
-    untasked = [r for r in sessions if r.get("agent") != "script" and not r.get("task")]
+    untasked = [r for r in sessions if r.get("agent") in TASK_AGENTS and not r.get("task")]  # a stage-level role (planner, auditor) has no task by design
     if untasked:  # named, not silent: these model sessions cannot be compared per task
         cost = sum(float(r.get("cost_usd") or 0) for r in untasked)
         sig.append(("untasked-cost", f"{len(untasked)} model session(s), ${cost:.2f}, name no task ({NO_TASK_GROUP}): not compared in the cost signal"))

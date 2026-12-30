@@ -88,12 +88,6 @@ class TelegramSenderTest(unittest.TestCase):
         urls = [url for url, _ in post.calls]
         self.assertEqual(urls, [f"{BACKLOG_TELEGRAM_API}/bot{TOKEN}/sendMessage"] * 2)
 
-    def test_text_longer_than_telegram_limit_is_cut(self):
-        post = FakePost()
-        telegram_sender(_secrets(), post)("x" * 5000)
-        _, body = post.calls[0]
-        self.assertEqual(len(parse_qs(body.decode("utf-8"))["text"][0]), 4096)
-
     def test_tail_last_line_gets_one_pre_entity_in_utf16_units(self):
         post = FakePost()
         text = "🟡 proj\nTasks: 2\ntail -f /x/driver.log"

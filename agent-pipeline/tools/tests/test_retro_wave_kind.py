@@ -91,6 +91,12 @@ class WaveKindTest(unittest.TestCase):
         self.assertEqual([n for n, _ in sig], ["untasked-cost"])
         self.assertIn("1 model session(s), $0.50", sig[0][1])
 
+    def test_stage_level_sessions_without_a_task_are_no_attribution_fault(self):
+        rows = [("", agent, 0.5) for agent in ("architect", "arch-auditor", "sec-auditor", "ops", "merger")]
+        self.assertEqual(metrics_signals(_metrics(rows)), [])
+        self.assertEqual([n for n, _ in metrics_signals(_metrics([*rows, ("", "dev", 0.5)]))], ["untasked-cost"])
+        self.assertEqual([n for n, _ in metrics_signals(_metrics([*rows, ("", "pl-reviewer", 0.5)]))], ["untasked-cost"])
+
 
 if __name__ == "__main__":
     unittest.main()

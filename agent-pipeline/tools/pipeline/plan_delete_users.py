@@ -36,6 +36,6 @@ def delete_split_problems(d, ents, repo) -> list[str]:
                     f"{DELETE_SPLIT_KIND}: {early['id']} deletes or renames {gone}, but {late['id']} (depth {depths[late['id']]}) "
                     f"edits {path}, which names {gone}; move the deletion and the {path} removal into one task"
                     for gone in sorted(removed)
-                    if links(gone, late_text)
+                    if links(gone, late_text, path)
                 )
     return out

@@ -64,7 +64,7 @@ class StaleNamesTest(unittest.TestCase):
         lines = (REPO / "scripts" / "dev.sh").read_text(encoding="utf-8").splitlines()
         check = next(line for line in lines if line.lstrip().startswith("check)"))
         for step in ("links", "stale"):
-            self.assertIn(f'&& "$root/scripts/dev.sh" {step}', check)
+            self.assertIn(f" {step} ", check)
 
     def test_dev_script_subcommand_needs_a_case(self):
         root = self.make_repo({"scripts/dev.sh": DEV, "docs/a.md": "Run `scripts/dev.sh check` or `scripts/dev.sh nope`.\n"})

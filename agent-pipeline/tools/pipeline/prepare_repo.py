@@ -37,7 +37,15 @@ from pipeline.configuration import (
     WORKTREES_KEY,
     project,
 )
-from pipeline.prepare_checks import docs_links_missing, gates_missing, malformed_audit_lines, release_problems, toolchain_problems, worktrees_missing
+from pipeline.prepare_checks import (
+    ci_drift_findings,
+    docs_links_missing,
+    gates_missing,
+    malformed_audit_lines,
+    release_problems,
+    toolchain_problems,
+    worktrees_missing,
+)
 from pipeline.util import read_text
 
 
@@ -216,7 +224,8 @@ def prepare(repo: str, dry_run: bool = False, add_worktrees: bool = False) -> li
 
 
 def report(repo: str) -> list[str]:
-    """-> problem lines nothing is written for: malformed audit-tools lines, no `worktrees` setting, gate tools missing, no gates, docs-links tool missing."""
+    """-> problem lines nothing is written for: malformed audit-tools lines, no `worktrees` setting, gate tools missing, no gates,
+    CI commands no gate covers, docs-links tool missing."""
     out = malformed_audit_lines(repo)
     if worktrees_missing(repo):
         out.append(
@@ -228,6 +237,7 @@ def report(repo: str) -> list[str]:
         + _conventions_section_missing(repo)
         + toolchain_problems(repo)
         + gates_missing(repo)
+        + ci_drift_findings(repo)
         + docs_links_missing(repo)
         + release_problems(repo)
     )

@@ -25,24 +25,23 @@ CLOSED = "closed"
 BLOCKED = "blocked"
 LEFT = "left"
 AREA_PREFIX_RE = re.compile(r"^[a-z][a-z0-9-]*:\s+")  # a leading area of an entry problem, such as `plan: ` or `code: `, left out of its title
-FAILURE_CHARS = 200  # the most characters of a batch failure shown; the rest of a log is left out
-REASON_CHARS = 200  # the most characters of an entry reason shown
-SUMMARY_CHARS = 200  # the most characters of one run summary line shown
-LEFT_OUT_RESERVE = 40  # characters kept free in a batch message for the line counting the body lines left out
-LANDED_CHARS = 600  # the most characters of a batch's landed sentence with every title; more titles are counted only
+FAILURE_CHARS = 600  # the most characters of a batch failure shown, in whole sentences; a longer first sentence is a log line: SEE_LOG names the log
+REASON_CHARS = 600  # the same for an entry reason
+SUMMARY_CHARS = 600  # the same for one run summary line
 STARTED = "started"  # the result word of a message about a run or batch that is under way
 DONE_RESULTS = frozenset({"done", "synced", "planned"})  # result words that end well; any other result is blocked
-EMOJI_STARTED = "🟡"  # state marks: at most one per line, and only on a title or an item line
-EMOJI_DONE = "✅"
+EMOJI_STARTED = "🟡"  # state marks: one per state, only on the title of a message or of a group of entries
+EMOJI_DONE = "🏁"  # a run or batch that ended well
 EMOJI_BLOCKED = "⛔"
+EMOJI_CLOSED = "✅"
+EMOJI_LEFT = "⏳"
 EMOJI_NEW = "🆕"
 SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")  # a whole sentence ends where this matches
 ABBREVIATION_END_RE = re.compile(r"(?<![A-Za-z])(?:e\.g|i\.e|vs|cf|viz|etc)\.?$", re.IGNORECASE)  # a period that ends an abbreviation, not a sentence
-CLAUSE_END_RE = re.compile(r"(?<=[,;:])\s+")  # a clause ends where this matches, when no sentence fits
 ORIGIN_SEPARATOR = "@"  # an origin is `project@batch`, or the bare project when no batch filed it
 REMOVED = "[removed]"
 NO_REASON = "no reason recorded"
-SEE_LOG = "see the batch log."  # shown for a failure or reason with no sentence or clause that fits
+SEE_LOG = "see the batch log."  # shown for a failure or reason with no sentence that fits
 SECRET_PATTERNS = (  # what never reaches a message: URLs, bot tokens, bearer values, named secrets and long opaque keys
     re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^\s'\"<>]*[^\s'\"<>.,;:)]", re.IGNORECASE),
     re.compile(r"\b\d{6,}:[A-Za-z0-9_-]{30,}"),
@@ -132,15 +131,10 @@ def chain_cost(cost: float, history: Sequence[HistoryRow], self_fed_value: int) 
     return cost + sum(row.cost for row in rows)
 
 
-def fit(head: Sequence[str], body: Sequence[str], tail: Sequence[str], limit: int) -> str:
-    """-> the lines head, the leading body lines that fit, a line counting the body lines left out, then tail. A line is never cut. Head and tail are always kept, so they must fit alone."""
-    for kept in range(len(body), -1, -1):
-        left = len(body) - kept
-        notice = [f"... {left} more lines left out"] if left else []
-        text = "\n".join([*head, *body[:kept], *notice, *tail])
-        if len(text) <= limit:
-            return text
-    raise ValueError(f"the head and tail of the message are longer than {limit} characters")
+def message(*blocks: Sequence[str]) -> str:
+    """-> the text of a notification: each block is its lines, a blank line stands between two blocks, an empty block is left out. The text has no
+    length limit: the send splits it (message_split)."""
+    return "\n\n".join("\n".join(block) for block in blocks if block)
 
 
 def header(project: str, name: str, result: str) -> str:
@@ -176,87 +170,79 @@ def _tail_line(log_path: str | None) -> list[str]:
     return [] if log_path is None else [f"{BACKLOG_TAIL_COMMAND} {shlex.quote(log_path)}"]
 
 
-def start_message(project: str, name: str, tasks: int, limit: int, log_path: str | None = None) -> str:
+def start_message(project: str, name: str, tasks: int, log_path: str | None = None) -> str:
     """-> the text sent when a run starts: the header, the number of tasks and, with `log_path`, the tail command of the live log as the last line."""
-    return fit([header(project, name, "started")], [], [f"Tasks: {tasks}", *_tail_line(log_path)], limit)
+    return message([header(project, name, STARTED), f"Tasks: {tasks}", *_tail_line(log_path)])
 
 
-def batch_start_message(
-    project: str, batch: str, ids: Sequence[str], titles: Sequence[str], pause_command: str, limit: int, log_path: str | None = None
-) -> str:
-    """-> the text sent when a loop batch starts: the header, one plain line per entry (its id and title), the number of entries, the pause command and, with `log_path`, the tail command of the live log as the last line."""
-    body = [_item_line(f"- {plain(entry_id)}", plain(title)) for entry_id, title in zip(ids, titles, strict=True)]
-    return fit(
-        [header(project, f"batch {batch}", STARTED)],
-        body,
-        [f"Entries: {len(ids)}", f"Pause: {pause_command}", *_tail_line(log_path)],
-        limit,
+def batch_start_message(project: str, batch: str, ids: Sequence[str], titles: Sequence[str], pause_command: str, log_path: str | None = None) -> str:
+    """-> the text sent when a loop batch starts: the header and the number of entries, one block per entry (its id and title), the pause command and, with `log_path`, the tail command of the live log as the last line."""
+    return message(
+        [header(project, f"batch {batch}", STARTED), f"Entries: {len(ids)}"],
+        *([_item_line(plain(entry_id), plain(title))] for entry_id, title in zip(ids, titles, strict=True)),
+        [f"Pause: {pause_command}", *_tail_line(log_path)],
     )
 
 
-def run_end_message(end: RunEnd, limit: int) -> str:
+def run_end_message(end: RunEnd) -> str:
     """-> the text sent when a run ends: the header, one plain line per summary line, the duration and the cost."""
-    body = [line for summary in end.summary if (line := _sentence(summary, SUMMARY_CHARS))]
-    return fit([header(end.project, end.name, end.result)], body, [duration_line(end.seconds), cost_line(end.cost)], limit)
+    body = [_sentence(summary, SUMMARY_CHARS) or SEE_LOG for summary in end.summary if summary.strip()]
+    return message([header(end.project, end.name, end.result)], body, [duration_line(end.seconds), cost_line(end.cost)])
 
 
-def skip_message(project: str, reason: str, open_count: int, pause_command: str, limit: int) -> str:
+def skip_message(project: str, reason: str, open_count: int, pause_command: str) -> str:
     """-> the text sent when a wake starts no batch: the header, the reason, the number of open entries and the pause command."""
     sentence = _sentence(_first_line(reason) or NO_REASON, REASON_CHARS) or SEE_LOG
-    return fit(
-        [header(project, "backlog loop", "skipped")],
-        [f"Reason: {sentence}"],
-        [f"Open entries: {open_count}", f"Pause: {pause_command}"],
-        limit,
+    return message([header(project, "backlog loop", "skipped"), f"Reason: {sentence}"], [f"Open entries: {open_count}", f"Pause: {pause_command}"])
+
+
+def end_message(end: BatchEnd) -> str:
+    """-> the text sent when a batch ends: a prompt block when it gave up (see _give_up_message), else the result, the duration, the cost and the counts, the failure, the entries grouped by state with one block per entry, the filed entries, then stale files, unparsed lines, the self-fed chain and the pause command."""
+    if end.result == BACKLOG_PHASE_GIVING_UP:
+        return _give_up_message(end)
+    head = [
+        header(end.project, f"batch {end.batch}", end.result),
+        duration_line(end.seconds),
+        cost_line(end.run_cost),
+        _counts_line(end.outcomes),
+        _landed_line(end.outcomes),
+    ]
+    return message(
+        head,
+        _failure_lines(end.failure),
+        *_outcome_blocks(end.outcomes),
+        *_group(f"{EMOJI_NEW} Filed by this batch", [[_item_line(entry.id, short_title(entry.problem))] for entry in end.filed]),
+        [
+            *(["Stale files: " + ", ".join(end.stale)] if end.stale else []),
+            *([f"Unparsed lines: {end.unparsed}"] if end.unparsed else []),
+            f"Self-fed: {end.self_fed}, chain cost ${end.chain_cost:.2f}",
+            *_held_line(end.held),
+            f"Pause: {end.pause_command}",
+        ],
     )
 
 
-def end_message(end: BatchEnd, limit: int) -> str:
-    """-> the text sent when a batch ends: a prompt block when it gave up (see _give_up_message), else the result, the counts, one summary per entry, the filed entries, stale files, unparsed lines, the self-fed chain and the cost."""
-    if end.result == BACKLOG_PHASE_GIVING_UP:
-        return _give_up_message(end, limit)
-    head = [header(end.project, f"batch {end.batch}", end.result), duration_line(end.seconds), cost_line(end.run_cost)]
-    counts = _counts_line(end.outcomes)
-    tail = [
-        f"Self-fed: {end.self_fed}, chain cost ${end.chain_cost:.2f}",
-        *_held_line(end.held),
-        f"Pause: {end.pause_command}",
-    ]
-    room = limit - len("\n".join([*head, counts, *tail])) - len("\n") - LEFT_OUT_RESERVE
-    body = [_landed_sentence(end.outcomes, min(LANDED_CHARS, room))]
-    if end.failure is not None:
-        body.append(f"Failure: {_sentence(_first_line(end.failure), FAILURE_CHARS) or SEE_LOG}")
-    body.append(counts)
-    for outcome in end.outcomes:
-        body.extend(_outcome_lines(outcome))
-    if end.filed:
-        body.append("Filed by this batch:")
-        body.extend(_item_line(f"- {EMOJI_NEW} {entry.id}", short_title(entry.problem)) for entry in end.filed)
-    if end.stale:
-        body.append("Stale files: " + ", ".join(end.stale))
-    if end.unparsed:
-        body.append(f"Unparsed lines: {end.unparsed}")
-    return fit(head, body, tail, limit)
-
-
-def _give_up_message(end: BatchEnd, limit: int) -> str:
+def _give_up_message(end: BatchEnd) -> str:
     """-> the prompt block of a batch that gave up.
 
     Lines: header, repo, batch, step, root cause, the built phases, the counts, then the decision with its
     recommendation and the report path. No entry id is listed.
     """
-    head = [header(end.project, f"batch {end.batch}", end.result)]
-    body = [
-        f"Repo: {plain(end.project)}",
-        f"Batch: {plain(end.batch)}",
-        f"Step: {end.step}",
-        f"Root cause: {_sentence(_first_line(end.root_cause), FAILURE_CHARS) or BACKLOG_ROOT_CAUSE_UNKNOWN}",
-        *([f"Failure: {_sentence(_first_line(end.failure), FAILURE_CHARS) or SEE_LOG}"] if end.failure is not None else []),
-        f"Built: {_built_text(end.built)}",
-        _counts_line(end.outcomes),
-    ]
-    tail = [*_held_line(end.held), BACKLOG_GIVE_UP_DECISION, f"Report: {plain(end.report)}"]
-    return fit(head, body, tail, limit)
+    return message(
+        [header(end.project, f"batch {end.batch}", end.result), f"Repo: {plain(end.project)}", f"Batch: {plain(end.batch)}", f"Step: {end.step}"],
+        [
+            f"Root cause: {_sentence(_first_line(end.root_cause), FAILURE_CHARS) or BACKLOG_ROOT_CAUSE_UNKNOWN}",
+            *_failure_lines(end.failure),
+            f"Built: {_built_text(end.built)}",
+            _counts_line(end.outcomes),
+        ],
+        [*_held_line(end.held), BACKLOG_GIVE_UP_DECISION, f"Report: {plain(end.report)}"],
+    )
+
+
+def _failure_lines(failure: str | None) -> list[str]:
+    """-> the line of a batch failure, as a list; [] when there is none."""
+    return [] if failure is None else [f"Failure: {_sentence(_first_line(failure), FAILURE_CHARS) or SEE_LOG}"]
 
 
 def _held_line(held: Sequence[str]) -> list[str]:
@@ -269,14 +255,10 @@ def _built_text(built: Sequence[tuple[str, int]]) -> str:
     return "; ".join(f"{plain(name)} ({count} landed)" for name, count in built) or BACKLOG_NOTHING_BUILT
 
 
-def _landed_sentence(outcomes: Sequence[Outcome], chars: int) -> str:
-    """-> one sentence naming every landed task title in full when it fits chars, else a count-only sentence; or saying that none landed."""
-    titles = [plain(title).rstrip(".") for outcome in outcomes for title in outcome.landed]
-    if not titles:
-        return "No task landed."
-    noun = "task" if len(titles) == 1 else "tasks"
-    full = f"Landed {len(titles)} {noun}: {'; '.join(titles)}."
-    return full if len(full) <= chars else f"Landed {len(titles)} {noun}."
+def _landed_line(outcomes: Sequence[Outcome]) -> str:
+    """-> how many tasks landed; their titles stand in the block of their entry."""
+    count = sum(len(outcome.landed) for outcome in outcomes)
+    return f"Landed: {count} {'task' if count == 1 else 'tasks'}"
 
 
 def short_title(problem: str) -> str:
@@ -314,22 +296,12 @@ def _first_sentence(text: str) -> str:
     return text
 
 
-def _first_fitting(text: str, chars: int) -> str:
-    """-> the first whole sentence of text; when it is longer than chars, its first whole clause; "" when neither fits. Never cut inside a word or sentence."""
-    sentence = _first_sentence(text)
-    if len(sentence) <= chars:
-        return sentence
-    clause = CLAUSE_END_RE.split(sentence, maxsplit=1)[0]
-    return clause if len(clause) <= chars else ""
-
-
 def _brief(text: str, chars: int) -> str:
-    """-> the first whole sentence of text (see _first_fitting), then each following whole sentence that still fits chars; "" when none fits. Never cut inside a word or sentence."""
-    sentence = _first_sentence(text)
-    kept = _first_fitting(text, chars)
-    if kept != sentence:
-        return kept
-    rest = text[len(sentence) :].lstrip()
+    """-> the first whole sentence of text, then each following whole sentence that still fits chars; "" when the first does not fit. Never cut inside a sentence."""
+    kept = _first_sentence(text)
+    if len(kept) > chars:
+        return ""
+    rest = text[len(kept) :].lstrip()
     while rest:
         following = _first_sentence(rest)
         if len(kept) + 1 + len(following) > chars:
@@ -340,7 +312,7 @@ def _brief(text: str, chars: int) -> str:
 
 
 def _sentence(text: str, chars: int) -> str:
-    """-> the first whole sentence or clause of the plain text (see _brief), ending with a period; "" when none fits chars."""
+    """-> the first whole sentences of the plain text (see _brief), ending with a period; "" when none fits chars."""
     body = _brief(plain(text), chars).rstrip(",;:")
     if not body:
         return ""
@@ -352,12 +324,22 @@ def _counts_line(outcomes: Sequence[Outcome]) -> str:
     return f"Closed: {counts[CLOSED]}, blocked: {counts[BLOCKED]}, left open: {counts[LEFT]}"
 
 
+def _outcome_blocks(outcomes: Sequence[Outcome]) -> list[list[str]]:
+    """-> the entries grouped by state: closed, blocked, left open."""
+    blocks = []
+    for status, title in ((CLOSED, f"{EMOJI_CLOSED} Closed"), (BLOCKED, f"{EMOJI_BLOCKED} Blocked"), (LEFT, f"{EMOJI_LEFT} Left open")):
+        blocks += _group(title, [_outcome_lines(outcome) for outcome in outcomes if outcome.status == status])
+    return blocks
+
+
+def _group(title: str, blocks: list[list[str]]) -> list[list[str]]:
+    """-> TITLE as a block of its own, then BLOCKS; [] when there is no block."""
+    return [[title], *blocks] if blocks else []
+
+
 def _outcome_lines(outcome: Outcome) -> list[str]:
-    entry = outcome.entry
+    """-> the block of one entry: its id and title, then the tasks that landed for it, or why it is not closed."""
+    title = _item_line(outcome.entry.id, short_title(outcome.entry.problem))
     if outcome.status == CLOSED:
-        landed = "; ".join(plain(title) for title in outcome.landed) if outcome.landed else "no task title recorded"
-        return [_item_line(f"{EMOJI_DONE} Closed {entry.id}", short_title(entry.problem)), f"Landed: {landed}."]
-    why_line = f"Why: {_sentence(_first_line(outcome.reason) or NO_REASON, REASON_CHARS) or SEE_LOG}"
-    if outcome.status == BLOCKED:
-        return [_item_line(f"{EMOJI_BLOCKED} Blocked {entry.id}", short_title(entry.problem)), why_line]
-    return [_item_line(f"Left {entry.id}", short_title(entry.problem)), why_line]
+        return [title, *([f"- {plain(task)}" for task in outcome.landed] or ["No task title recorded."])]
+    return [title, f"Why: {_sentence(_first_line(outcome.reason) or NO_REASON, REASON_CHARS) or SEE_LOG}"]

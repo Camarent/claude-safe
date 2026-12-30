@@ -1,5 +1,6 @@
 """Extra dev round after the last failed review round: one dev round with the verbatim text of every failed review, then the lead."""
 
+import json
 import os
 import sys
 import unittest
@@ -7,8 +8,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps, steps_history
-from pipeline.configuration import EXTRA_ROUND_WHY, MODEL_HAIKU, MODEL_SONNET
+from pipeline import steps, steps_dispatch, steps_history
+from pipeline.configuration import EXTRA_ROUND_WHY, MAX_TRIES, MODEL_HAIKU, MODEL_SONNET
 from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
 
@@ -68,6 +69,19 @@ class ExtraReviewRoundTest(_SeqBase):
         r = self.nxt(mine)
         self.assertEqual(r["action"], "ask_main")
         self.assertIn("review failed 3 rounds", r["message"])
+
+    def test_the_project_limits_replace_the_defaults_and_the_ask_names_the_one_in_force(self):
+        first_fail = [dev("d1"), done("d1"), rev_dispatch("r1"), self.review_fail("r1", "one\n")]
+        many_devs = [*first_fail[:-1], *(dev(f"x{i}") for i in range(MAX_TRIES)), first_fail[-1]]
+        self.assertIn(f"{MAX_TRIES} dev tries used", self.capped(many_devs)["message"])
+        Path(self.d, "pipeline.json").write_text(json.dumps({"tool_settings": {"max_rounds": 1, "max_tries": MAX_TRIES + 3}}), encoding="utf-8")
+        self.assertIn("review failed 1 rounds (limit 1)", self.nxt(first_fail)["message"])
+        self.assertEqual(self.capped(many_devs)["action"], "dispatch")
+        Path(self.d, "pipeline.json").write_text(json.dumps({"tool_settings": {"max_tries": 1}}), encoding="utf-8")
+        self.assertIn("1 dev tries used", self.capped(first_fail)["message"])
+
+    def capped(self, mine):
+        return steps_dispatch.capped(self.a, TASK, mine, {"action": "dispatch", "agent": "dev"})
 
     def test_setting_zero_restores_ask_main_at_second_fail(self):
         with mock.patch.object(steps, "REVIEW_EXTRA_ROUNDS", 0):

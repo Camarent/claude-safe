@@ -13,7 +13,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import wt
 from pipeline import worktree, worktree_merge
-from pipeline.configuration import DEV_END_CHECK_CMD_KEY
+from pipeline.configuration import DEV_END_CHECK_CMD_KEY, DEV_FIX_CMD_KEY
 from tests.support.binaries import requires_binary
 from tests.support.gitrepo import fresh_repo, git
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -37,8 +37,10 @@ class EndCheckTest(unittest.TestCase):
         Path(self.d, ".work", "s", "task-1.md").write_text("Predicted paths: src/a.py\n", encoding="utf-8")
         self.main = main
 
-    def start(self, cmd):
-        Path(self.d, "pipeline.json").write_text(json.dumps({"repo": "main", "branch_work": "dev", DEV_END_CHECK_CMD_KEY: cmd}), encoding="utf-8")
+    def start(self, cmd, fix=None):
+        Path(self.d, "pipeline.json").write_text(
+            json.dumps({"repo": "main", "branch_work": "dev", DEV_END_CHECK_CMD_KEY: cmd, DEV_FIX_CMD_KEY: fix}), encoding="utf-8"
+        )
         self.job = Path(worktree.create(self.d, "s", "task-1")["root"])
         self.addCleanup(worktree_merge.remove, self.d, "s", "task-1", True)
 
@@ -71,6 +73,20 @@ class EndCheckTest(unittest.TestCase):
     def test_no_setting_runs_nothing(self):
         self.start(None)
         self.assertEqual(self.commit("x = 3\n"), (0, ""))
+
+    def test_the_autofix_runs_on_the_changed_files_before_the_commit_and_the_check(self):
+        self.start("! grep -rq BAD src", fix="sed -i s/BAD/good/ {files}")
+        (self.job / "src" / "new file.py").write_text("n = 'BAD'\n", encoding="utf-8")
+        self.assertEqual(self.commit("x = 'BAD'\n"), (0, ""))
+        self.assertEqual(git(str(self.job), "show", "HEAD:src/a.py"), "x = 'good'")
+        self.assertEqual(git(str(self.job), "show", "HEAD:src/new file.py"), "n = 'good'")
+
+    def test_the_autofix_gets_the_changed_files_only_and_a_red_one_stops_nothing(self):
+        self.start(None, fix="echo {files} > ../seen; exit 1")
+        (self.job / "src" / "b.py").write_text("y = 1\n", encoding="utf-8")
+        self.assertEqual(self.commit("x = 4\n"), (0, ""))
+        self.assertEqual(self.commit("x = 5\n"), (0, ""))
+        self.assertEqual((self.job.parent / "seen").read_text(encoding="utf-8"), "src/a.py\n")
 
 
 if __name__ == "__main__":

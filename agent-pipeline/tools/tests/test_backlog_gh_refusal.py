@@ -116,7 +116,7 @@ class GhRefusalWakeTest(unittest.TestCase):
 
 class GhRefusalMessageTest(unittest.TestCase):
     def test_skip_message_keeps_the_remedy_sentence_of_the_real_refusal(self):
-        text = backlog_message.skip_message("proj", BACKLOG_GH_REFUSAL, 1, "pause", 4000)
+        text = backlog_message.skip_message("proj", BACKLOG_GH_REFUSAL, 1, "pause")
 
         self.assertIn(backlog_message.plain(BACKLOG_GH_REFUSAL), text)
         self.assertIn("GH_TOKEN", text)

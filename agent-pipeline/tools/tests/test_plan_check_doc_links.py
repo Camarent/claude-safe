@@ -81,6 +81,23 @@ class DocLinksTest(unittest.TestCase):
         probs = self.task(f"# T\nPredicted paths: {OLD}\nGoal: delete `{OLD}`.\n")
         self.assertEqual(probs, [])
 
+    def test_relative_markdown_link_from_the_doc_errors(self):
+        Path(self.repo, DOC).write_text("See [the widget](../src/old_widget.py#L3).\n", encoding="utf-8")
+        probs = self.task(f"# T\nPredicted paths: {OLD}\nGoal: delete `{OLD}`.\n")
+        self.assertEqual(len(probs), 1)
+        self.assertIn(DOC, probs[0])
+
+    def test_relative_link_to_another_file_of_the_same_name_is_clean(self):
+        Path(self.repo, DOC).write_text("See [the widget](src/old_widget.py) under docs.\n".replace("(src", "(../lib/src"), encoding="utf-8")
+        self.assertEqual(self.task(f"# T\nPredicted paths: {OLD}\nGoal: delete `{OLD}`.\n"), [])
+
+    def test_link_in_the_readme_errors(self):
+        Path(self.repo, DOC).write_text("nothing\n", encoding="utf-8")
+        Path(self.repo, "README.md").write_text(f"[widget]({OLD})\n", encoding="utf-8")
+        probs = self.task(f"# T\nPredicted paths: {OLD}\nGoal: delete `{OLD}`.\n")
+        self.assertEqual(len(probs), 1)
+        self.assertIn("README.md", probs[0])
+
 
 if __name__ == "__main__":
     unittest.main()

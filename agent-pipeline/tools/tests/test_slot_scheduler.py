@@ -538,6 +538,23 @@ class SlotLoopTest(unittest.TestCase):
         rows = [r for r in util.read_jsonl(c.metrics) if r["ev"] == "session"]
         self.assertEqual([(r["task"], r.get("task_type")) for r in rows], [("task-1", "report"), ("task-2", "report")])
 
+    def test_an_auditor_row_names_its_dispatch_step(self):
+        """A stage-level step has no task file, but its dispatch names a step: the session row must name it too."""
+        d = tracked_mkdtemp()
+        c = Ctx(types.SimpleNamespace(dir=d, stage="stg"))
+        os.makedirs(c.w)
+        pool = FakePool(VirtualClock(), {"a1": 1})
+
+        def ask():
+            if pool.starts:
+                return {"action": "done", "message": "all"}
+            util.append_event(c.log, {"ev": "dispatch", "id": "a1", "task": "audit-sec", "agent": "sec-auditor", "model": "sonnet"})
+            return _dispatches("a1")
+
+        with mock.patch.object(driver, "safe_run_one", new=_step_ok):
+            driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait)
+        self.assertEqual([r["task"] for r in util.read_jsonl(c.metrics) if r["ev"] == "session"], ["audit-sec"])
+
     def test_a_limit_stops_new_starts_and_lets_the_running_step_end(self):  # C2
         clock = VirtualClock()
         pool = FakePool(clock, {"dev1": 3, "dev2": 1})

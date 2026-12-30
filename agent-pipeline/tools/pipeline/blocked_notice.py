@@ -60,7 +60,8 @@ def blocked_notice(sender: Sender | None, state_path: str, stage: str) -> bool:
     """Send the blocked message of the feature folder STAGE once per block text. -> True when sent.
 
     Nothing is sent when the state file keeps the digest of the current BLOCKED.md of the stop. The digest is stored only after a sent message,
-    and only when the state file exists (a run that sent its start has one).
+    and only when the state file exists (a run that sent its start has one). The cause of a fix report never holds the message back:
+    a final block is one no fixer run cleared.
     """
     folder = fixer_hook.blocked_dir(stage)
     digest = fixer_hook.block_digest(folder)

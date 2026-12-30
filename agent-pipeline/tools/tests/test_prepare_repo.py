@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs_notes, prepare_repo
 from pipeline.configuration import GITATTRIBUTES_FILE, PIPELINE_EXCLUDES, clear_cache
 from pipeline.configuration.errors import ConfigError
+from tests.repo_layout import pipeline_src
 
 NESTED_EXCLUDES = ["materials/", "sources/*/pages/", "sources/*/photos/"]  # the owner's old values, set in pipeline.json by the tests that need them
 
@@ -184,6 +185,12 @@ class PrepareExtrasTest(unittest.TestCase):
         self.run_main()
         self.assertTrue({"target/", "__pycache__/", "*.pyc", ".venv/"} <= set(ignore_lines(self.repo)))
         self.assertNotIn("node_modules/", ignore_lines(self.repo))
+
+    def test_go_marker(self):
+        write(self.repo, "go.mod", "module example.com/x\n")
+        self.run_main()
+        self.assertTrue({"*.test", "coverage.out"} <= set(ignore_lines(self.repo)))
+        self.assertNotIn("target/", ignore_lines(self.repo))
 
     def test_python_repo_gets_cache_and_coverage_lines_once(self):
         write(self.repo, "pyproject.toml", "")
@@ -645,6 +652,39 @@ class DevFormatCmdTest(unittest.TestCase):
         self.run_main()
         note = briefs_notes.dev_format_note(types.SimpleNamespace(dir=self.repo))
         self.assertIn(f"`{DEV_SH_FMT_CMD}`", note)
+
+
+class WrapperTest(unittest.TestCase):
+    """cs-prepare-repo as it is started by hand: the generated bin wrapper, from another folder."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.repo = t.name
+        git("init", "-q", self.repo)
+
+    def check(self, config):
+        with open(os.path.join(self.repo, "pipeline.json"), "w") as fh:
+            json.dump(config, fh)
+        wrapper = os.path.join(str(pipeline_src()), "bin", "cs-prepare-repo")
+        return subprocess.run([wrapper, "--check", "--dir", self.repo], cwd="/", capture_output=True, text=True, check=False)
+
+    def test_check_runs_from_the_wrapper(self):
+        res = self.check({})
+        self.assertEqual((res.returncode, res.stderr), (1, ""))
+        self.assertIn("missing: ", res.stdout)
+
+    def test_check_reports_ci_drift_before_any_planning(self):
+        flows = os.path.join(self.repo, ".github", "workflows")
+        os.makedirs(flows)
+        with open(os.path.join(flows, "ci.yml"), "w") as fh:
+            fh.write("jobs:\n  t:\n    steps:\n      - run: make lint\n      - run: make test\n")
+        gates = {"gates": [{"name": "test", "cmd": "make test"}]}
+        drift = [ln for ln in self.check(gates).stdout.splitlines() if "ci-drift" in ln]
+        self.assertEqual(len(drift), 1)
+        self.assertIn("CI runs `make lint`", drift[0])
+        self.assertNotIn("ci-drift", self.check({**gates, "ci_drift_ignore": ["make lint"]}).stdout)
+        self.assertNotIn("ci-drift", self.check({"gates": []}).stdout)  # the missing gate list has its own line
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ root = repo (.git, dir or worktree file); fallback nearest .code-index; `--root`
 | Who uses `X`? | `local.py nav refs FILE X` | no |
 | Type or doc of `X` | `local.py nav hover FILE X` | no |
 | What is in this file? | `local.py nav outline FILE` | no |
-| Type or compile errors in a file (py, js/ts, rust, cpp; a missing server prints `NOT CHECKED`, exit 3) | `local.py nav diag FILE` | no |
+| Type or compile errors in a file (py, js/ts, rust, go, cpp; a missing server prints `NOT CHECKED`, exit 3) | `local.py nav diag FILE` | no |
 | "Where do we handle refunds?" (no exact name) | `local.py find "question"` | yes (falls back to keyword search if the local model is down) |
 | Does each file meet these criteria? | `local.py judge --criteria "text" FILE...` | yes |
 | Is this diff right for this brief? | `local.py review --brief B --diff D [--tests T]` | yes |
@@ -44,6 +44,7 @@ Usage: `judge` checks criteria over named files; `review` checks a diff against 
 
 - Python, JS and TS: always available (pyright, tsc --lsp (TypeScript 7)).
 - C and C++: clangd, present with `--with cpp`. Needs `compile_commands.json` at or above the file (`cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON` or `bear -- make`), else only single-file answers.
+- Go: gopls, present with `--with go`; it needs a `go.mod`.
 - Rust: rust-analyzer, present with `--with rust`. First call in a project can take 5-10 s while it loads.
 - A language whose server is missing prints `server failed to start`; `nav symbols` and `find` still work (ctags), for every language.
 

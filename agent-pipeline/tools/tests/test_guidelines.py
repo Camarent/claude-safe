@@ -23,6 +23,7 @@ class DetectTest(unittest.TestCase):
         cases = {
             "cpp": ["CMakeLists.txt", "meson.build", "a.cpp", "a.cc", "a.hpp", "src/a.cpp"],
             "rust": ["Cargo.toml"],
+            "go": ["go.mod"],
             "typescript": ["tsconfig.json"],
             "js": ["package.json"],
             "python": ["pyproject.toml", "setup.py", "requirements.txt"],

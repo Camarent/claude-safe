@@ -27,7 +27,6 @@ from tests.backlog_test_fakes import FakeGit, FakePorts, _settings
 
 START = datetime(2026, 12, 25, 0, 0, tzinfo=UTC)
 LIMIT_HOURS = 8
-MESSAGE_LIMIT = 4096
 
 
 class Clock:
@@ -82,7 +81,7 @@ class StuckReminderTest(unittest.TestCase):
         return True
 
     def _remind(self, folders=None) -> None:
-        remind(self.loop, folders or [self.watched.folder], self.ports, LIMIT_HOURS, MESSAGE_LIMIT)
+        remind(self.loop, folders or [self.watched.folder], self.ports, LIMIT_HOURS)
 
     def test_a_stop_older_than_the_limit_sends_one_message(self):
         self.watched.log({"ev": "report", "task": "task-1", "t": 1.0})

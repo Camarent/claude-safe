@@ -1,17 +1,24 @@
 """The wake checks of the backlog.md loop: the probes of the locks a running batch holds, and the one decision a wake takes.
 
+unfinished_batch names the batch before this one when its work is not on the release branch.
 The probes take no lock file: a shared flock is tried and dropped at once. wake_decision is pure: it returns the first decision whose case holds, in the Wake order of the later doc."""
 
 import fcntl
+import logging
 import os
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import Protocol
 
 from . import plan_run_lock
-from .backlog_state import BacklogStateError, LoopState
-from .configuration import BACKLOG_LOOP_LOCK_FILE, FEATURE_LOCK, STAGE_LOCK
+from .backlog_state import BacklogStateError, HistoryRow, LoopState
+from .configuration import BACKLOG_LOOP_LOCK_FILE, BACKLOG_PHASE_GIVING_UP, FEATURE_LOCK, STAGE_LOCK
+from .configuration.backlog_chain import BACKLOG_UNFINISHED_SKIP
 from .driver_probe import other_driver
+
+logger = logging.getLogger(__name__)
 
 
 class Wake(StrEnum):
@@ -115,3 +122,27 @@ def wake_decision(facts: WakeFacts) -> Wake:
         (not facts.on_release, Wake.WRONG_BRANCH),
     )
     return next((wake for holds, wake in cases if holds), Wake.START)
+
+
+class UnmergedGit(Protocol):
+    """The part of the checkout that tells whether the work of a batch is on the release branch."""
+
+    def work_branch(self, batch: str) -> str: ...
+
+    def has_unmerged(self, work: str) -> bool: ...
+
+    def update_release(self) -> str: ...
+
+
+def unfinished_batch(git: UnmergedGit, history: Sequence[HistoryRow]) -> str:
+    """-> the skip reason when the last batch gave up and its work branch still holds work the release branch lacks, else "". The release branch is
+    updated from its origin before the verdict, so a branch merged on the remote does not hold the loop."""
+    if not history or history[-1].result != BACKLOG_PHASE_GIVING_UP:
+        return ""
+    batch = history[-1].batch
+    work = git.work_branch(batch)
+    if not git.has_unmerged(work):
+        return ""
+    if failed := git.update_release():
+        logger.warning("release branch not updated before the check of %s: %s", work, failed)
+    return BACKLOG_UNFINISHED_SKIP.format(batch=batch, branch=work) if git.has_unmerged(work) else ""

@@ -45,6 +45,16 @@ class NonrepoCheck(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.assertEqual(self.check(f"Type: {kind}\n", []), [])
 
+    def test_code_task_whose_only_file_is_a_plan_file_tells_the_planner_to_amend(self):
+        for path in (".work/feat/Plan.md", "./.work/feat/phases/02-x/TASKS.md"):
+            with self.subTest(path=path):
+                out = self.check("Origin: fix-plan\n", [path])
+                self.assertEqual(len(out), 1)
+                self.assertIn("amend the plan yourself", out[0])
+
+    def test_code_task_with_a_repo_path_beside_a_plan_file_passes(self):
+        self.assertEqual(self.check("", [".work/feat/Plan.md", REPO_PATH]), [])
+
 
 if __name__ == "__main__":
     unittest.main()

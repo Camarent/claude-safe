@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
-from . import pr_base, release_files
+from . import ci_drift, pr_base, release_files
 from .configuration import (
     AUDIT_TOOLS_MIN_FIELDS,
     AUDIT_TOOLS_TAG,
@@ -176,6 +176,13 @@ def gates_missing(repo: str) -> list[str]:
     if project(repo).get(GATES_KEY):
         return []
     return [f"{PIPELINE_JSON}: no `{GATES_KEY}` list (or it is empty): the project runs no gate; add the project's gate commands"]
+
+
+def ci_drift_findings(repo: str) -> list[str]:
+    """-> the `ci-drift:` lines cs-plan check blocks a plan on, found before any planning session. None when gates_missing reports the empty gate list."""
+    if gates_missing(repo):
+        return []
+    return [f"{PIPELINE_JSON}: ci-drift: {line}" for line in ci_drift.drift(repo, project(repo))]
 
 
 def release_problems(repo: str) -> list[str]:

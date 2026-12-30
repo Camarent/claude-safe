@@ -57,8 +57,8 @@ LANG_IGNORES = (
     (("pyproject.toml", "setup.py", "requirements.txt", "*.py"), ("__pycache__/", "*.pyc", ".venv/", ".coverage", ".coverage.*", ".pytest_cache/")),
     (("package.json",), ("node_modules/", "dist/")),
     (("Cargo.toml",), ("target/",)),
-)  # prepare_repo.py: marker names or `*` globs in the repo root -> .gitignore lines for that language (only detected languages get
-# lines; untracked build output stops the dirty-tree preflight)
+    (("go.mod",), ("*.test", "coverage.out")),
+)  # prepare_repo.py: marker names or `*` globs in the repo root -> .gitignore lines of that language
 GITATTRIBUTES_FILE = ".gitattributes"  # prepare_repo.py: the repo's tracked attributes file, gets GITATTRIBUTES_LINES when a notes or changelog file exists
 GITATTRIBUTES_LINES = (
     ".notes/backlog.md merge=union",
@@ -87,6 +87,7 @@ CONVENTIONS_SECTION_TEMPLATE = (
 LANG_MARKERS = (
     ("cpp", ("CMakeLists.txt", "meson.build", "*.cpp", "*.cc", "*.hpp"), ("", "src")),
     ("rust", ("Cargo.toml",), ("",)),
+    ("go", ("go.mod",), ("",)),
     ("typescript", ("tsconfig.json",), ("",)),
     ("js", ("package.json",), ("",)),
     ("python", ("pyproject.toml", "setup.py", "requirements.txt"), ("",)),
@@ -95,6 +96,7 @@ LANG_MARKERS = (
 LANG_EXTENSIONS = (
     ("cpp", (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp")),
     ("rust", (".rs",)),
+    ("go", (".go",)),
     ("typescript", (".ts", ".tsx")),
     ("js", (".js", ".jsx", ".mjs", ".cjs")),
     ("python", (".py",)),
@@ -147,7 +149,7 @@ PYTHON_MODULE_PROBES = ("pytest",)  # prepare_repo.py: `<python> -m <module>` in
 PATH_HINT = "put it on the driver's PATH (install it there, or `export PATH=<its folder>:$PATH` before starting the driver)"
 PREREVIEW_SKIP_REVIEWER, PREREVIEW_SKIP_ASK = "reviewer", "ask_main"  # values of the `prereview_skip` setting
 ENV_PREREVIEW_SKIP = "PIPELINE_PREREVIEW_SKIP"  # env override of `prereview_skip`
-PREREVIEW_FREE_ROUNDS = 2  # pre-review FAILs per task that go back to the dev without costing a dev try; after that the paid reviewer runs
+PREREVIEW_FREE_ROUNDS = 2  # pre-review FAILs per task that go back to the dev for free, then the paid reviewer runs; minimum 1: 0 skips the script checks
 CHANGELOG_DIFF_FLAG = "--unified=0"  # git diff flag of the PR body changelog read: changed lines only, no context lines
 GATE_FREE_ROUNDS = 2  # task gate runs per task that may go red and back to the dev without costing a dev try; the next red goes to one Sonnet dev run,
 # a red after that to the lead
@@ -486,14 +488,3 @@ GATE_WARN_RES = (r"isn't a coverage data file", r"no such table: coverage_schema
 # plan check network need (plan_check_network): a Type: code task whose Done or Test matches this needs a registry or docs-site lookup
 NETWORK_TRIGGER_RE = r"\bnpm view\b|\bpip index\b|\b(?:curl|wget)\b.*https?://"  # a fetch of a URL, or a package registry query
 NETWORK_NEED_PREFIX = "network-need:"  # error prefix of plan_check_network
-
-# audit tools (agent-pipeline/tools/audit): output caps, parser thresholds and exit codes
-AUDIT_FOOTER_LIST_MAX = 30  # changed files named in the audit context footer before "(+N)"
-AUDIT_QUOTED_TOKEN_MAX_CHARS = 120  # longest single-word quoted token of an audit message that is kept
-AUDIT_PRINT_FINDINGS_MAX = 10  # findings printed per tool before "... +N more, see findings.json"
-AUDIT_TOOL_FAILED_RC = 2  # audit_run exit code of a tool that is missing or crashed (1 = findings)
-COMMAND_NOT_FOUND_RC = 127  # shell exit code of a command that is not on PATH
-ESLINT_SEVERITY_ERROR = 2  # eslint JSON severity of an error (1 = warning)
-LIZARD_CSV_MIN_COMMAS = 10  # comma count of a lizard CSV row (a line with fewer is not one)
-LIZARD_CSV_MIN_FIELDS = 11  # fields of a lizard CSV row: nloc, ccn, ... up to the function name and line
-BRIEF_MAX_CHARS = 6000  # brieflint: longest brief text before a warning to move reference text to a file slice

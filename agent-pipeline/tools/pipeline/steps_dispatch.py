@@ -12,7 +12,6 @@ from .configuration import (
     EV_REPORT,
     EV_RETRY,
     FAIL,
-    MAX_TRIES,
     PREREVIEW_SKIP_ASK,
     PREREVIEW_SKIP_REVIEWER,
     REVIEWER,
@@ -20,6 +19,7 @@ from .configuration import (
     WORK_DIR,
     driver_gates_on,
     project,
+    tool_setting,
 )
 from .e1 import model_for
 from .plan_files import task_type_of
@@ -123,19 +123,24 @@ def role_tries(mine, role, model=None) -> int:
     return sum(1 for e in mine if e["ev"] == EV_DISPATCH and e["role"] == role and not e.get("free") and (model is None or e["model"] == model))
 
 
-def tries_used_up(mine, role: str) -> bool:
+def step_limit(a, name: str) -> int:
+    """-> the tool setting NAME (MAX_TRIES, MAX_ROUNDS, PREREVIEW_FREE_ROUNDS, GATE_FREE_ROUNDS) of the project of A."""
+    return tool_setting(name, getattr(a, "dir", None))
+
+
+def tries_used_up(a, mine, role: str) -> bool:
     """-> True when the task's tries of `role` have reached MAX_TRIES (the cap is used up)."""
-    return role_tries(mine, role) >= MAX_TRIES
+    return role_tries(mine, role) >= step_limit(a, "MAX_TRIES")
 
 
 def tries_ask(a, tid: str, role: str) -> str:
     """-> the ask for a task whose tries of `role` are used up; a used-up reviewer cap names the retry from the review."""
-    return f"{tid}: {MAX_TRIES} {role} tries used" + hint(a, tid, STEP_LABEL_REVIEW if role == REVIEWER else "")
+    return f"{tid}: {step_limit(a, 'MAX_TRIES')} {role} tries used" + hint(a, tid, STEP_LABEL_REVIEW if role == REVIEWER else "")
 
 
 def capped(a, task, mine, r) -> dict | None:
     """-> an ask dict when the dispatch `r` would run a dev or reviewer past MAX_TRIES tries of its role, else `r` unchanged."""
-    if r and r.get("action") == "dispatch" and r["agent"] in ("dev", "reviewer") and role_tries(mine, r["agent"]) >= MAX_TRIES:
+    if r and r.get("action") == "dispatch" and r["agent"] in ("dev", "reviewer") and tries_used_up(a, mine, r["agent"]):
         return {"action": "ask_main", "message": tries_ask(a, task["id"], r["agent"])}
     return r
 

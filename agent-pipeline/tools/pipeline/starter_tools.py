@@ -21,6 +21,15 @@ STARTERS = (
         ["clippy | . | cargo clippy --workspace --all-targets --message-format=json | clippy", "cargo-audit | . | cargo audit --json | cargo-audit"],
     ),
     (
+        ("go.mod",),
+        "Go",
+        [
+            "golangci-lint | . | golangci-lint run --output.json.path stdout ./... | golangci-lint",
+            "govulncheck | . | govulncheck -format json ./... | govulncheck",
+            "lizard | . | lizard -l go -w . | lizard",
+        ],
+    ),
+    (
         ("package.json",),
         "JavaScript",
         ["eslint | . | /opt/jstools/node_modules/.bin/eslint -f json . | eslint", "npm-audit | . | npm audit --json | npm-audit"],

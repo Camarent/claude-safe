@@ -128,6 +128,7 @@ gitleaks, claude-code. Heavier toolchains are separate layers in `profiles/`
 |---|---|
 | `cpp`    | g++, clang, clangd (language server), clang-tidy, cppcheck, cmake, make, ninja, bear (compile_commands.json) |
 | `rust`   | rustup (stable), clippy, rust-analyzer, wasm32 target, wasm-pack, cargo-audit, cargo-deny, cargo-machete, cargo-llvm-cov, cargo-bloat, ruff, gcc |
+| `go`     | Go, gopls (language server), golangci-lint, deadcode, govulncheck, gcc |
 | `gpu`    | feature, no image: pass all NVIDIA GPUs into the container (needs nvidia-container-toolkit) |
 
     claude-safe --with rust

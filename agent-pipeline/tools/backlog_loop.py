@@ -67,7 +67,6 @@ from pipeline.configuration.backlog_loop import (
     BACKLOG_SECRETS_PATH,
     BACKLOG_SYSTEMCTL,
     BACKLOG_SYSTEMCTL_USER,
-    BACKLOG_TELEGRAM_MAX_CHARS,
     BACKLOG_TEMP_ROOTS,
     BACKLOG_TMPDIR_VAR,
     BACKLOG_UNITS_DIR,
@@ -112,7 +111,6 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         block_files=lambda batch: _block_files(repo, batch),
         retro_command=lambda batch: _retro_command(repo, batch),
         pause_command=f"{BACKLOG_WRAPPER} pause",
-        message_limit=BACKLOG_TELEGRAM_MAX_CHARS,
         batch_cap=cap,
         gh_refusal=lambda: gh_login_refusal(str(repo), gh_env),
         watched=tuple(Path(folder) for folder in loop_cfg[BACKLOG_LOOP_WATCH_KEY]) if BACKLOG_LOOP_WATCH_KEY in loop_cfg else (repo,),
@@ -262,7 +260,7 @@ def _remind_stuck(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
     """Run the stuck reminder over the watched folders of the loop at REPO. A failure is logged here and never stops the wake."""
     stuck_ports = StuckPorts(now=ports.now, send=ports.send, driver_live=settings.driver_live)
     try:
-        remind(LoopState(repo), settings.watched, stuck_ports, settings.stuck_hours, settings.message_limit)
+        remind(LoopState(repo), settings.watched, stuck_ports, settings.stuck_hours)
     except Exception:
         logger.exception("stuck reminder of the loop at %s failed", repo)
 

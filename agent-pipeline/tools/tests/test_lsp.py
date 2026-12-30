@@ -81,6 +81,12 @@ class DiagTest(unittest.TestCase):
         self.assertIn("error", out)
         self.assertNotIn("(no diagnostics)", out)
 
+    def test_go_error_found(self):
+        rc, out = diag_fake("go", "main.go", {"go.mod": "module example.com/t\n", "main.go": 'package main\n\nfunc main() { var x int = ERR "a" }\n'})
+        self.assertEqual(rc, 0)
+        self.assertIn("error", out)
+        self.assertNotIn("(no diagnostics)", out)
+
     def test_unknown_type_is_not_checked(self):
         rc, out = diag("x.zzz", "hi\n")
         self.assertEqual(rc, 3)

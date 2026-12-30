@@ -49,7 +49,9 @@ class BlockedReport(unittest.TestCase):
 
     def test_a_run_that_hits_max_turns_with_no_report_escalates_not_unreported(self):
         # fake vibe run: exit 0, an export with steps but no final answer (the turn cap), no report file
-        capped = provider_vibe._outcome(ROW, {"seconds": 3, "rc": 0, "export": {"steps": 40}, "err": ""}, 0, "/cwd", provider_vibe.VibeOptions(shape=dict))
+        capped = provider_vibe._outcome(
+            {**ROW, "max_turns": 40}, {"seconds": 3, "rc": 0, "export": {"steps": 40}, "err": ""}, 0, "/cwd", provider_vibe.VibeOptions(shape=dict)
+        )
         res = self._limit_run(capped)
         self.assertTrue(res["result"].startswith("VERDICT: ESCALATE\n"))
         self.assertIn(VIBE_TURN_CAP_MARK, res["result"])

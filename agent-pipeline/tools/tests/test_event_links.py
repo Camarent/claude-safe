@@ -180,10 +180,17 @@ class TestGateDispatch(unittest.TestCase):
 
 
 class TestRanFor(unittest.TestCase):
-    def test_key_beats_position(self):
+    def test_a_check_before_the_report_that_answers_another_one_does_not_count(self):
         report = rep("tr", DEV, DONE)
-        mine = [report, disp("a", DEV, answers="x", cause=CAUSE_TEST_RUN)]
+        mine = [disp("a", DEV, answers="x", cause=CAUSE_TEST_RUN), report]
         self.assertFalse(event_links.ran_for(mine, mine, report, CAUSE_TEST_RUN))
+
+    def test_report_logged_while_a_check_runs_is_checked_once(self):
+        first, second = rep("d1", DEV, DONE), rep("d2", DEV, DONE)
+        in_flight = [first, disp("c1", DEV, answers="d1", cause=CAUSE_TEST_RUN), second, rep("c1", DEV, DONE)]
+        self.assertFalse(event_links.ran_for(in_flight, in_flight, second, CAUSE_TEST_RUN))  # c1 started before d2: one more check is due
+        checked = [*in_flight, disp("c2", DEV, answers="c1", cause=CAUSE_TEST_RUN), rep("c2", DEV, DONE)]
+        self.assertTrue(event_links.ran_for(checked, checked, second, CAUSE_TEST_RUN))
 
     def test_key_points_to_report(self):
         report = rep("tr", DEV, DONE)

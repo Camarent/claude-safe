@@ -32,6 +32,9 @@ CHECK_ERROR_REASON = "reviewer FAIL with only a CHECK-ERROR: the harness check d
 NO_REPORT_REASON = "no report file written"  # the reason of a run that wrote no report file (the auto retry runs for it)
 
 WIP_SUBJECT = "wip(dev): {task} session cut with no report, work in progress"  # subject of the WIP commit the driver makes of a dev dispatch that ended with no report (cli_orch_verdicts.wip_commit)
+DOCS_LEFT_SUBJECT = (
+    "docs: edits that docs step {step} left uncommitted"  # subject of the commit the driver makes of a docs-writer session's leftover edits (docs_commit.py)
+)
 
 DEV_COMMITS_NOTE = "; the job branch already holds these commits, do only what is left of the brief: {commits}"  # appended to the no-report retry note of a dev whose job branch has commits
 

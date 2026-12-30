@@ -84,6 +84,38 @@ class JobCheckDispatchTest(_SeqBase):
             mine += [ev("dispatch", id=ec["id"], agent="script", role="script", model=None, why=why), self.job_check_report(ec["id"], DONE)]
         self.assertEqual(self.nxt(mine, TASK)["why"], PREFLIGHT_WHY)
 
+    def test_dev_done_logged_during_a_check_gets_one_more_check_not_a_loop(self):
+        self.cfg(gates=[], job_check_cmd="make check", affected_test_cmd="scripts/dev.sh test {files}")
+        first = [{**dev("d1"), "answers": ""}, self.dev_done()[1]]
+        second = [{**dev("d2"), "answers": ""}, ev("report", id="d2", role="dev", verdict=DONE, file=str(self.rep))]
+        mine = [*first, {**self.job_check("j1"), "answers": "d1"}, *second, self.job_check_report("j1", DONE)]
+        seen = []
+        for n in range(8):  # walk the task: every script step passes; each dispatch answers the last report, as orch.py records it
+            step = self.nxt(mine, TASK)
+            if step["role"] != "script":
+                break
+            seen.append(step["why"])
+            answers = next(e["id"] for e in reversed(mine) if e["ev"] == "report")
+            run = ev("dispatch", id=f"s{n}", agent="script", role="script", model=None, why=step["why"], answers=answers)
+            mine += [run, self.job_check_report(f"s{n}", DONE)]
+        self.assertEqual(step["role"], "reviewer", seen)
+        self.assertEqual(len(seen), len(set(seen)), seen)  # each check once for the second DONE
+
+    def test_zero_free_rounds_does_not_turn_the_script_checks_off(self):
+        def walk(**settings):
+            self.cfg(gates=[], job_check_cmd="make check", affected_test_cmd="scripts/dev.sh test {files}", tool_settings=settings)
+            mine, seen = self.dev_done(), []
+            for n in range(8):  # every script step passes
+                step = self.nxt(mine, TASK)
+                if step["role"] != "script":
+                    break
+                seen.append(step["why"])
+                mine += [ev("dispatch", id=f"s{n}", agent="script", role="script", model=None, why=step["why"]), self.job_check_report(f"s{n}", DONE)]
+            return seen
+
+        self.assertEqual(walk()[:5], [JOB_CHECK_WHY, EMPTY_DIFF_WHY, RELATED_TESTS_WHY, PREFLIGHT_WHY, SCOPE_WHY])
+        self.assertEqual(walk(prereview_free_rounds=0), walk())  # the local pre-review stays too
+
     def test_job_check_is_off_when_the_setting_is_not_set(self):
         self.cfg(gates=[])
         self.assertNotEqual(self.nxt(self.dev_done(), TASK)["why"], JOB_CHECK_WHY)

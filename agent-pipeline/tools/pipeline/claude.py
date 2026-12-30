@@ -436,7 +436,7 @@ def limit_probe(cwd) -> Callable[[], bool]:
     """-> the probe of a usage-limit wait (see limit_sleep): one short claude run in CWD with no tools; True when it answers without a usage-limit notice."""
 
     def probe() -> bool:
-        args = claude_args(None, None, None, tool_setting("LIMIT_PROBE_PROMPT"), max_turns=1)
+        args = claude_args(None, None, None, tool_setting("LIMIT_PROBE_PROMPT"), cwd, max_turns=1)
         res = run_claude(args, cwd, tool_setting("LIMIT_PROBE_TIMEOUT_S"))
         return not res.get("is_error") and limit_wait(res) is None
 

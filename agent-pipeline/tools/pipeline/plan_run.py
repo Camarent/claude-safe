@@ -122,7 +122,7 @@ def session(a, c, model, prompt, tag) -> str:
         (os.path.dirname(feature_dir(a)),) if tag == PLAN_FIX else ()
     )  # plan-fix reads the project's other stages' task files: its `.work` is a read root
     u = session_mod.session_of(a)(
-        claude.claude_args("architect", model, EFFORT[model], prompt, add_dirs=work_dirs), a.dir, role=PLAN_FIX if tag == PLAN_FIX else None
+        claude.claude_args("architect", model, EFFORT[model], prompt, a.dir, add_dirs=work_dirs), a.dir, role=PLAN_FIX if tag == PLAN_FIX else None
     )
     v = "ERROR" if u["error"] else verdict_of(u["result"])
     metrics.session_line(c, tag, "architect", model, u, verdict=v)
@@ -310,7 +310,7 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         if os.path.exists(report_path):  # an old report must not read as this review's verdict
             os.remove(report_path)
         session_mod.session_of(a)(
-            claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path, ui=ui)),
+            claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path, ui=ui), a.dir),
             a.dir,
             None,
             role="plan-reviewer",
@@ -408,7 +408,7 @@ def run(a) -> int:
     model = getattr(a, "model", MODEL_SONNET) or MODEL_SONNET  # --model opus: known ahead to need Opus, skip the Sonnet pass
     if a.dry_run:
         prompt = build_prompt(a, model, goal, "")
-        cmd = ["claude", *claude.claude_args("architect", model, EFFORT[model], prompt)]
+        cmd = ["claude", *claude.claude_args("architect", model, EFFORT[model], prompt, a.dir)]
         print(f"model: {model}\n" + prompt + "\n\n" + " ".join(shlex.quote(x) for x in cmd[:-1]) + " <prompt>")
         return 0
     write_text(os.path.join(feature_dir(a), REQUEST_FILE), goal)

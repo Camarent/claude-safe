@@ -11,7 +11,7 @@ from typing import Any
 
 from . import claude, provider_vibe, providers, vibe_prompt
 from . import session as session_mod
-from .configuration import CLAUDE_PROVIDER, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_REPORT_ONLY_NOTE, VIBE_TURN_CAP_MARK
+from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_REPORT_ONLY_NOTE, VIBE_TURN_CAP_MARK
 
 
 def _route_row(role, tier):
@@ -25,7 +25,7 @@ def _route_row(role, tier):
 def _vibe_run(row, args, cwd, timeout, env_extra, vibe) -> dict[str, Any]:
     """One vibe run of the session ARGS on ROW -> the usage dict of provider_vibe.run; vibe_prompt.session_inputs turns ARGS (claude.claude_args) into the prompt, tools and read dirs."""
     opts = dict(vibe or {})
-    prompt, tools, read_dirs = vibe_prompt.session_inputs(args, cwd, opts.pop("changed_paths", ()))
+    prompt, tools, read_dirs = vibe_prompt.session_inputs(args, cwd, opts.pop("changed_paths", ()), (env_extra or {}).get(ENV_SCRATCH_DIR, ""))
     agent_tools = opts.pop("agent_tools", None) or tools
     return provider_vibe.run(row, prompt, cwd, timeout, env_extra, agent_tools, shape=claude.usage, read_dirs=read_dirs, **opts)
 
