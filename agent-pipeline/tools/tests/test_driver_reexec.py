@@ -166,6 +166,74 @@ class AskWhilePending(unittest.TestCase):
         self.assertEqual(cli_wave._ask(self.a, None), {"action": "reexec"})
 
 
+class FingerprintContent(unittest.TestCase):
+    """The fingerprint follows the bytes, not the stat data. TOOLS_DIR is a temp dir."""
+
+    def test_same_size_rewrite_with_same_mtime_changes_fingerprint(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(driver_reexec, "TOOLS_DIR", root):
+            path = os.path.join(root, "tool.py")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("a = 1\n")
+            st = os.stat(path)
+            before = driver_reexec.tools_fingerprint()
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("a = 2\n")
+            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+            self.assertNotEqual(driver_reexec.tools_fingerprint(), before)
+
+
+class TreeChangeSinceStart(unittest.TestCase):
+    """_ask compares the tools fingerprint with the run's baseline before `orch next` (C1); an unchanged tree never re-execs (C3).
+    The fingerprint is faked: no real tools dir is read or replaced."""
+
+    def setUp(self):
+        driver_reexec.PENDING.clear()
+        self.addCleanup(driver_reexec.PENDING.clear)
+        self.a = types.SimpleNamespace(stage="s", dir="d")
+        orch = mock.patch.object(driver, "orch_inproc", return_value={"action": "dispatch", "dispatches": [{"id": "t1"}]})
+        self.mock_orch = orch.start()
+        self.addCleanup(orch.stop)
+        self.current = "fp-new"
+        fingerprint = mock.patch.object(driver_reexec, "tools_fingerprint", side_effect=lambda: self.current)
+        fingerprint.start()
+        self.addCleanup(fingerprint.stop)
+
+    def test_tools_changed_since_baseline_starts_nothing_and_notes_reexec(self):
+        self.assertEqual(cli_wave._ask(self.a, None, None, None, "fp-old"), {"action": "reexec"})
+        self.mock_orch.assert_not_called()
+        self.assertTrue(driver_reexec.reexec_pending())
+
+    def test_unchanged_tools_dispatch_as_before(self):
+        self.assertEqual(cli_wave._ask(self.a, None, None, None, "fp-new")["action"], "dispatch")
+        self.mock_orch.assert_called_once()
+        self.assertFalse(driver_reexec.reexec_pending())
+
+    def test_no_baseline_means_no_check(self):
+        self.assertEqual(cli_wave._ask(self.a, None)["action"], "dispatch")
+        self.assertFalse(driver_reexec.reexec_pending())
+
+    def test_restarted_driver_records_new_baseline_and_does_not_loop(self):
+        cli_wave._ask(self.a, None, None, None, "fp-old")  # the change is noted
+        env: dict[str, str] = {}
+        execs: list[dict[str, str]] = []
+        self.assertTrue(driver_reexec.reexec_now(environ=env, execute=lambda argv, e: execs.append(dict(e))))
+        self.assertEqual(len(execs), 1)  # the fake execute ran once, with the marker set
+        self.assertEqual(execs[0][REEXEC_ENV], "fp-new")
+        self.assertFalse(driver_reexec.reexec_pending())
+        # the restarted run records the current fingerprint as its baseline: it dispatches, no second re-exec
+        self.assertEqual(cli_wave._ask(self.a, None, None, None, self.current)["action"], "dispatch")
+        self.assertFalse(driver_reexec.tools_changed_since(self.current))
+        self.assertFalse(driver_reexec.reexec_pending())
+
+    def test_tools_fingerprint_vanished_file_is_retried_not_raised(self):
+        def vanished():
+            raise FileNotFoundError("tools file removed by a sync")
+
+        with mock.patch.object(driver_reexec, "tools_fingerprint", side_effect=vanished):
+            self.assertFalse(driver_reexec.tools_changed_since("fp-old"))
+        self.assertFalse(driver_reexec.reexec_pending())
+
+
 class OnClosingHook(unittest.TestCase):
     """_ask calls the closing hook for a closing dispatch only; a raising hook is logged and the dispatch goes on (C2)."""
 
