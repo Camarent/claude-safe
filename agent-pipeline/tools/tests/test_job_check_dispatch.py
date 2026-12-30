@@ -101,6 +101,21 @@ class JobCheckDispatchTest(_SeqBase):
         self.assertEqual(step["role"], "reviewer", seen)
         self.assertEqual(len(seen), len(set(seen)), seen)  # each check once for the second DONE
 
+    def test_zero_free_rounds_does_not_turn_the_script_checks_off(self):
+        def walk(**settings):
+            self.cfg(gates=[], job_check_cmd="make check", affected_test_cmd="scripts/dev.sh test {files}", tool_settings=settings)
+            mine, seen = self.dev_done(), []
+            for n in range(8):  # every script step passes
+                step = self.nxt(mine, TASK)
+                if step["role"] != "script":
+                    break
+                seen.append(step["why"])
+                mine += [ev("dispatch", id=f"s{n}", agent="script", role="script", model=None, why=step["why"]), self.job_check_report(f"s{n}", DONE)]
+            return seen
+
+        self.assertEqual(walk()[:5], [JOB_CHECK_WHY, EMPTY_DIFF_WHY, RELATED_TESTS_WHY, PREFLIGHT_WHY, SCOPE_WHY])
+        self.assertEqual(walk(prereview_free_rounds=0), walk())  # the local pre-review stays too
+
     def test_job_check_is_off_when_the_setting_is_not_set(self):
         self.cfg(gates=[])
         self.assertNotEqual(self.nxt(self.dev_done(), TASK)["why"], JOB_CHECK_WHY)

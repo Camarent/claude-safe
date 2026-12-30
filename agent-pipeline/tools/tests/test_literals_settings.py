@@ -46,7 +46,7 @@ class ToolSettingTest(unittest.TestCase):
         for name, default, value, bad in (
             ("MAX_TRIES", 4, 6, 0),
             ("MAX_ROUNDS", 2, 3, 0),
-            ("PREREVIEW_FREE_ROUNDS", 2, 0, -1),
+            ("PREREVIEW_FREE_ROUNDS", 2, 1, 0),
             ("GATE_FREE_ROUNDS", 2, 5, "many"),
             ("OVERLOAD_WAITS_S", (1800, 3600), [60, 120], 60),
         ):

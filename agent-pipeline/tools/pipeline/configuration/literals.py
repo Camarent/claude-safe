@@ -256,7 +256,7 @@ _SETTINGS = {
     "SLOW_PASS_WARN_S": (GATE_TIMEOUT_S, "slow_pass_warn_s", positive, True),  # a passed driver-run command slower than this is a retro warning
     "MAX_TRIES": (MAX_TRIES, "max_tries", _tries, True),
     "MAX_ROUNDS": (MAX_ROUNDS, "max_rounds", _tries, True),
-    "PREREVIEW_FREE_ROUNDS": (PREREVIEW_FREE_ROUNDS, "prereview_free_rounds", _retries, True),
+    "PREREVIEW_FREE_ROUNDS": (PREREVIEW_FREE_ROUNDS, "prereview_free_rounds", _tries, True),
     "GATE_FREE_ROUNDS": (GATE_FREE_ROUNDS, "gate_free_rounds", _retries, True),
     "OVERLOAD_WAITS_S": (OVERLOAD_WAITS_S, "overload_waits_s", _waits, False),
     "HEARTBEAT_S": (HEARTBEAT_S, "heartbeat_s", positive, True),
