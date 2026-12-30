@@ -141,8 +141,8 @@ GATE_RUNS_PROJECT_DEFAULTS: dict = {  # the PROJECT_DEFAULTS entries of the gate
     "empty_test_file_re": EMPTY_TEST_FILE_RE,  # regex over the repo path: the changed files the empty-test check reads as test files
     "gate_reuse": True,  # a gate or job check already green on the identical tree is not rerun; false always reruns (database state)
     "gate_flake_rerun": True,  # a task gate run that is red reruns its red commands once, unchanged, in the job worktree; a command green on the rerun is a flake, not the task's failure (the report names it `base-flake: <test ids>`); False = every red counts
-    "gate_collision_reruns": 1,  # a red task gate whose output names one test file reruns that file alone this many times; green on a rerun is a collision, not the task's failure
-    "gate_base_check": True,  # a task gate run that is red also runs its red commands on the stage base (the main checkout); a command red there too is not counted against the task (the report names it); False = every red counts
+    "gate_collision_reruns": 0,  # a red task gate whose output names one test file reruns that file alone this many times; green on a rerun is a collision, not the task's failure
+    "gate_base_check": False,  # a task gate run that is red also runs its red commands on the stage base (the main checkout); a command red there too is not counted against the task (the report names it); False = every red counts
     "gate_artifact_globs": GATE_ARTIFACT_GLOBS_DEFAULT,  # worktree-relative globs of files a red task gate run keeps (gate_artifacts.py): screenshots, page dumps, logs modified during the run; [] = keep none
     "gate_artifact_keep": GATE_ARTIFACT_KEEP_DEFAULT,  # run folders of one task a red task gate run keeps as artifacts, the newest ones (gate_artifacts.py); older ones are removed
     "gate_watch": [],  # folders below the main checkout (e.g. ["workspace/progress"]) a task gate must not change: the gate report warns, naming the changed paths and the tests that mention them; [] = off

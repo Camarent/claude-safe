@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify step after a BLOCKED dev that left a commit for a tests or environment reason: the task's Test lines, then its gates, run in the
-job worktree (no model call). Prints `VERDICT: DONE` when both are green (the reviewer judges the commit), `VERDICT: FAIL` plus the output
-(the dev reworks it), or `VERDICT: BLOCKED` when the checks cannot run (the lead decides).
+job worktree (no model call). Prints `VERDICT: DONE` when both are green (the reviewer judges the commit), `VERDICT: FAIL` plus the output,
+or `VERDICT: BLOCKED` when the checks cannot run (the lead decides on both).
 
     python3 -I /root/.claude/tools/pipeline/steps_verify.py --stage S --task task-N [--dir D]
 

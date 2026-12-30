@@ -77,6 +77,8 @@ class BriefsHeaderTest(unittest.TestCase):
             prompt = briefs.prompt_for(a, {"id": "task-1"}, "dev", None, "x1")
         self.assertIn("Work ONLY in these job worktrees", prompt)
         self.assertIn("Never edit the main checkouts", prompt)
+        self.assertIn("reply `BLOCKED: <gate>: <test>`", prompt)  # a red gate the dev cannot fix, red on the base or not
+        self.assertNotIn("finish DONE", prompt)
         self.assertIn(os.path.join(self.root, ".wt", "job"), prompt)
 
     def test_test_file_pattern_brief_has_its_import_and_sys_path_header(self):
