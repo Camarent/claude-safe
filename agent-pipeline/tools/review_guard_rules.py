@@ -201,7 +201,10 @@ def test_run_why(h, cwd, root):
     folder tests other code and proves nothing. '' for a reviewer session with no worktree: it has nothing to mutate."""
     if under(cwd, root) or not os.path.isdir(root) or not is_qrun(" ".join(strip_prefix(list(h))[0])):
         return ""
-    return f"Run tests in the job worktree: this run starts in another folder and would test other code than the one you mutated. Use `cd {root} && {QRUN_WRAPPER} -- <test command>`."
+    return (
+        "Run tests in the job worktree: this run starts in another folder and would test other code than the one you mutated. "
+        f"Use `cd {root} && {QRUN_WRAPPER} -- <test command>`."
+    )
 
 
 def report_target(tok, cwd):
