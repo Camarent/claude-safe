@@ -5,12 +5,13 @@ are never read or passed; the session args carry the prompt and nothing else."""
 import os
 import re
 
-from . import guidelines, vibe_guard
+from . import guidelines, vibe_confine, vibe_guard
 from .configuration import (
     ADD_DIR_FLAG,
     DEFAULT_AGENTS_DIR,
     ENV_AGENTS_DIR,
     GUIDELINES_DIR,
+    INSTALLED_FOLDER,
     LP_LINE,
     MUTATION_LABEL,
     MUTATION_LINE,
@@ -81,6 +82,13 @@ def _drop_claude_sentences(line):
     return " ".join(sentence for sentence in SENTENCE_END.split(line) if not CLAUDE_ONLY.search(sentence))
 
 
+def readable_paths(text) -> str:
+    """-> TEXT with each installed folder the run may read (PIPELINE_READ_DIRS) named by its real path. A file or folder of the installed home
+    the run may not read gets a note, so the run does not try it: a refused read counts toward the stop."""
+    real = {os.path.basename(d): d for d in vibe_confine.PIPELINE_READ_DIRS}
+    return INSTALLED_FOLDER.sub(lambda m: real[m[1]] + m[2] if m[1] in real else f"{m[1]}{m[2]} (not readable in this run)", text)
+
+
 def report_lines(task_prompt) -> str:
     """-> the report line the task's Done line asks for (the mutation line, in the configured format), or '' when the Done line asks none."""
     if MUTATION_ASKED.search(done_line(task_prompt)):
@@ -97,9 +105,9 @@ def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELIN
     rules = [line for line in rules if line.strip()]
     digest = guidelines.digest(repo, changed_paths, guidelines_dir)
     sections = [
-        "\n".join(lp_lines),
-        "Role rules:\n" + "\n".join(rules).strip(),
-        "Guidelines for the changed files:\n" + "\n".join(digest),
+        readable_paths("\n".join(lp_lines)),
+        "Role rules:\n" + readable_paths("\n".join(rules).strip()),
+        "Guidelines for the changed files:\n" + readable_paths("\n".join(digest)),
         tool_notes(),
         paths_note(repo, scratch),
         report_lines(task_prompt),

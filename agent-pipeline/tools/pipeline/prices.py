@@ -6,7 +6,7 @@ PRICES_DATE says when the default rows were set; PRICES MUST BE RE-CHECKED again
 
 from .configuration.literals import tool_setting
 
-PRICES_DATE = "2026-10-30"
+PRICES_DATE = "2026-12-30"
 
 # (substring of the model id, input, output, cache_read, cache_write); first match wins, so specific rows come first.
 PRICES = tool_setting("PRICES_TABLE")

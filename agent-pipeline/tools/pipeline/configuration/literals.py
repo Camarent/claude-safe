@@ -20,6 +20,7 @@ from .limits import (
     MAX_ROUNDS,
     MAX_TRIES,
     PREREVIEW_FREE_ROUNDS,
+    RUN_MEMORY_SHARE,
     SCRIPT_TIMEOUT_S,
 )
 from .overload import OVERLOAD_WAITS_S
@@ -63,9 +64,12 @@ QRUN_PREFIX = "cs-qrun -- "  # leading wrapper a gate command may carry; the fin
 # Haiku 5.5 input/output are for prompts up to 100K tokens ($0.50 / $2.50 beyond; not modelled).
 # (substring of the model id, input, output, cache_read, cache_write); first match wins, so specific rows come first.
 PRICES_TABLE = (
+    ("opus-5-6", 4.00, 20.00, 0.20, 5.00),
     ("opus-5-5", 4.00, 20.00, 0.20, 5.00),
     ("opus", 5.00, 25.00, 0.50, 6.25),  # opus 5 / 4.8 / 4.7 / 4.6
-    ("sonnet-5", 2.00, 10.00, 0.20, 2.50),  # sonnet 5.5 and 5
+    ("sonnet-5-6", 2.00, 10.00, 0.10, 2.50),
+    ("sonnet-5-5", 2.00, 10.00, 0.10, 2.50),
+    ("sonnet-5", 2.00, 10.00, 0.20, 2.50),
     ("sonnet", 3.00, 15.00, 0.30, 3.75),  # sonnet 4.6 and older
     ("haiku-5-5", 0.10, 0.50, 0.01, 0.125),
     ("haiku", 1.00, 5.00, 0.10, 1.25),  # haiku 4.5
@@ -103,6 +107,9 @@ VIBE_BLOCKED_MARK = "vibe blocked"  # the first words of the answer a stopped ru
 VIBE_TURN_CAP_MARK = "vibe ended without a final answer"  # the error of a run that ended with no answer (the turn cap): provider_vibe.py writes it, routed_session.py escalates it
 # the brief line `turns <= N` (render_task, plan_derive.py); provider_vibe.run caps the vibe run's --max-turns at N when N is smaller than the route row
 BRIEF_TURNS_RE = r"^turns <= (\d+)\s*$"
+INSTALLED_FOLDER = re.compile(
+    r"(?<![\w.])(?:/root|~)/\.claude/([\w.-]+)((?:/[\w.-]+)*)"
+)  # a folder or file of the installed pipeline home as the agent files write it (vibe_prompt.readable_paths names the real folder)
 VIBE_PATH_RULE = "Write absolute paths in every command and file argument, never a shell variable (`$WT`) or `~`: the guard cannot expand them, so the call is refused. On a refusal, retry once with the example path the refusal message gives."  # the path rule of the vibe prompt and of the planning brief (vibe_prompt.py, plan_run.py)
 MUTATION_LABEL = "mutation"  # the label of the report line that names a mutation check: the report gate (report_preflight.py) reads it, the vibe prompt asks for it (vibe_prompt.py)
 MUTATION_LINE = f"{MUTATION_LABEL}: <what was changed, or none>"  # the report line itself; its placeholder is filled in by the report
@@ -252,6 +259,7 @@ _SETTINGS = {
     "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", positive, True),
     "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", positive, True),
     "LIMIT_PROBE_PROMPT": (LIMIT_PROBE_PROMPT, "limit_probe_prompt", text, True),
+    "RUN_MEMORY_SHARE": (RUN_MEMORY_SHARE, "run_memory_share", positive, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", positive, True),
     "SLOW_PASS_WARN_S": (GATE_TIMEOUT_S, "slow_pass_warn_s", positive, True),  # a passed driver-run command slower than this is a retro warning
     "MAX_TRIES": (MAX_TRIES, "max_tries", _tries, True),

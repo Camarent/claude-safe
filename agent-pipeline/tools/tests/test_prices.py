@@ -21,6 +21,12 @@ class PricesTest(unittest.TestCase):
         self.assertEqual(_field("claude-haiku-5-5", "input"), 0.10)
         self.assertEqual(_field("claude-haiku-4-5", "input"), 1.0)
 
+    def test_one_session_per_5_6_model(self):
+        tokens = {"input_tokens": 1_000_000, "output": 1_000_000, "cache_read": 1_000_000, "cache_write": 1_000_000}
+        for model, usd in (("claude-opus-5-6", 4 + 20 + 0.2 + 5), ("claude-sonnet-5-6", 2 + 10 + 0.1 + 2.5), ("claude-sonnet-5-5", 2 + 10 + 0.1 + 2.5)):
+            with self.subTest(model=model):
+                self.assertAlmostEqual(prices.cost(model, **tokens) or 0, usd)
+
     def test_unknown(self):
         self.assertIsNone(prices.lookup("gpt-x"))
         self.assertIsNone(prices.lookup(None))

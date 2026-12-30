@@ -59,6 +59,19 @@ def _real_agent(name):
         return fh.read()
 
 
+class ReadablePathsTest(unittest.TestCase):
+    def test_installed_folders_are_named_by_the_folder_the_guard_lets_the_run_read(self):
+        text = "See `/root/.claude/practices/code-nav.md` and ~/.claude/tools/lp. List `/root/.claude/EXTRA-TOOLS.md`."
+        practices, tools = vibe_confine.PIPELINE_READ_DIRS
+        self.assertEqual(vibe_prompt.readable_paths(text), f"See `{practices}/code-nav.md` and {tools}/lp. List `EXTRA-TOOLS.md (not readable in this run)`.")
+
+    def test_no_agent_prompt_names_the_installed_home(self):
+        for agent in ("plan-reviewer", "reviewer", "dev", "architect"):
+            prompt, _ = vibe_prompt.render(_real_agent(agent), "Fix the bug.", str(pipeline_src()), [])
+            if os.path.dirname(vibe_confine.PIPELINE_READ_DIRS[0]) != "/root/.claude":
+                self.assertNotIn("/root/.claude", prompt)
+
+
 class RenderTest(unittest.TestCase):
     def setUp(self):
         self.repo = _tmpdir(self)

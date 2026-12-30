@@ -155,8 +155,14 @@ def fixed_on_branch(repo: str, head: str, path: str, package: str, patched: str)
     return all(_at_least(v, patched) for v in versions)
 
 
-RANGE_CLAUSE_RE = re.compile(r"(>=|<=|>|<|==)\s*(\d+(?:\.\d+)*)")
-RANGE_OPS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt, "==": operator.eq}
+RANGE_CLAUSE_RE = re.compile(r"(>=|<=|>|<|==?)\s*(\d+(?:\.\d+)*)")
+RANGE_OPS = {
+    ">=": operator.ge,
+    ">": operator.gt,
+    "<=": operator.le,
+    "<": operator.lt,
+    "==": operator.eq,
+}  # GitHub writes an exact range as `= 1.0`
 
 
 def _range_clauses(spec: str, patched: str) -> list[tuple[str, tuple[int, ...]]] | None:
@@ -168,7 +174,7 @@ def _range_clauses(spec: str, patched: str) -> list[tuple[str, tuple[int, ...]]]
     for m in RANGE_CLAUSE_RE.finditer(spec):
         release = _release(m.group(2))
         if release is not None:
-            clauses.append((m.group(1), release))
+            clauses.append(("==" if m.group(1) == "=" else m.group(1), release))  # GitHub writes an exact range as `= 1.0`
     if RANGE_CLAUSE_RE.sub("", spec).strip(" ,"):
         return None
     if clauses:
