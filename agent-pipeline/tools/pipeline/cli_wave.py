@@ -396,7 +396,8 @@ def run_loop(a, c, on_closing: Callable | None = None) -> int:
     live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this run appends print as they happen
     live.start()
     batch: dict = {}  # the current dispatch decision, shared by _ask and admit_start: one wave per batch, its status line after it
-    baseline = driver_reexec.tools_fingerprint()  # the tools this run starts with: a later change re-execs the driver (_ask)
+    # the tools this process started with (main), so a change during the planning or preflight before this loop counts too: _ask re-execs the driver
+    baseline = getattr(a, "tools_baseline", None) or driver_reexec.tools_fingerprint()
     try:
         r = driver.run_slots(c, ask=lambda: _ask(a, c, batch, on_closing, baseline), admit=admit_start(a, c, batch))
     finally:
@@ -455,6 +456,7 @@ def main(argv=None, extra_commands=(), session=None, host=None) -> int:
     for add in extra_commands:
         add(sub)
     a = ap.parse_args(argv)
+    a.tools_baseline = driver_reexec.start_baseline()
     a.session = session  # session function of this run: the entry point injects the routed one, None runs the claude command only (session.py session_of)
     a.host = host  # overload_wait.Host: the entry point injects the real one, None waits out no timeout
     lead_context.check()

@@ -21,6 +21,7 @@ class Run:
     max_dispatches: int | None = None
     max_sessions: int | None = None
     max_budget_usd: float | None = None
+    tools_baseline: str | None = field(default=None, compare=False)  # fingerprint of the tools this process loaded, taken at its start (cli_wave.main)
     stub: tuple[str, ...] = ()
     session: Any = field(
         default=None, compare=False

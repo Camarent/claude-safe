@@ -19,7 +19,7 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - Merge batches: a late batch has key `b<k>` and step id `merge-b<k>`. Close it with `merge_wave --close-batch b<k>`; `--close-wave N` closes an old-form step (graph_legacy).
 - Haiku runs the dev first. Sonnet runs only after a Haiku failure. A plan gap, or a first run with no edit, goes to Sonnet at once with no second Haiku try (`straight_to_sonnet`).
 - Old plans and logs: `graph_legacy` reads a plan's old-form TASKS.md and the merge dispatches of an old orch.jsonl. An older driver that reads a log with `b<k>` step ids is not supported.
-- Restart: after a merge changes the pipeline tools, or an install sync changes them, the driver stops new starts, waits for the running steps, and re-execs (`request_reexec`, `reexec_now`). A re-exec never kills a running step. Driver state is on disk, so the new process resumes where the old one stopped. Dispatches that the deciding `next` logged and the driver did not start get a retry that does not count against `STALE_RERUN_MAX` (`release_unstarted`).
+- Restart: after a merge changes the pipeline tools, or an install sync changes them, the driver (it compares with the tools the process started with, so a change during planning counts) stops new starts, waits for the running steps, and re-execs (`request_reexec`, `reexec_now`). A re-exec never kills a running step. Driver state is on disk, so the new process resumes where the old one stopped. Dispatches that the deciding `next` logged and the driver did not start get a retry that does not count against `STALE_RERUN_MAX` (`release_unstarted`).
 
 ## 3. Checks
 - A test that fails in the full run and passes when rerun alone is flaky (`FLAKY_LINE`).

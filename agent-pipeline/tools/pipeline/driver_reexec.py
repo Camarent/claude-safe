@@ -89,6 +89,15 @@ def tools_changed_since(baseline: str | None) -> bool:
     return True
 
 
+def start_baseline() -> str | None:
+    """-> the tools fingerprint for the start of a driver process; None when a sync rewrites the tools at that moment (run_loop then takes its own)."""
+    try:
+        return tools_fingerprint()
+    except OSError as ex:  # KEEP: a sync that races the walk must not stop the launch
+        swallowed("driver_reexec.start_baseline", ex)
+        return None
+
+
 def tools_fingerprint() -> str:
     """sha256 over the relative path and bytes of every file under TOOLS_DIR; `__pycache__` dirs and `.pyc`
     files are left out, so running the tools does not change it.

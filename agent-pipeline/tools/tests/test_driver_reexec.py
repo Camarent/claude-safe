@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_feature, cli_wave, cli_wave_lock, driver, driver_reexec
 from pipeline.configuration import EV_DISPATCH, EV_RETRY, EXIT_BLOCKED, ORCH_LOG, REEXEC_ENV, SCRIPT, TASKS_FILE, WORK_DIR
+from pipeline.run import Run
 from pipeline.util import append_event, read_jsonl, unreported
 
 GIT_ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
@@ -374,6 +375,40 @@ class RunLoopReexecWaits(unittest.TestCase):
         self.assertEqual(finished, [True])
 
 
+class BaselineAtProcessStart(unittest.TestCase):
+    """cli_wave.main takes the baseline before any command code runs, and run_loop compares with it: a tools change during planning or preflight re-execs."""
+
+    def test_change_between_start_and_loop_reexecs(self):
+        with tempfile.TemporaryDirectory() as root:
+            tools = os.path.join(root, "tools")
+            write(tools, "driver.py", "D = 1\n")
+            driver_reexec.PENDING.clear()
+            self.addCleanup(driver_reexec.PENDING.clear)
+
+            def planning_then_loop(a, on_closing=None):
+                write(tools, "driver.py", "D = 2\n")  # a sync while the phase is planned
+                c = types.SimpleNamespace(log=os.path.join(root, ORCH_LOG), metrics=os.path.join(root, "metrics.jsonl"))
+                return cli_wave.run_loop(Run.of(a).at(stage="f/phases/01-x"), c, on_closing)
+
+            with (
+                mock.patch.object(driver_reexec, "TOOLS_DIR", tools),
+                mock.patch.object(cli_wave, "cmd_run", side_effect=planning_then_loop),
+                mock.patch.object(cli_wave.lead_context, "check"),
+                mock.patch.object(cli_wave.launcher_guard, "check", return_value=None),
+                mock.patch.object(cli_wave, "_LiveEvents"),
+                mock.patch.object(driver, "orch_inproc", return_value={"action": "done"}) as orch,
+                mock.patch.object(driver, "run_slots", side_effect=lambda _c, ask, admit: ask()),
+                mock.patch.object(driver_reexec, "reexec_now") as reexec,
+            ):
+                self.assertEqual(cli_wave.main(["run", "--stage", "f/phases/01-x", "--dir", root]), 0)
+            reexec.assert_called_once()
+            orch.assert_not_called()
+
+    def test_a_sync_that_races_the_start_gives_no_baseline(self):
+        with mock.patch.object(driver_reexec, "tools_fingerprint", side_effect=FileNotFoundError), contextlib.redirect_stderr(io.StringIO()):
+            self.assertIsNone(driver_reexec.start_baseline())
+
+
 def _sync_tools(tools, text):
     """An install check stand-in: the sync writes TEXT into the installed tools, and the check passes."""
 
@@ -452,6 +487,12 @@ class FeatureRestartTest(unittest.TestCase):
         self.assertFalse(os.get_inheritable(held))  # the exec closes the lock fd
         os.close(cli_wave_lock._HELD.pop(lock))  # the exec's drop of a non-inheritable fd
         self.assertTrue(cli_wave.take_lock(lock))  # the relaunched process takes the feature lock again
+
+    def test_tools_changed_before_the_install_check_reexec(self):
+        self.a.tools_baseline = driver_reexec.start_baseline()
+        write(self.tools, "driver.py", "D = 2\n")  # changed while the phase ran; the check itself syncs nothing
+        self.assertIsNone(self.run_phase(lambda _a: None))
+        self.assertEqual(self.events, [("done",), ("exec", list(sys.argv))])
 
     def test_last_phase_with_sync_does_not_loop(self):
         self.phase = {"dir": "99-finish", "done_when": "true"}  # the closing phase: the last row of the plan
