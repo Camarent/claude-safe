@@ -40,7 +40,7 @@ def _checks_green(a):
         return None
     cfg = project(a.dir)
     cmds = final_check.commands(cfg, cwd)
-    results = final_check.run_all(cmds, cwd, {**os.environ, **test_env(cfg, a.dir)}, groups=final_check.gate_groups(cfg, cwd)) if cmds else []
+    results = final_check.run_all(cmds, cwd, {**os.environ, **test_env(cfg, a.dir)}, groups=final_check.gate_groups(cfg, cwd), workspace=a.dir) if cmds else []
     return None if any(r[1] for r in results) else (note, len(cmds))
 
 

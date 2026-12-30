@@ -18,6 +18,7 @@ import time
 
 from pipeline import gate_record, gitx, proc_tree, run_memory, slow_suite, worker_limits, worker_pool
 from pipeline.configuration import (
+    AGENT_CAP_NAME,
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
     ENV_QRUN_NO_RECORD,
@@ -29,7 +30,6 @@ from pipeline.configuration import (
     GATE_TIMEOUT_S,
     JOB_WT_PATH_PARTS,
     MEMORY_STOP_EXIT,
-    MUTATION_GATE_TIMEOUT_S,
     QRUN_ENV,
     QRUN_LOG_MAX_AGE_S,
     QRUN_LOG_MAX_COUNT,
@@ -44,10 +44,12 @@ from pipeline.configuration import (
     QRUN_TMP_PREFIX,
     TEST_ENV_KEY,
     TEST_RUNNERS,
+    setting_key,
     test_runners,
+    tool_setting,
 )
 from pipeline.scratch import dead_owner_dirs, new_scratch_dir
-from pipeline.util import command_timeout, script_timeout, write_text
+from pipeline.util import command_timeout, script_limit_name, script_timeout, write_text
 from qrun_parts import (
     FAILWORD,
     RUFF_KEEP,
@@ -174,13 +176,19 @@ def _workers(cmd):
 
 
 def _timeout():
-    """Seconds one run may take: env ORCH_SCRIPT_TIMEOUT (same name as the pipeline script steps), default SCRIPT_TIMEOUT_S. Outside a driver run (ENV_DRIVER_RUN) and a merge or full gate (ENV_GATE_KIND) it is never above GATE_TIMEOUT_S (below the agent tool timeout); a reviewer mutation check (ENV_GATE_KIND) is never above MUTATION_GATE_TIMEOUT_S."""
+    """Seconds one run may take: env ORCH_SCRIPT_TIMEOUT (same name as the pipeline script steps), default SCRIPT_TIMEOUT_S. Outside a driver run (ENV_DRIVER_RUN) and a merge or full gate (ENV_GATE_KIND) it is never above GATE_TIMEOUT_S (below the agent tool timeout); a reviewer mutation check (ENV_GATE_KIND) is never above the MUTATION_GATE_TIMEOUT_S tool setting either."""
+    return _limit()[0]
+
+
+def _limit():
+    """-> (the seconds of _timeout, the name of the limit that gives them)."""
     kind = os.environ.get(ENV_GATE_KIND)
+    limits = [(script_timeout(), script_limit_name())]
     if kind == GATE_KIND_MUTATION:
-        return min(script_timeout(), MUTATION_GATE_TIMEOUT_S)
-    if kind in (GATE_KIND_MERGE, GATE_KIND_FULL):  # merge_wave and final_check set the kind: no agent tool call waits on them
-        return script_timeout()
-    return min(script_timeout(), command_timeout(GATE_TIMEOUT_S))
+        limits.append((tool_setting("MUTATION_GATE_TIMEOUT_S"), setting_key("MUTATION_GATE_TIMEOUT_S")))
+    if kind not in (GATE_KIND_MERGE, GATE_KIND_FULL):  # merge_wave and final_check set the kind: no agent tool call waits on them
+        limits.append((command_timeout(GATE_TIMEOUT_S), AGENT_CAP_NAME))
+    return min(limits, key=lambda row: row[0])
 
 
 def _kill_tree(p):
@@ -254,7 +262,7 @@ def _run_in(cmd, log, scratch, extra_env, wait):
         try:
             raw, rc = run_memory.communicate(p, wait, lambda: proc_tree.descendants(os.getpid()), run_memory.limit_mb), p.returncode
         except subprocess.TimeoutExpired:
-            raw, rc = _kill_tree(p) + f"qrun: timeout after {_timeout():g} s (ORCH_SCRIPT_TIMEOUT)\n".encode(), 124
+            raw, rc = _kill_tree(p) + f"qrun: timeout after {_timeout():g} s ({_limit()[1]})\n".encode(), 124
         except run_memory.MemoryLimitError as e:
             raw, rc = _kill_tree(p) + f"qrun: {e}\n".encode(), MEMORY_STOP_EXIT
         except BaseException:

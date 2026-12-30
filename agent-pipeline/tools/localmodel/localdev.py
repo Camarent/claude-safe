@@ -45,9 +45,11 @@ from pipeline.configuration import (
     GIT_SAFE_ENV,
     LOCAL_AGENT_TIMEOUT_S,
     LOCAL_MAX_TURNS,
-    LONG_CMD_TIMEOUT_S,
     PASS,
     WORK_DIR,
+    limit_text,
+    tool_setting,
+    workspace_of,
 )
 from pipeline.util import run_capture
 from search.strata import strata_key, strata_model, strata_url
@@ -322,9 +324,12 @@ def _code_setup(a, root, wt, task_rel):
 
 def _code_test(test, wt):
     """Run the task test in WT (the authoritative run). A timeout or missing binary is a failed run with a message, not an error."""
+    limit = tool_setting("LONG_CMD_TIMEOUT_S", workspace_of(wt))
     try:
-        return sh(shlex.split(test), wt, timeout=LONG_CMD_TIMEOUT_S, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
-    except (subprocess.TimeoutExpired, OSError) as e:  # timeout or missing binary: a failed run with a report, not a traceback
+        return sh(shlex.split(test), wt, timeout=limit, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+    except subprocess.TimeoutExpired as e:
+        return subprocess.CompletedProcess(test, 1, stdout="", stderr=f"test run failed: {e}: {limit_text('LONG_CMD_TIMEOUT_S', limit)}")
+    except OSError as e:  # missing binary: a failed run with a report, not a traceback
         return subprocess.CompletedProcess(test, 1, stdout="", stderr=f"test run failed: {e}")
 
 

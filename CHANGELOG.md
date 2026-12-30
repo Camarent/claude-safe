@@ -28,6 +28,8 @@ All notable changes to this project are listed here. The format follows
 - permissions: `go`, `gofmt` and `golangci-lint` are allowed by default in a repo with `go.mod` or `go.work` in its root (`lang_allow`)
 - docs: the design rule that the pipeline is project agnostic, in `docs/ARCHITECTURE.md` and in the practices that planners and reviewers read
 - costs: price rows for Opus 5.6, Sonnet 5.6 and Sonnet 5.5
+- settings: six more limits per project in `tool_settings`: `acceptance_timeout_s`, `long_cmd_timeout_s`, `pr_gate_timeout_s`, `mutation_gate_timeout_s`, `session_timeout_s` and `gate_group_max_workers`; the defaults are the old fixed values, and a time-out text names the setting it hit
+- settings: an unknown name in `tool_settings` prints a warning
 
 ### Removed
 
@@ -51,6 +53,8 @@ All notable changes to this project are listed here. The format follows
 - plan writer: a rewrite of `TASKS.md` keeps a `Graph: depends` line that stood under `## Graph`
 - plan writer: the first task written to a `TASKS.md` without tasks adds the `Graph: depends` line
 - `cs-wave run --dry-run` of a project with worktrees shows its merge steps
+- retro: the advice for an acceptance command that timed out names `acceptance_timeout_s`; it named `script_timeout_s`, which has no effect there
+- install check and ux screenshots: a run past its time limit is a failed run with a message, no traceback
 - rebase: a conflict in one repo of a job puts that repo and the ones rebased before it back as they were, files set aside included
 - task gate: the wait for another gate run's comparison with the stage base ends with the step's wait budget
 - tests: `ptest.py` without qrun holds the memory limit of one run and exits with 137 when it is stopped

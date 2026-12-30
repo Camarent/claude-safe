@@ -188,4 +188,4 @@ With the `early_plan` setting on, the next phase is planned while the current on
 - CI reads: PR CI status comes from `gh run list --commit <head sha>`, never `gh pr checks`.
 - Rework notes: name the file, the line and the replacement text.
 - Acceptance timings: with `acceptance_timing_flag` in `pipeline.json`, each acceptance command that starts with `test_command_hint` runs with that flag appended; full output goes to `acceptance-timings-<n>.log` in the stage reports folder.
-- Timed-out acceptance: a timed-out command is not a failure; the step ends BLOCKED with `timed out, not verified` (a real failure beside it keeps FAIL). The limit is `ACCEPTANCE_CMD_TIMEOUT_S` (`configuration/limits.py`). Skip only with `orch.py skip --step X --note "who verified it, how"`.
+- Timed-out acceptance: a timed-out command is not a failure; the step ends BLOCKED with `timed out, not verified` (a real failure beside it keeps FAIL). The limit per command is `acceptance_timeout_s` in `tool_settings` (default 900 s). Skip only with `orch.py skip --step X --note "who verified it, how"`.

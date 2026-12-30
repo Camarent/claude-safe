@@ -25,7 +25,9 @@ from .configuration import (
     TEST_ENV_KEY,
     all_gates_of,
     ci_gate_env,
+    limit_text,
     test_env,
+    tool_setting,
 )
 from .configuration.pr_gates import (
     ANSI_CODE,
@@ -37,7 +39,6 @@ from .configuration.pr_gates import (
     FAILED_TEST_RE,
     GH_READ_RETRIES,
     GH_TRANSIENT_MARKERS,
-    PR_GATE_TIMEOUT_S,
     PR_GATES_STEP,
     QUOTE_PREFIX,
 )
@@ -211,10 +212,21 @@ def _gate_kw(name, repo) -> dict:
     return {"env": {**os.environ, **GIT_SAFE_ENV, **ci_gate_env(repo)}}
 
 
+def _run_gate(run_cmd, c, repo, cfg, **kw):
+    """-> the result of the shell command C in REPO within the PR_GATE_TIMEOUT_S tool setting of CFG; a time-out raises BlockedError that names the setting."""
+    limit = tool_setting("PR_GATE_TIMEOUT_S", cfg=cfg)
+    try:
+        return run_cmd(["sh", "-c", c], repo, limit, **kw)
+    except BlockedError as e:
+        if isinstance(e.__cause__, subprocess.TimeoutExpired):
+            raise BlockedError(f"{e}: {limit_text('PR_GATE_TIMEOUT_S', limit)}") from e
+        raise
+
+
 def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
     """True when a red gate's output names failing test files that are green when rerun alone (`final_files_cmd`): a flake, logged in REPO (GATE_KIND_FLAKE). No file named, no command, or still red -> False: the gate stays red."""
     rerun = rerun_cmd(cfg, test_files(out))
-    if not rerun or run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S, **kw).returncode:
+    if not rerun or _run_gate(run_cmd, rerun, repo, cfg, **kw).returncode:
         return False
     record_flake(repo, rerun)
     return True
@@ -248,13 +260,13 @@ def _red_gate(repo, cfg, g, run_cmd, tail_n) -> str | None:
 def _red_gate_run(repo, cfg, g, run_cmd, tail_n, kw) -> str | None:
     """-> the verdict of _red_gate for the runner keywords KW: run, settle as a flake, retry."""
     c = g["cmd"]
-    r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
+    r = _run_gate(run_cmd, c, repo, cfg, **kw)
     if not r.returncode:
         return None
     out1 = (r.stdout or "") + (r.stderr or "")
     if _settles_alone(repo, cfg, out1, run_cmd, **kw):
         return None
-    again = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
+    again = _run_gate(run_cmd, c, repo, cfg, **kw)
     if not again.returncode:
         return None
     return _red_entry(c, out1, (again.stdout or "") + (again.stderr or ""), tail_n)
@@ -296,7 +308,7 @@ def gates_gate(repo, cfg, br, runner=None) -> str:
             if entry is not None:
                 red.append(entry)
         for c in ci:
-            r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S)
+            r = _run_gate(run_cmd, c, repo, cfg)
             if r.returncode:
                 red.append(_red_ci_line(c, r))
     finally:

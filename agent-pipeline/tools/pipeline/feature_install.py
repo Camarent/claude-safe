@@ -5,24 +5,28 @@ import subprocess
 
 from . import driver_probe, gitx
 from . import plan_files as pf
-from .configuration import LONG_CMD_TIMEOUT_S, project, repo_dir, work_branch
+from .configuration import TEST_TIMEOUT_EXIT, limit_text, project, repo_dir, tool_setting, work_branch
 from .run import Run
 
 WORK_BRANCH_PLACEHOLDER = "{work_branch}"  # in pipeline_install_check: replaced by the project's work branch name
 
 
-def _run_install_cmd(cmd: str, branch: str, repo: str, run) -> subprocess.CompletedProcess:
-    """Run one pipeline_install_* command in REPO with the work branch name in place of the placeholder."""
+def _run_install_cmd(cmd: str, branch: str, cfg: dict, repo: str, run) -> subprocess.CompletedProcess:
+    """Run one pipeline_install_* command in REPO with the work branch name in place of the placeholder; a run past its time limit is a failed one."""
+    limit = tool_setting("LONG_CMD_TIMEOUT_S", cfg=cfg)  # the workspace's: REPO may hold its own pipeline.json
     # the command is set by the project's pipeline.json, not by user input
-    return run(  # noqa: S604  # nosec B602,B604  # KEEP: the command comes from the project's pipeline.json, not user input
-        cmd.replace(WORK_BRANCH_PLACEHOLDER, branch),
-        shell=True,
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        timeout=LONG_CMD_TIMEOUT_S,
-        check=False,
-    )
+    try:
+        return run(  # noqa: S604  # nosec B602,B604  # KEEP: the command comes from the project's pipeline.json, not user input
+            cmd.replace(WORK_BRANCH_PLACEHOLDER, branch),
+            shell=True,
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            timeout=limit,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as e:
+        return subprocess.CompletedProcess(cmd, TEST_TIMEOUT_EXIT, stdout="", stderr=f"{e}: {limit_text('LONG_CMD_TIMEOUT_S', limit)}")
 
 
 def _install_branch(cfg, repo: str, own: str) -> str:
@@ -56,14 +60,14 @@ def install_check(a, run=subprocess.run) -> str | None:
     repo = repo_dir(a.dir, cfg)
     sync = cfg.get("pipeline_install_sync")
     branch = _install_branch(cfg, repo, own) if sync else work_branch(cfg, own)
-    r = _run_install_cmd(cmd, branch, repo, run)
+    r = _run_install_cmd(cmd, branch, cfg, repo, run)
     if r.returncode == 0:
         return None
     if sync:
-        s = _run_install_cmd(sync, branch, repo, run)
+        s = _run_install_cmd(sync, branch, cfg, repo, run)
         if s.returncode != 0:
             return _install_block(repo, branch, s)
-        r = _run_install_cmd(cmd, branch, repo, run)
+        r = _run_install_cmd(cmd, branch, cfg, repo, run)
         if r.returncode == 0:
             return None
     return _install_block(repo, branch, r)

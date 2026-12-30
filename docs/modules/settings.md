@@ -38,6 +38,24 @@ Names and defaults: `configuration/entry_flow.py`. Each switch set to false give
 | `tool_settings.test_worker_mb` | 512 | free memory one test worker needs in the pool all test runs share (`worker_pool`); 0 = no pool |
 | `tool_settings.run_memory_share` | 0.4 | share of the host memory one test run may hold |
 
+### Limits of a slow or fast project
+
+All are keys of `tool_settings`; env `CS_<NAME>` wins (for example `CS_SLOW_PASS_WARN_S`). `LIMIT_SETTINGS` lists them: `limit_env` carries them into a folder with no `pipeline.json`, such as a job worktree. A time-out text names the setting and its value.
+
+| Setting | Default | Limits |
+|---|---|---|
+| `script_timeout_s` | 1800 | one script step, and one gate or test command in a driver run; env `ORCH_SCRIPT_TIMEOUT` wins |
+| `acceptance_timeout_s` | 900 | one acceptance command; a step run by hand, outside a driver run, stops each command at 540 |
+| `long_cmd_timeout_s` | 900 | one install check, screenshot run, extra-tool install or local dev test run |
+| `pr_gate_timeout_s` | 1800 | one gate of the pr-ready step; a gate behind `cs-qrun` is held to `script_timeout_s` too |
+| `mutation_gate_timeout_s` | 300 | one mutation check of a reviewer; a value above 540 acts as 540, because the agent tool stops a command at 600 |
+| `session_timeout_s` | 1800 | one agent session; env `WAVE_TIMEOUT` wins |
+| `gate_group_max_workers` | 4 | commands of one `parallel` gate group at the same time |
+
+A name in `tool_settings` that no tool reads gives one warning line on stderr. The 540 s cap of a command outside a driver run is no setting.
+
+When a repo folder holds its own `pipeline.json`, the limits of the workspace hold, not those of the inner file. The driver's limit of a script step grows with the command limit of that step (`STEP_COMMAND_LIMITS`); the text of a stopped step names the setting.
+
 ### `early_plan`
 
 Plans the next phase while the current one runs ([flow](flow.md), section 1). Default: off (`EARLY_PLAN_SETTING` in `PROJECT_DEFAULTS`). This repo sets it on in `pipeline.json`.

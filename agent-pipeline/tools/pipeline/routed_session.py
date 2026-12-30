@@ -49,7 +49,7 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
     row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset."""
     opts = session_mod.SessionOptions(**options)
     role, tier, vibe = opts.role, opts.tier, opts.vibe
-    wait = claude.default_timeout() if timeout is None else timeout
+    wait = claude.default_timeout(cwd) if timeout is None else timeout
     env, _ = claude.denial_env(opts.env_extra)
 
     def on_limit(res):

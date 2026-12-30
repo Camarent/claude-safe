@@ -100,7 +100,7 @@ def _run_preflight(a, cfg, repo, folder, head):
         ENV_GATE_KIND: GATE_KIND_MERGE,
     }  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
     results, _ = overload_wait.with_waits(
-        lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True)),
+        lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True), workspace=a.dir),
         lambda rs: {r[1] for r in rs if r[1]} == {TEST_TIMEOUT_EXIT},
         overload_wait.host_of(a),
         a.dir,
@@ -118,10 +118,10 @@ def _run_preflight(a, cfg, repo, folder, head):
     if ids:
         _log_known_red(a, ids)
         return ""
-    return _red_base_message(bad, names, cfg, _solo_rerun(cfg, repo, env, bad))
+    return _red_base_message(bad, names, cfg, _solo_rerun(cfg, repo, env, bad, a.dir))
 
 
-def _solo_rerun(cfg, repo, env, bad):
+def _solo_rerun(cfg, repo, env, bad, workspace=None):
     """-> {test id: passed alone} for the FAILED ids of BAD after one run of just those ids through the `preflight_solo_rerun` command; None when no rerun: the template is empty, a gate timed out or could not run, a red gate named no FAILED id (a crash), or the rerun itself crashed."""
     from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
 
@@ -134,7 +134,7 @@ def _solo_rerun(cfg, repo, env, bad):
         ids.extend(found)
     ids = list(dict.fromkeys(ids))
     cmd = template.replace(PREFLIGHT_SOLO_IDS_MARK, " ".join(shlex.quote(i) for i in ids))
-    _c, rc, _secs, text = final_check.run_all([cmd], repo, env)[0]
+    _c, rc, _secs, text = final_check.run_all([cmd], repo, env, workspace=workspace)[0]
     failing = set(re.findall(KNOWN_RED_FAILED_RE, text, re.M))
     if rc in final_check.WARN_BAD_RC or (rc and not failing):
         return None

@@ -5,7 +5,7 @@
     cs-wave feature --feature F [--dir .] [--dry-run]   a big plan, phase after phase (pipeline/cli_feature.py)
 
 Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS;
-a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
+a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (seconds per session; default: tool setting session_timeout_s, 1800).
 Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from the task list, pipeline/limits.py),
 --max-sessions (loop guard over all model sessions; default 60 + 8 per task).
 Haiku and scripts are free. Exit: 0 done, 3 limit hit, 4 blocked: back to the lead (.work/S/BLOCKED.md).

@@ -43,8 +43,30 @@ GATE_STEP_SCRIPTS = (
     "acceptance_step.py",
     "pr_steps.py",
 )
+TOOL_ENV_PREFIX = "CS_"  # env override of a tool setting = this prefix + the setting name, e.g. CS_SLOW_PASS_WARN_S
+# the tool settings that say how long or how wide a run may go: util.limit_env carries them into a folder with no pipeline.json (a job worktree)
+LIMIT_SETTINGS = (
+    "SCRIPT_TIMEOUT_S",
+    "SLOW_PASS_WARN_S",
+    "ACCEPTANCE_TIMEOUT_S",
+    "LONG_CMD_TIMEOUT_S",
+    "PR_GATE_TIMEOUT_S",
+    "MUTATION_GATE_TIMEOUT_S",
+    "SESSION_TIMEOUT_S",
+    "GATE_GROUP_MAX_WORKERS",
+)
+# script step -> the tool setting that limits each of its commands, where that is not script_timeout_s: the step limit must hold it too
+STEP_COMMAND_LIMITS = {
+    "acceptance_step.py": "ACCEPTANCE_TIMEOUT_S",
+    "pr_steps.py": "PR_GATE_TIMEOUT_S",
+    "ux_run.py": "LONG_CMD_TIMEOUT_S",
+    "ui_shots.py": "LONG_CMD_TIMEOUT_S",
+}
+UX_RUN_SCRIPT = "ux_run.py"  # the step that builds and serves the app before its long command
+UX_BUILD_TIMEOUT_S = 900.0  # its build command (env ORCH_SCRIPT_TIMEOUT overrides)
+AGENT_CAP_NAME = "fixed cap of a command outside a driver run"  # GATE_TIMEOUT_S; no setting raises it: the agent tool kills a command soon after
 # env a driver step adds to its commands; a test run drops it (ptest.py, tests/conftest.py): tests assert the agent-side defaults
-DRIVER_STEP_ENV = (ENV_DRIVER_RUN, ENV_AGENT_SESSION, ENV_SLOW_LOG, ENV_SLOW_STEP, "CS_SCRIPT_TIMEOUT_S", "CS_SLOW_PASS_WARN_S")
+DRIVER_STEP_ENV = (ENV_DRIVER_RUN, ENV_AGENT_SESSION, ENV_SLOW_LOG, ENV_SLOW_STEP, *(TOOL_ENV_PREFIX + name for name in LIMIT_SETTINGS))
 GATE_STEP_CEILINGS = 8  # their step limit, in script ceilings: each command has its own ceiling, so the step limit must hold several of them
 ENV_NO_INDEX = "ORCH_NO_INDEX"  # set: skip the post-merge index refresh
 ENV_ACCEPT_ROOT = (

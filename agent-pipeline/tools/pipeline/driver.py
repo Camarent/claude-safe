@@ -218,8 +218,8 @@ def session_end_reason(u) -> str:
     if _driver_stopped(u):
         return SESSION_END_STOPPED_BY.format(claude_proc.STOP_SIGNAL) if claude_proc.STOP_SIGNAL else SESSION_END_STOPPED
     result = u.get("result") or ""
-    if result == SESSION_TIMEOUT_RESULT:
-        return SESSION_END_WALL_CAP
+    if result.startswith(SESSION_TIMEOUT_RESULT):
+        return SESSION_END_WALL_CAP + result.removeprefix(SESSION_TIMEOUT_RESULT)  # the rest names the setting
     if u.get("budget_hit"):
         return SESSION_END_BUDGET.format(u.get("budget", 0))
     if u.get("cap_hit"):
@@ -304,6 +304,7 @@ def _review_session(c, d, f, args, workers: dict[str, str] | None = None) -> tup
                 **scratch_env(c),
                 **(workers or {}),
                 **reviewer_env(c),
+                **util.limit_env(c.dir),  # the job worktree may hold no pipeline.json: a mutation check reads its limit here
                 ENV_AGENT_KIND: d["agent"],
                 ENV_REVIEW_DIR: review_root(c, task),
                 ENV_GATE_KIND: GATE_KIND_MUTATION,
