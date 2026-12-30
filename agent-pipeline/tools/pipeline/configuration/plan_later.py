@@ -1,5 +1,7 @@
 """Plan-size settings: how many files a task may list (plan_rules_gates.predicted_weight)."""
 
+import re
+
 PIN_TESTS_NOT_SIZED = True  # a test file that plan_pins requires for a data or setting file a task edits is not counted toward TASK_FILES_FAIL
 
 # fnmatch globs of generated-list paths (API exports, knip baseline, pinned lists): a gate rewrites them, so a Done that names one needs it in Predicted paths (plan_done_generated.check)
@@ -15,6 +17,14 @@ DONE_MISSING_PREFIX = "done-missing:"  # error prefix: a Done or Test path is ne
 # a Test: line that matches DB_TEST_RE is a DB test; its task then needs a `DB env:` line (plan_done_exist.check), or the warning `db-env:` follows
 DB_TEST_RE = r"pg\.sh|postgres|\bdb[-_ ]?tests?\b"
 DB_ENV_FIELD = "DB env"  # the task-file field that names the DB env command (for example `DB env: pg.sh env`)
+# output of a test that lacks the project's test_env: group 1 is what is missing (plan_testrun.missing_env_problem). An unset variable, named by the
+# lookup that failed or by the test's own message, or a database server that the default address does not reach
+MISSING_ENV_RES = (
+    re.compile(r"environ\b[^\n]*(?:\n[^\n]*){0,12}?\nKeyError: '([A-Z][A-Z0-9_]*)'"),
+    re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b[`'\"]? (?:(?:environment|env) variable )?(?:is )?(?:not set|unset)\b"),
+    re.compile(r"(?i:environment|env) variable [`'\"]?([A-Z][A-Z0-9_]+)[`'\"]? (?:is )?(?:not set|unset|missing|required)\b"),
+    re.compile(r"(connection to server (?:at|on socket) [^\n]{1,160}? failed)"),
+)
 DB_ENV_WARN_PREFIX = "db-env:"  # warning prefix of a DB test with no DB env field
 
 # hook-site check (plan_hook_site.check_hook_site): the task fields whose lines may claim a hook, the claim regex (group sym: the check symbol, group file: the pipeline file that should call it), the warning prefix, and the pipeline subfolder the call sites are searched in
