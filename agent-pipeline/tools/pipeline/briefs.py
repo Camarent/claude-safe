@@ -175,6 +175,9 @@ from .briefs_notes import (
     pattern_header_note as pattern_header_note,
 )
 from .briefs_notes import (
+    removed_word_note as removed_word_note,
+)
+from .briefs_notes import (
     rework_note as rework_note,
 )
 from .briefs_notes import (
@@ -366,6 +369,7 @@ def dev_notes(task_file, rework_file) -> str:
         + (LIZARD_NOTE if mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
         + (CI_DRIFT_NOTE if mentions([task_file], ("ci_drift_ignore",)) else "")
         + (PUBLIC_WORDS_NOTE if mentions([task_file], ("public-words", "public words")) else "")
+        + removed_word_note(task_file)
         + mutation_note(task_file)
     )
 
