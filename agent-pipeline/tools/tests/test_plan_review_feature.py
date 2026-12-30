@@ -70,11 +70,12 @@ class PlanReviewFeature(unittest.TestCase):
         self.assertEqual(self.calls, [("plan-reviewer", PLAN_REVIEW_MODEL_LIGHT)])
         self.assertFalse(os.path.exists(os.path.join(self.folder, PLAN_REVIEW_GAPS_FILE)))
 
-    def test_normal_phase_fail_runs_one_fix_round_then_rereviews(self):
+    def test_normal_phase_fail_runs_one_fix_round_and_one_step_for_the_named_gaps(self):
         reports = ["GAP: task-1 has no Test line\nVERDICT: FAIL\n", "GAP: second review still has a gap\nVERDICT: FAIL\n"]
         probs, out = self.run_plan_phase(["01-a", "02-b", "03-c"], reports)
         self.assertEqual(probs, [])
-        self.assertEqual(self.calls, [("plan-reviewer", PLAN_REVIEW_MODEL_LIGHT), ("architect", ""), ("plan-reviewer", PLAN_REVIEW_MODEL_LIGHT)])
+        pair = [("plan-reviewer", PLAN_REVIEW_MODEL_LIGHT), ("architect", "")]
+        self.assertEqual(self.calls, [*pair, *pair, pair[0]])  # the fix round, then one step for the gaps still named
         self.assertIn("plan-review task: 1 gap(s) left", out)
         with open(os.path.join(self.folder, PLAN_REVIEW_GAPS_FILE), encoding="utf-8") as f:
             self.assertEqual(f.read(), "GAP: second review still has a gap\n")  # gaps of the last review

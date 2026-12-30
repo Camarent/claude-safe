@@ -245,6 +245,26 @@ class MissingTestEnv(Repo):
                 self.assertIn("SYNTH_DB_URL", probs[0])
                 self.assertIn("test_env", probs[0])
 
+    def test_a_text_that_an_assertion_compares_is_no_missing_variable(self):
+        self.assertEqual(self.run_real('self.assertIn("BUILD_ID not set", "")'), [])
+        for line in (
+            "E       assert 'BUILD_ID not set' in ''",
+            '  left: "BUILD_ID not set"',
+            "    expect(out).toContain('BUILD_ID not set')",
+            'Expected substring: "BUILD_ID not set"',
+            '    store_test.go:9: got "", want "BUILD_ID not set"',
+        ):
+            with self.subTest(line):
+                self.assertEqual(plan_testrun.missing_env_problem("task-1", "run it", line, ""), "")
+
+    def test_a_database_server_that_does_not_answer_is_named(self):
+        for line, name in (
+            ("psql: error: could not connect to server: Connection refused", "could not connect to server"),
+            ("AssertionError: DATABASE_URL environment variable is missing", "DATABASE_URL"),
+        ):
+            with self.subTest(line):
+                self.assertIn(name, plan_testrun.missing_env_problem("task-1", "run it", line, ""))
+
     def test_a_database_the_default_address_does_not_reach_is_named(self):
         probs = self.run_real("raise OSError('connection to server at \"127.0.0.1\", port 1 failed: Connection refused')")
         self.assertEqual(len(probs), 1, probs)

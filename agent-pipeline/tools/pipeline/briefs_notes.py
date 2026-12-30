@@ -270,6 +270,8 @@ REMOVED_WORD_NOTE = (
 )
 REMOVED_WORD_RE = re.compile(
     r"\b(?:drop|remove|retire|replace)(?:s|d|ped)?\b[^.\n]{0,80}?\b(?:wording|terms?|words?)\b"
+    r"|\b(?:drop|remove|retire|replace|delete)(?:s|d|ped)?\b[^.\n]{0,40}?\b(?:mentions?|occurrences?|traces?) of\b"
+    r"|\bno longer (?:says?|mentions?|reads?|names?)\b"
     r"|\brenam(?:e|es|ed) (?:\S+ ){0,2}to\b|\bno (?:[\w-]+ ){0,3}wording\b",
     re.IGNORECASE,
 )

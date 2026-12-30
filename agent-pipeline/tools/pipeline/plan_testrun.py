@@ -10,6 +10,7 @@ import time
 
 from . import gitx, task_text, worktree_setup
 from .configuration import (
+    ASSERTION_LINE_RE,
     JOB_CHECK_CMD_KEY,
     KNOWN_RED_FAILED_RE,
     MISSING_ENV_RES,
@@ -132,10 +133,15 @@ def setup_problem(tid, cmd, output, predicted, wt=None) -> str:
     return ""
 
 
+def _line_of(text, at) -> str:
+    """-> the line of TEXT that holds the character AT."""
+    return text[text.rfind("\n", 0, at) + 1 :].split("\n", 1)[0]
+
+
 def missing_env_problem(tid, cmd, output, done) -> str:
     """-> problem string or '' for a failed Test line CMD whose OUTPUT shows that its environment is missing (MISSING_ENV_RES): each dev would fail
     on it too. A variable that DONE names is the task's own work."""
-    missing = next((m[1] for pattern in MISSING_ENV_RES if (m := pattern.search(output))), None)
+    missing = next((m[1] for pattern in MISSING_ENV_RES for m in pattern.finditer(output) if not ASSERTION_LINE_RE.search(_line_of(output, m.start(1)))), None)
     if missing is None or _names_id(missing, done):
         return ""
     return f"{tid}: Test `{cmd}` lacks its test environment ({missing}): set `{TEST_ENV_KEY}` in pipeline.json before the stage starts"

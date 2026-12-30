@@ -83,7 +83,7 @@ def _holder_text(path: str) -> str:
     return text or GATE_SLOT_HOLDER_UNKNOWN
 
 
-def _try_slot(path: str) -> int | None:
+def try_slot(path: str) -> int | None:
     """-> the open fd holding the flock of slot file `path`, or None when another holder has it. The holder writes its text once it holds the flock."""
     # O_NOFOLLOW: a slot path that is a symlink (planted in the shared temp dir) raises ELOOP, never truncates its target
     fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
@@ -103,7 +103,7 @@ def _try_slot(path: str) -> int | None:
 def _take(paths: list[str]) -> int | None:
     """-> the fd of the first free slot in `paths`, or None when all are held."""
     for path in paths:
-        fd = _try_slot(path)
+        fd = try_slot(path)
         if fd is not None:
             return fd
     return None
@@ -146,8 +146,8 @@ def held(
     log: Callable[[str], None] = _stderr_line,
     clock: Callable[[], float] = time.monotonic,
     budget: WaitBudget | None = None,
-) -> Generator[None]:
-    """Hold one of the `n` slots under `base` (default slot_dir()) for the with-block. Waits (calls `sleep` every GATE_SLOT_POLL_S) until any slot is free. `n` <= 0 = no cap: no normal slot is held.
+) -> Generator[bool]:
+    """Give True, or False when the budget ran out before the block had every slot it asked for. Hold one of the `n` slots under `base` (default slot_dir()) for the with-block. Waits (calls `sleep` every GATE_SLOT_POLL_S) until any slot is free. `n` <= 0 = no cap: no normal slot is held.
     `heavy_n` (None or <= 0 = not heavy): first take one of the `heavy_n` heavy slots, then the normal slot. Every heavy runner takes heavy before normal, so no two runners wait on each other in a cycle. Both are released when the with-block ends, the heavy slot last.
     `log` gets the wait lines (default: stderr); `clock` (seconds, monotonic) times the wait.
     `budget`: the seconds the step may still wait, for the heavy and the normal slot together; at its end the block runs without the slot, so the waits never
@@ -157,11 +157,12 @@ def held(
     try:
         if heavy_n is not None and heavy_n > 0:
             heavy_fd = _acquire(base or slot_dir(), "heavy", "heavy slot", heavy_n, waits, budget)
-        normal_fd = None
+        normal_fd, got = None, heavy_n is None or heavy_n <= 0 or heavy_fd is not None
         try:
             if n > 0:
                 normal_fd = _acquire(base or slot_dir(), "slot", "slot", n, waits, budget)
-            yield
+                got = got and normal_fd is not None
+            yield got
         finally:
             if normal_fd is not None:
                 os.close(normal_fd)  # closing the fd drops the flock

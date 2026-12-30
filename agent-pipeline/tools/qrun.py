@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -15,7 +16,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import time
 
-from pipeline import gate_record, gitx, proc_tree, run_memory, slow_suite
+from pipeline import gate_record, gitx, proc_tree, run_memory, slow_suite, worker_pool
 from pipeline.configuration import (
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
@@ -41,6 +42,8 @@ from pipeline.configuration import (
     QRUN_TMP_MAX_PATH,
     QRUN_TMP_PREFIX,
     TEST_ENV_KEY,
+    TEST_RUNNERS,
+    test_runners,
 )
 from pipeline.scratch import dead_owner_dirs, new_scratch_dir
 from pipeline.util import command_timeout, script_timeout, write_text
@@ -149,6 +152,13 @@ def _parallelize(cmd, cwd):
         return cmd
     print("qrun: unittest discover -> ptest (parallel)", file=sys.stderr)
     return ["python3", "-I", "ptest.py"]
+
+
+def _workers(cmd):
+    """The share of the host's test workers (worker_pool.held) of a CMD that is a test run by the project's `test_runners`; any other command holds none."""
+    text = shlex.join(cmd)
+    runs_tests = any(re.match(pattern, text) for pattern in test_runners(_nearest_pipeline()[1]) if pattern != TEST_RUNNERS[0])
+    return worker_pool.held(os.environ) if runs_tests else contextlib.nullcontext({})
 
 
 def _timeout():
@@ -376,11 +386,13 @@ def main(argv=None):
         clean_tree = _clean_tree(_tested_folder(cmd_argv[0], cwd))
     cmd = _parallelize(cmd, cwd)
     level = "parallel" if cmd != cmd_argv else "serial"  # _parallelize swapped in ptest
-    deadline = time.monotonic() + _timeout()  # one budget for the start command and the run
-    started = time.monotonic()
     try:
         with contextlib.ExitStack() as stack:
-            extra_env = stack.enter_context(_postgres(deadline)) if a.postgres else {}
+            extra_env = stack.enter_context(_workers(cmd))
+            started = time.monotonic()  # with its workers: the wait for them is not the run's own time
+            deadline = started + _timeout()  # one budget for the start command and the run
+            if a.postgres:
+                extra_env = {**extra_env, **stack.enter_context(_postgres(deadline))}
             lines, rc = _run(cmd, log, extra_env, deadline)
     except _PgError as e:
         print(e, file=sys.stderr)

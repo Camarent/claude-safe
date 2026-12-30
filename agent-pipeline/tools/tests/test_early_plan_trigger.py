@@ -40,6 +40,7 @@ from pipeline.configuration import (
     project,
     work_branch,
 )
+from pipeline.configuration.verdicts import PLAN_REVIEWER
 from pipeline.ctx import Ctx
 from pipeline.run import Run
 from pipeline.util import read_jsonl
@@ -290,7 +291,7 @@ class PlanEarlyChild(unittest.TestCase):
         ):
             self.run_child()
         names = [who for who, _, _ in self.seen]
-        self.assertEqual(names[:4], ["context", "architect", "testrun", cli_feature.PLAN_REVIEWER])
+        self.assertEqual(names[:4], ["context", "architect", "testrun", PLAN_REVIEWER])
         self.assertEqual({(head, later) for _, head, later in self.seen}, {(self.first, False)})
 
     def test_phase_lookup_that_raises_records_failed(self):

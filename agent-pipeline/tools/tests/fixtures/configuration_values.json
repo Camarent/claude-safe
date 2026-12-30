@@ -3914,7 +3914,8 @@
    "PASS",
    "DONE",
    "CLEAN",
-   "PASS-WITH-MANUAL"
+   "PASS-WITH-MANUAL",
+   "NOT-CHECKED"
   ],
   "facade.STOP_SIGNALS": [
    "SIGTERM",

@@ -397,3 +397,19 @@ The table is in [l127-test-times.tsv](l127-test-times.tsv) (tab-separated; colum
 - Command: `scripts/dev.sh cov` (the check script's coverage subcommand), once, inside `cs-qrun`, after the timed run. Result: 1041 files, 0 failed, 460.9 s; exit 0.
 - Branch coverage total: 96% (`TOTAL` row: 42742 statements, 1499 missed, 13558 branches, 758 partial). The audit floor `fail_under` in `pyproject.toml` is 90 percent; the total is above it, so no file lost coverage below the floor.
 - One coverage data shard was dropped as unreadable during the report (`ptest` reports it by name in the run output); the total above is the report without it.
+
+## Check of group (a), 2026-12-30
+
+Each file of group (a) was read again. Run: `scripts/dev.sh test` with the files alone.
+
+| file | time (s) | what it starts | direct call possible |
+|---|---|---|---|
+| test_sync_compare.py | 10.2 | the sync shell script, once per test | no: the script is the code under test |
+| test_wt.py | 5.1 | git, on the repos it builds | no |
+| test_testrun.py | 4.4 | git; 3.1 s is one test that waits for a real time limit of 3 s | no: a shorter limit makes that test fail on a busy host |
+| test_release_steps.py | 4.2 | git, on the repos it builds | no |
+| test_install_claude_config.py | 3.2 | the install shell script, once per test | no: the script is the code under test |
+| test_plan_derive.py | below 3.2 | git, on the repo it builds | no |
+| test_orch.py | below 3.2 | `orch.py` once, 0.1 s | it stays: it is the program run of that entry script |
+
+Result: no file of the group starts a pipeline program where a direct call would do, so there is nothing left to change.

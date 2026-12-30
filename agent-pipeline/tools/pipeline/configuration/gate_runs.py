@@ -51,6 +51,13 @@ GATE_SLOT_WAIT_MAX_S = (
 )
 MERGE_SLOT_WAIT_MAX_S = GATE_SLOT_WAIT_MAX_S / 2  # the same for each of the two parts of a merge step: its gate and the Test lines of the merged tasks
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
+# the pool of test workers that all test runs of one user share (worker_pool.py)
+WORKER_POOL_DIR = "cs-test-workers"  # its folder of worker files, with the user id behind it
+TEST_WORKER_MB = 512  # free memory one test worker needs before it may start, in MB; tool setting test_worker_mb, 0 = no shared pool
+WORKER_WAIT_MAX_S = 120.0  # most seconds a test run waits for enough workers before it starts with fewer: a small part of GATE_TIMEOUT_S, which includes it
+WORKER_POLL_S = 1.0  # seconds between two tries
+WORKER_START_S = 20.0  # a run this young has not filled its memory yet: its workers count as memory in use
+ENV_WORKERS_HELD = "PIPELINE_WORKERS_HELD"  # set for the command of a run that holds its workers (and its memory limit): a test run inside it takes none
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
 GATE_SLOT_HOLDER_UNKNOWN = "unknown"  # the holder text a waiter logs for a slot whose holder text is empty or unreadable (gate_slots.py)
 GATE_SLOT_HOLDER_FORMAT = (

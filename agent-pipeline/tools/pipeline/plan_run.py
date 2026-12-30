@@ -28,6 +28,7 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
+from .configuration.limits_run import PLAN_GAP_FIX_KEY
 from .configuration.status_marks import STATUS_BLOCK_ASK
 from .context_fallback import context_fallback
 from .ctx import Ctx
@@ -293,26 +294,27 @@ def testrun_check(a, c, model, goal, n, probs) -> tuple[int, list[str]]:
     return testrun_fix(a, c, model, goal, tr)
 
 
-def review_fix(a, c, model, goal, report_path) -> None:
-    """Plan-fix session for the GAP lines the plan review wrote to report_path."""
-    extra = f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands. {PLAN_FIX_RULE}\n"
+def review_fix(a, c, model, goal, ask) -> None:
+    """Plan-fix session for the gaps of the plan review that ASK names."""
+    extra = f"{ask} {PLAN_FIX_RULE}\n"
     with plan_fix_round(a):
         session(a, c, model, build_prompt(a, model, fix_goal(a, goal), extra), PLAN_FIX)
 
 
 def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]:
-    """Plan review of a valid plan: phase review when Plan.md exists, else the one-phase review. One fix round on FAIL, then check again.
+    """Plan review of a valid plan: phase review when Plan.md exists, else the one-phase review. One fix round on FAIL, one fix step for the gaps still left,
+    then check again.
     -> (tasks, problems, gap lines); gaps never fail the plan. A reviewer error keeps the plan as it is."""
     d = feature_dir(a)
     kind = plan_review.KIND_PHASE if os.path.exists(os.path.join(d, PLAN_FILE)) else plan_review.KIND_SINGLE
     report_path = os.path.join(d, PLAN_REVIEW_REPORT_FILE)
     ui = parse_flags(tasks_path(d))["ui"]
 
-    def dispatch(review_model, k) -> str:
+    def review(review_model, prompt) -> str:
         if os.path.exists(report_path):  # an old report must not read as this review's verdict
             os.remove(report_path)
         session_mod.session_of(a)(
-            claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path, ui=ui), a.dir),
+            claude.claude_args("plan-reviewer", review_model, None, prompt, a.dir),
             a.dir,
             None,
             role="plan-reviewer",
@@ -322,11 +324,18 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
             plan_gap_keys.record_gaps(d, plan_review.parse_gaps(report))
         return report
 
+    def dispatch(review_model, k) -> str:
+        return review(review_model, plan_review.build_prompt(k, a.feature, report_path, ui=ui))
+
     def fix(_report) -> None:
-        review_fix(a, c, model, goal, report_path)
+        review_fix(a, c, model, goal, f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands.")
+
+    def close(review_model, gaps) -> str:
+        review_fix(a, c, model, goal, plan_review.gap_fix_note(gaps))
+        return review(review_model, plan_review.build_gap_prompt(a.feature, report_path, gaps))
 
     step(c, "plan-review", "start", kind=kind)
-    res = plan_review.run_review(kind, dispatch, fix, n_tasks=n)
+    res = plan_review.run_review(kind, dispatch, fix, n_tasks=n, close=close if project(a.dir).get(PLAN_GAP_FIX_KEY) else None)
     step(c, "plan-review", "done", kind=kind, verdict=res.verdict, gaps=len(res.gaps), rounds=res.rounds, model=res.model)
     if res.rounds:
         n, probs = check_now(a, goal)

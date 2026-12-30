@@ -147,6 +147,38 @@ class RunReviewTest(unittest.TestCase):
         self.assertEqual(len(rec.dispatched), 1 + pr.PLAN_REVIEW_ROUNDS)
         self.assertEqual(res.gaps, ["GAP: phase 2 has no done-when", "GAP: task 3 has no test"])
 
+    def closing(self, answer):
+        """-> (result, gaps given to the close step) of a review whose gaps stay open after the fix round and whose close step gives ANSWER."""
+        rec, named = Recorder(FAIL_REPORT), []
+
+        def close(model, gaps):
+            named.append((model, gaps))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        res = pr.run_review(pr.KIND_TASK, rec.dispatch, rec.fix, close=close)
+        self.assertEqual(len(rec.fixed), pr.PLAN_REVIEW_ROUNDS)  # the whole-plan fix does not run again
+        return res, named
+
+    def test_gaps_left_after_the_fix_round_get_one_step_for_just_these_gaps(self):
+        left = ["GAP: phase 2 has no done-when", "GAP: task 3 has no test"]
+        res, named = self.closing(DONE_REPORT)
+        self.assertEqual((res.verdict, res.gaps, named), ("DONE", [], [(PLAN_REVIEW_MODEL_LIGHT, left)]))
+        res, _ = self.closing(f"VERDICT: FAIL\n{left[1]}")
+        self.assertEqual((res.verdict, res.gaps), ("FAIL", left[1:]))
+
+    def test_a_close_step_without_a_clear_answer_closes_nothing(self):
+        for answer in ("no verdict", "VERDICT: DONE\nGAP: task 3 has no test", RuntimeError("session died")):
+            with self.subTest(answer):
+                res, _ = self.closing(answer)
+                self.assertEqual(res.verdict, "FAIL")
+                self.assertIn("GAP: task 3 has no test", res.gaps)
+
+    def test_the_check_of_the_named_gaps_looks_at_nothing_else(self):
+        prompt = pr.build_gap_prompt("f", "/r.md", ["GAP: a", "GAP: b"])
+        self.assertIn("Check these gaps only, no other part of the plan.\nGAP: a\nGAP: b\n", prompt)
+
     def test_fail_with_zero_rounds_has_no_fix_call(self):
         rec = Recorder(FAIL_REPORT)
         with mock.patch.object(pr, "PLAN_REVIEW_ROUNDS", 0):

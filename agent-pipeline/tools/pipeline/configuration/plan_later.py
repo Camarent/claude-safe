@@ -23,7 +23,15 @@ MISSING_ENV_RES = (
     re.compile(r"environ\b[^\n]*(?:\n[^\n]*){0,12}?\nKeyError: '([A-Z][A-Z0-9_]*)'"),
     re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b[`'\"]? (?:(?:environment|env) variable )?(?:is )?(?:not set|unset)\b"),
     re.compile(r"(?i:environment|env) variable [`'\"]?([A-Z][A-Z0-9_]+)[`'\"]? (?:is )?(?:not set|unset|missing|required)\b"),
+    re.compile(r"\b([A-Z][A-Z0-9_]+)\b[`'\"]? (?i:environment|env) variable (?:is )?(?:missing|required)\b"),
+    re.compile(r"(could not connect to (?:the )?(?:database )?server)\b"),
     re.compile(r"(connection to server (?:at|on socket) [^\n]{1,160}? failed)"),
+)
+# a line that compares two texts (an assertion call or its report) quotes what a test looks for, so MISSING_ENV_RES does not read it
+ASSERTION_LINE_RE = re.compile(
+    r"\b(?:assert\w*!?|expect)\s*\(|\bassert ['\"]|\b(?:not|unexpectedly) found in\b|!=|\bto (?:equal|contain|match|be)\b"
+    r"|^\W*(?:expected|received|actual|left|right)\b.*:|\bgot\b.*\bwant\b|\bwant\b.*\bgot\b",
+    re.IGNORECASE,
 )
 DONE_SYMBOL_PREFIX = "done-symbol:"  # warning prefix: a Done line removes, renames or keeps a quoted text that no listed file holds
 DB_ENV_WARN_PREFIX = "db-env:"  # warning prefix of a DB test with no DB env field

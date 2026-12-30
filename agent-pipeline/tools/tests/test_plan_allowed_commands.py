@@ -36,6 +36,14 @@ class SessionCommands(unittest.TestCase):
         self.assertTrue(probs[0].startswith("sessioncmd: task-1:"))
         self.assertIn("sudo rm -rf x", probs[0])
 
+    def test_go_commands_pass_in_a_go_repo_only(self):
+        self.assertEqual(len(self.task("Test: go vet ./...")), 1)
+        with open(os.path.join(self.ws, "go.mod"), "w", encoding="utf-8") as f:
+            f.write("module example.com/x\n")
+        for cmd in ("go vet ./...", "gofmt -l .", "golangci-lint run", f"{QRUN} -- go test ./..."):
+            with self.subTest(cmd):
+                self.assertEqual(self.task(f"Test: {cmd}"), [])
+
     def test_unwrapped_venv_pytest_is_error(self):
         probs = self.task("Test: .venv/bin/pytest tests/test_x.py")
         self.assertEqual(len(probs), 1)

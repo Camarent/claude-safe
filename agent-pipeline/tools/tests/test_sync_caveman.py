@@ -38,6 +38,15 @@ class SyncCavemanTest(unittest.TestCase):
         self.sync()
         self.assertEqual(self.sync("--check"), "")
 
+    def test_help_and_an_unknown_option_write_nothing(self):
+        dev = self.root / "agents" / "dev.md"
+        before = dev.read_text(encoding="utf-8")
+        for args, code, stream in ((["--help"], 0, "stdout"), (["--dry-run"], 2, "stderr"), (["--chec"], 2, "stderr"), (["dev"], 2, "stderr")):
+            with self.subTest(args):
+                r = subprocess.run([sys.executable, "-I", str(self.root / "tools" / "sync_caveman.py"), *args], capture_output=True, text=True, check=False)
+                self.assertEqual((r.returncode, dev.read_text(encoding="utf-8")), (code, before))
+                self.assertIn("usage: sync_caveman.py", getattr(r, stream))
+
     def test_inlines_the_rules_without_chat_only_sections(self):
         self.assertIn("dev ", self.sync())
         dev = (self.root / "agents" / "dev.md").read_text(encoding="utf-8")

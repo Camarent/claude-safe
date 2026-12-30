@@ -26,6 +26,7 @@ from . import (
     early_plan_trigger,
     entry,
     feature_install,
+    feature_review,
     gitx,
     metrics,
     nits_store,
@@ -59,8 +60,6 @@ from .configuration import (
     GATE_TIMEOUT_S,
     MASTER_BRANCH,
     PLAN_FILE,
-    PLAN_REVIEW_GAPS_FILE,
-    PLAN_REVIEW_REPORT_FILE,
     RETRO_DIR,
     SLOW_SUITE_FILE,
     TASKS_FILE,
@@ -70,7 +69,6 @@ from .configuration import (
     test_env,
     work_branch,
 )
-from .configuration.verdicts import PLAN_REVIEWER
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .entry_probe import card_rules
@@ -79,10 +77,8 @@ from .plan_dryrun import run_timed
 from .plan_gate_cmd import full_gate_problem
 from .plan_phases import broken_phase_rows
 from .plan_rules_done import manual_tag
-from .plan_run import PLAN_FIX
 from .run import Run
 from .stagedir import resolve_stage
-from .tasks import parse_flags
 from .util import TOOLS, command_timeout, default_dir, limit_env, read_text, script_timeout, swallowed, write_text
 
 
@@ -208,38 +204,8 @@ def _review_kind(a, phase):
 
 
 def _review_plan(a, phase, folder, n):
-    """Plan review after the checks pass: one reviewer report, one architect fix round on FAIL, then a re-check. -> problems ([] = go on).
-    The cover review may refuse the plan (BLOCKED: another phase is needed); leftover gaps go to PLAN_REVIEW_GAPS_FILE and the phase continues."""
-    kind = _review_kind(a, phase)
-    report_path = os.path.join(folder, PLAN_REVIEW_REPORT_FILE)
-    ui = parse_flags(pf.tasks_path(folder))["ui"]
-
-    def dispatch(model, k) -> str:
-        session_mod.session_of(a)(
-            claude.claude_args(PLAN_REVIEWER, model, None, plan_review.build_prompt(k, a.feature, report_path, ui=ui), a.dir), a.dir, None, role=PLAN_REVIEWER
-        )
-        return read_text(report_path)
-
-    def fix(report) -> None:
-        note = (
-            f"\n\nThe plan review found these gaps; fix them in the task files and run "
-            f"`plan.py check --stage {pf.stage_of(a.feature, phase)}` until it prints OK:\n{report}"
-        )
-        session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase) + note, a.dir), a.dir, None, role=PLAN_FIX)
-
-    limit = int(project(a.dir).get("max_tasks") or 0)
-    res = plan_review.run_review(kind, dispatch, fix, n_tasks=n, limit=limit)
-    if kind == plan_review.KIND_COVER and res.verdict == plan_review.VERDICT_BLOCKED:
-        return [f"plan-review BLOCKED: another phase needed: {'; '.join(res.gaps[:10]) or 'the cover review found the request does not fit this plan'}"]
-    if res.rounds:
-        _, found = plan_check_stage.check_stage(folder)
-        probs = plan_check.errors_of(found)
-        if probs:
-            return probs
-    if res.gaps:
-        write_text(os.path.join(folder, PLAN_REVIEW_GAPS_FILE), "\n".join(res.gaps) + "\n")
-        print(f"plan-review {kind}: {len(res.gaps)} gap(s) left, written to {PLAN_REVIEW_GAPS_FILE}:\n" + "\n".join(res.gaps[:10]), flush=True)
-    return []
+    """feature_review.review of the phase's plan. -> problems ([] = go on)."""
+    return feature_review.review(a, feature_review.PhasePlan(pf.stage_of(a.feature, phase), folder, plan_prompt(a, phase), n), _review_kind(a, phase))
 
 
 def _warn_slow_done_when(a, phase, limit: float) -> None:

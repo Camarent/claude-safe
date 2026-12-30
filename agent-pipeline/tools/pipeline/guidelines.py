@@ -11,6 +11,7 @@ from pipeline.configuration import (
     LANG_EXTENSIONS,
     LANG_MARKERS,
 )
+from pipeline.configuration.limits_run import LANG_ALLOW_KEY
 
 
 def _has(repo, patterns, subdirs):
@@ -27,6 +28,16 @@ def _has(repo, patterns, subdirs):
 def detect(repo) -> list[str]:
     """-> the sorted language slugs whose marker files are in the repo root (cpp also looks in `src/`)."""
     return sorted(lang for lang, patterns, subdirs in LANG_MARKERS if _has(repo, patterns, subdirs))
+
+
+def lang_allow(repos, cfg) -> list[str]:
+    """-> the Bash patterns that setting `lang_allow` adds to the allowlist for the languages found in the roots of REPOS; [] when the project replaces the
+    allowlist (`bash_allow`)."""
+    by_lang = cfg.get(LANG_ALLOW_KEY)
+    if cfg.get("bash_allow") or not isinstance(by_lang, dict):
+        return []
+    found = sorted({lang for repo in repos for lang in detect(repo)})
+    return [str(pattern) for lang in found for pattern in by_lang.get(lang) or ()]
 
 
 def _langs_for(path):

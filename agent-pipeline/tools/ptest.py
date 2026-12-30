@@ -42,6 +42,7 @@ from pipeline.configuration import (
     MERGE_ONLY_TESTS_KEY,
     project,
 )
+from pipeline.configuration.gate_runs import ENV_WORKERS_HELD
 from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from pipeline.gate_workers import jobs_default
 from pipeline.head_guard import foreign_head_move
@@ -49,6 +50,7 @@ from pipeline.queue_trap import ENV_QUEUE_FILE, real_queue
 from pipeline.session_procs import kill_members, session_members
 from ptest_cov import cov_rc, report_cov
 from ptest_db import db_fixture_tests
+from ptest_limits import capped, not_started
 from ptest_shard import add_shard_args, check_args, parse_shard_arg, shard_share
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
@@ -84,7 +86,7 @@ def run_file(tests_dir, name, cov_dir=None):
         tools_dir = os.path.dirname(os.path.abspath(tests_dir))
         cmd += [UNIT_RUNNER, tools_dir, "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
-        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch, ENV_IN_PTEST: "1", ENV_QUEUE_FILE: QUEUE_FILE}
+        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch, ENV_IN_PTEST: "1", ENV_WORKERS_HELD: "1", ENV_QUEUE_FILE: QUEUE_FILE}
         for key in DRIVER_STEP_ENV:
             env.pop(key, None)
         # claude and gh are trapped: a real call from the file is logged, and the file fails (see pipeline/cmd_trap.py)
@@ -362,10 +364,11 @@ def run_guarded(tests_dir, name, cov_dir=None):
     return res, (name if moved else None)
 
 
-def run_all(tests_dir, names, cov_dir, jobs):
-    """-> (results sorted, names whose run window saw a main checkout branch switch: parallel runs make every overlapping file one)."""
+def run_all(tests_dir, names, cov_dir, jobs, stopped=lambda: False):
+    """No file starts once STOPPED() is true: it fails with MEMORY_STOP_EXIT.
+    -> (results sorted, names whose run window saw a main checkout branch switch: parallel runs make every overlapping file one)."""
     with ThreadPoolExecutor(jobs) as pool:
-        guarded = list(pool.map(lambda n: run_guarded(tests_dir, n, cov_dir), names))
+        guarded = list(pool.map(lambda n: (not_started(n), None) if stopped() else run_guarded(tests_dir, n, cov_dir), names))
     return sorted((r for r, _ in guarded), reverse=True), [n for _, n in guarded if n]
 
 
@@ -460,7 +463,7 @@ def main(argv=None):
     relinks = home_guard_relink()
     home_before = home_snapshot(home, home_guard_paths(), home_guard_ignore(), relinks)
     cov_dir = new_cov_dir(a.cov or bool(a.cov_xml) or bool(a.data_keep), a.data_keep)
-    res, switched = run_all(a.dir, names, cov_dir, a.jobs)
+    res, switched = capped(a.jobs, lambda jobs, stopped: run_all(a.dir, names, cov_dir, jobs, stopped))
     print_slowest(res)
     bad = [r for r in res if r[1]]
     print_failures(bad)

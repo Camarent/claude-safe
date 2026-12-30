@@ -72,6 +72,42 @@ class PlanRunGapsFinalTest(unittest.TestCase):
         with open(path) as f:
             return f.read().splitlines()
 
+    def run_with_answers(self, *answers):
+        """-> (exit code, prompts of the plan-fix sessions) of a plan whose reviewer gives ANSWERS one after the other."""
+        reports, fixes = iter(answers), []
+
+        def reviewer(args, cwd, timeout=None, role=None):
+            self.write(self.report, next(reports))
+            return {"result": "", "error": False}
+
+        def plan_session(a, c, model, prompt, tag):
+            fixes.extend([prompt] if tag == plan_run.PLAN_FIX else [])
+            return "DONE"
+
+        with (
+            mock.patch.object(session_mod, "session", side_effect=reviewer),
+            mock.patch.object(plan_run, "session", side_effect=plan_session),
+            mock.patch.object(plan_run, "code_context", return_value=""),
+            mock.patch.object(plan_run, "check_now", return_value=(20, [])),
+            mock.patch.object(plan_run, "testrun_problems", return_value=[]),
+            mock.patch.object(plan_run, "step"),
+            mock.patch("builtins.print"),
+        ):
+            return plan_run.run(self.args()), fixes
+
+    def test_named_gaps_left_after_the_fix_round_are_closed_without_a_second_planner_run(self):
+        gaps = "VERDICT: FAIL\nGAP: a\nGAP: b\n"
+        rc, fixes = self.run_with_answers(gaps, gaps, "VERDICT: DONE\n")
+        self.assertEqual((rc, len(fixes)), (0, 2))
+        self.assertIn("Close exactly these and change nothing else in the plan:\nGAP: a\nGAP: b\n", fixes[1])
+        self.assertEqual(plan_run.plan_gap_keys.consecutive_repeats(self.folder), [])
+
+    def test_the_setting_turns_the_named_gap_step_off(self):
+        self.write(os.path.join(self.d, "pipeline.json"), '{"plan_gap_fix": false}')
+        gaps = "VERDICT: FAIL\nGAP: a\n"
+        rc, fixes = self.run_with_answers(gaps, gaps)
+        self.assertEqual((rc, len(fixes)), (EXIT_LIMIT, 1))
+
     def test_clean_final_pass_removes_stale_gaps_file(self):
         self.write(self.gaps_file, "GAPS:\nplan-review: gap a\nplan-review: gap b\nplan-review: gap c\nplan-review: gap d\nplan-review: gap e\n")
         rc = self.run_plan("VERDICT: DONE\n")

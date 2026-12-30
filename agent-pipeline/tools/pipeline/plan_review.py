@@ -6,7 +6,7 @@ import logging
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .configuration import (
     PLAN_EXTRA_TASKS_ALLOWED,
@@ -131,12 +131,46 @@ def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) ->
     )
 
 
-def run_review(
+def build_gap_prompt(feature: str, report_path: str, gaps: list[str]) -> str:
+    """Prompt for the plan-reviewer after the fix of the named GAPS: it looks at these gaps only, so the check ends and does not start a new review."""
+    folder = os.path.join(WORK_DIR, feature)
+    named = "\n".join(gaps)
+    return (
+        f"Review the plan of feature {feature} (folder {folder}). It was changed to close the gaps below. "
+        f"Check these gaps only, no other part of the plan.\n{named}\n"
+        f"Write your report to {report_path}. Repeat the GAP line of each gap that is still open, word for word, and add what is missing. "
+        "Write no other GAP line.\n"
+        "Put exactly one line as the first line of the report: `VERDICT: DONE` (all are closed) or `VERDICT: FAIL` (one is open).\n"
+        f"{STATUS_BLOCK_ASK}"
+    )
+
+
+def gap_fix_note(gaps: list[str]) -> str:
+    """The text that asks the architect to close the named GAPS and to leave the rest of the plan as it is."""
+    named = "\n".join(gaps)
+    return f"The plan review still finds the gaps below after its fix round. Close exactly these and change nothing else in the plan:\n{named}\n"
+
+
+def _close_gaps(kind: str, result: ReviewResult, close: Callable[[str, list[str]], str]) -> ReviewResult:
+    """CLOSE(model, gaps) fixes the gaps of RESULT and gives the report of a check of these gaps. -> DONE when it finds all closed, else FAIL with the open
+    gaps; without a readable verdict every gap counts as open."""
+    try:
+        report = close(result.model, result.gaps)
+    except Exception:
+        logger.exception("plan review %s: the fix of %d named gap(s) failed", kind, len(result.gaps))
+        return replace(result, rounds=result.rounds + 1)
+    verdict, gaps = parse_verdict(report), parse_gaps(report)
+    if verdict == VERDICT_DONE and not gaps:
+        return ReviewResult(VERDICT_DONE, [], result.model, result.rounds + 1)
+    return replace(result, gaps=gaps or result.gaps, rounds=result.rounds + 1)
+
+
+def _review_rounds(
     kind: str,
     dispatch: Callable[[str, str], str],
     fix: Callable[[str], object],
-    n_tasks: int = 0,
-    limit: int = 0,
+    n_tasks: int,
+    limit: int,
 ) -> ReviewResult:
     """One review, then up to PLAN_REVIEW_ROUNDS fix rounds: FAIL -> fix(report), then dispatch again to re-review.
 
@@ -177,3 +211,16 @@ def run_review(
             return ReviewResult(VERDICT_ERROR, gaps, model, rounds)
     logger.warning("plan review %s: FAIL, %d gap(s) left after %d fix round(s)", kind, len(gaps), rounds)
     return ReviewResult(VERDICT_FAIL, gaps, model, rounds)
+
+
+def run_review(
+    kind: str,
+    dispatch: Callable[[str, str], str],
+    fix: Callable[[str], object],
+    n_tasks: int = 0,
+    limit: int = 0,
+    close: Callable[[str, list[str]], str] | None = None,
+) -> ReviewResult:
+    """The review with its fix rounds (_review_rounds), then one step for just the gaps still left (CLOSE, see _close_gaps; None = no such step)."""
+    result = _review_rounds(kind, dispatch, fix, n_tasks, limit)
+    return _close_gaps(kind, result, close) if close and result.verdict == VERDICT_FAIL and result.gaps else result

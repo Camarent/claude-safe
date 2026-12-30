@@ -194,7 +194,7 @@ class MergeWaveTest(unittest.TestCase):
         return d
 
     def _assert_slot_free(self, d):
-        fd = gate_slots._try_slot(f"{d}/slot-0")
+        fd = gate_slots.try_slot(f"{d}/slot-0")
         if fd is None:
             self.fail("the merge gate still holds the slot")
         os.close(fd)
@@ -205,7 +205,7 @@ class MergeWaveTest(unittest.TestCase):
         seen = []
 
         def runner(argv, **_):
-            fd = gate_slots._try_slot(f"{d}/slot-0")  # the only slot is held by the gate: no second holder
+            fd = gate_slots.try_slot(f"{d}/slot-0")  # the only slot is held by the gate: no second holder
             seen.append(fd is None)
             if fd is not None:
                 os.close(fd)

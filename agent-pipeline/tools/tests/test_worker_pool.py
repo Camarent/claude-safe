@@ -1,0 +1,155 @@
+"""worker_pool: every test run on the host takes its workers from one pool sized from the free memory; a run that finds too few waits, for a limited time."""
+
+import contextlib
+import io
+import multiprocessing
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import ptest
+import ptest_limits
+import qrun
+from pipeline import run_memory, worker_pool
+from pipeline.configuration.gate_runs import ENV_WORKERS_HELD, WORKER_WAIT_MAX_S
+from pipeline.worker_pool import held
+
+NAME = "PIPELINE_TEST_WORKERS"
+MB = 512
+
+
+def _other_job(base, free_workers, has_them, end):
+    """Another process on the host that runs tests until END is set."""
+    host = worker_pool.Host(base=base, cpus=4, free_mb=lambda: free_workers * MB)
+    with held({}, host):
+        has_them.set()
+        end.wait(30)
+
+
+class WorkerPoolTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.base = folder.name
+        self.free = 100.0 * MB
+        self.now = 0.0
+        self.err = io.StringIO()
+        redirect = contextlib.redirect_stderr(self.err)
+        redirect.__enter__()
+        self.addCleanup(redirect.__exit__, None, None, None)
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def host(self, **kw):
+        return worker_pool.Host(
+            **{"base": self.base, "cpus": 4, "free_mb": lambda: self.free, "sleep": self.sleep, "clock": lambda: self.now, "wall": lambda: 1e12, **kw}
+        )
+
+    def test_two_jobs_share_one_pool_and_the_second_waits_for_the_first(self):
+        fork = multiprocessing.get_context("fork")
+        has_them, end = fork.Event(), fork.Event()
+        job = fork.Process(target=_other_job, args=(self.base, 100, has_them, end))
+        job.start()
+        self.addCleanup(job.join)
+        self.addCleanup(end.set)
+        self.assertTrue(has_them.wait(30))
+
+        def first_ends(_seconds):
+            end.set()
+            job.join()
+
+        with held({}, self.host(sleep=first_ends)) as env:  # 4 of the 6 workers are taken: 2 are not enough
+            self.assertNotIn(NAME, env)
+        self.assertFalse(job.is_alive())
+        self.assertIn("waits for 4 test workers: 2 free", self.err.getvalue())
+
+    def test_a_run_waits_while_memory_is_low(self):
+        self.free = MB / 2
+
+        def freed(_seconds):
+            self.free = 4 * MB
+
+        with held({}, self.host(sleep=freed)) as env:
+            self.assertNotIn(NAME, env)
+        self.assertIn("256 MB of memory free", self.err.getvalue())
+
+    def test_the_wait_ends_and_the_run_goes_on_with_what_there_is(self):
+        for free, count in ((0, "1"), (2 * MB, "2")):
+            with self.subTest(free), held({}, self.host(free_mb=lambda free=free: free)) as env:
+                self.assertEqual(env[NAME], count)
+        self.assertLess(self.now, 2 * WORKER_WAIT_MAX_S + 5)
+
+    def test_the_workers_of_a_run_that_just_started_count_as_used_memory(self):
+        self.free = 5 * MB
+        with held({}, self.host()), held({}, self.host(wall=lambda: os.path.getmtime(f"{self.base}/worker-0"))) as env:
+            self.assertEqual(env[NAME], "1")
+
+    def test_a_run_inside_a_run_and_an_off_setting_hold_nothing(self):
+        with held({ENV_WORKERS_HELD: "1"}, self.host()) as env:
+            self.assertEqual((env, os.listdir(self.base)), ({}, []))
+        with mock.patch.dict(os.environ, {"CS_TEST_WORKER_MB": "0"}), held({}, self.host()) as env:
+            self.assertEqual((list(env), os.listdir(self.base)), ([ENV_WORKERS_HELD], []))
+
+    def test_an_unusable_folder_stops_no_run(self):
+        Path(self.base, "file").touch()
+        with held({}, self.host(base=f"{self.base}/file")) as env:
+            self.assertEqual(list(env), [ENV_WORKERS_HELD])
+
+    def test_qrun_takes_workers_for_test_runs_of_any_language_only(self):
+        with mock.patch.object(worker_pool, "held") as pool:
+            for cmd in (["cargo", "test"], ["go", "test", "./..."], ["ctest"], ["npm", "test"], ["pytest", "-q"]):
+                qrun._workers(cmd)
+            self.assertEqual(pool.call_count, 5)
+            for cmd in (["ls"], ["go", "build"]):
+                qrun._workers(cmd)
+            self.assertEqual(pool.call_count, 5)
+
+    def test_the_command_of_a_qrun_sees_its_worker_count(self):
+        host = self.host(free_mb=lambda: 2 * MB)
+        Path(self.base, "pipeline.json").write_text('{"test_runners": ["cs-qrun", "sh "]}', encoding="utf-8")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.base)
+        with (
+            mock.patch.object(worker_pool, "Host", return_value=host),
+            mock.patch.dict(os.environ, {ENV_WORKERS_HELD: "", NAME: ""}),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(qrun.main(["--log", f"{self.base}/log", "--", "sh", "-c", f"echo workers ${NAME}"]), 0)
+        self.assertIn("workers 2", out.getvalue())
+
+
+class PtestAloneTest(unittest.TestCase):
+    """ptest started without qrun: it takes its workers and holds the memory limit of one run itself."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.d = folder.name
+        for name in ("test_a.py", "test_b.py"):
+            Path(self.d, name).write_text(
+                "import time, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.x = bytearray(80 << 20)\n        time.sleep(60)\n",
+                encoding="utf-8",
+            )
+
+    def test_over_the_memory_limit_it_ends_red_and_starts_no_further_file(self):
+        err, watched = io.StringIO(), run_memory.watched
+        host = worker_pool.Host(base=f"{self.d}/pool", free_mb=lambda: 100.0 * MB)
+        with (
+            mock.patch.dict(os.environ, {ENV_WORKERS_HELD: ""}),
+            mock.patch.object(worker_pool, "Host", return_value=host),
+            mock.patch.object(run_memory, "watched", lambda pid: watched(pid, lambda: 60.0)),
+            contextlib.redirect_stderr(err),
+        ):
+            res, _ = ptest_limits.capped(1, lambda jobs, stopped: ptest.run_all(self.d, ["test_a.py", "test_b.py"], None, jobs, stopped))
+        self.assertTrue(all(row[1] for row in res), res)
+        self.assertIn("over its limit of 60 MB (tool setting run_memory_share)", err.getvalue())
+        self.assertIn("not run", str([row for row in res if row[2] == "test_b.py"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

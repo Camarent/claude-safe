@@ -29,6 +29,7 @@ How to look (the brief names screens, states and owner screenshots; do all of th
 
 Project flows: when the brief names a flows file (pipeline.json `ux_flows`), the shots come from its flows; view the screens of every flow that covers a changed UI file. A changed screen you cannot see or check is never CLEAN: add `UNVERIFIED: <screen>: <flow to add>` to your report and to the summary and answer FIXES (the fix round adds the flow).
 A changed or new screen without a screenshot is a FAIL finding, never PASS or UNCLEAR.
+A finding names the whole class: the fault as a rule, then every screen, state and form it applies to (each use of the component, each width and theme), not one example.
 
 Report (<= 30 lines, the lead reads only this): per item PASS / FAIL / UNCLEAR with severity (blocker / major / minor / polish), exact repro (screen, state, width, theme), measured numbers, screenshot full paths, and per FAIL a one-line suggestion of what looks right (not code). End with what you did NOT verify. Do not commit. Findings go ONLY to the findings.md named in the brief; any reports/report-<id>.md is one line: `see findings.md`.
 Every test/build/check command is run as `cs-qrun -- <command>`; never `| tail`/`| head`; exit 3 = skipped or empty = not green.

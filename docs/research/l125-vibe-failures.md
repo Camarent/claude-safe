@@ -68,6 +68,8 @@ Counted from the same sources: `provider_fallback` events, Vibe `session` rows a
 
 Result: fewer failures and less time lost than batch `20261226-020024` in every later batch. No refused `cd` call in the last batch, the one that surely ran with the new sentence. It had 9 Vibe sessions, too few to prove that the sentence is the cause.
 
+Turn cap: the dev cap stays at 60 turns. The error now names the turn cap, never the time limit. No run of the last five batches reached the cap, and the longest dev run of 2026-12-28 to 2026-12-30 took 54 turns.
+
 ## Filed
 
 Two further confirmed causes are filed with `cs-backlog add`: the brief `turns` value not reaching the vibe cap (A), and the two-refusal stop rule (B).

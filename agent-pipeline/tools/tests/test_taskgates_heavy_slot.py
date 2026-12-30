@@ -135,6 +135,15 @@ class BaseTierSlotTest(HeavySlotTest):
         taskgates.base_tier_lines(cfg, self.d, "s", self.d, ["mylint"], {ENV_GATE_KIND: GATE_KIND_TASK}, runner)
         self.assertEqual(kinds, [GATE_KIND_FULL])
 
+    def test_a_comparison_another_call_still_runs_is_waited_for_no_longer_than_the_budget(self):
+        self.write_config()
+        cfg = taskgates.project(self.d)
+        with gate_slots.held(1, base=os.path.join(self.d, ".work", "s", taskgates.BASE_TIERS_LOCK_DIR)):
+            lines = taskgates.base_tier_lines(cfg, self.d, "s", self.d, ["mylint"], {}, self.runner, gate_slots.WaitBudget(0.0))
+        self.assertEqual(lines, [taskgates.BASE_TIERS_BUSY_LINE])
+        self.assertIn("not green", lines[0])
+        self.assertEqual(self.tier_commands(), [])
+
     def test_two_concurrent_base_tier_calls_run_the_skipped_tiers_once(self):
         self.write_config()
         cfg = taskgates.project(self.d)

@@ -18,7 +18,11 @@ FIXER_MAX_RESTARTS_KEY = "max_restarts"  # the `fixer` setting's key: relaunches
 FIXER_MAX_EXTRA_KEY = "max_extra_attempts"  # the `fixer` setting's key: fixer sessions with another approach after a failed or needs-lead run
 
 # the limit and review-run entries of PROJECT_DEFAULTS; defaults.py merges this dict in
+LANG_ALLOW_KEY = "lang_allow"  # pipeline.json: language slug (LANG_MARKERS) -> Bash patterns a session may also run in a repo of that language; {} = none
+PLAN_GAP_FIX_KEY = "plan_gap_fix"  # gaps left after the fix round of a plan review get one more fix step for just these gaps; false = the plan ends with them
 __project_defaults__: dict = {
+    PLAN_GAP_FIX_KEY: True,
+    LANG_ALLOW_KEY: {"go": ["go *", "gofmt *", "golangci-lint *"]},
     "max_tasks": 30,  # the task-limit rule (plan_limit_rule.limit_rule_text): a phase may plan at most this many tasks not yet started; more work goes into phases (Plan.md) or a second stage. Tasks that have started and fix tasks of a fix round do not count
     "phase_size": 20,  # the task-limit rule (plan_limit_rule.limit_rule_text): a stage outside a phases/ folder may plan at most this many tasks not yet started (plan check); above it the plan goes into phases. max_tasks still applies to it
     "findings_fix_rounds": 2,  # most fix rounds one pr-ready FAIL on code-scanning findings may start before the task is BLOCKED
