@@ -71,6 +71,25 @@ class Held(unittest.TestCase):
         self.assertIn("memory is low", said[0])
 
 
+class Release(unittest.TestCase):
+    def test_a_slot_is_free_at_once_while_a_forked_process_still_holds_a_copy_of_its_file(self):
+        folder = tracked_mkdtemp()
+        dup: list[int] = []
+        with worker_slots.held(folder, LIMITS._replace(workers=1), lambda: None, time.sleep, print):
+            root = os.path.realpath(folder) + os.sep
+            links = [p for p in Path("/proc/self/fd").iterdir() if p.is_symlink() and os.readlink(p).startswith(root)]
+            dup += [os.dup(int(p.name)) for p in links]
+        for fd in dup:
+            self.addCleanup(os.close, fd)
+        self.assertEqual(len(dup), 1)
+
+        def no_wait(_seconds):
+            raise AssertionError("the slot is still taken")
+
+        with worker_slots.held(folder, LIMITS._replace(workers=1), lambda: None, no_wait, print):
+            pass
+
+
 class TwoRuns(unittest.TestCase):
     def runs(self, worker_mb):
         """Two real ptest runs at once, three files and three jobs each, that share one slot folder. -> (the spans of their tests, their output)."""

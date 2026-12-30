@@ -111,6 +111,15 @@ def _lock(fd: int) -> bool:
     return True
 
 
+def _release(fd: int) -> None:
+    """Free the flock of FD and close it. The unlock is explicit: a process that another thread forks at this moment holds a copy of FD until its exec,
+    and a close alone would leave the slot taken for that time."""
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def _take(folder: str, limits: Limits, free_mb: Callable[[], int | None]) -> int | None:
     """-> the fd of the slot this worker now holds, None when it must wait. The caller holds the admission lock. The mtime of a slot file is the start
     of its holder."""
@@ -124,11 +133,11 @@ def _take(folder: str, limits: Limits, free_mb: Callable[[], int | None]) -> int
         if not got:
             held += 1
             starting += time.time() - os.fstat(fd).st_mtime < limits.settle_s
-        os.close(fd)
+        _release(fd)
     if mine is None:
         return None
     if not may_start(held, starting, free_mb(), limits):
-        os.close(mine)
+        _release(mine)
         return None
     os.ftruncate(mine, 0)
     os.write(mine, _holder(os.getpid()).encode())
@@ -148,7 +157,7 @@ def inside_worker(folder: str, limits: Limits, above: set[str]) -> bool:
                     if not _lock(fd):
                         return True
                 finally:
-                    os.close(fd)
+                    _release(fd)
     return False
 
 
@@ -160,7 +169,10 @@ def held(folder: str, limits: Limits, free_mb: Callable[[], int | None], sleep: 
     while True:
         with open(_open(os.path.join(folder, ADMISSION_FILE)), "r+b") as gate:
             fcntl.flock(gate, fcntl.LOCK_EX)
-            fd = _take(folder, limits, free_mb)
+            try:
+                fd = _take(folder, limits, free_mb)
+            finally:
+                fcntl.flock(gate, fcntl.LOCK_UN)
         if fd is not None:
             break
         if not waited:
@@ -170,7 +182,7 @@ def held(folder: str, limits: Limits, free_mb: Callable[[], int | None], sleep: 
     try:
         yield
     finally:
-        os.close(fd)
+        _release(fd)
 
 
 def _say_once(line: str) -> None:
