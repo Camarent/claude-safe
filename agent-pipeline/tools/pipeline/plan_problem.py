@@ -51,6 +51,7 @@ KIND_LEVELS = {
     "shape-pin": WARN,  # a Predicted path matches a shape_pins source and its test is in neither Predicted paths nor Affected tests (plan_shape_pins)
     "config-doc": WARN,  # a Predicted path matches a config_reference source and its doc is predicted by no task that this one leads to (plan_shape_pins)
     "host-key": WARN,  # a Predicted path matches the release host_template glob and the task has no Deploy line (plan_shape_pins)
+    "marker-browser": ERROR,  # a browser test file on a Test: line: no -m browser, or no webtest_build command (plan_marker_select.check_browser_marker)
     "e2e": ERROR,  # a ui stage where no task in any wave has an end-to-end Done against a real server or browser (plan_check_publish.ui_e2e_problems)
     "e2e-advisory": WARN,  # the same missing e2e task on a finish phase or a stage of fix tasks: a warning only (plan_check_publish.ui_e2e_problems)
     "affected-set": WARN,  # a task's Affected tests: line lacks an importer of its Predicted paths (plan_affected_set)

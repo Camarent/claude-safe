@@ -6,6 +6,7 @@ import os
 
 from . import task_text
 from .configuration import REPEAT_GAP_PREFIX, TASKS_FILE, project
+from .configuration.planning_testcmd import WEBTEST_BUILD_KEY
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
 from .plan_allowed import check_session_commands
@@ -91,7 +92,7 @@ from .plan_hook_site import check_hook_site
 from .plan_hub_chain import hub_chain_warnings
 from .plan_kinds import check_kinds
 from .plan_lint import shared_file_errors, test_env_errors, ux_vars_errors
-from .plan_marker_select import check_empty_marker
+from .plan_marker_select import check_browser_marker, check_empty_marker
 from .plan_needs import check_needs
 from .plan_no_stress import stress_problems
 from .plan_nonrepo import check as check_nonrepo
@@ -187,6 +188,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_denied_commands(d, e["id"], _preflight_denied(d))
         + check_bare_test_runner(d, e["id"], workspace(d))
         + check_empty_marker(d, e["id"], workspace(d))
+        + check_browser_marker(d, e["id"], workspace(d), project(workspace(d)).get(WEBTEST_BUILD_KEY))
         + check_test_ban(d, e["id"], workspace(d))
         + check_session_commands(d, e["id"], workspace(d))
         + check_openapi_pin(d, e, ents, workspace(d))
