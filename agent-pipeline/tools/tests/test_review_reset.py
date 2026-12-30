@@ -10,7 +10,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs, claude, driver, steps, steps_dispatch, steps_review, worktree, worktree_base, worktree_marks, worktrees
 from pipeline import session as session_mod
-from pipeline.configuration import ENV_REVIEW_DIR
+from pipeline.configuration import ENV_REVIEW_DIR, MAX_TRIES
 from tests.support.gitrepo import fresh_repo
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -186,7 +186,7 @@ class ReviewResetTest(unittest.TestCase):
                 {"ev": "dispatch", "role": "script", "id": "a0s", "why": steps_review.SCOPE_WHY},  # the scope list runs after each dev DONE
                 {"ev": "report", "role": "script", "verdict": "DONE", "id": "a0s", "file": "y"},
             ]
-            mine = [dict(disp, id=f"a{i}") for i in range(steps.MAX_TRIES)] + [done] + scope
+            mine = [dict(disp, id=f"a{i}") for i in range(MAX_TRIES)] + [done] + scope
             with (
                 unittest.mock.patch.object(steps_review, "prereview_on", return_value=False),
                 unittest.mock.patch.object(steps, "testrun_on", return_value=False),

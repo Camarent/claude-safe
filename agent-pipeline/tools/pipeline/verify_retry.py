@@ -21,7 +21,7 @@ def _last_mutation_line(evs: list[dict], tid: str) -> str:
 
 def verify_step(a: Any, log: str, checks: Callable[[Any], tuple[str, int] | None]) -> bool:
     """checks(a) -> (note, gate count) when the Test lines and gates are green, else None. -> True when green and DONE is recorded. A used-up reviewer cap refuses before any check."""
-    if tries_used_up(history(read_jsonl(log), a.step), REVIEWER):
+    if tries_used_up(a, history(read_jsonl(log), a.step), REVIEWER):
         jprint({"verified": False, "step": a.step, "log": log, "why": tries_ask(a, a.step, REVIEWER)})
         return False
     ok = checks(a)

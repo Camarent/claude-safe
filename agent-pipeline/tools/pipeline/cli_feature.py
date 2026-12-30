@@ -326,7 +326,7 @@ def _file_leftover_nits(a) -> None:
 
 def _pick_phase(a, ns):
     """-> (next open phase, None), or (None, exit code) when the feature is finished or stuck."""
-    if broken := broken_phase_rows(read_text(pf.plan_path(ns))):  # an unread row would show as an unmet dependency of the next phase
+    if broken := broken_phase_rows(read_text(pf.plan_path(a))):  # an unread row would show as an unmet dependency of the next phase
         return None, block(a, "; ".join(broken))
     phases = pf.read_phases(ns)
     if not phases:

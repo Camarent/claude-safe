@@ -42,6 +42,22 @@ class ToolSettingTest(unittest.TestCase):
             self.assertEqual(self._resolve("LSP_RUN_TIMEOUT_S", env="-3"), 20)
         sw.assert_called_once()
 
+    def test_step_limits(self):
+        for name, default, value, bad in (
+            ("MAX_TRIES", 4, 6, 0),
+            ("MAX_ROUNDS", 2, 3, 0),
+            ("PREREVIEW_FREE_ROUNDS", 2, 0, -1),
+            ("GATE_FREE_ROUNDS", 2, 5, "many"),
+            ("OVERLOAD_WAITS_S", (1800, 3600), [60, 120], 60),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(self._resolve(name), default)
+                want = tuple(value) if isinstance(value, list) else value
+                self.assertEqual(self._resolve(name, block={self._key(name): value}), want)
+                with mock.patch(SWALLOWED) as sw:
+                    self.assertEqual(self._resolve(name, block={self._key(name): bad}), default)
+                sw.assert_called_once()
+
     def test_ask_db_timeout(self):
         self.assertEqual(self._resolve("ASK_DB_TIMEOUT_S"), 60)
         self.assertEqual(self._resolve("ASK_DB_TIMEOUT_S", env="90"), 90)

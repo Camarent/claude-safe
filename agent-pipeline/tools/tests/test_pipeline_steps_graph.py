@@ -294,7 +294,7 @@ class NextStepTest(unittest.TestCase):
         d3 = [*d2, dispatch("a5", "dev", "sonnet", why=EXTRA_ROUND_WHY), dev_rep("a5", "DONE"), rev_rep("a6", "FAIL", "r3.md")]
         r = self.nxt(d3)  # the extra round failed too: back to the lead
         self.assertEqual(r["action"], "ask_main")
-        self.assertTrue(r["message"].startswith("task-1: review failed 3 rounds; findings r3.md; fix the cause"))
+        self.assertTrue(r["message"].startswith("task-1: review failed 3 rounds (limit 2); findings r3.md; fix the cause"))
 
     def test_reviewer_escalate_then_sonnet_reviewer(self):
         mine = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), dispatch("a2", "reviewer"), rev_rep("a2", "ESCALATE", "r1.md")]

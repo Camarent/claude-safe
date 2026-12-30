@@ -35,13 +35,10 @@ from .configuration import (
     FAIL,
     JOB_CHECK_CMD_KEY,
     JOB_CHECK_WHY,
-    MAX_ROUNDS,
-    MAX_TRIES,
     NIT_PASS_WHY,
     NIT_TIER_ROUNDS,
     PASS,
     PREREVIEW_DIFF_CHARS,
-    PREREVIEW_FREE_ROUNDS,
     PREREVIEW_WHY,
     RELATED_TESTS_OFF_LINE,
     RELATED_TESTS_WHY,
@@ -61,7 +58,7 @@ from .nits_store import NITS_ERROR_KEY
 from .plan_files import paths_in
 from .report_marks import marks
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
-from .steps_dispatch import disp_reviewer, dispatch_task, is_report, no_commit_ask, prereview_on, role_tries, task_gates_on, task_type
+from .steps_dispatch import disp_reviewer, dispatch_task, is_report, no_commit_ask, prereview_on, step_limit, task_gates_on, task_type, tries_used_up
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import extra_rounds_ran, failed_review_reports, hint, plan_error, reviewer_reports, spec_conflict
 from .util import paths, read_text, work_path, write_text
@@ -170,10 +167,13 @@ def _fail_or_escalate(a, task, mine, rid, s, last, deps: ReviewerDeps) -> dict |
         last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and marks(last)[MARK_NIT_ONLY]
     ):  # nits only after N failed rounds: no defect left, PASS with the nits as notes
         return _nit_pass(a, task, mine, rid, last, deps.log)
-    if s.rounds > MAX_ROUNDS - 1:
+    if s.rounds >= (limit := step_limit(a, "MAX_ROUNDS")):
         if extra_rounds_ran(mine) < deps.extra_rounds and (last["verdict"] == ESCALATE or is_exact_fix(last)):  # a plain FAIL goes to the lead
             return _extra_round(a, task, mine, rid, deps.disp)
-        return {"action": "ask_main", "message": f"{task['id']}: review failed {s.rounds} rounds; findings {last['file']}" + hint(a, task["id"])}
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: review failed {s.rounds} rounds (limit {limit}); findings {last['file']}" + hint(a, task["id"]),
+        }
     # first FAIL: Haiku rework; Sonnet once the failed rounds passed HAIKU_REWORK_TRIES (e1.model_for, event a)
     return deps.disp(a, task, rid, "dev", rework=last["file"], mine=mine)
 
@@ -318,7 +318,9 @@ def _review_check_script(a, task, mine, rid):
         return None
     if task_type(a, task) not in EMPTY_DIFF_EXEMPT_TYPES and not ran_for(full, mine, mine[last_done], CAUSE_EMPTY_DIFF):
         return _review_check(a, task, rid, "empty", EMPTY_DIFF_WHY, info)
-    if not ran_for(full, mine, mine[last_done], CAUSE_RELATED_TESTS) and len(_script_fails(a, task, mine, CAUSE_RELATED_TESTS)) < PREREVIEW_FREE_ROUNDS:
+    if not ran_for(full, mine, mine[last_done], CAUSE_RELATED_TESTS) and len(_script_fails(a, task, mine, CAUSE_RELATED_TESTS)) < step_limit(
+        a, "PREREVIEW_FREE_ROUNDS"
+    ):
         cfg = project(getattr(a, "dir", "."))
         test_cmd = cfg[AFFECTED_TEST_CMD_KEY]
         if not test_cmd:
@@ -345,7 +347,7 @@ def _review_check_followup(a, task, mine, rid, last):
     if last["verdict"] == DONE:
         return to_review(a, task, mine, rid)
     fails = _script_fails(a, task, mine, CAUSE_EMPTY_DIFF)
-    if last["id"] in script_ids(mine, CAUSE_EMPTY_DIFF) and len(fails) > PREREVIEW_FREE_ROUNDS:
+    if last["id"] in script_ids(mine, CAUSE_EMPTY_DIFF) and len(fails) > step_limit(a, "PREREVIEW_FREE_ROUNDS"):
         return {
             "action": "ask_main",
             "message": f"{task['id']}: the job diff is still empty after {len(fails) - 1} send-backs; decide: commit the work by hand, `orch.py retry`, or `orch.py skip`; finding {last['file']}",
@@ -361,7 +363,11 @@ def _job_check_script(a, task, mine, rid):
         return None
     last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
     full = getattr(a, "orch_events", None) or mine
-    if last_done < 0 or ran_for(full, mine, mine[last_done], CAUSE_JOB_CHECK) or len(_script_fails(a, task, mine, CAUSE_JOB_CHECK)) >= PREREVIEW_FREE_ROUNDS:
+    if (
+        last_done < 0
+        or ran_for(full, mine, mine[last_done], CAUSE_JOB_CHECK)
+        or len(_script_fails(a, task, mine, CAUSE_JOB_CHECK)) >= step_limit(a, "PREREVIEW_FREE_ROUNDS")
+    ):
         return None
     info = job_info(a, task["id"], create=False)
     if not info:
@@ -400,7 +406,7 @@ def _preflight_script(a, task, mine, rid) -> dict | None:
     no dev report, or the preflight already sent the task back PREREVIEW_FREE_ROUNDS times (the same cap as the pre-review)."""
     brief = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), task["id"] + ".md")
     rep = next((e["file"] for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file")), "")  # the dev report, not a script's
-    if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, CAUSE_PREFLIGHT)) >= PREREVIEW_FREE_ROUNDS:
+    if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, CAUSE_PREFLIGHT)) >= step_limit(a, "PREREVIEW_FREE_ROUNDS"):
         return None
     changed = "".join(f" --changed {shlex.quote(p)}" for p in diff_paths(_pre_review_diff(a, task)))
     earlier_reps = dict.fromkeys(e["file"] for e in mine if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file") and e["file"] != rep)
@@ -423,7 +429,7 @@ def _script_fails(a, task, mine, *causes) -> list:
 def _prereview_or_review(a, task, mine, rid) -> dict | None:
     """The local pre-review (if on) before each paid review, then the paid reviewer. The pre-review is skipped once the dev used its last try, so
     the local model can never keep a task away from the paid reviewer (Haiku, Haiku, Sonnet, Sonnet: each earlier try faces the gate)."""
-    if prereview_on(a) and role_tries(mine, "dev") < MAX_TRIES and not _prereview_done(a, task, mine):
+    if prereview_on(a) and not tries_used_up(a, mine, "dev") and not _prereview_done(a, task, mine):
         return review_script(
             task,
             rid,
@@ -437,7 +443,7 @@ def _prereview_done(a, task, mine) -> bool:
     """True when another pre-review is pointless: it already sent the task back PREREVIEW_FREE_ROUNDS times (counted over the whole event log, an auto-retry does
     not reset it), or the dev's rework left the diff as it was when the last pre-review FAILed (no new commit)."""
     fails = _script_fails(a, task, mine, CAUSE_PREREVIEW)
-    if len(fails) >= PREREVIEW_FREE_ROUNDS:
+    if len(fails) >= step_limit(a, "PREREVIEW_FREE_ROUNDS"):
         return True
     sha = marks(fails[-1])[MARK_DIFF_SHA] if fails else ""
     if not sha:

@@ -10,7 +10,19 @@ from typing import Any
 
 from .errors import ConfigError
 from .layout import PLAN_FILE, TASKS_FILE
-from .limits import GATE_TIMEOUT_S, HEARTBEAT_S, LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
+from .limits import (
+    GATE_FREE_ROUNDS,
+    GATE_TIMEOUT_S,
+    HEARTBEAT_S,
+    LIMIT_PROBE_PROMPT,
+    LIMIT_PROBE_TIMEOUT_S,
+    LIMIT_RECHECK_S,
+    MAX_ROUNDS,
+    MAX_TRIES,
+    PREREVIEW_FREE_ROUNDS,
+    SCRIPT_TIMEOUT_S,
+)
+from .overload import OVERLOAD_WAITS_S
 from .pipeline_src import PIPELINE_SRC_DIR
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
@@ -142,6 +154,17 @@ def _retries(raw):
     return count_setting(raw, 0)
 
 
+def _tries(raw):
+    return count_setting(raw, 1)
+
+
+def _waits(raw):
+    """-> a tuple of wait seconds, () = no wait; ValueError unless a list of positive numbers."""
+    if not isinstance(raw, list):
+        raise ValueError(f"not a list of seconds: {raw!r}")
+    return tuple(positive(x) for x in raw)
+
+
 def _max_parallel(raw):
     return count_setting(raw, 1)
 
@@ -231,6 +254,11 @@ _SETTINGS = {
     "LIMIT_PROBE_PROMPT": (LIMIT_PROBE_PROMPT, "limit_probe_prompt", text, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", positive, True),
     "SLOW_PASS_WARN_S": (GATE_TIMEOUT_S, "slow_pass_warn_s", positive, True),  # a passed driver-run command slower than this is a retro warning
+    "MAX_TRIES": (MAX_TRIES, "max_tries", _tries, True),
+    "MAX_ROUNDS": (MAX_ROUNDS, "max_rounds", _tries, True),
+    "PREREVIEW_FREE_ROUNDS": (PREREVIEW_FREE_ROUNDS, "prereview_free_rounds", _retries, True),
+    "GATE_FREE_ROUNDS": (GATE_FREE_ROUNDS, "gate_free_rounds", _retries, True),
+    "OVERLOAD_WAITS_S": (OVERLOAD_WAITS_S, "overload_waits_s", _waits, False),
     "HEARTBEAT_S": (HEARTBEAT_S, "heartbeat_s", positive, True),
     "PROVIDERS": (PROVIDERS, "providers", providers, True),
     "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", provider_fallback, False),
