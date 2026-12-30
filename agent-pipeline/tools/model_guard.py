@@ -3,7 +3,8 @@
 
 Denies an Agent call when
 1. `model` is missing (the agent would inherit the lead's model), fork included; except ops and scout, whose agent files pin haiku, or
-2. `model` is not haiku and the prompt has no line `MODEL-REASON: <logic written or changed, and what>`, or
+2. `model` is not haiku and the prompt has no line `MODEL-REASON: <logic written or changed, and what>`; except the researcher on sonnet, the
+   model its agent file names (it weighs sources and writes no code), or
 3. the agent type is ops or scout (mechanical by definition) and the model is not haiku.
 
 Haiku = `haiku` or a `claude-haiku-*` id, after strip and lowercase. Fork is not exempt.
@@ -21,12 +22,18 @@ import sys
 
 REASON_LINE = re.compile(r"^\s*MODEL-REASON:\s*\S.{11,}", re.M)
 HAIKU_ID = re.compile(r"claude-haiku-[\w.-]+")
+SONNET_ID = re.compile(r"sonnet|claude-sonnet-[\w.-]+")
 MECHANICAL = {"ops", "scout"}
+SONNET_DEFAULT = {"researcher", "pl-researcher"}  # agent types whose file names sonnet for work without code
 
 
 def is_haiku(model):
     m = model.strip().lower()
     return m == "haiku" or HAIKU_ID.fullmatch(m) is not None
+
+
+def is_sonnet(model):
+    return SONNET_ID.fullmatch(model.strip().lower()) is not None
 
 
 def malformed(tool_input):
@@ -72,6 +79,8 @@ def verdict(tool_input):
         return ""
     if kind in MECHANICAL:
         return f"`{kind}` is a mechanical agent: use model haiku. Escalation goes to dev/general-purpose with a reason."
+    if kind in SONNET_DEFAULT and is_sonnet(model):
+        return ""
     return model_reason_why(model, tool_input.get("prompt"))
 
 
