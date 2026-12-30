@@ -13,7 +13,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_feature, cli_wave, cli_wave_lock, driver, driver_reexec
-from pipeline.configuration import EXIT_BLOCKED, ORCH_LOG, REEXEC_ENV
+from pipeline.configuration import EV_DISPATCH, EV_RETRY, EXIT_BLOCKED, ORCH_LOG, REEXEC_ENV, SCRIPT, TASKS_FILE, WORK_DIR
+from pipeline.util import append_event, read_jsonl, unreported
 
 GIT_ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
 
@@ -164,6 +165,25 @@ class AskWhilePending(unittest.TestCase):
 
         self.mock_orch.side_effect = merge_then_dispatch
         self.assertEqual(cli_wave._ask(self.a, None), {"action": "reexec"})
+
+    def test_dispatches_dropped_by_reexec_do_not_use_the_stale_rerun_budget(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.a = types.SimpleNamespace(stage="s", dir=tmp.name)
+        write(tmp.name, os.path.join(WORK_DIR, "s", TASKS_FILE), "")
+        log = os.path.join(tmp.name, WORK_DIR, "s", ORCH_LOG)
+
+        def merge_then_dispatch(cmd, stage, run_dir, *extra):
+            append_event(log, {"ev": EV_DISPATCH, "id": "a1", "task": "task-1", "role": SCRIPT})
+            driver_reexec.PENDING["sha"] = "sha-new"
+            return {"action": "dispatch", "dispatches": [{"id": "a1"}]}
+
+        self.mock_orch.side_effect = merge_then_dispatch
+        self.assertEqual(cli_wave._ask(self.a, None), {"action": "reexec"})
+        evs = read_jsonl(log)
+        self.assertEqual(unreported(evs), [])
+        self.assertEqual((evs[-1]["ev"], evs[-1]["id"], evs[-1]["from"]), (EV_RETRY, "a1", "script"))
+        self.assertNotIn("stale", evs[-1])
 
 
 class FingerprintContent(unittest.TestCase):

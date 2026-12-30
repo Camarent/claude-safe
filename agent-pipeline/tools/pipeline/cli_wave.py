@@ -47,7 +47,7 @@ from .branches import dirty_block, ensure_work_branch, red_base_block
 from .cli_wave_ask import known_steps
 from .cli_wave_dry import dry_walk
 from .cli_wave_lock import release_lock, take_lock
-from .cli_wave_recover import recover_unreported
+from .cli_wave_recover import recover_unreported, release_unstarted
 from .cli_wave_status import cmd_metrics, cmd_status
 from .configuration import (
     BLOCKED_FILE,
@@ -365,6 +365,8 @@ def _ask(a, c, batch=None, on_closing: Callable | None = None, tools_baseline: s
         return {"action": "reexec"}
     r = driver.orch_inproc("next", a.stage, a.dir)
     if driver_reexec.reexec_pending():  # this decision ran the merge that changed the tools: its starts wait for the restarted driver
+        if r.get("action") == "dispatch":  # `next` logged these dispatches already: they never start here
+            release_unstarted(paths(a)[1], {d["id"] for d in r["dispatches"]})
         return {"action": "reexec"}
     if r.get("closing") and on_closing is not None:  # the closing hook runs before its starts; a raise is logged, the run goes on
         try:
