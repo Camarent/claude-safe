@@ -53,6 +53,22 @@ class TestDbFixtureNotice(unittest.TestCase):
         Path(d, "pipeline.json").write_text('{"db_fixture_notice": "{count} left: make db {files}"}', encoding="utf-8")
         self.assertEqual(ptest.db_fixture_notice(d, d), f"1 left: make db {DB_TEST_FILE}")
 
+    def test_a_notice_that_cannot_be_built_says_why(self):
+        for text in ("{broken", '{"db_fixture_notice": "{nope}"}', '{"db_fixture_notice": "{"}', '{"db_fixture_notice": "{}"}', '{"db_fixture_notice": 5}'):
+            with self.subTest(text):
+                d = make_tests_dir(SOURCE)
+                Path(d, "pipeline.json").write_text(text, encoding="utf-8")
+                self.assertIn("ptest: no db-fixture notice", ptest.db_fixture_notice(d, d))
+
+    def test_a_broken_project_file_keeps_a_green_run_green(self):
+        d = make_tests_dir("import unittest\n\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n\n\n" + SOURCE)
+        Path(d, "pipeline.json").write_text("{broken", encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.chdir(d), contextlib.redirect_stdout(out):
+            rc = ptest.main(["--dir", d, DB_TEST_FILE])
+        self.assertFalse(rc, out.getvalue())
+        self.assertIn("ptest: no db-fixture notice", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
