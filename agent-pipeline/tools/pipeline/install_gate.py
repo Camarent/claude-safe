@@ -39,7 +39,8 @@ def _shared(fd: int) -> bool:
 
 def enter(*, queue: bool = True, home: str = HOME) -> bool:
     """Hold the gate until this process ends. -> True when a sync ran meanwhile: the modules loaded so far may be old, so the caller restarts.
-    QUEUE: let a waiting sync go first. False for a child of a driver that holds the gate (its early planner, or a run an agent session started): the sync waits for that driver, and the driver for the child."""
+    QUEUE: let a waiting sync go first. False for a child of a driver that holds the gate (its early planner, or a run an
+    agent session started): the sync waits for that driver, and the driver for the child."""
     if _HELD or not os.path.exists(os.path.join(home, INSTALL_MANIFEST)):
         return False
     waited = False

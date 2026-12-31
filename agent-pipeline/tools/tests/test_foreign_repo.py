@@ -118,6 +118,7 @@ NEEDS_CLAUDE_SAFE = (
     "test_skip_timed_out.py",
     "test_sync_prune.py",
     "test_sync_pycache.py",
+    "test_sync_script.py",  # tests scripts/sync-claude-config.sh, which only claude-safe has
     "test_vibe_bakeoff.py",
     "test_wt.py",
 )
