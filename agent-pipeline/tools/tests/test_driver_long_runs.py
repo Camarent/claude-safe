@@ -126,7 +126,7 @@ class RealStepCommandTest(_Env):
             "testrun": steps_review.run_test_script(a, task, "r")["prompt"],
             "taskgates": steps_review.taskgates_script(a, task, "r")["prompt"],
             "verify": steps_verify.command(a, "task-1"),
-            "related tests": steps_review._review_check(a, task, "r", "tests", "why", info, "pytest {files}", ".")["prompt"],
+            "related tests": steps_review._review_check(a, task, "r", "tests", "why", info, {"test-cmd": '"pytest {files}"'})["prompt"],
             "job check": job_check["prompt"],
             "merge": graph_merge_steps.merge_cmd(a, "task-1"),
             "final test": phases_test._final_test_step(a, {"gates": ["true"]}, "task-1", "final-test", {"DONE"}, {"DONE"})["prompt"],

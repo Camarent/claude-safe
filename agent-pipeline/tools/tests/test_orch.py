@@ -147,7 +147,7 @@ class OrchTest(unittest.TestCase):
             stage = "s"
             dir = self.d
 
-        info = {"branch": "job/t1", "base": "abc", "repos": {"r": "/w/r"}}
+        info = {"branch": "job/t1", "base": "abc", "root": self.d, "repos": {"r": "/w/r"}}
         with mock.patch("pipeline.briefs.job_info", return_value=info), mock.patch("pipeline.briefs.job_diff", return_value=""):
             with mock.patch("pipeline.briefs.testrun_on", return_value=True):
                 self.assertIn("Driver test run:", briefs.prompt_for(A, {"id": TASK1}, "reviewer", None, "x3"))

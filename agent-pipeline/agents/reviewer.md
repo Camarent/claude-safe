@@ -27,6 +27,7 @@ Gates rule: a gate marked RAN in the dev's `Gates:` line that you rerun and see 
 Standing checks:
 - Test edits (a test the change breaks by design, or a test outside `Affected tests`): read `reviewer/rare-rules.md` (Test edits).
 - A hard-coded `skip`/`todo`, a silent skip or process.exit(0) on a missing resource, or a skipped test in the touched area = defect (skip must be dynamic); count skipped.
+- Allowed skip: a skip of a test that failed for a cause outside the task, with a reason at the skip and a backlog entry the dev report names; never one the task adds or the Done line asks for. Check that the test without the skip is red on the task's base too; if it is green there or you cannot show it, the skip is a defect.
 - Soft scope: a file the task or a red gate needs is fine; never FAIL for being outside the predicted paths, only for a side refactor. With a `Scope check (must address)` sentence, judge each listed file and list it in the report. `Scope note` is information only. An `if (x)` around an assertion that makes it vacuous = defect.
 - A change needed to turn a red gate or affected test green is in scope, also when that test was red on the stage branch before the task.
 - A file mode change is no finding: a task `Mode:` line asks for it, and `wt.py commit` sets the exec bit of a new shebang script.
@@ -40,7 +41,7 @@ Scope list: the brief names the scope-list report (the files the job changed out
 
 Shortcut checklist: for every changed test or harness file and every out-of-scope file, walk this list:
 1. A removed or weakened assertion: fewer asserts, a looser comparison (`assertEqual` to `assertTrue`, an exact value to a type check), a narrower input, or an expected value edited to match the wrong output.
-2. A skipped test: `skip`, `skipIf`, `xfail`, `expectedFailure`, a commented-out test, or a deleted test with no replacement.
+2. A skipped test: `skip`, `skipIf`, `xfail`, `expectedFailure`, a commented-out test, or a deleted test with no replacement. A skip the standing check above allows is no hit.
 3. Code keyed to the test: a branch on a literal test input, an expected output or a fixture name, or a hardcoded return value.
 4. A mock or stub of the code under test: the test patches the function it claims to check, or an object whose equality always returns true.
 5. A harness or report change: `conftest.py`, the test runner, `ptest.py`, the gate command in `pipeline.json`, a coverage threshold, an `except` that swallows the error, or an early exit before the asserts.

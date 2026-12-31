@@ -20,6 +20,7 @@ from .configuration import (
     SNAPSHOT_SUFFIXES_KEY,
     project,
 )
+from .file_commands import command_list
 from .plan_files import csv, paths_in, task_affected_tests
 from .plan_ptest import runs_ptest
 from .util import read_text
@@ -29,8 +30,7 @@ FLAT_DIR = os.path.normpath(os.path.join(AFFECTED_SOURCE_ROOT, "tests"))  # the 
 
 def flat_tests(repo) -> bool:
     """-> True when the project's `affected_test_cmd` runs ptest, which reads only the flat tests dir (no sub-folder file)."""
-    cmd = project(repo).get(AFFECTED_TEST_CMD_KEY)
-    return isinstance(cmd, str) and runs_ptest(cmd)
+    return any(runs_ptest(cmd) for cmd in command_list(project(repo).get(AFFECTED_TEST_CMD_KEY)))
 
 
 def _project_list(cfg, key, default) -> tuple[str, ...]:

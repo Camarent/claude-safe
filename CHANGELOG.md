@@ -11,7 +11,8 @@ All notable changes to this project are listed here. The format follows
 - plan checks: `cov-test:` and `unittest-path:` are gone (a project sets such a rule in `test_ban`), and a cleanup task needs no dead-code scan Test line; it needs the docs link check only where the project names one
 - tests: a test file that no check runs fails `scripts/dev.sh check`; the one in `tools/pipeline/tests` moved to `tools/tests`
 - a red task gate counts against the task: excusing a gate that is red on the base (`gate_base_check`) and the one-file collision rerun (`gate_collision_reruns`) are off by default, because reading runner output to excuse a failure passed new failing tests outside Python; a dev that cannot fix a red gate inside its task reports BLOCKED with the gate and the test, and all known reds of a `--known-red` plan go into one task
-- the changed-tests run leaves a runner class to the phase gate when a Test line of it has words after its test file (`-m browser`, a name filter): the changed test files are named in a note because running them with or without these words hid failures or failed correct tasks
+- changed test files run with the project's own commands: `affected_test_cmd` takes one command or a map of file pattern to command, at most `changed_tests_max` (20) files run per task, and `affected_test_empty_exits` names the exit codes that mean nothing ran; a file the pipeline cannot run never makes a task red, the reviewer gets it by name and runs what matters; every existing file of the `Affected tests:` line runs, whatever its name is; the gate no longer builds a command from the words of the Test line or sorts files by a built-in language table
+- a dev that cannot fix a red test inside its task marks it skipped with the project's own skip mechanism and files a backlog entry
 - a dev that reports BLOCKED on tests or the environment with a commit: red checks ask the lead instead of sending the dev back
 
 ### Added

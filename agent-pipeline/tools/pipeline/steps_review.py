@@ -4,14 +4,16 @@ re-exported by steps.py. This module never imports pipeline.steps: the dispatch 
 stay in steps.py and are passed in as arguments (`disp`, `extra_rounds`) to the reviewer branch; the dispatch helpers live in steps_dispatch."""
 
 import hashlib
+import json
 import os
 import shlex
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .briefs import ENV_DRY_NO_CCN, plan_fix_prompt, qualityrun_on
+from .briefs import ENV_DRY_NO_CCN, plan_fix_prompt, qualityrun_on, testrun_on
 from .configuration import (
+    AFFECTED_EMPTY_EXITS_KEY,
     AFFECTED_SOURCE_ROOT_KEY,
     AFFECTED_TEST_CMD_KEY,
     ARCHITECT,
@@ -22,6 +24,7 @@ from .configuration import (
     CAUSE_PREREVIEW,
     CAUSE_RELATED_TESTS,
     CAUSE_SCOPE,
+    CHANGED_TESTS_MAX_KEY,
     CODE_CHECK_ERROR,
     CODE_NO_REPORT,
     DIFF_SHA_LEN,
@@ -343,18 +346,20 @@ def _review_check_script(a, task, mine, rid):
         if not test_cmd:
             sys.stderr.write(f"{RELATED_TESTS_OFF_LINE}\n")
             return None
-        return _review_check(a, task, rid, "tests", RELATED_TESTS_WHY, info, test_cmd, cfg[AFFECTED_SOURCE_ROOT_KEY])
+        args = {"test-cmd": json.dumps(test_cmd), "empty-exits": json.dumps(cfg[AFFECTED_EMPTY_EXITS_KEY]), "source-root": cfg[AFFECTED_SOURCE_ROOT_KEY]}
+        if not testrun_on(a):  # no test run step before this check: it runs the changed test files too
+            args["changed-max"] = json.dumps(cfg[CHANGED_TESTS_MAX_KEY])
+        return _review_check(a, task, rid, "tests", RELATED_TESTS_WHY, info, args)
     return None
 
 
-def _review_check(a, task, rid, check, why, info, test_cmd=None, source_root=None):
-    """The dispatch of one review check (`check`: empty or tests) in the job worktree of INFO, against its job base. The tests check gets
-    TEST_CMD, the project's affected_test_cmd, as its runner, and SOURCE_ROOT, the project's affected_source_root, as its source root."""
-    test_arg = f" --test-cmd {shlex.quote(test_cmd)}" if test_cmd else ""
-    root_arg = f" --source-root {shlex.quote(source_root)}" if source_root else ""
+def _review_check(a, task, rid, check, why, info, args=None):
+    """The dispatch of one review check (`check`: empty or tests) in the job worktree of INFO, against its job base. ARGS holds the
+    options of the tests check ({name: value}): the project's test commands, their nothing-to-run exits and its source root."""
+    options = "".join(f" --{name} {shlex.quote(value)}" for name, value in (args or {}).items())
     worktree = shlex.quote(info["root"])
     base = shlex.quote(info["base"])
-    cmd = f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {worktree} --base {base}{test_arg}{root_arg}"
+    cmd = f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {worktree} --base {base}{options}"
     return review_script(task, rid, why, cmd)
 
 

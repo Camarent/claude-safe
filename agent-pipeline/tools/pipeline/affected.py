@@ -23,6 +23,7 @@ import sys
 # The script runs under python3 -I, which ignores PYTHONPATH: put the tools folder on the import path before the pipeline imports.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import planning, planning_affected
+from pipeline.file_commands import command_list
 from pipeline.plan_ptest import DEV_TEST_CMD
 
 # The basename of a test file: the pipeline's pattern, compiled once.
@@ -33,6 +34,7 @@ SNAPSHOT_MARKERS = planning_affected.SNAPSHOT_MARKERS
 SNAPSHOT_MARKERS_KEY = planning_affected.SNAPSHOT_MARKERS_KEY
 AFFECTED_MARKUP_ROOTS = planning_affected.AFFECTED_MARKUP_ROOTS
 AFFECTED_MARKUP_ROOTS_KEY = planning_affected.AFFECTED_MARKUP_ROOTS_KEY
+TESTS_SUBDIR = "tests"  # the folder of a source root that holds its tests
 
 
 def runs_ptest(cmd) -> bool:
@@ -180,8 +182,8 @@ def _flat_runner(repo) -> bool:
         except (OSError, ValueError):
             continue
         cmd = config.get("affected_test_cmd") if isinstance(config, dict) else None
-        if isinstance(cmd, str):
-            return runs_ptest(cmd)
+        if isinstance(cmd, str | dict):
+            return any(runs_ptest(c) for c in command_list(cmd))
     return False
 
 
@@ -213,7 +215,7 @@ def main(argv, run=None) -> int:
     suffixes = _project_list(repo, SNAPSHOT_SUFFIXES_KEY, SNAPSHOT_SUFFIXES) if repo else SNAPSHOT_SUFFIXES
     markers = _project_list(repo, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS) if repo else SNAPSHOT_MARKERS
     roots = _project_list(repo, AFFECTED_MARKUP_ROOTS_KEY, AFFECTED_MARKUP_ROOTS) if repo else AFFECTED_MARKUP_ROOTS
-    tests_dir = os.path.join(root, "tests")
+    tests_dir = os.path.join(root, TESTS_SUBDIR)
     py_tests = importers(paths, tests_dir, root, recursive=not flat)
     flat_dir = os.path.relpath(tests_dir, search) if flat else None
     markup = markup_tests(search, paths, roots, suffixes, markers, flat_dir=flat_dir, run=run)

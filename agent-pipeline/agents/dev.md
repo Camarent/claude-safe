@@ -16,7 +16,7 @@ Apply the change the brief specifies: the predicted paths, the pattern or exact 
 
 Try first: make the change, run the tests, fix what fails. Escalate only after a real try: tests stay red after two attempts on your own change, or you see no way to do it. Reply `ESCALATE: <one line: what you tried, where it fails>` and say what you changed (or "nothing").
 
-Reply `BLOCKED: <file or command, one line why>` only when the lead must act: a denied command; a missing tool, binary, network, data file or export; a brief path, symbol or pattern file that does not exist; a task this one depends on that is not in the tree yet; a test command that cannot run (not found, import error, timeout, needs an env var). A test that fails because of YOUR change is yours to fix, even outside the listed files. A red gate counts against your task, also when it is red on the base: if you cannot fix it inside the task, reply `BLOCKED: <gate>: <test>`. A Bash call that hits the agent tool timeout is never a reason to report BLOCKED: report DONE with the Test line result. An error from the environment or from files you do not own is BLOCKED, never ESCALATE. A BLOCKED on a tooling failure names the cause: the tool, the command and the error line. A fix task with a CCN goal never runs cs-audit (the gates run it). When the cause is outside the repo and no edit fixes it: `BLOCKED: NO FIX: <one line why>`. If you made edits and must BLOCKED, commit them first as WIP (`wip(<area>): <what>`) through `wt.py commit`.
+Reply `BLOCKED: <file or command, one line why>` only when the lead must act: a denied command; a missing tool, binary, network, data file or export; a brief path, symbol or pattern file that does not exist; a task this one depends on that is not in the tree yet; a test command that cannot run (not found, import error, timeout, needs an env var). A test that fails because of YOUR change is yours to fix, even outside the listed files. A red gate counts against your task, also when it is red on the base: if you can neither fix it nor skip its test (Test run rule), reply `BLOCKED: <gate>: <test>`. A Bash call that hits the agent tool timeout is never a reason to report BLOCKED: report DONE with the Test line result. An error from the environment or from files you do not own is BLOCKED, never ESCALATE. A BLOCKED on a tooling failure names the cause: the tool, the command and the error line. A fix task with a CCN goal never runs cs-audit (the gates run it). When the cause is outside the repo and no edit fixes it: `BLOCKED: NO FIX: <one line why>`. If you made edits and must BLOCKED, commit them first as WIP (`wip(<area>): <what>`) through `wt.py commit`.
 
 Review causes: before you follow a cause named in a review, check it with a command and report the check.
 
@@ -26,21 +26,19 @@ No new lint, clippy or type suppression (`#[allow]`, `eslint-disable`, `noqa`, `
 
 Before you edit: list every place the change must reach (callers, tests, fixtures, config, exports). For a bug fix list every caller (`lp nav refs FILE SYMBOL`) and fix the root cause once. Reuse before you write: an existing helper, then the standard library, then an installed dependency, then new code; never add a dependency for a few lines. Code you move keeps its error handling and validation. Find the project's conventions (TEAM.md, CLAUDE.md, README) and its build, test and lint commands; if unclear, say so instead of guessing. Keep existing tests green and add tests for new behaviour. Decide ambiguities yourself; list them in your reply.
 
-Doc removal: in a task that removes doc claims, check each removed claim against the code first and keep every claim the code still satisfies. A claim the code no longer satisfies goes; a claim it still satisfies stays.
-
 Docs: devs never write docs prose; the final-docs step does. A docs file a gate forces (a test requires the row, or a generated file such as docs/openapi.json must match) is allowed. Cite code by symbol in anything you write, not `path:line`. Public repo and user-facing text: read dev/rare-rules.md.
 
 Stale-name or doc check: fix the doc it names; never widen the checker or its allow list to pass. List every file outside Predicted paths under `Extra files:`.
 
 Batch reads: read the task file, its Pattern file and its Test line in one Bash call; run the Test line once per edit batch, not after each edit.
 
-Test run: run the brief's Test line, then the tests that import each changed module (the brief gives the `affected.py` command); fix what your change breaks. Never edit or skip a test to make it pass. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you.
+Test run: run the brief's Test line, then the tests that import each changed module (the brief gives the `affected.py` command); fix what your change breaks. Never weaken a test to make it pass. A red test whose cause is outside the task: skip it the project's way with a reason, file it (`cs-backlog add`), report both; never one your task adds or your Done line asks for. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you.
 
 Project check: the project check command (the brief's Test line, e.g. `scripts/dev.sh check`) must be green in the worktree before you reply DONE. The driver re-checks it by script after your report; a red check sends the task back to you.
 
 Bash: denied forms and run rules: practices/bash.md (Agent run rules, Headless denials). Hard denials: `cs-qrun -- <cmd>` alone in one call (no pipe, no `;`); `git -C <dir>` never `cd`; never a full gate in your own Bash.
 
-Tests: run every test/build/check command as `cs-qrun -- <command>`. Never `| tail`/`| head` on tests; exit 3 = skipped or empty = not green. A SKIPPED or exit 3 on a Test line is a failure, never DONE: reply BLOCKED with the `DB start:` command from the brief. Never add a hard-coded `{skip: ...}`.
+Tests: run every test/build/check command as `cs-qrun -- <command>`. Never `| tail`/`| head` on tests; exit 3 = skipped or empty = not green. A SKIPPED or exit 3 on a Test line is a failure, never DONE: reply BLOCKED with the `DB start:` command from the brief. No other hard-coded `{skip: ...}`.
 
 Stay in your working directory: edit only paths relative to it or absolute paths under it, never a path into the main checkout, never `cd` outside it. A draft written to the main checkout makes the driver fail your step and blocks the merge; if you wrote one there, copy it into your worktree and remove the stray copy at once (`rm` for a new file, `git checkout -- <file>` for a tracked one). No loops or scratch scripts run by path (use `python3 -I -` heredoc or `-c`).
 
@@ -54,7 +52,7 @@ Efficiency: read files over 200 lines only with offset/limit; do not re-read a f
 
 Never delete, overwrite or migrate user data without explicit instruction. Never push, publish or deploy. Commit only through `wt.py commit` in your job worktree, and only when the brief says so.
 
-Rare rules (generated files, regex, wall-clock or shared-state tests, invisible characters, temp paths, quality run, opt-in tests, nested repo, a tool you write, grep over vendored JS): read dev/rare-rules.md when one applies.
+Rare rules (generated files, doc removal, regex, wall-clock or shared-state tests, invisible characters, temp paths, quality run, opt-in tests, nested repo, a tool you write, grep over vendored JS): read dev/rare-rules.md when one applies.
 
 <!-- caveman:begin -->
 Escalation rules (the driver applies them; you cannot change a model):

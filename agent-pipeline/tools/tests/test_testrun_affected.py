@@ -61,13 +61,15 @@ class AffectedRun(unittest.TestCase):
         names = ",".join(f"test_{i}.py" for i in range(testrun.AFFECTED_RUN_MAX + 3))
         v, note, calls = run(box(f"Test: true\nAffected tests: {names}\n", "ptest {files}", [f"test_{i}.py" for i in range(testrun.AFFECTED_RUN_MAX + 3)]))
         self.assertEqual((v, len(calls[1]) - 1), ("DONE", testrun.AFFECTED_RUN_MAX))
-        self.assertIn("3 Affected test file(s) over the cap", note)
+        for i in range(3):
+            self.assertIn(f"test_{testrun.AFFECTED_RUN_MAX + i}.py (over the limit of {testrun.AFFECTED_RUN_MAX} files)", note)
 
     def test_prose_conftest_and_missing_entries_are_not_run(self):
         line = "Affected tests: test_a.py (the gate test),conftest.py,test_gone.py,tests that read docs: test_b.py"
         v, note, calls = run(box(f"Test: true\n{line}\n", "ptest {files}", ["test_a.py", "conftest.py"]))
         self.assertEqual((v, calls[1]), ("DONE", ["ptest", "test_a.py"]))
-        self.assertIn("3 Affected entry(ies) not run", note)
+        self.assertIn("2 Affected entry(ies) not run", note)
+        self.assertIn("Test files not run: conftest.py (", note)
 
     def test_a_bare_name_resolves_to_its_path_in_the_tree(self):
         d = box("Test: true\nAffected tests: test_deep.py\n", "ptest {files}", [])
@@ -76,13 +78,27 @@ class AffectedRun(unittest.TestCase):
             f.write("x = 1\n")
         self.assertEqual(run(d)[2][1], ["ptest", "pkg/tests/test_deep.py"])
 
+    def test_an_existing_file_runs_whatever_its_name_is(self):
+        for entry in ("tests.py", "`tests.py` (the app tests)"):
+            with self.subTest(entry):
+                v, _note, calls = run(box(f"Test: true\nAffected tests: {entry}\n", "ptest {files}", ["tests.py"]), code=1)
+                self.assertEqual((v, calls[1:]), ("FAIL", [["ptest", "tests.py"]]))
+
+    def test_an_entry_that_exists_but_is_no_file_is_listed_by_name(self):
+        d = box("Test: true\nAffected tests: suite/\n", "ptest {files}", [])
+        os.makedirs(f"{d}/suite")
+        v, note, calls = run(d)
+        self.assertEqual((v, calls), ("DONE", [["true"]]))
+        self.assertIn("Test files not run: suite/ (not a file)", note)
+
     def test_only_unrunnable_entries_run_nothing_extra(self):
         self.assertEqual(run(box("Test: true\nAffected tests: conftest.py\n", "ptest {files}", ["conftest.py"]))[2], [["true"]])
 
     def test_only_unrunnable_entries_say_so_in_the_note(self):
         v, note, calls = run(box("Test: true\nAffected tests: conftest.py\n", "ptest {files}", ["conftest.py"]))
         self.assertEqual((v, calls), ("DONE", [["true"]]))
-        self.assertIn("1 Affected entry(ies) not run", note)
+        self.assertIn("Test files not run: conftest.py (", note)
+        self.assertNotIn("Affected entry", note)
 
     def test_none_gives_no_note(self):
         v, note, calls = run(box("Test: true\nAffected tests: none\n", "ptest {files}"))

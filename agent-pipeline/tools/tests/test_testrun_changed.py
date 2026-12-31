@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
+from pipeline.configuration.errors import ConfigError
 from tests.support.tmpdirs import tracked_mkdtemp
 
 BODY = "def test_x():\n    assert True\n"
@@ -51,8 +52,9 @@ def repo(test_line, base, changed=(), deleted=()):
 class TestChangedTestFiles(unittest.TestCase):
     LISTED = "tests/test_listed.py"
     NEW = "tests/test_guard.py"
+    CFG = json.dumps({"affected_test_cmd": "runtests {files}"})
 
-    def run_case(self, test_line, base, changed=(), deleted=(), red_name="", cfg=""):
+    def run_case(self, test_line, base, changed=(), deleted=(), red_name="", cfg=CFG):
         d = repo(test_line, base, changed, deleted)
         if cfg:
             with open(os.path.join(d, "pipeline.json"), "w") as f:
@@ -66,129 +68,157 @@ class TestChangedTestFiles(unittest.TestCase):
         verdict, note = testrun.run("s", "t1", d, runner=runner, scan=lambda *_a: [], diff_fn=lambda *_a: "")
         return verdict, note, calls
 
-    def test_unlisted_changed_test_runs_with_the_test_line_runner(self):
-        verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], [self.NEW])
-        self.assertEqual(verdict, "DONE")
-        self.assertIn(["scripts/dev.sh", "test", "test_guard.py"], calls)
-
     def test_red_unlisted_changed_test_fails_the_gate(self):
-        verdict, note, _calls = self.run_case("Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], [self.NEW], red_name="test_guard.py")
+        verdict, note, _calls = self.run_case("Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], [self.NEW], red_name=self.NEW)
         self.assertEqual(verdict, "FAIL")
-        self.assertIn("test_guard.py", note)
+        self.assertIn(self.NEW, note)
 
-    def test_listed_changed_test_is_not_run_twice(self):
-        _verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py\n", [self.NEW], [self.LISTED])
-        self.assertEqual(len(calls), 1)
+    def test_a_name_filter_on_the_test_line_does_not_hide_a_red_changed_test(self):
+        cfg = json.dumps({"affected_test_cmd": "go test ./..."})
+        verdict, _note, _calls = self.run_case("Test: go test -run TestOld a/a_test.go\n", ["a/a_test.go"], ["a/b_test.go"], red_name="./...", cfg=cfg)
+        self.assertEqual(verdict, "FAIL")
+
+    def test_a_changed_test_the_test_line_runner_cannot_run_alone_does_not_block(self):
+        for cfg in ("", json.dumps({"affected_test_cmd": "go test ./..."})):
+            with self.subTest(cfg=cfg):
+                verdict, _note, _calls = self.run_case("Test: go test a/a_test.go\n", ["a/a_test.go"], ["a/b_test.go"], red_name="a/b_test.go", cfg=cfg)
+                self.assertEqual(verdict, "DONE")
+
+    def test_without_a_command_the_changed_test_is_listed_not_red(self):
+        for cfg in ("", json.dumps({"affected_test_cmd": "bash -c 'runtests {files}'"})):
+            with self.subTest(cfg=cfg):
+                verdict, note, calls = self.run_case("Test: pytest tests/test_listed.py\n", [self.LISTED], [self.NEW], cfg=cfg)
+                self.assertEqual((verdict, len(calls)), ("DONE", 1))
+                self.assertIn(f"Test files not run: {self.NEW} (no command takes it)", note)
+
+    def test_a_changed_test_a_test_line_names_does_not_run_again_and_is_not_listed(self):
+        for cfg in (self.CFG, ""):
+            for test_line in (f"Test: runtests {self.LISTED}\n", "Test: runtests test_listed.py\n"):
+                with self.subTest(cfg=cfg, test_line=test_line):
+                    verdict, note, calls = self.run_case(test_line, [self.NEW], [self.LISTED], cfg=cfg)
+                    self.assertEqual((verdict, len(calls)), ("DONE", 1))
+                    self.assertNotIn("not run", note)
+
+    def test_a_changed_test_named_only_by_a_test_line_with_a_filter_is_listed_not_red(self):
+        listed = f"{self.LISTED} (named by a Test line with other options, which may leave out its new tests)"
+        lines = (
+            f"runtests {self.LISTED} -m browser",
+            f"runtests -run TestOld {self.LISTED}",
+            f"runtests {self.LISTED}::test_x",
+            f"runtests {self.LISTED} test_x",
+        )
+        for line in lines:
+            with self.subTest(line):
+                verdict, note, calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED])
+                self.assertEqual((verdict, len(calls)), ("DONE", 1))
+                self.assertIn(listed, note)
+
+    def test_a_changed_test_that_also_ran_in_full_is_not_listed(self):
+        full = (f"Test: runtests {self.LISTED}\n", f"Affected tests: {self.LISTED}\n")
+        for more in full:
+            with self.subTest(more):
+                verdict, note, _calls = self.run_case(f"Test: runtests {self.LISTED} -k x\n{more}", [self.NEW], [self.LISTED])
+                self.assertEqual(verdict, "DONE")
+                self.assertNotIn("not run", note)
+
+    def test_options_of_the_project_command_are_no_filter(self):
+        cfg = json.dumps({"affected_test_cmd": "py -m runtests {files}"})
+        for line, listed in ((f"py -m runtests {self.LISTED}", False), (f"py -m runtests {self.LISTED} -k x", True)):
+            with self.subTest(line):
+                _verdict, note, _calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED], cfg=cfg)
+                self.assertEqual("not run" in note, listed)
+
+    def test_a_file_of_another_folder_with_the_same_name_still_runs(self):
+        _verdict, _note, calls = self.run_case("Test: runtests a/test_x.py\n", ["a/test_x.py"], ["b/test_x.py"])
+        self.assertEqual(calls[1:], [["runtests", "b/test_x.py"]])
+
+    def test_a_command_that_takes_no_file_names_runs_and_its_files_are_listed(self):
+        verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], cfg=json.dumps({"affected_test_cmd": "runtests all"}))
+        self.assertEqual((verdict, calls[1:]), ("DONE", [["runtests", "all"]]))
+        self.assertIn(f"Test files not run: {self.NEW} (its command ran, but takes no file names)", note)
+
+    def test_an_affected_test_of_any_language_runs_with_its_pattern(self):
+        for name, cmd in (("web/b.test.js", "node {files}"), ("tests/cut.rs", {"tests/*.rs": "node {files}"})):
+            with self.subTest(name):
+                test_line = f"Test: true\nAffected tests: {name}\n"
+                verdict, _note, calls = self.run_case(test_line, [name], ["x.txt"], red_name=name, cfg=json.dumps({"affected_test_cmd": cmd}))
+                self.assertEqual((verdict, calls[1:]), ("FAIL", [["node", name]]))
+
+    def test_a_runner_that_is_not_installed_lists_its_files_but_a_test_line_is_blocked(self):
+        cfg = json.dumps({"affected_test_cmd": "no-such-runner-x {files}"})
+        for test_line, want in (("Test: true\n", "DONE"), ("Test: no-such-runner-x\n", "BLOCKED")):
+            with self.subTest(test_line):
+                d = repo(test_line, [self.LISTED], [self.NEW])
+                with open(os.path.join(d, "pipeline.json"), "w") as f:
+                    f.write(cfg)
+                verdict, note = testrun.run("s", "t1", d, scan=lambda *_a: [], diff_fn=lambda *_a: "")
+                self.assertEqual(verdict, want)
+                self.assertEqual(f"{self.NEW} (the runner of its command is not installed)" in note, want == "DONE")
+
+    def test_a_wrong_setting_is_named_before_any_run(self):
+        for key, value in (
+            ("affected_test_empty_exits", 5),
+            ("affected_test_empty_exits", ["5"]),
+            ("affected_test_empty_exits", [0]),
+            ("changed_tests_max", "5"),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(ConfigError, key):
+                self.run_case("Test: true\n", [self.LISTED], [self.NEW], cfg=json.dumps({key: value}))
+
+    def test_a_task_without_a_test_line_runs_its_changed_tests(self):
+        self.assertEqual(self.run_case("no lines\n", [self.LISTED], [self.NEW], red_name=self.NEW)[0], "FAIL")
+        verdict, note, _calls = self.run_case("no lines\n", [self.LISTED], [self.NEW], cfg="")
+        self.assertEqual(verdict, "DONE")
+        self.assertIn(testrun.NO_TEST_NOTE, note)
+        self.assertIn(self.NEW, note)
+
+    def test_an_affected_test_that_ran_does_not_run_again_as_a_changed_test(self):
+        _verdict, _note, calls = self.run_case(f"Test: true\nAffected tests: {self.NEW}\n", [self.LISTED], [self.NEW])
+        self.assertEqual(calls[1:], [["runtests", self.NEW]])
+
+    def test_files_over_the_limit_are_listed_not_run(self):
+        names = [f"tests/test_n{i:02}.py" for i in range(22)]
+        for extra, ran in (({}, 20), ({"changed_tests_max": 2}, 2)):
+            with self.subTest(extra=extra):
+                cfg = json.dumps({"affected_test_cmd": "runtests {files}", **extra})
+                verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], names, cfg=cfg)
+                self.assertEqual((verdict, calls[1][1:]), ("DONE", names[:ran]))
+                self.assertIn(f"{names[21]} (over the limit of {ran} files)", note)
+
+    def test_a_declared_nothing_to_run_exit_is_listed_not_red(self):
+        for exits, want in (([1], "DONE"), ([5], "FAIL")):  # the fake runner exits 1
+            with self.subTest(exits=exits):
+                cfg = json.dumps({"affected_test_cmd": "runtests {files}", "affected_test_empty_exits": exits})
+                verdict, note, _calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], red_name=self.NEW, cfg=cfg)
+                self.assertEqual(verdict, want)
+                self.assertIn(self.NEW, note)
 
     def test_deleted_test_file_is_not_run(self):
-        _verdict, _note, calls = self.run_case(
-            "Test: scripts/dev.sh test test_listed.py\n", [self.LISTED, self.NEW], deleted=[self.NEW], red_name="test_guard.py"
-        )
+        _verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py\n", [self.LISTED, self.NEW], deleted=[self.NEW], red_name=self.NEW)
         self.assertEqual(len(calls), 1)
 
     def test_helper_and_conftest_are_not_run(self):
         _verdict, _note, calls = self.run_case(
-            "Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], ["tests/conftest.py", "tests/helper_tools.py"], red_name="conftest.py"
+            "Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], ["tests/conftest.py", "tests/helper_tools.py"], red_name="tests/conftest.py"
         )
         self.assertEqual(len(calls), 1)
 
     def test_source_module_named_like_a_test_is_not_run(self):
         _verdict, _note, calls = self.run_case(
-            "Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], ["agent-pipeline/tools/pipeline/phases_test.py"], red_name="phases_test.py"
+            "Test: scripts/dev.sh test test_listed.py\n",
+            [self.LISTED],
+            ["agent-pipeline/tools/pipeline/phases_test.py"],
+            red_name="agent-pipeline/tools/pipeline/phases_test.py",
         )
         self.assertEqual(len(calls), 1)
-
-    def test_path_selector_runner_gets_the_path(self):
-        verdict, _note, calls = self.run_case("Test: pytest tests/test_listed.py\n", [self.LISTED], [self.NEW])
-        self.assertEqual(verdict, "DONE")
-        self.assertIn(["pytest", self.NEW], calls)
-
-    def test_runner_without_file_selector_adds_note_only(self):
-        verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], red_name="test_guard.py")
-        self.assertEqual(verdict, "DONE")
-        self.assertEqual(len(calls), 1)
-        self.assertIn("not run", note)
-
-    def test_bash_c_test_line_is_never_the_changed_test_runner(self):
-        verdict, note, calls = self.run_case(
-            "Test: cs-qrun -- bash -c 'scripts/dev.sh test' test_listed.py\n", [self.LISTED], [self.NEW], red_name="test_guard.py"
-        )
-        self.assertEqual(verdict, "DONE")
-        self.assertEqual(len(calls), 1)
-        self.assertFalse(any("test_guard.py" in argv for argv in calls))
-        self.assertIn("not run", note)
-
-    def test_bash_combined_flag_test_line_is_never_the_changed_test_runner(self):
-        verdict, note, calls = self.run_case(
-            "Test: cs-qrun -- bash -lc 'scripts/dev.sh test' test_listed.py\n", [self.LISTED], [self.NEW], red_name="test_guard.py"
-        )
-        self.assertEqual(verdict, "DONE")
-        self.assertEqual(len(calls), 1)
-        self.assertFalse(any("test_guard.py" in argv for argv in calls))
-        self.assertIn("not run", note)
-
-    def test_bash_c_with_options_between_is_never_the_changed_test_runner(self):
-        for test_line in ("Test: cs-qrun -- bash -e -c 'exit 0' test_listed.py\n", "Test: cs-qrun -- sh -x -c 'exit 0' test_listed.py\n"):
-            with self.subTest(test_line=test_line):
-                verdict, note, calls = self.run_case(test_line, [self.LISTED], [self.NEW], red_name="test_guard.py")
-                self.assertEqual(verdict, "DONE")
-                self.assertEqual(len(calls), 1)
-                self.assertFalse(any("test_guard.py" in argv for argv in calls))
-                self.assertIn("not run", note)
-
-    def test_no_runner_runs_changed_files_through_affected_test_cmd(self):
-        d = repo("Test: true\n", [self.LISTED], [self.NEW])
-        with open(os.path.join(d, "pipeline.json"), "w") as f:
-            json.dump({"affected_test_cmd": "ptest {files}"}, f)
-        calls = []
-
-        def runner(argv, **_kw):
-            calls.append(argv)
-            return subprocess.CompletedProcess(argv, 0, "", "")
-
-        verdict, note = testrun.run("s", "t1", d, runner=runner, scan=lambda *_a: [], diff_fn=lambda *_a: "")
-        self.assertEqual(verdict, "DONE")
-        self.assertIn(["ptest", self.NEW], calls)
-        self.assertIn("affected_test_cmd", note)
-
-    def test_no_runner_and_no_affected_test_cmd_only_notes(self):
-        verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], red_name="test_guard.py")
-        self.assertEqual((verdict, len(calls)), ("DONE", 1))
-        self.assertIn("changed test file(s) not run, left to the phase gate", note)
 
     def test_changed_test_under_skipped_dir_is_noted_not_run(self):
         verdict, note, calls = self.run_case(
-            "Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], ["node_modules/test_vendor.py"], red_name="test_vendor.py"
+            "Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], ["node_modules/test_vendor.py"], red_name="node_modules/test_vendor.py"
         )
         self.assertEqual(verdict, "DONE")
         self.assertEqual(len(calls), 1)
         self.assertIn("node_modules/test_vendor.py", note)
-
-    def test_runner_with_words_after_the_test_file_runs_no_other_test_file(self):
-        tails = ("-m browser", "-run TestListed", "-k listed_once", "-klisted_once", "foo", "tests/unit", "--deselect tests/test_guard.py::test_x")
-        for tail in tails:
-            with self.subTest(tail=tail):
-                verdict, note, calls = self.run_case(f"Test: scripts/dev.sh test test_listed.py {tail}\n", [self.LISTED], [self.NEW], red_name="test_guard.py")
-                self.assertEqual((verdict, len(calls)), ("DONE", 1))  # the one call is the Test line itself
-                self.assertIn(f"left to the phase gate: {self.NEW}", note)
-
-    def test_runner_with_words_after_the_test_file_does_not_fall_back_to_affected_test_cmd(self):
-        cfg = json.dumps({"affected_test_cmd": "ptest {files}"})
-        _verdict, note, calls = self.run_case("Test: pytest tests/test_listed.py -m browser\n", [self.LISTED], [self.NEW], cfg=cfg)
-        self.assertEqual(len(calls), 1)
-        self.assertIn(f"left to the phase gate: {self.NEW}", note)
-
-    def test_one_test_line_with_words_after_the_test_file_leaves_the_class_to_the_phase_gate(self):
-        lines = ("Test: pytest tests/test_listed.py -m browser\n", "Test: ptest tests/test_listed.py\n")
-        for order in (lines, lines[::-1]):
-            with self.subTest(order=order):
-                _verdict, note, calls = self.run_case("".join(order), [self.LISTED], [self.NEW])
-                self.assertEqual(len(calls), 2)  # the Test lines themselves
-                self.assertIn(f"left to the phase gate: {self.NEW}", note)
-
-    def test_two_test_files_without_trailing_option_give_the_same_command(self):
-        _verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py test_other.py\n", [self.LISTED], [self.NEW])
-        self.assertIn(["scripts/dev.sh", "test", "test_guard.py"], calls)
 
 
 if __name__ == "__main__":

@@ -25,3 +25,5 @@ Nested repo: a nested repo (`workspace/<course>`) the task does not list is a re
 Tools you write: a tool that can run longer than a minute prints a flushed progress line to stderr every N items (done/total, elapsed, estimate left).
 
 Search: exclude minified vendor JS from grep (`--glob '!*.min.js'`).
+
+Doc removal: in a task that removes doc claims, check each removed claim against the code first and keep every claim the code still satisfies. A claim the code no longer satisfies goes; a claim it still satisfies stays.

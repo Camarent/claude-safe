@@ -1,8 +1,10 @@
 """Review checks by script, before the report preflight: an empty job diff and red related tests (red on the job, green on the job base) send the
 dev back as a free round; an empty diff after PREREVIEW_FREE_ROUNDS send-backs asks the main agent; a related-test send-back stops at the cap."""
 
+import argparse
 import contextlib
 import io
+import json
 import os
 import shlex
 import subprocess
@@ -13,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import review_checks, steps_review
+from pipeline import briefs, review_checks, steps_review
 from pipeline.configuration import (
     AFFECTED_SOURCE_ROOT,
     AFFECTED_SOURCE_ROOT_KEY,
@@ -27,9 +29,11 @@ from pipeline.configuration import (
     PREREVIEW_FREE_ROUNDS,
     RELATED_TESTS_OFF_LINE,
     RELATED_TESTS_WHY,
+    UNRUN_FILE_NAME,
     WORK_DIR,
 )
 from pipeline.event_cause import script_ids
+from pipeline.file_commands import NO_COMMAND, not_run_line
 from pipeline.report_preflight import PREFLIGHT_WHY
 from pipeline.util import work_path
 from tests.support.task_gates import TASK, _SeqBase, dev, ev
@@ -109,7 +113,32 @@ class ReviewChecksDispatchTest(_SeqBase):
     def test_related_tests_check_runs_the_project_affected_test_cmd(self):
         mine, _ = self.empty_check(self.dev_done(), DONE)
         r = self.nxt(mine, TASK)
-        self.assertIn(f"--test-cmd {shlex.quote(TEST_CMD)}", r["prompt"])
+        self.assertIn(f"--test-cmd {shlex.quote(json.dumps(TEST_CMD))}", r["prompt"])
+
+    def reviewer_brief(self, *events):
+        return briefs.prompt_for(argparse.Namespace(dir=self.d, stage="s", orch_events=list(events)), TASK, "reviewer", None, "r1")
+
+    def test_the_reviewer_brief_names_every_test_file_that_did_not_run(self):
+        line = not_run_line({f"web/{i}.test.ts": NO_COMMAND for i in range(200)})  # longer than the output tail the brief carries
+        report = Path(self.d, "tr.md")
+        report.write_text(f"VERDICT: DONE\n{line}\n", encoding="utf-8")
+        related = [{**self.check_dispatch("x", RELATED_TESTS_WHY), "task": TASK["id"]}, {"ev": "report", "id": "x", "task": TASK["id"], "file": str(report)}]
+        self.assertNotIn("not run", self.reviewer_brief())
+        self.assertIn(line, self.reviewer_brief(*related))
+        Path(self.d, WORK_DIR, "s", UNRUN_FILE_NAME.format(task=TASK["id"])).write_text(line, encoding="utf-8")
+        self.assertEqual(self.reviewer_brief().count(line), 1)  # no event names a test run: the way after a BLOCKED dev
+        self.assertEqual(self.reviewer_brief(*related).count(line), 1)
+        self.assertIn("Run the ones that matter for this task yourself", self.reviewer_brief())
+
+    def test_the_related_tests_check_runs_the_changed_tests_only_with_no_test_run_step(self):
+        for on in (False, True):
+            with self.subTest(testrun=on):
+                self.cfg(gates=[], testrun=on, changed_tests_max=7, **{AFFECTED_TEST_CMD_KEY: TEST_CMD})
+                a = argparse.Namespace(dir=self.d, stage="s", orch_events=None)
+                mine, _ = self.empty_check(self.dev_done(), DONE)
+                r = steps_review._review_check_script(a, TASK, mine, "r1")
+                assert r is not None
+                self.assertEqual("--changed-max 7" in r["prompt"], not on)
 
     def test_related_tests_check_forwards_the_project_affected_source_root(self):
         self.cfg(gates=[], **{AFFECTED_TEST_CMD_KEY: TEST_CMD, AFFECTED_SOURCE_ROOT_KEY: "src"})
@@ -345,18 +374,6 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         red = [p for p in paths if not os.path.exists(p) or "BROKEN" in Path(p).read_text(encoding="utf-8")]
         return (1 if red else 0), "\n".join(f"FAILED {p}" for p in red)
 
-    def test_a_changed_test_outside_the_tests_dir_or_in_another_language_counts_for_a_runner_that_can_run_it(self):
-        for rel in ("pkg/test_b.py", "web/b.test.ts", "node_modules/x/c.test.ts", "tests/sub/test_c.py"):
-            self.write(rel, "ok\n")
-        paths = ["pkg/test_b.py", "web/b.test.ts", "node_modules/x/c.test.ts", "tests/sub/test_c.py"]
-        for cmd, want in (
-            ("pytest -q {files}", ["pkg/test_b.py", "tests/sub/test_c.py"]),
-            ("npx vitest run {files}", ["web/b.test.ts"]),
-            ("scripts/dev.sh test {files}", []),  # ptest reads the flat tests dir only
-        ):
-            with self.subTest(cmd=cmd):
-                self.assertEqual(review_checks._own_tests(self.root, paths, SOURCE_ROOT, cmd), want)
-
     def test_many_green_files_run_in_one_runner_call(self):
         self.write("tests/test_b.py", "ok\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py", "tests/test_b.py"]):
@@ -365,6 +382,58 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
         self.assertIn("test_a.py", self.calls[0][0])
         self.assertIn("test_b.py", self.calls[0][0])
+
+    def test_a_related_test_runs_with_the_command_of_its_pattern_and_one_without_is_named(self):
+        for name in ("tests/test_b.py", "web/b.test.ts", "web/c.test.rs"):
+            self.write(name, "ok\n")
+        cmd = {"*.py": "pytest {files}", "*.ts": "vitest {files}"}
+        related = ["tests/test_b.py", "web/b.test.ts", "web/c.test.rs"]
+        for exits, listed in (((), related[2:]), ((5,), related[1:])):
+            with self.subTest(exits=exits), mock.patch.object(review_checks, "related_tests", return_value=related):
+                self.calls.clear()
+
+                def runner(cmd, cwd, exits=exits):
+                    self.calls.append(cmd)
+                    return (5 if exits and "vitest" in cmd else 0), ""
+
+                passed, text = review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=runner, empty_exits=exits)
+                self.assertTrue(passed, text)
+                self.assertEqual([c.split()[0] for c in self.calls], ["pytest", "vitest"])
+                self.assertEqual([n for n in related if n in text], listed)
+
+    def test_with_no_test_run_step_the_check_runs_the_changed_tests_up_to_the_limit(self):
+        self.job_commit("tests/test_new.py", "x = 'BROKEN'\n")
+        self.job_commit("web/b.test.ts", "ok\n")
+        cmd = {"*.py": "pytest {files}"}
+
+        def check(changed_max):
+            with mock.patch.object(review_checks, "related_tests", return_value=[]):
+                return review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=self.runner, changed_max=changed_max)
+
+        passed, text = check(20)
+        self.assertFalse(passed)
+        self.assertIn("red on the job", text)
+        self.assertIn("web/b.test.ts (no command takes it)", text)
+        passed, text = check(0)
+        self.assertTrue(passed)
+        self.assertIn("tests/test_new.py (over the limit of 0 files)", text)
+        self.assertEqual(check(None), (True, "related tests: 0 run, none red only on the job"))
+
+    def test_with_no_test_run_step_and_no_command_the_brief_lists_the_changed_tests(self):
+        self.job_commit("tests/test_new.py", "ok\n")
+        info = {"root": self.root, "base": self.base, "branch": "b", "repos": {"": self.root}}
+        a = argparse.Namespace(dir=self.root, stage="s", orch_events=[])
+        with mock.patch.object(briefs, "job_info", return_value=info):
+            self.write("pipeline.json", json.dumps({"testrun": True}))
+            self.assertEqual(briefs.unrun_tests_note(a, TASK), "")
+            self.write("pipeline.json", json.dumps({"testrun": False}))
+            self.assertIn("tests/test_new.py (no command takes it)", briefs.unrun_tests_note(a, TASK))
+
+    def test_a_runner_that_is_not_installed_does_not_fail_the_check(self):
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+            passed, text = review_checks.check_tests(self.root, self.base, "no-such-runner-x {files}", SOURCE_ROOT)
+        self.assertTrue(passed, text)
+        self.assertIn("tests/test_a.py (the runner of its command is not installed)", text)
 
     def test_only_the_red_files_run_on_base_in_one_call(self):
         self.write("tests/test_b.py", "BROKEN\n")  # red on the base too: does not count
@@ -435,6 +504,14 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("tests/test_a.py", text)
 
+    def test_a_red_command_string_names_the_map_and_a_map_does_not(self):
+        self.job_commit("tests/test_a.py", "BROKEN\n")
+        for cmd, hinted in ((TEST_CMD, True), ({"*": TEST_CMD}, False)):
+            for runner in (self.runner, lambda _cmd, _cwd: (5, "no tests ran")):
+                with self.subTest(cmd=cmd, runner=runner), mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+                    passed, text = review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=runner)
+                    self.assertEqual((passed, "set a map of file pattern to command" in text), (False, hinted))
+
     def test_a_test_file_the_job_added_is_never_run_on_the_base(self):
         self.job_commit("tests/test_new.py", "BROKEN\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_new.py"]):
@@ -487,14 +564,6 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("could not run", text)
         self.assertIn("no venv", text)
-
-    def test_a_new_or_edited_red_test_file_is_selected_and_fails_the_check(self):
-        for rel in ("tests/test_new.py", "tests/test_a.py"):
-            with self.subTest(rel=rel):
-                self.job_commit(rel, "x = 'BROKEN'\n")
-                passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, ".", runner=self.runner)
-                self.assertFalse(passed)
-                self.assertIn(rel, text)
 
     def test_a_pytest_collection_error_on_the_base_is_a_check_error(self):
         base_output = "ERROR collecting tests/test_a.py\nERROR tests/test_a.py\nInterrupted: 1 error during collection\n"

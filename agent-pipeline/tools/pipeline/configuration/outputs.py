@@ -4,7 +4,7 @@ import importlib
 import pkgutil
 import re
 
-from .layout import AUDIT_DIFF_SLICE_NAME, AUDIT_FILE_RE, FIX_REPORT_NAME, SCOPE_FILE_RE, TASK_FILE_RE, TASKGATES_FILE_RE, VERDICT_FILE_RE
+from .layout import AUDIT_DIFF_SLICE_NAME, AUDIT_FILE_RE, FIX_REPORT_NAME, SCOPE_FILE_RE, TASK_FILE_RE, TASKGATES_FILE_RE, UNRUN_FILE_NAME, VERDICT_FILE_RE
 from .limits import ACCEPTANCE_TIMINGS_LOG
 
 STATE_NAME_SUFFIXES = ("_FILE", "_LOG", "_NAME", "_MARKER", "_LOCK")  # constant name endings that name a driver state file in a configuration module
@@ -71,4 +71,5 @@ OUTPUT_PROTECTED_RES = (
     _name_re(ACCEPTANCE_TIMINGS_LOG),
     _name_re(FIX_REPORT_NAME),
     _name_re(AUDIT_DIFF_SLICE_NAME),
-)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, the timing and fix report names and the diff slices (from their format constants)
+    _name_re(UNRUN_FILE_NAME),
+)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, the timing and fix report names, the diff slices and the unrun test lists (from their format constants)

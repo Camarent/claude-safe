@@ -19,13 +19,15 @@ from .configuration import (
     REPO_PATH_SEP,
     SHELL_COMMAND_FLAG_RE,
     SHELL_RUNNER_WORDS,
-    TEST_EXT_CLASS,
 )
 from .configuration import (
     JOB_CHECK_TAIL_LINES as TAIL_LINES,
 )
-from .shellwords import drop_redirects, split_commands
 
+SKIPPED_FOLDER = "in a folder of third-party or generated files"
+SUPPORT_FILE = "a test support file, not run alone"
+NOT_A_FILE = "not a file"
+FILTERED = "named by a Test line with other options, which may leave out its new tests"
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
 
@@ -70,69 +72,66 @@ def shell_argv(argv):
     return False
 
 
-def test_class(name):
-    """-> the runner class of the test file NAME (a pytest node id is cut off): its extension's class in TEST_EXT_CLASS, else the bare extension."""
-    ext = os.path.splitext(name.split(MARKER_NODE_SEP)[0])[1].lstrip(".")
-    return TEST_EXT_CLASS.get(ext, ext)
-
-
-def _command_words(part):
-    """-> the words of the first command of the Test line part PART: cut at a pipe or `;`, without its redirects and their targets."""
-    return split(drop_redirects(split_commands(part)[0]))
-
-
-def runner_prefixes(parts):
-    """-> [(argv before the test-file argument, or [] when other words follow the test files, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. A runner with such words cannot run another test file: with them it may select no test, without them it may fail. A shell-string part (shell_argv) is never a runner."""
-    out = []
-    for part in parts:
-        argv = _command_words(part)
-        if shell_argv(argv):
-            continue
-        sel = argv_selectors(argv)
-        if sel and argv.index(sel[0]):
-            first = argv.index(sel[0])
-            prefix = [] if any(w not in sel for w in argv[first:]) else argv[:first]
-            out.append((prefix, REPO_PATH_SEP in sel[0], test_class(sel[0])))
-    return out
-
-
 def changed_test_files(cwd, base):
-    """-> (runnable, skipped): the test files the job diff against BASE changes or adds and that exist in CWD, as sorted repo paths. A file under an AFFECTED_SKIP_DIRS folder is skipped (the runner cannot discover it). Deleted files and helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
+    """-> test_files of the paths the job diff against BASE changes or adds in CWD, untracked files too."""
     tracked = gitx.try_out(cwd, "diff", "--name-only", "--diff-filter=d", base, timeout=GIT_TIMEOUT_S) or ""
     new = gitx.try_out(cwd, "ls-files", "--others", "--exclude-standard", timeout=GIT_TIMEOUT_S) or ""
-    names = {n for n in (*tracked.splitlines(), *new.splitlines()) if n and os.path.isfile(os.path.join(cwd, n))}
-    runnable: list[str] = []
-    skipped: list[str] = []
-    for name in sorted(names):
-        if name in AFFECTED_NOT_TEST_PATHS or not re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(name)):
-            continue
-        in_skipped_dir = any(p in AFFECTED_SKIP_DIRS for p in name.split(REPO_PATH_SEP)[:-1])
-        (skipped if in_skipped_dir else runnable).append(name)
-    return runnable, skipped
+    return test_files(cwd, [*tracked.splitlines(), *new.splitlines()])
 
 
-def split_by_runner(todo, runners):
-    """-> (groups, rest): TODO files grouped by their runner class when RUNNERS (class -> prefix) holds that class, the rest in REST."""
-    groups: dict[str, list[str]] = {}
-    rest: list[str] = []
-    for n in todo:
-        cls = test_class(n)
-        if cls in runners:
-            groups.setdefault(cls, []).append(n)
-        else:
-            rest.append(n)
-    return groups, rest
+def test_files(cwd, paths):
+    """-> (files, {file: reason}): the test files among the repo paths PATHS that exist in CWD, sorted, and those
+    of them under an AFFECTED_SKIP_DIRS folder, never run. Helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
+    names = sorted(
+        n for n in set(paths) - AFFECTED_NOT_TEST_PATHS if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(n)) and os.path.isfile(os.path.join(cwd, n))
+    )
+    skipped = {n: SKIPPED_FOLDER for n in names if not set(AFFECTED_SKIP_DIRS).isdisjoint(n.split(REPO_PATH_SEP)[:-1])}
+    return [n for n in names if n not in skipped], skipped
 
 
-def affected_file(cwd, item):
-    """-> the repo path of one `Affected tests:` entry in CWD, or "" when it is no test file to run: prose after the path is dropped, `conftest.py` and a path that is not a file are skipped, a bare name is looked up under the tree."""
+def _may_filter(argv, names, bare_cmds):
+    """-> True when the Test line part ARGV that names the test files NAMES may run only some of their tests: a node id, or, unless its other words are
+    one of BARE_CMDS (the project's own commands without files), an option anywhere or a word after the first file. No runner's options are known here."""
+    others = [w for w in argv if w not in names]
+    if any(MARKER_NODE_SEP in n for n in names):
+        return True
+    after = set(argv[argv.index(names[0]) :]) - set(names)
+    return others not in bare_cmds and (bool(after) or any(w.startswith("-") and w != "--" for w in others))
+
+
+def split_named(files, parts, bare_cmds=()):
+    """-> (the FILES no Test line part of PARTS names, {file: reason} of those named only by parts that _may_filter). A part names a file by its path or
+    by the end of it (a bare file name)."""
+    full: set[str] = set()
+    cut: set[str] = set()
+    for argv in map(split, parts):
+        names = argv_selectors(argv)
+        if names:
+            paths = {os.path.normpath(n.split(MARKER_NODE_SEP)[0]) for n in names}
+            (cut if _may_filter(argv, names, bare_cmds) else full).update(paths)
+
+    def named(path, by):
+        return any(path == n or path.endswith(REPO_PATH_SEP + n) for n in by)
+
+    return [f for f in files if not named(f, full | cut)], {f: FILTERED for f in files if named(f, cut) and not named(f, full)}
+
+
+def affected_entry(cwd, item):
+    """-> (repo path, reason not to run it) of one `Affected tests:` entry in CWD. Prose after the path is dropped; a bare name is looked up under the
+    tree. Any file runs, whatever its name is: the plan named it. ("", "") when nothing in the tree has that name."""
     words = item.replace("`", " ").split()
     name = words[0] if words else ""
-    if not name.endswith(".py") or os.path.basename(name) == AFFECTED_SKIP_FILE:
-        return ""
-    if os.path.isfile(os.path.join(cwd, name)):
-        return name
-    if "/" in name:
+    path = name if name and os.path.exists(os.path.join(cwd, name)) else _find(cwd, name)
+    if not path:
+        return "", ""
+    if os.path.basename(path) == AFFECTED_SKIP_FILE:
+        return path, SUPPORT_FILE
+    return path, "" if os.path.isfile(os.path.join(cwd, path)) else NOT_A_FILE
+
+
+def _find(cwd, name):
+    """-> the repo path of the first file called NAME (a bare name) in the tree CWD, "" when none; AFFECTED_SKIP_DIRS are not searched."""
+    if not name or "/" in name:
         return ""
     for root, dirs, files in os.walk(cwd):
         dirs[:] = [x for x in dirs if x not in AFFECTED_SKIP_DIRS]
@@ -142,8 +141,8 @@ def affected_file(cwd, item):
 
 
 def not_run_note(n):
-    """-> the note for N `Affected tests:` entries that are no runnable test file."""
-    return f"{n} Affected entry(ies) not run: no such test file in the job tree, or conftest.py"
+    """-> the note for N `Affected tests:` entries that name nothing in the tree."""
+    return f"{n} Affected entry(ies) not run: no such file in the job tree"
 
 
 def _imported_by_changes(cwd, top):
