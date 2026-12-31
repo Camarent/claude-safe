@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -115,7 +116,7 @@ class CommandTest(unittest.TestCase):
 
     def _run(self, raw, *args, **environ):
         err = io.StringIO()
-        with mock.patch("sys.stdin", io.StringIO(raw)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+        with mock.patch("sys.stdin", io.TextIOWrapper(io.BytesIO(raw.encode()))), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             code = cs_report.main(["write", *args], environ, self.root)
         return code, err.getvalue()
 
@@ -130,6 +131,20 @@ class CommandTest(unittest.TestCase):
         code, err = self._run(_input("x", verdict="PASS"), **self._session("dev"))
         self.assertEqual((code, self.own.exists()), (1, False))
         self.assertIn("report not written: verdict 'PASS' is not one of", err)
+
+    def test_input_that_is_not_utf8_is_refused_with_the_reason(self):
+        for locale in ("C", "C.UTF-8"):  # Python reads stdin with another error rule in each
+            with self.subTest(locale=locale):
+                done = subprocess.run(
+                    [sys.executable, "-I", cs_report.__file__, "write"],
+                    input=b'{"verdict": "DONE"}\nbad \xff byte',
+                    env={**os.environ, **self._session("dev"), "LC_ALL": locale},
+                    capture_output=True,
+                    check=False,
+                    timeout=60,
+                )
+                self.assertEqual((done.returncode, self.own.exists()), (1, False))
+                self.assertTrue(done.stderr.startswith(b"report not written: the input is not UTF-8"), done.stderr)
 
     def test_a_session_may_not_write_another_report(self):
         code, err = self._run(_input("x", verdict="DONE"), "--report", str(self.reports / "report-a2.md"), **self._session("dev"))

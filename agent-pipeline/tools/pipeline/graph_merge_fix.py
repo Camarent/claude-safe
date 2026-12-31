@@ -23,6 +23,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .configuration.verdicts import DEV
 from .e1 import model_for
 from .run import Run
 from .steps_history import history
@@ -199,7 +200,7 @@ def _fix_gate_prompt(a, key, rep):
         f"FIX-GATE MODE: stage {a.stage}: the tasks of batch {key} merged into `{br}` in the main checkout, but a gate is red: read {rep} (every red gate is listed). "
         f"Fix the cause on `{br}` in the main checkout with the smallest change, run the red gate commands until green, commit. "
         f"Do not merge or remove any task branch. "
-        + tail(a, "{rid}", allowed(DONE, BLOCKED), "the gate commands you ran and their result, or (BLOCKED) what you could not fix and why")
+        + tail(a, "{rid}", allowed(DONE, BLOCKED), "the gate commands you ran and their result, or (BLOCKED) what you could not fix and why", DEV)
     )
 
 

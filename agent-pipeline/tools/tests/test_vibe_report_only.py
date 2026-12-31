@@ -24,6 +24,16 @@ from pipeline.configuration import (
 )
 from tests.support.tmpdirs import tracked_mkdtemp
 
+
+class NoteTextTest(unittest.TestCase):
+    def test_the_rerun_notes_leave_the_report_form_to_the_assignment(self):
+        """The assignment names the report command, which writes the VERDICT line itself: a note that asks for that line contradicts it."""
+        for note in (VIBE_NO_VERDICT_NOTE, VIBE_REPORT_ONLY_NOTE):
+            with self.subTest(note=note):
+                self.assertIn("report as the assignment says", note)
+                self.assertNotIn("VERDICT line", note)
+
+
 ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "time_limit": 900}
 AGENT_TOOLS = ("Read", "Edit", "Bash", "Task")
 NO_VERDICT = "notes, no verdict line\n"

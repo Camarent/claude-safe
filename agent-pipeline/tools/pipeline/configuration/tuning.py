@@ -73,10 +73,9 @@ GATE_SMOKE_ARGV = (
 )  # command that runs the import smoke in the gate env (the uv venv scripts/dev.sh uses); {repo} and {module} are filled in
 GATE_PROJECT_FILES = ("pyproject.toml",)  # project files that make a repo a Python project; the gate-env smoke runs only in a repo that has one
 VIBE_NO_VERDICT_RETRIES = 1  # re-runs on vibe of a session whose report file has no VERDICT line, before the role falls back to claude
-VIBE_NO_VERDICT_NOTE = (
-    "Your report file has no VERDICT line. Finish the report and end it with its VERDICT line, then answer."  # text added to the prompt of that re-run
-)
-VIBE_REPORT_ONLY_NOTE = "The work is already committed ({range}). Change no code. Run the task's Test lines, write the report and end it with its VERDICT line, then answer."  # text put in front of the prompt when a no-verdict session committed work (HEAD moved): a report-only re-run on vibe, or the claude fallback of a re-run that still gave no report; {range} is the commit range
+# text added to the prompt of that re-run
+VIBE_NO_VERDICT_NOTE = "Your last run left no valid report file. Finish the work and write the report as the assignment says, then answer."
+VIBE_REPORT_ONLY_NOTE = "The work is already committed ({range}). Change no code. Run the task's Test lines, write the report as the assignment says, then answer."  # text put in front of the prompt when a no-verdict session committed work (HEAD moved): a report-only re-run on vibe, or the claude fallback of a re-run that still gave no report; {range} is the commit range
 VIBE_REPORT_ONLY_CAP_S = 600  # seconds the report-only re-run may take (within the time cap left); smaller than VIBE_TIME_CAP_S: it only writes the report
 VIBE_SAME_REFUSAL_STOP = 2  # refusals of one rule (the same refusal text, backticked spans and absolute paths replaced) after which a vibe run stops; the total cap VIBE_MAX_DENIALS still applies to all rules; 0 = no same-rule stop
 GIT_LOCK_RETRY_CMDS = (("commit",), ("worktree", "add"))  # git subcommands gitx.run_locked retries when they fail on a lock file; every other call runs once

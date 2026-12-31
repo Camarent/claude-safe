@@ -42,6 +42,14 @@ def _target(named: str | None, environ: Mapping[str, str], cwd: Path) -> str:
     return path
 
 
+def _input() -> str:
+    """-> the text of stdin, decoded here: the locale of a session must not decide how a bad byte is read."""
+    try:
+        return sys.stdin.buffer.read().decode("utf-8")
+    except UnicodeDecodeError as err:
+        raise ReportError(f"the input is not UTF-8: {err}") from err
+
+
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cs-report", description="Write a report file from checked fields.")
     write = parser.add_subparsers(dest="command", required=True).add_parser("write", help="stdin: one JSON object with the fields, then the report text")
@@ -50,7 +58,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     environ = os.environ if environ is None else environ
     try:
         path = _target(args.report, environ, cwd or Path.cwd())
-        raw = sys.stdin.read()
+        raw = _input()
         write_text(path, fix_report(raw) if is_fix_report(path) else task_report(raw, environ.get(ENV_AGENT_KIND, "")))
     except ReportError as err:
         print(f"report not written: {err}", file=sys.stderr)
