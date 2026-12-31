@@ -157,7 +157,10 @@ def _ready_rounds(c):
     """pr-ready with a bounded fix round per new PR alert: a FAIL with a brief gets one fix-plan-pr-<n> step, then pr-ready-<n+1>. The round after the
     last allowed one carries `--final` (BLOCKED, no brief)."""
     last = c.cfg[FINDINGS_FIX_ROUNDS_KEY]
-    why = "after the last audit: mark the PR ready and wait for green CI (red = BLOCKED); new PR alerts = FAIL with a brief, one fix round"
+    why = (
+        "after the last audit: mark the PR ready and wait for green CI (red = BLOCKED); new PR alerts (or red CI when CI judges the final gates) "
+        "= FAIL, one fix round"
+    )
     for k in range(1, last + 2):
         sid = "pr-ready" if k == 1 else f"pr-ready-{k}"
         extra = f"--round {k}" + (" --final" if k == last + 1 else "")
@@ -170,9 +173,9 @@ def _ready_rounds(c):
                 c.tasks,
                 f"fix-plan-pr-{k}",
                 [last_report(c.evs, sid)],
-                "the PR has new GitHub findings.",
+                "the PR has new GitHub findings or red CI.",
                 f"fix-plan-pr-{k}",
-                "pr-ready FAILED on new PR alerts",
+                "pr-ready FAILED on new PR alerts or red CI",
             )
         ]
 

@@ -21,7 +21,7 @@ Fails: a `report:` line (malformed audit-tools line, missing `worktrees`, empty 
 Fails: `blocked: uncommitted changes` from `plan.py` → commit the listed files, then rerun.
 4. **Branch name.** The pipeline works on `stage/<feature>` (`branch_work`). If a hand-made branch exists, `git branch -m` it to that name, or its commits are lost to the new branch cut from master.
 Fails: the stage branch has another name → `git branch -m` it before the run, or its commits are missing from the stage.
-5. **pipeline.json.** `gates` = list of `{name, cmd}` (the project's lint/type/test commands; without gates the final test is a model run). Leave `max_tasks` unset (default 30) unless there is a reason. Validate with `python3 -c 'import json;json.load(open("pipeline.json"))'` after every hand edit (a trailing comma silently drops all settings).
+5. **pipeline.json.** `gates` = list of `{name, cmd}` (the project's lint/type/test commands; without gates the final test is a model run). Leave `final_gates` at `local` unless the project's CI runs every `gates_final` command on draft PRs. Leave `max_tasks` unset (default 30) unless there is a reason. Validate with `python3 -c 'import json;json.load(open("pipeline.json"))'` after every hand edit (a trailing comma silently drops all settings).
 Fails: the json check errors or settings vanish → fix the trailing comma or quote, rerun the json check.
 6. **AUDIT.md.** A fenced ```` ```audit-tools ```` block, lines `name | cwd | command | parser`, parsers from `tools/audit/audit_parsers.py` (ruff, bandit, vulture, lizard, gitleaks, pip-audit for Python). Check with `cs-audit <repo>`.
 Fails: `cs-audit <repo>` reports a malformed line or a missing tool → fix the line to `name | cwd | command | parser`, install the tool.

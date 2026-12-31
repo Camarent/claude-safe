@@ -12,6 +12,7 @@ from .configuration import (
     GH_CHECKS_PENDING_RC,
     MASTER_MERGED_STEP,
     QUEUED_NO_START_S,
+    final_gates_on_ci,
 )
 from .pr_base import BlockedError
 
@@ -78,21 +79,55 @@ class QueuedWatch:
             )
 
 
+def has_workflows(repo) -> bool:
+    """True when REPO has a folder of GitHub workflows."""
+    return (Path(repo) / ".github" / "workflows").is_dir()
+
+
+def workflow_rows(runs) -> list[dict]:
+    """-> the workflow runs among RUNS: only they carry `started` (pr_checks.ci_runs), a check run has none."""
+    return [x for x in runs if "started" in x]
+
+
+def _settled(read, polls):
+    """-> a read that gives the runs of READ only once they are all finished and the same in more than POLLS reads in a row: a workflow may
+    register after another one ended."""
+    last, same = None, 0
+
+    def settled():
+        nonlocal last, same
+        runs = read()
+        now = sorted((x["name"], x["status"], x["conclusion"], str(x.get("id"))) for x in runs)
+        last, same = now, same + 1 if now == last else 1
+        return runs, same > polls and all(x["status"] == "COMPLETED" for x in runs)
+
+    return settled
+
+
+def _finished(read, polls):
+    """-> a read that gives the runs of READ and True once all are finished; no run at all counts after more than POLLS reads."""
+    empty = 0
+
+    def finished():
+        nonlocal empty
+        runs = read()
+        empty = empty + 1 if not runs else 0
+        return runs, all(x["status"] == "COMPLETED" for x in runs) if runs else empty > polls
+
+    return finished
+
+
 def ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock, sha=None):
-    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet). `head_runs(repo, cfg, sha)` reads the runs of the head; `sha` is the head already chosen, None reads the PR head."""
+    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet); with the final gates on CI every list is (_settled). `head_runs(repo, cfg, sha)` reads the runs of the head; `sha` is the head already chosen, None reads the PR head."""
     if sha is None:
         sha = pr_base.view(repo, br, "headRefOid")
-    has_workflows = (Path(repo) / ".github" / "workflows").is_dir()
-    empty = 0
     watch = QueuedWatch()
+    judge = _settled if final_gates_on_ci(cfg) else _finished
+    attempt = judge(lambda: head_runs(repo, cfg, sha), CI_EMPTY_POLLS if final_gates_on_ci(cfg) or has_workflows(repo) else 0)
 
     def read():
-        nonlocal empty
-        runs = head_runs(repo, cfg, sha)
-        empty = empty + 1 if not runs else 0
-        if runs and all(x["status"] == "COMPLETED" for x in runs):
-            return runs
-        if not runs and (not has_workflows or empty > CI_EMPTY_POLLS):
+        runs, done = attempt()
+        if done:
             return runs
         watch.tick(queued_unstarted(runs), br)
         return None

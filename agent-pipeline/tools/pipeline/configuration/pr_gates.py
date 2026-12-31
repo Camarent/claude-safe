@@ -23,6 +23,7 @@ LOCK_CHECK_ARGS = ("scripts/dev.sh", "lockcheck")  # pr-ready runs this in the r
 LOCK_DRIFT_MSG = "venv differs from uv.lock: run scripts/dev.sh sync"  # the pr-ready warning when LOCK_CHECK_ARGS exits 1 (never blocks)
 # pr-ready check runs: conclusions that count as red (a check run that did not pass or was not run to the end)
 CHECK_CANCELLED_CONCLUSION = "CANCELLED"  # a cancelled run: a superseded one is not red when a newer run of its name is not cancelled
+CHECK_SKIPPED_CONCLUSION = "SKIPPED"  # a workflow or job that did not run: with the final gates on CI it may be the one that tests
 CHECK_RED_CONCLUSIONS = ("FAILURE", CHECK_CANCELLED_CONCLUSION, "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")
 CHECK_RUNS_PER_PAGE = 100  # check runs requested per API page of a head
 CHECK_RUNS_FORBIDDEN_MARKERS = (

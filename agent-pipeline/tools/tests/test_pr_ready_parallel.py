@@ -49,7 +49,7 @@ class ReadyFlowCase(unittest.TestCase):
     def fake_checks(self, result):
         """A checks fake: records the CI wait start, waits for the gates to start (a serial run times out), then returns RESULT."""
 
-        def checks(repo, cfg, br, limit=None, sha=None):
+        def checks(repo, cfg, br, limit=None, clock=None, sha=None):
             self.order.append("checks")
             self.ci_started.set()
             self.ci_overlap_ok = self.gates_started.wait(WAIT_S)
@@ -89,7 +89,7 @@ class OverlapAndOrder(ReadyFlowCase):
         no_checks = subprocess.CompletedProcess(["gh"], 1, "no checks reported", "")
         checks_read = []
 
-        def checks(repo, cfg, br, limit=None, sha=None):
+        def checks(repo, cfg, br, limit=None, clock=None, sha=None):
             checks_read.append(self.order[:])
             self.ci_started.set()
             return no_checks if len(checks_read) == 1 else GREEN

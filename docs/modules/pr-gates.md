@@ -37,6 +37,7 @@ Every check run of the PR head must be green, and every alert the PR adds must b
 - `checks_optional` names check runs only. A red required check always blocks.
 - The merge is pinned to one sha: the checks are read for that sha, and the merge names that sha with `--match-head-commit`.
 - `pr-ready` pushes the branch first, then runs the local gates beside the CI wait (`ready_text`). The PR is marked ready only after the local gates and the checks are green. A draft that had no checks gets a second CI wait after it is marked ready.
+- With `final_gates` = `ci`, CI judges the final gates (`ci_judges`): `gates_gate` leaves `gates_final` out and names them, red CI is a fix round until `--final`, and a CI with no successful run or with any skipped one is "no checks": `pr-ready` then runs every gate locally, and the merge is BLOCKED. A moved head or a cancelled run is BLOCKED, never red. [ci_final.py](../../agent-pipeline/tools/pipeline/ci_final.py) reads the same checks at the end of each phase.
 - The pr-ready report keeps the BLOCKED reason: the CI poll lines that follow it in the report do not replace or hide it. A reader of the report sees why the step stopped, not only the last poll.
 - Gate usage and the trailing-comment check on a `Test:` line run at plan time, before any PR exists. They are not PR gates; see [scripts.md](scripts.md) (Invariants, "Gate usage").
 

@@ -8,7 +8,7 @@ from typing import Any, NamedTuple
 
 from audit.gate_tail import gate_tail, is_warning
 
-from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings
+from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings, worktree_base
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
     CHECKS_TIMEOUT_S,
@@ -25,7 +25,11 @@ from .configuration import (
     TEST_ENV_KEY,
     all_gates_of,
     ci_gate_env,
+    final_gates_of,
+    final_gates_on_ci,
+    gates_of,
     limit_text,
+    merge_gates_of,
     test_env,
     tool_setting,
 )
@@ -45,7 +49,7 @@ from .configuration.pr_gates import (
 from .pr_base import BlockedError
 from .pr_checkruns import CiReadError
 from .pr_findings_brief import write_brief
-from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, poll, queued_unstarted
+from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, has_workflows, poll, queued_unstarted, workflow_rows
 from .scratch import run_tmpdir
 
 
@@ -126,10 +130,49 @@ def _left_head(repo, br, sha, runs) -> bool:
     return bool(pr_checkruns.cancelled(runs)) and pr_base.view(repo, br, "headRefOid") != sha
 
 
+NO_CHECKS = "no checks reported"
+
+
+def no_checks(checks) -> bool:
+    """True when CHECKS (pr_checks) say that CI proved nothing: neither green nor red."""
+    return bool(checks.returncode) and NO_CHECKS in (checks.stdout + checks.stderr)
+
+
+def ci_judges(repo, cfg) -> bool:
+    """True when CI judges the final gates of REPO: the project says so (`final_gates`), and the repo has an `origin` and no nested
+    local repo, whose work CI cannot see."""
+    return final_gates_on_ci(cfg) and has_origin(repo) and not worktree_base.nested_repos(repo)
+
+
+def left_to_ci(repo, cfg) -> str:
+    """-> "final gates left to CI: <names>", so the owner sees what CI must run; "" when CI judges none."""
+    names = [g["name"] for g in final_gates_of(cfg)] if ci_judges(repo, cfg) else []
+    return f"final gates left to CI: {', '.join(names)}" if names else ""
+
+
+def _proves_nothing(repo, cfg, runs, jobs_read) -> bool:
+    """True when the finished RUNS are no answer: there are none. With the final gates on CI also when a workflow or job was skipped (it may be the
+    one that tests; `checks_optional` names a job that may be), when the jobs could not be read (JOBS_READ false), and when no run succeeded, judged by
+    the workflow runs alone where the repo has workflows."""
+    if not final_gates_on_ci(cfg):
+        return not runs
+    judges = workflow_rows(runs) if has_workflows(repo) else runs
+    return not jobs_read or bool(pr_checkruns.skipped(runs)) or not any(pr_checkruns.is_success(x) for x in judges)
+
+
+def _refuse_stopped(repo, br, sha, runs) -> None:
+    """Raise CiReadError when the finished RUNS of SHA do not judge the code: the PR head has moved on, or the runs were cancelled."""
+    head = pr_base.view(repo, br, "headRefOid")
+    if head != sha:
+        raise CiReadError(f"the head of {br} moved from {sha} to {head} while its checks were read: run the step again")
+    if names := pr_checkruns.only_cancelled(runs):
+        raise CiReadError(f"checks of {br} at {sha} were cancelled ({', '.join(names)}): run them again, then the step")
+
+
 def pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, sha=None) -> subprocess.CompletedProcess:
     """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
     runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the head SHA, never `gh pr checks`; None reads the PR head.
-    A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s. With `queued_names` (a list), the names of the runs QUEUED with no start time are appended to it.
+    With the final gates on CI a moved head or cancelled runs raise CiReadError too (_refuse_stopped). A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s. With `queued_names` (a list), the names of the runs QUEUED with no start time are appended to it.
     The head sha read is the args of the answer, so a red text can name it."""
     if sha is None:
         sha = pr_base.view(repo, br, "headRefOid")
@@ -137,9 +180,21 @@ def pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, s
     runs = ci_wait(functools.partial(_head_runs, fallback=fallback), repo, cfg, br, limit, clock, sha) if limit else _head_runs(repo, cfg, sha, fallback)
     if queued_names is not None:
         queued_names.extend(queued_unstarted(runs))
-    pending = bool(pr_checkruns.pending(runs)) or _left_head(repo, br, sha, runs)
+    pending = bool(pr_checkruns.pending(runs))
+    if final_gates_on_ci(cfg) and not pending:
+        _refuse_stopped(repo, br, sha, runs)
+    else:
+        pending = pending or _left_head(repo, br, sha, runs)
     bad = _ci_failed(runs)
-    rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
+    rc, out = (
+        (GH_CHECKS_PENDING_RC, "pending")
+        if pending
+        else (1, ", ".join(bad))
+        if bad
+        else (1, NO_CHECKS)
+        if _proves_nothing(repo, cfg, runs, not fallback)
+        else (0, "")
+    )
     source = CHECK_RUNS_FALLBACK_NOTE if fallback else ""
     return subprocess.CompletedProcess(["gh", "run", "list", "--commit", sha or ""], rc, out, source)
 
@@ -277,11 +332,13 @@ def _passed_gate(repo, c, tree, env=None):
         return None
 
 
-def gates_gate(repo, cfg, br, runner=None) -> str:
-    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; a gate with a green record for the identical tree is skipped and named. A red gate runs once more: green on the retry is a flake and counts green; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `pr_base.run`."""
+def gates_gate(repo, cfg, br, runner=None, everything=False) -> str:
+    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; where CI judges the final gates (ci_judges), `gates_final` and those lines are left to it unless EVERYTHING; a gate with a green record for the identical tree is skipped and named. A red gate runs once more: green on the retry is a flake and counts green; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `pr_base.run`."""
     run_cmd = runner or pr_base.run
-    gates = all_gates_of(cfg)
-    ci = ci_commands(repo, cfg)
+    on_ci = not everything and ci_judges(repo, cfg)
+    gates = [*gates_of(cfg), *merge_gates_of(cfg)] if on_ci else all_gates_of(cfg)
+    ci = [] if on_ci else ci_commands(repo, cfg)
+    left = left_to_ci(repo, cfg) if on_ci else ""
     before = ci_clean.snapshot(repo)
     tail_n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
     red, skipped = [], []
@@ -303,7 +360,7 @@ def gates_gate(repo, cfg, br, runner=None) -> str:
         ci_clean.remove_new(repo, before)
     if red:
         raise BlockedError(f"{PR_GATES_STEP} red on {br}: {'; '.join(red)}; fix them, then run pr-ready again")
-    return "\n".join([f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green", *skipped])
+    return "\n".join([f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green", *skipped, *([left] if left else [])])
 
 
 CI_OFF_NOTE = "CI unavailable by setting: merged on green local gates"
@@ -366,12 +423,15 @@ def _squash_forbidden(repo) -> bool:
 
 
 def _checks_wait(repo, cfg, br, clock=SystemClock) -> None:
-    """Polls the checks of `br` until none is pending (pr_checks_timeout), then raises Blocked unless they are green."""
+    """Polls the checks of `br` until none is pending (pr_checks_timeout), then raises Blocked unless they are green. No checks pass, but not with the
+    final gates on CI: then nothing has judged the head that merges."""
+    if final_gates_on_ci(cfg) and no_checks(pr_checks(repo, cfg, br, checks_timeout(cfg), clock=clock)):
+        raise BlockedError(f"CI gave no usable result for the head of {br}: check it and merge by hand, then skip {MASTER_MERGED_STEP}")
     watch = QueuedWatch()
     c = poll(lambda: checks_read(pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, what=f"checks of {br}")
     if c is None:
         raise BlockedError(f"checks of {br} still pending after the wait: merge by hand when green, then skip {MASTER_MERGED_STEP}")
-    if c.returncode and "no checks reported" not in (c.stdout + c.stderr):
+    if c.returncode and not no_checks(c):
         sha = c.args[-1]
         names = failing(repo, cfg, br, sha)
         raise BlockedError(

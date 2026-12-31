@@ -5,10 +5,25 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from subprocess import CompletedProcess
 from typing import Any
 
+from .configuration import all_gates_of, final_gates_on_ci
 from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE
 from .pr_base import BlockedError
 from .pr_checkruns import CiReadError
-from .pr_checks import CI_OFF_NOTE, CiRedError, FindingsRun, checks_timeout, ci_off, failing, findings_gate, gates_gate, pr_checks, red_log_tails
+from .pr_checks import (
+    CI_OFF_NOTE,
+    CiRedError,
+    FindingsFoundError,
+    FindingsRun,
+    checks_timeout,
+    ci_judges,
+    ci_off,
+    failing,
+    findings_gate,
+    gates_gate,
+    no_checks,
+    pr_checks,
+    red_log_tails,
+)
 from .pr_wait import SystemClock, head_pushed
 
 CONCURRENT_STEPS = 2  # the local gates and the CI wait: one worker each
@@ -20,12 +35,13 @@ def _outcome(future: Future) -> tuple[Any, BaseException | None]:
     return (None, err) if err is not None else (future.result(), None)
 
 
-def _draft_checks(repo, cfg, br, clock=SystemClock) -> CompletedProcess:
-    """-> the checks of the draft PR BR, waited for up to checks_timeout(cfg), on the head the push reached (head_pushed); raises Blocked naming the still running checks when the wait ends."""
+def draft_checks(repo, cfg, br, clock=SystemClock) -> CompletedProcess:
+    """-> the checks of the draft PR BR, waited for up to checks_timeout(cfg), on the head the push reached (head_pushed);
+    raises Blocked naming the still running checks when the wait ends."""
     limit = int(checks_timeout(cfg))
     sha = head_pushed(repo, br, limit, clock)
     try:
-        return pr_checks(repo, cfg, br, limit, sha=sha)
+        return pr_checks(repo, cfg, br, limit, clock=clock, sha=sha)
     except CiReadError:
         raise
     except BlockedError:
@@ -36,14 +52,14 @@ def _ci_part(open_and_note: Callable[[], str], repo, cfg, br):
     """-> (open note, checks): opens the draft PR, then waits for its checks. A Blocked of the wait comes back as the value, so the caller can still mark the PR ready first."""
     opened = open_and_note()
     try:
-        return opened, _draft_checks(repo, cfg, br)
+        return opened, draft_checks(repo, cfg, br)
     except BlockedError as err:
         return opened, err
 
 
-def _red(repo, cfg, br, checks) -> CiRedError | None:
+def red_ci(repo, cfg, br, checks) -> CiRedError | None:
     """-> the CiRedError of CHECKS when they are red; 'no checks reported' is not red, a Blocked value is not judged here."""
-    if isinstance(checks, BlockedError) or checks.returncode == 0 or "no checks reported" in (checks.stdout + checks.stderr):
+    if isinstance(checks, BlockedError) or checks.returncode == 0 or no_checks(checks):
         return None
     sha = checks.args[-1]  # the head sha _pr_checks read
     names = failing(repo, cfg, br, sha)
@@ -53,7 +69,7 @@ def _red(repo, cfg, br, checks) -> CiRedError | None:
 
 def _ci_note(repo, cfg, br, checks) -> str:
     """-> 'checks green' (with the source when the workflow runs alone were read) or 'no checks configured'; raises the CiRedError of red checks."""
-    if (red := _red(repo, cfg, br, checks)) is not None:
+    if (red := red_ci(repo, cfg, br, checks)) is not None:
         raise red
     if checks.returncode:
         return "no checks configured"
@@ -68,7 +84,8 @@ def _with_findings(run: FindingsRun, text) -> str:
 
 def ready_text(run: FindingsRun, *, open_and_note, mark_ready) -> str:
     """-> the pr-ready text. The local gates and the CI part (open, then the check wait) run at once; `mark_ready()` runs only after green gates.
-    Raises Blocked for red gates, CiRedError for red CI (after the findings gate), and the Blocked of an unopened PR or unfinished checks."""
+    Raises Blocked for red gates, CiRedError for red CI (after the findings gate; FindingsFoundError before the last round
+    when CI judges the final gates), and the Blocked of an unopened PR or unfinished checks."""
     repo, cfg, br = run.repo, run.cfg, run.br
     if ci_off(cfg):  # no CI: the local gates are the only gates, then the PR is opened and marked ready
         gates = gates_gate(repo, cfg, br)
@@ -80,7 +97,7 @@ def ready_text(run: FindingsRun, *, open_and_note, mark_ready) -> str:
         gates, gate_err = _outcome(gates_future)
         ci, ci_err = _outcome(ci_future)
     if gate_err is not None:  # nothing is marked ready on a red gate
-        red = _red(repo, cfg, br, ci[1]) if ci_err is None else None
+        red = red_ci(repo, cfg, br, ci[1]) if ci_err is None else None
         if red is None:
             raise gate_err
         findings_gate(run, str(red))  # new alerts (FAIL) win over both reds
@@ -91,11 +108,17 @@ def ready_text(run: FindingsRun, *, open_and_note, mark_ready) -> str:
     ready = mark_ready()
     if isinstance(checks, BlockedError):
         raise checks
-    if checks.returncode and "no checks reported" in (checks.stdout + checks.stderr):
-        checks = _draft_checks(repo, cfg, br)  # the checks may have started since the first read
+    if no_checks(checks):
+        checks = draft_checks(repo, cfg, br)  # the checks may have started since the first read
     try:
         note = _ci_note(repo, cfg, br, checks)
     except CiRedError as red:
         findings_gate(run, str(red))
+        if ci_judges(repo, cfg) and not run.final:  # CI is the final test here: its red gets a fix round, as a red final test does
+            raise FindingsFoundError(str(red)) from red
         raise red
+    if no_checks(checks) and final_gates_on_ci(cfg):  # never green by silence
+        if not all_gates_of(cfg):
+            raise BlockedError(f"CI gave no usable result for {br}, and pipeline.json has no gates to run here")
+        gates = gates_gate(repo, cfg, br, everything=True)
     return _with_findings(run, f"{gates}; {opened}; {ready}; {note}")

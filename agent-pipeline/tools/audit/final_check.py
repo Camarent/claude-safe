@@ -7,7 +7,8 @@ Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json
 A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
 even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). `VERDICT: DONE` only when all pass, else
-`VERDICT: FAIL` with the failing commands first."""
+`VERDICT: FAIL` with the failing commands first. With `--ci NAME` (setting `final_gates` = "ci") the CI of the pushed stage branch of NAME gives the
+verdict, and the commands run here only when CI gives none."""
 
 import argparse
 import contextlib
@@ -408,15 +409,32 @@ def final_env(cfg, workspace, repo) -> dict:
     return {**os.environ, **test_env(cfg, workspace), **ci_gate_env(repo)}
 
 
+def _ci_answer(a) -> tuple[str, str]:
+    """-> (verdict, text) of CI for `--ci`; the verdict is "" when CI gave none, or was not asked (then no text either)."""
+    if not a.ci:
+        return "", ""
+    from pipeline import ci_final  # the PR modules load only for a run that reads CI
+
+    return ci_final.read(a.dir, a.stage, a.ci)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=".")
     ap.add_argument("--stage", default="")
+    ap.add_argument("--ci", default="", metavar="NAME", help="read the CI of the stage branch of NAME (feature or stage) first")
     ap.add_argument("--base-head", help=argparse.SUPPRESS)  # ignored: a driver started before this option went still sends it; drop after one release
     a = ap.parse_args(argv)
+    verdict, ci_text = _ci_answer(a)
+    if verdict:
+        print(f"VERDICT: {verdict}\n{ci_text}")
+        return 0
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
     cmds = commands(cfg, repo, merge=True, final=True)
+    if not cmds and ci_text:  # there is no code to fix: the lead must see why CI gave no answer
+        print(f"VERDICT: BLOCKED\n{ci_text}, and pipeline.json has no gates to run here")
+        return 0
     if not cmds:
         print("VERDICT: FAIL\nno `gates`, `gates_merge` or `gates_final` in pipeline.json: nothing to run")
         return 0
@@ -437,7 +455,7 @@ def main(argv=None):
         ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
     out = report(results, gates)
-    lines = [*growth_ok, *flaky_lines(flaky, gates)]
+    lines = [*([f"{ci_text}: the gates ran here"] if ci_text else []), *growth_ok, *flaky_lines(flaky, gates)]
     print("\n".join([out, *lines]) if lines else out)
     return 0
 

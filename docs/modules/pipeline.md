@@ -31,6 +31,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [cli_wave_status.py](../../agent-pipeline/tools/pipeline/cli_wave_status.py) - status and follow views of the stage driver.
 - [phases_publish.py](../../agent-pipeline/tools/pipeline/phases_publish.py) - publish steps after the release merge.
 - [phases_test.py](../../agent-pipeline/tools/pipeline/phases_test.py) - final test and web-test batches.
+- [ci_final.py](../../agent-pipeline/tools/pipeline/ci_final.py) - the final test read from CI (`final_gates` = `ci`).
 - [plan_check_feature.py](../../agent-pipeline/tools/pipeline/plan_check_feature.py) - feature folder checks of `plan.py check`.
 - [plan_check_notes.py](../../agent-pipeline/tools/pipeline/plan_check_notes.py) - carried-over and later notes checks.
 - [plan_check_publish.py](../../agent-pipeline/tools/pipeline/plan_check_publish.py) - PUBLISH, UX and UI registry checks.

@@ -23,7 +23,7 @@ from .configuration import (
 )
 from .configuration.pr_gates import LOCK_CHECK_ARGS, LOCK_DRIFT_MSG
 from .pr_base import BlockedError
-from .pr_checks import CI_OFF_NOTE, HEAD_BEHIND_TEXT, FindingsFoundError, FindingsRun, checks_timeout, ci_off, has_origin, head_recheck
+from .pr_checks import CI_OFF_NOTE, HEAD_BEHIND_TEXT, FindingsFoundError, FindingsRun, checks_timeout, ci_off, has_origin, head_recheck, left_to_ci
 from .pr_land import branch_cleanup, landed_step, local_merge, sweep
 from .pr_ready import ready_text
 from .pr_release import release, version_bump
@@ -144,8 +144,10 @@ def append_body(repo, br, note) -> None:
 
 
 def _refresh_body(a_dir, repo, cfg, stage, br) -> None:
-    """Edit the PR body of BR to the generated one (pr_body.build, CI-off note kept). Best effort: a failed edit or read changes nothing."""
-    body = pr_body.build(a_dir, stage) + (f"\n\n{CI_OFF_NOTE}" if ci_off(cfg) else "")
+    """Edit the PR body of BR to the generated one (pr_body.build, plus the CI-off note or the gates left to CI).
+    Best effort: a failed edit or read changes nothing."""
+    note = CI_OFF_NOTE if ci_off(cfg) else left_to_ci(repo, cfg)
+    body = pr_body.build(a_dir, stage) + (f"\n\n{note}" if note else "")
     try:
         pr_base.run(["gh", "pr", "edit", br, "--body", body], repo)
     except pr_base.BlockedError:
