@@ -68,8 +68,7 @@ class ResearchTaskTest(unittest.TestCase):
         self.assertEqual((r["action"], r["agent"], r["role"], r["model"]), ("dispatch", "scout", "scout", "haiku"))
         self.assertNotIn("E1", r.get("why", ""))
         self.assertIn(f".work/s/{TASK['id']}.md", r["prompt"])
-        self.assertIn("VERDICT: DONE|BLOCKED", r["prompt"])
-        self.assertIn("no Write tool", r["prompt"])
+        self.assertIn("the key verdict (DONE|BLOCKED)", r["prompt"])
 
     def test_scout_done_commits_the_report_by_research_apply(self):
         r = self.nxt(self.scout_run("DONE"))

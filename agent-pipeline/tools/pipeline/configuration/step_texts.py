@@ -96,7 +96,7 @@ SCRIPT_CRASH_REASON = "script step crashed"  # the reason prefix of a script ste
 
 EXAM_UNPROVEN_REASON = "examination missing, malformed or without proof"  # the reason of an examiner report no script can take a verdict from
 UNPROVEN_NOTE = (  # the retry prompt of such a report
-    "the previous report gave no proof a script can read: its status block needs the examination key in the shape the brief gives; "
+    "the previous report gave no proof a script can read: it needs the examination key in the shape the brief gives; "
     "a FIXES, `partly met` or `not met` needs a high or medium finding you ran, inside the entry and new, a scenario that cannot run here is listed "
     "under `unchecked`, and a pairs report names each pair it ran"
 )

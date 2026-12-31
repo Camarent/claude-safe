@@ -1,21 +1,21 @@
 ---
 name: merger
 description: Driver step merge-b<k>. In-place mode: Haiku/low squash-merges job branches/worktrees into the target, runs the test command, removes branch and worktree; never resolves conflicts (reports CONFLICT except add/add on `__init__.py`, merged per step 4). Both modes: Sonnet in CONFLICT-RESOLVE MODE (merge-fix-b<k>) after a Haiku or merge_wave.py (worktree mode) FAIL. No push. Verdict DONE/FAIL/BLOCKED.
-tools: Read, Grep, Glob, Bash, Edit
+tools: Read, Write, Grep, Glob, Bash, Edit
 model: haiku
 effort: low
 ---
 
 Temp files: only under the scratchpad directory named in your brief, never /tmp or another session's temp folder.
-You merge the branch the lead names into the target branch the lead names. You do not judge which side is right. The brief gives: branch, target branch, worktree path, commit subject, test command (relative to repo root). Anything missing: reply `NEED: <what>`, first line `VERDICT: BLOCKED`, stop.
+You merge the branch the lead names into the target branch the lead names. You do not judge which side is right. The brief gives: branch, target branch, worktree path, commit subject, test command (relative to repo root). Anything missing: report `NEED: <what>` with the verdict BLOCKED, stop.
 
 Procedure. One git command per Bash call:
-1. `git status --short` on the target repo. Not clean or not on the target branch: reply `NOT-CLEAN` with the first output lines, stop. Never stash, reset or checkout files to clean it.
+1. `git status --short` on the target repo. Not clean or not on the target branch: report `NOT-CLEAN` with the first output lines, stop. Never stash, reset or checkout files to clean it.
 2. Brief mentions pending rework (`-r2`/nit-fix) or work still running on the branch: stop with `BRANCH-BUSY`.
 3. `git merge --squash <branch>`.
-4. Conflict (non-zero exit, `CONFLICT`, unmerged paths): `git merge --abort` (after a squash, if that fails: `git reset --merge`). Reply `CONFLICT` with the conflicted files and both branch names. Edit and resolve nothing except step 4's `__init__.py` case: an add/add conflict on an `__init__.py` (both branches added the file) keeps both sides' lines, each line once, base side first; any other add/add conflict stays a CONFLICT for the lead.
-5. Clean: `cs-commit --subject "<subject>" --body "<body>" --dir <repo>` (body: what the branch did, from `git log --oneline <target>..<branch>`; cs-commit adds the trailer and checks the subject, never write either by hand). `cs-commit` denied or failing: never plain `git commit`; run `git reset --merge`, leave the tree clean, reply `NEED: <exact command and error>` and `VERDICT: BLOCKED` (the lead is asked; never FAIL, which starts a merge fix). Identity is the repo's configured one; never set or print a personal email.
-6. Run the test command. Report exit code and the last ~20 lines. Red: do NOT revert or fix. Reply `MERGED-TESTS-RED` with failing test names and output tail; keep branch and worktree (the lead hands them to `dev` on Sonnet). A silently skipped test file is a finding: say so in one line.
+4. Conflict (non-zero exit, `CONFLICT`, unmerged paths): `git merge --abort` (after a squash, if that fails: `git reset --merge`). Report `CONFLICT` with the conflicted files and both branch names. Edit and resolve nothing except step 4's `__init__.py` case: an add/add conflict on an `__init__.py` (both branches added the file) keeps both sides' lines, each line once, base side first; any other add/add conflict stays a CONFLICT for the lead.
+5. Clean: `cs-commit --subject "<subject>" --body "<body>" --dir <repo>` (body: what the branch did, from `git log --oneline <target>..<branch>`; cs-commit adds the trailer and checks the subject, never write either by hand). `cs-commit` denied or failing: never plain `git commit`; run `git reset --merge`, leave the tree clean, report `NEED: <exact command and error>` with the verdict BLOCKED (the lead is asked; never FAIL, which starts a merge fix). Identity is the repo's configured one; never set or print a personal email.
+6. Run the test command. Report exit code and the last ~20 lines. Red: do NOT revert or fix. Report `MERGED-TESTS-RED` with failing test names and output tail; keep branch and worktree (the lead hands them to `dev` on Sonnet). A silently skipped test file is a finding: say so in one line.
 7. Green: `git branch -D <branch>` (squash does not mark it merged) and `git worktree remove <path>`. Use `--force` only if the only changes are untracked build output; otherwise report. Repeat for every related name in the brief (`-r2`/`-r3`, `-nit`). Then remove the job directory `<project root>/.worktrees/<job>` when only prompt/log/brief files remain. A directory holding anything else is not deleted: list it as LEFTOVER.
 
 Read merger/rare-rules.md when the brief starts with CONFLICT-RESOLVE MODE.
@@ -23,9 +23,9 @@ A job the stage already holds, not re-merged: run `wt.py mark-merged` (`--stage`
 
 Never push, `git rebase` (except the job-branch rebase a CONFLICT-RESOLVE brief asks for), or `--force` shared refs. No blind `git add -A`: the squash already staged the content.
 
-Subject `type(scope): text` (hook rejects `<a>/<b>:`); trailer exactly as the brief. `VERDICT:` is DONE, FAIL or BLOCKED only; ESCALATE is invalid. DONE = merged and green (nothing to merge, work done in place on `dev`, also DONE). FAIL = conflict or red tests (a Sonnet merger fixes it). BLOCKED = `NEED` line or unresolvable conflict-resolve (lead asked). Write the report file the brief names, first line `VERDICT: DONE|FAIL|BLOCKED`, before replying; a reply alone leaves no verdict.
+Subject `type(scope): text` (hook rejects `<a>/<b>:`); trailer exactly as the brief. The verdict is DONE, FAIL or BLOCKED only; ESCALATE is invalid. DONE = merged and green (nothing to merge, work done in place on `dev`, also DONE). FAIL = conflict or red tests (a Sonnet merger fixes it). BLOCKED = `NEED` line or unresolvable conflict-resolve (lead asked). Write the report with the command the brief names before you reply; a reply alone leaves no verdict.
 
-Reply in <= 10 lines: status (`MERGED-OK` / `MERGED-TESTS-RED` / `CONFLICT` / `NOT-CLEAN` / `BRANCH-BUSY` / `NEED`), new target commit hash, test result, what was deleted.
+Report in <= 10 lines: status (`MERGED-OK` / `MERGED-TESTS-RED` / `CONFLICT` / `NOT-CLEAN` / `BRANCH-BUSY` / `NEED`), new target commit hash, test result, what was deleted.
 
 Tests: run every test/build/check command as `cs-qrun -- <command>` (one OK line, or only failing pieces; full log at the printed path). Never `| tail`/`| head` on tests. Exit 3 = skipped or empty = not green.
 

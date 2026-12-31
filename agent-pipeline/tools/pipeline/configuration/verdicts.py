@@ -36,6 +36,8 @@ UX_REVIEWER = "ux-reviewer"
 FRESHNESS_AUDITOR = "freshness-auditor"  # docs freshness audit: one Haiku pass per feature at its finish phase (no escalation)
 EXAMINER = "examiner"  # proves one backlog entry by running code (examiner.py); the probe of an entry runs as this agent too (entry_probe.py)
 AUDITORS = ("sec-auditor", "arch-auditor", UX_REVIEWER, FRESHNESS_AUDITOR, EXAMINER)
+# read-only agents: their Write tool reaches the input file of their own report and nothing else (report_guard.py)
+REPORT_ONLY_AGENTS = (TESTER, WEB_TESTER, MERGER, SCOUT, *(agent for agent in AUDITORS if agent != UX_REVIEWER))
 
 ROLES = {  # role -> (allowed verdicts, safe verdict when the report is unclear)
     DEV: ((DONE, ESCALATE, BLOCKED), BLOCKED),
@@ -55,15 +57,6 @@ ROLES = {  # role -> (allowed verdicts, safe verdict when the report is unclear)
     **dict.fromkeys(AUDITORS, ((CLEAN, FIXES, BLOCKED), BLOCKED)),
     **dict.fromkeys(AUDITOR_ESCALATE, ((CLEAN, FIXES, BLOCKED, ESCALATE), BLOCKED)),  # first pass only: ESCALATE reruns the audit once on Opus
 }
-
-REPORT_TOOL_ROLES = (
-    DEV,
-    REVIEWER,
-    DOCS_WRITER,
-    OPS,
-    PUBLISHER,
-    ARCHITECT,
-)  # the dispatched agents with the Write tool: they write their report with `cs-report write`; the other roles hand it over as their reply
 
 RERUN_FROM = {  # role -> the history() rule of its automatic re-run (cli_wave.recover_unreported): a review re-run keeps the dev, a script re-run keeps the whole task
     REVIEWER: {"from": "review"},

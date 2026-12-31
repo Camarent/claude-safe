@@ -12,7 +12,6 @@ from .audit_fix_size import fix_rounds as _fix_rounds
 from .audit_fix_size import small_fix
 from .audit_format import PromptSpec, audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
 from .audit_intake import SEC_RUNS_FLAG, audit_report_name, fix_nits_clause, nits_clause, nits_rerun, opus_gap, sec_runs
-from .audit_intake import save_audit_reply as save_audit_reply  # re-export: driver.py imports it from here
 from .audit_scan_phases import pr_alerts_phase, scans_phase
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys

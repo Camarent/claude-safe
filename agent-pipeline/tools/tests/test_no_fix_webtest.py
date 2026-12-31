@@ -68,7 +68,7 @@ class WebtestTaskTest(_Base):
         self.assertEqual((r["action"], r["agent"], r["role"], r["model"]), ("dispatch", "web-tester", "web-tester", "haiku"))
         self.assertIn("--state-dir", r["prompt"])
         self.assertIn(f".work/s/{TASK['id']}.md", r["prompt"])
-        self.assertIn("VERDICT: PASS|FAIL|BLOCKED", r["prompt"])
+        self.assertIn("the key verdict (PASS|FAIL|BLOCKED)", r["prompt"])
 
     def test_web_tester_pass_runs_the_test_lines_by_script(self):
         r = self.nxt(self.wt_run("PASS"))

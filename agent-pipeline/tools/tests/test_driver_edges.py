@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pipeline import cli_wave, driver, graph, graph_batch
+from pipeline.audit_intake import keep_audit_report
 from pipeline.configuration import AUDIT_HISTORY_DIR, AUDIT_HISTORY_INDEX, SCRIPT_OUTPUT_MAX
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -168,11 +169,16 @@ class StageArchiveWiring(unittest.TestCase):
             fh.write(AUDITOR_HEADER)
         return {"result": AUDITOR_HEADER}
 
+    def keeping_orch(self, *_a):
+        """`orch report` of the auditor's step: it keeps the report under audits/, where the archive reads it."""
+        keep_audit_report(self.w, {"task": "audit-sec", "role": "sec-auditor"}, "PASS", AUDITOR_HEADER)
+        return {"verdict": "PASS"}
+
     def test_finished_stage_auditor_report_lands_in_history_and_is_indexed(self):
         dispatch = {"id": "a1", "agent": "sec-auditor", "model": "sonnet", "prompt": "p", "task": "audit-sec"}
         with (
             mock.patch.object(driver, "_dev_session", side_effect=self.finished_auditor),
-            mock.patch.object(driver, "orch", return_value={"verdict": "PASS"}),
+            mock.patch.object(driver, "orch", side_effect=self.keeping_orch),
         ):
             driver.run_one(self.c, dispatch)
         history = os.path.join(self.a_dir, AUDIT_HISTORY_DIR)

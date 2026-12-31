@@ -8,6 +8,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
+from .briefs_text import report_ask
 from .configuration import (
     BLOCKED,
     DONE,
@@ -23,9 +24,8 @@ from .configuration import (
     TASKS_FILE,
     WORK_DIR,
     allowed,
-    report_input_path,
 )
-from .configuration.status_marks import MARK_GAP_TASKS, REPORT_TOOL_ASK, STATUS_KEYS_TEXT
+from .configuration.status_marks import MARK_GAP_TASKS
 from .verdicts import block_int, stricter_verdict
 
 logger = logging.getLogger(__name__)
@@ -101,8 +101,7 @@ _CONTRADICTION_RE = re.compile(r"^GAP:\s*contradiction\b", re.I)
 
 def _report_ask(report_path: str, words: str) -> str:
     """How the plan-reviewer writes its report to REPORT_PATH with one of the verdict WORDS."""
-    command = f"{REPORT_WRITE_CMD} --report {report_path}"
-    return REPORT_TOOL_ASK.format(what="your report", source=report_input_path(report_path), command=command, allowed=words) + STATUS_KEYS_TEXT
+    return report_ask("your report", words, report_path, f"{REPORT_WRITE_CMD} --report {report_path}")
 
 
 def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) -> str:

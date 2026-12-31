@@ -9,6 +9,7 @@ HOST_AGENT_PREFIX = "pl-"  # scripts/host_agents.py installs the container agent
 ENV_REVIEW_DIR = "PIPELINE_REVIEW_DIR"  # set for the reviewer session only: the one directory it may edit (tools/review_guard.py)
 ENV_SCRATCH_DIR = "PIPELINE_SCRATCH_DIR"  # set for every agent session: the stage scratch dir WORK_DIR/<stage>/SCRATCH_DIR (also TMPDIR unless pipeline.json test_env sets it); review_guard lets the reviewer write there
 ENV_REPORT_FILE = "PIPELINE_REPORT_FILE"  # set for every dispatched agent session: the absolute path of its report file, the only one cs_report.py then writes; the vibe pre_tool guard lets that one path be written outside the worktree
+ENV_REPORT_STEP = "PIPELINE_REPORT_STEP"  # the step of the report (`audit-exam-L7`, `probe-L7`): picks the readers of an examiner report
 ENV_REPORT_FILES = "PIPELINE_REPORT_FILES"  # fixer and plan review: the reports of the session, an os.pathsep list (report_input.py)
 ENV_OUTPUT_FILES = "PIPELINE_OUTPUT_FILES"  # set for a dev session: os.pathsep list of the work-folder files its task's Outputs line names; the vibe pre_tool guard lets those exact paths be written outside the worktree (protected names refused)
 ENV_AGENT_KIND = "PIPELINE_AGENT_KIND"  # set for every agent session: its dispatch agent name (denial_log.py records it per denial)

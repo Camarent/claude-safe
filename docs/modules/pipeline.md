@@ -12,6 +12,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 ## Split tool modules
 - [cmd_guard_rules.py](../../agent-pipeline/tools/cmd_guard_rules.py) - sed, servectl and backlog tool rules of cmd_guard. A `backlog.py` or `backlog_loop.py` is another project's file only when it exists and `pipeline/backlog_wake.py` does not lie beside it; in a checkout from before the rename both stay denied.
 - [review_guard_rules.py](../../agent-pipeline/tools/review_guard_rules.py) - path, git and redirect rules of review_guard.
+- [report_guard.py](../../agent-pipeline/tools/pipeline/report_guard.py) - the write rule of the read-only agents (`REPORT_ONLY_AGENTS`: tester, web-tester, merger, scout, the auditors except ux-reviewer, examiner): their Write tool reaches only the input file `<report>.in` of the session's own report. Links and `..` are resolved, and with no known report path every write is denied. An error of the hook itself, a failed import too, denies the call. review_guard applies it to a Claude session, vibe_confine to a Vibe session; only the merger keeps its Edit tool, to resolve conflicts.
 - [qrun_parts.py](../../agent-pipeline/tools/qrun_parts.py) - parsers of a finished test command's output.
 - [agent_files_rules.py](../../agent-pipeline/tools/localmodel/agent_files_rules.py) - read-only tools of the explorer model.
 - [localdev_pack.py](../../agent-pipeline/tools/localmodel/localdev_pack.py) - local developer context pack.

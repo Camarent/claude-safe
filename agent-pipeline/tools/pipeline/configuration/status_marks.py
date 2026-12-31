@@ -4,7 +4,7 @@ FINDING_SKIP_PATTERN = r"^\W*(?:VERDICT\s*:|REPORT\s+a\d+|wrong\W*\d+)"  # lines
 # status block: one fenced JSON object in a report (report_marks.py reads it, verdicts.status_block parses it)
 STATUS_FENCE = "json status"  # info string of the fence: a line ```json status opens it, a line ``` closes it
 EVENT_MARKS_KEY = "marks"  # report event field: the marks of the report (report_marks.record_marks)
-STATUS_KEYS_TEXT = (  # the keys of the status object a report carries, for both asks below
+STATUS_KEYS_TEXT = (  # the keys of the JSON object a report starts from, for the ask below
     'Mark keys and shapes: counts {"wrong": int, "risky": int, "nit": int}; plan_error str; '
     'spec_conflict str; plan_gap {"cause": str, "text": str}; no_fix str; exact_fix bool; need str; '
     'check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {"kind": str, "why": str}; '
@@ -15,11 +15,6 @@ STATUS_KEYS_TEXT = (  # the keys of the status object a report carries, for both
     "after the warning of the cap a PASS or CLEAN with an entry does not count; a normal limit of your method, such as a sample, stands in the text. "
     "Leave out a mark you did not find."
 )
-STATUS_BLOCK_ASK = (  # the closing instruction for a report handed over as a reply: the writer adds the status block itself
-    "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict "
-    "(the same word as the VERDICT line) and the keys of the marks you found, then a line ```; "
-    "the VERDICT line stays the first line. "
-) + STATUS_KEYS_TEXT
 # The instruction for a report written with the tool (REPORT_WRITE_CMD).
 # {what}: the report, {source}: its input file, {command}: the call, {allowed}: the verdict words.
 REPORT_TOOL_ASK = (
@@ -63,6 +58,10 @@ ANSWER_FIX, ANSWER_DROP = "fix", "drop"  # the two answers an audit gives a nits
 NITS_MISSING_KEY = "nits_missing"  # report event field: the offered nits ids an audit left unanswered (audit_intake); absent when none
 NITS_RETRY_KEY = "nits_retry"  # retry event field: the one free re-run of an audit for its missing nits answers (audit_intake)
 MARK_EXAMINATION = "examination"  # status block only: {"status": word, "findings": [finding], "pairs": [text]} of an examiner report (examiner.judge)
+MARK_MANUAL = (
+    "manual"  # status block only: list of {"item": int, "answer": one of MANUAL_ANSWERS, "evidence": text}, one per item an acceptance reviewer judged
+)
+MANUAL_ANSWERS = ("PASS", "FAIL", "UNKNOWN")  # UNKNOWN: only a person can judge the item
 MARK_SOURCE = "source"  # stored marks only: where the marks came from, SOURCE_BLOCK or SOURCE_TEXT
 SOURCE_BLOCK = "block"  # the marks hold a status block of the report
 SOURCE_TEXT = "text"  # the marks were read from the report text (no status block, or an old event)
@@ -104,6 +103,7 @@ MARK_TYPES = {
     MARK_RETRO: list,
     MARK_NITS_ANSWERS: list,
     MARK_EXAMINATION: dict,
+    MARK_MANUAL: list,
 }
 
 EXACT_FIX_LINE = r"^\s*EXACT-FIX:\s*(\S+):(\d+)\s+(\S.*?)\s*$"  # reviewer report line `EXACT-FIX: <file>:<line> <replacement text>`: a one-line exact fix; a FAIL past the Haiku rework limit with it gets one Sonnet dev round, without it BLOCKED

@@ -12,6 +12,7 @@ import re
 import shlex
 import sys
 
+from . import report_guard
 from .configuration import HOOK_LIMIT_ARG, HOOK_MARK_ARG, HOOK_MIN_ARGS, HOOK_STATE_ARG, PRACTICES_DIR, TOOLS_DIR, report_input_path
 from .shellwords import segments_of, substitution_bodies
 from .vibe_brace import (
@@ -79,6 +80,7 @@ BASH_TOOLS = (
 )  # the pre_tool `tool_name` of a shell command: Vibe sends the qualified name (its reference: hooks, wire protocol)
 PATH_KEYS = ("path", "file_path")
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
+AGENT_ARG = "agent="  # the pre-tool hook's named argument carrying the agent of the session
 REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
 READ_ARG = "read="  # the pre-tool hook's named argument carrying the project work dir: `read=<dir>`, a read root for recursive reads only (writes stay denied)
 PIPELINE_READ_DIRS = (
@@ -341,20 +343,36 @@ def _seg_bash_reason(seg, cwd, write_cwd, ctx: GuardContext) -> str:
     return runner_reason(argv)
 
 
-def check(data, worktree, scratch, report="", read="", outputs=()) -> str:
+def _path_key_reason(tool, args, worktree) -> str:
+    """-> '' when the write call names its file by one path key, else the deny text: with two, Vibe may write the one the guard did not judge."""
+    named = [k for k in PATH_KEYS if k in args]
+    if len(named) > 1:
+        return retryable(
+            f"{tool} call names more than one path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass one path key.",
+            f"`{tool}` with only `{PATH_KEYS[0]}` set.",
+        )
+    if not named or not isinstance(args[named[0]], str) or not args[named[0]]:
+        return retryable(
+            f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path.",
+            f"`{tool}` with `{PATH_KEYS[0]}` set to `{worktree}/file.md`.",
+        )
+    return ""
+
+
+def check(data, worktree, scratch, report="", read="", outputs=(), agent="") -> str:
     """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason.
     REPORT: the one report path the brief names (or '').
     READ: the project work dir a recursive read may reach (or ''); it is a read root only, no write is allowed there.
-    OUTPUTS: the listed Outputs files (vibe_outputs)."""
+    OUTPUTS: the listed Outputs files (vibe_outputs). AGENT: the session's agent; one that writes only its report is held to that (report_guard)."""
     tool = data.get("tool_name")
     args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:
-        p = next((args[k] for k in PATH_KEYS if isinstance(args.get(k), str) and args.get(k)), "")
-        if not p:
-            return retryable(
-                f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path.",
-                f"`{tool}` with `{PATH_KEYS[0]}` set to `{worktree}/file.md`.",
-            )
+        if why := _path_key_reason(tool, args, worktree):
+            return why
+        p = next(args[k] for k in PATH_KEYS if k in args)
+        if report_guard.is_guarded(tool, agent):
+            why = report_guard.deny_reason(p, worktree, report)
+            return retryable(why, "the input file of your report, as the brief names it.") if why else ""
         return _write_reason(p, worktree, scratch, report, outputs)
     if tool in BASH_TOOLS:
         cmd = args.get("command")
@@ -399,6 +417,11 @@ def _read_arg(argv) -> str:
     return os.path.abspath(named[0]) if named and named[0] else ""
 
 
+def _agent_arg(argv) -> str:
+    """The session's agent named by `agent=<name>` in ARGV[4:], or '' when none is named."""
+    return next((a[len(AGENT_ARG) :] for a in argv[4:] if a.startswith(AGENT_ARG)), "")
+
+
 def _side_hook(mode, argv, state) -> None:
     """`notify` logs an approval request as blocked; `pre-llm` prints the stop deny once LIMIT calls were blocked. Both fail open."""
     try:
@@ -437,7 +460,7 @@ def hook_main(argv) -> int:
     try:
         data = _json_in()
         rewritten, data = _rewritten(data, os.path.abspath(worktree))
-        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), _report_arg(argv), _read_arg(argv), outputs_arg(argv))
+        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), _report_arg(argv), _read_arg(argv), outputs_arg(argv), _agent_arg(argv))
         record_call(data, state)
     except (ValueError, OSError) as err:
         why = f"hook input cannot be checked ({err}); the call is denied."

@@ -14,6 +14,7 @@ from collections.abc import Callable
 
 from . import acceptance_skips, gitx, pr_body, retry_note, worktree, worktree_base, worktree_setup
 from .acceptance_rows import count_row_items
+from .briefs_text import report_ask
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_EYES_TAG,
@@ -53,9 +54,11 @@ from .configuration import (
     tool_setting,
     work_branch,
 )
+from .configuration.status_marks import MANUAL_ANSWERS, MARK_MANUAL
 from .plan_files import BULLET_PREFIX, PlanError, acceptance_items, checklist_items, none_line_reason
 from .slow_suite import REASON, is_timeout, record
 from .util import read_jsonl, read_text, strip_qrun_prefix, write_text
+from .verdicts import status_block
 
 LIMIT_SETTING = "ACCEPTANCE_TIMEOUT_S"  # the tool setting that limits one acceptance command
 QRUN = os.path.join(TOOLS_DIR, "qrun.py")
@@ -91,13 +94,12 @@ def qrun_runner(cmd, cwd, timeout) -> tuple[int, str]:
 
 
 PASS, UNKNOWN = "PASS", "UNKNOWN"  # verdicts of a MANUAL item (FAIL is imported from configuration); UNKNOWN: a human judgement, listed for the lead
-MISSING = "MISSING"  # verdict of a MANUAL item the reviewer reply has no line for: it blocks
-_MANUAL_VERDICT_RE = re.compile(r"^\s*(?:[-*]\s*)?MANUAL (\d+):\s*(PASS|FAIL|UNKNOWN)\b", re.MULTILINE)
+MISSING = "MISSING"  # verdict of a MANUAL item the reviewer gave no answer for: it blocks
 _QRUN_LOG_RE = re.compile(r"^(?:FAIL|OK|SKIPPED)[^\n(]*\(log: ([^)\n]+)\)", re.MULTILINE)  # qrun summary line naming its full log
 
 
 def manual_review_brief(manual, branch, base, docs, missing=None, note="", body_file="") -> str:
-    """-> reviewer brief for the `eyes:` texts MANUAL: check each against the diff `base...branch` and the DOCS, one `MANUAL n: PASS|FAIL|UNKNOWN` line per item.
+    """-> reviewer brief for the `eyes:` texts MANUAL: check each against the diff `base...branch` and the DOCS, one answer per item (MARK_MANUAL).
     MISSING: the item numbers (1-based) a reply left out; the brief then asks for those items only and keeps their numbers. None = all items.
     NOTE: the lead's retry note of the acceptance step, read first; "" = none.
     BODY_FILE: the file holding the full PR body of the stage; the brief names it as the only source of that body. "" = no body file."""
@@ -114,28 +116,23 @@ def manual_review_brief(manual, branch, base, docs, missing=None, note="", body_
     return (
         f"{retry}Check each manual item below against the code. Read the diff: `git diff {base}...{branch}`. Read these docs: {refs}. "
         "You cannot run the app: judge from the code, with file:line evidence.\n"
-        "Answer with exactly one line per item, in this form and no other: `MANUAL n: PASS|FAIL|UNKNOWN - <evidence>`. "
+        f'Your answers are the key "{MARK_MANUAL}" of your report: one {{"item": <number>, "answer": "{"|".join(MANUAL_ANSWERS)}", "evidence": "<file:line and what it shows>"}} '
+        "per item. "
         "PASS = the code shows the item holds; FAIL = it does not. "
         "UNKNOWN = a human judgement the diff and docs cannot settle (UNKNOWN does not fail the step; the lead decides): give it only when the item needs a person's eyes, never as a guess. "
-        "A missing line counts as MISSING and blocks. "
+        "A missing item counts as MISSING and blocks. "
         "A re-find of a DOM node the app redraws, which the task requires, is not a test retry "
         "and does not fail a no-retry item; re-running a failed test or assertion is still a retry.\n"
         f"{body}{lead}Items:\n{items}\n"
     )
 
 
-def _verdict_lines(reply) -> dict[int, str]:
-    """-> {item number: verdict} of the reviewer REPLY (`MANUAL i: PASS|FAIL|UNKNOWN`); the first line per item wins."""
+def manual_answers(report: str) -> dict[int, str]:
+    """-> {item number: answer} of an acceptance reviewer's REPORT (MARK_MANUAL of its status block); the first answer per item wins."""
     found: dict[int, str] = {}
-    for m in _MANUAL_VERDICT_RE.finditer(reply):
-        found.setdefault(int(m.group(1)), m.group(2))
+    for row in (status_block(report) or {}).get(MARK_MANUAL, []):
+        found.setdefault(row["item"], row["answer"])
     return found
-
-
-def manual_verdicts(reply, n) -> list[str]:
-    """-> the n verdicts of the reviewer REPLY (`MANUAL i: PASS|FAIL|UNKNOWN`, first line per item wins); an item with no line is MISSING."""
-    found = _verdict_lines(reply)
-    return [found.get(i, MISSING) for i in range(1, n + 1)]
 
 
 def pr_body_file(workspace, stage) -> str:
@@ -144,22 +141,23 @@ def pr_body_file(workspace, stage) -> str:
 
 
 def review_file(workspace, stage) -> str:
-    """-> the file the acceptance reviewer writes its verdict lines to; in the stage reports folder, where review_guard lets a reviewer write."""
+    """-> the report file of the acceptance reviewer, in the stage reports folder."""
     return os.path.join(workspace, WORK_DIR, stage, REPORTS_DIR, ACCEPTANCE_REVIEW_FILE)
 
 
-def claude_reviewer(workspace, stage) -> Callable[[str], str]:
-    """-> reviewer(brief) -> reply text: runs the reviewer agent in WORKSPACE; it writes its verdict lines to review_file, which is the reply."""
+def claude_reviewer(workspace, stage) -> Callable[[str], dict[int, str]]:
+    """-> reviewer(brief) -> {item number: answer}: runs the reviewer agent in WORKSPACE and reads the answers from its report."""
     from . import claude
     from . import session as session_mod
 
     path = review_file(workspace, stage)
 
-    def reviewer(brief) -> str:
+    def reviewer(brief) -> dict[int, str]:
         write_text(path, "")
-        prompt = f"{brief}\nWrite the answer lines to `{os.path.relpath(path, workspace)}`."
-        session_mod.session(claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, prompt, workspace), workspace, None)
-        return read_text(path)
+        ask = report_ask("your report", DONE, os.path.abspath(path), keys="DONE says that you answered; the answers say what holds. ")
+        env = session_mod.report_env("", path, ACCEPTANCE_STEP)  # no agent kind: DONE is no word of a reviewer who judges a diff
+        session_mod.session(claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, f"{brief}{ask}", workspace), workspace, None, env_extra=env)
+        return manual_answers(read_text(path))
 
     return reviewer
 
@@ -291,15 +289,16 @@ def _populate(repo, branch, wt, cfg):
 
 
 def _review_verdicts(manual_items, branch, cfg, reviewer, note="", body_file="") -> list[str]:
-    """-> one verdict per MANUAL item of MANUAL_ITEMS from the REVIEWER reply; a reply with no line for an item is asked again for those items."""
+    """-> one verdict per MANUAL item of MANUAL_ITEMS from the REVIEWER; an item without an answer is asked again."""
     base, docs = cfg["branch_release"], cfg.get("manual_review_docs") or []
-    reply = reviewer(manual_review_brief(manual_items, branch, base, docs, note=note, body_file=body_file))
-    for _ in range(cfg["manual_review_retries"]):  # a reply with no line for an item: ask for those items again, then keep both replies
-        missing = [i for i in range(1, len(manual_items) + 1) if i not in _verdict_lines(reply)]
+    answers = reviewer(manual_review_brief(manual_items, branch, base, docs, note=note, body_file=body_file))
+    numbers = range(1, len(manual_items) + 1)
+    for _ in range(cfg["manual_review_retries"]):  # an item with no answer: ask for those items again, the first answers stay
+        missing = [i for i in numbers if i not in answers]
         if not missing:
             break
-        reply += "\n" + reviewer(manual_review_brief(manual_items, branch, base, docs, missing, note=note, body_file=body_file))
-    return manual_verdicts(reply, len(manual_items))
+        answers = reviewer(manual_review_brief(manual_items, branch, base, docs, missing, note=note, body_file=body_file)) | answers
+    return [answers.get(i, MISSING) for i in numbers]
 
 
 def _apply_review(lines, items, branch, cfg, reviewer, note="", scripted=None, body_file=""):
@@ -377,7 +376,7 @@ def _passed_verdict(items, reviewer, human=0, scripted=()) -> str:
 
 def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str, str]:
     """-> (verdict, text). Writes .work/<stage>/acceptance.md; DONE when every cmd passed (no cmd = DONE), PASS-WITH-MANUAL when they passed and eyes: (MANUAL) items stay for the lead, else FAIL; BLOCKED when a cmd timed out and none failed (slow_suite: REASON, one slow-suite row each).
-    REVIEWER(brief) -> reply text dispatches the reviewer for the MANUAL items: an item answered FAIL, or with no line (MISSING), makes the step FAIL; an item answered UNKNOWN (a human judgement) stays for the lead and does not fail. No reviewer: MANUAL items stay for the lead.
+    REVIEWER(brief) -> {item number: answer} dispatches the reviewer for the MANUAL items: an item answered FAIL, or with no line (MISSING), makes the step FAIL; an item answered UNKNOWN (a human judgement) stays for the lead and does not fail. No reviewer: MANUAL items stay for the lead.
     A command that needs a file of a phase whose every task was skipped is not run (acceptance_skips): its line says SKIPPED and it fails nothing.
     The newest retry note of the step (the orch log's `retry` event for ACCEPTANCE_STEP) goes in front of the reviewer brief."""
     cfg, limit = project(workspace), _limit(workspace)

@@ -58,7 +58,9 @@ def report_verdict(d, text, report_id=""):
 
 
 _WHY_LINE = re.compile(r"^(?:VERDICT:\s*)?(?:BLOCKED|ESCALATE|FAIL|PASS|DONE|OK)\b:?\s*(.*)$")
-_HANDOFF_LINE = re.compile(r"^\W*REPORT\s+\S+\W*$")  # the agent's last reply line `REPORT <id>`: a handoff, never a reason
+_HANDOFF_LINE = re.compile(
+    r"^\W*REPORT\s+\S+\W*$|^# [\w-]+, \S+ \([0-9a-f]{7,40}\)$"
+)  # the agent's last reply line `REPORT <id>` or the head line of an audit report: never a reason
 
 
 def report_why(text):

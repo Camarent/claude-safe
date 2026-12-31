@@ -124,7 +124,7 @@ class RunTest(unittest.TestCase):
 
     def test_reviewed_manual_items_are_done_not_pass_with_manual(self):
         d = make_repo("## Acceptance checklist\n- cmd: true\n- eyes: looks right\n")
-        v, _ = acceptance.run(d, "f", "f", lambda c, w, t: (0, ""), reviewer=lambda brief: "MANUAL 1: PASS - ok")
+        v, _ = acceptance.run(d, "f", "f", lambda c, w, t: (0, ""), reviewer=lambda brief: {1: acceptance.PASS})
         self.assertEqual(v, DONE)
 
     def test_missing_manual_line_is_asked_again_once_for_those_items_only(self):
@@ -133,7 +133,7 @@ class RunTest(unittest.TestCase):
 
         def reviewer(brief):
             briefs.append(brief)
-            return "MANUAL 1: PASS - ok" if len(briefs) == 1 else ""
+            return {1: acceptance.PASS} if len(briefs) == 1 else {}
 
         v, _ = acceptance.run(d, "f", "f", lambda c, w, t: (0, ""), reviewer=reviewer)
         self.assertEqual(len(briefs), 2)
@@ -143,7 +143,7 @@ class RunTest(unittest.TestCase):
 
     def test_retry_that_fills_the_gap_passes(self):
         d = make_repo("## Acceptance checklist\n- cmd: true\n- eyes: looks right\n")
-        replies = iter(["", "MANUAL 1: PASS - ok"])
+        replies = iter([{}, {1: acceptance.PASS}])
         calls = []
 
         def reviewer(brief):
@@ -160,7 +160,7 @@ class RunTest(unittest.TestCase):
 
         def reviewer(brief):
             calls.append(brief)
-            return "MANUAL 1: PASS - ok"
+            return {1: acceptance.PASS}
 
         acceptance.run(d, "f", "f", lambda c, w, t: (0, ""), reviewer=reviewer)
         self.assertEqual(len(calls), 1)

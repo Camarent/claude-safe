@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from . import gitx, vibe_guard, vibe_log
 from .configuration import (
     BRIEF_TURNS_RE,
+    ENV_AGENT_KIND,
     ENV_OUTPUT_FILES,
     ENV_REPORT_FILE,
     ENV_SCRATCH_DIR,
@@ -366,7 +367,7 @@ def _confine_for(cwd, home, env_extra, read_dirs):
         (env_extra or {}).get(ENV_SCRATCH_DIR),
         tool_setting("VIBE_MAX_DENIALS"),
         VIBE_BLOCKED_MARK,
-        (env_extra or {}).get(ENV_REPORT_FILE, ""),
+        vibe_guard.OwnReport((env_extra or {}).get(ENV_REPORT_FILE, ""), (env_extra or {}).get(ENV_AGENT_KIND, "")),
         _work_root(read_dirs),
         [p for p in (env_extra or {}).get(ENV_OUTPUT_FILES, "").split(os.pathsep) if p],
     )

@@ -154,7 +154,7 @@ class ConfineTest(unittest.TestCase):
         reports = tracked_mkdtemp(prefix="reports-")
         report = os.path.join(reports, "report-a177.md")
         wt, scratch = _job()
-        path = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch, report=report)
+        path = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch, own=vg.OwnReport(report))
         with open(os.path.join(os.path.dirname(path), vg.VIBE_HOOKS_NAME), "rb") as f:
             hooks = tomllib.load(f)["hooks"]
         guard = next(h for h in hooks if h["type"] == "pre_tool")["command"]

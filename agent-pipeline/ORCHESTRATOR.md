@@ -25,11 +25,11 @@ Read only when starting pipeline work (planning or running stages). Agents and o
 
 **Docs follow the pipeline:** any change to tools, steps, flags, agents or `pipeline.json` keys updates the docs that describe them in the same pass.
 
-**Pipeline errors: fix the root cause.** On a BLOCKED step or pipeline error, do not just patch the task file and retry: find why the pipeline allowed it (plan check, brief, tool, docs), fix that with a test, then retry. Report the symptom fix and what became of the root cause: fixed, task added to the project, or task added to the pipeline project (`cs-backlog add --pipeline`).
+**Pipeline errors: find the root cause.** On a BLOCKED step or pipeline error, do not just patch the task file and retry: find why the pipeline allowed it (plan check, brief, tool, docs) and file that as a task (see "Lessons"), then clear the symptom and retry. Report the symptom fix and the id of the task.
 
 **Driver stop summary:** a BLOCKED stop prints a block summary per ask: the task title, then the report's verdict, counts and blocking lines. The lead acts on that summary; it opens a report or greps only when the summary does not answer.
 
-**Research task (`Type: research`):** read-only, answered by `scout` on Haiku. The lead relays the reply with `orch.py report --text`; the driver's `research_apply.py` writes it to the task's `Outputs:` path and commits it. The lead never edits the output file.
+**Research task (`Type: research`):** read-only, answered by `scout` on Haiku. The scout's report is the document; the driver's `research_apply.py` writes it to the task's `Outputs:` path and commits it. The lead never edits the output file.
 
 **Ops preflight:** before any dispatch the driver stops once and writes `BLOCKED.md` listing each open `ops-N` manual step with no skip event and no task dependency. The lead does each step, then `orch.py skip --step ops-N`. A step that waits for a task does not block.
 
@@ -119,13 +119,13 @@ Terse output: all agents except docs-writer, publisher, fixer and plan-reviewer 
 ## When stuck (review failed 2+ times, broken build, agent off course)
 1. Find where it went wrong, via scout or short reads (brief imprecise? task too big? wrong agent? false premise?).
 2. Break down token spend: which agent or task cost most and why (`retro/agent_cost.py`; per-task ledger `retro/ledger.py`, see "Cost").
-3. Fix the cause in the pipeline now (brief template, TEAM.md, agent definition, this file), then rerun at the right size.
+3. File the cause as a task (see "Lessons"), then rerun at the right size.
 
 ## Auto-fixer pause
 `cs-wave run` and `cs-wave feature` start the fixer in every repo (`pipeline/fixer_launch.py`); the launcher script only sets the flags. A driver that exits blocked with open asks gets one fixer session first (`agent-pipeline/agents/fixer.md`, run by the pause hook `pipeline/fixer_hook.py`); the driver is relaunched after it. Read the fix reports in `.work/<stage>/fixes/` before you act on an ask: `status` `needs-lead` or a repeat block is the lead's to fix (tooling or environment: the owner got a silent message that asks nothing); `needs-owner` means its `decision:` line went to the owner. `--no-fixer` or project key `fixer.enabled` false turns the hook off. Details: `docs/modules/fixer.md`.
 
 ## Lessons
-- Every failure, stall or repeated round yields a lesson. Name the cause in one line, then fix it where the cause lives, in the same pass, in one place only: one agent's behaviour or output format -> that `agents/<name>.md`; orchestration (order, retries, what the brief embeds, gates, caps) -> driver code (`cs-wave`, `pipeline/*.py`) plus a test, and a rule here only when no code can enforce it; plan or brief quality -> the architect description or the brief template in `practices/planning.md`; project facts (paths, env, data, domain quirks, lint rules) -> the project's CLAUDE.md, `.notes`, lint config or TEAM.md, never the shared pipeline. Prefer a script that enforces over text that asks. Never copy one lesson into several files. A lesson that names a project, path, env var or ID is a project lesson. New detail goes to the matching `practices/` file.
+- Every failure, stall or repeated round yields a lesson. A lesson is filed as a backlog task, never fixed in the same pass: a pipeline fault with `cs-backlog add --pipeline`, a project fault with `cs-backlog add` in the project. The entry names the cause in one line and the one place where it lives: one agent's behaviour or output format -> that `agents/<name>.md`; orchestration (order, retries, what the brief embeds, gates, caps) -> driver code (`cs-wave`, `pipeline/*.py`) plus a test, and a rule here only when no code can enforce it; plan or brief quality -> the architect description or the brief template in `practices/planning.md`; project facts (paths, env, data, domain quirks, lint rules) -> the project's CLAUDE.md, `.notes`, lint config or TEAM.md, never the shared pipeline. Prefer a script that enforces over text that asks. Never copy one lesson into several files. A lesson that names a project, path, env var or ID is a project lesson. New detail goes to the matching `practices/` file.
 - `orch.py report --text` fills only a missing or blank report file; it never overwrites an agent-written report.
 - Retro: when `/run-feature` says `retro needed`, run `orch.py retro` and write `.work/<stage>/retro/retro.md`; the retro files tasks and fixes nothing; rules: `practices/orch-pipeline.md` "Retro".
 - Post-publish steps: `index-refresh` (default on, flag `no-index`; a script after each batch merge, failure only warns) and `live-check` (`UI: yes` plus a `PUBLISH:` line, flag `no-live`; always `no-live` for private claude.ai artifacts, since the browser cannot log in). FAIL -> ask_main. No hand work by the lead.

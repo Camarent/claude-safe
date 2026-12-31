@@ -5,16 +5,29 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import review_guard_rules
-from pipeline import acceptance
-from pipeline.configuration import ACCEPTANCE_FILE, ACCEPTANCE_STEP, DONE, ENV_SCRATCH_DIR, EV_RETRY, FAIL, ORCH_LOG, PASS_WITH_MANUAL
+from pipeline import acceptance, report_write
+from pipeline import session as session_mod
+from pipeline.configuration import (
+    ACCEPTANCE_FILE,
+    ACCEPTANCE_STEP,
+    DONE,
+    ENV_REPORT_FILE,
+    ENV_SCRATCH_DIR,
+    EV_RETRY,
+    FAIL,
+    ORCH_LOG,
+    PASS_WITH_MANUAL,
+    report_input_path,
+)
 from tests.support.acceptance import make_repo
 
 PLAN = "# Plan: f\n\n## Acceptance checklist\n- cmd: `true` (exit 0)\n- eyes: button is blue\n- eyes: menu opens\n\n## Phases\n"
-PASS_ALL = "MANUAL 1: PASS - button.css:4\nMANUAL 2: PASS - menu.js:12\n"
+PASS_ALL = {1: "PASS", 2: "PASS"}
 
 
 def ok_runner(cmd, cwd, timeout):
@@ -26,7 +39,7 @@ class BriefAndParseTest(unittest.TestCase):
         brief = acceptance.manual_review_brief(["button is blue", "menu opens"], "feat/x", "main", ["README.md"])
         self.assertIn("git diff main...feat/x", brief)
         self.assertIn("`README.md`", brief)
-        self.assertIn("`MANUAL n: PASS|FAIL|UNKNOWN - <evidence>`", brief)
+        self.assertIn("PASS|FAIL|UNKNOWN", brief)
         self.assertIn("1. button is blue", brief)
         self.assertIn("2. menu opens", brief)
 
@@ -41,12 +54,20 @@ class BriefAndParseTest(unittest.TestCase):
         self.assertIn("re-find of a DOM node the app redraws", brief)
         self.assertIn("re-running a failed test or assertion is still a retry", brief)
 
-    def test_verdicts_parse_and_a_missing_line_is_missing(self):
-        self.assertEqual(acceptance.manual_verdicts(PASS_ALL, 2), ["PASS", "PASS"])
-        self.assertEqual(acceptance.manual_verdicts("MANUAL 2: FAIL - no\n", 2), ["MISSING", "FAIL"])
-        self.assertEqual(acceptance.manual_verdicts("MANUAL 1: PASS\nMANUAL 1: FAIL\n", 1), ["PASS"])
-        self.assertEqual(acceptance.manual_verdicts("MANUAL 1: UNKNOWN - a human must look\n", 1), ["UNKNOWN"])
-        self.assertEqual(acceptance.manual_verdicts("looks fine to me", 1), ["MISSING"])
+    def test_brief_asks_for_the_answers_as_a_field_of_the_report(self):
+        brief = acceptance.manual_review_brief(["menu opens"], "feat/x", "main", [])
+        self.assertIn('"manual"', brief)
+
+    def test_answers_come_from_the_report_the_tool_wrote_and_the_first_one_wins(self):
+        rows = [{"item": 2, "answer": "FAIL", "evidence": "menu.js:3"}, {"item": 2, "answer": "PASS", "evidence": "x"}]
+        report = report_write.task_report(json.dumps({"verdict": DONE, "manual": rows}))
+        self.assertEqual(acceptance.manual_answers(report), {2: FAIL})
+        self.assertEqual(acceptance.manual_answers("MANUAL 1: PASS - looks fine"), {})
+
+    def test_the_tool_refuses_an_answer_that_is_no_answer(self):
+        for row in ({"item": "1", "answer": "PASS", "evidence": "x"}, {"item": 1, "answer": "OK", "evidence": "x"}, {"item": 1, "answer": "PASS"}):
+            with self.subTest(row=row), self.assertRaises(report_write.ReportError):
+                report_write.task_report(json.dumps({"verdict": DONE, "manual": [row]}))
 
 
 class ReviewFileTest(unittest.TestCase):
@@ -55,6 +76,22 @@ class ReviewFileTest(unittest.TestCase):
             path = acceptance.review_file(d, "f/phases/05-finish")
             why = review_guard_rules.file_verdict("Write", {"file_path": path}, review_guard_rules.NO_WORKTREE)
         self.assertEqual(why, "")
+
+
+class ClaudeReviewerTest(unittest.TestCase):
+    def test_the_session_writes_the_review_file_with_the_report_command(self):
+        seen: dict = {}
+
+        def session(args, *_a, env_extra):
+            seen.update(prompt=args[-1], env=env_extra)
+            row = {"item": 1, "answer": "PASS", "evidence": "x"}
+            Path(env_extra[ENV_REPORT_FILE]).write_text(report_write.task_report(json.dumps({"verdict": DONE, "manual": [row]})), encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(session_mod, "session", session):
+            self.assertEqual(acceptance.claude_reviewer(d, "f")("brief\n"), {1: "PASS"})
+            self.assertEqual(seen["env"][ENV_REPORT_FILE], os.path.abspath(acceptance.review_file(d, "f")))
+        self.assertEqual(seen["prompt"].count("`cs-report write`"), 1)
+        self.assertIn(report_input_path(seen["env"][ENV_REPORT_FILE]), seen["prompt"])
 
 
 class ReviewerRunTest(unittest.TestCase):
@@ -78,14 +115,14 @@ class ReviewerRunTest(unittest.TestCase):
 
     def test_missing_verdict_blocks(self):
         d = make_repo(PLAN)
-        v, _ = acceptance.run(d, "f", "f", ok_runner, lambda brief: "MANUAL 1: PASS - ok\n")
+        v, _ = acceptance.run(d, "f", "f", ok_runner, lambda brief: {1: "PASS"})
         self.assertEqual(v, FAIL)
         md = open(os.path.join(d, ".work", "f", ACCEPTANCE_FILE), encoding="utf-8").read()
         self.assertIn("- MANUAL 2: MISSING: menu opens", md)
 
     def test_unknown_verdict_is_listed_for_the_lead_and_does_not_fail(self):
         d = make_repo(PLAN)
-        v, text = acceptance.run(d, "f", "f", ok_runner, lambda brief: "MANUAL 1: PASS\nMANUAL 2: UNKNOWN - the menu feel is a judgement\n")
+        v, text = acceptance.run(d, "f", "f", ok_runner, lambda brief: {1: "PASS", 2: "UNKNOWN"})
         self.assertEqual(v, PASS_WITH_MANUAL)
         md = open(os.path.join(d, ".work", "f", ACCEPTANCE_FILE), encoding="utf-8").read()
         self.assertIn("- MANUAL 2: UNKNOWN: menu opens", md)
@@ -102,7 +139,7 @@ class ReviewerRunTest(unittest.TestCase):
 
     def test_fail_verdict_blocks_and_says_so(self):
         d = make_repo(PLAN)
-        v, text = acceptance.run(d, "f", "f", ok_runner, lambda brief: "MANUAL 1: PASS\nMANUAL 2: FAIL - menu.js:3 missing\n")
+        v, text = acceptance.run(d, "f", "f", ok_runner, lambda brief: {1: "PASS", 2: FAIL})
         self.assertEqual(v, FAIL)
         self.assertIn("1 of 2 MANUAL item(s) not PASS", text)
 

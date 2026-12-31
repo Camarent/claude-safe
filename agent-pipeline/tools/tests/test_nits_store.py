@@ -360,13 +360,13 @@ class AuditIntakeTest(unittest.TestCase):
         _verdict, _reason, fields = self._intake(self._body(rows))
         self.assertEqual(fields, {NITS_MISSING_KEY: [self.open[1]]})
 
-    def test_answers_in_the_audit_report_file_count_when_the_reply_is_a_summary(self):
+    def test_answers_in_the_file_of_an_earlier_run_do_not_count(self):
         rows = [{"id": item_id, "answer": ANSWER_DROP, "reason": "cosmetic"} for item_id in self.open]
         report = Path(work_path(self.stage_dir, self.REPORT, create=True))
         report.write_text(self._body(rows), encoding="utf-8")
         retried = audit_intake.retry_event("audit-arch", self.open)
-        verdict, _reason, fields = self._intake("VERDICT: CLEAN\nFull report: audit-arch.md\n", evs=[retried])
-        self.assertEqual((verdict, fields), (CLEAN, {}))
+        verdict, _reason, _fields = self._intake("VERDICT: CLEAN\n", evs=[retried])
+        self.assertEqual(verdict, BLOCKED)
 
     def test_second_gap_after_the_rerun_is_blocked(self):
         retried = audit_intake.retry_event("audit-arch", [self.open[1]])

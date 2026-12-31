@@ -14,7 +14,8 @@ Known limits: no full shell parser. `$(...)`, variables in a path (denied when t
 scripts that write files are NOT detected; the brief and the agent file carry the rest of the rule.
 A malformed hook input (with the env var set) exits 2 with the reason on stderr (fail closed).
 
-Reads the hook JSON on stdin; prints a deny decision, or nothing to allow. Exit 0, except 2 for malformed input.
+Reads the hook JSON on stdin; prints a deny decision, or nothing to allow. Exit 0,
+except 2 for malformed input and for any error of the hook itself (fail closed).
 """
 
 import json
@@ -22,11 +23,24 @@ import os
 import shlex
 import sys
 
+
+def _deny_on_crash(kind, err, _trace):
+    """sys.excepthook of the hook: any error that ends it, a failed import too, denies the call.
+    Python's own exit code 1 would let it through."""
+    sys.stderr.write(f"review_guard: crashed ({kind.__name__}: {err}); every call is denied until it runs again. Restore the tools directory.\n")
+    sys.stderr.flush()
+    os._exit(2)
+
+
+if __name__ == "__main__":  # before the pipeline imports: they can fail too
+    sys.excepthook = _deny_on_crash
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cmd_guard
 import cmd_guard_rules
 import denial_log
-from pipeline.configuration import ENV_REVIEW_DIR, SNIP_WRAPPER
+from pipeline import report_guard
+from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REVIEW_DIR, SNIP_WRAPPER
 
 try:
     from pipeline.shellwords import short_flag, split_commands
@@ -345,6 +359,20 @@ def main_checkout_deny(data):
     return main_checkout_why(p, cwd)
 
 
+def report_only_deny(data):
+    """Deny text for a write tool call of an agent that may write only its own report (report_guard); '' for every other call. The report path counts only
+    for the agent the driver started: an agent that another session starts has none, so each write is denied."""
+    kind = os.environ.get(ENV_AGENT_KIND, "")
+    call = data if isinstance(data, dict) else {}
+    tool, agent = call.get("tool_name"), call.get("agent_type")
+    if tool == "Bash" or not report_guard.is_guarded(tool if isinstance(tool, str) else "", kind, agent):
+        return ""
+    known = not agent or report_guard.plain_name(agent) == report_guard.plain_name(kind)
+    ti, cwd = call.get("tool_input"), call.get("cwd")
+    path = ti.get(PATH_KEYS.get(tool, "")) if isinstance(ti, dict) and isinstance(tool, str) else None
+    return report_guard.deny_reason(path, cwd if isinstance(cwd, str) else os.getcwd(), os.environ.get(ENV_REPORT_FILE, "") if known else "")
+
+
 def log_denial(rule, data):
     """Record a deny in the stage denial log: the Bash command, or the Edit/Write path, with the session cwd."""
     tool = data.get("tool_name")
@@ -368,6 +396,10 @@ def main():
         data = json.load(sys.stdin)
     except ValueError:
         data = None
+    if why := report_only_deny(data):  # malformed input too: a read-only agent's call that cannot be read is denied
+        log_denial("report_only", data if isinstance(data, dict) else {})
+        _deny(why)
+        return 0
     why = main_checkout_deny(data)  # every session: a linked worktree never writes the main checkout
     if why:
         log_denial("main_checkout", data)

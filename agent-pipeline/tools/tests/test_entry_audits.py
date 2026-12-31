@@ -113,8 +113,8 @@ class OffEntryBacklogTest(EntryStage, unittest.TestCase):
     def test_an_arch_audit_covers_security_when_no_sec_audit_ran(self):
         d, body = {"role": "arch-auditor", "task": "audit-arch"}, f"VERDICT: CLEAN\n{OFF}\n- high tools/up.py: x\n"
         sec = [{"ev": "dispatch", "role": "sec-auditor"}]
-        self.assertEqual(security_findings(self.d, f"{self.d}/.work/s", d, body, []), ["high tools/up.py: x"])
-        self.assertEqual(security_findings(self.d, f"{self.d}/.work/s", d, body, sec), [])
+        self.assertEqual(security_findings(self.d, d, body, []), ["high tools/up.py: x"])
+        self.assertEqual(security_findings(self.d, d, body, sec), [])
 
     def test_the_backlog_gets_the_finding_and_no_fix_round_starts(self):
         steps = self.to_audits()

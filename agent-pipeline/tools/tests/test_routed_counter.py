@@ -89,7 +89,7 @@ class DevSessionCountsFallback(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = tmp.name
-        self.c = SimpleNamespace(dir=self.dir, stage="S", w=self.dir)
+        self.c = SimpleNamespace(dir=self.dir, stage="S", w=self.dir, log=os.path.join(self.dir, WORK_DIR, "S", ORCH_LOG))
         self.log = os.path.join(self.dir, WORK_DIR, "S", ORCH_LOG)
         self.d = {"id": "d-1", "agent": "dev", "model": "haiku"}
         for name, fake in (("session_cwd", lambda c, d: c.dir), ("scratch_env", lambda c: {}), ("guard_env", lambda c, d: {}), ("output_env", lambda c, d: {})):

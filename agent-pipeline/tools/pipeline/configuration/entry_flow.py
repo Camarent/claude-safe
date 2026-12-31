@@ -46,12 +46,15 @@ CARD_RAN = "[ran]"  # mark of a card line that was proved by running code
 CARD_NOT_CHECKED = "[not checked]"  # mark of a card line nobody ran
 CARD_NOT_WALKED = f"- the probe did not walk the finish phase {CARD_NOT_CHECKED}"  # the line a script writes for a missing finish section
 CARD_RESEARCH_LINE = "Status: research"  # card line: the entry needs facts first, so a research task comes before its design
+CARD_KEY = "card"  # field of a probe report: {section of CARD_SECTIONS: [point]}
+CARD_RESEARCH_KEY = "research"  # field of a probe report: true puts the CARD_RESEARCH_LINE above the card
 CARD_MAX_CHARS = 9000  # most card characters one brief carries; the brief names the file for the rest
 
 # examiner steps and their findings
 EXAMINER_STEP_PREFIX = "audit-exam-"  # step id prefix of the examiner of one entry (`audit-exam-L12`): an audit step by its prefix
 EXAM_AGAIN_SUFFIX = "-2"  # step id suffix of the second look, after the fix round
 PAIRS_STEP = "audit-exam-pairs"  # step id of the examiner of the entry pairs
+PAIRS_KEY = "pairs"  # key of the examination of PAIRS_STEP: each pair with what was run and seen
 EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET = "met", "partly met", "not met"  # the status words of an examination
 EXAM_NOT_CHECKED = "not checked"  # the status when no scenario could be run
 EXAM_STATUSES = (EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET, EXAM_NOT_CHECKED)

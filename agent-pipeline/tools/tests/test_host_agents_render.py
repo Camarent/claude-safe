@@ -1,11 +1,14 @@
 """scripts/host_agents.render: frontmatter is kept (even when empty) and only /root/.claude is rewritten (no I/O)."""
 
+import contextlib
+import io
 import json
 import os
 import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(TESTS))
@@ -15,6 +18,8 @@ from repo_layout import pipeline_src, repo_root
 ROOT = repo_root(__file__)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import host_agents as H
+from pipeline.configuration.verdicts import REPORT_ONLY_AGENTS
+from pipeline.vibe_guard import frontmatter_tools
 
 
 class TestRender(unittest.TestCase):
@@ -146,6 +151,60 @@ class TestInlineLp(unittest.TestCase):
     def test_description_reworded(self):
         out, _, _, _ = H.render_body("a script made it with `lp`; read it.", "/h")
         self.assertEqual(out, "a script made it; read it.")
+
+
+class WriteNeedsTheGuardTest(unittest.TestCase):
+    """--apply gives a read-only agent the Write tool only where the hook that holds it to its own report runs."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.claude = Path(tmp.name, ".claude")
+        self.wrapper = self.claude / "bin" / "cs-review-guard"
+        self.rule = self.claude / "tools" / "pipeline" / "report_guard.py"
+        for path in (self.wrapper, self.rule):
+            path.parent.mkdir(parents=True)
+            path.write_text("#!/bin/sh\n", encoding="utf-8")
+        self.wrapper.chmod(0o755)
+
+    def tools(self, agent="tester", **settings):
+        """-> the tools of AGENT as --apply installs it beside a settings.json that holds SETTINGS (none: no file)."""
+        if settings:
+            (self.claude / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(H.main(["--out", str(self.claude / "agents"), "--apply"]), 0)
+        return frontmatter_tools(self.claude / "agents" / f"pl-{agent}.md")
+
+    def hook(self, matcher="Edit|Write|NotebookEdit|Bash", command=None):
+        command = command or f"command -v {self.wrapper} >/dev/null 2>&1 && exec {self.wrapper} || exit 2"
+        return {"PreToolUse": [{"matcher": matcher, "hooks": [{"type": "command", "command": command}]}]}
+
+    def test_with_the_hook_the_agent_keeps_write(self):
+        for matcher in ("Edit|Write|NotebookEdit|Bash", "*", ""):
+            with self.subTest(matcher):
+                self.assertIn("Write", self.tools(hooks=self.hook(matcher)))
+
+    def test_without_a_working_hook_every_read_only_agent_loses_write(self):
+        for name, settings in {
+            "no settings": {},
+            "no hook": {"hooks": {}},
+            "other tools": {"hooks": self.hook("Bash")},
+            "other hook": {"hooks": self.hook(command="/usr/local/bin/snip hook")},
+            "missing wrapper": {"hooks": self.hook(command="exec /nowhere/bin/cs-review-guard")},
+            "hooks off": {"hooks": self.hook(), "disableAllHooks": True},
+        }.items():
+            for agent in REPORT_ONLY_AGENTS:
+                with self.subTest(name, agent=agent):
+                    self.assertNotIn("Write", self.tools(agent, **settings))
+        self.assertIn("Write", self.tools("dev"))
+
+    def test_a_guard_without_the_report_rule_does_not_count(self):
+        self.rule.unlink()
+        self.assertNotIn("Write", self.tools(hooks=self.hook()))
+
+    def test_broken_settings_do_not_count(self):
+        (self.claude / "settings.json").write_text("{", encoding="utf-8")
+        self.assertNotIn("Write", self.tools())
 
 
 if __name__ == "__main__":

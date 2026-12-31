@@ -236,8 +236,7 @@ class FreshnessAuditorAgent(unittest.TestCase):
         self.assertIn("model: haiku", front)
         self.assertIn("effort: low", front)
         tools = next(ln for ln in front.splitlines() if ln.startswith("tools:"))
-        self.assertNotIn("Edit", tools)
-        self.assertNotIn("Write", tools)
+        self.assertNotIn("Edit", tools)  # its Write reaches its own report only (test_report_guard)
         self.assertIn("VERDICT: CLEAN", text)
         self.assertIn("VERDICT: FIXES", text)
 

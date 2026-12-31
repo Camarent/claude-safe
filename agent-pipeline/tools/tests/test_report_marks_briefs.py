@@ -1,5 +1,6 @@
-"""The briefs ask for the report fields: a role that writes its report gets the cs-report call, merger, auditor and research briefs carry STATUS_BLOCK_ASK, and the ask's example cannot loosen a report's verdict."""
+"""Every brief of a role names the report command once and asks for no reply that a script would parse; the field list names every mark."""
 
+import argparse
 import json
 import os
 import sys
@@ -8,13 +9,22 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_format, briefs, phases, verdicts
-from pipeline.configuration import PASS, REPORT_WRITE_CMD, report_input_path
-from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_BLOCK_ASK, STATUS_KEYS_TEXT
-from pipeline.configuration.verdicts import FAIL, REVIEWER
+from pipeline import audit_format, briefs, briefs_webtest, entry_probe, examiner, phases, phases_test, plan_run, verdicts
+from pipeline.backlog_file import parse_line
+from pipeline.configuration import PASS, REPORT_WRITE_CMD, project, report_input_path
+from pipeline.configuration.entry_flow import PAIRS_STEP
+from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_FENCE, STATUS_KEYS_TEXT
+from pipeline.configuration.verdicts import AUDITORS, EXAMINER, FAIL, REVIEWER
 
 AUDIT_CFG = {"audit_file": "AUDIT.md", "branch_release": "master", "branch_work": "dev", "repo": None}
+ENTRY_LINE = "- L7 2026-12-30 [bug] a cut run loses its rows | done: a cut run keeps every row | from: demo"
 AUDIT_FLAGS = {"ui": False, "effort": None, "why": ""}
+
+
+def _entry():
+    entry = parse_line(ENTRY_LINE)
+    assert entry is not None
+    return entry
 
 
 class _Run:
@@ -58,19 +68,29 @@ class StatusBlockAskTest(unittest.TestCase):
                 self.assertIn(report_input_path(os.path.join(self.root, ".work", self.stage, "reports", "report-x1.md")), prompt)
                 self.assertIn(f"the key verdict ({words})", prompt)
                 self.assertEqual(prompt.count(STATUS_KEYS_TEXT), 1)
-                self.assertNotIn(STATUS_BLOCK_ASK, prompt)
                 self.assertTrue(prompt.endswith("Then reply with exactly: REPORT x1"))
 
-    def test_merger_brief_asks_for_status_block(self):
-        self.assertIn(STATUS_BLOCK_ASK, phases.merge_prompt(self.a, "wave 1", ["x"]))
-
-    def test_auditor_brief_asks_for_status_block(self):
-        prompt = audit_format.audit_prompt(self.a, AUDIT_CFG, AUDIT_FLAGS, False, audit_format.PromptSpec("arch", "sec-auditor", "", None))
-        self.assertIn(STATUS_BLOCK_ASK, prompt)
-
-    def test_research_brief_asks_for_status_block(self):
-        task = {"id": "task-1"}
-        self.assertIn(STATUS_BLOCK_ASK, briefs.research_prompt(self.a, task, "r1"))
+    def test_every_other_brief_names_the_report_command_once(self):
+        task, spec = {"id": "task-1"}, audit_format.PromptSpec
+        audits = {ag: audit_format.audit_prompt(self.a, AUDIT_CFG, AUDIT_FLAGS, False, spec("audit-x", ag, "", None)) for ag in AUDITORS if ag != EXAMINER}
+        cfg = project(self.root)
+        prompts = {
+            **audits,
+            "merger": phases.merge_prompt(self.a, "wave 1", ["x"]),
+            "tester": phases_test._final_test_step(self.a, cfg, "task-1", "final-test", {PASS}, {PASS})["prompt"],
+            "web-tester": phases_test._web_test_step(self.a, cfg, "task-1", "final-webtest", {PASS})["prompt"],
+            "web-tester task": briefs_webtest.webtest_prompt(self.a, task, "r1"),
+            "scout": briefs.research_prompt(self.a, task, "r1"),
+            "examiner": examiner.exam_prompt(self.a, cfg, "audit-exam-L7", ""),
+            "examiner pairs": examiner.exam_prompt(self.a, cfg, PAIRS_STEP, ""),
+            "probe": entry_probe.probe_prompt(argparse.Namespace(dir=self.root, stage="s", feature="s"), cfg, _entry()),
+            "planner": plan_run.build_prompt(argparse.Namespace(dir=self.root, feature="s", usage=""), "sonnet", "goal"),
+        }
+        for name, prompt in prompts.items():
+            with self.subTest(brief=name):
+                self.assertEqual(prompt.count(f"`{REPORT_WRITE_CMD}"), 1)
+                self.assertNotRegex(prompt, r"(?i)your (reply|last message) is|no Write tool|first line .{0,12}`VERDICT|reply VERDICT")
+                self.assertNotIn(f"```{STATUS_FENCE}", prompt)
 
     def test_ask_block_copied_into_report_keeps_text_verdict(self):
         # the ask's shape (block verdict = the VERDICT word) copied into a report: a well-formed block parses
@@ -85,13 +105,12 @@ class StatusBlockAskTest(unittest.TestCase):
         self.assertEqual((block or {}).get(MARK_VERDICT), PASS)
         self.assertEqual(verdicts.verdict(REVIEWER, mismatched)[0], FAIL)
         # the ask itself, copied unchanged into a report, holds no block and keeps the text verdict
-        copied = "VERDICT: FAIL\n" + STATUS_BLOCK_ASK
+        copied = "VERDICT: FAIL\n" + STATUS_KEYS_TEXT
         self.assertIsNone(verdicts.status_block(copied))
         self.assertEqual(verdicts.verdict(REVIEWER, copied)[0], FAIL)
 
     def test_ask_names_every_mark_key_and_shape(self):
         for key in (
-            "verdict",
             "counts",
             "plan_error",
             "spec_conflict",
@@ -110,10 +129,10 @@ class StatusBlockAskTest(unittest.TestCase):
             "diff_sha",
         ):
             with self.subTest(key=key):
-                self.assertIn(key, STATUS_BLOCK_ASK)
+                self.assertIn(key, STATUS_KEYS_TEXT)
         for shape in ('{"wrong": int, "risky": int, "nit": int}', '{"cause": str, "text": str}', '{"kind": str, "why": str}'):
             with self.subTest(shape=shape):
-                self.assertIn(shape, STATUS_BLOCK_ASK)
+                self.assertIn(shape, STATUS_KEYS_TEXT)
 
 
 if __name__ == "__main__":

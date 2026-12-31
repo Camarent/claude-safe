@@ -158,5 +158,5 @@ Moves, renames, rewrites: a script with a dry run first, `--apply` to execute; t
 - A hand-dispatched dev leaves work uncommitted in the main checkout; the dirty preflight catches it at the next pipeline start.
 
 ## Guard decision record
-- The guards (`review_guard.py`, `cmd_guard.py`) allow-list was widened on purpose to cut denials, so add no new denials without measured harm; if a reviewer or dev is seen damaging files outside its worktree, prefer a read-only mount over more deny rules.
+- The guards (`review_guard.py`, `cmd_guard.py`) allow-list was widened on purpose to cut denials, so add no new denials without measured harm (the one owner-approved exception: a read-only agent may write only its own report, `report_guard.py`); if a reviewer or dev is seen damaging files outside its worktree, prefer a read-only mount over more deny rules.
 - Measured harm so far: a reviewer mutated a file in the job worktree and ran the test in the main checkout, so the mutation "survived" and the review failed with no finding. `review_guard` therefore refuses a qrun call that starts outside the job worktree of a reviewer session.

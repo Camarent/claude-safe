@@ -18,13 +18,17 @@ from pipeline.configuration import (
     ENV_AGENT_KIND,
     ENV_PIPELINE_PROJECT,
     ENV_REPORT_FILE,
+    ENV_REPORT_STEP,
     FIX_CAUSES,
     PLAN_REVIEW_REPORT_FILE,
     REPORT_WRITE_CMD,
     report_input_path,
 )
+from pipeline.configuration.entry_flow import PAIRS_STEP
 from pipeline.configuration.status_marks import STATUS_FENCE
-from pipeline.configuration.verdicts import FIXER, PLAN_REVIEWER, REPORT_TOOL_ROLES
+from pipeline.configuration.verdicts import AUDITORS, EXAMINER, ROLES, SCRIPT
+from pipeline.entry_probe import card_of
+from pipeline.examiner import judge
 from pipeline.fixer_report import FixHeader, parse_header, report_decision, report_files, report_root_cause
 from pipeline.report_write import ReportError, fix_report, task_report
 from pipeline.verdicts import status_block, unchecked_of, verdict
@@ -92,6 +96,92 @@ class TaskReportTest(unittest.TestCase):
         self._refused(_input(verdict="GOOD"), "", "'GOOD' is not one of")
 
 
+FAULT = {"severity": "high", "how": "ran", "scope": "entry", "new": True, "kind": "code", "text": "save: a cut, row 3 kept, lost"}
+EXAM = {"status": "met", "unchecked": [], "findings": []}
+
+
+class ExaminerReportTest(unittest.TestCase):
+    STEP = "audit-exam-L7"
+
+    def _report(self, word, step=STEP, **exam):
+        return task_report(_input("# examiner, b (abcdef1)\n- a cut: ran", verdict=word, examination={**EXAM, **exam}), EXAMINER, step)
+
+    def _refused(self, pattern, word="CLEAN", step=STEP, **exam):
+        with self.assertRaisesRegex(ReportError, pattern):
+            self._report(word, step, **exam)
+
+    def test_an_examination_the_judge_takes_is_written(self):
+        for word, exam in (("CLEAN", {}), ("FIXES", {"status": "partly met", "findings": [FAULT]}), ("CLEAN", {"unchecked": ["no compiler"]})):
+            with self.subTest(word=word, exam=exam):
+                text = self._report(word, **exam)
+                self.assertNotEqual(judge(self.STEP, text, word, "").verdict, "BLOCKED")
+
+    def test_a_wrong_field_is_named(self):
+        self._refused("examination.status is one of met, partly met", status="fine")
+        self._refused("examination.unchecked takes a list of texts", unchecked="none")
+        self._refused("examination.unchecked_ran takes a list of texts", unchecked_ran=[1])
+        self._refused("examination.findings takes a list", findings="none")
+        self._refused(r"examination.findings\[1\].how is one of ran, read", findings=[{**FAULT, "new": False}, {**FAULT, "how": "seen"}])
+        self._refused(r"examination.findings\[0\].new is true or false", findings=[{**FAULT, "new": "yes"}])
+        self._refused(r"examination.findings\[0\].text takes a text", findings=[{**FAULT, "text": " "}])
+        self._refused("examination.pairs takes a list of texts", step=PAIRS_STEP, pairs="L7+L8")
+        with self.assertRaisesRegex(ReportError, "the field examination is missing"):
+            task_report(_input("x", verdict="CLEAN"), EXAMINER, self.STEP)
+
+    def test_a_verdict_the_judge_would_change_is_refused(self):
+        self._refused("reads this CLEAN report as FIXES", findings=[FAULT])
+        self._refused("no proof", word="FIXES", status="not met")
+        self._refused("no proof", status="partly met")
+        self._refused("examination.pairs", step=PAIRS_STEP)
+
+    def test_an_examiner_on_a_request_needs_no_examination(self):
+        self.assertIn("VERDICT: CLEAN", task_report(_input("x", verdict="CLEAN"), EXAMINER))
+
+
+CARD = {
+    "Reproduction": ["python3 -I x.py: 1 row of 3 [ran]"],
+    "Scenarios": ["a cut after row 2: rows 1 and 2 stay", "no row: an empty file"],
+    "Seams": ["report.py read_rows drops an open row"],
+    "Decisions": ["keep the open row [ran]", "flush after each row"],
+}
+
+
+class CardReportTest(unittest.TestCase):
+    def _report(self, body="", research=None, **change):
+        card = {name: points for name, points in {**CARD, **change}.items() if points is not None}
+        extra = {} if research is None else {"research": research}
+        return task_report(_input(body, verdict="DONE", card=card, **extra), EXAMINER, "probe-L7")
+
+    def test_the_card_of_the_report_holds_each_point(self):
+        text = self._report(research=True)
+        self.assertTrue(text.startswith("VERDICT: DONE\n"))
+        card = card_of(text)
+        self.assertTrue(card.startswith("Status: research\n"))
+        self.assertIn("## Scenarios\n- a cut after row 2: rows 1 and 2 stay\n- no row: an empty file\n", card)
+        self.assertIn("- flush after each row [not checked]", card)
+        self.assertNotIn("Status: research", card_of(self._report()))
+
+    def test_a_card_the_reader_would_not_take_is_refused(self):
+        for pattern, change in (
+            ("card.Seams is missing", {"Seams": None}),
+            ("card.Seams takes a list of texts", {"Seams": "report.py"}),
+            ("card.Seams takes a list of texts", {"Seams": []}),
+            ("unknown section Notes; the sections are Intent, Reproduction", {"Notes": ["x"]}),
+            ("card.Seams holds a heading", {"Seams": ["x\n## Scenarios\ny"]}),
+        ):
+            with self.subTest(pattern=pattern, change=change), self.assertRaisesRegex(ReportError, pattern):
+                self._report(**change)
+
+    def test_text_outside_the_card_and_other_fields_are_refused(self):
+        with self.assertRaisesRegex(ReportError, "belongs in the card"):
+            self._report("one more seam")
+        with self.assertRaisesRegex(ReportError, "research takes true or false"):
+            self._report(research="yes")
+        for raw, pattern in ((_input(verdict="DONE"), "the field card is missing"), (_input(verdict="CLEAN", card=CARD), "is not one of DONE")):
+            with self.subTest(pattern=pattern), self.assertRaisesRegex(ReportError, pattern):
+                task_report(raw, EXAMINER, "probe-L7")
+
+
 class FixReportTest(unittest.TestCase):
     def _refused(self, pattern, **change):
         with self.assertRaisesRegex(ReportError, pattern):
@@ -145,6 +235,7 @@ class CommandTest(unittest.TestCase):
         """The two steps of an agent: the input file beside the report, then the command."""
         report = self.root / (args[1] if args else environ.get(ENV_REPORT_FILE, "none.md"))
         source = Path(report_input_path(os.path.realpath(report)))
+        source.parent.mkdir(parents=True, exist_ok=True)
         source.write_text(raw, encoding="utf-8")
         self.addCleanup(source.unlink, missing_ok=True)
         return self._call(*args, **environ)
@@ -214,12 +305,26 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((code, other.exists(), self.own.exists()), (1, False, False))
         self.assertIn("its own report only", err)
 
-    def test_a_role_that_replies_with_its_report_may_write_none(self):
-        for role in ("sec-auditor", "examiner", "tester", "merger"):
+    def test_every_role_writes_its_own_report_and_no_other_file(self):
+        for role, (words, _) in ROLES.items():
+            if role == SCRIPT:
+                continue
             with self.subTest(role=role):
-                code, err = self._run(_input("x", verdict="DONE"), **self._session(role))
-                self.assertEqual((code, self.own.exists()), (1, False))
-                self.assertIn("as your reply", err)
+                raw = _input("x", verdict=words[0])
+                self.assertEqual(self._run(raw, **self._session(role)), (0, ""))
+                self.own.unlink()
+                for other in (self.reports / "report-a2.md", self.root / ".work" / "s" / "audits" / "audit-sec.md", self.root / "a.py"):
+                    self.assertEqual((self._run(raw, "--report", str(other), **self._session(role))[0], other.exists()), (1, False))
+
+    def test_a_role_session_without_a_report_of_its_own_writes_none(self):
+        path = self.reports / "report-a1.md"
+        code, err = self._run(_input("x", verdict="PASS"), "--report", str(path), **{ENV_AGENT_KIND: "tester"})
+        self.assertEqual((code, path.exists()), (1, False))
+        self.assertIn("this tester session has no report file", err)
+
+    def test_the_step_of_the_session_picks_the_readers(self):
+        code, err = self._run(_input("x", verdict="CLEAN"), **self._session(EXAMINER), **{ENV_REPORT_STEP: "audit-exam-L7"})
+        self.assertEqual((code, "examination is missing" in err), (1, True))
 
     def test_a_session_with_no_report_of_its_own_writes_report_files_only(self):
         (self.root / ".work" / "s" / "fixes").mkdir()
@@ -246,12 +351,13 @@ class PermissionTest(unittest.TestCase):
         name = REPORT_WRITE_CMD.split()[0]
         self.assertEqual([p for p in BASH_ALLOW if p.split()[0] == name], [REPORT_WRITE_CMD, f"{REPORT_WRITE_CMD} *"])
 
-    def test_every_role_told_to_use_the_tool_already_has_the_write_tool(self):
-        for role in (*REPORT_TOOL_ROLES, FIXER, PLAN_REVIEWER):
-            with self.subTest(role=role):
-                head = Path(AGENTS_DIR, f"{role}.md").read_text(encoding="utf-8").split("---")[1]
-                tools = next(line for line in head.splitlines() if line.startswith("tools:"))
-                self.assertIn("Write", tools.removeprefix("tools:").replace(" ", "").split(","))
+    def test_every_agent_can_run_the_command(self):
+        files = sorted(Path(AGENTS_DIR).glob("*.md"))
+        self.assertLess(set(AUDITORS), {path.stem for path in files})
+        for path in files:
+            with self.subTest(agent=path.stem):
+                tools = next(line for line in path.read_text(encoding="utf-8").split("---")[1].splitlines() if line.startswith("tools:"))
+                self.assertIn("Bash", tools.removeprefix("tools:").replace(" ", "").split(","))
 
 
 if __name__ == "__main__":

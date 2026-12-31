@@ -99,14 +99,14 @@ class OrchTest(unittest.TestCase):
         self._write_audit_reports()
         self.assertTrue(os.path.exists(f"{self.d}/.work/s/audits/audit-arch.md"))
         self.assertIn("findings", Path(f"{self.d}/.work/s/audits/audit-arch.md").read_text(encoding="utf-8"))
-        self.assertEqual(Path(f"{self.d}/.work/s/audits/audit-sec-2.md").read_text(encoding="utf-8"), "keep")
+        self.assertIn("other", Path(f"{self.d}/.work/s/audits/audit-sec-2.md").read_text(encoding="utf-8"))  # this run's report, not the old file
 
     def test_audit_report_materialized(self):
         self.addCleanup(shutil.rmtree, self.d, True)
         self._write_audit_reports()
         self.assertTrue(os.path.exists(f"{self.d}/.work/s/audits/audit-arch.md"))
         self.assertIn("findings", Path(f"{self.d}/.work/s/audits/audit-arch.md").read_text(encoding="utf-8"))
-        self.assertEqual(Path(f"{self.d}/.work/s/audits/audit-sec-2.md").read_text(encoding="utf-8"), "keep")
+        self.assertIn("other", Path(f"{self.d}/.work/s/audits/audit-sec-2.md").read_text(encoding="utf-8"))  # this run's report, not the old file
 
     def _write_audit_reports(self):
         log = f"{self.d}/.work/s/orch.jsonl"
@@ -117,7 +117,7 @@ class OrchTest(unittest.TestCase):
                     + "\n"
                 )
         Path(f"{self.d}/.work/s/audits").mkdir()
-        Path(f"{self.d}/.work/s/audits/audit-sec-2.md").write_text("keep", encoding="utf-8")
+        Path(f"{self.d}/.work/s/audits/audit-sec-2.md").write_text("an earlier run", encoding="utf-8")
         self.rep("x1", "findings\nVERDICT: FIXES")
         self.rep("x2", "other\nVERDICT: CLEAN")
 
