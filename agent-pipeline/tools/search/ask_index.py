@@ -3,16 +3,17 @@
 Callers import the names from search.ask_index (the owner), not from search.ask_code."""
 
 import hashlib
-import json
 import os
 import re
 import sqlite3
-import subprocess
 import threading
 import time
 from pathlib import Path
 
 from pipeline.configuration import (
+    ASK_EMBED_MODEL,
+    ASK_EMBED_THREADS,
+    ASK_MODEL_DIR,
     CHUNK_MAX_LINES,
     CHUNK_SLIVER_LINES,
     COMMENT_BLOCK_MAX_LINES,
@@ -23,6 +24,8 @@ from pipeline.configuration import (
 )
 from pipeline.prompt_move import is_prompt_note_path
 from pipeline.util import swallowed
+
+from search import checkouts, ctags
 
 SKIP_DIRS = {
     "node_modules",
@@ -160,6 +163,11 @@ COMMENT = ("//", "#", "/*", "*", "*/", "///", "--")
 GENERIC = {"get", "set", "is", "has", "init", "make", "run", "do", "on", "to", "from", "with", "new_", "add"}
 
 
+def has_index(root) -> bool:
+    """True when ROOT has a search index, of any age."""
+    return os.path.exists(os.path.join(root, ".code-index", "index.db"))
+
+
 def connect(root, fresh=False):
     root = os.path.abspath(root)
     d = os.path.join(root, ".code-index")
@@ -185,8 +193,7 @@ def connect(root, fresh=False):
 
 
 def source_files(root):
-    for d, ds, ns in os.walk(root):
-        ds[:] = [x for x in ds if x not in SKIP_DIRS and (not x.startswith(".") or x in KEEP_DOT_DIRS)]  # the walk root (d == root) is never pruned
+    for d, _, ns in checkouts.walk(root, lambda x: x not in SKIP_DIRS and (not x.startswith(".") or x in KEEP_DOT_DIRS)):  # the walk root is never pruned
         for n in ns:
             rel = os.path.relpath(os.path.join(d, n), root)
             if os.path.splitext(n)[1].lower() in EXTS and not n.endswith(".min.js") and not is_prompt_note_path(rel):
@@ -225,7 +232,7 @@ def spans_for(lines, symlines):
     return out
 
 
-EMBED_MODEL = "BAAI/bge-small-en-v1.5"
+EMBED_BATCH = 16  # chunks per model call; a batch is padded to its longest text, so texts of one length go together
 EMBED_CHARS = 700  # head of a chunk is enough: path + signature + comment
 _emb: dict = {}
 
@@ -236,7 +243,9 @@ def embedder():
         try:
             from fastembed import TextEmbedding
 
-            _emb["m"] = TextEmbedding(EMBED_MODEL, cache_dir=os.environ.get("FASTEMBED_CACHE_PATH", "/opt/fastembed-cache"))
+            _emb["m"] = TextEmbedding(
+                ASK_EMBED_MODEL, cache_dir=os.environ.get("FASTEMBED_CACHE_PATH", ASK_MODEL_DIR), threads=ASK_EMBED_THREADS, local_files_only=True
+            )
         except ImportError:  # the library is optional
             _emb["m"] = None
         except Exception as ex:  # noqa: BLE001  # KEEP: model files missing or unreadable: keyword search only, but say so
@@ -296,7 +305,7 @@ def _pending_items(con, root):
         if got is None:
             continue  # unreadable file: no vector rather than one cached under the path text
         text = f"{path}\n" + "\n".join(got[a - 1 : b])[:EMBED_CHARS]
-        items.append((i, text, hashlib.sha1((EMBED_MODEL + "\n" + text).encode(), usedforsecurity=False).hexdigest()))
+        items.append((i, text, hashlib.sha1((ASK_EMBED_MODEL + "\n" + text).encode(), usedforsecurity=False).hexdigest()))
     return items
 
 
@@ -327,16 +336,21 @@ def embed_pending(con, root, budget=None):
         if h in hit:
             con.execute("insert or replace into vecs values (?,?)", (i, hit[h]))
     miss = [it for it in items if it[2] not in hit]
-    todo = miss[:budget] if budget else miss
-    for (i, _, h), v in zip(todo, m.embed([t for _, t, _ in todo], batch_size=64), strict=False):
-        blob = np.asarray(v, dtype="float32").tobytes()
-        con.execute("insert or replace into vecs values (?,?)", (i, blob))
-        if cc is not None:
-            cc.execute("insert or replace into vec values (?,?)", (h, blob))
-    if cc is not None:
-        cc.commit()
-        cc.close()
+    todo = sorted(miss[:budget] if budget else miss, key=lambda it: len(it[1]))
     con.commit()
+    for k in range(0, len(todo), EMBED_BATCH):  # one commit per batch: an open write of minutes would lock out every search of the project
+        part = todo[k : k + EMBED_BATCH]
+        rows = [
+            (i, h, np.asarray(v, dtype="float32").tobytes())
+            for (i, _, h), v in zip(part, m.embed([t for _, t, _ in part], batch_size=EMBED_BATCH), strict=False)
+        ]
+        con.executemany("insert or replace into vecs values (?,?)", [(i, blob) for i, _, blob in rows])
+        con.commit()
+        if cc is not None:
+            cc.executemany("insert or replace into vec values (?,?)", [(h, blob) for _, h, blob in rows])
+            cc.commit()
+    if cc is not None:
+        cc.close()
     return len(todo), len(miss) - len(todo)
 
 
@@ -418,21 +432,10 @@ def _store_symbols(con, root, changed):
     if not code:
         return symlines
     try:
-        r = subprocess.run(
-            ["ctags", "--output-format=json", "--fields=+nKS", "-f", "-", "-L", "-"],
-            input="\n".join(os.path.join(root, p) for p in code),
-            capture_output=True,
-            text=True,
-            cwd=root,
-            check=False,
-        )
+        found = list(ctags.tags([os.path.join(root, p) for p in code], root))
     except OSError:  # ctags not installed: search works without symbols
         return symlines
-    for line in r.stdout.splitlines():
-        try:
-            t = json.loads(line)
-        except ValueError:  # one malformed ctags line: skip that tag only
-            continue
+    for t in found:
         if t["name"].startswith("Anonymous"):
             continue  # ctags names every callback; they only fragment chunks and pollute the vocabulary
         rel = os.path.relpath(t["path"], root)

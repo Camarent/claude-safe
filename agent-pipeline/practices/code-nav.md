@@ -33,12 +33,14 @@ Usage: `judge` checks criteria over named files; `review` checks a diff against 
 
 ## Index
 
-`find` keeps `.code-index/` in the project root (self-ignoring via its own `.gitignore`): ctags symbols, one chunk per function (with its leading comment), BM25 over the chunks, and a small embedding vector per chunk (fastembed + bge-small, CPU, baked into the image). It refreshes itself on every call: files whose mtime or size changed are re-parsed and re-embedded, deleted files are dropped, so a checkout or pull is picked up.
+`find` keeps `.code-index/` in the project root (self-ignoring via its own `.gitignore`): ctags symbols, one chunk per function (with its leading comment), BM25 over the chunks, and a small embedding vector per chunk (fastembed + bge-small, CPU; baked into the image, on a host installed by `scripts/install-claude-config.sh`). It refreshes itself on every call: files whose mtime or size changed are re-parsed and re-embedded, deleted files are dropped, so a checkout or pull is picked up.
 
+- Another checkout of the same repo below the root (a worktree, a clone) is never searched, whatever its folder is called.
+- `nav symbols` answers from this index when the project has one, after a refresh of the changed files. Without an index, or for a name it does not hold, it scans the files.
 - Dot-folders are skipped (`.cache`, `.wt`, `.ruff_cache`, ...) except `.github`, `.notes` and `.githooks`.
 - First use on a big repo: `lp index [--root DIR]` builds everything once (about 140 s per 5000 chunks, 500 files). Without it, each `find` embeds at most 400 new chunks and prints "semantic index still building"; results are valid but rank on keywords until the vectors exist.
 - Full rebuild: `index --reindex`. A schema change in the tool rebuilds the index by itself once.
-- No embedding library (an older image): `find` works on keywords and symbols only.
+- No embedding library (an older image, or a host whose install had no network): `find` works on keywords and symbols only.
 
 ## Language support
 

@@ -28,6 +28,7 @@ from search.ask_index import (
     LAST,
     NOISE,
     connect,
+    has_index,
     refresh,
     vector_ranked,
     words,
@@ -181,7 +182,7 @@ def query(root, text, k=3):
     """-> up to k non-overlapping chunk dicts {path, file, start, end, text, score, why} for a plain-words TEXT, best first (keyword ranking only, no model).
     Builds the index when there is none; refresh() before a batch of queries to pick up edits."""
     root = os.path.abspath(root)
-    if not os.path.exists(os.path.join(root, ".code-index", "index.db")):
+    if not has_index(root):
         refresh(root, embed=0)
     out: list = []
     for c in retrieve(root, [], [text], limit=k * 6):

@@ -159,7 +159,7 @@ RUN npm install -g "pyright@${PYRIGHT_VERSION}" "typescript@${TYPESCRIPT_VERSION
 # Semantic code search (local.py find): fastembed (Qdrant, ONNX, CPU) + the small bge-small-en-v1.5 model, baked in so find works offline.
 # Own venv so the system python stays clean; local.py re-executes under it. Version pinned to what was tested.
 ARG FASTEMBED_VERSION=0.9.1
-ENV FASTEMBED_CACHE_PATH=/opt/fastembed-cache HF_HUB_OFFLINE=1
+ENV ASK_CODE_PY=/opt/ask-venv/bin/python FASTEMBED_CACHE_PATH=/opt/fastembed-cache HF_HUB_OFFLINE=1
 RUN uv venv -q /opt/ask-venv && uv pip install -q --python /opt/ask-venv/bin/python "fastembed==${FASTEMBED_VERSION}" numpy \
     && HF_HUB_OFFLINE=0 /opt/ask-venv/bin/python -c "from fastembed import TextEmbedding; list(TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='/opt/fastembed-cache').embed(['ok']))" \
     && chmod -R a+rX /opt/ask-venv /opt/fastembed-cache

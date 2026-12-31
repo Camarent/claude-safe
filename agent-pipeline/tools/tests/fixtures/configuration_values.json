@@ -152,7 +152,7 @@
    "flags": 32,
    "regex_sha256": "172f2a0d071d25d3872d32529f9379af48f403d70f51ec49fdeffa547f4f4a0f"
   },
-  "facade.ASK_VENV_PY": "/opt/ask-venv/bin/python",
+  "facade.ASK_VENV_PY": "<HOME>/.local/share/claude-safe/code-search/venv/bin/python",
   "facade.AUDITORS": [
    "sec-auditor",
    "arch-auditor",

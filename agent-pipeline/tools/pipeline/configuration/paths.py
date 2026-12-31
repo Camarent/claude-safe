@@ -17,7 +17,15 @@ WAVE_MODES = ("feature", "run")  # cs-wave subcommands the auto-mode launcher st
 NO_TERMINAL_NOTE = (  # printed by the auto-mode launcher when it has no terminal: the stage would die with its session
     "pipeline_auto: no terminal attached. Launch this through the Bash tool with run_in_background, never a plain &\n"
 )
-ASK_VENV_PY = "/opt/ask-venv/bin/python"  # the embedding library's own venv (env ASK_CODE_PY overrides)
+ASK_HOME = os.path.join(
+    os.path.expanduser("~"), ".local", "share", "claude-safe", "code-search"
+)  # host folder of the embedding library and model (search/ask_env.py fills it)
+ASK_VENV_PY = os.path.join(ASK_HOME, "venv", "bin", "python")  # the embedding library's own venv (env ASK_CODE_PY overrides: the image sets it)
+ASK_MODEL_DIR = os.path.join(ASK_HOME, "models")  # the embedding model files (env FASTEMBED_CACHE_PATH overrides: the image sets it)
+ASK_EMBED_MODEL = "BAAI/bge-small-en-v1.5"  # the embedding model of `lp find`; the image bakes the same one
+ASK_EMBED_PACKAGES = ("fastembed==0.9.1", "numpy")  # what the venv gets; the version is the Dockerfile's FASTEMBED_VERSION
+ASK_EMBED_THREADS = max(1, (os.cpu_count() or 2) // 2)  # threads of the embedding model: with one per CPU it ran three times slower on a busy host
+ASK_INSTALL_TIMEOUT_S = 600  # seconds one install command (packages, model download) may take
 VERDICT_PREFIX = "VERDICT: "  # first line of a step's output: the driver reads the verdict word after it
 AGENTS_DIR = os.path.join(HOME, "agents")
 PRACTICES_DIR = os.path.join(HOME, "practices")

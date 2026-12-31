@@ -96,15 +96,12 @@ class _Emb:
             yield [0.0, 1.0, 0.0]
 
 
-CTAGS = "\n".join(
-    [
-        "not json",
-        json.dumps({"name": "daily_cap", "path": "{root}/app.py", "line": 2, "kind": "function"}),
-        json.dumps({"name": "refreshQueue", "path": "{root}/app.py", "line": 7, "kind": "function"}),
-        json.dumps({"name": "Billing", "path": "{root}/app.py", "line": 10, "kind": "class"}),
-        json.dumps({"name": "limit", "path": "{root}/app.py", "line": 3, "kind": "variable"}),
-        json.dumps({"name": "AnonymousFunction123", "path": "{root}/app.py", "line": 8, "kind": "function"}),
-    ]
+CTAGS = (  # name, line, kind of the symbols ctags finds in app.py
+    ("daily_cap", 2, "function"),
+    ("refreshQueue", 7, "function"),
+    ("Billing", 10, "class"),
+    ("limit", 3, "variable"),
+    ("AnonymousFunction123", 8, "function"),
 )
 
 
@@ -126,16 +123,13 @@ class Base(unittest.TestCase):
         self.addCleanup(lambda: (ask_index._emb.clear(), ask_index._emb.update(saved)))
         ask_index.LAST.clear()
         self.ctags_calls = []
-        real_run = ask_index.subprocess.run
-        r = mock.patch.object(ask_index.subprocess, "run", side_effect=lambda cmd, **kw: self._ctags(cmd, real_run, **kw))
+        r = mock.patch.object(ask_index.ctags, "tags", side_effect=self._ctags)
         r.start()
         self.addCleanup(r.stop)
 
-    def _ctags(self, cmd, real_run, **kw):
-        if cmd[0] != "ctags":  # other callers (git branch lookup) get the real subprocess
-            return real_run(cmd, **kw)
-        self.ctags_calls.append(kw.get("input", ""))
-        return types.SimpleNamespace(stdout=CTAGS.replace("{root}", self.root))
+    def _ctags(self, files, _cwd):
+        self.ctags_calls.append("\n".join(files))
+        return iter([{"name": n, "path": os.path.join(self.root, "app.py"), "line": line, "kind": kind} for n, line, kind in CTAGS])
 
     def use_embedder(self):
         emb = _Emb()
@@ -324,9 +318,9 @@ class EmbedTests(Base):
     def test_embedder_with_library(self):
         ask_index._emb.clear()
         fake: Any = types.ModuleType("fastembed")  # Any: the stub gets TextEmbedding set at runtime
-        fake.TextEmbedding = lambda name, cache_dir=None: ("model", name, cache_dir)
+        fake.TextEmbedding = lambda name, cache_dir=None, **_kw: ("model", name, cache_dir)
         with mock.patch.dict(sys.modules, {"fastembed": fake}):
-            self.assertEqual(ask_index.embedder()[:2], ("model", ask_index.EMBED_MODEL))
+            self.assertEqual(ask_index.embedder()[:2], ("model", ask_index.ASK_EMBED_MODEL))
 
     def test_vector_ranked(self):
         self.assertEqual(ask_index.vector_ranked(None, "q"), [])  # no embedder
@@ -613,7 +607,7 @@ class BrokenFileTests(unittest.TestCase):
         self.assertNotIn("x.py", now)
 
     def test_missing_ctags_degrades_to_no_symbols(self):
-        with tempfile.TemporaryDirectory() as root, mock.patch.object(ask_index.subprocess, "run", side_effect=FileNotFoundError("ctags")):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(ask_index.ctags, "tags", side_effect=FileNotFoundError("ctags")):
             self.assertEqual(ask_index._store_symbols(None, root, ["a.py"]), {})
 
 
