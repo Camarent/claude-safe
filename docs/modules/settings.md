@@ -81,12 +81,14 @@ When a repo folder holds its own `pipeline.json`, the limits of the workspace ho
 | Setting | Default | Effect |
 |---|---|---|
 | `affected_test_cmd` | none | Runs named test files; `{files}` is replaced by their paths. One command string, or a map of file pattern to command: the first pattern that matches wins, and `*` also matches `/`. A `bash -c` command takes no files and counts as none |
-| `affected_test_empty_exits` | `[]` | Exit codes of these commands that mean "nothing to run" (pytest: 5). Not red |
+| `affected_test_empty_exits` | `[]` | List of exit codes of these commands that mean "nothing to run" (pytest: 5). Not red |
 | `changed_tests_max` | 20 | The most changed test files one task runs |
 
 Example for two languages: `{"*.py": "pytest {files}", "web/*.test.ts": "npx vitest run {files}"}`.
 
-A test file with no command, over the limit, or with nothing to run never makes a task red: the reviewer brief lists it with the reason. A real failure is red.
+A test file never makes a task red when no command takes it, it is over the limit, its command found nothing to run or the program of its command is not installed: the reviewer brief lists it with the reason. So are the files of a command without `{files}`: the command runs, but nothing shows that it ran them. A real failure is red. So is exit 127 or a "not found" text of a program that did start: the tests themselves can give it.
+
+A changed file that a Test line names is not run again. With `testrun` set to false, the related-tests check runs the changed files.
 
 One command string on a project with two languages gets one call per file extension. A runner that rejects the other type then makes the task red, and the message names the map; a runner that ignores a type and exits 0 passes it unseen. Use the map there.
 

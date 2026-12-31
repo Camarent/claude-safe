@@ -26,7 +26,8 @@ Gates rule: a gate marked RAN in the dev's `Gates:` line that you rerun and see 
 
 Standing checks:
 - Test edits (a test the change breaks by design, or a test outside `Affected tests`): read `reviewer/rare-rules.md` (Test edits).
-- A hard-coded `skip`/`todo`, a silent skip or process.exit(0) on a missing resource, or a skipped test in the touched area = defect (skip must be dynamic); count skipped. Not a defect: a skip of a test that failed for a cause outside the task, with a reason at the skip and a backlog entry the dev report names; never one the Done line asks for.
+- A hard-coded `skip`/`todo`, a silent skip or process.exit(0) on a missing resource, or a skipped test in the touched area = defect (skip must be dynamic); count skipped.
+- Allowed skip: a skip of a test that failed for a cause outside the task, with a reason at the skip and a backlog entry the dev report names; never one the task adds or the Done line asks for. Check that the test without the skip is red on the task's base too; if it is green there or you cannot show it, the skip is a defect.
 - Soft scope: a file the task or a red gate needs is fine; never FAIL for being outside the predicted paths, only for a side refactor. With a `Scope check (must address)` sentence, judge each listed file and list it in the report. `Scope note` is information only. An `if (x)` around an assertion that makes it vacuous = defect.
 - A change needed to turn a red gate or affected test green is in scope, also when that test was red on the stage branch before the task.
 - A file mode change is no finding: a task `Mode:` line asks for it, and `wt.py commit` sets the exec bit of a new shebang script.

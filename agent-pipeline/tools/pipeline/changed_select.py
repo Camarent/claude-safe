@@ -70,23 +70,33 @@ def shell_argv(argv):
 
 
 def changed_test_files(cwd, base):
-    """-> (files, {file: reason}): the test files the job diff against BASE changes or adds and that exist in CWD, as sorted repo paths, and those of them under an AFFECTED_SKIP_DIRS folder, never run. Deleted files and helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
+    """-> test_files of the paths the job diff against BASE changes or adds in CWD, untracked files too."""
     tracked = gitx.try_out(cwd, "diff", "--name-only", "--diff-filter=d", base, timeout=GIT_TIMEOUT_S) or ""
     new = gitx.try_out(cwd, "ls-files", "--others", "--exclude-standard", timeout=GIT_TIMEOUT_S) or ""
+    return test_files(cwd, [*tracked.splitlines(), *new.splitlines()])
+
+
+def test_files(cwd, paths):
+    """-> (files, {file: reason}): the test files among the repo paths PATHS that exist in CWD, sorted, and those
+    of them under an AFFECTED_SKIP_DIRS folder, never run. Helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
     names = sorted(
-        n
-        for n in {*tracked.splitlines(), *new.splitlines()} - AFFECTED_NOT_TEST_PATHS
-        if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(n)) and os.path.isfile(os.path.join(cwd, n))
+        n for n in set(paths) - AFFECTED_NOT_TEST_PATHS if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(n)) and os.path.isfile(os.path.join(cwd, n))
     )
     skipped = {n: SKIPPED_FOLDER for n in names if not set(AFFECTED_SKIP_DIRS).isdisjoint(n.split(REPO_PATH_SEP)[:-1])}
     return [n for n in names if n not in skipped], skipped
 
 
-def affected_file(cwd, item):
-    """-> the repo path of one `Affected tests:` entry in CWD, or "" when it is no test file to run: prose after the path is dropped, `conftest.py` and a path that is not a file are skipped, a bare name is looked up under the tree."""
+def unnamed(files, parts):
+    """-> the FILES no Test line part PARTS names, by its path or by the end of it (a bare file name)."""
+    named = [os.path.normpath(s.split(MARKER_NODE_SEP)[0]) for part in parts for s in argv_selectors(split(part))]
+    return [f for f in files if not any(f == n or f.endswith(REPO_PATH_SEP + n) for n in named)]
+
+
+def affected_file(cwd, item, takes=lambda _path: False):
+    """-> the repo path of one `Affected tests:` entry in CWD, or "" when it is no test file to run: prose after the path is dropped, `conftest.py` and a path that is not a file are skipped, a bare name is looked up under the tree. An entry counts when its name is a test file name or TAKES says that a pattern of the project covers it."""
     words = item.replace("`", " ").split()
     name = words[0] if words else ""
-    if not name.endswith(".py") or os.path.basename(name) == AFFECTED_SKIP_FILE:
+    if os.path.basename(name) == AFFECTED_SKIP_FILE or not (re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(name)) or takes(name)):
         return ""
     if os.path.isfile(os.path.join(cwd, name)):
         return name

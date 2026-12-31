@@ -11,6 +11,8 @@ FILES_SLOT = "{files}"
 NO_COMMAND = "no command takes it"
 OVER_LIMIT = "over the limit of {limit} files"
 NOTHING_RAN = "its command found nothing to run"
+NOT_NAMED = "its command ran, but takes no file names"
+NO_RUNNER = "the runner of its command is not installed"
 NOT_RUN_PREFIX = "Test files not run: "  # the line of a step report that lists them; the reviewer brief carries it
 MIXED_HINT = "`affected_test_cmd` is one command for files of several types; if it cannot run one type, set a map of file pattern to command"
 
@@ -18,6 +20,11 @@ MIXED_HINT = "`affected_test_cmd` is one command for files of several types; if 
 def command_list(value) -> list[str]:
     """-> every command of the setting VALUE (string, map or None), in order."""
     return list(value.values()) if isinstance(value, dict) else [value] if value else []
+
+
+def has_pattern(value, path) -> bool:
+    """-> True when VALUE is a map with a pattern that matches PATH."""
+    return isinstance(value, dict) and any(fnmatch.fnmatchcase(path, pattern) for pattern in value)
 
 
 def command_of(value, path) -> str:
@@ -43,6 +50,12 @@ def grouped(value, files, limit=None) -> tuple[list[tuple[str, list[str]]], dict
         ext = os.path.splitext(path)[1] if value == cmd and FILES_SLOT in cmd else ""
         groups.setdefault((cmd, ext), []).append(path)
     return [(cmd, names) for (cmd, _ext), names in groups.items()], left
+
+
+def missing_runner(cmd, err) -> bool:
+    """-> True when ERR says that the first word of the command line CMD is no program on this host. Only this start error is clear: an exit code 127 or
+    a "not found" text can come from the tests themselves."""
+    return isinstance(err, FileNotFoundError) and err.filename == next(iter(split(cmd)), None)
 
 
 def filled(cmd, files) -> str:

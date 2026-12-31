@@ -232,7 +232,6 @@ E501	agent-pipeline/tools/pipeline/briefs_notes.py	guidelines_note	1
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	lead_note_line	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	<module>	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	affected_file	1
-E501	agent-pipeline/tools/pipeline/changed_select.py	changed_test_files	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	red_verdict	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	shell_argv	1
 E501	agent-pipeline/tools/pipeline/ci_clean.py	<module>	1

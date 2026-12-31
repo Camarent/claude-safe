@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
+from pipeline.configuration.errors import ConfigError
 from tests.support.tmpdirs import tracked_mkdtemp
 
 BODY = "def test_x():\n    assert True\n"
@@ -90,9 +91,50 @@ class TestChangedTestFiles(unittest.TestCase):
                 self.assertEqual((verdict, len(calls)), ("DONE", 1))
                 self.assertIn(f"Test files not run: {self.NEW} (no command takes it)", note)
 
-    def test_a_changed_test_the_test_line_names_runs_too(self):
-        verdict, _note, calls = self.run_case("Test: runtests tests/test_listed.py -k other\n", [self.NEW], [self.LISTED])
-        self.assertEqual((verdict, calls[1:]), ("DONE", [["runtests", self.LISTED]]))
+    def test_a_changed_test_a_test_line_names_does_not_run_again_and_is_not_listed(self):
+        for cfg in (self.CFG, ""):
+            for test_line in (f"Test: runtests {self.LISTED} -m browser\n", "Test: runtests test_listed.py\n"):
+                with self.subTest(cfg=cfg, test_line=test_line):
+                    verdict, note, calls = self.run_case(test_line, [self.NEW], [self.LISTED], cfg=cfg)
+                    self.assertEqual((verdict, len(calls)), ("DONE", 1))
+                    self.assertNotIn("not run", note)
+
+    def test_a_file_of_another_folder_with_the_same_name_still_runs(self):
+        _verdict, _note, calls = self.run_case("Test: runtests a/test_x.py\n", ["a/test_x.py"], ["b/test_x.py"])
+        self.assertEqual(calls[1:], [["runtests", "b/test_x.py"]])
+
+    def test_a_command_that_takes_no_file_names_runs_and_its_files_are_listed(self):
+        verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], cfg=json.dumps({"affected_test_cmd": "runtests all"}))
+        self.assertEqual((verdict, calls[1:]), ("DONE", [["runtests", "all"]]))
+        self.assertIn(f"Test files not run: {self.NEW} (its command ran, but takes no file names)", note)
+
+    def test_an_affected_test_of_any_language_runs_with_its_pattern(self):
+        for name, cmd in (("web/b.test.js", "node {files}"), ("tests/cut.rs", {"tests/*.rs": "node {files}"})):
+            with self.subTest(name):
+                test_line = f"Test: true\nAffected tests: {name}\n"
+                verdict, _note, calls = self.run_case(test_line, [name], ["x.txt"], red_name=name, cfg=json.dumps({"affected_test_cmd": cmd}))
+                self.assertEqual((verdict, calls[1:]), ("FAIL", [["node", name]]))
+
+    def test_a_runner_that_is_not_installed_lists_its_files_but_a_test_line_is_blocked(self):
+        cfg = json.dumps({"affected_test_cmd": "no-such-runner-x {files}"})
+        for test_line, want in (("Test: true\n", "DONE"), ("Test: no-such-runner-x\n", "BLOCKED")):
+            with self.subTest(test_line):
+                d = repo(test_line, [self.LISTED], [self.NEW])
+                with open(os.path.join(d, "pipeline.json"), "w") as f:
+                    f.write(cfg)
+                verdict, note = testrun.run("s", "t1", d, scan=lambda *_a: [], diff_fn=lambda *_a: "")
+                self.assertEqual(verdict, want)
+                self.assertEqual(f"{self.NEW} (the runner of its command is not installed)" in note, want == "DONE")
+
+    def test_a_wrong_setting_is_named_before_any_run(self):
+        for key, value in (
+            ("affected_test_empty_exits", 5),
+            ("affected_test_empty_exits", ["5"]),
+            ("affected_test_empty_exits", [0]),
+            ("changed_tests_max", "5"),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(ConfigError, key):
+                self.run_case("Test: true\n", [self.LISTED], [self.NEW], cfg=json.dumps({key: value}))
 
     def test_a_task_without_a_test_line_runs_its_changed_tests(self):
         self.assertEqual(self.run_case("no lines\n", [self.LISTED], [self.NEW], red_name=self.NEW)[0], "FAIL")

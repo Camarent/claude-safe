@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .briefs import ENV_DRY_NO_CCN, plan_fix_prompt, qualityrun_on
+from .briefs import ENV_DRY_NO_CCN, plan_fix_prompt, qualityrun_on, testrun_on
 from .configuration import (
     AFFECTED_EMPTY_EXITS_KEY,
     AFFECTED_SOURCE_ROOT_KEY,
@@ -24,6 +24,7 @@ from .configuration import (
     CAUSE_PREREVIEW,
     CAUSE_RELATED_TESTS,
     CAUSE_SCOPE,
+    CHANGED_TESTS_MAX_KEY,
     CODE_CHECK_ERROR,
     CODE_NO_REPORT,
     DIFF_SHA_LEN,
@@ -346,6 +347,8 @@ def _review_check_script(a, task, mine, rid):
             sys.stderr.write(f"{RELATED_TESTS_OFF_LINE}\n")
             return None
         args = {"test-cmd": json.dumps(test_cmd), "empty-exits": json.dumps(cfg[AFFECTED_EMPTY_EXITS_KEY]), "source-root": cfg[AFFECTED_SOURCE_ROOT_KEY]}
+        if not testrun_on(a):  # no test run step before this check: it runs the changed test files too
+            args["changed-max"] = json.dumps(cfg[CHANGED_TESTS_MAX_KEY])
         return _review_check(a, task, rid, "tests", RELATED_TESTS_WHY, info, args)
     return None
 

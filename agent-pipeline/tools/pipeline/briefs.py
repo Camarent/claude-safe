@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import entry_cards, linkguard, maincheck
+from . import entry_cards, gitx, linkguard, maincheck
 from .briefs_leads import (  # re-exported: the names moved out of this module
     LEAD_RE as LEAD_RE,
 )
@@ -193,7 +193,9 @@ from .briefs_text import (
     REVIEW_DOC_FORCED_NOTE,
     WORKTREE_NOTE,
 )
+from .changed_select import test_files
 from .configuration import (
+    AFFECTED_TEST_CMD_KEY,
     CAUSE_RELATED_TESTS,
     CAUSE_TEST_RUN,
     EV_REPORT,
@@ -205,6 +207,7 @@ from .configuration import (
     SCOPE_HINT_NOTE,
     SCRATCH_DIR,
     TASKS_FILE,
+    UNRUN_FILE_NAME,
     WORK_DIR,
     project,
     tool_cmd,
@@ -213,7 +216,7 @@ from .configuration import (
 from .configuration.status_marks import STATUS_BLOCK_ASK
 from .docs_join_check import task_join_notes
 from .event_cause import script_ids
-from .file_commands import NOT_RUN_PREFIX
+from .file_commands import NO_COMMAND, NOT_RUN_PREFIX, not_run_line
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
 from .util import TOOLS, read_text, swallowed
 from .verdicts import ROLES
@@ -326,16 +329,26 @@ def gate_output(a, task) -> str:
     return "\n".join(filter(None, [read_text(rep["file"]).strip()[-GATE_OUTPUT_CHARS:] if rep else "", *task_join_notes(a, task["id"])]))
 
 
+def _unrun_without_step(a, task) -> str:
+    """-> the not-run line of the changed test files of a project with no test run step and no test command: no script looked at them; '' for any other."""
+    info = job_info(a, task["id"], create=False)
+    if not info or testrun_on(a) or project(getattr(a, "dir", "."))[AFFECTED_TEST_CMD_KEY]:
+        return ""
+    paths = (gitx.try_out(info["root"], "diff", "--name-only", f"{info['base']}...HEAD") or "").splitlines()
+    files, skipped = test_files(info["root"], paths)
+    return not_run_line({**dict.fromkeys(files, NO_COMMAND), **skipped})
+
+
 def unrun_tests_note(a, task) -> str:
-    """Reviewer brief sentence with the test files the driver's last test run and last related-tests check did not run (file_commands.not_run_line), in
-    full; '' when there are none."""
+    """Reviewer brief sentence with the test files the task's last test run (its UNRUN_FILE_NAME file) and last related-tests check (its report) did not
+    run, in full; '' when there are none."""
     evs = [e for e in (getattr(a, "orch_events", None) or []) if e.get("task") == task["id"]]
-    lines = []
-    for cause in (CAUSE_TEST_RUN, CAUSE_RELATED_TESTS):
-        ids = script_ids(evs, cause)
-        rep = next((e for e in reversed(evs) if e["ev"] == EV_REPORT and e.get("id") in ids and e.get("file")), None)
-        lines += [ln for ln in (read_text(rep["file"]).splitlines() if rep else []) if ln.startswith(NOT_RUN_PREFIX)]
-    return NOT_RUN_REVIEW_NOTE.format(lines=" ".join(dict.fromkeys(lines))) if lines else ""
+    ids = script_ids(evs, CAUSE_RELATED_TESTS)
+    rep = next((e for e in reversed(evs) if e["ev"] == EV_REPORT and e.get("id") in ids and e.get("file")), None)
+    unrun = os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage, UNRUN_FILE_NAME.format(task=task["id"]))
+    lines = [read_text(unrun), *(read_text(rep["file"]).splitlines() if rep else []), _unrun_without_step(a, task)]
+    lines = [ln for ln in dict.fromkeys(lines) if ln.startswith(NOT_RUN_PREFIX)]
+    return NOT_RUN_REVIEW_NOTE.format(lines=" ".join(lines)) if lines else ""
 
 
 def _review_base(a, task):

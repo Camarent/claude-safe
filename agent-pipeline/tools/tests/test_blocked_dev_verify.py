@@ -1,15 +1,19 @@
 """A dev BLOCKED for a tests or environment reason with a commit: one verify script step (Test lines, then gates). Green goes to review with no ask; red asks the lead; no commit still asks the lead."""
 
+import argparse
 import os
+import subprocess
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import configuration, steps, steps_verify
+from pipeline import briefs, configuration, steps, steps_verify
 from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 from testrun import NO_TEST_NOTE
 from tests.support.no_fix_webtest import _Base
+from tests.support.tmpdirs import tracked_mkdtemp
 
 TID = "task-1"  # task id; asserts use this name, not the literal (path-dependent check)
 TASK = {"id": TID, "owner_sonnet": False, "review_sonnet": False}
@@ -108,6 +112,19 @@ class VerifyRunTest(unittest.TestCase):
     def test_green_tests_and_gates_are_done(self):
         with mock.patch("testrun.run", return_value=("DONE", "ok")), mock.patch("audit.taskgates.run", return_value=("DONE", "gates green")):
             self.assertEqual(steps_verify.run("s", TID, "/d"), ("DONE", "gates green"))
+
+    def test_the_list_of_unrun_test_files_reaches_the_reviewer_after_the_verify_step(self):
+        d = tracked_mkdtemp()
+        work = Path(d, ".work", "s")
+        work.mkdir(parents=True)
+        (work / f"{TID}.md").write_text("# t\nTest: true\n", encoding="utf-8")
+        for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base"]):
+            subprocess.run(["git", *args], cwd=d, check=True, capture_output=True)
+        Path(d, "test_new.py").write_text("x = 1\n", encoding="utf-8")
+        with mock.patch("audit.taskgates.run", return_value=("DONE", "gates green")):
+            steps_verify.run("s", TID, d)
+        note = briefs.unrun_tests_note(argparse.Namespace(dir=d, stage="s", orch_events=[]), {"id": TID})
+        self.assertIn("test_new.py (no command takes it)", note)
 
     def test_no_gates_configured_the_green_test_lines_decide(self):
         with mock.patch("testrun.run", return_value=("DONE", "ok")), mock.patch("audit.taskgates.run", return_value=("BLOCKED", "no `gates`")):

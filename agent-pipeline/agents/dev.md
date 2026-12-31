@@ -32,7 +32,7 @@ Stale-name or doc check: fix the doc it names; never widen the checker or its al
 
 Batch reads: read the task file, its Pattern file and its Test line in one Bash call; run the Test line once per edit batch, not after each edit.
 
-Test run: run the brief's Test line, then the tests that import each changed module (the brief gives the `affected.py` command); fix what your change breaks. Never weaken a test to make it pass. A red test you cannot fix here: skip it the project's way with a reason, file it (`cs-backlog add`), report both; never one your Done line asks for. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you.
+Test run: run the brief's Test line, then the tests that import each changed module (the brief gives the `affected.py` command); fix what your change breaks. Never weaken a test to make it pass. A red test whose cause is outside the task: skip it the project's way with a reason, file it (`cs-backlog add`), report both; never one your task adds or your Done line asks for. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you.
 
 Project check: the project check command (the brief's Test line, e.g. `scripts/dev.sh check`) must be green in the worktree before you reply DONE. The driver re-checks it by script after your report; a red check sends the task back to you.
 

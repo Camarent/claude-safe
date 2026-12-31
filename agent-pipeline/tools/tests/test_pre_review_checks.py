@@ -29,7 +29,7 @@ from pipeline.configuration import (
     PREREVIEW_FREE_ROUNDS,
     RELATED_TESTS_OFF_LINE,
     RELATED_TESTS_WHY,
-    TEST_RUN_WHY,
+    UNRUN_FILE_NAME,
     WORK_DIR,
 )
 from pipeline.event_cause import script_ids
@@ -115,18 +115,30 @@ class ReviewChecksDispatchTest(_SeqBase):
         r = self.nxt(mine, TASK)
         self.assertIn(f"--test-cmd {shlex.quote(json.dumps(TEST_CMD))}", r["prompt"])
 
+    def reviewer_brief(self, *events):
+        return briefs.prompt_for(argparse.Namespace(dir=self.d, stage="s", orch_events=list(events)), TASK, "reviewer", None, "r1")
+
     def test_the_reviewer_brief_names_every_test_file_that_did_not_run(self):
         line = not_run_line({f"web/{i}.test.ts": NO_COMMAND for i in range(200)})  # longer than the output tail the brief carries
         report = Path(self.d, "tr.md")
-        report.write_text(f"VERDICT: DONE\n{line}\n1 warning\n", encoding="utf-8")
-        a = argparse.Namespace(dir=self.d, stage="s", orch_events=[])
-        self.assertEqual(briefs.unrun_tests_note(a, TASK), "")
-        for why in (TEST_RUN_WHY, RELATED_TESTS_WHY):
-            with self.subTest(why):
-                a.orch_events = [{**self.check_dispatch("x", why), "task": TASK["id"]}, {"ev": "report", "id": "x", "task": TASK["id"], "file": str(report)}]
-                brief = briefs.prompt_for(a, TASK, "reviewer", None, "r1")
-                self.assertIn(line, brief)
-                self.assertIn("Run the ones that matter for this task yourself", brief)
+        report.write_text(f"VERDICT: DONE\n{line}\n", encoding="utf-8")
+        related = [{**self.check_dispatch("x", RELATED_TESTS_WHY), "task": TASK["id"]}, {"ev": "report", "id": "x", "task": TASK["id"], "file": str(report)}]
+        self.assertNotIn("not run", self.reviewer_brief())
+        self.assertIn(line, self.reviewer_brief(*related))
+        Path(self.d, WORK_DIR, "s", UNRUN_FILE_NAME.format(task=TASK["id"])).write_text(line, encoding="utf-8")
+        self.assertEqual(self.reviewer_brief().count(line), 1)  # no event names a test run: the way after a BLOCKED dev
+        self.assertEqual(self.reviewer_brief(*related).count(line), 1)
+        self.assertIn("Run the ones that matter for this task yourself", self.reviewer_brief())
+
+    def test_the_related_tests_check_runs_the_changed_tests_only_with_no_test_run_step(self):
+        for on in (False, True):
+            with self.subTest(testrun=on):
+                self.cfg(gates=[], testrun=on, changed_tests_max=7, **{AFFECTED_TEST_CMD_KEY: TEST_CMD})
+                a = argparse.Namespace(dir=self.d, stage="s", orch_events=None)
+                mine, _ = self.empty_check(self.dev_done(), DONE)
+                r = steps_review._review_check_script(a, TASK, mine, "r1")
+                assert r is not None
+                self.assertEqual("--changed-max 7" in r["prompt"], not on)
 
     def test_related_tests_check_forwards_the_project_affected_source_root(self):
         self.cfg(gates=[], **{AFFECTED_TEST_CMD_KEY: TEST_CMD, AFFECTED_SOURCE_ROOT_KEY: "src"})
@@ -388,6 +400,40 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
                 self.assertTrue(passed, text)
                 self.assertEqual([c.split()[0] for c in self.calls], ["pytest", "vitest"])
                 self.assertEqual([n for n in related if n in text], listed)
+
+    def test_with_no_test_run_step_the_check_runs_the_changed_tests_up_to_the_limit(self):
+        self.job_commit("tests/test_new.py", "x = 'BROKEN'\n")
+        self.job_commit("web/b.test.ts", "ok\n")
+        cmd = {"*.py": "pytest {files}"}
+
+        def check(changed_max):
+            with mock.patch.object(review_checks, "related_tests", return_value=[]):
+                return review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=self.runner, changed_max=changed_max)
+
+        passed, text = check(20)
+        self.assertFalse(passed)
+        self.assertIn("red on the job", text)
+        self.assertIn("web/b.test.ts (no command takes it)", text)
+        passed, text = check(0)
+        self.assertTrue(passed)
+        self.assertIn("tests/test_new.py (over the limit of 0 files)", text)
+        self.assertEqual(check(None), (True, "related tests: 0 run, none red only on the job"))
+
+    def test_with_no_test_run_step_and_no_command_the_brief_lists_the_changed_tests(self):
+        self.job_commit("tests/test_new.py", "ok\n")
+        info = {"root": self.root, "base": self.base, "branch": "b", "repos": {"": self.root}}
+        a = argparse.Namespace(dir=self.root, stage="s", orch_events=[])
+        with mock.patch.object(briefs, "job_info", return_value=info):
+            self.write("pipeline.json", json.dumps({"testrun": True}))
+            self.assertEqual(briefs.unrun_tests_note(a, TASK), "")
+            self.write("pipeline.json", json.dumps({"testrun": False}))
+            self.assertIn("tests/test_new.py (no command takes it)", briefs.unrun_tests_note(a, TASK))
+
+    def test_a_runner_that_is_not_installed_does_not_fail_the_check(self):
+        with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+            passed, text = review_checks.check_tests(self.root, self.base, "no-such-runner-x {files}", SOURCE_ROOT)
+        self.assertTrue(passed, text)
+        self.assertIn("tests/test_a.py (the runner of its command is not installed)", text)
 
     def test_only_the_red_files_run_on_base_in_one_call(self):
         self.write("tests/test_b.py", "BROKEN\n")  # red on the base too: does not count

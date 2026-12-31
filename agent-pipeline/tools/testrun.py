@@ -41,6 +41,7 @@ from pipeline.changed_select import (
     changed_test_files,
     not_run_note,
     red_verdict,
+    unnamed,
 )
 from pipeline.configuration import (
     ADD_REPO_CMD,
@@ -67,6 +68,7 @@ from pipeline.configuration import (
     TEST_ENV_KEY,
     TEST_LINE_SLOW_NOTE,
     TEST_LINE_WARN_SHARE,
+    UNRUN_FILE_NAME,
     WORK_DIR,
     project,
     repo_dir,
@@ -201,17 +203,19 @@ def gate_findings(cwd, d, stage):
 
 def _run_files(cwd, cfg, files, runner, slots, limit=None):
     """-> (red verdict or None, {file not run: reason}). Runs the test files FILES, at most LIMIT of them, with the project's `affected_test_cmd`
-    (file_commands.grouped); the first red command ends the run. An exit code of
-    `affected_test_empty_exits` is not red: nothing ran, so the files are listed."""
+    (file_commands.grouped); the first red command ends the run. A command
+    that ran nothing (an exit code of `affected_test_empty_exits`, a runner that is not installed) is not red: its files are listed."""
     value = cfg.get(AFFECTED_TEST_CMD_KEY)
     groups, left = file_commands.grouped(value, files, limit)
     for cmd, names in groups:
         red = _run_line(cwd, file_commands.filled(cmd, names), runner, slots, empty_exits=cfg[AFFECTED_EMPTY_EXITS_KEY])
         if red and red[0] == SKIPPED:
-            left.update(dict.fromkeys(names, file_commands.NOTHING_RAN))
+            left.update(dict.fromkeys(names, red[1]))
         elif red:
             mixed = isinstance(value, str) and len(groups) > 1
             return (red[0], f"{red[1]}\n{file_commands.MIXED_HINT}" if mixed else red[1]), left
+        elif file_commands.FILES_SLOT not in cmd:
+            left.update(dict.fromkeys(names, file_commands.NOT_NAMED))
     return None, left
 
 
@@ -225,11 +229,11 @@ def _gate(cwd, d, stage, scan):
     return [x for x in lines if not x.startswith(SCAN_NOTE_PREFIXES)], notes
 
 
-def _affected_files(text, cwd="."):
-    """-> (files, note): the first AFFECTED_RUN_MAX runnable files of the task's `Affected tests:` line (see affected_file),
-    and a note when entries are left out: over the cap, or not a test file."""
+def _affected_files(text, value, cwd="."):
+    """-> (files, note): the first AFFECTED_RUN_MAX runnable files of the task's `Affected tests:` line (see affected_file; VALUE is the project's
+    `affected_test_cmd`), and a note when entries are left out: over the cap, or not a test file."""
     items = [f.strip() for f in task_affected_tests(text).split(",") if f.strip()]
-    files = [f for f in (affected_file(cwd, i) for i in items) if f]
+    files = [f for f in (affected_file(cwd, i, lambda path: file_commands.has_pattern(value, path)) for i in items) if f]
     rest = len(files) - AFFECTED_RUN_MAX
     notes = [f"{rest} Affected test file(s) over the cap of {AFFECTED_RUN_MAX} not run here; the final test runs them"] if rest > 0 else []
     if len(files) < len(items):
@@ -245,8 +249,8 @@ def slots_of(text, cfg) -> gate_slots.Slots:
     return gate_slots.Slots(normal, cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None)
 
 
-def _run_line(cwd, c, runner, slots, notes=None, empty_exits=()):
-    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. A green one that took nearly GATE_TIMEOUT_S adds a warning to the list NOTES. An exit code in EMPTY_EXITS gives (SKIPPED, note): the command found nothing to run. The command runs inside one of the `slots` gate slots (from slots_of), waiting on their shared budget, so parallel drivers share the cap."""
+def _run_line(cwd, c, runner, slots, notes=None, empty_exits=None):
+    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. A green one that took nearly GATE_TIMEOUT_S adds a warning to the list NOTES. EMPTY_EXITS is set for a run of named files, not of a Test line: an exit code in it, or a runner that is not installed, gives (SKIPPED, reason). The command runs inside one of the `slots` gate slots (from slots_of), waiting on their shared budget, so parallel drivers share the cap."""
     workers = gate_workers.raised(os.environ, GATE_TEST_WORKERS_MIN)  # the slot caps the parallel runs, so a tiny step share is lifted
     extra = {"env": {**os.environ, **workers}} if workers else {}
     try:
@@ -254,29 +258,33 @@ def _run_line(cwd, c, runner, slots, notes=None, empty_exits=()):
             started = CLOCK()  # in the slot: the wait for one is not the line's own time
             p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=command_timeout(TIMEOUT_S), **extra)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        if empty_exits is not None and file_commands.missing_runner(c, e):
+            return SKIPPED, file_commands.NO_RUNNER
         return BLOCKED, f"`{c}` could not run: {e}"
-    if p.returncode in empty_exits:
-        return SKIPPED, f"`{c}` found nothing to run"
+    if p.returncode in (empty_exits or ()):
+        return SKIPPED, file_commands.NOTHING_RAN
     seconds = CLOCK() - started
     if p.returncode == 0 and notes is not None and seconds >= TEST_LINE_WARN_SHARE * GATE_TIMEOUT_S:
         notes.append(TEST_LINE_SLOW_NOTE.format(c=c, seconds=seconds, limit=GATE_TIMEOUT_S))
     return red_verdict(cwd, c, p) if p.returncode != 0 else None
 
 
-def _extra_checks(cwd, d, stage, text, runner, slots):
-    """-> (red verdict or None, notes): the files of the Affected tests line, then the source guards, then the changed or new test files of the job diff (at most `changed_tests_max`); a file that ran is not run again. A changed file a Test line names runs too: that line may filter its tests. The first red one returns at once with no notes. One note names every file that did not run."""
+def _extra_checks(cwd, d, stage, task, text, runner, slots):
+    """-> (red verdict or None, notes): the files of the Affected tests line, then the source guards, then the changed or new test files of the job diff that no Test line names (at most `changed_tests_max`); no file goes twice. The first red one returns at once with no notes. One note names every file that did not run; it also goes to the UNRUN_FILE_NAME file of the task, where the reviewer brief finds it on every way to the review."""
     cfg, base = project(d), job_base(cwd, d, stage)
-    affected, note = _affected_files(text, cwd)
+    affected, note = _affected_files(text, cfg.get(AFFECTED_TEST_CMD_KEY), cwd)
     changed, not_run = changed_test_files(cwd, base)
-    ran: set[str] = set()
+    changed = unnamed(changed, [p for line in [*test_lines(text), *lead_lines(text)] for p in and_parts(line)])
+    done: set[str] = set()
     for files, limit in ((affected, None), (gate_source_guards.guard_files(cfg, cwd, base), None), (changed, cfg[CHANGED_TESTS_MAX_KEY])):
-        todo = [f for f in files if f not in ran]
+        todo = [f for f in files if f not in done]
         red, left = _run_files(cwd, cfg, todo, runner, slots, limit)
         if red:
             return red, []
-        ran.update(f for f in todo if f not in left)
+        done.update(todo)
         not_run.update(left)
-    line = file_commands.not_run_line({f: why for f, why in not_run.items() if f not in ran})
+    line = file_commands.not_run_line(not_run)
+    Path(d, WORK_DIR, stage, UNRUN_FILE_NAME.format(task=task)).write_text(line, encoding="utf-8")
     return None, [n for n in (note, line) if n]
 
 
@@ -319,7 +327,7 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff)
         return refused
     cwd = workdir(d, stage, task)
     if not test_lines(text) and not lead_lines(text):  # nothing to verify the task with; its changed tests still run or are listed
-        red, notes = _extra_checks(cwd, d, stage, text, runner, slots_of(text, project(d))) if cwd else (None, [])
+        red, notes = _extra_checks(cwd, d, stage, task, text, runner, slots_of(text, project(d))) if cwd else (None, [])
         return red or (DONE, "\n".join([NO_TEST_NOTE, *notes]))
     if cwd is None:
         return BLOCKED, "no job worktree for this task: the Test lines would run on the main checkout, so they were not run"
@@ -358,7 +366,7 @@ def _run_lines(cwd, d, stage, task, text, runner, scan, diff_fn):
     red, skipped = _run_cmds(cwd, cmds, tree, runner, slots, cfg.get(TEST_ENV_KEY) or {})
     extra_notes = []
     if not red:
-        red, extra_notes = _extra_checks(cwd, d, stage, text, runner, slots)
+        red, extra_notes = _extra_checks(cwd, d, stage, task, text, runner, slots)
     if red:
         return _red_with_artifacts(red, cwd, d, stage, task, started, cfg)
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev
