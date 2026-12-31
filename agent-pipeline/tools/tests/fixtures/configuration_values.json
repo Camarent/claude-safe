@@ -3982,15 +3982,6 @@
    "--remote-debugging",
    "headless"
   ],
-  "facade.TEST_EXT_CLASS": {
-   "cjs": "javascript",
-   "js": "javascript",
-   "jsx": "javascript",
-   "mjs": "javascript",
-   "py": "python",
-   "ts": "javascript",
-   "tsx": "javascript"
-  },
   "facade.TEST_FILE_RE": "[\\w./-]*test_\\w+\\.py",
   "facade.TEST_NAME_RE": "(?i)(?:^|[._-])(?:tests?|spec)(?:[._-]|$)",
   "facade.TEST_ROOTS_KEY": "test_roots",

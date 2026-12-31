@@ -2,7 +2,12 @@
   "audit_file": "AUDIT.md",
   "branch_release": "master",
   "early_plan": true,
-  "affected_test_cmd": "scripts/dev.sh test {files}",
+  "affected_test_cmd": {
+    "agent-pipeline/tools/tests/test_*.py": "scripts/dev.sh test {files}",
+    "*.py": "scripts/dev.sh pytest {files}",
+    "*.js": "node --test {files}"
+  },
+  "affected_test_empty_exits": [5],
   "source_guard_tests": [
     "agent-pipeline/tools/tests/test_subprocess_env_home.py",
     "agent-pipeline/tools/tests/test_configuration_facade_guard.py"

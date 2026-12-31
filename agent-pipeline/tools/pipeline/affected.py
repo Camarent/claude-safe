@@ -24,6 +24,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import planning, planning_affected
 from pipeline.plan_ptest import DEV_TEST_CMD
+from pipeline.test_commands import command_list
 
 # The basename of a test file: the pipeline's pattern, compiled once.
 AFFECTED_TEST_NAME_RE = re.compile(planning.AFFECTED_TEST_NAME_RE)
@@ -43,12 +44,6 @@ def runs_ptest(cmd) -> bool:
     except ValueError:
         return False
     return any(tok.endswith("ptest.py") for tok in toks) or any(tuple(toks[i : i + 2]) == DEV_TEST_CMD for i in range(len(toks) - 1))
-
-
-def runner_reads(test_cmd, source_root, path) -> bool:
-    """-> True when TEST_CMD can take the test file PATH (repo-relative): one that runs ptest reads only the
-    flat tests dir of SOURCE_ROOT, any other takes every file."""
-    return not runs_ptest(test_cmd) or os.path.dirname(path) == os.path.normpath(os.path.join(source_root, TESTS_SUBDIR))
 
 
 def module_name(path, root) -> str:
@@ -187,8 +182,8 @@ def _flat_runner(repo) -> bool:
         except (OSError, ValueError):
             continue
         cmd = config.get("affected_test_cmd") if isinstance(config, dict) else None
-        if isinstance(cmd, str):
-            return runs_ptest(cmd)
+        if isinstance(cmd, str | dict):
+            return any(runs_ptest(c) for c in command_list(cmd))
     return False
 
 

@@ -19,12 +19,12 @@ from .configuration import (
     REPO_PATH_SEP,
     SHELL_COMMAND_FLAG_RE,
     SHELL_RUNNER_WORDS,
-    TEST_EXT_CLASS,
 )
 from .configuration import (
     JOB_CHECK_TAIL_LINES as TAIL_LINES,
 )
 
+SKIPPED_FOLDER = "in a folder of third-party or generated files"
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
 
@@ -69,25 +69,17 @@ def shell_argv(argv):
     return False
 
 
-def test_class(name):
-    """-> the runner class of the test file NAME (a pytest node id is cut off): its extension's class in TEST_EXT_CLASS, else the bare extension."""
-    ext = os.path.splitext(name.split(MARKER_NODE_SEP)[0])[1].lstrip(".")
-    return TEST_EXT_CLASS.get(ext, ext)
-
-
 def changed_test_files(cwd, base):
-    """-> (runnable, skipped): the test files the job diff against BASE changes or adds and that exist in CWD, as sorted repo paths. A file under an AFFECTED_SKIP_DIRS folder is skipped (the runner cannot discover it). Deleted files and helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
+    """-> (files, {file: reason}): the test files the job diff against BASE changes or adds and that exist in CWD, as sorted repo paths, and those of them under an AFFECTED_SKIP_DIRS folder, never run. Deleted files and helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
     tracked = gitx.try_out(cwd, "diff", "--name-only", "--diff-filter=d", base, timeout=GIT_TIMEOUT_S) or ""
     new = gitx.try_out(cwd, "ls-files", "--others", "--exclude-standard", timeout=GIT_TIMEOUT_S) or ""
-    names = {n for n in (*tracked.splitlines(), *new.splitlines()) if n and os.path.isfile(os.path.join(cwd, n))}
-    runnable: list[str] = []
-    skipped: list[str] = []
-    for name in sorted(names):
-        if name in AFFECTED_NOT_TEST_PATHS or not re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(name)):
-            continue
-        in_skipped_dir = any(p in AFFECTED_SKIP_DIRS for p in name.split(REPO_PATH_SEP)[:-1])
-        (skipped if in_skipped_dir else runnable).append(name)
-    return runnable, skipped
+    names = sorted(
+        n
+        for n in {*tracked.splitlines(), *new.splitlines()} - AFFECTED_NOT_TEST_PATHS
+        if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(n)) and os.path.isfile(os.path.join(cwd, n))
+    )
+    skipped = {n: SKIPPED_FOLDER for n in names if not set(AFFECTED_SKIP_DIRS).isdisjoint(n.split(REPO_PATH_SEP)[:-1])}
+    return [n for n in names if n not in skipped], skipped
 
 
 def affected_file(cwd, item):

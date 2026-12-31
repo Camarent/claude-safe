@@ -77,6 +77,19 @@ A name in `tool_settings` that no tool reads gives one warning line on stderr. T
 
 When a repo folder holds its own `pipeline.json`, the limits of the workspace hold, not those of the inner file. The driver's limit of a script step grows with the command limit of that step (`STEP_COMMAND_LIMITS`); the text of a stopped step names the setting.
 
+### Test commands
+| Setting | Default | Effect |
+|---|---|---|
+| `affected_test_cmd` | none | Runs named test files; `{files}` is replaced by their paths. One command string, or a map of file pattern to command: the first pattern that matches wins, and `*` also matches `/`. A `bash -c` command takes no files and counts as none |
+| `affected_test_empty_exits` | `[]` | Exit codes of these commands that mean "nothing to run" (pytest: 5). Not red |
+| `changed_tests_max` | 20 | The most changed test files one task runs |
+
+Example for two languages: `{"*.py": "pytest {files}", "web/*.test.ts": "npx vitest run {files}"}`.
+
+A test file with no command, over the limit, or with nothing to run never makes a task red: the reviewer brief lists it with the reason. A real failure is red.
+
+One command string on a project with two languages gets one call per file extension. A runner that rejects the other type then makes the task red, and the message names the map; a runner that ignores a type and exits 0 passes it unseen. Use the map there.
+
 ### `early_plan`
 
 Plans the next phase while the current one runs ([flow](flow.md), section 1). Default: off (`EARLY_PLAN_SETTING` in `PROJECT_DEFAULTS`). This repo sets it on in `pipeline.json`.

@@ -11,7 +11,9 @@ FILES_FORM = "`{files}` stands for the test files"
 def configured_commands(cfg) -> list[str]:
     """-> the build, check and test commands of the project configuration CFG as `name: cmd`, each command once, in the order a session needs them."""
     gates = [(g["name"], g["cmd"]) for g in all_gates_of(cfg)]
-    named = [("tests of named files", cfg.get(AFFECTED_TEST_CMD_KEY)), ("job check", cfg.get(JOB_CHECK_CMD_KEY)), *gates]
+    value = cfg.get(AFFECTED_TEST_CMD_KEY)
+    tests = [(f"tests of named files ({p})", cmd) for p, cmd in value.items()] if isinstance(value, dict) else [("tests of named files", value)]
+    named = [*tests, ("job check", cfg.get(JOB_CHECK_CMD_KEY)), *gates]
     first: dict[str, str] = {}
     for name, cmd in named:
         if cmd:

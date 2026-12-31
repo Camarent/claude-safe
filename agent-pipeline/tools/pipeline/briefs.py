@@ -104,6 +104,9 @@ from .briefs_notes import (
     MUTATION_NOTE as MUTATION_NOTE,
 )
 from .briefs_notes import (
+    NOT_RUN_REVIEW_NOTE as NOT_RUN_REVIEW_NOTE,
+)
+from .briefs_notes import (
     PUBLIC_WORDS_NOTE as PUBLIC_WORDS_NOTE,
 )
 from .briefs_notes import (
@@ -191,6 +194,7 @@ from .briefs_text import (
     WORKTREE_NOTE,
 )
 from .configuration import (
+    CAUSE_RELATED_TESTS,
     CAUSE_TEST_RUN,
     EV_REPORT,
     GATE_OUTPUT_CHARS,
@@ -210,6 +214,7 @@ from .configuration.status_marks import STATUS_BLOCK_ASK
 from .docs_join_check import task_join_notes
 from .event_cause import script_ids
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
+from .test_commands import NOT_RUN_PREFIX
 from .util import TOOLS, read_text, swallowed
 from .verdicts import ROLES
 from .worktrees import job_diff, job_info, review_note
@@ -321,6 +326,18 @@ def gate_output(a, task) -> str:
     return "\n".join(filter(None, [read_text(rep["file"]).strip()[-GATE_OUTPUT_CHARS:] if rep else "", *task_join_notes(a, task["id"])]))
 
 
+def unrun_tests_note(a, task) -> str:
+    """Reviewer brief sentence with the test files the driver's last test run and last related-tests check did not run (test_commands.not_run_line), in
+    full; '' when there are none."""
+    evs = [e for e in (getattr(a, "orch_events", None) or []) if e.get("task") == task["id"]]
+    lines = []
+    for cause in (CAUSE_TEST_RUN, CAUSE_RELATED_TESTS):
+        ids = script_ids(evs, cause)
+        rep = next((e for e in reversed(evs) if e["ev"] == EV_REPORT and e.get("id") in ids and e.get("file")), None)
+        lines += [ln for ln in (read_text(rep["file"]).splitlines() if rep else []) if ln.startswith(NOT_RUN_PREFIX)]
+    return NOT_RUN_REVIEW_NOTE.format(lines=" ".join(dict.fromkeys(lines))) if lines else ""
+
+
 def _review_base(a, task):
     info = job_info(a, task["id"], create=False)
     if not info:
@@ -416,7 +433,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
         f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the "
         f"exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}"
         f"{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{REVIEW_PRODUCER_NOTE}{scope_review_note(a, task['id'])}"
-        f"{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}"
+        f"{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{unrun_tests_note(a, task)}"
         f"{entry_cards.task_note(ws, a.stage, task['id'], entry_cards.REVIEW_USE)}{out}"
     )
 

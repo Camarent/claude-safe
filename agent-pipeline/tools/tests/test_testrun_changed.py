@@ -67,14 +67,6 @@ class TestChangedTestFiles(unittest.TestCase):
         verdict, note = testrun.run("s", "t1", d, runner=runner, scan=lambda *_a: [], diff_fn=lambda *_a: "")
         return verdict, note, calls
 
-    def test_unlisted_changed_tests_run_in_one_call_of_the_affected_test_cmd(self):
-        for test_line in ("Test: true\n", "Test: pytest tests/test_listed.py\n", "Test: pytest tests/test_listed.py -m browser\n"):
-            with self.subTest(test_line=test_line):
-                verdict, note, calls = self.run_case(test_line, [self.LISTED], [self.NEW, "web/b.test.ts"])
-                self.assertEqual(verdict, "DONE")
-                self.assertEqual(calls[1:], [["runtests", self.NEW, "web/b.test.ts"]])
-                self.assertIn("affected_test_cmd", note)
-
     def test_red_unlisted_changed_test_fails_the_gate(self):
         verdict, note, _calls = self.run_case("Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], [self.NEW], red_name=self.NEW)
         self.assertEqual(verdict, "FAIL")
@@ -91,22 +83,44 @@ class TestChangedTestFiles(unittest.TestCase):
                 verdict, _note, _calls = self.run_case("Test: go test a/a_test.go\n", ["a/a_test.go"], ["a/b_test.go"], red_name="a/b_test.go", cfg=cfg)
                 self.assertEqual(verdict, "DONE")
 
-    def test_without_affected_test_cmd_the_changed_test_is_left_to_the_phase_gate(self):
+    def test_without_a_command_the_changed_test_is_listed_not_red(self):
         for cfg in ("", json.dumps({"affected_test_cmd": "bash -c 'runtests {files}'"})):
             with self.subTest(cfg=cfg):
                 verdict, note, calls = self.run_case("Test: pytest tests/test_listed.py\n", [self.LISTED], [self.NEW], cfg=cfg)
                 self.assertEqual((verdict, len(calls)), ("DONE", 1))
-                self.assertIn(f"left to the phase gate: {self.NEW}", note)
+                self.assertIn(f"Test files not run: {self.NEW} (no command takes it)", note)
 
-    def test_a_flat_runner_gets_only_the_files_of_its_tests_dir(self):
-        cfg = json.dumps({"affected_test_cmd": "python3 ptest.py {files}", "affected_source_root": "."})
-        verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW, "tests/integration/test_deep.py"], cfg=cfg)
-        self.assertEqual((verdict, calls[1:]), ("DONE", [["python3", "ptest.py", self.NEW]]))
-        self.assertIn("left to the phase gate: tests/integration/test_deep.py", note)
+    def test_a_changed_test_the_test_line_names_runs_too(self):
+        verdict, _note, calls = self.run_case("Test: runtests tests/test_listed.py -k other\n", [self.NEW], [self.LISTED])
+        self.assertEqual((verdict, calls[1:]), ("DONE", [["runtests", self.LISTED]]))
 
-    def test_listed_changed_test_is_not_run_twice(self):
-        _verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py\n", [self.NEW], [self.LISTED])
-        self.assertEqual(len(calls), 1)
+    def test_a_task_without_a_test_line_runs_its_changed_tests(self):
+        self.assertEqual(self.run_case("no lines\n", [self.LISTED], [self.NEW], red_name=self.NEW)[0], "FAIL")
+        verdict, note, _calls = self.run_case("no lines\n", [self.LISTED], [self.NEW], cfg="")
+        self.assertEqual(verdict, "DONE")
+        self.assertIn(testrun.NO_TEST_NOTE, note)
+        self.assertIn(self.NEW, note)
+
+    def test_an_affected_test_that_ran_does_not_run_again_as_a_changed_test(self):
+        _verdict, _note, calls = self.run_case(f"Test: true\nAffected tests: {self.NEW}\n", [self.LISTED], [self.NEW])
+        self.assertEqual(calls[1:], [["runtests", self.NEW]])
+
+    def test_files_over_the_limit_are_listed_not_run(self):
+        names = [f"tests/test_n{i:02}.py" for i in range(22)]
+        for extra, ran in (({}, 20), ({"changed_tests_max": 2}, 2)):
+            with self.subTest(extra=extra):
+                cfg = json.dumps({"affected_test_cmd": "runtests {files}", **extra})
+                verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], names, cfg=cfg)
+                self.assertEqual((verdict, calls[1][1:]), ("DONE", names[:ran]))
+                self.assertIn(f"{names[21]} (over the limit of {ran} files)", note)
+
+    def test_a_declared_nothing_to_run_exit_is_listed_not_red(self):
+        for exits, want in (([1], "DONE"), ([5], "FAIL")):  # the fake runner exits 1
+            with self.subTest(exits=exits):
+                cfg = json.dumps({"affected_test_cmd": "runtests {files}", "affected_test_empty_exits": exits})
+                verdict, note, _calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], red_name=self.NEW, cfg=cfg)
+                self.assertEqual(verdict, want)
+                self.assertIn(self.NEW, note)
 
     def test_deleted_test_file_is_not_run(self):
         _verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py\n", [self.LISTED, self.NEW], deleted=[self.NEW], red_name=self.NEW)

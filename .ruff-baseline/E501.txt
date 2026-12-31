@@ -403,7 +403,6 @@ E501	agent-pipeline/tools/pipeline/gate_artifacts.py	collect	1
 E501	agent-pipeline/tools/pipeline/gate_paths.py	_file_findings	1
 E501	agent-pipeline/tools/pipeline/gate_slots.py	<module>	1
 E501	agent-pipeline/tools/pipeline/gate_slots.py	held	2
-E501	agent-pipeline/tools/pipeline/gate_source_guards.py	guard_cmd	1
 E501	agent-pipeline/tools/pipeline/gate_timing.py	check	1
 E501	agent-pipeline/tools/pipeline/gate_timing.py	growth_lines	1
 E501	agent-pipeline/tools/pipeline/gate_workers.py	<module>	1
@@ -1171,10 +1170,7 @@ E501	agent-pipeline/tools/search/strata.py	preflight	1
 E501	agent-pipeline/tools/servectl.py	<module>	1
 E501	agent-pipeline/tools/sync_caveman.py	<module>	1
 E501	agent-pipeline/tools/testrun.py	<module>	1
-E501	agent-pipeline/tools/testrun.py	_affected_cmd	1
-E501	agent-pipeline/tools/testrun.py	_changed_tests	1
 E501	agent-pipeline/tools/testrun.py	_extra_checks	1
-E501	agent-pipeline/tools/testrun.py	_guard_red	1
 E501	agent-pipeline/tools/testrun.py	_red_with_artifacts	1
 E501	agent-pipeline/tools/testrun.py	_run_cmds	1
 E501	agent-pipeline/tools/testrun.py	_run_group	1

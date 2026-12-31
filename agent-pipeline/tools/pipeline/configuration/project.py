@@ -13,6 +13,7 @@ from .errors import ConfigError
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
 from .layout import PUBLISH_KEY, WT_DIR
 from .planning import OPENAPI_PIN_KEY
+from .planning_affected import AFFECTED_TEST_CMD_KEY
 from .pr_gates import CI_PATH_LEGACY_KEY
 from .publish import publish_entries
 from .setting_parsers import count_setting
@@ -257,6 +258,13 @@ def _env_overrides(text) -> dict:
     return _object_of(data, ENV_OVERRIDES)
 
 
+def _check_affected_test_cmd(cfg) -> None:
+    """ConfigError unless the test command setting is unset, a string, or a map of file pattern to command."""
+    value = cfg.get(AFFECTED_TEST_CMD_KEY)
+    if value and not isinstance(value, str) and not (isinstance(value, dict) and all(isinstance(c, str) and c.strip() for c in value.values())):
+        raise ConfigError(f"pipeline.json: `{AFFECTED_TEST_CMD_KEY}` must be a command string or a map of file pattern to command string")
+
+
 def _load_project(workspace, env_text=""):
     cfg = dict(PROJECT_DEFAULTS)
     path = os.path.join(workspace, "pipeline.json")
@@ -280,6 +288,7 @@ def _load_project(workspace, env_text=""):
     _check_gate_lists(cfg)
     _check_web_check_skip(cfg)
     _check_turn_caps(cfg)
+    _check_affected_test_cmd(cfg)
     if REGISTRY_FILES_KEY in cfg:
         cfg[REGISTRY_FILES_KEY] = registry_files_of(cfg)
     each_of(cfg)

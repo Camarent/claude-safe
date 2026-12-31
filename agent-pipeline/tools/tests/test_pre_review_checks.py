@@ -1,8 +1,10 @@
 """Review checks by script, before the report preflight: an empty job diff and red related tests (red on the job, green on the job base) send the
 dev back as a free round; an empty diff after PREREVIEW_FREE_ROUNDS send-backs asks the main agent; a related-test send-back stops at the cap."""
 
+import argparse
 import contextlib
 import io
+import json
 import os
 import shlex
 import subprocess
@@ -13,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import review_checks, steps_review
+from pipeline import briefs, review_checks, steps_review
 from pipeline.configuration import (
     AFFECTED_SOURCE_ROOT,
     AFFECTED_SOURCE_ROOT_KEY,
@@ -27,10 +29,12 @@ from pipeline.configuration import (
     PREREVIEW_FREE_ROUNDS,
     RELATED_TESTS_OFF_LINE,
     RELATED_TESTS_WHY,
+    TEST_RUN_WHY,
     WORK_DIR,
 )
 from pipeline.event_cause import script_ids
 from pipeline.report_preflight import PREFLIGHT_WHY
+from pipeline.test_commands import NO_COMMAND, not_run_line
 from pipeline.util import work_path
 from tests.support.task_gates import TASK, _SeqBase, dev, ev
 
@@ -109,7 +113,20 @@ class ReviewChecksDispatchTest(_SeqBase):
     def test_related_tests_check_runs_the_project_affected_test_cmd(self):
         mine, _ = self.empty_check(self.dev_done(), DONE)
         r = self.nxt(mine, TASK)
-        self.assertIn(f"--test-cmd {shlex.quote(TEST_CMD)}", r["prompt"])
+        self.assertIn(f"--test-cmd {shlex.quote(json.dumps(TEST_CMD))}", r["prompt"])
+
+    def test_the_reviewer_brief_names_every_test_file_that_did_not_run(self):
+        line = not_run_line({f"web/{i}.test.ts": NO_COMMAND for i in range(200)})  # longer than the output tail the brief carries
+        report = Path(self.d, "tr.md")
+        report.write_text(f"VERDICT: DONE\n{line}\n1 warning\n", encoding="utf-8")
+        a = argparse.Namespace(dir=self.d, stage="s", orch_events=[])
+        self.assertEqual(briefs.unrun_tests_note(a, TASK), "")
+        for why in (TEST_RUN_WHY, RELATED_TESTS_WHY):
+            with self.subTest(why):
+                a.orch_events = [{**self.check_dispatch("x", why), "task": TASK["id"]}, {"ev": "report", "id": "x", "task": TASK["id"], "file": str(report)}]
+                brief = briefs.prompt_for(a, TASK, "reviewer", None, "r1")
+                self.assertIn(line, brief)
+                self.assertIn("Run the ones that matter for this task yourself", brief)
 
     def test_related_tests_check_forwards_the_project_affected_source_root(self):
         self.cfg(gates=[], **{AFFECTED_TEST_CMD_KEY: TEST_CMD, AFFECTED_SOURCE_ROOT_KEY: "src"})
@@ -345,18 +362,6 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         red = [p for p in paths if not os.path.exists(p) or "BROKEN" in Path(p).read_text(encoding="utf-8")]
         return (1 if red else 0), "\n".join(f"FAILED {p}" for p in red)
 
-    def test_a_changed_test_outside_the_tests_dir_or_in_another_language_counts_for_a_runner_that_can_run_it(self):
-        for rel in ("pkg/test_b.py", "web/b.test.ts", "node_modules/x/c.test.ts", "tests/sub/test_c.py"):
-            self.write(rel, "ok\n")
-        paths = ["pkg/test_b.py", "web/b.test.ts", "node_modules/x/c.test.ts", "tests/sub/test_c.py"]
-        for cmd, want in (
-            ("pytest -q {files}", ["pkg/test_b.py", "tests/sub/test_c.py"]),
-            ("npx vitest run {files}", ["web/b.test.ts"]),
-            ("scripts/dev.sh test {files}", []),  # ptest reads the flat tests dir only
-        ):
-            with self.subTest(cmd=cmd):
-                self.assertEqual(review_checks._own_tests(self.root, paths, SOURCE_ROOT, cmd), want)
-
     def test_many_green_files_run_in_one_runner_call(self):
         self.write("tests/test_b.py", "ok\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py", "tests/test_b.py"]):
@@ -365,6 +370,24 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
         self.assertIn("test_a.py", self.calls[0][0])
         self.assertIn("test_b.py", self.calls[0][0])
+
+    def test_a_related_test_runs_with_the_command_of_its_pattern_and_one_without_is_named(self):
+        for name in ("tests/test_b.py", "web/b.test.ts", "web/c.test.rs"):
+            self.write(name, "ok\n")
+        cmd = {"*.py": "pytest {files}", "*.ts": "vitest {files}"}
+        related = ["tests/test_b.py", "web/b.test.ts", "web/c.test.rs"]
+        for exits, listed in (((), related[2:]), ((5,), related[1:])):
+            with self.subTest(exits=exits), mock.patch.object(review_checks, "related_tests", return_value=related):
+                self.calls.clear()
+
+                def runner(cmd, cwd, exits=exits):
+                    self.calls.append(cmd)
+                    return (5 if exits and "vitest" in cmd else 0), ""
+
+                passed, text = review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=runner, empty_exits=exits)
+                self.assertTrue(passed, text)
+                self.assertEqual([c.split()[0] for c in self.calls], ["pytest", "vitest"])
+                self.assertEqual([n for n in related if n in text], listed)
 
     def test_only_the_red_files_run_on_base_in_one_call(self):
         self.write("tests/test_b.py", "BROKEN\n")  # red on the base too: does not count
@@ -487,14 +510,6 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("could not run", text)
         self.assertIn("no venv", text)
-
-    def test_a_new_or_edited_red_test_file_is_selected_and_fails_the_check(self):
-        for rel in ("tests/test_new.py", "tests/test_a.py"):
-            with self.subTest(rel=rel):
-                self.job_commit(rel, "x = 'BROKEN'\n")
-                passed, text = review_checks.check_tests(self.root, self.base, TEST_CMD, ".", runner=self.runner)
-                self.assertFalse(passed)
-                self.assertIn(rel, text)
 
     def test_a_pytest_collection_error_on_the_base_is_a_check_error(self):
         base_output = "ERROR collecting tests/test_a.py\nERROR tests/test_a.py\nInterrupted: 1 error during collection\n"
