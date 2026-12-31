@@ -102,6 +102,28 @@ def red(runs: list[dict], optional=()) -> list[str]:
     ]
 
 
+def _passed(runs: list[dict], name: str) -> bool:
+    """-> True when a run named NAME succeeded."""
+    return any(x["name"] == name and is_success(x) for x in runs)
+
+
+def not_passed(runs: list[dict], required=()) -> list[str]:
+    """-> the red names, then the names in REQUIRED with no successful run (missing, skipped, neutral)."""
+    bad = red(runs)
+    return bad + [f"{n} (required, no success)" for n in required if n not in bad and not _passed(runs, n)]
+
+
+def awaited(runs: list[dict], required=()) -> list[str]:
+    """-> the names in REQUIRED with no run yet: a workflow may register late. [] when a run is red: the answer is known, nothing is waited for."""
+    names = {x["name"] for x in runs}
+    return [] if red(runs) else [n for n in required if n not in names]
+
+
+def as_passed(x: dict) -> dict:
+    """-> the row X of a stuck check run as the success its workflow runs proved (settled_actions)."""
+    return {**x, "status": "COMPLETED", "conclusion": "SUCCESS"}
+
+
 def cancelled(runs: list[dict]) -> list[str]:
     """-> names of the counted runs (`_counted`) that are CANCELLED: a run of a head the PR has left is pending, not red (see _pr_checks)."""
     return [x["name"] for x in _counted(runs) if x["conclusion"] == CHECK_CANCELLED_CONCLUSION]

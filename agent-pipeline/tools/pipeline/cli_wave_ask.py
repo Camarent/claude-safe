@@ -17,6 +17,7 @@ from .configuration import (
     TASKS_FILE,
     tool_cmd,
 )
+from .configuration.pr_gates import CI_RED_PREFIX
 from .tasks import parse_tasks
 from .util import read_jsonl, read_text
 from .verdicts import ESCALATE_DEFECT_RE
@@ -26,14 +27,15 @@ ASK_CMD_RE = re.compile(r"`([^`]*\bretry --step \S+)`")  # a command the ask alr
 ASK_TAIL_LINES = 5  # last lines of the named report shown as the error tail, when it has no summary line
 ASK_SUMMARY_LINES = 12  # most report lines a summary shows: the verdict, the counts and the blocking findings
 ASK_SUMMARY_CHARS = 200  # chars of each summary line, indent included
-# report lines a summary keeps: the verdict, counts and defect lines, bulleted or numbered; a defect line opens with a file:line cite (verdicts defect regex)
+# report lines a summary keeps: the verdict, the red CI checks, counts and defect lines, bulleted or numbered; a defect line opens with a file:line cite (verdicts defect regex)
 ASK_SUMMARY_RE = re.compile(
     r"\s*(?:[-*]\s*|\d+[.)]\s*)?(?:VERDICT:|counts\b|wrong\b|risky\b|ESCALATE\b|PLAN-ERROR\b|SPEC-CONFLICT\b|FAIL\b)"
-    rf"|\s*(?:[-*]\s*|\d+[.)]\s*)?{ESCALATE_DEFECT_RE.pattern}"
+    rf"|{CI_RED_PREFIX}|\s*(?:[-*]\s*|\d+[.)]\s*)?{ESCALATE_DEFECT_RE.pattern}"
 )
 ASK_BARE_RE = re.compile(
     r"\W*(?:VERDICT:\W*[\w-]+\W*$|counts\b|FAIL exit \d+ \(log: [^)]*\)$|(?:wrong|risky)\W*\d+\W+(?:risky|nit)\b)"
-)  # a summary line that names no cause: the bare verdict word, a counts line or the exit code of a command
+    rf"|{CI_RED_PREFIX}"
+)  # a summary line after which the last lines are shown too: the bare verdict word, a counts line, the exit code of a command, the red CI checks (their log follows)
 TASK_TITLE_RE = re.compile(
     r"\s*[-*]\s*(?:\[[ xX]\]\s*)?(?P<id>task-\d+)\b\s*(?:L\d+:\s*)?(?P<title>.*?)(?:\s[-\u2013\u2014]\s*(?:review|depends|type)\b.*)?$"
 )  # a TASKS.md bullet: the task id and its title (the text before its ` - review` / ` - depends` / ` - type` fields)

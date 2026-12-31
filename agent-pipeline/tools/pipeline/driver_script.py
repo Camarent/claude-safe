@@ -4,6 +4,7 @@ Split from driver so driver stays under the module size limit; driver re-exports
 
 import math
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -29,6 +30,7 @@ from .configuration import (
 from .pr_checks import checks_timeout
 
 SCRIPT_PREFIX = f"python3 -I {TOOLS_DIR}/"
+VERDICT_LINES_RE = re.compile(rf"^[ \t]*{re.escape(VERDICT_PREFIX.strip())}[^\n]*\n?(?:[^\n]+\n?)?", re.M)  # the VERDICT line and the reason line under it
 SCRIPT_ELIDED = "...\n"  # marks the part of a script step's output cut from the middle (_report_text)
 
 
@@ -153,16 +155,14 @@ def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
 
 
 def _report_text(stdout: str, stderr: str) -> str:
-    """-> the report of a script step: stdout then stderr, at most SCRIPT_OUTPUT_MAX chars. The VERDICT first line and the stdout text (its tail: the BLOCKED reason) are kept first; the stderr progress lines fill what is left, so a long poll never pushes the reason out."""
+    """-> the report of a script step: stdout then stderr, at most SCRIPT_OUTPUT_MAX chars. The first VERDICT line of stdout, wherever it stands, and the reason line under it are kept first, then the tail of the stdout text; the stderr progress lines fill what is left, so neither a long log nor a long poll pushes the verdict or the reason out."""
     out = stdout + stderr
     if len(out) <= SCRIPT_OUTPUT_MAX:
         return out
-    first, _, after = stdout.partition("\n")
-    if first.startswith(VERDICT_PREFIX):
-        head, rest = first + "\n", after
-        head = head[: max(0, SCRIPT_OUTPUT_MAX - len(SCRIPT_ELIDED))]  # a VERDICT line that is itself too long is cut
-    else:
-        head, rest = "", stdout
+    head, rest = "", stdout
+    if found := VERDICT_LINES_RE.search(stdout):
+        head = found.group().removesuffix("\n")[: max(0, SCRIPT_OUTPUT_MAX - len(SCRIPT_ELIDED) - 1)] + "\n"  # lines that are themselves too long are cut
+        rest = stdout[: found.start()] + stdout[found.end() :]
     room = max(0, SCRIPT_OUTPUT_MAX - len(head) - len(SCRIPT_ELIDED))
     if len(rest) >= room:  # the stdout text alone fills the room: its tail wins
         return head + SCRIPT_ELIDED + _tail(rest, room)

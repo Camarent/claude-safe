@@ -2774,6 +2774,7 @@
    "branch_work": "stage/{feature}",
    "changelog_file": "CHANGELOG.md",
    "checks_optional": [],
+   "checks_required": [],
    "ci_available": true,
    "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files: {files}",
    "dev_end_check_cmd": null,

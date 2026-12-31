@@ -19,6 +19,7 @@ FIXER_MAX_EXTRA_KEY = "max_extra_attempts"  # the `fixer` setting's key: fixer s
 
 # the limit and review-run entries of PROJECT_DEFAULTS; defaults.py merges this dict in
 LANG_ALLOW_KEY = "lang_allow"  # pipeline.json: language slug (LANG_MARKERS) -> Bash patterns a session may also run in a repo of that language; {} = none
+CHECKS_REQUIRED_KEY = "checks_required"  # the PROJECT_DEFAULTS key below
 PLAN_GAP_FIX_KEY = "plan_gap_fix"  # gaps left after the fix round of a plan review get one more fix step for just these gaps; false = the plan ends with them
 __project_defaults__: dict = {
     PLAN_GAP_FIX_KEY: True,
@@ -29,6 +30,7 @@ __project_defaults__: dict = {
     "prereview_skip": PREREVIEW_SKIP_REVIEWER,  # a skipped local pre-review (diff too big, no diff, server problem): "reviewer" = the paid reviewer reviews, the skip is logged; "ask_main" = the lead decides
     "reviewer_env": [],  # env var names the reviewer session gets (from os.environ, else test_env): a list of names, or REVIEWER_ENV_GATE = the whole test_env of the gates; [] = none
     "checks_optional": [],  # CI check run names a red result of which does not block pr-ready (e.g. ["codecov/patch"]); [] = every check run blocks
+    CHECKS_REQUIRED_KEY: [],  # CI workflow or check run names that must all succeed before CI counts as green; one with no run yet is waited for; [] = none named
     BACKLOG_LOOP_KEY: BACKLOG_LOOP_DEFAULT,  # the unattended backlog.md loop settings: {"sender", "replans", "retry_sessions", "resume_max"}; a project value replaces the whole object
     "pipeline_install_check": None,  # command the driver runs after each phase merge, before the next phase; a failure blocks the stage; None = no check
     "pipeline_install_sync": None,  # command the driver runs when pipeline_install_check fails, then the check again ({work_branch} as in the check); still failing or a failed sync blocks; None = no sync
