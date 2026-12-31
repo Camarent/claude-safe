@@ -1,6 +1,7 @@
 """Findings of a reviewer report: the `findings` list of its status block, checked once here.
 
-A finding is an object {severity, file, line, text} with an optional area. severity is one of SEVERITIES: wrong and risky (introduced by
+A finding is an object {severity, file, line, text} with an optional area and, in an audit report, an id
+(open_findings.ids_fault). severity is one of SEVERITIES: wrong and risky (introduced by
 the diff) block a PASS and count; inherited (the base already had it) counts in none; nit counts as nit. The list is well formed when every
 item is; findings_error names the first defect. This module imports only configuration, verdicts.py imports it."""
 
@@ -42,6 +43,11 @@ def findings_counts(items: list[dict]) -> dict:
     return {name: sum(1 for item in items if item["severity"] == name) for name in (SEVERITY_WRONG, SEVERITY_RISKY, SEVERITY_NIT)}
 
 
+def blocking(items: list[dict]) -> list[dict]:
+    """-> the wrong and risky findings of ITEMS, a well-formed list (findings_error)."""
+    return [item for item in items if item["severity"] in BLOCKING_SEVERITIES]
+
+
 def has_blocking(items: list[dict]) -> bool:
     """True when a finding of ITEMS is wrong or risky. ITEMS is a well-formed list (findings_error)."""
-    return any(item["severity"] in BLOCKING_SEVERITIES for item in items)
+    return bool(blocking(items))

@@ -1,15 +1,13 @@
-"""Remit split of an auditor report: which FAIL / should-fix lines block a FIXES verdict and which are ignored (out of remit, older files, open roadmap items). Imports only configuration and util, so the audit and the orchestrator both reach it without a cycle."""
+"""Remit split of an auditor report: which FAIL / should-fix lines block a FIXES verdict and which are ignored (out of remit, older files, open roadmap items). Imports no audit step module, so the audit and the orchestrator both reach it without a cycle."""
 
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable
 
 from .audit_batch import ARCH_AGENT, SEC_AGENT, covers_security
 from .configuration import (
-    AUDIT_ESCALATE_SUFFIX,
     AUDITOR_REMIT,
     AUDITORS,
-    AUDITS_DIR,
     CLEAN,
     FIXES,
     PHASE_STAGE_PARTS,
@@ -21,7 +19,9 @@ from .configuration import (
     project,
 )
 from .configuration.entry_flow import OFF_ENTRY_HEADING
+from .configuration.status_marks import FINDING_ID_KEY, STATUS_FENCE
 from .entry_leftovers import security_findings
+from .open_findings import listed
 from .util import read_text
 
 
@@ -99,71 +99,32 @@ def older_split(report) -> tuple[list[str], list[str]]:
     return severe, older
 
 
-_ID_RE = re.compile(r"[A-Z]{1,3}-?\d+")  # the id of a finding (`S1`, `A-12`)
-_ID_WORDS = 3  # the id stands among the first words of its line: `- S1 high:`, `- should-fix S1:`
-_WORD_RE = re.compile(r"\w[\w-]*")
+def _word(name: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])")
 
 
-def _finding_id(line: str) -> str:
-    """-> the id of the finding that report LINE names, "" when it names none."""
-    return next((word for word in _WORD_RE.findall(line)[:_ID_WORDS] if _ID_RE.fullmatch(word)), "")
-
-
-def _finding_key(line: str) -> str:
-    """-> the text of a finding LINE for a comparison: lower case words without its id and its severity words."""
-    text = _SEVERE_RE.sub(" ", line.replace(_finding_id(line), " ", 1) if _finding_id(line) else line)
-    return " ".join(_WORD_RE.findall(text.lower()))
-
-
-def _in_sections(report: str) -> Iterator[tuple[bool, str]]:
-    """-> (whether it stands under a heading that never blocks, line) for each line of REPORT that is no `## ` heading."""
-    aside = False
-    for line in report.splitlines():
+def _set_apart(report: str, ids: Iterable[str]) -> bool:
+    """-> True when REPORT names each finding id of IDS under a heading that never blocks and nowhere else in its text."""
+    aside: list[str] = []
+    main: list[str] = []
+    inside = False
+    for line in report.split(f"```{STATUS_FENCE}", 1)[0].splitlines():
         if line.strip().startswith("## "):
-            aside = line.strip() in NOT_BLOCKING_HEADINGS
+            inside = line.strip() in NOT_BLOCKING_HEADINGS
         else:
-            yield aside, line.strip()
+            (aside if inside else main).append(line)
+    return all(any(map(_word(name).search, aside)) and not any(map(_word(name).search, main)) for name in ids)
 
 
-def _known(line: str, prior: list[str]) -> bool:
-    """-> True when the finding text of LINE is that of a line of PRIOR: one holds the first REMIT_MATCH_CHARS characters of the other."""
-    key = _finding_key(line)
-    for old in map(_finding_key, filter(_SEVERE_RE.search, prior)):
-        head = old[:REMIT_MATCH_CHARS]
-        if (key and key[:REMIT_MATCH_CHARS] in old) or (len(head) == REMIT_MATCH_CHARS and head in key):
-            return True
-    return False
-
-
-def still_open(report: str, earlier: list[str]) -> bool:
-    """-> True when REPORT lists, under a heading that never blocks, a severe finding whose id or text a report of EARLIER has in a section that blocks:
-    it was not fixed, whatever file it is in."""
-    prior = [line for text in earlier for aside, line in _in_sections(text) if not aside]
-    ids = {found for line in prior if (found := _finding_id(line))}
-    heading_id = ""
-    for aside, line in _in_sections(report):
-        if line.startswith("#"):
-            heading_id = _finding_id(line)
-        if aside and _SEVERE_RE.search(line) and ((_finding_id(line) or heading_id) in ids or _known(line, prior)):
-            return True
-    return False
-
-
-def _earlier_reports(a, step: str) -> list[str]:
-    """-> the texts of the reports that re-audit STEP follows (`audit-sec-3`: audit-sec.md and audit-sec-2.md); [] for a first pass."""
-    m = re.fullmatch(r"(.+)-(\d+)", step.removesuffix(AUDIT_ESCALATE_SUFFIX))
-    if not m:
-        return []
-    names = [m[1], *(f"{m[1]}-{n}" for n in range(2, int(m[2])))]
-    return [read_text(os.path.join(a.dir, WORK_DIR, a.stage, AUDITS_DIR, f"{name}.md")) for name in names]
-
-
-def _older_only(d, v, body, earlier=()):
-    """-> the older-file lines of an auditor's FIXES re-audit whose every severe line sits under the older-files heading (older_split); [] otherwise. Those findings are in files the fix commits did not touch and never block, but for one that a report of EARLIER already asked to fix (still_open)."""
+def _older_only(d, v, body):
+    """-> the older-file lines of an auditor's FIXES re-audit whose every severe line sits under the older-files heading (older_split); [] otherwise, also
+    when a blocking finding of its status block is named anywhere else or nowhere. Those findings are in files the fix commits did not touch and never
+    block."""
     if d["role"] not in AUDITORS or v != FIXES:
         return []
     severe, older = older_split(body)
-    return [] if severe or still_open(body, list(earlier)) else older
+    ids = [item[FINDING_ID_KEY] for item in listed(body) if isinstance(item.get(FINDING_ID_KEY), str)]
+    return older if not severe and _set_apart(body, ids) else []
 
 
 def _roadmap_only(a, cfg, d, v, body) -> list[str]:
@@ -193,7 +154,7 @@ def remit_verdict(a, d, v, body, evs=()):
     if v == FIXES and security_findings(a.dir, d, body, evs):
         return v, []
     cfg = project(a.dir)
-    known = _roadmap_only(a, cfg, d, v, body) or _older_only(d, v, body, _earlier_reports(a, d.get("task") or ""))
+    known = _roadmap_only(a, cfg, d, v, body) or _older_only(d, v, body)
     if known:
         return CLEAN, known
 

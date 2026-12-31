@@ -1,0 +1,173 @@
+"""The blocking findings of the audits by id: what an audit report leaves open, what a fix plan or a re-audit was asked to answer, and what they answered.
+
+A row is {id, audit, severity, place, text}: AUDIT is the first-pass step (`audit-sec` also for `audit-sec-2`), so a finding keeps one reference,
+`audit-sec/S1`, over all rounds. The rows an audit leaves open are in its report event (EVENT_OPEN_KEY); the rows a session must answer are in its dispatch
+event (EVENT_ASKED_KEY). A dispatch without that field is of an older version and is held to nothing."""
+
+import os
+import re
+from collections.abc import Iterable
+
+from .configuration import AUDIT_ESCALATE_SUFFIX, EV_DISPATCH, FIXES, ORCH_LOG
+from .configuration.event_causes import EVENT_ASKED_KEY
+from .configuration.status_marks import (
+    ANSWER_FIXED,
+    ANSWER_OPEN,
+    ANSWER_WRONG,
+    FINDING_ID_KEY,
+    FINDING_ID_PATTERN,
+    FINDINGS_KEY,
+    MARK_DROPPED,
+    MARK_EARLIER,
+    SEVERITY_RISKY,
+)
+from .findings import blocking
+from .util import read_jsonl
+from .verdicts import status_block
+
+WHOLE_REPORT = "ALL"  # the id that stands for a report which says FIXES and lists no finding
+TEXT_MAX = 300  # characters of a finding's text in an event and in a brief: the report holds the rest
+_REAUDIT_RE = re.compile(r"-\d+$")  # `audit-arch-2`: the audit after a fix round
+_REPORT_RE = re.compile(r"report-(a\d+)\.md")
+_ID_RE = re.compile(FINDING_ID_PATTERN)
+
+
+def base_audit(step: str) -> str:
+    """-> the first-pass name of audit STEP: `audit-arch` for `audit-arch-opus`, `audit-arch-2` and `audit-arch-3-opus`."""
+    return _REAUDIT_RE.sub("", step.removesuffix(AUDIT_ESCALATE_SUFFIX))
+
+
+def ref(row: dict) -> str:
+    """-> the reference of ROW in a task file and a fix plan report: `audit-sec/S1`."""
+    return f"{row['audit']}/{row['id']}"
+
+
+def _place(item: dict) -> str:
+    file, line = item.get("file") or "", item.get("line") or 0
+    return f"{file}:{line}" if file and line else file
+
+
+def rows(step: str, items: Iterable[dict]) -> list[dict]:
+    """-> one row per finding of ITEMS, the blocking ones of the report of audit STEP. One without an id of its own gets the next free `F<n>`."""
+    items = list(items)
+    taken = {item.get(FINDING_ID_KEY) for item in items}
+    found: list[dict] = []
+    used: set[str] = set()
+    for item in items:
+        given = item.get(FINDING_ID_KEY)
+        if not (isinstance(given, str) and _ID_RE.fullmatch(given)) or given in used:
+            given = next(name for n in range(1, len(items) * 2 + 2) if (name := f"F{n}") not in taken | used)
+        used.add(given)
+        text = " ".join(str(item.get("text", "")).split())[:TEXT_MAX]
+        found.append({"id": given, "audit": base_audit(step), "severity": item.get("severity", SEVERITY_RISKY), "place": _place(item), "text": text})
+    return found
+
+
+def whole_report(step: str) -> dict:
+    """-> the one row of a report of audit STEP that says FIXES and lists no finding, so that a fix plan cannot pass it by."""
+    text = "the report lists no finding by id: every blocker and should-fix item of it"
+    return {"id": WHOLE_REPORT, "audit": base_audit(step), "severity": SEVERITY_RISKY, "place": "", "text": text}
+
+
+def listed(body: str) -> list[dict]:
+    """-> the wrong and risky findings in the status block of audit report BODY."""
+    return blocking((status_block(body) or {}).get(FINDINGS_KEY, []))
+
+
+def ids_fault(items: list[dict]) -> str:
+    """-> why the blocking findings ITEMS of a report cannot be answered by id; "" when each has its own."""
+    seen: set[str] = set()
+    for item in items:
+        given = item.get(FINDING_ID_KEY)
+        if not (isinstance(given, str) and _ID_RE.fullmatch(given)) or given == WHOLE_REPORT:
+            text = str(item.get("text", ""))[:80]
+            return f'a blocking finding needs an "{FINDING_ID_KEY}" of letters, digits, dot or dash, such as "S1": {text!r} has {given!r}'
+        if given in seen:
+            return f'two blocking findings have the "{FINDING_ID_KEY}" {given!r}: give each its own'
+        seen.add(given)
+    return ""
+
+
+def answers(body: str) -> dict[str, str]:
+    """-> {id: answer word} of a re-audit report BODY (MARK_EARLIER)."""
+    return {row[FINDING_ID_KEY]: row["answer"] for row in (status_block(body) or {}).get(MARK_EARLIER, [])}
+
+
+def still_open(body: str, asked: Iterable[dict]) -> list[dict]:
+    """-> the rows of ASKED that re-audit report BODY does not answer as fixed or as a wrong finding: one it leaves out is open."""
+    said = answers(body)
+    return [row for row in asked if said.get(row["id"]) not in (ANSWER_FIXED, ANSWER_WRONG)]
+
+
+def answer_fault(role_lists: bool, body: str, verdict: str, asked: list[dict] | None) -> str:
+    """-> why audit report BODY with VERDICT, whose session had to answer the rows ASKED (None: nothing is known), is refused, with what to change; ""
+    when it stands. ROLE_LISTS: the findings of this audit are in FINDINGS_KEY (an examiner has its own list)."""
+    own = listed(body) if role_lists else []
+    if fault := ids_fault(own):
+        return fault
+    said = answers(body)
+    if left := [row["id"] for row in asked or () if row["id"] not in said]:
+        return f'"{MARK_EARLIER}" answers no {", ".join(left)}: give each earlier finding the answer {ANSWER_FIXED}, {ANSWER_OPEN} or {ANSWER_WRONG}'
+    still = [name for name, word in said.items() if word == ANSWER_OPEN]
+    if still and verdict != FIXES:
+        return f"{', '.join(still)} is still open: the verdict is {FIXES}"
+    if role_lists and verdict == FIXES and not own and not still:
+        return (
+            f'{FIXES} needs each blocker (wrong) and should-fix (risky) finding in "{FINDINGS_KEY}", with its "{FINDING_ID_KEY}"; '
+            "with nits only the verdict is CLEAN"
+        )
+    return ""
+
+
+def asked_by(path: str) -> list[dict] | None:
+    """-> the rows the session that writes report file PATH (`<stage>/reports/report-a12.md`) must answer, from the stage log; None when its dispatch
+    names none."""
+    name = _REPORT_RE.fullmatch(os.path.basename(path))
+    log = os.path.join(os.path.dirname(os.path.dirname(path)), ORCH_LOG)
+    if not name or not os.path.isfile(log):
+        return None
+    return next((e.get(EVENT_ASKED_KEY) for e in reversed(read_jsonl(log)) if e.get("ev") == EV_DISPATCH and e.get("id") == name[1]), None)
+
+
+def named(value: str, asked: Iterable[dict]) -> set[str]:
+    """-> the references of ASKED that VALUE names, a list with commas such as `audit-sec/S1, audit-arch-2/W1, W2`: a re-audit's name stands for its
+    audit, and an id alone goes with the audit named before it, or with the only audit that has it."""
+    refs = {ref(row) for row in asked}
+    found: set[str] = set()
+    audit = ""
+    for word in re.findall(r"[\w.#/-]+", value):
+        head, slash, tail = word.rpartition("/")
+        if slash:
+            audit = base_audit(head)
+        elif any(name.startswith(f"{base_audit(word)}/") for name in refs):
+            audit, tail = base_audit(word), WHOLE_REPORT  # the audit alone stands for its report, when that lists no finding
+        only = [name for name in refs if name.endswith(f"/{tail}")]
+        if f"{audit}/{tail}" in refs:
+            found.add(f"{audit}/{tail}")
+        elif not slash and len(only) == 1:
+            found.add(only[0])
+    return found
+
+
+def dropped(body: str) -> list[dict]:
+    """-> the findings that fix-plan report BODY leaves out as wrong, each {id: reference, reason}."""
+    return (status_block(body) or {}).get(MARK_DROPPED, [])
+
+
+def listing(asked: Iterable[dict], full: bool = True) -> str:
+    """-> the rows ASKED as brief text, one line each, by reference (FULL) or by id."""
+    return "\n".join(f"- `{ref(row) if full else row['id']}` ({row['severity']}{', ' + row['place'] if row['place'] else ''}): {row['text']}" for row in asked)
+
+
+def earlier_clause(asked: list[dict], drops: dict[str, str]) -> str:
+    """-> the re-audit brief text that asks for an answer to each earlier finding ASKED; DROPS: {reference: reason} of those the fix plan left out."""
+    if not asked:
+        return ""
+    why = "; ".join(f"`{row['id']}`: {drops[ref(row)]}" for row in asked if ref(row) in drops)
+    return (
+        f" Answer each finding below that is still to be settled in the JSON object, whether or not its file was touched: "
+        f'"{MARK_EARLIER}": [{{"{FINDING_ID_KEY}": "<id>", "answer": "{ANSWER_FIXED}" | "{ANSWER_OPEN}" | "{ANSWER_WRONG}", '
+        '"reason": "<what you saw in the code>"}]. '
+        f"`{ANSWER_WRONG}`: the code never had the fault. An open or unanswered one keeps the verdict {FIXES}, whatever else you write; a new finding gets a "
+        f"new id.\n{listing(asked, full=False)}\n" + (f" The fix plan left these out as wrong, check its reason: {why}.\n" if why else "")
+    )

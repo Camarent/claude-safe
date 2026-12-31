@@ -90,6 +90,7 @@ from .configuration import (
     WORK_DIR,
     tool_cmd,
 )
+from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.status_marks import EVENT_MARKS_KEY
 from .entry_leftovers import file_leftovers
 from .event_cause import dispatch_fields, report_fields, same_ask
@@ -173,7 +174,8 @@ def _dispatch_action(a, log, evs, act):
     out: dict = {
         "action": "dispatch",
         "dispatches": [
-            {k: v for k, v in d.items() if k not in ("task", "why", "free", "head", "tasks") and not (k == "effort" and v is None)} for d in act["dispatches"]
+            {k: v for k, v in d.items() if k not in ("task", "why", "free", "head", "tasks", EVENT_ASKED_KEY) and not (k == "effort" and v is None)}
+            for d in act["dispatches"]
         ],
     }
     if act.get("closing"):  # the run loop's closing hook reads this flag (graph._as_closing)
@@ -296,13 +298,12 @@ def _override_verdict(a, d, f):
 
 
 def plan_check_after_report(w, log, evs, d, v) -> None:
-    """A fix-plan architect report DONE: the start checks run on stage folder W at once. Problems go back as the note of one more
-    fix-plan run (one retry event, the retry note path); a clean plan changes nothing."""
+    """A fix-plan architect report DONE: the start checks run on stage folder W at once. EVS holds the report.
+    Problems go back as the note of one more fix-plan run."""
     if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN or v != DONE:
         return
-    if d.get("plan") == plan_digest(w):  # the round wrote no task: the stage plan is unchanged, nothing new to check
-        return
-    probs = start_blocking_problems(w, fix_plan=True) + fix_round_problems(w, evs, d["task"])
+    unchanged = d.get("plan") == plan_digest(w)  # the round wrote no task: only its answers to the findings are left to check
+    probs = ([] if unchanged else start_blocking_problems(w, fix_plan=True)) + fix_round_problems(w, evs, d["task"])
     if probs and not any(e["ev"] == EV_RETRY and e.get(PLAN_CHECK_RETRY) and e["task"] == d["task"] for e in evs):
         append_event(log, {"ev": EV_RETRY, "task": d["task"], "note": "\n".join(probs), PLAN_CHECK_RETRY: True})
 
@@ -352,11 +353,10 @@ def cmd_report(a) -> None:
     nits_err = report_nits(a.dir, a.stage, a.id, body) if d["role"] == REVIEWER else ""  # every reviewer report: its nit and inherited items
     rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
     nits_field = {**({NITS_ERROR_KEY: nits_err} if nits_err else {}), **intake_fields}
-    append_event(
-        log, {**rep, **report_fields(reason), "why": cli_orch_verdicts.report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v), **nits_field}
-    )
+    rep = {**rep, **report_fields(reason), "why": cli_orch_verdicts.report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v), **nits_field}
+    append_event(log, rep)
     mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
-    plan_check_after_report(w, log, evs, d, v)
+    plan_check_after_report(w, log, [*evs, rep], d, v)
     retried = stale_base.runs_again(a, log, evs, d, (v, reason))
     if d.get("trig"):
         log_trigger(a, {"ev": "outcome", "id": a.id, "step": d["task"], "agent": d["agent"], "verdict": v, "report": f})

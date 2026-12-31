@@ -41,13 +41,14 @@ from .configuration.step_texts import EXAM_UNPROVEN_REASON
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .entry_cards import entries_text, entry_of_step, feature_folder, last_phase, stage_entries
 from .entry_drops import dropped_entries
+from .open_findings import ids_fault
 from .project_commands import commands_clause
 from .verdicts import status_block
 from .webskip import unchecked_of
 
 _SHAPE = (
     f'Beside the verdict it needs the key "{MARK_EXAMINATION}": {{"status": "met" | "partly met" | "not met" | "{EXAM_NOT_CHECKED}", '
-    f'"{UNCHECKED_KEY}": ["<scenario: command, its error>"], "findings": [{{"severity": "high" | '
+    f'"{UNCHECKED_KEY}": ["<scenario: command, its error>"], "findings": [{{"id": "<E1, E2 ...>", "severity": "high" | '
     '"medium" | "low", "how": "ran" | "read", "scope": "entry" | "other", "new": bool, '
     '"kind": "code" | "spec", "text": "<file symbol: input, expected, actual>"}]}. '
     '"how" is "ran" only when you ran the case and saw the wrong result. "scope" is "entry" when the entry asks for it or the change broke it. "new" is '
@@ -129,11 +130,11 @@ def _again(a, k: str) -> str:
     )
 
 
-def exam_prompt(a, cfg, k: str, suffix: str) -> str:
-    """-> the brief of examiner step K; SUFFIX `-2` is the one look after the fix round."""
+def exam_prompt(a, cfg, k: str, suffix: str, earlier: str = "") -> str:
+    """-> the brief of examiner step K; SUFFIX `-2` is the one look after the fix round, EARLIER its text on the findings of the first look."""
     branch, repo = stage_work_branch(a, cfg), os.path.abspath(repo_dir(a.dir, cfg))
     scratch = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, SCRATCH_DIR)
-    again = _again(a, k) if suffix else ""
+    again = _again(a, k) + earlier if suffix else ""
     return (
         f"Stage {a.stage}: examine what was built on branch `{branch}`, change: `git diff {audit_base(a, cfg)}...{branch}`. Follow the method of your agent "
         f"file. The repo is `{repo}`: run git and the code there. It has that branch checked out; when "
@@ -217,6 +218,12 @@ def _examination(exam: Any) -> tuple[str, list[dict], tuple[str, ...]] | None:
     return _word(exam["status"], EXAM_STATUSES) or "", findings, (*(_scenarios(exam, UNCHECKED_KEY) or ()), *only_read)
 
 
+def blocking_findings(body: str) -> list[dict]:
+    """-> the findings of examiner report BODY that block; [] when a script cannot read its examination."""
+    read = _examination((status_block(body) or {}).get(MARK_EXAMINATION))
+    return [f for f in read[1] if _blocks(f)] if read else []
+
+
 def _still_open(exam: Any, carried: Collection[str]) -> tuple[str, ...]:
     """-> the scenarios of CARRIED, those the first look could not run, that examination EXAM does not name as run now."""
     ran = _scenarios(exam, UNCHECKED_RAN_KEY, []) if isinstance(exam, dict) else None
@@ -274,4 +281,6 @@ def report_fault(step_id: str, body: str, verdict: str) -> str:
             f"the status `{exam['status']}` with these findings is no proof for {verdict}: {CLEAN} goes with `{EXAM_MET}`, or with `{EXAM_NOT_CHECKED}` and "
             f"its scenarios under {UNCHECKED_KEY}; {FIXES} needs a high or medium finding that is ran, entry and new"
         )
-    return f"the driver reads this {verdict} report as {FIXES}: {found.reason}" if found.verdict == FIXES != verdict else ""
+    if found.verdict == FIXES != verdict:
+        return f"the driver reads this {verdict} report as {FIXES}: {found.reason}"
+    return ids_fault(blocking_findings(body))

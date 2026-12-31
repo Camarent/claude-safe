@@ -29,7 +29,7 @@ Check
 Remit: your Check items, the brief's Acceptance items and the backlog entries it lists. Anything else goes in the section the brief names for it; without one, do not raise it.
 
 Output
-- A finding names the whole class: the fault as a rule, then every place and every form it applies to (each spelling of a guarded command, each entry point), not one example.
+- A blocker or should-fix finding names the whole class (a nit names its one place): the fault as a rule, then every place and every form it applies to (each spelling of a guarded command, each entry point), not one example.
 - Count findings from the full tool output, never from a shortened tail.
 - FULL report (findings cite file:line or tool output): tools run (command, version, result), the dependency table (name, version, used for, advisories, licence, maintenance, verdict), findings ranked critical / high / medium / low with file:line, a one-line exploit or leak scenario and the smallest fix, and a clean-areas list.
 - Summary, at the top of the same report: <= 20 lines: counts per severity, top 5 fixes, dependency verdict counts (keep/replace/drop), TOOL-MISSING list.

@@ -6,11 +6,11 @@ Only the rules in START_RULES run here, not the whole check_stage: they read TAS
 import os
 
 from . import early_plan_state, fix_class, fix_cover, fix_round, plan_check_publish
-from .configuration import DONE, EV_REPORT, KIND_FIX_PLAN, START_BLOCKING_KINDS, START_DONE_WORDING
+from .configuration import DONE, EV_REPORT, KIND_FIX_PLAN, START_BLOCKING_KINDS, START_DONE_WORDING, WORK_DIR
 from .configuration.event_causes import FIRST_FIX_PLAN
+from .plan_check_task import workspace
 from .plan_files import read_entries, tasks_path
 from .steps_fields import dispatch_kinds, step_kind
-from .util import read_text
 
 START_RULES = (plan_check_publish.ui_e2e_problems,)  # each rule: (stage folder, task entries, fix_plan flag) -> problem lines with a `kind:` prefix
 
@@ -31,16 +31,16 @@ def start_blocking_problems(d, fix_plan: bool = False) -> list[str]:
 
 def fix_round_problems(d, evs, step: str) -> list[str]:
     """-> the start-check problems of the tasks the fix-plan round STEP added to stage folder D, read from the stage log EVS: the fault class headers when its
-    brief asked for them, the scope of the round that answers the examiners, and the audits no task answers when its brief asked for that.
+    brief asked for them, the scope of the round that answers the examiners, and the findings it was asked for (fix_cover).
     Tasks of an older round are not looked at.
     [] when D has no TASKS.md."""
     if not os.path.exists(tasks_path(d)):
         return []
-    added = fix_round.round_tasks(evs, step, [e["id"] for e in read_entries(d)])
-    texts = {tid: text for tid in added if (text := read_text(os.path.join(d, f"{tid}.md")))}  # the cleanup step deletes the files of a finished stage
+    texts = fix_cover.round_texts(d, evs, step)
     probs = fix_class.class_problems(d, texts) if fix_round.class_asked(evs, step) else []
-    probs += fix_class.scope_problems(d, evs, texts) if step == FIRST_FIX_PLAN else []
-    return probs + (fix_cover.cover_problems(d, evs, step, texts) if fix_round.cover_asked(evs, step) else [])
+    probs += fix_class.scope_problems(d, evs, texts, fix_cover.dropped_entries(evs, step)) if step == FIRST_FIX_PLAN else []
+    root = workspace(d)
+    return probs + fix_cover.cover_problems(root, os.path.relpath(d, os.path.join(root, WORK_DIR)), evs, step, texts)
 
 
 def start_block_lines(d) -> list[str]:

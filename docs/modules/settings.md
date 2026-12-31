@@ -14,7 +14,7 @@ Two kinds of settings feed the pipeline: project settings (the `project()` reade
 A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source.
 
 ### Entry settings
-Names and defaults: `configuration/entry_flow.py`. Each switch set to false gives the flow without that step. They act only in a feature that has entries, `fix_class_check` and `fix_cover_check` everywhere. With `request_entries` on, every feature planned by `cs-plan run` has them.
+Names and defaults: `configuration/entry_flow.py`. Each switch set to false gives the flow without that step. They act only in a feature that has entries, `fix_class_check` everywhere. With `request_entries` on, every feature planned by `cs-plan run` has them.
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -28,7 +28,6 @@ Names and defaults: `configuration/entry_flow.py`. Each switch set to false give
 | `entry_pairs_examiner` | false | one more examiner for how the entries meet; not measured yet |
 | `entry_session` | false | a dev goes on in the session of the same entry; `entry_session_max_context`; the plan check then warns of side-by-side tasks (`entry-split:`); not measured yet |
 | `off_entry_security_blocks` | true | a critical or high security finding outside the entries asks for a fix; false files it to the backlog |
-| `fix_cover_check` | true | each audit that said FIXES is named by a fix task (`Answers:`); a plan that leaves one out is written again, unless a task drops it with a reason (`Dropped:`) |
 | `fix_class_check` | false | a fix task names its fault class and covers the other sites; off because its header check stopped runs and caught nothing |
 
 ### Turn caps

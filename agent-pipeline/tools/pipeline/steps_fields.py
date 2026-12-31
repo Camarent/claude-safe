@@ -9,8 +9,8 @@ from .configuration import (
     AUDIT_STEP_PREFIX,
     EV_DISPATCH,
     EV_REPORT,
+    EVENT_ASKED_KEY,
     EVENT_CLASS_ASKED_KEY,
-    EVENT_COVER_ASKED_KEY,
     EVENT_KIND_KEY,
     EVENT_KINDS,
     EVENT_KNOWN_KEY,
@@ -22,7 +22,7 @@ from .configuration import (
     MERGE_BATCH_STEP_PREFIX,
     WORK_DIR,
 )
-from .configuration.entry_flow import ANSWERS_ASK, FAULT_CLASS_HEADER
+from .configuration.entry_flow import FAULT_CLASS_HEADER
 from .plan_files import plan_digest, task_type
 from .task_text import mark_fix_origin, task_ids
 from .util import read_text, work_path
@@ -100,13 +100,13 @@ def step_kind(e, kinds=None) -> str:
 
 def fix_round_fields(w, evs, d) -> dict:
     """-> the event fields of dispatch D of stage folder W: a fix-plan architect round carries its plan digest,
-    its known task ids (EVENT_KNOWN_KEY) and whether its brief asks for the fault class headers (EVENT_CLASS_ASKED_KEY) and for the audits
-    each task answers (EVENT_COVER_ASKED_KEY); any other dispatch carries none."""
+    its known task ids (EVENT_KNOWN_KEY) and whether its brief asks for the fault class headers (EVENT_CLASS_ASKED_KEY).
+    A step that must answer audit findings carries them (EVENT_ASKED_KEY)."""
+    findings = {EVENT_ASKED_KEY: d[EVENT_ASKED_KEY]} if EVENT_ASKED_KEY in d else {}
     if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN:
-        return {}
-    asks = {EVENT_CLASS_ASKED_KEY: FAULT_CLASS_HEADER, EVENT_COVER_ASKED_KEY: ANSWERS_ASK}
-    asked = {key: True for key, words in asks.items() if words in (d.get("prompt") or "")}
-    return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w), **asked}
+        return findings
+    asked = {EVENT_CLASS_ASKED_KEY: True} if FAULT_CLASS_HEADER in (d.get("prompt") or "") else {}
+    return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w), **asked, **findings}
 
 
 def mark_round_origin(w, d) -> None:

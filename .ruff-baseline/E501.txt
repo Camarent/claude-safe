@@ -820,7 +820,6 @@ E501	agent-pipeline/tools/pipeline/public_words.py	stage_added_lines	1
 E501	agent-pipeline/tools/pipeline/qrun_chain.py	command_head	1
 E501	agent-pipeline/tools/pipeline/release_files.py	new_template_keys	1
 E501	agent-pipeline/tools/pipeline/remit_split.py	<module>	1
-E501	agent-pipeline/tools/pipeline/remit_split.py	_older_only	1
 E501	agent-pipeline/tools/pipeline/remit_split.py	older_split	1
 E501	agent-pipeline/tools/pipeline/remit_split.py	out_of_remit_split	1
 E501	agent-pipeline/tools/pipeline/remit_split.py	remit_verdict	1

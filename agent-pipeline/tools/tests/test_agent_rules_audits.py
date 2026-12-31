@@ -23,10 +23,13 @@ class AuditAndReviewRules(unittest.TestCase):
     def test_every_auditor_names_the_whole_class_of_a_finding(self):
         for agent in ("arch-auditor", "sec-auditor", "freshness-auditor", "ux-reviewer"):
             with self.subTest(agent=agent):
-                self.assert_rule(agent, "finding names the whole class", "every", "form")
+                self.assert_rule(agent, "blocker or should-fix finding names the whole class (a nit names its one place)", "every", "form")
 
     def test_the_planner_tests_every_member_of_the_class(self):
-        self.assert_rule("architect", "audit fix:", "class", "every place and form", "each its own `Done:` item with a test")
+        self.assert_rule("architect", "audit fix:", "blocker or should-fix", "class", "every place and form", "each its own `Done:` item with a test")
+
+    def test_the_planner_answers_each_finding_and_sweeps_the_notes(self):
+        self.assert_rule("architect", "audit-fix plan:", "`answers: <audit>/<id>`", "`dropped`", "one sweep task", "no class search", "drop-task")
 
     def test_the_freshness_audit_reports_tests_the_change_made_stale(self):
         self.assert_rule("freshness-auditor", "each test the change made stale", "`FIXES`", "behaviour the diff removed")

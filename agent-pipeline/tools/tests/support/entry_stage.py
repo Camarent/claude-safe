@@ -7,11 +7,27 @@ from tests.orch_harness import PhaseHarness
 
 L7 = "- L7 2026-12-30 [bug] a cut run loses its rows | done: a cut run keeps every row | src: docs/a.md | from: demo"
 L8 = "- L8 2026-12-30 [bug] the total is wrong | done: the total counts each row | from: demo"
-FAULT = {"severity": "high", "how": "ran", "scope": "entry", "new": True, "kind": "code", "text": "store.py save: 3 rows in, 1 row out"}
+FAULT = {"id": "E1", "severity": "high", "how": "ran", "scope": "entry", "new": True, "kind": "code", "text": "store.py save: 3 rows in, 1 row out"}
 
 
-def report(status, *findings, word="CLEAN", **extra):
-    block = json.dumps({"verdict": word, "examination": {"status": status, "findings": list(findings), "unchecked": [], **extra}})
+ANSWERS_FAULT = "Answers: audit-exam-L7/E1\n"  # the header of a fix task for FAULT
+
+
+def fixed(rows, answer="fixed"):
+    """-> the answers of a re-audit to the findings ROWS it was asked about."""
+    return [{"id": row["id"], "answer": answer, "reason": "seen in the code"} for row in rows]
+
+
+def audit_report(word, *findings, **keys):
+    """-> an auditor's report whose status block lists FINDINGS, each (id, severity, text); an empty id leaves the field out."""
+    rows = [{**({"id": i} if i else {}), "severity": severity, "file": "a.py", "line": 3, "text": text} for i, severity, text in findings]
+    block = json.dumps({"verdict": word, "findings": rows, **keys})
+    return f"# arch-auditor, b (abcdef1)\nVERDICT: {word}\nsummary\n\n```json status\n{block}\n```\n"
+
+
+def report(status, *findings, word="CLEAN", earlier=(), **extra):
+    exam = {"status": status, "findings": list(findings), "unchecked": [], **extra}
+    block = json.dumps({"verdict": word, "examination": exam, "earlier": list(earlier)})
     return f"# examiner, b (abcdef1)\nVERDICT: {word}\n- cut after row 2: ran\n\n```json status\n{block}\n```\n"
 
 
@@ -47,6 +63,11 @@ class EntryStage(PhaseHarness):
         log = Path(self.d, ".work/s/orch.jsonl").read_text(encoding="utf-8").splitlines()
         return next(e["task"] for e in map(json.loads, log) if e["ev"] == "dispatch" and e["id"] == d["id"])
 
+    def asked(self, d):
+        """-> the findings the stage log says dispatch D must answer."""
+        log = Path(self.d, ".work/s/orch.jsonl").read_text(encoding="utf-8").splitlines()
+        return next(e.get("findings_asked") or [] for e in map(json.loads, log) if e["ev"] == "dispatch" and e["id"] == d["id"])
+
     def finish_audits(self, steps, l7):
         got = self.answer(steps["audit-exam-L7"], l7)
         self.answer(steps["audit-exam-L8"], report("met"))
@@ -73,7 +94,9 @@ class FixRoundDrive(EntryStage):
     def plain_answer(self, d):
         agent = d["agent"]
         if agent == "examiner":
-            return report("met")
+            return report("met", earlier=fixed(self.asked(d)))
+        if "audit" in agent and self.asked(d):
+            return audit_report("CLEAN", earlier=fixed(self.asked(d)))
         return f"VERDICT: {'PASS' if agent in ('tester', 'reviewer') else 'CLEAN' if 'audit' in agent else 'DONE'}"
 
     def drive(self, answers=None):
@@ -87,7 +110,9 @@ class FixRoundDrive(EntryStage):
                 step = self.step_of(d)
                 order.append(step)
                 if self.plans.get(step):
-                    self.add_task(*self.plans[step].pop(0))
+                    tasks = self.plans[step].pop(0)
+                    for task in tasks if isinstance(tasks, list) else [tasks]:
+                        self.add_task(*task)
                 queue = (answers or {}).get(step)
                 self.answer(d, queue.pop(0) if queue else self.plain_answer(d))
         raise AssertionError(f"no end: {order}")
