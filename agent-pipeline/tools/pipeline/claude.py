@@ -83,6 +83,7 @@ from .configuration import (
     INIT_PID as INIT_PID,
 )
 from .guidelines import lang_allow
+from .report_input import drop_inputs
 
 ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # nosec B105  # KEEP: the env var NAME, not a secret; long-lived `claude setup-token` token of a second account, for headless sessions only
 NO_TOKEN_AGENTS = ("publisher", "pl-publisher")  # container name, host name; need the main login (artifacts): a setup-token token only makes model requests
@@ -233,6 +234,7 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
         return {"stopped": True, "is_error": True, "result": "wave: driver stopping, session not started"}
     p = None
     try:
+        drop_inputs(env_extra)
         env = session_env(args, env_extra)
         p = track(
             subprocess.Popen(

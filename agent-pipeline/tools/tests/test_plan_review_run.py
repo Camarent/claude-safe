@@ -37,7 +37,7 @@ class PlanReviewRunTest(unittest.TestCase):
             f.write("# plan\n")
 
     def fake_reviewer(self, report_text, error=None):
-        def session(args, cwd, timeout=None, role=None):
+        def session(args, cwd, timeout=None, role=None, env_extra=None):
             if error:
                 raise error
             prompt = next(x for x in args if x.startswith("Review the plan"))
@@ -105,7 +105,7 @@ class PlanReviewRunTest(unittest.TestCase):
         self.make_plan_md()
         calls = []
 
-        def session(args, cwd, timeout=None, role=None):
+        def session(args, cwd, timeout=None, role=None, env_extra=None):
             calls.append(role)
             if len(calls) == 1:  # the first review writes FAIL; the re-review after the fix writes nothing
                 with open(self.report, "w") as f:
