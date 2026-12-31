@@ -32,7 +32,7 @@ class CheckIsDocsFree(unittest.TestCase):
     def check(self, task1_paths, task2_paths):
         self.write(
             "TASKS.md",
-            "## Tasks\n- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n- [ ] task-2 two - owner: haiku - review: wave W1, haiku\n",
+            "## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n- [ ] task-2 two - owner: haiku - review: task\n",
         )
         self.write("task-1.md", f"# task-1 one\nWave: W1\nPredicted paths: {task1_paths}\nGoal: keep {DOC} in step\nTest: t\n")
         self.write("task-2.md", f"# task-2 two\nWave: W1\nPredicted paths: {task2_paths}\nGoal: keep {DOC} in step\nTest: t\n")

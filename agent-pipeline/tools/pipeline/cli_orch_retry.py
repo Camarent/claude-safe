@@ -147,6 +147,6 @@ def prereq_warning(a, ids):
     """The text of the retry warning for done-but-unmerged prerequisite tasks IDS."""
     return (
         f"{a.step} names {', '.join(ids)}, whose finished work is not merged into the stage branch yet: the retry would start from a base without it. "
-        f"The driver merges a done task of an earlier wave before the next wave starts; merge now with `{tool_cmd('wt.py')} merge --stage {a.stage} --task <task> --dir {a.dir}` "
+        f"The driver merges done tasks in batches; merge now with `{tool_cmd('wt.py')} merge --stage {a.stage} --task <task> --dir {a.dir}` "
         f"or add the prerequisite to the task's `Depends:` line so it is held until merged."
     )

@@ -24,9 +24,9 @@ def write_stage(w, last_done):
     """A ui stage (flags: ui) in folder W whose last wave has the Done line LAST_DONE; the first task is a UI task with an e2e-free Done."""
     Path(w, "TASKS.md").write_text(
         "# Stage\n\nflags: ui\n\n## Tasks\n"
-        "- task-1 build the page - review: wave W1\n"
-        "- task-2 final check - review: wave W2\n\n"
-        "## Graph\nwave 1: task-1 | wave 2: task-2\n",
+        "- task-1 build the page - review: task\n"
+        "- task-2 final check - review: task - depends: task-1\n\n"
+        "## Graph\nGraph: depends\n",
         encoding="utf-8",
     )
     Path(w, "task-1.md").write_text(f"Goal: build\nUI: yes\nPredicted paths: web/app.tsx\n{DECOY_DONE}\n", encoding="utf-8")

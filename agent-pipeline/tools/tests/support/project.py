@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from pipeline import cli_wave
 from tests.support.tmpdirs import tracked_mkdtemp
 
-TABLE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n## Graph\nwave 1: task-1\n"
+TABLE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n## Graph\nGraph: depends\n"
 STEP = re.compile(r"^step (\d+) (\S+) (\S+?)/(\S+)\s*(.*)$")
 
 

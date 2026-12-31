@@ -377,10 +377,10 @@ class RunPhaseTest(unittest.TestCase):
 
 TASKS_MD = """| task | what | owner | price | review |
 |---|---|---|---|---|
-| task-1 | a | dev | 1 | wave W1, haiku |
+| task-1 | a | dev | 1 | task |
 {extra}
 ## Graph
-wave 1: task-1{more}
+Graph: depends{more}
 flags: {flags}
 PRE-APPROVED: master merge
 """
@@ -420,7 +420,7 @@ class DecideTest(unittest.TestCase):
             ev("report", id="a2", role="script", verdict="DONE", file="t.md"),
         )
         r = graph.decide(self.a)
-        self.assertEqual((r["action"], r["dispatches"][0]["task"]), ("dispatch", "merge-w1"))  # the task passed: only the wave merge is left
+        self.assertEqual((r["action"], r["dispatches"][0]["task"]), ("dispatch", "merge-b1"))  # the task passed: only the wave merge is left
 
     def test_unparsed_tasks_ask(self):
         (self.w / "TASKS.md").write_text("- odd task-1 something\n", encoding="utf-8")  # not a task line: the id must follow the bullet
@@ -431,7 +431,7 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(graph.decide(self.a), {"action": "done", "message": "no tasks"})
 
     def test_max_tasks_limit(self):
-        self.tasks(extra="| task-2 | b | dev | 1 | wave W1, haiku |", more=", task-2")
+        self.tasks(extra="| task-2 | b | dev | 1 | task |")
         Path(self.d, "pipeline.json").write_text('{"max_tasks": 1}', encoding="utf-8")
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
@@ -441,13 +441,13 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(graph.decide(self.a)["action"], "dispatch")
 
     def test_max_tasks_counts_only_tasks_not_yet_started(self):
-        self.tasks(extra="| task-2 | b | dev | 1 | wave W1, haiku |", more=", task-2")
+        self.tasks(extra="| task-2 | b | dev | 1 | task |")
         Path(self.d, "pipeline.json").write_text('{"max_tasks": 1}', encoding="utf-8")
         self.log({"ev": "skip", "task": "task-1"})
         self.assertNotIn("not yet started", graph.decide(self.a).get("message", ""))
 
     def test_wave_dispatches_in_parallel_and_asks_otherwise(self):
-        self.tasks(extra="| task-2 | b | dev | 1 | wave W1, haiku |", more=", task-2")
+        self.tasks(extra="| task-2 | b | dev | 1 | task |")
         r = graph.decide(self.a)
         self.assertEqual([(d["id"], d["task"]) for d in r["dispatches"]], [("a1", TASK1), ("a2", TASK2)])
         self.log(dispatch("a1", "dev"), ev("dispatch", id="a2", agent="dev", role="dev", model="haiku", why=None) | {"task": "task-2"})
@@ -498,59 +498,59 @@ class DecideTest(unittest.TestCase):
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "dispatch")
         (m,) = r["dispatches"]
-        self.assertEqual((m["task"], m["agent"], m["model"], m["id"]), ("merge-w1", "merger", "haiku", "a3"))
+        self.assertEqual((m["task"], m["agent"], m["model"], m["id"]), ("merge-b1", "merger", "haiku", "a3"))
         self.assertIn(f"{TASK1} (dev report d1.md)", m["prompt"])
         # merger FAIL -> one Sonnet fix, then a second merge
         self.log(
-            {"ev": "dispatch", "task": "merge-w1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku"},
-            {"ev": "report", "task": "merge-w1", "role": "merger", "verdict": "FAIL", "file": "m1.md"},
+            {"ev": "dispatch", "task": "merge-b1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku", "tasks": [TASK1]},
+            {"ev": "report", "task": "merge-b1", "role": "merger", "verdict": "FAIL", "file": "m1.md"},
         )
         (fx,) = graph.decide(self.a)["dispatches"]
-        self.assertEqual((fx["task"], fx["agent"], fx["model"], fx["why"]), ("merge-fix-w1", "merger", "sonnet", "merger said FAIL"))
-        self.assertIn("the merge of wave w1 failed (conflict or red tests): read m1.md.", fx["prompt"])
+        self.assertEqual((fx["task"], fx["agent"], fx["model"], fx["why"]), ("merge-fix-b1", "merger", "sonnet", "merger said FAIL"))
+        self.assertIn("the merge of batch b1 failed (conflict or red tests): read m1.md.", fx["prompt"])
         self.log(
-            {"ev": "dispatch", "task": "merge-fix-w1", "id": "a4", "agent": "dev", "role": "dev", "model": "sonnet"},
-            {"ev": "report", "task": "merge-fix-w1", "role": "dev", "verdict": "DONE", "file": "f.md"},
+            {"ev": "dispatch", "task": "merge-fix-b1", "id": "a4", "agent": "dev", "role": "dev", "model": "sonnet"},
+            {"ev": "report", "task": "merge-fix-b1", "role": "dev", "verdict": "DONE", "file": "f.md"},
         )
         (m2,) = graph.decide(self.a)["dispatches"]
-        self.assertEqual((m2["task"], m2["agent"]), ("merge-w1-2", "merger"))
+        self.assertEqual((m2["task"], m2["agent"]), ("merge-b1-2", "merger"))
         self.log(
-            {"ev": "dispatch", "task": "merge-w1-2", "id": "a5", "agent": "merger", "role": "merger", "model": "haiku"},
-            {"ev": "report", "task": "merge-w1-2", "role": "merger", "verdict": "DONE", "file": "m2.md"},
+            {"ev": "dispatch", "task": "merge-b1-2", "id": "a5", "agent": "merger", "role": "merger", "model": "haiku"},
+            {"ev": "report", "task": "merge-b1-2", "role": "merger", "verdict": "DONE", "file": "m2.md"},
         )
         # merged -> index refresh recorded once, then done
         r = graph.decide(self.a)
         self.assertEqual(r["dispatches"][0]["task"], "index-refresh")  # the post-publish phase follows the per-wave refresh
         self.run_index.assert_called_once()
         logged = [json.loads(x) for x in (self.w / "orch.jsonl").read_text(encoding="utf-8").splitlines()]
-        self.assertEqual({k: logged[-1][k] for k in ("ev", "task", "rc")}, {"ev": "script", "task": "index-w1", "rc": 0})
+        self.assertEqual({k: logged[-1][k] for k in ("ev", "task", "rc")}, {"ev": "script", "task": "index-b1", "rc": 0})
 
     def test_blocked_merge_asks_lead_and_never_advances(self):
         self.tasks(flags="no-test no-audit no-retro no-push no-clean")
         self.passed()
         self.log(
-            {"ev": "dispatch", "task": "merge-w1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku"},
-            {"ev": "report", "task": "merge-w1", "role": "merger", "verdict": "BLOCKED", "file": "m.md"},
+            {"ev": "dispatch", "task": "merge-b1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku"},
+            {"ev": "report", "task": "merge-b1", "role": "merger", "verdict": "BLOCKED", "file": "m.md"},
         )
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
-        self.assertIn("merge-w1", r["message"])
+        self.assertIn("merge-b1", r["message"])
         self.run_index.assert_not_called()
 
     def test_next_wave_never_starts_before_the_previous_merge_is_done(self):
-        self.tasks(flags="no-test no-audit no-retro no-push no-clean", extra="| task-2 | b | dev | 1 | wave W2, haiku |", more="\nwave 2: task-2")
+        self.tasks(flags="no-test no-audit no-retro no-push no-clean", extra="| task-2 | b | dev | 1 | task |", more="\nGraph: depends")
         self.passed()
         r = graph.decide(self.a)  # wave 1 is reviewed: its merge comes next, not the wave-2 dev
-        self.assertEqual([d["task"] for d in r["dispatches"]], ["merge-w1"])
+        self.assertEqual([d["task"] for d in r["dispatches"]], ["merge-b1"])
         self.log(
-            {"ev": "dispatch", "task": "merge-w1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku"},
-            {"ev": "report", "task": "merge-w1", "role": "merger", "verdict": "BLOCKED", "file": "m.md"},
+            {"ev": "dispatch", "task": "merge-b1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku", "tasks": [TASK1]},
+            {"ev": "report", "task": "merge-b1", "role": "merger", "verdict": "BLOCKED", "file": "m.md"},
         )
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")  # blocked merge: wave 2 still waits, so its worktree is never cut from an unmerged dev
         self.log(
-            {"ev": "dispatch", "task": "merge-w1", "id": "a4", "agent": "merger", "role": "merger", "model": "haiku"},
-            {"ev": "report", "task": "merge-w1", "role": "merger", "verdict": "DONE", "file": "m2.md"},
+            {"ev": "dispatch", "task": "merge-b1", "id": "a4", "agent": "merger", "role": "merger", "model": "haiku", "tasks": [TASK1]},
+            {"ev": "report", "task": "merge-b1", "role": "merger", "verdict": "DONE", "file": "m2.md"},
         )
         r = graph.decide(self.a)
         self.assertEqual([d["task"] for d in r["dispatches"]], [TASK2])
@@ -559,15 +559,13 @@ class DecideTest(unittest.TestCase):
         Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8")
         self.tasks(flags="no-test no-audit no-retro no-index no-push no-clean")
         self.passed()
+        self.log(
+            ev("dispatch", task="merge-b1", id="a3", agent="script", role="script", tasks=[TASK1]),
+            ev("report", task="merge-b1", id="a3", role="script", verdict="DONE"),
+        )
         with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None), mock.patch.object(graph, "job_info", return_value={"root": self.d}):
             r = graph.decide(self.a)
-            self.assertEqual((r["action"], r["dispatches"][0]["task"]), ("dispatch", "merge-w1-late"))
-            self.log(
-                {"ev": "dispatch", "task": "merge-w1-late", "id": "a9", "agent": "script", "role": "script", "model": None},
-                {"ev": "report", "task": "merge-w1-late", "role": "script", "verdict": "DONE", "file": "x.md"},
-            )
-            r = graph.decide(self.a)
-            self.assertEqual(r["action"], "ask_main")  # late merge done, worktree still there: the old ask is the fallback
+            self.assertEqual(r["action"], "ask_main")  # the merge has no step left, the worktree is still there
             self.assertIn(TASK1, r["message"])
             self.assertIn("unmerged", r["message"])
             self.log({"ev": "skip", "task": "task-1"})
@@ -643,37 +641,42 @@ class DecideTest(unittest.TestCase):
         root = self._job_repo(commit=True)
         self.tasks(flags="no-test no-audit no-retro no-index no-push no-clean")
         self.passed()
+        self.log(
+            ev("dispatch", task="merge-b1", id="a3", agent="script", role="script", tasks=[TASK1]),
+            ev("report", task="merge-b1", id="a3", role="script", verdict="DONE"),
+        )
         with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None):
             r = graph.decide(self.a)
-        self.assertEqual((r["action"], r["dispatches"][0]["task"]), ("dispatch", "merge-w1-late"))  # not in the work branch yet: the late merge runs first
+        self.assertEqual(r["action"], "ask_main")  # not in the work branch, and the merge has no step left
+        self.assertIn("unmerged worktree branch", r["message"])
         self.assertTrue(os.path.isdir(root))
 
     def test_sonnet_merger_blocked_goes_to_lead(self):
         self.tasks(flags="no-test no-audit no-retro no-push no-clean")
         self.passed()
         self.log(
-            {"ev": "dispatch", "task": "merge-w1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku"},
-            {"ev": "report", "task": "merge-w1", "role": "merger", "verdict": "FAIL", "file": "m1.md"},
-            {"ev": "dispatch", "task": "merge-fix-w1", "id": "a4", "agent": "merger", "role": "merger", "model": "sonnet"},
-            {"ev": "report", "task": "merge-fix-w1", "role": "merger", "verdict": "BLOCKED", "file": "f.md"},
+            {"ev": "dispatch", "task": "merge-b1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku"},
+            {"ev": "report", "task": "merge-b1", "role": "merger", "verdict": "FAIL", "file": "m1.md"},
+            {"ev": "dispatch", "task": "merge-fix-b1", "id": "a4", "agent": "merger", "role": "merger", "model": "sonnet"},
+            {"ev": "report", "task": "merge-fix-b1", "role": "merger", "verdict": "BLOCKED", "file": "f.md"},
         )
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
-        self.assertIn("merge-fix-w1", r["message"])
+        self.assertIn("merge-fix-b1", r["message"])
 
     def test_index_failure_only_warns(self):
         self.tasks(flags="no-test no-audit no-retro no-push no-clean")
         self.passed()
         self.log(
-            {"ev": "dispatch", "task": "merge-w1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku"},
-            {"ev": "report", "task": "merge-w1", "role": "merger", "verdict": "DONE", "file": "m.md"},
+            {"ev": "dispatch", "task": "merge-b1", "id": "a3", "agent": "merger", "role": "merger", "model": "haiku"},
+            {"ev": "report", "task": "merge-b1", "role": "merger", "verdict": "DONE", "file": "m.md"},
         )
         self.run_index.return_value = 3
         err = io.StringIO()
         with redirect_stderr(err):
             r = graph.decide(self.a)
         self.assertEqual(r["action"], "dispatch")
-        self.assertEqual(err.getvalue(), "warning: index refresh after wave w1 exited 3\n")
+        self.assertEqual(err.getvalue(), "warning: index refresh after batch b1 exited 3\n")
 
     def test_retro_phases_then_done(self):
         self.tasks(flags="no-merge no-test no-audit no-index no-push no-clean")

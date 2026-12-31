@@ -27,7 +27,7 @@ class WaveStatusSteps(unittest.TestCase):
         d = tracked_mkdtemp()
         os.makedirs(os.path.join(d, ".work", "s"))
         with open(os.path.join(d, ".work", "s", "TASKS.md"), "w", encoding="utf-8") as f:
-            f.write("# Stage: s\nGoal: g\n\n## Tasks\n- task-1 A - review: wave W1\n\n## Graph\nwave 1: task-1\n")
+            f.write("# Stage: s\nGoal: g\n\n## Tasks\n- task-1 A - review: task\n\n## Graph\nGraph: depends\n")
         log = os.path.join(d, ".work", "s", "orch.jsonl")
         with open(log, "w", encoding="utf-8") as f:
             for e in events:
@@ -93,7 +93,7 @@ class WaveStatusSteps(unittest.TestCase):
         self.assertIn("task-2 dev running", out)
         self.assertIn("running: dev, dev", out)
 
-    def status_out(self, events, tasks="- task-1 A - review: wave W1\n", graph="wave 1: task-1\n"):
+    def status_out(self, events, tasks="- task-1 A - review: task\n", graph="Graph: depends\n"):
         d = tracked_mkdtemp()
         os.makedirs(os.path.join(d, ".work", "s"))
         with open(os.path.join(d, ".work", "s", "TASKS.md"), "w", encoding="utf-8") as f:
@@ -135,12 +135,12 @@ class WaveStatusSteps(unittest.TestCase):
             {"ev": "dispatch", "task": "task-1", "id": "r1", "role": "reviewer", "agent": "reviewer", "model": "haiku"},
             {"ev": "report", "task": "task-1", "id": "r1", "role": "reviewer", "verdict": "PASS"},
             {"ev": "dispatch", "task": "task-2", "id": "d2", "role": "dev", "agent": "dev", "model": "sonnet"},
-            {"ev": "dispatch", "task": "merge-w1", "id": "m1", "role": "merge", "agent": "merge", "model": "sonnet"},
-            {"ev": "report", "task": "merge-w1", "id": "m1", "role": "merge", "verdict": "DONE"},
+            {"ev": "dispatch", "task": "merge-b1", "id": "m1", "role": "merge", "agent": "merge", "model": "sonnet"},
+            {"ev": "report", "task": "merge-b1", "id": "m1", "role": "merge", "verdict": "DONE"},
         ]
-        out = self.status_out(events, tasks="- task-1 A - review: wave W1\n- task-2 B - review: wave W1\n", graph="wave 1: task-1, task-2\n")
+        out = self.status_out(events, tasks="- task-1 A - review: task\n- task-2 B - review: task\n", graph="Graph: depends\n")
         self.assertIn("passed 1/2", out)
-        self.assertIn("merge-w1 done", out)
+        self.assertIn("merge-b1 done", out)
 
 
 if __name__ == "__main__":

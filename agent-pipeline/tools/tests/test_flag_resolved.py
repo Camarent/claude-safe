@@ -23,15 +23,15 @@ class FlagResolvedTest(unittest.TestCase):
         with open(self.rep, "w", encoding="utf-8") as f:
             f.write("merged\nRESOLVED: a.py: both: kept the new import\nRESOLVED: b.py: dev: took dev\n")
         with open(self.log, "w", encoding="utf-8") as f:
-            f.write(json.dumps({"ev": "report", "task": "merge-fix-w1", "id": "a1", "file": self.rep}) + "\n")
+            f.write(json.dumps({"ev": "report", "task": "merge-fix-b1", "id": "a1", "file": self.rep}) + "\n")
         self.a = SimpleNamespace(dir=self.d, stage="s")
 
     def resolved(self):
         return [e["line"] for e in read_jsonl(self.log) if e["ev"] == "resolved"]
 
     def test_each_resolved_line_is_logged_once_however_often_it_runs(self):
-        graph_merge_fix.flag_resolved(self.a, "w1")
-        graph_merge_fix.flag_resolved(self.a, "w1")  # the next `orch next` walks the same wave again
+        graph_merge_fix.flag_resolved(self.a, "b1")
+        graph_merge_fix.flag_resolved(self.a, "b1")  # the next `orch next` walks the same wave again
         self.assertEqual(self.resolved(), ["RESOLVED: a.py: both: kept the new import", "RESOLVED: b.py: dev: took dev"])
 
 

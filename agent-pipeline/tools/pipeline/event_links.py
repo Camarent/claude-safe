@@ -167,7 +167,7 @@ def ran_for(full, mine, report, cause) -> bool:
 
 
 def dispatch_links(evs, d) -> dict:
-    """The answers field of a dispatch about to be logged: for a late merge batch (d['tasks']) the list of each covered task's last
+    """The answers field of a dispatch about to be logged: for a merge batch (d['tasks']) the list of each covered task's last
     dev DONE report id (tasks with none left out); otherwise the id of the latest report of d['task'] that its dispatch does not
     record as an escalation gate, '' when there is none."""
     if d.get("tasks"):
@@ -189,7 +189,7 @@ def dispatch_links(evs, d) -> dict:
 
 
 def batch_covered(evs, i, done_index) -> bool:
-    """True when the late merge batch evs[i] covers the report evs[done_index]: its list in `answers` holds the report id; without a
+    """True when the merge batch evs[i] covers the report evs[done_index]: its list in `answers` holds the report id; without a
     list, the position reading (the report stands before the batch). A report with no id, or no report (done_index < 0), is not covered."""
     if done_index < 0:
         return False

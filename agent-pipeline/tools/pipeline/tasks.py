@@ -1,9 +1,8 @@
-"""TASKS.md parsing: the task table / bullets with the Graph, and the `flags:` line."""
+"""TASKS.md parsing: the task table / bullets with their depends, and the `flags:` line."""
 
 import os
 import re
 from graphlib import CycleError, TopologicalSorter
-from pathlib import Path
 from typing import Any
 
 from .configuration import TASK_ROW_CELLS, TASKS_FILE
@@ -13,6 +12,7 @@ from .util import read_text
 TASKS_HEADING = re.compile(r"##\s+Tasks\s*$")
 SECTION_HEADING = re.compile(r"##\s+(.*)")
 REVIEW_FIELD = re.compile(r"\s[-\u2013\u2014]\s*review\b")  # the field a planned task row carries
+FORM_LINE = re.compile(r"^\s*Graph\s*:\s*depends\s*$", re.I | re.M)  # the header line of every plan: its tasks name their dependencies
 ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
 
 
@@ -43,17 +43,6 @@ def task_row(line):
     if kind:
         row["type"] = kind.group(1).lower()
     return row
-
-
-def _graph_order(rows, tasks_md):
-    """{task id: None} in Graph order; sets the `wave` field of each task the Graph names."""
-    order: dict = {}
-    for m in re.finditer(r"wave\s*(\d+):\s*([^|\n]+)", Path(tasks_md).read_text(encoding="utf-8")):
-        for t in re.findall(r"(?:task|ops)-\d+", m.group(2).split("(")[0]):
-            if t in rows and t not in order:
-                rows[t]["wave"] = int(m.group(1))
-                order[t] = None
-    return order
 
 
 def add_depends(row, line):
@@ -105,30 +94,40 @@ def duplicate_problem(tasks_md) -> str | None:
     return f"{', '.join(twice)}: defined more than once in {TASKS_FILE}" if twice else None
 
 
+def add_task_file_depends(row: dict[str, Any], task_dir: str) -> None:
+    """Adds the ids of the `Depends:` lines of the task file <task_dir>/<id>.md to ROW's depends, no duplicates. No task file, no change."""
+    tf = os.path.join(task_dir, row["id"] + ".md")
+    if os.path.exists(tf):
+        for line in read_text(tf).splitlines():
+            add_depends(row, line)
+
+
+def form_problem(tasks_md) -> str | None:
+    """-> a message when TASKS.md holds tasks without the header line `Graph: depends`, else None. The tasks of such a plan
+    name no dependencies, so the driver would start them all at once."""
+    text = read_text(tasks_md)
+    if FORM_LINE.search(text) or not any(task_row(line) for line in row_lines(text)):
+        return None
+    return "no `Graph: depends` header line: a plan without it is not run. Plan the stage again with cs-plan"
+
+
 def parse_tasks(tasks_md) -> list[dict[str, Any]]:
-    """-> ordered list of {id, owner_sonnet, review_sonnet} from the TASKS.md table (Graph order if a Graph line exists)."""
+    """-> the plan's tasks in file order: {id, owner_sonnet, review_sonnet, depends} (a manual step also has `manual`, a typed row `type`).
+    The depends come from the task rows, their Depends lines and the Depends lines of the task files next to TASKS.md."""
     if not os.path.exists(tasks_md):
         return []  # brief-only stage: the architect writes TASKS.md later
-    rows, cur = {}, None
-    for line in row_lines(Path(tasks_md).read_text(encoding="utf-8")):
+    rows: dict[str, dict[str, Any]] = {}
+    cur = None
+    for line in row_lines(read_text(tasks_md)):
         row = task_row(line)
         if row:
+            row["depends"] = []
             rows[row["id"]] = cur = row
         if cur:  # on the task's own line or on a line after it, until the next task
             add_depends(cur, line)
-    for t, row in rows.items():  # the task file next to TASKS.md may also say `Depends:`; its ids join the TASKS.md ones
-        tf = os.path.join(os.path.dirname(tasks_md), t + ".md")
-        if os.path.exists(tf):
-            for line in read_text(tf).splitlines():
-                add_depends(row, line)
-    order = _graph_order(rows, tasks_md)
-    top = max((rows[t]["wave"] for t in order), default=0)
-    for t in rows:  # not in the Graph: each gets its own later number, after the planned ones (sequential, as before)
-        if t not in order:
-            top += 1
-            rows[t]["wave"] = top
-            order[t] = None
-    return [rows[t] for t in order]
+    for row in rows.values():
+        add_task_file_depends(row, os.path.dirname(tasks_md))
+    return list(rows.values())
 
 
 def depends_problem(tasks) -> str | None:

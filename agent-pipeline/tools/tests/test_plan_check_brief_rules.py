@@ -25,7 +25,7 @@ class BriefRules(unittest.TestCase):
             f.write(text)
 
     def test_check_stage_rejects_main_checkout_test_path(self):
-        self.write("TASKS.md", "## Tasks\n- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: task-1\n")
+        self.write("TASKS.md", "## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
         self.write("task-1.md", f"Predicted paths: src/a.py\nTest: python3 -I {TOOLS_DIR}/qrun.py -- node --test {self.root}/src/a.test.js\n")
         _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
         self.assertTrue(any(p.startswith("task-1:") and "main checkout" in p for p in probs), probs)

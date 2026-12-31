@@ -72,8 +72,8 @@ class ScansPhase(OrchHarness):
     def base_stage(self):
         with open(f"{self.d}/.work/s/TASKS.md", "w") as f:
             f.write(
-                "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n"
-                "## Graph\nwave 1: task-1\nflags: no-retro\n"
+                "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n"
+                "## Graph\nGraph: depends\nflags: no-retro\n"
             )
 
 

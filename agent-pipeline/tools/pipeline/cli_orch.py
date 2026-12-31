@@ -6,7 +6,7 @@
         (local.py find hits for a brief, cached in .work/s1/leads/leads-<key>.md)
     python3 -I /root/.claude/tools/orch.py triggers [--stage s1]     (log of every Opus-class / high-effort call: why, outcome, important?)
     python3 -I /root/.claude/tools/orch.py retro --stage s1          (retro signals from the logs; `done` already says "retro needed" when any tripped)
-    python3 -I /root/.claude/tools/orch.py retry|skip --stage s1 --step task-2|merge-w1|final-test|audit-sec|fix-1
+    python3 -I /root/.claude/tools/orch.py retry|skip --stage s1 --step task-2|merge-b1|final-test|audit-sec|fix-1
         [--from review] [--note "what the lead changed"] [--addendum "text for the task file"]
         (--addendum, retry only: appends an `## ADDENDUM <UTC time>` block to the step's task file
         and sets the note; script steps have no task file and refuse it)
@@ -145,7 +145,7 @@ def _record_dispatch(a, log, evs, d):
             "why": (why := d.get("why") or why_from(evs, d)),  # computed once: the cause and extra_round fields read it too
             **dispatch_fields(why),
             **dispatch_links(evs, d),  # the report this dispatch reacts to (answers)
-            **({"tasks": d["tasks"]} if d.get("tasks") else {}),  # a late merge batch: the tasks it covers
+            **({"tasks": d["tasks"]} if d.get("tasks") else {}),  # a merge batch: the tasks it covers
             **fix_round_fields(paths(a)[0], evs, d),
         },
     )

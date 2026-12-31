@@ -6,4 +6,3 @@ backlog.md line rule: only for a problem still open: `fix_report.py backlog --ca
 
 Decisions. When the fix needs a choice between options, take the recommended option only if no check is weakened and nothing is widened or deleted. Then write one optional line in the fix report, after the header and files lines: `decision: <what and why>`. It stays in the report; nobody gets a message. Otherwise stop with status needs-owner: the `decision:` line holds the question, the options and your recommendation.
 
-Red merge, late and partial asks (`merge-wN-late<k>`, `merge-wN-p<k>`): close them like `merge-wN`, with `--close-wave <N>`; only a DONE report of this fixer run counts.

@@ -30,11 +30,11 @@ def tearDownModule():
 
 TASKS = """| task | what | owner | price | review |
 |---|---|---|---|---|
-| task-1 | a | dev | 1 | wave W1, haiku |
-| task-2 | b | dev(sonnet) | 1 | wave W2, sonnet |
+| task-1 | a | dev | 1 | task |
+| task-2 | b | dev(sonnet) | 1 | Depends: task-1 |
 
 ## Graph
-wave 1: task-1 | wave 2: task-2
+Graph: depends
 flags: no-merge no-test no-audit no-retro
 """
 
@@ -260,7 +260,7 @@ class OrchTest(unittest.TestCase):
 
     def test_manual_step_holds_its_wave_until_skipped(self):
         Path(f"{self.d}/.work/s/TASKS.md").write_text(
-            TASKS.replace("wave 1: task-1 | wave 2: task-2", "wave 1: ops-1 | wave 2: task-1 | wave 3: task-2") + "\n- [ ] ops-1 manual: apply the forms\n",
+            TASKS.replace("| a | dev | 1 | task |", "| a | dev | 1 | Depends: ops-1 |") + "\n- [ ] ops-1 manual: apply the forms\n",
             encoding="utf-8",
         )
         r = self.nxt()
@@ -326,7 +326,7 @@ class OrchTest(unittest.TestCase):
 
     def test_sonnet_plan_row_dispatches_haiku_first(self):
         t = f"{self.d}/.work/s/TASKS.md"
-        Path(t).write_text("- [ ] task-1 - a - owner: dev(sonnet) - max price: 1 - review: own, sonnet - depends: -\n", encoding="utf-8")
+        Path(t).write_text("- [ ] task-1 - a - owner: dev(sonnet) - max price: 1 - review: own, sonnet - depends: -\nGraph: depends\n", encoding="utf-8")
         r = self.nxt()
         self.assertEqual((r["action"], r["agent"], r["model"]), ("dispatch", "dev", "haiku"))
 
@@ -336,10 +336,10 @@ class OrchTest(unittest.TestCase):
             f.write(
                 "- [ ] task-1 - a - owner: dev - max price: 1 - review: own, haiku - depends: -\n"
                 "- [ ] task-2 \u2014 b \u2014 owner: dev(sonnet) \u2014 max price: 2 \u2014 review: own, sonnet \u2014 depends: task-1\n"
-                "- wave 1: task-2 (x)\n"
+                "- Graph: depends\n"
             )
         got = [(x["id"], x["owner_sonnet"], x["review_sonnet"]) for x in tasks.parse_tasks(t)]
-        self.assertEqual(got, [(TASK2, False, False), (TASK1, False, False)])  # sonnet words in the plan are ignored
+        self.assertEqual(got, [(TASK1, False, False), (TASK2, False, False)])  # sonnet words in the plan are ignored
         Path(t).write_text("task-1 is mentioned in prose only\n", encoding="utf-8")
         self.assertEqual(self.nxt()["action"], "ask_main")
 
@@ -485,8 +485,8 @@ class ParallelTest(unittest.TestCase):
         with open(f"{self.d}/.work/s/TASKS.md", "w", encoding="utf-8") as f:
             f.write(
                 "| task | what | owner | price | review |\n|---|---|---|---|---|\n"
-                "| task-1 | a | dev | 1 | wave 1, haiku |\n| task-2 | b | dev | 1 | wave 1, haiku |\n| task-3 | c | dev | 1 | wave 2, haiku |\n\n"
-                "## Graph\nwave 1: task-1, task-2 | wave 2: task-3\nflags: no-merge no-test no-audit no-retro\n"
+                "| task-1 | a | dev | 1 | task |\n| task-2 | b | dev | 1 | task |\n| task-3 | c | dev | 1 | Depends: task-1, task-2 |\n\n"
+                "## Graph\nGraph: depends\nflags: no-merge no-test no-audit no-retro\n"
             )
 
     def go(self, *args):

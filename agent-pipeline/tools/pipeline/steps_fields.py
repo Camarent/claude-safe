@@ -19,7 +19,6 @@ from .configuration import (
     KIND_MERGE,
     KIND_OTHER,
     MERGE_BATCH_STEP_PREFIX,
-    MERGE_STEP_PREFIX,
     WORK_DIR,
 )
 from .configuration.entry_flow import FAULT_CLASS_HEADER
@@ -56,7 +55,7 @@ def kind_of_task(task_id) -> str:
         return KIND_FIX_PLAN
     if tid.startswith(AUDIT_STEP_PREFIX):
         return KIND_AUDIT
-    if tid.startswith((MERGE_STEP_PREFIX, MERGE_BATCH_STEP_PREFIX)):
+    if tid.startswith(MERGE_BATCH_STEP_PREFIX):
         return KIND_MERGE
     return KIND_OTHER
 

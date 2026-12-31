@@ -103,7 +103,7 @@ class ReportClaimsTest(unittest.TestCase):
         self.assertEqual(plan_report_claims.report_prose_criteria(text), [("C1", "the dev report records the files.")])
 
     def test_check_stage_mounts_the_warning_in_a_repo_without_claude_safe_files(self):
-        self.write("TASKS.md", f"## Tasks\n- [ ] {task_id(1)} one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: {task_id(1)}\n")
+        self.write("TASKS.md", f"## Tasks\n- [ ] {task_id(1)} one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
         self.write(f"{task_id(1)}.md", "Predicted paths: src/a.py\nDone: The dev report names the files changed.\n")
         _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
         self.assertEqual(

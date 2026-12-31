@@ -1,4 +1,4 @@
-"""retry of merge-w{N} also resets the fix-gate devs and the g-merges of that wave."""
+"""retry of merge-b{N} also resets the fix-gate devs and the g-merges of that wave."""
 
 import argparse
 import contextlib
@@ -20,7 +20,7 @@ from pipeline.configuration import DONE
 from pipeline.steps_history import history
 from tests.support import graph_units as gmu
 
-IDS = ("merge-w2", "fix-gate-w2", "merge-w2-g1", "fix-gate-w2-2", "merge-w2-g2")
+IDS = ("merge-b2", "fix-gate-b2", "merge-b2-g1", "fix-gate-b2-2", "merge-b2-g2")
 
 
 class RetryMergeChain(unittest.TestCase):
@@ -31,7 +31,7 @@ class RetryMergeChain(unittest.TestCase):
         ev = [{"ev": "report", "task": x, "id": x, "role": "script", "verdict": "FAIL", "file": "old.md"} for x in IDS]
         with open(f"{t}/.work/s/orch.jsonl", "w") as f:
             f.write("".join(json.dumps(e) + "\n" for e in ev))
-        a = argparse.Namespace(cmd="retry", stage="s", dir=t, step="merge-w2", note="", from_step="")
+        a = argparse.Namespace(cmd="retry", stage="s", dir=t, step="merge-b2", note="", from_step="")
         with contextlib.redirect_stdout(io.StringIO()):
             cli_orch.cmd_reset(a)
         with open(f"{t}/.work/s/orch.jsonl") as f:
@@ -42,14 +42,14 @@ class RetryMergeChain(unittest.TestCase):
 
 class SupersetFix(unittest.TestCase):
     def _fix(self, report):
-        """Stage dir with a merge-fix-w2 report holding `report` lines; returns the args of graph_merge_fix._superset."""
+        """Stage dir with a merge-fix-b2 report holding `report` lines; returns the args of graph_merge_fix._superset."""
         t = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, t, True)
         os.makedirs(f"{t}/.work/s")
         rep = f"{t}/fix.md"
         with open(rep, "w") as f:
             f.write(report)
-        ev = [{"ev": "report", "task": "merge-fix-w2", "id": "merge-fix-w2", "role": "merger", "verdict": "DONE", "file": rep}]
+        ev = [{"ev": "report", "task": "merge-fix-b2", "id": "merge-fix-b2", "role": "merger", "verdict": "DONE", "file": rep}]
         with open(f"{t}/.work/s/orch.jsonl", "w") as f:
             f.write("".join(json.dumps(e) + "\n" for e in ev))
         return argparse.Namespace(cmd="next", stage="s", dir=t)
@@ -57,26 +57,26 @@ class SupersetFix(unittest.TestCase):
     def test_superset_report_ends_fix(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/x.md: target: superset\n")
         with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=True):
-            self.assertTrue(graph_merge_fix._superset(a, "w2"))
+            self.assertTrue(graph_merge_fix._superset(a, "b2"))
 
     def test_superset_line_git_refutes_re_merges(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/x.md: target: superset\n")
         with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=False):
-            self.assertFalse(graph_merge_fix._superset(a, "w2"))
+            self.assertFalse(graph_merge_fix._superset(a, "b2"))
 
     def test_mixed_report_still_re_merges(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: a.md: target: superset\nRESOLVED: b.md: both: merged\n")
         with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=True):
-            self.assertFalse(graph_merge_fix._superset(a, "w2"))
+            self.assertFalse(graph_merge_fix._superset(a, "b2"))
 
     def test_real_conflict_still_re_merges(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/x.md: both: merged both sides\n")
-        self.assertFalse(graph_merge_fix._superset(a, "w2"))
+        self.assertFalse(graph_merge_fix._superset(a, "b2"))
 
     def test_word_superset_in_path_is_not_a_superset_line(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/superset-notes.md: both: merged\n")
         with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=True):
-            self.assertFalse(graph_merge_fix._superset(a, "w2"))
+            self.assertFalse(graph_merge_fix._superset(a, "b2"))
 
 
 class GitScenario(gmu.Base):
@@ -125,31 +125,31 @@ class SupersetMerge(GitScenario):
         """Haiku merge FAILs, Sonnet merge-fix DONE with `line`: -> the next decide() dispatches."""
         rep = self.w / "m1.md"
         rep.write_text("VERDICT: FAIL\n", encoding="utf-8")
-        self.log(*gmu.passed("task-1", "a1"), *gmu.done("merge-w1", "a3", "merger", "FAIL", str(rep)))
+        self.log(*gmu.passed("task-1", "a1"), *gmu.done("merge-b1", "a3", "merger", "FAIL", str(rep)))
         d = self.one()
-        self.assertEqual((d["task"], d["model"]), ("merge-fix-w1", "sonnet"))
+        self.assertEqual((d["task"], d["model"]), ("merge-fix-b1", "sonnet"))
         self.assertIn("superset", d["prompt"])
         fix = self.w / "fix.md"
         fix.write_text(f"VERDICT: DONE\n{line}\n", encoding="utf-8")
-        self.log(*gmu.done("merge-fix-w1", "a4", "merger", "DONE", str(fix)))
+        self.log(*gmu.done("merge-fix-b1", "a4", "merger", "DONE", str(fix)))
         return [x["task"] for x in graph.decide(self.a).get("dispatches", [])]
 
     def test_superset_on_stage_ends_wave_without_re_merge(self):
         self.assertEqual(self.scenario(stage_has_job=True), 0)
-        self.assertNotIn("merge-w1-2", self.merge_fix_report("RESOLVED: docs/x.md: target: superset"))
+        self.assertNotIn("merge-b1-2", self.merge_fix_report("RESOLVED: docs/x.md: target: superset"))
         self.assertEqual(self.wave_verdict(), DONE)  # the wave's merge step is recorded DONE, not left on the FAIL
 
     def wave_verdict(self):
-        return graph.last_verdict(graph.read_jsonl(str(self.w / "orch.jsonl")), "merge-w1")
+        return graph_merge_steps.last_verdict(graph.read_jsonl(str(self.w / "orch.jsonl")), "merge-b1")
 
     def test_job_change_not_on_stage_still_re_merges(self):
         self.assertNotEqual(self.scenario(stage_has_job=False), 0)
-        self.assertIn("merge-w1-2", self.merge_fix_report("RESOLVED: docs/x.md: both: merged both sides"))
+        self.assertIn("merge-b1-2", self.merge_fix_report("RESOLVED: docs/x.md: both: merged both sides"))
 
     def test_superset_line_without_job_on_stage_re_merges(self):
         """The merger's word alone does not end the fix: git sees the job change missing from the stage, so the re-merge runs."""
         self.assertNotEqual(self.scenario(stage_has_job=False), 0)
-        self.assertIn("merge-w1-2", self.merge_fix_report("RESOLVED: docs/x.md: target: superset"))
+        self.assertIn("merge-b1-2", self.merge_fix_report("RESOLVED: docs/x.md: target: superset"))
 
     def test_unrelated_unmerged_branch_does_not_block(self):
         """A branch of no member of the wave, unmerged on the stage, does not stop the superset route: only the wave's job branches are checked."""
@@ -160,7 +160,7 @@ class SupersetMerge(GitScenario):
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "other")
         self.git("checkout", "-q", "-")
-        self.assertNotIn("merge-w1-2", self.merge_fix_report("RESOLVED: docs/x.md: target: superset"))
+        self.assertNotIn("merge-b1-2", self.merge_fix_report("RESOLVED: docs/x.md: target: superset"))
 
 
 class SupersetScript(GitScenario):
@@ -178,20 +178,21 @@ class SupersetScript(GitScenario):
         self.patch(graph_merge_steps, "run_index", return_value=0)
 
     def test_superset_on_stage_runs_script_step_to_remove_worktrees(self):
+        self.patch(graph, "_job_gone_ids", return_value=set())  # the job branches are still there
         self.assertEqual(self.scenario(stage_has_job=True), 0)
         self.log(*gmu.passed("task-1", "a1"))
-        self.assertEqual(self.one()["task"], "merge-w1")
+        self.assertEqual(self.one()["task"], "merge-b1")
         rep = self.w / "m1.md"
         rep.write_text("VERDICT: FAIL\n", encoding="utf-8")
-        self.log(*gmu.done("merge-w1", "a3", "script", "FAIL", str(rep)))
+        self.log(*gmu.done("merge-b1", "a3", "script", "FAIL", str(rep)))
         d = self.one()
-        self.assertEqual(d["task"], "merge-fix-w1")
+        self.assertEqual(d["task"], "merge-fix-b1")
         self.assertIn("no cleanup", d["prompt"])
         fix = self.w / "fix.md"
         fix.write_text("VERDICT: DONE\nRESOLVED: docs/x.md: target: superset\n", encoding="utf-8")
-        self.log(*gmu.done("merge-fix-w1", "a4", "merger", "DONE", str(fix)))
+        self.log(*gmu.done("merge-fix-b1", "a4", "merger", "DONE", str(fix)))
         d = self.one()
-        self.assertEqual((d["task"], d["agent"], d["why"]), ("merge-w1-2", "script", "merge by script, the stage holds the job"))
+        self.assertEqual((d["task"], d["agent"], d["why"]), ("merge-b1-2", "script", "merge by script, the stage holds the job"))
 
 
 if __name__ == "__main__":

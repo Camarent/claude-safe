@@ -37,12 +37,10 @@ def task_text(n, wave, paths, depends=()):
 def tasks_md(specs):
     """specs: [(n, wave, depends)] -> the root TASKS.md text: one bullet per task and the Graph section."""
     bullets = []
-    for n, wave, depends in specs:
+    for n, _wave, depends in specs:
         dep = f" - depends: {', '.join(depends)}" if depends else ""
-        bullets.append(f"- task-{n} work {n} - review: wave W{wave}{dep}")
-    waves = sorted({w for _, w, _ in specs})
-    graph = " | ".join(f"wave {w}: " + ", ".join(f"task-{n}" for n, wv, _ in specs if wv == w) for w in waves)
-    return "# Tasks\n\n## Tasks\n" + "\n".join(bullets) + f"\n\n## Graph\n{graph}\n"
+        bullets.append(f"- task-{n} work {n} - review: task{dep}")
+    return "Graph: depends\n\n# Tasks\n\n## Tasks\n" + "\n".join(bullets) + "\n\n## Graph\n"
 
 
 def new_form_tasks_md(specs):
@@ -197,23 +195,6 @@ class ConvertTest(unittest.TestCase):
             for tid in self.phase_task_ids([name]):
                 with open(os.path.join(folder, f"{tid}.md"), encoding="utf-8") as f:
                     self.assertNotIn("Wave", f.read(), tid)
-
-    def test_old_form_wave_implied_depends_stay_as_depends_in_the_phase(self):
-        """Old form, no Depends line: task-1 (wave 1) implies a depends on every wave-2 task. A phase holding task-1 keeps that depends on its wave-2 tasks as Depends ids; a phase without task-1 keeps none."""
-        group_of = {n: (n - 2) % 5 for n in range(2, 27)}  # five groups of five wave-2 tasks, each sharing one path
-        specs: list[tuple[int, int, list[str]]] = [(1, 1, [])]
-        specs += [(n, 2, []) for n in range(2, 27)]
-        self.write_stage(specs, lambda n: ["pkg/w1.py"] if n == 1 else [f"pkg/g{group_of[n]}.py"])
-        names = self.convert()
-        kept = []
-        for name in names:
-            entries = read_entries(os.path.join(self.d, PHASES_DIR, name))
-            ids = {e["id"] for e in entries}
-            for e in entries:
-                expected = ["task-1"] if "task-1" in ids and e["id"] != "task-1" else []
-                self.assertEqual(e["depends"], expected, e["id"])
-            kept += [e["id"] for e in entries if e["depends"]]
-        self.assertTrue(kept)
 
     def test_short_last_chunk_is_rebalanced_so_every_phase_meets_the_min_size(self):
         specs: list[tuple[int, int, list[str]]] = [(n, 1, []) for n in range(1, 22)]

@@ -22,7 +22,7 @@ TASK_1 = "task-1"
 TASK_2 = "task-2"
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "safe.directory=*"]
-TASK_LINE = f"- [ ] {TASK_1} Build the a module - owner: dev - review: wave W1, haiku\n"
+TASK_LINE = f"- [ ] {TASK_1} Build the a module - owner: dev - review: task\n"
 
 
 def git(d, *a):
@@ -92,7 +92,7 @@ class CarriedSection(_Base):
     def test_adding_a_task_keeps_the_carried_section(self):
         folder = os.path.join(self.fdir, "phases", "02-b")
         text = (
-            f"# Stage: s\nGoal: g\n\n## Tasks\n- {TASK_1} A - review: wave W1\n\n## Graph\nwave 1: {TASK_1}\n\n"
+            f"# Stage: s\nGoal: g\n\n## Tasks\n- {TASK_1} A - review: task\n\n## Graph\nGraph: depends\n\n"
             f"## {CARRIED_SECTION}\n- task-1 covers the old finding\n"
         )
         os.makedirs(folder, exist_ok=True)

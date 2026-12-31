@@ -14,8 +14,8 @@ from pipeline.audit_batch import SMALL_BATCH_KEY
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = (
-    "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n"
-    "## Graph\nwave 1: task-1\nflags: no-merge no-test no-audit no-retro\n"
+    "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n"
+    "## Graph\nGraph: depends\nflags: no-merge no-test no-audit no-retro\n"
 )
 
 

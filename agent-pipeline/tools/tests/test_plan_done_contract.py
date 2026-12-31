@@ -152,9 +152,9 @@ class DoneContractMountedTest(unittest.TestCase):
     def stage(self, tasks):
         """tasks: {task id: (wave, depends, task file text)}; -> the check_stage problem lines."""
         rows = []
-        for t, (wave, depends, text) in tasks.items():
+        for t, (_wave, depends, text) in tasks.items():
             dep = f" - depends: {', '.join(depends)}" if depends else ""
-            rows.append(f"- [ ] {t} stage - owner: haiku - review: wave W{wave}, haiku{dep}\n")
+            rows.append(f"- [ ] {t} stage - owner: haiku - review: task{dep}\n")
             Path(self.d, f"{t}.md").write_text(f"# {t}\n{text}", encoding="utf-8")
         Path(self.d, "TASKS.md").write_text("## Tasks\n" + "".join(rows), encoding="utf-8")
         return plan_check_stage.check_stage(self.d, repo=self.root)[1]

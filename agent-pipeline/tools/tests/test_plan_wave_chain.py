@@ -73,7 +73,7 @@ class WaveChainTest(unittest.TestCase):
     def test_check_stage_mounts_orphan_kind(self):
         # a stage in a repo with no claude-safe files: TASKS.md lists task-1 and task-2 (no depends); task-3 is an orphan file
         with open(os.path.join(self.d, "TASKS.md"), "w", encoding="utf-8") as f:
-            f.write("## Tasks\n- [ ] task-1 stage - owner: haiku - review: wave W1, haiku\n- [ ] task-2 stage - owner: haiku - review: wave W2, haiku\n")
+            f.write("## Tasks\n- [ ] task-1 stage - owner: haiku - review: task\n- [ ] task-2 stage - owner: haiku - review: task\n")
         self.task(1, "src/a.py", 1)
         self.task(2, "src/b.py", 2)
         self.task(3, "src/c.py", 2)

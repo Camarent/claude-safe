@@ -18,8 +18,8 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 def tasks_md(n_haiku, n_sonnet, flags=""):
     d = tracked_mkdtemp()
-    rows = "".join(f"| task-{i} | x | haiku | 1 | wave 1, haiku |\n" for i in range(1, n_haiku + 1)) + "".join(
-        f"| task-{n_haiku + i} | x | sonnet | 1 | wave 1, sonnet |\n" for i in range(1, n_sonnet + 1)
+    rows = "".join(f"| task-{i} | x | haiku | 1 | task |\n" for i in range(1, n_haiku + 1)) + "".join(
+        f"| task-{n_haiku + i} | x | sonnet | 1 | task |\n" for i in range(1, n_sonnet + 1)
     )
     p = os.path.join(d, "TASKS.md")
     with open(p, "w") as f:

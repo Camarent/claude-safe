@@ -23,19 +23,19 @@ def _task_state(mine):
 
 
 def _task_states(evs):
-    """{task: state} for every dispatched or skipped task; a merge step that the retry merge-wN-2 replaced shows as done once that retry is done."""
+    """{task: state} for every dispatched or skipped task; a merge step that the retry merge-bN-2 replaced shows as done once that retry is done."""
     state = {
         t: _task_state([e for e in evs if e.get("task") == t])
         for t in dict.fromkeys(e["task"] for e in evs if e.get("ev") in ("dispatch", "skip") and e.get("task"))
     }
     for t in list(state):
         m = _MERGE_STEP.fullmatch(t)
-        if m and state.get(f"merge-{m[1]}{m[2] or ''}-2") == "done":
+        if m and state.get(f"merge-{m[1]}-2") == "done":
             state[t] = "done"
     return state
 
 
-_MERGE_STEP = re.compile(r"merge-(?:fix-)?([wb]\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see _task_states
+_MERGE_STEP = re.compile(r"merge-(?:fix-)?(b\d+)")  # merge step ids: not stage tasks, see _task_states
 
 
 def _print_planning(a):
@@ -117,7 +117,7 @@ def _print_phase_rows(rows):
         print(f"p{i}/{len(rows)} {p['dir']}: {p['status']}, {_phase_label(p, planned)}")
         if names:
             print(f"   tasks ({len(names)} task{'s' * (len(names) != 1)}): " + ", ".join(f"{t} {state.pop(t, 'todo')}" for t in names))
-        for t, st in state.items():  # steps outside the tasks (merge-w1, merge batches, ...)
+        for t, st in state.items():  # steps outside the tasks (merge-b1, merge batches, ...)
             print(f"   {t} {st}")
 
 

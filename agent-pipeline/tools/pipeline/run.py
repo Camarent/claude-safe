@@ -1,6 +1,6 @@
 """Run: the typed, frozen state of one pipeline run (project dir, stage, limits, dry-run stubs), built once from the parsed CLI args.
 The old `argparse.Namespace` attribute names are kept (dir, stage, feature, dry_run, max_*),
-so call sites read the same; --max-waves is folded into max_dispatches."""
+so call sites read the same."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ class Run:
     def from_args(cls, a: Any) -> Run:
         """Copy the fields an args object (Namespace or any object with .dir/.stage) carries; the others keep their defaults."""
         given = {f.name: getattr(a, f.name) for f in dataclasses.fields(cls) if hasattr(a, f.name) and getattr(a, f.name) is not None}
-        given["max_dispatches"] = _dispatch_cap(getattr(a, "max_waves", None), given.get("max_dispatches"))  # --max-waves is an alias of --max-dispatches
+        given["max_dispatches"] = given.get("max_dispatches") or None  # 0: not given
         stub = tuple(given.get("stub") or ())
         given["stub"] = stub
         if "stub_plan" not in given:
@@ -51,12 +51,6 @@ class Run:
     def at(self, **changes: Any) -> Run:
         """A copy with some fields changed (another stage, a scratch dir)."""
         return dataclasses.replace(self, **changes)
-
-
-def _dispatch_cap(max_waves: int | None, max_dispatches: int | None) -> int | None:
-    """The Sonnet and Opus dispatch cap: --max-dispatches, where --max-waves N is an alias of it. Both given: the smaller applies. 0 or None: not given."""
-    given = [v for v in (max_waves, max_dispatches) if v]
-    return min(given) if given else None
 
 
 def _parse_stub(items: tuple[str, ...]) -> dict[tuple[str, str], list[str]]:

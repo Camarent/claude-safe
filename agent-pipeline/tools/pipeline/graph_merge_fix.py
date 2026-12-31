@@ -118,7 +118,7 @@ def merge_fix_prompt(a, key, rep, parts=(), tasks=()):
     if tasks:  # worktree mode: the script merged what it could; the Sonnet merger finishes the failed task by hand
         wt_ = tool_cmd("wt.py")
         return (
-            f"CONFLICT-RESOLVE MODE (Sonnet merger): you MAY edit files to resolve conflicts and fix red tests; the mechanical-only rule of the Haiku merger does not apply. Stage {a.stage}: the script merge of wave {key} failed (conflict or red tests): read {rep}. Fix it on `{br}` in the main checkout, "
+            f"CONFLICT-RESOLVE MODE (Sonnet merger): you MAY edit files to resolve conflicts and fix red tests; the mechanical-only rule of the Haiku merger does not apply. Stage {a.stage}: the script merge of batch {key} failed (conflict or red tests): read {rep}. Fix it on `{br}` in the main checkout, "
             f"keeping both sides' intent, make the tests pass, commit. {MERGE_FIX_HOW} A conflicting task: merge its branch by hand (`git merge --squash <branch>` in each repo that conflicts, nested repo too), "
             f"commit, then run `{wt_} mark-merged --stage {a.stage} --task <task> --dir {os.path.abspath(a.dir)}`. Tasks and branches: {'; '.join(parts)}. {SUPERSET_RULE_WORKTREE}"
             f"Do NOT merge other tasks and never run `wt.py remove` or `clean`: the script removes the worktrees once the merge is green. "
@@ -130,7 +130,7 @@ def merge_fix_prompt(a, key, rep, parts=(), tasks=()):
             )
         )
     return (
-        f"CONFLICT-RESOLVE MODE (Sonnet merger): you MAY edit files to resolve conflicts and fix red tests; the mechanical-only rule of the Haiku merger does not apply. Stage {a.stage}: the merge of wave {key} failed (conflict or red tests): read {rep}. Resolve it on `{br}` "
+        f"CONFLICT-RESOLVE MODE (Sonnet merger): you MAY edit files to resolve conflicts and fix red tests; the mechanical-only rule of the Haiku merger does not apply. Stage {a.stage}: the merge of batch {key} failed (conflict or red tests): read {rep}. Resolve it on `{br}` "
         f"keeping both sides' intent, make the tests pass, commit. {MERGE_FIX_HOW} {SUPERSET_RULE}"
         + tail(
             a,
@@ -170,8 +170,8 @@ def flag_resolved(a, key, tag=""):
 
 def superset_step(a, evs, members, key, n, tag="", cmd=None) -> tuple[bool, dict | None]:
     """The superset route after a merge-fix (_superset: the stage already holds the job, no re-merge). -> (False, None) when no superset, the caller runs its own merge.
-    cmd None (event merge): record the merge as DONE (`superset-merge-w<N><tag>-<n>`) -> (True, None), else the FAIL stays the last merge event and the wave is dispatched again.
-    cmd given (script merge): run the script as `merge-w<N><tag>-2`: nothing to commit, but it still removes the job worktrees and branches -> (True, its action)."""
+    cmd None (event merge): record the merge as DONE (`superset-merge-b<k><tag>-<n>`) -> (True, None), else the FAIL stays the last merge event and the wave is dispatched again.
+    cmd given (script merge): run the script as `merge-b<k><tag>-2`: nothing to commit, but it still removes the job worktrees and branches -> (True, its action)."""
     if not _superset(a, key, tag, members):
         return False, None
     if cmd is None:
@@ -196,7 +196,7 @@ def superset_step(a, evs, members, key, n, tag="", cmd=None) -> tuple[bool, dict
 def _fix_gate_prompt(a, key, rep):
     br = work_branch(project(a.dir), stage_name(a))
     return (
-        f"FIX-GATE MODE: stage {a.stage}: the tasks of wave {key} merged into `{br}` in the main checkout, but a gate is red: read {rep} (every red gate is listed). "
+        f"FIX-GATE MODE: stage {a.stage}: the tasks of batch {key} merged into `{br}` in the main checkout, but a gate is red: read {rep} (every red gate is listed). "
         f"Fix the cause on `{br}` in the main checkout with the smallest change, run the red gate commands until green, commit. "
         f"Do not merge or remove any task branch. "
         + tail(a, "{rid}", allowed(DONE, BLOCKED), "the gate commands you ran and their result, or (BLOCKED) what you could not fix and why")
@@ -219,7 +219,7 @@ class MergeWave:
 def fix_gate(w: MergeWave, rep, merger_ok=True, tag=""):
     """Red gate after a script merge: a dev fixes it (Haiku, then Sonnet), the script re-runs the merge and gates. The lead is asked only after both fixes failed.
     The model of each fix is e1.model_for("fix-gate"): Sonnet (E1(d)) only after an earlier fix ended BLOCKED or its re-merge FAILed.
-    merger_ok=False (after a merger fix already): a conflict on the re-merge goes to the lead, not to a second merger. tag: the late-merge suffix, so step ids stay unique."""
+    merger_ok=False (after a merger fix already): a conflict on the re-merge goes to the lead, not to a second merger. tag: the merger round suffix, so step ids stay unique."""
     mine: list = []  # the events of the earlier fix-gate steps of this wave: E1(d) reads them
     for i in (1, 2):
         fid = f"fix-gate-{w.key}{tag}" + ("" if i == 1 else f"-{i}")
@@ -257,7 +257,7 @@ def fix_rounds(a) -> int:
 
 
 def round_tag(tag, round_no):
-    """Step-id suffix of one merger round: round 1 keeps the plain tag, round 2 adds `-2` (merge-fix-w<N>-2, merge-w<N>-2-2)."""
+    """Step-id suffix of one merger round: round 1 keeps the plain tag, round 2 adds `-2` (merge-fix-b<k>-2, merge-b<k>-2-2)."""
     return tag if round_no == 1 else f"{tag}-{round_no}"
 
 

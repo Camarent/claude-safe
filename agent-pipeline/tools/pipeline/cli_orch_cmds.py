@@ -20,7 +20,6 @@ from .configuration import (
     RETRY_NOTE_MAX,
     RETRY_QUEUED_LINE,
     RETRY_QUEUED_SEP,
-    WAVE_KEY_PREFIX,
     WORK_DIR,
     project,
     test_env,
@@ -77,21 +76,17 @@ def _blocked_dev_is_green(a, log):
 
 
 def reset_fix_chain(log, a) -> list[str]:
-    """retry of merge-w{N} or merge-b{k}: its fix-gate devs and re-merges start fresh too, so the next red merge is not judged by the old g1/g2 reports. -> the ids reset ([] for any other step)."""
-    m = re.fullmatch(
-        rf"{MERGE_KEY_STEP_PREFIX}((?:{WAVE_KEY_PREFIX}|{BATCH_KEY_PREFIX})\d+)(-late\d*|-p\d+)?", a.step
-    )  # also a late or partial merge: the same ladder under its suffix
+    """retry of merge-b{k}: its fix-gate devs and re-merges start fresh too, so the next red merge is not judged by the old g1/g2 reports. -> the ids reset ([] for any other step)."""
+    m = re.fullmatch(rf"{MERGE_KEY_STEP_PREFIX}({BATCH_KEY_PREFIX}\d+)", a.step)
     if not m:
         return []
-    key, tag = m.group(1), m.group(2) or ""
+    key = m.group(1)
     ladder = [
-        f"{FIX_GATE_KEY_STEP_PREFIX}{key}{tag}",
-        f"{FIX_GATE_KEY_STEP_PREFIX}{key}{tag}-2",
-        f"{MERGE_KEY_STEP_PREFIX}{key}{tag}-g1",
-        f"{MERGE_KEY_STEP_PREFIX}{key}{tag}-g2",
+        f"{FIX_GATE_KEY_STEP_PREFIX}{key}",
+        f"{FIX_GATE_KEY_STEP_PREFIX}{key}-2",
+        f"{MERGE_KEY_STEP_PREFIX}{key}-g1",
+        f"{MERGE_KEY_STEP_PREFIX}{key}-g2",
     ]
-    if tag:  # a late or partial batch is finished once ANY step of its ladder is DONE, so the merger fix and the re-merge must restart too
-        ladder += [f"merge-fix-{key}{tag}", f"{MERGE_KEY_STEP_PREFIX}{key}{tag}-2"]
     for sid in ladder:
         append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}", MANUAL_RETRY_KEY: True})
     return ladder

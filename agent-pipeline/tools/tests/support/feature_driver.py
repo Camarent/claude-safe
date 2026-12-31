@@ -55,7 +55,7 @@ class FeatureDriver(unittest.TestCase):
                 t.write("# Stage\n")
 
     def feature_args(self):
-        return cli_wave.argparse.Namespace(feature="F", dir=self.d, max_waves=12, max_dispatches=60, max_budget_usd=None, dry_run=False)
+        return cli_wave.argparse.Namespace(feature="F", dir=self.d, max_dispatches=60, max_budget_usd=None, dry_run=False)
 
     def feature_lock(self):
         return os.path.join(self.d, ".work", "F", "feature.lock")
@@ -84,7 +84,7 @@ class FeatureDriver(unittest.TestCase):
             self.plan(phase["dir"])
             return plan_problems or []
 
-        a = cli_wave.argparse.Namespace(feature="F", dir=self.d, max_waves=12, max_dispatches=60, max_budget_usd=None, dry_run=dry)
+        a = cli_wave.argparse.Namespace(feature="F", dir=self.d, max_dispatches=60, max_budget_usd=None, dry_run=dry)
         out = StringIO()
         with mock.patch.object(cli_wave, "cmd_run", fake_run), mock.patch.object(cli_feature, "plan_phase", fake_plan), redirect_stdout(out):
             rc = cli_feature.cmd_feature(a)
@@ -250,7 +250,7 @@ class FeatureDriver(unittest.TestCase):
         with open(os.path.join(f, "TASKS.md"), "w") as t:
             t.write("# Stage\n")
         ran = []
-        a = cli_wave.argparse.Namespace(feature="S", dir=d, max_waves=12, max_dispatches=60, max_budget_usd=None, dry_run=False)
+        a = cli_wave.argparse.Namespace(feature="S", dir=d, max_dispatches=60, max_budget_usd=None, dry_run=False)
         with mock.patch.object(cli_wave, "cmd_run", lambda ns: ran.append(ns.stage) or 0), redirect_stdout(StringIO()):
             self.assertEqual(cli_feature.cmd_feature(a), 0)
         self.assertEqual(ran, ["S"])
@@ -260,6 +260,6 @@ class FeatureDriver(unittest.TestCase):
         git(d, "init", "-q", "-b", "master")  # own repo, as in setUp
         git(d, "commit", "-q", "--allow-empty", "-m", "init")
         os.makedirs(os.path.join(d, ".work", "S"))
-        a = cli_wave.argparse.Namespace(feature="S", dir=d, max_waves=12, max_dispatches=60, max_budget_usd=None, dry_run=False)
+        a = cli_wave.argparse.Namespace(feature="S", dir=d, max_dispatches=60, max_budget_usd=None, dry_run=False)
         with redirect_stdout(StringIO()):
             self.assertEqual(cli_feature.cmd_feature(a), 4)

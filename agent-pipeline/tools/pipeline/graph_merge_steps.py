@@ -1,10 +1,11 @@
-"""The merge steps of a wave: the script merge (merge_wave.py), its index refresh, the partial merge of a stuck wave and the late-batch helpers. graph.py decides when each one runs."""
+"""The merge steps of a batch: the script merge (merge_wave.py), its index refresh and the batch ladders of the log. graph_batch_merge.py decides when each one runs."""
 
 import os
 import re
 import shlex
 import subprocess
 import sys
+from dataclasses import dataclass
 
 from . import gitx, graph_merge_fix
 from .audit_phases import last_report
@@ -16,21 +17,22 @@ from .configuration import (
     EV_SKIP,
     FAIL,
     INDEX_TIMEOUT_S,
+    MERGE_BATCH_STEP_PREFIX,
     MERGE_RED_MARK,
     MERGE_REPEAT_SUFFIX,
     MODEL_HAIKU,
     MODEL_SONNET,
-    WAVE_KEY_PREFIX,
     project,
     tool_cmd,
 )
 from .driver_reexec import request_reexec
-from .event_links import batch_covered
 from .phases import merge_prompt
 from .steps_history import history
 from .steps_phase import last_verdict, run_phase, step
 from .util import append_event, paths, read_text, run_py, swallowed
 from .worktrees import job_info
+
+BATCH_STEP = re.compile(rf"{re.escape(MERGE_BATCH_STEP_PREFIX)}(\d+)")  # the base step of a batch: merge-b<k>; its ladder ids do not match
 
 
 def run_index(a) -> int:
@@ -73,16 +75,22 @@ def _wave_parts(a, evs, members):
     return parts
 
 
-def wave_key(wave) -> str:
-    """The merge key of wave N: w<N>, the key of the wave's ladder ids (merge-w<N>, fix-gate-w<N>)."""
-    return f"{WAVE_KEY_PREFIX}{wave}"
+def _record_in_place(a, evs, sid, members) -> None:
+    """The tasks worked in the main checkout and no job branch exists: log the batch as dispatched and DONE, in the file and in EVS, so its members count as merged."""
+    base = {"task": sid, "id": f"in-place-{sid}", "role": "script"}
+    done = {"ev": EV_REPORT, **base, "verdict": DONE, "why": "in place", "reason": "the tasks worked in place: nothing to merge", "file": ""}
+    for e in ({"ev": EV_DISPATCH, **base, "agent": "script", "model": None, "tasks": [t["id"] for t in members]}, done):
+        append_event(paths(a)[1], e)
+        evs.append(e)
 
 
 def merge_wave(a, evs, members, key, n):
-    """Merger after a wave: -> a run_phase action, or None once the wave is merged (also when the tasks worked in place and no job branch exists)."""
-    if not _has_job_branches(a):
-        return None
+    """The merge of batch KEY: -> a run_phase action, or None once it is merged (also when the tasks worked in place and no job branch exists)."""
     sid = f"merge-{key}"
+    if not _has_job_branches(a):
+        if members and not project(a.dir).get("worktrees") and not history(evs, sid):
+            _record_in_place(a, evs, sid, members)
+        return None
     # skipped (for good): nothing to dispatch
     if step_satisfied(evs, sid):
         return None
@@ -108,7 +116,7 @@ def merge_wave(a, evs, members, key, n):
 def _in_place_merge(a, evs, members, key, n, parts):
     """In-place mode: the Haiku merger merges the wave; on FAIL one Sonnet merger fix and one more merge before the lead is asked."""
     r = run_phase(
-        a, evs, [step(f"merge-{key}", "merger", MODEL_HAIKU, merge_prompt(a, f"wave {key}", parts), {DONE, FAIL})], n
+        a, evs, [step(f"merge-{key}", "merger", MODEL_HAIKU, merge_prompt(a, f"batch {key}", parts), {DONE, FAIL})], n
     )  # BLOCKED is not satisfied: run_phase asks the lead, the next wave never starts on an unmerged dev
     if r:
         return r
@@ -127,7 +135,7 @@ def _in_place_merge(a, evs, members, key, n, parts):
     )  # the stage holds the job already (git confirmed): the Haiku re-merge would find nothing to commit
     if done:
         return r
-    return run_phase(a, evs, [step(f"merge-{key}-2", "merger", MODEL_HAIKU, merge_prompt(a, f"wave {key}", parts), {DONE})], n)
+    return run_phase(a, evs, [step(f"merge-{key}-2", "merger", MODEL_HAIKU, merge_prompt(a, f"batch {key}", parts), {DONE})], n)
 
 
 def merge_cmd(a, ids):
@@ -156,32 +164,8 @@ def refresh_index(a, key):
     rc = run_index(a)
     append_event(paths(a)[1], {"ev": "script", "task": f"index-{key}", "rc": rc})
     if rc:
-        print(f"warning: index refresh after wave {key} exited {rc}", file=sys.stderr)
+        print(f"warning: index refresh after batch {key} exited {rc}", file=sys.stderr)
     request_reexec(a.dir)  # the wave merge may have changed the tools this driver runs: the slot loop restarts it once no step runs (state is on disk)
-
-
-def partial_merge(a, evs, settled, key, n):
-    """Dependency mode: merge the finished tasks of a wave that still has a stuck one, so their dependents can start. One script run per set size."""
-    todo = [t for t in settled if job_info(a, t["id"], create=False)]
-    if not todo or not project(a.dir).get("worktrees"):
-        return None
-    ids = ",".join(t["id"] for t in todo)
-    cmd = f"{tool_cmd('merge_wave.py')} --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --tasks {ids}"
-    tag = f"-p{len(todo)}"
-    r = run_phase(a, evs, [step(f"merge-{key}{tag}", "script", None, cmd, {DONE, FAIL}, None, "merge the finished tasks of a wave with a stuck task")], n)
-    tag_dispatches(r, f"merge-{key}{tag}", [t["id"] for t in todo])  # the close of a red ladder checks them (merge_wave._wave_blocker)
-    if r or last_verdict(evs, f"merge-{key}{tag}") != FAIL:
-        return r
-    rep = last_report(
-        evs, f"merge-{key}{tag}"
-    )  # same route as a full wave: a conflict gets one Sonnet merger fix and a second script merge before the lead is asked
-    if MERGE_RED_MARK in read_text(rep):
-        return {
-            "action": "ask_main",
-            "message": f"merge-{key}{tag}: a gate is red after the partial merge: read {rep}, fix it on the stage branch, then `orch.py retry --step merge-{key}{tag}`.",
-        }
-    w = graph_merge_fix.MergeWave(a, evs, todo, key, n, _wave_parts(a, evs, todo), cmd)
-    return graph_merge_fix.merger_path(w, rep, tag)
 
 
 def step_satisfied(evs, sid):
@@ -201,30 +185,29 @@ def dev_done_index(evs, task):
     return _last_index(evs, lambda e: e["ev"] == EV_REPORT and e.get("task") == task and e.get("role") == "dev" and e.get("verdict") == DONE)
 
 
-def late_batches(evs, key):
-    """-> [(event index, step suffix, task ids or None)] of the late-merge batches of a wave, oldest first: the dispatches of `merge-w<N>-late` and `merge-w<N>-late<k>`. The dispatch records the tasks it covers (`tasks`); the ladder steps behind a batch carry longer ids."""
-    pat = re.compile(rf"merge-{re.escape(key)}(-late\d*)")
-    out = []
-    for i, e in enumerate(evs):
-        m = pat.fullmatch(str(e.get("task", ""))) if e["ev"] == EV_DISPATCH else None
-        if m:
-            out.append((i, m[1], e.get("tasks")))
-    return out
-
-
-def ladder_done(evs, key, tag=""):
-    """True when a merge ladder ended: its first step, or any re-merge after a merger fix (-<k>) or a fix-gate dev (-g<k>), is DONE (or skipped). TAG "" is the wave merge, `-late<k>` a late batch; partial merges (-p<k>) never count."""
-    pat = re.compile(rf"merge-{re.escape(key)}{re.escape(tag)}{MERGE_REPEAT_SUFFIX}")
+def ladder_done(evs, key):
+    """True when the merge ladder of KEY ended: its first step, or any re-merge after a merger fix (-<k>) or a fix-gate dev (-g<k>), is DONE (or skipped)."""
+    pat = re.compile(rf"merge-{re.escape(key)}{MERGE_REPEAT_SUFFIX}")
     return any(step_satisfied(evs, sid) for sid in {e["task"] for e in evs if e.get("task") and pat.fullmatch(str(e["task"]))})
 
 
-def _tried(evs, batches, task):
-    """True when one of the late BATCHES covers TASK's last dev DONE report (batch_covered: the batch's answers list holds the report id, else the batch stands after it). A dispatch without a `tasks` list covers every task. A task with no dev DONE report counts a covering batch as tried."""
-    done = dev_done_index(evs, task)
-    covering = [i for i, _tag, tasks in batches if tasks is None or task in tasks]
-    if done < 0:
-        return bool(covering)
-    return any(batch_covered(evs, i, done) for i in covering)
+@dataclass(frozen=True, slots=True)
+class BatchLadder:
+    """One merge batch: its key b<k>, the event index of its base dispatch and the task ids it covers (fixed at dispatch)."""
+
+    key: str
+    index: int
+    members: tuple[str, ...]
+
+
+def batch_ladders(evs: list[dict]) -> list[BatchLadder]:
+    """-> one BatchLadder per base dispatch merge-b<k> in the log, oldest first. A dispatch without a `tasks` list covers no task."""
+    out: list[BatchLadder] = []
+    for i, e in enumerate(evs):
+        m = BATCH_STEP.fullmatch(str(e.get("task", ""))) if e["ev"] == EV_DISPATCH else None
+        if m:
+            out.append(BatchLadder(f"{BATCH_KEY_PREFIX}{m[1]}", i, tuple(e.get("tasks", []))))
+    return out
 
 
 def pr_push_id(key) -> str:
@@ -233,34 +216,13 @@ def pr_push_id(key) -> str:
 
 
 def next_batch_key(evs) -> str:
-    """-> the key of the next late batch: b<k>, k = 1 + the highest batch number of a merge id in the log (merge-b<n>, any tail). Old w<N> ids do not count."""
+    """-> the key of the next batch: b<k>, k = 1 + the highest batch number of a merge id in the log (merge-b<n>, any tail)."""
     nums = [int(m[1]) for m in (re.match(rf"merge-{BATCH_KEY_PREFIX}(\d+)", str(e.get("task", ""))) for e in evs) if m]
     return f"{BATCH_KEY_PREFIX}{max(nums, default=0) + 1}"
 
 
-def late_batch(evs, key, lost):
-    """-> (step suffix, task ids) of the late merge to run for the done-but-unmerged tasks LOST of a wave, or (None, []) when every one of them was tried already (the lead's ask is next). A batch whose ladder is still running continues under its own ids; otherwise the tasks no batch has tried since their last DONE form a new batch: `-late` the first time, `-late<k>` later, so a task finished or retried after an earlier batch gets a merge step of its own."""
-    batches = late_batches(evs, key)
-    if batches and not ladder_done(evs, key, batches[-1][1]):
-        mine = [t for t in lost if _tried(evs, batches[-1:], t)]
-        if mine:
-            return batches[-1][1], mine
-    pending = [t for t in lost if not _tried(evs, batches, t)]
-    k = len(batches) + 1
-    return (("-late" if k == 1 else f"-late{k}"), pending) if pending else (None, [])
-
-
 def tag_dispatches(r, sid, lost) -> None:
-    """Log on the dispatch of step `sid` which tasks the late merge batch covers."""
+    """Log on the dispatch of step `sid` which tasks the merge batch covers."""
     for d in (r or {}).get("dispatches", []):
         if d["task"] == sid:
             d["tasks"] = list(lost)  # logged with the dispatch: which tasks this batch covers
-
-
-def late_failed(a, evs, members, key, n, cmd, sid, tag):
-    """The late merge step `sid` failed: a red gate goes to a fix-gate dev, a conflict to the merger path."""
-    rep = last_report(evs, sid)
-    w = graph_merge_fix.MergeWave(a, evs, members, key, n, _wave_parts(a, evs, members), cmd)
-    if MERGE_RED_MARK in read_text(rep):  # red gate, not a conflict: a fix-gate dev
-        return graph_merge_fix.fix_gate(w, rep, tag=tag)
-    return graph_merge_fix.merger_path(w, rep, tag)

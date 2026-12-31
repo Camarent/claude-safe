@@ -251,14 +251,13 @@ class OrderTest(unittest.TestCase):
         merge: dict = {"action": "dispatch", "dispatches": [{"id": "a1", "role": "merge", "task": "merge-x"}]}
         start = graph_batch.Batch(dispatches=[{"id": "a2", "role": "dev", "task": "task-1"}])
         with (
-            mock.patch.object(graph, "_legacy_tail", return_value=None),
             mock.patch.object(graph, "_job_gone_ids", return_value=set()),
             mock.patch.object(graph, "readiness_state", return_value=None),
             mock.patch.object(graph, "batch_action", return_value=merge),
             mock.patch.object(graph, "dispatch_batch", return_value=start) as batch,
             mock.patch.object(graph, "_batch_dispatch") as batch_dispatch,
         ):
-            r = graph._run_waves(a, [], [{"id": "task-1"}], {"merge": True}, 1)
+            r = graph._run_tasks(a, [], [{"id": "task-1"}], {"merge": True}, 1)
         self.assertEqual(r, {"action": "dispatch", "dispatches": merge["dispatches"] + start.dispatches})
         self.assertEqual(batch.call_args.args[4], 2)  # the merge step took id a1: the starts number after it
         self.assertTrue(batch.call_args.kwargs["hold_main"])
@@ -268,14 +267,13 @@ class OrderTest(unittest.TestCase):
         a = Run(dir=tracked_mkdtemp(), stage="stg")
         start = graph_batch.Batch(dispatches=[{"id": "a2", "role": "dev", "task": "task-1"}])
         with (
-            mock.patch.object(graph, "_legacy_tail", return_value=None),
             mock.patch.object(graph, "_job_gone_ids", return_value=set()),
             mock.patch.object(graph, "readiness_state", return_value=None),
             mock.patch.object(graph, "batch_action", return_value={"action": "wait", "message": "running"}),
             mock.patch.object(graph, "dispatch_batch", return_value=start) as batch,
             mock.patch.object(graph, "_batch_dispatch") as batch_dispatch,
         ):
-            r = graph._run_waves(a, [], [{"id": "task-1"}], {"merge": True}, 1)
+            r = graph._run_tasks(a, [], [{"id": "task-1"}], {"merge": True}, 1)
         self.assertEqual(r, {"action": "dispatch", "dispatches": start.dispatches})
         self.assertTrue(batch.call_args.kwargs["hold_main"])
         batch_dispatch.assert_not_called()
@@ -284,26 +282,24 @@ class OrderTest(unittest.TestCase):
         a = Run(dir=tracked_mkdtemp(), stage="stg")
         wait = {"action": "wait", "message": "running"}
         with (
-            mock.patch.object(graph, "_legacy_tail", return_value=None),
             mock.patch.object(graph, "_job_gone_ids", return_value=set()),
             mock.patch.object(graph, "readiness_state", return_value=None),
             mock.patch.object(graph, "batch_action", return_value=wait),
             mock.patch.object(graph, "dispatch_batch", return_value=graph_batch.Batch()),
         ):
-            r = graph._run_waves(a, [], [{"id": "task-1"}], {"merge": True}, 1)
+            r = graph._run_tasks(a, [], [{"id": "task-1"}], {"merge": True}, 1)
         self.assertIs(r, wait)
 
     def test_dispatch_follows_when_no_batch_merge_is_open(self):
         a = Run(dir=tracked_mkdtemp(), stage="stg")
         started = {"action": "dispatch", "dispatches": [{"role": "dev", "task": "task-1"}]}
         with (
-            mock.patch.object(graph, "_legacy_tail", return_value=None),
             mock.patch.object(graph, "_job_gone_ids", return_value=set()),
             mock.patch.object(graph, "readiness_state", return_value=None),
             mock.patch.object(graph, "batch_action", return_value=None),
             mock.patch.object(graph, "_batch_dispatch", return_value=started) as batch_dispatch,
         ):
-            r = graph._run_waves(a, [], [{"id": "task-1"}], {"merge": True}, 1)
+            r = graph._run_tasks(a, [], [{"id": "task-1"}], {"merge": True}, 1)
         self.assertIs(r, started)
         batch_dispatch.assert_called_once()
 

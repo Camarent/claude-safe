@@ -23,7 +23,7 @@ class UiFlagCheckTest(unittest.TestCase):
         """A one-task stage: task-1 with the given `UI:` line, Predicted paths and title; FLAGS is the TASKS.md flags line."""
         head = f"flags: {flags}\n\n" if flags else ""
         Path(self.d, "TASKS.md").write_text(
-            f"# Stage\n\n{head}## Tasks\n- task-1 {title} - review: wave W1\n\n## Graph\nwave 1: task-1\n",
+            f"# Stage\n\n{head}## Tasks\n- task-1 {title} - review: task\n\n## Graph\nGraph: depends\n",
             encoding="utf-8",
         )
         lines = [ui_line] if ui_line else []

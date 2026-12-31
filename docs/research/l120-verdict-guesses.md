@@ -29,7 +29,7 @@ Result: the guesses that fire are the ESCALATE line heuristic (9 uses) and the d
 | stub FAIL: reviewer FAIL without finding (`_reviewer_stub`) | `reviewer FAIL without findings` | 3 | reviewer 3 |
 | allowed-set safe verdict (`_explicit_verdict`) | `verdict X not valid for role` | 13 | dev 6, reviewer 7 |
 | no report file | `no report file written` | 7 | script 7 |
-| other: no path row (multi-line reason texts: retry hints, rebase conflict notes, `repair committed by --close-wave`, `report line and status block agree`, one `x`) | reason text not matched by any row | 76 | dev 69, script 5, arch-auditor 1, reviewer 1 |
+| other: no path row (multi-line reason texts: retry hints, rebase conflict notes, the repair text of the close command, `report line and status block agree`, one `x`) | reason text not matched by any row | 76 | dev 69, script 5, arch-auditor 1, reviewer 1 |
 
 The `heuristic` reason is shared by two paths: ESCALATE line (verdict ESCALATE) and dev DONE (verdict DONE). The verdict field tells them apart.
 

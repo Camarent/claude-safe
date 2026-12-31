@@ -79,7 +79,7 @@ class OpsInputsTest(unittest.TestCase):
         _write(os.path.join(self.ws, "pipeline.json"), "{}")
         _write(
             os.path.join(stage, "TASKS.md"),
-            "- task-1 build - review: wave W1\n- [ ] ops-1 manual: copy the file to out/data.csv\n- task-2 use - review: wave W2 - depends: ops-1\n\n## Graph\nwave 1: task-1, ops-1\nwave 2: task-2\n",
+            "- task-1 build - review: task\n- [ ] ops-1 manual: copy the file to out/data.csv\n- task-2 use - review: task - depends: ops-1\n\n## Graph\nGraph: depends\n",
         )
         _write(os.path.join(stage, "task-1.md"), "# t1\nPredicted paths: src/a.py\n")
         _write(os.path.join(stage, "task-2.md"), f"# t2\nInputs: {MISSING}\n")

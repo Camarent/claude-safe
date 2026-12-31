@@ -67,7 +67,7 @@ class NoStressTest(unittest.TestCase):
         self.assertEqual(len(self.problems("Run under load and with stress-ng.")), 1)
 
     def test_check_stage_reports_the_stress_error(self):
-        self.write("TASKS.md", f"## Tasks\n- [ ] {task_id(1)} one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: {task_id(1)}\n")
+        self.write("TASKS.md", f"## Tasks\n- [ ] {task_id(1)} one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
         self.write(f"{task_id(1)}.md", "Predicted paths: src/a.py\nDone: Run the suite under load.\n")
         _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
         self.assertEqual(
