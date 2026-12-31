@@ -19,6 +19,7 @@ from .configuration.status_marks import (
     FINDINGS_KEY,
     MARK_DROPPED,
     MARK_EARLIER,
+    SEVERITY_INHERITED,
     SEVERITY_RISKY,
     SEVERITY_WRONG,
 )
@@ -103,10 +104,11 @@ def still_open(body: str, asked: Iterable[dict]) -> list[dict]:
 
 
 def unlisted(body: str) -> list[tuple[str, str]]:
-    """-> (id or "", line) for each finding the text of audit report BODY ranks as blocking and its status block neither lists as wrong or risky nor
+    """-> (id or "", line) for each finding the text of audit report BODY ranks as blocking and its status block neither lists as wrong, risky or inherited nor
     answers as an earlier one. A line without an id counts only when the block lists no blocking finding at all: nothing says which one it is."""
     ids = {item.get(FINDING_ID_KEY) for item in listed(body)}
-    known = ids | set(answers(body))
+    items = (status_block(body) or {}).get(FINDINGS_KEY, [])
+    known = ids | set(answers(body)) | {item.get(FINDING_ID_KEY) for item in items if item["severity"] == SEVERITY_INHERITED}
     return [(name, line) for name, line in ranked_lines(body) if (name not in known if name else not ids)]
 
 
@@ -118,7 +120,8 @@ def _list_fault(body: str) -> str:
     lines = "; ".join(f"{line[:80]!r}" for _, line in unlisted(body))
     return (
         f'the text ranks {lines} as blocking, and "{FINDINGS_KEY}" has no {SEVERITY_WRONG} or {SEVERITY_RISKY} entry for it: list it with its '
-        f'"{FINDING_ID_KEY}" and that severity. Rank by what the fault does. One that is settled gets its answer in "{MARK_EARLIER}"'
+        f'"{FINDING_ID_KEY}" and that severity. Rank by what the fault does. One that is settled gets its answer in "{MARK_EARLIER}"; '
+        "if it is no open finding, reword the line so that it does not start with a rank"
         if lines
         else ""
     )

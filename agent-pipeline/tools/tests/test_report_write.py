@@ -208,6 +208,11 @@ class AuditFindingsTest(unittest.TestCase):
             "## Blockers\nnone\n## Nits\n- S3: a name",
             "### should-fix\nnone. The last one is fixed:\n- the guide names the option",
             "- high-risk seams were read",
+            "- high: the token was logged, fixed in abc123",
+            "- S9 medium: the token was logged. FIXED in 9fd096d1.",
+            "- High: no findings",
+            "- High: no open findings.",
+            "```\n- high: a sample line\n```",
             "- N1 nit: the wrong word in a comment",
             "- No blocker: the gate holds",
             f"{REAUDIT_OLDER_HEADING}\n- S7 high: an old fault",
@@ -220,6 +225,25 @@ class AuditFindingsTest(unittest.TestCase):
         closed = self._answers(S1="fixed")
         self.assertIn("VERDICT: CLEAN", self._text("CLEAN", "- S1 high: now escaped", earlier=closed))
         self.assertIn("VERDICT: FIXES", self._text("FIXES", "- S1 high: SQL injection", self.BY_ID))
+
+    def test_a_line_that_leaves_something_open_is_a_finding(self):
+        lines = (
+            "- high: the token is logged, not fixed in abc123",
+            "- high: fixed in abc123 but the second entry point still logs it",
+            "- high: no findings list is checked before the merge",
+            "```\n- high: a fence nobody closed",
+        )
+        for line in lines:
+            with self.subTest(line=line), self.assertRaisesRegex(ReportError, "ranks .* as blocking"):
+                self._text("CLEAN", line)
+
+    def test_an_id_the_list_calls_inherited_is_listed(self):
+        text = "- S1 high: an old fault"
+        self.assertIn("VERDICT: CLEAN", self._text("CLEAN", text, {**NIT, "id": "S1", "severity": "inherited"}))
+
+    def test_the_refusal_says_how_to_clear_a_line_that_is_no_finding(self):
+        with self.assertRaisesRegex(ReportError, "if it is no open finding, reword the line so that it does not start with a rank"):
+            self._text("CLEAN", "- high: the seams were read")
 
     def test_no_refusal_tells_the_auditor_which_verdict_is_easier(self):
         with self.assertRaises(ReportError) as refused:
