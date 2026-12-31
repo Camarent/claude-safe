@@ -8,12 +8,13 @@ Denies an Agent call when
 3. the agent type is ops or scout (mechanical by definition) and the model is not haiku.
 
 Haiku = `haiku` or a `claude-haiku-*` id, after strip and lowercase. Fork is not exempt.
-A malformed hook input (non-object tool_input, non-string model, subagent_type or prompt) exits 2 with the reason on stderr.
+A malformed hook input (not a JSON object, non-object tool_input, non-string model, subagent_type or prompt) exits 2 with the reason on stderr.
 
 Setup: settings.json runs `python3 -I /root/.claude/tools/model_guard.py`; if that path is missing python exits 2 and blocks every Agent
 call, so restore the file (or fix the hook path) rather than the guard.
 
 Reads the hook JSON on stdin; prints a deny decision, or nothing to allow. Exit 0, except 2 for malformed input.
+The cs-model-guard wrapper turns any other exit code (1 for a crash or a syntax error) into 2, so a broken guard denies.
 """
 
 import json
@@ -87,8 +88,9 @@ def verdict(tool_input):
 def main():
     try:
         tool_input = json.load(sys.stdin).get("tool_input", {})
-    except (ValueError, AttributeError):
-        return 0
+    except (ValueError, AttributeError) as err:
+        print(f"model_guard: hook input is not a JSON object ({err}); the Agent call cannot be checked.", file=sys.stderr)
+        return 2
     if tool_input is None:
         tool_input = {}
     bad = malformed(tool_input)

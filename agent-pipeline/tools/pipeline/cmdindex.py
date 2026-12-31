@@ -2,7 +2,8 @@
 
 The index holds every command the agents may call (`commands`).
 A wrapper finds the pipeline home from its own location, so it holds no path; when its target is missing it exits 2 (a hook or a
-guard that runs through it then blocks instead of failing open with 127).
+guard that runs through it then blocks instead of failing open with 127). The wrapper of an entry with `"guard": true` (a PreToolUse guard)
+also turns every other failure into exit 2: Claude Code blocks a call on that code only, and python exits 1 on a syntax error.
 
     python3 -I tools/cmdindex.py gen-bin [--check]
     python3 -I tools/cmdindex.py check-path --settings FILE [--bin DIR]   (container start-up check)
@@ -29,6 +30,7 @@ BIN_DIRS = {"container": "bin", "host": "bin-host"}  # wrapper folders under the
 DEFAULT_RUNNER = "python3 -I"
 BASE_REPO = "repo"
 EXIT_MISSING = 2  # wrapper exit code for an unresolvable target
+EXIT_BLOCKED = 2  # the only hook exit code that makes Claude Code block the call
 WRAPPER_MODE = stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH
 STRICT_ENV = "CS_STRICT"  # env: "1" makes check-path exit non-zero on a miss
 RESOLVE_SH = 'command -v -- "$1" >/dev/null'  # knows builtins and shell keywords too
@@ -43,8 +45,17 @@ if [ ! -f "$target" ]; then
   echo "{name}: target missing: $target (fix paths.json, run tools/cmdindex.py gen-bin)" >&2
   exit {missing}
 fi
-exec {runner} "$target"{args} "$@"
+{run}
 """
+RUN = 'exec {runner} "$target"{args} "$@"'
+# no exec: the shell must outlive the guard to see how it ended (exit 1, 127 for a missing interpreter, 128+n for a signal)
+RUN_GUARD = """{runner} "$target"{args} "$@"
+code=$?
+if [ "$code" -ne 0 ] && [ "$code" -ne {blocked} ]; then
+  echo "{name}: the guard failed (exit $code); the call is denied. Repair $target" >&2
+  code={blocked}
+fi
+exit "$code\""""
 
 
 def load(home=None) -> dict:
@@ -64,10 +75,8 @@ def wrapper_text(index, key) -> str:
     repo = entry.get("base") == BASE_REPO
     up = "../.." if repo else ".."
     args = "".join(" " + a for a in entry.get("args", []))
-    return WRAPPER.format(
-        note=GENERATED_NOTE, up=up, script=entry["script"], name=name, missing=EXIT_MISSING,
-        runner=entry.get("runner", DEFAULT_RUNNER), args=args,
-    )  # fmt: skip
+    run = (RUN_GUARD if entry.get("guard") else RUN).format(runner=entry.get("runner", DEFAULT_RUNNER), args=args, name=name, blocked=EXIT_BLOCKED)
+    return WRAPPER.format(note=GENERATED_NOTE, up=up, script=entry["script"], name=name, missing=EXIT_MISSING, run=run)
 
 
 def planned(index, home) -> dict[str, str]:

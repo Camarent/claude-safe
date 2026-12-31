@@ -144,6 +144,51 @@ class TestRecord(unittest.TestCase):
         self.assertEqual((rows[1]["secs"], rows[1]["level"]), (None, None))
         self.assertIsNotNone(G.find_passed(self.repo, ["t"], base=rows[1]["base"]))
 
+    def test_newer_red_in_any_form_takes_the_green_back(self):
+        chain = "make a && make b"
+        pairs = [  # (green argv, newer red argv, gate command)
+            (["make", "check"], ["sh", "-c", "make check"], "make check"),
+            (["sh", "-c", "make check"], ["make", "check"], "make check"),
+            (["make", "check"], ["/bin/bash", "-lc", "make  check"], "make check"),
+            (["make", "check"], ["sh", "-c", "cs-qrun -- make check"], "cs-qrun -- make check"),
+            (["make", "check"], ["bash", "-c", "sh -c 'make check'"], "make check"),
+            (["sh", "-c", "cs-qrun --max-lines 5 -- make check"], ["make", "check"], "cs-qrun --max-lines 5 -- make check"),
+            (["sh", "-c", "python3 -I x/qrun.py --postgres -- make check"], ["make", "check"], "python3 -I x/qrun.py --postgres -- make check"),
+            (["sh", "-c", "X='a b' make check"], ["env", "X=a b", "make", "check"], "X='a b' make check"),
+            (["sh", "-c", chain], ["bash", "-o", "pipefail", "-c", chain], chain),
+            (["sh", "-c", chain], ["sh", "-c", "cs-qrun -- make a  && cs-qrun -- make b"], chain),
+        ]
+        for i, (green, red, gate) in enumerate(pairs):
+            with self.subTest(green=green, red=red):
+                env = {"case": str(i)}  # each case has its own records
+                G.record(self.repo, green, 0, env=env)
+                self.assertIn(gate, G.passed_gates(self.repo, [gate], env))
+                G.record(self.repo, red, 1, env=env)
+                self.assertEqual(G.passed_gates(self.repo, [gate], env), {})
+                self.assertIsNone(G.find_passed(self.repo, green, env=env))
+                G.record(self.repo, green, 0, env=env)
+                self.assertIn(gate, G.passed_gates(self.repo, [gate], env))
+
+    def test_red_of_another_command_leaves_the_green(self):
+        G.record(self.repo, ["make", "check"], 0)
+        for red in (["make", "test"], ["sh", "-c", "make check && make test"], ["sh", "make", "check"], ["sh", "-c"], ["sh", "-c", "make 'check"], []):
+            G.record(self.repo, red, 1)
+        self.assertIn("make check", G.passed_gates(self.repo, ["make check"]))
+
+    def test_green_is_not_reused_for_a_form_that_reads_differently(self):
+        greens = [
+            (["bash", "-c", "a && b"], "a && b"),
+            (["t", "*.x"], "t *.x"),
+            (["t", "\\$X"], 't "\\$X"'),
+            (["make"], "X=1 make"),
+            (["make"], "cs-qrun --postgres -- make"),
+            (["bash", "-lc", "make b"], "make b"),
+        ]
+        for argv, gate in greens:
+            with self.subTest(argv=argv, gate=gate):
+                G.record(self.repo, argv, 0)
+                self.assertEqual(G.passed_gates(self.repo, [gate]), {})
+
 
 if __name__ == "__main__":
     unittest.main()

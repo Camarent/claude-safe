@@ -92,9 +92,9 @@ class GuardRegistered(unittest.TestCase):
         ):
             self.assertEqual(decision(cmd), (0, ""), cmd)
 
-    def test_bad_input_allows(self):
+    def test_bad_input_denies(self):
         p = subprocess.run([sys.executable, "-I", GUARD], input="not json", capture_output=True, text=True, check=False)
-        self.assertEqual((p.returncode, p.stdout.strip()), (0, ""))
+        self.assertEqual((p.returncode, p.stdout.strip()), (2, ""))
 
 
 if __name__ == "__main__":
