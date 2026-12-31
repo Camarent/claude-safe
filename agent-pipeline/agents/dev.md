@@ -41,7 +41,7 @@ Tests: run every test/build/check command as `cs-qrun -- <command>`. Never `| ta
 Stay in your working directory: edit only paths relative to it or absolute paths under it, never a path into the main checkout, never `cd` outside it. A draft written to the main checkout makes the driver fail your step and blocks the merge; if you wrote one there, copy it into your worktree and undo the stray copy at once (`rm` a new file, reverse your own edit in a tracked one). No shell loops; a script you run by path sits in the scratchpad.
 
 Docs or closing-record task: if it finds an unfixed item from its Done line, it writes no code and replies `BLOCKED: <item>` naming that item. A record never cites hashes of its own job commits.
-Mutation: when the Done line asks a mutation or you change a test file, name the mutation in the report as `mutation: <what was changed>`; the preflight rejects an unfilled placeholder.
+Mutation: when the Done line asks a mutation or you change a test file, name the mutation in the report as `mutation: <what was changed>`; `cs-report write` refuses a DONE without it, or with an unfilled placeholder. It also refuses one with no output of an audit tool, or no candidate list, that the Done line names.
 Mutation checks: run each one a Done line names before review; a mutant that stays green is reported, never claimed caught.
 No CPU burner or busy loop in a test, a Test line or a check (no spin wait, no stress loop, no repeat run to load the CPU).
 

@@ -7,8 +7,20 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from . import gitx
-from .configuration import DIFF_SHA_LEN, JOB_DIFF_MAX_CHARS, NO_REVIEW_ROOT, PREREVIEW_FILE_EXTS, PREREVIEW_GIT_TIMEOUT_S, ConfigError, project, work_branch
-from .util import TOOLS, swallowed
+from .configuration import (
+    DIFF_SHA_LEN,
+    JOB_DIFF_MAX_CHARS,
+    NO_REVIEW_ROOT,
+    PREREVIEW_DIFF_CHARS,
+    PREREVIEW_FILE_EXTS,
+    PREREVIEW_GIT_TIMEOUT_S,
+    WORK_DIR,
+    ConfigError,
+    project,
+    work_branch,
+)
+from .plan_files import paths_in
+from .util import TOOLS, read_text, swallowed, work_path
 
 sys.path.insert(0, str(TOOLS))
 from . import worktree, worktree_base, worktree_marks, worktree_merge
@@ -44,6 +56,13 @@ def job_diff(a: Any, task_id: str, limit: int = JOB_DIFF_MAX_CHARS) -> str:
     if memo is not None:
         memo[key] = out
     return out
+
+
+def task_diff(a: Any, task_id: str) -> str:
+    """The diff the script checks before the review read: the job worktree's, else the uncommitted one of the task's Predicted paths in the main checkout."""
+    d = getattr(a, "dir", ".")
+    brief = work_path(os.path.join(d, WORK_DIR, a.stage), task_id + ".md")
+    return job_diff(a, task_id, PREREVIEW_DIFF_CHARS) or uncommitted_diff(d, paths_in(read_text(brief)))
 
 
 def git_text(repo: str, *args: str, timeout: int = PREREVIEW_GIT_TIMEOUT_S) -> str:

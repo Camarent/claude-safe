@@ -27,9 +27,9 @@ def red_note(value, note) -> str:
     return f"{note}\n{MIXED_HINT}" if isinstance(value, str) else note
 
 
-def bare_commands(value) -> list[list[str]]:
-    """-> the words of each command of VALUE without its files."""
-    return [split(cmd.replace(FILES_SLOT, "")) for cmd in command_list(value)]
+def own_words(value, path) -> list[str]:
+    """-> the words of the command VALUE gives the test file PATH, without its files; [] when none."""
+    return split(command_of(value, path).replace(FILES_SLOT, ""))
 
 
 def command_of(value, path) -> str:

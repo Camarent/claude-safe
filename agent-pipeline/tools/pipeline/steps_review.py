@@ -42,7 +42,6 @@ from .configuration import (
     NIT_PASS_WHY,
     NIT_TIER_ROUNDS,
     PASS,
-    PREREVIEW_DIFF_CHARS,
     PREREVIEW_WHY,
     RELATED_TESTS_OFF_LINE,
     RELATED_TESTS_WHY,
@@ -63,12 +62,12 @@ from .event_links import ran_for
 from .nits_store import NITS_ERROR_KEY
 from .plan_files import paths_in
 from .report_marks import marks
-from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
+from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line, earlier_dev_reports
 from .steps_dispatch import disp_reviewer, dispatch_task, is_report, no_commit_ask, prereview_on, step_limit, task_gates_on, task_type, tries_used_up
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import extra_rounds_ran, failed_review_reports, hint, plan_error, reviewer_reports, spec_conflict
 from .util import paths, read_text, work_path, write_text
-from .worktrees import deliverable_texts, files_sha, job_diff, job_info, uncommitted_diff
+from .worktrees import deliverable_texts, files_sha, job_info, task_diff
 
 
 def review_script(task, rid, why, cmd) -> dict:
@@ -423,15 +422,15 @@ def after_gate(a, task, mine, rid, last) -> dict | None:
 
 
 def _preflight_script(a, task, mine, rid) -> dict | None:
-    """The report preflight dispatch: the dev report checked against the task's Done line by script. None when the task has no Done line,
+    """The report preflight dispatch: the dev report checked against the task's Done line by script. `cs-report write` refuses such a report in the
+    dev's own session, so this one is the backstop for a report written another way. None when the task has no Done line,
     no dev report, or the preflight already sent the task back PREREVIEW_FREE_ROUNDS times (the same cap as the pre-review)."""
     brief = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), task["id"] + ".md")
     rep = next((e["file"] for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file")), "")  # the dev report, not a script's
     if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, CAUSE_PREFLIGHT)) >= step_limit(a, "PREREVIEW_FREE_ROUNDS"):
         return None
-    changed = "".join(f" --changed {shlex.quote(p)}" for p in diff_paths(_pre_review_diff(a, task)))
-    earlier_reps = dict.fromkeys(e["file"] for e in mine if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file") and e["file"] != rep)
-    earlier = "".join(f" --earlier {shlex.quote(p)}" for p in earlier_reps)  # the task's earlier dev reports: a mutation one names still counts
+    changed = "".join(f" --changed {shlex.quote(p)}" for p in diff_paths(task_diff(a, task["id"])))
+    earlier = "".join(f" --earlier {shlex.quote(p)}" for p in earlier_dev_reports(mine, rep))  # a mutation one of them names still counts
     return review_script(
         task,
         rid,
@@ -469,19 +468,10 @@ def _prereview_done(a, task, mine) -> bool:
     sha = marks(fails[-1])[MARK_DIFF_SHA] if fails else ""
     if not sha:
         return False
-    diff = _pre_review_diff(a, task)
+    diff = task_diff(a, task["id"])
     if diff and hashlib.sha256(diff.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN] == sha:
         return True
     return _files_unchanged(a, task, sha)
-
-
-def _pre_review_diff(a, task) -> str:
-    """The diff the pre-review hashed: the job worktree's, else the uncommitted one in the main checkout."""
-    diff = job_diff(a, task["id"], PREREVIEW_DIFF_CHARS)
-    if diff:
-        return diff
-    repo = getattr(a, "dir", ".")
-    return uncommitted_diff(repo, paths_in(read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))))
 
 
 def _files_unchanged(a, task, sha) -> bool:

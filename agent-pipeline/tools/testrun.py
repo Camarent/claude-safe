@@ -37,6 +37,7 @@ from pipeline import (
     worktree_setup,
 )
 from pipeline.changed_select import (
+    FILTERED,
     affected_entry,
     changed_test_files,
     not_run_note,
@@ -266,13 +267,13 @@ def _run_line(cwd, c, runner, slots, notes=None, empty_exits=None):
 
 
 def _extra_checks(cwd, d, stage, task, text, runner, slots):
-    """-> (red verdict or None, notes): the files of the Affected tests line, then the source guards, then the changed or new test files of the job diff that no Test line names (at most `changed_tests_max`); no file goes twice. The first red one returns at once with no notes. One note names every file that did not run; it also goes to the UNRUN_FILE_NAME file of the task, where the reviewer brief finds it on every way to the review."""
+    """-> (red verdict or None, notes): the files of the Affected tests line, then the source guards, then the changed or new test files of the job diff that no Test line runs in full (at most `changed_tests_max`); no file goes twice. The first red one returns at once with no notes. One note names every file that did not run; it also goes to the UNRUN_FILE_NAME file of the task, where the reviewer brief finds it on every way to the review."""
     cfg, base = project(d), job_base(cwd, d, stage)
     affected, not_run, note = _affected_files(text, cwd)
     changed, skipped = changed_test_files(cwd, base)
     parts = [p for line in [*test_lines(text), *lead_lines(text)] for p in and_parts(line)]
-    changed, filtered = split_named(changed, parts, file_commands.bare_commands(cfg.get(AFFECTED_TEST_CMD_KEY)))
-    not_run.update({**skipped, **filtered})
+    changed, filtered = split_named(changed, parts, lambda path: file_commands.own_words(cfg.get(AFFECTED_TEST_CMD_KEY), path))
+    not_run.update(skipped)
     done: set[str] = set()
     for files, limit in ((affected, AFFECTED_RUN_MAX), (gate_source_guards.guard_files(cfg, cwd, base), None), (changed, cfg[CHANGED_TESTS_MAX_KEY])):
         todo = [f for f in files if f not in done]
@@ -281,7 +282,7 @@ def _extra_checks(cwd, d, stage, task, text, runner, slots):
             return red, []
         done.update(todo)
         not_run = {f: why for f, why in not_run.items() if f not in todo} | left
-    line = file_commands.not_run_line(not_run)
+    line = file_commands.not_run_line({f: FILTERED.format(why=why) if f in filtered else why for f, why in not_run.items()})
     Path(d, WORK_DIR, stage, UNRUN_FILE_NAME.format(task=task)).write_text(line, encoding="utf-8")
     return None, [n for n in (note, line) if n]
 

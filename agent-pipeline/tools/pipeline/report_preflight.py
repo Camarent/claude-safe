@@ -13,11 +13,15 @@ import argparse
 import os
 import re
 import sys
+from types import SimpleNamespace
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline.configuration import DONE, FAIL, MUTATION_LABEL, VERDICT_PREFIX, VERIFY_REPORT_FILE_PATTERN
+from pipeline.configuration import DEV, DONE, EV_REPORT, FAIL, MUTATION_LABEL, ORCH_LOG, VERDICT_PREFIX, VERIFY_REPORT_FILE_PATTERN, WORK_DIR
 from pipeline.configuration import PREFLIGHT_WHY as PREFLIGHT_WHY  # re-exported: steps_review.py and the tests import it from here
+from pipeline.steps_history import history
 from pipeline.task_text import done_block
+from pipeline.util import read_jsonl, read_text, work_path
+from pipeline.worktrees import task_diff
 
 PREFLIGHT_TOOLS = ("vulture", "lizard", "madge", "knip")  # the audit tools of AUDIT.md: a Done line naming one needs its output in the report
 MUTATION_NAMED = re.compile(
@@ -79,6 +83,12 @@ def done_line(brief_text: str) -> str:
     return "\n".join(line.strip() for line in done_block(brief_text))
 
 
+def earlier_dev_reports(events: list[dict], report: str) -> list[str]:
+    """-> the files of the dev reports in EVENTS (the events of one task) other than REPORT, each once, in order."""
+    files = [e["file"] for e in events if e.get("ev") == EV_REPORT and e.get("role") == DEV and e.get("file")]
+    return [f for f in dict.fromkeys(files) if f != report]
+
+
 def _read_earlier(paths: list[str]) -> list[str]:
     """-> the text of each earlier dev report that exists; a missing file names no mutation and is skipped."""
     texts = []
@@ -89,6 +99,20 @@ def _read_earlier(paths: list[str]) -> list[str]:
         except FileNotFoundError:
             continue
     return texts
+
+
+def missing_in(path: str, task: str, report_text: str) -> list[str]:
+    """-> the messages of `check` for REPORT_TEXT, the DONE report of a dev on TASK that is about to be written to PATH, a file of a stage's reports
+    folder. The brief, the job diff and the event log are those of that stage. [] when the task has no brief or no Done line."""
+    root, _, rest = os.path.abspath(path).rpartition(f"{os.sep}{WORK_DIR}{os.sep}")
+    stage = os.path.dirname(os.path.dirname(rest))
+    folder = os.path.join(root, WORK_DIR, stage)
+    done = done_line(read_text(work_path(folder, task + ".md")))
+    if not (task and stage and done):
+        return []
+    events = history(read_jsonl(os.path.join(folder, ORCH_LOG), quiet=True), task)  # what the driver's own check reads
+    changed = diff_paths(task_diff(SimpleNamespace(dir=root, stage=stage), task))
+    return check(done, report_text, changed, os.path.basename(path), _read_earlier(earlier_dev_reports(events, path)))
 
 
 def main(argv: list[str] | None = None) -> int:

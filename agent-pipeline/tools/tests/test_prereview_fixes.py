@@ -69,7 +69,7 @@ class PrereviewFixes(unittest.TestCase):
             with open(evs[1]["file"], "a") as fh:
                 fh.write("diff-sha: abcdef\n")
             a = SimpleNamespace(orch_events=evs, stage="s", dir=tmp)
-            with mock.patch.object(steps_review, "job_diff", return_value=None):
+            with mock.patch.object(worktrees, "job_diff", return_value=""):
                 self.assertFalse(steps_review._prereview_done(a, {"id": "t"}, evs))
 
     def test_job_diff_memoized_per_decide(self):

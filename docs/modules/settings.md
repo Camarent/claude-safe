@@ -89,9 +89,9 @@ When a repo folder holds its own `pipeline.json`, the limits of the workspace ho
 
 Example for two languages: `{"*.py": "pytest {files}", "web/*.test.ts": "npx vitest run {files}"}`.
 
-A test file never makes a task red when no command takes it, it is over the limit, its command found nothing to run or the program of its command is not installed: the reviewer brief lists it with the reason. So are the files of a command without `{files}`: the command runs, but nothing shows that it ran them. The brief also lists a changed test file that only a Test line with other options names, because a filter may leave out its new tests. A real failure is red. So is exit 127 or a "not found" text of a program that did start: the tests themselves can give it.
+A test file never makes a task red when no command takes it, it is over the limit, its command found nothing to run or the program of its command is not installed: the reviewer brief lists it with the reason. So are the files of a command without `{files}`: the command runs, but nothing shows that it ran them. A real failure is red. So is exit 127 or a "not found" text of a program that did start: the tests themselves can give it.
 
-A changed file that a Test line names is not run again. With `testrun` set to false, the related-tests check runs the changed files.
+A changed file that a Test line runs in full is not run again. A Test line may leave out some tests of a file when it names a node id (`file::test`), or has options or words the project's own command for that file does not end with (`-m browser`, `-x`); how it spells the runner does not matter. The project's command then runs the whole file, and the reviewer brief lists it only when no command can. With `testrun` set to false, the related-tests check runs the changed files.
 
 One command string on a project with two languages gets one call per file extension. A runner that rejects the other type then makes the task red, and the message names the map; a runner that ignores a type and exits 0 passes it unseen. Use the map there.
 

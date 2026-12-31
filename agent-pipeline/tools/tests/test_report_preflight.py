@@ -192,7 +192,7 @@ class PreflightStepTest(_SeqBase):
 
     def test_changed_test_in_the_diff_is_passed_to_the_preflight(self):
         diff = "diff --git a/agent-pipeline/tools/tests/test_a.py b/agent-pipeline/tools/tests/test_a.py\n+x\n"
-        with mock.patch.object(steps_review, "_pre_review_diff", return_value=diff):
+        with mock.patch.object(steps_review, "task_diff", return_value=diff):
             r = self.nxt(self.dev_done())
         self.assertIn("--changed agent-pipeline/tools/tests/test_a.py", r["prompt"])
 

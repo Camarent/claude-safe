@@ -27,7 +27,7 @@ from .configuration import (
 SKIPPED_FOLDER = "in a folder of third-party or generated files"
 SUPPORT_FILE = "a test support file, not run alone"
 NOT_A_FILE = "not a file"
-FILTERED = "named by a Test line with other options, which may leave out its new tests"
+FILTERED = "{why}; a Test line names it with other options, which may leave out some of its tests"
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
 
@@ -89,31 +89,30 @@ def test_files(cwd, paths):
     return [n for n in names if n not in skipped], skipped
 
 
-def _may_filter(argv, names, bare_cmds):
-    """-> True when the Test line part ARGV that names the test files NAMES may run only some of their tests: a node id, or, unless its other words are
-    one of BARE_CMDS (the project's own commands without files), an option anywhere or a word after the first file. No runner's options are known here."""
-    others = [w for w in argv if w not in names]
+def _may_filter(argv, names, own):
+    """-> True when the Test line part ARGV that names the test files NAMES may run only some of their tests: a node id, or words from its first option
+    or from the first word after a file on, unless OWN (the words of the project's own command for the file) ends with the same words. The words before
+    them name the runner, which each line may spell its own way. No runner's options are known here."""
     if any(MARKER_NODE_SEP in n for n in names):
         return True
-    after = set(argv[argv.index(names[0]) :]) - set(names)
-    return others not in bare_cmds and (bool(after) or any(w.startswith("-") and w != "--" for w in others))
+    first = argv.index(names[0])
+    start = next((i for i, w in enumerate(argv) if w not in names and (i > first or (w.startswith("-") and w != "--"))), len(argv))
+    rest = [w for w in argv[start:] if w not in names]
+    return bool(rest) and own[-len(rest) :] != rest
 
 
-def split_named(files, parts, bare_cmds=()):
-    """-> (the FILES no Test line part of PARTS names, {file: reason} of those named only by parts that _may_filter). A part names a file by its path or
-    by the end of it (a bare file name)."""
-    full: set[str] = set()
-    cut: set[str] = set()
-    for argv in map(split, parts):
-        names = argv_selectors(argv)
-        if names:
-            paths = {os.path.normpath(n.split(MARKER_NODE_SEP)[0]) for n in names}
-            (cut if _may_filter(argv, names, bare_cmds) else full).update(paths)
+def split_named(files, parts, own_words):
+    """-> (the FILES that no Test line part of PARTS runs in full, those of them that a part names but may filter, see _may_filter). A part names a file
+    by its path or by the end of it (a bare file name). OWN_WORDS(file) -> the words of the project's own command for that file."""
+    named = [(argv, names) for argv in map(split, parts) if (names := argv_selectors(argv))]
 
-    def named(path, by):
-        return any(path == n or path.endswith(REPO_PATH_SEP + n) for n in by)
+    def names_it(path, names):
+        ends = {os.path.normpath(n.split(MARKER_NODE_SEP)[0]) for n in names}
+        return any(path == n or path.endswith(REPO_PATH_SEP + n) for n in ends)
 
-    return [f for f in files if not named(f, full | cut)], {f: FILTERED for f in files if named(f, cut) and not named(f, full)}
+    by_file = {path: [_may_filter(argv, names, own_words(path)) for argv, names in named if names_it(path, names)] for path in files}
+    todo = [path for path, filters in by_file.items() if all(filters)]
+    return todo, {path for path in todo if by_file[path]}
 
 
 def affected_entry(cwd, item):
