@@ -17,11 +17,13 @@
    A `cd` into the hook's own cwd (the job worktree) is not denied: it is dropped by the rewrite (`cd . && git x` -> `git x`).
 
 Quoted text and heredoc bodies are data, not commands, except the body of `sh -c` / `bash -c`.
-Known limit (A11): `$(...)` and backtick subshells and `(...)` groups are not split, so a qrun call inside them is not checked; a hook crash exits 1 and the call is allowed (fail open).
+Known limit (A11): `$(...)` and backtick subshells and `(...)` groups are not split, so a qrun call inside them is not checked.
+A hook failure denies the call: main() exits 2 on an error or an unreadable input, and the cs-cmd-guard wrapper
+turns any other exit code (1 for a syntax error) into 2.
 Setup: settings.json runs `python3 -I /root/.claude/tools/cmd_guard.py`; if that path is missing python exits 2 and blocks every Bash
 call, so restore the file (or fix the hook path) rather than the guard.
 
-Reads the hook JSON on stdin; prints a deny decision, a rewrite (updatedInput), or nothing to allow. Always exit 0.
+Reads the hook JSON on stdin; prints a deny decision, a rewrite (updatedInput), or nothing to allow. Exit 0, except 2 for unreadable input and for any error of the hook itself.
 """
 
 import contextlib
@@ -440,13 +442,11 @@ def verdict(cmd, agent=False):
 
 
 def check():
-    try:
-        payload = json.load(sys.stdin)
-        tool_input = payload.get("tool_input", {})
-        cmd = tool_input.get("command", "")
-    except (ValueError, AttributeError):
-        return 0
-    cmd = cmd if isinstance(cmd, str) else ""
+    payload = json.load(sys.stdin)  # unreadable input raises here or below: main() denies it
+    tool_input = payload.get("tool_input", {})
+    cmd = tool_input.get("command", "")
+    if not isinstance(cmd, str):
+        raise TypeError("`command` must be a string")
     agent = bool(payload.get("agent_type"))  # an agent session (a subagent) names its agent_type; the lead's hook payload does not
     rule, why = verdict_rule(cmd, agent)
     if not why or rule == "cd_git":  # a cd into the cwd is allowed by verdict but still rewritten: Claude Code denies any cd before git
