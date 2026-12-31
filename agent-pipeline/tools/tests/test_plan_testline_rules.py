@@ -1,4 +1,4 @@
-"""Test-line rules of the plan check: unittest path (C1), opt-in timing guards (C2), grep -q without -i on an Outputs file (C3), research task with a Test line (C4). Each rule has a failing case and a decoy that must pass."""
+"""Test-line rules of the plan check: opt-in timing guards (C2), grep -q without -i on an Outputs file (C3), research task with a Test line (C4). Each rule has a failing case and a decoy that must pass."""
 
 import os
 import sys
@@ -32,22 +32,6 @@ class TestLineRules(unittest.TestCase):
     def task(self, *lines):
         with open(os.path.join(self.d, TID + ".md"), "w", encoding="utf-8") as f:
             f.write("Predicted paths: a.py\n" + "\n".join(lines) + "\n")
-
-    # C1: a Test: line that runs python3 -m unittest on a file is an error; discover and pytest are not.
-
-    def test_unittest_file_path_is_an_error_naming_the_runner(self):
-        for line in ("Test: python3 -m unittest test_x.py", "Test: python3 -m unittest -v tests/test_x.py"):
-            self.task(line)
-            got = plan_testcmd.check_unittest_path(self.d, TID)
-            self.assertEqual(len(got), 1, line)
-            self.assertTrue(got[0].startswith(plan_testcmd.UNITTEST_PATH_PREFIX), got[0])
-            self.assertIn(plan_testcmd.UNITTEST_PATH_USE.format(name="test_x.py"), got[0])
-            self.assertEqual(plan_check.errors_of(got), got)
-
-    def test_unittest_decoys_pass(self):
-        for line in ("Test: python3 -m unittest discover -s tests", "Test: scripts/dev.sh test test_x.py", "Test: python3 -m pytest test_x.py"):
-            self.task(line)
-            self.assertEqual(plan_testcmd.check_unittest_path(self.d, TID), [], line)
 
     # C2: a Test: line that names a file with opt-in timing guards is an error; a plain test file passes.
 

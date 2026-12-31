@@ -61,10 +61,13 @@ class DevGateBriefTest(unittest.TestCase):
         prompt = self._dev_prompt({"dev_gate_full_cmds": FULL_CMDS})
         self.assertIn(f"agent tool timeout ({GATE_TIMEOUT_S} s) {TIMEOUT_PHRASE}", prompt)
 
-    def test_dev_brief_keeps_timeout_rule_when_no_full_gate_is_configured(self):
-        prompt = self._dev_prompt({"dev_gate_full_cmds": []})
-        self.assertNotIn(NEVER_PHRASE, prompt)
-        self.assertIn(TIMEOUT_PHRASE, prompt)
+    def test_dev_brief_keeps_both_rules_when_no_full_gate_is_configured(self):
+        cfgs: list[dict] = [{}, {"dev_gate_full_cmds": []}]
+        for cfg in cfgs:
+            with self.subTest(cfg):
+                prompt = self._dev_prompt(cfg)
+                self.assertIn(f"{NEVER_PHRASE}: run only your task's Test line and the files it names.", prompt)
+                self.assertIn(TIMEOUT_PHRASE, prompt)
 
     def test_dev_brief_names_the_format_command_for_the_changed_files(self):
         prompt = self._dev_prompt({"dev_gate_full_cmds": FULL_CMDS, "dev_format_cmd": FORMAT_CMD})

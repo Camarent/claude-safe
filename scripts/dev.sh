@@ -71,9 +71,9 @@ fix_files() {
   run ruff format "${py[@]}"
 }
 
-# the tests that scan the whole tree (private imports, keep reasons, module size and imports, wording, test setup): a task's own Test lines do not run them
+# the tests that scan the whole tree (private imports, keep reasons, module size and imports, wording, test setup, test files nothing runs): a task's own Test lines do not run them
 tree_guards=(test_private_imports.py test_keep_reason_gate.py test_module_shape.py test_no_task_waves.py test_tests_syspath_guard.py
-             test_subprocess_env_home.py test_configuration_facade_guard.py test_doc_size.py)
+             test_subprocess_env_home.py test_configuration_facade_guard.py test_doc_size.py test_every_test_file_runs.py)
 
 case "${1:-}" in
   sync)  if [ -L "$uvdir" ]; then echo "shared venv: $(readlink -f "$uvdir")"; fi   # a worktree's .uv is a symlink to the main checkout's venv: sync writes through the link to that venv

@@ -31,16 +31,6 @@ TEST_COMMENT_PREFIX = (
     "test-comment:"  # error prefix of plan_testcmd.check_test_comment: a Test: line ends with a trailing ` #` comment the gate reads as an argument
 )
 TEST_COMMENT_RE = r"""'[^']*'|"[^"]*"|(\s#)"""  # quoted text matches first; group 1 is an unquoted whitespace-then-# (plan_testcmd.check_test_comment)
-UNITTEST_PATH_PREFIX = (
-    "unittest-path:"  # error prefix of plan_testcmd.check_unittest_path: a Test: line runs `python3 -m unittest <file>.py`, which skips the project runner
-)
-UNITTEST_PATH_RE = r"\bunittest\s+(?:-\S+\s+)*(\S+\.py)(?=\s|$)"  # the test file a `-m unittest` Test: part names (plan_testcmd.check_unittest_path)
-# the runner the unittest-path error names; {name} is the test file basename (plan_testcmd.check_unittest_path)
-UNITTEST_PATH_USE = "the project runner: scripts/dev.sh ptest {name}"
-COV_TEST_PREFIX = "cov-test:"  # error prefix of plan_testcmd.check_cov_test: the task text asks for --cov but no Test: line runs scripts/dev.sh pytest
-COV_TEST_RE = r"--cov(?:-xml)?\b"  # a coverage flag in the task text outside its Test: lines (plan_testcmd.check_cov_test)
-# a Test: part that runs the project pytest wrapper, the only runner that takes the coverage flags (plan_testcmd.check_cov_test)
-COV_TEST_RUNNER_RE = r"\bscripts/dev\.sh\s+pytest\b"
 # warning prefix of plan_toolcmd.check_toolcmd: a task changes a pipeline module that tool_cmd runs as a script, and no test of the task runs it so
 TOOLCMD_PREFIX = "toolcmd:"
 TOOLCMD_SUBDIR = "pipeline/"  # the tools subfolder whose modules tool sources run through tool_cmd("pipeline/<name>.py") (plan_toolcmd)

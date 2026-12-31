@@ -7,17 +7,23 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import (
+    DB_FIXTURE_NOTICE_KEY,
     DEV_GATE_FULL_CMDS_DEFAULT,
     DEV_GATE_FULL_CMDS_KEY,
     DEV_GATE_REPEAT_MAX_DEFAULT,
     DEV_GATE_REPEAT_MAX_KEY,
+    DEV_SCRIPT,
+    DOCS_LINKS_CMD_KEY,
     GATE_TIME_WARN_DEFAULT,
     GATE_TIME_WARN_KEY,
     MERGE_ONLY_TESTS_DEFAULT,
     MERGE_ONLY_TESTS_KEY,
+    PREFLIGHT_SOLO_KEY,
+    PROJECT_DEFAULTS,
     project,
 )
 from pipeline.configuration.project import final_gates_of, gates_of, merge_gates_of
+from pipeline.plan_testcmd import check_test_ban
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,7 +48,7 @@ class TestDefaults(unittest.TestCase):
     def test_merge_only_and_dev_gate_defaults(self):
         cfg = project(tracked_mkdtemp())
         self.assertEqual(cfg[MERGE_ONLY_TESTS_KEY], [])
-        self.assertEqual(cfg[DEV_GATE_FULL_CMDS_KEY], ["scripts/dev.sh cov", "scripts/dev.sh gate"])
+        self.assertEqual(cfg[DEV_GATE_FULL_CMDS_KEY], [])
         self.assertEqual(cfg[DEV_GATE_REPEAT_MAX_KEY], 1)
 
     def test_empty_workspace_gets_the_defaults(self):
@@ -65,9 +71,35 @@ class TestOverrides(unittest.TestCase):
         self.assertEqual(cfg[DEV_GATE_REPEAT_MAX_KEY], 3)
 
 
+class TestNoDevScriptDefault(unittest.TestCase):
+    def test_no_default_names_this_repos_dev_script(self):
+        # a project in another language or layout has no such script: the values belong in this repo's pipeline.json
+        named = {key: value for key, value in PROJECT_DEFAULTS.items() if DEV_SCRIPT in json.dumps(value, default=str)}
+        self.assertEqual(named, {})
+
+
 class TestRepoGates(unittest.TestCase):
     def setUp(self):
         self.cfg = project(REPO)
+
+    def test_this_repo_names_its_own_dev_script_commands(self):
+        self.assertEqual(self.cfg[DEV_GATE_FULL_CMDS_KEY], ["scripts/dev.sh cov", "scripts/dev.sh gate"])
+        self.assertEqual(self.cfg[PREFLIGHT_SOLO_KEY], "scripts/dev.sh pytest {ids}")
+        self.assertEqual(self.cfg[DOCS_LINKS_CMD_KEY], "scripts/dev.sh links")
+        self.assertIn("scripts/dev.sh pytest {files}", self.cfg[DB_FIXTURE_NOTICE_KEY])
+
+    def test_this_repo_bans_a_unittest_run_of_one_file(self):
+        d = tracked_mkdtemp()
+        for line, bad in (
+            ("python3 -m unittest tests/test_x.py", 1),
+            ("cs-qrun -- python3 -I -m unittest -v tests/test_x.py", 1),
+            ("python3 -m unittest discover -s tests", 0),
+            ("python3 -m pytest test_x.py", 0),
+        ):
+            with self.subTest(line):
+                with open(os.path.join(d, "task-1.md"), "w", encoding="utf-8") as f:
+                    f.write(f"Test: {line}\n")
+                self.assertEqual(len(check_test_ban(d, "task-1", REPO)), bad)
 
     def test_gates_lists_the_task_gates(self):
         self.assertEqual([g["name"] for g in gates_of(self.cfg)], ["check", "dead", "sec", "ccn", "ruffbase", "nolit", "lockcheck"])

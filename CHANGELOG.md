@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- settings: `docs_links_cmd`, `dev_gate_full_cmds` and `preflight_solo_rerun` are empty by default and the default `db_fixture_notice` names no command, because the old values named this repo's `scripts/dev.sh`; a project that wants them sets them in its `pipeline.json`
+- plan checks: `cov-test:` and `unittest-path:` are gone (a project sets such a rule in `test_ban`), and a cleanup task needs no dead-code scan Test line; it needs the docs link check only where the project names one
+- tests: a test file that no check runs fails `scripts/dev.sh check`; the one in `tools/pipeline/tests` moved to `tools/tests`
 - a red task gate counts against the task: excusing a gate that is red on the base (`gate_base_check`) and the one-file collision rerun (`gate_collision_reruns`) are off by default, because reading runner output to excuse a failure passed new failing tests outside Python; a dev that cannot fix a red gate inside its task reports BLOCKED with the gate and the test, and all known reds of a `--known-red` plan go into one task
 - the changed-tests run leaves a runner class to the phase gate when a Test line of it has words after its test file (`-m browser`, a name filter): the changed test files are named in a note because running them with or without these words hid failures or failed correct tasks
 - a dev that reports BLOCKED on tests or the environment with a commit: red checks ask the lead instead of sending the dev back

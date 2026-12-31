@@ -95,7 +95,6 @@ NAMES = [
     "check_grep_case",
     "check_test_ban",
     "check_timing_guard",
-    "check_unittest_path",
     "parse_flags",
     "parse_tasks",
     "read_text",
