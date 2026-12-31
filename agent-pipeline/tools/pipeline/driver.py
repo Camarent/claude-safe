@@ -15,14 +15,13 @@ from datetime import UTC, datetime
 from . import claude, claude_proc, docs_commit, entry_session, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
-from .audit_phases import audit_dir_of, save_audit_reply
+from .audit_phases import audit_dir_of
 from .caller_stream import CallerStream
 from .cli_orch_verdicts import wip_commit
 from .configuration import (
     AUDITORS,
     BLOCKED,
     CLAUDE_RC_PREFIX,
-    ENV_AGENT_KIND,
     ENV_GATE_KIND,
     ENV_GUARD_ALLOW,
     ENV_GUARD_JOB,
@@ -30,7 +29,6 @@ from .configuration import (
     ENV_GUARD_MAIN,
     ENV_GUARD_WORKTREE,
     ENV_OUTPUT_FILES,
-    ENV_REPORT_FILE,
     ENV_REVIEW_DIR,
     ENV_SCRATCH_DIR,
     ESCALATE,
@@ -273,8 +271,7 @@ def _dev_session(c, d, f, args, workers: dict[str, str] | None = None) -> dict:
         env_extra={
             **scratch_env(c),
             **(workers or {}),
-            ENV_AGENT_KIND: d["agent"],
-            ENV_REPORT_FILE: os.path.abspath(f),
+            **session_mod.report_env(d["agent"], f, dispatch_task(c, d) or ""),
             **guard_env(c, d),
             **output_env(c, d),
         },
@@ -304,8 +301,7 @@ def _review_session(c, d, f, args, workers: dict[str, str] | None = None) -> tup
                 **(workers or {}),
                 **reviewer_env(c),
                 **util.limit_env(c.dir),  # the job worktree may hold no pipeline.json: a mutation check reads its limit here
-                ENV_AGENT_KIND: d["agent"],
-                ENV_REPORT_FILE: os.path.abspath(f),
+                **session_mod.report_env(d["agent"], f, dispatch_task(c, d) or ""),
                 ENV_REVIEW_DIR: review_root(c, task),
                 ENV_GATE_KIND: GATE_KIND_MUTATION,
             },
@@ -385,8 +381,6 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})  # a cut keeps the worktree's work: WIP commit on the job branch
         return d, u, {}
     _fill_report(c, d, u, f, reset_failed)
-    if d["agent"] in AUDITORS:
-        save_audit_reply(c.w, dispatch_task(c, d), u["result"])
     rep = orch("report", c.stage, c.dir, "--id", d["id"])
     if d["agent"] in AUDITORS:  # the driver archives a stage sec or arch report (audit_archive); the auditor never writes history
         archive_stage_report(d["agent"], c.w, dispatch_task(c, d), c.stage, rep.get("verdict", ""), lambda: audit_dir_of(c, project(c.dir)), datetime.now(UTC))

@@ -25,14 +25,14 @@ EXTRA_MODULE = "pr_gates"  # a configuration submodule that _SUBMODULES does not
 PATHS_INDEX = "paths.json"  # the command index under the agent-pipeline home; cs_names reads it, so a second checkout must carry it
 PROJECT_DEFAULTS_NAME = "facade.PROJECT_DEFAULTS"  # the recorded merged defaults: each key the fixture holds is checked, a new key is allowed
 VERDICTS_FILE = os.path.join(TOOLS_DIR, "pipeline", "configuration", "verdicts.py")
-# verdicts.py assigns only verdict words, verdict word tables, role names and the role table (ROLES, REPORT_TOOL_ROLES, RERUN_FROM, AUDITORS); __all__ is its re-export list
+# verdicts.py assigns only verdict words, verdict word tables, role names and the role table (ROLES, RERUN_FROM, AUDITORS); __all__ is its re-export list
 VERDICTS_ASSIGNABLE = frozenset(
     {
         "PASS", "FAIL", "DONE", "ESCALATE", "BLOCKED", "PASS_WITH_MANUAL", "NEED", "CLEAN", "FIXES", "LANDED", "MISSING",
         "PLAN_ERROR", "SPEC_CONFLICT", "SKIPPED", "NOT_CHECKED", "STEP_OK", "VERDICT_STRICTNESS", "SUCCESS_VERDICTS",
         "DEV", "REVIEWER", "MERGER", "TESTER", "WEB_TESTER", "DOCS_WRITER", "OPS", "SCRIPT", "PUBLISHER", "ARCHITECT", "SCOUT",
         "FIXER", "PLAN_REVIEWER", "FINAL_DOCS", "FIX_PLAN", "UX_REVIEWER", "FRESHNESS_AUDITOR", "EXAMINER",
-        "AUDITORS", "ROLES", "REPORT_TOOL_ROLES", "RERUN_FROM", "__all__",
+        "AUDITORS", "ROLES", "RERUN_FROM", "__all__",
     }
 )  # fmt: skip
 

@@ -169,8 +169,12 @@ class ReauditBaseFromHeader(unittest.TestCase):
         self.assertEqual(audit_format.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
 
     def test_sha_on_a_later_line_is_ignored(self):
-        self.write_report(f"VERDICT: FIXES\n# sec-auditor, HEAD ({self.audited})\n")
+        self.write_report(f"VERDICT: FIXES\nsummary\n# sec-auditor, HEAD ({self.audited})\n")
         self.assertEqual(audit_format.fix_touched_files(self.a, {}, "sec-auditor", "-2"), [])
+
+    def test_the_verdict_line_the_report_command_writes_may_stand_above_the_header(self):
+        self.write_report(f"VERDICT: FIXES\n# sec-auditor, HEAD ({self.audited})\n")
+        self.assertEqual(audit_format.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
 
     def test_unknown_header_sha_falls_back_to_mtime(self):
         self.write_report("# sec-auditor, HEAD (0123456)\nVERDICT: FIXES\n")
@@ -195,7 +199,7 @@ class ReauditBaseFromHeader(unittest.TestCase):
         prompt = audit_format.audit_prompt(
             self.a, project(self.d), {"effort": None, "why": "", "ui": False}, False, audit_format.PromptSpec("sec-auditor", "sec-auditor", "", "low")
         )
-        self.assertIn("Its first line is exactly `# sec-auditor, HEAD (<short sha of the audited HEAD>)`", prompt)
+        self.assertIn("The text of your report starts with the line `# sec-auditor, HEAD (<short sha of the audited HEAD>)`", prompt)
 
 
 class AuditStepFindingsWiring(unittest.TestCase):

@@ -5,7 +5,7 @@ import os
 import re
 
 from . import gitx, worktree_refresh
-from .briefs import tail
+from .briefs_text import tail
 from .configuration import BLOCKED, DONE, EV_DISPATCH, EV_RETRY, EV_SKIP, MODEL_SONNET, PICK_BACKUP_REF, allowed
 from .graph_merge_fix import MERGE_FIX_HOW, fix_rounds, flag_resolved, round_tag
 from .steps_history import history

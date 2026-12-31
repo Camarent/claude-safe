@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import review_guard
-from pipeline import briefs
+from pipeline import briefs_text
 from pipeline.configuration import ENV_SCRATCH_DIR, NO_REVIEW_ROOT, WORK_DIR
 
 GUARD = os.path.abspath(review_guard.__file__)
@@ -18,8 +18,8 @@ PHASE_STAGE = "backlog-batch-9/phases/01-01-gaps-denials-rounds"
 
 
 def web_tester_report(main):
-    """The web-tester's report path under MAIN, read from the text briefs.tail gives it (not a copy of it)."""
-    tail = briefs.tail(types.SimpleNamespace(stage=PHASE_STAGE), "web1", "PASS|FAIL|BLOCKED", "your full report")
+    """The web-tester's report path under MAIN, read from the text briefs_text.tail gives it (not a copy of it)."""
+    tail = briefs_text.tail(types.SimpleNamespace(stage=PHASE_STAGE), "web1", "PASS|FAIL|BLOCKED", "your full report")
     return f"{main}/{re.findall(r'[.]work/[^ ]+[.]md', tail)[0]}"
 
 

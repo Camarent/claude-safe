@@ -11,8 +11,7 @@ from .audit_phases import (
     fix_step,
     last_report,
 )
-from .briefs import tail
-from .briefs_text import UNVERIFIED_RULE
+from .briefs_text import UNVERIFIED_RULE, tail
 from .briefs_webtest import head_note, serve_dir, ux_flows_note, webtest_build_note
 from .configuration import (
     BLOCKED,

@@ -1,4 +1,4 @@
-"""Auditor reply saved to audits/<report>.md when the file is missing or empty; re-audit rebuilds its context."""
+"""An auditor report is kept as audits/<report>.md; re-audit rebuilds its context."""
 
 import os
 import sys
@@ -10,10 +10,12 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from pipeline import audit_phases
-from pipeline.audit_phases import audit_report_name, reaudit_context_steps, save_audit_reply
+from pipeline.audit_intake import keep_audit_report
+from pipeline.audit_phases import audit_report_name, reaudit_context_steps
+from pipeline.configuration import BLOCKED, CLEAN, FIXES
 
 
-class SaveReply(unittest.TestCase):
+class KeepReport(unittest.TestCase):
     def setUp(self):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
@@ -29,23 +31,33 @@ class SaveReply(unittest.TestCase):
         self.assertIsNone(audit_report_name("final-test"))
         self.assertIsNone(audit_report_name(None))
 
-    def test_missing_saved(self):
-        self.assertEqual(save_audit_reply(self.w, "audit-sec", "VERDICT: CLEAN"), self.path("audit-sec.md"))
-        with open(self.path("audit-sec.md")) as f:
-            self.assertEqual(f.read(), "VERDICT: CLEAN")
+    def keep(self, task, verdict, body, role="sec-auditor"):
+        keep_audit_report(self.w, {"task": task, "role": role}, verdict, body)
 
-    def test_empty_saved_existing_kept(self):
-        os.makedirs(os.path.join(self.w, "audits"))
-        with open(self.path("audit-sec.md"), "w") as f:
-            f.write("  \n")
-        self.assertTrue(save_audit_reply(self.w, "audit-sec", "reply"))
-        self.assertIsNone(save_audit_reply(self.w, "audit-sec", "other"))
-        with open(self.path("audit-sec.md")) as f:
-            self.assertEqual(f.read(), "reply")
+    def kept(self, name="audit-sec.md"):
+        with open(self.path(name), encoding="utf-8") as f:
+            return f.read()
 
-    def test_blank_reply_and_non_audit(self):
-        self.assertIsNone(save_audit_reply(self.w, "audit-sec", " "))
-        self.assertIsNone(save_audit_reply(self.w, "dev-1", "x"))
+    def test_a_missing_file_gets_the_report(self):
+        self.keep("audit-sec", CLEAN, "report")
+        self.assertEqual(self.kept(), "report")
+
+    def test_a_later_run_of_the_step_replaces_the_report(self):
+        self.keep("audit-sec", FIXES, "first")
+        self.keep("audit-sec-opus", CLEAN, "second")
+        self.assertEqual(self.kept(), "second")
+
+    def test_a_blocked_run_only_fills_a_missing_file(self):
+        self.keep("audit-sec", BLOCKED, "cut")
+        self.assertEqual(self.kept(), "cut")
+        self.keep("audit-sec", FIXES, "whole")
+        self.keep("audit-sec", BLOCKED, "cut again")
+        self.assertEqual(self.kept(), "whole")
+
+    def test_a_blank_report_and_other_roles_leave_no_file(self):
+        self.keep("audit-sec", CLEAN, " ")
+        self.keep("dev-1", CLEAN, "x")
+        self.keep("audit-sec", CLEAN, "x", role="dev")
         self.assertFalse(os.path.exists(self.path("audit-sec.md")))
 
 

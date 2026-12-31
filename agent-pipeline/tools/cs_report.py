@@ -17,8 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline.backlog_file import unknown_task
-from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, FIX_ROOT_CAUSE_KEY, PLAN_REVIEW_REPORT_FILE, WORK_DIR
-from pipeline.configuration.verdicts import REPORT_TOOL_ROLES
+from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REPORT_STEP, FIX_ROOT_CAUSE_KEY, PLAN_REVIEW_REPORT_FILE, WORK_DIR
 from pipeline.fixer_report import report_root_cause
 from pipeline.report_write import ReportError, fix_report, task_report
 from pipeline.util import write_text
@@ -28,9 +27,9 @@ from review_guard_rules import is_fix_report, is_report
 def _target(named: str | None, environ: Mapping[str, str], cwd: Path) -> str:
     """-> the real path of the report file this session may write. ReportError when it may write none, or not the NAMED one."""
     role = environ.get(ENV_AGENT_KIND, "")
-    if role and role not in REPORT_TOOL_ROLES:
-        raise ReportError(f"a {role} session writes no report file: give the report as your reply")
     own = environ.get(ENV_REPORT_FILE, "")
+    if role and not own:
+        raise ReportError(f"this {role} session has no report file: give the report as your reply")
     if not (named or own):
         raise ReportError("name the report file: --report PATH")
     path = os.path.realpath(cwd / (named or own))
@@ -71,7 +70,11 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     try:
         path = _target(args.report, environ, cwd or Path.cwd())
         raw = _input()
-        write_text(path, _fix_text(raw, path, environ, cwd or Path.cwd()) if is_fix_report(path) else task_report(raw, environ.get(ENV_AGENT_KIND, "")))
+        if is_fix_report(path):
+            text = _fix_text(raw, path, environ, cwd or Path.cwd())
+        else:
+            text = task_report(raw, environ.get(ENV_AGENT_KIND, ""), environ.get(ENV_REPORT_STEP, ""))
+        write_text(path, text)
     except ReportError as err:
         print(f"report not written: {err}", file=sys.stderr)
         return 1

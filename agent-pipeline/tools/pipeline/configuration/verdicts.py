@@ -56,15 +56,6 @@ ROLES = {  # role -> (allowed verdicts, safe verdict when the report is unclear)
     **dict.fromkeys(AUDITOR_ESCALATE, ((CLEAN, FIXES, BLOCKED, ESCALATE), BLOCKED)),  # first pass only: ESCALATE reruns the audit once on Opus
 }
 
-REPORT_TOOL_ROLES = (
-    DEV,
-    REVIEWER,
-    DOCS_WRITER,
-    OPS,
-    PUBLISHER,
-    ARCHITECT,
-)  # the dispatched agents with the Write tool: they write their report with `cs-report write`; the other roles hand it over as their reply
-
 RERUN_FROM = {  # role -> the history() rule of its automatic re-run (cli_wave.recover_unreported): a review re-run keeps the dev, a script re-run keeps the whole task
     REVIEWER: {"from": "review"},
     SCRIPT: {"from": "script"},

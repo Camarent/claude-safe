@@ -7,16 +7,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .agents import agent_types
+from .briefs_text import tail
 from .configuration import (
+    BLOCKED,
     DEFAULT_GATED,
     DEFAULT_MAX_OPUS,
+    DONE,
     ENV_GATED,
     ENV_MAX_OPUS,
     EV_DISPATCH,
+    FAIL,
     METRICS_LOG,
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
+    ROLES,
     TASKS_FILE,
     project,
 )
@@ -89,7 +94,8 @@ def _request_action(a, log, name, r, types, budget: DispatchBudget):
         "task": None,
         "role": "other",
         "why": why,
-        "prompt": f"Read {os.path.relpath(bp, a.dir)} and do what it says. Write your full report to .work/{a.stage}/reports/report-{rid}.md, then reply with exactly: REPORT {rid}",
+        "prompt": f"Read {os.path.relpath(bp, a.dir)} and do what it says."
+        + tail(a, rid, "|".join(ROLES[agent][0] if agent in ROLES else (DONE, FAIL, BLOCKED))),
     }
 
 

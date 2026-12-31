@@ -30,7 +30,7 @@ class PlanRunStepsTest(unittest.TestCase):
         self.printed = []
         self.metrics = Ctx(Run(stage="f", dir=self.d)).metrics
 
-    def fake_claude(self, args, cwd, timeout=None, role=None):
+    def fake_claude(self, args, cwd, timeout=None, role=None, env_extra=None):
         if any(x.startswith("Review the plan") for x in args):
             with open(self.report, "w") as f:
                 f.write("VERDICT: DONE\n")

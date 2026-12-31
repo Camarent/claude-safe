@@ -79,11 +79,6 @@ class LeftLineTest(StageCase):
                 self.assertEqual((got["verdict"], got["unchecked"]), (said, SAMPLED))
                 self.assertNotIn("unfinished", got)
 
-    def test_the_audit_file_of_a_summary_reply_is_information_too(self):
-        (self.work / "audits" / "audit-arch-3.md").write_text(report("CLEAN", SAMPLED), encoding="utf-8")
-        got = self.recorded("arch-auditor", "audit-arch-3", "VERDICT: CLEAN (nits only)\n", limit_of="a0")
-        self.assertEqual((got["verdict"], got["unchecked"]), ("CLEAN", SAMPLED))
-
     def test_only_the_list_in_the_status_block_counts(self):
         quoted = "NOT CHECKED: no language server\n```\nNOT CHECKED: x\n```\n## NOT CHECKED: (none)\n1. `NOT CHECKED: y`"
         for unchecked in (None, [], ["", " "]):
@@ -107,10 +102,9 @@ class LeftLineTest(StageCase):
         self.assertEqual((got["verdict"], got["unfinished"]), ("FAIL", True))
         self.assertEqual(self.recorded("sec-auditor", "audit-sec", report("FIXES", LEFT))["verdict"], "FIXES")
 
-    def test_the_list_counts_in_the_audit_file_when_the_reply_is_a_summary(self):
+    def test_the_audit_file_of_an_earlier_run_does_not_count(self):
         (self.work / "audits" / "audit-sec.md").write_text(report("CLEAN", LEFT), encoding="utf-8")
-        self.assertEqual(self.recorded("sec-auditor", "audit-sec", "VERDICT: CLEAN\n")["verdict"], "ESCALATE")
-        self.assertEqual(self.recorded("sec-auditor", "audit-sec-opus", "VERDICT: CLEAN\n")["verdict"], "CLEAN")
+        self.assertEqual(self.recorded("sec-auditor", "audit-sec", "VERDICT: CLEAN\n")["verdict"], "CLEAN")
 
 
 class TurnLimitTest(StageCase):

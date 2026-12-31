@@ -30,9 +30,11 @@ from .configuration.status_marks import (
     FINDINGS_ERROR_REASON,
     FINDINGS_KEY,
     FINDINGS_OVER_FAIL_REASON,
+    MANUAL_ANSWERS,
     MARK_COUNTS,
     MARK_FINDINGS_ERROR,
     MARK_GATE,
+    MARK_MANUAL,
     MARK_NEED,
     MARK_PLAN_GAP,
     MARK_TYPES,
@@ -137,7 +139,7 @@ def missing_note(role, reason, commits=()) -> str:
     words = "|".join(allowed)
     code = code_of_reason(reason)
     if code == CODE_NO_REPORT:
-        note = f"the previous run wrote no report file: write it, its first line `VERDICT: {words}`"
+        note = f"the previous run wrote no report file: write it with the command the brief names, verdict {words}"
         if role == DEV and commits:
             note += DEV_COMMITS_NOTE.format(commits="; ".join(commits))
         return note
@@ -147,7 +149,7 @@ def missing_note(role, reason, commits=()) -> str:
         return UNPROVEN_NOTE
     if code == CODE_CHECK_ERROR:
         return "the previous FAIL report named a CHECK-ERROR and no finding: repeat that check from the job worktree, then write the verdict again"
-    return f"the previous report had no `VERDICT:` line: put `VERDICT: {words}` on its own line in the report (the first line, as the brief says); no other word counts"
+    return f"the previous report had no `VERDICT:` line: write it with the command the brief names, verdict {words}; no other word counts"
 
 
 def _partial_ui_pass(role, m, text):
@@ -304,12 +306,22 @@ def _int_counts(counts: object) -> bool:
     return isinstance(counts, dict) and all(isinstance(n, int) and not isinstance(n, bool) for n in counts.values())
 
 
+def _is_manual_row(row: object) -> bool:
+    """-> True for one answer of an acceptance reviewer: the item number, a word of MANUAL_ANSWERS and its evidence."""
+    if not isinstance(row, dict) or not isinstance(row.get("item"), int) or isinstance(row["item"], bool):
+        return False
+    return row.get("answer") in MANUAL_ANSWERS and isinstance(row.get("evidence"), str) and bool(row["evidence"].strip())
+
+
 def mark_shape_ok(key, value) -> bool:
-    """True when a dict mark has the keys its readers index: plan_gap {cause, text} (or {} for no gap), gate {kind, why}, both str. Other marks: True. Call after the type check."""
+    """True when a dict mark has the keys its readers index: plan_gap {cause, text} (or {} for no gap), gate {kind, why}, both str;
+    manual rows {item, answer, evidence}. Other marks: True. Call after the type check."""
     if key == MARK_PLAN_GAP:
         return value == {} or (isinstance(value.get("cause"), str) and isinstance(value.get("text"), str))
     if key == MARK_GATE:
         return isinstance(value.get("kind"), str) and isinstance(value.get("why"), str)
+    if key == MARK_MANUAL:
+        return all(_is_manual_row(row) for row in value)
     return True
 
 

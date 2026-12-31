@@ -7,18 +7,20 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, verdicts
+from pipeline import briefs_text, verdicts
 from pipeline.configuration import REVIEWER
 
 REVIEWER_WORDS = "PASS|FAIL|ESCALATE"
-# The reviewer rule is the line that asks for the first line `VERDICT: <words>`; its words are the verdict set.
-RULE_LINE = re.compile(r"^.*\bFIRST line `VERDICT: ([A-Z|]+)`.*$", re.MULTILINE)
+# The reviewer rule is the line that names the verdict key of the report; its words are the verdict set.
+RULE_LINE = re.compile(r"^.*\bthe key verdict \(([A-Z|]+)\).*$", re.MULTILINE)
 # The retry hint carries the same set in its own sentence.
-RETRY_LINE = re.compile(r"^.*`VERDICT: ([A-Z|]+)`.*$", re.MULTILINE)
+RETRY_LINE = re.compile(r"^.*\bverdict ([A-Z]+(?:\|[A-Z]+)+).*$", re.MULTILINE)
 # A rule line that forbids the verdict line instead of asking for it does not count as naming the words.
 NEGATION = re.compile(r"\b(never|not|don't)\b", re.IGNORECASE)
 # The status block keys (`wrong`, `risky`, `nit`) are data the rule line lists, not a negation: they are stripped before NEGATION reads the text.
 STATUS_KEYS = re.compile(r'"?\b(wrong|risky|nit)\b"?', re.IGNORECASE)
+# The brief forbids every other tool for the report, not the verdict words: stripped too.
+OTHER_TOOL = "never with another tool"
 # The sentence after the verdict words ends at a full stop and a space or the line end; a `;` does not end it.
 SENTENCE_END = re.compile(r"\.(\s|$)")
 
@@ -45,13 +47,13 @@ def rule_words(text, pattern):
 
 def names_the_three(text, pattern):
     """True when the matched rule line names exactly PASS, FAIL and ESCALATE, in that order, without a negation in verdict_scope."""
-    return rule_words(text, pattern) == REVIEWER_WORDS and not NEGATION.search(STATUS_KEYS.sub("", verdict_scope(text, pattern)))
+    return rule_words(text, pattern) == REVIEWER_WORDS and not NEGATION.search(STATUS_KEYS.sub("", verdict_scope(text, pattern).replace(OTHER_TOOL, "")))
 
 
 class ReviewerVerdictWord(unittest.TestCase):
     def test_reviewer_brief_names_the_three_words(self):
         a = SimpleNamespace(stage="backlog-batch-9/phases/01-01-gaps-denials-rounds")
-        text = briefs.tail(a, "a1", "|".join(verdicts.ROLES[REVIEWER][0]))
+        text = briefs_text.tail(a, "a1", "|".join(verdicts.ROLES[REVIEWER][0]))
         self.assertTrue(names_the_three(text, RULE_LINE), f"rule line is {rule_words(text, RULE_LINE)!r}, scope {verdict_scope(text, RULE_LINE)!r}")
 
     def test_missing_verdict_retry_hint_names_the_three_words(self):
@@ -59,27 +61,27 @@ class ReviewerVerdictWord(unittest.TestCase):
         self.assertTrue(names_the_three(note, RETRY_LINE), f"hint names {rule_words(note, RETRY_LINE)!r}")
 
     def test_rule_line_that_drops_escalate_fails(self):
-        scratch = "its FIRST line `VERDICT: PASS|FAIL`, then reply with exactly: REPORT a1"
+        scratch = "its object with the key verdict (PASS|FAIL), then reply with exactly: REPORT a1"
         self.assertFalse(names_the_three(scratch, RULE_LINE))
 
     def test_rule_line_that_negates_the_verdict_word_fails(self):
-        scratch = "never write its FIRST line `VERDICT: PASS|FAIL|ESCALATE`, reply with exactly: REPORT a1"
+        scratch = "never write its object with the key verdict (PASS|FAIL|ESCALATE), reply with exactly: REPORT a1"
         self.assertFalse(names_the_three(scratch, RULE_LINE))
 
     def test_rule_line_with_a_negation_in_an_earlier_sentence_fails(self):
-        scratch = "Never write the report. Its FIRST line `VERDICT: PASS|FAIL|ESCALATE`, reply with exactly: REPORT a1"
+        scratch = "Never write the report. Its object with the key verdict (PASS|FAIL|ESCALATE), reply with exactly: REPORT a1"
         self.assertFalse(names_the_three(scratch, RULE_LINE))
 
     def test_rule_line_with_a_negation_after_the_words_passes(self):
-        scratch = "its FIRST line `VERDICT: PASS|FAIL|ESCALATE`; the status block counts wrong, risky and nit"
+        scratch = "its object with the key verdict (PASS|FAIL|ESCALATE); the status block counts wrong, risky and nit"
         self.assertTrue(names_the_three(scratch, RULE_LINE))
 
     def test_rule_line_with_a_negation_after_the_words_fails(self):
-        scratch = "its FIRST line `VERDICT: PASS|FAIL|ESCALATE`; never write a second verdict line, the status block counts wrong, risky and nit"
+        scratch = "its object with the key verdict (PASS|FAIL|ESCALATE); never write a second verdict line, the status block counts wrong, risky and nit"
         self.assertFalse(names_the_three(scratch, RULE_LINE))
 
     def test_verdict_words_outside_the_rule_line_do_not_count(self):
-        scratch = "Verdict words: PASS, FAIL, ESCALATE.\n\nits FIRST line `VERDICT: PASS`.\n"
+        scratch = "Verdict words: PASS, FAIL, ESCALATE.\n\nits object with the key verdict (PASS).\n"
         self.assertFalse(names_the_three(scratch, RULE_LINE))
 
 

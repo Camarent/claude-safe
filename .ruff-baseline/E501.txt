@@ -829,7 +829,6 @@ E501	agent-pipeline/tools/pipeline/remit_split.py	roadmap_split	1
 E501	agent-pipeline/tools/pipeline/report_marks.py	<module>	1
 E501	agent-pipeline/tools/pipeline/report_preflight.py	_mutation_msgs	1
 E501	agent-pipeline/tools/pipeline/report_preflight.py	check	1
-E501	agent-pipeline/tools/pipeline/requests.py	_request_action	1
 E501	agent-pipeline/tools/pipeline/requests.py	_valid_requests	1
 E501	agent-pipeline/tools/pipeline/retry_note.py	<module>	1
 E501	agent-pipeline/tools/pipeline/retry_note.py	_is_path	1
@@ -941,8 +940,7 @@ E501	agent-pipeline/tools/pipeline/verdicts.py	<module>	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	_check_error_only	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	_reviewer_undefined_escalate	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	_with_block	1
-E501	agent-pipeline/tools/pipeline/verdicts.py	mark_shape_ok	1
-E501	agent-pipeline/tools/pipeline/verdicts.py	missing_note	2
+E501	agent-pipeline/tools/pipeline/verdicts.py	missing_note	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	reports_finished_work	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	status_block	1
 E501	agent-pipeline/tools/pipeline/verdicts.py	verdict	1

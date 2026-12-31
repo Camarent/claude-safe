@@ -12,7 +12,7 @@ Plan rules the architect acts on live in `agents/architect.md`. Entry route: ORC
 - Group risk review: one call over a set of related tasks, default `architect` on Sonnet (ladder: `practices/orch-pipeline.md`).
 - After a lead fix use `skip` or `retry --from review` (Haiku reviewer), never a full dev `retry`. When all work sits in place on `stage/<feature>` (no job branches), `skip` the merger step.
 - Task test lists must include tests that assert retired or removed sets: only the merge run catches those. Parallel branches adding JS files can break sibling tests that hard-code script lists: say so in the brief.
-- In-place mode: merge agents tick only their own task line in TASKS.md; the merger's reply is its report.
+- In-place mode: merge agents tick only their own task line in TASKS.md; the merger writes only its report.
 
 ## Changing a plan while it runs
 Do not widen a task by hand when it needs other work first. Insert a task ahead of it: `cs-plan task --stage S --before N ...` (details in ORCHESTRATOR.md "Graph, not queue"). Done or in-flight tasks keep their ids and `Depends:` lists; the new task gets the next free id and task-N waits for it by a `depends` edge. Keep the new task small: `cs-plan check` runs on the result.

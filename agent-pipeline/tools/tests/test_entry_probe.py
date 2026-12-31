@@ -93,7 +93,7 @@ class EntryProbeTest(unittest.TestCase):
         self.assertEqual([agent for agent, _ in self.seen], ["examiner", "architect"])
         probe, plan = (args[-1] for _, args in self.seen)
         self.assertIn(L7, probe)
-        self.assertIn("## Finish phase", probe)
+        self.assertIn('"Finish phase": ', probe)
         self.assertIn(".work/f/cards", plan)
         self.assertIn("One entry is one task", plan)
 

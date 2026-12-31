@@ -55,7 +55,7 @@ class SkippedPhaseAcceptance(unittest.TestCase):
 
         def reviewer(brief):
             self.briefs.append(brief)
-            return "MANUAL 1: PASS - ok"
+            return {1: "PASS"}
 
         return acceptance.run(self.d, f"f/{PHASES_DIR}/06-finish", "f", runner, reviewer)
 

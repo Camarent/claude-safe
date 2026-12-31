@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import requests
+from pipeline.briefs_text import tail
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -57,7 +58,7 @@ class TakeRequestTest(unittest.TestCase):
                 "task": None,
                 "role": "other",
                 "why": "requested by file r1.json: .work/s/brief.md",
-                "prompt": "Read .work/s/brief.md and do what it says. Write your full report to .work/s/reports/report-a1.md, then reply with exactly: REPORT a1",
+                "prompt": "Read .work/s/brief.md and do what it says." + tail(SimpleNamespace(stage="s"), "a1", "DONE|BLOCKED"),
             },
         )
         self.assertTrue(os.path.exists(os.path.join(self.w, "requests", "done", "r1.json")))

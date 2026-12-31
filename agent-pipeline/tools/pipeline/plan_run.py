@@ -8,7 +8,9 @@ from contextlib import contextmanager
 
 from . import claude, metrics, plan_fix_guard, plan_gap_keys, plan_review
 from . import session as session_mod
+from .briefs_text import report_ask
 from .configuration import (
+    ARCHITECT,
     ENV_NO_CONTEXT,
     ESCALATE_DRAFT_CHARS,
     EXIT_LIMIT,
@@ -29,7 +31,6 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
-from .configuration.status_marks import STATUS_BLOCK_ASK
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .entry_probe import card_rules, probe_entries
@@ -48,7 +49,7 @@ from .plan_run_stats import explore_stats
 from .run import Run
 from .tasks import parse_flags
 from .util import TOOLS, read_text, swallowed, write_text
-from .verdicts import stricter_verdict
+from .verdicts import stricter_verdict, verdict
 
 PLAN = tool_cmd("plan.py")
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
@@ -68,6 +69,10 @@ BRIEF_CHECKLIST = (
     "- Size: each task fits one agent turn budget (about 25 turns); split a larger task.\n"
     f"- Run `{PLAN} check` on the plan and fix every `[error]` it prints before you reply; an `[advisory]` never blocks.\n"
 )
+
+
+PLAN_VERDICTS = ("DONE", "BLOCKED", "ESCALATE")  # the words verdict_of returns
+PLAN_REPORT_FILE = "plan-last.md"  # the report of the last architect session, in the feature folder
 
 
 def build_prompt(a, model, goal, extra="") -> str:
@@ -92,18 +97,15 @@ def build_prompt(a, model, goal, extra="") -> str:
     return (
         f"Plan this request. Project dir: {os.path.abspath(a.dir)}; plan folder: .work/{feature}. Model: {model}.\n"
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
-        f"Write the plan ONLY through plan.py commands; reply VERDICT: DONE|BLOCKED|ESCALATE "
+        f"Write the plan ONLY through plan.py commands; the verdict is one of {'|'.join(PLAN_VERDICTS)} "
         f"(ESCALATE with a reason only on Sonnet, by the Escalation rule of your agent file: Opus then plans it). "
-        f"Before replying ESCALATE write .work/{feature}/ESCALATE.md for Opus: why you escalate, "
+        f"Before an ESCALATE write .work/{feature}/ESCALATE.md for Opus: why you escalate, "
         f"the files and facts you found (path and one line each), the decisions you already made, what is still open. "
         f"Opus will not repeat your exploration. "
         f"{VIBE_PATH_RULE}\n"
         f"{LIVE_RUN_RULE}\n"
-        f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{STATUS_BLOCK_ASK}\nREQUEST:\n{goal}"
+        f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{report_ask('your report', '|'.join(PLAN_VERDICTS))}\nREQUEST:\n{goal}"
     )
-
-
-PLAN_VERDICTS = ("DONE", "BLOCKED", "ESCALATE")  # the words verdict_of returns
 
 
 def verdict_of(text) -> str:
@@ -120,12 +122,19 @@ def session(a, c, model, prompt, tag) -> str:
     work_dirs = (
         (os.path.dirname(feature_dir(a)),) if tag == PLAN_FIX else ()
     )  # plan-fix reads the project's other stages' task files: its `.work` is a read root
+    path = os.path.join(feature_dir(a), PLAN_REPORT_FILE)
+    _drop(path)  # the report of an earlier session must not read as this one's
     u = session_mod.session_of(a)(
-        claude.claude_args("architect", model, EFFORT[model], prompt, a.dir, add_dirs=work_dirs), a.dir, role=PLAN_FIX if tag == PLAN_FIX else None
+        claude.claude_args(ARCHITECT, model, EFFORT[model], prompt, a.dir, add_dirs=work_dirs),
+        a.dir,
+        env_extra=session_mod.report_env(ARCHITECT, path, tag),
+        role=PLAN_FIX if tag == PLAN_FIX else None,
     )
-    v = "ERROR" if u["error"] else verdict_of(u["result"])
+    report = read_text(path)
+    if not report:  # no report: the last words of the session stand in, as in the driver
+        write_text(path, (u["result"] or "")[-2000:])
+    v = "ERROR" if u["error"] else verdict(ARCHITECT, report)[0] if report else verdict_of(u["result"])
     metrics.session_line(c, tag, "architect", model, u, verdict=v)
-    write_text(os.path.join(feature_dir(a), "plan-last.md"), (u["result"] or "")[-2000:])
     step(c, tag, "done", model=model, verdict=v, secs=round(u.get("seconds", 0)), usd=round(u.get("cost_usd", 0), 4))
     return v
 
@@ -248,8 +257,8 @@ def code_context(a, goal) -> str:
 
 
 def blocked_report(a) -> str:
-    """-> the text printed when the architect is BLOCKED: its OWNER.md, else plan-last.md."""
-    return f"plan: BLOCKED\n{read_text(os.path.join(feature_dir(a), 'OWNER.md')) or read_text(os.path.join(feature_dir(a), 'plan-last.md'))}".rstrip()
+    """-> the text printed when the architect is BLOCKED: its OWNER.md, else its report."""
+    return f"plan: BLOCKED\n{read_text(os.path.join(feature_dir(a), 'OWNER.md')) or read_text(os.path.join(feature_dir(a), PLAN_REPORT_FILE))}".rstrip()
 
 
 def fix_goal(a, goal) -> str:
@@ -340,13 +349,13 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
 
 
 def escalation_note(a) -> str:
-    """Opus brief lines after a Sonnet ESCALATE: its reason (the end of its reply, plan-last.md) and its draft
+    """Opus brief lines after a Sonnet ESCALATE: its reason (its report) and its draft
     (Plan.md, TASKS.md, cut), with the rule to amend, not replan."""
     fd = feature_dir(a)
-    reason = read_text(os.path.join(fd, "plan-last.md")).strip()
+    reason = read_text(os.path.join(fd, PLAN_REPORT_FILE)).strip()
     draft = "".join(f"--- {name}\n{read_text(os.path.join(fd, name))[:ESCALATE_DRAFT_CHARS]}\n" for name in (PLAN_FILE, TASKS_FILE))
     return (
-        f"Sonnet escalated this request to you. Its reason (the end of its reply): {reason}\n"
+        f"Sonnet escalated this request to you. Its report, with the reason: {reason}\n"
         f"Its draft, cut at {ESCALATE_DRAFT_CHARS} chars per file:\n{draft}"
         "Amend that draft to fix the reason above; do not replan from scratch.\n"
     )

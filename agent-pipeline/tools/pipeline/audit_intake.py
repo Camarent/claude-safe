@@ -18,7 +18,6 @@ from .configuration import (
     EV_REPORT,
     EV_RETRY,
     FIXES,
-    KIND_AUDIT,
     WORK_DIR,
     project,
 )
@@ -36,10 +35,10 @@ from .configuration.status_marks import (
 )
 from .configuration.verdicts import EXAMINER, NOT_CHECKED, UX_REVIEWER
 from .entry_cards import add_spec_findings, entry_of_step, feature_folder
-from .entry_leftovers import audit_leftovers, security_findings
+from .entry_leftovers import off_entry_lines, security_findings
 from .examiner import judge
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
-from .steps_fields import MD_SUFFIX, audit_report_name, step_kind
+from .steps_fields import MD_SUFFIX, audit_report_name
 from .steps_history import history
 from .steps_phase import last_verdict
 from .util import append_event, read_text, work_path, write_text
@@ -131,7 +130,7 @@ def offer_clause(offered: list[tuple[str, dict]]) -> str:
     )
     return (
         f" Open nits items routed to you, answer every id: {listing}. "
-        f'In your status block add "{MARK_NITS_ANSWERS}": one object per id with "{KEY_ID}", "{KEY_ANSWER}" ("{ANSWER_FIX}": the report carries it as a fix item; '
+        f'In the JSON object of your report add "{MARK_NITS_ANSWERS}": one object per id with "{KEY_ID}", "{KEY_ANSWER}" ("{ANSWER_FIX}": the report carries it as a fix item; '
         f'"{ANSWER_DROP}": not worth fixing) and a non-empty "{KEY_REASON}". An id without an answer and reason is asked again once, then the lead is asked.'
     )
 
@@ -200,7 +199,7 @@ def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, b
     Answers come from the audit report file REPORT_NAME and from BODY (the auditor's reply, which may be a summary only); BODY wins per id."""
     verdict, reason = result
     offered = read_offered(stage_dir, report_name)
-    answers = parse_answers(read_text(work_path(stage_dir, report_name))) | parse_answers(body)
+    answers = parse_answers(body)
     answered, missing = split_answers(offered, answers)
     audit = _first_pass_name(step)
     record_answers(root, stage, {item_id: {**row, KEY_AUDIT: audit} for item_id, row in answered.items()})
@@ -335,7 +334,7 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     if verdict == FIXES and nits_only(d["role"], body):
         verdict, reason = CLEAN, NITS_ONLY_REASON
     verdict, reason, fields = intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
-    blocking = security_findings(root, stage_dir, d, body, evs) if verdict in (CLEAN, FIXES) else []
+    blocking = security_findings(root, d, body, evs) if verdict in (CLEAN, FIXES) else []
     if not blocking:
         return verdict, reason, fields
     return FIXES, reason if verdict == FIXES else f"security finding outside the entries: {blocking[0]}", {**fields, OFF_ENTRY_SECURITY_FIELD: blocking}
@@ -355,36 +354,23 @@ def _examined(root: str, stage: str, step: str, body: str, verdict: str, reason:
     return BLOCKED if asks else found.verdict, found.reason, fields
 
 
-def leftovers_of(stage_dir: str, d: dict, body: str, fields: dict) -> list[str]:
+def leftovers_of(d: dict, body: str, fields: dict) -> list[str]:
     """-> the findings of the report of audit dispatch D that belong in the backlog: what an examiner proved and what does not block its entry, or an audit's
     off-entry section without the security findings that block (the fix plan takes those)."""
-    name = audit_report_name(d["task"])
-    if d["role"] not in AUDITORS or name is None:
+    if d["role"] not in AUDITORS or audit_report_name(d["task"]) is None:
         return []
     if d["role"] == EXAMINER:
         return fields.get(LEFTOVERS_KEY, [])
     blocking = fields.get(OFF_ENTRY_SECURITY_FIELD, [])
-    return [item for item in audit_leftovers(stage_dir, name, body) if item not in blocking]
+    return [item for item in off_entry_lines(body) if item not in blocking]
 
 
-def save_audit_reply(stage_dir, task, reply) -> str | None:
-    """Save the auditor's reply as `audits/<report>` when the auditor left that file missing or empty,
-    so a re-audit can read it. -> the path written, else None."""
-    name = audit_report_name(task)
-    if not name or not (reply or "").strip():
-        return None
-    path = work_path(stage_dir, name, create=True)
-    if read_text(path).strip():
-        return None
-    write_text(path, reply)
-    return path
-
-
-def materialize_audit(w, d, v, body):
-    """Auditors have no Write tool: copy the report to audits/<step>.md when a FIXES/CLEAN audit left no such file. An existing file is
-    kept, except an examiner's: its reply is the report, so a second run replaces the first."""
-    if d["role"] not in AUDITORS or v not in (CLEAN, FIXES, NOT_CHECKED) or step_kind(d) != KIND_AUDIT:
+def keep_audit_report(stage_dir: str, d: dict, verdict: str, body: str) -> None:
+    """Keep the report BODY of audit dispatch D as `audits/<step>.md`, the one file a fix plan, a re-audit and the archive read.
+    A later run of the step replaces it; a run that was BLOCKED only fills a missing one."""
+    name = audit_report_name(d["task"])
+    if d["role"] not in AUDITORS or name is None or not body.strip():
         return
-    dest = work_path(w, f"{d['task']}.md", create=True)
-    if d["role"] == EXAMINER or not os.path.exists(dest):
-        write_text(dest, body)
+    path = work_path(stage_dir, name, create=True)
+    if verdict != BLOCKED or not read_text(path).strip():
+        write_text(path, body)

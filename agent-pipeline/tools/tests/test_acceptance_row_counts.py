@@ -39,12 +39,12 @@ def repo_with_files(plan, files):
     return d
 
 
-def run_with_reviewer(d, reply="MANUAL 1: PASS - reviewed"):
+def run_with_reviewer(d):
     briefs = []
 
     def reviewer(brief):
         briefs.append(brief)
-        return reply
+        return {1: "PASS"}
 
     verdict, text = acceptance.run(d, "f", "f", ok_runner, reviewer)
     with open(os.path.join(d, ".work", "f", ACCEPTANCE_FILE), encoding="utf-8") as f:
@@ -160,21 +160,21 @@ class RowCountItemTest(unittest.TestCase):
 class DecoyItemTest(unittest.TestCase):
     def test_backticked_token_that_is_no_data_file_goes_to_the_reviewer_unchanged(self):
         d = repo_with_files(plan_with("`users` has 3 rows"), {"data/t.csv": CSV_THREE_ROWS})
-        verdict, _text, _md, briefs = run_with_reviewer(d, "MANUAL 1: PASS - seen")
+        verdict, _text, _md, briefs = run_with_reviewer(d)
         self.assertEqual(verdict, DONE)
         self.assertEqual(len(briefs), 1)
         self.assertIn("1. `users` has 3 rows", briefs[0])
 
     def test_prose_mentioning_rows_goes_to_the_reviewer_unchanged(self):
         d = repo_with_files(plan_with("the export has many rows"), {"data/t.csv": CSV_THREE_ROWS})
-        verdict, _text, _md, briefs = run_with_reviewer(d, "MANUAL 1: PASS - seen")
+        verdict, _text, _md, briefs = run_with_reviewer(d)
         self.assertEqual(verdict, DONE)
         self.assertEqual(len(briefs), 1)
         self.assertIn("1. the export has many rows", briefs[0])
 
     def test_item_naming_two_files_goes_to_the_reviewer_unchanged(self):
         d = repo_with_files(plan_with("`data/t.csv` and `data/u.csv` has 3 rows"), {"data/t.csv": CSV_THREE_ROWS})
-        verdict, _text, _md, briefs = run_with_reviewer(d, "MANUAL 1: PASS - seen")
+        verdict, _text, _md, briefs = run_with_reviewer(d)
         self.assertEqual(verdict, DONE)
         self.assertEqual(len(briefs), 1)
         self.assertIn("1. `data/t.csv` and `data/u.csv` has 3 rows", briefs[0])

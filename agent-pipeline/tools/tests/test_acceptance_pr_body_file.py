@@ -11,7 +11,7 @@ from pipeline.configuration import ACCEPTANCE_FILE, DONE
 from tests.support.acceptance import make_repo
 
 PLAN = "# Plan: f\n\n## Acceptance checklist\n- cmd: `true` (exit 0)\n- eyes: button is blue\n\n## Phases\n"
-PASS_ONE = "MANUAL 1: PASS - button.css:4\n"
+PASS_ONE = {1: "PASS"}
 LONG_BODY = "summary line of the stage\n" * 200  # 6000 characters: longer than a terminal view of a PR body
 
 

@@ -13,7 +13,7 @@ from typing import Any
 from .audit_format import audit_base, stage_work_branch
 from .backlog_file import Entry
 from .backlog_landed import landed
-from .briefs_text import BASH_NOTE
+from .briefs_text import BASH_NOTE, tail
 from .configuration import BLOCKED, CLEAN, FIXES, SCRATCH_DIR, WORK_DIR, allowed, repo_dir
 from .configuration.entry_flow import (
     CARD_DECISIONS,
@@ -30,12 +30,13 @@ from .configuration.entry_flow import (
     EXAM_TEXT_KINDS,
     EXAM_WORDS,
     EXAMINER_STEP_PREFIX,
+    PAIRS_KEY,
     PAIRS_STEP,
     READ_ONLY_FAULT,
     UNCHECKED_KEY,
     UNCHECKED_RAN_KEY,
 )
-from .configuration.status_marks import MARK_EXAMINATION, MARK_VERDICT, STATUS_FENCE
+from .configuration.status_marks import MARK_EXAMINATION
 from .configuration.step_texts import EXAM_UNPROVEN_REASON
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .entry_cards import entries_text, entry_of_step, feature_folder, last_phase, stage_entries
@@ -45,8 +46,7 @@ from .verdicts import status_block
 from .webskip import unchecked_of
 
 _SHAPE = (
-    f'End it with one fenced block: a line ```{STATUS_FENCE}, one JSON object with the key "{MARK_VERDICT}" (the word of the VERDICT line) and the key '
-    f'"{MARK_EXAMINATION}", then a line ```. "{MARK_EXAMINATION}" is {{"status": "met" | "partly met" | "not met" | "{EXAM_NOT_CHECKED}", '
+    f'Beside the verdict it needs the key "{MARK_EXAMINATION}": {{"status": "met" | "partly met" | "not met" | "{EXAM_NOT_CHECKED}", '
     f'"{UNCHECKED_KEY}": ["<scenario: command, its error>"], "findings": [{{"severity": "high" | '
     '"medium" | "low", "how": "ran" | "read", "scope": "entry" | "other", "new": bool, '
     '"kind": "code" | "spec", "text": "<file symbol: input, expected, actual>"}]}. '
@@ -57,7 +57,7 @@ _SHAPE = (
     "finding stays in the list. "
     f'"{UNCHECKED_KEY}" lists each scenario you could not run here, [] when you ran all; "{EXAM_NOT_CHECKED}" is the status when you could run none. A script '
     "then shows them to the lead: never call such a scenario met. "
-    "A script takes the verdict from this block and refuses a field that is missing or holds another word."
+    "The command refuses a field that is missing or holds another word, and a verdict the examination does not prove."
 )
 
 
@@ -103,7 +103,8 @@ def _task(a, cfg, step_id: str) -> str:
         return (
             " Mode: pairs. Another examiner checks each entry alone; you check how the entries meet: a value one entry changes and another reads, a file, "
             "setting, event or step both touch, an order that matters. List the pairs that meet in code, run a case for each, and add the key "
-            f'"pairs": ["<L1>+<L2>: <what you ran and saw, or {EXAM_NOT_CHECKED}>"] to "{MARK_EXAMINATION}". The entries:\n{entries_text(folder, entries)}\n'
+            f'"{PAIRS_KEY}": ["<L1>+<L2>: <what you ran and saw, or {EXAM_NOT_CHECKED}>"] '
+            f'to "{MARK_EXAMINATION}". The entries:\n{entries_text(folder, entries)}\n'
         )
     mine = [e for e in entries if e.id == entry_of_step(step_id)]
     return (
@@ -139,12 +140,11 @@ def exam_prompt(a, cfg, k: str, suffix: str) -> str:
         f"`git -C {shlex.quote(repo)} rev-parse HEAD {branch}` gives two different commits, answer BLOCKED."
         + _task(a, cfg, k)
         + again
-        + " Your reply is the report: you have no Write tool, so the driver saves your last message. Its first line is exactly "
-        f"`# {EXAMINER}, {branch} (<short sha of HEAD>)`, its second line `VERDICT: {allowed(CLEAN, FIXES, BLOCKED)}`. {_SHAPE}"
+        + f" The text of your report starts with the line `# {EXAMINER}, {branch} (<short sha of HEAD>)`."
         " VERDICT: CLEAN = no fault in what you ran, FIXES = partly met or not met, BLOCKED = the repo is not at the branch."
         + commands_clause(cfg, scratch)
-        + f" Scratchpad for temp files: {scratch}/ (write nothing temporary elsewhere). Report id: {{rid}}."
         + BASH_NOTE
+        + tail(a, "{rid}", allowed(CLEAN, FIXES, BLOCKED), keys=_SHAPE)
     )
 
 
@@ -154,12 +154,21 @@ def _word(value: Any, words: Iterable[str]) -> str | None:
     return word if word in words else None
 
 
-def _finding(f: Any) -> dict | None:
-    """-> finding F with each word field in its plain form, None when a field is missing or holds a word the brief does not give."""
-    if not isinstance(f, dict) or not isinstance(f.get("text"), str) or not f["text"].strip() or not isinstance(f.get("new"), bool):
-        return None
-    words = {key: _word(f.get(key), allowed_words) for key, allowed_words in EXAM_WORDS.items()}
-    return None if None in words.values() else {**f, **words}
+def _finding_fault(f: Any) -> str:
+    """-> the field of finding F that is missing or holds a word the brief does not give, and what it takes; "" when F is well formed."""
+    if not isinstance(f, dict):
+        return " takes an object"
+    wrong = next((key for key, words in EXAM_WORDS.items() if _word(f.get(key), words) is None), "")
+    if wrong:
+        return f".{wrong} is one of {', '.join(EXAM_WORDS[wrong])}"
+    if not isinstance(f.get("new"), bool):
+        return ".new is true or false"
+    return "" if isinstance(f.get("text"), str) and f["text"].strip() else ".text takes a text"
+
+
+def _finding(f: dict) -> dict:
+    """-> the well-formed finding F with each word field in its plain form."""
+    return {**f, **{key: _word(f[key], words) for key, words in EXAM_WORDS.items()}}
 
 
 def _of_change(f: dict) -> bool:
@@ -180,17 +189,32 @@ def _scenarios(exam: dict, key: str, default: Any = None) -> tuple[str, ...] | N
     return tuple(" ".join(text.split()) for text in raw)
 
 
+def _not_texts(key: str) -> str:
+    return f"{MARK_EXAMINATION}.{key} takes a list of texts"
+
+
+def examination_fault(exam: Any) -> str:
+    """-> what is wrong with examination EXAM, by the name of its field; "" when a script can read it."""
+    if not isinstance(exam, dict):
+        return f"the field {MARK_EXAMINATION} is missing"
+    if _word(exam.get("status"), EXAM_STATUSES) is None:
+        return f"{MARK_EXAMINATION}.status is one of {', '.join(EXAM_STATUSES)}"
+    if _scenarios(exam, UNCHECKED_KEY) is None:
+        return _not_texts(UNCHECKED_KEY)
+    findings = exam.get("findings", [])
+    if not isinstance(findings, list):
+        return f"{MARK_EXAMINATION}.findings takes a list"
+    return next((f"{MARK_EXAMINATION}.findings[{i}]{fault}" for i, f in enumerate(findings) if (fault := _finding_fault(f))), "")
+
+
 def _examination(exam: Any) -> tuple[str, list[dict], tuple[str, ...]] | None:
     """-> (status, findings, unchecked scenarios) of a well-formed examination EXAM, None when it is missing or malformed. A high or medium fault of the
     entry that was only read is a scenario nobody ran."""
-    status = _word(exam.get("status"), EXAM_STATUSES) if isinstance(exam, dict) else None
-    raw = exam.get("findings", []) if status else None
-    unchecked = _scenarios(exam, UNCHECKED_KEY) if status else None
-    if status is None or unchecked is None or not isinstance(raw, list):
+    if examination_fault(exam):
         return None
-    findings = [found for f in raw if (found := _finding(f)) is not None]
+    findings = [_finding(f) for f in exam.get("findings", [])]
     only_read = tuple(READ_ONLY_FAULT.format(text=f["text"]) for f in findings if _of_change(f) and not _blocks(f))
-    return (status, findings, (*unchecked, *only_read)) if len(findings) == len(raw) else None
+    return _word(exam["status"], EXAM_STATUSES) or "", findings, (*(_scenarios(exam, UNCHECKED_KEY) or ()), *only_read)
 
 
 def _still_open(exam: Any, carried: Collection[str]) -> tuple[str, ...]:
@@ -206,7 +230,7 @@ def _texts(findings: list[dict], key: str, word: str) -> tuple[str, ...]:
 
 def _pairs_missing(step_id: str, exam: dict) -> bool:
     """-> True for a report of the pairs step that names no pair it ran."""
-    return step_id.startswith(PAIRS_STEP) and not exam.get("pairs")
+    return step_id.startswith(PAIRS_STEP) and not exam.get(PAIRS_KEY)
 
 
 def judge(step_id: str, body: str, verdict: str, reason: str, carried: Collection[str] = ()) -> Judgement:
@@ -235,3 +259,19 @@ def judge(step_id: str, body: str, verdict: str, reason: str, carried: Collectio
     if not proven or status != EXAM_MET:
         return Judgement(BLOCKED, EXAM_UNPROVEN_REASON, leftover=leftover, unchecked=unchecked)
     return Judgement(CLEAN, f"{status}: no reproduced high or medium finding inside the entry", leftover=leftover)
+
+
+def report_fault(step_id: str, body: str, verdict: str) -> str:
+    """-> why the judge would not take VERDICT from examiner report BODY of STEP_ID, with the field to change; "" when it takes it."""
+    exam: Any = (status_block(body) or {}).get(MARK_EXAMINATION)
+    if fault := examination_fault(exam) or next((_not_texts(key) for key in (UNCHECKED_RAN_KEY, PAIRS_KEY) if _scenarios(exam, key, []) is None), ""):
+        return fault
+    found = judge(step_id, body, verdict, "")
+    if found.verdict == BLOCKED != verdict and _pairs_missing(step_id, exam):
+        return f"{MARK_EXAMINATION}.{PAIRS_KEY} names no pair you ran"
+    if found.verdict == BLOCKED != verdict:
+        return (
+            f"the status `{exam['status']}` with these findings is no proof for {verdict}: {CLEAN} goes with `{EXAM_MET}`, or with `{EXAM_NOT_CHECKED}` and "
+            f"its scenarios under {UNCHECKED_KEY}; {FIXES} needs a high or medium finding that is ran, entry and new"
+        )
+    return f"the driver reads this {verdict} report as {FIXES}: {found.reason}" if found.verdict == FIXES != verdict else ""

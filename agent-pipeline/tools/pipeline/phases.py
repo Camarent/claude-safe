@@ -47,7 +47,6 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.release import release_enabled
-from .configuration.verdicts import DOCS_WRITER
 from .entry import name_of_stage
 from .phase_audit import DEFAULT_EVERY, audit_due
 from .phases_publish import cleanup_step, publish_steps, push_master
@@ -313,7 +312,7 @@ def _docs_step(a, cfg):
         f".work/{stage}/{REPORTS_DIR}/. When the docs are done, commit them on `{stage_work_branch(a, cfg)}` (TZ=UTC, `-F msgfile`)."
         f" The release branch for the BASE-RED rule of your agent file is `{rel}`."
         f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it "
-        "prints (a clean run prints nothing to fix)." + tail(a, "{rid}", allowed(DONE, BLOCKED), role=DOCS_WRITER),
+        "prints (a clean run prints nothing to fix)." + tail(a, "{rid}", allowed(DONE, BLOCKED)),
         {DONE},
     )
 

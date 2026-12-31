@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs
+from pipeline import briefs_text
 from pipeline.configuration import AGENTS_DIR, SCRATCH_DIR
 
 RULE = "only under the scratchpad directory named in your brief"
@@ -35,7 +35,7 @@ class AgentTempRule(unittest.TestCase):
                 self.assertTrue(RULE in text, fn)
 
     def test_brief_names_the_scratchpad(self):
-        t = briefs.tail(SimpleNamespace(stage="s"), "a1", "DONE")
+        t = briefs_text.tail(SimpleNamespace(stage="s"), "a1", "DONE")
         self.assertIn(f".work/s/{SCRATCH_DIR}/", t)
 
 

@@ -60,7 +60,7 @@ from . import (
     stale_base,
     worktree_base,
 )
-from .audit_intake import audit_report_name, intake_report, leftovers_of, materialize_audit
+from .audit_intake import audit_report_name, intake_report, keep_audit_report, leftovers_of
 from .backlog_file import backlog_store
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_logs import chain_text, cmd_triggers, why_from
@@ -308,9 +308,9 @@ def plan_check_after_report(w, log, evs, d, v) -> None:
 
 
 def _keep_audit(a, w, d, v, body, intake_fields) -> None:
-    """Save an audit reply as the step's report file, and file its findings outside the entries to the backlog."""
-    materialize_audit(w, d, v, body)
-    if left := leftovers_of(w, d, body, intake_fields):
+    """Keep an audit report as the step's file, and file its findings outside the entries to the backlog."""
+    keep_audit_report(w, d, v, body)
+    if left := leftovers_of(d, body, intake_fields):
         file_leftovers(backlog_store(a.dir, os.environ), left, os.path.join(WORK_DIR, a.stage, AUDITS_DIR, audit_report_name(d["task"]) or ""))
 
 
@@ -318,7 +318,7 @@ def _taken_in(a, w, d, body, result, evs) -> tuple[str, str, dict]:
     """-> (verdict, reason, report event fields) of RESULT after the nits answers of an auditor (audit_intake) and the check for work the cap left (unfinished);
     a verdict of the lead stands."""
     taken = intake_report(a.dir, a.stage, w, d, body, result[0], result[1], evs)
-    return taken if a.override else with_left(w, d, body, taken, evs)
+    return taken if a.override else with_left(d, body, taken, evs)
 
 
 def cmd_report(a) -> None:

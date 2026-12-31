@@ -1,6 +1,7 @@
 """The claude session: the session function that runs one model session on the claude command (the claude-only session). It builds on the
 claude module: the command, the usage parse and the limit wait live there. routed_session.session wraps it; the entry points inject that one."""
 
+import os
 import sys
 import time
 from collections.abc import Callable, Mapping
@@ -8,7 +9,15 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from . import claude, session_resume
-from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, LIMIT_WAIT_MAX_S, SESSION_TIMEOUT_RESULT
+from .configuration import (
+    CLAUDE_PROVIDER,
+    ENV_AGENT_KIND,
+    ENV_REPORT_FILE,
+    ENV_REPORT_STEP,
+    ENV_SCRATCH_DIR,
+    LIMIT_WAIT_MAX_S,
+    SESSION_TIMEOUT_RESULT,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +115,11 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         limit,
     )
     return _claude_session(args, cwd, run)
+
+
+def report_env(agent: str, path: str, step: str = "") -> dict[str, str]:
+    """-> the env that lets a session of AGENT write the report of STEP at PATH with cs-report, and no other file."""
+    return {ENV_AGENT_KIND: agent, ENV_REPORT_FILE: os.path.abspath(path), ENV_REPORT_STEP: step}
 
 
 def session_of(a):

@@ -57,7 +57,7 @@ class MergerVerdicts(unittest.TestCase):
 
     def test_merger_agent_words_match_driver(self):
         with open(os.path.join(AGENTS_DIR, "merger.md"), encoding="utf-8") as f:
-            words = set(re.findall(r"VERDICT: (DONE\|FAIL\|BLOCKED)", f.read())[0].split("|"))
+            words = set(re.findall(r"The verdict is (\w+), (\w+) or (\w+) only", f.read())[0])
         self.assertEqual(words, set(ROLES[MERGER][0]))
         self.assertEqual(NEED, "NEED")
 

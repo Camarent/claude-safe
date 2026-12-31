@@ -1,25 +1,28 @@
 """The probe of a backlog entry: one session that runs the real code before anybody plans, and writes the entry card the later briefs carry.
 
-The session has no Write tool: its reply is the card. A script marks what it did not prove, so a guess never reads as a fact."""
+The card is a field of its report: one list of points per section. A script marks what it did not prove, so a guess never reads as a fact."""
 
 import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from . import claude, metrics
 from . import session as session_mod
 from .backlog_file import Entry, render_line
-from .briefs_text import BASH_NOTE
-from .configuration import ENV_SCRATCH_DIR, SCRATCH_DIR, SCRATCH_ENV, project
+from .briefs_text import BASH_NOTE, report_ask
+from .configuration import DONE, ENV_SCRATCH_DIR, SCRATCH_DIR, SCRATCH_ENV, project
 from .configuration.entry_flow import (
     CARD_DECISIONS,
     CARD_FINISH,
+    CARD_KEY,
     CARD_NOT_CHECKED,
     CARD_NOT_WALKED,
     CARD_RAN,
     CARD_REPRODUCTION,
     CARD_REQUIRED,
+    CARD_RESEARCH_KEY,
     CARD_RESEARCH_LINE,
     CARD_SEAMS,
     CARD_SECTIONS,
@@ -33,7 +36,7 @@ from .configuration.entry_flow import (
     SUGGESTION_FIELD,
 )
 from .configuration.verdicts import EXAMINER
-from .entry_cards import card_path, card_sections, folder_entries, is_research, is_research_line, plain_headings, probed, read_card
+from .entry_cards import card_path, card_sections, folder_entries, heading_of, is_research, is_research_line, plain_headings, probed, read_card
 from .plan_entries import CARD_RULES
 from .plan_files import feature_dir
 from .project_commands import commands_clause
@@ -64,18 +67,49 @@ _WALK = {
 def probe_prompt(a, cfg: dict, entry: Entry) -> str:
     """-> the brief of the probe of ENTRY in the project with settings CFG."""
     scratch = os.path.abspath(os.path.join(feature_dir(a), SCRATCH_DIR))
-    shape = "\n".join(f"## {name}\n{what}" for name, what in _WALK.items())
+    shape = "\n".join(f'"{name}": {what}' for name, what in _WALK.items())
     return (
         f"Mode: probe. Project dir: {os.path.abspath(a.dir)}. You run before anybody plans or builds backlog entry {entry.id}. Change nothing and design "
         "nothing: run the real code and write the entry card that the planner, the developer and the reviewer will work from.\n"
         f"{render_line(entry)}\n"
-        "Your reply is the card, about 40 to 60 lines, with these sections in this order, one `- ` line per point:\n"
+        f'The card is the key "{CARD_KEY}" of your report: an object with these sections in this order, each a list of texts, one text per point, about 40 to '
+        "60 points in all:\n"
         f"{shape}\n"
-        f"Put the line `{CARD_RESEARCH_LINE}` above the first section when the cause is not the one the entry names, or when the code ran and did "
-        f"not show the problem: the plan then finds the facts before it designs. Code that cannot run here is no reason for that line.\n"
+        f'Add the key "{CARD_RESEARCH_KEY}": true when the cause is not the one the entry names, or when the code ran and did '
+        f"not show the problem: the plan then finds the facts before it designs. Code that cannot run here is no reason for it.\n"
         f"{commands_clause(cfg, scratch).strip()}\n"
-        f"Scratchpad for temp files: {scratch}/ (write nothing elsewhere).{BASH_NOTE}"
+        f"Scratchpad for temp files: {scratch}/ (write nothing elsewhere).{BASH_NOTE} "
+        + report_ask("your report", DONE, keys="It has no other key and no text after the object: every word goes into the card. ")
+        + "Then reply with exactly: REPORT"
     )
+
+
+def _points_fault(points: object) -> str:
+    if not isinstance(points, list) or not points or not all(isinstance(point, str) and point.strip() for point in points):
+        return " takes a list of texts, one per point"
+    if any(heading_of(line) for point in points for line in point.splitlines()):
+        return " holds a heading: start no line of a point with `#`"
+    return ""
+
+
+def card_fault(card: object) -> str:
+    """-> what is wrong with the CARD field of a probe report, by the name of its section; "" when card_of takes it."""
+    if not isinstance(card, dict):
+        return f"the field {CARD_KEY} is missing"
+    unknown = [name for name in card if name not in CARD_SECTIONS]
+    if unknown:
+        return f"unknown section {', '.join(unknown)}; the sections are {', '.join(CARD_SECTIONS)}"
+    missing = next((name for name in CARD_REQUIRED if name not in card), "")
+    if missing:
+        return f"{CARD_KEY}.{missing} is missing"
+    return next((f"{CARD_KEY}.{name}{fault}" for name, points in card.items() if (fault := _points_fault(points))), "")
+
+
+def card_text(card: dict[str, list[str]], research: bool) -> str:
+    """-> the well-formed CARD field of a probe report (card_fault) as the text card_of reads. RESEARCH puts the research line above it."""
+    parts = [f"{CARD_RESEARCH_LINE}\n"] if research else []
+    parts += ["\n".join([f"## {name}", *(_BULLET + point.strip() for point in card[name])]) + "\n" for name in CARD_SECTIONS if name in card]
+    return "\n".join(parts)
 
 
 def _marked(line: str) -> str:
@@ -84,7 +118,7 @@ def _marked(line: str) -> str:
 
 
 def card_of(reply: str) -> str:
-    """-> the card in a probe's REPLY, "" when it is none (a CARD_REQUIRED section is missing). A decision without a mark was not checked, and a missing
+    """-> the card in a probe's report REPLY, "" when it is none (a CARD_REQUIRED section is missing). A decision without a mark was not checked, and a missing
     finish section says so."""
     text = plain_headings(_FENCE_RE.sub("", f"\n{reply}").strip())
     text = "\n".join(CARD_RESEARCH_LINE if is_research_line(line) else line for line in text.splitlines())
@@ -111,11 +145,12 @@ def _probe_one(a, cfg: dict, entry: Entry) -> dict:
     cap = probe_cap(cfg)
     prompt = probe_prompt(a, cfg, entry)
     args = cap.args(claude.claude_args(EXAMINER, cfg.get(PROBE_MODEL_KEY), PROBE_EFFORT, prompt, a.dir, max_turns=cap.turns, scratch=scratch))
-    return session_mod.session_of(a)(args, a.dir, env_extra={ENV_SCRATCH_DIR: scratch, SCRATCH_ENV: scratch}, role=EXAMINER)
+    env = {ENV_SCRATCH_DIR: scratch, SCRATCH_ENV: scratch, **session_mod.report_env(EXAMINER, _reply_path(feature_dir(a), entry), PROBE_STEP_PREFIX + entry.id)}
+    return session_mod.session_of(a)(args, a.dir, env_extra=env, role=EXAMINER)
 
 
 def _reply_path(folder: str, entry: Entry) -> str:
-    """-> the file that keeps a probe reply no card could be made from."""
+    """-> the report file of the probe of ENTRY; it stays only when no card could be made from it."""
     return os.path.join(folder, SCRATCH_DIR, f"{PROBE_STEP_PREFIX}{entry.id}-reply.md")
 
 
@@ -142,6 +177,11 @@ def _tell_not_run(entry: Entry, card: str) -> None:
         print(f"cs-plan: the probe of {entry.id} could not run the code: {lines[0].removeprefix(_BULLET)}", file=sys.stderr, flush=True)
 
 
+def _report_of(folder: str, entry: Entry, used: dict) -> str:
+    """-> the report the probe of ENTRY wrote, else the last words of its session USED; "" when that failed."""
+    return read_text(_reply_path(folder, entry)) or ("" if used["error"] else used["result"] or "")
+
+
 def _kept_reply(folder: str, entry: Entry) -> bool:
     """-> True when an earlier run already paid for a probe of ENTRY and kept its reply. The reply is read again first: it may give a card now."""
     reply = read_text(_reply_path(folder, entry))
@@ -166,12 +206,14 @@ def probe_entries(a, c) -> None:
     todo = [e for e in folder_entries(folder) if e.kind not in PROBE_SKIP_KINDS and not probed(read_card(folder, e.id)) and not _kept_reply(folder, e)]
     with ThreadPoolExecutor(max_workers=PROBE_PARALLEL) as pool:
         for entry, used in zip(todo, pool.map(lambda e: _probe_one(a, cfg, e), todo), strict=True):
-            card = "" if used["error"] else card_of(used["result"] or "")
+            report = _report_of(folder, entry, used)
+            card = card_of(report)
             if card:
                 _save(folder, entry, card)
+                Path(_reply_path(folder, entry)).unlink(missing_ok=True)  # a card that somebody deletes is probed again
                 _tell_not_run(entry, card)
             else:
-                _no_card(folder, entry, "" if used["error"] else used["result"] or "")
+                _no_card(folder, entry, report)
             metrics.session_line(c, f"{PROBE_STEP_PREFIX}{entry.id}", EXAMINER, cfg.get(PROBE_MODEL_KEY), used, verdict="DONE" if card else "BLOCKED")
             metrics.event(c, "probe", entry=entry.id, card=bool(card), seams=seam_count(card), research=is_research(card))
 

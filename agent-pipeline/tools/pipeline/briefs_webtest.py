@@ -4,8 +4,7 @@ import os
 import shlex
 
 from . import gitx
-from .briefs import tail
-from .briefs_text import UNVERIFIED_RULE
+from .briefs_text import UNVERIFIED_RULE, tail
 from .configuration import SCRATCH_DIR, SERVE_DIR_NAME, TASKS_FILE, WORK_DIR, project
 from .util import read_text
 from .ux_flows import flows_rel, variables
@@ -34,7 +33,7 @@ def head_note(a) -> str:
     sha = gitx.try_text(os.path.abspath(a.dir), "rev-parse", "HEAD").strip()
     if not sha:
         return " The branch HEAD could not be read: say so in your report and write no HEAD line."
-    return f" The branch HEAD is {sha}: put the line `HEAD: {sha}` right under the VERDICT line of your report."
+    return f" The branch HEAD is {sha}: put the line `HEAD: {sha}` as the first line of your report text."
 
 
 def ux_flows_note(a, cfg) -> str:
@@ -61,5 +60,5 @@ def webtest_prompt(a, task, rid) -> str:
         + webtest_build_note(project(getattr(a, "dir", ".")))
         + head_note(a)
         + UNVERIFIED_RULE
-        + tail(a, rid, "|".join(ROLES["web-tester"][0]), "your full report")
+        + tail(a, rid, "|".join(ROLES["web-tester"][0]))
     )
