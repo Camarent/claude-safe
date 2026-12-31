@@ -165,6 +165,20 @@ class PtestAloneTest(unittest.TestCase):
         self.assertIn("over its limit of 60 MB (tool setting run_memory_share)", err.getvalue())
         self.assertIn("not run", str([row for row in res if row[2] == "test_b.py"]))
 
+    def test_a_test_file_sees_the_granted_worker_count(self):
+        Path(self.d, "test_a.py").write_text(
+            f"import os, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertEqual(os.environ.get({NAME!r}), '2')\n",
+            encoding="utf-8",
+        )
+        host = worker_pool.Host(base=f"{self.d}/pool", cpus=8, free_mb=lambda: 2.0 * MB, sleep=lambda _s: None, clock=iter(range(0, 10**6, 200)).__next__)
+        with (
+            mock.patch.dict(os.environ, {ENV_WORKERS_HELD: "", NAME: ""}),
+            mock.patch.object(worker_pool, "Host", return_value=host),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            (res, _), _ = ptest_limits.capped(8, lambda jobs, stopped: ptest.run_all(self.d, ["test_a.py"], None, jobs, stopped))
+        self.assertEqual(res[0][1], 0, res[0][-1])
+
     def test_ptest_ends_a_stopped_run_with_the_exit_code_of_qrun(self):
         with mock.patch.object(ptest, "capped", return_value=(([], []), True)), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(ptest.main(["--dir", self.d]), 137)
