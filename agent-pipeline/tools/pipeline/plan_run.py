@@ -45,6 +45,7 @@ from .plan_fix import fix_stage
 from .plan_phases import PlanError
 from .plan_run_repair import autofix_tests, script_repair, stage_dirs, testrun_problems
 from .plan_run_stats import explore_stats
+from .report_input import reports_env
 from .run import Run
 from .tasks import parse_flags
 from .util import TOOLS, read_text, swallowed, write_text
@@ -314,6 +315,7 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
             a.dir,
             None,
             role="plan-reviewer",
+            env_extra=reports_env([report_path]),
         )
         report = read_text(report_path)
         if plan_review.parse_verdict(report) != plan_review.VERDICT_EMPTY:  # a report with no verdict is no review

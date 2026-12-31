@@ -42,7 +42,7 @@ class PlanRunGapsFinalTest(unittest.TestCase):
         return argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet", usage="")
 
     def fake_reviewer(self, report_text):
-        def session(args, cwd, timeout=None, role=None):
+        def session(args, cwd, timeout=None, role=None, env_extra=None):
             with open(self.report, "w") as f:
                 f.write(report_text)
             return {"result": "", "error": False}
@@ -77,7 +77,7 @@ class PlanRunGapsFinalTest(unittest.TestCase):
         reports, fixes = iter(answers), []
         self.repeats = repeats = []
 
-        def reviewer(args, cwd, timeout=None, role=None):
+        def reviewer(args, cwd, timeout=None, role=None, env_extra=None):
             self.write(self.report, next(reports))
             return {"result": "", "error": False}
 
