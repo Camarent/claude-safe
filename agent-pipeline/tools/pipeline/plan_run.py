@@ -33,7 +33,7 @@ from .configuration import (
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
 from .context_fallback import context_fallback
 from .ctx import Ctx
-from .entry_probe import card_rules, probe_entries
+from .entry_probe import probe_entries
 from .phase_context import brief_digest
 from .plan_brief_rules import brief_rules
 from .plan_check import errors_of
@@ -47,6 +47,7 @@ from .plan_phases import PlanError
 from .plan_run_repair import autofix_tests, script_repair, stage_dirs, testrun_problems
 from .plan_run_stats import explore_stats
 from .report_input import reports_env
+from .request_entries import ensure, planner_rules
 from .run import Run
 from .tasks import parse_flags
 from .util import TOOLS, read_text, swallowed, write_text
@@ -77,7 +78,7 @@ PLAN_REPORT_FILE = "plan-last.md"  # the report of the last architect session, i
 
 
 def build_prompt(a, model, goal, extra="") -> str:
-    extra = card_rules(a.dir, feature_dir(a)) + extra  # every architect round of a feature with entry cards plans from them
+    extra = planner_rules(a.dir, feature_dir(a)) + extra  # every architect round of a feature plans from its entries and their cards
     feature = a.feature
     usage = f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{a.usage}"  # a.usage: set by cli_plan.cmd_run
     small = (
@@ -432,6 +433,7 @@ def run(a) -> int:
         print(f"model: {model}\n" + prompt + "\n\n" + " ".join(shlex.quote(x) for x in cmd[:-1]) + " <prompt>")
         return 0
     write_text(os.path.join(feature_dir(a), REQUEST_FILE), goal)
+    ensure(a.dir, a.feature, feature_dir(a), goal)  # a feature not made from the backlog gets its entries from the request
     plan_gap_keys.clear_history(feature_dir(a))  # a new run is a new review cycle: an earlier run's repeat must not fail this one
     c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
     step(c, "startup", "start")

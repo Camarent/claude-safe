@@ -205,6 +205,7 @@ class PlanCheckTest(EntryStage, unittest.TestCase):
                 self.assertTrue(self.design(f"the code has {detail} at the end"))
 
     def test_a_fix_task_covers_sites_of_any_language(self):
+        self.setting(fix_class_check=True)  # off by default
         for language, (_, _, source, test) in SAMPLES.items():
             fix = f"# task-2: L7: x\nFault-class: a cut run drops its open row\nOther-sites: {source} Store::save; {test} cut\nPredicted paths: {source}, {test}\n"
             with self.subTest(language):

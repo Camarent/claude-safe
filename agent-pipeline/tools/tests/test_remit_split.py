@@ -3,12 +3,16 @@
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
+from argparse import Namespace
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import remit_split
 from pipeline.configuration import PLAN_FILE, REAUDIT_OLDER_HEADING, WORK_DIR
-from pipeline.configuration.verdicts import FIXES
+from pipeline.configuration.entry_flow import OFF_ENTRY_HEADING
+from pipeline.configuration.verdicts import CLEAN, FIXES
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ITEMS = ["- cmd: x -> ok (secrets)", "- cmd: y -> ok (ux)"]
@@ -54,6 +58,45 @@ class RemitSplitTest(unittest.TestCase):
         )
         out = subprocess.run([sys.executable, "-I", "-c", code, TOOLS], capture_output=True, text=True, check=True)
         self.assertEqual(out.stdout.strip(), "False False True")
+
+
+class PriorFindingTest(unittest.TestCase):
+    """A re-audit that lists an unfixed finding of the report before it under a heading that never blocks."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.a = Namespace(dir=tmp.name, stage="s")
+        self.audits = Path(tmp.name, WORK_DIR, "s", "audits")
+        self.audits.mkdir(parents=True)
+        self.prior("audit-arch", "- A1 high (ran): the import drops the last row of a file\n- should-fix: the export writes the header line twice\n")
+
+    def prior(self, name, text):
+        (self.audits / f"{name}.md").write_text(f"# r, b (abc1234)\nVERDICT: FIXES\n{text}", encoding="utf-8")
+
+    def verdict(self, lines, step="audit-arch-2", heading=REAUDIT_OLDER_HEADING):
+        body = f"# r, b (abc1234)\nVERDICT: FIXES\n{heading}\n{lines}\n"
+        return remit_split.remit_verdict(self.a, {"role": "arch-auditor", "task": step}, FIXES, body)[0]
+
+    def test_a_finding_of_the_report_before_it_still_blocks(self):
+        for lines in (
+            "- A1 high: rows are lost",
+            "- high A1: rows are lost",
+            "### A1 rows are lost\nSeverity: high",
+            "- should-fix: The export writes the header line twice, still",
+            "- should-fix: still open: the export writes the header line twice",
+        ):
+            with self.subTest(lines=lines):
+                self.assertEqual(self.verdict(lines), FIXES)
+                self.assertEqual(self.verdict(lines, heading=OFF_ENTRY_HEADING), FIXES)
+
+    def test_a_new_finding_in_an_older_file_does_not_block(self):
+        self.assertEqual(self.verdict("- A7 high: the parser reads a stale cache"), CLEAN)
+
+    def test_the_third_audit_knows_the_first_report_and_not_what_never_blocked(self):
+        self.prior("audit-arch-2", f"{REAUDIT_OLDER_HEADING}\n- A9 high: the parser reads a stale cache\n")
+        self.assertEqual(self.verdict("- A1 high: rows are lost", step="audit-arch-3"), FIXES)
+        self.assertEqual(self.verdict("- A9 high: the parser reads a stale cache", step="audit-arch-3"), CLEAN)
 
 
 if __name__ == "__main__":

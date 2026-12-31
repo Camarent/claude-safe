@@ -186,7 +186,9 @@ def _reaudit_clause(a, cfg, k, suffix):
     return (
         f" This is a re-audit: review only the findings in .work/{stage}/audits/{_prior_report(k, suffix)} and the diff of the fix commits made since that audit (`git log`/`git diff` on `{stage_work_branch(a, cfg)}`)."
         + files
-        + f" Findings in those touched files go in the main section; findings in older tracked files go under the heading `{REAUDIT_OLDER_HEADING}`, which never blocks. Do not rerun the full tool scans. Finish within about 15 turns."
+        + " First go through each blocker and should-fix finding of that report: one the fix commits did not fix is still open, stays in the main section and "
+        "still blocks, whether or not its file was touched."
+        + f" New findings in those touched files go in the main section; new findings in older tracked files go under the heading `{REAUDIT_OLDER_HEADING}`, which never blocks. Do not rerun the full tool scans. Finish within about 15 turns."
     )
 
 

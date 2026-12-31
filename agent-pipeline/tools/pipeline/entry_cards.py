@@ -76,10 +76,11 @@ def entry_of_step(step_id: str) -> str:
 
 
 def entries_of_text(entries: Iterable[Entry], text: str) -> list[Entry]:
-    """-> the ENTRIES a task file TEXT closes: the ids of its `Entry:` header, else those of its title line, else the only entry of the feature."""
+    """-> the ENTRIES a task file TEXT closes: the ids of its `Entry:` header, else those of its title line, else the only entry of the feature.
+    A word of the title that looks like an id but is no entry (`L2 cache`) does not count."""
     entries = list(entries)
     title = text.lstrip().split("\n", 1)[0]
-    named = set(_ID_RE.findall(" ".join(field(text, ENTRY_HEADER)))) or set(_ID_RE.findall(title))
+    named = set(_ID_RE.findall(" ".join(field(text, ENTRY_HEADER)))) or set(_ID_RE.findall(title)) & {e.id for e in entries}
     return [e for e in entries if e.id in named] if named else entries if len(entries) == 1 else []
 
 

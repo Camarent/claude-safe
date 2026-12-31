@@ -54,3 +54,40 @@ class EntryStage(PhaseHarness):
             if d["agent"] != "examiner":
                 self.answer(d, "VERDICT: CLEAN")
         return got
+
+
+class FixRoundDrive(EntryStage):
+    """An entry stage driven to its end, where each run of a fix-plan step writes the next task of PLANS for it."""
+
+    def setUp(self):
+        super().setUp()
+        self.plans = {}
+
+    def add_task(self, tid, title, head):
+        tasks = Path(self.d, ".work/s/TASKS.md")
+        text = tasks.read_text(encoding="utf-8")
+        if f"- {tid} " not in text:
+            tasks.write_text(text.replace("\n\nGraph:", f"\n- {tid} {title} - review: task\n\nGraph:"), encoding="utf-8")
+        Path(self.d, f".work/s/{tid}.md").write_text(f"# {tid}: {title}\n{head}\nTest: x\nDone: y\n", encoding="utf-8")
+
+    def plain_answer(self, d):
+        agent = d["agent"]
+        if agent == "examiner":
+            return report("met")
+        return f"VERDICT: {'PASS' if agent in ('tester', 'reviewer') else 'CLEAN' if 'audit' in agent else 'DONE'}"
+
+    def drive(self, answers=None):
+        """Run the stage on; PLANS holds the task each run of a fix-plan step writes. -> the steps in order, then the last decision."""
+        order: list[str] = []
+        for _ in range(60):
+            r = self.go("next")
+            if r["action"] != "dispatch":
+                return [*order, r["action"]], r.get("message", "")
+            for d in r["dispatches"]:
+                step = self.step_of(d)
+                order.append(step)
+                if self.plans.get(step):
+                    self.add_task(*self.plans[step].pop(0))
+                queue = (answers or {}).get(step)
+                self.answer(d, queue.pop(0) if queue else self.plain_answer(d))
+        raise AssertionError(f"no end: {order}")
