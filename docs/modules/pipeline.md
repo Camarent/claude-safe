@@ -29,6 +29,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [cli_wave_ask.py](../../agent-pipeline/tools/pipeline/cli_wave_ask.py) - BLOCKED ask text of the stage driver.
 - [cli_wave_dry.py](../../agent-pipeline/tools/pipeline/cli_wave_dry.py) - `--dry-run` of the stage driver.
 - [cli_wave_lock.py](../../agent-pipeline/tools/pipeline/cli_wave_lock.py) - lock files of the stage driver.
+- [install_gate.py](../../agent-pipeline/tools/pipeline/install_gate.py) - turn-taking of an install sync with the running drivers of every project.
 - [cli_wave_status.py](../../agent-pipeline/tools/pipeline/cli_wave_status.py) - status and follow views of the stage driver.
 - [phases_publish.py](../../agent-pipeline/tools/pipeline/phases_publish.py) - publish steps after the release merge.
 - [phases_test.py](../../agent-pipeline/tools/pipeline/phases_test.py) - final test and web-test batches.

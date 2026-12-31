@@ -26,6 +26,7 @@ from . import (
     driver_reexec,
     entry,
     gitx,
+    install_gate,
     launcher_guard,
     lead_context,
     limits,
@@ -57,6 +58,7 @@ from .configuration import (
     EXIT_LIMIT,
     FOLLOW_INTERVAL_S,
     GATE_SMOKE_MODULES,
+    INSTALL_SYNC_REEXEC,
     NO_TASKS_HINT,
     PLAN_FILE,
     PLAN_ONLY_BLOCK,
@@ -361,6 +363,9 @@ def _ask(a, c, batch=None, on_closing: Callable | None = None, tools_baseline: s
     if driver_reexec.reexec_pending() or driver_reexec.tools_changed_since(
         tools_baseline
     ):  # a tools change is pending or the tools changed since the run started: nothing new starts, the running steps end, then the driver re-execs
+        return {"action": "reexec"}
+    if tools_baseline is not None and install_gate.sync_waits():  # a sync waits to write the tools: the restart lets it in once the running steps end
+        driver_reexec.note_tools_change(INSTALL_SYNC_REEXEC)
         return {"action": "reexec"}
     r = driver.orch_inproc("next", a.stage, a.dir)
     if driver_reexec.reexec_pending():  # this decision ran the merge that changed the tools: its starts wait for the restarted driver

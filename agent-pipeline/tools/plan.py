@@ -14,15 +14,19 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(line_buffering=True)
 
     from pipeline import (
+        driver_reexec,  # the restart of this run on tools a sync wrote while it waited
+        install_gate,  # an install sync writes the tools only while no plan run uses them
         routed_session,  # the composition root: only a real run builds the routed session (Mistral for the routed roles)
         run_notice,  # the end message of every plan run; the composition root gives the real post and secrets path
     )
     from pipeline.backlog_send import http_post
     from pipeline.cli_plan import main
-    from pipeline.configuration import BACKLOG_SECRETS_PATH
+    from pipeline.configuration import BACKLOG_SECRETS_PATH, ENV_AGENT_SESSION, ENV_DRIVER_RUN
     from pipeline.overload_wait import Host
 
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
+    if sys.argv[1:2] == [run_notice.RUN_CMD] and install_gate.enter(queue=not (os.environ.get(ENV_DRIVER_RUN) or os.environ.get(ENV_AGENT_SESSION))):
+        driver_reexec.replace_process(sys.argv, os.environ)
     sys.exit(
         run_notice.planner_run(
             sys.argv[1:],

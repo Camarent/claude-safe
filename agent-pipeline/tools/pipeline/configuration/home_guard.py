@@ -32,6 +32,7 @@ HOME_GUARD_IGNORE_DEFAULT = [
     f"{PUBLIC_ROOT_CLAUDE_DIR}/paths.json",
     ".claude/.provision-backup",
     ".claude/.provision-manifest",
+    ".claude/.install-*.lock",  # the lock files of install_gate.py: the first driver or sync creates them
     ".claude/*/__pycache__/*.pyc",  # bytecode caches: any process running the installed tools rebuilds them (a sync prunes them first)
     f"{PUBLIC_ROOT_CLAUDE_DIR}/skills/synced/*/.last-complete-round",  # the running session's sync marker, rewritten per synced skill
 ]  # the `home_guard_ignore` default: fnmatch globs (relative to $HOME) of files the running Claude session itself writes (fnmatch `*` crosses `/`, so a folder glob covers its whole tree)

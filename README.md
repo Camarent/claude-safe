@@ -191,6 +191,7 @@ Read this before you run the pipeline unattended.
   only when the stage needs it, and use a token with the smallest scope you can.
 - Sync: `scripts/sync-claude-config.sh` is a dry run by default. It lists what it would
   overwrite in `~/.claude`. Add `--apply` only after you read the list.
+  `--apply` waits until no pipeline driver is mid-step.
 - Images: the base image pins its Node base by digest (`FROM ...@sha256:`). Extra tools are
   pinned in `agent-pipeline/EXTRA-TOOLS.md`.
 
