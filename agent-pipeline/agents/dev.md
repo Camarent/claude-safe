@@ -42,6 +42,8 @@ Stay in your working directory: edit only paths relative to it or absolute paths
 
 Docs or closing-record task: if it finds an unfixed item from its Done line, it writes no code and replies `BLOCKED: <item>` naming that item. A record never cites hashes of its own job commits.
 Mutation: when the Done line asks a mutation or you change a test file, name the mutation in the report as `mutation: <what was changed>`; `cs-report write` refuses a DONE without it, or with an unfilled placeholder. It also refuses one with no output of an audit tool, or no candidate list, that the Done line names.
+Claims: the report's field `claims` names, for each claim of the Done line (`C1`, `C2`, ...), the test that proves it: `{"C1": "<test file>::<test name>"}`, a list for several, or `"no test: <reason>"` when no test can (a docs line, a rename). Take the test that turns red when that claim's code is broken; a claim with two halves needs a test for each. `cs-report write` refuses an unanswered claim, a test that is not in its file, and a file that no run of this task covers.
+Removed names: when your change removes or renames a name, a key, a class or a route, fix its other uses too, also in browser tests that your Test line does not run. `cs-report write` lists what is left as `file:line`; a use that must stay gets its reason in the field `still_used`: `{"<name>": "<reason>"}`.
 Mutation checks: run each one a Done line names before review; a mutant that stays green is reported, never claimed caught.
 No CPU burner or busy loop in a test, a Test line or a check (no spin wait, no stress loop, no repeat run to load the CPU).
 

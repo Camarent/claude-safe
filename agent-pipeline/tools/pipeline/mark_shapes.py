@@ -1,0 +1,51 @@
+"""The shape of a status block mark: what a dict or list mark must hold so that its readers can index it."""
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from .configuration.review_ready import CLAIMS_KEY, STILL_USED_KEY
+from .configuration.status_marks import EARLIER_ANSWERS, FINDING_ID_KEY, MANUAL_ANSWERS, MARK_DROPPED, MARK_EARLIER, MARK_GATE, MARK_MANUAL, MARK_PLAN_GAP
+
+
+def _is_manual_row(row: object) -> bool:
+    """-> True for one answer of an acceptance reviewer: the item number, a word of MANUAL_ANSWERS and its evidence."""
+    if not isinstance(row, dict) or not isinstance(row.get("item"), int) or isinstance(row["item"], bool):
+        return False
+    return row.get("answer") in MANUAL_ANSWERS and isinstance(row.get("evidence"), str) and bool(row["evidence"].strip())
+
+
+def _is_answer_row(row: object, words: tuple[str, ...] = ()) -> bool:
+    """-> True for one answer to a finding: its id, a reason and, when WORDS are given, one of them as the answer."""
+    if not isinstance(row, dict) or not all(isinstance(row.get(key), str) and row[key].strip() for key in (FINDING_ID_KEY, "reason")):
+        return False
+    return not words or row.get("answer") in words
+
+
+def _is_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_claim(value: object) -> bool:
+    """-> True for the answer to one claim: a text or a list of texts."""
+    return _is_text(value) or (isinstance(value, list) and bool(value) and all(map(_is_text, value)))
+
+
+def _has_texts(value: Mapping[str, object], *keys: str) -> bool:
+    return all(isinstance(value.get(key), str) for key in keys)
+
+
+SHAPES: dict[str, Callable[[Any], bool]] = {
+    MARK_PLAN_GAP: lambda value: value == {} or _has_texts(value, "cause", "text"),
+    MARK_GATE: lambda value: _has_texts(value, "kind", "why"),
+    MARK_MANUAL: lambda value: all(map(_is_manual_row, value)),
+    MARK_EARLIER: lambda value: all(_is_answer_row(row, EARLIER_ANSWERS) for row in value),
+    MARK_DROPPED: lambda value: all(map(_is_answer_row, value)),
+    CLAIMS_KEY: lambda value: all(map(_is_claim, value.values())),
+    STILL_USED_KEY: lambda value: all(map(_is_text, value.values())),
+}
+
+
+def mark_shape_ok(key: str, value: object) -> bool:
+    """True when the mark KEY, of the right type, has the shape its readers index (SHAPES); a mark without an entry there has none to keep."""
+    shape = SHAPES.get(key)
+    return shape is None or shape(value)

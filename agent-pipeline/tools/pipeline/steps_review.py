@@ -422,9 +422,9 @@ def after_gate(a, task, mine, rid, last) -> dict | None:
 
 
 def _preflight_script(a, task, mine, rid) -> dict | None:
-    """The report preflight dispatch: the dev report checked against the task's Done line by script. `cs-report write` refuses such a report in the
-    dev's own session, so this one is the backstop for a report written another way. None when the task has no Done line,
-    no dev report, or the preflight already sent the task back PREREVIEW_FREE_ROUNDS times (the same cap as the pre-review)."""
+    """The report preflight dispatch: the dev report checked against the task's Done line and the job's change by script. `cs-report write` refuses
+    such a report in the dev's own session, so this one is the backstop for a report written another way. None when the task has no Done line, no dev
+    report, or the preflight already sent the task back PREREVIEW_FREE_ROUNDS times (the same cap as the pre-review)."""
     brief = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), task["id"] + ".md")
     rep = next((e["file"] for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file")), "")  # the dev report, not a script's
     if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, CAUSE_PREFLIGHT)) >= step_limit(a, "PREREVIEW_FREE_ROUNDS"):
@@ -435,7 +435,8 @@ def _preflight_script(a, task, mine, rid) -> dict | None:
         task,
         rid,
         PREFLIGHT_WHY,
-        f"{tool_cmd('pipeline/report_preflight.py')} --brief {shlex.quote(brief)} --report {shlex.quote(rep)}{changed}{earlier}",
+        f"{tool_cmd('pipeline/report_preflight.py')} --brief {shlex.quote(brief)} --report {shlex.quote(rep)}{changed}{earlier}"
+        f" --dir {shlex.quote(getattr(a, 'dir', '.'))} --stage {shlex.quote(a.stage)} --task {shlex.quote(task['id'])}",
     )
 
 

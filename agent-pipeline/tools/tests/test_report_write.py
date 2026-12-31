@@ -40,6 +40,9 @@ WRONG = {**NIT, "severity": "wrong"}
 FIX = {"ask id": "a2", "step": "merge", "cause": "code", "status": "fixed", "proof command": "cs-qrun -- true", "root cause": "fixed"}
 
 
+NO_TEST = "no test: a rename"
+
+
 def _input(body="", **fields):
     return json.dumps(fields) + "\n" + body
 
@@ -364,7 +367,8 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((code, self.own.exists()), (1, False))
         self.assertIn("the Done line names madge; the report has no madge output", err)
         self.assertIn("the report names none (`mutation: <what was changed>`)", err)
-        self.assertEqual(self._run(_input("C1 done\nmadge: 0 cycles\nmutation: skipped the rule, red", verdict="DONE"), **env), (0, ""))
+        done = _input("C1 done\nmadge: 0 cycles\nmutation: skipped the rule, red", verdict="DONE", claims=dict.fromkeys(("C1", "C2", "C3"), NO_TEST))
+        self.assertEqual(self._run(done, **env), (0, ""))
 
     def test_a_changed_test_of_the_job_asks_for_the_mutation_line(self):
         self._asks_mutation("test_a.py", committed=True)
@@ -377,7 +381,7 @@ class CommandTest(unittest.TestCase):
         code, err = self._run(_input("C1 done", verdict="DONE"), **env)
         self.assertEqual(code, 1)
         self.assertIn(f"a changed test ({name}); the report names none", err)
-        self.assertEqual(self._run(_input("mutation: none", verdict="DONE"), **env), (0, ""))
+        self.assertEqual(self._run(_input("mutation: none", verdict="DONE", claims=dict.fromkeys(("C1", "C2"), NO_TEST)), **env), (0, ""))
 
     def test_a_broken_project_file_is_named_and_a_blocked_report_still_passes(self):
         env = self._dev_task("C2: x")
@@ -399,7 +403,7 @@ class CommandTest(unittest.TestCase):
             row = {"ev": "report", "id": "a0", "task": task, "role": "dev", "verdict": "DONE", "file": str(earlier)}
             (self.reports.parent / "orch.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
             with self.subTest(task=task):
-                self.assertEqual(self._run(_input("C1 done", verdict="DONE"), **env)[0], code)
+                self.assertEqual(self._run(_input("C1 done", verdict="DONE", claims=dict.fromkeys(("C1", "C2"), NO_TEST)), **env)[0], code)
 
     def test_only_a_done_of_a_dev_is_checked_against_the_task(self):
         env = self._dev_task("C2: mutation: skip the rule")

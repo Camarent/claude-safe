@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import feature_entries, fix_cover, gitx, linkguard, maincheck
+from . import claim_map, fallout, feature_entries, fix_cover, gitx, linkguard, maincheck
 from .briefs_leads import (  # re-exported: the names moved out of this module
     LEAD_RE as LEAD_RE,
 )
@@ -153,9 +153,6 @@ from .briefs_notes import (
     pattern_header_note as pattern_header_note,
 )
 from .briefs_notes import (
-    removed_word_note as removed_word_note,
-)
-from .briefs_notes import (
     rework_note as rework_note,
 )
 from .briefs_notes import (
@@ -178,11 +175,14 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .configuration.review_ready import FALLOUT_DEV_NOTE, STILL_USED_KEY
 from .configuration.verdicts import SCOUT
 from .docs_join_check import task_join_notes
 from .event_cause import script_ids
 from .file_commands import NO_COMMAND, NOT_RUN_PREFIX, not_run_line
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
+from .report_preflight import earlier_dev_reports
+from .steps_history import history
 from .util import TOOLS, only_docs, read_text, swallowed
 from .verdicts import ROLES
 from .worktrees import job_diff, job_info, review_note
@@ -305,6 +305,13 @@ def unrun_tests_note(a, task) -> str:
     return NOT_RUN_REVIEW_NOTE.format(lines=" ".join(lines)) if lines else ""
 
 
+def claims_note(a, task, task_file) -> str:
+    """Reviewer brief sentences with the claim map and the removed names left in use, from the task's dev reports; '' for what they do not hold."""
+    evs = history(getattr(a, "orch_events", None) or [], task["id"])
+    texts = [read_text(f) for f in earlier_dev_reports(evs, "")]
+    return claim_map.review_note(read_text(task_file), claim_map.merged(texts)) + fallout.review_note(claim_map.merged(texts, STILL_USED_KEY))
+
+
 def _review_base(a, task):
     info = job_info(a, task["id"], create=False)
     if not info:
@@ -334,15 +341,16 @@ def _review_base(a, task):
 
 
 def dev_notes(task_file, rework_file) -> str:
-    """Dev brief notes that depend on the task text: lizard (task or rework), ci_drift_ignore and public-words (task only); the
-    docs-edit line only when the stage has no docs task and the task names no doc itself."""
+    """Dev brief notes on what the report answers (the claims, the removed names), and those that depend on the task text: lizard (task or rework),
+    ci_drift_ignore and public-words (task only); the docs-edit line only when the stage has no docs task and the task names no doc itself."""
     names_doc = bool(docs_written(read_text(task_file)))
     return (
-        ("" if stage_has_docs_task(task_file) or names_doc else DOCS_EDIT_NOTE)
+        claim_map.dev_note(read_text(task_file))
+        + FALLOUT_DEV_NOTE
+        + ("" if stage_has_docs_task(task_file) or names_doc else DOCS_EDIT_NOTE)
         + (LIZARD_NOTE if mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
         + (CI_DRIFT_NOTE if mentions([task_file], ("ci_drift_ignore",)) else "")
         + (PUBLIC_WORDS_NOTE if mentions([task_file], ("public-words", "public words")) else "")
-        + removed_word_note(task_file)
     )
 
 
@@ -376,7 +384,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
         f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)})."
         f"{affected_note(t, AFFECTED_REVIEW)}"
         f"{guidelines_note(t, ws)}{REVIEW_PRODUCER_NOTE}{scope_review_note(a, task['id'])}"
-        f"{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{unrun_tests_note(a, task)}"
+        f"{claims_note(a, task, t)}{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{unrun_tests_note(a, task)}"
         f"{feature_entries.task_note(ws, a.stage, task['id'], feature_entries.REVIEW_USE)}{answers}{out}"
     )
 

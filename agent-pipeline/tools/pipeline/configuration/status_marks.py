@@ -1,5 +1,7 @@
 """Report marks: the keys and types of a report's status block and stored marks, finding severities, the status block fence and ask text, and the nits answer keys."""
 
+from .review_ready import CLAIMS_KEY, STILL_USED_KEY
+
 FINDING_SKIP_PATTERN = r"^\W*(?:VERDICT\s*:|REPORT\s+a\d+|wrong\W*\d+)"  # lines that are no finding: the VERDICT line, the counts line `wrong N, risky N, nit N`, the `REPORT aNN` line; verdicts.py compiles it (re.I)
 # status block: one fenced JSON object in a report (report_marks.py reads it, verdicts.status_block parses it)
 STATUS_FENCE = "json status"  # info string of the fence: a line ```json status opens it, a line ``` closes it
@@ -13,6 +15,7 @@ STATUS_KEYS_TEXT = (  # the keys of the JSON object a report starts from, for th
     'with "area": "security" added when it is a security class; the counts then come from this list (inherited counts in none). '
     'unchecked ["<part of your work your turn cap stopped you from checking>"] of a reviewer or an auditor, the only place a script reads it: '
     "after the warning of the cap a PASS or CLEAN with an entry does not count; a normal limit of your method, such as a sample, stands in the text. "
+    "claims {claim: test or list of tests} and still_used {name: reason} of a dev. "
     "Leave out a mark you did not find."
 )
 # The instruction for a report written with the tool (REPORT_WRITE_CMD).
@@ -113,10 +116,14 @@ MARK_TYPES = {
     MARK_MANUAL: list,
     MARK_EARLIER: list,
     MARK_DROPPED: list,
+    CLAIMS_KEY: dict,
+    STILL_USED_KEY: dict,
 }
 MARK_SHAPES = {  # what a refused list of these marks must look like (report_write)
     MARK_EARLIER: f'a list of {{"id", "answer": one of {", ".join(EARLIER_ANSWERS)}, "reason": text}}',
     MARK_DROPPED: 'a list of {"id", "reason": text}',
+    CLAIMS_KEY: "an object {claim: text or list of texts}",
+    STILL_USED_KEY: "an object {name: reason}",
 }
 
 EXACT_FIX_LINE = r"^\s*EXACT-FIX:\s*(\S+):(\d+)\s+(\S.*?)\s*$"  # reviewer report line `EXACT-FIX: <file>:<line> <replacement text>`: a one-line exact fix; a FAIL past the Haiku rework limit with it gets one Sonnet dev round, without it BLOCKED
