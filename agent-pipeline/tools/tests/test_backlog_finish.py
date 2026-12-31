@@ -139,12 +139,6 @@ class FinishTest(unittest.TestCase):
         told = outcomes(feedback.parent, _batch(ids=self.ids), result)
         self.assertEqual([(o.status, o.reason) for o in told], [("blocked", reason), ("closed", "")])
 
-    def test_the_setting_closes_such_an_entry_too(self):
-        self._unexamined_log()
-        (self.repo / "pipeline.json").write_text('{"examiner_unexamined_stays": false}', encoding="utf-8")
-        self._landed(_batch(ids=self.ids))
-        self.assertEqual(self._open_ids(), [])
-
     def test_order_is_update_sync_list_stale_save_then_close(self):
         result = self._landed(_batch(ids=self.ids))
         self.assertEqual(

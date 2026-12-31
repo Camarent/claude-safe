@@ -17,6 +17,7 @@ from .planning import OPENAPI_PIN_KEY
 from .planning_affected import AFFECTED_EMPTY_EXITS_KEY, AFFECTED_TEST_CMD_KEY, CHANGED_TESTS_MAX_KEY
 from .pr_gates import CI_PATH_LEGACY_KEY
 from .publish import publish_entries
+from .removed import REMOVED_SETTINGS
 from .setting_parsers import count_setting
 from .turn_limits import TURN_KEYS
 
@@ -217,7 +218,7 @@ def _file_sig(path):
 
 def project(workspace) -> dict:
     """-> PROJECT_DEFAULTS overlaid, in this order, with <workspace>/pipeline.json, then <workspace>/pipeline.local.json (git-ignored per-run overrides), then the JSON object in env ENV_OVERRIDES (unknown keys kept; a missing file or variable means nothing to overlay, a broken one raises ConfigError naming its source).
-    An invalid `gates`, or a legacy `full_test` key, raises ConfigError; a legacy `ci_like_path` tool setting (renamed `ci_path`) is ignored with one stderr warning.
+    An invalid `gates`, or a legacy `full_test` key, raises ConfigError; a legacy `ci_like_path` tool setting (renamed `ci_path`) is ignored with one stderr warning, and so is a setting that is gone (REMOVED_SETTINGS).
     Memoized per process on the workspace, the pipeline.json and pipeline.local.json mtime/size, and the env text: a change to any of them shows at once. The release branch detected from git is memoized on the git state signature (detected_release_branch), so repo HEAD/branch changes show at once. Returns a fresh copy."""
     key = (
         os.path.abspath(workspace),
@@ -285,6 +286,19 @@ def _check_test_commands(cfg) -> None:
         raise ConfigError(f"pipeline.json: `{CHANGED_TESTS_MAX_KEY}` must be a whole number from 0 up, got {cfg[CHANGED_TESTS_MAX_KEY]!r}")
 
 
+_TOLD_REMOVED: set[str] = set()  # the settings that are gone and were named in this process: a job worktree has the same file again
+
+
+def _drop_removed(cfg) -> None:
+    """Take each setting that is gone (REMOVED_SETTINGS) out of CFG, with one stderr line per process that says what happens now."""
+    for key in [k for k in cfg if k in REMOVED_SETTINGS]:
+        del cfg[key]
+        if key in _TOLD_REMOVED:
+            continue
+        _TOLD_REMOVED.add(key)
+        sys.stderr.write(f"pipeline.json: the setting `{key}` is gone and is ignored: {REMOVED_SETTINGS[key]}; remove it from the file\n")
+
+
 def _load_project(workspace, env_text=""):
     cfg = dict(PROJECT_DEFAULTS)
     path = os.path.join(workspace, "pipeline.json")
@@ -299,6 +313,7 @@ def _load_project(workspace, env_text=""):
         cfg.update(data)
     cfg.update(_local_overrides(workspace))
     cfg.update(_env_overrides(env_text))
+    _drop_removed(cfg)
     if "full_test" in cfg:
         raise ConfigError('pipeline.json: `full_test` is no longer supported; move its commands into `gates` ([{"name": ..., "cmd": ...}])')
     if CI_PATH_LEGACY_KEY in (cfg.get("tool_settings") or {}):

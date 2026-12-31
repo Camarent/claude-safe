@@ -5,7 +5,7 @@ import sys
 
 from .agents import agent_types
 from .configuration import CLAUDE_PROVIDER, ENV_MAX_DISPATCH, EV_DISPATCH, MODEL_OPUS, MODEL_SONNET
-from .entry_cards import examiner_count
+from .feature_entries import examiner_count
 from .tasks import parse_flags, parse_tasks
 
 # fixed part: heavy sessions every stage may use besides its tasks (each is one Sonnet or Opus session)

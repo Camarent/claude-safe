@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, cli_feature, examiner, plan_run, request_entries
 from pipeline.backlog_file import parse_line
-from pipeline.entry_cards import entries_of_text, folder_entries, task_entries
+from pipeline.feature_entries import entries_of_text, folder_entries, task_entries
 
 L7 = "- L7 2026-12-30 [bug] a cut run loses its rows | done: a cut run keeps every row | src: docs/a.md | from: demo"
 L8 = "- L8 2026-12-30 [change] the total is wrong | done: the total counts each row | from: demo"
@@ -108,23 +108,21 @@ class RequestEntriesTest(unittest.TestCase):
         self.assertEqual([e.id for e in entries_of_text(entries, "# task-1: L8 fill the L2 cache\n")], ["L8"])
         self.assertEqual(entries_of_text(entries, "# task-1: fill the L2 cache\n"), [])
 
-    def test_an_empty_request_and_the_setting_off_write_nothing(self):
+    def test_an_empty_request_writes_nothing(self):
         self.assertEqual(self.ensure(" \n"), [])
-        self.setting(request_entries=False)
-        self.assertEqual(self.ensure(PROSE), [])
         self.assertIsNone(self.file_text())
 
     def test_each_entry_of_the_request_gets_an_examiner_in_the_last_phase(self):
         self.ensure(f"{L7}\n{L8}\n")
         a = argparse.Namespace(dir=self.root, stage="f")
-        self.assertEqual([k for k, _ in examiner.examiner_kinds(a, {"entry_examiner": True})], ["audit-exam-L7", "audit-exam-L8"])
+        self.assertEqual([k for k, _ in examiner.examiner_kinds(a, {})], ["audit-exam-L7", "audit-exam-L8"])
 
     def test_the_one_entry_of_a_prose_request_belongs_to_every_task_and_gets_one_examiner(self):
         (entry,) = self.ensure(PROSE)
         Path(self.folder, "task-1.md").write_text("# task-1: open the panel\n\nTest: x\nDone: it opens\n", encoding="utf-8")
         self.assertEqual(task_entries(self.root, "f", "task-1"), [entry])
         a = argparse.Namespace(dir=self.root, stage="f")
-        self.assertEqual(examiner.examiner_kinds(a, {"entry_examiner": True}), [("audit-exam-L0", "examiner")])
+        self.assertEqual(examiner.examiner_kinds(a, {}), [("audit-exam-L0", "examiner")])
         self.assertIn(".work/f/request.md", examiner.exam_prompt(a, {"branch_release": "master", "branch_work": "work"}, "audit-exam-L0", ""))
 
     def test_the_planner_is_told_to_name_the_entry_of_each_task_only_when_there_are_two(self):
@@ -168,10 +166,10 @@ class PlanRunWritesEntriesTest(unittest.TestCase):
         ):
             return plan_run.run(a)
 
-    def test_a_plan_run_from_a_prompt_file_writes_the_entries_before_the_architect_and_starts_no_probe(self):
+    def test_a_plan_run_from_a_prompt_file_writes_the_entries_before_the_architect(self):
         self.assertEqual(self.plan(f"Close them.\n{L7}\n{L8}\n"), 0)
         self.assertEqual([e.id for e in folder_entries(os.path.join(self.root, ".work", "f"))], ["L7", "L8"])
-        self.assertEqual([agent for agent, _ in self.seen], ["architect"])  # the probe is off by default
+        self.assertEqual([agent for agent, _ in self.seen], ["architect"])
         self.assertIn("The request holds the entries L7, L8", self.seen[0][1])
 
     def test_a_dry_run_writes_nothing(self):

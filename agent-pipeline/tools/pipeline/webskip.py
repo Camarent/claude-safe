@@ -16,7 +16,7 @@ from .configuration import (
     webtest_tools_missing,
 )
 from .configuration.entry_flow import EXAMINER_STEP_PREFIX, UNCHECKED_KEY, UNCHECKED_LINE, UNEXAMINED_KEY, UNEXAMINED_REASON
-from .entry_cards import entry_of_step
+from .feature_entries import entry_of_step
 from .stagedir import resolve_stage
 from .util import read_jsonl, read_text
 
@@ -32,8 +32,8 @@ def ux_line() -> str:
 
 
 def _newest_examined(root: str) -> dict[str, dict[str, Any]]:
-    """-> {entry id, or the step id of the pairs step: the newest examiner report event} of the stage folder ROOT. A second look's event holds what is still
-    open of the first look too (audit_intake)."""
+    """-> {entry id: the newest examiner report event} of the stage folder ROOT. A second look's event holds what is still
+    open of the first look too (audit_intake). A step of an older version that names no entry stands under its step id."""
     return {
         entry_of_step(step) or step: e
         for e in read_jsonl(os.path.join(root, ORCH_LOG))
@@ -42,7 +42,7 @@ def _newest_examined(root: str) -> dict[str, dict[str, Any]]:
 
 
 def unchecked_of(d: str, stage: str, entry: str) -> list[str]:
-    """-> the scenarios of ENTRY (or of the pairs step, by its step id) the newest examiner of the stage (project D) could not run."""
+    """-> the scenarios of ENTRY the newest examiner of the stage (project D) could not run."""
     return _newest_examined(resolve_stage(d, stage)).get(entry, {}).get(UNCHECKED_KEY, [])
 
 

@@ -24,8 +24,8 @@ from .configuration import (
 from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.status_marks import STATUS_KEYS_TEXT
 from .entry import name_of_stage
-from .fix_class import class_clause, entries_clause
 from .fix_cover import DROPPED_KEYS, cover_clause, drops_of
+from .fix_scope import entries_clause
 from .open_findings import earlier_clause
 from .phase_context import brief_digest
 from .steps_phase import step
@@ -82,7 +82,6 @@ def fix_step(a, tasks, sid, reports, what, key, why, asked: list[dict] | None = 
         f"Every fix task file gets the header line `Audit-fix: yes` (the arch audit then never counts it as the stage's e2e task). "
         f"If the report shows the tool or environment failed (browser did not start, server unreachable, toolchain missing) "
         f"and not a defect in the change, plan nothing and reply BLOCKED."
-        + class_clause(a.dir)
         + entries_clause(a.dir, stage)
         + digest
         + (STALE_REPORT_NOTE.format(retry=f"{tool_cmd('orch.py')} retry {name_of_stage(stage)} --step {STALE_RETRY_STEP}") if asked is None else "")

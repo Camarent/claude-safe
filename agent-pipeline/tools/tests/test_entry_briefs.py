@@ -1,4 +1,4 @@
-"""The dev and the reviewer brief of a task carry the backlog entry the task closes, and its card."""
+"""The dev and the reviewer brief of a task carry the backlog entry the task closes."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, entry_cards
+from pipeline import briefs, feature_entries
 
 LINE = "- L7 2026-12-30 [bug] a cut run loses its rows | done: a cut run keeps every row | src: docs/a.md,docs/b.md | from: demo"
 OTHER = "- L8 2026-12-30 [bug] the total is wrong | done: the total counts each row | from: demo"
@@ -43,11 +43,6 @@ class EntryBriefTest(unittest.TestCase):
             self.assertIn(LINE, brief)
             self.assertNotIn(OTHER, brief)
 
-    def test_the_card_of_the_entry_goes_along(self):
-        self.write(".work/f/cards/L7.md", "## Scenarios\n- cut after row 2: rows 1 and 2 stay\n")
-        for brief in self.briefs():
-            self.assertIn("cut after row 2: rows 1 and 2 stay", brief)
-
     def test_a_phase_task_reads_the_entries_of_its_feature(self):
         self.write(".work/f/phases/01-a/task-1.md", "# task-1: L8: count\n\nTest: x\nDone: y\n")
         for brief in self.briefs(stage="f/phases/01-a"):
@@ -64,12 +59,7 @@ class EntryBriefTest(unittest.TestCase):
 
     def test_an_entry_header_wins_over_the_title(self):
         self.write(".work/f/task-1.md", "# task-1: L7: keep the rows\nEntry: L8\n\nTest: x\nDone: rows stay\n")
-        self.assertEqual([e.id for e in entry_cards.task_entries(self.root, "f", "task-1")], ["L8"])
-
-    def test_the_setting_turns_it_off(self):
-        self.write("pipeline.json", json.dumps({"worktrees": False, "testrun": False, "qualityrun": False, "entry_briefs": False}))
-        for brief in self.briefs():
-            self.assertNotIn(LINE, brief)
+        self.assertEqual([e.id for e in feature_entries.task_entries(self.root, "f", "task-1")], ["L8"])
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 """The settings of the turn caps that turn_caps.py works out, with their project defaults (gathered into PROJECT_DEFAULTS through `__project_defaults__`).
 
-How the numbers were found: docs/modules/settings.md. The defaults of the auditors are in audit.py, those of the examiner and the probe in entry_flow.py."""
+How the numbers were found: docs/modules/settings.md. The defaults of the auditors are in audit.py, those of the examiner in entry_flow.py."""
 
-from .entry_flow import EXAMINER_TURNS_KEY, PROBE_TURNS_KEY
+from .entry_flow import EXAMINER_TURNS_KEY
 
 AUDITOR_TURNS_KEY = "auditor_max_turns"  # base cap of an auditor session
 AUDITOR_RERUN_TURNS_KEY = "auditor_escalate_max_turns"  # base cap of the Opus rerun after an auditor ESCALATE
@@ -15,7 +15,6 @@ TURN_KEYS = (  # each is a count of 0 or more (project._check_turn_caps)
     AUDITOR_RERUN_TURNS_KEY,
     REVIEWER_TURNS_KEY,
     EXAMINER_TURNS_KEY,
-    PROBE_TURNS_KEY,
     TURN_CAP_LINES_KEY,
     TURN_CAP_STEP_KEY,
     TURN_CAP_MAX_KEY,

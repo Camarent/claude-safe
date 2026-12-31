@@ -105,16 +105,3 @@ def totals_of(session_id) -> dict[str, Any]:
     if stamps:  # no timestamps: leave seconds to the caller's result value
         out["seconds"] = round((max(stamps) - min(stamps)).total_seconds(), 1)
     return out
-
-
-def context_of(session_id) -> int:
-    """-> the context tokens of the last assistant message of SESSION_ID; 0 when no readable transcript holds one."""
-    size = 0
-    for path in transcript_paths(session_id):
-        try:
-            for rec in _records(path):
-                found = _assistant_usage(rec)
-                size = sum(found[1].values()) or size if found else size
-        except OSError:
-            continue
-    return size

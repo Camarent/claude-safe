@@ -54,10 +54,6 @@ class AuditBriefTest(unittest.TestCase):
                 self.assertIn("one test file at a time", brief)
                 self.assertIn("run no test suite", brief)
 
-    def test_without_the_setting_the_entries_stay_out(self):
-        self.setting(entry_briefs=False)
-        self.assertNotIn(L7, self.brief("arch-auditor"))
-
     def test_a_finding_outside_the_entries_never_counts_as_blocking(self):
         text = f"VERDICT: FIXES\n## Findings\n- high store.py save: loses rows\n{OFF}\n- {FINDING}\n## Notes\n- x\n"
         severe, off = older_split(text)
@@ -67,8 +63,6 @@ class AuditBriefTest(unittest.TestCase):
         a = argparse.Namespace(dir=self.root, stage="f")
         self.assertIn("The exception: this audit covers security", audit_format._entries_clause(a, True))
         self.assertNotIn("The exception", audit_format._entries_clause(a))
-        self.setting(off_entry_security_blocks=False)
-        self.assertNotIn("The exception", audit_format._entries_clause(a, True))
 
     def test_the_arch_auditor_file_lets_the_entries_in(self):
         text = Path(__file__).parents[2].joinpath("agents", "arch-auditor.md").read_text(encoding="utf-8")
@@ -78,9 +72,9 @@ class AuditBriefTest(unittest.TestCase):
 
 
 class OffEntryBacklogTest(EntryStage, unittest.TestCase):
-    def security(self, line, word="FIXES", **setting):
+    def security(self, line, word="FIXES"):
         """The sec audit answers WORD with LINE outside the entries. -> its recorded report, and the backlog text."""
-        self.setting(sec_audit_paths=[], **setting)
+        self.setting(sec_audit_paths=[])
         got = self.answer(self.to_audits()["audit-sec"], f"VERDICT: {word}\n{OFF}\n- {line}\n")
         backlog = Path(self.d, BACKLOG_NOTES_PATH)
         return got["verdict"], backlog.read_text(encoding="utf-8") if backlog.exists() else ""
@@ -105,16 +99,11 @@ class OffEntryBacklogTest(EntryStage, unittest.TestCase):
         self.assertEqual(verdict, "CLEAN")
         self.assertIn("tools/up.py", backlog)
 
-    def test_the_setting_lets_a_critical_one_go_to_the_backlog(self):
-        verdict, backlog = self.security("critical tools/up.py save: x", off_entry_security_blocks=False)
-        self.assertEqual(verdict, "CLEAN")
-        self.assertIn("tools/up.py", backlog)
-
     def test_an_arch_audit_covers_security_when_no_sec_audit_ran(self):
         d, body = {"role": "arch-auditor", "task": "audit-arch"}, f"VERDICT: CLEAN\n{OFF}\n- high tools/up.py: x\n"
         sec = [{"ev": "dispatch", "role": "sec-auditor"}]
-        self.assertEqual(security_findings(self.d, d, body, []), ["high tools/up.py: x"])
-        self.assertEqual(security_findings(self.d, d, body, sec), [])
+        self.assertEqual(security_findings(d, body, []), ["high tools/up.py: x"])
+        self.assertEqual(security_findings(d, body, sec), [])
 
     def test_the_backlog_gets_the_finding_and_no_fix_round_starts(self):
         steps = self.to_audits()

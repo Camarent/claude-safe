@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
-from . import claude, session_resume
+from . import claude
 from .configuration import (
     CLAUDE_PROVIDER,
     ENV_AGENT_KIND,
@@ -56,12 +56,9 @@ def _claude_model(args) -> str:
     return args[args.index("--model") + 1] if "--model" in args else ""
 
 
-def _claude_usage(res, args, run, before) -> dict[str, Any]:
-    """-> the usage dict of a claude run RES of ARGS: its guard rows come from the stage scratch log of RUN.
-    BEFORE: the counts of the session it went on in, None for a fresh one."""
+def _claude_usage(res, args, run) -> dict[str, Any]:
+    """-> the usage dict of a claude run RES of ARGS: its guard rows come from the stage scratch log of RUN."""
     out = claude.usage(res, claude.guard_rows(run.env_extra.get(ENV_SCRATCH_DIR, ""), run.token), turn_cap=claude.max_turns_of(args))
-    if before:
-        out = session_resume.since(out, res, before)
     out.update(provider=CLAUDE_PROVIDER, model=_claude_model(args))
     return out
 
@@ -69,23 +66,21 @@ def _claude_usage(res, args, run, before) -> dict[str, Any]:
 def _claude_session(args, cwd, run) -> dict[str, Any]:
     """The claude run of ARGS in the usage-limit loop (see session). At a usage limit the run asks RUN.on_limit for another answer, else it waits for the reset."""
     waited = 0.0
-    earlier = session_resume.resumed_session(args)
-    before = session_resume.session_counts(earlier) if earlier else None
     while True:
         extra = {k: v for k, v in (("done_file", run.done_file), ("env_extra", run.env_extra), ("pgid_file", run.pgid_file)) if v}
         res = claude.run_claude(args, cwd, run.timeout, **extra)
         if run.limit_text and res.get("result") == SESSION_TIMEOUT_RESULT:
             res = {**res, "result": f"{SESSION_TIMEOUT_RESULT}: {run.limit_text}"}
         if res.get("stopped"):
-            return _claude_usage(res, args, run, before)
+            return _claude_usage(res, args, run)
         lw = claude.limit_wait(res, run.now())
         if lw is None:
-            return _claude_usage(res, args, run, before)
+            return _claude_usage(res, args, run)
         other = run.on_limit(res) if run.on_limit else None
         if other is not None:
             return other
         if waited + lw.seconds > LIMIT_WAIT_MAX_S:
-            return _claude_usage(res, args, run, before)
+            return _claude_usage(res, args, run)
         print(f"wave: usage limit hit ({res.get('result')!r}); waiting {lw.seconds / 60:.0f} min, then running the session again", file=sys.stderr, flush=True)
         waited += claude.limit_sleep(lw, run.sleep, run.now, claude.tool_setting("LIMIT_RECHECK_S"), run.probe)
 

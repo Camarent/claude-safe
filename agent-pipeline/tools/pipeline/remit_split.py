@@ -157,7 +157,7 @@ def remit_verdict(a, d, v, body, evs=()):
     """EVS: the events of the stage log (_remit reads which audits ran). -> (verdict, ignored lines). An auditor's FIXES caused only by FAIL lines on Plan.md checklist items outside its remit becomes CLEAN: those findings are logged as ignored, not fixed.
     An auditor's FIXES whose every severe line is a should-fix that repeats an open roadmap item (pipeline.json `roadmap_file`) becomes CLEAN the same way.
     A critical or high security finding outside the entries (entry_leftovers.security_findings) keeps the FIXES."""
-    if v == FIXES and security_findings(a.dir, d, body, evs):
+    if v == FIXES and security_findings(d, body, evs):
         return v, []
     cfg = project(a.dir)
     known = _roadmap_only(a, cfg, d, v, body) or _older_only(d, v, body)

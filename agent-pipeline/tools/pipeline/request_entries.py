@@ -1,6 +1,6 @@
 """The entries of a feature that was not made from the backlog: `cs-plan run` writes them from its request.
 
-Entry text in the briefs, the cards and the examiners all read the entries file of the feature (entry_cards). A feature that starts from a prompt file
+The entry text in the briefs and the examiners read the entries file of the feature (feature_entries). A feature that starts from a prompt file
 had none, so none of them ran. Here the request gives the file: the backlog lines it holds, unchanged, and one entry that names the stored
 request as its source for the rest of its text, or for the whole request when it lists no entry."""
 
@@ -18,7 +18,6 @@ from .configuration import (
     project,
 )
 from .configuration.entry_flow import (
-    REQUEST_ENTRIES_KEY,
     REQUEST_ENTRY_DONE,
     REQUEST_ENTRY_ID,
     REQUEST_ENTRY_PROBLEM,
@@ -28,8 +27,7 @@ from .configuration.entry_flow import (
     REQUEST_REST_DONE,
     REQUEST_REST_KEY,
 )
-from .entry_cards import folder_entries
-from .entry_probe import card_rules
+from .feature_entries import folder_entries
 from .util import read_text, write_text
 
 _LIST_MARKS = "-*"
@@ -78,11 +76,11 @@ def _outdated(text: str, mark: str) -> bool:
 def ensure(root: str, feature: str, folder: str, goal: str, today: str = "") -> list[Entry]:
     """Write the entries file of FEATURE (work folder FOLDER, project ROOT) from its request text GOAL when it has none, or one made from another text:
     the entries GOAL lists, and one for its other text when it lists none or that text has REQUEST_REST_KEY characters. -> the entries written; [] when the file
-    is up to date or was not made here (the backlog loop wrote it), the request is empty or the project turned REQUEST_ENTRIES_KEY off."""
+    is up to date or was not made here (the backlog loop wrote it), or the request is empty."""
     cfg = project(root)
     path = entries_path(folder)
     mark = REQUEST_MARK.format(digest=hashlib.sha256(goal.encode()).hexdigest())
-    if not goal.strip() or not cfg.get(REQUEST_ENTRIES_KEY) or (os.path.exists(path) and not _outdated(read_text(path), mark)):
+    if not goal.strip() or (os.path.exists(path) and not _outdated(read_text(path), mark)):
         return []
     root = os.path.abspath(root)
     src = os.path.relpath(os.path.join(folder, REQUEST_FILE), root)
@@ -96,10 +94,10 @@ def ensure(root: str, feature: str, folder: str, goal: str, today: str = "") -> 
 
 
 def planner_rules(root: str, folder: str, one_phase: bool = False) -> str:
-    """-> the planner's rules for the entries of the feature in FOLDER: the card rules, and for two or more entries the rule that a task names its entry.
+    """-> the planner's rules for the entries of the feature in FOLDER: for two or more entries the rule that a task names its entry, else "".
     ONE_PHASE: the brief plans one phase, which covers its own entries only, not every entry."""
     entries = folder_entries(folder)
     note = (REQUEST_PHASE_NOTE if one_phase else REQUEST_PLAN_NOTE).format(
         ids=", ".join(e.id for e in entries), path=os.path.relpath(entries_path(folder), os.path.abspath(root))
     )
-    return card_rules(root, folder) + (note if len(entries) > 1 else "")
+    return note if len(entries) > 1 else ""
