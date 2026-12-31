@@ -4,12 +4,11 @@ its check is written again before anybody builds it."""
 import os
 import sys
 import unittest
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import fix_round
 from tests.orch_harness import start_index_patch, stop_index_patch
-from tests.support.entry_stage import FAULT, EntryStage, report
+from tests.support.entry_stage import FAULT, FixRoundDrive, report
 
 HEADERS = "Fault-class: a cut run drops its open row\nOther-sites: none - grep save over tools\n"
 
@@ -22,40 +21,10 @@ def tearDownModule():
     stop_index_patch()
 
 
-class FixRoundStageTest(EntryStage, unittest.TestCase):
+class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.setting(fix_class_check=True)  # off by default
-        self.plans = {}
-
-    def add_task(self, tid, title, head):
-        tasks = Path(self.d, ".work/s/TASKS.md")
-        text = tasks.read_text(encoding="utf-8")
-        if f"- {tid} " not in text:
-            tasks.write_text(text.replace("\n\nGraph:", f"\n- {tid} {title} - review: task\n\nGraph:"), encoding="utf-8")
-        Path(self.d, f".work/s/{tid}.md").write_text(f"# {tid}: {title}\n{head}\nTest: x\nDone: y\n", encoding="utf-8")
-
-    def plain_answer(self, d):
-        agent = d["agent"]
-        if agent == "examiner":
-            return report("met")
-        return f"VERDICT: {'PASS' if agent in ('tester', 'reviewer') else 'CLEAN' if 'audit' in agent else 'DONE'}"
-
-    def drive(self, answers=None):
-        """Run the stage on; PLANS holds the task each run of a fix-plan step writes. -> the steps in order, then the last decision."""
-        order: list[str] = []
-        for _ in range(60):
-            r = self.go("next")
-            if r["action"] != "dispatch":
-                return [*order, r["action"]], r.get("message", "")
-            for d in r["dispatches"]:
-                step = self.step_of(d)
-                order.append(step)
-                if self.plans.get(step):
-                    self.add_task(*self.plans[step].pop(0))
-                queue = (answers or {}).get(step)
-                self.answer(d, queue.pop(0) if queue else self.plain_answer(d))
-        raise AssertionError(f"no end: {order}")
 
     def test_an_older_fix_task_of_another_entry_does_not_block_the_plan(self):
         self.add_task("task-2", "L8: red test", "Origin: fix-plan\n" + HEADERS)

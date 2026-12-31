@@ -12,6 +12,9 @@ ENTRY_SESSION_KEY = "entry_session"  # a dev goes on in the finished session of 
 SESS_RESUMED = "resumed"  # metrics session field of such a run
 OFF_ENTRY_SECURITY_KEY = "off_entry_security_blocks"  # a critical or high security finding outside the entries still asks for a fix
 FIX_CLASS_KEY = "fix_class_check"  # a fix plan names the fault class and its other sites, checked by script
+FIX_COVER_KEY = "fix_cover_check"  # a fix plan names every audit report that asked for fixes, checked by script
+FIX_COVER_PREFIX = "fix-cover:"  # plan check error: an audit said FIXES and no task of the fix plan answers it
+ANSWERS_HEADER = "Answers"  # task file header `Answers: audit-sec`: the audit reports whose findings the fix task fixes
 REQUEST_ENTRIES_KEY = "request_entries"  # cs-plan run writes the entries file of a feature that has none, from its request
 REQUEST_ENTRY_ID = "L0"  # the id of the one entry that stands for a whole request; a backlog file numbers from 1
 REQUEST_ENTRY_DONE = "every statement of the request holds in the running code"  # its done sentence
@@ -111,6 +114,7 @@ __project_defaults__: dict = {
     ENTRY_SESSION_KEY: False,
     OFF_ENTRY_SECURITY_KEY: True,
     REQUEST_ENTRIES_KEY: True,
+    FIX_COVER_KEY: True,
     FIX_CLASS_KEY: False,  # off: its header check stopped three runs and has no recorded catch (2026-12-31)
     UNCHECKED_BLOCKS_KEY: False,
     UNEXAMINED_STAYS_KEY: True,

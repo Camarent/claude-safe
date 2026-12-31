@@ -41,6 +41,7 @@ from .configuration import (
 from .configuration.entry_flow import EXAMINER_MODEL_KEY
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .examiner import exam_prompt, examiner_kinds
+from .fix_cover import cover_clause
 from .steps_history import history
 from .steps_phase import last_verdict, step
 from .util import append_event, paths, read_text
@@ -285,7 +286,9 @@ def _fix_phases(a, cfg, run: AuditRun, tasks, audit_dir, bad, rnd=1):
             tasks,
             f"fix-plan-{rnd}",
             [f".work/{stage}/audits/{k}{prev}.md" for k, _ in bad],
-            f"the audits found blocker / should-fix items in {reports}." + (fix_nits_clause(a.dir, stage, [k for k, _ in bad]) if rnd == 1 else ""),
+            f"the audits found blocker / should-fix items in {reports}."
+            + cover_clause(a.dir, [k + prev for k, _ in bad])
+            + (fix_nits_clause(a.dir, stage, [k for k, _ in bad]) if rnd == 1 else ""),
             f"fix-plan-{rnd}",  # the lead cache is per round: round 2 must not get round 1's leads
             f"{', '.join(k + prev for k, _ in bad)} said FIXES",
         )
