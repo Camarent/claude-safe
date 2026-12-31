@@ -22,8 +22,6 @@ Always: if the lead names a task file (`.work/<stage>/task-N.md`), first list ev
 
 Alternatives: a `Done:` with alternatives (`A or B`, `never raises`) is checked on each alternative in the first round; list every missing case together.
 
-Gates rule: a gate marked RAN in the dev's `Gates:` line that you rerun and see red is a FAIL. Details: `reviewer/rare-rules.md` (Gates).
-
 Standing checks:
 - Test edits (a test the change breaks by design, or a test outside `Affected tests`): read `reviewer/rare-rules.md` (Test edits).
 - A hard-coded `skip`/`todo`, a silent skip or process.exit(0) on a missing resource, or a skipped test in the touched area = defect (skip must be dynamic); count skipped.

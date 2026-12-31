@@ -16,17 +16,23 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline.backlog_file import unknown_task
 from pipeline.configuration import (
+    BLOCKED,
+    DEV,
+    DONE,
     ENV_AGENT_KIND,
     ENV_REPORT_FILE,
     ENV_REPORT_STEP,
     FIX_ROOT_CAUSE_KEY,
     PLAN_REVIEW_REPORT_FILE,
     WORK_DIR,
+    ConfigError,
     report_input_path,
 )
 from pipeline.fixer_report import report_root_cause
+from pipeline.report_preflight import missing_in
 from pipeline.report_write import ReportError, fix_report, task_report
 from pipeline.util import write_text
+from pipeline.verdicts import verdict
 from review_guard_rules import is_fix_report, is_report
 
 
@@ -71,6 +77,21 @@ def _fix_text(raw: str, path: str, environ: Mapping[str, str], cwd: Path) -> str
     return text
 
 
+def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:
+    """-> the task report from RAW. ReportError when a dev says DONE and the text lacks a line the task's Done criteria ask for."""
+    role, step = environ.get(ENV_AGENT_KIND, ""), environ.get(ENV_REPORT_STEP, "")
+    text = task_report(raw, role, step)
+    if role != DEV or verdict(role, text)[0] != DONE:
+        return text
+    try:
+        missing = missing_in(path, step, text)
+    except (ConfigError, RuntimeError) as err:
+        raise ReportError(f"the project's pipeline files are broken, so a DONE cannot be checked: {err}. Report {BLOCKED} with this reason") from err
+    if missing:
+        raise ReportError("; ".join(missing))
+    return text
+
+
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cs-report", description="Write a report file from checked fields.")
     write = parser.add_subparsers(dest="command", required=True).add_parser(
@@ -83,10 +104,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         path = _target(args.report, environ, cwd or Path.cwd())
         source = Path(report_input_path(path))
         raw = _input(source)
-        if is_fix_report(path):
-            text = _fix_text(raw, path, environ, cwd or Path.cwd())
-        else:
-            text = task_report(raw, environ.get(ENV_AGENT_KIND, ""), environ.get(ENV_REPORT_STEP, ""))
+        text = _fix_text(raw, path, environ, cwd or Path.cwd()) if is_fix_report(path) else _task_text(raw, path, environ)
         write_text(path, text)
     except ReportError as err:
         print(f"report not written: {err}", file=sys.stderr)

@@ -239,7 +239,7 @@ class RoutingTest(OrchHarness):
         self.answer(g, f"VERDICT: FAIL\nFAIL x a.py:1\ndiff-sha: {sha}")
         self.answer(self.next(), "VERDICT: DONE")
         self.scope_done()
-        with mock.patch.object(steps_review, "job_diff", return_value="same"):
+        with mock.patch.object(steps_review, "task_diff", return_value="same"):
             self.assertEqual(self.next()["agent"], "reviewer")
 
     def test_gate_done_goes_to_reviewer(self):

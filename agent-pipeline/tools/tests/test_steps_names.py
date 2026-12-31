@@ -185,7 +185,6 @@ HEAD_NAMES = [
     "task_type_of",
     "testrun_on",
     "tool_cmd",
-    "uncommitted_diff",
     "verify_command",
     "webtest_prompt",
     "work_path",
