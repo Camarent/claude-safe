@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_format, briefs, phases, verdicts
-from pipeline.configuration import PASS, REPORT_WRITE_CMD
+from pipeline.configuration import PASS, REPORT_WRITE_CMD, report_input_path
 from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_BLOCK_ASK, STATUS_KEYS_TEXT
 from pipeline.configuration.verdicts import FAIL, REVIEWER
 
@@ -53,7 +53,9 @@ class StatusBlockAskTest(unittest.TestCase):
         for role, words in (("dev", "DONE|ESCALATE|BLOCKED"), ("reviewer", "PASS|FAIL|ESCALATE")):
             with self.subTest(role=role):
                 prompt = self._prompt(role)
-                self.assertEqual(prompt.count(f"`{REPORT_WRITE_CMD} <<'REPORT_END'`"), 1)
+                self.assertEqual(prompt.count(f"`{REPORT_WRITE_CMD}`"), 1)
+                self.assertNotIn("<<", prompt)  # Claude Code refuses a heredoc that holds a brace, a quote or a backslash in the wrong place
+                self.assertIn(report_input_path(os.path.join(self.root, ".work", self.stage, "reports", "report-x1.md")), prompt)
                 self.assertIn(f"the key verdict ({words})", prompt)
                 self.assertEqual(prompt.count(STATUS_KEYS_TEXT), 1)
                 self.assertNotIn(STATUS_BLOCK_ASK, prompt)

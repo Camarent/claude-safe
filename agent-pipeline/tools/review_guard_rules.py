@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 
-from pipeline.configuration import ENV_SCRATCH_DIR, HOST_AGENT_PREFIX, QRUN_WRAPPER, SCRATCH_ENV, WORK_DIR
+from pipeline.configuration import ENV_SCRATCH_DIR, HOST_AGENT_PREFIX, QRUN_WRAPPER, REPORT_INPUT_SUFFIX, SCRATCH_ENV, WORK_DIR
 from pipeline.qrun_chain import is_qrun, strip_prefix
 
 PATH_KEYS = {"Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
@@ -171,7 +171,9 @@ def main_checkout_why(path, cwd):
         return ""
     main = os.path.dirname(common)
     real = resolve(path, cwd)
-    if under(real, top) or not under(real, main) or is_report(real) or is_fix_report(real):  # both reports live in the main checkout's .work/ by design
+    if (
+        under(real, top) or not under(real, main) or is_report(real) or is_fix_report(real.removesuffix(REPORT_INPUT_SUFFIX))
+    ):  # both reports live in the main checkout's .work/ by design
         return ""
     rel = os.path.relpath(real, main)  # the same file, as a path inside the worktree
     return f"Edit the job worktree, not the main checkout: {path} is in {main}, outside this worktree {top}. Use the worktree-relative path {rel} (under {top}) instead."

@@ -8,7 +8,6 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cs_report
@@ -22,6 +21,7 @@ from pipeline.configuration import (
     FIX_CAUSES,
     PLAN_REVIEW_REPORT_FILE,
     REPORT_WRITE_CMD,
+    report_input_path,
 )
 from pipeline.configuration.status_marks import STATUS_FENCE
 from pipeline.configuration.verdicts import FIXER, PLAN_REVIEWER, REPORT_TOOL_ROLES
@@ -135,11 +135,19 @@ class CommandTest(unittest.TestCase):
         self.reports.mkdir(parents=True)
         self.own = self.reports / "report-a1.md"
 
-    def _run(self, raw, *args, **environ):
+    def _call(self, *args, **environ):
         err = io.StringIO()
-        with mock.patch("sys.stdin", io.TextIOWrapper(io.BytesIO(raw.encode()))), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             code = cs_report.main(["write", *args], environ, self.root)
         return code, err.getvalue()
+
+    def _run(self, raw, *args, **environ):
+        """The two steps of an agent: the input file beside the report, then the command."""
+        report = self.root / (args[1] if args else environ.get(ENV_REPORT_FILE, "none.md"))
+        source = Path(report_input_path(os.path.realpath(report)))
+        source.write_text(raw, encoding="utf-8")
+        self.addCleanup(source.unlink, missing_ok=True)
+        return self._call(*args, **environ)
 
     def _session(self, role):
         return {ENV_AGENT_KIND: role, ENV_REPORT_FILE: str(self.own)}
@@ -153,12 +161,32 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((code, self.own.exists()), (1, False))
         self.assertIn("report not written: verdict 'PASS' is not one of", err)
 
+    def test_text_a_shell_check_would_refuse_reaches_the_report_unchanged(self):
+        hostile = "{\"a\": 1} {'b': 2} `ls` $(id) ${HOME} it's\n# head\n\\ \\\n> /etc/x < y && z | w; <<'REPORT_END'\nREPORT_END\n\"open"
+        finding = {**NIT, "text": hostile}
+        self.assertEqual(self._run(_input(hostile, verdict="PASS", findings=[finding]), **self._session("reviewer")), (0, ""))
+        text = self.own.read_text(encoding="utf-8")
+        self.assertIn(hostile, text)
+        self.assertEqual((status_block(text) or {})["findings"], [finding])
+
+    def test_the_input_file_goes_with_the_written_report_and_stays_for_a_correction(self):
+        source = Path(report_input_path(str(self.own)))
+        self._run(_input("x", verdict="PASS"), **self._session("dev"))
+        self.assertTrue(source.exists())
+        self._run(_input("x", verdict="DONE"), **self._session("dev"))
+        self.assertEqual(list(self.reports.iterdir()), [self.own])
+
+    def test_a_missing_input_file_is_named(self):
+        code, err = self._call(**self._session("dev"))
+        self.assertEqual((code, self.own.exists()), (1, False))
+        self.assertIn(f"write the fields and the text to {report_input_path(str(self.own))} first", err)
+
     def test_input_that_is_not_utf8_is_refused_with_the_reason(self):
-        for locale in ("C", "C.UTF-8"):  # Python reads stdin with another error rule in each
+        Path(report_input_path(str(self.own))).write_bytes(b'{"verdict": "DONE"}\nbad \xff byte')
+        for locale in ("C", "C.UTF-8"):  # the locale must not decide how a bad byte is read
             with self.subTest(locale=locale):
                 done = subprocess.run(
                     [sys.executable, "-I", cs_report.__file__, "write"],
-                    input=b'{"verdict": "DONE"}\nbad \xff byte',
                     env={**os.environ, **self._session("dev"), "LC_ALL": locale},
                     capture_output=True,
                     check=False,
@@ -181,8 +209,9 @@ class CommandTest(unittest.TestCase):
                 self.assertEqual((done, "no backlog entry" in err, (self.root / path).exists()), (code, code == 1, code == 0))
 
     def test_a_session_may_not_write_another_report(self):
-        code, err = self._run(_input("x", verdict="DONE"), "--report", str(self.reports / "report-a2.md"), **self._session("dev"))
-        self.assertEqual((code, list(self.reports.iterdir())), (1, []))
+        other = self.reports / "report-a2.md"
+        code, err = self._run(_input("x", verdict="DONE"), "--report", str(other), **self._session("dev"))
+        self.assertEqual((code, other.exists(), self.own.exists()), (1, False, False))
         self.assertIn("its own report only", err)
 
     def test_a_role_that_replies_with_its_report_may_write_none(self):

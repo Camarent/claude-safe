@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """cs-report: write a report file the driver reads, from fields it checks first.
 
-    cs-report write [--report PATH] <<'END'     JSON object with the fields, then the report text -> the report file
-    {"verdict": "PASS"}
-    the report text
-    END
+    cs-report write [--report PATH]     PATH.in (one JSON object with the fields, then the report text) -> the report file PATH
 
+The agent writes PATH.in (report_input_path) with its file tool; the tool removes it once the report is written.
 PATH defaults to the session's own report file (ENV_REPORT_FILE); a session that has one may name no other. Without one, PATH is a file of a
 stage's reports folder, a fix report, or a plan review. Exit 1 with the reason and no file written when a field is unknown, missing or wrong."""
 
@@ -17,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline.backlog_file import unknown_task
-from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, FIX_ROOT_CAUSE_KEY, PLAN_REVIEW_REPORT_FILE, WORK_DIR
+from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, FIX_ROOT_CAUSE_KEY, PLAN_REVIEW_REPORT_FILE, WORK_DIR, report_input_path
 from pipeline.configuration.verdicts import REPORT_TOOL_ROLES
 from pipeline.fixer_report import report_root_cause
 from pipeline.report_write import ReportError, fix_report, task_report
@@ -44,12 +42,16 @@ def _target(named: str | None, environ: Mapping[str, str], cwd: Path) -> str:
     return path
 
 
-def _input() -> str:
-    """-> the text of stdin, decoded here: the locale of a session must not decide how a bad byte is read."""
+def _input(source: Path) -> str:
+    """-> the text of the input file SOURCE."""
     try:
-        return sys.stdin.buffer.read().decode("utf-8")
+        return source.read_text(encoding="utf-8")
+    except FileNotFoundError as err:
+        raise ReportError(f"write the fields and the text to {source} first, with your file tool") from err
     except UnicodeDecodeError as err:
         raise ReportError(f"the input is not UTF-8: {err}") from err
+    except OSError as err:
+        raise ReportError(f"the input file cannot be read: {err}") from err
 
 
 def _fix_text(raw: str, path: str, environ: Mapping[str, str], cwd: Path) -> str:
@@ -64,17 +66,21 @@ def _fix_text(raw: str, path: str, environ: Mapping[str, str], cwd: Path) -> str
 
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cs-report", description="Write a report file from checked fields.")
-    write = parser.add_subparsers(dest="command", required=True).add_parser("write", help="stdin: one JSON object with the fields, then the report text")
+    write = parser.add_subparsers(dest="command", required=True).add_parser(
+        "write", help="read PATH.in (one JSON object with the fields, then the report text), write PATH"
+    )
     write.add_argument("--report", metavar="PATH", help="the report file (default: the session's own)")
     args = parser.parse_args(argv)
     environ = os.environ if environ is None else environ
     try:
         path = _target(args.report, environ, cwd or Path.cwd())
-        raw = _input()
+        source = Path(report_input_path(path))
+        raw = _input(source)
         write_text(path, _fix_text(raw, path, environ, cwd or Path.cwd()) if is_fix_report(path) else task_report(raw, environ.get(ENV_AGENT_KIND, "")))
     except ReportError as err:
         print(f"report not written: {err}", file=sys.stderr)
         return 1
+    source.unlink(missing_ok=True)
     print(f"written: {path}")
     return 0
 
