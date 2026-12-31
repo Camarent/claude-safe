@@ -1,4 +1,4 @@
-"""Note builders for the dev, fix and reviewer briefs: the gate, lead, affected, complexity, db-start and docs-ownership lines a brief carries when the task text calls for them."""
+"""Note builders for the dev, fix and reviewer briefs: the gate, lead, affected, complexity and db-start lines a brief carries when the task text calls for them."""
 
 import ast
 import os
@@ -9,14 +9,13 @@ from . import maincheck
 from .briefs_leads import PATTERN_RE
 from .configuration import (
     AFFECTED_RUN_MAX,
-    AFFECTED_SOURCE_ROOT,
+    AFFECTED_SOURCE_ROOT_KEY,
     CLAUDE_FILE,
     DB_START_PREFIX,
     DEV_FORMAT_CMD_KEY,
     DEV_GATE_FULL_CMDS_KEY,
     DONE_PROOF_NOTE,
     EV_REPORT,
-    GATE_TIMEOUT_S,
     GUIDELINES_KEY,
     GUIDELINES_NOTE,
     LEAD_NOTE_CHARS,
@@ -29,13 +28,13 @@ from .configuration import (
     driver_gates_on,
     gates_of,
     project,
+    repo_path,
     tool_cmd,
 )
 from .configuration.verdicts import DEV, FAIL, PASS, ROLES
 from .guidelines import served
 from .plan_check_task import lead_verified_lines
 from .plan_files import paths_in, task_affected_tests
-from .report_preflight import TEST_FILE, done_line
 from .task_text import field
 from .util import read_text
 
@@ -75,40 +74,36 @@ def pattern_header_note(root, task_file) -> str:
 REVIEW_PRODUCER_NOTE = " Before a finding about data that another module produces, read the producing code and cite it as `path:line`."
 
 
-TASK_GATES_NOTE = (
-    " Run your task's own `Test:` lines and the tests of the code you touch while you work; if you know of tests elsewhere that your change could affect, run those too."
-    " Do not run the full suite: the driver runs the full gate set after you finish and sends any failure back to you with its output."
+BUILD_FIRST_NOTE = " The driver runs these gates after you report, not you: {names}. When your change touches source that a build gate compiles into an artifact, run only the build part of that gate before any test that loads the artifact: a test run on a stale build fails for no reason of yours."
+
+
+# dev brief of a project without gates: no script checks the task, so the dev does
+PROJECT_CHECK_NOTE = (
+    " No driver gate checks this task: the project check command (TEAM.md, CLAUDE.md or README names it) must be green before DONE,"
+    " unless this brief lists it as a full gate command."
 )
-
-
-BUILD_FIRST_NOTE = " For reference, the gates the driver runs: {names}. When your change touches source that a build gate compiles into an artifact, run only the build part of that gate before any test that loads the artifact: a test run on a stale build fails for no reason of yours. Do not run the other gates."
 
 
 def gates_note(a) -> str:
-    """Dev brief text naming the project's gates from pipeline.json (empty when none): run each before DONE, report a `Gates:` line."""
+    """Dev brief text naming the project's gates from pipeline.json: the driver runs them, or, without driver gates, the dev runs each before DONE and reports a
+    `Gates:` line. No gates: the dev runs the project check command ('' when the driver runs `each` checks)."""
     cfg = project(getattr(a, "dir", "."))
     gates = gates_of(cfg)
     if not gates:
-        return ""
+        return "" if driver_gates_on(cfg) else PROJECT_CHECK_NOTE
     names = "; ".join(f"{g['name']}: `{g['cmd']}`" for g in gates)
     if driver_gates_on(cfg):
-        return TASK_GATES_NOTE + BUILD_FIRST_NOTE.format(names=names)
-    return f" Before DONE run the full gate set, every gate below and none skipped silently ({names}); your report carries one `Gates:` line with each gate RAN or SKIPPED and its result. A negated test uses `! grep`."
+        return BUILD_FIRST_NOTE.format(names=names)
+    return f" Before DONE run the full gate set, every gate below and none skipped silently ({names}); your report carries one `Gates:` line with each gate RAN or SKIPPED and its result."
 
 
-DEV_FULL_GATE_NOTE = (  # dev brief: the full gate runs after the dev reports, never in the dev's own Bash call
-    " Never run a full gate command in your own Bash call{cmds}: run only your task's Test line and the files it names. The driver runs the full gate after you report."
-)
-
-
-DEV_TIMEOUT_NOTE = " A Bash call that hits the agent tool timeout ({timeout} s) is never a reason to report BLOCKED: report DONE with the Test line result and say the full gate is the driver's."
+DEV_FULL_GATE_NOTE = " Full gate commands of this project, never in your own Bash call: {cmds}."
 
 
 def dev_gate_note(a) -> str:
-    """Dev brief text: no full gate in the dev's own Bash call (names those of `dev_gate_full_cmds`), and a timed-out call is DONE, not BLOCKED."""
+    """Dev brief text: the project's full gate commands (`dev_gate_full_cmds`), which the dev never runs (rule: agents/dev.md); '' when none is set."""
     cmds = project(getattr(a, "dir", "."))[DEV_GATE_FULL_CMDS_KEY]
-    named = f" ({', '.join(f'`{c}`' for c in cmds)})" if cmds else ""
-    return DEV_FULL_GATE_NOTE.format(cmds=named) + DEV_TIMEOUT_NOTE.format(timeout=GATE_TIMEOUT_S)
+    return DEV_FULL_GATE_NOTE.format(cmds=", ".join(f"`{c}`" for c in cmds)) if cmds else ""
 
 
 DEV_FORMAT_NOTE = " Format the files you changed with `{cmd}` before you report."
@@ -120,14 +115,11 @@ def dev_format_note(a) -> str:
     return DEV_FORMAT_NOTE.format(cmd=cmd) if cmd else ""
 
 
-AFFECTED_DEV = (
-    " Affected tests (hint, may be incomplete): {named}. Check them first; update them if the new behavior is intended."
-    " {run}"
-    " After the Test line passes, run the tests that import each changed module (`{affected} <changed paths>`) and fix the ones your change breaks."
-)
+AFFECTED_DEV = " Affected tests (hint, may be incomplete): {named}. Check them first; update them if the new behavior is intended. {run}{importers}"
+AFFECTED_IMPORTERS = " After the Test line passes, find the tests that import each changed module with `{affected} --root {root} <changed paths>` and run them."
 
-AFFECTED_RUN_ALL = " Run every Affected test in one {wrapper} command with your Test line's runner: {files}."
-AFFECTED_RUN_FIRST = " Run the first {cap} Affected tests in one {wrapper} command with your Test line's runner: {files}. The other {rest} run at the gate."
+AFFECTED_RUN_ALL = "Run every one of them in one {wrapper} command with your Test line's runner."
+AFFECTED_RUN_FIRST = "Run the first {cap} of them in one {wrapper} command with your Test line's runner. The other {rest} run at the gate."
 
 
 AFFECTED_REVIEW = (
@@ -149,19 +141,20 @@ def lead_note(task_file) -> str:
     return f" {n} line(s) of the task file are marked lead-verified: not yours to run or to count as criteria; the driver runs them after you." if n else ""
 
 
-def affected_note(task_file, text) -> str:
-    """Brief sentence for a task file with an `Affected tests:` line, else ''. TEXT is the sentence template."""
+def affected_note(task_file, text, ws="") -> str:
+    """Brief sentence for a task file with an `Affected tests:` line, else ''. TEXT is the sentence template. The importer search is named only when the
+    project's `affected_source_root` folder exists under WS."""
     named = task_affected_tests(Path(task_file).read_text(encoding="utf-8", errors="replace")) if os.path.isfile(task_file) else ""
     if not named:
         return ""
-    files = [f.strip() for f in named.split(",") if f.strip()]
-    if len(files) <= AFFECTED_RUN_MAX:
-        run = AFFECTED_RUN_ALL.format(wrapper=QRUN_WRAPPER, files=" ".join(files))
-    else:
-        run = AFFECTED_RUN_FIRST.format(
-            wrapper=QRUN_WRAPPER, cap=AFFECTED_RUN_MAX, rest=len(files) - AFFECTED_RUN_MAX, files=" ".join(files[:AFFECTED_RUN_MAX])
-        )
-    return text.format(named=named, run=run, affected=f"{tool_cmd('pipeline/affected.py')} --root {AFFECTED_SOURCE_ROOT}")
+    count = len([f for f in named.split(",") if f.strip()])
+    rest = count - AFFECTED_RUN_MAX
+    run = AFFECTED_RUN_FIRST.format(wrapper=QRUN_WRAPPER, cap=AFFECTED_RUN_MAX, rest=rest) if rest > 0 else AFFECTED_RUN_ALL.format(wrapper=QRUN_WRAPPER)
+    root = project(ws)[AFFECTED_SOURCE_ROOT_KEY] if ws else ""
+    importers = (
+        AFFECTED_IMPORTERS.format(affected=tool_cmd("pipeline/affected.py"), root=root) if root and os.path.isdir(os.path.join(repo_path(ws), root)) else ""
+    )
+    return text.format(named=named, run=run, importers=importers)
 
 
 def guidelines_note(task_file, ws) -> str:
@@ -217,9 +210,6 @@ def db_start_note(a) -> str:
     return ""
 
 
-TOOLING_BLOCKED_NOTE = " A BLOCKED on a tooling failure names the cause: the tool, the command and the error line."
-
-
 COMPLEXITY_RE = re.compile(r"\bCCN\b")
 
 
@@ -242,15 +232,6 @@ def complexity_note(task_file) -> str:
     if any(TOOL_OUTPUT_RE.search(line) for line in lines if line.startswith("Done:")):
         return DEVTOOLS_NOTE
     return COMPLEXITY_NOTE if any(COMPLEXITY_RE.search(line) for line in lines if line.startswith(("Goal:", "Done:"))) else ""
-
-
-DOCS_OWNER_NOTE = (
-    " Docs belong to the docs step: never edit a doc (a .md file or under docs/) in this task, unless the task's Predicted paths name that doc;"
-    " the final-docs step of the feature does."
-)
-
-
-DEV_CITE_NOTE = " Never cite line numbers of a file this task splits or moves code out of: cite the symbol."
 
 
 LIZARD_NOTE = (
@@ -288,9 +269,6 @@ def removed_word_note(task_file) -> str:
     """Dev brief line for a task whose title, Goal or Done takes a word or name out of the text: the search that lists what is left; '' otherwise."""
     lines = read_text(task_file).splitlines()
     return REMOVED_WORD_NOTE if any(REMOVED_WORD_RE.search(line) for line in lines if line.startswith(("# ", "Goal:", "Done:"))) else ""
-
-
-MUTATION_NOTE = " Name the mutation in the report as `mutation: <what was changed, or none>` before reporting; replace the placeholder with your text, the preflight rejects it unfilled."
 
 
 def mentions(paths, words) -> bool:
@@ -339,21 +317,8 @@ def stage_has_docs_task(task_file) -> bool:
     return False
 
 
-def docs_owner_note(task_file) -> str:
-    """The docs-step line for a task that does not own the docs itself; '' for a docs task, which must write its docs."""
-    return "" if owns_docs(read_text(task_file)) else DOCS_OWNER_NOTE
-
-
-def mutation_note(task_file) -> str:
-    """The mutation-name line only when the task's Done line asks a mutation or a predicted path is a test file; '' otherwise."""
-    text = read_text(task_file)
-    asked = re.search(r"\bmutation\b", done_line(text), re.I)
-    tests = any(TEST_FILE.search(p) for p in paths_in(text))
-    return MUTATION_NOTE if asked or tests else ""
-
-
 def done_proof_note(task_file) -> str:
-    """Reviewer and rework brief sentence: where a Done item's proof comes from, and the task file to name when that proof is not in the diff."""
+    """Reviewer brief sentence: where a Done item's proof comes from, and the task file to name when that proof is not in the diff."""
     return DONE_PROOF_NOTE.format(path=task_file)
 
 

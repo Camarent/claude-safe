@@ -92,6 +92,19 @@ A changed file that a Test line names is not run again. With `testrun` set to fa
 
 One command string on a project with two languages gets one call per file extension. A runner that rejects the other type then makes the task red, and the message names the map; a runner that ignores a type and exits 0 passes it unseen. Use the map there.
 
+### Checks of a project
+
+All are off until the project names its own commands.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `docs_links_cmd` | none | the links check the final-docs brief names |
+| `dev_gate_full_cmds` | `[]` | the project's full gate commands: the dev brief says never to run them, and `dev_gate_audit` warns when a dev did |
+| `preflight_solo_rerun` | none | command that runs the failed tests of a red base alone, once (`{ids}`): green there is a load flake |
+| `gate_base_check` | false | a red task gate also runs on the stage base; a command red there too does not count against the task |
+| `gate_collision_reruns` | 0 | reruns of the one test file a red task gate names; green alone is a collision |
+| `test_ban` | `[]` | list of `{"pattern", "use"}`: a `Test:` command that matches is a plan error (`testban:`) that names `use` |
+
 ### `early_plan`
 
 Plans the next phase while the current one runs ([flow](flow.md), section 1). Default: off (`EARLY_PLAN_SETTING` in `PROJECT_DEFAULTS`). This repo sets it on in `pipeline.json`.

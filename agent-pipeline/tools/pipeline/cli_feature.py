@@ -45,7 +45,7 @@ from . import session as session_mod
 from .backlog_checks import loop_lock_refusal
 from .backlog_file import backlog_store
 from .branches import dirty_block, ensure_work_branch, red_base_block
-from .briefs_text import NAV
+from .briefs_text import BASH_NOTE
 from .cli_plan import build as plan_parser
 from .cli_plan_phase import mark_phase_done
 from .configuration import (
@@ -144,7 +144,7 @@ def plan_prompt(a, phase) -> str:
         f"audits and the publish tail from the phase order), then one `task` per unit of work, "
         f"parallel only when paths do not overlap, then `plan.py check --stage {stage_name}` until it prints OK. "
         f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{plan_syntax.usage_text(plan_parser())}"
-        "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason.\n" + card_rules(a.dir, pf.feature_dir(a)) + NAV
+        "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason.\n" + card_rules(a.dir, pf.feature_dir(a)) + BASH_NOTE
     )
 
 

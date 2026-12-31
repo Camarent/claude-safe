@@ -49,7 +49,7 @@ class BriefsHeaderTest(unittest.TestCase):
         with open(self.task_file, "w", encoding="utf-8") as f:
             f.write(f"Predicted paths: x.py\nPattern: {pattern}\nTest: true\n")
 
-    def test_dev_prompt_names_worktree_root_as_current_directory(self):
+    def test_dev_prompt_has_no_relative_paths_only_rule(self):
         a = _Run("s", self.root)
         t = os.path.join(self.root, ".work", "s", "task-1.md")
         os.makedirs(os.path.dirname(t))
@@ -57,8 +57,6 @@ class BriefsHeaderTest(unittest.TestCase):
             f.write("Predicted paths: x.py\nPattern: x.py:1\n")
         with mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"}), mock.patch("pipeline.briefs.job_info", return_value=None):
             prompt = briefs.prompt_for(a, {"id": "task-1"}, "dev", None, "x1")
-        self.assertIn("Your job worktree root is your current directory", prompt)
-        self.assertIn("edit files only with paths relative to it or absolute paths under it", prompt)
         self.assertNotIn("relative paths only", prompt)
 
     def test_dev_prompt_says_work_only_in_the_job_worktrees(self):
@@ -76,8 +74,6 @@ class BriefsHeaderTest(unittest.TestCase):
         ):
             prompt = briefs.prompt_for(a, {"id": "task-1"}, "dev", None, "x1")
         self.assertIn("Work ONLY in these job worktrees", prompt)
-        self.assertIn("Never edit the main checkouts", prompt)
-        self.assertIn("reply `BLOCKED: <gate>: <test>`", prompt)  # a red gate the dev cannot fix, red on the base or not
         self.assertNotIn("finish DONE", prompt)
         self.assertIn(os.path.join(self.root, ".wt", "job"), prompt)
 

@@ -68,25 +68,16 @@ from .briefs_notes import (
     COMPLEXITY_RE as COMPLEXITY_RE,
 )
 from .briefs_notes import (
-    DEV_CITE_NOTE as DEV_CITE_NOTE,
-)
-from .briefs_notes import (
     DEV_FORMAT_NOTE as DEV_FORMAT_NOTE,
 )
 from .briefs_notes import (
     DEV_FULL_GATE_NOTE as DEV_FULL_GATE_NOTE,
 )
 from .briefs_notes import (
-    DEV_TIMEOUT_NOTE as DEV_TIMEOUT_NOTE,
-)
-from .briefs_notes import (
     DEVTOOLS_NOTE as DEVTOOLS_NOTE,
 )
 from .briefs_notes import (
     DOCS_EDIT_NOTE as DOCS_EDIT_NOTE,
-)
-from .briefs_notes import (
-    DOCS_OWNER_NOTE as DOCS_OWNER_NOTE,
 )
 from .briefs_notes import (
     DOCS_READ_ONLY_DIRS as DOCS_READ_ONLY_DIRS,
@@ -101,9 +92,6 @@ from .briefs_notes import (
     LIZARD_NOTE as LIZARD_NOTE,
 )
 from .briefs_notes import (
-    MUTATION_NOTE as MUTATION_NOTE,
-)
-from .briefs_notes import (
     NOT_RUN_REVIEW_NOTE as NOT_RUN_REVIEW_NOTE,
 )
 from .briefs_notes import (
@@ -115,13 +103,7 @@ from .briefs_notes import (
     scope_review_note,
 )
 from .briefs_notes import (
-    TASK_GATES_NOTE as TASK_GATES_NOTE,
-)
-from .briefs_notes import (
     TOOL_OUTPUT_RE as TOOL_OUTPUT_RE,
-)
-from .briefs_notes import (
-    TOOLING_BLOCKED_NOTE as TOOLING_BLOCKED_NOTE,
 )
 from .briefs_notes import (
     affected_note as affected_note,
@@ -137,9 +119,6 @@ from .briefs_notes import (
 )
 from .briefs_notes import (
     dev_gate_note as dev_gate_note,
-)
-from .briefs_notes import (
-    docs_owner_note as docs_owner_note,
 )
 from .briefs_notes import (
     docs_written as docs_written,
@@ -169,9 +148,6 @@ from .briefs_notes import (
     mentions as mentions,
 )
 from .briefs_notes import (
-    mutation_note as mutation_note,
-)
-from .briefs_notes import (
     owns_docs as owns_docs,
 )
 from .briefs_notes import (
@@ -186,13 +162,7 @@ from .briefs_notes import (
 from .briefs_notes import (
     stage_has_docs_task as stage_has_docs_task,
 )
-from .briefs_text import (
-    DEV_SCOPE_NOTE,
-    NAV,
-    NO_CHECKOUT_NOTE,
-    REVIEW_DOC_FORCED_NOTE,
-    WORKTREE_NOTE,
-)
+from .briefs_text import BASH_NOTE, NO_CHECKOUT_NOTE
 from .changed_select import test_files
 from .configuration import (
     AFFECTED_TEST_CMD_KEY,
@@ -202,9 +172,7 @@ from .configuration import (
     GATE_OUTPUT_CHARS,
     GATE_SKIP_PATHS,
     HEADLESS_GREP_NOTE,
-    RED_GATE_RULE,
     REVIEW_DOCS_MAX_TURNS,
-    SCOPE_HINT_NOTE,
     SCRATCH_DIR,
     TASKS_FILE,
     UNRUN_FILE_NAME,
@@ -227,7 +195,7 @@ def tail(a, rid, allowed, what="your full report") -> str:
     return (
         f" Scratchpad for temp files and logs: {WORK_DIR}/{a.stage}/{SCRATCH_DIR}/ (write nothing temporary elsewhere; delete what you no longer need "
         f"when you finish)."
-        f" Write {what} to .work/{a.stage}/reports/report-{rid}.md, its FIRST line `VERDICT: {allowed}`; {STATUS_BLOCK_ASK}. Then reply with exactly: "
+        f" Write {what} to .work/{a.stage}/reports/report-{rid}.md, its FIRST line `VERDICT: {allowed}`; {STATUS_BLOCK_ASK} Then reply with exactly: "
         f"REPORT {rid}"
     )
 
@@ -243,7 +211,7 @@ def research_prompt(a, task, rid) -> str:
         " Cite upstream files (outside the repo) as `file.go line 87`: the word line goes between the name and the number, never a colon (`file.go:87`)."
         " The first line of your reply is `VERDICT: DONE|BLOCKED` (BLOCKED when the question cannot be answered from the tree; then say why in the body), "
         "then the document body."
-        f" Finally, {STATUS_BLOCK_ASK}."
+        f" Finally, {STATUS_BLOCK_ASK}"
         f" Scratchpad for temp files: {WORK_DIR}/{a.stage}/{SCRATCH_DIR}/ (write nothing temporary elsewhere). Report id: {rid}."
     )
 
@@ -274,21 +242,22 @@ def _where(a, task):
     if not info:
         return (
             f"Work in place on `{work_branch(project(getattr(a, 'dir', '.')), getattr(a, 'feature', None) or getattr(a, 'stage', ''))}` (no job branch) "
-            f"unless the task file names a branch; commit only after the tests pass."
+            f"unless the task file names a branch. Commit early: when a part of the task passes its Test line, commit it at once, so a session cut by time "
+            f"keeps its work; never commit a part whose tests are red. Stage your files, then commit with "
+            f'`{tool_cmd("commit.py")} --subject "<type>(<area>): <what>"`.'
         )
     paths = "; ".join(f"`{p}`" + ("" if r == next(iter(info["repos"])) else f" (repo {r})") for r, p in info["repos"].items())
     first = next(iter(info["repos"].values()))
+    ws = os.path.abspath(getattr(a, "dir", "."))
     return (
-        f"Work ONLY in these job worktrees, already created on branch `{info['branch']}`: {paths}. Never edit the main checkouts: edit files only with "
-        f"paths relative to your worktree or absolute paths under it, never a path into the main checkout. Run every command from `{first}` "
-        f"(paths in the task file are relative to it; a repo listed after it sits inside it at its relative path). After the tests pass, commit ALL your "
-        f"work with one command (it commits in every worktree you changed, nested repos too): "
-        f'`{tool_cmd("wt.py")} commit --stage {a.stage} --task {task["id"]} --subject "<type>(<area>): <what>"'
-        f" --dir {os.path.abspath(getattr(a, 'dir', '.'))}` "
+        f"Work ONLY in these job worktrees, already created on branch `{info['branch']}`: {paths}. Run every command from `{first}` (your current directory; "
+        f"paths in the task file are relative to it; a repo listed after it sits inside it at its relative path). "
+        f"Commit early: when a part of the task passes its Test line, commit it at once, so a session cut by time keeps its work. One command commits in "
+        f"every worktree you changed, nested repos too: "
+        f'`{tool_cmd("wt.py")} commit --stage {a.stage} --task {task["id"]} --subject "<type>(<area>): <what>" --dir {ws}` '
         f"(type feat|fix|test|docs|refactor|chore; one line). Do not run `git commit` yourself. Do not merge, do not remove worktrees. "
         f"A nested repo not listed above is a read-only link: never edit through it; if the task needs to change one, first run "
-        f"`{tool_cmd('wt.py')} add-repo --stage {a.stage} --task {task['id']} --repo <nested repo path> --dir {os.path.abspath(getattr(a, 'dir', '.'))}`. "
-        + RED_GATE_RULE
+        f"`{tool_cmd('wt.py')} add-repo --stage {a.stage} --task {task['id']} --repo <nested repo path> --dir {ws}`."
     )
 
 
@@ -379,19 +348,8 @@ def _review_base(a, task):
     )
 
 
-# dev brief: commit each passing part at once, so a session cut by time keeps its work
-def commit_early_note(a, task) -> str:
-    """Dev brief: commit each part that passes its Test line at once, so a session cut by time keeps its work."""
-    return (
-        " Commit early: when a part of the task passes its Test line, commit it at once with"
-        f' `{tool_cmd("wt.py")} commit --stage {a.stage} --task {task["id"]} --subject "<type>(<area>): <what>"'
-        f" --dir {os.path.abspath(getattr(a, 'dir', '.'))}`"
-        " (type feat|fix|test|docs|refactor|chore; one line), so a session cut by time keeps its work."
-    )
-
-
 def dev_notes(task_file, rework_file) -> str:
-    """Dev brief notes that depend on the task text: lizard (task or rework), ci_drift_ignore and public-words (task only), the mutation line (task only); the
+    """Dev brief notes that depend on the task text: lizard (task or rework), ci_drift_ignore and public-words (task only); the
     docs-edit line only when the stage has no docs task and the task names no doc itself."""
     names_doc = bool(docs_written(read_text(task_file)))
     return (
@@ -400,52 +358,38 @@ def dev_notes(task_file, rework_file) -> str:
         + (CI_DRIFT_NOTE if mentions([task_file], ("ci_drift_ignore",)) else "")
         + (PUBLIC_WORDS_NOTE if mentions([task_file], ("public-words", "public words")) else "")
         + removed_word_note(task_file)
-        + mutation_note(task_file)
     )
 
 
 def prompt_for(a, task, role, rework_file, rid) -> str:
     ws = os.path.abspath(getattr(a, "dir", "."))
     t = os.path.join(ws, WORK_DIR, a.stage, f"{task['id']}.md")
-    out = (
-        NAV
-        + leads(a, task)
-        + tail(
-            a, rid, "|".join(ROLES[role][0]), "your full report (files changed, test result, any ESCALATE line; for a review: counts and every 'wrong' item)"
-        )
-    )
+    out = BASH_NOTE + leads(a, task) + tail(a, rid, "|".join(ROLES[role][0]))
     if role == "dev":
         extra = (
             rework_note(rework_file, main_dirt_report(rework_file))
             + NO_CHECKOUT_NOTE
-            + DEV_SCOPE_NOTE
-            + commit_early_note(a, task)
             + HEADLESS_GREP_NOTE
-            + WORKTREE_NOTE
-            + pattern_header_note(os.path.abspath(getattr(a, "dir", ".")), t)
+            + pattern_header_note(ws, t)
             + gates_note(a)
             + dev_gate_note(a)
             + dev_format_note(a)
             + db_start_note(a)
-            + TOOLING_BLOCKED_NOTE
             + complexity_note(t)
-            + DEV_CITE_NOTE
-            + docs_owner_note(t)
             + dev_notes(t, rework_file)
-            + affected_note(t, AFFECTED_DEV)
+            + affected_note(t, AFFECTED_DEV, ws)
             + lead_note(t)
             + guidelines_note(t, ws)
             + dev_report_prose_note(read_text(t))
-            + (done_proof_note(t) if rework_file else "")
         )
         return (
             f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/{TASKS_FILE}).{extra} Mark nothing yourself. "
             f"{_where(a, task)}{entry_cards.task_note(ws, a.stage, task['id'], entry_cards.DEV_USE)}{out}"
         )
     return (
-        f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the "
-        f"exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}"
-        f"{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{REVIEW_PRODUCER_NOTE}{scope_review_note(a, task['id'])}"
+        f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)})."
+        f"{affected_note(t, AFFECTED_REVIEW)}"
+        f"{guidelines_note(t, ws)}{REVIEW_PRODUCER_NOTE}{scope_review_note(a, task['id'])}"
         f"{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{unrun_tests_note(a, task)}"
         f"{entry_cards.task_note(ws, a.stage, task['id'], entry_cards.REVIEW_USE)}{out}"
     )

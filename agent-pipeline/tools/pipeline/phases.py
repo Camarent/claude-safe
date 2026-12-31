@@ -36,6 +36,7 @@ from .configuration import (
     PRE_APPROVED_MERGE,
     PUBLISH_LINE_RE,
     PUBLISH_RE,
+    REPORTS_DIR,
     TASKS_FILE,
     WORK_DIR,
     allowed,
@@ -305,12 +306,8 @@ def _docs_step(a, cfg):
         "of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); "
         "`docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, "
         f"write nothing.{_docs_links_note(a)} Changed files: git diff of the stage on `{stage_work_branch(a, cfg)}`; collect the DOCS-STALE lines of "
-        f".work/{stage}/report-*.md. When the docs are done, commit them on `{stage_work_branch(a, cfg)}`: `git add` only the files you changed (docs/ "
-        "and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
-        " Locate code with `lp nav outline FILE` and `lp nav symbols NAME` (exact), not a modules list."
-        f" BASE-RED: if a check fails, run the same check on the release branch `{rel}` in a scratch worktree (`git -C <repo> worktree add --detach "
-        f"<scratchpad>/base {rel}`, remove it after). When the base run gives identical output and the failure names no file you changed, write the "
-        "line `BASE-RED: <check>` and VERDICT: DONE; a failure that differs from the base or names a changed file is still VERDICT: BLOCKED."
+        f".work/{stage}/{REPORTS_DIR}/. When the docs are done, commit them on `{stage_work_branch(a, cfg)}` (TZ=UTC, `-F msgfile`)."
+        f" The release branch for the BASE-RED rule of your agent file is `{rel}`."
         f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it "
         "prints (a clean run prints nothing to fix)." + tail(a, "{rid}", allowed(DONE, BLOCKED)),
         {DONE},

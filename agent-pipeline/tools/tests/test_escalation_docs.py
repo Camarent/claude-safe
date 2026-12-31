@@ -14,11 +14,10 @@ from repo_layout import pipeline_src, repo_root
 REPO = repo_root(__file__)
 PIPE_REL = os.path.relpath(pipeline_src(__file__), REPO)  # the pipeline source dir, repo-relative
 LADDER_DOC = os.path.join(PIPE_REL, "practices", "orch-pipeline.md")  # links to the one ORCHESTRATOR.md copy, holds none
-DOCS = [  # the docs that carry E1-E4 word for word: the one ORCHESTRATOR.md copy and the two agent copies
+DOCS = [  # the doc that carries E1-E4 word for word: the one ORCHESTRATOR.md copy
     os.path.join(PIPE_REL, "ORCHESTRATOR.md"),
-    os.path.join(PIPE_REL, "agents", "dev.md"),
-    os.path.join(PIPE_REL, "agents", "reviewer.md"),
 ]
+REVIEWER_DOC = os.path.join(PIPE_REL, "agents", "reviewer.md")
 WORDS = {1: "one", 2: "two", 3: "three"}  # the count of Haiku tries, spelled as the docs write it
 TRIES = WORDS[1 + HAIKU_REWORK_TRIES]  # one Haiku try, then the rework try: two Haiku tries in all
 
@@ -93,6 +92,10 @@ class EscalationDocsTest(unittest.TestCase):
         for rel in DOCS:
             with self.subTest(doc=rel):
                 self.assertEqual(missing_phrases(_read(rel)), [])
+
+    def test_reviewer_file_states_its_part_of_e2(self):
+        rule = PHRASES["E2"].split(f"{_verdicts()}. ", 1)[1]
+        self.assertIn(rule, _read(REVIEWER_DOC))
 
     def test_mutated_copy_is_reported(self):
         # an in-memory copy with one phrase altered: the checker names that rule and no other

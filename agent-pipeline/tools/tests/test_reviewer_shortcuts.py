@@ -52,7 +52,7 @@ class ReviewerAgentTest(unittest.TestCase):
     def test_agent_holds_scope_list_text(self):
         text = read_agent()
         self.assertIn("Scope list:", text)
-        self.assertIn("A change outside the Predicted paths is allowed.", text)
+        self.assertIn("A change outside the Predicted paths is allowed", text)
         self.assertIn("Fail only for a shortcut", text)
 
     def test_agent_holds_items_one_to_eight(self):

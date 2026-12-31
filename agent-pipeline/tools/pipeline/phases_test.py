@@ -31,7 +31,6 @@ from .configuration import (
     PREFLIGHT_MARKER,
     SKIPPED,
     STARTED_EVENTS,
-    TASKS_FILE,
     WEBTEST_AGAIN_SUFFIX,
     WEBTEST_BATCH,
     WEBTEST_BATCH_SUFFIX,
@@ -58,7 +57,7 @@ from .util import read_text
 def env_hint(cfg) -> str:
     """Instruction text for the env vars the project's test commands need ("" when none)."""
     env = cfg.get("test_env") or {}
-    return "qrun sets " + " ".join(f"{k}" for k in env) + " itself (no prefix, no export), " if env else ""
+    return "qrun sets " + " ".join(f"{k}" for k in env) + " itself (no prefix, no export). " if env else ""
 
 
 def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
@@ -81,7 +80,7 @@ def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
         sid,
         "tester",
         MODEL_HAIKU,
-        f"Stage {stage}: verify the merged result on branch `{stage_work_branch(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the done criteria in .work/{stage}/{TASKS_FILE}. For node tests: {env_hint(cfg)}pass globs not directories; run python tests as python3 -I <file>. Warning gate (owner 2026-10-28): also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
+        f"Stage {stage}: verify the merged result on branch `{stage_work_branch(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the `Done:` criteria of each of these tasks (.work/{stage}/task-N.md), no item cap. {env_hint(cfg)}Warning gate: also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
         + tail(a, "{rid}", allowed(PASS, FAIL)),
         ok_t,
     )

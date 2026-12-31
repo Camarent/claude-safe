@@ -117,10 +117,8 @@ class AgentRules(unittest.TestCase):
         block = text[text.index("Report format (") :]
         self.assertIn("mutation: <what was changed, or none>", block)
 
-    def test_dev_never_runs_the_full_check_all(self):
-        text = read(os.path.join(AGENTS, "dev", "rare-rules.md"))
-        self.assertIn("a dev never runs the full", text)
-        self.assertIn("check-all.sh", text)
+    def test_dev_never_runs_the_full_gate(self):
+        self.assertIn("Do not run the full suite or a full gate", read(os.path.join(AGENTS, "dev.md")))
 
     def test_check_case_runs_the_agent_cap_test(self):
         lines = read(DEV_SCRIPT).splitlines()

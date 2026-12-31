@@ -1,4 +1,4 @@
-"""The dev brief tells a dev to commit each passing part early; the retry brief keeps the lead's commit; the reviewer brief allows gate-forced doc edits."""
+"""The dev brief tells a dev to commit each passing part early; the retry brief keeps the lead's commit; the reviewer agent file allows gate-forced doc edits."""
 
 import os
 import sys
@@ -10,7 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
 
 KEEP_LEAD_COMMIT = "Do not rewrite or revert a commit the lead made: build on it."
-DOC_FORCED = "A doc edit forced by a named gate (a link-check test on a deleted module) is in scope"
+DOC_FORCED = "nor a docs file a gate forces (a test requires the row, a link check fails on a deleted module, or a generated file must match)"
+REVIEWER = os.path.join(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "agents"), "reviewer.md")
 
 
 class _Run:
@@ -28,7 +29,7 @@ class CommitEarlyBriefTest(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"})
         env.start()
         self.addCleanup(env.stop)
-        info = mock.patch("pipeline.briefs.job_info", return_value=None)
+        info = mock.patch("pipeline.briefs.job_info", return_value={"branch": "job/s-tk1", "repos": {"repo": self.ws}, "base": "dev"})
         info.start()
         self.addCleanup(info.stop)
 
@@ -37,18 +38,25 @@ class CommitEarlyBriefTest(unittest.TestCase):
 
     def test_dev_prompt_tells_dev_to_commit_early_with_wt_commit(self):
         prompt = self._prompt("dev")
-        self.assertIn("Commit early: when a part of the task passes its Test line, commit it at once with", prompt)
+        self.assertIn("Commit early: when a part of the task passes its Test line, commit it at once, so a session cut by time keeps its work", prompt)
         self.assertIn("wt.py commit --stage s --task tk1", prompt)
         self.assertIn(f"--dir {self.ws}", prompt)
+
+    def test_in_place_dev_prompt_tells_dev_to_commit_early(self):
+        with mock.patch("pipeline.briefs.job_info", return_value=None):
+            prompt = self._prompt("dev")
+        self.assertIn("Work in place on", prompt)
+        self.assertIn("commit.py --subject", prompt)
+        self.assertNotIn("wt.py commit", prompt)
+        self.assertIn("Commit early: when a part of the task passes its Test line, commit it at once, so a session cut by time keeps its work", prompt)
 
     def test_retry_dev_prompt_keeps_lead_commit(self):
         prompt = self._prompt("dev", "rw.md")
         self.assertIn(KEEP_LEAD_COMMIT, prompt)
 
-    def test_reviewer_prompt_allows_gate_forced_doc_edit(self):
-        prompt = self._prompt("reviewer")
-        self.assertIn(DOC_FORCED, prompt)
-        self.assertIn("do not fail it for a file missing from the predicted paths", prompt)
+    def test_reviewer_file_allows_gate_forced_doc_edit(self):
+        with open(REVIEWER, encoding="utf-8") as f:
+            self.assertIn(DOC_FORCED, f.read())
 
 
 if __name__ == "__main__":

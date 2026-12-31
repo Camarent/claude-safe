@@ -4,7 +4,7 @@ Read when changing plan review, its settings, or the plan-reviewer agent. Decisi
 
 ## What is reviewed
 
-Four review points. Each runs once per plan, after the plan check passes.
+Four review points, each after the plan check passes.
 
 | Point | Kind | Model setting | Notes |
 |---|---|---|---|
@@ -19,9 +19,9 @@ The task-plan review also compares each task's `Test:` line with the usage of th
 
 The architect misses items from the prompt. A second reviewer model reads the request and the plan with fresh context and lists each gap.
 
-## Why one fix round and no re-review
+## Fix rounds
 
-- One fix round bounds cost: at most one reviewer call and one architect fix call per review point.
+- One fix round (`PLAN_REVIEW_ROUNDS`) bounds the cost of a review point.
 - Gaps still named after the fix round get one step for just these gaps (setting `plan_gap_fix`): the architect closes them and changes nothing else, then the reviewer checks only them. `cs-plan check` gives no `repeat-gap:` error during that step. So a big plan with a few real gaps does not run the whole planner again.
 - Each fix round is followed by a re-review (a new dispatch of the same kind and model); the verdict and gaps come from the last review. Gaps that remain after the last round are printed and logged (`plan-review-gaps.md` in the phase folder for task-plan review). The run continues; the lead sees the gaps.
 - The plan check still runs after the fix, so structural errors are still caught.
@@ -41,15 +41,15 @@ A `BLOCKED` result stops the feature with the message `plan-review BLOCKED: anot
 
 ## Variant check (every review kind)
 
-`VARIANT_CHECK` in the review brief (`build_prompt`) asks the reviewer to list, from the code, every existing user-facing variant of a path that a task or phase replaces or moves from the user to the server: option, flag, setting, input form or command form. Variants the request never names count too. Each variant without a test gets one `GAP: variant <name> of <path> has no test (<task or phase>)` line. The plan-reviewer agent file carries the same check in its own words.
+The plan-reviewer agent file (Check 2) asks the reviewer to list, from the code, every existing user-facing variant of a path that a task or phase replaces or moves from the user to the server: option, flag, setting, input form or command form. Variants the request never names count too. Each variant without a test gets one `GAP: variant <name> of <path> has no test (<task or phase>)` line.
 
 ## Contradiction check (every review kind)
 
-`CONTRADICTION_CHECK` in the review brief asks the reviewer to compare each task's Done criteria with the request, the goal and `done_when` of its phase and the Done criteria of the other tasks. Two texts that cannot both be true get one `GAP: contradiction: <task> Done "<text>" against <request, phase or task> "<text>"` line. A report with such a line counts as `FAIL`, also when its verdict says `DONE`, so the planner fixes the plan before a dev sees it.
+Check 3 of the agent file asks the reviewer to compare each task's Done criteria with the request, the goal and `done_when` of its phase and the Done criteria of the other tasks. Two texts that cannot both be true get one `GAP: contradiction: <task> Done "<text>" against <request, phase or task> "<text>"` line. A report with such a line counts as `FAIL`, also when its verdict says `DONE`, so the planner fixes the plan before a dev sees it.
 
 ## Verdict format
 
-The reviewer writes its report to the report path named in the prompt. A `VERDICT:` line ends the report (the parser takes the last one). It is one of:
+The reviewer writes its report to the report path named in the prompt. Its first line is one of:
 
     VERDICT: DONE
     VERDICT: FAIL

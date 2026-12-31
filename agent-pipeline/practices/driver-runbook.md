@@ -9,7 +9,7 @@ Read this when you watch a running pipeline driver, when it blocks, or when you 
 
 ## Check
 - Read the tail of each driver output file (`tail -2`).
-- Exit 3 means usage limit, exit 4 means BLOCKED. Read the block: `awk '/^BLOCKED, back/{f=1} f' <output>`; if empty, `tail -12`.
+- Exit 3 means the run stopped at a limit (dispatches, sessions, cost, usage; the last line names it), exit 4 means BLOCKED. Read the block: `awk '/^BLOCKED, back/{f=1} f' <output>`; if empty, `tail -12`.
 - Limit message "usage limit hit ... waiting N min": if the reset time has already passed, stop the driver and relaunch it.
 
 ## Fix a block

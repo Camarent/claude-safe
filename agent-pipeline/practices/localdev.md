@@ -25,7 +25,7 @@ Commands must start with an approved prefix (unittest, cargo test/clippy/build/c
 status/diff/log) and contain no forbidden word (rm, curl, wget, sudo, git push/reset/rebase/clean, installs, `| sh`). `qrun.py --` wrappers are checked on the INNER
 command. The model gets Read/Grep/Glob everywhere, Edit/Write only on the predicted paths, Bash only for the test command + approved extras + git add or git commit.
 
-## Where to use it (measured or reasoned; see the summary in PIPELINE.md)
+## Where to use it (measured or reasoned)
 1. Context packs for planners and auditors (replaces 20+ exploratory tool calls; the biggest measured planner cost).
 2. Narrow code tasks with an exact test: renames, pattern copies, small bug fixes with a failing test, data/docs edits (local 18/18 on the bench, 21 turns / 82 s live).
 3. Bulk extraction and summaries (the largest historical Claude spend was bulk agents).

@@ -99,7 +99,7 @@ def explore_ratio(rows):
                 (
                     f"local.py find/nav {n} of {g + n} search calls ({n / (g + n):.0%}, goal >= {NAV_SHARE:.0%}), "
                     f"{o} offload calls (judge/review/bulk/pack/code); per role {role_ratios(rows)}; "
-                    "raw grep hits cost context tokens: check the NAV sentence in the prompts, and which roles grep most"
+                    "raw grep hits cost context tokens: check the code navigation line of the agent files, and which roles grep most"
                 ),
             )
         ]

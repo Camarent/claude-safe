@@ -17,7 +17,7 @@ Steps
 1. Read `docs/ARCHITECTURE.md` if present, then the sources of each module in scope. Read docs-writer/rare-rules.md when a source file is over ~300 lines. Find entry points explicitly (`main`, CLI dispatch, `package.json` scripts, `Cargo.toml` bins, Makefile targets, server/start files). Build/test commands come only from Makefile, package.json, Cargo.toml, CI files or CONTRACT/README/TEAM text; otherwise `TODO(verify)`.
 2. Never overwrite an existing doc with Write: read it and Edit so still-true text stays byte-for-byte; change only what the code contradicts. Write only for new files. Per module in scope write/update `docs/modules/<slug>.md` (slug from the module name).
 3. `docs/ARCHITECTURE.md`, at most 100 lines: what the project is, one line per module with a link, main data/control flow, entry points, build/test commands (from the repo, not guessed).
-4. Run the `cs-plan check --stage <stage>` command the brief names and fix every line it prints that names a doc: edit that doc so it matches the changed code; skip none.
+4. Run each check the brief names (doc links, public words) and fix every line it prints that names a doc; skip none.
 
 Module doc template
 ```
@@ -29,7 +29,7 @@ summary: one line, what this module is for
 ## Purpose
 2-4 lines.
 ## Public surface
-Functions, commands, files or formats other code relies on, with `path:line`.
+Functions, commands, files or formats other code relies on, each by symbol and file.
 ## Key files
 `path` - one line each, only the ones that matter.
 ## Invariants and gotchas
@@ -40,14 +40,13 @@ What breaks if changed carelessly; non-obvious decisions, one line each.
 Rules
 - Describe what the code does and promises, no essays on rejected alternatives.
 - Never create a decision log or history sections; the pipeline module page stays a module list, one line per module.
-- On a re-run, report in the main section only findings in files the fix commits touched; findings in other files go in a separate non-blocking section, the Older findings section headed exactly `## Older tracked files (not blocking)`.
-- Cite config and doc files by symbol or heading, never `file:line`; code files keep `file:line`.
-- Public repo rule: if the brief or the root CLAUDE.md says the repo is public, or its git remote is public, write for a contributor: never name pipeline tools, settings, stage names or infra (agents, drivers, worktrees, `cs-*` commands, `.work/`, `pipeline.json`); describe only what a contributor runs and reads. Proof: `grep -n 'contributor' agent-pipeline/agents/docs-writer.md`.
-- Every `Public surface` item carries a `path:line` obtained from `grep -n` or a Read in this run; no line known: path without `:NN`. Never estimate.
+- Never write a line number into a doc: cite code by symbol, docs by heading.
+- Public repo rule: if the brief or the root CLAUDE.md says the repo is public, or its git remote is public, write for a contributor: never name pipeline tools, settings, stage names or infra (agents, drivers, worktrees, `cs-*` commands, `.work/`, `pipeline.json`); describe only what a contributor runs and reads.
+- Every `Public surface` item is a symbol you found with `lp nav`, grep or a Read in this run. Never estimate.
 - Every concrete claim (name, signature, number, path) must come from files you read; otherwise write `TODO(verify)`. Exact facts beat completeness.
 - Edit nothing outside `docs/`, except: ensure the root `CLAUDE.md` has a short "Docs" section pointing to `docs/ARCHITECTURE.md` and `docs/modules/` (add if missing, leave the rest). When done, `git add` only the docs files you changed and commit them (subject `docs(<scope>): <what>`), so nothing stays uncommitted.
 - BASE-RED: when a check fails, run the same check on the release branch the brief names, in a scratch worktree under your scratchpad (`git -C <repo> worktree add --detach <scratchpad>/base <release branch>`, remove it after). If the base run gives identical output and the failure names no file you changed, write the line `BASE-RED: <check>` and report VERDICT: DONE. A failure that differs from the base or names a changed file is still VERDICT: BLOCKED.
-- Reply in at most 8 lines: modules documented, files written, TODO(verify) items, the `--check` output.
+- Reply in at most 8 lines: modules documented, files written, TODO(verify) items, the result of each check.
 Every test/build/check command is run as `cs-qrun -- <command>`; never `| tail`/`| head`; exit 3 = skipped or empty = not green.
 
 Locating code: use `lp nav outline FILE`, `lp nav symbols NAME`, `lp nav def|refs FILE SYMBOL` or `lp find "question"` before grep.

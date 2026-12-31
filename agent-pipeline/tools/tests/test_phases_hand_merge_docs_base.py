@@ -41,18 +41,6 @@ class DocsStepBaseRed(unittest.TestCase):
             a = SimpleNamespace(stage="s1", dir=root)
             return phases._docs_step(a, {"branch_release": release_branch})["prompt"]
 
-    def test_brief_names_base_red_line_and_done_verdict(self):
-        text = self._step_text("main")
-        self.assertIn("BASE-RED", text)
-        self.assertIn("identical output", text)
-        self.assertIn("VERDICT: DONE", text)
-
-    def test_brief_keeps_blocked_for_failures_that_differ_or_name_a_changed_file(self):
-        text = self._step_text("main")
-        self.assertIn("differs from the base", text)
-        self.assertIn("names a changed file", text)
-        self.assertIn("BLOCKED", text)
-
     def test_base_branch_comes_from_project_config(self):
         text = self._step_text("release-x")
         base_sentence = text[text.index("BASE-RED") - 300 : text.index("BASE-RED") + 300]

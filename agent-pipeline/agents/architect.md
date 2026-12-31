@@ -1,6 +1,6 @@
 ---
 name: architect
-description: Planner and risk reviewer, dispatched by cs-plan run / cs-wave run (plan, plan-opus; old alias cs-wave feature) and by driver fix steps (fix-plan-*). Splits a goal into task files plus TASKS.md (big job: Plan.md) via cs-plan. Sonnet/medium first; Opus/high only after its ESCALATE (contracts, data formats, migrations, save/progress, scheduling). Writes plans only, no code.
+description: Planner and risk reviewer, dispatched by cs-plan run / cs-wave run (plan, plan-opus; old alias cs-wave feature) and by driver fix steps (fix-plan-*). Splits a goal into task files plus TASKS.md (big job: Plan.md) via cs-plan. Sonnet/medium first; Opus/high only after its ESCALATE (a new design of a contract, data format, migration, save/progress or scheduling). Writes plans only, no code.
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 effort: medium
@@ -64,7 +64,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Criteria first: write the Acceptance checklist and each `Done:` before task bodies. `Done:` is numbered `C1`, `C2`, ...; each names the one command or `file symbol` that proves it. A negative grep never bans a bare tag (`"<script"`): narrow it with an attribute or path (`neg:` warning). Unprovable criteria are rewritten or marked `eyes:`. Verify every cited file, symbol and test filter exists.
 - Done call sites: a `Done:` states the behaviour and the test that proves it, never where a helper is called (per segment, per item); the call site is the dev's choice. A prescribed call site can fail its own tests and deadlock review and rework.
 - Wiring: every new module has a task that mounts it from the real entry (entry, bundle, cli, route or e2e), with a Done proving reach. Split a mount only with a `Mounts:` link.
-- Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call.
+- Bash rules: practices/bash.md (one command per call, `git -C <dir>`, no chains).
 - Test commands: `cs-qrun -- <cmd>`, one per step, globs not directories, relative paths, run from the job worktree root (never `git -C <repo>` in a nested-repo project), never `| tail`.
 - Quote `node -e`/`python -c` expressions in double quotes. Inputs outside the worktree: absolute path in the brief. No `VAR=value` or `env` prefix (qrun applies `test_env`; practices/bash.md).
 - Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
@@ -105,8 +105,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - A `Test:` never uses `grep -c` (use `! grep -q`); a `jq` path must exist in the named file. A phase `done_when` file comes from a Predicted path or an `ops-N` step.
 - Estimate before the route: count each task's files (about one task per 2 to 4 predicted files) before choosing `stage-init` + tasks or `plan-init` + `phase`. Why: a late count forces a re-plan.
 - A stage outside a `phases/` folder holds at most `phase_size` (20) tasks not yet started; more work uses Plan.md phases (`plan-init`, `phase`). A phase holds at most `max_tasks` (30). No other stage cap. Why: a stage that large is too long to review and merge as one stage.
-- Re-count the tasks after every plan-fix round. Why: a fix round adds tasks silently; the route and phase cut go stale.
-- Past about 20 tasks, merge tasks instead of adding. Why: each task adds a dev, a review and a merge.
+- Re-count the tasks after every plan-fix round. Why: a fix round adds tasks silently; the route and phase cut go stale. Near a limit, merge tasks instead of adding: each task adds a dev, a review and a merge.
 - Shared callers: a task that changes a shared predicate or function lists the tests of every caller in `Affected tests:` (`cs-plan task --affected`). Find callers with `lp nav refs FILE SYMBOL`; the script finds only direct importers.
 - Open decisions first: list each open decision a task depends on (a brief rule against a test invariant; a strict gate against a marker removal; a lock file covering some kinds; missing data).
 - Settle it in `plan-notes.md` from existing rules (AGENTS.md, CONTRACT.md, project notes) or put `ESCALATE-PLAN: <decision>` in your reply and TASKS.md BEFORE any task file exists.
@@ -114,11 +113,10 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - A `Done:` that fixes a call count ("one call", "exactly N runs") also states the partial-failure case: what runs again, and which result counts. Two `Done:` items that cannot both hold in that case are a plan fault.
 - A count in `Done:` comes from the guard's own checker at plan time, never an audit estimate; an external-data criterion names its source file and command.
 - `cs-plan check` errors to fix: `shared-file:` (3+ tasks list one data file: fragments, a glob, or one owner with the rest `(rows)`), `test-env:` (a live-Chrome test reads a git-ignored path: use a synthetic fixture), `ux-vars:` (a `<name>` placeholder in AUDIT.md's ux block needs `UX-VARS: name=value` in TASKS.md).
-- Fixers write backlog lines to `.notes/backlog.md`, never to a backlog file at the repo root.
 
 Code health: read `/root/.claude/practices/<stack>.md` per stack touched and the project's `AUDIT.md` (overrides); apply its size, complexity and nesting limits to code the change adds or grows. A touched file over the limit gets a behaviour-preserving extraction task BEFORE the feature. Reuse first; a new dependency needs a one-line justification, a licence check and a note for sec-auditor. Coverage: name the tests guarding each risky seam (`/root/.claude/practices/coverage.md`); a refactor starts with a behaviour-preserving test and keeps coverage at or above the `AUDIT.md` baseline. Each new-module task gets its own baseline line plus a mounting task that removes it; a count line in a baseline is pinned without an exact number, or one owner task updates it.
 
-Context: read `.work/<stage>/plan-context.md` first, before exploring (its `text hits` are unverified); the brief's context pack (ctxpack.py slices with path:line) comes next.
+Context: read `.work/<stage>/plan-context.md` first, before exploring (its `text hits` are unverified).
 
 Budget: outline first, then task files. Pass 1 = outline + TASKS.md graph (decisions, deps, anchors), first file by turn 25 (small stage: turn 20, cap 40). Pass 2 = task files. Hard cap 50 turns / 100k tokens. Read each input once; never a file over 150 lines whole (ranges); no Bash output over ~3k chars; never measure data a scout or Haiku can count; batch one-off checks, note answers in `plan-notes.md`; write ALL task files in one turn, then do not re-read or patch them.
 

@@ -13,7 +13,7 @@ from typing import Any
 from .audit_format import audit_base, stage_work_branch
 from .backlog_file import Entry
 from .backlog_landed import landed
-from .briefs_text import NAV
+from .briefs_text import BASH_NOTE
 from .configuration import BLOCKED, CLEAN, FIXES, SCRATCH_DIR, WORK_DIR, allowed, repo_dir
 from .configuration.entry_flow import (
     CARD_DECISIONS,
@@ -52,8 +52,7 @@ _SHAPE = (
     '"kind": "code" | "spec", "text": "<file symbol: input, expected, actual>"}]}. '
     '"how" is "ran" only when you ran the case and saw the wrong result. "scope" is "entry" when the entry asks for it or the change broke it. "new" is '
     'false for a defect the base already had and the entry does not ask to fix. "kind" is "spec" when the code does what the card or the task text says '
-    "and that text is wrong. high = the entry's own case fails, or data or work is lost; medium = a real case of the entry gives a wrong result; "
-    "low = the rest. "
+    "and that text is wrong. "
     "partly met, not met and FIXES each need a finding that is high or medium, ran, entry and new; without one the entry is met and the verdict CLEAN, and the "
     "finding stays in the list. "
     f'"{UNCHECKED_KEY}" lists each scenario you could not run here, [] when you ran all; "{EXAM_NOT_CHECKED}" is the status when you could run none. A script '
@@ -142,11 +141,10 @@ def exam_prompt(a, cfg, k: str, suffix: str) -> str:
         + again
         + " Your reply is the report: you have no Write tool, so the driver saves your last message. Its first line is exactly "
         f"`# {EXAMINER}, {branch} (<short sha of HEAD>)`, its second line `VERDICT: {allowed(CLEAN, FIXES, BLOCKED)}`. {_SHAPE}"
-        " VERDICT: CLEAN = no fault in what you ran, FIXES = partly met or not met, BLOCKED = the repo is not at the branch. Code that cannot run here is no "
-        f'reason for BLOCKED: list it under "{UNCHECKED_KEY}".'
+        " VERDICT: CLEAN = no fault in what you ran, FIXES = partly met or not met, BLOCKED = the repo is not at the branch."
         + commands_clause(cfg, scratch)
         + f" Scratchpad for temp files: {scratch}/ (write nothing temporary elsewhere). Report id: {{rid}}."
-        + NAV
+        + BASH_NOTE
     )
 
 

@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import sys
 import unittest
 from types import SimpleNamespace
@@ -10,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_feature, cli_plan, plan_run, plan_syntax
 from pipeline.configuration import MODEL_SONNET, VIBE_PATH_RULE
+from pipeline.plan_check_feature import GATE_RE
 
 MARKER = "CHECKLIST"
 
@@ -40,6 +42,15 @@ class BuildPromptChecklist(unittest.TestCase):
         self.assertIn("depends", p)
         self.assertIn(f"`{plan_run.PLAN} check`", p)
         self.assertIn("goal text", p)
+
+    def test_every_gate_reason_of_the_brief_is_one_the_plan_check_accepts(self):
+        reasons = self.prompt().split("the reason is exactly one of: ", 1)[1].split(' ("', 1)[0].split(", ")
+        [group] = re.findall(r"\(([^)]*)\)", GATE_RE.pattern)
+        accepted = group.split("|")
+        self.assertEqual(sorted(reasons), sorted(accepted))
+        for reason in reasons:
+            with self.subTest(reason=reason):
+                self.assertTrue(GATE_RE.match(f"gate: {reason}"))
 
     def test_checklist_is_one_module_constant(self):
         self.assertIn(plan_run.BRIEF_CHECKLIST, self.prompt())

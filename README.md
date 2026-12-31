@@ -215,9 +215,9 @@ Invented names, in plain words:
 
 `master` is the only long-lived branch. Work happens on a short-lived branch, goes through a pull request, and is
 squash-merged once the GitHub `ci` workflow (`.github/workflows/ci.yml`) is green. Its `checks` job runs, in order:
-`scripts/dev.sh sync`, a gitleaks step for the binary-dependent tests, `scripts/dev.sh check`, `dead`, `sec`, `ccn`,
+`scripts/dev.sh sync`, `lockcheck`, the installs for the binary-dependent tests, `scripts/dev.sh check`, `dead`, `sec`, `ccn`,
 `ruffbase`, `nolit`, `links`, shellcheck over the runner scripts, hadolint over the Dockerfile, the node test for the
-UX shots helper, and `scripts/dev.sh cov` with the coverage upload. Its `secrets` job runs gitleaks over the full
+UX shots helper, `itest`, and the combined coverage of the `cov-shard` jobs (`scripts/dev.sh cov` in five shards) with its upload. Its `secrets` job runs gitleaks over the full
 history, and its `privacy` job runs the personal-address blocklist. Before opening the PR run the same
 checks locally: `scripts/dev.sh gate --ext` (`check`, `dead`, `sec`, `ccn`, `ruffbase`, `nolit`, `lockcheck`), then
 `scripts/dev.sh cov`. `check` also runs shellcheck and hadolint through `shlint`. `scripts/pr-gate.sh` (`cs-pr-gate`)

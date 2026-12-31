@@ -97,8 +97,8 @@ class StageArchiveTest(unittest.TestCase):
         self.assertIn("swallowed", logs.output[0])
         self.assertFalse(os.path.exists(self.history))
 
-    def test_c4_agent_files_say_stage_audits_do_not_touch_history(self):
-        clause = "Stage audit: do not read or write history reports or the index; write only the stage report."
+    def test_c4_agent_files_leave_the_stage_audit_to_the_brief(self):
+        clause = "Stage audit: the brief's rules. Milestone (you were called by hand, not by the driver)"
         agents = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
         for name in ("sec-auditor.md", "arch-auditor.md"):
             with open(os.path.join(agents, name), encoding="utf-8") as fh:

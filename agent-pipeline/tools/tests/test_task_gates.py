@@ -111,16 +111,19 @@ class GateSequenceTest(_SeqBase):
         self.assertEqual(self.nxt([dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "BLOCKED")])["action"], "ask_main")
 
     def test_brief_sentence_depends_on_gates_and_worktrees(self):
-        self.assertIn("Do not run the full suite: the driver runs the full gate set after you finish", briefs.gates_note(self.a))
+        self.assertIn("The driver runs these gates after you report, not you", briefs.gates_note(self.a))
         self.assertNotIn("Gates:", briefs.gates_note(self.a))
         self.assertIn("run only the build part of that gate before any test that loads the artifact", briefs.gates_note(self.a))
         self.assertIn("lint: `true`", briefs.gates_note(self.a))  # the gate name and command are named
         self.cfg(worktrees=False)
         self.assertIn("one `Gates:` line", briefs.gates_note(self.a))
         self.cfg(gates=[])
-        self.assertEqual(briefs.gates_note(self.a), "")
+        self.assertIn("the project check command (TEAM.md, CLAUDE.md or README names it) must be green before DONE", briefs.gates_note(self.a))
         self.cfg(gates=[], each=[{"name": "e", "glob": "*", "cmd": "true"}])  # each alone still means the driver runs them
         self.assertTrue(steps_dispatch.task_gates_on(self.a))
+        self.assertEqual(briefs.gates_note(self.a), "")
+        self.cfg(worktrees=False, gates=[], each=[{"name": "e", "glob": "*", "cmd": "true"}])  # no worktrees: the driver runs no task gate
+        self.assertIn("project check command", briefs.gates_note(self.a))
 
     def test_dev_done_without_gates_line_is_fine_with_driver_gates(self):
         rep = Path(self.d, "d.md")

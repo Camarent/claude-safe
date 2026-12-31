@@ -3,7 +3,7 @@
 import os
 
 from .briefs import leads_for, read_head, tail
-from .briefs_text import NAV
+from .briefs_text import BASH_NOTE
 from .configuration import (
     BLOCKED,
     DONE,
@@ -50,7 +50,7 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
         + digest
         + STALE_REPORT_NOTE.format(retry=f"{tool_cmd('orch.py')} retry {name_of_stage(stage)} --step {STALE_RETRY_STEP}")
         + FIX_CITE_NOTE
-        + NAV
+        + BASH_NOTE
         + leads_for(a, key, " ".join(read_head(a, os.path.basename(r), 500) for r in reports))
         + tail(a, "{rid}", allowed(DONE, BLOCKED), "a 3-line summary naming the new tasks"),
         {DONE},

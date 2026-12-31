@@ -29,12 +29,12 @@ def webtest_build_note(cfg) -> str:
 
 
 def head_note(a) -> str:
-    """Brief text: the branch HEAD sha (read through gitx) and the rule to put it as a `HEAD: <sha>` line first in the report; a note saying so when git cannot
+    """Brief text: the branch HEAD sha (read through gitx) and the rule to put it as a `HEAD: <sha>` line under the VERDICT line; a note saying so when git cannot
     read HEAD."""
     sha = gitx.try_text(os.path.abspath(a.dir), "rev-parse", "HEAD").strip()
     if not sha:
         return " The branch HEAD could not be read: say so in your report and write no HEAD line."
-    return f" The branch HEAD is {sha}: put a line HEAD: {sha} as the first line of your report."
+    return f" The branch HEAD is {sha}: put the line `HEAD: {sha}` right under the VERDICT line of your report."
 
 
 def ux_flows_note(a, cfg) -> str:

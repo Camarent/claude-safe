@@ -12,6 +12,7 @@ from pipeline.configuration import DONE_PROOF_NOTE
 from pipeline.configuration.verdicts import DEV, REVIEWER
 
 TASK_ID = "t1"
+AGENTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
 TASK_TEXT = "Predicted paths: x.py\nGoal: tidy\nDone: C1: x\nTest: true\n"
 
 
@@ -45,10 +46,14 @@ class DoneProofBriefTest(unittest.TestCase):
     def test_review_brief_names_task_file_for_done_proof(self):
         prompt = self._prompt(REVIEWER)
         self.assertIn(DONE_PROOF_NOTE.format(path=self.task_file), prompt)
+        self.assertIn("keep `VERDICT: FAIL` on line 1 and add the line `PLAN-ERROR: <what to fix>`", prompt)
+        self.assertIn("A Done item on the report's own text is judged by the report, and a mutation item by running the mutation.", prompt)
 
-    def test_rework_brief_names_task_file_for_done_proof(self):
+    def test_rework_brief_leaves_the_done_proof_rule_to_the_agent_file(self):
         prompt = self._prompt(DEV, rework_text="- fix the lint\n")
-        self.assertIn(DONE_PROOF_NOTE.format(path=self.task_file), prompt)
+        self.assertNotIn(DONE_PROOF_NOTE.format(path=self.task_file), prompt)
+        with open(os.path.join(AGENTS_DIR, "dev.md"), encoding="utf-8") as f:
+            self.assertIn("a Done item that no diff can prove, except one on the report's own text or a mutation: your report proves those", f.read())
 
     def test_first_dev_brief_has_no_done_proof_note(self):
         prompt = self._prompt(DEV)

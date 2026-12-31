@@ -87,28 +87,9 @@ def cover_blocked(current_tasks: int, gap_tasks: int, limit: int, extra: int = P
     return current_tasks + gap_tasks > limit + extra
 
 
-# the numbered check the reviewer runs on a ui stage; the plan-reviewer agent file carries the same check in its own words
-UI_INPUT_CHECK = (
-    "Check 1 (ui stage only): for each new UI input a task adds (a form field, option or setting), name the production code that supplies its value. "
-    "FAIL when the answer is a stub, or a default that returns nothing: `GAP: UI input <name> has no production supplier (<task>)`."
-)
-# the numbered check every review kind runs; the plan-reviewer agent file carries the same check in its own words
-VARIANT_CHECK = (
-    "Check 2 (every stage): when a task or phase replaces an existing path or moves a choice from the user to the server, "
-    "list from the code every existing user-facing variant of that path (option, flag, setting, input form, command form), "
-    "including ones the request never names. Require a test for each variant. "
-    "Write one `GAP: variant <name> of <path> has no test (<task or phase>)` line per untested variant."
-)
+UI_INPUT_CHECK = "The stage has the ui flag: run Check 1 of your agent file too."
 
 
-# the numbered check every review kind runs; the plan-reviewer agent file carries the same check in its own words
-CONTRADICTION_CHECK = (
-    "Check 3 (every stage): compare each task's Done criteria (its task-N.md in the plan folder) with the plan: the request, the goal and "
-    "done_when of its phase, and the Done criteria of the other tasks. When both cannot be true at once (one keeps a behaviour the other removes, "
-    "two values for one setting, "
-    "a file one deletes and the other edits), the verdict is FAIL. "
-    'Write one `GAP: contradiction: <task> Done "<quoted text>" against <request, phase or task> "<quoted text>"` line per pair.'
-)
 _CONTRADICTION_RE = re.compile(r"^GAP:\s*contradiction\b", re.I)
 
 
@@ -118,15 +99,12 @@ def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) ->
     if kind not in _KIND_SCOPE:
         raise ValueError(f"unknown review kind: {kind!r}")
     folder = os.path.join(WORK_DIR, feature)
-    gap_tasks = " Also write the line `GAP-TASKS: n` (n = tasks the gaps need)." if kind == KIND_COVER else ""
     ui_check = f"{UI_INPUT_CHECK}\n" if ui else ""
     return (
         f"Review the plan of feature {feature}. Scope: {_KIND_SCOPE[kind]}.\n"
         f"Read {os.path.join(folder, REQUEST_FILE)}, {os.path.join(folder, PLAN_FILE)} and {os.path.join(folder, TASKS_FILE)}.\n"
         "An Inputs path that is the Outputs of a task the reader lists in Depends: is not missing: the plan makes it. Do not report it.\n"
-        f"{ui_check}{VARIANT_CHECK}\n{CONTRADICTION_CHECK}\n"
-        f"Write your report to {report_path}. For each problem write one line `GAP: <what is missing or wrong, and where>`.{gap_tasks}\n"
-        "Put exactly one line as the first line of the report: `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (gaps the architect can fix) or `VERDICT: BLOCKED` (the request cannot be planned as written).\n"
+        f"{ui_check}Write your report to {report_path}, in the format of your agent file.\n"
         f"{STATUS_BLOCK_ASK}"
     )
 

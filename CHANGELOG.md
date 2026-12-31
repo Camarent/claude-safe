@@ -13,6 +13,7 @@ All notable changes to this project are listed here. The format follows
 - a red task gate counts against the task: excusing a gate that is red on the base (`gate_base_check`) and the one-file collision rerun (`gate_collision_reruns`) are off by default, because reading runner output to excuse a failure passed new failing tests outside Python; a dev that cannot fix a red gate inside its task reports BLOCKED with the gate and the test, and all known reds of a `--known-red` plan go into one task
 - changed test files run with the project's own commands: `affected_test_cmd` takes one command or a map of file pattern to command, at most `changed_tests_max` (20) files run per task, and `affected_test_empty_exits` names the exit codes that mean nothing ran; a file the pipeline cannot run never makes a task red, the reviewer gets it by name and runs what matters; every existing file of the `Affected tests:` line runs, whatever its name is; the gate no longer builds a command from the words of the Test line or sorts files by a built-in language table
 - a dev that cannot fix a red test inside its task marks it skipped with the project's own skip mechanism and files a backlog entry
+- prompts: a permanent rule stands once, in the agent file, and the generated brief carries only the facts of the run; stale text (money budgets, removed commands, old defaults) is gone from the agent files, practices and docs
 - a dev that reports BLOCKED on tests or the environment with a commit: red checks ask the lead instead of sending the dev back
 
 ### Added

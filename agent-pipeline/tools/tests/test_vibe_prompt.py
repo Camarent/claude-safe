@@ -35,7 +35,7 @@ Plain rule line.
 REAL_RULES = {
     "dev": [
         "Tests: run every test/build/check command as `cs-qrun -- <command>`.",
-        "Hard denials: `cs-qrun -- <cmd>` alone in one call (no pipe, no `;`); `git -C <dir>` never `cd`; never a full gate in your own Bash.",
+        "Never delete, overwrite or migrate user data without explicit instruction.",
         "A Bash call that hits the agent tool timeout is never a reason to report BLOCKED",
     ],
     "docs-writer": [
