@@ -13,8 +13,8 @@ GATE_TIME_GROWTH_DEFAULT = {
     "max_pct": 25,
 }  # the `gate_time_growth` default: baseline_s {gate name: seconds} (empty = no check); max_pct = most a gate may grow over its baseline, in percent
 MERGE_ONLY_TESTS_DEFAULT: list[str] = []  # the `merge_only_tests` default: test files only the merge gate runs
-DB_FIXTURE_NOTICE_DEFAULT = "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}"  # the `db_fixture_notice` default: ptest's notice line; {count}, {names} (first ones shown), {files} (their test files) are filled in
-DEV_GATE_FULL_CMDS_DEFAULT = ["scripts/dev.sh cov", "scripts/dev.sh gate"]  # the `dev_gate_full_cmds` default: the dev gate's full commands
+DB_FIXTURE_NOTICE_DEFAULT = "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files: {files}"  # the `db_fixture_notice` default: ptest's notice line; {count}, {names} (first ones shown), {files} (their test files) are filled in
+DEV_GATE_FULL_CMDS_DEFAULT: list[str] = []  # the `dev_gate_full_cmds` default: no command is known as a full gate until the project names its own
 DEV_GATE_REPEAT_MAX_DEFAULT = 1  # the `dev_gate_repeat_max` default: a red dev gate run repeats no more than this many times
 GATE_SLOTS_DEFAULT = 3  # the `gate_slots` default: gate commands running at once on this host; 0 = no cap
 GATE_HEAVY_SLOTS_DEFAULT = 1  # the `gate_heavy_slots` default: heavy gate commands running at once on this host (gate_slots.held heavy_n)

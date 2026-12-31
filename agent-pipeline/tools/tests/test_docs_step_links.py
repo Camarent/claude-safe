@@ -20,10 +20,13 @@ class DocsStepLinks(unittest.TestCase):
     def _step_text(self, root):
         return phases._docs_step(SimpleNamespace(stage="s1", dir=root), {})["prompt"]
 
-    def test_brief_names_default_links_command_and_rule(self):
+    def test_brief_has_no_links_sentence_when_the_project_names_no_command(self):
         with tempfile.TemporaryDirectory() as root:
             text = self._step_text(root)
-        self.assertIn(LINKS_NOTE, text)
+        self.assertNotIn("fix the links a refactor broke", text)
+
+    def test_this_repo_names_its_links_command_and_rule(self):
+        self.assertIn(LINKS_NOTE, self._step_text(REPO))
 
     def test_brief_follows_the_pipeline_json_setting(self):
         with tempfile.TemporaryDirectory() as root:

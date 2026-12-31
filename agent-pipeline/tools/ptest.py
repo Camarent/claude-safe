@@ -31,7 +31,6 @@ from pipeline import gitx
 from pipeline.cmd_trap import CALL_PREVIEW, QUIET_GIT, logged_calls, trapped_path, write_trap
 from pipeline.configuration import (
     BACKLOG_NOTES_PATH,
-    DB_FIXTURE_NOTICE_KEY,
     DEFAULT_WORKSPACE,
     DRIVER_STEP_ENV,
     ENV_IN_PTEST,
@@ -50,13 +49,12 @@ from pipeline.head_guard import foreign_head_move
 from pipeline.queue_trap import ENV_QUEUE_FILE, real_queue
 from pipeline.session_procs import kill_members, session_members
 from ptest_cov import cov_rc, report_cov
-from ptest_db import db_fixture_tests
+from ptest_db import db_fixture_notice
 from ptest_limits import capped, not_started, worker_env
 from ptest_shard import add_shard_args, check_args, parse_shard_arg, shard_share
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
 TAIL_LINES = 30  # output lines shown under a FAIL line
-DB_NOTICE_NAMES = 3  # db-fixture test names the notice line shows (the first ones)
 ENV_LOG_DIR = "PTEST_LOG_DIR"  # env: folder for the last failing output of each failing file (point it at the session scratchpad)
 SHUFFLE_DRAW = "draw"  # --shuffle given without a value: draw a seed
 LOG_DIR = os.path.join(
@@ -177,16 +175,6 @@ def print_slowest(res):
     """Print the five slowest files."""
     for t, _, n, _, _, _ in res[:5]:
         print(f"{t:6.1f}s {n}")
-
-
-def db_fixture_notice(tests_dir):
-    """-> the notice line (configuration db_fixture_notice) naming the db-fixture tests of tests_dir that ptest does not run; "" when there are none."""
-    found = db_fixture_tests(tests_dir)
-    if not found:
-        return ""
-    files = dict.fromkeys(name.split("::")[0] for name in found)  # unique test files, in order
-    template = project(DEFAULT_WORKSPACE)[DB_FIXTURE_NOTICE_KEY]
-    return template.format(count=len(found), names=", ".join(found[:DB_NOTICE_NAMES]), files=" ".join(files))
 
 
 def print_failures(bad):
@@ -470,7 +458,7 @@ def main(argv=None):
     print_failures(bad)
     skipped = count_skipped(res)
     print(summary_line(names, bad, skipped, time.time() - start))
-    notice = db_fixture_notice(a.dir)  # a notice only: never changes the exit code
+    notice = db_fixture_notice(a.dir, os.getcwd())  # cwd is the repo root (dev.sh); a notice only: never changes the exit code
     if notice:
         print(notice)
     warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code

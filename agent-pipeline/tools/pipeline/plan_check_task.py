@@ -454,6 +454,6 @@ def check_new_rules(d, tid, repo) -> list[str]:
         + check_network_need(d, tid, repo)
         + check_done_scope(d, tid)
         + check_exit_clause(d, tid)
-        + check_cleanup_test(d, tid, repo, is_lead_verified)
+        + check_cleanup_test(d, tid, repo)
         + check_done_counts(d, tid)
     )

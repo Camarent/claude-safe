@@ -12,9 +12,6 @@ from .configuration import (
     CHAIN_AND,
     CHAIN_MIN_PARTS,
     CHAIN_PREFIX,
-    COV_TEST_PREFIX,
-    COV_TEST_RE,
-    COV_TEST_RUNNER_RE,
     GATE_USAGE_PREFIX,
     GREP_CASE_OPTS,
     GREP_CASE_PREFIX,
@@ -46,9 +43,6 @@ from .configuration import (
     TESTRUNNER_WORKING_FORM,
     TIMING_GUARD_PREFIX,
     TIMING_GUARD_RE,
-    UNITTEST_PATH_PREFIX,
-    UNITTEST_PATH_RE,
-    UNITTEST_PATH_USE,
     gate_usage_of,
     gates_of,
     project,
@@ -249,16 +243,6 @@ def check_test_chain(d, tid) -> list[str]:
     return probs
 
 
-def check_unittest_path(d, tid) -> list[str]:
-    """`unittest-path:` error for one task: a `Test:` part runs `python3 -m unittest <file>.py`. That runs one file outside the project runner (its options and env), so the error names the runner to use."""
-    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
-        hit = re.search(UNITTEST_PATH_RE, value.replace("`", " "))
-        if hit:
-            use = UNITTEST_PATH_USE.format(name=os.path.basename(hit[1]))
-            return [f"{UNITTEST_PATH_PREFIX} {tid}: Test runs `python3 -m unittest {hit[1]}`, outside the project runner: use {use}"]
-    return []
-
-
 def check_test_comment(d, tid) -> list[str]:
     """`test-comment:` error for one task: a `Test:` line ends with a trailing ` #` comment outside quotes. The gate reads the comment as an argument and the dev ends BLOCKED; the error names the line. Quoted `#` (`"a #b"`, `foo#bar`) is no comment."""
     for value in test_values(read_text(os.path.join(d, tid + ".md"))):
@@ -267,16 +251,6 @@ def check_test_comment(d, tid) -> list[str]:
                 f"{TEST_COMMENT_PREFIX} {tid}: Test line `{value.strip()}` has a trailing `#` comment: the gate passes it as an argument and the dev ends BLOCKED: remove the comment"
             ]
     return []
-
-
-def check_cov_test(d, tid) -> list[str]:
-    """`cov-test:` error for one task: the task text outside its Test: lines asks for a coverage flag (`--cov`, `--cov-xml`), but no Test: line runs `scripts/dev.sh pytest`, the only runner that takes them."""
-    text = read_text(os.path.join(d, tid + ".md"))
-    if not re.search(COV_TEST_RE, TEST_LINE_RE.sub("", text)):
-        return []
-    if any(re.search(COV_TEST_RUNNER_RE, value.replace("`", " ")) for value in test_values(text)):
-        return []
-    return [f"{COV_TEST_PREFIX} {tid}: the task asks for a coverage flag, but no Test: line runs scripts/dev.sh pytest: run the coverage Test: line through it"]
 
 
 def _test_files(line) -> list[str]:

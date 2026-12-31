@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import dev_gate_audit as dga
 from pipeline.configuration import (
-    DEV_GATE_FULL_CMDS_DEFAULT,
+    DEV_GATE_FULL_CMDS_KEY,
     DEV_GATE_REPEAT_MAX_DEFAULT,
     EV_SESSION,
     GATE_TIME_WARN_DEFAULT,
@@ -18,7 +18,7 @@ from pipeline.configuration import (
 )
 from tests.support.tmpdirs import tracked_mkdtemp
 
-FULL = DEV_GATE_FULL_CMDS_DEFAULT[0]  # the dev gate's full command (scripts/dev.sh cov)
+FULL = "make full"  # the full gate command the test project names
 UNIT_S = GATE_TIME_WARN_DEFAULT["unit"]
 SID = "abc123-dev"
 STAGE = "s1"
@@ -42,7 +42,7 @@ def _recs(*calls):
 
 class AuditTest(unittest.TestCase):
     def audit(self, records, repeat_max=DEV_GATE_REPEAT_MAX_DEFAULT, unit=UNIT_S):
-        return dga.audit(records, list(DEV_GATE_FULL_CMDS_DEFAULT), repeat_max, unit)
+        return dga.audit(records, [FULL], repeat_max, unit)
 
     def test_full_gate_run_warns(self):
         lines = self.audit(_recs(_call(1, FULL, "2026-01-01T00:00:00Z")))
@@ -88,6 +88,8 @@ class WarnTaskTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         os.makedirs(os.path.join(self.ws, WORK_DIR, STAGE))
+        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as f:
+            json.dump({DEV_GATE_FULL_CMDS_KEY: [FULL]}, f)
         os.makedirs(os.path.join(self.cfg_dir, "projects", "proj"))
 
     def _metrics(self, rows):

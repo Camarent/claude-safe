@@ -97,7 +97,7 @@ def gates_note(a) -> str:
 
 
 DEV_FULL_GATE_NOTE = (  # dev brief: the full gate runs after the dev reports, never in the dev's own Bash call
-    " Never run a full gate command in your own Bash call ({cmds}): run only your task's Test line and the files it names. The driver runs the full gate after you report."
+    " Never run a full gate command in your own Bash call{cmds}: run only your task's Test line and the files it names. The driver runs the full gate after you report."
 )
 
 
@@ -105,10 +105,10 @@ DEV_TIMEOUT_NOTE = " A Bash call that hits the agent tool timeout ({timeout} s) 
 
 
 def dev_gate_note(a) -> str:
-    """Dev brief text: no full gate (pipeline.json `dev_gate_full_cmds`) in the dev's own Bash call, and a call that times out is DONE, not BLOCKED."""
+    """Dev brief text: no full gate in the dev's own Bash call (names those of `dev_gate_full_cmds`), and a timed-out call is DONE, not BLOCKED."""
     cmds = project(getattr(a, "dir", "."))[DEV_GATE_FULL_CMDS_KEY]
-    head = DEV_FULL_GATE_NOTE.format(cmds=", ".join(f"`{c}`" for c in cmds)) if cmds else ""
-    return head + DEV_TIMEOUT_NOTE.format(timeout=GATE_TIMEOUT_S)
+    named = f" ({', '.join(f'`{c}`' for c in cmds)})" if cmds else ""
+    return DEV_FULL_GATE_NOTE.format(cmds=named) + DEV_TIMEOUT_NOTE.format(timeout=GATE_TIMEOUT_S)
 
 
 DEV_FORMAT_NOTE = " Format the files you changed with `{cmd}` before you report."
