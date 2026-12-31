@@ -1,7 +1,6 @@
 """The live log tee: a run's output reaches its live log file while it runs, a child's output too, a re-exec keeps the tee, and the wave entry writes its log."""
 
 import contextlib
-import functools
 import io
 import json
 import os
@@ -200,7 +199,6 @@ class WaveEntryLiveLogTest(unittest.TestCase):
         out = io.StringIO()
         # no re-exec may replace the test runner: the exec sink is a fake for the whole in-process run
         exec_sink = unittest.mock.Mock()
-        real_reexec_now = driver_reexec.reexec_now
         # fake gh and claude first on PATH: the run never reaches them, but no real call may happen either
         fake_bin = Path(self.home.name, "fakebin")
         fake_bin.mkdir()
@@ -211,8 +209,7 @@ class WaveEntryLiveLogTest(unittest.TestCase):
             unittest.mock.patch.object(sys, "argv", argv),
             unittest.mock.patch.object(sys, "path", list(sys.path)),
             unittest.mock.patch.dict(os.environ, {"HOME": self.home.name, "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"}),
-            unittest.mock.patch.object(driver_reexec, "_execv", exec_sink),
-            unittest.mock.patch.object(driver_reexec, "reexec_now", functools.partial(real_reexec_now, execute=exec_sink)),
+            unittest.mock.patch.object(driver_reexec, "replace_process", exec_sink),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(out),
             self.assertRaises(SystemExit),

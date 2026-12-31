@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_feature, cli_wave, cli_wave_lock, driver, driver_reexec
-from pipeline.configuration import EV_DISPATCH, EV_RETRY, EXIT_BLOCKED, ORCH_LOG, REEXEC_ENV, SCRIPT, TASKS_FILE, WORK_DIR
+from pipeline.configuration import EV_DISPATCH, EV_RETRY, EXIT_BLOCKED, ORCH_LOG, REEXEC_ENV, SCRIPT, TASKS_FILE, TOOLS_DIR, WORK_DIR
 from pipeline.run import Run
 from pipeline.util import append_event, read_jsonl, unreported
 
@@ -345,7 +346,7 @@ class RunLoopReexecWaits(unittest.TestCase):
         def run_slots(c, ask, admit):
             return real_run_slots(c, ask=ask, admit=admit, pool=pool, wait=fake_wait)
 
-        a = types.SimpleNamespace(stage="stg", dir=self.w, max_dispatches=None, max_budget_usd=None)
+        a = types.SimpleNamespace(stage="stg", dir=self.w, max_dispatches=None, max_budget_usd=None, reexec=mock.Mock())
         c = types.SimpleNamespace(
             w=self.w,
             dir=self.w,
@@ -382,6 +383,7 @@ class BaselineAtProcessStart(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             tools = os.path.join(root, "tools")
             write(tools, "driver.py", "D = 1\n")
+            execute = mock.Mock()
             driver_reexec.PENDING.clear()
             self.addCleanup(driver_reexec.PENDING.clear)
 
@@ -400,9 +402,36 @@ class BaselineAtProcessStart(unittest.TestCase):
                 mock.patch.object(driver, "run_slots", side_effect=lambda _c, ask, admit: ask()),
                 mock.patch.object(driver_reexec, "reexec_now") as reexec,
             ):
-                self.assertEqual(cli_wave.main(["run", "--stage", "f/phases/01-x", "--dir", root]), 0)
-            reexec.assert_called_once()
+                self.assertEqual(cli_wave.main(["run", "--stage", "f/phases/01-x", "--dir", root], reexec=execute), 0)
+            reexec.assert_called_once_with(execute=execute)
             orch.assert_not_called()
+
+    def test_the_wave_entry_wires_the_real_restart_in(self):
+        with (
+            tempfile.TemporaryDirectory() as root,
+            mock.patch.object(sys, "argv", [os.path.join(TOOLS_DIR, "wave.py"), "status", "--stage", "s", "--dir", root]),
+            mock.patch.object(sys, "path", list(sys.path)),
+            mock.patch.dict(os.environ),
+            mock.patch.object(cli_wave, "main", return_value=0) as main,
+            self.assertRaises(SystemExit),
+        ):
+            runpy.run_path(sys.argv[0], run_name="__main__")
+        self.assertIs(main.call_args.kwargs["reexec"], driver_reexec.replace_process)
+
+    def test_a_loop_with_no_reexec_wired_in_blocks_on_a_merged_tools_change(self):
+        with tempfile.TemporaryDirectory() as root:
+            driver_reexec.PENDING["sha"] = "sha-new"
+            self.addCleanup(driver_reexec.PENDING.clear)
+            c = types.SimpleNamespace(log=os.path.join(root, ORCH_LOG), metrics=os.path.join(root, "metrics.jsonl"))
+            with (
+                mock.patch.object(cli_wave, "_LiveEvents"),
+                mock.patch.object(driver, "run_slots", side_effect=lambda _c, ask, admit: ask()),
+                mock.patch.object(cli_wave, "_blocked", return_value=EXIT_BLOCKED) as blocked,
+                mock.patch.object(driver_reexec.os, "execve") as execve,
+            ):
+                self.assertEqual(cli_wave.run_loop(types.SimpleNamespace(stage="s", dir=root), c), EXIT_BLOCKED)
+            blocked.assert_called_once()
+            execve.assert_not_called()
 
     def test_a_sync_that_races_the_start_gives_no_baseline(self):
         with mock.patch.object(driver_reexec, "tools_fingerprint", side_effect=FileNotFoundError), contextlib.redirect_stderr(io.StringIO()):
@@ -432,14 +461,11 @@ class FeatureRestartTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.events = []
-        execv = mock.patch.object(driver_reexec, "_execv", side_effect=self._record_exec)
-        execv.start()
-        self.addCleanup(execv.stop)
         folder = os.path.join(self.root, ".work", "feat", "phases", "01-first")
         os.makedirs(folder)
         with open(os.path.join(folder, "TASKS.md"), "w", encoding="utf-8") as fh:
             fh.write("# tasks\n")
-        self.a = types.SimpleNamespace(dir=self.root, feature="feat", stage=None)
+        self.a = types.SimpleNamespace(dir=self.root, feature="feat", stage=None, reexec=self._record_exec)
         self.phase = {"dir": "01-first", "done_when": "true"}
 
     def _record_exec(self, argv, environ):
@@ -467,6 +493,14 @@ class FeatureRestartTest(unittest.TestCase):
     def test_unchanged_tools_do_not_reexec(self):
         rc = self.run_phase(lambda _a: None)
         self.assertIsNone(rc)
+        self.assertEqual(self.events, [("done",)])
+
+    def test_changed_tools_never_replace_a_process_with_no_reexec_wired_in(self):
+        # a test process that ran the driver was replaced by a new test run in the driver's empty cwd: "0 tests ran" (L414)
+        del self.a.reexec
+        with mock.patch.object(driver_reexec.os, "execve") as execve:
+            self.assertIsNone(self.run_phase(_sync_tools(self.tools, "D = 2\n")))
+        execve.assert_not_called()
         self.assertEqual(self.events, [("done",)])
 
     def test_blocked_install_check_blocks_without_reexec(self):

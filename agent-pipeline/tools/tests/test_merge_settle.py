@@ -104,10 +104,10 @@ class RestartTest(unittest.TestCase):
         seen = []
         with (
             mock.patch.object(cli_wave.driver, "run_slots", return_value={"action": "reexec"}),
-            mock.patch.object(cli_wave.driver_reexec, "reexec_now", side_effect=lambda: seen.append(fake.t)),
+            mock.patch.object(cli_wave.driver_reexec, "reexec_now", side_effect=lambda **_k: seen.append(fake.t)),
             contextlib.redirect_stderr(io.StringIO()),
         ):
-            cli_wave.run_loop(SimpleNamespace(tools_baseline="x"), c)
+            cli_wave.run_loop(SimpleNamespace(tools_baseline="x", reexec=mock.Mock()), c)
         self.assertEqual(seen, [60])
 
 
