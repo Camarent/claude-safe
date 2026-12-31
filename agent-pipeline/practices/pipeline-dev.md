@@ -77,7 +77,7 @@ In the container the full suite also runs as `cs-ptest`; after a stage-sequence 
 ## Commands and paths
 - `agent-pipeline/paths.json` is the single place to remap on a move: the `cs-*` command names and their scripts.
 - Container commands are `cs-<key>` (`lp` keeps its name); wrappers in `agent-pipeline/bin/`; regenerate with `cmdindex.py gen-bin`.
-- Hooks in `settings.json` run `cs-cmd-guard`, `cs-review-guard`, `cs-model-guard` (`command -v X && exec X || exit 2`: missing wrapper blocks); the image needs `~/.claude/bin` on PATH.
+- Hooks in `settings.json` run `cs-cmd-guard`, `cs-review-guard`, `cs-model-guard` (`command -v X && exec X || exit 2`: missing wrapper blocks); a wrapper whose `paths.json` entry has `"guard": true` turns every guard failure (syntax error, crash, signal) into exit 2, the only code Claude Code blocks on; the image needs `~/.claude/bin` on PATH.
 - Agent files and practices are the same on the host and in the container: name an installed file `~/.claude/<path>` (Read, Grep and Glob expand `~`), a command `cs-<key>`, and the project folder "project root". `test_no_literal_paths.py` checks it.
 - Host-only commands (`run`, `dev`, `release`, `image-build`) keep their `scripts/*.sh` form.
 
@@ -134,7 +134,7 @@ Moves, renames, rewrites: a script with a dry run first, `--apply` to execute; t
 
 ## Lesson: a missing hook binary on Edit or Write must fail open
 - Cause: a fail-closed write hook blocked every dev write in job worktrees (2026-11-24); its binary was not on PATH.
-- Rule: a write guard on Edit or Write exits 0 when its binary is missing (fail open); Bash/Agent hooks and the review guard stay fail closed by decision.
+- Rule: a write guard on Edit or Write exits 0 when its binary is missing (fail open); Bash/Agent hooks and the review guard stay fail closed by decision. This covers a missing binary only: a write guard that is installed but crashes denies the write (wrapper, exit 2).
 - Proof: `test_hook_commands.py` runs each fail-open hook with an empty PATH, asserts exit 0; `unguarded_names` flags unguarded cs- hooks.
 
 ## Lesson: UI jobs need a grounded process

@@ -98,9 +98,10 @@ class ModelGuardTest(unittest.TestCase):
         r = run_hook(json.dumps({"tool_input": {"subagent_type": "ops", "model": "haiku", "prompt": "x"}}))
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
-    def test_main_bad_json_allows(self):
+    def test_main_bad_json_exits_2(self):
         r = run_hook("not json")
-        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertEqual((r.returncode, r.stdout), (2, ""))
+        self.assertIn("JSON", r.stderr)
 
 
 if __name__ == "__main__":
