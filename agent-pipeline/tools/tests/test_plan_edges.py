@@ -29,7 +29,7 @@ from pipeline import (
     plan_start_gate,
 )
 from pipeline import session as session_mod
-from pipeline.configuration import EARLY_PLAN_PLANNED, ENV_EDGE_REASONS, METRICS_LOG
+from pipeline.configuration import EARLY_PLAN_PLANNED, EDGE_COMMON_MIN_FILES, ENV_EDGE_REASONS, METRICS_LOG
 from pipeline.ctx import Ctx
 from pipeline.plan_check import errors_of
 from pipeline.plan_check_publish import overlap_problems, shared_warnings
@@ -103,7 +103,7 @@ class StageCase(unittest.TestCase):
         return rc, out.getvalue()
 
     def follow(self, field):
-        """Run every printed command of the needless-edge errors that sets FIELD (inputs or depends)."""
+        """Run every printed command of the needless-edge errors that sets FIELD (inputs or drop-depends)."""
         for line in self.check():
             if plan_edges.NEEDLESS_PREFIX in line:
                 for command in re.findall(r"`(cs-plan edit-task [^`]*)`", line):
@@ -133,7 +133,7 @@ class ReasonTest(StageCase):
         self.task(2, "src/b.py", [1])
         self.assertEqual(self.needless(), [("task-2", "task-1")])
         line = next(x for x in self.check() if plan_edges.NEEDLESS_PREFIX in x)
-        self.assertLess(line.index('--field inputs --value "src/a.py"'), line.index('--depends ""'))  # the need first
+        self.assertLess(line.index('--field inputs --value "src/a.py"'), line.index("--drop-depends 1"))  # the need first
         self.assertNotIn("--fix", line)
 
     def test_a_shared_source_file_is_a_reason(self):
@@ -170,16 +170,39 @@ class ReasonTest(StageCase):
         self.task(2, SHARED_TEST, [1])
         self.task(3, SHARED_DOC, [2])
         self.assertEqual(self.needless(), [("task-3", "task-2")])
-        self.follow("depends")
+        self.follow("drop-depends")
         self.assertEqual(self.depends(), {1: [], 2: [1], 3: [1]})
 
+    def mentions(self, path, text):
+        """-> whether task-2, which edits src/b.py with TEXT, has a reason to wait for task-1, which writes PATH."""
+        (self.root / "src/b.py").write_text(text, encoding="utf-8")
+        self.task(1, path)
+        self.task(2, "src/b.py", [1])
+        return self.needless() == []
+
     def test_code_that_mentions_a_file_of_the_earlier_task_is_a_reason(self):
-        for text, kept in (("import { x } from './loader.js'\n", True), ("from src.loader import x\n", True), ("the preloader\n", False)):
-            with self.subTest(text=text):
-                (self.root / "src/b.py").write_text(text, encoding="utf-8")
-                self.task(1, "src/loader.py")
-                self.task(2, "src/b.py", [1])
-                self.assertEqual(self.needless() == [], kept)
+        for path, text, want in (
+            ("src/loader.py", "import { x } from './loader.js'\n", True),
+            ("src/loader.py", "from src.loader import x\n", True),
+            ("src/loader.rs", "use crate::loader::Row;\n", True),
+            ("src/loader.py", "the loader, a preloader and './loader-kit'\n", False),
+            ("src/panel/index.ts", "import { x } from './panel'\n", True),
+            ("src/panel/index.ts", "import { x } from './index'\n", False),
+            ("src/panel/__init__.py", "from src.panel import x\n", True),
+            ("src/store/rows.go", 'import "example.org/app/src/store"\n', True),
+            ("src/api.py", "from src.api import x\n", False),  # too short to say something
+        ):
+            with self.subTest(path=path, text=text):
+                self.assertEqual(self.mentions(path, text), want)
+
+    def test_a_name_that_many_source_files_mention_is_no_reason(self):
+        text = "from src.loader import x\n"
+        for n in range(EDGE_COMMON_MIN_FILES):  # src/b.py is one more
+            self.assertTrue(self.mentions("src/loader.py", text))
+            (self.root / f"src/user{n}.py").write_text(text, encoding="utf-8")
+            (self.root / f"tests/test_user{n}.md").write_text(text, encoding="utf-8")  # no source file: it does not count
+            git(self.root, "add", "src", "tests")
+        self.assertFalse(self.mentions("src/loader.py", text))
 
     def test_a_shared_list_orders_nothing_unless_it_is_an_input(self):
         """With and without the edge the check says the same: no dead end between `needless-edge:` and `add it to Depends`."""
@@ -246,16 +269,72 @@ class ResolveTest(StageCase):
         self.task(2, "src/b.py", [1])
         self.task(3, "src/a.py", [2])
         self.task(4, "src/a.py", [3])
-        self.follow("depends")
+        self.follow("drop-depends")
         self.assertEqual(self.depends(), {1: [], 2: [], 3: [1], 4: [3]})
         self.assertEqual(overlap_problems(str(self.d), plan_files.read_entries(str(self.d))), [])
+
+    def test_a_task_after_the_edited_one_keeps_its_order(self):
+        self.task(1, "src/a.py")
+        self.task(2, "src/b.py", [1])
+        self.task(3, "src/c.py", [2], inputs="src/a.py, src/b.py")
+        self.follow("drop-depends")
+        self.assertEqual(self.depends(), {1: [], 2: [], 3: [2, 1]})
+
+    def test_an_input_that_an_unordered_task_writes_is_an_error(self):
+        self.task(1, "src/a.py")
+        self.task(2, "src/b.py", inputs="src/a.py")
+        found = [x for x in self.check() if plan_edges.INPUT_ORDER_PREFIX in x]
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith("[error] input-order: task-2: its `Inputs:` line names src/a.py, which task-1 writes"), found)
+        self.assertEqual(self.cs_plan("edit-task", "--id", "2", "--depends", "1")[0], 0)
+        self.assertEqual([x for x in self.check() if plan_edges.INPUT_ORDER_PREFIX in x], [])
+        self.task(1, "src/a.py", [2])  # the other way round is an order too
+        self.task(2, "src/b.py", inputs="src/a.py")
+        self.assertEqual([x for x in self.check() if plan_edges.INPUT_ORDER_PREFIX in x], [])
+        self.task(1, "src/a.py")
+        (self.d / METRICS_LOG).unlink()  # an older plan
+        self.assertEqual([x for x in self.check() if plan_edges.INPUT_ORDER_PREFIX in x], [])
+
+    def test_a_stated_need_survives_the_removal_commands_of_the_same_message(self):
+        for n, name in enumerate("abc", 1):
+            self.task(n, f"src/{name}.py")
+        self.task(4, "src/d.py", [1, 2, 3])
+        line = next(x for x in self.check() if plan_edges.NEEDLESS_PREFIX in x)
+        self.assertIn("then run the check again", line)
+        self.assertEqual(self.cs_plan("edit-task", "--id", "4", "--field", "inputs", "--value", "src/a.py")[0], 0)
+        drops = [shlex.split(c)[1:] for c in re.findall(r"`(cs-plan edit-task [^`]*--drop-depends [^`]*)`", line)]
+        self.assertEqual([self.cs_plan(*c)[0] for c in drops], [2, 0, 0])
+        self.assertEqual(self.depends()[4], [1])
+        self.assertEqual(self.needless(), [])
+
+    def test_a_refused_removal_writes_nothing(self):
+        self.task(1, "src/a.py")
+        self.task(2, "src/b.py")
+        self.task(3, "src/c.py", [1, 2], inputs="src/a.py")
+        for ids, why in (("1,2", "has a reason to wait for task-1"), ("9", "does not depend on task-9")):
+            rc, out = self.cs_plan("edit-task", "--id", "3", "--drop-depends", ids)
+            self.assertEqual(rc, 2)
+            self.assertIn(why, out)
+            self.assertEqual(self.depends()[3], [1, 2])
+
+    def test_a_manual_step_before_a_removed_edge_still_comes_first(self):
+        self.task(1, "src/a.py")
+        self.task(2, "src/b.py", [1])
+        tasks = self.d / "TASKS.md"
+        rows = tasks.read_text(encoding="utf-8").replace(
+            "- task-1 work 1 - review: task", "- ops-1 ask - manual\n- task-1 work 1 - review: task - depends: ops-1"
+        )
+        tasks.write_text(rows, encoding="utf-8")
+        rc, out = self.cs_plan("edit-task", "--id", "2", "--drop-depends", "1")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("task-2 now depends on ops-1", out)
 
     def test_a_chain_by_habit_becomes_wide(self):
         for n in range(1, 7):
             self.task(n, f"src/m{n}.py", [n - 1] if n > 1 else [])
         self.assertEqual(self.starts(), ["task-1"])
         self.assertEqual(len(self.needless()), 5)
-        self.follow("depends")
+        self.follow("drop-depends")
         self.assertEqual(self.starts(), [f"task-{n}" for n in range(1, 7)])
 
 
@@ -265,7 +344,7 @@ class ReplayTest(StageCase):
         plan = json.loads(REPLAYS.read_text(encoding="utf-8"))[name]
         self.configure(affected_test_cmd=PATTERNS)
         for path, mentions in plan["base"].items():
-            (self.root / path).write_text("".join(f"import {Path(x).stem}\n" for x in mentions), encoding="utf-8")
+            (self.root / path).write_text("".join(f"from pkg.{Path(x).stem} import x\n" for x in mentions), encoding="utf-8")
         for n, task in enumerate(plan["tasks"], 1):
             self.task(n, ", ".join(task["paths"]), task["depends"], done=" ".join(["ok", *task["done"]]), uses=" ".join(task["uses"]))
         return self.chain()
@@ -275,11 +354,13 @@ class ReplayTest(StageCase):
 
     def test_a_chain_of_14_keeps_every_real_edge(self):
         self.assertEqual(self.replay("chain"), 14)
-        self.assertEqual(self.needless(), [(f"task-{n}", f"task-{n - 1}") for n in range(10, 15)])  # browser tests and docs chained by habit
-        self.follow("depends")
-        self.assertEqual(self.depends(), {1: [], **{n: [n - 1] for n in range(2, 9)}, **{n: [8] for n in range(9, 15)}})
-        self.assertEqual(self.chain(), 9)
+        self.assertEqual(self.needless(), [(f"task-{n}", f"task-{n - 1}") for n in (4, 8, 10, 11, 12, 13, 14)])  # 4 and 8 use nothing of 3 and 7
+        self.follow("drop-depends")
         self.assertEqual(self.needless(), [])
+        got = {n: set(deps) for n, deps in self.depends().items()}
+        self.assertEqual({n: got[n] for n in range(1, 9)}, {1: set(), 2: {1}, 3: {2}, 4: set(), 5: {3, 4}, 6: {5}, 7: {6}, 8: set()})
+        self.assertEqual([got[n] for n in range(9, 15)], [{7, 8}] * 6)  # the browser tests and the docs wait for all code
+        self.assertEqual(self.chain(), 7)
 
     def test_a_graph_with_stated_needs_has_no_needless_edge(self):
         self.replay("graph")

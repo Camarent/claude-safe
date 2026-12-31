@@ -478,3 +478,9 @@ PLAN_FINISH_GOAL = "tests, audits, master merge, push, cleanup, feature retro"  
 PROSE_MIN_WORDS = 2  # sentence words a done_when text needs to read as prose (plan_rules_done.reads_as_prose)
 PATH_TEST_ARGS = 2  # args of `test FLAG PATH` after the word test (plan_rules_done._is_path_test)
 PATH_GREP_OPERANDS = 2  # operands of `grep FLAG NAME FILE` (plan_rules_done._is_path_grep)
+# a source file mentions another one (plan_edge_mentions): a reason for a depends edge (plan_edges)
+EDGE_NAME_MIN = 5  # a shorter file name (`main`, `api`) names too many things
+EDGE_COMMON_SHARE = 0.05  # a name that more than this share of the source files mention is no import of one file
+EDGE_COMMON_MIN_FILES = 5  # a name that at most this many files mention is never common: the share of a small project is one or two files
+EDGE_FOLDER_NAMED_STEMS = ("index", "__init__", "mod")  # code names such a file by its folder
+EDGE_FOLDER_NAMED_SUFFIXES = (".go",)  # languages whose import names the folder, never the file

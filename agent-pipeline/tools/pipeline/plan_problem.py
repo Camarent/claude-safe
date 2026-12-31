@@ -27,6 +27,7 @@ KIND_LEVELS = {
     "chain-merge": WARN,  # a straight depends chain of small tasks sharing code files: name it as one mergeable task (plan_chain_advice)
     "goal-path": WARN,  # a Goal names a file another task makes, with no depends path to it (plan_depends)
     "needless-edge": ERROR,  # a depends edge with no reason a script can verify (plan_edges)
+    "input-order": ERROR,  # an Inputs line names a file another task writes, with no depends path between the two (plan_edges)
     "needless-edge-old": WARN,  # the same edge in a plan whose planner was not asked for reasons (plan_edges.reasons_asked)
     "hook-site": WARN,  # a Goal, Done or Scope line claims a symbol is hooked in a pipeline file that never calls it (plan_hook_site)
     "done-symbol": WARN,  # a Done line removes, renames or keeps a text that no listed file holds (plan_done_exist)
