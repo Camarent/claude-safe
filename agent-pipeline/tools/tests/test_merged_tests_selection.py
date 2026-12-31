@@ -16,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import merge_wave
 from audit import final_check
-from pipeline import ci_final, merged_tests, phases, worktree, worktree_marks, worktree_merge
+from pipeline import ci_final, merged_tests, phases, pr_release, worktree, worktree_marks, worktree_merge
 from pipeline.configuration import BLOCKED, DONE, FAIL, MERGED_FILES_LOG
 from pipeline.tasks import parse_flags
 from tests.support.gitrepo import git
@@ -278,11 +278,45 @@ class FinalTest(Case):
         self.merge_three()
         self.final()
         self.ran()
-        self.assertIn("nothing changed since they were all green", self.final("--lines-only"))
+        self.assertIn("nothing but docs changed since they were all green", self.final("--lines-only"))
         self.assertEqual(self.ran(), [])
         self.commit("d")
         self.final("--lines-only")
         self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
+
+    def test_a_commit_of_docs_only_runs_no_line_and_a_later_code_commit_does(self):
+        self.merge_three()
+        self.final()
+        self.ran()
+        self.commit("notes.md")
+        self.assertIn("nothing but docs changed since they were all green", self.final("--lines-only"))
+        self.assertEqual(self.ran(), [])
+        self.commit("d")
+        self.commit("more.md")
+        self.final("--lines-only")
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
+
+    def bump(self):
+        cfg = {**self.cfg, "branch_release": "master", "release": {"version_files": [{"path": "VERSION", "pattern": r"(?P<version>\d+\.\d+\.\d+)"}]}}
+        note = pr_release.version_bump(self.t, str(self.main), cfg, STAGE, "dev")
+        self.assertIn("bump", note)
+        self.assertEqual((self.main / "VERSION").read_text(), "1.0.1\n")
+
+    def test_the_version_bump_runs_no_line_and_hides_no_other_commit(self):
+        (self.work / "TASKS.md").write_text("release: patch\n")
+        self.commit("VERSION", "1.0.0\n")
+        git(self.main, "branch", "master")
+        self.merge_three()
+        for case, names, lines in (("after a green run", (), []), ("with a commit before it", ("d",), ["line-1", "line-2", "line-3"])):
+            with self.subTest(case):
+                self.final()
+                self.ran()
+                for name in names:
+                    self.commit(name)
+                self.bump()
+                self.final("--lines-only")
+                self.assertEqual(self.ran(), lines)
+                git(self.main, "reset", "-q", "--hard", "HEAD~1")
 
     def test_a_line_that_cannot_run_blocks(self):
         self.merge_three()

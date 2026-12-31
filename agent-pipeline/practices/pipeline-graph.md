@@ -34,7 +34,7 @@ for each task whose `depends` are merged (tasks with no open depends run in para
 before the first task starts (feature level): deps-sweep (merge green Dependabot PRs); the draft PR opens at the first `pr-push-b<k>` (no `pr-open` step any more)
 final phases, in this order:
    final-test        script `final_check.py` when `gates` are set, else tester (agent: haiku); with `final_gates` = `ci` the script reads the CI of the pushed branch instead; red result on a stage head that moved since the run -> one automatic final-test-rerun; still red -> one bounded fix round -> final-test-2
-   test-lines        script `final_check.py --lines-only`, after the audits and before the PR is ready: the Test lines of every merged task, when a commit came after their last green run; red -> one fix round -> test-lines-2
+   test-lines        script `final_check.py --lines-only`, after the audits and before the PR is ready: the Test lines of every merged task, when a file other than docs changed after their last green run (the version bump does not count); red -> one fix round -> test-lines-2
    [final-webtest    web-tester (agent: sonnet, one step per batch of 4 UI tasks), flag `ui`; fix round + re-check of FAIL/UNVERIFIED batches; fix tasks checked in their own batch]
    [docs             docs-writer (agent: haiku), flag `docs`]
    audits, only when flag `audit` is on and, for a middle phase of a big plan, enough tasks piled up (`audit_every_tasks`, default 25; the last phase is always audited):

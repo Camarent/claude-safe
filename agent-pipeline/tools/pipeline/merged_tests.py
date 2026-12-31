@@ -5,9 +5,10 @@ MERGED_FILES_LOG keeps three facts per stage: the files each task changed in the
 the last run in which the lines of every merged task were green. What is not known there (a hand merge, a merge that was cut off, a record from
 before this file) counts as a shared file."""
 
+import contextlib
 import json
 import os
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Generator, Iterable
 from pathlib import Path
 
 from . import util, worktree_base, worktree_marks, worktree_merge
@@ -86,8 +87,19 @@ def mark_full(a_dir, stage, repo) -> None:
 
 
 def full_is_current(a_dir, stage, repo) -> bool:
-    """True when nothing was committed in REPO since `mark_full`."""
-    return _read(a_dir, stage)[FULL] == _heads(repo)
+    """True when nothing but docs changed in REPO since `mark_full`: all commits since then count, not only the last one."""
+    changed = _changed(repo, _read(a_dir, stage)[FULL])
+    return changed is not None and util.only_docs(changed)
+
+
+@contextlib.contextmanager
+def keeping_full(a_dir, stage, repo) -> Generator[None]:
+    """The commits of the with-block (the version bump) do not make the last full run old; an earlier change that did keeps it old. They count as before when
+    the block raises."""
+    current = full_is_current(a_dir, stage, repo)
+    yield
+    if current:
+        _write(a_dir, stage, {**_read(a_dir, stage), FULL: _heads(repo)})
 
 
 def merged_set(a_dir, stage, tasks: Iterable[str] = ()) -> list[str]:

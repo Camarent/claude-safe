@@ -9,7 +9,6 @@ failing gates' output (the dev reworks it), or `VERDICT: BLOCKED` when the task 
 
 import argparse
 import contextlib
-import fnmatch
 import hashlib
 import json
 import os
@@ -34,7 +33,6 @@ from pipeline.configuration import (
     GATE_KIND_FULL,
     GATE_KIND_TASK,
     GATE_REUSE_KEY,
-    GATE_SKIP_PATHS,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
     TASKGATES_SHA_NAME,
@@ -46,7 +44,7 @@ from pipeline.configuration import (
     test_env,
     work_branch,
 )
-from pipeline.util import read_text, swallowed, write_text
+from pipeline.util import only_docs, read_text, swallowed, write_text
 
 from audit import final_check, gatewatch
 
@@ -184,7 +182,7 @@ def docs_only(d, stage, task, git=gitx.try_out):
     except (RuntimeError, OSError) as ex:  # a git that cannot answer means "changed": the gates run
         swallowed("taskgates.docs_only", ex)
         return False
-    return bool(names) and all(any(fnmatch.fnmatch(n, g) for g in GATE_SKIP_PATHS) for n in names)
+    return bool(names) and only_docs(names)
 
 
 def _skip_reason(cfg, d, stage, task, git):

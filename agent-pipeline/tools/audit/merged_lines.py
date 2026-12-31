@@ -14,7 +14,7 @@ def run(a_dir, stage, cfg, repo) -> tuple[list[tuple], list[str]]:
     if len(merged) < merged_tests.UNION_MIN_TASKS:
         return [], []
     if merged_tests.full_is_current(a_dir, stage, repo):
-        return [], [f"Test lines of {len(merged)} merged tasks: nothing changed since they were all green"]
+        return [], [f"Test lines of {len(merged)} merged tasks: nothing but docs changed since they were all green"]
     texts = merged_tests.briefs(a_dir, stage, merged)
     cmds = list(dict.fromkeys(c for text in texts for c in testrun.test_lines(text)))
     started = time.monotonic()

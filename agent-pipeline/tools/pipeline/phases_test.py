@@ -248,13 +248,14 @@ def _lines_run_late(a, cfg) -> bool:
 
 
 def test_lines_steps(a, cfg, tasks, evs, suffix=""):
-    """The Test lines of every merged task before the stage lands, for the tasks merged since the final test (a script that runs nothing when nothing was
-    committed since they were all green); a red one gets one fix round and must then be green. SUFFIX tells a later place of the step from the first."""
+    """The Test lines of every merged task before the stage lands, for the tasks merged since the final test (a script that runs nothing when nothing but
+    docs and the version bump changed since they were all green). A red one gets one fix round and must then be green. SUFFIX tells a later place of the
+    step from the first."""
     if not _lines_run_late(a, cfg):
         return
     sid = TEST_LINES_STEP + suffix
     cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} --lines-only"
-    why = "before landing: the Test lines of every merged task, when a commit came after their last green run"
+    why = "before landing: the Test lines of every merged task, when more than docs changed after their last green run"
     yield [step(sid, "script", None, cmd, {DONE, FAIL}, None, why)]
     if last_verdict(evs, sid) == FAIL:
         fix = f"fix-plan-{sid}"
