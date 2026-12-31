@@ -118,9 +118,12 @@ class GateSequenceTest(_SeqBase):
         self.cfg(worktrees=False)
         self.assertIn("one `Gates:` line", briefs.gates_note(self.a))
         self.cfg(gates=[])
-        self.assertEqual(briefs.gates_note(self.a), "")
+        self.assertIn("the project check command (TEAM.md, CLAUDE.md or README names it) must be green before DONE", briefs.gates_note(self.a))
         self.cfg(gates=[], each=[{"name": "e", "glob": "*", "cmd": "true"}])  # each alone still means the driver runs them
         self.assertTrue(steps_dispatch.task_gates_on(self.a))
+        self.assertEqual(briefs.gates_note(self.a), "")
+        self.cfg(worktrees=False, gates=[], each=[{"name": "e", "glob": "*", "cmd": "true"}])  # no worktrees: the driver runs no task gate
+        self.assertIn("project check command", briefs.gates_note(self.a))
 
     def test_dev_done_without_gates_line_is_fine_with_driver_gates(self):
         rep = Path(self.d, "d.md")

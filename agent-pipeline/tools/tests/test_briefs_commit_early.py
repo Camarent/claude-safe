@@ -42,6 +42,14 @@ class CommitEarlyBriefTest(unittest.TestCase):
         self.assertIn("wt.py commit --stage s --task tk1", prompt)
         self.assertIn(f"--dir {self.ws}", prompt)
 
+    def test_in_place_dev_prompt_tells_dev_to_commit_early(self):
+        with mock.patch("pipeline.briefs.job_info", return_value=None):
+            prompt = self._prompt("dev")
+        self.assertIn("Work in place on", prompt)
+        self.assertIn("commit.py --subject", prompt)
+        self.assertNotIn("wt.py commit", prompt)
+        self.assertIn("Commit early: when a part of the task passes its Test line, commit it at once, so a session cut by time keeps its work", prompt)
+
     def test_retry_dev_prompt_keeps_lead_commit(self):
         prompt = self._prompt("dev", "rw.md")
         self.assertIn(KEEP_LEAD_COMMIT, prompt)

@@ -138,6 +138,7 @@ class SmallBatchTest(unittest.TestCase):
             with mock.patch.object(audit_batch, "DEFAULT_AGENTS_DIR", "/agents"):
                 clause = audit_batch.combined_clause({audit_batch.COMBINED_FLAG: True}, audit_batch.ARCH_AGENT)
         self.assertIn(os.path.join("/agents", "sec-auditor.md"), clause)
+        self.assertIn("Never print secrets or personal data: cite file:line and the kind only.", clause)
 
     def test_combined_clause_without_any_agents_dir_names_the_file_and_does_not_fail(self):
         with mock.patch.dict(os.environ):

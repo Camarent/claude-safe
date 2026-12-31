@@ -85,7 +85,7 @@ def build_prompt(a, model, goal, extra="") -> str:
         "(--tasks = your estimate of its tasks). Size a phase at about 15-20 tasks: "
         "order inside it is the task graph, so cut a phase only at an uncertainty gate, an owner step or a real-data run; "
         "a phase under about 10 tasks starts its goal with `gate: <reason>`, and the reason is exactly one of: "
-        "uncertainty gate, owner step or real-data run, separate repo, the task cap of a phase "
+        "uncertainty gate, owner step or real-data run, separate repo, 30-task cap "
         '("a later phase follows" is not a gate). One phase alone is a stage: use the small route. '
         f"Then `{PLAN} check --feature {feature}`."
     )

@@ -242,7 +242,9 @@ def _where(a, task):
     if not info:
         return (
             f"Work in place on `{work_branch(project(getattr(a, 'dir', '.')), getattr(a, 'feature', None) or getattr(a, 'stage', ''))}` (no job branch) "
-            f"unless the task file names a branch; commit only after the tests pass."
+            f"unless the task file names a branch. Commit early: when a part of the task passes its Test line, commit it at once, so a session cut by time "
+            f"keeps its work; never commit a part whose tests are red. Stage your files, then commit with "
+            f'`{tool_cmd("commit.py")} --subject "<type>(<area>): <what>"`.'
         )
     paths = "; ".join(f"`{p}`" + ("" if r == next(iter(info["repos"])) else f" (repo {r})") for r, p in info["repos"].items())
     first = next(iter(info["repos"].values()))

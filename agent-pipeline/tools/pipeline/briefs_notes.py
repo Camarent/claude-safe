@@ -77,13 +77,20 @@ REVIEW_PRODUCER_NOTE = " Before a finding about data that another module produce
 BUILD_FIRST_NOTE = " The driver runs these gates after you report, not you: {names}. When your change touches source that a build gate compiles into an artifact, run only the build part of that gate before any test that loads the artifact: a test run on a stale build fails for no reason of yours."
 
 
+# dev brief of a project without gates: no script checks the task, so the dev does
+PROJECT_CHECK_NOTE = (
+    " No driver gate checks this task: the project check command (TEAM.md, CLAUDE.md or README names it) must be green before DONE,"
+    " unless this brief lists it as a full gate command."
+)
+
+
 def gates_note(a) -> str:
-    """Dev brief text naming the project's gates from pipeline.json (empty when none): the driver runs them, or, without driver gates, the dev runs each before
-    DONE and reports a `Gates:` line."""
+    """Dev brief text naming the project's gates from pipeline.json: the driver runs them, or, without driver gates, the dev runs each before DONE and reports a
+    `Gates:` line. No gates: the dev runs the project check command ('' when the driver runs `each` checks)."""
     cfg = project(getattr(a, "dir", "."))
     gates = gates_of(cfg)
     if not gates:
-        return ""
+        return "" if driver_gates_on(cfg) else PROJECT_CHECK_NOTE
     names = "; ".join(f"{g['name']}: `{g['cmd']}`" for g in gates)
     if driver_gates_on(cfg):
         return BUILD_FIRST_NOTE.format(names=names)

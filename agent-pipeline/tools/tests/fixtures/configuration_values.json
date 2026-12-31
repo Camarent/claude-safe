@@ -1024,7 +1024,7 @@
    "html",
    "css"
   ],
-  "facade.DONE_PROOF_NOTE": " Done proof: judge each Done item by the diff and the worktree files only; the PR body and the report are not proof. A Done item that no diff can prove is a task-file defect, not the dev's: write the `PLAN-ERROR:` line with the task file path {path}.",
+  "facade.DONE_PROOF_NOTE": " Done proof: judge each Done item by the diff and the worktree files only; the PR body and the report are not proof. A Done item on the report's own text is judged by the report, and a mutation item by running the mutation. Any other Done item that no diff can prove is a task-file defect, not the dev's: keep `VERDICT: FAIL` on line 1 and add the line `PLAN-ERROR: <what to fix>` with the task file path {path}.",
   "facade.DONE_SECTION_RE": "(?ms)^Done:(.*?)(?=^[A-Z][\\w ]*:|\\Z)",
   "facade.DONE_WHEN_EXTS": {
    "set": [
