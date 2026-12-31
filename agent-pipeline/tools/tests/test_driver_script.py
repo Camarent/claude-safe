@@ -4,7 +4,6 @@ import os
 import shlex
 import sys
 import tempfile
-import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -12,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases, driver, driver_script, util
 from pipeline.configuration import ENV_SCRIPT_TIMEOUT, PROJECT_DEFAULTS, SCRIPT_TIMEOUT_S
+from tests.support.pid_state import kill_if_alive, pid_gone_within
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -43,14 +43,8 @@ class RunScriptTest(unittest.TestCase):
                     pid_text = f.read()
             self.assertTrue(pid_text, "grandchild never wrote its pid")
             pid = int(pid_text)
-            self.addCleanup(lambda: os.path.exists(f"/proc/{pid}") and os.kill(pid, 9))
-            end = time.monotonic() + 10  # SIGKILL lands a moment after run_script returns: wait until the grandchild is gone or a zombie
-            alive = True
-            while alive and time.monotonic() < end:
-                alive = os.path.exists(f"/proc/{pid}") and "Z" not in open(f"/proc/{pid}/stat", encoding="utf-8").read().split(")")[-1][:3]
-                if alive:
-                    time.sleep(0.02)
-            self.assertFalse(alive)
+            self.addCleanup(kill_if_alive, pid)
+            self.assertTrue(pid_gone_within(pid, 10), "the grandchild outlived the timeout")
 
     def test_interrupt_kills_the_script_group(self):  # review2 fixes (6)
         proc = mock.MagicMock()

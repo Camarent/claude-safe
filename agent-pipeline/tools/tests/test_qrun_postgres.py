@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import qrun
 from pipeline.configuration import ENV_QRUN_NO_RECORD
+from tests.support.pid_state import kill_if_alive, pid_gone
 from tests.support.tmpdirs import tracked_mkdtemp
 
 # fake start command: records its instance dir in argv[1]/inst, prints a URL, leaves a stop marker in the instance dir
@@ -26,30 +27,15 @@ print("postgresql://fake/instance")
 CMD_READS_URL = [sys.executable, "-c", "import os; print('URL=' + os.environ['PGURL_TEST'])"]
 
 
-def _gone(pid):
-    """True when pid no longer runs: no such process, or a zombie (killed, not yet reaped by its parent)."""
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return True
-    except PermissionError:
-        return False
-    try:
-        with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
-            return f.read().rsplit(")", 1)[1].split()[0] == "Z"
-    except FileNotFoundError:
-        return True
-
-
 def _reaped_within(pid, seconds):
-    """True when pid is gone within seconds. A child of this process is reaped with waitpid; a grandchild (qrun's child, reparented to qrun) is checked by _gone, since this process cannot wait for it."""
+    """True when pid is gone within seconds. A child of this process is reaped with waitpid; a grandchild (qrun's child, reparented to qrun) is checked by pid_gone, since this process cannot wait for it."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         try:
             if os.waitpid(pid, os.WNOHANG)[0] == pid:
                 return True
         except ChildProcessError:
-            if _gone(pid):
+            if pid_gone(pid):
                 return True
         time.sleep(0.01)
     return False
@@ -127,7 +113,7 @@ class PostgresFlagTest(unittest.TestCase):
         self.assertFalse(os.path.exists(Path(self.d, "inst").read_text(encoding="utf-8")), "instance dir must be removed on timeout")
         pid = int(Path(self.d, "pid").read_text(encoding="utf-8"))
         if not _reaped_within(pid, 5):
-            os.kill(pid, 9)
+            kill_if_alive(pid)
             self.fail("the start command's child must be killed on timeout")
 
     def test_daemonized_server_lives_during_command_and_dies_after(self):
@@ -146,7 +132,7 @@ class PostgresFlagTest(unittest.TestCase):
         self.assertIn("ALIVE", Path(self.log).read_text(encoding="utf-8"))
         pid = int(Path(pid_file).read_text(encoding="utf-8"))
         if not _reaped_within(pid, 5):
-            os.kill(pid, 9)
+            kill_if_alive(pid)
             self.fail("the daemonized child must be killed when qrun exits")
 
     def test_start_and_run_share_one_deadline(self):
