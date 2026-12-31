@@ -3,7 +3,7 @@ and a sync runs when the setting asks for it."""
 
 import subprocess
 
-from . import driver_probe, gitx
+from . import driver_probe, gitx, install_gate
 from . import plan_files as pf
 from .configuration import TEST_TIMEOUT_EXIT, limit_text, project, repo_dir, tool_setting, work_branch
 from .run import Run
@@ -11,9 +11,11 @@ from .run import Run
 WORK_BRANCH_PLACEHOLDER = "{work_branch}"  # in pipeline_install_check: replaced by the project's work branch name
 
 
-def _run_install_cmd(cmd: str, branch: str, cfg: dict, repo: str, run) -> subprocess.CompletedProcess:
-    """Run one pipeline_install_* command in REPO with the work branch name in place of the placeholder; a run past its time limit is a failed one."""
+def _run_install_cmd(cmd: str, branch: str, cfg: dict, repo: str, run, wait_s: float = 0) -> subprocess.CompletedProcess:
+    """Run one pipeline_install_* command in REPO with the work branch name in place of the placeholder; a run past its time limit is a failed one.
+    WAIT_S is added to the limit."""
     limit = tool_setting("LONG_CMD_TIMEOUT_S", cfg=cfg)  # the workspace's: REPO may hold its own pipeline.json
+    limit += wait_s
     # the command is set by the project's pipeline.json, not by user input
     try:
         return run(  # noqa: S604  # nosec B602,B604  # KEEP: the command comes from the project's pipeline.json, not user input
@@ -64,7 +66,9 @@ def install_check(a, run=subprocess.run) -> str | None:
     if r.returncode == 0:
         return None
     if sync:
-        s = _run_install_cmd(sync, branch, cfg, repo, run)
+        # no step of this driver runs now: it opens its gate for its own sync, which first waits for the running steps of the other projects' drivers
+        with install_gate.opened():
+            s = _run_install_cmd(sync, branch, cfg, repo, run, wait_s=tool_setting("SESSION_TIMEOUT_S", cfg=cfg))
         if s.returncode != 0:
             return _install_block(repo, branch, s)
         r = _run_install_cmd(cmd, branch, cfg, repo, run)

@@ -32,6 +32,7 @@ _SUBMODULES = (
     "gate_runs",
     "gitbranch",
     "home_guard",
+    "install_locks",
     "backlog",
     "backlog_chain",
     "backlog_loop",

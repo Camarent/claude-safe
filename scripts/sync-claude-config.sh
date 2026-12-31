@@ -14,9 +14,11 @@
 # wrote (generated_agent_copies in generated_agents.sh knows them by their text). Such a copy moves even when the user
 # has edited it; a pl-* file that the generator did not write stays. Stale links: symlinks in ~/.local/bin into ~/.claude/bin
 # whose target is missing or no longer in REF; --apply removes those links (the targets are never touched).
-# Steps: refuse while a wave driver runs (.work/<stage>/wave.lock held), make a detached worktree of REF,
-# run its scripts/install-claude-config.sh (with --dry-run unless --apply), remove the worktree, print the commit.
-# --compare skips the driver guard (the driver itself runs it).
+# Live drivers: --apply waits until no driver of any project is mid-step (wait_for_drivers), writes, then lets them go on with the new
+# tools. It asks the drivers to pause for at most 30 minutes, then waits for a moment when no step runs, or for the end of a driver older
+# than the gate: run it in the background. A sync started by a step of a running driver is refused; a fixer session may sync.
+# Steps: with --apply wait for the drivers, make a detached worktree of REF, run its scripts/install-claude-config.sh
+# (with --dry-run unless --apply), remove the worktree, print the commit.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -47,6 +49,14 @@ TOOLS_DIR_NAME=tools
 # missing or the ref no longer ships it.
 BIN_LINK_DIR=.local/bin
 CLAUDE_BIN=bin
+# The lock files in ~/.claude shared with the drivers: INSTALL_GATE_LOCK and INSTALL_REQUEST_LOCK of pipeline/configuration/install_locks.py.
+GATE_LOCK=.install-gate.lock
+REQUEST_LOCK=.install-request.lock
+# The lock files a driver or plan run holds in its project's .work: STAGE_LOCK, FEATURE_LOCK and PLAN_RUN_LOCK of the pipeline configuration.
+DRIVER_LOCKS=(/wave.lock /feature.lock /plan_run.lock)
+WAIT_POLL_S=1
+# Seconds a waiting sync may keep the paused drivers of other projects idle (env CLAUDE_SYNC_ASK_MAX_S): the default time limit of one session.
+ASK_MAX_S="${CLAUDE_SYNC_ASK_MAX_S:-1800}"
 # shellcheck source=scripts/generated_agents.sh
 . "$root/scripts/generated_agents.sh"
 
@@ -54,7 +64,7 @@ say() { printf '%s\n' "$*"; }
 usage() {
   say "usage: scripts/sync-claude-config.sh [--apply|--compare] [REF]"
   say "  default: dry run, lists the ~/.claude files that would be overwritten and the stale ones; nothing is written"
-  say "  --apply: write ~/.claude from REF; replaced files are saved in ~/.claude/.provision-backup/<UTC time>/; stale files moved there too"
+  say "  --apply: write ~/.claude from REF; replaced files are saved in ~/.claude/.provision-backup/<UTC time>/; stale files moved there too; waits while a driver is mid-step"
   say "  --compare: nothing written; exit 0 when ~/.claude matches REF, 10 when it differs"
   say "  --list-stale: print the stale files only; exit 10 when there are some (wins over --apply)"
   say "  --ref REF: sync REF (same as the positional REF); --apply needs it unless this checkout is on $MAIN_BRANCH"
@@ -83,19 +93,123 @@ if [ "$apply" = 1 ] && [ "$ref_named" = 0 ]; then
     say "refused: --apply needs $MAIN_BRANCH checked out (now ${current:-detached HEAD}); name the commit with --ref REF"
     exit 1
   fi
+  ref="$MAIN_BRANCH" # not HEAD: the checkout may switch branches while the sync waits for drivers
 fi
 
-# driver_running: succeeds when a wave driver holds a stage lock (flock -n fails on a held lock).
-driver_running() {
-  local f
-  for f in "$root"/.work/*/wave.lock; do
-    [ -e "$f" ] || continue
-    if ! flock -n "$f" true; then
-      say "blocked: a wave driver is mid-step ($f); sync when it stops"
-      return 0
-    fi
+# is_ancestor PID OF: succeeds when PID is OF or started it, directly or not.
+is_ancestor() {
+  local p="$2"
+  while [ "${p:-0}" -gt 1 ]; do
+    if [ "$p" = "$1" ]; then return 0; fi
+    p="$(awk '/^PPid:/ { print $2 }' "/proc/$p/status" 2>/dev/null || true)"
   done
   return 1
+}
+# holds_lock PID NAME...: succeeds when PID holds a file lock on an open file whose path ends in one of NAMES.
+holds_lock() {
+  local pid="$1" name fd args=()
+  shift
+  for name in "$@"; do args+=(-o -lname "*$name"); done
+  while IFS= read -r fd; do
+    if grep -q '^lock:' "/proc/$pid/fdinfo/$fd" 2>/dev/null; then return 0; fi
+  done < <(find "/proc/$pid/fd" -maxdepth 1 \( "${args[@]:1}" \) -printf '%f\n' 2>/dev/null)
+  return 1
+}
+# pids_with FILE: the processes that have FILE open.
+pids_with() {
+  find /proc/[0-9]*/fd -maxdepth 1 -lname "$(realpath -m "$1")" -printf '%h\n' 2>/dev/null | sort -u | sed 's|/proc/||; s|/fd$||' || true
+}
+# mid_step_ancestor: prints the driver that started this script from a step it still runs: a sync would wait for that step, and the step
+# for the sync. A driver between two steps (its own sync) holds no stage lock and has opened its gate; the parent of a fixer session holds the gate only.
+mid_step_ancestor() {
+  local p=$$
+  while [ "${p:-0}" -gt 1 ]; do
+    if holds_lock "$p" /wave.lock /plan_run.lock || { holds_lock "$p" "/$GATE_LOCK" && holds_lock "$p" /feature.lock; }; then
+      say "$p"
+      return 0
+    fi
+    p="$(awk '/^PPid:/ { print $2 }' "/proc/$p/status" 2>/dev/null || true)"
+  done
+  return 1
+}
+# gate_free: succeeds when no step uses ~/.claude: this script now has the gate (fd 9), or each process that holds it only waits for a sync
+# below it, this one or another (a fixer session that syncs).
+gate_free() {
+  local pid sync waiting found=0 holders=() syncs=()
+  if flock -n 9; then return 0; fi
+  for pid in $(pids_with "$HOME/.claude/$GATE_LOCK"); do
+    if holds_lock "$pid" "/$GATE_LOCK"; then holders+=("$pid"); fi
+  done
+  for pid in $(pids_with "$HOME/.claude/$REQUEST_LOCK"); do
+    # a gate holder that opens the request file only looks whether a sync waits
+    case " ${holders[*]} " in *" $pid "*) ;; *) syncs+=("$pid") ;; esac
+  done
+  for pid in "${holders[@]}"; do
+    waiting=0
+    for sync in "${syncs[@]}"; do
+      if is_ancestor "$pid" "$sync"; then waiting=1; break; fi
+    done
+    if [ "$waiting" = 0 ]; then return 1; fi
+    found=1
+  done
+  [ "$found" = 1 ] # a holder that is not visible here counts as busy
+}
+# ungated_driver: prints a driver or plan run, of any project, that uses this HOME but not the gate file: one started from tools older than
+# the gate, or from a checkout. It cannot be asked to stop at a safe point, so a sync waits for its end. Fails when there is none.
+ungated_driver() {
+  local gate line pid lock name args=()
+  gate="$(realpath -m "$HOME/.claude/$GATE_LOCK")"
+  for name in "${DRIVER_LOCKS[@]}"; do args+=(-o -lname "*/.work*$name"); done
+  while IFS= read -r line; do
+    pid="${line%% *}"; pid="${pid#/proc/}"; pid="${pid%%/*}"
+    lock="${line#* }"
+    grep -qzxF "HOME=$HOME" "/proc/$pid/environ" 2>/dev/null || continue
+    if is_ancestor "$pid" $$; then continue; fi
+    if [ -n "$(find "/proc/$pid/fd" -lname "$gate" 2>/dev/null)" ]; then continue; fi
+    say "pid $pid ($lock)"
+    return 0
+  done < <(find /proc/[0-9]*/fd -maxdepth 1 \( "${args[@]:1}" \) -printf '%p %l\n' 2>/dev/null)
+  return 1
+}
+# wait_for_drivers: returns once no step of any project uses ~/.claude, and keeps new drivers out until this script ends (fds 8 and 9).
+# First the drivers without the gate end on their own; only then the request lock stops the others at their next safe point, so they never
+# idle behind a driver that cannot stop. A step can last hours (a usage limit), so the request ends after ASK_MAX_S and is not made again: the
+# paused drivers go on, and this script waits for a moment when no step runs. Nothing is written to ~/.claude but the two empty lock files; no
+# process gets a signal.
+wait_for_drivers() {
+  local who told="" claude="$HOME/.claude" asked_at="" asking=1
+  if who="$(mid_step_ancestor)"; then
+    say "refused: a step of a running driver (pid $who) started this sync, which waits for that step to end. Nothing was written. Run it outside the driver, or leave it to the driver's own sync"
+    exit 1
+  fi
+  mkdir -p "$claude"
+  exec 8>>"$claude/$REQUEST_LOCK" 9>>"$claude/$GATE_LOCK"
+  while :; do
+    if who="$(ungated_driver)"; then
+      who="waiting for the end of a driver that cannot pause: $who"
+      flock -u 8
+    elif [ "$asking" = 0 ] && ! gate_free; then
+      who="waiting until no step runs; the other projects go on, since their steps took longer than ${ASK_MAX_S}s"
+    elif ! flock -n 8; then
+      who="waiting for another sync"
+    elif gate_free; then
+      # the request keeps gated drivers out from here; a driver without the gate may have started meanwhile
+      if ! ungated_driver >/dev/null; then return 0; fi
+      flock -u 8
+      continue
+    else
+      asked_at="${asked_at:-$SECONDS}"
+      if [ "$asking" = 0 ] || [ $((SECONDS - asked_at)) -ge "$ASK_MAX_S" ]; then
+        asking=0
+        flock -u 8
+        continue
+      fi
+      who="waiting for the running steps of the drivers to end; they go on after the sync"
+    fi
+    flock -u 9
+    if [ "$told" != "$who" ]; then say "$who (nothing is written yet, stop this script to cancel)"; told="$who"; fi
+    sleep "$WAIT_POLL_S" 8>&- 9>&-
+  done
 }
 
 # pick_src_dir TREE: the repo dir TREE installs from: PIPELINE_SRC_DIR when TREE tracks files under it, else LEGACY_SRC_DIR.
@@ -185,8 +299,8 @@ write_manifest() {
   dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)" >"$HOME/.claude/$PIPELINE_PROJECT_NAME"
 }
 
-if [ "$compare" = 0 ] && [ "$list_stale" = 0 ] && driver_running; then
-  exit 1
+if [ "$apply" = 1 ] && [ "$compare" = 0 ] && [ "$list_stale" = 0 ]; then
+  wait_for_drivers
 fi
 
 wt="$(mktemp -d)"
