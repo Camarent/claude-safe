@@ -63,7 +63,6 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [pipeline_moved.py](../../agent-pipeline/tools/pipeline/pipeline_moved.py) - check of a gate's pipeline scripts that are not on disk.
 - [feature_entries.py](../../agent-pipeline/tools/pipeline/feature_entries.py) - backlog entries of a feature and the brief text that carries them.
 - [request_entries.py](../../agent-pipeline/tools/pipeline/request_entries.py) - the entries of a feature that starts from a prompt file, written from its request.
-- [session_resume.py](../../agent-pipeline/tools/pipeline/session_resume.py) - a claude run that goes on in an earlier session.
 - [entry_leftovers.py](../../agent-pipeline/tools/pipeline/entry_leftovers.py) - audit findings outside the entries, filed to the backlog.
 - [examiner.py](../../agent-pipeline/tools/pipeline/examiner.py) - examiner steps, their brief and the verdict taken from the report.
 - [project_commands.py](../../agent-pipeline/tools/pipeline/project_commands.py) - the project's own commands and the scratch rule in the examiner brief.

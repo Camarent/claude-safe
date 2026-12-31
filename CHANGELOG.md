@@ -29,6 +29,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- fix tasks: the briefs of the dev and the reviewer hold the text of each finding and note that the task names in its `Answers:` line
 - fix plans: auditors and examiners list each blocking finding with an id, `cs-report write` refuses a FIXES without that list, and a fix plan answers every id: a task names it (`Answers: audit-sec/S1`) or the plan's report drops it with a reason (`dropped`); a plan that leaves one out is written again once, then the lead is asked (`fix-cover:`); before, a first round could plan the small notes alone and leave every real finding open
 - fix plans: all notes of a round go into one sweep task; a second task that answers no finding is refused (`fix-notes:`), and `cs-plan drop-task --into` puts a surplus task of a fix plan into the one that stays
 - audits: `cs-report write` refuses a report whose text ranks a finding as blocking and whose list leaves it out or calls it a nit
@@ -57,7 +58,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
-- entries: the examiner and its brief work for a project in any language: they use the commands of its settings and files, and a throwaway check in its own language in the scratch folder. A scenario that cannot run is `not checked`: shown to the lead, in the pull request and in the end message, never passed as met and no block (`examiner_unchecked_blocks` asks the lead), and an entry of which nothing could run stays in the backlog, blocked (`examiner_unexamined_stays`)
+- entries: the examiner and its brief work for a project in any language: they use the commands of its settings and files, and a throwaway check in its own language in the scratch folder. A scenario that cannot run is `not checked`: shown to the lead, in the pull request and in the end message, never passed as met and no block, and an entry of which nothing could run stays in the backlog, blocked
 - backlog tools: the files are `cs_backlog.py` and `cs_backlog_loop.py`; `backlog_loop.py` forwards for installed timers, and the guard no longer blocks another project's `backlog.py`; the old names in a checkout from before the rename stay denied
 - verdicts: a report without a `VERDICT:` line has no verdict and runs once more; the guesses from its prose, its last line and its counts are gone
 - audits and reviews: a turn cap bounds each auditor, reviewer and examiner session, never a sum of money, because the same sum buys different work on each model. The cap grows with the changed lines up to a maximum (`reviewer_max_turns`, `examiner_max_turns`, `turn_cap_lines`, `turn_cap_step`, `turn_cap_max`)

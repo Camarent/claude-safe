@@ -9,11 +9,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from pipeline.configuration import PROJECT_DEFAULTS, project
 from pipeline.configuration.removed import REMOVED_SETTINGS
+
+PROJECT_MODULE = sys.modules["pipeline.configuration.project"]  # the package attribute of that name is the function
 
 
 class RemovedSettingsTest(unittest.TestCase):
@@ -21,6 +25,9 @@ class RemovedSettingsTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = tmp.name
+        told: Any = mock.patch.object(PROJECT_MODULE, "_TOLD_REMOVED", set())
+        told.start()
+        self.addCleanup(told.stop)
 
     def write(self, **values):
         Path(self.root, "pipeline.json").write_text(json.dumps(values), encoding="utf-8")
@@ -35,6 +42,16 @@ class RemovedSettingsTest(unittest.TestCase):
         self.assertEqual(len(lines), len(REMOVED_SETTINGS))
         for key, now in REMOVED_SETTINGS.items():
             self.assertEqual(sum(f"`{key}` is gone and is ignored: {now}" in line for line in lines), 1, key)
+
+    def test_a_second_folder_with_the_same_file_says_nothing_more(self):
+        self.write(entry_probe=True)
+        job = Path(self.root, "job")
+        job.mkdir()
+        (job / "pipeline.json").write_text('{"entry_probe": true}', encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            found = [project(self.root), project(str(job))]
+        self.assertEqual(err.getvalue().count("is gone"), 1)
+        self.assertEqual([cfg for cfg in found if "entry_probe" in cfg], [])
 
     def test_a_file_without_one_says_nothing(self):
         self.write(repo="code")

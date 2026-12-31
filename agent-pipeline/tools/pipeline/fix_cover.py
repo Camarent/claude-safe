@@ -7,7 +7,7 @@ task of notes, whatever its text says, and a round has at most one."""
 
 import os
 
-from .configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, EV_SKIP, SEVERITY_NIT
+from .configuration import AUDITS_DIR, EV_DISPATCH, EV_REPORT, EV_RETRY, EV_SKIP, ORCH_LOG, SEVERITY_NIT, WORK_DIR
 from .configuration.entry_flow import ANSWERS_HEADER, FIX_COVER_PREFIX, FIX_NOTES_PREFIX
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY
 from .configuration.status_marks import MARK_DROPPED
@@ -17,7 +17,7 @@ from .nits_store import NitsError, read_nits, split_stage
 from .open_findings import WHOLE_REPORT, base_audit, listing, named, ref
 from .plan_files import read_entries
 from .task_text import field
-from .util import read_text
+from .util import read_jsonl, read_text
 
 DROPPED_KEYS = f' A finding you leave out as wrong stands in "{MARK_DROPPED}": [{{"id": "<audit>/<id>", "reason": "<why the code is right>"}}].'
 
@@ -38,6 +38,10 @@ def cover_clause(asked: list[dict]) -> str:
     )
 
 
+def _note_line(i: str, item: dict) -> str:
+    return f"- `{i}` ({item.get('file', '')}:{item.get('line', '')}): {item.get('text', '')}"
+
+
 def notes_clause(notes: list[tuple[str, dict]]) -> str:
     """-> the fix-plan brief text for the review notes an audit answered `fix`, as (id, item) pairs; "" when there is none. The severity of an item decides:
     a nit goes into the sweep task, any other one may have a task of its own."""
@@ -45,7 +49,7 @@ def notes_clause(notes: list[tuple[str, dict]]) -> str:
         return ""
 
     def lines(items):
-        return "\n".join(f"- `{i}` ({item.get('file', '')}:{item.get('line', '')}): {item.get('text', '')}" for i, item in items)
+        return "\n".join(_note_line(i, item) for i, item in items)
 
     small = [(i, item) for i, item in notes if item.get("severity") == SEVERITY_NIT]
     other = [(i, item) for i, item in notes if item.get("severity") != SEVERITY_NIT]
@@ -109,6 +113,40 @@ def answered_by(text: str, asked: list[dict]) -> set[str]:
 def notes_of(text: str) -> set[str]:
     """-> the words of the answers header of task file TEXT: the note ids among them are the notes the task takes."""
     return {word.strip(" `") for value in field(text, ANSWERS_HEADER) for word in value.split(",")}
+
+
+def _asked_of_task(evs: list[dict], tid: str, now: list[str]) -> list[dict]:
+    """-> the findings the newest fix-plan round that added task TID was asked to answer, from the stage log EVS; NOW: the task ids of the stage. [] for a
+    planned task, and for a round of an older version."""
+    asked = [(e["task"], e[EVENT_ASKED_KEY]) for e in reversed(evs) if e.get("ev") == EV_DISPATCH and e.get(EVENT_ASKED_KEY)]
+    return next((found for step, found in asked if tid in round_tasks(evs, step, now)), [])
+
+
+def _named_notes(root: str, stage: str, text: str) -> list[tuple[str, dict]]:
+    """-> the stored review notes task file TEXT of STAGE names in its answers header, as (id, item) pairs."""
+    names = notes_of(text)
+    try:
+        return [(i, item) for i, item in read_nits(root, split_stage(stage)[0]) if i in names]
+    except NitsError:  # the fix-plan brief could not list them either
+        return []
+
+
+def findings_note(root: str, stage: str, tid: str) -> str:
+    """-> the brief text with each finding that fix task TID names in its answers header, for its dev and its reviewer; "" when it names none."""
+    folder = os.path.join(os.path.abspath(root), WORK_DIR, stage)
+    text = read_text(os.path.join(folder, f"{tid}.md"))
+    if not notes_of(text):
+        return ""
+    asked = _asked_of_task(read_jsonl(os.path.join(folder, ORCH_LOG)), tid, [e["id"] for e in read_entries(folder)])
+    names = answered_by(text, asked)
+    lines = [listing([row]) for row in asked if ref(row) in names]
+    lines += [_note_line(i, item) for i, item in _named_notes(root, stage, text)]
+    if not lines:
+        return ""
+    more = f" The report under {os.path.join(folder, AUDITS_DIR)}/ that the name before the slash gives holds the whole text." if names else ""
+    return (
+        f"\nFindings this task answers: the case of each must be right after the change, whatever the Done lines leave out.{more}\n" + "\n".join(lines) + "\n"
+    )
 
 
 def _older_defects(root: str, stage: str) -> set[str]:

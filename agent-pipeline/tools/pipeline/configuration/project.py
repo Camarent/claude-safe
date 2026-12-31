@@ -286,10 +286,16 @@ def _check_test_commands(cfg) -> None:
         raise ConfigError(f"pipeline.json: `{CHANGED_TESTS_MAX_KEY}` must be a whole number from 0 up, got {cfg[CHANGED_TESTS_MAX_KEY]!r}")
 
 
+_TOLD_REMOVED: set[str] = set()  # the settings that are gone and were named in this process: a job worktree has the same file again
+
+
 def _drop_removed(cfg) -> None:
-    """Take each setting that is gone (REMOVED_SETTINGS) out of CFG, with one stderr line that says what happens now."""
+    """Take each setting that is gone (REMOVED_SETTINGS) out of CFG, with one stderr line per process that says what happens now."""
     for key in [k for k in cfg if k in REMOVED_SETTINGS]:
         del cfg[key]
+        if key in _TOLD_REMOVED:
+            continue
+        _TOLD_REMOVED.add(key)
         sys.stderr.write(f"pipeline.json: the setting `{key}` is gone and is ignored: {REMOVED_SETTINGS[key]}; remove it from the file\n")
 
 
