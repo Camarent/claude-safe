@@ -27,7 +27,7 @@ class FixClassTest(unittest.TestCase):
         self.addCleanup(env.stop)
         self.stage = Path(self.root, ".work", "f")
         self.stage.mkdir(parents=True)
-        Path(self.root, "pipeline.json").write_text("{}", encoding="utf-8")
+        Path(self.root, "pipeline.json").write_text(json.dumps({"fix_class_check": True}), encoding="utf-8")  # off by default
         (self.stage / "TASKS.md").write_text("# f\n\n## Tasks\n- task-1 L7: first - review: task\n- task-2 L7: fix - review: task\n", encoding="utf-8")
         (self.stage / "task-1.md").write_text("# task-1: L7: first\n\nTest: x\nDone: y\n", encoding="utf-8")
 
@@ -64,8 +64,8 @@ class FixClassTest(unittest.TestCase):
     def test_a_task_file_the_cleanup_deleted_is_no_problem(self):
         self.assertEqual(self.problems(""), [])
 
-    def test_the_setting_turns_the_check_and_the_clause_off(self):
-        Path(self.root, "pipeline.json").write_text(json.dumps({"fix_class_check": False}), encoding="utf-8")
+    def test_the_check_and_the_clause_are_off_by_default(self):
+        Path(self.root, "pipeline.json").write_text("{}", encoding="utf-8")
         self.assertEqual(self.problems(HEAD + BODY), [])
         a = argparse.Namespace(dir=self.root, stage="f")
         self.assertNotIn("Fault-class:", audit_fix_plan.fix_step(a, [], "fix-plan-1", [], "x", "k", "why")["prompt"])

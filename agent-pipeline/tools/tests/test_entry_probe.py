@@ -62,7 +62,7 @@ class EntryProbeTest(unittest.TestCase):
         self.error = False
 
     def setting(self, **values):
-        Path(self.root, "pipeline.json").write_text(json.dumps(values), encoding="utf-8")
+        Path(self.root, "pipeline.json").write_text(json.dumps({"entry_probe": True, **values}), encoding="utf-8")  # off by default
 
     def session(self, args, cwd, **options):
         self.seen.append((args[args.index("--agent") + 1], args))
@@ -183,6 +183,11 @@ class EntryProbeTest(unittest.TestCase):
 
     def test_the_setting_turns_it_off(self):
         self.setting(entry_probe=False)
+        self.probe()
+        self.assertEqual(self.seen, [])
+
+    def test_it_is_off_by_default(self):
+        Path(self.root, "pipeline.json").write_text("{}", encoding="utf-8")
         self.probe()
         self.assertEqual(self.seen, [])
 
