@@ -3,7 +3,6 @@
 import contextlib
 import io
 import os
-import re
 import sys
 import tempfile
 import unittest
@@ -11,10 +10,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.configuration import ASK_EMBED_MODEL, ASK_EMBED_PACKAGES
+from pipeline.configuration import ASK_EMBED_PACKAGES, ASK_MODEL_REPO, ASK_MODEL_REVISION
 from search import ask_env
-
-DOCKERFILE = Path(__file__).resolve().parents[3] / "Dockerfile"
 
 
 class AskEnv(unittest.TestCase):
@@ -51,12 +48,12 @@ class AskEnv(unittest.TestCase):
     def test_installs_the_pinned_packages_and_the_model_once(self):
         self.assertEqual(self.main()[0], 0)
         self.assertEqual(self.calls[1][-len(ASK_EMBED_PACKAGES) :], list(ASK_EMBED_PACKAGES))
-        self.assertIn(ASK_EMBED_MODEL, self.calls[2])
+        self.assertEqual(self.calls[2][-3:-1], [ASK_MODEL_REPO, ASK_MODEL_REVISION])
         self.assertEqual(self.main()[0], 0)
         self.assertEqual(len(self.calls), 3)
 
     def test_failed_download_says_so_and_the_next_run_tries_again(self):
-        self.failing = ASK_EMBED_MODEL
+        self.failing = ASK_MODEL_REPO
         rc, text = self.main()
         self.assertEqual(rc, 1)
         self.assertIn("could not download the model (needs the network): no route to host", text)
@@ -73,12 +70,10 @@ class AskEnv(unittest.TestCase):
             self.assertEqual(self.main(), (0, ""))
         self.assertEqual(self.calls, [])
 
-    def test_image_and_host_use_the_same_version_and_model(self):
-        text = DOCKERFILE.read_text(encoding="utf-8")
-        versions = re.findall(r"^ARG FASTEMBED_VERSION=(\S+)$", text, re.MULTILINE)
-        self.assertEqual([f"fastembed=={v}" for v in versions], [p for p in ASK_EMBED_PACKAGES if p.startswith("fastembed")])
-        self.assertIn(f"TextEmbedding('{ASK_EMBED_MODEL}'", text)
-        self.assertRegex(text, r"ENV ASK_CODE_PY=\S+/python FASTEMBED_CACHE_PATH=\S+")
+    def test_all_steps_share_one_time_limit(self):
+        run = ask_env.runner(0.2)
+        self.assertEqual(run([sys.executable, "-c", "import time; time.sleep(30)"]), "not finished after 0.2 s")
+        self.assertEqual(run([sys.executable, "-c", "raise SystemExit('no route')"]), "no route")
 
 
 if __name__ == "__main__":

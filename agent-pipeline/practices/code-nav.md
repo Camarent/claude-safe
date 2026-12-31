@@ -16,7 +16,7 @@ root = repo (.git, dir or worktree file); fallback nearest .code-index; `--root`
 | Does each file meet these criteria? | `local.py judge --criteria "text" FILE...` | yes |
 | Is this diff right for this brief? | `local.py review --brief B --diff D [--tests T]` | yes |
 | Long reads, narrow code tasks | `local.py bulk\|pack\|code\|log ...` (localdev.py) | yes |
-| Build the whole search index now (first use on a big repo) | `local.py index [--root DIR]` | no (CPU embeddings) |
+| Bring the search index up to date now (missing embeddings follow in the background) | `local.py index [--root DIR]` | no (CPU embeddings) |
 | Who holds the model slots? | `local.py status` | no |
 
 Exact name known: use `nav`. Only a description: use `find`. `find` is a locator, not an oracle.
@@ -33,12 +33,12 @@ Usage: `judge` checks criteria over named files; `review` checks a diff against 
 
 ## Index
 
-`find` keeps `.code-index/` in the project root (self-ignoring via its own `.gitignore`): ctags symbols, one chunk per function (with its leading comment), BM25 over the chunks, and a small embedding vector per chunk (fastembed + bge-small, CPU; baked into the image, on a host installed by `scripts/install-claude-config.sh`). It refreshes itself on every call: files whose mtime or size changed are re-parsed and re-embedded, deleted files are dropped, so a checkout or pull is picked up.
+`find` keeps `.code-index/` in the project root (self-ignoring via its own `.gitignore`): ctags symbols, one chunk per function (with its leading comment), BM25 over the chunks, and a small embedding vector per chunk (fastembed + bge-small, CPU; baked into the image, on a host installed by `scripts/install-claude-config.sh`). It refreshes itself on every call: files whose mtime or size changed are re-parsed (their embeddings follow in the background), deleted files are dropped, so a checkout or pull is picked up.
 
 - Another checkout of the same repo below the root (a worktree, a clone) is never searched, whatever its folder is called.
 - `nav symbols` answers from this index when the project has one, after a refresh of the changed files. Without an index, or for a name it does not hold, it scans the files.
 - Dot-folders are skipped (`.cache`, `.wt`, `.ruff_cache`, ...) except `.github`, `.notes` and `.githooks`.
-- First use on a big repo: `lp index [--root DIR]` builds everything once (about 140 s per 5000 chunks, 500 files). Without it, each `find` embeds at most 400 new chunks and prints "semantic index still building"; results are valid but rank on keywords until the vectors exist. A stopped build keeps its finished batches, so run it again to go on.
+- Embeddings are built by a background process (`vector_build.py`): one per host, lowest priority, not with less than 3 GB of memory available. `find` and `index` start it when chunks have no vector and never wait for it: results rank on keywords and symbols until the vectors exist. A stopped build keeps its finished batches; the next `find` or `index` goes on.
 - Full rebuild: `index --reindex`. A schema change in the tool rebuilds the index by itself once.
 - No embedding library (an older image, or a host whose install had no network): `find` works on keywords and symbols only.
 
@@ -52,7 +52,7 @@ Usage: `judge` checks criteria over named files; `review` checks a diff against 
 
 ## Warm server
 
-`find` and `index` run in a small background server (`codesrv.py`) that starts itself on the first call, keeps the embedding model loaded, serves several agents at once and exits after 30 idle minutes. If it cannot start, `local.py` runs the same thing in-process (slower by about half a second, same answers). `LOCAL_NODAEMON=1` forces in-process. If a Strata model is expected but still loading, `find` waits for it (first call can take a minute or two); with no model at all it answers from keywords and says so. `nav def|refs|hover|outline|diag` runs in the same warm `codesrv.py`. Language servers stay up in a pool, one per (language, project root): LRU cap `LSP_POOL_MAX` (default 6), idle close after `LSP_POOL_IDLE` seconds (default 600). The pool is gone when `codesrv.py` exits. Edits are picked up without a restart: each open document is re-synced when its mtime and size change, and re-read by content hash when queried. Git worktrees are separate pool entries. A pool failure, timeout or missing server falls back to the per-call path (start the server, answer, stop). `nav symbols` and `LOCAL_NODAEMON=1` always use the per-call path.
+`find` and `index` run in a small background server (`codesrv.py`) that starts itself on the first call, keeps the embedding model loaded after the first `find`, serves several agents at once and exits after 30 idle minutes, or between two requests when it holds more than 600 MB. If it cannot start, `local.py` runs the same thing in-process (slower by about half a second, same answers). `LOCAL_NODAEMON=1` forces in-process. If a Strata model is expected but still loading, `find` waits for it (first call can take a minute or two); with no model at all it answers from keywords and says so. `nav def|refs|hover|outline|diag` runs in the same warm `codesrv.py`. Language servers stay up in a pool, one per (language, project root): LRU cap `LSP_POOL_MAX` (default 2), idle close after `LSP_POOL_IDLE` seconds (default 120), a server above 1,000 MB is closed after its request; with less than 3 GB of memory available no server is kept and each call uses the per-call path. The pool is gone when `codesrv.py` exits. Edits are picked up without a restart: each open document is re-synced when its mtime and size change, and re-read by content hash when queried. Git worktrees are separate pool entries. A pool failure, timeout or missing server falls back to the per-call path (start the server, answer, stop). `nav symbols` and `LOCAL_NODAEMON=1` always use the per-call path.
 
 ## Limits worth knowing
 

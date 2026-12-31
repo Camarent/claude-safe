@@ -1109,14 +1109,13 @@ E501	agent-pipeline/tools/search/ctx_config.py	pick_roots	1
 E501	agent-pipeline/tools/search/leadparts.py	is_test	1
 E501	agent-pipeline/tools/search/leads_docs.py	<module>	1
 E501	agent-pipeline/tools/search/leads_docs.py	_refs_in	1
-E501	agent-pipeline/tools/search/local.py	<module>	5
+E501	agent-pipeline/tools/search/local.py	<module>	4
 E501	agent-pipeline/tools/search/local.py	cmd_judge	1
 E501	agent-pipeline/tools/search/local.py	daemon_call	1
 E501	agent-pipeline/tools/search/local.py	one_call	1
 E501	agent-pipeline/tools/search/localq.py	<module>	1
 E501	agent-pipeline/tools/search/lsp.py	<module>	1
 E501	agent-pipeline/tools/search/lsp.py	_print_diag	1
-E501	agent-pipeline/tools/search/lsp_pool.py	<module>	1
 E501	agent-pipeline/tools/search/strata.py	<module>	1
 E501	agent-pipeline/tools/search/strata.py	preflight	1
 E501	agent-pipeline/tools/servectl.py	<module>	1

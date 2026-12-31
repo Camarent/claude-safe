@@ -134,6 +134,7 @@ step_claude_config() {
 provision_code_search() {
   local installer="$SRC_CLAUDE/tools/search/ask_env.py"
   [ -f "$installer" ] || return 0   # older pipeline dir
+  [ -z "${SYNC_PROVISIONS_CODE_SEARCH:-}" ] || return 0   # sync-claude-config.sh runs it itself, once its own work is done and the drivers go on
   python3 -I "$installer" || say "code search: continuing without the embedding model; rerun scripts/install-claude-config.sh to try again"
 }
 

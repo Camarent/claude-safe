@@ -1,6 +1,8 @@
 """Warm language-server pool: one Client per (lang, root), one lock per entry, LRU cap, idle reaping, retry once then FallbackError.
 
-nav(argv, cwd) runs one lsp op (`def|refs|hover|outline|diag FILE SPEC`) and returns (out, err, code). Env: LSP_POOL_MAX (default 6), LSP_POOL_IDLE (seconds, default 600).
+nav(argv, cwd) runs one lsp op (`def|refs|hover|outline|diag FILE SPEC`) and returns (out, err, code). Limits: LSP_POOL_MAX servers, LSP_POOL_IDLE_S seconds
+unused (pipeline.configuration; env LSP_POOL_MAX and LSP_POOL_IDLE override). With less than SEARCH_MIN_FREE_MB of memory available no server starts
+here (the caller runs the one-shot path) and the unused ones end. A server that holds more than LSP_SERVER_MAX_MB is closed after its request.
 """
 
 import collections
@@ -10,13 +12,14 @@ import sys
 import threading
 import time
 
-from pipeline.configuration import LSP_POOL_ATTEMPTS, tool_setting
+from pipeline import run_memory
+from pipeline.configuration import LSP_POOL_ATTEMPTS, LSP_POOL_CHECK_S, LSP_POOL_IDLE_S, LSP_POOL_MAX, LSP_SERVER_MAX_MB, SEARCH_MIN_FREE_MB, tool_setting
+from pipeline.proc_tree import descendants
 from pipeline.util import swallowed
 
 from search import codesrv, lsp
 from search.lsp_client import EXT, MARKERS, Client, root_of
 
-JANITOR_EVERY = 30.0  # seconds between reap/drain passes
 FAILURES = (TimeoutError, EOFError, OSError, ValueError)  # server dead, silent or garbled: retry on a fresh client
 
 
@@ -62,8 +65,15 @@ def _kill(c):
         c.p.wait()
 
 
+def server_mb(pid):
+    """The memory a language server and the processes below it hold, in MB."""
+    return run_memory.used_mb([pid, *descendants(pid)])
+
+
 class Pool:
-    def __init__(self, interval=JANITOR_EVERY):
+    def __init__(self, interval=LSP_POOL_CHECK_S, free_mb=run_memory.free_mb, server_mb=server_mb):
+        self.free_mb = free_mb
+        self.server_mb = server_mb
         self.entries = collections.OrderedDict()  # (lang, root) -> Entry, least recently used first
         self.glock = threading.Lock()
         self.interval = interval
@@ -78,7 +88,7 @@ class Pool:
             if e is None:
                 e = self.entries[key] = Entry()
             self.entries.move_to_end(key)
-            while len(self.entries) > max(1, _limit("LSP_POOL_MAX", 6)):
+            while len(self.entries) > max(1, _limit("LSP_POOL_MAX", LSP_POOL_MAX)):
                 evicted.append(self.entries.popitem(last=False)[1])
         for old in evicted:
             self._close_entry(old)
@@ -102,6 +112,9 @@ class Pool:
         if e.client is not None and (not e.client.alive() or e.sig != sig):
             self._discard(e)
         if e.client is None:
+            if self.free_mb() < SEARCH_MIN_FREE_MB:
+                self._drop(key, e)
+                raise FallbackError("little memory left: no warm server")
             try:
                 e.client, e.sig = Client(lang, root), sig
             except (OSError, EOFError, RuntimeError, TimeoutError, KeyError) as exc:
@@ -161,13 +174,14 @@ class Pool:
             return list(self.entries.items())
 
     def reap(self, now):
-        """Close clients unused for LSP_POOL_IDLE seconds; busy entries are skipped."""
-        idle = _limit("LSP_POOL_IDLE", 600)
+        """Close clients unused for LSP_POOL_IDLE_S seconds, every unused one when memory is short,
+        and those above LSP_SERVER_MAX_MB. Busy entries are skipped."""
+        idle = _limit("LSP_POOL_IDLE", LSP_POOL_IDLE_S) if self.free_mb() >= SEARCH_MIN_FREE_MB else 0
         for key, e in self._snapshot():
-            if e.client is None or now - e.last < idle or not e.lock.acquire(blocking=False):
+            if e.client is None or not e.lock.acquire(blocking=False):
                 continue
             try:
-                if now - e.last >= idle:
+                if e.client is not None and (now - e.last >= idle or self.server_mb(e.client.p.pid) > LSP_SERVER_MAX_MB):
                     e.close()
                     self._drop(key, e)
             finally:

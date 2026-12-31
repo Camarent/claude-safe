@@ -12,6 +12,7 @@ Index: .code-index/index.db under ROOT. Refreshed on every call by file mtime+si
 files dropped); --reindex rebuilds from scratch. Add .code-index/ to .gitignore.
 Needs the Strata server (run.sh --with strata) unless --no-model."""
 
+import contextlib
 import json
 import os
 import sys
@@ -22,17 +23,25 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import SEARCH_WORD_MIN_CHARS
 
 from search.ask_index import (
-    CHUNK,
     FUNC_KINDS,
     GENERIC,
     LAST,
     NOISE,
     connect,
     has_index,
+    pending,
     refresh,
     vector_ranked,
     words,
 )
+from search.chunks import CHUNK
+
+FIND_PATIENCE_S = 3.0  # how long a question waits for another process that updates the index
+
+
+def no_build(_root) -> bool:
+    """The default vector build: none."""
+    return False
 
 
 def find_root(start=None):
@@ -183,7 +192,7 @@ def query(root, text, k=3):
     Builds the index when there is none; refresh() before a batch of queries to pick up edits."""
     root = os.path.abspath(root)
     if not has_index(root):
-        refresh(root, embed=0)
+        refresh(root)
     out: list = []
     for c in retrieve(root, [], [text], limit=k * 6):
         try:
@@ -230,11 +239,18 @@ def _ask_result(answer, idk, closest, tried, changed):
     return {"answer": answer, "idk": idk, "closest": closest, "queries": tried, "reindexed": changed}
 
 
-def _ask_setup(root, question, model):
-    """Refresh the index (no wait), reset LAST, and translate the question -> (reindexed flag, retry vocabulary, model, symbols, keywords)."""
-    changed, _gone = refresh(
-        root, embed=int(os.environ.get("ASK_CODE_EMBED_BUDGET", "400")), wait=False
-    )  # a first call on a big repo must not block for minutes: finish with `local.py index`
+def _start_build(root, build):
+    """Ask BUILD(root) for the missing vectors -> how many chunks have none. Never waits: this call uses the vectors that exist."""
+    with contextlib.closing(connect(root)) as con:
+        missing = pending(con)
+    LAST["building"] = bool(missing) and build(root)
+    return missing
+
+
+def _ask_setup(root, question, model, build):
+    """Refresh the index (short wait), reset LAST, and translate the question -> (reindexed flag, retry vocabulary, model, symbols, keywords)."""
+    changed, _gone = refresh(root, patience=FIND_PATIENCE_S)
+    LAST["pending"] = _start_build(root, build)
     LAST["all"] = []
     vocab = (
         vocabulary(root) if model else None
@@ -244,10 +260,10 @@ def _ask_setup(root, question, model):
     return changed, vocab, m, symbols, keywords + words(question)
 
 
-def ask(root, question, model=True, rounds=2, batch=10, depth=40):
+def ask(root, question, model=True, rounds=2, batch=10, depth=40, build=no_build):
     """-> {"answer": [cands], "idk": bool, "closest": [cands], "queries": ...}
     Judges the ranked candidates in batches of `batch` down to `depth`, stopping at the first batch with a verified hit; round 2 re-asks the model with names seen in round 1."""
-    changed, vocab, m, symbols, keywords = _ask_setup(root, question, model)
+    changed, vocab, m, symbols, keywords = _ask_setup(root, question, model, build)
     tried: list = []
     judged: set = set()
     for rnd in range(rounds):
@@ -264,15 +280,17 @@ def ask(root, question, model=True, rounds=2, batch=10, depth=40):
     return _ask_result([], True, retrieve(root, symbols, keywords, question, 3), tried, changed)
 
 
-def _build_index(root, a):
-    """--index: build everything now, including all embeddings."""
+def _build_index(root, a, build):
+    """--index: bring keywords and symbols up to date now; the missing vectors come from BUILD, in the background."""
     t = time.time()
     refresh(root, fresh="--reindex" in a)
-    con = connect(root)
-    chunks = con.execute("select count(*) from spans").fetchone()[0]
-    embedded = con.execute("select count(*) from vecs").fetchone()[0]
-    con.close()
-    print(f"indexed {chunks} chunks, {embedded} embedded, in {time.time() - t:.0f}s")
+    missing = _start_build(root, build)
+    with contextlib.closing(connect(root)) as con:
+        chunks = con.execute("select count(*) from spans").fetchone()[0]
+    print(
+        f"indexed {chunks} chunks, {chunks - missing} embedded, in {time.time() - t:.0f}s"
+        + ("; the others are embedded in the background" if LAST["building"] else "")
+    )
     return 0
 
 
@@ -288,8 +306,8 @@ def _use_model(a):
 def _print_notices():
     if LAST.get("busy"):
         print("(the index is being built right now by another process: results may be incomplete, retry in a minute)", file=sys.stderr)
-    if LAST.get("pending"):
-        print(f"(semantic index still building: {LAST['pending']} chunks not embedded yet; `local.py index` finishes it)", file=sys.stderr)
+    if LAST.get("building"):
+        print(f"(semantic index still building in the background: {LAST['pending']} chunks not embedded yet)", file=sys.stderr)
 
 
 def _print_result(r):
@@ -303,16 +321,17 @@ def _print_result(r):
     return 0
 
 
-def main(a):
+def main(a, build=no_build):
+    """BUILD(root) starts the background vector build and says whether one runs; only a real run passes vector_build.start."""
     if not a or a[0] in ("-h", "--help"):
         sys.exit(__doc__)
     root = os.path.abspath(a[a.index("--root") + 1]) if "--root" in a else find_root()
     if "--index" in a:
-        return _build_index(root, a)
+        return _build_index(root, a, build)
     if "--reindex" in a:
-        refresh(root, fresh=True, embed=0)
+        refresh(root, fresh=True)
     q = next((x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] != "--root")), "")
-    r = ask(root, q, model=_use_model(a))
+    r = ask(root, q, model=_use_model(a), build=build)
     _print_notices()
     if "--json" in a:
         print(json.dumps(r))
@@ -321,4 +340,6 @@ def main(a):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    from search import vector_build
+
+    sys.exit(main(sys.argv[1:], vector_build.start))

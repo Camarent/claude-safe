@@ -3,31 +3,50 @@
 
 Puts a venv and the model files under ASK_HOME (pipeline.configuration). A finished install of the same packages and model is left alone.
 Exit 0: ready. Exit 1: not installed, with the reason on stderr; `lp find` then works on keywords and symbols alone.
-The container image bakes both and names them with ASK_CODE_PY and FASTEMBED_CACHE_PATH; with ASK_CODE_PY set this script does nothing."""
+The container image bakes both and names them with ASK_CODE_PY and ASK_MODEL_PATH; with ASK_CODE_PY set this script does nothing."""
 
 import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline.configuration import ASK_EMBED_MODEL, ASK_EMBED_PACKAGES, ASK_HOME, ASK_INSTALL_TIMEOUT_S, ASK_MODEL_DIR, ASK_VENV_PY
+from pipeline.configuration import (
+    ASK_CACHE_DIR,
+    ASK_EMBED_PACKAGES,
+    ASK_HOME,
+    ASK_INSTALL_TIMEOUT_S,
+    ASK_MODEL_DIR,
+    ASK_MODEL_REPO,
+    ASK_MODEL_REVISION,
+    ASK_VENV_PY,
+    ENV_ASK_PY,
+)
 
-FETCH_MODEL = "import sys; from fastembed import TextEmbedding; list(TextEmbedding(sys.argv[1], cache_dir=sys.argv[2]).embed(['ok']))"
-WANTED = {"packages": list(ASK_EMBED_PACKAGES), "model": ASK_EMBED_MODEL}
+FETCH_MODEL = "import sys; from huggingface_hub import snapshot_download; snapshot_download(sys.argv[1], revision=sys.argv[2], local_dir=sys.argv[3])"
+WANTED = {"packages": list(ASK_EMBED_PACKAGES), "model": f"{ASK_MODEL_REPO}@{ASK_MODEL_REVISION}"}
 
 
-def run_command(cmd) -> str:
-    """Run CMD with downloads allowed -> "" when it worked, else the last line it printed on stderr."""
-    env = {**os.environ, "HF_HUB_OFFLINE": "0", "HF_HUB_DISABLE_PROGRESS_BARS": "1"}
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=ASK_INSTALL_TIMEOUT_S, check=False, env=env)
-    except (OSError, subprocess.TimeoutExpired) as ex:
-        return str(ex)
-    return "" if r.returncode == 0 else (r.stderr.strip().splitlines() or [f"exit {r.returncode}"])[-1]
+def runner(seconds) -> Callable[[list[str]], str]:
+    """-> run(cmd): run CMD with downloads allowed -> "" when it worked, else why not.
+    All calls together get SECONDS. What the libraries cache stays in ASK_CACHE_DIR."""
+    end = time.monotonic() + seconds
+    env = {**os.environ, "HF_HUB_OFFLINE": "0", "HF_HUB_DISABLE_PROGRESS_BARS": "1", "HF_HOME": os.path.join(ASK_CACHE_DIR, "huggingface")}
+
+    def run(cmd) -> str:
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(1.0, end - time.monotonic()), check=False, env=env)
+        except subprocess.TimeoutExpired:
+            return f"not finished after {seconds:g} s"
+        except OSError as ex:
+            return str(ex)
+        return "" if r.returncode == 0 else (r.stderr.strip().splitlines() or [f"exit {r.returncode}"])[-1].strip()
+
+    return run
 
 
 def installed(stamp) -> bool:
@@ -51,7 +70,7 @@ def install(uv, run: Callable[[list[str]], str]) -> str:
     steps = (
         ("create the venv", [uv, "venv", "-q", "--clear", venv]),
         ("install the packages (needs the network)", [uv, "pip", "install", "-q", "--python", ASK_VENV_PY, *ASK_EMBED_PACKAGES]),
-        ("download the model (needs the network)", [ASK_VENV_PY, "-I", "-c", FETCH_MODEL, ASK_EMBED_MODEL, ASK_MODEL_DIR]),
+        ("download the model (needs the network)", [ASK_VENV_PY, "-I", "-c", FETCH_MODEL, ASK_MODEL_REPO, ASK_MODEL_REVISION, ASK_MODEL_DIR]),
     )
     for what, cmd in steps:
         if why := run(cmd):
@@ -61,7 +80,7 @@ def install(uv, run: Callable[[list[str]], str]) -> str:
 
 
 def main(uv=None, run: Callable[[list[str]], str] = lambda _cmd: "no installer given") -> int:
-    if os.environ.get("ASK_CODE_PY"):
+    if os.environ.get(ENV_ASK_PY):
         return 0
     if why := install(uv, run):
         print(f"code search: {why}. `lp find` works on keywords and symbols alone until then.", file=sys.stderr)
@@ -71,4 +90,4 @@ def main(uv=None, run: Callable[[list[str]], str] = lambda _cmd: "no installer g
 
 
 if __name__ == "__main__":
-    sys.exit(main(shutil.which("uv"), run_command))
+    sys.exit(main(shutil.which("uv"), runner(ASK_INSTALL_TIMEOUT_S)))

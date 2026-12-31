@@ -21,11 +21,23 @@ ASK_HOME = os.path.join(
     os.path.expanduser("~"), ".local", "share", "claude-safe", "code-search"
 )  # host folder of the embedding library and model (search/ask_env.py fills it)
 ASK_VENV_PY = os.path.join(ASK_HOME, "venv", "bin", "python")  # the embedding library's own venv (env ASK_CODE_PY overrides: the image sets it)
-ASK_MODEL_DIR = os.path.join(ASK_HOME, "models")  # the embedding model files (env FASTEMBED_CACHE_PATH overrides: the image sets it)
-ASK_EMBED_MODEL = "BAAI/bge-small-en-v1.5"  # the embedding model of `lp find`; the image bakes the same one
-ASK_EMBED_PACKAGES = ("fastembed==0.9.1", "numpy")  # what the venv gets; the version is the Dockerfile's FASTEMBED_VERSION
-ASK_EMBED_THREADS = max(1, (os.cpu_count() or 2) // 2)  # threads of the embedding model: with one per CPU it ran three times slower on a busy host
-ASK_INSTALL_TIMEOUT_S = 600  # seconds one install command (packages, model download) may take
+ASK_MODEL_DIR = os.path.join(ASK_HOME, "model")  # the embedding model files (env ASK_MODEL_PATH overrides: the image sets it)
+ASK_CACHE_DIR = os.path.join(ASK_HOME, "cache")  # what the embedding libraries write beside the model, kept out of ~/.cache
+ASK_BUILD_LOCK = os.path.join(ASK_HOME, "build.lock")  # held by the one vector build of this host
+ENV_ASK_PY = "ASK_CODE_PY"  # overrides ASK_VENV_PY
+NO_ASK_PY = "/nonexistent/python"  # ENV_ASK_PY of a test run: same result with and without the library on the host, and no search server starts
+ASK_EMBED_MODEL = "BAAI/bge-small-en-v1.5"  # the embedding model of `lp find`; the image bakes the same files
+ASK_MODEL_REPO = "qdrant/bge-small-en-v1.5-onnx-q"  # where its ONNX files are downloaded from
+ASK_MODEL_REVISION = "aa8f8b060edb00e03bfdd08813a2949946c8ba55"  # the commit of ASK_MODEL_REPO that is installed
+ASK_EMBED_PACKAGES = ("fastembed==0.9.1", "numpy==2.6.0")  # what the venv gets; the Dockerfile pins the same versions
+ASK_INSTALL_TIMEOUT_S = 120  # seconds the whole install (packages and model download) may take; the next sync tries again
+ASK_EMBED_THREADS = max(1, (os.cpu_count() or 2) // 4)  # threads of the embedding model, in the search server and in the background vector build
+SEARCH_MIN_FREE_MB = 3000  # below this much available memory no warm language server and no vector build starts, and the idle servers end
+LSP_POOL_MAX = 2  # warm language servers at once, all projects and worktrees together (env of the same name overrides); one can hold 1 GB
+LSP_POOL_IDLE_S = 120  # seconds a warm language server may stay unused (env LSP_POOL_IDLE overrides)
+LSP_SERVER_MAX_MB = 1000  # a warm language server that holds more is closed when no request uses it: some go on indexing the project after they answered
+LSP_POOL_CHECK_S = 10.0  # seconds between two checks of the warm language servers against these limits
+CODESRV_MAX_MB = 600  # the search server ends itself between requests when it holds more; the next call starts a fresh one
 VERDICT_PREFIX = "VERDICT: "  # first line of a step's output: the driver reads the verdict word after it
 AGENTS_DIR = os.path.join(HOME, "agents")
 PRACTICES_DIR = os.path.join(HOME, "practices")

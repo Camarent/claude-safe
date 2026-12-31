@@ -93,6 +93,25 @@ class SyncScriptTests(unittest.TestCase):
     def _calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
 
+    def test_model_download_runs_last_and_its_failure_keeps_the_sync(self):
+        """The provisioning sees a finished sync (manifest written) and free locks, so no driver waits for a download."""
+        tool = self.home / ".claude" / "tools" / "search" / "ask_env.py"
+        tool.parent.mkdir(parents=True)
+        tool.write_text(
+            "import fcntl, os, sys\n"
+            "home = os.path.join(os.environ['HOME'], '.claude')\n"
+            "for name in ('.install-gate.lock', '.install-request.lock'):\n"
+            "    with open(os.path.join(home, name), 'a') as f:\n"
+            "        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+            "print('provision after manifest:', os.path.exists(os.path.join(home, '.provision-manifest')))\n"
+            "sys.exit(1)\n",
+            encoding="utf-8",
+        )
+        res = self._run("--apply")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("provision after manifest: True", res.stdout)
+        self.assertIn("only the embedding model is missing", res.stdout)
+
     def test_default_run_is_dry_run_and_writes_nothing(self):
         res = self._run()
         self.assertEqual(res.returncode, 0, res.stderr)

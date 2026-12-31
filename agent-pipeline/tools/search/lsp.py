@@ -117,15 +117,20 @@ def _enters(name) -> bool:
     return name not in NAV_TREE_SKIP and name not in NAV_SKIP_DIRS
 
 
+SYMBOL_PATIENCE_S = 0.3  # wait for another process that updates the index; a full scan takes about a second
+
+
 def _index_hits(q, root, lang) -> list:
     """Symbols that match Q from the project's search index, brought up to date first (only changed files are parsed again). [] when the project has no
-    index yet (building one takes longer than one scan), when it cannot be read, or when it knows no such name."""
+    index yet (building one takes longer than one scan), when another process is updating it, when it cannot be read, or when it knows no such name."""
     top = ask_code.find_root(root)
     if not ask_index.has_index(top):
         return []
     exts = tuple(e for e, language in EXT.items() if lang in (None, language))
     try:
-        ask_index.refresh(top, embed=0, wait=False)
+        ask_index.refresh(top, patience=SYMBOL_PATIENCE_S)
+        if ask_index.LAST["busy"]:
+            return []
         with contextlib.closing(ask_index.connect(top)) as con:
             found = ctags.indexed(con, q, exts)
     except (OSError, sqlite3.Error) as ex:

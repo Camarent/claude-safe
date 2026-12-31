@@ -133,12 +133,12 @@ def _pack_queries(strata, goal):
 
 def _pack_hits(ask_code, root, goal, queries):
     """Exact identifier hits first, then the search hits that do not overlap them; sorted by file and line."""
-    from search import ask_index
+    from search import chunks
 
     hits = identifier_hits(root, goal)  # exact identifier hits first: never dropped
     for q in queries:
         for c in ask_code.query(root, q, k=2):
-            if not any(h["file"] == c["file"] and abs(h["start"] - c["start"]) < ask_index.CHUNK for h in hits):
+            if not any(h["file"] == c["file"] and abs(h["start"] - c["start"]) < chunks.CHUNK for h in hits):
                 hits.append(c)
     hits.sort(key=lambda c: (c["file"], c["start"]))
     return hits
@@ -212,7 +212,7 @@ def pack_task(a):
         sys.exit("localdev: --out must be inside the current directory")
     t0 = time.time()
     goal = text_arg(a.goal)
-    ask_index.refresh(root, embed=0)  # incremental, keyword index only: no embedding model needed
+    ask_index.refresh(root)  # incremental
     queries = _pack_queries(strata, goal)
     merged = _merge_windows(_pack_hits(ask_code, root, goal, queries))
     if not merged:

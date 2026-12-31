@@ -159,10 +159,13 @@ RUN npm install -g "pyright@${PYRIGHT_VERSION}" "typescript@${TYPESCRIPT_VERSION
 # Semantic code search (local.py find): fastembed (Qdrant, ONNX, CPU) + the small bge-small-en-v1.5 model, baked in so find works offline.
 # Own venv so the system python stays clean; local.py re-executes under it. Version pinned to what was tested.
 ARG FASTEMBED_VERSION=0.9.1
-ENV ASK_CODE_PY=/opt/ask-venv/bin/python FASTEMBED_CACHE_PATH=/opt/fastembed-cache HF_HUB_OFFLINE=1
-RUN uv venv -q /opt/ask-venv && uv pip install -q --python /opt/ask-venv/bin/python "fastembed==${FASTEMBED_VERSION}" numpy \
-    && HF_HUB_OFFLINE=0 /opt/ask-venv/bin/python -c "from fastembed import TextEmbedding; list(TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='/opt/fastembed-cache').embed(['ok']))" \
-    && chmod -R a+rX /opt/ask-venv /opt/fastembed-cache
+ARG NUMPY_VERSION=2.6.0
+ARG ASK_MODEL_REVISION=aa8f8b060edb00e03bfdd08813a2949946c8ba55
+ENV ASK_CODE_PY=/opt/ask-venv/bin/python ASK_MODEL_PATH=/opt/ask-model HF_HUB_OFFLINE=1
+RUN uv venv -q /opt/ask-venv && uv pip install -q --python /opt/ask-venv/bin/python "fastembed==${FASTEMBED_VERSION}" "numpy==${NUMPY_VERSION}" \
+    && HF_HUB_OFFLINE=0 HF_HOME=/tmp/hf /opt/ask-venv/bin/python -c "import sys; from huggingface_hub import snapshot_download; snapshot_download('qdrant/bge-small-en-v1.5-onnx-q', revision=sys.argv[1], local_dir='/opt/ask-model')" "$ASK_MODEL_REVISION" \
+    && /opt/ask-venv/bin/python -c "from fastembed import TextEmbedding; list(TextEmbedding('BAAI/bge-small-en-v1.5', specific_model_path='/opt/ask-model', local_files_only=True).embed(['ok']))" \
+    && rm -rf /tmp/hf && chmod -R a+rX /opt/ask-venv /opt/ask-model
 
 # JS audit tools (EXTRA-TOOLS.md rows, versions pinned to the vetted ones). xtools.py finds them in
 # /opt/jstools/node_modules/.bin, so a session only installs a row that is newer or missing.

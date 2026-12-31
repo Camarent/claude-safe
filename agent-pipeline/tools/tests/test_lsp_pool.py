@@ -54,7 +54,9 @@ class PoolBase(unittest.TestCase):
         env = mock.patch.dict(os.environ, {}, clear=False)
         env.start()
         self.addCleanup(env.stop)
-        self.pool = lsp_pool.Pool(interval=3600)
+        self.free_mb = 100_000.0
+        self.server_mb = 50.0
+        self.pool = lsp_pool.Pool(interval=3600, free_mb=lambda: self.free_mb, server_mb=lambda _pid: self.server_mb)
         self.addCleanup(self.pool.close_all)
         self.root = tracked_mkdtemp()
         Path(self.root, "pyproject.toml").write_text("")
@@ -199,7 +201,6 @@ class FailureTests(PoolBase):
 
 class LifecycleTests(PoolBase):
     def test_lru_cap(self):
-        os.environ["LSP_POOL_MAX"] = "2"
         procs = []
         for _i in range(3):
             d = tracked_mkdtemp()
@@ -216,12 +217,36 @@ class LifecycleTests(PoolBase):
         self.hover()
         (pid,) = self.pool.pids()
         self.pool.reap(time.time() + 100)
-        self.assertEqual(len(self.pool.pids()), 1)  # default idle is 600 s
+        self.assertEqual(len(self.pool.pids()), 1)  # default idle is 120 s
         os.environ["LSP_POOL_IDLE"] = "50"
         self.pool.reap(time.time() + 100)
         self.assertEqual(self.pool.pids(), [])
         self.assertEqual(self.hover()[2], 0)  # a new client on demand
         self.assertNotIn(pid, self.pool.pids())
+
+    def test_default_idle_limit(self):
+        self.hover()
+        self.pool.reap(time.time() + 121)
+        self.assertEqual(self.pool.pids(), [])
+
+    def test_little_memory_starts_no_server_and_ends_the_unused_ones(self):
+        self.hover()
+        self.free_mb = 2_900.0
+        self.assertEqual(self.hover()[2], 0)  # the running server still answers
+        self.pool.reap(time.time())
+        self.assertEqual(self.pool.pids(), [])
+        with self.assertRaises(lsp_pool.FallbackError):
+            self.hover()
+        self.assertEqual(self.pool.pids(), [])
+
+    def test_server_that_holds_too_much_is_closed(self):
+        self.hover()
+        self.pool.reap(time.time())
+        self.assertEqual(len(self.pool.pids()), 1)
+        self.server_mb = 1_001.0
+        self.pool.reap(time.time())
+        self.assertEqual(self.pool.pids(), [])
+        self.assertEqual(self.hover()[2], 0)  # a new one on demand
 
     def test_marker_change_rebuilds(self):
         self.hover()

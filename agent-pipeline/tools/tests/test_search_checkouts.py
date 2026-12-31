@@ -1,6 +1,7 @@
 """Symbol, text and index searches never enter another checkout of the same repo; `nav symbols` answers from the index; ctags leaves no file behind."""
 
 import contextlib
+import fcntl
 import io
 import os
 import signal
@@ -95,21 +96,28 @@ class NestedCheckouts(Sandbox):
 
 class SymbolsFromIndex(Sandbox):
     def test_index_answers_without_a_scan_and_sees_an_edit(self):
-        ask_index.refresh(self.repo, embed=0)
+        ask_index.refresh(self.repo)
         Path(self.repo, "own.js").write_text("\nfunction shared_name() {}\nfunction new_name() {}\n", encoding="utf-8")
         with mock.patch.object(lsp, "_scan_hits", side_effect=AssertionError("scanned")):
             self.assertEqual(printed(lsp.symbols, "shared_name", self.repo, None), "own.js:2  function shared_name\n")
             self.assertEqual(printed(lsp.symbols, "NAME", self.repo, "js").count("\n"), 2)
 
     def test_unchanged_tree_is_not_parsed_again(self):
-        ask_index.refresh(self.repo, embed=0)
+        ask_index.refresh(self.repo)
         with mock.patch.object(ctags, "tags", side_effect=AssertionError("parsed")):
             self.assertIn("own.js:1", printed(lsp.symbols, "shared_name", self.repo, None))
+
+    def test_index_that_another_process_updates_is_not_trusted(self):
+        ask_index.refresh(self.repo)
+        Path(self.repo, "new.js").write_text("function shared_name() {}\n", encoding="utf-8")
+        with open(os.path.join(self.repo, ".code-index", "lock"), "w", encoding="utf-8") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            self.assertIn("new.js:1  function shared_name", printed(lsp.symbols, "shared_name", self.repo, None))
 
     def test_name_the_index_does_not_hold_is_scanned_for(self):
         os.makedirs(os.path.join(self.repo, "vendor"))
         Path(self.repo, "vendor", "v.js").write_text("function vendored() {}\n", encoding="utf-8")
-        ask_index.refresh(self.repo, embed=0)
+        ask_index.refresh(self.repo)
         self.assertEqual(printed(lsp.symbols, "vendored", self.repo, None), "vendor/v.js:1  function vendored\n")
 
     def test_project_without_an_index_is_scanned_and_gets_none(self):
@@ -119,12 +127,12 @@ class SymbolsFromIndex(Sandbox):
     def test_subfolder_sees_only_its_own_files(self):
         os.makedirs(os.path.join(self.repo, "a"))
         Path(self.repo, "a", "x.js").write_text("function shared_name() {}\n", encoding="utf-8")
-        ask_index.refresh(self.repo, embed=0)
+        ask_index.refresh(self.repo)
         self.assertEqual(printed(lsp.symbols, "shared_name", os.path.join(self.repo, "a"), None), "x.js:1  function shared_name\n")
 
     def test_lang_filter_and_underscore_are_literal(self):
         Path(self.repo, "p.py").write_text("def sharedXname(): pass\n", encoding="utf-8")
-        ask_index.refresh(self.repo, embed=0)
+        ask_index.refresh(self.repo)
         self.assertEqual(printed(lsp.symbols, "shared_name", self.repo, None), "own.js:1  function shared_name\n")
         self.assertEqual(printed(lsp.symbols, "shared", self.repo, "py"), "p.py:1  function sharedXname\n")
 
@@ -184,6 +192,8 @@ class EmbeddingKeepsTheIndexReadable(Sandbox):
             mock.patch.object(ask_index, "EMBED_BATCH", 1),
         ):
             ask_index.refresh(repo)
+            with contextlib.closing(ask_index.connect(repo)) as con:
+                ask_index.embed_pending(con, repo)
         self.assertEqual(seen, [0, 1, 2, 3])
 
 
