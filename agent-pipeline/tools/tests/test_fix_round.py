@@ -25,6 +25,7 @@ def tearDownModule():
 class FixRoundStageTest(EntryStage, unittest.TestCase):
     def setUp(self):
         super().setUp()
+        self.setting(fix_class_check=True)  # off by default
         self.plans = {}
 
     def add_task(self, tid, title, head):

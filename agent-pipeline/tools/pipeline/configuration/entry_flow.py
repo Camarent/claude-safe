@@ -97,12 +97,12 @@ NO_SESSION_RE = r"No conversation found"  # the claude error text for a --resume
 
 __project_defaults__: dict = {
     ENTRY_BRIEFS_KEY: True,
-    ENTRY_PROBE_KEY: True,
+    ENTRY_PROBE_KEY: False,  # off until a real run shows it helps: its experiment ended below its own pass mark (2026-12-30)
     ENTRY_EXAMINER_KEY: True,
     ENTRY_PAIRS_KEY: False,
     ENTRY_SESSION_KEY: False,
     OFF_ENTRY_SECURITY_KEY: True,
-    FIX_CLASS_KEY: True,
+    FIX_CLASS_KEY: False,  # off: its header check stopped three runs and has no recorded catch (2026-12-31)
     UNCHECKED_BLOCKS_KEY: False,
     UNEXAMINED_STAYS_KEY: True,
     EXAMINER_MODEL_KEY: MODEL_SONNET,
