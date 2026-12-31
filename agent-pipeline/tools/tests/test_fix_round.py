@@ -31,7 +31,7 @@ class FixRoundStageTest(EntryStage, unittest.TestCase):
         tasks = Path(self.d, ".work/s/TASKS.md")
         text = tasks.read_text(encoding="utf-8")
         if f"- {tid} " not in text:
-            tasks.write_text(text.replace("\n\nflags:", f"\n- {tid} {title} - review: task\n\nflags:"), encoding="utf-8")
+            tasks.write_text(text.replace("\n\nGraph:", f"\n- {tid} {title} - review: task\n\nGraph:"), encoding="utf-8")
         Path(self.d, f".work/s/{tid}.md").write_text(f"# {tid}: {title}\n{head}\nTest: x\nDone: y\n", encoding="utf-8")
 
     def plain_answer(self, d):

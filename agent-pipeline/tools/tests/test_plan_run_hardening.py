@@ -36,12 +36,10 @@ def task_text(n, wave, depends=()):
 
 def tasks_md(specs):
     bullets = []
-    for n, wave, depends in specs:
+    for n, _wave, depends in specs:
         dep = f" - depends: {', '.join(depends)}" if depends else ""
-        bullets.append(f"- task-{n} work {n} - review: wave W{wave}{dep}")
-    waves = sorted({w for _, w, _ in specs})
-    graph = " | ".join(f"wave {w}: " + ", ".join(f"task-{n}" for n, wv, _ in specs if wv == w) for w in waves)
-    return "# Tasks\n\n## Tasks\n" + "\n".join(bullets) + f"\n\n## Graph\n{graph}\n"
+        bullets.append(f"- task-{n} work {n} - review: task{dep}")
+    return "Graph: depends\n\n# Tasks\n\n## Tasks\n" + "\n".join(bullets) + "\n\n## Graph\n"
 
 
 class PlanRunHardeningTest(unittest.TestCase):

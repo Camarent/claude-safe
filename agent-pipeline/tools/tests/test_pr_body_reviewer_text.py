@@ -43,14 +43,14 @@ class ReviewerTextTest(unittest.TestCase):
 
     def test_reviewer_lines_in_plan_goal_stay_out_of_summary(self):
         self.write_plan(["ship the body", *REVIEWER_LINES])
-        _write(os.path.join(self.a_dir, ".work", "feat", "phases", "02-b", "TASKS.md"), "- task-1 first thing - review: wave W1\n")
+        _write(os.path.join(self.a_dir, ".work", "feat", "phases", "02-b", "TASKS.md"), "- task-1 first thing - review: task\n")
         body = pr_body.build(self.a_dir, PHASE_STAGE)
         self.assertIn("## Summary\nship the body\n- first thing", body)
         for line in REVIEWER_LINES:
             self.assertNotIn(line, body)
 
     def test_reviewer_lines_in_skip_note_stay_out_of_follow_ups(self):
-        _write(os.path.join(self.w, "TASKS.md"), "Goal: ship\n- task-1 first thing - review: wave W1\n")
+        _write(os.path.join(self.w, "TASKS.md"), "Goal: ship\n- task-1 first thing - review: task\n")
         note = "ran out of time\n" + "\n".join(REVIEWER_LINES)
         _jsonl(os.path.join(self.w, "orch.jsonl"), [{"ev": "skip", "task": "task-1", "timed_out": True, "note": note}])
         body = pr_body.build(self.a_dir, STAGE)
@@ -70,7 +70,7 @@ class ReviewerTextTest(unittest.TestCase):
             "# Changelog\n\n## [Unreleased]\n\n- old line\n- fix the verdict parser for skips\n",
         )
         _git(self.a_dir, "commit", "-q", "-am", "feat: decoy")
-        _write(os.path.join(self.w, "TASKS.md"), "Goal: ordinary goal\n- task-1 first thing - review: wave W1\n")
+        _write(os.path.join(self.w, "TASKS.md"), "Goal: ordinary goal\n- task-1 first thing - review: task\n")
         body = pr_body.build(self.a_dir, STAGE)
         self.assertIn("## Summary\nordinary goal\n- first thing", body)
         self.assertIn("## User-visible effects\n- fix the verdict parser for skips", body)

@@ -30,7 +30,7 @@ from pipeline.configuration import (
     FIXER_RETRY_NOTE_PREFIX,
     FIXER_RETRY_REFUSED_NOTE,
     FIXES_DIR,
-    MERGE_STEP_PREFIX,
+    MERGE_BATCH_STEP_PREFIX,
     ORCH_LOG,
     WORK_DIR,
 )
@@ -192,17 +192,17 @@ class MissingRetriesTest(unittest.TestCase):
         append_jsonl(os.path.join(self.folder, ORCH_LOG), {"ev": EV_REPORT, "task": task, "verdict": verdict, "t": t})
 
     def test_done_merge_report_since_run_means_no_retry(self):
-        merge_ask = f"{MERGE_STEP_PREFIX}1"
+        merge_ask = f"{MERGE_BATCH_STEP_PREFIX}1"
         self._report(merge_ask, DONE, self.SINCE + 1)
         self.assertEqual(fixer_hook._missing_retries(self.folder, [merge_ask], self.SINCE), [])
 
     def test_done_merge_report_before_run_still_gets_retry(self):
-        merge_ask = f"{MERGE_STEP_PREFIX}1"
+        merge_ask = f"{MERGE_BATCH_STEP_PREFIX}1"
         self._report(merge_ask, DONE, self.SINCE - 1)
         self.assertEqual(fixer_hook._missing_retries(self.folder, [merge_ask], self.SINCE), [merge_ask])
 
     def test_failed_merge_report_since_run_still_gets_retry(self):
-        merge_ask = f"{MERGE_STEP_PREFIX}1"
+        merge_ask = f"{MERGE_BATCH_STEP_PREFIX}1"
         self._report(merge_ask, "FAIL", self.SINCE + 1)
         self.assertEqual(fixer_hook._missing_retries(self.folder, [merge_ask], self.SINCE), [merge_ask])
 
@@ -210,21 +210,13 @@ class MissingRetriesTest(unittest.TestCase):
         self._report("a1", DONE, self.SINCE + 1)
         self.assertEqual(fixer_hook._missing_retries(self.folder, ["a1"], self.SINCE), ["a1"])
 
-    def test_done_merge_report_of_same_wave_means_no_retry_for_fix_gate_ask(self):
-        self._report(f"{MERGE_STEP_PREFIX}1", DONE, self.SINCE + 1)
-        self.assertEqual(fixer_hook._missing_retries(self.folder, ["fix-gate-w1", "fix-gate-w1-2"], self.SINCE), [])
+    def test_done_merge_report_of_same_batch_means_no_retry_for_fix_gate_ask(self):
+        self._report(f"{MERGE_BATCH_STEP_PREFIX}1", DONE, self.SINCE + 1)
+        self.assertEqual(fixer_hook._missing_retries(self.folder, ["fix-gate-b1", "fix-gate-b1-2"], self.SINCE), [])
 
-    def test_done_merge_report_of_other_wave_still_gets_fix_gate_retry(self):
-        self._report(f"{MERGE_STEP_PREFIX}2", DONE, self.SINCE + 1)
-        self.assertEqual(fixer_hook._missing_retries(self.folder, ["fix-gate-w1"], self.SINCE), ["fix-gate-w1"])
-
-    def test_wave_merge_done_alone_does_not_cover_late_fix_gate_ask(self):
-        self._report(f"{MERGE_STEP_PREFIX}1", DONE, self.SINCE + 1)
-        self.assertEqual(fixer_hook._missing_retries(self.folder, ["fix-gate-w1-late1"], self.SINCE), ["fix-gate-w1-late1"])
-
-    def test_late_merge_done_covers_late_fix_gate_ask(self):
-        self._report(f"{MERGE_STEP_PREFIX}1-late1", DONE, self.SINCE + 1)
-        self.assertEqual(fixer_hook._missing_retries(self.folder, ["fix-gate-w1-late1"], self.SINCE), [])
+    def test_done_merge_report_of_other_batch_still_gets_fix_gate_retry(self):
+        self._report(f"{MERGE_BATCH_STEP_PREFIX}2", DONE, self.SINCE + 1)
+        self.assertEqual(fixer_hook._missing_retries(self.folder, ["fix-gate-b1"], self.SINCE), ["fix-gate-b1"])
 
 
 class RealOrchRetryTest(unittest.TestCase):

@@ -49,9 +49,9 @@ class PlanStartGateTest(unittest.TestCase):
     def write_stage(self, flags, last_done, first_done=DECOY_DONE, ui_task=True):
         Path(self.w, "TASKS.md").write_text(
             f"# Stage\n\nflags: {flags}\n\n## Tasks\n"
-            "- task-1 build the page - review: wave W1\n"
-            "- task-2 final check - review: wave W2\n\n"
-            "## Graph\nwave 1: task-1 | wave 2: task-2\n",
+            "- task-1 build the page - review: task\n"
+            "- task-2 final check - review: task - depends: task-1\n\n"
+            "## Graph\nGraph: depends\n",
             encoding="utf-8",
         )
         ui_lines = "UI: yes\nPredicted paths: web/app.tsx\n" if ui_task else ""

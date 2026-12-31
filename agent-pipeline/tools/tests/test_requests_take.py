@@ -12,7 +12,7 @@ from pipeline import requests
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
-TABLE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n## Graph\nwave 1: task-1\n"
+TABLE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n## Graph\nGraph: depends\n"
 
 
 class TakeRequestTest(unittest.TestCase):

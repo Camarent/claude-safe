@@ -29,7 +29,7 @@ class TaskGateProblemsTest(unittest.TestCase):
 
     def stage_problems(self, body, tid=TID):
         """-> the check_stage problems of a one-task stage whose task file is BODY."""
-        Path(self.d, "TASKS.md").write_text(f"## Tasks\n- [ ] {tid} stage - owner: haiku - review: wave W1, haiku\n", encoding="utf-8")
+        Path(self.d, "TASKS.md").write_text(f"## Tasks\n- [ ] {tid} stage - owner: haiku - review: task\n", encoding="utf-8")
         Path(self.d, tid + ".md").write_text(f"# {tid}\n{body}", encoding="utf-8")
         return plan_check_stage.check_stage(self.d, repo=self.root)[1]
 

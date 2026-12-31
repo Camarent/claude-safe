@@ -1,7 +1,6 @@
-"""Resume over old-form logs: a synthetic TASKS.md and orch.jsonl, one per case, each driven to `done` with fake sessions.
+"""Resume over a log of an earlier run: a synthetic TASKS.md and orch.jsonl, one per case, each driven to `done` with fake sessions.
 
-The asserts hold for the engine as it is and must stay green after the scheduler change: no finished step is dispatched again,
-and the run ends at `done`. They read step ids and the final action, not round grouping or the ids of new merges.
+No finished step is dispatched again, and the run ends at `done`. The asserts read step ids and the final action.
 """
 
 import json
@@ -14,15 +13,16 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from orch_harness import PhaseHarness, start_index_patch, stop_index_patch
 
+BATCHES = {1: ["task-1", "task-2"], 2: ["task-3", "task-4"]}  # merge batch: the tasks its dispatch covers
 MAX_CALLS = 200  # bound on `next` calls for one case: a run that never reaches `done` fails instead of looping
 TASKS_MD = (
     "| task | what | owner | price | review |\n"
     "|---|---|---|---|---|\n"
-    "| task-1 | a | dev | 1 | wave 1, haiku |\n"
-    "| task-2 | b | dev | 1 | wave 1, haiku |\n"
-    "| task-3 | c | dev | 1 | wave 2, haiku |\n"
-    "| task-4 | d | dev | 1 | wave 2, haiku |\n"
-    "\n## Graph\nwave 1: task-1, task-2\nwave 2: task-3, task-4\nflags: no-retro\n"
+    "| task-1 | a | dev | 1 | task |\n"
+    "| task-2 | b | dev | 1 | task |\n"
+    "| task-3 | c | dev | 1 | Depends: task-1, task-2 |\n"
+    "| task-4 | d | dev | 1 | Depends: task-1, task-2 |\n"
+    "\n## Graph\nGraph: depends\nflags: no-retro\n"
 )
 VERDICTS = {"reviewer": "PASS", "tester": "PASS", "web-tester": "PASS", "arch-auditor": "CLEAN", "sec-auditor": "CLEAN", "ux-reviewer": "CLEAN"}
 PASSING = ("DONE", "PASS", "CLEAN")  # verdicts that finish a step
@@ -39,7 +39,7 @@ def tearDownModule():
 
 
 class Log:
-    """Builds the old-form event list: one dispatch per step, its report with the same id."""
+    """Builds the event list: one dispatch per step, its report with the same id."""
 
     def __init__(self):
         self.evs = []
@@ -58,15 +58,15 @@ class Log:
         self.step(task, "dev", "DONE")
         self.step(task, "reviewer", "PASS")
 
-    def merged(self, wave):
-        self.step(f"merge-w{wave}", "merger", "DONE")
+    def merged(self, batch):
+        self.step(f"merge-b{batch}", "merger", "DONE", tasks=BATCHES[batch])
 
 
-FINISHED_WAVE_ONE = {("task-1", "dev"), ("task-1", "reviewer"), ("task-2", "dev"), ("task-2", "reviewer")}
-FINISHED_WAVE_TWO = {("task-3", "dev"), ("task-3", "reviewer"), ("task-4", "dev"), ("task-4", "reviewer")}
+FINISHED_ONE = {("task-1", "dev"), ("task-1", "reviewer"), ("task-2", "dev"), ("task-2", "reviewer")}
+FINISHED_TWO = {("task-3", "dev"), ("task-3", "reviewer"), ("task-4", "dev"), ("task-4", "reviewer")}
 
 
-class ResumeOldLogsTest(PhaseHarness, unittest.TestCase):
+class ResumeLogsTest(PhaseHarness, unittest.TestCase):
     def write_stage(self, evs):
         Path(self.d, ".work/s/TASKS.md").write_text(TASKS_MD, encoding="utf-8")
         for tid in ("task-1", "task-2", "task-3", "task-4"):
@@ -101,7 +101,7 @@ class ResumeOldLogsTest(PhaseHarness, unittest.TestCase):
         raise AssertionError(f"no done after {MAX_CALLS} next calls")
 
     def resume(self, log, finished):
-        """Write the old log, drive it to done, and assert no step in FINISHED was dispatched again."""
+        """Write the log, drive it to done, and assert no step in FINISHED was dispatched again."""
         for task, role in finished:  # the fixture itself: each finished step carries its passing report
             reps = [e for e in log.evs if e["ev"] == "report" and e["task"] == task and e["role"] == role]
             skipped = any(e["ev"] == "skip" and e["task"] == task for e in log.evs)  # a lead skip finishes a step too
@@ -127,8 +127,8 @@ class ResumeOldLogsTest(PhaseHarness, unittest.TestCase):
         log.merged(1)
         log.passed("task-3")
         log.passed("task-4")
-        log.step("merge-w2", "merger")  # open: dispatched, never reported
-        self.resume(log, FINISHED_WAVE_ONE | FINISHED_WAVE_TWO | {("merge-w1", "merger")})
+        log.step("merge-b2", "merger", tasks=BATCHES[2])  # open: dispatched, never reported
+        self.resume(log, FINISHED_ONE | FINISHED_TWO | {("merge-b1", "merger")})
 
     def test_c3_merge_w2_failed_with_its_fix_step_open(self):
         log = Log()
@@ -137,45 +137,29 @@ class ResumeOldLogsTest(PhaseHarness, unittest.TestCase):
         log.merged(1)
         log.passed("task-3")
         log.passed("task-4")
-        log.step("merge-w2", "merger", "FAIL")
-        log.step("merge-fix-w2", "merger", model="sonnet")  # open: the one Sonnet fix
-        self.resume(log, FINISHED_WAVE_ONE | FINISHED_WAVE_TWO | {("merge-w1", "merger")})
+        log.step("merge-b2", "merger", "FAIL", tasks=BATCHES[2])
+        log.step("merge-fix-b2", "merger", model="sonnet")  # open: the one Sonnet fix
+        self.resume(log, FINISHED_ONE | FINISHED_TWO | {("merge-b1", "merger")})
 
-    def test_c4_wave_one_merged_wave_two_half_passed(self):
+    def test_c4_batch_one_merged_the_next_two_half_passed(self):
         log = Log()
         log.passed("task-1")
         log.passed("task-2")
         log.merged(1)
         log.passed("task-3")  # task-4 never started
-        self.resume(log, FINISHED_WAVE_ONE | {("merge-w1", "merger"), ("task-3", "dev"), ("task-3", "reviewer")})
+        self.resume(log, FINISHED_ONE | {("merge-b1", "merger"), ("task-3", "dev"), ("task-3", "reviewer")})
 
-    def test_c5_late_merge_open(self):
+    def test_c5_merge_skipped_by_the_lead(self):
         log = Log()
         log.passed("task-1")
         log.passed("task-2")
-        log.merged(1)
+        log.step("merge-b1", "merger", "FAIL", tasks=BATCHES[1])
+        log.evs.append({"ev": "skip", "task": "merge-b1", "note": "lead skipped the merge"})
         log.passed("task-3")
         log.passed("task-4")
-        log.step("merge-w1-late", "merger", tasks=["task-2"])  # open: late batch of wave 1
-        self.resume(log, FINISHED_WAVE_ONE | FINISHED_WAVE_TWO | {("merge-w1", "merger")})
+        self.resume(log, FINISHED_ONE | FINISHED_TWO | {("merge-b1", "merger")})
 
-    def test_c6_partial_merge_open(self):
-        log = Log()
-        log.passed("task-1")
-        log.passed("task-2")
-        log.step("merge-w1-p2", "script", model=None)  # open: partial merge of the finished tasks of wave 1
-        self.resume(log, FINISHED_WAVE_ONE)
-
-    def test_c7_wave_merge_skipped_by_the_lead(self):
-        log = Log()
-        log.passed("task-1")
-        log.passed("task-2")
-        log.evs.append({"ev": "skip", "task": "merge-w1", "note": "lead skipped the wave merge"})
-        log.passed("task-3")
-        log.passed("task-4")
-        self.resume(log, FINISHED_WAVE_ONE | FINISHED_WAVE_TWO | {("merge-w1", "merger")})
-
-    def test_c8_all_tasks_merged_only_final_steps_left(self):
+    def test_c6_all_tasks_merged_only_final_steps_left(self):
         log = Log()
         log.passed("task-1")
         log.passed("task-2")
@@ -183,4 +167,4 @@ class ResumeOldLogsTest(PhaseHarness, unittest.TestCase):
         log.passed("task-3")
         log.passed("task-4")
         log.merged(2)
-        self.resume(log, FINISHED_WAVE_ONE | FINISHED_WAVE_TWO | {("merge-w1", "merger"), ("merge-w2", "merger")})
+        self.resume(log, FINISHED_ONE | FINISHED_TWO | {("merge-b1", "merger"), ("merge-b2", "merger")})

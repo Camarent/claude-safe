@@ -17,7 +17,7 @@ class StatusLineTest(unittest.TestCase):
         self.assertEqual(entry.blocked_line("/w/F", "why"), "BLOCKED, back to lead (also in /w/F/BLOCKED.md):\nwhy")
 
     def test_limit_line_matches_old_print(self):
-        self.assertEqual(entry.limit_line("max-waves 3"), "limit: max-waves 3")
+        self.assertEqual(entry.limit_line("max-dispatches 3"), "limit: max-dispatches 3")
 
     def test_banner_and_done_line(self):
         self.assertEqual(entry.banner("planning F/phases/01-a"), "== planning F/phases/01-a")
@@ -36,8 +36,8 @@ class RunFlagsTest(unittest.TestCase):
     def test_flags_parse(self):
         p = argparse.ArgumentParser()
         entry.add_run_flags(p)
-        a = p.parse_args(["--max-waves", "2", "--max-budget-usd", "1.5", "--dry-run", "--stub", "unit-x:dev=BLOCKED", "--allow-dirty"])
-        self.assertEqual((a.max_waves, a.max_dispatches, a.max_sessions, a.max_budget_usd), (2, None, None, 1.5))
+        a = p.parse_args(["--max-dispatches", "2", "--max-budget-usd", "1.5", "--dry-run", "--stub", "unit-x:dev=BLOCKED", "--allow-dirty"])
+        self.assertEqual((a.max_dispatches, a.max_sessions, a.max_budget_usd), (2, None, 1.5))
         self.assertTrue(a.dry_run)
         self.assertTrue(a.allow_dirty)
         self.assertEqual(a.stub, ["unit-x:dev=BLOCKED"])

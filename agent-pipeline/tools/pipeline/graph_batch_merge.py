@@ -1,14 +1,13 @@
-"""The late merge batch of a new-form plan: the open batch's merge ladder, index refresh and PR push, then the next batch."""
+"""The merge batches of a stage: the open batch's merge ladder, index refresh and PR push, then the next batch."""
 
 from . import graph_merge_fix, graph_merge_steps, pr_mode
 from .configuration import DONE
 from .graph_batch import main_step_running, pending_tasks
-from .graph_legacy import batch_ladders
 from .steps_phase import run_phase, step
 
 
 def _batch_tail(a, evs, members, flags, key, n):
-    """One late batch's merge over MEMBERS: the merge ladder of KEY, the index refresh, the PR push.
+    """One batch's merge over MEMBERS: the merge ladder of KEY, the index refresh, the PR push.
 
     The members are logged on the batch's base dispatch. -> an action while that is open, else None.
     """
@@ -40,14 +39,14 @@ def _batch_tail(a, evs, members, flags, key, n):
 
 
 def batch_action(a, evs, tasks, flags, st, n):
-    """The late batch: the open one (its ladder, index, PR push) until its ladder closes.
+    """The merge batch: the open one (its ladder, index, PR push) until its ladder closes.
 
     Then one new batch of the passed tasks not merged yet. At most one batch is open. -> action or None.
     """
     if not flags["merge"]:
         return None
     by_id = {t["id"]: t for t in tasks}
-    ladders = batch_ladders(evs)
+    ladders = graph_merge_steps.batch_ladders(evs)
     if ladders:
         last = ladders[-1]
         r = _batch_tail(a, evs, [by_id[i] for i in last.members if i in by_id], flags, last.key, n)

@@ -134,9 +134,9 @@ class SummarySkipsRecordPhaseTest(unittest.TestCase):
         with open(os.path.join(feat, PLAN_FILE), "w", encoding="utf-8") as fh:
             fh.write("# Plan: feat\n\n## Goal\nthe whole feature\n")
         with open(os.path.join(feat, "phases", "01-a", TASKS_FILE), "w", encoding="utf-8") as fh:
-            fh.write("Goal: one\n- task-1 alpha - review: wave W1\n")
+            fh.write("Goal: one\n- task-1 alpha - review: task\n")
         with open(os.path.join(feat, "phases", "02-b", TASKS_FILE), "w", encoding="utf-8") as fh:
-            fh.write("Goal: two\n- task-2 beta - review: wave W1\n")
+            fh.write("Goal: two\n- task-2 beta - review: task\n")
         early_plan_state.write_record(os.path.join(feat, "phases", "02-b"), STATE)
         tasks = pr_body._summary_source(root, "feat/phases/02-b")[1]
         self.assertEqual([title for _, title in tasks], ["alpha"])

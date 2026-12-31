@@ -28,14 +28,12 @@ DEPENDS_RE = re.compile(r"^Depends: (\S+)$", re.MULTILINE)
 
 
 def stage_tasks(tasks):
-    """-> TASKS.md text of TASKS ({id: task file text}): a task whose `Depends:` line names a task sits in wave 2 with that dependency as its `- depends:`, the others in wave 1."""
-    waves, rows = {}, []
+    """-> TASKS.md text of TASKS ({id: task file text}): a task whose `Depends:` line names a task has that dependency as its `- depends:`."""
+    rows = []
     for t, text in tasks.items():
         dep = DEPENDS_RE.search(text)
-        waves[t] = 2 if dep else 1
-        rows.append(f"- [ ] {t} stage - owner: haiku - review: wave W{waves[t]}, haiku" + (f" - depends: {dep[1]}" if dep else "") + "\n")
-    graph = " | ".join(f"wave {w}: " + ", ".join(t for t, x in waves.items() if x == w) for w in sorted(set(waves.values())))
-    return "## Tasks\n" + "".join(rows) + f"\n## Graph\n{graph}\n"
+        rows.append(f"- [ ] {t} stage - owner: haiku - review: task" + (f" - depends: {dep[1]}" if dep else "") + "\n")
+    return "Graph: depends\n\n## Tasks\n" + "".join(rows) + "\n## Graph\n"
 
 
 def flow_task(extra_done="", goal="run the flow against a mock server", depends=HARNESS_TASK, predicted=None):

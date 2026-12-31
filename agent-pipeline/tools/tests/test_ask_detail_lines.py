@@ -13,7 +13,7 @@ from pipeline.cli_wave_ask import ask_text, known_steps, open_asks
 from pipeline.configuration import BLOCKED_FILE, ORCH_LOG
 
 ARGS = SimpleNamespace(stage="s")
-KNOWN = {"dev-a", "merge-w1"}
+KNOWN = {"dev-a", "merge-b1"}
 MSG = "dev-a: dev answered ESCALATE twice\n  suggested: `orch.py retry --step dev-a`\n  note: stale copy\nptest: 3 failed\nVERDICT: FAIL\nERROR: boom\n"
 
 
@@ -33,7 +33,7 @@ class AskDetailLinesTest(unittest.TestCase):
         self.assertEqual(_steps(open_asks("dev-a: dev stuck\nptest: 3 failed\n")), ["dev-a", "ptest"])
 
     def test_known_step_unindented_is_new_ask(self):
-        self.assertEqual(_steps(open_asks("dev-a: dev stuck\nmerge-w1: no conflict\n", KNOWN)), ["dev-a", "merge-w1"])
+        self.assertEqual(_steps(open_asks("dev-a: dev stuck\nmerge-b1: no conflict\n", KNOWN)), ["dev-a", "merge-b1"])
 
     def test_first_line_is_entry_when_no_ask_is_above(self):
         self.assertEqual(_steps(open_asks("ptest: 3 failed\n  note: x\n", KNOWN)), ["ptest"])
@@ -50,7 +50,7 @@ class AskDetailLinesTest(unittest.TestCase):
         self.assertEqual(len(suggested), 1, suggested)
 
     def test_ask_text_reparsed_keeps_the_same_steps(self):
-        msg = "dev-a: dev stuck\nmerge-w1: no conflict\n  note: x\n"
+        msg = "dev-a: dev stuck\nmerge-b1: no conflict\n  note: x\n"
         text = ask_text(ARGS, msg, KNOWN)
         self.assertEqual(_steps(open_asks(text, KNOWN)), _steps(open_asks(msg, KNOWN)))
 

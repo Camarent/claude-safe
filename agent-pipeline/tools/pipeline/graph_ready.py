@@ -1,4 +1,4 @@
-"""Readiness selection of the stage graph: which tasks may start now, and whether a wave's members may merge.
+"""Readiness selection of the stage graph: which tasks may start now, and whether a batch's members may merge.
 
 Pure functions: the caller passes the task list, the started and merged ids and the path modes; nothing is read from git or disk.
 """
@@ -13,10 +13,9 @@ PathModes = list[tuple[str, str]]
 
 @dataclass(frozen=True, slots=True)
 class GraphTask:
-    """One task of the stage graph: its id, its wave label and the ids it depends on."""
+    """One task of the stage graph: its id and the ids it depends on."""
 
     id: str
-    wave: int
     depends: tuple[str, ...]
 
 
@@ -27,7 +26,7 @@ def startable(
     modes: Mapping[str, PathModes],
     limit: int,
 ) -> list[str]:
-    """Ids of the tasks that may start now, in task-list order (no wave sort).
+    """Ids of the tasks that may start now, in task-list order.
 
     A task qualifies when it is neither started nor merged, every id it depends on is merged, and its path modes
     conflict with no started-and-not-merged task and no task chosen earlier in this call. At most `limit` ids

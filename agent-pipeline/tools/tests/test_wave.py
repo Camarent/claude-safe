@@ -132,16 +132,16 @@ class WaveTest(unittest.TestCase):
         rep = f"{self.d}/report-merge.md"
         Path(rep).write_text("line one\nFAIL: conflict in a.py\n", encoding="utf-8")
         msg = (
-            f"merge-w1: FAIL but no conflict in {rep}, so no merger is dispatched: read it, then `orch.py retry --step merge-w1`.\n"
-            f"merge-w2: FAIL but no conflict in {self.d}/other.md, so no merger is dispatched: read it.\n"
-            f"merge-w1: FAIL but no conflict in {rep}, so no merger is dispatched: read it, then `orch.py retry --step merge-w1`."
+            f"merge-b1: FAIL but no conflict in {rep}, so no merger is dispatched: read it, then `orch.py retry --step merge-b1`.\n"
+            f"merge-b2: FAIL but no conflict in {self.d}/other.md, so no merger is dispatched: read it.\n"
+            f"merge-b1: FAIL but no conflict in {rep}, so no merger is dispatched: read it, then `orch.py retry --step merge-b1`."
         )
         text = cli_wave_ask.ask_text(type("A", (), {"stage": "s"})(), msg)
-        self.assertIn(f"merge-w1: FAIL but no conflict in {rep}, so no merger is dispatched: read it, then `orch.py retry --step merge-w1`. (x2)", text)
-        self.assertEqual(text.count("merge-w1:"), 1)
+        self.assertIn(f"merge-b1: FAIL but no conflict in {rep}, so no merger is dispatched: read it, then `orch.py retry --step merge-b1`. (x2)", text)
+        self.assertEqual(text.count("merge-b1:"), 1)
         self.assertIn("FAIL: conflict in a.py", text)  # error tail of the named report
-        self.assertIn("suggested: `orch.py retry --step merge-w1`", text)
-        self.assertIn("suggested: `", text.split("merge-w2:")[1])  # no retry command named: a default one is suggested
+        self.assertIn("suggested: `orch.py retry --step merge-b1`", text)
+        self.assertIn("suggested: `", text.split("merge-b2:")[1])  # no retry command named: a default one is suggested
         self.assertIn("error tail: none, the ask names no report file", text)
 
     def test_review_failed_ask_shows_findings_and_note_hint(self):
@@ -279,7 +279,7 @@ class WaveTest(unittest.TestCase):
             return self.disp(*ids, model="sonnet")
 
         self.script = [heavy("a1"), heavy("a2"), heavy("a3")]
-        rc, _out = self.run_w("--max-waves", "2")
+        rc, _out = self.run_w("--max-dispatches", "2")
         self.assertEqual(rc, 3)
         self.assertEqual(len(self.reports), 2)
         self.script = [heavy("b1", "b2")]
@@ -298,9 +298,9 @@ class WaveTest(unittest.TestCase):
 
         done = {"action": "done", "message": "ok"}
         self.script = [scr("s1"), self.disp("h1", "h2"), self.disp("h3"), self.disp("h4"), done]  # scripts and Haiku are free
-        self.assertEqual(self.run_w("--max-waves", "1", "--max-dispatches", "1")[0], 0)
-        self.script = [self.disp("g1", model="sonnet"), self.disp("g2", model="opus"), done]  # a second heavy wave hits --max-waves 1
-        self.assertEqual(self.run_w("--max-waves", "1")[0], 3)
+        self.assertEqual(self.run_w("--max-dispatches", "1")[0], 0)
+        self.script = [self.disp("g1", model="sonnet"), self.disp("g2", model="opus"), done]  # a second heavy wave hits --max-dispatches 1
+        self.assertEqual(self.run_w("--max-dispatches", "1")[0], 3)
 
         def sec(i):
             return {"action": "dispatch", "dispatches": [{"id": i, "task": "t", "role": "sec", "agent": "sec-auditor", "model": None, "prompt": "p"}]}
@@ -312,17 +312,17 @@ class WaveTest(unittest.TestCase):
 
     def test_status_closes_merge_steps_that_the_retry_merge_replaced(self):
         log = [
-            {"ev": "dispatch", "id": "a", "task": "merge-w2", "role": "script"},
-            {"ev": "report", "id": "a", "task": "merge-w2", "role": "script", "verdict": "FAIL"},
-            {"ev": "dispatch", "id": "b", "task": "merge-fix-w2", "role": "dev"},
-            {"ev": "dispatch", "id": "c", "task": "merge-w2-2", "role": "script"},
-            {"ev": "report", "id": "c", "task": "merge-w2-2", "role": "script", "verdict": "DONE"},
+            {"ev": "dispatch", "id": "a", "task": "merge-b2", "role": "script"},
+            {"ev": "report", "id": "a", "task": "merge-b2", "role": "script", "verdict": "FAIL"},
+            {"ev": "dispatch", "id": "b", "task": "merge-fix-b2", "role": "dev"},
+            {"ev": "dispatch", "id": "c", "task": "merge-b2-2", "role": "script"},
+            {"ev": "report", "id": "c", "task": "merge-b2-2", "role": "script", "verdict": "DONE"},
         ]
         Path(f"{self.w}/orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log), encoding="utf-8")
         out = io.StringIO()
         with redirect_stdout(out):
             cli_wave.main(["status", "--stage", "s", "--dir", self.d])
-        self.assertEqual(out.getvalue().split("\n")[:3], ["merge-w2 done", "merge-fix-w2 done", "merge-w2-2 done"])
+        self.assertEqual(out.getvalue().split("\n")[:3], ["merge-b2 done", "merge-fix-b2 done", "merge-b2-2 done"])
 
     def test_status_and_help(self):
         log = [
@@ -381,9 +381,7 @@ class DryRunTest(unittest.TestCase):
         d = tracked_mkdtemp()
         os.makedirs(f"{d}/.work/s")
         with open(f"{d}/.work/s/TASKS.md", "w", encoding="utf-8") as f:
-            f.write(
-                "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n## Graph\nwave 1: task-1\nflags: \n"
-            )
+            f.write("| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n## Graph\nGraph: depends\nflags: \n")
         Path(f"{d}/AUDIT.md").write_text('```audit-tools\nv | . | printf "" | vulture\n```\n', encoding="utf-8")
         out = io.StringIO()
         with redirect_stdout(out):

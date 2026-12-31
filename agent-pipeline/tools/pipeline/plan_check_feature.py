@@ -16,6 +16,7 @@ from .configuration import (
     project,
     repo_dir,
 )
+from .configuration.backlog_loop import BACKLOG_PHASE_STATUS_DONE
 from .configuration.release import release_enabled
 from .plan_check_publish import feature_root, publish_problems_in
 from .plan_check_stage import check_stage
@@ -37,6 +38,7 @@ from .plan_gate_cmd import full_gate_problem
 from .plan_phases import broken_phase_rows
 from .plan_rules_done import acceptance_problems, done_when_problems, manual_tag, reads_as_prose, release_flag_problems
 from .plan_shell_syntax import shell_syntax_problem
+from .tasks import form_problem
 from .util import read_text
 
 GATE_RE = re.compile(r"^gate:\s*(uncertainty gate|owner step or real-data run|separate repo|30-task cap)\b", re.I)
@@ -187,6 +189,10 @@ def _phase_problems(a, p, d, earlier):
     probs += _phase_link_problems(p, earlier)
     if not os.path.exists(tasks_path(d)):
         return 0, probs
+    if p["status"] == BACKLOG_PHASE_STATUS_DONE and form_problem(
+        tasks_path(d)
+    ):  # finished before `Graph: depends`: it never runs again, and its order is not in the depends
+        return len(read_entries(d)), probs
     k, pr = check_stage(d)
     return k, probs + [f"{p['dir']}/{m}" for m in pr]
 

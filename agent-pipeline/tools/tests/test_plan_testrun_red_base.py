@@ -90,7 +90,7 @@ class PlanPhaseRedBase(unittest.TestCase):
         self.folder = os.path.join(self.d, ".work", "F", "phases", "02-b")
         os.makedirs(self.folder)
         with open(os.path.join(self.folder, "TASKS.md"), "w", encoding="utf-8") as t:
-            t.write(f"## Tasks\n- [ ] {TASK} one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: {TASK}\n")
+            t.write(f"## Tasks\n- [ ] {TASK} one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
         with open(os.path.join(self.folder, TASK + ".md"), "w", encoding="utf-8") as t:
             t.write(f"Type: code\nPredicted paths: {TEST_FILE}\nTest: scripts/dev.sh pytest {TEST_FILE}\nDone: the feature works\n")
         self.a = cli_wave.argparse.Namespace(feature="F", dir=self.d)

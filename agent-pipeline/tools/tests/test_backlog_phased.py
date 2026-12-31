@@ -126,7 +126,7 @@ class PhasedFeatureTest(unittest.TestCase):
         batch = self.batch()
         self.lock_held.append(loop_lock_refusal(self.repo, None) is not None)  # the loop lock is held during the driver run
         # allow_dirty: the scratch project keeps its backlog notes and briefs untracked; the wake checks the checkout itself (FakeGit)
-        args = argparse.Namespace(feature=batch, dir=str(self.repo), max_waves=12, max_dispatches=60, max_budget_usd=None, dry_run=False, allow_dirty=True)
+        args = argparse.Namespace(feature=batch, dir=str(self.repo), max_dispatches=60, max_budget_usd=None, dry_run=False, allow_dirty=True)
         with mock.patch.dict(os.environ, {ENV_BACKLOG_BATCH: batch}), redirect_stdout(StringIO()):
             self.ports.driver_code = cli_feature.cmd_feature(args)
 

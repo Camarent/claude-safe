@@ -72,7 +72,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
 
     def test_merged_pr_with_unfinished_tasks_and_no_cleanup_goes_on(self):
         # a reused stage name: the old PR is merged, the fresh TASKS.md has work the stage never cleaned up
-        Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
+        Path(self.w, "TASKS.md").write_text("Graph: depends\n- task-1 a - review: task\n", encoding="utf-8")
         out = io.StringIO()
         with (
             mock.patch.object(pr_base, "run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
@@ -85,7 +85,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
         self.assertNotIn("stage closed out", out.getvalue())
 
     def test_merged_pr_with_cleanup_done_closes_out(self):
-        Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
+        Path(self.w, "TASKS.md").write_text("Graph: depends\n- task-1 a - review: task\n", encoding="utf-8")
         Path(self.w, "orch.jsonl").write_text(
             '{"ev": "dispatch", "task": "cleanup", "id": "a1", "agent": "script", "role": "script"}\n'
             '{"ev": "report", "task": "cleanup", "id": "a1", "role": "script", "verdict": "DONE", "t": 9999999999}\n',
@@ -97,7 +97,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
 
     def test_merged_pr_with_cleanup_done_older_than_tasks_goes_on(self):
         # a cleanup DONE written before the re-plan (TASKS.md is newer) belongs to an earlier run
-        Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
+        Path(self.w, "TASKS.md").write_text("Graph: depends\n- task-1 a - review: task\n", encoding="utf-8")
         Path(self.w, "orch.jsonl").write_text(
             '{"ev": "dispatch", "task": "cleanup", "id": "a1", "agent": "script", "role": "script"}\n'
             '{"ev": "report", "task": "cleanup", "id": "a1", "role": "script", "verdict": "DONE", "t": 1}\n',
@@ -115,7 +115,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
         self.assertNotIn("stage closed out", out.getvalue())
 
     def test_cleanup_report_without_time_counts_as_old(self):
-        Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
+        Path(self.w, "TASKS.md").write_text("Graph: depends\n- task-1 a - review: task\n", encoding="utf-8")
         Path(self.w, "orch.jsonl").write_text(
             '{"ev": "report", "task": "cleanup", "id": "a1", "role": "script", "verdict": "DONE"}\n',
             encoding="utf-8",

@@ -32,7 +32,7 @@ class NewRulesMountedTest(unittest.TestCase):
 
     def stage(self, tasks):
         """tasks: {task id: task file text}; -> the check_stage problem lines."""
-        self.write("TASKS.md", "## Tasks\n" + "".join(f"- [ ] {t} stage - owner: haiku - review: wave W1, haiku\n" for t in tasks))
+        self.write("TASKS.md", "## Tasks\n" + "".join(f"- [ ] {t} stage - owner: haiku - review: task\n" for t in tasks))
         for t, text in tasks.items():
             self.write(f"{t}.md", f"# {t}\n{text}")
         return plan_check_stage.check_stage(self.d, repo=self.root)[1]

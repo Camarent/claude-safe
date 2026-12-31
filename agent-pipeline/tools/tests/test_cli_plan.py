@@ -14,7 +14,7 @@ from pipeline import cli_plan, plan_run
 from pipeline.configuration import OPEN_ASK_NOTICE, PLAN_REVIEW_SKIPPED_NOTICE, REUSE_OPT
 from tests.support.tmpdirs import tracked_mkdtemp
 
-TASKS_WITH_TASK_ONE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave W1, haiku |\n"
+TASKS_WITH_TASK_ONE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\nGraph: depends\n"
 
 
 class OpenAskNoticeTest(unittest.TestCase):

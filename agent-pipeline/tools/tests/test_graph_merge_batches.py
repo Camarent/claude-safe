@@ -1,4 +1,4 @@
-"""Merge keys of the ladder: a key w<N> gives the old wave ids, a batch key b<k> gives its own ids; next_batch_key counts batch ids only."""
+"""Merge keys of the ladder: a batch key b<k> gives its own ids; next_batch_key counts them."""
 
 import json
 import os
@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_batch, graph_legacy, graph_merge_fix, graph_merge_steps
+from pipeline import graph, graph_batch, graph_merge_fix, graph_merge_steps
 from pipeline.configuration import DONE, EV_DISPATCH, EV_REPORT, FAIL
 from pipeline.graph_ready import GraphTask, startable
 from tests.support.graph_units import NOFLAGS, Base, done, passed
@@ -63,26 +63,10 @@ class LadderIds(unittest.TestCase):
         graph_merge_fix.fix_gate(graph_merge_fix.MergeWave(self.a, [_report("fix-gate-b3", DONE)], [], "b3", 0, [], "cmd"), "rep.md")
         self.assertEqual(self.ids, ["fix-gate-b3", "merge-b3-g1"])
 
-    def test_wave_key_gives_old_ids(self):  # C3: key w3 gives the old ids
-        graph_merge_steps.merge_wave(self.a, [_report("merge-w3", FAIL)], [], "w3", 0)
-        graph_merge_steps.refresh_index(self.a, "w3")
-        self.assertEqual(self.ids, ["merge-w3", "merge-fix-w3", "merge-w3-2"])
-        self.assertEqual([e["task"] for e in self.events], ["index-w3"])
-        self.assertEqual(graph_merge_steps.wave_key(3), "w3")
-        self.assertEqual(graph_merge_steps.pr_push_id("w3"), "pr-push-w3")
-
-    def test_fix_gate_wave_key_gives_old_ids(self):
-        graph_merge_fix.fix_gate(graph_merge_fix.MergeWave(self.a, [_report("fix-gate-w3", DONE)], [], "w3", 0, [], "cmd"), "rep.md")
-        self.assertEqual(self.ids, ["fix-gate-w3", "merge-w3-g1"])
-
 
 class NextBatchKey(unittest.TestCase):
     def test_first_batch_is_b1(self):  # C2
         self.assertEqual(graph_merge_steps.next_batch_key([]), "b1")
-
-    def test_old_wave_ids_do_not_count(self):  # C2
-        evs = [{"ev": "x", "task": "merge-w9"}, {"ev": "x", "task": "merge-w9-late"}]
-        self.assertEqual(graph_merge_steps.next_batch_key(evs), "b1")
 
     def test_next_after_highest_batch(self):  # C2: k = 1 + the highest batch number
         evs = [{"ev": "x", "task": "merge-b1"}, {"ev": "x", "task": "merge-b3-2"}, {"ev": "x", "task": "merge-b2-g1"}, {"ev": "x"}]
@@ -100,17 +84,17 @@ class BatchKeyPrefix(unittest.TestCase):
 class BatchLadders(unittest.TestCase):
     def test_base_dispatch_carries_its_members(self):  # C1: the members are fixed on the base dispatch
         evs = [{"ev": EV_DISPATCH, "task": "merge-b2", "tasks": ["task-1", "task-3"]}, {"ev": EV_DISPATCH, "task": "merge-b2-2"}]
-        (b,) = graph_legacy.batch_ladders(evs)
+        (b,) = graph_merge_steps.batch_ladders(evs)
         self.assertEqual((b.key, b.members), ("b2", ("task-1", "task-3")))
 
     def test_one_base_per_batch_key(self):  # C2: ladder ids of a batch are not batches of their own
         evs = [{"ev": EV_DISPATCH, "task": "merge-b11", "tasks": ["task-1"]}, {"ev": EV_DISPATCH, "task": "merge-b11-g1"}]
-        self.assertEqual([b.key for b in graph_legacy.batch_ladders(evs)], ["b11"])
+        self.assertEqual([b.key for b in graph_merge_steps.batch_ladders(evs)], ["b11"])
 
 
 class StartOrder(unittest.TestCase):
-    def test_startable_follows_task_list_not_wave_label(self):  # C5
-        tasks = [GraphTask("B", 2, ()), GraphTask("A", 1, ())]
+    def test_startable_follows_task_list_not_id(self):  # C5
+        tasks = [GraphTask("B", ()), GraphTask("A", ())]
         self.assertEqual(startable(tasks, started=set(), merged=set(), modes={}, limit=0), ["B", "A"])
 
 
@@ -147,7 +131,7 @@ class ClosedBatchMerged(unittest.TestCase):
 
 
 class DecideBatches(Base):
-    """graph.decide on a new-form plan (`Graph: depends`): batches, manual steps, merge ids, bad Depends lines."""
+    """graph.decide on a plan (`Graph: depends`): batches, manual steps, merge ids, bad Depends lines."""
 
     def setUp(self):
         super().setUp()
@@ -155,7 +139,7 @@ class DecideBatches(Base):
         self.patch(graph_merge_steps, "request_reexec")
 
     def new_tasks(self, body, flags=NOFLAGS):
-        """Writes the new-form TASKS.md: the header, the task lines of BODY, the flags."""
+        """Writes the TASKS.md: the header, the task lines of BODY, the flags."""
         (self.w / "TASKS.md").write_text(NEW_HEADER + body + f"\nflags: {flags}\nPRE-APPROVED: master merge\n", encoding="utf-8")
 
     def logged(self):
@@ -175,6 +159,15 @@ class DecideBatches(Base):
         self.log(*passed("task-1", "a1"), *passed("task-2", "a3"))
         (d,) = graph.decide(self.a)["dispatches"]
         self.assertEqual((d["task"], d["agent"]), ("merge-b1", "merger"))
+
+    def test_plan_without_the_form_header_asks_the_lead(self):
+        text = "## Tasks\n- task-1 first\n- task-2 second\n\n## Graph\n"
+        (self.w / "TASKS.md").write_text(text, encoding="utf-8")
+        r = graph.decide(self.a)
+        self.assertEqual(r["action"], "ask_main")
+        self.assertIn("no `Graph: depends` header line", r["message"])
+        (self.w / "TASKS.md").write_text(NEW_HEADER + text, encoding="utf-8")
+        self.assertEqual(self.dispatched(graph.decide(self.a)), ["task-1", "task-2"])
 
     def test_unknown_dependency_asks_the_lead(self):  # C9
         self.new_tasks("- task-1 first\n  Depends: task-9\n- task-2 second\n")

@@ -14,7 +14,7 @@ from tests.support.graph_units import Base, done, ev, passed
 
 TESTS_ON = "no-audit no-retro no-push no-clean no-index"  # the test run and the merge steps stay on: a task never merged must get a merge step
 T1, T2 = "task-1", "task-2"  # task ids as constants: an assert literal with a task id reads as path-dependent to the gate
-MERGE_W2 = "merge-w2"  # the step name of wave 2's merge (script step)
+MERGE_W2 = "merge-b2"  # the step name of wave 2's merge (script step)
 REVIEW_AND_MERGE = ("dev", "reviewer", "script")  # agents that a settled task must never be dispatched to
 
 
@@ -40,7 +40,7 @@ class ReopenAfterCleanup(Base):
         self.tasks(TESTS_ON)
         if kind:
             with open(self.w / "TASKS.md", "a", encoding="utf-8") as f:
-                f.write(f"- {T1} a - review: wave W1 - type: {kind}\n")
+                f.write(f"- {T1} a - review: task - type: {kind}\n")
 
     def _cleaned_stage(self, merge_task2, keep_task_file=False):
         """All tasks merged, cleanup DONE, task files deleted: the state after the cleanup step.
@@ -50,7 +50,7 @@ class ReopenAfterCleanup(Base):
         research = os.path.join(self.w, f"{T1}.md")
         with open(research, "w", encoding="utf-8") as f:
             f.write("Type: research\n")
-        self.log(*research_history("a"), *done("merge-w1", "a4", "script"), *passed(T2, "a6"), *done("merge-w2", "a8", "script") if merge_task2 else [])
+        self.log(*research_history("a"), *done("merge-b1", "a4", "script"), *passed(T2, "a6"), *done("merge-b2", "a8", "script") if merge_task2 else [])
         self.log(*done("cleanup", "a10", "script"))
         if not keep_task_file:
             os.remove(research)  # cleanup deletes task-*.md: the Type line is gone
@@ -65,6 +65,7 @@ class ReopenAfterCleanup(Base):
         self.assertTrue(any("test" in t for t, _ in dispatched) or r.get("action") in ("done", "ask_main"), r)  # the action goes to the final steps
 
     def test_negative_control_unmerged_task_is_still_dispatched(self):
+        self.patch(graph, "_job_gone_ids", return_value={T1})  # the job branch of task-2 is still there
         r = self._cleaned_stage(merge_task2=False, keep_task_file=True)
         dispatched = [(d["task"], d["agent"]) for d in r.get("dispatches", [])]
         self.assertIn((MERGE_W2, "script"), dispatched, r)  # task-2 never merged: its wave merge step must be dispatched

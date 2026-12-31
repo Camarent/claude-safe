@@ -51,7 +51,7 @@ class FilingPathsTest(unittest.TestCase):
 
     def test_check_stage_reports_the_filing_error(self):
         Path(self.d, "TASKS.md").write_text(
-            f"## Tasks\n- [ ] {TID} one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: {TID}\n",
+            f"## Tasks\n- [ ] {TID} one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n",
             encoding="utf-8",
         )
         Path(self.d, TID + ".md").write_text(

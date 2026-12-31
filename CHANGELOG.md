@@ -32,6 +32,12 @@ All notable changes to this project are listed here. The format follows
 - settings: six more limits per project in `tool_settings`: `acceptance_timeout_s`, `long_cmd_timeout_s`, `pr_gate_timeout_s`, `mutation_gate_timeout_s`, `session_timeout_s` and `gate_group_max_workers`; the defaults are the old fixed values, and a time-out text names the setting it hit
 - settings: an unknown name in `tool_settings` prints a warning
 
+### Removed
+
+- plans: a `TASKS.md` with tasks and without the header line `Graph: depends` is not run any more; the driver asks the lead and `cs-plan check` reports it. The reader for the old wave plans and their merge steps (`merge-w<N>`, late and partial merges) is gone
+- `cs-merge-wave --close-wave` (use `--close-batch b<k>`) and `cs-wave run --max-waves` (use `--max-dispatches`)
+- `cs-plan check` of a feature counts the tasks of a finished phase in the old form and does not check it
+
 ### Changed
 
 - entries: the probe, the examiner and their briefs work for a project in any language: they use the commands of its settings and files, and a throwaway check in its own language in the scratch folder. A scenario that cannot run is `not checked`: shown to the lead, in the pull request and in the end message, never passed as met and no block (`examiner_unchecked_blocks` asks the lead), and an entry of which nothing could run stays in the backlog, blocked (`examiner_unexamined_stays`)
@@ -49,6 +55,10 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- stage driver: a project without worktrees whose tasks worked in place closes its merge batch at once; before, a `Graph: depends` plan stopped there with "no task can start"
+- plan writer: a rewrite of `TASKS.md` keeps a `Graph: depends` line that stood under `## Graph`
+- plan writer: the first task written to a `TASKS.md` without tasks adds the `Graph: depends` line
+- `cs-wave run --dry-run` of a project with worktrees shows its merge steps
 - retro: the advice for an acceptance command that timed out names `acceptance_timeout_s`; it named `script_timeout_s`, which has no effect there
 - install check and ux screenshots: a run past its time limit is a failed run with a message, no traceback
 - rebase: a conflict in one repo of a job puts that repo and the ones rebased before it back as they were, files set aside included

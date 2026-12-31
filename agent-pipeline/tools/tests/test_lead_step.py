@@ -18,7 +18,7 @@ from pipeline.plan_files import PlanError
 from pipeline.tasks import parse_tasks
 from tests.support.tmpdirs import tracked_mkdtemp
 
-STAGE_TASKS = "# Stage: s\nGoal: g\n## Tasks\n- task-1 a - review: task\n\n## Graph\nflags: no-merge no-test no-audit no-retro no-index no-push no-clean\n"
+STAGE_TASKS = "# Stage: s\nGoal: g\nGraph: depends\n\n## Tasks\n- task-1 a - review: task\n\n## Graph\nflags: no-merge no-test no-audit no-retro no-index no-push no-clean\n"
 
 
 class StageBase(unittest.TestCase):
@@ -179,7 +179,7 @@ class LeadAskWaitsForDepends(unittest.TestCase):
         self.assertEqual(graph_batch._eligible(self.tasks), {"task-1", "task-2"})
 
     def test_dependent_waits_for_the_skip_of_its_step(self):
-        task = GraphTask("task-2", 1, ("ops-1",))
+        task = GraphTask("task-2", ("ops-1",))
         self.assertEqual(startable([task], set(), {"task-1"}, {}, 0), [])
         self.assertEqual(startable([task], set(), {"task-1", "ops-1"}, {}, 0), ["task-2"])
 

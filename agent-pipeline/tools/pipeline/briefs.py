@@ -245,7 +245,7 @@ def research_prompt(a, task, rid) -> str:
     )
 
 
-ENV_DRY_NO_CCN = "PIPELINE_DRY_NO_CCN"  # set by the dry-run walker: no complexity gate (no worktrees there)
+ENV_DRY_NO_CCN = "PIPELINE_DRY_NO_CCN"  # set by the dry-run walker: no job worktrees, no complexity gate (no worktrees there)
 
 
 def read_head(a, name, n=600) -> str:

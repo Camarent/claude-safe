@@ -1,4 +1,4 @@
-"""Dependency mode of the graph: a task starts when its dependencies are merged and its paths are free, not when its wave label comes up."""
+"""Dependency mode of the graph: a task starts when its dependencies are merged and its paths are free."""
 
 import json
 import sys
@@ -13,12 +13,8 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 HEAD = "| task | what | owner | price | review |\n|---|---|---|---|---|\n"
 FLAGS = "no-test no-audit no-retro no-index no-push no-clean"  # merge on: the wave merges are gates
-ROWS = (
-    "| task-1 | a | dev | 1 | wave W1, haiku |\n"
-    "| task-2 | b Depends: task-1 | dev | 1 | wave W2, haiku |\n"
-    "| task-3 | c Depends: task-1 | dev | 1 | wave W3, haiku |\n"
-)
-GRAPH = "wave 1: task-1 | wave 2: task-2 | wave 3: task-3"
+ROWS = "| task-1 | a | dev | 1 | task |\n| task-2 | b Depends: task-1 | dev | 1 | task |\n| task-3 | c Depends: task-1 | dev | 1 | task |\n"
+GRAPH = "Graph: depends"
 A, B, C = "task-1", "task-2", "task-3"
 
 
@@ -59,8 +55,8 @@ class ReadinessDispatch(unittest.TestCase):
 
     def merged_w1(self):
         self.log(
-            {"ev": "dispatch", "task": "merge-w1", "id": "m1", "role": "merge", "agent": "script", "model": None, "why": None},
-            {"ev": "report", "task": "merge-w1", "id": "m1", "role": "merge", "verdict": "DONE", "file": "m.md"},
+            {"ev": "dispatch", "task": "merge-b1", "tasks": [A], "id": "m1", "role": "merge", "agent": "script", "model": None, "why": None},
+            {"ev": "report", "task": "merge-b1", "id": "m1", "role": "merge", "verdict": "DONE", "file": "m.md"},
         )
 
     def dispatched(self, r):
@@ -81,7 +77,7 @@ class ReadinessDispatch(unittest.TestCase):
         with mock.patch.object(graph_merge_steps, "run_index", return_value=0):
             r = graph.decide(self.a)
         self.assertEqual(r["action"], "dispatch")
-        self.assertNotIn("merge-w3", self.dispatched(r))
+        self.assertNotIn("merge-b3", self.dispatched(r))
         self.assertIn(C, self.dispatched(r))  # the reviewer of C goes next
 
     def test_task_sharing_a_path_with_an_open_task_waits(self):
@@ -149,16 +145,16 @@ class MergeOffWorktree(unittest.TestCase):
         self.assertIn(B, [d["task"] for d in r.get("dispatches", [])])
 
 
-class AllManualWave(unittest.TestCase):
-    """A wave whose only task is manual has no merge to wait for: once its manual step is skipped the stage finishes."""
+class ManualStepOnly(unittest.TestCase):
+    """A manual step has no merge to wait for: once its manual step is skipped the stage finishes."""
 
     def setUp(self):
         self.d = Path(tracked_mkdtemp())
         self.a = SimpleNamespace(dir=str(self.d), stage="s")
         self.tasks = [
-            {"id": A, "wave": 1},
-            {"id": "ops", "wave": 2, "manual": "rotate the key"},
-            {"id": C, "wave": 3, "depends": [A]},
+            {"id": A},
+            {"id": "ops", "manual": "rotate the key"},
+            {"id": C, "depends": [A]},
         ]
         self.flags = {"merge": True, "index": False}
         self.evs: list = []
@@ -174,21 +170,21 @@ class AllManualWave(unittest.TestCase):
             {"ev": "report", "task": t, "id": f"b{n}", "role": "reviewer", "verdict": "PASS", "file": "r.md"},
         )
 
-    def merged(self, wave, n):
+    def merged(self, k, task):
         self.log(
-            {"ev": "dispatch", "task": f"merge-w{wave}", "id": f"m{n}", "role": "merge", "agent": "script", "model": None, "why": None},
-            {"ev": "report", "task": f"merge-w{wave}", "id": f"m{n}", "role": "merge", "verdict": "DONE", "file": "m.md"},
+            {"ev": "dispatch", "task": f"merge-b{k}", "tasks": [task], "id": f"m{k}", "role": "merge", "agent": "script", "model": None, "why": None},
+            {"ev": "report", "task": f"merge-b{k}", "id": f"m{k}", "role": "merge", "verdict": "DONE", "file": "m.md"},
         )
 
-    def test_all_manual_wave_is_skipped_and_the_stage_finishes(self):
+    def test_skipped_manual_step_needs_no_merge_and_the_stage_finishes(self):
         self.passed(A, 1)
-        self.merged(1, 1)
+        self.merged(1, A)
         self.passed(C, 2)
-        self.merged(3, 2)
+        self.merged(2, C)
         self.log({"ev": "skip", "task": "ops", "id": "s1"})
         with mock.patch.object(graph, "_job_gone_ids", return_value=set()):
-            r = graph._run_waves(self.a, self.evs, self.tasks, self.flags, 3)
-        self.assertIsNone(r)  # wave 2 has no merge: nothing is open, the stage moves on to its final steps
+            r = graph._run_tasks(self.a, self.evs, self.tasks, self.flags, 3)
+        self.assertIsNone(r)  # the manual step has no merge: nothing is open, the stage moves on to its final steps
 
 
 if __name__ == "__main__":

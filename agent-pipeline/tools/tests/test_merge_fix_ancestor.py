@@ -1,4 +1,4 @@
-"""C1/C2: after a merger DONE report, merger_path accepts it only when every job branch of the wave is an ancestor of the stage branch (_all_ancestors); a missing one turns the DONE into a FAIL-like continue (merge-w<N>-2 runs again)."""
+"""C1/C2: after a merger DONE report, merger_path accepts it only when every job branch of the wave is an ancestor of the stage branch (_all_ancestors); a missing one turns the DONE into a FAIL-like continue (merge-b<N>-2 runs again)."""
 
 import os
 import subprocess
@@ -13,11 +13,11 @@ from tests.support import graph_units as gmu
 
 TASKS = """| task | what | owner | price | review |
 |---|---|---|---|---|
-| task-1 | a | dev | 1 | wave W1, haiku |
-| task-2 | b | dev | 1 | wave W1, haiku |
+| task-1 | a | dev | 1 | task |
+| task-2 | b | dev | 1 | task |
 
 ## Graph
-wave 1: task-1, task-2
+Graph: depends
 flags: {flags}
 PRE-APPROVED: master merge
 """
@@ -67,84 +67,84 @@ class AncestorCheck(gmu.Base):
         return stage
 
     def merger_done(self, line):
-        """merge-w1 FAILs on a conflict, the Sonnet merger reports DONE with `line`: -> the next decide()."""
+        """merge-b1 FAILs on a conflict, the Sonnet merger reports DONE with `line`: -> the next decide()."""
         rep = self.w / "m1.md"
         rep.write_text(f"VERDICT: FAIL\ntask-1: {MERGE_CONFLICT_MARK}\n", encoding="utf-8")
-        self.log(*gmu.passed("task-1", "a1"), *gmu.passed("task-2", "a2"), *gmu.done("merge-w1", "a3", "script", "FAIL", str(rep)))
+        self.log(*gmu.passed("task-1", "a1"), *gmu.passed("task-2", "a2"), *gmu.done("merge-b1", "a3", "script", "FAIL", str(rep), ["task-1", "task-2"]))
         d = graph.decide(self.a)["dispatches"][0]
-        self.assertEqual((d["task"], d["agent"]), ("merge-fix-w1", "merger"))
+        self.assertEqual((d["task"], d["agent"]), ("merge-fix-b1", "merger"))
         fix = self.w / "fix.md"
         fix.write_text(f"VERDICT: DONE\n{line}\n", encoding="utf-8")
-        self.log(*gmu.done("merge-fix-w1", "a4", "merger", "DONE", str(fix)))
+        self.log(*gmu.done("merge-fix-b1", "a4", "merger", "DONE", str(fix)))
         return graph.decide(self.a)
 
     def wave_verdict(self):
-        return graph.last_verdict(graph.read_jsonl(str(self.w / "orch.jsonl")), "merge-w1")
+        return graph_merge_steps.last_verdict(graph.read_jsonl(str(self.w / "orch.jsonl")), "merge-b1")
 
     def test_unmerged_job_branch_turns_the_done_into_a_remerge(self):
-        """C2: two jobs edited one file, the merger reports DONE, but job/task-2 is not in the stage: the check catches it, merge-w1-2 runs again instead of trusting the report."""
+        """C2: two jobs edited one file, the merger reports DONE, but job/task-2 is not in the stage: the check catches it, merge-b1-2 runs again instead of trusting the report."""
         self.scenario(merge_second=False)
         r = self.merger_done("RESOLVED: docs/x.md: both: merged both sides")
         (d,) = r["dispatches"]
-        self.assertEqual((d["task"], d["agent"], d["why"]), ("merge-w1-2", "script", "merge by script, after the fix"))
+        self.assertEqual((d["task"], d["agent"], d["why"]), ("merge-b1-2", "script", "merge by script, after the fix"))
         rep = self.w / "m2.md"
         rep.write_text("VERDICT: DONE\n", encoding="utf-8")
-        self.log(*gmu.done("merge-w1-2", "a5", "script", "DONE", str(rep)))  # the re-merge ends DONE, but job/task-2 is not in the stage
+        self.log(*gmu.done("merge-b1-2", "a5", "script", "DONE", str(rep)))  # the re-merge ends DONE, but job/task-2 is not in the stage
         graph.decide(self.a)
         self.assertNotIn("ancestors", [e.get("why") for e in graph.read_jsonl(str(self.w / "orch.jsonl"))])
         self.assertEqual(self.wave_verdict(), FAIL)  # the merger's DONE was not accepted
 
     def test_all_job_branches_ancestors_trusts_the_done(self):
-        """Every job branch is an ancestor of the stage: the re-merge merge-w1-2 still runs (it re-runs the gates), and the DONE is recorded only after it ends DONE."""
+        """Every job branch is an ancestor of the stage: the re-merge merge-b1-2 still runs (it re-runs the gates), and the DONE is recorded only after it ends DONE."""
         self.scenario(merge_second=True)
         r = self.merger_done("RESOLVED: docs/x.md: both: merged both sides")
         (d,) = r["dispatches"]
-        self.assertEqual((d["task"], d["agent"], d["why"]), ("merge-w1-2", "script", "merge by script, after the fix"))
-        self.log(*gmu.done("merge-w1-2", "a5", "script", "DONE", str(self.w / "m2.md")))
+        self.assertEqual((d["task"], d["agent"], d["why"]), ("merge-b1-2", "script", "merge by script, after the fix"))
+        self.log(*gmu.done("merge-b1-2", "a5", "script", "DONE", str(self.w / "m2.md")))
         r = graph.decide(self.a)
-        self.assertNotIn("merge-w1-2", [x["task"] for x in r.get("dispatches", [])])
+        self.assertNotIn("merge-b1-2", [x["task"] for x in r.get("dispatches", [])])
         self.assertEqual(self.wave_verdict(), DONE)
         (rec,) = [e for e in graph.read_jsonl(str(self.w / "orch.jsonl")) if e.get("why") == "ancestors"]
-        self.assertEqual((rec["task"], rec["verdict"]), ("merge-w1", DONE))
+        self.assertEqual((rec["task"], rec["verdict"]), ("merge-b1", DONE))
 
     def test_all_ancestors_with_red_gate_dispatches_fix_gate(self):
         """Every job branch is an ancestor but the re-merge leaves the gate red (MERGE_RED_MARK): no DONE is trusted, a fix-gate dev runs instead."""
         self.scenario(merge_second=True)
         r = self.merger_done("RESOLVED: docs/x.md: both: merged both sides")
         (d,) = r["dispatches"]
-        self.assertEqual(d["task"], "merge-w1-2")
+        self.assertEqual(d["task"], "merge-b1-2")
         rep = self.w / "m2.md"
         rep.write_text(f"VERDICT: FAIL\n{MERGE_RED_MARK} (branches kept)\n", encoding="utf-8")
-        self.log(*gmu.done("merge-w1-2", "a5", "script", "FAIL", str(rep)))
+        self.log(*gmu.done("merge-b1-2", "a5", "script", "FAIL", str(rep), ["task-1", "task-2"]))
         r = graph.decide(self.a)
         (d,) = r["dispatches"]
-        self.assertEqual((d["task"], d["agent"]), ("fix-gate-w1", "dev"))
+        self.assertEqual((d["task"], d["agent"]), ("fix-gate-b1", "dev"))
         self.assertEqual(self.wave_verdict(), FAIL)  # the ancestors DONE record was not written
         self.assertNotIn("ancestors", [e.get("why") for e in graph.read_jsonl(str(self.w / "orch.jsonl"))])
 
     def test_second_round_ancestor_record_id_carries_the_round_tag(self):
-        """C2, round 2: the first re-merge FAILs on a conflict, merger round 2 reports DONE, its re-merge merge-w1-2-2 ends DONE. The ancestor record id uses the round tag (ancestor-merge-w1-2-<n>), not the plain wave tag; its task stays the wave step merge-w1, which wave_verdict reads, so the wave still ends DONE."""
+        """C2, round 2: the first re-merge FAILs on a conflict, merger round 2 reports DONE, its re-merge merge-b1-2-2 ends DONE. The ancestor record id uses the round tag (ancestor-merge-b1-2-<n>), not the plain wave tag; its task stays the wave step merge-b1, which wave_verdict reads, so the wave still ends DONE."""
         self.scenario(merge_second=True)
         r = self.merger_done("RESOLVED: docs/x.md: both: merged both sides")
-        self.assertEqual(r["dispatches"][0]["task"], "merge-w1-2")
+        self.assertEqual(r["dispatches"][0]["task"], "merge-b1-2")
         rep = self.w / "m2.md"
         rep.write_text(f"VERDICT: FAIL\ntask-2: {MERGE_CONFLICT_MARK}\n", encoding="utf-8")
-        self.log(*gmu.done("merge-w1-2", "a5", "script", "FAIL", str(rep)))
+        self.log(*gmu.done("merge-b1-2", "a5", "script", "FAIL", str(rep), ["task-1", "task-2"]))
         r = graph.decide(self.a)
-        self.assertEqual((r["dispatches"][0]["task"], r["dispatches"][0]["agent"]), ("merge-fix-w1-2", "merger"))
+        self.assertEqual((r["dispatches"][0]["task"], r["dispatches"][0]["agent"]), ("merge-fix-b1-2", "merger"))
         fix2 = self.w / "fix2.md"
         fix2.write_text("VERDICT: DONE\nRESOLVED: docs/x.md: both: merged both sides\n", encoding="utf-8")
-        self.log(*gmu.done("merge-fix-w1-2", "a6", "merger", "DONE", str(fix2)))
+        self.log(*gmu.done("merge-fix-b1-2", "a6", "merger", "DONE", str(fix2)))
         r = graph.decide(self.a)
-        self.assertEqual(r["dispatches"][0]["task"], "merge-w1-2-2")
-        self.log(*gmu.done("merge-w1-2-2", "a7", "script", "DONE", str(self.w / "m3.md")))
+        self.assertEqual(r["dispatches"][0]["task"], "merge-b1-2-2")
+        self.log(*gmu.done("merge-b1-2-2", "a7", "script", "DONE", str(self.w / "m3.md")))
         graph.decide(self.a)
         self.assertEqual(self.wave_verdict(), DONE)
         recs = [e for e in graph.read_jsonl(str(self.w / "orch.jsonl")) if e.get("why") == "ancestors"]
         self.assertEqual(len(recs), 1, recs)
         rec = recs[0]
-        self.assertEqual(rec["task"], "merge-w1")
-        self.assertTrue(rec["id"].startswith("ancestor-merge-w1-2-"), rec["id"])
+        self.assertEqual(rec["task"], "merge-b1")
+        self.assertTrue(rec["id"].startswith("ancestor-merge-b1-2-"), rec["id"])
 
     def test_no_git_repo_is_not_trusted(self):
         self.assertFalse(graph_merge_fix._all_ancestors(self.a, [{"id": "task-1"}, {"id": "task-2"}]))

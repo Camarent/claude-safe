@@ -18,14 +18,8 @@ KNOWN_FIX_DISPATCH = {"ev": "dispatch", "id": "d0", "task": "fix-plan-1", "role"
 
 
 def table(n):
-    rows = "".join(f"| task-{i} | a | dev | 1 | wave 1, haiku |\n" for i in range(1, n + 1))
-    return (
-        "| task | what | owner | price | review |\n|---|---|---|---|---|\n"
-        + rows
-        + "\n## Graph\nwave 1: "
-        + ", ".join(f"task-{i}" for i in range(1, n + 1))
-        + "\n"
-    )
+    rows = "".join(f"| task-{i} | a | dev | 1 | task |\n" for i in range(1, n + 1))
+    return "| task | what | owner | price | review |\n|---|---|---|---|---|\n" + rows + "\n## Graph\nGraph: depends\n"
 
 
 def rep(task, verdict, role="dev"):

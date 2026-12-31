@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_orch_cmds, cli_wave, cli_wave_status, graph, step_state, worktree_base, worktree_marks, worktree_merge
+from pipeline import cli_orch, cli_orch_cmds, cli_wave, graph, step_state, worktree_base, worktree_marks, worktree_merge
 from pipeline.configuration import DEV, DONE, FAIL, PASS, REVIEWER
 
 # fixed task ids: asserts compare these names, never a literal task id inside an assert
@@ -90,18 +90,11 @@ class RetryPrereq(unittest.TestCase):
 
 
 class ResetChain(unittest.TestCase):
-    def test_a_late_or_partial_merge_retry_resets_its_own_ladder(self):
+    def test_a_batch_merge_retry_resets_its_own_ladder(self):
         t = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, t, True)
         os.makedirs(f"{t}/.work/s")
-        for step, want in (
-            (
-                "merge-w2-late2",
-                {"fix-gate-w2-late2", "fix-gate-w2-late2-2", "merge-w2-late2-g1", "merge-w2-late2-g2", "merge-fix-w2-late2", "merge-w2-late2-2"},
-            ),
-            ("merge-w1-p4", {"fix-gate-w1-p4", "fix-gate-w1-p4-2", "merge-w1-p4-g1", "merge-w1-p4-g2", "merge-fix-w1-p4", "merge-w1-p4-2"}),
-            ("merge-w3", {"fix-gate-w3", "fix-gate-w3-2", "merge-w3-g1", "merge-w3-g2"}),
-        ):
+        for step, want in (("merge-b3", {"fix-gate-b3", "fix-gate-b3-2", "merge-b3-g1", "merge-b3-g2"}),):
             log = f"{t}/.work/s/orch.jsonl"
             open(log, "w").close()
             cli_orch_cmds.reset_fix_chain(log, argparse.Namespace(step=step))
@@ -111,15 +104,6 @@ class ResetChain(unittest.TestCase):
         cli_orch_cmds.reset_fix_chain(log, argparse.Namespace(step="task-1"))
         self.assertEqual(open(log).read(), "")
 
-    def test_status_shows_a_late_merge_done_once_its_remerge_is_done(self):
-        evs = [
-            {"ev": "dispatch", "task": "merge-w1-late", "id": "a1"},
-            {"ev": "report", "task": "merge-w1-late", "id": "a1", "role": "script", "verdict": "FAIL"},
-            {"ev": "dispatch", "task": "merge-w1-late-2", "id": "a2"},
-            {"ev": "report", "task": "merge-w1-late-2", "id": "a2", "role": "script", "verdict": "DONE"},
-        ]
-        self.assertEqual(cli_wave_status._task_states(evs)["merge-w1-late"], "done")
-
 
 class StatusLine(unittest.TestCase):
     def test_status_lists_done_but_unmerged_tasks(self):
@@ -127,12 +111,17 @@ class StatusLine(unittest.TestCase):
         self.addCleanup(shutil.rmtree, t, True)
         os.makedirs(f"{t}/.work/s")
         with open(f"{t}/.work/s/TASKS.md", "w", encoding="utf-8") as f:
-            f.write("# Stage: s\nGoal: g\n\n## Tasks\n- task-1 A - review: wave W1\n- task-2 B - review: wave W1\n\n## Graph\nwave 1: task-1, task-2\n")
+            f.write("# Stage: s\nGoal: g\n\n## Tasks\n- task-1 A - review: task\n- task-2 B - review: task\n\n## Graph\nGraph: depends\n")
         a = argparse.Namespace(cmd="status", stage="s", dir=t, feature=None)
         with open(f"{t}/.work/s/orch.jsonl", "w", encoding="utf-8") as f:
             f.write(json.dumps({"ev": "report", "task": "task-1", "id": "a1", "role": "dev", "verdict": "DONE"}) + "\n")
-            f.write(json.dumps({"ev": "dispatch", "task": "merge-w1", "id": "a9", "role": "script", "agent": "script", "model": None}) + "\n")
-            f.write(json.dumps({"ev": "report", "task": "merge-w1", "id": "a9", "role": "script", "verdict": "DONE"}) + "\n")  # the wave merge ran
+            f.write(
+                json.dumps(
+                    {"ev": "dispatch", "task": "merge-b1", "id": "a9", "role": "script", "agent": "script", "model": None, "tasks": ["task-1", "task-2"]}
+                )
+                + "\n"
+            )
+            f.write(json.dumps({"ev": "report", "task": "merge-b1", "id": "a9", "role": "script", "verdict": "DONE"}) + "\n")  # the batch merge ran
         out = io.StringIO()
         with mock.patch.object(graph, "_unmerged_done", return_value=["task-2"]), contextlib.redirect_stdout(out):
             cli_wave.cmd_status(a)
@@ -147,10 +136,10 @@ class StatusLine(unittest.TestCase):
         self.addCleanup(shutil.rmtree, t, True)
         os.makedirs(f"{t}/.work/s")
         with open(f"{t}/.work/s/TASKS.md", "w", encoding="utf-8") as f:
-            f.write("# Stage: s\nGoal: g\n\n## Tasks\n- task-2 B - review: wave W1\n\n## Graph\nwave 1: task-2\n")
+            f.write("# Stage: s\nGoal: g\n\n## Tasks\n- task-2 B - review: task\n\n## Graph\nGraph: depends\n")
         a = argparse.Namespace(cmd="status", stage="s", dir=t, feature=None)
         out = io.StringIO()
-        with mock.patch.object(graph, "_unmerged_done", return_value=["task-2"]), contextlib.redirect_stdout(out):  # no merge-w1 event yet
+        with mock.patch.object(graph, "_unmerged_done", return_value=["task-2"]), contextlib.redirect_stdout(out):  # no merge-b1 event yet
             cli_wave.cmd_status(a)
         self.assertNotIn("unmerged", out.getvalue())
         with mock.patch.object(graph, "_unmerged_done", side_effect=RuntimeError("git")), contextlib.redirect_stdout(io.StringIO()):
@@ -165,7 +154,7 @@ class StatusIsReadOnly(unittest.TestCase):
         with open(f"{t}/pipeline.json", "w", encoding="utf-8") as f:
             json.dump({"worktrees": True}, f)
         with open(f"{t}/.work/s/TASKS.md", "w", encoding="utf-8") as f:
-            f.write("# Stage: s\nGoal: g\n\n## Tasks\n- task-1 A - review: wave W1\n\n## Graph\nwave 1: task-1\n")
+            f.write("# Stage: s\nGoal: g\n\n## Tasks\n- task-1 A - review: task\n\n## Graph\nGraph: depends\n")
         with open(f"{t}/.work/s/orch.jsonl", "w", encoding="utf-8") as f:  # dev DONE, the reviewer is still running
             f.write(json.dumps({"ev": "report", "task": "task-1", "id": "a1", "role": "dev", "verdict": "DONE"}) + "\n")
             f.write(json.dumps({"ev": "dispatch", "task": "task-1", "id": "a2", "role": "reviewer", "agent": "reviewer", "model": "haiku"}) + "\n")
