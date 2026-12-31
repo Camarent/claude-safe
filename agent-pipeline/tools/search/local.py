@@ -2,7 +2,7 @@
 """One entry point for the local model and the code-navigation tools. Agents call this and nothing else.
 
   local.py find "casual question about the code" [--root DIR] [--no-model]   cited file:line hits or IDK (index + model judge)
-  local.py index [--root DIR] [--reindex]                                    build the whole search index now (chunks + embeddings; ~3 min per 5000 chunks, once)
+  local.py index [--root DIR] [--reindex]                                    update the search index now; missing embeddings follow in the background
   local.py nav def|refs|hover FILE LINE[:COL]|SYMBOL                         exact, no model: language server
   local.py nav outline|diag FILE | symbols NAME [--lang py|js|ts|cpp|rs]     exact, no model
   local.py judge --criteria "text or @file" FILE [FILE ...]                  PASS/FAIL per file with a quoted line as evidence
@@ -33,6 +33,7 @@ from localmodel.prompts import REVIEW_FINDINGS_ANSWER, VERDICT_ANSWER, findings_
 from pipeline.configuration import (
     ASK_VENV_PY,
     CODESRV_REPLY_TIMEOUT_S,
+    ENV_ASK_PY,
     LOCAL_ANSWER_TOKENS,
     PREREVIEW_FINDINGS_MAX,
     PREREVIEW_INPUT_TOKENS,
@@ -59,7 +60,7 @@ def opt(a, flag, default=None):
 
 def reexec_venv(argv):
     """The embedding library lives in its own venv (the system python stays clean); run find/index under it when present."""
-    py = os.environ.get("ASK_CODE_PY", ASK_VENV_PY)
+    py = os.environ.get(ENV_ASK_PY, ASK_VENV_PY)
     if os.path.exists(py) and not os.environ.get("ASK_CODE_REEXEC"):
         os.environ["ASK_CODE_REEXEC"] = "1"
         os.execv(py, [py, "-I", os.path.abspath(__file__), *argv])
@@ -100,7 +101,7 @@ def srv_start():
     import fcntl
     import time
 
-    py = os.environ.get("ASK_CODE_PY", ASK_VENV_PY)
+    py = os.environ.get(ENV_ASK_PY, ASK_VENV_PY)
     if not os.path.exists(py):
         return None
     with open(LOCK, "w") as lk:
@@ -200,7 +201,7 @@ def cmd_nav(a):
     return script("lsp.py", a)
 
 
-def cmd_find(a):
+def cmd_find(a, build=None):
     if not os.environ.get("LOCAL_NODAEMON"):
         rc = daemon_call(with_root(a))
         if rc is not None:
@@ -208,10 +209,10 @@ def cmd_find(a):
     reexec_venv(["find", *a])
     from search import ask_code
 
-    return ask_code.main(a)
+    return ask_code.main(a, build or ask_code.no_build)
 
 
-def cmd_index(a):
+def cmd_index(a, build=None):
     if not os.environ.get("LOCAL_NODAEMON"):
         rc = daemon_call(with_root(["--index", *a]))
         if rc is not None:
@@ -219,7 +220,7 @@ def cmd_index(a):
     reexec_venv(["index", *a])
     from search import ask_code
 
-    return ask_code.main(["--index", *a])
+    return ask_code.main(["--index", *a], build or ask_code.no_build)
 
 
 JUDGE_FILE_CHARS = 12000  # `lp judge` reads this many chars of a file; it says so when the file is longer
@@ -339,16 +340,17 @@ def _local_model_cmd(c, rest):
     return {"judge": cmd_judge, "review": cmd_review, "judgefiles": cmd_judgefiles}[c](rest)
 
 
-def main(a):
+def main(a, build=None):
+    """BUILD: the background vector build for `find` and `index` (ask_code.main); only the script below passes the real one."""
     if not a or a[0] in ("-h", "--help"):
         sys.exit(__doc__)
     c, rest = a[0], a[1:]
     if c == "nav":
         return cmd_nav(rest)
     if c == "find":
-        return cmd_find(rest)
+        return cmd_find(rest, build)
     if c == "index":
-        return cmd_index(rest)
+        return cmd_index(rest, build)
     if c in ("judge", "review", "judgefiles"):
         return _local_model_cmd(c, rest)
     if c in ("bulk", "pack", "code", "log"):
@@ -394,13 +396,13 @@ def usage_log(argv, rc, seconds, lines):
         pass
 
 
-def run_logged(argv):
+def run_logged(argv, build=None):
     import time
 
     t0, out, rc = time.time(), _Count(sys.stdout), 1
     sys.stdout = out
     try:
-        rc = main(argv)
+        rc = main(argv, build)
         return rc
     except SystemExit as e:
         rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 2)
@@ -411,4 +413,6 @@ def run_logged(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(run_logged(sys.argv[1:]))
+    from search import vector_build
+
+    sys.exit(run_logged(sys.argv[1:], vector_build.start))

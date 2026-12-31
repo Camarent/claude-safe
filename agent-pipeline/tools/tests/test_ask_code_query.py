@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import ask_code, ask_index, strata
+from search import ask_code, ask_index, chunks, strata
 
 
 class Query(unittest.TestCase):
@@ -31,11 +31,11 @@ class Query(unittest.TestCase):
             con.close()
 
     def test_index_skips_junk_and_is_incremental(self):
-        self.assertEqual(ask_index.refresh(self.d, embed=0), (2, 0))
+        self.assertEqual(ask_index.refresh(self.d), (2, 0))
         self.assertEqual(self.paths(), [("web/ui/cart.js",), ("web/ui/user.js",)])
         with open(f"{self.d}/web/ui/user.js", "a", encoding="utf-8") as f:
             f.write("// more\n")
-        self.assertEqual(ask_index.refresh(self.d, embed=0), (1, 0))
+        self.assertEqual(ask_index.refresh(self.d), (1, 0))
 
     def test_query_finds_by_identifier_words(self):
         hit = ask_code.query(self.d, "discount percentage applied to a price")[0]
@@ -51,7 +51,7 @@ class Query(unittest.TestCase):
     def test_broken_symlink_is_skipped_by_index(self):  # a dangling x.py must not crash the indexer
         Path(self.d, "ok.py").write_text("def f():\n    return 1\n")
         os.symlink(os.path.join(self.d, "gone"), os.path.join(self.d, "x.py"))
-        ask_index.refresh(self.d, embed=0)
+        ask_index.refresh(self.d)
         self.assertIn(("ok.py",), self.paths())
         self.assertNotIn(("x.py",), self.paths())
 
@@ -86,7 +86,7 @@ class PinsTest(unittest.TestCase):
 
     def test_append_piece_sliver_does_not_join_past_max_lines(self):
         out = [(1, 40)]
-        ask_index._append_piece(out, (41, 41))  # a sliver, but the joined chunk would be 41 lines
+        chunks._append_piece(out, (41, 41))  # a sliver, but the joined chunk would be 41 lines
         self.assertEqual(out, [(1, 40), (41, 41)])
 
     def test_interleave_keeps_order_and_drops_repeats(self):

@@ -129,6 +129,15 @@ step_claude_config() {
   say "reminder: hooks in settings.json need snip (step snip) and ~/.local/bin on PATH; restart Claude Code to pick them up"
 }
 
+# provision_code_search: the embedding library and model of `lp find`, in the folder pipeline.configuration names (ASK_HOME). A second run finds
+# them and does nothing. Never fails the install: without them `lp find` searches by keyword, and the script says what is missing.
+provision_code_search() {
+  local installer="$SRC_CLAUDE/tools/search/ask_env.py"
+  [ -f "$installer" ] || return 0   # older pipeline dir
+  [ -z "${SYNC_PROVISIONS_CODE_SEARCH:-}" ] || return 0   # sync-claude-config.sh runs it itself, once its own work is done and the drivers go on
+  python3 -I "$installer" || say "code search: continuing without the embedding model; rerun scripts/install-claude-config.sh to try again"
+}
+
 # dry_run_claude_config: print the checkout files that a real run would overwrite or add in ~/.claude (rsync -n -i, `>f` lines); writes nothing.
 dry_run_claude_config() {
   local n line out count=0
@@ -178,7 +187,9 @@ main() {
     *) die "usage: scripts/install-claude-config.sh [--dry-run]" ;;
   esac
   if check_claude_config; then
-    say "skip claude-config: already done"; return 0
+    say "skip claude-config: already done"
+    [ "$dry_run" = 1 ] || provision_code_search
+    return 0
   fi
   identity_guard "$dry_run" || return 2
   if [ "$dry_run" = 1 ]; then dry_run_claude_config; return 0; fi
@@ -188,7 +199,7 @@ main() {
   ( set -e; step_claude_config )
   rc=$?
   set -e
-  if [ "$rc" = 0 ]; then say "done claude-config"
+  if [ "$rc" = 0 ]; then say "done claude-config"; provision_code_search
   else say "FAIL claude-config (exit $rc)"; return "$rc"; fi
 }
 

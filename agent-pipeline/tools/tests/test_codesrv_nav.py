@@ -60,7 +60,7 @@ class NavHandleTests(unittest.TestCase):
         p = mock.patch.dict(lsp_client.SERVERS, STUB)
         p.start()
         self.addCleanup(p.stop)
-        self.pool = lsp_pool.Pool(interval=3600)
+        self.pool = lsp_pool.Pool(interval=3600, free_mb=lambda: 100_000.0)
         self.addCleanup(self.pool.close_all)
         p2 = mock.patch.object(lsp_pool, "POOL", self.pool)
         p2.start()
@@ -92,7 +92,7 @@ class NavHandleTests(unittest.TestCase):
         self.assertNotIn("fallback", r)
 
     def test_files_and_limits(self):
-        for f in ("lsp.py", "lsp_client.py", "lsp_pool.py"):
+        for f in ("lsp.py", "lsp_client.py", "lsp_pool.py", "ask_index.py", "ctags.py", "checkouts.py", "vector_build.py"):
             self.assertIn(f, codesrv.FILES)
             self.assertTrue(os.path.exists(codesrv._tool_path(f)))
         self.assertLessEqual(codesrv.NAV_WAIT_S, codesrv.CODESRV_REQUEST_LIMIT_S - 5)

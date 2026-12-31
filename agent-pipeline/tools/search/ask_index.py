@@ -2,20 +2,21 @@
 
 Callers import the names from search.ask_index (the owner), not from search.ask_code."""
 
+import contextlib
 import hashlib
-import json
 import os
 import re
 import sqlite3
-import subprocess
 import threading
 import time
 from pathlib import Path
 
 from pipeline.configuration import (
-    CHUNK_MAX_LINES,
-    CHUNK_SLIVER_LINES,
-    COMMENT_BLOCK_MAX_LINES,
+    ASK_CACHE_DIR,
+    ASK_EMBED_MODEL,
+    ASK_EMBED_THREADS,
+    ASK_MAX_PENDING_SHARE,
+    ASK_MODEL_DIR,
     HOME,
     LARGE_FILE_BYTES,
     WORK_DIR,
@@ -23,6 +24,9 @@ from pipeline.configuration import (
 )
 from pipeline.prompt_move import is_prompt_note_path
 from pipeline.util import swallowed
+
+from search import checkouts, ctags
+from search.chunks import build_order, spans_for
 
 SKIP_DIRS = {
     "node_modules",
@@ -64,7 +68,6 @@ EXTS = {
     ".toml",
     ".sh",
 }
-CHUNK = 30
 STOP = {
     "the",
     "a",
@@ -156,8 +159,12 @@ LAST = _PerThread()  # last call's diagnostics: candidates judged, chunks still 
 SCHEMA = 3  # bump when tables change: the index then rebuilds itself once
 CODE_EXT = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".c", ".h", ".cc", ".cpp", ".hpp", ".cxx", ".rs", ".go"}
 FUNC_KINDS = {"function", "method", "class", "struct", "interface", "enum", "module", "namespace", "trait", "implementation", "generator", "union", "member"}
-COMMENT = ("//", "#", "/*", "*", "*/", "///", "--")
 GENERIC = {"get", "set", "is", "has", "init", "make", "run", "do", "on", "to", "from", "with", "new_", "add"}
+
+
+def has_index(root) -> bool:
+    """True when ROOT has a search index, of any age."""
+    return os.path.exists(os.path.join(root, ".code-index", "index.db"))
 
 
 def connect(root, fresh=False):
@@ -185,64 +192,50 @@ def connect(root, fresh=False):
 
 
 def source_files(root):
-    for d, ds, ns in os.walk(root):
-        ds[:] = [x for x in ds if x not in SKIP_DIRS and (not x.startswith(".") or x in KEEP_DOT_DIRS)]  # the walk root (d == root) is never pruned
+    for d, _, ns in checkouts.walk(root, lambda x: x not in SKIP_DIRS and (not x.startswith(".") or x in KEEP_DOT_DIRS)):  # the walk root is never pruned
         for n in ns:
             rel = os.path.relpath(os.path.join(d, n), root)
             if os.path.splitext(n)[1].lower() in EXTS and not n.endswith(".min.js") and not is_prompt_note_path(rel):
                 yield rel
 
 
-def _leading_comment_start(lines, ln):
-    """First line of the comment block (at most 12 lines) directly above symbol line `ln`, else `ln`."""
-    st, up = ln, 0
-    while st > 1 and up < COMMENT_BLOCK_MAX_LINES and lines[st - 2].strip().startswith(COMMENT):
-        st -= 1
-        up += 1
-    return st
-
-
-def _append_piece(out, piece):
-    """Add a 40-line-capped piece to `out`; a sliver under 6 lines joins the previous chunk when that stays within 40 lines."""
-    if out and piece[1] - piece[0] + 1 < CHUNK_SLIVER_LINES and piece[1] - out[-1][0] + 1 <= CHUNK_MAX_LINES:
-        out[-1] = (out[-1][0], piece[1])  # sliver: join the previous chunk
-    else:
-        out.append(piece)
-
-
-def spans_for(lines, symlines):
-    """Code files: one chunk per function/class (its leading comment included), tiling the file; pieces over 40 lines are split.
-    Other files, or code with no symbols: fixed 30-line windows. Chunks under 6 lines join the previous one."""
-    n = len(lines)
-    if not symlines:
-        return [(i + 1, min(i + CHUNK, n)) for i in range(0, n, CHUNK)]
-    starts = sorted({_leading_comment_start(lines, ln) for ln in symlines})
-    bounds = ([1] if starts[0] > 1 else []) + starts + [n + 1]
-    out: list = []
-    for a, b in zip(bounds, bounds[1:], strict=False):
-        for x in range(a, b, 40):
-            _append_piece(out, (x, min(x + 39, b - 1)))
-    return out
-
-
-EMBED_MODEL = "BAAI/bge-small-en-v1.5"
+EMBED_BATCH = 16  # chunks per model call; a batch is padded to its longest text, so texts of one length go together
+STORE_BATCH = 500  # cached vectors written per commit
 EMBED_CHARS = 700  # head of a chunk is enough: path + signature + comment
 _emb: dict = {}
+_emb_lock = threading.Lock()  # two first requests at once must not load the model twice
+
+
+@contextlib.contextmanager
+def _library_cache():
+    """The runtime writes a cache of its own when it is loaded: keep it in ASK_CACHE_DIR, not in ~/.cache."""
+    before = os.environ.get("XDG_CACHE_HOME")
+    os.environ["XDG_CACHE_HOME"] = ASK_CACHE_DIR
+    try:
+        yield
+    finally:
+        if before is None:
+            del os.environ["XDG_CACHE_HOME"]
+        else:
+            os.environ["XDG_CACHE_HOME"] = before
 
 
 def embedder():
     """fastembed model (CPU, ONNX) or None when the library is not installed: search then works on keywords and symbols alone."""
-    if "m" not in _emb:
-        try:
-            from fastembed import TextEmbedding
+    with _emb_lock:
+        if "m" not in _emb:
+            try:
+                with _library_cache():
+                    from fastembed import TextEmbedding
 
-            _emb["m"] = TextEmbedding(EMBED_MODEL, cache_dir=os.environ.get("FASTEMBED_CACHE_PATH", "/opt/fastembed-cache"))
-        except ImportError:  # the library is optional
-            _emb["m"] = None
-        except Exception as ex:  # noqa: BLE001  # KEEP: model files missing or unreadable: keyword search only, but say so
-            swallowed("ask_code.embedder", ex)
-            _emb["m"] = None
-    return _emb["m"]
+                    where = os.environ.get("ASK_MODEL_PATH", ASK_MODEL_DIR)
+                    _emb["m"] = TextEmbedding(ASK_EMBED_MODEL, specific_model_path=where, threads=ASK_EMBED_THREADS, local_files_only=True)
+            except ImportError:  # the library is optional
+                _emb["m"] = None
+            except Exception as ex:  # noqa: BLE001  # KEEP: model files missing or unreadable: keyword search only, but say so
+                swallowed("ask_code.embedder", ex)
+                _emb["m"] = None
+        return _emb["m"]
 
 
 def cache_path(root=None):
@@ -278,14 +271,27 @@ def vcache(root=None):
         return None
 
 
+def pending(con) -> int:
+    """How many chunks of the index have no vector yet."""
+    return con.execute("select count(*) from spans s left join vecs v on v.id = s.id where v.id is null").fetchone()[0]
+
+
+def vectors_usable(con) -> bool:
+    """True when (nearly) every chunk has a vector. A partly embedded index ranks the embedded chunks above better ones that have no vector yet."""
+    return pending(con) <= ASK_MAX_PENDING_SHARE * con.execute("select count(*) from spans").fetchone()[0]
+
+
 def _pending_items(con, root):
-    """[(span id, text to embed, cache key)] for every chunk that has no vector yet and whose file can be read."""
+    """[(span, text to embed, cache key)] for every chunk that has no vector yet and whose file can be read.
+    span = (id, path, start, stop, hash of the indexed file)."""
     pend = con.execute(
-        "select s.id, s.path, s.start, s.stop from spans s left join vecs v on v.id = s.id where v.id is null order by s.path, s.start"
+        "select s.id, s.path, s.start, s.stop, f.sha from spans s join files f on f.path = s.path left join vecs v on v.id = s.id "
+        "where v.id is null order by s.path, s.start"
     ).fetchall()
     lines: dict[str, list[str] | None] = {}
     items: list = []
-    for i, path, a, b in pend:
+    for span in pend:
+        _, path, a, b, _ = span
         if path not in lines:
             try:
                 with open(os.path.join(root, path), encoding="utf-8", errors="replace") as fh:
@@ -296,8 +302,18 @@ def _pending_items(con, root):
         if got is None:
             continue  # unreadable file: no vector rather than one cached under the path text
         text = f"{path}\n" + "\n".join(got[a - 1 : b])[:EMBED_CHARS]
-        items.append((i, text, hashlib.sha1((EMBED_MODEL + "\n" + text).encode(), usedforsecurity=False).hexdigest()))
+        items.append((span, text, hashlib.sha1((ASK_EMBED_MODEL + "\n" + text).encode(), usedforsecurity=False).hexdigest()))
     return items
+
+
+def _store_vectors(con, rows):
+    """Write [(span, blob)] and commit. A chunk that a refresh replaced meanwhile gets nothing: its id may belong to another chunk now."""
+    con.executemany(
+        "insert or replace into vecs select s.id, ? from spans s join files f on f.path = s.path "
+        "where s.id=? and s.path=? and s.start=? and s.stop=? and f.sha=?",
+        [(blob, *span) for span, blob in rows],
+    )
+    con.commit()
 
 
 def _cached_vectors(cc, items):
@@ -310,38 +326,42 @@ def _cached_vectors(cc, items):
     return hit
 
 
-def embed_pending(con, root, budget=None):
-    """Give every chunk a vector: from the shared cache when its text was embedded before, else by the model (at most `budget` model calls; None = all).
-    Returns (done, still_pending)."""
-    m = embedder()
-    if m is None:
-        return 0, 0
+def _embed_batch(con, cc, model, part):
+    """Embed one batch of pending items and store the vectors in the index and in the shared cache.
+    Each batch is a commit of its own: searches go on beside the build."""
     import numpy as np
 
-    items = _pending_items(con, root)
-    if not items:
-        return 0, 0
-    cc = vcache(root)
-    hit = _cached_vectors(cc, items)
-    for i, _, h in items:
-        if h in hit:
-            con.execute("insert or replace into vecs values (?,?)", (i, hit[h]))
-    miss = [it for it in items if it[2] not in hit]
-    todo = miss[:budget] if budget else miss
-    for (i, _, h), v in zip(todo, m.embed([t for _, t, _ in todo], batch_size=64), strict=False):
-        blob = np.asarray(v, dtype="float32").tobytes()
-        con.execute("insert or replace into vecs values (?,?)", (i, blob))
-        if cc is not None:
-            cc.execute("insert or replace into vec values (?,?)", (h, blob))
+    blobs = [np.asarray(v, dtype="float32").tobytes() for v in model.embed([t for _, t, _ in part], batch_size=EMBED_BATCH)]
+    _store_vectors(con, [(span, blob) for (span, _, _), blob in zip(part, blobs, strict=True)])
     if cc is not None:
+        cc.executemany("insert or replace into vec values (?,?)", [(h, blob) for (_, _, h), blob in zip(part, blobs, strict=True)])
         cc.commit()
+
+
+def embed_pending(con, root, go_on=lambda: True):
+    """Give every chunk a vector: from the shared cache when its text was embedded before, else by the model, for as long as GO_ON() before each batch.
+    Takes minutes for a new project: only the background build (vector_build) calls it, never a query. Returns (embedded by the model, still pending)."""
+    items = _pending_items(con, root)
+    cc = vcache(root) if items else None
+    hit = _cached_vectors(cc, items)
+    known = [(span, hit[h]) for span, _, h in items if h in hit]
+    for k in range(0, len(known), STORE_BATCH):
+        _store_vectors(con, known[k : k + STORE_BATCH])
+    todo = build_order(it for it in items if it[2] not in hit)
+    model = embedder() if todo else None
+    done = 0
+    while model is not None and done < len(todo) and go_on():
+        _embed_batch(con, cc, model, todo[done : done + EMBED_BATCH])
+        done = min(done + EMBED_BATCH, len(todo))
+    if cc is not None:
         cc.close()
-    con.commit()
-    return len(todo), len(miss) - len(todo)
+    return done, len(todo) - done
 
 
 def vector_ranked(con, question, n=80):
-    """Span ids by cosine similarity to the question (empty when no embedder or no vectors yet)."""
+    """Span ids by cosine similarity to the question (empty when no embedder, or when too many chunks have no vector yet)."""
+    if not vectors_usable(con):
+        return []
     m = embedder()
     if m is None:
         return []
@@ -355,27 +375,30 @@ def vector_ranked(con, question, n=80):
     return [rows[j][0] for j in np.argsort(-(mat @ q))[:n]]
 
 
-def refresh(root, fresh=False, embed=None, wait=True):
-    """Incremental: re-parse files whose content changed, drop deleted ones, embed new chunks. Returns (changed, removed).
-    One writer per project at a time (file lock). wait=False: if another process is indexing right now, skip and use the index as it is."""
+def refresh(root, fresh=False, patience=None):
+    """Incremental: re-parse files whose content changed, drop deleted ones. Returns (changed, removed).
+    Keywords and symbols only: vectors are vector_build's job.
+    One writer per project at a time (file lock). PATIENCE: seconds to wait for another writer (None: until it ends);
+    after that the index is used as it is and LAST["busy"] is True."""
     import fcntl
 
     root = os.path.abspath(root)
     os.makedirs(os.path.join(root, ".code-index"), exist_ok=True)
+    LAST["busy"] = False
     with open(os.path.join(root, ".code-index", "lock"), "w", encoding="utf-8") as lock:
-        got = False
-        for _ in range(1 if wait else 30):  # no-wait callers still give a short refresh by someone else 3 s to finish
+        if patience is None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return _refresh(root, fresh)
+        end = time.monotonic() + patience
+        while True:
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
-                got = True
-                break
-            except OSError:
-                time.sleep(0.1)
-        if not got:
-            LAST["pending"] = 0
-            LAST["busy"] = True
-            return 0, 0
-        return _refresh(root, fresh, embed)
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return _refresh(root, fresh)
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    LAST["busy"] = True
+                    return 0, 0
+            time.sleep(0.05)
 
 
 def _scan_files(con, root, known):
@@ -418,21 +441,10 @@ def _store_symbols(con, root, changed):
     if not code:
         return symlines
     try:
-        r = subprocess.run(
-            ["ctags", "--output-format=json", "--fields=+nKS", "-f", "-", "-L", "-"],
-            input="\n".join(os.path.join(root, p) for p in code),
-            capture_output=True,
-            text=True,
-            cwd=root,
-            check=False,
-        )
+        found = list(ctags.tags([os.path.join(root, p) for p in code], root))
     except OSError:  # ctags not installed: search works without symbols
         return symlines
-    for line in r.stdout.splitlines():
-        try:
-            t = json.loads(line)
-        except ValueError:  # one malformed ctags line: skip that tag only
-            continue
+    for t in found:
         if t["name"].startswith("Anonymous"):
             continue  # ctags names every callback; they only fragment chunks and pollute the vocabulary
         rel = os.path.relpath(t["path"], root)
@@ -463,7 +475,7 @@ def _store_chunks(con, root, rel, symlines):
     return True
 
 
-def _refresh(root, fresh, embed):
+def _refresh(root, fresh):
     con = connect(root, fresh)
     known = {p: (m, s, h) for p, m, s, h in con.execute("select path, mtime, size, sha from files")}
     now, changed, shas = _scan_files(con, root, known)
@@ -474,6 +486,5 @@ def _refresh(root, fresh, embed):
         if _store_chunks(con, root, rel, symlines):
             con.execute("insert into files values (?,?,?,?)", (rel, *now[rel], shas[rel]))
     con.commit()
-    LAST["pending"] = embed_pending(con, root, embed)[1] if embed != 0 else 0  # embed: None = everything now, N = at most N chunks, 0 = skip
     con.close()
     return len(changed), len(gone)

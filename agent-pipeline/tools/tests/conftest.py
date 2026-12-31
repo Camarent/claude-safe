@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from pipeline import queue_trap
 from pipeline.cmd_trap import CALL_PREVIEW, QUIET_GIT, logged_calls, trapped_path, write_trap
-from pipeline.configuration import BACKLOG_NOTES_PATH, DRIVER_STEP_ENV, ENV_NO_INDEX
+from pipeline.configuration import BACKLOG_NOTES_PATH, DRIVER_STEP_ENV, ENV_ASK_PY, ENV_NO_INDEX, NO_ASK_PY
 from tests.support.child_leak import install_start_recorder, live_children, remove_start_recorder, started_pids
 
 # Suite-wide env, set once per session in pytest_configure (not at test-module import time).
@@ -29,6 +29,7 @@ _SUITE_ENV = {
     "PIPELINE_NO_LEADS": "1",
     "LOCALDEV_HOME": str(Path(__file__).resolve().parents[1] / "localmodel" / "data"),
     ENV_NO_INDEX: "1",
+    ENV_ASK_PY: NO_ASK_PY,
 }
 
 # Unit-gate markers, deselected by `scripts/dev.sh pytest` (-m "not db and not integration"):

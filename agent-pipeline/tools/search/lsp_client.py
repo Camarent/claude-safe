@@ -11,6 +11,8 @@ from urllib.parse import quote, unquote, urlparse
 
 from pipeline.util import swallowed
 
+from search import checkouts
+
 SERVERS = {
     "py": (["pyright-langserver", "--stdio"], "python"),
     "js": (["tsc", "--lsp", "--stdio"], "javascript"),
@@ -56,11 +58,13 @@ def root_of(f, cwd=None):
     return cwd or os.getcwd()
 
 
+NAV_TREE_SKIP = frozenset({"node_modules", ".git", "target", "dist", "build", "__pycache__", ".venv"})  # folders no nav lookup reads
+
+
 def sources(root, lang, limit=500):
     exts = tuple(e for e, language in EXT.items() if language == lang or (lang in ("js", "ts") and language in ("js", "ts")))
     out = []
-    for d, ds, ns in os.walk(root):
-        ds[:] = [x for x in ds if x not in ("node_modules", ".git", "target", "dist", "build", "__pycache__", ".venv")]
+    for d, _, ns in checkouts.walk(root, lambda x: x not in NAV_TREE_SKIP):
         out += [os.path.join(d, n) for n in ns if n.endswith(exts)]
         if len(out) >= limit:
             break

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Warm background server for `local.py find` and `local.py index`. Started by local.py on first use; nobody runs it by hand.
 
-Keeps the embedding model loaded (about 2.5 s saved per call) and answers requests over a unix socket, several at once.
-Exits by itself after CODESRV_IDLE seconds (default 1800) without requests, or when the tool files changed (the next call starts a fresh one).
+Keeps the embedding model loaded from the first `find` on (about 2.5 s saved per call) and answers requests over a unix socket, several at once.
+Exits by itself after CODESRV_IDLE seconds (default 1800) without requests, when the tool files changed, or between two requests when it
+holds more than CODESRV_MAX_MB (the next call starts a fresh one).
 Run under the venv python that has fastembed. Log: /tmp/codesrv.log. One request = one JSON line {"argv": [...], "ver": "..."}; reply = one JSON line {"out","err","code"}.
 Kind "nav" ({"kind": "nav", "argv", "cwd"}) runs a language-server op on the warm pool; the reply adds "fallback": true when the pool cannot answer."""
 
@@ -22,25 +23,36 @@ from typing import Any
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
-from pipeline.configuration import CODESRV_REQUEST_LIMIT_S
+from pipeline.configuration import CODESRV_MAX_MB, CODESRV_REQUEST_LIMIT_S
+from pipeline.run_memory import used_mb
 
 SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # nosec B108  # KEEP: per-uid path in a single-user container
 IDLE = int(os.environ.get("CODESRV_IDLE", "1800"))
 ACCEPT_POLL_S = min(5, max(IDLE, 0.1))  # idle exit is checked once per accept timeout: a short CODESRV_IDLE needs a short poll
 FILES = (
     "ask_code.py",
+    "ask_index.py",
+    "checkouts.py",
     "codesrv.py",
+    "ctags.py",
     "lsp.py",
     "lsp_client.py",
     "lsp_pool.py",
     "strata.py",
     "localq.py",
+    "vector_build.py",
     os.path.join("localmodel", "askmodel.py"),
 )
 NAV_WAIT_S = max(1.0, CODESRV_REQUEST_LIMIT_S - 5)  # a nav call answers or falls back before the watchdog fires
 tl = threading.local()
 STARTED = ""  # set by main(): the tool-files version this server started with
 LAST_USE = 0.0  # time of the last request
+ACTIVE: set[threading.Thread] = set()  # the requests being answered
+
+
+def too_big() -> bool:
+    """True when no request runs and this process holds more memory than it may keep."""
+    return not any(t.is_alive() for t in list(ACTIVE)) and used_mb([os.getpid()]) > CODESRV_MAX_MB
 
 
 def _tool_path(name):
@@ -116,7 +128,7 @@ def _nav(req):
     return {"out": out, "err": err, "code": code}
 
 
-def handle(conn):
+def handle(conn, build=lambda _root: ""):
     me: Any = sys.modules[__name__]  # write the module attribute, no `global` (PLW0603)
     dog = None
     try:
@@ -138,7 +150,7 @@ def handle(conn):
 
         code = 0
         try:
-            code = ask_code.main(req["argv"])
+            code = ask_code.main(req["argv"], build)
         except SystemExit as e:
             code = e.code if isinstance(e.code, int) else (print(e.code, file=sys.stderr) or 2)
         except Exception:  # noqa: BLE001  # KEEP: logs the traceback to stderr and reports exit 3 to the caller
@@ -155,7 +167,8 @@ def handle(conn):
         me.LAST_USE = time.time()
 
 
-def main():
+def main(build=lambda _root: ""):
+    """BUILD: see ask_code.main; only the real server gets vector_build.start."""
     me: Any = sys.modules[__name__]  # write the module attribute, no `global` (PLW0603)
     if any(x in ("-h", "--help") for x in sys.argv[1:]):
         sys.exit(__doc__)  # never start (or steal the socket of) a server just to print usage
@@ -184,24 +197,24 @@ def main():
         signal.signal(signal.SIGINT, _on_signal)
     srv.listen(16)
     srv.settimeout(ACCEPT_POLL_S)
-    from search import ask_index
-
-    threading.Thread(
-        target=lambda: ask_index.embedder() and list(ask_index.embedder().query_embed(["warm up"])), daemon=True
-    ).start()  # load the model now, not on the first request
     print(f"codesrv up pid {os.getpid()} version {STARTED}", file=sys.__stderr__, flush=True)
-    while True:
+    while not too_big():
         try:
             conn, _ = srv.accept()
         except TimeoutError:
             if time.time() - LAST_USE > IDLE:
                 break
             continue
-        threading.Thread(target=handle, args=(conn,), daemon=True).start()
+        ACTIVE.difference_update([t for t in ACTIVE if not t.is_alive()])
+        t = threading.Thread(target=handle, args=(conn, build), daemon=True)
+        t.start()
+        ACTIVE.add(t)
     close_pool()
     with contextlib.suppress(FileNotFoundError):
         os.unlink(SOCK)
 
 
 if __name__ == "__main__":
-    main()
+    from search import vector_build
+
+    main(vector_build.start)

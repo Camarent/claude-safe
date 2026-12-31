@@ -139,10 +139,10 @@ class CommandTests(unittest.TestCase):
             mock.patch.object(ask_code, "main", return_value=0) as m,
         ):
             self.assertEqual(local.cmd_find(["q", "--root", "/x"]), 0)
-            m.assert_called_with(["q", "--root", "/x"])
+            self.assertEqual(m.call_args.args[0], ["q", "--root", "/x"])
             rx.assert_called_with(["find", "q", "--root", "/x"])
             self.assertEqual(local.cmd_index(["--root", "/x"]), 0)
-            m.assert_called_with(["--index", "--root", "/x"])
+            self.assertEqual(m.call_args.args[0], ["--index", "--root", "/x"])
             rx.assert_called_with(["index", "--root", "/x"])
 
     def test_find_uses_daemon_answer(self):
@@ -268,7 +268,7 @@ class MainTests(unittest.TestCase):
         for name, cmd in (("find", "cmd_find"), ("index", "cmd_index"), ("judge", "cmd_judge"), ("review", "cmd_review")):
             with mock.patch.object(local, cmd, return_value=9) as m, mock.patch("search.strata.strata_up", return_value=True):
                 self.assertEqual(local.main([name, "x"]), 9)
-            m.assert_called_with(["x"])
+            self.assertEqual(m.call_args.args[0], ["x"])
 
 
 class UsageTests(unittest.TestCase):
@@ -310,7 +310,7 @@ class UsageTests(unittest.TestCase):
         saved = sys.stdout
         self.addCleanup(setattr, sys, "stdout", saved)
 
-        def fake(argv):
+        def fake(argv, _build):
             print("one")
             print("two")
             return 0

@@ -6,6 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration import ASK_EMBED_MODEL, ASK_EMBED_PACKAGES, ASK_MODEL_REPO, ASK_MODEL_REVISION
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(TOOLS))
@@ -110,6 +111,18 @@ class ImagePins(unittest.TestCase):
             "RUN curl -LsSf https://astral.sh/uv/install.sh | sh",
         ]:
             self.assertEqual(violations(bad), [bad])
+
+
+class CodeSearchPinTests(unittest.TestCase):
+    def test_image_and_host_use_the_same_version_and_model(self):
+        with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
+            text = f.read()
+        pins = dict(re.findall(r"^ARG (\w+)=(\S+)$", text, re.MULTILINE))
+        self.assertEqual((f"fastembed=={pins['FASTEMBED_VERSION']}", f"numpy=={pins['NUMPY_VERSION']}"), ASK_EMBED_PACKAGES)
+        self.assertEqual(pins["ASK_MODEL_REVISION"], ASK_MODEL_REVISION)
+        self.assertIn(f"snapshot_download('{ASK_MODEL_REPO}'", text)
+        self.assertIn(f"TextEmbedding('{ASK_EMBED_MODEL}'", text)
+        self.assertRegex(text, r"ENV ASK_CODE_PY=\S+/python ASK_MODEL_PATH=\S+")
 
 
 if __name__ == "__main__":

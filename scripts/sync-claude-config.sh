@@ -357,7 +357,7 @@ if [ "$apply" = 1 ]; then
   backup_dir="$HOME/.claude/$PROVISION_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
   say "provision backup base: $backup_dir (made only when a file is moved or replaced)"
   bin_links="$(stale_bin_links "$tree")" # before the install: the same links the dry run lists
-  bash "$tree/scripts/install-claude-config.sh"
+  SYNC_PROVISIONS_CODE_SEARCH=1 bash "$tree/scripts/install-claude-config.sh"
   prune_pycache
   prune_stale "$tree" "$backup_dir"
   remove_bin_links "$bin_links"
@@ -380,6 +380,12 @@ fi
 if [ "$apply" = 1 ]; then
   say "synced ~/.claude from commit $commit"
   say "reminder: restart Claude Code to pick up the new config"
+  # last, and after the locks are free: a download must not hold up a driver that waits for this sync
+  { flock -u 8; flock -u 9; } 2>/dev/null || true
+  code_search="$HOME/.claude/tools/search/ask_env.py"
+  if [ -f "$code_search" ]; then
+    python3 -I "$code_search" 8>&- 9>&- || say "code search: ~/.claude is synced; only the embedding model is missing, the next sync tries again"
+  fi
 else
   say "dry run of ~/.claude from commit $commit: nothing written; rerun with --apply to write"
 fi
