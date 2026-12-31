@@ -760,7 +760,6 @@ E501	agent-pipeline/tools/pipeline/pr_mode.py	gh_down	1
 E501	agent-pipeline/tools/pipeline/pr_mode.py	gh_needed	1
 E501	agent-pipeline/tools/pipeline/pr_mode.py	parse_remote	1
 E501	agent-pipeline/tools/pipeline/pr_ready.py	_ci_part	1
-E501	agent-pipeline/tools/pipeline/pr_ready.py	_draft_checks	1
 E501	agent-pipeline/tools/pipeline/pr_release.py	_base_version	1
 E501	agent-pipeline/tools/pipeline/pr_release.py	_bump_guard	1
 E501	agent-pipeline/tools/pipeline/pr_release.py	_due_level	1

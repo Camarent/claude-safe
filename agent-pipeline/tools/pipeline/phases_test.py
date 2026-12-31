@@ -5,7 +5,7 @@ import os
 import re
 import shlex
 
-from . import gitx
+from . import gitx, pr_mode
 from .audit_format import stage_work_branch
 from .audit_phases import (
     fix_step,
@@ -37,6 +37,7 @@ from .configuration import (
     WEBTEST_WIDTHS,
     WORK_DIR,
     allowed,
+    final_gates_on_ci,
     tool_cmd,
     ui_paths,
     webtest_fallback_cmds,
@@ -57,9 +58,14 @@ def env_hint(cfg) -> str:
 
 
 def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
+    """The final verification of a stage or phase: a script when the project has gates or leaves the final gates to CI
+    (the script then reads CI), else the tester."""
     stage = a.stage
-    if cfg.get("gates") or cfg.get(MERGE_GATES_KEY) or cfg.get(FINAL_GATES_KEY):
-        cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {stage}"
+    on_ci = final_gates_on_ci(cfg) and pr_mode.pr_active(a)
+    if on_ci or cfg.get("gates") or cfg.get(MERGE_GATES_KEY) or cfg.get(FINAL_GATES_KEY):
+        cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {stage}" + (
+            f" --ci {shlex.quote(pr_mode.sweep_name(a))}" if on_ci else ""
+        )
         return step(
             sid,
             "script",
@@ -67,7 +73,8 @@ def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
             cmd,
             ok_s,
             None,
-            "final verification by script: gates and per-path checks from pipeline.json, no model",
+            "final verification by script, no model: "
+            + ("the CI of the pushed branch, or the gates here when CI gives no answer" if on_ci else "gates and per-path checks from pipeline.json"),
         )
     return step(
         sid,

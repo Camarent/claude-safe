@@ -101,7 +101,7 @@ class CheckRunsTest(unittest.TestCase):
             mock.patch.object(pr_base, "run", fake(table)),
             self.assertRaisesRegex(pr_base.BlockedError, "not finished after 5s"),
         ):
-            pr_ready._draft_checks(".", {"pr_checks_timeout": 5}, "b")
+            pr_ready.draft_checks(".", {"pr_checks_timeout": 5}, "b")
 
 
 if __name__ == "__main__":

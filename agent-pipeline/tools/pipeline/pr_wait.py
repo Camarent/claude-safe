@@ -12,6 +12,7 @@ from .configuration import (
     GH_CHECKS_PENDING_RC,
     MASTER_MERGED_STEP,
     QUEUED_NO_START_S,
+    final_gates_on_ci,
 )
 from .pr_base import BlockedError
 
@@ -78,21 +79,30 @@ class QueuedWatch:
             )
 
 
+def has_workflows(repo) -> bool:
+    """True when REPO has a folder of GitHub workflows."""
+    return (Path(repo) / ".github" / "workflows").is_dir()
+
+
+def workflow_rows(runs) -> list[dict]:
+    """-> the workflow runs among RUNS: only they carry `started` (pr_checks.ci_runs), a check run has none."""
+    return [x for x in runs if "started" in x]
+
+
 def ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock, sha=None):
-    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet). `head_runs(repo, cfg, sha)` reads the runs of the head; `sha` is the head already chosen, None reads the PR head."""
+    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet); with the final gates on CI in every repo, and also while a repo with workflows shows checks but no workflow run. `head_runs(repo, cfg, sha)` reads the runs of the head; `sha` is the head already chosen, None reads the PR head."""
     if sha is None:
         sha = pr_base.view(repo, br, "headRefOid")
-    has_workflows = (Path(repo) / ".github" / "workflows").is_dir()
+    on_ci, workflows = final_gates_on_ci(cfg), has_workflows(repo)
     empty = 0
     watch = QueuedWatch()
 
     def read():
         nonlocal empty
         runs = head_runs(repo, cfg, sha)
-        empty = empty + 1 if not runs else 0
-        if runs and all(x["status"] == "COMPLETED" for x in runs):
-            return runs
-        if not runs and (not has_workflows or empty > CI_EMPTY_POLLS):
+        late = not runs or (on_ci and workflows and not workflow_rows(runs))
+        empty = empty + 1 if late else 0
+        if all(x["status"] == "COMPLETED" for x in runs) and (not late or not (workflows or on_ci) or empty > CI_EMPTY_POLLS):
             return runs
         watch.tick(queued_unstarted(runs), br)
         return None

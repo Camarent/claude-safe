@@ -95,7 +95,7 @@ class PushedHeadTest(unittest.TestCase):
 
     def test_stale_head_is_polled_until_pushed_head_then_green(self):
         gh = self.use_gh([self.old, self.old, self.tip], {self.old: RED, self.tip: GREEN})
-        checks = pr_ready._draft_checks(self.d, {}, BR, clock=FakeClock)
+        checks = pr_ready.draft_checks(self.d, {}, BR, clock=FakeClock)
         self.assertEqual(checks.returncode, 0)
         self.assertGreater(FakeClock.now, 0)
         self.assertFalse([c for c in gh.calls if c.startswith("gh run list") and self.old in c])
@@ -103,7 +103,7 @@ class PushedHeadTest(unittest.TestCase):
     def test_head_that_never_catches_up_blocks_naming_both_shas(self):
         self.use_gh([self.old], {})
         with self.assertRaises(BlockedError) as cm:
-            pr_ready._draft_checks(self.d, {"pr_checks_timeout": 60}, BR, clock=FakeClock)
+            pr_ready.draft_checks(self.d, {"pr_checks_timeout": 60}, BR, clock=FakeClock)
         self.assertIn(self.old, str(cm.exception))
         self.assertIn(self.tip, str(cm.exception))
 

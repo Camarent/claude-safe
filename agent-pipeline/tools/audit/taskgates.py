@@ -40,6 +40,7 @@ from pipeline.configuration import (
     TASKGATES_SHA_NAME,
     TEST_ENV_KEY,
     WORK_DIR,
+    final_gates_on_ci,
     project,
     repo_dir,
     test_env,
@@ -118,8 +119,9 @@ def _base_problem(cfg, root, stage, git=gitx.try_out):
 
 
 def _skipped_tiers(cfg, root, cmds):
-    """-> the commands of the tiers the stage gates skip (`gates_merge`, `gates_final`) that are not among the task gate commands CMDS."""
-    return [c for c in final_check.commands(cfg, root, merge=True, final=True) if c not in cmds]
+    """-> the commands of the tiers the stage gates skip (`gates_merge`, and `gates_final` unless CI judges them)
+    that are not among the task gate commands CMDS."""
+    return [c for c in final_check.commands(cfg, root, merge=True, final=not final_gates_on_ci(cfg)) if c not in cmds]
 
 
 def _read_red(stamp):

@@ -31,6 +31,9 @@ GATES_KEY = "gates"
 MERGE_GATES_KEY = "gates_merge"  # gates that run only at the merge gate, the red-base preflight and the final test, never in a task's job worktree
 REGISTRY_FILES_KEY = "registry_files"  # pipeline.json: [{"path", "when"}]: a task whose text matches the regex `when` must list `path` in its Predicted paths (a registry file many tasks append to)
 FINAL_GATES_KEY = "gates_final"  # gates that run only in the final test (agent-pipeline/tools/audit/final_check.py): once per stage, never in a task, at a wave merge or in the preflight
+FINAL_GATES_WHERE_KEY = "final_gates"  # the PROJECT_DEFAULTS key: who judges the final gates, one of FINAL_GATES_WHERE
+FINAL_GATES_CI = "ci"
+FINAL_GATES_WHERE = ("local", FINAL_GATES_CI)
 GATE_USAGE_KEY = "gate_usage"  # pipeline.json: {script: {"paths": bool, "tiers": [names], "path_flags": [flags]}}: whether a gate script takes file paths, which tier names it takes, and which flags a path may follow (plan_testcmd.check_gate_usage)
 FINDINGS_FIX_ROUNDS_KEY = "findings_fix_rounds"  # most fix rounds one pr-ready FAIL on new PR alerts may start before the task is BLOCKED (PROJECT_DEFAULTS)
 
@@ -71,6 +74,11 @@ def merge_gates_of(cfg) -> list[dict]:
 def final_gates_of(cfg) -> list[dict]:
     """-> the `gates_final` entries (same shape as `gates`): they run in the final test only."""
     return gates_of(cfg, FINAL_GATES_KEY)
+
+
+def final_gates_on_ci(cfg) -> bool:
+    """True when the project leaves its final gates to CI; never where no CI runs (`ci_available` false)."""
+    return cfg.get(FINAL_GATES_WHERE_KEY) == FINAL_GATES_CI and bool(cfg.get("ci_available", True))
 
 
 def gate_usage_of(cfg) -> dict:
@@ -360,7 +368,9 @@ def _check_web_check_skip(cfg):
 
 
 def _check_gate_lists(cfg):
-    """Validate `gates_merge` and `gates_final` and refuse a gate name that sits in two of the three lists."""
+    """Validate `gates_merge`, `gates_final` and `final_gates`, and refuse a gate name that sits in two of the three lists."""
+    if cfg[FINAL_GATES_WHERE_KEY] not in FINAL_GATES_WHERE:
+        raise ConfigError(f"pipeline.json: `{FINAL_GATES_WHERE_KEY}` must be one of {', '.join(FINAL_GATES_WHERE)}, got {cfg[FINAL_GATES_WHERE_KEY]!r}")
     keys = (GATES_KEY, MERGE_GATES_KEY, FINAL_GATES_KEY)
     for key in keys[1:]:
         if key in cfg:

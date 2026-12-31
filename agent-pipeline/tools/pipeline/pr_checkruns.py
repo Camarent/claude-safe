@@ -74,14 +74,14 @@ def check_runs(repo: str, sha: str, run=pr_base.run) -> list[dict]:
     return rows
 
 
-def _is_success(x: dict) -> bool:
+def is_success(x: dict) -> bool:
     """-> True when the workflow run X is COMPLETED with conclusion SUCCESS."""
     return (x.get("status") or "").upper() == "COMPLETED" and (x.get("conclusion") or "").upper() == "SUCCESS"
 
 
 def settled_actions(checks: list[dict], workflow_rows: list[dict]) -> list[dict]:
     """-> the pending check runs (of CHECKS, `check_runs` rows) of the Actions app that the workflow runs of the same commit (WORKFLOW_ROWS, `_ci_runs` rows) settle: they are settled when there is at least one workflow run and every one is COMPLETED with SUCCESS. A check run of another app, or any check run while a workflow run is not green, is never settled."""
-    if not workflow_rows or not all(_is_success(x) for x in workflow_rows):
+    if not workflow_rows or not all(is_success(x) for x in workflow_rows):
         return []
     return [x for x in checks if x["app"] == ACTIONS_APP_SLUG and x["status"] != "COMPLETED"]
 

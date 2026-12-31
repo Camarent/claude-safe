@@ -101,6 +101,7 @@ All are off until the project names its own commands.
 | `docs_links_cmd` | none | the links check the final-docs brief names |
 | `dev_gate_full_cmds` | `[]` | the project's full gate commands: the dev brief says never to run them, and `dev_gate_audit` warns when a dev did |
 | `gate_flake_rerun` | true | a red command of a task gate, a merge gate or the final test runs once more, unchanged; green then is a flake, named in the report |
+| `final_gates` | `local` | who judges `gates_final`: `local` = they run on this host; `ci` = the project's CI, read at the end of each phase and at `pr-ready`; no CI result = they run on this host |
 | `test_ban` | `[]` | list of `{"pattern", "use"}`: a `Test:` command that matches is a plan error (`testban:`) that names `use` |
 
 ### `early_plan`
