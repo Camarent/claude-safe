@@ -253,8 +253,8 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((code, self.own.exists()), (1, False))
         self.assertIn("report not written: verdict 'PASS' is not one of", err)
 
-    def _dev_task(self, done, test_file=""):
-        """A dev session on task t1, whose brief asks DONE; TEST_FILE is committed in its job worktree."""
+    def _dev_task(self, done, test_file="", committed=True):
+        """A dev session on task t1, whose brief asks DONE; TEST_FILE is new in its job worktree."""
         stage = self.reports.parent
         (stage / "t1.md").write_text(f"# t\nDone: C1: it works\n{done}\nTest: true\n", encoding="utf-8")
         if test_file:
@@ -264,7 +264,7 @@ class CommandTest(unittest.TestCase):
                 subprocess.run([*git, *command], cwd=self.root, check=True)
             job = worktree.create(str(self.root), "s", "t1")["root"]
             Path(job, test_file).write_text("x = 1\n", encoding="utf-8")
-            for command in (["add", "-A"], ["commit", "-q", "-m", "work"]):
+            for command in (["add", "-A"], ["commit", "-q", "-m", "work"]) if committed else ():
                 subprocess.run([*git, *command], cwd=job, check=True)
         return {**self._session("dev"), ENV_REPORT_STEP: "t1"}
 
@@ -277,11 +277,29 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(self._run(_input("C1 done\nmadge: 0 cycles\nmutation: skipped the rule, red", verdict="DONE"), **env), (0, ""))
 
     def test_a_changed_test_of_the_job_asks_for_the_mutation_line(self):
-        env = self._dev_task("C2: x", test_file="test_a.py")
+        self._asks_mutation("test_a.py", committed=True)
+
+    def test_a_changed_test_not_committed_yet_asks_for_the_mutation_line(self):
+        self._asks_mutation("a.test.ts", committed=False)
+
+    def _asks_mutation(self, name, committed):
+        env = self._dev_task("C2: x", name, committed)
         code, err = self._run(_input("C1 done", verdict="DONE"), **env)
         self.assertEqual(code, 1)
-        self.assertIn("a changed test (test_a.py); the report names none", err)
+        self.assertIn(f"a changed test ({name}); the report names none", err)
         self.assertEqual(self._run(_input("mutation: none", verdict="DONE"), **env), (0, ""))
+
+    def test_a_broken_project_file_is_named_and_a_blocked_report_still_passes(self):
+        env = self._dev_task("C2: x")
+        for path, text in (("pipeline.json", "{"), (".wt/s/manifest.json", "{")):
+            with self.subTest(path=path):
+                (self.root / "pipeline.json").write_text('{"worktrees": true}', encoding="utf-8")
+                (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.root / path).write_text(text, encoding="utf-8")
+                code, err = self._run(_input("C1 done", verdict="DONE"), **env)
+                self.assertEqual((code, self.own.exists()), (1, False))
+                self.assertRegex(err, f"^report not written: the project's pipeline files are broken.*{os.path.basename(path)}.*Report BLOCKED")
+        self.assertEqual(self._run(_input("pipeline.json is broken", verdict="BLOCKED"), **env), (0, ""))
 
     def test_a_mutation_an_earlier_report_of_the_task_names_counts(self):
         env = self._dev_task("C2: mutation: skip the rule")

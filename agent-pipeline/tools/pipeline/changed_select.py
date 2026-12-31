@@ -27,7 +27,7 @@ from .configuration import (
 SKIPPED_FOLDER = "in a folder of third-party or generated files"
 SUPPORT_FILE = "a test support file, not run alone"
 NOT_A_FILE = "not a file"
-FILTERED = "{why}; a Test line names it with other options, which may leave out some of its tests"
+FILTERED = "{why}; a Test line runs only some of its tests, picked by name"
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
 
@@ -79,40 +79,41 @@ def changed_test_files(cwd, base):
     return test_files(cwd, [*tracked.splitlines(), *new.splitlines()])
 
 
+def has_test_name(path):
+    """-> True when the repo path PATH has a test file name in any language (AFFECTED_TEST_NAME_RE on the basename)."""
+    return path not in AFFECTED_NOT_TEST_PATHS and re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(path)) is not None
+
+
 def test_files(cwd, paths):
     """-> (files, {file: reason}): the test files among the repo paths PATHS that exist in CWD, sorted, and those
     of them under an AFFECTED_SKIP_DIRS folder, never run. Helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
-    names = sorted(
-        n for n in set(paths) - AFFECTED_NOT_TEST_PATHS if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(n)) and os.path.isfile(os.path.join(cwd, n))
-    )
+    names = sorted(n for n in set(paths) if has_test_name(n) and os.path.isfile(os.path.join(cwd, n)))
     skipped = {n: SKIPPED_FOLDER for n in names if not set(AFFECTED_SKIP_DIRS).isdisjoint(n.split(REPO_PATH_SEP)[:-1])}
     return [n for n in names if n not in skipped], skipped
 
 
-def _may_filter(argv, names, own):
-    """-> True when the Test line part ARGV that names the test files NAMES may run only some of their tests: a node id, or words from its first option
-    or from the first word after a file on, unless OWN (the words of the project's own command for the file) ends with the same words. The words before
-    them name the runner, which each line may spell its own way. No runner's options are known here."""
-    if any(MARKER_NODE_SEP in n for n in names):
-        return True
-    first = argv.index(names[0])
-    start = next((i for i, w in enumerate(argv) if w not in names and (i > first or (w.startswith("-") and w != "--"))), len(argv))
-    rest = [w for w in argv[start:] if w not in names]
-    return bool(rest) and own[-len(rest) :] != rest
+def _picks_by_name(argv):
+    """-> True when ARGV has an option that picks tests by name (AFFECTED_DROP_OPTS), its value in the next word, after `=`, or joined (`-kname`)."""
+    return any(w.partition("=")[0] in AFFECTED_DROP_OPTS or (w.startswith("-k") and not w.startswith("--")) for w in argv)
 
 
-def split_named(files, parts, own_words):
-    """-> (the FILES that no Test line part of PARTS runs in full, those of them that a part names but may filter, see _may_filter). A part names a file
-    by its path or by the end of it (a bare file name). OWN_WORDS(file) -> the words of the project's own command for that file."""
-    named = [(argv, names) for argv in map(split, parts) if (names := argv_selectors(argv))]
+def split_named(files, parts):
+    """-> (the FILES that no Test line part of PARTS runs in full, those of them that a part names). A part names a file by its path or by the end of it
+    (a bare file name). It runs the file in part when it names only node ids of it or picks tests by name; any other option is trusted: the line is
+    green, and which tests it is for is the plan's choice."""
+    named = [(names, _picks_by_name(argv)) for argv in map(split, parts) if (names := argv_selectors(argv))]
 
-    def names_it(path, names):
-        ends = {os.path.normpath(n.split(MARKER_NODE_SEP)[0]) for n in names}
-        return any(path == n or path.endswith(REPO_PATH_SEP + n) for n in ends)
+    def is_named(path, name):
+        file = os.path.normpath(name.split(MARKER_NODE_SEP)[0])
+        return path == file or path.endswith(REPO_PATH_SEP + file)
 
-    by_file = {path: [_may_filter(argv, names, own_words(path)) for argv, names in named if names_it(path, names)] for path in files}
-    todo = [path for path, filters in by_file.items() if all(filters)]
-    return todo, {path for path in todo if by_file[path]}
+    todo, cut = [], set()
+    for path in files:
+        partial = [by_name or MARKER_NODE_SEP in n for names, by_name in named for n in names if is_named(path, n)]
+        if all(partial):
+            todo.append(path)
+            cut.update([path] if partial else [])
+    return todo, cut
 
 
 def affected_entry(cwd, item):

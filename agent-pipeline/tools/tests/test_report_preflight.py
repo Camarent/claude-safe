@@ -3,16 +3,18 @@ goes back to the dev as a free round (no review round, no reviewer dispatch)."""
 
 import contextlib
 import io
+import json
 import os
 import shlex
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import report_preflight, steps_review
+from pipeline import report_preflight
 from pipeline.configuration import DONE, FAIL, PREREVIEW_FREE_ROUNDS, SCOPE_WHY, WORK_DIR
 from pipeline.steps_history import _failed_rounds
 from pipeline.util import work_path
@@ -85,7 +87,7 @@ class PreflightRulesTest(unittest.TestCase):
         self.assertIn("mutation", msgs[0])
 
     def test_no_mutation_asked_and_no_test_changed_means_no_check(self):
-        self.assertEqual(report_preflight.check("Done: C1 fix it", "mutation: <what was changed, or none>", ["x/steps.py"]), [])
+        self.assertEqual(report_preflight.check("Done: C1 fix it", "mutation: <what was changed, or none>", []), [])
 
     def test_changed_test_without_a_named_mutation_is_named(self):
         msgs = report_preflight.check("Done: C1 fix it", "tests pass", ["x/test_a.py"])
@@ -95,8 +97,14 @@ class PreflightRulesTest(unittest.TestCase):
     def test_changed_test_with_a_named_mutation_is_fine(self):
         self.assertEqual(report_preflight.check("Done: C1 fix it", "mutation: skipped the rule, test red", ["x/test_a.py"]), [])
 
-    def test_changed_source_file_without_a_mutation_is_fine(self):
-        self.assertEqual(report_preflight.check("Done: C1 fix it", "tests pass", ["x/steps.py"]), [])
+    def test_the_project_settings_say_which_changed_file_is_a_test(self):
+        diff = "".join(f"diff --git a/{p} b/{p}\n+x\n" for p in ("tests/test_a.py", "src/steps.py", "web/a.test.ts", "pkg/a_test.go", "tests/conftest.py"))
+        tests = ["tests/test_a.py", "web/a.test.ts", "pkg/a_test.go"]
+        cases = (({"*.py": "t {files}", "web/*": "t {files}"}, tests[:2]), ({"pkg/*": "t {files}"}, tests[2:]), ("t {files}", tests), (None, tests))
+        for value, want in cases:
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as d, mock.patch.object(report_preflight, "task_diff", return_value=diff):
+                Path(d, "pipeline.json").write_text(json.dumps({"affected_test_cmd": value} if value else {}), encoding="utf-8")
+                self.assertEqual(report_preflight.changed_tests(SimpleNamespace(dir=d, stage="s"), "t1"), want)
 
     def test_diff_paths_reads_each_changed_file(self):
         diff = "diff --git a/x/test_a.py b/x/test_a.py\n+one\ndiff --git a/y/steps.py b/y/steps.py\n"
@@ -192,7 +200,7 @@ class PreflightStepTest(_SeqBase):
 
     def test_changed_test_in_the_diff_is_passed_to_the_preflight(self):
         diff = "diff --git a/agent-pipeline/tools/tests/test_a.py b/agent-pipeline/tools/tests/test_a.py\n+x\n"
-        with mock.patch.object(steps_review, "task_diff", return_value=diff):
+        with mock.patch.object(report_preflight, "task_diff", return_value=diff):
             r = self.nxt(self.dev_done())
         self.assertIn("--changed agent-pipeline/tools/tests/test_a.py", r["prompt"])
 

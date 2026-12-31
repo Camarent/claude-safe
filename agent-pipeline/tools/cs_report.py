@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline.backlog_file import unknown_task
 from pipeline.configuration import (
+    BLOCKED,
     DEV,
     DONE,
     ENV_AGENT_KIND,
@@ -24,6 +25,7 @@ from pipeline.configuration import (
     FIX_ROOT_CAUSE_KEY,
     PLAN_REVIEW_REPORT_FILE,
     WORK_DIR,
+    ConfigError,
     report_input_path,
 )
 from pipeline.fixer_report import report_root_cause
@@ -79,7 +81,13 @@ def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:
     """-> the task report from RAW. ReportError when a dev says DONE and the text lacks a line the task's Done criteria ask for."""
     role, step = environ.get(ENV_AGENT_KIND, ""), environ.get(ENV_REPORT_STEP, "")
     text = task_report(raw, role, step)
-    if role == DEV and verdict(role, text)[0] == DONE and (missing := missing_in(path, step, text)):
+    if role != DEV or verdict(role, text)[0] != DONE:
+        return text
+    try:
+        missing = missing_in(path, step, text)
+    except (ConfigError, RuntimeError) as err:
+        raise ReportError(f"the project's pipeline files are broken, so a DONE cannot be checked: {err}. Report {BLOCKED} with this reason") from err
+    if missing:
         raise ReportError("; ".join(missing))
     return text
 

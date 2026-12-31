@@ -15,7 +15,9 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
 from localmodel.prereview import job_diff
@@ -202,14 +204,27 @@ def gate_findings(cwd, d, stage):
     return gate_secrets.scan_diff(cwd, base, project(d)) + gate_paths.path_dependent_tests(cwd, base)
 
 
-def _run_files(cwd, cfg, files, runner, slots, limit=None):
+class _FileRun(NamedTuple):
+    """What the named-file runs of one step share: the runner, its gate slots, the tree hash before any run (None: no skip) and their skip notes."""
+
+    runner: Callable
+    slots: gate_slots.Slots
+    tree: str | None
+    notes: list[str]
+
+
+def _run_files(cwd, cfg, files, run, limit=None):
     """-> (red verdict or None, {file not run: reason}). Runs the test files FILES, at most LIMIT of them, with the project's `affected_test_cmd`
-    (file_commands.grouped); the first red command ends the run. A command
+    (file_commands.grouped); the first red command ends the run. A command already green on the identical tree is skipped, with a line in RUN.notes. One
     that ran nothing (an exit code of `affected_test_empty_exits`, a runner that is not installed) is not red: its files are listed."""
     value = cfg.get(AFFECTED_TEST_CMD_KEY)
     groups, left = file_commands.grouped(value, files, limit)
     for cmd, names in groups:
-        red = _run_line(cwd, file_commands.filled(cmd, names), runner, slots, empty_exits=cfg[AFFECTED_EMPTY_EXITS_KEY])
+        line = file_commands.filled(cmd, names)
+        hit = _passed(cwd, line, run.tree, cfg.get(TEST_ENV_KEY) or {}) if run.tree else None
+        if hit:
+            run.notes.append(CACHED_GREEN_NOTE.format(c=line, how=gate_record.skip_note(cwd, hit)))
+        red = None if hit else _run_line(cwd, line, run.runner, run.slots, empty_exits=cfg[AFFECTED_EMPTY_EXITS_KEY])
         if red and red[0] == SKIPPED:
             left.update(dict.fromkeys(names, red[1]))
         elif red:
@@ -266,25 +281,25 @@ def _run_line(cwd, c, runner, slots, notes=None, empty_exits=None):
     return red_verdict(cwd, c, p) if p.returncode != 0 else None
 
 
-def _extra_checks(cwd, d, stage, task, text, runner, slots):
+def _extra_checks(cwd, d, stage, task, text, run):
     """-> (red verdict or None, notes): the files of the Affected tests line, then the source guards, then the changed or new test files of the job diff that no Test line runs in full (at most `changed_tests_max`); no file goes twice. The first red one returns at once with no notes. One note names every file that did not run; it also goes to the UNRUN_FILE_NAME file of the task, where the reviewer brief finds it on every way to the review."""
     cfg, base = project(d), job_base(cwd, d, stage)
     affected, not_run, note = _affected_files(text, cwd)
     changed, skipped = changed_test_files(cwd, base)
     parts = [p for line in [*test_lines(text), *lead_lines(text)] for p in and_parts(line)]
-    changed, filtered = split_named(changed, parts, lambda path: file_commands.own_words(cfg.get(AFFECTED_TEST_CMD_KEY), path))
+    changed, filtered = split_named(changed, parts)
     not_run.update(skipped)
     done: set[str] = set()
     for files, limit in ((affected, AFFECTED_RUN_MAX), (gate_source_guards.guard_files(cfg, cwd, base), None), (changed, cfg[CHANGED_TESTS_MAX_KEY])):
         todo = [f for f in files if f not in done]
-        red, left = _run_files(cwd, cfg, todo, runner, slots, limit)
+        red, left = _run_files(cwd, cfg, todo, run, limit)
         if red:
             return red, []
         done.update(todo)
         not_run = {f: why for f, why in not_run.items() if f not in todo} | left
     line = file_commands.not_run_line({f: FILTERED.format(why=why) if f in filtered else why for f, why in not_run.items()})
     Path(d, WORK_DIR, stage, UNRUN_FILE_NAME.format(task=task)).write_text(line, encoding="utf-8")
-    return None, [n for n in (note, line) if n]
+    return None, [*run.notes, *(n for n in (note, line) if n)]
 
 
 def _kill_group(pgid):
@@ -326,7 +341,7 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff)
         return refused
     cwd = workdir(d, stage, task)
     if not test_lines(text) and not lead_lines(text):  # nothing to verify the task with; its changed tests still run or are listed
-        red, notes = _extra_checks(cwd, d, stage, task, text, runner, slots_of(text, project(d))) if cwd else (None, [])
+        red, notes = _extra_checks(cwd, d, stage, task, text, _FileRun(runner, slots_of(text, project(d)), _tree(cwd), [])) if cwd else (None, [])
         return red or (DONE, "\n".join([NO_TEST_NOTE, *notes]))
     if cwd is None:
         return BLOCKED, "no job worktree for this task: the Test lines would run on the main checkout, so they were not run"
@@ -365,7 +380,7 @@ def _run_lines(cwd, d, stage, task, text, runner, scan, diff_fn):
     red, skipped = _run_cmds(cwd, cmds, tree, runner, slots, cfg.get(TEST_ENV_KEY) or {})
     extra_notes = []
     if not red:
-        red, extra_notes = _extra_checks(cwd, d, stage, task, text, runner, slots)
+        red, extra_notes = _extra_checks(cwd, d, stage, task, text, _FileRun(runner, slots, tree, []))
     if red:
         return _red_with_artifacts(red, cwd, d, stage, task, started, cfg)
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev

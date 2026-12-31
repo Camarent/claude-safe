@@ -62,7 +62,7 @@ from .event_links import ran_for
 from .nits_store import NITS_ERROR_KEY
 from .plan_files import paths_in
 from .report_marks import marks
-from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line, earlier_dev_reports
+from .report_preflight import PREFLIGHT_WHY, changed_tests, done_line, earlier_dev_reports
 from .steps_dispatch import disp_reviewer, dispatch_task, is_report, no_commit_ask, prereview_on, step_limit, task_gates_on, task_type, tries_used_up
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import extra_rounds_ran, failed_review_reports, hint, plan_error, reviewer_reports, spec_conflict
@@ -429,7 +429,7 @@ def _preflight_script(a, task, mine, rid) -> dict | None:
     rep = next((e["file"] for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file")), "")  # the dev report, not a script's
     if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, CAUSE_PREFLIGHT)) >= step_limit(a, "PREREVIEW_FREE_ROUNDS"):
         return None
-    changed = "".join(f" --changed {shlex.quote(p)}" for p in diff_paths(task_diff(a, task["id"])))
+    changed = "".join(f" --changed {shlex.quote(p)}" for p in changed_tests(a, task["id"]))
     earlier = "".join(f" --earlier {shlex.quote(p)}" for p in earlier_dev_reports(mine, rep))  # a mutation one of them names still counts
     return review_script(
         task,

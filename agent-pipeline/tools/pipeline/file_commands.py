@@ -5,7 +5,7 @@ import fnmatch
 import os
 import shlex
 
-from .changed_select import shell_argv, split
+from .changed_select import has_test_name, shell_argv, split
 
 FILES_SLOT = "{files}"
 NO_COMMAND = "no command takes it"
@@ -27,9 +27,10 @@ def red_note(value, note) -> str:
     return f"{note}\n{MIXED_HINT}" if isinstance(value, str) else note
 
 
-def own_words(value, path) -> list[str]:
-    """-> the words of the command VALUE gives the test file PATH, without its files; [] when none."""
-    return split(command_of(value, path).replace(FILES_SLOT, ""))
+def is_test_file(value, path) -> bool:
+    """-> True when the repo path PATH is a test file of a project with the setting VALUE: it has a test file name, and a pattern of the map takes it.
+    A pattern alone does not say it (`*.py` also takes the sources); one command string or no setting has no pattern to ask."""
+    return has_test_name(path) and (not isinstance(value, dict) or any(fnmatch.fnmatchcase(path, pattern) for pattern in value))
 
 
 def command_of(value, path) -> str:

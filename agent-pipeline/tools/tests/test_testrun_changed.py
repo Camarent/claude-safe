@@ -4,10 +4,11 @@ import subprocess
 import sys
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
-from pipeline import briefs
+from pipeline import briefs, gate_record
 from pipeline.configuration.errors import ConfigError
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -102,11 +103,11 @@ class TestChangedTestFiles(unittest.TestCase):
                     self.assertNotIn("not run", note)
 
     FILTERS = (
-        f"runtests {LISTED} -m browser",
-        f"runtests -run TestOld {LISTED}",
         f"runtests {LISTED}::test_x",
-        f"runtests {LISTED} test_x",
-        f"runtests {LISTED} test_x -q",
+        f"runtests -k test_x {LISTED}",
+        f"runtests -ktest_x {LISTED}",
+        f"runtests {LISTED} -q --deselect {LISTED}::test_y",
+        f"runtests {LISTED} --deselect={LISTED}::test_y",
     )
 
     def test_a_changed_test_a_test_line_may_filter_runs_in_full_with_the_project_command(self):
@@ -117,7 +118,7 @@ class TestChangedTestFiles(unittest.TestCase):
                 self.assertNotIn("not run", note)
 
     def test_a_changed_test_a_test_line_may_filter_is_listed_when_no_command_takes_it(self):
-        listed = f"{self.LISTED} (no command takes it; a Test line names it with other options, which may leave out some of its tests)"
+        listed = f"{self.LISTED} (no command takes it; a Test line runs only some of its tests, picked by name)"
         for line in self.FILTERS:
             with self.subTest(line):
                 verdict, note, calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED], cfg="")
@@ -136,18 +137,39 @@ class TestChangedTestFiles(unittest.TestCase):
         {"affected_test_cmd": {"tests/browser/test_*.py": 'cs-qrun -- .venv/bin/python -c \'run("-m", "browser")\' {files}', "tests/*.py": MAPPED_CMD}}
     )
 
-    def test_the_options_of_the_project_command_are_no_filter_in_any_spelling_of_the_runner(self):
-        for runner in ("cs-qrun -- .venv/bin/pytest -q", ".venv/bin/pytest -q", "cs-qrun -- .venv/bin/python -m pytest -q", "pytest"):
-            for line in (f"{runner} {self.LISTED}", f"{runner} {self.NEW} {self.LISTED}"):
-                with self.subTest(line):
-                    verdict, note, calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED], cfg=self.MAPPED)
-                    self.assertEqual((verdict, len(calls)), ("DONE", 1))
-                    self.assertNotIn("not run", note)
+    def test_a_line_with_any_other_option_is_trusted(self):
+        browser = "tests/browser/test_page.py"
+        options = ("-q", "", "-q -m browser", "-x", "-v", "-n 4", "--timeout 60", "--maxfail=1", "--ci")
+        lines = [f"cs-qrun -- .venv/bin/pytest {option} {{f}}" for option in options]
+        for cfg in (self.MAPPED, ""):
+            for line in [*lines, "runtests {f} -m browser", "npx jest --ci {f}"]:
+                for path in (self.LISTED, browser):
+                    with self.subTest(line=line, path=path, cfg=cfg):
+                        verdict, note, calls = self.run_case(f"Test: {line.format(f=path)}\n", [self.NEW], [path], cfg=cfg)
+                        self.assertEqual((verdict, len(calls)), ("DONE", 1))
+                        self.assertNotIn("not run", note)
+
+    def test_a_file_named_whole_beside_a_node_id_of_another_does_not_run_again(self):
+        _verdict, _note, calls = self.run_case(f"Test: runtests {self.LISTED}::test_x {self.NEW}\n", ["a.txt"], [self.LISTED, self.NEW])
+        self.assertEqual(calls[1:], [["runtests", self.LISTED]])
+
+    def test_a_full_run_already_green_on_the_identical_tree_is_skipped(self):
+        for rc, runs in ((0, 1), (1, 2)):
+            with self.subTest(rc=rc):
+                d = repo(f"Test: runtests {self.LISTED}::test_x\n", [self.NEW], [self.LISTED])
+                with open(os.path.join(d, "pipeline.json"), "w") as f:
+                    f.write(self.CFG)
+                git(d, "add", "-A")
+                gate_record.record(d, ["runtests", self.LISTED], rc)
+                runner = mock.Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
+                verdict, note = testrun.run("s", "t1", d, runner=runner, scan=lambda *_a: [], diff_fn=lambda *_a: "")
+                self.assertEqual((verdict, runner.call_count), ("DONE", runs))
+                self.assertEqual(f"skipped runtests {self.LISTED}: identical passed tree" in note, rc == 0)
 
     def test_the_reviewer_is_told_only_of_a_changed_test_that_did_not_run_in_full(self):
-        for cfg, told in ((self.MAPPED, False), ("", True)):
-            with self.subTest(cfg=cfg):
-                d = repo(f"Test: cs-qrun -- .venv/bin/pytest -q {self.LISTED}\n", [self.NEW], [self.LISTED])
+        for cfg, names, told in ((self.MAPPED, "", False), ("", "", False), (self.MAPPED, "::test_x", False), ("", "::test_x", True)):
+            with self.subTest(cfg=cfg, names=names):
+                d = repo(f"Test: cs-qrun -- .venv/bin/pytest -q {self.LISTED}{names}\n", [self.NEW], [self.LISTED])
                 if cfg:
                     with open(os.path.join(d, "pipeline.json"), "w") as f:
                         f.write(cfg)
@@ -159,18 +181,6 @@ class TestChangedTestFiles(unittest.TestCase):
                 )
                 note = briefs.unrun_tests_note(SimpleNamespace(dir=d, stage="s", orch_events=[]), {"id": "t1"})
                 self.assertEqual(self.LISTED in note, told)
-
-    def test_an_option_the_project_command_of_the_file_does_not_have_may_filter(self):
-        for option in ("-q -m browser", "-q -x", "-k test_x -q"):
-            with self.subTest(option):
-                _verdict, note, calls = self.run_case(f"Test: .venv/bin/pytest {option} {self.LISTED}\n", [self.NEW], [self.LISTED], cfg=self.MAPPED)
-                self.assertEqual(calls[1:], [["cs-qrun", "--", ".venv/bin/python", "-m", "pytest", "-q", self.LISTED]])
-                self.assertNotIn("not run", note)
-
-    def test_only_the_command_of_the_file_itself_tells_which_options_are_no_filter(self):
-        cfg = json.dumps({"affected_test_cmd": {"web/*": "runtests -m browser {files}", "tests/*": "runtests {files}"}})
-        _verdict, _note, calls = self.run_case(f"Test: runtests -m browser {self.LISTED}\n", [self.NEW], [self.LISTED], cfg=cfg)
-        self.assertEqual(calls[1:], [["runtests", self.LISTED]])
 
     def test_a_red_test_a_filter_left_out_fails_the_task(self):
         line = f"Test: runtests {self.LISTED}::test_x\n"
