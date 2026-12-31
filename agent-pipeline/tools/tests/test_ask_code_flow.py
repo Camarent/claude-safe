@@ -3,6 +3,7 @@ No model, no fastembed, no numpy: the embedder and numpy are small stubs."""
 
 import contextlib
 import fcntl
+import hashlib
 import io
 import json
 import os
@@ -19,7 +20,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import askmodel
-from search import ask_code, ask_index
+from search import ask_code, ask_index, chunks
 
 PY_SRC = (
     "# compute the daily cap for new items\n"
@@ -335,10 +336,11 @@ class EmbedTests(Base):
             self.assertEqual(ask_index.embedder()[:2], ("model", ask_index.ASK_EMBED_MODEL))
 
     def test_vector_ranked(self):
-        self.assertEqual(ask_index.vector_ranked(None, "q"), [])  # no embedder
-        self.use_embedder()
         ask_index.refresh(self.root)
         con = ask_index.connect(self.root)
+        with mock.patch.object(ask_index, "vectors_usable", return_value=True):
+            self.assertEqual(ask_index.vector_ranked(con, "q"), [])  # no embedder
+        self.use_embedder()
         self.assertEqual(ask_index.vector_ranked(con, "q"), [])  # no vectors yet
         ask_index.embed_pending(con, self.root)
         self.assertEqual(len(ask_index.vector_ranked(con, "daily cap", n=2)), 2)
@@ -388,6 +390,28 @@ class RetrieveTests(Base):
         self.assertTrue(all(c["why"] == "meaning" for c in out))
         out2 = ask_code.retrieve(self.root, ["daily_cap"], [], "daily cap", limit=10)
         self.assertEqual(out2[0]["why"], "symbol function daily_cap")
+
+    def test_partly_embedded_index_ranks_as_without_vectors(self):
+        plain = ask_code.retrieve(self.root, [], ["billing"], "who charges billing")
+        self.use_embedder()
+        with contextlib.closing(ask_index.connect(self.root)) as con:
+            ask_index.embed_pending(con, self.root)
+            full = ask_code.retrieve(self.root, [], ["billing"], "who charges billing")
+            con.execute("delete from vecs where id = (select min(id) from vecs)")
+            con.commit()
+            self.assertFalse(ask_index.vectors_usable(con))
+            self.assertEqual(ask_code.retrieve(self.root, [], ["billing"], "who charges billing"), plain)
+            self.assertNotEqual(full, plain)
+            with mock.patch.object(ask_index, "ASK_MAX_PENDING_SHARE", 0.9):  # nearly complete: the vectors count again
+                self.assertTrue(ask_index.vector_ranked(con, "who charges billing"))
+
+    def test_build_order_favours_no_length(self):
+        items = [((n,), "x" * n, hashlib.sha1(str(n).encode(), usedforsecurity=False).hexdigest()) for n in range(1, 2001)]
+        order = chunks.build_order(items)
+        self.assertEqual(sorted(order), sorted(items))
+        first = [len(t) for _, t, _ in order[: chunks.ORDER_WINDOW]]
+        self.assertGreater(max(first), 1900)
+        self.assertLess(abs(sum(first) / len(first) - 1000), 150)
 
     def test_vocabulary_and_seen_names(self):
         names, stems = ask_code.vocabulary(self.root)
@@ -557,14 +581,14 @@ class MainTests(Base):
         def fake_ask(*a, **k):
             ask_index.LAST["busy"] = True
             ask_index.LAST["pending"] = 7
-            ask_index.LAST["building"] = True
+            ask_index.LAST["build"] = "being built in the background"
             return {**NO_ANSWER, "idk": False, "answer": [{"path": "a.py", "start": 1, "end": 2, "why": "keyword"}]}
 
         with mock.patch.object(ask_code, "ask", side_effect=fake_ask):
             rc, out, err = self.run_main(["q", "--root", self.root, "--no-model"])
         self.assertEqual(out, "a.py:1-2  keyword\n")
         self.assertIn("being built right now by another process", err)
-        self.assertIn("semantic index still building in the background: 7 chunks not embedded yet", err)
+        self.assertIn("semantic index incomplete: 7 chunks not embedded yet, being built in the background", err)
         self.assertEqual(rc, 0)
 
     def test_question_skips_root_value(self):

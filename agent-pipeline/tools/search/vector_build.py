@@ -37,18 +37,19 @@ def _only_build():
         yield True
 
 
-def start(root) -> bool:
-    """Start the build for ROOT and return at once -> True when one was started.
-    False without the embedding library, with little memory, or beside another build."""
+def start(root) -> str:
+    """Start the build for ROOT and return at once -> what becomes of the missing vectors, for the user; "" without the embedding library."""
     py = os.environ.get(ENV_ASK_PY, ASK_VENV_PY)
-    if not os.path.exists(py) or not enough_memory():
-        return False
+    if not os.path.exists(py):
+        return ""
+    if not enough_memory():
+        return "not started: too little free memory"
     with _only_build() as free:
         if not free:
-            return False
+            return "a build is already running on this host"
     with open(os.path.join(root, ".code-index", "vectors.log"), "w", encoding="utf-8") as log:
         subprocess.Popen([py, "-I", os.path.abspath(__file__), root], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
-    return True
+    return "being built in the background"
 
 
 def main(root) -> int:

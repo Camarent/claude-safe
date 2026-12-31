@@ -128,7 +128,7 @@ def _nav(req):
     return {"out": out, "err": err, "code": code}
 
 
-def handle(conn, build=lambda _root: False):
+def handle(conn, build=lambda _root: ""):
     me: Any = sys.modules[__name__]  # write the module attribute, no `global` (PLW0603)
     dog = None
     try:
@@ -167,7 +167,7 @@ def handle(conn, build=lambda _root: False):
         me.LAST_USE = time.time()
 
 
-def main(build=lambda _root: False):
+def main(build=lambda _root: ""):
     """BUILD: see ask_code.main; only the real server gets vector_build.start."""
     me: Any = sys.modules[__name__]  # write the module attribute, no `global` (PLW0603)
     if any(x in ("-h", "--help") for x in sys.argv[1:]):

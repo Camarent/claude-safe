@@ -15,6 +15,7 @@ from pipeline.configuration import (
     ASK_CACHE_DIR,
     ASK_EMBED_MODEL,
     ASK_EMBED_THREADS,
+    ASK_MAX_PENDING_SHARE,
     ASK_MODEL_DIR,
     HOME,
     LARGE_FILE_BYTES,
@@ -25,7 +26,7 @@ from pipeline.prompt_move import is_prompt_note_path
 from pipeline.util import swallowed
 
 from search import checkouts, ctags
-from search.chunks import spans_for
+from search.chunks import build_order, spans_for
 
 SKIP_DIRS = {
     "node_modules",
@@ -275,6 +276,11 @@ def pending(con) -> int:
     return con.execute("select count(*) from spans s left join vecs v on v.id = s.id where v.id is null").fetchone()[0]
 
 
+def vectors_usable(con) -> bool:
+    """True when (nearly) every chunk has a vector. A partly embedded index ranks the embedded chunks above better ones that have no vector yet."""
+    return pending(con) <= ASK_MAX_PENDING_SHARE * con.execute("select count(*) from spans").fetchone()[0]
+
+
 def _pending_items(con, root):
     """[(span, text to embed, cache key)] for every chunk that has no vector yet and whose file can be read.
     span = (id, path, start, stop, hash of the indexed file)."""
@@ -341,7 +347,7 @@ def embed_pending(con, root, go_on=lambda: True):
     known = [(span, hit[h]) for span, _, h in items if h in hit]
     for k in range(0, len(known), STORE_BATCH):
         _store_vectors(con, known[k : k + STORE_BATCH])
-    todo = sorted((it for it in items if it[2] not in hit), key=lambda it: len(it[1]))
+    todo = build_order(it for it in items if it[2] not in hit)
     model = embedder() if todo else None
     done = 0
     while model is not None and done < len(todo) and go_on():
@@ -353,7 +359,9 @@ def embed_pending(con, root, go_on=lambda: True):
 
 
 def vector_ranked(con, question, n=80):
-    """Span ids by cosine similarity to the question (empty when no embedder or no vectors yet)."""
+    """Span ids by cosine similarity to the question (empty when no embedder, or when too many chunks have no vector yet)."""
+    if not vectors_usable(con):
+        return []
     m = embedder()
     if m is None:
         return []

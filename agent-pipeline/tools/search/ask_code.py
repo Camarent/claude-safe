@@ -32,6 +32,7 @@ from search.ask_index import (
     pending,
     refresh,
     vector_ranked,
+    vectors_usable,
     words,
 )
 from search.chunks import CHUNK
@@ -39,9 +40,9 @@ from search.chunks import CHUNK
 FIND_PATIENCE_S = 3.0  # how long a question waits for another process that updates the index
 
 
-def no_build(_root) -> bool:
+def no_build(_root) -> str:
     """The default vector build: none."""
-    return False
+    return ""
 
 
 def find_root(start=None):
@@ -240,10 +241,12 @@ def _ask_result(answer, idk, closest, tried, changed):
 
 
 def _start_build(root, build):
-    """Ask BUILD(root) for the missing vectors -> how many chunks have none. Never waits: this call uses the vectors that exist."""
+    """Ask BUILD(root) for the missing vectors -> how many chunks have none. Never waits.
+    LAST["build"] = what BUILD says becomes of them ("" when nothing is missing or there is no embedding library)."""
     with contextlib.closing(connect(root)) as con:
         missing = pending(con)
-    LAST["building"] = bool(missing) and build(root)
+        LAST["keywords_only"] = not vectors_usable(con)
+    LAST["build"] = build(root) if missing else ""
     return missing
 
 
@@ -287,10 +290,7 @@ def _build_index(root, a, build):
     missing = _start_build(root, build)
     with contextlib.closing(connect(root)) as con:
         chunks = con.execute("select count(*) from spans").fetchone()[0]
-    print(
-        f"indexed {chunks} chunks, {chunks - missing} embedded, in {time.time() - t:.0f}s"
-        + ("; the others are embedded in the background" if LAST["building"] else "")
-    )
+    print(f"indexed {chunks} chunks, {chunks - missing} embedded, in {time.time() - t:.0f}s" + (f"; the others: {LAST['build']}" if LAST["build"] else ""))
     return 0
 
 
@@ -306,8 +306,9 @@ def _use_model(a):
 def _print_notices():
     if LAST.get("busy"):
         print("(the index is being built right now by another process: results may be incomplete, retry in a minute)", file=sys.stderr)
-    if LAST.get("building"):
-        print(f"(semantic index still building in the background: {LAST['pending']} chunks not embedded yet)", file=sys.stderr)
+    if LAST.get("build"):
+        how = "; ranked on keywords and symbols alone until then" if LAST.get("keywords_only") else ""
+        print(f"(semantic index incomplete: {LAST['pending']} chunks not embedded yet, {LAST['build']}{how})", file=sys.stderr)
 
 
 def _print_result(r):
@@ -322,7 +323,7 @@ def _print_result(r):
 
 
 def main(a, build=no_build):
-    """BUILD(root) starts the background vector build and says whether one runs; only a real run passes vector_build.start."""
+    """BUILD(root) starts the background vector build and says what becomes of the missing vectors; only a real run passes vector_build.start."""
     if not a or a[0] in ("-h", "--help"):
         sys.exit(__doc__)
     root = os.path.abspath(a[a.index("--root") + 1]) if "--root" in a else find_root()

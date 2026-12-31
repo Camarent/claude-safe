@@ -2,7 +2,8 @@
 
 nav(argv, cwd) runs one lsp op (`def|refs|hover|outline|diag FILE SPEC`) and returns (out, err, code). Limits: LSP_POOL_MAX servers, LSP_POOL_IDLE_S seconds
 unused (pipeline.configuration; env LSP_POOL_MAX and LSP_POOL_IDLE override). With less than SEARCH_MIN_FREE_MB of memory available no server starts
-here (the caller runs the one-shot path) and the unused ones end. A server that holds more than LSP_SERVER_MAX_MB is closed after its request.
+here (the caller runs the one-shot path) and the unused ones end. A server that holds more than LSP_SERVER_MAX_MB is
+closed after its request, and its project uses the one-shot path for the rest of the life of the pool: a new server would only index it all again.
 """
 
 import collections
@@ -74,6 +75,7 @@ class Pool:
     def __init__(self, interval=LSP_POOL_CHECK_S, free_mb=run_memory.free_mb, server_mb=server_mb):
         self.free_mb = free_mb
         self.server_mb = server_mb
+        self.too_big = set()  # keys whose server passed LSP_SERVER_MAX_MB
         self.entries = collections.OrderedDict()  # (lang, root) -> Entry, least recently used first
         self.glock = threading.Lock()
         self.interval = interval
@@ -130,6 +132,8 @@ class Pool:
 
     # one request
     def run(self, key, argv, f):
+        if key in self.too_big:
+            raise FallbackError("the server of this project needs too much memory to stay warm")
         for attempt in range(1, LSP_POOL_ATTEMPTS + 1):
             e = self.entry(key)
             with e.lock:
@@ -181,7 +185,12 @@ class Pool:
             if e.client is None or not e.lock.acquire(blocking=False):
                 continue
             try:
-                if e.client is not None and (now - e.last >= idle or self.server_mb(e.client.p.pid) > LSP_SERVER_MAX_MB):
+                if e.client is None:
+                    continue
+                big = self.server_mb(e.client.p.pid) > LSP_SERVER_MAX_MB
+                if big:
+                    self.too_big.add(key)
+                if big or now - e.last >= idle:
                     e.close()
                     self._drop(key, e)
             finally:

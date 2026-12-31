@@ -1,8 +1,9 @@
-"""How the search index cuts a file into chunks: one per function or class, else fixed windows."""
+"""How the search index cuts a file into chunks: one per function or class, else fixed windows; and in which order the chunks are embedded."""
 
 from pipeline.configuration import CHUNK_MAX_LINES, CHUNK_SLIVER_LINES, COMMENT_BLOCK_MAX_LINES
 
 CHUNK = 30
+ORDER_WINDOW = 256  # chunks sorted by length together
 COMMENT = ("//", "#", "/*", "*", "*/", "///", "--")
 
 
@@ -36,3 +37,9 @@ def spans_for(lines, symlines):
         for x in range(a, b, 40):
             _append_piece(out, (x, min(x + 39, b - 1)))
     return out
+
+
+def build_order(items):
+    """Pending items in an order that favours no kind of chunk (by hash), but with chunks of like length side by side, which embeds faster."""
+    items = sorted(items, key=lambda it: it[2])
+    return [it for k in range(0, len(items), ORDER_WINDOW) for it in sorted(items[k : k + ORDER_WINDOW], key=lambda it: len(it[1]))]

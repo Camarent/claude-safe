@@ -246,7 +246,15 @@ class LifecycleTests(PoolBase):
         self.server_mb = 1_001.0
         self.pool.reap(time.time())
         self.assertEqual(self.pool.pids(), [])
-        self.assertEqual(self.hover()[2], 0)  # a new one on demand
+        with self.assertRaises(lsp_pool.FallbackError):  # its project runs one-shot from now on
+            self.hover()
+        self.assertEqual(self.pool.pids(), [])
+        self.server_mb = 50.0
+        other = tracked_mkdtemp()
+        Path(other, "pyproject.toml").write_text("")
+        g = os.path.join(other, "b.py")
+        Path(g).write_text("x\n")
+        self.assertEqual(self.hover(g, ("py", other))[2], 0)  # another project keeps its warm server
 
     def test_marker_change_rebuilds(self):
         self.hover()

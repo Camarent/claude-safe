@@ -42,6 +42,7 @@ class VectorBuild(unittest.TestCase):
         Path(self.python).write_text(SLOW_PYTHON, encoding="utf-8")
         os.chmod(self.python, 0o755)
         self.started: list[str] = []
+        self.answer = "being built in the background"
         for p in (
             mock.patch.dict(os.environ, {"ASK_CODE_PY": self.python, "BUILD_SEEN": self.seen, "CODE_INDEX_CACHE": os.path.join(tmp.name, "v.db")}),
             mock.patch.object(vector_build, "ASK_BUILD_LOCK", os.path.join(tmp.name, "home", "build.lock")),
@@ -54,7 +55,7 @@ class VectorBuild(unittest.TestCase):
 
     def build(self, root):
         self.started.append(root)
-        return True
+        return self.answer
 
     def run_main(self, *args):
         out, err = io.StringIO(), io.StringIO()
@@ -65,12 +66,12 @@ class VectorBuild(unittest.TestCase):
     def test_a_query_embeds_nothing_and_asks_for_the_build(self):
         out, err = self.run_main("where is the daily cap", "--no-model")
         self.assertIn("a.py:1", out)
-        self.assertIn("still building in the background: 1 chunks", err)
+        self.assertIn("1 chunks not embedded yet, being built in the background; ranked on keywords and symbols alone until then", err)
         self.assertEqual(self.started, [self.root])
 
     def test_index_embeds_nothing_and_asks_for_the_build(self):
         out, _ = self.run_main("--index")
-        self.assertRegex(out, r"^indexed 1 chunks, 0 embedded, in \d+s; the others are embedded in the background\n$")
+        self.assertRegex(out, r"^indexed 1 chunks, 0 embedded, in \d+s; the others: being built in the background\n$")
         self.assertEqual(self.started, [self.root])
 
     def test_nothing_is_started_when_every_chunk_has_a_vector(self):
@@ -84,7 +85,7 @@ class VectorBuild(unittest.TestCase):
     def test_start_returns_at_once_and_the_build_has_its_own_session(self):
         ask_index.refresh(self.root)
         began = time.monotonic()
-        self.assertTrue(vector_build.start(self.root))
+        self.assertEqual(vector_build.start(self.root), "being built in the background")
         self.assertLess(time.monotonic() - began, 10)
         deadline = time.monotonic() + 30
         while not (os.path.exists(self.seen) and Path(self.seen).read_text(encoding="utf-8").strip()) and time.monotonic() < deadline:
@@ -98,12 +99,15 @@ class VectorBuild(unittest.TestCase):
     def test_no_start_with_little_memory_beside_another_build_or_without_the_library(self):
         ask_index.refresh(self.root)
         with mock.patch.object(vector_build, "free_mb", return_value=2_900.0):
-            self.assertFalse(vector_build.start(self.root))
+            self.assertIn("too little free memory", vector_build.start(self.root))
         with vector_build._only_build() as mine:
             self.assertTrue(mine)
-            self.assertFalse(vector_build.start(self.root))
+            self.answer = vector_build.start(self.root)
+        self.assertEqual(self.answer, "a build is already running on this host")
+        self.assertIn(self.answer, self.run_main("where is the daily cap", "--no-model")[1])
+        self.assertIn(self.answer, self.run_main("--index")[0])
         with mock.patch.dict(os.environ, {"ASK_CODE_PY": "/nonexistent/python"}):
-            self.assertFalse(vector_build.start(self.root))
+            self.assertEqual(vector_build.start(self.root), "")
         self.assertFalse(os.path.exists(self.seen))
 
     def test_build_runs_at_the_lowest_priority_and_leaves_a_missing_index_alone(self):

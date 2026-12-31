@@ -32,10 +32,13 @@ ASK_MODEL_REVISION = "aa8f8b060edb00e03bfdd08813a2949946c8ba55"  # the commit of
 ASK_EMBED_PACKAGES = ("fastembed==0.9.1", "numpy==2.6.0")  # what the venv gets; the Dockerfile pins the same versions
 ASK_INSTALL_TIMEOUT_S = 120  # seconds the whole install (packages and model download) may take; the next sync tries again
 ASK_EMBED_THREADS = max(1, (os.cpu_count() or 2) // 4)  # threads of the embedding model, in the search server and in the background vector build
+ASK_MAX_PENDING_SHARE = (
+    0.03  # `lp find` ranks with the vectors only when at most this share of the chunks has none: a part of them pushes out better keyword hits
+)
 SEARCH_MIN_FREE_MB = 3000  # below this much available memory no warm language server and no vector build starts, and the idle servers end
 LSP_POOL_MAX = 2  # warm language servers at once, all projects and worktrees together (env of the same name overrides); one can hold 1 GB
 LSP_POOL_IDLE_S = 120  # seconds a warm language server may stay unused (env LSP_POOL_IDLE overrides)
-LSP_SERVER_MAX_MB = 1000  # a warm language server that holds more is closed when no request uses it: some go on indexing the project after they answered
+LSP_SERVER_MAX_MB = 1000  # a warm language server that holds more is closed when no request uses it, and its project gets one-shot servers from then on
 LSP_POOL_CHECK_S = 10.0  # seconds between two checks of the warm language servers against these limits
 CODESRV_MAX_MB = 600  # the search server ends itself between requests when it holds more; the next call starts a fresh one
 VERDICT_PREFIX = "VERDICT: "  # first line of a step's output: the driver reads the verdict word after it
