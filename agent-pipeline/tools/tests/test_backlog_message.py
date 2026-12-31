@@ -82,6 +82,11 @@ class SelfFedTest(unittest.TestCase):
     def test_other_project_at_a_history_batch_gives_zero(self):
         self.assertEqual(backlog_message.self_fed(PROJECT, ["other@b1"], [row("b1", 0, 1.0)]), 0)
 
+    def test_the_loop_of_another_project_counts_and_its_person_does_not(self):
+        history = [row("b1", 1, 1.0)]
+        self.assertEqual(backlog_message.self_fed(PROJECT, ["another-project@loop", "proj@b1"], history), 2)
+        self.assertEqual(backlog_message.self_fed(PROJECT, ["another-project"], history), 0)
+
     def test_bare_project_without_batch_gives_zero(self):
         self.assertEqual(backlog_message.self_fed(PROJECT, ["proj"], [row("b1", 0, 1.0)]), 0)
 
@@ -235,6 +240,10 @@ class GiveUpMessageTest(unittest.TestCase):
                 "Report: /work/backlog-auto-1/BLOCKED.md",
             ],
         )
+
+    def test_the_root_cause_line_is_followed_by_what_the_fixer_did_about_it(self):
+        lines = self.give_up(root_cause_state="task-1: task L7 in the project").split("\n")
+        self.assertEqual(lines[lines.index("Root cause: driver exit 1.") + 1], "Root cause after the fixer: task-1: task L7 in the project")
 
     def test_thirty_entries_and_two_built_phases_list_no_id_and_name_the_failure_once(self):
         outcomes = tuple(backlog_message.Outcome(entry(f"L{n}", f"Problem {n}"), backlog_message.LEFT, "driver exit 1", ()) for n in range(1, 31))

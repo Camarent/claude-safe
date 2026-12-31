@@ -58,7 +58,7 @@ from .configuration.blocked_notice import (
     BACKLOG_OPEN_RESULT,
     BACKLOG_OPEN_RETRY,
 )
-from .fixer_hook import blocked_dir
+from .fixer_hook import blocked_dir, root_causes
 from .stuck_reminder import no_driver
 
 logger = logging.getLogger(__name__)
@@ -463,6 +463,7 @@ def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
         step=_step(batch.note),
         question=owner_question(blocked_dir(str(folder))),
         root_cause=read_text_or_empty(folder / BLOCKED_FILE),
+        root_cause_state=root_causes(blocked_dir(str(folder))),
         built=built_phases(folder),
         report=str(folder / BLOCKED_FILE) if (folder / BLOCKED_FILE).is_file() else str(folder),
     )

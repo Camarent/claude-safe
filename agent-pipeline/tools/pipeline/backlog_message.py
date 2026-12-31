@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .backlog_file import Entry
 from .backlog_state import HistoryRow
+from .configuration.backlog import BACKLOG_OTHER_LOOP, BACKLOG_OTHER_ORIGIN
 from .configuration.backlog_loop import (
     BACKLOG_GIVE_UP_DECISION,
     BACKLOG_NOTHING_BUILT,
@@ -16,7 +17,7 @@ from .configuration.backlog_loop import (
     BACKLOG_STEP_UNKNOWN,
     BACKLOG_TAIL_COMMAND,
 )
-from .configuration.blocked_notice import BLOCKED_NOTICE_DECISION_LABEL
+from .configuration.blocked_notice import BLOCKED_NOTICE_DECISION_LABEL, ROOT_CAUSE_LABEL
 from .configuration.layout import METRICS_LOG
 from .fixer_metrics import read_runs
 from .metrics import session_totals
@@ -86,6 +87,7 @@ class BatchEnd:
     step: str = BACKLOG_STEP_UNKNOWN  # the step that gave up: plan or driver; read only when the batch gave up
     question: str = ""  # what only the owner can answer (blocked_notice.owner_question): a give-up asks this, not the general decision
     root_cause: str = ""  # the text of the batch BLOCKED.md; its first line is the root cause of a give-up
+    root_cause_state: str = ""  # what became of the root cause of each open ask (fixer_hook.root_causes): fixed, or the task that was filed
     built: tuple[tuple[str, int], ...] = ()  # the done phases of a give-up batch: (phase folder name, landed task count)
     report: str = ""  # the path of the report a give-up points the owner to
 
@@ -112,7 +114,7 @@ def batch_cost(batch_dir: Path) -> float:
 
 
 def self_fed(project: str, origins: Sequence[str], history: Sequence[HistoryRow]) -> int:
-    """-> the previous self-fed value plus one when every origin is this project at a batch in history; otherwise 0. No origins gives 0."""
+    """-> the previous self-fed value plus one when every origin is a loop (_is_loop_origin); otherwise 0. No origins gives 0."""
     if not origins:
         return 0
     batches = {row.batch for row in history}
@@ -122,7 +124,10 @@ def self_fed(project: str, origins: Sequence[str], history: Sequence[HistoryRow]
 
 
 def _is_loop_origin(origin: str, project: str, batches: set[str]) -> bool:
-    """-> True when origin is `project@batch` with this project and a batch in batches. A bare project has no batch, so it is False."""
+    """-> True when origin is `project@batch` with this project and a batch in batches, or the loop of another project.
+    A bare project has no batch, so it is False."""
+    if origin == f"{BACKLOG_OTHER_ORIGIN}{ORIGIN_SEPARATOR}{BACKLOG_OTHER_LOOP}":
+        return True
     name, separator, batch = origin.rpartition(ORIGIN_SEPARATOR)
     return bool(separator) and name == project and batch in batches
 
@@ -234,6 +239,7 @@ def _give_up_message(end: BatchEnd) -> str:
         [header(end.project, f"batch {end.batch}", end.result), f"Repo: {plain(end.project)}", f"Batch: {plain(end.batch)}", f"Step: {end.step}"],
         [
             f"Root cause: {_sentence(_first_line(end.root_cause), FAILURE_CHARS) or BACKLOG_ROOT_CAUSE_UNKNOWN}",
+            *([f"{ROOT_CAUSE_LABEL}{plain(end.root_cause_state)}"] if end.root_cause_state else []),
             *_failure_lines(end.failure),
             f"Built: {_built_text(end.built)}",
             _counts_line(end.outcomes),

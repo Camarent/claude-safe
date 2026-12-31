@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration import PIPELINE_PROJECT_FILE
 from tests.support.gitrepo import fresh_repo
 
 REPO = Path(__file__).resolve().parents[3]
@@ -77,6 +78,13 @@ class SyncPruneTests(unittest.TestCase):
 
     def _backups(self):
         return sorted(str(p.relative_to(self.home)) for p in (self.claude / ".provision-backup").rglob("*") if p.is_file())
+
+    def test_apply_names_the_main_checkout_for_the_pipeline_backlog(self):
+        self._ref_has(["agents/keep.md"], "v1")
+        self.assertFalse((self.claude / PIPELINE_PROJECT_FILE).exists())
+        res = self._run("--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual((self.claude / PIPELINE_PROJECT_FILE).read_text(encoding="utf-8"), f"{self.repo.resolve()}\n")
 
     def _install_v1_then_remove_old(self):
         # v1 ships agents/keep.md, old.md and the generated pl-gen.md; apply records them in the manifest,

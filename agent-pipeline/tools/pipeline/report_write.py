@@ -6,18 +6,29 @@ Each check asks the reader itself (verdicts.status_block, verdicts.verdict, fixe
 import json
 import re
 
-from .configuration import FIX_CAUSES, FIX_DECISION_KEY, FIX_FILES_KEY, FIX_FILES_SEP, FIX_NEEDS_OWNER, FIX_STATUSES, VERDICT_PREFIX
+from .configuration import (
+    FIX_CAUSES,
+    FIX_DECISION_KEY,
+    FIX_FILES_KEY,
+    FIX_FILES_SEP,
+    FIX_FIXED,
+    FIX_NEEDS_OWNER,
+    FIX_ROOT_CAUSE_FORMS,
+    FIX_ROOT_CAUSE_KEY,
+    FIX_STATUSES,
+    VERDICT_PREFIX,
+)
 from .configuration.entry_flow import UNCHECKED_KEY
 from .configuration.event_causes import CODE_STUB
 from .configuration.status_marks import FINDINGS_KEY, MARK_FINDINGS_ERROR, MARK_TYPES, MARK_VERDICT
 from .configuration.verdicts import ROLES, VERDICT_STRICTNESS
 from .event_cause import code_of_reason
-from .fixer_report import HEADER_FIELDS, parse_header, report_decision, report_files
+from .fixer_report import HEADER_FIELDS, parse_header, report_decision, report_files, report_root_cause
 from .report_marks import status_fence
 from .verdicts import status_block, verdict
 
 STATUS_KEYS = (MARK_VERDICT, FINDINGS_KEY, UNCHECKED_KEY, *(key for key in MARK_TYPES if key != MARK_FINDINGS_ERROR))  # what an agent may give
-FIX_KEYS = (*HEADER_FIELDS, FIX_FILES_KEY, FIX_DECISION_KEY)
+FIX_KEYS = (*HEADER_FIELDS, FIX_FILES_KEY, FIX_DECISION_KEY, FIX_ROOT_CAUSE_KEY)
 BODY_VERDICT_RE = re.compile(rf"{re.escape(VERDICT_PREFIX.strip())}\s*(\S*)")  # a body that opens with its own verdict line
 
 
@@ -95,7 +106,7 @@ def fix_report(raw: str) -> str:
     """-> the fix report from RAW: the header lines in the order the driver reads them, then the body."""
     fields, body = split_input(raw)
     _known(fields, FIX_KEYS)
-    missing = [key for key in HEADER_FIELDS if key not in fields]
+    missing = [key for key in (*HEADER_FIELDS, FIX_ROOT_CAUSE_KEY) if key not in fields]
     if missing:
         raise ReportError(f"missing field {', '.join(missing)}")
     text = "\n".join(_header_line(key, fields[key]) for key in FIX_KEYS if fields.get(key, []) != []) + f"\n\n{body}\n"
@@ -104,6 +115,11 @@ def fix_report(raw: str) -> str:
         raise ReportError(f"cause is one of {', '.join(FIX_CAUSES)}; status is one of {', '.join(FIX_STATUSES)}")
     if header.status == FIX_NEEDS_OWNER and not report_decision(text):
         raise ReportError(f"status {FIX_NEEDS_OWNER} needs the field {FIX_DECISION_KEY}: the question to the owner")
+    root_cause = report_root_cause(text)
+    if not root_cause:
+        raise ReportError(f"{FIX_ROOT_CAUSE_KEY} is one of: {'; '.join(FIX_ROOT_CAUSE_FORMS)}")
+    if root_cause == FIX_FIXED != header.status:
+        raise ReportError(f"status {header.status} leaves work open: file a task for it and name the task in {FIX_ROOT_CAUSE_KEY}")
     if len(report_files(text)) != len(fields.get(FIX_FILES_KEY, [])):
         raise ReportError(f"{FIX_FILES_KEY}: a path may not hold `{FIX_FILES_SEP.strip()}`")
     return text

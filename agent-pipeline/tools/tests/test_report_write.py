@@ -12,17 +12,27 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cs_report
-from pipeline.configuration import AGENTS_DIR, BASH_ALLOW, ENV_AGENT_KIND, ENV_REPORT_FILE, FIX_CAUSES, PLAN_REVIEW_REPORT_FILE, REPORT_WRITE_CMD
+from pipeline.backlog_file import backlog_store
+from pipeline.configuration import (
+    AGENTS_DIR,
+    BASH_ALLOW,
+    ENV_AGENT_KIND,
+    ENV_PIPELINE_PROJECT,
+    ENV_REPORT_FILE,
+    FIX_CAUSES,
+    PLAN_REVIEW_REPORT_FILE,
+    REPORT_WRITE_CMD,
+)
 from pipeline.configuration.status_marks import STATUS_FENCE
 from pipeline.configuration.verdicts import FIXER, PLAN_REVIEWER, REPORT_TOOL_ROLES
-from pipeline.fixer_report import FixHeader, parse_header, report_decision, report_files
+from pipeline.fixer_report import FixHeader, parse_header, report_decision, report_files, report_root_cause
 from pipeline.report_write import ReportError, fix_report, task_report
 from pipeline.verdicts import status_block, unchecked_of, verdict
 from tests.support.tmpdirs import tracked_mkdtemp
 
 NIT = {"severity": "nit", "file": "a.py", "line": 3, "text": "name"}
 WRONG = {**NIT, "severity": "wrong"}
-FIX = {"ask id": "a2", "step": "merge", "cause": "code", "status": "fixed", "proof command": "cs-qrun -- true"}
+FIX = {"ask id": "a2", "step": "merge", "cause": "code", "status": "fixed", "proof command": "cs-qrun -- true", "root cause": "fixed"}
 
 
 def _input(body="", **fields):
@@ -88,7 +98,9 @@ class FixReportTest(unittest.TestCase):
             fix_report(json.dumps({k: v for k, v in {**FIX, **change}.items() if v is not None}) + "\nbody")
 
     def test_header_reads_back(self):
-        text = fix_report(_input("what I did", **{**FIX, "status": "needs-owner", "files": ["a.py", "b c.py"], "decision": "A or B?"}))
+        text = fix_report(
+            _input("what I did", **{**FIX, "status": "needs-owner", "files": ["a.py", "b c.py"], "decision": "A or B?", "root cause": "task L3 in the project"})
+        )
         self.assertEqual(parse_header(text), FixHeader("a2", "merge", "code", "needs-owner", "cs-qrun -- true"))
         self.assertEqual((report_files(text), report_decision(text)), (["a.py", "b c.py"], "A or B?"))
         self.assertTrue(text.endswith("\n\nwhat I did\n"))
@@ -105,6 +117,15 @@ class FixReportTest(unittest.TestCase):
         self._refused("files takes a list", files="a.py")
         self._refused("a path may not hold", files=["a,b.py"])
         self._refused("needs the field decision", status="needs-owner")
+
+    def test_a_report_says_what_became_of_the_root_cause(self):
+        self._refused("missing field root cause", **{"root cause": None})
+        self._refused("root cause is one of: fixed; task <id> in the project", **{"root cause": "worked around"})
+        self._refused("status partial leaves work open", status="partial")
+        self._refused("root cause is one of", **{"root cause": "no task: "})
+        no_task = "no task: the pipeline project is not known here"
+        self.assertEqual(report_root_cause(fix_report(_input(**{**FIX, "root cause": no_task}))), no_task)
+        self.assertIn("\nroot cause: task L9 in the pipeline project\n", fix_report(_input(**{**FIX, "root cause": "task L9 in the pipeline project"})))
 
 
 class CommandTest(unittest.TestCase):
@@ -145,6 +166,19 @@ class CommandTest(unittest.TestCase):
                 )
                 self.assertEqual((done.returncode, self.own.exists()), (1, False))
                 self.assertTrue(done.stderr.startswith(b"report not written: the input is not UTF-8"), done.stderr)
+
+    def test_a_fix_report_may_not_name_a_task_no_backlog_has(self):
+        pipeline = Path(tracked_mkdtemp())
+        for repo in (self.root, pipeline):
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        entry_id = backlog_store(self.root, {}).add(kind="bug", problem="Gate hangs", done="it ends", src=()).id
+        env = {ENV_PIPELINE_PROJECT: str(pipeline)}
+        path = ".work/s/fixes/fix-a2.md"
+        (self.root / path).parent.mkdir()
+        for cause, code in ((f"task {entry_id} in the pipeline project", 1), ("task L99 in the project", 1), (f"task {entry_id} in the project", 0)):
+            with self.subTest(cause=cause):
+                done, err = self._run(json.dumps({**FIX, "root cause": cause}), "--report", path, **env)
+                self.assertEqual((done, "no backlog entry" in err, (self.root / path).exists()), (code, code == 1, code == 0))
 
     def test_a_session_may_not_write_another_report(self):
         code, err = self._run(_input("x", verdict="DONE"), "--report", str(self.reports / "report-a2.md"), **self._session("dev"))

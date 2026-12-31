@@ -431,7 +431,7 @@ def backlog_why(segs):
         sub = re.split(r"[\s\"'`)]", rest.lstrip(" \t\"'`"), maxsplit=1)[0]  # the word after the name: quotes, backticks and `)` cut off
         if sub not in BACKLOG_AGENT_SUBCOMMANDS:
             return (
-                f"An agent may run only {allowed} of cs-backlog: `{BACKLOG_WRAPPER} add ...` files a backlog.md entry, `{BACKLOG_WRAPPER} list` shows the open ones. "
+                f"An agent may run only {allowed} of cs-backlog: `{BACKLOG_WRAPPER} add ...` files a backlog.md entry, `{BACKLOG_WRAPPER} list` shows the open ones, `{BACKLOG_WRAPPER} seen ID ...` counts one that was met again. "
                 "Other subcommands belong to the lead. A search or read that names these files passes only without `$`, a redirect to a file, "
                 "a run or output option, or an unquoted glob outside " + ", ".join(BACKLOG_GLOB_READERS) + "."
             )

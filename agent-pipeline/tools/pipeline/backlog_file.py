@@ -1,4 +1,4 @@
-"""The backlog file (.notes/backlog.md): one line per entry, parse and render, and a locked store that adds, extends, closes and blocks entries. Contract: docs/modules/backlog.md (C1)."""
+"""The backlog file (.notes/backlog.md): one line per entry, parse and render, and a locked store that adds, extends, counts, closes and blocks entries. Contract: docs/modules/backlog.md (C1)."""
 
 import contextlib
 import fcntl
@@ -16,6 +16,7 @@ from .configuration import (
     BACKLOG_DONE_MAX,
     BACKLOG_FEATURE_KIND,
     BACKLOG_FIELD_BLOCKED,
+    BACKLOG_FIELD_COST,
     BACKLOG_FIELD_DONE,
     BACKLOG_FIELD_FROM,
     BACKLOG_FIELD_SEP,
@@ -24,9 +25,17 @@ from .configuration import (
     BACKLOG_LOCK_WAIT_S,
     BACKLOG_NEXT_ID_MARK,
     BACKLOG_NOTES_PATH,
+    BACKLOG_OTHER_LOOP,
+    BACKLOG_OTHER_ORIGIN,
     BACKLOG_PROBLEM_MAX,
+    BACKLOG_SEEN_MAX_MIN,
+    BACKLOG_SEEN_MAX_USD,
     ENV_BACKLOG_BATCH,
+    ENV_PIPELINE_PROJECT,
+    FIX_TASK_RE,
+    HOME,
     LOCK_RETRY_S,
+    PIPELINE_PROJECT_FILE,
 )
 from .configuration.gitbranch import git_dirs
 from .gitx import try_text
@@ -34,6 +43,7 @@ from .verdicts import reports_finished_work
 
 _ENTRY_RE = re.compile(r"- (L[0-9]+) (\d{4}-\d{2}-\d{2}) \[([^\]\s]+)\] (.*)")  # the fixed head of an entry line; the rest is split on the separator
 _MARK_RE = re.compile(rf"<!-- {BACKLOG_NEXT_ID_MARK}: L([0-9]+) -->")  # the next-id comment line, one per file in a good state
+_COST_RE = re.compile(r"(\d+\.\d\d) USD, (\d+) min")  # the value of the cost field, as render_line writes it
 _SRC_SEP = ","  # joins several src values of one entry
 _FILE_MODE = 0o644  # mode of the backlog file when the store writes it
 _BREAK_RE = re.compile(r"\s*[\r\n]+\s*")  # a line break with its spaces: fit_text turns it into one space
@@ -52,7 +62,7 @@ class BacklogLockError(BacklogError):
 
 @dataclass(frozen=True, slots=True)
 class Entry:
-    """One parsed backlog-file entry. `origin` is the `from` field; `blocked` is the reason, or None for an open entry."""
+    """One parsed backlog-file entry. `origin` is the `from` field; `usd`, `minutes`: its cost so far; `blocked`: the reason, None when open."""
 
     id: str
     date: str
@@ -62,6 +72,8 @@ class Entry:
     src: tuple[str, ...]
     origin: str
     blocked: str | None = None
+    usd: float = 0.0
+    minutes: int = 0
 
 
 def _number(entry_id: str) -> int:
@@ -69,11 +81,13 @@ def _number(entry_id: str) -> int:
 
 
 def render_line(entry: Entry) -> str:
-    """-> the backlog-file line of `entry`: fields in the fixed order done, src (left out when empty), from, blocked (when set)."""
+    """-> the backlog-file line of `entry`: fields in the fixed order done, src (left out when empty), from, cost (when set), blocked (when set)."""
     parts = [f"- {entry.id} {entry.date} [{entry.kind}] {entry.problem}", f"{BACKLOG_FIELD_DONE}: {entry.done}"]
     if entry.src:
         parts.append(f"{BACKLOG_FIELD_SRC}: {_SRC_SEP.join(entry.src)}")
     parts.append(f"{BACKLOG_FIELD_FROM}: {entry.origin}")
+    if entry.usd or entry.minutes:
+        parts.append(f"{BACKLOG_FIELD_COST}: {entry.usd:.2f} USD, {entry.minutes} min")
     if entry.blocked is not None:
         parts.append(f"{BACKLOG_FIELD_BLOCKED}: {entry.blocked}")
     return BACKLOG_FIELD_SEP.join(parts)
@@ -88,13 +102,16 @@ def parse_line(line: str) -> Entry | None:
     fields: dict[str, str] = {}
     for part in parts:
         label, sep, value = part.partition(": ")
-        if not sep or label in fields or label not in (BACKLOG_FIELD_DONE, BACKLOG_FIELD_SRC, BACKLOG_FIELD_FROM, BACKLOG_FIELD_BLOCKED):
+        if not sep or label in fields or label not in (BACKLOG_FIELD_DONE, BACKLOG_FIELD_SRC, BACKLOG_FIELD_FROM, BACKLOG_FIELD_COST, BACKLOG_FIELD_BLOCKED):
             return None
         fields[label] = value
     if BACKLOG_FIELD_DONE not in fields or BACKLOG_FIELD_FROM not in fields:
         return None
     src = tuple(fields[BACKLOG_FIELD_SRC].split(_SRC_SEP)) if BACKLOG_FIELD_SRC in fields else ()
     if any(not value.strip() for value in [problem, *fields.values(), *src]):  # an empty value never renders back from a parsed line
+        return None
+    cost = _COST_RE.fullmatch(fields.get(BACKLOG_FIELD_COST, "0.00 USD, 0 min"))
+    if cost is None:
         return None
     entry = Entry(
         id=head.group(1),
@@ -105,6 +122,8 @@ def parse_line(line: str) -> Entry | None:
         src=src,
         origin=fields[BACKLOG_FIELD_FROM],
         blocked=fields.get(BACKLOG_FIELD_BLOCKED),
+        usd=float(cost[1]),
+        minutes=int(cost[2]),
     )
     return entry if render_line(entry) == line else None
 
@@ -298,6 +317,20 @@ class BacklogStore:
 
         return self.mutate(change)
 
+    def seen(self, entry_id: str, usd: float, minutes: int, src: Sequence[str] = ()) -> Entry:
+        """-> the entry `entry_id` after its problem was met again: cost added, src values extended.
+        Raises BacklogError naming the id when it is absent or a feature."""
+        if not (0 <= usd <= BACKLOG_SEEN_MAX_USD and 0 <= minutes <= BACKLOG_SEEN_MAX_MIN):
+            raise BacklogError(f"one call adds 0 to {BACKLOG_SEEN_MAX_USD:.0f} USD and 0 to {BACKLOG_SEEN_MAX_MIN} minutes, not {usd} USD and {minutes} min")
+        _check_src(src)
+
+        def again(entry: Entry) -> Entry:
+            if entry.kind == BACKLOG_FEATURE_KIND:  # its one src is its brief, and its place in the queue is its date
+                raise BacklogError(f"{entry_id} is a feature, not a problem that can be met again")
+            return replace(entry, usd=round(entry.usd + usd, 2), minutes=entry.minutes + minutes, src=tuple(dict.fromkeys([*entry.src, *src])))
+
+        return self._change(entry_id, again)
+
     def close(self, entry_id: str) -> None:
         """Remove the entry `entry_id`; its number is not reused. Raises BacklogError naming the id when absent."""
 
@@ -310,30 +343,37 @@ class BacklogStore:
     def block(self, entry_id: str, reason: str) -> None:
         """Hold the entry back from a batch with `reason`. Raises BacklogError naming the id when absent."""
         _check_value("blocked reason", reason)
-        self._set_blocked(entry_id, reason)
+        self._change(entry_id, lambda entry: replace(entry, blocked=reason))
 
     def unblock(self, entry_id: str) -> None:
         """Clear the blocked reason of `entry_id`. Raises BacklogError naming the id when absent."""
-        self._set_blocked(entry_id, None)
+        self._change(entry_id, lambda entry: replace(entry, blocked=None))
 
-    def _set_blocked(self, entry_id: str, reason: str | None) -> None:
-        def change(lines: list[str]) -> tuple[list[str], None]:
+    def _change(self, entry_id: str, update: Callable[[Entry], Entry]) -> Entry:
+        """Replace the line of `entry_id` by its `update`; -> the new entry."""
+
+        def change(lines: list[str]) -> tuple[list[str], Entry]:
             index = self._find(lines, entry_id)
             entry = parse_line(lines[index])
             if entry is None:  # _find returns only parsed entries
                 raise BacklogError(f"backlog entry {entry_id} does not parse")
-            return [*lines[:index], render_line(replace(entry, blocked=reason)), *lines[index + 1 :]], None
+            new = update(entry)
+            return [*lines[:index], render_line(new), *lines[index + 1 :]], new
 
-        self.mutate(change)
+        return self.mutate(change)
+
+
+def _check_src(src: Sequence[str]) -> None:
+    for item in src:
+        _check_value("src", item)
+        if _SRC_SEP in item:
+            raise BacklogError(f"src {item!r} holds the src separator {_SRC_SEP!r}")
 
 
 def _check_text(problem: str, done: str, src: Sequence[str]) -> None:
     _check_value("problem", problem, BACKLOG_PROBLEM_MAX)
     _check_value("done", done, BACKLOG_DONE_MAX)
-    for item in src:
-        _check_value("src", item)
-        if _SRC_SEP in item:
-            raise BacklogError(f"src {item!r} holds the src separator {_SRC_SEP!r}")
+    _check_src(src)
     if reports_finished_work(problem) or reports_finished_work(done):
         raise BacklogError("the entry reports finished work; file open work only")
 
@@ -370,7 +410,43 @@ def brief_path(repo: Path, entry: Entry) -> Path:
     return brief_file(repo, entry.src[0])
 
 
-def backlog_store(folder: str | os.PathLike[str], environ: Mapping[str, str], path: str | os.PathLike[str] | None = None) -> BacklogStore:
-    """The backlog file of the main checkout that holds `folder` (or the file at `path` when given). The origin is the checkout name, plus the batch of ENV_BACKLOG_BATCH in `environ`."""
+def backlog_store(folder: str | os.PathLike[str], environ: Mapping[str, str]) -> BacklogStore:
+    """The backlog of the main checkout that holds `folder`. The origin is the checkout name, plus the batch of ENV_BACKLOG_BATCH in `environ`."""
     main = main_checkout(folder)
-    return BacklogStore(path or main / BACKLOG_NOTES_PATH, main.name, environ.get(ENV_BACKLOG_BATCH) or None)
+    return BacklogStore(main / BACKLOG_NOTES_PATH, main.name, environ.get(ENV_BACKLOG_BATCH) or None)
+
+
+def pipeline_store(filed_from: str | os.PathLike[str], environ: Mapping[str, str], texts: Sequence[str] = ()) -> BacklogStore:
+    """The backlog of the pipeline project, for an entry the project of `filed_from` files. It may be public: the origin of another project names neither
+    that project nor its batch, and BacklogError is raised when one of `texts` names that project or the home folder."""
+    target, source = pipeline_project(environ), main_checkout(filed_from)
+    if source == target:
+        return backlog_store(target, environ)
+    private = re.compile(rf"(?<!\w){re.escape(source.name)}(?!\w)|{re.escape(str(Path.home()))}(?!\w)", re.IGNORECASE)
+    if any(private.search(text) for text in texts):
+        raise BacklogError("the backlog of the pipeline project may be public: name no project, path or data of this project in an entry there")
+    return BacklogStore(target / BACKLOG_NOTES_PATH, BACKLOG_OTHER_ORIGIN, BACKLOG_OTHER_LOOP if environ.get(ENV_BACKLOG_BATCH) else None)
+
+
+def unknown_task(text: str, folders: Sequence[str | os.PathLike[str]], environ: Mapping[str, str]) -> str:
+    """-> why the task `text` names (FIX_TASK_FORMS) is no task: no entry of that id in the backlog of one
+    of `folders`, or of the pipeline project. "" when it is one, or none is named."""
+    m = re.search(FIX_TASK_RE, text)
+    if m is None or m["task"] is None:
+        return ""
+    try:
+        stores = [pipeline_store(folders[0], environ)] if m["pipeline"] else [backlog_store(folder, environ) for folder in folders]
+    except BacklogError as err:
+        return str(err)
+    known = any(entry.id == m["task"] for store in stores for entry in store.entries(include_blocked=True))
+    return "" if known else f"no backlog entry {m['task']} there: file it first, or say `no task: <reason>`"
+
+
+def pipeline_project(environ: Mapping[str, str], home: str = HOME) -> Path:
+    """-> the main checkout of the project the pipeline is built in: ENV_PIPELINE_PROJECT of `environ`,
+    else the path the config sync left in the pipeline home `home`.
+    BacklogError when neither names a git checkout on this machine."""
+    named = environ.get(ENV_PIPELINE_PROJECT) or "".join(read_lines(Path(home, PIPELINE_PROJECT_FILE))).strip()
+    if not os.path.isdir(named) or not git_dirs(named)[1]:
+        raise BacklogError(f"the pipeline project is not known here ({named or 'no path'} is no git checkout): set {ENV_PIPELINE_PROJECT} to its folder")
+    return main_checkout(named)

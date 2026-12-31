@@ -6,6 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration import FIX_ROOT_CAUSE_FORMS
 from pipeline.report_write import FIX_KEYS
 
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
@@ -25,7 +26,6 @@ ACTION_PHRASES = (
 READ_PHRASES = ("BLOCKED and ESCALATE files", "`ask` event", "ask report files", "TASKS.md", "metrics file")
 HONESTY_PHRASES = ("Report only what you ran", "Never mark a test skipped to pass it", "Never write fixed")
 STOP_PHRASES = ("The proof command passes", "A second cause shows up", "needs a redesign")
-BACKLOG_PHRASE = "One entry per cause"
 
 
 def read(path):
@@ -93,10 +93,11 @@ class FixerAgent(unittest.TestCase):
         for phrase in STOP_PHRASES:
             self.assertIn(phrase, self.text, f"stop rule missing: {phrase}")
 
-    def test_backlog_line_rule_present(self):
-        self.assertIn(BACKLOG_PHRASE, self.text)
-        self.assertIn("backlog.md", self.text)
-        self.assertIn("fix_report.py backlog --cause C --sentence S --done D --report R", self.text)
+    def test_root_cause_rule_names_each_form_and_command(self):
+        for form in FIX_ROOT_CAUSE_FORMS:
+            self.assertIn(f"`{form}`", self.text)
+        for command in ("cs-backlog list", "cs-backlog seen ID", "cs-backlog add --kind", "--pipeline"):
+            self.assertIn(command, self.text)
 
     def test_report_names_changed_files_and_commits_them(self):
         self.assertIn('"files": ["<repo-relative', self.text)

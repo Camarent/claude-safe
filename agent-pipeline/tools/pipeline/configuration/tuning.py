@@ -113,7 +113,17 @@ JSON_KEYS_SUMMARY_MAX = 12  # leads_docs._json_top: a dict with more keys is sum
 STEM_MIN_CHARS = 4  # leads_docs._refs_in: a file stem shorter than this is never taken as named in a text
 MENTION_MAX_FILES = 2  # leads_docs._code_lines: a name mentioned in more files than this is not listed
 RETRO_ROUNDS_TAIL_FROM = 3  # retro round distribution: a task that passed at this review round or later counts in the "3+" bucket
-RETRO_COST_SHAPE_MIN_TASKS = 3  # retro cost-shape signal: fewer tasks than this give no median to compare with
+RETRO_COST_TOP = 3  # retro top-cost signal: how many of the costliest causes of a stage are named
+RETRO_COST_MIN_USD = 1.0  # retro top-cost signal: a cause that weighs less (backlog_queue.cost_weight) is not named
+RETRO_RED_MIN = 2  # retro top-cost signal: red results of one task from which its later sessions count as rework
+RETRO_STOP_MAX_MIN = 60  # retro top-cost signal: most minutes one stop counts; a longer one is a night, not work of the pipeline
+RETRO_RULE = (  # what the lead writes and does in a retro, printed by `orch.py retro`
+    "(<= 15 lines: the three costliest signals with numbers, one-line root cause each, and its end: `task <id> in the project`, "
+    "`task <id> in the pipeline project` or `no task: <reason>`). The retro files tasks and fixes nothing; one root cause is one task: "
+    "`cs-backlog seen` for one that a fix report or `cs-backlog list` has, else `cs-backlog add`; `--pipeline` for a fault of the pipeline, "
+    "with no project name, path or data and no `--src`: that backlog may be public."
+)
+COST_HOUR_USD = 4.0  # what an hour weighs in USD when costs are ranked: 251 logged fixer runs took 90 USD and 24 hours
 RETRO_THOUSAND = 1000  # retro token counts: the divisor and the threshold of the "k" suffix
 SECONDS_PER_HOUR = 3600  # retro lead cost: a duration at or above this prints in hours
 GREP_ARGS_WITH_FILE_MIN = 2  # lp_share: a grep with a pattern and a named file (last argument) is a known location

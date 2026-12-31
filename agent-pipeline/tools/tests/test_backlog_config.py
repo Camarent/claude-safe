@@ -87,7 +87,7 @@ class BacklogConfigValuesTest(unittest.TestCase):
         self.assertEqual((backlog.BACKLOG_PROBLEM_MAX, backlog.BACKLOG_DONE_MAX), (200, 200))
         self.assertEqual(backlog.BACKLOG_LOCK_WAIT_S, 10.0)
         self.assertTrue(backlog.BACKLOG_WRAPPER.endswith("backlog"))
-        self.assertEqual(backlog.BACKLOG_AGENT_SUBCOMMANDS, ("add", "list"))
+        self.assertEqual(backlog.BACKLOG_AGENT_SUBCOMMANDS, ("add", "list", "seen"))
 
     def test_feature_kind_is_not_an_entry_kind(self):
         self.assertEqual(backlog.BACKLOG_FEATURE_KIND, "feature")

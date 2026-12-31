@@ -97,7 +97,7 @@ BASH_ALLOW = (  # `Bash(<pattern>)` entries of the headless allowlist; a compoun
     ),  # servectl: only its start/stop/list subcommands (the server wrapper, see SERVE_SUBCOMMANDS)
     *(
         f"{BACKLOG_WRAPPER} {s}{arg}" for s in BACKLOG_AGENT_SUBCOMMANDS for arg in ("", " *")
-    ),  # cs-backlog: agents run only its add and list subcommands (BACKLOG_AGENT_SUBCOMMANDS); cmd_guard_rules.backlog_why denies the rest
+    ),  # cs-backlog: agents run only its add, list and seen subcommands (BACKLOG_AGENT_SUBCOMMANDS); cmd_guard_rules.backlog_why denies the rest
     REPORT_WRITE_CMD,
     f"{REPORT_WRITE_CMD} *",
 )

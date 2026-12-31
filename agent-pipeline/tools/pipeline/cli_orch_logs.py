@@ -3,7 +3,7 @@
 import os
 import sys
 
-from .configuration import EV_DISPATCH, EV_REPORT
+from .configuration import EV_DISPATCH, EV_REPORT, RETRO_RULE, WORK_DIR
 from .triggers import trigger_log
 from .util import TOOLS, read_jsonl
 
@@ -20,6 +20,11 @@ def cmd_triggers(a) -> None:
         print(
             f"{r['ts']} {r['stage']} {r['id']} {r['step'] or 'request'} {r['agent']} {r.get('model') or 'default'}/{r.get('effort') or 'default'} -> {v} important={imp} | {r['why']}"
         )
+
+
+def retro_task(stage: str) -> str:
+    """-> the last line of `orch.py retro`: the file the lead writes for STAGE and what the retro does."""
+    return f"Write {WORK_DIR}/{stage}/retro/retro.md {RETRO_RULE}"
 
 
 def incident_lines(a):

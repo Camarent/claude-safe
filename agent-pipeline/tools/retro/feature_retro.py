@@ -4,6 +4,7 @@ Usage: feature_retro.py --feature-dir .work/F [--out FILE]. No model; the lead r
 
 import argparse
 import collections
+import glob
 import os
 import re
 import sys
@@ -15,15 +16,18 @@ from pipeline.configuration import (
     EV_GATE_CMD,
     EV_PROVIDER_FALLBACK,
     EV_SESSION,
+    FIXES_DIR,
     GATE_TIME_WARN_KEY,
     HOME,
     METRICS_LOG,
     ORCH_LOG,
+    PHASES_DIR,
     RETRO_ASK_CAUSE_CHARS,
     WORK_DIR,
     ConfigError,
     project,
 )
+from pipeline.fixer_report import parse_header, report_root_cause
 from pipeline.util import read_jsonl, work_path
 
 from retro import agent_cost, block_causes, gate_stats, lead_cost, ledger
@@ -138,6 +142,17 @@ def fixer_line(feature_dir):
     return fixer_metrics.summary_line(rows)
 
 
+def root_cause_lines(feature_dir) -> list[str]:
+    """-> one line per fix report of the feature: its phase, ask and cause, and what became of the root cause."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(glob.escape(feature_dir), PHASES_DIR, "*", FIXES_DIR, "*.md"))):
+        text = read(path)
+        if header := parse_header(text):
+            phase = os.path.basename(os.path.dirname(os.path.dirname(path)))
+            out.append(f"- {phase} {header.ask_id}, cause {header.cause}: root cause {report_root_cause(text) or 'not recorded'}")
+    return out
+
+
 def _signal_phases(data):
     """-> {signal name: [phase, ...]} for every signal tripped in data."""
     names: dict = {}
@@ -206,7 +221,7 @@ def main(argv=None):
         gate_lines(a.feature_dir, a.dir) + lsp_health_line(),
         fallback_lines(a.feature_dir, a.dir),
     )
-    text += "\n## Fixer runs (script)\n- " + fixer_line(a.feature_dir) + "\n"
+    text += "\n## Fixer runs (script)\n- " + "\n".join([fixer_line(a.feature_dir), *root_cause_lines(a.feature_dir)]) + "\n"
     text += "\n".join(vibe_failures.section(phase_orch_logs(a.feature_dir))) + "\n"
     text += "\n".join(shared_lines(a.feature_dir)) + "\n"
     lead = lead_cost.feature_lines(a.feature_dir, a.lead_log or [os.path.join(HOME, "projects")])

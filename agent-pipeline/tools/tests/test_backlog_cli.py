@@ -12,8 +12,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # the tool lives one folder up
 import cs_backlog
-from pipeline.backlog_file import BacklogStore
+from pipeline.backlog_file import BacklogError, BacklogStore, pipeline_project
 from pipeline.backlog_state import LoopState
+from pipeline.configuration import ENV_PIPELINE_PROJECT, PIPELINE_PROJECT_FILE
 
 NOTES = Path(".notes") / "backlog.md"
 CLEAN_ENV: dict[str, str] = {}
@@ -134,6 +135,79 @@ class BacklogCliTest(unittest.TestCase):
         self.assertEqual(_add(self.repo, "Filed from worktree", cwd=worktree)[0], 0)
         self.assertIn("Filed from worktree", _file(self.repo).read_text(encoding="utf-8"))
         self.assertFalse((worktree / NOTES).exists())
+
+    def test_seen_adds_cost_and_source_to_the_entry_and_keeps_it_one(self):
+        _add(self.repo, "Gate flakes")
+        for cost in ("1.25", "0.5"):
+            code, out, _ = _run(["seen", "L1", "--cost", cost, "--minutes", "20", "--src", "fixes/a.md"], self.repo)
+            self.assertEqual(code, 0)
+        (entry,) = BacklogStore(_file(self.repo), "p").entries()
+        self.assertEqual((entry.usd, entry.minutes, entry.src), (1.75, 40, ("fixes/a.md",)))
+        self.assertIn("| cost: 1.75 USD, 40 min", out)
+
+    def test_seen_refuses_an_unknown_id_and_a_bad_cost_and_writes_nothing(self):
+        _add(self.repo, "Gate flakes")
+        before = _file(self.repo).read_bytes()
+        for args in (
+            ["L9", "--cost", "1"],
+            ["L1", "--cost", "-1"],
+            ["L1", "--cost", "nan"],
+            ["L1", "--minutes", "-5"],
+            ["L1", "--cost", "100.01"],
+            ["L1", "--minutes", "1441"],
+        ):
+            code, _, err = _run(["seen", *args], self.repo)
+            self.assertEqual((code, bool(err)), (1, True), args)
+        self.assertEqual(_file(self.repo).read_bytes(), before)
+
+    def _pipeline_repo(self) -> Path:
+        pipeline = self.scratch / "pipeline"
+        pipeline.mkdir()
+        _git(pipeline, "init", "-q")
+        return pipeline
+
+    def test_pipeline_files_in_the_pipeline_project_and_names_no_other_project(self):
+        pipeline = self._pipeline_repo()
+        env = {ENV_PIPELINE_PROJECT: str(pipeline), "CS_BACKLOG_BATCH": "b7"}
+        code, _, _ = _run(["add", "--pipeline", "--kind", "bug", "--problem", "Gate hangs", "--done", "it ends"], self.repo, env)
+        self.assertEqual(code, 0)
+        self.assertEqual(_run(["seen", "L1", "--pipeline", "--cost", "2"], self.repo, env)[0], 0)
+        (entry,) = BacklogStore(_file(pipeline), "p").entries()
+        self.assertEqual((entry.origin, entry.usd), ("another-project@loop", 2.0))
+        self.assertNotIn("b7", _file(pipeline).read_text(encoding="utf-8"))
+        self.assertFalse(_file(self.repo).exists())
+
+    def test_pipeline_refuses_a_source_and_a_text_that_names_the_filing_project(self):
+        pipeline = self._pipeline_repo()
+        env = {ENV_PIPELINE_PROJECT: str(pipeline)}
+        add = ["add", "--pipeline", "--kind", "bug", "--done", "it ends", "--problem"]
+        self.assertEqual(_run([*add, "Gate hangs"], self.repo, env)[0], 0)
+        before = _file(pipeline).read_bytes()
+        for argv in (
+            [*add, "Merge stops", "--src", "fixes/a.md"],
+            ["seen", "L1", "--pipeline", "--src", "fixes/a.md"],
+            [*add, f"Merge stops in {self.repo.name.upper()}"],
+            [*add, f"Merge stops at {Path.home()}/x"],
+        ):
+            code, _, err = _run(argv, self.repo, env)
+            self.assertEqual((code, "may be public" in err), (1, True), argv)
+        self.assertEqual(_file(pipeline).read_bytes(), before)
+
+    def test_pipeline_in_the_pipeline_project_itself_keeps_its_own_origin(self):
+        pipeline = self._pipeline_repo()
+        env = {ENV_PIPELINE_PROJECT: str(pipeline), "CS_BACKLOG_BATCH": "b7"}
+        self.assertEqual(_run(["add", "--pipeline", "--kind", "bug", "--problem", "The pipeline hangs", "--done", "it ends"], pipeline, env)[0], 0)
+        self.assertEqual(BacklogStore(_file(pipeline), "p").entries()[0].origin, "pipeline@b7")
+
+    def test_the_pipeline_project_is_the_one_the_sync_named_and_an_unknown_one_is_refused(self):
+        pipeline, home = self._pipeline_repo(), self.scratch / "home"
+        home.mkdir()
+        with self.assertRaisesRegex(BacklogError, "not known here"):
+            pipeline_project({}, str(home))
+        (home / PIPELINE_PROJECT_FILE).write_text(f"{pipeline}\n", encoding="utf-8")
+        self.assertEqual(pipeline_project({}, str(home)), pipeline)
+        with self.assertRaisesRegex(BacklogError, "is no git checkout"):
+            pipeline_project({ENV_PIPELINE_PROJECT: str(self.scratch / "gone")}, str(home))
 
     def test_batch_env_gives_project_at_batch_origin(self):
         self.assertEqual(_add(self.repo, "Batched item", environ={"CS_BACKLOG_BATCH": "backlog-auto-3"})[0], 0)

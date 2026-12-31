@@ -16,7 +16,7 @@ from pipeline.configuration import (
     FIX_RUN_FAILED,
     FIXES_DIR,
 )
-from pipeline.fixer_report import FixHeader, parse_header, report_files, uncommitted, uncommitted_note
+from pipeline.fixer_report import FixHeader, note_partial, parse_header, report_files, uncommitted, uncommitted_note
 
 
 def report_path(stage: str, ask_id: str) -> str:
@@ -65,12 +65,13 @@ def _check_commits(reports: Sequence[str], work_dir: str) -> str:
             gone = uncommitted(files, Path(work_dir)) if files else []
         except (subprocess.CalledProcessError, OSError) as err:
             sys.stderr.write(FIX_COMMIT_CHECK_FAILED.format(work_dir=work_dir, error=err) + "\n")
+            for report in reports:
+                note_partial(report)
             return FIX_PARTIAL
         if not gone:
             continue
         missing.extend(gone)
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(uncommitted_note(gone) + "\n")
+        note_partial(path, uncommitted_note(gone))
     if not missing:
         return FIX_FIXED
     sys.stderr.write(uncommitted_note(list(dict.fromkeys(missing))) + "\n")

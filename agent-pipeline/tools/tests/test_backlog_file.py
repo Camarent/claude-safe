@@ -144,8 +144,6 @@ class BacklogFileTest(unittest.TestCase):
         repo.mkdir()
         self.assertEqual(backlog_store(repo, {ENV_BACKLOG_BATCH: "backlog-auto-3"}).add("nit", "Batch nit", "done").origin, "claude-safe@backlog-auto-3")
         self.assertEqual(backlog_store(repo, {}).add("nit", "Plain nit", "done").origin, "claude-safe")
-        self.assertEqual(backlog_store(repo, {}, path=folder / "other.md").add("nit", "Other nit", "done").id, "L1")
-        self.assertTrue((folder / "other.md").is_file())
 
     def test_unparsed_line_stays_byte_for_byte(self):
         odd = "* an old line   with  spaces | and a pipe"
@@ -232,6 +230,17 @@ class BacklogFileTest(unittest.TestCase):
         self.assertEqual(entry.origin, "main")
         self.assertTrue((main.resolve() / ".notes" / "backlog.md").is_file())
         self.assertFalse((worktree / ".notes" / "backlog.md").exists())
+
+
+class SeenTest(unittest.TestCase):
+    def test_a_feature_is_refused_and_keeps_its_one_brief(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "brief.md").write_text("build it", encoding="utf-8")
+        store = _store(folder)
+        entry = store.add_feature("Big job", "it runs", "brief.md", folder)
+        with self.assertRaisesRegex(BacklogError, "is a feature"):
+            store.seen(entry.id, 1.0, 0, ("a.md",))
+        self.assertEqual(store.entries(), [entry])
 
 
 class OneOwnerTest(unittest.TestCase):

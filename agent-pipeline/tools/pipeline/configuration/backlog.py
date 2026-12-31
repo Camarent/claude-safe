@@ -12,12 +12,20 @@ BACKLOG_FIELD_SEP = " | "  # the text between two fields of one rendered entry l
 BACKLOG_FIELD_DONE = "done"  # the label of the done field in a rendered entry
 BACKLOG_FIELD_SRC = "src"  # the label of the source field (where the entry was filed from)
 BACKLOG_FIELD_FROM = "from"  # the label of the field that names the filing agent or task
+BACKLOG_FIELD_COST = "cost"  # the label of the field that sums what the problem of an entry has cost so far
 BACKLOG_FIELD_BLOCKED = "blocked"  # the label of the field that marks an entry held back from a batch
 BACKLOG_NEXT_ID_MARK = "next-id"  # the marker line that holds the next free entry id
 BACKLOG_LOCK_WAIT_S = 10.0  # seconds a writer waits for the backlog.md lock before it gives up
 ENV_BACKLOG_BATCH = "CS_BACKLOG_BATCH"  # env var that overrides the batch folder name (BACKLOG_BATCH)
+BACKLOG_SEEN_MAX_USD = 100.0  # most USD one `cs-backlog seen` call may add
+BACKLOG_SEEN_MAX_MIN = 1440  # most minutes one `cs-backlog seen` call may add: a day
+BACKLOG_COST_MIN_USD = 5.0  # an entry whose cost weighs less keeps its place by date: a small nit never passes a feature
+BACKLOG_OTHER_ORIGIN = "another-project"  # the origin of an entry a project files with --pipeline: that backlog may be public, so it names no project
+BACKLOG_OTHER_LOOP = "loop"  # the batch part of that origin when a loop session filed the entry; the batch name stays in its project
+ENV_PIPELINE_PROJECT = "CS_PIPELINE_PROJECT"  # env var that names the checkout the pipeline is built in; it wins over PIPELINE_PROJECT_FILE
+PIPELINE_PROJECT_FILE = ".pipeline-project"  # the file in the pipeline home where the config sync leaves the path of that checkout
 BACKLOG_BATCH = "backlog-batch"  # the batch folder name when neither the flag nor the env var names one
-BACKLOG_AGENT_SUBCOMMANDS = ("add", "list")  # the only cs-backlog subcommands an agent may run (cmd_guard denies the rest)
+BACKLOG_AGENT_SUBCOMMANDS = ("add", "list", "seen")  # the only cs-backlog subcommands an agent may run (cmd_guard denies the rest)
 BACKLOG_READERS = (
     "cat",
     "diff",

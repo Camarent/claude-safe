@@ -131,6 +131,12 @@ class BlockedNoticeTest(unittest.TestCase):
                         self.assertTrue(text.endswith(BLOCKED_NOTICE_TOOLING), text)
                         self.assertEqual(self.err.getvalue(), BLOCKED_NOTICE_TOOLING + "\n")
 
+    def test_the_message_says_what_became_of_the_root_cause(self):
+        self._report(FIX_CAUSES[0], FIX_NEEDS_LEAD, "root cause: task L7 in the pipeline project")
+        quiet = _Sender()
+        self._notice(None, quiet)
+        self.assertRegex(quiet.texts[0], r"\nRoot cause after the fixer: \S+: task L7 in the pipeline project\n")
+
     def test_a_choice_the_fixer_made_itself_is_no_question(self):
         for status in (FIX_FIXED, FIX_PARTIAL):
             self._report("plan", status, "decision: took option B")

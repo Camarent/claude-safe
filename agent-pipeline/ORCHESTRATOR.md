@@ -25,7 +25,7 @@ Read only when starting pipeline work (planning or running stages). Agents and o
 
 **Docs follow the pipeline:** any change to tools, steps, flags, agents or `pipeline.json` keys updates the docs that describe them in the same pass.
 
-**Pipeline errors: fix the root cause.** On a BLOCKED step or pipeline error, do not just patch the task file and retry: find why the pipeline allowed it (plan check, brief, tool, docs), fix that with a test, then retry. Report the symptom fix and the root fix.
+**Pipeline errors: fix the root cause.** On a BLOCKED step or pipeline error, do not just patch the task file and retry: find why the pipeline allowed it (plan check, brief, tool, docs), fix that with a test, then retry. Report the symptom fix and what became of the root cause: fixed, task added to the project, or task added to the pipeline project (`cs-backlog add --pipeline`).
 
 **Driver stop summary:** a BLOCKED stop prints a block summary per ask: the task title, then the report's verdict, counts and blocking lines. The lead acts on that summary; it opens a report or greps only when the summary does not answer.
 
@@ -127,7 +127,7 @@ Terse output: all agents except docs-writer, publisher, fixer and plan-reviewer 
 ## Lessons
 - Every failure, stall or repeated round yields a lesson. Name the cause in one line, then fix it where the cause lives, in the same pass, in one place only: one agent's behaviour or output format -> that `agents/<name>.md`; orchestration (order, retries, what the brief embeds, gates, caps) -> driver code (`cs-wave`, `pipeline/*.py`) plus a test, and a rule here only when no code can enforce it; plan or brief quality -> the architect description or the brief template in `practices/planning.md`; project facts (paths, env, data, domain quirks, lint rules) -> the project's CLAUDE.md, `.notes`, lint config or TEAM.md, never the shared pipeline. Prefer a script that enforces over text that asks. Never copy one lesson into several files. A lesson that names a project, path, env var or ID is a project lesson. New detail goes to the matching `practices/` file.
 - `orch.py report --text` fills only a missing or blank report file; it never overwrites an agent-written report.
-- Retro: when `/run-feature` says `retro needed`, run `orch.py retro`, write `.work/<stage>/retro/retro.md`, and fix the pipeline in the same pass; numbers: `practices/orch-pipeline.md` "Retro".
+- Retro: when `/run-feature` says `retro needed`, run `orch.py retro` and write `.work/<stage>/retro/retro.md`; the retro files tasks and fixes nothing; rules: `practices/orch-pipeline.md` "Retro".
 - Post-publish steps: `index-refresh` (default on, flag `no-index`; a script after each batch merge, failure only warns) and `live-check` (`UI: yes` plus a `PUBLISH:` line, flag `no-live`; always `no-live` for private claude.ai artifacts, since the browser cannot log in). FAIL -> ask_main. No hand work by the lead.
 - After the audits, `master-merged` runs (for a pushed repo with a PR: the `pr_steps.py merge` script step; local repos: `local-merge`, where the lead only confirms and then runs `orch.py skip --step master-merged`). Then `release` (last phase only), `push-master`, `republish` (only with a `PUBLISH:` line), `index-refresh` and `live-check`. Details: `practices/orch-pipeline.md`.
 - `ci_available` (project setting, default true): set false for a repo where no CI runs; `pr-ready` and `master-merged` then rely on the local gates. Details: `practices/orch-pipeline.md`.

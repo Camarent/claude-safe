@@ -249,7 +249,7 @@ class RunChosenTest(unittest.TestCase):
 
     def test_agent_run_is_denied_and_no_allow_entry_is_added(self):
         self.assertNotEqual(backlog_why([f"{BACKLOG_WRAPPER} run {self.first}"]), "")
-        self.assertEqual(BACKLOG_AGENT_SUBCOMMANDS, ("add", "list"))
+        self.assertEqual(BACKLOG_AGENT_SUBCOMMANDS, ("add", "list", "seen"))
 
 
 if __name__ == "__main__":
