@@ -89,20 +89,45 @@ def workflow_rows(runs) -> list[dict]:
     return [x for x in runs if "started" in x]
 
 
+def _settled(read, polls):
+    """-> a read that gives the runs of READ only once they are all finished and the same in more than POLLS reads in a row: a workflow may
+    register after another one ended."""
+    last, same = None, 0
+
+    def settled():
+        nonlocal last, same
+        runs = read()
+        now = sorted((x["name"], x["status"], x["conclusion"], str(x.get("id"))) for x in runs)
+        last, same = now, same + 1 if now == last else 1
+        return runs, same > polls and all(x["status"] == "COMPLETED" for x in runs)
+
+    return settled
+
+
+def _finished(read, polls):
+    """-> a read that gives the runs of READ and True once all are finished; no run at all counts after more than POLLS reads."""
+    empty = 0
+
+    def finished():
+        nonlocal empty
+        runs = read()
+        empty = empty + 1 if not runs else 0
+        return runs, all(x["status"] == "COMPLETED" for x in runs) if runs else empty > polls
+
+    return finished
+
+
 def ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock, sha=None):
-    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet); with the final gates on CI in every repo, and also while a repo with workflows shows checks but no workflow run. `head_runs(repo, cfg, sha)` reads the runs of the head; `sha` is the head already chosen, None reads the PR head."""
+    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet); with the final gates on CI every list is (_settled). `head_runs(repo, cfg, sha)` reads the runs of the head; `sha` is the head already chosen, None reads the PR head."""
     if sha is None:
         sha = pr_base.view(repo, br, "headRefOid")
-    on_ci, workflows = final_gates_on_ci(cfg), has_workflows(repo)
-    empty = 0
     watch = QueuedWatch()
+    judge = _settled if final_gates_on_ci(cfg) else _finished
+    attempt = judge(lambda: head_runs(repo, cfg, sha), CI_EMPTY_POLLS if final_gates_on_ci(cfg) or has_workflows(repo) else 0)
 
     def read():
-        nonlocal empty
-        runs = head_runs(repo, cfg, sha)
-        late = not runs or (on_ci and workflows and not workflow_rows(runs))
-        empty = empty + 1 if late else 0
-        if all(x["status"] == "COMPLETED" for x in runs) and (not late or not (workflows or on_ci) or empty > CI_EMPTY_POLLS):
+        runs, done = attempt()
+        if done:
             return runs
         watch.tick(queued_unstarted(runs), br)
         return None

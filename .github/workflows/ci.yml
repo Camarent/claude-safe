@@ -16,7 +16,7 @@ concurrency:  # a new push to a PR cancels the run of its old head; every other 
 jobs:
   checks:
     needs: cov-shard
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -80,7 +80,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
       - name: every coverage shard must pass (a failed or skipped shard fails this job)
-        if: always()
+        if: ${{ !cancelled() }}
         run: test "${{ needs.cov-shard.result }}" = success
 
   cov-shard:

@@ -41,8 +41,10 @@ class FakeClock:
 class FakeGh:
     """The `gh` of a repo whose PR of BR is open: RUNS are the answers of `gh run list` in order (the last one repeats), CHECKS the check runs of other apps. Other commands run as they are."""
 
-    def __init__(self, repo, *runs, checks=(), state="OPEN", unreadable=False):
+    def __init__(self, repo, *runs, checks=(), state="OPEN", unreadable=False, heads=(), forbidden=False):
         self.repo, self.runs, self.checks, self.state, self.unreadable = repo, list(runs), checks, state, unreadable
+        self.heads = list(heads)  # the first answers for the PR head; then the tip of BR
+        self.forbidden = forbidden  # the token may not read check runs
         self.calls = []
         self.real = pr_base.run
 
@@ -62,8 +64,16 @@ class FakeGh:
     def answer(self, line):
         if line.startswith("run list"):
             return self.run_list()
+        if line.startswith("api") and self.forbidden:
+            return 1, "HTTP 403: Resource not accessible by personal access token"
         table = {
-            "pr view": lambda: json.dumps({"state": self.state, "headRefOid": git(self.repo, "rev-parse", BR), "isDraft": True}),
+            "pr view": lambda: json.dumps(
+                {
+                    "state": self.state,
+                    "headRefOid": self.heads.pop(0) if self.heads and "headRefOid" in line else git(self.repo, "rev-parse", BR),
+                    "isDraft": True,
+                }
+            ),
             "api": lambda: json.dumps({"check_runs": [{"name": n, "status": st, "conclusion": c, "app": {"slug": "app"}} for n, (st, c) in self.checks]}),
             "repo view": lambda: json.dumps({"nameWithOwner": "o/r"}),
             "pr list": lambda: json.dumps([{"number": 1, "url": "u"}] if self.state == "OPEN" else []),
@@ -157,8 +167,28 @@ class ReadCi(RepoCase):
         self.assertEqual(verdict, FAIL)
         self.assertIn("tests/test_a.py::test_b", text)
 
-    def test_a_cancelled_run_is_not_green(self):
-        self.gh({"ci": CANCELLED})
+    def test_a_cancelled_run_blocks_and_is_no_red(self):
+        self.gh({"ci": CANCELLED, "lint": OK})
+        verdict, text = self.read()
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn("ci", text)
+
+    def test_a_failure_that_cancelled_other_jobs_is_red(self):
+        self.gh({"ci": RED}, checks=[("shard 1", RED), ("shard 2", CANCELLED)])
+        self.assertEqual(self.read()[0], FAIL)
+
+    def test_a_head_that_moved_during_the_wait_blocks(self):
+        for conclusion in (OK, RED, CANCELLED):
+            with self.subTest(conclusion):
+                fake = self.gh({"ci": conclusion})
+                tip = git(self.d, "rev-parse", BR)
+                fake.heads = [tip, "0" * 40, "0" * 40]
+                verdict, text = self.read()
+                self.assertEqual(verdict, BLOCKED)
+                self.assertIn("moved", text)
+
+    def test_a_second_workflow_that_registers_late_is_waited_for(self):
+        self.gh({"lint": OK}, {"lint": OK}, {"lint": OK, "ci": RUNNING}, {"lint": OK, "ci": RED})
         self.assertEqual(self.read()[0], FAIL)
 
     def test_a_run_that_never_ends_blocks(self):
@@ -174,11 +204,22 @@ class ReadCi(RepoCase):
         for name, runs, checks in (
             ("no run", {}, ()),
             ("a skipped run (a workflow that leaves drafts out)", {"ci": SKIP}, ()),
+            ("one workflow skipped, another green", {"lint": OK, "ci": SKIP}, ()),
+            ("a skipped job in a green workflow", {"ci": OK}, [("test", SKIP), ("lint", OK)]),
             ("only another app's check, while the repo has workflows", {}, [("scan", OK)]),
         ):
             with self.subTest(name):
                 self.gh(runs, checks=checks)
                 self.assertEqual(self.read()[0], "")
+
+    def test_check_runs_that_cannot_be_read_give_no_verdict(self):
+        self.gh({"ci": OK}, forbidden=True)
+        self.assertEqual(self.read()[0], "", "a skipped job would not show")
+
+    def test_an_optional_check_may_be_skipped(self):
+        self.write_cfg(checks_optional=["deploy"])
+        self.gh({"ci": OK}, checks=[("deploy", SKIP)])
+        self.assertEqual(self.read()[0], DONE)
 
     def test_a_check_of_another_app_does_not_hide_a_workflow_that_registers_late(self):
         self.gh({}, {"ci": RED}, checks=[("scan", OK)])
@@ -298,6 +339,19 @@ class PrReady(RepoCase):
         with self.assertRaisesRegex(pr_base.BlockedError, "`false`"):
             self.ready()
 
+    def test_silent_ci_and_no_gates_block(self):
+        del self.cfg["gates"], self.cfg["gates_final"]
+        self.write_cfg()
+        self.gh({})
+        with self.assertRaisesRegex(pr_base.BlockedError, "no gates"):
+            self.ready()
+
+    def test_a_cancelled_run_blocks_with_no_fix_round(self):
+        self.gh({"ci": CANCELLED})
+        with self.assertRaises(pr_base.BlockedError) as caught:
+            self.ready()
+        self.assertNotIsInstance(caught.exception, (pr_checks.FindingsFoundError, pr_checks.CiRedError))
+
     def test_red_ci_starts_a_fix_round_until_the_last_one(self):
         self.gh({"ci": RED})
         with self.assertRaises(pr_checks.FindingsFoundError):
@@ -318,10 +372,32 @@ class PrReady(RepoCase):
 
 
 class Merge(RepoCase):
+    def wait(self):
+        """-> True when the merge may go on (a block raises)."""
+        pr_checks._checks_wait(self.d, project(self.d), BR, FakeClock())
+        return True
+
+    def test_green_ci_merges(self):
+        self.gh({"ci": OK})
+        self.assertTrue(self.wait())
+
+    def test_no_usable_ci_result_blocks_the_merge(self):
+        for runs in ({}, {"ci": SKIP}, {"ci": OK, "test": SKIP}, {"ci": CANCELLED}):
+            with self.subTest(runs):
+                self.gh(runs)
+                with self.assertRaises(pr_base.BlockedError):
+                    self.wait()
+
+    def test_local_gates_still_merge_without_checks(self):
+        self.write_cfg(final_gates="local")
+        for runs in ({}, {"ci": SKIP}):
+            self.gh(runs)
+            self.assertTrue(self.wait())
+
     def test_the_merge_waits_for_runs_that_register_late(self):
         self.gh({}, {"ci": RED})
         with self.assertRaisesRegex(pr_base.BlockedError, "not green"):
-            pr_checks._checks_wait(self.d, project(self.d), BR, FakeClock())
+            self.wait()
 
 
 if __name__ == "__main__":

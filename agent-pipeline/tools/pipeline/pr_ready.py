@@ -5,6 +5,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from subprocess import CompletedProcess
 from typing import Any
 
+from .configuration import all_gates_of, final_gates_on_ci
 from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE
 from .pr_base import BlockedError
 from .pr_checkruns import CiReadError
@@ -116,6 +117,8 @@ def ready_text(run: FindingsRun, *, open_and_note, mark_ready) -> str:
         if ci_judges(repo, cfg) and not run.final:  # CI is the final test here: its red gets a fix round, as a red final test does
             raise FindingsFoundError(str(red)) from red
         raise red
-    if no_checks(checks) and ci_judges(repo, cfg):  # never green by silence
+    if no_checks(checks) and final_gates_on_ci(cfg):  # never green by silence
+        if not all_gates_of(cfg):
+            raise BlockedError(f"CI gave no usable result for {br}, and pipeline.json has no gates to run here")
         gates = gates_gate(repo, cfg, br, everything=True)
     return _with_findings(run, f"{gates}; {opened}; {ready}; {note}")

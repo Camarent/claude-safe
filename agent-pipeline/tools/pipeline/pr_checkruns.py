@@ -9,6 +9,7 @@ from pipeline.configuration.pr_gates import (
     CHECK_RED_CONCLUSIONS,
     CHECK_RUNS_FORBIDDEN_MARKERS,
     CHECK_RUNS_PER_PAGE,
+    CHECK_SKIPPED_CONCLUSION,
 )
 
 
@@ -104,6 +105,17 @@ def red(runs: list[dict], optional=()) -> list[str]:
 def cancelled(runs: list[dict]) -> list[str]:
     """-> names of the counted runs (`_counted`) that are CANCELLED: a run of a head the PR has left is pending, not red (see _pr_checks)."""
     return [x["name"] for x in _counted(runs) if x["conclusion"] == CHECK_CANCELLED_CONCLUSION]
+
+
+def only_cancelled(runs: list[dict]) -> list[str]:
+    """-> the cancelled names when nothing else is red: someone stopped the runs, the code is not judged. [] when a run failed, as a failure
+    may cancel its siblings."""
+    return [] if red([x for x in runs if x["conclusion"] != CHECK_CANCELLED_CONCLUSION]) else cancelled(runs)
+
+
+def skipped(runs: list[dict]) -> list[str]:
+    """-> names of the runs that are SKIPPED."""
+    return [x["name"] for x in runs if x["conclusion"] == CHECK_SKIPPED_CONCLUSION]
 
 
 def pending(runs: list[dict], optional=()) -> list[str]:
