@@ -14,13 +14,26 @@ Known limits: no full shell parser. `$(...)`, variables in a path (denied when t
 scripts that write files are NOT detected; the brief and the agent file carry the rest of the rule.
 A malformed hook input (with the env var set) exits 2 with the reason on stderr (fail closed).
 
-Reads the hook JSON on stdin; prints a deny decision, or nothing to allow. Exit 0, except 2 for malformed input.
+Reads the hook JSON on stdin; prints a deny decision, or nothing to allow. Exit 0,
+except 2 for malformed input and for any error of the hook itself (fail closed).
 """
 
 import json
 import os
 import shlex
 import sys
+
+
+def _deny_on_crash(kind, err, _trace):
+    """sys.excepthook of the hook: any error that ends it, a failed import too, denies the call.
+    Python's own exit code 1 would let it through."""
+    sys.stderr.write(f"review_guard: crashed ({kind.__name__}: {err}); every call is denied until it runs again. Restore the tools directory.\n")
+    sys.stderr.flush()
+    os._exit(2)
+
+
+if __name__ == "__main__":  # before the pipeline imports: they can fail too
+    sys.excepthook = _deny_on_crash
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cmd_guard

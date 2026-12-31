@@ -343,6 +343,22 @@ def _seg_bash_reason(seg, cwd, write_cwd, ctx: GuardContext) -> str:
     return runner_reason(argv)
 
 
+def _path_key_reason(tool, args, worktree) -> str:
+    """-> '' when the write call names its file by one path key, else the deny text: with two, Vibe may write the one the guard did not judge."""
+    named = [k for k in PATH_KEYS if k in args]
+    if len(named) > 1:
+        return retryable(
+            f"{tool} call names more than one path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass one path key.",
+            f"`{tool}` with only `{PATH_KEYS[0]}` set.",
+        )
+    if not named or not isinstance(args[named[0]], str) or not args[named[0]]:
+        return retryable(
+            f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path.",
+            f"`{tool}` with `{PATH_KEYS[0]}` set to `{worktree}/file.md`.",
+        )
+    return ""
+
+
 def check(data, worktree, scratch, report="", read="", outputs=(), agent="") -> str:
     """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason.
     REPORT: the one report path the brief names (or '').
@@ -351,12 +367,9 @@ def check(data, worktree, scratch, report="", read="", outputs=(), agent="") -> 
     tool = data.get("tool_name")
     args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:
-        p = next((args[k] for k in PATH_KEYS if isinstance(args.get(k), str) and args.get(k)), "")
-        if not p:
-            return retryable(
-                f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path.",
-                f"`{tool}` with `{PATH_KEYS[0]}` set to `{worktree}/file.md`.",
-            )
+        if why := _path_key_reason(tool, args, worktree):
+            return why
+        p = next(args[k] for k in PATH_KEYS if k in args)
         if report_guard.is_guarded(tool, agent):
             why = report_guard.deny_reason(p, worktree, report)
             return retryable(why, "the input file of your report, as the brief names it.") if why else ""

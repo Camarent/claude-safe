@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,7 +55,7 @@ class StageFiles(unittest.TestCase):
 
 
 class ClaudeRouteTest(StageFiles):
-    def run_guard(self, path, agent="tester", tool="Write", report=None, agent_type=None, stdin=None):
+    def run_guard(self, path, agent="tester", tool="Write", report=None, agent_type=None, stdin=None, guard=GUARD):
         """-> the finished hook process for a call of TOOL on PATH in a session of AGENT whose report is REPORT (default: its own)."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("PIPELINE_")}
         env |= session.report_env(agent, self.report) if report is None else {ENV_AGENT_KIND: agent, ENV_REPORT_FILE: report}
@@ -62,7 +63,7 @@ class ClaudeRouteTest(StageFiles):
         if agent_type:
             call["agent_type"] = agent_type
         text = json.dumps(call) if stdin is None else stdin
-        return subprocess.run([sys.executable, "-I", GUARD], input=text, capture_output=True, text=True, timeout=60, env=env, cwd=self.root, check=False)
+        return subprocess.run([sys.executable, "-I", guard], input=text, capture_output=True, text=True, timeout=60, env=env, cwd=self.root, check=False)
 
     def is_denied(self, *args, **kwargs) -> bool:
         done = self.run_guard(*args, **kwargs)
@@ -95,6 +96,24 @@ class ClaudeRouteTest(StageFiles):
             with self.subTest(text):
                 self.assertTrue(self.is_denied("", stdin=text))
 
+    def test_a_guard_that_crashes_denies(self):
+        """A hook that exits 1 does not block the call, so each failure must exit 2: a broken import, by its kind, and an error in the check itself."""
+        breaks = {
+            "review_guard_rules.py": "raise ImportError('gone')",
+            "cmd_guard.py": "def broken(:",
+            "denial_log.py": "raise RuntimeError('boom')",
+            "pipeline/report_guard.py": "def is_guarded(*_a):\n    raise KeyError('boom')\n",
+            "pipeline/configuration/__init__.py": "raise ValueError('boom')",
+        }
+        for name, text in breaks.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                tools = Path(tmp, "tools")
+                shutil.copytree(Path(GUARD).parent, tools, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+                (tools / name).write_text(text, encoding="utf-8")
+                done = self.run_guard(self.source, guard=str(tools / "review_guard.py"))
+                self.assertEqual((done.returncode, done.stdout), (2, ""), done.stderr)
+                self.assertIn("review_guard", done.stderr)
+
     def test_only_the_merger_edits_files(self):
         self.assertFalse(self.is_denied(self.source, MERGER, tool="Edit"))
         self.assertTrue(self.is_denied(self.source, "tester", tool="Edit"))
@@ -124,6 +143,15 @@ class VibeRouteTest(StageFiles):
         self.assertNotEqual(self.why(self.own, report=""), "")
         self.assertEqual(self.why(self.source, "dev"), "")
         self.assertEqual(self.why(self.source, MERGER, EDIT), "")
+
+    def test_a_call_that_names_two_paths_is_denied(self):
+        """Vibe may write the one the guard did not judge."""
+        for agent in ("tester", "dev"):
+            for tool in vibe_confine.WRITE_TOOLS:
+                for first, second in ((self.own, self.source), (self.own, self.own), (self.own, None)):
+                    with self.subTest(agent=agent, tool=tool, second=second):
+                        call = {"tool_name": tool, "tool_input": dict(zip(vibe_confine.PATH_KEYS, (first, second), strict=True))}
+                        self.assertIn("more than one path key", vibe_confine.check(call, self.root, self.root, self.report, agent=agent))
 
     def test_the_hook_of_a_session_names_its_agent(self):
         env = {**session.report_env("tester", self.report), ENV_SCRATCH_DIR: os.path.join(self.root, "scratch")}
