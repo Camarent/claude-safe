@@ -43,9 +43,8 @@ from .verdicts import has_bold_verdict_line
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
 from .vibe_prompt import work_dirs
-from .vibe_sandbox import Box, output_files, starter, unboxed
+from .vibe_sandbox import VIBE_HOME_ENV, Box, Start, output_files, starter, unboxed
 
-VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
 PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp output dir
 TIME_LIMIT_EXIT = 3  # vibe exit code of a session that hit its time limit
 TRANSIENT_RE = re.compile(r"\b(429|5\d\d)\b|rate.?limit|network|connection (?:reset|refused|error|aborted|dropped)", re.IGNORECASE)
@@ -83,11 +82,15 @@ def _cost_usd(model, usage):
 
 
 def _read_export(outdir):
-    """-> the JSON object vibe wrote as export.json in outdir; None when missing, malformed or not an object."""
+    """-> the JSON object vibe wrote as export.json in outdir; None when missing, malformed or not an object.
+    The session can write there: a link is not followed."""
+    path = os.path.join(outdir, "export.json")
+    if os.path.islink(path) or not os.path.isfile(path):
+        return None
     try:
-        with open(os.path.join(outdir, "export.json"), encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             data = json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     return data if isinstance(data, dict) else None
 
@@ -109,7 +112,7 @@ class VibeOptions:
     sleep: Callable = time.sleep
     read_dirs: tuple = ()
     clock: Callable = time.monotonic
-    sandbox: Callable[[Box], AbstractContextManager[list[str]]] | None = None  # vibe_sandbox.entered; None: no sandbox, the text guard bounds the session
+    sandbox: Callable[[Box], AbstractContextManager[Start]] | None = None  # vibe_sandbox.entered; None: no sandbox, the text guard bounds the session
 
 
 def _grants(agent_tools, read_dirs) -> list[str]:
@@ -148,14 +151,26 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
         start = time.monotonic()
         rc, err, journal = None, "", ""
         try:
-            with SLOTS, started(outdir) as prefix:
-                proc = subprocess.run([*prefix, *argv], cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+            with SLOTS, started(outdir) as start_with:
+                proc = subprocess.run(
+                    [*start_with.words, *argv],
+                    cwd=cwd,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
+                    timeout=timeout,
+                    check=False,
+                    pass_fds=start_with.fds,
+                )
             rc, err = proc.returncode, proc.stderr or ""
             journal = proc.stdout or ""
         except subprocess.TimeoutExpired:
             err = "vibe timed out"
         except OSError as e:
             err = f"vibe did not start: {e}"
+        except RuntimeError as e:  # the sandbox could not be built, or the session left a branch that is not taken over
+            rc, err = None, f"vibe sandbox: {e}"
         return {"rc": rc, "err": err, "export": _with_journal(_read_export(outdir), journal), "seconds": round(time.monotonic() - start, 3)}
 
 

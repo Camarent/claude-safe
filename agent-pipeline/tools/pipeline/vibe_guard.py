@@ -27,7 +27,9 @@ from .configuration.vibe_sandbox import CONFINED_OUTSIDE_POLICY, SANDBOX_ARG, SA
 from .util import split_fence
 from .vibe_confine import AGENT_ARG, PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, check, hook_main
 from .vibe_confine_rules import under
+from .vibe_log import HOOK_LOGS
 from .vibe_outputs import OUTPUT_ARG
+from .vibe_sandbox import private_parent
 
 __all__ = [  # check and hook_main are re-exported: callers reach the hook rules through vibe_guard
     "add_dirs",
@@ -41,7 +43,7 @@ __all__ = [  # check and hook_main are re-exported: callers reach the hook rules
 ]
 
 
-VIBE_CONFIG_DIR = "vibe-home-"  # prefix of the private Vibe home of one session, a dir under the job scratch dir (the scratch dir is shared by parallel sessions: a config in it would be overwritten)
+VIBE_CONFIG_DIR = "vibe-home-"  # prefix of the private Vibe home of one session: a new dir each time, because sessions share the scratch dir
 VIBE_CONFIG_NAME = "config.toml"
 VIBE_HOOKS_NAME = "hooks.toml"  # the file Vibe reads hooks from: <VIBE_HOME>/hooks.toml, never config.toml (its reference: hooks)
 VIBE_KEY_FILE = ".env"  # where Vibe keeps the API key in its home; the job home gets a link to the user's file (this code never reads the key)
@@ -171,7 +173,7 @@ def _hook_command(mode, *args) -> str:
 
 
 def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", own=NO_REPORT, read="", outputs=()) -> str:
-    """Writes the private Vibe home of one session (a new dir under the job scratch dir) with its config and hooks and -> the config path; the caller removes dirname(path)
+    """Writes the private Vibe home of one session (a new dir under the job scratch dir, for a sandboxed session under the temp dir) with its config and hooks and -> the config path; the caller removes dirname(path)
     when the run ends. SCRATCH is the job scratch dir the driver passes per job (env_extra); without it the process environment (ENV_SCRATCH_DIR) is read. Refuses a scratch dir
     under the user's Vibe home. MAX_DENIALS: the blocked calls after which the run stops (0: never), its answer starts with MARK. OWN: the one report path the
     pre_tool guard lets Vibe write outside the worktree ('' for none), and the session's agent: one that writes only its report gets no other write (report_guard). READ: the project work dir a recursive read may reach ('' for none; reads only).
@@ -183,7 +185,11 @@ def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", ow
     if under(scratch, os.path.join(os.path.abspath(home), VIBE_HOME_DIR)):
         raise ValueError(f"job scratch dir {scratch} is under the user Vibe home: refused")
     os.makedirs(scratch, exist_ok=True)
-    d = tempfile.mkdtemp(prefix=VIBE_CONFIG_DIR, dir=scratch)
+    # every session of the job can write the scratch dir, and nothing but the mounts stops a sandboxed one: its home is outside
+    d = tempfile.mkdtemp(prefix=VIBE_CONFIG_DIR, dir=private_parent((worktree, scratch)) if own.sandboxed else scratch)
+    for name in HOOK_LOGS:
+        with open(os.path.join(d, name), "a", encoding="utf-8"):
+            pass
     path = os.path.join(d, VIBE_CONFIG_NAME)
     with open(path, "w", encoding="utf-8") as f:
         f.write(_config_text(own.sandboxed))
@@ -229,6 +235,8 @@ def read_only_files(job_home, home) -> list[str]:
 def _make_writable_and_retry(func, path, _exc_info):
     """shutil.rmtree onerror: Vibe writes read-only plugin files and folders into its home; make the entry and its folder writable, then retry once."""
     for p in (os.path.dirname(path), path):
+        if os.path.islink(p):  # chmod would change the file it leads to
+            continue
         with contextlib.suppress(OSError):
             os.chmod(p, os.stat(p).st_mode | stat.S_IWUSR | stat.S_IXUSR)
     func(path)

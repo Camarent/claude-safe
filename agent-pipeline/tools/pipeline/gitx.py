@@ -13,11 +13,32 @@ from .configuration import (
     GIT_LOCK_RETRY_CMDS,
     GIT_LOCK_RETRY_MAX,
     GIT_LOCK_RETRY_S,
+    GIT_LONG_TIMEOUT_S,
     GIT_REFLOG_ENV,
     GIT_REFLOG_PIPELINE,
     GIT_SAFE_DIR_ARGS,
     GIT_TIMEOUT_S,
 )
+from .configuration.vibe_sandbox import SESSION_GIT_ARGS, SESSION_MARK
+
+
+def _session_worked_in(repo) -> bool:
+    """True when the linked worktree that holds the folder REPO has the SESSION_MARK. The mark is in its git folder, which no session can write."""
+    folder = os.path.abspath(repo)
+    while not os.path.lexists(dot := os.path.join(folder, ".git")):
+        if folder == (folder := os.path.dirname(folder)):
+            return False
+    try:
+        with open(dot, encoding="utf-8", errors="replace") as f:
+            own = f.read().removeprefix("gitdir:").strip()
+    except OSError:  # a folder: a main checkout has no mark
+        return False
+    return os.path.exists(os.path.join(folder, own, SESSION_MARK))
+
+
+def _safe_args(repo) -> tuple[str, ...]:
+    """-> the options in front of every git call on REPO: any owner is fine, and after a sandboxed session no program that its files name runs."""
+    return (*GIT_SAFE_DIR_ARGS, *(SESSION_GIT_ARGS if _session_worked_in(repo) else ()))
 
 
 def _reflog_env(args, env):
@@ -35,7 +56,7 @@ def _reflog_env(args, env):
 def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subprocess.CompletedProcess:
     """git -C repo args -> CompletedProcess (STDIN_TEXT goes to stdin, ENV replaces the environment when given; text, never raises on a non-zero exit; a timeout raises subprocess.TimeoutExpired)."""
     return subprocess.run(
-        ["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args],
+        ["git", *_safe_args(repo), "-C", repo, *args],
         capture_output=True,
         text=True,
         errors="replace",
@@ -50,13 +71,21 @@ def run_stream(repo, *args, timeout=GIT_TIMEOUT_S) -> subprocess.CompletedProces
     """`run` with stdout left on the terminal (a commit's hook output shows as it runs).
     stderr is captured, so the caller can read a lock failure and print it."""
     return subprocess.run(
-        ["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args],
+        ["git", *_safe_args(repo), "-C", repo, *args],
         stderr=subprocess.PIPE,
         text=True,
         errors="replace",
         timeout=timeout,
         check=False,
         env=_reflog_env(args, None),
+    )
+
+
+def run_files(repo, *args, given=None, stdin=None, stdout=None, env=None) -> subprocess.CompletedProcess:
+    """`run` in bytes for a large input or output: from the bytes GIVEN or the open file STDIN to the open file STDOUT."""
+    source = {"input": given} if given is not None else {"stdin": stdin}
+    return subprocess.run(
+        ["git", *_safe_args(repo), "-C", repo, *args], stdout=stdout, stderr=subprocess.PIPE, timeout=GIT_LONG_TIMEOUT_S, check=False, env=env, **source
     )
 
 
@@ -90,7 +119,7 @@ def run_locked(repo, *args, timeout=GIT_TIMEOUT_S, env=None, runner=None, sleep=
 
 def raw_out(repo, *args, timeout=GIT_TIMEOUT_S) -> bytes:
     """stdout of a git call as BYTES (a diff must keep CRLF and non-UTF-8 text as they are; `run` decodes). Raises subprocess.CalledProcessError on a non-zero exit, subprocess.TimeoutExpired on a timeout."""
-    return subprocess.run(["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args], capture_output=True, timeout=timeout, check=True).stdout
+    return subprocess.run(["git", *_safe_args(repo), "-C", repo, *args], capture_output=True, timeout=timeout, check=True).stdout
 
 
 def out(repo, *args, timeout=GIT_TIMEOUT_S, check=True) -> str:

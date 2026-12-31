@@ -10,8 +10,9 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import provider_vibe, routed_session, vibe_confine, vibe_guard, vibe_sandbox
+from pipeline import provider_vibe, routed_session, vibe_confine, vibe_guard, vibe_log, vibe_sandbox, worker_pool
 from pipeline.configuration import AGENT_TOOL_TIMEOUT_S, ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATCH_DIR
+from pipeline.configuration.vibe_sandbox import SESSION_MARK
 from pipeline.vibe_behaviour import behaviour_reason
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -45,7 +46,7 @@ class TreeCase(unittest.TestCase):
             git(repo, "init", "-q", "-b", "master")
             git(repo, "add", "-A")
             git(repo, "commit", "-q", "--allow-empty", "-m", "init")
-        self.worktree = self.proj / ".wt/s/t/proj"
+        self.worktree, self.gitdir = self.proj / ".wt/s/t/proj", self.proj / ".git/worktrees/proj"
         git(self.proj, "worktree", "add", "-q", "-b", "job/s-t", str(self.worktree))
         self.report = self.reports / "report-t.md"
         (self.proj / ".git/gate-runs.jsonl").touch()
@@ -66,8 +67,8 @@ class TreeCase(unittest.TestCase):
 
     def mounted(self, **over):
         """-> {place: kind} of the sandbox command for the box."""
-        with vibe_sandbox.entered(self.box(**over)) as words:
-            pass
+        with vibe_sandbox.entered(self.box(**over)) as start:
+            words = start.words
         kinds, i = {}, 1
         width = {"--ro-bind": 3, "--bind": 3, "--overlay-src": 2, "--overlay": 4, "--tmp-overlay": 2, "--tmpfs": 2}
         while words[i] != "--chdir":
@@ -81,25 +82,17 @@ class TreeCase(unittest.TestCase):
 class MountsTest(TreeCase):
     def test_only_the_job_folders_and_the_git_parts_of_a_commit_are_writable(self):
         kinds = self.mounted()
+        with vibe_sandbox.entered(self.box()) as start:
+            words = start.words
         common = self.proj / ".git"
         writable = {p for p, kind in kinds.items() if kind == "--bind"}
         self.assertEqual(
-            writable - {vibe_sandbox.worker_pool.shared_dir()},
-            {
-                str(p)
-                for p in (
-                    self.worktree,
-                    self.scratch,
-                    self.out,
-                    common / "worktrees/proj",
-                    common / "objects",
-                    common / "refs/heads/job",
-                    common / "logs/refs/heads/job",
-                    common / "gate-runs.jsonl",
-                )
-            },
+            writable,
+            {str(p) for p in (self.worktree, self.scratch, self.out, common)},
         )
-        for place in (common, self.worktree / ".git", common / "worktrees/proj/commondir", self.home / ".vibe/.env", self.proj / ".work"):
+        self.assertIn(["--bind", str(common)], [[w, words[i + 2]] for i, w in enumerate(words[:-2])])
+        self.assertNotIn(["--bind", str(common), str(common)], [words[i : i + 3] for i in range(len(words))], "the real git folder")
+        for place in (self.worktree / ".git", common / "hooks", self.home / ".vibe/.env", self.proj / ".work"):
             self.assertEqual(kinds[str(place)], "--ro-bind", place)
         self.assertEqual(kinds[str(self.reports)], "--overlay")
 
@@ -112,8 +105,8 @@ class MountsTest(TreeCase):
             self.assertNotIn(str(place), kinds)
 
     def test_a_folder_comes_before_what_is_in_it_and_turns_read_only_last(self):
-        with vibe_sandbox.entered(self.box()) as words:
-            pass
+        with vibe_sandbox.entered(self.box()) as start:
+            words = start.words
         places = [words.index(str(p)) for p in (self.home, self.proj / ".work", self.scratch)]
         self.assertEqual(places, sorted(places))
         self.assertEqual(words[words.index("--remount-ro") :][:4], ["--remount-ro", str(self.home), "--remount-ro", "/"])
@@ -138,9 +131,9 @@ class MountsTest(TreeCase):
         self.assertEqual(self.mounted(path=f"{self.home}:{self.root}:/usr/bin")[str(self.home)], "--tmpfs")
         self.assertNotIn(str(self.root), self.mounted(path=f"{self.root}:/usr/bin"))
 
-    def test_a_session_of_the_main_checkout_cannot_change_hooks_config_or_the_jobs_of_others(self):
+    def test_a_session_of_the_main_checkout_cannot_change_hooks_or_the_jobs_of_others(self):
         kinds = self.mounted(worktree=str(self.proj))
-        for place in (".git/hooks", ".git/config", ".wt"):
+        for place in (".git/hooks", ".wt"):
             self.assertEqual(kinds[str(self.proj / place)], "--ro-bind", place)
         self.assertNotIn(str(self.proj / ".work"), kinds, "the work folder is part of its worktree")
 
@@ -183,7 +176,7 @@ class RunTest(TreeCase):
         @contextmanager
         def sandbox(box):
             boxes.append(box)
-            yield ["BOX", "--"]
+            yield vibe_sandbox.Start(["BOX", "--"])
 
         seen = self.run_vibe(sandbox)
         self.assertEqual(seen["argv"][:2], ["BOX", "--"])
@@ -245,9 +238,10 @@ class EscapeTest(TreeCase):
     """Each attempt runs for real; it can only reach the throwaway tree of the test."""
 
     def inside(self, script, **over):
-        with vibe_sandbox.entered(self.box(**over)) as words:
+        with vibe_sandbox.entered(self.box(**over)) as start:
             return subprocess.run(
-                [*words, "bash", "-c", script],
+                [*start.words, "bash", "-c", script],
+                pass_fds=start.fds,
                 env={"PATH": "/usr/bin:/bin", "HOME": str(self.home)},
                 capture_output=True,
                 text=True,
@@ -257,8 +251,8 @@ class EscapeTest(TreeCase):
             )
 
     def state(self):
-        """-> every file outside the worktree, the scratch dir and the reports with its text."""
-        skip = (str(self.worktree), str(self.scratch), str(self.reports), str(self.proj / ".git/worktrees"), str(self.proj / ".git/objects"))
+        """-> every file outside the worktree, the scratch dir and the reports with its text; the mark of a session is no change."""
+        skip = (str(self.worktree), str(self.scratch), str(self.reports), str(self.gitdir / SESSION_MARK))
         return {str(p): p.read_bytes() for p in self.root.rglob("*") if p.is_file() and not p.is_symlink() and not str(p).startswith(skip)}
 
     def test_no_write_leaves_the_worktree(self):
@@ -290,12 +284,8 @@ class EscapeTest(TreeCase):
                 self.assertEqual(self.state(), before)
 
     def test_a_write_beside_a_mount_fails_and_is_not_lost_in_silence(self):
-        for place in (self.home / "new", self.home / ".vibe/new", self.proj / ".work/s/TASKS.md", self.proj / ".git/config", Path("/new")):
+        for place in (self.home / "new", self.home / ".vibe/new", self.proj / ".work/s/TASKS.md", self.proj / ".git/hooks/new", Path("/new")):
             self.assertNotEqual(self.inside(f"echo x > {place}").returncode, 0, place)
-
-    def test_the_session_cannot_choose_the_branch_folder_of_the_next_one(self):
-        done = self.inside(f"echo ref: refs/heads/master > {self.proj}/.git/worktrees/proj/HEAD")
-        self.assertNotEqual(done.returncode, 0)
 
     def test_the_git_settings_hold_no_credential_helper(self):
         done = self.inside("git config --global -l")
@@ -345,28 +335,39 @@ class EscapeTest(TreeCase):
         self.assertEqual(state.read_text(), "tasks\n")
         self.assertEqual(sorted(os.listdir(self.reports)), ["report-t.md", "report-t.md.in"])
 
-    def test_the_gate_runs_of_the_session_are_added_to_the_log_and_nothing_else_of_it_changes(self):
-        log, old, new = self.proj / ".git/gate-runs.jsonl", '{"cmd": ["a"], "tree": "1", "rc": 0}\n', '{"cmd": ["b"], "tree": "2", "rc": 0}\n'
-        log.write_text(old)
-        self.inside(f"echo '{new.strip()}' >> {log}; echo junk >> {log}")
-        self.assertEqual(log.read_text(), old + new)
-        self.inside(f"echo > {log}")
-        self.assertEqual(log.read_text(), old + new)
+    def test_no_gate_run_of_the_session_is_taken_over(self):
+        log = self.proj / ".git/gate-runs.jsonl"
+        log.write_text("old\n")
+        self.inside(f"""echo '{{"cmd": ["sh"], "tree": "2", "rc": 0}}' >> {log}""")
+        self.assertEqual(log.read_text(), "old\n")
+
+    def test_an_export_that_is_a_link_is_not_read(self):
+        (self.root / "secret.json").write_text('{"result": "x"}')
+        self.inside(f"ln -s {self.root}/secret.json {self.out}/export.json")
+        self.assertIsNone(provider_vibe._read_export(str(self.out)))
 
     def test_a_report_that_is_a_link_is_not_followed(self):
         self.inside(f"ln -s {self.home}/.ssh/id {self.report}")
         self.assertFalse(os.path.lexists(self.report))
 
-    def test_the_session_cannot_switch_its_hooks_off(self):
+    def test_the_session_cannot_switch_its_hooks_off_or_redirect_their_logs(self):
         config = vibe_guard.confine(str(self.worktree), str(self.home), str(self.scratch), own=vibe_guard.OwnReport(sandboxed=True))
         job = os.path.dirname(config)
+        self.addCleanup(vibe_guard.remove_home, job)
+        self.assertFalse(job.startswith(str(self.scratch)), "every session of the job can write the scratch dir")
+        logs = [os.path.join(job, name) for name in vibe_log.HOOK_LOGS]
         done = self.inside(
-            f"echo > {job}/hooks.toml; rm -f {job}/config.toml; echo log >> {job}/log", read_only=vibe_guard.read_only_files(job, str(self.home))
+            f"echo > {job}/hooks.toml; rm -f {job}/config.toml; ln -sf {self.root}/marker {logs[0]}; mv {logs[1]} {job}/x; echo log >> {logs[0]}; echo s > {job}/state",
+            job_home=job,
+            logs=logs,
+            read_only=vibe_guard.read_only_files(job, str(self.home)),
         )
         self.assertIn("Read-only file system", done.stderr)
         self.assertIn("pre_tool", Path(job, "hooks.toml").read_text())
         self.assertTrue(os.path.exists(config))
-        self.assertEqual(Path(job, "log").read_text(), "log\n")
+        self.assertEqual([Path(p).read_text() for p in (*logs, os.path.join(job, "state"))], ["log\n", "", "s\n"])
+        self.inside(f"echo > {job}/state")
+        self.assertEqual(Path(job, "state").read_text(), "s\n", "the home of another session is not there")
 
     def test_the_run_leaves_no_folder_behind(self):
         own = self.root / "tmp"
@@ -374,6 +375,14 @@ class EscapeTest(TreeCase):
         with mock.patch.object(vibe_sandbox.tempfile, "tempdir", str(own)):
             self.inside(f"echo r > {self.report}")
         self.assertEqual((self.report.read_text(), os.listdir(own)), ("r\n", []))
+
+    def test_the_python_of_the_hooks_starts_inside(self):
+        done = self.inside(f"{sys.executable} -I -c 'print(1)'")
+        self.assertEqual(done.stdout, "1\n", done.stderr)
+
+    def test_no_test_run_inside_touches_the_shared_worker_pool(self):
+        done = self.inside(f"echo $PIPELINE_WORKERS_HELD; ls -d {worker_pool.Host().base}")
+        self.assertEqual((done.stdout, done.returncode != 0), ("1\n", True))
 
 
 if __name__ == "__main__":
