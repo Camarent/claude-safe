@@ -2577,7 +2577,8 @@
    "^taskgates-.*\\.(md|sha)$",
    "^acceptance\\-timings\\-.*\\.log$",
    "^fix\\-.*\\.md$",
-   "^audit\\-diff\\-.*\\.patch$"
+   "^audit\\-diff\\-.*\\.patch$",
+   "^unrun\\-tests\\-.*\\.txt$"
   ],
   "facade.PARALLEL_HINT_GAP_DEFAULT": 0,
   "facade.PARALLEL_HINT_GAP_KEY": "parallel_hint_gap",
