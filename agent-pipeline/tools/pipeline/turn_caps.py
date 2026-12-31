@@ -1,4 +1,4 @@
-"""The turn cap of a session that checks work (auditor, reviewer, examiner, probe): its size, the text that names it, and the warning before it ends.
+"""The turn cap of a session that checks work (auditor, reviewer, examiner): its size, the text that names it, and the warning before it ends.
 A cap counts turns, never money: the same sum buys different work on each model. It grows with the changed lines the session has to read."""
 
 import json
@@ -12,7 +12,7 @@ from . import session_totals, worktree_base, worktree_marks
 from .audit_format import stage_range, stage_work_branch
 from .audit_phases import audit_dir_of
 from .configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE, AUDITORS, REVIEWER, project, tool_cmd
-from .configuration.entry_flow import CARD_NOT_CHECKED, EXAMINER_TURNS_KEY, PROBE_TURNS_KEY, UNCHECKED_KEY
+from .configuration.entry_flow import EXAMINER_TURNS_KEY, UNCHECKED_KEY
 from .configuration.turn_limits import (
     AUDITOR_RERUN_TURNS_KEY,
     AUDITOR_TURNS_KEY,
@@ -134,9 +134,3 @@ def cap_of(c, role: str, step: str | None) -> TurnCap:
     key = {REVIEWER: REVIEWER_TURNS_KEY, EXAMINER: EXAMINER_TURNS_KEY}.get(role, AUDITOR_RERUN_TURNS_KEY if rerun else AUDITOR_TURNS_KEY)
     turns = _audit_turns(cfg, lines, rerun) if role in AUDITOR_ESCALATE else grown(cfg, cfg[key], lines)
     return TurnCap(_told(cfg, key, turns), _left_text(role, step))
-
-
-def probe_cap(cfg: dict) -> TurnCap:
-    """-> the cap of a probe: it runs before there is a change, so nothing makes it grow."""
-    turns = _told(cfg, PROBE_TURNS_KEY, grown(cfg, cfg[PROBE_TURNS_KEY], 0))
-    return TurnCap(turns, f"Write the card with what you have, and end each line you did not run with {CARD_NOT_CHECKED}.")

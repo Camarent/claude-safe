@@ -26,10 +26,9 @@ from pipeline.configuration import (
     REPORT_WRITE_CMD,
     report_input_path,
 )
-from pipeline.configuration.entry_flow import OFF_ENTRY_HEADING, PAIRS_STEP
+from pipeline.configuration.entry_flow import OFF_ENTRY_HEADING
 from pipeline.configuration.status_marks import STATUS_FENCE
 from pipeline.configuration.verdicts import AUDITORS, EXAMINER, ROLES, SCRIPT
-from pipeline.entry_probe import card_of
 from pipeline.examiner import judge
 from pipeline.fixer_report import FixHeader, parse_header, report_decision, report_files, report_root_cause
 from pipeline.report_write import ReportError, fix_report, task_report
@@ -116,7 +115,7 @@ class ExaminerReportTest(unittest.TestCase):
         for word, exam in (("CLEAN", {}), ("FIXES", {"status": "partly met", "findings": [FAULT]}), ("CLEAN", {"unchecked": ["no compiler"]})):
             with self.subTest(word=word, exam=exam):
                 text = self._report(word, **exam)
-                self.assertNotEqual(judge(self.STEP, text, word, "").verdict, "BLOCKED")
+                self.assertNotEqual(judge(text, word, "").verdict, "BLOCKED")
 
     def test_a_wrong_field_is_named(self):
         self._refused("examination.status is one of met, partly met", status="fine")
@@ -126,7 +125,6 @@ class ExaminerReportTest(unittest.TestCase):
         self._refused(r"examination.findings\[1\].how is one of ran, read", findings=[{**FAULT, "new": False}, {**FAULT, "how": "seen"}])
         self._refused(r"examination.findings\[0\].new is true or false", findings=[{**FAULT, "new": "yes"}])
         self._refused(r"examination.findings\[0\].text takes a text", findings=[{**FAULT, "text": " "}])
-        self._refused("examination.pairs takes a list of texts", step=PAIRS_STEP, pairs="L7+L8")
         with self.assertRaisesRegex(ReportError, "the field examination is missing"):
             task_report(_input("x", verdict="CLEAN"), EXAMINER, self.STEP)
 
@@ -134,7 +132,6 @@ class ExaminerReportTest(unittest.TestCase):
         self._refused("reads this CLEAN report as FIXES", findings=[FAULT])
         self._refused("no proof", word="FIXES", status="not met")
         self._refused("no proof", status="partly met")
-        self._refused("examination.pairs", step=PAIRS_STEP)
 
     def test_an_examiner_on_a_request_needs_no_examination(self):
         self.assertIn("VERDICT: CLEAN", task_report(_input("x", verdict="CLEAN"), EXAMINER))
@@ -274,50 +271,6 @@ class AuditFindingsTest(unittest.TestCase):
             self.assertEqual(cs_report.main(["write"], env, root), 1)
         self.assertIn("answers no S1, S2", err.getvalue())
         self.assertFalse(path.exists())
-
-
-CARD = {
-    "Reproduction": ["python3 -I x.py: 1 row of 3 [ran]"],
-    "Scenarios": ["a cut after row 2: rows 1 and 2 stay", "no row: an empty file"],
-    "Seams": ["report.py read_rows drops an open row"],
-    "Decisions": ["keep the open row [ran]", "flush after each row"],
-}
-
-
-class CardReportTest(unittest.TestCase):
-    def _report(self, body="", research=None, **change):
-        card = {name: points for name, points in {**CARD, **change}.items() if points is not None}
-        extra = {} if research is None else {"research": research}
-        return task_report(_input(body, verdict="DONE", card=card, **extra), EXAMINER, "probe-L7")
-
-    def test_the_card_of_the_report_holds_each_point(self):
-        text = self._report(research=True)
-        self.assertTrue(text.startswith("VERDICT: DONE\n"))
-        card = card_of(text)
-        self.assertTrue(card.startswith("Status: research\n"))
-        self.assertIn("## Scenarios\n- a cut after row 2: rows 1 and 2 stay\n- no row: an empty file\n", card)
-        self.assertIn("- flush after each row [not checked]", card)
-        self.assertNotIn("Status: research", card_of(self._report()))
-
-    def test_a_card_the_reader_would_not_take_is_refused(self):
-        for pattern, change in (
-            ("card.Seams is missing", {"Seams": None}),
-            ("card.Seams takes a list of texts", {"Seams": "report.py"}),
-            ("card.Seams takes a list of texts", {"Seams": []}),
-            ("unknown section Notes; the sections are Intent, Reproduction", {"Notes": ["x"]}),
-            ("card.Seams holds a heading", {"Seams": ["x\n## Scenarios\ny"]}),
-        ):
-            with self.subTest(pattern=pattern, change=change), self.assertRaisesRegex(ReportError, pattern):
-                self._report(**change)
-
-    def test_text_outside_the_card_and_other_fields_are_refused(self):
-        with self.assertRaisesRegex(ReportError, "belongs in the card"):
-            self._report("one more seam")
-        with self.assertRaisesRegex(ReportError, "research takes true or false"):
-            self._report(research="yes")
-        for raw, pattern in ((_input(verdict="DONE"), "the field card is missing"), (_input(verdict="CLEAN", card=CARD), "is not one of DONE")):
-            with self.subTest(pattern=pattern), self.assertRaisesRegex(ReportError, pattern):
-                task_report(raw, EXAMINER, "probe-L7")
 
 
 class FixReportTest(unittest.TestCase):

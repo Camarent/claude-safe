@@ -17,9 +17,7 @@ from .configuration import (
     BACKLOG_SYNC_CMD,
     BACKLOG_SYNC_LOG_FILE,
     WORK_DIR,
-    project,
 )
-from .configuration.entry_flow import UNEXAMINED_STAYS_KEY
 from .webskip import unexamined
 
 Update = Callable[[], str]  # fast-forwards the release branch; gives "" or the reason
@@ -95,9 +93,7 @@ def finish_landed(
 
 def kept_open(repo: Path, batch: BatchState) -> dict[str, str]:
     """-> {id: reason} of the entries of the landed `batch` nobody could examine: they stay in the backlog, blocked, for a person to
-    check. {} when setting `examiner_unexamined_stays` is off."""
-    if not project(str(repo)).get(UNEXAMINED_STAYS_KEY):
-        return {}
+    check."""
     found = unexamined(str(repo / WORK_DIR / batch.batch))
     return {entry_id: fit_text(found[entry_id], BACKLOG_PROBLEM_MAX) for entry_id in batch.ids if entry_id in found}
 

@@ -1,4 +1,4 @@
-"""A fix-plan round read from the stage log: the tasks it added, whether its brief asked for the fault class headers, and whether its plan is still open."""
+"""A fix-plan round read from the stage log: the tasks it added, and whether its plan is still open."""
 
 from .configuration import (
     DONE,
@@ -6,7 +6,6 @@ from .configuration import (
     EV_REPORT,
     EV_RETRY,
     EV_SKIP,
-    EVENT_CLASS_ASKED_KEY,
     EVENT_KNOWN_KEY,
     KIND_FIX_PLAN,
     PLAN_CHECK_RETRY,
@@ -29,12 +28,6 @@ def round_tasks(evs: list[dict], step: str, now: list[str]) -> list[str]:
             end = next((e[EVENT_KNOWN_KEY] for e in rounds[i + 1 :] if e["task"] != step), now)
             added |= set(end) - set(d[EVENT_KNOWN_KEY])
     return [tid for tid in now if tid in added]
-
-
-def class_asked(evs: list[dict], step: str) -> bool:
-    """-> True when the brief of the newest run of round STEP asked for the fault class headers; a round an older version ran is not held to a newer rule."""
-    mine = [d for d in _dispatches(evs) if d["task"] == step]
-    return bool(mine and mine[-1].get(EVENT_CLASS_ASKED_KEY))
 
 
 def open_rounds(evs: list[dict]) -> list[str]:

@@ -34,14 +34,13 @@ from .configuration import (
     VERDICT_PREFIX,
     WORK_DIR,
     allowed,
-    project,
     tool_cmd,
     work_branch,
 )
-from .configuration.entry_flow import OFF_ENTRY_HEADING, OFF_ENTRY_SECURITY_KEY
+from .configuration.entry_flow import OFF_ENTRY_HEADING
 from .configuration.project import all_gates_of
 from .configuration.status_marks import FINDING_ID_KEY, SEVERITY_INHERITED, SEVERITY_RISKY, SEVERITY_WRONG
-from .entry_cards import briefs_on, entries_text, feature_folder, stage_entries
+from .feature_entries import entries_text, stage_entries
 from .remit_split import checklist_items, plan_rel, remit_items
 from .util import read_text, write_text
 
@@ -269,17 +268,15 @@ _SECURITY_CLAUSE = (
 def _entries_clause(a, security: bool = False) -> str:
     """SECURITY: this audit covers security.
     -> the brief text with the backlog entries the stage's feature closes, and where a finding outside them goes; "" without entries."""
-    entries = stage_entries(a.dir, a.stage) if briefs_on(a.dir) else []
+    entries = stage_entries(a.dir, a.stage)
     if not entries:
         return ""
     return (
         " This feature closes the backlog entries below. A fault in what an entry asks for, or that the change brought, is in your remit whatever the "
         f"checklist says. A finding about anything else goes under the heading `{OFF_ENTRY_HEADING}` at the end of the full "
         "report, one `- <critical|high|medium|low> <file symbol>: <the case and "
-        "its wrong result>` line each: a script files it to the backlog, and it does not count for the verdict."
-        + (_SECURITY_CLAUSE if security and project(a.dir).get(OFF_ENTRY_SECURITY_KEY) else "")
-        + "\n"
-        f"{entries_text(feature_folder(a.dir, a.stage), entries)}\n"
+        "its wrong result>` line each: a script files it to the backlog, and it does not count for the verdict." + (_SECURITY_CLAUSE if security else "") + "\n"
+        f"{entries_text(entries)}\n"
     )
 
 

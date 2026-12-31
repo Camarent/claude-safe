@@ -60,6 +60,7 @@ _SUBMODULES = (
     "publish",
     "qrun",
     "release",
+    "removed",
     "reviewer_output",
     "retro_lists",
     "serve",

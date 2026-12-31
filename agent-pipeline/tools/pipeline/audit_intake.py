@@ -19,9 +19,8 @@ from .configuration import (
     EV_RETRY,
     FIXES,
     WORK_DIR,
-    project,
 )
-from .configuration.entry_flow import EXAM_AGAIN_SUFFIX, OFF_ENTRY_SECURITY_FIELD, UNCHECKED_BLOCKS_KEY, UNCHECKED_KEY, UNEXAMINED_KEY
+from .configuration.entry_flow import EXAM_AGAIN_SUFFIX, OFF_ENTRY_SECURITY_FIELD, UNCHECKED_KEY, UNEXAMINED_KEY
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY, EVENT_OPEN_KEY, FIRST_FIX_PLAN, KIND_FIX_PLAN
 from .configuration.status_marks import (
     ANSWER_DROP,
@@ -37,9 +36,9 @@ from .configuration.status_marks import (
     SEVERITY_RISKY,
 )
 from .configuration.verdicts import EXAMINER, NOT_CHECKED, UX_REVIEWER
-from .entry_cards import add_spec_findings, entry_of_step, feature_folder
 from .entry_leftovers import off_entry_lines, security_findings
 from .examiner import blocking_findings, judge
+from .feature_entries import entry_of_step
 from .fix_cover import notes_clause, notes_of, round_texts
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
 from .open_findings import WHOLE_REPORT, base_audit, dropped, listed, rows, still_open, unlisted, whole_report
@@ -330,21 +329,21 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
     if d["role"] == EXAMINER:
-        return _examined(root, stage, d, body, verdict, reason, evs)
+        return _examined(d, body, verdict, reason, evs)
     own = _own_rows(d["task"], body) if verdict in (FIXES, ESCALATE) else []  # a FIXES the remit check took back leaves none
     says_fixes = verdict == FIXES and not nits_only(d["role"], body)
     if verdict == FIXES and not says_fixes:
         verdict, reason = CLEAN, NITS_ONLY_REASON
     verdict, reason, fields = intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
-    result, own = _with_security(root, d, body, (verdict, reason, fields), own, evs)
+    result, own = _with_security(d, body, (verdict, reason, fields), own, evs)
     as_whole = says_fixes or (result[0] == ESCALATE and unlisted(body))
     return _with_open(d, body, result, own or ([whole_report(d["task"])] if as_whole else []))
 
 
-def _with_security(root: str, d: dict, body: str, result: tuple[str, str, dict], own: list[dict], evs: list[dict]) -> tuple[tuple[str, str, dict], list[dict]]:
+def _with_security(d: dict, body: str, result: tuple[str, str, dict], own: list[dict], evs: list[dict]) -> tuple[tuple[str, str, dict], list[dict]]:
     """-> (RESULT, OWN) of the audit report BODY of dispatch D with the security findings outside the entries that block: one makes a CLEAN a FIXES."""
     verdict, reason, fields = result
-    blocking = security_findings(root, d, body, evs) if verdict in (CLEAN, FIXES, ESCALATE) else []
+    blocking = security_findings(d, body, evs) if verdict in (CLEAN, FIXES, ESCALATE) else []
     if not blocking:
         return result, own
     if verdict == CLEAN:
@@ -422,20 +421,15 @@ def _planned(root: str, stage: str, stage_dir: str, d: dict, body: str, verdict:
     return {EVENT_DROPPED_KEY: found} if (found := dropped(body)) else {}
 
 
-def _examined(root: str, stage: str, d: dict, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
-    """-> (verdict, reason, report event fields) of an examiner report. What it proved wrong in the spec goes to the
-    card of its entry, so the fix plan replans it. A second look starts from what the first one (in EVS) could not check."""
+def _examined(d: dict, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
+    """-> (verdict, reason, report event fields) of an examiner report. A second look starts from what the first one (in EVS) could not check."""
     step = d["task"]
     first = [e for e in evs if e["ev"] == EV_REPORT and e.get("task") == step.removesuffix(EXAM_AGAIN_SUFFIX)] if step.endswith(EXAM_AGAIN_SUFFIX) else []
-    found = judge(step, body, verdict, reason, first[-1].get(UNCHECKED_KEY, []) if first else ())
-    entry = entry_of_step(step)
-    if entry and found.spec:
-        add_spec_findings(feature_folder(root, stage), entry, found.spec)
+    found = judge(body, verdict, reason, first[-1].get(UNCHECKED_KEY, []) if first else ())
     lists = {LEFTOVERS_KEY: list(found.leftover), UNCHECKED_KEY: list(found.unchecked)}
-    asks = found.verdict == NOT_CHECKED and project(root).get(UNCHECKED_BLOCKS_KEY)
     fields = {**{key: texts for key, texts in lists.items() if texts}, **({UNEXAMINED_KEY: True} if found.unexamined else {})}
     own = rows(step, blocking_findings(body)) if found.verdict == FIXES else []
-    return _with_open(d, body, (BLOCKED if asks else found.verdict, found.reason, fields), own)
+    return _with_open(d, body, (found.verdict, found.reason, fields), own)
 
 
 def leftovers_of(d: dict, body: str, fields: dict) -> list[str]:

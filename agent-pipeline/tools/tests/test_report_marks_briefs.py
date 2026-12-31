@@ -9,10 +9,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_format, briefs, briefs_webtest, entry_probe, examiner, phases, phases_test, plan_run, verdicts
+from pipeline import audit_format, briefs, briefs_webtest, examiner, phases, phases_test, plan_run, verdicts
 from pipeline.backlog_file import parse_line
 from pipeline.configuration import PASS, REPORT_WRITE_CMD, project, report_input_path
-from pipeline.configuration.entry_flow import PAIRS_STEP
 from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_FENCE, STATUS_KEYS_TEXT
 from pipeline.configuration.verdicts import AUDITORS, EXAMINER, FAIL, REVIEWER
 
@@ -82,8 +81,6 @@ class StatusBlockAskTest(unittest.TestCase):
             "web-tester task": briefs_webtest.webtest_prompt(self.a, task, "r1"),
             "scout": briefs.research_prompt(self.a, task, "r1"),
             "examiner": examiner.exam_prompt(self.a, cfg, "audit-exam-L7", ""),
-            "examiner pairs": examiner.exam_prompt(self.a, cfg, PAIRS_STEP, ""),
-            "probe": entry_probe.probe_prompt(argparse.Namespace(dir=self.root, stage="s", feature="s"), cfg, _entry()),
             "planner": plan_run.build_prompt(argparse.Namespace(dir=self.root, feature="s", usage=""), "sonnet", "goal"),
         }
         for name, prompt in prompts.items():

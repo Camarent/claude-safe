@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import entry_cards, gitx, linkguard, maincheck
+from . import feature_entries, gitx, linkguard, maincheck
 from .briefs_leads import (  # re-exported: the names moved out of this module
     LEAD_RE as LEAD_RE,
 )
@@ -369,14 +369,14 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
         )
         return (
             f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/{TASKS_FILE}).{extra} Mark nothing yourself. "
-            f"{_where(a, task)}{entry_cards.task_note(ws, a.stage, task['id'], entry_cards.DEV_USE)}{out}"
+            f"{_where(a, task)}{feature_entries.task_note(ws, a.stage, task['id'], feature_entries.DEV_USE)}{out}"
         )
     return (
         f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)})."
         f"{affected_note(t, AFFECTED_REVIEW)}"
         f"{guidelines_note(t, ws)}{REVIEW_PRODUCER_NOTE}{scope_review_note(a, task['id'])}"
         f"{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{unrun_tests_note(a, task)}"
-        f"{entry_cards.task_note(ws, a.stage, task['id'], entry_cards.REVIEW_USE)}{out}"
+        f"{feature_entries.task_note(ws, a.stage, task['id'], feature_entries.REVIEW_USE)}{out}"
     )
 
 

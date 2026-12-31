@@ -18,7 +18,7 @@ from pipeline.run import Run
 from pipeline.util import read_jsonl
 from tests.support.entry_stage import L7, L8
 
-CFG = {"entry_examiner": True, "entry_pairs_examiner": True, "branch_release": "master", "branch_work": "dev", "repo": ""}
+CFG = {"branch_release": "master", "branch_work": "dev", "repo": ""}
 
 
 class DroppedEntryTest(unittest.TestCase):
@@ -54,7 +54,7 @@ class DroppedEntryTest(unittest.TestCase):
 
     def test_a_skipped_entry_without_work_is_not_examined(self):
         skip = {"ev": "skip", "task": "task-2", "t": 9e12, "note": "dropped"}
-        self.assertEqual(self.steps(), ["audit-exam-L7", "audit-exam-L8", "audit-exam-pairs"])
+        self.assertEqual(self.steps(), ["audit-exam-L7", "audit-exam-L8"])
         self.assertEqual(self.steps(skip), ["audit-exam-L7"])
 
     def test_a_skip_that_accepts_work_keeps_the_entry(self):

@@ -3835,7 +3835,6 @@
   ],
   "facade.START_BLOCKING_KINDS": [
    "e2e",
-   "fix-class",
    "fix-scope"
   ],
   "facade.START_DONE_WORDING": {

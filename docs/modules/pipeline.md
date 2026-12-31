@@ -61,16 +61,13 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [vibe_log.py](../../agent-pipeline/tools/pipeline/vibe_log.py) - call and refused-call logs of a Mistral Vibe session.
 - [plan_report_claims.py](../../agent-pipeline/tools/pipeline/plan_report_claims.py) - report-prose and unverified-claim plan warnings.
 - [pipeline_moved.py](../../agent-pipeline/tools/pipeline/pipeline_moved.py) - check of a gate's pipeline scripts that are not on disk.
-- [entry_cards.py](../../agent-pipeline/tools/pipeline/entry_cards.py) - backlog entries of a feature, their cards and the brief text that carries both.
+- [feature_entries.py](../../agent-pipeline/tools/pipeline/feature_entries.py) - backlog entries of a feature and the brief text that carries them.
 - [request_entries.py](../../agent-pipeline/tools/pipeline/request_entries.py) - the entries of a feature that starts from a prompt file, written from its request.
-- [entry_probe.py](../../agent-pipeline/tools/pipeline/entry_probe.py) - the probe session that writes an entry card before the plan.
-- [plan_entries.py](../../agent-pipeline/tools/pipeline/plan_entries.py) - plan checks and planner rules of a feature made from backlog entries.
-- [entry_session.py](../../agent-pipeline/tools/pipeline/entry_session.py) - a dev goes on in the finished session of the same entry.
 - [session_resume.py](../../agent-pipeline/tools/pipeline/session_resume.py) - a claude run that goes on in an earlier session.
 - [entry_leftovers.py](../../agent-pipeline/tools/pipeline/entry_leftovers.py) - audit findings outside the entries, filed to the backlog.
 - [examiner.py](../../agent-pipeline/tools/pipeline/examiner.py) - examiner steps, their brief and the verdict taken from the report.
-- [project_commands.py](../../agent-pipeline/tools/pipeline/project_commands.py) - the project's own commands and the scratch rule in the probe and examiner briefs.
-- [fix_class.py](../../agent-pipeline/tools/pipeline/fix_class.py) - fault class, other sites and entry scope of fix tasks.
+- [project_commands.py](../../agent-pipeline/tools/pipeline/project_commands.py) - the project's own commands and the scratch rule in the examiner brief.
+- [fix_scope.py](../../agent-pipeline/tools/pipeline/fix_scope.py) - entry scope of a fix plan after an examiner.
 - [open_findings.py](../../agent-pipeline/tools/pipeline/open_findings.py) - ids of blocking audit findings, and what a fix plan and a re-audit answer to each.
 - [fix_cover.py](../../agent-pipeline/tools/pipeline/fix_cover.py) - each blocking finding is answered by the fix plan, and the notes of a round share one task.
 - [ranked_lines.py](../../agent-pipeline/tools/pipeline/ranked_lines.py) - the findings the text of an audit report ranks as blocking.
@@ -79,7 +76,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [entry_drops.py](../../agent-pipeline/tools/pipeline/entry_drops.py) - entries whose every task the owner skipped.
 - [examiner_checkout.py](../../agent-pipeline/tools/pipeline/examiner_checkout.py) - names what an examiner changed in the main checkout.
 - [feature_review.py](../../agent-pipeline/tools/pipeline/feature_review.py) - the plan review of one phase: reviewer, fix round and the step for the gaps still named.
-- [turn_caps.py](../../agent-pipeline/tools/pipeline/turn_caps.py) - turn cap of an auditor, reviewer, examiner or probe session: its size, the text that names it and the hook that warns before it.
+- [turn_caps.py](../../agent-pipeline/tools/pipeline/turn_caps.py) - turn cap of an auditor, reviewer or examiner session: its size, the text that names it and the hook that warns before it.
 - [review_size.py](../../agent-pipeline/tools/pipeline/review_size.py) - changed lines of a diff without generated files; the turn cap grows with them.
 - [unfinished.py](../../agent-pipeline/tools/pipeline/unfinished.py) - verdict of a check that its turn cap stopped: an `unchecked` list of a session that reached the warning, or a session cut with no report.
 - [audit_scan_phases.py](../../agent-pipeline/tools/pipeline/audit_scan_phases.py) - scans and open PR alerts before the audits.

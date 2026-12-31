@@ -12,7 +12,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, docs_commit, entry_session, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
+from . import claude, claude_proc, docs_commit, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
 from .audit_phases import audit_dir_of
@@ -279,7 +279,7 @@ def _dev_session(c, d, f, args, workers: dict[str, str] | None = None) -> dict:
         role=role,
         tier=tier,
     )
-    u = entry_session.run_dev(c, d, dispatch_task, args, start)
+    u = start(args)
     _count_fallback(c, d, role, u)
     return u
 

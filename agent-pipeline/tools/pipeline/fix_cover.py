@@ -11,7 +11,7 @@ from .configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, EV_SKIP, SEVERITY_N
 from .configuration.entry_flow import ANSWERS_HEADER, FIX_COVER_PREFIX, FIX_NOTES_PREFIX
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY
 from .configuration.status_marks import MARK_DROPPED
-from .entry_cards import entry_of_step
+from .feature_entries import entry_of_step
 from .fix_round import round_tasks
 from .nits_store import NitsError, read_nits, split_stage
 from .open_findings import WHOLE_REPORT, base_audit, listing, named, ref

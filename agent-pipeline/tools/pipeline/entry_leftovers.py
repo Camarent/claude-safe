@@ -7,8 +7,8 @@ from collections.abc import Iterable
 
 from .audit_batch import covers_security
 from .backlog_file import BacklogError, BacklogStore, fit_text
-from .configuration import BACKLOG_PROBLEM_MAX, project
-from .configuration.entry_flow import OFF_ENTRY_BACKLOG_DONE, OFF_ENTRY_BACKLOG_KIND, OFF_ENTRY_HEADING, OFF_ENTRY_SECURITY_KEY
+from .configuration import BACKLOG_PROBLEM_MAX
+from .configuration.entry_flow import OFF_ENTRY_BACKLOG_DONE, OFF_ENTRY_BACKLOG_KIND, OFF_ENTRY_HEADING
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +40,10 @@ def _blocks(line: str) -> bool:
     return bool(_HARD_RE.search(line)) or (line.startswith(BULLET) and not _SOFT_RE.search(line))
 
 
-def security_findings(root: str, d: dict, body: str, evs: list[dict]) -> list[str]:
+def security_findings(d: dict, body: str, evs: list[dict]) -> list[str]:
     """-> the critical and high findings outside the entries that the audit dispatch D, which covers security, reported in BODY.
-    EVS: the stage log. [] when the project turned the block off."""
-    if not covers_security(d["role"], evs) or not project(root).get(OFF_ENTRY_SECURITY_KEY):
+    EVS: the stage log."""
+    if not covers_security(d["role"], evs):
         return []
     return list(dict.fromkeys(line.removeprefix(BULLET).strip() for line in _section(body) if _blocks(line)))
 

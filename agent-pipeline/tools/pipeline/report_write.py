@@ -1,14 +1,13 @@
 """The text of a report an agent hands over through `cs-report write`: fields checked against the readers of the driver, then rendered.
 
 INPUT is one JSON object, then the body. A task report gets its VERDICT line and its status block from the object, a fix report its header lines.
-Each check asks the reader itself (verdicts.status_block, verdicts.verdict, examiner.judge, entry_probe.card_of,
+Each check asks the reader itself (verdicts.status_block, verdicts.verdict, examiner.judge,
 fixer_report.parse_header), so the tool takes exactly what the driver reads."""
 
 import json
 import re
 
 from .configuration import (
-    DONE,
     ESCALATE,
     FIX_CAUSES,
     FIX_DECISION_KEY,
@@ -21,11 +20,10 @@ from .configuration import (
     FIX_STATUSES,
     VERDICT_PREFIX,
 )
-from .configuration.entry_flow import CARD_KEY, CARD_RESEARCH_KEY, EXAMINER_STEP_PREFIX, PROBE_STEP_PREFIX, UNCHECKED_KEY
+from .configuration.entry_flow import EXAMINER_STEP_PREFIX, UNCHECKED_KEY
 from .configuration.event_causes import CODE_STUB
 from .configuration.status_marks import FINDINGS_KEY, MARK_DROPPED, MARK_FINDINGS_ERROR, MARK_SHAPES, MARK_TYPES, MARK_VERDICT
 from .configuration.verdicts import AUDITORS, CLEAN, EXAMINER, FIXES, ROLES, VERDICT_STRICTNESS
-from .entry_probe import card_fault, card_text
 from .event_cause import code_of_reason
 from .examiner import report_fault
 from .fixer_report import HEADER_FIELDS, parse_header, report_decision, report_files, report_root_cause
@@ -34,7 +32,6 @@ from .report_marks import status_fence
 from .verdicts import status_block, verdict
 
 STATUS_KEYS = (MARK_VERDICT, FINDINGS_KEY, UNCHECKED_KEY, *(key for key in MARK_TYPES if key != MARK_FINDINGS_ERROR))  # what an agent may give
-CARD_KEYS = (MARK_VERDICT, CARD_KEY, CARD_RESEARCH_KEY)
 FIX_KEYS = (*HEADER_FIELDS, FIX_FILES_KEY, FIX_DECISION_KEY, FIX_ROOT_CAUSE_KEY)
 BODY_VERDICT_RE = re.compile(rf"{re.escape(VERDICT_PREFIX.strip())}\s*(\S*)")  # a body that opens with its own verdict line
 
@@ -85,27 +82,10 @@ def _check_status(fields: dict, words: tuple[str, ...]) -> None:
         raise ReportError(f"{UNCHECKED_KEY} takes a list of texts")
 
 
-def _probe_report(raw: str) -> str:
-    """-> the report of an entry probe from RAW: the VERDICT line and the card its field holds."""
-    fields, body = split_input(raw)
-    _known(fields, CARD_KEYS)
-    _check_verdict(fields, (DONE,))
-    research = fields.get(CARD_RESEARCH_KEY, False)
-    if fault := card_fault(fields.get(CARD_KEY)):
-        raise ReportError(fault)
-    if not isinstance(research, bool):
-        raise ReportError(f"{CARD_RESEARCH_KEY} takes true or false")
-    if body:
-        raise ReportError("the text after the object belongs in the card: put it in the section it is about")
-    return f"{VERDICT_PREFIX}{DONE}\n{card_text(fields[CARD_KEY], research)}"
-
-
 def task_report(raw: str, role: str = "", step: str = "", asked: list[dict] | None = None) -> str:
     """-> the report of ROLE on STEP from RAW: the VERDICT line, the body, the status block. An unknown ROLE may use every verdict word.
     ReportError also when the driver would read another verdict than the one given, or none it can act on. The examiner's steps have readers of their own.
     ASKED: the findings this session must answer by id (open_findings.asked_by); None when nothing says so."""
-    if role == EXAMINER and step.startswith(PROBE_STEP_PREFIX):
-        return _probe_report(raw)
     fields, body = split_input(raw)
     _check_status(fields, ROLES[role][0] if role in ROLES else tuple(VERDICT_STRICTNESS))
     word = fields[MARK_VERDICT]
@@ -121,7 +101,7 @@ def task_report(raw: str, role: str = "", step: str = "", asked: list[dict] | No
             raise ReportError(f"a {word} needs its finding in the text too: file:line and what is wrong")
         if read != word:
             raise ReportError(f"the driver reads this {word} report as {read}: {reason}")
-    if role == EXAMINER and step.startswith(EXAMINER_STEP_PREFIX) and (fault := report_fault(step, text, word)):
+    if role == EXAMINER and step.startswith(EXAMINER_STEP_PREFIX) and (fault := report_fault(text, word)):
         raise ReportError(fault)
     if fault := _answer_fault(role, text, word, asked):
         raise ReportError(fault)

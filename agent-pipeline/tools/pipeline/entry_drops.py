@@ -5,7 +5,7 @@ from pathlib import Path
 from .acceptance_skips import committed, reported_done, skip_note
 from .audit_format import stage_work_branch
 from .configuration import ORCH_LOG, PHASES_DIR, repo_dir
-from .entry_cards import entries_of_text, feature_folder, folder_entries
+from .feature_entries import entries_of_text, feature_folder, folder_entries
 from .plan_files import paths_in
 from .task_text import task_ids
 from .util import read_jsonl, read_text

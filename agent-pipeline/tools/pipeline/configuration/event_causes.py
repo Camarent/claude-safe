@@ -8,7 +8,6 @@ EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (on
 # step kind fields: a dispatch event carries `kind` (one of EVENT_KINDS); the kind of a step reads it first, the step id prefix is the fallback (steps_fields.step_kind)
 EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
 EVENT_KNOWN_KEY = "known"  # dispatch event field: the ids of the task files present when the fix-plan round started; task files outside it are the round's own (a list of task ids)
-EVENT_CLASS_ASKED_KEY = "class_asked"  # dispatch event field: true when the brief of the fix-plan round asked for the fault class headers
 EVENT_ASKED_KEY = "findings_asked"  # dispatch event field of a fix plan and a re-audit: the open findings its brief told it to answer (open_findings rows)
 EVENT_OPEN_KEY = "open_findings"  # report event field of an audit that says FIXES: the findings it leaves open (open_findings rows)
 EVENT_DROPPED_KEY = "findings_dropped"  # report event field of a fix plan: the findings it leaves out as wrong, each {"id", "reason"}

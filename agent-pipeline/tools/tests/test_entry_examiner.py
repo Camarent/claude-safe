@@ -24,8 +24,8 @@ def tearDownModule():
 
 
 class JudgeTest(unittest.TestCase):
-    def verdict(self, body, step="audit-exam-L7", word=CLEAN):
-        return examiner.judge(step, body, word, "report line")
+    def verdict(self, body, word=CLEAN):
+        return examiner.judge(body, word, "report line")
 
     def test_only_a_reproduced_new_high_or_medium_finding_inside_the_entry_blocks(self):
         self.assertEqual(self.verdict(report("partly met", FAULT)).verdict, FIXES)
@@ -69,11 +69,6 @@ class JudgeTest(unittest.TestCase):
     def test_a_bare_block_is_no_verdict(self):
         self.assertEqual(self.verdict("VERDICT: BLOCKED\nno compiler\n", word=BLOCKED).reason, examiner.EXAM_UNPROVEN_REASON)
 
-    def test_a_pairs_report_names_the_pairs_it_ran_or_a_fault(self):
-        self.assertEqual(self.verdict(report("met"), "audit-exam-pairs").verdict, BLOCKED)
-        self.assertEqual(self.verdict(report("met", pairs=["L7+L8: total after a cut: 3"]), "audit-exam-pairs").verdict, CLEAN)
-        self.assertEqual(self.verdict(report("not met", FAULT), "audit-exam-pairs").verdict, FIXES)
-
 
 class ExaminerStepTest(EntryStage, unittest.TestCase):
     def test_one_sonnet_examiner_per_entry_runs_beside_the_audits(self):
@@ -84,15 +79,6 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
         self.assertEqual((d["agent"], d["model"]), ("examiner", "sonnet"))
         self.assertIn(L7, d["prompt"])
         self.assertNotIn(L8, d["prompt"])
-
-    def test_the_examiner_does_not_see_the_scenarios_of_the_card(self):
-        card = Path(self.d, ".work/s/cards/L7.md")
-        card.parent.mkdir()
-        card.write_text("## Scenarios\n- a hidden case\n\n## Seams\n- report.py reads the rows\n", encoding="utf-8")
-        prompt = self.to_audits()["audit-exam-L7"]["prompt"]
-        self.assertIn("report.py reads the rows", prompt)
-        self.assertNotIn("a hidden case", prompt)
-        self.assertNotIn("cards/L7.md", prompt)
 
     def test_met_closes_the_audits(self):
         self.assertEqual(self.finish_audits(self.to_audits(), report("met"))["verdict"], CLEAN)
@@ -109,7 +95,7 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
         row = "- task-1 a - review: task\n"
         text = tasks.read_text(encoding="utf-8")
         tasks.write_text(text.replace(row, row + "- task-2 L7: keep the rows - review: task\n"), encoding="utf-8")
-        fix = "# task-2: L7: keep the rows\nOrigin: fix-plan\nAnswers: audit-exam-L7/E1\nFault-class: a cut run drops its open row\nOther-sites: none - grep save over tools\n\nTest: x\nDone: y\n"
+        fix = "# task-2: L7: keep the rows\nOrigin: fix-plan\nAnswers: audit-exam-L7/E1\n\nTest: x\nDone: y\n"
         Path(self.d, ".work/s/task-2.md").write_text(fix, encoding="utf-8")
         self.answer(ds[0], "VERDICT: DONE")
         ran: list[str] = []
@@ -153,9 +139,9 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
 
     def test_a_stage_that_landed_gets_no_examiner(self):
         a = argparse.Namespace(dir=self.d, stage="s")
-        self.assertEqual(len(examiner.examiner_kinds(a, {"entry_examiner": True})), 2)
+        self.assertEqual(len(examiner.examiner_kinds(a, {})), 2)
         Path(self.d, ".work/s/orch.jsonl").write_text(json.dumps({"ev": "skip", "task": "master-merged"}) + "\n", encoding="utf-8")
-        self.assertEqual(examiner.examiner_kinds(a, {"entry_examiner": True}), [])
+        self.assertEqual(examiner.examiner_kinds(a, {}), [])
 
     def test_the_brief_names_the_repo_folder(self):
         self.setting(repo="code")
@@ -186,29 +172,15 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
         self.flags("no-docs", "no-docs no-audit")
         self.assertEqual(sorted(self.to_audits()), ["audit-exam-L7", "audit-exam-L8"])
 
-    def test_the_setting_turns_it_off(self):
-        self.setting(entry_examiner=False)
-        self.assertNotIn("audit-exam-L7", self.to_audits())
-
-    def test_the_pairs_examiner_is_off_by_default_and_gets_all_entries(self):
-        self.assertNotIn("audit-exam-pairs", self.to_audits())
-        self.setting(entry_pairs_examiner=True)
-        a = argparse.Namespace(dir=self.d, stage="s")
-        cfg = {"entry_examiner": True, "entry_pairs_examiner": True, "branch_release": "master", "branch_work": "dev"}
-        self.assertEqual(examiner.examiner_kinds(a, cfg)[-1], ("audit-exam-pairs", "examiner"))
-        prompt = examiner.exam_prompt(a, cfg, "audit-exam-pairs", "")
-        self.assertIn(L7, prompt)
-        self.assertIn(L8, prompt)
-
     def test_the_examiners_add_to_the_dispatch_limit(self):
         with_entries = limits.heavy_limit(f"{self.d}/.work/s/TASKS.md")[0]
         Path(self.d, ".work/s/feedback/entries.md").unlink()
-        self.assertEqual(with_entries - limits.heavy_limit(f"{self.d}/.work/s/TASKS.md")[0], 6)
+        self.assertEqual(with_entries - limits.heavy_limit(f"{self.d}/.work/s/TASKS.md")[0], 4)
 
     def test_a_middle_phase_has_no_examiner(self):
         for stage, count in (("s/phases/01-a", 0), ("s/phases/03-finish", 2)):
             with self.subTest(stage):
-                self.assertEqual(len(examiner.examiner_kinds(argparse.Namespace(dir=self.d, stage=stage), {"entry_examiner": True})), count)
+                self.assertEqual(len(examiner.examiner_kinds(argparse.Namespace(dir=self.d, stage=stage), {})), count)
 
 
 if __name__ == "__main__":
