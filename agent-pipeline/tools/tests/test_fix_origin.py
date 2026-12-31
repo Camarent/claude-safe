@@ -33,7 +33,7 @@ TASK_2 = "task-2"
 TASK_3 = "task-3"
 TASK_2_FILE = "task-2.md"
 ORIGIN = "Origin: fix-plan"
-TASKS_MD = "# Stage: stg\nGoal: g\nflags: \n\n## Tasks\n- task-1 build - review: wave W1\n\n## Graph\nwave 1: task-1\n"
+TASKS_MD = "# Stage: stg\nGoal: g\nflags: \n\n## Tasks\n- task-1 build - review: task\n\n## Graph\nGraph: depends\n"
 
 
 def task_text(tid, extra=""):
@@ -47,7 +47,7 @@ class KindOfTaskTest(unittest.TestCase):
             "fix-plan-2": KIND_FIX_PLAN,
             "audit-sec-2": KIND_AUDIT,
             "audit-arch-opus": KIND_AUDIT,
-            "merge-w1-3": KIND_MERGE,
+            "merge-b1-3": KIND_MERGE,
             "dev-1": KIND_OTHER,
         }
         for task_id, want in cases.items():

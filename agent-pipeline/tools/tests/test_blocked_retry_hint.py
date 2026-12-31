@@ -37,10 +37,10 @@ class BlockedRetryHintTest(unittest.TestCase):
         self.assertIn("verdict words: PASS|FAIL|ESCALATE", text)
 
     def test_merge_step_takes_no_note(self):
-        text = cli_wave_ask.ask_text(ARGS, "merge-w1: FAIL but no conflict, read it.")
+        text = cli_wave_ask.ask_text(ARGS, "merge-b1: FAIL but no conflict, read it.")
         suggested = _suggested(text)
         self.assertEqual(len(suggested), 1)
-        self.assertTrue(suggested[0].endswith(" retry --step merge-w1`"), suggested[0])
+        self.assertTrue(suggested[0].endswith(" retry --step merge-b1`"), suggested[0])
         self.assertNotIn("note:", text)
         self.assertNotIn("--note", text)
 

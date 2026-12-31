@@ -60,13 +60,11 @@ from pipeline.configuration import (
     GATE_ARTIFACT_DIR,
     MERGE_BATCH_STEP_PREFIX,
     MERGE_KEY_STEP_PREFIX,
-    MERGE_STEP_PREFIX,
     ORCH_LOG,
     PHASES_DIR,
     RUN_MODE,
     STAGE_OPT,
     USAGE_TOKEN_KEYS,
-    WAVE_KEY_PREFIX,
     WORK_DIR,
     project,
 )
@@ -283,18 +281,18 @@ def _say_skips(asks: Sequence[str], runnable: Sequence[str], reasons: dict[str, 
 
 
 def _close_covers(ask: str, closed: set) -> bool:
-    """True when a DONE report in CLOSED closes ASK: a merge step by its own report; a fix-gate step of wave N by the merge-w<N> report, a late fix-gate step (fix-gate-w<N>-late<k>) by the merge-w<N>-late<k> report (close_wave records the repaired ladder's step); a batch fix-gate step (fix-gate-b<k>) by the merge-b<k> report (close_batch)."""
-    if ask.startswith((MERGE_STEP_PREFIX, MERGE_BATCH_STEP_PREFIX)):
+    """True when a DONE report in CLOSED closes ASK: a merge step by its own report, a fix-gate step (fix-gate-b<k>) by the merge-b<k> report (close_batch)."""
+    if ask.startswith(MERGE_BATCH_STEP_PREFIX):
         return ask in closed
-    m = re.match(rf"{FIX_GATE_KEY_STEP_PREFIX}((?:{WAVE_KEY_PREFIX}|{BATCH_KEY_PREFIX})\d+)(-late\d*)?", ask)
-    return m is not None and f"{MERGE_KEY_STEP_PREFIX}{m[1]}{m[2] or ''}" in closed
+    m = re.match(rf"{FIX_GATE_KEY_STEP_PREFIX}({BATCH_KEY_PREFIX}\d+)", ask)
+    return m is not None and f"{MERGE_KEY_STEP_PREFIX}{m[1]}" in closed
 
 
 def _missing_retries(folder: str, asks: Sequence[str], since: float) -> list[str]:
     """The asks of ASKS (the fallback ask excepted) with no retry or skip event of time >= SINCE in the orch log of FOLDER.
 
-    A wave merge ask (id starting with MERGE_STEP_PREFIX) also counts as answered by a DONE report event of time >= SINCE for it,
-    and a fix-gate ask (fix-gate-w<N>...) by the DONE report of its wave merge step: a retry written after --close-wave would forget the close record.
+    A merge ask (id starting with MERGE_BATCH_STEP_PREFIX) also counts as answered by a DONE report event of time >= SINCE for it,
+    and a fix-gate ask (fix-gate-b<k>...) by the DONE report of its merge step: a retry written after --close-batch would forget the close record.
     """
     evs = read_jsonl(os.path.join(folder, ORCH_LOG))
     answered = {ev.get("task") for ev in evs if ev.get("ev") in (EV_RETRY, EV_SKIP) and ev.get("t") is not None and ev["t"] >= since}

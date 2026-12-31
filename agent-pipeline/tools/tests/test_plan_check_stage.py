@@ -108,7 +108,7 @@ class CheckStageTest(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "docs"))
         with open(os.path.join(self.root, "docs", "m.md"), "w", encoding="utf-8") as f:
             f.write("see a.py for the parser\n")
-        self.write("TASKS.md", "## Tasks\n" + "".join(f"- [ ] {t} stage - owner: haiku - review: wave W1, haiku\n" for t in tasks))
+        self.write("TASKS.md", "## Tasks\n" + "".join(f"- [ ] {t} stage - owner: haiku - review: task\n" for t in tasks))
         for t, text in tasks.items():
             self.write(f"{t}.md", f"# {t}\n{text}")
         return plan_check_stage.check_stage(self.d, repo=self.root)[1]
@@ -158,13 +158,13 @@ class CheckStageTest(unittest.TestCase):
         self.write(
             "TASKS.md",
             "## Tasks\n"
-            "- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n"
-            "- [ ] task-2 two - owner: haiku - review: wave W1, haiku - depends: task-1\n"
-            "- [ ] task-3 three - owner: haiku - review: wave W2, haiku - depends: task-9\n"
-            "- [ ] task-4 four - owner: haiku - review: wave W2, haiku\n"
-            "- [ ] task-5 five - owner: haiku - review: wave W2, haiku\n"
-            "\n## Graph\nwave 1: task-1 | wave 2: task-3, task-4\n"
-            "| task-6 | extra | dev | 1 | wave 2, haiku |\n",
+            "- [ ] task-1 one - owner: haiku - review: task\n"
+            "- [ ] task-2 two - owner: haiku - review: task - depends: task-1\n"
+            "- [ ] task-3 three - owner: haiku - review: task - depends: task-9\n"
+            "- [ ] task-4 four - owner: haiku - review: task\n"
+            "- [ ] task-5 five - owner: haiku - review: task\n"
+            "\n## Graph\nGraph: depends\n"
+            "| task-6 | extra | dev | 1 | task |\n",
         )
         for n in (1, 2, 3, 4):
             self.write(f"task-{n}.md", "Predicted paths: src/shared/\n" if n in (1, 2) else f"Predicted paths: src/p{n}/\n")
@@ -180,27 +180,10 @@ class CheckStageTest(unittest.TestCase):
             self.assertFalse([p for p in probs if gone in p], probs)
         self.assertNotIn("task-1 and task-2 share paths", " ".join(probs))  # task-2 depends on task-1 (Depends line)
 
-    def test_old_form_stage_across_waves_passes(self):
-        # C4: waves, no Depends lines: every later-wave task waits for the earlier waves, so the shared file is no problem
-        self.write(
-            "TASKS.md",
-            "## Tasks\n"
-            "- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n"
-            "- [ ] task-2 two - owner: haiku - review: wave W2, haiku\n"
-            "\n## Graph\nwave 1: task-1 | wave 2: task-2\n",
-        )
-        self.write("task-1.md", "Predicted paths: src/shared/\n")
-        self.write("task-2.md", "Predicted paths: src/shared/\n")
-        _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
-        self.assertFalse([p for p in probs if "share paths" in p], probs)
-
     def test_old_form_same_wave_shared_file_is_error(self):
         self.write(
             "TASKS.md",
-            "## Tasks\n"
-            "- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n"
-            "- [ ] task-2 two - owner: haiku - review: wave W1, haiku\n"
-            "\n## Graph\nwave 1: task-1, task-2\n",
+            "## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n- [ ] task-2 two - owner: haiku - review: task\n\n## Graph\nGraph: depends\n",
         )
         self.write("task-1.md", "Predicted paths: src/shared/\n")
         self.write("task-2.md", "Predicted paths: src/shared/\n")
@@ -211,9 +194,9 @@ class CheckStageTest(unittest.TestCase):
         self.write(
             "TASKS.md",
             "## Tasks\n"
-            "- [ ] task-1 tool - owner: haiku - review: wave W1, haiku\n"
-            "- [ ] task-2 use - owner: haiku - review: wave W2, haiku - depends: task-1\n"
-            "- [ ] task-3 loner - owner: haiku - review: wave W2, haiku\n",
+            "- [ ] task-1 tool - owner: haiku - review: task\n"
+            "- [ ] task-2 use - owner: haiku - review: task - depends: task-1\n"
+            "- [ ] task-3 loner - owner: haiku - review: task\n",
         )
         self.write("task-1.md", "Predicted paths: tools/check.js\n")
         self.write("task-2.md", "Predicted paths: out/a.json\nTest: node tools/check.js out\n")

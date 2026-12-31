@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_wave, driver, overload_wait
-from pipeline.configuration import CONFLICT_MARKER, DONE, FAIL, MERGE_SETTLE_WAIT_S, MERGE_STEP_PREFIX, TOOLS_DIR
+from pipeline.configuration import CONFLICT_MARKER, DONE, FAIL, MERGE_BATCH_STEP_PREFIX, MERGE_SETTLE_WAIT_S, TOOLS_DIR
 from tests.support.gitrepo import fresh_repo, git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -93,7 +93,7 @@ class ScriptStepTest(unittest.TestCase):
 
     def test_a_merge_step_reports_its_own_conflict_at_once(self):
         fake = FakeHost((5, 600))
-        self.assertEqual(self.step(fake, [(10, RED)], task=f"{MERGE_STEP_PREFIX}1"), (RED, [0]))
+        self.assertEqual(self.step(fake, [(10, RED)], task=f"{MERGE_BATCH_STEP_PREFIX}1"), (RED, [0]))
         self.assertEqual(fake.t, 10)
 
 

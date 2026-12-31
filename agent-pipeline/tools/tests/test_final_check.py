@@ -278,7 +278,7 @@ class FinalStepChoice(OrchHarness):
         super().setUp()
         with open(f"{self.d}/.work/s/TASKS.md", "w") as f:
             f.write(
-                "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n## Graph\nwave 1: task-1\nflags: no-docs no-audit no-retro\n"
+                "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n## Graph\nGraph: depends\nflags: no-docs no-audit no-retro\n"
             )
 
     def test_script_when_gates_are_set_tester_otherwise(self):
@@ -299,7 +299,7 @@ class FinalFixRoute(OrchHarness):
         super().setUp()
         with open(f"{self.d}/.work/s/TASKS.md", "w") as f:
             f.write(
-                "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n## Graph\nwave 1: task-1\nflags: ui no-docs no-audit no-retro\n"
+                "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n## Graph\nGraph: depends\nflags: ui no-docs no-audit no-retro\n"
             )
         self.config(gates=[{"name": "t", "cmd": "make test"}])
 
@@ -321,7 +321,7 @@ class FinalFixRoute(OrchHarness):
         self.assertIn(report_word, a["prompt"])
         self.assertIn("BLOCKED", a["prompt"])
         with open(f"{self.d}/.work/s/TASKS.md", "a") as f:
-            f.write("| task-2 | fix | dev | 1 | wave 2, haiku |\nwave 2: task-2\n")
+            f.write("| task-2 | fix | dev | 1 | task |\nGraph: depends\n")
         self.answer(a, "VERDICT: DONE")
 
     def test_red_suite_gets_one_fix_round_then_the_lead(self):
@@ -349,7 +349,7 @@ class FinalFixRoute(OrchHarness):
         a = self.until(lambda d: d["agent"] == "architect")
         self.assertIn("report-" + w["id"], a["prompt"])
         with open(f"{self.d}/.work/s/TASKS.md", "a") as t:
-            t.write("| task-3 | fix2 | dev | 1 | wave 3, haiku |\nwave 3: task-3\n")
+            t.write("| task-3 | fix2 | dev | 1 | task |\nGraph: depends\n")
         self.answer(a, "VERDICT: DONE")
         w2 = self.until(lambda d: d["agent"] == "web-tester")
         self.answer(w2, "VERDICT: PASS")

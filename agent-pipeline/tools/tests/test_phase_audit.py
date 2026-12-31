@@ -49,10 +49,8 @@ class AuditDue(unittest.TestCase):
         with open(os.path.join(self.folder(i), "TASKS.md"), "w") as f:
             f.write(
                 "| task | what | owner | price | review |\n|---|---|---|---|---|\n"
-                + "".join(f"| task-{k} | x | dev | 1 | wave 1, haiku |\n" for k in range(1, n + 1))
-                + "\n## Graph\nwave 1: "
-                + ", ".join(f"task-{k}" for k in range(1, n + 1))
-                + "\n"
+                + "".join(f"| task-{k} | x | dev | 1 | task |\n" for k in range(1, n + 1))
+                + "\n## Graph\nGraph: depends\n"
             )
 
     def test_size_decides_for_middle_phases_and_last_is_always_audited(self):

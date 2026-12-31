@@ -5,8 +5,8 @@ import os
 from tests.support.project import make_project
 
 TABLE2 = (
-    "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n| task-2 | b | dev | 1 | wave 1, haiku |\n\n"
-    "## Graph\nwave 1: task-1, task-2\n"
+    "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n| task-2 | b | dev | 1 | task |\n\n"
+    "## Graph\nGraph: depends\n"
 )
 
 

@@ -102,29 +102,29 @@ class E1EventTest(unittest.TestCase):
 
     def test_d_no_earlier_fix_gate_step_is_none(self):
         self.assertIsNone(e1.e1_event("fix-gate", []))
-        self.assertIsNone(e1.e1_event("fix-gate", [dispatch("fix-gate-w1", "dev"), report("fix-gate-w1", "dev", DONE, self.plain)]))
+        self.assertIsNone(e1.e1_event("fix-gate", [dispatch("fix-gate-b1", "dev"), report("fix-gate-b1", "dev", DONE, self.plain)]))
 
     def test_d_blocked_fix_gate_dev_is_event(self):
-        mine = [dispatch("fix-gate-w1", "dev"), report("fix-gate-w1", "dev", BLOCKED, self.plain)]
+        mine = [dispatch("fix-gate-b1", "dev"), report("fix-gate-b1", "dev", BLOCKED, self.plain)]
         self.assertEqual(e1.e1_event("fix-gate", mine), "d")
         self.assertIsNone(e1.e1_event("dev", mine))
 
     def test_d_failed_remerge_after_fix_is_event(self):
         mine = [
-            dispatch("fix-gate-w1", "dev"),
-            report("fix-gate-w1", "dev", DONE, self.plain),
-            dispatch("merge-w1-g1", "script"),
-            report("merge-w1-g1", "script", FAIL, self.plain),
+            dispatch("fix-gate-b1", "dev"),
+            report("fix-gate-b1", "dev", DONE, self.plain),
+            dispatch("merge-b1-g1", "script"),
+            report("merge-b1-g1", "script", FAIL, self.plain),
         ]
         self.assertEqual(e1.e1_event("fix-gate", mine), "d")
         self.assertEqual(e1.model_for("fix-gate", None, mine), (MODEL_SONNET, e1.E1_WHY["d"]))
 
     def test_d_green_remerge_after_fix_is_none(self):
         mine = [
-            dispatch("fix-gate-w1", "dev"),
-            report("fix-gate-w1", "dev", DONE, self.plain),
-            dispatch("merge-w1-g1", "script"),
-            report("merge-w1-g1", "script", DONE, self.plain),
+            dispatch("fix-gate-b1", "dev"),
+            report("fix-gate-b1", "dev", DONE, self.plain),
+            dispatch("merge-b1-g1", "script"),
+            report("merge-b1-g1", "script", DONE, self.plain),
         ]
         self.assertEqual(e1.model_for("fix-gate", None, mine), (MODEL_HAIKU, None))
 

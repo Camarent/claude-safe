@@ -15,8 +15,8 @@ from pipeline import cli_orch, worktree, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = (
-    "| task | what | owner | price | review |\n|---|---|---|---|---|\n| conflict-step | a | dev | 1 | wave 1, haiku |\n\n"
-    "## Graph\nwave 1: conflict-step\nflags: no-merge no-test no-audit no-retro\n"
+    "| task | what | owner | price | review |\n|---|---|---|---|---|\n| conflict-step | a | dev | 1 | task |\n\n"
+    "## Graph\nGraph: depends\nflags: no-merge no-test no-audit no-retro\n"
 )
 
 

@@ -23,7 +23,7 @@ class PtestSelectorTest(unittest.TestCase):
         open(os.path.join(tests, "test_real.py"), "w", encoding="utf-8").close()
         with open(os.path.join(tests, "golden_plan.json"), "w", encoding="utf-8") as f:
             f.write("{}")
-        self.write("TASKS.md", "# Stage: s\n## Tasks\n- task-1 first - review: wave W1\n- task-2 second - review: wave W2 - depends: task-1\n")
+        self.write("TASKS.md", "# Stage: s\n## Tasks\n- task-1 first - review: task\n- task-2 second - review: task - depends: task-1\n")
         self.write("task-1.md", "# T1\nPredicted paths: agent-pipeline/tools/tests/test_new.py\n")
 
     def write(self, name, text):

@@ -214,7 +214,7 @@ class FrontConfigTest(unittest.TestCase):
         self.touch("web/vitest.config.ts")
         os.makedirs(self.d, exist_ok=True)
         with open(os.path.join(self.d, "TASKS.md"), "w", encoding="utf-8") as f:
-            f.write("## Tasks\n- [ ] task-1 stage - owner: haiku - review: wave W1, haiku\n")
+            f.write("## Tasks\n- [ ] task-1 stage - owner: haiku - review: task\n")
         with open(os.path.join(self.d, "task-1.md"), "w", encoding="utf-8") as f:
             f.write("# task-1\nPredicted paths: a.ts\nTest: npx vitest run web/tests/foo.test.ts\n")
         probs = plan_check_stage.check_stage(self.d, repo=self.repo)[1]

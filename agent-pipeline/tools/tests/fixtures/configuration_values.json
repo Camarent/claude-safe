@@ -1301,7 +1301,6 @@
   "facade.FIX_FIXED": "fixed",
   "facade.FIX_GATE_BATCH_STEP_PREFIX": "fix-gate-b",
   "facade.FIX_GATE_KEY_STEP_PREFIX": "fix-gate-",
-  "facade.FIX_GATE_STEP_PREFIX": "fix-gate-w",
   "facade.FIX_GIT_CMD": [
    "git",
    "status",
@@ -2290,7 +2289,6 @@
   "facade.MERGE_RED_MARK": "tests are red after the merge",
   "facade.MERGE_REPEAT_SUFFIX": "(?:-\\d+|-g\\d+)*",
   "facade.MERGE_RESIDUE_FILE": "merge-residue.txt",
-  "facade.MERGE_STEP_PREFIX": "merge-w",
   "facade.MERGE_TREE_MIN_GIT": [
    2,
    38
@@ -4192,7 +4190,6 @@
    ]
   ],
   "facade.VIBE_TURN_CAP_MARK": "vibe ended without a final answer",
-  "facade.WAVE_KEY_PREFIX": "w",
   "facade.WAVE_MODES": [
    "feature",
    "run"

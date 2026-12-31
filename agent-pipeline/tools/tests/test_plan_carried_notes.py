@@ -15,7 +15,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "safe.directory=*"]
 ROUTER = "extension/src/ui/router.ts"
-TASK_ROW = "- [ ] task-1 Route the ui - owner: dev - review: wave W1, haiku\n"
+TASK_ROW = "- [ ] task-1 Route the ui - owner: dev - review: task\n"
 CARRIED_TASK = f"\n## {CARRIED_SECTION}\n- task-1 covers the router gap\n"
 CARRIED_EMPTY = f"\n## {CARRIED_SECTION}\n"
 

@@ -13,8 +13,8 @@ from pipeline import plan_files as pf
 from tests.support.orch_harness import OrchHarness
 
 TASKS_TEXT = (
-    "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n"
-    "## Graph\nwave 1: task-1\nflags: no-merge no-test no-audit no-retro\n"
+    "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n"
+    "## Graph\nGraph: depends\nflags: no-merge no-test no-audit no-retro\n"
 )
 
 

@@ -11,7 +11,6 @@ import re
 from . import plan_check_stage, plan_check_task, plan_derive, plan_rows, plan_ui
 from . import plan_files as pf
 from .configuration import project
-from .graph_legacy import is_new_form
 from .util import read_text, write_text
 
 TASK_REF = re.compile(r"(?<=/)task-\d+(?=/)|\btask-(\d+)\b")  # a path segment `/task-N/` (a worktree dir) keeps its name: group 1 is None for it
@@ -47,7 +46,7 @@ def _renumber_map(ents, before, started):
 
 def renumber_preview(d, before) -> dict:
     """-> {old id: new id} that `task --before BEFORE` would renumber in stage D; {} when it renumbers nothing."""
-    return _renumber_map(pf.read_entries(d), int(before), pf.started_tasks(d)) if new_form_of(d) else {}
+    return _renumber_map(pf.read_entries(d), int(before), pf.started_tasks(d))
 
 
 def _check_deps(ents, target, deps):
@@ -136,17 +135,13 @@ def _plan(a, d, ents, before, paths):
     """-> (new entry, renumber map).
 
     Changes ENTS in memory, raises on a bad request. Nothing is written. PATHS = the derived Predicted paths of the new task.
-    An old-form stage never renumbers: the new task takes the next free id. Its own depends start as the target's
-    (what the target waited for), so it runs before the target.
     """
     target, started = f"task-{before}", pf.started_tasks(d)
-    new_form = new_form_of(d)
     deps = _validate(a, ents, target)
-    ren = _renumber_map(ents, before, started) if new_form else {}
+    ren = _renumber_map(ents, before, started)
     new_id = target if ren else f"task-{max(int(e['id'][5:]) for e in ents) + 1}"
     old = {ren.get(e["id"], e["id"]): pf.task_path_modes(d, e["id"]) for e in ents}
     tgt = next(e for e in ents if e["id"] == target)
-    inherited = [] if new_form else list(tgt["depends"])
     for e in ents:
         e["depends"] = [ren.get(x, x) for x in e["depends"]]
         if "depends_written" in e:
@@ -160,7 +155,7 @@ def _plan(a, d, ents, before, paths):
         "owner": a.model,
         "review": a.model,
         "type": getattr(a, "type", "") or "",
-        "depends": list(dict.fromkeys([*(ren.get(x, x) for x in deps), *inherited])),
+        "depends": list(dict.fromkeys(ren.get(x, x) for x in deps)),
     }
     link_new(ents, new, path_modes_of(paths), old, before, started)
     return new, ren
@@ -196,8 +191,3 @@ def insert_task(a) -> tuple[int, list[str]]:
     pf.write_tasks(d, [*ents, new])
     plan_ui.mark_ui(d, paths, project(a.dir))
     return plan_check_stage.check_stage(d)
-
-
-def new_form_of(d) -> bool:
-    """True when the stage TASKS.md has the depends-only form: its task files then carry only depends."""
-    return is_new_form(read_text(pf.tasks_path(d)))

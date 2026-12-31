@@ -48,11 +48,11 @@ class RetryDispatchLine(unittest.TestCase):
 
     def test_merge_retry_names_the_step_and_its_fix_chain(self):
         self.assertEqual(
-            self.retry("merge-w2"),
-            "retry merge-w2: queued dispatches: merge-w2, fix-gate-w2, fix-gate-w2-2, merge-w2-g1, merge-w2-g2\n",
+            self.retry("merge-b2"),
+            "retry merge-b2: queued dispatches: merge-b2, fix-gate-b2, fix-gate-b2-2, merge-b2-g1, merge-b2-g2\n",
         )
         retried = [e["task"] for e in read_jsonl(f"{self.t}/.work/s/orch.jsonl") if e["ev"] == "retry"]
-        self.assertEqual(retried, ["fix-gate-w2", "fix-gate-w2-2", "merge-w2-g1", "merge-w2-g2", "merge-w2"])
+        self.assertEqual(retried, ["fix-gate-b2", "fix-gate-b2-2", "merge-b2-g1", "merge-b2-g2", "merge-b2"])
 
     def test_merged_branch_retry_prints_nothing(self):
         self.assertEqual(self.retry("task-1", merged=True), "")

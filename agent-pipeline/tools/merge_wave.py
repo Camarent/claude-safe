@@ -8,15 +8,12 @@ Only when all are green are the tasks' worktrees and branches removed. Safe to r
 First output line: `VERDICT: DONE` (merged, green, removed), `VERDICT: FAIL` (a conflict, or red tests: the lead hands it to a dev) or
 `VERDICT: BLOCKED` (the merge cannot start: dirty or wrong-branch main checkout, uncommitted job work).
 
-    python3 -I /root/.claude/tools/merge_wave.py --dir WORKSPACE --stage S --close-wave N [--subject SUBJ --files a,b]
-
-`--close-wave N` (mutually exclusive with `--tasks`) closes a red wave merge after a fixer's repair: it commits only the `--files` paths
-with SUBJ (a nested repo's path in that repo), runs the merge gates, then records the wave step `merge-wN` DONE in the stage log.
-Same VERDICT line; BLOCKED when a wave member is not merged, no `merge-wN` ladder report exists, or the main checkout is off the work branch.
-
     python3 -I /root/.claude/tools/merge_wave.py --dir WORKSPACE --stage S --close-batch KEY [--subject SUBJ --files a,b]
 
-`--close-batch KEY` (KEY `b<k>`, a late batch) does the same for the batch's own ladder `merge-b<k>`: its members are the tasks its dispatch covers."""
+`--close-batch KEY` (KEY `b<k>`, mutually exclusive with `--tasks`) closes a red batch merge after a fixer's repair: it commits only the
+`--files` paths with SUBJ (a nested repo's path in that repo), runs the merge gates, then records the step `merge-b<k>` DONE in the stage log.
+Its members are the tasks the batch dispatch covers. Same VERDICT line; BLOCKED when a member is not merged, no `merge-b<k>` ladder report
+exists, or the main checkout is off the work branch."""
 
 import argparse
 import json
@@ -40,7 +37,6 @@ from pipeline.configuration import (
     ENV_GATE_KIND,
     EV_DISPATCH,
     EV_REPORT,
-    EV_SKIP,
     FAIL,
     GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
@@ -50,12 +46,10 @@ from pipeline.configuration import (
     MERGE_RED_MARK,
     MERGE_REPEAT_SUFFIX,
     MERGE_SLOT_WAIT_MAX_S,
-    MERGE_STEP_PREFIX,
     METRICS_LOG,
     ORCH_LOG,
     PROJECT_DEFAULTS,
     SCRIPT,
-    TASKS_FILE,
     TEST_ENV_KEY,
     WORK_DIR,
     all_gates_of,
@@ -63,8 +57,7 @@ from pipeline.configuration import (
     repo_dir,
     test_env,
 )
-from pipeline.graph_merge_steps import ladder_done, late_batches, wave_key
-from pipeline.tasks import parse_tasks
+from pipeline.graph_merge_steps import ladder_done
 from pipeline.util import add_common_args, append_event, read_jsonl, write_text
 
 CLOCK = time.monotonic  # seconds; the merge report times its steps with it (a test patches it)
@@ -282,43 +275,16 @@ def run(a_dir, stage, tasks, runner=None):
     return DONE, "\n".join(lines)
 
 
-def _wave_members(a_dir, stage, wave, evs) -> list[str]:
-    """The tasks of wave WAVE in the stage task table: not `manual`, not skipped (a skip event). -> task ids in table order."""
-    skipped = {e.get("task") for e in evs if e["ev"] == EV_SKIP}
-    rows = parse_tasks(os.path.join(a_dir, WORK_DIR, stage, TASKS_FILE))
-    return [r["id"] for r in rows if r.get("wave") == wave and "manual" not in r and r["id"] not in skipped]
-
-
 def _unmerged_member(a_dir, stage, members) -> str | None:
     """The first member that is neither in the merged-task record nor settled, else None."""
     recorded = worktree_marks.recorded_merged(a_dir, stage)
     return next((t for t in members if t not in recorded and not worktree_merge.settled_job(a_dir, stage, t)), None)
 
 
-def _ladder(evs, key, tag="") -> list[dict]:
-    """The ladder reports of merge key KEY (w<N> wave, b<k> batch) in the stage log, in log order. TAG "" is the first step, `-late<k>` a late batch."""
-    pat = rf"{MERGE_KEY_STEP_PREFIX}{key}{tag}{MERGE_REPEAT_SUFFIX}"
+def _ladder(evs, key) -> list[dict]:
+    """The ladder reports of merge key KEY (b<k>) in the stage log, in log order."""
+    pat = rf"{MERGE_KEY_STEP_PREFIX}{key}{MERGE_REPEAT_SUFFIX}"
     return [e for e in evs if e["ev"] == EV_REPORT and re.fullmatch(pat, str(e.get("task", "")))]
-
-
-def _wave_blocker(a_dir, stage, wave, evs, tag) -> tuple[list[str], str]:
-    """The members of wave WAVE and why the wave cannot close yet ('' when it can). A partial ladder (`-p<k>`) closes over the members the stage holds, once every task of its own merge command is merged: the others wait for the wave. Raises RuntimeError from the worktree manifest."""
-    members = _wave_members(a_dir, stage, wave, evs)
-    if re.fullmatch(PARTIAL_TAG, tag):
-        held = _merged_set(a_dir, stage, [])
-        stuck = _unmerged_member(a_dir, stage, _batch_members(evs, f"{wave_key(wave)}{tag}"))
-        why = (
-            f"{stuck}: a task of this partial merge is not merged into the stage branch and not settled: it cannot be closed, nothing committed"
-            if stuck
-            else ""
-        )
-        return [t for t in members if t in held], why
-    stuck = _unmerged_member(a_dir, stage, members)
-    if stuck:
-        return members, f"{stuck}: not merged into the stage branch and not settled: the wave cannot be closed, nothing committed"
-    if not _ladder(evs, wave_key(wave)):
-        return members, f"no {MERGE_STEP_PREFIX}{wave} ladder report in the stage log: the wave merge never ran, nothing committed"
-    return members, ""
 
 
 def _close_gates(a_dir, stage, members, cfg, repo, runner, lines) -> tuple[str, str] | None:
@@ -331,35 +297,6 @@ def _close_gates(a_dir, stage, members, cfg, repo, runner, lines) -> tuple[str, 
     except RuntimeError as e:
         return BLOCKED, f"{e}\n" + "\n".join(lines)
     return _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines)
-
-
-PARTIAL_TAG = r"-p\d+"  # ladder tag of a partial merge (graph_merge_steps.partial_merge): `merge-w<N>-p<k>`
-
-
-def _partial_tags(evs, wave) -> list[tuple[int, str]]:
-    """The partial merge ladders of WAVE (`merge-w<N>-p<k>`) as (index of the first event, tag), oldest first."""
-    pat = re.compile(rf"{MERGE_STEP_PREFIX}{wave}({PARTIAL_TAG})")
-    first: dict[str, int] = {}
-    for i, e in enumerate(evs):
-        m = pat.fullmatch(str(e.get("task", "")))
-        if m:
-            first.setdefault(m[1], i)
-    return sorted((i, tag) for tag, i in first.items())
-
-
-def _open_tag(evs, wave) -> str | None:
-    """The ladder tag --close-wave repairs: the newest partial or late ladder that has reports and is not done, else the wave ladder (""). None when no ladder of the wave is open."""
-    partials = _partial_tags(evs, wave)
-    key = wave_key(wave)
-    late = [(i, tag) for i, tag, _ in late_batches(evs, key)]
-    for _, tag in sorted([*late, *partials], reverse=True):
-        if _ladder(evs, key, tag) and not ladder_done(evs, key, tag):
-            return tag
-    if ladder_done(evs, key):
-        return None
-    if not _ladder(evs, key) and any(ladder_done(evs, key, tag) for _, tag in partials):
-        return None  # the partial merge was repaired and the wave merge never ran: no ladder is open
-    return ""
 
 
 def _already_closed(repo, sid, files) -> tuple[str, str]:
@@ -384,15 +321,15 @@ def _record_close(log, sid, evs, file) -> None:
             "task": sid,
             "role": SCRIPT,
             "verdict": DONE,
-            "reason": "repair committed by --close-wave",
+            "reason": "repair committed by --close-batch",
             "why": CLOSE_WHY_REPAIR,
             "file": file,
         },
     )
 
 
-def _close_ladder(a_dir, stage, key, tag, members, subject, files, runner):
-    """Close the open ladder (key KEY, tag TAG): commit FILES with SUBJECT, run the gates and merged tests, record the first step DONE. -> (verdict, text)."""
+def _close_ladder(a_dir, stage, key, members, subject, files, runner):
+    """Close the open ladder (key KEY): commit FILES with SUBJECT, run the gates and merged tests, record the first step DONE. -> (verdict, text)."""
     cfg = project(a_dir)
     repo = repo_dir(a_dir, cfg)
     log = os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG)
@@ -406,36 +343,19 @@ def _close_ladder(a_dir, stage, key, tag, members, subject, files, runner):
     stop = _close_gates(a_dir, stage, members, cfg, repo, runner, lines)
     if stop:
         return stop
-    _record_close(log, f"{MERGE_KEY_STEP_PREFIX}{key}{tag}", evs, _ladder(evs, key, tag)[-1].get("file", ""))
+    _record_close(log, f"{MERGE_KEY_STEP_PREFIX}{key}", evs, _ladder(evs, key)[-1].get("file", ""))
     return DONE, "\n".join(lines)
 
 
-def close_wave(a_dir, stage, wave, subject, files, runner=None):
-    """Close the red merge ladder of WAVE after the fixer's repair: the newest open partial or late ladder, else the wave merge. Commit FILES with SUBJECT, run the merge gates and the merged-test lines, then record that ladder's first step DONE in the stage log. -> (verdict, text); nothing is committed or recorded on BLOCKED."""
-    cfg = project(a_dir)
-    repo = repo_dir(a_dir, cfg)
-    evs = read_jsonl(os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG))
-    tag = _open_tag(evs, wave)
-    if tag is None:  # no ladder open: a second call changes nothing, unless a --files path still has a change
-        return _already_closed(repo, f"{MERGE_STEP_PREFIX}{wave}", files)
-    try:
-        members, why = _wave_blocker(a_dir, stage, wave, evs, tag)
-    except RuntimeError as e:
-        return BLOCKED, str(e)
-    if why:
-        return BLOCKED, why
-    return _close_ladder(a_dir, stage, wave_key(wave), tag, members, subject, files, runner)
-
-
 def _batch_members(evs, key) -> list[str]:
-    """The tasks the newest dispatch of the batch ladder merge-KEY covers (its `tasks` list, logged by the late merge). [] when no dispatch has them."""
+    """The tasks the newest dispatch of the batch ladder merge-KEY covers (its `tasks` list). [] when no dispatch has them."""
     disp = [e for e in evs if e["ev"] == EV_DISPATCH and e.get("task") == f"{MERGE_KEY_STEP_PREFIX}{key}"]
     return list(disp[-1].get("tasks") or []) if disp else []
 
 
 def close_batch(a_dir, stage, key, subject, files, runner=None):
-    """Close the red merge ladder of the late batch KEY (b<k>) after the fixer's repair: its own ladder merge-b<k>,
-    members the tasks its dispatch covers. Same commit, gates and record as close_wave.
+    """Close the red merge ladder of the batch KEY (b<k>) after the fixer's repair: its own ladder merge-b<k>,
+    members the tasks its dispatch covers. Commit FILES with SUBJECT, run the merge gates and the merged-test lines, then record the first step DONE.
     -> (verdict, text); nothing is committed or recorded on BLOCKED."""
     cfg = project(a_dir)
     repo = repo_dir(a_dir, cfg)
@@ -452,11 +372,11 @@ def close_batch(a_dir, stage, key, subject, files, runner=None):
         return BLOCKED, str(e)
     if stuck:
         return BLOCKED, f"{stuck}: not merged into the stage branch and not settled: the batch cannot be closed, nothing committed"
-    return _close_ladder(a_dir, stage, key, "", members, subject, files, runner)
+    return _close_ladder(a_dir, stage, key, members, subject, files, runner)
 
 
 def _batch_key(text) -> str:
-    """argparse type of --close-batch: a late batch key b<k>, else an argument error."""
+    """argparse type of --close-batch: a batch key b<k>, else an argument error."""
     if not re.fullmatch(rf"{BATCH_KEY_PREFIX}\d+", text):
         raise argparse.ArgumentTypeError(f"not a batch key (b<k>): {text!r}")
     return text
@@ -467,15 +387,12 @@ def main(argv=None):
     add_common_args(ap, stage=True)
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--tasks")
-    mode.add_argument("--close-wave", type=int, metavar="N")
     mode.add_argument("--close-batch", type=_batch_key, metavar="KEY")
     ap.add_argument("--subject", default="")
     ap.add_argument("--files", default="")
     a = ap.parse_args(argv)
     files = [f for f in a.files.split(",") if f]
-    if a.close_wave is not None:
-        v, text = close_wave(a.dir, a.stage, a.close_wave, a.subject, files)
-    elif a.close_batch is not None:
+    if a.close_batch is not None:
         v, text = close_batch(a.dir, a.stage, a.close_batch, a.subject, files)
     else:
         v, text = run(a.dir, a.stage, [t for t in a.tasks.split(",") if t])

@@ -76,7 +76,7 @@ class T(unittest.TestCase):
     def tasks_md(self, test_line):
         self.task(test_line)
         with open(os.path.join(self.d, "TASKS.md"), "w", encoding="utf-8") as f:
-            f.write("## Tasks\n- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: task-1\n")
+            f.write("## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
 
     def ban(self, *bans):
         self.cfg(test_ban=list(bans))

@@ -67,7 +67,7 @@ class Run(unittest.TestCase):
         for a in (["add", "f.txt"], ["commit", "-qm", "c"]):
             subprocess.run(["git", "-C", self.root, *a], check=True, capture_output=True)
         with open(os.path.join(self.d, "TASKS.md"), "w") as f:
-            f.write(f"## Tasks\n- [ ] {TASK_1} one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: {TASK_1}\n")
+            f.write(f"## Tasks\n- [ ] {TASK_1} one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
 
     def task(self, line):
         with open(os.path.join(self.d, f"{TASK_1}.md"), "w") as f:

@@ -36,7 +36,7 @@ class ShapePinsTest(unittest.TestCase):
 
     def stage(self, tasks):
         """tasks: {task id: (depends id or None, task file text)}; writes the stage and -> its entries."""
-        rows = "".join(f"- {t} stage - review: wave W1" + (f" - depends: {dep}" if dep else "") + "\n" for t, (dep, _) in tasks.items())
+        rows = "".join(f"- {t} stage - review: task" + (f" - depends: {dep}" if dep else "") + "\n" for t, (dep, _) in tasks.items())
         Path(self.d, "TASKS.md").write_text("## Tasks\n" + rows, encoding="utf-8")
         for t, (_, text) in tasks.items():
             Path(self.d, f"{t}.md").write_text(f"# {t}\n{text}", encoding="utf-8")

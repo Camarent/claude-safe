@@ -21,12 +21,12 @@ class BehaviourPins(unittest.TestCase):
     def test_task_states_done_by_skip_and_merge_retry(self):
         evs = [
             {"ev": "skip", "task": "build-a"},
-            {"ev": "dispatch", "task": "merge-w1"},
-            {"ev": "skip", "task": "merge-w1-2"},
+            {"ev": "dispatch", "task": "merge-b1"},
+            {"ev": "skip", "task": "merge-b1-2"},
         ]
         self.assertEqual(
             cli_wave_status._task_states(evs),
-            {"build-a": "done", "merge-w1": "done", "merge-w1-2": "done"},
+            {"build-a": "done", "merge-b1": "done", "merge-b1-2": "done"},
         )
 
     def test_phase_label_three_states(self):
@@ -38,10 +38,10 @@ class BehaviourPins(unittest.TestCase):
         )
 
     def test_ask_entries_counts_repeated_ask_with_paths_ignored(self):
-        msg = "merge-w1: FAIL but no conflict in `a.md`\nmerge-w1: FAIL but no conflict in `b.md`\n"
+        msg = "merge-b1: FAIL but no conflict in `a.md`\nmerge-b1: FAIL but no conflict in `b.md`\n"
         self.assertEqual(
             cli_wave_ask._ask_entries(msg),
-            [("merge-w1", "FAIL but no conflict in `a.md`", "merge-w1: FAIL but no conflict in `a.md`", 2)],
+            [("merge-b1", "FAIL but no conflict in `a.md`", "merge-b1: FAIL but no conflict in `a.md`", 2)],
         )
 
     def test_escape_nonprintable_escapes_format_and_control_keeps_tab(self):
@@ -86,17 +86,17 @@ class FeatureStatusTasks(unittest.TestCase):
         self.assertIn("tasks (2 tasks): task-1 done, task-2 todo", out)
 
     def test_old_wave_plan_lists_tasks_and_counts_merge_steps_apart(self):
-        text = "- task-1 first\n- task-2 second\n\n## Graph\nwave 1: task-1 | wave 2: task-2\n"
+        text = "- task-1 first\n- task-2 second - depends: task-1\n\n## Graph\nGraph: depends\n"
         events = [
             {"ev": "skip", "task": "task-1"},
-            {"ev": "dispatch", "task": "merge-w1", "id": "m", "role": "merge"},
-            {"ev": "report", "task": "merge-w1", "id": "m", "role": "merge", "verdict": "DONE"},
+            {"ev": "dispatch", "task": "merge-b1", "id": "m", "role": "merge"},
+            {"ev": "report", "task": "merge-b1", "id": "m", "role": "merge", "verdict": "DONE"},
         ]
         out = self.feature_out(text, events)
         self.assertIn("overview: 1/2 planned tasks done, 1 left", out)
         self.assertIn("tasks (2 tasks): task-1 done, task-2 todo", out)
-        self.assertIn("   merge-w1 done", out)
-        self.assertNotIn("merge-w1 todo", out)
+        self.assertIn("   merge-b1 done", out)
+        self.assertNotIn("merge-b1 todo", out)
 
 
 class OrchInprocOutput(unittest.TestCase):

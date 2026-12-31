@@ -92,11 +92,8 @@ E501	agent-pipeline/tools/merge_wave.py	_drop_merged	1
 E501	agent-pipeline/tools/merge_wave.py	_gate_results	1
 E501	agent-pipeline/tools/merge_wave.py	_merged_set	1
 E501	agent-pipeline/tools/merge_wave.py	_merged_tests_step	1
-E501	agent-pipeline/tools/merge_wave.py	_open_tag	1
 E501	agent-pipeline/tools/merge_wave.py	_passed_gates	1
 E501	agent-pipeline/tools/merge_wave.py	_record_merged	1
-E501	agent-pipeline/tools/merge_wave.py	_wave_blocker	1
-E501	agent-pipeline/tools/merge_wave.py	close_wave	1
 E501	agent-pipeline/tools/ops_steps.py	cleanup	1
 E501	agent-pipeline/tools/ops_steps.py	public_words_gate	1
 E501	agent-pipeline/tools/pipeline/acceptance.py	<module>	1
@@ -276,7 +273,6 @@ E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	reset_fix_chain	1
 E501	agent-pipeline/tools/pipeline/cli_orch_logs.py	chain_text	1
 E501	agent-pipeline/tools/pipeline/cli_orch_logs.py	cmd_triggers	1
 E501	agent-pipeline/tools/pipeline/cli_orch_retry.py	apply_task_edit	1
-E501	agent-pipeline/tools/pipeline/cli_orch_retry.py	prereq_warning	1
 E501	agent-pipeline/tools/pipeline/cli_orch_retry.py	skip_guard	1
 E501	agent-pipeline/tools/pipeline/cli_orch_retry.py	unmerged_prereqs	1
 E501	agent-pipeline/tools/pipeline/cli_orch_verdicts.py	_job_commits	1
@@ -325,7 +321,7 @@ E501	agent-pipeline/tools/pipeline/configuration/layout.py	<module>	31
 E501	agent-pipeline/tools/pipeline/configuration/limits_run.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/literals.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/literals.py	ci_gate_path	1
-E501	agent-pipeline/tools/pipeline/configuration/merge_steps.py	<module>	2
+E501	agent-pipeline/tools/pipeline/configuration/merge_steps.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/outputs.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/plan_later.py	<module>	3
 E501	agent-pipeline/tools/pipeline/configuration/planning_affected.py	<module>	2
@@ -386,7 +382,6 @@ E501	agent-pipeline/tools/pipeline/entry.py	write_blocked	1
 E501	agent-pipeline/tools/pipeline/extra_tools.py	audit_tools_note	1
 E501	agent-pipeline/tools/pipeline/extra_tools.py	split_needed	1
 E501	agent-pipeline/tools/pipeline/fixer_hook.py	<module>	1
-E501	agent-pipeline/tools/pipeline/fixer_hook.py	_close_covers	1
 E501	agent-pipeline/tools/pipeline/fixer_hook.py	_extra_attempts_left	1
 E501	agent-pipeline/tools/pipeline/fixer_hook.py	_run_fixer_attempts	2
 E501	agent-pipeline/tools/pipeline/fixer_hook.py	_run_fixer_once	1
@@ -419,9 +414,6 @@ E501	agent-pipeline/tools/pipeline/gitx.py	run	1
 E501	agent-pipeline/tools/pipeline/graph.py	_empty_job_removed	1
 E501	agent-pipeline/tools/pipeline/graph.py	_job_gone_ids	1
 E501	agent-pipeline/tools/pipeline/graph.py	_landing_cut	2
-E501	agent-pipeline/tools/pipeline/graph.py	_late_merge	1
-E501	agent-pipeline/tools/pipeline/graph.py	_manual_gate	1
-E501	agent-pipeline/tools/pipeline/graph.py	_merge_tail	1
 E501	agent-pipeline/tools/pipeline/graph.py	_unmerged_ask	1
 E501	agent-pipeline/tools/pipeline/graph.py	_unmerged_done	1
 E501	agent-pipeline/tools/pipeline/graph.py	_unsettled_action	1
@@ -441,11 +433,7 @@ E501	agent-pipeline/tools/pipeline/graph_merge_fix.py	merger_path	2
 E501	agent-pipeline/tools/pipeline/graph_merge_fix.py	superset_step	3
 E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	<module>	1
 E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	_has_job_branches	1
-E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	_tried	1
-E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	ladder_done	1
-E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	late_batch	1
-E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	late_batches	1
-E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	partial_merge	1
+E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	_record_in_place	1
 E501	agent-pipeline/tools/pipeline/graph_problems.py	limit_problem	2
 E501	agent-pipeline/tools/pipeline/graph_retro.py	retro_phases	4
 E501	agent-pipeline/tools/pipeline/launcher_guard.py	check	1

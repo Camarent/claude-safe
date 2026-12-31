@@ -179,7 +179,7 @@ class TestWrapStage(unittest.TestCase):
 
     def stage_problems(self, test_line):
         Path(self.d, "TASKS.md").write_text(
-            "## Tasks\n- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: task-1\n",
+            "## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n",
             encoding="utf-8",
         )
         Path(self.d, "task-1.md").write_text(f"# task-1: one\nWave: W1\nPredicted paths: src/a.py\nTest: {test_line}\n", encoding="utf-8")

@@ -1,4 +1,4 @@
-"""The commit half of a ladder close (merge_wave --close-wave / --close-batch): the main checkout's changed paths,
+"""The commit half of a ladder close (merge_wave --close-batch): the main checkout's changed paths,
 the refusal checks and the commit of --files."""
 
 import os

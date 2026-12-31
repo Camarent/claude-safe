@@ -107,7 +107,7 @@ class Repo(unittest.TestCase):
             subprocess.run(["git", "-C", self.root, *a], check=True, capture_output=True)
         with open(os.path.join(self.d, "TASKS.md"), "w") as f:
             f.write(
-                f"## Tasks\n- [ ] {TASK_1} one - owner: haiku - review: wave W1, haiku\n- [ ] {TASK_2} two - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: {TASK_1}, {TASK_2}\n"
+                f"## Tasks\n- [ ] {TASK_1} one - owner: haiku - review: task\n- [ ] {TASK_2} two - owner: haiku - review: task\n\n## Graph\nGraph: depends\n"
             )
 
     def task(self, tid, test, predicted="f.txt"):
@@ -257,7 +257,7 @@ class Stage(Repo):
         return plan_testrun.testrun_stage(self.d, self.root, runner=run)
 
     def test_module_predicted_by_dependency_is_accepted(self):
-        self.set_tasks(["- task-1 one - review: wave W1", "- task-2 two - review: wave W2 - depends: task-1"])
+        self.set_tasks(["- task-1 one - review: task", "- task-2 two - review: task - depends: task-1"])
         self.task(TASK_1, "pytest -q x", predicted="agent-pipeline/tools/pipeline/new_mod.py")
         self.task(TASK_2, "pytest -q y")
         n, probs = self.run_failing("pytest -q y")
@@ -266,9 +266,9 @@ class Stage(Repo):
     def test_module_predicted_by_dependency_two_hops_back_is_accepted(self):
         self.set_tasks(
             [
-                "- task-1 one - review: wave W1",
-                "- task-2 two - review: wave W2 - depends: task-1",
-                "- task-3 three - review: wave W3 - depends: task-2",
+                "- task-1 one - review: task",
+                "- task-2 two - review: task - depends: task-1",
+                "- task-3 three - review: task - depends: task-2",
             ]
         )
         self.task(TASK_1, "pytest -q x", predicted="agent-pipeline/tools/pipeline/new_mod.py")
@@ -278,7 +278,7 @@ class Stage(Repo):
         self.assertEqual((n, probs), (3, []))
 
     def test_module_no_dependency_predicts_is_problem(self):
-        self.set_tasks(["- task-1 one - review: wave W1", "- task-2 two - review: wave W2 - depends: task-1"])
+        self.set_tasks(["- task-1 one - review: task", "- task-2 two - review: task - depends: task-1"])
         self.task(TASK_1, "pytest -q x", predicted="f.txt")
         self.task(TASK_2, "pytest -q y")
         n, probs = self.run_failing("pytest -q y")

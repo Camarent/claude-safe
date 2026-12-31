@@ -251,7 +251,7 @@ class BacklogWakeTest(unittest.TestCase):
         def land_with_tasks(cwd):
             _land(repo)
             (_batch_dir(repo) / TASKS_FILE).write_text(
-                f"- task-1 Fix the first gate for {entry_id} - review: wave W1 - covers: L9\n- task-2 Unrelated work - review: wave W1 - covers: {entry_id}\n",
+                f"- task-1 Fix the first gate for {entry_id} - review: task - covers: L9\n- task-2 Unrelated work - review: task - covers: {entry_id}\n",
                 encoding="utf-8",
             )
 
@@ -271,7 +271,7 @@ class BacklogWakeTest(unittest.TestCase):
             _land(repo)
             phase = _batch_dir(repo) / PHASES_DIR / "p1"
             phase.mkdir(parents=True)
-            (phase / TASKS_FILE).write_text(f"- task-1 Fix the phased gate for {entry_id} - review: wave W1\n", encoding="utf-8")
+            (phase / TASKS_FILE).write_text(f"- task-1 Fix the phased gate for {entry_id} - review: task\n", encoding="utf-8")
 
         ports = FakePorts(on_driver=land_with_phase_tasks)
 

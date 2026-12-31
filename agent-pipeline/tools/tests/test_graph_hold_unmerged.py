@@ -24,23 +24,6 @@ class HoldUnmerged(Base):
         super().setUp()
         self.job = {"task-3": {"branch": "job/task-3", "root": self.d, "repos": {}}}
         self.patch(graph, "job_info", side_effect=lambda _a, t, create: self.job.get(t) if not create else None)
-        self.merged = self.patch(graph, "tasks_merged", return_value=False)
-
-    def test_dependent_held_while_dep_job_unmerged(self):
-        run, held = graph._hold(self.a, MEMBERS, set())
-        self.assertEqual(held, {DEPENDENT_ID})
-        self.assertEqual([t["id"] for t in run], [DEP_ID])
-
-    def test_dependent_starts_once_dep_merged(self):
-        self.merged.return_value = True
-        run, held = graph._hold(self.a, MEMBERS, set())
-        self.assertEqual(held, set())
-        self.assertEqual([t["id"] for t in run], [DEP_ID, DEPENDENT_ID])
-
-    def test_dep_without_job_does_not_hold(self):
-        self.job.clear()
-        _run, held = graph._hold(self.a, MEMBERS, set())
-        self.assertEqual(held, set())
 
     def test_job_base_is_work_branch(self):
         cfg = {"worktrees": True}

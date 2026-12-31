@@ -115,7 +115,7 @@ class PhaseHarness(_Mixin):
         )  # UX review runs only when the project has a ux block
         with open(f"{self.d}/.work/s/TASKS.md", "w", encoding="utf-8") as f:
             f.write(
-                "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n## Graph\nwave 1: task-1\nflags: ui docs no-retro\n"
+                "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | task |\n\n## Graph\nGraph: depends\nflags: ui docs no-retro\n"
             )
         self.write_task_md("task-1")  # the ui stage's last wave needs an e2e Done (E2E_DONE_RE), or the arch audit fails it as audit-ui-e2e
 
@@ -199,7 +199,7 @@ class PhaseHarness(_Mixin):
         self.assertNotIn("audit-arch.md", p[0]["prompt"])
         self.assertIn("`Depends:` line", p[0]["prompt"])
         with open(f"{self.d}/.work/s/TASKS.md", "a", encoding="utf-8") as f:
-            f.write("| task-2 | fix | dev(sonnet) | 1 | wave 2, sonnet |\nwave 2: task-2\n")  # what architect writes
+            f.write("| task-2 | fix | dev(sonnet) | 1 | task |\nGraph: depends\n")  # what architect writes
         self.write_task_md("task-2")
         self.answer(p[0], "VERDICT: DONE")
 
@@ -208,7 +208,7 @@ class PhaseHarness(_Mixin):
         self.assertEqual(p[0]["agent"], "architect")
         self.assertIn(name, p[0]["prompt"])
         with open(f"{self.d}/.work/s/TASKS.md", "a", encoding="utf-8") as f:
-            f.write("| task-3 | fix | dev(sonnet) | 1 | wave 3, sonnet |\nwave 3: task-3\n")
+            f.write("| task-3 | fix | dev(sonnet) | 1 | task |\nGraph: depends\n")
         self.write_task_md("task-3")
         self.answer(p[0], "VERDICT: DONE")
 
@@ -234,6 +234,6 @@ class PhaseHarness(_Mixin):
         p = self.batch()
         self.assertIn(name, p[0]["prompt"])
         with open(f"{self.d}/.work/s/TASKS.md", "a", encoding="utf-8") as f:
-            f.write("| task-2 | fix | dev | 1 | wave 2, haiku |\nwave 2: task-2\n")
+            f.write("| task-2 | fix | dev | 1 | task |\nGraph: depends\n")
         self.write_task_md("task-2")
         self.answer(p[0], "VERDICT: DONE")
