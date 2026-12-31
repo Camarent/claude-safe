@@ -16,6 +16,7 @@ if __name__ == "__main__":
 
     from pipeline import (
         blocked_notice,  # the notify port of a final block: the one blocked message of the run's feature folder
+        driver_reexec,  # the restart of the driver on changed tools: only a real run may replace its process
         fixer_launch,  # the fixer pause hook of a run: the child driver under supervise, or None to run in process
         live_log,  # the tee of a run's output into its live log file (the run notice opens it for the first process)
         routed_session,  # the composition root: only a real run builds the routed session (Mistral for the routed roles)
@@ -43,7 +44,7 @@ if __name__ == "__main__":
         supervised = fixer_launch.launch(args, sys.argv[0], os.environ, notify=notify)
         if supervised is not None:
             return supervised
-        code = main(extra_commands=(add_feature_command,), session=routed_session.session, host=Host())
+        code = main(extra_commands=(add_feature_command,), session=routed_session.session, host=Host(), reexec=driver_reexec.replace_process)
         if code == EXIT_BLOCKED:  # the fixer off: no supervise reports the block, so this run does
             notify()
         return code

@@ -22,6 +22,9 @@ class Run:
     max_sessions: int | None = None
     max_budget_usd: float | None = None
     tools_baseline: str | None = field(default=None, compare=False)  # fingerprint of the tools this process loaded, taken at its start (cli_wave.main)
+    reexec: Any = field(
+        default=None, compare=False
+    )  # driver_reexec.replace_process of a real run (wave.py injects it); None: a tools change never restarts this process
     stub: tuple[str, ...] = ()
     session: Any = field(
         default=None, compare=False

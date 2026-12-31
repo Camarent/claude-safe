@@ -367,16 +367,20 @@ def _run_phase(a, phase, children: early_plan_children.PlannerChildren | None = 
 
 def _install_then_restart(a) -> str | None:
     """Check the installed pipeline after a phase merge (sync when set). Installed tools that changed since the driver started
-    (this sync or an earlier change) re-exec it once the check passed.
+    (this sync or an earlier change) re-exec it once the check passed, through the injected a.reexec. No marker is set: the relaunch compares
+    fingerprints and stays put when nothing changed. The lock fds are not inheritable, so the exec drops the feature lock and the relaunch takes it.
     -> the block text when the check fails, else None."""
     if not feature_install.install_check_due(a):
         return None
+    reexec = getattr(a, "reexec", None)
+    if reexec is None:  # no restart wired in: nothing to compare the tools for
+        return feature_install.install_check(a)
     tools_before = getattr(a, "tools_baseline", None) or driver_reexec.tools_fingerprint()  # the tools this process started with
     if msg := feature_install.install_check(a):
         return msg
     if driver_reexec.tools_fingerprint() != tools_before:
         print(entry.banner("installed tools changed: relaunch the driver"))
-        driver_reexec.reexec_process()
+        reexec(list(sys.argv), os.environ)
     return None
 
 
