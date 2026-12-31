@@ -65,7 +65,7 @@ class RunMemoryTest(unittest.TestCase):
     def test_a_killed_command_is_never_rerun(self):
         for rc in (137, -9):
             red = [("t", rc, 1.0, "FAILED x")]
-            self.assertEqual(final_check.rerun_red(red, "/repo", {}, runner=mock.Mock(side_effect=AssertionError("rerun"))), (red, []))
+            self.assertEqual(final_check.rerun_red(red, "/repo", {}, "", runner=mock.Mock(side_effect=AssertionError("rerun"))), (red, []))
 
     def test_a_timeout_is_still_a_timeout(self):
         with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE) as p:

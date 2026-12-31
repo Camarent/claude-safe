@@ -39,6 +39,23 @@ class TestTreeHash(unittest.TestCase):
             f.write("2")
         self.assertNotEqual(staged, G.tree_hash(repo))
 
+    def test_tracked_state_sees_tracked_edits_only_in_the_repo_and_in_a_nested_one(self):
+        repo = make_repo(os.path.join(self.root, "a"), {"x.bin": "1"})
+        inner = make_repo(os.path.join(repo, "inner"), {"y.txt": "1"})
+        before = G.tracked_state(repo)
+        with open(os.path.join(repo, "new.txt"), "w", encoding="utf-8") as f:
+            f.write("n")
+        self.assertEqual(G.tracked_state(repo), before)
+        seen = {before}
+        for path, data in ((os.path.join(repo, "x.bin"), b"\xff\x00"), (os.path.join(repo, "x.bin"), b"\xfe\x00"), (os.path.join(inner, "y.txt"), b"2")):
+            with open(path, "wb") as f:
+                f.write(data)
+            seen.add(G.tracked_state(repo))
+        os.remove(os.path.join(repo, "x.bin"))
+        seen.add(G.tracked_state(repo))
+        self.assertEqual(len(seen), 5)
+        self.assertEqual(G.tracked_state(self.root), "")  # no repo: no tracked file
+
     def test_same_content_same_tree(self):
         one = make_repo(os.path.join(self.root, "b"), {"x.txt": "same"})
         two = make_repo(os.path.join(self.root, "c"), {"x.txt": "same"})

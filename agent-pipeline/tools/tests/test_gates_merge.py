@@ -148,6 +148,73 @@ class FlakyGateTest(Base):
                     self.assertEqual(len(f.readlines()), runs)
 
 
+class RerunProofTest(Base):
+    """What a green rerun must prove, in the task gate, the merge gate and the final test alike."""
+
+    ONCE = "test -e {mark} || {{ touch {mark}; exit 1; }}"  # red on its first run, green on the next
+
+    def gates(self, *cmds, **cfg):
+        self.once = self.ONCE.format(mark=f"{self.t}/ran-once")
+        self.cfg.pop(MERGE_GATES_KEY, None)
+        self.cfg["gates"] = [{"name": f"g{i}", "cmd": c.replace("ONCE", self.once)} for i, c in enumerate(cmds)]
+        self.cfg.update(cfg)
+        self.write_cfg()
+
+    def task(self):
+        return taskgates.run("s", "task-1", self.t)[0]
+
+    def merge(self):
+        return merge_wave.run(self.t, "s", ["task-1"])[0]
+
+    def final(self, *extra):
+        with unittest.mock.patch("builtins.print") as out:
+            final_check.main(["--dir", self.t, *extra])
+        return out.call_args_list[-1][0][0].splitlines()[0].removeprefix("VERDICT: ")
+
+    def test_a_gate_after_a_flake_runs_again_on_what_the_flake_wrote(self):
+        self.job()
+        out = f"{self.t}/out"
+        self.gates(f"ONCE; echo bad > {out}", f"grep -q good {out}", gate_reuse=False)
+        for run in (self.task, self.merge, self.final):
+            with self.subTest(run=run.__name__):
+                if os.path.exists(f"{self.t}/ran-once"):
+                    os.remove(f"{self.t}/ran-once")
+                with open(out, "w", encoding="utf-8") as f:
+                    f.write("good\n")  # left by an earlier build
+                self.assertEqual(run(), "FAIL")
+
+    def test_a_green_that_the_rerun_took_back_is_not_reused_by_the_next_gate_run(self):
+        self.job()
+        self.gates(f"ONCE; echo bad > {self.t}/out", f"grep -q good {self.t}/out")
+        with open(f"{self.t}/out", "w", encoding="utf-8") as f:
+            f.write("good\n")
+        self.assertEqual([self.task(), self.task()], ["FAIL", "FAIL"])
+
+    def test_only_the_gates_after_the_flake_run_again(self):
+        seen = f"{self.t}/seen"
+        self.gates(f"echo a >> {seen}", f"echo b >> {seen}; ONCE", f"echo c >> {seen}")
+        self.assertEqual(self.final(), "DONE")
+        with open(seen, encoding="utf-8") as f:
+            self.assertEqual(f.read().split(), ["a", "b", "c", "b", "c"])
+
+    def test_a_rerun_on_a_changed_tracked_tree_is_not_green(self):
+        self.job()
+        self.gates("grep -q good f || { echo good > f; exit 1; }")
+        self.assertEqual(self.task(), "FAIL")
+        with unittest.mock.patch("builtins.print") as out:
+            final_check.main(["--dir", self.t])
+        self.assertIn("VERDICT: FAIL", out.call_args_list[-1][0][0])
+        self.assertIn("tracked files changed", out.call_args_list[-1][0][0])
+
+    def test_the_time_growth_check_reads_the_seconds_of_the_rerun(self):
+        self.gates("ONCE; sleep 2", gate_time_growth={"baseline_s": {"g0": 1}, "max_pct": 50})
+        self.assertEqual(self.final(), "FAIL")
+
+    def test_the_old_base_head_option_is_accepted_and_ignored(self):
+        self.gates("true")
+        self.assertEqual(self.final("--base-head", "no-such-commit"), "DONE")
+
+
 class PlanCheckTest(Base):
     def test_a_bad_merge_gate_command_is_a_plan_problem_named_with_its_key(self):
         self.cfg[MERGE_GATES_KEY] = [{"name": "slow", "cmd": "bash scripts/missing-premerge.sh"}]

@@ -14,6 +14,7 @@ import tempfile
 import time
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 
 from . import worktree_base
 from .configuration import SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_SYNTAX_RE
@@ -55,6 +56,33 @@ def _paths(top, *args) -> list[str] | None:
     """`git ls-files -z ARGS` in TOP -> the paths, or None on a git error."""
     r = try_run(top, "ls-files", "-z", *args)
     return [p for p in r.stdout.split("\0") if p] if r and r.returncode == 0 else None
+
+
+def _file_state(path) -> bytes:
+    """The mode and content of the file or link at PATH; b"" when it is gone or a folder."""
+    try:
+        data = os.fsencode(os.readlink(path)) if os.path.islink(path) else Path(path).read_bytes()
+        return str(os.lstat(path).st_mode).encode() + hashlib.sha256(data).digest()
+    except OSError:
+        return b""
+
+
+def tracked_state(cwd) -> str | None:
+    """Digest of the tracked files of the repo at cwd and of the repos nested in it, as they are on disk: equal before and after a run when it changed none.
+    Untracked files do not count. "" in no repo; None on a git error (nothing is known)."""
+    top = _git(cwd, "rev-parse", "--show-toplevel")
+    if not top:
+        return ""
+    digest = hashlib.sha256()
+    for rel in ("", *sorted(worktree_base.nested_repos(top))):
+        repo = os.path.join(top, rel)
+        index, changed = _git(repo, "ls-files", "-s"), _paths(repo, "--modified")
+        if index is None or changed is None:
+            return None
+        digest.update(f"{rel}\0{index}\0".encode())
+        for path in changed:
+            digest.update(os.fsencode(path) + b"\0" + _file_state(os.path.join(repo, path)))
+    return digest.hexdigest()
 
 
 def _is_link_view(path) -> bool:
@@ -209,7 +237,8 @@ def passed_gates(cwd, cmds, env=None) -> dict[str, dict]:
 
 
 def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:
-    """Latest record with rc 0 for the same command on the same tree (and base, when given) under the same test_env (env, see env_key) -> dict, else None."""
+    """The newest record for the same command on the same tree (and base, when given) under the same test_env (env, see env_key) -> dict when its rc
+    is 0, else None: a later red takes an earlier green back."""
     try:
         tree = tree_hash(cwd) if tree is None else tree
         path = _log_path(cwd)
@@ -217,14 +246,8 @@ def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:
             return None
         key = cmd_key(argv)
         for rec in reversed(_entries(path)):
-            if (
-                rec.get("rc") == PASSED_RC
-                and rec.get("cmd") == key
-                and rec.get("tree") == tree
-                and rec.get("env") == env_key(env)
-                and (base is None or rec.get("base") == base)
-            ):
-                return rec
+            if rec.get("cmd") == key and rec.get("tree") == tree and rec.get("env") == env_key(env) and (base is None or rec.get("base") == base):
+                return rec if rec.get("rc") == PASSED_RC else None
     except (OSError, ValueError, TypeError):
         return None
     return None
