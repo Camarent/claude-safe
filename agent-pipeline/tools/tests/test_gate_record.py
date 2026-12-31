@@ -39,22 +39,30 @@ class TestTreeHash(unittest.TestCase):
             f.write("2")
         self.assertNotEqual(staged, G.tree_hash(repo))
 
-    def test_tracked_state_sees_tracked_edits_only_in_the_repo_and_in_a_nested_one(self):
-        repo = make_repo(os.path.join(self.root, "a"), {"x.bin": "1"})
+    def test_tree_state_sees_edits_and_new_files_but_no_ignored_ones_in_the_repo_and_in_a_nested_one(self):
+        repo = make_repo(os.path.join(self.root, "a"), {"x.bin": "1", ".gitignore": "*.log\n"})
         inner = make_repo(os.path.join(repo, "inner"), {"y.txt": "1"})
-        before = G.tracked_state(repo)
-        with open(os.path.join(repo, "new.txt"), "w", encoding="utf-8") as f:
+        before = G.tree_state(repo)
+        with open(os.path.join(repo, "run.log"), "w", encoding="utf-8") as f:
             f.write("n")
-        self.assertEqual(G.tracked_state(repo), before)
+        self.assertEqual(G.tree_state(repo), before)
         seen = {before}
-        for path, data in ((os.path.join(repo, "x.bin"), b"\xff\x00"), (os.path.join(repo, "x.bin"), b"\xfe\x00"), (os.path.join(inner, "y.txt"), b"2")):
+        edits = [
+            (repo, "x.bin", b"\xff\x00"),
+            (repo, "x.bin", b"\xfe\x00"),
+            (inner, "y.txt", b"2"),
+            (repo, "new", b"1"),
+            (repo, "new", b"2"),
+            (inner, "new", b"1"),
+        ]
+        for path, data in ((os.path.join(folder, name), data) for folder, name, data in edits):
             with open(path, "wb") as f:
                 f.write(data)
-            seen.add(G.tracked_state(repo))
+            seen.add(G.tree_state(repo))
         os.remove(os.path.join(repo, "x.bin"))
-        seen.add(G.tracked_state(repo))
-        self.assertEqual(len(seen), 5)
-        self.assertEqual(G.tracked_state(self.root), "")  # no repo: no tracked file
+        seen.add(G.tree_state(repo))
+        self.assertEqual(len(seen), 8)
+        self.assertEqual(G.tree_state(self.root), "")  # no repo: nothing to compare
 
     def test_same_content_same_tree(self):
         one = make_repo(os.path.join(self.root, "b"), {"x.txt": "same"})

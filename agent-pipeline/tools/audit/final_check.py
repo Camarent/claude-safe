@@ -240,7 +240,7 @@ def log_gate_cmds(path, kind, results, names, task="", flaky=(), limits=None, sk
 WARN_MARKER = r"(?i)\bwarn(ing)?s?\b"
 WARN_BAD_RC = (124, 127, *KILLED_EXITS)  # timeout, cannot run, killed (the memory limit): never a warning, never rerun
 FLAKY_LINE = "gate {name}: flaky, red once and green on an unchanged rerun, not counted: {cmd}"
-TREE_CHANGED_NOTE = "green on the rerun, but tracked files changed since the first run: still red"
+TREE_CHANGED_NOTE = "green on the rerun, but files changed since the first run: still red"
 
 
 def _warn_rule(stage, e):
@@ -332,28 +332,39 @@ def growth_check(cfg, results, gates):
     return out, within
 
 
-def _rerun_unit(cmds, last, flaky):
-    """-> the commands of one unit CMDS (_units) to run again: the red ones, and once an earlier gate was FLAKY the green ones too. LAST = {cmd: result}."""
-    return [c for c in cmds if last[c][1] not in WARN_BAD_RC and (last[c][1] or flaky)]
+def reusable(cmds, passed, groups):
+    """-> the part of PASSED ({cmd: green record}) that CMDS need not run again: nothing after a gate that has to run, because it may read what that gate
+    writes. A command listed twice always runs."""
+    keep = {}
+    for unit in _units(cmds, groups):
+        hits = {c: passed[c] for c in (cmds[i] for i in unit) if c in passed and cmds.count(c) == 1}
+        keep.update(hits)
+        if len(hits) < len(unit):
+            break
+    return keep
+
+
+def _second_result(first, second, repo, before):
+    """-> the result that counts of a command's runs FIRST and SECOND: SECOND, but FIRST with a note when red turned green on other files than BEFORE."""
+    if first[1] and not second[1] and (before is None or gate_record.tree_state(repo) != before):
+        return (*first[:3], f"{first[3]}\n{TREE_CHANGED_NOTE}")
+    return second
 
 
 def rerun_red(results, repo, env, before, groups=None, runner=run_group):
     """-> (results, flaky commands). Each red command runs once more in REPO, unchanged; a timeout or `cannot run` (WARN_BAD_RC) never does. Green then is
     a flake, and every gate after it runs again too: its first run may have read what the red run left behind. The last run of a command counts, with its
-    seconds. A green rerun is no proof, and the command stays red, when the tracked files are not as in BEFORE (gate_record.tracked_state)."""
-    cmds, last = [r[0] for r in results], {r[0]: r for r in results}
+    seconds. A green rerun is no proof, and the command stays red, when the files are not as in BEFORE (gate_record.tree_state)."""
+    last = list(results)
     flaky: list[str] = []
-    for unit in _units(cmds, groups or {}):
-        again = _rerun_unit([cmds[i] for i in unit], last, flaky)
-        for c, rc, secs, text in run_all(again, repo, env, runner=runner, groups=groups) if again else []:
-            was_red = last[c][1] != 0
-            if was_red and rc == 0 and (before is None or gate_record.tracked_state(repo) != before):
-                last[c] = (*last[c][:3], f"{last[c][3]}\n{TREE_CHANGED_NOTE}")
-                continue
-            if was_red and rc == 0:
-                flaky.append(c)
-            last[c] = (c, rc, secs, text)
-    return [last[c] for c in cmds], flaky
+    for unit in _units([r[0] for r in results], groups or {}):
+        again = [i for i in unit if last[i][1] not in WARN_BAD_RC and (last[i][1] or flaky)]  # the red ones, and after a flake the green ones too
+        new = run_all([last[i][0] for i in again], repo, env, runner=runner, groups=groups) if again else []
+        for i, second in zip(again, new, strict=True):
+            was_red, last[i] = last[i][1], _second_result(last[i], second, repo, before)
+            if was_red and not last[i][1]:
+                flaky.append(last[i][0])
+    return last, flaky
 
 
 def run_gates(cfg, cmds, repo, env, groups=None, runner=run_group):
@@ -361,7 +372,7 @@ def run_gates(cfg, cmds, repo, env, groups=None, runner=run_group):
     The exit codes alone decide."""
     if not cfg.get(GATE_FLAKE_RERUN_KEY, True):
         return run_all(cmds, repo, env, runner=runner, groups=groups), []
-    before = gate_record.tracked_state(repo)
+    before = gate_record.tree_state(repo)
     return rerun_red(run_all(cmds, repo, env, runner=runner, groups=groups), repo, env, before, groups=groups, runner=runner)
 
 

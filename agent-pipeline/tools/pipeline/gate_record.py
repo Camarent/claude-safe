@@ -67,16 +67,16 @@ def _file_state(path) -> bytes:
         return b""
 
 
-def tracked_state(cwd) -> str | None:
-    """Digest of the tracked files of the repo at cwd and of the repos nested in it, as they are on disk: equal before and after a run when it changed none.
-    Untracked files do not count. "" in no repo; None on a git error (nothing is known)."""
+def tree_state(cwd) -> str | None:
+    """Digest of the files of the repo at cwd and of the repos nested in it, as they are on disk: equal before and after a run when it changed none.
+    Untracked files count too, ignored ones do not. "" in no repo; None on a git error (nothing is known)."""
     top = _git(cwd, "rev-parse", "--show-toplevel")
     if not top:
         return ""
     digest = hashlib.sha256()
     for rel in ("", *sorted(worktree_base.nested_repos(top))):
         repo = os.path.join(top, rel)
-        index, changed = _git(repo, "ls-files", "-s"), _paths(repo, "--modified")
+        index, changed = _git(repo, "ls-files", "-s"), _paths(repo, "--modified", "--others", "--exclude-standard")
         if index is None or changed is None:
             return None
         digest.update(f"{rel}\0{index}\0".encode())

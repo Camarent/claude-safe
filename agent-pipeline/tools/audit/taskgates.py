@@ -238,8 +238,9 @@ def _with_artifacts(verdict, out, cwd, d, stage, task, started, cfg):
 
 def _run_or_reuse(cfg, d, cwd, cmds, gates):
     """-> the `_run_gates` tuple for CMDS plus the set of reused commands. GATES(fresh commands) runs them;
-    a command already green on the identical tree is not run again and reads as passed with a note."""
-    reused = gate_record.passed_gates(cwd, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, True) else {}  # raw setting, as qrun records it
+    a command already green on the identical tree is not run again (final_check.reusable) and reads as passed with a note."""
+    passed = gate_record.passed_gates(cwd, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, True) else {}  # raw setting, as qrun records it
+    reused = final_check.reusable(cmds, passed, final_check.gate_groups(cfg, cwd))
     res, flaky = gates([c for c in cmds if c not in reused])
     ran = iter(res)
     res = [(c, 0, 0.0, gate_record.skip_note(cwd, reused[c])) if c in reused else next(ran) for c in cmds]

@@ -162,6 +162,7 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     passed = (
         _passed_gates(repo, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, PROJECT_DEFAULTS[GATE_REUSE_KEY]) else {}
     )  # gate_reuse on: the merged tree was green on this base, no second run
+    passed = final_check.reusable(cmds, passed, final_check.gate_groups(cfg, repo, merge=True))
     for c, rec in passed.items():
         lines.append(f"gate {gates.get(c, c)}: skipped, {gate_record.skip_note(repo, rec)}")
     _log_skipped(a_dir, stage, tasks, passed, gates)

@@ -132,7 +132,7 @@ class GrowthGateTest(unittest.TestCase):
             json.dump(cfg, f)
         out = io.StringIO()
         with (
-            unittest.mock.patch.object(fc, "run_all", return_value=results),
+            unittest.mock.patch.object(fc, "run_all", side_effect=lambda cmds, *_a, **_kw: [r for r in results if r[0] in cmds]),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(io.StringIO()),
         ):

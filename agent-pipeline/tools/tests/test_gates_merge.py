@@ -11,7 +11,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
 from audit import final_check, taskgates
-from pipeline import phases, phases_test, plan_check_feature
+from pipeline import gate_record, phases, phases_test, plan_check_feature
 from pipeline.configuration import MERGE_GATES_KEY, ConfigError, all_gates_of, gates_of, merge_gates_of, project
 from tests.support.gates_merge import Base
 
@@ -204,7 +204,37 @@ class RerunProofTest(Base):
         with unittest.mock.patch("builtins.print") as out:
             final_check.main(["--dir", self.t])
         self.assertIn("VERDICT: FAIL", out.call_args_list[-1][0][0])
-        self.assertIn("tracked files changed", out.call_args_list[-1][0][0])
+        self.assertIn("files changed since the first run", out.call_args_list[-1][0][0])
+
+    def test_a_rerun_after_the_red_run_wrote_a_new_file_is_not_green(self):
+        self.job()
+        self.gates("test -e golden || { echo x > golden; exit 1; }")
+        self.assertEqual([self.task(), self.final()], ["FAIL", "FAIL"])
+
+    def test_no_green_is_reused_for_a_gate_after_one_that_has_to_run(self):
+        self.job()
+        out = f"{self.t}/out"
+        build, check = f"cp {self.t}/src {out}", f"grep -q good {out}"
+        self.gates(build, check)
+        with open(f"{self.t}/src", "w", encoding="utf-8") as f:
+            f.write("bad\n")
+        cwd = taskgates.testrun.workdir(self.t, "s", "task-1")
+        for run in (self.task, self.merge):
+            with self.subTest(run=run.__name__):
+                gate_record.record(cwd, gate_record.shell_argv(build), 1)  # has to run
+                gate_record.record(cwd, gate_record.shell_argv(check), 0)  # green on the output of an earlier build
+                self.assertEqual(run(), "FAIL")
+
+    def test_a_command_listed_twice_keeps_a_result_for_each_place(self):
+        seen = f"{self.t}/seen"
+        once = f"echo a >> {seen}; ONCE"
+        self.gates(once, f"echo b >> {seen}", once)
+        with unittest.mock.patch("builtins.print") as out:
+            final_check.main(["--dir", self.t])
+        self.assertIn("VERDICT: DONE", out.call_args_list[-1][0][0])
+        self.assertIn("flaky, red once", out.call_args_list[-1][0][0])
+        with open(seen, encoding="utf-8") as f:
+            self.assertEqual(f.read().split(), ["a", "b", "a", "a", "b", "a"])
 
     def test_the_time_growth_check_reads_the_seconds_of_the_rerun(self):
         self.gates("ONCE; sleep 2", gate_time_growth={"baseline_s": {"g0": 1}, "max_pct": 50})
