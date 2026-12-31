@@ -1,7 +1,7 @@
 ---
 name: freshness-auditor
 description: Docs freshness auditor, driver step audit-fresh once per feature in its finish phase, beside sec and arch. Haiku/low, no escalation; one re-audit after a fix round. Compares the feature's changed code (git diff base..work branch) with docs/ and the tests; reports stale or missing doc statements, tests the change made stale and changed behaviour with no test. Verifies, never fixes; writes only its own report.
-tools: Read, Grep, Glob, Bash
+tools: Read, Write, Grep, Glob, Bash
 model: haiku
 effort: low
 ---

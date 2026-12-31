@@ -19,8 +19,8 @@ RETRY_LINE = re.compile(r"^.*\bverdict ([A-Z]+(?:\|[A-Z]+)+).*$", re.MULTILINE)
 NEGATION = re.compile(r"\b(never|not|don't)\b", re.IGNORECASE)
 # The status block keys (`wrong`, `risky`, `nit`) are data the rule line lists, not a negation: they are stripped before NEGATION reads the text.
 STATUS_KEYS = re.compile(r'"?\b(wrong|risky|nit)\b"?', re.IGNORECASE)
-# The brief forbids every other tool for the report, not the verdict words: stripped too.
-OTHER_TOOL = "never with another tool"
+# The brief forbids a shell command for the input file, not the verdict words: stripped too.
+OTHER_TOOL = "never with a shell command"
 # The sentence after the verdict words ends at a full stop and a space or the line end; a `;` does not end it.
 SENTENCE_END = re.compile(r"\.(\s|$)")
 
@@ -52,7 +52,7 @@ def names_the_three(text, pattern):
 
 class ReviewerVerdictWord(unittest.TestCase):
     def test_reviewer_brief_names_the_three_words(self):
-        a = SimpleNamespace(stage="backlog-batch-9/phases/01-01-gaps-denials-rounds")
+        a = SimpleNamespace(stage="backlog-batch-9/phases/01-01-gaps-denials-rounds", dir=".")
         text = briefs_text.tail(a, "a1", "|".join(verdicts.ROLES[REVIEWER][0]))
         self.assertTrue(names_the_three(text, RULE_LINE), f"rule line is {rule_words(text, RULE_LINE)!r}, scope {verdict_scope(text, RULE_LINE)!r}")
 

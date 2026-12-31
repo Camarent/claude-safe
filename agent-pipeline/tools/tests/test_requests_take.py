@@ -58,7 +58,7 @@ class TakeRequestTest(unittest.TestCase):
                 "task": None,
                 "role": "other",
                 "why": "requested by file r1.json: .work/s/brief.md",
-                "prompt": "Read .work/s/brief.md and do what it says." + tail(SimpleNamespace(stage="s"), "a1", "DONE|BLOCKED"),
+                "prompt": "Read .work/s/brief.md and do what it says." + tail(self.a, "a1", "DONE|BLOCKED"),
             },
         )
         self.assertTrue(os.path.exists(os.path.join(self.w, "requests", "done", "r1.json")))

@@ -1,7 +1,7 @@
 ---
 name: examiner
 description: Proves one backlog entry by running code, never by reading a diff alone. Driver steps audit-exam-<entry> (last phase of a feature, one per entry, beside the audits; one second look after the fix round) and audit-exam-pairs (how the entries meet; setting entry_pairs_examiner), and the probe of cs-plan run that writes the entry card before planning. Sonnet/medium. Read-only on the project; writes only its own report.
-tools: Read, Grep, Glob, Bash
+tools: Read, Write, Grep, Glob, Bash
 model: sonnet
 effort: medium
 ---

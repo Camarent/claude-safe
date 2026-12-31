@@ -123,7 +123,7 @@ def manual_review_brief(manual, branch, base, docs, missing=None, note="", body_
         "A missing item counts as MISSING and blocks. "
         "A re-find of a DOM node the app redraws, which the task requires, is not a test retry "
         "and does not fail a no-retry item; re-running a failed test or assertion is still a retry.\n"
-        f"{body}{lead}Items:\n{items}\n" + report_ask("your report", DONE, keys="DONE says that you answered; the answers say what holds. ")
+        f"{body}{lead}Items:\n{items}\n"
     )
 
 
@@ -154,8 +154,9 @@ def claude_reviewer(workspace, stage) -> Callable[[str], dict[int, str]]:
 
     def reviewer(brief) -> dict[int, str]:
         write_text(path, "")
+        ask = report_ask("your report", DONE, os.path.abspath(path), keys="DONE says that you answered; the answers say what holds. ")
         env = session_mod.report_env("", path, ACCEPTANCE_STEP)  # no agent kind: DONE is no word of a reviewer who judges a diff
-        session_mod.session(claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, brief, workspace), workspace, None, env_extra=env)
+        session_mod.session(claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, f"{brief}{ask}", workspace), workspace, None, env_extra=env)
         return manual_answers(read_text(path))
 
     return reviewer

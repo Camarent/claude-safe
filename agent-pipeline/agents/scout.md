@@ -1,7 +1,7 @@
 ---
 name: scout
 description: Lead-invoked (not a driver step; also reachable as a requests/<name>.json agent, Haiku/low). Cheap read-only searcher: "where is X defined/used", "how many", "which files do Y". Returns conclusions with file:line, not file dumps. Has no browser: webtests go to `web-tester`.
-tools: Read, Grep, Glob, Bash
+tools: Read, Write, Grep, Glob, Bash
 model: haiku
 effort: low
 ---

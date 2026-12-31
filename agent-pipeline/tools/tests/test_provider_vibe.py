@@ -125,7 +125,7 @@ class VibeTests(unittest.TestCase):
         real = vibe_guard.confine
 
         def spy(worktree, home, scratch=None, *rest):
-            seen.append(rest[2] if len(rest) > 2 else "")
+            seen.append(rest[2].path if len(rest) > 2 else "")
             return real(worktree, home, scratch, *rest)
 
         with mock.patch.object(vibe_guard, "confine", side_effect=spy):

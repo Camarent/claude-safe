@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import review_guard
 from pipeline import briefs_text
-from pipeline.configuration import ENV_SCRATCH_DIR, NO_REVIEW_ROOT, WORK_DIR
+from pipeline.configuration import ENV_SCRATCH_DIR, NO_REVIEW_ROOT, WORK_DIR, report_input_path
 
 GUARD = os.path.abspath(review_guard.__file__)
 PHASE_STAGE = "backlog-batch-9/phases/01-01-gaps-denials-rounds"
@@ -19,7 +19,7 @@ PHASE_STAGE = "backlog-batch-9/phases/01-01-gaps-denials-rounds"
 
 def web_tester_report(main):
     """The web-tester's report path under MAIN, read from the text briefs_text.tail gives it (not a copy of it)."""
-    tail = briefs_text.tail(types.SimpleNamespace(stage=PHASE_STAGE), "web1", "PASS|FAIL|BLOCKED", "your full report")
+    tail = briefs_text.tail(types.SimpleNamespace(stage=PHASE_STAGE, dir=main), "web1", "PASS|FAIL|BLOCKED", "your full report")
     return f"{main}/{re.findall(r'[.]work/[^ ]+[.]md', tail)[0]}"
 
 
@@ -53,7 +53,8 @@ class ReportMainPathTest(unittest.TestCase):
         """A fixer whose shell is in a job worktree writes its fix report in the main checkout."""
         for stage in ("pipeline-tuning", PHASE_STAGE):
             report = f"{self.main}/{WORK_DIR}/{stage}/fixes/fix-task-10.md"
-            self.assertEqual(review_guard.main_checkout_why(report, self.wt), "", stage)
+            for path in (report, report_input_path(report)):
+                self.assertEqual(review_guard.main_checkout_why(path, self.wt), "", path)
 
     def test_other_files_near_a_fix_report_still_denied(self):
         work = f"{self.main}/{WORK_DIR}"

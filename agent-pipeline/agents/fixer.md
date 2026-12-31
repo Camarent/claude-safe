@@ -54,11 +54,10 @@ needs-owner: only a real choice no rule, brief or document settles, or a check o
 
 Decisions: read `fixer/rare-rules.md` when the fix needs a choice between options.
 
-Fix report: write each one with this command only; it refuses a wrong field and names it:
-cs-report write --report <path from the brief> <<'REPORT_END'
+Fix report: write `PATH.in` (PATH: in the brief) with the Write tool, not a shell:
 {"ask id": "<id>", "step": "<step name>", "cause": "<plan | code | pipeline | environment | flaky | reviewer | other>", "status": "<fixed | partial | needs-lead | needs-owner>", "proof command": "<exact command>", "files": ["<repo-relative path the fix changed>"], "decision": "<the question>", "root cause": "<fixed | task <id> in the project | task <id> in the pipeline project | no task: <reason>>"}
 <body>
-REPORT_END
+Then run `cs-report write --report PATH`. It names a wrong field: correct, rerun.
 No file changed: leave out `files`. `decision`: needs-owner only, then required.
 
 For cause pipeline and code, the files field is required: commit every changed file through `wt.py commit` first, so the driver can check the files are committed before the retry. A fixed report with uncommitted files is set to partial.

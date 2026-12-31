@@ -9,9 +9,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import acceptance, audit_format, briefs, briefs_webtest, entry_probe, examiner, phases, phases_test, plan_run, verdicts
+from pipeline import audit_format, briefs, briefs_webtest, entry_probe, examiner, phases, phases_test, plan_run, verdicts
 from pipeline.backlog_file import parse_line
-from pipeline.configuration import PASS, REPORT_WRITE_CMD, project
+from pipeline.configuration import PASS, REPORT_WRITE_CMD, project, report_input_path
 from pipeline.configuration.entry_flow import PAIRS_STEP
 from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_FENCE, STATUS_KEYS_TEXT
 from pipeline.configuration.verdicts import AUDITORS, EXAMINER, FAIL, REVIEWER
@@ -63,7 +63,9 @@ class StatusBlockAskTest(unittest.TestCase):
         for role, words in (("dev", "DONE|ESCALATE|BLOCKED"), ("reviewer", "PASS|FAIL|ESCALATE")):
             with self.subTest(role=role):
                 prompt = self._prompt(role)
-                self.assertEqual(prompt.count(f"`{REPORT_WRITE_CMD} <<'REPORT_END'`"), 1)
+                self.assertEqual(prompt.count(f"`{REPORT_WRITE_CMD}`"), 1)
+                self.assertNotIn("<<", prompt)  # Claude Code refuses a heredoc that holds a brace, a quote or a backslash in the wrong place
+                self.assertIn(report_input_path(os.path.join(self.root, ".work", self.stage, "reports", "report-x1.md")), prompt)
                 self.assertIn(f"the key verdict ({words})", prompt)
                 self.assertEqual(prompt.count(STATUS_KEYS_TEXT), 1)
                 self.assertTrue(prompt.endswith("Then reply with exactly: REPORT x1"))
@@ -83,7 +85,6 @@ class StatusBlockAskTest(unittest.TestCase):
             "examiner pairs": examiner.exam_prompt(self.a, cfg, PAIRS_STEP, ""),
             "probe": entry_probe.probe_prompt(argparse.Namespace(dir=self.root, stage="s", feature="s"), cfg, _entry()),
             "planner": plan_run.build_prompt(argparse.Namespace(dir=self.root, feature="s", usage=""), "sonnet", "goal"),
-            "acceptance": acceptance.manual_review_brief(["the button is blue"], "b", "master", []),
         }
         for name, prompt in prompts.items():
             with self.subTest(brief=name):

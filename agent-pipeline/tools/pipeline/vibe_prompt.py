@@ -55,7 +55,7 @@ def tool_notes() -> str:
         "Do not retry a refused call in another form: find the files first, "
         "for example `find docs -name '*.md'`.\n"
         "- The `.work/` folder is readable file by file with paths as the assignment gives them. You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names; any other write there is refused. "
-        "The report file is written with the command the assignment names, never with these tools.\n" + _cap_line()
+        "The report's input file (`.in`) is written with write_file; the report file itself only with the command the assignment names.\n" + _cap_line()
     )
 
 

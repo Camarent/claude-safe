@@ -5,12 +5,25 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import review_guard_rules
 from pipeline import acceptance, report_write
-from pipeline.configuration import ACCEPTANCE_FILE, ACCEPTANCE_STEP, DONE, ENV_SCRATCH_DIR, EV_RETRY, FAIL, ORCH_LOG, PASS_WITH_MANUAL
+from pipeline import session as session_mod
+from pipeline.configuration import (
+    ACCEPTANCE_FILE,
+    ACCEPTANCE_STEP,
+    DONE,
+    ENV_REPORT_FILE,
+    ENV_SCRATCH_DIR,
+    EV_RETRY,
+    FAIL,
+    ORCH_LOG,
+    PASS_WITH_MANUAL,
+    report_input_path,
+)
 from tests.support.acceptance import make_repo
 
 PLAN = "# Plan: f\n\n## Acceptance checklist\n- cmd: `true` (exit 0)\n- eyes: button is blue\n- eyes: menu opens\n\n## Phases\n"
@@ -44,7 +57,6 @@ class BriefAndParseTest(unittest.TestCase):
     def test_brief_asks_for_the_answers_as_a_field_of_the_report(self):
         brief = acceptance.manual_review_brief(["menu opens"], "feat/x", "main", [])
         self.assertIn('"manual"', brief)
-        self.assertEqual(brief.count("`cs-report write"), 1)
 
     def test_answers_come_from_the_report_the_tool_wrote_and_the_first_one_wins(self):
         rows = [{"item": 2, "answer": "FAIL", "evidence": "menu.js:3"}, {"item": 2, "answer": "PASS", "evidence": "x"}]
@@ -64,6 +76,22 @@ class ReviewFileTest(unittest.TestCase):
             path = acceptance.review_file(d, "f/phases/05-finish")
             why = review_guard_rules.file_verdict("Write", {"file_path": path}, review_guard_rules.NO_WORKTREE)
         self.assertEqual(why, "")
+
+
+class ClaudeReviewerTest(unittest.TestCase):
+    def test_the_session_writes_the_review_file_with_the_report_command(self):
+        seen: dict = {}
+
+        def session(args, *_a, env_extra):
+            seen.update(prompt=args[-1], env=env_extra)
+            row = {"item": 1, "answer": "PASS", "evidence": "x"}
+            Path(env_extra[ENV_REPORT_FILE]).write_text(report_write.task_report(json.dumps({"verdict": DONE, "manual": [row]})), encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(session_mod, "session", session):
+            self.assertEqual(acceptance.claude_reviewer(d, "f")("brief\n"), {1: "PASS"})
+            self.assertEqual(seen["env"][ENV_REPORT_FILE], os.path.abspath(acceptance.review_file(d, "f")))
+        self.assertEqual(seen["prompt"].count("`cs-report write`"), 1)
+        self.assertIn(report_input_path(seen["env"][ENV_REPORT_FILE]), seen["prompt"])
 
 
 class ReviewerRunTest(unittest.TestCase):

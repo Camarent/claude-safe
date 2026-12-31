@@ -101,7 +101,7 @@ _CONTRADICTION_RE = re.compile(r"^GAP:\s*contradiction\b", re.I)
 
 def _report_ask(report_path: str, words: str) -> str:
     """How the plan-reviewer writes its report to REPORT_PATH with one of the verdict WORDS."""
-    return report_ask("your report", words, f"{REPORT_WRITE_CMD} --report {report_path}")
+    return report_ask("your report", words, report_path, f"{REPORT_WRITE_CMD} --report {report_path}")
 
 
 def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) -> str:

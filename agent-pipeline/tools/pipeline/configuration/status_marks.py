@@ -15,12 +15,14 @@ STATUS_KEYS_TEXT = (  # the keys of the JSON object a report starts from, for th
     "after the warning of the cap a PASS or CLEAN with an entry does not count; a normal limit of your method, such as a sample, stands in the text. "
     "Leave out a mark you did not find."
 )
-# The instruction for a report written with the tool (REPORT_WRITE_CMD). {what}: the report, {command}: the call, {allowed}: the verdict words.
+# The instruction for a report written with the tool (REPORT_WRITE_CMD).
+# {what}: the report, {source}: its input file, {command}: the call, {allowed}: the verdict words.
 REPORT_TOOL_ASK = (
-    "Write {what} with one command, never with another tool: a line `{command} <<'REPORT_END'`, then one JSON object "
-    "with the key verdict ({allowed}) and the keys of the marks you found, then the report text, then a line `REPORT_END`. "
+    "Write {what} in two steps. First write the file {source} with your file tool, never with a shell command: one JSON object "
+    "with the key verdict ({allowed}) and the keys of the marks you found, then the report text. "
+    "Then run `{command}` as it stands: it reads that file and writes the report. "
     "The tool writes the VERDICT line and the status block: leave both out of the text. "
-    "When it refuses the report, it names the wrong field: correct that and run it again. "
+    "When it refuses the report, it names the wrong field: correct that in the file and run the command again. "
 )
 # mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block
 MARK_VERDICT = "verdict"  # status block only: the verdict word, one of VERDICT_STRICTNESS

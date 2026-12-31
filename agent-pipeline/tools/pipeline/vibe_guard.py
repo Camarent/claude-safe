@@ -15,12 +15,13 @@ import shlex
 import sys
 import tempfile
 import threading
+from typing import NamedTuple
 
 from . import gitx
 from .configuration import ENV_SCRATCH_DIR, tool_setting
 from .configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from .util import split_fence
-from .vibe_confine import PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, check, hook_main
+from .vibe_confine import AGENT_ARG, PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, check, hook_main
 from .vibe_confine_rules import under
 from .vibe_outputs import OUTPUT_ARG
 
@@ -43,6 +44,16 @@ VIBE_KEY_FILE = ".env"  # where Vibe keeps the API key in its home; the job home
 VIBE_HOME_DIR = ".vibe"  # the user's Vibe home: the job config never goes there
 REPORT_RE = re.compile(r"^report-.*\.md$")
 VERDICT_START = "VERDICT:"
+
+
+class OwnReport(NamedTuple):
+    """The report file of a session ("" for none) and the agent that writes it."""
+
+    path: str = ""
+    agent: str = ""
+
+
+NO_REPORT = OwnReport()
 
 
 def enabled_tools(agent_tools) -> list[str]:
@@ -104,9 +115,9 @@ def _config_text() -> str:
     )
 
 
-def _hooks_text(worktree, scratch, state, max_denials, mark, report="", read="", outputs=()) -> str:
+def _hooks_text(worktree, scratch, state, max_denials, mark, own=NO_REPORT, read="", outputs=()) -> str:
     """-> hooks.toml: the pre_tool guard (strict: a failing hook blocks the call), the session start, the approval notice and the stop once MAX_DENIALS calls were blocked.
-    REPORT: the report path the pre_tool guard lets Vibe write ('' for none), passed as the named argument REPORT_ARG.
+    OWN: the report path the pre_tool guard lets Vibe write ('' for none) and the session's agent, passed as the named arguments REPORT_ARG and AGENT_ARG.
     READ: the project work dir the pre_tool guard lets a recursive read reach ('' for none), passed as the named argument READ_ARG.
     Fields as Vibe's reference gives them: name, type, command, match, strict."""
     args = (worktree, scratch, state)
@@ -129,7 +140,10 @@ def _hooks_text(worktree, scratch, state, max_denials, mark, report="", read="",
                 "pipeline-guard",
                 "pre_tool",
                 "pre-tool",
-                extra=((f"{REPORT_ARG}{report}",) if report else ()) + ((f"{READ_ARG}{read}",) if read else ()) + tuple(f"{OUTPUT_ARG}{o}" for o in outputs),
+                extra=((f"{REPORT_ARG}{own.path}",) if own.path else ())
+                + ((f"{READ_ARG}{read}",) if read else ())
+                + tuple(f"{OUTPUT_ARG}{o}" for o in outputs)
+                + ((f"{AGENT_ARG}{own.agent}",) if own.agent else ()),
                 match="re:bash|process_start|write_file|edit",
                 strict=True,
             ),
@@ -146,11 +160,11 @@ def _hook_command(mode, *args) -> str:
     return " ".join(shlex.quote(a) for a in (sys.executable, "-I", "-c", code, mode, *args))
 
 
-def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", report="", read="", outputs=()) -> str:
+def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", own=NO_REPORT, read="", outputs=()) -> str:
     """Writes the private Vibe home of one session (a new dir under the job scratch dir) with its config and hooks and -> the config path; the caller removes dirname(path)
     when the run ends. SCRATCH is the job scratch dir the driver passes per job (env_extra); without it the process environment (ENV_SCRATCH_DIR) is read. Refuses a scratch dir
-    under the user's Vibe home. MAX_DENIALS: the blocked calls after which the run stops (0: never), its answer starts with MARK. REPORT: the one report path the
-    pre_tool guard lets Vibe write outside the worktree ('' for none). READ: the project work dir a recursive read may reach ('' for none; reads only).
+    under the user's Vibe home. MAX_DENIALS: the blocked calls after which the run stops (0: never), its answer starts with MARK. OWN: the one report path the
+    pre_tool guard lets Vibe write outside the worktree ('' for none), and the session's agent: one that writes only its report gets no other write (report_guard). READ: the project work dir a recursive read may reach ('' for none; reads only).
     OUTPUTS: the work-folder files the task's Outputs line names, the only other writes outside the worktree the guard allows (vibe_confine.check)."""
     scratch = scratch or os.environ.get(ENV_SCRATCH_DIR, "")
     if not scratch:
@@ -171,7 +185,7 @@ def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", re
                 d,
                 max_denials,
                 mark,
-                os.path.abspath(report) if report else "",
+                own._replace(path=os.path.abspath(own.path) if own.path else ""),
                 os.path.abspath(read) if read else "",
                 tuple(os.path.abspath(o) for o in outputs),
             )

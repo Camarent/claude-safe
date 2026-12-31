@@ -94,6 +94,7 @@ def build_prompt(a, model, goal, extra="") -> str:
         '("a later phase follows" is not a gate). One phase alone is a stage: use the small route. '
         f"Then `{PLAN} check --feature {feature}`."
     )
+    ask = report_ask("your report", "|".join(PLAN_VERDICTS), os.path.abspath(os.path.join(feature_dir(a), PLAN_REPORT_FILE)))
     return (
         f"Plan this request. Project dir: {os.path.abspath(a.dir)}; plan folder: .work/{feature}. Model: {model}.\n"
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
@@ -104,7 +105,7 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"Opus will not repeat your exploration. "
         f"{VIBE_PATH_RULE}\n"
         f"{LIVE_RUN_RULE}\n"
-        f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{report_ask('your report', '|'.join(PLAN_VERDICTS))}\nREQUEST:\n{goal}"
+        f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{ask}\nREQUEST:\n{goal}"
     )
 
 

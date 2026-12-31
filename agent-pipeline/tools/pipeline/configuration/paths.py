@@ -49,9 +49,16 @@ def cs_names(index=None) -> tuple[str, ...]:
 
 QRUN_WRAPPER = next((n for n in cs_names() if n.endswith("qrun")), "cs-qrun")  # the wrapper name of qrun.py
 REPORT_WRITE_CMD = "cs-report write"  # the one cs-report call an agent may run (tools/cs_report.py)
+REPORT_INPUT_SUFFIX = ".in"  # ends the name of a report's input file, which cs-report reads: the report path plus this
 QRUN_PATTERN = (  # head of a qrun call: `python3 -I .../qrun.py`, a bare path to it, or the wrapper
     rf"(?:(?:python3?\s+(?:-\w+\s+)*)?[\"']?\S*qrun\.py[\"']?|(?:\S*/)?{re.escape(QRUN_WRAPPER)})"
 )
+
+
+def report_input_path(report: str) -> str:
+    """-> the file an agent writes for `cs-report write`, beside the REPORT it becomes. A file, not a heredoc: Claude Code refuses a shell command
+    whose text holds, for example, a quote after an opening brace."""
+    return report + REPORT_INPUT_SUFFIX
 
 
 def allowed(*words) -> str:

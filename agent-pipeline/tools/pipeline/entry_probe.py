@@ -67,6 +67,7 @@ _WALK = {
 def probe_prompt(a, cfg: dict, entry: Entry) -> str:
     """-> the brief of the probe of ENTRY in the project with settings CFG."""
     scratch = os.path.abspath(os.path.join(feature_dir(a), SCRATCH_DIR))
+    report = os.path.abspath(_reply_path(feature_dir(a), entry))
     shape = "\n".join(f'"{name}": {what}' for name, what in _WALK.items())
     return (
         f"Mode: probe. Project dir: {os.path.abspath(a.dir)}. You run before anybody plans or builds backlog entry {entry.id}. Change nothing and design "
@@ -79,7 +80,7 @@ def probe_prompt(a, cfg: dict, entry: Entry) -> str:
         f"not show the problem: the plan then finds the facts before it designs. Code that cannot run here is no reason for it.\n"
         f"{commands_clause(cfg, scratch).strip()}\n"
         f"Scratchpad for temp files: {scratch}/ (write nothing elsewhere).{BASH_NOTE} "
-        + report_ask("your report", DONE, keys="It has no other key and no text after the object: every word goes into the card. ")
+        + report_ask("your report", DONE, report, keys="It has no other key and no text after the object: every word goes into the card. ")
         + "Then reply with exactly: REPORT"
     )
 

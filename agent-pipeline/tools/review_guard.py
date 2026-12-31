@@ -26,7 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cmd_guard
 import cmd_guard_rules
 import denial_log
-from pipeline.configuration import ENV_REVIEW_DIR, SNIP_WRAPPER
+from pipeline import report_guard
+from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REVIEW_DIR, SNIP_WRAPPER
 
 try:
     from pipeline.shellwords import short_flag, split_commands
@@ -345,6 +346,20 @@ def main_checkout_deny(data):
     return main_checkout_why(p, cwd)
 
 
+def report_only_deny(data):
+    """Deny text for a write tool call of an agent that may write only its own report (report_guard); '' for every other call. The report path counts only
+    for the agent the driver started: an agent that another session starts has none, so each write is denied."""
+    kind = os.environ.get(ENV_AGENT_KIND, "")
+    call = data if isinstance(data, dict) else {}
+    tool, agent = call.get("tool_name"), call.get("agent_type")
+    if tool == "Bash" or not report_guard.is_guarded(tool if isinstance(tool, str) else "", kind, agent):
+        return ""
+    known = not agent or report_guard.plain_name(agent) == report_guard.plain_name(kind)
+    ti, cwd = call.get("tool_input"), call.get("cwd")
+    path = ti.get(PATH_KEYS.get(tool, "")) if isinstance(ti, dict) and isinstance(tool, str) else None
+    return report_guard.deny_reason(path, cwd if isinstance(cwd, str) else os.getcwd(), os.environ.get(ENV_REPORT_FILE, "") if known else "")
+
+
 def log_denial(rule, data):
     """Record a deny in the stage denial log: the Bash command, or the Edit/Write path, with the session cwd."""
     tool = data.get("tool_name")
@@ -368,6 +383,10 @@ def main():
         data = json.load(sys.stdin)
     except ValueError:
         data = None
+    if why := report_only_deny(data):  # malformed input too: a read-only agent's call that cannot be read is denied
+        log_denial("report_only", data if isinstance(data, dict) else {})
+        _deny(why)
+        return 0
     why = main_checkout_deny(data)  # every session: a linked worktree never writes the main checkout
     if why:
         log_denial("main_checkout", data)

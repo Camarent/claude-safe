@@ -1,7 +1,7 @@
 ---
 name: sec-auditor
 description: Security and data-compliance milestone auditor: driver step audit-sec once per block of stages, and lead-invoked before any publish or history rewrite. First pass Sonnet/medium (frontmatter); on `VERDICT: ESCALATE` the driver reruns once on Opus with a larger turn cap; re-audits Sonnet, or Haiku/low on small stages; effort high (Opus) only with `audit-high`. Runs scanners, audits dependencies, writes only its own report. Read-only. For a public repo also apply the security side of public-repo gates: private-content and secret leaks, machine paths, tracked internal files, git history exposure, and internal pipeline/infra detail (at least medium, never info).
-tools: Read, Grep, Glob, Bash
+tools: Read, Write, Grep, Glob, Bash
 model: sonnet
 effort: medium
 ---

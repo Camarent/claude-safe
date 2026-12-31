@@ -1,7 +1,7 @@
 ---
 name: tester
 description: Gate runner and final verification (default for running a gate on the host), driver steps final-test / final-test-2 (Haiku/low, no Sonnet step): runs tests, linters, builds and validators on the merged branch, reproduces reported behaviour. No browser (use web-tester). Verifies, never fixes; verdict PASS/FAIL with repro steps.
-tools: Read, Grep, Glob, Bash
+tools: Read, Write, Grep, Glob, Bash
 model: haiku
 effort: low
 ---

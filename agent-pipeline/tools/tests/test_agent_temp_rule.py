@@ -35,7 +35,7 @@ class AgentTempRule(unittest.TestCase):
                 self.assertTrue(RULE in text, fn)
 
     def test_brief_names_the_scratchpad(self):
-        t = briefs_text.tail(SimpleNamespace(stage="s"), "a1", "DONE")
+        t = briefs_text.tail(SimpleNamespace(stage="s", dir="."), "a1", "DONE")
         self.assertIn(f".work/s/{SCRATCH_DIR}/", t)
 
 
