@@ -391,6 +391,16 @@ def _blocked(a, c, r):
     return EXIT_BLOCKED
 
 
+def _restart(a, c, reexec: Callable | None) -> int:
+    """The tools changed and no step runs now: restart the driver on the new tools through REEXEC (state is on disk); only a fake one returns.
+    None: this run cannot restart itself, so the stage blocks. -> exit code."""
+    if reexec is None:
+        return _blocked(a, c, {"action": "ask_main", "message": "the pipeline tools changed: relaunch the driver"})
+    merge_settle.settle(overload_wait.host_of(c), "the driver restart")
+    driver_reexec.reexec_now(execute=reexec)
+    return 0
+
+
 def run_loop(a, c, on_closing: Callable | None = None) -> int:
     live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this run appends print as they happen
     live.start()
@@ -413,12 +423,8 @@ def run_loop(a, c, on_closing: Callable | None = None) -> int:
         metrics.total_line(c)
         print(entry.done_line(r.get("message", "")))
         return 0
-    if act == "reexec":  # no step runs now: the driver restarts on the new tools (state is on disk); only a fake reexec returns
-        if reexec is None:  # a merge changed the tools and this run cannot restart itself
-            return _blocked(a, c, {"action": "ask_main", "message": "the pipeline tools changed: relaunch the driver"})
-        merge_settle.settle(overload_wait.host_of(c), "the driver restart")
-        driver_reexec.reexec_now(execute=reexec)
-        return 0
+    if act == "reexec":
+        return _restart(a, c, reexec)
     if act == "ask_main":
         return _blocked(a, c, r)
     if act == "wait":  # the slot loop ends a run only with no step running, so a wait here is the lead's to settle
