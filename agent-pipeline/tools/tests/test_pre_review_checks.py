@@ -33,8 +33,8 @@ from pipeline.configuration import (
     WORK_DIR,
 )
 from pipeline.event_cause import script_ids
+from pipeline.file_commands import NO_COMMAND, not_run_line
 from pipeline.report_preflight import PREFLIGHT_WHY
-from pipeline.test_commands import NO_COMMAND, not_run_line
 from pipeline.util import work_path
 from tests.support.task_gates import TASK, _SeqBase, dev, ev
 

@@ -213,8 +213,8 @@ from .configuration import (
 from .configuration.status_marks import STATUS_BLOCK_ASK
 from .docs_join_check import task_join_notes
 from .event_cause import script_ids
+from .file_commands import NOT_RUN_PREFIX
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
-from .test_commands import NOT_RUN_PREFIX
 from .util import TOOLS, read_text, swallowed
 from .verdicts import ROLES
 from .worktrees import job_diff, job_info, review_note
@@ -327,7 +327,7 @@ def gate_output(a, task) -> str:
 
 
 def unrun_tests_note(a, task) -> str:
-    """Reviewer brief sentence with the test files the driver's last test run and last related-tests check did not run (test_commands.not_run_line), in
+    """Reviewer brief sentence with the test files the driver's last test run and last related-tests check did not run (file_commands.not_run_line), in
     full; '' when there are none."""
     evs = [e for e in (getattr(a, "orch_events", None) or []) if e.get("task") == task["id"]]
     lines = []

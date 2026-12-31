@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline import affected, gitx, run_memory, slow_suite, test_commands
+from pipeline import affected, file_commands, gitx, run_memory, slow_suite
 from pipeline.configuration import (
     AFFECTED_SOURCE_ROOT,
     DONE,
@@ -85,7 +85,7 @@ def related_tests(root: str, paths: list[str], source_root: str) -> list[str]:
 def _test_cmd(worktree: str, tests: list[str], test_cmd: str) -> str:
     """The related-test command for TESTS (relative to WORKTREE): TEST_CMD (the affected_test_cmd template) with its {files} set to every
     path under WORKTREE, shell quoted, in one run."""
-    return test_commands.filled(test_cmd, [os.path.join(worktree, t) for t in tests])
+    return file_commands.filled(test_cmd, [os.path.join(worktree, t) for t in tests])
 
 
 def _tail(output: str) -> str:
@@ -211,7 +211,7 @@ def check_tests(root: str, base: str, test_cmd, source_root: str, runner: Runner
     or map); SOURCE_ROOT the project's affected_source_root. A related test with no command, or whose command exits with one of EMPTY_EXITS, is named
     as not run and does not fail the check. A test that cannot run (see CheckRunError) fails the check with the reason named."""
     tests = related_tests(root, changed_paths(root, base), source_root)
-    groups, left = test_commands.grouped(test_cmd, tests)
+    groups, left = file_commands.grouped(test_cmd, tests)
     empty: list[str] = []
 
     def run(cmd: str, cwd: str) -> tuple[int, str]:
@@ -227,14 +227,14 @@ def check_tests(root: str, base: str, test_cmd, source_root: str, runner: Runner
             empty.clear()
             red = red_tests(root, files, cmd, run)
             if root in empty:
-                left.update(dict.fromkeys((f for f in files if f not in dict(red)), test_commands.NOTHING_RAN))
+                left.update(dict.fromkeys((f for f in files if f not in dict(red)), file_commands.NOTHING_RAN))
             proven = red_on_base(root, base, [t for t, _ in red], cmd, run)
             real += [(t, tail) for t, tail in red if t not in proven]
     except CheckRunError as err:
         return False, str(err)
     if real:
         return False, "\n".join(f"related test red on the job, not on `{base}`: {t}\n{tail}" for t, tail in real)
-    note = test_commands.not_run_line(left)
+    note = file_commands.not_run_line(left)
     return True, f"related tests: {len(tests) - len(left)} run, none red only on the job" + (f"\n{note}" if note else "")
 
 

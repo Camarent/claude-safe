@@ -20,9 +20,9 @@ from .configuration import (
     SNAPSHOT_SUFFIXES_KEY,
     project,
 )
+from .file_commands import command_list
 from .plan_files import csv, paths_in, task_affected_tests
 from .plan_ptest import runs_ptest
-from .test_commands import command_list
 from .util import read_text
 
 FLAT_DIR = os.path.normpath(os.path.join(AFFECTED_SOURCE_ROOT, "tests"))  # the only tests folder a flat runner (ptest) reads, repo-relative

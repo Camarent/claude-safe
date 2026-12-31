@@ -21,6 +21,7 @@ sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]  # -I drops the scri
 from localmodel.prereview import job_diff
 from pipeline import (
     dev_gate_audit,
+    file_commands,
     gate_artifacts,
     gate_paths,
     gate_record,
@@ -32,7 +33,6 @@ from pipeline import (
     linkguard,
     maincheck,
     slow_suite,
-    test_commands,
     worktree_base,
     worktree_setup,
 )
@@ -201,17 +201,17 @@ def gate_findings(cwd, d, stage):
 
 def _run_files(cwd, cfg, files, runner, slots, limit=None):
     """-> (red verdict or None, {file not run: reason}). Runs the test files FILES, at most LIMIT of them, with the project's `affected_test_cmd`
-    (test_commands.grouped); the first red command ends the run. An exit code of
+    (file_commands.grouped); the first red command ends the run. An exit code of
     `affected_test_empty_exits` is not red: nothing ran, so the files are listed."""
     value = cfg.get(AFFECTED_TEST_CMD_KEY)
-    groups, left = test_commands.grouped(value, files, limit)
+    groups, left = file_commands.grouped(value, files, limit)
     for cmd, names in groups:
-        red = _run_line(cwd, test_commands.filled(cmd, names), runner, slots, empty_exits=cfg[AFFECTED_EMPTY_EXITS_KEY])
+        red = _run_line(cwd, file_commands.filled(cmd, names), runner, slots, empty_exits=cfg[AFFECTED_EMPTY_EXITS_KEY])
         if red and red[0] == SKIPPED:
-            left.update(dict.fromkeys(names, test_commands.NOTHING_RAN))
+            left.update(dict.fromkeys(names, file_commands.NOTHING_RAN))
         elif red:
             mixed = isinstance(value, str) and len(groups) > 1
-            return (red[0], f"{red[1]}\n{test_commands.MIXED_HINT}" if mixed else red[1]), left
+            return (red[0], f"{red[1]}\n{file_commands.MIXED_HINT}" if mixed else red[1]), left
     return None, left
 
 
@@ -276,7 +276,7 @@ def _extra_checks(cwd, d, stage, text, runner, slots):
             return red, []
         ran.update(f for f in todo if f not in left)
         not_run.update(left)
-    line = test_commands.not_run_line({f: why for f, why in not_run.items() if f not in ran})
+    line = file_commands.not_run_line({f: why for f, why in not_run.items() if f not in ran})
     return None, [n for n in (note, line) if n]
 
 

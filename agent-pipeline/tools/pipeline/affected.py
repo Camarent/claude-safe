@@ -23,8 +23,8 @@ import sys
 # The script runs under python3 -I, which ignores PYTHONPATH: put the tools folder on the import path before the pipeline imports.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import planning, planning_affected
+from pipeline.file_commands import command_list
 from pipeline.plan_ptest import DEV_TEST_CMD
-from pipeline.test_commands import command_list
 
 # The basename of a test file: the pipeline's pattern, compiled once.
 AFFECTED_TEST_NAME_RE = re.compile(planning.AFFECTED_TEST_NAME_RE)
