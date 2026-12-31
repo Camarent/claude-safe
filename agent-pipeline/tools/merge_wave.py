@@ -22,12 +22,11 @@ import re
 import sys
 import time
 from dataclasses import dataclass, replace
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import testrun
 from audit import final_check
-from pipeline import ci_drift, gate_record, gate_slots, merge_commit, merge_regen, worktree_base, worktree_marks, worktree_merge, worktree_refresh
+from pipeline import ci_drift, gate_record, gate_slots, merge_commit, merge_regen, merged_tests, worktree_base, worktree_marks, worktree_merge, worktree_refresh
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
     BLOCKED,
@@ -127,31 +126,27 @@ def _gate_results(run, cmds, gates, lines):
 
 
 def _record_merged(a_dir, stage, task) -> None:
-    """Add TASK to the stage's merged-task record. An entry means "merged once in this stage": it stays after the job worktree is removed and is never pruned."""
+    """Add TASK to the stage's merged-task record. An entry means "merged once in this stage": it stays after the job worktree is removed and is never
+    pruned."""
     recorded = worktree_marks.recorded_merged(a_dir, stage)
     if task not in recorded:
         write_text(worktree_marks.merged_log(a_dir, stage), json.dumps([*recorded, task]) + "\n")
 
 
-def _merged_set(a_dir, stage, tasks) -> list[str]:
-    """The tasks whose content is in the stage branch: the recorded ones, the settled ones still on the stage (a hand merge or a job already merged), and this call's TASKS. -> task names, no repeats."""
-    settled = [t for t in worktree_base.read_manifest(a_dir, stage) if worktree_merge.settled_job(a_dir, stage, t)]
-    return list(dict.fromkeys([*worktree_marks.recorded_merged(a_dir, stage), *settled, *tasks]))
-
-
-def _merge_all(a_dir, stage, tasks, lines):
+def _merge_all(a_dir, stage, tasks, repo, lines):
     """Merge each task into the stage branch, notes into LINES. -> (verdict, text) when a merge stops the run, else None."""
     for t in tasks:
         try:
-            res = worktree_merge.merge(a_dir, stage, t)
+            recorded = worktree_marks.recorded_merged(a_dir, stage)
+        except RuntimeError as e:  # before the merge: the task could not be recorded after it
+            return BLOCKED, f"{t}: {e}\n" + "\n".join(lines)
+        try:
+            res = merged_tests.merge(a_dir, stage, t, repo, recorded)
         except worktree_merge.ConflictError as e:
             return FAIL, f"{t}: {MERGE_CONFLICT_MARK}, main checkout reset to its last commit. {e}\n" + "\n".join(lines)
         except worktree_marks.BlockedError as e:
             return BLOCKED, f"{t}: {e}\n" + "\n".join(lines)
-        try:
-            _record_merged(a_dir, stage, t)
-        except RuntimeError as e:
-            return BLOCKED, f"{t}: {e}\n" + "\n".join(lines)
+        _record_merged(a_dir, stage, t)
         lines.append(f"{t}: {res}")
     return None
 
@@ -180,27 +175,29 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     return None
 
 
-UNION_MIN_TASKS = 2  # one task alone already ran its own Test lines
-
-
-def _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines):
-    """Run the Test lines of the MERGED tasks (this call's and the ones merged earlier) once on the merged tree of REPO: each task passed alone, not together. Only for two or more merged tasks; the union follows the order of MERGED, lead-verified lines are not run. -> (verdict, text) on a red line (FAIL) or a line that could not run (BLOCKED), else None."""
-    if len(merged) < UNION_MIN_TASKS:
-        return None
-    briefs = [Path(a_dir, WORK_DIR, stage, f"{t}.md") for t in merged]
-    texts = [b.read_text(encoding="utf-8", errors="replace") for b in briefs if b.is_file()]  # no brief (a task with no dev work): no Test lines
+def _merged_tests_step(a_dir, stage, tasks, cfg, repo, runner, lines):
+    """Run the Test lines of TASKS and of the earlier-merged tasks they may have broken (merged_tests.selected) once on the merged tree of REPO: each task
+    passed alone, not together. They follow the merge order, lead-verified lines are not run. -> (verdict, text) on a red line (FAIL), a line that could
+    not run or an unreadable record (BLOCKED), else None: the commits of REPO are then noted as green."""
+    tested = merged_tests.heads(repo)
+    try:
+        chosen, count = merged_tests.selected(a_dir, stage, cfg, repo, tasks)
+    except RuntimeError as e:
+        return BLOCKED, f"{e}\n" + "\n".join(lines)
+    texts = merged_tests.briefs(a_dir, stage, chosen)
     cmds = list(dict.fromkeys(c for text in texts for c in testrun.test_lines(text)))
-    if not cmds:
-        return None
-    slots = replace(testrun.slots_of("\n".join(texts), cfg), wait=gate_slots.WaitBudget(MERGE_SLOT_WAIT_MAX_S))
-    red, skipped = testrun.run_merged_lines(repo, cmds, runner, slots, cfg.get(TEST_ENV_KEY) or {})
-    lines += skipped
-    if red:
-        verdict, detail = red
-        if verdict == BLOCKED:  # a line that could not run is not red tests: the job branches stay for the lead
-            return BLOCKED, "\n".join(lines) + "\n" + detail
-        lines += _drop_merged(a_dir, stage, merged)  # the same as a red gate: the work is in the stage branch
-        return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + detail
+    if cmds:
+        lines.append(f"merged tests: the Test lines of {', '.join(chosen)} ({len(chosen)} of {count} merged tasks)")
+        slots = replace(testrun.slots_of("\n".join(texts), cfg), wait=gate_slots.WaitBudget(MERGE_SLOT_WAIT_MAX_S))
+        red, skipped = testrun.run_merged_lines(repo, cmds, runner, slots, cfg.get(TEST_ENV_KEY) or {})
+        lines += skipped
+        if red:
+            verdict, detail = red
+            if verdict == BLOCKED:  # a line that could not run is not red tests: the job branches stay for the lead
+                return BLOCKED, "\n".join(lines) + "\n" + detail
+            lines += _drop_merged(a_dir, stage, chosen)  # the same as a red gate: the work is in the stage branch
+            return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + detail
+    merged_tests.mark_green(a_dir, stage, tested)
     return None
 
 
@@ -216,7 +213,7 @@ def _remove_all(a_dir, stage, tasks, lines):
 
 
 def _settle_and_refresh(a_dir, stage, tasks, lines):
-    """Note the settled tasks and rebase the stale job branches, notes into LINES."""
+    """Note the settled tasks and rebase the stale job branches, notes into LINES. It never stops the merge."""
     settled = [t for t in tasks if worktree_merge.settled_job(a_dir, stage, t)]  # nothing left to merge: no rebase, never a conflict
     lines += [f"{t}: skipped, already on the stage branch" for t in settled]
     refreshed, stale = worktree_refresh.refresh_stale(a_dir, stage, [t for t in tasks if t not in settled])
@@ -248,33 +245,47 @@ def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
     return stop or _ci_drift_step(a_dir, stage, tasks, cfg, lines)
 
 
-def run(a_dir, stage, tasks, runner=None):
-    """-> (verdict, report text)."""
-    lines: list[str] = []
-    _settle_and_refresh(a_dir, stage, tasks, lines)
+def _timed(lines, name, step):
+    """Run STEP, which gives (verdict, text) to stop with or None, and note its seconds as NAME in LINES. A stop text already holds LINES, so it gets the
+    note too."""
     started = CLOCK()
-    stop = _merge_all(a_dir, stage, tasks, lines)
-    lines.append(f"squash merges: {CLOCK() - started:.1f}s")
-    if stop:
-        return stop
+    stop = step()
+    lines.append(f"{name}: {CLOCK() - started:.1f}s")
+    return (stop[0], f"{stop[1]}\n{lines[-1]}") if stop else None
+
+
+def _with_total(merge) -> tuple[str, str]:
+    """-> the (verdict, report text) of MERGE, with the seconds of all of it as the last line."""
+    started = CLOCK()
+    verdict, text = merge()
+    return verdict, f"{text}\nwhole merge: {CLOCK() - started:.1f}s"
+
+
+def _tests_part(a_dir, stage, tasks, cfg, repo, runner, lines):
+    """_merged_tests_step with its time: two tasks can break a test neither broke alone."""
+    return _timed(lines, "merged tests", lambda: _merged_tests_step(a_dir, stage, tasks, cfg, repo, runner, lines))
+
+
+def _run_parts(a_dir, stage, tasks, runner, lines):
+    """Every part of a merge in order, each with its seconds in LINES. -> the (verdict, text) of the part that stops it, else None."""
     cfg = project(a_dir)
     repo = repo_dir(a_dir, cfg)
-    # generated files the merge made stale are regenerated and committed before the gate
-    stop = merge_regen.run(a_dir, cfg, repo, lines) or _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines)
-    if stop:
-        return stop
-    try:
-        merged = _merged_set(a_dir, stage, tasks)
-    except RuntimeError as e:
-        return BLOCKED, f"{e}\n" + "\n".join(lines)
-    # two tasks can break a test neither broke alone; settled and earlier-merged tasks too, the merged tree is new
-    stop = _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines)
-    if stop:
-        return stop
-    stop = _remove_all(a_dir, stage, tasks, lines)
-    if stop:
-        return stop
-    return DONE, "\n".join(lines)
+    parts = (
+        lambda: _timed(lines, "settle and refresh", lambda: _settle_and_refresh(a_dir, stage, tasks, lines)),
+        lambda: _timed(lines, "squash merges", lambda: _merge_all(a_dir, stage, tasks, repo, lines)),
+        # generated files the merge made stale are regenerated and committed before the gate
+        lambda: _timed(lines, "regenerate", lambda: merge_regen.run(a_dir, cfg, repo, lines)),
+        lambda: _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines),
+        lambda: _tests_part(a_dir, stage, tasks, cfg, repo, runner, lines),
+        lambda: _timed(lines, "removal", lambda: _remove_all(a_dir, stage, tasks, lines)),
+    )
+    return next((stop for part in parts if (stop := part())), None)
+
+
+def run(a_dir, stage, tasks, runner=None):
+    """-> (verdict, report text); the report names the seconds of each part and of the whole merge."""
+    lines: list[str] = []
+    return _with_total(lambda: _run_parts(a_dir, stage, tasks, runner, lines) or (DONE, "\n".join(lines)))
 
 
 def _unmerged_member(a_dir, stage, members) -> str | None:
@@ -290,15 +301,8 @@ def _ladder(evs, key) -> list[dict]:
 
 
 def _close_gates(a_dir, stage, members, cfg, repo, runner, lines) -> tuple[str, str] | None:
-    """The merge gates, then the merged-test lines of MEMBERS. -> the stop verdict, or None when both are green."""
-    stop = _gates_step(a_dir, stage, members, cfg, repo, runner, lines)
-    if stop:
-        return stop
-    try:
-        merged = _merged_set(a_dir, stage, members)
-    except RuntimeError as e:
-        return BLOCKED, f"{e}\n" + "\n".join(lines)
-    return _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines)
+    """The merge gates, then the Test lines of MEMBERS and of the tasks they may have broken. -> the stop verdict, or None when both are green."""
+    return _gates_step(a_dir, stage, members, cfg, repo, runner, lines) or _tests_part(a_dir, stage, members, cfg, repo, runner, lines)
 
 
 def _already_closed(repo, sid, files) -> tuple[str, str]:
@@ -337,12 +341,14 @@ def _close_ladder(a_dir, stage, key, members, subject, files, runner):
     log = os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG)
     evs = read_jsonl(log)
     nested = worktree_base.nested_repos(repo)
-    pending, why = merge_commit.tree_blocker(repo, cfg, stage, files, nested)
     lines: list[str] = []
-    why = why or merge_commit.commit_step(repo, nested, pending, subject, lines)
-    if why:
-        return BLOCKED, why
-    stop = _close_gates(a_dir, stage, members, cfg, repo, runner, lines)
+
+    def commit():
+        pending, why = merge_commit.tree_blocker(repo, cfg, stage, files, nested)
+        why = why or merge_commit.commit_step(repo, nested, pending, subject, lines)
+        return (BLOCKED, why) if why else None
+
+    stop = _timed(lines, "commit", commit) or _close_gates(a_dir, stage, members, cfg, repo, runner, lines)
     if stop:
         return stop
     _record_close(log, f"{MERGE_KEY_STEP_PREFIX}{key}", evs, _ladder(evs, key)[-1].get("file", ""))
@@ -374,7 +380,7 @@ def close_batch(a_dir, stage, key, subject, files, runner=None):
         return BLOCKED, str(e)
     if stuck:
         return BLOCKED, f"{stuck}: not merged into the stage branch and not settled: the batch cannot be closed, nothing committed"
-    return _close_ladder(a_dir, stage, key, members, subject, files, runner)
+    return _with_total(lambda: _close_ladder(a_dir, stage, key, members, subject, files, runner))
 
 
 def _batch_key(text) -> str:

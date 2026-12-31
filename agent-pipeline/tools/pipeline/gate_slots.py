@@ -3,6 +3,7 @@
 import contextlib
 import fcntl
 import os
+import re
 import sys
 import tempfile
 import time
@@ -81,6 +82,12 @@ def _holder_text(path: str) -> str:
     except OSError:
         return GATE_SLOT_HOLDER_UNKNOWN
     return text or GATE_SLOT_HOLDER_UNKNOWN
+
+
+def holder_pid(path: str) -> int:
+    """-> the pid in the holder text of slot file `path`, 0 when it names none."""
+    found = re.search(r"\bpid (\d+)", _holder_text(path))
+    return int(found[1]) if found else 0
 
 
 def try_slot(path: str) -> int | None:

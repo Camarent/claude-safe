@@ -96,7 +96,7 @@ class MergedTestsRerunTest(unittest.TestCase):
         self._job(T1, "a")
         first = merge_wave.run(self.t, "s", [T1], runner=self._runner([]))  # T1 alone: merged, its worktree is removed
         self.assertEqual(first[0], "DONE", first[1])
-        self._job(T2, "b")
+        self._job(T2, "a")  # the file of T1
         calls: list[str] = []
         v, text = merge_wave.run(self.t, "s", [T2], runner=self._runner(calls, red={"check-two"}))
         self.assertEqual(v, "FAIL", text)

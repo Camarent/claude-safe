@@ -62,6 +62,8 @@ from pipeline.configuration import (
     GATE_HEAVY_KEY,
     GATE_HEAVY_SLOTS_DEFAULT,
     GATE_HEAVY_SLOTS_KEY,
+    GATE_NOT_START_MARK,
+    GATE_NOT_START_RC,
     GATE_SLOTS_DEFAULT,
     GATE_SLOTS_KEY,
     GATE_TEST_WORKERS_MIN,
@@ -418,6 +420,24 @@ def _run_cmds(cwd, cmds, tree, runner, slots, env):
 def run_merged_lines(cwd, cmds, runner, slots, env):
     """-> (red verdict or None, skip notes): the Test lines CMDS of several merged tasks, run once on the merged tree CWD. Same slots, test_env ENV and identical-tree skip as a task's own run; RUNNER None runs them for real."""
     return _run_cmds(cwd, cmds, _tree(cwd), runner or _run_group, slots, env)
+
+
+def run_every_merged_line(cwd, cmds, slots, env, runner=None):
+    """-> ([(command, exit code, seconds, output)], skip notes) of the Test lines CMDS of all merged tasks, run in CWD as run_merged_lines does, but past a
+    red one, so one report names them all; after a red part the rest of its own line does not run. A part two lines share runs once. The code is 0, 1 for
+    a red part, or GATE_NOT_START_RC for one that could not run."""
+    tree, results, notes = _tree(cwd), {}, []
+    for part_list in map(and_parts, cmds):
+        for c in part_list:
+            if c not in results:
+                started = CLOCK()
+                red, skipped = _run_cmds(cwd, [c], tree, runner or _run_group, slots, env)
+                notes += skipped
+                rc, text = {None: 0, BLOCKED: GATE_NOT_START_RC}.get(red and red[0], 1), red[1] if red else ""
+                results[c] = (c, rc, round(CLOCK() - started), f"{GATE_NOT_START_MARK}: {text}" if rc == GATE_NOT_START_RC else text)
+            if results[c][1]:
+                break
+    return list(results.values()), notes
 
 
 def _diff_findings(cwd, d, stage, task, diff_fn):

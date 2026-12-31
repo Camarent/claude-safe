@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import fnmatch
 import json
 import math
 import os
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterable
 
 from pipeline.configuration import (
     ENV_DRIVER_RUN,
@@ -21,6 +23,7 @@ from pipeline.configuration import (
     EV_RETRY,
     EV_SKIP,
     FENCE_MIN_CLOSE_END,
+    GATE_SKIP_PATHS,
     HOME,
     IN_FLIGHT_FILE_NAME,
     LIMIT_SETTINGS,
@@ -350,6 +353,11 @@ def live_wave(stage_dir: str, ids):
 from pipeline.stagedir import STAGE_NAME_RE, stage_root
 
 __all__ = ["STAGE_NAME_RE", "stage_root"]  # the re-exports above, so ruff F401 sees them as used
+
+
+def only_docs(names: Iterable[str]) -> bool:
+    """True when each file of NAMES is a docs file (GATE_SKIP_PATHS), so a change of them needs no test run; also when there is none."""
+    return all(any(fnmatch.fnmatch(name, glob) for glob in GATE_SKIP_PATHS) for name in names)
 
 
 def add_common_args(ap, dir_default=".", stage=False, dir_required=False) -> None:
