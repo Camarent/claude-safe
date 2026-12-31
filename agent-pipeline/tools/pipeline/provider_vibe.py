@@ -10,25 +10,22 @@ A time limit (exit 3, stopped 'time_limit') and a diff violation are not clean: 
 """
 
 import collections
-import contextlib
 import functools
 import json
 import os
 import re
-import shutil
-import stat
 import subprocess
 import tempfile
 import threading
 import time
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
 from . import gitx, vibe_guard, vibe_log
 from .configuration import (
     BRIEF_TURNS_RE,
     ENV_AGENT_KIND,
-    ENV_OUTPUT_FILES,
     ENV_REPORT_FILE,
     ENV_SCRATCH_DIR,
     VIBE_BLOCKED_MARK,
@@ -46,6 +43,7 @@ from .verdicts import has_bold_verdict_line
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
 from .vibe_prompt import work_dirs
+from .vibe_sandbox import Box, output_files, starter, unboxed
 
 VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
 PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp output dir
@@ -99,24 +97,6 @@ def _vibe_env():
     return {k: os.environ[k] for k in tool_setting("VIBE_ENV_ALLOW") if k in os.environ}
 
 
-def _make_writable_and_retry(func, path, _exc_info):
-    """shutil.rmtree onerror: Vibe writes read-only plugin files and folders into its home; make the entry and its folder writable, then retry once."""
-    for p in (os.path.dirname(path), path):
-        with contextlib.suppress(OSError):
-            os.chmod(p, os.stat(p).st_mode | stat.S_IWUSR | stat.S_IXUSR)
-    func(path)
-
-
-def _remove_home(session_home) -> None:
-    """Removes the private Vibe home of a run, read-only entries included; an entry that stays is left (the run is over)."""
-    shutil.rmtree(session_home, onerror=lambda f, p, e: _try(_make_writable_and_retry, f, p, e))
-
-
-def _try(fn, *args) -> None:
-    with contextlib.suppress(OSError):
-        fn(*args)
-
-
 @dataclass(frozen=True, slots=True)
 class VibeOptions:
     """The keyword options of run (see run): shape is the claude.usage of the caller; the rest default as in run. Any other keyword raises TypeError."""
@@ -129,11 +109,20 @@ class VibeOptions:
     sleep: Callable = time.sleep
     read_dirs: tuple = ()
     clock: Callable = time.monotonic
+    sandbox: Callable[[Box], AbstractContextManager[list[str]]] | None = None  # vibe_sandbox.entered; None: no sandbox, the text guard bounds the session
 
 
-def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, read_dirs=()):
+def _grants(agent_tools, read_dirs) -> list[str]:
+    """-> the vibe options that enable the tools of the agent and add the folders it may read."""
+    tools = [x for t in vibe_guard.enabled_tools(agent_tools) for x in ("--enabled-tools", t)]
+    return [*tools, *(x for d in (*vibe_guard.add_dirs(), *read_dirs) for x in ("--add-dir", d))]
+
+
+def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
     """One vibe process -> {rc, err, export, seconds}; rc None when it timed out or did not start. The output dir goes with the call.
-    The prompt goes in a file in the output dir (--prompt-file), not on the command line."""
+    The prompt goes in a file in the output dir (--prompt-file), not on the command line.
+    GRANTS: the options that name the tools and the folders of the session (_grants).
+    started(outdir): the context that gives the words in front of the command (the sandbox)."""
     with tempfile.TemporaryDirectory(prefix="vibe-run-") as outdir:
         prompt_path = os.path.join(outdir, PROMPT_FILE_NAME)
         with open(prompt_path, "w", encoding="utf-8") as f:
@@ -154,14 +143,13 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, read_dirs=()):
             str(route["time_limit"]),
             "--workdir",
             cwd,
-            *(x for t in vibe_guard.enabled_tools(agent_tools) for x in ("--enabled-tools", t)),
-            *(x for d in (*vibe_guard.add_dirs(), *read_dirs) for x in ("--add-dir", d)),
+            *grants,
         ]
         start = time.monotonic()
         rc, err, journal = None, "", ""
         try:
-            with SLOTS:
-                proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+            with SLOTS, started(outdir) as prefix:
+                proc = subprocess.run([*prefix, *argv], cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
             rc, err = proc.returncode, proc.stderr or ""
             journal = proc.stdout or ""
         except subprocess.TimeoutExpired:
@@ -359,7 +347,7 @@ def _no_verdict_reruns(out, spent, cap, plan_of, rerun_of, outcome_of):
     return out
 
 
-def _confine_for(cwd, home, env_extra, read_dirs):
+def _confine_for(cwd, home, env_extra, read_dirs, sandboxed=False):
     """The confine config of one run (vibe_guard.confine): the private Vibe home file of the job, scratch dir, report and output paths from env_extra."""
     return vibe_guard.confine(
         cwd,
@@ -367,9 +355,9 @@ def _confine_for(cwd, home, env_extra, read_dirs):
         (env_extra or {}).get(ENV_SCRATCH_DIR),
         tool_setting("VIBE_MAX_DENIALS"),
         VIBE_BLOCKED_MARK,
-        vibe_guard.OwnReport((env_extra or {}).get(ENV_REPORT_FILE, ""), (env_extra or {}).get(ENV_AGENT_KIND, "")),
+        vibe_guard.OwnReport((env_extra or {}).get(ENV_REPORT_FILE, ""), (env_extra or {}).get(ENV_AGENT_KIND, ""), sandboxed),
         _work_root(read_dirs),
-        [p for p in (env_extra or {}).get(ENV_OUTPUT_FILES, "").split(os.pathsep) if p],
+        output_files(env_extra),
     )
 
 
@@ -454,11 +442,12 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     cmd = tuple(opts.vibe_cmd) if opts.vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
     home = os.path.expanduser("~")
     try:
-        config = _confine_for(cwd, home, env_extra, read_dirs)
+        config = _confine_for(cwd, home, env_extra, read_dirs, opts.sandbox is not None)
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
     env = {**_vibe_env(), VIBE_HOME_ENV: session_home, **(env_extra or {})}
+    started = starter(opts.sandbox, cmd, cwd, {**os.environ, **env}, home, (read_dirs, vibe_guard.read_only_files(session_home, home)))
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
     cap = min(timeout, tool_setting("VIBE_TIME_CAP_S"))  # the time cap spans all attempts and backoffs: a run past it is killed (a timeout reruns on claude)
     report_path = (env_extra or {}).get(ENV_REPORT_FILE, "")
@@ -466,7 +455,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     def attempt_for(text):
         def attempt(seconds):
             drop_inputs(env_extra)
-            return _run_once(cmd, route, text, cwd, seconds, env=env, agent_tools=agent_tools, read_dirs=read_dirs)
+            return _run_once(cmd, route, text, cwd, seconds, env=env, grants=_grants(agent_tools, read_dirs), started=started)
 
         return attempt
 
@@ -484,4 +473,4 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
         # the kill cap of the run (a metrics field, to compare with its seconds) and its refused calls in full, read before the home goes
         return {**out, "cap_s": cap, "refused": vibe_log.refused_calls(session_home)}
     finally:
-        _remove_home(session_home)
+        vibe_guard.remove_home(session_home)

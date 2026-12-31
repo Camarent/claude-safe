@@ -9,7 +9,7 @@ claude command only and cannot start a real vibe run."""
 import sys
 from typing import Any
 
-from . import claude, provider_vibe, providers, vibe_prompt
+from . import claude, provider_vibe, providers, vibe_prompt, vibe_sandbox
 from . import session as session_mod
 from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_REPORT_ONLY_NOTE, VIBE_TURN_CAP_MARK
 
@@ -27,6 +27,9 @@ def _vibe_run(row, args, cwd, timeout, env_extra, vibe) -> dict[str, Any]:
     opts = dict(vibe or {})
     prompt, tools, read_dirs = vibe_prompt.session_inputs(args, cwd, opts.pop("changed_paths", ()), (env_extra or {}).get(ENV_SCRATCH_DIR, ""))
     agent_tools = opts.pop("agent_tools", None) or tools
+    opts.setdefault(
+        "sandbox", vibe_sandbox.entered if vibe_sandbox.usable() else None
+    )  # one try per process decides; without it the text guard bounds the session
     return provider_vibe.run(row, prompt, cwd, timeout, env_extra, agent_tools, shape=claude.usage, read_dirs=read_dirs, **opts)
 
 

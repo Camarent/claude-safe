@@ -3,7 +3,7 @@
 A refusal is the refusal, the allowed form and one concrete example. A repeat of the same refusal keeps only the text before RETRY_MARK (vibe_confine._again_reason).
 """
 
-RECURSIVE_ALLOWED_FORM = "name the files with Vibe's grep tool or bash, or a glob such as `DIR/*.md`, inside the worktree, the pipeline read dirs or the project work dir; no -r elsewhere"
+RECURSIVE_ALLOWED_FORM = "name the files, or a glob such as `DIR/*.md`, inside the worktree, the pipeline read dirs or the project work dir; no -r elsewhere"
 RETRY_MARK = "Do not retry it in another form. "
 CD_EXAMPLE = "`cd DIR && ls`, with DIR a plain path under the worktree."
 FIND_SHAPE_WORDS = ("-maxdepth", "-o", "-or")  # find options of a search over several names or a depth: the refusal names the find example in this shape

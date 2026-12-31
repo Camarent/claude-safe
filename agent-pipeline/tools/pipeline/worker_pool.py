@@ -35,6 +35,13 @@ class Host(NamedTuple):
     used_mb: Callable[[int], float] = _run_mb
 
 
+def shared_dir() -> str:
+    """-> the folder of the worker files, made when missing: a sandbox mounts it, so the test runs inside count in the one pool."""
+    base = Host().base
+    os.makedirs(base, mode=0o700, exist_ok=True)
+    return base
+
+
 def _close(fds: list[int]) -> None:
     for fd in fds:
         os.close(fd)

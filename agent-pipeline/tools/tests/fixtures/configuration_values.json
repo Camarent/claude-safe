@@ -4151,10 +4151,6 @@
    [
     "Bash",
     "bash"
-   ],
-   [
-    "Grep",
-    "grep"
    ]
   ],
   "facade.VIBE_TURN_CAP_MARK": "vibe ended without a final answer",

@@ -184,6 +184,15 @@ def record(cwd, argv, rc, now=None, tree=_TREE_NOW, timing=(None, None), kind=No
         return
 
 
+def is_record(line: bytes) -> bool:
+    """True when LINE of a gate-run log is one JSON object with a command, a tree and an exit code."""
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(row, dict) and {"cmd", "tree", "rc"} <= row.keys()
+
+
 def _entries(path):
     """Parsed lines of the record log (bad lines skipped); [] when the log does not exist."""
     try:
