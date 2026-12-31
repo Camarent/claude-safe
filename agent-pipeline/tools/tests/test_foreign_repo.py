@@ -18,9 +18,12 @@ from repo_layout import pipeline_src, repo_root
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import worker_pool
-from pipeline.configuration import ENV_TEST_WORKERS, SCRIPT_TIMEOUT_S
+from pipeline.configuration import ENV_TEST_WORKERS
 from pipeline.configuration.gate_runs import ENV_WORKERS_HELD
+from pipeline.util import script_timeout
 from tests.support.gitrepo import fresh_repo
+
+RERUN_LIMIT_SHARE = 2 / 3  # of the time limit of a merge or full gate: a hung rerun ends first, and this test reports it
 
 # The probe runs in a child interpreter from the copied tree. It imports every pipeline module, then runs the later-clear entry points:
 # plan check of a task (a new name and an existing name), gate mode of a gate command, and the fixer launch of a run with a fake child spawn.
@@ -137,10 +140,12 @@ def rerun_env(environ: Mapping[str, str], home: Path, tmpdir: Path) -> dict[str,
     """Return the env of the test run in the bare copy: nothing of ENVIRON but PATH and the test workers this run holds.
 
     Without the mark ENV_WORKERS_HELD the inner run asks the host's worker pool for workers of its own. In a full suite the outer run holds them, so the
-    inner run waits WORKER_WAIT_MAX_S and then runs every file one after the other."""
+    inner run waits WORKER_WAIT_MAX_S and then runs every file one after the other. A run of this file alone holds one worker, too few for the hundreds of
+    files of the rerun: then the inner run does ask the pool."""
+    shared = () if environ.get(ENV_TEST_WORKERS) == "1" else (ENV_WORKERS_HELD, ENV_TEST_WORKERS)
     return {
         "PATH": environ.get("PATH", ""),
-        **{name: environ[name] for name in (ENV_WORKERS_HELD, ENV_TEST_WORKERS) if name in environ},
+        **{name: environ[name] for name in shared if name in environ},
         "HOME": str(home),
         "TMPDIR": str(tmpdir),
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -256,6 +261,10 @@ class ForeignRepoTest(unittest.TestCase):
         self.assertNotIn("PIPELINE_OTHER", env)
         self.assertNotIn(ENV_WORKERS_HELD, rerun_env({"PATH": "/bin"}, self.home, self.root))
 
+    def test_rerun_inside_a_run_with_one_worker_asks_the_pool(self):
+        env = rerun_env({ENV_WORKERS_HELD: "1", ENV_TEST_WORKERS: "1"}, self.home, self.root)
+        self.assertFalse({ENV_WORKERS_HELD, ENV_TEST_WORKERS} & set(env))
+
     def test_changed_behaviour_tests_pass_in_a_tree_with_no_claude_safe_files(self):
         tools = self.make_copy()
         subprocess.run(["git", "init", "-q", str(tools.parent.parent)], check=True)
@@ -268,6 +277,6 @@ class ForeignRepoTest(unittest.TestCase):
             capture_output=True,
             text=True,
             check=False,  # the exit code is asserted below, with the runner output as the message
-            timeout=SCRIPT_TIMEOUT_S,  # only ends a hung run: the time of a good one depends on the load and the worker count
+            timeout=RERUN_LIMIT_SHARE * script_timeout(),  # only ends a hung run: the time of a good one depends on the load and the worker count
         )
         self.assertEqual(done.returncode, 0, (done.stdout + done.stderr)[-4000:])

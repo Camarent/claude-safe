@@ -51,7 +51,7 @@ from pipeline.queue_trap import ENV_QUEUE_FILE, real_queue
 from pipeline.session_procs import kill_members, session_members
 from ptest_cov import cov_rc, report_cov
 from ptest_db import db_fixture_tests
-from ptest_limits import capped, not_started
+from ptest_limits import capped, not_started, worker_env
 from ptest_shard import add_shard_args, check_args, parse_shard_arg, shard_share
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
@@ -73,7 +73,7 @@ def output_tail(p):
     return "\n".join(lines[-TAIL_LINES:])
 
 
-def run_file(tests_dir, name, cov_dir=None):
+def run_file(tests_dir, name, cov_dir=None, workers=None):
     """(seconds, returncode, name, last stderr line, last TAIL_LINES lines of its output, whole output) of one test file run alone."""
     start = time.time()
     # Each file gets its own TMPDIR, removed afterwards: tests (and the tools they start) leak temp dirs otherwise, and a few suite runs fill a tmpfs /tmp (inodes).
@@ -102,7 +102,7 @@ def run_file(tests_dir, name, cov_dir=None):
         # Output goes to files, not pipes: a leaked child holding a pipe would keep the read open until it ends.
         out_path, err_path = os.path.join(scratch, "stdout"), os.path.join(scratch, "stderr")
         with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
-            proc = subprocess.Popen(cmd, cwd=tests_dir, stdout=out_f, stderr=err_f, env=env, start_new_session=True)
+            proc = subprocess.Popen(cmd, cwd=tests_dir, stdout=out_f, stderr=err_f, env={**env, **worker_env(workers)}, start_new_session=True)
             returncode = proc.wait()
         leaked = session_members(proc.pid)
         kill_members(leaked)
@@ -357,10 +357,10 @@ def home_guard_relink():
     return project(DEFAULT_WORKSPACE)[HOME_GUARD_RELINK_KEY]
 
 
-def run_guarded(tests_dir, name, cov_dir=None):
+def run_guarded(tests_dir, name, cov_dir=None, workers=None):
     """run_file plus the main checkout branch state and HEAD before and after it -> (run_file result, name when the branch state or HEAD moved during it, else None)."""
     before, head_before = main_branch_state(), main_head()
-    res = run_file(tests_dir, name, cov_dir)
+    res = run_file(tests_dir, name, cov_dir, workers)
     moved = before != main_branch_state() or foreign_head_move(main_checkout(), head_before, main_head())
     return res, (name if moved else None)
 
@@ -369,7 +369,7 @@ def run_all(tests_dir, names, cov_dir, jobs, stopped=lambda: False):
     """No file starts once STOPPED() is true: it fails with MEMORY_STOP_EXIT.
     -> (results sorted, names whose run window saw a main checkout branch switch: parallel runs make every overlapping file one)."""
     with ThreadPoolExecutor(jobs) as pool:
-        guarded = list(pool.map(lambda n: (not_started(n), None) if stopped() else run_guarded(tests_dir, n, cov_dir), names))
+        guarded = list(pool.map(lambda n: (not_started(n), None) if stopped() else run_guarded(tests_dir, n, cov_dir, jobs), names))
     return sorted((r for r, _ in guarded), reverse=True), [n for _, n in guarded if n]
 
 

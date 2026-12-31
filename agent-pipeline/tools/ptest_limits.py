@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 from pipeline import run_memory, worker_pool
-from pipeline.configuration import MEMORY_STOP_EXIT
+from pipeline.configuration import ENV_TEST_WORKERS, MEMORY_STOP_EXIT
 from pipeline.configuration.gate_runs import ENV_WORKERS_HELD
 
 
@@ -17,6 +17,11 @@ def capped(jobs: int, run: Callable[[int, Callable[[], bool]], Any]) -> tuple[An
         return run(jobs, lambda: False), False
     with worker_pool.held(os.environ, wanted=jobs) as env, run_memory.watched(os.getpid()) as stopped:
         return run(worker_pool.granted(env, jobs), stopped.is_set), stopped.is_set()
+
+
+def worker_env(workers: int | None) -> dict[str, str]:
+    """The env values that tell a test file the worker count of its run, so a test run it starts takes no more; empty when the count is not known."""
+    return {ENV_TEST_WORKERS: str(workers)} if workers else {}
 
 
 def not_started(name: str) -> tuple:
