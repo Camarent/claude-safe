@@ -10,9 +10,9 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, examiner, plan_run, request_entries
+from pipeline import claude, cli_feature, examiner, plan_run, request_entries
 from pipeline.backlog_file import parse_line
-from pipeline.entry_cards import folder_entries, task_entries
+from pipeline.entry_cards import entries_of_text, folder_entries, task_entries
 
 L7 = "- L7 2026-12-30 [bug] a cut run loses its rows | done: a cut run keeps every row | src: docs/a.md | from: demo"
 L8 = "- L8 2026-12-30 [change] the total is wrong | done: the total counts each row | from: demo"
@@ -41,10 +41,13 @@ class RequestEntriesTest(unittest.TestCase):
         path = Path(request_entries.entries_path(self.folder))
         return path.read_text(encoding="utf-8") if path.exists() else None
 
+    def entry_lines(self):
+        return [line for line in (self.file_text() or "").splitlines() if parse_line(line)]
+
     def test_entry_lines_of_the_request_are_kept_unchanged_in_its_order(self):
         goal = f"Close these entries.\n\n  {L8}\n* {L7[2:]}\n{L8}\n{HELD}\nnot an entry | done: x\n"
         self.assertEqual([e.id for e in self.ensure(goal)], ["L8", "L7"])
-        self.assertEqual(self.file_text(), f"{L8}\n{L7}\n")
+        self.assertEqual(self.entry_lines(), [L8, L7])
 
     def test_a_request_without_entry_lines_gives_one_entry_that_names_the_stored_request(self):
         (entry,) = self.ensure(PROSE)
@@ -52,17 +55,58 @@ class RequestEntriesTest(unittest.TestCase):
         self.assertEqual(entry.problem, "Build the side panel / fast")
         self.assertEqual(entry.src, (".work/f/request.md",))
         self.assertEqual(entry.origin, os.path.basename(self.root))
-        self.assertEqual([parse_line(line) for line in (self.file_text() or "").splitlines()], [entry])
+        self.assertEqual([parse_line(line) for line in self.entry_lines()], [entry])
 
     def test_a_request_without_a_line_of_text_gives_the_named_request(self):
         (entry,) = self.ensure("###\n")
         self.assertEqual(entry.problem, "the request of feature f")
         self.assertEqual(folder_entries(self.folder), [entry])
 
-    def test_an_entries_file_that_exists_is_never_rewritten(self):
-        self.ensure(f"{L7}\n")
+    def test_a_file_of_the_backlog_loop_is_never_rewritten(self):
+        path = Path(request_entries.entries_path(self.folder))
+        path.parent.mkdir(parents=True)
+        path.write_text(f"{L7}\n", encoding="utf-8")
         self.assertEqual(self.ensure(PROSE), [])
         self.assertEqual(self.file_text(), f"{L7}\n")
+
+    def test_a_changed_request_refreshes_the_file_it_gave_and_the_same_request_leaves_it(self):
+        self.ensure(f"{L7}\n")
+        self.assertEqual([e.id for e in self.ensure(f"{L8}\n")], ["L8"])
+        self.assertEqual(self.entry_lines(), [L8])
+        before = self.file_text()
+        self.assertEqual(request_entries.ensure(self.root, "f", self.folder, f"{L8}\n", today="2027-01-05"), [])
+        self.assertEqual(self.file_text(), before)
+
+    def test_an_entry_line_in_a_prose_request_leaves_an_entry_for_the_rest(self):
+        entries = self.ensure(f"{L7}\n{PROSE}")
+        self.assertEqual([e.id for e in entries], ["L7", "L0"])
+        self.assertEqual(entries[1].problem, "Build the side panel / fast")
+        self.assertIn("outside the entries listed", entries[1].done)
+
+    def test_the_text_that_counts_as_a_request_of_its_own_is_a_setting_and_a_held_entry_is_no_text(self):
+        self.assertEqual([e.id for e in self.ensure(f"Close it.\n{L7}\n{HELD}\n")], ["L7"])
+        self.setting(request_rest_min_chars=5)
+        self.assertEqual([e.id for e in self.ensure(f"Close it now.\n{L7}\n{HELD}\n")], ["L7", "L0"])
+
+    def test_the_plan_of_one_phase_is_not_told_to_plan_every_entry(self):
+        self.ensure(f"{L7}\n{L8}\n")
+        a = argparse.Namespace(dir=self.root, feature="f", stage="f")
+        phase = {"dir": "01-x", "goal": "close L7", "paths": ["a"], "done_when": "true", "name": "x"}
+        prompt = cli_feature.plan_prompt(a, phase)
+        self.assertNotIn("Plan every entry", prompt)
+        self.assertIn("Plan only the entries that the goal of this phase covers", prompt)
+        self.assertIn("L7, L8", prompt)
+        self.assertIn("Plan every entry", request_entries.planner_rules(self.root, self.folder))
+
+    def test_an_id_like_word_in_a_title_that_is_no_entry_does_not_count(self):
+        self.ensure(f"{L7}\n")
+        entries = folder_entries(self.folder)
+        self.assertEqual(entries_of_text(entries, "# task-1: fill the L2 cache\n"), entries)
+        self.assertEqual(entries_of_text(entries, "# task-1: x\nEntry: L2\n"), [])
+        self.ensure(f"{L7}\n{L8}\n")
+        entries = folder_entries(self.folder)
+        self.assertEqual([e.id for e in entries_of_text(entries, "# task-1: L8 fill the L2 cache\n")], ["L8"])
+        self.assertEqual(entries_of_text(entries, "# task-1: fill the L2 cache\n"), [])
 
     def test_an_empty_request_and_the_setting_off_write_nothing(self):
         self.assertEqual(self.ensure(" \n"), [])

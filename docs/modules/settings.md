@@ -20,6 +20,7 @@ Names and defaults: `configuration/entry_flow.py`. Each switch set to false give
 |---|---|---|
 | `entry_briefs` | true | entry line and card in the dev, reviewer, audit and fix-plan briefs |
 | `request_entries` | true | `cs-plan run` writes the entries file of a feature that has none: the backlog lines of its request, else one entry for the whole request; false = such a feature has no entries, so no entry text in its briefs and no examiner |
+| `request_rest_min_chars` | 60 | a request that lists entries gets one more entry for its other text when that text has this many characters |
 | `entry_probe` | false | a probe writes each entry's card before the plan; `probe_model`, `probe_max_turns`; off until a real run shows that it helps |
 | `entry_examiner` | true | one examiner per entry in the last phase; `examiner_model`, `examiner_max_turns` |
 | `examiner_unchecked_blocks` | false | a scenario an examiner could not run asks the lead; false shows it and goes on |
@@ -27,7 +28,7 @@ Names and defaults: `configuration/entry_flow.py`. Each switch set to false give
 | `entry_pairs_examiner` | false | one more examiner for how the entries meet; not measured yet |
 | `entry_session` | false | a dev goes on in the session of the same entry; `entry_session_max_context`; the plan check then warns of side-by-side tasks (`entry-split:`); not measured yet |
 | `off_entry_security_blocks` | true | a critical or high security finding outside the entries asks for a fix; false files it to the backlog |
-| `fix_cover_check` | true | each audit that said FIXES is named by a fix task (`Answers:`); a plan that leaves one out is written again |
+| `fix_cover_check` | true | each audit that said FIXES is named by a fix task (`Answers:`); a plan that leaves one out is written again, unless a task drops it with a reason (`Dropped:`) |
 | `fix_class_check` | false | a fix task names its fault class and covers the other sites; off because its header check stopped runs and caught nothing |
 
 ### Turn caps

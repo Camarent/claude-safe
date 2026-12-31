@@ -144,7 +144,7 @@ def plan_prompt(a, phase) -> str:
         f"audits and the publish tail from the phase order), then one `task` per unit of work, "
         f"parallel only when paths do not overlap, then `plan.py check --stage {stage_name}` until it prints OK. "
         f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{plan_syntax.usage_text(plan_parser())}"
-        "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason.\n" + planner_rules(a.dir, pf.feature_dir(a)) + BASH_NOTE
+        "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason.\n" + planner_rules(a.dir, pf.feature_dir(a), one_phase=True) + BASH_NOTE
     )
 
 

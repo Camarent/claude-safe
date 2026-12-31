@@ -15,13 +15,23 @@ FIX_CLASS_KEY = "fix_class_check"  # a fix plan names the fault class and its ot
 FIX_COVER_KEY = "fix_cover_check"  # a fix plan names every audit report that asked for fixes, checked by script
 FIX_COVER_PREFIX = "fix-cover:"  # plan check error: an audit said FIXES and no task of the fix plan answers it
 ANSWERS_HEADER = "Answers"  # task file header `Answers: audit-sec`: the audit reports whose findings the fix task fixes
+ANSWERS_ASK = f"`{ANSWERS_HEADER}: <audit step>`"  # how a fix-plan brief asks for that header; a brief without it was written before the check existed
+DROPPED_HEADER = "Dropped"  # task file header `Dropped: audit-sec - <reason>`: the audit report the fix plan leaves out as wrong, with the reason
 REQUEST_ENTRIES_KEY = "request_entries"  # cs-plan run writes the entries file of a feature that has none, from its request
+REQUEST_REST_KEY = "request_rest_min_chars"  # from this much text beside its entry lines, a request gets one more entry for that text
+REQUEST_REST_MIN_CHARS = 60  # default of REQUEST_REST_KEY: more than a sentence such as "Close these entries, one task each."
+REQUEST_MARK = "<!-- written from the request by cs-plan run: {digest} -->"  # first line of an entries file made from a request with this digest
 REQUEST_ENTRY_ID = "L0"  # the id of the one entry that stands for a whole request; a backlog file numbers from 1
 REQUEST_ENTRY_DONE = "every statement of the request holds in the running code"  # its done sentence
+REQUEST_REST_DONE = "every statement of the request outside the entries listed in it holds in the running code"  # the same when the request lists entries too
 REQUEST_ENTRY_PROBLEM = "the request of feature {feature}"  # its problem text when the request has no usable first line
 REQUEST_PLAN_NOTE = (  # planner brief of a feature with two or more entries
     "The request holds the entries {ids} (file {path}). Plan every entry, use its done sentence as the proof that it is finished, and put the id of each "
-    "entry in the title of each task that closes it. An examiner later proves each entry by running code.\n"
+    "entry in the title of each task that closes it (in the goal of its phase, when you plan phases). An examiner later proves each entry by running code.\n"
+)
+REQUEST_PHASE_NOTE = (  # the same for the planner of one phase
+    "The whole feature holds the entries {ids} (file {path}). Plan only the entries that the goal of this phase covers; the other phases plan the rest. Use "
+    "the done sentence of an entry as the proof that it is finished, and put its id in the title of each task that closes it.\n"
 )
 
 # models and limits
@@ -114,6 +124,7 @@ __project_defaults__: dict = {
     ENTRY_SESSION_KEY: False,
     OFF_ENTRY_SECURITY_KEY: True,
     REQUEST_ENTRIES_KEY: True,
+    REQUEST_REST_KEY: REQUEST_REST_MIN_CHARS,
     FIX_COVER_KEY: True,
     FIX_CLASS_KEY: False,  # off: its header check stopped three runs and has no recorded catch (2026-12-31)
     UNCHECKED_BLOCKS_KEY: False,

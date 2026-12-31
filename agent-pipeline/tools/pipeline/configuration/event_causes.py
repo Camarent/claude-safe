@@ -9,6 +9,7 @@ EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (on
 EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
 EVENT_KNOWN_KEY = "known"  # dispatch event field: the ids of the task files present when the fix-plan round started; task files outside it are the round's own (a list of task ids)
 EVENT_CLASS_ASKED_KEY = "class_asked"  # dispatch event field: true when the brief of the fix-plan round asked for the fault class headers
+EVENT_COVER_ASKED_KEY = "cover_asked"  # dispatch event field: true when the brief of the fix-plan round asked which audits each task answers
 PLAN_CHECK_RETRY = "plan_check"  # key of a retry event that carries the start-check problems of a fix plan
 EVENT_ANSWERS_KEY = "answers"  # dispatch event field: the report id this dispatch reacts to (a str; a merge batch carries a list of ids); event_links.py reads it, the position reading is the fallback
 KIND_FIX_PLAN = "fix-plan"  # step kind: a fix-plan architect round

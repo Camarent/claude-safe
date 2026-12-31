@@ -1,6 +1,17 @@
 """A fix-plan round read from the stage log: the tasks it added, whether its brief asked for the fault class headers, and whether its plan is still open."""
 
-from .configuration import DONE, EV_DISPATCH, EV_REPORT, EV_RETRY, EV_SKIP, EVENT_CLASS_ASKED_KEY, EVENT_KNOWN_KEY, KIND_FIX_PLAN, PLAN_CHECK_RETRY
+from .configuration import (
+    DONE,
+    EV_DISPATCH,
+    EV_REPORT,
+    EV_RETRY,
+    EV_SKIP,
+    EVENT_CLASS_ASKED_KEY,
+    EVENT_COVER_ASKED_KEY,
+    EVENT_KNOWN_KEY,
+    KIND_FIX_PLAN,
+    PLAN_CHECK_RETRY,
+)
 from .steps_fields import step_kind
 
 
@@ -21,10 +32,20 @@ def round_tasks(evs: list[dict], step: str, now: list[str]) -> list[str]:
     return [tid for tid in now if tid in added]
 
 
-def class_asked(evs: list[dict], step: str) -> bool:
-    """-> True when the brief of the newest run of round STEP asked for the fault class headers; a round an older version ran is not held to them."""
+def _asked(evs: list[dict], step: str, key: str) -> bool:
+    """-> True when the newest run of round STEP carries the event field KEY; a round an older version ran does not, so it is not held to a newer rule."""
     mine = [d for d in _dispatches(evs) if d["task"] == step]
-    return bool(mine and mine[-1].get(EVENT_CLASS_ASKED_KEY))
+    return bool(mine and mine[-1].get(key))
+
+
+def class_asked(evs: list[dict], step: str) -> bool:
+    """-> True when the brief of the newest run of round STEP asked for the fault class headers."""
+    return _asked(evs, step, EVENT_CLASS_ASKED_KEY)
+
+
+def cover_asked(evs: list[dict], step: str) -> bool:
+    """-> True when the brief of the newest run of round STEP asked for the audits each task answers."""
+    return _asked(evs, step, EVENT_COVER_ASKED_KEY)
 
 
 def open_rounds(evs: list[dict]) -> list[str]:

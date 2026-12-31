@@ -31,7 +31,8 @@ def start_blocking_problems(d, fix_plan: bool = False) -> list[str]:
 
 def fix_round_problems(d, evs, step: str) -> list[str]:
     """-> the start-check problems of the tasks the fix-plan round STEP added to stage folder D, read from the stage log EVS: the fault class headers when its
-    brief asked for them, the scope of the round that answers the examiners, and the audits no task answers. Tasks of an older round are not looked at.
+    brief asked for them, the scope of the round that answers the examiners, and the audits no task answers when its brief asked for that.
+    Tasks of an older round are not looked at.
     [] when D has no TASKS.md."""
     if not os.path.exists(tasks_path(d)):
         return []
@@ -39,7 +40,7 @@ def fix_round_problems(d, evs, step: str) -> list[str]:
     texts = {tid: text for tid in added if (text := read_text(os.path.join(d, f"{tid}.md")))}  # the cleanup step deletes the files of a finished stage
     probs = fix_class.class_problems(d, texts) if fix_round.class_asked(evs, step) else []
     probs += fix_class.scope_problems(d, evs, texts) if step == FIRST_FIX_PLAN else []
-    return probs + fix_cover.cover_problems(d, evs, step, texts)
+    return probs + (fix_cover.cover_problems(d, evs, step, texts) if fix_round.cover_asked(evs, step) else [])
 
 
 def start_block_lines(d) -> list[str]:
