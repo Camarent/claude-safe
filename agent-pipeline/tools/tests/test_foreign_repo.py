@@ -11,12 +11,19 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 
 from repo_layout import pipeline_src, repo_root
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import worker_pool
+from pipeline.configuration import ENV_TEST_WORKERS
+from pipeline.configuration.gate_runs import ENV_WORKERS_HELD
+from pipeline.util import script_timeout
 from tests.support.gitrepo import fresh_repo
+
+RERUN_LIMIT_SHARE = 2 / 3  # of the time limit of a merge or full gate: a hung rerun ends first, and this test reports it
 
 # The probe runs in a child interpreter from the copied tree. It imports every pipeline module, then runs the later-clear entry points:
 # plan check of a task (a new name and an existing name), gate mode of a gate command, and the fixer launch of a run with a fake child spawn.
@@ -129,6 +136,27 @@ def changed_behaviour_tests(tests_dir: Path) -> list[str]:
     return names
 
 
+def rerun_env(environ: Mapping[str, str], home: Path, tmpdir: Path) -> dict[str, str]:
+    """Return the env of the test run in the bare copy: nothing of ENVIRON but PATH and the test workers this run holds.
+
+    Without the mark ENV_WORKERS_HELD the inner run asks the host's worker pool for workers of its own. In a full suite the outer run holds them, so the
+    inner run waits WORKER_WAIT_MAX_S and then runs every file one after the other. A run of this file alone holds one worker, too few for the hundreds of
+    files of the rerun: then the inner run does ask the pool."""
+    shared = () if environ.get(ENV_TEST_WORKERS) == "1" else (ENV_WORKERS_HELD, ENV_TEST_WORKERS)
+    return {
+        "PATH": environ.get("PATH", ""),
+        **{name: environ[name] for name in shared if name in environ},
+        "HOME": str(home),
+        "TMPDIR": str(tmpdir),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        # the temp HOME has no global git identity; the child's commits need one
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+    }
+
+
 def scratch_base(tmpdir: str, repo: Path) -> Path:
     """Return the dir that holds the bare copy: tmpdir, unless tmpdir is the repo or sits inside it; then the repo's parent, outside the checkout."""
     base = Path(tmpdir).resolve()
@@ -222,29 +250,33 @@ class ForeignRepoTest(unittest.TestCase):
     def test_needs_claude_safe_names_listed_once(self):
         self.assertEqual(len(NEEDS_CLAUDE_SAFE), len(set(NEEDS_CLAUDE_SAFE)))
 
+    def test_rerun_inside_a_test_run_takes_no_workers_of_its_own(self):
+        outer = {"PATH": "/bin", ENV_WORKERS_HELD: "1", ENV_TEST_WORKERS: "3", "PIPELINE_OTHER": "x"}
+        env = rerun_env(outer, self.home, self.root)
+        pool = self.root / "pool"
+        with worker_pool.held(env, worker_pool.Host(base=str(pool))) as extra:
+            self.assertEqual(extra, {})
+            self.assertFalse(pool.exists(), "the rerun asked the pool for workers the outer run holds")
+        self.assertEqual(env[ENV_TEST_WORKERS], "3")
+        self.assertNotIn("PIPELINE_OTHER", env)
+        self.assertNotIn(ENV_WORKERS_HELD, rerun_env({"PATH": "/bin"}, self.home, self.root))
+
+    def test_rerun_inside_a_run_with_one_worker_asks_the_pool(self):
+        env = rerun_env({ENV_WORKERS_HELD: "1", ENV_TEST_WORKERS: "1"}, self.home, self.root)
+        self.assertFalse({ENV_WORKERS_HELD, ENV_TEST_WORKERS} & set(env))
+
     def test_changed_behaviour_tests_pass_in_a_tree_with_no_claude_safe_files(self):
         tools = self.make_copy()
         subprocess.run(["git", "init", "-q", str(tools.parent.parent)], check=True)
         files = changed_behaviour_tests(tools / "tests")
         self.assertEqual([f for f in files if not (tools / "tests" / f).is_file()], [])
-        env = {
-            "PATH": os.environ.get("PATH", ""),
-            "HOME": str(self.home),
-            "TMPDIR": str(self.root),
-            "PYTHONDONTWRITEBYTECODE": "1",
-            # the temp HOME has no global git identity; the child's commits need one
-            "GIT_AUTHOR_NAME": "t",
-            "GIT_AUTHOR_EMAIL": "t@t",
-            "GIT_COMMITTER_NAME": "t",
-            "GIT_COMMITTER_EMAIL": "t@t",
-        }
         done = subprocess.run(
             [sys.executable, "-I", str(tools / "ptest.py"), *files],
             cwd=tools.parent.parent,
-            env=env,
+            env=rerun_env(os.environ, self.home, self.root),
             capture_output=True,
             text=True,
             check=False,  # the exit code is asserted below, with the runner output as the message
-            timeout=600,
+            timeout=RERUN_LIMIT_SHARE * script_timeout(),  # only ends a hung run: the time of a good one depends on the load and the worker count
         )
         self.assertEqual(done.returncode, 0, (done.stdout + done.stderr)[-4000:])
