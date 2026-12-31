@@ -396,7 +396,9 @@ def run_loop(a, c, on_closing: Callable | None = None) -> int:
     live.start()
     batch: dict = {}  # the current dispatch decision, shared by _ask and admit_start: one wave per batch, its status line after it
     # the tools this process started with (main), so a change during the planning or preflight before this loop counts too: _ask re-execs the driver
-    baseline = getattr(a, "tools_baseline", None) or driver_reexec.tools_fingerprint()
+    # no restart wired in (a.reexec, injected by wave.py): the tools are not watched
+    reexec = getattr(a, "reexec", None)
+    baseline = None if reexec is None else getattr(a, "tools_baseline", None) or driver_reexec.tools_fingerprint()
     try:
         r = driver.run_slots(c, ask=lambda: _ask(a, c, batch, on_closing, baseline), admit=admit_start(a, c, batch))
     finally:
@@ -411,9 +413,11 @@ def run_loop(a, c, on_closing: Callable | None = None) -> int:
         metrics.total_line(c)
         print(entry.done_line(r.get("message", "")))
         return 0
-    if act == "reexec":  # no step runs now: the driver restarts on the new tools (state is on disk); only a fake execute returns
+    if act == "reexec":  # no step runs now: the driver restarts on the new tools (state is on disk); only a fake reexec returns
+        if reexec is None:  # a merge changed the tools and this run cannot restart itself
+            return _blocked(a, c, {"action": "ask_main", "message": "the pipeline tools changed: relaunch the driver"})
         merge_settle.settle(overload_wait.host_of(c), "the driver restart")
-        driver_reexec.reexec_now()
+        driver_reexec.reexec_now(execute=reexec)
         return 0
     if act == "ask_main":
         return _blocked(a, c, r)
@@ -443,7 +447,7 @@ def _run_entry(a, ap: argparse.ArgumentParser) -> int:
     return on_name(a)
 
 
-def main(argv=None, extra_commands=(), session=None, host=None) -> int:
+def main(argv=None, extra_commands=(), session=None, host=None, reexec=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     add_subcommand(sub, "metrics", cmd_metrics)
@@ -459,6 +463,7 @@ def main(argv=None, extra_commands=(), session=None, host=None) -> int:
     a.tools_baseline = driver_reexec.start_baseline()
     a.session = session  # session function of this run: the entry point injects the routed one, None runs the claude command only (session.py session_of)
     a.host = host  # overload_wait.Host: the entry point injects the real one, None waits out no timeout
+    a.reexec = reexec  # driver_reexec.replace_process: the entry point injects it, None never restarts this process
     lead_context.check()
     refusal = launcher_guard.check(project(a.dir), os.environ, a.cmd, getattr(a, "dry_run", False))
     if refusal is not None:

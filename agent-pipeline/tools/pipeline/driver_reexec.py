@@ -36,8 +36,9 @@ def _under_tools(path: str) -> bool:
     return path == tools or path.startswith(tools + os.sep)
 
 
-def _execv(argv: list[str], environ: Mapping[str, str]) -> None:
-    """Replace this process with `python -I` running the same argv, under the given environment."""
+def replace_process(argv: list[str], environ: Mapping[str, str]) -> None:
+    """Replace this process with `python -I` running the same argv, under the given environment. Only an entry point (wave.py) hands it to
+    the driver: called in a test process it would replace the test runner, and the tests of the file would be lost."""
     os.execve(sys.executable, [sys.executable, "-I", *argv], dict(environ))
 
 
@@ -120,21 +121,17 @@ def tools_fingerprint() -> str:
 
 
 def reexec_process(*, argv: list[str] | None = None) -> None:
-    """Replace this process with the driver run again under the same argv and environment.
-
-    Used after an install sync changed the tools; no env marker is set: the relaunch compares fingerprints
-    and stays put when nothing changed. The lock fds are not inheritable (os.open), so the exec drops the
-    feature lock and the relaunch takes it again."""
-    _execv(list(sys.argv if argv is None else argv), os.environ)
+    """Replace this process with the backlog loop run again under ARGV and the same environment (cs_backlog_loop.py injects it)."""
+    replace_process(list(sys.argv if argv is None else argv), os.environ)
 
 
 def reexec_now(
     *,
+    execute: Callable[[list[str], Mapping[str, str]], None],
     environ: MutableMapping[str, str] | None = None,
-    execute: Callable[[list[str], Mapping[str, str]], None] = _execv,
     argv: list[str] | None = None,
 ) -> bool:
-    """Re-exec the driver when one is pending.
+    """Re-exec the driver through EXECUTE (replace_process in a real run) when one is pending.
 
     Call it only with no step running: the process is replaced. -> True when it re-execs (only a fake `execute` returns)."""
     if not PENDING:
