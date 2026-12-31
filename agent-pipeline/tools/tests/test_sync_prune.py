@@ -38,6 +38,7 @@ class SyncPruneTests(unittest.TestCase):
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "scripts" / "sync-claude-config.sh").write_text(SCRIPT.read_text())
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL)
+        shutil.copy(REPO / "scripts" / "generated_agents.sh", self.repo / "scripts")
         self.env = {**os.environ, **GIT_ENV, "HOME": str(self.home)}
         self.claude = self.home / ".claude"
         self.claude.mkdir(parents=True)
@@ -175,9 +176,11 @@ class SyncPruneTests(unittest.TestCase):
                 res = self._run()
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertEqual([ln.strip() for ln in res.stdout.splitlines() if ln.startswith("  agents/pl-")], listed)
+                self.assertIn("your edits move with it", res.stdout)
                 self.assertEqual(self._home_files(), before)
                 res = self._run("--apply")
                 self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertRegex(res.stdout, r"pruned agents/pl-dev\.md \(.*your edits move with it; kept in \S+/\.provision-backup/")
                 for name, text in generated.items():
                     self.assertFalse((self.claude / "agents" / name).exists(), name)
                     kept = [p for p in self._backups() if p.endswith(f"/agents/{name}")]

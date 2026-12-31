@@ -434,6 +434,18 @@ class GuardTest(unittest.TestCase):
         r = run_hook(json.dumps({**bad, "agent_type": "dev"}))
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
+    def test_an_old_generated_reviewer_copy_is_still_guarded(self):
+        """REMOVE with HOST_AGENT_PREFIX: a leftover pl-reviewer has no review dir, so each change is denied."""
+        for tool, given in (
+            ("Write", {"file_path": f"{self.t}/main.py", "content": "x"}),
+            ("Edit", {"file_path": f"{self.t}/main.py"}),
+            ("Bash", {"command": "rm main.py"}),
+            ("Bash", {"command": "git commit -m x"}),
+        ):
+            with self.subTest(tool=tool, given=given):
+                r = run_hook(json.dumps({"tool_name": tool, "tool_input": given, "cwd": self.t, "agent_type": "pl-reviewer"}))
+                self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_settings_register_guard_after_snip(self):
         s = json.load(open(os.path.join(os.path.dirname(os.path.dirname(GUARD)), "settings.json")))
         pre = s["hooks"]["PreToolUse"]

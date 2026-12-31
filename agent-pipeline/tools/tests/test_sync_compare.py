@@ -49,7 +49,7 @@ class SyncCompareTests(unittest.TestCase):
         home = cls.template / "home"
         (repo / "scripts").mkdir(parents=True)
         home.mkdir()
-        for name in ("sync-claude-config.sh", "install-claude-config.sh"):
+        for name in ("sync-claude-config.sh", "install-claude-config.sh", "generated_agents.sh"):
             shutil.copy(REPO / "scripts" / name, repo / "scripts" / name)
         shutil.copytree(pipeline_src(__file__), repo / pipeline_src(__file__).name, ignore=COPY_IGNORE)
         _git(repo, "init", "-q", "-b", "master")

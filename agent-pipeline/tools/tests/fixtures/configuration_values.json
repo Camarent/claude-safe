@@ -1773,6 +1773,7 @@
   ],
   "facade.HOOK_SITE_PREFIX": "hook-site:",
   "facade.HOOK_SITE_SUBDIR": "pipeline",
+  "facade.HOST_AGENT_PREFIX": "pl-",
   "facade.IGNORED_DONE_FIELDS": [
    "Done",
    "Goal",

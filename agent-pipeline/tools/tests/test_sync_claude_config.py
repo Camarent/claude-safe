@@ -63,6 +63,7 @@ class InstallBackupPathTest(unittest.TestCase):
         (root / "checkout" / "scripts").mkdir()
         self.script = root / "checkout" / "scripts" / "install-claude-config.sh"
         shutil.copy(INSTALL_SCRIPT, self.script)
+        shutil.copy(REPO / "scripts" / "generated_agents.sh", self.script.parent)
         self.home.mkdir()
         self.dst = self.home / ".claude"
 
@@ -108,6 +109,7 @@ class SyncRulesAndBackupTest(unittest.TestCase):
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "scripts" / "sync-claude-config.sh").write_text(SYNC_SCRIPT.read_text())
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL_MARKED)
+        shutil.copy(REPO / "scripts" / "generated_agents.sh", self.repo / "scripts")
         self._git("init", "-q", "-b", "master")
         self.env = {**os.environ, **GIT_ENV, "HOME": str(self.home)}
         self.claude = self.home / ".claude"

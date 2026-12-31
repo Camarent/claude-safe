@@ -36,6 +36,7 @@ class SyncPycacheTests(unittest.TestCase):
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "scripts" / "sync-claude-config.sh").write_text(SCRIPT.read_text())
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL)
+        shutil.copy(REPO / "scripts" / "generated_agents.sh", self.repo / "scripts")
         self._git("init", "-q", "-b", "master")
         self.env = {**os.environ, **GIT_ENV, "HOME": str(self.home)}
         self.claude = self.home / ".claude"

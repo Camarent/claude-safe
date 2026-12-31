@@ -13,13 +13,16 @@ die() { printf 'error: %s\n' "$*" >&2; exit 2; }
 # re-syncs it: a file that differs from the checkout is replaced (the old copy goes to
 # ~/.claude/.provision-backup/<UTC time>/), so a pipeline update reaches the VM by rerunning this step.
 # Nothing is deleted: files that exist only on the VM (credentials, own skills, memory) stay, and so does a
-# file the checkout removed or renamed (delete those by hand). settings.json is merged with existing keys
+# file the checkout removed or renamed (delete those by hand). One exception: the generated agents/pl-<role>.md copies of
+# older versions move to that backup folder, edited ones too (generated_agents.sh). settings.json is merged with existing keys
 # winning. The files name the installed home `~/.claude`, so the same copy works on every host.
 # The pipeline dir of this checkout: PIPELINE_SRC_DIR when it exists, else LEGACY_SRC_DIR (same names as pick_src_dir
 # in sync-claude-config.sh).
 PIPELINE_SRC_DIR=agent-pipeline
 LEGACY_SRC_DIR=.claude
 CHECKOUT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/generated_agents.sh
+. "$CHECKOUT/scripts/generated_agents.sh"
 SRC_CLAUDE="$CHECKOUT/$(if [ -d "$CHECKOUT/$PIPELINE_SRC_DIR" ]; then echo "$PIPELINE_SRC_DIR"; else echo "$LEGACY_SRC_DIR"; fi)"
 CLAUDE_CONFIG_SKIP=(.work logs parked projects bin-host settings.json)
 CLAUDE_CONFIG_EXCLUDE=(--exclude=__pycache__ --exclude='*.pyc')
@@ -69,6 +72,7 @@ check_claude_config() {
   [ -d "$SRC_CLAUDE" ] || return 1
   for n in $(claude_config_items); do [ -e "$HOME/.claude/$n" ] || return 1; done
   ! claude_config_drift || return 1
+  [ -z "$(generated_agent_copies)" ] || return 1
   for b in "$SRC_CLAUDE"/bin/*; do [ -e "$HOME/.local/bin/$(basename "$b")" ] || return 1; done
   [ -f "$HOME/.claude/settings.json" ] && jq -e '.hooks' "$HOME/.claude/settings.json" >/dev/null 2>&1 \
     && ! grep -qE '(^|[^/])cs-[a-z]+-guard' "$HOME/.claude/settings.json"
@@ -81,6 +85,16 @@ absolutize_hooks() {
   jq '(.. | strings) |= gsub("(?<![/])(?<n>cs-[a-z]+-guard)"; "$HOME/.claude/bin/\(.n)")' "$f" >"$tmp" && cat "$tmp" >"$f"
   rm -f "$tmp"
 }
+# move_generated_copies BACKUP: move the generated agent copies of older versions into BACKUP (kept, never deleted).
+move_generated_copies() {
+  local f
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    mkdir -p "$1/$AGENTS_DIR_NAME"
+    mv "$HOME/.claude/$f" "$1/$f"
+    say "moved $f to $1 ($GENERATED_NOTE)"
+  done <<<"$(generated_agent_copies)"
+}
 step_claude_config() {
   local n b dst="$HOME/.claude"
   [ -d "$SRC_CLAUDE" ] || { say "error: $SRC_CLAUDE not found" >&2; return 1; }
@@ -91,6 +105,7 @@ step_claude_config() {
   local backup
   backup="$dst/$CLAUDE_CONFIG_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
   say "replaced files, if any, go to $backup"
+  move_generated_copies "$backup"
   for n in $(claude_config_items); do
     claude_config_save_replaced "$n" "$backup"
     claude_config_sync "$n"
@@ -125,6 +140,10 @@ dry_run_claude_config() {
     done <<<"$out"
   done
   if [ "$count" = 0 ]; then say "  none: no file would be overwritten; the changes below may still apply"; fi
+  # never as a "  <path>" line: sync --compare reads those as files that differ from the ref and blocks the driver
+  while IFS= read -r line; do
+    [ -z "$line" ] || say "a real run moves $line to $CLAUDE_CONFIG_BACKUP_DIR ($GENERATED_NOTE)"
+  done <<<"$(generated_agent_copies)"
   say "not listed here, a real run also changes: settings.json (merged; old copy kept as settings.json.bak), ~/.local/bin symlinks, ~/.profile PATH line"
   return 0
 }

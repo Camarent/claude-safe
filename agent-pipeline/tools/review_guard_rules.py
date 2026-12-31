@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 
-from pipeline.configuration import ENV_SCRATCH_DIR, QRUN_WRAPPER, REPORT_INPUT_SUFFIX, SCRATCH_ENV, WORK_DIR
+from pipeline.configuration import ENV_SCRATCH_DIR, HOST_AGENT_PREFIX, QRUN_WRAPPER, REPORT_INPUT_SUFFIX, SCRATCH_ENV, WORK_DIR
 from pipeline.qrun_chain import is_qrun, strip_prefix
 
 PATH_KEYS = {"Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
@@ -49,8 +49,8 @@ REVIEWER_AGENT = "reviewer"
 
 
 def is_reviewer(agent_type):
-    """True for the agent `reviewer` only; other `*-reviewer` agents (ux-reviewer, plan-reviewer) are not this one."""
-    return agent_type == REVIEWER_AGENT
+    """True for `reviewer` and for its old generated copy `pl-reviewer` (HOST_AGENT_PREFIX, for one release); other `*-reviewer` agents (pl-ux-reviewer) are not this one."""
+    return isinstance(agent_type, str) and agent_type in (REVIEWER_AGENT, HOST_AGENT_PREFIX + REVIEWER_AGENT)
 
 
 SHELL_KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "(", "time"}

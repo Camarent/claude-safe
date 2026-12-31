@@ -54,6 +54,7 @@ class InstallClaudeConfigTest(unittest.TestCase):
         (root / "checkout" / "scripts").mkdir()
         self.script = root / "checkout" / "scripts" / "install-claude-config.sh"
         shutil.copy(SCRIPT, self.script)
+        shutil.copy(REPO / "scripts" / "generated_agents.sh", self.script.parent)
         self.home.mkdir()
         self.dst = self.home / ".claude"
 
@@ -63,6 +64,26 @@ class InstallClaudeConfigTest(unittest.TestCase):
 
     def test_rerun_without_changes_is_skipped(self):
         self.assertIn("done claude-config", self.sync().stdout)
+        self.assertIn("skip claude-config: already done", self.sync().stdout)
+
+    def test_generated_agent_copies_move_to_the_backup_edited_ones_too(self):
+        self.sync()
+        nav = "Code navigation: use Grep and Glob, then Read only the slice you need. (`lp` is a container tool and is not installed on this host.)"
+        copy, own = self.dst / "agents" / "pl-dev.md", self.dst / "agents" / "pl-scout.md"
+        copy.parent.mkdir()
+        text = f"---\nname: pl-dev\n---\n{nav}\nmy own extra rule\n"
+        copy.write_text(text, encoding="utf-8")
+        own.write_text("---\nname: pl-scout\n---\nmine\n", encoding="utf-8")
+        env = {**os.environ, "HOME": str(self.home)}
+        dry = subprocess.run(["bash", str(self.script), "--dry-run"], capture_output=True, text=True, check=False, timeout=60, env=env)
+        self.assertIn("a real run moves agents/pl-dev.md to .provision-backup", dry.stdout)
+        self.assertNotIn("\n  agents/", dry.stdout)  # sync --compare would read that as drift and block the driver
+        self.assertTrue(copy.exists())
+        out = self.sync().stdout  # no other file changed: the copy alone makes the step run
+        self.assertRegex(out, r"moved agents/pl-dev\.md to \S+/\.provision-backup/\S+ \(.*your edits move with it\)")
+        self.assertFalse(copy.exists())
+        self.assertEqual([p.read_text(encoding="utf-8") for p in (self.dst / ".provision-backup").glob("*/agents/pl-dev.md")], [text])
+        self.assertTrue(own.exists())
         self.assertIn("skip claude-config: already done", self.sync().stdout)
 
     def test_updated_file_reaches_the_vm_and_old_copy_is_kept(self):

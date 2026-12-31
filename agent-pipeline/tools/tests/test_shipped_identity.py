@@ -216,6 +216,7 @@ class InstallSandbox(unittest.TestCase):
         self.checkout = root / "checkout"
         (self.checkout / "scripts").mkdir(parents=True)
         shutil.copy(INSTALL_SCRIPT, self.checkout / "scripts" / "install-claude-config.sh")
+        shutil.copy(INSTALL_SCRIPT.with_name("generated_agents.sh"), self.checkout / "scripts")
         self.src = self.checkout / "agent-pipeline"
         (self.src / "tools").mkdir(parents=True)
         shutil.copy(LOCAL_SETTINGS, self.src / "tools" / "local_settings.py")

@@ -77,6 +77,14 @@ class ClaudeRouteTest(StageFiles):
                 self.assertFalse(self.is_denied(self.own, agent, agent_type=agent))
                 self.assertTrue(self.is_denied(self.source, agent))
 
+    def test_an_old_generated_copy_is_held_to_the_same_rule(self):
+        """REMOVE with HOST_AGENT_PREFIX: a leftover pl-<role> in a by-hand session has no report, so each write is denied."""
+        for agent in REPORT_ONLY_AGENTS:
+            with self.subTest(agent):
+                self.assertFalse(self.is_denied(self.own, agent, agent_type=f"pl-{agent}"))
+                self.assertTrue(self.is_denied(self.source, "", agent_type=f"pl-{agent}", report=""))
+        self.assertTrue(self.is_denied(self.source, "", agent_type="pl-tester", report="", tool="Edit"))
+
     def test_every_other_path_is_denied(self):
         for name, path in self.denied.items():
             with self.subTest(name):

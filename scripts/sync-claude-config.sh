@@ -11,7 +11,8 @@
 # Stale files: the ~/.claude files the last --apply installed (listed in ~/.claude/.provision-manifest) that REF no
 # longer has. --apply moves them into ~/.claude/.provision-backup/<UTC time>/, never deletes them. Files not in the
 # manifest (user files) are never stale, with one exception: the generated agents/pl-<role>.md copies that older versions
-# wrote (generated_agent_copies knows them by their text; a user's own pl-* file stays). Stale links: symlinks in ~/.local/bin into ~/.claude/bin
+# wrote (generated_agent_copies in generated_agents.sh knows them by their text). Such a copy moves even when the user
+# has edited it; a pl-* file that the generator did not write stays. Stale links: symlinks in ~/.local/bin into ~/.claude/bin
 # whose target is missing or no longer in REF; --apply removes those links (the targets are never touched).
 # Steps: refuse while a wave driver runs (.work/<stage>/wave.lock held), make a detached worktree of REF,
 # run its scripts/install-claude-config.sh (with --dry-run unless --apply), remove the worktree, print the commit.
@@ -46,15 +47,8 @@ TOOLS_DIR_NAME=tools
 # missing or the ref no longer ships it.
 BIN_LINK_DIR=.local/bin
 CLAUDE_BIN=bin
-# The generated agent copies of older versions: agents/<prefix><role>.md for these roles, with one of these texts in it.
-# The navigation line replaced the `lp` line of the agent; the fixer had no such line and is known by its description.
-AGENTS_DIR_NAME=agents
-GENERATED_PREFIX=pl-
-GENERATED_ROLES=(arch-auditor architect dev docs-writer examiner fixer freshness-auditor merger ops plan-reviewer publisher
-  researcher reviewer scout sec-auditor tester ux-reviewer web-tester)
-# shellcheck disable=SC2016 # the backticks are text
-GENERATED_NAV_LINE='Code navigation: use Grep and Glob, then Read only the slice you need. (`lp` is a container tool and is not installed on this host.)'
-GENERATED_FIXER_START='description: Clears a paused pipeline driver. Runs once when the driver exits blocked (exit 4) with open asks;'
+# shellcheck source=scripts/generated_agents.sh
+. "$root/scripts/generated_agents.sh"
 
 say() { printf '%s\n' "$*"; }
 usage() {
@@ -123,20 +117,6 @@ ref_claude_files() {
     if [ "$skip" = 0 ]; then echo "$f"; fi
   done < <(git -C "$1" ls-files -- "$src")
 }
-# generated_agent_copies: the ~/.claude-relative generated agent copies that are still installed. A file counts only when it is
-# a regular file with the name of a generated copy, that same name in its `name:` line and a text only the generator wrote.
-generated_agent_copies() {
-  local role name f
-  for role in "${GENERATED_ROLES[@]}"; do
-    name="$GENERATED_PREFIX$role"
-    f="$HOME/.claude/$AGENTS_DIR_NAME/$name.md"
-    if [ ! -f "$f" ] || [ -L "$f" ]; then continue; fi
-    grep -qxF "name: $name" "$f" || continue
-    if grep -qxF "$GENERATED_NAV_LINE" "$f" || { [ "$role" = fixer ] && grep -qF "$GENERATED_FIXER_START" "$f"; }; then
-      echo "$AGENTS_DIR_NAME/$name.md"
-    fi
-  done
-}
 # stale_claude_files TREE: files the last --apply installed (manifest) that TREE no longer has and ~/.claude still holds, and
 # the generated agent copies. No manifest yet (first sync): only the generated copies are stale.
 stale_claude_files() {
@@ -155,14 +135,16 @@ stale_claude_files() {
 }
 # prune_stale TREE DST: move the stale files into DST (kept, never deleted); DST is the provision backup dir of this run.
 prune_stale() {
-  local stale f dst="$2"
+  local stale f why dst="$2"
   stale="$(stale_claude_files "$1")"
   [ -n "$stale" ] || return 0
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     mkdir -p "$(dirname "$dst/$f")"
     mv "$HOME/.claude/$f" "$dst/$f"
-    say "pruned $f (no longer in the ref; kept in $dst)"
+    why="no longer in the ref"
+    case "$f" in "$AGENTS_DIR_NAME/$GENERATED_PREFIX"*) why="$GENERATED_NOTE" ;; esac
+    say "pruned $f ($why; kept in $dst)"
   done <<<"$stale"
 }
 # stale_bin_links TREE: symlinks in $HOME/BIN_LINK_DIR that point into ~/.claude/CLAUDE_BIN whose target is missing or
@@ -272,6 +254,7 @@ else
   if [ -n "$stale" ]; then
     say "stale: the ref no longer has these ~/.claude files (--apply moves them to $PROVISION_BACKUP_DIR, nothing written now):"
     while IFS= read -r f; do say "  $f"; done <<<"$stale"
+    if grep -q "^$AGENTS_DIR_NAME/$GENERATED_PREFIX" <<<"$stale"; then say "each $AGENTS_DIR_NAME/$GENERATED_PREFIX* file above is $GENERATED_NOTE"; fi
   fi
   links="$(stale_bin_links "$tree")"
   if [ -n "$links" ]; then
