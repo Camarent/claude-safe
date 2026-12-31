@@ -27,7 +27,7 @@ Usage: `judge` checks criteria over named files; `review` checks a diff against 
 
 - `path:START-END  why` lines are verified: the model quoted a line that exists in that range. Open only that range.
 - `IDK` means nothing in the index answered with confidence. Do not guess and do not start scattering greps. Say IDK in your report, or retry with exact identifiers via `nav symbols`. `closest (unverified)` lines are hints only.
-- A message "no local model reachable" means keyword search only: treat every hit as unverified.
+- A message "no local model reachable" means index search only (keywords, symbols and, where installed, embeddings): treat every hit as unverified.
 - `find --careful` adds reasoning to the judge: about 33 s instead of 7 s, fewer false hits. Use it when a wrong citation would cost more than the wait.
 - Measured (one repo, 14 casual questions, 2 runs): right file in the top 3 for 78%, right chunk for 71%, 7 s per query; 7 of 8 questions about things not in the repo correctly return IDK (8 of 8 with `--careful`). Questions that quote the code's own comments score 96-100%. Roughly 2-3 in 10 casual questions still miss: if `find` gives IDK or something odd, fall back to `nav symbols` with guessed names, then grep.
 
@@ -38,7 +38,7 @@ Usage: `judge` checks criteria over named files; `review` checks a diff against 
 - Another checkout of the same repo below the root (a worktree, a clone) is never searched, whatever its folder is called.
 - `nav symbols` answers from this index when the project has one, after a refresh of the changed files. Without an index, or for a name it does not hold, it scans the files.
 - Dot-folders are skipped (`.cache`, `.wt`, `.ruff_cache`, ...) except `.github`, `.notes` and `.githooks`.
-- First use on a big repo: `lp index [--root DIR]` builds everything once (about 140 s per 5000 chunks, 500 files). Without it, each `find` embeds at most 400 new chunks and prints "semantic index still building"; results are valid but rank on keywords until the vectors exist.
+- First use on a big repo: `lp index [--root DIR]` builds everything once (about 140 s per 5000 chunks, 500 files). Without it, each `find` embeds at most 400 new chunks and prints "semantic index still building"; results are valid but rank on keywords until the vectors exist. A stopped build keeps its finished batches, so run it again to go on.
 - Full rebuild: `index --reindex`. A schema change in the tool rebuilds the index by itself once.
 - No embedding library (an older image, or a host whose install had no network): `find` works on keywords and symbols only.
 

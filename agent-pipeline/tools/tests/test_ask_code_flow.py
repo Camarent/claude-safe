@@ -523,7 +523,7 @@ class MainTests(Base):
         ):
             rc, _, err = self.run_main(["daily", "--root", self.root], STRATA_URL="")
         self.assertEqual(rc, 0)
-        self.assertIn("(no local model reachable: keyword and symbol search only, results unverified)", err)
+        self.assertIn("(no local model reachable: no model checked these results)", err)
 
     def test_model_expected_waits(self):
         with (

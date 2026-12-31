@@ -109,5 +109,5 @@ def use_model(a):
     )  # a Strata container: the model may still be loading, wait briefly (STRATA_WAIT_TRIES x ~10 s, default 2)
     if expected and wait_strata(int(os.environ.get("STRATA_WAIT_TRIES", "2"))):
         return True
-    print("(no local model reachable: keyword and symbol search only, results unverified)", file=sys.stderr)
+    print("(no local model reachable: no model checked these results)", file=sys.stderr)
     return False
