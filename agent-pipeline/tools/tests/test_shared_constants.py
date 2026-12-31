@@ -1,4 +1,4 @@
-"""LP_LINE, ASK_PATH_RE, BLOCKED_FILE, WHY_MAX and ZOMBIE live once in pipeline.configuration; every consumer holds that same object, and host_agents and servectl run under python3 -I."""
+"""LP_LINE, ASK_PATH_RE, BLOCKED_FILE, WHY_MAX and ZOMBIE live once in pipeline.configuration; every consumer holds that same object, and servectl runs under python3 -I."""
 
 import importlib.util
 import os
@@ -13,7 +13,6 @@ sys.path.insert(0, TESTS)
 from repo_layout import repo_root
 
 ROOT = repo_root(__file__)
-HOST_AGENTS = os.path.join(ROOT, "scripts", "host_agents.py")
 FEATURE_RETRO = os.path.join(ROOT, "agent-pipeline", "tools", "retro", "feature_retro.py")
 SERVECTL = os.path.join(ROOT, "agent-pipeline", "tools", "servectl.py")
 
@@ -31,9 +30,7 @@ def _load(name, path):
 
 class TestSharedConstants(unittest.TestCase):
     def test_lp_line_is_one_object_in_configuration(self):
-        host_agents = _load("host_agents_shared", HOST_AGENTS)
         self.assertIs(vibe_prompt.LP_LINE, configuration.LP_LINE)
-        self.assertIs(host_agents.LP_LINE, configuration.LP_LINE)
 
     def test_ask_path_re_is_one_object_in_configuration(self):
         feature_retro = _load("feature_retro_shared", FEATURE_RETRO)
@@ -57,20 +54,6 @@ class TestSharedConstants(unittest.TestCase):
             env = dict(os.environ, HOME=home)
             proc = subprocess.run(
                 [sys.executable, "-I", SERVECTL, "--help"],
-                capture_output=True,
-                text=True,
-                check=False,
-                env=env,
-                timeout=60,
-            )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("usage:", proc.stdout)
-
-    def test_host_agents_help_runs_isolated(self):
-        with tempfile.TemporaryDirectory() as home:
-            env = dict(os.environ, HOME=home)
-            proc = subprocess.run(
-                [sys.executable, "-I", HOST_AGENTS, "--help"],
                 capture_output=True,
                 text=True,
                 check=False,

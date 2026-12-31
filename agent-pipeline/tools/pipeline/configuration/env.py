@@ -5,7 +5,9 @@ from .paths import AGENTS_DIR
 
 # environment variables (names) and their defaults
 ENV_CLAUDE_FLAGS = "WAVE_CLAUDE_FLAGS"  # replaces DEFAULT_FLAGS for headless sessions
-HOST_AGENT_PREFIX = "pl-"  # scripts/host_agents.py installs the container agents on the host as `<prefix><name>` (its --prefix default)
+# REMOVE after one release: name prefix of the generated agent copies of older versions. The guards still hold a copy that is
+# installed or loaded in an open session.
+HOST_AGENT_PREFIX = "pl-"
 ENV_REVIEW_DIR = "PIPELINE_REVIEW_DIR"  # set for the reviewer session only: the one directory it may edit (tools/review_guard.py)
 ENV_SCRATCH_DIR = "PIPELINE_SCRATCH_DIR"  # set for every agent session: the stage scratch dir WORK_DIR/<stage>/SCRATCH_DIR (also TMPDIR unless pipeline.json test_env sets it); review_guard lets the reviewer write there
 ENV_REPORT_FILE = "PIPELINE_REPORT_FILE"  # set for every dispatched agent session: the absolute path of its report file, the only one cs_report.py then writes; the vibe pre_tool guard lets that one path be written outside the worktree
@@ -23,7 +25,7 @@ ENV_GUARD_JOB = "PIPELINE_GUARD_JOB"  # the job name (stage/task) write_guard pu
 ENV_GUARD_LOG = "PIPELINE_GUARD_LOG"  # JSONL file write_guard appends {ts,job,tool,path} to for each denied main-checkout write
 GUARD_LOG_FILE = "write-guard.jsonl"  # default name of the guard log inside the job scratch dir
 GUARD_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")  # tool names write_guard checks (file-writing tools of the dev session)
-WORKTREE_CWD_AGENTS = ("dev", "pl-dev")  # container and host names of the roles whose session cwd is the job worktree (only dev changes)
+WORKTREE_CWD_AGENTS = ("dev",)  # the roles whose session cwd is the job worktree (only dev changes)
 NO_REVIEW_ROOT = "/nonexistent/review-root"  # ENV_REVIEW_DIR value when the reviewer has no job worktree: every edit is denied
 ENV_TIMEOUT = "WAVE_TIMEOUT"  # seconds per headless session
 ENV_SCRIPT_TIMEOUT = "ORCH_SCRIPT_TIMEOUT"  # seconds per no-model script step (SCRIPT_TIMEOUT_S default)
@@ -90,31 +92,23 @@ FIXER_CHILD_ON = "1"  # ENV_FIXER_CHILD value
 ENV_NO_LEADS = "PIPELINE_NO_LEADS"  # set (tests): skip the mandatory first code search
 ENV_ARTIFACT = "CLAUDE_CODE_ARTIFACT"  # headless sessions get the Artifact tool only with this set; set for ARTIFACT_AGENTS only
 ARTIFACT_ON = "1"  # ENV_ARTIFACT value
-ARTIFACT_AGENTS = ("publisher", "pl-publisher")  # container name, host name: the only sessions that publish artifacts
+ARTIFACT_AGENTS = ("publisher",)  # the only sessions that publish artifacts
 ARTIFACT_ALLOW_FLAGS = (
     "--allowedTools",
     "Artifact",
 )  # headless publisher only: the Artifact tool is allowed without a prompt (its "replacing" approval cannot be answered headless); inserted before the prompt's `--`
 ADD_DIR_AGENTS = (
     "architect",
-    "pl-architect",
     "arch-auditor",
-    "pl-arch-auditor",
     "sec-auditor",
-    "pl-sec-auditor",
     "freshness-auditor",
-    "pl-freshness-auditor",
     "scout",
-    "pl-scout",
     "researcher",
-    "pl-researcher",
-)  # container and host names of the read-only roles that get ADD_DIR_FLAG; never dev, reviewer, merger, ops, publisher, web-tester, ux-reviewer, docs-writer
+)  # the read-only roles that get ADD_DIR_FLAG; never dev, reviewer, merger, ops, publisher, web-tester, ux-reviewer, docs-writer
 SCRATCH_ADD_AGENTS = (
     "dev",
-    "pl-dev",
     "reviewer",
-    "pl-reviewer",
-)  # container and host names of the roles that get ADD_DIR_FLAG for SCRATCH_ADD_DIR only (owner decision 2026-11-17: `ls /tmp` style reads were denied 309 times in 5 days); they never get the project root
+)  # the roles that get ADD_DIR_FLAG for SCRATCH_ADD_DIR only (owner decision 2026-11-17: `ls /tmp` style reads were denied 309 times in 5 days); they never get the project root
 SCRATCH_ADD_DIR = "/tmp"  # noqa: S108  # nosec B108  # KEEP: a read permission for the container scratch space, not a file the pipeline creates; the one extra dir SCRATCH_ADD_AGENTS may read
 ADD_DIR_FLAG = "--add-dir"  # lets the session cd and read below the project root, outside its cwd; inserted before the prompt's `--`
 ENV_PROJECT_ROOT = "PIPELINE_PROJECT_ROOT"  # project dir the driver was started with; default DEFAULT_WORKSPACE

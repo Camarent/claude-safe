@@ -24,7 +24,7 @@ REASON_LINE = re.compile(r"^\s*MODEL-REASON:\s*\S.{11,}", re.M)
 HAIKU_ID = re.compile(r"claude-haiku-[\w.-]+")
 SONNET_ID = re.compile(r"sonnet|claude-sonnet-[\w.-]+")
 MECHANICAL = {"ops", "scout"}
-SONNET_DEFAULT = {"researcher", "pl-researcher"}  # agent types whose file names sonnet for work without code
+SONNET_DEFAULT = {"researcher"}  # agent types whose file names sonnet for work without code
 
 
 def is_haiku(model):

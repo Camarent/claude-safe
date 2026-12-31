@@ -2,7 +2,7 @@
 before they write (a real run only), the sync script takes one UTC stamp for it, and the root rules file (.claude/CLAUDE.md)
 is never pruned as stale.
 
-install-claude-config.sh, host_agents.py and the rsync/jq/id binaries are stubbed; HOME is a temp dir the test removes.
+install-claude-config.sh and the rsync/jq/id binaries are stubbed; HOME is a temp dir the test removes.
 """
 
 import os
@@ -29,7 +29,6 @@ GIT_ENV = {
     "GIT_COMMITTER_EMAIL": "t@example.invalid",
 }
 FAKE_INSTALL_MARKED = "echo INSTALL-RAN\nexit 0\n"
-FAKE_HOST_AGENTS = "import sys\n"
 INSTALL_BACKUP_LINE = "replaced files, if any, go to "
 INSTALL_SAVED_LINE = "replaced files were saved in "
 SYNC_BASE_LINE = "provision backup base: "
@@ -64,6 +63,7 @@ class InstallBackupPathTest(unittest.TestCase):
         (root / "checkout" / "scripts").mkdir()
         self.script = root / "checkout" / "scripts" / "install-claude-config.sh"
         shutil.copy(INSTALL_SCRIPT, self.script)
+        shutil.copy(REPO / "scripts" / "generated_agents.sh", self.script.parent)
         self.home.mkdir()
         self.dst = self.home / ".claude"
 
@@ -109,7 +109,7 @@ class SyncRulesAndBackupTest(unittest.TestCase):
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "scripts" / "sync-claude-config.sh").write_text(SYNC_SCRIPT.read_text())
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL_MARKED)
-        (self.repo / "scripts" / "host_agents.py").write_text(FAKE_HOST_AGENTS)
+        shutil.copy(REPO / "scripts" / "generated_agents.sh", self.repo / "scripts")
         self._git("init", "-q", "-b", "master")
         self.env = {**os.environ, **GIT_ENV, "HOME": str(self.home)}
         self.claude = self.home / ".claude"

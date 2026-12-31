@@ -22,7 +22,7 @@ claude-safe/                      git repo (master is the only long-lived branch
 ## Rules
 - Project agnostic (`docs/ARCHITECTURE.md`): assume no language, layout or toolchain. Commands come from the project's configuration and files; what cannot be run is reported as not checked, never passed silently. A new check is tried on projects of more than one language; a branch per language in code or agent text is a fault.
 - Main-dirt guard: `maincheck.py` reports a dev's writes to the main checkout; the `main_guard_ignore_globs` pipeline.json key (default `MAIN_GUARD_IGNORE_GLOBS` in `limits.py`) sets the globs it never reports.
-- No literal `/root/.claude` in code: use `pipeline.configuration` (`TOOLS_DIR`, `tool_cmd("x.py")`, ...). Env `PIPELINE_HOME` overrides.
+- No literal pipeline home (`~/.claude`) in code: use `pipeline.configuration` (`TOOLS_DIR`, `tool_cmd("x.py")`, ...). Env `PIPELINE_HOME` overrides.
 - No project names or `/workspace` in core code or shared docs; per-project values live in the project `pipeline.json` and its own CLAUDE.md / AUDIT.md.
 - Values (branches, paths, timeouts, tool lists, flags) come from `pipeline.configuration` as named settings with a `pipeline.json`/env override; a literal in code is a design smell.
 - A new setting goes in its area module (the `configuration/` module of its topic, with its `PROJECT_DEFAULTS` entry); the gathering module (`defaults.py`) only merges the area dicts. `verdicts.py` holds only verdict words, verdict word tables, role names and the role table.
@@ -48,7 +48,7 @@ Agent (a file in `agents/`):
 1. Create `agents/<name>.md` with frontmatter `name:` (= file name), `description:` (one line), `model:` (`haiku`, `sonnet` or `opus`).
 2. Auditors and model tables also go in `configuration/` (`AUDITORS`, `AUDITOR_START_MODEL`, `ROLES`) plus the turn cap if needed.
 3. Add it to `practices/orch-pipeline.md` (model ladder) when it changes the model route.
-4. Run `scripts/host_agents.py` (dry run) after merge to master; `test_agent_frontmatter.py`, `test_agent_model_tables.py` must pass.
+4. `test_agent_frontmatter.py`, `test_agent_model_tables.py` must pass.
 
 ## Daily commands (host or container, from the repo root)
 | command | does |
@@ -75,15 +75,14 @@ Gate timing: each gate run is timed against `gate_time_warn_s` in pipeline.json 
 In the container the full suite also runs as `cs-ptest`; after a stage-sequence change add a case to `tests/test_stage_sequence.py`.
 
 ## Commands and paths
-- `agent-pipeline/paths.json` is the single place to remap on a move: roots and the `cs-*` command names.
+- `agent-pipeline/paths.json` is the single place to remap on a move: the `cs-*` command names and their scripts.
 - Container commands are `cs-<key>` (`lp` keeps its name); wrappers in `agent-pipeline/bin/`; regenerate with `cmdindex.py gen-bin`.
-- Hooks in `settings.json` run `cs-cmd-guard`, `cs-review-guard`, `cs-model-guard` (`command -v X && exec X || exit 2`: missing wrapper blocks); the image needs `/root/.claude/bin` on PATH.
-- Host agents get absolute paths: `scripts/host_agents.py` swaps the roots and `cs-*` names.
+- Hooks in `settings.json` run `cs-cmd-guard`, `cs-review-guard`, `cs-model-guard` (`command -v X && exec X || exit 2`: missing wrapper blocks); the image needs `~/.claude/bin` on PATH.
+- Agent files and practices are the same on the host and in the container: name an installed file `~/.claude/<path>` (Read, Grep and Glob expand `~`), a command `cs-<key>`, and the project folder "project root". `test_no_literal_paths.py` checks it.
 - Host-only commands (`run`, `dev`, `release`, `image-build`) keep their `scripts/*.sh` form.
 
 ## Release and agents (claude-safe repo only)
 - `scripts/pr-gate.sh` (`cs-pr-gate`) is the pre-PR gate on the branch: ruff, mypy, tests with coverage floor, vulture, bandit, container suite (`GATE_IMAGE`, default `claude-safe:rust`), gitleaks. It never merges or pushes; CI runs host checks and gitleaks only.
-- `scripts/host_agents.py` writes host-ready `pl-*` agent copies to `~/.claude/agents`; dry run by default, `--apply` after changing an agent or merging to master.
 - Container run, no setup: `docker run --rm --network none -v "$PWD":/src:ro -w /src --entrypoint python3 claude-safe:rust -I /src/agent-pipeline/tools/ptest.py`.
 
 ## Branch flow of the claude-safe repo

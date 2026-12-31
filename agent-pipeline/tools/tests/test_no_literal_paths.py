@@ -1,6 +1,7 @@
-"""Lint: agent, command and skill texts name tools by cs-* command (paths.json), not by container path.
+"""Lint: agent, command and skill texts name tools by cs-* command (paths.json), and every text an agent or the lead reads names an
+installed file as `~/.claude/<path>`: Read, Grep and Glob expand `~`, and the container home (HOME=/root) is not readable on a host.
 
-Scope: agent-pipeline/agents, agent-pipeline/commands, agent-pipeline/skills. Practices, CLAUDE.md and ORCHESTRATOR.md are owned by another agent.
+Scope: agent-pipeline/agents, commands, skills; the home paths also in practices and in the .md files of agent-pipeline.
 Every hit is reported as file:line.
 """
 
@@ -12,10 +13,11 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLAUDE = os.path.abspath(os.path.join(HERE, "..", ".."))  # .claude/
 SCOPE = ("agents", "commands", "skills")
-HOME_LITERAL = "/root/.claude/"
-TOOL_LITERAL = re.compile("/" + r"root/\.claude/(tools|bin)/")  # split: this file is tracked, so the root-path scan would find the prefix written whole
+HOME_LITERAL = "~/.claude/"
+CONTAINER_HOME = re.compile("/" + r"root(?![\w-])")  # split: this file is tracked, so the root-path scan would find the prefix written whole
+TOOL_LITERAL = re.compile(r"~/\.claude/(tools|bin)/")
 WORKSPACE_LITERAL = re.compile(r"/workspace(?![\w-])")
-HOME_PATH = re.compile("/" + r"root/\.claude/[A-Za-z0-9_./*-]+")  # split: this file is tracked, so the root-path scan would find the prefix written whole
+HOME_PATH = re.compile(r"~/\.claude/[A-Za-z0-9_./*-]+")
 
 
 def scoped_files():
@@ -24,6 +26,11 @@ def scoped_files():
         for root, _dirs, files in os.walk(os.path.join(CLAUDE, sub)):
             out += [os.path.join(root, f) for f in files if f.endswith(".md")]
     return sorted(out)
+
+
+def home_files():
+    practices = glob.glob(os.path.join(CLAUDE, "practices", "**", "*.md"), recursive=True)
+    return sorted({*scoped_files(), *practices, *glob.glob(os.path.join(CLAUDE, "*.md"))})
 
 
 def hits(pattern, files):
@@ -62,6 +69,9 @@ class NoLiteralPathsTest(unittest.TestCase):
 
     def test_no_workspace_literal(self):
         self.assertEqual(hits(WORKSPACE_LITERAL, self.files), [], "say 'project root' (the working directory), not /workspace")
+
+    def test_no_container_home(self):
+        self.assertEqual(hits(CONTAINER_HOME, home_files()), [], "write ~/.claude/<path>: the container home is not readable on a host")
 
     def test_home_paths_exist(self):
         self.assertEqual(dangling_homes(self.files), [])

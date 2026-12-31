@@ -1,4 +1,4 @@
-"""cmdindex safety: swap is single-pass, root() stops on cycles, gen-bin keeps hand-made files and writes wrappers atomically."""
+"""cmdindex safety: gen-bin keeps hand-made files and writes wrappers atomically."""
 
 import os
 import shutil
@@ -11,30 +11,6 @@ TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
 from pipeline import cmdindex as C
 from pipeline.configuration import HOME
-
-HOST_HOME = "/srv/user/workspace/claude-safe/.claude"
-ROOTS_INDEX = {
-    "roots": {
-        "claude": {"container": "/root/.claude", "host": "@home"},
-        "ws": {"container": "/workspace", "host": "/srv/user/workspace"},
-    },
-    "commands": {},
-    "prefix": "cs-",
-}
-
-
-class SwapTest(unittest.TestCase):
-    def test_second_pair_does_not_rewrite_host_value(self):
-        # host home holds "/workspace"; a second pass must not replace it again
-        text, n = C.swap("run /root/.claude/tools/qrun.py in /workspace/proj", "host", ROOTS_INDEX, HOST_HOME)
-        self.assertEqual(text, f"run {HOST_HOME}/tools/qrun.py in /srv/user/workspace/proj")
-        self.assertEqual(n, 2)
-
-
-class RootCycleTest(unittest.TestCase):
-    def test_cyclic_refs_return_none(self):
-        index = {"roots": {"a": {"host": "@b"}, "b": {"host": "@a"}}}
-        self.assertIsNone(C.root(index, "a", "host"))
 
 
 class GenBinTest(unittest.TestCase):

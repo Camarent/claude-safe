@@ -13,7 +13,7 @@ EDIT_TOOLS = ("Edit", "file_system.edit")  # the edit tools by their Claude and 
 
 
 def plain_name(agent: object) -> str:
-    """-> the name of AGENT without the prefix of a host install; "" when it is no text."""
+    """-> the name of AGENT without the prefix of an old generated copy (HOST_AGENT_PREFIX, for one release); "" when it is no text."""
     return agent.removeprefix(HOST_AGENT_PREFIX) if isinstance(agent, str) else ""
 
 

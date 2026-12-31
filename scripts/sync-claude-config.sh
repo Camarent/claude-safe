@@ -10,12 +10,13 @@
 #                                                 there are some, 0 otherwise
 # Stale files: the ~/.claude files the last --apply installed (listed in ~/.claude/.provision-manifest) that REF no
 # longer has. --apply moves them into ~/.claude/.provision-backup/<UTC time>/, never deletes them. Files not in the
-# manifest (user files, pl-* generated agents) are never stale. Stale links: symlinks in ~/.local/bin into ~/.claude/bin
+# manifest (user files) are never stale, with one exception: the generated agents/pl-<role>.md copies that older versions
+# wrote (generated_agent_copies in generated_agents.sh knows them by their text). Such a copy moves even when the user
+# has edited it; a pl-* file that the generator did not write stays. Stale links: symlinks in ~/.local/bin into ~/.claude/bin
 # whose target is missing or no longer in REF; --apply removes those links (the targets are never touched).
 # Steps: refuse while a wave driver runs (.work/<stage>/wave.lock held), make a detached worktree of REF,
-# run its scripts/install-claude-config.sh (with --dry-run unless --apply), print the agents rehosted by
-# host_agents.py (dry run only: no write flag is ever passed), remove the worktree, print the commit.
-# --compare skips the driver guard (the driver itself runs it) and host_agents.py.
+# run its scripts/install-claude-config.sh (with --dry-run unless --apply), remove the worktree, print the commit.
+# --compare skips the driver guard (the driver itself runs it).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -46,6 +47,8 @@ TOOLS_DIR_NAME=tools
 # missing or the ref no longer ships it.
 BIN_LINK_DIR=.local/bin
 CLAUDE_BIN=bin
+# shellcheck source=scripts/generated_agents.sh
+. "$root/scripts/generated_agents.sh"
 
 say() { printf '%s\n' "$*"; }
 usage() {
@@ -114,17 +117,17 @@ ref_claude_files() {
     if [ "$skip" = 0 ]; then echo "$f"; fi
   done < <(git -C "$1" ls-files -- "$src")
 }
-# stale_claude_files TREE: files the last --apply installed (manifest) that TREE no longer has and ~/.claude still holds.
-# pl-* files are generated agents, never pruned. No manifest yet (first sync): nothing is stale.
+# stale_claude_files TREE: files the last --apply installed (manifest) that TREE no longer has and ~/.claude still holds, and
+# the generated agent copies. No manifest yet (first sync): only the generated copies are stale.
 stale_claude_files() {
   local manifest="$HOME/.claude/$MANIFEST_NAME" current f
-  [ -f "$manifest" ] || return 0
   current="$(ref_claude_files "$1")"
   # A ref with no source files (pick_src_dir) is not a pipeline checkout: every manifest file would look stale, the cs-*-guard hooks among them.
   [ -n "$current" ] || return 0
+  generated_agent_copies
+  [ -f "$manifest" ] || return 0
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    case "$(basename "$f")" in pl-*) continue ;; esac
     case "$f" in CLAUDE.md) continue ;; esac # the root rules file of the pipeline source: the ref ships it, never pruned
     if grep -qxF "$f" <<<"$current"; then continue; fi
     if [ -e "$HOME/.claude/$f" ]; then echo "$f"; fi
@@ -132,14 +135,16 @@ stale_claude_files() {
 }
 # prune_stale TREE DST: move the stale files into DST (kept, never deleted); DST is the provision backup dir of this run.
 prune_stale() {
-  local stale f dst="$2"
+  local stale f why dst="$2"
   stale="$(stale_claude_files "$1")"
   [ -n "$stale" ] || return 0
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     mkdir -p "$(dirname "$dst/$f")"
     mv "$HOME/.claude/$f" "$dst/$f"
-    say "pruned $f (no longer in the ref; kept in $dst)"
+    why="no longer in the ref"
+    case "$f" in "$AGENTS_DIR_NAME/$GENERATED_PREFIX"*) why="$GENERATED_NOTE" ;; esac
+    say "pruned $f ($why; kept in $dst)"
   done <<<"$stale"
 }
 # stale_bin_links TREE: symlinks in $HOME/BIN_LINK_DIR that point into ~/.claude/CLAUDE_BIN whose target is missing or
@@ -249,6 +254,7 @@ else
   if [ -n "$stale" ]; then
     say "stale: the ref no longer has these ~/.claude files (--apply moves them to $PROVISION_BACKUP_DIR, nothing written now):"
     while IFS= read -r f; do say "  $f"; done <<<"$stale"
+    if grep -q "^$AGENTS_DIR_NAME/$GENERATED_PREFIX" <<<"$stale"; then say "each $AGENTS_DIR_NAME/$GENERATED_PREFIX* file above is $GENERATED_NOTE"; fi
   fi
   links="$(stale_bin_links "$tree")"
   if [ -n "$links" ]; then
@@ -256,9 +262,6 @@ else
     while IFS= read -r f; do say "  $f"; done <<<"$links"
   fi
 fi
-
-say "agents rehosted by host_agents.py (dry run, nothing written):"
-python3 -I "$tree/scripts/host_agents.py"
 
 if [ "$apply" = 1 ]; then
   say "synced ~/.claude from commit $commit"

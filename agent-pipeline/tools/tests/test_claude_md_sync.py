@@ -29,9 +29,9 @@ ALLOWED = {
     # the re-run findings rule, repeated by docs-writer and freshness-auditor
     "- On a re-run, report in the main section only findings in files the fix commits touched; findings in other files go in a separate non-blocking section, the Older findings section headed exactly `## Older tracked files (not blocking)`.",
     # the code-navigation line, repeated by the read-only agents
-    'Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md.',
+    'Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: ~/.claude/practices/code-nav.md.',
     # short code-navigation line, repeated by the auditor and web agents
-    'Code navigation: `lp nav` and `lp find "question"` before grep or whole-file reads (IDK: say so; details: /root/.claude/practices/code-nav.md).',
+    'Code navigation: `lp nav` and `lp find "question"` before grep or whole-file reads (IDK: say so; details: ~/.claude/practices/code-nav.md).',
     # the context-files line, repeated by arch-auditor and sec-auditor
     "Context files (by script): `.work/<stage>/audits/audit-context.md` (what changed), `.work/<stage>/plan-context.md` and `.work/<stage>/audits/plan-vs-changes.md` when present. Read them first; `text hits` are an unverified word search.",
     # the cs-qrun rule, repeated by docs-writer and ux-reviewer

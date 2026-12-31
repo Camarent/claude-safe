@@ -86,7 +86,7 @@ from .guidelines import lang_allow
 from .report_input import drop_inputs
 
 ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # nosec B105  # KEEP: the env var NAME, not a secret; long-lived `claude setup-token` token of a second account, for headless sessions only
-NO_TOKEN_AGENTS = ("publisher", "pl-publisher")  # container name, host name; need the main login (artifacts): a setup-token token only makes model requests
+NO_TOKEN_AGENTS = ("publisher",)  # need the main login (artifacts): a setup-token token only makes model requests
 
 SUMS = ("turns", "input", "output", "cache_read", "cache_write", "cost_usd", "seconds")
 

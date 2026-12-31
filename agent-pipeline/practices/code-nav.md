@@ -1,6 +1,6 @@
 # Code navigation (read before searching a repo)
 
-Use `lp ...` instead of grep-and-read when you need to locate code. Run it from the project root. In the container `lp` is a short alias that forwards every argument to it (`lp find "q"` = `local.py find "q"`).
+Use `lp ...` instead of grep-and-read when you need to locate code. Run it from the project root. `lp` is a short alias, in the container and on the host, that forwards every argument to it (`lp find "q"` = `local.py find "q"`).
 root = repo (.git, dir or worktree file); fallback nearest .code-index; `--root` overrides.
 
 ## Which command

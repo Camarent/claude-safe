@@ -4,7 +4,7 @@ Owner rule (2026-10-24). Every tool beyond the container's built-in set is liste
 Tools live in the running container; the `tools-check` step runs `python3 -I tools/xtools.py check --install` (no LLM, before the audits): it installs missing ACCEPTED rows at the pinned version only (kinds uv, cargo, npm, apt). A newer version is a new vetting: `xtools.py outdated` lists them, sec-auditor vets, then bump the row. PENDING rows are never installed.
 apt rows are installed by the container entrypoint at start (it is the only step with root); the session runs as a non-root user, so an apt row accepted mid-session is installed at the next start (`tools-check` fails until then).
 Statuses: ACCEPTED (vetted by sec-auditor, installed), RECOMMEND-PERMANENT (common/useful for all projects: ask the owner to bake it into the container image), REJECTED (vetted, not installed; reason recorded).
-Install location: outside every project tree (`uv tool install`, `cargo install --locked`, release binaries in PATH). Python tool bins: /root/.local/bin (not on PATH: call by full path). Rust tool bins: /opt/cargo/bin.
+Install location: outside every project tree (`uv tool install`, `cargo install --locked`, release binaries in PATH). Python tool bins: ~/.local/bin (not on PATH: call by full path). Rust tool bins: /opt/cargo/bin.
 
 ## Accepted
 | Tool | Version | Why | Install | Licence | Network use | Vetted |
@@ -36,7 +36,7 @@ Install location: outside every project tree (`uv tool install`, `cargo install 
 | ninja-build | distro | C++ builds | apt | Apache-2.0 | none | ACCEPT 2026-11-11 (owner; baked into the cpp profile) |
 | Firefox ESR 153.7.0, geckodriver 0.37.1, selenium 4.52.0, @vscode/test-electron 3.1.0 | pinned | extension tests under Xvfb | profiles/exttest.Dockerfile | MPL-2.0 / MPL-2.0 / Apache-2.0 / MIT | VS Code download on first test | ACCEPT 2026-11-11 (owner; baked into the exttest profile) |
 
-Vetted by sec-auditor 2026-10-24 (installed before the rule existed; report: /workspace/.work/fr-numbers/l23/tool-vetting.md). Notes: vulture needs a whitelist file per project; lizard has one maintainer but is long-lived and popular (classifier says "Freeware", licence field says MIT); `cargo audit --version` prints "cargo-audit-audit 0.22.2", a display quirk. No telemetry found; network use is advisory-DB fetches only.
+Vetted by sec-auditor 2026-10-24 (installed before the rule existed; report: .work/fr-numbers/l23/tool-vetting.md). Notes: vulture needs a whitelist file per project; lizard has one maintainer but is long-lived and popular (classifier says "Freeware", licence field says MIT); `cargo audit --version` prints "cargo-audit-audit 0.22.2", a display quirk. No telemetry found; network use is advisory-DB fetches only.
 
 ## Recommended for permanent install (owner decides; the sec-auditor rated these common and useful for every project)
 - Baked into the image (2026-10-29): coverage, pip-audit, bandit, vulture, lizard, ruff, pytest+pytest-cov (base, /usr/local/bin); knip, jscpd, madge, eslint (base, /opt/jstools); cargo-audit, cargo-deny, cargo-machete, cargo-llvm-cov, cargo-bloat (rust profile); golangci-lint, deadcode, govulncheck, gopls (go profile, added 2026-12-30, not vetted by the sec-auditor yet). Bumping a row also means bumping the ARG in the Dockerfile.

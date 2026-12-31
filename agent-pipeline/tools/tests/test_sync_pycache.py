@@ -1,7 +1,7 @@
 """scripts/sync-claude-config.sh --apply deletes the __pycache__ dirs under ~/.claude/tools (stale bytecode must not outlive its source);
 a dry run deletes nothing, and files outside a pycache dir are kept.
 
-install-claude-config.sh and host_agents.py are stubbed; HOME is a temp dir that the test removes.
+install-claude-config.sh is stubbed; HOME is a temp dir that the test removes.
 """
 
 import os
@@ -25,7 +25,6 @@ GIT_ENV = {
     "GIT_COMMITTER_EMAIL": "t@example.invalid",
 }
 FAKE_INSTALL = "exit 0\n"
-FAKE_HOST_AGENTS = "import sys\n"
 
 
 class SyncPycacheTests(unittest.TestCase):
@@ -37,7 +36,7 @@ class SyncPycacheTests(unittest.TestCase):
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "scripts" / "sync-claude-config.sh").write_text(SCRIPT.read_text())
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL)
-        (self.repo / "scripts" / "host_agents.py").write_text(FAKE_HOST_AGENTS)
+        shutil.copy(REPO / "scripts" / "generated_agents.sh", self.repo / "scripts")
         self._git("init", "-q", "-b", "master")
         self.env = {**os.environ, **GIT_ENV, "HOME": str(self.home)}
         self.claude = self.home / ".claude"

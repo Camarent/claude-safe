@@ -1,4 +1,4 @@
-"""Command index: paths.json, the cs-* wrappers (in sync, runnable, exit 2 on a missing target) and root swapping."""
+"""Command index: paths.json, the cs-* wrappers (in sync, runnable, exit 2 on a missing target)."""
 
 import os
 import shutil
@@ -30,7 +30,7 @@ class TestIndex(unittest.TestCase):
 
     def test_host_only_not_in_container_bin(self):
         host = [C.command_name(INDEX, k) for k, e in INDEX["commands"].items() if C.side_of(e) == "host"]
-        self.assertGreaterEqual(len(host), 6)
+        self.assertGreaterEqual(len(host), 5)
         self.assertEqual(set(host) & set(os.listdir(os.path.join(HOME, C.BIN_DIRS["container"]))), set())
         self.assertEqual(set(C.commands(INDEX, "container")) & {"run", "dev", "release"}, set())
         self.assertTrue(set(host) <= set(os.listdir(os.path.join(HOME, C.BIN_DIRS["host"]))))
@@ -85,17 +85,6 @@ class TestWrappers(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), "a b|c")
 
 
-class TestSwap(unittest.TestCase):
-    def test_container_roots_map_to_host(self):
-        home = "/h/.claude"
-        text, n = C.swap("see /root/.claude/practices/x.md and /workspace/y", "host", INDEX, home)
-        self.assertEqual(text, f"see {home}/practices/x.md and {os.path.expanduser(INDEX['roots']['projects_dir']['host'])}/y")
-        self.assertEqual(n, 2)
-
-    def test_container_side_is_identity(self):
-        self.assertEqual(C.swap("/root/.claude/x", "container", INDEX), ("/root/.claude/x", 0))
-
-
 class TestCheckPath(unittest.TestCase):
     def setUp(self):
         self.tmp = tracked_mkdtemp()
@@ -139,18 +128,6 @@ class TestCheckPath(unittest.TestCase):
         self.exe("cs-b")
         r = self.run_check(True)
         self.assertEqual((r.returncode, r.stderr), (0, ""))
-
-
-class TestRootExpand(unittest.TestCase):
-    def test_host_value_expands_tilde_and_env(self):
-        from unittest import mock
-
-        fake_home = tracked_mkdtemp()
-        index = {"roots": {"ws": {"container": "/workspace", "host": "~/workspace"}, "ev": {"host": "$HOME/other"}}}
-        with mock.patch.dict(os.environ, {"HOME": fake_home}):
-            self.assertEqual(C.root(index, "ws", "host"), os.path.join(fake_home, "workspace"))
-            self.assertEqual(C.root(index, "ev", "host"), os.path.join(fake_home, "other"))
-            self.assertEqual(C.root(index, "ws", "container"), "/workspace")
 
 
 if __name__ == "__main__":

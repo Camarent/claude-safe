@@ -44,7 +44,6 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 3. Inside the container, [entrypoint.sh](../entrypoint.sh) is the entry point.
 4. On the host, `scripts/dev.sh` runs lint, format, mypy and the test suite through [ptest.py](../agent-pipeline/tools/ptest.py). [image_test.sh](../scripts/image_test.sh) runs the same suite in the image. [pr-gate.sh](../scripts/pr-gate.sh) runs both plus gitleaks as the pre-PR gate.
 5. [sync-claude-config.sh](../scripts/sync-claude-config.sh) copies `agent-pipeline/` into `~/.claude` through [install-claude-config.sh](../scripts/install-claude-config.sh). It is a dry run unless `--apply` is given. `--compare` writes nothing and is the check the driver runs after a phase merge.
-6. [host_agents.py](../scripts/host_agents.py) renders `agent-pipeline/agents/*.md` for the host. It is a dry run unless `--apply` is given.
 
 ## Entry points
 - `run.sh` - start a session. `--here` mounts the current folder; `--rebuild` rebuilds the base and the profiles.

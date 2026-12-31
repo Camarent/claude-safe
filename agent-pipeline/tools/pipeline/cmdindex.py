@@ -1,6 +1,6 @@
 """Command/path index: loads `<home>/paths.json` and generates the `cs-*` sh wrappers.
 
-The index holds the only paths that differ between host and container (`roots`) and every command the agents may call (`commands`).
+The index holds every command the agents may call (`commands`).
 A wrapper finds the pipeline home from its own location, so it holds no path; when its target is missing it exits 2 (a hook or a
 guard that runs through it then blocks instead of failing open with 127).
 
@@ -11,7 +11,6 @@ guard that runs through it then blocks instead of failing open with 127).
 import argparse
 import json
 import os
-import re
 import shlex
 import stat
 import subprocess
@@ -30,8 +29,6 @@ BIN_DIRS = {"container": "bin", "host": "bin-host"}  # wrapper folders under the
 DEFAULT_RUNNER = "python3 -I"
 BASE_REPO = "repo"
 EXIT_MISSING = 2  # wrapper exit code for an unresolvable target
-HOME_MARK = "@home"  # a root value meaning "the real pipeline home"
-REF_PREFIX = "@"  # a root value "@name" means the host value of root `name`
 WRAPPER_MODE = stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH
 STRICT_ENV = "CS_STRICT"  # env: "1" makes check-path exit non-zero on a miss
 RESOLVE_SH = 'command -v -- "$1" >/dev/null'  # knows builtins and shell keywords too
@@ -59,37 +56,6 @@ def resolve(index, key, home=None) -> str:
     entry = index["commands"][key]
     base = os.path.dirname(home or HOME) if entry.get("base") == BASE_REPO else (home or HOME)
     return os.path.join(base, entry["script"])
-
-
-def root(index, name, side, home=None, _seen=()) -> str | None:
-    """Value of a root on one side. Host values written '@home' resolve to the real home, '@other' to that root's host value, '~' and '$VAR' are expanded. A cycle of '@' refs -> None."""
-    value = index["roots"][name].get(side)
-    if value is None or name in _seen:
-        return None
-    if value == HOME_MARK:
-        return home or HOME
-    if value.startswith(REF_PREFIX):
-        return root(index, value[len(REF_PREFIX) :], side, home, (*_seen, name))
-    return os.path.expandvars(os.path.expanduser(value))
-
-
-def swap(text, side, index=None, home=None) -> tuple[str, int]:
-    """Replace the container root values in `text` by their `side` values; returns (text, count). Longest value first."""
-    index = index or load(home)
-    if side == "container":
-        return text, 0
-    pairs = []
-    for name, r in index["roots"].items():
-        new = root(index, name, side, home)
-        if r.get("container") and new is not None:
-            pairs.append((r["container"], new))
-    if not pairs:
-        return text, 0
-    # one pass: a replaced value is never scanned again (a host home may contain a container value, e.g. /workspace)
-    table = dict(pairs)
-    pattern = re.compile("|".join(re.escape(old) for old, _ in sorted(pairs, key=lambda p: -len(p[0]))))
-    text, count = pattern.subn(lambda m: table[m.group(0)], text)
-    return text, count
 
 
 def wrapper_text(index, key) -> str:

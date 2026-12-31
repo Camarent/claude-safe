@@ -123,7 +123,7 @@ AGENT_TUNING_FLAGS = (  # per-session token trim: no slash commands, only the ru
     "--exclude-dynamic-system-prompt-sections",
 )
 # agents that call Skill: disabling slash commands would break it, so claude.py strips AGENT_TUNING_FLAGS for them
-TUNING_EXEMPT_AGENTS = ("publisher", "pl-publisher")
+TUNING_EXEMPT_AGENTS = ("publisher",)
 # the tuning flags come BEFORE `--allowedTools`: that option takes every following word, and the Bash allow patterns that callers append must stay inside its list
 PERMISSION_MODE_FLAG = "--permission-mode"  # claude option that sets the permission mode
 PERMISSION_MODE_DEFAULT = "acceptEdits"  # headless agents: edits go through, other actions follow the allowlist
