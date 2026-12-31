@@ -5,13 +5,13 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ptest
 from pipeline.session_procs import kill_members, session_members
+from tests.support.pid_state import kill_if_alive, pid_gone_within
 
 SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)"]  # stopped by the test that starts it
 LEAKING_TEST = (
@@ -22,15 +22,6 @@ LEAKING_TEST = (
     "        open(sys.argv[0] + '.pid', 'w').write(str(p.pid))\n"
 )
 CLEAN_TEST = "import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n"
-
-
-def alive(pid):
-    """True while PID runs; a killed process nobody has reaped yet (zombie) counts as gone."""
-    try:
-        state = Path("/proc", str(pid), "stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0]
-    except (FileNotFoundError, ProcessLookupError):  # the entry can vanish between listing and reading (ESRCH)
-        return False
-    return state != "Z"
 
 
 class SessionMembersTest(unittest.TestCase):
@@ -65,15 +56,12 @@ class RunFileLeakTest(unittest.TestCase):
     def test_a_file_that_leaves_a_child_fails_and_the_child_is_killed(self):
         self.write("test_leaks.py", LEAKING_TEST.replace("sys.argv[0]", repr(os.path.join(self.d, "test_leaks.py"))))
         pidfile = Path(self.d, "test_leaks.py.pid")
-        self.addCleanup(lambda: pidfile.exists() and alive(int(pidfile.read_text())) and os.kill(int(pidfile.read_text()), signal.SIGKILL))
+        self.addCleanup(lambda: pidfile.exists() and kill_if_alive(int(pidfile.read_text())))
         _, rc, _, _, _, whole = ptest.run_file(self.d, "test_leaks.py")
         self.assertEqual(rc, 1, whole)
         self.assertIn("leaked child processes", whole)
         pid = int(pidfile.read_text())
-        deadline = time.monotonic() + 10
-        while alive(pid) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        self.assertFalse(alive(pid), "the leaked child must be killed")
+        self.assertTrue(pid_gone_within(pid, 10), "the leaked child must be killed")
 
     def test_a_clean_file_passes(self):
         self.write("test_clean.py", CLEAN_TEST)

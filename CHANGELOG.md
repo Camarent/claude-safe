@@ -48,6 +48,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- tests: the rerun in a bare copy (`test_foreign_repo.py`) uses the workers of the run around it; it asked the shared pool for its own, waited 120 s for them on a busy host and then ran the 660 files one by one into its 600 s limit
+- tests: a check whether a process is gone no longer fails when the process ends while the test reads `/proc/<pid>/stat` (L377)
 - retro: the advice for an acceptance command that timed out names `acceptance_timeout_s`; it named `script_timeout_s`, which has no effect there
 - install check and ux screenshots: a run past its time limit is a failed run with a message, no traceback
 - rebase: a conflict in one repo of a job puts that repo and the ones rebased before it back as they were, files set aside included

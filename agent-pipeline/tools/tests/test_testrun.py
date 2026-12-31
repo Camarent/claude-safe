@@ -5,7 +5,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from contextlib import redirect_stdout
 from datetime import UTC, datetime
@@ -17,6 +16,7 @@ import testrun
 from pipeline import gate_record, worktree_base
 from pipeline.classify import classify_test_run
 from pipeline.configuration import ENV_TEST_WORKERS, GATE_TEST_WORKERS_MIN, TEST_LINE_WARN_SHARE
+from tests.support.pid_state import pid_gone_within
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -390,22 +390,6 @@ class TestEmptyTestGate(unittest.TestCase):
         self.assertEqual(v, "DONE")
 
 
-def pid_gone(pid, deadline_s=5.0):
-    """True when process PID has exited within DEADLINE_S (a zombie counts as gone: its parent has not reaped it yet)."""
-    end = time.monotonic() + deadline_s
-    while True:
-        try:
-            with open(f"/proc/{pid}/stat") as f:
-                state = f.read().rsplit(")", 1)[1].split()[0]
-        except FileNotFoundError:
-            return True
-        if state == "Z":
-            return True
-        if time.monotonic() >= end:
-            return False
-        time.sleep(0.05)
-
-
 class ProcessGroupKill(unittest.TestCase):
     def test_run_group_returns_the_captured_output(self):
         p = testrun._run_group(["sh", "-c", "echo out; echo err >&2"], capture_output=True, text=True, errors="replace")
@@ -417,14 +401,14 @@ class ProcessGroupKill(unittest.TestCase):
             v, _note = testrun.run("s", "t1", d)
         self.assertEqual(v, "BLOCKED")
         with open(os.path.join(d, "stray.pid")) as f:
-            self.assertTrue(pid_gone(int(f.read())))
+            self.assertTrue(pid_gone_within(int(f.read()), 5))
 
     def test_normal_exit_kills_a_stray_child(self):
         d = box("Test: sh -c 'sleep 60 >/dev/null 2>&1 & echo $! > stray.pid'\n")
         v, _note = testrun.run("s", "t1", d)
         self.assertEqual(v, "DONE")
         with open(os.path.join(d, "stray.pid")) as f:
-            self.assertTrue(pid_gone(int(f.read())))
+            self.assertTrue(pid_gone_within(int(f.read()), 5))
 
 
 class HeavySlot(unittest.TestCase):

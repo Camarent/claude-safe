@@ -2,10 +2,8 @@ import json
 import os
 import shlex
 import shutil
-import signal
 import subprocess
 import sys
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,6 +13,7 @@ import qrun_parts
 from pipeline import gate_record as G
 from pipeline.configuration import ENV_QRUN_NO_RECORD
 from qrun import _test_env, _tested_folder
+from tests.support.pid_state import kill_if_alive, pid_gone_within
 from tests.support.tmpdirs import tracked_mkdtemp
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
@@ -255,22 +254,8 @@ class T(unittest.TestCase):
             rc, out = self.run_q("bash", script)
         pid = int(Path(pidfile).read_text(encoding="utf-8"))
 
-        def alive():
-            try:
-                os.kill(pid, 0)
-            except OSError:
-                return False
-            try:  # a killed process nobody reaps (a container without init) stays a zombie: dead
-                return "Z" not in Path(f"/proc/{pid}/stat").read_text().split(")")[-1][:3]
-            except OSError:
-                return False
-
-        deadline = time.monotonic() + 5  # init reaps the killed process a moment after qrun exits: poll to a deadline
-        while alive() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        if alive():
-            os.kill(pid, signal.SIGKILL)
-        self.assertFalse(alive() and "grandchild survived")
+        self.addCleanup(kill_if_alive, pid)
+        self.assertTrue(pid_gone_within(pid, 5), "grandchild survived")  # init reaps the killed process a moment after qrun exits
         self.assertEqual(rc, 124)
         self.assertIn("started", out)
 
