@@ -52,9 +52,13 @@ class QueueOrderTests(unittest.TestCase):
 
 class CostOrderTests(unittest.TestCase):
     def test_costly_small_entries_come_first_and_the_rest_stays_oldest_first(self):
-        costs = [replace(_small(4), usd=2.0), replace(_small(5), minutes=60), replace(_small(6), usd=9.5)]
+        costs = [replace(_small(4), usd=6.0), replace(_small(5), minutes=120), replace(_small(6), usd=9.5)]
         self.assertEqual(_ids(queue_order([_small(1), *costs, _small(2)])), ["L6", "L5", "L4", "L1", "L2"])
         self.assertEqual(_ids(next_batch([_small(1), *costs], 2)), ["L6", "L5"])
+
+    def test_a_small_cost_does_not_move_an_entry(self):
+        nit = replace(_small(4), usd=0.4, minutes=5)
+        self.assertEqual(_ids(queue_order([_small(1), nit, _small(2)])), _ids(queue_order([_small(1), _small(4), _small(2)])))
 
 
 class NextBatchCapTests(unittest.TestCase):

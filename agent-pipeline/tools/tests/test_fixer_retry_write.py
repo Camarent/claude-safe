@@ -26,6 +26,7 @@ from pipeline.configuration import (
     FIX_FIXED,
     FIX_NEEDS_LEAD,
     FIX_PARTIAL,
+    FIX_REOPENED,
     FIXER_RETRY_NOTE,
     FIXER_RETRY_NOTE_PREFIX,
     FIXER_RETRY_REFUSED_NOTE,
@@ -35,11 +36,12 @@ from pipeline.configuration import (
     WORK_DIR,
 )
 from pipeline.fixer_hook import FixerSettings, block_digest, record_to_stage, supervise
+from pipeline.fixer_report import report_root_cause
 from pipeline.util import append_jsonl, read_jsonl
 
 
 def _header(ask_id, status):
-    return f"ask id: {ask_id}\nstep: s1\ncause: code\nstatus: {status}\nproof command: pytest\n\nbody\n"
+    return f"ask id: {ask_id}\nstep: s1\ncause: code\nstatus: {status}\nproof command: pytest\nroot cause: fixed\n\nbody\n"
 
 
 class _RetryFake:
@@ -145,6 +147,7 @@ class HookRetryTest(unittest.TestCase):
         with open(fixer_hook.report_path(self.stage, "a1"), encoding="utf-8") as fh:
             report = fh.read()
         self.assertIn(FIXER_RETRY_REFUSED_NOTE.format(reason=reason), report.splitlines())
+        self.assertEqual(report_root_cause(report), FIX_REOPENED)
 
     def test_orch_exit_without_stderr_gives_exit_code_reason(self):
         def run_orch(argv, **kwargs):

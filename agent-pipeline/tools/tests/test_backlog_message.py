@@ -82,6 +82,11 @@ class SelfFedTest(unittest.TestCase):
     def test_other_project_at_a_history_batch_gives_zero(self):
         self.assertEqual(backlog_message.self_fed(PROJECT, ["other@b1"], [row("b1", 0, 1.0)]), 0)
 
+    def test_the_loop_of_another_project_counts_and_its_person_does_not(self):
+        history = [row("b1", 1, 1.0)]
+        self.assertEqual(backlog_message.self_fed(PROJECT, ["another-project@loop", "proj@b1"], history), 2)
+        self.assertEqual(backlog_message.self_fed(PROJECT, ["another-project"], history), 0)
+
     def test_bare_project_without_batch_gives_zero(self):
         self.assertEqual(backlog_message.self_fed(PROJECT, ["proj"], [row("b1", 0, 1.0)]), 0)
 

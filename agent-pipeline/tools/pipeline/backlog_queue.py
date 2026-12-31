@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from .backlog_file import Entry
-from .configuration import BACKLOG_FEATURE_KIND, COST_HOUR_USD
+from .configuration import BACKLOG_COST_MIN_USD, BACKLOG_FEATURE_KIND, COST_HOUR_USD
 
 
 def _is_feature(entry: Entry) -> bool:
@@ -16,11 +16,12 @@ def cost_weight(usd: float, minutes: float) -> float:
 
 
 def _queue_key(entry: Entry) -> tuple[float, str, int]:
-    return -cost_weight(entry.usd, entry.minutes), entry.date, int(entry.id.removeprefix("L"))
+    weight = cost_weight(entry.usd, entry.minutes)
+    return -weight if weight >= BACKLOG_COST_MIN_USD else 0.0, entry.date, int(entry.id.removeprefix("L"))
 
 
 def queue_order(entries: Sequence[Entry]) -> list[Entry]:
-    """-> every entry, blocked ones included: small entries with a recorded cost first, costliest first;
+    """-> every entry, blocked ones included: small entries that cost BACKLOG_COST_MIN_USD or more first, costliest first;
     the rest oldest first, by date, then by the number of the id (L9 before L10)."""
     return sorted(entries, key=_queue_key)
 

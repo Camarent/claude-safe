@@ -2,7 +2,6 @@
 
 import contextlib
 import fcntl
-import math
 import os
 import re
 import tempfile
@@ -26,9 +25,14 @@ from .configuration import (
     BACKLOG_LOCK_WAIT_S,
     BACKLOG_NEXT_ID_MARK,
     BACKLOG_NOTES_PATH,
+    BACKLOG_OTHER_LOOP,
+    BACKLOG_OTHER_ORIGIN,
     BACKLOG_PROBLEM_MAX,
+    BACKLOG_SEEN_MAX_MIN,
+    BACKLOG_SEEN_MAX_USD,
     ENV_BACKLOG_BATCH,
     ENV_PIPELINE_PROJECT,
+    FIX_TASK_RE,
     HOME,
     LOCK_RETRY_S,
     PIPELINE_PROJECT_FILE,
@@ -316,8 +320,8 @@ class BacklogStore:
     def seen(self, entry_id: str, usd: float, minutes: int, src: Sequence[str] = ()) -> Entry:
         """-> the entry `entry_id` after its problem was met again: cost added, src values extended.
         Raises BacklogError naming the id when it is absent or a feature."""
-        if not (math.isfinite(usd) and usd >= 0 and minutes >= 0):
-            raise BacklogError(f"a cost is zero or more: {usd} USD, {minutes} min")
+        if not (0 <= usd <= BACKLOG_SEEN_MAX_USD and 0 <= minutes <= BACKLOG_SEEN_MAX_MIN):
+            raise BacklogError(f"one call adds 0 to {BACKLOG_SEEN_MAX_USD:.0f} USD and 0 to {BACKLOG_SEEN_MAX_MIN} minutes, not {usd} USD and {minutes} min")
         _check_src(src)
 
         def again(entry: Entry) -> Entry:
@@ -406,10 +410,36 @@ def brief_path(repo: Path, entry: Entry) -> Path:
     return brief_file(repo, entry.src[0])
 
 
-def backlog_store(folder: str | os.PathLike[str], environ: Mapping[str, str], filed_from: str | os.PathLike[str] | None = None) -> BacklogStore:
-    """The backlog of the main checkout that holds `folder`. The origin is the checkout name of the project that files (`filed_from`, else `folder`), plus the batch of ENV_BACKLOG_BATCH in `environ`."""
-    origin = main_checkout(filed_from or folder).name
-    return BacklogStore(main_checkout(folder) / BACKLOG_NOTES_PATH, origin, environ.get(ENV_BACKLOG_BATCH) or None)
+def backlog_store(folder: str | os.PathLike[str], environ: Mapping[str, str]) -> BacklogStore:
+    """The backlog of the main checkout that holds `folder`. The origin is the checkout name, plus the batch of ENV_BACKLOG_BATCH in `environ`."""
+    main = main_checkout(folder)
+    return BacklogStore(main / BACKLOG_NOTES_PATH, main.name, environ.get(ENV_BACKLOG_BATCH) or None)
+
+
+def pipeline_store(filed_from: str | os.PathLike[str], environ: Mapping[str, str], texts: Sequence[str] = ()) -> BacklogStore:
+    """The backlog of the pipeline project, for an entry the project of `filed_from` files. It may be public: the origin of another project names neither
+    that project nor its batch, and BacklogError is raised when one of `texts` names that project or the home folder."""
+    target, source = pipeline_project(environ), main_checkout(filed_from)
+    if source == target:
+        return backlog_store(target, environ)
+    private = re.compile(rf"(?<!\w){re.escape(source.name)}(?!\w)|{re.escape(str(Path.home()))}(?!\w)", re.IGNORECASE)
+    if any(private.search(text) for text in texts):
+        raise BacklogError("the backlog of the pipeline project may be public: name no project, path or data of this project in an entry there")
+    return BacklogStore(target / BACKLOG_NOTES_PATH, BACKLOG_OTHER_ORIGIN, BACKLOG_OTHER_LOOP if environ.get(ENV_BACKLOG_BATCH) else None)
+
+
+def unknown_task(text: str, folders: Sequence[str | os.PathLike[str]], environ: Mapping[str, str]) -> str:
+    """-> why the task `text` names (FIX_TASK_FORMS) is no task: no entry of that id in the backlog of one
+    of `folders`, or of the pipeline project. "" when it is one, or none is named."""
+    m = re.search(FIX_TASK_RE, text)
+    if m is None or m["task"] is None:
+        return ""
+    try:
+        stores = [pipeline_store(folders[0], environ)] if m["pipeline"] else [backlog_store(folder, environ) for folder in folders]
+    except BacklogError as err:
+        return str(err)
+    known = any(entry.id == m["task"] for store in stores for entry in store.entries(include_blocked=True))
+    return "" if known else f"no backlog entry {m['task']} there: file it first, or say `no task: <reason>`"
 
 
 def pipeline_project(environ: Mapping[str, str], home: str = HOME) -> Path:

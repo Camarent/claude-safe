@@ -69,7 +69,7 @@ from pipeline.configuration import (
     WORK_DIR,
     project,
 )
-from pipeline.fixer_report import report_root_cause
+from pipeline.fixer_report import note_partial, report_root_cause
 from pipeline.fixer_run_status import read_header, report_path, run_status
 from pipeline.supervise_ports import NO_HOOKS, SuperviseHooks
 from pipeline.util import read_jsonl
@@ -314,8 +314,7 @@ def _write_missing_retries(folder: str, asks: Sequence[str], since: float, retry
         written, reason = retry_step(folder, ask, FIXER_RETRY_NOTE.format(report=os.path.relpath(path, work_dir)))
         if written:
             continue
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(FIXER_RETRY_REFUSED_NOTE.format(reason=reason) + "\n")
+        note_partial(path, FIXER_RETRY_REFUSED_NOTE.format(reason=reason))
         refused.append((ask, reason))
     return refused
 

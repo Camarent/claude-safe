@@ -19,9 +19,10 @@ from pipeline.configuration import (
     FIX_PORCELAIN_PATH_AT,
     FIX_PORCELAIN_RENAME,
     FIX_PORCELAIN_STATUS_LEN,
+    FIX_REOPENED,
     FIX_ROOT_CAUSE_KEY,
-    FIX_ROOT_CAUSE_RE,
     FIX_STATUSES,
+    FIX_TASK_RE,
     FIX_TOPLEVEL_CMD,
     FIX_UNCOMMITTED_NOTE,
 )
@@ -30,7 +31,7 @@ HEADER_FIELDS = ("ask id", "step", "cause", "status", "proof command")
 _FIELD_RE = re.compile(r"^(?P<key>[a-z ]+):[ \t]*(?P<value>.*?)[ \t]*$")
 
 _LOOSE_DECISION_RE = re.compile(rf"^\W*{FIX_DECISION_KEY}\W*:\W*(?P<value>\w.*?)\s*$", re.IGNORECASE | re.MULTILINE)  # a decision line in any spelling
-_ROOT_CAUSE_RE = re.compile(rf"^{FIX_ROOT_CAUSE_KEY}:[ \t]*(?P<value>{FIX_ROOT_CAUSE_RE})[ \t]*$", re.MULTILINE)
+_ROOT_CAUSE_RE = re.compile(rf"^{FIX_ROOT_CAUSE_KEY}:[ \t]*(?P<value>{FIX_FIXED}|{FIX_TASK_RE})[ \t]*$", re.MULTILINE)
 _LOOSE_OWNER_RE = re.compile(r"^\W*status\W*:.*owner", re.IGNORECASE | re.MULTILINE)  # a status line that names the owner
 
 
@@ -103,6 +104,15 @@ def report_root_cause(text: str) -> str:
     """-> what became of the root cause, in one of the FIX_ROOT_CAUSE_FORMS; "" when the fix report does not say it."""
     m = _ROOT_CAUSE_RE.search(text)
     return m["value"] if m else ""
+
+
+def note_partial(path: str, note: str = "") -> None:
+    """Record in the fix report at `path` that its run ended partial: a root cause it calls fixed is open again (FIX_REOPENED),
+    and `note` is its new last line."""
+    text = Path(path).read_text(encoding="utf-8")
+    if report_root_cause(text) == FIX_FIXED:
+        text = _ROOT_CAUSE_RE.sub(f"{FIX_ROOT_CAUSE_KEY}: {FIX_REOPENED}", text, count=1)
+    Path(path).write_text(text + (f"{note}\n" if note else ""), encoding="utf-8")
 
 
 def report_question(text: str) -> tuple[bool, str | None]:

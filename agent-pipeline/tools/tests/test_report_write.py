@@ -12,10 +12,20 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cs_report
-from pipeline.configuration import AGENTS_DIR, BASH_ALLOW, ENV_AGENT_KIND, ENV_REPORT_FILE, FIX_CAUSES, PLAN_REVIEW_REPORT_FILE, REPORT_WRITE_CMD
+from pipeline.backlog_file import backlog_store
+from pipeline.configuration import (
+    AGENTS_DIR,
+    BASH_ALLOW,
+    ENV_AGENT_KIND,
+    ENV_PIPELINE_PROJECT,
+    ENV_REPORT_FILE,
+    FIX_CAUSES,
+    PLAN_REVIEW_REPORT_FILE,
+    REPORT_WRITE_CMD,
+)
 from pipeline.configuration.status_marks import STATUS_FENCE
 from pipeline.configuration.verdicts import FIXER, PLAN_REVIEWER, REPORT_TOOL_ROLES
-from pipeline.fixer_report import FixHeader, parse_header, report_decision, report_files
+from pipeline.fixer_report import FixHeader, parse_header, report_decision, report_files, report_root_cause
 from pipeline.report_write import ReportError, fix_report, task_report
 from pipeline.verdicts import status_block, unchecked_of, verdict
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -112,6 +122,9 @@ class FixReportTest(unittest.TestCase):
         self._refused("missing field root cause", **{"root cause": None})
         self._refused("root cause is one of: fixed; task <id> in the project", **{"root cause": "worked around"})
         self._refused("status partial leaves work open", status="partial")
+        self._refused("root cause is one of", **{"root cause": "no task: "})
+        no_task = "no task: the pipeline project is not known here"
+        self.assertEqual(report_root_cause(fix_report(_input(**{**FIX, "root cause": no_task}))), no_task)
         self.assertIn("\nroot cause: task L9 in the pipeline project\n", fix_report(_input(**{**FIX, "root cause": "task L9 in the pipeline project"})))
 
 
@@ -153,6 +166,19 @@ class CommandTest(unittest.TestCase):
                 )
                 self.assertEqual((done.returncode, self.own.exists()), (1, False))
                 self.assertTrue(done.stderr.startswith(b"report not written: the input is not UTF-8"), done.stderr)
+
+    def test_a_fix_report_may_not_name_a_task_no_backlog_has(self):
+        pipeline = Path(tracked_mkdtemp())
+        for repo in (self.root, pipeline):
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        entry_id = backlog_store(self.root, {}).add(kind="bug", problem="Gate hangs", done="it ends", src=()).id
+        env = {ENV_PIPELINE_PROJECT: str(pipeline)}
+        path = ".work/s/fixes/fix-a2.md"
+        (self.root / path).parent.mkdir()
+        for cause, code in ((f"task {entry_id} in the pipeline project", 1), ("task L99 in the project", 1), (f"task {entry_id} in the project", 0)):
+            with self.subTest(cause=cause):
+                done, err = self._run(json.dumps({**FIX, "root cause": cause}), "--report", path, **env)
+                self.assertEqual((done, "no backlog entry" in err, (self.root / path).exists()), (code, code == 1, code == 0))
 
     def test_a_session_may_not_write_another_report(self):
         code, err = self._run(_input("x", verdict="DONE"), "--report", str(self.reports / "report-a2.md"), **self._session("dev"))

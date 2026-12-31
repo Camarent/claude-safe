@@ -16,8 +16,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, PLAN_REVIEW_REPORT_FILE, WORK_DIR
+from pipeline.backlog_file import unknown_task
+from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, FIX_ROOT_CAUSE_KEY, PLAN_REVIEW_REPORT_FILE, WORK_DIR
 from pipeline.configuration.verdicts import REPORT_TOOL_ROLES
+from pipeline.fixer_report import report_root_cause
 from pipeline.report_write import ReportError, fix_report, task_report
 from pipeline.util import write_text
 from review_guard_rules import is_fix_report, is_report
@@ -50,6 +52,16 @@ def _input() -> str:
         raise ReportError(f"the input is not UTF-8: {err}") from err
 
 
+def _fix_text(raw: str, path: str, environ: Mapping[str, str], cwd: Path) -> str:
+    """-> the fix report from RAW. ReportError when its root cause names a task that is in no backlog:
+    that of CWD, of the project that holds PATH, or of the pipeline."""
+    text = fix_report(raw)
+    reason = unknown_task(report_root_cause(text), (cwd, os.path.dirname(path)), environ)
+    if reason:
+        raise ReportError(f"{FIX_ROOT_CAUSE_KEY}: {reason}")
+    return text
+
+
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cs-report", description="Write a report file from checked fields.")
     write = parser.add_subparsers(dest="command", required=True).add_parser("write", help="stdin: one JSON object with the fields, then the report text")
@@ -59,7 +71,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     try:
         path = _target(args.report, environ, cwd or Path.cwd())
         raw = _input()
-        write_text(path, fix_report(raw) if is_fix_report(path) else task_report(raw, environ.get(ENV_AGENT_KIND, "")))
+        write_text(path, _fix_text(raw, path, environ, cwd or Path.cwd()) if is_fix_report(path) else task_report(raw, environ.get(ENV_AGENT_KIND, "")))
     except ReportError as err:
         print(f"report not written: {err}", file=sys.stderr)
         return 1

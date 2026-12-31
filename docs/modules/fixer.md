@@ -41,7 +41,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
   - `status`: one of `FIX_STATUSES` (`fixed`, `partial`, `needs-lead`, `needs-owner`). `needs-lead`: the lead session can clear it (a tool, the environment, a replan). `needs-owner`: only the owner can answer. `proof` is the command that shows the fix.
 - Files line: an optional line right after the five header fields, `files:`, holds the repo-relative paths the fix changed. `report_files` reads it.
 - Decision line: an optional line after those, `decision:`, read by `report_decision`. A `needs-owner` report must have it: it is the question to the owner. In any other report it is a choice the fixer made itself; it stays in the report and nobody gets a message.
-- Root cause line: `root cause:`, read by `report_root_cause`. It says what became of the root cause: `fixed`, `task <id> in the project` or `task <id> in the pipeline project`. `cs-report write` refuses a report without it, and `fixed` under any status but `fixed`.
+- Root cause line: `root cause:`, read by `report_root_cause`. It says what became of the root cause: `fixed`, `task <id> in the project`, `task <id> in the pipeline project` or `no task: <reason>`. `cs-report write` refuses a report without it, `fixed` under any status but `fixed`, and a task id that is in no backlog. When the hook turns a fixed run into partial, `note_partial` replaces `fixed` on this line.
 - Body: the block, how the cause was found, every changed file with its reason, the verification run and its result, what is left open.
 
 ## Committed fixes
@@ -52,7 +52,7 @@ A pipeline-cause or code-cause fix edits files. Before this rule, those edits co
 - `--close-batch` is BLOCKED, and records nothing, when a task of the merge is not merged, no `merge-b<k>` ladder report exists, the main checkout is off the work branch, uncommitted changes lie outside `--files`, the `--subject` is not `<type>(<area>): <what>`, or a git commit fails. A red gate stops it too, and then the merge stays open.
 
 ## Root cause
-A cleared block is not a fixed cause, so every text that names a fixer's root cause says one of the three words of the root cause line.
+A cleared block is not a fixed cause, so every text that names a fixer's root cause says one of the forms of the root cause line.
 - The fixer files the task itself, with the command every agent uses: `cs-backlog seen` for a cause with an open entry, else `cs-backlog add`; `--pipeline` for a fault of the pipeline ([backlog](backlog.md), C1).
 - The readers are the blocked message and the give-up message of the loop (`root_causes` in `fixer_hook.py`) and the feature retro, which lists every fix report (`root_cause_lines` in `feature_retro.py`; `not recorded` for a report from before the line existed).
 

@@ -13,6 +13,7 @@
 
 --repo defaults to the main checkout of the current directory, so a worktree writes to the main checkout's file.
 --pipeline, in place of --repo, names the project the pipeline is built in: a fault of the pipeline goes there from any project.
+That backlog may be public: --src and a text that names this project are refused, and the entry says only that another project filed it.
 The batch name comes from the ENV_BACKLOG_BATCH variable: with it, the origin of an added entry is project@batch.
 run takes its ports from the port builder that main is given; without one it refuses."""
 
@@ -23,7 +24,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline.backlog_file import BacklogError, BacklogStore, backlog_store, main_checkout, pipeline_project, render_line
+from pipeline.backlog_file import BacklogError, BacklogStore, backlog_store, main_checkout, pipeline_project, pipeline_store, render_line
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_wake import WakeSettings, run_chosen
@@ -44,12 +45,22 @@ def _store(repo: Path, environ: Mapping[str, str]) -> BacklogStore:
 
 
 def _add(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
-    store = backlog_store(repo, environ, filed_from=args.cwd if args.pipeline else None)
+    store = _store(repo, environ)
+    if args.pipeline:
+        _refuse_src(args)
+        store = pipeline_store(args.cwd, environ, (args.problem, args.done))
     entry = store.add(args.kind, args.problem, args.done, args.src or [])
     print(render_line(entry))
 
 
+def _refuse_src(args: argparse.Namespace) -> None:
+    if args.src:
+        raise BacklogError("--pipeline takes no --src: that backlog may be public, and a source is a path of this project")
+
+
 def _seen(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
+    if args.pipeline:
+        _refuse_src(args)
     print(render_line(_store(repo, environ).seen(args.id, args.cost, args.minutes, args.src or [])))
 
 

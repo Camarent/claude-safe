@@ -1,14 +1,17 @@
 """The backlog-loop retro: numbers by the command port, one session only when a signal trips, no second session, failures returned as reasons."""
 
 import os
+import subprocess
 import sys
 import unittest
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import backlog_retro
-from pipeline.configuration import backlog_loop
+from pipeline.backlog_file import Entry, render_line
+from pipeline.configuration import BACKLOG_NOTES_PATH, ENV_PIPELINE_PROJECT, backlog_loop
 from retro.retro_numbers import render
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -71,6 +74,13 @@ class BacklogRetroTest(unittest.TestCase):
     def setUp(self) -> None:
         self.batch = Path(tracked_mkdtemp())
         self.causes = self.batch / backlog_loop.BACKLOG_RETRO_DIR / backlog_loop.BACKLOG_RETRO_CAUSES_FILE
+        pipeline = Path(tracked_mkdtemp())
+        for repo, entry_id in ((self.batch, "L3"), (pipeline, "L9")):
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            (repo / BACKLOG_NOTES_PATH).parent.mkdir()
+            entry = Entry(id=entry_id, kind="bug", date="2026-12-01", problem="p", done="d", src=(), origin="p")
+            (repo / BACKLOG_NOTES_PATH).write_text(render_line(entry) + "\n", encoding="utf-8")
+        self.enterContext(mock.patch.dict(os.environ, {ENV_PIPELINE_PROJECT: str(pipeline)}))
 
     def test_tripped_file_starts_one_session_naming_numbers_and_causes(self) -> None:
         write_numbers(self.batch, TRIPPED_TEXT)
@@ -82,14 +92,17 @@ class BacklogRetroTest(unittest.TestCase):
         prompt = session.prompts[0]
         self.assertIn(str(numbers_path(self.batch)), prompt)
         self.assertIn(str(self.batch / backlog_loop.BACKLOG_RETRO_DIR / backlog_loop.BACKLOG_RETRO_CAUSES_FILE), prompt)
-        for part in ("cs-backlog add", "cs-backlog seen", "--pipeline", "Fix nothing"):
+        for part in ("cs-backlog add", "cs-backlog seen", "--pipeline", "Fix nothing", "One root cause is one task", "no project name"):
             self.assertIn(part, prompt)
 
     def test_a_cause_with_no_task_and_no_reason_or_no_causes_file_is_named(self) -> None:
         write_numbers(self.batch, TRIPPED_TEXT)
         session = Recorder(causes=self.causes, text=ANSWERED + "explore: agents grep too much\n")
         reason = backlog_retro.run_retro(self.batch, NUMBERS_COMMAND, session, FakeCommand())
-        self.assertEqual(reason, "retro causes with no task and no reason: explore: agents grep too much")
+        self.assertEqual(reason, "retro causes with no known task and no reason: explore: agents grep too much")
+        self.causes.unlink()
+        invented = Recorder(causes=self.causes, text="stuck: a hang. task L8 in the pipeline project\n")
+        self.assertIn("task L8", backlog_retro.run_retro(self.batch, NUMBERS_COMMAND, invented, FakeCommand()) or "")
         self.causes.unlink()
         self.assertEqual(backlog_retro.run_retro(self.batch, NUMBERS_COMMAND, Recorder(), FakeCommand()), "retro session wrote no causes")
 

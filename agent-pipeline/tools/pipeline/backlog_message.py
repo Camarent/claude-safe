@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .backlog_file import Entry
 from .backlog_state import HistoryRow
+from .configuration.backlog import BACKLOG_OTHER_LOOP, BACKLOG_OTHER_ORIGIN
 from .configuration.backlog_loop import (
     BACKLOG_GIVE_UP_DECISION,
     BACKLOG_NOTHING_BUILT,
@@ -113,7 +114,7 @@ def batch_cost(batch_dir: Path) -> float:
 
 
 def self_fed(project: str, origins: Sequence[str], history: Sequence[HistoryRow]) -> int:
-    """-> the previous self-fed value plus one when every origin is this project at a batch in history; otherwise 0. No origins gives 0."""
+    """-> the previous self-fed value plus one when every origin is a loop (_is_loop_origin); otherwise 0. No origins gives 0."""
     if not origins:
         return 0
     batches = {row.batch for row in history}
@@ -123,7 +124,10 @@ def self_fed(project: str, origins: Sequence[str], history: Sequence[HistoryRow]
 
 
 def _is_loop_origin(origin: str, project: str, batches: set[str]) -> bool:
-    """-> True when origin is `project@batch` with this project and a batch in batches. A bare project has no batch, so it is False."""
+    """-> True when origin is `project@batch` with this project and a batch in batches, or the loop of another project.
+    A bare project has no batch, so it is False."""
+    if origin == f"{BACKLOG_OTHER_ORIGIN}{ORIGIN_SEPARATOR}{BACKLOG_OTHER_LOOP}":
+        return True
     name, separator, batch = origin.rpartition(ORIGIN_SEPARATOR)
     return bool(separator) and name == project and batch in batches
 

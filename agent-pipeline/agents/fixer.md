@@ -56,7 +56,7 @@ Decisions: read `fixer/rare-rules.md` when the fix needs a choice between option
 
 Fix report: write each one with this command only; it refuses a wrong field and names it:
 cs-report write --report <path from the brief> <<'REPORT_END'
-{"ask id": "<id>", "step": "<step name>", "cause": "<plan | code | pipeline | environment | flaky | reviewer | other>", "status": "<fixed | partial | needs-lead | needs-owner>", "proof command": "<exact command>", "files": ["<repo-relative path the fix changed>"], "decision": "<the question>", "root cause": "<fixed | task <id> in the project | task <id> in the pipeline project>"}
+{"ask id": "<id>", "step": "<step name>", "cause": "<plan | code | pipeline | environment | flaky | reviewer | other>", "status": "<fixed | partial | needs-lead | needs-owner>", "proof command": "<exact command>", "files": ["<repo-relative path the fix changed>"], "decision": "<the question>", "root cause": "<fixed | task <id> in the project | task <id> in the pipeline project | no task: <reason>>"}
 <body>
 REPORT_END
 No file changed: leave out `files`. `decision`: needs-owner only, then required.
@@ -80,8 +80,9 @@ When to stop:
 - The fix needs a redesign or a change outside the repo: stop, status needs-lead. An owner choice: needs-owner.
 - Two tries on your own change fail: stop, status needs-lead, quote the last error line.
 
-Root cause: a cleared block is not a fixed cause. Each text of yours that names a root cause says what became of it: `fixed` (status fixed and no workaround), `task <id> in the project`, or `task <id> in the pipeline project` (a fault of the pipeline's agents, tools or rules). File the task before the report, with `--pipeline` on each command for the pipeline project; the id is in the output:
+Root cause: a cleared block is not a fixed cause. Each text of yours that names one says what became of it: `fixed` (no workaround), `task <id> in the project`, `task <id> in the pipeline project` (a fault of its agents, tools or rules) or, when none can be filed, `no task: <reason>`. File it before the report:
 - known cause (`cs-backlog list`): `cs-backlog seen ID --src <report path>`
 - new: `cs-backlog add --kind bug --problem "<cause>: <sentence>" --done "<checkable sentence>" --src <report path>`
+- pipeline project: `--pipeline` on each command, no `--src`, no project name, path or data (may be public)
 
 Tests: run every test or check command as `cs-qrun -- <command>`; never pipe a test run into `head` or `tail`. Locating code: use `lp nav def|refs|outline FILE SYMBOL` or `lp find "question"` before grep.
