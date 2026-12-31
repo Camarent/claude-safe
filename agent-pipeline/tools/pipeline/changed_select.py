@@ -25,6 +25,9 @@ from .configuration import (
 )
 
 SKIPPED_FOLDER = "in a folder of third-party or generated files"
+SUPPORT_FILE = "a test support file, not run alone"
+NOT_A_FILE = "not a file"
+FILTERED = "named by a Test line with other options, which may leave out its new tests"
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
 
@@ -86,21 +89,49 @@ def test_files(cwd, paths):
     return [n for n in names if n not in skipped], skipped
 
 
-def unnamed(files, parts):
-    """-> the FILES no Test line part PARTS names, by its path or by the end of it (a bare file name)."""
-    named = [os.path.normpath(s.split(MARKER_NODE_SEP)[0]) for part in parts for s in argv_selectors(split(part))]
-    return [f for f in files if not any(f == n or f.endswith(REPO_PATH_SEP + n) for n in named)]
+def _may_filter(argv, names, bare_cmds):
+    """-> True when the Test line part ARGV that names the test files NAMES may run only some of their tests: a node id, or, unless its other words are
+    one of BARE_CMDS (the project's own commands without files), an option anywhere or a word after the first file. No runner's options are known here."""
+    others = [w for w in argv if w not in names]
+    if any(MARKER_NODE_SEP in n for n in names):
+        return True
+    after = set(argv[argv.index(names[0]) :]) - set(names)
+    return others not in bare_cmds and (bool(after) or any(w.startswith("-") and w != "--" for w in others))
 
 
-def affected_file(cwd, item, takes=lambda _path: False):
-    """-> the repo path of one `Affected tests:` entry in CWD, or "" when it is no test file to run: prose after the path is dropped, `conftest.py` and a path that is not a file are skipped, a bare name is looked up under the tree. An entry counts when its name is a test file name or TAKES says that a pattern of the project covers it."""
+def split_named(files, parts, bare_cmds=()):
+    """-> (the FILES no Test line part of PARTS names, {file: reason} of those named only by parts that _may_filter). A part names a file by its path or
+    by the end of it (a bare file name)."""
+    full: set[str] = set()
+    cut: set[str] = set()
+    for argv in map(split, parts):
+        names = argv_selectors(argv)
+        if names:
+            paths = {os.path.normpath(n.split(MARKER_NODE_SEP)[0]) for n in names}
+            (cut if _may_filter(argv, names, bare_cmds) else full).update(paths)
+
+    def named(path, by):
+        return any(path == n or path.endswith(REPO_PATH_SEP + n) for n in by)
+
+    return [f for f in files if not named(f, full | cut)], {f: FILTERED for f in files if named(f, cut) and not named(f, full)}
+
+
+def affected_entry(cwd, item):
+    """-> (repo path, reason not to run it) of one `Affected tests:` entry in CWD. Prose after the path is dropped; a bare name is looked up under the
+    tree. Any file runs, whatever its name is: the plan named it. ("", "") when nothing in the tree has that name."""
     words = item.replace("`", " ").split()
     name = words[0] if words else ""
-    if os.path.basename(name) == AFFECTED_SKIP_FILE or not (re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(name)) or takes(name)):
-        return ""
-    if os.path.isfile(os.path.join(cwd, name)):
-        return name
-    if "/" in name:
+    path = name if name and os.path.exists(os.path.join(cwd, name)) else _find(cwd, name)
+    if not path:
+        return "", ""
+    if os.path.basename(path) == AFFECTED_SKIP_FILE:
+        return path, SUPPORT_FILE
+    return path, "" if os.path.isfile(os.path.join(cwd, path)) else NOT_A_FILE
+
+
+def _find(cwd, name):
+    """-> the repo path of the first file called NAME (a bare name) in the tree CWD, "" when none; AFFECTED_SKIP_DIRS are not searched."""
+    if not name or "/" in name:
         return ""
     for root, dirs, files in os.walk(cwd):
         dirs[:] = [x for x in dirs if x not in AFFECTED_SKIP_DIRS]
@@ -110,8 +141,8 @@ def affected_file(cwd, item, takes=lambda _path: False):
 
 
 def not_run_note(n):
-    """-> the note for N `Affected tests:` entries that are no runnable test file."""
-    return f"{n} Affected entry(ies) not run: no such test file in the job tree, or conftest.py"
+    """-> the note for N `Affected tests:` entries that name nothing in the tree."""
+    return f"{n} Affected entry(ies) not run: no such file in the job tree"
 
 
 def _imported_by_changes(cwd, top):

@@ -261,7 +261,11 @@ def check_tests(root: str, base: str, test_cmd, source_root: str, runner: Runner
     note = file_commands.not_run_line(left)
     if not problem:
         problem = "\n".join(f"related test red on the job, not on `{base}`: {t}\n{tail}" for t, tail in real)
-    text = problem or f"related tests: {sum(f not in left for _, files in groups for f in files)} run, none red only on the job"
+    text = (
+        file_commands.red_note(test_cmd, problem)
+        if problem
+        else f"related tests: {sum(f not in left for _, files in groups for f in files)} run, none red only on the job"
+    )
     return not problem, "\n".join(filter(None, [text, note]))
 
 

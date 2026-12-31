@@ -87,6 +87,12 @@ class TestMixedChangedTestRunners(unittest.TestCase):
         self.assertEqual(verdict, "FAIL")
         self.assertIn("set a map of file pattern to command", note)
 
+    def test_a_red_command_string_names_the_map_with_one_file_type_too_and_a_map_never_does(self):
+        for cmd, hinted in (("pytest {files}", True), ({"*": "pytest {files}"}, False)):
+            with self.subTest(cmd=cmd):
+                verdict, note, _calls = self.run_case(cmd, [self.TS_B], red=[self.TS_B])
+                self.assertEqual((verdict, "set a map of file pattern to command" in note), ("FAIL", hinted))
+
     def test_one_command_that_finds_nothing_in_a_type_lists_its_files(self):
         verdict, note, _calls = self.run_case("pytest {files}", [self.PY_A, self.TS_B], red=[self.TS_B], exits=[1])
         self.assertEqual(verdict, "DONE")

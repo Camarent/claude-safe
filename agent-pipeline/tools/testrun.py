@@ -37,11 +37,11 @@ from pipeline import (
     worktree_setup,
 )
 from pipeline.changed_select import (
-    affected_file,
+    affected_entry,
     changed_test_files,
     not_run_note,
     red_verdict,
-    unnamed,
+    split_named,
 )
 from pipeline.configuration import (
     ADD_REPO_CMD,
@@ -212,8 +212,7 @@ def _run_files(cwd, cfg, files, runner, slots, limit=None):
         if red and red[0] == SKIPPED:
             left.update(dict.fromkeys(names, red[1]))
         elif red:
-            mixed = isinstance(value, str) and len(groups) > 1
-            return (red[0], f"{red[1]}\n{file_commands.MIXED_HINT}" if mixed else red[1]), left
+            return (red[0], file_commands.red_note(value, red[1])), left
         elif file_commands.FILES_SLOT not in cmd:
             left.update(dict.fromkeys(names, file_commands.NOT_NAMED))
     return None, left
@@ -229,16 +228,13 @@ def _gate(cwd, d, stage, scan):
     return [x for x in lines if not x.startswith(SCAN_NOTE_PREFIXES)], notes
 
 
-def _affected_files(text, value, cwd="."):
-    """-> (files, note): the first AFFECTED_RUN_MAX runnable files of the task's `Affected tests:` line (see affected_file; VALUE is the project's
-    `affected_test_cmd`), and a note when entries are left out: over the cap, or not a test file."""
-    items = [f.strip() for f in task_affected_tests(text).split(",") if f.strip()]
-    files = [f for f in (affected_file(cwd, i, lambda path: file_commands.has_pattern(value, path)) for i in items) if f]
-    rest = len(files) - AFFECTED_RUN_MAX
-    notes = [f"{rest} Affected test file(s) over the cap of {AFFECTED_RUN_MAX} not run here; the final test runs them"] if rest > 0 else []
-    if len(files) < len(items):
-        notes.append(not_run_note(len(items) - len(files)))
-    return files[:AFFECTED_RUN_MAX], "; ".join(notes)
+def _affected_files(text, cwd="."):
+    """-> (files to run, {path: reason} of the entries that exist but do not run, note) of the task's `Affected tests:` line (see affected_entry); the
+    note counts the entries that name nothing in the tree."""
+    entries = [affected_entry(cwd, i) for i in task_affected_tests(text).split(",") if i.strip()]
+    gone = sum(not path for path, _why in entries)
+    files = list(dict.fromkeys(path for path, why in entries if path and not why))
+    return files, {path: why for path, why in entries if why}, not_run_note(gone) if gone else ""
 
 
 def slots_of(text, cfg) -> gate_slots.Slots:
@@ -272,17 +268,19 @@ def _run_line(cwd, c, runner, slots, notes=None, empty_exits=None):
 def _extra_checks(cwd, d, stage, task, text, runner, slots):
     """-> (red verdict or None, notes): the files of the Affected tests line, then the source guards, then the changed or new test files of the job diff that no Test line names (at most `changed_tests_max`); no file goes twice. The first red one returns at once with no notes. One note names every file that did not run; it also goes to the UNRUN_FILE_NAME file of the task, where the reviewer brief finds it on every way to the review."""
     cfg, base = project(d), job_base(cwd, d, stage)
-    affected, note = _affected_files(text, cfg.get(AFFECTED_TEST_CMD_KEY), cwd)
-    changed, not_run = changed_test_files(cwd, base)
-    changed = unnamed(changed, [p for line in [*test_lines(text), *lead_lines(text)] for p in and_parts(line)])
+    affected, not_run, note = _affected_files(text, cwd)
+    changed, skipped = changed_test_files(cwd, base)
+    parts = [p for line in [*test_lines(text), *lead_lines(text)] for p in and_parts(line)]
+    changed, filtered = split_named(changed, parts, file_commands.bare_commands(cfg.get(AFFECTED_TEST_CMD_KEY)))
+    not_run.update({**skipped, **filtered})
     done: set[str] = set()
-    for files, limit in ((affected, None), (gate_source_guards.guard_files(cfg, cwd, base), None), (changed, cfg[CHANGED_TESTS_MAX_KEY])):
+    for files, limit in ((affected, AFFECTED_RUN_MAX), (gate_source_guards.guard_files(cfg, cwd, base), None), (changed, cfg[CHANGED_TESTS_MAX_KEY])):
         todo = [f for f in files if f not in done]
         red, left = _run_files(cwd, cfg, todo, runner, slots, limit)
         if red:
             return red, []
         done.update(todo)
-        not_run.update(left)
+        not_run = {f: why for f, why in not_run.items() if f not in todo} | left
     line = file_commands.not_run_line(not_run)
     Path(d, WORK_DIR, stage, UNRUN_FILE_NAME.format(task=task)).write_text(line, encoding="utf-8")
     return None, [n for n in (note, line) if n]

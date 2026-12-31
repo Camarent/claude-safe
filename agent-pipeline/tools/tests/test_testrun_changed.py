@@ -93,11 +93,40 @@ class TestChangedTestFiles(unittest.TestCase):
 
     def test_a_changed_test_a_test_line_names_does_not_run_again_and_is_not_listed(self):
         for cfg in (self.CFG, ""):
-            for test_line in (f"Test: runtests {self.LISTED} -m browser\n", "Test: runtests test_listed.py\n"):
+            for test_line in (f"Test: runtests {self.LISTED}\n", "Test: runtests test_listed.py\n"):
                 with self.subTest(cfg=cfg, test_line=test_line):
                     verdict, note, calls = self.run_case(test_line, [self.NEW], [self.LISTED], cfg=cfg)
                     self.assertEqual((verdict, len(calls)), ("DONE", 1))
                     self.assertNotIn("not run", note)
+
+    def test_a_changed_test_named_only_by_a_test_line_with_a_filter_is_listed_not_red(self):
+        listed = f"{self.LISTED} (named by a Test line with other options, which may leave out its new tests)"
+        lines = (
+            f"runtests {self.LISTED} -m browser",
+            f"runtests -run TestOld {self.LISTED}",
+            f"runtests {self.LISTED}::test_x",
+            f"runtests {self.LISTED} test_x",
+        )
+        for line in lines:
+            with self.subTest(line):
+                verdict, note, calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED])
+                self.assertEqual((verdict, len(calls)), ("DONE", 1))
+                self.assertIn(listed, note)
+
+    def test_a_changed_test_that_also_ran_in_full_is_not_listed(self):
+        full = (f"Test: runtests {self.LISTED}\n", f"Affected tests: {self.LISTED}\n")
+        for more in full:
+            with self.subTest(more):
+                verdict, note, _calls = self.run_case(f"Test: runtests {self.LISTED} -k x\n{more}", [self.NEW], [self.LISTED])
+                self.assertEqual(verdict, "DONE")
+                self.assertNotIn("not run", note)
+
+    def test_options_of_the_project_command_are_no_filter(self):
+        cfg = json.dumps({"affected_test_cmd": "py -m runtests {files}"})
+        for line, listed in ((f"py -m runtests {self.LISTED}", False), (f"py -m runtests {self.LISTED} -k x", True)):
+            with self.subTest(line):
+                _verdict, note, _calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED], cfg=cfg)
+                self.assertEqual("not run" in note, listed)
 
     def test_a_file_of_another_folder_with_the_same_name_still_runs(self):
         _verdict, _note, calls = self.run_case("Test: runtests a/test_x.py\n", ["a/test_x.py"], ["b/test_x.py"])

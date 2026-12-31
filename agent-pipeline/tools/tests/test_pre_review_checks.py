@@ -504,6 +504,14 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("tests/test_a.py", text)
 
+    def test_a_red_command_string_names_the_map_and_a_map_does_not(self):
+        self.job_commit("tests/test_a.py", "BROKEN\n")
+        for cmd, hinted in ((TEST_CMD, True), ({"*": TEST_CMD}, False)):
+            for runner in (self.runner, lambda _cmd, _cwd: (5, "no tests ran")):
+                with self.subTest(cmd=cmd, runner=runner), mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
+                    passed, text = review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=runner)
+                    self.assertEqual((passed, "set a map of file pattern to command" in text), (False, hinted))
+
     def test_a_test_file_the_job_added_is_never_run_on_the_base(self):
         self.job_commit("tests/test_new.py", "BROKEN\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_new.py"]):

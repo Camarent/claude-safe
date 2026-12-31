@@ -14,7 +14,7 @@ NOTHING_RAN = "its command found nothing to run"
 NOT_NAMED = "its command ran, but takes no file names"
 NO_RUNNER = "the runner of its command is not installed"
 NOT_RUN_PREFIX = "Test files not run: "  # the line of a step report that lists them; the reviewer brief carries it
-MIXED_HINT = "`affected_test_cmd` is one command for files of several types; if it cannot run one type, set a map of file pattern to command"
+MIXED_HINT = "`affected_test_cmd` is one command for every test file; if it cannot run this file type, set a map of file pattern to command"
 
 
 def command_list(value) -> list[str]:
@@ -22,9 +22,14 @@ def command_list(value) -> list[str]:
     return list(value.values()) if isinstance(value, dict) else [value] if value else []
 
 
-def has_pattern(value, path) -> bool:
-    """-> True when VALUE is a map with a pattern that matches PATH."""
-    return isinstance(value, dict) and any(fnmatch.fnmatchcase(path, pattern) for pattern in value)
+def red_note(value, note) -> str:
+    """-> the text NOTE of a red run of the setting VALUE, with MIXED_HINT when VALUE is one command string."""
+    return f"{note}\n{MIXED_HINT}" if isinstance(value, str) else note
+
+
+def bare_commands(value) -> list[list[str]]:
+    """-> the words of each command of VALUE without its files."""
+    return [split(cmd.replace(FILES_SLOT, "")) for cmd in command_list(value)]
 
 
 def command_of(value, path) -> str:

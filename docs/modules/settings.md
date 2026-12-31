@@ -86,7 +86,7 @@ When a repo folder holds its own `pipeline.json`, the limits of the workspace ho
 
 Example for two languages: `{"*.py": "pytest {files}", "web/*.test.ts": "npx vitest run {files}"}`.
 
-A test file never makes a task red when no command takes it, it is over the limit, its command found nothing to run or the program of its command is not installed: the reviewer brief lists it with the reason. So are the files of a command without `{files}`: the command runs, but nothing shows that it ran them. A real failure is red. So is exit 127 or a "not found" text of a program that did start: the tests themselves can give it.
+A test file never makes a task red when no command takes it, it is over the limit, its command found nothing to run or the program of its command is not installed: the reviewer brief lists it with the reason. So are the files of a command without `{files}`: the command runs, but nothing shows that it ran them. The brief also lists a changed test file that only a Test line with other options names, because a filter may leave out its new tests. A real failure is red. So is exit 127 or a "not found" text of a program that did start: the tests themselves can give it.
 
 A changed file that a Test line names is not run again. With `testrun` set to false, the related-tests check runs the changed files.
 
