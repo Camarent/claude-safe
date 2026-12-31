@@ -11,8 +11,8 @@ PORCELAIN_MIN_RECORD = 4  # `XY name`: two status letters, a space and at least 
 
 def _status_entries(path, nested) -> list[tuple[str, list[str]]]:
     """(XY, names) per changed entry of checkout PATH, from `git status --porcelain -z --untracked-files=all`: raw names
-    (no quoting, a new folder lists its files), a rename carries its new and its old name. Untracked nested repos (NESTED)
-    and wt.py's links do not count."""
+    (no quoting, a new folder lists its files), a rename carries its new and its old name. Untracked nested repos (NESTED),
+    linked worktrees of PATH itself and wt.py's links do not count."""
     recs = gitx.run(path, "status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0")
     skip = {n.rstrip("/") for n in nested} | {n for n in worktree_base.LINK if os.path.islink(os.path.join(path, n))}
     entries: list[tuple[str, list[str]]] = []
@@ -26,7 +26,7 @@ def _status_entries(path, nested) -> list[tuple[str, list[str]]]:
         if "R" in xy or "C" in xy:  # -z: the old name follows as its own record
             names.append(recs[i])
             i += 1
-        if xy == "??" and names[0].rstrip("/") in skip:
+        if xy == "??" and (names[0].rstrip("/") in skip or worktree_base.is_own_worktree(path, names[0])):
             continue
         entries.append((xy, names))
     return entries

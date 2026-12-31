@@ -1014,7 +1014,6 @@ E501	agent-pipeline/tools/pipeline/worktree.py	link_private	1
 E501	agent-pipeline/tools/pipeline/worktree_base.py	_catch_up	1
 E501	agent-pipeline/tools/pipeline/worktree_base.py	_stray_ignored	1
 E501	agent-pipeline/tools/pipeline/worktree_base.py	exclude_link	1
-E501	agent-pipeline/tools/pipeline/worktree_base.py	nested_repos	1
 E501	agent-pipeline/tools/pipeline/worktree_base.py	read_manifest	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	<module>	1
 E501	agent-pipeline/tools/pipeline/worktree_marks.py	_base_deleted_all	1

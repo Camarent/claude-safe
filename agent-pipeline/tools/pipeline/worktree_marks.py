@@ -104,10 +104,10 @@ def _untracked_skipped(ln, inner, links) -> bool:
 
 
 def dirty_tree(path, repo, nested=None, skip_link=False) -> list[str]:
-    """Changed paths in a checkout; nested worktrees/repos that sit inside it do not count. NESTED = nested_repos(repo) when the caller has it. SKIP_LINK: PATH is a job worktree part, where a symlink is wt.py's read-only view of a private repo's main copy: no job work, and `git status` there would report the main copy's own edits as the job's. A main checkout that is itself a link is still checked."""
+    """Changed paths in a checkout; nested worktrees/repos that sit inside it do not count. NESTED = checkouts_in(repo) when the caller has it. SKIP_LINK: PATH is a job worktree part, where a symlink is wt.py's read-only view of a private repo's main copy: no job work, and `git status` there would report the main copy's own edits as the job's. A main checkout that is itself a link is still checked."""
     if skip_link and os.path.islink(path):
         return []
-    inner = [n + "/" for n in (worktree_base.nested_repos(repo) if nested is None else nested)]
+    inner = [n + "/" for n in (worktree_base.checkouts_in(repo) if nested is None else nested)]
     links = {
         n for n in worktree_base.LINK if os.path.islink(os.path.join(path, n))
     }  # wt.py's own symlinks: a `node_modules/` ignore entry does not match a symlink
@@ -148,12 +148,13 @@ def dirty_report(a_dir, stage=None) -> str:
     Run before a pipeline starts: a hung or hand-run agent may have left edits.
     With STAGE, a nested repo the stage's plan does not touch is not checked."""
     out = []
-    nested = worktree_base.nested_repos(a_dir)
+    inside = worktree_base.checkouts_in(a_dir)
+    nested = [n for n in inside if not worktree_base.is_own_worktree(a_dir, n)]
     for rel in ["", *(touched_nested(a_dir, stage, nested) if stage else nested)]:
         r = os.path.join(a_dir, rel) if rel else a_dir
         out += [
             f"{rel + ': ' if rel else ''}{ln.strip()}"
-            for ln in dirty_tree(r, r, None if rel else nested)
+            for ln in dirty_tree(r, r, None if rel else inside)
             if not any(ln[3:].startswith(p) for p in PIPELINE_DIRS)
         ]
     if not out:
