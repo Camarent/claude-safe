@@ -238,11 +238,11 @@ def commit(a_dir, stage, task, subject) -> dict:
     _cfg, _branch, parts = worktree_marks.task_parts(a_dir, stage, task)
     out: dict = {}
     for rel, r, w in parts:
-        inner = worktree_base.nested_repos(r)
+        inner = worktree_base.checkouts_in(r)
         if not worktree_marks.dirty_tree(w, r, inner) and not _disk_mode_differs(w):
             out[rel or "."] = None
             continue
-        # a nested repo is excluded so it is not added as a gitlink; a gitignored one is already skipped (and git errors on an exclude of it)
+        # a nested repo or worktree is excluded so it is not added as a gitlink; a gitignored one is already skipped (and git errors on an exclude of it)
         skip = [f":(exclude){n}" for n in inner if gitx.run(w, "check-ignore", "-q", n).returncode != 0]
         worktree_base.git(w, "-c", TRACK_MODE, "add", "-A", "--", ".", *skip)  # the add stages the disk mode too, so a mode-only change is in the index
         for name in worktree_base.LINK:

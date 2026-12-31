@@ -84,6 +84,7 @@
     }
   ],
   "gates_merge": [],
+  "final_gates": "ci",
   "gates_final": [
     {
       "name": "cov",

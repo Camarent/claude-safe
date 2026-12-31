@@ -240,6 +240,12 @@ class ReadCi(RepoCase):
         git(self.d, "init", "-q", "nested")
         self.assertEqual(self.read()[0], "")
 
+    def test_a_worktree_of_the_project_itself_leaves_ci_the_judge(self):
+        self.gh({"ci": OK})
+        git(self.d, "worktree", "add", "-q", "-b", "agent", os.path.join(self.d, ".claude", "worktrees", "agent"))
+        self.assertTrue(pr_checks.ci_judges(self.d, project(self.d)))
+        self.assertEqual(self.read()[0], DONE)
+
     def test_no_origin_gives_no_verdict(self):
         self.gh({"ci": OK})
         git(self.d, "remote", "remove", "origin")
