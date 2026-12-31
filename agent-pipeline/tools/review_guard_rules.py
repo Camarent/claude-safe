@@ -49,7 +49,8 @@ REVIEWER_AGENT = "reviewer"
 
 
 def is_reviewer(agent_type):
-    """True for `reviewer` and for its old generated copy `pl-reviewer` (HOST_AGENT_PREFIX, for one release); other `*-reviewer` agents (pl-ux-reviewer) are not this one."""
+    """True for `reviewer` and, for one release, its old generated copy `pl-reviewer` (HOST_AGENT_PREFIX).
+    Other `*-reviewer` agents (pl-ux-reviewer) are not this one."""
     return isinstance(agent_type, str) and agent_type in (REVIEWER_AGENT, HOST_AGENT_PREFIX + REVIEWER_AGENT)
 
 

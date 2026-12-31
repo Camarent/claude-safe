@@ -5,7 +5,9 @@ from .paths import AGENTS_DIR
 
 # environment variables (names) and their defaults
 ENV_CLAUDE_FLAGS = "WAVE_CLAUDE_FLAGS"  # replaces DEFAULT_FLAGS for headless sessions
-HOST_AGENT_PREFIX = "pl-"  # REMOVE after one release: name prefix of the generated agent copies of older versions; the guards still hold a copy that is installed or loaded in an open session
+# REMOVE after one release: name prefix of the generated agent copies of older versions. The guards still hold a copy that is
+# installed or loaded in an open session.
+HOST_AGENT_PREFIX = "pl-"
 ENV_REVIEW_DIR = "PIPELINE_REVIEW_DIR"  # set for the reviewer session only: the one directory it may edit (tools/review_guard.py)
 ENV_SCRATCH_DIR = "PIPELINE_SCRATCH_DIR"  # set for every agent session: the stage scratch dir WORK_DIR/<stage>/SCRATCH_DIR (also TMPDIR unless pipeline.json test_env sets it); review_guard lets the reviewer write there
 ENV_REPORT_FILE = "PIPELINE_REPORT_FILE"  # set for every dispatched agent session: the absolute path of its report file, the only one cs_report.py then writes; the vibe pre_tool guard lets that one path be written outside the worktree

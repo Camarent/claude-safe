@@ -279,7 +279,6 @@ E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	checkout_lock	1
 E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	take_lock	1
 E501	agent-pipeline/tools/pipeline/cli_wave_status.py	_follow_status	1
 E501	agent-pipeline/tools/pipeline/cmd_trap.py	<module>	1
-E501	agent-pipeline/tools/pipeline/cmdindex.py	root	1
 E501	agent-pipeline/tools/pipeline/configuration/audit.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/backlog.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/backlog_loop.py	<module>	3
