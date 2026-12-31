@@ -23,7 +23,7 @@ def _rows(repo: str, spec: str) -> Iterator[tuple[str, int]]:
             yield path, int(added) + int(deleted)
 
 
-def _attributed(repo: str, paths: list[str]) -> set[str]:
+def attributed(repo: str, paths: list[str]) -> set[str]:
     """-> the PATHS that .gitattributes marks with GENERATED_ATTRIBUTE."""
     try:
         done = gitx.run(repo, "check-attr", "--stdin", "-z", GENERATED_ATTRIBUTE, stdin_text="".join(f"{path}\0" for path in paths))
@@ -40,5 +40,5 @@ def changed_lines(workspace: str, repo: str, spec: str) -> int:
     if not rows:
         return 0
     made = [path.rstrip("/") for row in project(workspace)[REGENERATE_KEY] for path in row["paths"]]
-    skip = _attributed(repo, list(rows)) | set(generated_among(repo, rows, marker(workspace)))
+    skip = attributed(repo, list(rows)) | set(generated_among(repo, rows, marker(workspace)))
     return sum(n for path, n in rows.items() if path not in skip and not any(path == m or path.startswith(f"{m}/") for m in made))

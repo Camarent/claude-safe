@@ -251,26 +251,6 @@ PUBLIC_WORDS_NOTE = (
 )
 
 
-REMOVED_WORD_NOTE = (
-    " The task takes a word or name out: before the report run `git grep -n -i -w '<word>' -- <each source file you changed or moved>` for each such word,"
-    " also in docstrings, comments, help texts and messages. Fix every hit, or list it in the report as `word left: <file> <why it stays>`;"
-    " with no hit left write `word left: none`."
-)
-REMOVED_WORD_RE = re.compile(
-    r"\b(?:drop|remove|retire|replace)(?:s|d|ped)?\b[^.\n]{0,80}?\b(?:wording|terms?|words?)\b"
-    r"|\b(?:drop|remove|retire|replace|delete)(?:s|d|ped)?\b[^.\n]{0,40}?\b(?:mentions?|occurrences?|traces?) of\b"
-    r"|\bno longer (?:says?|mentions?|reads?|names?)\b"
-    r"|\brenam(?:e|es|ed) (?:\S+ ){0,2}to\b|\bno (?:[\w-]+ ){0,3}wording\b",
-    re.IGNORECASE,
-)
-
-
-def removed_word_note(task_file) -> str:
-    """Dev brief line for a task whose title, Goal or Done takes a word or name out of the text: the search that lists what is left; '' otherwise."""
-    lines = read_text(task_file).splitlines()
-    return REMOVED_WORD_NOTE if any(REMOVED_WORD_RE.search(line) for line in lines if line.startswith(("# ", "Goal:", "Done:"))) else ""
-
-
 def mentions(paths, words) -> bool:
     """True when any existing file in paths contains one of words (case-sensitive)."""
     return any(any(w in read_text(p) for w in words) for p in paths if p and os.path.isfile(p))

@@ -25,23 +25,15 @@ from .configuration import (
 from .configuration.entry_flow import UNCHECKED_KEY
 from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_OTHER, CODE_STUB, CODE_UNPROVEN
 from .configuration.status_marks import (
-    EARLIER_ANSWERS,
-    FINDING_ID_KEY,
     FINDING_SKIP_PATTERN,
     FINDINGS_BLOCK_REASON,
     FINDINGS_ERROR_REASON,
     FINDINGS_KEY,
     FINDINGS_OVER_CLEAN_REASON,
     FINDINGS_OVER_FAIL_REASON,
-    MANUAL_ANSWERS,
     MARK_COUNTS,
-    MARK_DROPPED,
-    MARK_EARLIER,
     MARK_FINDINGS_ERROR,
-    MARK_GATE,
-    MARK_MANUAL,
     MARK_NEED,
-    MARK_PLAN_GAP,
     MARK_TYPES,
     MARK_VERDICT,
     NEED_MAX,
@@ -62,6 +54,7 @@ from .configuration.step_texts import (
 from .configuration.verdicts import EXAMINER, PLAN_ERROR, SCRIPT, SPEC_CONFLICT, SUCCESS_VERDICTS, VERDICT_STRICTNESS
 from .event_cause import code_of_reason
 from .findings import findings_counts, findings_error, has_blocking
+from .mark_shapes import mark_shape_ok
 
 __all__ = ["AUDITORS", "KILLED_RC", "UNCLEAR_REASONS"]  # re-exported for the other modules; the other imports above are used here
 
@@ -309,36 +302,6 @@ def _add_findings(data: dict, block: dict) -> None:
 def _int_counts(counts: object) -> bool:
     """True when every count of a counts mark is an int (a bool is no count)."""
     return isinstance(counts, dict) and all(isinstance(n, int) and not isinstance(n, bool) for n in counts.values())
-
-
-def _is_manual_row(row: object) -> bool:
-    """-> True for one answer of an acceptance reviewer: the item number, a word of MANUAL_ANSWERS and its evidence."""
-    if not isinstance(row, dict) or not isinstance(row.get("item"), int) or isinstance(row["item"], bool):
-        return False
-    return row.get("answer") in MANUAL_ANSWERS and isinstance(row.get("evidence"), str) and bool(row["evidence"].strip())
-
-
-def _is_answer_row(row: object, words: tuple[str, ...] = ()) -> bool:
-    """-> True for one answer to a finding: its id, a reason and, when WORDS are given, one of them as the answer."""
-    if not isinstance(row, dict) or not all(isinstance(row.get(key), str) and row[key].strip() for key in (FINDING_ID_KEY, "reason")):
-        return False
-    return not words or row.get("answer") in words
-
-
-def mark_shape_ok(key, value) -> bool:
-    """True when a dict mark has the keys its readers index: plan_gap {cause, text} (or {} for no gap), gate {kind, why}, both str;
-    manual rows {item, answer, evidence}; earlier rows {id, answer, reason}, dropped rows {id, reason}. Other marks: True. Call after the type check."""
-    if key == MARK_PLAN_GAP:
-        return value == {} or (isinstance(value.get("cause"), str) and isinstance(value.get("text"), str))
-    if key == MARK_GATE:
-        return isinstance(value.get("kind"), str) and isinstance(value.get("why"), str)
-    if key == MARK_MANUAL:
-        return all(_is_manual_row(row) for row in value)
-    if key == MARK_EARLIER:
-        return all(_is_answer_row(row, EARLIER_ANSWERS) for row in value)
-    if key == MARK_DROPPED:
-        return all(_is_answer_row(row) for row in value)
-    return True
 
 
 def block_int(text, key) -> int | None:

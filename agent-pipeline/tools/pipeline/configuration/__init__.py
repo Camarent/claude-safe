@@ -63,6 +63,7 @@ _SUBMODULES = (
     "removed",
     "reviewer_output",
     "retro_lists",
+    "review_ready",
     "serve",
     "setting_parsers",
     "status_marks",

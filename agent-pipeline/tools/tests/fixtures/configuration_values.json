@@ -2188,6 +2188,9 @@
    "check_error": {
     "class": "bool"
    },
+   "claims": {
+    "class": "dict"
+   },
    "counts": {
     "class": "dict"
    },
@@ -2250,6 +2253,9 @@
    },
    "spec_conflict": {
     "class": "str"
+   },
+   "still_used": {
+    "class": "dict"
    }
   },
   "facade.MARK_VERDICT": "verdict",

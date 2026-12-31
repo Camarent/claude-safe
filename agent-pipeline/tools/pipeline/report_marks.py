@@ -38,13 +38,13 @@ from .configuration.status_marks import (
     STATUS_FENCE,
 )
 from .configuration.verdicts import PLAN_ERROR, SPEC_CONFLICT
+from .mark_shapes import mark_shape_ok
 from .steps_fields import escalate_reason
 from .verdicts import (
     CHECK_ERROR_RE,
     NEED_LINE_RE,
     block_defects,
     is_nit_only_fail,
-    mark_shape_ok,
     status_block,
 )
 
