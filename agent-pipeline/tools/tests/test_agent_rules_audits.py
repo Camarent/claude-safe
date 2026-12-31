@@ -48,8 +48,14 @@ class AuditAndReviewRules(unittest.TestCase):
             rows = [{"id": i, "audit": "audit-x", "severity": "wrong", "place": "", "text": "x"} for i in ids]
             with self.subTest(agent=agent):
                 self.assertIn("VERDICT: FIXES", task_report(f"{example}\na.py:3 what is wrong", agent, step, rows))
-                for word in ("`id`", "`earlier`", "`fixed`", "`open`", "`wrong finding`"):
-                    self.assertIn(word, text)
+                self.assertTrue(agent == "examiner" or "`~/.claude/practices/audits.md`" in text)
+
+    def test_the_shared_rule_of_the_finding_ids_stands_in_the_audit_practice(self):
+        path = os.path.join(AGENTS, "..", "practices", "audits.md")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        for word in ("`id`", "`earlier`", "`fixed`", "`open`", "`wrong finding`", "critical and high are `wrong`, medium is `risky`"):
+            self.assertIn(word, text)
 
     def test_the_planner_answers_each_finding_and_sweeps_the_notes(self):
         self.assert_rule("architect", "audit-fix plan:", "`answers: <audit>/<id>`", "`dropped`", "one sweep task", "no class search", "drop-task")

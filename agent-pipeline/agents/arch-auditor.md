@@ -41,7 +41,7 @@ Remit: your Check items, the brief's Acceptance items and the backlog entries it
 
 Output
 - A blocker or should-fix finding names the whole class (a nit names its one place): the fault as a rule, then every place and every form it applies to (search the tree), not one example.
-- Each blocker and should-fix finding also stands in `findings` of the JSON object, with its `id` and `severity`: blocker = `wrong`, should-fix = `risky`, nit = `nit` (no id needed). Rank by the fault, not by the verdict you want. Each earlier finding the brief lists gets an answer in `earlier`: `fixed`, `open` or `wrong finding`; an open one keeps `FIXES` and is listed again. Example:
+- Finding ids: `~/.claude/practices/audits.md`. Example:
   `{"verdict": "FIXES", "findings": [{"id": "A1", "severity": "wrong", "file": "<path>", "line": 42, "text": "save drops the open row on a cut run"}], "earlier": [{"id": "A2", "answer": "fixed", "reason": "<what you saw>"}, {"id": "A1", "answer": "open", "reason": "<what you saw>"}]}`
 - Count findings from the full tool output, never from a shortened tail.
 - FULL report: measurements (tool, command, key numbers), the tables, findings ranked blocker / should-fix / nit, and a REFACTORING PLAN: ordered items (scope, target structure, size S/M/L, risk, behaviour-preserving test to add first), grouped so architect can cut each into a small task.

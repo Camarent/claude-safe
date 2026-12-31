@@ -336,13 +336,20 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     if verdict == FIXES and not says_fixes:
         verdict, reason = CLEAN, NITS_ONLY_REASON
     verdict, reason, fields = intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
+    result, own = _with_security(root, d, body, (verdict, reason, fields), own, evs)
+    as_whole = says_fixes or (result[0] == ESCALATE and unlisted(body))
+    return _with_open(d, body, result, own or ([whole_report(d["task"])] if as_whole else []))
+
+
+def _with_security(root: str, d: dict, body: str, result: tuple[str, str, dict], own: list[dict], evs: list[dict]) -> tuple[tuple[str, str, dict], list[dict]]:
+    """-> (RESULT, OWN) of the audit report BODY of dispatch D with the security findings outside the entries that block: one makes a CLEAN a FIXES."""
+    verdict, reason, fields = result
     blocking = security_findings(root, d, body, evs) if verdict in (CLEAN, FIXES, ESCALATE) else []
-    if blocking:
-        reason = reason if verdict != CLEAN else f"security finding outside the entries: {blocking[0]}"
-        verdict, fields = FIXES if verdict == CLEAN else verdict, {**fields, OFF_ENTRY_SECURITY_FIELD: blocking}
-        own = _own_rows(d["task"], body, _off_entry(blocking, own))
-    as_whole = says_fixes or (verdict == ESCALATE and unlisted(body))
-    return _with_open(d, body, (verdict, reason, fields), own or ([whole_report(d["task"])] if as_whole else []))
+    if not blocking:
+        return result, own
+    if verdict == CLEAN:
+        verdict, reason = FIXES, f"security finding outside the entries: {blocking[0]}"
+    return (verdict, reason, {**fields, OFF_ENTRY_SECURITY_FIELD: blocking}), _own_rows(d["task"], body, _off_entry(blocking, own))
 
 
 def _own_rows(step: str, body: str, more: Iterable[dict] = ()) -> list[dict]:
@@ -359,6 +366,14 @@ def _off_entry(security: list[str], own: list[dict]) -> list[dict]:
     return [{"severity": SEVERITY_RISKY, "text": line} for line in security if ids.isdisjoint(re.findall(r"[\w.-]+", line))]
 
 
+def _earlier_open(d: dict, body: str, verdict: str, own_ids: set[str]) -> list[dict]:
+    """-> the findings dispatch D was asked to answer that its report BODY leaves open, without those it lists again (OWN_IDS). An ESCALATE settles no whole
+    report: its rerun goes through it."""
+    asked = d.get(EVENT_ASKED_KEY) or []
+    whole = [row for row in asked if row["id"] == WHOLE_REPORT] if verdict == ESCALATE else []
+    return [row for row in [*still_open(body, asked), *whole] if row["id"] not in own_ids]
+
+
 def _with_open(d: dict, body: str, result: tuple[str, str, dict], own: list[dict]) -> tuple[str, str, dict]:
     """-> RESULT (verdict, reason, report event fields) of the audit report BODY of dispatch D with the findings it leaves open: its OWN ones and those of the
     earlier audit it was asked to answer and did not close. One of those makes the verdict FIXES, also when the auditor wrote CLEAN; an
@@ -366,10 +381,7 @@ def _with_open(d: dict, body: str, result: tuple[str, str, dict], own: list[dict
     verdict, reason, fields = result
     if verdict not in (CLEAN, FIXES, NOT_CHECKED, ESCALATE):
         return result
-    ids = {row["id"] for row in own}
-    asked = d.get(EVENT_ASKED_KEY) or []
-    whole = [row for row in asked if row["id"] == WHOLE_REPORT and verdict == ESCALATE]  # nothing is settled yet: the rerun goes through it
-    earlier = [row for row in [*still_open(body, asked), *whole] if row["id"] not in ids]
+    earlier = _earlier_open(d, body, verdict, {row["id"] for row in own})
     if verdict == ESCALATE:
         return verdict, reason, {**fields, EVENT_OPEN_KEY: [*own, *earlier]}
     if earlier and verdict != FIXES:
@@ -382,19 +394,21 @@ def _with_open(d: dict, body: str, result: tuple[str, str, dict], own: list[dict
 
 def open_rows(a, evs: list[dict], step: str, final: tuple[str, ...] = ()) -> list[dict]:
     """-> the findings the newest report of audit STEP leaves open, from the stage log EVS. FINAL: look for the newest one with a verdict of these, past a
-    BLOCKED run. A report event of an older version has no such field: then they
-    are read from the kept report, with an id for each that has none."""
+    BLOCKED run. A report event of an older version has no such field: then they are read from the kept report."""
     reports = [e for e in evs if e.get("ev") == EV_REPORT and str(e.get("task", "")).removesuffix(AUDIT_ESCALATE_SUFFIX) == step]
-    reports = [e for e in reports if not final or e.get("verdict") in final]
-    if not reports or reports[-1].get("verdict") not in (FIXES, ESCALATE):
+    newest: dict = next((e for e in reversed(reports) if not final or e.get("verdict") in final), {})
+    if newest.get("verdict") not in (FIXES, ESCALATE):
         return []
-    if EVENT_OPEN_KEY in reports[-1]:
-        return reports[-1][EVENT_OPEN_KEY]
+    return newest[EVENT_OPEN_KEY] if EVENT_OPEN_KEY in newest else _kept_rows(a, step, newest)
+
+
+def _kept_rows(a, step: str, event: dict) -> list[dict]:
+    """-> the findings the kept report file of audit STEP leaves open, with an id for each that has none; EVENT: its report event."""
     body = read_text(work_path(os.path.join(a.dir, WORK_DIR, a.stage), audit_report_name(step) or step))
-    off_entry = [{"text": t} for t in reports[-1].get(OFF_ENTRY_SECURITY_FIELD, [])]
+    off_entry = [{"text": t} for t in event.get(OFF_ENTRY_SECURITY_FIELD, [])]
     own = rows(step, blocking_findings(body)) if entry_of_step(step) else _own_rows(step, body, off_entry)
     says_none = nits_only("", body) or (status_block(body) or {}).get(MARK_VERDICT) == CLEAN
-    names_none = not unlisted(body) if reports[-1]["verdict"] == ESCALATE else says_none
+    names_none = not unlisted(body) if event["verdict"] == ESCALATE else says_none
     return own or ([] if names_none else [whole_report(step)])
 
 

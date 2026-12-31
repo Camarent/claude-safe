@@ -133,14 +133,22 @@ def answer_fault(role_lists: bool, body: str, verdict: str, asked: list[dict] | 
     fault = _list_fault(body) if role_lists else ""
     if fault or verdict == ESCALATE:  # after an ESCALATE the rerun answers the earlier findings
         return fault
+    if fault := _answers_fault(body, verdict, asked or ()):
+        return fault
+    if role_lists and verdict == FIXES and not listed(body) and ANSWER_OPEN not in answers(body).values():
+        return f'{FIXES} needs each blocker ({SEVERITY_WRONG}) and should-fix ({SEVERITY_RISKY}) finding in "{FINDINGS_KEY}", with its "{FINDING_ID_KEY}"'
+    return ""
+
+
+def _answers_fault(body: str, verdict: str, asked: Iterable[dict]) -> str:
+    """-> why the answers of audit report BODY with VERDICT to the earlier findings ASKED are refused: one is missing, or one is open under another verdict
+    than FIXES; "" when they stand."""
     said = answers(body)
-    if left := [row["id"] for row in asked or () if row["id"] not in said and row["id"] != WHOLE_REPORT]:
+    if left := [row["id"] for row in asked if row["id"] not in said and row["id"] != WHOLE_REPORT]:
         return f'"{MARK_EARLIER}" answers no {", ".join(left)}: give each earlier finding the answer {ANSWER_FIXED}, {ANSWER_OPEN} or {ANSWER_WRONG}'
     still = [name for name, word in said.items() if word == ANSWER_OPEN]
     if still and verdict != FIXES:
         return f"{', '.join(still)} is still open: the verdict is {FIXES}"
-    if role_lists and verdict == FIXES and not listed(body) and not still:
-        return f'{FIXES} needs each blocker ({SEVERITY_WRONG}) and should-fix ({SEVERITY_RISKY}) finding in "{FINDINGS_KEY}", with its "{FINDING_ID_KEY}"'
     return ""
 
 
