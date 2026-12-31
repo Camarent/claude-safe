@@ -63,6 +63,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- a linked git worktree of the project itself (an agent or job checkout inside it) no longer counts as a nested repo, so `final_gates: ci` works in a project that has some; a separate nested repo still keeps the final gates local. This repo now sets `final_gates` to `ci`
 - tests: a test file no longer reports "0 tests ran" at random: a test that ran the feature driver while another test wrote into the tools folder made the driver restart itself, which replaced the test process; the restart is now passed in by `wave.py` and a run without it never replaces its process
 - tests: the rerun in a bare copy (`test_foreign_repo.py`) uses the workers of the run around it; it asked the shared pool for its own, waited 120 s for them on a busy host and then ran the 660 files one by one into its 600 s limit
 - tests: `ptest.py` tells each test file its worker count (`PIPELINE_TEST_WORKERS`), so a test run inside a test file takes no more workers than the run around it was granted

@@ -90,12 +90,16 @@ def _is_link_view(path) -> bool:
     return os.path.islink(path) and (os.path.basename(path) in worktree_base.LINK or os.path.exists(os.path.join(path, ".git")))
 
 
+def _is_aside(top, nested, path) -> bool:
+    """True for an untracked PATH of TOP that is no work of TOP: a repo of NESTED, a linked worktree of TOP itself or a link view."""
+    return path.rstrip("/") in nested or worktree_base.is_own_worktree(top, path) or _is_link_view(os.path.join(top, path))
+
+
 def _own_tree(top, nested) -> str | None:
-    """Tree sha of the files of the repo at TOP (NESTED repos aside) -> str, or None (untracked file, git error)."""
+    """Tree sha of the files of the repo at TOP (NESTED repos and its own linked worktrees aside) -> str, or None (untracked file, git error)."""
     untracked = _paths(top, "--others", "--exclude-standard")
     ignored = _paths(top, "--cached", "--ignored", "--exclude-standard")
-    inner = {n + "/" for n in nested}
-    if untracked is None or ignored is None or any(p not in inner and not _is_link_view(os.path.join(top, p)) for p in untracked):
+    if untracked is None or ignored is None or any(not _is_aside(top, nested, p) for p in untracked):
         return None
     tmp = tempfile.mkdtemp(prefix="gate-tree-")
     try:

@@ -140,7 +140,7 @@ def no_checks(checks) -> bool:
 
 def ci_judges(repo, cfg) -> bool:
     """True when CI judges the final gates of REPO: the project says so (`final_gates`), and the repo has an `origin` and no nested
-    local repo, whose work CI cannot see."""
+    local repo, whose work CI cannot see (a linked worktree of REPO itself is none)."""
     return final_gates_on_ci(cfg) and has_origin(repo) and not worktree_base.nested_repos(repo)
 
 
