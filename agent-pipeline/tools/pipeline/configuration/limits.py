@@ -295,16 +295,6 @@ MAIN_DIRT_REWORK_NOTE = (  # dev rework line when the rework file holds a MAIN-D
     " MAIN-DIRT was reported for this task: the main checkout changed while it ran. Your job worktree root is your current directory "
     "(shown as `.`); write only there, by paths relative to it or absolute under it, never into the main checkout."
 )
-# report line for a gate failure that is not the task's (red on the stage base too, or green on an unchanged rerun): `base-flake: <failing test ids>`
-BASE_FLAKE_PREFIX = "base-flake:"
-FAIL_ID_RES = (  # regexes (group 1 = test id) that read the failing test ids out of a gate's output: pytest summary, unittest header, a plain `FAIL name` line
-    r"(?m)^FAILED\s+(?!\()(\S+)",  # not `FAILED (failures=1)`: unittest's count line names no test
-    r"(?m)^(?:FAIL|ERROR):\s+(\S+(?: \([\w.]+\))?)",
-    r"(?m)^FAIL\s+(\S+)",
-)
-FAIL_IDS_SHOWN = 10  # failing test ids named in a base-flake line
-# the test file a red gate's output names; exactly one of them makes the gate a collision candidate (rerun that file alone)
-COLLISION_FILE_RE = r"\btest_\w+\.py\b"
 RED_GATE_RULE = "A red gate counts against this task, also when it is red on the base: if you cannot fix it inside the task, reply `BLOCKED: <gate>: <test>`."
 LINK_FIX = (
     "If the task needs that repo, run `{add_repo}` (it gives your job worktree a real worktree of it; edit and commit there) and list the "
@@ -329,11 +319,6 @@ LINK_UNSAVED_NOTE = (
 )
 BASE_WHY_BRANCH = "the main checkout is on `{have}`, not the stage branch `{want}`"
 BASE_WHY_DIRTY = "the main checkout has uncommitted changes"
-CLEAR_WHY_BAD_RC = "exit {rc} (timeout or cannot run) is never cleared"
-CLEAR_WHY_NO_CMD = "the stage base has no such command"
-CLEAR_WHY_GREEN = (
-    "green on the stage base, or it fails tests the stage base does not pass, so the failure is this task's or a collision with a gate run of another task"
-)
 GATE_LABELS = {"gates": "gate", "gates_merge": "gates_merge", "gates_final": "gates_final"}  # plan_check: how a pipeline.json gate list names its entries
 EV_FORCED_REMOVE = (
     "forced_remove"  # a worktree removed with --force although its refusal check fired; carries no `task` key (the retry ladder reads every event with one)

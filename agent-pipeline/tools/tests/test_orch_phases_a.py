@@ -82,8 +82,7 @@ class FinalTestOrderTest(unittest.TestCase):
         self.assertNotIn("final-test-2", self.ids(evs))
 
     def test_green_rerun_on_older_head_still_schedules_final_test_2(self):
-        triage = [{"ev": "report", "task": "final-test-triage", "verdict": "FAIL", "file": "/r/tr.md"}]
-        evs = [*self.failed_run(), *self.rerun("1" * 40, "DONE"), *triage]
+        evs = [*self.failed_run(), *self.rerun("1" * 40, "DONE")]
         self.assertIn("final-test-2", self.ids(evs))
 
     def test_green_rerun_on_current_head_ends_tests_before_the_merge_builders(self):

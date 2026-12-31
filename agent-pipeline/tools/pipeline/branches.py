@@ -4,7 +4,6 @@ import json
 import logging
 import os
 import re
-import shlex
 import subprocess
 import sys
 
@@ -29,13 +28,9 @@ from .configuration import (
     PREFLIGHT_KEY,
     PREFLIGHT_MARKER,
     PREFLIGHT_MSG_MAX,
-    PREFLIGHT_SOLO_IDS_MARK,
-    PREFLIGHT_SOLO_KEY,
     RED_BASE_LAST_LINE,
     RED_BASE_MISSING_LINE,
     RED_BASE_TIMEOUT_LAST_LINE,
-    SOLO_FAIL_LINE,
-    SOLO_GREEN_LINE,
     TEST_TIMEOUT_EXIT,
     WORK_DIR,
     project,
@@ -118,27 +113,7 @@ def _run_preflight(a, cfg, repo, folder, head):
     if ids:
         _log_known_red(a, ids)
         return ""
-    return _red_base_message(bad, names, cfg, _solo_rerun(cfg, repo, env, bad, a.dir))
-
-
-def _solo_rerun(cfg, repo, env, bad, workspace=None):
-    """-> {test id: passed alone} for the FAILED ids of BAD after one run of just those ids through the `preflight_solo_rerun` command; None when no rerun: the template is empty, a gate timed out or could not run, a red gate named no FAILED id (a crash), or the rerun itself crashed."""
-    from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
-
-    template = cfg.get(PREFLIGHT_SOLO_KEY) or ""
-    ids: list[str] = []
-    for _c, rc, _secs, text in bad:
-        found = re.findall(KNOWN_RED_FAILED_RE, text, re.M)
-        if not template or rc in final_check.WARN_BAD_RC or not found:
-            return None
-        ids.extend(found)
-    ids = list(dict.fromkeys(ids))
-    cmd = template.replace(PREFLIGHT_SOLO_IDS_MARK, " ".join(shlex.quote(i) for i in ids))
-    _c, rc, _secs, text = final_check.run_all([cmd], repo, env, workspace=workspace)[0]
-    failing = set(re.findall(KNOWN_RED_FAILED_RE, text, re.M))
-    if rc in final_check.WARN_BAD_RC or (rc and not failing):
-        return None
-    return {i: i not in failing for i in ids}
+    return _red_base_message(bad, names, cfg)
 
 
 def _known_red_ids(bad, known, names):
@@ -177,8 +152,8 @@ def _log_known_red(a, ids):
         logger.warning("known-red run %s: backlog entry not filed: %s", ids_text, err)
 
 
-def _red_base_message(bad, names, cfg, solo=None):
-    """-> the blocked text for the failed gates BAD: last lines per gate (TIMED OUT when rc is TEST_TIMEOUT_EXIT), then one line per SOLO id (its solo rerun verdict), the missing-binaries line and the fix hint (kept within PREFLIGHT_MSG_MAX). The last line names the first gate that failed, not timed out; only when every bad gate timed out it is the timeout line."""
+def _red_base_message(bad, names, cfg):
+    """-> the blocked text for the failed gates BAD: last lines per gate (TIMED OUT when rc is TEST_TIMEOUT_EXIT), then the missing-binaries line and the fix hint (kept within PREFLIGHT_MSG_MAX). The last line names the first gate that failed, not timed out; only when every bad gate timed out it is the timeout line."""
     detail = []
     for c, rc, secs, text in bad:
         verdict = "TIMED OUT" if rc == TEST_TIMEOUT_EXIT else "FAILED"
@@ -188,8 +163,6 @@ def _red_base_message(bad, names, cfg, solo=None):
     missing = _missing_binaries("\n".join(r[3] for r in bad), cfg.get(MISSING_BINARIES_KEY, []))
     if missing:
         tail.append(RED_BASE_MISSING_LINE.format(names=", ".join(missing)))
-    for test_id, passed in (solo or {}).items():
-        tail.append((SOLO_GREEN_LINE if passed else SOLO_FAIL_LINE).format(id=test_id))
     failed = [r for r in bad if r[1] != TEST_TIMEOUT_EXIT]
     if failed:
         tail.append(RED_BASE_LAST_LINE.format(gate=names.get(failed[0][0], failed[0][0])))

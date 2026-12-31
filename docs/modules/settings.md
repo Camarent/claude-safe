@@ -100,9 +100,7 @@ All are off until the project names its own commands.
 |---|---|---|
 | `docs_links_cmd` | none | the links check the final-docs brief names |
 | `dev_gate_full_cmds` | `[]` | the project's full gate commands: the dev brief says never to run them, and `dev_gate_audit` warns when a dev did |
-| `preflight_solo_rerun` | none | command that runs the failed tests of a red base alone, once (`{ids}`): green there is a load flake |
-| `gate_base_check` | false | a red task gate also runs on the stage base; a command red there too does not count against the task |
-| `gate_collision_reruns` | 0 | reruns of the one test file a red task gate names; green alone is a collision |
+| `gate_flake_rerun` | true | a red command of a task gate, a merge gate or the final test runs once more, unchanged; green then is a flake, named in the report |
 | `test_ban` | `[]` | list of `{"pattern", "use"}`: a `Test:` command that matches is a plan error (`testban:`) that names `use` |
 
 ### `early_plan`

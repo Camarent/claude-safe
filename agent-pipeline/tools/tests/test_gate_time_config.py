@@ -18,7 +18,6 @@ from pipeline.configuration import (
     GATE_TIME_WARN_KEY,
     MERGE_ONLY_TESTS_DEFAULT,
     MERGE_ONLY_TESTS_KEY,
-    PREFLIGHT_SOLO_KEY,
     PROJECT_DEFAULTS,
     project,
 )
@@ -84,7 +83,6 @@ class TestRepoGates(unittest.TestCase):
 
     def test_this_repo_names_its_own_dev_script_commands(self):
         self.assertEqual(self.cfg[DEV_GATE_FULL_CMDS_KEY], ["scripts/dev.sh cov", "scripts/dev.sh gate"])
-        self.assertEqual(self.cfg[PREFLIGHT_SOLO_KEY], "scripts/dev.sh pytest {ids}")
         self.assertEqual(self.cfg[DOCS_LINKS_CMD_KEY], "scripts/dev.sh links")
         self.assertIn("scripts/dev.sh pytest {files}", self.cfg[DB_FIXTURE_NOTICE_KEY])
 

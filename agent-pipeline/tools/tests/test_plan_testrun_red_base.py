@@ -1,5 +1,6 @@
-"""plan testrun: a Test line that is red on the base is refused (judge, gate_cmds_of), and the feature driver's plan_phase returns that problem (fake runner, throwaway git repo; no real test suite runs)."""
+"""plan testrun: a Test line that is a configured gate and red on the base is refused (judge, gate_cmds_of), and the feature driver's plan_phase returns that problem (fake runner, throwaway git repo; no real test suite runs)."""
 
+import json
 import os
 import sys
 import unittest
@@ -28,25 +29,6 @@ class RedBaseJudge(unittest.TestCase):
         with open(os.path.join(self.wt, TEST_FILE), "w", encoding="utf-8") as f:
             f.write("def test_a():\n    assert False\n")
 
-    def test_refuses_failed_id_of_a_test_file_at_head(self):  # C1
-        msg = plan_testrun.judge(TASK, f"scripts/dev.sh pytest {TEST_FILE}", 1, FAILED, wt=self.wt)
-        self.assertIn(TASK, msg)
-        self.assertIn(f"scripts/dev.sh pytest {TEST_FILE}", msg)
-        self.assertIn(TEST_ID, msg)
-
-    def test_accepts_failed_id_named_by_the_done_line(self):  # C5
-        done = f"fix {TEST_ID} so it passes"
-        self.assertEqual(plan_testrun.judge(TASK, f"scripts/dev.sh pytest {TEST_FILE}", 1, FAILED, wt=self.wt, done=done), "")
-
-    def test_refuses_red_id_when_done_names_only_a_longer_id(self):  # C5 whole-id match
-        done = "fix tests/test_x.py::test_abc so it passes"
-        msg = plan_testrun.judge(TASK, f"scripts/dev.sh pytest {TEST_FILE}", 1, FAILED, wt=self.wt, done=done)
-        self.assertIn(TEST_ID, msg)
-
-    def test_accepts_failed_id_of_a_file_the_task_creates(self):  # C3
-        out = "FAILED tests/test_new.py::test_b - AssertionError\n"
-        self.assertEqual(plan_testrun.judge(TASK, "scripts/dev.sh pytest tests/test_new.py", 1, out, wt=self.wt), "")
-
     def test_refuses_configured_gate_with_or_without_qrun(self):  # C2
         gates = plan_testrun.gate_cmds_of(GATE_CFG)
         for cmd in (GATE_CMD, f"cs-qrun -- {GATE_CMD}"):
@@ -72,6 +54,9 @@ class RedBaseJudge(unittest.TestCase):
         }
         self.assertEqual(plan_testrun.gate_cmds_of(cfg), {"a-gate", "b-gate", "c-gate", "j-gate"})
 
+    def test_accepts_a_failing_test_line_whatever_its_output_names(self):  # the exit code and the command decide, not the output
+        self.assertEqual(plan_testrun.judge(TASK, f"scripts/dev.sh pytest {TEST_FILE}", 1, FAILED, wt=self.wt), "")
+
     def test_accepts_other_failing_command(self):  # C4: a negated grep that must fail before the work is done
         msg = plan_testrun.judge(TASK, "! grep -q needle notes.txt", 1, "", wt=self.wt, gate_cmds=plan_testrun.gate_cmds_of(GATE_CFG))
         self.assertEqual(msg, "")
@@ -92,7 +77,9 @@ class PlanPhaseRedBase(unittest.TestCase):
         with open(os.path.join(self.folder, "TASKS.md"), "w", encoding="utf-8") as t:
             t.write(f"## Tasks\n- [ ] {TASK} one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
         with open(os.path.join(self.folder, TASK + ".md"), "w", encoding="utf-8") as t:
-            t.write(f"Type: code\nPredicted paths: {TEST_FILE}\nTest: scripts/dev.sh pytest {TEST_FILE}\nDone: the feature works\n")
+            t.write(f"Type: code\nPredicted paths: {TEST_FILE}\nTest: {GATE_CMD}\nDone: the feature works\n")
+        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as t:
+            json.dump(GATE_CFG, t)
         self.a = cli_wave.argparse.Namespace(feature="F", dir=self.d)
         self.phase = {"dir": "02-b", "goal": "b", "done_when": "true", "depends": [], "paths": [TEST_FILE], "status": "open", "tasks": 0}
         self.sessions = []
@@ -101,7 +88,7 @@ class PlanPhaseRedBase(unittest.TestCase):
         self.sessions.append(args[args.index("--agent") + 1])
         return {}
 
-    def test_plan_phase_refuses_a_red_base_test_line(self):  # C7
+    def test_plan_phase_refuses_a_gate_that_is_red_on_the_base(self):  # C7
         runs = []
 
         def runner(wt, cmd, env):
@@ -116,9 +103,9 @@ class PlanPhaseRedBase(unittest.TestCase):
             redirect_stdout(out),
         ):
             probs = cli_feature.plan_phase(self.a, self.phase, runner=runner)
-        self.assertEqual(runs, [f"scripts/dev.sh pytest {TEST_FILE}"])
+        self.assertEqual(runs, [GATE_CMD])
         self.assertEqual(len(probs), 1)
-        self.assertIn(TEST_ID, probs[0])
+        self.assertIn("configured gate", probs[0])
         self.assertIn(TASK, probs[0])
         self.assertEqual(self.sessions, ["architect"])  # no review session after a refused phase plan
 

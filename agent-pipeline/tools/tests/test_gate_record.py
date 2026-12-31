@@ -11,7 +11,6 @@ import unittest.mock
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
 from pipeline import gate_record as G
-from pipeline.configuration import GATE_KIND_FLAKE
 from tests.support.gate_record import make_repo
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
@@ -19,11 +18,6 @@ IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 
 def git(cwd, *args):
     return subprocess.run(["git", *IDENT, "-C", cwd, *args], capture_output=True, text=True, check=True).stdout
-
-
-def flake_rows(repo):
-    """Number of flake rows (kind GATE_KIND_FLAKE) in the gate-run log of REPO; 0 when there is no log."""
-    return sum(1 for rec in G.records(repo) if rec.get("kind") == GATE_KIND_FLAKE)
 
 
 class TestTreeHash(unittest.TestCase):
@@ -44,6 +38,31 @@ class TestTreeHash(unittest.TestCase):
         with open(os.path.join(repo, "x.txt"), "w", encoding="utf-8") as f:
             f.write("2")
         self.assertNotEqual(staged, G.tree_hash(repo))
+
+    def test_tree_state_sees_edits_and_new_files_but_no_ignored_ones_in_the_repo_and_in_a_nested_one(self):
+        repo = make_repo(os.path.join(self.root, "a"), {"x.bin": "1", ".gitignore": "*.log\n"})
+        inner = make_repo(os.path.join(repo, "inner"), {"y.txt": "1"})
+        before = G.tree_state(repo)
+        with open(os.path.join(repo, "run.log"), "w", encoding="utf-8") as f:
+            f.write("n")
+        self.assertEqual(G.tree_state(repo), before)
+        seen = {before}
+        edits = [
+            (repo, "x.bin", b"\xff\x00"),
+            (repo, "x.bin", b"\xfe\x00"),
+            (inner, "y.txt", b"2"),
+            (repo, "new", b"1"),
+            (repo, "new", b"2"),
+            (inner, "new", b"1"),
+        ]
+        for path, data in ((os.path.join(folder, name), data) for folder, name, data in edits):
+            with open(path, "wb") as f:
+                f.write(data)
+            seen.add(G.tree_state(repo))
+        os.remove(os.path.join(repo, "x.bin"))
+        seen.add(G.tree_state(repo))
+        self.assertEqual(len(seen), 8)
+        self.assertEqual(G.tree_state(self.root), "")  # no repo: nothing to compare
 
     def test_same_content_same_tree(self):
         one = make_repo(os.path.join(self.root, "b"), {"x.txt": "same"})
@@ -124,16 +143,6 @@ class TestRecord(unittest.TestCase):
         self.assertEqual((rows[0]["secs"], rows[0]["level"]), (2.5, "parallel"))
         self.assertEqual((rows[1]["secs"], rows[1]["level"]), (None, None))
         self.assertIsNotNone(G.find_passed(self.repo, ["t"], base=rows[1]["base"]))
-
-    def test_flake_record_counted_and_never_a_pass(self):
-        G.record(self.repo, ["t"], 0, kind=GATE_KIND_FLAKE)
-        self.assertEqual(flake_rows(self.repo), 1)
-        self.assertIsNone(G.find_passed(self.repo, ["t"]))
-        G.record(self.repo, ["t"], 0)
-        self.assertEqual(flake_rows(self.repo), 1)
-        found = G.find_passed(self.repo, ["t"])
-        assert found is not None  # narrows Optional for the type checker
-        self.assertIsNone(found["kind"])
 
 
 if __name__ == "__main__":
