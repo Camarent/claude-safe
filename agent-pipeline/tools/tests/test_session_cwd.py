@@ -101,7 +101,7 @@ class TestSessionCwd(unittest.TestCase):
         return calls[0]
 
     def test_popen_cwd_per_agent(self):
-        cases = {"dev": self.wt, "pl-dev": self.wt, "reviewer": self.root, "architect": self.root, "scout": self.root}
+        cases = {"dev": self.wt, "reviewer": self.root, "architect": self.root, "scout": self.root}
         for agent, cwd in cases.items():
             with self.subTest(agent=agent):
                 _, kw = self._run_popen(dict(self.dev, agent=agent))

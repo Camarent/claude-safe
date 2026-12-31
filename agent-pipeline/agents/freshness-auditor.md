@@ -8,7 +8,7 @@ effort: low
 
 Temp files: only under the scratchpad directory named in your brief, never /tmp or another session's temp folder.
 
-Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md.
+Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: ~/.claude/practices/code-nav.md.
 Bash is for `git diff`, `git show`, `lp` and read-only commands only; never edit, delete or commit.
 
 Remit: the feature diff (the brief's range) is the start point; then the places that describe the changed behaviour: the docs folder, the tests, the agent files, the practices, the orchestrator text, the readme files and the command help texts; no full-tree sweep. For each changed behaviour in the brief's diff range, check its docs and tests.

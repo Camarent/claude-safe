@@ -1,7 +1,8 @@
 """scripts/sync-claude-config.sh prunes the ~/.claude files the ref no longer has: listed by the dry run, moved (not deleted)
-into .provision-backup by --apply, reported by --list-stale. Files outside the sync manifest (user files, pl-* agents) are never touched.
+into .provision-backup by --apply, reported by --list-stale. Files outside the sync manifest (user files) are never touched;
+the one exception is the generated agents/pl-<role>.md copies of older versions, known by their text.
 
-install-claude-config.sh and host_agents.py are stubbed; HOME is a temp dir that the test removes.
+install-claude-config.sh is stubbed; HOME is a temp dir that the test removes.
 """
 
 import os
@@ -25,7 +26,6 @@ GIT_ENV = {
     "GIT_COMMITTER_EMAIL": "t@example.invalid",
 }
 FAKE_INSTALL = "exit 0\n"
-FAKE_HOST_AGENTS = "import sys\n"
 
 
 class SyncPruneTests(unittest.TestCase):
@@ -38,7 +38,6 @@ class SyncPruneTests(unittest.TestCase):
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "scripts" / "sync-claude-config.sh").write_text(SCRIPT.read_text())
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL)
-        (self.repo / "scripts" / "host_agents.py").write_text(FAKE_HOST_AGENTS)
         self.env = {**os.environ, **GIT_ENV, "HOME": str(self.home)}
         self.claude = self.home / ".claude"
         self.claude.mkdir(parents=True)
@@ -87,12 +86,11 @@ class SyncPruneTests(unittest.TestCase):
         self.assertEqual((self.claude / PIPELINE_PROJECT_FILE).read_text(encoding="utf-8"), f"{self.repo.resolve()}\n")
 
     def _install_v1_then_remove_old(self):
-        # v1 ships agents/keep.md, old.md and the generated pl-gen.md; apply records them in the manifest,
-        # then v2 drops old.md and pl-gen.md from the ref.
-        self._ref_has(["agents/keep.md", "old.md", "pl-gen.md"], "v1")
+        # v1 ships agents/keep.md and old.md; apply records them in the manifest, then v2 drops old.md from the ref.
+        self._ref_has(["agents/keep.md", "old.md"], "v1")
         res = self._run("--apply")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        for name in ["agents/keep.md", "old.md", "pl-gen.md"]:
+        for name in ["agents/keep.md", "old.md"]:
             (self.claude / name).parent.mkdir(parents=True, exist_ok=True)
             (self.claude / name).write_text(f"{name}\n")
         self._ref_has(["agents/keep.md"], "v2")
@@ -129,18 +127,73 @@ class SyncPruneTests(unittest.TestCase):
         self.assertEqual(kept.read_text(), "old.md\n")  # moved, content intact
         self.assertTrue((self.claude / "agents" / "keep.md").exists())
 
-    def test_user_and_pl_files_never_listed_or_removed(self):
+    def test_user_files_never_listed_or_removed(self):
         self._install_v1_then_remove_old()
         user_file = self.claude / "mine.md"  # user-added, never in any ref
         user_file.write_text("mine\n")
         res = self._run("--list-stale")
         self.assertNotIn("mine.md", res.stdout)
-        self.assertNotIn("pl-gen.md", res.stdout)  # in the manifest, but a generated pl-* file: never stale
         res = self._run("--apply")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertTrue(user_file.exists())
-        self.assertTrue((self.claude / "pl-gen.md").exists())
-        self.assertEqual([p for p in self._backups() if "pl-gen" in p or "mine" in p], [])
+        self.assertEqual([p for p in self._backups() if "mine" in p], [])
+
+    def _agent_copies(self):
+        # -> (generated, own): the copies an older version wrote, and the user's own files whose names start the same way
+        nav = "Code navigation: use Grep and Glob, then Read only the slice you need. (`lp` is a container tool and is not installed on this host.)"
+        fixer = "description: Clears a paused pipeline driver. Runs once when the driver exits blocked (exit 4) with open asks; reads the block"
+        generated = {
+            "pl-dev.md": f"---\nname: pl-dev\ndescription: Developer\n---\n\n{nav}\nrules\n",
+            "pl-fixer.md": f"---\nname: pl-fixer\n{fixer}\n---\n\nrules\n",
+        }
+        own = {
+            "pl-scout.md": "---\nname: pl-scout\ndescription: my own scout\n---\nmine\n",  # a role name, another text
+            "pl-mine.md": f"---\nname: pl-mine\n---\n{nav}\n",  # made from a copy, under a name the generator never used
+            "pl-tester.md": f"---\nname: my-tester\n---\n{nav}\n",  # renamed inside
+            "pl-ops.md": f"---\nname: pl-ops\n---\nI removed this line: {nav}\n",  # quotes the line
+        }
+        agents = self.claude / "agents"
+        agents.mkdir(parents=True, exist_ok=True)
+        for name, text in {**generated, **own}.items():
+            (agents / name).write_text(text)
+        target = self.tmp / "pl-merger.md"  # a user's link to a file kept elsewhere
+        target.write_text(f"---\nname: pl-merger\n---\n{nav}\n")
+        (agents / "pl-merger.md").unlink(missing_ok=True)
+        (agents / "pl-merger.md").symlink_to(target)
+        return generated, own
+
+    def test_generated_agent_copies_are_moved_and_own_pl_files_stay(self):
+        for first_sync in (True, False):  # without a manifest, then with one
+            with self.subTest(first_sync=first_sync):
+                self._ref_has(["agents/keep.md"], "ref")
+                self.assertEqual((self.claude / ".provision-manifest").exists(), not first_sync)
+                generated, own = self._agent_copies()
+                listed = [f"agents/{name}" for name in generated]
+                before = self._home_files()
+                res = self._run("--list-stale")
+                self.assertEqual((res.returncode, res.stdout.split()), (10, listed), res.stderr)
+                res = self._run()
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual([ln.strip() for ln in res.stdout.splitlines() if ln.startswith("  agents/pl-")], listed)
+                self.assertEqual(self._home_files(), before)
+                res = self._run("--apply")
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                for name, text in generated.items():
+                    self.assertFalse((self.claude / "agents" / name).exists(), name)
+                    kept = [p for p in self._backups() if p.endswith(f"/agents/{name}")]
+                    self.assertEqual([(self.home / p).read_text() for p in kept], [text], name)
+                for name, text in own.items():
+                    self.assertEqual((self.claude / "agents" / name).read_text(), text)
+                self.assertTrue((self.claude / "agents" / "pl-merger.md").is_symlink())
+                self.assertEqual(self._run("--list-stale").returncode, 0)
+                shutil.rmtree(self.claude / ".provision-backup")
+
+    def test_a_ref_without_claude_files_keeps_the_generated_copies(self):
+        self._ref_has([], "no pipeline here")
+        self._agent_copies()
+        self.assertEqual(self._run("--list-stale").returncode, 0)
+        self.assertEqual(self._run("--apply").returncode, 0)
+        self.assertTrue((self.claude / "agents" / "pl-dev.md").exists())
 
     def test_first_sync_without_manifest_prunes_nothing(self):
         self._ref_has(["agents/keep.md"], "v1")

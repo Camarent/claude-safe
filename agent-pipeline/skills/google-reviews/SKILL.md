@@ -77,7 +77,7 @@ alone is 5,527 reviews). So:
   the best logged-out signal for recurring complaints.
 
 To get more than 5 reviews, the profile at
-`/root/.cache/chrome-devtools-mcp/chrome-profile` would need a Google sign-in
+`~/.cache/chrome-devtools-mcp/chrome-profile` would need a Google sign-in
 (it persists between sessions). Not done and untested; ask the user first and
 never enter credentials yourself.
 

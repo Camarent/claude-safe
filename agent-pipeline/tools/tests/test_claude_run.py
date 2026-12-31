@@ -45,14 +45,12 @@ class RunClaudeTest(FakeClaude):
         self.fake('printf \'{"result":"%s"}\' "$CLAUDE_CODE_OAUTH_TOKEN"')
         with mock.patch.dict(os.environ, {"PIPELINE_CLAUDE_TOKEN": "tok-b", "CLAUDE_CODE_OAUTH_TOKEN": ""}):
             self.assertEqual(claude.run_claude(["-p", "x"], self.cwd, 5)["result"], "tok-b")
-            for name in ("publisher", "pl-publisher"):
-                self.assertEqual(claude.run_claude(["--agent", name, "x"], self.cwd, 5)["result"], "")
+            self.assertEqual(claude.run_claude(["--agent", "publisher", "x"], self.cwd, 5)["result"], "")
 
     def test_only_the_publisher_session_gets_the_artifact_env(self):
         self.fake('printf \'{"result":"%s"}\' "$CLAUDE_CODE_ARTIFACT"')
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_ARTIFACT": ""}):
             self.assertEqual(claude.run_claude(["--agent", "publisher", "x"], self.cwd, 5)["result"], "1")
-            self.assertEqual(claude.run_claude(["--agent", "pl-publisher", "x"], self.cwd, 5)["result"], "1")
             self.assertEqual(claude.run_claude(["-p", "x"], self.cwd, 5)["result"], "")
             self.assertEqual(claude.run_claude(["--agent", "dev", "x"], self.cwd, 5)["result"], "")
 

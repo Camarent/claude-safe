@@ -39,7 +39,7 @@ from .provider_literals import names, provider_fallback, provider_routes, provid
 from .setting_parsers import PAIR_FIELDS, PRICE_ROW_FIELDS, VIBE_PRICE_ROW_FIELDS, count_setting, non_negative, positive, text
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
-LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")  # agent-file lines that teach lp navigation (vibe_prompt, host_agents)
+LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")  # agent-file lines that teach lp navigation (vibe_prompt)
 ASK_PATH_RE = re.compile(r"\S+\.md\b")  # a report file named in a BLOCKED ask (cli_wave_ask, feature_retro)
 
 LSP_RUN_TIMEOUT_S = 20  # seconds one language-server command run may take (search/lsp.py)

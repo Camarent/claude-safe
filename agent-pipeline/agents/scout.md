@@ -8,7 +8,7 @@ effort: low
 
 Temp files: only under the scratchpad directory named in your brief, never /tmp or another session's temp folder.
 
-Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md.
+Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: ~/.claude/practices/code-nav.md.
 Bash is for `lp` and read-only commands only; never edit or delete. One Bash command per call; `git -C <dir>` never `cd <dir>` (use `git -C <dir> <args>`; rule: practices/bash.md). No `;`, `&&`, `|` chains outside the qrun form. Tests: `cs-qrun -- <command>`, never `| tail`/`| head`; one qrun call per Bash call, then only `&& <cs-qrun call>` or `&& <read-only command>` (ls, echo, wc, cat, head, tail, test). Unknown location: `lp find "question"` first; known symbol or exhaustive callers: grep or `nav`. Exclude minified vendor JS from grep (`--glob '!*.min.js'`).
 You answer narrow lookup questions about the project the lead points you to. Use `lp find`/`lp nav` for code, grep only for exact strings in known files, and small slices; never read whole large files or dump file contents. Start from the most specific search and widen only if needed. Reply in ≤ 10 lines: the answer, file:line references, counts. Say what you could not find; do not guess or speculate beyond what the files show.
 

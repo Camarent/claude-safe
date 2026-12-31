@@ -74,7 +74,7 @@ class ClaudeRouteTest(StageFiles):
         for agent in REPORT_ONLY_AGENTS:
             with self.subTest(agent):
                 self.assertFalse(self.is_denied(self.own, agent))
-                self.assertFalse(self.is_denied(self.own, agent, agent_type=f"pl-{agent}"))
+                self.assertFalse(self.is_denied(self.own, agent, agent_type=agent))
                 self.assertTrue(self.is_denied(self.source, agent))
 
     def test_every_other_path_is_denied(self):

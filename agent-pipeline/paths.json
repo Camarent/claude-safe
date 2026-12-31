@@ -1,20 +1,6 @@
 {
   "version": 1,
   "prefix": "cs-",
-  "roots": {
-    "home": {
-      "container": "/root/.claude",
-      "host": "@home"
-    },
-    "workspace": {
-      "container": "/workspace",
-      "host": "@projects_dir"
-    },
-    "projects_dir": {
-      "side": "host",
-      "host": "~/workspace"
-    }
-  },
   "commands": {
     "qrun": {
       "script": "tools/qrun.py"
@@ -160,12 +146,6 @@
       "base": "repo",
       "side": "host",
       "runner": "bash"
-    },
-    "host-agents": {
-      "script": "scripts/host_agents.py",
-      "base": "repo",
-      "side": "host",
-      "runner": "python3 -I"
     },
     "cmd-guard": {
       "script": "tools/cmd_guard.py",

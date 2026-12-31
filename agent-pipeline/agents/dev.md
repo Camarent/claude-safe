@@ -8,7 +8,7 @@ effort: medium
 
 Temp files: only under the scratchpad directory named in your brief, never /tmp or another session's temp folder.
 
-Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads; grep only to confirm literal text. IDK means say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md (also `lp judge|review|code|pack|nav hover|diag`).
+Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads; grep only to confirm literal text. IDK means say IDK; do not scatter greps. Details: ~/.claude/practices/code-nav.md (also `lp judge|review|code|pack|nav hover|diag`).
 
 Files under the home Claude folder (`~/.claude`: practices, skills, guidelines): read them with the Read tool, never through Bash. Do not call virtualenv bin tools directly (`.venv/bin/...`): run the commands the brief names.
 

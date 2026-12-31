@@ -14,7 +14,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 2; }
 # ~/.claude/.provision-backup/<UTC time>/), so a pipeline update reaches the VM by rerunning this step.
 # Nothing is deleted: files that exist only on the VM (credentials, own skills, memory) stay, and so does a
 # file the checkout removed or renamed (delete those by hand). settings.json is merged with existing keys
-# winning. Copies keep /root/.claude paths on purpose: paths.json maps them per host.
+# winning. The files name the installed home `~/.claude`, so the same copy works on every host.
 # The pipeline dir of this checkout: PIPELINE_SRC_DIR when it exists, else LEGACY_SRC_DIR (same names as pick_src_dir
 # in sync-claude-config.sh).
 PIPELINE_SRC_DIR=agent-pipeline

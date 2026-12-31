@@ -424,11 +424,11 @@ class GuardTest(unittest.TestCase):
         r = run_hook(json.dumps({"tool_name": "Edit", "tool_input": {"file_path": f"{self.t}/main.py"}, "agent_type": "dev"}))
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
-    def test_host_prefixed_reviewer_is_guarded_too(self):
-        bad = {"tool_name": "Edit", "tool_input": {"file_path": f"{self.t}/main.py"}, "agent_type": "pl-reviewer"}
+    def test_only_the_reviewer_agent_is_guarded(self):
+        bad = {"tool_name": "Edit", "tool_input": {"file_path": f"{self.t}/main.py"}, "agent_type": "reviewer"}
         r = run_hook(json.dumps(bad))
         self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
-        for other in ("pl-ux-reviewer", "code-reviewer", "not-a-reviewer-agent"):
+        for other in ("ux-reviewer", "code-reviewer", "not-a-reviewer-agent"):
             r = run_hook(json.dumps({**bad, "agent_type": other}))
             self.assertEqual((r.returncode, r.stdout), (0, ""), other)
         r = run_hook(json.dumps({**bad, "agent_type": "dev"}))

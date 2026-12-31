@@ -26,7 +26,6 @@ FAKE_INSTALL_COMPARE = (
     'echo "install $*" >>"$SYNC_TEST_LOG"\nif [ "$1" = --dry-run ]; then printf "%s\\n" "$SYNC_TEST_DRY"; else echo written >"$HOME/written.marker"; fi\n'
 )
 NONE_LISTING = "dry run: files that would change in HOME:\n  none: no file would be overwritten; the changes below may still apply\n"
-FAKE_HOST_AGENTS = 'import os, sys\nopen(os.environ["SYNC_TEST_LOG"], "a").write("host_agents " + " ".join(sys.argv[1:]) + "\\n")\n'
 
 
 class SyncScriptTests(unittest.TestCase):
@@ -38,7 +37,6 @@ class SyncScriptTests(unittest.TestCase):
         (self.repo / "scripts").mkdir(parents=True)
         shutil.copy(SCRIPT, self.repo / "scripts" / "sync-claude-config.sh")
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL)
-        (self.repo / "scripts" / "host_agents.py").write_text(FAKE_HOST_AGENTS)
         self._git("init", "-q", "-b", "master")
         self._git("add", "-A")
         self._git("commit", "-q", "-m", "fakes")
@@ -63,7 +61,7 @@ class SyncScriptTests(unittest.TestCase):
     def test_default_run_is_dry_run_and_writes_nothing(self):
         res = self._run()
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(self._calls(), ["install --dry-run", "host_agents "])  # install gets --dry-run, host_agents no args
+        self.assertEqual(self._calls(), ["install --dry-run"])  # install gets --dry-run
         self.assertIn("nothing written", res.stdout)
         self.assertIn("rerun with --apply to write", res.stdout)
         self.assertNotIn("restart Claude Code", res.stdout)
@@ -73,7 +71,7 @@ class SyncScriptTests(unittest.TestCase):
     def test_apply_writes_through_install_without_dry_run(self):
         res = self._run("--apply")
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(self._calls(), ["install ", "host_agents "])  # install writes: no --dry-run, no --apply
+        self.assertEqual(self._calls(), ["install "])  # install writes: no --dry-run, no --apply
         self.assertIn("restart Claude Code", res.stdout)
         self.assertIn("synced ~/.claude from commit", res.stdout)
         worktrees = self._git("worktree", "list", "--porcelain").stdout
@@ -84,14 +82,14 @@ class SyncScriptTests(unittest.TestCase):
         res = self._run("--apply")
         self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
         self.assertIn("refused", res.stdout)
-        self.assertEqual(self._calls(), [])  # no install, no host_agents
+        self.assertEqual(self._calls(), [])  # no install
         self.assertNotIn("restart Claude Code", res.stdout)
 
     def test_apply_with_ref_allowed_off_master(self):
         self._git("checkout", "-q", "-b", "feature")
         res = self._run("--apply", "--ref", "master")  # a named REF is synced from its own commit
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertEqual(self._calls(), ["install ", "host_agents "])
+        self.assertEqual(self._calls(), ["install "])
         self.assertIn("synced ~/.claude from commit", res.stdout)
         worktrees = self._git("worktree", "list", "--porcelain").stdout
         self.assertEqual(worktrees.count("worktree "), 1, worktrees)  # the temp worktree is removed
@@ -116,13 +114,6 @@ class SyncScriptTests(unittest.TestCase):
         self.assertIn("mid-step", res.stdout)
         self.assertEqual(self._calls(), [])
 
-    def test_script_never_passes_apply_to_host_agents(self):
-        # join backslash continuations so a multi-line host_agents.py call is checked as one statement
-        text = SCRIPT.read_text().replace("\\\n", " ")
-        calls = [ln for ln in text.splitlines() if "host_agents.py" in ln]
-        self.assertTrue(calls, "host_agents.py call not found")
-        self.assertEqual([ln for ln in calls if "--apply" in ln], [])
-
     def _compare_setup(self, dry_listing):
         # a fake install that writes into HOME unless it gets --dry-run: a compare that wrote would show up in HOME
         home = self.home
@@ -141,7 +132,7 @@ class SyncScriptTests(unittest.TestCase):
         before = self._home_snapshot(home)
         res = self._run("--compare")
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(self._calls(), ["install --dry-run"])  # no host_agents, no write
+        self.assertEqual(self._calls(), ["install --dry-run"])  # no write
         self.assertIn("matches commit", res.stdout)
         self.assertEqual(self._home_snapshot(home), before)
 

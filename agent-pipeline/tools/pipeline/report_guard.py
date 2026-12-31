@@ -4,7 +4,7 @@ review_guard.py asks it for a Claude session, vibe_confine.py for a Vibe session
 import logging
 import os
 
-from .configuration import HOST_AGENT_PREFIX, report_input_path
+from .configuration import report_input_path
 from .configuration.verdicts import MERGER, REPORT_ONLY_AGENTS
 
 logger = logging.getLogger(__name__)
@@ -12,14 +12,9 @@ logger = logging.getLogger(__name__)
 EDIT_TOOLS = ("Edit", "file_system.edit")  # the edit tools by their Claude and Vibe names: the merger has one, to resolve a conflict
 
 
-def plain_name(agent: object) -> str:
-    """-> the name of AGENT without the prefix of a host install; "" when it is no text."""
-    return agent.removeprefix(HOST_AGENT_PREFIX) if isinstance(agent, str) else ""
-
-
 def is_guarded(tool: str, *agents: object) -> bool:
     """-> True when a call of the write tool TOOL is held to the report rule: one of AGENTS (the session's, the hook's) writes only its report."""
-    held = {name for agent in agents if (name := plain_name(agent)) in REPORT_ONLY_AGENTS}
+    held = {agent for agent in agents if isinstance(agent, str) and agent in REPORT_ONLY_AGENTS}
     return bool(held) and not (tool in EDIT_TOOLS and held == {MERGER})
 
 

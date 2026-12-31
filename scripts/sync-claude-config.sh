@@ -10,12 +10,12 @@
 #                                                 there are some, 0 otherwise
 # Stale files: the ~/.claude files the last --apply installed (listed in ~/.claude/.provision-manifest) that REF no
 # longer has. --apply moves them into ~/.claude/.provision-backup/<UTC time>/, never deletes them. Files not in the
-# manifest (user files, pl-* generated agents) are never stale. Stale links: symlinks in ~/.local/bin into ~/.claude/bin
+# manifest (user files) are never stale, with one exception: the generated agents/pl-<role>.md copies that older versions
+# wrote (generated_agent_copies knows them by their text; a user's own pl-* file stays). Stale links: symlinks in ~/.local/bin into ~/.claude/bin
 # whose target is missing or no longer in REF; --apply removes those links (the targets are never touched).
 # Steps: refuse while a wave driver runs (.work/<stage>/wave.lock held), make a detached worktree of REF,
-# run its scripts/install-claude-config.sh (with --dry-run unless --apply), print the agents rehosted by
-# host_agents.py (dry run only: no write flag is ever passed), remove the worktree, print the commit.
-# --compare skips the driver guard (the driver itself runs it) and host_agents.py.
+# run its scripts/install-claude-config.sh (with --dry-run unless --apply), remove the worktree, print the commit.
+# --compare skips the driver guard (the driver itself runs it).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -46,6 +46,15 @@ TOOLS_DIR_NAME=tools
 # missing or the ref no longer ships it.
 BIN_LINK_DIR=.local/bin
 CLAUDE_BIN=bin
+# The generated agent copies of older versions: agents/<prefix><role>.md for these roles, with one of these texts in it.
+# The navigation line replaced the `lp` line of the agent; the fixer had no such line and is known by its description.
+AGENTS_DIR_NAME=agents
+GENERATED_PREFIX=pl-
+GENERATED_ROLES=(arch-auditor architect dev docs-writer examiner fixer freshness-auditor merger ops plan-reviewer publisher
+  researcher reviewer scout sec-auditor tester ux-reviewer web-tester)
+# shellcheck disable=SC2016 # the backticks are text
+GENERATED_NAV_LINE='Code navigation: use Grep and Glob, then Read only the slice you need. (`lp` is a container tool and is not installed on this host.)'
+GENERATED_FIXER_START='description: Clears a paused pipeline driver. Runs once when the driver exits blocked (exit 4) with open asks;'
 
 say() { printf '%s\n' "$*"; }
 usage() {
@@ -114,17 +123,31 @@ ref_claude_files() {
     if [ "$skip" = 0 ]; then echo "$f"; fi
   done < <(git -C "$1" ls-files -- "$src")
 }
-# stale_claude_files TREE: files the last --apply installed (manifest) that TREE no longer has and ~/.claude still holds.
-# pl-* files are generated agents, never pruned. No manifest yet (first sync): nothing is stale.
+# generated_agent_copies: the ~/.claude-relative generated agent copies that are still installed. A file counts only when it is
+# a regular file with the name of a generated copy, that same name in its `name:` line and a text only the generator wrote.
+generated_agent_copies() {
+  local role name f
+  for role in "${GENERATED_ROLES[@]}"; do
+    name="$GENERATED_PREFIX$role"
+    f="$HOME/.claude/$AGENTS_DIR_NAME/$name.md"
+    if [ ! -f "$f" ] || [ -L "$f" ]; then continue; fi
+    grep -qxF "name: $name" "$f" || continue
+    if grep -qxF "$GENERATED_NAV_LINE" "$f" || { [ "$role" = fixer ] && grep -qF "$GENERATED_FIXER_START" "$f"; }; then
+      echo "$AGENTS_DIR_NAME/$name.md"
+    fi
+  done
+}
+# stale_claude_files TREE: files the last --apply installed (manifest) that TREE no longer has and ~/.claude still holds, and
+# the generated agent copies. No manifest yet (first sync): only the generated copies are stale.
 stale_claude_files() {
   local manifest="$HOME/.claude/$MANIFEST_NAME" current f
-  [ -f "$manifest" ] || return 0
   current="$(ref_claude_files "$1")"
   # A ref with no source files (pick_src_dir) is not a pipeline checkout: every manifest file would look stale, the cs-*-guard hooks among them.
   [ -n "$current" ] || return 0
+  generated_agent_copies
+  [ -f "$manifest" ] || return 0
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    case "$(basename "$f")" in pl-*) continue ;; esac
     case "$f" in CLAUDE.md) continue ;; esac # the root rules file of the pipeline source: the ref ships it, never pruned
     if grep -qxF "$f" <<<"$current"; then continue; fi
     if [ -e "$HOME/.claude/$f" ]; then echo "$f"; fi
@@ -256,9 +279,6 @@ else
     while IFS= read -r f; do say "  $f"; done <<<"$links"
   fi
 fi
-
-say "agents rehosted by host_agents.py (dry run, nothing written):"
-python3 -I "$tree/scripts/host_agents.py"
 
 if [ "$apply" = 1 ]; then
   say "synced ~/.claude from commit $commit"

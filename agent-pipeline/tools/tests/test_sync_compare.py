@@ -1,6 +1,6 @@
 """scripts/sync-claude-config.sh --compare against a real install: --apply then --compare exits 0; a real difference exits 10.
 
-Unlike test_sync_script.py (fake install), this runs the real scripts/install-claude-config.sh and host_agents.py in a
+Unlike test_sync_script.py (fake install), this runs the real scripts/install-claude-config.sh in a
 temp repo copy with a temp HOME. The class builds one pipeline copy and runs the real --apply once into one HOME
 (setUpClass); each test works on its own copy of both, so a test's commits and edits never reach another test.
 Everything is removed by addClassCleanup / addCleanup.
@@ -49,7 +49,7 @@ class SyncCompareTests(unittest.TestCase):
         home = cls.template / "home"
         (repo / "scripts").mkdir(parents=True)
         home.mkdir()
-        for name in ("sync-claude-config.sh", "install-claude-config.sh", "host_agents.py"):
+        for name in ("sync-claude-config.sh", "install-claude-config.sh"):
             shutil.copy(REPO / "scripts" / name, repo / "scripts" / name)
         shutil.copytree(pipeline_src(__file__), repo / pipeline_src(__file__).name, ignore=COPY_IGNORE)
         _git(repo, "init", "-q", "-b", "master")
