@@ -71,6 +71,7 @@ from pipeline.configuration import (
 )
 from pipeline.fixer_report import note_partial, report_root_cause
 from pipeline.fixer_run_status import read_header, report_path, run_status
+from pipeline.report_input import reports_env
 from pipeline.supervise_ports import NO_HOOKS, SuperviseHooks
 from pipeline.util import read_jsonl
 
@@ -431,7 +432,7 @@ def run_fixer_in(cwd: str) -> RunFixer:
             prompt += " " + FIXER_ARTIFACT_PROMPT.format(folder=folder)
         if brief:
             prompt += " " + brief
-        return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None)
+        return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None, env_extra=reports_env(reports))
 
     return run
 

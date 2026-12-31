@@ -10,6 +10,7 @@ from .configuration.limits_run import PLAN_GAP_FIX_KEY
 from .configuration.verdicts import PLAN_REVIEWER
 from .plan_files import tasks_path
 from .plan_run import PLAN_FIX
+from .report_input import reports_env
 from .tasks import parse_flags
 from .util import read_text, write_text
 
@@ -33,7 +34,8 @@ def review(a, plan: PhasePlan, kind: str) -> list[str]:
     cfg = project(a.dir)
 
     def ask_reviewer(model, prompt) -> str:
-        session_mod.session_of(a)(claude.claude_args(PLAN_REVIEWER, model, None, prompt, a.dir), a.dir, None, role=PLAN_REVIEWER)
+        args = claude.claude_args(PLAN_REVIEWER, model, None, prompt, a.dir)
+        session_mod.session_of(a)(args, a.dir, None, role=PLAN_REVIEWER, env_extra=reports_env([report_path]))
         return read_text(report_path)
 
     def ask_architect(note) -> None:

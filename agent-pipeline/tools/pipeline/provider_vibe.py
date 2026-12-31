@@ -40,6 +40,7 @@ from .configuration import (
     VIBE_TURN_CAP_MARK,
     tool_setting,
 )
+from .report_input import drop_inputs
 from .verdicts import has_bold_verdict_line
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
@@ -462,7 +463,11 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     report_path = (env_extra or {}).get(ENV_REPORT_FILE, "")
 
     def attempt_for(text):
-        return functools.partial(_run_once, cmd, route, text, cwd, env=env, agent_tools=agent_tools, read_dirs=read_dirs)
+        def attempt(seconds):
+            drop_inputs(env_extra)
+            return _run_once(cmd, route, text, cwd, seconds, env=env, agent_tools=agent_tools, read_dirs=read_dirs)
+
+        return attempt
 
     def rerun_of(text, rerun_cap):
         return _with_retries(attempt_for(text), retries, backoff, sleep, rerun_cap, clock)

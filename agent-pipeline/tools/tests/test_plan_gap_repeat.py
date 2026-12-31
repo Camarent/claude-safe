@@ -54,7 +54,7 @@ class RepeatGapTest(unittest.TestCase):
     def run_plan(self, report_text):
         """One plan run whose plan-reviewer writes report_text on every review; the planner session always says DONE."""
 
-        def reviewer(args, cwd, timeout=None, role=None):
+        def reviewer(args, cwd, timeout=None, role=None, env_extra=None):
             with open(os.path.join(self.folder, PLAN_REVIEW_REPORT_FILE), "w", encoding="utf-8") as f:
                 f.write(report_text)
             return {"result": "", "error": False}
