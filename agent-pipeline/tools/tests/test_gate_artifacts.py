@@ -171,7 +171,7 @@ class GateArtifactRunTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.slots, True)
         os.makedirs(os.path.join(self.proj, WORK_DIR, "s"))
         with open(os.path.join(self.proj, "pipeline.json"), "w", encoding="utf-8") as f:
-            f.write('{"worktrees": true, "gate_flake_rerun": false, "gate_base_check": false, "gates": [{"name": "lint", "cmd": "mylint"}]}')
+            f.write('{"worktrees": true, "gate_flake_rerun": false, "gates": [{"name": "lint", "cmd": "mylint"}]}')
         patches = [
             mock.patch.object(gate_slots, "slot_dir", return_value=self.slots),
             mock.patch.object(taskgates.testrun, "workdir", return_value=self.work),

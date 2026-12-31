@@ -3,8 +3,6 @@ with their PROJECT_DEFAULTS entries (GATE_RUNS_PROJECT_DEFAULTS; defaults.py mer
 
 import re
 
-from .layout import PREFLIGHT_SOLO_DEFAULT
-
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
@@ -103,8 +101,6 @@ GATE_SLOT_TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"  # the time format of the start time
 PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines of each red pr-ready gate run the Blocked text names
 PR_FAILED_NAMES_DEFAULT = 10  # the `pr_failed_names` default: failed test names a red CI run names to the fixer (from its log); 0 = none
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
-GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above
-GATE_COLLISION_RERUNS_KEY = "gate_collision_reruns"  # the PROJECT_DEFAULTS key above
 GATE_TIME_WARN_KEY = "gate_time_warn_s"  # the PROJECT_DEFAULTS key above: seconds per gate kind before a gate run is noted as slow
 GATE_TIME_GROWTH_KEY = "gate_time_growth"  # the PROJECT_DEFAULTS key above: per-gate baseline seconds and the most growth over it
 MERGE_ONLY_TESTS_KEY = "merge_only_tests"  # the PROJECT_DEFAULTS key above: test files only the merge gate runs
@@ -127,9 +123,7 @@ GATE_RUNS_PROJECT_DEFAULTS: dict = {  # the PROJECT_DEFAULTS entries of the gate
     "empty_test_marker": EMPTY_TEST_MARKER_DEFAULT,  # comment on the def line or the line above that skips a test with no assertion; it must give a reason after the colon
     "empty_test_file_re": EMPTY_TEST_FILE_RE,  # regex over the repo path: the changed files the empty-test check reads as test files
     "gate_reuse": True,  # a gate or job check already green on the identical tree is not rerun; false always reruns (database state)
-    "gate_flake_rerun": True,  # a task gate run that is red reruns its red commands once, unchanged, in the job worktree; a command green on the rerun is a flake, not the task's failure (the report names it `base-flake: <test ids>`); False = every red counts
-    "gate_collision_reruns": 0,  # a red task gate whose output names one test file reruns that file alone this many times; green on a rerun is a collision, not the task's failure
-    "gate_base_check": False,  # a task gate run that is red also runs its red commands on the stage base (the main checkout); a command red there too is not counted against the task (the report names it); False = every red counts
+    "gate_flake_rerun": True,  # a red gate command (task gate, merge gate, final test) runs once more, unchanged; green then is a flake, named in the report; false = every red counts
     "gate_artifact_globs": GATE_ARTIFACT_GLOBS_DEFAULT,  # worktree-relative globs of files a red task gate run keeps (gate_artifacts.py): screenshots, page dumps, logs modified during the run; [] = keep none
     "gate_artifact_keep": GATE_ARTIFACT_KEEP_DEFAULT,  # run folders of one task a red task gate run keeps as artifacts, the newest ones (gate_artifacts.py); older ones are removed
     "gate_watch": [],  # folders below the main checkout (e.g. ["workspace/progress"]) a task gate must not change: the gate report warns, naming the changed paths and the tests that mention them; [] = off
@@ -149,7 +143,6 @@ GATE_RUNS_PROJECT_DEFAULTS: dict = {  # the PROJECT_DEFAULTS entries of the gate
 # test-run, preflight and secret-scan settings
 TEST_ENV_KEY = "test_env"  # the PROJECT_DEFAULTS key: env vars the test commands need; the gate-run record keys on them
 PREFLIGHT_KEY = "preflight_gates"  # the PROJECT_DEFAULTS key
-PREFLIGHT_SOLO_KEY = "preflight_solo_rerun"  # the PROJECT_DEFAULTS key
 SECRET_SCAN_CONFIG_KEY = "secret_scan_config"  # noqa: S105  # a JSON key name, not a secret  # nosec B105  # KEEP: a JSON key name, not a secret; pipeline.json key, not a PROJECT_DEFAULTS key: a gitleaks config path (relative to the repo); unset = gitleaks' own rules
 GITLEAKS_TOOL = "gitleaks"  # the secret scanner binary (gate_secrets.scan_diff)
 GITLEAKS_CLEAN_RC = 0  # gitleaks exit code: no leak found
@@ -163,5 +156,4 @@ EMPTY_TEST_MARKER_MIN_LINE = 2  # first 1-based def line that has a line above i
 __project_defaults__: dict = {
     "test_env": {},  # env vars the test commands need, e.g. {"SOME_ROOT": "."}
     "preflight_gates": True,  # plan.py run / wave.py run / wave.py feature run the gates on the base first and refuse a red base; false = no check
-    "preflight_solo_rerun": PREFLIGHT_SOLO_DEFAULT,  # command the red-base preflight runs once with only its failed test ids ({ids} = shell-quoted ids): a id green there is a load flake, red there a real red; "" = no rerun
 }

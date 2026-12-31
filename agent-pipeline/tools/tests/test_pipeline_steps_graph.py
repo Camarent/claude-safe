@@ -486,12 +486,6 @@ class DecideTest(unittest.TestCase):
                 self.assertEqual(r["action"], "done", r.get("message"))  # the loop ran to the end, not to the bound
                 self.assertNotIn("docs-cite-final", dispatched)
 
-    def test_steps_finaltest_has_no_doc_cites_step(self):
-        src = (Path(__file__).resolve().parent.parent / "pipeline" / "steps_finaltest.py").read_text(encoding="utf-8")
-        for gone in ("def doc_cites", "--doc-cites", "docs_impact"):
-            with self.subTest(gone=gone):
-                self.assertNotIn(gone, src)
-
     def test_merge_ladder_and_index(self):
         self.tasks(flags="no-test no-audit no-retro no-push no-clean")
         self.passed()

@@ -16,7 +16,6 @@ NEW_PATHS = [
     "agent-pipeline/tools/run_summary.py",
     "agent-pipeline/tools/pipeline/steps_env.py",
     "agent-pipeline/tools/pipeline/steps_verify.py",
-    "agent-pipeline/tools/pipeline/steps_finaltest.py",
     "agent-pipeline/tools/pipeline/steps_docfix.py",
     "agent-pipeline/tools/pipeline/configuration/tuning.py",
 ]

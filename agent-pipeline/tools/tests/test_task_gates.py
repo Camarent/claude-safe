@@ -12,9 +12,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from audit import final_check, taskgates
-from pipeline import briefs, configuration, gate_record, steps_dispatch, steps_gate, worktree_base, worktree_marks
-from pipeline.configuration import ENV_QRUN_NO_RECORD
+from audit import taskgates
+from pipeline import briefs, gate_record, steps_dispatch, steps_gate, worktree_base, worktree_marks
 from pipeline.configuration.layout import SCOPE_WHY
 from tests.support.gate_record import make_repo
 from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
@@ -23,9 +22,6 @@ from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, ga
 def scope(rid):
     """The scope-list script dispatch (always DONE) that follows the gates."""
     return ev("dispatch", id=rid, agent="script", role="script", model=None, why=SCOPE_WHY)
-
-
-EXCUSES_ON = {"gate_base_check": True, "gate_collision_reruns": 1}  # both are off by default
 
 
 class GateSequenceTest(_SeqBase):
@@ -134,17 +130,12 @@ class GateSequenceTest(_SeqBase):
         self.assertEqual(r["agent"], "reviewer")
 
 
-def failing_shell(ids):
-    """-> a shell command that prints a `FAILED` line per test id and exits 1, the output of a red pytest run."""
-    return "; ".join(f"echo FAILED t.py::t{i}" for i in ids) + "; exit 1"
-
-
 class TaskGatesScriptTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
         Path(self.d, "pipeline.json").write_text(
-            json.dumps({**EXCUSES_ON, "worktrees": True, "gate_flake_rerun": False, "gates": [{"name": "lint", "cmd": "mylint"}]}), encoding="utf-8"
+            json.dumps({"worktrees": True, "gate_flake_rerun": False, "gates": [{"name": "lint", "cmd": "mylint"}]}), encoding="utf-8"
         )
         self.ran: list = []
         self.base_rc = 0  # result on the stage base (the main checkout, self.d)
@@ -186,112 +177,8 @@ class TaskGatesScriptTest(unittest.TestCase):
         v, _ = self.run_it(rc=1)
         self.assertEqual(self.ran.count("/job"), 2)
 
-    def test_red_gate_that_is_red_on_the_stage_base_is_not_the_tasks_failure(self):
-        self.base_rc = 1
-        v, text = self.run_it(rc=1)
-        self.assertEqual(v, "DONE", text)
-        self.assertIn("red on the stage base too", text)
-        self.assertEqual(self.ran, ["/job", self.d])  # the red command ran once more, on the base
-
-    def test_base_red_with_the_same_failing_tests_is_cleared(self):
-        self.job_out = self.base_out = "FAILED tests/test_a.py::test_x\n"
-        self.base_rc = 1
-        v, text = self.run_it(rc=1)
-        self.assertEqual(v, "DONE", text)
-
-    def lint_gate(self, job):
-        """-> the task gate verdict of a lint command that prints JOB in the job worktree and one finding on the stage base."""
-        self.base_rc = 1
-        self.job_out, self.base_out = job, "/main/src/a.py:3:1: F401 unused import\nFound 1 error in 0.2s.\n"
-        return self.run_it(rc=1)
-
-    def test_a_lint_finding_the_base_has_too_is_cleared_when_it_only_moved(self):
-        v, text = self.lint_gate("/job/src/a.py:9:1: F401 unused import\nFound 1 error in 0.4s.\n")
-        self.assertEqual(v, "DONE", text)
-
-    def test_a_new_lint_finding_on_a_red_base_stays_the_tasks_failure(self):
-        v, text = self.lint_gate("/job/x/src/a.py:9:1: F401 unused import\n/job/x/src/b.py:1:1: E999 bad\nFound 2 errors in 0.4s.\n")
-        self.assertNotEqual(v, "DONE", text)
-
-    def test_a_second_finding_of_the_same_rule_and_file_stays_the_tasks_failure(self):
-        v, text = self.lint_gate("/job/x/src/a.py:9:1: F401 unused import\n/job/x/src/a.py:12:1: F401 unused import\nFound 2 errors in 0.4s.\n")
-        self.assertNotEqual(v, "DONE", text)
-
-    def test_base_red_with_a_new_failing_test_stays_the_tasks_failure(self):
-        self.job_out = "FAILED tests/test_a.py::test_x\nFAILED tests/test_a.py::test_new\n"
-        self.base_out = "FAILED tests/test_a.py::test_x\n"
-        self.base_rc = 1
-        v, text = self.run_it(rc=1)
-        self.assertEqual(v, "FAIL", text)
-        self.assertIn("green on the stage base", text)
-        self.assertIn("fails tests the stage base does not pass", text)
-
-    def test_job_naming_test_ids_and_base_naming_none_stays_the_tasks_failure(self):
-        self.job_out = "FAILED tests/test_a.py::test_x\n"
-        self.base_rc = 1
-        v, text = self.run_it(rc=1)
-        self.assertEqual(v, "FAIL", text)
-
-    def test_job_naming_no_test_ids_and_base_naming_some_stays_the_tasks_failure(self):
-        self.base_out = "FAILED tests/test_a.py::test_x\n"
-        self.base_rc = 1
-        v, text = self.run_it(rc=1)
-        self.assertEqual(v, "FAIL", text)
-
-    def test_red_naming_no_test_ids_on_either_side_is_cleared(self):
-        self.base_rc = 1
-        v, text = self.run_it(rc=1)
-        self.assertEqual(v, "DONE", text)
-
-    def test_report_names_why_a_red_gate_was_not_cleared(self):
-        self.base_ok = False
-        self.base_rc = 1
-        _v, text = self.run_it(rc=1)
-        self.assertIn("not cleared against the stage base: the main checkout has uncommitted changes", text)
-        self.base_ok = True
-        self.base_rc = 0  # green on the base: the failure is the task's
-        _v, text = self.run_it(rc=1, sha="s2")
-        self.assertIn("green on the stage base", text)
-        _v, text = self.run_it(rc=124, sha="s3")
-        self.assertIn("exit 124 (timeout or cannot run) is never cleared", text)
-
-    def use_real_qrun(self, job_shell, base_shell):
-        """Gate output comes from real qrun runs (--max-lines 8, so long output is cut): JOB_SHELL in the job worktree, BASE_SHELL on the stage base."""
-        logs = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, logs, True)
-        shells = {"/job": job_shell, self.d: base_shell}
-
-        def runner(cmd, **kw):
-            self.ran.append(kw["cwd"])
-            log = os.path.join(logs, f"{len(self.ran)}.log")
-            r = subprocess.run(
-                [sys.executable, "-I", final_check.QRUN, "--log", log, "--max-lines", "8", "--", "sh", "-c", shells[kw["cwd"]]],
-                capture_output=True,
-                text=True,
-                check=False,
-                env={**os.environ, ENV_QRUN_NO_RECORD: "1"},
-            )
-            return SimpleNamespace(returncode=r.returncode, stdout=r.stdout, stderr=r.stderr)
-
-        self.runner = runner
-
-    def test_cut_base_red_is_read_from_the_full_log(self):
-        self.use_real_qrun(failing_shell(range(1, 31)), failing_shell(range(1, 30)))  # the job fails t30 too, past the cut
-        v, text = self.run_it(rc=1)
-        self.assertEqual(v, "FAIL", text)
-        self.use_real_qrun(failing_shell(range(1, 30)), failing_shell(range(1, 31)))  # a job failing a subset of the base is cleared
-        v, text = self.run_it(rc=1, sha="s2")
-        self.assertEqual(v, "DONE", text)
-
-    def test_job_crash_naming_no_id_is_not_cleared_by_a_base_naming_one(self):
-        self.use_real_qrun("echo boom; exit 1", failing_shell([1]))
-        v, text = self.run_it(rc=1)
-        self.assertEqual(v, "FAIL", text)
-
     def set_cfg(self, **kw):
-        Path(self.d, "pipeline.json").write_text(
-            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}], **kw}), encoding="utf-8"
-        )
+        Path(self.d, "pipeline.json").write_text(json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}], **kw}), encoding="utf-8")
 
     def test_red_that_is_green_on_an_unchanged_rerun_is_a_flake_not_the_tasks_failure(self):
         self.set_cfg()
@@ -311,14 +198,14 @@ class TaskGatesScriptTest(unittest.TestCase):
         ):
             v, text = taskgates.run("s", "task-1", self.d, runner=runner)
         self.assertEqual(v, "DONE", text)
-        self.assertIn("base-flake: tests/test_a.py::test_x", text)
+        self.assertIn("gate lint: flaky, red once and green on an unchanged rerun, not counted: mylint", text)
         self.assertEqual(self.ran.count("/job"), 2)  # once more, unchanged
 
     def test_red_on_both_runs_stays_the_tasks_failure_and_the_rerun_is_one(self):
         self.set_cfg()
         v, text = self.run_it(rc=1)
         self.assertEqual(v, "FAIL", text)
-        self.assertNotIn("base-flake", text)
+        self.assertNotIn("flaky", text)
         self.assertEqual(self.ran.count("/job"), 2)
 
     def test_rerun_is_off_by_setting_and_never_for_timeouts(self):
@@ -328,59 +215,6 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.ran.clear()
         v, _ = self.run_it(rc=124, sha="s9")
         self.assertEqual((v, self.ran.count("/job")), ("FAIL", 1))
-
-    def run_collision(self, first, again, **cfg):
-        """Fake runner: the gate command (`mylint`) returns `first`, the command with one test file appended returns `again`; the base check is off."""
-        self.set_cfg(gate_flake_rerun=False, **cfg)
-        seen: list = []
-
-        def runner(cmd, **kw):
-            seen.append(cmd[-1])
-            rc, out = first if cmd[-1] == "mylint" else again
-            return SimpleNamespace(returncode=rc, stdout=out, stderr="")
-
-        with (
-            mock.patch.object(taskgates.testrun, "workdir", return_value="/job"),
-            mock.patch.object(taskgates, "content_sha", return_value="aaaa"),
-            mock.patch.object(taskgates, "no_change", return_value=False),
-            mock.patch.object(taskgates, "_base_problem", return_value="the main checkout has uncommitted changes"),
-        ):
-            v, text = taskgates.run("s", "task-1", self.d, runner=runner, run_id="r9")
-        return v, text, seen
-
-    def test_red_gate_naming_one_test_file_reruns_that_file_alone_and_green_is_a_collision(self):
-        v, text, seen = self.run_collision((1, "FAILED tests/test_a.py::test_x - boom\n"), (0, "ok\n"))
-        self.assertEqual(v, "DONE", text)
-        self.assertEqual(seen, ["mylint", "mylint test_a.py"])  # the file alone, once; the default setting is 1
-        self.assertIn("collision: test_a.py passed on rerun, first run id r9.1", text)
-        self.assertNotIn("not cleared", text)
-
-    def test_collision_rerun_red_stays_the_tasks_failure_with_both_run_ids(self):
-        v, text, seen = self.run_collision((1, "FAILED tests/test_a.py::test_x - boom\n"), (1, "boom\n"))
-        self.assertEqual(v, "FAIL", text)
-        self.assertEqual(seen, ["mylint", "mylint test_a.py"])
-        self.assertIn("collision: test_a.py failed on every rerun; run ids r9.1, r9.2", text)
-
-    def test_no_collision_rerun_when_output_names_several_files_or_setting_is_zero(self):
-        out = "FAILED tests/test_a.py::x\nFAILED tests/test_b.py::y\n"
-        v, text, seen = self.run_collision((1, out), (0, "ok\n"))
-        self.assertEqual((v, seen), ("FAIL", ["mylint"]), text)
-        self.assertNotIn("collision:", text)
-        v, text, seen = self.run_collision((1, "FAILED tests/test_a.py::x\n"), (0, "ok\n"), gate_collision_reruns=0)
-        self.assertEqual((v, seen), ("FAIL", ["mylint"]), text)
-        self.assertNotIn("collision:", text)
-
-    def test_base_red_line_names_the_failing_tests(self):
-        self.set_cfg(gate_flake_rerun=False)
-        self.base_rc = 1
-        _v, text = self.run_it(rc=1)
-        self.assertIn("red on the stage base too", text)
-        self.assertIn("base-flake: mylint", text)  # no test id in the output: the command is named
-
-    def test_command_missing_on_the_base_is_named(self):
-        with mock.patch.object(taskgates.final_check, "commands", side_effect=lambda cfg, repo, **kw: ["mylint"] if repo == "/job" else []):
-            _v, text = self.run_it(rc=1)
-        self.assertIn("the stage base has no such command", text)
 
     def test_a_write_through_a_nested_repo_link_fails_before_any_gate_runs(self):
         self.rc = 0
@@ -436,25 +270,6 @@ class TaskGatesScriptTest(unittest.TestCase):
                 taskgates.no_change(self.d, "s", "task-1", lambda w, *a: None if a[0] == "status" else heads.get(w, ""))
             )  # git cannot say: not clean
 
-    def test_dirty_or_other_branch_base_clears_nothing(self):
-        self.base_ok = False
-        self.base_rc = 1
-        v, _ = self.run_it(rc=1)
-        self.assertEqual((v, self.ran), ("FAIL", ["/job"]))
-
-    def test_timeout_or_cannot_run_is_never_cleared(self):
-        for rc in (124, 127):
-            self.ran.clear()
-            self.base_rc = rc
-            v, _ = self.run_it(rc=rc, sha=f"s{rc}")
-            self.assertEqual(v, "FAIL", rc)
-
-    def test_command_the_base_does_not_have_is_not_cleared(self):
-        with mock.patch.object(taskgates.final_check, "commands", side_effect=lambda cfg, repo, **kw: ["mylint"] if repo == "/job" else []):
-            self.base_rc = 1
-            v, _ = self.run_it(rc=1)
-        self.assertEqual((v, self.ran), ("FAIL", ["/job"]))
-
     def test_base_problem_needs_the_stage_branch_and_a_clean_tree(self):
         calls = {"branch": "dev", "status": ""}
 
@@ -487,50 +302,26 @@ class TaskGatesScriptTest(unittest.TestCase):
         sh("checkout", "-q", "-b", "other")
         self.assertTrue(taskgates._base_problem(cfg, repo, "s"))  # not the work branch
 
+    def test_a_gate_red_on_the_base_too_stays_red_and_the_base_is_not_asked(self):
+        self.base_rc = 1
+        self.set_cfg(gate_base_check=True, gate_collision_reruns=1)  # a project may still set the removed settings: they excuse nothing
+        self.job_out = self.base_out = "FAILED tests/test_a.py::test_x\n"
+        v, text = self.run_it(rc=1)
+        self.assertEqual((v, self.ran), ("FAIL", ["/job", "/job"]), text)
+
     def test_green_run_does_not_touch_the_base(self):
         self.run_it(rc=0)
         self.assertEqual(self.ran, ["/job"])
 
-    def test_no_red_gate_is_excused_by_default(self):
-        cfg = configuration.PROJECT_DEFAULTS
-        self.assertEqual((cfg["gate_base_check"], cfg["gate_collision_reruns"]), (False, 0))
-
-    def test_gate_base_check_off_keeps_every_red(self):
+    def test_each_gate_command_is_logged_with_seconds_and_the_flaky_flag(self):
         Path(self.d, "pipeline.json").write_text(
-            json.dumps({"worktrees": True, "gate_base_check": False, "gate_flake_rerun": False, "gates": [{"name": "lint", "cmd": "mylint"}]}), encoding="utf-8"
-        )
-        self.base_rc = 1
-        v, _ = self.run_it(rc=1)
-        self.assertEqual((v, self.ran), ("FAIL", ["/job"]))
-
-    def test_only_the_gate_that_is_red_on_the_base_is_cleared(self):
-        Path(self.d, "pipeline.json").write_text(
-            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}]}), encoding="utf-8"
+            json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}]}), encoding="utf-8"
         )
 
         def runner(cmd, **kw):
-            self.ran.append((cmd, kw["cwd"]))
-            return SimpleNamespace(returncode=1 if (kw["cwd"] == "/job" or "myaudit" in str(cmd)) else 0, stdout="boom\n", stderr="")
-
-        self.rc = 1
-        with (
-            mock.patch.object(taskgates.testrun, "workdir", return_value="/job"),
-            mock.patch.object(taskgates, "content_sha", return_value="cccc"),
-            mock.patch.object(taskgates, "no_change", return_value=False),
-            mock.patch.object(taskgates, "_base_problem", return_value=""),
-        ):
-            v, text = taskgates.run("s", "task-1", self.d, runner=runner)
-        self.assertEqual(v, "FAIL", text)
-        self.assertIn("gate lint: FAILED", text)
-        self.assertIn("gate audit: red on the stage base too", text)
-
-    def test_each_gate_command_is_logged_with_seconds_and_the_base_red_flag(self):
-        Path(self.d, "pipeline.json").write_text(
-            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}]}), encoding="utf-8"
-        )
-
-        def runner(cmd, **kw):
-            return SimpleNamespace(returncode=1 if (kw["cwd"] == "/job" or "myaudit" in str(cmd)) else 0, stdout="x\n", stderr="")
+            self.ran.append(cmd[-1])
+            flaked = cmd[-1] == "myaudit" and self.ran.count("myaudit") > 1
+            return SimpleNamespace(returncode=0 if flaked else 1, stdout="x\n", stderr="")
 
         os.makedirs(f"{self.d}/.work/s")
         with (
@@ -543,15 +334,15 @@ class TaskGatesScriptTest(unittest.TestCase):
         recs = [json.loads(x) for x in open(f"{self.d}/.work/s/metrics.jsonl", encoding="utf-8")]
         self.assertEqual(
             [(r["ev"], r["kind"], r["task"], r["gate"], r["rc"]) for r in recs],
-            [("gate_cmd", "task", TASK["id"], "lint", 1), ("gate_cmd", "task", TASK["id"], "audit", 0)],  # red on the base too: cleared, rc 0,
+            [("gate_cmd", "task", TASK["id"], "lint", 1), ("gate_cmd", "task", TASK["id"], "audit", 0)],  # green on its rerun: rc 0
         )
         self.assertTrue(all(isinstance(r["seconds"], (int, float)) for r in recs))
-        self.assertEqual([bool(r.get("base_red")) for r in recs], [False, True])
+        self.assertEqual([bool(r.get("flaky")) for r in recs], [False, True])
 
     def _reuse_metrics(self, cfg, reused):
         self.rc = 0  # every fresh gate command is green in the job worktree
         Path(self.d, "pipeline.json").write_text(
-            json.dumps({**EXCUSES_ON, "worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}], **cfg}),
+            json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}], **cfg}),
             encoding="utf-8",
         )
         os.makedirs(f"{self.d}/.work/s")
@@ -640,11 +431,11 @@ class RunOrReuseTest(unittest.TestCase):
 
     def gates(self, fresh):
         self.ran.extend(fresh)
-        return [(c, 0, 0.0, None) for c in fresh], [], {}, {}, []
+        return [(c, 0, 0.0, None) for c in fresh], []
 
     def test_reused_green_command_is_not_run_and_reads_as_passed_with_a_note(self):
         gate_record.record(self.repo, gate_record.shell_argv("make check"), 0)
-        res, _, _, _, _, reused = taskgates._run_or_reuse({}, self.repo, self.repo, ["make check", "make fresh"], self.gates)
+        res, _, reused = taskgates._run_or_reuse({}, self.repo, self.repo, ["make check", "make fresh"], self.gates)
         self.assertEqual(self.ran, ["make fresh"])
         self.assertEqual(reused, {"make check"})
         self.assertEqual([r[0] for r in res], ["make check", "make fresh"])
@@ -653,7 +444,7 @@ class RunOrReuseTest(unittest.TestCase):
 
     def test_gate_reuse_false_runs_every_command(self):
         gate_record.record(self.repo, gate_record.shell_argv("make check"), 0)
-        _, _, _, _, _, reused = taskgates._run_or_reuse({"gate_reuse": False}, self.repo, self.repo, ["make check", "make fresh"], self.gates)
+        _, _, reused = taskgates._run_or_reuse({"gate_reuse": False}, self.repo, self.repo, ["make check", "make fresh"], self.gates)
         self.assertEqual(self.ran, ["make check", "make fresh"])
         self.assertEqual(reused, set())
 

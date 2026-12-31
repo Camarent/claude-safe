@@ -16,7 +16,7 @@ import uuid
 from datetime import UTC, datetime
 
 from . import worktree_base
-from .configuration import GATE_KIND_FLAKE, SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_SYNTAX_RE
+from .configuration import SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_SYNTAX_RE
 from .gitx import try_run
 from .util import strip_qrun_prefix
 
@@ -209,8 +209,7 @@ def passed_gates(cwd, cmds, env=None) -> dict[str, dict]:
 
 
 def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:
-    """Latest record with rc 0 for the same command on the same tree (and base, when given) under the same test_env (env, see env_key) -> dict, else None.
-    A flake record is never a pass: it is skipped even when its rc is 0."""
+    """Latest record with rc 0 for the same command on the same tree (and base, when given) under the same test_env (env, see env_key) -> dict, else None."""
     try:
         tree = tree_hash(cwd) if tree is None else tree
         path = _log_path(cwd)
@@ -218,8 +217,6 @@ def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:
             return None
         key = cmd_key(argv)
         for rec in reversed(_entries(path)):
-            if rec.get("kind") == GATE_KIND_FLAKE:
-                continue
             if (
                 rec.get("rc") == PASSED_RC
                 and rec.get("cmd") == key

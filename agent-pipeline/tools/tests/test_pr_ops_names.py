@@ -9,7 +9,7 @@ from pathlib import Path
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
-from pipeline import pr_checks, pr_ops
+from pipeline import pr_ops
 
 # module-level bindings of pipeline/pr_ops.py at HEAD (before the split): defs, classes, constants and imports.
 # tomllib, PLAN_FILE, PROJECT_DEFAULTS and section_body were imports only used by the release block: they moved to pr_release.py.
@@ -135,9 +135,6 @@ class PrOpsNames(unittest.TestCase):
         used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
         kept = [n for n in HEAD_NAMES if hasattr(pr_ops, n) and n not in defined and n not in used]
         self.assertEqual(kept, [])
-
-    def test_pr_ready_flake_rerun_is_importable_from_pr_ops(self):  # the pr-ready gate runs a red gate's failing files alone through this name
-        self.assertTrue(callable(getattr(pr_checks, "_settles_alone", None)))
 
     def test_release_module_imports_first(self):
         rc, err = _fresh_import("pr_release")

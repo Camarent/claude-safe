@@ -101,6 +101,53 @@ class MergeRedTest(Base):
         self.assertIn("VERDICT: FAIL", out.call_args_list[0][0][0])
 
 
+class FlakyGateTest(Base):
+    """A red command of the merge gate and of the final test runs once more, unchanged: green then is a flake the report and the metrics name."""
+
+    def setUp(self):
+        super().setUp()
+        self.mark = f"{self.t}/ran-once"
+        self.cfg[MERGE_GATES_KEY] = [{"name": "slow", "cmd": f"test -e {self.mark} || {{ touch {self.mark}; exit 1; }}"}]
+        self.write_cfg()
+
+    def merge(self):
+        self.job()
+        return "\n".join(merge_wave.run(self.t, "s", ["task-1"]))
+
+    def final(self):
+        os.makedirs(f"{self.t}/.work/s", exist_ok=True)
+        with unittest.mock.patch("builtins.print") as out:
+            final_check.main(["--dir", self.t, "--stage", "s"])
+        return out.call_args_list[-1][0][0].removeprefix("VERDICT: ")
+
+    def test_a_flake_is_green_and_named(self):
+        for run in (self.merge, self.final):
+            with self.subTest(run=run.__name__):
+                if os.path.exists(self.mark):
+                    os.remove(self.mark)
+                text = run()
+                self.assertTrue(text.startswith("DONE"), text)
+                self.assertIn("gate slow: flaky, red once and green on an unchanged rerun", text)
+                recs = [r for r in map(json.loads, open(f"{self.t}/.work/s/metrics.jsonl", encoding="utf-8")) if r.get("gate") == "slow"]
+                self.assertTrue(recs[-1]["flaky"])
+
+    def test_no_rerun_when_the_setting_is_off(self):
+        self.cfg["gate_flake_rerun"] = False
+        self.write_cfg()
+        self.assertTrue(self.final().startswith("FAIL"))
+
+    def test_red_twice_stays_red(self):
+        self.cfg[MERGE_GATES_KEY] = [{"name": "slow", "cmd": f"echo x >> {self.mark}; exit 1"}]
+        self.write_cfg()
+        for run, runs in ((self.merge, 2), (self.final, 4)):
+            with self.subTest(run=run.__name__):
+                text = run()
+                self.assertTrue(text.startswith("FAIL"), text)
+                self.assertNotIn("flaky", text)
+                with open(self.mark, encoding="utf-8") as f:
+                    self.assertEqual(len(f.readlines()), runs)
+
+
 class PlanCheckTest(Base):
     def test_a_bad_merge_gate_command_is_a_plan_problem_named_with_its_key(self):
         self.cfg[MERGE_GATES_KEY] = [{"name": "slow", "cmd": "bash scripts/missing-premerge.sh"}]

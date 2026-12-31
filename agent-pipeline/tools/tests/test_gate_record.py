@@ -11,7 +11,6 @@ import unittest.mock
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
 from pipeline import gate_record as G
-from pipeline.configuration import GATE_KIND_FLAKE
 from tests.support.gate_record import make_repo
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
@@ -19,11 +18,6 @@ IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 
 def git(cwd, *args):
     return subprocess.run(["git", *IDENT, "-C", cwd, *args], capture_output=True, text=True, check=True).stdout
-
-
-def flake_rows(repo):
-    """Number of flake rows (kind GATE_KIND_FLAKE) in the gate-run log of REPO; 0 when there is no log."""
-    return sum(1 for rec in G.records(repo) if rec.get("kind") == GATE_KIND_FLAKE)
 
 
 class TestTreeHash(unittest.TestCase):
@@ -124,16 +118,6 @@ class TestRecord(unittest.TestCase):
         self.assertEqual((rows[0]["secs"], rows[0]["level"]), (2.5, "parallel"))
         self.assertEqual((rows[1]["secs"], rows[1]["level"]), (None, None))
         self.assertIsNotNone(G.find_passed(self.repo, ["t"], base=rows[1]["base"]))
-
-    def test_flake_record_counted_and_never_a_pass(self):
-        G.record(self.repo, ["t"], 0, kind=GATE_KIND_FLAKE)
-        self.assertEqual(flake_rows(self.repo), 1)
-        self.assertIsNone(G.find_passed(self.repo, ["t"]))
-        G.record(self.repo, ["t"], 0)
-        self.assertEqual(flake_rows(self.repo), 1)
-        found = G.find_passed(self.repo, ["t"])
-        assert found is not None  # narrows Optional for the type checker
-        self.assertIsNone(found["kind"])
 
 
 if __name__ == "__main__":

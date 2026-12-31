@@ -31,7 +31,6 @@ MODULES = (
     "steps_history.py",
     "steps_docfix.py",
     "steps_verify.py",
-    "steps_finaltest.py",
     "steps_env.py",
     "steps_dispatch.py",
     "steps_gate.py",

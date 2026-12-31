@@ -10,11 +10,6 @@ from pipeline import phases, phases_test
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
-TRIAGE_FAIL = [
-    {"ev": "dispatch", "task": "final-test-triage"},
-    {"ev": "report", "task": "final-test-triage", "verdict": "FAIL", "file": "/r/tr.md"},
-]  # the triage ran and found red on the stage head only: the fix plan follows
-
 
 class FixPlanNewestReportTest(unittest.TestCase):
     def setUp(self):
@@ -39,7 +34,6 @@ class FixPlanNewestReportTest(unittest.TestCase):
             {"ev": "report", "task": "final-test", "verdict": "FAIL", "file": "/r/a83.md", "id": "a83"},
             {"ev": "dispatch", "task": "final-test", "id": "a90"},
             {"ev": "report", "task": "final-test", "verdict": "FAIL", "file": "/r/a90.md", "id": "a90"},
-            *TRIAGE_FAIL,
         ]
 
     def test_brief_cites_newest_report(self):
@@ -51,7 +45,6 @@ class FixPlanNewestReportTest(unittest.TestCase):
         evs = [
             {"ev": "dispatch", "task": "final-test", "id": "a90"},
             {"ev": "report", "task": "final-test", "verdict": "FAIL", "file": "/r/a90.md", "id": "a90"},
-            *TRIAGE_FAIL,
         ]
         prompt = self.fix_prompt(evs)
         self.assertIn("Reports: /r/a90.md.", prompt)
