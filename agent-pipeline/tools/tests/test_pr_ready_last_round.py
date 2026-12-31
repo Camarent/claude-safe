@@ -1,4 +1,5 @@
-"""The last pr-ready round must be DONE: a FAIL there, with or without a verdict line, stops the stage at pr-ready with the red check named, and nothing is merged."""
+"""The last pr-ready round must be DONE: a FAIL there, with or without a verdict line, stops the stage at pr-ready with the red check
+named, and nothing is merged."""
 
 import io
 import json

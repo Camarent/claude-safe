@@ -30,7 +30,9 @@ from .configuration import (
 from .pr_checks import checks_timeout
 
 SCRIPT_PREFIX = f"python3 -I {TOOLS_DIR}/"
-VERDICT_LINES_RE = re.compile(rf"^[ \t]*{re.escape(VERDICT_PREFIX.strip())}[^\n]*\n?(?:[^\n]+\n?)?", re.M)  # the VERDICT line and the reason line under it
+# the VERDICT line and the reason line under it
+VERDICT_LINES_RE = re.compile(rf"^[ \t]*{re.escape(VERDICT_PREFIX.strip())}[^\n]*\n?(?P<reason>[^\n]+\n?)?", re.M)
+REASON_SHARE = 0.5  # most of SCRIPT_OUTPUT_MAX a reason line may take to be kept whole: a longer one is cut like the rest of the text, its tail wins
 SCRIPT_ELIDED = "...\n"  # marks the part of a script step's output cut from the middle (_report_text)
 
 
@@ -155,14 +157,17 @@ def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
 
 
 def _report_text(stdout: str, stderr: str) -> str:
-    """-> the report of a script step: stdout then stderr, at most SCRIPT_OUTPUT_MAX chars. The first VERDICT line of stdout, wherever it stands, and the reason line under it are kept first, then the tail of the stdout text; the stderr progress lines fill what is left, so neither a long log nor a long poll pushes the verdict or the reason out."""
+    """-> the report of a script step: stdout then stderr, at most SCRIPT_OUTPUT_MAX chars. The first VERDICT line of stdout, wherever it stands, and the reason line under it (up to REASON_SHARE) are kept first, then the tail of the stdout text; the stderr progress lines fill what is left, so neither a long log nor a long poll pushes the verdict or the reason out."""
     out = stdout + stderr
     if len(out) <= SCRIPT_OUTPUT_MAX:
         return out
     head, rest = "", stdout
     if found := VERDICT_LINES_RE.search(stdout):
-        head = found.group().removesuffix("\n")[: max(0, SCRIPT_OUTPUT_MAX - len(SCRIPT_ELIDED) - 1)] + "\n"  # lines that are themselves too long are cut
-        rest = stdout[: found.start()] + stdout[found.end() :]
+        long_reason = len(found["reason"] or "") > SCRIPT_OUTPUT_MAX * REASON_SHARE
+        end = found.start("reason") if long_reason else found.end()
+        most = max(0, SCRIPT_OUTPUT_MAX - len(SCRIPT_ELIDED) - 1)  # a VERDICT line that is itself too long is cut
+        head = stdout[found.start() : end].removesuffix("\n")[:most] + "\n"
+        rest = stdout[: found.start()] + stdout[end:]
     room = max(0, SCRIPT_OUTPUT_MAX - len(head) - len(SCRIPT_ELIDED))
     if len(rest) >= room:  # the stdout text alone fills the room: its tail wins
         return head + SCRIPT_ELIDED + _tail(rest, room)

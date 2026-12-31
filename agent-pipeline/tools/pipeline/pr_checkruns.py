@@ -45,7 +45,8 @@ def _slug(repo: str, run) -> str:
 
 
 def _row(x, sha: str) -> dict:
-    """-> the {name, app, status, conclusion} row (upper case) of one check run X of commit SHA, plus `run_id`, its workflow run, when its details_url names one; CiReadError when X is not a dict."""
+    """-> the {name, app, status, conclusion} row (upper case) of one check run X of commit SHA, plus `run_id`, its workflow run,
+    when its details_url names one; CiReadError when X is not a dict."""
     if not isinstance(x, dict):
         raise CiReadError(f"gh api gave a bad check run for {sha}")
     app = x.get("app")
