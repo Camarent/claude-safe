@@ -71,6 +71,15 @@ class PrFindingsRoundsTest(unittest.TestCase):
         steps = _ids_and_prompts(_final(0, evs))
         self.assertEqual([sid for sid, _ in steps], ["pr-ready"])
 
+    def test_only_a_round_with_a_fix_round_left_accepts_fail(self):
+        c = _final(1, [_report("pr-ready", FAIL), _report("pr-ready-2", FAIL)])
+        with (
+            mock.patch.object(phases.pr_mode, "pr_active", return_value=True),
+            mock.patch.object(phases, "fix_step", side_effect=lambda *args: {"id": args[2], "ok": {DONE}}),
+        ):
+            oks = {s["id"]: s["ok"] for group in phases._bump_and_ready(c) for s in group}
+        self.assertEqual(oks, {"pr-ready": {DONE, FAIL}, "fix-plan-pr-1": {DONE}, "pr-ready-2": {DONE}})
+
 
 if __name__ == "__main__":
     unittest.main()

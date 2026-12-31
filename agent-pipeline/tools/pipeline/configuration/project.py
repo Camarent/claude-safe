@@ -12,6 +12,7 @@ from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
 from .layout import PUBLISH_KEY, WT_DIR
+from .limits_run import CHECKS_REQUIRED_KEY
 from .planning import OPENAPI_PIN_KEY
 from .planning_affected import AFFECTED_EMPTY_EXITS_KEY, AFFECTED_TEST_CMD_KEY, CHANGED_TESTS_MAX_KEY
 from .pr_gates import CI_PATH_LEGACY_KEY
@@ -305,6 +306,7 @@ def _load_project(workspace, env_text=""):
     if "gates" in cfg:
         cfg["gates"] = gates_of(cfg)
     _check_gate_lists(cfg)
+    _check_checks_required(cfg)
     _check_web_check_skip(cfg)
     _check_turn_caps(cfg)
     _check_test_commands(cfg)
@@ -365,6 +367,15 @@ def _check_web_check_skip(cfg):
     """Refuse a `web_check_skip_paths` (WEB_CHECK_SKIP_KEY) that is not a list of strings; the message names the key."""
     if not _list_of_strings(cfg.get(WEB_CHECK_SKIP_KEY)):
         raise ConfigError(f"pipeline.json: `{WEB_CHECK_SKIP_KEY}` must be a list of strings")
+
+
+def _check_checks_required(cfg):
+    """Refuse a `checks_required` (CHECKS_REQUIRED_KEY) that is not a list of names, or that shares a name with `checks_optional`."""
+    names = cfg[CHECKS_REQUIRED_KEY]
+    if not _list_of_strings(names) or not all(names):
+        raise ConfigError(f"pipeline.json: `{CHECKS_REQUIRED_KEY}` must be a list of check names")
+    if both := [n for n in names if n in cfg["checks_optional"]]:
+        raise ConfigError(f"pipeline.json: {', '.join(both)} in both `{CHECKS_REQUIRED_KEY}` and `checks_optional`")
 
 
 def _check_gate_lists(cfg):

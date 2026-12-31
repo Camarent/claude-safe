@@ -11,6 +11,7 @@ from audit.gate_tail import gate_tail, is_warning
 from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings, worktree_base
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
+    CHECKS_REQUIRED_KEY,
     CHECKS_TIMEOUT_S,
     CI_RUNS_LIMIT,
     GH_CHECKS_PENDING_RC,
@@ -105,7 +106,7 @@ def ci_runs(repo, sha) -> list[dict]:
 
 
 def _head_runs(repo, cfg, sha, fallback=None) -> list[dict]:
-    """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out, and so is a pending check run whose workflow run of the same name is COMPLETED with SUCCESS (a stuck check, settled by its run). CiReadError when any read fails.
+    """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out, and so is a pending check run whose workflow run of the same name is COMPLETED with SUCCESS (a stuck check, settled by its run; one in `checks_required` stays, as passed only when its own run succeeded). CiReadError when any read fails.
     When the check runs answer 403 (CheckRunsForbiddenError), the workflow runs alone are the rows, and FALLBACK (a list) gets CHECK_RUNS_FALLBACK_NOTE. Zero rows stay zero rows: no checks reported, never green."""
     optional = cfg.get("checks_optional", [])
     workflow = ci_runs(repo, sha)
@@ -117,12 +118,13 @@ def _head_runs(repo, cfg, sha, fallback=None) -> list[dict]:
         return workflow
     settled = pr_checkruns.settled_actions(all_checks, workflow)
     checks = [x for x in all_checks if x["name"] not in optional and x not in settled]
-    return workflow + checks
+    required = cfg.get(CHECKS_REQUIRED_KEY, [])
+    return workflow + checks + [pr_checkruns.settled_required(x, workflow) for x in settled if x["name"] in required]
 
 
-def _ci_failed(runs) -> list[str]:
-    """-> the names of the red runs: a red conclusion, or COMPLETED with no conclusion (pr_checkruns.red, fail closed)."""
-    return pr_checkruns.red(runs)
+def _ci_failed(runs, cfg) -> list[str]:
+    """-> the names of the red runs (pr_checkruns.red, fail closed) and of the `checks_required` names that did not succeed."""
+    return pr_checkruns.not_passed(runs, cfg.get(CHECKS_REQUIRED_KEY, []))
 
 
 def _left_head(repo, br, sha, runs) -> bool:
@@ -180,12 +182,12 @@ def pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, s
     runs = ci_wait(functools.partial(_head_runs, fallback=fallback), repo, cfg, br, limit, clock, sha) if limit else _head_runs(repo, cfg, sha, fallback)
     if queued_names is not None:
         queued_names.extend(queued_unstarted(runs))
-    pending = bool(pr_checkruns.pending(runs))
+    pending = bool(pr_checkruns.pending(runs) or pr_checkruns.awaited(runs, cfg.get(CHECKS_REQUIRED_KEY, [])))
     if final_gates_on_ci(cfg) and not pending:
         _refuse_stopped(repo, br, sha, runs)
     else:
         pending = pending or _left_head(repo, br, sha, runs)
-    bad = _ci_failed(runs)
+    bad = _ci_failed(runs, cfg)
     rc, out = (
         (GH_CHECKS_PENDING_RC, "pending")
         if pending
@@ -200,10 +202,10 @@ def pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, s
 
 
 def failing(repo, cfg, br, sha=None) -> list[str]:
-    """-> the names of the red runs of the head SHA (workflow and check runs, as _pr_checks reads them); None reads the PR head."""
+    """-> the names of the red and the required but not passed runs of the head SHA (_ci_failed); None reads the PR head."""
     if sha is None:
         sha = pr_base.view(repo, br, "headRefOid")
-    return _ci_failed(_head_runs(repo, cfg, sha))
+    return _ci_failed(_head_runs(repo, cfg, sha), cfg)
 
 
 def _quoted(line) -> str:
@@ -424,13 +426,16 @@ def _squash_forbidden(repo) -> bool:
 
 def _checks_wait(repo, cfg, br, clock=SystemClock) -> None:
     """Polls the checks of `br` until none is pending (pr_checks_timeout), then raises Blocked unless they are green. No checks pass, but not with the
-    final gates on CI: then nothing has judged the head that merges."""
-    if final_gates_on_ci(cfg) and no_checks(pr_checks(repo, cfg, br, checks_timeout(cfg), clock=clock)):
-        raise BlockedError(f"CI gave no usable result for the head of {br}: check it and merge by hand, then skip {MASTER_MERGED_STEP}")
+    final gates on CI, at the settled read or at the last one: then nothing has judged the head that merges."""
+    on_ci = final_gates_on_ci(cfg)
+    settled = pr_checks(repo, cfg, br, checks_timeout(cfg), clock=clock) if on_ci else None
     watch = QueuedWatch()
-    c = poll(lambda: checks_read(pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, what=f"checks of {br}")
+    c = settled if settled and no_checks(settled) else poll(lambda: checks_read(pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, f"checks of {br}")
     if c is None:
-        raise BlockedError(f"checks of {br} still pending after the wait: merge by hand when green, then skip {MASTER_MERGED_STEP}")
+        waited = f" ({', '.join(failing(repo, cfg, br))})" if cfg.get(CHECKS_REQUIRED_KEY) else ""
+        raise BlockedError(f"checks of {br} still pending after the wait{waited}: merge by hand when green, then skip {MASTER_MERGED_STEP}")
+    if on_ci and no_checks(c):
+        raise BlockedError(f"CI gave no usable result for the head of {br}: check it and merge by hand, then skip {MASTER_MERGED_STEP}")
     if c.returncode and not no_checks(c):
         sha = c.args[-1]
         names = failing(repo, cfg, br, sha)
