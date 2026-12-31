@@ -106,6 +106,38 @@ class WorkerPoolTest(unittest.TestCase):
             self.assertNotIn(NAME, full)
         self.assertEqual(self.now, 0)
 
+    def test_a_run_of_one_worker_starts_at_once_beside_heavy_runs_that_hold_the_whole_pool(self):
+        with held({}, self.host()), held({}, self.host(), wanted=2), held({}, self.host(), wanted=1) as env:  # 4 + 2 workers: the pool is empty
+            self.assertEqual(env[NAME], "1")
+        self.assertEqual((self.now, self.err.getvalue()), (0, ""))
+
+    def test_a_small_run_waits_when_the_free_memory_does_not_hold_it(self):
+        self.free = MB / 2
+        with held({}, self.host(), wanted=1) as env:
+            self.assertEqual(env[NAME], "1")
+        self.assertGreaterEqual(self.now, WORKER_WAIT_MAX_S)
+
+    def test_a_heavy_run_does_not_use_the_spare_workers_of_small_runs(self):
+        with held({}, self.host()), held({}, self.host(), wanted=2), held({}, self.host()) as env:
+            self.assertEqual(env[NAME], "1")
+        self.assertGreaterEqual(self.now, WORKER_WAIT_MAX_S)
+
+    def test_the_spare_workers_are_limited_too(self):
+        with contextlib.ExitStack() as runs:
+            runs.enter_context(held({}, self.host()))
+            for _ in range(2 + 4):  # the last 2 workers of the pool, then one spare worker per CPU
+                runs.enter_context(held({}, self.host(), wanted=1))
+            self.assertEqual(self.now, 0)
+            runs.enter_context(held({}, self.host(), wanted=1))
+        self.assertGreaterEqual(self.now, WORKER_WAIT_MAX_S)
+
+    def test_a_starting_run_on_a_spare_worker_counts_as_used_memory(self):
+        young = {"wall": lambda: os.path.getmtime(f"{self.base}/worker-0")}
+        with held({}, self.host()), held({}, self.host(), wanted=2), held({}, self.host(), wanted=1):
+            self.free = 7 * MB  # as much as the 7 workers that just started will take
+            with held({}, self.host(**young), wanted=1):
+                self.assertGreaterEqual(self.now, WORKER_WAIT_MAX_S)
+
     def test_the_wait_for_workers_counts_in_the_time_limit_of_a_qrun(self):
         @contextlib.contextmanager
         def slow_workers(cmd):

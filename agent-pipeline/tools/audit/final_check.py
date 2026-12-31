@@ -6,9 +6,10 @@ Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json
 `"each": [{"glob": "workspace/*/course.json", "cmd": "my-validator {dir} --strict"}]` runs `cmd` once per match, `{dir}` = the match's folder.
 A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
-even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). `VERDICT: DONE` only when all pass, else
+even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). Then the Test lines of every merged task of the
+stage run once (each merge ran only those its files touch), except a line already green on this tree. `VERDICT: DONE` only when all pass, else
 `VERDICT: FAIL` with the failing commands first. With `--ci NAME` (setting `final_gates` = "ci") the CI of the pushed stage branch of NAME gives the
-verdict, and the commands run here only when CI gives none."""
+verdict, and the commands run here only when CI gives none; the Test lines run here also when it is green."""
 
 import argparse
 import contextlib
@@ -25,8 +26,10 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline import gate_mode, gate_record, gate_timing, pipeline_moved
+import testrun
+from pipeline import gate_mode, gate_record, gate_timing, merged_tests, pipeline_moved
 from pipeline.configuration import (
+    DONE,
     ENV_GATE_KIND,
     EV_GATE_CMD,
     GATE_FLAKE_RERUN_KEY,
@@ -38,6 +41,7 @@ from pipeline.configuration import (
     GATE_TIME_WARN_KEY,
     KILLED_EXITS,
     METRICS_LOG,
+    TEST_ENV_KEY,
     WORK_DIR,
     ConfigError,
     ci_gate_env,
@@ -418,32 +422,21 @@ def _ci_answer(a) -> tuple[str, str]:
     return ci_final.read(a.dir, a.stage, a.ci)
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--dir", default=".")
-    ap.add_argument("--stage", default="")
-    ap.add_argument("--ci", default="", metavar="NAME", help="read the CI of the stage branch of NAME (feature or stage) first")
-    ap.add_argument("--base-head", help=argparse.SUPPRESS)  # ignored: a driver started before this option went still sends it; drop after one release
-    a = ap.parse_args(argv)
-    verdict, ci_text = _ci_answer(a)
-    if verdict:
-        print(f"VERDICT: {verdict}\n{ci_text}")
-        return 0
-    cfg = project(a.dir)
-    repo = repo_dir(a.dir, cfg)
-    cmds = commands(cfg, repo, merge=True, final=True)
-    if not cmds and ci_text:  # there is no code to fix: the lead must see why CI gave no answer
-        print(f"VERDICT: BLOCKED\n{ci_text}, and pipeline.json has no gates to run here")
-        return 0
-    if not cmds:
-        print("VERDICT: FAIL\nno `gates`, `gates_merge` or `gates_final` in pipeline.json: nothing to run")
-        return 0
-    gates = gate_names(cfg, merge=True, final=True)
-    try:
-        validate_growth(cfg, gates)
-    except ConfigError as err:
-        print(f"VERDICT: BLOCKED\n{err}")  # a bad setting is found before any gate runs: nothing to time or record
-        return 0
+def _merged_lines(a, cfg, repo) -> tuple[list[tuple], list[str]]:
+    """-> (results as run_all gives them, notes) of the Test lines of all merged tasks of the stage, run once on the merged tree. Nothing for fewer than
+    UNION_MIN_TASKS tasks. An unreadable merged-task record raises RuntimeError."""
+    merged = merged_tests.merged_set(a.dir, a.stage) if a.stage else []
+    if len(merged) < merged_tests.UNION_MIN_TASKS:
+        return [], []
+    texts = merged_tests.briefs(a.dir, a.stage, merged)
+    cmds = list(dict.fromkeys(c for text in texts for c in testrun.test_lines(text)))
+    started = time.monotonic()
+    results, notes = testrun.run_every_merged_line(repo, cmds, testrun.slots_of("\n".join(texts), cfg), cfg.get(TEST_ENV_KEY) or {})
+    return results, [*notes, f"Test lines of {len(merged)} merged tasks: {time.monotonic() - started:.1f}s"]
+
+
+def _run_final_gates(a, cfg, repo, cmds, gates) -> tuple[list[tuple], list[str]]:
+    """-> (results, notes) of the final gate commands CMDS (GATES: {cmd: name}), logged for the stage."""
     env = final_env(cfg, a.dir, repo)
     if a.stage:
         env[ENV_GATE_KIND] = GATE_KIND_FULL  # qrun records the run as a full gate run (gate_timing: full limit)
@@ -454,9 +447,44 @@ def main(argv=None):
             os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, flaky=flaky, limits=cfg[GATE_TIME_WARN_KEY]
         ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
-    out = report(results, gates)
-    lines = [*([f"{ci_text}: the gates ran here"] if ci_text else []), *growth_ok, *flaky_lines(flaky, gates)]
-    print("\n".join([out, *lines]) if lines else out)
+    return results, [*growth_ok, *flaky_lines(flaky, gates)]
+
+
+def _verify(a) -> str:
+    """The final verification of `main`. -> the report. Raises ConfigError or RuntimeError when a setting or a record of the pipeline is unusable."""
+    verdict, ci_text = _ci_answer(a)
+    if verdict and verdict != DONE:
+        return f"VERDICT: {verdict}\n{ci_text}"
+    cfg = project(a.dir)
+    repo = repo_dir(a.dir, cfg)
+    if verdict:  # CI ran the gates, not the Test lines
+        results, notes = _merged_lines(a, cfg, repo)
+        return "\n".join([report(results), ci_text, *notes]) if results else f"VERDICT: {verdict}\n{ci_text}"
+    cmds = commands(cfg, repo, merge=True, final=True)
+    if not cmds and ci_text:  # there is no code to fix: the lead must see why CI gave no answer
+        return f"VERDICT: BLOCKED\n{ci_text}, and pipeline.json has no gates to run here"
+    if not cmds:
+        return "VERDICT: FAIL\nno `gates`, `gates_merge` or `gates_final` in pipeline.json: nothing to run"
+    gates = gate_names(cfg, merge=True, final=True)
+    validate_growth(cfg, gates)  # a bad setting is found before any gate runs: nothing to time or record
+    results, notes = _run_final_gates(a, cfg, repo, cmds, gates)
+    if not not_started(results):  # also after a red gate: the one fix round must see every failure
+        lines, more = _merged_lines(a, cfg, repo)
+        results, notes = [*results, *lines], [*notes, *more]
+    return "\n".join([report(results, gates), *([f"{ci_text}: the gates ran here"] if ci_text else []), *notes])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", default=".")
+    ap.add_argument("--stage", default="")
+    ap.add_argument("--ci", default="", metavar="NAME", help="read the CI of the stage branch of NAME (feature or stage) first")
+    ap.add_argument("--base-head", help=argparse.SUPPRESS)  # ignored: a driver started before this option went still sends it; drop after one release
+    a = ap.parse_args(argv)
+    try:
+        print(_verify(a))
+    except (ConfigError, RuntimeError) as err:
+        print(f"VERDICT: BLOCKED\n{err}")
     return 0
 
 

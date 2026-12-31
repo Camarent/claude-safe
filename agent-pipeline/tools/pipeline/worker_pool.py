@@ -1,5 +1,6 @@
 """One pool of test workers for all test runs of this user on the host. A run takes some workers of the pool, no more than the free memory can hold, and gives
-them back when it ends; a run that finds too few, or too little free memory, waits. A worker is a flock file, so the workers of a dead run are free at once."""
+them back when it ends; a run that finds too few, or too little free memory, waits. A worker is a flock file, so the workers of a dead run are free at once.
+Beside the pool there is one spare worker per CPU that only a small run may take: heavy runs that hold the whole pool for minutes never keep it waiting."""
 
 import contextlib
 import os
@@ -34,18 +35,23 @@ def _close(fds: list[int]) -> None:
 
 
 def _attempt(host: Host, wanted: int, worker_mb: float) -> list[int]:
-    """-> the worker files taken now, at most WANTED: the free ones, no more than the free memory holds at WORKER_MB each. A run that took its workers less
-    than WORKER_START_S ago has not filled its memory yet, so its workers count as memory in use."""
+    """-> the worker files taken now, at most WANTED: the free ones, no more than the free memory holds at WORKER_MB each. The spare ones after the pool are
+    for a run that wants fewer than GATE_TEST_WORKERS_MIN. A run that took its workers less than WORKER_START_S ago has not filled its memory yet, so its
+    workers count as memory in use."""
     lock = gate_slots.try_slot(os.path.join(host.base, _ONE_AT_A_TIME))
     if lock is None:
         return []
     taken, starting = [], 0
+    pool = max(1, int(OVERLOAD_LOAD_PER_CPU * host.cpus))
+    usable = pool + host.cpus if wanted < GATE_TEST_WORKERS_MIN else pool
     try:
-        for i in range(max(1, int(OVERLOAD_LOAD_PER_CPU * host.cpus))):
+        for i in range(pool + host.cpus):
             path = os.path.join(host.base, f"worker-{i}")
             fd = gate_slots.try_slot(path)
-            if fd is not None:
+            if fd is not None and i < usable:
                 taken.append(fd)
+            elif fd is not None:
+                os.close(fd)
             elif host.wall() - os.path.getmtime(path) < WORKER_START_S:
                 starting += 1
         room = max(0, min(wanted, int(host.free_mb() / worker_mb) - starting))

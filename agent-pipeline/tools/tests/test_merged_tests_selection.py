@@ -1,0 +1,294 @@
+"""A merge runs the Test lines of its own tasks and of the earlier tasks whose files it changed; the final test runs those of every merged task once.
+The merges and the final test are the real scripts on a real repo; each Test line appends its name to a log outside the repo."""
+
+import contextlib
+import io
+import itertools
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import merge_wave
+from audit import final_check
+from pipeline import ci_final, merged_tests, worktree, worktree_marks, worktree_merge
+from pipeline.configuration import BLOCKED, DONE, FAIL, MERGED_FILES_LOG
+from tests.support.gitrepo import git
+from tests.support.tmpdirs import tracked_mkdtemp
+
+STAGE = "s"
+T1, T2, T3 = "task-1", "task-2", "task-3"
+
+
+class Case(unittest.TestCase):
+    cfg: dict = {"repo": "main", "branch_work": "dev", "worktrees": True, "gates": [{"name": "g", "cmd": "true"}]}
+
+    def setUp(self):
+        ident = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}
+        env = mock.patch.dict(os.environ, ident)
+        env.start()
+        self.addCleanup(env.stop)
+        self.t = tracked_mkdtemp()
+        self.main, self.log = Path(self.t, "main"), Path(self.t, "log")
+        self.work = Path(self.t, ".work", STAGE)
+        self.work.mkdir(parents=True)
+        self.configure()
+        self.main.mkdir()
+        git(self.main, "init", "-q", "-b", "dev")
+        self.commit("base")
+        script = Path(self.t, "check")  # `check NAME [FILE...]`: log NAME, red when one of the files holds "broken"
+        script.write_text(f'#!/bin/sh\necho "$1" >> {self.log}\nshift\n[ $# = 0 ] || ! grep -q broken "$@"\n')
+        script.chmod(0o755)
+        for n in (1, 2, 3):
+            self.brief(f"task-{n}", f"Test: {script} line-{n}\n")
+        self.script = script
+
+    def configure(self, **change):
+        Path(self.t, "pipeline.json").write_text(json.dumps({**self.cfg, **change}))
+
+    def brief(self, task, text):
+        (self.work / f"{task}.md").write_text(text)
+
+    def commit(self, name, text="x\n", repo=None):
+        Path(repo or self.main, name).write_text(text)
+        git(repo or self.main, "add", "-A")
+        git(repo or self.main, "commit", "-qm", f"add {name}")
+
+    def job(self, task, *names, text=""):
+        root = Path(worktree.create(self.t, STAGE, task)["root"])
+        for name in names:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text((path.read_text() if path.exists() else "") + (text or f"{task}\n"))
+        worktree_merge.commit(self.t, STAGE, task, f"feat(x): work of {task}")
+
+    def ran(self):
+        """-> the Test lines run since the last call."""
+        lines = self.log.read_text().split() if self.log.exists() else []
+        self.log.unlink(missing_ok=True)
+        return lines
+
+    def merge(self, *tasks, verdict=DONE):
+        got, text = merge_wave.run(self.t, STAGE, list(tasks))
+        self.assertEqual(got, verdict, text)
+        return text
+
+    def final(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            final_check.main(["--dir", self.t, "--stage", STAGE, *args])
+        return out.getvalue()
+
+
+class SelectionTest(Case):
+    def merge_two(self):
+        """T1 changes a, T2 changes b, each in its own merge."""
+        self.job(T1, "a")
+        self.merge(T1)
+        self.job(T2, "b")
+        self.merge(T2)
+        self.ran()
+
+    def test_a_task_that_shares_no_file_runs_only_its_own_lines(self):
+        self.job(T1, "a")
+        self.merge(T1)
+        self.job(T2, "b")
+        text = self.merge(T2)
+        self.assertEqual(self.ran(), ["line-2"])
+        self.assertIn("the Test lines of task-2 (1 of 2 merged tasks)", text)
+
+    def test_a_shared_file_brings_the_lines_of_the_earlier_task_in(self):
+        self.merge_two()
+        self.job(T3, "a", "c")
+        self.merge(T3)
+        self.assertEqual(self.ran(), ["line-1", "line-3"])
+
+    def test_a_break_of_an_earlier_task_is_red_at_the_merge_that_makes_it(self):
+        self.brief(T1, f"Test: {self.script} line-1 a\n")
+        self.merge_two()
+        self.job(T3, "a", text="broken\n")
+        self.assertIn("line-1", self.merge(T3, verdict=FAIL))
+
+    def test_a_deleted_or_renamed_file_counts_under_its_old_name(self):
+        self.merge_two()
+        root = worktree.create(self.t, STAGE, T3)["root"]
+        git(root, "mv", "a", "renamed")
+        worktree_merge.commit(self.t, STAGE, T3, "refactor(x): move the file")
+        self.merge(T3)
+        self.assertEqual(self.ran(), ["line-1", "line-3"])
+
+    def test_a_task_whose_files_are_not_known_runs(self):
+        self.job(T1, "a")
+        root = worktree.create(self.t, STAGE, T2)["root"]
+        Path(root, "b").write_text("b\n")
+        worktree_merge.commit(self.t, STAGE, T2, "feat(x): add b")
+        self.commit("b", "by hand\n")  # T2 was merged by hand
+        worktree_marks.mark_merged(self.t, STAGE, T2)
+        self.merge(T1, T2)
+        self.ran()
+        self.job(T3, "c")
+        self.merge(T3)
+        self.assertEqual(self.ran(), ["line-2", "line-3"])
+
+    def test_a_record_that_is_missing_or_broken_runs_every_line(self):
+        for text in (None, "{", '{"tasks": []}'):
+            with self.subTest(text):
+                record = self.work / MERGED_FILES_LOG
+                self.assertEqual(merged_tests._log(self.t, STAGE), record)
+                record.unlink(missing_ok=True)
+                if text is not None:
+                    record.write_text(text)
+                self.assertEqual(merged_tests._read(self.t, STAGE), {"tasks": {}, "green": {}})
+        self.merge_two()
+        (self.work / MERGED_FILES_LOG).unlink()
+        self.job(T3, "c")
+        self.merge(T3)
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
+
+    def test_a_merge_that_ended_red_is_checked_with_its_fix(self):
+        self.job(T1, "a")
+        self.merge(T1)
+        self.configure(gates=[{"name": "g", "cmd": "false"}])
+        self.job(T2, "b")
+        self.merge(T2, verdict=FAIL)
+        self.assertEqual(self.ran(), [])  # the red gate stopped the merge before its Test lines
+        self.configure()
+        self.job(T3, "c")
+        self.merge(T3)
+        self.assertEqual(self.ran(), ["line-2", "line-3"])
+
+    def test_a_commit_made_by_hand_between_two_merges_counts_as_changed(self):
+        self.merge_two()
+        self.commit("a", "by hand\n")
+        self.job(T3, "c")
+        self.merge(T3)
+        self.assertEqual(self.ran(), ["line-1", "line-3"])
+
+    def test_a_merge_that_stopped_half_way_leaves_the_files_of_the_task_unknown(self):
+        self.job(T1, "a")
+        with mock.patch.object(worktree_merge, "merge", side_effect=worktree_merge.ConflictError("x")):
+            self.merge(T1, verdict=FAIL)
+        self.merge(T1)
+        self.job(T2, "b")
+        self.merge(T2)
+        self.assertEqual(self.ran(), ["line-1", "line-2"])
+
+    def test_a_shared_file_in_a_nested_repo_counts(self):
+        inner = self.main / "inner"
+        (self.main / ".gitignore").write_text("inner/\n")
+        self.commit("ignore")
+        inner.mkdir()
+        git(inner, "init", "-q", "-b", "dev")
+        self.commit("n", repo=inner)
+        for task, n in ((T1, 1), (T3, 3)):
+            self.brief(task, f"Predicted paths: inner/n\nTest: {self.script} line-{n}\n")
+        self.job(T1, "inner/n")
+        self.merge(T1)
+        self.job(T2, "n")  # the same name in the outer repo is another file
+        self.merge(T2)
+        self.assertEqual(self.ran(), ["line-2"])
+        self.job(T3, "inner/n")
+        self.merge(T3)
+        self.assertEqual(self.ran(), ["line-1", "line-3"])
+
+    def test_without_a_script_final_test_every_merge_runs_all_lines(self):
+        cases: tuple[tuple[str, dict, str], ...] = (("no gates", {"gates": []}, ""), ("no final test", {}, "flags: no-test\n"))
+        for case, change, header in cases:
+            with self.subTest(case):
+                self.configure(**change)
+                (self.work / "TASKS.md").write_text(header)
+                chosen, _ = merged_tests.selected(self.t, STAGE, {**self.cfg, **change}, str(self.main), [T3])
+                self.assertEqual(chosen, [])
+                with mock.patch.object(merged_tests, "merged_set", return_value=[T1, T2, T3]):
+                    chosen, count = merged_tests.selected(self.t, STAGE, {**self.cfg, **change}, str(self.main), [T3])
+                self.assertEqual((chosen, count), ([T1, T2, T3], 3))
+
+    def test_the_report_has_the_seconds_of_every_part(self):
+        self.job(T1, "a")
+        with mock.patch.object(merge_wave, "CLOCK", side_effect=itertools.count(0, 2)):
+            text = self.merge(T1)
+        for part in ("settle and refresh", "squash merges", "regenerate", "merged tests", "removal"):
+            self.assertRegex(text, rf"(?m)^{part}: 2\.0s$")
+        self.assertRegex(text, r"(?m)^whole merge: \d+\.0s$")
+
+    def test_a_red_report_has_the_seconds_of_the_part_that_stopped_it(self):
+        self.brief(T1, f"Test: {self.script} line-1 a\n")
+        self.job(T1, "a", text="broken\n")
+        self.job(T2, "b")
+        text = self.merge(T1, T2, verdict=FAIL)
+        self.assertRegex(text, r"(?m)^merged tests: \d+\.\ds$")
+        self.assertRegex(text, r"(?m)^whole merge: \d+\.\ds$")
+
+
+class FinalTest(Case):
+    def merge_three(self, text=""):
+        for task, name in ((T1, "a"), (T2, "b"), (T3, "c")):
+            self.job(task, name, text=text)
+            self.merge(task)
+        self.ran()
+
+    def test_the_final_test_runs_the_lines_of_every_merged_task_once(self):
+        self.merge_three()
+        out = self.final()
+        self.assertTrue(out.startswith("VERDICT: DONE\n4 of 4 commands passed"), out)
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
+        self.assertRegex(out, r"Test lines of 3 merged tasks: \d+\.\ds")
+
+    def test_a_line_already_green_on_this_tree_does_not_run_again(self):
+        line = f"{self.script} line-1"
+        self.configure(gates=[{"name": "g", "cmd": line}])  # the final gate is the Test line of T1
+        self.merge_three()
+        out = self.final()
+        self.assertTrue(out.startswith("VERDICT: DONE"), out)
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])  # line-1 once: by the gate
+
+    def test_one_report_names_every_red_line_and_the_red_gate(self):
+        self.merge_three(text="broken\n")
+        for n, name in ((1, "a"), (2, "b")):
+            self.brief(f"task-{n}", f"Test: {self.script} line-{n} {name} && {self.script} after-{n}\n")
+        self.configure(gates=[{"name": "g", "cmd": "false"}])
+        out = self.final()
+        self.assertTrue(out.startswith("VERDICT: FAIL\n1 of 4 commands passed"), out)
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])  # nothing after a red part of its own line
+        for word in ("gate g: FAILED", "line-1 a", "line-2 b"):
+            self.assertIn(word, out)
+
+    def test_a_line_that_cannot_run_blocks(self):
+        self.merge_three()
+        self.brief(T1, "Test: no-such-command-here x\n")
+        out = self.final()
+        self.assertTrue(out.startswith("VERDICT: BLOCKED"), out)
+        self.assertIn("no-such-command-here", out)
+
+    def test_green_ci_does_not_stand_in_for_the_lines(self):
+        self.merge_three()
+        with mock.patch.object(ci_final, "read", return_value=(DONE, "ci is green")):
+            out = self.final("--ci", "x")
+        self.assertTrue(out.startswith("VERDICT: DONE\n3 of 3 commands passed"), out)
+        self.assertIn("ci is green", out)
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
+
+    def test_red_or_blocked_ci_runs_no_line(self):
+        self.merge_three()
+        for word in (FAIL, BLOCKED):
+            with self.subTest(word), mock.patch.object(ci_final, "read", return_value=(word, "ci text")):
+                self.assertEqual(self.final("--ci", "x"), f"VERDICT: {word}\nci text\n")
+        self.assertEqual(self.ran(), [])
+
+    def test_one_merged_task_runs_no_line_again(self):
+        self.job(T1, "a")
+        self.merge(T1)
+        self.assertTrue(self.final().startswith("VERDICT: DONE\n1 of 1 commands passed"))
+        self.assertEqual(self.ran(), [])
+
+    def test_an_unreadable_record_of_merged_tasks_blocks(self):
+        self.merge_three()
+        worktree_marks.merged_log(self.t, STAGE).write_text("{")
+        self.assertRegex(self.final(), r"^VERDICT: BLOCKED\n.*unreadable")
+
+
+if __name__ == "__main__":
+    unittest.main()
