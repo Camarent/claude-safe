@@ -61,6 +61,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [plan_report_claims.py](../../agent-pipeline/tools/pipeline/plan_report_claims.py) - report-prose and unverified-claim plan warnings.
 - [pipeline_moved.py](../../agent-pipeline/tools/pipeline/pipeline_moved.py) - check of a gate's pipeline scripts that are not on disk.
 - [entry_cards.py](../../agent-pipeline/tools/pipeline/entry_cards.py) - backlog entries of a feature, their cards and the brief text that carries both.
+- [request_entries.py](../../agent-pipeline/tools/pipeline/request_entries.py) - the entries of a feature that starts from a prompt file, written from its request.
 - [entry_probe.py](../../agent-pipeline/tools/pipeline/entry_probe.py) - the probe session that writes an entry card before the plan.
 - [plan_entries.py](../../agent-pipeline/tools/pipeline/plan_entries.py) - plan checks and planner rules of a feature made from backlog entries.
 - [entry_session.py](../../agent-pipeline/tools/pipeline/entry_session.py) - a dev goes on in the finished session of the same entry.

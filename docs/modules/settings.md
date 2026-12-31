@@ -14,11 +14,12 @@ Two kinds of settings feed the pipeline: project settings (the `project()` reade
 A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source.
 
 ### Entry settings
-Names and defaults: `configuration/entry_flow.py`. Each switch set to false gives the flow without that step. They act only in a feature made from backlog entries, `fix_class_check` everywhere.
+Names and defaults: `configuration/entry_flow.py`. Each switch set to false gives the flow without that step. They act only in a feature that has entries, `fix_class_check` everywhere. With `request_entries` on, every feature planned by `cs-plan run` has them.
 
 | Setting | Default | Effect |
 |---|---|---|
 | `entry_briefs` | true | entry line and card in the dev, reviewer, audit and fix-plan briefs |
+| `request_entries` | true | `cs-plan run` writes the entries file of a feature that has none: the backlog lines of its request, else one entry for the whole request; false = such a feature has no entries, so no entry text in its briefs and no examiner |
 | `entry_probe` | false | a probe writes each entry's card before the plan; `probe_model`, `probe_max_turns`; off until a real run shows that it helps |
 | `entry_examiner` | true | one examiner per entry in the last phase; `examiner_model`, `examiner_max_turns` |
 | `examiner_unchecked_blocks` | false | a scenario an examiner could not run asks the lead; false shows it and goes on |

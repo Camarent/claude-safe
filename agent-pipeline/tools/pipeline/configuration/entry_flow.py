@@ -12,6 +12,14 @@ ENTRY_SESSION_KEY = "entry_session"  # a dev goes on in the finished session of 
 SESS_RESUMED = "resumed"  # metrics session field of such a run
 OFF_ENTRY_SECURITY_KEY = "off_entry_security_blocks"  # a critical or high security finding outside the entries still asks for a fix
 FIX_CLASS_KEY = "fix_class_check"  # a fix plan names the fault class and its other sites, checked by script
+REQUEST_ENTRIES_KEY = "request_entries"  # cs-plan run writes the entries file of a feature that has none, from its request
+REQUEST_ENTRY_ID = "L0"  # the id of the one entry that stands for a whole request; a backlog file numbers from 1
+REQUEST_ENTRY_DONE = "every statement of the request holds in the running code"  # its done sentence
+REQUEST_ENTRY_PROBLEM = "the request of feature {feature}"  # its problem text when the request has no usable first line
+REQUEST_PLAN_NOTE = (  # planner brief of a feature with two or more entries
+    "The request holds the entries {ids} (file {path}). Plan every entry, use its done sentence as the proof that it is finished, and put the id of each "
+    "entry in the title of each task that closes it. An examiner later proves each entry by running code.\n"
+)
 
 # models and limits
 EXAMINER_MODEL_KEY = "examiner_model"  # model of the examiner sessions
@@ -102,6 +110,7 @@ __project_defaults__: dict = {
     ENTRY_PAIRS_KEY: False,
     ENTRY_SESSION_KEY: False,
     OFF_ENTRY_SECURITY_KEY: True,
+    REQUEST_ENTRIES_KEY: True,
     FIX_CLASS_KEY: False,  # off: its header check stopped three runs and has no recorded catch (2026-12-31)
     UNCHECKED_BLOCKS_KEY: False,
     UNEXAMINED_STAYS_KEY: True,

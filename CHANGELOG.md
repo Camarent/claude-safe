@@ -26,6 +26,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- entries for every feature: `cs-plan run` writes the entries file of a feature that starts from a prompt file (the backlog lines of the request, else one entry for the whole request), so the entry text in the briefs and the examiner of the last phase also run outside the backlog loop; before, such a feature had neither and nothing said so (`request_entries`)
 - backlog features: a probe runs the real code for each entry before the plan and writes an entry card (reproduction, scenarios, seams, finish phase, decisions run or marked not checked); the entry line and its card go unchanged into the dev, reviewer, audit and fix-plan briefs (`entry_probe`, `entry_briefs`)
 - backlog features: one examiner per entry proves it by running code in the last phase; a reproduced high or medium finding opens one fix round, and a second one asks the lead (`entry_examiner`, `examiner_model`)
 - backlog features: an optional examiner for how the entries meet (`entry_pairs_examiner`, off)
