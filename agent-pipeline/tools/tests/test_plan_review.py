@@ -12,6 +12,7 @@ from pipeline.configuration import (  # import after the sys.path insert above
     PLAN_REVIEW_MODEL_HEAVY,
     PLAN_REVIEW_MODEL_LIGHT,
     PLAN_REVIEW_SMALL_MAX_TASKS,
+    report_input_path,
 )
 
 DONE_REPORT = "all fine\nVERDICT: DONE"
@@ -227,7 +228,8 @@ class BuildPromptTest(unittest.TestCase):
         text = pr.build_prompt(pr.KIND_PHASE, "feat", ".work/feat/review-phase.md")
         for name in (".work/feat/request.md", ".work/feat/Plan.md", ".work/feat/TASKS.md", ".work/feat/review-phase.md"):
             self.assertIn(name, text)
-        self.assertIn("cs-report write --report .work/feat/review-phase.md", text)
+        self.assertIn("`cs-report write --report .work/feat/review-phase.md`", text)
+        self.assertIn(report_input_path(".work/feat/review-phase.md"), text)
 
     def test_the_agent_file_owns_the_report_format(self):
         agent = os.path.join(os.path.dirname(os.path.abspath(pr.__file__)), "..", "..", "agents", "plan-reviewer.md")

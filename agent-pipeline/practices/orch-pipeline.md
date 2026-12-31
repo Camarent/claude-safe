@@ -10,7 +10,7 @@ Goal: the lead's cost is turns x context. The main session is a thin executor; `
 | `cs-wave run` (started by `/run-feature <stage>`) | loop `orch next`, start each printed step as a headless session or a script, record its report, print start / finish / needs-main lines | decide |
 | main session (`/run-feature <stage>`) | start the driver in the background, act on its BLOCKED stop | run `orch next` or stage agents by hand, relay agent output |
 | `tools/orch.py` | depends graph, merge batches, rounds (2 failed reviews -> `ask_main`), Haiku->Sonnet escalation, request validation, dispatch limits, prompts, verdicts from the report's first line `VERDICT: X` | judge free text (unclear = safe verdict BLOCKED/FAIL) |
-| agents | as their definitions; use `lp` for code search; hand over `.work/<stage>/reports/report-<id>.md` (first line `VERDICT:`): the roles of `REPORT_TOOL_ROLES` write it with `cs-report write`, which refuses a wrong field; reply `REPORT <id>` | talk in chat |
+| agents | as their definitions; use `lp` for code search; hand over `.work/<stage>/reports/report-<id>.md` (first line `VERDICT:`): the roles of `REPORT_TOOL_ROLES` write the input file `<report>.in` with the Write tool, then run `cs-report write`, which makes the report from it and refuses a wrong field; reply `REPORT <id>` | talk in chat |
 | main session, outside `/run-feature` | anything else: plan, write requests (`requests/<nn>-<name>.json` + brief) for extra agents, ask the owner when `ask_main` fires | |
 
 ## Run

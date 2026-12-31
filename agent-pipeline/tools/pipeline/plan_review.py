@@ -23,6 +23,7 @@ from .configuration import (
     TASKS_FILE,
     WORK_DIR,
     allowed,
+    report_input_path,
 )
 from .configuration.status_marks import MARK_GAP_TASKS, REPORT_TOOL_ASK, STATUS_KEYS_TEXT
 from .verdicts import block_int, stricter_verdict
@@ -100,7 +101,8 @@ _CONTRADICTION_RE = re.compile(r"^GAP:\s*contradiction\b", re.I)
 
 def _report_ask(report_path: str, words: str) -> str:
     """How the plan-reviewer writes its report to REPORT_PATH with one of the verdict WORDS."""
-    return REPORT_TOOL_ASK.format(what="your report", command=f"{REPORT_WRITE_CMD} --report {report_path}", allowed=words) + STATUS_KEYS_TEXT
+    command = f"{REPORT_WRITE_CMD} --report {report_path}"
+    return REPORT_TOOL_ASK.format(what="your report", source=report_input_path(report_path), command=command, allowed=words) + STATUS_KEYS_TEXT
 
 
 def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) -> str:

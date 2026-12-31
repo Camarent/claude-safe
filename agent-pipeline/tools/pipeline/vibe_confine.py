@@ -12,7 +12,7 @@ import re
 import shlex
 import sys
 
-from .configuration import HOOK_LIMIT_ARG, HOOK_MARK_ARG, HOOK_MIN_ARGS, HOOK_STATE_ARG, PRACTICES_DIR, TOOLS_DIR
+from .configuration import HOOK_LIMIT_ARG, HOOK_MARK_ARG, HOOK_MIN_ARGS, HOOK_STATE_ARG, PRACTICES_DIR, TOOLS_DIR, report_input_path
 from .shellwords import segments_of, substitution_bodies
 from .vibe_brace import (
     BRACE_LIST_RE,
@@ -89,7 +89,7 @@ PIPELINE_READ_DIRS = (
 
 def _write_reason(path, worktree, scratch, report="", outputs=()) -> str:
     """'' when PATH may be written: inside the worktree or the scratch dir, or exactly the REPORT file
-    (the one report path the brief names, '' for none), or a listed output (vibe_outputs; a relative spelling of one
+    (the one report path the brief names, '' for none) or its input file, or a listed output (vibe_outputs; a relative spelling of one
     is refused with its absolute path); else the deny text. A `~` or `$` left after expansion is denied:
     the guard cannot resolve it."""
     expanded = os.path.expandvars(os.path.expanduser(path))
@@ -99,7 +99,7 @@ def _write_reason(path, worktree, scratch, report="", outputs=()) -> str:
     real = os.path.join(worktree, expanded) if not os.path.isabs(expanded) else expanded
     if under(real, worktree) or under(real, scratch):
         return retryable(named, example) if (named := spelled_refusal(path, expanded, outputs)) else ""
-    if (report and os.path.realpath(real) == os.path.realpath(report)) or output_allowed(expanded, real, outputs):
+    if (report and os.path.realpath(real) in map(os.path.realpath, (report, report_input_path(report)))) or output_allowed(expanded, real, outputs):
         return ""
     return retryable(
         f"write {path} is outside the job worktree {worktree} and scratch {scratch}; the practices folder is read-only. Write inside the worktree.", example

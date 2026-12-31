@@ -70,7 +70,7 @@ class ScriptMerge(Base):
         d = self.one()
         self.assertEqual((d["task"], d["agent"], d["model"]), ("fix-gate-b1", "dev", "haiku"))
         self.assertIn(str(rep), d["prompt"])
-        self.assertIn(f"`{REPORT_WRITE_CMD} <<", d["prompt"])
+        self.assertIn(f"`{REPORT_WRITE_CMD}`", d["prompt"])
         self.assertNotIn("merge-fix-b1", [e["task"] for e in self.evs])
         self.log(*done("fix-gate-b1", "a4", "dev"))
         d = self.one()

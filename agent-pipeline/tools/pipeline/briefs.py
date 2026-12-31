@@ -179,6 +179,7 @@ from .configuration import (
     UNRUN_FILE_NAME,
     WORK_DIR,
     project,
+    report_input_path,
     tool_cmd,
     work_branch,
 )
@@ -198,7 +199,8 @@ def tail(a, rid, allowed, what="your full report", role="") -> str:
     An agent ROLE of REPORT_TOOL_ROLES writes it with the tool."""
     path = f".work/{a.stage}/reports/report-{rid}.md"
     if role in REPORT_TOOL_ROLES:
-        how = REPORT_TOOL_ASK.format(what=f"{what} ({path})", command=REPORT_WRITE_CMD, allowed=allowed) + STATUS_KEYS_TEXT
+        source = report_input_path(os.path.join(os.path.abspath(a.dir), path))  # absolute: a dev session runs in its job worktree
+        how = REPORT_TOOL_ASK.format(what=f"{what} ({path})", source=source, command=REPORT_WRITE_CMD, allowed=allowed) + STATUS_KEYS_TEXT
     else:
         how = f"Write {what} to {path}, its FIRST line `VERDICT: {allowed}`; {STATUS_BLOCK_ASK}"
     return (
