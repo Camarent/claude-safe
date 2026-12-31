@@ -21,13 +21,13 @@ def _events(path):
 
 class CliOrchMovedGroupBehaviour(unittest.TestCase):
     def test_reset_fix_chain_writes_the_merge_ladder_for_a_merge_step(self):
-        """Pin 1: retry of merge-w2 writes one retry event per ladder step (fix-gate, fix-gate-2, merge-g1, merge-g2) to the log."""
+        """Pin 1: retry of merge-b2 writes one retry event per ladder step (fix-gate, fix-gate-2, merge-g1, merge-g2) to the log."""
         cmds = importlib.import_module("pipeline.cli_orch_cmds")
         with tempfile.TemporaryDirectory() as d:
             log = os.path.join(d, "orch.jsonl")
-            cmds.reset_fix_chain(log, argparse.Namespace(step="merge-w2"))
+            cmds.reset_fix_chain(log, argparse.Namespace(step="merge-b2"))
             tasks = [e["task"] for e in _events(log)]
-        self.assertEqual(tasks, ["fix-gate-w2", "fix-gate-w2-2", "merge-w2-g1", "merge-w2-g2"])
+        self.assertEqual(tasks, ["fix-gate-b2", "fix-gate-b2-2", "merge-b2-g1", "merge-b2-g2"])
 
     def test_job_has_commits_false_without_a_live_job(self):
         """Pin 2: no live job worktree for the step -> no commits to verify."""

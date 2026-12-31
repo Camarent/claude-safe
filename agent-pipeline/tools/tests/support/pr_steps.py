@@ -79,10 +79,10 @@ class Base(unittest.TestCase):
 
 TASKS = """| task | what | owner | price | review |
 |---|---|---|---|---|
-| task-1 | a | dev | 1 | wave W1, haiku |
+| task-1 | a | dev | 1 | task |
 
 ## Graph
-wave 1: task-1
+Graph: depends
 flags: no-test no-audit no-retro no-index
 """
 
@@ -120,8 +120,8 @@ class FlowTest(Base):
     def test_pushed_repo_steps_in_order_then_release_message_and_cleanup(self):
         self.add_origin()
         seen = self.sequence()[0]
-        self.assertEqual([x for x in seen if x.startswith("pr-")], ["pr-push-w1", "pr-ready"])
-        self.assertGreater(seen.index("pr-push-w1"), seen.index("task-1"))
+        self.assertEqual([x for x in seen if x.startswith("pr-")], ["pr-push-b1", "pr-ready"])
+        self.assertGreater(seen.index("pr-push-b1"), seen.index("task-1"))
         # the squash merge is a script step now: no lead pause, cleanup follows it before push and republish
         self.assertLess(seen.index("pr-ready"), seen.index("master-merged"))
         self.assertLess(seen.index("master-merged"), seen.index("branch-cleanup"))

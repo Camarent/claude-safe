@@ -22,10 +22,9 @@ from tests.support.tmpdirs import tracked_mkdtemp
 CHECKOUT = Path(__file__).resolve().parents[3]  # agent-pipeline/tools/tests -> the checkout root
 MAX_CALLS = 200  # bound on `next` calls for one run: a run that never reaches `done` fails instead of looping
 FLAGS = "no-index no-push no-clean no-retro"  # the stage run skips the index, push, clean and retro steps
-GRAPH_EXCEPTIONS = ("graph_legacy",)  # the only named exception: the old-plan reader and its tests keep the old words
 NAME_RE = re.compile(
-    r"cs-merge-wave|cs-wave|--(?:close|max)-waves?|--wave-[\w-]+|(?<![\w-])wave\.(?:py|lock)|wave-cost|retro_waves\.py"
-)  # exact tool, command, flag, file and metric names that hold the word (cs-wave, --close-wave, wave.lock, wave-cost), removed before a search
+    r"cs-merge-wave|cs-wave|--wave-[\w-]+|(?<![\w-])wave\.(?:py|lock)|wave-cost|retro_waves\.py"
+)  # exact tool, command, flag, file and metric names that hold the word (cs-wave, wave.lock, wave-cost), removed before a search
 WAVE_RE = re.compile(r"(?i:\bwaves?\b|merge-w\d+)|\bW\d+\b")  # a task-wave word, a merge-w<N> id or a Wn token
 VERDICT = {"reviewer": "PASS", "tester": "PASS", "web-tester": "PASS", "arch-auditor": "CLEAN", "sec-auditor": "CLEAN", "ux-reviewer": "CLEAN"}
 TASKS_BATCH = [
@@ -43,9 +42,7 @@ def tearDownModule():
 
 
 def wave_hits(text: str) -> list[str]:
-    """-> the task-wave words of TEXT, after the graph_legacy token and the tool and command names are removed; the rest of a line is still searched."""
-    for name in GRAPH_EXCEPTIONS:
-        text = text.replace(name, " ")
+    """-> the task-wave words of TEXT, after the tool and command names are removed; the rest of a line is still searched."""
     return WAVE_RE.findall(NAME_RE.sub(" ", text))
 
 
@@ -140,9 +137,6 @@ class NoTaskWaveRun(PhaseHarness, unittest.TestCase):
         self.assertEqual(wave_hits("wave-2: task-3"), ["wave"])
         self.assertEqual(wave_hits("see cs-wave and wave-2: task-3"), ["wave"])
 
-    def test_graph_legacy_line_still_searched(self):
-        self.assertEqual(wave_hits("graph_legacy reads the wave 1 plan"), ["wave"])
-
 
 class TaskWaveDocs(unittest.TestCase):
     """The agent files, practices, commands, skills, the orchestrator file, the READMEs and the module and architecture docs (by glob) hold no task-wave word."""
@@ -150,7 +144,7 @@ class TaskWaveDocs(unittest.TestCase):
     def doc_files(self):
         pats = ("agent-pipeline/**/*.md", "docs/**/*.md", "README.md", "*/README.md")
         found = {p for pat in pats for p in CHECKOUT.glob(pat) if p.is_file()}
-        return sorted(p for p in found if not any(part.startswith(".") or part in GRAPH_EXCEPTIONS for part in p.relative_to(CHECKOUT).parts))
+        return sorted(p for p in found if not any(part.startswith(".") for part in p.relative_to(CHECKOUT).parts))
 
     def test_docs_hold_no_task_wave_word(self):
         docs = self.doc_files()

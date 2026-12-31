@@ -365,11 +365,11 @@ class ResolvedLinesTest(unittest.TestCase):
         p = os.path.join(tracked_mkdtemp(), "orch.jsonl")
         with open(p, "w") as f:
             f.write(json.dumps({"ev": "report", "task": "t"}) + "\n")
-            f.write(json.dumps({"ev": "resolved", "task": "merge-fix-w1", "line": "RESOLVED: a.js: dev: other side contained"}) + "\n")
+            f.write(json.dumps({"ev": "resolved", "task": "merge-fix-b1", "line": "RESOLVED: a.js: dev: other side contained"}) + "\n")
         out = resolved_lines(p)
         self.assertEqual(len(out), 2)
         self.assertIn("1 file(s)", out[0])
-        self.assertIn("merge-fix-w1: RESOLVED: a.js", out[1])
+        self.assertIn("merge-fix-b1: RESOLVED: a.js", out[1])
         self.assertEqual(resolved_lines(p + ".none"), [])
 
 

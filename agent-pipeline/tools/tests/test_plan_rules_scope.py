@@ -62,7 +62,7 @@ class ScopeBoundaryRuleTest(unittest.TestCase):
         Path(self.root, "pipeline.json").write_text(json.dumps({}), encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
-        Path(self.d, "TASKS.md").write_text(f"## Tasks\n- [ ] {TID} stage - owner: haiku - review: wave W1, haiku\n", encoding="utf-8")
+        Path(self.d, "TASKS.md").write_text(f"## Tasks\n- [ ] {TID} stage - owner: haiku - review: task\n", encoding="utf-8")
         Path(self.d, TID + ".md").write_text(f"# {TID}\n{BASE}", encoding="utf-8")
         probs = plan_check_stage.check_stage(self.d, repo=self.root)[1]
         self.assertTrue(any(p.startswith(SCOPE_WARN_PREFIX) and f"{TID}:" in p for p in probs), probs)

@@ -21,7 +21,7 @@ from .tasks import parse_tasks
 from .util import read_jsonl, read_text
 from .verdicts import ESCALATE_DEFECT_RE
 
-ASK_STEP_RE = re.compile(r"^(?P<step>[\w.-]+): (?P<cause>.+)$")  # "merge-w1: FAIL but no conflict ..." -> step, cause
+ASK_STEP_RE = re.compile(r"^(?P<step>[\w.-]+): (?P<cause>.+)$")  # "merge-b1: FAIL but no conflict ..." -> step, cause
 ASK_CMD_RE = re.compile(r"`([^`]*\bretry --step \S+)`")  # a command the ask already suggests
 ASK_TAIL_LINES = 5  # last lines of the named report shown as the error tail, when it has no summary line
 ASK_SUMMARY_LINES = 12  # most report lines a summary shows: the verdict, the counts and the blocking findings

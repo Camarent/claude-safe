@@ -16,7 +16,7 @@ FINISHED_ORCH = (
     '{"ev": "dispatch", "task": "cleanup", "id": "a1", "agent": "script", "role": "script"}\n'
     '{"ev": "report", "task": "cleanup", "id": "a1", "role": "script", "verdict": "DONE", "t": 9999999999}\n'
 )
-OLD_TASKS = "# Stage: s\nGoal: old\nflags: \n\n## Tasks\n\n- task-1 old work - dev: wave W1\n"
+OLD_TASKS = "# Stage: s\nGoal: old\nflags: \n\n## Tasks\n\n- task-1 old work - review: task\n"
 
 
 class StageInitFinishedTest(unittest.TestCase):

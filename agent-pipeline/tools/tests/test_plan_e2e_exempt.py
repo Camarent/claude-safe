@@ -24,7 +24,7 @@ class E2eExemptTest(unittest.TestCase):
     def stage(self, flags, header=""):
         """A one-task ui stage whose only task has a mock-only Done line and a UI path; HEADER is put above its Goal line."""
         Path(self.d, "TASKS.md").write_text(
-            f"# Stage\n\nflags: {flags}\n\n## Tasks\n- task-1 build the page - review: wave W1\n\n## Graph\nwave 1: task-1\n",
+            f"# Stage\n\nflags: {flags}\n\n## Tasks\n- task-1 build the page - review: task\n\n## Graph\nGraph: depends\n",
             encoding="utf-8",
         )
         Path(self.d, "task-1.md").write_text(f"{header}Goal: build\nUI: yes\nPredicted paths: web/app.tsx\n{DECOY_DONE}\n", encoding="utf-8")
@@ -76,7 +76,7 @@ class E2eExemptTest(unittest.TestCase):
         self.stage("ui", header="Audit-fix: yes\n")
         Path(self.d, "task-2.md").write_text(f"Goal: more\nUI: yes\nPredicted paths: web/b.tsx\n{DECOY_DONE}\n", encoding="utf-8")
         Path(self.d, "TASKS.md").write_text(
-            "# Stage\n\nflags: ui\n\n## Tasks\n- task-1 build the page - review: wave W1\n- task-2 more - review: wave W1\n\n## Graph\nwave 1: task-1, task-2\n",
+            "# Stage\n\nflags: ui\n\n## Tasks\n- task-1 build the page - review: task\n- task-2 more - review: task\n\n## Graph\nGraph: depends\n",
             encoding="utf-8",
         )
         out = self.e2e()

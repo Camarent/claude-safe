@@ -44,7 +44,7 @@ class AllSkippedPhase(unittest.TestCase):
             self.log.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
             return 0
 
-        a = argparse.Namespace(feature="F", dir=self.d, max_waves=12, max_dispatches=60, max_budget_usd=None, dry_run=False)
+        a = argparse.Namespace(feature="F", dir=self.d, max_dispatches=60, max_budget_usd=None, dry_run=False)
         out = StringIO()
         with mock.patch.object(cli_wave, "cmd_run", stage_run), redirect_stdout(out):
             rc = cli_feature.cmd_feature(a)

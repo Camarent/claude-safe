@@ -1,4 +1,4 @@
-"""Dependency mode of the stage graph: which tasks dispatch now and which tasks count as merged, by readiness and not by wave label.
+"""Dependency mode of the stage graph: which tasks dispatch now and which tasks count as merged, by readiness.
 
 The rules are pure (graph_ready); this module only reads the event log, the job branches and the task files to feed them.
 """
@@ -8,8 +8,7 @@ from dataclasses import dataclass, field
 from . import rebase_fix
 from .configuration import EV_DISPATCH, EV_SKIP, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TASKS_KEY, SCOUT, STARTED_EVENTS, WEB_TESTER, project
 from .event_links import batch_covered
-from .graph_legacy import batch_ladders
-from .graph_merge_steps import dev_done_index, ladder_done, wave_key
+from .graph_merge_steps import batch_ladders, dev_done_index, ladder_done
 from .graph_ready import GraphTask, startable
 from .plan_files import task_path_modes
 from .run import Run
@@ -52,12 +51,6 @@ def open_manual(evs, tasks, merged) -> list:
     return [t for t in tasks if t.get("manual") and t["id"] not in skipped and all(d in merged for d in t.get("depends", []))]
 
 
-def _merge_closed(evs, flags, wave) -> bool:
-    """True when a step of the wave's old merge ladder is satisfied, the merge was closed by a skip, or it is not used (merge off)."""
-    key = wave_key(wave)
-    return not flags["merge"] or ladder_done(evs, key) or any(e["ev"] == EV_SKIP for e in history(evs, f"merge-{key}"))
-
-
 def _passed(a, evs, tasks, skipped, started) -> set:
     """Skipped tasks, and started tasks with no step left: a started task with no step left has passed its review."""
     return {t["id"] for t in tasks if t["id"] in skipped or (t["id"] in started and next_step(a, t, history(evs, t["id"]), "x") is None)}
@@ -73,11 +66,11 @@ def _in_closed_batch(evs, ladders, tid) -> bool:
 
 
 def _is_merged(a, t, evs, flags, gone, skipped, passed, ladders) -> bool:
-    """A task counts as merged when skipped, or its job branch is gone (worktree mode), or a closed batch covers it (merge on). A task of an old wave form also counts as merged when its old wave ladder is closed. With merge off a passed task counts as merged only when worktree mode has no unmerged work left (its job branch is gone or tasks_merged)."""
+    """A task counts as merged when skipped, or its job branch is gone (worktree mode), or a closed batch covers it (merge on). With merge off a passed task counts as merged only when worktree mode has no unmerged work left (its job branch is gone or tasks_merged)."""
     if t["id"] in skipped or t["id"] in gone:  # worktree mode: the job branch is gone once merged
         return True
     if flags["merge"]:
-        return _in_closed_batch(evs, ladders, t["id"]) or ("wave" in t and _merge_closed(evs, flags, t["wave"]))
+        return _in_closed_batch(evs, ladders, t["id"])
     if t["id"] not in passed:
         return False
     return not project(a.dir).get("worktrees") or tasks_merged(
@@ -92,12 +85,12 @@ def state(a, evs, tasks, flags, gone) -> State:
     passed = _passed(a, evs, tasks, skipped, started)
     ladders = batch_ladders(evs)
     merged = {t["id"] for t in tasks if _is_merged(a, t, evs, flags, gone, skipped, passed, ladders)}
-    graph = [GraphTask(t["id"], t.get("wave", 0), tuple(t.get("depends", []))) for t in tasks if not t.get("manual")]
+    graph = [GraphTask(t["id"], tuple(t.get("depends", []))) for t in tasks if not t.get("manual")]
     return State(graph, skipped, started, passed, merged)
 
 
 def pending_tasks(st: State, tasks) -> list[str]:
-    """Ids of the tasks that passed and are not merged yet, in task-list order: the members of the next late batch."""
+    """Ids of the tasks that passed and are not merged yet, in task-list order: the members of the next batch."""
     return [t["id"] for t in tasks if t["id"] in st.passed and t["id"] not in st.merged and not t.get("manual")]
 
 

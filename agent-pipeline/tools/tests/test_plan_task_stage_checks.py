@@ -20,9 +20,9 @@ E2E_TASK = "task-1"
 UI_TASK = "task-2"
 TASKS_MD = (
     "UI: yes\n## Tasks\n"
-    f"- [ ] {E2E_TASK} stage - owner: haiku - review: wave W1, haiku\n"
-    f"- [ ] {UI_TASK} stage - owner: haiku - review: wave W1, haiku\n"
-    "\n## Graph\nwave 1: task-1, task-2\n"
+    f"- [ ] {E2E_TASK} stage - owner: haiku - review: task\n"
+    f"- [ ] {UI_TASK} stage - owner: haiku - review: task\n"
+    "\n## Graph\nGraph: depends\n"
 )
 E2E_TEXT = (
     "# task-1: the flow\nPredicted paths: tests/e2e/test_flow.py\nPattern: tests/e2e/test_flow.py:1\nturns <= 10\n"

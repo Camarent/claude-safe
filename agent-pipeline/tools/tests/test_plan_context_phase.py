@@ -66,7 +66,7 @@ class PhaseContext(unittest.TestCase):
         self.fdir = os.path.join(self.d, ".work", "F")
         a_dir = os.path.join(self.fdir, "phases", "01-a")
         os.makedirs(a_dir, exist_ok=True)
-        Path(a_dir, "TASKS.md").write_text("- [ ] task-1 Build the a module - owner: dev - review: wave W1, haiku\n")
+        Path(a_dir, "TASKS.md").write_text("- [ ] task-1 Build the a module - owner: dev - review: task\n")
         self.rows = pf.read_phases(cli_wave.argparse.Namespace(dir=self.d, feature="F"))
 
     def build(self, named=None, notes=None):
@@ -115,7 +115,7 @@ class PhaseContext(unittest.TestCase):
         self.assertNotIn("(none)", t.partition("## decisions")[2].partition("## merged")[0])
 
     def test_earlier_phase_titles_are_not_cut_at_the_diff_stat_cap(self):
-        many = "".join(f"- [ ] task-{i} Title number {i} - owner: dev - review: wave W1, haiku\n" for i in range(1, 61))
+        many = "".join(f"- [ ] task-{i} Title number {i} - owner: dev - review: task\n" for i in range(1, 61))
         Path(self.fdir, "phases", "01-a", "TASKS.md").write_text(many)
         t = self.build()
         self.assertIn("Title number 60", t)
@@ -149,7 +149,7 @@ class PhaseContext(unittest.TestCase):
         self.assertEqual((ev["ev"], ev["phase"]), ("context", "02-b"))
 
     def test_dry_run_builds_nothing(self):
-        a = cli_wave.argparse.Namespace(feature="F", dir=self.d, dry_run=True, max_waves=None, max_dispatches=None, max_sessions=None, max_budget_usd=None)
+        a = cli_wave.argparse.Namespace(feature="F", dir=self.d, dry_run=True, max_dispatches=None, max_sessions=None, max_budget_usd=None)
         with mock.patch.object(pc, "phase_context") as m, mock.patch.object(ph, "ensure_index") as e, redirect_stdout(io.StringIO()):
             cli_feature.cmd_feature(a)
         m.assert_not_called()

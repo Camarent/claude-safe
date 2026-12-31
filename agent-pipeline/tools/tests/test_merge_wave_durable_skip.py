@@ -14,10 +14,10 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = """| task | what | owner | price | review |
 |---|---|---|---|---|
-| task-1 | a | dev | 1 | wave W1, haiku |
+| task-1 | a | dev | 1 | task |
 
 ## Graph
-wave 1: task-1
+Graph: depends
 flags: no-test no-audit no-retro no-push no-clean no-index
 PRE-APPROVED: master merge
 """
@@ -64,7 +64,7 @@ class DurableSkip(unittest.TestCase):
         return [json.loads(line) for line in self.log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def merge_wave(self, evs):
-        return graph_merge_steps.merge_wave(self.a, evs, MEMBERS, "w1", 1)
+        return graph_merge_steps.merge_wave(self.a, evs, MEMBERS, "b1", 1)
 
 
 class FirstPassSkip(DurableSkip):
@@ -74,7 +74,7 @@ class FirstPassSkip(DurableSkip):
         self.assertIsNone(self.merge_wave(evs))
         skips = [e for e in self.read_log() if e["ev"] == "skip"]
         self.assertEqual(len(skips), 1)
-        self.assertEqual(skips[0]["task"], "merge-w1")
+        self.assertEqual(skips[0]["task"], "merge-b1")
         self.assertTrue(skips[0]["auto"])
         self.assertIn("ancestor", skips[0]["note"])
         self.run_phase.assert_not_called()
@@ -93,7 +93,7 @@ class BacklogPassSkip(DurableSkip):
 
 class HistoryNoSkip(DurableSkip):
     def test_merge_step_with_history_writes_no_skip(self):
-        evs = [*dev_done("task-1", "a1"), {"ev": "dispatch", "task": "merge-w1", "id": "m1", "agent": "script", "role": "script", "model": None}]
+        evs = [*dev_done("task-1", "a1"), {"ev": "dispatch", "task": "merge-b1", "id": "m1", "agent": "script", "role": "script", "model": None}]
         self.write_log(evs)
         self.merge_wave(evs)
         self.assertEqual([e for e in self.read_log() if e["ev"] == "skip"], [])

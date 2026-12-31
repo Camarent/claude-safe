@@ -179,6 +179,12 @@ class GraphTest(ps.FlowTest):
         self.assertIn("master-merged", seen)  # the landed script step, not a lead ask
         self.assertNotIn("already squashed", r["message"])
 
+    def test_tasks_that_worked_in_place_close_their_batch_once(self):
+        seen, r = self.sequence()  # no worktrees and no job branch: nothing to merge
+        self.assertEqual(seen.count("merge-b1"), 1)
+        self.assertNotIn("merge-b2", seen)
+        self.assertEqual(r["action"], "done", r)
+
     def test_no_step_for_fixed_branch_work(self):
         Path(self.d, "pipeline.json").write_text('{"branch_work": "dev", "qualityrun": false, "testrun": false}')
         seen, _ = self.sequence()

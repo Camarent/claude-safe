@@ -309,7 +309,7 @@ def _own_commits(path, base) -> list[dict] | None:
 
 
 def refresh_stale(a_dir, stage, tasks) -> tuple[list, dict]:
-    """Before merge-w<N>: rebase every task's job branch whose base is not an ancestor of the stage tip (a lead fix or an earlier wave landed after it was cut) and whose work is not on the stage branch yet. -> (refreshed task ids, {task: reason} for rebases that conflicted, left as they were: the merge then reports the conflict)."""
+    """Before merge-b<k>: rebase every task's job branch whose base is not an ancestor of the stage tip (a lead fix or an earlier wave landed after it was cut) and whose work is not on the stage branch yet. -> (refreshed task ids, {task: reason} for rebases that conflicted, left as they were: the merge then reports the conflict)."""
     done: list[str] = []
     failed: dict[str, str] = {}
     for t in tasks:

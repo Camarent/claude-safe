@@ -86,7 +86,7 @@ class RepeatGapTest(unittest.TestCase):
 
     def test_check_stage_reports_the_repeat_gap(self):
         with open(tasks_path(self.folder), "w", encoding="utf-8") as f:
-            f.write("## Tasks\n- [ ] task-1 f - owner: haiku - review: wave W1, haiku\n")
+            f.write("## Tasks\n- [ ] task-1 f - owner: haiku - review: task\n")
         with open(os.path.join(self.folder, "task-1.md"), "w", encoding="utf-8") as f:
             f.write("# task-1\nPredicted paths: src/a.py\n")
         plan_gap_keys.record_gaps(self.folder, [UI_OWNER])

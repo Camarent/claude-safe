@@ -76,7 +76,6 @@ class BlockedReportDepends(unittest.TestCase):
         """-> graph.decide in worktree mode, the job of every task present; the fix task counts as merged when MERGED."""
         with (
             mock.patch.object(graph, "job_info", return_value={"root": "x"}),
-            mock.patch.object(graph, "tasks_merged", return_value=merged),
             mock.patch.object(graph_batch, "tasks_merged", return_value=merged),
         ):
             return graph.decide(self.a)

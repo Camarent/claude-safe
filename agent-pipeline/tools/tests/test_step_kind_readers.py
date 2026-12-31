@@ -88,7 +88,7 @@ class AuditReportNameTest(unittest.TestCase):
         self.assertEqual(audit_report_name("audit-arch-opus"), "audit-arch.md")
 
     def test_non_audit_steps_give_none(self):
-        for task in ("merge-w1", "fix-plan-2", "task-3", "", None):
+        for task in ("merge-b1", "fix-plan-2", "task-3", "", None):
             with self.subTest(task=task):
                 self.assertIsNone(audit_report_name(task))
 

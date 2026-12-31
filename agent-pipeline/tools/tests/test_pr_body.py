@@ -45,7 +45,7 @@ class BuildTest(unittest.TestCase):
     def write_full_stage(self, titles=("first thing", "second")):
         _write(
             os.path.join(self.w, "TASKS.md"),
-            "# Stage: feat/one\nGoal: ship the body\n## Tasks\n" + "".join(f"- task-{i} {t} - review: wave W1\n" for i, t in enumerate(titles, 1)),
+            "# Stage: feat/one\nGoal: ship the body\n## Tasks\n" + "".join(f"- task-{i} {t} - review: task\n" for i, t in enumerate(titles, 1)),
         )
         _jsonl(
             os.path.join(self.w, "orch.jsonl"),
@@ -73,7 +73,7 @@ class BuildTest(unittest.TestCase):
         self.assertNotIn(HOME_PROBE, body)
 
     def test_missing_changelog_and_plan_do_not_crash(self):
-        _write(os.path.join(self.w, "TASKS.md"), "Goal: only the tasks\n- task-a lone - review: wave W1\n")
+        _write(os.path.join(self.w, "TASKS.md"), "Goal: only the tasks\n- task-a lone - review: task\n")
         body = pr_body.build(self.a_dir, STAGE)
         self.assertIn("## Summary\nonly the tasks\n- lone", body)
         self.assertIn("## User-visible effects\nnot recorded", body)
@@ -81,10 +81,10 @@ class BuildTest(unittest.TestCase):
 
     def test_no_cost_gates_audits_headings_and_no_ids_in_titles_or_notes(self):
         phase_dir = os.path.join(self.a_dir, ".work", "feat", "phases", "03-fixer-pr")
-        _write(os.path.join(self.a_dir, ".work", "feat", "phases", "02-b", "TASKS.md"), "Goal: two\n- task-3 other - review: wave W1\n")
+        _write(os.path.join(self.a_dir, ".work", "feat", "phases", "02-b", "TASKS.md"), "Goal: two\n- task-3 other - review: task\n")
         _write(
             os.path.join(phase_dir, "TASKS.md"),
-            "Goal: ship\n- task-1 fix task-2 (item 5) item 6 items 18 and 11 (item 26 addendum) in 03-fixer-pr under .work/feat/phases/03-fixer-pr - review: wave W1\n",
+            "Goal: ship\n- task-1 fix task-2 (item 5) item 6 items 18 and 11 (item 26 addendum) in 03-fixer-pr under .work/feat/phases/03-fixer-pr - review: task\n",
         )
         _jsonl(
             os.path.join(phase_dir, "orch.jsonl"),
@@ -101,8 +101,8 @@ class BuildTest(unittest.TestCase):
     def test_phase_stage_lists_titles_of_every_phase_and_plan_goal(self):
         feat = os.path.join(self.a_dir, ".work", "feat")
         _write(os.path.join(feat, "Plan.md"), "# Plan: feat\n\n## Goal\nthe whole feature\n\n## Checklist\nx\n")
-        _write(os.path.join(feat, "phases", "01-a", "TASKS.md"), "Goal: one\n- task-1 alpha - review: wave W1\n")
-        _write(os.path.join(feat, "phases", "02-b", "TASKS.md"), "Goal: two\n- task-2 beta - review: wave W1\n")
+        _write(os.path.join(feat, "phases", "01-a", "TASKS.md"), "Goal: one\n- task-1 alpha - review: task\n")
+        _write(os.path.join(feat, "phases", "02-b", "TASKS.md"), "Goal: two\n- task-2 beta - review: task\n")
         body = pr_body.build(self.a_dir, PHASE_STAGE)
         self.assertIn("## Summary\nthe whole feature\n- alpha\n- beta", body)
 
@@ -198,7 +198,7 @@ class BuildTest(unittest.TestCase):
             "# Changelog\n\n## [Unreleased]\n\n- old line\n- Keep logs for 30-day retention\n- Add 24-hour cache\n- Item 2 is kept\n",
         )
         _git(self.a_dir, "commit", "-q", "-am", "feat: prose")
-        _write(os.path.join(self.w, "TASKS.md"), "Goal: keep numbers\n- task-1 Add 24-hour cache - review: wave W1\n")
+        _write(os.path.join(self.w, "TASKS.md"), "Goal: keep numbers\n- task-1 Add 24-hour cache - review: task\n")
         body = pr_body.build(self.a_dir, STAGE)
         self.assertIn("- Keep logs for 30-day retention", body)
         self.assertIn("- Add 24-hour cache", body)

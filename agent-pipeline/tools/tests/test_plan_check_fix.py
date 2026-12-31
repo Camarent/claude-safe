@@ -35,7 +35,7 @@ def make_repo(root):
 def write_stage(d, done):
     """A stage folder D with one task: Goal names compute_total, Predicted paths is PREDICTED, Done is DONE."""
     Path(d, "TASKS.md").write_text(
-        "# Stage\n\nflags:\n\n## Tasks\n- task-1 change total - review: wave W1\n\n## Graph\nwave 1: task-1\n",
+        "# Stage\n\nflags:\n\n## Tasks\n- task-1 change total - review: task\n\n## Graph\nGraph: depends\n",
         encoding="utf-8",
     )
     Path(d, f"{TASK}.md").write_text(

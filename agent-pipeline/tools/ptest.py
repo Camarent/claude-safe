@@ -475,7 +475,7 @@ def main(argv=None):
         print(notice)
     warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code
     heads = heads_after(head_before)
-    branch_moved = warn_branch_changes(branch_before, main_branch_state(), switched, heads)  # a switched branch or moved head fails the run: it blocks merge-w3
+    branch_moved = warn_branch_changes(branch_before, main_branch_state(), switched, heads)  # a switched branch or moved head fails the run: it blocks a merge
     home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore(), relinks), relinks))
     skip_failed = skips_fail_run(skipped)
     cov_rc_failed = report_cov(cov_dir, HERE, a.cov_xml) if cov_dir and not a.data_keep else 0  # data kept for --combine: no report

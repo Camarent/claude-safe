@@ -48,7 +48,7 @@ class T(unittest.TestCase):
         self.assertEqual(plan_check.errors_of(got), got)  # fails the check
 
     def test_oversized_task_keeps_haiku(self):
-        self.task("TASKS.md", "- [ ] task-1 a\n- [ ] task-2 b\n\n## Graph\nwave 1: task-1, task-2\n")
+        self.task("TASKS.md", "- [ ] task-1 a\n- [ ] task-2 b\n\n## Graph\nGraph: depends\n")
         self.task("task-1.md", self.paths(16))
         self.task("task-2.md", self.paths(3))
         got = {t["id"]: t["owner_sonnet"] for t in parse_tasks(os.path.join(self.d, "TASKS.md"))}
@@ -284,9 +284,7 @@ class T(unittest.TestCase):
 
         for i in (1, 2, 3):
             self.task(f"task-{i}.md", f"# task-{i}: a\nGoal: x\nPredicted paths: a{i}.py\n")
-        self.task(
-            "TASKS.md", "# Stage: s\n\n## Tasks\n- [ ] task-1 a (W1)\n- [ ] task-2 b (W1)\n- [ ] task-3 c (W1)\n\n## Graph\nwave 1: task-1, task-2, task-3\n"
-        )
+        self.task("TASKS.md", "# Stage: s\n\n## Tasks\n- [ ] task-1 a (W1)\n- [ ] task-2 b (W1)\n- [ ] task-3 c (W1)\n\n## Graph\nGraph: depends\n")
         with mock.patch.object(plan_check_stage, "protected_gates", return_value=[]) as pg:
             plan_check_stage.check_stage(self.d, self.d)
         self.assertEqual(pg.call_count, 1)

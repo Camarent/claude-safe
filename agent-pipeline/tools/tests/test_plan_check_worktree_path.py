@@ -13,10 +13,7 @@ from pipeline.configuration.planning import PREREQ_WARN_PREFIX
 from pipeline.plan_files import PHASE_HEAD
 
 TASKS = (
-    "## Tasks\n"
-    "- [ ] task-1 one - owner: haiku - review: wave W2, haiku\n"
-    "- [ ] task-2 two - owner: haiku - review: wave W1, haiku\n"
-    "\n## Graph\nwave 1: task-2 | wave 2: task-1\n"
+    "## Tasks\n- [ ] task-1 one - owner: haiku - review: task - depends: task-2\n- [ ] task-2 two - owner: haiku - review: task\n\n## Graph\nGraph: depends\n"
 )
 
 

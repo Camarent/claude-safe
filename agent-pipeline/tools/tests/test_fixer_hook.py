@@ -362,9 +362,9 @@ class ReadOpenAsksTest(unittest.TestCase):
         self.assertEqual(read_open_asks(self.stage), [self.STEP])
 
     def test_step_named_in_orch_log_is_an_ask(self):
-        self._write(BLOCKED_FILE, "merge-w1: FAIL no conflict\nnote: skip\n")
-        self._write(ORCH_LOG, json.dumps({"ev": "dispatch", "task": "merge-w1"}) + "\n")
-        self.assertEqual(read_open_asks(self.stage), ["merge-w1"])
+        self._write(BLOCKED_FILE, "merge-b1: FAIL no conflict\nnote: skip\n")
+        self._write(ORCH_LOG, json.dumps({"ev": "dispatch", "task": "merge-b1"}) + "\n")
+        self.assertEqual(read_open_asks(self.stage), ["merge-b1"])
 
     def test_text_without_known_step_gives_fallback_ask(self):
         self._write(TASKS_FILE, f"- {self.STEP} first step\n")
@@ -434,17 +434,11 @@ class PhaseBlockTest(unittest.TestCase):
 
 
 class CloseCoversTest(unittest.TestCase):
-    """_close_covers: a late fix-gate ask (fix-gate-w<N>-late<k>) is covered by the DONE of its own ladder (merge-w<N>-late<k>), not by the wave merge report alone."""
+    """_close_covers: a fix-gate ask (fix-gate-b<k>, fix-gate-b<k>-2) is covered by the DONE report of its merge step merge-b<k>."""
 
-    def test_wave_merge_done_does_not_cover_late_fix_gate_ask(self):
-        self.assertFalse(_close_covers("fix-gate-w1-late1", {"merge-w1"}))
-
-    def test_late_merge_done_covers_late_fix_gate_ask(self):
-        self.assertTrue(_close_covers("fix-gate-w1-late1", {"merge-w1-late1"}))
-
-    def test_wave_merge_done_still_covers_wave_fix_gate_ask(self):
-        self.assertTrue(_close_covers("fix-gate-w1", {"merge-w1"}))
-        self.assertTrue(_close_covers("fix-gate-w1-2", {"merge-w1"}))
+    def test_merge_done_covers_the_fix_gate_asks_of_its_batch(self):
+        self.assertTrue(_close_covers("fix-gate-b1", {"merge-b1"}))
+        self.assertTrue(_close_covers("fix-gate-b1-2", {"merge-b1"}))
 
 
 if __name__ == "__main__":

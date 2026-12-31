@@ -163,7 +163,7 @@ class PhaseTest(PhaseHarness, unittest.TestCase):
         self.answer(fix[0], "VERDICT: DONE")
         self.run_batch(["merger"], "FAIL")
         self.assertEqual(self.go("next")["action"], "ask_main")
-        self.go("skip", "--step", "merge-w1-2")
+        self.go("skip", "--step", "merge-b1-2")
         self.assertIn("tester", [x["agent"] for x in self.batch()])
 
     def test_flags_turn_phases_off(self):

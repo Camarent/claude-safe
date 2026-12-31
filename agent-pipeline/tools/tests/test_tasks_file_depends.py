@@ -29,8 +29,7 @@ def stage(tasks_text, task_files=None):
 class TaskFileDepends(unittest.TestCase):
     def test_depends_in_task_file_is_read(self):
         md = stage(
-            HEAD
-            + f"| {TASK_3} | a | dev | 1 | wave W1, haiku |\n| {TASK_4} | b | dev | 1 | wave W2, haiku |\n\n## Graph\nwave 1: {TASK_3}\nwave 2: {TASK_4}\n",
+            HEAD + f"| {TASK_3} | a | dev | 1 | task |\n| {TASK_4} | b | dev | 1 | Depends: {TASK_3} |\n\n## Graph\nGraph: depends\n",
             {f"{TASK_4}.md": f"# {TASK_4}\n\nDepends: {TASK_3}\n"},
         )
         t = parse_tasks(md)
@@ -40,7 +39,7 @@ class TaskFileDepends(unittest.TestCase):
 
     def test_task_file_depends_must_be_before_the_wave(self):
         md = stage(
-            HEAD + f"| {TASK_3} | a | dev | 1 | wave W1, haiku |\n| {TASK_4} | b | dev | 1 | wave W1, haiku |\n\n## Graph\nwave 1: {TASK_3}, {TASK_4}\n",
+            HEAD + f"| {TASK_3} | a | dev | 1 | task |\n| {TASK_4} | b | dev | 1 | task |\n\n## Graph\nGraph: depends\n",
             {f"{TASK_4}.md": f"Depends: {TASK_3}\n"},
         )
         t = parse_tasks(md)
@@ -49,23 +48,22 @@ class TaskFileDepends(unittest.TestCase):
 
     def test_same_ids_on_both_sides_give_no_duplicates(self):
         md = stage(
-            HEAD
-            + f"| {TASK_1} | a | dev | 1 | wave W1, haiku |\n| {TASK_2} | b Depends: {TASK_1} | dev | 1 | wave W2, haiku |\n\n## Graph\nwave 1: {TASK_1}\nwave 2: {TASK_2}\n",
+            HEAD + f"| {TASK_1} | a | dev | 1 | task |\n| {TASK_2} | b Depends: {TASK_1} | dev | 1 | task |\n\n## Graph\nGraph: depends\n",
             {f"{TASK_2}.md": f"Depends: {TASK_1}\n"},
         )
         t = parse_tasks(md)
         self.assertEqual({x["id"]: x.get("depends", []) for x in t}[f"{TASK_2}"], [f"{TASK_1}"])
 
     def test_missing_task_file_is_ignored(self):
-        md = stage(HEAD + f"| {TASK_1} | a | dev | 1 | wave W1, haiku |\n\n## Graph\nwave 1: {TASK_1}\n")
+        md = stage(HEAD + f"| {TASK_1} | a | dev | 1 | task |\n\n## Graph\nGraph: depends\n")
         t = parse_tasks(md)
         self.assertEqual([x["id"] for x in t], [f"{TASK_1}"])
-        self.assertNotIn("depends", t[0])
+        self.assertEqual(t[0]["depends"], [])
 
 
 class TaskRowAndStageRoot(unittest.TestCase):
     def test_task_row_needs_all_cells(self):
-        self.assertEqual(task_row("| task-1 | a | dev | 1 | wave W1, haiku |")["id"], TASK_1)
+        self.assertEqual(task_row("| task-1 | a | dev | 1 | task |")["id"], TASK_1)
         self.assertIsNone(task_row("| task-1 | a | dev | 1 |"))  # four cells: too short for a task row
 
     def test_stage_root_stops_at_the_second_git_repo_root(self):

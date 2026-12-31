@@ -142,7 +142,7 @@ class PhaseTest(PhaseHarness, unittest.TestCase):
     def test_full_clean_run(self):
         self.base()
         m = self.run_batch(["merger"], "DONE")
-        self.assertIn("wave w1", m[0]["prompt"])
+        self.assertIn("batch b1", m[0]["prompt"])
         self.assertIn(f"{TASK_ONE} (dev report", m[0]["prompt"])
         self.run_batch(["tester", "web-tester"], "PASS", "PASS")
         self.run_batch(["docs-writer"], "DONE")
@@ -163,7 +163,7 @@ class PhaseTest(PhaseHarness, unittest.TestCase):
         self.assertIn(f"{TASK_TWO}.md", d[0]["prompt"])  # model from the planner's row
         self.run_batch(["reviewer"], "PASS")
         m = self.run_batch(["merger"], "DONE")
-        self.assertIn("wave w2", m[0]["prompt"])
+        self.assertIn("batch b2", m[0]["prompt"])
         self.assertIn("nothing to merge = DONE", m[0]["prompt"])
         c = self.run_batch(["sec-auditor"], "CLEAN")
         self.assertIn("audit-sec-2.md", c[0]["prompt"])  # only the audit that asked for fixes runs again

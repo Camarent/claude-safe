@@ -35,9 +35,9 @@ def make_repo(root):
 
 def write_stage(d, tasks):
     """A stage folder D; TASKS is {tid: (predicted list, Done text)}, every task in wave 1 and its Goal names compute_total."""
-    bullets = "".join(f"- {tid} change - review: wave W1\n" for tid in tasks)
+    bullets = "".join(f"- {tid} change - review: task\n" for tid in tasks)
     Path(d, "TASKS.md").write_text(
-        f"# Stage\n\nflags:\n\n## Tasks\n{bullets}\n## Graph\nwave 1: {', '.join(tasks)}\n",
+        f"# Stage\n\nflags:\n\n## Tasks\n{bullets}\n## Graph\nGraph: depends\n",
         encoding="utf-8",
     )
     for tid, (predicted, done) in tasks.items():
@@ -80,13 +80,12 @@ class FixSharedTest(unittest.TestCase):
         self.assertEqual(fixed, ["task-2"])
         ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
         self.assertEqual(ents["task-2"]["depends"], [])
-        self.assertEqual(ents["task-2"]["wave"], 1)
 
     def test_pair_already_ordered_by_a_depends_path_gets_no_new_depends(self):
         write_stage(self.d, {"task-1": ([TEST_FILE], "ok"), "task-2": ([SHARED], "ok")})
         tasks_md = Path(self.d, "TASKS.md")
         tasks_md.write_text(
-            tasks_md.read_text(encoding="utf-8").replace("- task-2 change - review: wave W1", "- task-2 change - review: wave W1 - depends: task-1"),
+            tasks_md.read_text(encoding="utf-8").replace("- task-2 change - review: task", "- task-2 change - review: task - depends: task-1"),
             encoding="utf-8",
         )
         fixed, notes = plan_fix.fix_stage_report(self.d, self.repo)
@@ -100,8 +99,8 @@ class FixSharedTest(unittest.TestCase):
         write_stage(self.d, {"task-1": ([TEST_FILE], "ok"), "task-2": ([TEST_FILE], "ok"), "task-3": ([SHARED], "ok")})
         tasks_md = Path(self.d, "TASKS.md")
         text = tasks_md.read_text(encoding="utf-8")
-        text = text.replace("- task-2 change - review: wave W1", "- task-2 change - review: wave W1 - depends: task-1")
-        text = text.replace("- task-3 change - review: wave W1", "- task-3 change - review: wave W1 - depends: task-2")
+        text = text.replace("- task-2 change - review: task", "- task-2 change - review: task - depends: task-1")
+        text = text.replace("- task-3 change - review: task", "- task-3 change - review: task - depends: task-2")
         tasks_md.write_text(text, encoding="utf-8")
         fixed, notes = plan_fix.fix_stage_report(self.d, self.repo)
         self.assertEqual(fixed, ["task-3"])

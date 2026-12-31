@@ -89,7 +89,7 @@ class AskSummaryTest(unittest.TestCase):
         self.assertIn("  task: rework brief names the dev verdict words\n", text)
 
     def test_ask_without_known_task_shows_no_title(self):
-        text = self._ask(f"{self.d}/missing.md", step="merge-w1", cause="FAIL but no conflict")
+        text = self._ask(f"{self.d}/missing.md", step="merge-b1", cause="FAIL but no conflict")
         self.assertNotIn("  task:", text)
 
 

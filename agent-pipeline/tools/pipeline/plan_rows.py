@@ -4,7 +4,7 @@ so a row that `read_entries` cannot read would be gone after the write."""
 from .configuration import TASKS_FILE
 from .plan_files import BULLET, read_entries, tasks_path
 from .plan_phases import PlanError
-from .tasks import TASKS_HEADING, task_lines, task_row
+from .tasks import TASKS_HEADING, form_problem, task_lines, task_row
 from .util import read_text
 
 
@@ -18,7 +18,9 @@ def unreadable_rows(text) -> list[str]:
 
 def entries_to_write(d) -> list[dict]:
     """-> read_entries of stage folder D for a command that writes them back. PlanError, before any write, when TASKS.md has a task row
-    that the write would drop."""
+    that the write would drop, or tasks without `Graph: depends` (an old plan: the write would drop the order its waves gave)."""
+    if msg := form_problem(tasks_path(d)):
+        raise PlanError(f"{TASKS_FILE}: {msg}. Nothing is written")
     lost = unreadable_rows(read_text(tasks_path(d)))
     if lost:
         raise PlanError(
