@@ -179,6 +179,7 @@ def _merged_tests_step(a_dir, stage, tasks, cfg, repo, runner, lines):
     """Run the Test lines of TASKS and of the earlier-merged tasks they may have broken (merged_tests.selected) once on the merged tree of REPO: each task
     passed alone, not together. They follow the merge order, lead-verified lines are not run. -> (verdict, text) on a red line (FAIL), a line that could
     not run or an unreadable record (BLOCKED), else None: the commits of REPO are then noted as green."""
+    tested = merged_tests.heads(repo)
     try:
         chosen, count = merged_tests.selected(a_dir, stage, cfg, repo, tasks)
     except RuntimeError as e:
@@ -196,7 +197,7 @@ def _merged_tests_step(a_dir, stage, tasks, cfg, repo, runner, lines):
                 return BLOCKED, "\n".join(lines) + "\n" + detail
             lines += _drop_merged(a_dir, stage, chosen)  # the same as a red gate: the work is in the stage branch
             return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + detail
-    merged_tests.mark_green(a_dir, stage, repo)
+    merged_tests.mark_green(a_dir, stage, tested)
     return None
 
 

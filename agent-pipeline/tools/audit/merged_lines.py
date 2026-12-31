@@ -14,11 +14,11 @@ def run(a_dir, stage, cfg, repo) -> tuple[list[tuple], list[str]]:
     if len(merged) < merged_tests.UNION_MIN_TASKS:
         return [], []
     if merged_tests.full_is_current(a_dir, stage, repo):
-        return [], [f"Test lines of {len(merged)} merged tasks: nothing but docs changed since they were all green"]
+        return [], [f"Test lines of {len(merged)} merged tasks: nothing changed since they were all green"]
     texts = merged_tests.briefs(a_dir, stage, merged)
     cmds = list(dict.fromkeys(c for text in texts for c in testrun.test_lines(text)))
-    started = time.monotonic()
+    started, tested = time.monotonic(), merged_tests.heads(repo)
     results, notes = testrun.run_every_merged_line(repo, cmds, testrun.slots_of("\n".join(texts), cfg), cfg.get(TEST_ENV_KEY) or {})
     if not any(rc for _c, rc, _s, _t in results):
-        merged_tests.mark_full(a_dir, stage, repo)
+        merged_tests.mark_full(a_dir, stage, tested)
     return results, [*notes, f"Test lines of {len(merged)} merged tasks: {time.monotonic() - started:.1f}s"]

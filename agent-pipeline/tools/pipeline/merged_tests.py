@@ -36,7 +36,7 @@ def _write(a_dir, stage, record) -> None:
     util.write_text(_log(a_dir, stage), json.dumps(record, sort_keys=True) + "\n")
 
 
-def _heads(repo) -> dict[str, str]:
+def heads(repo) -> dict[str, str]:
     """-> {path of the repo in REPO ("" for REPO itself): its HEAD commit} for REPO and the repos nested in it."""
     repos = ("", *worktree_base.nested_repos(repo))
     return {rel: worktree_base.git(os.path.join(repo, rel), "rev-parse", "--verify", "--quiet", "HEAD", check=False) for rel in repos}
@@ -44,7 +44,7 @@ def _heads(repo) -> dict[str, str]:
 
 def _changed(repo, since) -> set[str] | None:
     """-> the files of REPO and its nested repos that differ between the commits SINCE and now, a renamed file under both names; None when git cannot tell."""
-    now = _heads(repo)
+    now = heads(repo)
     if since.keys() != now.keys():
         return None
     files: set[str] = set()
@@ -63,7 +63,7 @@ def merge(a_dir, stage, task, repo, merged_before) -> dict:
     """worktree_merge.merge of TASK, with the files it changed added to the record. The task is noted as "not known" first and stays so when the merge raises:
     a part of it may be in the work branch, and a hand merge may follow. MERGED_BEFORE: the merged tasks; what an earlier merge of TASK changed with no note
     of it is not known either."""
-    record, before = _read(a_dir, stage), _heads(repo)
+    record, before = _read(a_dir, stage), heads(repo)
     known = record[TASKS].get(task, None if task in merged_before else [])
     first = task not in record[TASKS]
     _write(a_dir, stage, {**record, TASKS: {**record[TASKS], task: None}})
@@ -75,21 +75,19 @@ def merge(a_dir, stage, task, repo, merged_before) -> dict:
     return result
 
 
-def mark_green(a_dir, stage, repo) -> None:
-    """The gates and the merged Test lines are green on the current commits of REPO: the next merge looks at what changes from here."""
-    _write(a_dir, stage, {**_read(a_dir, stage), GREEN: _heads(repo)})
+def mark_green(a_dir, stage, tested) -> None:
+    """The gates and the merged Test lines are green on the commits TESTED (`heads` from before their run): the next merge looks at what changes from here."""
+    _write(a_dir, stage, {**_read(a_dir, stage), GREEN: tested})
 
 
-def mark_full(a_dir, stage, repo) -> None:
-    """The Test lines of every merged task are green on the current commits of REPO."""
-    heads = _heads(repo)
-    _write(a_dir, stage, {**_read(a_dir, stage), GREEN: heads, FULL: heads})
+def mark_full(a_dir, stage, tested) -> None:
+    """The Test lines of every merged task are green on the commits TESTED: the `heads` from before their run, so a commit made meanwhile is not tested."""
+    _write(a_dir, stage, {**_read(a_dir, stage), GREEN: tested, FULL: tested})
 
 
 def full_is_current(a_dir, stage, repo) -> bool:
-    """True when nothing but docs changed in REPO since `mark_full`: all commits since then count, not only the last one."""
-    changed = _changed(repo, _read(a_dir, stage)[FULL])
-    return changed is not None and util.only_docs(changed)
+    """True when nothing was committed in REPO since the run of `mark_full`; a docs commit counts too, as a Test line may read a docs file."""
+    return _read(a_dir, stage)[FULL] == heads(repo)
 
 
 @contextlib.contextmanager
@@ -99,7 +97,7 @@ def keeping_full(a_dir, stage, repo) -> Generator[None]:
     current = full_is_current(a_dir, stage, repo)
     yield
     if current:
-        _write(a_dir, stage, {**_read(a_dir, stage), FULL: _heads(repo)})
+        _write(a_dir, stage, {**_read(a_dir, stage), FULL: heads(repo)})
 
 
 def merged_set(a_dir, stage, tasks: Iterable[str] = ()) -> list[str]:

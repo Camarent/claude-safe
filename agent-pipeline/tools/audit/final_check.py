@@ -7,8 +7,8 @@ Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json
 A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
 even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). Then the Test lines of every merged task of the
-stage run once (each merge ran only those its files touch), except a line already green on this tree; not after a red gate, and not when nothing but
-docs changed since they were all green. `--gates-only` leaves them out, `--lines-only` runs nothing else: the step before landing.
+stage run once (each merge ran only those its files touch), except a line already green on this tree; not after a red gate, and not when nothing
+changed since they were all green. `--gates-only` leaves them out, `--lines-only` runs nothing else: the step before landing.
 `VERDICT: DONE` only when all pass, else
 `VERDICT: FAIL` with the failing commands first. With `--ci NAME` (setting `final_gates` = "ci") the CI of the pushed stage branch of NAME gives the
 verdict, and the commands run here only when CI gives none; the Test lines run here also when it is green."""

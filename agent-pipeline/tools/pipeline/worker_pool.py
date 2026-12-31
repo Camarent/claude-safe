@@ -74,10 +74,11 @@ def _attempt(host: Host, wanted: int, worker_mb: float) -> list[int]:
 
 
 def _take(host: Host, wanted: int, worker_mb: float) -> list[int]:
-    """-> the worker files of a run that asks for WANTED. Fewer than GATE_TEST_WORKERS_MIN of them are given back and asked for again, for WORKER_WAIT_MAX_S at
-    most; then the run goes on with what there is, so a full host slows a run and never stops it."""
+    """-> the worker files of a run that asks for WANTED. Fewer than GATE_TEST_WORKERS_MIN of them (WORKER_SPARES for a small run) are given back and asked
+    for again, for WORKER_WAIT_MAX_S at most; then the run goes on with what there is, so a full host slows a run and never stops it."""
     os.makedirs(host.base, mode=0o700, exist_ok=True)
-    enough, started = min(wanted, GATE_TEST_WORKERS_MIN), host.clock()
+    least = WORKER_SPARES if wanted < GATE_TEST_WORKERS_MIN else GATE_TEST_WORKERS_MIN
+    enough, started = min(wanted, least), host.clock()
     fds = _attempt(host, wanted, worker_mb)
     if len(fds) >= enough:
         return fds

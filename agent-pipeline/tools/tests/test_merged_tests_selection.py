@@ -15,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import merge_wave
+import testrun
 from audit import final_check
 from pipeline import ci_final, merged_tests, phases, pr_release, worktree, worktree_marks, worktree_merge
 from pipeline.configuration import BLOCKED, DONE, FAIL, MERGED_FILES_LOG
@@ -278,21 +279,33 @@ class FinalTest(Case):
         self.merge_three()
         self.final()
         self.ran()
-        self.assertIn("nothing but docs changed since they were all green", self.final("--lines-only"))
+        self.assertIn("nothing changed since they were all green", self.final("--lines-only"))
         self.assertEqual(self.ran(), [])
         self.commit("d")
         self.final("--lines-only")
         self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
 
-    def test_a_commit_of_docs_only_runs_no_line_and_a_later_code_commit_does(self):
+    def test_a_docs_only_change_still_runs_the_full_set(self):
+        self.commit("guide.md", "good\n")
+        self.brief(T1, f"Test: {self.script} line-1 guide.md\n")
         self.merge_three()
         self.final()
         self.ran()
-        self.commit("notes.md")
-        self.assertIn("nothing but docs changed since they were all green", self.final("--lines-only"))
-        self.assertEqual(self.ran(), [])
-        self.commit("d")
-        self.commit("more.md")
+        self.commit("guide.md", "broken\n")
+        self.assertTrue(self.final("--lines-only").startswith("VERDICT: FAIL"))
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
+
+    def test_a_commit_made_during_the_run_is_not_taken_as_tested(self):
+        self.merge_three()
+        real = testrun.run_every_merged_line
+
+        def run(*args):
+            self.commit("meanwhile")
+            return real(*args)
+
+        with mock.patch.object(testrun, "run_every_merged_line", run):
+            self.final("--lines-only")
+        self.ran()
         self.final("--lines-only")
         self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
 

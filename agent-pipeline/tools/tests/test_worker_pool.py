@@ -112,6 +112,12 @@ class WorkerPoolTest(unittest.TestCase):
             self.assertEqual(env[NAME], "1")
         self.assertEqual((self.now, self.err.getvalue()), (0, ""))
 
+    def test_a_run_of_three_files_starts_on_the_spare_workers_beside_a_full_pool(self):
+        host = self.host(cpus=8)
+        with held({}, host), held({}, host, wanted=4), held({}, host, wanted=3) as env:
+            self.assertEqual(env[NAME], "2")
+        self.assertEqual((self.now, self.err.getvalue()), (0, ""))
+
     def test_a_small_run_waits_when_the_free_memory_does_not_hold_it(self):
         self.free = MB / 2
         with held({}, self.host(), wanted=1) as env:
