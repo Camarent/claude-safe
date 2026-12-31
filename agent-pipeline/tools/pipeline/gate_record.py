@@ -240,8 +240,8 @@ def same_command_key(argv) -> list[str]:
     """argv -> the list equal for two argvs that are surely the same command, so a green of one holds for the other: the launcher is dropped
     and `sh -c X` is X where no shell changes the reading of X. A script that needs its shell keeps the shell's name."""
     args = cmd_key(argv)
-    while _is_shell(args) and len(args) == 3 and args[1] == SCRIPT_OPTION:
-        script = args[2].strip()
+    while _is_shell(args) and args[1:] == [SCRIPT_OPTION, args[-1]]:  # exactly `sh -c X`: no other option, no script argument
+        script = args[-1].strip()
         words = _plain_words(script)
         if words is None:
             return [os.path.basename(args[0]), SCRIPT_OPTION, strip_qrun_prefix(script)]
