@@ -49,7 +49,7 @@ Check 3 of the agent file asks the reviewer to compare each task's Done criteria
 
 ## Verdict format
 
-The reviewer writes its report with `cs-report write`, at the report path named in the prompt. The first line is then one of:
+The reviewer writes its report with `cs-report write` from the input file it wrote first, both at the paths named in the prompt. The first line is then one of:
 
     VERDICT: DONE
     VERDICT: FAIL

@@ -14,7 +14,7 @@ sys.path.insert(0, TOOLS)
 from pipeline import vibe_cd, vibe_confine_rules, vibe_deny, vibe_git
 from pipeline import vibe_confine as vc
 from pipeline import vibe_guard as vg
-from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, TOOLS_DIR, WORK_DIR
+from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, TOOLS_DIR, WORK_DIR, report_input_path
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -579,12 +579,13 @@ class CheckTest(unittest.TestCase):
         reports = tracked_mkdtemp(prefix="reports-")
         report = os.path.join(reports, "report-a177.md")
         argv = ["pre-tool", self.wt, self.scratch, self.scratch, f"report={report}"]
-        write = {"tool_name": "file_system.write_file", "tool_input": {"path": report}}
         sibling = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(reports, "report-a178.md")}}
-        out = io.StringIO()
-        with mock.patch("sys.stdin", io.StringIO(json.dumps(write))), mock.patch("sys.stdout", out):
-            self.assertEqual(vg.hook_main(argv), 0)
-        self.assertEqual(out.getvalue(), "")
+        for path in (report, report_input_path(report)):
+            write = {"tool_name": "file_system.write_file", "tool_input": {"path": path}}
+            out = io.StringIO()
+            with mock.patch("sys.stdin", io.StringIO(json.dumps(write))), mock.patch("sys.stdout", out):
+                self.assertEqual(vg.hook_main(argv), 0)
+            self.assertEqual(out.getvalue(), "", path)
         out = io.StringIO()
         with mock.patch("sys.stdin", io.StringIO(json.dumps(sibling))), mock.patch("sys.stdout", out):
             self.assertEqual(vg.hook_main(argv), 0)

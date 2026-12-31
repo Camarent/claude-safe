@@ -35,7 +35,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 
 ## Fix report
 - Path: `<stage>/fixes/fix-<ask-id>.md`. The folder is `FIXES_DIR` (`fixes`); the file name is `FIX_REPORT_NAME`. One file per ask.
-- Written with `cs-report write --report PATH` ([report_write.py](../../agent-pipeline/tools/pipeline/report_write.py)): the fields as one JSON object, then the body. An unknown, missing or wrong field is refused in the same session and nothing is written.
+- Written with `cs-report write --report PATH` ([report_write.py](../../agent-pipeline/tools/pipeline/report_write.py)): from the input file `PATH.in`, which the fixer writes with the Write tool: the fields as one JSON object, then the body. An unknown, missing or wrong field is refused in the same session and nothing is written.
 - Header, first in the file: the fields of `FixHeader` (`ask_id`, `step`, `cause`, `status`, `proof`), read by `parse_header`. Their words are fixed:
   - `cause`: one of `FIX_CAUSES` (`plan`, `code`, `pipeline`, `environment`, `flaky`, `reviewer`, `other`).
   - `status`: one of `FIX_STATUSES` (`fixed`, `partial`, `needs-lead`, `needs-owner`). `needs-lead`: the lead session can clear it (a tool, the environment, a replan). `needs-owner`: only the owner can answer. `proof` is the command that shows the fix.

@@ -122,7 +122,7 @@ class RenderTest(unittest.TestCase):
         self.assertIn("the job scratch folder above the worktree is not a read folder", vibe_prompt.tool_notes())
         self.assertLess(prompt.index(vibe_prompt.tool_notes()), prompt.index("Assignment:"))
         self.assertIn(
-            "The report file is written with the command the assignment names, never with these tools.",
+            "The report's input file (`.in`) is written with write_file; the report file itself only with the command the assignment names.",
             vibe_prompt.tool_notes(),
         )
         self.assertIn(
