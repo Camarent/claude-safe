@@ -15,7 +15,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from audit import final_check, taskgates
 from pipeline import ci_final, phases_test, pr_base, pr_checks, pr_mode, pr_ops, pr_ready
-from pipeline.configuration import BLOCKED, DONE, FAIL, PROJECT_DEFAULTS, ConfigError, project
+from pipeline.configuration import BLOCKED, CI_EMPTY_POLLS, DONE, FAIL, PROJECT_DEFAULTS, ConfigError, project
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -25,6 +25,7 @@ RED = ("completed", "failure")
 SKIP = ("completed", "skipped")
 CANCELLED = ("completed", "cancelled")
 RUNNING = ("in_progress", "")
+SETTLED_READS = CI_EMPTY_POLLS + 1  # the equal reads in a row that settle the runs of a head
 
 
 class FakeClock:
@@ -41,7 +42,9 @@ class FakeClock:
 class FakeGh:
     """The `gh` of a repo whose PR of BR is open: RUNS are the answers of `gh run list` in order (the last one repeats), CHECKS the check runs of other apps. Other commands run as they are."""
 
-    def __init__(self, repo, *runs, checks=(), state="OPEN", unreadable=False, heads=(), forbidden=False):
+    def __init__(self, repo, *runs, checks=(), state="OPEN", unreadable=False, heads=(), forbidden=False, app="app", job_url=None):
+        self.job_url = job_url  # the details_url of CHECKS; the runs of RUNS have the id 7
+        self.app = app  # the app slug of CHECKS
         self.repo, self.runs, self.checks, self.state, self.unreadable = repo, list(runs), checks, state, unreadable
         self.heads = list(heads)  # the first answers for the PR head; then the tip of BR
         self.forbidden = forbidden  # the token may not read check runs
@@ -74,7 +77,13 @@ class FakeGh:
                     "isDraft": True,
                 }
             ),
-            "api": lambda: json.dumps({"check_runs": [{"name": n, "status": st, "conclusion": c, "app": {"slug": "app"}} for n, (st, c) in self.checks]}),
+            "api": lambda: json.dumps(
+                {
+                    "check_runs": [
+                        {"name": n, "status": st, "conclusion": c, "app": {"slug": self.app}, "details_url": self.job_url} for n, (st, c) in self.checks
+                    ]
+                }
+            ),
             "repo view": lambda: json.dumps({"nameWithOwner": "o/r"}),
             "pr list": lambda: json.dumps([{"number": 1, "url": "u"}] if self.state == "OPEN" else []),
             "run view": lambda: "FAILED tests/test_a.py::test_b",
@@ -404,6 +413,82 @@ class Merge(RepoCase):
         self.gh({}, {"ci": RED})
         with self.assertRaisesRegex(pr_base.BlockedError, "not green"):
             self.wait()
+
+    def test_a_last_read_that_proves_nothing_blocks_the_merge(self):
+        for last in ({}, {"ci": OK, "late": SKIP}):
+            with self.subTest(last):
+                self.gh(*[{"ci": OK}] * SETTLED_READS, last)
+                with self.assertRaisesRegex(pr_base.BlockedError, "no usable result"):
+                    self.wait()
+
+
+class RequiredChecks(RepoCase):
+    """`checks_required`: names that must all pass, so a workflow that registers after the settled reads is still waited for."""
+
+    def setUp(self):
+        super().setUp()
+        self.write_cfg(checks_required=["late"])
+
+    def merge(self):
+        pr_checks._checks_wait(self.d, project(self.d), BR, FakeClock())
+        return True
+
+    def test_a_required_check_that_registers_after_the_settled_reads_decides(self):
+        early = [{"ci": OK}] * (SETTLED_READS + 1)
+        self.gh(*early, {"ci": OK, "late": RUNNING}, {"ci": OK, "late": RED})
+        verdict, text = self.read()
+        self.assertEqual(verdict, FAIL, text)
+        self.assertIn("late", text)
+        self.gh(*early, {"ci": OK, "late": OK})
+        self.assertEqual(self.read()[0], DONE)
+
+    def test_a_required_check_that_never_registers_blocks_and_is_named(self):
+        for where in ("ci", "local"):
+            with self.subTest(where):
+                self.write_cfg(final_gates=where)
+                self.gh({"ci": OK})
+                with self.assertRaisesRegex(pr_base.BlockedError, "late"):
+                    self.merge()
+        self.write_cfg(final_gates="ci")
+        verdict, text = self.read()
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn("late", text)
+
+    def test_a_required_check_that_did_not_succeed_is_red_with_local_gates_too(self):
+        self.write_cfg(final_gates="local")
+        for end in (SKIP, ("completed", "neutral")):
+            with self.subTest(end):
+                self.gh({"ci": OK, "late": end})
+                with self.assertRaisesRegex(pr_base.BlockedError, "not green.*late"):
+                    self.merge()
+
+    def test_a_red_check_is_told_at_once_though_a_required_one_is_missing(self):
+        fake = self.gh({"ci": RED})
+        self.assertEqual(self.read()[0], FAIL)
+        self.assertLess(len(fake.calls), 40)
+
+    def test_a_required_check_run_of_another_app_counts(self):
+        self.gh({"ci": OK}, checks={"late": OK}.items())
+        self.assertTrue(self.merge())
+
+    def test_a_stuck_required_job_passes_only_through_its_own_green_run(self):
+        for where in ("ci", "local"):
+            self.write_cfg(final_gates=where)
+            with self.subTest(where, run="own"):
+                self.gh({"ci": OK}, checks={"late": RUNNING}.items(), app="github-actions", job_url="https://h/o/r/actions/runs/7/job/1")
+                self.assertTrue(self.merge())
+            for url in ("https://h/o/r/actions/runs/70/job/1", "https://h/other", None):
+                with self.subTest(where, url=url):
+                    self.gh({"ci": OK}, checks={"late": RUNNING}.items(), app="github-actions", job_url=url)
+                    with self.assertRaisesRegex(pr_base.BlockedError, "checks of .* still"):
+                        self.merge()
+
+    def test_a_bad_setting_is_a_config_error(self):
+        for change in ({"checks_required": "late"}, {"checks_required": [""]}, {"checks_optional": ["late"]}):
+            with self.subTest(change):
+                self.write_cfg(**{"checks_required": ["late"], "checks_optional": [], **change})
+                with self.assertRaisesRegex(ConfigError, "checks_required"):
+                    project(self.d)
 
 
 if __name__ == "__main__":

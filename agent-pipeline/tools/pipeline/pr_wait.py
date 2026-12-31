@@ -4,8 +4,9 @@ import sys
 import time
 from pathlib import Path
 
-from . import pr_base
+from . import pr_base, pr_checkruns
 from .configuration import (
+    CHECKS_REQUIRED_KEY,
     CI_EMPTY_POLLS,
     CI_POLL_MARGIN_S,
     CI_POLL_S,
@@ -118,23 +119,25 @@ def _finished(read, polls):
 
 
 def ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock, sha=None):
-    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet); with the final gates on CI every list is (_settled). `head_runs(repo, cfg, sha)` reads the runs of the head; `sha` is the head already chosen, None reads the PR head."""
+    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet); with the final gates on CI every list is (_settled). A `checks_required` name with no run yet is waited for, and the Blocked names it. `head_runs(repo, cfg, sha)` reads the runs of the head; `sha` is the head already chosen, None reads the PR head."""
     if sha is None:
         sha = pr_base.view(repo, br, "headRefOid")
     watch = QueuedWatch()
+    missing: list[str] = []
     judge = _settled if final_gates_on_ci(cfg) else _finished
     attempt = judge(lambda: head_runs(repo, cfg, sha), CI_EMPTY_POLLS if final_gates_on_ci(cfg) or has_workflows(repo) else 0)
 
     def read():
         runs, done = attempt()
-        if done:
+        missing[:] = pr_checkruns.awaited(runs, cfg.get(CHECKS_REQUIRED_KEY, []))
+        if done and not missing:
             return runs
         watch.tick(queued_unstarted(runs), br)
         return None
 
     got = poll(read, limit, clock, what=f"checks of {br}")
     if got is None:
-        raise BlockedError(f"checks of {br} still running after {limit}s")
+        raise BlockedError(f"checks of {br} still running after {limit}s" + (f"; required, never started: {', '.join(missing)}" if missing else ""))
     return got
 
 

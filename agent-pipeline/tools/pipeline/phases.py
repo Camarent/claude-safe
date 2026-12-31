@@ -154,7 +154,7 @@ class _Final:
 
 def _ready_rounds(c):
     """pr-ready with a bounded fix round per new PR alert: a FAIL with a brief gets one fix-plan-pr-<n> step, then pr-ready-<n+1>. The round after the
-    last allowed one carries `--final` (BLOCKED, no brief)."""
+    last allowed one carries `--final` (BLOCKED, no brief) and must be DONE: a FAIL there, such as a report with no verdict line, asks the lead."""
     last = c.cfg[FINDINGS_FIX_ROUNDS_KEY]
     why = (
         "after the last audit: mark the PR ready and wait for green CI (red = BLOCKED); new PR alerts (or red CI when CI judges the final gates) "
@@ -162,9 +162,10 @@ def _ready_rounds(c):
     )
     for k in range(1, last + 2):
         sid = "pr-ready" if k == 1 else f"pr-ready-{k}"
-        extra = f"--round {k}" + (" --final" if k == last + 1 else "")
-        yield [c.script(sid, "ready", why, extra, ok={DONE, FAIL})]
-        if last_verdict(c.evs, sid) != FAIL or k > last:  # waits for the verdict, or DONE / BLOCKED ends the graph
+        final = k > last
+        extra = f"--round {k}" + (" --final" if final else "")
+        yield [c.script(sid, "ready", why, extra, ok={DONE} if final else {DONE, FAIL})]
+        if last_verdict(c.evs, sid) != FAIL or final:  # waits for the verdict, or DONE / BLOCKED ends the graph
             return
         yield [
             fix_step(

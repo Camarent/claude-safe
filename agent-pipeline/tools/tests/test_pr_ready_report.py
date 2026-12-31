@@ -9,11 +9,12 @@ import unittest
 import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import driver
-from pipeline.configuration import SCRIPT_OUTPUT_MAX
+from pipeline import driver, verdicts
+from pipeline.configuration import BLOCKED, SCRIPT, SCRIPT_OUTPUT_MAX
 
 POLL_LINES = 100
 REASON = "checks of b not finished after 3600s; still running: ci"
+RED_CI = "CI red on b at sha: unit-tests"
 
 SCRIPT_LIMIT_S = 60.0  # explicit limit and heartbeat: the tool settings read the project config, whose git calls would run through the mocked Popen
 HEARTBEAT_S = 30.0
@@ -80,6 +81,21 @@ class BlockedReasonSurvivesPollLines(unittest.TestCase):
         with mock.patch.object(driver.subprocess, "Popen", side_effect=fake_popen):
             r = driver.run_script(f"{driver.SCRIPT_PREFIX}pr_steps.py ready", ".", timeout=SCRIPT_LIMIT_S)
         self.assertLessEqual(len(r["result"]), SCRIPT_OUTPUT_MAX)
+
+    def run_stdout(self, stdout):
+        with mock.patch.object(driver.subprocess, "Popen", side_effect=lambda args, **_options: FakePopen(stdout, _poll_lines(POLL_LINES), args)):
+            return driver.run_script(f"{driver.SCRIPT_PREFIX}pr_steps.py ready", ".", timeout=SCRIPT_LIMIT_S)["result"]
+
+    def test_the_reason_line_with_the_red_check_survives_a_long_log_tail(self):
+        text = self.run_stdout(f"VERDICT: BLOCKED\n{RED_CI}\n" + "| log line\n" * SCRIPT_OUTPUT_MAX)
+        self.assertTrue(text.startswith(f"VERDICT: BLOCKED\n{RED_CI}\n"), text[:200])
+        self.assertLessEqual(len(text), SCRIPT_OUTPUT_MAX)
+
+    def test_a_verdict_line_after_other_output_survives_a_long_log_tail(self):
+        text = self.run_stdout(f"a note\nVERDICT: BLOCKED\n{RED_CI}\n" + "| log line\n" * SCRIPT_OUTPUT_MAX)
+        self.assertEqual(verdicts.verdict(SCRIPT, text)[0], BLOCKED)
+        self.assertIn(RED_CI, text)
+        self.assertLessEqual(len(text), SCRIPT_OUTPUT_MAX)
 
     def test_short_output_is_kept_whole(self):
         r = self.run_blocked_step(2)

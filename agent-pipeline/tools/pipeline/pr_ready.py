@@ -6,7 +6,7 @@ from subprocess import CompletedProcess
 from typing import Any
 
 from .configuration import all_gates_of, final_gates_on_ci
-from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE
+from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE, CI_RED_PREFIX
 from .pr_base import BlockedError
 from .pr_checkruns import CiReadError
 from .pr_checks import (
@@ -64,7 +64,7 @@ def red_ci(repo, cfg, br, checks) -> CiRedError | None:
     sha = checks.args[-1]  # the head sha _pr_checks read
     names = failing(repo, cfg, br, sha)
     logs = red_log_tails(repo, cfg, sha)
-    return CiRedError(f"CI red on {br} at {sha}: {', '.join(names) or (checks.stdout + checks.stderr).strip()[-300:]}" + (f"\n{logs}" if logs else ""))
+    return CiRedError(f"{CI_RED_PREFIX}{br} at {sha}: {', '.join(names) or (checks.stdout + checks.stderr).strip()[-300:]}" + (f"\n{logs}" if logs else ""))
 
 
 def _ci_note(repo, cfg, br, checks) -> str:
