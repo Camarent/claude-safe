@@ -253,6 +253,13 @@ def _timed(lines, name, step):
     return (stop[0], f"{stop[1]}\n{lines[-1]}") if stop else None
 
 
+def _with_total(merge) -> tuple[str, str]:
+    """-> the (verdict, report text) of MERGE, with the seconds of all of it as the last line."""
+    started = CLOCK()
+    verdict, text = merge()
+    return verdict, f"{text}\nwhole merge: {CLOCK() - started:.1f}s"
+
+
 def _tests_part(a_dir, stage, tasks, cfg, repo, runner, lines):
     """_merged_tests_step with its time: two tasks can break a test neither broke alone."""
     return _timed(lines, "merged tests", lambda: _merged_tests_step(a_dir, stage, tasks, cfg, repo, runner, lines))
@@ -277,9 +284,7 @@ def _run_parts(a_dir, stage, tasks, runner, lines):
 def run(a_dir, stage, tasks, runner=None):
     """-> (verdict, report text); the report names the seconds of each part and of the whole merge."""
     lines: list[str] = []
-    started = CLOCK()
-    verdict, text = _run_parts(a_dir, stage, tasks, runner, lines) or (DONE, "\n".join(lines))
-    return verdict, f"{text}\nwhole merge: {CLOCK() - started:.1f}s"
+    return _with_total(lambda: _run_parts(a_dir, stage, tasks, runner, lines) or (DONE, "\n".join(lines)))
 
 
 def _unmerged_member(a_dir, stage, members) -> str | None:
@@ -335,12 +340,14 @@ def _close_ladder(a_dir, stage, key, members, subject, files, runner):
     log = os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG)
     evs = read_jsonl(log)
     nested = worktree_base.nested_repos(repo)
-    pending, why = merge_commit.tree_blocker(repo, cfg, stage, files, nested)
     lines: list[str] = []
-    why = why or merge_commit.commit_step(repo, nested, pending, subject, lines)
-    if why:
-        return BLOCKED, why
-    stop = _close_gates(a_dir, stage, members, cfg, repo, runner, lines)
+
+    def commit():
+        pending, why = merge_commit.tree_blocker(repo, cfg, stage, files, nested)
+        why = why or merge_commit.commit_step(repo, nested, pending, subject, lines)
+        return (BLOCKED, why) if why else None
+
+    stop = _timed(lines, "commit", commit) or _close_gates(a_dir, stage, members, cfg, repo, runner, lines)
     if stop:
         return stop
     _record_close(log, f"{MERGE_KEY_STEP_PREFIX}{key}", evs, _ladder(evs, key)[-1].get("file", ""))
@@ -372,7 +379,7 @@ def close_batch(a_dir, stage, key, subject, files, runner=None):
         return BLOCKED, str(e)
     if stuck:
         return BLOCKED, f"{stuck}: not merged into the stage branch and not settled: the batch cannot be closed, nothing committed"
-    return _close_ladder(a_dir, stage, key, members, subject, files, runner)
+    return _with_total(lambda: _close_ladder(a_dir, stage, key, members, subject, files, runner))
 
 
 def _batch_key(text) -> str:

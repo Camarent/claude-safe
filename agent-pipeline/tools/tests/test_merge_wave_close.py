@@ -91,6 +91,8 @@ class CloseBatchTest(unittest.TestCase):
         self.assertEqual(v, DONE, text)
         self.assertEqual(self._head(), SUBJ)
         self.assertEqual(git_out(self.m, "show", "--name-only", "--format=", "HEAD"), "repair.txt")
+        for part in ("commit", "merged tests", "whole merge"):
+            self.assertRegex(text, rf"(?m)^{part}: \d+\.\ds$")
 
     def test_nested_repo_path_is_committed_in_the_nested_repo(self):
         sub = f"{self.m}/sub"

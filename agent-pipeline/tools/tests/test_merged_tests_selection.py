@@ -6,16 +6,19 @@ import io
 import itertools
 import json
 import os
+import shlex
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import merge_wave
 from audit import final_check
-from pipeline import ci_final, merged_tests, worktree, worktree_marks, worktree_merge
+from pipeline import ci_final, merged_tests, phases, worktree, worktree_marks, worktree_merge
 from pipeline.configuration import BLOCKED, DONE, FAIL, MERGED_FILES_LOG
+from pipeline.tasks import parse_flags
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -141,7 +144,7 @@ class SelectionTest(Case):
                 record.unlink(missing_ok=True)
                 if text is not None:
                     record.write_text(text)
-                self.assertEqual(merged_tests._read(self.t, STAGE), {"tasks": {}, "green": {}})
+                self.assertEqual(merged_tests._read(self.t, STAGE), {"tasks": {}, "green": {}, "full": {}})
         self.merge_two()
         (self.work / MERGED_FILES_LOG).unlink()
         self.job(T3, "c")
@@ -245,16 +248,41 @@ class FinalTest(Case):
         self.assertTrue(out.startswith("VERDICT: DONE"), out)
         self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])  # line-1 once: by the gate
 
-    def test_one_report_names_every_red_line_and_the_red_gate(self):
+    def test_one_report_names_every_red_line(self):
         self.merge_three(text="broken\n")
         for n, name in ((1, "a"), (2, "b")):
             self.brief(f"task-{n}", f"Test: {self.script} line-{n} {name} && {self.script} after-{n}\n")
+        out = self.final()
+        self.assertTrue(out.startswith("VERDICT: FAIL\n2 of 4 commands passed"), out)
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])  # nothing after a red part of its own line
+        for word in ("line-1 a", "line-2 b"):
+            self.assertIn(word, out)
+
+    def test_a_red_gate_leaves_the_lines_for_the_run_before_landing(self):
+        self.merge_three()
         self.configure(gates=[{"name": "g", "cmd": "false"}])
         out = self.final()
-        self.assertTrue(out.startswith("VERDICT: FAIL\n1 of 4 commands passed"), out)
-        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])  # nothing after a red part of its own line
-        for word in ("gate g: FAILED", "line-1 a", "line-2 b"):
-            self.assertIn(word, out)
+        self.assertIn("gate g: FAILED", out)
+        self.assertIn("Test lines of the merged tasks: not run, a gate is red", out)
+        self.assertEqual(self.ran(), [])
+
+    def test_gates_only_runs_no_line_and_lines_only_runs_no_gate(self):
+        self.configure(gates=[{"name": "g", "cmd": f"{self.script} gate"}])
+        self.merge_three()
+        self.assertTrue(self.final("--gates-only").startswith("VERDICT: DONE\n1 of 1 commands passed"))
+        self.assertEqual(self.ran(), ["gate"])
+        self.assertTrue(self.final("--lines-only").startswith("VERDICT: DONE\n3 of 3 commands passed"))
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
+
+    def test_the_lines_do_not_run_again_until_a_commit_moves_the_stage(self):
+        self.merge_three()
+        self.final()
+        self.ran()
+        self.assertIn("nothing changed since they were all green", self.final("--lines-only"))
+        self.assertEqual(self.ran(), [])
+        self.commit("d")
+        self.final("--lines-only")
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
 
     def test_a_line_that_cannot_run_blocks(self):
         self.merge_three()
@@ -288,6 +316,84 @@ class FinalTest(Case):
         self.merge_three()
         worktree_marks.merged_log(self.t, STAGE).write_text("{")
         self.assertRegex(self.final(), r"^VERDICT: BLOCKED\n.*unreadable")
+
+
+class PhasesTest(Case):
+    """The real step order of a stage end; its script steps of final_check really run, every other step reports DONE."""
+
+    def drive(self, on_step=lambda _sid: None, pr=False, verdicts=None):
+        """-> [(step id, verdict)] of the stage end. ON_STEP(step id) runs before the step, as the merges of a fix round do."""
+        a = SimpleNamespace(stage=STAGE, dir=self.t, feature=None)
+        flags = {**parse_flags(os.path.join(self.t, "none")), "audit": False, "index": False, "push": False, "release": False, "publish": False}
+        evs: list[dict] = []
+        out: list[tuple[str, str]] = []
+        with mock.patch.object(phases.pr_mode, "pr_active", return_value=pr), mock.patch.object(phases.pr_mode, "gh_down", return_value=False):
+            for group in phases.final_phases(a, flags, [{"id": T1}, {"id": T2}, {"id": T3}], evs):
+                for st in group:
+                    on_step(st["id"])
+                    verdict = (verdicts or {}).get(st["id"], DONE)
+                    words = shlex.split(st["prompt"]) if st["agent"] == "script" else []
+                    if any(w.endswith("final_check.py") for w in words):
+                        got = io.StringIO()
+                        with contextlib.redirect_stdout(got):
+                            final_check.main(words[next(i for i, w in enumerate(words) if w.endswith("final_check.py")) + 1 :])
+                        verdict = got.getvalue().split("\n")[0].removeprefix("VERDICT: ")
+                    out.append((st["id"], verdict))
+                    evs.append({"ev": "dispatch", "task": st["id"], "id": st["id"]})
+                    evs.append({"ev": "report", "task": st["id"], "id": st["id"], "verdict": verdict, "file": "/r/x.md"})
+        return out
+
+    def merge_two(self):
+        self.brief(T1, f"Test: {self.script} line-1 src.txt\n")
+        self.commit("src.txt", "good\n")
+        for task, name in ((T1, "a"), (T2, "b")):
+            self.job(task, name)
+            self.merge(task)
+        self.ran()
+
+    def break_src(self):
+        self.job(T3, "src.txt", text="broken\n")
+        self.merge(T3)  # T1 only reads the file, so the merge cannot know
+        self.assertEqual(self.ran(), ["line-3"])
+
+    def test_a_break_by_a_task_merged_after_the_final_test_is_red_before_landing_and_gets_a_fix_round(self):
+        self.merge_two()
+
+        def on_step(sid):
+            if sid == "plan-vs-changes":  # stands for any fix round after the final test
+                self.assertEqual(self.ran(), ["line-1", "line-2"])
+                self.break_src()
+            if sid == "fix-plan-test-lines":
+                self.ran()
+                self.commit("src.txt", "good again\n")
+
+        steps = self.drive(on_step)
+        late = steps[[s for s, _ in steps].index("plan-vs-changes") + 1 :][:3]
+        self.assertEqual(late, [("test-lines", FAIL), ("fix-plan-test-lines", DONE), ("test-lines-2", DONE)])
+        self.assertEqual(self.ran(), ["line-1", "line-2", "line-3"])
+
+    def test_nothing_runs_twice_when_nothing_moved(self):
+        self.merge_two()
+        steps = self.drive()
+        self.assertIn(("test-lines", DONE), steps)
+        self.assertEqual(self.ran(), ["line-1", "line-2"])
+
+    def test_a_fix_round_of_the_pr_is_checked_before_the_pr_is_ready_again(self):
+        self.merge_two()
+
+        def on_step(sid):
+            if sid == "fix-plan-pr-1":
+                self.ran()
+                self.break_src()
+
+        ids = self.drive(on_step, pr=True, verdicts={"pr-ready": FAIL})
+        at = ids.index(("fix-plan-pr-1", DONE))
+        self.assertEqual(ids[at + 1], ("test-lines-pr-1", FAIL))
+        self.assertLess(at + 1, [s for s, _ in ids].index("pr-ready-2"))
+
+    def test_a_stage_whose_merges_run_every_line_has_no_such_step(self):
+        self.configure(gates=[])
+        self.assertNotIn("test-lines", [s for s, _ in self.drive()])
 
 
 if __name__ == "__main__":

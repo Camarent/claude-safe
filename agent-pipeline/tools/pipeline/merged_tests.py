@@ -1,8 +1,9 @@
 """Which merged tasks' Test lines run: at a merge those of its own tasks and of the earlier tasks that changed a file which changed since the last green
-merge, at the final test those of every merged task.
+merge, at the final test and before landing those of every merged task.
 
-merge_wave keeps two facts per stage in MERGED_FILES_LOG: the files each task changed in the work branch, and the commit of every repo at the last green
-merge. What is not known there (a hand merge, a merge that was cut off, a record from before this file) counts as a shared file."""
+MERGED_FILES_LOG keeps three facts per stage: the files each task changed in the work branch, and the commit of every repo at the last green merge and at
+the last run in which the lines of every merged task were green. What is not known there (a hand merge, a merge that was cut off, a record from
+before this file) counts as a shared file."""
 
 import json
 import os
@@ -14,7 +15,7 @@ from .configuration import MERGED_FILES_LOG, TASKS_FILE, WORK_DIR, all_gates_of
 from .tasks import parse_flags
 
 UNION_MIN_TASKS = 2  # one task alone already ran its own Test lines
-TASKS, GREEN = "tasks", "green"  # keys of the record: {task: [file] or null (not known)}, {repo: commit}
+TASKS, GREEN, FULL = "tasks", "green", "full"  # keys of the record: {task: [file] or null (not known)}, then {repo: commit} twice
 
 
 def _log(a_dir, stage) -> Path:
@@ -25,9 +26,9 @@ def _read(a_dir, stage) -> dict[str, dict]:
     """-> the record of STAGE; one that is missing or unreadable is empty, so nothing is known and every line runs."""
     try:
         found = json.loads(_log(a_dir, stage).read_text(encoding="utf-8"))
-        return {TASKS: dict(found[TASKS]), GREEN: dict(found[GREEN])}
+        return {TASKS: dict(found[TASKS]), GREEN: dict(found[GREEN]), FULL: dict(found.get(FULL, {}))}
     except (OSError, ValueError, KeyError, TypeError):
-        return {TASKS: {}, GREEN: {}}
+        return {TASKS: {}, GREEN: {}, FULL: {}}
 
 
 def _write(a_dir, stage, record) -> None:
@@ -78,6 +79,17 @@ def mark_green(a_dir, stage, repo) -> None:
     _write(a_dir, stage, {**_read(a_dir, stage), GREEN: _heads(repo)})
 
 
+def mark_full(a_dir, stage, repo) -> None:
+    """The Test lines of every merged task are green on the current commits of REPO."""
+    heads = _heads(repo)
+    _write(a_dir, stage, {**_read(a_dir, stage), GREEN: heads, FULL: heads})
+
+
+def full_is_current(a_dir, stage, repo) -> bool:
+    """True when nothing was committed in REPO since `mark_full`."""
+    return _read(a_dir, stage)[FULL] == _heads(repo)
+
+
 def merged_set(a_dir, stage, tasks: Iterable[str] = ()) -> list[str]:
     """The tasks whose content is in the stage branch: the recorded ones, the settled ones still on the stage (a hand merge or a job already merged), and
     TASKS. -> task names, no repeats. An unreadable record raises RuntimeError."""
@@ -85,9 +97,9 @@ def merged_set(a_dir, stage, tasks: Iterable[str] = ()) -> list[str]:
     return list(dict.fromkeys([*worktree_marks.recorded_merged(a_dir, stage), *settled, *tasks]))
 
 
-def _final_script_follows(a_dir, stage, cfg) -> bool:
-    """True when the stage ends with the script final test, which runs the Test lines of every merged task: the project has a gate, and TASKS.md does not
-    switch the final test off."""
+def final_script_follows(a_dir, stage, cfg) -> bool:
+    """True when the stage ends with the script final test and the TEST_LINES_STEP before landing, which run the Test lines of every merged task: the
+    project has a gate, and TASKS.md does not switch the final test off."""
     return bool(all_gates_of(cfg)) and parse_flags(os.path.join(a_dir, WORK_DIR, stage, TASKS_FILE))["test"]
 
 
@@ -99,7 +111,7 @@ def selected(a_dir, stage, cfg, repo, tasks: Collection[str]) -> tuple[list[str]
     if len(merged) < UNION_MIN_TASKS:
         return [], len(merged)
     record = _read(a_dir, stage)
-    changed = _changed(repo, record[GREEN]) if _final_script_follows(a_dir, stage, cfg) else None
+    changed = _changed(repo, record[GREEN]) if final_script_follows(a_dir, stage, cfg) else None
     if changed is None:
         return merged, len(merged)
     files = record[TASKS]

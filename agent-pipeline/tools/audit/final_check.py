@@ -7,7 +7,9 @@ Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json
 A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
 even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). Then the Test lines of every merged task of the
-stage run once (each merge ran only those its files touch), except a line already green on this tree. `VERDICT: DONE` only when all pass, else
+stage run once (each merge ran only those its files touch), except a line already green on this tree; not after a red gate, and not when nothing was
+committed since they were all green. `--gates-only` leaves them out, `--lines-only` runs nothing else: the step before landing.
+`VERDICT: DONE` only when all pass, else
 `VERDICT: FAIL` with the failing commands first. With `--ci NAME` (setting `final_gates` = "ci") the CI of the pushed stage branch of NAME gives the
 verdict, and the commands run here only when CI gives none; the Test lines run here also when it is green."""
 
@@ -26,8 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-import testrun
-from pipeline import gate_mode, gate_record, gate_timing, merged_tests, pipeline_moved
+from pipeline import gate_mode, gate_record, gate_timing, pipeline_moved
 from pipeline.configuration import (
     DONE,
     ENV_GATE_KIND,
@@ -41,7 +42,6 @@ from pipeline.configuration import (
     GATE_TIME_WARN_KEY,
     KILLED_EXITS,
     METRICS_LOG,
-    TEST_ENV_KEY,
     WORK_DIR,
     ConfigError,
     ci_gate_env,
@@ -57,6 +57,7 @@ from pipeline.configuration import (
 )
 from pipeline.util import TOOLS, append_jsonl, limit_env, script_limit_name, script_timeout, strip_qrun_prefix
 
+from audit import merged_lines
 from audit.gate_tail import gate_tail
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
@@ -422,19 +423,6 @@ def _ci_answer(a) -> tuple[str, str]:
     return ci_final.read(a.dir, a.stage, a.ci)
 
 
-def _merged_lines(a, cfg, repo) -> tuple[list[tuple], list[str]]:
-    """-> (results as run_all gives them, notes) of the Test lines of all merged tasks of the stage, run once on the merged tree. Nothing for fewer than
-    UNION_MIN_TASKS tasks. An unreadable merged-task record raises RuntimeError."""
-    merged = merged_tests.merged_set(a.dir, a.stage) if a.stage else []
-    if len(merged) < merged_tests.UNION_MIN_TASKS:
-        return [], []
-    texts = merged_tests.briefs(a.dir, a.stage, merged)
-    cmds = list(dict.fromkeys(c for text in texts for c in testrun.test_lines(text)))
-    started = time.monotonic()
-    results, notes = testrun.run_every_merged_line(repo, cmds, testrun.slots_of("\n".join(texts), cfg), cfg.get(TEST_ENV_KEY) or {})
-    return results, [*notes, f"Test lines of {len(merged)} merged tasks: {time.monotonic() - started:.1f}s"]
-
-
 def _run_final_gates(a, cfg, repo, cmds, gates) -> tuple[list[tuple], list[str]]:
     """-> (results, notes) of the final gate commands CMDS (GATES: {cmd: name}), logged for the stage."""
     env = final_env(cfg, a.dir, repo)
@@ -450,6 +438,11 @@ def _run_final_gates(a, cfg, repo, cmds, gates) -> tuple[list[tuple], list[str]]
     return results, [*growth_ok, *flaky_lines(flaky, gates)]
 
 
+def _lines(a, cfg, repo) -> tuple[list[tuple], list[str]]:
+    """merged_lines.run of the stage; nothing with --gates-only."""
+    return ([], []) if a.gates_only else merged_lines.run(a.dir, a.stage, cfg, repo)
+
+
 def _verify(a) -> str:
     """The final verification of `main`. -> the report. Raises ConfigError or RuntimeError when a setting or a record of the pipeline is unusable."""
     verdict, ci_text = _ci_answer(a)
@@ -457,9 +450,10 @@ def _verify(a) -> str:
         return f"VERDICT: {verdict}\n{ci_text}"
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
-    if verdict:  # CI ran the gates, not the Test lines
-        results, notes = _merged_lines(a, cfg, repo)
-        return "\n".join([report(results), ci_text, *notes]) if results else f"VERDICT: {verdict}\n{ci_text}"
+    if verdict or a.lines_only:  # CI ran the gates, not the Test lines
+        results, notes = _lines(a, cfg, repo)
+        head = report(results) if results else f"VERDICT: {DONE}"
+        return "\n".join([head, *([ci_text] if ci_text else []), *notes])
     cmds = commands(cfg, repo, merge=True, final=True)
     if not cmds and ci_text:  # there is no code to fix: the lead must see why CI gave no answer
         return f"VERDICT: BLOCKED\n{ci_text}, and pipeline.json has no gates to run here"
@@ -468,8 +462,10 @@ def _verify(a) -> str:
     gates = gate_names(cfg, merge=True, final=True)
     validate_growth(cfg, gates)  # a bad setting is found before any gate runs: nothing to time or record
     results, notes = _run_final_gates(a, cfg, repo, cmds, gates)
-    if not not_started(results):  # also after a red gate: the one fix round must see every failure
-        lines, more = _merged_lines(a, cfg, repo)
+    if any(rc for _c, rc, _s, _t in results):  # they run on the fixed code, in the step before landing at the latest
+        notes = [*notes, "Test lines of the merged tasks: not run, a gate is red"] if a.stage else notes
+    else:
+        lines, more = _lines(a, cfg, repo)
         results, notes = [*results, *lines], [*notes, *more]
     return "\n".join([report(results, gates), *([f"{ci_text}: the gates ran here"] if ci_text else []), *notes])
 
@@ -480,6 +476,9 @@ def main(argv=None):
     ap.add_argument("--stage", default="")
     ap.add_argument("--ci", default="", metavar="NAME", help="read the CI of the stage branch of NAME (feature or stage) first")
     ap.add_argument("--base-head", help=argparse.SUPPRESS)  # ignored: a driver started before this option went still sends it; drop after one release
+    part = ap.add_mutually_exclusive_group()
+    part.add_argument("--gates-only", action="store_true", help="leave out the Test lines of the merged tasks")
+    part.add_argument("--lines-only", action="store_true", help="run only the Test lines of the merged tasks")
     a = ap.parse_args(argv)
     try:
         print(_verify(a))

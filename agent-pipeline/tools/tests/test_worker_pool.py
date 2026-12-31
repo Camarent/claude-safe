@@ -47,7 +47,7 @@ class WorkerPoolTest(unittest.TestCase):
 
     def host(self, **kw):
         return worker_pool.Host(
-            **{"base": self.base, "cpus": 4, "free_mb": lambda: self.free, "sleep": self.sleep, "clock": lambda: self.now, "wall": lambda: 1e12, **kw}
+            **{"base": self.base, "cpus": 4, "free_mb": lambda: self.free, "sleep": self.sleep, "clock": lambda: self.now, "used_mb": lambda _pid: 1e9, **kw}
         )
 
     def test_two_jobs_share_one_pool_and_the_second_waits_for_the_first(self):
@@ -86,7 +86,7 @@ class WorkerPoolTest(unittest.TestCase):
 
     def test_the_workers_of_a_run_that_just_started_count_as_used_memory(self):
         self.free = 5 * MB
-        with held({}, self.host()), held({}, self.host(wall=lambda: os.path.getmtime(f"{self.base}/worker-0"))) as env:
+        with held({}, self.host()), held({}, self.host(used_mb=lambda _pid: 0)) as env:
             self.assertEqual(env[NAME], "1")
 
     def test_a_run_inside_a_run_and_an_off_setting_hold_nothing(self):
@@ -107,7 +107,8 @@ class WorkerPoolTest(unittest.TestCase):
         self.assertEqual(self.now, 0)
 
     def test_a_run_of_one_worker_starts_at_once_beside_heavy_runs_that_hold_the_whole_pool(self):
-        with held({}, self.host()), held({}, self.host(), wanted=2), held({}, self.host(), wanted=1) as env:  # 4 + 2 workers: the pool is empty
+        host = self.host(cpus=8)
+        with held({}, host), held({}, host, wanted=4), held({}, host, wanted=1) as env:  # 8 + 4 workers: the pool is empty
             self.assertEqual(env[NAME], "1")
         self.assertEqual((self.now, self.err.getvalue()), (0, ""))
 
@@ -118,24 +119,36 @@ class WorkerPoolTest(unittest.TestCase):
         self.assertGreaterEqual(self.now, WORKER_WAIT_MAX_S)
 
     def test_a_heavy_run_does_not_use_the_spare_workers_of_small_runs(self):
-        with held({}, self.host()), held({}, self.host(), wanted=2), held({}, self.host()) as env:
-            self.assertEqual(env[NAME], "1")
+        with held({}, self.host()), held({}, self.host()) as env:  # 4 of 6 are taken, 2 spare ones are free
+            self.assertEqual(env[NAME], "2")
         self.assertGreaterEqual(self.now, WORKER_WAIT_MAX_S)
+
+    def test_the_memory_a_run_may_still_take_counts_until_it_uses_it(self):
+        for used, count in ((0, "1"), (2 * MB, "3"), (4 * MB, "5")):  # the other run holds 4 workers; 5 * MB are free
+            with self.subTest(used), held({}, self.host(cpus=8), wanted=4):
+                self.free = 5 * MB
+                with held({}, self.host(cpus=8, used_mb=lambda pid, used=used: used if pid == os.getpid() else 0)) as env:
+                    self.assertEqual(env[NAME], count)
+                self.free = 100.0 * MB
+
+    def test_a_small_run_leaves_the_pool_to_a_heavy_one(self):
+        with held({}, self.host(), wanted=2), held({}, self.host(), wanted=2), held({}, self.host()) as env:  # 2 spares, 2 of 6, then 4 of 6
+            self.assertNotIn(NAME, env)
+        self.assertEqual(self.now, 0)
 
     def test_the_spare_workers_are_limited_too(self):
         with contextlib.ExitStack() as runs:
             runs.enter_context(held({}, self.host()))
-            for _ in range(2 + 4):  # the last 2 workers of the pool, then one spare worker per CPU
+            for _ in range(2 + 2):  # the 2 spare workers, then the last 2 of the pool
                 runs.enter_context(held({}, self.host(), wanted=1))
             self.assertEqual(self.now, 0)
             runs.enter_context(held({}, self.host(), wanted=1))
         self.assertGreaterEqual(self.now, WORKER_WAIT_MAX_S)
 
     def test_a_starting_run_on_a_spare_worker_counts_as_used_memory(self):
-        young = {"wall": lambda: os.path.getmtime(f"{self.base}/worker-0")}
         with held({}, self.host()), held({}, self.host(), wanted=2), held({}, self.host(), wanted=1):
-            self.free = 7 * MB  # as much as the 7 workers that just started will take
-            with held({}, self.host(**young), wanted=1):
+            self.free = 7 * MB  # as much as the 7 workers will take
+            with held({}, self.host(used_mb=lambda _pid: 0), wanted=1):
                 self.assertGreaterEqual(self.now, WORKER_WAIT_MAX_S)
 
     def test_the_wait_for_workers_counts_in_the_time_limit_of_a_qrun(self):
