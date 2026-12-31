@@ -2,7 +2,6 @@
 
 import contextlib
 import io
-import json
 import os
 import shutil
 import subprocess
@@ -370,35 +369,6 @@ class FixReportCliTest(_NoBatchEnvTest):
         _run_cli(self._backlog_argv("s", "r1"))
         (entry,) = BacklogStore(os.path.join(tmp, BACKLOG_NOTES_PATH), "proj").entries()
         self.assertEqual(entry.origin, f"{Path(tmp).resolve().name}@backlog-auto-7")
-
-    def test_check_subcommand_prints_header_json(self):
-        path = os.path.join(self.dir, "fix-a2.md")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(HEADER)
-        code, out = _run_cli(["check", path])
-        self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out)["ask_id"], "a2")
-
-    def test_check_subcommand_exits_one_on_invalid_header(self):
-        path = os.path.join(self.dir, "fix-a2.md")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write("no header here\n")
-        with contextlib.redirect_stderr(io.StringIO()):
-            code, out = _run_cli(["check", path])
-        self.assertEqual((code, out), (1, ""))
-
-    def test_check_subcommand_exits_one_on_missing_file(self):
-        with contextlib.redirect_stderr(io.StringIO()):
-            code, _ = _run_cli(["check", os.path.join(self.dir, "absent.md")])
-        self.assertEqual(code, 1)
-
-    def test_check_subcommand_exits_one_on_binary_file(self):
-        path = os.path.join(self.dir, "fix-bin.md")
-        with open(path, "wb") as fh:
-            fh.write(b"\xff\xfe\x00 not utf-8")
-        with contextlib.redirect_stderr(io.StringIO()):
-            code, out = _run_cli(["check", path])
-        self.assertEqual((code, out), (1, ""))
 
 
 if __name__ == "__main__":

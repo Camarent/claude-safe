@@ -110,7 +110,7 @@ class CmdGuardTest(unittest.TestCase):
 
     def test_every_container_cs_name_allowed_by_flags(self):
         from pipeline import cmdnames
-        from pipeline.configuration import BACKLOG_WRAPPER, DEFAULT_FLAGS, GUARD_WRAPPERS, HOME, SERVE_WRAPPER
+        from pipeline.configuration import BACKLOG_WRAPPER, DEFAULT_FLAGS, GUARD_WRAPPERS, HOME, REPORT_WRITE_CMD, SERVE_WRAPPER
 
         index = cmdnames.load(HOME)
         wanted = [
@@ -118,10 +118,14 @@ class CmdGuardTest(unittest.TestCase):
         ]
         self.assertGreater(len(wanted), 20)
         for name in wanted:
-            if name in (
-                SERVE_WRAPPER,
-                BACKLOG_WRAPPER,
-            ):  # servectl and cs-backlog: allowed by subcommand only (test_servectl.py, test_backlog_guard.py), never as a whole
+            if (
+                name
+                in (
+                    SERVE_WRAPPER,
+                    BACKLOG_WRAPPER,
+                    REPORT_WRITE_CMD.split()[0],
+                )
+            ):  # servectl, cs-backlog and cs-report: allowed by subcommand only (test_servectl.py, test_backlog_guard.py, test_report_write.py), never as a whole
                 self.assertNotIn(f"'Bash({name} *)'", DEFAULT_FLAGS, name)
                 continue
             self.assertIn(f"'Bash({name} *)'", DEFAULT_FLAGS, name)

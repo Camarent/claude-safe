@@ -1,13 +1,17 @@
 """fixer.md: frontmatter, read order, decision frame, causes, statuses and report format stay in the agent file."""
 
+import json
 import os
+import sys
 import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.report_write import FIX_KEYS
 
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
 
 CAUSES = ("plan", "code", "pipeline", "environment", "flaky", "reviewer", "other")
 STATUSES = ("fixed", "partial", "needs-lead", "needs-owner")
-HEADER_FIELDS = ("ask id:", "step:", "cause:", "status:", "proof command:")
 FRAME_STEPS = ("a. Read the block", "b. Classify", "c. Act", "d. Run the proof", "e. Write the fix report")
 ACTION_PHRASES = (
     "orch retry",
@@ -69,14 +73,9 @@ class FixerAgent(unittest.TestCase):
         for status in STATUSES:
             self.assertIn(status, self.text, f"status missing: {status}")
 
-    def test_report_header_fields_in_order(self):
-        block = self.text[self.text.index("Fix report format.") :]
-        block = block[: block.index("Then a short body")]
-        positions = []
-        for field in HEADER_FIELDS:
-            self.assertIn(field, block, f"header field missing: {field}")
-            positions.append(block.index(field))
-        self.assertEqual(positions, sorted(positions))
+    def test_the_report_command_shows_every_field_the_tool_takes(self):
+        example = next(line for line in self.text.splitlines() if line.startswith('{"ask id"'))
+        self.assertEqual(tuple(json.loads(example)), FIX_KEYS)
 
     def test_redesign_goes_to_needs_lead(self):
         self.assertIn("needs-lead", self.text)
@@ -100,7 +99,7 @@ class FixerAgent(unittest.TestCase):
         self.assertIn("fix_report.py backlog --cause C --sentence S --done D --report R", self.text)
 
     def test_report_names_changed_files_and_commits_them(self):
-        self.assertIn("\nfiles: <repo-relative", self.text)
+        self.assertIn('"files": ["<repo-relative', self.text)
         self.assertIn("wt.py commit", self.text)
 
     def test_red_wave_merge_closes_through_close_batch(self):

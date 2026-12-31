@@ -122,9 +122,8 @@ class RenderTest(unittest.TestCase):
         self.assertIn("the job scratch folder above the worktree is not a read folder", vibe_prompt.tool_notes())
         self.assertLess(prompt.index(vibe_prompt.tool_notes()), prompt.index("Assignment:"))
         self.assertIn(
-            "Your final answer is your report",
+            "The report file is written with the command the assignment names, never with these tools.",
             vibe_prompt.tool_notes(),
-            "a live dev wrote its report with `cat >` to .work/, which a job session may not write: the answer is the report",
         )
         self.assertIn(
             "You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names",
@@ -161,7 +160,7 @@ class RenderTest(unittest.TestCase):
         prompt, _ = self.render()
         self.assertIn("run the Test line once", prompt)
         self.assertIn("wt.py commit", prompt)
-        self.assertIn("give the report as your final answer, and stop", prompt)
+        self.assertIn("write the report as the assignment says, and stop", prompt)
 
     def test_path_rule_says_absolute_paths_no_shell_variables_retry_once_with_example(self):
         prompt, _ = self.render()
@@ -203,11 +202,11 @@ class RenderTest(unittest.TestCase):
         self.assertIn("stops with a BLOCKED answer", prompt)
 
     def test_the_prompt_asks_for_the_mutation_line_only_when_the_done_line_asks_it(self):
-        """A Done line that asks a mutation gets the configured mutation line in the final answer; one that does not, no such line."""
+        """A Done line that asks a mutation gets the configured mutation line in the report text; one that does not, no such line."""
         asked = "Assignment text.\nDone: the fix is in; name the mutation.\n"
         prompt, _ = vibe_prompt.render(FIXTURE_AGENT, asked, self.repo, ["pipeline/a.py"], self.gdir)
         self.assertIn(MUTATION_LINE, prompt)
-        self.assertIn("in your final answer", prompt)
+        self.assertIn("in the report text", prompt)
         plain = "Assignment text.\nDone: the fix is in.\n"
         prompt, _ = vibe_prompt.render(FIXTURE_AGENT, plain, self.repo, ["pipeline/a.py"], self.gdir)
         self.assertNotIn(MUTATION_LINE, prompt)

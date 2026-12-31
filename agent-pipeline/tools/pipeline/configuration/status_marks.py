@@ -4,10 +4,7 @@ FINDING_SKIP_PATTERN = r"^\W*(?:VERDICT\s*:|REPORT\s+a\d+|wrong\W*\d+)"  # lines
 # status block: one fenced JSON object in a report (report_marks.py reads it, verdicts.status_block parses it)
 STATUS_FENCE = "json status"  # info string of the fence: a line ```json status opens it, a line ``` closes it
 EVENT_MARKS_KEY = "marks"  # report event field: the marks of the report (report_marks.record_marks)
-STATUS_BLOCK_ASK = (  # the closing instruction that briefs and agent files give a report writer for its status block
-    "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict "
-    "(the same word as the VERDICT line) and the keys of the marks you found, then a line ```; "
-    "the VERDICT line stays the first line. "
+STATUS_KEYS_TEXT = (  # the keys of the status object a report carries, for both asks below
     'Mark keys and shapes: counts {"wrong": int, "risky": int, "nit": int}; plan_error str; '
     'spec_conflict str; plan_gap {"cause": str, "text": str}; no_fix str; exact_fix bool; need str; '
     'check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {"kind": str, "why": str}; '
@@ -17,6 +14,18 @@ STATUS_BLOCK_ASK = (  # the closing instruction that briefs and agent files give
     'unchecked ["<part of your work you did not check>"] of a reviewer or an auditor, the only place a script reads it: '
     "a PASS or CLEAN with an entry does not count. "
     "Leave out a mark you did not find."
+)
+STATUS_BLOCK_ASK = (  # the closing instruction for a report handed over as a reply: the writer adds the status block itself
+    "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict "
+    "(the same word as the VERDICT line) and the keys of the marks you found, then a line ```; "
+    "the VERDICT line stays the first line. "
+) + STATUS_KEYS_TEXT
+# The instruction for a report written with the tool (REPORT_WRITE_CMD). {what}: the report, {command}: the call, {allowed}: the verdict words.
+REPORT_TOOL_ASK = (
+    "Write {what} with one command, never with another tool: a line `{command} <<'REPORT_END'`, then one JSON object "
+    "with the key verdict ({allowed}) and the keys of the marks you found, then the report text, then a line `REPORT_END`. "
+    "The tool writes the VERDICT line and the status block: leave both out of the text. "
+    "When it refuses the report, it names the wrong field: correct that and run it again. "
 )
 # mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block
 MARK_VERDICT = "verdict"  # status block only: the verdict word, one of VERDICT_STRICTNESS

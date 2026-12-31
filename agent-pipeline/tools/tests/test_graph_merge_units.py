@@ -14,7 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import driver_reexec, graph, graph_batch, graph_merge_fix, graph_merge_steps, graph_retro
-from pipeline.configuration import DONE, MERGE_CONFLICT_MARK, MERGE_RED_MARK, REEXEC_ENV
+from pipeline.configuration import DONE, MERGE_CONFLICT_MARK, MERGE_RED_MARK, REEXEC_ENV, REPORT_WRITE_CMD
 from pipeline.configuration.paths import TOOLS_DIR
 from pipeline.util import paths, read_jsonl
 from tests.support.graph_units import NOFLAGS, Base, done, ev, passed
@@ -70,6 +70,7 @@ class ScriptMerge(Base):
         d = self.one()
         self.assertEqual((d["task"], d["agent"], d["model"]), ("fix-gate-b1", "dev", "haiku"))
         self.assertIn(str(rep), d["prompt"])
+        self.assertIn(f"`{REPORT_WRITE_CMD} <<", d["prompt"])
         self.assertNotIn("merge-fix-b1", [e["task"] for e in self.evs])
         self.log(*done("fix-gate-b1", "a4", "dev"))
         d = self.one()

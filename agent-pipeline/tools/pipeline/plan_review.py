@@ -9,17 +9,22 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from .configuration import (
+    BLOCKED,
+    DONE,
+    FAIL,
     PLAN_EXTRA_TASKS_ALLOWED,
     PLAN_FILE,
     PLAN_REVIEW_MODEL_HEAVY,
     PLAN_REVIEW_MODEL_LIGHT,
     PLAN_REVIEW_ROUNDS,
     PLAN_REVIEW_SMALL_MAX_TASKS,
+    REPORT_WRITE_CMD,
     REQUEST_FILE,
     TASKS_FILE,
     WORK_DIR,
+    allowed,
 )
-from .configuration.status_marks import MARK_GAP_TASKS, STATUS_BLOCK_ASK
+from .configuration.status_marks import MARK_GAP_TASKS, REPORT_TOOL_ASK, STATUS_KEYS_TEXT
 from .verdicts import block_int, stricter_verdict
 
 logger = logging.getLogger(__name__)
@@ -93,6 +98,11 @@ UI_INPUT_CHECK = "The stage has the ui flag: run Check 1 of your agent file too.
 _CONTRADICTION_RE = re.compile(r"^GAP:\s*contradiction\b", re.I)
 
 
+def _report_ask(report_path: str, words: str) -> str:
+    """How the plan-reviewer writes its report to REPORT_PATH with one of the verdict WORDS."""
+    return REPORT_TOOL_ASK.format(what="your report", command=f"{REPORT_WRITE_CMD} --report {report_path}", allowed=words) + STATUS_KEYS_TEXT
+
+
 def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) -> str:
     """Prompt for the plan-reviewer: reads the request, Plan.md and TASKS.md of the feature, writes the report to report_path.
     ui: the stage has the ui flag; then the prompt adds UI_INPUT_CHECK."""
@@ -104,8 +114,7 @@ def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) ->
         f"Review the plan of feature {feature}. Scope: {_KIND_SCOPE[kind]}.\n"
         f"Read {os.path.join(folder, REQUEST_FILE)}, {os.path.join(folder, PLAN_FILE)} and {os.path.join(folder, TASKS_FILE)}.\n"
         "An Inputs path that is the Outputs of a task the reader lists in Depends: is not missing: the plan makes it. Do not report it.\n"
-        f"{ui_check}Write your report to {report_path}, in the format of your agent file.\n"
-        f"{STATUS_BLOCK_ASK}"
+        f"{ui_check}{_report_ask(report_path, allowed(DONE, FAIL, BLOCKED))}"
     )
 
 
@@ -116,10 +125,10 @@ def build_gap_prompt(feature: str, report_path: str, gaps: list[str]) -> str:
     return (
         f"Review the plan of feature {feature} (folder {folder}). It was changed to close the gaps below. "
         f"Check these gaps only, no other part of the plan.\n{named}\n"
-        f"Write your report to {report_path}. Repeat the GAP line of each gap that is still open, word for word, and add what is missing. "
+        "Repeat the GAP line of each gap that is still open, word for word, and add what is missing. "
         "Write no other GAP line.\n"
-        "Put exactly one line as the first line of the report: `VERDICT: DONE` (all are closed) or `VERDICT: FAIL` (one is open).\n"
-        f"{STATUS_BLOCK_ASK}"
+        "The verdict is DONE when all are closed, FAIL when one is open.\n"
+        f"{_report_ask(report_path, allowed(DONE, FAIL))}"
     )
 
 

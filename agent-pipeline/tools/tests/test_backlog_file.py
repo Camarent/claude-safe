@@ -1,5 +1,6 @@
 """The backlog file library: parse and render of entry lines, the locked BacklogStore (add, extend, close, block) and main_checkout."""
 
+import ast
 import fcntl
 import os
 import subprocess
@@ -231,6 +232,20 @@ class BacklogFileTest(unittest.TestCase):
         self.assertEqual(entry.origin, "main")
         self.assertTrue((main.resolve() / ".notes" / "backlog.md").is_file())
         self.assertFalse((worktree / ".notes" / "backlog.md").exists())
+
+
+class OneOwnerTest(unittest.TestCase):
+    PATH_ONLY = {"cmd_guard_queue.py", "cmd_guard_queue_code.py", "branches.py", "layout.py", "ptest.py"}  # they compare or print the path, they open nothing
+
+    def test_no_other_module_takes_the_path_of_the_backlog_file(self):
+        tools = Path(__file__).resolve().parents[1]
+        users = {p.name for p in tools.rglob("*.py") if "tests" not in p.relative_to(tools).parts and "BACKLOG_NOTES_PATH" in _names(p)}
+        self.assertEqual(users - self.PATH_ONLY, {"backlog_file.py"})
+
+
+def _names(path: Path) -> set[str]:
+    """-> every name that the code of PATH reads or assigns, comments and texts left out."""
+    return {n.id for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Name)}
 
 
 if __name__ == "__main__":

@@ -17,8 +17,7 @@ class PlanReviewerAgentTest(unittest.TestCase):
         self.assertIn("\ntools: Read, Grep, Glob, Bash, Write\n", self.text)
 
     def test_report_format(self):
-        self.assertIn("VERDICT: DONE", self.text)
-        self.assertIn("VERDICT: FAIL", self.text)
-        self.assertIn("VERDICT: BLOCKED", self.text)
+        for word in ("`DONE` (no gaps)", "`FAIL` (one or more gaps)", "`BLOCKED` ("):
+            self.assertIn(word, self.text)
         self.assertIn("GAP: <text>", self.text)
         self.assertIn("GAP-TASKS: <n>", self.text)

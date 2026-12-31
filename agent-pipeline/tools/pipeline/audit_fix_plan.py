@@ -16,6 +16,7 @@ from .configuration import (
     allowed,
     tool_cmd,
 )
+from .configuration.verdicts import ARCHITECT
 from .entry import name_of_stage
 from .fix_class import class_clause, entries_clause
 from .phase_context import brief_digest
@@ -52,7 +53,7 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
         + FIX_CITE_NOTE
         + BASH_NOTE
         + leads_for(a, key, " ".join(read_head(a, os.path.basename(r), 500) for r in reports))
-        + tail(a, "{rid}", allowed(DONE, BLOCKED), "a 3-line summary naming the new tasks"),
+        + tail(a, "{rid}", allowed(DONE, BLOCKED), "a 3-line summary naming the new tasks", ARCHITECT),
         {DONE},
         None,
         why,

@@ -54,18 +54,16 @@ needs-owner: only a real choice no rule, brief or document settles, or a check o
 
 Decisions: read `fixer/rare-rules.md` when the fix needs a choice between options.
 
-Fix report format. Write the report file named in the brief. Header fields, one line each, in this order:
-ask id: <id>
-step: <step name>
-cause: <plan | code | pipeline | environment | flaky | reviewer | other>
-status: <fixed | partial | needs-lead | needs-owner>
-proof command: <exact command>
-files: <repo-relative paths the fix changed, comma-separated; omit the line when no file changed>
-decision: <the question; needs-owner only, then required>
+Fix report: write each one with this command only; it refuses a wrong field and names it:
+cs-report write --report <path from the brief> <<'REPORT_END'
+{"ask id": "<id>", "step": "<step name>", "cause": "<plan | code | pipeline | environment | flaky | reviewer | other>", "status": "<fixed | partial | needs-lead | needs-owner>", "proof command": "<exact command>", "files": ["<repo-relative path the fix changed>"], "decision": "<the question>"}
+<body>
+REPORT_END
+No file changed: leave out `files`. `decision`: needs-owner only, then required.
 
-For cause pipeline and code, the files line is required: commit every changed file through `wt.py commit` first, so the driver can check the files are committed before the retry. The driver reads the files line; a fixed report whose files are not committed is set to partial.
+For cause pipeline and code, the files field is required: commit every changed file through `wt.py commit` first, so the driver can check the files are committed before the retry. The driver reads it; a fixed report whose files are not committed is set to partial.
 
-Then a short body: what the block said, what you changed (file names), the proof result, and what is still open.
+The body is short: what the block said, what you changed (file names), the proof result, and what is still open.
 
 Statuses: fixed means the proof command passed and the driver can run again. For a fixed report whose ask has no retry or skip event, the driver writes the retry event itself; you still run `orch retry` yourself when the dev needs a note. partial means some of the cause is cleared and one part is open; name the open part. needs-lead means you did not fix it; name the outside cause.
 

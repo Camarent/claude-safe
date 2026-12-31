@@ -7,6 +7,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- reports: agents that write a report file (dev, reviewer, docs-writer, ops, publisher, architect, plan-reviewer, fixer) write it with the new `cs-report write`, which refuses an unknown, missing or wrong field at once; auditors, testers and mergers still reply with text; only `backlog_file.py` opens the backlog file, and the commands that converted or moved old backlog files are gone, as is `fix_report.py check`
 - settings: `docs_links_cmd` and `dev_gate_full_cmds` are empty by default and the default `db_fixture_notice` names no command, because the old values named this repo's `scripts/dev.sh`; a project that wants them sets them in its `pipeline.json`
 - plan checks: `cov-test:` and `unittest-path:` are gone (a project sets such a rule in `test_ban`), and a cleanup task needs no dead-code scan Test line; it needs the docs link check only where the project names one
 - tests: a test file that no check runs fails `scripts/dev.sh check`; the one in `tools/pipeline/tests` moved to `tools/tests`

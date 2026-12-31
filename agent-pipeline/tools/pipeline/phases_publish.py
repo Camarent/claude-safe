@@ -28,6 +28,7 @@ from .configuration import (
     allowed,
     tool_cmd,
 )
+from .configuration.verdicts import OPS, PUBLISHER
 from .phases_test import serve_stop_step
 from .steps_phase import ops_as_script, step
 
@@ -48,7 +49,7 @@ def push_master(c):
                     MODEL_HAIKU,
                     f"Stage {stage}: after the release into `{rel}`, push the release branch in each repo that was merged: `git -C <repo> -c credential.helper='!gh auth git-credential' push origin {rel}` (a nested repo: its own release branch, the one the stage branch was squashed into). "
                     f"Write .work/{stage}/{PUSH_MASTER_FILE}: first line `VERDICT: DONE|FAIL`, then one line per repo (pushed / local-only / error). A repo with no `origin` remote (`git remote` empty) is local-only: report it as such, never FAIL."
-                    + tail(a, "{rid}", allowed(DONE, FAIL), "the failing repo and error"),
+                    + tail(a, "{rid}", allowed(DONE, FAIL), "the failing repo and error", OPS),
                     {DONE},
                     None,
                     "after the release merge: push the release branch",
@@ -101,7 +102,7 @@ def publish_steps(c):
                 MODEL_HAIKU,
                 _republish_brief(a, stage, c.pub_line, c.cfg[PUBLISH_KEY])
                 + f"Write .work/{stage}/republish.md: first line `VERDICT: DONE|FAIL`."
-                + tail(a, "{rid}", allowed(DONE, FAIL), "the artifact that failed"),
+                + tail(a, "{rid}", allowed(DONE, FAIL), "the artifact that failed", PUBLISHER),
                 {DONE},
                 None,
                 "after push: republish artifacts",
@@ -150,7 +151,7 @@ def cleanup_step(c):
                     MODEL_HAIKU,
                     f"Stage {stage}: runs last, after publish. First run `{tool_cmd('wt.py')} clean --stage {stage} --dir {os.path.abspath(a.dir)}` (removes leftover job worktrees and branches; skip when pipeline.json has no `worktrees`). In {os.path.abspath(a.dir)}/.work/{stage}/ delete the finished plan and task files: task-*.md (including task-N-list.md and any other task-*-*.md), reports/report-a*.md except your own reports/report-{{rid}}.md and every report whose first line is a BLOCKED, FAIL or ESCALATE verdict (the retro reads them), leads/ (all files), and scratch lists the tasks created. KEEP {TASKS_FILE} (the stage index), orch.jsonl and every other file. Delete nothing outside .work/{stage}/ and never touch another stage's folder. "
                     f"Write .work/{stage}/cleanup.md: first line `VERDICT: DONE|FAIL`, then `deleted N files` and the kept file names."
-                    + tail(a, "{rid}", allowed(DONE, FAIL), "the file that could not be deleted"),
+                    + tail(a, "{rid}", allowed(DONE, FAIL), "the file that could not be deleted", OPS),
                     {DONE, FAIL},
                     None,
                     "after publish: remove finished task and plan files (a failure is only a warning)",
