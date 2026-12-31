@@ -23,6 +23,7 @@ class DeclaresTest(unittest.TestCase):
             "static int *load_rows(void)",
             "load_rows = 3",
             "  load_rows: string;",
+            "load_rows() {",
         ):
             with self.subTest(line=line):
                 self.assertTrue(fallout.declares(line, "load_rows"))
@@ -35,6 +36,7 @@ class DeclaresTest(unittest.TestCase):
             "load_rows(1)",
             "if load_rows == 3:",
             "    load_rows,",
+            " * rows that load_rows returns",
             "def load_rows_all():",
         ):
             with self.subTest(line=line):
@@ -69,10 +71,22 @@ class FalloutTest(unittest.TestCase):
         found = self._find({"src/a.go": "func loadRows() {}\n", "src/b.go": "\nx := loadRows()\n"}, {"src/a.go": "func readRows() {}\n"})
         self.assertEqual(found, {"loadRows": ["src/b.go:2"]})
 
-    def test_a_text_the_code_no_longer_holds_is_found_in_a_test_that_still_uses_it(self):
-        tabs = 'TABS = ["scan", "courses"]\nLABELS = {"courses": "Courses"}\n'
-        found = self._find({"src/tabs.ts": tabs, "tests/test_ui.py": 'click("courses")\ncourses = 1\n'}, {"src/tabs.ts": 'TABS = ["scan", "goals"]\n'})
-        self.assertEqual(found, {"courses": ["tests/test_ui.py:1"]})
+    def test_a_word_that_left_a_set_is_found_where_the_set_is_still_used_with_it(self):
+        old, new = 'type Tab = "scan" | "courses" | "review"\n', 'type Tab = "scan" | "goals" | "review"\ncourses = load()\n'
+        uses = 'TABS = ["scan", "courses", "review"]\nclick("courses")\ncourses = 1\n'
+        self.assertEqual(
+            self._find({"src/tabs.ts": old, "tests/test_ui.py": uses}, {"src/tabs.ts": new}), {"courses": ["tests/test_ui.py:1", "tests/test_ui.py:2"]}
+        )
+        for why, test, now in (
+            ("no use names the set", 'click("courses")\nx = ["scan", "courses"]\n', new),
+            ("the set went away too", uses, "courses = load()\n"),
+        ):
+            with self.subTest(why=why):
+                self.assertEqual(self._find({"src/tabs.ts": old, "tests/test_ui.py": test}, {"src/tabs.ts": now}), {})
+
+    def test_a_selector_is_looked_for_by_its_name(self):
+        found = self._find({"a.ts": 'const S = [".quiz-pin"]\n', "tests/test_a.py": 'find(".quiz-pin")\n'}, {"a.ts": ""})
+        self.assertEqual(found, {"quiz-pin": ["tests/test_a.py:1"]})
 
     def test_a_class_among_others_in_one_text_is_found(self):
         found = self._find({"a.tsx": '<b class="chip quiz-open">\n', "a.css": ".quiz-open {}\n"}, {"a.tsx": '<b class="chip">\n'})
@@ -88,7 +102,13 @@ class FalloutTest(unittest.TestCase):
             ("only a use of it went away", {"a.py": "x = load_rows()\n", "b.py": DEFINE, "c.py": CALL}, {"a.py": ""}),
             ("another file declares it too", {"a.py": DEFINE, "b.py": DEFINE + CALL}, {"a.py": ""}),
             ("a short or plain name", {"a.py": "def run(): pass\ndef parse(): pass\n", "b.py": "run()\nparse()\n"}, {"a.py": ""}),
-            ("a one-word text removed once", {"a.py": 'x = "learning"\n', "b.py": 'y = "learning"\n'}, {"a.py": ""}),
+            ("a one-word text", {"a.py": 'x = "learning"\nz = "learning"\n', "b.py": 'y = "learning"\n'}, {"a.py": ""}),
+            ("the changed file still holds the name", {"a.py": 'x = "row_kind"\n', "tests/test_a.py": 'y = "row_kind"\n'}, {"a.py": "row_kind = 1\n"}),
+            (
+                "a kept source file writes the text",
+                {"a.py": 'x = "row-kind"\n', "b.py": 'y = "row-kind"\n', "tests/test_a.py": 'z = "row-kind"\n'},
+                {"a.py": ""},
+            ),
             ("prose", {"a.py": 'x = "no such row"\n', "b.py": 'y = "no such row"\n'}, {"a.py": ""}),
             ("code in a text", {"a.py": 'x = f"{p.relative_to(q)}"\n', "b.py": "p.relative_to(q)\n"}, {"a.py": ""}),
             ("a relative import", {"a.ts": 'import x from "./ui/strings"\n', "b.ts": 'import y from "./ui/strings"\n'}, {"a.ts": ""}),
@@ -110,6 +130,16 @@ class FalloutTest(unittest.TestCase):
         self.assertIn("still used in: `load_rows` in b.py:1, c.py:2. Fix each place", message)
         self.assertNotIn("row_kind", message)
         self.assertEqual(fallout.problems(left, {"row_kind": "x", "load_rows": "y"}), [])
+
+    def test_one_message_lists_every_name(self):
+        left = {f"name_{n}": [fallout.Use("b.py", n, "")] for n in range(1, 21)}
+        (message,) = fallout.problems(left, {})
+        for name in left:
+            self.assertIn(f"`{name}` in b.py:", message)
+
+    def test_a_docs_line_that_still_names_it_does_not_keep_it(self):
+        found = self._find({"a.py": DEFINE, "b.py": CALL}, {"a.py": "", "docs/a.md": "load_rows is gone\n"})
+        self.assertEqual(found, {"load_rows": ["b.py:1"]})
 
     def test_a_git_failure_is_an_error_with_the_place(self):
         self._find({"a.py": DEFINE}, {})

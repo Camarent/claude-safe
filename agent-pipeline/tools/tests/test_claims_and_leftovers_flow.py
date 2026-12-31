@@ -16,7 +16,18 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cs_report
 from pipeline import briefs, steps_review, worktree
-from pipeline.configuration import DONE, ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REPORT_STEP, EV_DISPATCH, EV_REPORT, FAIL, report_input_path
+from pipeline.configuration import (
+    DONE,
+    ENV_AGENT_KIND,
+    ENV_REPORT_FILE,
+    ENV_REPORT_STEP,
+    EV_DISPATCH,
+    EV_REPORT,
+    EV_SKIP,
+    FAIL,
+    MERGED_TASKS_LOG,
+    report_input_path,
+)
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
@@ -109,12 +120,22 @@ class PreReviewChecks(unittest.TestCase):
         self._write(self.job, {"tests/test_ui.py": NEW_CLICK, "tests/test_later.py": NEW_CLICK})
         self.assertEqual(self._report("a1", claims=CLAIMS), (0, ""))
 
-    def test_a_file_of_a_task_that_has_not_started_is_left_to_it(self):
+    def test_a_file_of_another_task_is_left_to_it_until_that_task_is_merged_or_skipped(self):
         rows = "".join(f"- task-{n} x - review: task\n" for n in (1, 2))
         self._write(self.stage, {"TASKS.md": f"# Stage: s\n\n## Tasks\n{rows}", "task-2.md": "Predicted paths: tests/test_later.py\n"})
         self.assertNotIn("test_later.py", self._report("a1", claims=CLAIMS)[1])
-        self._write(self.stage, {"orch.jsonl": json.dumps({"ev": EV_DISPATCH, "id": "a9", "task": "task-2"}) + "\n"})
-        self.assertIn("test_later.py", self._report("a1", claims=CLAIMS)[1])
+        for why, files, listed in (
+            ("started", {"orch.jsonl": json.dumps({"ev": EV_DISPATCH, "id": "a9", "task": "task-2"}) + "\n"}, False),
+            ("merged", {MERGED_TASKS_LOG: '["task-2"]'}, True),
+            ("skipped", {MERGED_TASKS_LOG: "[]", "orch.jsonl": json.dumps({"ev": EV_SKIP, "id": "a9", "task": "task-2"}) + "\n"}, True),
+        ):
+            with self.subTest(why=why):
+                self._write(self.stage, files)
+                self.events.clear()
+                self._bare_done("a2")
+                for said in (self._report("a1", claims=CLAIMS)[1], self._preflight("a2")):
+                    self.assertIn("tests/test_ui.py:1", said)
+                    self.assertEqual("test_later.py" in said, listed)
 
     def test_a_malformed_field_is_named(self):
         for fields, name in (({"claims": ["C1"]}, "claims takes"), ({"claims": {"C1": 3}}, "claims takes"), ({"still_used": {"x": ""}}, "still_used takes")):
@@ -139,6 +160,14 @@ class PreReviewChecks(unittest.TestCase):
         self._log("a1", "dev", DONE, self._path("a1"))
         self._bare_done("a3")
         self.assertIn("VERDICT: DONE", self._preflight("a4"))
+
+    def test_the_reviewer_sees_the_names_of_the_newest_report_only(self):
+        self._report("a1", claims=CLAIMS, still_used=OLD_USE)
+        self._log("a1", "dev", DONE, self._path("a1"))
+        self._write(self.job, {"tests/test_ui.py": NEW_CLICK, "tests/test_later.py": NEW_CLICK})
+        self.assertEqual(self._report("a3", claims=CLAIMS), (0, ""))
+        self._log("a3", "dev", DONE, self._path("a3"))
+        self.assertNotIn("the old page still draws it", briefs.prompt_for(self.a, {"id": TID}, "reviewer", None, "a5"))
 
     def test_the_dev_brief_asks_for_both(self):
         brief = briefs.prompt_for(self.a, {"id": TID}, "dev", None, "a1")

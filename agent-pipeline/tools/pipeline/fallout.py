@@ -1,11 +1,11 @@
 """Fallout of a change: the names and quoted texts it removed or renamed that other tracked files still use. Text search only, in the task's own job
-worktrees; no language is parsed. A name counts when a deleted line declares it (USE_WORDS) and no other file declares it; a quoted text
-when it is gone from every changed file. Docs, generated and third-party files are skipped, and files that a later task of the stage will edit."""
+worktrees; no language is parsed. A name counts when a deleted line declares it (USE_WORDS), the changed files no longer hold it and no other file
+declares it; a quoted text of several words when, besides, no kept source file still writes it; a one-word text only when it left a set that lives on
+(`"scan" | "courses"`). Docs, generated and third-party files are skipped, and files that another unmerged task of the stage edits."""
 
 import os
 import re
 import subprocess
-from collections import Counter
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -13,14 +13,13 @@ from types import SimpleNamespace
 from . import gitx, plan_files, worktree_base, worktree_marks
 from .briefs_notes import is_docs_path
 from .changed_select import has_test_name
-from .configuration import AFFECTED_SKIP_DIRS, GIT_TIMEOUT_S, REPO_PATH_SEP, WORK_DIR, work_branch
+from .configuration import AFFECTED_SKIP_DIRS, EV_SKIP, GIT_TIMEOUT_S, ORCH_LOG, REPO_PATH_SEP, WORK_DIR, work_branch
 from .configuration.review_ready import (
+    FALLOUT_MATES,
     FALLOUT_MAX_CHARS,
     FALLOUT_MAX_FILES,
     FALLOUT_MAX_LINE,
     FALLOUT_MIN_CHARS,
-    FALLOUT_SHOWN_NAMES,
-    FALLOUT_WORD_LINES,
     STILL_USED_KEY,
     STILL_USED_REVIEW_NOTE,
     USE_WORDS,
@@ -28,7 +27,7 @@ from .configuration.review_ready import (
 from .generated import generated_among, marker
 from .review_size import attributed
 from .tasks import parse_tasks
-from .util import read_text
+from .util import read_jsonl, read_text
 from .worktree_merge import predicted_match
 
 NAME_RE = re.compile(r"[A-Za-z_$][\w$]*")
@@ -36,9 +35,9 @@ QUOTED_RE = re.compile(r"\"([^\"\n]+)\"|'([^'\n]+)'|`([^`\n]+)`")
 VALUE_RE = re.compile(r"(?:\.(?=\w))?[\w/#@$][\w/#@$.:\-]*")  # a quoted text without blanks: a key, an event, a route; not prose, a query or a relative import
 JOINED_RE = re.compile(r"[A-Za-z]\w*(?:[-_]\w+)+")  # a name of several words inside a quoted text: a class, a key, an event
 COMPOUND_RE = re.compile(r"[a-z0-9][A-Z]|[A-Za-z0-9][_\-. /][A-Za-z0-9]")  # more than one word
-BEFORE_RE = re.compile(r"[\w\s*&<>\[\]]+")  # what may stand between the start of a line and the name it declares
+BEFORE_RE = re.compile(r"[\w&<>\[\]][\w\s*&<>\[\]]*")  # what may stand between the start of a line and the name it declares
 USE_RE = re.compile(r"(?P<path>[^\0]+)\0(?P<line>\d+)[\0:](?P<text>.*)", re.S)  # one line of `git grep -n -z`
-ASSIGN_RE = re.compile(r"\s*(?:=(?!=)|:(?!:))")
+ASSIGN_RE = re.compile(r"\s*(?:=(?!=)|:(?!:)|\([^()]*\)\s*\{\s*$)")  # `name =`, `name:`, `name() {`
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +57,16 @@ class Tree:
 
     def name(self, path: str) -> str:
         return f"{self.rel}/{path}" if self.rel else path
+
+
+@dataclass(frozen=True, slots=True)
+class Gone:
+    """A name or quoted text the change removed: how to find a use of it, whether it is a text only, and for a one-word text the texts that stood on a line
+    with it and are still there."""
+
+    use: re.Pattern[str]
+    text: bool = False
+    mates: frozenset[str] | None = None
 
 
 def _whole(name: str) -> re.Pattern[str]:
@@ -94,42 +103,68 @@ def _joined_names(text: str) -> set[str]:
     return {n for n in JOINED_RE.findall(text) if _sized(n)} if all(map(VALUE_RE.fullmatch, text.split())) else set()
 
 
-def _is_value(text: str, lines: int) -> bool:
-    """-> True when the quoted TEXT, deleted from LINES lines, can stand for something other files name."""
-    fits = _sized(text) and VALUE_RE.fullmatch(text) and re.search("[A-Za-z]", text)
-    return bool(fits) and (lines >= FALLOUT_WORD_LINES or COMPOUND_RE.search(text) is not None)
+def _texts(line: str) -> set[str]:
+    """-> the quoted texts of LINE."""
+    return {next(filter(None, groups)) for groups in QUOTED_RE.findall(line)}
 
 
-def removed(deleted: Iterable[str], new_text: str) -> dict[str, re.Pattern[str]]:
-    """-> {name or quoted text: how to find a use of it} for what the DELETED lines held and NEW_TEXT, the changed files as they are now, no longer holds.
-    The shortest comes first."""
+def _is_value(text: str) -> bool:
+    """-> True when the quoted TEXT can stand for something other files name. A selector (`.tab-one`) does not: its name does."""
+    return bool(_sized(text) and VALUE_RE.fullmatch(text) and re.search("[A-Za-z]", text)) and not JOINED_RE.fullmatch(text[1:])
+
+
+def _gone_text(text: str, mates: Iterable[str], new_text: str) -> Gone | None:
+    """-> how the quoted TEXT, deleted beside the texts MATES, is gone from NEW_TEXT; None when it is not."""
+    if COMPOUND_RE.search(text):
+        return None if _whole(text).search(new_text) else Gone(_quoted(text), text=True)
+    alive = frozenset(m for m in mates if VALUE_RE.fullmatch(m) and _quoted(m).search(new_text))
+    return Gone(_quoted(text), text=True, mates=alive) if alive and not _quoted(text).search(new_text) else None
+
+
+def removed(deleted: Iterable[str], new_text: str) -> dict[str, Gone]:
+    """-> {name or quoted text: Gone} for what the DELETED lines held and NEW_TEXT, the changed files as they are now, no longer holds. A one-word text also
+    counts when NEW_TEXT holds the plain word, but not quoted. The shortest comes first."""
     names: set[str] = set()
-    texts: Counter[str] = Counter()
+    mates: dict[str, set[str]] = {}
     for line in deleted:
         names |= _declared_names(line)
-        texts.update({next(filter(None, groups)) for groups in QUOTED_RE.findall(line)})
-    names = names.union(*map(_joined_names, texts))
-    found = {text: _quoted(text) for text, lines in texts.items() if _is_value(text, lines)} | {name: _whole(name) for name in names}
-    return {n: found[n] for n in sorted(found, key=lambda n: (len(n), n)) if not found[n].search(new_text)}
+        texts = _texts(line)
+        for text in texts:
+            mates.setdefault(text, set()).update(texts - {text})
+    joined = set().union(*map(_joined_names, mates)) - names
+    found = {name: Gone(_whole(name), text=name in joined) for name in names | joined if not _whole(name).search(new_text)}
+    for text in {text for text in mates if _is_value(text)} - names - joined:
+        if gone := _gone_text(text, mates[text], new_text):
+            found[text] = gone
+    return {name: found[name] for name in sorted(found, key=lambda n: (len(n), n))}
 
 
 def _files(uses: Iterable[Use]) -> set[str]:
     return {use.path for use in uses}
 
 
-def _still_declared(name: str, lines: Iterable[Use]) -> bool:
-    """-> True when one of LINES declares NAME; never for a one-word text, which shares its word with any variable."""
-    return COMPOUND_RE.search(name) is not None and any(name in use.text and declares(use.text, name) for use in lines)
+def _still_there(name: str, gone: Gone, lines: Sequence[Use], uses: Sequence[Use]) -> bool:
+    """-> True when the project still has NAME, so its USES are no leftovers: one of LINES declares it, or a source file still writes the text itself. A
+    one-word text shares its word with anything: it is a leftover only when a use stands beside FALLOUT_MATES of its mates."""
+    if gone.mates is not None:
+        return not any(len(gone.mates & _texts(use.text)) >= FALLOUT_MATES for use in uses)
+    if gone.text and any(_writes(use, name) for use in uses):
+        return True
+    return any(name in use.text and declares(use.text, name) for use in lines)
 
 
-def leftovers(names: Mapping[str, re.Pattern[str]], lines: Sequence[Use], skipped: Container[str] = ()) -> dict[str, list[Use]]:
-    """-> {name: its uses in LINES outside the files SKIPPED}, the name with the fewest files first. A name that a line still declares, or that too many
-    files hold, is left out; a place is listed once, under the shortest name."""
+def _writes(use: Use, name: str) -> bool:
+    return not (has_test_name(use.path) or is_docs_path(use.path)) and any(_whole(name).search(text) for text in _texts(use.text))
+
+
+def leftovers(names: Mapping[str, Gone], lines: Sequence[Use], skipped: Container[str] = ()) -> dict[str, list[Use]]:
+    """-> {name: its uses in LINES outside the files SKIPPED}, the name with the fewest files first. A name that is still there, or that too many files
+    hold, is left out; a place is listed once, under the shortest name."""
     out: dict[str, list[Use]] = {}
     seen: set[Use] = set()
-    for name, pattern in names.items():
-        uses = [use for use in lines if pattern.search(use.text)]
-        if len(_files(uses)) > FALLOUT_MAX_FILES or _still_declared(name, lines):
+    for name, gone in names.items():
+        uses = [use for use in lines if gone.use.search(use.text)]
+        if len(_files(uses)) > FALLOUT_MAX_FILES or _still_there(name, gone, lines, uses):
             continue
         if fresh := [use for use in uses if use not in seen and use.path not in skipped]:
             out[name] = fresh
@@ -169,13 +204,14 @@ def _uses(tree: Tree, names: Iterable[str]) -> list[Use]:
     return [Use(m["path"], int(m["line"]), m["text"]) for m in rows if m and len(m["text"]) <= FALLOUT_MAX_LINE]
 
 
-def _gone(changed: Mapping[Tree, Sequence[str]]) -> dict[str, re.Pattern[str]]:
-    """-> removed over the files CHANGED in each checkout. Docs and test files take no part in what was deleted: they name things, they do not make them."""
+def _gone(changed: Mapping[Tree, Sequence[str]]) -> dict[str, Gone]:
+    """-> removed over the files CHANGED in each checkout. Docs and test files take no part in what was deleted: they name things, they do not make them;
+    a docs line that still names a thing does not keep it."""
     deleted: list[str] = []
     now: list[str] = []
     for tree, paths in changed.items():
         deleted += _deleted_lines(tree, [p for p in paths if not (is_docs_path(p) or has_test_name(p))])
-        now += [read_text(os.path.join(tree.path, p)) for p in paths]
+        now += [read_text(os.path.join(tree.path, p)) for p in paths if not is_docs_path(p)]
     return removed(deleted, "\n".join(now))
 
 
@@ -194,11 +230,13 @@ def find(trees: Sequence[Tree], skipped: Callable[[Tree, list[str]], set[str]]) 
     return leftovers(names, lines, drop)
 
 
-def _later_paths(folder: str, task: str) -> list[str]:
-    """-> the Predicted paths of the tasks of the stage FOLDER that have not started: their uses are theirs to change."""
-    started = {*plan_files.started_tasks(folder), task}
-    later = [row["id"] for row in parse_tasks(plan_files.tasks_path(folder)) if row["id"] not in started]
-    return [path for tid in later for path in plan_files.task_paths(folder, tid)]
+def _others_paths(a: SimpleNamespace, task: str) -> list[str]:
+    """-> the Predicted paths of the other tasks of the stage whose work is not merged, started or not: the uses in them are theirs to change."""
+    folder = os.path.join(a.dir, WORK_DIR, a.stage)
+    skipped = [e.get("task") for e in read_jsonl(os.path.join(folder, ORCH_LOG)) if e.get("ev") == EV_SKIP]
+    done = {task, *worktree_marks.recorded_merged(a.dir, a.stage), *skipped}
+    others = [row["id"] for row in parse_tasks(plan_files.tasks_path(folder)) if row["id"] not in done]
+    return [path for tid in others for path in plan_files.task_paths(folder, tid)]
 
 
 def of_task(a: SimpleNamespace, task: str) -> dict[str, list[Use]]:
@@ -208,10 +246,10 @@ def of_task(a: SimpleNamespace, task: str) -> dict[str, list[Use]]:
     cfg, _, parts = worktree_marks.task_parts(a.dir, a.stage, task)
     want = work_branch(cfg, a.stage)
     trees = [Tree(rel, path, _git(path, "merge-base", worktree_base.base_branch(repo, want), "HEAD").strip()) for rel, repo, path in parts]
-    later, rx = _later_paths(os.path.join(a.dir, WORK_DIR, a.stage), task), marker(a.dir)
+    others, rx = _others_paths(a, task), marker(a.dir)
 
     def skipped(tree: Tree, paths: list[str]) -> set[str]:
-        by_name = {p for p in paths if is_docs_path(p) or not AFFECTED_SKIP_DIRS.isdisjoint(p.split(REPO_PATH_SEP)) or predicted_match(p, later, tree.rel)}
+        by_name = {p for p in paths if is_docs_path(p) or not AFFECTED_SKIP_DIRS.isdisjoint(p.split(REPO_PATH_SEP)) or predicted_match(p, others, tree.rel)}
         rest = [p for p in paths if p not in by_name]
         return {*by_name, *generated_among(tree.path, rest, rx), *attributed(tree.path, rest)}
 
@@ -223,9 +261,8 @@ def problems(left: Mapping[str, Sequence[Use]], reasons: Mapping[str, object]) -
     names = [name for name in left if not reasons.get(name)]
     if not names:
         return []
-    rows = "; ".join(f"`{name}` in {_places(left[name])}" for name in names[:FALLOUT_SHOWN_NAMES])
-    more = f"; and {len(names) - FALLOUT_SHOWN_NAMES} more name(s)" if len(names) > FALLOUT_SHOWN_NAMES else ""
-    return [f'the change removed these, still used in: {rows}{more}. Fix each place, or give the reason it stays: `{STILL_USED_KEY}` {{"<name>": "<reason>"}}']
+    rows = "; ".join(f"`{name}` in {_places(left[name])}" for name in names)
+    return [f'the change removed these, still used in: {rows}. Fix each place, or give the reason it stays: `{STILL_USED_KEY}` {{"<name>": "<reason>"}}']
 
 
 def _places(uses: Sequence[Use]) -> str:

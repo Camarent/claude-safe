@@ -309,7 +309,7 @@ def claims_note(a, task, task_file) -> str:
     """Reviewer brief sentences with the claim map and the removed names left in use, from the task's dev reports; '' for what they do not hold."""
     evs = history(getattr(a, "orch_events", None) or [], task["id"])
     texts = [read_text(f) for f in earlier_dev_reports(evs, "")]
-    return claim_map.review_note(read_text(task_file), claim_map.merged(texts)) + fallout.review_note(claim_map.merged(texts, STILL_USED_KEY))
+    return claim_map.review_note(read_text(task_file), claim_map.merged(texts)) + fallout.review_note(claim_map.merged(texts[-1:], STILL_USED_KEY))
 
 
 def _review_base(a, task):
