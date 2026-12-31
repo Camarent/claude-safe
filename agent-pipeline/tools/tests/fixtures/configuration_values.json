@@ -2194,6 +2194,12 @@
    "diff_sha": {
     "class": "str"
    },
+   "dropped": {
+    "class": "list"
+   },
+   "earlier": {
+    "class": "list"
+   },
    "escalate_reason": {
     "class": "str"
    },

@@ -29,6 +29,7 @@ from pipeline.configuration import (
     report_input_path,
 )
 from pipeline.fixer_report import report_root_cause
+from pipeline.open_findings import asked_by
 from pipeline.report_preflight import missing_in
 from pipeline.report_write import ReportError, fix_report, task_report
 from pipeline.util import write_text
@@ -80,7 +81,7 @@ def _fix_text(raw: str, path: str, environ: Mapping[str, str], cwd: Path) -> str
 def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:
     """-> the task report from RAW. ReportError when a dev says DONE and the text lacks a line the task's Done criteria ask for."""
     role, step = environ.get(ENV_AGENT_KIND, ""), environ.get(ENV_REPORT_STEP, "")
-    text = task_report(raw, role, step)
+    text = task_report(raw, role, step, asked_by(path))
     if role != DEV or verdict(role, text)[0] != DONE:
         return text
     try:

@@ -22,10 +22,11 @@ from pipeline.configuration import (
     ENV_REPORT_STEP,
     FIX_CAUSES,
     PLAN_REVIEW_REPORT_FILE,
+    REAUDIT_OLDER_HEADING,
     REPORT_WRITE_CMD,
     report_input_path,
 )
-from pipeline.configuration.entry_flow import PAIRS_STEP
+from pipeline.configuration.entry_flow import OFF_ENTRY_HEADING, PAIRS_STEP
 from pipeline.configuration.status_marks import STATUS_FENCE
 from pipeline.configuration.verdicts import AUDITORS, EXAMINER, ROLES, SCRIPT
 from pipeline.entry_probe import card_of
@@ -97,7 +98,7 @@ class TaskReportTest(unittest.TestCase):
         self._refused(_input(verdict="GOOD"), "", "'GOOD' is not one of")
 
 
-FAULT = {"severity": "high", "how": "ran", "scope": "entry", "new": True, "kind": "code", "text": "save: a cut, row 3 kept, lost"}
+FAULT = {"id": "E1", "severity": "high", "how": "ran", "scope": "entry", "new": True, "kind": "code", "text": "save: a cut, row 3 kept, lost"}
 EXAM = {"status": "met", "unchecked": [], "findings": []}
 
 
@@ -137,6 +138,142 @@ class ExaminerReportTest(unittest.TestCase):
 
     def test_an_examiner_on_a_request_needs_no_examination(self):
         self.assertIn("VERDICT: CLEAN", task_report(_input("x", verdict="CLEAN"), EXAMINER))
+
+
+class AuditFindingsTest(unittest.TestCase):
+    """An auditor lists each blocking finding by id, and a re-audit answers each one it was asked about."""
+
+    ASKED = [{"id": name, "audit": "audit-sec", "severity": "wrong", "place": "a.py:3", "text": "x"} for name in ("S1", "S2")]
+    BY_ID = {**WRONG, "id": "S1"}
+
+    def _report(self, word, *found, step="audit-sec", asked=None, **keys):
+        return task_report(_input("a.py:3 x", verdict=word, findings=list(found), **keys), "sec-auditor", step, asked)
+
+    def _refused(self, pattern, word, *found, **keys):
+        with self.assertRaisesRegex(ReportError, pattern):
+            self._report(word, *found, **keys)
+
+    def _answers(self, **words):
+        return [{"id": name, "answer": word.replace("_", " "), "reason": "seen"} for name, word in words.items()]
+
+    def test_a_fixes_without_a_blocking_finding_by_id_is_refused(self):
+        self._refused("needs each blocker", "FIXES")
+        self._refused("needs each blocker", "FIXES", NIT)
+        self._refused('needs an "id"', "FIXES", WRONG)
+        self._refused('needs an "id"', "FIXES", {**WRONG, "id": "S 1"})
+        self._refused("two blocking findings", "FIXES", self.BY_ID, self.BY_ID)
+        self.assertIn("VERDICT: FIXES", self._report("FIXES", self.BY_ID, NIT))
+
+    def test_a_clean_over_a_blocking_finding_is_refused(self):
+        self._refused("reads this CLEAN report as FIXES", "CLEAN", self.BY_ID)
+        self.assertIn("VERDICT: CLEAN", self._report("CLEAN", NIT))
+
+    def test_a_re_audit_answers_every_earlier_finding(self):
+        keys = {"step": "audit-sec-2", "asked": self.ASKED}
+        self._refused("answers no S2", "CLEAN", earlier=self._answers(S1="fixed"), **keys)
+        self._refused("S2 is still open", "CLEAN", earlier=self._answers(S1="fixed", S2="open"), **keys)
+        self._refused("earlier takes a list of", "CLEAN", earlier=[{"id": "S1", "answer": "done", "reason": "x"}], **keys)
+        self._refused("earlier takes a list of", "CLEAN", earlier=[{"id": "S1", "answer": "fixed"}], **keys)
+        self.assertIn("VERDICT: CLEAN", self._report("CLEAN", earlier=self._answers(S1="fixed", S2="wrong_finding"), **keys))
+        self.assertIn("VERDICT: FIXES", self._report("FIXES", earlier=self._answers(S1="fixed", S2="open"), **keys))
+
+    def _text(self, word, text, *found, **keys):
+        return task_report(_input(f"a.py:3 x\n{text}", verdict=word, findings=list(found), **keys), "sec-auditor", "audit-sec")
+
+    def test_a_text_line_with_a_blocking_rank_needs_its_finding_in_the_list(self):
+        lines = (
+            "S1 blocker: SQL injection",
+            "- S1 high blocker: SQL injection",
+            "**S1. SQL injection.** (wrong)",
+            "| S1 | critical | a.py:3 | SQL injection |",
+            "### S1 should-fix: SQL injection",
+            "## High\n- S1: SQL injection",
+            "1. medium: SQL injection",
+        )
+        for line in lines:
+            for found in ([], [{**NIT, "id": "S1"}]):
+                with self.subTest(line=line, found=found), self.assertRaisesRegex(ReportError, "ranks .* as blocking"):
+                    self._text("CLEAN", line, *found)
+        with self.assertRaisesRegex(ReportError, "ranks .*S2"):
+            self._text("FIXES", "- S1 high: a\n- S2 high: b", self.BY_ID)
+        with self.assertRaisesRegex(ReportError, "ranks .*S1"):
+            self._text("ESCALATE", "- S1 high: a.py:3 a")
+
+    def test_counts_prose_notes_and_sections_that_never_block_are_no_finding(self):
+        lines = (
+            "blocker 0, should-fix 0, nit 2",
+            "- blocker: 0",
+            "- high: none",
+            "| high | 0 |",
+            "## Blockers\nnone\n## Nits\n- S3: a name",
+            "### should-fix\nnone. The last one is fixed:\n- the guide names the option",
+            "- high-risk seams were read",
+            "- high: the token was logged, fixed in abc123",
+            "- S9 medium: the token was logged. FIXED in 9fd096d1.",
+            "- High: no findings",
+            "- High: no open findings.",
+            "```\n- high: a sample line\n```",
+            "- N1 nit: the wrong word in a comment",
+            "- No blocker: the gate holds",
+            f"{REAUDIT_OLDER_HEADING}\n- S7 high: an old fault",
+            f"{OFF_ENTRY_HEADING}\n- S8 medium: elsewhere",
+            "the high contrast theme: fine",
+        )
+        for line in lines:
+            with self.subTest(line=line):
+                self.assertIn("VERDICT: CLEAN", self._text("CLEAN", line))
+        closed = self._answers(S1="fixed")
+        self.assertIn("VERDICT: CLEAN", self._text("CLEAN", "- S1 high: now escaped", earlier=closed))
+        self.assertIn("VERDICT: FIXES", self._text("FIXES", "- S1 high: SQL injection", self.BY_ID))
+
+    def test_a_line_that_leaves_something_open_is_a_finding(self):
+        lines = (
+            "- high: the token is logged, not fixed in abc123",
+            "- high: fixed in abc123 but the second entry point still logs it",
+            "- high: no findings list is checked before the merge",
+            "```\n- high: a fence nobody closed",
+        )
+        for line in lines:
+            with self.subTest(line=line), self.assertRaisesRegex(ReportError, "ranks .* as blocking"):
+                self._text("CLEAN", line)
+
+    def test_an_id_the_list_calls_inherited_is_listed(self):
+        text = "- S1 high: an old fault"
+        self.assertIn("VERDICT: CLEAN", self._text("CLEAN", text, {**NIT, "id": "S1", "severity": "inherited"}))
+
+    def test_the_refusal_says_how_to_clear_a_line_that_is_no_finding(self):
+        with self.assertRaisesRegex(ReportError, "if it is no open finding, reword the line so that it does not start with a rank"):
+            self._text("CLEAN", "- high: the seams were read")
+
+    def test_no_refusal_tells_the_auditor_which_verdict_is_easier(self):
+        with self.assertRaises(ReportError) as refused:
+            self._report("FIXES")
+        self.assertNotIn("CLEAN", str(refused.exception))
+
+    def test_a_blocked_audit_needs_no_answers(self):
+        self.assertIn("VERDICT: BLOCKED", self._report("BLOCKED", step="audit-sec-2", asked=self.ASKED))
+
+    def test_a_fix_plan_drops_only_a_finding_of_its_round_with_a_reason(self):
+        for rows, pattern in (([{"id": "audit-sec/S9", "reason": "x"}], "no finding of this plan: audit-sec/S9"), ([{"id": "S1"}], "dropped takes a list of")):
+            with self.subTest(rows=rows), self.assertRaisesRegex(ReportError, pattern):
+                task_report(_input("x", verdict="DONE", dropped=rows), "architect", "fix-plan-1", self.ASKED)
+        text = task_report(_input("x", verdict="DONE", dropped=[{"id": "audit-sec/S1", "reason": "x"}]), "architect", "fix-plan-1", self.ASKED)
+        self.assertIn('"dropped"', text)
+
+    def test_the_command_reads_what_the_session_was_asked_from_the_stage_log(self):
+        root = Path(tracked_mkdtemp())
+        path = root / ".work" / "s" / "reports" / "report-a7.md"
+        path.parent.mkdir(parents=True)
+        event = {"ev": "dispatch", "id": "a7", "task": "audit-sec-2", "findings_asked": self.ASKED}
+        (root / ".work" / "s" / "orch.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
+        source = Path(report_input_path(str(path)))
+        source.write_text(_input("all good", verdict="CLEAN"), encoding="utf-8")
+        env = {ENV_AGENT_KIND: "sec-auditor", ENV_REPORT_FILE: str(path), ENV_REPORT_STEP: "audit-sec-2"}
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(cs_report.main(["write"], env, root), 1)
+        self.assertIn("answers no S1, S2", err.getvalue())
+        self.assertFalse(path.exists())
 
 
 CARD = {

@@ -40,6 +40,7 @@ from .configuration import (
 )
 from .configuration.entry_flow import OFF_ENTRY_HEADING, OFF_ENTRY_SECURITY_KEY
 from .configuration.project import all_gates_of
+from .configuration.status_marks import FINDING_ID_KEY, SEVERITY_INHERITED, SEVERITY_RISKY, SEVERITY_WRONG
 from .entry_cards import briefs_on, entries_text, feature_folder, stage_entries
 from .remit_split import checklist_items, plan_rel, remit_items
 from .util import read_text, write_text
@@ -145,7 +146,7 @@ def _arch_clause(a, flags, ag, suffix):
     )
 
 
-def _prior_report(k, suffix) -> str:
+def prior_report(k, suffix) -> str:
     """-> the report file name (below audits/) of the audit that re-audit `k + suffix` reviews: `k.md` for `-2`, else the numbered one before."""
     return f"{k}{'' if suffix == '-2' else '-' + str(int(suffix[1:]) - 1)}.md"
 
@@ -161,7 +162,7 @@ def header_sha(rep) -> str:
 
 def fix_touched_files(a, cfg, k, suffix) -> list[str]:
     """-> the files the fix commits made since the audit that re-audit `k + suffix` reviews touched: `git diff --name-only` from the audited sha in the report's header (else the work branch's last commit before the report's mtime) to the branch tip. [] when the report or git gives none."""
-    rep = os.path.join(a.dir, WORK_DIR, a.stage, "audits", _prior_report(k, suffix))
+    rep = os.path.join(a.dir, WORK_DIR, a.stage, "audits", prior_report(k, suffix))
     if not os.path.isfile(rep):
         return []
     wb = stage_work_branch(a, cfg)
@@ -177,19 +178,29 @@ def fix_touched_files(a, cfg, k, suffix) -> list[str]:
     return [n for n in gitx.try_text(a.dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", base, wb).splitlines() if n]
 
 
-def _reaudit_clause(a, cfg, k, suffix):
+def _reaudit_clause(a, cfg, k, suffix, earlier=""):
+    """The re-audit scope, for a first pass that runs again EARLIER alone; EARLIER: the text on the findings to settle (open_findings.earlier_clause)."""
     stage = a.stage
     if not suffix:
-        return ""
+        return earlier
     touched = fix_touched_files(a, cfg, k, suffix)
     files = f" The fix commits touched: {', '.join(touched)}." if touched else " The fix commits touched no file git lists."
     return (
-        f" This is a re-audit: review only the findings in .work/{stage}/audits/{_prior_report(k, suffix)} and the diff of the fix commits made since that audit (`git log`/`git diff` on `{stage_work_branch(a, cfg)}`)."
+        f" This is a re-audit: review only the findings in .work/{stage}/audits/{prior_report(k, suffix)} and the diff of the fix commits made since that audit (`git log`/`git diff` on `{stage_work_branch(a, cfg)}`)."
         + files
-        + " First go through each blocker and should-fix finding of that report: one the fix commits did not fix is still open, stays in the main section and "
-        "still blocks, whether or not its file was touched."
-        + f" New findings in those touched files go in the main section; new findings in older tracked files go under the heading `{REAUDIT_OLDER_HEADING}`, which never blocks. Do not rerun the full tool scans. Finish within about 15 turns."
+        + earlier
+        + f" New findings in those touched files go in the main section; new findings in older tracked files go under "
+        f"the heading `{REAUDIT_OLDER_HEADING}`, which never blocks: they get the severity {SEVERITY_INHERITED} in the JSON object. Do not rerun the full tool scans. Finish within about 15 turns."
     )
+
+
+FINDING_IDS_CLAUSE = (
+    f' The findings of the JSON object carry the verdict: a blocker is "{SEVERITY_WRONG}", a should-fix "{SEVERITY_RISKY}", '
+    f'each with its own "{FINDING_ID_KEY}" '
+    f'("{FINDING_ID_KEY}": "S1", the id it has in the text); an UNVERIFIED screen and a counted security finding '
+    "outside the entries are one each too. The fix plan "
+    f"and the re-audit answer every id. {FIXES} without one is refused. A nit needs no id and never makes a {FIXES}."
+)
 
 
 def _audit_tail(a, ag, suffix, esc):
@@ -251,7 +262,7 @@ def _stage_run_clause(a, cfg, ag) -> str:
 
 _SECURITY_CLAUSE = (
     f" The exception: this audit covers security, so a critical or high finding there, or one without a severity word, counts: it stays under that heading, "
-    f"the verdict is {FIXES}, and the fix plan takes it."
+    f"stands in the findings with its id, the verdict is {FIXES}, and the fix plan takes it."
 )
 
 
@@ -302,7 +313,7 @@ def _ux_clause(a, cfg, ag, suffix, ui_info) -> str:
 @dataclass(frozen=True, slots=True)
 class PromptSpec:
     """The audit one prompt is for: its kind and suffix (the report it writes), its effort, and the optional inputs
-    (the Opus rerun flag, the stage range, the newest findings file, whether this audit covers security)."""
+    (the Opus rerun flag, the stage range, the newest findings file, whether this audit covers security, the text on the earlier findings of a re-audit)."""
 
     k: str
     ag: str
@@ -312,6 +323,7 @@ class PromptSpec:
     rng: StageRange | None = None
     findings: str = ""
     security: bool = False
+    earlier: str = ""
 
 
 def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
@@ -353,10 +365,11 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
         + _freshness_clause(a, cfg, ag)
         + _stage_run_clause(a, cfg, ag)
         + _arch_clause(a, flags, ag, suffix)
-        + _reaudit_clause(a, cfg, k, suffix)
+        + _reaudit_clause(a, cfg, k, suffix, spec.earlier)
         + checklist_clause(a, cfg, ag)
         + _entries_clause(a, spec.security)
         + " VERDICT: CLEAN = nothing to fix; FIXES = a finding ranked blocker or should-fix (security ranks: critical, high or medium) exists; BLOCKED = audit could not run (e.g. TOOL-REQUEST)."
+        + FINDING_IDS_CLAUSE
         + (
             " ESCALATE = the turn cap or your depth ran out with areas of the remit still UNKNOWN: name them; "
             "the driver reruns the audit once on a stronger model."

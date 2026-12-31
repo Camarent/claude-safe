@@ -24,6 +24,8 @@ Rules:
 - Never run a test suite or a gate; one test file at a time, and only when you need it.
 - Do not stop at the first fault. No style, naming or size findings.
 - Severity: high = the entry's own case fails, or data or work is lost; medium = a real case of the entry gives a wrong result; low = the rest. Only a high or medium fault that you ran and that is inside the entry blocks.
+- Each fault has an `id`; its severity is one of the three words above, never `wrong` or `risky`. Each earlier fault the brief lists gets an answer in `earlier`: `fixed`, `open` or `wrong finding`. Example:
+  `{"verdict": "FIXES", "examination": {"status": "partly met", "unchecked": [], "findings": [{"id": "E1", "severity": "high", "how": "ran", "scope": "entry", "new": true, "kind": "code", "text": "save: 3 rows in, 1 out"}]}, "earlier": [{"id": "E2", "answer": "fixed", "reason": "<what you ran>"}, {"id": "E1", "answer": "open", "reason": "<what you ran>"}]}`
 - What cannot run here is `not checked`, never met and never a guess. BLOCKED is only for a wrong checkout.
 
 Write the report with the command and in the shape the brief gives. One line per scenario: scenario, expected, actual, `ran`, `read` or `not checked`. Then the faults: file and symbol, the input, what goes wrong, severity, `ran` or `read`. Then what you could not check.

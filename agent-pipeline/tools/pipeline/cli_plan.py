@@ -26,6 +26,7 @@
         while the driver runs (see ORCHESTRATOR.md)
     cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected
         mode pinned); mode is "<repo-path> <octal>" and replaces the Mode line of that path, or adds one; TASKS.md kept in sync
+    cs-plan drop-task --stage S --id N [--into M]         remove a task a fix plan added and nobody started; task M takes over its notes, Done items and paths
     cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs
         the mechanical findings of the stage
     cs-plan dryrun --stage S                              run each task's `Dry run: <cmd>  # expect > N changes` in a temp worktree; exit 2 when a tool is a
@@ -52,6 +53,7 @@ from . import (
     plan_check_stage,
     plan_check_task,
     plan_derive,
+    plan_drop,
     plan_dryrun,
     plan_insert,
     plan_replan,
@@ -401,6 +403,7 @@ def build() -> argparse.ArgumentParser:
         help="add these tasks (N,M) to the task's dependencies (the task moves after them when needed): "
         "it is held until they are merged; an empty value clears them",
     )
+    add("drop-task", plan_drop.cmd_drop_task, stage=True, id=True, into="")
     add("amend", cmd_amend, feature=True, phase=True, note=True, goal="", done_when="", paths="", depends="")
     add("replan", plan_replan.cmd_replan, feature=True, phase=True, note=True)
     add("acceptance", cmd_acceptance, feature=True, file=True)

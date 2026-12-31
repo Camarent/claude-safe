@@ -40,7 +40,7 @@ class JudgeTest(unittest.TestCase):
                 self.assertEqual(self.verdict(report("Partly met", {**FAULT, **change}), word=FIXES).verdict, FIXES)
 
     def test_a_field_that_is_missing_or_holds_another_word_is_no_proof(self):
-        changes: tuple[dict, ...] = ({"how": "reproduced"}, {"scope": "L7"}, {"kind": "bug"}, {"new": "yes"}, *({key: None} for key in FAULT))
+        changes: tuple[dict, ...] = ({"how": "reproduced"}, {"scope": "L7"}, {"kind": "bug"}, {"new": "yes"}, *({key: None} for key in FAULT if key != "id"))
         for change in changes:
             finding = {key: value for key, value in {**FAULT, **change}.items() if value is not None}
             with self.subTest(change):
@@ -109,7 +109,7 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
         row = "- task-1 a - review: task\n"
         text = tasks.read_text(encoding="utf-8")
         tasks.write_text(text.replace(row, row + "- task-2 L7: keep the rows - review: task\n"), encoding="utf-8")
-        fix = "# task-2: L7: keep the rows\nOrigin: fix-plan\nFault-class: a cut run drops its open row\nOther-sites: none - grep save over tools\n\nTest: x\nDone: y\n"
+        fix = "# task-2: L7: keep the rows\nOrigin: fix-plan\nAnswers: audit-exam-L7/E1\nFault-class: a cut run drops its open row\nOther-sites: none - grep save over tools\n\nTest: x\nDone: y\n"
         Path(self.d, ".work/s/task-2.md").write_text(fix, encoding="utf-8")
         self.answer(ds[0], "VERDICT: DONE")
         ran: list[str] = []

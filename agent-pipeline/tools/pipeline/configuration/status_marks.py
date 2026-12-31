@@ -51,10 +51,17 @@ MARK_FINDINGS_ERROR = "findings_error"  # str: why the status block's findings a
 FINDINGS_ERROR_REASON = "findings: malformed or missing list in the status block, no PASS"  # verdict reason of a malformed findings list
 FINDINGS_BLOCK_REASON = "findings: a wrong or risky finding in the status block, no PASS"  # verdict reason of a PASS a wrong or risky finding blocks
 FINDINGS_OVER_FAIL_REASON = "findings: only inherited and nit findings in the status block, PASS over the FAIL line"  # verdict reason of that PASS
+FINDINGS_OVER_CLEAN_REASON = "findings: a wrong or risky finding in the status block of an audit, FIXES over the CLEAN line"  # verdict reason of that FIXES
 MARK_GAP_TASKS = "gap_tasks"  # status block only: int, the GAP-TASKS count of a plan review
 MARK_RETRO = "retro"  # status block only: list of [kind, text] pairs, the RETRO signals of retro-numbers.md
 MARK_NITS_ANSWERS = "nits_answers"  # status block only: list of {"id", "answer": fix|drop, "reason"}, one per offered nits item (audit_intake)
 ANSWER_FIX, ANSWER_DROP = "fix", "drop"  # the two answers an audit gives a nits item
+FINDING_ID_KEY = "id"  # a finding of an audit: the id a fix plan and the re-audit answer it by
+FINDING_ID_PATTERN = r"[A-Za-z][\w.-]*"  # the form of that id
+MARK_EARLIER = "earlier"  # status block only: list of {"id", "answer", "reason"} of a re-audit, one per earlier finding (open_findings)
+ANSWER_FIXED, ANSWER_OPEN, ANSWER_WRONG = "fixed", "open", "wrong finding"  # the answers a re-audit gives an earlier finding
+EARLIER_ANSWERS = (ANSWER_FIXED, ANSWER_OPEN, ANSWER_WRONG)
+MARK_DROPPED = "dropped"  # status block only: list of {"id", "reason"} of a fix plan, one per finding it leaves out as wrong (open_findings)
 NITS_MISSING_KEY = "nits_missing"  # report event field: the offered nits ids an audit left unanswered (audit_intake); absent when none
 NITS_RETRY_KEY = "nits_retry"  # retry event field: the one free re-run of an audit for its missing nits answers (audit_intake)
 MARK_EXAMINATION = "examination"  # status block only: {"status": word, "findings": [finding], "pairs": [text]} of an examiner report (examiner.judge)
@@ -104,8 +111,15 @@ MARK_TYPES = {
     MARK_NITS_ANSWERS: list,
     MARK_EXAMINATION: dict,
     MARK_MANUAL: list,
+    MARK_EARLIER: list,
+    MARK_DROPPED: list,
+}
+MARK_SHAPES = {  # what a refused list of these marks must look like (report_write)
+    MARK_EARLIER: f'a list of {{"id", "answer": one of {", ".join(EARLIER_ANSWERS)}, "reason": text}}',
+    MARK_DROPPED: 'a list of {"id", "reason": text}',
 }
 
 EXACT_FIX_LINE = r"^\s*EXACT-FIX:\s*(\S+):(\d+)\s+(\S.*?)\s*$"  # reviewer report line `EXACT-FIX: <file>:<line> <replacement text>`: a one-line exact fix; a FAIL past the Haiku rework limit with it gets one Sonnet dev round, without it BLOCKED
 SEVERE_PATTERN = r"\b(FAIL|blocker|should-fix|should fix|critical|high|medium|must|wrong|risky)\b"  # severity words of the auditor ranks (agents/sec-auditor.md) plus the FAIL marks; audit_phases compiles it (re.I)
+BLOCKING_RANKS = ("blocker", "should-fix", "should fix", "critical", "high", "medium", "wrong", "risky")  # the ranks of an audit finding that make a FIXES
 NEED_MAX = 200  # the longest merger NEED text kept (verdicts merger reason, report_marks text mark)

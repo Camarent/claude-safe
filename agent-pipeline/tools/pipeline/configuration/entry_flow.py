@@ -12,11 +12,9 @@ ENTRY_SESSION_KEY = "entry_session"  # a dev goes on in the finished session of 
 SESS_RESUMED = "resumed"  # metrics session field of such a run
 OFF_ENTRY_SECURITY_KEY = "off_entry_security_blocks"  # a critical or high security finding outside the entries still asks for a fix
 FIX_CLASS_KEY = "fix_class_check"  # a fix plan names the fault class and its other sites, checked by script
-FIX_COVER_KEY = "fix_cover_check"  # a fix plan names every audit report that asked for fixes, checked by script
-FIX_COVER_PREFIX = "fix-cover:"  # plan check error: an audit said FIXES and no task of the fix plan answers it
-ANSWERS_HEADER = "Answers"  # task file header `Answers: audit-sec`: the audit reports whose findings the fix task fixes
-ANSWERS_ASK = f"`{ANSWERS_HEADER}: <audit step>`"  # how a fix-plan brief asks for that header; a brief without it was written before the check existed
-DROPPED_HEADER = "Dropped"  # task file header `Dropped: audit-sec - <reason>`: the audit report the fix plan leaves out as wrong, with the reason
+FIX_COVER_PREFIX = "fix-cover:"  # plan check error: a fix plan neither plans nor drops a blocking finding of its round
+FIX_NOTES_PREFIX = "fix-notes:"  # plan check error: more than one task of a fix plan names no blocking finding
+ANSWERS_HEADER = "Answers"  # task file header `Answers: audit-sec/S1, audit-arch/W1`: the findings, or the small notes, the fix task fixes
 REQUEST_ENTRIES_KEY = "request_entries"  # cs-plan run writes the entries file of a feature that has none, from its request
 REQUEST_REST_KEY = "request_rest_min_chars"  # from this much text beside its entry lines, a request gets one more entry for that text
 REQUEST_REST_MIN_CHARS = 60  # default of REQUEST_REST_KEY: more than a sentence such as "Close these entries, one task each."
@@ -125,7 +123,6 @@ __project_defaults__: dict = {
     OFF_ENTRY_SECURITY_KEY: True,
     REQUEST_ENTRIES_KEY: True,
     REQUEST_REST_KEY: REQUEST_REST_MIN_CHARS,
-    FIX_COVER_KEY: True,
     FIX_CLASS_KEY: False,  # off: its header check stopped three runs and has no recorded catch (2026-12-31)
     UNCHECKED_BLOCKS_KEY: False,
     UNEXAMINED_STAYS_KEY: True,

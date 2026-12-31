@@ -27,9 +27,12 @@ How to look (the brief names screens, states and owner screenshots; do all of th
 - Efficiency: load and render cost and responsiveness: payload and asset size, long tasks or jank on interaction, layout shifts, needless re-renders, slow first paint on phone emulation. Say what you measured and what you only suspect.
 - Consistency: same component looks and spaces the same everywhere; same copy and units; no raw template markup, untranslated keys, duplicated information on one screen (clutter).
 
-A changed or new screen no screenshot or flow reaches is a finding, never PASS or UNCLEAR: `UNVERIFIED: <screen>: <flow to add>` in the report, verdict FIXES. Work your turn cap stopped you from checking is no finding: it goes in the `unchecked` list.
+A changed or new screen no screenshot or flow reaches is a finding, never PASS or UNCLEAR: `UNVERIFIED: <screen>: <flow to add>` in the report, a should-fix finding with its own id, verdict FIXES. Work your turn cap stopped you from checking is no finding: it goes in the `unchecked` list.
 
-A finding names the whole class: the fault as a rule, then every screen, state and form it applies to (each use of the component, each width and theme), not one example.
+A blocker or should-fix finding names the whole class (a nit names its one place): the fault as a rule, then every screen, state and form it applies to (each use of the component, each width and theme), not one example.
+
+- Finding ids: `~/.claude/practices/audits.md`; UNVERIFIED = `risky`. Example:
+  `{"verdict": "FIXES", "findings": [{"id": "U1", "severity": "risky", "file": "<path>", "line": 42, "text": "the dialog is cut off at 360 px"}], "earlier": [{"id": "U2", "answer": "fixed", "reason": "<what you saw>"}, {"id": "U1", "answer": "open", "reason": "<what you saw>"}]}`
 
 Full report (<= 30 lines): per item PASS / FAIL / UNCLEAR with severity (blocker / should-fix / nit), exact repro (screen, state, width, theme), measured numbers, screenshot full paths, and per FAIL a one-line suggestion of what looks right (not code). End with what you did NOT verify. Start it with a summary: at most 3 lines, the counts. Do not commit.
 Every test/build/check command is run as `cs-qrun -- <command>`; never `| tail`/`| head`; exit 3 = skipped or empty = not green.

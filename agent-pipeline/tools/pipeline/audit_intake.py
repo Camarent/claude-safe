@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import re
-from collections.abc import Container
+from collections.abc import Container, Iterable
 
 from .audit_batch import ARCH_AGENT, SEC_AGENT
 from .configuration import (
@@ -22,23 +22,28 @@ from .configuration import (
     project,
 )
 from .configuration.entry_flow import EXAM_AGAIN_SUFFIX, OFF_ENTRY_SECURITY_FIELD, UNCHECKED_BLOCKS_KEY, UNCHECKED_KEY, UNEXAMINED_KEY
-from .configuration.event_causes import FIRST_FIX_PLAN
+from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY, EVENT_OPEN_KEY, FIRST_FIX_PLAN, KIND_FIX_PLAN
 from .configuration.status_marks import (
     ANSWER_DROP,
     ANSWER_FIX,
+    FINDING_ID_KEY,
     MARK_COUNTS,
     MARK_FINDINGS_ERROR,
     MARK_NITS_ANSWERS,
+    MARK_VERDICT,
     NITS_MISSING_KEY,
     NITS_RETRY_KEY,
     SEVERITY_NIT,
+    SEVERITY_RISKY,
 )
 from .configuration.verdicts import EXAMINER, NOT_CHECKED, UX_REVIEWER
 from .entry_cards import add_spec_findings, entry_of_step, feature_folder
 from .entry_leftovers import off_entry_lines, security_findings
-from .examiner import judge
+from .examiner import blocking_findings, judge
+from .fix_cover import notes_clause, notes_of, round_texts
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
-from .steps_fields import MD_SUFFIX, audit_report_name
+from .open_findings import WHOLE_REPORT, base_audit, dropped, listed, rows, still_open, unlisted, whole_report
+from .steps_fields import MD_SUFFIX, audit_report_name, step_kind
 from .steps_history import history
 from .steps_phase import last_verdict
 from .util import append_event, read_text, work_path, write_text
@@ -59,7 +64,6 @@ KEY_AREA = "area"  # key of the finding area in a nits item
 LEFTOVERS_KEY = "leftovers"  # report event field: the proved findings of an examiner that block nothing; the backlog gets them
 ANSWERS = (ANSWER_FIX, ANSWER_DROP)
 NITS_ONLY_REASON = "nits only: no wrong or risky finding, the nits stay in the report"
-REAUDIT_STEP_RE = re.compile(r"-\d+$")  # `audit-arch-2`: the audit after a fix round
 
 
 def sec_runs(first: list[tuple[str, str]]) -> bool:
@@ -201,7 +205,7 @@ def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, b
     offered = read_offered(stage_dir, report_name)
     answers = parse_answers(body)
     answered, missing = split_answers(offered, answers)
-    audit = _first_pass_name(step)
+    audit = base_audit(step)
     record_answers(root, stage, {item_id: {**row, KEY_AUDIT: audit} for item_id, row in answered.items()})
     if missing and _retried(step, evs):
         return BLOCKED, f"nits items without an answer and reason after the re-run: {', '.join(missing)}", {}
@@ -217,11 +221,6 @@ def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, b
     return FIXES, reason if verdict == FIXES else f"nits items to fix: {', '.join(fixes)}", fields
 
 
-def _first_pass_name(step: str) -> str:
-    """-> the first-pass name of audit STEP: `audit-arch` for `audit-arch-opus`, `audit-arch-2` and `audit-arch-3-opus`."""
-    return REAUDIT_STEP_RE.sub("", step.removesuffix(AUDIT_ESCALATE_SUFFIX))
-
-
 def _waiting_fixes(root: str, stage: str, audit: str) -> list[str]:
     """-> the ids that AUDIT answered fix and no fix plan took yet, sorted. An unreadable record raises NitsError."""
     record = read_answered(root, split_stage(stage)[0])
@@ -233,12 +232,13 @@ def _is_fix(row: dict, audits: Container[str]) -> bool:
     return row.get(KEY_ANSWER) == ANSWER_FIX and row.get(KEY_AUDIT) in audits
 
 
-def mark_planned(root: str, stage: str, evs: list[dict]) -> None:
-    """Record that the first fix plan of STAGE took the fix answers of the audits that asked for it (a FIXES report in EVS). Only a finished plan marks them:
-    until then a re-run of the audit still has to say FIXES for them (_waiting_fixes), or no fix plan follows and the finish must file them."""
-    asked = {_first_pass_name(e["task"]) for e in evs if e.get("ev") == EV_REPORT and e.get("verdict") == FIXES and audit_report_name(e["task"])}
+def mark_planned(root: str, stage: str, evs: list[dict], taken: set[str] | None = None) -> None:
+    """Record that the first fix plan of STAGE took the fix answers of the audits that asked for it (a FIXES report in EVS): those of the ids TAKEN, the
+    notes its tasks name (None: all, a plan whose brief did not ask for the names). Only a finished plan marks them: until then a re-run of the audit still
+    has to say FIXES for them (_waiting_fixes), or no fix plan follows and the finish must file them; so it files a note no task names."""
+    asked = {base_audit(e["task"]) for e in evs if e.get("ev") == EV_REPORT and e.get("verdict") == FIXES and audit_report_name(e["task"])}
     try:
-        fixes = [i for audit in asked for i in _waiting_fixes(root, stage, audit)]
+        fixes = [i for audit in asked for i in _waiting_fixes(root, stage, audit) if taken is None or i in taken]
     except NitsError as err:
         logger.warning("stage %s: nits of its fix plan not marked, the finish files them: %s", stage, err)
         return
@@ -247,7 +247,7 @@ def mark_planned(root: str, stage: str, evs: list[dict]) -> None:
 
 
 def fix_nits_clause(root: str, stage: str, audits: list[str]) -> str:
-    """-> the fix plan's text that names each nits item the first pass of AUDITS answered fix for STAGE, with its place and text; "" when none.
+    """-> the fix plan's text that names each nits item the first pass of AUDITS answered fix for STAGE, with its place and text (notes_clause); "" when none.
     The audit report may lack them: a re-run or an Opus rerun overwrites it."""
     feature = split_stage(stage)[0]
     try:
@@ -256,8 +256,7 @@ def fix_nits_clause(root: str, stage: str, audits: list[str]) -> str:
     except NitsError as err:
         logger.warning("feature %s: nits to fix not named in the fix plan: %s", feature, err)
         return ""
-    listing = "; ".join(f"`{i}` ({item.get('file', '')}:{item.get('line', '')}): {item.get('text', '')}" for i, item in items)
-    return f" The audits answered fix for these nits: plan them too, they are no skipped nits: {listing}." if listing else ""
+    return notes_clause(items)
 
 
 def settled_nits(root: str, feature: str) -> set[str]:
@@ -313,36 +312,120 @@ def nits_rerun(log: str, evs: list[dict], kinds: list[tuple[str, str]], make_ste
 def nits_only(role: str, body: str) -> bool:
     """-> True when the status block of an audit report BODY lists nits and no other finding. A fix plan skips nits,
     so a FIXES for them would only bring the same nits back in the re-audit.
-    A report without a well-formed findings list, and a UX audit (its unseen screens count as fixes), is never nits only."""
+    A report without a well-formed findings list, and a UX audit (its unseen screens count as fixes), is never nits only, and neither is one whose text
+    ranks a finding as blocking."""
     block = status_block(body)
     if role == UX_REVIEWER or block is None or MARK_FINDINGS_ERROR in block:
         return False
     counts = block.get(MARK_COUNTS, {})
-    return counts.get(SEVERITY_NIT, 0) > 0 and not any(n for key, n in counts.items() if key != SEVERITY_NIT)
+    return counts.get(SEVERITY_NIT, 0) > 0 and not any(n for key, n in counts.items() if key != SEVERITY_NIT) and not unlisted(body)
 
 
 def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
     """-> (verdict, reason, report event fields) of the report of dispatch D (cli_orch.cmd_report). Only auditor reports go through intake; the others pass unchanged.
-    The report of the stage's first fix plan marks the nits it took (mark_planned)."""
-    if d["task"] == FIRST_FIX_PLAN and verdict == DONE:
-        mark_planned(root, stage, evs)
+    The report of a fix plan gives the findings it drops as wrong; that of the stage's first one marks the nits it took (mark_planned)."""
+    if step_kind(d) == KIND_FIX_PLAN:
+        return verdict, reason, _planned(root, stage, stage_dir, d, body, verdict, evs)
     report_name = audit_report_name(d["task"])
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
     if d["role"] == EXAMINER:
-        return _examined(root, stage, d["task"], body, verdict, reason, evs)
-    if verdict == FIXES and nits_only(d["role"], body):
+        return _examined(root, stage, d, body, verdict, reason, evs)
+    own = _own_rows(d["task"], body) if verdict in (FIXES, ESCALATE) else []  # a FIXES the remit check took back leaves none
+    says_fixes = verdict == FIXES and not nits_only(d["role"], body)
+    if verdict == FIXES and not says_fixes:
         verdict, reason = CLEAN, NITS_ONLY_REASON
     verdict, reason, fields = intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
-    blocking = security_findings(root, d, body, evs) if verdict in (CLEAN, FIXES) else []
+    result, own = _with_security(root, d, body, (verdict, reason, fields), own, evs)
+    as_whole = says_fixes or (result[0] == ESCALATE and unlisted(body))
+    return _with_open(d, body, result, own or ([whole_report(d["task"])] if as_whole else []))
+
+
+def _with_security(root: str, d: dict, body: str, result: tuple[str, str, dict], own: list[dict], evs: list[dict]) -> tuple[tuple[str, str, dict], list[dict]]:
+    """-> (RESULT, OWN) of the audit report BODY of dispatch D with the security findings outside the entries that block: one makes a CLEAN a FIXES."""
+    verdict, reason, fields = result
+    blocking = security_findings(root, d, body, evs) if verdict in (CLEAN, FIXES, ESCALATE) else []
     if not blocking:
+        return result, own
+    if verdict == CLEAN:
+        verdict, reason = FIXES, f"security finding outside the entries: {blocking[0]}"
+    return (verdict, reason, {**fields, OFF_ENTRY_SECURITY_FIELD: blocking}), _own_rows(d["task"], body, _off_entry(blocking, own))
+
+
+def _own_rows(step: str, body: str, more: Iterable[dict] = ()) -> list[dict]:
+    """-> the rows of the blocking findings of the report BODY of audit STEP: those of its status block, those only its text ranks as blocking, and MORE. []
+    when the block lists none and MORE is empty: then the report counts as a whole (whole_report)."""
+    items = listed(body)
+    text_only = [{FINDING_ID_KEY: name, "text": line} for name, line in unlisted(body)] if items else []
+    return rows(step, [*items, *text_only, *more])
+
+
+def _off_entry(security: list[str], own: list[dict]) -> list[dict]:
+    """-> a finding for each SECURITY line outside the entries that names the id of no finding of OWN."""
+    ids = {row["id"] for row in own}
+    return [{"severity": SEVERITY_RISKY, "text": line} for line in security if ids.isdisjoint(re.findall(r"[\w.-]+", line))]
+
+
+def _earlier_open(d: dict, body: str, verdict: str, own_ids: set[str]) -> list[dict]:
+    """-> the findings dispatch D was asked to answer that its report BODY leaves open, without those it lists again (OWN_IDS). An ESCALATE settles no whole
+    report: its rerun goes through it."""
+    asked = d.get(EVENT_ASKED_KEY) or []
+    whole = [row for row in asked if row["id"] == WHOLE_REPORT] if verdict == ESCALATE else []
+    return [row for row in [*still_open(body, asked), *whole] if row["id"] not in own_ids]
+
+
+def _with_open(d: dict, body: str, result: tuple[str, str, dict], own: list[dict]) -> tuple[str, str, dict]:
+    """-> RESULT (verdict, reason, report event fields) of the audit report BODY of dispatch D with the findings it leaves open: its OWN ones and those of the
+    earlier audit it was asked to answer and did not close. One of those makes the verdict FIXES, also when the auditor wrote CLEAN; an
+    ESCALATE stands and hands them all to its rerun."""
+    verdict, reason, fields = result
+    if verdict not in (CLEAN, FIXES, NOT_CHECKED, ESCALATE):
+        return result
+    earlier = _earlier_open(d, body, verdict, {row["id"] for row in own})
+    if verdict == ESCALATE:
+        return verdict, reason, {**fields, EVENT_OPEN_KEY: [*own, *earlier]}
+    if earlier and verdict != FIXES:
+        verdict, reason = FIXES, f"earlier findings not answered as fixed or wrong: {', '.join(row['id'] for row in earlier)}"
+    if verdict != FIXES:
         return verdict, reason, fields
-    return FIXES, reason if verdict == FIXES else f"security finding outside the entries: {blocking[0]}", {**fields, OFF_ENTRY_SECURITY_FIELD: blocking}
+    real = [row for row in own if row["id"] != WHOLE_REPORT]
+    return verdict, reason, {**fields, EVENT_OPEN_KEY: [*(real if earlier else own), *earlier]}
 
 
-def _examined(root: str, stage: str, step: str, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
+def open_rows(a, evs: list[dict], step: str, final: tuple[str, ...] = ()) -> list[dict]:
+    """-> the findings the newest report of audit STEP leaves open, from the stage log EVS. FINAL: look for the newest one with a verdict of these, past a
+    BLOCKED run. A report event of an older version has no such field: then they are read from the kept report."""
+    reports = [e for e in evs if e.get("ev") == EV_REPORT and str(e.get("task", "")).removesuffix(AUDIT_ESCALATE_SUFFIX) == step]
+    newest: dict = next((e for e in reversed(reports) if not final or e.get("verdict") in final), {})
+    if newest.get("verdict") not in (FIXES, ESCALATE):
+        return []
+    return newest[EVENT_OPEN_KEY] if EVENT_OPEN_KEY in newest else _kept_rows(a, step, newest)
+
+
+def _kept_rows(a, step: str, event: dict) -> list[dict]:
+    """-> the findings the kept report file of audit STEP leaves open, with an id for each that has none; EVENT: its report event."""
+    body = read_text(work_path(os.path.join(a.dir, WORK_DIR, a.stage), audit_report_name(step) or step))
+    off_entry = [{"text": t} for t in event.get(OFF_ENTRY_SECURITY_FIELD, [])]
+    own = rows(step, blocking_findings(body)) if entry_of_step(step) else _own_rows(step, body, off_entry)
+    says_none = nits_only("", body) or (status_block(body) or {}).get(MARK_VERDICT) == CLEAN
+    names_none = not unlisted(body) if event["verdict"] == ESCALATE else says_none
+    return own or ([] if names_none else [whole_report(step)])
+
+
+def _planned(root: str, stage: str, stage_dir: str, d: dict, body: str, verdict: str, evs: list[dict]) -> dict:
+    """-> the report event fields of the fix-plan report BODY of dispatch D: the findings it drops as wrong. A finished first fix plan marks the nits it
+    took."""
+    if d["task"] == FIRST_FIX_PLAN and verdict == DONE:
+        asked = d.get(EVENT_ASKED_KEY) is not None
+        texts = round_texts(stage_dir, evs, d["task"]) if asked else {}
+        mark_planned(root, stage, evs, set().union(*map(notes_of, texts.values())) if asked else None)
+    return {EVENT_DROPPED_KEY: found} if (found := dropped(body)) else {}
+
+
+def _examined(root: str, stage: str, d: dict, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
     """-> (verdict, reason, report event fields) of an examiner report. What it proved wrong in the spec goes to the
     card of its entry, so the fix plan replans it. A second look starts from what the first one (in EVS) could not check."""
+    step = d["task"]
     first = [e for e in evs if e["ev"] == EV_REPORT and e.get("task") == step.removesuffix(EXAM_AGAIN_SUFFIX)] if step.endswith(EXAM_AGAIN_SUFFIX) else []
     found = judge(step, body, verdict, reason, first[-1].get(UNCHECKED_KEY, []) if first else ())
     entry = entry_of_step(step)
@@ -351,7 +434,8 @@ def _examined(root: str, stage: str, step: str, body: str, verdict: str, reason:
     lists = {LEFTOVERS_KEY: list(found.leftover), UNCHECKED_KEY: list(found.unchecked)}
     asks = found.verdict == NOT_CHECKED and project(root).get(UNCHECKED_BLOCKS_KEY)
     fields = {**{key: texts for key, texts in lists.items() if texts}, **({UNEXAMINED_KEY: True} if found.unexamined else {})}
-    return BLOCKED if asks else found.verdict, found.reason, fields
+    own = rows(step, blocking_findings(body)) if found.verdict == FIXES else []
+    return _with_open(d, body, (BLOCKED if asks else found.verdict, found.reason, fields), own)
 
 
 def leftovers_of(d: dict, body: str, fields: dict) -> list[str]:

@@ -25,13 +25,18 @@ from .configuration import (
 from .configuration.entry_flow import UNCHECKED_KEY
 from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_OTHER, CODE_STUB, CODE_UNPROVEN
 from .configuration.status_marks import (
+    EARLIER_ANSWERS,
+    FINDING_ID_KEY,
     FINDING_SKIP_PATTERN,
     FINDINGS_BLOCK_REASON,
     FINDINGS_ERROR_REASON,
     FINDINGS_KEY,
+    FINDINGS_OVER_CLEAN_REASON,
     FINDINGS_OVER_FAIL_REASON,
     MANUAL_ANSWERS,
     MARK_COUNTS,
+    MARK_DROPPED,
+    MARK_EARLIER,
     MARK_FINDINGS_ERROR,
     MARK_GATE,
     MARK_MANUAL,
@@ -54,7 +59,7 @@ from .configuration.step_texts import (
     UNCLEAR_REASONS,
     UNPROVEN_NOTE,
 )
-from .configuration.verdicts import PLAN_ERROR, SCRIPT, SPEC_CONFLICT, SUCCESS_VERDICTS, VERDICT_STRICTNESS
+from .configuration.verdicts import EXAMINER, PLAN_ERROR, SCRIPT, SPEC_CONFLICT, SUCCESS_VERDICTS, VERDICT_STRICTNESS
 from .event_cause import code_of_reason
 from .findings import findings_counts, findings_error, has_blocking
 
@@ -313,15 +318,26 @@ def _is_manual_row(row: object) -> bool:
     return row.get("answer") in MANUAL_ANSWERS and isinstance(row.get("evidence"), str) and bool(row["evidence"].strip())
 
 
+def _is_answer_row(row: object, words: tuple[str, ...] = ()) -> bool:
+    """-> True for one answer to a finding: its id, a reason and, when WORDS are given, one of them as the answer."""
+    if not isinstance(row, dict) or not all(isinstance(row.get(key), str) and row[key].strip() for key in (FINDING_ID_KEY, "reason")):
+        return False
+    return not words or row.get("answer") in words
+
+
 def mark_shape_ok(key, value) -> bool:
     """True when a dict mark has the keys its readers index: plan_gap {cause, text} (or {} for no gap), gate {kind, why}, both str;
-    manual rows {item, answer, evidence}. Other marks: True. Call after the type check."""
+    manual rows {item, answer, evidence}; earlier rows {id, answer, reason}, dropped rows {id, reason}. Other marks: True. Call after the type check."""
     if key == MARK_PLAN_GAP:
         return value == {} or (isinstance(value.get("cause"), str) and isinstance(value.get("text"), str))
     if key == MARK_GATE:
         return isinstance(value.get("kind"), str) and isinstance(value.get("why"), str)
     if key == MARK_MANUAL:
         return all(_is_manual_row(row) for row in value)
+    if key == MARK_EARLIER:
+        return all(_is_answer_row(row, EARLIER_ANSWERS) for row in value)
+    if key == MARK_DROPPED:
+        return all(_is_answer_row(row) for row in value)
     return True
 
 
@@ -394,6 +410,8 @@ def verdict(role, text, report_id="") -> tuple[str, str]:
     if block is None:
         return _uncounted_nit(role, result, text, safe)
     result = _with_block(result, block, allowed, safe, m.group(1) if m else None)
+    if role in AUDITORS:
+        return _audit_verdict(role, result, block)
     return _findings_verdict(role, result, block, text, safe)
 
 
@@ -402,6 +420,13 @@ def _uncounted_nit(role, result, text, safe) -> tuple[str, str]:
     findings reason: the nit is in no list, so the store would lose it."""
     if role == REVIEWER and result[0] in SUCCESS_VERDICTS and NIT_ONLY_RE.search(text):
         return safe, f"{FINDINGS_ERROR_REASON}: the counts line has a nit but the report has no valid status block"
+    return result
+
+
+def _audit_verdict(role, result, block) -> tuple[str, str]:
+    """RESULT, the auditor verdict; its CLEAN over a wrong or risky finding of the status block is FIXES. An examiner has a list of its own (examiner.judge)."""
+    if role != EXAMINER and result[0] == CLEAN and has_blocking(block.get(FINDINGS_KEY, [])):
+        return FIXES, FINDINGS_OVER_CLEAN_REASON
     return result
 
 

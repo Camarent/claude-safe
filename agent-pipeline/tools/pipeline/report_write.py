@@ -9,6 +9,7 @@ import re
 
 from .configuration import (
     DONE,
+    ESCALATE,
     FIX_CAUSES,
     FIX_DECISION_KEY,
     FIX_FILES_KEY,
@@ -22,12 +23,13 @@ from .configuration import (
 )
 from .configuration.entry_flow import CARD_KEY, CARD_RESEARCH_KEY, EXAMINER_STEP_PREFIX, PROBE_STEP_PREFIX, UNCHECKED_KEY
 from .configuration.event_causes import CODE_STUB
-from .configuration.status_marks import FINDINGS_KEY, MARK_FINDINGS_ERROR, MARK_TYPES, MARK_VERDICT
-from .configuration.verdicts import EXAMINER, ROLES, VERDICT_STRICTNESS
+from .configuration.status_marks import FINDINGS_KEY, MARK_DROPPED, MARK_FINDINGS_ERROR, MARK_SHAPES, MARK_TYPES, MARK_VERDICT
+from .configuration.verdicts import AUDITORS, CLEAN, EXAMINER, FIXES, ROLES, VERDICT_STRICTNESS
 from .entry_probe import card_fault, card_text
 from .event_cause import code_of_reason
 from .examiner import report_fault
 from .fixer_report import HEADER_FIELDS, parse_header, report_decision, report_files, report_root_cause
+from .open_findings import answer_fault, dropped, named, ref
 from .report_marks import status_fence
 from .verdicts import status_block, verdict
 
@@ -75,9 +77,10 @@ def _check_status(fields: dict, words: tuple[str, ...]) -> None:
     block = status_block(status_fence(fields)) or {}
     if MARK_FINDINGS_ERROR in block:
         raise ReportError(block[MARK_FINDINGS_ERROR])
-    dropped = [key for key in fields if key in MARK_TYPES and key not in block]
-    if dropped:
-        raise ReportError(f"wrong type or shape: {', '.join(f'{key} takes a {MARK_TYPES[key].__name__}' for key in dropped)}")
+    lost = [key for key in fields if key in MARK_TYPES and key not in block]
+    if lost:
+        takes = (f"{key} takes {MARK_SHAPES.get(key) or f'a {MARK_TYPES[key].__name__}'}" for key in lost)
+        raise ReportError(f"wrong type or shape: {', '.join(takes)}")
     if not _is_text_list(fields.get(UNCHECKED_KEY, [])):
         raise ReportError(f"{UNCHECKED_KEY} takes a list of texts")
 
@@ -97,9 +100,10 @@ def _probe_report(raw: str) -> str:
     return f"{VERDICT_PREFIX}{DONE}\n{card_text(fields[CARD_KEY], research)}"
 
 
-def task_report(raw: str, role: str = "", step: str = "") -> str:
+def task_report(raw: str, role: str = "", step: str = "", asked: list[dict] | None = None) -> str:
     """-> the report of ROLE on STEP from RAW: the VERDICT line, the body, the status block. An unknown ROLE may use every verdict word.
-    ReportError also when the driver would read another verdict than the one given, or none it can act on. The examiner's steps have readers of their own."""
+    ReportError also when the driver would read another verdict than the one given, or none it can act on. The examiner's steps have readers of their own.
+    ASKED: the findings this session must answer by id (open_findings.asked_by); None when nothing says so."""
     if role == EXAMINER and step.startswith(PROBE_STEP_PREFIX):
         return _probe_report(raw)
     fields, body = split_input(raw)
@@ -119,7 +123,17 @@ def task_report(raw: str, role: str = "", step: str = "") -> str:
             raise ReportError(f"the driver reads this {word} report as {read}: {reason}")
     if role == EXAMINER and step.startswith(EXAMINER_STEP_PREFIX) and (fault := report_fault(step, text, word)):
         raise ReportError(fault)
+    if fault := _answer_fault(role, text, word, asked):
+        raise ReportError(fault)
     return text
+
+
+def _answer_fault(role: str, text: str, word: str, asked: list[dict] | None) -> str:
+    """-> why the findings of report TEXT with verdict WORD, or its answers to the findings ASKED, are refused; "" when they stand."""
+    if role in AUDITORS and word in (CLEAN, FIXES, ESCALATE):
+        return answer_fault(role != EXAMINER, text, word, asked)
+    unknown = [row["id"] for row in dropped(text) if asked is not None and not named(row["id"], asked)]
+    return f"{MARK_DROPPED} names no finding of this plan: {', '.join(unknown)}; the ids are {', '.join(map(ref, asked or []))}" if unknown else ""
 
 
 def _header_line(key: str, value: object) -> str:

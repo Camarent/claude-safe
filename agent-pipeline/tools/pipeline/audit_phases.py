@@ -3,15 +3,15 @@
 import os
 import shlex
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from . import gitx, plan_files
 from .audit_batch import ARCH_AGENT, COMBINED_FLAG, SEC_AGENT, combined_audit, combined_clause
-from .audit_fix_plan import fix_step
+from .audit_fix_plan import audits_ask, earlier_ask, fix_step
 from .audit_fix_size import fix_rounds as _fix_rounds
 from .audit_fix_size import small_fix
 from .audit_format import PromptSpec, audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
-from .audit_intake import SEC_RUNS_FLAG, audit_report_name, fix_nits_clause, nits_clause, nits_rerun, opus_gap, sec_runs
+from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
 from .audit_scan_phases import pr_alerts_phase, scans_phase
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
@@ -39,9 +39,9 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.entry_flow import EXAMINER_MODEL_KEY
+from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .examiner import exam_prompt, examiner_kinds
-from .fix_cover import cover_clause
 from .steps_history import history
 from .steps_phase import last_verdict, step
 from .util import append_event, paths, read_text
@@ -99,11 +99,12 @@ def _audit_effort_model(flags, ag, suffix, small):
 
 @dataclass(frozen=True, slots=True)
 class AuditRun:
-    """What every audit step of one round reads: the flags, whether AUDIT.md has audit tools, and whether the fixes are small (Haiku)."""
+    """What every audit step of one round reads: the flags, whether AUDIT.md has audit tools, whether the fixes are small (Haiku), and the stage log."""
 
     flags: dict
     has_audit_md: bool
     small: bool
+    evs: list[dict] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,12 +120,19 @@ class AuditStep:
 
 
 def _audit_step(a, cfg, run: AuditRun, spec: AuditStep):
-    """One audit step. spec.esc: the Opus rerun after the first pass said ESCALATE (id `k` + escalate suffix, same report file)."""
+    """One audit step. A re-audit, the Opus rerun and a first pass that runs again carry the findings the report before left open: the brief asks for an answer
+    to each, and the dispatch event holds them."""
+    earlier, asked = earlier_ask(a, run.evs, spec.k, spec.suffix)
+    return {**_build_audit(a, cfg, run, spec, earlier), EVENT_ASKED_KEY: asked}
+
+
+def _build_audit(a, cfg, run: AuditRun, spec: AuditStep, earlier: str) -> dict:
+    """The step of _audit_step, EARLIER being its text on the earlier findings.
+    spec.esc: the Opus rerun after the first pass said ESCALATE (id `k` + escalate suffix, same report file)."""
     flags, k, ag, suffix, esc, why = run.flags, spec.k, spec.ag, spec.suffix, spec.esc, spec.why
     if ag == EXAMINER:  # its one look after the fixes decides: FIXES there goes to the lead, never into a second fix round
-        return step(
-            k + suffix, ag, cfg.get(EXAMINER_MODEL_KEY), exam_prompt(a, cfg, k, suffix), {CLEAN, NOT_CHECKED} if suffix else {*spec.ok, NOT_CHECKED}, None, why
-        )
+        ok = {CLEAN, NOT_CHECKED} if suffix else {*spec.ok, NOT_CHECKED}
+        return step(k + suffix, ag, cfg.get(EXAMINER_MODEL_KEY), exam_prompt(a, cfg, k, suffix, earlier), ok, None, why)
     effort, model = _audit_effort_model(flags, ag, suffix, run.small)
     if esc:
         model = AUDITOR_ESCALATE_MODEL
@@ -150,6 +158,7 @@ def _audit_step(a, cfg, run: AuditRun, spec: AuditStep):
                 rng=stage_range(a, cfg, audit_dir),
                 findings=newest_findings(a, audit_dir),
                 security=ag == SEC_AGENT or (ag == ARCH_AGENT and not flags.get(SEC_RUNS_FLAG)),
+                earlier=earlier,
             ),
         )
         + combined_clause(flags, ag)
@@ -277,7 +286,7 @@ def _fix_phases(a, cfg, run: AuditRun, tasks, audit_dir, bad, rnd=1):
     flags = run.flags
     prev = "" if rnd == 1 else f"-{rnd}"  # suffix of the audit reports that asked for these fixes
     suffix = f"-{rnd + 1}"  # suffix of the re-audit that follows
-    reports = ", ".join(f".work/{stage}/audits/{k}{prev}.md" for k, _ in bad)
+    what, asked = audits_ask(a, run.evs, [k for k, _ in bad], rnd)
     # The fixes are planned like any other work: architect adds tasks with their `Depends:` lines to TASKS.md; decide() then runs them
     # through the normal dispatch (dev -> reviewer -> merger) before it gets here again, and only the audits that asked run a second time.
     yield [
@@ -286,11 +295,10 @@ def _fix_phases(a, cfg, run: AuditRun, tasks, audit_dir, bad, rnd=1):
             tasks,
             f"fix-plan-{rnd}",
             [f".work/{stage}/audits/{k}{prev}.md" for k, _ in bad],
-            f"the audits found blocker / should-fix items in {reports}."
-            + cover_clause(a.dir, [k + prev for k, _ in bad])
-            + (fix_nits_clause(a.dir, stage, [k for k, _ in bad]) if rnd == 1 else ""),
+            what,
             f"fix-plan-{rnd}",  # the lead cache is per round: round 2 must not get round 1's leads
             f"{', '.join(k + prev for k, _ in bad)} said FIXES",
+            asked,
         )
     ]
     # After the fix tasks have run: every audit that said FIXES runs once more (-2); an audit that was CLEAN is never re-run.
@@ -335,7 +343,7 @@ def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]
         evs.append(e)
     # the context and plan-vs-changes slices rebuild on the current head first, so the re-run auditor reads them, not the older head's
     context = reaudit_context_steps(a, cfg, audit_dir_of(a, cfg), has_audit_md, suffix)
-    run = AuditRun(flags, has_audit_md, small)
+    run = AuditRun(flags, has_audit_md, small, evs)
     return context + [
         _audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES}, suffix, "fix plan needs a report of the current stage head: re-run"))
         for k, ag in bad
@@ -358,7 +366,7 @@ def _first_audits(a, cfg, audit_dir, has_ux, combined=False):
 
 def _escalated_steps(a, cfg, flags, has_audit_md, small, evs, kinds):
     """-> the one Opus rerun step for each audit in KINDS whose first pass said ESCALATE (none yet run); an Opus rerun never escalates again."""
-    run = AuditRun(flags, has_audit_md, small)
+    run = AuditRun(flags, has_audit_md, small, evs)
     return [
         _audit_step(
             a,
@@ -383,7 +391,7 @@ def audit_verdict(evs, k) -> str | None:
 def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
     """The first audits and the arch audit in one parallel batch (BESIDE: extra steps that start with them), then the Opus rerun of each that said ESCALATE."""
     arch = ("audit-arch", "arch-auditor")
-    run = AuditRun(flags, has_audit_md, small)
+    run = AuditRun(flags, has_audit_md, small, evs)
     batch = [_audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES, ESCALATE} if ag in AUDITOR_ESCALATE else {CLEAN, FIXES})) for k, ag in [*first, arch]]
     yield [*beside, *batch]
     esc = _escalated_steps(a, cfg, flags, has_audit_md, small, evs, [*first, arch])
@@ -401,7 +409,7 @@ def _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad) -> It
     if rerun:
         yield rerun
         return
-    yield from _fix_phases(a, cfg, AuditRun(flags, has_audit_md, small), tasks, audit_dir, bad2, 2)
+    yield from _fix_phases(a, cfg, AuditRun(flags, has_audit_md, small, evs), tasks, audit_dir, bad2, 2)
 
 
 def examiner_rounds(a, cfg, flags, tasks, evs) -> Iterator[list[dict]]:
@@ -409,7 +417,7 @@ def examiner_rounds(a, cfg, flags, tasks, evs) -> Iterator[list[dict]]:
     kinds = examiner_kinds(a, cfg)
     if not kinds:
         return
-    run = AuditRun(flags, False, _small_fix(a, tasks, flags))
+    run = AuditRun(flags, False, _small_fix(a, tasks, flags), evs)
     yield [_audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES})) for k, ag in kinds]
     bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == FIXES]
     if not bad:
@@ -453,7 +461,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     small = not combined and _small_fix(a, tasks, flags)  # the combined audit is never lowered to Haiku
 
     has_audit_md = "```audit-tools" in audit_md
-    run = AuditRun(flags, has_audit_md, small)
+    run = AuditRun(flags, has_audit_md, small, evs)
 
     yield from _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md)
     yield from scans_phase(a, cfg)

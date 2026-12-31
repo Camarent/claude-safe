@@ -15,7 +15,9 @@ Remit: the feature diff (the brief's range) is the start point; then the places 
 - Each doc statement the code now contradicts or omits: `FIXES`, one line per statement with the `<doc>` path and the heading or symbol and what the code does.
 - Each changed behaviour with no test: `FIXES`, one line with `<file>:<line>`.
 - Each test the change made stale: `FIXES`, one line with `<file>:<line>` and the removed behaviour. Stale: it pins behaviour the diff removed, or calls code nothing but tests reaches after the diff.
-- A finding names the whole class: every doc, test and form the same fault is in (search for the old name or wording), not only the first hit.
+- A blocker or should-fix finding names the whole class (a nit names its one place): every doc, test and form the same fault is in (search for the old name or wording), not only the first hit.
+- Finding ids: `~/.claude/practices/audits.md`. Example:
+  `{"verdict": "FIXES", "findings": [{"id": "D1", "severity": "risky", "file": "<path>", "line": 42, "text": "Setup names a removed option"}], "earlier": [{"id": "D2", "answer": "fixed", "reason": "<what you saw>"}, {"id": "D1", "answer": "open", "reason": "<what you saw>"}]}`
 - Nothing stale and every changed behaviour tested: `CLEAN`.
 - Cannot read the diff or the docs folder: `BLOCKED` with the command and the error line.
 - Cite config and doc files by symbol or heading, never `file:line`; code files keep `file:line`.

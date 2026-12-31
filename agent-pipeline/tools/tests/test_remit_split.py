@@ -1,12 +1,11 @@
 """remit_split: the pure split of an auditor report (older files, open roadmap items, out-of-remit items) and its import-cycle freedom."""
 
+import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from argparse import Namespace
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import remit_split
@@ -60,43 +59,31 @@ class RemitSplitTest(unittest.TestCase):
         self.assertEqual(out.stdout.strip(), "False False True")
 
 
-class PriorFindingTest(unittest.TestCase):
-    """A re-audit that lists an unfixed finding of the report before it under a heading that never blocks."""
+class ListedFindingTest(unittest.TestCase):
+    """A re-audit whose severe lines all stand under a heading that never blocks, and the findings its status block lists as blocking."""
 
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.a = Namespace(dir=tmp.name, stage="s")
-        self.audits = Path(tmp.name, WORK_DIR, "s", "audits")
-        self.audits.mkdir(parents=True)
-        self.prior("audit-arch", "- A1 high (ran): the import drops the last row of a file\n- should-fix: the export writes the header line twice\n")
+    def verdict(self, lines, *ids, heading=REAUDIT_OLDER_HEADING, asked=()):
+        found = [{"id": i, "severity": "risky", "file": "a.py", "line": 1, "text": "rows are lost"} for i in ids]
+        block = f"```json status\n{json.dumps({'verdict': FIXES, 'findings': found})}\n```\n"
+        body = f"# r, b (abc1234)\nVERDICT: FIXES\nsummary, W1 again\n{heading}\n{lines}\n{block}"
+        a = Namespace(dir="/nowhere", stage="s")
+        return remit_split.remit_verdict(a, {"role": "arch-auditor", "task": "audit-arch-2", "findings_asked": asked}, FIXES, body)[0]
 
-    def prior(self, name, text):
-        (self.audits / f"{name}.md").write_text(f"# r, b (abc1234)\nVERDICT: FIXES\n{text}", encoding="utf-8")
+    def test_a_finding_of_an_older_file_does_not_block(self):
+        for heading in (REAUDIT_OLDER_HEADING, OFF_ENTRY_HEADING):
+            with self.subTest(heading=heading):
+                self.assertEqual(self.verdict("- A7 medium: the parser reads a stale cache", "A7", heading=heading), CLEAN)
+        self.assertEqual(self.verdict("- high: the parser reads a stale cache"), CLEAN)
 
-    def verdict(self, lines, step="audit-arch-2", heading=REAUDIT_OLDER_HEADING):
-        body = f"# r, b (abc1234)\nVERDICT: FIXES\n{heading}\n{lines}\n"
-        return remit_split.remit_verdict(self.a, {"role": "arch-auditor", "task": step}, FIXES, body)[0]
+    def test_after_a_report_without_ids_every_finding_blocks(self):
+        for asked in ([{"id": "ALL"}], None):  # None: a re-audit an older version started
+            with self.subTest(asked=asked):
+                self.assertEqual(self.verdict("- A7 medium: the parser reads a stale cache", "A7", asked=asked), FIXES)
 
-    def test_a_finding_of_the_report_before_it_still_blocks(self):
-        for lines in (
-            "- A1 high: rows are lost",
-            "- high A1: rows are lost",
-            "### A1 rows are lost\nSeverity: high",
-            "- should-fix: The export writes the header line twice, still",
-            "- should-fix: still open: the export writes the header line twice",
-        ):
-            with self.subTest(lines=lines):
-                self.assertEqual(self.verdict(lines), FIXES)
-                self.assertEqual(self.verdict(lines, heading=OFF_ENTRY_HEADING), FIXES)
-
-    def test_a_new_finding_in_an_older_file_does_not_block(self):
-        self.assertEqual(self.verdict("- A7 high: the parser reads a stale cache"), CLEAN)
-
-    def test_the_third_audit_knows_the_first_report_and_not_what_never_blocked(self):
-        self.prior("audit-arch-2", f"{REAUDIT_OLDER_HEADING}\n- A9 high: the parser reads a stale cache\n")
-        self.assertEqual(self.verdict("- A1 high: rows are lost", step="audit-arch-3"), FIXES)
-        self.assertEqual(self.verdict("- A9 high: the parser reads a stale cache", step="audit-arch-3"), CLEAN)
+    def test_a_listed_finding_named_elsewhere_or_nowhere_blocks(self):
+        for ids in (("W1",), ("A7", "W1"), ("A9",), ("A70",)):
+            with self.subTest(ids=ids):
+                self.assertEqual(self.verdict("- A7 high: the parser reads a stale cache", *ids), FIXES)
 
 
 if __name__ == "__main__":

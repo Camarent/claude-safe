@@ -1,5 +1,7 @@
 """Fix tasks cover a class of fault and the entries that failed: the clauses of the fix-plan brief that ask for it, and the start checks that read it back."""
 
+from collections.abc import Collection
+
 from .configuration import AUDIT_STEP_PREFIX, EV_REPORT, EV_SKIP, FIXES, project
 from .configuration.entry_flow import (
     CARDS_DIR,
@@ -71,9 +73,10 @@ def _exam_verdicts(evs: list[dict]) -> tuple[dict[str, str], bool]:
     return looks, FIXES in others.values()
 
 
-def scope_problems(d: str, evs: list[dict], texts: dict[str, str]) -> list[str]:
+def scope_problems(d: str, evs: list[dict], texts: dict[str, str], wrong: Collection[str] = ()) -> list[str]:
     """-> the `fix-scope:` problems of the fix-plan round that answers the examiners, TEXTS being the task files it added to stage folder D: an entry they
-    failed that no task names, and, when only examiners asked for fixes, a task for an entry they found met."""
+    failed that no task names, and, when only examiners asked for fixes, a task for an entry they found met. WRONG: the entries whose every finding the
+    plan drops as wrong; they need no task."""
     looks, others = _exam_verdicts(evs)
     failed = {entry for entry, verdict in looks.items() if verdict == FIXES}
     if not failed:
@@ -82,7 +85,7 @@ def scope_problems(d: str, evs: list[dict], texts: dict[str, str]) -> list[str]:
     planned = {tid: {e.id for e in entries_of_text(entries, text)} for tid, text in texts.items()}
     probs = [
         f"{FIX_SCOPE_PREFIX} the examiner failed {entry}, but no fix task has the header line `{ENTRY_HEADER}: {entry}`"
-        for entry in sorted(failed - set().union(*planned.values()))
+        for entry in sorted(failed - set(wrong) - set().union(*planned.values()))
     ]
     if not others:
         probs += [

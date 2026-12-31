@@ -20,6 +20,7 @@ from .configuration import (
     project,
     tool_cmd,
 )
+from .configuration.event_causes import EVENT_ASKED_KEY
 from .event_cause import script_ids
 from .run import Run
 from .steps_dispatch import dispatch_task, task_type
@@ -126,6 +127,7 @@ def _phase_dispatch(st, rid) -> dict:
         "effort": st["effort"],
         "why": st["why"],
         "prompt": st["prompt"].replace("{rid}", rid),
+        **({EVENT_ASKED_KEY: st[EVENT_ASKED_KEY]} if EVENT_ASKED_KEY in st else {}),  # logged on the dispatch event (the findings to answer)
         **({"head": st["head"]} if st.get("head") else {}),  # logged on the dispatch event (the stage head a final-test ran on)
     }
 
