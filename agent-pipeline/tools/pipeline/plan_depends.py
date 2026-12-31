@@ -7,6 +7,7 @@ import re
 from .configuration import NEEDS_SEP, TASKS_FILE
 from .plan_files import PATH_FILE, paths_in
 from .plan_rules_gates import transitive_deps
+from .shared_lists import is_shared_list
 from .task_text import done_block, field_block, lines
 from .util import read_text
 
@@ -54,7 +55,7 @@ def _on_base(repo, path) -> bool:
 def _closure_problems(d, e, universe, repo=None) -> list[str]:
     """-> messages for each path task E reads that a task outside E's transitive depends closure predicts. UNIVERSE is every entry of the stage. A path
     of a Needs line is always a problem; one only the Pattern, Test or Done names is one when it is missing on the base and E does not write it itself
-    (two tasks that write one file are plan_edges.task_conflict); one only the Goal names gives a `goal-path:` warning. No finding on a named path when
+    (two tasks that write one file are plan_edges.task_conflict) and it is no shared list, which orders nothing; one only the Goal names gives a `goal-path:` warning. No finding on a named path when
     the other task depends on E (a Depends line on it would cycle)."""
     f = os.path.join(d, e["id"] + ".md")
     if not os.path.isfile(f):
@@ -62,7 +63,7 @@ def _closure_problems(d, e, universe, repo=None) -> list[str]:
     text = read_text(f)
     own = set(paths_in(text))
     used = _needed_paths(text)
-    verified = {p for p in _verified_paths(text) - used - own if not _on_base(repo, p)}
+    verified = {p for p in _verified_paths(text) - used - own if not _on_base(repo, p) and not is_shared_list(p)}
     goal = {p for p in _goal_paths(text) - used - own - verified if not _on_base(repo, p)}  # a file on the base may be named for orientation only
     closure = transitive_deps(universe, e["id"])
     probs: list[str] = []

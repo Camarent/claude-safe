@@ -3,8 +3,7 @@
 A test file that a `mentions` finding names is added to the task's Predicted paths. A task whose Predicted paths would
 pass TASK_FILES_FAIL after the add is left unchanged (`split:`). Two tasks whose paths then conflict (plan_edges.task_conflict)
 get a dependency (edit-task --depends: the later id depends on the earlier) unless a depends path already orders them.
-The command also drops each `depends` edge without a reason (plan_edges.drop_needless); `cs-plan run` leaves those to the
-architect, who may know a reason the plan does not state yet.
+No edge is ever removed: a `needless-edge:` finding is the planner's to resolve (plan_edges).
 """
 
 import os
@@ -14,7 +13,7 @@ from . import plan_files as pf
 from .cli_plan_batch import add_depends, after_depends
 from .configuration import TASK_FILE_RE, TASK_FILES_FAIL
 from .plan_check_task import check_test_refs
-from .plan_edges import drop_needless, task_conflict, test_commands
+from .plan_edges import task_conflict, test_commands
 from .plan_finding_fmt import MENTIONS_RE
 from .plan_phases import PlanError
 from .plan_pins import pinning_tests
@@ -62,7 +61,7 @@ def _shared_depends(d, grown) -> list[str]:
     return notes
 
 
-def _grow_paths(d, repo) -> tuple[list[str], list[str]]:
+def fix_stage_report(d, repo) -> tuple[list[str], list[str]]:
     """-> (ids of the tasks of stage folder D whose Predicted paths grew, in file order; the report lines: `split:`, `depends:` and `note:`). REPO is the repo the tasks run in."""
     fixed, notes = [], []
     for name in sorted(os.listdir(d)):
@@ -87,12 +86,6 @@ def _grow_paths(d, repo) -> tuple[list[str], list[str]]:
     return fixed, notes
 
 
-def fix_stage_report(d, repo) -> tuple[list[str], list[str]]:
-    """The whole repair of `cs-plan check --fix`: grow the Predicted paths, then drop the needless edges. -> _grow_paths, with a `dropped:` line per edge."""
-    fixed, notes = _grow_paths(d, repo)
-    return fixed, notes + drop_needless(d, repo)
-
-
 def fix_stage(d, repo) -> list[str]:
-    """-> ids of the tasks of stage folder D whose Predicted paths grew, in file order. REPO is the repo the tasks run in. No edge is dropped."""
-    return _grow_paths(d, repo)[0]
+    """-> ids of the tasks of stage folder D whose Predicted paths grew, in file order. REPO is the repo the tasks run in."""
+    return fix_stage_report(d, repo)[0]

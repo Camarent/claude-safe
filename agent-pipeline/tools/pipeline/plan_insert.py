@@ -11,7 +11,7 @@ import re
 from . import plan_check_stage, plan_check_task, plan_derive, plan_rows, plan_ui
 from . import plan_files as pf
 from .configuration import project
-from .plan_edges import task_conflict, test_commands
+from .plan_edges import state_need, task_conflict, test_commands
 from .util import read_text, write_text
 
 TASK_REF = re.compile(r"(?<=/)task-\d+(?=/)|\btask-(\d+)\b")  # a path segment `/task-N/` (a worktree dir) keeps its name: group 1 is None for it
@@ -162,6 +162,14 @@ def _plan(a, d, ents, before, paths):
     return new, ren
 
 
+def _report_insert(d, ents, new_id, target) -> None:
+    """Say that task NEW_ID is written, whatever the plan check then finds: a second run would insert it again. TARGET, which waits for it, names its files
+    on the `Inputs:` line when nothing else in its text gives the reason: `--before` states that need."""
+    waits = new_id in next(e["depends"] for e in ents if e["id"] == target)
+    stated = waits and state_need(d, ents, new_id, target, plan_check_task.repo_of(d))
+    print(f"inserted {new_id}" + (f"; {target} waits for it" if waits else "") + (" and names its files on `Inputs:`" if stated else ""))
+
+
 def insert_task(a) -> tuple[int, list[str]]:
     """Apply `task --before`. -> (task count, plan check problems) of the result."""
     d = pf.stage_dir(a)
@@ -191,4 +199,5 @@ def insert_task(a) -> tuple[int, list[str]]:
     )
     pf.write_tasks(d, [*ents, new])
     plan_ui.mark_ui(d, paths, project(a.dir))
+    _report_insert(d, [*ents, new], new["id"], ren.get(f"task-{a.before}", f"task-{a.before}"))
     return plan_check_stage.check_stage(d)

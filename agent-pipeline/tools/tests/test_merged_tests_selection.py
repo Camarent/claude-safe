@@ -235,6 +235,7 @@ class SharedTestFile(Case):
 
     def setUp(self):
         super().setUp()
+        self.configure(affected_test_cmd={"*": f"{self.script} {{files}}"})  # the patterns that make a test file name count
         self.commit(SHARED, "".join(f"line {n}\n" for n in range(20)))
         rows = "".join(f"- {t} work - review: task\n" for t in (T1, T2))
         (self.work / "TASKS.md").write_text(f"# Stage: s\nflags: no-audit no-retro no-index no-push no-clean\nGraph: depends\n\n## Tasks\n{rows}\n## Graph\n")

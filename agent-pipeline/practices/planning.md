@@ -75,7 +75,7 @@ Phase gate: a UI phase that has no owner step or real-data run is not done. Its 
 ## Levels and repair (`cs-plan check`)
 - Each finding is marked `[error]` or `[advisory]`. An error blocks the plan: clear every error before the report, and the check must print `OK`. An advisory never blocks: fix it only when cheap.
 - `cs-plan rewave` is removed. Order a task after the one it shares a Predicted source file with: `edit-task --id N --depends M` (the later task depends on the earlier one).
-- `cs-plan check --stage S --fix` repairs the mechanical findings first, then checks. It also drops each `needless-edge:`; a task that so loses the way to an earlier task it has a reason to wait for gets an edge to that task. State a real reason in the plan before you run it. `cs-plan run` never drops an edge by itself. Run the check again after it: a finding that stays needs a hand edit.
+- `cs-plan check --stage S --fix` repairs the mechanical findings first, then checks. It removes no `depends` edge. Run the check again after it: a finding that stays needs a hand edit.
 
 ## Check-error fixes (`cs-plan check` prefixes)
 Each check prefix and the fix. The prefix is the first word of the `cs-plan check` error.
@@ -109,10 +109,15 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - A part-one, part-two, part-three series over distinct files has no `depends` between the parts. Each part is its own task, free to start as soon as its `depends` are merged.
 - Keep plans wide: a `depends` edge needs a reason a script can see (`plan_edges.py`), else it is the error `needless-edge:`. The reasons:
   - the two tasks share a Predicted source file (the check fails without the edge);
-  - the later task names, in `Inputs:`, `Pattern:`, `Test:` or `Done:`, a file or a symbol the earlier one makes;
-  - the later task names on its `Inputs:` line a file the earlier one changes: the way to say "I need that change".
-- Test files and docs files order nothing: tasks that share only those start together, and the merge rebases them or hands a conflict to the merge-fix step. A test file is what the test-file name rule and the patterns of `affected_test_cmd` say; a docs file is what the docs-only rule says. The plan check and the scheduler ask the same function. A `(mass)` entry orders any file.
-- The finding is an error only in a plan whose planner was asked for the reasons: the planning dispatch (`cs-plan run`, a phase plan) puts the rule in the brief and records `edge_reasons_asked` in the stage folder's `metrics.jsonl`. In any other plan (older, or written by hand) it is the warning `needless-edge-old:`, and `--fix` drops no edge.
+  - the later task names a source file the earlier one writes, on any line except `Predicted paths:`, `Affected tests:`, `Scope:` and `Depends:`; its `Inputs:` and `Needs:` lines may name any file of the earlier task;
+  - its `Inputs:`, `Needs:`, `Pattern:`, `Test:` or `Done:` names a file or a symbol the earlier one makes;
+  - the later task writes only tests or docs and the earlier one writes source;
+  - a source file the later task edits already mentions a source file of the earlier one (an import).
+- No script removes an edge. The planner decides each `needless-edge:` edge: the need is real, so it names the file on `Inputs:` (the message prints one command with all files; it replaces the line); or there is none, so it removes the edge with the printed `edit-task --depends` commands, which keep the orders that ran through it.
+- A shared list (`.ruff-baseline/`) orders nothing: only an `Inputs:` or `Needs:` line that names it is a reason.
+- `cs-plan task --before N` writes the new task's files on the `Inputs:` line of task N when nothing else there gives the reason, and prints `inserted task-M` also when the plan check then fails: do not run it again.
+- Test files and docs files order nothing: tasks that share only those start together, and the merge rebases them or hands a conflict to the merge-fix step. A test file is what the test-file name rule and the patterns of `affected_test_cmd` both say; in a project without such patterns a shared test file orders like any other. A docs file is what the docs-only rule says. The plan check and the scheduler ask the same function. A `(mass)` entry orders any file.
+- The finding is an error only in a plan whose planner was asked for the reasons: the planning dispatch (`cs-plan run`, a phase plan) puts the rule in the brief and, once the planner has reported, records `edge_reasons_asked` in the stage folder's `metrics.jsonl`. In any other plan (older, or written by hand) it is the warning `needless-edge-old:`.
 - Edges to a manual step (`ops-N`) and edges of a started task are not judged. A Goal that names a file another task makes is only a warning (`goal-path:`).
 - Never add an edge by layer (tests, docs, wiring) or by habit. The plan sets no width cap: starts are capped at runtime by `max_parallel_tasks` (`MAX_PARALLEL_TASKS_KEY`).
 - ignored-done: a Done clause that needs a change to a git-ignored path is not planned. Name a tracked file for the change, or an `ops-N` step for the lead to run.

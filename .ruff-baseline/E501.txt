@@ -521,6 +521,7 @@ E501	agent-pipeline/tools/pipeline/plan_convert.py	plan_chunks	1
 E501	agent-pipeline/tools/pipeline/plan_covers.py	covers_value	1
 E501	agent-pipeline/tools/pipeline/plan_delete_users.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_delete_users.py	delete_split_problems	1
+E501	agent-pipeline/tools/pipeline/plan_depends.py	_closure_problems	1
 E501	agent-pipeline/tools/pipeline/plan_depends.py	depends_line_problems	1
 E501	agent-pipeline/tools/pipeline/plan_derive.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_derive.py	_resolve	1
@@ -548,8 +549,8 @@ E501	agent-pipeline/tools/pipeline/plan_entry_paths.py	check_affected_entries	1
 E501	agent-pipeline/tools/pipeline/plan_entry_paths.py	digest_pin_problems	1
 E501	agent-pipeline/tools/pipeline/plan_entry_paths.py	ignored_path_problems	2
 E501	agent-pipeline/tools/pipeline/plan_entry_paths.py	report_path_problems	1
-E501	agent-pipeline/tools/pipeline/plan_fix.py	_grow_paths	1
 E501	agent-pipeline/tools/pipeline/plan_fix.py	_shared_depends	1
+E501	agent-pipeline/tools/pipeline/plan_fix.py	fix_stage_report	1
 E501	agent-pipeline/tools/pipeline/plan_fix_guard.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_gate_cmd.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_gatemode.py	check_gate_modes	2

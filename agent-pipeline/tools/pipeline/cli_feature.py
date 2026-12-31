@@ -73,7 +73,7 @@ from .context_fallback import context_fallback
 from .ctx import Ctx
 from .feature_prompt import carried_sentence, ctx_path, ctx_sentence
 from .plan_dryrun import run_timed
-from .plan_edges import EDGE_RULE, record_asked
+from .plan_edges import ASKED_ENV, EDGE_RULE, record_asked
 from .plan_gate_cmd import full_gate_problem
 from .plan_phases import broken_phase_rows
 from .plan_rules_done import manual_tag
@@ -170,9 +170,8 @@ def _plan_phase(a, phase, runner, parts) -> list[str]:
     with metrics.timed(parts, "context_s"):
         phase_ctx(a, phase)
     print(progress.phase_line(folder, f"phase context done in {parts['context_s']:.0f}s, architect planning"), flush=True)
-    record_asked(folder)
     with metrics.timed(parts, "architect_s"):
-        res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir), a.dir, None)
+        res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir), a.dir, None, env_extra=ASKED_ENV)
     if not os.path.exists(pf.tasks_path(folder)):
         why = ""
         if res.get("denials"):
@@ -180,6 +179,8 @@ def _plan_phase(a, phase, runner, parts) -> list[str]:
         if res.get("result"):
             why += "; session said: " + res["result"][:200].replace("\n", " ")
         return [f"{phase['dir']}: the architect wrote no {TASKS_FILE}{why}"]
+    if not res.get("error"):
+        record_asked(folder)
     with metrics.timed(parts, "checks_s"):
         n, found = plan_check_stage.check_stage(folder)
     probs = plan_check.errors_of(found)

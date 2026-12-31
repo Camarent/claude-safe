@@ -10,6 +10,9 @@ ENV_CLAUDE_FLAGS = "WAVE_CLAUDE_FLAGS"  # replaces DEFAULT_FLAGS for headless se
 HOST_AGENT_PREFIX = "pl-"
 ENV_REVIEW_DIR = "PIPELINE_REVIEW_DIR"  # set for the reviewer session only: the one directory it may edit (tools/review_guard.py)
 ENV_SCRATCH_DIR = "PIPELINE_SCRATCH_DIR"  # set for every agent session: the stage scratch dir WORK_DIR/<stage>/SCRATCH_DIR (also TMPDIR unless pipeline.json test_env sets it); review_guard lets the reviewer write there
+ENV_EDGE_REASONS = (
+    "PIPELINE_EDGE_REASONS"  # set for a planner session whose brief asks for a reason per depends edge: its own plan checks judge the edges (plan_edges)
+)
 ENV_REPORT_FILE = "PIPELINE_REPORT_FILE"  # set for every dispatched agent session: the absolute path of its report file, the only one cs_report.py then writes; the vibe pre_tool guard lets that one path be written outside the worktree
 ENV_REPORT_STEP = "PIPELINE_REPORT_STEP"  # the step of the report (`audit-exam-L7`): picks the readers of an examiner report
 ENV_REPORT_FILES = "PIPELINE_REPORT_FILES"  # fixer and plan review: the reports of the session, an os.pathsep list (report_input.py)
