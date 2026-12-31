@@ -56,15 +56,13 @@ SANDBOX_GIT_REF_MAX_BYTES = 64 * 1024 * 1024  # most bytes of a ref file the ses
 SANDBOX_OBJECTS_DIR = "/run/job-objects"  # inside: the real object folders, read-only
 SANDBOX_TEST_WORKERS = 2  # test workers of a test run in a session; they come on top of the shared pool
 SANDBOX_END_WAIT_S = 30  # most seconds the end of a session waits for the last process inside it
-SESSION_MARK = "sandboxed-session"  # file in the git folder of a job worktree a Vibe session worked in
+SESSION_MARK = "sandboxed-session"  # file in the git folder of a job worktree a Vibe session worked in: the folders it could write, one a line
 SESSION_GIT_ARGS = (
     "-c",
     "core.fsmonitor=false",
     "-c",
-    "core.hooksPath=/dev/null",
-    "-c",
     "safe.bareRepository=explicit",
-)  # git options for such a worktree: no program or git folder of the session's files runs or counts
+)  # git options for such a worktree: no monitor program runs and no bare repo in the tree counts
 SANDBOX_FIND_RUNS = ("-exec", "-execdir", "-ok", "-okdir")  # find actions that run the words behind them as a command
 SANDBOX_OUTSIDE_POLICY = "ask"  # vibe's own rule for a path outside its workdir: "ask" runs the call under auto-approve, the mounts bound it
 CONFINED_OUTSIDE_POLICY = "deny"  # the same without a sandbox: vibe refuses the call

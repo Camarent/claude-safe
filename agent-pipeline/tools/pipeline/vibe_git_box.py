@@ -239,12 +239,13 @@ def privates(folder, found) -> list[Private]:
     return [Private(folder, n, [c for c in found if c.common == common]) for n, common in enumerate(commons)]
 
 
-def mark(found) -> None:
-    """Record in the git folder of each linked worktree of FOUND that a session worked there: gitx then runs no hook and no monitor program on it."""
+def mark(found, writable) -> None:
+    """Record in the git folder of each linked worktree of FOUND that a session worked there and which folders it could WRITE: gitx then runs no hook from
+    them and no monitor program. The folders of earlier sessions stay."""
     for c in found:
         if c.linked:
-            with open(os.path.join(c.own, SESSION_MARK), "ab"):
-                pass
+            path = os.path.join(c.own, SESSION_MARK)
+            _write(path, "".join(f"{folder}\n" for folder in sorted({*_text(path).splitlines(), *writable})))
 
 
 def remove(path) -> None:

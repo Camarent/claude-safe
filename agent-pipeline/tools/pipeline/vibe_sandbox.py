@@ -42,7 +42,6 @@ from .configuration import (
     project,
     report_input_path,
 )
-from .configuration.gate_runs import ENV_WORKERS_HELD
 from .configuration.vibe_sandbox import (
     SANDBOX_CACHE_DIRS,
     SANDBOX_CMD,
@@ -259,10 +258,9 @@ def _session_dirs(mounts, box) -> None:
 
 
 def _workers() -> list[str]:
-    """-> the bwrap options that give a test run inside a fixed count of workers. It takes none from the shared pool: a session that can write the
-    pool's lock files can stop every other test run."""
-    names = {ENV_WORKERS_HELD: "1", **dict.fromkeys(TEST_WORKER_ENV_NAMES, str(SANDBOX_TEST_WORKERS))}
-    return [word for name, value in names.items() for word in ("--setenv", name, value)]
+    """-> the bwrap options that cap the workers of a test run inside. It takes them from a pool of its own in the private /tmp, by the free memory of the
+    host as any run: a session that could write the lock files of the shared pool could stop every other test run."""
+    return [word for name in TEST_WORKER_ENV_NAMES for word in ("--setenv", name, str(SANDBOX_TEST_WORKERS))]
 
 
 def _wait_for_end(info) -> None:
@@ -329,7 +327,7 @@ def entered(box) -> Generator[Start]:
         written = _layers(mounts, _own_files(box), private)
         boxes = _git(mounts, box, private, found)
         _git_settings(mounts, box, private)
-        vibe_git_box.mark(found)
+        vibe_git_box.mark(found, (worktree, os.path.abspath(box.scratch)))
         try:
             yield Start([*_command(mounts, box.home), *_workers(), "--info-fd", str(told.fileno()), "--chdir", worktree, "--"], (told.fileno(),))
         finally:

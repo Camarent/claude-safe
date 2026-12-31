@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import provider_vibe, routed_session, vibe_confine, vibe_guard, vibe_log, vibe_sandbox, worker_pool
-from pipeline.configuration import AGENT_TOOL_TIMEOUT_S, ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATCH_DIR
+from pipeline.configuration import AGENT_TOOL_TIMEOUT_S, ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATCH_DIR, ENV_TEST_WORKERS, TOOLS_DIR
 from pipeline.configuration.vibe_sandbox import SESSION_MARK
 from pipeline.vibe_behaviour import behaviour_reason
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -380,9 +380,12 @@ class EscapeTest(TreeCase):
         done = self.inside(f"{sys.executable} -I -c 'print(1)'")
         self.assertEqual(done.stdout, "1\n", done.stderr)
 
-    def test_no_test_run_inside_touches_the_shared_worker_pool(self):
-        done = self.inside(f"echo $PIPELINE_WORKERS_HELD; ls -d {worker_pool.Host().base}")
-        self.assertEqual((done.stdout, done.returncode != 0), ("1\n", True))
+    def test_a_test_run_inside_takes_two_workers_from_a_pool_of_its_own(self):
+        base = worker_pool.Host().base
+        code = f"import os, sys; sys.path.insert(0, {TOOLS_DIR!r}); from pipeline import worker_pool as w; h = w.held(os.environ); print(os.path.exists({base!r}), h.__enter__())"
+        done = self.inside(f'{sys.executable} -I -c "{code}"')
+        self.assertIn("False {", done.stdout, done.stderr)
+        self.assertIn(f"'{ENV_TEST_WORKERS}': '2'", done.stdout)
 
 
 if __name__ == "__main__":

@@ -238,12 +238,38 @@ class HoleTest(GitCase):
                 self.assertEqual(self.marker.read_text(), "outside\n")
                 self.assertEqual(git(self.tree / "lib", "rev-parse", "--abbrev-ref", "HEAD"), "job/s-t")
 
-    def test_a_setting_that_names_a_file_of_the_worktree_runs_nothing_after_a_session(self):
-        """The project's own hook folder is in the worktree, where a session can write."""
-        git(self.proj, "config", "core.hooksPath", "hooks")
-        self.inside(f"mkdir hooks; printf '#!/bin/sh\\necho ran > {self.marker}\\n' > hooks/pre-commit; chmod +x hooks/pre-commit")
-        gitx.out(str(self.tree), *GIT_ID, "commit", "-q", "--allow-empty", "-m", "later")
-        self.assertEqual(self.marker.read_text(), "outside\n")
+    def hook(self, folder, word):
+        """-> the shell words that write a pre-commit hook in FOLDER; it writes WORD to the marker."""
+        return f"mkdir -p {folder}; printf '#!/bin/sh\\necho {word} >> {self.marker}\\n' > {folder}/pre-commit; chmod +x {folder}/pre-commit"
+
+    def commit_outside(self, tree=None):
+        """-> what the hooks of a commit of the driver wrote."""
+        self.marker.write_text("")
+        gitx.out(str(tree or self.tree), *GIT_ID, "commit", "-q", "--allow-empty", "-m", "later")
+        return self.marker.read_text()
+
+    def test_a_later_commit_of_the_driver_runs_the_project_hook_and_none_of_the_session(self):
+        subprocess.run(["bash", "-c", self.hook(self.common / "hooks", "project")], check=True)
+        for folder in ("hooks", ".git/hooks", f"{self.common}/hooks", f"{self.scratch}/hooks"):
+            with self.subTest(folder):
+                self.inside(f"{self.hook(folder, 'planted')}; git config core.hooksPath {folder}")
+                self.assertEqual(self.commit_outside(), "project\n")
+
+    def test_a_project_hook_folder_the_session_could_write_is_replaced_by_the_default_one(self):
+        subprocess.run(["bash", "-c", self.hook(self.common / "hooks", "project")], check=True)
+        for folder in ("hooks", f"{self.scratch}/hooks", f"{self.root}/link"):
+            with self.subTest(folder):
+                git(self.proj, "config", "core.hooksPath", folder)
+                if not os.path.lexists(self.root / "link"):
+                    (self.root / "link").symlink_to(self.tree / "hooks")
+                self.inside(f"{self.hook('hooks', 'planted')}; {self.hook(f'{self.scratch}/hooks', 'planted')}")
+                self.assertEqual(self.commit_outside(), "project\n")
+
+    def test_a_hook_folder_outside_the_reach_of_the_session_stays(self):
+        subprocess.run(["bash", "-c", self.hook(self.root / "hooks", "shared")], check=True)
+        git(self.proj, "config", "core.hooksPath", str(self.root / "hooks"))
+        self.inside("true")
+        self.assertEqual(self.commit_outside(), "shared\n")
 
     def test_a_repo_from_before_stays_also_when_its_folder_moves(self):
         git(self.root, "init", "-q", str(self.tree / "old"))
