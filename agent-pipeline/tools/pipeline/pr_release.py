@@ -6,7 +6,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import pr_base, pr_mode, release_changelog, release_files
+from . import merged_tests, pr_base, pr_mode, release_changelog, release_files
 from .configuration import GIT_NETWORK_TIMEOUT_S, MASTER_MERGED_STEP, PLAN_FILE, PROJECT_DEFAULTS, TASKS_FILE, WORK_DIR, release_branch
 from .configuration.release import (
     PHASE_DIR,
@@ -220,7 +220,8 @@ def version_bump(a_dir, repo, cfg, stage, br) -> str:
         old, new, how = _plan_bump(a_dir, stage, base, cur, level)
         if not how:
             return f"version files already at the goal v{new}: no second bump"
-    return _write_bump(repo, cfg, a_dir, stage, br, _Bump(old, new, how, have, rel))
+    with merged_tests.keeping_full(a_dir, stage, repo):  # pr-ready checks the bump commit; it alone is no reason for a full run of the Test lines
+        return _write_bump(repo, cfg, a_dir, stage, br, _Bump(old, new, how, have, rel))
 
 
 def _deploy_lines(repo, cfg, rel) -> list[str]:

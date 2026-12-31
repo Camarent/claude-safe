@@ -2503,6 +2503,7 @@
    "manual-review.md",
    "master",
    "merge-residue.txt",
+   "merged-files.json",
    "merged-tasks.json",
    "metrics.jsonl",
    "orch.jsonl",

@@ -5,7 +5,7 @@ import os
 import re
 import shlex
 
-from . import gitx, pr_mode
+from . import gitx, merged_tests, pr_mode
 from .audit_format import stage_work_branch
 from .audit_phases import (
     fix_step,
@@ -26,6 +26,7 @@ from .configuration import (
     PASS,
     SKIPPED,
     STARTED_EVENTS,
+    TEST_LINES_STEP,
     WEBTEST_AGAIN_SUFFIX,
     WEBTEST_BATCH,
     WEBTEST_BATCH_SUFFIX,
@@ -56,15 +57,16 @@ def env_hint(cfg) -> str:
     return "qrun sets " + " ".join(f"{k}" for k in env) + " itself (no prefix, no export). " if env else ""
 
 
-def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
+def _final_test_step(a, cfg, ids, sid, ok_s, ok_t, gates_only=False):
     """The final verification of a stage or phase: a script when the project has gates or leaves the final gates to CI
-    (the script then reads CI), else the tester."""
+    (the script then reads CI), else the tester. GATES_ONLY: the script leaves the Test lines of the merged tasks to test_lines_steps."""
     stage = a.stage
     on_ci = final_gates_on_ci(cfg) and pr_mode.pr_active(a)
     if on_ci or cfg.get("gates") or cfg.get(MERGE_GATES_KEY) or cfg.get(FINAL_GATES_KEY):
         cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {stage}" + (
             f" --ci {shlex.quote(pr_mode.sweep_name(a))}" if on_ci else ""
         )
+        cmd += " --gates-only" if gates_only else ""
         return step(
             sid,
             "script",
@@ -240,6 +242,27 @@ def _ran_on_current_head(a, cfg, evs, sid) -> bool:
     return bool(rec) and rec == _stage_head(a, cfg)
 
 
+def _lines_run_late(a, cfg) -> bool:
+    """True when merges ran only a part of the merged tasks' Test lines, so test_lines_steps has to run them all before the stage lands."""
+    return bool(cfg.get("worktrees")) and merged_tests.final_script_follows(a.dir, a.stage, cfg)
+
+
+def test_lines_steps(a, cfg, tasks, evs, suffix=""):
+    """The Test lines of every merged task before the stage lands, for the tasks merged since the final test (a script that runs nothing when nothing but
+    the version bump changed since they were all green). A red one gets one fix round and must then be green. SUFFIX tells a later place of the
+    step from the first."""
+    if not _lines_run_late(a, cfg):
+        return
+    sid = TEST_LINES_STEP + suffix
+    cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} --lines-only"
+    why = "before landing: the Test lines of every merged task, when a commit came after their last green run"
+    yield [step(sid, "script", None, cmd, {DONE, FAIL}, None, why)]
+    if last_verdict(evs, sid) == FAIL:
+        fix = f"fix-plan-{sid}"
+        yield [fix_step(a, tasks, fix, [last_report(evs, sid)], "the Test lines of merged tasks are red on the stage branch.", fix, f"{sid} FAILED")]
+        yield [step(f"{sid}-2", "script", None, cmd, {DONE}, None, why)]
+
+
 # noassert: a phase generator named for the test phase, not a test; its callers assert on the steps it yields
 def test_phases(a, cfg, flags, tasks, evs):
     """Final verification, each with one bounded fix round when it comes back FAIL. final_check.py has rerun each red gate once by then; final-test-2 must come back DONE."""
@@ -265,6 +288,6 @@ def test_phases(a, cfg, flags, tasks, evs):
                 "final-test FAILED",
             )
         ]
-        yield [_final_test_step(a, cfg, ids, "final-test-2", {DONE}, {PASS})]  # after the fix tasks have run
+        yield [_final_test_step(a, cfg, ids, "final-test-2", {DONE}, {PASS}, gates_only=_lines_run_late(a, cfg))]  # after the fix tasks have run
     if flags["ui"]:  # after final-test: the browser check needs the rebuilt WASM, and a failed suite makes it pointless
         yield from _web_test_phases(a, cfg, tasks, evs)

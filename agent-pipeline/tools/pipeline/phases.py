@@ -50,7 +50,7 @@ from .configuration.release import release_enabled
 from .entry import name_of_stage
 from .phase_audit import DEFAULT_EVERY, audit_due
 from .phases_publish import cleanup_step, publish_steps, push_master
-from .phases_test import test_phases
+from .phases_test import test_lines_steps, test_phases
 from .plan_files import acceptance_items, is_finish_phase
 from .steps_phase import last_verdict, step
 from .util import paths
@@ -178,6 +178,7 @@ def _ready_rounds(c):
                 "pr-ready FAILED on new PR alerts or red CI",
             )
         ]
+        yield from test_lines_steps(c.a, c.cfg, c.tasks, c.evs, f"-pr-{k}")
 
 
 def _bump_and_ready(c):
@@ -287,6 +288,8 @@ def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     if c.finish:
         yield from _acceptance(c)
     yield from audit_phases(a, flags, tasks, evs)
+    if flags["test"]:
+        yield from test_lines_steps(a, cfg, tasks, evs)
     for build in _FINAL_BUILDERS:
         yield from build(c)
 

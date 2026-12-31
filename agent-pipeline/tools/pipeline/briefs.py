@@ -1,6 +1,5 @@
 """Task briefs: the dev and reviewer prompts, code leads and the script-driven switches they read."""
 
-import fnmatch
 import os
 import re
 import sys
@@ -170,7 +169,6 @@ from .configuration import (
     CAUSE_TEST_RUN,
     EV_REPORT,
     GATE_OUTPUT_CHARS,
-    GATE_SKIP_PATHS,
     HEADLESS_GREP_NOTE,
     REVIEW_DOCS_MAX_TURNS,
     TASKS_FILE,
@@ -185,7 +183,7 @@ from .docs_join_check import task_join_notes
 from .event_cause import script_ids
 from .file_commands import NO_COMMAND, NOT_RUN_PREFIX, not_run_line
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
-from .util import TOOLS, read_text, swallowed
+from .util import TOOLS, only_docs, read_text, swallowed
 from .verdicts import ROLES
 from .worktrees import job_diff, job_info, review_note
 
@@ -273,7 +271,7 @@ def _lint_left(a, task):
 def docs_only(diff) -> bool:
     """True when every file in the diff matches a GATE_SKIP_PATHS glob (docs only). False for an empty or unparsed diff."""
     names = re.findall(r"(?m)^diff --git a/(\S+) b/", diff or "")
-    return bool(names) and all(any(fnmatch.fnmatch(n, g) for g in GATE_SKIP_PATHS) for n in names)
+    return bool(names) and only_docs(names)
 
 
 def gate_output(a, task) -> str:

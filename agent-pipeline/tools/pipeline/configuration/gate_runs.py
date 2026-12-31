@@ -43,7 +43,7 @@ WORKER_POOL_DIR = "cs-test-workers"  # its folder of worker files, with the user
 TEST_WORKER_MB = 512  # free memory one test worker needs before it may start, in MB; tool setting test_worker_mb, 0 = no shared pool
 WORKER_WAIT_MAX_S = 120.0  # most seconds a test run waits for enough workers before it starts with fewer; the time limit of a qrun covers this wait too
 WORKER_POLL_S = 1.0  # seconds between two tries
-WORKER_START_S = 20.0  # a run this young has not filled its memory yet: its workers count as memory in use
+WORKER_SPARES = 2  # workers beside the pool for runs that want fewer than GATE_TEST_WORKERS_MIN: at most this much over the load limit of the pool
 # how a test runner takes its worker count (worker_limits.py); a runner that is not here still gets the env names, and the run says that it may not keep to them
 WORKER_BY_ENV = (  # env names that lower the parallel tests of a run; each is a plain count
     "GOMAXPROCS",
