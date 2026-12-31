@@ -386,15 +386,15 @@ class HelperTests(Base):
 
 class SymbolsTests(Base):
     CTAGS = (
-        '{"name":"foo","path":"%(p)s/a.py","line":3,"kind":"function"}\n'
-        '{"name":"foobar","path":"%(p)s/a.py","line":9,"kind":"class","scope":"Outer"}\n'
-        '{"name":"my_foo","path":"%(p)s/b.py","line":1}\n'
-        '{"name":"unrelated","path":"%(p)s/b.py","line":2,"kind":"function"}\n'
+        '{"_type":"tag","name":"foo","path":"%(p)s/a.py","line":3,"kind":"function"}\n'
+        '{"_type":"tag","name":"foobar","path":"%(p)s/a.py","line":9,"kind":"class","scope":"Outer"}\n'
+        '{"_type":"tag","name":"my_foo","path":"%(p)s/b.py","line":1}\n'
+        '{"_type":"tag","name":"unrelated","path":"%(p)s/b.py","line":2,"kind":"function"}\n'
         "not json\n"
     )
 
     def test_ranking_and_format(self):
-        self.script("ctags", "cat <<'EOF'\n" + self.CTAGS % {"p": self.proj} + "EOF\n")
+        self.script("ctags", 'while [ "$1" != -f ]; do shift; done\ncat > "$2" <<\'EOF\'\n' + self.CTAGS % {"p": self.proj} + "EOF\n")
         rc, out = self.run_main("symbols", "foo")
         self.assertEqual(rc, 0)
         self.assertEqual(out, ["a.py:3  function foo", "a.py:9  class Outer::foobar", "b.py:1  sym my_foo"])

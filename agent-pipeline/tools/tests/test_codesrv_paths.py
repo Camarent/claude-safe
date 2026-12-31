@@ -55,7 +55,7 @@ class HandleTests(unittest.TestCase):
         self.assertEqual(codesrv.tl.out.getvalue(), "xy")
 
     def test_ok(self):
-        def fake_main(argv):
+        def fake_main(argv, _build):
             print("out line")
             print("err line", file=sys.stderr)
             return 1

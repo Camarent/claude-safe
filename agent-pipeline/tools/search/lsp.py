@@ -3,7 +3,7 @@
 
   lsp.py def|refs|hover FILE LINE[:COL] | FILE SYMBOL     where is it defined / who uses it / type+doc
   lsp.py outline FILE                                     symbols in one file
-  lsp.py symbols NAME [--lang py|js|ts|cpp|rs|go]     where is NAME defined, project-wide (ctags: exact, prefix, substring)
+  lsp.py symbols NAME [--lang py|js|ts|cpp|rs|go]     where is NAME defined, project-wide (search index, else ctags: exact, prefix, substring)
   lsp.py diag FILE                                        type/compile errors in one file
 
 Positions are 1-based. Give a SYMBOL name instead of LINE:COL and the first whole-word match in FILE is used.
@@ -11,10 +11,11 @@ Servers: pyright (py), tsc --lsp (TypeScript 7 native, js/ts), clangd (c/cpp, ne
 Output is `path:line:col  text`, paths relative to the project root (nearest .git / config file above FILE, else cwd).
 Exit 0 = no server for that file type (def/refs/hover/outline: a hint to use Grep or Read), 3 = server failed. diag: never a false clean: NOT CHECKED (exit 3) if nothing was checked; falls back to py_compile / node --check. `lp nav` runs these ops on the warm pool (lsp_pool.py); this file is the per-call fallback and the path for `symbols`."""
 
+import contextlib
 import difflib
-import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 
@@ -22,8 +23,10 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 # lsp.py also runs as a script (python -I search/lsp.py): the tools root is not on sys.path before the insert above
 from pipeline.configuration import NAV_SKIP_DIRS, tool_setting  # the tools root is on sys.path (inserted above)
+from pipeline.util import swallowed
 
-from search.lsp_client import EXT, Client, path, poll, root_of, uri
+from search import ask_code, ask_index, checkouts, ctags
+from search.lsp_client import EXT, NAV_TREE_SKIP, Client, path, poll, root_of, uri
 
 KIND = {
     5: "class",
@@ -109,35 +112,51 @@ def below_skipped(f, root):
     return any(part in NAV_SKIP_DIRS for part in os.path.relpath(f, root).split(os.sep)[:-1])
 
 
-def symbols(q, root, lang):
-    """Project-wide name lookup via universal-ctags: exact matches first, then prefix, then substring."""
+def _enters(name) -> bool:
+    """False for a folder no symbol or text search reads."""
+    return name not in NAV_TREE_SKIP and name not in NAV_SKIP_DIRS
+
+
+SYMBOL_PATIENCE_S = 0.3  # wait for another process that updates the index; a full scan takes about a second
+
+
+def _index_hits(q, root, lang) -> list:
+    """Symbols that match Q from the project's search index, brought up to date first (only changed files are parsed again). [] when the project has no
+    index yet (building one takes longer than one scan), when another process is updating it, when it cannot be read, or when it knows no such name."""
+    top = ask_code.find_root(root)
+    if not ask_index.has_index(top):
+        return []
+    exts = tuple(e for e, language in EXT.items() if lang in (None, language))
+    try:
+        ask_index.refresh(top, patience=SYMBOL_PATIENCE_S)
+        if ask_index.LAST["busy"]:
+            return []
+        with contextlib.closing(ask_index.connect(top)) as con:
+            found = ctags.indexed(con, q, exts)
+    except (OSError, sqlite3.Error) as ex:
+        swallowed("lsp.index_hits", ex)  # a read-only checkout or a broken index: the scan answers
+        return []
+    hits = [(rank, os.path.join(top, f), line, kind, name) for rank, f, line, kind, name in found]
+    return [h for h in hits if h[1].startswith(os.path.join(os.path.abspath(root), "")) and not below_skipped(h[1], root)]
+
+
+def _scan_hits(q, root, lang) -> list:
+    """Symbols that match Q from a ctags run over every file below ROOT."""
     langs = CTAGS_LANG[lang] if lang else ",".join(CTAGS_LANG.values())
-    r = subprocess.run(
-        [
-            "ctags",
-            "-R",
-            "--output-format=json",
-            "--fields=+nKS",
-            f"--languages={langs}",
-            "-f",
-            "-",
-            *[f"--exclude={x}" for x in ("node_modules", ".git", "target", "dist", "build", "__pycache__", ".venv", "*.min.js", *sorted(NAV_SKIP_DIRS))],
-            root,
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    ql, hits = q.lower(), []
-    for line in r.stdout.splitlines():
-        try:
-            t = json.loads(line)
-        except ValueError:  # KEEP: rg prints one JSON object per line; a non-JSON line is skipped, not an error
-            continue
+    files = [os.path.join(d, n) for d, _, ns in checkouts.walk(root, _enters) for n in ns if not n.endswith(".min.js")]
+    hits = []
+    for t in ctags.tags(files, root, langs):
         n = t.get("name", "")
-        rank = 0 if n == q else 1 if n.lower().startswith(ql) else 2 if ql in n.lower() else None
-        if rank is not None and not below_skipped(t["path"], root):
-            hits.append((rank, t["path"], t["line"], t.get("kind", "sym"), (t.get("scope") + "::" if t.get("scope") else "") + n))
+        rank = ctags.name_rank(n, q)
+        if rank is not None:
+            hits.append((rank, t["path"], t["line"], t.get("kind", "sym"), f"{t['scope']}::{n}" if t.get("scope") else n))
+    return hits
+
+
+def symbols(q, root, lang):
+    """Project-wide name lookup: exact matches first, then prefix, then substring.
+    The search index answers; a name it does not know is looked for with a full scan."""
+    hits = _index_hits(q, root, lang) or _scan_hits(q, root, lang)
     for _rank, f, lineno, k, n in sorted(hits)[:40]:
         print(f"{os.path.relpath(f, root)}:{lineno}  {k} {n}")
     if not hits:
@@ -148,6 +167,9 @@ def word_at(f, line, col):
     with open(f, encoding="utf-8", errors="replace") as fh:
         text = fh.read().split("\n")[line - 1]
     return next((m.group(0) for m in re.finditer(r"[\w$]+", text) if m.start() < col <= m.end()), "")
+
+
+GLOB_SPECIAL = re.compile(r"[][*?{}!\\]")  # characters rg reads as a pattern
 
 
 def textrefs(word, root, lang, seen):
@@ -166,9 +188,11 @@ def textrefs(word, root, lang, seen):
             "--glob=!target",
             "--glob=!dist",
             *[f"--glob=!{d}" for d in sorted(NAV_SKIP_DIRS)],
+            *["--glob=!/" + GLOB_SPECIAL.sub(r"\\\g<0>", d) for d in checkouts.nested(root, _enters)],
             word,
             root,
         ],
+        cwd=root,
         capture_output=True,
         text=True,
         check=False,

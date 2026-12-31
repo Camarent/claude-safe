@@ -33,6 +33,7 @@ from pipeline.configuration import (
     BACKLOG_NOTES_PATH,
     DEFAULT_WORKSPACE,
     DRIVER_STEP_ENV,
+    ENV_ASK_PY,
     ENV_IN_PTEST,
     HOME_GUARD_IGNORE_KEY,
     HOME_GUARD_PATHS_KEY,
@@ -40,6 +41,7 @@ from pipeline.configuration import (
     JOB_BRANCH_PREFIX,
     MEMORY_STOP_EXIT,
     MERGE_ONLY_TESTS_KEY,
+    NO_ASK_PY,
     project,
 )
 from pipeline.configuration.gate_runs import ENV_WORKERS_HELD
@@ -85,7 +87,16 @@ def run_file(tests_dir, name, cov_dir=None, workers=None):
         tools_dir = os.path.dirname(os.path.abspath(tests_dir))
         cmd += [UNIT_RUNNER, tools_dir, "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
-        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch, ENV_IN_PTEST: "1", ENV_WORKERS_HELD: "1", ENV_QUEUE_FILE: QUEUE_FILE}
+        env = {
+            **QUIET_GIT,
+            "ORCH_NO_INDEX": "1",
+            ENV_ASK_PY: NO_ASK_PY,
+            **os.environ,
+            "TMPDIR": scratch,
+            ENV_IN_PTEST: "1",
+            ENV_WORKERS_HELD: "1",
+            ENV_QUEUE_FILE: QUEUE_FILE,
+        }
         for key in DRIVER_STEP_ENV:
             env.pop(key, None)
         # claude and gh are trapped: a real call from the file is logged, and the file fails (see pipeline/cmd_trap.py)

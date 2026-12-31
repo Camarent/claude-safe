@@ -7,12 +7,12 @@ import shutil
 import signal
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import search as search_pkg
 
 SHORT_IDLE_S = 1
 SLACK_S = 10  # generous bound for loaded hosts; the exit itself takes about two accept polls
@@ -55,19 +55,28 @@ class CodesrvIdleTests(unittest.TestCase):
         saved_stdio = (sys.stdout, sys.stderr)
         self.addCleanup(setattr, sys, "stdout", saved_stdio[0])
         self.addCleanup(setattr, sys, "stderr", saved_stdio[1])
-        fake_ask_index = mock.Mock()
-        fake_ask_index.embedder.return_value = None  # no model load in the warm-up thread
         window_s = codesrv.IDLE + 2 * codesrv.ACCEPT_POLL_S
         started = time.monotonic()
-        with (
-            mock.patch.dict(sys.modules, {"search.ask_index": fake_ask_index}),
-            mock.patch.object(search_pkg, "ask_index", fake_ask_index, create=True),
-            mock.patch.dict(os.environ, self.env),
-        ):
+        with mock.patch.dict(os.environ, self.env):
             codesrv.main()  # no client connects: the idle check must end the loop
         elapsed = time.monotonic() - started
         self.assertLess(elapsed, window_s + SLACK_S)
         self.assertFalse(os.path.exists(self.sock))
+
+    def test_server_that_holds_too_much_ends_between_requests(self):
+        codesrv = _fresh_codesrv(self.env)
+        self.addCleanup(atexit.unregister, codesrv.close_pool)
+        with mock.patch.object(codesrv, "used_mb", return_value=codesrv.CODESRV_MAX_MB + 1):
+            self.assertTrue(codesrv.too_big())
+            busy = threading.Event()
+            t = threading.Thread(target=busy.wait, args=(30,), daemon=True)
+            t.start()
+            codesrv.ACTIVE.add(t)
+            self.assertFalse(codesrv.too_big())
+            busy.set()
+            t.join(30)
+            self.assertTrue(codesrv.too_big())
+        self.assertFalse(codesrv.too_big())
 
 
 if __name__ == "__main__":

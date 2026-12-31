@@ -104,6 +104,7 @@ NEEDS_CLAUDE_SAFE = (
     "test_gate_cov_exit.py",
     "test_gate_time_config.py",
     "test_gates_final.py",
+    "test_image_pins.py",  # reads the Dockerfiles, which only claude-safe has
     "test_install_check.py",
     "test_backlog_clear_7_gates.py",
     "test_lead_returns.py",

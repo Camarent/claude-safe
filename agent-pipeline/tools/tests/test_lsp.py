@@ -211,17 +211,18 @@ class NavSkipTests(unittest.TestCase):
         self.assertNotIn(".wt/other", sym)
         self.assertIn("src/b.js", _run_textrefs(str(job), "navskip_own"))
 
-    def test_scanners_get_work_and_wt_excludes(self):
-        # The output filter hides .work/.wt hits, so only the scanner argv shows the trees are not scanned.
+    def test_scanners_never_read_work_and_wt(self):
+        # The output filter hides .work/.wt hits, so only what the scanners are given shows the trees are not scanned.
         root = tracked_mkdtemp()
-        with mock.patch.object(lsp.subprocess, "run", wraps=subprocess.run) as spy:
+        _write_tree(root, {"src/a.py": "x = 1\n", ".work/w.py": "x = 1\n", ".wt/job/t.py": "x = 1\n"})
+        with mock.patch.object(lsp.ctags, "tags", return_value=iter(())) as tags:
             _run_symbols(root, "navskip_argv")
+        self.assertEqual(tags.call_args.args[0], [os.path.join(root, "src/a.py")])
+        with mock.patch.object(lsp.subprocess, "run", wraps=subprocess.run) as spy:
             _run_textrefs(root, "navskip_argv")
-        argvs = {c.args[0][0]: c.args[0] for c in spy.call_args_list}
-        self.assertIn("--exclude=.work", argvs["ctags"])
-        self.assertIn("--exclude=.wt", argvs["ctags"])
-        self.assertIn("--glob=!.work", argvs["rg"])
-        self.assertIn("--glob=!.wt", argvs["rg"])
+        rg = spy.call_args.args[0]
+        self.assertIn("--glob=!.work", rg)
+        self.assertIn("--glob=!.wt", rg)
 
 
 if __name__ == "__main__":
