@@ -168,7 +168,7 @@ class QueueFeatureTest(unittest.TestCase):
 
         self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "backlog")
         self.assertNotEqual(backlog_why([cmd]), "")
-        self.assertEqual(BACKLOG_AGENT_SUBCOMMANDS, ("add", "list"))
+        self.assertEqual(BACKLOG_AGENT_SUBCOMMANDS, ("add", "list", "seen"))
 
     def test_c7_brief_path_returns_the_brief_of_a_feature(self):
         _queue(self.repo, BRIEF)

@@ -52,7 +52,7 @@ Every Opus-class or high-effort call (audits, `architect` with `model: opus`, an
 - Slow-suite incidents (`retro/slow-suite.jsonl`, a command that hit its time limit) are listed first in the retro digest, with the tool setting to raise.
 - Incidents: `wt.py merge` saves each task's diff to `.work/<stage>/patches/<task>[__<repo>].patch` before the squash and the worktree removal. `orch.py retro` runs `retro/incidents.py scan` (red `final-test`, `merge-fix`, blocked `pr-ready`, matched to the patches by file names in the failure text) and prints one INCIDENT line per trigger.
 - The lead reads each INCIDENT, then runs `retro/incidents.py keep --stage S --id I --label reviewer-miss|not-a-miss|unclear --cause ".."`, which writes `<project>/.notes/incidents/<stage>-<id>.md`. `reviewer-miss` also keeps the patch and task spec as a future reviewer-eval case. Project data stays in the project's `.notes`, never in the shared pipeline.
-- When `/run-feature` finishes with `retro needed (...)`, the main session runs `orch.py retro --stage S`, adds the transcript numbers from `retro/ledger.py` / `retro/agent_cost.py`, and writes `.work/S/retro/retro.md` (<= 15 lines: tripped signals with numbers, one-line cause each, the pipeline change made in the same pass). A retro is due when any of:
+- When `/run-feature` finishes with `retro needed (...)`, the main session runs `orch.py retro --stage S`, adds the transcript numbers from `retro/ledger.py` / `retro/agent_cost.py`, and writes `.work/S/retro/retro.md` (<= 15 lines: the three costliest signals with numbers, one-line root cause each, and its end: `task <id> in the project`, `task <id> in the pipeline project` or `no task: <reason>`). The retro files tasks and fixes nothing. A cause that has an open entry gets `cs-backlog seen ID --cost USD --minutes M`, a new one `cs-backlog add` and then `seen`; `--pipeline` sends it to the pipeline project. A retro is due when any of:
 
 | signal | retro if | source |
 |---|---|---|
@@ -66,7 +66,8 @@ Every Opus-class or high-effort call (audits, `architect` with `model: opus`, an
 | dispatches | above 30 (limit 40) | orch |
 | big reads | 3+ whole-file `Read`s (no offset/limit) above 30k chars in one transcript | retro_numbers |
 | explore | 10+ grep/rg calls and fewer than half as many `local.py` calls: point to explore, compare whether `local.py nav\|find` would have been faster/cheaper (code-nav.md) | retro_numbers |
-| cost shape | audits+architect above 40% of weighted tokens; any task above 3x the median | ledger |
+| cost shape | audits+architect above 40% of weighted tokens | ledger |
+| top cost | the three causes of the stage that cost most: fixer runs, stops, sessions of a task after its first of 2+ red results, commands over their limit; ranked in USD, an hour counts `COST_HOUR_USD`, a stop at most `RETRO_STOP_MAX_MIN` | retro_numbers (`retro/top_costs.py`) |
 
 `orch.py` computes the "orch" rows itself. The "ledger / agent_cost" rows come from a last Haiku step: `ops` runs `tools/retro/retro_numbers.py` (plain script; its failure does not stop the stage; skip with the `no-retro` flag). Tripped names go into the `finished:` message.
 `retro/denials.py [--days N] [--projects DIR] [--examples K] [--json]` counts denials of headless (`sdk-cli`) Bash calls: total, rate, per-day rate, and families with count, share and an example. No role split (the transcript has no role).

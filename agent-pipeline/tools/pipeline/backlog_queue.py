@@ -1,18 +1,28 @@
-"""The queue picker of the backlog loop: one FIFO queue of small entries and features, a batch cap, a feature that runs alone, and features held behind a blocked feature. Pure: it takes the parsed entries and touches no file; the wake task mounts it. Contract: docs/modules/backlog.md."""
+"""The queue picker of the backlog loop: one queue of small entries and features, costliest first, then oldest first, a batch cap, a feature that runs alone, and features held behind a blocked feature. Pure: it takes the parsed entries and touches no file; the wake task mounts it. Contract: docs/modules/backlog.md."""
 
 from collections.abc import Sequence
 
 from .backlog_file import Entry
-from .configuration import BACKLOG_FEATURE_KIND
+from .configuration import BACKLOG_FEATURE_KIND, COST_HOUR_USD
 
 
 def _is_feature(entry: Entry) -> bool:
     return entry.kind == BACKLOG_FEATURE_KIND
 
 
+def cost_weight(usd: float, minutes: float) -> float:
+    """-> one number in USD to rank costs by: an hour weighs COST_HOUR_USD."""
+    return usd + minutes / 60 * COST_HOUR_USD
+
+
+def _queue_key(entry: Entry) -> tuple[float, str, int]:
+    return -cost_weight(entry.usd, entry.minutes), entry.date, int(entry.id.removeprefix("L"))
+
+
 def queue_order(entries: Sequence[Entry]) -> list[Entry]:
-    """-> every entry, blocked ones included, oldest first: by date, then by the number of the id (L9 before L10)."""
-    return sorted(entries, key=lambda entry: (entry.date, int(entry.id.removeprefix("L"))))
+    """-> every entry, blocked ones included: small entries with a recorded cost first, costliest first;
+    the rest oldest first, by date, then by the number of the id (L9 before L10)."""
+    return sorted(entries, key=_queue_key)
 
 
 def held_features(entries: Sequence[Entry]) -> list[Entry]:
@@ -29,7 +39,7 @@ def held_features(entries: Sequence[Entry]) -> list[Entry]:
 
 
 def next_batch(entries: Sequence[Entry], cap: int) -> list[Entry]:
-    """-> the next batch: a ready feature alone, or up to `cap` small entries, oldest first, stopped by the next ready feature.
+    """-> the next batch: a ready feature alone, or up to `cap` small entries in queue order, stopped by the next ready feature.
 
     Blocked entries and held features are skipped, never returned. Empty when nothing is ready. Raises ValueError when `cap` is below 1.
     """

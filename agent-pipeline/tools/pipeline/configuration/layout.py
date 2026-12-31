@@ -143,8 +143,9 @@ FIX_PORCELAIN_MIN_LEN = 3  # a porcelain entry longer than this holds a path: th
 FIX_PORCELAIN_RENAME = "R"  # status letter of a renamed entry: its origin path follows as the next NUL field
 FIX_PORCELAIN_COPY = "C"  # status letter of a copied entry: its origin path follows as the next NUL field
 FIX_GIT_CMD = ("git", "status", "--porcelain", "-z", "--untracked-files=all")  # git call listing the paths of a repo with uncommitted changes (run in the repo)
-FIX_BACKLOG_KIND = "bug"  # the backlog.md kind of every line the fixer files
-FIX_BACKLOG_SEP = ": "  # joins the cause and the sentence into the problem text of a fixer backlog line
+FIX_ROOT_CAUSE_KEY = "root cause"  # fix report line after the decision line: what became of the root cause, in one of FIX_ROOT_CAUSE_FORMS
+FIX_ROOT_CAUSE_FORMS = (FIX_FIXED, "task <id> in the project", "task <id> in the pipeline project")  # <id> is the id the backlog command printed
+FIX_ROOT_CAUSE_RE = r"fixed|task \S+ in the (?:pipeline )?project"  # matches FIX_ROOT_CAUSE_FORMS with a real id
 FIX_UNCOMMITTED_NOTE = "not committed: {files}"  # text naming the fixed files that are not committed; {files} is the comma-joined paths
 FIX_COMMIT_CHECK_FAILED = "commit check failed in {work_dir}, run status partial: {error}"  # stderr line when git cannot list the uncommitted files of WORK_DIR; {error} is the git error
 NO_FIXER_FLAG = "--no-fixer"  # pipeline_auto option: run the wave with the fixer pause hook off (stripped before the wave args)

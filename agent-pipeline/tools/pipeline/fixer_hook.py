@@ -9,6 +9,7 @@ import re
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
@@ -68,6 +69,7 @@ from pipeline.configuration import (
     WORK_DIR,
     project,
 )
+from pipeline.fixer_report import report_root_cause
 from pipeline.fixer_run_status import read_header, report_path, run_status
 from pipeline.supervise_ports import NO_HOOKS, SuperviseHooks
 from pipeline.util import read_jsonl
@@ -406,6 +408,12 @@ def left_open(folder: str) -> list[OpenReport]:
         if status is not None and status in FIX_LEFT_OPEN:
             found.append(OpenReport(ask, path, status))
     return found
+
+
+def root_causes(folder: str) -> str:
+    """-> what became of the root cause of each open ask of the block folder FOLDER, as its current fix report says it; "" when none does."""
+    found = [(ask, report_root_cause(Path(path).read_text(encoding="utf-8", errors="replace"))) for ask, path in current_reports(folder)]
+    return "; ".join(f"{ask}: {value}" for ask, value in found if value)
 
 
 def _artifact_folder(cwd: str, stage: str) -> str:

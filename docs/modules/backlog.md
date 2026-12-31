@@ -1,6 +1,6 @@
 ---
 paths: [agent-pipeline/tools/cs_backlog.py, agent-pipeline/tools/cs_backlog_loop.py, agent-pipeline/tools/pipeline/backlog_*.py, agent-pipeline/tools/pipeline/configuration/backlog*.py]
-summary: the backlog file (.notes/backlog.md), its entry format and cs-backlog tool (add, list, close, block, run ID..., queue-feature), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal while a batch holds the loop lock, wake order, giving up, notification, timer, the queue of features with its batch cap and held features, and how-to
+summary: the backlog file (.notes/backlog.md), its entry format and cs-backlog tool (add, list, seen, close, block, run ID..., queue-feature), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal while a batch holds the loop lock, wake order, giving up, notification, timer, the queue of features with its batch cap and held features, and how-to
 ---
 # backlog
 
@@ -8,7 +8,7 @@ summary: the backlog file (.notes/backlog.md), its entry format and cs-backlog t
 The backlog file holds the work that waits for a later batch: one line per item. The `cs-backlog` tool adds, lists, closes and blocks its entries, and runs chosen entries as one batch. An unattended loop takes the open entries, runs a batch of them through the planner and the driver, and reports the result through Telegram.
 
 ## C1 File format and commands
-- An entry is `- L42 2026-12-25 [kind] problem | done: check | src: path | from: project`, then an optional `blocked: reason` field.
+- An entry is `- L42 2026-12-25 [kind] problem | done: check | src: path | from: project`, then an optional `cost: 1.50 USD, 20 min` and an optional `blocked: reason` field.
 - `kind` is one of `bug`, `change`, `lesson`, `nit`, `docs`. `problem` is one sentence and has a length limit. `done` is one checkable sentence, written by the session that files the entry, never by the owner.
 - `src` is left out when empty. Several reports join with a comma.
 - `from` is added by the tool: the checkout folder name, or `name@batch` when `CS_BACKLOG_BATCH` is set.
@@ -18,6 +18,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
 - Any other line is unparsed. It is kept byte for byte, listed and reported, and never batched.
 - Commands of `cs-backlog`:
   - `add --kind K --problem TEXT --done TEXT [--src S ...]` prints the new entry line. A duplicate or an entry that reports finished work is refused.
+  - `seen ID [--cost USD] [--minutes M] [--src S ...]` adds what the problem cost this time to the entry, in place of a second entry, and prints the line. The caller decides which entry it is: the wording of two reports always differs.
   - `list` prints the open entries, the blocked ones with their reason, and the unparsed lines.
   - `close ID` removes the entry.
   - `block ID --why TEXT` holds the entry back from a batch; `block ID --clear` releases it.
@@ -25,12 +26,13 @@ The backlog file holds the work that waits for a later batch: one line per item.
   - `run ID...` runs the chosen entries as one batch through the loop, under the loop lock (see C12).
 - Only `backlog_file.py` opens the queue file; every other module goes through `backlog_store` and its entries, so the storage can change in one place. The command guard refuses a shell write to it (`cmd_guard_queue.py`: a redirect, an in-place edit, `tee`, `cp` onto it, `git checkout` or `restore` of it, a removal or move of its folder, a python, node, perl or ruby text that writes it, a script the same command writes and runs). A read passes, also in a python text that writes another file. The guard does not see a script file that an earlier call wrote, and a test process that writes it gets a `PermissionError` (see [tests.md](tests.md)).
 - A project folder that is not the root of its own git checkout is refused, so a wake on a plain folder inside another checkout never reaches the outer queue.
+- `--pipeline`, in place of `--repo`, names the project the pipeline is built in: a fault of the pipeline goes there from any project, and `from` names the project that filed it. The path comes from `CS_PIPELINE_PROJECT`, else from the file the config sync leaves in the Claude home (`pipeline_project`); without one the command refuses.
 - `--repo` defaults to the main checkout of the current directory. A worktree writes to the main checkout's file.
 - Writes hold an exclusive flock on the open notes folder, with a wait limit. A reader never sees a half-written file.
 - A hand-written line that does not parse is reported by `list`, never dropped.
 
 ## C3 Agents and permissions
-- A caller with an agent type may run `add` and `list` only. It never runs `close`, `block`, `pause`, `resume`, `run`, `queue-feature` or the loop tool.
+- A caller with an agent type may run `add`, `list` and `seen` only. It never runs `close`, `block`, `pause`, `resume`, `run`, `queue-feature` or the loop tool.
 - The lead may run all subcommands.
 - The loop calls the library directly. It uses the launcher setting of the project and adds no permission flag.
 - The guard that enforces this reads the command text, including command substitution and backtick forms.
@@ -71,6 +73,8 @@ The backlog file holds the work that waits for a later batch: one line per item.
 - Success is exit 0 plus a landing step.
 - Exit `EXIT_LIMIT` of the plan gives one re-plan with the gaps. Every other failure starts a retry session.
 - A batch takes its entries into `.work/<batch>/` as `feedback/entries.md` and `prompt.md`.
+
+- The retro of a batch files tasks and fixes nothing (`backlog_retro.py`): one session takes the three costliest signals, and each line of the causes file ends with `task <id> in the project`, `task <id> in the pipeline project` or `no task: <reason>`. A missing file or answer is logged; it never stops the batch.
 
 ## C6 Wake order
 1. Take the loop lock, or exit.
@@ -158,9 +162,9 @@ No step before the resume or the start call runs a model. Entries added during a
 - An unreadable batch state refuses the run; it names no batch.
 
 ## C14 Queue of a project and features
-- The queue of a project is one FIFO queue of small entries and features, read in queue order (`queue_order`). A project has one roadmap: the queue is that roadmap, and no second queue runs beside it.
+- The queue of a project is one queue of small entries and features, read in queue order (`queue_order`). Small entries with a recorded cost come first, costliest first (`cost_weight`: USD plus the minutes at `COST_HOUR_USD` an hour); the rest, and all features among themselves, stay oldest first. A project has one roadmap: the queue is that roadmap, and no second queue runs beside it.
 - `batch_cap` (the `backlog_loop` setting, default 30, see the C4 keys) is the most small entries one batch takes.
-- `next_batch` picks the next batch: a ready feature alone, or up to `batch_cap` small entries, oldest first. The next ready feature stops the pick, so a feature never shares a batch with other entries.
+- `next_batch` picks the next batch: a ready feature alone, or up to `batch_cap` small entries, in queue order. The next ready feature stops the pick, so a feature never shares a batch with other entries.
 - A feature is held when a blocked feature comes before it in queue order (`held_features`). A held feature waits until the blocked feature before it is released.
 - Blocked entries are skipped, never picked.
 - `cs-backlog queue-feature --problem TEXT --done TEXT --prompt-file PATH` files a feature with its own brief. The brief is relative to the repo, or absolute inside it. The lead only runs it. A loop session never runs it: it is refused when `CS_BACKLOG_BATCH` is set, and nothing is written.
@@ -181,7 +185,7 @@ No step before the resume or the start call runs a model. Entries added during a
 
 ## Invariants and gotchas
 - A batch never starts on a dirty checkout or off the release branch.
-- Writes to the backlog file are serialised by the flock. The pause and the lock affect only the loop, never the agents' `add` and `list`.
+- Writes to the backlog file are serialised by the flock. The pause and the lock affect only the loop, never the agents' `add`, `list` and `seen`.
 - One loop run holds the loop lock from start to end, for a wake and for a `run` alike.
 
 ## Why
@@ -202,4 +206,4 @@ No step before the resume or the start call runs a model. Entries added during a
 
 ## Depends on / used by
 - Depends on: the planner and the driver of the pipeline (`cs-plan`, the stage driver), `record_run` for the session metrics, the Telegram sender, systemd user units.
-- Used by: the fixer and the review path (they file their backlog lines through the store), and the agents, which may run `add` and `list`.
+- Used by: the review path (it files its lines through the store), and the agents, the fixer included, which may run `add`, `list` and `seen`.

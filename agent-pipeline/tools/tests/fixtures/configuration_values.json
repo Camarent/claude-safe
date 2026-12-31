@@ -284,7 +284,8 @@
   "facade.BACKGROUND_TIMEOUT_MS": 7200000,
   "facade.BACKLOG_AGENT_SUBCOMMANDS": [
    "add",
-   "list"
+   "list",
+   "seen"
   ],
   "facade.BACKLOG_BATCH": "backlog-batch",
   "facade.BACKLOG_BATCH_ENTRIES_FILE": "entries.md",
@@ -471,7 +472,7 @@
   "facade.BACKLOG_RETRO_NUMBERS_FILE": "retro-numbers.md",
   "facade.BACKLOG_RETRO_NUMBERS_LOG": "retro-numbers.log",
   "facade.BACKLOG_RETRO_NUMBERS_SCRIPT": "retro/retro_numbers.py",
-  "facade.BACKLOG_RETRO_PROMPT": "The backlog-loop retro found a tripped signal. Read the numbers files: {numbers}. Write one line per tripped signal with its cause to {causes}. Add each lesson with cs-backlog add. Change no code and stop.",
+  "facade.BACKLOG_RETRO_PROMPT": "The backlog-loop retro found tripped signals. Read the numbers files: {numbers}. Take the three costliest `top-cost` signals over all files; when there are fewer, fill up with other signals. Find the root cause of each in the logs and fix reports of the batch. Fix nothing and change no code: file a task. Run `cs-backlog list`. When an open entry has this cause, run `cs-backlog seen ID --cost USD --minutes M` with the numbers of the signal; else run `cs-backlog add`, then `cs-backlog seen` for the new id. A fault of the pipeline (its agents, tools or rules) goes to the pipeline project: use `--pipeline` on each of these commands. Write one line per cause to {causes}: the signal, the root cause, and at the end `task <id> in the project`, `task <id> in the pipeline project` or `no task: <reason>`. Then stop.",
   "facade.BACKLOG_RETRO_SIGNAL_RE": "^RETRO ([\\w-]+):\\s*(.*)$",
   "facade.BACKLOG_RETRY_BRIEF": "The backlog-loop batch {batch} is blocked. Block files: {blocks}. Retry sessions so far: {attempts}. Find another approach to the block, change only what it needs, and stop. Do not start a new task.",
   "facade.BACKLOG_RETRY_PROMPT": "The backlog-loop batch is red. Read the gate output below, change only what it names, and stop. Do not start a new task.",
@@ -655,6 +656,8 @@
    "cs-backlog add *",
    "cs-backlog list",
    "cs-backlog list *",
+   "cs-backlog seen",
+   "cs-backlog seen *",
    "cs-report write",
    "cs-report write *"
   ],
@@ -931,7 +934,7 @@
    "main",
    "master"
   ],
-  "facade.DEFAULT_FLAGS": "--permission-mode acceptEdits --disable-slash-commands --strict-mcp-config --exclude-dynamic-system-prompt-sections --allowedTools Read Edit Write Grep Glob 'Bash(python3 -I <CHECKOUT>/agent-pipeline/tools/*)' 'Bash(python3 -I -c *)' 'Bash(python3 -I -)' 'Bash(python3 -I - *)' 'Bash(mkdir *)' 'Bash(cat *)' 'Bash(head *)' 'Bash(tail *)' 'Bash(wc *)' 'Bash(sort *)' 'Bash(uniq *)' 'Bash(cut *)' 'Bash(echo *)' 'Bash(ls *)' 'Bash(jq *)' 'Bash(grep *)' 'Bash(lp *)' 'Bash(sed -n *)' 'Bash(mktemp *)' 'Bash(export *=*)' 'Bash(cd *)' 'Bash(node *)' 'Bash(scripts/*)' 'Bash(bash scripts/*)' 'Bash(cargo *)' 'Bash(git *)' 'Bash(cmake *)' 'Bash(ctest *)' 'Bash(make *)' 'Bash(snip *)' 'Bash(/usr/local/bin/snip *)' 'Bash(\"snip\" *)' 'Bash(\"/usr/local/bin/snip\" *)' 'Bash(cs-qrun *)' 'Bash(cs-wave *)' 'Bash(cs-plan *)' 'Bash(cs-orch *)' 'Bash(cs-wt *)' 'Bash(cs-xtools *)' 'Bash(cs-devtools *)' 'Bash(cs-ptest *)' 'Bash(cs-backlog-loop *)' 'Bash(cs-brieflint *)' 'Bash(cs-commit *)' 'Bash(cs-audit *)' 'Bash(cs-audit-report *)' 'Bash(cs-final-check *)' 'Bash(cs-scans *)' 'Bash(cs-qualityrun *)' 'Bash(cs-ctxpack *)' 'Bash(cs-ux-run *)' 'Bash(cs-retro *)' 'Bash(cs-ledger *)' 'Bash(cs-agent-cost *)' 'Bash(cs-lead-cost *)' 'Bash(cs-prepare-repo *)' 'Bash(cs-merge-wave *)' 'Bash(cs-testrun *)' 'Bash(cs-ops *)' 'Bash(cs-pr *)' 'Bash(cs-index-step *)' 'Bash(cs-localdev *)' 'Bash(cs-context-eval *)' 'Bash(cs-ux-shots *)' 'Bash(cs-write-guard *)' 'Bash(cs-servectl start)' 'Bash(cs-servectl start *)' 'Bash(cs-servectl stop)' 'Bash(cs-servectl stop *)' 'Bash(cs-servectl list)' 'Bash(cs-servectl list *)' 'Bash(cs-backlog add)' 'Bash(cs-backlog add *)' 'Bash(cs-backlog list)' 'Bash(cs-backlog list *)' 'Bash(cs-report write)' 'Bash(cs-report write *)' 'Bash(python3 -m http.server --bind 127.0.0.1 *)' 'Bash(python3 -I -m http.server --bind 127.0.0.1 *)' ToolSearch mcp__chrome-devtools",
+  "facade.DEFAULT_FLAGS": "--permission-mode acceptEdits --disable-slash-commands --strict-mcp-config --exclude-dynamic-system-prompt-sections --allowedTools Read Edit Write Grep Glob 'Bash(python3 -I <CHECKOUT>/agent-pipeline/tools/*)' 'Bash(python3 -I -c *)' 'Bash(python3 -I -)' 'Bash(python3 -I - *)' 'Bash(mkdir *)' 'Bash(cat *)' 'Bash(head *)' 'Bash(tail *)' 'Bash(wc *)' 'Bash(sort *)' 'Bash(uniq *)' 'Bash(cut *)' 'Bash(echo *)' 'Bash(ls *)' 'Bash(jq *)' 'Bash(grep *)' 'Bash(lp *)' 'Bash(sed -n *)' 'Bash(mktemp *)' 'Bash(export *=*)' 'Bash(cd *)' 'Bash(node *)' 'Bash(scripts/*)' 'Bash(bash scripts/*)' 'Bash(cargo *)' 'Bash(git *)' 'Bash(cmake *)' 'Bash(ctest *)' 'Bash(make *)' 'Bash(snip *)' 'Bash(/usr/local/bin/snip *)' 'Bash(\"snip\" *)' 'Bash(\"/usr/local/bin/snip\" *)' 'Bash(cs-qrun *)' 'Bash(cs-wave *)' 'Bash(cs-plan *)' 'Bash(cs-orch *)' 'Bash(cs-wt *)' 'Bash(cs-xtools *)' 'Bash(cs-devtools *)' 'Bash(cs-ptest *)' 'Bash(cs-backlog-loop *)' 'Bash(cs-brieflint *)' 'Bash(cs-commit *)' 'Bash(cs-audit *)' 'Bash(cs-audit-report *)' 'Bash(cs-final-check *)' 'Bash(cs-scans *)' 'Bash(cs-qualityrun *)' 'Bash(cs-ctxpack *)' 'Bash(cs-ux-run *)' 'Bash(cs-retro *)' 'Bash(cs-ledger *)' 'Bash(cs-agent-cost *)' 'Bash(cs-lead-cost *)' 'Bash(cs-prepare-repo *)' 'Bash(cs-merge-wave *)' 'Bash(cs-testrun *)' 'Bash(cs-ops *)' 'Bash(cs-pr *)' 'Bash(cs-index-step *)' 'Bash(cs-localdev *)' 'Bash(cs-context-eval *)' 'Bash(cs-ux-shots *)' 'Bash(cs-write-guard *)' 'Bash(cs-servectl start)' 'Bash(cs-servectl start *)' 'Bash(cs-servectl stop)' 'Bash(cs-servectl stop *)' 'Bash(cs-servectl list)' 'Bash(cs-servectl list *)' 'Bash(cs-backlog add)' 'Bash(cs-backlog add *)' 'Bash(cs-backlog list)' 'Bash(cs-backlog list *)' 'Bash(cs-backlog seen)' 'Bash(cs-backlog seen *)' 'Bash(cs-report write)' 'Bash(cs-report write *)' 'Bash(python3 -m http.server --bind 127.0.0.1 *)' 'Bash(python3 -I -m http.server --bind 127.0.0.1 *)' ToolSearch mcp__chrome-devtools",
   "facade.DEFAULT_GATED": "publisher",
   "facade.DEFAULT_MAX_OPUS": 3,
   "facade.DEFAULT_WORKSPACE": "/workspace",
@@ -1267,8 +1270,6 @@
   "facade.FIXER_SKIP_SOME_LINE": "fixer: no session for the skipped asks: {reason}",
   "facade.FIXES": "FIXES",
   "facade.FIXES_DIR": "fixes",
-  "facade.FIX_BACKLOG_KIND": "bug",
-  "facade.FIX_BACKLOG_SEP": ": ",
   "facade.FIX_CAUSES": [
    "plan",
    "code",
@@ -2470,6 +2471,7 @@
   ],
   "facade.OUTPUT_PATH_PREFIX": "outputs:",
   "facade.OUTPUT_PROTECTED_NAMES": [
+   ".pipeline-project",
    "BLOCKED.md",
    "ESCALATE.md",
    "GAPS.md",
@@ -3840,7 +3842,7 @@
    "_LOCK"
   ],
   "facade.STATUS_BLOCK_ASK": "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict (the same word as the VERDICT line) and the keys of the marks you found, then a line ```; the VERDICT line stays the first line. Mark keys and shapes: counts {\"wrong\": int, \"risky\": int, \"nit\": int}; plan_error str; spec_conflict str; plan_gap {\"cause\": str, \"text\": str}; no_fix str; exact_fix bool; need str; check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {\"kind\": str, \"why\": str}; local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; findings [{\"severity\": \"wrong\" | \"risky\" | \"inherited\" | \"nit\", \"file\": str, \"line\": int, \"text\": str}], one object per finding, with \"area\": \"security\" added when it is a security class; the counts then come from this list (inherited counts in none). unchecked [\"<part of your work you did not check>\"] of a reviewer or an auditor, the only place a script reads it: a PASS or CLEAN with an entry does not count. Leave out a mark you did not find.",
-  "facade.STATUS_FEATURE_COST_FORMAT": " · feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
+  "facade.STATUS_FEATURE_COST_FORMAT": " \u00b7 feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
   "facade.STATUS_FENCE": "json status",
   "facade.STATUS_LINE_DONE": "{task} done",
   "facade.STATUS_LINE_FORMAT": "{task} {step} {verdict} {round_word} {round}, {next}",

@@ -13,7 +13,6 @@ import argparse
 import collections
 import os
 import re
-import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,7 +25,6 @@ from pipeline.configuration import (
     METRICS_LOG,
     READ_ONLY_FLAG,
     RETRO_BIG_READ_CHARS,
-    RETRO_COST_SHAPE_MIN_TASKS,
     SESS_LP_CALLS,
     SESS_SEARCH_CALLS,
 )
@@ -49,11 +47,12 @@ from retro.retro_shared_files import shared_lines
 from retro.retro_waves import json_lines, metrics_signals, wave_breakdown
 from retro.role_lines import GREP_MIN, NAV_SHARE, role_lines
 from retro.session_scan import scan
+from retro.top_costs import top_cost_signals
 
 LEAD_CTX, AGENT_CTX = 150_000, 100_000
 TURN_CAPS = {"dev": 40, "reviewer": 40, "tester": 40, "web-tester": 40, "sec-auditor": 100, "arch-auditor": 100, "ux-reviewer": 100, "architect": 100}
 HEAVY = ("sec-auditor", "arch-auditor", "ux-reviewer", "architect")
-HEAVY_SHARE, TASK_MULT = 0.40, 3.0
+HEAVY_SHARE = 0.40
 BIG_READS = 3  # trips at this many whole-file Reads of big results per transcript
 CENT = 0.005  # digest-stale: USD difference that counts as a mismatch
 
@@ -131,16 +130,10 @@ def _agent_signals(kind, meta, r):
     return sig
 
 
-def _cost_shape_signals(total, heavy, by_task):
-    sig = []
+def _cost_shape_signals(total, heavy):
     if total and heavy / total > HEAVY_SHARE:
-        sig.append(("cost-shape", f"audits + architect = {heavy / total:.0%} of weighted tokens (> {HEAVY_SHARE:.0%})"))
-    if len(by_task) >= RETRO_COST_SHAPE_MIN_TASKS:
-        med = statistics.median(by_task.values())
-        for k, v in sorted(by_task.items(), key=lambda kv: -kv[1]):
-            if med and v > TASK_MULT * med:
-                sig.append(("cost-shape", f"{k} costs {v / med:.1f}x the median task"))
-    return sig
+        return [("cost-shape", f"audits + architect = {heavy / total:.0%} of weighted tokens (> {HEAVY_SHARE:.0%})")]
+    return []
 
 
 def _before(r, since):
@@ -174,7 +167,6 @@ def analyse(paths, since=0.0, sids=None, sess=None, repo=""):
     sig: list[tuple[str, str]] = []
     rows: list[tuple[str, str, dict]] = []
     total, heavy = 0.0, 0.0
-    by_task: dict = {}
     sess = sess or {}
     for sid, lead, agents in ledger.find_sessions(paths, sids):
         if lead and (sid in sess or ledger.worked_in(lead, repo)):
@@ -190,11 +182,8 @@ def analyse(paths, since=0.0, sids=None, sess=None, repo=""):
             total += r["units"]
             heavy += r["units"] if kind in HEAVY else 0.0
             sig.extend(_agent_signals(kind, meta, r))
-            key = ledger.task_key(meta.get("description"))
-            if key:
-                by_task[key] = by_task.get(key, 0.0) + r["units"]
     sig.extend(explore_ratio(rows))
-    sig.extend(_cost_shape_signals(total, heavy, by_task))
+    sig.extend(_cost_shape_signals(total, heavy))
     return sig, rows, total
 
 
@@ -362,7 +351,8 @@ def main(argv=None):
         lead_rows(m, a.orch, leads)
         lead_agent_events(m, a.orch, leads)
     digest = os.path.join(os.path.dirname(m), "retro", "retro-digest.md") if m else ""
-    text = render(sig + metrics_signals(m) + digest_check(m, digest), rows, total)
+    costs = top_cost_signals(os.path.dirname(a.orch)) if a.orch else []
+    text = render(costs + sig + metrics_signals(m) + digest_check(m, digest), rows, total)
     first_stage = _stage_of(metric_rows)
     by_stage: dict = {first_stage: []}  # the first stage always gets its role lines, even with no rows
     for kind, desc, r in rows:  # each row labelled with its own session's stage; rows without one get the first stage of metrics.jsonl

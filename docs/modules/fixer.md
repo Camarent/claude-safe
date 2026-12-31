@@ -1,5 +1,5 @@
 ---
-paths: [agent-pipeline/tools/pipeline/fixer_hook.py, agent-pipeline/tools/pipeline/fixer_report.py, agent-pipeline/tools/pipeline/fixer_metrics.py, agent-pipeline/tools/fix_report.py, agent-pipeline/agents/fixer.md]
+paths: [agent-pipeline/tools/pipeline/fixer_hook.py, agent-pipeline/tools/pipeline/fixer_report.py, agent-pipeline/tools/pipeline/fixer_metrics.py, agent-pipeline/agents/fixer.md]
 summary: auto-fixer pause hook: when the driver exits blocked with open asks, one fixer session clears the cause, then the driver relaunches
 ---
 # auto-fixer
@@ -27,7 +27,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 - `fixer_settings` reads the project key; the `--no-fixer` option wins over it.
 
 ## Fixer agent
-`agent-pipeline/agents/fixer.md` (`fixer`, sonnet, tools Read, Write, Edit, Bash, Glob, Grep). One session per pause: it reads the block, fixes the cause, writes one fix report per ask and the `backlog.md` line, then the driver is relaunched. It escalates to the lead only for a redesign.
+`agent-pipeline/agents/fixer.md` (`fixer`, sonnet, tools Read, Write, Edit, Bash, Glob, Grep). One session per pause: it reads the block, fixes the cause, writes one fix report per ask, files a task for a root cause it leaves open, then the driver is relaunched. It escalates to the lead only for a redesign.
 - In-place repair: the fixer repairs the cause where it sits (the job worktree for code, the stage files for a plan cause) and does not rebuild the task. It runs the proof command and writes `fixed` only when that command ran and passed.
 - Plan causes: a wrong phase done_when is fixed with `cs-plan amend --done-when`, and the fixer runs the proof command on the new check. A replan goes through `cs-plan replan` with the lesson as its note: the plan files move into a backup folder ([plan_backup.py](../../agent-pipeline/tools/pipeline/plan_backup.py)) and the phase plans again.
 - A code fix edits the job worktree and then calls `orch retry`. That retry is refused while the job worktree holds uncommitted tracked edits, unless `--discard` is given, which drops them. Uncommitted edits left by a fix are therefore lost on that flag, or block the retry without it.
@@ -41,18 +41,20 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
   - `status`: one of `FIX_STATUSES` (`fixed`, `partial`, `needs-lead`, `needs-owner`). `needs-lead`: the lead session can clear it (a tool, the environment, a replan). `needs-owner`: only the owner can answer. `proof` is the command that shows the fix.
 - Files line: an optional line right after the five header fields, `files:`, holds the repo-relative paths the fix changed. `report_files` reads it.
 - Decision line: an optional line after those, `decision:`, read by `report_decision`. A `needs-owner` report must have it: it is the question to the owner. In any other report it is a choice the fixer made itself; it stays in the report and nobody gets a message.
+- Root cause line: `root cause:`, read by `report_root_cause`. It says what became of the root cause: `fixed`, `task <id> in the project` or `task <id> in the pipeline project`. `cs-report write` refuses a report without it, and `fixed` under any status but `fixed`.
 - Body: the block, how the cause was found, every changed file with its reason, the verification run and its result, what is left open.
 
 ## Committed fixes
 A pipeline-cause or code-cause fix edits files. Before this rule, those edits could stay uncommitted in the main checkout. The MAIN-DIRT clear then dropped them, so the retry ran on the old code while the report said fixed. The agent now commits every changed file through `wt.py commit` on the stage branch before `orch retry`, and names the files in the files line. The `wt commit` step stages all changes first, so a mode-only change (a file mode that differs from the index, content unchanged) is committed too.
-- The driver check: after a run, `uncommitted` finds each file of the files line that still has a git status entry. A report marked fixed with such a file is set to partial, and `uncommitted_note` names those files in the backlog.md line.
-- `tools/fix_report.py` writes the `backlog.md` line of an open problem.
+- The driver check: after a run, `uncommitted` finds each file of the files line that still has a git status entry. A report marked fixed with such a file is set to partial, and `uncommitted_note` adds those files to the report.
 - Red merge: a fixer repair of a red merge of a task group is closed with `merge_wave.py --close-batch b<k> --subject "fix(<area>): <what>" --files <paths>`, not by a retry. It commits only the `--files` paths with the subject, runs the merge gates and the merged-test lines, then records the merge step `merge-b<k>` DONE. The job branches may already be gone, so the driver resumes from that DONE record.
 - A fix-gate ask of merge step `merge-b<k>` (`fix-gate-b<k>`) counts as closed when that step's `merge-b<k>` report is DONE. The fixer hook then writes no retry for that merge step.
 - `--close-batch` is BLOCKED, and records nothing, when a task of the merge is not merged, no `merge-b<k>` ladder report exists, the main checkout is off the work branch, uncommitted changes lie outside `--files`, the `--subject` is not `<type>(<area>): <what>`, or a git commit fails. A red gate stops it too, and then the merge stays open.
 
-## backlog.md line
-One line per fix: date, cause category, one sentence of cause, the report path. `add_backlog_line` (`pipeline/fixer_report.py`) writes the line through the `BacklogStore` of `pipeline/backlog_file.py`, the same store that `cs-backlog add` uses, so the lock and the id rules are shared. It adds the line once per cause: when a line with the same cause already exists, it adds the report path to that line instead of a new one. `add_backlog_line` rejects a line that reports finished work (`reports_finished_work`: `C<n>: DONE`, `PASS` or `MET` with the status right after the label's colon, then at most a full stop and one `[...]` note) with a ValueError, and the `fix_report.py backlog` command exits 1 with the file unchanged.
+## Root cause
+A cleared block is not a fixed cause, so every text that names a fixer's root cause says one of the three words of the root cause line.
+- The fixer files the task itself, with the command every agent uses: `cs-backlog seen` for a cause with an open entry, else `cs-backlog add`; `--pipeline` for a fault of the pipeline ([backlog](backlog.md), C1).
+- The readers are the blocked message and the give-up message of the loop (`root_causes` in `fixer_hook.py`) and the feature retro, which lists every fix report (`root_cause_lines` in `feature_retro.py`; `not recorded` for a report from before the line existed).
 
 ## Who hears of a block
 `blocked_notifier` ([blocked_notice.py](../../agent-pipeline/tools/pipeline/blocked_notice.py)) is called once at each final block of a run the owner started.

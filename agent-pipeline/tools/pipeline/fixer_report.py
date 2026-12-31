@@ -1,4 +1,4 @@
-"""Fix reports of the auto-fixer: parse the header of a fix report, and file or extend the one backlog entry per cause through the later store."""
+"""Fix reports of the auto-fixer: parse the header and the optional lines of a fix report, and find the changed files that are not committed."""
 
 import os
 import re
@@ -6,10 +6,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from pipeline.backlog_file import BacklogStore, norm_problem
 from pipeline.configuration import (
-    FIX_BACKLOG_KIND,
-    FIX_BACKLOG_SEP,
     FIX_CAUSES,
     FIX_DECISION_KEY,
     FIX_FILES_KEY,
@@ -22,16 +19,18 @@ from pipeline.configuration import (
     FIX_PORCELAIN_PATH_AT,
     FIX_PORCELAIN_RENAME,
     FIX_PORCELAIN_STATUS_LEN,
+    FIX_ROOT_CAUSE_KEY,
+    FIX_ROOT_CAUSE_RE,
     FIX_STATUSES,
     FIX_TOPLEVEL_CMD,
     FIX_UNCOMMITTED_NOTE,
 )
-from pipeline.verdicts import reports_finished_work
 
 HEADER_FIELDS = ("ask id", "step", "cause", "status", "proof command")
 _FIELD_RE = re.compile(r"^(?P<key>[a-z ]+):[ \t]*(?P<value>.*?)[ \t]*$")
 
 _LOOSE_DECISION_RE = re.compile(rf"^\W*{FIX_DECISION_KEY}\W*:\W*(?P<value>\w.*?)\s*$", re.IGNORECASE | re.MULTILINE)  # a decision line in any spelling
+_ROOT_CAUSE_RE = re.compile(rf"^{FIX_ROOT_CAUSE_KEY}:[ \t]*(?P<value>{FIX_ROOT_CAUSE_RE})[ \t]*$", re.MULTILINE)
 _LOOSE_OWNER_RE = re.compile(r"^\W*status\W*:.*owner", re.IGNORECASE | re.MULTILINE)  # a status line that names the owner
 
 
@@ -100,6 +99,12 @@ def report_decision(text: str) -> str | None:
     return m["value"]
 
 
+def report_root_cause(text: str) -> str:
+    """-> what became of the root cause, in one of the FIX_ROOT_CAUSE_FORMS; "" when the fix report does not say it."""
+    m = _ROOT_CAUSE_RE.search(text)
+    return m["value"] if m else ""
+
+
 def report_question(text: str) -> tuple[bool, str | None]:
     """-> (True when only the owner can answer the ask of this fix report, its decision text or None).
 
@@ -148,35 +153,5 @@ def _porcelain_paths(out: str) -> set[str]:
 
 
 def uncommitted_note(files: list[str]) -> str:
-    """Text naming the files that are not committed, for a backlog line or a stderr line."""
+    """Text naming the files that are not committed, for a fix report or a stderr line."""
     return FIX_UNCOMMITTED_NOTE.format(files=FIX_FILES_SEP.join(files))
-
-
-def add_backlog_line(store: BacklogStore, cause: str, sentence: str, done: str, report_path: str, status: str) -> str:
-    """File the backlog entry of an open problem: one entry per cause and sentence, with report_path as its src.
-
-    The problem text is the cause, FIX_BACKLOG_SEP and the sentence; done is the checkable sentence of the open work.
-    status is the header status of the report. Returns "added" for a new entry, "repeat" when an entry (open or blocked)
-    already has the problem, and "solved" when status is FIX_FIXED: "repeat" and "solved" write nothing.
-    Refusals come as ValueError from the store.
-    """
-    if cause not in FIX_CAUSES:
-        raise ValueError(f"unknown fix cause: {cause!r}")
-    if status not in FIX_STATUSES:
-        raise ValueError(f"unknown fix status: {status!r}")
-    if not all(_is_one_line(text) for text in (sentence, done, report_path)):
-        raise ValueError("a backlog line takes one line of text")
-    if reports_finished_work(sentence):  # checked on the sentence alone: the cause prefix would hide the finished-work form
-        raise ValueError(f"a backlog line is an open follow-up, not finished work: {sentence!r}")
-    if status == FIX_FIXED:
-        return "solved"
-    problem = f"{cause}{FIX_BACKLOG_SEP}{sentence}"
-    if any(norm_problem(entry.problem) == norm_problem(problem) for entry in store.entries(include_blocked=True)):
-        return "repeat"
-    store.add(FIX_BACKLOG_KIND, problem, done, (report_path,))
-    return "added"
-
-
-def _is_one_line(text: str) -> bool:
-    """True when text has no line break of any kind (str.splitlines splits on \\r, \\x0b, \\x1c-\\x1e, \\x85, \\u2028, \\u2029 too)."""
-    return text.splitlines() == [text]

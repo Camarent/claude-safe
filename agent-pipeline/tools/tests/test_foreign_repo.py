@@ -116,6 +116,7 @@ NEEDS_CLAUDE_SAFE = (
     "test_release_selfcfg.py",
     "test_ruff_baseline_plr0913.py",
     "test_skip_timed_out.py",
+    "test_sync_prune.py",
     "test_sync_pycache.py",
     "test_vibe_bakeoff.py",
     "test_wt.py",

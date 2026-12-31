@@ -86,14 +86,10 @@ class RetroNumbersTest(unittest.TestCase):
         self.assertIn("sec-auditor 's audit' peak context 120k", text)
         self.assertNotIn("sec-auditor 's audit' 90 turns", text)
 
-    def test_cost_shape_audit_share_and_expensive_task(self):
-        for i in range(1, 4):
-            self.agent("dev", f"s task-{i}", 5, 10_000)
-        self.agent("dev", "s " + KEY4, 5, 10_000, model="claude-opus-4-7")  # weight 5x vs haiku 1x -> over 3x the median
+    def test_cost_shape_audit_share(self):
+        self.agent("dev", "s task-1", 5, 10_000)
         self.agent("arch-auditor", "s audit", 5, 400_000, model="claude-opus-4-7")
-        text = " | ".join(t for _, t in self.run_it())
-        self.assertIn("audits + architect =", text)
-        self.assertIn(KEY4 + " costs", text)
+        self.assertIn("audits + architect =", " | ".join(t for _, t in self.run_it()))
 
     def test_since_skips_older_logs(self):
         self.agent("dev", "s old", 60, 30_000, ts="2026-10-26T10:00:00Z")
@@ -231,33 +227,6 @@ class MetricsSignalsTest(unittest.TestCase):
             for w, c, tools in sessions:
                 f.write(json.dumps({"ev": "session", "task": w, "cost_usd": c, "tools": tools}) + "\n")
         return p
-
-    def test_wave_cost_tripped(self):
-        p = self.mk([("w1", 1, {"Read": 1}), ("w2", 1, {"Read": 1}), ("w3", 5, {"Read": 1})])
-        sig = metrics_signals(p)
-        self.assertEqual([n for n, _ in sig], ["wave-cost"])
-        self.assertIn("w3", sig[0][1])
-
-    def test_script_and_waveless_sessions_do_not_set_the_median(self):
-        p = os.path.join(tracked_mkdtemp(), "metrics.jsonl")
-        rows = [("w1", 1, "dev"), ("w2", 1, "dev"), ("w3", 5, "dev"), ("w4", 0, "script"), ("w5", 0, "script"), ("w6", 0, "script"), (None, 0.5, "dev")]
-        with open(p, "w") as f:
-            for w, c, a in rows:
-                f.write(json.dumps({"ev": "session", "task": w, "cost_usd": c, "agent": a, "tools": {"Read": 1}}) + "\n")
-        sig = metrics_signals(p)
-        self.assertIn("the median task ($1.00)", sig[0][1])
-
-    def test_cheap_waves_are_never_flagged(self):
-        p = self.mk([("w1", 0.01, {"Read": 1}), ("w2", 0.01, {"Read": 1}), ("w3", 0.15, {"Read": 1})])
-        self.assertEqual(metrics_signals(p), [])
-
-    def test_wave_cost_not_tripped(self):
-        p = self.mk([("w1", 1, {"Read": 1}), ("w2", 1.5, {"Read": 1}), ("w3", 2, {"Read": 1})])
-        self.assertEqual(metrics_signals(p), [])
-
-    def test_wave_cost_needs_three_waves(self):
-        p = self.mk([("w1", 1, {"Read": 1}), ("w2", 9, {"Read": 1})])
-        self.assertEqual(metrics_signals(p), [])
 
     def test_tools_missing_tripped(self):
         p = self.mk([("w1", 1, {}), ("w1", 1, None), ("w1", 1, {"Read": 1})])

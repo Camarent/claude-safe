@@ -102,6 +102,18 @@ class FeatureRetroFixerLineTest(unittest.TestCase):
             "fixer runs: 2, fixed 1, partial 0, needs-lead 1, needs-owner 0, failed 0, cost $0.20 (1 runs without cost)",
         )
 
+    def test_each_fix_report_says_what_became_of_the_root_cause(self):
+        head = "ask id: {}\nstep: s\ncause: code\nstatus: fixed\nproof command: true\n"
+        fixes = os.path.join(self.feature_dir, "phases", "p1", "fixes")
+        os.makedirs(fixes)
+        for ask, tail in (("a1", "root cause: task L4 in the pipeline project\n"), ("a2", "")):
+            with open(os.path.join(fixes, f"fix-{ask}.md"), "w", encoding="utf-8") as fh:
+                fh.write(head.format(ask) + tail)
+        self.assertEqual(
+            feature_retro.root_cause_lines(self.feature_dir),
+            ["- p1 a1, cause code: root cause task L4 in the pipeline project", "- p1 a2, cause code: root cause not recorded"],
+        )
+
     def test_no_phases_gives_zero_line(self):
         self.assertEqual(
             feature_retro.fixer_line(self.feature_dir),

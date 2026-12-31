@@ -32,6 +32,7 @@ list_stale=0
 CLAUDE_BLOCKING_GROUPS=(agents practices)
 # The manifest of the files the last --apply installed, and the folder stale files are moved to (both in ~/.claude).
 MANIFEST_NAME=.provision-manifest
+PIPELINE_PROJECT_NAME=.pipeline-project # PIPELINE_PROJECT_FILE of pipeline/configuration/backlog.py
 PROVISION_BACKUP_DIR=.provision-backup
 # Top-level names install-claude-config.sh never copies (same list as CLAUDE_CONFIG_SKIP there).
 CLAUDE_SKIP_TOP=(.work logs parked projects bin-host settings.json)
@@ -172,10 +173,11 @@ prune_pycache() {
   [ -d "$tools" ] || return 0
   find "$tools" -type d -name "$PYCACHE_NAME" -prune -exec rm -rf {} +
 }
-# write_manifest TREE: record what TREE installs, so the next sync knows which files it owns.
+# write_manifest TREE: record what TREE installs, so the next sync knows which files it owns, and the checkout it came from (cs-backlog --pipeline).
 write_manifest() {
   mkdir -p "$HOME/.claude"
   ref_claude_files "$1" >"$HOME/.claude/$MANIFEST_NAME"
+  dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)" >"$HOME/.claude/$PIPELINE_PROJECT_NAME"
 }
 
 if [ "$compare" = 0 ] && [ "$list_stale" = 0 ] && driver_running; then

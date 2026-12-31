@@ -49,11 +49,17 @@ BACKLOG_RETRO_NUMBERS_FILE = "retro-numbers.md"  # the numbers file the retro sc
 BACKLOG_RETRO_NUMBERS_LOG = "retro-numbers.log"  # the output log of the retro numbers command, under the retro folder
 BACKLOG_RETRO_CAUSES_FILE = "causes.md"  # the causes file a retro session writes; its presence means the retro ran
 BACKLOG_RETRO_SIGNAL_RE = r"^RETRO ([\w-]+):\s*(.*)$"  # one tripped signal line of a numbers file, as retro_numbers renders it
-BACKLOG_RETRO_PROMPT = (  # the prompt of a retro session: names the numbers files and the causes file, asks for lessons through cs-backlog add
-    "The backlog-loop retro found a tripped signal. Read the numbers files: {numbers}. "
-    "Write one line per tripped signal with its cause to {causes}. "
-    "Add each lesson with cs-backlog add. Change no code and stop."
+BACKLOG_RETRO_PROMPT = (  # the prompt of a retro session: it files tasks and never fixes; {numbers} the numbers files, {causes} the file it writes
+    "The backlog-loop retro found tripped signals. Read the numbers files: {numbers}. "
+    "Take the three costliest `top-cost` signals over all files; when there are fewer, fill up with other signals. "
+    "Find the root cause of each in the logs and fix reports of the batch. Fix nothing and change no code: file a task. "
+    "Run `cs-backlog list`. When an open entry has this cause, run `cs-backlog seen ID --cost USD --minutes M` with the numbers of the signal; "
+    "else run `cs-backlog add`, then `cs-backlog seen` for the new id. "
+    "A fault of the pipeline (its agents, tools or rules) goes to the pipeline project: use `--pipeline` on each of these commands. "
+    "Write one line per cause to {causes}: the signal, the root cause, and at the end `task <id> in the project`, "
+    "`task <id> in the pipeline project` or `no task: <reason>`. Then stop."
 )
+BACKLOG_RETRO_ANSWER_RE = r"task \S+ in the (?:pipeline )?project|no task: \S"  # what each line of the causes file must hold
 BACKLOG_SYNC_CMD = "scripts/sync-claude-config.sh --apply"  # the command that syncs ~/.claude from the repo
 BACKLOG_LIST_STALE_CMD = "scripts/sync-claude-config.sh --list-stale"  # the command that prints the ~/.claude files a sync would replace
 BACKLOG_LIST_STALE_EXIT = 10  # the exit code of BACKLOG_LIST_STALE_CMD when stale files exist; a failure, not a reason to stop

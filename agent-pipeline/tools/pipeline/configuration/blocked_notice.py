@@ -3,6 +3,7 @@
 BLOCKED_NOTICE_KEY = "blocked"  # the key in the run-notice state file of the time (epoch seconds) the owner last got a question of the run
 BLOCKED_NOTICE_TITLE = "Pipeline blocked"  # the first line of the blocked message
 BLOCKED_NOTICE_BLOCK_LABEL = "Block: "  # the label before the first line of the BLOCKED.md of the stop
+ROOT_CAUSE_LABEL = "Root cause after the fixer: "  # the label before what became of the root cause: fixed, or the task the fixer filed
 BLOCKED_NOTICE_DECISION_LABEL = "Decision needed: "  # the label before the question only the owner can answer
 BLOCKED_NOTICE_NO_DECISION = "read {report}, it has no decision line"  # the question of a needs-owner fix report that lacks its decision line
 BLOCKED_NOTICE_UNREADABLE = "the fix reports of {folder} cannot be read; look at the block there"  # the question of a block whose reports or log are damaged

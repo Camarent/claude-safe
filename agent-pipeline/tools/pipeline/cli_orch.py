@@ -119,7 +119,7 @@ def cmd_retro(a) -> None:
         else f"No {rn} (flag no-retro, or the stage is not finished): run retro/retro_numbers.py --orch .work/{a.stage}/orch.jsonl yourself."
     )
     print(cli_orch_logs.incident_lines(a))
-    print(f"Write .work/{a.stage}/retro/retro.md (<= 15 lines: tripped signals with numbers, one-line cause each, the pipeline change made in the same pass).")
+    print(cli_orch_logs.retro_task(a.stage))
 
 
 def _record_dispatch(a, log, evs, d):

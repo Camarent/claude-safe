@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""cs-backlog: add, list, close and block the entries of the backlog.md file of the main checkout, and pause or resume the backlog.md loop.
+"""cs-backlog: add, list, count again, close and block the entries of the backlog.md file of the main checkout, and pause or resume the backlog.md loop.
 
     cs-backlog add --kind K --problem TEXT --done TEXT [--src S ...] [--repo R]    print the new entry line
+    cs-backlog seen ID [--cost USD] [--minutes M] [--src S ...] [--repo R]        the problem of ID was met again: add what it cost this time
     cs-backlog list [--repo R]                                                    open, blocked and unparsed lines
     cs-backlog close ID [--repo R]                                                remove the entry ID
     cs-backlog block ID --why TEXT [--repo R]                                     hold the entry ID back from a batch
@@ -11,6 +12,7 @@
     cs-backlog run ID... [--repo R]                                               run the chosen entries as one batch through the loop, under the loop lock
 
 --repo defaults to the main checkout of the current directory, so a worktree writes to the main checkout's file.
+--pipeline, in place of --repo, names the project the pipeline is built in: a fault of the pipeline goes there from any project.
 The batch name comes from the ENV_BACKLOG_BATCH variable: with it, the origin of an added entry is project@batch.
 run takes its ports from the port builder that main is given; without one it refuses."""
 
@@ -21,15 +23,17 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline.backlog_file import BacklogError, BacklogStore, backlog_store, main_checkout, render_line
+from pipeline.backlog_file import BacklogError, BacklogStore, backlog_store, main_checkout, pipeline_project, render_line
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_wake import WakeSettings, run_chosen
 from pipeline.configuration import BACKLOG_KINDS, ENV_BACKLOG_BATCH
 
 
-def _repo(repo_arg: str | None, cwd: Path) -> Path:
-    """-> the repo named by --repo (relative to cwd), else the main checkout of cwd."""
+def _repo(repo_arg: str | None, pipeline: bool, cwd: Path, environ: Mapping[str, str]) -> Path:
+    """-> the pipeline project for --pipeline, the repo named by --repo (relative to cwd), else the main checkout of cwd."""
+    if pipeline:
+        return pipeline_project(environ)
     if repo_arg is None:
         return main_checkout(cwd)
     return (cwd / repo_arg).resolve()
@@ -40,8 +44,13 @@ def _store(repo: Path, environ: Mapping[str, str]) -> BacklogStore:
 
 
 def _add(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
-    entry = _store(repo, environ).add(args.kind, args.problem, args.done, args.src or [])
+    store = backlog_store(repo, environ, filed_from=args.cwd if args.pipeline else None)
+    entry = store.add(args.kind, args.problem, args.done, args.src or [])
     print(render_line(entry))
+
+
+def _seen(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
+    print(render_line(_store(repo, environ).seen(args.id, args.cost, args.minutes, args.src or [])))
 
 
 def _queue_feature(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
@@ -103,7 +112,9 @@ def _parser() -> argparse.ArgumentParser:
 
     def command(name: str, handler, help_text: str) -> argparse.ArgumentParser:
         sub = subs.add_parser(name, help=help_text)
-        sub.add_argument(
+        where = sub.add_mutually_exclusive_group()
+        where.add_argument("--pipeline", action="store_true", help="use the project the pipeline is built in")
+        where.add_argument(
             "--repo", default=None, metavar="R", help="repo whose backlog file or loop state to use (default: the main checkout of the current directory)"
         )
         sub.set_defaults(run=handler)
@@ -114,6 +125,12 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--problem", required=True, help="the open problem, in one line")
     add.add_argument("--done", required=True, help="what done looks like, in one line")
     add.add_argument("--src", action="append", metavar="S", help="a source the entry came from; repeat for each")
+
+    seen = command("seen", _seen, "count an open problem that was met again")
+    seen.add_argument("id", metavar="ID", help="the entry id, for example L3")
+    seen.add_argument("--cost", type=float, default=0.0, metavar="USD", help="what it cost this time, in USD")
+    seen.add_argument("--minutes", type=int, default=0, metavar="M", help="the minutes it took this time")
+    seen.add_argument("--src", action="append", metavar="S", help="a source that shows it; repeat for each")
 
     queue_feature = command("queue-feature", _queue_feature, "file a feature with its own brief; the lead only")
     queue_feature.add_argument("--problem", required=True, help="the feature, in one line")
@@ -147,10 +164,10 @@ def main(
 ) -> int:
     """Run one cs-backlog command. BUILD gives the loop ports and settings of a repo for run; without it run refuses. -> 0 on success; 1 and a reason on stderr when the store or a run refuses the change."""
     args = _parser().parse_args(argv)
-    args.build = build
-    repo = _repo(args.repo, cwd or Path.cwd())
+    args.build, args.cwd = build, cwd or Path.cwd()
+    environ = os.environ if environ is None else environ
     try:
-        args.run(args, repo, os.environ if environ is None else environ)
+        args.run(args, _repo(args.repo, args.pipeline, args.cwd, environ), environ)
     except BacklogError as err:
         print(str(err), file=sys.stderr)
         return 1

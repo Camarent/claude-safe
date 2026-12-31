@@ -52,7 +52,6 @@ E501	agent-pipeline/tools/cs_backlog.py	main	1
 E501	agent-pipeline/tools/cs_backlog_loop.py	<module>	1
 E501	agent-pipeline/tools/denial_log.py	append	1
 E501	agent-pipeline/tools/denial_log.py	rows	1
-E501	agent-pipeline/tools/fix_report.py	_store	1
 E501	agent-pipeline/tools/haiku.py	<module>	1
 E501	agent-pipeline/tools/haiku.py	haiku_answer	1
 E501	agent-pipeline/tools/haiku.py	haiku_fn	1

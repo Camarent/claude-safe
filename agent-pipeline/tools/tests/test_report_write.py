@@ -22,7 +22,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 NIT = {"severity": "nit", "file": "a.py", "line": 3, "text": "name"}
 WRONG = {**NIT, "severity": "wrong"}
-FIX = {"ask id": "a2", "step": "merge", "cause": "code", "status": "fixed", "proof command": "cs-qrun -- true"}
+FIX = {"ask id": "a2", "step": "merge", "cause": "code", "status": "fixed", "proof command": "cs-qrun -- true", "root cause": "fixed"}
 
 
 def _input(body="", **fields):
@@ -88,7 +88,9 @@ class FixReportTest(unittest.TestCase):
             fix_report(json.dumps({k: v for k, v in {**FIX, **change}.items() if v is not None}) + "\nbody")
 
     def test_header_reads_back(self):
-        text = fix_report(_input("what I did", **{**FIX, "status": "needs-owner", "files": ["a.py", "b c.py"], "decision": "A or B?"}))
+        text = fix_report(
+            _input("what I did", **{**FIX, "status": "needs-owner", "files": ["a.py", "b c.py"], "decision": "A or B?", "root cause": "task L3 in the project"})
+        )
         self.assertEqual(parse_header(text), FixHeader("a2", "merge", "code", "needs-owner", "cs-qrun -- true"))
         self.assertEqual((report_files(text), report_decision(text)), (["a.py", "b c.py"], "A or B?"))
         self.assertTrue(text.endswith("\n\nwhat I did\n"))
@@ -105,6 +107,12 @@ class FixReportTest(unittest.TestCase):
         self._refused("files takes a list", files="a.py")
         self._refused("a path may not hold", files=["a,b.py"])
         self._refused("needs the field decision", status="needs-owner")
+
+    def test_a_report_says_what_became_of_the_root_cause(self):
+        self._refused("missing field root cause", **{"root cause": None})
+        self._refused("root cause is one of: fixed; task <id> in the project", **{"root cause": "worked around"})
+        self._refused("status partial leaves work open", status="partial")
+        self.assertIn("\nroot cause: task L9 in the pipeline project\n", fix_report(_input(**{**FIX, "root cause": "task L9 in the pipeline project"})))
 
 
 class CommandTest(unittest.TestCase):
