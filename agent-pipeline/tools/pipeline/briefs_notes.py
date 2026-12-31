@@ -129,9 +129,9 @@ AFFECTED_REVIEW = (
 
 
 NOT_RUN_REVIEW_NOTE = (
-    " {lines}. The pipeline did not run these files, so nothing says that they pass. Run the ones that matter for this task yourself, with the project's"
-    " own command for them (its readme, build files or CI name it), also when a sentence above says not to rerun tests. A red one is a finding. List each"
-    " file in your report as run (with the result) or not run (with the reason)."
+    " {lines}. The pipeline did not run these files in full, so nothing says that all their tests pass. Run the ones that matter for this task yourself,"
+    " with the project's own command for them (its readme, build files or CI name it), also when a sentence above says not to rerun tests. A red one is a"
+    " finding. List each file in your report as run (with the result) or not run (with the reason)."
 )
 
 

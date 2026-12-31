@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cs_report
+from pipeline import worktree
 from pipeline.backlog_file import backlog_store
 from pipeline.configuration import (
     AGENTS_DIR,
@@ -251,6 +252,70 @@ class CommandTest(unittest.TestCase):
         code, err = self._run(_input("x", verdict="PASS"), **self._session("dev"))
         self.assertEqual((code, self.own.exists()), (1, False))
         self.assertIn("report not written: verdict 'PASS' is not one of", err)
+
+    def _dev_task(self, done, test_file="", committed=True):
+        """A dev session on task t1, whose brief asks DONE; TEST_FILE is new in its job worktree."""
+        stage = self.reports.parent
+        (stage / "t1.md").write_text(f"# t\nDone: C1: it works\n{done}\nTest: true\n", encoding="utf-8")
+        if test_file:
+            git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+            (self.root / "pipeline.json").write_text('{"worktrees": true}', encoding="utf-8")
+            for command in (["init", "-q", "-b", "stage/s"], ["add", "pipeline.json"], ["commit", "-q", "-m", "base"]):
+                subprocess.run([*git, *command], cwd=self.root, check=True)
+            job = worktree.create(str(self.root), "s", "t1")["root"]
+            Path(job, test_file).write_text("x = 1\n", encoding="utf-8")
+            for command in (["add", "-A"], ["commit", "-q", "-m", "work"]) if committed else ():
+                subprocess.run([*git, *command], cwd=job, check=True)
+        return {**self._session("dev"), ENV_REPORT_STEP: "t1"}
+
+    def test_a_dev_report_without_a_line_its_task_asks_is_refused_and_names_it(self):
+        env = self._dev_task("C2: mutation: skip the rule\nC3: madge clean")
+        code, err = self._run(_input("C1 done", verdict="DONE"), **env)
+        self.assertEqual((code, self.own.exists()), (1, False))
+        self.assertIn("the Done line names madge; the report has no madge output", err)
+        self.assertIn("the report names none (`mutation: <what was changed>`)", err)
+        self.assertEqual(self._run(_input("C1 done\nmadge: 0 cycles\nmutation: skipped the rule, red", verdict="DONE"), **env), (0, ""))
+
+    def test_a_changed_test_of_the_job_asks_for_the_mutation_line(self):
+        self._asks_mutation("test_a.py", committed=True)
+
+    def test_a_changed_test_not_committed_yet_asks_for_the_mutation_line(self):
+        self._asks_mutation("a.test.ts", committed=False)
+
+    def _asks_mutation(self, name, committed):
+        env = self._dev_task("C2: x", name, committed)
+        code, err = self._run(_input("C1 done", verdict="DONE"), **env)
+        self.assertEqual(code, 1)
+        self.assertIn(f"a changed test ({name}); the report names none", err)
+        self.assertEqual(self._run(_input("mutation: none", verdict="DONE"), **env), (0, ""))
+
+    def test_a_broken_project_file_is_named_and_a_blocked_report_still_passes(self):
+        env = self._dev_task("C2: x")
+        for path, text in (("pipeline.json", "{"), (".wt/s/manifest.json", "{")):
+            with self.subTest(path=path):
+                (self.root / "pipeline.json").write_text('{"worktrees": true}', encoding="utf-8")
+                (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.root / path).write_text(text, encoding="utf-8")
+                code, err = self._run(_input("C1 done", verdict="DONE"), **env)
+                self.assertEqual((code, self.own.exists()), (1, False))
+                self.assertRegex(err, f"^report not written: the project's pipeline files are broken.*{os.path.basename(path)}.*Report BLOCKED")
+        self.assertEqual(self._run(_input("pipeline.json is broken", verdict="BLOCKED"), **env), (0, ""))
+
+    def test_a_mutation_an_earlier_report_of_the_task_names_counts(self):
+        env = self._dev_task("C2: mutation: skip the rule")
+        earlier = self.reports / "report-a0.md"
+        earlier.write_text("VERDICT: DONE\nmutation: skipped the rule, red\n", encoding="utf-8")
+        for task, code in (("t2", 1), ("t1", 0)):
+            row = {"ev": "report", "id": "a0", "task": task, "role": "dev", "verdict": "DONE", "file": str(earlier)}
+            (self.reports.parent / "orch.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+            with self.subTest(task=task):
+                self.assertEqual(self._run(_input("C1 done", verdict="DONE"), **env)[0], code)
+
+    def test_only_a_done_of_a_dev_is_checked_against_the_task(self):
+        env = self._dev_task("C2: mutation: skip the rule")
+        for role, word in (("dev", "BLOCKED"), ("dev", "ESCALATE"), ("reviewer", "PASS")):
+            with self.subTest(role=role, verdict=word):
+                self.assertEqual(self._run(_input("needs a key", verdict=word), **{**env, ENV_AGENT_KIND: role}), (0, ""))
 
     def test_text_a_shell_check_would_refuse_reaches_the_report_unchanged(self):
         hostile = "{\"a\": 1} {'b': 2} `ls` $(id) ${HOME} it's\n# head\n\\ \\\n> /etc/x < y && z | w; <<'REPORT_END'\nREPORT_END\n\"open"

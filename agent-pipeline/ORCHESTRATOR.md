@@ -58,7 +58,7 @@ Local-model (Strata) steps are optional: preflight sets `STRATA=0` when it is do
 - `cs-plan run` exits 3 (EXIT_LIMIT) when the plan is valid but plan-review gaps remain; its last output is the `GAPS:` block, also in `GAPS.md`. Exit 0 means no gaps; exit 2 means the architect blocked or the plan is still invalid after one rerun; exit 4 (`EXIT_BLOCKED`) means `cs-plan run` refused before planning (job folder already present without `--reuse`, dirty or red base; `cmd_run` in `cli_plan`).
 - `cs-devtools <tool> [PATH...]` runs one tool of the AUDIT.md audit-tools block over paths in the current worktree (`audit/dev_tools.py`).
 - Job check (`pipeline/worktree_check.py`, setting `job_check_cmd`, unset = off) runs in the job worktree after a dev DONE; a FAIL goes back to the dev with no review round, free rounds capped by `PREREVIEW_FREE_ROUNDS`.
-- Report preflight (`pipeline/report_preflight.py`) checks a dev report against the task's `Done:` line after the job check and before pre-review; a FAIL goes back to the dev with no review round.
+- Report preflight (`pipeline/report_preflight.py`): `cs-report write` checks a dev's DONE against the task's `Done:` line and refuses it with the missing line named, so the same session adds it. The driver runs the same check after the job check, for a report written another way; a FAIL there goes back to the dev with no review round.
 - Public-words base rule: hits whose key is in the baseline file are accepted; only a new hit fails. Baseline and generator: `practices/pipeline-dev.md` "Public-words gate".
 
 ## Role

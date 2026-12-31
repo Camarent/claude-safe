@@ -3,9 +3,12 @@ import os
 import subprocess
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
+from pipeline import briefs, gate_record
 from pipeline.configuration.errors import ConfigError
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -99,34 +102,89 @@ class TestChangedTestFiles(unittest.TestCase):
                     self.assertEqual((verdict, len(calls)), ("DONE", 1))
                     self.assertNotIn("not run", note)
 
-    def test_a_changed_test_named_only_by_a_test_line_with_a_filter_is_listed_not_red(self):
-        listed = f"{self.LISTED} (named by a Test line with other options, which may leave out its new tests)"
-        lines = (
-            f"runtests {self.LISTED} -m browser",
-            f"runtests -run TestOld {self.LISTED}",
-            f"runtests {self.LISTED}::test_x",
-            f"runtests {self.LISTED} test_x",
-        )
-        for line in lines:
+    FILTERS = (
+        f"runtests {LISTED}::test_x",
+        f"runtests -k test_x {LISTED}",
+        f"runtests -ktest_x {LISTED}",
+        f"runtests {LISTED} -q --deselect {LISTED}::test_y",
+        f"runtests {LISTED} --deselect={LISTED}::test_y",
+    )
+
+    def test_a_changed_test_a_test_line_may_filter_runs_in_full_with_the_project_command(self):
+        for line in self.FILTERS:
             with self.subTest(line):
-                verdict, note, calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED])
+                verdict, note, calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED], cfg=json.dumps({"affected_test_cmd": "runtests -q {files}"}))
+                self.assertEqual((verdict, calls[1:]), ("DONE", [["runtests", "-q", self.LISTED]]))
+                self.assertNotIn("not run", note)
+
+    def test_a_changed_test_a_test_line_may_filter_is_listed_when_no_command_takes_it(self):
+        listed = f"{self.LISTED} (no command takes it; a Test line runs only some of its tests, picked by name)"
+        for line in self.FILTERS:
+            with self.subTest(line):
+                verdict, note, calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED], cfg="")
                 self.assertEqual((verdict, len(calls)), ("DONE", 1))
                 self.assertIn(listed, note)
 
-    def test_a_changed_test_that_also_ran_in_full_is_not_listed(self):
-        full = (f"Test: runtests {self.LISTED}\n", f"Affected tests: {self.LISTED}\n")
-        for more in full:
+    def test_a_changed_test_that_also_ran_in_full_does_not_run_again(self):
+        for more, runs in ((f"Test: runtests {self.LISTED}\n", 2), (f"Affected tests: {self.LISTED}\n", 2)):
             with self.subTest(more):
-                verdict, note, _calls = self.run_case(f"Test: runtests {self.LISTED} -k x\n{more}", [self.NEW], [self.LISTED])
-                self.assertEqual(verdict, "DONE")
+                verdict, note, calls = self.run_case(f"Test: runtests {self.LISTED} -k x\n{more}", [self.NEW], [self.LISTED])
+                self.assertEqual((verdict, len(calls)), ("DONE", runs))
                 self.assertNotIn("not run", note)
 
-    def test_options_of_the_project_command_are_no_filter(self):
-        cfg = json.dumps({"affected_test_cmd": "py -m runtests {files}"})
-        for line, listed in ((f"py -m runtests {self.LISTED}", False), (f"py -m runtests {self.LISTED} -k x", True)):
-            with self.subTest(line):
-                _verdict, note, _calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED], cfg=cfg)
-                self.assertEqual("not run" in note, listed)
+    MAPPED_CMD = "cs-qrun -- .venv/bin/python -m pytest -q {files}"
+    MAPPED = json.dumps(
+        {"affected_test_cmd": {"tests/browser/test_*.py": 'cs-qrun -- .venv/bin/python -c \'run("-m", "browser")\' {files}', "tests/*.py": MAPPED_CMD}}
+    )
+
+    def test_a_line_with_any_other_option_is_trusted(self):
+        browser = "tests/browser/test_page.py"
+        options = ("-q", "", "-q -m browser", "-x", "-v", "-n 4", "--timeout 60", "--maxfail=1", "--ci")
+        lines = [f"cs-qrun -- .venv/bin/pytest {option} {{f}}" for option in options]
+        for cfg in (self.MAPPED, ""):
+            for line in [*lines, "runtests {f} -m browser", "npx jest --ci {f}"]:
+                for path in (self.LISTED, browser):
+                    with self.subTest(line=line, path=path, cfg=cfg):
+                        verdict, note, calls = self.run_case(f"Test: {line.format(f=path)}\n", [self.NEW], [path], cfg=cfg)
+                        self.assertEqual((verdict, len(calls)), ("DONE", 1))
+                        self.assertNotIn("not run", note)
+
+    def test_a_file_named_whole_beside_a_node_id_of_another_does_not_run_again(self):
+        _verdict, _note, calls = self.run_case(f"Test: runtests {self.LISTED}::test_x {self.NEW}\n", ["a.txt"], [self.LISTED, self.NEW])
+        self.assertEqual(calls[1:], [["runtests", self.LISTED]])
+
+    def test_a_full_run_already_green_on_the_identical_tree_is_skipped(self):
+        for rc, runs in ((0, 1), (1, 2)):
+            with self.subTest(rc=rc):
+                d = repo(f"Test: runtests {self.LISTED}::test_x\n", [self.NEW], [self.LISTED])
+                with open(os.path.join(d, "pipeline.json"), "w") as f:
+                    f.write(self.CFG)
+                git(d, "add", "-A")
+                gate_record.record(d, ["runtests", self.LISTED], rc)
+                runner = mock.Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
+                verdict, note = testrun.run("s", "t1", d, runner=runner, scan=lambda *_a: [], diff_fn=lambda *_a: "")
+                self.assertEqual((verdict, runner.call_count), ("DONE", runs))
+                self.assertEqual(f"skipped runtests {self.LISTED}: identical passed tree" in note, rc == 0)
+
+    def test_the_reviewer_is_told_only_of_a_changed_test_that_did_not_run_in_full(self):
+        for cfg, names, told in ((self.MAPPED, "", False), ("", "", False), (self.MAPPED, "::test_x", False), ("", "::test_x", True)):
+            with self.subTest(cfg=cfg, names=names):
+                d = repo(f"Test: cs-qrun -- .venv/bin/pytest -q {self.LISTED}{names}\n", [self.NEW], [self.LISTED])
+                if cfg:
+                    with open(os.path.join(d, "pipeline.json"), "w") as f:
+                        f.write(cfg)
+                self.assertEqual(
+                    testrun.run(
+                        "s", "t1", d, runner=lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, "", ""), scan=lambda *_a: [], diff_fn=lambda *_a: ""
+                    )[0],
+                    "DONE",
+                )
+                note = briefs.unrun_tests_note(SimpleNamespace(dir=d, stage="s", orch_events=[]), {"id": "t1"})
+                self.assertEqual(self.LISTED in note, told)
+
+    def test_a_red_test_a_filter_left_out_fails_the_task(self):
+        line = f"Test: runtests {self.LISTED}::test_x\n"
+        self.assertEqual(self.run_case(line, [self.NEW], [self.LISTED], red_name=self.LISTED)[0], "FAIL")
 
     def test_a_file_of_another_folder_with_the_same_name_still_runs(self):
         _verdict, _note, calls = self.run_case("Test: runtests a/test_x.py\n", ["a/test_x.py"], ["b/test_x.py"])
