@@ -40,6 +40,7 @@ from .plan_check_feature import check_feature
 from .plan_check_publish import publish_problems_in, publish_urls, tasks_files
 from .plan_check_stage import check_stage
 from .plan_check_task import repo_of
+from .plan_edges import EDGE_RULE, record_asked
 from .plan_files import feature_dir, read_phases, tasks_path
 from .plan_fix import fix_stage
 from .plan_phases import PlanError
@@ -65,7 +66,7 @@ BRIEF_CHECKLIST = (
     "- Test line: one command that runs the task's own test file(s) from the project root; no bare absolute main-checkout paths.\n"
     "- Done and Test: name every file the task edits; `--also` holds the files no other field names. "
     "The script writes Predicted paths and Affected tests from them; "
-    "`--depends` stays hand-written: a task that uses code another task adds depends on that task and names the file on its `Inputs:` line.\n"
+    f"`--depends` stays hand-written: a task that uses code another task adds depends on that task. {EDGE_RULE}\n"
     "- Docs tasks: a docs task that cites new code depends on the task that adds that code and names its file.\n"
     "- Size: each task fits one agent turn budget (about 25 turns); split a larger task.\n"
     f"- Run `{PLAN} check` on the plan and fix every `[error]` it prints before you reply; an `[advisory]` never blocks.\n"
@@ -366,6 +367,7 @@ def escalation_note(a) -> str:
 
 def _architect_session(a, c, model, goal, extra):
     """Run the architect; a Sonnet ESCALATE reruns it once on Opus with the handoff. -> (model used, verdict)."""
+    record_asked(feature_dir(a))
     v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus" if model == MODEL_OPUS else "plan")
     if v == "ESCALATE" and model == MODEL_SONNET:
         model = MODEL_OPUS

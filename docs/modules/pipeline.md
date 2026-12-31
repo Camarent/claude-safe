@@ -6,7 +6,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 
 ## Plan form
 - The header line `Graph: depends` in a stage's `TASKS.md`. Each task carries a `Depends:` list, and the driver runs the tasks in that dependency graph. Merge batches are keyed `b<k>`.
-- Order: [plan_edges.py](../../agent-pipeline/tools/pipeline/plan_edges.py) holds the one rule for two tasks that touch the same file (`task_conflict`, asked by the plan check and by `graph_ready.startable`; test and docs files order nothing) and the rule that a `depends` edge needs a reason a script can see (`needless-edge:`). See [planning.md](../../agent-pipeline/practices/planning.md).
+- Order: [plan_edges.py](../../agent-pipeline/tools/pipeline/plan_edges.py) holds the one rule for two tasks that touch the same file (`task_conflict`, asked by the plan check and by `graph_ready.startable`; test and docs files order nothing) and the rule that a `depends` edge needs a reason a script can see (`needless-edge:`; a warning, `needless-edge-old:`, in a plan whose planning dispatch recorded no `edge_reasons_asked`). See [planning.md](../../agent-pipeline/practices/planning.md).
 - A `TASKS.md` with tasks and without the header is not run (`tasks.form_problem`): the driver asks the lead, and `cs-plan check` reports it. Readers of a finished stage still list its tasks.
 - An older driver cannot read `b<k>` batch ids. Run a stage that has them only with a driver of this version.
 

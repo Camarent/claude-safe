@@ -112,6 +112,7 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
   - the later task names, in `Inputs:`, `Pattern:`, `Test:` or `Done:`, a file or a symbol the earlier one makes;
   - the later task names on its `Inputs:` line a file the earlier one changes: the way to say "I need that change".
 - Test files and docs files order nothing: tasks that share only those start together, and the merge rebases them or hands a conflict to the merge-fix step. A test file is what the test-file name rule and the patterns of `affected_test_cmd` say; a docs file is what the docs-only rule says. The plan check and the scheduler ask the same function. A `(mass)` entry orders any file.
+- The finding is an error only in a plan whose planner was asked for the reasons: the planning dispatch (`cs-plan run`, a phase plan) puts the rule in the brief and records `edge_reasons_asked` in the stage folder's `metrics.jsonl`. In any other plan (older, or written by hand) it is the warning `needless-edge-old:`, and `--fix` drops no edge.
 - Edges to a manual step (`ops-N`) and edges of a started task are not judged. A Goal that names a file another task makes is only a warning (`goal-path:`).
 - Never add an edge by layer (tests, docs, wiring) or by habit. The plan sets no width cap: starts are capped at runtime by `max_parallel_tasks` (`MAX_PARALLEL_TASKS_KEY`).
 - ignored-done: a Done clause that needs a change to a git-ignored path is not planned. Name a tracked file for the change, or an `ops-N` step for the lead to run.

@@ -6,12 +6,15 @@ import io
 import json
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import cli_plan, graph, graph_merge_steps, plan_edges, plan_files, plan_run
+from pipeline import cli_feature, cli_plan, early_plan_recheck, early_plan_state, graph, graph_merge_steps, plan_edges, plan_files, plan_run, plan_start_gate
+from pipeline import session as session_mod
+from pipeline.configuration import EARLY_PLAN_PLANNED, METRICS_LOG
 from pipeline.plan_check import errors_of
 from pipeline.plan_check_publish import overlap_problems, shared_warnings
 from pipeline.plan_check_stage import check_stage
@@ -38,6 +41,7 @@ class StageCase(unittest.TestCase):
         git(self.root, "add", "src", "tests", "docs")
         git(self.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
         self.rows: dict[int, tuple[int, ...]] = {}
+        plan_edges.record_asked(str(self.d))  # the planner of this plan was asked for the reasons; OlderPlanTest takes it back
 
     def configure(self, **settings):
         (self.root / "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, **settings}), encoding="utf-8")
@@ -92,6 +96,10 @@ class ReasonTest(StageCase):
         self.task(1, "src/a.py")
         self.task(2, "src/b.py", [1])
         self.assertEqual(self.needless(), [("task-2", "task-1")])
+        line = next(x for x in self.check() if plan_edges.NEEDLESS_PREFIX in x)
+        state, drop = "cs-plan edit-task --id 2 --field inputs --value PATH", "cs-plan check --fix"
+        self.assertLess(0, line.index(state))
+        self.assertLess(line.index(state), line.index(drop))  # the real need first, the drop only without one
 
     def test_a_shared_source_file_is_a_reason(self):
         self.task(1, "src/a.py, src/c.py")
@@ -174,6 +182,94 @@ class FixTest(StageCase):
         self.assertEqual(len(self.needless()), 5)
         self.check("--fix")
         self.assertEqual(self.starts(), [f"task-{n}" for n in range(1, 7)])
+
+
+class OlderPlanTest(StageCase):
+    """A plan written before the rule: no record that its planner was asked for reasons."""
+
+    def setUp(self):
+        super().setUp()
+        (self.d / METRICS_LOG).unlink()
+        self.cs_plan("stage-init", "--goal", "g", "--flags", "no-merge no-test no-audit no-retro no-index no-push no-clean")
+        self.new_task("--id", "1", "--paths", "src/n1.py")
+        self.new_task("--id", "2", "--paths", "src/n2.py", "--depends", "1")
+
+    def cs_plan(self, command, *args):
+        """Run the real `cs-plan COMMAND` on the stage; it must succeed."""
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+            rc = cli_plan.main([command, "--stage", STAGE, "--dir", str(self.root), *args])
+        self.assertEqual(rc, 0, out.getvalue())
+
+    def new_task(self, *args):
+        self.cs_plan("task", "--title", "t", "--test", "echo ok", "--done", "ok", *args)
+
+    def test_the_finding_is_a_warning_and_fix_drops_nothing(self):
+        for args in ((), ("--fix",)):
+            with self.subTest(args=args):
+                out = self.check(*args)
+                found = [x for x in out if "task-2 depends on task-1" in x]
+                self.assertEqual(len(found), 1, out)
+                self.assertTrue(found[0].startswith(f"[advisory] {plan_edges.OLD_PREFIX}"), found)
+                self.assertNotIn("--fix", found[0])
+                self.assertEqual(self.depends(), {1: [], 2: [1]})
+        self.assertEqual(errors_of([p for p in check_stage(str(self.d))[1] if "depends on" in p]), [])
+
+    def test_a_driver_start_keeps_the_plan_and_its_order(self):
+        self.assertEqual(plan_start_gate.start_block_lines(str(self.d)), [])
+        self.assertEqual(self.starts(), ["task-1"])
+
+    def test_an_early_plan_of_a_later_phase_is_kept_at_the_phase_start(self):
+        """The driver checks a phase planned ahead with the whole plan check when the phase starts, and throws a red plan away."""
+        a = SimpleNamespace(dir=str(self.root), feature=STAGE)
+        head = git(self.root, "rev-parse", "HEAD").strip()
+        seams = replace(early_plan_recheck.real_seams(a, lambda _pid: None), changed=lambda _commit: [])
+        for asked in (False, True):
+            with self.subTest(asked=asked):
+                if asked:
+                    plan_edges.record_asked(str(self.d))
+                early_plan_state.write_record(str(self.d), early_plan_state.EarlyPlanState(head, early_plan_state.row_digest({}), EARLY_PLAN_PLANNED, 0))
+                early_plan_recheck.recheck({}, str(self.d), seams)
+                self.assertFalse(early_plan_state.holds_record(str(self.d)))
+                self.assertEqual((self.d / "TASKS.md").exists(), not asked)
+
+    def test_a_task_put_before_another_one_is_accepted(self):
+        self.new_task("--before", "2", "--paths", "src/n3.py")
+        self.assertEqual(self.depends()[3], [1, 2])
+
+
+class AskedTest(StageCase):
+    """The two planning dispatches put the rule in the brief and record that they did."""
+
+    def setUp(self):
+        super().setUp()
+        (self.d / METRICS_LOG).unlink()
+        self.prompts = []
+
+    def session(self, args, *_rest, **_kw):
+        self.assertTrue(plan_edges.reasons_asked(self.planned))  # recorded before the planner starts
+        self.prompts.append(" ".join(args))
+        return {}
+
+    def test_a_plan_run(self):
+        self.planned = str(self.d)
+        a = SimpleNamespace(dir=str(self.root), feature=STAGE, usage="")
+        with mock.patch.object(plan_run, "session", side_effect=lambda _a, _c, _model, prompt, _tag: self.session([prompt]) or "DONE"):
+            plan_run._architect_session(a, None, "sonnet", "goal", "")
+        self.assertIn(plan_edges.EDGE_RULE, self.prompts[0])
+
+    def test_a_phase_plan(self):
+        name = "02-b"
+        phase = {"dir": name, "goal": "g", "paths": [], "done_when": "true", "depends": [], "status": "", "name": "b"}
+        self.planned = str(self.d / "phases" / name)
+        a = SimpleNamespace(dir=str(self.root), feature=STAGE)
+        with (
+            mock.patch.object(session_mod, "session", side_effect=self.session),
+            mock.patch.object(cli_feature, "phase_ctx"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            cli_feature.plan_phase(a, phase)
+        self.assertIn(plan_edges.EDGE_RULE, self.prompts[0])
+        self.assertFalse(plan_edges.reasons_asked(str(self.d)))
 
 
 class SharedFilesTest(StageCase):

@@ -1,5 +1,6 @@
 """Which tasks of a stage must run one after the other. `task_conflict` is the one rule for two tasks that touch the same file: the plan check and the
-scheduler both ask it. `needless-edge:` (an error) names a `depends` edge with no reason a script can verify; `drop_needless` removes such edges."""
+scheduler both ask it. `needless-edge:` (an error) names a `depends` edge with no reason a script can verify; `drop_needless` removes such edges. Both hold
+only for a plan whose planner was asked for the reasons (`record_asked`); in an older plan the finding is a warning and no edge is dropped."""
 
 import fnmatch
 import os
@@ -7,16 +8,25 @@ import re
 
 from . import gitx, worktree_base
 from . import plan_files as pf
-from .configuration import AFFECTED_TEST_CMD_KEY, NEEDS_SEP, project
+from .configuration import AFFECTED_TEST_CMD_KEY, METRICS_LOG, NEEDS_SEP, project
+from .configuration.event_causes import EVENT_EDGE_REASONS_KEY
 from .file_commands import is_test_file
 from .plan_rows import entries_to_write
 from .plan_wave_chain import depends_closure
 from .shared_lists import is_shared_list
 from .stagedir import workspace_of
 from .task_text import done_block, field, field_block
-from .util import only_docs, read_text
+from .util import append_jsonl, now, only_docs, read_jsonl, read_text
 
 NEEDLESS_PREFIX = "needless-edge: "
+OLD_PREFIX = "needless-edge-old: "  # the same finding in a plan whose planner was not asked for reasons
+EV_PLAN_ASK = "plan-ask"  # metrics.jsonl event: what the planner of this stage folder was asked for
+EDGE_RULE = (  # in every brief that asks for a plan; `record_asked` goes with it
+    "Every `--depends` edge needs a reason the check can see: the two tasks share a Predicted source file, or the later task names a file or symbol of the "
+    "earlier one (`Inputs:`, `Pattern:`, `Test:`, `Done:`; a file the earlier task only changes: `Inputs:`). Any other edge fails the check (`needless-edge:`)."
+)
+DROP_HINT = "Only when there is no need, drop the edge: `cs-plan check --fix` drops every edge still listed here, so state the real needs first"
+OLD_HINT = "This plan is older than the rule: the edge stays and nothing fails"
 READ_FIELDS = ("Inputs", "Needs")  # a file named here is read as the earlier task leaves it: made or changed
 _WORD_SEP = re.compile(r"[\s,;:`'\"()\[\]{}<>|=]+")
 _CODE_SPAN = re.compile(r"`([^`\s]+)`")
@@ -104,11 +114,24 @@ class StageEdges:
         return [(dep, e["id"]) for e in self.ents for dep in e["depends"] if self.is_judged(dep, e["id"]) and not self.has_reason(dep, e["id"])]
 
 
+def record_asked(d) -> None:
+    """Note in stage folder D that the planner started now is asked for a reason per edge (EDGE_RULE is in its brief)."""
+    append_jsonl(os.path.join(d, METRICS_LOG), {"ev": EV_PLAN_ASK, "ts": now(), EVENT_EDGE_REASONS_KEY: True})
+
+
+def reasons_asked(d) -> bool:
+    """True when the plan of stage folder D comes from a planner that was asked for the edge reasons. A plan of an older version has no such record."""
+    return any(r.get(EVENT_EDGE_REASONS_KEY) for r in read_jsonl(os.path.join(d, METRICS_LOG), quiet=True))
+
+
 def needless_edge_problems(d, ents, repo) -> list[str]:
-    """-> one `needless-edge:` error per `depends` edge of ENTS that has no reason (StageEdges.has_reason)."""
+    """-> one line per `depends` edge of ENTS that has no reason (StageEdges.has_reason): a `needless-edge:` error, or a warning in a plan whose planner was
+    not asked for reasons."""
+    asked = reasons_asked(d)
+    prefix, drop = (NEEDLESS_PREFIX, DROP_HINT) if asked else (OLD_PREFIX, OLD_HINT)
     return [
-        f"{NEEDLESS_PREFIX}{later} depends on {dep}, but they share no source file and {later} names no file or symbol {dep} makes: if it needs that work, "
-        f"name the file on its `Inputs:` line (`cs-plan edit-task --id {later[5:]} --field inputs --value PATH`), else drop the edge (`cs-plan check --fix`)"
+        f"{prefix}{later} depends on {dep}, but they share no source file and {later} names no file or symbol {dep} makes. If the need is real, "
+        f"state it: name the file on the `Inputs:` line (`cs-plan edit-task --id {later[5:]} --field inputs --value PATH`). {drop}"
         for dep, later in StageEdges(d, ents, repo).needless()
     ]
 
@@ -116,6 +139,8 @@ def needless_edge_problems(d, ents, repo) -> list[str]:
 def drop_needless(d, repo) -> list[str]:
     """Remove the needless edges of stage folder D. A task that so loses the way to an earlier task it has a reason to wait for depends on that task itself,
     so only orders without a reason go. -> one line per edge removed and added."""
+    if not reasons_asked(d):  # a need nobody was asked to write down must not go
+        return []
     edges = StageEdges(d, pf.read_entries(d), repo)
     gone = edges.needless()
     before = depends_closure(edges.ents)

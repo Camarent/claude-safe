@@ -73,6 +73,7 @@ from .context_fallback import context_fallback
 from .ctx import Ctx
 from .feature_prompt import carried_sentence, ctx_path, ctx_sentence
 from .plan_dryrun import run_timed
+from .plan_edges import EDGE_RULE, record_asked
 from .plan_gate_cmd import full_gate_problem
 from .plan_phases import broken_phase_rows
 from .plan_rules_done import manual_tag
@@ -142,7 +143,7 @@ def plan_prompt(a, phase) -> str:
         f"`stage-init` (pass only the flags this phase "
         f"needs, such as ui or docs; do not copy the flags line of an earlier phase and never add no-audit, no-push or other no-* flags: the pipeline decides "
         f"audits and the publish tail from the phase order), then one `task` per unit of work, "
-        f"parallel only when paths do not overlap, then `plan.py check --stage {stage_name}` until it prints OK. "
+        f"parallel wherever no edge is needed. {EDGE_RULE} Then `plan.py check --stage {stage_name}` until it prints OK. "
         f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{plan_syntax.usage_text(plan_parser())}"
         "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason.\n" + planner_rules(a.dir, pf.feature_dir(a), one_phase=True) + BASH_NOTE
     )
@@ -169,6 +170,7 @@ def _plan_phase(a, phase, runner, parts) -> list[str]:
     with metrics.timed(parts, "context_s"):
         phase_ctx(a, phase)
     print(progress.phase_line(folder, f"phase context done in {parts['context_s']:.0f}s, architect planning"), flush=True)
+    record_asked(folder)
     with metrics.timed(parts, "architect_s"):
         res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir), a.dir, None)
     if not os.path.exists(pf.tasks_path(folder)):

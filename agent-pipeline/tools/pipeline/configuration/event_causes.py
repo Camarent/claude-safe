@@ -8,6 +8,9 @@ EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (on
 # step kind fields: a dispatch event carries `kind` (one of EVENT_KINDS); the kind of a step reads it first, the step id prefix is the fallback (steps_fields.step_kind)
 EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
 EVENT_KNOWN_KEY = "known"  # dispatch event field: the ids of the task files present when the fix-plan round started; task files outside it are the round's own (a list of task ids)
+EVENT_EDGE_REASONS_KEY = (
+    "edge_reasons_asked"  # metrics.jsonl `plan-ask` line of a stage folder: true when the planner of its plan was asked for a reason per depends edge
+)
 EVENT_ASKED_KEY = "findings_asked"  # dispatch event field of a fix plan and a re-audit: the open findings its brief told it to answer (open_findings rows)
 EVENT_OPEN_KEY = "open_findings"  # report event field of an audit that says FIXES: the findings it leaves open (open_findings rows)
 EVENT_DROPPED_KEY = "findings_dropped"  # report event field of a fix plan: the findings it leaves out as wrong, each {"id", "reason"}
