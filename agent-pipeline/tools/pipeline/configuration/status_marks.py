@@ -11,8 +11,8 @@ STATUS_KEYS_TEXT = (  # the keys of the status object a report carries, for both
     "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; "
     'findings [{"severity": "wrong" | "risky" | "inherited" | "nit", "file": str, "line": int, "text": str}], one object per finding, '
     'with "area": "security" added when it is a security class; the counts then come from this list (inherited counts in none). '
-    'unchecked ["<part of your work you did not check>"] of a reviewer or an auditor, the only place a script reads it: '
-    "a PASS or CLEAN with an entry does not count. "
+    'unchecked ["<part of your work your turn cap stopped you from checking>"] of a reviewer or an auditor, the only place a script reads it: '
+    "after the warning of the cap a PASS or CLEAN with an entry does not count; a normal limit of your method, such as a sample, stands in the text. "
     "Leave out a mark you did not find."
 )
 STATUS_BLOCK_ASK = (  # the closing instruction for a report handed over as a reply: the writer adds the status block itself

@@ -210,6 +210,8 @@ class SessionTest(ProjectCase):
                 text = args[args.index("--append-system-prompt") + 1]
                 self.assertIn(words, text)
                 self.assertIn("never as passed", text)
+                if role != EXAMINER:
+                    self.assertIn("Only what this cap stops you from checking", text)
 
     def test_a_vibe_run_is_promised_neither_a_cap_nor_a_warning(self):
         args = self.args_of(REVIEWER, "task-1")

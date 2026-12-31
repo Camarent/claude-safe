@@ -22,6 +22,8 @@ TURN_KEYS = (  # each is a count of 0 or more (project._check_turn_caps)
 )
 TURN_WARN_SHARE = 0.75  # share of the cap at which the session is told to write its report
 TURN_WARN_EVENT = "PostToolBatch"  # hook event of the warning: once per turn, after all its tool calls, also when each was refused
+EV_TURN_LIMIT = "turn_limit"  # orch.jsonl: the session of a dispatch reached the warning of its turn cap or was cut at it (id)
+UNFINISHED_KEY = "unfinished"  # report event field: true when the parts under UNCHECKED_KEY were left because of the turn cap
 GENERATED_ATTRIBUTE = "linguist-generated"  # the .gitattributes attribute that marks a generated file for review tools
 
 __project_defaults__: dict = {
