@@ -304,6 +304,7 @@ def _review_session(c, d, f, args, workers: dict[str, str] | None = None) -> tup
                 **reviewer_env(c),
                 **util.limit_env(c.dir),  # the job worktree may hold no pipeline.json: a mutation check reads its limit here
                 ENV_AGENT_KIND: d["agent"],
+                ENV_REPORT_FILE: os.path.abspath(f),
                 ENV_REVIEW_DIR: review_root(c, task),
                 ENV_GATE_KIND: GATE_KIND_MUTATION,
             },

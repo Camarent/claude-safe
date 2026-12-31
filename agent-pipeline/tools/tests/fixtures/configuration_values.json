@@ -296,8 +296,6 @@
   "facade.BACKLOG_BATCH_PROMPT_FILE": "prompt.md",
   "facade.BACKLOG_BATCH_TIME_FORMAT": "%Y%m%d-%H%M%S",
   "facade.BACKLOG_CHECKOUT_MARK": ".git",
-  "facade.BACKLOG_DETAIL_DIR": "backlog-detail",
-  "facade.BACKLOG_DETAIL_SUFFIX": ".md",
   "facade.BACKLOG_DONE_MAX": 200,
   "facade.BACKLOG_EXPANSIONS": [
    "$"
@@ -354,7 +352,6 @@
    "tail",
    "wc"
   ],
-  "facade.BACKLOG_ID_PREFIX": "L",
   "facade.BACKLOG_KINDS": [
    "bug",
    "change",
@@ -411,8 +408,6 @@
   "facade.BACKLOG_LOOP_STUCK_HOURS_KEY": "stuck_hours",
   "facade.BACKLOG_LOOP_WATCH_KEY": "watch",
   "facade.BACKLOG_MANUAL_BLOCK": "manual check for the lead",
-  "facade.BACKLOG_MERGE_ATTR": "merge=union",
-  "facade.BACKLOG_MOVE_DETAIL_SUFFIX": "-detail",
   "facade.BACKLOG_NEXT_ID_MARK": "next-id",
   "facade.BACKLOG_NIT_DONE": "fixed by review {rid}",
   "facade.BACKLOG_NIT_KIND": "nit",
@@ -659,7 +654,9 @@
    "cs-backlog add",
    "cs-backlog add *",
    "cs-backlog list",
-   "cs-backlog list *"
+   "cs-backlog list *",
+   "cs-report write",
+   "cs-report write *"
   ],
   "facade.BATCH_KEY_PREFIX": "b",
   "facade.BLOCKED": "BLOCKED",
@@ -934,7 +931,7 @@
    "main",
    "master"
   ],
-  "facade.DEFAULT_FLAGS": "--permission-mode acceptEdits --disable-slash-commands --strict-mcp-config --exclude-dynamic-system-prompt-sections --allowedTools Read Edit Write Grep Glob 'Bash(python3 -I <CHECKOUT>/agent-pipeline/tools/*)' 'Bash(python3 -I -c *)' 'Bash(python3 -I -)' 'Bash(python3 -I - *)' 'Bash(mkdir *)' 'Bash(cat *)' 'Bash(head *)' 'Bash(tail *)' 'Bash(wc *)' 'Bash(sort *)' 'Bash(uniq *)' 'Bash(cut *)' 'Bash(echo *)' 'Bash(ls *)' 'Bash(jq *)' 'Bash(grep *)' 'Bash(lp *)' 'Bash(sed -n *)' 'Bash(mktemp *)' 'Bash(export *=*)' 'Bash(cd *)' 'Bash(node *)' 'Bash(scripts/*)' 'Bash(bash scripts/*)' 'Bash(cargo *)' 'Bash(git *)' 'Bash(cmake *)' 'Bash(ctest *)' 'Bash(make *)' 'Bash(snip *)' 'Bash(/usr/local/bin/snip *)' 'Bash(\"snip\" *)' 'Bash(\"/usr/local/bin/snip\" *)' 'Bash(cs-qrun *)' 'Bash(cs-wave *)' 'Bash(cs-plan *)' 'Bash(cs-orch *)' 'Bash(cs-wt *)' 'Bash(cs-xtools *)' 'Bash(cs-devtools *)' 'Bash(cs-ptest *)' 'Bash(cs-backlog-loop *)' 'Bash(cs-brieflint *)' 'Bash(cs-commit *)' 'Bash(cs-audit *)' 'Bash(cs-audit-report *)' 'Bash(cs-final-check *)' 'Bash(cs-scans *)' 'Bash(cs-qualityrun *)' 'Bash(cs-ctxpack *)' 'Bash(cs-ux-run *)' 'Bash(cs-retro *)' 'Bash(cs-ledger *)' 'Bash(cs-agent-cost *)' 'Bash(cs-lead-cost *)' 'Bash(cs-prepare-repo *)' 'Bash(cs-merge-wave *)' 'Bash(cs-testrun *)' 'Bash(cs-ops *)' 'Bash(cs-pr *)' 'Bash(cs-index-step *)' 'Bash(cs-localdev *)' 'Bash(cs-context-eval *)' 'Bash(cs-ux-shots *)' 'Bash(cs-write-guard *)' 'Bash(cs-servectl start)' 'Bash(cs-servectl start *)' 'Bash(cs-servectl stop)' 'Bash(cs-servectl stop *)' 'Bash(cs-servectl list)' 'Bash(cs-servectl list *)' 'Bash(cs-backlog add)' 'Bash(cs-backlog add *)' 'Bash(cs-backlog list)' 'Bash(cs-backlog list *)' 'Bash(python3 -m http.server --bind 127.0.0.1 *)' 'Bash(python3 -I -m http.server --bind 127.0.0.1 *)' ToolSearch mcp__chrome-devtools",
+  "facade.DEFAULT_FLAGS": "--permission-mode acceptEdits --disable-slash-commands --strict-mcp-config --exclude-dynamic-system-prompt-sections --allowedTools Read Edit Write Grep Glob 'Bash(python3 -I <CHECKOUT>/agent-pipeline/tools/*)' 'Bash(python3 -I -c *)' 'Bash(python3 -I -)' 'Bash(python3 -I - *)' 'Bash(mkdir *)' 'Bash(cat *)' 'Bash(head *)' 'Bash(tail *)' 'Bash(wc *)' 'Bash(sort *)' 'Bash(uniq *)' 'Bash(cut *)' 'Bash(echo *)' 'Bash(ls *)' 'Bash(jq *)' 'Bash(grep *)' 'Bash(lp *)' 'Bash(sed -n *)' 'Bash(mktemp *)' 'Bash(export *=*)' 'Bash(cd *)' 'Bash(node *)' 'Bash(scripts/*)' 'Bash(bash scripts/*)' 'Bash(cargo *)' 'Bash(git *)' 'Bash(cmake *)' 'Bash(ctest *)' 'Bash(make *)' 'Bash(snip *)' 'Bash(/usr/local/bin/snip *)' 'Bash(\"snip\" *)' 'Bash(\"/usr/local/bin/snip\" *)' 'Bash(cs-qrun *)' 'Bash(cs-wave *)' 'Bash(cs-plan *)' 'Bash(cs-orch *)' 'Bash(cs-wt *)' 'Bash(cs-xtools *)' 'Bash(cs-devtools *)' 'Bash(cs-ptest *)' 'Bash(cs-backlog-loop *)' 'Bash(cs-brieflint *)' 'Bash(cs-commit *)' 'Bash(cs-audit *)' 'Bash(cs-audit-report *)' 'Bash(cs-final-check *)' 'Bash(cs-scans *)' 'Bash(cs-qualityrun *)' 'Bash(cs-ctxpack *)' 'Bash(cs-ux-run *)' 'Bash(cs-retro *)' 'Bash(cs-ledger *)' 'Bash(cs-agent-cost *)' 'Bash(cs-lead-cost *)' 'Bash(cs-prepare-repo *)' 'Bash(cs-merge-wave *)' 'Bash(cs-testrun *)' 'Bash(cs-ops *)' 'Bash(cs-pr *)' 'Bash(cs-index-step *)' 'Bash(cs-localdev *)' 'Bash(cs-context-eval *)' 'Bash(cs-ux-shots *)' 'Bash(cs-write-guard *)' 'Bash(cs-servectl start)' 'Bash(cs-servectl start *)' 'Bash(cs-servectl stop)' 'Bash(cs-servectl stop *)' 'Bash(cs-servectl list)' 'Bash(cs-servectl list *)' 'Bash(cs-backlog add)' 'Bash(cs-backlog add *)' 'Bash(cs-backlog list)' 'Bash(cs-backlog list *)' 'Bash(cs-report write)' 'Bash(cs-report write *)' 'Bash(python3 -m http.server --bind 127.0.0.1 *)' 'Bash(python3 -I -m http.server --bind 127.0.0.1 *)' ToolSearch mcp__chrome-devtools",
   "facade.DEFAULT_GATED": "publisher",
   "facade.DEFAULT_MAX_OPUS": 3,
   "facade.DEFAULT_WORKSPACE": "/workspace",
@@ -1256,7 +1253,7 @@
   "facade.FIXER_MAX_RESTARTS_KEY": "max_restarts",
   "facade.FIXER_MAX_RUNS_DEFAULT": 2,
   "facade.FIXER_MAX_RUNS_KEY": "max_runs",
-  "facade.FIXER_PROMPT": "Open asks of this stage, each blocked the driver: {asks}. Fix each one. Write one fix report per ask at these paths, header first: {reports}",
+  "facade.FIXER_PROMPT": "Open asks of this stage, each blocked the driver: {asks}. Fix each one. Write one fix report per ask with `cs-report write --report PATH`, at these paths: {reports}",
   "facade.FIXER_REASON_LAST_RUN": "ask {ask}: the last fixer run ended {status} on the same unchanged block text",
   "facade.FIXER_REASON_MAX_RUNS": "ask {ask} used its {max_runs} fixer runs",
   "facade.FIXER_REASON_REPORT": "ask {ask}: its fix report says {status} on the same unchanged block text",

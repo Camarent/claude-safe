@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""cs-report: write a report file the driver reads, from fields it checks first.
+
+    cs-report write [--report PATH] <<'END'     JSON object with the fields, then the report text -> the report file
+    {"verdict": "PASS"}
+    the report text
+    END
+
+PATH defaults to the session's own report file (ENV_REPORT_FILE); a session that has one may name no other. Without one, PATH is a file of a
+stage's reports folder, a fix report, or a plan review. Exit 1 with the reason and no file written when a field is unknown, missing or wrong."""
+
+import argparse
+import os
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, PLAN_REVIEW_REPORT_FILE, WORK_DIR
+from pipeline.configuration.verdicts import REPORT_TOOL_ROLES
+from pipeline.report_write import ReportError, fix_report, task_report
+from pipeline.util import write_text
+from review_guard_rules import is_fix_report, is_report
+
+
+def _target(named: str | None, environ: Mapping[str, str], cwd: Path) -> str:
+    """-> the real path of the report file this session may write. ReportError when it may write none, or not the NAMED one."""
+    role = environ.get(ENV_AGENT_KIND, "")
+    if role and role not in REPORT_TOOL_ROLES:
+        raise ReportError(f"a {role} session writes no report file: give the report as your reply")
+    own = environ.get(ENV_REPORT_FILE, "")
+    if not (named or own):
+        raise ReportError("name the report file: --report PATH")
+    path = os.path.realpath(cwd / (named or own))
+    if own:
+        if path != os.path.realpath(own):
+            raise ReportError(f"this session writes its own report only: {own}")
+        return path
+    plan_review = os.path.basename(path) == PLAN_REVIEW_REPORT_FILE and WORK_DIR in Path(path).parts
+    if not (is_report(path) or is_fix_report(path) or plan_review):
+        raise ReportError(f"{path} is no report file of a stage")
+    return path
+
+
+def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="cs-report", description="Write a report file from checked fields.")
+    write = parser.add_subparsers(dest="command", required=True).add_parser("write", help="stdin: one JSON object with the fields, then the report text")
+    write.add_argument("--report", metavar="PATH", help="the report file (default: the session's own)")
+    args = parser.parse_args(argv)
+    environ = os.environ if environ is None else environ
+    try:
+        path = _target(args.report, environ, cwd or Path.cwd())
+        raw = sys.stdin.read()
+        write_text(path, fix_report(raw) if is_fix_report(path) else task_report(raw, environ.get(ENV_AGENT_KIND, "")))
+    except ReportError as err:
+        print(f"report not written: {err}", file=sys.stderr)
+        return 1
+    print(f"written: {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

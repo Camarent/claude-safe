@@ -172,6 +172,7 @@ from .configuration import (
     GATE_OUTPUT_CHARS,
     GATE_SKIP_PATHS,
     HEADLESS_GREP_NOTE,
+    REPORT_WRITE_CMD,
     REVIEW_DOCS_MAX_TURNS,
     SCRATCH_DIR,
     TASKS_FILE,
@@ -181,7 +182,8 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
-from .configuration.status_marks import STATUS_BLOCK_ASK
+from .configuration.status_marks import REPORT_TOOL_ASK, STATUS_BLOCK_ASK, STATUS_KEYS_TEXT
+from .configuration.verdicts import ARCHITECT, REPORT_TOOL_ROLES
 from .docs_join_check import task_join_notes
 from .event_cause import script_ids
 from .file_commands import NO_COMMAND, NOT_RUN_PREFIX, not_run_line
@@ -191,12 +193,18 @@ from .verdicts import ROLES
 from .worktrees import job_diff, job_info, review_note
 
 
-def tail(a, rid, allowed, what="your full report") -> str:
+def tail(a, rid, allowed, what="your full report", role="") -> str:
+    """The end of a brief: the scratchpad, how the report RID (WHAT, with a verdict of ALLOWED) is written, and the reply.
+    An agent ROLE of REPORT_TOOL_ROLES writes it with the tool."""
+    path = f".work/{a.stage}/reports/report-{rid}.md"
+    if role in REPORT_TOOL_ROLES:
+        how = REPORT_TOOL_ASK.format(what=f"{what} ({path})", command=REPORT_WRITE_CMD, allowed=allowed) + STATUS_KEYS_TEXT
+    else:
+        how = f"Write {what} to {path}, its FIRST line `VERDICT: {allowed}`; {STATUS_BLOCK_ASK}"
     return (
         f" Scratchpad for temp files and logs: {WORK_DIR}/{a.stage}/{SCRATCH_DIR}/ (write nothing temporary elsewhere; delete what you no longer need "
         f"when you finish)."
-        f" Write {what} to .work/{a.stage}/reports/report-{rid}.md, its FIRST line `VERDICT: {allowed}`; {STATUS_BLOCK_ASK} Then reply with exactly: "
-        f"REPORT {rid}"
+        f" {how} Then reply with exactly: REPORT {rid}"
     )
 
 
@@ -364,7 +372,7 @@ def dev_notes(task_file, rework_file) -> str:
 def prompt_for(a, task, role, rework_file, rid) -> str:
     ws = os.path.abspath(getattr(a, "dir", "."))
     t = os.path.join(ws, WORK_DIR, a.stage, f"{task['id']}.md")
-    out = BASH_NOTE + leads(a, task) + tail(a, rid, "|".join(ROLES[role][0]))
+    out = BASH_NOTE + leads(a, task) + tail(a, rid, "|".join(ROLES[role][0]), role=role)
     if role == "dev":
         extra = (
             rework_note(rework_file, main_dirt_report(rework_file))
@@ -403,7 +411,7 @@ def plan_fix_prompt(a, task, rid, why, report) -> str:
         f"Edit ONLY that task file so its Done/Test lines match the code the diff's routes and callers actually use; touch no other task, no {TASKS_FILE} row, "
         "no code. "
         "If the report shows no plan error, change nothing and reply BLOCKED."
-        + tail(a, rid, "|".join(ROLES["architect"][0][:2]), "a 3-line summary of the change to the task file")
+        + tail(a, rid, "|".join(ROLES["architect"][0][:2]), "a 3-line summary of the change to the task file", ARCHITECT)
     )
 
 

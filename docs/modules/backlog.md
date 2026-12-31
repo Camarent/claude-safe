@@ -1,11 +1,11 @@
 ---
 paths: [agent-pipeline/tools/cs_backlog.py, agent-pipeline/tools/cs_backlog_loop.py, agent-pipeline/tools/pipeline/backlog_*.py, agent-pipeline/tools/pipeline/configuration/backlog*.py]
-summary: the backlog file (.notes/backlog.md), its entry format and cs-backlog tool (add, list, close, block, convert, move, run ID..., queue-feature), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal while a batch holds the loop lock, wake order, giving up, notification, timer, the queue of features with its batch cap and held features, and how-to
+summary: the backlog file (.notes/backlog.md), its entry format and cs-backlog tool (add, list, close, block, run ID..., queue-feature), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal while a batch holds the loop lock, wake order, giving up, notification, timer, the queue of features with its batch cap and held features, and how-to
 ---
 # backlog
 
 ## Purpose
-The backlog file holds the work that waits for a later batch: one line per item. The `cs-backlog` tool adds, lists, closes, blocks and moves its entries, and runs chosen entries as one batch. An unattended loop takes the open entries, runs a batch of them through the planner and the driver, and reports the result through Telegram.
+The backlog file holds the work that waits for a later batch: one line per item. The `cs-backlog` tool adds, lists, closes and blocks its entries, and runs chosen entries as one batch. An unattended loop takes the open entries, runs a batch of them through the planner and the driver, and reports the result through Telegram.
 
 ## C1 File format and commands
 - An entry is `- L42 2026-12-25 [kind] problem | done: check | src: path | from: project`, then an optional `blocked: reason` field.
@@ -22,24 +22,15 @@ The backlog file holds the work that waits for a later batch: one line per item.
   - `close ID` removes the entry.
   - `block ID --why TEXT` holds the entry back from a batch; `block ID --clear` releases it.
   - `pause` and `resume` set and clear the loop's pause flag.
-  - `convert --map PATH` converts old unparsed lines (see C2).
-  - `move --from PATH` folds an existing queue file into the backlog file, then removes it (see C11).
   - `run ID...` runs the chosen entries as one batch through the loop, under the loop lock (see C12).
-- Only `cs-backlog` writes the queue file. The command guard refuses a shell write to it (`cmd_guard_queue.py`: a redirect, an in-place edit, `tee`, `cp` onto it, `git checkout` or `restore` of it, a removal or move of its folder, a python, node, perl or ruby text that writes it, a script the same command writes and runs). A read passes, also in a python text that writes another file. The guard does not see a script file that an earlier call wrote, and a test process that writes it gets a `PermissionError` (see [tests.md](tests.md)).
+- Only `backlog_file.py` opens the queue file; every other module goes through `backlog_store` and its entries, so the storage can change in one place. The command guard refuses a shell write to it (`cmd_guard_queue.py`: a redirect, an in-place edit, `tee`, `cp` onto it, `git checkout` or `restore` of it, a removal or move of its folder, a python, node, perl or ruby text that writes it, a script the same command writes and runs). A read passes, also in a python text that writes another file. The guard does not see a script file that an earlier call wrote, and a test process that writes it gets a `PermissionError` (see [tests.md](tests.md)).
 - A project folder that is not the root of its own git checkout is refused, so a wake on a plain folder inside another checkout never reaches the outer queue.
 - `--repo` defaults to the main checkout of the current directory. A worktree writes to the main checkout's file.
 - Writes hold an exclusive flock on the open notes folder, with a wait limit. A reader never sees a half-written file.
 - A hand-written line that does not parse is reported by `list`, never dropped.
 
-## C2 Conversion of old entries
-- A map file is a JSON list of items with `match`, `kind`, `problem` and `done`.
-- `match` is the start of exactly one unparsed line. A match on zero or on two lines is an error.
-- The full old text goes to a detail file that `src` names.
-- Unmapped lines stay as they are.
-- A problem that duplicates an open entry is refused, so a second run of the map does not double the entries.
-
 ## C3 Agents and permissions
-- A caller with an agent type may run `add` and `list` only. It never runs `close`, `block`, `pause`, `resume`, `convert`, `move`, `run`, `queue-feature` or the loop tool.
+- A caller with an agent type may run `add` and `list` only. It never runs `close`, `block`, `pause`, `resume`, `run`, `queue-feature` or the loop tool.
 - The lead may run all subcommands.
 - The loop calls the library directly. It uses the launcher setting of the project and adds no permission flag.
 - The guard that enforces this reads the command text, including command substitution and backtick forms.
@@ -150,12 +141,6 @@ No step before the resume or the start call runs a model. Entries added during a
 ## C10 Line cites
 - This contract names symbols only. It has no line cites.
 
-## C11 Move of an existing queue file
-- `cs-backlog move --from PATH` takes a path inside the repo, relative to it. An absolute path, a path outside the repo and the backlog file itself are refused. Nothing moves then.
-- Each entry of the source file is added to the backlog file. An entry whose id clashes with an id in the backlog file takes the next free id, and its detail file follows the rename.
-- A detail file that already exists in the target folder refuses the whole move; nothing is written.
-- On success the source file is removed. The printed lines show the new ids.
-
 ## C12 Run of chosen entries
 - `cs-backlog run ID...` runs the named open entries as one batch, now, under the loop lock that a wake takes. The pause flag does not stop it.
 - It refuses before any batch starts, and the message names the cause:
@@ -200,20 +185,19 @@ No step before the resume or the start call runs a model. Entries added during a
 - One loop run holds the loop lock from start to end, for a wake and for a `run` alike.
 
 ## Why
-- One line per item keeps the file greppable and mergeable. The unparsed-line rule keeps old text intact during conversion.
+- One line per item keeps the file greppable and mergeable. The unparsed-line rule keeps a hand-written line intact.
 - Every loop action repeats safely, so a session cut by time resumes from the saved phase.
 - A hand-started driver must not change a checkout a batch is using.
 
 ## How to set up and run the loop
 1. Sync the Claude home: `scripts/sync-claude-config.sh --apply` from master.
-2. Fold an existing queue file into the backlog: `cs-backlog move --from PATH`. Convert old unparsed entries: `cs-backlog convert --map PATH`. The map file follows C2.
-3. Set up the Telegram bot. Create the untracked secrets file `~/.config/secrets.env` and put the two Telegram keys in it: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Run `chmod 600` on it. Neither key goes into the repo, a log or a command line. The same file also holds `GH_TOKEN`: the token the batch uses for gh (push and pull requests on the project repo). It stays out of the repo, the log and the command line too. Check it with the live test and the journal in steps 6 and 7.
-4. Install the timer for the project: `python3 -I agent-pipeline/tools/cs_backlog_loop.py install --project PATH`. It writes the units and enables the timer.
-5. Let the user services run after logout: `loginctl enable-linger $USER`.
-6. Run a live test from the timer itself: `systemctl --user start cs-backlog-loop.service`.
-7. Read the log: `journalctl --user -u cs-backlog-loop.service`.
-8. Pause the loop: `cs-backlog pause`. A running batch finishes; no new batch starts. Resume with `cs-backlog resume`.
-9. Run chosen entries now: `cs-backlog run ID...`. It refuses while the loop holds its lock.
+2. Set up the Telegram bot. Create the untracked secrets file `~/.config/secrets.env` and put the two Telegram keys in it: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Run `chmod 600` on it. Neither key goes into the repo, a log or a command line. The same file also holds `GH_TOKEN`: the token the batch uses for gh (push and pull requests on the project repo). It stays out of the repo, the log and the command line too. Check it with the live test and the journal in steps 5 and 6.
+3. Install the timer for the project: `python3 -I agent-pipeline/tools/cs_backlog_loop.py install --project PATH`. It writes the units and enables the timer.
+4. Let the user services run after logout: `loginctl enable-linger $USER`.
+5. Run a live test from the timer itself: `systemctl --user start cs-backlog-loop.service`.
+6. Read the log: `journalctl --user -u cs-backlog-loop.service`.
+7. Pause the loop: `cs-backlog pause`. A running batch finishes; no new batch starts. Resume with `cs-backlog resume`.
+8. Run chosen entries now: `cs-backlog run ID...`. It refuses while the loop holds its lock.
 10. Uninstall: `python3 -I agent-pipeline/tools/cs_backlog_loop.py uninstall`.
 
 ## Depends on / used by

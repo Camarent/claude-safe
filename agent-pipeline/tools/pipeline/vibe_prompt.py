@@ -54,8 +54,8 @@ def tool_notes() -> str:
         "A `cd` into a read folder (the practices and tools folders, or the project work dir) is allowed when the rest of the command only reads. "
         "Do not retry a refused call in another form: find the files first, "
         "for example `find docs -name '*.md'`.\n"
-        "- The `.work/` folder is readable file by file with paths as the assignment gives them. You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names; any other write there is refused, so do not write the report file. Your final answer is your report: "
-        "start it with the VERDICT line the brief asks for, the driver saves it.\n" + _cap_line()
+        "- The `.work/` folder is readable file by file with paths as the assignment gives them. You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names; any other write there is refused. "
+        "The report file is written with the command the assignment names, never with these tools.\n" + _cap_line()
     )
 
 
@@ -73,7 +73,7 @@ def stop_rule() -> str:
     """-> the stop rule, naming wt.py in the installed tools folder (read at call time, so a patched TOOLS_DIR shows)."""
     return (
         f"Stop rule: fix the bug, run the Test line once. When it passes, commit the work with `{tool_cmd('wt.py')} commit` if the assignment asks for a commit, "
-        "give the report as your final answer, and stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
+        "write the report as the assignment says, and stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
     )
 
 
@@ -92,7 +92,9 @@ def readable_paths(text) -> str:
 def report_lines(task_prompt) -> str:
     """-> the report line the task's Done line asks for (the mutation line, in the configured format), or '' when the Done line asks none."""
     if MUTATION_ASKED.search(done_line(task_prompt)):
-        return f"Report line: the Done line asks a mutation. Put this line in your final answer, with your own text in place of the placeholder: `{MUTATION_LINE}`."
+        return (
+            f"Report line: the Done line asks a mutation. Put this line in the report text, with your own text in place of the placeholder: `{MUTATION_LINE}`."
+        )
     return ""
 
 

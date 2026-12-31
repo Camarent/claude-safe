@@ -1,4 +1,4 @@
-"""The backlog-notes file (workspace root) joins the Carried check: an item naming a path of a stage task needs a `task-N` or `not needed:` line in `## Carried from earlier phases`."""
+"""The backlog joins the Carried check: an entry naming a path of a stage task needs a `task-N` or `not needed:` line in `## Carried from earlier phases`."""
 
 import os
 import shutil
@@ -40,10 +40,8 @@ class BacklogNotes(unittest.TestCase):
         os.makedirs(self.folder, exist_ok=True)
         Path(self.folder, "task-1.md").write_text(f"# task-1\nPredicted paths: {ROUTER}\n")
 
-    def _notes(self, text):
-        path = os.path.join(self.d, BACKLOG_NOTES_PATH)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        Path(path).write_text(text)
+    def _file(self, problem):
+        BacklogStore(os.path.join(self.d, BACKLOG_NOTES_PATH), "proj").add("nit", problem, "check the nit", ("r9",))
 
     def _check(self, carried):
         Path(self.folder, "TASKS.md").write_text(TASK_ROW + carried)
@@ -53,34 +51,30 @@ class BacklogNotes(unittest.TestCase):
         return [p for p in probs if p.startswith("carried-notes:")]
 
     def test_path_item_without_carried_bullet_is_rejected(self):
-        self._notes(f"- {ROUTER} still needs a look\n")
+        self._file(f"{ROUTER} still needs a look")
         probs = self._check(CARRIED_EMPTY)
         self.assertTrue(self._notes_probs(probs), probs)
 
     def test_path_item_with_task_bullet_passes(self):
-        self._notes(f"- {ROUTER} still needs a look\n")
+        self._file(f"{ROUTER} still needs a look")
         probs = self._check(CARRIED_TASK)
         self.assertFalse(self._notes_probs(probs), probs)
 
     def test_path_item_with_not_needed_bullet_passes(self):
-        self._notes(f"- {ROUTER} still needs a look\n")
+        self._file(f"{ROUTER} still needs a look")
         probs = self._check(f"\n## {CARRIED_SECTION}\n- not needed: router is out of scope here\n")
         self.assertFalse(self._notes_probs(probs), probs)
 
     def test_item_for_path_no_task_lists_passes(self):
-        self._notes("- docs/unrelated.md is stale\n")
+        self._file("docs/unrelated.md is stale")
         probs = self._check(CARRIED_EMPTY)
         self.assertFalse(self._notes_probs(probs), probs)
 
-    def test_new_format_entry_naming_a_stage_path_without_carried_bullet_is_rejected(self):
-        BacklogStore(os.path.join(self.d, BACKLOG_NOTES_PATH), "proj").add("nit", f"rename the helper in {ROUTER}", "check the nit", ("r9",))
+    def test_blocked_entry_naming_a_stage_path_is_rejected_too(self):
+        self._file(f"rename the helper in {ROUTER}")
+        BacklogStore(os.path.join(self.d, BACKLOG_NOTES_PATH), "proj").block("L1", "waits")
         probs = self._check(CARRIED_EMPTY)
         self.assertTrue(self._notes_probs(probs), probs)
-
-    def test_new_format_entry_naming_a_stage_path_with_task_bullet_passes(self):
-        BacklogStore(os.path.join(self.d, BACKLOG_NOTES_PATH), "proj").add("nit", f"rename the helper in {ROUTER}", "check the nit", ("r9",))
-        probs = self._check(CARRIED_TASK)
-        self.assertFalse(self._notes_probs(probs), probs)
 
     def test_absent_notes_file_gives_none(self):
         probs = self._check(CARRIED_EMPTY)
@@ -91,6 +85,6 @@ class BacklogNotes(unittest.TestCase):
         os.makedirs(first, exist_ok=True)
         Path(first, "task-1.md").write_text(f"# task-1\nPredicted paths: {ROUTER}\n")
         Path(first, "TASKS.md").write_text(TASK_ROW)
-        self._notes(f"- {ROUTER} still needs a look\n")
+        self._file(f"{ROUTER} still needs a look")
         probs = plan_check_stage.check_stage(first, self.d)[1]
         self.assertFalse(self._notes_probs(probs), probs)

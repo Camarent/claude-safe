@@ -1,4 +1,4 @@
-"""The briefs ask for the status block: dev, reviewer, merger and auditor briefs carry STATUS_BLOCK_ASK, and the ask's example cannot loosen a report's verdict."""
+"""The briefs ask for the report fields: a role that writes its report gets the cs-report call, merger, auditor and research briefs carry STATUS_BLOCK_ASK, and the ask's example cannot loosen a report's verdict."""
 
 import json
 import os
@@ -9,8 +9,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_format, briefs, phases, verdicts
-from pipeline.configuration import PASS
-from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_BLOCK_ASK
+from pipeline.configuration import PASS, REPORT_WRITE_CMD
+from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_BLOCK_ASK, STATUS_KEYS_TEXT
 from pipeline.configuration.verdicts import FAIL, REVIEWER
 
 AUDIT_CFG = {"audit_file": "AUDIT.md", "branch_release": "master", "branch_work": "dev", "repo": None}
@@ -49,11 +49,15 @@ class StatusBlockAskTest(unittest.TestCase):
     def _prompt(self, role):
         return briefs.prompt_for(self.a, {"id": "task-1"}, role, None, "x1")
 
-    def test_dev_brief_asks_for_status_block(self):
-        self.assertIn(STATUS_BLOCK_ASK, self._prompt("dev"))
-
-    def test_reviewer_brief_asks_for_status_block(self):
-        self.assertIn(STATUS_BLOCK_ASK, self._prompt("reviewer"))
+    def test_dev_and_reviewer_briefs_name_the_report_command_once(self):
+        for role, words in (("dev", "DONE|ESCALATE|BLOCKED"), ("reviewer", "PASS|FAIL|ESCALATE")):
+            with self.subTest(role=role):
+                prompt = self._prompt(role)
+                self.assertEqual(prompt.count(f"`{REPORT_WRITE_CMD} <<'REPORT_END'`"), 1)
+                self.assertIn(f"the key verdict ({words})", prompt)
+                self.assertEqual(prompt.count(STATUS_KEYS_TEXT), 1)
+                self.assertNotIn(STATUS_BLOCK_ASK, prompt)
+                self.assertTrue(prompt.endswith("Then reply with exactly: REPORT x1"))
 
     def test_merger_brief_asks_for_status_block(self):
         self.assertIn(STATUS_BLOCK_ASK, phases.merge_prompt(self.a, "wave 1", ["x"]))

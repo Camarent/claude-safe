@@ -227,13 +227,17 @@ class BuildPromptTest(unittest.TestCase):
         text = pr.build_prompt(pr.KIND_PHASE, "feat", ".work/feat/review-phase.md")
         for name in (".work/feat/request.md", ".work/feat/Plan.md", ".work/feat/TASKS.md", ".work/feat/review-phase.md"):
             self.assertIn(name, text)
-        self.assertIn("in the format of your agent file", text)
+        self.assertIn("cs-report write --report .work/feat/review-phase.md", text)
 
     def test_the_agent_file_owns_the_report_format(self):
         agent = os.path.join(os.path.dirname(os.path.abspath(pr.__file__)), "..", "..", "agents", "plan-reviewer.md")
         with open(agent, encoding="utf-8") as f:
             text = f.read()
-        for part in ("for the last-phase cover review only: one line `GAP-TASKS: <n>`", "the first line of the report: `VERDICT: DONE`", "`GAP: <text>`"):
+        for part in (
+            "for the last-phase cover review only: one line `GAP-TASKS: <n>`",
+            "the verdict, in the JSON object of the report command: `DONE`",
+            "`GAP: <text>`",
+        ):
             self.assertIn(part, text)
 
     def test_review_prompts_leave_affected_tests_to_the_plan_check(self):

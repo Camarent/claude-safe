@@ -35,6 +35,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 
 ## Fix report
 - Path: `<stage>/fixes/fix-<ask-id>.md`. The folder is `FIXES_DIR` (`fixes`); the file name is `FIX_REPORT_NAME`. One file per ask.
+- Written with `cs-report write --report PATH` ([report_write.py](../../agent-pipeline/tools/pipeline/report_write.py)): the fields as one JSON object, then the body. An unknown, missing or wrong field is refused in the same session and nothing is written.
 - Header, first in the file: the fields of `FixHeader` (`ask_id`, `step`, `cause`, `status`, `proof`), read by `parse_header`. Their words are fixed:
   - `cause`: one of `FIX_CAUSES` (`plan`, `code`, `pipeline`, `environment`, `flaky`, `reviewer`, `other`).
   - `status`: one of `FIX_STATUSES` (`fixed`, `partial`, `needs-lead`, `needs-owner`). `needs-lead`: the lead session can clear it (a tool, the environment, a replan). `needs-owner`: only the owner can answer. `proof` is the command that shows the fix.
@@ -45,7 +46,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 ## Committed fixes
 A pipeline-cause or code-cause fix edits files. Before this rule, those edits could stay uncommitted in the main checkout. The MAIN-DIRT clear then dropped them, so the retry ran on the old code while the report said fixed. The agent now commits every changed file through `wt.py commit` on the stage branch before `orch retry`, and names the files in the files line. The `wt commit` step stages all changes first, so a mode-only change (a file mode that differs from the index, content unchanged) is committed too.
 - The driver check: after a run, `uncommitted` finds each file of the files line that still has a git status entry. A report marked fixed with such a file is set to partial, and `uncommitted_note` names those files in the backlog.md line.
-- `tools/fix_report.py` is the agent's entry point. It checks the header and writes the `backlog.md` line.
+- `tools/fix_report.py` writes the `backlog.md` line of an open problem.
 - Red merge: a fixer repair of a red merge of a task group is closed with `merge_wave.py --close-batch b<k> --subject "fix(<area>): <what>" --files <paths>`, not by a retry. It commits only the `--files` paths with the subject, runs the merge gates and the merged-test lines, then records the merge step `merge-b<k>` DONE. The job branches may already be gone, so the driver resumes from that DONE record.
 - A fix-gate ask of merge step `merge-b<k>` (`fix-gate-b<k>`) counts as closed when that step's `merge-b<k>` report is DONE. The fixer hook then writes no retry for that merge step.
 - `--close-batch` is BLOCKED, and records nothing, when a task of the merge is not merged, no `merge-b<k>` ladder report exists, the main checkout is off the work branch, uncommitted changes lie outside `--files`, the `--subject` is not `<type>(<area>): <what>`, or a git commit fails. A red gate stops it too, and then the merge stays open.

@@ -143,10 +143,6 @@ E501	agent-pipeline/tools/pipeline/backlog_batch.py	write_feature_batch	1
 E501	agent-pipeline/tools/pipeline/backlog_checks.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_checks.py	loop_lock_refusal	1
 E501	agent-pipeline/tools/pipeline/backlog_checks.py	wake_decision	1
-E501	agent-pipeline/tools/pipeline/backlog_convert.py	<module>	1
-E501	agent-pipeline/tools/pipeline/backlog_convert.py	_entry_fault	1
-E501	agent-pipeline/tools/pipeline/backlog_convert.py	convert	1
-E501	agent-pipeline/tools/pipeline/backlog_convert.py	load_map	1
 E501	agent-pipeline/tools/pipeline/backlog_drive.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_drive.py	DriveSettings	1
 E501	agent-pipeline/tools/pipeline/backlog_drive.py	_block	1
@@ -181,13 +177,6 @@ E501	agent-pipeline/tools/pipeline/backlog_message.py	batch_start_message	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	chain_cost	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	end_message	1
 E501	agent-pipeline/tools/pipeline/backlog_message.py	short_title	1
-E501	agent-pipeline/tools/pipeline/backlog_move.py	<module>	1
-E501	agent-pipeline/tools/pipeline/backlog_move.py	_Merge	1
-E501	agent-pipeline/tools/pipeline/backlog_move.py	_collect_added	1
-E501	agent-pipeline/tools/pipeline/backlog_move.py	_merge_lines	1
-E501	agent-pipeline/tools/pipeline/backlog_move.py	_renumber_collisions	1
-E501	agent-pipeline/tools/pipeline/backlog_move.py	_retarget_attrs	1
-E501	agent-pipeline/tools/pipeline/backlog_move.py	move	1
 E501	agent-pipeline/tools/pipeline/backlog_outcomes.py	outcomes	1
 E501	agent-pipeline/tools/pipeline/backlog_ports.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_ports.py	LoopPorts	1
@@ -494,7 +483,6 @@ E501	agent-pipeline/tools/pipeline/plan_check_feature.py	_produced_paths	1
 E501	agent-pipeline/tools/pipeline/plan_check_feature.py	phase_size_problems	3
 E501	agent-pipeline/tools/pipeline/plan_check_network.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_check_network.py	check_network_need	2
-E501	agent-pipeline/tools/pipeline/plan_check_notes.py	_backlog_notes_problems	1
 E501	agent-pipeline/tools/pipeline/plan_check_notes.py	carried_problems	1
 E501	agent-pipeline/tools/pipeline/plan_check_notes.py	limit_problem	2
 E501	agent-pipeline/tools/pipeline/plan_check_notes.py	limit_problems	2
@@ -1018,7 +1006,6 @@ E501	agent-pipeline/tools/pipeline/vibe_log.py	stop_reason	1
 E501	agent-pipeline/tools/pipeline/vibe_outputs.py	listed_output	1
 E501	agent-pipeline/tools/pipeline/vibe_outputs.py	protected_output	1
 E501	agent-pipeline/tools/pipeline/vibe_prompt.py	_cap_line	1
-E501	agent-pipeline/tools/pipeline/vibe_prompt.py	report_lines	1
 E501	agent-pipeline/tools/pipeline/vibe_prompt.py	session_inputs	2
 E501	agent-pipeline/tools/pipeline/vibe_prompt.py	stop_rule	1
 E501	agent-pipeline/tools/pipeline/vibe_prompt.py	tool_notes	7

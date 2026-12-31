@@ -7,8 +7,6 @@
     cs-backlog block ID --why TEXT [--repo R]                                     hold the entry ID back from a batch
     cs-backlog block ID --clear [--repo R]                                        release the entry ID
     cs-backlog pause | resume [--repo R]                                          set or clear the loop's pause flag
-    cs-backlog convert --map PATH [--repo R]                                      convert old unparsed lines through a JSON map file
-    cs-backlog move --from PATH [--repo R]                                        fold an existing queue file into the backlog file, then remove it
     cs-backlog queue-feature --problem TEXT --done TEXT --prompt-file PATH [--repo R]   file a feature with its brief (relative to the repo); lead only, refused in a batch
     cs-backlog run ID... [--repo R]                                               run the chosen entries as one batch through the loop, under the loop lock
 
@@ -20,13 +18,10 @@ import argparse
 import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline.backlog_convert import convert, load_map
 from pipeline.backlog_file import BacklogError, BacklogStore, backlog_store, main_checkout, render_line
-from pipeline.backlog_move import move
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_wake import WakeSettings, run_chosen
@@ -85,21 +80,6 @@ def _block(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> 
         print(f"blocked {args.id}")
 
 
-def _convert(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
-    store = _store(repo, environ)
-    entries = convert(store, load_map(Path(args.map)), datetime.now(UTC).date())
-    for entry in entries:
-        print(render_line(entry))
-        print(f"detail: {entry.src[0]}")
-    for line in store.unparsed():
-        print(f"unparsed: {line}")
-
-
-def _move(args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> None:
-    for line in move(repo, args.source):
-        print(line)
-
-
 def _run(args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> None:
     if args.build is None:
         raise BacklogError("cs-backlog run has no ports to run with: refused, nothing ran")
@@ -150,12 +130,6 @@ def _parser() -> argparse.ArgumentParser:
     action = block.add_mutually_exclusive_group(required=True)
     action.add_argument("--why", metavar="TEXT", help="the reason the entry is held back")
     action.add_argument("--clear", action="store_true", help="release the entry")
-
-    convert_sub = command("convert", _convert, "convert old unparsed lines through a JSON map file")
-    convert_sub.add_argument("--map", required=True, metavar="PATH", help="the JSON map file: a list of {match, kind, problem, done} items")
-
-    move_sub = command("move", _move, "fold an existing queue file into the backlog file, then remove it")
-    move_sub.add_argument("--from", dest="source", required=True, metavar="PATH", help="the queue file to move, relative to the repo")
 
     run_sub = command("run", _run, "run the chosen entries as one batch through the loop, under the loop lock")
     run_sub.add_argument("ids", nargs="+", metavar="ID", help="the entry ids to run, for example L3 L4; each once")
