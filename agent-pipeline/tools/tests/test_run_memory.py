@@ -49,20 +49,23 @@ class RunMemoryTest(unittest.TestCase):
         with mock.patch.object(run_memory, "_kb_field", side_effect=lambda path, field: held[path.split("/")[2], field]):
             self.assertAlmostEqual(run_memory.used_mb([1, 2]), 7.0)
 
-    def test_a_pre_review_test_run_over_the_limit_is_a_check_error_and_its_own_session_child_dies(self):
+    def test_a_pre_review_test_run_over_the_limit_is_unfinished_not_red_and_its_own_session_child_dies(self):
         code = HOG.replace("time.sleep(60)'])", "time.sleep(60)'], start_new_session=True)\nprint(p.pid, file=open('pid', 'w'), flush=True)")
         with tempfile.TemporaryDirectory() as d, mock.patch.object(run_memory, "limit_mb", return_value=SMALL_MB):
             with open(os.path.join(d, "hog.py"), "w", encoding="utf-8") as f:
                 f.write(code)
-            with self.assertRaisesRegex(review_checks.CheckRunError, "run_memory_share"):
-                review_checks.red_tests(d, ["test_a.py"], f"{sys.executable} hog.py")
+            red, unfinished, why = review_checks._run_files(d, f"{sys.executable} hog.py", ["test_a.py"], review_checks._run_test, ())
+            self.assertEqual((red, why), ("", ""))
+            self.assertIn("did not finish", unfinished)
+            self.assertIn("run_memory_share", unfinished)
             with open(os.path.join(d, "pid"), encoding="utf-8") as f:
                 pid = f.read().strip()
             self.assertNotIn(run_memory._kb_field(f"/proc/{pid}/status", "RssAnon"), range(1, 1 << 40))
 
-    def test_a_killed_command_is_never_cleared_against_the_base(self):
+    def test_a_killed_command_is_never_rerun(self):
         for rc in (137, -9):
-            self.assertEqual(final_check._base_red([("t", rc, 1.0, "FAILED x")], None), [])
+            red = [("t", rc, 1.0, "FAILED x")]
+            self.assertEqual(final_check.rerun_red(red, "/repo", {}, "", runner=mock.Mock(side_effect=AssertionError("rerun"))), (red, []))
 
     def test_a_timeout_is_still_a_timeout(self):
         with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE) as p:

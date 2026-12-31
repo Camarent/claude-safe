@@ -580,7 +580,6 @@
   "facade.BARE_TAG_RE": "<(?:script|style|div|span|a|img|link|meta|iframe|form|input|button|table|body|head|html|svg|canvas|video|audio|section|nav|ul|li|p)\\\\?[\\\"']",
   "facade.BASE_FILE": "base.txt",
   "facade.BASE_FLAGS": "--permission-mode acceptEdits --disable-slash-commands --strict-mcp-config --exclude-dynamic-system-prompt-sections --allowedTools Read Edit Write Grep Glob",
-  "facade.BASE_FLAKE_PREFIX": "base-flake:",
   "facade.BASE_GUIDELINE": "base.md",
   "facade.BASE_TIERS_LOCK_DIR": "base-tiers-lock",
   "facade.BASE_WHY_BRANCH": "the main checkout is on `{have}`, not the stage branch `{want}`",
@@ -824,9 +823,6 @@
   "facade.CLEANUP_TMP_MIN_AGE_S": 3600,
   "facade.CLEANUP_WORK_DIR": ".work",
   "facade.CLEANUP_WT_DIR": ".wt",
-  "facade.CLEAR_WHY_BAD_RC": "exit {rc} (timeout or cannot run) is never cleared",
-  "facade.CLEAR_WHY_GREEN": "green on the stage base, or it fails tests the stage base does not pass, so the failure is this task's or a collision with a gate run of another task",
-  "facade.CLEAR_WHY_NO_CMD": "the stage base has no such command",
   "facade.CLOSE_ID_PREFIX": "close-",
   "facade.CLOSE_WHY_REPAIR": "repair",
   "facade.CMD_BUILD_DIRS": [
@@ -878,7 +874,6 @@
   "facade.CODE_OTHER": "other",
   "facade.CODE_SPAN_RE": "`[^`]*`",
   "facade.CODE_STUB": "stub",
-  "facade.COLLISION_FILE_RE": "\\btest_\\w+\\.py\\b",
   "facade.COMMAND_HEADS": {
    "set": [
     "apt",
@@ -1218,12 +1213,6 @@
   "facade.EXPLORE_MAX_TURNS": 8,
   "facade.EXTRA_ROUND_WHY": "extra review round: the dev reworks the verbatim text of every failed review",
   "facade.FAIL": "FAIL",
-  "facade.FAIL_IDS_SHOWN": 10,
-  "facade.FAIL_ID_RES": [
-   "(?m)^FAILED\\s+(?!\\()(\\S+)",
-   "(?m)^(?:FAIL|ERROR):\\s+(\\S+(?: \\([\\w.]+\\))?)",
-   "(?m)^FAIL\\s+(\\S+)"
-  ],
   "facade.FEATURE_HANDOFF_FILE": "ESCALATE.md",
   "facade.FEATURE_LOCK": "feature.lock",
   "facade.FEATURE_OPT": "--feature",
@@ -1242,10 +1231,7 @@
    "filing[- ]only"
   ],
   "facade.FILING_PREFIX": "filing-paths:",
-  "facade.FINALTEST_TRIAGE_STEP": "final-test-triage",
-  "facade.FINAL_BASE_RED_RULE": " Each failure red on the base too gets a fix task in this batch. If it cannot be fixed now, its task marks that test as an expected failure (unittest.expectedFailure, or pytest.mark.xfail) with the backlog id in the reason, never a plain skip (the test wrapper exits 3 on a skip), and files a backlog entry with `cs-backlog add`. Nothing is ignored.",
   "facade.FINAL_DOCS": "final-docs",
-  "facade.FINAL_FILES_CMD_KEY": "final_files_cmd",
   "facade.FINAL_GATES_KEY": "gates_final",
   "facade.FINAL_TEST_RERUN_STEP": "final-test-rerun",
   "facade.FINDINGS_BLOCK_REASON": "findings: a wrong or risky finding in the status block, no PASS",
@@ -1332,7 +1318,6 @@
   ],
   "facade.FIX_UNCOMMITTED_NOTE": "not committed: {files}",
   "facade.FIX_WEB_STEP": "fix-plan-web",
-  "facade.FLAKY_LINE": "flaky: the failing test files are green on the rerun alone",
   "facade.FOLLOW_IDLE_POLLS": 3,
   "facade.FOLLOW_INTERVAL_S": 2,
   "facade.FORCED_WHY_MAX": 300,
@@ -1453,8 +1438,6 @@
   "facade.GATE_ARTIFACT_MAX_FILES": 200,
   "facade.GATE_ARTIFACT_MAX_VISITED": 10000,
   "facade.GATE_ARTIFACT_MTIME_SLACK_S": 0.05,
-  "facade.GATE_BASE_CHECK_KEY": "gate_base_check",
-  "facade.GATE_COLLISION_RERUNS_KEY": "gate_collision_reruns",
   "facade.GATE_EARLIER_CHARS": 600,
   "facade.GATE_ENV_NAMES": [
    "TZ",
@@ -1479,7 +1462,6 @@
    "owner_choice",
    "environment"
   ],
-  "facade.GATE_KIND_FLAKE": "flake",
   "facade.GATE_KIND_FULL": "full",
   "facade.GATE_KIND_MERGE": "merge",
   "facade.GATE_KIND_MUTATION": "mutation",
@@ -1521,8 +1503,6 @@
     "logs/**"
    ],
    "gate_artifact_keep": 5,
-   "gate_base_check": false,
-   "gate_collision_reruns": 0,
    "gate_flake_rerun": true,
    "gate_heavy": false,
    "gate_heavy_slots": 1,
@@ -2677,9 +2657,6 @@
   "facade.PREFLIGHT_KEY": "preflight_gates",
   "facade.PREFLIGHT_MARKER": "preflight-green.json",
   "facade.PREFLIGHT_MSG_MAX": 1500,
-  "facade.PREFLIGHT_SOLO_DEFAULT": "",
-  "facade.PREFLIGHT_SOLO_IDS_MARK": "{ids}",
-  "facade.PREFLIGHT_SOLO_KEY": "preflight_solo_rerun",
   "facade.PREFLIGHT_WHY": "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev",
   "facade.PREREQ_WARN_PREFIX": "prereq:",
   "facade.PREREVIEW_DIFF_CHARS": 140000,
@@ -2831,8 +2808,6 @@
     "logs/**"
    ],
    "gate_artifact_keep": 5,
-   "gate_base_check": false,
-   "gate_collision_reruns": 0,
    "gate_flake_rerun": true,
    "gate_heavy": false,
    "gate_heavy_slots": 1,
@@ -2902,7 +2877,6 @@
    "pr_failed_names": 10,
    "pr_gate_tail_lines": 20,
    "preflight_gates": true,
-   "preflight_solo_rerun": "",
    "prereview_skip": "reviewer",
    "publish": {},
    "quality_tools": null,
@@ -3243,7 +3217,7 @@
    ]
   },
   "facade.RELATED_TESTS_OFF_LINE": "related-tests check off: pipeline.json sets no affected_test_cmd, so no related test runs; the check passes",
-  "facade.RELATED_TESTS_WHY": "review check: related tests (affected by the changed files) red on the job and green on the job base, run by script; FAIL goes back to the dev",
+  "facade.RELATED_TESTS_WHY": "review check: related tests (affected by the changed files) red in the job worktree, run by script; FAIL goes back to the dev",
   "facade.RELEASE_BREAKING_NOTE": "BREAKING CHANGE",
   "facade.RELEASE_BRIEF_LINE_RE": {
    "flags": 42,
@@ -3354,7 +3328,6 @@
    "flags": 32,
    "regex_sha256": "4c635328132cfea0261a1395d74ccfa86070b5801bc55b77aa54e20f33cf2701"
   },
-  "facade.REVIEW_CHECK_TMP_PREFIX": "review-check-base-",
   "facade.REVIEW_DOCS_MAX_TURNS": 12,
   "facade.REVIEW_EXTRA_ROUNDS": 1,
   "facade.REVIEW_SKIP_RC": 3,
@@ -3840,8 +3813,6 @@
   ],
   "facade.SNAPSHOT_SUFFIXES_KEY": "snapshot_suffixes",
   "facade.SNIP_WRAPPER": "snip",
-  "facade.SOLO_FAIL_LINE": "{id}: fails alone (real red)",
-  "facade.SOLO_GREEN_LINE": "{id}: passes alone (load flake)",
   "facade.SOURCE_BLOCK": "block",
   "facade.SOURCE_GUARD_TESTS_KEY": "source_guard_tests",
   "facade.SOURCE_TEXT": "text",
@@ -3872,7 +3843,7 @@
    "_LOCK"
   ],
   "facade.STATUS_BLOCK_ASK": "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict (the same word as the VERDICT line) and the keys of the marks you found, then a line ```; the VERDICT line stays the first line. Mark keys and shapes: counts {\"wrong\": int, \"risky\": int, \"nit\": int}; plan_error str; spec_conflict str; plan_gap {\"cause\": str, \"text\": str}; no_fix str; exact_fix bool; need str; check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {\"kind\": str, \"why\": str}; local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; findings [{\"severity\": \"wrong\" | \"risky\" | \"inherited\" | \"nit\", \"file\": str, \"line\": int, \"text\": str}], one object per finding, with \"area\": \"security\" added when it is a security class; the counts then come from this list (inherited counts in none). unchecked [\"<part of your work you did not check>\"] of a reviewer or an auditor, the only place a script reads it: a PASS or CLEAN with an entry does not count. Leave out a mark you did not find.",
-  "facade.STATUS_FEATURE_COST_FORMAT": " \u00b7 feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
+  "facade.STATUS_FEATURE_COST_FORMAT": " · feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
   "facade.STATUS_FENCE": "json status",
   "facade.STATUS_LINE_DONE": "{task} done",
   "facade.STATUS_LINE_FORMAT": "{task} {step} {verdict} {round_word} {round}, {next}",
@@ -3962,7 +3933,6 @@
    "--remote-debugging",
    "headless"
   ],
-  "facade.TEST_FILE_RE": "[\\w./-]*test_\\w+\\.py",
   "facade.TEST_NAME_RE": "(?i)(?:^|[._-])(?:tests?|spec)(?:[._-]|$)",
   "facade.TEST_ROOTS_KEY": "test_roots",
   "facade.TEST_ROOT_PREFIX": "testroot:",

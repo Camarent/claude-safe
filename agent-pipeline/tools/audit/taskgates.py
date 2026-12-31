@@ -13,7 +13,6 @@ import fnmatch
 import hashlib
 import json
 import os
-import re
 import sys
 import time
 
@@ -21,20 +20,15 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # 
 import testrun
 from pipeline import gate_artifacts, gate_record, gate_slots, gitx, worktree_base, worktree_marks
 from pipeline.configuration import (
-    BASE_FLAKE_PREFIX,
     BASE_TIERS_LOCK_DIR,
     BASE_WHY_BRANCH,
     BASE_WHY_DIRTY,
     BLOCKED,
-    COLLISION_FILE_RE,
     DIFF_SHA_LEN,
     DONE,
     ENV_GATE_KIND,
     FAIL,
     GATE_ARTIFACT_LINE,
-    GATE_BASE_CHECK_KEY,
-    GATE_COLLISION_RERUNS_KEY,
-    GATE_FLAKE_RERUN_KEY,
     GATE_HEAVY_SLOTS_DEFAULT,
     GATE_HEAVY_SLOTS_KEY,
     GATE_KIND_FULL,
@@ -105,59 +99,15 @@ def _extra(warn, green, env, cwd, git, names=()):
     return "\n".join(x for x in (warn, gatewatch.environment(env, cwd, hooks, names)) if x)
 
 
-def _collision_file(text):
-    """-> the one test file the red output names (COLLISION_FILE_RE), or "" when it names none or several."""
-    names = set(re.findall(COLLISION_FILE_RE, text))
-    return names.pop() if len(names) == 1 else ""
-
-
-def _collision_reruns(cfg, res, cwd, env, kw, run_id):
-    """-> (results with each red command whose output names one test file turned green when that file passes alone on a rerun, [(command, file, run ids, passed)]).
-    The file runs alone in the job worktree up to `gate_collision_reruns` times; the first green rerun ends it. Run ids: `<run_id>.1` is the first run, `.2`, `.3`... the reruns."""
-    n = cfg[GATE_COLLISION_RERUNS_KEY]
-    out, seen = [], []
-    for c, rc, secs, text in res:
-        f = _collision_file(text) if rc != 0 and rc not in final_check.WARN_BAD_RC else ""
-        if not f or n < 1:
-            out.append((c, rc, secs, text))
-            continue
-        ids, again_rc = [f"{run_id}.1"], rc
-        for k in range(n):
-            again_rc = final_check.run_all([f"{c} {f}"], cwd, env, **kw)[0][1]
-            ids.append(f"{run_id}.{k + 2}")
-            if again_rc == 0:
-                break
-        passed = again_rc == 0
-        seen.append((c, f, ids, passed))
-        out.append((c, 0 if passed else rc, secs, text))
-    return out, seen
-
-
-def _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id):
-    """-> (results, commands cleared, {red command: why it was not cleared}, {flaky command: test ids}, collisions). The gates run in the job worktree CWD; with `gate_base_check` (default off) a red command that is red on the stage base ROOT too is not this task's failure; with `gate_flake_rerun` (default on) a red command runs once more, unchanged, and one that is green then is a flake; a command still red whose output names one test file reruns that file alone (`gate_collision_reruns`, default 0)."""
+def _run_gates(cfg, cmds, cwd, env, runner):
+    """-> (results, flaky commands) of the gates in the job worktree CWD (final_check.run_gates)."""
     env = {**env, ENV_GATE_KIND: GATE_KIND_TASK}  # qrun records the run as a task gate run (gate_timing: unit limit)
     kw = {"runner": runner} if runner else {}
-    res = final_check.run_all(cmds, cwd, env, groups=final_check.gate_groups(cfg, cwd), **kw)
-    cleared, why = [], {}
-    if cfg.get(GATE_BASE_CHECK_KEY, False):
-        problem = _base_problem(cfg, root, stage)
-        base_cmds = set(final_check.commands(cfg, root, merge=True, final=True))  # every tier of the final checks, the skipped ones included
-        if problem:
-            why = final_check.uncleared_reasons(res, [], base_cmds, problem)
-        else:
-            res, cleared = final_check.clear_base_red(res, root, env, groups=final_check.gate_groups(cfg, root), base_cmds=base_cmds, job_root=cwd, **kw)
-            why = final_check.uncleared_reasons(res, cleared, base_cmds)
-    flaky = {}
-    if cfg.get(GATE_FLAKE_RERUN_KEY, True):
-        res, flaky = final_check.rerun_red(res, cwd, env, groups=final_check.gate_groups(cfg, cwd), **kw)
-    res, collisions = _collision_reruns(cfg, res, cwd, env, kw, run_id)  # after the flake rerun: only the reds it left
-    passed = {c for c, _f, _ids, ok in collisions if ok}
-    why = {c: w for c, w in why.items() if c not in flaky and c not in passed}
-    return res, cleared, why, flaky, collisions
+    return final_check.run_gates(cfg, cmds, cwd, env, groups=final_check.gate_groups(cfg, cwd), **kw)
 
 
 def _base_problem(cfg, root, stage, git=gitx.try_out):
-    """-> "" when the main checkout ROOT is a fair stage base (on the stage's work branch and clean), else what is wrong. A dirty or other-branch checkout (a merge in progress, a lead's edit) proves nothing, so no red is cleared."""
+    """-> "" when the main checkout ROOT is a fair stage base (on the stage's work branch and clean), else what is wrong. A dirty or other-branch checkout (a merge in progress, a lead's edit) proves nothing."""
     want = work_branch(cfg, stage)
     have = (git(root, "branch", "--show-current") or "").strip()
     if have != want:
@@ -249,33 +199,9 @@ def _skip_reason(cfg, d, stage, task, git):
     return "", sha
 
 
-def _flake_line(c, res, names, why):
-    """`base-flake: <failing test ids>` (the command when its output names none) plus WHY it is not the task's."""
-    text = next((t for cmd, _rc, _s, t in res if cmd == c), "")
-    ids = ", ".join(final_check.failing_ids(text)) or c
-    return f"\n{BASE_FLAKE_PREFIX} {ids} (gate {names.get(c, c)}: {why})"
-
-
-def _gate_text(res, names, cleared, why, root, flaky=(), collisions=()):
-    """The gate report plus one line per command cleared against the stage base, one per flaky command, one per collision rerun, and one per red command that was not cleared (and why)."""
-    return (
-        final_check.report(res, names)
-        + "".join(
-            f"\ngate {names.get(c, c)}: red on the stage base too ({root}), not counted against this task: {c}"
-            + _flake_line(c, res, names, "red on the stage base too")
-            for c in cleared
-        )
-        + "".join(_flake_line(c, res, names, "red once, green on an unchanged rerun in the job worktree; not counted against this task") for c in flaky)
-        + "".join(_collision_line(f, ids, passed) for _c, f, ids, passed in collisions)
-        + "".join(f"\ngate {names.get(c, c)}: not cleared against the stage base: {w}" for c, w in why.items())
-    )
-
-
-def _collision_line(f, ids, passed):
-    """`collision: <file> passed on rerun, first run id <id>` when the alone rerun was green; else the failed rerun with every run id."""
-    if passed:
-        return f"\ncollision: {f} passed on rerun, first run id {ids[0]}"
-    return f"\ncollision: {f} failed on every rerun; run ids {', '.join(ids)}"
+def _gate_text(res, names, flaky=()):
+    """The gate report plus one line per flaky command."""
+    return "\n".join([final_check.report(res, names), *final_check.flaky_lines(flaky, names)])
 
 
 def _brief_text(d, stage, task):
@@ -312,12 +238,13 @@ def _with_artifacts(verdict, out, cwd, d, stage, task, started, cfg):
 
 def _run_or_reuse(cfg, d, cwd, cmds, gates):
     """-> the `_run_gates` tuple for CMDS plus the set of reused commands. GATES(fresh commands) runs them;
-    a command already green on the identical tree is not run again and reads as passed with a note."""
-    reused = gate_record.passed_gates(cwd, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, True) else {}  # raw setting, as qrun records it
-    res, cleared, why, flaky, collisions = gates([c for c in cmds if c not in reused])
+    a command already green on the identical tree is not run again (final_check.reusable) and reads as passed with a note."""
+    passed = gate_record.passed_gates(cwd, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, True) else {}  # raw setting, as qrun records it
+    reused = final_check.reusable(cmds, passed, final_check.gate_groups(cfg, cwd))
+    res, flaky = gates([c for c in cmds if c not in reused])
     ran = iter(res)
     res = [(c, 0, 0.0, gate_record.skip_note(cwd, reused[c])) if c in reused else next(ran) for c in cmds]
-    return res, cleared, why, flaky, collisions, set(reused)
+    return res, flaky, set(reused)
 
 
 def _tier_text(base_problem, tier_lines):
@@ -328,17 +255,17 @@ def _tier_text(base_problem, tier_lines):
     return "\n" + "\n".join(tiers) if tiers else ""
 
 
-def _log_gates(metrics, res, reused, names, task, base_red, warn_s):
+def _log_gates(metrics, res, reused, names, task, flaky, warn_s):
     """-> the slow-gate warnings. A reused command was not run: its record says skipped, so retro gate_stats keeps it out of the run times."""
     fresh = [r for r in res if r[0] not in reused]
     done = [r for r in res if r[0] in reused]
-    return final_check.log_gate_cmds(metrics, GATE_KIND_TASK, fresh, names, task, base_red, warn_s) + final_check.log_gate_cmds(
-        metrics, GATE_KIND_TASK, done, names, task, base_red, warn_s, skipped=True
+    return final_check.log_gate_cmds(metrics, GATE_KIND_TASK, fresh, names, task, flaky, warn_s) + final_check.log_gate_cmds(
+        metrics, GATE_KIND_TASK, done, names, task, flaky, warn_s, skipped=True
     )
 
 
-def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
-    """-> (verdict word, text). `runner` (final_check.run_group signature) and `git` are injectable for tests; `run_id` prefixes the run ids of the collision reruns (default: this process id)."""
+def run(stage, task, d, runner=None, git=gitx.try_out):
+    """-> (verdict word, text). `runner` (final_check.run_group signature) and `git` are injectable for tests."""
     cfg = project(d)
     cwd = testrun.workdir(d, stage, task)
     cmds, refusal = _gate_commands(cfg, d, stage, task, cwd)
@@ -354,14 +281,11 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     slots = testrun.slots_of(_brief_text(d, stage, task), cfg)
     # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
     with gate_slots.held(slots.normal if slots.heavy is not None else 0, heavy_n=slots.heavy, budget=slots.wait):
-        res, cleared, why, flaky, collisions, reused = _run_or_reuse(
-            cfg, d, cwd, cmds, lambda fresh: _run_gates(cfg, fresh, cwd, root, env, runner, stage, run_id or str(os.getpid()))
-        )
+        res, flaky, reused = _run_or_reuse(cfg, d, cwd, cmds, lambda fresh: _run_gates(cfg, fresh, cwd, env, runner))
     tier_text = _tier_text(_base_problem(cfg, root, stage, git or gitx.try_out), lambda: base_tier_lines(cfg, d, stage, root, cmds, env, runner, slots.wait))
     names = final_check.gate_names(cfg)
-    metrics, base_red, warn_s = os.path.join(d, WORK_DIR, stage, METRICS_LOG), [*cleared, *flaky], cfg[GATE_TIME_WARN_KEY]
-    slow = _log_gates(metrics, res, reused, names, task, base_red, warn_s)
-    text = _gate_text(res, names, cleared, why, root, flaky, collisions) + tier_text
+    slow = _log_gates(os.path.join(d, WORK_DIR, stage, METRICS_LOG), res, reused, names, task, flaky, cfg[GATE_TIME_WARN_KEY])
+    text = _gate_text(res, names, flaky) + tier_text
     green = text.startswith("VERDICT: DONE")
     _stamp_green(d, stage, task, text, sha)
     note = text.split("\n", 1)[1]

@@ -47,7 +47,6 @@ from .pr_checkruns import CiReadError
 from .pr_findings_brief import write_brief
 from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, poll, queued_unstarted
 from .scratch import run_tmpdir
-from .steps_finaltest import record_flake, rerun_cmd, test_files
 
 
 def checks_timeout(cfg) -> float:
@@ -223,15 +222,6 @@ def _run_gate(run_cmd, c, repo, cfg, **kw):
         raise
 
 
-def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
-    """True when a red gate's output names failing test files that are green when rerun alone (`final_files_cmd`): a flake, logged in REPO (GATE_KIND_FLAKE). No file named, no command, or still red -> False: the gate stays red."""
-    rerun = rerun_cmd(cfg, test_files(out))
-    if not rerun or _run_gate(run_cmd, rerun, repo, cfg, **kw).returncode:
-        return False
-    record_flake(repo, rerun)
-    return True
-
-
 def _tail(out, n) -> str:
     """-> the last N lines of OUT that a gate report shows (gate_tail: FAIL lines first, coverage warnings dropped); "" when N is 0 or less."""
     return gate_tail(out, n)
@@ -252,20 +242,18 @@ def _gate_tmp_kw(kw, cfg, repo, tmp) -> dict:
 
 
 def _red_gate(repo, cfg, g, run_cmd, tail_n) -> str | None:
-    """-> the Blocked entry of project gate G when it stays red after its retry (and no settled flake); None when it is green. The gate runs with its own TMPDIR, removed whole after it."""
+    """-> the Blocked entry of project gate G when it stays red after its retry; None when it is green. The gate runs with its own TMPDIR, removed whole after it."""
     with run_tmpdir(QRUN_TMP_BASE) as tmp:
         return _red_gate_run(repo, cfg, g, run_cmd, tail_n, _gate_tmp_kw(_gate_kw(g.get("name"), repo), cfg, repo, tmp))
 
 
 def _red_gate_run(repo, cfg, g, run_cmd, tail_n, kw) -> str | None:
-    """-> the verdict of _red_gate for the runner keywords KW: run, settle as a flake, retry."""
+    """-> the verdict of _red_gate for the runner keywords KW: run, then one retry."""
     c = g["cmd"]
     r = _run_gate(run_cmd, c, repo, cfg, **kw)
     if not r.returncode:
         return None
     out1 = (r.stdout or "") + (r.stderr or "")
-    if _settles_alone(repo, cfg, out1, run_cmd, **kw):
-        return None
     again = _run_gate(run_cmd, c, repo, cfg, **kw)
     if not again.returncode:
         return None
@@ -290,7 +278,7 @@ def _passed_gate(repo, c, tree, env=None):
 
 
 def gates_gate(repo, cfg, br, runner=None) -> str:
-    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; a gate with a green record for the identical tree is skipped and named. A red gate runs once more: green on the retry is a flake and counts green, and so does a red gate whose failing test files pass alone; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `pr_base.run`."""
+    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; a gate with a green record for the identical tree is skipped and named. A red gate runs once more: green on the retry is a flake and counts green; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `pr_base.run`."""
     run_cmd = runner or pr_base.run
     gates = all_gates_of(cfg)
     ci = ci_commands(repo, cfg)

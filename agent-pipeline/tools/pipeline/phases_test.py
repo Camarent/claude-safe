@@ -1,7 +1,6 @@
 """Test phases: the final test, the serve stop, web-test batches, the stage head checks and the test phase list."""
 
 import fnmatch
-import json
 import os
 import re
 import shlex
@@ -20,15 +19,12 @@ from .configuration import (
     DONE,
     EV_DISPATCH,
     FAIL,
-    FINAL_BASE_RED_RULE,
     FINAL_GATES_KEY,
     FINAL_TEST_RERUN_STEP,
-    FINALTEST_TRIAGE_STEP,
     FIX_WEB_STEP,
     MERGE_GATES_KEY,
     MODEL_HAIKU,
     PASS,
-    PREFLIGHT_MARKER,
     SKIPPED,
     STARTED_EVENTS,
     WEBTEST_AGAIN_SUFFIX,
@@ -64,9 +60,6 @@ def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
     stage = a.stage
     if cfg.get("gates") or cfg.get(MERGE_GATES_KEY) or cfg.get(FINAL_GATES_KEY):
         cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {stage}"
-        base_head = _preflight_head(a)
-        if base_head:  # the final check compares a red gate with the base commit (red on base is not the stage's fault)
-            cmd += f" --base-head {shlex.quote(base_head)}"
         return step(
             sid,
             "script",
@@ -241,35 +234,9 @@ def _ran_on_current_head(a, cfg, evs, sid) -> bool:
     return bool(rec) and rec == _stage_head(a, cfg)
 
 
-def _preflight_head(a):
-    """-> the sha of the preflight marker of this stage's feature folder ('' when none): the base a red test is compared with.
-    Read here, not via branches/graph: importing them makes an import cycle (graph -> phases -> branches -> graph)."""
-    name = str(getattr(a, "feature", None) or getattr(a, "stage", ""))  # the name graph._name gives
-    try:
-        with open(os.path.join(a.dir, WORK_DIR, name.split("/phases/")[0], PREFLIGHT_MARKER), encoding="utf-8") as f:
-            return str(json.load(f).get("head", ""))
-    except (OSError, ValueError, AttributeError):
-        return ""
-
-
-def _triage_step(a, report, base_head):
-    """Script after a failed final-test: rerun the failing test files alone; then on the preflight head (steps_finaltest.py)."""
-    cmd = f"{tool_cmd('pipeline/steps_finaltest.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} --report {shlex.quote(report)}"
-    cmd += f" --base-head {shlex.quote(base_head)}" if base_head else ""
-    return step(
-        FINALTEST_TRIAGE_STEP,
-        "script",
-        None,
-        cmd,
-        {DONE, FAIL, BLOCKED},
-        None,
-        "final-test FAILED: rerun its failing test files alone, then on the preflight head (by script)",
-    )
-
-
 # noassert: a phase generator named for the test phase, not a test; its callers assert on the steps it yields
 def test_phases(a, cfg, flags, tasks, evs):
-    """Final verification, each with one bounded fix round when it comes back FAIL. A failed run is triaged first: flaky -> no fix; FAIL or BLOCKED (red on base too) -> the fix plan, whose prompt holds FINAL_BASE_RED_RULE: each base-red failure is fixed or marked with a backlog entry; final-test-2 must come back DONE."""
+    """Final verification, each with one bounded fix round when it comes back FAIL. final_check.py has rerun each red gate once by then; final-test-2 must come back DONE."""
     ids = ", ".join(t["id"] for t in tasks)
     yield [
         _with_head(a, cfg, _final_test_step(a, cfg, ids, "final-test", {DONE, FAIL}, {PASS, FAIL}))
@@ -281,12 +248,8 @@ def test_phases(a, cfg, flags, tasks, evs):
     if latest == FINAL_TEST_RERUN_STEP and last_verdict(evs, latest) is not None and not _ran_on_current_head(a, cfg, evs, latest):
         latest = "final-test"  # a rerun on an older head says nothing about the code now: the failed run decides again
     if last_verdict(evs, latest) == "FAIL":
-        yield [_triage_step(a, last_report(evs, latest), _preflight_head(a))]
-        triage = last_verdict(evs, FINALTEST_TRIAGE_STEP)
-        if triage is None:  # the triage has not run yet: the driver runs it, then asks again with its verdict
-            return
-        if triage != DONE:  # FAIL (red on the stage head only) or BLOCKED (red on the preflight head too): the fix plan; DONE is flaky, no fix
-            plan = fix_step(
+        yield [
+            fix_step(
                 a,
                 tasks,
                 "fix-plan-test",
@@ -295,7 +258,7 @@ def test_phases(a, cfg, flags, tasks, evs):
                 "fix-plan-test",
                 "final-test FAILED",
             )
-            yield [{**plan, "prompt": plan["prompt"] + FINAL_BASE_RED_RULE}]
-            yield [_final_test_step(a, cfg, ids, "final-test-2", {DONE}, {PASS})]  # after the fix tasks have run
+        ]
+        yield [_final_test_step(a, cfg, ids, "final-test-2", {DONE}, {PASS})]  # after the fix tasks have run
     if flags["ui"]:  # after final-test: the browser check needs the rebuilt WASM, and a failed suite makes it pointless
         yield from _web_test_phases(a, cfg, tasks, evs)

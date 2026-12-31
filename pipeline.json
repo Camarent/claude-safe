@@ -19,7 +19,6 @@
     "scripts/dev.sh cov",
     "scripts/dev.sh gate"
   ],
-  "preflight_solo_rerun": "scripts/dev.sh pytest {ids}",
   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
   "docs_links_cmd": "scripts/dev.sh links",
   "test_ban": [
@@ -29,7 +28,6 @@
     }
   ],
   "job_check_cmd": "scripts/dev.sh check",
-  "final_files_cmd": "scripts/dev.sh test {files}",
   "launcher": "python3 -I scripts/pipeline_auto.py",
   "pipeline_install_check": "scripts/sync-claude-config.sh --compare {work_branch}",
   "pipeline_install_sync": "scripts/sync-claude-config.sh --apply --ref {work_branch}",

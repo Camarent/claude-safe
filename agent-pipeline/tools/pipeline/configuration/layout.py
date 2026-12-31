@@ -195,10 +195,6 @@ RED_BASE_MISSING_LINE = "missing binaries: {names} (install them, then rerun)"  
 RED_BASE_LAST_LINE = "blocked: base is red: {gate}; fix the base first"  # the last line of the red-base message
 RED_BASE_TIMEOUT_LAST_LINE = "blocked: base gates timed out: {gate}; raise {env} (seconds per gate) or speed the gate up"  # the last line of the red-base message when every bad gate hit its time limit (no red test on the base)
 KNOWN_RED_FAILED_RE = r"^FAILED (\S+)"  # a pytest short-summary line; group 1 = the failed test id
-PREFLIGHT_SOLO_DEFAULT = ""  # default command of the preflight solo rerun (a project names its own, with {ids}); "" = no rerun
-PREFLIGHT_SOLO_IDS_MARK = "{ids}"  # placeholder in the solo rerun command for the shell-quoted failed test ids
-SOLO_GREEN_LINE = "{id}: passes alone (load flake)"  # red-base message line: a failed test id green on its solo rerun
-SOLO_FAIL_LINE = "{id}: fails alone (real red)"  # red-base message line: a failed test id still red on its solo rerun
 KNOWN_RED_LINE = "preflight: known-red only, passing for this run: {ids} (logged in {log})"  # stderr line when every red test id is a known one
 KNOWN_RED_BACKLOG_KIND = "bug"  # kind of the backlog-file entry of a known-red preflight run
 KNOWN_RED_BACKLOG_PROBLEM = "known-red on the base ({stage}): {ids}; evidence: {evidence}"  # problem text of that entry: the ids first, so the cut keeps them

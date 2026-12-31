@@ -83,13 +83,12 @@ EMPTY_DIFF_WHY = (
     "review check: the job branch has no commit over its job base; FAIL goes back to the dev as a free round, no reviewer"  # review_checks --check empty
 )
 
-RELATED_TESTS_WHY = "review check: related tests (affected by the changed files) red on the job and green on the job base, run by script; FAIL goes back to the dev"  # review_checks --check tests
+RELATED_TESTS_WHY = "review check: related tests (affected by the changed files) red in the job worktree, run by script; FAIL goes back to the dev"  # review_checks --check tests
 
 RELATED_TESTS_OFF_LINE = (  # stderr line when the related-tests check has no runner
     "related-tests check off: pipeline.json sets no affected_test_cmd, so no related test runs; the check passes"
 )
 
-REVIEW_CHECK_TMP_PREFIX = "review-check-base-"  # prefix of the temp folder the related-tests check puts its job base worktree in
 
 NO_VERDICT_REASON = "no clear verdict"  # the reason of a report with no `VERDICT:` line that the role's safe verdict answers
 

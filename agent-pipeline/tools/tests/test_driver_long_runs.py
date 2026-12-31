@@ -130,7 +130,6 @@ class RealStepCommandTest(_Env):
             "job check": job_check["prompt"],
             "merge": graph_merge_steps.merge_cmd(a, "task-1"),
             "final test": phases_test._final_test_step(a, {"gates": ["true"]}, "task-1", "final-test", {"DONE"}, {"DONE"})["prompt"],
-            "triage": phases_test._triage_step(a, "report.md", "")["prompt"],
             "acceptance": acceptance["prompt"],
             "pr": pr_mode.cmd(a, "x", "ready"),
         }

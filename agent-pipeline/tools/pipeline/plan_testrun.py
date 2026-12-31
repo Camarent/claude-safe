@@ -15,7 +15,6 @@ from .configuration import (
     COMPARE_LOOKBACK,
     DIFF_LINE_RE,
     JOB_CHECK_CMD_KEY,
-    KNOWN_RED_FAILED_RE,
     MISSING_ENV_RES,
     PLAN_TESTRUN_TMP_PREFIX,
     REPORT_SPLIT_RE,
@@ -42,8 +41,6 @@ PY_EXT = ".py"  # a module file: a dotted module name maps to `<path>.py`
 INIT_FILE = "__init__.py"  # a package: a dotted module name maps to `<path>/__init__.py`
 PATH_SEP = "/"
 MODULE_SEP = "."
-KNOWN_RED_FAILED = re.compile(KNOWN_RED_FAILED_RE, re.MULTILINE)  # group 1 = a failed test id of the runner's summary
-TEST_ID_SEP = "::"  # a pytest test id: `<file>::<name>`; the file part is the path checked at HEAD
 
 
 def sync_cmd_of(repo) -> str | None:
@@ -175,23 +172,16 @@ def _names_id(test_id, text) -> bool:
     return re.search(r"(?<![\w./])" + re.escape(test_id) + r"(?!\w)", text) is not None
 
 
-def red_base_problem(tid, cmd, output, done, wt, gate_cmds=frozenset()) -> str:
-    """-> problem string or '' for a failed Test line CMD run on the base WT (HEAD). Refused: CMD is one of GATE_CMDS (a gate
-    that is red on the base is not a test of the task), or the output names a failed test id whose file exists in WT and that the
-    task's DONE text does not name (a test red on the base before the task starts). Any other failing line is accepted."""
+def red_gate_problem(tid, cmd, gate_cmds=frozenset()) -> str:
+    """-> problem string or '' for a Test line CMD that failed on the base: refused when CMD is one of GATE_CMDS, because a gate that is red on the
+    base is not a test of the task. Any other failing line is accepted."""
     if strip_qrun_prefix(cmd.strip()) in gate_cmds:
         return f"{tid}: Test `{cmd}` is a configured gate and exits non-zero on the base: fix the base first, or give the task its own test line"
-    red = [i for i in KNOWN_RED_FAILED.findall(output) if wt and os.path.isfile(os.path.join(wt, i.split(TEST_ID_SEP, 1)[0])) and not _names_id(i, done)]
-    if red:
-        return (
-            f"{tid}: Test `{cmd}` fails on the base in {', '.join(red)}: the test file exists at HEAD; "
-            "fix the base first, or name the test id in a Done line of the task"
-        )
     return ""
 
 
 def judge(tid, cmd, code, output, predicted=(), wt=None, done="", gate_cmds=frozenset()) -> str:
-    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A failed run that is a red base (red_base_problem: a configured gate, or a test id of an existing file that DONE does not name) is a problem. A Test line killed at the step time limit (TEST_TIMEOUT_EXIT) is a problem: it must be narrowed. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
+    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A failed run of a configured gate (red_gate_problem) is a problem. A Test line killed at the step time limit (TEST_TIMEOUT_EXIT) is a problem: it must be narrowed. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
     if code == TESTRUN_MISSING_RUNNER_EXIT:
         return ""
     if code == TEST_TIMEOUT_EXIT:
@@ -203,10 +193,7 @@ def judge(tid, cmd, code, output, predicted=(), wt=None, done="", gate_cmds=froz
         return f"{tid}: Test `{cmd}` cannot run (exit {code}): {output.strip()[-200:]}"
     if not code:
         return ""
-    # the missing environment first: the red ids it causes would read as a red base
-    return (
-        missing_env_problem(tid, cmd, output, done) or red_base_problem(tid, cmd, output, done, wt, gate_cmds) or setup_problem(tid, cmd, output, predicted, wt)
-    )
+    return missing_env_problem(tid, cmd, output, done) or red_gate_problem(tid, cmd, gate_cmds) or setup_problem(tid, cmd, output, predicted, wt)
 
 
 def _cannot_run(cmd, code, output) -> bool:

@@ -111,12 +111,13 @@ def _gate_results(run, cmds, gates, lines):
         slots.normal, heavy_n=slots.heavy, budget=gate_slots.WaitBudget(MERGE_SLOT_WAIT_MAX_S)
     ):  # the merge gate takes a slot like a task test run; released on red or on an exception
         lines.append(f"gate slot wait: {CLOCK() - started:.1f}s")
-        results = final_check.run_all(
-            cmds, run.repo, env, groups=final_check.gate_groups(run.cfg, run.repo, merge=True), **kw
-        )  # no nested acquire: run_all runs no slot taker
+        results, flaky = final_check.run_gates(
+            run.cfg, cmds, run.repo, env, groups=final_check.gate_groups(run.cfg, run.repo, merge=True), **kw
+        )  # no nested acquire: run_gates runs no slot taker
     for c, _rc, secs, _text in results:
         lines.append(f"gate {gates.get(c, c)}: {secs:.1f}s")
-    final_check.log_gate_cmds(os.path.join(run.a_dir, WORK_DIR, run.stage, METRICS_LOG), GATE_KIND_MERGE, results, gates, ",".join(run.tasks))
+    final_check.log_gate_cmds(os.path.join(run.a_dir, WORK_DIR, run.stage, METRICS_LOG), GATE_KIND_MERGE, results, gates, ",".join(run.tasks), flaky=flaky)
+    lines += final_check.flaky_lines(flaky, gates)
     rules, notes = final_check.warn_ok_rules(run.cfg, run.stage)
     results, accepted = final_check.accept_warnings(results, [g["name"] for g in all_gates_of(run.cfg)], rules)
     lines += notes
@@ -161,6 +162,7 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     passed = (
         _passed_gates(repo, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, PROJECT_DEFAULTS[GATE_REUSE_KEY]) else {}
     )  # gate_reuse on: the merged tree was green on this base, no second run
+    passed = final_check.reusable(cmds, passed, final_check.gate_groups(cfg, repo, merge=True))
     for c, rec in passed.items():
         lines.append(f"gate {gates.get(c, c)}: skipped, {gate_record.skip_note(repo, rec)}")
     _log_skipped(a_dir, stage, tasks, passed, gates)

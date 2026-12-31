@@ -1,23 +1,17 @@
-"""Per-run gate TMPDIR: run_tmpdir removes its dir whole (also on an error), the pr-ready gate runner and steps_finaltest.py hand it out as TMPDIR."""
+"""Per-run gate TMPDIR: run_tmpdir removes its dir whole (also on an error), the pr-ready gate runner hands it out as TMPDIR."""
 
-import contextlib
-import io
 import os
 import pathlib
-import subprocess
 import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_checks
 from pipeline.configuration.limits import QRUN_TMP_BASE, QRUN_TMP_PREFIX
 from pipeline.scratch import run_tmpdir
 
-_TOOLS = pathlib.Path(__file__).resolve().parents[1]
-_FINALTEST = _TOOLS / "pipeline" / "steps_finaltest.py"
 # Short base for the run dirs: the driver's TMPDIR is long, and a child under it can exceed QRUN_TMP_MAX_PATH, which would trigger the fallback these tests do not mean to hit.
 _SHORT_BASE = "/tmp"
 
@@ -97,51 +91,6 @@ class RedGateTmpdirTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as repo:
             cfg = {"test_env": {"TMPDIR": "scratch-here"}}
             self.assertIs(pr_checks._gate_tmp_kw(kw, cfg, repo, "/tmp/x"), kw)
-
-
-class FinaltestScriptTest(unittest.TestCase):
-    def test_script_run_leaves_no_run_dir_behind(self) -> None:
-        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory(dir=_SHORT_BASE) as outer:
-            pathlib.Path(ws, "pipeline.json").write_text("{}")
-            report = pathlib.Path(ws, "report.txt")
-            report.write_text("VERDICT: FAIL\nno failing test named here\n")
-            env = {**os.environ, "QRUN_TMP_BASE": outer}
-            result = subprocess.run(
-                [sys.executable, "-I", str(_FINALTEST), "--dir", ws, "--stage", "s", "--report", str(report)],
-                cwd=ws,
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=120,
-            )
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("VERDICT: FAIL", result.stdout)
-            self.assertEqual(list(pathlib.Path(outer).iterdir()), [], "the script's run dir must be removed at its end")
-
-    def test_main_hands_the_run_dir_to_the_gates_as_tmpdir(self) -> None:
-        from pipeline import steps_finaltest
-
-        seen = []
-
-        def fake_triage(_cfg, _repo, env, *_rest):
-            seen.append((env["TMPDIR"], pathlib.Path(env["TMPDIR"]).is_dir()))
-            return "FAIL", "r"
-
-        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory(dir=_SHORT_BASE) as outer:
-            pathlib.Path(ws, "pipeline.json").write_text("{}")
-            report = pathlib.Path(ws, "report.txt")
-            report.write_text("x")
-            with (
-                mock.patch.object(steps_finaltest, "QRUN_TMP_BASE", outer),
-                mock.patch.object(steps_finaltest, "triage", fake_triage),
-                contextlib.redirect_stdout(io.StringIO()),
-            ):
-                steps_finaltest.main(["--dir", ws, "--report", str(report)])
-            self.assertEqual(len(seen), 1)
-            self.assertEqual(pathlib.Path(seen[0][0]).parent, pathlib.Path(outer))
-            self.assertTrue(seen[0][1])
-            self.assertEqual(list(pathlib.Path(outer).iterdir()), [])
 
 
 if __name__ == "__main__":
