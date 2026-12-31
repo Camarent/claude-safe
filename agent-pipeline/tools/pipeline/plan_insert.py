@@ -11,6 +11,7 @@ import re
 from . import plan_check_stage, plan_check_task, plan_derive, plan_rows, plan_ui
 from . import plan_files as pf
 from .configuration import project
+from .plan_edges import task_conflict, test_commands
 from .util import read_text, write_text
 
 TASK_REF = re.compile(r"(?<=/)task-\d+(?=/)|\btask-(\d+)\b")  # a path segment `/task-N/` (a worktree dir) keeps its name: group 1 is None for it
@@ -82,16 +83,16 @@ def path_modes_of(paths) -> list[tuple[str, str]]:
     return pf.path_modes(f"{pf.TASK_FIELDS['paths']}{', '.join(paths)}")
 
 
-def overlaps(by, tid, modes, old) -> list[tuple[str, tuple[str, str]]]:
+def overlaps(by, tid, modes, old, test_cmd) -> list[tuple[str, tuple[str, str]]]:
     """-> (task id, overlapping pair) for each other task that shares a path with MODES and has no depends path to TID either way.
 
-    pf.wave_conflict: a shared `(rows)` file is fine. BY = {id: entry}, OLD = {id: path_modes}.
+    plan_edges.task_conflict: a shared `(rows)`, test or docs file is fine. BY = {id: entry}, OLD = {id: path_modes}.
     """
     out = []
     for o in by:
         if o == tid or not unordered(by, tid, o):
             continue
-        ov = pf.wave_conflict(modes, old[o])
+        ov = task_conflict(modes, old[o], test_cmd)
         if ov:
             out.append((o, ov))
     return out
@@ -104,16 +105,16 @@ def _add_dep(e, dep):
         e["depends_written"] = [*e["depends_written"], dep]
 
 
-def link_new(ents, new, modes, old, before=None, started=()) -> None:
+def link_new(ents, new, modes, old, test_cmd, before=None, started=()) -> None:
     """Order NEW by its paths alone. Each other task that overlaps NEW (see overlaps) and has no depends path to it gets an edge: NEW depends on it.
 
     With BEFORE (task --before N) an unstarted task from N up gets an edge on NEW instead.
     Each edge is checked against the edges made before it, so no edge closes a cycle.
     ENTS holds the other tasks (their ids and depends already renamed),
-    MODES the path modes of NEW, OLD = {id: path_modes} of the others.
+    MODES the path modes of NEW, OLD = {id: path_modes} of the others, TEST_CMD the project's test command setting.
     """
     by = {x["id"]: x for x in [*ents, new]}
-    for o, _ in overlaps(by, new["id"], modes, old):
+    for o, _ in overlaps(by, new["id"], modes, old, test_cmd):
         if not unordered(by, new["id"], o):  # an edge made above ordered them already
             continue
         if before is not None and int(o[5:]) >= before and o not in started:
@@ -157,7 +158,7 @@ def _plan(a, d, ents, before, paths):
         "type": getattr(a, "type", "") or "",
         "depends": list(dict.fromkeys(ren.get(x, x) for x in deps)),
     }
-    link_new(ents, new, path_modes_of(paths), old, before, started)
+    link_new(ents, new, path_modes_of(paths), old, test_commands(a.dir), before, started)
     return new, ren
 
 

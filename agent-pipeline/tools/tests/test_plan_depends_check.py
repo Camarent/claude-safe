@@ -7,6 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check_stage
+from pipeline.plan_check import errors_of
+from pipeline.plan_check_publish import overlap_problems
 from pipeline.plan_depends import depends_line_problems
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -112,11 +114,17 @@ class TestAndDonePathsClosure(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertIn("src/base.py", got[0])
 
-    def test_done_path_both_tasks_predict_and_exists_on_base_is_a_problem(self):
+    def test_a_file_both_tasks_write_is_left_to_the_overlap_rule(self):
         d = stage({f"{TASK_2}.md": task_with("src/shared.py", "none"), f"{TASK_3}.md": task_with("src/shared.py", "reads src/shared.py")})
-        got = depends_line_problems(d, [ent(TASK_3)], [ent(TASK_2), ent(TASK_3)], repo=base_repo(["src/shared.py"]))
-        self.assertEqual(len(got), 1)
-        self.assertIn("src/shared.py", got[0])
+        ents = [ent(TASK_2), ent(TASK_3)]
+        self.assertEqual(depends_line_problems(d, [ent(TASK_3)], ents, repo=base_repo(["src/shared.py"])), [])
+        self.assertEqual(len(overlap_problems(d, ents)), 1)
+
+    def test_a_pattern_waits_for_the_task_that_makes_its_file_and_not_for_one_that_changes_it(self):
+        d = stage({f"{TASK_2}.md": task_with("src/base.py", "none"), f"{TASK_3}.md": "Pattern: src/base.py load\n" + task_with("a.py", "none")})
+        ents = [ent(TASK_2), ent(TASK_3)]
+        self.assertEqual(len(depends_line_problems(d, [ent(TASK_3)], ents, repo=base_repo([]))), 1)
+        self.assertEqual(depends_line_problems(d, [ent(TASK_3)], ents, repo=base_repo(["src/base.py"])), [])
 
     def test_done_path_only_read_and_existing_on_base_is_not_a_problem(self):
         d = stage({f"{TASK_2}.md": task_with("src/base.py", "none"), f"{TASK_3}.md": task_with("a.py", "reads src/base.py")})
@@ -152,11 +160,11 @@ class TestAndDonePathsClosure(unittest.TestCase):
         )
         return depends_line_problems(d, [ent(TASK_3)], [ent(TASK_2), ent(TASK_3)], repo=base_repo(on_base))
 
-    def test_a_new_file_named_only_in_the_goal_needs_the_task_that_makes_it(self):
-        self.assertEqual(
-            self.goal_problems([]),
-            [f"{TASK_3}: reads src/base.py, which {TASK_2} produces, but {TASK_2} is not in {TASK_3}'s depends closure: add it to Depends"],
-        )
+    def test_a_new_file_named_only_in_the_goal_is_a_warning(self):
+        got = self.goal_problems([])
+        self.assertEqual(len(got), 1)
+        self.assertIn(f"{TASK_3}: the Goal names src/base.py, which {TASK_2} makes", got[0])
+        self.assertEqual(errors_of(got), [])
 
     def test_a_goal_that_names_a_file_of_the_base_is_not_a_problem(self):
         self.assertEqual(self.goal_problems(["src/base.py"]), [])

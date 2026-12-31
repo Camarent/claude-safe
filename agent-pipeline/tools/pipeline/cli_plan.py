@@ -90,6 +90,7 @@ from .configuration import (
 from .fixer_hook import read_open_asks
 from .plan_amend import amend_phase
 from .plan_covers import check_pairs as check_covers_pairs
+from .plan_edges import test_commands
 from .plan_report import cmd_copy_input
 from .plan_run import run
 from .tasks import parse_tasks
@@ -188,7 +189,7 @@ def _add_task(a):
     deps = _known_deps(a, ents, d)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
     e = {"id": tid, "title": a.title, "owner": a.model, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
-    plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents})
+    plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}, test_commands(a.dir))
     a.affected = plan_derive.affected_value(a, paths)
     write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])

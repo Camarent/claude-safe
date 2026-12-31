@@ -17,8 +17,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import merge_wave
 import testrun
 from audit import final_check
-from pipeline import ci_final, merged_tests, phases, pr_release, worktree, worktree_marks, worktree_merge
-from pipeline.configuration import BLOCKED, DONE, FAIL, MERGED_FILES_LOG
+from pipeline import ci_final, graph, merged_tests, phases, pr_mode, pr_release, worktree, worktree_marks, worktree_merge
+from pipeline.configuration import BLOCKED, DONE, FAIL, MERGE_CONFLICT_MARK, MERGED_FILES_LOG
 from pipeline.tasks import parse_flags
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -225,6 +225,74 @@ class SelectionTest(Case):
         text = self.merge(T1, T2, verdict=FAIL)
         self.assertRegex(text, r"(?m)^merged tests: \d+\.\ds$")
         self.assertRegex(text, r"(?m)^whole merge: \d+\.\ds$")
+
+
+SHARED = "test_all.py"
+
+
+class SharedTestFile(Case):
+    """Two tasks that ran side by side, each with its own source file and a new test in SHARED (plan_edges.task_conflict lets them start together)."""
+
+    def setUp(self):
+        super().setUp()
+        self.commit(SHARED, "".join(f"line {n}\n" for n in range(20)))
+        rows = "".join(f"- {t} work - review: task\n" for t in (T1, T2))
+        (self.work / "TASKS.md").write_text(f"# Stage: s\nflags: no-audit no-retro no-index no-push no-clean\nGraph: depends\n\n## Tasks\n{rows}\n## Graph\n")
+        for n, task in ((1, T1), (2, T2)):
+            self.brief(task, f"Predicted paths: {task}.py, {SHARED}\nTest: {self.script} line-{n} {SHARED}\n")
+        self.assertEqual(self.dispatched([]), [T1, T2])
+        for task in (T1, T2):
+            worktree.create(self.t, STAGE, task)  # both start from the same commit
+
+    def work_of(self, task, *, at):
+        """TASK adds its source file and one test line at line AT of SHARED."""
+        path = Path(worktree.create(self.t, STAGE, task)["root"], SHARED)
+        lines = path.read_text().splitlines(keepends=True)
+        path.write_text("".join([*lines[:at], f"test of {task}\n", *lines[at:]]))
+        self.job(task, f"{task}.py")
+
+    def dispatched(self, events):
+        """-> the steps the driver starts next after EVENTS."""
+        (self.work / "orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+        off = {name: mock.Mock(return_value=False) for name in ("has_origin", "pr_active", "gh_down", "sweep_active")}
+        with mock.patch.multiple(pr_mode, direct_flow=mock.Mock(return_value=True), **off), mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"}):
+            got = graph.decide(SimpleNamespace(dir=self.t, stage=STAGE))
+        return [d["task"] for d in got.get("dispatches", [])]
+
+    def test_both_tests_land_and_the_lines_of_both_tasks_run(self):
+        self.work_of(T1, at=3)
+        self.work_of(T2, at=17)
+        self.merge(T1)
+        self.ran()
+        self.merge(T2)
+        text = (self.main / SHARED).read_text()
+        self.assertIn(f"test of {T1}\n", text)
+        self.assertIn(f"test of {T2}\n", text)
+        self.assertEqual(self.ran(), ["line-1", "line-2"])
+
+    def test_a_textual_conflict_goes_to_the_conflict_resolve_step(self):
+        self.work_of(T1, at=20)
+        self.work_of(T2, at=20)
+        self.merge(T1)
+        report = self.work / "merge.md"
+        report.write_text(f"VERDICT: {FAIL}\n{self.merge(T2, verdict=FAIL)}")
+        self.assertIn(MERGE_CONFLICT_MARK, report.read_text())
+        self.assertNotIn(f"test of {T2}", (self.main / SHARED).read_text())
+        events = []
+        for i, (task, role, verdict) in enumerate(
+            [
+                (T1, "dev", DONE),
+                (T1, "reviewer", "PASS"),
+                ("merge-b1", "script", DONE),
+                (T2, "dev", DONE),
+                (T2, "reviewer", "PASS"),
+                ("merge-b2", "script", FAIL),
+            ]
+        ):
+            members = {"tasks": [T1 if task == "merge-b1" else T2]} if role == "script" else {}
+            events.append({"ev": "dispatch", "task": task, "id": f"a{i}", "role": role, "agent": role, "model": None, **members})
+            events.append({"ev": "report", "task": task, "id": f"a{i}", "role": role, "verdict": verdict, "file": str(report)})
+        self.assertEqual(self.dispatched(events), ["merge-fix-b2"])
 
 
 class FinalTest(Case):

@@ -91,6 +91,9 @@ class EditTaskDepends(unittest.TestCase):
 
     def test_a_dependency_adds_the_edge_and_the_stage_still_checks(self):
         stage = os.path.join(self.d, ".work", "s")
+        for n, dep in (("2", "3"), ("3", "1")):  # the reason of each edge: a file the earlier task writes
+            path = plan_files.task_paths(stage, tid(int(dep)))[0]
+            self.assertEqual(self.p("edit-task", "--stage", "s", "--id", n, "--field", "inputs", "--value", path)[0], 0)
         rc, err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "3")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.depends()[tid(2)], [tid(3)])

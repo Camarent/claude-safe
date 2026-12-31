@@ -141,7 +141,7 @@ class PlanTest(unittest.TestCase):
         self.stage()
         self.assertEqual(self.task(1, "a/x.js", affected="none")[0], 0)
         self.assertEqual(self.task(2, "b/y.js", model="sonnet", affected="none")[0], 0)
-        self.assertEqual(self.task(3, "a/x.js", depends="1,2", affected="none")[0], 0)
+        self.assertEqual(self.task(3, "a/x.js", depends="1,2", inputs="b/y.js", affected="none")[0], 0)
         t = f"{self.d}/.work/s/TASKS.md"
         got = parse_tasks(t)
         self.assertEqual(
@@ -149,10 +149,8 @@ class PlanTest(unittest.TestCase):
         )  # a new-form stage has no wave: the order is the depends
         self.assertTrue(parse_flags(t)["ui"] and parse_flags(t)["docs"])
         self.scope(2, "b/y.js")
-        # task-3 depends on task-2 with disjoint paths and never names them: the parallel hint (gap 0) is the only finding, an advisory
         out = self.p("check", "--stage", "s")[1].strip()
-        self.assertTrue(out.startswith("[advisory] parallel: 1 depends edge(s)"), out)
-        self.assertNotIn("[error]", out)
+        self.assertTrue(out.startswith("OK 3 tasks"), out)
 
     def test_generated_task_passes_brieflint(self):
         self.stage()

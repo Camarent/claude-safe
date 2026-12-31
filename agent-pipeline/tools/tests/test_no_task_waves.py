@@ -29,7 +29,7 @@ WAVE_RE = re.compile(r"(?i:\bwaves?\b|merge-w\d+)|\bW\d+\b")  # a task-wave word
 VERDICT = {"reviewer": "PASS", "tester": "PASS", "web-tester": "PASS", "arch-auditor": "CLEAN", "sec-auditor": "CLEAN", "ux-reviewer": "CLEAN"}
 TASKS_BATCH = [
     {"id": "1", "title": "First", "paths": "a/x.py", "test": "echo ok", "done": "ok"},
-    {"id": "2", "title": "Second", "paths": "b/y.py", "test": "echo ok", "done": "ok", "depends": "1"},
+    {"id": "2", "title": "Second", "paths": "b/y.py", "test": "echo ok", "done": "ok", "inputs": "a/x.py, c/z.py", "depends": "1"},
 ]
 
 

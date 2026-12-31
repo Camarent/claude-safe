@@ -98,7 +98,7 @@ class WaveConflictShared(unittest.TestCase):
         ents = [self.write(1, old_paths)]
         old = {e["id"]: plan_files.task_path_modes(self.d, e["id"]) for e in ents}
         new = {"id": "task-9", "depends": []}
-        plan_insert.link_new(ents, new, plan_insert.path_modes_of(plan_files.csv(new_paths)), old)
+        plan_insert.link_new(ents, new, plan_insert.path_modes_of(plan_files.csv(new_paths)), old, None)
         return new
 
     def test_insert_accepts_what_plan_check_accepts(self):

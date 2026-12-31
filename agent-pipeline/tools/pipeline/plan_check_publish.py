@@ -24,7 +24,8 @@ from .configuration import (
     registry_files_of,
 )
 from .plan_check_task import workspace
-from .plan_files import is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, wave_conflict
+from .plan_edges import task_conflict, test_commands
+from .plan_files import is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path
 from .plan_lint import classify_shared
 from .plan_rules_done import same_plan_path
 from .plan_rules_gates import transitive_deps
@@ -38,15 +39,15 @@ from .ux_flows import read as read_flows
 
 
 def overlap_problems(d, ents) -> list[str]:
-    """One problem per pair of tasks whose Predicted paths conflict (plan_files.wave_conflict) and where neither depends on the other, directly or through other tasks (plan_wave_chain.depends_closure), whatever their order. Each task file is read once."""
+    """One problem per pair of tasks whose Predicted paths conflict (plan_edges.task_conflict, which the scheduler asks too) and where neither depends on the other, directly or through other tasks (plan_wave_chain.depends_closure), whatever their order. Each task file is read once."""
     modes = {e["id"]: task_path_modes(d, e["id"]) for e in ents}
-    closure = depends_closure(ents)
+    closure, test_cmd = depends_closure(ents), test_commands(workspace(d))
     probs = []
     for i, x in enumerate(ents):
         for y in ents[i + 1 :]:
             if x["id"] in closure[y["id"]] or y["id"] in closure[x["id"]]:
                 continue
-            ov = wave_conflict(modes[x["id"]], modes[y["id"]])
+            ov = task_conflict(modes[x["id"]], modes[y["id"]], test_cmd)
             if ov:
                 probs.append(
                     f"{x['id']} and {y['id']} share paths: {ov[0]} / {ov[1]} (a file is shared only as `(rows)` of .jsonl/.tsv/.csv/.ndjson; a `(mass)` or unannotated entry never shares: make one depend on the other, `plan.py task --depends N`)"
@@ -63,14 +64,18 @@ def listings(d, ents) -> dict[str, list[tuple[str, str]]]:
     return users
 
 
+def _run_side_by_side(closures, a, b) -> bool:
+    return a != b and a not in closures[b] and b not in closures[a]
+
+
 def shared_warnings(d, ents) -> list[str]:
-    """`shared:` warning (never fails a check), once per file where SHARED_WAVE_MIN or more tasks that list it have no depends path between them, directly or through others (plan_rules_gates.transitive_deps): those tasks run side by side and may chain or collide. Tasks ordered by a depends path give no warning. A file listed by SHARED_MIN or more tasks that is a `shared-file:` error is left to that error. Silent for a line-based file all its tasks of the group list as `(rows)`, and for a directory or glob entry (plan_lint.classify_shared)."""
-    closures = {e["id"]: transitive_deps(ents, e["id"]) for e in ents}
+    """`shared:` warning (never fails a check), once per file where SHARED_WAVE_MIN or more tasks that list it may not run side by side (plan_edges.task_conflict) and have no depends path between them, directly or through others (plan_rules_gates.transitive_deps): those tasks run side by side and may chain or collide. Tasks ordered by a depends path give no warning. A file listed by SHARED_MIN or more tasks that is a `shared-file:` error is left to that error. Silent for a line-based file all its tasks of the group list as `(rows)`, and for a directory or glob entry (plan_lint.classify_shared)."""
+    closures, test_cmd = {e["id"]: transitive_deps(ents, e["id"]) for e in ents}, test_commands(workspace(d))
     out = []
     for f, es in listings(d, ents).items():
         if len(es) >= SHARED_MIN and classify_shared(f, [m for _, m in es]) == "error":
             continue
-        same = [(t, m) for t, m in es if any(u != t and u not in closures[t] and t not in closures[u] for u, _ in es)]
+        same = [(t, m) for t, m in es if any(_run_side_by_side(closures, t, u) and task_conflict([(f, m)], [(f, n)], test_cmd) for u, n in es)]
         if not same or not classify_shared(f, [m for _, m in same], SHARED_WAVE_MIN):
             continue
         ids = ", ".join(t for t, _ in same)

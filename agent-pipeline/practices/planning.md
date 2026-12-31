@@ -65,7 +65,7 @@ A plan that adds a screen or UI flow follows this template in order. Each step i
 Phase gate: a UI phase that has no owner step or real-data run is not done. Its gate reason reads exactly: `gate: owner step or real-data run`.
 
 ## Data sizing and sharing (`cs-plan check`)
-- Row-level sharing: in `Predicted paths:` a line-based data file (.jsonl, .tsv, .csv, .ndjson) may carry `(rows)` (the task edits only the rows or id ranges its text names) or `(mass)` (most or all rows change). Two tasks may run in parallel on a file only if it is line-based and both say `(rows)`. `(mass)` and unannotated entries never share: make one depend on the other.
+- Row-level sharing: in `Predicted paths:` a line-based data file (.jsonl, .tsv, .csv, .ndjson) may carry `(rows)` (the task edits only the rows or id ranges its text names) or `(mass)` (most or all rows change). Two tasks may run in parallel on a source or data file only if it is line-based and both say `(rows)`; else make one depend on the other.
 - Task sizing: a hand edit over many rows is split into id-range tasks of about 60 rows each, none depending on another, each `(rows)`. `size:` warning (never fails) when a non-script, non-report task names 100+ rows, items, cards, prompts, answers, findings, sentences, ids, entries or questions.
 - Prevent big shared data files: when a plan creates or restructures data, prefer several small files (per topic, unit or id range) over one growing file, where the loader reads a directory or glob. Do not impose it when the loader needs one file or the file is generated.
 - Registry files (ids, lock, registry, edited, list names): each task adds only its own fragment file (`tests/<registry>/<task-id>.js|json`), which the registry's glob reads.
@@ -74,8 +74,8 @@ Phase gate: a UI phase that has no owner step or real-data run is not done. Its 
 
 ## Levels and repair (`cs-plan check`)
 - Each finding is marked `[error]` or `[advisory]`. An error blocks the plan: clear every error before the report, and the check must print `OK`. An advisory never blocks: fix it only when cheap.
-- `cs-plan rewave` is removed. Order a task after the one it shares Predicted paths with: `edit-task --id N --depends M` (the later task depends on the earlier one).
-- `cs-plan check --stage S --fix` repairs the mechanical findings first, then checks. Run the check again after it: a finding that stays needs a hand edit.
+- `cs-plan rewave` is removed. Order a task after the one it shares a Predicted source file with: `edit-task --id N --depends M` (the later task depends on the earlier one).
+- `cs-plan check --stage S --fix` repairs the mechanical findings first, then checks. It also drops each `needless-edge:`; a task that so loses the way to an earlier task it has a reason to wait for gets an edge to that task. State a real reason in the plan before you run it. `cs-plan run` never drops an edge by itself. Run the check again after it: a finding that stays needs a hand edit.
 
 ## Check-error fixes (`cs-plan check` prefixes)
 Each check prefix and the fix. The prefix is the first word of the `cs-plan check` error.
@@ -106,9 +106,14 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - Hub file: a file many tasks import or register into (package export file, shared test helper, registry list). Tasks that share only a hub file are not chained by `depends`: they run in parallel. One final task makes the hub edit and depends on all of them.
 - hub-chain: a chain of 3 or more tasks linked by `depends`, each pair sharing only one hub file path; `cs-plan check` warns and names the tasks and that path. Fix: drop the chain edges and add the hub edit to the final task.
 - Shared list file (`.ruff-baseline/`): each task deletes only its own lines. That is never a reason for a `depends` edge: add one only for shared code or a needed result. `cs-plan check` counts no path conflict there, the runtime starts such tasks side by side, and a merge or rebase clash in those files only is resolved by script. A task that rewrites a list (`(mass)` path, or a `--write` run) is ordered like any other edit.
-- hub-chain also reports a chain of 3 or more tasks where each linked pair shares no code path and the later task file names none of the earlier one's paths. Fix: drop the edges no code needs.
 - A part-one, part-two, part-three series over distinct files has no `depends` between the parts. Each part is its own task, free to start as soon as its `depends` are merged.
-- Depends by real dependency: a task depends on each earlier task whose Predicted paths overlap it (shared list files excepted), and on each task its work needs. Never add or drop a `depends` edge by layer (tests, docs, wiring) or by habit. Independent tasks have no `depends` between them and run in parallel. A `parallel:` summary count above its threshold is a gap to fix by splitting the work or adding the missing edges. The plan sets no width cap: parallel starts are capped at runtime by `max_parallel_tasks` (`MAX_PARALLEL_TASKS_KEY`), so the task count does not change merge conflicts or test load per start.
+- Keep plans wide: a `depends` edge needs a reason a script can see (`plan_edges.py`), else it is the error `needless-edge:`. The reasons:
+  - the two tasks share a Predicted source file (the check fails without the edge);
+  - the later task names, in `Inputs:`, `Pattern:`, `Test:` or `Done:`, a file or a symbol the earlier one makes;
+  - the later task names on its `Inputs:` line a file the earlier one changes: the way to say "I need that change".
+- Test files and docs files order nothing: tasks that share only those start together, and the merge rebases them or hands a conflict to the merge-fix step. A test file is what the test-file name rule and the patterns of `affected_test_cmd` say; a docs file is what the docs-only rule says. The plan check and the scheduler ask the same function. A `(mass)` entry orders any file.
+- Edges to a manual step (`ops-N`) and edges of a started task are not judged. A Goal that names a file another task makes is only a warning (`goal-path:`).
+- Never add an edge by layer (tests, docs, wiring) or by habit. The plan sets no width cap: starts are capped at runtime by `max_parallel_tasks` (`MAX_PARALLEL_TASKS_KEY`).
 - ignored-done: a Done clause that needs a change to a git-ignored path is not planned. Name a tracked file for the change, or an `ops-N` step for the lead to run.
 
 ## Acceptance checklist

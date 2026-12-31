@@ -53,7 +53,7 @@
 - Tool over data: a tool task gets `Dry run: <cmd>  # expect > N changes`; the rule is in practices/planning.md.
 
 - Row-level sharing: a line-based data file in Predicted paths is `(rows)` or `(mass)`; the rule is in practices/planning.md.
-- Two tasks may edit one file in parallel (no depends between them) only when it is line-based and both say `(rows)`; `(mass)` and unannotated never do (`cs-plan check` fails). A mass edit is its own task, one dev; later `(rows)` tasks `--depends` on it.
+- Two tasks may edit one data file in parallel only when it is line-based and both say `(rows)`; `(mass)` orders any file, test and docs files too (`cs-plan check` fails without the edge). A mass edit is its own task, one dev; later `(rows)` tasks `--depends` on it.
 
 - Registry files: tasks never edit an append-only list; the rule is in practices/planning.md.
 

@@ -284,13 +284,15 @@ def _in_tree_msg(repo, tid, name, path, line, end, before) -> str | None:
 
 def check_cite_exists(d, tid, repo, ents) -> list[str]:
     """Problems for one task file: a `path:line` cite or backticked file in its Goal/Done/Pattern lines whose file is not in the tree and is not a
-    Predicted path of this task or of a task it depends on (an earlier wave); a bare file name that is not at the tree root (`cite-short`); a cite
-    of an existing file must hold the backticked symbol before it (cite_check._cite_msg); a `Pattern: path symbol` must name a symbol that file
-    holds, and a Done cite that names a symbol is checked by the symbol, not its line (cite_check.named_msg)."""
+    Predicted path of this task or of a task it depends on (a Goal may name a file any task of the stage makes:
+    plan_depends warns); a bare file name that is not at the tree root (`cite-short`); a cite of an existing file must hold
+    the backticked symbol before it (cite_check._cite_msg); a `Pattern: path symbol` must name a symbol that file holds, and a Done
+    cite that names a symbol is checked by the symbol, not its line (cite_check.named_msg)."""
     text = read_text(os.path.join(d, tid + ".md"))
     allowed = set(paths_in(text))
     for dep in transitive_deps(ents, tid):
         allowed |= set(paths_in(read_text(os.path.join(d, dep + ".md"))))
+    planned = {p for x in ents for p in paths_in(read_text(os.path.join(d, x["id"] + ".md")))}
     probs = []
     for name, value in task_text.lines(text, *CITE_LINE_FIELDS):
         for path, line, end, before in _field_cites(name, value):
@@ -301,7 +303,7 @@ def check_cite_exists(d, tid, repo, ents) -> list[str]:
                 msg = _in_tree_msg(repo, tid, name, path, line, end, before)
                 if msg:
                     probs.append(f"{tid}: {msg}")
-            elif path not in allowed:
+            elif path not in (planned if name == "Goal" else allowed):
                 shown = f"{name}: {value}"[:120]
                 probs.append(f"{tid}: cite-missing: {path} is not in the tree and no task of this task's dependencies lists it in Predicted paths: {shown}")
     return probs

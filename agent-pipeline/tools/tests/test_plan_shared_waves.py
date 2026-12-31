@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_check_publish
 
-DOC = "docs/guide.md"
+DOC = "src/table.json"
 
 
 def ids(*nums):

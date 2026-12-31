@@ -105,7 +105,7 @@ class StageChecksOnTaskTest(unittest.TestCase):
         """task-1 started, task-2 has a bad Test line from before: `task --before 2` renumbers task-2 to task-3; its error is old, not new."""
         self.start(E2E_TASK)
         Path(self.d, "TASKS.md").write_text("Graph: depends\n" + TASKS_MD, encoding="utf-8")  # the new form renumbers
-        Path(self.d, UI_TASK + ".md").write_text(UI_TEXT.replace(PLAIN_TEST, BAD_TEST), encoding="utf-8")
+        Path(self.d, UI_TASK + ".md").write_text(UI_TEXT.replace(PLAIN_TEST, BAD_TEST) + "Inputs: src/plain.py\n", encoding="utf-8")
         old = cli_plan._stage_errors(self.d)
         self.assertTrue(any(UI_TASK in x for x in old))
         rc, lines = self.add(None, PLAIN_TEST, before=2)

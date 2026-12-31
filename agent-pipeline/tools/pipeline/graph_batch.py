@@ -10,6 +10,7 @@ from .configuration import EV_DISPATCH, EV_SKIP, MAX_PARALLEL_TASKS_DEFAULT, MAX
 from .event_links import batch_covered
 from .graph_merge_steps import batch_ladders, dev_done_index, ladder_done
 from .graph_ready import GraphTask, startable
+from .plan_edges import test_commands
 from .plan_files import task_path_modes
 from .run import Run
 from .steps import next_step
@@ -145,7 +146,7 @@ def _new_starts(a, evs, tasks, st, eligible, batch, n, room) -> None:
     stage_dir = paths(a)[0]
     modes = {t["id"]: task_path_modes(stage_dir, t["id"]) for t in tasks}
     by_id = {t["id"]: t for t in tasks}
-    for tid in startable([g for g in st.graph if g.id in eligible], st.started, st.merged, modes, room):
+    for tid in startable([g for g in st.graph if g.id in eligible], st.started, st.merged, modes, room, test_commands(a.dir)):
         _take(batch, a, evs, by_id[tid], n)
         batch.started_now.add(tid)
 

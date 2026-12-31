@@ -65,8 +65,8 @@ BRIEF_CHECKLIST = (
     "- Test line: one command that runs the task's own test file(s) from the project root; no bare absolute main-checkout paths.\n"
     "- Done and Test: name every file the task edits; `--also` holds the files no other field names. "
     "The script writes Predicted paths and Affected tests from them; "
-    "`--depends` stays hand-written: a task that uses code another task adds depends on that task.\n"
-    "- Docs tasks: a docs task that cites new code depends on the task that adds that code.\n"
+    "`--depends` stays hand-written: a task that uses code another task adds depends on that task and names the file on its `Inputs:` line.\n"
+    "- Docs tasks: a docs task that cites new code depends on the task that adds that code and names its file.\n"
     "- Size: each task fits one agent turn budget (about 25 turns); split a larger task.\n"
     f"- Run `{PLAN} check` on the plan and fix every `[error]` it prints before you reply; an `[advisory]` never blocks.\n"
 )

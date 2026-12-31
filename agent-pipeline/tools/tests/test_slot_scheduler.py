@@ -117,7 +117,7 @@ class CapTest(unittest.TestCase):
                 return {"action": "wait"}
             return {"action": "dispatch", "id": rid, "task": task["id"], "role": "dev"}
 
-        def fake_startable(_graph, _started, _merged, _modes, room):
+        def fake_startable(_graph, _started, _merged, _modes, room, _test_cmd):
             return ["task-2", "task-3"][:room]
 
         with (
@@ -316,7 +316,7 @@ class OrderTest(unittest.TestCase):
         def fake_next(_a, task, _mine, rid):
             return {"action": "dispatch", "id": rid, "task": task["id"], "role": "dev"}
 
-        def fake_startable(_graph, _started, _merged, _modes, room):
+        def fake_startable(_graph, _started, _merged, _modes, room, _test_cmd):
             return ["task-2"][:room]
 
         with (
