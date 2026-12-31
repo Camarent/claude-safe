@@ -3,7 +3,6 @@ through a temp index, so the real index is never touched; a tree with untracked 
 <git common dir>/gate-runs.jsonl; `find_passed` looks up a green run of the same command on the same tree.
 Nothing here raises on a git or file error: a failure means "no record" (None)."""
 
-import contextlib
 import hashlib
 import json
 import os
@@ -17,13 +16,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import worktree_base
-from .configuration import SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_SYNTAX_RE
+from .configuration import QRUN_PREFIX, SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_RUNNER_WORDS, SHELL_SYNTAX_RE
 from .gitx import try_run
 from .util import strip_qrun_prefix
 
 RECORD_FILE = "gate-runs.jsonl"
 QRUN_NAMES = ("cs-qrun", "qrun.py")  # launcher names stripped from the front of argv: the same gate run either way
+QRUN_VALUE_OPTIONS = ("--log", "--max-lines")  # launcher options whose value is the next word
 END_OF_OPTIONS = "--"
+SCRIPT_OPTION = "-c"
+SCRIPT_OPTION_RE = r"-[A-Za-z]*c"  # `-c`, alone or in a cluster (`-lc`, `-ec`)
+SHELL_ONLY_ESCAPE_RE = r"\\[$`\n]"  # an escape shlex and a shell read differently inside double quotes
+ENV_PREFIX_RE = r"""\s*(?:env\s+)?(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)+"""  # `X=1 cmd`, `env X=1 cmd`
 INDEX_NAME = "index"
 PASSED_RC = 0
 
@@ -210,20 +214,89 @@ def shell_argv(cmd) -> list[str]:
 def needs_shell(cmd) -> bool:
     """True when CMD reads differently with and without a shell (an unquoted operator, glob, expansion or assignment):
     a run without a shell must not record it, or reuse a record, as `shell_argv`."""
+    if re.search(SHELL_ONLY_ESCAPE_RE, cmd):
+        return True
     bare = re.sub(SHELL_ESCAPE_RE + "|'[^']*'", " ", strip_qrun_prefix(cmd))
     if "$" in bare or "`" in bare:  # expanded inside double quotes too
         return True
     return re.search(SHELL_SYNTAX_RE, re.sub(SHELL_QUOTE_RE, " ", bare)) is not None
 
 
-def record_argvs(cmd) -> list[list[str]]:
-    """The argvs a green record of gate command CMD may carry: `shell_argv` (what final_check records), and the direct split
-    when no shell changes the reading (a direct `cs-qrun -- <cmd>` run records that argv)."""
-    argvs = [shell_argv(cmd)]
-    if not needs_shell(cmd):
-        with contextlib.suppress(ValueError):  # an unbalanced quote: no direct record exists
-            argvs.append(shlex.split(strip_qrun_prefix(cmd)))
-    return argvs
+def _plain_words(script) -> list[str] | None:
+    """The argv of the shell text SCRIPT when no shell changes its reading, else None (shell syntax, an unbalanced quote)."""
+    if needs_shell(script):
+        return None
+    try:
+        return shlex.split(strip_qrun_prefix(script))
+    except ValueError:
+        return None
+
+
+def _is_shell(args) -> bool:
+    return bool(args) and os.path.basename(args[0]) in SHELL_RUNNER_WORDS
+
+
+def same_command_key(argv) -> list[str]:
+    """argv -> the list equal for two argvs that are surely the same command, so a green of one holds for the other: the launcher is dropped
+    and `sh -c X` is X where no shell changes the reading of X. A script that needs its shell keeps the shell's name."""
+    args = cmd_key(argv)
+    while _is_shell(args) and len(args) == 3 and args[1] == SCRIPT_OPTION:
+        script = args[2].strip()
+        words = _plain_words(script)
+        if words is None:
+            return [os.path.basename(args[0]), SCRIPT_OPTION, strip_qrun_prefix(script)]
+        args = cmd_key(words)
+    return args
+
+
+def _past_launcher(args) -> list[str]:
+    """ARGS after the qrun launcher in it (behind an interpreter or a wrapper too) and the launcher's own options; ARGS when it holds none."""
+    at = next((i for i, a in enumerate(args) if os.path.basename(a) in QRUN_NAMES), None)
+    if at is None:
+        return args
+    rest = args[at + 1 :]
+    while rest and rest[0].startswith("-"):
+        word = rest.pop(0)
+        if word == END_OF_OPTIONS:
+            break
+        if word in QRUN_VALUE_OPTIONS:
+            rest = rest[1:]
+    return rest
+
+
+def _past_env(args) -> list[str]:
+    """ARGS without leading assignments (`env X=1 cmd`); an `env` with options stays."""
+    rest = args[1:] if args and os.path.basename(args[0]) == "env" else args
+    if rest and rest[0].startswith("-"):
+        return args
+    at = next((i for i, a in enumerate(rest) if not re.match(r"\w+=", a)), len(rest))
+    return rest[at:]
+
+
+def _shell_script(args) -> str | None:
+    """The script of a shell call with any options (`bash -lc X`, `bash -o pipefail -c X`), or None when ARGS is no such call."""
+    if not _is_shell(args):
+        return None
+    return next((args[i + 1] for i in range(1, len(args) - 1) if re.fullmatch(SCRIPT_OPTION_RE, args[i])), None)
+
+
+def related_command_key(argv) -> list[str]:
+    """argv -> a list equal for every form that may be the same command, so a red of one takes back a green of the other: beyond
+    `same_command_key`, the shell and its options, the launcher's options, leading assignments and the spacing of a script do not count.
+    Too wide a match costs a rerun, too narrow a one passes failing code; never use it to accept a green."""
+    args = list(argv)
+    while True:
+        bare = _past_env(_past_launcher(args))
+        script = _shell_script(bare)
+        if script is not None:
+            script = re.sub("^" + ENV_PREFIX_RE, "", script).strip()
+            words = _plain_words(script)
+            if words is None:
+                return [" ".join(script.replace(QRUN_PREFIX, "").split())]
+            bare = words
+        if bare == args:
+            return args
+        args = bare
 
 
 def passed_gates(cwd, cmds, env=None) -> dict[str, dict]:
@@ -231,27 +304,27 @@ def passed_gates(cwd, cmds, env=None) -> dict[str, dict]:
     tree = tree_hash(cwd)
     if tree is None:
         return {}
-    hits = {}
-    for c in cmds:
-        for argv in record_argvs(c):
-            if rec := find_passed(cwd, argv, tree=tree, env=env):
-                hits[c] = rec
-                break
-    return hits
+    return {c: rec for c in cmds if (rec := find_passed(cwd, shell_argv(c), tree=tree, env=env))}
 
 
 def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:
-    """The newest record for the same command on the same tree (and base, when given) under the same test_env (env, see env_key) -> dict when its rc
-    is 0, else None: a later red takes an earlier green back."""
+    """The newest green record of the same command (same_command_key) on the same tree (and base, when given) under the same test_env (env, see
+    env_key) -> dict, or None: also when a later red of any form of the command (related_command_key) takes that green back."""
     try:
         tree = tree_hash(cwd) if tree is None else tree
         path = _log_path(cwd)
         if tree is None or path is None:
             return None
-        key = cmd_key(argv)
+        same, related, env_now = same_command_key(argv), related_command_key(argv), env_key(env)
         for rec in reversed(_entries(path)):
-            if rec.get("cmd") == key and rec.get("tree") == tree and rec.get("env") == env_key(env) and (base is None or rec.get("base") == base):
-                return rec if rec.get("rc") == PASSED_RC else None
+            if rec.get("tree") != tree or rec.get("env") != env_now or (base is not None and rec.get("base") != base):
+                continue
+            cmd = rec.get("cmd") or []
+            if rec.get("rc") != PASSED_RC:
+                if related_command_key(cmd) == related:
+                    return None
+            elif same_command_key(cmd) == same:
+                return rec
     except (OSError, ValueError, TypeError):
         return None
     return None
