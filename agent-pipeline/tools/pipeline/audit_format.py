@@ -10,7 +10,7 @@ from typing import NamedTuple
 from . import gitx
 from .audit_web_phases import UI_SHOTS_FLAG, ui_shots_brief
 from .briefs import leads_for, read_head, tail
-from .briefs_text import NAV
+from .briefs_text import BASH_NOTE
 from .briefs_webtest import ux_flows_note
 from .configuration import (
     ACCEPTANCE_FILE,
@@ -138,7 +138,9 @@ def checklist_clause(a, cfg, ag) -> str:
 def _arch_clause(a, flags, ag, suffix):
     # arch starts together with sec and ux on the first pass: it judges the stage alone and does not read their reports
     return (
-        " Judge the stage as a whole; the sec and ux audits run at the same time, do not wait for their reports." if ag == "arch-auditor" and not suffix else ""
+        " Judge the stage as a whole; the other audits of it run at the same time, do not wait for their reports."
+        if ag == "arch-auditor" and not suffix
+        else ""
     )
 
 
@@ -187,20 +189,14 @@ def _reaudit_clause(a, cfg, k, suffix):
 
 def _audit_tail(a, ag, suffix, esc):
     verdicts = [CLEAN, FIXES, BLOCKED, ESCALATE] if ag in AUDITOR_ESCALATE and not suffix and not esc else [CLEAN, FIXES, BLOCKED]
-    return tail(a, "{rid}", allowed(*verdicts), "a 3-line summary with the path of the full report")
+    return tail(a, "{rid}", allowed(*verdicts), "your summary, with the path of the full report,")
 
 
 def _freshness_clause(a, cfg, ag) -> str:
     """The freshness-auditor's task: the stage diff against the docs folder and the tests (report path is the generic `{k}.md` line)."""
     if ag != FRESHNESS_AUDITOR:
         return ""
-    return (
-        f" Diff to check: `git diff {audit_base(a, cfg)}...{stage_work_branch(a, cfg)}`; docs folder `{cfg.get('docs_dir')}`. Compare the changed code with the docs and the tests: "
-        "report each doc statement the code now contradicts or omits, and each changed behaviour with no test. "
-        "Start from the feature diff, then check the places that describe the changed behaviour: the docs folder, the tests, "
-        "the agent files, the practices, the orchestrator text, the readme files and the command help texts; no full-tree sweep. "
-        "Edit nothing."
-    )
+    return f" Diff to check: `git diff {audit_base(a, cfg)}...{stage_work_branch(a, cfg)}`; docs folder `{cfg.get('docs_dir')}`. Work by the rules of your agent file."
 
 
 def newest_findings(a, audit_dir) -> str:
@@ -321,8 +317,8 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
     findings_ref = f"`{spec.findings}`" if spec.findings else AUDIT_RAW_FINDINGS_GLOB
     ui_info = flags.get(UI_SHOTS_FLAG)  # set when the stage has screenshots from ui_shots.py (see ui_shots_info)
     return (
-        f"Stage {stage} audit ({ag}) of all stage changes on branch `{stage_work_branch(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{stage}/audits/{k}{suffix}.md "
-        f"(findings ranked blocker / should-fix / nit). Its first line is exactly `# {ag}, {stage_work_branch(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from there."
+        f"Stage {stage} audit ({ag}) of all stage changes on branch `{stage_work_branch(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{stage}/audits/{k}{suffix}.md"
+        f". Its first line is exactly `# {ag}, {stage_work_branch(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from there."
         + _archive_note(ag)
         + (
             f" The tool run is done for you: read {findings_ref} only through `{tool_cmd('audit/audit_report.py')} <findings.json> [--top N] [--tool X] [--group file|rule] [--list]` (`--list` shows each finding; unused-code claims carry a `[check: ...]` from `lp nav refs`, a hint not proof), do not rerun or grep the tools."
@@ -353,7 +349,7 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
         + _reaudit_clause(a, cfg, k, suffix)
         + checklist_clause(a, cfg, ag)
         + _entries_clause(a, spec.security)
-        + " VERDICT: CLEAN = nothing to fix; FIXES = blocker or should-fix findings exist; BLOCKED = audit could not run (e.g. TOOL-REQUEST)."
+        + " VERDICT: CLEAN = nothing to fix; FIXES = a finding ranked blocker or should-fix (security ranks: critical, high or medium) exists; BLOCKED = audit could not run (e.g. TOOL-REQUEST)."
         + (
             " ESCALATE = the turn cap or your depth ran out with areas of the remit still UNKNOWN: name them; "
             "the driver reruns the audit once on a stronger model."
@@ -361,7 +357,7 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
             else ""
         )
         + (f" Effort is high because: {flags['why']}." if effort == "high" else "")
-        + NAV
+        + BASH_NOTE
         + leads_for(a, k + suffix, ANGLE.get(ag, "") + " " + read_head(a, TASKS_FILE, 400))
         + _audit_tail(a, ag, suffix, esc)
     )

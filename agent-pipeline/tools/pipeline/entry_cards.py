@@ -179,9 +179,9 @@ def _card_text(feature_dir: str, entry_id: str, hidden: Collection[str]) -> str:
         card = without_section(card, name)
     if not card.strip():
         return ""
-    where = f"(from {card_path(feature_dir, entry_id)})"
+    where = "" if hidden else f" (from {card_path(feature_dir, entry_id)})"
     cut = f"\n... cut: read the rest in {card_path(feature_dir, entry_id)}" if len(card) > CARD_MAX_CHARS and not hidden else ""
-    return f"\nCard of {entry_id} {where if not hidden else ''}:\n{card[:CARD_MAX_CHARS].strip()}{cut}"
+    return f"\nCard of {entry_id}{where}:\n{card[:CARD_MAX_CHARS].strip()}{cut}"
 
 
 def entries_text(feature_dir: str, entries: Iterable[Entry], hidden: Collection[str] = ()) -> str:

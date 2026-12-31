@@ -111,7 +111,7 @@ class GateSequenceTest(_SeqBase):
         self.assertEqual(self.nxt([dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "BLOCKED")])["action"], "ask_main")
 
     def test_brief_sentence_depends_on_gates_and_worktrees(self):
-        self.assertIn("Do not run the full suite: the driver runs the full gate set after you finish", briefs.gates_note(self.a))
+        self.assertIn("The driver runs these gates after you report, not you", briefs.gates_note(self.a))
         self.assertNotIn("Gates:", briefs.gates_note(self.a))
         self.assertIn("run only the build part of that gate before any test that loads the artifact", briefs.gates_note(self.a))
         self.assertIn("lint: `true`", briefs.gates_note(self.a))  # the gate name and command are named

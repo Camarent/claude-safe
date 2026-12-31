@@ -41,8 +41,7 @@ final phases, in this order:
       [audit-run, audit-enrich, audit-context, plan-vs-changes]  scripts, only when AUDIT.md has an `audit-tools` block
            audit-context = lp outlines + refs + "Related, unchanged" (Strata, optional); plan-vs-changes = live recall of the plan vs the diff
       [ux-shots            script, flags `ui` and a `ux` block in AUDIT.md]
-      audit-sec (agent: sec-auditor)  ||  [audit-ux (agent: ux-reviewer)]     in parallel
-      audit-arch (agent: arch-auditor)                                         after them, sees their reports
+      audit-sec (agent: sec-auditor)  ||  [audit-ux (agent: ux-reviewer)]  ||  audit-arch (agent: arch-auditor)     in parallel
       on FIXES: fix round (architect writes fix tasks -> dev, reviewer, merge as in level 4/2 -> re-audit `-2` of the kinds that said FIXES); still FIXES: a second fix round and re-audit `-3`; FIXES there goes to the lead
    [pr-ready           script: mark the PR ready, wait for green CI; red = BLOCKED to the lead]
    [local-merge        script: squash the stage branch into the release branch in each local-only repo (main repo without `origin`, nested repos); dirty tree or conflict = BLOCKED to the lead; not with `PRE-APPROVED: master merge`]

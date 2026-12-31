@@ -37,7 +37,7 @@ The lead may override the line before `/run-feature`; `audit-high` without `high
   - `report`: a list/report file, not a repo diff.
   - `research`: one tracked `Outputs:` path, see below.
   - `webtest`: runs a browser flow that already exists and writes only its report.
-- A `report` task delivers a list/report file, not a repo diff: the driver runs dev, test run, local pre-review in file mode (over the token budget `PREREVIEW_INPUT_TOKENS` the pre-review is skipped, never chunked), then the reviewer on Sonnet, with no quality run.
+- A `report` task delivers a list/report file, not a repo diff: the driver runs dev, test run, local pre-review in file mode (over the token budget `PREREVIEW_INPUT_TOKENS` the pre-review is skipped, never chunked), then the reviewer, with no quality run.
 - Validator rule: a `report` task whose `Test:` is only an existence check (`test -s`, `test -f`, `[ -s ... ]`, `ls`) fails `cs-plan check`. Write a validator script (`python3 -I`: row counts, required columns, totals) and list it in `Test:` and `Predicted paths:`; its exit code is the gate.
 - A `report` file under the work folder has one accepted form, the absolute main-checkout path in all three fields (a relative `.work/` path is lost with the job worktree): `Outputs: <workspace>/.work/<stage>/<name>.md`, `Predicted paths: scripts/<validator>.sh, <the same path>`, `Test: cs-qrun -- bash scripts/<validator>.sh <the same path>`.
 - `Inputs:` header (optional): files the task needs, relative to the workspace or absolute, or `tool:<name>` (on PATH or a repo script). `cs-plan check` fails when one is missing. An output of an earlier task of the same stage is written `after:task-N:<path>` and is not checked.

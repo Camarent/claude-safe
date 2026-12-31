@@ -36,7 +36,7 @@ class WebtestHeadNoteTest(unittest.TestCase):
         prompt = briefs_webtest.webtest_prompt(self.a, self.task, "a1")
         self.assertIn(self.sha, prompt)
         self.assertIn("HEAD:", prompt)
-        self.assertIn(f"The branch HEAD is {self.sha}: put a line HEAD: {self.sha} as the first line of your report", prompt)
+        self.assertIn(f"The branch HEAD is {self.sha}: put the line `HEAD: {self.sha}` right under the VERDICT line of your report", prompt)
 
     def test_no_sha_when_git_fails_gives_note(self):
         plain = tempfile.TemporaryDirectory()

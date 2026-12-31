@@ -1,4 +1,4 @@
-"""The dev and reviewer briefs carry the exact lp code-nav commands and a pointer to the code-nav practices file; the briefs render in a repo without claude-safe files."""
+"""The dev and reviewer agent files carry the exact lp code-nav commands and a pointer to the code-nav practices file, their briefs do not repeat them; the briefs render in a repo without claude-safe files."""
 
 import os
 import sys
@@ -8,15 +8,14 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
-from pipeline.configuration import PRACTICES_DIR
 
 TASK_ID = "t1"
-ROLES_WITH_NAV = ["dev", "reviewer"]
+AGENTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "agents")
+NAV_ROLES = ["dev", "reviewer"]
 NAV_PHRASES = [
-    "lp nav def",
-    "lp nav refs",
+    "lp nav def|refs|hover",
     "lp find",
-    os.path.join(PRACTICES_DIR, "code-nav.md"),
+    "practices/code-nav.md",
 ]
 
 
@@ -47,14 +46,16 @@ class BriefCodeNavTest(unittest.TestCase):
     def _prompt(self, role):
         return briefs.prompt_for(_Run("s", self.root), {"id": TASK_ID}, role, None, "x1")
 
-    def test_dev_and_reviewer_briefs_carry_code_nav_commands_and_pointer(self):
-        for role in ROLES_WITH_NAV:
+    def test_code_nav_is_in_the_agent_file_and_not_again_in_the_brief(self):
+        for role in NAV_ROLES:
             with self.subTest(role=role):
-                prompt = self._prompt(role)
-                self.assertEqual([p for p in NAV_PHRASES if p not in prompt], [])
+                with open(os.path.join(AGENTS_DIR, role + ".md"), encoding="utf-8") as f:
+                    text = f.read()
+                self.assertEqual([p for p in NAV_PHRASES if p not in text], [])
+                self.assertNotIn("lp nav", self._prompt(role))
 
     def test_brief_renders_in_a_repo_without_claude_safe_files(self):
         # the temp root holds only the task file: no agent-pipeline tree, no practices files
-        for role in ROLES_WITH_NAV:
+        for role in NAV_ROLES:
             with self.subTest(role=role):
-                self.assertIn("lp find", self._prompt(role))
+                self.assertIn(TASK_ID + ".md", self._prompt(role))

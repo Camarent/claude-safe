@@ -166,9 +166,10 @@ class ReviewResetTest(unittest.TestCase):
             self.assertNotEqual(po.call_args.kwargs["env"].get(ENV_REVIEW_DIR), "/r")
 
     def test_brief_and_agent(self):
-        self.assertIn("never commit", worktrees.review_note(self.a, TASK))
+        self.assertIn("do not rely on leftovers", worktrees.review_note(self.a, TASK))
         text = open(os.path.join(os.path.dirname(TOOLS), "agents", "reviewer.md")).read()
         self.assertRegex(text, r"(?m)^tools: .*\bEdit\b")
+        self.assertIn("never the main checkout; do not commit", text)
 
     def test_dirty_goes_back_to_dev_then_reviewer_then_cap(self):
         task = {"id": TASK}

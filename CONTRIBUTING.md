@@ -8,7 +8,7 @@ Run `scripts/dev.sh sync` once. It installs the Python environment the tools nee
 
 ## Checks
 
-Run `scripts/dev.sh check` first. It runs lint, the format check, the type check and the public-words gate.
+Run `scripts/dev.sh check` first. It runs lint, the format check, the type check, the public-words gate, the shell and Dockerfile lint and the docs checks.
 
 Then run the checks that match your change before you open a pull request:
 
@@ -25,7 +25,7 @@ Each command runs one part of the suite. Pick the row for the step you are on.
 
 | Command | What it runs | When |
 | --- | --- | --- |
-| `scripts/dev.sh check` | ruff lint and format check, mypy, the public-words gate | First, and before every pull request |
+| `scripts/dev.sh check` | ruff lint and format check, mypy, the public-words gate, shellcheck and hadolint, the docs links and names, the tests that scan the whole tree | First, and before every pull request |
 | `scripts/dev.sh test [FILE...]` | the unit suite, one file per process; all files, or the given ones | While you work; the whole suite before a pull request |
 | `scripts/dev.sh pytest <file>` | the unit suite on one process, for `-k` and single tests | When you debug one test |
 | `scripts/dev.sh cov` | the unit suite with coverage | Before a pull request, for the coverage report |
@@ -34,7 +34,7 @@ Each command runs one part of the suite. Pick the row for the step you are on.
 | `scripts/dev.sh sec` | security scan (bandit) | Before a pull request |
 | `scripts/dev.sh ccn` | complexity gate: fails on any function over the limit | Before a pull request |
 | `scripts/dev.sh links` | relative links and anchors in the docs | When you change docs |
-| `scripts/dev.sh gate` | the host gates in order: check, dead, sec, ccn, ruffbase, nolit, then the unit suite | Once, to check the whole tree |
+| `scripts/dev.sh gate` | the host gates in order: check, dead, sec, ccn, ruffbase, nolit, lockcheck, then the unit suite | Once, to check the whole tree |
 | `scripts/image_test.sh [IMAGE]` | the pipeline suite inside the container image, with the folder mounted read-only | Before a pull request, when you change the container or its tools |
 | `scripts/image_test.sh --firewall-case [IMAGE]` | the firewall proxy filter, with two stub hosts (one allowed, one refused) | When you change the firewall |
 | `scripts/pr-gate.sh` | every check on the current branch, host and container, then a verdict | Last, before you open a pull request |
@@ -48,8 +48,8 @@ Each command runs one part of the suite. Pick the row for the step you are on.
 2. Run the checks in the Checks section and the Test entry points table that match your change.
 3. Run `scripts/dev.sh check`, then `scripts/pr-gate.sh`. Fix what fails before you push.
 4. Push the branch and open a pull request. Fill in the pull request template: the Summary and the Checks.
-5. The `ci` workflow runs three jobs on the pull request:
-   - `checks`: lint, dead code, security, complexity, links, shellcheck, hadolint, the UX shots node test and coverage.
+5. The `ci` workflow runs these jobs on the pull request:
+   - `cov-shard` and `checks`: the unit suite with coverage in shards, then lint, dead code, security, complexity, links, shellcheck, hadolint, the UX shots node test, the integration tests and the combined coverage.
    - `secrets`: gitleaks over the full history.
    - `privacy`: the personal-address blocklist.
 6. When CI is green, land the pull request with a squash merge, so `master` keeps one commit per change.

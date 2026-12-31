@@ -9,13 +9,11 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
-from pipeline.configuration import GATE_TIMEOUT_S
 
 TASK_ID = "t1"
 FULL_CMDS = ["make full-check", "scripts/dev.sh cov"]
 FORMAT_CMD = "scripts/dev.sh fmt"
-NEVER_PHRASE = "Never run a full gate command in your own Bash call"
-TIMEOUT_PHRASE = "is never a reason to report BLOCKED: report DONE with the Test line result"
+NEVER_PHRASE = "never in your own Bash call"
 
 
 class _Run:
@@ -50,24 +48,17 @@ class DevGateBriefTest(unittest.TestCase):
         self.assertIn(NEVER_PHRASE, prompt)
         for cmd in FULL_CMDS:
             self.assertIn("`" + cmd + "`", prompt)
-        self.assertIn("The driver runs the full gate after you report.", prompt)
 
     def test_dev_brief_takes_the_commands_from_the_setting_not_a_literal(self):
         prompt = self._dev_prompt({"dev_gate_full_cmds": ["only-this-gate"]})
         self.assertIn("`only-this-gate`", prompt)
         self.assertNotIn("scripts/dev.sh cov", prompt)
 
-    def test_dev_brief_says_a_timed_out_call_is_done_not_blocked(self):
-        prompt = self._dev_prompt({"dev_gate_full_cmds": FULL_CMDS})
-        self.assertIn(f"agent tool timeout ({GATE_TIMEOUT_S} s) {TIMEOUT_PHRASE}", prompt)
-
-    def test_dev_brief_keeps_both_rules_when_no_full_gate_is_configured(self):
+    def test_dev_brief_has_no_full_gate_line_when_none_is_configured(self):
         cfgs: list[dict] = [{}, {"dev_gate_full_cmds": []}]
         for cfg in cfgs:
             with self.subTest(cfg):
-                prompt = self._dev_prompt(cfg)
-                self.assertIn(f"{NEVER_PHRASE}: run only your task's Test line and the files it names.", prompt)
-                self.assertIn(TIMEOUT_PHRASE, prompt)
+                self.assertNotIn(NEVER_PHRASE, self._dev_prompt(cfg))  # the permanent rule is in agents/dev.md
 
     def test_dev_brief_names_the_format_command_for_the_changed_files(self):
         prompt = self._dev_prompt({"dev_gate_full_cmds": FULL_CMDS, "dev_format_cmd": FORMAT_CMD})

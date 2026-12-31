@@ -106,10 +106,7 @@ def job_dirty(a: Any, task_id: str) -> list[str]:
     return [f"{rel + ': ' if rel else ''}{ln.strip()}" for rel, r, w in parts for ln in worktree_marks.dirty_tree(w, r)]
 
 
-REVIEW_NOTE = (
-    " Mutation checks (C3): you may edit files in this worktree to break the code and confirm the named test goes red; never commit; "
-    "the driver resets the worktree after you (do not rely on leftovers)."
-)
+REVIEW_NOTE = " The driver resets the worktree after your mutation checks: do not rely on leftovers."
 
 
 def review_note(a: Any, task_id: str) -> str:

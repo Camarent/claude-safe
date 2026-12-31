@@ -1,5 +1,6 @@
-"""The dev brief states the Bash rules, that a tooling BLOCKED names its cause, and forbids cs-audit only for a task whose Goal or Done mentions CCN."""
+"""The dev brief states the Bash rules and forbids cs-audit only for a task whose Goal or Done mentions CCN."""
 
+import json
 import os
 import sys
 import tempfile
@@ -8,15 +9,14 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs, briefs_notes
+from pipeline.configuration import AFFECTED_SOURCE_ROOT_KEY
 
 TASK_ID = "t1"
 BASH_PHRASES = [
     "One Bash command per call",
     "`git -C <dir>` never `cd <dir>`",
     "No `;`, `&&`, `|` chains outside the qrun form",
-    "Model set on every Agent call",
 ]
-TOOLING_PHRASE = "A BLOCKED on a tooling failure names the cause"
 CCN_PHRASE = "never run `cs-audit`"
 
 
@@ -69,10 +69,6 @@ class BriefRulesTest(unittest.TestCase):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
         self.assertNotIn(briefs.DOCS_EDIT_NOTE, prompt)
 
-    def test_dev_brief_says_tooling_block_names_cause(self):
-        prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
-        self.assertIn(TOOLING_PHRASE, prompt)
-
     def test_ccn_goal_brief_forbids_cs_audit(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: lower the CCN of parse\nTest: true\n")
         self.assertIn(CCN_PHRASE, prompt)
@@ -98,14 +94,15 @@ class BriefRulesTest(unittest.TestCase):
         prompt = self._prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n", role="reviewer")
         self.assertNotIn("INDEX.md", prompt)
 
-    def test_dev_brief_forbids_citing_line_numbers(self):
-        prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
-        self.assertIn("Never cite line numbers of a file this task splits or moves code out of: cite the symbol.", prompt)
-
     def test_dev_brief_names_affected_py_for_changed_modules(self):
-        prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nAffected tests: test_a.py\nTest: true\n")
+        task = "Predicted paths: x.py\nGoal: rename foo\nAffected tests: test_a.py\nTest: true\n"
+        self.assertNotIn("pipeline/affected.py", self._dev_prompt(task))  # a project without the source root cannot run it
+        os.makedirs(os.path.join(self.root, "src"))
+        with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
+            json.dump({AFFECTED_SOURCE_ROOT_KEY: "src"}, f)
+        prompt = self._dev_prompt(task)
         self.assertIn("pipeline/affected.py", prompt)
-        self.assertIn("run the tests that import each changed module", prompt)
+        self.assertIn("--root src", prompt)
 
     def test_reviewer_brief_checks_out_of_list_test_for_intent(self):
         prompt = self._prompt("Predicted paths: x.py\nGoal: rename foo\nAffected tests: test_a.py\nTest: true\n", role="reviewer")

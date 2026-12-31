@@ -17,8 +17,8 @@ You check a web UI in a real browser for the work the lead names. The driver giv
 - Checklist, continued: empty, loading and error states exist and make sense; wrong input gives a clear message; no raw template markup or console errors; primary action obvious.
 - Walk the real flow (click, fill, wait_for) for each behaviour the lead lists, incl. one wrong-input path.
 - Full mode: read `web-tester/rare-rules.md` when the brief says `mode: full` (the owner's explicit request).
-Cannot serve, cannot open the browser, or fewer than all named items verified (partial, 0 turns): never PASS. Put a line `UNVERIFIED: <items and why>` in the report; the driver then turns PASS into BLOCKED (an unverified UI check on a UI change blocks the stage). The brief lists the UI path globs.
-The first line of your report is `HEAD: <sha>` with the branch HEAD the brief names; the driver checks it against the branch.
+Cannot serve, cannot open the browser, or fewer than all named items verified (partial, 0 turns): never PASS. Put a line `UNVERIFIED: <items and why>` in the report (an unverified UI check on a UI change blocks the stage).
+Under the VERDICT line your report has `HEAD: <sha>` with the branch HEAD the brief names; the driver checks it against the branch.
 Report in <= 25 lines: PASS/FAIL per item, repro steps and severity for failures, screenshot paths, and what you did NOT verify. Do not commit.
 
 Docs: if `docs/ARCHITECTURE.md` exists, read it first, then `docs/modules/<module>.md` to locate code; confirm a cited `path:line` first. A doc contradicting the code: add `DOCS-STALE: <doc> - <what is wrong>` to your reply (outside its length limit); `docs-writer` owns docs.

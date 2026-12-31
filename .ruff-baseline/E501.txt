@@ -225,11 +225,12 @@ E501	agent-pipeline/tools/pipeline/branches.py	ensure_work_branch	1
 E501	agent-pipeline/tools/pipeline/briefs_leads.py	<module>	1
 E501	agent-pipeline/tools/pipeline/briefs_leads.py	extra_leads	1
 E501	agent-pipeline/tools/pipeline/briefs_leads.py	search_leads	1
-E501	agent-pipeline/tools/pipeline/briefs_notes.py	<module>	6
+E501	agent-pipeline/tools/pipeline/briefs_notes.py	<module>	2
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	docs_written	1
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	gates_note	1
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	guidelines_note	1
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	lead_note_line	1
+E501	agent-pipeline/tools/pipeline/briefs_webtest.py	head_note	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	<module>	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	red_verdict	1
 E501	agent-pipeline/tools/pipeline/changed_select.py	shell_argv	1
@@ -314,7 +315,7 @@ E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	detected_release_b
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	release_guess	1
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	work_branch	1
 E501	agent-pipeline/tools/pipeline/configuration/home_guard.py	<module>	4
-E501	agent-pipeline/tools/pipeline/configuration/layout.py	<module>	31
+E501	agent-pipeline/tools/pipeline/configuration/layout.py	<module>	30
 E501	agent-pipeline/tools/pipeline/configuration/limits_run.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/literals.py	<module>	8
 E501	agent-pipeline/tools/pipeline/configuration/literals.py	ci_gate_path	1
@@ -629,7 +630,6 @@ E501	agent-pipeline/tools/pipeline/plan_research.py	check_research	3
 E501	agent-pipeline/tools/pipeline/plan_research_hint.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_research_hint.py	check_research_hint	1
 E501	agent-pipeline/tools/pipeline/plan_review.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_review.py	build_prompt	1
 E501	agent-pipeline/tools/pipeline/plan_review.py	parse_verdict	1
 E501	agent-pipeline/tools/pipeline/plan_rules.py	_affected_line	1
 E501	agent-pipeline/tools/pipeline/plan_rules.py	check_affected_tests	1

@@ -43,13 +43,6 @@ class Recorder:
 class ContradictionTest(unittest.TestCase):
     GAP = 'GAP: contradiction: task-2 Done "the flag stays" against 01-a done_when "the flag is gone"'
 
-    def test_every_review_kind_compares_done_criteria_with_the_plan(self):
-        for kind in pr.REVIEW_KINDS:
-            with self.subTest(kind=kind):
-                text = pr.build_prompt(kind, "feat", "r.md")
-                self.assertIn(pr.CONTRADICTION_CHECK, text)
-                self.assertIn("GAP: contradiction:", text)
-
     def test_a_contradicting_plan_fails_and_goes_to_the_planner_also_when_the_report_says_done(self):
         for verdict in ("FAIL", "DONE"):
             with self.subTest(verdict=verdict):
@@ -234,13 +227,14 @@ class BuildPromptTest(unittest.TestCase):
         text = pr.build_prompt(pr.KIND_PHASE, "feat", ".work/feat/review-phase.md")
         for name in (".work/feat/request.md", ".work/feat/Plan.md", ".work/feat/TASKS.md", ".work/feat/review-phase.md"):
             self.assertIn(name, text)
-        self.assertIn("GAP:", text)
-        self.assertIn("VERDICT:", text)
-        self.assertIn("as the first line of the report", text)
+        self.assertIn("in the format of your agent file", text)
 
-    def test_cover_asks_for_gap_tasks_line(self):
-        self.assertIn("GAP-TASKS: n", pr.build_prompt(pr.KIND_COVER, "feat", "r.md"))
-        self.assertNotIn("GAP-TASKS", pr.build_prompt(pr.KIND_TASK, "feat", "r.md"))
+    def test_the_agent_file_owns_the_report_format(self):
+        agent = os.path.join(os.path.dirname(os.path.abspath(pr.__file__)), "..", "..", "agents", "plan-reviewer.md")
+        with open(agent, encoding="utf-8") as f:
+            text = f.read()
+        for part in ("for the last-phase cover review only: one line `GAP-TASKS: <n>`", "the first line of the report: `VERDICT: DONE`", "`GAP: <text>`"):
+            self.assertIn(part, text)
 
     def test_review_prompts_leave_affected_tests_to_the_plan_check(self):
         for kind in (pr.KIND_TASK, pr.KIND_SINGLE, pr.KIND_PHASE):

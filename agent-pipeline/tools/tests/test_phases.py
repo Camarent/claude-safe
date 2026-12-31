@@ -99,7 +99,7 @@ class PreApprovedMergeTest(unittest.TestCase):
 class EnvHintTest(unittest.TestCase):
     def test_lists_env_names_for_qrun(self):
         cfg = {"test_env": {"NODE_ENV": "test", "CI": "1"}}
-        self.assertEqual(phases_test.env_hint(cfg), "qrun sets NODE_ENV CI itself (no prefix, no export), ")
+        self.assertEqual(phases_test.env_hint(cfg), "qrun sets NODE_ENV CI itself (no prefix, no export). ")
 
     def test_empty_without_test_env(self):
         self.assertEqual(phases_test.env_hint({}), "")

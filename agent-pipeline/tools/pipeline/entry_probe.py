@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import claude, metrics
 from . import session as session_mod
 from .backlog_file import Entry, render_line
-from .briefs_text import NAV
+from .briefs_text import BASH_NOTE
 from .configuration import ENV_SCRATCH_DIR, SCRATCH_DIR, SCRATCH_ENV, project
 from .configuration.entry_flow import (
     CARD_DECISIONS,
@@ -74,7 +74,7 @@ def probe_prompt(a, cfg: dict, entry: Entry) -> str:
         f"Put the line `{CARD_RESEARCH_LINE}` above the first section when the cause is not the one the entry names, or when the code ran and did "
         f"not show the problem: the plan then finds the facts before it designs. Code that cannot run here is no reason for that line.\n"
         f"{commands_clause(cfg, scratch).strip()}\n"
-        f"Scratchpad for temp files: {scratch}/ (write nothing elsewhere).{NAV}"
+        f"Scratchpad for temp files: {scratch}/ (write nothing elsewhere).{BASH_NOTE}"
     )
 
 

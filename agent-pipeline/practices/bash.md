@@ -27,7 +27,6 @@ The hook denies these; use the allowed form:
 - Read a range with the Read tool (offset/limit); `sed -n 'A,Bp' file` is one range per call.
 - No shell variable assignment before a command; write absolute paths.
 - One Bash command per call.
-- Model set on every Agent call.
 
 ## Headless denials
 `cd D && git ...` (or `;`, pipes after git) is rewritten by cmd_guard to `git -C D ...`; still denied: a cd whose later non-git segment needs the cwd (relative path, no args), `~`, `$VAR` or quoted targets (use `git -C D` yourself). Avoid (headless denies them):

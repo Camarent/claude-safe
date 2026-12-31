@@ -1,4 +1,4 @@
-"""final-docs brief: the writer finds code with lp nav, not a module list; the docs index check line stays."""
+"""final-docs brief: no module list; no docs root is DONE, not BLOCKED."""
 
 import os
 import sys
@@ -8,8 +8,6 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import phases
-
-NAV_NOTE = "Locate code with `lp nav outline FILE` and `lp nav symbols NAME` (exact), not a modules list."
 
 
 def _make_repo(root, modules):
@@ -31,11 +29,10 @@ class DocsStepModules(unittest.TestCase):
             step = phases._docs_step(SimpleNamespace(stage="s1", dir=root), {})
         self.assertEqual((step["id"], step["agent"]), ("final-docs", "docs-writer"))
 
-    def test_brief_tells_writer_to_use_lp_nav(self):
+    def test_brief_asks_for_no_module_index(self):
         with tempfile.TemporaryDirectory() as root:
             _make_repo(root, ["alpha", "beta"])
             text = self._step_text(root)
-        self.assertIn(NAV_NOTE, text)
         self.assertNotIn("Index modules:", text)
         self.assertNotIn("fold the content", text)
 
@@ -52,10 +49,3 @@ class DocsStepModules(unittest.TestCase):
             text = self._step_text(root)
         self.assertIn("no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, write nothing", text)
         self.assertNotIn("none found -> BLOCKED", text)
-
-    def test_nav_note_follows_the_repo_setting_subfolder(self):
-        with tempfile.TemporaryDirectory() as ws:
-            os.makedirs(os.path.join(ws, "sub"))
-            _make_repo(os.path.join(ws, "sub"), ["alpha", "beta"])
-            text = self._step_text(ws, {"repo": "sub"})
-        self.assertIn(NAV_NOTE, text)

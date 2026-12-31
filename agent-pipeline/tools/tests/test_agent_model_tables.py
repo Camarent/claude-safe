@@ -37,12 +37,11 @@ class AgentModelTables(unittest.TestCase):
         for name, model in DOCUMENTED.items():
             self.assertEqual(_model(name), model, name)
 
-    def test_sec_auditor_turn_caps_match_constants(self):
-        with open(os.path.join(AGENTS, "sec-auditor.md"), encoding="utf-8") as fh:
+    def test_audit_rules_turn_caps_match_constants(self):
+        with open(os.path.join(AGENTS, "..", "practices", "audits.md"), encoding="utf-8") as fh:
             text = fh.read()
-        self.assertIn(f"`auditor_max_turns` turns (default {cfg.AUDITOR_MAX_TURNS})", text)
+        self.assertIn(f"`auditor_max_turns` (default {cfg.AUDITOR_MAX_TURNS};", text)
         self.assertIn(f"`auditor_escalate_max_turns`, default {cfg.AUDITOR_ESCALATE_MAX_TURNS}", text)
-        self.assertNotIn("budget", text)
 
 
 if __name__ == "__main__":

@@ -65,11 +65,8 @@ BRIEF_CHECKLIST = (
     "The script writes Predicted paths and Affected tests from them; "
     "`--depends` stays hand-written: a task that uses code another task adds depends on that task.\n"
     "- Docs tasks: a docs task that cites new code depends on the task that adds that code.\n"
-    "- Scope boundary: a code task whose work sits next to a shared module names its boundary in one line, "
-    "`Scope: X only, do not touch Y`; the dev may still touch Y when a test or gate needs it.\n"
     "- Size: each task fits one agent turn budget (about 25 turns); split a larger task.\n"
-    "- Findings: each one is marked `[error]` or `[advisory]`. An error blocks the check: fix it. An advisory never blocks: fix it only if cheap.\n"
-    f"- Run `{PLAN} check` on the plan and fix every error it prints before you reply.\n"
+    f"- Run `{PLAN} check` on the plan and fix every `[error]` it prints before you reply; an `[advisory]` never blocks.\n"
 )
 
 
@@ -83,12 +80,12 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"`{PLAN} check --stage {feature}`."
     )
     big = (
-        f"BIG route (more than ~25 tasks, or a gate applies): `{PLAN} plan-init --feature {feature} --goal ...`, "
+        f"BIG route (more tasks than that limit, or a gate applies): `{PLAN} plan-init --feature {feature} --goal ...`, "
         f"then one `{PLAN} phase --feature {feature} --name N --goal G --done-when CMD --depends A,B --paths p1,p2 --tasks N` per phase "
-        "(--tasks = your estimate of its tasks). Size a phase at about 15-25 tasks (cap 30): "
+        "(--tasks = your estimate of its tasks). Size a phase at about 15-20 tasks: "
         "order inside it is the task graph, so cut a phase only at an uncertainty gate, an owner step or a real-data run; "
         "a phase under about 10 tasks starts its goal with `gate: <reason>`, and the reason is exactly one of: "
-        "uncertainty gate, owner step or real-data run, separate repo, 30-task cap "
+        "uncertainty gate, owner step or real-data run, separate repo, the task cap of a phase "
         '("a later phase follows" is not a gate). One phase alone is a stage: use the small route. '
         f"Then `{PLAN} check --feature {feature}`."
     )
@@ -96,12 +93,11 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"Plan this request. Project dir: {os.path.abspath(a.dir)}; plan folder: .work/{feature}. Model: {model}.\n"
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
         f"Write the plan ONLY through plan.py commands; reply VERDICT: DONE|BLOCKED|ESCALATE "
-        f"(ESCALATE with a reason only on Sonnet, when the request touches a contract, data format, schema, migration, "
-        f"save/progress format or scheduling logic: Opus then plans it). "
+        f"(ESCALATE with a reason only on Sonnet, by the Escalation rule of your agent file: Opus then plans it). "
         f"Before replying ESCALATE write .work/{feature}/ESCALATE.md for Opus: why you escalate, "
         f"the files and facts you found (path and one line each), the decisions you already made, what is still open. "
         f"Opus will not repeat your exploration. "
-        f"Never hand-write {TASKS_FILE}, {PLAN_FILE} or task-N.md. {VIBE_PATH_RULE}\n"
+        f"{VIBE_PATH_RULE}\n"
         f"{LIVE_RUN_RULE}\n"
         f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{STATUS_BLOCK_ASK}\nREQUEST:\n{goal}"
     )

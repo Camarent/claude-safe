@@ -110,13 +110,9 @@ class LoadMapTest(unittest.TestCase):
             problems.extend(f"{agent} does not name practices/{practice}.md" for practice in ALWAYS_LOADED if practice not in cited)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_brief_carries_always_loaded_practices(self):
-        """C5: the role brief text (NAV and BASH_NOTE) names each always-loaded practice."""
-        brief_text = briefs_text.NAV + briefs_text.BASH_NOTE
-        problems = [
-            f"brief text for {stem} lacks {practice}.md" for stem in ALWAYS_LOADED_AGENTS for practice in ALWAYS_LOADED if f"{practice}.md" not in brief_text
-        ]
-        self.assertEqual(sorted(set(problems)), [], "\n".join(sorted(set(problems))))
+    def test_brief_names_the_bash_practice(self):
+        """C5: the Bash note of every brief names bash.md; the agent file (C4) names the rest."""
+        self.assertIn("bash.md", briefs_text.BASH_NOTE)
 
     def test_mutation_cited_practice_is_found(self):
         """C6: a temp agent text citing practices/nope.md is reported by the helper; nothing is skipped."""

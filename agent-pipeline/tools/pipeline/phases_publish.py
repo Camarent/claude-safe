@@ -128,7 +128,7 @@ def publish_steps(c):
                 f"Stage {stage}: open each URL of the `PUBLISH:` line in .work/{stage}/{TASKS_FILE} and run the smoke list in .work/{stage}/live-check.md (what to open, what must show). "
                 f"VERDICT: PASS = every item shows as listed; FAIL = any item differs (name it)."
                 + UNVERIFIED_RULE
-                + tail(a, "{rid}", allowed(DONE, FAIL, BLOCKED), "the failed items"),
+                + tail(a, "{rid}", allowed(PASS, FAIL, BLOCKED), "the failed items"),
                 {DONE, PASS},
                 None,
                 "after publish: live pages match the smoke list",
