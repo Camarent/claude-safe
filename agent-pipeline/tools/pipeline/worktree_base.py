@@ -21,6 +21,7 @@ SKIP = ("node_modules", "target", WORK_DIR, ".cache", "dist", ".wt", ".venv", "_
 
 
 LINK = ("node_modules",)
+GITFILE_PREFIX = "gitdir:"  # the start of a `.git` file: the path of the git folder follows it
 
 
 def git(repo, *args, check=True) -> str:
@@ -44,7 +45,7 @@ def _looks_like_repo(root) -> bool:
     if os.path.isdir(dot):
         return os.path.isfile(os.path.join(dot, "HEAD"))
     try:
-        return pathlib.Path(dot).read_text(encoding="utf-8", errors="replace").startswith("gitdir:")
+        return pathlib.Path(dot).read_text(encoding="utf-8", errors="replace").startswith(GITFILE_PREFIX)
     except OSError:
         return False
 
@@ -56,8 +57,36 @@ def _stray_ignored(repo, root) -> bool:
     return bool(gitx.ignored(repo, [os.path.relpath(root, repo)]))
 
 
+def _common_dir(root) -> str:
+    """-> the real path of the git folder that the checkout ROOT shares with its linked worktrees, "" when ROOT is no checkout; no git call."""
+    dot = os.path.join(root, ".git")
+    if os.path.isdir(dot):
+        return os.path.realpath(dot)
+    try:
+        text = pathlib.Path(dot).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    if not text.startswith(GITFILE_PREFIX):
+        return ""
+    own = os.path.realpath(os.path.join(root, text[len(GITFILE_PREFIX) :].strip()))
+    parent = os.path.dirname(own)
+    return os.path.dirname(parent) if os.path.basename(parent) == "worktrees" else own  # <common>/worktrees/<name>; a submodule has its own folder
+
+
+def is_own_worktree(repo, rel) -> bool:
+    """True when the checkout at REL in REPO is a linked worktree of REPO's own repository (an agent or job checkout), not another repo."""
+    common = _common_dir(repo)
+    return bool(common) and _common_dir(os.path.join(repo, rel)) == common
+
+
 def nested_repos(repo) -> list[str]:
-    """Relative paths of git repos nested in `repo` (depth <= 3), not the repo itself. A git-ignored dir whose `.git` is a stray empty folder or file (no valid repo) is neither returned nor walked."""
+    """Relative paths of the other git repos nested in `repo` (checkouts_in without the linked worktrees of `repo` itself)."""
+    return [n for n in checkouts_in(repo) if not is_own_worktree(repo, n)]
+
+
+def checkouts_in(repo) -> list[str]:
+    """Relative paths of the git checkouts in `repo` (depth <= 3), its own linked worktrees included, not the repo itself.
+    A git-ignored dir whose `.git` is a stray empty folder or file (no valid repo) is neither returned nor walked."""
     found = []
     base = repo.rstrip(os.sep).count(os.sep)
     for root, dirs, _ in os.walk(repo):
