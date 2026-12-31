@@ -106,7 +106,7 @@ def ci_runs(repo, sha) -> list[dict]:
 
 
 def _head_runs(repo, cfg, sha, fallback=None) -> list[dict]:
-    """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out, and so is a pending check run whose workflow run of the same name is COMPLETED with SUCCESS (a stuck check, settled by its run; one in `checks_required` stays, as passed). CiReadError when any read fails.
+    """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out, and so is a pending check run whose workflow run of the same name is COMPLETED with SUCCESS (a stuck check, settled by its run; one in `checks_required` stays, as passed only when its own run succeeded). CiReadError when any read fails.
     When the check runs answer 403 (CheckRunsForbiddenError), the workflow runs alone are the rows, and FALLBACK (a list) gets CHECK_RUNS_FALLBACK_NOTE. Zero rows stay zero rows: no checks reported, never green."""
     optional = cfg.get("checks_optional", [])
     workflow = ci_runs(repo, sha)
@@ -119,7 +119,7 @@ def _head_runs(repo, cfg, sha, fallback=None) -> list[dict]:
     settled = pr_checkruns.settled_actions(all_checks, workflow)
     checks = [x for x in all_checks if x["name"] not in optional and x not in settled]
     required = cfg.get(CHECKS_REQUIRED_KEY, [])
-    return workflow + checks + [pr_checkruns.as_passed(x) for x in settled if x["name"] in required]
+    return workflow + checks + [pr_checkruns.settled_required(x, workflow) for x in settled if x["name"] in required]
 
 
 def _ci_failed(runs, cfg) -> list[str]:

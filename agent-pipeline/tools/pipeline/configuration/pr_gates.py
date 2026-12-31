@@ -26,6 +26,7 @@ CHECK_CANCELLED_CONCLUSION = "CANCELLED"  # a cancelled run: a superseded one is
 CHECK_SKIPPED_CONCLUSION = "SKIPPED"  # a workflow or job that did not run: with the final gates on CI it may be the one that tests
 CHECK_RED_CONCLUSIONS = ("FAILURE", CHECK_CANCELLED_CONCLUSION, "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")
 CI_RED_PREFIX = "CI red on "  # opens the line that names the red checks: the ask of a blocked step shows that line
+ACTIONS_RUN_URL_RE = re.compile(r"/actions/runs/(\d+)(?:/|$)")  # the workflow run id in the details_url of an Actions check run
 CHECK_RUNS_PER_PAGE = 100  # check runs requested per API page of a head
 CHECK_RUNS_FORBIDDEN_MARKERS = (
     "http 403",

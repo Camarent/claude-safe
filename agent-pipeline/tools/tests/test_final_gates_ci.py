@@ -42,7 +42,8 @@ class FakeClock:
 class FakeGh:
     """The `gh` of a repo whose PR of BR is open: RUNS are the answers of `gh run list` in order (the last one repeats), CHECKS the check runs of other apps. Other commands run as they are."""
 
-    def __init__(self, repo, *runs, checks=(), state="OPEN", unreadable=False, heads=(), forbidden=False, app="app"):
+    def __init__(self, repo, *runs, checks=(), state="OPEN", unreadable=False, heads=(), forbidden=False, app="app", job_url=None):
+        self.job_url = job_url  # the details_url of CHECKS; the runs of RUNS have the id 7
         self.app = app  # the app slug of CHECKS
         self.repo, self.runs, self.checks, self.state, self.unreadable = repo, list(runs), checks, state, unreadable
         self.heads = list(heads)  # the first answers for the PR head; then the tip of BR
@@ -76,7 +77,13 @@ class FakeGh:
                     "isDraft": True,
                 }
             ),
-            "api": lambda: json.dumps({"check_runs": [{"name": n, "status": st, "conclusion": c, "app": {"slug": self.app}} for n, (st, c) in self.checks]}),
+            "api": lambda: json.dumps(
+                {
+                    "check_runs": [
+                        {"name": n, "status": st, "conclusion": c, "app": {"slug": self.app}, "details_url": self.job_url} for n, (st, c) in self.checks
+                    ]
+                }
+            ),
             "repo view": lambda: json.dumps({"nameWithOwner": "o/r"}),
             "pr list": lambda: json.dumps([{"number": 1, "url": "u"}] if self.state == "OPEN" else []),
             "run view": lambda: "FAILED tests/test_a.py::test_b",
@@ -464,9 +471,17 @@ class RequiredChecks(RepoCase):
         self.gh({"ci": OK}, checks={"late": OK}.items())
         self.assertTrue(self.merge())
 
-    def test_a_stuck_required_job_settled_by_its_green_workflow_passes(self):
-        self.gh({"ci": OK}, checks={"late": RUNNING}.items(), app="github-actions")
-        self.assertTrue(self.merge())
+    def test_a_stuck_required_job_passes_only_through_its_own_green_run(self):
+        for where in ("ci", "local"):
+            self.write_cfg(final_gates=where)
+            with self.subTest(where, run="own"):
+                self.gh({"ci": OK}, checks={"late": RUNNING}.items(), app="github-actions", job_url="https://h/o/r/actions/runs/7/job/1")
+                self.assertTrue(self.merge())
+            for url in ("https://h/o/r/actions/runs/70/job/1", "https://h/other", None):
+                with self.subTest(where, url=url):
+                    self.gh({"ci": OK}, checks={"late": RUNNING}.items(), app="github-actions", job_url=url)
+                    with self.assertRaisesRegex(pr_base.BlockedError, "checks of .* still"):
+                        self.merge()
 
     def test_a_bad_setting_is_a_config_error(self):
         for change in ({"checks_required": "late"}, {"checks_required": [""]}, {"checks_optional": ["late"]}):

@@ -5,6 +5,7 @@ import json
 from pipeline import pr_base
 from pipeline.configuration.pr_gates import (
     ACTIONS_APP_SLUG,
+    ACTIONS_RUN_URL_RE,
     CHECK_CANCELLED_CONCLUSION,
     CHECK_RED_CONCLUSIONS,
     CHECK_RUNS_FORBIDDEN_MARKERS,
@@ -44,11 +45,13 @@ def _slug(repo: str, run) -> str:
 
 
 def _row(x, sha: str) -> dict:
-    """-> the {name, app, status, conclusion} row (upper case) of one check run X of commit SHA; CiReadError when X is not a dict."""
+    """-> the {name, app, status, conclusion} row (upper case) of one check run X of commit SHA, plus `run_id`, its workflow run, when its details_url names one; CiReadError when X is not a dict."""
     if not isinstance(x, dict):
         raise CiReadError(f"gh api gave a bad check run for {sha}")
     app = x.get("app")
+    own = ACTIONS_RUN_URL_RE.search(x.get("details_url") or "")
     return {
+        **({"run_id": int(own.group(1))} if own else {}),
         "name": x.get("name") or "",
         "app": (app.get("slug") or "") if isinstance(app, dict) else "",
         "status": (x.get("status") or "").upper(),
@@ -119,9 +122,11 @@ def awaited(runs: list[dict], required=()) -> list[str]:
     return [] if red(runs) else [n for n in required if n not in names]
 
 
-def as_passed(x: dict) -> dict:
-    """-> the row X of a stuck check run as the success its workflow runs proved (settled_actions)."""
-    return {**x, "status": "COMPLETED", "conclusion": "SUCCESS"}
+def settled_required(x: dict, workflow_rows: list[dict]) -> dict:
+    """-> the row X of a pending required check run: as a success when its own workflow run (`run_id`) is in WORKFLOW_ROWS and succeeded, else
+    unchanged, so still pending: the green runs of other workflows prove nothing about it."""
+    own = [r for r in workflow_rows if r.get("id") is not None and r["id"] == x.get("run_id")]
+    return {**x, "status": "COMPLETED", "conclusion": "SUCCESS"} if own and all(is_success(r) for r in own) else x
 
 
 def cancelled(runs: list[dict]) -> list[str]:
