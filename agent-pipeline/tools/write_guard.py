@@ -11,6 +11,7 @@ a log failure never changes the deny.
 
 Reads the hook JSON on stdin; prints a deny decision, or nothing to allow. Exit 0, except 2 for malformed input
 while the worktree variable is set (fail closed).
+The cs-write-guard wrapper turns any other exit code (1 for a crash, a failed import or a syntax error) into 2, so a broken guard denies in every session.
 """
 
 import json
@@ -94,7 +95,8 @@ def log_denial(tool, path):
 
 
 def main():
-    """Fail closed while the guard is active: an unexpected exception denies the write (exit 2). Inactive guard: exceptions propagate."""
+    """Fail closed while the guard is active: an unexpected exception denies the write (exit 2).
+    Inactive guard: exceptions propagate (the wrapper then denies)."""
     try:
         return check()
     except Exception as err:

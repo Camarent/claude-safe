@@ -149,19 +149,23 @@
     },
     "cmd-guard": {
       "script": "tools/cmd_guard.py",
-      "side": "container"
+      "side": "container",
+      "guard": true
     },
     "review-guard": {
       "script": "tools/review_guard.py",
-      "side": "container"
+      "side": "container",
+      "guard": true
     },
     "write-guard": {
       "script": "tools/write_guard.py",
-      "side": "container"
+      "side": "container",
+      "guard": true
     },
     "model-guard": {
       "script": "tools/model_guard.py",
-      "side": "container"
+      "side": "container",
+      "guard": true
     }
   }
 }

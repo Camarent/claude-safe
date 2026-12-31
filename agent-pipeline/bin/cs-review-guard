@@ -6,4 +6,10 @@ if [ ! -f "$target" ]; then
   echo "cs-review-guard: target missing: $target (fix paths.json, run tools/cmdindex.py gen-bin)" >&2
   exit 2
 fi
-exec python3 -I "$target" "$@"
+python3 -I "$target" "$@"
+code=$?
+if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+  echo "cs-review-guard: the guard failed (exit $code); the call is denied. Repair $target" >&2
+  code=2
+fi
+exit "$code"
