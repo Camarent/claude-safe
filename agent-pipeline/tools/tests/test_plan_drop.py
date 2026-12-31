@@ -24,10 +24,10 @@ class DropTaskTest(unittest.TestCase):
         for n, head in ((1, ""), (2, "Origin: fix-plan\n"), (3, "Origin: fix-plan\nDepends: task-2\n")):
             (self.stage / f"task-{n}.md").write_text(f"# task-{n}: x\n{head}Test: x\nDone: y\n", encoding="utf-8")
 
-    def drop(self, n):
+    def drop(self, n, *more):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            code = cli_plan.main(["drop-task", "--dir", str(self.d), "--stage", "s", "--id", str(n)])
+            code = cli_plan.main(["drop-task", "--dir", str(self.d), "--stage", "s", "--id", str(n), *more])
         return code, err.getvalue()
 
     def test_the_task_and_the_dependency_on_it_are_gone(self):
@@ -37,6 +37,33 @@ class DropTaskTest(unittest.TestCase):
         self.assertIn("- task-3 c", rows)
         self.assertFalse((self.stage / "task-2.md").exists())
         self.assertNotIn("task-2", (self.stage / "task-3.md").read_text(encoding="utf-8"))
+
+    def fix_session(self):
+        """The fix plan that wrote task-2 and task-3 still runs: its tasks get the Origin header only after its report."""
+        event = {"ev": "dispatch", "task": "fix-plan-1", "id": "a1", "role": "architect", "kind": "fix-plan", "known": ["task-1"]}
+        (self.stage / "orch.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
+        for n in (2, 3):
+            text = f"# task-{n}: x\nAnswers: s-a1#{n}\n\nPredicted paths: f{n}.py\n\nTest: x\nDone: C1: note {n}\nturns <= 25\n"
+            (self.stage / f"task-{n}.md").write_text(text, encoding="utf-8")
+
+    def test_the_session_that_wrote_a_task_can_drop_it(self):
+        self.fix_session()
+        self.assertEqual(self.drop(3, "--into", "2"), (0, ""))
+        self.assertEqual(self.drop(1)[0], 2)
+
+    def test_the_notes_of_a_dropped_task_move(self):
+        self.fix_session()
+        code, err = self.drop(3)
+        self.assertEqual(code, 2)
+        self.assertIn("--into", err)
+        self.drop(3, "--into", "2")
+        text = (self.stage / "task-2.md").read_text(encoding="utf-8")
+        self.assertIn("Answers: s-a1#2, s-a1#3\n", text)
+        self.assertIn("Predicted paths: f2.py, f3.py\n", text)
+        self.assertIn("C1: note 2\nC2: note 3\nturns <= 25", text)
+        for n in (1, 2, 9):
+            with self.subTest(into=n):
+                self.assertEqual(self.drop(2, "--into", str(n))[0], 2)
 
     def test_a_planned_a_started_and_an_unknown_task_stay(self):
         (self.stage / "orch.jsonl").write_text(json.dumps({"ev": "dispatch", "task": "task-3", "id": "a1"}) + "\n", encoding="utf-8")

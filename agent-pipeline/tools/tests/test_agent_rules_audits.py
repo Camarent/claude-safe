@@ -4,7 +4,12 @@ The agent prompts have no code under test: each test checks that one rule line s
 """
 
 import os
+import re
+import sys
 import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.report_write import task_report
 
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
 
@@ -27,6 +32,24 @@ class AuditAndReviewRules(unittest.TestCase):
 
     def test_the_planner_tests_every_member_of_the_class(self):
         self.assert_rule("architect", "audit fix:", "blocker or should-fix", "class", "every place and form", "each its own `Done:` item with a test")
+
+    def test_every_auditor_and_the_examiner_show_a_report_the_command_takes(self):
+        asked = {
+            "arch-auditor": ("A2", "A1"),
+            "sec-auditor": ("S2", "S1"),
+            "ux-reviewer": ("U2", "U1"),
+            "freshness-auditor": ("D2", "D1"),
+            "examiner": ("E2", "E1"),
+        }
+        for agent, ids in asked.items():
+            text = read(agent)
+            (example,) = re.findall(r"^  `(\{\"verdict\".*\})`$", text, re.M)
+            step = "audit-exam-L7-2" if agent == "examiner" else "audit-x-2"
+            rows = [{"id": i, "audit": "audit-x", "severity": "wrong", "place": "", "text": "x"} for i in ids]
+            with self.subTest(agent=agent):
+                self.assertIn("VERDICT: FIXES", task_report(f"{example}\na.py:3 what is wrong", agent, step, rows))
+                for word in ("`id`", "`earlier`", "`fixed`", "`open`", "`wrong finding`"):
+                    self.assertIn(word, text)
 
     def test_the_planner_answers_each_finding_and_sweeps_the_notes(self):
         self.assert_rule("architect", "audit-fix plan:", "`answers: <audit>/<id>`", "`dropped`", "one sweep task", "no class search", "drop-task")

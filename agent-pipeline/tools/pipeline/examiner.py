@@ -134,7 +134,7 @@ def exam_prompt(a, cfg, k: str, suffix: str, earlier: str = "") -> str:
     """-> the brief of examiner step K; SUFFIX `-2` is the one look after the fix round, EARLIER its text on the findings of the first look."""
     branch, repo = stage_work_branch(a, cfg), os.path.abspath(repo_dir(a.dir, cfg))
     scratch = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, SCRATCH_DIR)
-    again = _again(a, k) + earlier if suffix else ""
+    again = (_again(a, k) if suffix else "") + earlier
     return (
         f"Stage {a.stage}: examine what was built on branch `{branch}`, change: `git diff {audit_base(a, cfg)}...{branch}`. Follow the method of your agent "
         f"file. The repo is `{repo}`: run git and the code there. It has that branch checked out; when "

@@ -121,4 +121,5 @@ MARK_SHAPES = {  # what a refused list of these marks must look like (report_wri
 
 EXACT_FIX_LINE = r"^\s*EXACT-FIX:\s*(\S+):(\d+)\s+(\S.*?)\s*$"  # reviewer report line `EXACT-FIX: <file>:<line> <replacement text>`: a one-line exact fix; a FAIL past the Haiku rework limit with it gets one Sonnet dev round, without it BLOCKED
 SEVERE_PATTERN = r"\b(FAIL|blocker|should-fix|should fix|critical|high|medium|must|wrong|risky)\b"  # severity words of the auditor ranks (agents/sec-auditor.md) plus the FAIL marks; audit_phases compiles it (re.I)
+BLOCKING_RANKS = ("blocker", "should-fix", "should fix", "critical", "high", "medium", "wrong", "risky")  # the ranks of an audit finding that make a FIXES
 NEED_MAX = 200  # the longest merger NEED text kept (verdicts merger reason, report_marks text mark)

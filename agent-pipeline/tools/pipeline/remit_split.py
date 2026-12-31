@@ -6,22 +6,23 @@ from collections.abc import Iterable
 
 from .audit_batch import ARCH_AGENT, SEC_AGENT, covers_security
 from .configuration import (
+    AUDIT_ESCALATE_SUFFIX,
     AUDITOR_REMIT,
     AUDITORS,
     CLEAN,
     FIXES,
     PHASE_STAGE_PARTS,
     PLAN_FILE,
-    REAUDIT_OLDER_HEADING,
     REMIT_MATCH_CHARS,
     SEVERE_PATTERN,
     WORK_DIR,
     project,
 )
-from .configuration.entry_flow import OFF_ENTRY_HEADING
+from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.status_marks import FINDING_ID_KEY, STATUS_FENCE
 from .entry_leftovers import security_findings
-from .open_findings import listed
+from .open_findings import WHOLE_REPORT, base_audit, listed
+from .ranked_lines import NOT_BLOCKING_HEADINGS
 from .util import read_text
 
 
@@ -82,9 +83,6 @@ def roadmap_split(report, roadmap_text) -> tuple[list[str], list[str]]:
     return listed, severe
 
 
-NOT_BLOCKING_HEADINGS = (REAUDIT_OLDER_HEADING, OFF_ENTRY_HEADING)
-
-
 def older_split(report) -> tuple[list[str], list[str]]:
     """-> (severe, older). `older`: the severe lines under a section that never blocks (NOT_BLOCKING_HEADINGS, up to the next `## ` heading): findings in files the fix commits did not touch, or outside the entries of the feature; `severe`: every other FAIL / blocker / should-fix line. Without such a heading `older` is []."""
     severe: list[str] = []
@@ -116,11 +114,19 @@ def _set_apart(report: str, ids: Iterable[str]) -> bool:
     return all(any(map(_word(name).search, aside)) and not any(map(_word(name).search, main)) for name in ids)
 
 
+def _asked_without_ids(d) -> bool:
+    """-> True when the audit before dispatch D left findings without ids: D names the whole report, or is a re-audit an older version started."""
+    asked = d.get(EVENT_ASKED_KEY)
+    if asked is None:
+        return base_audit(step := d.get("task") or "") != step.removesuffix(AUDIT_ESCALATE_SUFFIX)
+    return any(row["id"] == WHOLE_REPORT for row in asked)
+
+
 def _older_only(d, v, body):
     """-> the older-file lines of an auditor's FIXES re-audit whose every severe line sits under the older-files heading (older_split); [] otherwise, also
     when a blocking finding of its status block is named anywhere else or nowhere. Those findings are in files the fix commits did not touch and never
-    block."""
-    if d["role"] not in AUDITORS or v != FIXES:
+    block. After a report that listed no ids nobody can tell a new finding there from an earlier one that is still open, so its FIXES stands."""
+    if d["role"] not in AUDITORS or v != FIXES or _asked_without_ids(d):
         return []
     severe, older = older_split(body)
     ids = [item[FINDING_ID_KEY] for item in listed(body) if isinstance(item.get(FINDING_ID_KEY), str)]

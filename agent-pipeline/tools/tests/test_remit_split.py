@@ -62,18 +62,23 @@ class RemitSplitTest(unittest.TestCase):
 class ListedFindingTest(unittest.TestCase):
     """A re-audit whose severe lines all stand under a heading that never blocks, and the findings its status block lists as blocking."""
 
-    def verdict(self, lines, *ids, heading=REAUDIT_OLDER_HEADING):
+    def verdict(self, lines, *ids, heading=REAUDIT_OLDER_HEADING, asked=()):
         found = [{"id": i, "severity": "risky", "file": "a.py", "line": 1, "text": "rows are lost"} for i in ids]
         block = f"```json status\n{json.dumps({'verdict': FIXES, 'findings': found})}\n```\n"
         body = f"# r, b (abc1234)\nVERDICT: FIXES\nsummary, W1 again\n{heading}\n{lines}\n{block}"
         a = Namespace(dir="/nowhere", stage="s")
-        return remit_split.remit_verdict(a, {"role": "arch-auditor", "task": "audit-arch-2"}, FIXES, body)[0]
+        return remit_split.remit_verdict(a, {"role": "arch-auditor", "task": "audit-arch-2", "findings_asked": asked}, FIXES, body)[0]
 
     def test_a_finding_of_an_older_file_does_not_block(self):
         for heading in (REAUDIT_OLDER_HEADING, OFF_ENTRY_HEADING):
             with self.subTest(heading=heading):
                 self.assertEqual(self.verdict("- A7 medium: the parser reads a stale cache", "A7", heading=heading), CLEAN)
         self.assertEqual(self.verdict("- high: the parser reads a stale cache"), CLEAN)
+
+    def test_after_a_report_without_ids_every_finding_blocks(self):
+        for asked in ([{"id": "ALL"}], None):  # None: a re-audit an older version started
+            with self.subTest(asked=asked):
+                self.assertEqual(self.verdict("- A7 medium: the parser reads a stale cache", "A7", asked=asked), FIXES)
 
     def test_a_listed_finding_named_elsewhere_or_nowhere_blocks(self):
         for ids in (("W1",), ("A7", "W1"), ("A9",), ("A70",)):

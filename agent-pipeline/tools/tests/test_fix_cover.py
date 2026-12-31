@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_intake, fix_cover
+from pipeline.configuration import REAUDIT_OLDER_HEADING
 from pipeline.util import read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FAULT, FixRoundDrive, audit_report, fixed, report
@@ -212,6 +213,11 @@ class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
         first = order.index("fix-plan-1")
         self.assertEqual(order[first : first + 3], ["fix-plan-1", "fix-plan-1", "task-3"], message)
 
+    def test_the_brief_of_an_audit_round_never_says_to_plan_nothing_for_an_old_report(self):
+        self.plans = {"fix-plan-1": [("task-3", "quiz", "Answers: W1")]}
+        self.drive({"audit-arch": [audit_report("FIXES", W1)]})
+        self.assertNotIn("reply DONE, not BLOCKED", self.briefs["fix-plan-1"])
+
     def test_an_examiner_finding_is_answered_by_id_or_dropped(self):
         self.plans = {"fix-plan-1": [("task-3", "L7: keep the rows", ""), ("task-3", "L7: keep the rows", "Answers: audit-exam-L7/E1")]}
         order, message = self.drive({"audit-exam-L7": [report("partly met", FAULT, word="FIXES")]})
@@ -229,6 +235,86 @@ class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
         order, message = self.drive({"audit-exam-L7": [report("partly met", FAULT, word="FIXES")], "audit-exam-L7-2": [report("met")]})
         self.assertEqual(order[-1], "ask_main")
         self.assertIn("E1", message)
+
+
+OLD_S1 = "- S1 high: a joint audit drops the security items\n"
+SMALL_S1 = ("S1", "nit", "SQL injection")
+
+
+def in_text(word, text, *found, **keys):
+    """-> an audit report whose main section holds TEXT, with the status block of FOUND."""
+    return audit_report(word, *found, **keys).replace("summary\n", f"summary\n\n{text}\n", 1)
+
+
+class LostFindingTest(FixRoundDrive, unittest.TestCase):
+    """A real finding that a report names and its list does not hold, or that a later pass of the audit leaves out, does not end as CLEAN."""
+
+    def reports(self, step):
+        return [e for e in read_jsonl(f"{self.d}/.work/s/orch.jsonl") if e["ev"] == "report" and e["task"] == step]
+
+    def test_an_old_finding_without_an_id_moved_to_the_older_files_still_blocks(self):
+        self.plans = {
+            "fix-plan-1": [("task-3", "sec", "Answers: audit-arch")],
+            "fix-plan-2": [("task-4", "sec again", "Answers: audit-arch")],
+        }
+        moved = f"VERDICT: FIXES\nsummary\n\n{REAUDIT_OLDER_HEADING}\n- S1 high: a joint audit drops the security items, not fixed\n"
+        order, message = self.drive({"audit-arch": [f"VERDICT: FIXES\nsummary\n\n{OLD_S1}"], "audit-arch-2": [moved]})
+        self.assertEqual(self.reports("audit-arch-2")[0]["verdict"], "FIXES", message)
+        self.assertIn("fix-plan-2", order)
+        self.assertIn("audit-arch-3", order)
+
+    def test_the_re_audit_of_an_old_report_is_told_to_go_through_its_findings_and_may_close_them(self):
+        self.plans = {"fix-plan-1": [("task-3", "sec", "Answers: audit-arch")]}
+        briefs = {}
+        plain = self.plain_answer
+        self.plain_answer = lambda d: (briefs.update({self.step_of(d): d["prompt"]}), plain(d))[1]
+        order, _ = self.drive({"audit-arch": [f"VERDICT: FIXES\nsummary\n\n{OLD_S1}"], "audit-arch-2": ["VERDICT: CLEAN\nall fixed\n"]})
+        self.assertNotIn("fix-plan-2", order)
+        steps = [e for e in read_jsonl(f"{self.d}/.work/s/orch.jsonl") if e["ev"] == "dispatch" and e["task"] == "audit-arch-2"]
+        self.assertEqual([r["id"] for r in steps[0]["findings_asked"]], ["ALL"])
+
+    def test_the_opus_rerun_cannot_leave_out_a_finding_of_the_first_pass(self):
+        self.plans = {"fix-plan-1": [("task-3", "quiz", "Answers: audit-arch/W1")]}
+        first = audit_report("ESCALATE", W1, unchecked=["the parser"])
+        order, message = self.drive({"audit-arch": [first], "audit-arch-opus": ["VERDICT: CLEAN\nthe rest is fine\n"]})
+        self.assertIn("audit-arch-opus", order)
+        self.assertIn("fix-plan-1", order, message)
+        (event,) = self.reports("audit-arch-opus")
+        self.assertEqual((event["verdict"], [r["id"] for r in event["open_findings"]]), ("FIXES", ["W1"]))
+
+    def test_the_opus_rerun_may_close_a_finding_of_the_first_pass(self):
+        first = audit_report("ESCALATE", W1)
+        order, _ = self.drive({"audit-arch": [first], "audit-arch-opus": [audit_report("CLEAN", earlier=fixed([{"id": "W1"}], "wrong finding"))]})
+        self.assertNotIn("fix-plan-1", order)
+
+    def test_a_blocked_opus_rerun_does_not_forget_the_first_pass(self):
+        steps = self.to_audits()
+        for step, d in steps.items():
+            self.answer(d, audit_report("ESCALATE", W1) if step == "audit-arch" else self.plain_answer(d))
+        self.answer(self.batch()[0], "VERDICT: BLOCKED\nno tool\n")
+        self.go("retry", "--step", "audit-arch-opus")
+        (again,) = self.batch()
+        self.assertEqual([r["id"] for r in self.asked(again)], ["W1"])
+        self.assertIn(W1[2], again["prompt"])
+
+    def test_a_blocker_that_the_list_calls_a_nit_keeps_the_verdict(self):
+        self.plans = {"fix-plan-1": [("task-3", "sql", "Answers: audit-arch")]}
+        order, message = self.drive({"audit-arch": [in_text("FIXES", "- S1 high blocker: SQL injection", SMALL_S1)]})
+        self.assertIn("fix-plan-1", order, message)
+        self.assertEqual(self.reports("audit-arch")[0]["verdict"], "FIXES")
+
+    def test_a_blocker_beside_a_listed_one_is_asked_too(self):
+        steps = self.to_audits()
+        self.answer(steps["audit-arch"], in_text("FIXES", "- S1 high blocker: SQL injection", W1, SMALL_S1))
+        self.assertEqual([r["id"] for r in self.reports("audit-arch")[0]["open_findings"]], ["W1", "S1"])
+
+    def test_a_first_pass_that_runs_again_answers_what_it_left_open(self):
+        steps = self.to_audits()
+        for step, d in steps.items():
+            self.answer(d, audit_report("FIXES", W1) if step == "audit-arch" else self.plain_answer(d))
+        self.go("retry", "--step", "audit-arch")
+        (again,) = self.batch()
+        self.assertEqual((self.step_of(again), [r["id"] for r in self.asked(again)]), ("audit-arch", ["W1"]))
 
 
 class InstalledMidRoundTest(FixRoundDrive, unittest.TestCase):

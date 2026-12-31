@@ -22,10 +22,11 @@ from pipeline.configuration import (
     ENV_REPORT_STEP,
     FIX_CAUSES,
     PLAN_REVIEW_REPORT_FILE,
+    REAUDIT_OLDER_HEADING,
     REPORT_WRITE_CMD,
     report_input_path,
 )
-from pipeline.configuration.entry_flow import PAIRS_STEP
+from pipeline.configuration.entry_flow import OFF_ENTRY_HEADING, PAIRS_STEP
 from pipeline.configuration.status_marks import STATUS_FENCE
 from pipeline.configuration.verdicts import AUDITORS, EXAMINER, ROLES, SCRIPT
 from pipeline.entry_probe import card_of
@@ -175,6 +176,55 @@ class AuditFindingsTest(unittest.TestCase):
         self._refused("earlier takes a list of", "CLEAN", earlier=[{"id": "S1", "answer": "fixed"}], **keys)
         self.assertIn("VERDICT: CLEAN", self._report("CLEAN", earlier=self._answers(S1="fixed", S2="wrong_finding"), **keys))
         self.assertIn("VERDICT: FIXES", self._report("FIXES", earlier=self._answers(S1="fixed", S2="open"), **keys))
+
+    def _text(self, word, text, *found, **keys):
+        return task_report(_input(f"a.py:3 x\n{text}", verdict=word, findings=list(found), **keys), "sec-auditor", "audit-sec")
+
+    def test_a_text_line_with_a_blocking_rank_needs_its_finding_in_the_list(self):
+        lines = (
+            "S1 blocker: SQL injection",
+            "- S1 high blocker: SQL injection",
+            "**S1. SQL injection.** (wrong)",
+            "| S1 | critical | a.py:3 | SQL injection |",
+            "### S1 should-fix: SQL injection",
+            "## High\n- S1: SQL injection",
+            "1. medium: SQL injection",
+        )
+        for line in lines:
+            for found in ([], [{**NIT, "id": "S1"}]):
+                with self.subTest(line=line, found=found), self.assertRaisesRegex(ReportError, "ranks .* as blocking"):
+                    self._text("CLEAN", line, *found)
+        with self.assertRaisesRegex(ReportError, "ranks .*S2"):
+            self._text("FIXES", "- S1 high: a\n- S2 high: b", self.BY_ID)
+        with self.assertRaisesRegex(ReportError, "ranks .*S1"):
+            self._text("ESCALATE", "- S1 high: a.py:3 a")
+
+    def test_counts_prose_notes_and_sections_that_never_block_are_no_finding(self):
+        lines = (
+            "blocker 0, should-fix 0, nit 2",
+            "- blocker: 0",
+            "- high: none",
+            "| high | 0 |",
+            "## Blockers\nnone\n## Nits\n- S3: a name",
+            "### should-fix\nnone. The last one is fixed:\n- the guide names the option",
+            "- high-risk seams were read",
+            "- N1 nit: the wrong word in a comment",
+            "- No blocker: the gate holds",
+            f"{REAUDIT_OLDER_HEADING}\n- S7 high: an old fault",
+            f"{OFF_ENTRY_HEADING}\n- S8 medium: elsewhere",
+            "the high contrast theme: fine",
+        )
+        for line in lines:
+            with self.subTest(line=line):
+                self.assertIn("VERDICT: CLEAN", self._text("CLEAN", line))
+        closed = self._answers(S1="fixed")
+        self.assertIn("VERDICT: CLEAN", self._text("CLEAN", "- S1 high: now escaped", earlier=closed))
+        self.assertIn("VERDICT: FIXES", self._text("FIXES", "- S1 high: SQL injection", self.BY_ID))
+
+    def test_no_refusal_tells_the_auditor_which_verdict_is_easier(self):
+        with self.assertRaises(ReportError) as refused:
+            self._report("FIXES")
+        self.assertNotIn("CLEAN", str(refused.exception))
 
     def test_a_blocked_audit_needs_no_answers(self):
         self.assertIn("VERDICT: BLOCKED", self._report("BLOCKED", step="audit-sec-2", asked=self.ASKED))

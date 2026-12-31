@@ -139,6 +139,7 @@ def cover_problems(root: str, stage: str, evs: list[dict], step: str, texts: dic
     if len(small) > 1:
         probs.append(
             f"{FIX_NOTES_PREFIX} {', '.join(small)} name no blocking finding in `{ANSWERS_HEADER}:`: name the finding a task fixes, put all small notes in "
-            f"{small[0]}, and remove each task left over with `cs-plan drop-task --stage {stage} --id N`"
+            f"{small[0]}, and remove each task left over with `cs-plan drop-task --stage {stage} --id N --into {small[0].removeprefix('task-')}`, "
+            "which moves its notes"
         )
     return probs

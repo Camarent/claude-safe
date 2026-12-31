@@ -146,7 +146,7 @@ def _arch_clause(a, flags, ag, suffix):
     )
 
 
-def _prior_report(k, suffix) -> str:
+def prior_report(k, suffix) -> str:
     """-> the report file name (below audits/) of the audit that re-audit `k + suffix` reviews: `k.md` for `-2`, else the numbered one before."""
     return f"{k}{'' if suffix == '-2' else '-' + str(int(suffix[1:]) - 1)}.md"
 
@@ -162,7 +162,7 @@ def header_sha(rep) -> str:
 
 def fix_touched_files(a, cfg, k, suffix) -> list[str]:
     """-> the files the fix commits made since the audit that re-audit `k + suffix` reviews touched: `git diff --name-only` from the audited sha in the report's header (else the work branch's last commit before the report's mtime) to the branch tip. [] when the report or git gives none."""
-    rep = os.path.join(a.dir, WORK_DIR, a.stage, "audits", _prior_report(k, suffix))
+    rep = os.path.join(a.dir, WORK_DIR, a.stage, "audits", prior_report(k, suffix))
     if not os.path.isfile(rep):
         return []
     wb = stage_work_branch(a, cfg)
@@ -179,14 +179,14 @@ def fix_touched_files(a, cfg, k, suffix) -> list[str]:
 
 
 def _reaudit_clause(a, cfg, k, suffix, earlier=""):
-    """The re-audit scope; EARLIER: the text on the findings it must answer by id (open_findings.earlier_clause)."""
+    """The re-audit scope, for a first pass that runs again EARLIER alone; EARLIER: the text on the findings to settle (open_findings.earlier_clause)."""
     stage = a.stage
     if not suffix:
-        return ""
+        return earlier
     touched = fix_touched_files(a, cfg, k, suffix)
     files = f" The fix commits touched: {', '.join(touched)}." if touched else " The fix commits touched no file git lists."
     return (
-        f" This is a re-audit: review only the findings in .work/{stage}/audits/{_prior_report(k, suffix)} and the diff of the fix commits made since that audit (`git log`/`git diff` on `{stage_work_branch(a, cfg)}`)."
+        f" This is a re-audit: review only the findings in .work/{stage}/audits/{prior_report(k, suffix)} and the diff of the fix commits made since that audit (`git log`/`git diff` on `{stage_work_branch(a, cfg)}`)."
         + files
         + earlier
         + f" New findings in those touched files go in the main section; new findings in older tracked files go under "

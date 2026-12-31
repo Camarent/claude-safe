@@ -8,7 +8,7 @@ import os
 import re
 from collections.abc import Iterable
 
-from .configuration import AUDIT_ESCALATE_SUFFIX, EV_DISPATCH, FIXES, ORCH_LOG
+from .configuration import AUDIT_ESCALATE_SUFFIX, ESCALATE, EV_DISPATCH, FIXES, ORCH_LOG
 from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.status_marks import (
     ANSWER_FIXED,
@@ -20,8 +20,10 @@ from .configuration.status_marks import (
     MARK_DROPPED,
     MARK_EARLIER,
     SEVERITY_RISKY,
+    SEVERITY_WRONG,
 )
 from .findings import blocking
+from .ranked_lines import ranked_lines
 from .util import read_jsonl
 from .verdicts import status_block
 
@@ -94,28 +96,48 @@ def answers(body: str) -> dict[str, str]:
 
 
 def still_open(body: str, asked: Iterable[dict]) -> list[dict]:
-    """-> the rows of ASKED that re-audit report BODY does not answer as fixed or as a wrong finding: one it leaves out is open."""
+    """-> the rows of ASKED that re-audit report BODY does not answer as fixed or as a wrong finding: one it leaves out is open. A whole report has no id to
+    answer: the verdict of the re-audit says whether it is settled."""
     said = answers(body)
-    return [row for row in asked if said.get(row["id"]) not in (ANSWER_FIXED, ANSWER_WRONG)]
+    return [row for row in asked if said.get(row["id"], ANSWER_FIXED if row["id"] == WHOLE_REPORT else "") not in (ANSWER_FIXED, ANSWER_WRONG)]
+
+
+def unlisted(body: str) -> list[tuple[str, str]]:
+    """-> (id or "", line) for each finding the text of audit report BODY ranks as blocking and its status block neither lists as wrong or risky nor
+    answers as an earlier one. A line without an id counts only when the block lists no blocking finding at all: nothing says which one it is."""
+    ids = {item.get(FINDING_ID_KEY) for item in listed(body)}
+    known = ids | set(answers(body))
+    return [(name, line) for name, line in ranked_lines(body) if (name not in known if name else not ids)]
+
+
+def _list_fault(body: str) -> str:
+    """-> why the finding list of auditor report BODY is refused: a blocking finding without an id, or one that only the text ranks as blocking; "" when it
+    stands."""
+    if fault := ids_fault(listed(body)):
+        return fault
+    lines = "; ".join(f"{line[:80]!r}" for _, line in unlisted(body))
+    return (
+        f'the text ranks {lines} as blocking, and "{FINDINGS_KEY}" has no {SEVERITY_WRONG} or {SEVERITY_RISKY} entry for it: list it with its '
+        f'"{FINDING_ID_KEY}" and that severity. Rank by what the fault does. One that is settled gets its answer in "{MARK_EARLIER}"'
+        if lines
+        else ""
+    )
 
 
 def answer_fault(role_lists: bool, body: str, verdict: str, asked: list[dict] | None) -> str:
     """-> why audit report BODY with VERDICT, whose session had to answer the rows ASKED (None: nothing is known), is refused, with what to change; ""
     when it stands. ROLE_LISTS: the findings of this audit are in FINDINGS_KEY (an examiner has its own list)."""
-    own = listed(body) if role_lists else []
-    if fault := ids_fault(own):
+    fault = _list_fault(body) if role_lists else ""
+    if fault or verdict == ESCALATE:  # after an ESCALATE the rerun answers the earlier findings
         return fault
     said = answers(body)
-    if left := [row["id"] for row in asked or () if row["id"] not in said]:
+    if left := [row["id"] for row in asked or () if row["id"] not in said and row["id"] != WHOLE_REPORT]:
         return f'"{MARK_EARLIER}" answers no {", ".join(left)}: give each earlier finding the answer {ANSWER_FIXED}, {ANSWER_OPEN} or {ANSWER_WRONG}'
     still = [name for name, word in said.items() if word == ANSWER_OPEN]
     if still and verdict != FIXES:
         return f"{', '.join(still)} is still open: the verdict is {FIXES}"
-    if role_lists and verdict == FIXES and not own and not still:
-        return (
-            f'{FIXES} needs each blocker (wrong) and should-fix (risky) finding in "{FINDINGS_KEY}", with its "{FINDING_ID_KEY}"; '
-            "with nits only the verdict is CLEAN"
-        )
+    if role_lists and verdict == FIXES and not listed(body) and not still:
+        return f'{FIXES} needs each blocker ({SEVERITY_WRONG}) and should-fix ({SEVERITY_RISKY}) finding in "{FINDINGS_KEY}", with its "{FINDING_ID_KEY}"'
     return ""
 
 
@@ -159,15 +181,25 @@ def listing(asked: Iterable[dict], full: bool = True) -> str:
     return "\n".join(f"- `{ref(row) if full else row['id']}` ({row['severity']}{', ' + row['place'] if row['place'] else ''}): {row['text']}" for row in asked)
 
 
-def earlier_clause(asked: list[dict], drops: dict[str, str]) -> str:
-    """-> the re-audit brief text that asks for an answer to each earlier finding ASKED; DROPS: {reference: reason} of those the fix plan left out."""
-    if not asked:
-        return ""
-    why = "; ".join(f"`{row['id']}`: {drops[ref(row)]}" for row in asked if ref(row) in drops)
-    return (
+def earlier_clause(asked: list[dict], drops: dict[str, str], report: str) -> str:
+    """-> the brief text of an audit that follows report file REPORT and must settle its findings ASKED; DROPS: {reference: reason} of those the fix plan left
+    out. A report without ids has no finding to answer by id: the audit goes through its text."""
+    by_id = [row for row in asked if row["id"] != WHOLE_REPORT]
+    whole = (
+        f" First go through each blocker and should-fix finding of {report}: one that is not fixed is still open, stays in the main section and still "
+        f'blocks, whether or not its file was touched, and it goes in "{FINDINGS_KEY}" with an "{FINDING_ID_KEY}".'
+        if len(by_id) < len(asked)
+        else ""
+    )
+    listed_ones = (
         f" Answer each finding below that is still to be settled in the JSON object, whether or not its file was touched: "
         f'"{MARK_EARLIER}": [{{"{FINDING_ID_KEY}": "<id>", "answer": "{ANSWER_FIXED}" | "{ANSWER_OPEN}" | "{ANSWER_WRONG}", '
         '"reason": "<what you saw in the code>"}]. '
-        f"`{ANSWER_WRONG}`: the code never had the fault. An open or unanswered one keeps the verdict {FIXES}, whatever else you write; a new finding gets a "
-        f"new id.\n{listing(asked, full=False)}\n" + (f" The fix plan left these out as wrong, check its reason: {why}.\n" if why else "")
+        f"`{ANSWER_WRONG}`: the code never had the fault. An open or unanswered one keeps the verdict {FIXES}, whatever else you write. {report} "
+        f"holds the full text of each; your report takes its place, so write out each one that is still open. A new "
+        f"finding gets a new id.\n{listing(by_id, full=False)}\n"
+        if by_id
+        else ""
     )
+    why = "; ".join(f"`{row['id']}`: {drops[ref(row)]}" for row in asked if ref(row) in drops)
+    return whole + listed_ones + (f" The fix plan left these out as wrong, check its reason: {why}.\n" if why else "")

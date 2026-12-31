@@ -9,6 +9,7 @@ import re
 
 from .configuration import (
     DONE,
+    ESCALATE,
     FIX_CAUSES,
     FIX_DECISION_KEY,
     FIX_FILES_KEY,
@@ -129,7 +130,7 @@ def task_report(raw: str, role: str = "", step: str = "", asked: list[dict] | No
 
 def _answer_fault(role: str, text: str, word: str, asked: list[dict] | None) -> str:
     """-> why the findings of report TEXT with verdict WORD, or its answers to the findings ASKED, are refused; "" when they stand."""
-    if role in AUDITORS and word in (CLEAN, FIXES):
+    if role in AUDITORS and word in (CLEAN, FIXES, ESCALATE):
         return answer_fault(role != EXAMINER, text, word, asked)
     unknown = [row["id"] for row in dropped(text) if asked is not None and not named(row["id"], asked)]
     return f"{MARK_DROPPED} names no finding of this plan: {', '.join(unknown)}; the ids are {', '.join(map(ref, asked or []))}" if unknown else ""

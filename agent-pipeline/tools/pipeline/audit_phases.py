@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from . import gitx, plan_files
 from .audit_batch import ARCH_AGENT, COMBINED_FLAG, SEC_AGENT, combined_audit, combined_clause
-from .audit_fix_plan import audits_ask, fix_step, reaudit_ask
+from .audit_fix_plan import audits_ask, earlier_ask, fix_step
 from .audit_fix_size import fix_rounds as _fix_rounds
 from .audit_fix_size import small_fix
 from .audit_format import PromptSpec, audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
@@ -120,12 +120,9 @@ class AuditStep:
 
 
 def _audit_step(a, cfg, run: AuditRun, spec: AuditStep):
-    """One audit step. A re-audit carries the findings the audit before it left open: its brief asks for an answer to each, and its dispatch event holds
-    them."""
-    if not spec.suffix:
-        return _build_audit(a, cfg, run, spec, "")
-    rnd = int(spec.suffix[1:]) - 1  # the fix round before this re-audit: 1 for `-2`
-    earlier, asked = reaudit_ask(a, run.evs, spec.k, rnd)
+    """One audit step. A re-audit, the Opus rerun and a first pass that runs again carry the findings the report before left open: the brief asks for an answer
+    to each, and the dispatch event holds them."""
+    earlier, asked = earlier_ask(a, run.evs, spec.k, spec.suffix)
     return {**_build_audit(a, cfg, run, spec, earlier), EVENT_ASKED_KEY: asked}
 
 

@@ -31,6 +31,9 @@ A changed or new screen no screenshot or flow reaches is a finding, never PASS o
 
 A blocker or should-fix finding names the whole class (a nit names its one place): the fault as a rule, then every screen, state and form it applies to (each use of the component, each width and theme), not one example.
 
+- Each blocker and should-fix finding also stands in `findings` of the JSON object, with its `id` and `severity`: blocker = `wrong`, should-fix = `risky`, nit = `nit` (no id needed), UNVERIFIED = `risky`. Rank by the fault, not by the verdict you want. Each earlier finding the brief lists gets an answer in `earlier`: `fixed`, `open` or `wrong finding`; an open one keeps `FIXES` and is listed again. Example:
+  `{"verdict": "FIXES", "findings": [{"id": "U1", "severity": "risky", "file": "<path>", "line": 42, "text": "the dialog is cut off at 360 px"}], "earlier": [{"id": "U2", "answer": "fixed", "reason": "<what you saw>"}, {"id": "U1", "answer": "open", "reason": "<what you saw>"}]}`
+
 Full report (<= 30 lines): per item PASS / FAIL / UNCLEAR with severity (blocker / should-fix / nit), exact repro (screen, state, width, theme), measured numbers, screenshot full paths, and per FAIL a one-line suggestion of what looks right (not code). End with what you did NOT verify. Start it with a summary: at most 3 lines, the counts. Do not commit.
 Every test/build/check command is run as `cs-qrun -- <command>`; never `| tail`/`| head`; exit 3 = skipped or empty = not green.
 

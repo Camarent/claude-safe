@@ -2,12 +2,16 @@
 
 import os
 
+from .audit_format import prior_report
 from .audit_intake import fix_nits_clause, open_rows
 from .briefs import leads_for, read_head
 from .briefs_text import BASH_NOTE, tail
 from .configuration import (
     BLOCKED,
+    CLEAN,
     DONE,
+    ESCALATE,
+    FIXES,
     PLAN_CONTEXT_FILE,
     REQUEST_FILE,
     STALE_REPORT_NOTE,
@@ -22,7 +26,7 @@ from .configuration.status_marks import STATUS_KEYS_TEXT
 from .entry import name_of_stage
 from .fix_class import class_clause, entries_clause
 from .fix_cover import DROPPED_KEYS, cover_clause, drops_of
-from .open_findings import WHOLE_REPORT, earlier_clause
+from .open_findings import earlier_clause
 from .phase_context import brief_digest
 from .steps_phase import step
 from .util import read_text
@@ -45,16 +49,23 @@ def audits_ask(a, evs: list[dict], audits: list[str], rnd: int) -> tuple[str, li
     return f"the audits found blocker / should-fix items in {reports}." + cover_clause(asked) + notes, asked
 
 
-def reaudit_ask(a, evs: list[dict], audit: str, rnd: int) -> tuple[str, list[dict]]:
-    """-> (the brief text on the findings the re-audit after fix round RND answers by id, those findings). A report without a list has none to answer."""
-    asked = [row for row in open_rows(a, evs, audit + _of_round(rnd)) if row["id"] != WHOLE_REPORT]
-    return earlier_clause(asked, drops_of(evs, f"fix-plan-{rnd}", asked)), asked
+def earlier_ask(a, evs: list[dict], audit: str, suffix: str) -> tuple[str, list[dict]]:
+    """-> (the brief text on the findings audit AUDIT + SUFFIX must settle, those findings): what the audit before a fix round left open, for a first pass what
+    an earlier run of it left open (the Opus rerun after an ESCALATE, a retry)."""
+    report = f".work/{a.stage}/audits/{prior_report(audit, suffix) if suffix else audit + '.md'}"
+    if not suffix:
+        asked = open_rows(a, evs, audit, (CLEAN, FIXES, ESCALATE))
+        return earlier_clause(asked, {}, report), asked
+    rnd = int(suffix[1:]) - 1  # the fix round before this re-audit: 1 for `-2`
+    asked = open_rows(a, evs, audit + _of_round(rnd))
+    return earlier_clause(asked, drops_of(evs, f"fix-plan-{rnd}", asked), report), asked
 
 
 def fix_step(a, tasks, sid, reports, what, key, why, asked: list[dict] | None = None) -> dict:
     """Architect step that turns a failed check into fix tasks: appended to TASKS.md with a `Depends:` line per task file,
     then run by the normal dispatch (dev -> reviewer -> merger).
-    ASKED: the findings of the audits this plan answers by id (open_findings rows), which WHAT lists; None for a plan that answers no audit."""
+    ASKED: the findings of the audits this plan answers by id (open_findings rows), which WHAT lists; None for a plan that answers no audit.
+    An audit of an older head has run again before its plan (stale_rerun), so only the other plans are told what to do with an old report."""
     stage = a.stage
     stage_dir = os.path.join(a.dir, WORK_DIR, stage)
     req = read_text(os.path.join(stage_dir, REQUEST_FILE))
@@ -74,7 +85,7 @@ def fix_step(a, tasks, sid, reports, what, key, why, asked: list[dict] | None = 
         + class_clause(a.dir)
         + entries_clause(a.dir, stage)
         + digest
-        + STALE_REPORT_NOTE.format(retry=f"{tool_cmd('orch.py')} retry {name_of_stage(stage)} --step {STALE_RETRY_STEP}")
+        + (STALE_REPORT_NOTE.format(retry=f"{tool_cmd('orch.py')} retry {name_of_stage(stage)} --step {STALE_RETRY_STEP}") if asked is None else "")
         + FIX_CITE_NOTE
         + BASH_NOTE
         + leads_for(a, key, " ".join(read_head(a, os.path.basename(r), 500) for r in reports))

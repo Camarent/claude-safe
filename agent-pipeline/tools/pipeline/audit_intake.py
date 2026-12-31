@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import re
-from collections.abc import Container
+from collections.abc import Container, Iterable
 
 from .audit_batch import ARCH_AGENT, SEC_AGENT
 from .configuration import (
@@ -26,6 +26,7 @@ from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY, EVEN
 from .configuration.status_marks import (
     ANSWER_DROP,
     ANSWER_FIX,
+    FINDING_ID_KEY,
     MARK_COUNTS,
     MARK_FINDINGS_ERROR,
     MARK_NITS_ANSWERS,
@@ -41,7 +42,7 @@ from .entry_leftovers import off_entry_lines, security_findings
 from .examiner import blocking_findings, judge
 from .fix_cover import notes_clause, notes_of, round_texts
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
-from .open_findings import WHOLE_REPORT, base_audit, dropped, listed, rows, still_open, whole_report
+from .open_findings import WHOLE_REPORT, base_audit, dropped, listed, rows, still_open, unlisted, whole_report
 from .steps_fields import MD_SUFFIX, audit_report_name, step_kind
 from .steps_history import history
 from .steps_phase import last_verdict
@@ -311,12 +312,13 @@ def nits_rerun(log: str, evs: list[dict], kinds: list[tuple[str, str]], make_ste
 def nits_only(role: str, body: str) -> bool:
     """-> True when the status block of an audit report BODY lists nits and no other finding. A fix plan skips nits,
     so a FIXES for them would only bring the same nits back in the re-audit.
-    A report without a well-formed findings list, and a UX audit (its unseen screens count as fixes), is never nits only."""
+    A report without a well-formed findings list, and a UX audit (its unseen screens count as fixes), is never nits only, and neither is one whose text
+    ranks a finding as blocking."""
     block = status_block(body)
     if role == UX_REVIEWER or block is None or MARK_FINDINGS_ERROR in block:
         return False
     counts = block.get(MARK_COUNTS, {})
-    return counts.get(SEVERITY_NIT, 0) > 0 and not any(n for key, n in counts.items() if key != SEVERITY_NIT)
+    return counts.get(SEVERITY_NIT, 0) > 0 and not any(n for key, n in counts.items() if key != SEVERITY_NIT) and not unlisted(body)
 
 
 def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
@@ -329,20 +331,29 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
         return verdict, reason, {}
     if d["role"] == EXAMINER:
         return _examined(root, stage, d, body, verdict, reason, evs)
-    own = rows(d["task"], listed(body)) if verdict == FIXES else []  # a FIXES the remit check took back leaves none
+    own = _own_rows(d["task"], body) if verdict in (FIXES, ESCALATE) else []  # a FIXES the remit check took back leaves none
     says_fixes = verdict == FIXES and not nits_only(d["role"], body)
     if verdict == FIXES and not says_fixes:
         verdict, reason = CLEAN, NITS_ONLY_REASON
     verdict, reason, fields = intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)
-    blocking = security_findings(root, d, body, evs) if verdict in (CLEAN, FIXES) else []
+    blocking = security_findings(root, d, body, evs) if verdict in (CLEAN, FIXES, ESCALATE) else []
     if blocking:
-        reason = reason if verdict == FIXES else f"security finding outside the entries: {blocking[0]}"
-        verdict, fields = FIXES, {**fields, OFF_ENTRY_SECURITY_FIELD: blocking}
-        own = rows(d["task"], [*listed(body), *_unlisted(blocking, own)])
-    return _with_open(d, body, (verdict, reason, fields), own or ([whole_report(d["task"])] if says_fixes else []))
+        reason = reason if verdict != CLEAN else f"security finding outside the entries: {blocking[0]}"
+        verdict, fields = FIXES if verdict == CLEAN else verdict, {**fields, OFF_ENTRY_SECURITY_FIELD: blocking}
+        own = _own_rows(d["task"], body, _off_entry(blocking, own))
+    as_whole = says_fixes or (verdict == ESCALATE and unlisted(body))
+    return _with_open(d, body, (verdict, reason, fields), own or ([whole_report(d["task"])] if as_whole else []))
 
 
-def _unlisted(security: list[str], own: list[dict]) -> list[dict]:
+def _own_rows(step: str, body: str, more: Iterable[dict] = ()) -> list[dict]:
+    """-> the rows of the blocking findings of the report BODY of audit STEP: those of its status block, those only its text ranks as blocking, and MORE. []
+    when the block lists none and MORE is empty: then the report counts as a whole (whole_report)."""
+    items = listed(body)
+    text_only = [{FINDING_ID_KEY: name, "text": line} for name, line in unlisted(body)] if items else []
+    return rows(step, [*items, *text_only, *more])
+
+
+def _off_entry(security: list[str], own: list[dict]) -> list[dict]:
     """-> a finding for each SECURITY line outside the entries that names the id of no finding of OWN."""
     ids = {row["id"] for row in own}
     return [{"severity": SEVERITY_RISKY, "text": line} for line in security if ids.isdisjoint(re.findall(r"[\w.-]+", line))]
@@ -350,12 +361,17 @@ def _unlisted(security: list[str], own: list[dict]) -> list[dict]:
 
 def _with_open(d: dict, body: str, result: tuple[str, str, dict], own: list[dict]) -> tuple[str, str, dict]:
     """-> RESULT (verdict, reason, report event fields) of the audit report BODY of dispatch D with the findings it leaves open: its OWN ones and those of the
-    earlier audit it was asked to answer and did not close. One of those makes the verdict FIXES, also when the auditor wrote CLEAN."""
+    earlier audit it was asked to answer and did not close. One of those makes the verdict FIXES, also when the auditor wrote CLEAN; an
+    ESCALATE stands and hands them all to its rerun."""
     verdict, reason, fields = result
-    if verdict not in (CLEAN, FIXES, NOT_CHECKED):
+    if verdict not in (CLEAN, FIXES, NOT_CHECKED, ESCALATE):
         return result
     ids = {row["id"] for row in own}
-    earlier = [row for row in still_open(body, d.get(EVENT_ASKED_KEY) or []) if row["id"] not in ids]
+    asked = d.get(EVENT_ASKED_KEY) or []
+    whole = [row for row in asked if row["id"] == WHOLE_REPORT and verdict == ESCALATE]  # nothing is settled yet: the rerun goes through it
+    earlier = [row for row in [*still_open(body, asked), *whole] if row["id"] not in ids]
+    if verdict == ESCALATE:
+        return verdict, reason, {**fields, EVENT_OPEN_KEY: [*own, *earlier]}
     if earlier and verdict != FIXES:
         verdict, reason = FIXES, f"earlier findings not answered as fixed or wrong: {', '.join(row['id'] for row in earlier)}"
     if verdict != FIXES:
@@ -364,18 +380,22 @@ def _with_open(d: dict, body: str, result: tuple[str, str, dict], own: list[dict
     return verdict, reason, {**fields, EVENT_OPEN_KEY: [*(real if earlier else own), *earlier]}
 
 
-def open_rows(a, evs: list[dict], step: str) -> list[dict]:
-    """-> the findings the newest report of audit STEP leaves open, from the stage log EVS. A report event of an older version has no such field: then they
+def open_rows(a, evs: list[dict], step: str, final: tuple[str, ...] = ()) -> list[dict]:
+    """-> the findings the newest report of audit STEP leaves open, from the stage log EVS. FINAL: look for the newest one with a verdict of these, past a
+    BLOCKED run. A report event of an older version has no such field: then they
     are read from the kept report, with an id for each that has none."""
     reports = [e for e in evs if e.get("ev") == EV_REPORT and str(e.get("task", "")).removesuffix(AUDIT_ESCALATE_SUFFIX) == step]
-    if not reports or reports[-1].get("verdict") != FIXES:
+    reports = [e for e in reports if not final or e.get("verdict") in final]
+    if not reports or reports[-1].get("verdict") not in (FIXES, ESCALATE):
         return []
     if EVENT_OPEN_KEY in reports[-1]:
         return reports[-1][EVENT_OPEN_KEY]
     body = read_text(work_path(os.path.join(a.dir, WORK_DIR, a.stage), audit_report_name(step) or step))
-    own = blocking_findings(body) if entry_of_step(step) else [*listed(body), *({"text": t} for t in reports[-1].get(OFF_ENTRY_SECURITY_FIELD, []))]
-    notes_only = nits_only("", body) or (status_block(body) or {}).get(MARK_VERDICT) == CLEAN
-    return rows(step, own) or ([] if notes_only else [whole_report(step)])
+    off_entry = [{"text": t} for t in reports[-1].get(OFF_ENTRY_SECURITY_FIELD, [])]
+    own = rows(step, blocking_findings(body)) if entry_of_step(step) else _own_rows(step, body, off_entry)
+    says_none = nits_only("", body) or (status_block(body) or {}).get(MARK_VERDICT) == CLEAN
+    names_none = not unlisted(body) if reports[-1]["verdict"] == ESCALATE else says_none
+    return own or ([] if names_none else [whole_report(step)])
 
 
 def _planned(root: str, stage: str, stage_dir: str, d: dict, body: str, verdict: str, evs: list[dict]) -> dict:
