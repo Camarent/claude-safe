@@ -63,13 +63,14 @@ from .configuration import (
     project,
     test_env,
 )
+from .configuration.turn_limits import EV_TURN_LIMIT
 from .driver_script import SCRIPT_PREFIX as SCRIPT_PREFIX  # re-export: callers name the script step through driver
 from .driver_script import run_script, script_step_limit
 from .driver_script import script_timeout as script_timeout  # re-export, as above
 from .plan_files import task_outputs, task_type
 from .providers import route_of
 from .steps_fields import escalate_reason, task_type_field
-from .turn_caps import cap_of
+from .turn_caps import cap_of, reached_limit
 from .unfinished import cut_report
 from .util import read_jsonl, read_text, run_py, work_path, write_text
 from .worktrees import job_info, review_begin, review_reset, review_root
@@ -377,6 +378,8 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
                 u = _dev_session(c, d, f, args, workers)
         else:
             u, reset_failed = _review_session(c, d, f, args, workers)
+    if reached_limit(u):  # orch report reads it: only then does work left in the report count against it (unfinished.with_left)
+        util.append_event(c.log, {"ev": EV_TURN_LIMIT, "id": d["id"]})
     if _driver_stopped(u):  # the driver is stopping: the session has no answer, so the report is not written
         _session_end(c, d, u)
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})  # a cut keeps the worktree's work: WIP commit on the job branch

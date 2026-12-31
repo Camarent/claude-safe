@@ -315,10 +315,10 @@ def _keep_audit(a, w, d, v, body, intake_fields) -> None:
 
 
 def _taken_in(a, w, d, body, result, evs) -> tuple[str, str, dict]:
-    """-> (verdict, reason, report event fields) of RESULT after the nits answers of an auditor (audit_intake) and the check for work that is left (unfinished);
+    """-> (verdict, reason, report event fields) of RESULT after the nits answers of an auditor (audit_intake) and the check for work the cap left (unfinished);
     a verdict of the lead stands."""
-    v, reason, fields = intake_report(a.dir, a.stage, w, d, body, result[0], result[1], evs)
-    return (v, reason, fields) if a.override else (*with_left(w, d, body, (v, reason)), fields)
+    taken = intake_report(a.dir, a.stage, w, d, body, result[0], result[1], evs)
+    return taken if a.override else with_left(w, d, body, taken, evs)
 
 
 def cmd_report(a) -> None:

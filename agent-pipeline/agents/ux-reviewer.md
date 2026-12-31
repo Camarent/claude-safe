@@ -27,7 +27,7 @@ How to look (the brief names screens, states and owner screenshots; do all of th
 - Efficiency: load and render cost and responsiveness: payload and asset size, long tasks or jank on interaction, layout shifts, needless re-renders, slow first paint on phone emulation. Say what you measured and what you only suspect.
 - Consistency: same component looks and spaces the same everywhere; same copy and units; no raw template markup, untranslated keys, duplicated information on one screen (clutter).
 
-A changed or new screen no screenshot or flow reaches is a finding, never PASS or UNCLEAR: `UNVERIFIED: <screen>: <flow to add>` in the report and in the summary, verdict FIXES. Work you did not get to is no finding: it goes in the `unchecked` list.
+A changed or new screen no screenshot or flow reaches is a finding, never PASS or UNCLEAR: `UNVERIFIED: <screen>: <flow to add>` in the report and in the summary, verdict FIXES. Work your turn cap stopped you from checking is no finding: it goes in the `unchecked` list.
 
 A finding names the whole class: the fault as a rule, then every screen, state and form it applies to (each use of the component, each width and theme), not one example.
 

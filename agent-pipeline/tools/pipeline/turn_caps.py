@@ -6,7 +6,9 @@ import shlex
 import sys
 from typing import NamedTuple
 
-from . import worktree_base, worktree_marks
+import turn_warning
+
+from . import session_totals, worktree_base, worktree_marks
 from .audit_format import stage_range, stage_work_branch
 from .audit_phases import audit_dir_of
 from .configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE, AUDITORS, REVIEWER, project, tool_cmd
@@ -26,6 +28,22 @@ from .review_size import changed_lines
 from .unfinished import left_verdict
 
 
+def warn_turn(cap: int) -> int:
+    """-> the turn of a session with the turn CAP after whose tool calls the first warning comes."""
+    return max(1, int(cap * TURN_WARN_SHARE))
+
+
+def reached_limit(used: dict) -> bool:
+    """-> True when the session with the usage USED was cut at its turn cap or got the warning before it. Its answers are counted in its transcript as the hook
+    counts them; the `turns` that claude reports count tool results and run far ahead of the cap. A session with a cap whose answers cannot be counted (hung,
+    stopped, killed at its wall cap) counts as one that got there. Without a cap (a Vibe run, a setting of 0) there is no such limit."""
+    cap = used.get("turn_cap") or 0
+    if not cap or used.get("cap_hit"):
+        return bool(cap)
+    answers = max((turn_warning.turns_of(path, []) for path in session_totals.transcript_paths(used.get("sid"))), default=0)
+    return not answers or answers > warn_turn(cap)  # the last answer calls no tool, so the warning reaches only a session that goes on
+
+
 class TurnCap(NamedTuple):
     """The cap of one session: its turns (0 = none), and what its report does with work that is left."""
 
@@ -37,7 +55,7 @@ class TurnCap(NamedTuple):
         options and not a part of the prompt: another provider gets the prompt alone and has the limits of its own route."""
         if not self.turns:
             return args
-        warn_at = max(1, int(self.turns * TURN_WARN_SHARE))
+        warn_at = warn_turn(self.turns)
         text = (
             f"Turn cap: your session is cut after {self.turns} turns, and a cut session may leave no report. Do the most important check first. "
             f"A message warns you at turn {warn_at}: then write the report. {self.left}"
@@ -52,8 +70,9 @@ def _left_text(role: str, step: str) -> str:
     if role == EXAMINER:
         return f'What you did not check counts as not checked, never as passed: put each scenario that is left under "{UNCHECKED_KEY}".'
     return (
-        f'What you did not check counts as not checked, never as passed: name each such part in the list "{UNCHECKED_KEY}" of your '
-        f"status block, and answer {left_verdict(role, step)}."
+        f'Only what this cap stops you from checking goes in the list "{UNCHECKED_KEY}" of your status block, one entry per part, and then you '
+        f"answer {left_verdict(role, step)}: it counts as not checked, never as passed. A normal limit of your method, such as a sample, stands in the "
+        "report text and not in the list."
     )
 
 

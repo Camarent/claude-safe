@@ -24,7 +24,7 @@
 2. ux-reviewer full pass on Sonnet once; every re-check runs on Haiku.
 3. Re-checks only after ALL fix rounds of the block are merged, one combined re-check, never per round.
 4. The lead orders fix rounds only after every audit of the pass has reported.
-5. Turn cap of an audit session: setting `auditor_max_turns` (default 40; `auditor_escalate_max_turns`, default 80, for the Opus rerun). A warning comes before the cap; what is left goes in the report's `unchecked` list, and a CLEAN with an entry there does not count.
+5. Turn cap of an audit session: setting `auditor_max_turns` (default 40; `auditor_escalate_max_turns`, default 80, for the Opus rerun). A warning comes before the cap; what the cap stops goes in the report's `unchecked` list, and a CLEAN with an entry there does not count once the session reached the warning; below it the list is information.
 - Warning gate (the one home of the rule): before any merge to `master`, every check the project lists under `each` in `pipeline.json` (a validator, a linter) exits 0 with zero warnings. A warning is never left "for nothing": either the check is wrong (fix or extend it, with a test) or the content is wrong (fix the content). No blanket ignore. Enforced by the `final-test` step; whenever a stage touches a check or the content it checks, the planner adds the check update as a task. Project command text: the project's CLAUDE.md.
 - A green test count with skips hides failures: reviewers check the skipped count. A gate that falls back to synthetic data and stays green is a silent skip; make "gate did not run" loud.
 - Reviewer runs its own mutation and rejects tests that only grep source or call internals by hand.
