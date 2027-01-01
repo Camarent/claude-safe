@@ -48,15 +48,13 @@ NON_AGENT_STEP_PREFIXES = ("merge", "script")  # step-name prefixes the driver r
 EXTRA_ROUND_BRIEF = """The review of this task failed in every round so far. You are the last session before the run stops and the lead is asked.
 Read the task, each review below and the diff. Then, for each finding of the last review, do one of two things:
 - The finding is right: fix it in the job worktree and commit.
-- The finding is wrong: leave the code as it is and write in your report the line `DISPUTED: <finding>: <why it is wrong, with file:line>`.
+- The finding is wrong: leave the code as it is and write in your report the line `DISPUTED: <finding id>: <why it is wrong, with file:line>`.
 Report DONE in both cases, also when you dispute every finding and made no commit: the reviewer reads your reasons and judges once more.
 """  # head of the rework file of the extra review round (steps_review._extra_round)
 EXTRA_ROUND_FAILED = ", and the extra round after them failed too"  # in the ask for the lead: the stronger session had its try
 DISPUTE_NOTE = (  # added to the brief of the reviewer that judges the extra review round; {reviews}: its rework file, {report}: its report
-    "\nThis review follows the last dev round. That round had to answer every review in {reviews}; its report is {report}. Judge again each finding of the "
-    "last review in that file that no commit fixed, also when the report calls it wrong on a `DISPUTED:` line and also when there is no new commit: the rule "
-    "for round 2 and later does not cover them. Drop such a finding only with the proof that it is wrong: file:line, or the output of a command that you "
-    "ran. Without that proof it stays in your list and the verdict is FAIL."
+    "\nThe dev round before this review had to answer every review in {reviews}; its report is {report}. It may call a finding wrong on a `DISPUTED:` line, "
+    "also without a new commit: check each such claim yourself. Without proof of your own the finding stays open and the verdict is FAIL."
 )
 
 PLAN_FIXED_NOTE = (  # added to the brief of the dev that runs after the plan fix of a fault it reported
@@ -124,12 +122,15 @@ UNPROVEN_NOTE = (  # the retry prompt of such a report
     "under `unchecked`, and a pairs report names each pair it ran"
 )
 
+UNANSWERED_REASON = "reviewer PASS with an earlier finding left open"  # the reason of a review that passes and does not answer a finding its brief listed
+
 UNCLEAR_REASONS = (
     NO_VERDICT_REASON,
     NO_REPORT_REASON,
     STUB_REASON,
     CHECK_ERROR_REASON,
     EXAM_UNPROVEN_REASON,
+    UNANSWERED_REASON,
 )  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
 
 KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way

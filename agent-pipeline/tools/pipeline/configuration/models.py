@@ -2,6 +2,7 @@
 and the escalation rerun (verdicts.py re-exports them)."""
 
 MODEL_HAIKU, MODEL_SONNET, MODEL_OPUS = "haiku", "sonnet", "opus"  # model names of `claude --model` and the agent files
+REVIEWER_EFFORT = {MODEL_SONNET: "medium"}  # effort a reviewer dispatch passes for its model; a model not named here runs at the effort of agents/reviewer.md
 AUDITOR_ESCALATE = ("sec-auditor", "arch-auditor")  # auditors that start on a cheaper model and may answer ESCALATE (unfinished areas) to get one Opus rerun
 AUDITOR_START_MODEL = {
     "sec-auditor": MODEL_SONNET,

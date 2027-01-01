@@ -4,7 +4,7 @@ This module never imports pipeline.steps."""
 
 import os
 
-from . import plan_fix_check
+from . import plan_fix_check, review_rounds
 from .briefs import plan_fix_prompt, prompt_for, shared_text
 from .configuration import (
     ARCHITECT,
@@ -27,6 +27,7 @@ from .configuration import (
     tool_setting,
 )
 from .configuration.handoff import HANDOFF_ASKED_KEY, SYSTEM_KEY
+from .configuration.models import REVIEWER_EFFORT
 from .configuration.step_texts import DISPUTE_NOTE, E1_WHY
 from .configuration.verdicts import DEV
 from .e1 import model_for
@@ -63,6 +64,10 @@ def dispatch_task(a, task, rid, role, rework=None, free=False, mine=()) -> dict:
     }
     if role in (DEV, REVIEWER):
         d[SYSTEM_KEY] = shared_text(a, task, role)
+    if role == REVIEWER:
+        d.update(review_rounds.dispatch_fields(a, task["id"]))
+        if model in REVIEWER_EFFORT:
+            d["effort"] = REVIEWER_EFFORT[model]
     if role == DEV:
         d[HANDOFF_ASKED_KEY] = True  # logged on the dispatch event: cs-report holds only a session whose brief asked for the note to it
     if why:

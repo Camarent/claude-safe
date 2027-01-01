@@ -13,7 +13,8 @@ STATUS_KEYS_TEXT = (  # the keys of the JSON object a report starts from, for th
     'check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {"kind": str, "why": str}; '
     "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; "
     'findings [{"severity": "wrong" | "risky" | "inherited" | "nit", "file": str, "line": int, "text": str}], one object per finding, '
-    'with "area": "security" added when it is a security class; the counts then come from this list (inherited counts in none). '
+    'with an "id" of its own ("F1") on a wrong or risky one, and with "area": "security" added when it is a security class; '
+    "the counts then come from this list (inherited counts in none). "
     'unchecked ["<part of your work your turn cap stopped you from checking>"] of a reviewer or an auditor, the only place a script reads it: '
     "after the warning of the cap a PASS or CLEAN with an entry does not count; a normal limit of your method, such as a sample, stands in the text. "
     "claims {claim: test or list of tests} and still_used {name: reason} of a dev. "
@@ -59,9 +60,9 @@ MARK_GAP_TASKS = "gap_tasks"  # status block only: int, the GAP-TASKS count of a
 MARK_RETRO = "retro"  # status block only: list of [kind, text] pairs, the RETRO signals of retro-numbers.md
 MARK_NITS_ANSWERS = "nits_answers"  # status block only: list of {"id", "answer": fix|drop, "reason"}, one per offered nits item (audit_intake)
 ANSWER_FIX, ANSWER_DROP = "fix", "drop"  # the two answers an audit gives a nits item
-FINDING_ID_KEY = "id"  # a finding of an audit: the id a fix plan and the re-audit answer it by
+FINDING_ID_KEY = "id"  # a finding of an audit or a review: the id a fix plan, the re-audit and the next review round answer it by
 FINDING_ID_PATTERN = r"[A-Za-z][\w.-]*"  # the form of that id
-MARK_EARLIER = "earlier"  # status block only: list of {"id", "answer", "reason"} of a re-audit, one per earlier finding (open_findings)
+MARK_EARLIER = "earlier"  # status block only: list of {"id", "answer", "reason"} of a re-audit or a later review round, one per earlier finding (open_findings)
 ANSWER_FIXED, ANSWER_OPEN, ANSWER_WRONG = "fixed", "open", "wrong finding"  # the answers a re-audit gives an earlier finding
 EARLIER_ANSWERS = (ANSWER_FIXED, ANSWER_OPEN, ANSWER_WRONG)
 MARK_DROPPED = "dropped"  # status block only: list of {"id", "reason"} of a fix plan, one per finding it leaves out as wrong (open_findings)

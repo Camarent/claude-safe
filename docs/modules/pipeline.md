@@ -73,7 +73,8 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [examiner.py](../../agent-pipeline/tools/pipeline/examiner.py) - examiner steps, their brief and the verdict taken from the report.
 - [project_commands.py](../../agent-pipeline/tools/pipeline/project_commands.py) - the project's own commands and the scratch rule in the examiner brief.
 - [fix_scope.py](../../agent-pipeline/tools/pipeline/fix_scope.py) - entry scope of a fix plan after an examiner.
-- [open_findings.py](../../agent-pipeline/tools/pipeline/open_findings.py) - ids of blocking audit findings, and what a fix plan and a re-audit answer to each.
+- [open_findings.py](../../agent-pipeline/tools/pipeline/open_findings.py) - ids of blocking audit and review findings, and what a fix plan, a re-audit and a later review round answer to each.
+- [review_rounds.py](../../agent-pipeline/tools/pipeline/review_rounds.py) - a later review round of a task: the earlier findings, the change since the last review, the count of late findings.
 - [fix_cover.py](../../agent-pipeline/tools/pipeline/fix_cover.py) - each blocking finding is answered by the fix plan, and the notes of a round share one task.
 - [ranked_lines.py](../../agent-pipeline/tools/pipeline/ranked_lines.py) - the findings the text of an audit report ranks as blocking.
 - [plan_drop.py](../../agent-pipeline/tools/pipeline/plan_drop.py) - puts a task a fix plan added, and that has not started, into another one.
