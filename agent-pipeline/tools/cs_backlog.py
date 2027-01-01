@@ -28,7 +28,7 @@ from pipeline.backlog_file import BacklogError, BacklogStore, backlog_store, mai
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_wake import WakeSettings, run_chosen
-from pipeline.configuration import BACKLOG_KINDS, ENV_BACKLOG_BATCH
+from pipeline.configuration import BACKLOG_DONE_MAX, BACKLOG_ENTRY_GUIDE, BACKLOG_KINDS, BACKLOG_PROBLEM_MAX, ENV_BACKLOG_BATCH
 
 
 def _repo(repo_arg: str | None, pipeline: bool, cwd: Path, environ: Mapping[str, str]) -> Path:
@@ -132,10 +132,12 @@ def _parser() -> argparse.ArgumentParser:
         return sub
 
     add = command("add", _add, "file a new open entry")
+    add.formatter_class = argparse.RawDescriptionHelpFormatter  # the default one breaks the path at a hyphen
+    add.description = f"File a new open entry.\nA planner acts on it with nobody to ask. Read first:\n{BACKLOG_ENTRY_GUIDE}"
     add.add_argument("--kind", required=True, choices=BACKLOG_KINDS, help="the kind of the entry")
-    add.add_argument("--problem", required=True, help="the open problem, in one line")
-    add.add_argument("--done", required=True, help="what done looks like, in one line")
-    add.add_argument("--src", action="append", metavar="S", help="a source the entry came from; repeat for each")
+    add.add_argument("--problem", required=True, help=f"what goes wrong, where and when, in one line of at most {BACKLOG_PROBLEM_MAX} characters")
+    add.add_argument("--done", required=True, help=f"the check that is false today and proves the fix, in one line of at most {BACKLOG_DONE_MAX} characters")
+    add.add_argument("--src", action="append", metavar="S", help="a file with the evidence and every detail that does not fit above; repeat for each")
 
     seen = command("seen", _seen, "count an open problem that was met again")
     seen.add_argument("id", metavar="ID", help="the entry id, for example L3")

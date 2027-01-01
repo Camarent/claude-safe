@@ -32,7 +32,7 @@ Stale-name or doc check: fix the doc it names; never widen the checker or its al
 
 Batch reads: read the task file, its Pattern file and its Test line in one Bash call; run the Test line once per edit batch, not after each edit.
 
-Test run: run the brief's Test line, then the tests that import each changed module and any other test you know your change could affect; fix what your change breaks. Never weaken a test to make it pass. A red test whose cause is outside the task: skip it the project's way with a reason, file it (`cs-backlog add`), report both; never one your task adds or your Done line asks for. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you. The one exception: a brief that says to run the gate set or the project check command before DONE.
+Test run: run the brief's Test line, then the tests that import each changed module and any other test you know your change could affect; fix what your change breaks. Never weaken a test to make it pass. A red test whose cause is outside the task: skip it the project's way with a reason, file it (`cs-backlog add`, rules: `practices/backlog-entry.md`), report both; never one your task adds or your Done line asks for. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you. The one exception: a brief that says to run the gate set or the project check command before DONE.
 
 Bash: denied forms and run rules: practices/bash.md (Agent run rules, Headless denials).
 

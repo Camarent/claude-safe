@@ -37,11 +37,13 @@ AGENTS = (
 )
 PRACTICES = (
     "audits.md",
+    "backlog-entry.md",
     "bash.md",
     "branches.md",
     "code-nav.md",
     "coverage.md",
     "cpp.md",
+    "feature-prompt.md",
     "gate-selection.md",
     "js.md",
     "localdev.md",
