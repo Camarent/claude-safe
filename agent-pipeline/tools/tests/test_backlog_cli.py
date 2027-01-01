@@ -61,16 +61,22 @@ class BacklogCliTest(unittest.TestCase):
         self.assertIn("First item", out)
         self.assertIn(out.strip(), _file(self.repo).read_text(encoding="utf-8"))
 
-    def test_add_help_names_the_guide_and_both_limits(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
-            cs_backlog.main(["add", "--help"], CLEAN_ENV, self.repo)
-        text = " ".join(out.getvalue().split())
+    def test_add_help_names_the_guide_and_both_limits_at_any_width(self):
+        for columns in ("40", "80", "200"):
+            out = io.StringIO()
+            with (
+                self.subTest(columns=columns),
+                mock.patch.dict(os.environ, {"COLUMNS": columns}),
+                contextlib.redirect_stdout(out),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                cs_backlog.main(["add", "--help"], CLEAN_ENV, self.repo)
+            text = " ".join(out.getvalue().split())
 
-        self.assertEqual(stop.exception.code, 0)
-        self.assertIn("backlog-entry.md", text)
-        self.assertIn(f"at most {BACKLOG_PROBLEM_MAX} characters", text)
-        self.assertIn(f"at most {BACKLOG_DONE_MAX} characters", text)
+            self.assertEqual(stop.exception.code, 0)
+            self.assertIn(BACKLOG_ENTRY_GUIDE, out.getvalue().splitlines())
+            self.assertIn(f"at most {BACKLOG_PROBLEM_MAX} characters", text)
+            self.assertIn(f"at most {BACKLOG_DONE_MAX} characters", text)
         self.assertTrue(Path(BACKLOG_ENTRY_GUIDE).is_file())
 
     def test_refused_add_prints_reason_exits_1_and_keeps_file(self):

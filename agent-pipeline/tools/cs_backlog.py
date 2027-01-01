@@ -132,7 +132,8 @@ def _parser() -> argparse.ArgumentParser:
         return sub
 
     add = command("add", _add, "file a new open entry")
-    add.description = f"File a new open entry. A planner acts on it with nobody to ask: read {BACKLOG_ENTRY_GUIDE} first."
+    add.formatter_class = argparse.RawDescriptionHelpFormatter  # the default one breaks the path at a hyphen
+    add.description = f"File a new open entry.\nA planner acts on it with nobody to ask. Read first:\n{BACKLOG_ENTRY_GUIDE}"
     add.add_argument("--kind", required=True, choices=BACKLOG_KINDS, help="the kind of the entry")
     add.add_argument("--problem", required=True, help=f"what goes wrong, where and when, in one line of at most {BACKLOG_PROBLEM_MAX} characters")
     add.add_argument("--done", required=True, help=f"the check that is false today and proves the fix, in one line of at most {BACKLOG_DONE_MAX} characters")
