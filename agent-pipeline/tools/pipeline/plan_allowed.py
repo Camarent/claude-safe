@@ -1,11 +1,11 @@
-"""plan.py check rule: a command a dev session may not run. A `Test:` part, or a backticked Done span that is a command, must match the Bash allowlist the session gets (configuration session_allow); inside a qrun call the command may match that list or a test-runner regex (test_runners)."""
+"""plan.py check rule: a command a dev session may not run. A `Test:` part, or a backticked Done span that is a command, must match the Bash allowlist the session gets (configuration SESSION_ALLOW); inside a qrun call the command may match that list or a test-runner regex (test_runners)."""
 
 import fnmatch
 import os
 import re
 
 from . import task_text
-from .configuration import COMMAND_HEADS, SESSION_CMD_PREFIX, project, repo_dir, session_allow, test_runners
+from .configuration import COMMAND_HEADS, SESSION_ALLOW, SESSION_CMD_PREFIX, project, repo_dir, test_runners
 from .guidelines import lang_allow, lang_allow_hint
 from .qrun_chain import QRUN_HEAD, command_head, is_qrun
 from .shellwords import split_commands
@@ -65,10 +65,10 @@ def _matches_bin(word) -> bool:
 
 
 def check_session_commands(d, tid, workspace) -> list[str]:
-    """`sessioncmd:` errors for one task: a `Test:` part, or a backticked Done command, that the dev session's Bash allowlist (project `bash_allow` or BASH_ALLOW, plus `serve_allow`) does not allow, unless it is a test run inside cs-qrun."""
+    """`sessioncmd:` errors for one task: a `Test:` part, or a backticked Done command, that the dev session's Bash allowlist (SESSION_ALLOW plus the language tools of the repo) does not allow, unless it is a test run inside cs-qrun."""
     cfg = project(workspace)
     repos = [repo_dir(workspace, cfg)]
-    allow, runners = (*session_allow(cfg), *lang_allow(repos, cfg)), test_runners(cfg)
+    allow, runners = (*SESSION_ALLOW, *lang_allow(repos, cfg)), test_runners(cfg)
 
     def hint(part):
         return lang_allow_hint(part, repos, cfg)

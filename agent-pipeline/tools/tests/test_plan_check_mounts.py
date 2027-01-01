@@ -34,7 +34,7 @@ class MountedChecksTest(unittest.TestCase):
         self.root = tracked_mkdtemp()
         self.d = os.path.join(self.root, ".work", "s")
         os.makedirs(self.d)
-        Path(self.root, "pipeline.json").write_text(json.dumps({"gates": [{"name": "check", "cmd": "scripts/dev.sh check"}]}), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps({"gates": [{"name": "check", "cmd": "scripts/dev.sh check"}]}), encoding="utf-8")
         for rel, text in (
             (SHARED, "x = 1\n"),
             (OLD, "y = 2\n"),
@@ -86,7 +86,7 @@ class MountedChecksTest(unittest.TestCase):
 class MountedFeatureTest(unittest.TestCase):
     def setUp(self):
         self.root = tracked_mkdtemp()
-        Path(self.root, "pipeline.json").write_text(json.dumps({"gates": [{"name": "check", "cmd": "scripts/dev.sh check"}]}), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps({"gates": [{"name": "check", "cmd": "scripts/dev.sh check"}]}), encoding="utf-8")
         self.fdir = os.path.join(self.root, ".work", "f")
         os.makedirs(self.fdir)
 

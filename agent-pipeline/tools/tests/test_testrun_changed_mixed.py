@@ -52,8 +52,8 @@ class TestMixedChangedTestRunners(unittest.TestCase):
     def run_case(self, cmd, changed, red=(), code=1):
         """RED: the runner words that exit CODE."""
         d = repo(TEST_LINE, changed)
-        with open(f"{d}/pipeline.json", "w") as f:
-            json.dump({"affected_test_cmd": cmd}, f)
+        with open(f"{d}/pipeline.local.json", "w") as f:
+            json.dump({"worktrees": False, "affected_test_cmd": cmd}, f)
         calls = []
 
         def runner(argv, **_kw):

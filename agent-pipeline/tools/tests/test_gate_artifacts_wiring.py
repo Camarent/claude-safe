@@ -21,6 +21,8 @@ def _box(test_lines):
     os.makedirs(os.path.join(d, WORK_DIR, "s"))
     with open(os.path.join(d, WORK_DIR, "s", "t1.md"), "w", encoding="utf-8") as f:
         f.write("# t\n" + test_lines)
+    with open(os.path.join(d, "pipeline.local.json"), "w", encoding="utf-8") as f:
+        f.write('{"worktrees": false}')
     return d
 
 

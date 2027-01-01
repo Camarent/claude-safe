@@ -86,7 +86,7 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             subprocess.run(["git", "-C", td, "init", "-q"], check=True, capture_output=True)
             with open(os.path.join(td, "pipeline.json"), "w", encoding="utf-8") as f:
-                f.write(json.dumps({"public_forbidden_words": [word]}))
+                f.write(json.dumps({"public": {"words": [word]}}))
             subprocess.run(["git", "-C", td, "add", "-A"], check=True, capture_output=True)
             self.assertEqual(public_words.records(td, [word], configuration.PUBLIC_WORDS_SKIP_FILES_DEFAULT), [])
             self.assertEqual([rel for rel, *_ in public_words.records(td, [word])], ["pipeline.json"])

@@ -43,7 +43,7 @@ class RetryBlockedCheck(unittest.TestCase):
             f.write("".join(json.dumps(e) + "\n" for e in ev))
 
     def cfg(self, d):
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump(d, f)
 
     def log(self):

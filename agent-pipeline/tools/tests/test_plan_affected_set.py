@@ -64,7 +64,7 @@ class AffectedSetTest(unittest.TestCase):
         Path(self.tests, "sub", "test_deep_widget.py").write_text(IMPORTER + PLAIN, encoding="utf-8")
 
     def flat_runner(self):
-        Path(self.repo, "pipeline.json").write_text(json.dumps({"affected_test_cmd": "scripts/dev.sh test {files}"}), encoding="utf-8")
+        Path(self.repo, "pipeline.local.json").write_text(json.dumps({"affected_test_cmd": "scripts/dev.sh test {files}"}), encoding="utf-8")
 
     def test_pytest_runner_expects_the_sub_folder_importer(self):
         self.sub_folder_importer()

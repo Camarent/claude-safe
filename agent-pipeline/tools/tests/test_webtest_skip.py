@@ -37,7 +37,7 @@ class SkipNoteTest(unittest.TestCase):
         self.assertIn("unit-a, unit-b", lines[1])
 
     def test_webskip_names_the_own_browser_tests_of_the_project(self):
-        Path(self.d, "pipeline.json").write_text('{"webtest_tools_available": false}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"webtest_tools_available": false}', encoding="utf-8")
         rc, out = self.run_cmd("--ids", "unit-a")
         self.assertEqual((rc, out.splitlines()[0]), (0, "VERDICT: SKIPPED"))
         self.assertTrue(out.splitlines()[1].startswith(WEBTEST_SKIP_MARK + ": skipped: the project's own checks"))

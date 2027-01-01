@@ -22,7 +22,14 @@ def box(test_lines):
     os.makedirs(f"{d}/.work/s")
     with open(f"{d}/.work/s/t1.md", "w") as f:
         f.write("# t\n" + test_lines)
+    settings(d)
     return d
+
+
+def settings(d, cfg="", local=None):
+    """Write CFG (JSON text) and LOCAL as the settings of D, a project without job worktrees."""
+    with open(os.path.join(d, "pipeline.local.json"), "w") as f:
+        json.dump({"worktrees": False, **json.loads(cfg or "{}"), **(local or {})}, f)
 
 
 def git(d, *args):
@@ -58,14 +65,9 @@ class TestChangedTestFiles(unittest.TestCase):
     CFG = json.dumps({"affected_test_cmd": "runtests {files}"})
 
     def run_case(self, test_line, base, changed=(), deleted=(), red_name="", cfg=CFG, local=None, red_code=1):
-        """LOCAL: settings only pipeline.local.json may hold. RED_CODE: the exit code of a run that names RED_NAME."""
+        """CFG (JSON text) and LOCAL: settings for pipeline.local.json. RED_CODE: the exit code of a run that names RED_NAME."""
         d = repo(test_line, base, changed, deleted)
-        if local:
-            with open(os.path.join(d, "pipeline.local.json"), "w") as f:
-                f.write(json.dumps(local))
-        if cfg:
-            with open(os.path.join(d, "pipeline.json"), "w") as f:
-                f.write(cfg)
+        settings(d, cfg, local)
         calls = []
 
         def runner(argv, **_kw):
@@ -183,8 +185,7 @@ class TestChangedTestFiles(unittest.TestCase):
         for rc, runs in ((0, 1), (1, 2)):
             with self.subTest(rc=rc):
                 d = repo(f"Test: runtests {self.LISTED}::test_x\n", [self.NEW], [self.LISTED])
-                with open(os.path.join(d, "pipeline.json"), "w") as f:
-                    f.write(self.CFG)
+                settings(d, self.CFG)
                 git(d, "add", "-A")
                 gate_record.record(d, ["runtests", self.LISTED], rc)
                 runner = mock.Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
@@ -197,8 +198,7 @@ class TestChangedTestFiles(unittest.TestCase):
             with self.subTest(cfg=cfg, names=names):
                 d = repo(f"Test: cs-qrun -- .venv/bin/pytest -q {self.LISTED}{names}\n", [self.NEW], [self.LISTED])
                 if cfg:
-                    with open(os.path.join(d, "pipeline.json"), "w") as f:
-                        f.write(cfg)
+                    settings(d, cfg)
                 self.assertEqual(
                     testrun.run(
                         "s", "t1", d, runner=lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, "", ""), scan=lambda *_a: [], diff_fn=lambda *_a: ""
@@ -233,8 +233,7 @@ class TestChangedTestFiles(unittest.TestCase):
         for test_line, want in (("Test: true\n", "DONE"), ("Test: no-such-runner-x\n", "BLOCKED")):
             with self.subTest(test_line):
                 d = repo(test_line, [self.LISTED], [self.NEW])
-                with open(os.path.join(d, "pipeline.json"), "w") as f:
-                    f.write(cfg)
+                settings(d, cfg)
                 verdict, note = testrun.run("s", "t1", d, scan=lambda *_a: [], diff_fn=lambda *_a: "")
                 self.assertEqual(verdict, want)
                 self.assertEqual(f"{self.NEW} (the runner of its command is not installed)" in note, want == "DONE")

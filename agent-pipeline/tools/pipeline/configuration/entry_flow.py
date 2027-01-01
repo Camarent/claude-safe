@@ -1,8 +1,6 @@
 """Entry settings: what each step of a backlog entry's flow reads and writes (its line in the briefs, its examiner, its fix tasks), with
 their project setting defaults (gathered into PROJECT_DEFAULTS through `__project_defaults__`)."""
 
-from .models import MODEL_SONNET
-
 FIX_COVER_PREFIX = "fix-cover:"  # plan check error: a fix plan neither plans nor drops a blocking finding of its round
 FIX_EXTRA_PREFIX = "fix-extra:"  # plan check error: a task of a fix plan names no finding the plan was asked for
 FILE_FINDINGS_STEP = "file-findings"  # step id, and ops_steps verb, of the script that files the findings of audits that open no fix round
@@ -24,8 +22,6 @@ REQUEST_PHASE_NOTE = (  # the same for the planner of one phase
     "the done sentence of an entry as the proof that it is finished, and put its id in the title of each task that closes it.\n"
 )
 
-# models and limits
-EXAMINER_MODEL_KEY = "examiner_model"  # model of the examiner sessions
 EXAMINER_TURNS_KEY = "examiner_max_turns"  # `claude --max-turns` of an examiner session
 EXAMINER_MAX_TURNS = 80  # default of EXAMINER_TURNS_KEY, 0 = no cap: the cap of the auditors' rerun, as it runs six or more scenarios and a cut loses its reply
 
@@ -230,6 +226,5 @@ FIX_SCOPE_PREFIX = "fix-scope:"  # plan check error: a fix plan leaves out the e
 
 __project_defaults__: dict = {
     REQUEST_REST_KEY: REQUEST_REST_MIN_CHARS,
-    EXAMINER_MODEL_KEY: MODEL_SONNET,
     EXAMINER_TURNS_KEY: EXAMINER_MAX_TURNS,
 }

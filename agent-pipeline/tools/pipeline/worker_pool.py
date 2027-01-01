@@ -11,9 +11,8 @@ from collections.abc import Callable, Generator, Mapping
 from typing import NamedTuple
 
 from . import gate_slots, proc_tree, run_memory
-from .configuration import ENV_TEST_WORKERS, GATE_TEST_WORKERS_MIN, OVERLOAD_LOAD_PER_CPU, QRUN_TMP_BASE, TEST_WORKER_ENV_NAMES
+from .configuration import ENV_TEST_WORKERS, GATE_TEST_WORKERS_MIN, OVERLOAD_LOAD_PER_CPU, QRUN_TMP_BASE, TEST_WORKER_ENV_NAMES, TEST_WORKER_MB
 from .configuration.gate_runs import ENV_WORKERS_HELD, WORKER_POLL_S, WORKER_POOL_DIR, WORKER_SPARES, WORKER_WAIT_MAX_S
-from .configuration.literals import tool_setting
 from .gate_workers import jobs_default
 
 _ONE_AT_A_TIME = "pool"  # the lock file of one attempt: two runs that start together must not count the same free memory
@@ -95,12 +94,12 @@ def _take(host: Host, wanted: int, worker_mb: float) -> list[int]:
 def held(environ: Mapping[str, str], host: Host | None = None, wanted: int | None = None) -> Generator[dict[str, str]]:
     """Hold the workers of one test run for the with-block; -> the env values for its command: the worker count, only when it is lower than one per CPU,
     and the mark that a run inside this one takes none. The run asks for WANTED workers, but no more than the count in ENVIRON (else one per CPU).
-    Such an inner run and tool setting `test_worker_mb` 0 hold nothing."""
+    Such an inner run holds nothing, and no run does when TEST_WORKER_MB is 0."""
     if environ.get(ENV_WORKERS_HELD):
         yield {}
         return
     mark = {ENV_WORKERS_HELD: str(os.getpid())}
-    worker_mb = tool_setting("TEST_WORKER_MB")
+    worker_mb = TEST_WORKER_MB
     if not worker_mb:
         yield mark
         return

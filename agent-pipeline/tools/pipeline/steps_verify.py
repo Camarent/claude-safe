@@ -43,7 +43,7 @@ def run(stage: str, task: str, d: str) -> tuple[str, str]:
     if v != DONE:
         return v, note
     gv, gnote = taskgates.run(stage, task, d)
-    if gv == BLOCKED:  # taskgates has nothing to run (no `gates` in pipeline.json): the Test lines alone decide
+    if gv == BLOCKED:  # taskgates has nothing to run (no `checks.task` in pipeline.json): the Test lines alone decide
         return DONE, f"Test lines green; {gnote}"
     return gv, gnote
 

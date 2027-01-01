@@ -35,7 +35,7 @@ class StageMergedTest(unittest.TestCase):
         self.git("config", "user.name", "tester")
         self.git("config", "user.email", "tester@example.com")
         (self.repo / ".git" / "info" / "exclude").write_text(f"{WORK_DIR}/\n")
-        (self.repo / "pipeline.json").write_text(json.dumps({"branch_release": "main"}))
+        (self.repo / "pipeline.json").write_text(json.dumps({"branch": "main"}))
         self.commit("a.txt", "1")
         self.git("switch", "-q", "-c", f"stage/{STAGE}")
         self.sent: list[str] = []

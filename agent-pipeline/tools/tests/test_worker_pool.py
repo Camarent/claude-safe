@@ -92,7 +92,7 @@ class WorkerPoolTest(unittest.TestCase):
     def test_a_run_inside_a_run_and_an_off_setting_hold_nothing(self):
         with held({ENV_WORKERS_HELD: "1"}, self.host()) as env:
             self.assertEqual((env, os.listdir(self.base)), ({}, []))
-        with mock.patch.dict(os.environ, {"CS_TEST_WORKER_MB": "0"}), held({}, self.host()) as env:
+        with mock.patch.object(worker_pool, "TEST_WORKER_MB", 0), held({}, self.host()) as env:
             self.assertEqual((list(env), os.listdir(self.base)), ([ENV_WORKERS_HELD], []))
 
     def test_an_unusable_folder_stops_no_run(self):
@@ -213,7 +213,7 @@ class PtestAloneTest(unittest.TestCase):
             (res, _), over = ptest_limits.capped(1, lambda jobs, stopped: ptest.run_all(self.d, ["test_a.py", "test_b.py"], None, jobs, stopped))
         self.assertTrue(over)
         self.assertTrue(all(row[1] for row in res), res)
-        self.assertIn("over its limit of 60 MB (tool setting run_memory_share)", err.getvalue())
+        self.assertIn("over its limit of 60 MB (RUN_MEMORY_SHARE of the pipeline)", err.getvalue())
         self.assertIn("not run", str([row for row in res if row[2] == "test_b.py"]))
 
     def test_a_test_file_sees_the_granted_worker_count(self):

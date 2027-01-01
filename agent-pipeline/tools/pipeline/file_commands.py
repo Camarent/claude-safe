@@ -15,7 +15,10 @@ NOTHING_RAN = "its command found nothing to run"
 NOT_NAMED = "its command ran, but takes no file names"
 NO_RUNNER = "the runner of its command is not installed"
 NOT_RUN_PREFIX = "Test files not run: "  # the line of a step report that lists them; the reviewer brief carries it
-MIXED_HINT = "`affected_test_cmd` is one command for every test file; if it cannot run this file type, set a map of file pattern to command"
+MIXED_HINT = (
+    "`affected_test_cmd` of pipeline.local.json is one command for every test file; "
+    "if it cannot run this file type, set a map of file pattern to command, as `test_files` of pipeline.json is"
+)
 
 
 def command_list(value) -> list[str]:

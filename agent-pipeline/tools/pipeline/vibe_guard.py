@@ -22,7 +22,7 @@ from typing import NamedTuple
 
 from . import gitx
 from .agent_sandbox import private_parent
-from .configuration import AGENT_TOOL_TIMEOUT_S, ENV_SCRATCH_DIR, tool_setting
+from .configuration import AGENT_TOOL_TIMEOUT_S, ENV_SCRATCH_DIR, VIBE_TOOL_MAP
 from .configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from .configuration.vibe_guard import CONFINED_OUTSIDE_POLICY, SANDBOX_ARG, SANDBOX_OUTSIDE_POLICY
 from .util import split_fence
@@ -68,7 +68,7 @@ NO_REPORT = OwnReport()
 def enabled_tools(agent_tools) -> list[str]:
     """-> the Vibe tool names for the agent frontmatter tools list, in order, without duplicates; unmapped tools (Task, Glob, ...) are dropped."""
     out = []
-    tool_map = dict(tool_setting("VIBE_TOOL_MAP"))  # the one map: the VIBE_TOOL_MAP setting
+    tool_map = dict(VIBE_TOOL_MAP)  # the one map: the VIBE_TOOL_MAP setting
     for t in agent_tools:
         v = tool_map.get(t)
         if v and v not in out:

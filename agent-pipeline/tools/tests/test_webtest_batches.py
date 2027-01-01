@@ -186,7 +186,7 @@ class PlanCheckTest(unittest.TestCase):
         os.makedirs(self.d)
 
     def run_check(self, cfg, produced, flows=None):
-        Path(self.root, "pipeline.json").write_text(json.dumps(cfg), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps(cfg), encoding="utf-8")
         if flows is not None:
             Path(self.root, "flows.json").write_text(json.dumps(flows), encoding="utf-8")
         from unittest import mock

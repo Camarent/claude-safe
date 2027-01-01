@@ -326,7 +326,7 @@ def dev_notes(task_file, rework_file) -> str:
         claim_map.dev_note(read_text(task_file))
         + ("" if stage_has_docs_task(task_file) or names_doc else DOCS_EDIT_NOTE)
         + (LIZARD_NOTE if mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
-        + (CI_DRIFT_NOTE if mentions([task_file], ("ci_drift_ignore",)) else "")
+        + (CI_DRIFT_NOTE if mentions([task_file], ("ci_drift_ignore", "ci.only")) else "")
         + (PUBLIC_WORDS_NOTE if mentions([task_file], ("public-words", "public words")) else "")
     )
 

@@ -36,6 +36,7 @@ from .configuration import (
     FAIL,
     GATE_TIMEOUT_S,
     GIT_LONG_TIMEOUT_S,
+    MANUAL_REVIEW_RETRIES,
     ORCH_LOG,
     PASS_WITH_MANUAL,
     PLAN_FILE,
@@ -259,7 +260,7 @@ def _review_verdicts(manual_items, branch, cfg, reviewer, note="", body_file="")
     base = cfg["branch_release"]
     answers = reviewer(manual_review_brief(manual_items, branch, base, note=note, body_file=body_file))
     numbers = range(1, len(manual_items) + 1)
-    for _ in range(cfg["manual_review_retries"]):  # an item with no answer: ask for those items again, the first answers stay
+    for _ in range(MANUAL_REVIEW_RETRIES):  # an item with no answer: ask for those items again, the first answers stay
         missing = [i for i in numbers if i not in answers]
         if not missing:
             break

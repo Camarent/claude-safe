@@ -145,7 +145,7 @@ class RetryVerifyWhyTest(unittest.TestCase):
         with open(f"{self.t}/.work/s/verify-step.md", "w") as f:
             f.write("Predicted paths: src/x\nTest: scripts/dev.sh test x.py\n")
         with open(f"{self.t}/pipeline.json", "w") as f:
-            json.dump({"gates": [{"name": "unit", "cmd": self.GATES[0]}, {"name": "lint", "cmd": self.GATES[1]}]}, f)
+            json.dump({"checks": {"task": [{"name": "unit", "cmd": self.GATES[0]}, {"name": "lint", "cmd": self.GATES[1]}]}}, f)
         self.fake_testrun = self._patch(testrun, "run", return_value=("DONE", "Test lines green"))
         self._patch(testrun, "workdir", return_value=self.t)
         self.gates = self._patch(final_check, "run_all", side_effect=lambda cmds, *a, **k: [(c, 0, 0, "ok") for c in cmds])

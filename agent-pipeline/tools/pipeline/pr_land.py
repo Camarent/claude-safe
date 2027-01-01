@@ -137,7 +137,7 @@ def _squash_commit(repo, name, br, a_dir) -> tuple[subprocess.CompletedProcess, 
         with open(sf, encoding="utf-8") as f:
             subject = next((x.strip() for x in f if x.strip()), "") or subject
     try:
-        msg = commit.message(subject, workspace=a_dir)
+        msg = commit.message(subject)
     except ValueError as e:
         return subprocess.CompletedProcess([], 2, "", str(e)), subject
     return pr_base.git(repo, "commit", "-m", msg), subject

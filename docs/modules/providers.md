@@ -8,10 +8,10 @@ summary: provider routing per role: the claude and Mistral Vibe providers, the r
 A session of a pipeline role runs on one provider. The default provider is claude. A role with a route row runs on Mistral Vibe when that provider is enabled. A usage limit or a clean vibe failure reruns the same role on the fallback provider. Nothing else changes for the claude path.
 
 ## Public surface
-- Settings: every name below is a tool setting of `configuration/literals.py` (`_SETTINGS`). The env override is `CS_<NAME>` where the setting allows it. The pipeline.json key is the lowercase name, read under `tool_settings`.
+- Values: model names, routes, prices, the limits of a provider's command and the rules of a usage-limit wait are constants of `configuration/provider_literals.py`; the models of the roles are in `configuration/models.py`. No project file sets them. One is a setting, for a host without the second provider:
   - `PROVIDERS`: enabled providers, default `claude,vibe`; read only by the routed session. Env `CS_PROVIDERS` is a comma list, e.g. `claude`. A route that names a disabled provider runs on the claude row.
-  - `PROVIDER_ROUTES`: the route table (see below). No env override.
-  - `PROVIDER_FALLBACK`: pairs (provider, provider to rerun on). Default `((vibe, claude), (claude, vibe))`: a Claude usage limit reruns the routed role on Mistral instead of waiting. No env override.
+  - `PROVIDER_ROUTES`: the route table (see below).
+  - `PROVIDER_FALLBACK`: pairs (provider, provider to rerun on). Default `((vibe, claude), (claude, vibe))`: a Claude usage limit reruns the routed role on Mistral instead of waiting.
   - `PROVIDER_PRICES`: USD per 1M tokens per route model (input, cached, output). Default prices the route model `mistral-large-4-0`. A model without a row is not priced.
   - `VIBE_CMD`: the vibe command, default `vibe`, split on spaces.
   - `VIBE_RETRIES`: default `2`. Retries after a transient failure (HTTP 429, 5xx, a network drop).
@@ -19,7 +19,7 @@ A session of a pipeline role runs on one provider. The default provider is claud
   - `VIBE_MAX_PARALLEL`: default `2`. Vibe runs at once.
   - `VIBE_MAX_DENIALS`: default `5`. Refused tool calls after which the run stops with a `vibe blocked` answer and reruns on claude; `0` never stops.
   - `VIBE_TOOL_MAP`: Claude tool name to Vibe tool name. Default `Read->read_file, Edit->edit, Write->write_file, Bash->bash`. `Grep` has no entry: Vibe has no grep tool (3.2 reports the name as matching no tool), its sessions search through bash. Tools not in the map are dropped.
-- Route table `PROVIDER_ROUTES`: one row per (role, tier). Columns, in order: role, tier, provider, model, reasoning, max_turns, time_limit s. No route has a price cap: turns and time bound a run, and its cost is only measured. A project row that still has a price before the time limit is read without it. Tier `None` means not applicable. Default rows: `dev` tier 2 (Sonnet dev), `final-docs`, `plan-reviewer`, `fix-plan`, `plan-fix` (architect fix rounds, the fix-plan row). Each default row runs on `vibe` with `mistral-large-4-0`. A Haiku dev is tier 1, which has no row, so it stays on claude.
+- Route table `PROVIDER_ROUTES`: one row per (role, tier). Columns, in order: role, tier, provider, model, reasoning, max_turns, time_limit s. No route has a price cap: turns and time bound a run, and its cost is only measured. Tier `None` means not applicable. Default rows: `dev` tier 2 (Sonnet dev), `final-docs`, `plan-reviewer`, `fix-plan`, `plan-fix` (architect fix rounds, the fix-plan row). Each default row runs on `vibe` with `mistral-large-4-0`. A Haiku dev is tier 1, which has no row, so it stays on claude.
 - `route(role, tier)` (providers.py) returns the row that applies, or the claude row. `route_of(dispatch)` (providers.py) maps a dispatch to its (role, tier). Reviewers, auditors and the other architects always keep the claude path. `route_of` reads the dispatch kind (`step_kind`: the `kind` field first, the step-id prefix as fallback) for the fix-plan route, so an architect dispatch of kind fix-plan maps to the fix-plan row. A fix plan on Opus (the run after the start check refused two plans) keeps the claude path.
 - Fallback: `fallback_provider` (providers.py) returns the second name of the provider's `PROVIDER_FALLBACK` row. `fallback_route` (providers.py) returns the route row the role reruns on, only when that provider is enabled and has a row for the role at the tier. Otherwise the rerun is on the claude row.
 - Vibe run: `run` (provider_vibe.py) starts the vibe command headless with the route limits, the mapped tools and the add-dirs of `vibe_guard`. It reduces the result to the `claude.usage` shape plus `provider`, `model`, `lp_calls` and `clean_failure`. `lp_calls` counts the `lp nav` and `lp find` calls the run made.
@@ -92,5 +92,5 @@ Lines for `.notes/run-with-wrapper.md`, which the lead copies (`.notes/` is git-
 - Refusal alternatives: every repeatable deny text is built by `_retryable` (`vibe_deny.py`): the refusal, the allowed form (`RECURSIVE_ALLOWED_FORM`) and one example, then `RETRY_MARK`. A repeat of the same refusal keeps only the text before that mark, so the model is told the allowed form, not to try another one.
 
 ## Depends on / used by
-- Depends on: the vibe command, the tool settings of `configuration/literals.py`.
+- Depends on: the vibe command, the constants of `configuration/provider_literals.py`.
 - Used by: the dev dispatch of the driver ([driver.py](../../agent-pipeline/tools/pipeline/driver.py), `route_of`), the usage-limit loop of the claude run ([claude.py](../../agent-pipeline/tools/pipeline/claude.py), `fallback_route`), the metrics session lines (`lp_calls`), and the retro fallback line. The rules for adding a role are in [providers practice](../../agent-pipeline/practices/providers.md).

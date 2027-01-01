@@ -34,7 +34,6 @@ class RunDirTest(unittest.TestCase):
         Path(self.d, "go.mod").write_text("module example.com/x\n", encoding="utf-8")
         self.assertEqual(self.allowed(), ["Bash(go *)", "Bash(gofmt *)", "Bash(golangci-lint *)"])
         self.assertEqual(self.allowed(lang_allow={}), [])
-        self.assertEqual(self.allowed(bash_allow=["git *"]), [])
 
     def test_a_value_that_is_no_list_of_patterns_allows_nothing(self):
         Path(self.d, "go.work").write_text("go 1.24\n", encoding="utf-8")
@@ -66,12 +65,6 @@ class RunDirTest(unittest.TestCase):
         args = claude.claude_args("dev", None, None, "p", run_dir=self.d, scratch=stage)
         self.assertNotIn(f"Bash(python3 -I {phase}/*)", args)  # no other dir
         self.assertEqual(claude.scratch_allow(None), ())
-
-    def test_bash_allow_override_drops_scratch_allow(self):
-        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as f:
-            json.dump({"bash_allow": ["ls *"]}, f)
-        args = claude.claude_args("dev", None, None, "p", run_dir=self.d, scratch=f"{self.d}/.work/s/tmp")
-        self.assertFalse(any("python3 -I" in a and ".work" in a for a in args))
 
     def test_plan_dry_run_started_elsewhere_takes_the_allow_list_of_dir(self):
         other = tracked_mkdtemp()

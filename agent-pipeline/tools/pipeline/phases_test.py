@@ -32,6 +32,7 @@ from .configuration import (
     WEBTEST_BATCH_SUFFIX,
     WEBTEST_EFFORT,
     WEBTEST_FIX_SUFFIX,
+    WEBTEST_MODEL,
     WEBTEST_NO_TOOLS_RE,
     WEBTEST_STEP,
     WEBTEST_WIDTHS,
@@ -41,7 +42,6 @@ from .configuration import (
     own_browser_tests,
     tool_cmd,
     ui_paths,
-    webtest_model,
 )
 from .plan_files import task_paths
 from .steps_history import history
@@ -104,7 +104,7 @@ def _web_test_step(a, cfg, ids, sid, ok, prev=""):
     return step(
         sid,
         "web-tester",
-        webtest_model(cfg),
+        WEBTEST_MODEL,
         f"Stage {stage}: browser-check the UI changed by tasks {ids} on branch `{stage_work_branch(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{stage}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
         f" UI paths (globs): {', '.join(ui_paths(cfg))}."
         f" Serve only with servectl and this state dir: `--state-dir {shlex.quote(serve_dir(a))}`."

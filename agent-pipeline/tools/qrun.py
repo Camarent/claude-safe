@@ -99,13 +99,13 @@ def _job_worktree_end(parts, base, repo_name):
 
 
 def _test_env():
-    """`test_env` of the nearest pipeline.json above the cwd, its paths made absolute against its `repo` folder (env_value); vars already set win; inside a job worktree the worktree is the root.
+    """`test_env` of the nearest pipeline.json above the cwd, its paths made absolute against its folder (env_value); vars already set win; inside a job worktree the worktree is the root.
     Lets a Test line drop the `VAR=. cmd` prefix that the agents' sandbox denies."""
     d, cfg = _nearest_pipeline()
     if d is None:
         return {}
     try:
-        root = os.path.join(d, cfg.get("repo") or "")
+        root = d
         parts = os.path.relpath(os.getcwd(), d).split(os.sep)
         repo_name = os.path.basename(os.path.abspath(root))
         if os.environ.get(ENV_ACCEPT_ROOT):  # acceptance check: its fresh worktree is the root, as a job worktree is for a gate

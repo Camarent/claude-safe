@@ -31,7 +31,7 @@ class ReadinessDispatch(unittest.TestCase):
         (self.w / "TASKS.md").write_text(tasks_md, encoding="utf-8")
         for tid, path in paths_by_task.items():
             (self.w / f"{tid}.md").write_text(f"Predicted paths: {path}\n", encoding="utf-8")
-        settings = {"gate": False, "testrun": False, "qualityrun": False}
+        settings = {"worktrees": False, "gate": False, "testrun": False, "qualityrun": False}
         if cap is not None:
             settings["max_parallel_tasks"] = cap
         (self.d / "pipeline.local.json").write_text(json.dumps(settings), encoding="utf-8")

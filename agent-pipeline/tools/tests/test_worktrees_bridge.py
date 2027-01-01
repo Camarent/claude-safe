@@ -14,8 +14,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 def workspace(on=True, **extra):
     d = tracked_mkdtemp()
-    if on:
-        Path(d, "pipeline.local.json").write_text(json.dumps({"worktrees": True, **extra}))
+    Path(d, "pipeline.local.json").write_text(json.dumps({"worktrees": on, **extra}))
     return d
 
 

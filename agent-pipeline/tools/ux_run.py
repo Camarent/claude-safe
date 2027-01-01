@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 
-from pipeline.configuration import UX_BUILD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, limit_text, project, tool_setting
+from pipeline.configuration import UX_BUILD_TIMEOUT_S, UX_PROBE_TIMEOUT_S, UX_WAIT_UP_S, VERDICT_PREFIX, WORK_DIR, limit_text, project, tool_setting
 from pipeline.ux_flows import flows_file, flows_rel, path_problem, sub, variables
 from pipeline.ux_flows import read as read_flows
 
@@ -42,7 +42,7 @@ def block(text):
 
 def up(url):
     try:
-        urllib.request.urlopen(url, timeout=tool_setting("UX_PROBE_TIMEOUT_S"))  # noqa: S310  # nosec B310  # KEEP: http URL set by the operator, not user input
+        urllib.request.urlopen(url, timeout=UX_PROBE_TIMEOUT_S)  # noqa: S310  # nosec B310  # KEEP: http URL set by the operator, not user input
         return True
     except urllib.error.HTTPError:  # any HTTP answer (404, 401...) means the server is up
         return True
@@ -111,8 +111,8 @@ def _build(b, repo):
 
 
 def _wait_up(url):
-    """True once URL answers, polled once a second for the UX_WAIT_UP_S seconds (a tool setting)."""
-    for _ in range(int(tool_setting("UX_WAIT_UP_S"))):
+    """True once URL answers, polled once a second for UX_WAIT_UP_S seconds."""
+    for _ in range(int(UX_WAIT_UP_S)):
         if up(url):
             return True
         time.sleep(1)

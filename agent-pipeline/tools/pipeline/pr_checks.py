@@ -264,7 +264,7 @@ def _red_ci_line(c, r) -> str:
     """-> the Blocked entry of the red CI run line C with its run result R: an environment hint when its output names a variable or config error, else the ignore hint."""
     if ENV_OUTPUT_RE.search((r.stdout or "") + (r.stderr or "")):
         return f"`{c}` -> environment, not code: set the variable or add the ignore entry"
-    return f'`{c}` -> add `ci_drift_ignore` entry "{ignore_hint(c)}"'
+    return f'`{c}` -> add `ci.only` entry "{ignore_hint(c)}"'
 
 
 def _passed_gate(repo, c, tree, env=None):

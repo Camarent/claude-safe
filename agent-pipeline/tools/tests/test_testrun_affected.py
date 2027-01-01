@@ -19,9 +19,8 @@ def box(task_text, cmd=None, files=("test_a.py", "test_b.py")):
             f.write("x = 1\n")
     with open(f"{d}/.work/s/t1.md", "w") as f:
         f.write("# t\n" + task_text)
-    if cmd:
-        with open(f"{d}/pipeline.json", "w") as f:
-            json.dump({"affected_test_cmd": cmd}, f)
+    with open(f"{d}/pipeline.local.json", "w") as f:
+        json.dump({"worktrees": False, **({"affected_test_cmd": cmd} if cmd else {})}, f)
     return d
 
 

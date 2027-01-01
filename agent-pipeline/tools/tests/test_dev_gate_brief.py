@@ -41,7 +41,7 @@ class DevGateBriefTest(unittest.TestCase):
         return path
 
     def _dev_prompt(self, cfg):
-        self._write("pipeline.json", json.dumps(cfg))
+        self._write("pipeline.local.json", json.dumps(cfg))
         self._write(os.path.join(".work", "s", TASK_ID + ".md"), "Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
         wt = os.path.join(self.root, ".wt", "s", TASK_ID, "repo")
         info = {"branch": "job/s-" + TASK_ID, "repos": {"repo": wt}, "base": "dev"}
@@ -74,7 +74,7 @@ class DevGateBriefTest(unittest.TestCase):
         self.assertNotIn("Format the files you changed", prompt)
 
     def test_reviewer_prompt_has_no_full_gate_rule(self):
-        self._write("pipeline.json", json.dumps(checks(*FULL_CMDS)))
+        self._write("pipeline.local.json", json.dumps(checks(*FULL_CMDS)))
         self._write(os.path.join(".work", "s", TASK_ID + ".md"), "Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
         wt = os.path.join(self.root, ".wt", "s", TASK_ID, "repo")
         info = {"branch": "job/s-" + TASK_ID, "repos": {"repo": wt}, "base": "dev"}

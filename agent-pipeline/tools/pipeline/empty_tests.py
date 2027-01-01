@@ -9,11 +9,9 @@ from . import gitx
 from .configuration import (
     AFFECTED_TEST_DIRS,
     EMPTY_TEST_DEFAULT,
-    EMPTY_TEST_FILE_KEY,
     EMPTY_TEST_FILE_RE,
     EMPTY_TEST_KEY,
-    EMPTY_TEST_MARKER_DEFAULT,
-    EMPTY_TEST_MARKER_KEY,
+    EMPTY_TEST_MARKER,
     EMPTY_TEST_MARKER_MIN_LINE,
     NO_DIFF_NOTE,
     project,
@@ -186,7 +184,7 @@ def _marked(func, lines, marker):
     return marker in lines[func.lineno - 1] or marker in above
 
 
-def find(source, path, marker=EMPTY_TEST_MARKER_DEFAULT, reader: ImportReader | None = None):
+def find(source, path, marker=EMPTY_TEST_MARKER, reader: ImportReader | None = None):
     """-> [(name, line)] of the test functions of SOURCE (the text of file PATH) that hold no assertion and carry no marker. READER, when given, resolves an imported helper to its module text (one level, never imported). A syntax error -> []."""
     try:
         tree = ast.parse(source, filename=path)
@@ -199,7 +197,7 @@ def find(source, path, marker=EMPTY_TEST_MARKER_DEFAULT, reader: ImportReader | 
 
 
 def _import_reader(cwd, path, file_re):
-    """-> ImportReader for the test file PATH in the repo CWD: a dotted module resolves to its `.py` or package `__init__.py` under CWD (leading dots: relative to PATH's folder; no dots: each ancestor folder of PATH up to the repo root, nearest first). Reads the text only, never imports, and only of a test source: the resolved file must sit under a tests folder or match FILE_RE (the `empty_test_file_re` setting). Missing, outside CWD, not a test source or unreadable -> None."""
+    """-> ImportReader for the test file PATH in the repo CWD: a dotted module resolves to its `.py` or package `__init__.py` under CWD (leading dots: relative to PATH's folder; no dots: each ancestor folder of PATH up to the repo root, nearest first). Reads the text only, never imports, and only of a test source: the resolved file must sit under a tests folder or match FILE_RE (EMPTY_TEST_FILE_RE). Missing, outside CWD, not a test source or unreadable -> None."""
     root = os.path.realpath(cwd)
     test_dir = os.path.dirname(os.path.join(root, path))
 
@@ -236,7 +234,7 @@ def _import_reader(cwd, path, file_re):
 
 
 def empty_test_findings(cwd, d, diff):
-    """-> (FAIL note naming each test function the job diff's test files hold with no assertion, skip note). The test files are the changed files matching `empty_test_file_re` that exist in cwd. Off when the `empty_test_gate` key of pipeline.json is false; no job diff -> no finding, the skip note NO_DIFF_NOTE."""
+    """-> (FAIL note naming each test function the job diff's test files hold with no assertion, skip note). The test files are the changed files matching EMPTY_TEST_FILE_RE that exist in cwd. Off when the `empty_test_gate` key of pipeline.json is false; no job diff -> no finding, the skip note NO_DIFF_NOTE."""
     cfg = project(d)
     if not cfg.get(EMPTY_TEST_KEY, EMPTY_TEST_DEFAULT):
         return "", ""
@@ -244,7 +242,7 @@ def empty_test_findings(cwd, d, diff):
         return "", NO_DIFF_NOTE
     if not diff:
         return "", ""
-    file_re, marker = re.compile(cfg.get(EMPTY_TEST_FILE_KEY, EMPTY_TEST_FILE_RE)), cfg.get(EMPTY_TEST_MARKER_KEY, EMPTY_TEST_MARKER_DEFAULT)
+    file_re, marker = re.compile(EMPTY_TEST_FILE_RE), EMPTY_TEST_MARKER
     msgs = []
     for path in gitx.added_lines(diff):
         full = os.path.join(cwd, path)

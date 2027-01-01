@@ -10,7 +10,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import vibe_bakeoff as vb
-from pipeline.configuration import literals
 from tests.support.tmpdirs import tracked_mkdtemp
 
 DOC = (
@@ -166,10 +165,8 @@ class BakeoffTests(unittest.TestCase):
 
 
 class VibeCommandTests(unittest.TestCase):
-    CMD_ENV = literals.TOOL_ENV_PREFIX + "VIBE_BAKEOFF_CMD"
-
-    def test_setting_not_running_vibe_is_refused(self):
-        with mock.patch.dict(os.environ, {self.CMD_ENV: "/bin/sh -c x"}):
+    def test_a_command_not_running_vibe_is_refused(self):
+        with mock.patch.object(vb, "VIBE_CMD", "/bin/sh -c x"):
             with self.assertRaises(ValueError):
                 vb.bakeoff_command()
             err = io.StringIO()
@@ -178,12 +175,12 @@ class VibeCommandTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
 
-    def test_setting_running_vibe_passes(self):
-        with mock.patch.dict(os.environ, {self.CMD_ENV: "/usr/local/bin/vibe --x"}):
+    def test_a_command_running_vibe_passes(self):
+        with mock.patch.object(vb, "VIBE_CMD", "/usr/local/bin/vibe --x"):
             self.assertEqual(vb.bakeoff_command(), ("/usr/local/bin/vibe", "--x"))
 
     def test_explicit_vibe_flag_passes_any_command(self):
-        with mock.patch.dict(os.environ, {self.CMD_ENV: "/bin/sh -c x"}):
+        with mock.patch.object(vb, "VIBE_CMD", "/bin/sh -c x"):
             self.assertEqual(vb.bakeoff_command("/fake/path/fake_vibe --flag"), ("/fake/path/fake_vibe", "--flag"))
 
     def test_empty_explicit_vibe_is_refused(self):

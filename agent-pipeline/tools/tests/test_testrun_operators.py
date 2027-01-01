@@ -18,6 +18,8 @@ class _Case(unittest.TestCase):
         os.makedirs(os.path.join(d, ".work", "s"))
         with open(os.path.join(d, ".work", "s", "t1.md"), "w", encoding="utf-8") as f:
             f.write("# t\n" + text)
+        with open(os.path.join(d, "pipeline.local.json"), "w", encoding="utf-8") as f:
+            f.write('{"worktrees": false}')
         for name in files:
             path = os.path.join(d, name)
             os.makedirs(os.path.dirname(path), exist_ok=True)

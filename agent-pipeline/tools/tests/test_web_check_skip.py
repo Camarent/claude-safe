@@ -11,8 +11,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gitx, steps_phase, webtest_report
 from pipeline.briefs import ENV_DRY_NO_CCN
-from pipeline.configuration import GATE_SKIP_PATHS
-from pipeline.configuration.defaults import PROJECT_DEFAULTS, WEB_CHECK_SKIP_KEY
+from pipeline.configuration import GATE_SKIP_PATHS, WEB_CHECK_SKIP_KEY
+from pipeline.configuration.defaults import PROJECT_DEFAULTS
 from pipeline.configuration.errors import ConfigError
 from pipeline.configuration.project import clear_cache, project
 

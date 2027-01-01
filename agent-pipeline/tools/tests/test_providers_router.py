@@ -10,19 +10,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 
 from pipeline import providers
-from pipeline.configuration import literals
-
-PROVIDER_KEYS = (
-    "PROVIDERS",
-    "PROVIDER_FALLBACK",
-    "PROVIDER_ROUTES",
-    "PROVIDER_PRICES",
-    "VIBE_CMD",
-    "VIBE_BACKOFF_S",
-    "VIBE_RETRIES",
-    "VIBE_MAX_PARALLEL",
-    "VIBE_TOOL_MAP",
-)
+from pipeline.configuration import PROVIDER_ROUTES, VIBE_TIME_CAP_S
 
 
 class RouterTest(unittest.TestCase):
@@ -32,25 +20,19 @@ class RouterTest(unittest.TestCase):
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
-        for name in PROVIDER_KEYS:
-            os.environ.pop(literals.TOOL_ENV_PREFIX + name, None)
+        os.environ.pop("CS_PROVIDERS", None)
         cwd = mock.patch("os.getcwd", return_value=tmp.name)
         cwd.start()
         self.addCleanup(cwd.stop)
 
     def _settings(self, **values):
-        """-> patch the settings the router reads: `values` win, the rest keep their defaults."""
-
-        def fake(name):
-            return values[name] if name in values else literals._SETTINGS[name][0]
-
-        patch = mock.patch.object(providers, "tool_setting", side_effect=fake)
-        patch.start()
-        self.addCleanup(patch.stop)
-
-    def test_every_provider_key_is_a_setting(self):
-        for name in PROVIDER_KEYS:
-            self.assertIn(name, literals._SETTINGS)
+        """Patch what the router reads: the setting PROVIDERS and the constants named in VALUES; the rest keep their values."""
+        patches = [mock.patch.object(providers, name, value) for name, value in values.items() if name != "PROVIDERS"]
+        if "PROVIDERS" in values:
+            patches.append(mock.patch.object(providers, "tool_setting", return_value=values["PROVIDERS"]))
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def test_unknown_role_is_claude(self):
         self._settings(PROVIDERS=("claude", "vibe"))
@@ -93,7 +75,7 @@ class RouterTest(unittest.TestCase):
             providers.route("dev", 2)
 
     def test_routed_roles_default_to_vibe_and_the_others_to_claude(self):
-        for row in literals.PROVIDER_ROUTES:
+        for row in PROVIDER_ROUTES:
             route = dict(zip(providers.ROUTE_FIELDS, row, strict=True))
             self.assertEqual(providers.route(route["role"], route["tier"])["provider"], "vibe", route["role"])
         for role in ("reviewer", "auditor", "architect"):
@@ -106,27 +88,21 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(providers.fallback_provider("vibe"), "claude")
         self.assertEqual(providers.fallback_provider("claude"), "claude")  # no row: back to claude
 
-    def test_env_overrides_parse(self):
-        os.environ[literals.TOOL_ENV_PREFIX + "PROVIDERS"] = "claude, vibe"
-        self.assertEqual(literals.tool_setting("PROVIDERS"), ("claude", "vibe"))
-        os.environ[literals.TOOL_ENV_PREFIX + "VIBE_RETRIES"] = "3"
-        self.assertEqual(literals.tool_setting("VIBE_RETRIES"), 3)
-
 
 class RouteRowsTest(unittest.TestCase):
     def test_the_four_trial_roles_are_routed(self):
-        routed = {(row[0], row[1]) for row in literals.PROVIDER_ROUTES}
+        routed = {(row[0], row[1]) for row in PROVIDER_ROUTES}
         for key in (("dev", 2), ("final-docs", None), ("plan-reviewer", None), ("fix-plan", None)):
             self.assertIn(key, routed)
 
     def test_final_docs_route_allows_seventy_turns_within_the_time_cap(self):
-        final_docs = next(row for row in literals.PROVIDER_ROUTES if row[0] == "final-docs")
+        final_docs = next(row for row in PROVIDER_ROUTES if row[0] == "final-docs")
         max_turns, time_limit = final_docs[5], final_docs[6]  # the max_turns and time_limit positions of ROUTE_FIELDS
         self.assertGreaterEqual(max_turns, 70)
-        self.assertLess(time_limit, literals.VIBE_TIME_CAP_S)
+        self.assertLess(time_limit, VIBE_TIME_CAP_S)
 
     def test_plan_fix_copies_fix_plan(self):
-        rows = {r[0]: r[2:] for r in literals.PROVIDER_ROUTES}
+        rows = {r[0]: r[2:] for r in PROVIDER_ROUTES}
         self.assertEqual(rows["plan-fix"], rows["fix-plan"])
 
 

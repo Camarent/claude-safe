@@ -356,7 +356,7 @@ class JobWorktreeRootTests(unittest.TestCase):  # _test_env: a job worktree `.wt
     def test_job_worktree_repo_folder_is_the_root_not_its_parent(self):
         t = os.path.realpath(tracked_mkdtemp())
         with open(f"{t}/pipeline.json", "w") as f:
-            json.dump({"repo": "kit", "test_env": {"SAMPLE_JOB_ROOT": "."}}, f)
+            json.dump({"env": {"SAMPLE_JOB_ROOT": "."}}, f)
         wt = f"{t}/.wt/s/task-alpha/kit/sub"
         os.makedirs(wt)
         old = os.getcwd()

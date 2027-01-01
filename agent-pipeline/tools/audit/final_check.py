@@ -374,7 +374,7 @@ def _verify(a) -> str:
     if not cmds and ci_text:  # there is no code to fix: the lead must see why CI gave no answer
         return f"VERDICT: BLOCKED\n{ci_text}, and pipeline.json has no gates to run here"
     if not cmds:
-        return "VERDICT: FAIL\nno `gates`, `gates_merge` or `gates_final` in pipeline.json: nothing to run"
+        return "VERDICT: FAIL\nno `checks` in pipeline.json: nothing to run"
     gates = gate_names(cfg, merge=True, final=True)
     results, notes = _run_final_gates(a, cfg, repo, cmds, gates)
     if any(rc for _c, rc, _s, _t in results):  # they run on the fixed code, in the step before landing at the latest

@@ -61,14 +61,13 @@ class PackTest(SearchRepoCase):
         writer = sqlite3.connect(os.path.join(self.root, ".code-index", "index.db"), isolation_level=None, check_same_thread=False)
         self.addCleanup(writer.close)
         writer.execute("begin exclusive")
-        with mock.patch.object(ask_index, "tool_setting", return_value=0.05), self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
+        with mock.patch.object(ask_index, "ASK_DB_TIMEOUT_S", 0.05), self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
             ask_index.connect(self.root)
         done = threading.Timer(0.3, writer.execute, ("rollback",))
         done.start()
         self.addCleanup(done.join)
-        with mock.patch.object(ask_index, "tool_setting", return_value=20) as limit, contextlib.closing(ask_index.connect(self.root)) as con:
+        with mock.patch.object(ask_index, "ASK_DB_TIMEOUT_S", 20), contextlib.closing(ask_index.connect(self.root)) as con:
             self.assertTrue(con.execute("select 1 from files").fetchone())
-        limit.assert_called_once_with("ASK_DB_TIMEOUT_S")
 
     def test_a_common_name_lists_no_uses(self):
         self.con.executemany("insert into symbols(path, line, kind, name, scope) values (?, 1, 'function', 'total_due', '')", [("a",), ("b",), ("c",)])
@@ -179,7 +178,7 @@ class DamagedIndexTest(SearchRepoCase):
         self.addCleanup(writer.close)
         writer.execute("begin exclusive")
         before = self.db.stat().st_ino
-        with mock.patch.object(ask_index, "tool_setting", return_value=0.05), self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
+        with mock.patch.object(ask_index, "ASK_DB_TIMEOUT_S", 0.05), self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
             self.ask()
         self.assertEqual(self.db.stat().st_ino, before)
 

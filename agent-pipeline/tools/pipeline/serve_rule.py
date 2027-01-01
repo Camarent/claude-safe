@@ -50,7 +50,7 @@ def command_why(argv, prefixes) -> str:
         return ""
     return (
         f"servectl start runs only these server commands: {', '.join(prefixes)} (a `<port>` prefix takes one port number). "
-        "Add the project's own server command to pipeline.json `serve_commands`."
+        "Add the project's own server command to `ui.serve` of pipeline.json."
     )
 
 

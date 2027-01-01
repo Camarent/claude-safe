@@ -4,7 +4,8 @@ with their PROJECT_DEFAULTS entries (GATE_RUNS_PROJECT_DEFAULTS; defaults.py mer
 import os
 import re
 
-EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
+MANUAL_REVIEW_RETRIES = 1  # extra reviewer calls, each for the `eyes:` items the previous reply left without a MANUAL line
+EMPTY_TEST_MARKER = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
 DB_FIXTURE_NOTICE = "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files, for the project's pytest command: {files}"  # ptest's notice line; {count}, {names} (first ones shown), {files} (their test files) are filled in
@@ -36,7 +37,7 @@ GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot
 # the pool of test workers that all test runs of one user share (worker_pool.py)
 GATE_RECORD_LINE_MAX = 256 * 1024  # most bytes of one line of the gate-run log; a longer one is no record (gate_record.py)
 WORKER_POOL_DIR = "cs-test-workers"  # its folder of worker files, with the user id behind it
-TEST_WORKER_MB = 512  # free memory one test worker needs before it may start, in MB; tool setting test_worker_mb, 0 = no shared pool
+TEST_WORKER_MB = 512  # free memory one test worker needs before it may start, in MB; 0 = no shared pool
 WORKER_WAIT_MAX_S = 120.0  # most seconds a test run waits for enough workers before it starts with fewer; the time limit of a qrun covers this wait too
 WORKER_POLL_S = 1.0  # seconds between two tries
 WORKER_SPARES = 2  # workers beside the pool for runs that want fewer than GATE_TEST_WORKERS_MIN: at most this much over the load limit of the pool
@@ -105,14 +106,10 @@ PR_GATE_TAIL_LINES_KEY = "pr_gate_tail_lines"  # the PROJECT_DEFAULTS key above:
 PR_FAILED_NAMES_KEY = "pr_failed_names"  # the PROJECT_DEFAULTS key above: failed test names a red pr-ready CI run names
 EMPTY_TEST_KEY = "empty_test_gate"  # the PROJECT_DEFAULTS key (empty_tests.py gate switch)
 EMPTY_TEST_DEFAULT = True  # the key when pipeline.json does not set it
-EMPTY_TEST_MARKER_KEY = "empty_test_marker"  # the PROJECT_DEFAULTS key
-EMPTY_TEST_FILE_KEY = "empty_test_file_re"  # the PROJECT_DEFAULTS key
 
 
 GATE_RUNS_PROJECT_DEFAULTS: dict = {  # the PROJECT_DEFAULTS entries of the gate and test-run settings; a project value replaces the entry
     "empty_test_gate": True,  # empty-test check (pipeline/empty_tests.py, after green Test lines): a changed test function with no assert, raises check or mock assertion is FAIL; false = off
-    "empty_test_marker": EMPTY_TEST_MARKER_DEFAULT,  # comment on the def line or the line above that skips a test with no assertion; it must give a reason after the colon
-    "empty_test_file_re": EMPTY_TEST_FILE_RE,  # regex over the repo path: the changed files the empty-test check reads as test files
     "gate_reuse": True,  # a gate already green on the identical tree is not rerun; false always reruns (database state)
     "gate_flake_rerun": True,  # a red gate command (task gate, merge gate, final test) runs once more, unchanged; green then is a flake, named in the report; false = every red counts
     "gate_artifact_globs": GATE_ARTIFACT_GLOBS_DEFAULT,  # worktree-relative globs of files a red task gate run keeps (gate_artifacts.py): screenshots, page dumps, logs modified during the run; [] = keep none

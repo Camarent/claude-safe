@@ -47,7 +47,7 @@ class NextStepTest(unittest.TestCase):
 
     def cfg(self, **kw):
         Path(self.d, "pipeline.local.json").write_text(
-            json.dumps({"gate": False, "testrun": False, "qualityrun": False, **kw}), encoding="utf-8"
+            json.dumps({"worktrees": False, "gate": False, "testrun": False, "qualityrun": False, **kw}), encoding="utf-8"
         )  # the test run is off unless a test turns it on
 
     def nxt(self, mine, task=TASK, **kw):
@@ -379,6 +379,7 @@ class DecideTest(unittest.TestCase):
         self.w.mkdir(parents=True)
         self.a = SimpleNamespace(stage="s", dir=self.d)
         self.evs = []
+        Path(self.d, "pipeline.local.json").write_text('{"worktrees": false}', encoding="utf-8")
         p = mock.patch.object(graph_merge_steps, "run_index", return_value=0)
         self.run_index = p.start()
         self.addCleanup(p.stop)
@@ -417,17 +418,17 @@ class DecideTest(unittest.TestCase):
 
     def test_max_tasks_limit(self):
         self.tasks(extra="| task-2 | b | dev | 1 | task |")
-        Path(self.d, "pipeline.local.json").write_text('{"max_tasks": 1}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"worktrees": false, "max_tasks": 1}', encoding="utf-8")
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
-        self.assertTrue(r["message"].startswith("TASKS.md has 2 tasks not yet started, the limit is 1 (max_tasks in pipeline.json): split the stage"))
+        self.assertTrue(r["message"].startswith("TASKS.md has 2 tasks not yet started, the limit is 1 (setting max_tasks): split the stage"))
         # fix tasks of a fix round come on top: a fix-plan report lifts the limit
         self.log({"ev": "report", "task": "fix-plan-1", "role": "architect", "verdict": "DONE", "file": "f"})
         self.assertEqual(graph.decide(self.a)["action"], "dispatch")
 
     def test_max_tasks_counts_only_tasks_not_yet_started(self):
         self.tasks(extra="| task-2 | b | dev | 1 | task |")
-        Path(self.d, "pipeline.local.json").write_text('{"max_tasks": 1}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"worktrees": false, "max_tasks": 1}', encoding="utf-8")
         self.log({"ev": "skip", "task": "task-1"})
         self.assertNotIn("not yet started", graph.decide(self.a).get("message", ""))
 

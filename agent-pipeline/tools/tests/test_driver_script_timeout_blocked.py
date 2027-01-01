@@ -26,7 +26,7 @@ class ScriptTimeoutBlockedTest(unittest.TestCase):
         self.cwd = os.path.join(tracked_mkdtemp(), "proj")
         os.makedirs(self.cwd)
         with open(os.path.join(self.cwd, "pipeline.json"), "w", encoding="utf-8") as f:
-            f.write('{"branch_release": "main"}')  # a set release branch: no git call meets the patched Popen
+            f.write('{"branch": "main"}')  # a set release branch: no git call meets the patched Popen
         kill = mock.patch.object(driver.claude, "kill_group")
         kill.start()
         self.addCleanup(kill.stop)

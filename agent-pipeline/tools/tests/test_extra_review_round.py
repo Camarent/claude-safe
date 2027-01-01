@@ -1,6 +1,5 @@
 """Extra dev round after the last failed review round: one dev round with the verbatim text of every failed review, then the lead."""
 
-import json
 import os
 import sys
 import unittest
@@ -125,18 +124,16 @@ class ExtraReviewRoundTest(_SeqBase):
         self.assertEqual(r["action"], "ask_main")
         self.assertIn("review failed 3 rounds", r["message"])
 
-    def test_the_project_limits_replace_the_defaults_and_the_ask_names_the_one_in_force(self):
+    def test_the_ask_names_the_limit_in_force(self):
         first_fail = [dev("d1"), done("d1"), rev_dispatch("r1"), self.review_fail("r1", "one\n")]
         many_devs = [*first_fail[:-1], *(dev(f"x{i}") for i in range(MAX_TRIES)), first_fail[-1]]
         self.assertIn(f"{MAX_TRIES} dev tries used", self.capped(many_devs)["message"])
-        Path(self.d, "pipeline.local.json").write_text(json.dumps({"tool_settings": {"max_rounds": 1, "max_tries": MAX_TRIES + 3}}), encoding="utf-8")
-        one_round = self.nxt(first_fail)  # no Haiku rework came before: the extra round is a Sonnet session all the same
+        with mock.patch.object(steps_review, "MAX_ROUNDS", 1):
+            one_round = self.nxt(first_fail)  # no Haiku rework came before: the extra round is a Sonnet session all the same
         self.assertEqual((one_round["model"], EXTRA_ROUND_WHY in one_round["why"]), (MODEL_SONNET, True))
         again = [*first_fail, extra("d2"), done("d2"), rev_dispatch("r2"), self.review_fail("r2", "two\n")]
-        self.assertIn("review failed 2 rounds (limit 1, and the extra round", self.nxt(again)["message"])
-        self.assertEqual(self.capped(many_devs)["action"], "dispatch")
-        Path(self.d, "pipeline.local.json").write_text(json.dumps({"tool_settings": {"max_tries": 1}}), encoding="utf-8")
-        self.assertIn("1 dev tries used", self.capped(first_fail)["message"])
+        with mock.patch.object(steps_review, "MAX_ROUNDS", 1):
+            self.assertIn("review failed 2 rounds (limit 1, and the extra round", self.nxt(again)["message"])
 
     def capped(self, mine):
         return steps_dispatch.capped(self.a, TASK, mine, {"action": "dispatch", "agent": "dev"})

@@ -13,7 +13,7 @@ import time
 
 from . import fix_limit, gitx
 from .audit_format import audited_sha, stage_work_branch
-from .configuration import CLEAN, DONE, EV_DISPATCH, EV_RETRY, FIXES, REPORTS_DIR, SCRIPT, VERDICT_PREFIX, WORK_DIR, repo_dir, tool_cmd
+from .configuration import CLEAN, DONE, EV_DISPATCH, EV_RETRY, EXAMINER_MODEL, FIXES, REPORTS_DIR, SCRIPT, VERDICT_PREFIX, WORK_DIR, repo_dir, tool_cmd
 from .configuration.entry_flow import (
     EXAM_AGAIN_SUFFIX,
     EXAM_DIFF_INLINE_MAX,
@@ -24,7 +24,6 @@ from .configuration.entry_flow import (
     EXAM_RERUN_MARGIN_S,
     EXAM_RERUN_STEP,
     EXAM_STILL_WAY_OUT,
-    EXAMINER_MODEL_KEY,
     RERUN_FIXED,
     RERUN_NOT_RUN,
     RERUN_THERE,
@@ -177,7 +176,7 @@ def second_step(a, cfg, evs: list[dict], k: str, asked: list[dict], why: str) ->
             "way_out": EXAM_STILL_WAY_OUT.format(folder=folder, step=sid),
         }
     else:
-        found = step(sid, EXAMINER, cfg.get(EXAMINER_MODEL_KEY), prompt(a, cfg, evs, k, asked, drops), ok, None, why)
+        found = step(sid, EXAMINER, EXAMINER_MODEL, prompt(a, cfg, evs, k, asked, drops), ok, None, why)
     return {**found, EVENT_ASKED_KEY: asked}
 
 

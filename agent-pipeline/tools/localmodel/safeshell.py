@@ -5,7 +5,7 @@ import re
 import shlex
 import subprocess
 
-from pipeline.configuration import tool_setting
+from pipeline.configuration import SAFESHELL_TIMEOUT_S
 from pipeline.configuration.sandbox import UNTRUSTED_TREE_GIT_ENV
 
 try:
@@ -210,12 +210,12 @@ def check(cmd):
 
 
 def run(cmd, cwd, timeout=None):
-    """Output of CMD run in CWD with an empty environment; the check() reason when refused. TIMEOUT None: the SAFESHELL_TIMEOUT_S tool setting."""
+    """Output of CMD run in CWD with an empty environment; the check() reason when refused. TIMEOUT None: SAFESHELL_TIMEOUT_S."""
     why = check(cmd)
     if why:
         return "error: " + why
     if timeout is None:
-        timeout = tool_setting("SAFESHELL_TIMEOUT_S")
+        timeout = SAFESHELL_TIMEOUT_S
     try:
         p = subprocess.run(
             ["bash", "-c", cmd],

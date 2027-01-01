@@ -185,4 +185,4 @@ With `early_plan` on, the next phase is planned while the current one runs. It i
 - Public words: a project with `public_forbidden_words` in `pipeline.json` (or env `PIPELINE_PUBLIC_FORBIDDEN_WORDS`) gets a scan of every tracked text file before DONE; a hit is a `file:line: word` line. A private repo or an empty list skips it. Details: `practices/pipeline-dev.md`.
 - CI reads: PR CI status comes from `gh run list --commit <head sha>`, never `gh pr checks`.
 - Rework notes: name the file, the line and the replacement text.
-- Timed-out acceptance: a timed-out command is not a failure; the step ends BLOCKED with `timed out, not verified` (a real failure beside it keeps FAIL). The limit per command is `acceptance_timeout_s` in `tool_settings` (default 900 s). Skip only with `orch.py skip --step X --note "who verified it, how"`.
+- Timed-out acceptance: a timed-out command is not a failure; the step ends BLOCKED with `timed out, not verified` (a real failure beside it keeps FAIL). The limit per command is 900 s, or `limits.command_s` of `pipeline.json`. Skip only with `orch.py skip --step X --note "who verified it, how"`.

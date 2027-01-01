@@ -287,7 +287,7 @@ class RunTest(unittest.TestCase):
 
     def test_private_course_is_linked_for_the_run_when_the_prefix_is_set(self):
         d = make_repo("## Acceptance checklist\n- cmd: nested\n")
-        with open(os.path.join(d, "pipeline.json"), "w") as f:
+        with open(os.path.join(d, "pipeline.local.json"), "w") as f:
             f.write('{"nested_repo_dir_prefix": "workspace/"}')
         with open(os.path.join(d, ".git", "info", "exclude"), "a") as f:
             f.write("workspace/*\n")  # a link stays only where git ignores it

@@ -84,6 +84,7 @@ from .plan_gap_keys import consecutive_repeats
 from .plan_gate_cmd import task_gate_problems
 from .plan_gatemode import check_gate_modes
 from .plan_hook_site import check_hook_site
+from .plan_host_key import host_key_warnings
 from .plan_hub_chain import hub_chain_warnings
 from .plan_kinds import check_kinds
 from .plan_lint import shared_file_errors, test_env_errors, ux_vars_errors
@@ -116,7 +117,6 @@ from .plan_rules_done import feat_title_problems, subprocess_guard_problems
 from .plan_rules_gates import check_docs_target, check_docs_wave, check_gate_mentions, check_task_size, check_unlisted_prereq, git_state, protected_gates
 from .plan_rules_scope import check_scope_boundary
 from .plan_scan_tool import check_scan_tool
-from .plan_shape_pins import shape_pin_warnings
 from .plan_shell_syntax import shell_syntax_problem
 from .plan_testcmd import (
     check_bare_test_runner,
@@ -277,7 +277,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += _test_syntax_problems(d, ents)
     probs += task_gate_problems(d, ents, project(workspace(d)))
     probs += feat_title_problems(d, read_text(tasks_path(d)))
-    probs += shape_pin_warnings(d, ents, workspace(d))
+    probs += host_key_warnings(d, ents, workspace(d))
     tracked = tracked_files(repo)  # one git call for both repo rules
     probs += mode_644_problems(d, ents, repo, tracked) + const_drift_problems(d, ents, repo, tracked)
     probs += reply_stubs_problems(d, ents, repo, tracked)

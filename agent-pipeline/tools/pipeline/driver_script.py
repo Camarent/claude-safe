@@ -19,11 +19,14 @@ from .configuration import (
     ENV_SLOW_STEP,
     GATE_STEP_CEILINGS,
     GATE_STEP_SCRIPTS,
+    HEARTBEAT_S,
     SCRIPT_OUTPUT_MAX,
     STEP_COMMAND_LIMITS,
     TOOLS_DIR,
     UX_BUILD_TIMEOUT_S,
+    UX_PROBE_TIMEOUT_S,
     UX_RUN_SCRIPT,
+    UX_WAIT_UP_S,
     VERDICT_PREFIX,
     setting_key,
 )
@@ -49,15 +52,15 @@ def _step_ceiling(cmd, workspace=None) -> tuple[float, str]:
     limits = [(float(util.tool_setting("SCRIPT_TIMEOUT_S", workspace)), "SCRIPT_TIMEOUT_S")]
     for script in map(os.path.basename, cmd.split()):
         if name := STEP_COMMAND_LIMITS.get(script):
-            room = _ux_start_s(workspace) if script == UX_RUN_SCRIPT else 0
+            room = _ux_start_s() if script == UX_RUN_SCRIPT else 0
             limits.append((float(util.tool_setting(name, workspace)) + room, name))
     seconds, name = max(limits, key=lambda row: row[0])
     return seconds, setting_key(name)
 
 
-def _ux_start_s(workspace) -> float:
+def _ux_start_s() -> float:
     """-> the seconds ux_run may use before its screenshots: the build, then one probe and one second of sleep per poll of the served url."""
-    return UX_BUILD_TIMEOUT_S + util.tool_setting("UX_WAIT_UP_S", workspace) * (util.tool_setting("UX_PROBE_TIMEOUT_S", workspace) + 1)
+    return UX_BUILD_TIMEOUT_S + UX_WAIT_UP_S * (UX_PROBE_TIMEOUT_S + 1)
 
 
 def script_step_limit(cfg, cmd="", workspace=None) -> float:
@@ -74,8 +77,8 @@ def _say(line: str) -> None:
 
 
 def _wait(p, limit: float, cmd: str) -> tuple:
-    """p.communicate() up to limit seconds, with a heartbeat line every HEARTBEAT_S tool setting seconds. Raises TimeoutExpired at the limit, as communicate does."""
-    beat = float(util.tool_setting("HEARTBEAT_S"))
+    """p.communicate() up to limit seconds, with a heartbeat line every HEARTBEAT_S seconds. Raises TimeoutExpired at the limit, as communicate does."""
+    beat = HEARTBEAT_S
     waited = 0.0  # seconds of the limit the waits so far used: each wait that times out used its full chunk
     while True:
         chunk = min(beat, limit - waited)

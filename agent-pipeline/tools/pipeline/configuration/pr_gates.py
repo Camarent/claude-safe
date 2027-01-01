@@ -13,12 +13,6 @@ PROJECT_VENV_BIN = (
     "venv",
     "bin",
 )  # the project venv's bin dir, relative to the repo root (the dev.sh UV_PROJECT_ENVIRONMENT default); put first on the CI-like PATH
-CI_PATH_LEGACY_KEY = (
-    "ci_like_path"  # the tool_settings key renamed to ci_path; a pipeline.json that still sets it is ignored with a stderr warning naming ci_path
-)
-CI_PATH_LEGACY_ENV = (
-    "CI_LIKE_PATH"  # the env override suffix renamed to CI_PATH (CS_CI_LIKE_PATH); still read as a fallback, with a stderr warning naming CS_CI_PATH
-)
 LOCK_CHECK_ARGS = ("scripts/dev.sh", "lockcheck")  # pr-ready runs this in the repo: exit 1 = the venv differs from uv.lock
 LOCK_DRIFT_MSG = "venv differs from uv.lock: run scripts/dev.sh sync"  # the pr-ready warning when LOCK_CHECK_ARGS exits 1 (never blocks)
 # pr-ready check runs: conclusions that count as red (a check run that did not pass or was not run to the end)

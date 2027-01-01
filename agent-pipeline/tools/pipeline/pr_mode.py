@@ -9,7 +9,18 @@ from collections.abc import Mapping
 from urllib.parse import urlparse
 
 from . import gitx
-from .configuration import GIT_MIN_VERSION, GIT_SAFE_ENV, GIT_TIMEOUT_S, GITHUB_HOSTS, project, repo_path, tool_cmd, tool_setting, work_branch
+from .configuration import (
+    GIT_MIN_VERSION,
+    GIT_REMOTE,
+    GIT_SAFE_ENV,
+    GIT_TIMEOUT_S,
+    GITHUB_HOSTS,
+    LOCAL_CONFIG_FILE,
+    project,
+    repo_path,
+    tool_cmd,
+    work_branch,
+)
 from .util import swallowed
 
 GH_CRED = "credential.helper=!gh auth git-credential"
@@ -39,7 +50,7 @@ def is_git(a) -> bool:
 
 
 def has_origin(a) -> bool:
-    r = _git(repo_path(a.dir), "remote", "get-url", tool_setting("GIT_REMOTE"))
+    r = _git(repo_path(a.dir), "remote", "get-url", GIT_REMOTE)
     return bool(r and r.returncode == 0)
 
 
@@ -62,7 +73,7 @@ def parse_remote(url) -> tuple[str, str]:
 
 
 def origin_url(repo) -> str:
-    r = _git(repo, "remote", "get-url", tool_setting("GIT_REMOTE"))
+    r = _git(repo, "remote", "get-url", GIT_REMOTE)
     return r.stdout.strip() if r and r.returncode == 0 else ""
 
 
@@ -73,7 +84,7 @@ def origin_parts(repo) -> tuple[str, str]:
 
 
 def github_origin(a) -> bool:
-    """True when `origin` is on a GitHub host (`github_hosts` in pipeline.json, default GITHUB_HOSTS; an empty list turns the check off)."""
+    """True when `origin` is on a GitHub host (`github_hosts` in pipeline.local.json, default GITHUB_HOSTS; an empty list turns the check off)."""
     hosts = project(a.dir).get("github_hosts", GITHUB_HOSTS)
     host = origin_parts(repo_path(a.dir))[0]  # '' = a local path or unparsable URL: no host to reject
     return not hosts or not host or host in [h.lower() for h in hosts]
@@ -91,7 +102,7 @@ def git_too_old(repo) -> str:
 def down_reason(a) -> str:
     """Why the PR flow is off although wanted: names the cause (never silent)."""
     if not github_origin(a):
-        return f"`origin` is not on a GitHub host ({', '.join(project(a.dir).get('github_hosts', GITHUB_HOSTS))}); set `github_hosts` in pipeline.json for GitHub Enterprise"
+        return f"`origin` is not on a GitHub host ({', '.join(project(a.dir).get('github_hosts', GITHUB_HOSTS))}); set `github_hosts` in {LOCAL_CONFIG_FILE} for GitHub Enterprise"
     return "`gh` is missing or not logged in (`gh auth status` fails)"
 
 

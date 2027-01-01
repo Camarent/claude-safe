@@ -1,4 +1,4 @@
-"""The tools that read pipeline.json without the loader understand a file in the new form, and the start commands name its old settings."""
+"""The tools that read pipeline.json without the loader read its keys, and each start command stops on a wrong file with the error alone."""
 
 import contextlib
 import io
@@ -9,19 +9,16 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
 from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import qrun
-from pipeline import affected, cli_plan, cli_wave, prepare_checks, prepare_repo, settings_notice
+from pipeline import affected, prepare_checks, prepare_repo
 from pipeline.configuration import ENV_AGENT_SESSION
-from pipeline.configuration.removed import REMOVED_SETTINGS
 from search.ctx_config import indexed_repos
 
 CHECK = {"name": "unit", "cmd": "sh unit.sh"}
-MAX_TASKS_LINE = "pipeline.json: `max_tasks` is ignored: the pipeline sets this itself; delete it"
 
 
 class FolderTest(unittest.TestCase):
@@ -29,9 +26,6 @@ class FolderTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = os.path.realpath(tmp.name)
-        told: Any = mock.patch.object(settings_notice, "_TOLD", set())
-        told.start()
-        self.addCleanup(told.stop)
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
@@ -81,7 +75,7 @@ class ReadersTest(FolderTest):
             self.assertEqual(qrun._test_env(), {"QT_WORD": "plain", "QT_PATH": f"{self.root}/conf/a.toml", "QT_URL": "http://host/x", "QT_HERE": self.root})
 
     def test_the_code_index_covers_the_repo_and_the_ones_nested_in_it(self):
-        self.write({"nested_repos": {"dir": "sub/"}, "context": {"index": ["other/*"]}})
+        self.write({"nested_repos": {"dir": "sub/"}})
         for repo in (self.root, os.path.join(self.root, "sub", "one")):
             subprocess.run(["git", "init", "-q", repo], check=True)
         self.assertEqual(indexed_repos(self.root), [self.root, os.path.join(self.root, "sub", "one")])
@@ -94,17 +88,15 @@ class ReadersTest(FolderTest):
 
     def test_prepare_checks_read_the_new_keys(self):
         self.write({"checks": {"task": [CHECK, {"name": "links", "cmd": "no-such-program-here x"}]}})
-        self.assertFalse(prepare_checks.worktrees_missing(self.root))
         self.assertEqual(prepare_checks.gates_missing(self.root), [])
         self.assertIn("`no-such-program-here`", prepare_checks.docs_links_missing(self.root)[0])
         self.write({"setup": ["true"], "release": {"version_files": [{"path": "VERSION", "pattern": "(?P<version>.+)"}]}})
         self.assertIn("'VERSION' is not a file", prepare_checks.release_problems(self.root)[0])
 
-    def test_prepare_repo_adds_the_formatter_under_the_name_of_the_files_form(self):
+    def test_prepare_repo_adds_the_formatter_when_the_file_has_none(self):
         with mock.patch.object(prepare_repo, "_format_cmd", return_value="make fmt"):
             for before, added in (
                 ({"checks": {"task": [CHECK]}}, {"format": "make fmt"}),
-                ({"gates": [CHECK]}, {"dev_format_cmd": "make fmt"}),
                 ({"format": "fix {files}"}, {}),
             ):
                 with self.subTest(before):
@@ -113,50 +105,8 @@ class ReadersTest(FolderTest):
                     self.assertEqual(json.loads(self.text()), {**before, **added})
 
 
-class MigrateTest(FolderTest):
-    def migrate(self):
-        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
-            code = prepare_repo.main(["--dir", self.root, "--migrate"])
-        return code, out.getvalue(), err.getvalue()
-
-    def test_it_prints_the_new_form_and_writes_nothing(self):
-        self.write({"worktrees": True, "gates": [CHECK], "worktree_setup": ["a"], "acceptance_prep": ["a", "b"], "prereview": True})
-        before = self.text()
-        code, out, err = self.migrate()
-        self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out), {"setup": ["a"], "build": ["a", "b"], "checks": {"task": [CHECK]}})
-        self.assertIn("pipeline.json: left out: `prereview`, because it is ignored: ", err)
-        self.assertIn("`build` repeats `setup`", err)
-        self.assertEqual((self.text(), os.listdir(self.root)), (before, ["pipeline.json"]))
-
-    def test_it_names_what_it_leaves_out(self):
-        self.write({"gates": [CHECK], "checks": {"task": [CHECK]}, "env": {"A": "private"}, "test_env": {"A": "private"}, "artifacts": {}})
-        _, out, err = self.migrate()
-        self.assertEqual(json.loads(out), {"env": {"A": "private"}, "checks": {"task": [CHECK]}})
-        for name in ("gates", "test_env", "artifacts"):
-            self.assertIn(f"pipeline.json: left out: `{name}`, because ", err)
-        self.assertNotIn("private", err)
-
-    def test_an_agent_session_gets_no_output(self):
-        self.write({"env": {"A": "private"}})
-        os.environ[ENV_AGENT_SESSION] = "1"
-        code, out, err = self.migrate()
-        self.assertEqual((code, out), (2, ""))
-        self.assertIn("run it in your own shell", err)
-        self.assertNotIn("private", err)
-
-    def test_a_file_it_cannot_read_gives_an_error_and_no_output(self):
-        for text in ("", "{", "[]", '{"checks": []}'):
-            with self.subTest(text):
-                Path(self.root, "pipeline.json").write_text(text, encoding="utf-8")
-                code, out, err = self.migrate()
-                self.assertEqual((code, out), (1, ""))
-                self.assertTrue(err.startswith("pipeline.json: "), err)
-
-
 class WrongFileTest(FolderTest):
     def test_each_start_command_gives_the_message_and_no_traceback(self):
-        self.write({"limits": {"command_s": "60"}})
         stage = Path(self.root, ".work", "f")
         stage.mkdir(parents=True)
         (stage / "TASKS.md").write_text("# f\n\n## Tasks\n", encoding="utf-8")
@@ -170,55 +120,17 @@ class WrongFileTest(FolderTest):
             ("wave.py", ["run", "f"], 2),
             ("pipeline/prepare_repo.py", ["--check"], 1),
         ):
-            with self.subTest(script=script, args=args):
-                cmd = [sys.executable, os.path.join(TOOLS, script), *args, "--dir", self.root]
-                done = subprocess.run(cmd, cwd=self.root, env=env, capture_output=True, text=True, check=False, timeout=60)
-                self.assertEqual(done.returncode, code, done.stderr)
-                self.assertIn("pipeline.json: `limits.command_s` must be a number of seconds above 0", done.stderr)
-                self.assertNotIn("Traceback", done.stdout + done.stderr)
-
-
-class NoticeTest(FolderTest):
-    def told(self, call):
-        with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
-            code = call()
-        return code, [line for line in err.getvalue().splitlines() if line.startswith("pipeline.")]
-
-    def test_each_source_is_named_and_told_once(self):
-        self.write({"gates": [CHECK]})
-        self.write({"gate_heavy": True}, "pipeline.local.json")
-        expected = ["pipeline.json: `gates` is now `checks.task`", f"pipeline.local.json: `gate_heavy` is ignored: {REMOVED_SETTINGS['gate_heavy']}; delete it"]
-        self.assertEqual(self.told(lambda: settings_notice.tell(self.root, {}))[1], expected)
-        self.assertEqual(self.told(lambda: settings_notice.tell(self.root, {}))[1], [])
-
-    def test_an_agent_session_and_a_broken_file_get_no_line(self):
-        self.write({"gates": []})
-        self.assertEqual(self.told(lambda: settings_notice.tell(self.root, {ENV_AGENT_SESSION: "1"}))[1], [])
-        Path(self.root, "pipeline.json").write_bytes(b"\xff{")
-        self.assertEqual(self.told(lambda: settings_notice.tell(self.root, {}))[1], [])
-
-    def test_plan_check_prints_the_lines_and_keeps_its_exit_code(self):
-        stage = Path(self.root, ".work", "f")
-        stage.mkdir(parents=True)
-        (stage / "TASKS.md").write_text("# f\n\n## Tasks\n", encoding="utf-8")
-        codes = []
-        for data in ({"max_tasks": 30}, {}):
-            self.write(data)
-            code, lines = self.told(lambda: cli_plan.main(["check", "--dir", self.root, "--stage", "f"]))
-            codes.append(code)
-            self.assertEqual([line for line in lines if "is ignored" in line], [MAX_TASKS_LINE] if data else [])
-        self.assertEqual(codes[0], codes[1])
-
-    def test_plan_run_and_wave_run_print_the_lines(self):
-        self.write({"max_tasks": 30})
-        line = MAX_TASKS_LINE
-        with mock.patch.object(cli_plan.plan_run_guard, "run_refusal", return_value="stop"):
-            _, lines = self.told(lambda: cli_plan.main(["run", "--dir", self.root, "--feature", "f", "--prompt-file", "p", "--dry-run"]))
-        self.assertEqual(lines, [line])
-        settings_notice._TOLD.clear()
-        with mock.patch.object(cli_wave, "cmd_run", return_value=7):
-            code, lines = self.told(lambda: cli_wave.main(["run", "--dir", self.root, "--stage", "f/phases/01"]))
-        self.assertEqual((code, [found for found in lines if "is ignored" in found]), (7, [line]))
+            for data, words in (
+                ({"limits": {"command_s": "60"}}, "pipeline.json: `limits.command_s` must be a number of seconds above 0"),
+                ({"gates": [CHECK]}, "pipeline.json: `gates` is now `checks.task`"),
+            ):
+                self.write(data)
+                with self.subTest(script=script, args=args, data=data):
+                    cmd = [sys.executable, os.path.join(TOOLS, script), *args, "--dir", self.root]
+                    done = subprocess.run(cmd, cwd=self.root, env=env, capture_output=True, text=True, check=False, timeout=60)
+                    self.assertEqual(done.returncode, code, done.stderr)
+                    self.assertIn(words, done.stderr)
+                    self.assertNotIn("Traceback", done.stdout + done.stderr)
 
 
 if __name__ == "__main__":

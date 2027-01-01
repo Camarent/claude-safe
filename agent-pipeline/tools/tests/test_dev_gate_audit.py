@@ -81,7 +81,7 @@ class WarnTaskTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         os.makedirs(os.path.join(self.ws, WORK_DIR, STAGE))
-        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.ws, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"worktrees": True, "gates": [{"name": "full", "cmd": FULL}]}, f)
         os.makedirs(os.path.join(self.cfg_dir, "projects", "proj"))
 

@@ -1,4 +1,4 @@
-"""Bridge from the wave runner to wt.py: the job worktrees of a task, only when pipeline.json has `"worktrees": true`."""
+"""Bridge from the wave runner to wt.py: the job worktrees of a task, off only when a setting of this PC says `"worktrees": false`."""
 
 import os
 import sys

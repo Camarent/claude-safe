@@ -35,7 +35,7 @@ class T(unittest.TestCase):
         os.makedirs(self.d)
 
     def cfg(self, **kw):
-        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.ws, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump(kw, f)
 
     def task(self, test_line):

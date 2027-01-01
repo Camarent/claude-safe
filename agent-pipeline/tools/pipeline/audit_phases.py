@@ -30,6 +30,7 @@ from .configuration import (
     EV_REPORT,
     EV_RETRY,
     EV_SKIP,
+    EXAMINER_MODEL,
     FIX_ROUNDS_MAX,
     FIXES,
     FRESHNESS_AUDITOR,
@@ -38,7 +39,7 @@ from .configuration import (
     MODEL_SONNET,
     tool_cmd,
 )
-from .configuration.entry_flow import EXAMINER_MODEL_KEY, FILE_FINDINGS_STEP
+from .configuration.entry_flow import FILE_FINDINGS_STEP
 from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .entry_leftovers import filed_clause
@@ -138,7 +139,7 @@ def _build_audit(a, cfg, run: AuditRun, spec: AuditStep, earlier: str) -> dict:
     spec.esc: the Opus rerun after the first pass said ESCALATE (id `k` + escalate suffix, same report file)."""
     flags, k, ag, suffix, esc, why = run.flags, spec.k, spec.ag, spec.suffix, spec.esc, spec.why
     if ag == EXAMINER:
-        return step(k, ag, cfg.get(EXAMINER_MODEL_KEY), exam_prompt(a, cfg, k, earlier), {*spec.ok, NOT_CHECKED}, None, why)
+        return step(k, ag, EXAMINER_MODEL, exam_prompt(a, cfg, k, earlier), {*spec.ok, NOT_CHECKED}, None, why)
     effort, model = _audit_effort_model(flags, ag, suffix, run.small)
     if esc:
         model = AUDITOR_ESCALATE_MODEL

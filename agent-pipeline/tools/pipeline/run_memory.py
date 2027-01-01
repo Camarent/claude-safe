@@ -9,8 +9,7 @@ import time
 from collections.abc import Callable, Generator, Iterable
 
 from . import proc_tree
-from .configuration import GATE_SLOTS_DEFAULT, RUN_MEMORY_FREE_SHARE, RUN_MEMORY_POLL_S
-from .configuration.literals import tool_setting
+from .configuration import GATE_SLOTS_DEFAULT, RUN_MEMORY_FREE_SHARE, RUN_MEMORY_POLL_S, RUN_MEMORY_SHARE
 
 KB_PER_MB = 1024
 
@@ -29,10 +28,10 @@ def _kb_field(path: str, field: str) -> int:
 
 
 def limit_mb() -> float:
-    """-> the most MB one run may hold now: the `run_memory_share` tool setting times the memory of the host, divided by GATE_SLOTS_DEFAULT while less than
+    """-> the most MB one run may hold now: RUN_MEMORY_SHARE times the memory of the host, divided by GATE_SLOTS_DEFAULT while less than
     RUN_MEMORY_FREE_SHARE of that memory is free; 0.0 when the host does not tell (no limit)."""
     total = _kb_field("/proc/meminfo", "MemTotal")
-    limit = tool_setting("RUN_MEMORY_SHARE") * total / KB_PER_MB
+    limit = RUN_MEMORY_SHARE * total / KB_PER_MB
     free = _kb_field("/proc/meminfo", "MemAvailable")
     return limit / GATE_SLOTS_DEFAULT if 0 < free < RUN_MEMORY_FREE_SHARE * total else limit
 
@@ -50,7 +49,7 @@ def used_mb(pids: Iterable[int]) -> float:
 
 
 def _over(used: float, limit: float) -> str:
-    return f"FAILED: memory limit: the command held {used:.0f} MB, over its limit of {limit:.0f} MB (tool setting run_memory_share); it was stopped alone"
+    return f"FAILED: memory limit: the command held {used:.0f} MB, over its limit of {limit:.0f} MB (RUN_MEMORY_SHARE of the pipeline); it was stopped alone"
 
 
 @contextlib.contextmanager

@@ -18,10 +18,10 @@ from .configuration import (
     SCOPE_NOTES_DIR,
     SYSTEM_FLAG,
     VIBE_CLAUDE_ONLY_TOOLS,
+    VIBE_MAX_DENIALS,
     VIBE_PATH_RULE,
     WORK_DIR,
     tool_cmd,
-    tool_setting,
 )
 from .configuration.handoff import GUIDELINES_HEAD, SHARED_MARK
 from .report_preflight import done_line
@@ -34,7 +34,7 @@ MUTATION_ASKED = re.compile(rf"\b{MUTATION_LABEL}\b", re.I)  # the Done line ask
 
 def _cap_line() -> str:
     """-> the refusal-cap bullet of the tool notes, with the cap the run really uses (VIBE_MAX_DENIALS; 0 = no cap)."""
-    cap = tool_setting("VIBE_MAX_DENIALS")
+    cap = VIBE_MAX_DENIALS
     if not cap:
         return "- No cap on refused calls in this run. When a refusal cannot be re-formed, stop and reply `BLOCKED: <what you need>`."
     return f"- The run stops with a BLOCKED answer at the cap of {cap} refused calls. When a refusal cannot be re-formed, stop and reply `BLOCKED: <what you need>`."

@@ -13,7 +13,6 @@ from pipeline import claude, claude_proc, providers, routed_session
 from pipeline import session as session_mod
 
 NOTICE = "You've hit your 5-hour limit · resets 8pm (UTC)"
-SETTINGS = {"LIMIT_RECHECK_S": 900, "LIMIT_PROBE_TIMEOUT_S": 120, "LIMIT_PROBE_PROMPT": "Reply with the word ok."}
 
 
 class FakeClock:
@@ -42,7 +41,7 @@ class LimitProbeTest(unittest.TestCase):
         with (
             mock.patch.object(claude, "run_claude", side_effect=results) as run,
             mock.patch.object(claude, "limit_wait", side_effect=[limit, None]),
-            mock.patch.object(claude, "tool_setting", return_value=recheck),
+            mock.patch.object(session_mod, "LIMIT_RECHECK_S", recheck),
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
@@ -98,7 +97,7 @@ class LimitProbeTest(unittest.TestCase):
         with (
             mock.patch.object(claude, "run_claude", side_effect=results) as run,
             mock.patch.object(claude, "limit_wait", return_value=claude.LimitWait(2000.0, True)),
-            mock.patch.object(claude, "tool_setting", return_value=900),
+            mock.patch.object(session_mod, "LIMIT_RECHECK_S", 900),
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
             claude.kill_on_signal(),
@@ -123,10 +122,7 @@ class LimitProbeTest(unittest.TestCase):
 
 class LimitProbeFunctionTest(unittest.TestCase):
     def probe_answers(self, res):
-        with (
-            mock.patch.object(claude, "run_claude", return_value=res) as run,
-            mock.patch.object(claude, "tool_setting", side_effect=SETTINGS.__getitem__),
-        ):
+        with mock.patch.object(claude, "run_claude", return_value=res) as run:
             answer = claude.limit_probe("/somewhere")()
         return answer, run
 
@@ -152,8 +148,8 @@ class RoutedProbeWiringTest(unittest.TestCase):
         with (
             mock.patch.object(claude, "run_claude", side_effect=results) as run,
             mock.patch.object(claude, "limit_wait", side_effect=limited_only_on_notice),
-            mock.patch.object(claude, "tool_setting", side_effect=SETTINGS.__getitem__),
             mock.patch.object(providers, "fallback_route", return_value=None),
+            mock.patch.object(claude, "claude_args", return_value=["-p", "ok"]),  # the arguments of the probe read the project settings with git
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):

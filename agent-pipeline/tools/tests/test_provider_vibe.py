@@ -12,7 +12,19 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, vibe_guard
 from pipeline import provider_vibe as pv
-from pipeline.configuration import ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, TOOLS_DIR, VIBE_TURN_CAP_MARK, tool_setting
+from pipeline.configuration import (
+    ENV_OUTPUT_FILES,
+    ENV_REPORT_FILE,
+    ENV_SCRATCH_DIR,
+    MISTRAL_LARGE,
+    PRACTICES_DIR,
+    TOOLS_DIR,
+    VIBE_BACKOFF_S,
+    VIBE_MAX_PARALLEL,
+    VIBE_RETRIES,
+    VIBE_TIME_CAP_S,
+    VIBE_TURN_CAP_MARK,
+)
 from tests.support.tmpdirs import tracked_mkdtemp
 
 KEY = "sk-test-FAKEKEY-123"
@@ -276,7 +288,7 @@ class VibeTests(unittest.TestCase):
         self.assertFalse(os.path.exists(call["vibe_home"]), "the private home is removed when the run ends")
 
     def test_transient_failures_retry_then_clean_failure(self):
-        retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
+        retries, backoff = VIBE_RETRIES, VIBE_BACKOFF_S
         for mode in ("rate", "server", "network"):
             with self.subTest(mode=mode):
                 self.log = os.path.join(self.tmp, f"calls-{mode}.jsonl")
@@ -295,7 +307,7 @@ class VibeTests(unittest.TestCase):
 
     def test_the_time_cap_spans_the_retries_so_a_transient_failure_past_it_is_not_retried(self):
         # the cap is for the whole run: a transient failure on attempt 1 with 1 s of cap left and a 5 s backoff must not start a retry
-        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "1"}):
+        with mock.patch.object(pv, "VIBE_TIME_CAP_S", 1):
             res = pv.run(ROUTE, "mode=rate", self.cwd, 30, {}, AGENT_TOOLS, shape=claude.usage, vibe_cmd=self.vibe, sleep=self.sleeps.append, clock=lambda: 0.0)
         self.assertEqual(len(self.calls()), 1)
         self.assertEqual(self.sleeps, [])
@@ -311,7 +323,7 @@ class VibeTests(unittest.TestCase):
             now[0] += 0.5
             return real(cmd, route, prompt, cwd, timeout, **kw)
 
-        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "10"}), mock.patch.object(pv, "_run_once", side_effect=timed):
+        with mock.patch.object(pv, "VIBE_TIME_CAP_S", 10), mock.patch.object(pv, "_run_once", side_effect=timed):
             res = self.run_mode("rate", clock=lambda: now[0])
         self.assertGreaterEqual(len(timeouts), 2, "a transient failure with time left retries")
         self.assertEqual(timeouts[0], 10)
@@ -344,7 +356,7 @@ class VibeTests(unittest.TestCase):
         self.assertFalse(res["clean_failure"])
 
     def test_a_run_past_the_time_cap_is_stopped_and_reruns_on_claude(self):
-        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "0.3"}):
+        with mock.patch.object(pv, "VIBE_TIME_CAP_S", 0.3):
             res = self.run_mode("hang")
         self.assertTrue(res["clean_failure"])
         self.assertIn("timed out", res["error"])
@@ -365,7 +377,7 @@ class VibeTests(unittest.TestCase):
         self.assertEqual(self.sleeps, [])
 
     def test_concurrency_capped_by_max_parallel(self):
-        cap = tool_setting("VIBE_MAX_PARALLEL")
+        cap = VIBE_MAX_PARALLEL
         threads = [threading.Thread(target=self.run_mode, args=("concurrent",)) for _ in range(cap + 2)]
         for t in threads:
             t.start()
@@ -457,7 +469,7 @@ class FailureKindTests(unittest.TestCase):
     def test_default_cap_is_above_every_route_time_limit(self):
         from pipeline.configuration import PROVIDER_ROUTES
 
-        self.assertGreater(tool_setting("VIBE_TIME_CAP_S"), max(r[-1] for r in PROVIDER_ROUTES))
+        self.assertGreater(VIBE_TIME_CAP_S, max(r[-1] for r in PROVIDER_ROUTES))
 
 
 class RemoveHomeTests(unittest.TestCase):

@@ -261,7 +261,7 @@ LIZARD_NOTE = (
 
 
 CI_DRIFT_NOTE = (
-    " The task mentions ci_drift_ignore: change only the ci_drift_ignore list in pipeline.json, one entry as the pr-ready message hints, never a gate."
+    " The task is about a CI-only command: change only the `only` list of `ci` in pipeline.json, one entry as the pr-ready message hints, never a gate."
 )
 
 

@@ -4,7 +4,7 @@
 
 - UI selectors: each UI element or term a Done line names gets its selector or source field (path symbol), checked against the code before the task is written. A thing the screen does not draw yet is named as new, with the file that will draw it.
 
-- UI flows: when pipeline.json sets `ux_flows` and a task adds or changes a screen, the same task updates the flows file (a flow that reaches the screen, with `covers` globs of the files that render it). `cs-plan check` warns `ux-flows:` for planned UI files no flow covers.
+- UI flows: when pipeline.json sets `ui.flows` and a task adds or changes a screen, the same task updates the flows file (a flow that reaches the screen, with `covers` globs of the files that render it). `cs-plan check` warns `ux-flows:` for planned UI files no flow covers.
 
 - CI parity: a task that makes a test stricter (a skip becomes a failure) or adds a tool requirement also updates `.github/workflows` in the same phase. Why: local gates cannot see a tool only CI lacks, so the PR check goes red after the merge. List the workflow file under Predicted paths and name the tool in `Done:`.
 
@@ -58,7 +58,7 @@
 - Registry files: tasks never edit an append-only list; the rule is in practices/planning.md.
 
 - Time-based tests: a test that needs real time (sleep, timing threshold, `now`) or writes a shared file, folder, port or global signals code that is not separated, and it flakes in parallel task gates.
-- Plan the fix, not the test: the task injects the clock (a `now` argument, a fake clock advanced by hand) and gives each test its own temp dir and port. Only when truly impossible does the test go to the project's `gates_merge` (merge gate only), and the task says why. Never plan a loosened threshold, a retry or a skip.
+- Plan the fix, not the test: the task injects the clock (a `now` argument, a fake clock advanced by hand) and gives each test its own temp dir and port. Only when truly impossible does the test go to the project's `checks.merge` (merge gate only), and the task says why. Never plan a loosened threshold, a retry or a skip.
 
 - Nested repos: list each nested-repo file under Predicted paths, one task each; `cs-plan check` warns `open-edit:`.
 

@@ -77,7 +77,7 @@ class PlanPhaseRedBase(unittest.TestCase):
             t.write(f"## Tasks\n- [ ] {TASK} one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
         with open(os.path.join(self.folder, TASK + ".md"), "w", encoding="utf-8") as t:
             t.write(f"Type: code\nPredicted paths: {TEST_FILE}\nTest: {GATE_CMD}\nDone: the feature works\n")
-        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as t:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as t:
             json.dump(GATE_CFG, t)
         self.a = cli_wave.argparse.Namespace(feature="F", dir=self.d)
         self.phase = {"dir": "02-b", "goal": "b", "done_when": "true", "depends": [], "paths": [TEST_FILE], "status": "open", "tasks": 0}

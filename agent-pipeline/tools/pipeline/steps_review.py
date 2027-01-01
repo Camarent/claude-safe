@@ -29,6 +29,7 @@ from .configuration import (
     ESCALATE,
     EV_REPORT,
     FAIL,
+    MAX_ROUNDS,
     NIT_PASS_WHY,
     NIT_TIER_ROUNDS,
     PASS,
@@ -62,7 +63,6 @@ from .steps_dispatch import (
     no_commit_ask,
     plan_fix,
     reviews_file,
-    step_limit,
     task_gates_on,
     task_type,
 )
@@ -193,14 +193,14 @@ def _fail_or_escalate(a, task, mine, rid, s, last, deps: ReviewerDeps) -> dict |
         last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and marks(last)[MARK_NIT_ONLY] and not last.get(UNFINISHED_KEY)
     ):  # nits only after N failed rounds: no defect left, PASS with the nits as notes
         return _nit_pass(a, task, mine, rid, last, deps.log)
-    if s.rounds >= (limit := step_limit(a, "MAX_ROUNDS")):
+    if s.rounds >= MAX_ROUNDS:
         used = extra_rounds_used(a, task, mine)
         if used < deps.extra_rounds:  # never the lead before a stronger session tried
             return _extra_round(a, task, mine, rid, deps.disp)
         also = EXTRA_ROUND_FAILED if used else ""
         return {
             "action": "ask_main",
-            "message": f"{task['id']}: review failed {s.rounds} rounds (limit {limit}{also}); findings {last['file']}" + hint(a, task["id"]),
+            "message": f"{task['id']}: review failed {s.rounds} rounds (limit {MAX_ROUNDS}{also}); findings {last['file']}" + hint(a, task["id"]),
         }
     # first FAIL: Haiku rework; Sonnet once the failed rounds passed HAIKU_REWORK_TRIES (e1.model_for, event a)
     return deps.disp(a, task, rid, "dev", rework=last["file"], mine=mine)

@@ -1,13 +1,13 @@
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import commit
+from pipeline.configuration import COMMIT_TRAILER
 from tests.support.tmpdirs import tracked_tmpdir
 
 
@@ -41,15 +41,7 @@ class CommitTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         msg = git(self.d, "log", "-1", "--format=%B").stdout
         self.assertTrue(msg.startswith("feat(tools): add x"))
-        self.assertIn(commit.trailer(), msg)
-
-    def test_trailer_from_the_workspace_config(self):
-        ws = tempfile.TemporaryDirectory()
-        self.addCleanup(ws.cleanup)
-        Path(ws.name, "pipeline.json").write_text('{"commit_trailer": "Co-Authored-By: X <x@x>"}')
-        self.assertEqual(commit.trailer(ws.name), "Co-Authored-By: X <x@x>")
-        self.assertEqual(commit.main(["--subject", "feat(MyFeature): add x", "--dir", self.d, "--workspace", ws.name]), 0)
-        self.assertIn("Co-Authored-By: X <x@x>", git(self.d, "log", "-1", "--format=%B").stdout)
+        self.assertIn(COMMIT_TRAILER, msg)
 
     def test_revert_and_reapply_subjects_accepted(self):
         for subj in ('Revert "feat(tools): add x"', 'Reapply "feat(tools): add x"'):

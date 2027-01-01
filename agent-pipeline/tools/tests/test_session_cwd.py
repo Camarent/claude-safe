@@ -34,7 +34,7 @@ class TestSessionCwd(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = tmp.name
         with open(os.path.join(self.root, "pipeline.json"), "w") as f:  # worktree mode on for the project dir
-            f.write('{"worktrees": true}')
+            f.write("{}")
         self.wt = os.path.join(self.root, "wt-task-1")
         self.c = SimpleNamespace(
             a=SimpleNamespace(stage="s", dir=self.root),

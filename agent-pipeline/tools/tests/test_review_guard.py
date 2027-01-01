@@ -149,7 +149,7 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(env, {ENV_SCRATCH_DIR: want, "TMPDIR": want})
         self.assertTrue(os.path.isdir(want))
         with open(f"{self.t}/pipeline.json", "w") as f:
-            json.dump({"test_env": {"TMPDIR": "t"}}, f)
+            json.dump({"env": {"TMPDIR": "t"}}, f)
         self.assertEqual(driver.scratch_env(c), {ENV_SCRATCH_DIR: want})
 
     def test_phase_stage_report_allowed(self):  # review audit H1

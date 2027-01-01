@@ -27,7 +27,7 @@ class WaitSignalTest(unittest.TestCase):
         with (
             mock.patch.object(claude, "run_claude", side_effect=results) as run,
             mock.patch.object(claude, "limit_wait", return_value=claude.LimitWait(WAIT_S, True)),
-            mock.patch.object(claude, "tool_setting", return_value=900),
+            mock.patch.object(session_mod, "LIMIT_RECHECK_S", 900),
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
             mock.patch.object(claude_proc, "kill_all") as kill_all,

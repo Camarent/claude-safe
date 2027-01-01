@@ -1,4 +1,4 @@
-"""prepare-repo checks that only REPORT: malformed AUDIT.md audit-tools lines, a missing `worktrees` setting, gate tools missing from PATH. Nothing is written or installed here."""
+"""prepare-repo checks that only REPORT: malformed AUDIT.md audit-tools lines, gate tools missing from PATH. Nothing is written or installed here."""
 
 import os
 import re
@@ -11,21 +11,20 @@ from . import ci_drift, pr_base, release_files
 from .configuration import (
     AUDIT_TOOLS_MIN_FIELDS,
     AUDIT_TOOLS_TAG,
-    DOCS_LINKS_CMD_KEY,
     DOCS_LINKS_FALLBACK,
-    GATES_KEY,
     PATH_HINT,
     PIPELINE_JSON,
     PYTHON_MODULE_PROBES,
     SHELL_BUILTINS,
     SHELL_KEYWORDS,
     TOOL_PROBE_TIMEOUT_S,
-    WORKTREES_KEY,
     all_gates_of,
+    gates_of,
     project,
 )
 from .configuration.errors import ConfigError
-from .configuration.project_file import read_internal
+from .configuration.layout import DOCS_LINKS_CMD_KEY
+from .configuration.project_file import LINKS_CHECK, read_internal
 from .configuration.release import (
     RELEASE_EXTRA_WORKFLOW,
     RELEASE_FILE_PATH,
@@ -64,18 +63,6 @@ def malformed_audit_lines(repo: str) -> list[str]:
                 f"{os.path.basename(path)}:{first + i}: audit-tools line has {n} fields, needs {AUDIT_TOOLS_MIN_FIELDS} (name | cwd | command | parser): {line.strip()}"
             )
     return out
-
-
-def worktrees_missing(repo: str) -> bool:
-    """True when pipeline.json (or its absence) leaves the `worktrees` key unset."""
-    path = os.path.join(repo, PIPELINE_JSON)
-    if not os.path.exists(path):
-        return True
-    try:
-        data = read_internal(read_text(path))
-    except ValueError:
-        return False  # broken file: not ours to judge
-    return isinstance(data, dict) and WORKTREES_KEY not in data
 
 
 def _tokens(cmd):
@@ -169,12 +156,12 @@ def toolchain_problems(repo: str) -> list[str]:
 
 
 def gates_missing(repo: str) -> list[str]:
-    """-> a report line when pipeline.json exists and its `gates` list is absent or empty (the driver then runs no gate). No pipeline.json, no line."""
+    """-> a report line when pipeline.json exists and its `checks.task` list is absent or empty (the driver then runs no gate). No pipeline.json, no line."""
     if not os.path.exists(os.path.join(repo, PIPELINE_JSON)):
         return []
-    if project(repo).get(GATES_KEY):
+    if gates_of(project(repo)):
         return []
-    return [f"{PIPELINE_JSON}: no `{GATES_KEY}` list (or it is empty): the project runs no gate; add the project's gate commands"]
+    return [f"{PIPELINE_JSON}: no `checks.task` list (or it is empty): the project runs no gate; add the project's check commands"]
 
 
 def ci_drift_findings(repo: str) -> list[str]:
@@ -221,18 +208,17 @@ def _version_problems(repo: str, data: dict, section: dict) -> list[str]:
 
 
 def docs_links_missing(repo: str) -> list[str]:
-    """-> a report line when pipeline.json sets `docs_links_cmd` and its first word is neither on PATH nor a repo file; the stdlib fallback is named."""
+    """-> a report line when the first word of the check `links` of pipeline.json is neither on PATH nor a repo file; the stdlib fallback is named."""
     try:
         data = read_internal(read_text(os.path.join(repo, PIPELINE_JSON)))
     except (OSError, ValueError):
         return []  # no file or a broken one: not ours to judge here
-    cmd = data.get(DOCS_LINKS_CMD_KEY) if isinstance(data, dict) else None
-    words = _first_words(cmd) if isinstance(cmd, str) and cmd.strip() else []
+    words = _first_words(data.get(DOCS_LINKS_CMD_KEY) or "") if isinstance(data, dict) else []
     if not words:
         return []
     word = words[0][0]
     if os.path.isfile(os.path.join(repo, word)) or shutil.which(word):
         return []
     return [
-        f"{PIPELINE_JSON}: `{DOCS_LINKS_CMD_KEY}` runs `{word}`, which is not on PATH and not a repo file: final-docs cannot check links; use the fallback `{DOCS_LINKS_FALLBACK}` (python3 -I {DOCS_LINKS_FALLBACK} FILE...)"
+        f"{PIPELINE_JSON}: the check `{LINKS_CHECK}` runs `{word}`, which is not on PATH and not a repo file: final-docs cannot check links; use the fallback `{DOCS_LINKS_FALLBACK}` (python3 -I {DOCS_LINKS_FALLBACK} FILE...)"
     ]

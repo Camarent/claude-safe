@@ -33,7 +33,7 @@ for each task whose `depends` are merged (tasks with no open depends run in para
         BLOCKED "done task(s) ... still have an unmerged worktree branch" (graph `_unmerged_done`): a done task whose job branch has commits ahead of the stage branch, or uncommitted work, asks the lead. A done task with no commits ahead and nothing uncommitted (e.g. a retried scout that wrote only files outside git) has its job worktree and branch removed by the driver and does not block.
 before the first task starts (feature level): deps-sweep (merge green Dependabot PRs); the draft PR opens at the first `pr-push-b<k>` (no `pr-open` step any more)
 final phases, in this order:
-   final-test        script `final_check.py` when `gates` are set, else tester (agent: haiku); with `final_gates` = `ci` the script reads the CI of the pushed branch instead; red result on a stage head that moved since the run -> one automatic final-test-rerun; still red -> one bounded fix round -> final-test-2
+   final-test        script `final_check.py` when `gates` are set, else tester (agent: haiku); with `ci.covers_final` the script reads the CI of the pushed branch instead; red result on a stage head that moved since the run -> one automatic final-test-rerun; still red -> one bounded fix round -> final-test-2
    test-lines        script `final_check.py --lines-only`, after the audits and before the PR is ready: the Test lines of every merged task, when a commit came after their last green run (the version bump does not count); red -> one fix round -> test-lines-2
    [final-webtest    web-tester (agent: sonnet, one step per batch of 4 UI tasks), flag `ui`; fix round + re-check of FAIL/UNVERIFIED batches; fix tasks checked in their own batch]
    [docs             docs-writer (agent: haiku), flag `docs`]
@@ -44,7 +44,7 @@ final phases, in this order:
       [ux-shots            script, flags `ui` and a `ux` block in AUDIT.md]
       audit-sec (agent: sec-auditor)  ||  [audit-ux (agent: ux-reviewer)]  ||  audit-arch (agent: arch-auditor)     in parallel
       on FIXES: fix round (architect writes fix tasks -> dev, reviewer, merge as in level 4/2 -> re-audit `-2` of the kinds that said FIXES); still FIXES: a second fix round and re-audit `-3`; FIXES there goes to the lead
-   [pr-ready           script: mark the PR ready, wait for green CI; red = BLOCKED to the lead, or a fix round (at most `findings_fix_rounds`) with `final_gates` = `ci`]
+   [pr-ready           script: mark the PR ready, wait for green CI; red = BLOCKED to the lead, or a fix round (at most `findings_fix_rounds`) with `ci.covers_final`]
    [local-merge        script: squash the stage branch into the release branch in each local-only repo (main repo without `origin`, nested repos); dirty tree or conflict = BLOCKED to the lead; not with `PRE-APPROVED: master merge`]
    master-merged       script step `pr_steps.py merge` squashes a pushed repo's ready, green, mergeable PR (BLOCKED otherwise: the lead merges by hand); local repos were already squashed by `local-merge`, the lead only confirms and runs `orch.py skip`. The stage PAUSES (ask_main) unless TASKS.md says `PRE-APPROVED: master merge` (then branch-cleanup is skipped too)
    [branch-cleanup     script: delete the stage branch; refuses unless the PR is MERGED or the branch adds nothing to master]

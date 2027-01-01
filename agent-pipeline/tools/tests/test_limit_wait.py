@@ -48,7 +48,7 @@ class LimitWaitIsOutsideStepTimeoutTest(unittest.TestCase):
         with (
             mock.patch.object(claude, "run_claude", side_effect=fake_run),
             mock.patch.object(claude, "limit_wait", side_effect=lambda res, _now=None: claude.LimitWait(WAIT_S, True) if res.get("result") == NOTICE else None),
-            mock.patch.object(claude, "tool_setting", return_value=900),
+            mock.patch.object(session_mod, "LIMIT_RECHECK_S", 900),
             mock.patch.object(session_mod, "LIMIT_WAIT_MAX_S", 10**6),
             mock.patch.object(claude, "usage", return_value={"turns": 10}),
             mock.patch.object(claude, "guard_rows", return_value=[]),

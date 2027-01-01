@@ -59,7 +59,7 @@ class ReviewerTextTest(unittest.TestCase):
             self.assertNotIn(line, body)
 
     def test_decoy_effect_and_ordinary_summary_survive(self):
-        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch_release": "main"}))
+        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch": "main"}))
         _git(self.a_dir, "init", "-q", "-b", "main")
         _write(os.path.join(self.a_dir, "CHANGELOG.md"), "# Changelog\n\n## [Unreleased]\n\n- old line\n")
         _git(self.a_dir, "add", "-A")

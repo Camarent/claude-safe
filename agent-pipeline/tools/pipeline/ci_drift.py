@@ -90,9 +90,7 @@ def drift(project_dir, cfg) -> list[str]:
         gates = []
     if not gates:
         return ["no gates configured; CI drift not checked"]
-    return [
-        f'CI runs `{n}` ({os.path.basename(f)}) but no gate covers it; add ci_drift_ignore entry "{ignore_hint(n)}"' for f, n in _uncovered(files, gates, cfg)
-    ]
+    return [f'CI runs `{n}` ({os.path.basename(f)}) but no gate covers it; add `ci.only` entry "{ignore_hint(n)}"' for f, n in _uncovered(files, gates, cfg)]
 
 
 def _covered(n, known):

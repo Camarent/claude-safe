@@ -64,11 +64,8 @@ AUDITOR_MAX_LIST_FILES = (
 )
 AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an auditor ESCALATE; pipeline.json `auditor_escalate_max_turns`, 0 = no cap
 AUDITOR_DIFF_PART_CHARS = 24000  # chars of one diff slice file the auditors read (diff_slices.py); pipeline.json `auditor_diff_part_chars`
-AUDITOR_DIFF_MAX_CHARS = (
-    150000  # chars of the whole stage diff cut into slice files; a file past it is named as left out; pipeline.json `auditor_diff_max_chars`
-)
+AUDITOR_DIFF_MAX_CHARS = 150000  # chars of the whole stage diff cut into slice files; a file past it is named as left out
 AUDITOR_DIFF_PART_KEY = "auditor_diff_part_chars"  # the PROJECT_DEFAULTS key of the slice size
-AUDITOR_DIFF_MAX_KEY = "auditor_diff_max_chars"  # the PROJECT_DEFAULTS key of the whole-diff size
 REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)
 SMALL_BATCH_AUDIT_MAX_TASKS = 4  # `small_batch_audit_max_tasks` default: a stage with at most this many counted tasks (fix-plan tasks not counted) gets one combined arch audit instead of audit-sec and audit-arch; 0 = off
 
@@ -80,7 +77,6 @@ AUDIT_PROJECT_DEFAULTS: dict = {
     "auditor_escalate_max_turns": AUDITOR_ESCALATE_MAX_TURNS,  # see above
     "auditor_max_list_files": AUDITOR_MAX_LIST_FILES,  # see above
     AUDITOR_DIFF_PART_KEY: AUDITOR_DIFF_PART_CHARS,  # see above
-    AUDITOR_DIFF_MAX_KEY: AUDITOR_DIFF_MAX_CHARS,  # see above
     "auditor_remit": AUDITOR_REMIT,  # role -> remit topics; see above
     "sec_audit_paths": SEC_AUDIT_PATHS,  # see above; a project list replaces it
     "small_batch_audit_max_tasks": SMALL_BATCH_AUDIT_MAX_TASKS,  # see above; a project value replaces it, 0 = off

@@ -60,7 +60,6 @@ GITATTRIBUTES_LINES = (
 )  # prepare_repo.py: union merge keeps both sides of parallel appends; {changelog} = the changelog_file setting
 AUDIT_TOOLS_TAG = "audit-tools"  # prepare_repo.py: info string of the AUDIT.md fenced block checked for malformed lines
 AUDIT_TOOLS_MIN_FIELDS = 4  # `name | cwd | command | parser` (audit/audit_run.py rejects fewer)
-WORKTREES_KEY = "worktrees"  # prepare_repo.py: pipeline.json key reported (and added with --add-worktrees) when missing
 PIPELINE_JSON = "pipeline.json"  # prepare_repo.py: project settings file name
 DEV_SCRIPT = "scripts/dev.sh"  # prepare_repo.py: the repo's dev script; its `fmt` case is the formatter prepare-repo names
 DEV_SCRIPT_FMT_CASE = r"^\s*fmt\)"  # prepare_repo.py: regex of the `fmt)` case line in DEV_SCRIPT
@@ -167,7 +166,7 @@ CI_DENIED_MSG = "Resource not accessible by personal access token"  # gh stderr 
 GATE_GROUP_MAX_WORKERS = 4  # tool setting gate_group_max_workers: commands of one `parallel` group that run at the same time; a bigger group runs in waves
 GATE_ENV_NAMES = ("TZ", "TMPDIR", "HOME", "PATH")  # a red task gate report lists these environment variables ...
 GATE_ENV_PREFIXES = ("GIT_", "WT_")  # ... and every variable that starts with one of these (plus the names in the project's `test_env`)
-# the share of the host memory one qrun command or test run (its whole process tree) may hold before it is stopped; tool setting run_memory_share
+# the share of the host memory one qrun command or test run (its whole process tree) may hold before it is stopped
 RUN_MEMORY_SHARE = 0.4
 RUN_MEMORY_FREE_SHARE = 0.05  # with less than this share of the host memory free, one command may hold only run_memory_share divided by GATE_SLOTS_DEFAULT:
 # several commands, each under its own limit, can together fill the host
@@ -417,11 +416,7 @@ DIGEST_TOTAL_RE = r"\((\d+) sessions, \$([\d.]+)\)"  # header of retro-digest.md
 LIMIT_TEXT_MAX = 300  # a usage-limit notice is a short line; longer text is an agent talking about limits, never a notice
 LIMIT_MARGIN_S = 120  # wait this long after the printed reset time before running the session again
 LIMIT_FALLBACK_S = 900  # no parsable reset time: wait this long, then try again
-LIMIT_RECHECK_S = 900  # a usage-limit wait runs in slices of this many seconds; the session re-reads the clock after each slice (tool setting limit_recheck_s)
 LIMIT_WAIT_MAX_S = 8 * 3600  # total waiting per session; beyond this the limit notice stays the result (the run then stops as before)
-LIMIT_PROBE_TIMEOUT_S = 120  # the probe of a usage-limit wait (claude.limit_probe): one short claude run that must answer within this many seconds (tool
-# setting limit_probe_timeout_s)
-LIMIT_PROBE_PROMPT = "Reply with the word ok."  # the probe's prompt: a one-turn claude run without tools (tool setting limit_probe_prompt)
 QRUN_LOG_MAX_AGE_S = int(os.environ.get("QRUN_LOG_MAX_AGE_S", str(7 * 24 * 3600)))  # qrun-*.log older than this may be pruned by the next qrun run ...
 QRUN_LOG_MIN_KEEP = int(os.environ.get("QRUN_LOG_MIN_KEEP", "20"))  # ... but only while at least this many newer logs remain (a minimum, no cap)
 QRUN_LOG_MAX_COUNT = 100  # at most this many qrun-*.log files stay in the temp dir, fresh or not (a cap, not a floor)
@@ -438,7 +433,7 @@ QRUN_TMP_MAX_PATH = int(
     os.environ.get("QRUN_TMP_MAX_PATH", "60")
 )  # bytes: a qrun TMPDIR path longer than this is not used; the tempfile default is used instead
 TMP_MIN_FREE_MB = 512  # MB: preflight refuses to start when the temp volume (QRUN_TMP_BASE or the system temp dir) has less free than this
-GITHUB_HOSTS = ("github.com",)  # PR-flow hosts (pr_mode.py); `github_hosts` in pipeline.json overrides, [] = check off
+GITHUB_HOSTS = ("github.com",)  # PR-flow hosts (pr_mode.py); `github_hosts` in pipeline.local.json overrides, [] = check off
 GIT_MIN_VERSION = (2, 38)  # `git merge-tree --write-tree` (pipeline/pr_base.py `landed`) needs it
 PUSH_ERR_HEAD = 200  # chars from the start of a failed push's output kept in the Blocked message (pipeline/pr_ops.py) ...
 PUSH_ERR_TAIL = 600  # ... and from its end

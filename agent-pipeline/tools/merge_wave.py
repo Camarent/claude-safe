@@ -266,7 +266,7 @@ def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
     """Run the merge gate commands of the merged tree, then the CI drift check, notes into LINES. -> (verdict, text) to stop with, else None."""
     cmds = final_check.commands(cfg, merge=True)  # the merge gate also runs `gates_merge`
     if not cmds:
-        lines.append("no `gates` in pipeline.json: nothing was run")
+        lines.append("no `checks.task` or `checks.merge` in pipeline.json: nothing was run")
         return None
     stop = _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
     return stop or _ci_drift_step(a_dir, stage, tasks, cfg, lines)

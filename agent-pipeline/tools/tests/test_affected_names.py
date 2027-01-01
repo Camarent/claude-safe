@@ -89,7 +89,7 @@ class NameScanTest(unittest.TestCase):
 
     def test_script_run_skips_sub_folder_files_for_a_ptest_project(self):
         self.put("tests/sub/test_deep.py", "from pipeline import plan_check\n")
-        self.put("pipeline.json", json.dumps({"affected_test_cmd": "scripts/dev.sh test {files}"}))
+        self.put("pipeline.json", json.dumps({"test_files": {"test_*.py": "scripts/dev.sh test {files}"}}))
         self.assertEqual(self.run_copied_script(), "test_pins_name.py")
 
 

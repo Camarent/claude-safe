@@ -152,7 +152,7 @@ class StatusIsReadOnly(unittest.TestCase):
         self.addCleanup(shutil.rmtree, t, True)
         os.makedirs(f"{t}/.work/s")
         with open(f"{t}/pipeline.json", "w", encoding="utf-8") as f:
-            json.dump({"worktrees": True}, f)
+            json.dump({}, f)
         with open(f"{t}/.work/s/TASKS.md", "w", encoding="utf-8") as f:
             f.write("# Stage: s\nGoal: g\n\n## Tasks\n- task-1 A - review: task\n\n## Graph\nGraph: depends\n")
         with open(f"{t}/.work/s/orch.jsonl", "w", encoding="utf-8") as f:  # dev DONE, the reviewer is still running

@@ -10,15 +10,13 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import driver, driver_script
-from pipeline.configuration.literals import TOOL_ENV_PREFIX
 
-HEARTBEAT_ENV = TOOL_ENV_PREFIX + "HEARTBEAT_S"  # env override of the HEARTBEAT_S tool setting: 0.2 s between heartbeat lines
 STUB = "import time\ntime.sleep(0.7)  # past several heartbeats; nothing busy-waits\nprint('VERDICT: PASS')\n"
 
 
 class ScriptHeartbeatTest(unittest.TestCase):
     def test_start_heartbeat_and_result_lines_for_a_long_step(self):
-        with tempfile.TemporaryDirectory() as td, mock.patch.dict(os.environ, {HEARTBEAT_ENV: "0.2"}):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(driver_script, "HEARTBEAT_S", 0.2):
             with open(os.path.join(td, "stub.py"), "w", encoding="utf-8") as f:
                 f.write(STUB)
             err = io.StringIO()

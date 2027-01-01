@@ -88,7 +88,7 @@ class PrReadyGatesTest(unittest.TestCase):
     def test_red_ci_only_line_gets_ignore_hint(self):
         with self.assertRaises(pr_base.BlockedError) as cm:
             pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=FakeRunner(red={"scripts/dev.sh extra-ci"}))
-        self.assertIn('`scripts/dev.sh extra-ci` -> add `ci_drift_ignore` entry "scripts/dev.sh extra-ci"', str(cm.exception))
+        self.assertIn('`scripts/dev.sh extra-ci` -> add `ci.only` entry "scripts/dev.sh extra-ci"', str(cm.exception))
         self.assertNotIn("environment, not code", str(cm.exception))
 
     def test_red_ci_only_line_with_config_error_is_environment(self):
@@ -96,7 +96,7 @@ class PrReadyGatesTest(unittest.TestCase):
         with self.assertRaises(pr_base.BlockedError) as cm:
             pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
         self.assertIn("`scripts/dev.sh extra-ci` -> environment, not code: set the variable or add the ignore entry", str(cm.exception))
-        self.assertNotIn("ci_drift_ignore", str(cm.exception))
+        self.assertNotIn("ci.only", str(cm.exception))
 
     def test_red_ci_only_line_with_unset_variable_is_environment(self):
         runner = FakeRunner(red={"scripts/dev.sh extra-ci"}, out={"scripts/dev.sh extra-ci": "SAMPLE_REPO_TOKEN is not set"})
@@ -108,7 +108,7 @@ class PrReadyGatesTest(unittest.TestCase):
         runner = FakeRunner(red={"scripts/dev.sh extra-ci"}, out={"scripts/dev.sh extra-ci": "AssertionError: 3 != 4"})
         with self.assertRaises(pr_base.BlockedError) as cm:
             pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
-        self.assertIn("ci_drift_ignore", str(cm.exception))
+        self.assertIn("ci.only", str(cm.exception))
         self.assertNotIn("environment, not code", str(cm.exception))
 
     def test_red_gate_keeps_plain_text_even_with_config_error(self):
@@ -117,7 +117,7 @@ class PrReadyGatesTest(unittest.TestCase):
             pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
         msg = str(cm.exception)
         self.assertIn("pr-ready gates red on stage/x: `scripts/dev.sh ccn`", msg)
-        self.assertNotIn("ci_drift_ignore", msg)
+        self.assertNotIn("ci.only", msg)
         self.assertNotIn("environment, not code", msg)
 
     def test_no_gates_and_no_workflows_runs_nothing(self):
@@ -152,7 +152,7 @@ class PrReadyGatesTest(unittest.TestCase):
         runner = self._ci_file_runner(red={"scripts/dev.sh extra-ci"})
         with self.assertRaises(pr_base.BlockedError) as cm:
             pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
-        self.assertIn("ci_drift_ignore", str(cm.exception))
+        self.assertIn("ci.only", str(cm.exception))
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "requirements-ci.txt")))
 
     def test_gate_red_then_green_on_retry_is_green(self):

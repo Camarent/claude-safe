@@ -25,17 +25,14 @@ class RunMemoryTest(unittest.TestCase):
     def test_a_worker_over_the_limit_ends_the_run_with_a_message(self):
         lines, rc = self.run_cmd(HOG, SMALL_MB)
         self.assertEqual((rc, lines[0]), (137, "started"))
-        self.assertIn("over its limit of 60 MB (tool setting run_memory_share)", lines[-1])
-        self.assertIn("run_memory_share", str(qrun._report_fail(lines, None, rc, "log", 10)))
+        self.assertIn("over its limit of 60 MB (RUN_MEMORY_SHARE of the pipeline)", lines[-1])
+        self.assertIn("RUN_MEMORY_SHARE", str(qrun._report_fail(lines, None, rc, "log", 10)))
         self.assertEqual(self.run_cmd("print('next')", SMALL_MB), (["next"], 0))  # the caller goes on
 
-    def test_the_limit_is_a_share_of_the_host_memory_and_a_zero_share_is_the_default(self):
+    def test_the_limit_is_a_share_of_the_host_memory(self):
         full = run_memory._kb_field("/proc/meminfo", "MemTotal") / run_memory.KB_PER_MB
-        with mock.patch.dict(os.environ, {"CS_RUN_MEMORY_SHARE": "0.5"}), mock.patch.object(run_memory, "RUN_MEMORY_FREE_SHARE", 0.0):
+        with mock.patch.object(run_memory, "RUN_MEMORY_SHARE", 0.5), mock.patch.object(run_memory, "RUN_MEMORY_FREE_SHARE", 0.0):
             self.assertAlmostEqual(run_memory.limit_mb(), full / 2)
-        with mock.patch.dict(os.environ, {"CS_RUN_MEMORY_SHARE": "0"}), mock.patch.object(run_memory, "RUN_MEMORY_FREE_SHARE", 0.0):
-            self.assertAlmostEqual(run_memory.limit_mb(), full * run_memory.tool_setting("RUN_MEMORY_SHARE"))
-            self.assertGreater(run_memory.limit_mb(), 0)
 
     def test_a_nearly_full_host_divides_the_limit_among_the_gate_slots(self):
         fields = {"MemTotal": 1000 * run_memory.KB_PER_MB, "MemAvailable": 900 * run_memory.KB_PER_MB}
@@ -57,7 +54,7 @@ class RunMemoryTest(unittest.TestCase):
             red, unfinished, why = review_checks._run_files(d, f"{sys.executable} hog.py", ["test_a.py"], review_checks._run_test)
             self.assertEqual((red, why), ("", ""))
             self.assertIn("did not finish", unfinished)
-            self.assertIn("run_memory_share", unfinished)
+            self.assertIn("RUN_MEMORY_SHARE", unfinished)
             with open(os.path.join(d, "pid"), encoding="utf-8") as f:
                 pid = f.read().strip()
             self.assertNotIn(run_memory._kb_field(f"/proc/{pid}/status", "RssAnon"), range(1, 1 << 40))

@@ -4,8 +4,9 @@ route() returns the PROVIDER_ROUTES row for a role and tier. It returns the clau
 provider is not enabled in PROVIDERS. A setting that names a provider
 the code does not know raises ProviderConfigError: a config error, never a silent run on claude."""
 
+from .configuration import CLAUDE_PROVIDER, KNOWN_PROVIDERS, PROVIDER_FALLBACK, PROVIDER_ROUTES
 from .configuration.event_causes import KIND_FIX_PLAN
-from .configuration.literals import CLAUDE_PROVIDER, KNOWN_PROVIDERS, tool_setting
+from .configuration.literals import tool_setting
 from .configuration.models import MODEL_OPUS, MODEL_SONNET
 from .configuration.verdicts import ARCHITECT, DEV, DOCS_WRITER, FINAL_DOCS, FIX_PLAN, PLAN_REVIEWER
 from .steps_fields import step_kind
@@ -24,8 +25,8 @@ def claude_row(role, tier):
 
 def _config():
     """-> (routes, fallback, enabled) as the settings hold them; ProviderConfigError when a route, fallback or enabled name is unknown."""
-    routes = tool_setting("PROVIDER_ROUTES")
-    fallback = tool_setting("PROVIDER_FALLBACK")
+    routes = PROVIDER_ROUTES
+    fallback = PROVIDER_FALLBACK
     enabled = tool_setting("PROVIDERS")
     names = [row[2] for row in routes] + [name for pair in fallback for name in pair] + list(enabled)
     for name in names:

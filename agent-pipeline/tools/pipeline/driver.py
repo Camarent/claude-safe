@@ -325,7 +325,7 @@ def _script_step(c, d, workers) -> dict:
     def is_timeout(u) -> bool:
         return overload_wait.only_timeouts(u["result"])
 
-    u, gave_up = overload_wait.with_waits(lambda: merge_settle.run_settled(attempt, step, host), is_timeout, host, c.dir)
+    u, gave_up = overload_wait.with_waits(lambda: merge_settle.run_settled(attempt, step, host), is_timeout, host)
     if host and host.stopping() and is_timeout(u):  # the stop ended the wait: no report, the relaunch runs the step again
         return dict(u, stopped=True)
     if gave_up:

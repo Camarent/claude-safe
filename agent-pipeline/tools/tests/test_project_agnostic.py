@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_format, audit_intake, examiner, pr_body, webskip
 from pipeline.configuration import AGENTS_DIR, BLOCKED, CLEAN, FIXES, project
-from pipeline.configuration.flags import session_allow
+from pipeline.configuration.flags import SESSION_ALLOW
 from pipeline.configuration.step_texts import EXAM_UNPROVEN_REASON
 from pipeline.configuration.verdicts import NOT_CHECKED
 from pipeline.project_commands import commands_clause, configured_commands
@@ -72,7 +72,7 @@ class BriefTest(EntryStage, unittest.TestCase):
     def test_every_command_a_brief_names_is_allowed_in_the_form_it_gives(self):
         for language in SAMPLES:
             cfg = settings(language)
-            allow = session_allow(cfg)
+            allow = SESSION_ALLOW
             for line in configured_commands(cfg):
                 call = "cs-qrun -- " + line.split("`")[1]
                 with self.subTest(call):

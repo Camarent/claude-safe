@@ -7,7 +7,7 @@ Candidates: the backticked model ids on the doc line that names them (CANDIDATE_
 A candidate named on a line marked `DROPPED:` (not `none`) is skipped and never invoked.
 Per model and case it records gate pass, reviewer verdict, tokens, cost (priced from the token counts), time, steps, denied or failed tool calls and files read.
 A failed or slow run gets a cause from the journal: `setup` (denied call, command not run, missing file or rule, wrong working directory) or `model`.
-Timeouts, the slow threshold and the vibe command come from pipeline.configuration (tool settings VIBE_BAKEOFF_*).
+Timeouts, the slow threshold and the vibe command come from pipeline.configuration (VIBE_BAKEOFF_*, VIBE_CMD).
 """
 
 import argparse
@@ -23,7 +23,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
 # agent-pipeline/tools is on sys.path (set above): the import below must follow it
-from pipeline.configuration import tool_setting
+from pipeline.configuration import VIBE_BAKEOFF_PRICES, VIBE_BAKEOFF_SLOW_S, VIBE_BAKEOFF_TIMEOUT_S, VIBE_CMD
 
 # the doc line that names the candidate model ids; backticked ids on any other line are not candidates
 CANDIDATE_LINE = "Account limits:"
@@ -61,7 +61,7 @@ def candidates(doc_text):
 
 def cost_usd(model, usage):
     """Price from token counts; a model without a measured price costs 0.0 and is reported as such."""
-    price = next((row[1:] for row in tool_setting("VIBE_BAKEOFF_PRICES") if row[0] == model), None)
+    price = next((row[1:] for row in VIBE_BAKEOFF_PRICES if row[0] == model), None)
     if not price:
         return 0.0
     cached = usage.get("cached_tokens", 0)
@@ -73,7 +73,7 @@ def cost_usd(model, usage):
 def classify(events, failed, seconds, slow_s=None):
     """`setup` when the journal shows an environment cause; `model` for a model-side failure or slowness; None for a clean run."""
     if slow_s is None:
-        slow_s = tool_setting("VIBE_BAKEOFF_SLOW_S")
+        slow_s = VIBE_BAKEOFF_SLOW_S
     if not failed and seconds <= slow_s:
         return None
     if any(e.get("event") in SETUP_EVENTS for e in events):
@@ -118,9 +118,9 @@ def read_journal(outdir):
 def run_case(model, case_name, prompt, repo, vibe_cmd=None, slow_s=None, timeout=None):
     """One vibe run for model and case; the output dir is removed when the run ends. A malformed export counts as a failed run."""
     if vibe_cmd is None:
-        vibe_cmd = tuple(tool_setting("VIBE_BAKEOFF_CMD").split())
+        vibe_cmd = tuple(VIBE_CMD.split())
     if timeout is None:
-        timeout = tool_setting("VIBE_BAKEOFF_TIMEOUT_S")
+        timeout = VIBE_BAKEOFF_TIMEOUT_S
     outdir = tempfile.mkdtemp(prefix="vibe-bakeoff-")
     try:
         cmd = [*vibe_cmd, "-p", prompt, "--output", "json", "--output-dir", outdir, "--model", model]
@@ -174,14 +174,14 @@ def table(results):
 
 
 def bakeoff_command(explicit=None):
-    """-> the vibe command words. An explicit --vibe value is used as given; the VIBE_BAKEOFF_CMD setting must run vibe (first word's
+    """-> the vibe command words. An explicit --vibe value is used as given; the VIBE_CMD setting must run vibe (first word's
     basename is VIBE_NAME). ValueError otherwise, or when the command is empty."""
     if explicit is not None:
         words = tuple(explicit.split())
     else:
-        words = tuple(tool_setting("VIBE_BAKEOFF_CMD").split())
+        words = tuple(VIBE_CMD.split())
         if not words or os.path.basename(words[0]) != VIBE_NAME:
-            raise ValueError(f"VIBE_BAKEOFF_CMD must run {VIBE_NAME} (got {' '.join(words)!r}); pass --vibe to use another command")
+            raise ValueError(f"VIBE_CMD must run {VIBE_NAME} (got {' '.join(words)!r}); pass --vibe to use another command")
     if not words:
         raise ValueError("--vibe is empty")
     return words
@@ -191,8 +191,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--doc", required=True, help="trial doc whose CANDIDATE_LINE names the candidate models")
     ap.add_argument("--repo", default=os.getcwd())
-    ap.add_argument("--vibe", default=None, help="vibe command, split on spaces (default: the VIBE_BAKEOFF_CMD setting, which must run vibe)")
-    ap.add_argument("--slow", type=float, default=tool_setting("VIBE_BAKEOFF_SLOW_S"))
+    ap.add_argument("--vibe", default=None, help="vibe command, split on spaces (default: the VIBE_CMD setting, which must run vibe)")
+    ap.add_argument("--slow", type=float, default=VIBE_BAKEOFF_SLOW_S)
     a = ap.parse_args(argv)
     try:
         vibe_cmd = bakeoff_command(a.vibe)

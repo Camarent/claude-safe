@@ -103,7 +103,7 @@ class PreflightRulesTest(unittest.TestCase):
         cases = (({"*.py": "t {files}", "web/*": "t {files}"}, tests[:2]), ({"pkg/*": "t {files}"}, tests[2:]), ("t {files}", tests), (None, tests))
         for value, want in cases:
             with self.subTest(value=value), tempfile.TemporaryDirectory() as d, mock.patch.object(report_preflight, "task_diff", return_value=diff):
-                Path(d, "pipeline.json").write_text(json.dumps({"affected_test_cmd": value} if value else {}), encoding="utf-8")
+                Path(d, "pipeline.local.json").write_text(json.dumps({"affected_test_cmd": value} if value else {}), encoding="utf-8")
                 self.assertEqual(report_preflight.changed_tests(SimpleNamespace(dir=d, stage="s"), "t1"), want)
 
     def test_diff_paths_reads_each_changed_file(self):

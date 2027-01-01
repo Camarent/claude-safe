@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pipeline.configuration import AUDIT_DIFF_SLICE_NAME, AUDITOR_DIFF_MAX_KEY, AUDITOR_DIFF_PART_KEY, PROJECT_DEFAULTS, ConfigError, project
+from pipeline.configuration import AUDIT_DIFF_SLICE_NAME, AUDITOR_DIFF_MAX_CHARS, AUDITOR_DIFF_PART_KEY, PROJECT_DEFAULTS, ConfigError, project
 from pipeline.util import swallowed
 from search.leadparts import is_test
 from search.lpcall import git_text
@@ -37,7 +37,7 @@ def slice_settings(workspace) -> tuple[int, int]:
             cfg = project(workspace)
         except ConfigError as ex:
             swallowed("diff_slices.settings", ex)
-    return cfg[AUDITOR_DIFF_PART_KEY], cfg[AUDITOR_DIFF_MAX_KEY]
+    return cfg[AUDITOR_DIFF_PART_KEY], AUDITOR_DIFF_MAX_CHARS
 
 
 def _file_pieces(text: str) -> list[tuple[str, str]]:

@@ -364,7 +364,7 @@ class CommandTest(unittest.TestCase):
         (stage / "t1.md").write_text(f"# t\nDone: C1: it works\n{done}\nTest: true\n", encoding="utf-8")
         if test_file:
             git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-            (self.root / "pipeline.json").write_text('{"worktrees": true}', encoding="utf-8")
+            (self.root / "pipeline.json").write_text("{}", encoding="utf-8")
             for command in (["init", "-q", "-b", "stage/s"], ["add", "pipeline.json"], ["commit", "-q", "-m", "base"]):
                 subprocess.run([*git, *command], cwd=self.root, check=True)
             job = worktree.create(str(self.root), "s", "t1")["root"]
@@ -399,7 +399,7 @@ class CommandTest(unittest.TestCase):
         env = self._dev_task("C2: x")
         for path, text in (("pipeline.json", "{"), (".wt/s/manifest.json", "{")):
             with self.subTest(path=path):
-                (self.root / "pipeline.json").write_text('{"worktrees": true}', encoding="utf-8")
+                (self.root / "pipeline.json").write_text("{}", encoding="utf-8")
                 (self.root / path).parent.mkdir(parents=True, exist_ok=True)
                 (self.root / path).write_text(text, encoding="utf-8")
                 code, err = self._run(_input("C1 done", verdict="DONE"), **env)
