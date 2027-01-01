@@ -219,6 +219,10 @@ WEBTEST_SKIP_LINE = (
     + ": skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand, install "
     + f"Chrome or Chromium and {BROWSER_DRIVER} on this host, or name a {BROWSER_MCP_SERVER} server with {MCP_CONFIG_FLAG} in {ENV_CLAUDE_FLAGS}."
 )
+WEBTEST_OWN_TESTS_KEY = "webtest_tools_available"  # the setting that `ui.own_browser_tests` of pipeline.json sets, with the opposite value
+WEBTEST_OWN_TESTS_LINE = (
+    WEBTEST_SKIP_MARK + ": skipped: the project's own checks test the UI in a browser (`ui.own_browser_tests`), so no session looked at the UI of tasks {ids}."
+)
 
 UX_SKIP_STEP = "audit-ux"  # id of the ux audit step: on a ui stage with no ux block in AUDIT.md it is the script step that records the review skipped
 UX_SKIP_LINE = (
@@ -228,6 +232,11 @@ UX_SKIP_LINE = (
 WEBTEST_NO_TOOLS_RE = (
     r"no browser tools"  # regex (case-insensitive) a web-tester report carries when it could not run the browser check because no browser tools exist
 )
+
+
+def own_browser_tests(cfg=None) -> bool:
+    """-> True when the project says that its own checks test the UI in a browser: no web-tester session runs for the final browser check then."""
+    return (cfg or {}).get(WEBTEST_OWN_TESTS_KEY) is False
 
 
 def webtest_model(cfg=None) -> str:

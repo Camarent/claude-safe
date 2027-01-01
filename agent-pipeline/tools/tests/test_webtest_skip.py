@@ -36,6 +36,12 @@ class SkipNoteTest(unittest.TestCase):
         self.assertTrue(lines[1].startswith(WEBTEST_SKIP_MARK + ": skipped: no browser tools (mcp__chrome-devtools)"))
         self.assertIn("unit-a, unit-b", lines[1])
 
+    def test_webskip_names_the_own_browser_tests_of_the_project(self):
+        Path(self.d, "pipeline.json").write_text('{"webtest_tools_available": false}', encoding="utf-8")
+        rc, out = self.run_cmd("--ids", "unit-a")
+        self.assertEqual((rc, out.splitlines()[0]), (0, "VERDICT: SKIPPED"))
+        self.assertTrue(out.splitlines()[1].startswith(WEBTEST_SKIP_MARK + ": skipped: the project's own checks"))
+
     def test_digest_and_pr_note_carry_the_line(self):
         (self.root / "reports" / "report-final-webtest-r1.md").write_text("VERDICT: DONE\n" + WEBTEST_SKIP_MARK + ": skipped: x\n", encoding="utf-8")
         self.assertEqual(webskip.skips(self.d, "s"), [WEBTEST_SKIP_MARK + ": skipped: x"])

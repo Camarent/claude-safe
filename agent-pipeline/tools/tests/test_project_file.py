@@ -54,8 +54,8 @@ EXAMPLES: dict[str, tuple[Any, dict[str, Any]]] = {
         },
     ),
     "ui": (
-        {"paths": ["web/*.js"], "flows": "flows.json", "serve": ["npm run serve"]},
-        {"ui_paths": ["web/*.js"], "ux_flows": "flows.json", "serve_commands": ["npm run serve"]},
+        {"paths": ["web/*.js"], "flows": "flows.json", "serve": ["npm run serve"], "own_browser_tests": True},
+        {"ui_paths": ["web/*.js"], "ux_flows": "flows.json", "serve_commands": ["npm run serve"], "webtest_tools_available": False},
     ),
     "public": (
         {"words": ["w"], "skip": ["s"], "name_hashes": ["h"], "root_files": ["r"]},

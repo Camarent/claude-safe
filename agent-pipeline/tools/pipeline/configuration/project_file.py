@@ -90,6 +90,10 @@ def _covers_final(judge) -> Any:
     return {"ci": True, "local": False}.get(judge, _MISSING) if isinstance(judge, str) else _MISSING
 
 
+def _opposite(flag) -> Any:
+    return not flag if isinstance(flag, bool) else _MISSING
+
+
 @dataclass(frozen=True, slots=True)
 class _Row:
     """One key of the new form and the internal settings it sets; a dot goes one level down."""
@@ -127,6 +131,7 @@ ROWS = (
     _Row("ui.paths", ("ui_paths",), _TEXTS),
     _Row("ui.flows", ("ux_flows",), _TEXT),
     _Row("ui.serve", ("serve_commands",), _TEXTS),
+    _Row("ui.own_browser_tests", ("webtest_tools_available",), _FLAG, _opposite, _opposite),
     _Row("public.words", ("public_forbidden_words",), _TEXTS),
     _Row("public.skip", ("public_words_skip_files",), _TEXTS),
     _Row("public.name_hashes", ("public_name_hashes",), _TEXTS),

@@ -38,7 +38,7 @@ In a file with one of these keys (`guidelines` and `release` alone do not count)
 | `publish` | The places the result goes to, by name ([below](#where-the-result-goes)). Without it nothing is ever published | see below |
 | `ci` | `use_for_gates`: false when the repo's CI must not be waited for, for example for lack of CI minutes; default true. `covers_final`: CI runs the `final` checks. `optional`, `required`: names of CI checks. `only`: commands that only CI runs. `path`: where CI finds programs | `{"covers_final": true, "only": ["curl"]}` |
 | **UI** | | |
-| `ui` | `paths`: files that are UI. `flows`: the flows file. `serve`: commands that start the dev server | `{"serve": ["npm run serve"]}` |
+| `ui` | `paths`: files that are UI. `flows`: the flows file. `serve`: commands that start the dev server. `own_browser_tests`: true when the checks of the project, here or in CI, test the UI in a browser; no browser session of the pipeline then runs at the end of a stage | `{"serve": ["npm run serve"]}` |
 | **Public repo** | | |
 | `public` | `words`: words that must not appear. `skip`: files that are not scanned. `name_hashes`: hashes of private names. `root_files`: files that may hold a root-home path | `{"words": [".internal"]}` |
 | **Limits** | | |

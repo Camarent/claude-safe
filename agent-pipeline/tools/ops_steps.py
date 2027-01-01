@@ -35,6 +35,7 @@ from pipeline.configuration import (
     PUBLISH_SCRIPT_CMD,
     SKIPPED,
     VERDICT_PREFIX,
+    own_browser_tests,
     project,
     release_branch,
     repo_dir,
@@ -247,7 +248,7 @@ def _run(a):
         "push": lambda: push(a.dir),
         "digest": lambda: digest(a.dir, a.stage),
         PUBLISH_SCRIPT_CMD: lambda: publish_run.publish(a.dir, a.stage, a.ids.split(",")),
-        "webskip": lambda: (True, [webskip.line(a.ids)]),
+        "webskip": lambda: (True, [webskip.line(a.ids, own_browser_tests(project(a.dir)))]),
         "uxskip": lambda: (True, [webskip.ux_line()]),
         "public-words": lambda: public_words_gate(a.dir),
     }[a.cmd]()

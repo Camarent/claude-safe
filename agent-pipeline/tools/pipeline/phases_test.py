@@ -38,6 +38,7 @@ from .configuration import (
     WORK_DIR,
     allowed,
     final_gates_on_ci,
+    own_browser_tests,
     tool_cmd,
     ui_paths,
     webtest_model,
@@ -152,8 +153,18 @@ def _started_before(evs, t) -> set:
     return {e["task"] for e in evs if e.get("ev") in STARTED_EVENTS and e.get("task") and e.get("t", 0) < t}
 
 
-def _webskip_step(a, ids, sid=WEBTEST_STEP):
-    """The script step that records the browser check as skipped (UNVERIFIED-WEB) for the task IDS (a list)."""
+_NO_TOOLS = "no browser tools in headless sessions"
+
+
+def _no_session_reason(cfg) -> str:
+    """-> why no web-tester session starts, "" when one does: it would be a second look at a UI that the project tests itself, or could only BLOCK."""
+    if own_browser_tests(cfg):
+        return "the project's own checks test the UI in a browser"
+    return _NO_TOOLS if browser_tools.missing() else ""
+
+
+def _webskip_step(a, ids, sid=WEBTEST_STEP, why=_NO_TOOLS):
+    """The script step that records the browser check as skipped (UNVERIFIED-WEB) for the task IDS (a list), for the reason WHY."""
     return step(
         sid,
         "script",
@@ -161,7 +172,7 @@ def _webskip_step(a, ids, sid=WEBTEST_STEP):
         f"{tool_cmd('ops_steps.py')} webskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {shlex.quote(', '.join(ids))}",
         {SKIPPED},
         None,
-        "no browser tools in headless sessions: the browser check is recorded as skipped (UNVERIFIED-WEB), not run",
+        f"{why}: the browser check is recorded as skipped (UNVERIFIED-WEB), not run",
     )
 
 
@@ -172,9 +183,8 @@ def _no_browser_tools(report) -> bool:
 
 def _web_test_phases(a, cfg, tasks, evs):
     """Browser check in batches, then one fix round for the FAILs, one re-check of every batch that failed or stayed unverified, and a check of the tasks the fix round added."""
-    # no browser tools in a session and no browser on the host: record the skip visibly (UNVERIFIED-WEB), do not dispatch a session that can only BLOCK
-    if browser_tools.missing():
-        yield [_webskip_step(a, [i for b in _ui_batches(a, cfg, tasks) for i in b])]
+    if why := _no_session_reason(cfg):  # record the skip visibly (UNVERIFIED-WEB)
+        yield [_webskip_step(a, [i for b in _ui_batches(a, cfg, tasks) for i in b], why=why)]
         return
     orig, added = _split_fix_tasks(evs, tasks)
     batches = _ui_batches(a, cfg, orig)

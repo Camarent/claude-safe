@@ -8,7 +8,7 @@ All notable changes to this project are listed here. The format follows
 ### Changed
 
 - settings: `publish` names the places the result goes to (a server, a registry, a Claude artifact), each with its build command and its publish command or artifact address. The steps `publish-run` and `republish` exist only for a project with that block, and only for the targets a `PUBLISH:` line names. The old form, a map of artifact addresses, still loads. A `run` command past its time limit is stopped with every process it started, and a retry leaves out the targets already published in the stage
-- browser check: it runs when the host has `node` and a Chrome or Chromium, also without browser MCP tools; the web-tester then drives `ux_shots.js`, which finds Chromium too
+- browser check: it runs when the host has `node` and a Chrome or Chromium, also without browser MCP tools; the web-tester then drives `ux_shots.js`, which finds Chromium too. A project whose own checks test the UI in a browser sets `ui.own_browser_tests` and gets no such session; `webtest_tools_available` false of an old file means the same
 - `scripts/dev.sh quick`, the check at each job commit of this repo, also runs `stale` and `public` (about 2 s in all), so a docs task sees its faults before the merge
 - this repo's `pipeline.json` is in the new form
 - dry run: `cs-wave run --dry-run` reads `pipeline.local.json` too, and walks past a step that records a skipped browser check

@@ -197,7 +197,6 @@ REMOVED_SETTINGS: dict[str, str] = {  # setting -> what happens now, the rest of
     "test_command_hint": "the command comes from `checks.task`",
     "testrun_sync_cmd": _BUILD_NOW,
     "webtest_requires_tools": _PROBED_NOW,
-    "webtest_tools_available": _PROBED_NOW,
     "webtest_tools_listed": _PROBED_NOW,
 }
 # Names of one provider of models. They work until the release that gives them a place of their own.

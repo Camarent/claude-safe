@@ -96,6 +96,7 @@ All are off until the project names its own commands. The commands of `checks` a
 | `docs_links_cmd` | none | the links check the final-docs brief names |
 | `gate_flake_rerun` | true | a red command of a task gate, a merge gate or the final test runs once more, unchanged; green then is a flake, named in the report. Set by the pipeline |
 | `final_gates` | `local` | who judges `gates_final`: `local` = they run on this host; `ci` = the project's CI, read at the end of each phase and at `pr-ready`; no CI result = they run on this host |
+| `webtest_tools_available` | true | false = `ui.own_browser_tests`: the project's own checks test the UI in a browser. `final-webtest` is then a script step that records `UNVERIFIED-WEB: skipped`, also on a host with a browser |
 | `checks_required` | `[]` | names of CI workflows or check runs that must all succeed before CI counts as green; one with no run yet is waited for, then blocks by name; no name may also be in `checks_optional` |
 
 ### `early_plan`

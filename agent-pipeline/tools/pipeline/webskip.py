@@ -12,6 +12,7 @@ from .configuration import (
     PHASES_DIR,
     UX_SKIP_LINE,
     UX_SKIP_STEP,
+    WEBTEST_OWN_TESTS_LINE,
     WEBTEST_SKIP_LINE,
     WEBTEST_SKIP_MARK,
     WEBTEST_STEP,
@@ -24,8 +25,10 @@ from .util import read_jsonl, read_text
 SKIP_CMDS = ("webskip", "uxskip")  # the `ops_steps.py` commands that record a check that did not run: VERDICT SKIPPED, never DONE
 
 
-def line(ids: str) -> str:
-    """-> the `UNVERIFIED-WEB: skipped: no browser tools ...` line for the tasks IDS (a string)."""
+def line(ids: str, own_tests: bool = False) -> str:
+    """-> the `UNVERIFIED-WEB: skipped: ...` line for the tasks IDS (a string). The reason is OWN_TESTS (own_browser_tests), else no browser tools."""
+    if own_tests:
+        return WEBTEST_OWN_TESTS_LINE.format(ids=ids)
     return WEBTEST_SKIP_LINE.format(tools=MCP_TOOL_PREFIX + BROWSER_MCP_SERVER, ids=ids)
 
 
