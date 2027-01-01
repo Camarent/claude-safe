@@ -4,8 +4,10 @@ their project setting defaults (gathered into PROJECT_DEFAULTS through `__projec
 from .models import MODEL_SONNET
 
 FIX_COVER_PREFIX = "fix-cover:"  # plan check error: a fix plan neither plans nor drops a blocking finding of its round
-FIX_NOTES_PREFIX = "fix-notes:"  # plan check error: more than one task of a fix plan names no blocking finding
-ANSWERS_HEADER = "Answers"  # task file header `Answers: audit-sec/S1, audit-arch/W1`: the findings, or the small notes, the fix task fixes
+FIX_EXTRA_PREFIX = "fix-extra:"  # plan check error: a task of a fix plan names no finding the plan was asked for
+FILE_FINDINGS_STEP = "file-findings"  # step id, and ops_steps verb, of the script that files the findings of audits that open no fix round
+FIX_COMMITS_MAX = 20  # most commits since the last green run that the brief of a fix plan for red checks lists
+ANSWERS_HEADER = "Answers"  # task file header `Answers: audit-sec/S1, audit-arch/W1`: the findings the fix task fixes
 REQUEST_REST_KEY = "request_rest_min_chars"  # from this much text beside its entry lines, a request gets one more entry for that text
 REQUEST_REST_MIN_CHARS = 60  # default of REQUEST_REST_KEY: more than a sentence such as "Close these entries, one task each."
 REQUEST_MARK = "<!-- written from the request by cs-plan run: {digest} -->"  # first line of an entries file made from a request with this digest
@@ -90,7 +92,7 @@ EXAM_TEXT_KINDS = ("docs",)  # entry kinds whose result is text: the examiner ch
 OFF_ENTRY_HEADING = "## Outside the entries (not blocking)"  # audit report section: findings outside the entries, filed to the backlog
 OFF_ENTRY_SECURITY_FIELD = "off_entry_security"  # report event field: the off-entry security findings that block
 OFF_ENTRY_BACKLOG_KIND = "bug"  # kind of the backlog entry of such a finding
-OFF_ENTRY_BACKLOG_DONE = "the case in {report} gives the right result"  # its done text; {report} is the report file name
+OFF_ENTRY_BACKLOG_DONE = "a test shows that this case gives the right result: {case}"  # its done text; {case}: the finding, cut to the field's length
 
 # fix tasks
 FIX_SCOPE_PREFIX = "fix-scope:"  # plan check error: a fix plan leaves out the entry an examiner failed, or plans one it did not

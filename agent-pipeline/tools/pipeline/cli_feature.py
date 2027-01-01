@@ -284,10 +284,10 @@ def _dry_feature(a, ns):
 
 
 def _file_leftover_nits(a) -> None:
-    """The feature finished: file each nits item that no audit dropped and no fix plan took as an open `nit` backlog entry, src the report id
-    (nits_store.file_feature_nits), also one written after the last audit. One that names no file or no wanted result is counted, not filed.
-    A store error is logged there and the finish goes on."""
-    filed, vague = nits_store.file_feature_nits(a.dir, a.feature, backlog_store(a.dir, os.environ), audit_intake.settled_nits(a.dir, a.feature))
+    """The feature finished or stopped on a block: file the nits items that no audit dropped to the backlog (nits_store.file_feature_nits), also one written
+    after the last audit. A later call replaces the detail of the same entry, so a feature that goes on adds no second one.
+    One that names no file or no wanted result is counted, not filed. A store error is logged there and the finish goes on."""
+    filed, vague = audit_intake.file_open_nits(a.dir, a.feature, backlog_store(a.dir, os.environ))
     if filed:
         print(f"feature {a.feature}: filed {len(filed)} leftover nit(s) into the backlog")
     if vague:
@@ -312,7 +312,6 @@ def _pick_phase(a, ns):
     if left:
         return None, block(a, f"phases {', '.join(left)} wait on a dependency that is not done")
     print(f"feature {a.feature}: all {len(phases)} phases done")
-    _file_leftover_nits(a)
     return None, 0
 
 
@@ -429,9 +428,17 @@ def _ready_to_run(a) -> int | None:
     return None
 
 
-def _feature(a):
+def _feature(a) -> int:
     if rc := _ready_to_run(a):
         return rc
+    rc = _run_plan(a)
+    if rc in (0, EXIT_BLOCKED) and not a.dry_run:
+        _file_leftover_nits(a)
+    return rc
+
+
+def _run_plan(a) -> int:
+    """Run the single stage of the feature, or its open phases one after the other. -> 0 when all are done, else the exit code of the stop."""
     ns = Run(dir=a.dir, feature=a.feature)
     if not a.dry_run and pf.ensure_finish(ns):
         print(entry.banner(f"added the closing phase to .work/{a.feature}/{PLAN_FILE}"))
@@ -440,10 +447,7 @@ def _feature(a):
         print(entry.banner(f"single-stage plan: running {a.feature}"))
         if a.dry_run:
             return cli_wave.dry_walk(stage)
-        rc = cli_wave.cmd_run(stage)
-        if rc == 0:
-            _file_leftover_nits(a)
-        return rc
+        return cli_wave.cmd_run(stage)
     if a.dry_run:
         return _dry_feature(a, ns)
     children = early_plan_children.PlannerChildren()

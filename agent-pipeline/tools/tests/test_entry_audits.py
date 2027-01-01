@@ -113,7 +113,7 @@ class OffEntryBacklogTest(EntryStage, unittest.TestCase):
         got = self.answer(steps["audit-arch"], f"VERDICT: FIXES\n{OFF}\n- {FINDING}\n")
         self.assertEqual(got["verdict"], "CLEAN", got)
         text = Path(self.d, BACKLOG_NOTES_PATH).read_text(encoding="utf-8")
-        self.assertEqual(text.count("tools/other.py main"), 1)
+        self.assertEqual(sum("tools/other.py main" in line for line in text.splitlines()), 1)
         self.assertIn("audit-arch.md", text)
 
 

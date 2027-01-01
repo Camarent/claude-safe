@@ -7,15 +7,16 @@ from dataclasses import dataclass, field
 
 from . import gitx, plan_files
 from .audit_batch import ARCH_AGENT, COMBINED_FLAG, SEC_AGENT, combined_audit, combined_clause
-from .audit_fix_plan import audits_ask, earlier_ask, fix_step
+from .audit_fix_plan import audit_fix_step, audits_ask, earlier_ask
 from .audit_fix_size import fix_rounds as _fix_rounds
 from .audit_fix_size import small_fix
 from .audit_format import PromptSpec, audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
-from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
+from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, open_rows, opus_gap, sec_runs
 from .audit_scan_phases import pr_alerts_phase, scans_phase
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
 from .audit_web_phases import has_ux_block, ui_e2e_finding, ux_shots_step, ux_skip_step
+from .backlog_file import backlog_store
 from .configuration import (
     AUDIT_ESCALATE_SUFFIX,
     AUDITOR_ESCALATE,
@@ -25,6 +26,7 @@ from .configuration import (
     CLEANUP_STEP,
     DONE,
     ESCALATE,
+    EV_DISPATCH,
     EV_REPORT,
     EV_RETRY,
     EV_SKIP,
@@ -36,10 +38,13 @@ from .configuration import (
     MODEL_SONNET,
     tool_cmd,
 )
-from .configuration.entry_flow import EXAMINER_MODEL_KEY
+from .configuration.entry_flow import EXAMINER_MODEL_KEY, FILE_FINDINGS_STEP
 from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
+from .entry_leftovers import filed_clause
 from .examiner import exam_prompt, examiner_kinds
+from .open_findings import opens_round
+from .red_checks import ci_read_phase
 from .steps_history import history
 from .steps_phase import last_verdict, step
 from .util import append_event, paths, read_text
@@ -119,9 +124,10 @@ class AuditStep:
 
 def _audit_step(a, cfg, run: AuditRun, spec: AuditStep):
     """One audit step. A re-audit, the Opus rerun and a first pass that runs again carry the findings the report before left open: the brief asks for an answer
-    to each, and the dispatch event holds them."""
+    to each, and the dispatch event holds them. It names the findings of this stage that are in the backlog already too."""
     earlier, asked = earlier_ask(a, run.evs, spec.k, spec.suffix)
-    return {**_build_audit(a, cfg, run, spec, earlier), EVENT_ASKED_KEY: asked}
+    filed = filed_clause(backlog_store(a.dir, os.environ), a.stage)
+    return {**_build_audit(a, cfg, run, spec, earlier + filed), EVENT_ASKED_KEY: asked}
 
 
 def _build_audit(a, cfg, run: AuditRun, spec: AuditStep, earlier: str) -> dict:
@@ -257,25 +263,43 @@ def _reshoot(a, cfg, flags, audit_dir, suffix):
         yield [ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
 
 
-def _fix_phases(a, cfg, run: AuditRun, tasks, audit_dir, bad, rnd=1):
+def _said_fixes(evs, kinds, suffix="") -> list[tuple[str, str]]:
+    """-> the audits of KINDS whose report of the pass SUFFIX says FIXES."""
+    return [(k, ag) for k, ag in kinds if (last_verdict(evs, k + suffix) if suffix else audit_verdict(evs, k)) == FIXES]
+
+
+def _opens_round(a, evs, bad, suffix="") -> bool:
+    """-> True when the reports of pass SUFFIX of the audits BAD, which said FIXES, open a fix round: an examiner's, or one that leaves open a
+    finding that does (opens_round). A round whose plan was dispatched stays open, also one an older version of the rule opened."""
+    planned = f"fix-plan-{suffix.removeprefix('-') or 1}"
+    if any(e.get("ev") == EV_DISPATCH and e.get("task") == planned for e in evs):
+        return True
+    return any(ag == EXAMINER or opens_round(open_rows(a, evs, k + suffix)) for k, ag in bad)
+
+
+def _file_step(a, bad, suffix="") -> dict:
+    """The script step that files the findings the audits BAD leave open in pass SUFFIX to the backlog: the stage goes on without a fix round for them."""
+    ids = ",".join(k + suffix for k, _ in bad)
+    cmd = f"{tool_cmd('ops_steps.py')} {FILE_FINDINGS_STEP} --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {ids}"
+    return step(FILE_FINDINGS_STEP + suffix, "script", None, cmd, {DONE}, None, f"{ids}: findings that open no fix round go to the backlog")
+
+
+def _fix_phases(a, cfg, run: AuditRun, audit_dir, bad, rnd=1):
     """Fix round for the audits that said FIXES, then those audits once more (-2); an audit that was CLEAN is never re-run."""
     stage = a.stage
     flags = run.flags
     prev = "" if rnd == 1 else f"-{rnd}"  # suffix of the audit reports that asked for these fixes
     suffix = f"-{rnd + 1}"  # suffix of the re-audit that follows
-    what, asked = audits_ask(a, run.evs, [k for k, _ in bad], rnd)
+    ci_rows, ci_reports = yield from ci_read_phase(a, cfg, run.evs, rnd)
     # The fixes are planned like any other work: architect adds tasks with their `Depends:` lines to TASKS.md; decide() then runs them
     # through the normal dispatch (dev -> reviewer -> merger) before it gets here again, and only the audits that asked run a second time.
     yield [
-        fix_step(
+        audit_fix_step(
             a,
-            tasks,
             f"fix-plan-{rnd}",
-            [f".work/{stage}/audits/{k}{prev}.md" for k, _ in bad],
-            what,
-            f"fix-plan-{rnd}",  # the lead cache is per round: round 2 must not get round 1's leads
+            [*(f".work/{stage}/audits/{k}{prev}.md" for k, _ in bad), *ci_reports],
+            audits_ask(a, run.evs, [k for k, _ in bad], rnd, ci_rows),
             f"{', '.join(k + prev for k, _ in bad)} said FIXES",
-            asked,
         )
     ]
     # After the fix tasks have run: every audit that said FIXES runs once more (-2); an audit that was CLEAN is never re-run.
@@ -290,7 +314,8 @@ def _fix_phases(a, cfg, run: AuditRun, tasks, audit_dir, bad, rnd=1):
             AuditStep(
                 k,
                 ag,
-                {CLEAN, FIXES} if rnd == 1 else {CLEAN},  # after round 1 one more fix round is allowed; FIXES after the last one goes to the lead
+                # after round 1 one more fix round is allowed; after the last one a finding that would open a round goes to the lead
+                {CLEAN} if rnd > 1 and _opens_round(a, run.evs, [(k, ag)], suffix) else {CLEAN, FIXES},
                 suffix,
                 (
                     "asked for fixes: runs once more after they landed" + ("; fixes small: Haiku low" if run.small else "")
@@ -377,16 +402,22 @@ def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
 
 
 def _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad) -> Iterator[list[dict]]:
-    """The second fix round for the audits that still said FIXES, the last one of a code stage: a FIXES from the -3 audits is not accepted, back to the lead."""
+    """The second fix round, the last one of a code stage, when an audit that said FIXES again leaves a finding that opens one; else those findings are filed.
+    Such a finding of the -3 audits is not accepted: back to the lead. The others are filed."""
     audit_dir = audit_dir_of(a, cfg)
-    bad2 = [(k, ag) for k, ag in bad if ag != EXAMINER and last_verdict(evs, k + "-2") == FIXES]
-    if not bad2 or _fix_rounds(a, tasks) < FIX_ROUNDS_MAX:
+    bad2 = _said_fixes(evs, [(k, ag) for k, ag in bad if ag != EXAMINER], "-2")
+    if not bad2:
+        return
+    if _fix_rounds(a, tasks) < FIX_ROUNDS_MAX or not _opens_round(a, evs, bad2, "-2"):
+        yield [_file_step(a, bad2, "-2")]
         return
     rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad2, 2)
     if rerun:
         yield rerun
         return
-    yield from _fix_phases(a, cfg, AuditRun(flags, has_audit_md, small, evs), tasks, audit_dir, bad2, 2)
+    yield from _fix_phases(a, cfg, AuditRun(flags, has_audit_md, small, evs), audit_dir, bad2, 2)
+    if left := _said_fixes(evs, bad2, "-3"):
+        yield [_file_step(a, left, "-3")]
 
 
 def examiner_rounds(a, cfg, flags, tasks, evs) -> Iterator[list[dict]]:
@@ -396,14 +427,14 @@ def examiner_rounds(a, cfg, flags, tasks, evs) -> Iterator[list[dict]]:
         return
     run = AuditRun(flags, False, _small_fix(a, tasks, flags), evs)
     yield [_audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES})) for k, ag in kinds]
-    bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == FIXES]
+    bad = _said_fixes(evs, kinds)
     if not bad:
         return
     rerun = stale_rerun(a, cfg, flags, False, run.small, evs, bad, 1)  # as in audit_rounds: the fix plan starts only on a report of the current head
     if rerun:
         yield rerun
         return
-    yield from _fix_phases(a, cfg, run, tasks, audit_dir_of(a, cfg), bad)
+    yield from _fix_phases(a, cfg, run, audit_dir_of(a, cfg), bad)
 
 
 def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
@@ -456,11 +487,13 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
         yield nits
         return
     # the fix round for the audits that said FIXES, then the second fix round and its re-audits
-    bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == "FIXES"]
-    if bad:
+    bad = _said_fixes(evs, kinds)
+    if bad and not _opens_round(a, evs, bad):
+        yield [_file_step(a, bad)]
+    elif bad:
         rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, 1)  # the fix plan starts only on a report of the current head
         if rerun:
             yield rerun
             return
-        yield from _fix_phases(a, cfg, run, tasks, audit_dir, bad)
+        yield from _fix_phases(a, cfg, run, audit_dir, bad)
         yield from _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad)

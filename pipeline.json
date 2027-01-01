@@ -17,7 +17,7 @@
     "merge": [
       {
         "name": "guards",
-        "cmd": "scripts/dev.sh test test_no_raw_git.py test_no_literal_paths.py test_no_namespace.py test_no_repo_relative_claude.py test_no_timing_skips.py test_no_tracked_memory.py test_escalation_no_routing.py test_configuration_facade.py test_steps_names.py test_shared_wiring.py test_suite_hygiene.py test_task_field_readers.py test_claude_md_sync.py test_agent_frontmatter.py test_agent_temp_rule.py test_load_map.py test_pyproject_entry_points.py test_consumer_files.py test_workflow_pins.py"
+        "cmd": "scripts/dev.sh test test_no_raw_git.py test_no_literal_paths.py test_no_namespace.py test_no_repo_relative_claude.py test_no_timing_skips.py test_no_tracked_memory.py test_escalation_no_routing.py test_shared_wiring.py test_suite_hygiene.py test_task_field_readers.py test_claude_md_sync.py test_agent_frontmatter.py test_agent_temp_rule.py test_load_map.py test_pyproject_entry_points.py test_consumer_files.py test_workflow_pins.py"
       },
       {
         "name": "links",

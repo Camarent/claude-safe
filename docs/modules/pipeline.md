@@ -48,6 +48,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [plan_rules_done.py](../../agent-pipeline/tools/pipeline/plan_rules_done.py) - done-when, acceptance and release-flag rules.
 - [plan_rules_gates.py](../../agent-pipeline/tools/pipeline/plan_rules_gates.py) - gate and path rules of plan_rules.
 - [pr_checks.py](../../agent-pipeline/tools/pipeline/pr_checks.py) - CI, check-run and PR-alert gates before a stage PR merges.
+- [ci_logs.py](../../agent-pipeline/tools/pipeline/ci_logs.py) - failed test names and log tails of a red CI.
 - [pr_land.py](../../agent-pipeline/tools/pipeline/pr_land.py) - local merge, branch cleanup and dependabot sweep.
 - [steps_dispatch.py](../../agent-pipeline/tools/pipeline/steps_dispatch.py) - dispatch helpers of the per-task state machine.
 - [steps_gate.py](../../agent-pipeline/tools/pipeline/steps_gate.py) - escalation gate before the Sonnet dev.
@@ -77,13 +78,14 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [feature_entries.py](../../agent-pipeline/tools/pipeline/feature_entries.py) - backlog entries of a feature and the entries each task closes.
 - [entry_split.py](../../agent-pipeline/tools/pipeline/entry_split.py) - the entry text of a dev or reviewer brief, with the other tasks that carry parts of the same entry.
 - [request_entries.py](../../agent-pipeline/tools/pipeline/request_entries.py) - the entries of a feature that starts from a prompt file, written from its request.
-- [entry_leftovers.py](../../agent-pipeline/tools/pipeline/entry_leftovers.py) - audit findings outside the entries, filed to the backlog.
+- [entry_leftovers.py](../../agent-pipeline/tools/pipeline/entry_leftovers.py) - audit findings that open no fix round, filed to the backlog, and the list of them for the next audit.
 - [examiner.py](../../agent-pipeline/tools/pipeline/examiner.py) - examiner steps, their brief and the verdict taken from the report.
 - [project_commands.py](../../agent-pipeline/tools/pipeline/project_commands.py) - the project's own commands and the scratch rule in the examiner brief.
 - [fix_scope.py](../../agent-pipeline/tools/pipeline/fix_scope.py) - entry scope of a fix plan after an examiner.
 - [open_findings.py](../../agent-pipeline/tools/pipeline/open_findings.py) - ids of blocking audit and review findings, and what a fix plan, a re-audit and a later review round answer to each.
 - [review_rounds.py](../../agent-pipeline/tools/pipeline/review_rounds.py) - a later review round of a task: the earlier findings, the change since the last review, the count of late findings.
-- [fix_cover.py](../../agent-pipeline/tools/pipeline/fix_cover.py) - each blocking finding is answered by the fix plan, and the notes of a round share one task.
+- [fix_cover.py](../../agent-pipeline/tools/pipeline/fix_cover.py) - each blocking finding is answered by the fix plan, and each task of the plan answers one.
+- [red_checks.py](../../agent-pipeline/tools/pipeline/red_checks.py) - the red checks of CI or the final test as findings of a fix plan, and the CI read before an audit fix plan.
 - [fix_retry.py](../../agent-pipeline/tools/pipeline/fix_retry.py) - start check of a fix plan when its report is in, and the note of its next run.
 - [ranked_lines.py](../../agent-pipeline/tools/pipeline/ranked_lines.py) - the findings the text of an audit report ranks as blocking.
 - [plan_drop.py](../../agent-pipeline/tools/pipeline/plan_drop.py) - puts a task a fix plan added, and that has not started, into another one.

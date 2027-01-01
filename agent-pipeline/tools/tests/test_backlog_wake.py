@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
-from pipeline import backlog_wake, fixer_metrics, plan_run_lock
+from pipeline import backlog_wake, fixer_metrics, nits_store, plan_run_lock
 from pipeline.backlog_state import HistoryRow, LoopState
 from pipeline.backlog_wake import wake
 from pipeline.configuration import (
@@ -410,6 +410,20 @@ class BacklogWakeTest(unittest.TestCase):
         self.assertEqual(ports.commands, [["never-run"]])  # the retro's numbers command, through the command port; no batch command
         self.assertEqual([(e.id, e.blocked is not None) for e in store.entries(include_blocked=True)], [(entry_id, True)])
         self.assertEqual(LoopState(repo).read_history()[0].result, BACKLOG_PHASE_GIVING_UP)
+
+    def test_a_batch_that_gives_up_files_its_review_notes(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        _add(store, "a bug")
+        _open_batch(repo, store, BACKLOG_PHASE_PREPARED, resumes=1)
+        batch = LoopState(repo).load_batch()
+        assert batch is not None  # narrows the type for mypy
+        nits_store.write_nits(str(repo), batch.batch, "r1", [{"severity": "nit", "file": "a.py", "line": 1, "text": "odd name. Fix: the name says it"}])
+
+        wake(repo, FakePorts().as_ports(), _settings(FakeGit(), resume_max=1))
+
+        (notes,) = [e for e in store.entries() if e.kind == "nit"]
+        self.assertEqual((notes.detail, notes.origin), ("a.py: the name says it", f"{repo.name}@{batch.batch}"))
 
     def test_skip_message_is_sent_once_for_the_same_reason(self):
         for name, git in (("dirty", FakeGit(dirty=True)), ("wrong_branch", FakeGit(current="feature"))):

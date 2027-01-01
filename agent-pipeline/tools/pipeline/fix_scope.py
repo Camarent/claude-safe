@@ -25,7 +25,8 @@ def entries_clause(root: str, stage: str) -> str:
     return (
         f" A fix task for a backlog entry gets the header line `{ENTRY_HEADER}: <id>`. When a finding is about the spec (the task text asked for the "
         f"wrong thing), replan that entry only: write new tasks for it, and leave the tasks of every other entry as they are. Skip the report section "
-        f"`{OFF_ENTRY_HEADING}`: a script filed it to the backlog.{_SECURITY_CLAUSE} The entries of this feature:\n{entries_text(entries)}\n"
+        f"`{OFF_ENTRY_HEADING}`: a script filed it to the backlog.{_SECURITY_CLAUSE} The entries of this feature, each "
+        f"already built and merged, so only a finding gets a task:\n{entries_text(entries)}\n"
     )
 
 

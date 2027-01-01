@@ -114,6 +114,23 @@ class DevSessionCountsFallback(unittest.TestCase):
         driver._dev_session(self.c, self.d, "report.md", SESSION_ARGS)
         self.assertEqual(self.events(), [])
 
+    def test_after_one_fix_plan_lost_to_the_turn_cap_the_next_runs_on_claude(self):
+        """Both audit fix plans of the batch of 2027-01-01 ended at the turn cap of the other provider and ran again on claude."""
+        roles = []
+        plan = {"id": "p-1", "agent": "architect", "model": "sonnet", "step": "fix-plan-1", "task": "fix-plan-1"}
+
+        def session(*_args, **keys):
+            roles.append(keys.get("role"))
+            return {"failed_provider": "vibe", "fallback": "vibe-failed", "vibe_failure_kind": kinds.pop(0), "stopped": ""} if kinds else dict(CLAIMED_CLAUDE)
+
+        self.c.session = session
+        for kinds, want in ((["transient"], ["fix-plan", "fix-plan"]), (["turn_cap"], ["fix-plan", None])):
+            with self.subTest(kinds), mock.patch.object(driver, "route_of", return_value=("fix-plan", None)):
+                roles.clear()
+                driver._dev_session(self.c, plan, "report.md", SESSION_ARGS)
+                driver._dev_session(self.c, {**plan, "id": "p-2"}, "report.md", SESSION_ARGS)
+                self.assertEqual(roles, want)
+
 
 if __name__ == "__main__":
     unittest.main()

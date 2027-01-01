@@ -1,19 +1,18 @@
-"""A fix plan answers every blocking finding of its round by id, and puts the small notes in one task: the brief text that asks for it, and the start check
-that reads it back.
+"""A fix plan answers every blocking finding of its round by id and plans nothing else: the brief text that asks for it, and the start check that reads it
+back.
 
 A plan once made twelve tasks of the notes of a round and none of its six real findings, and a check per audit report did not see it. Here each finding
-has a reference (`audit-sec/S1`): a task names it in its answers header, or the plan's report drops it with a reason. A task that names no finding is a
-task of notes, whatever its text says, and a round has at most one."""
+has a reference (`audit-sec/S1`): a task names it in its answers header, or the plan's report drops it with a reason. A task that names no finding is
+refused. A small note never gets a task: one that an audit wants fixed goes to the backlog (nits_store.file_feature_nits)."""
 
 import os
 
-from .configuration import AUDITS_DIR, EV_DISPATCH, EV_REPORT, EV_RETRY, EV_SKIP, ORCH_LOG, SEVERITY_NIT, WORK_DIR
-from .configuration.entry_flow import ANSWERS_HEADER, FIX_COVER_PREFIX, FIX_NOTES_PREFIX
-from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY
+from .configuration import AUDIT_STEP_PREFIX, AUDITS_DIR, EV_DISPATCH, EV_REPORT, EV_RETRY, EV_SKIP, ORCH_LOG, WORK_DIR
+from .configuration.entry_flow import ANSWERS_HEADER, FIX_COVER_PREFIX, FIX_EXTRA_PREFIX
+from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY, EVENT_FINDINGS_ONLY_KEY
 from .configuration.status_marks import MARK_DROPPED
 from .feature_entries import entry_of_step
 from .fix_round import round_tasks
-from .nits_store import NitsError, read_nits, split_stage
 from .open_findings import WHOLE_REPORT, base_audit, listing, named, ref
 from .plan_files import read_entries
 from .task_text import field
@@ -24,43 +23,13 @@ DROPPED_KEYS = f' A finding you leave out as wrong stands in "{MARK_DROPPED}": [
 
 def cover_clause(asked: list[dict]) -> str:
     """-> the fix-plan brief text that lists the findings ASKED and says how the plan answers each."""
-    findings = (
-        f" Plan these findings first; its report holds the whole text of each:\n{listing(asked)}\n"
-        f"Every one gets an answer. A task that fixes it names it in the header line `{ANSWERS_HEADER}: <audit>/<id>` (several with commas). One that the code "
-        f'proves wrong gets no task: put it in "{MARK_DROPPED}" of your report with the reason. A script sends back a plan that leaves one out '
-        f"(`{FIX_COVER_PREFIX}`)."
-        if asked
-        else ""
-    )
     return (
-        findings + f" At most one task of this plan may name no {'finding of this list' if asked else 'blocking finding'}: the one sweep task that holds "
-        f"every small note (`{FIX_NOTES_PREFIX}`)."
+        f" Plan these findings and nothing else; its report holds the whole text of each:\n{listing(asked)}\n"
+        f"Every one gets an answer. A task that fixes it names it in the header line `{ANSWERS_HEADER}: <audit>/<id>` (several with commas), the reference "
+        f'as listed here. One that the code proves wrong gets no task: put it in "{MARK_DROPPED}" of your report with the reason. A script sends back a plan '
+        f"that leaves one out (`{FIX_COVER_PREFIX}`), and one with a task that names none of them (`{FIX_EXTRA_PREFIX}`): a small note (severity nit) gets no "
+        "task, a script files it to the backlog."
     )
-
-
-def _note_line(i: str, item: dict) -> str:
-    return f"- `{i}` ({item.get('file', '')}:{item.get('line', '')}): {item.get('text', '')}"
-
-
-def notes_clause(notes: list[tuple[str, dict]]) -> str:
-    """-> the fix-plan brief text for the review notes an audit answered `fix`, as (id, item) pairs; "" when there is none. The severity of an item decides:
-    a nit goes into the sweep task, any other one may have a task of its own."""
-    if not notes:
-        return ""
-
-    def lines(items):
-        return "\n".join(_note_line(i, item) for i, item in items)
-
-    small = [(i, item) for i, item in notes if item.get("severity") == SEVERITY_NIT]
-    other = [(i, item) for i, item in notes if item.get("severity") != SEVERITY_NIT]
-    sweep = (
-        " The audits answered fix for these small notes. Put all of them in ONE sweep task, the last task of the plan, with one `Done:` item each and the "
-        f"header line `{ANSWERS_HEADER}: <note id>, <note id>`; it depends on each fix task it shares a file with:\n{lines(small)}\n"
-        if small
-        else ""
-    )
-    older = f" The audits answered fix for these older defects too; a task names the ones it fixes in the same header line:\n{lines(other)}\n" if other else ""
-    return sweep + older
 
 
 def _runs(evs: list[dict], step: str) -> list[int]:
@@ -74,14 +43,19 @@ def _skipped(evs: list[dict]) -> set[str]:
     return {task for task, ev in last.items() if ev == EV_SKIP}
 
 
-def asked_of(evs: list[dict], step: str) -> list[dict] | None:
-    """-> the findings the newest run of fix-plan round STEP was asked to answer, from the stage log EVS, without those of an audit the owner skipped since;
-    None when its brief asked for none (a round of an older version, or one that answers no audit)."""
+def _asked_rows(evs: list[dict], step: str) -> list[dict] | None:
+    """-> every finding the newest run of fix-plan round STEP was asked to answer, from the stage log EVS; None when its brief asked for none (a round of an
+    older version)."""
     runs = _runs(evs, step)
-    asked = evs[runs[-1]].get(EVENT_ASKED_KEY) if runs else None
+    return evs[runs[-1]].get(EVENT_ASKED_KEY) if runs else None
+
+
+def asked_of(evs: list[dict], step: str) -> list[dict] | None:
+    """-> the findings of _asked_rows without those of an audit the owner skipped since."""
+    asked = _asked_rows(evs, step)
     if asked is None:
         return None
-    skipped = _skipped(evs[runs[0] :])
+    skipped = _skipped(evs[_runs(evs, step)[0] :])
     return [row for row in asked if row["audit"] not in skipped]
 
 
@@ -110,51 +84,29 @@ def answered_by(text: str, asked: list[dict]) -> set[str]:
     return {name for value in field(text, ANSWERS_HEADER) for name in named(value, asked)}
 
 
-def notes_of(text: str) -> set[str]:
-    """-> the words of the answers header of task file TEXT: the note ids among them are the notes the task takes."""
-    return {word.strip(" `") for value in field(text, ANSWERS_HEADER) for word in value.split(",")}
-
-
-def _asked_of_task(evs: list[dict], tid: str, now: list[str]) -> list[dict]:
+def asked_of_task(evs: list[dict], tid: str, now: list[str]) -> list[dict]:
     """-> the findings the newest fix-plan round that added task TID was asked to answer, from the stage log EVS; NOW: the task ids of the stage. [] for a
     planned task, and for a round of an older version."""
     asked = [(e["task"], e[EVENT_ASKED_KEY]) for e in reversed(evs) if e.get("ev") == EV_DISPATCH and e.get(EVENT_ASKED_KEY)]
     return next((found for step, found in asked if tid in round_tasks(evs, step, now)), [])
 
 
-def _named_notes(root: str, stage: str, text: str) -> list[tuple[str, dict]]:
-    """-> the stored review notes task file TEXT of STAGE names in its answers header, as (id, item) pairs."""
-    names = notes_of(text)
-    try:
-        return [(i, item) for i, item in read_nits(root, split_stage(stage)[0]) if i in names]
-    except NitsError:  # the fix-plan brief could not list them either
-        return []
-
-
 def findings_note(root: str, stage: str, tid: str) -> str:
     """-> the brief text with each finding that fix task TID names in its answers header, for its dev and its reviewer; "" when it names none."""
     folder = os.path.join(os.path.abspath(root), WORK_DIR, stage)
     text = read_text(os.path.join(folder, f"{tid}.md"))
-    if not notes_of(text):
+    if not field(text, ANSWERS_HEADER):
         return ""
-    asked = _asked_of_task(read_jsonl(os.path.join(folder, ORCH_LOG)), tid, [e["id"] for e in read_entries(folder)])
+    asked = asked_of_task(read_jsonl(os.path.join(folder, ORCH_LOG)), tid, [e["id"] for e in read_entries(folder)])
     names = answered_by(text, asked)
     lines = [listing([row]) for row in asked if ref(row) in names]
-    lines += [_note_line(i, item) for i, item in _named_notes(root, stage, text)]
     if not lines:
         return ""
-    more = f" The report under {os.path.join(folder, AUDITS_DIR)}/ that the name before the slash gives holds the whole text." if names else ""
+    of_audit = any(name.startswith(AUDIT_STEP_PREFIX) for name in names)
+    more = f" The report under {os.path.join(folder, AUDITS_DIR)}/ that the name before the slash gives holds the whole text." if of_audit else ""
     return (
         f"\nFindings this task answers: the case of each must be right after the change, whatever the Done lines leave out.{more}\n" + "\n".join(lines) + "\n"
     )
-
-
-def _older_defects(root: str, stage: str) -> set[str]:
-    """-> the ids of the stored review findings of STAGE's feature that are no nit: a task for one is no task of notes."""
-    try:
-        return {i for i, item in read_nits(root, split_stage(stage)[0]) if item.get("severity") != SEVERITY_NIT}
-    except NitsError:  # the brief could not list them either
-        return set()
 
 
 def left_out(evs: list[dict], step: str, texts: dict[str, str]) -> list[dict]:
@@ -165,24 +117,32 @@ def left_out(evs: list[dict], step: str, texts: dict[str, str]) -> list[dict]:
     return [row for row in asked if ref(row) not in done and (texts or row["id"] != WHOLE_REPORT)]
 
 
-def cover_problems(root: str, stage: str, evs: list[dict], step: str, texts: dict[str, str]) -> list[str]:
+def cover_problems(evs: list[dict], step: str, texts: dict[str, str]) -> list[str]:
     """-> the problems of fix-plan round STEP, TEXTS being the task files it added: one `fix-cover:` per finding it was asked for that no task names and its
-    report does not drop, and one `fix-notes:` when more than one task names no finding."""
-    asked = asked_of(evs, step)
-    if asked is None:
-        return []
-    by_task = {tid: answered_by(text, asked) for tid, text in texts.items()}
-    probs = [
+    report does not drop."""
+    return [
         f"{FIX_COVER_PREFIX} no fix task has `{ANSWERS_HEADER}: {ref(row)}` ({row['severity']}: {row['text']}): plan it, or drop it with a reason in "
         f'"{MARK_DROPPED}" of your report when the code proves it wrong'
         for row in left_out(evs, step, texts)
     ]
-    older = _older_defects(root, stage)
-    small = [tid for tid, names in by_task.items() if not names and not notes_of(texts[tid]) & older]
-    if len(small) > 1:
-        probs.append(
-            f"{FIX_NOTES_PREFIX} {', '.join(small)} name no blocking finding in `{ANSWERS_HEADER}:`: name the finding a task fixes, put all small notes in "
-            f"{small[0]}, and remove each task left over with `cs-plan drop-task --stage {stage} --id N --into {small[0].removeprefix('task-')}`, "
-            "which moves its notes"
-        )
-    return probs
+
+
+def held_to_findings(evs: list[dict], step: str, texts: dict[str, str]) -> bool:
+    """-> True when fix-plan round STEP may hold nothing but tasks that answer its findings: its newest brief said so (a round of an older version did not),
+    and none of its tasks TEXTS has started, so a stage under way never stops on a rule its plan passed or never saw."""
+    runs = _runs(evs, step)
+    started = {e.get("task") for e in evs if e.get("ev") == EV_DISPATCH}
+    return bool(runs) and bool(evs[runs[-1]].get(EVENT_FINDINGS_ONLY_KEY)) and started.isdisjoint(texts)
+
+
+def extra_problems(evs: list[dict], step: str, texts: dict[str, str]) -> list[str]:
+    """-> one `fix-extra:` problem per task of TEXTS that names no finding fix-plan round STEP was asked for."""
+    asked = _asked_rows(evs, step)
+    if asked is None:
+        return []
+    return [
+        f"{FIX_EXTRA_PREFIX} {tid} names no finding of this round in `{ANSWERS_HEADER}:`: name the one it fixes, or remove the task with "
+        f"`cs-plan drop-task --id {tid.rsplit('-', 1)[-1]}`: a fix plan holds nothing else, and a small note goes to the backlog"
+        for tid, text in texts.items()
+        if not answered_by(text, asked)
+    ]

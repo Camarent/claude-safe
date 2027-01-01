@@ -1,4 +1,4 @@
-"""A fix plan answers every blocking finding of its round by id and holds one task of small notes; a re-audit closes an earlier finding only by its id."""
+"""A fix plan answers every blocking finding of its round by id and holds no task of small notes; a re-audit closes an earlier finding only by its id."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_intake, fix_cover
+from pipeline import audit_batch, audit_intake, fix_cover, open_findings
 from pipeline.configuration import REAUDIT_OLDER_HEADING
 from pipeline.util import read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
@@ -41,13 +41,14 @@ class CoverProblemsTest(unittest.TestCase):
 
     def problems(self, *heads, evs=(), asked=ROWS, step="fix-plan-1"):
         texts = {f"task-{i}": f"# task-{i}: fix\n{head}\nTest: x\nDone: y\n" for i, head in enumerate(heads, 2)}
-        return fix_cover.cover_problems("/nowhere", "s", [dispatch(step, *asked), *evs], step, texts)
+        log = [dispatch(step, *asked), *evs]
+        return fix_cover.cover_problems(log, step, texts) + fix_cover.extra_problems(log, step, texts)
 
     def test_a_plan_that_names_the_audit_but_not_each_finding_is_refused(self):
         probs = self.problems("Answers: audit-sec/S1, audit-arch/W1")
         self.assertEqual(len(probs), 1, probs)
         self.assertTrue(probs[0].startswith("fix-cover: no fix task has `Answers: audit-arch/R1`"), probs)
-        self.assertEqual(len(self.problems("Answers: audit-sec, audit-arch")), 3)
+        self.assertEqual(sum(p.startswith("fix-cover:") for p in self.problems("Answers: audit-sec, audit-arch")), 3)
 
     def test_the_usual_ways_to_write_the_ids_count(self):
         for head in (
@@ -62,11 +63,12 @@ class CoverProblemsTest(unittest.TestCase):
 
     def test_an_id_two_audits_have_needs_its_audit(self):
         asked = (row("audit-sec", "S1"), row("audit-arch", "S1"))
-        self.assertEqual(len(self.problems("Answers: S1", asked=asked)), 2)
+        self.assertEqual(sum(p.startswith("fix-cover:") for p in self.problems("Answers: S1", asked=asked)), 2)
         self.assertEqual(len(self.problems("Answers: audit-sec/S1", asked=asked)), 1)
 
     def test_an_id_that_only_starts_like_another_answers_nothing(self):
-        self.assertEqual(len(self.problems("Answers: audit-sec/S10", asked=(row("audit-sec", "S1"),))), 1)
+        found = self.problems("Answers: audit-sec/S10", asked=(row("audit-sec", "S1"),))
+        self.assertEqual([p.split()[0] for p in found], ["fix-cover:", "fix-extra:"])
 
     def test_a_finding_the_report_drops_with_a_reason_is_answered(self):
         said = {"ev": "report", "task": "fix-plan-1", "findings_dropped": [{"id": "audit-sec/S1", "reason": "never read from input"}]}
@@ -76,6 +78,7 @@ class CoverProblemsTest(unittest.TestCase):
     def test_an_audit_the_owner_skips_asks_no_more_until_it_runs_again(self):
         skip = {"ev": "skip", "task": "audit-arch"}
         self.assertEqual(self.problems("Answers: S1", evs=[skip]), [])
+        self.assertEqual(self.problems("Answers: S1", "Answers: W1", evs=[skip]), [])  # a task for it was right when it was planned
         self.assertEqual(len(self.problems("Answers: S1", evs=[skip, {"ev": "retry", "task": "audit-arch"}])), 2)
 
     def test_a_plan_with_no_task_leaves_each_listed_finding_open(self):
@@ -85,16 +88,45 @@ class CoverProblemsTest(unittest.TestCase):
     def test_a_report_without_a_list_is_answered_by_the_name_of_its_audit(self):
         self.assertEqual(self.problems("Answers: audit-sec", asked=(row("audit-sec", "ALL"),)), [])
 
-    def test_one_task_may_name_no_finding_and_not_two(self):
-        real = "Answers: S1, W1, R1"
-        self.assertEqual(self.problems(real, "Answers: s-a1#0, s-a2#0"), [])
-        (problem,) = self.problems(real, "Answers: s-a1#0", "")
-        self.assertTrue(problem.startswith("fix-notes: task-3, task-4 name no blocking finding"), problem)
-        self.assertIn("cs-plan drop-task --stage s", problem)
+    def test_each_task_that_names_no_finding_is_refused_also_the_first(self):
+        """A sweep task of style notes (task-8 of the batch of 2027-01-01) broke a test and cost three more rounds."""
+        found = self.problems("Answers: S1, W1, R1", "Answers: s-a1#0, s-a2#0", "")
+        self.assertEqual([p.split()[:2] for p in found], [["fix-extra:", "task-3"], ["fix-extra:", "task-4"]])
+        self.assertIn("cs-plan drop-task", found[0])
+
+    def test_the_brief_lists_the_findings_and_names_no_note(self):
+        text = fix_cover.cover_clause(list(self.ROWS))
+        for needle in ("audit-sec/S1", "audit-arch/W1", "audit-arch/R1", "Plan these findings and nothing else", "`fix-extra:`"):
+            self.assertIn(needle, text)
+        self.assertNotIn("sweep", text)
 
     def test_a_round_whose_brief_asked_for_nothing_is_not_judged(self):
         old = {"ev": "dispatch", "task": "fix-plan-1", "cover_asked": True}
-        self.assertEqual(fix_cover.cover_problems("/nowhere", "s", [old], "fix-plan-1", {"task-2": "", "task-3": ""}), [])
+        self.assertEqual(fix_cover.cover_problems([old], "fix-plan-1", {"task-2": "", "task-3": ""}), [])
+
+    def test_only_a_plan_whose_brief_said_so_and_whose_tasks_wait_is_held_to_its_findings(self):
+        old, new = dispatch("fix-plan-1", *self.ROWS), {**dispatch("fix-plan-1", *self.ROWS), "findings_only": True}
+        started = {"ev": "dispatch", "task": "task-2"}
+        for evs, want in (([new], True), ([old], False), ([old, new], True), ([new, old], False), ([new, started], False), ([], False)):
+            with self.subTest(evs=evs):
+                self.assertIs(fix_cover.held_to_findings(evs, "fix-plan-1", {"task-2": "", "task-3": ""}), want)
+
+
+class OpensRoundTest(unittest.TestCase):
+    def test_a_wrong_or_a_security_finding_opens_a_round(self):
+        risky = {"id": "S1", "severity": "risky", "file": "a.py", "line": 3, "text": "any user may write the shared row"}
+        for step, item, want in (
+            ("audit-arch", risky, False),
+            ("audit-arch", {**risky, "area": "security"}, True),
+            ("audit-arch", {**risky, "severity": "wrong"}, True),
+            ("audit-sec-2", risky, True),
+        ):
+            with self.subTest(step=step, item=item):
+                self.assertIs(open_findings.opens_round(open_findings.rows(step, [item])), want)
+
+    def test_the_combined_audit_is_told_to_mark_its_security_findings(self):
+        text = audit_batch.combined_clause({audit_batch.COMBINED_FLAG: True}, audit_batch.ARCH_AGENT)
+        self.assertIn('`"area": "security"`', text)
 
 
 class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
@@ -126,42 +158,33 @@ class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
         self.assertEqual(order.count("fix-plan-1"), 3)
         self.assertEqual([step for step in order if step.startswith("task-1") and step != "task-1"], [])
         self.assertNotIn("fix-cover:", message)
-        self.assertIn("fix-notes: task-10, task-11", message)
+        self.assertIn("fix-extra: task-10", message)
         retry, _ = self.events(ev="retry", task="fix-plan-1")
         self.assertIn("audit-arch/W1", retry["note"])
         self.assertIn("audit-arch/R1", retry["note"])
 
-    def test_the_findings_and_one_sweep_task_run_once(self):
+    def test_a_note_an_audit_wants_fixed_is_no_task_and_is_left_for_the_finish(self):
         ids = self.notes("nit", "nit", "nit")
         said = [{"id": i, "answer": "fix", "reason": "small"} for i in ids]
-        plan = [("task-3", "close the quiz", "Answers: audit-arch/W1, audit-arch/R1"), ("task-4", "sweep", f"Answers: {', '.join(ids[:2])}")]
-        self.plans = {"fix-plan-1": [plan]}
+        self.plans = {"fix-plan-1": [("task-3", "close the quiz", "Answers: audit-arch/W1, audit-arch/R1")]}
         order, message = self.drive({"audit-arch": [audit_report("FIXES", W1, R1, NIT, nits_answers=said)]})
         self.assertEqual((order.count("fix-plan-1"), order.count("audit-arch-2")), (1, 1), message)
         self.assertNotIn("fix-plan-2", order)
         brief = self.briefs["fix-plan-1"]
         self.assertIn("- `audit-arch/W1` (wrong, a.py:3): exam mode keeps the open quiz", brief)
-        self.assertIn("ONE sweep task", brief)
-        self.assertLess(brief.index("audit-arch/R1"), brief.index("s-a9#0"))
+        self.assertNotIn("s-a9#0", brief)
+        self.assertNotIn("note 0", brief)
         self.assertNotIn("a comment names the old tab", brief)
-        self.assertEqual(audit_intake.settled_nits(self.d, "s"), set(ids[:2]))  # the one no task names is left for the finish
+        self.assertEqual(audit_intake.settled_nits(self.d, "s"), set())  # the finish files all three as one entry
 
-    def test_an_older_defect_may_have_a_task_of_its_own(self):
-        ids = self.notes("nit", "inherited")
-        said = [{"id": i, "answer": "fix", "reason": "real"} for i in ids]
-        plan = [("task-3", "quiz", "Answers: W1"), ("task-4", "sweep", f"Answers: {ids[0]}"), ("task-5", "old defect", f"Answers: {ids[1]}")]
-        self.plans = {"fix-plan-1": [plan]}
-        order, message = self.drive({"audit-arch": [audit_report("FIXES", W1, nits_answers=said)]})
-        self.assertEqual(order.count("fix-plan-1"), 1, message)
-
-    def test_a_round_of_notes_alone_gets_one_sweep(self):
+    def test_notes_alone_open_no_round(self):
         ids = self.notes("nit", "nit")
         said = [{"id": i, "answer": "fix", "reason": "small"} for i in ids]
-        self.plans = {"fix-plan-1": [("task-3", "sweep", f"Answers: {', '.join(ids)}")]}
         order, message = self.drive({"audit-arch": [audit_report("CLEAN", nits_answers=said)]})
-        self.assertEqual(order.count("fix-plan-1"), 1, message)
-        self.assertIn("audit-arch-2", order)
-        self.assertEqual(self.events(ev="report", task="audit-arch")[0]["open_findings"], [])
+        self.assertNotIn("fix-plan-1", order, message)
+        self.assertNotIn("audit-arch-2", order)
+        (said_clean,) = self.events(ev="report", task="audit-arch")
+        self.assertEqual((said_clean["verdict"], said_clean.get("open_findings", [])), ("CLEAN", []))
 
     def test_a_plan_that_drops_every_finding_with_a_reason_goes_to_the_re_audit(self):
         drop = (
@@ -180,19 +203,64 @@ class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
 
     def test_a_clean_re_audit_cannot_leave_an_earlier_finding_out(self):
         self.plans = {
-            "fix-plan-1": [("task-3", "quiz", "Answers: W1, R1")],
-            "fix-plan-2": [("task-4", "tab", "Answers: audit-arch/R1")],
+            "fix-plan-1": [("task-3", "quiz", "Answers: W1, W2")],
+            "fix-plan-2": [("task-4", "tab", "Answers: audit-arch/W2")],
         }
+        other = ("W2", "wrong", R1[2])
         again = audit_report("CLEAN", earlier=fixed([{"id": "W1"}]))
-        order, message = self.drive({"audit-arch": [audit_report("FIXES", W1, R1)], "audit-arch-2": [again]})
+        order, message = self.drive({"audit-arch": [audit_report("FIXES", W1, other)], "audit-arch-2": [again]})
         self.assertIn("fix-plan-2", order, message)
         (second,) = self.events(ev="report", task="audit-arch-2")
-        self.assertEqual((second["verdict"], [r["id"] for r in second["open_findings"]]), ("FIXES", ["R1"]))
-        self.assertIn("R1", second["reason"])
+        self.assertEqual((second["verdict"], [r["id"] for r in second["open_findings"]]), ("FIXES", ["W2"]))
+        self.assertIn("W2", second["reason"])
         self.assertIn(R1[2], self.briefs["fix-plan-2"])
         self.assertNotIn("audit-arch/W1", self.briefs["fix-plan-2"])
         self.assertIn("audit-arch-3", order)
         self.assertNotIn("ask_main", order[:-1])
+
+    def test_risky_findings_alone_go_to_the_backlog_and_open_no_round(self):
+        """Round 1 of the batch of 2027-01-01: audit-arch said FIXES with two risky findings."""
+        order, message = self.drive({"audit-arch": [audit_report("FIXES", R1)]})
+        self.assertNotIn("fix-plan-1", order, message)
+        self.assertNotIn("audit-arch-2", order)
+        self.assertNotIn("ask_main", order[:-1])
+        (step,) = self.events(ev="dispatch", task="file-findings")
+        self.assertIn("audit-arch", step["prompt"] if "prompt" in step else self.briefs.get("file-findings", "audit-arch"))
+
+    def test_a_new_risky_finding_of_the_re_audit_opens_no_second_round(self):
+        """Round 2 of the same batch: audit-arch-2 closed both findings and raised one new risky one, which cost 1.0 USD and a third audit."""
+        self.plans = {"fix-plan-1": [("task-3", "quiz", "Answers: W1, R1")]}
+        again = audit_report("FIXES", ("R2", "risky", "two helpers do the same"), earlier=fixed([{"id": "W1"}, {"id": "R1"}]))
+        order, message = self.drive({"audit-arch": [audit_report("FIXES", W1, R1)], "audit-arch-2": [again]})
+        self.assertIn("file-findings-2", order, message)
+        self.assertNotIn("fix-plan-2", order)
+        self.assertNotIn("audit-arch-3", order)
+
+    def test_risky_findings_after_the_second_round_go_to_the_backlog(self):
+        self.plans = {"fix-plan-1": [("task-3", "quiz", "Answers: W1")], "fix-plan-2": [("task-4", "b", "Answers: W9")]}
+        again = audit_report("FIXES", ("W9", "wrong", "the fix loses a row"), earlier=fixed([{"id": "W1"}]))
+        last = audit_report("FIXES", ("R3", "risky", "two helpers do the same"), earlier=fixed([{"id": "W9"}]))
+        order, message = self.drive({"audit-arch": [audit_report("FIXES", W1)], "audit-arch-2": [again], "audit-arch-3": [last]})
+        self.assertIn("file-findings-3", order, message)
+        self.assertNotIn("ask_main", order[:-1])
+        self.assertNotIn("audit-arch", message)
+
+    def test_a_risky_security_finding_opens_a_round(self):
+        """A combined audit marks it with its area; the findings of the sec audit are all about security."""
+        self.plans = {"fix-plan-1": [("task-3", "quiz", "Answers: S1")]}
+        marked = audit_report("FIXES", ("S1", "risky", "any user may write the shared row")).replace(
+            '"severity": "risky"', '"severity": "risky", "area": "security"'
+        )
+        order, message = self.drive({"audit-arch": [marked]})
+        self.assertIn("fix-plan-1", order, message)
+        self.assertNotIn("file-findings", order)
+
+    def test_a_new_wrong_finding_of_the_re_audit_opens_the_second_round(self):
+        self.plans = {"fix-plan-1": [("task-3", "quiz", "Answers: W1")], "fix-plan-2": [("task-4", "b", "Answers: W9")]}
+        again = audit_report("FIXES", ("W9", "wrong", "the fix loses a row"), earlier=fixed([{"id": "W1"}]))
+        order, message = self.drive({"audit-arch": [audit_report("FIXES", W1)], "audit-arch-2": [again]})
+        self.assertIn("fix-plan-2", order, message)
+        self.assertNotIn("file-findings-2", order)
 
     def test_a_finding_open_after_the_last_round_asks_the_lead(self):
         self.plans = {"fix-plan-1": [("task-3", "quiz", "Answers: W1")], "fix-plan-2": [("task-4", "quiz", "Answers: W1")]}
@@ -340,6 +408,21 @@ class InstalledMidRoundTest(FixRoundDrive, unittest.TestCase):
         order, message = self.drive()
         self.assertEqual({"task-3", "task-4", "audit-arch-2"} - set(order), set(), message)
         self.assertNotIn("fix-plan-1", order)
+
+    def test_a_plan_of_the_old_rules_keeps_its_sweep_task_and_its_round(self):
+        """The older version asked for the findings by id and allowed one task of notes, and opened the round for a risky finding alone."""
+        plan = self.first_plan(audit_report("FIXES", W1, R1))
+        self.forget("findings_only")
+        path = Path(self.d, ".work/s/orch.jsonl")
+        path.write_text(path.read_text(encoding="utf-8").replace('"severity": "wrong"', '"severity": "risky"'), encoding="utf-8")
+        self.add_task("task-3", "quiz", "Answers: W1, R1")
+        self.add_task("task-4", "the notes", "Answers: s-a1#0")
+        self.answer(plan, "VERDICT: DONE")
+        order, message = self.drive()
+        self.assertEqual({"task-3", "task-4", "audit-arch-2"} - set(order), set(), message)
+        self.assertEqual({"fix-plan-1", "file-findings"} & set(order), set())
+        self.assertNotIn("ask_main", order[:-1])
+        self.assertNotIn("fix-extra:", message)
 
     def test_a_re_audit_an_older_version_started_may_say_clean(self):
         plan = self.first_plan(audit_report("FIXES", W1))

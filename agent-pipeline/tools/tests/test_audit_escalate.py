@@ -61,7 +61,7 @@ class EscalateTest(unittest.TestCase):
             mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,
         ):
             list(audit_phases.audit_rounds(self.a, cfg, FLAGS, tasks, evs))
-        return fix.call_args.args[5] if fix.called else None
+        return fix.call_args.args[4] if fix.called else None
 
     def test_skipped_audit_with_fixes_starts_no_fix_round(self):
         fixes = rep("audit-arch", "FIXES")

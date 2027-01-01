@@ -1,19 +1,21 @@
 """The blocking findings of the audits by id: what an audit report leaves open, what a fix plan or a re-audit was asked to answer, and what they answered.
 
-A row is {id, audit, severity, place, text}: AUDIT is the first-pass step (`audit-sec` also for `audit-sec-2`), so a finding keeps one reference,
-`audit-sec/S1`, over all rounds. The rows an audit leaves open are in its report event (EVENT_OPEN_KEY); the rows a session must answer are in its dispatch
+A row is {id, audit, severity, place, text}, with `area: security` when the report marks it so: AUDIT is the first-pass step (`audit-sec` also for
+`audit-sec-2`), so a finding keeps one reference, `audit-sec/S1`, over all rounds. The rows an audit leaves open
+are in its report event (EVENT_OPEN_KEY); the rows a session must answer are in its dispatch
 event (EVENT_ASKED_KEY). A dispatch without that field is of an older version and is held to nothing."""
 
 import os
 import re
 from collections.abc import Iterable
 
-from .configuration import AUDIT_ESCALATE_SUFFIX, ESCALATE, EV_DISPATCH, FIXES, ORCH_LOG
+from .configuration import AUDIT_ESCALATE_SUFFIX, AUDIT_STEP_PREFIX, ESCALATE, EV_DISPATCH, FIXES, ORCH_LOG
 from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.status_marks import (
     ANSWER_FIXED,
     ANSWER_OPEN,
     ANSWER_WRONG,
+    FINDING_AREA_SECURITY,
     FINDING_ID_KEY,
     FINDING_ID_PATTERN,
     FINDINGS_KEY,
@@ -33,6 +35,8 @@ from .verdicts import CHECK_ERROR_RE, PLAN_OR_SPEC_RE, status_block
 
 WHOLE_REPORT = "ALL"  # the id that stands for a report which says FIXES and lists no finding
 SAME_COMMIT_KEY = "same_commit"  # field of a row a session must answer: the job has no commit since the review that reported it, so `fixed` is no answer
+AREA_KEY = "area"  # field of a finding and of its row: FINDING_AREA_SECURITY, or absent
+SEC_AUDIT = f"{AUDIT_STEP_PREFIX}sec"  # the audit whose every finding is about security
 TEXT_MAX = 300  # characters of a finding's text in an event and in a brief: the report holds the rest
 _REAUDIT_RE = re.compile(r"-\d+$")  # `audit-arch-2`: the audit after a fix round
 _REPORT_RE = re.compile(r"report-(a\d+)\.md")
@@ -59,8 +63,9 @@ def _place(item: dict) -> str:
     return f"{file}:{line}" if file and line else file
 
 
-def rows(step: str, items: Iterable[dict]) -> list[dict]:
-    """-> one row per finding of ITEMS, the blocking ones of the report of audit STEP. One without an id of its own gets the next free `F<n>`."""
+def rows(step: str, items: Iterable[dict], text_max: int = TEXT_MAX) -> list[dict]:
+    """-> one row per finding of ITEMS, the blocking ones of the report of audit STEP, its text cut to TEXT_MAX characters. One without an id of its own gets
+    the next free `F<n>`."""
     items = list(items)
     taken = {item.get(FINDING_ID_KEY) for item in items}
     found: list[dict] = []
@@ -70,8 +75,9 @@ def rows(step: str, items: Iterable[dict]) -> list[dict]:
         if not (isinstance(given, str) and _ID_RE.fullmatch(given)) or given in used:
             given = next(name for n in range(1, len(items) * 2 + 2) if (name := f"F{n}") not in taken | used)
         used.add(given)
-        text = " ".join(str(item.get("text", "")).split())[:TEXT_MAX]
-        found.append({"id": given, "audit": base_audit(step), "severity": item.get("severity", SEVERITY_RISKY), "place": _place(item), "text": text})
+        text = " ".join(str(item.get("text", "")).split())[:text_max]
+        area = {AREA_KEY: FINDING_AREA_SECURITY} if item.get(AREA_KEY) == FINDING_AREA_SECURITY else {}
+        found.append({"id": given, "audit": base_audit(step), "severity": item.get("severity", SEVERITY_RISKY), "place": _place(item), "text": text, **area})
     return found
 
 
@@ -79,6 +85,18 @@ def whole_report(step: str) -> dict:
     """-> the one row of a report of audit STEP that says FIXES and lists no finding, so that a fix plan cannot pass it by."""
     text = "the report lists no finding by id: every blocker and should-fix item of it"
     return {"id": WHOLE_REPORT, "audit": base_audit(step), "severity": SEVERITY_RISKY, "place": "", "text": text}
+
+
+def opens_round(asked: Iterable[dict]) -> bool:
+    """-> True when one of the rows ASKED opens a fix round by itself: a wrong finding, a wrong or risky one about security (every one of the sec audit, and
+    one another audit marks so), or a report that lists none by id, whose rank nobody knows. Any other risky one is taken along by an open round, and filed
+    to the backlog otherwise."""
+    return any(row["severity"] == SEVERITY_WRONG or row["id"] == WHOLE_REPORT or _is_security(row) for row in asked)
+
+
+def _is_security(row: dict) -> bool:
+    """-> True when ROW is a finding about security."""
+    return row["audit"] == SEC_AUDIT or row.get(AREA_KEY) == FINDING_AREA_SECURITY
 
 
 def listed(body: str) -> list[dict]:

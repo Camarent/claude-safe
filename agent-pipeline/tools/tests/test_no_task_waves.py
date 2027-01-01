@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from orch_harness import PhaseHarness, start_index_patch, stop_index_patch
-from pipeline import audit_phases, cli_plan, pr_mode, steps_phase
+from pipeline import audit_fix_plan, cli_plan, pr_mode, steps_phase
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -124,7 +124,7 @@ class NoTaskWaveRun(PhaseHarness, unittest.TestCase):
     def test_fix_step_prompt_has_no_task_wave_word(self):
         self.build_stage()
         a = type("A", (), {"dir": self.d, "stage": "s"})()
-        step = audit_phases.fix_step(a, [], "fix-1", ["reports/report-x.md"], "the check failed.", "sec", "fix it")
+        step = audit_fix_plan.fix_step(a, "fix-1", ["reports/report-x.md"], "the check failed.", "fix it", [], "")
         self.assertEqual(wave_hits(step["prompt"]), [])
 
     def test_injected_wave_word_is_found(self):

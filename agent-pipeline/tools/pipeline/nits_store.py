@@ -8,11 +8,14 @@ from collections.abc import Collection
 
 from .backlog_file import BacklogError, BacklogStore, fit_text
 from .configuration import (
+    BACKLOG_DETAIL_MAX,
     BACKLOG_DONE_MAX,
     BACKLOG_NIT_DONE,
     BACKLOG_NIT_FIX_RE,
     BACKLOG_NIT_KIND,
     BACKLOG_NIT_PROBLEM,
+    BACKLOG_NOTES_DONE,
+    BACKLOG_NOTES_PROBLEM,
     BACKLOG_PROBLEM_MAX,
     NITS_DIR,
     PHASES_DIR,
@@ -127,30 +130,41 @@ def _entry_texts(item: dict) -> tuple[str, str] | None:
 
 
 def file_feature_nits(root: str, feature: str, store: BacklogStore, settled: Collection[str] = ()) -> tuple[list[str], list[str]]:
-    """File each nits item of the feature whose id is not in SETTLED as an open `nit` backlog entry through `store` (add_or_extend), its src the report id.
-    -> (the filed problem texts, the ids of the items that name no file or no wanted result: these are not filed).
+    """File the nits items of the feature whose id is not in SETTLED through `store`: all small notes (severity nit) as ONE open entry, its detail the notes
+    and its src their report ids; an older defect (severity inherited) as an entry of its own.
+    -> (the filed texts, the ids of the items that name no file or no wanted result: these are not filed).
     A second call adds no second entry: add_or_extend extends the entry that has the same problem.
     A nits file that cannot be read, a store error or a refused entry is logged as a warning and the filing goes on: the items stay in the nits files."""
     try:
-        items = read_nits(root, feature)
+        items = [(item_id, item) for item_id, item in read_nits(root, feature) if item_id not in settled]
     except NitsError as err:
         logger.warning("feature %s: leftover nits not filed: %s", feature, err)
         return [], []
-    filed: list[str] = []
-    vague: list[str] = []
-    for item_id, item in items:
-        if item_id in settled:
-            continue
-        rid = _report_id(item_id)
-        texts = _entry_texts(item)
-        if texts is None:
-            vague.append(item_id)
-            continue
-        problem, done = texts
-        try:
-            store.add_or_extend(BACKLOG_NIT_KIND, problem, done, (rid,))
-        except (BacklogError, OSError) as err:
-            logger.warning("backlog notes %s: nit not filed: %s", rid, err)
-            continue
-        filed.append(problem)
-    return filed, vague
+    texts = {item_id: found for item_id, item in items if (found := _entry_texts(item))}
+    small = [item_id for item_id, item in items if item_id in texts and item.get("severity") == SEVERITY_NIT]
+    filed = _file_notes(feature, store, {item_id: texts[item_id] for item_id in small})
+    for item_id, (problem, done) in texts.items():
+        if item_id not in small and _stored(store, _report_id(item_id), (BACKLOG_NIT_KIND, problem, done, (_report_id(item_id),))):
+            filed.append(problem)
+    return filed, [item_id for item_id, _ in items if item_id not in texts]
+
+
+def _file_notes(feature: str, store: BacklogStore, notes: dict[str, tuple[str, str]]) -> list[str]:
+    """File the small notes NOTES ({item id: (problem, done)}) as the one entry of the feature. -> their problem texts; [] when there is none or the
+    store refused it."""
+    if not notes:
+        return []
+    detail = fit_text("; ".join(dict.fromkeys(done for _, done in notes.values())), BACKLOG_DETAIL_MAX)
+    problem = fit_text(BACKLOG_NOTES_PROBLEM.format(feature=feature), BACKLOG_PROBLEM_MAX)
+    src = tuple(dict.fromkeys(map(_report_id, notes)))
+    return [problem for problem, _ in notes.values()] if _stored(store, feature, (BACKLOG_NIT_KIND, problem, BACKLOG_NOTES_DONE, src, detail)) else []
+
+
+def _stored(store: BacklogStore, name: str, entry: tuple) -> bool:
+    """-> True when `store` took ENTRY (the arguments of add_or_extend); a refusal is logged with NAME."""
+    try:
+        store.add_or_extend(*entry)
+    except (BacklogError, OSError) as err:
+        logger.warning("backlog notes %s: nit not filed: %s", name, err)
+        return False
+    return True

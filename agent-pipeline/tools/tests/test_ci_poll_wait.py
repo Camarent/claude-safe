@@ -141,6 +141,45 @@ class ReadyWait(unittest.TestCase):
         got = self.wait({"gh run list": [pending, pending, done]}, FakeClock(jump=3600))
         self.assertEqual(got.returncode, 0)
 
+    def test_a_red_job_ends_the_wait_once_the_jobs_that_ran_with_it_are_done(self):
+        """Shard 2 was red at 12:10:38 and the workflow ended at 12:17:03: the wait went on to the end of the run."""
+
+        def jobs(**status):
+            rows = [{"name": name, "status": st.split("/")[0], "conclusion": st.partition("/")[2]} for name, st in status.items()]
+            return R(0, json.dumps({"check_runs": rows}))
+
+        going = runs(("in_progress", "2026-12-02T10:00:00Z"))
+        reads = [
+            jobs(unit="in_progress", lint="in_progress", cov="queued"),
+            jobs(unit="completed/failure", lint="in_progress", cov="queued"),
+            jobs(unit="completed/failure", lint="completed/success", cov="in_progress"),
+            jobs(unit="completed/failure", lint="completed/success", cov="completed/success"),
+        ]
+        clock = FakeClock()
+        got = self.wait({"gh run list": going, "gh api": reads}, clock)
+        self.assertEqual((got.returncode, got.stdout), (1, "unit"))
+        self.assertEqual(len(clock.sleeps), 2)
+
+    def test_a_rerun_starts_the_red_wait_over(self):
+        """The red job runs again and is green for one read: the jobs of the first red read no longer count."""
+
+        def rows(unit, lint):
+            return [{"name": "unit", **unit}, {"name": "lint", **lint}]
+
+        red, going, green = ({"status": s, "conclusion": c} for s, c in (("COMPLETED", "FAILURE"), ("IN_PROGRESS", ""), ("COMPLETED", "SUCCESS")))
+        watch = pr_wait.RedWatch()
+        other = [{"name": "cov", **going}]
+        self.assertFalse(watch.decided(rows(red, going)))
+        self.assertFalse(watch.decided(rows(going, green)))
+        self.assertFalse(watch.decided(rows(red, green) + other))
+        self.assertTrue(watch.decided(rows(red, green)))
+
+    def test_a_cancelled_job_is_no_red_answer(self):
+        rows = [{"name": "unit", "status": "completed", "conclusion": "cancelled"}, {"name": "lint", "status": "in_progress", "conclusion": ""}]
+        table = {"gh run list": runs(("in_progress", "2026-12-02T10:00:00Z")), "gh api": R(0, json.dumps({"check_runs": rows}))}
+        with self.assertRaisesRegex(pr_base.BlockedError, "still running"):
+            self.wait(table, FakeClock(), 60)
+
 
 if __name__ == "__main__":
     unittest.main()

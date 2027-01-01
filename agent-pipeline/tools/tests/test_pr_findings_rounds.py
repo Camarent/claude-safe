@@ -23,7 +23,6 @@ def _final(rounds, evs):
     c.a = types.SimpleNamespace(dir=os.path.join(os.sep, "work"), stage="stage-x")
     c.name = "stage-x"
     c.cfg = {FINDINGS_FIX_ROUNDS_KEY: rounds}
-    c.tasks = [{"id": "task-1", "wave": 1}]
     c.evs = evs
     c.rel_on = False
     c.last_phase = True
@@ -34,7 +33,7 @@ def _ids_and_prompts(c):
     """Every step the pr-ready builder yields for the current history, in order."""
     with (
         mock.patch.object(phases.pr_mode, "pr_active", return_value=True),
-        mock.patch.object(phases, "fix_step", side_effect=lambda *args: {"id": args[2], "prompt": ""}),
+        mock.patch.object(phases, "check_fix_step", side_effect=lambda *args: {"id": args[2], "prompt": ""}),
     ):
         return [(s["id"], s["prompt"]) for group in phases._bump_and_ready(c) for s in group]
 
@@ -75,7 +74,7 @@ class PrFindingsRoundsTest(unittest.TestCase):
         c = _final(1, [_report("pr-ready", FAIL), _report("pr-ready-2", FAIL)])
         with (
             mock.patch.object(phases.pr_mode, "pr_active", return_value=True),
-            mock.patch.object(phases, "fix_step", side_effect=lambda *args: {"id": args[2], "ok": {DONE}}),
+            mock.patch.object(phases, "check_fix_step", side_effect=lambda *args: {"id": args[2], "ok": {DONE}}),
         ):
             oks = {s["id"]: s["ok"] for group in phases._bump_and_ready(c) for s in group}
         self.assertEqual(oks, {"pr-ready": {DONE, FAIL}, "fix-plan-pr-1": {DONE}, "pr-ready-2": {DONE}})

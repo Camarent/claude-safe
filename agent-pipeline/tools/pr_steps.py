@@ -11,6 +11,7 @@ sweep: before the stage branch exists, squash-merge every open Dependabot PR who
 version-bump: last phase only, before `ready`: bump patch (or the `release:` level of TASKS.md) in package.json, Cargo.toml, their lockfiles and CHANGELOG.md, commit `chore(release): vX.Y.Z` on the stage branch. release: after the merge, tag the landed commit vX.Y.Z (merged PR squash SHA; local-only repo: release branch head), push the tag, `gh release create`.
 local-merge: squash-merge the stage branch into `branch_release` in every local-only repo (main repo without `origin`, nested repos); subject from `.work/<feature>/SUBJECT` line 1, else `chore(<feature>): squash stage branch <branch>`. Dirty tree or conflict = BLOCKED (tree left clean). Safe to re-run, never pushes, keeps the branch.
 landed: no squash, no push. DONE when every local-only repo already holds the stage branch in its release branch; BLOCKED naming the repos otherwise (run local-merge or merge by hand, then skip master-merged).
+ci-read: one read of the CI of the pushed head, no wait: the red checks with their failed tests, or a note; always DONE.
 First output line: `VERDICT: DONE` or `VERDICT: BLOCKED`."""
 
 import argparse
@@ -18,13 +19,14 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+from pipeline.configuration.pr_gates import CI_READ_STEP
 from pipeline.pr_ops import run
 from pipeline.util import add_common_args
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["open", "push", "ready", "merge", "cleanup", "sweep", "local-merge", "landed", "version-bump", "release"])
+    ap.add_argument("what", choices=["open", "push", "ready", "merge", "cleanup", "sweep", "local-merge", "landed", CI_READ_STEP, "version-bump", "release"])
     add_common_args(ap, stage=True)
     ap.add_argument("--name", required=True)
     ap.add_argument("--final", action="store_true", help="last round: new PR alerts of ready are BLOCKED, not FAIL with a brief")

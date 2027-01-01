@@ -1,10 +1,8 @@
 """A fix-plan round answers for its own tasks: an older fix task does not count against it, and a plan that fails its check is written again before anybody builds it."""
 
-import json
 import os
 import sys
 import unittest
-from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -55,17 +53,13 @@ class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
     def test_the_dev_and_the_reviewer_of_a_fix_task_read_the_findings_it_answers(self):
         spec = {**FAULT, "id": "E2", "kind": "spec", "text": "store.py save: the task text keeps row 2, it must go"}
         other = {**FAULT, "id": "E3", "text": "report.py total: an empty run ends red"}
-        nits = Path(self.d, ".work/s/nits/s-a9.json")
-        first = ("task-3", "L7: keep the rows", "Answers: audit-exam-L7/E1, audit-exam-L7/E2, s-a9#0\n")
+        first = ("task-3", "L7: keep the rows", "Answers: audit-exam-L7/E1, audit-exam-L7/E2\n")
         self.plans = {"fix-plan-1": [[first, ("task-4", "L7: the empty run", "Answers: audit-exam-L7/E3\n")]]}
         prompts: dict[tuple[str, str], str] = {}
         plain = self.plain_answer
 
         def keep(d):
             prompts[self.step_of(d), d["agent"]] = d["prompt"]
-            if d["agent"] == "architect":  # after the audits, which would have to answer it
-                nits.parent.mkdir()
-                nits.write_text(json.dumps([{"severity": "nit", "file": "a.py", "line": 3, "text": "a stale comment"}]), encoding="utf-8")
             return plain(d)
 
         with mock.patch.object(self, "plain_answer", keep):
@@ -74,7 +68,7 @@ class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
         for agent in ("dev", "reviewer"):
             with self.subTest(agent):
                 mine, second = prompts["task-3", agent], prompts["task-4", agent]
-                for text in (FAULT["text"], spec["text"], "a stale comment", "audits/"):
+                for text in (FAULT["text"], spec["text"], "audits/"):
                     self.assertIn(text, mine)
                 self.assertNotIn(other["text"], mine)
                 self.assertIn(other["text"], second)

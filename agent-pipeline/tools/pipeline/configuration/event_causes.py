@@ -14,6 +14,8 @@ EVENT_EDGE_REASONS_KEY = (
 )
 # dispatch event field of a fix plan, a re-audit and a later review round: the open findings its brief told it to answer (open_findings rows)
 EVENT_ASKED_KEY = "findings_asked"
+# dispatch event field of a fix plan: true when its brief said that a task may only answer one of those findings (fix_cover.held_to_findings)
+EVENT_FINDINGS_ONLY_KEY = "findings_only"
 # dispatch event field of a review that reads only a change: the job heads (worktrees.job_heads) the review before saw
 EVENT_SINCE_KEY = "review_since"
 # report event field of such a review: how many of its new blocking findings are in code that did not change since

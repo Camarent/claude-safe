@@ -6,11 +6,9 @@ import re
 import shlex
 
 from . import browser_tools, gitx, merged_tests, pr_mode
+from .audit_fix_plan import check_fix_step
 from .audit_format import stage_work_branch
-from .audit_phases import (
-    fix_step,
-    last_report,
-)
+from .audit_phases import last_report
 from .briefs_text import UNVERIFIED_RULE, tail
 from .briefs_webtest import head_note, serve_dir, ux_flows_note
 from .configuration import (
@@ -19,7 +17,9 @@ from .configuration import (
     EV_DISPATCH,
     FAIL,
     FINAL_GATES_KEY,
+    FINAL_TEST_AGAIN_STEP,
     FINAL_TEST_RERUN_STEP,
+    FINAL_TEST_STEP,
     FIX_WEB_STEP,
     MERGE_GATES_KEY,
     MODEL_HAIKU,
@@ -191,9 +191,9 @@ def _web_test_phases(a, cfg, tasks, evs):
     for k, ids in enumerate(batches):
         yield [_web_test_step(a, cfg, ", ".join(ids), _web_test_id(k), {PASS, FAIL, BLOCKED})]
     bad = [k for k in range(len(batches)) if last_verdict(evs, _web_test_id(k)) in (FAIL, BLOCKED)]
-    failed = [last_report(evs, _web_test_id(k)) for k in bad if last_verdict(evs, _web_test_id(k)) == FAIL]
+    failed = [(sid, last_report(evs, sid)) for k in bad if last_verdict(evs, sid := _web_test_id(k)) == FAIL]
     if failed:
-        yield [fix_step(a, tasks, FIX_WEB_STEP, failed, "the browser check failed.", FIX_WEB_STEP, f"{WEBTEST_STEP} FAILED")]
+        yield [check_fix_step(a, cfg, FIX_WEB_STEP, failed, "the browser check failed.", f"{WEBTEST_STEP} FAILED")]
     for k in bad:
         report = last_report(evs, _web_test_id(k))
         if last_verdict(evs, _web_test_id(k)) == BLOCKED and _no_browser_tools(report):
@@ -240,7 +240,7 @@ def _lines_run_late(a, cfg) -> bool:
     return bool(cfg.get("worktrees")) and merged_tests.final_script_follows(a.dir, a.stage, cfg)
 
 
-def test_lines_steps(a, cfg, tasks, evs, suffix=""):
+def test_lines_steps(a, cfg, evs, suffix=""):
     """The Test lines of every merged task before the stage lands, for the tasks merged since the final test (a script that runs nothing when nothing but
     the version bump changed since they were all green). A red one gets one fix round and must then be green. SUFFIX tells a later place of the
     step from the first."""
@@ -251,8 +251,8 @@ def test_lines_steps(a, cfg, tasks, evs, suffix=""):
     why = "before landing: the Test lines of every merged task, when a commit came after their last green run"
     yield [step(sid, "script", None, cmd, {DONE, FAIL}, None, why)]
     if last_verdict(evs, sid) == FAIL:
-        fix = f"fix-plan-{sid}"
-        yield [fix_step(a, tasks, fix, [last_report(evs, sid)], "the Test lines of merged tasks are red on the stage branch.", fix, f"{sid} FAILED")]
+        what = "the Test lines of merged tasks are red on the stage branch."
+        yield [check_fix_step(a, cfg, f"fix-plan-{sid}", [(sid, last_report(evs, sid))], what, f"{sid} FAILED")]
         yield [step(f"{sid}-2", "script", None, cmd, {DONE}, None, why)]
 
 
@@ -261,26 +261,26 @@ def test_phases(a, cfg, flags, tasks, evs):
     """Final verification, each with one bounded fix round when it comes back FAIL. final_check.py has rerun each red gate once by then; final-test-2 must come back DONE."""
     ids = ", ".join(t["id"] for t in tasks)
     yield [
-        _with_head(a, cfg, _final_test_step(a, cfg, ids, "final-test", {DONE, FAIL}, {PASS, FAIL}))
+        _with_head(a, cfg, _final_test_step(a, cfg, ids, FINAL_TEST_STEP, {DONE, FAIL}, {PASS, FAIL}))
     ]  # a red result is not a stop: one bounded fix round first, then the lead
-    latest = "final-test"
+    latest = FINAL_TEST_STEP
     if last_verdict(evs, latest) == "FAIL" and _head_moved(a, cfg, evs, latest):  # the report is old: judge the code as it is now before planning fixes
         latest = FINAL_TEST_RERUN_STEP
         yield [_with_head(a, cfg, _final_test_step(a, cfg, ids, latest, {DONE, FAIL}, {PASS, FAIL}))]
     if latest == FINAL_TEST_RERUN_STEP and last_verdict(evs, latest) is not None and not _ran_on_current_head(a, cfg, evs, latest):
-        latest = "final-test"  # a rerun on an older head says nothing about the code now: the failed run decides again
+        latest = FINAL_TEST_STEP  # a rerun on an older head says nothing about the code now: the failed run decides again
     if last_verdict(evs, latest) == "FAIL":
         yield [
-            fix_step(
+            check_fix_step(
                 a,
-                tasks,
+                cfg,
                 "fix-plan-test",
-                [last_report(evs, latest)],
+                [(latest, last_report(evs, latest))],
                 "the final verification (full test suite and checks) failed.",
-                "fix-plan-test",
-                "final-test FAILED",
+                f"{FINAL_TEST_STEP} FAILED",
             )
         ]
-        yield [_final_test_step(a, cfg, ids, "final-test-2", {DONE}, {PASS}, gates_only=_lines_run_late(a, cfg))]  # after the fix tasks have run
+        again = _final_test_step(a, cfg, ids, FINAL_TEST_AGAIN_STEP, {DONE}, {PASS}, gates_only=_lines_run_late(a, cfg))
+        yield [_with_head(a, cfg, again)]  # after the fix tasks have run
     if flags["ui"]:  # after final-test: the browser check needs the rebuilt WASM, and a failed suite makes it pointless
         yield from _web_test_phases(a, cfg, tasks, evs)

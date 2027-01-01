@@ -65,6 +65,15 @@ class DropTaskTest(unittest.TestCase):
             with self.subTest(into=n):
                 self.assertEqual(self.drop(2, "--into", str(n))[0], 2)
 
+    def test_a_task_of_notes_goes_and_moves_nothing(self):
+        self.fix_session()
+        asked = [{"id": "W1", "audit": "audit-arch", "severity": "wrong", "place": "", "text": "x"}]
+        event = {"ev": "dispatch", "task": "fix-plan-1", "id": "a1", "role": "architect", "kind": "fix-plan", "known": ["task-1"], "findings_asked": asked}
+        (self.stage / "orch.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
+        (self.stage / "task-2.md").write_text("# task-2: x\nAnswers: audit-arch/W1\n\nTest: x\nDone: y\n", encoding="utf-8")
+        self.assertEqual(self.drop(3), (0, ""))
+        self.assertIn("audit-arch/W1", self.drop(2)[1])
+
     def test_a_planned_a_started_and_an_unknown_task_stay(self):
         (self.stage / "orch.jsonl").write_text(json.dumps({"ev": "dispatch", "task": "task-3", "id": "a1"}) + "\n", encoding="utf-8")
         for n, why in ((1, "no task of a fix plan"), (3, "already started"), (9, "unknown task")):

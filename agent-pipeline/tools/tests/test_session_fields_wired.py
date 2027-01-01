@@ -56,7 +56,7 @@ class FailedVibeCost(unittest.TestCase):
     def test_the_claude_rerun_row_carries_the_failed_vibe_cost(self):
         res = routed_session.session(ARGS, "/cwd", role="dev", tier=2)
         self.assertEqual(res["fallback"], "vibe-failed")
-        self.assertEqual(res["vibe_failed_cost"], 0.25)
+        self.assertEqual((res["vibe_failed_cost"], res["failed_model"]), (0.25, "mistral-large"))
         self.mock_claude.assert_called_once()
 
 
@@ -77,6 +77,18 @@ class SessionRowFields(unittest.TestCase):
         self.assertEqual(rec["fallback_cost"], 0.25)
         self.assertEqual(rec["escalation_reason"], "missing: X")
         self.assertEqual(rec["task_type"], "code")
+
+    def test_a_lost_run_of_the_other_provider_has_a_row_and_its_cost_is_in_the_sum(self):
+        """Sessions a90 and a149 of the batch of 2027-01-01: two plans ended at the turn cap of the other provider, 0.69 USD that no sum held."""
+        lost = {"failed_provider": "vibe", "failed_model": "mistral-large", "vibe_failed_cost": 0.357, "vibe_failure_seconds": 90, "vibe_failure_error": "cap"}
+        kept = self.row(cost=0.3, **lost)
+        first = read_jsonl(self.c.metrics)[0]
+        self.assertEqual(
+            (first["provider"], first["model"], first["cost_usd"], first["seconds"], first["error"]), ("vibe", "mistral-large", 0.357, 90.0, "cap")
+        )
+        self.assertIs(first["lost"], True)
+        self.assertEqual((kept["cost_usd"], kept["id"], "lost" in kept), (0.3, first["id"], False))  # the newest row of the id is the run that did the work
+        self.assertAlmostEqual(self.c.cost, 0.657)
 
     def test_old_call_sites_write_no_new_keys(self):
         rec = self.row()

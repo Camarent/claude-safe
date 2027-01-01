@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ops_steps: mechanical steps as scripts: no model.
 
-    python3 -I /root/.claude/tools/ops_steps.py cleanup|push|digest|publish --dir D --stage S
+    python3 -I /root/.claude/tools/ops_steps.py cleanup|push|digest|publish|file-findings --dir D --stage S
 
 Prints `VERDICT: DONE|FAIL` first, then facts. No model."""
 
@@ -16,7 +16,9 @@ import sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pipeline import gitx, public_words, publish_run, webskip, worktree_base, worktree_merge
+from pipeline import entry_leftovers, gitx, public_words, publish_run, webskip, worktree_base, worktree_merge
+from pipeline.audit_intake import open_texts
+from pipeline.backlog_file import BacklogStore, backlog_store
 from pipeline.configuration import (
     BLOCKED,
     DONE,
@@ -27,6 +29,7 @@ from pipeline.configuration import (
     GIT_LONG_TIMEOUT_S,
     GIT_QUICK_TIMEOUT_S,
     METRICS_LOG,
+    ORCH_LOG,
     PUBLIC_FORBIDDEN_WORDS_DEFAULT,
     PUBLIC_FORBIDDEN_WORDS_KEY,
     PUBLIC_WORDS_BASELINE,
@@ -40,7 +43,9 @@ from pipeline.configuration import (
     release_branch,
     repo_dir,
 )
+from pipeline.configuration.entry_flow import FILE_FINDINGS_STEP
 from pipeline.stagedir import resolve_stage
+from pipeline.steps_fields import audit_report_name
 from pipeline.util import add_common_args, read_jsonl, read_text, swallowed, work_path, write_text
 
 KEEP_REPORT_RE = re.compile(r"^\s*(?:VERDICT\s*:\s*)?(BLOCKED|FAIL|ESCALATE)\b")  # the retro reads these reports
@@ -157,6 +162,19 @@ def digest(d, stage):
     return True, out
 
 
+def file_findings(a, store: BacklogStore) -> tuple[bool, list[str]]:
+    """-> (True, lines): each finding the audit steps A.ids (comma separated) leave open, filed to `store` as a backlog entry. One the store does not take is
+    named in the lines and never stops the stage."""
+    evs, lines = read_jsonl(os.path.join(stage_dir(a.dir, a.stage), ORCH_LOG)), []
+    for step_id in filter(None, a.ids.split(",")):
+        found = open_texts(a, evs, step_id)
+        report = entry_leftovers.report_src(a.stage, audit_report_name(step_id) or step_id)
+        filed, lost = entry_leftovers.file_leftovers(store, found, report)
+        lines += [f"{step_id}: {len(filed)} of {len(found)} findings filed to the backlog", *(f"- {text}" for text in filed)]
+        lines += [f"NOT FILED, it stays in {report}: {text}" for text in lost]
+    return True, lines
+
+
 def _is_public(repo):
     """True when the repo's CLAUDE.md says it is public, False when `gh repo view` says it is private, None when neither answers (gh error or timeout)."""
     try:
@@ -223,10 +241,14 @@ def public_words_gate(d):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("cleanup", "push", "digest", PUBLISH_SCRIPT_CMD, "webskip", "uxskip", "public-words"))
+    ap.add_argument("cmd", choices=("cleanup", "push", "digest", PUBLISH_SCRIPT_CMD, FILE_FINDINGS_STEP, "webskip", "uxskip", "public-words"))
     add_common_args(ap, dir_required=True)
     ap.add_argument("--stage", default=None, help="every command but public-words: the stage folder")
-    ap.add_argument("--ids", default="", help="webskip: the task ids the skipped browser check covered; publish: the names of the targets, comma separated")
+    ap.add_argument(
+        "--ids",
+        default="",
+        help="webskip: the task ids the skipped browser check covered; publish: the names of the targets, comma separated; file-findings: the audit steps",
+    )
     a = ap.parse_args(argv)
     if a.cmd != "public-words" and a.stage is None:
         ap.error("--stage is required")
@@ -248,6 +270,7 @@ def _run(a):
         "push": lambda: push(a.dir),
         "digest": lambda: digest(a.dir, a.stage),
         PUBLISH_SCRIPT_CMD: lambda: publish_run.publish(a.dir, a.stage, a.ids.split(",")),
+        FILE_FINDINGS_STEP: lambda: file_findings(a, backlog_store(a.dir, os.environ)),
         "webskip": lambda: (True, [webskip.line(a.ids, own_browser_tests(project(a.dir)))]),
         "uxskip": lambda: (True, [webskip.ux_line()]),
         "public-words": lambda: public_words_gate(a.dir),

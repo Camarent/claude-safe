@@ -62,6 +62,7 @@ from pipeline.configuration import (
     MERGE_BATCH_STEP_PREFIX,
     MERGE_KEY_STEP_PREFIX,
     ORCH_LOG,
+    PASS,
     PHASES_DIR,
     RUN_MODE,
     STAGE_OPT,
@@ -71,6 +72,7 @@ from pipeline.configuration import (
 )
 from pipeline.fixer_report import note_partial, report_root_cause
 from pipeline.fixer_run_status import read_header, report_path, run_status
+from pipeline.plan_files import plan_digest, task_digests
 from pipeline.report_input import reports_env
 from pipeline.supervise_ports import NO_HOOKS, SuperviseHooks
 from pipeline.util import read_jsonl
@@ -408,6 +410,18 @@ def left_open(folder: str) -> list[OpenReport]:
         if status is not None and status in FIX_LEFT_OPEN:
             found.append(OpenReport(ask, path, status))
     return found
+
+
+def block_state(folder: str) -> tuple | None:
+    """-> what a session can change about the block of FOLDER: its text, the retry and skip events and the DONE and PASS reports of its stage log, its TASKS.md
+    and task files, and the current fix reports that say fixed. The same value after a session means that a new driver run stops on the same block.
+    None when the block names no open ask: nothing tells."""
+    if not read_open_asks(folder):
+        return None
+    events = read_jsonl(os.path.join(folder, ORCH_LOG))
+    acts = sum(1 for ev in events if ev.get("ev") in (EV_RETRY, EV_SKIP) or (ev.get("ev") == EV_REPORT and ev.get("verdict") in (DONE, PASS)))
+    fixed = tuple((ask, os.path.getmtime(path)) for ask, path in current_reports(folder) if _report_status(path) == FIX_FIXED)
+    return block_digest(folder), acts, plan_digest(folder), task_digests(folder), fixed
 
 
 def root_causes(folder: str) -> str:

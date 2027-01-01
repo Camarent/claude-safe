@@ -41,7 +41,7 @@ Remit: your Check items, the brief's Acceptance items and the backlog entries it
 
 Output
 - A blocker or should-fix finding names the whole class (a nit names its one place): the fault as a rule, then every place and every form it applies to (search the tree), not one example.
-- Finding ids: `~/.claude/practices/audits.md`. Example:
+- Finding ids: `~/.claude/practices/audits.md`. Rank: a fault that makes the product behave wrongly for a user, or can lose or corrupt user data, is `wrong`; `risky` is for structure and health (size, duplication, a missing test, a stale doc). Example:
   `{"verdict": "FIXES", "findings": [{"id": "A1", "severity": "wrong", "file": "<path>", "line": 42, "text": "save drops the open row on a cut run"}], "earlier": [{"id": "A2", "answer": "fixed", "reason": "<what you saw>"}, {"id": "A1", "answer": "open", "reason": "<what you saw>"}]}`
 - Count findings from the full tool output, never from a shortened tail.
 - FULL report: measurements (tool, command, key numbers), the tables, findings ranked blocker / should-fix / nit, and a REFACTORING PLAN: ordered items (scope, target structure, size S/M/L, risk, behaviour-preserving test to add first), grouped so architect can cut each into a small task.

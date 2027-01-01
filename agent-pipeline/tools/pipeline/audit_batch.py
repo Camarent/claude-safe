@@ -3,6 +3,7 @@
 import os
 
 from .configuration import DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, EV_DISPATCH, SMALL_BATCH_AUDIT_MAX_TASKS, WORK_DIR
+from .configuration.status_marks import FINDING_AREA_SECURITY
 from .task_text import has_fix_origin
 from .util import read_text
 
@@ -42,4 +43,4 @@ def combined_clause(flags, ag) -> str:
     agents_dir = os.environ.get(ENV_AGENTS_DIR) or DEFAULT_AGENTS_DIR
     name = SEC_AGENT + ".md"
     agent_file = os.path.join(agents_dir, name) if agents_dir else name  # no agents dir known: name the file only
-    return f" This stage is a small batch: this one audit covers security too. Read {agent_file} (the sec-auditor agent file) and apply its Check list to the stage changes, nothing else of that file. Never print secrets or personal data: cite file:line and the kind only. Report security findings like any other finding."
+    return f' This stage is a small batch: this one audit covers security too. Read {agent_file} (the sec-auditor agent file) and apply its Check list to the stage changes, nothing else of that file. Never print secrets or personal data: cite file:line and the kind only. Report security findings like any other finding, each with `"area": "{FINDING_AREA_SECURITY}"` in its `findings` entry: one of those opens a fix round also when it is risky.'

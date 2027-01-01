@@ -14,6 +14,7 @@ from .configuration import (
     SESS_DENIAL_COUNT,
     SESS_ESCALATION_REASON,
     SESS_FALLBACK_COST,
+    SESS_LOST,
     SESS_LP_CALLS,
     SESS_SEARCH_CALLS,
     SESS_TASK_TYPE,
@@ -54,6 +55,8 @@ def session_line(c, session_id, agent, model, u, verdict="", task="", reason="")
         "verdict": verdict,
         "error": u["error"],
     }
+    if u.get("failed_provider"):
+        _lost_line(c, rec, u)
     _add_optional(rec, u, verdict, reason)
     note = u.get(SANDBOX_NOTE_KEY)
     if note and all(row.get(SANDBOX_NOTE_KEY) != note for row in c.sess):
@@ -62,6 +65,26 @@ def session_line(c, session_id, agent, model, u, verdict="", task="", reason="")
     c.sess.append(rec)
     append_jsonl(c.metrics, rec)
     return rec
+
+
+def _lost_line(c, rec, u) -> None:
+    """Record the run of another provider that failed before the claude run of session row REC did its work again: a row of its own, so its cost is in
+    every sum."""
+    row = {
+        **rec,
+        **dict.fromkeys(SUMS, 0),
+        "provider": u["failed_provider"],
+        "model": u.get("failed_model") or rec["model"],
+        "cost_usd": float(u.get("vibe_failed_cost") or 0),
+        "seconds": float(u.get("vibe_failure_seconds") or 0),
+        "sid": "",
+        "verdict": "",
+        "error": str(u.get("vibe_failure_error") or "")[:VIBE_ERROR_KEEP],
+        SESS_LOST: True,
+    }
+    c.cost += row["cost_usd"]
+    c.sess.append(row)
+    append_jsonl(c.metrics, row)
 
 
 def _add_optional(rec, u, verdict, reason) -> None:

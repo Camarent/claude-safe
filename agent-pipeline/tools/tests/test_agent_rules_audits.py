@@ -57,8 +57,8 @@ class AuditAndReviewRules(unittest.TestCase):
         for word in ("`id`", "`earlier`", "`fixed`", "`open`", "`wrong finding`", "critical and high are `wrong`, medium is `risky`"):
             self.assertIn(word, text)
 
-    def test_the_planner_answers_each_finding_and_sweeps_the_notes(self):
-        self.assert_rule("architect", "audit-fix plan:", "`answers: <audit>/<id>`", "`dropped`", "one sweep task", "no class search", "drop-task")
+    def test_the_planner_answers_each_finding_and_nothing_else(self):
+        self.assert_rule("architect", "audit-fix plan:", "`answers: <audit>/<id>`", "`dropped`", "`fix-extra:`", "a small note gets no task", "drop-task")
 
     def test_the_freshness_audit_reports_tests_the_change_made_stale(self):
         self.assert_rule("freshness-auditor", "each test the change made stale", "`FIXES`", "behaviour the diff removed")

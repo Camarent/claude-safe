@@ -119,10 +119,17 @@ BACKLOG_RETRY_BRIEF = (  # the prompt of a retry session of a batch: names the b
     "The backlog-loop batch {batch} is blocked. Block files: {blocks}. Retry sessions so far: {attempts}. "
     "Find another approach to the block, change only what it needs, and stop. Do not start a new task."
 )
+BACKLOG_RETRY_PROOF = (  # added to BACKLOG_RETRY_BRIEF when the block names open asks; {reports}: the fix report path of each, {fields}: its header lines
+    " The driver runs again only when the block changed: you wrote a retry or skip event for an open ask (`orch.py retry` or `skip`), cleared it with "
+    "`orch.py retry --verify`, corrected a task file, or wrote its fix report with `status: {status}`: {reports}. "
+    "Such a report starts with the lines {fields}, then says what you changed. Without one the batch ends here: when you could not clear the "
+    "block, write none."
+)
 BACKLOG_NO_BLOCKS = "none"  # the block file text of a retry prompt when the batch names no block file
 BACKLOG_USAGE_COST_KEY = "cost_usd"  # the session usage key that holds the cost in dollars
 BACKLOG_REASON_PLAN_EXIT = "plan run exit {code}"  # the block reason of a plan run that failed; {code} its exit code
 BACKLOG_REASON_DRIVER_EXIT = "driver exit {code}"  # the block reason of a driver run that failed; {code} its exit code
+BACKLOG_REASON_SAME_BLOCK = "{reason}; the retry session left the block as it was"  # the note of a batch that gives up after such a session
 BACKLOG_REASON_NO_LANDING = "driver exit 0 without a landing step"  # the block reason of a driver run that exited 0 but landed nothing
 BACKLOG_REASON_RESUME_LIMIT = "resume limit {resume_max} passed before the batch landed"  # the note of a batch given up because its wakes went past resume_max; {resume_max} is the setting
 BACKLOG_RETRO_NUMBERS_SCRIPT = (

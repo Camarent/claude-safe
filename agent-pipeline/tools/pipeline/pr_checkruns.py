@@ -53,6 +53,7 @@ def _row(x, sha: str) -> dict:
     own = ACTIONS_RUN_URL_RE.search(x.get("details_url") or "")
     return {
         **({"run_id": int(own.group(1))} if own else {}),
+        **({"job_id": x["id"]} if own and isinstance(x.get("id"), int) else {}),  # of an Actions check run: its id is the id of the job
         "name": x.get("name") or "",
         "app": (app.get("slug") or "") if isinstance(app, dict) else "",
         "status": (x.get("status") or "").upper(),
@@ -138,7 +139,12 @@ def cancelled(runs: list[dict]) -> list[str]:
 def only_cancelled(runs: list[dict]) -> list[str]:
     """-> the cancelled names when nothing else is red: someone stopped the runs, the code is not judged. [] when a run failed, as a failure
     may cancel its siblings."""
-    return [] if red([x for x in runs if x["conclusion"] != CHECK_CANCELLED_CONCLUSION]) else cancelled(runs)
+    return [] if failed(runs) else cancelled(runs)
+
+
+def failed(runs: list[dict]) -> list[str]:
+    """-> names of the red runs that were not cancelled: one of them decides the head, whatever its other runs still say."""
+    return red([x for x in runs if x["conclusion"] != CHECK_CANCELLED_CONCLUSION])
 
 
 def skipped(runs: list[dict]) -> list[str]:

@@ -27,7 +27,9 @@ from .configuration import (
     BACKLOG_REASON_NO_GAPS,
     BACKLOG_REASON_NO_LANDING,
     BACKLOG_REASON_PLAN_EXIT,
+    BACKLOG_REASON_SAME_BLOCK,
     BACKLOG_RETRY_BRIEF,
+    BACKLOG_RETRY_PROOF,
     BACKLOG_USAGE_COST_KEY,
     BLOCKED_FILE,
     DRIVER_CMD_NAME,
@@ -41,7 +43,9 @@ from .configuration import (
     USAGE_TOKEN_KEYS,
     WORK_DIR,
 )
-from .fixer_hook import blocked_dir, left_open
+from .fixer_hook import block_state, blocked_dir, left_open, read_open_asks
+from .fixer_report import HEADER_FIELDS
+from .fixer_run_status import report_path
 from .plan_run_guard import holds_job
 
 
@@ -89,7 +93,8 @@ def _plan(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: 
 
 
 def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings) -> BatchState:
-    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer gives back, gives up at once: no retry session can answer it."""
+    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer gives back, gives up at once: no retry session can answer it. So does one that the retry session left as it was (block_state): the
+    driver would stop on the same ask again."""
     folder = _folder(settings, state)
     (folder / BLOCKED_FILE).unlink(missing_ok=True)  # a block file from an earlier run must not read as this run's block
     code = ports.command(_driver_argv(settings.launcher, state.batch), settings.repo, _env(state), folder / BACKLOG_LOOP_LOG_FILE)
@@ -101,7 +106,12 @@ def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings
         ask, report, status = back[0]
         return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_NEEDS_LEAD.format(ask=ask, report=report, status=status))
     reason = BACKLOG_REASON_NO_LANDING if code == 0 else BACKLOG_REASON_DRIVER_EXIT.format(code=code)
-    return _block(state, loop_state, ports, settings, reason)
+    blocked = blocked_dir(str(folder))
+    before = block_state(blocked) if code == EXIT_BLOCKED else None
+    after = _block(state, loop_state, ports, settings, reason)
+    if before is None or after.phase == BACKLOG_PHASE_GIVING_UP or block_state(blocked) != before:
+        return after
+    return _save(loop_state, after, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_SAME_BLOCK.format(reason=reason))
 
 
 def _block(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings, reason: str) -> BatchState:
@@ -131,6 +141,10 @@ def _retry_session(state: BatchState, ports: LoopPorts, settings: DriveSettings)
     """One model session on the blocked batch."""
     blocks = ", ".join(settings.block_files(state.batch)) or BACKLOG_NO_BLOCKS
     prompt = BACKLOG_RETRY_BRIEF.format(batch=state.batch, blocks=blocks, attempts=state.retries)
+    blocked = blocked_dir(str(_folder(settings, state)))
+    if reports := [report_path(blocked, ask) for ask in read_open_asks(blocked)]:
+        fields = ", ".join(f"`{name}:`" for name in HEADER_FIELDS)
+        prompt += BACKLOG_RETRY_PROOF.format(status=FIX_FIXED, reports=", ".join(reports), fields=fields)
     recorded_session(state, ports, settings.repo, prompt)
 
 
