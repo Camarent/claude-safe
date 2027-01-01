@@ -2,7 +2,7 @@
 """final_check: the stage's final verification by script, no model. Replaces the tester when the project sets `gates`.
 
     python3 -I /root/.claude/tools/audit/final_check.py --dir WORKSPACE --stage S
-Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json` (each as one shell command).
+Runs, in the repo folder, every command of `checks` in `<workspace>/pipeline.json` (each as one shell command).
 A gate may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
 even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). Then the Test lines of every merged task of the
@@ -49,6 +49,7 @@ from pipeline.configuration import (
     tool_setting,
     workspace_of,
 )
+from pipeline.tool_entry import exit_code
 from pipeline.util import TOOLS, append_jsonl, limit_env, script_limit_name, script_timeout, strip_qrun_prefix
 
 from audit import merged_lines
@@ -403,4 +404,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("final_check", main, verdict=True))

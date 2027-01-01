@@ -1,12 +1,10 @@
 """Constants of the tools, and the named tool settings: the limits a slow or fast project needs, the PATH of its CI and the enabled providers. Each
-setting has a default; `tool_settings` of the settings (`limits.command_s` and `ci.path` of pipeline.json write there) wins over it, and env `CS_<NAME>`
+setting has a default; `limits.command_s` and `ci.path` of pipeline.json, or `tool_settings` in pipeline.local.json, win over it, and env `CS_<NAME>`
 over both: the driver hands its limits to its child processes that way. A bad value falls back to the default and leaves a swallowed() line on stderr."""
 
-import functools
 import os
 import re
 import shutil
-import sys
 from typing import Any
 
 from .env import LOCAL_CONFIG_FILE, TOOL_ENV_PREFIX
@@ -144,7 +142,7 @@ def setting_key(name) -> str:
 
 
 def setting_home(key) -> str:
-    """-> where the owner sets the `tool_settings` KEY: its key in pipeline.json, or the file of one PC when the project file has none."""
+    """-> where the owner sets the tool setting KEY: its key in pipeline.json, or the file of one PC when the project file has none."""
     row = next((row.key for row in ROWS if f"{TOOL_SETTINGS_KEY}.{key}" in row.sets), None)
     return f"{row} in {PROJECT_FILE}" if row else f"{TOOL_SETTINGS_KEY}.{key} in {LOCAL_CONFIG_FILE}"
 
@@ -152,13 +150,6 @@ def setting_home(key) -> str:
 def limit_text(name, seconds) -> str:
     """-> the words of a time-out text for the limit setting NAME that cut a run after SECONDS."""
     return f"hit `{setting_key(name)}` = {seconds:g}"
-
-
-@functools.cache  # one line per name and process: every read of a setting comes here
-def _warn_unknown(key) -> None:
-    """stderr: one line when no tool setting reads the `tool_settings` KEY: a typo there has no effect."""
-    if key not in {row[1] for row in _SETTINGS.values()}:
-        sys.stderr.write(f"settings: unknown name `{key}` in `{TOOL_SETTINGS_KEY}` is ignored: no tool setting has this key (configuration/literals.py)\n")
 
 
 def tool_setting(name, workspace=None, cfg=None) -> Any:  # the type follows the setting: a float timeout, a path or the names of the providers
@@ -179,8 +170,6 @@ def tool_setting(name, workspace=None, cfg=None) -> Any:  # the type follows the
     if not isinstance(block, dict):
         _swallow(f"tool_setting {name} (settings)", ValueError(f"`{TOOL_SETTINGS_KEY}` must be an object"))
         return default
-    for written in block:
-        _warn_unknown(written)
     if key in block:
         try:
             return parse(block[key])

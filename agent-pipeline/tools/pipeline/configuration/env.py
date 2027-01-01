@@ -9,7 +9,7 @@ ENV_CLAUDE_FLAGS = "WAVE_CLAUDE_FLAGS"  # replaces DEFAULT_FLAGS for headless se
 # installed or loaded in an open session.
 HOST_AGENT_PREFIX = "pl-"
 ENV_REVIEW_DIR = "PIPELINE_REVIEW_DIR"  # set for the reviewer session only: the one directory it may edit (tools/review_guard.py)
-ENV_SCRATCH_DIR = "PIPELINE_SCRATCH_DIR"  # set for every agent session: the stage scratch dir WORK_DIR/<stage>/SCRATCH_DIR (also TMPDIR unless pipeline.json test_env sets it); review_guard lets the reviewer write there
+ENV_SCRATCH_DIR = "PIPELINE_SCRATCH_DIR"  # set for every agent session: the stage scratch dir WORK_DIR/<stage>/SCRATCH_DIR (also TMPDIR unless `env` of pipeline.json sets it); review_guard lets the reviewer write there
 ENV_EDGE_REASONS = (
     "PIPELINE_EDGE_REASONS"  # set for a planner session whose brief asks for a reason per depends edge: its own plan checks judge the edges (plan_edges)
 )
@@ -90,7 +90,7 @@ ENV_NO_CONTEXT = "PLAN_NO_CONTEXT"  # set (tests): the planner writes no plan-co
 ENV_RUN_NOTICE = "PIPELINE_RUN_NOTICE"  # env var that names the run notice marker of a process that reports a run: its pid and start time
 ENV_OVERRIDES = "PIPELINE_OVERRIDES"  # a JSON object overlaid last on project(): per-run settings, after pipeline.json and LOCAL_CONFIG_FILE
 LOCAL_CONFIG_FILE = "pipeline.local.json"  # git-ignored <workspace> overrides, overlaid on pipeline.json (project.py); never tracked
-ENV_LEAD_LOG = "PIPELINE_LEAD_LOG"  # lead transcript file(s) or folder(s), os.pathsep separated: the feature retro adds the lead's cost lines (pipeline.json `lead_log` is the alternative)
+ENV_LEAD_LOG = "PIPELINE_LEAD_LOG"  # lead transcript file(s) or folder(s), os.pathsep separated: the feature retro adds the lead's cost lines
 ENV_FIXER_CHILD = "PIPELINE_FIXER_CHILD"  # set (value FIXER_CHILD_ON) for the driver child the fixer launch starts: that child runs no fixer of its own
 FIXER_CHILD_ON = "1"  # ENV_FIXER_CHILD value
 ENV_NO_LEADS = "PIPELINE_NO_LEADS"  # set (tests): skip the mandatory first code search

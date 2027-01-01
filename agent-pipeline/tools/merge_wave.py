@@ -58,6 +58,7 @@ from pipeline.configuration import (
     test_env,
 )
 from pipeline.graph_merge_steps import ladder_done
+from pipeline.tool_entry import exit_code
 from pipeline.util import add_common_args, append_event, read_jsonl, write_text
 
 CLOCK = time.monotonic  # seconds; the merge report times its steps with it (a test patches it)
@@ -434,4 +435,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("merge_wave", main, verdict=True))

@@ -2860,7 +2860,7 @@
    "webtest_tools_available": true,
    "worktree_setup": [],
    "worktree_setup_timeout": 900,
-   "worktrees": true
+   "worktrees": null
   },
   "facade.PROJECT_FILE": "pipeline.json",
   "facade.PROJECT_VENV_BIN": [
@@ -3104,7 +3104,7 @@
     "registry"
    ]
   },
-  "facade.RELATED_TESTS_OFF_LINE": "related-tests check off: pipeline.json sets no affected_test_cmd, so no related test runs; the check passes",
+  "facade.RELATED_TESTS_OFF_LINE": "related-tests check off: pipeline.json has no `test_files`, so no related test runs; the check passes",
   "facade.RELATED_TESTS_WHY": "review check: related tests (affected by the changed files) red in the job worktree, run by script; FAIL goes back to the dev",
   "facade.RELEASE_BREAKING_NOTE": "BREAKING CHANGE",
   "facade.RELEASE_BRIEF_LINE_RE": {

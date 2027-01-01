@@ -80,7 +80,7 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - A dirty checkout blocks the merge (`_local_merge_repo`). Nothing is deleted. The docs files that a docs-writer session leaves changed in the main checkout are committed when it ends (`docs_commit.py`), whatever its verdict. While a merge is open in that checkout they are not committed.
 - Unreadable CI blocks the merge: a failed CI read raises `CiReadError` (`pr_checkruns`).
 - Only the checked commit merges.
-- CI drift fails the merge gate (checked only with `gates` configured): a CI run line no gate covers removes the merged job branches, as a red gate does. Control: the `ci.only` list in `pipeline.json`.
+- CI drift fails the merge gate (checked only with `checks` configured): a CI run line no gate covers removes the merged job branches, as a red gate does. Control: the `ci.only` list in `pipeline.json`.
 - The PR check gates are in [pr-gates](pr-gates.md).
 
 ## Busy average (before)

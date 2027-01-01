@@ -261,9 +261,9 @@ E501	agent-pipeline/tools/pipeline/configuration/audit.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/backlog.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/backlog_loop.py	<module>	3
 E501	agent-pipeline/tools/pipeline/configuration/docs_join.py	<module>	2
-E501	agent-pipeline/tools/pipeline/configuration/env.py	<module>	8
+E501	agent-pipeline/tools/pipeline/configuration/env.py	<module>	7
 E501	agent-pipeline/tools/pipeline/configuration/event_causes.py	<module>	3
-E501	agent-pipeline/tools/pipeline/configuration/flags.py	<module>	6
+E501	agent-pipeline/tools/pipeline/configuration/flags.py	<module>	5
 E501	agent-pipeline/tools/pipeline/configuration/flags.py	scratch_allow	1
 E501	agent-pipeline/tools/pipeline/configuration/gate_runs.py	<module>	7
 E501	agent-pipeline/tools/pipeline/configuration/gitbranch.py	_current_branch_guess	1
@@ -288,7 +288,7 @@ E501	agent-pipeline/tools/pipeline/configuration/project.py	_gate_entry	1
 E501	agent-pipeline/tools/pipeline/configuration/project.py	clear_cache	1
 E501	agent-pipeline/tools/pipeline/configuration/project.py	gates_of	1
 E501	agent-pipeline/tools/pipeline/configuration/project.py	project	3
-E501	agent-pipeline/tools/pipeline/configuration/public.py	<module>	2
+E501	agent-pipeline/tools/pipeline/configuration/public.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/publish.py	<module>	2
 E501	agent-pipeline/tools/pipeline/configuration/qrun.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/reviewer_output.py	<module>	1

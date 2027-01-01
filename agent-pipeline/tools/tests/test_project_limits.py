@@ -45,7 +45,6 @@ from pipeline.configuration import (
     LIMIT_SETTINGS,
     TOOL_ENV_PREFIX,
     UX_WAIT_UP_S,
-    literals,
     project,
     tool_setting,
     workspace_of,
@@ -404,26 +403,6 @@ class GateGroupLimitTest(_Workspace):
 
     def test_default_cap(self):
         self.assertLessEqual(self.most_at_once(), 4)
-
-
-class UnknownNameTest(_Workspace):
-    def warnings(self, **block):
-        self.settings(**block)
-        literals._warn_unknown.cache_clear()
-        self.addCleanup(literals._warn_unknown.cache_clear)
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            tool_setting("SCRIPT_TIMEOUT_S", self.dir)
-            tool_setting("PR_GATE_TIMEOUT_S", self.dir)
-        return err.getvalue().splitlines()
-
-    def test_a_typo_is_named_once(self):
-        lines = self.warnings(acceptance_timout_s=5)
-        self.assertEqual(len(lines), 1, lines)
-        self.assertIn("settings: unknown name `acceptance_timout_s`", lines[0])
-
-    def test_known_names_are_silent(self):
-        self.assertEqual(self.warnings(acceptance_timeout_s=5, session_timeout_s=3), [])
 
 
 if __name__ == "__main__":

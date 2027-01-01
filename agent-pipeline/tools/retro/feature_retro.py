@@ -26,6 +26,7 @@ from pipeline.configuration import (
     project,
 )
 from pipeline.fixer_report import parse_header, report_root_cause
+from pipeline.tool_entry import exit_code
 from pipeline.util import read_jsonl, work_path
 
 from retro import agent_cost, block_causes, gate_stats, lead_cost, ledger
@@ -233,4 +234,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("feature_retro", main, verdict=True))

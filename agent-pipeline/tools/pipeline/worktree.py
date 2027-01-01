@@ -13,7 +13,7 @@ from .plan_files import paths_in
 
 
 def link_private(repo, root, prefix, skip=(), nested=None) -> list:
-    """Symlink every nested repo below PREFIX (pipeline.json `nested_repo_dir_prefix`; "" = off) that ROOT has no worktree of (SKIP = their relative paths) to the main checkout's copy, so a dev or an acceptance command can read a gitignored private repo. NESTED = the nested repos of REPO when the caller has them already. -> the links made. A link stays only when git ignores it in ROOT (`check-ignore`): otherwise it would show as an untracked path, make the worktree dirty and could be committed, so it is removed again (any project). A write through a link reaches the main checkout: tasks that edit a nested repo must name its files (they get a worktree of their own)."""
+    """Symlink every nested repo below PREFIX (the setting `nested_repo_dir_prefix`; "" = off) that ROOT has no worktree of (SKIP = their relative paths) to the main checkout's copy, so a dev or an acceptance command can read a gitignored private repo. NESTED = the nested repos of REPO when the caller has them already. -> the links made. A link stays only when git ignores it in ROOT (`check-ignore`): otherwise it would show as an untracked path, make the worktree dirty and could be committed, so it is removed again (any project). A write through a link reaches the main checkout: tasks that edit a nested repo must name its files (they get a worktree of their own)."""
     made = []
     for rel in (worktree_base.nested_repos(repo) if nested is None else nested) if prefix else []:
         dst = os.path.join(root, rel)
@@ -28,7 +28,7 @@ def link_private(repo, root, prefix, skip=(), nested=None) -> list:
 
 
 def _check_named_dirs(a_dir, stage, task, repo, root, text, fresh, prefix):
-    """Stop when the task names a PREFIX<dir> nested repo (pipeline.json `nested_repo_dir_prefix`; "" = off) that no worktree covers: the dev would edit the main checkout. Named only in Done/Test text does not count (data, an export)."""
+    """Stop when the task names a PREFIX<dir> nested repo (the setting `nested_repo_dir_prefix`; "" = off) that no worktree covers: the dev would edit the main checkout. Named only in Done/Test text does not count (data, an export)."""
     if not prefix:
         return
     for m in re.finditer(r"(?<![\w.-])" + re.escape(prefix) + r"([\w.-]+)", text):

@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline.acceptance import claude_reviewer, qrun_runner, run
+from pipeline.tool_entry import exit_code
 from pipeline.util import add_common_args
 
 
@@ -26,4 +27,4 @@ def main(argv=None, runner=qrun_runner):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("acceptance_step", main, verdict=True))

@@ -45,6 +45,7 @@ from pipeline.prepare_checks import (
     release_problems,
     toolchain_problems,
 )
+from pipeline.tool_entry import WRONG_SETTINGS_EXIT
 from pipeline.util import read_text
 
 
@@ -262,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dir", default=".")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="print what would be added; change nothing")
-    mode.add_argument("--check", action="store_true", help="report what is missing and exit 1; change nothing")
+    mode.add_argument("--check", action="store_true", help="report what is missing and exit 1, or 2 when pipeline.json is wrong; change nothing")
     a = ap.parse_args(argv)
     try:
         if a.check:
@@ -272,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
             print("report: " + line)
     except ConfigError as e:
         print(f"prepare-repo: {e}", file=sys.stderr)
-        return 1
+        return WRONG_SETTINGS_EXIT
     return 0
 
 

@@ -20,7 +20,7 @@ Read this when you watch a running pipeline driver, when it blocks, or when you 
 ## Timeouts and bare runs
 - The script-step timeout (`script_timeout()` in `agent-pipeline/tools/pipeline/util.py`) is 1800 s, or `limits.command_s` of `pipeline.json`, and the env `ORCH_SCRIPT_TIMEOUT` overrides it. A timed-out acceptance step is BLOCKED `timed out, not verified`, never FAIL; any other timed-out driver step is FAIL.
 - In a driver run, `command_timeout` (`agent-pipeline/tools/pipeline/util.py`) also gives test and gate commands the `script_timeout_s` ceiling (env `ORCH_SCRIPT_TIMEOUT`) instead of the 540 s cap, matching the driver-run bullet in `orch-pipeline.md`.
-- A bare `cs-wave run` in a repo whose `pipeline.json` sets `launcher` is a refusal, not a failure of the stage: it prints a message naming the launcher to stderr and exits 2, unless `WAVE_CLAUDE_FLAGS` carries the auto permission flags (`launcher_guard.py`).
+- A bare `cs-wave run` in the repo of the pipeline, which has a launcher of its own, is a refusal, not a failure of the stage: it prints a message naming the launcher to stderr and exits 2, unless `WAVE_CLAUDE_FLAGS` carries the auto permission flags (`launcher_guard.py`).
 
 ## Known causes
 - Decision or input files written into the git-ignored stage folder from a job worktree are lost when the worktree is deleted. The lead copies or rebuilds them.

@@ -10,7 +10,7 @@ from .env import ENV_AGENT_SESSION, ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FI
 from .errors import ConfigError
 from .flags import PROJECT_FILE
 from .gate_runs import env_value
-from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
+from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch, in_git
 from .layout import PUBLISH_KEY, WT_DIR
 from .limits_run import CHECKS_REQUIRED_KEY
 from .pipeline_repo import pipeline_repo_settings
@@ -123,7 +123,7 @@ def _file_sig(path):
 
 def project(workspace) -> dict:
     """-> PROJECT_DEFAULTS overlaid, in this order, with <workspace>/pipeline.json (its keys: project_file.py), then <workspace>/pipeline.local.json (git-ignored settings of one PC), then the JSON object in env ENV_OVERRIDES (a missing file or variable means nothing to overlay, a broken one raises ConfigError naming its source).
-    A name in pipeline.json that is no key of it, and an invalid value in any source, raise ConfigError. The other two sources hold setting names; one that the pipeline does not know is left out and named in one stderr line.
+    A name in pipeline.json that is no key of it, an unknown name and an invalid value in any source raise ConfigError. The other two sources hold setting names; one that is gone is left out and named in one stderr line.
     Memoized per process on the workspace, the pipeline.json and pipeline.local.json mtime/size, and the env text: a change to any of them shows at once. The release branch detected from git is memoized on the git state signature (detected_release_branch), so repo HEAD/branch changes show at once. Returns a fresh copy."""
     key = (
         os.path.abspath(workspace),
@@ -137,6 +137,8 @@ def project(workspace) -> dict:
     if not cfg.get("branch_release"):  # git-derived: re-checked against the git state on every call, the repo HEAD or branches may change in-process
         cfg["branch_release"] = detected_release_branch(repo_dir(workspace, cfg), cfg)
         cfg["_release_detected"] = True
+    if cfg["worktrees"] is None:  # no source says it: on in a git repo; a folder without one can have no checkout of a task
+        cfg["worktrees"] = in_git(repo_dir(workspace, cfg))
     return cfg
 
 
@@ -191,17 +193,17 @@ def _check_test_commands(cfg) -> None:
         raise ConfigError(f"pipeline.json: `{CHANGED_TESTS_MAX_KEY}` must be a whole number from 0 up, got {cfg[CHANGED_TESTS_MAX_KEY]!r}")
 
 
-_TOLD_UNKNOWN: set[str] = set()  # the unknown names that were told in this process: a job worktree has the same file again
+_TOLD_GONE: set[str] = set()  # the names that are gone and were told in this process: a job worktree has the same file again
 
 
 def _override_layer(given: dict, source: str) -> Layer:
-    """-> the settings of GIVEN, laid over the project file by SOURCE. A name the pipeline does not know gets one stderr line per process, none in an
-    agent session: the file is the owner's."""
-    layer, unknown = of_override(given)
-    new = [name for name in unknown if name not in _TOLD_UNKNOWN]
-    _TOLD_UNKNOWN.update(new)
+    """-> the settings of GIVEN, laid over the project file by SOURCE. A name that is gone gets one stderr line per process, none in an agent
+    session: the file is the owner's. ConfigError for a name the pipeline never had."""
+    layer, gone = of_override(given)
+    new = [name for name in gone if name not in _TOLD_GONE]
+    _TOLD_GONE.update(new)
     if new and not os.environ.get(ENV_AGENT_SESSION):
-        sys.stderr.write(f"{source}: ignored, no such setting: {', '.join(f'`{name}`' for name in new)}\n")
+        sys.stderr.write(f"{source}: ignored, no longer a setting: {', '.join(f'`{name}`' for name in new)}\n")
     return layer
 
 
@@ -314,7 +316,7 @@ def quality_tools(cfg) -> dict[str, tuple[str, ...]]:
     if table is None:
         return dict(QUALITY_TOOLS)
     if not isinstance(table, dict) or not all(isinstance(v, list) and all(isinstance(t, str) for t in v) for v in table.values()):
-        raise ConfigError('pipeline.json: `quality_tools` must map an extension to a list of tool names, e.g. {".py": ["ruff"]}')
+        raise ConfigError('the setting `quality_tools` must map an extension to a list of tool names, e.g. {".py": ["ruff"]}')
     return {k: tuple(v) for k, v in table.items()}
 
 

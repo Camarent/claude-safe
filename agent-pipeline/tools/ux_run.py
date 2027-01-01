@@ -8,7 +8,7 @@ AUDIT.md block (project specific; `<name>` is replaced from --var or a `UX-VARS:
     serve: <command>        (optional, started in the background)
     url: <url>
     ```
-First output line `VERDICT: DONE|FAIL`. pipeline.json `ux_flows` (a steps file under the repo) is passed as --steps, else the tool walks the first 8 buttons. ux-reviewer reads <out>/SUMMARY.md and may extend ux_shots.js or pass its own --steps file.
+First output line `VERDICT: DONE|FAIL`. the setting `ux_flows` (a steps file under the repo) is passed as --steps, else the tool walks the first 8 buttons. ux-reviewer reads <out>/SUMMARY.md and may extend ux_shots.js or pass its own --steps file.
 """
 
 import argparse
@@ -27,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 
 from pipeline.configuration import UX_BUILD_TIMEOUT_S, UX_PROBE_TIMEOUT_S, UX_WAIT_UP_S, VERDICT_PREFIX, WORK_DIR, limit_text, project, tool_setting
+from pipeline.tool_entry import exit_code
 from pipeline.ux_flows import flows_file, flows_rel, path_problem, sub, variables
 from pipeline.ux_flows import read as read_flows
 
@@ -181,4 +182,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("ux_run", main, verdict=True))

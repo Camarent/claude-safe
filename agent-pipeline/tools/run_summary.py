@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the s
 import denial_log
 from pipeline import gitx
 from pipeline.configuration import GIT_TIMEOUT_S, ORCH_LOG, SCRATCH_DIR, WORK_DIR, project, work_branch
+from pipeline.tool_entry import exit_code
 from pipeline.util import read_jsonl
 
 GH_BIN = "gh"
@@ -103,4 +104,4 @@ def main(argv=None, gh=None, git=gitx.try_out):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("run_summary", main))

@@ -16,7 +16,7 @@
     wt.py review-begin --stage S --task T [--dir .]   -> before the reviewer: refuses (exit 3) when the job worktree is dirty, else records HEAD in .wt/<stage>/<task>.review-base
     wt.py review-reset --stage S --task T [--dir .]   -> after the reviewer: back to the recorded HEAD (reset --hard, clean -fd; ignored files stay), verified; exit 4 when not clean
 
-Layout: <dir>/.wt/<stage>/<task>/<repo>/ is a worktree of the main repo (pipeline.json `repo`) on branch `job/<stage>-<task>`,
+Layout: <dir>/.wt/<stage>/<task>/<repo>/ is a worktree of the main repo on branch `job/<stage>-<task>`,
 cut from `branch_work` (else HEAD). A git repo nested in the main repo (e.g. a private repo in <dir>/<name>, ignored by the
 main repo) gets its own worktree at the same relative path inside it when the task file names that path. node_modules is linked in; `target/` is not shared (_seed_build).
 create is idempotent.
@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from pipeline import dev_fix, worktree, worktree_base, worktree_check, worktree_marks, worktree_merge
 from pipeline.configuration import DEV_END_CHECK_CMD_KEY, project
+from pipeline.tool_entry import exit_code
 from pipeline.util import stage_root
 
 END_CHECK_RED = 5  # exit code of `commit` when the work is committed and the project's end check is red
@@ -134,4 +135,4 @@ def _run(a):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(exit_code("wt", main))

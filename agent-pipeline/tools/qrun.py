@@ -99,7 +99,7 @@ def _job_worktree_end(parts, base, repo_name):
 
 
 def _test_env():
-    """`test_env` of the nearest pipeline.json above the cwd, its paths made absolute against its folder (env_value); vars already set win; inside a job worktree the worktree is the root.
+    """`env` of the nearest pipeline.json above the cwd, its paths made absolute against its folder (env_value); vars already set win; inside a job worktree the worktree is the root.
     Lets a Test line drop the `VAR=. cmd` prefix that the agents' sandbox denies."""
     d, cfg = _nearest_pipeline()
     if d is None:
@@ -206,7 +206,7 @@ def _run(cmd, log, extra_env=None, deadline=None):
 
 
 def _run_in(cmd, log, scratch, extra_env, wait):
-    """The run of _run, with SCRATCH as the command's TMPDIR (a pipeline.json test_env TMPDIR still wins) and at most WAIT seconds."""
+    """The run of _run, with SCRATCH as the command's TMPDIR (a TMPDIR in `env` of pipeline.json still wins) and at most WAIT seconds."""
     _become_subreaper()
     try:
         p = subprocess.Popen(
@@ -313,7 +313,7 @@ def _tree_before(cwd):
 
 
 def _test_env_setting() -> dict:
-    """The `test_env` setting of the nearest pipeline.json, unresolved: the gate-run record keys on it; {} when there is none."""
+    """`env` of the nearest pipeline.json, unresolved: the gate-run record keys on it; {} when there is none."""
     _, cfg = _nearest_pipeline()
     return cfg.get(TEST_ENV_KEY) or {}
 

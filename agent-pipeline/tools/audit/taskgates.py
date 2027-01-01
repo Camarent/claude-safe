@@ -46,6 +46,7 @@ from pipeline.configuration import (
     test_env,
     work_branch,
 )
+from pipeline.tool_entry import exit_code
 from pipeline.util import only_docs, read_text, swallowed, write_text
 
 from audit import final_check
@@ -319,4 +320,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("taskgates", main, verdict=True))

@@ -1,4 +1,4 @@
-"""The project's named UI flows (pipeline.json `ux_flows`): a JSON list of `{name, actions, covers?}` in the `ux_shots.js --steps` format. `covers` lists globs of the UI source files whose change makes the flow relevant. The file is project content; this module only reads and checks it."""
+"""The project's named UI flows (the setting `ux_flows`): a JSON list of `{name, actions, covers?}` in the `ux_shots.js --steps` format. `covers` lists globs of the UI source files whose change makes the flow relevant. The file is project content; this module only reads and checks it."""
 
 import fnmatch
 import json

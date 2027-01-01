@@ -85,6 +85,7 @@ from pipeline.empty_tests import empty_test_findings
 from pipeline.plan_check_task import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.plan_testcmd import bare_part
+from pipeline.tool_entry import exit_code
 from pipeline.util import command_timeout
 
 TIMEOUT_S = GATE_TIMEOUT_S
@@ -467,4 +468,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("testrun", main, verdict=True))

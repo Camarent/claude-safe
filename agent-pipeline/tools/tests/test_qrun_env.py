@@ -62,7 +62,7 @@ class TestEnvRoot(unittest.TestCase):
         # the job worktree folder `kit` differs from the workspace folder `ws`; the nested stage `f/phases/01-x` holds slashes
         t = os.path.join(os.path.realpath(tracked_mkdtemp()), "ws")
         os.makedirs(t)
-        json.dump({"test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        json.dump({"env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
         job = f"{t}/.wt/f/phases/01-x/task-1/kit"
         os.makedirs(f"{job}/sub")
         open(f"{job}/.git", "w").close()  # a job worktree holds a `.git` file

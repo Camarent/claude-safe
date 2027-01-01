@@ -192,7 +192,7 @@ def read_head(a, name, n=600) -> str:
 
 
 def _where(a, task):
-    """Dev brief sentence on where to work: the script-made job worktrees when `worktrees` is on in pipeline.json, else in place."""
+    """Dev brief sentence on where to work: the script-made job worktrees when `worktrees` is on, else in place."""
     try:
         info = job_info(a, task["id"], create=True)
     except RuntimeError as e:  # no fallback to the main checkout: the dev stops and the wave hands the task back to the lead

@@ -23,6 +23,10 @@ class TestJobInfo(unittest.TestCase):
         a = SimpleNamespace(dir=workspace(on=False), stage="s")
         self.assertIsNone(worktrees.job_info(a, "alpha", create=True))
 
+    def test_none_in_a_folder_that_is_no_git_repo(self):
+        a = SimpleNamespace(dir=tracked_mkdtemp(), stage="s")
+        self.assertIsNone(worktrees.job_info(a, "alpha", create=True))
+
     def test_read_only_uses_manifest_and_needs_existing_root(self):
         d = workspace()
         a = SimpleNamespace(dir=d, stage="s")

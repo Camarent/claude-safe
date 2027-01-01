@@ -122,7 +122,7 @@ def dispatch_task(c, d) -> str | None:
 
 
 def scratch_env(c) -> dict[str, str]:
-    """-> env for an agent session: the stage scratch dir (created) as ENV_SCRATCH_DIR and as TMPDIR, unless pipeline.json test_env sets TMPDIR."""
+    """-> env for an agent session: the stage scratch dir (created) as ENV_SCRATCH_DIR and as TMPDIR, unless `env` of pipeline.json sets TMPDIR."""
     d = os.path.join(os.path.abspath(c.w), SCRATCH_DIR)
     os.makedirs(d, exist_ok=True)
     env = {ENV_SCRATCH_DIR: d}

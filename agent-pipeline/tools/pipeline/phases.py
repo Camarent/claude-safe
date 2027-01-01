@@ -294,7 +294,7 @@ def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
 
 
 def _docs_links_note(a) -> str:
-    """Final-docs brief text: run the links command (pipeline.json `docs_links_cmd`) and fix the links a refactor broke; '' when none is set."""
+    """Final-docs brief text: run the links command (the setting `docs_links_cmd`) and fix the links a refactor broke; '' when none is set."""
     links = project(a.dir)[DOCS_LINKS_CMD_KEY]
     if not links:
         return ""

@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 from .defaults import PROJECT_DEFAULTS
 from .errors import ConfigError
 from .layout import DOCS_LINKS_CMD_KEY, PUBLISH_KEY
-from .removed import PLAIN_SETTINGS, REPLACED_SETTINGS
+from .removed import PLAIN_SETTINGS, REMOVED_SETTINGS, REMOVED_TOOL_KEYS, REPLACED_SETTINGS, TOOL_KEYS
 
 _MISSING: Any = object()
 _FILES = "{files}"  # the placeholder of the changed files in `format`
@@ -202,10 +202,22 @@ def _became(name: str) -> str:
         return f"is now {_KEY_OF[name]}"
     if name in REPLACED_SETTINGS:
         return f"is gone: {REPLACED_SETTINGS[name]}"
-    if is_setting(name) or name.startswith(TOOL_SETTINGS_KEY):
+    if name in REMOVED_SETTINGS:
+        return "is gone; delete it"
+    if is_setting(name) or name in (TOOL_SETTINGS_KEY, *_block_names((*TOOL_KEYS, *REMOVED_TOOL_KEYS))):
         return _CONSTANT_LINE
-    near = difflib.get_close_matches(name.casefold(), FILE_KEYS, 1)
-    return "is not a key of this file" + (f": did you mean `{near[0]}`?" if near else "; delete it")
+    return "is not a key of this file" + _nearest(name, FILE_KEYS)
+
+
+def _block_names(keys) -> list[str]:
+    """-> the KEYS of `tool_settings` with their block."""
+    return [f"{TOOL_SETTINGS_KEY}.{key}" for key in keys]
+
+
+def _nearest(name: str, known) -> str:
+    """-> the end of the error line of the unknown NAME: the one of the KNOWN names it is most like, in any case."""
+    near = difflib.get_close_matches(name.casefold(), known, 1)
+    return f": did you mean `{near[0]}`?" if near else "; delete it"
 
 
 def _check_keys(data: dict) -> None:
@@ -269,9 +281,18 @@ def of_file(data: dict) -> Layer:
 
 
 def of_override(data: dict) -> tuple[Layer, list[str]]:
-    """-> (the settings of DATA, an object laid over the file on one PC; the names in it that are no setting and are left out)."""
-    unknown = [name for name in data if name not in FILE_KEYS and name != TOOL_SETTINGS_KEY and not is_setting(name)]
-    return _translate({k: v for k, v in data.items() if k not in unknown}), unknown
+    """-> (the settings of DATA, an object laid over the file on one PC; the names in it that are gone and are left out). ConfigError with one line per
+    name the pipeline never had."""
+    settings = [*FILE_KEYS, *PROJECT_DEFAULTS, *PLAIN_SETTINGS, *_KEY_OF, *_block_names(TOOL_KEYS)]
+    gone = {*REPLACED_SETTINGS, *REMOVED_SETTINGS, *_block_names(REMOVED_TOOL_KEYS)} - {*settings}
+    names = _names(data)
+    if wrong := [name for name in names if name not in settings and name not in gone and name != TOOL_SETTINGS_KEY]:
+        raise ConfigError("\n".join(f"pipeline.json: `{name}` is no setting{_nearest(name, settings)}" for name in wrong))
+    left_out = [name for name in names if name in gone]
+    kept = {k: v for k, v in data.items() if k not in left_out}
+    if isinstance(block := kept.get(TOOL_SETTINGS_KEY), dict):
+        kept[TOOL_SETTINGS_KEY] = {k: v for k, v in block.items() if f"{TOOL_SETTINGS_KEY}.{k}" not in left_out}
+    return _translate(kept), left_out
 
 
 def lay_over(cfg: dict, settings: dict) -> None:
@@ -293,8 +314,8 @@ def read_internal(text: str, of_project: bool = True) -> Any:
 
 
 def in_file(text: str, name: str) -> str:
-    """-> the error TEXT with the settings source NAME (a file or a variable) in place of pipeline.json at its start."""
-    return name + text.removeprefix("pipeline.json") if text.startswith("pipeline.json: ") else text
+    """-> the error TEXT with the settings source NAME (a file or a variable) in place of pipeline.json at the start of each line."""
+    return re.sub(r"^pipeline\.json(?=: )", lambda _m: name, text, flags=re.M)
 
 
 def in_file_words(text: str, stated: dict[str, str]) -> str:

@@ -26,6 +26,7 @@ from pipeline.configuration import (
 from pipeline.plan_files import paths_in
 from pipeline.run import Run
 from pipeline.scopeguard import changed_paths
+from pipeline.tool_entry import exit_code
 from pipeline.util import read_text
 
 
@@ -76,4 +77,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("scope_list", main, verdict=True))

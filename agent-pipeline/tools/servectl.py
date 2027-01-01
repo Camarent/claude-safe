@@ -7,7 +7,7 @@
 
 `start` runs the command detached in its own process group under a supervisor that kills the group after the TTL. It prints
 `pid N`, `log PATH`, `state PATH` and, with --port-wait, `ready PORT` (or it stops the server and exits 1 when the port never opens).
-`start` refuses (exit 2) any command not allowed by the cwd's pipeline.json `serve_commands` plus the default loopback static server
+`start` refuses (exit 2) any command not allowed by the setting `serve_commands` plus the default loopback static server
 (pipeline/serve_rule.py); no shell runs the command. `stop` sends SIGTERM to every recorded group, SIGKILL after a grace period, and removes the state files; it is idempotent and
 prints `VERDICT: DONE` (or `VERDICT: FAIL` when a group survives SIGKILL). Agents never need kill or pkill.
 State dir: --state-dir, else env SERVECTL_DIR, else `<cwd>/.work/servectl`."""

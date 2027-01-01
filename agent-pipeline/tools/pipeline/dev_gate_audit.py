@@ -30,6 +30,7 @@ from pipeline.configuration import (
     project,
 )
 from pipeline.project_commands import driver_commands
+from pipeline.tool_entry import exit_code
 from pipeline.util import read_jsonl
 
 CMD_SHOWN = 80  # characters of a command shown in a warning line
@@ -127,4 +128,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("dev_gate_audit", main))

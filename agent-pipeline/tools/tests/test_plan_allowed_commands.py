@@ -44,6 +44,16 @@ class SessionCommands(unittest.TestCase):
             with self.subTest(cmd):
                 self.assertEqual(self.task(f"Test: {cmd}"), [])
 
+    def test_a_command_the_project_names_in_tools_passes(self):
+        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as f:
+            f.write('{"tools": ["mytool", "bin/"]}')
+        for cmd in ("mytool check", "mytool", "bin/verify --all", f"{QRUN} -- mytool check"):
+            with self.subTest(cmd):
+                self.assertEqual(self.task(f"Test: {cmd}"), [])
+        for cmd in ("othertool check", "mytoolbox check", "sudo mytool check"):
+            with self.subTest(cmd):
+                self.assertEqual(len(self.task(f"Test: {cmd}")), 1)
+
     def test_unwrapped_venv_pytest_is_error(self):
         probs = self.task("Test: .venv/bin/pytest tests/test_x.py")
         self.assertEqual(len(probs), 1)

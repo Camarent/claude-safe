@@ -113,7 +113,7 @@ def default_timeout(cwd=None) -> float:
 
 
 def project_allow(d=None) -> list[str]:
-    """Extra `--allowedTools` entries from <d>/pipeline.json `allow` (list of Bash patterns such as "Bash(target/release/app check *)"), for every headless session; [] when unset. d defaults to the cwd."""
+    """Extra `--allowedTools` entries for the commands in `tools` of <d>/pipeline.json, as rules such as "Bash(target/release/app check *)", for every headless session; [] when unset. d defaults to the cwd."""
     allow = project(d or os.getcwd()).get("allow")
     if not isinstance(allow, list) or not allow:
         return []

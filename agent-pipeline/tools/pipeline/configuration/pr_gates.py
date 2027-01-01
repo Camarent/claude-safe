@@ -1,4 +1,4 @@
-"""pr-ready: the timeout of one gate command and the step names, and the CI-only line patterns ci_drift skips. The gate list itself is pipeline.json `gates` (+ `gates_merge`, `gates_final`), never copied here."""
+"""pr-ready: the timeout of one gate command and the step names, and the CI-only line patterns ci_drift skips. The gate list itself is `checks` of pipeline.json, never copied here."""
 
 import re
 

@@ -18,7 +18,7 @@ from pipeline.configuration import ENV_AGENT_SESSION, ENV_OVERRIDES, PROJECT_DEF
 from pipeline.configuration.errors import ConfigError
 from pipeline.configuration.literals import _SETTINGS
 from pipeline.configuration.project_file import FILE_KEYS, ROWS, SHARED_KEYS, of_file, parse
-from pipeline.configuration.removed import PLAIN_SETTINGS, REPLACED_SETTINGS
+from pipeline.configuration.removed import PLAIN_SETTINGS, REMOVED_SETTINGS, REMOVED_TOOL_KEYS, REPLACED_SETTINGS, TOOL_KEYS
 
 PROJECT_MODULE: Any = sys.modules["pipeline.configuration.project"]  # the package attribute of that name is the function
 OLD_FILES = sorted(Path(TOOLS, "tests", "fixtures", "project_files").glob("*.json"))  # copies of real files of the old form, names and secrets replaced
@@ -150,6 +150,10 @@ class OtherNamesTest(unittest.TestCase):
             ("Checks", {}, "`Checks` is not a key of this file: did you mean `checks`?"),
             ("test-files", {}, "`test-files` is not a key of this file: did you mean `test_files`?"),
             ("zzzzqq", None, "`zzzzqq` is not a key of this file; delete it"),
+            ("CHECKS", {}, "`CHECKS` is not a key of this file: did you mean `checks`?"),
+            ("tool_settings", {"zz": 1}, "`tool_settings.zz` is not a key of this file; delete it"),
+            ("commit_trailer", "", "`commit_trailer` is gone; delete it"),
+            ("secret_scan_config", "x", "`secret_scan_config` is gone: the scan reads `.gitleaks.toml` of the repo; delete it"),
         ):
             with self.subTest(name, value=value):
                 self.assertEqual(refusal({"checks": {"task": [CHECK]}, name: value}), [f"pipeline.json: {line}"])
@@ -162,6 +166,8 @@ class OtherNamesTest(unittest.TestCase):
                 (line,) = refusal({name: None})
                 self.assertTrue(line.startswith(f"pipeline.json: `{name}` is "), line)
                 self.assertNotIn("is not a key", line)
+        self.assertEqual(sorted(TOOL_KEYS), sorted(row[1] for row in _SETTINGS.values()))
+        self.assertEqual(REMOVED_TOOL_KEYS & {*TOOL_KEYS}, set())
         for _default, key, _parser in _SETTINGS.values():
             with self.subTest(key):
                 self.assertTrue(refusal({"tool_settings": {key: 1}})[0].startswith(f"pipeline.json: `tool_settings.{key}` is "))
@@ -169,10 +175,10 @@ class OtherNamesTest(unittest.TestCase):
     def test_a_replacement_names_only_keys_of_the_file(self):
         keys = {*FILE_KEYS, *(row.key for row in ROWS)}
         for name, text in REPLACED_SETTINGS.items():
-            named = {word for word in text.split("`")[1::2] if word not in ("links", "Heavy: yes")}
+            named = {word for word in text.split("`")[1::2] if word not in ("links", "Heavy: yes", "docs/public-words-baseline.txt", ".gitleaks.toml")}
             with self.subTest(name):
                 self.assertLessEqual(named, keys)
-        self.assertEqual(sorted({*REPLACED_SETTINGS} & {*PLAIN_SETTINGS, *FILE_KEYS}), [])
+        self.assertEqual(sorted({*REPLACED_SETTINGS, *REMOVED_SETTINGS} & {*PLAIN_SETTINGS, *FILE_KEYS}), [])
 
     def test_a_file_of_the_old_form_gets_one_line_per_name(self):
         self.assertEqual(len(OLD_FILES), 5)
@@ -193,7 +199,7 @@ class LoaderTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = tmp.name
-        told: Any = mock.patch.object(PROJECT_MODULE, "_TOLD_UNKNOWN", set())
+        told: Any = mock.patch.object(PROJECT_MODULE, "_TOLD_GONE", set())
         told.start()
         self.addCleanup(told.stop)
         env = mock.patch.dict(os.environ)
@@ -210,6 +216,8 @@ class LoaderTest(unittest.TestCase):
             return project(root or self.root), err.getvalue()
 
     def test_parallel_tasks_have_checkouts_of_their_own(self):
+        self.assertIs(self.load()[0]["worktrees"], False)  # a folder that is no git repo can have none
+        Path(self.root, ".git").mkdir()
         self.assertIs(self.load()[0]["worktrees"], True)
         self.write({"worktrees": False}, "pipeline.local.json")
         self.assertIs(self.load()[0]["worktrees"], False)
@@ -236,21 +244,48 @@ class LoaderTest(unittest.TestCase):
         self.assertEqual((cfg["worktree_setup"], cfg["test_env"], cfg["gates"], cfg["max_tasks"], cfg["phase_size"]), (["two"], {"A": "run"}, [CHECK], 4, 5))
         self.assertEqual(err, "")
 
-    def test_a_name_there_that_is_no_setting_is_left_out_and_told_once(self):
-        self.write({"gate_heavy": True, "zzz": 1}, "pipeline.local.json")
+    def test_an_unknown_name_there_is_an_error_with_the_nearest_name(self):
+        self.write({})
+        for data, words in (
+            ({"max_taks": 3, "gate_heavy": True}, "`max_taks` is no setting: did you mean `max_tasks`?"),
+            ({"MAX_TASKS": 3}, "`MAX_TASKS` is no setting: did you mean `max_tasks`?"),
+            ({"zzzzqq": 3}, "`zzzzqq` is no setting; delete it"),
+            ({"tool_settings": {"script_timeout": 3}}, "`tool_settings.script_timeout` is no setting: did you mean `tool_settings.script_timeout_s`?"),
+        ):
+            for source in ("pipeline.local.json", ENV_OVERRIDES):
+                with self.subTest(words, source=source), mock.patch.dict(os.environ):
+                    self.write(data if source != ENV_OVERRIDES else {}, "pipeline.local.json")
+                    if source == ENV_OVERRIDES:
+                        os.environ[ENV_OVERRIDES] = json.dumps(data)
+                    with self.assertRaises(ConfigError) as caught:
+                        project(self.root)
+                    self.assertEqual(str(caught.exception), f"{source}: {words}")
+
+    def test_the_error_names_every_unknown_name(self):
+        self.write({"zzzzqq": 3, "qqqqzz": 4}, "pipeline.local.json")
+        with self.assertRaises(ConfigError) as caught:
+            project(self.root)
+        self.assertEqual(
+            str(caught.exception).splitlines(),
+            ["pipeline.local.json: `zzzzqq` is no setting; delete it", "pipeline.local.json: `qqqqzz` is no setting; delete it"],
+        )
+
+    def test_a_name_there_that_is_gone_is_left_out_and_told_once(self):
+        self.write({"gate_heavy": True, "examiner_model": "m", "tool_settings": {"prices": [], "session_timeout_s": 7}}, "pipeline.local.json")
         job = Path(self.root, "job")
         job.mkdir()
-        (job / "pipeline.local.json").write_text('{"zzz": 1}', encoding="utf-8")
+        (job / "pipeline.local.json").write_text('{"gate_heavy": 1}', encoding="utf-8")
         cfg, err = self.load()
-        self.assertEqual(err, "pipeline.local.json: ignored, no such setting: `gate_heavy`, `zzz`\n")
-        self.assertEqual({"gate_heavy", "zzz"} & {*cfg}, set())
+        self.assertEqual(err, "pipeline.local.json: ignored, no longer a setting: `gate_heavy`, `examiner_model`, `tool_settings.prices`\n")
+        self.assertEqual({"gate_heavy", "examiner_model"} & {*cfg}, set())
+        self.assertEqual(cfg["tool_settings"], {"session_timeout_s": 7})
         self.assertEqual(self.load(str(job))[1], "")
 
     def test_an_agent_session_gets_no_line(self):
-        self.write({"zzz": 1}, "pipeline.local.json")
+        self.write({"gate_heavy": 1}, "pipeline.local.json")
         os.environ[ENV_AGENT_SESSION] = "1"
         cfg, err = self.load()
-        self.assertEqual(("zzz" in cfg, err), (False, ""))
+        self.assertEqual(("gate_heavy" in cfg, err), (False, ""))
 
     def test_the_command_limit_reaches_each_limit(self):
         self.write({"limits": {"command_s": 3600}})

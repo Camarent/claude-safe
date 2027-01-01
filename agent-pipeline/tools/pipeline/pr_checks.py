@@ -50,7 +50,7 @@ from .scratch import run_tmpdir
 
 
 def checks_timeout(cfg) -> float:
-    """Seconds a PR step waits for pending checks: pipeline.json `pr_checks_timeout`, else CHECKS_TIMEOUT_S."""
+    """Seconds a PR step waits for pending checks: the setting `pr_checks_timeout`, else CHECKS_TIMEOUT_S."""
     return float(cfg.get("pr_checks_timeout") or CHECKS_TIMEOUT_S)
 
 

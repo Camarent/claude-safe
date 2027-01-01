@@ -118,7 +118,7 @@ class WrongFileTest(FolderTest):
             ("plan.py", ["run", "--feature", "g", "--prompt-file", "p.md", "--dry-run", "--allow-dirty"], 2),
             ("wave.py", ["run", "f", "--dry-run"], 2),
             ("wave.py", ["run", "f"], 2),
-            ("pipeline/prepare_repo.py", ["--check"], 1),
+            ("pipeline/prepare_repo.py", ["--check"], 2),
         ):
             for data, words in (
                 ({"limits": {"command_s": "60"}}, "pipeline.json: `limits.command_s` must be a number of seconds above 0"),

@@ -116,7 +116,7 @@ UI_PATHS = (
     "*.vue",
     "*.svelte",
     "*.wasm",
-)  # changed files that make a UI check mandatory; pipeline.json `ui_paths` replaces it
+)  # changed files that make a UI check mandatory; the setting `ui_paths` replaces it
 BROWSER_MCP_SERVER = "chrome-devtools"  # the MCP server with the browser tools of web-tester and ux-reviewer (their agent files name its tools)
 BROWSER_BINARIES = (  # the browsers ux_shots.js starts without a window, the first one found wins; its CHROME_NAMES is the same list (test_ux_shots_args.py)
     "/usr/local/bin/chrome-nonroot",
@@ -142,7 +142,7 @@ PERMISSION_MODE_DEFAULT = "acceptEdits"  # headless agents: edits go through, ot
 PERMISSION_MODE_AUTO = "auto"  # scripts/pipeline_auto.py: claude decides per action (opt-in, no allowlist prompt)
 BASE_FLAGS = f"{PERMISSION_MODE_FLAG} {PERMISSION_MODE_DEFAULT} " + " ".join(AGENT_TUNING_FLAGS) + " --allowedTools Read Edit Write Grep Glob"
 PROJECT_FILE = "pipeline.json"  # per-project settings file name
-TEST_RUNNERS = (  # cmd_guard.py: regexes of command heads that count as a test run; pipeline.json `test_runners` replaces it
+TEST_RUNNERS = (  # cmd_guard.py: regexes of command heads that count as a test run; the setting `test_runners` replaces it
     QRUN_PATTERN,
     r"(?:\S*/)?node\s+--test",
     r"(?:\S*/)?pytest",
@@ -184,7 +184,9 @@ def is_ui_path(path, cfg=None) -> bool:
     return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch(os.path.basename(path), g) for g in ui_paths(cfg))
 
 
-UX_FLOWS_KEY = "ux_flows"  # pipeline.json key: path (relative to the repo root) of the project's `steps.json` of named UI flows (ux_shots.js format plus optional `covers` globs)
+UX_FLOWS_KEY = (
+    "ux_flows"  # setting: path (relative to the repo root) of the project's `steps.json` of named UI flows (ux_shots.js format plus optional `covers` globs)
+)
 WEBTEST_BATCH = 4  # UI tasks one web-tester step checks (each with all its done criteria); more UI tasks get more steps
 WEBTEST_EFFORT = "medium"  # reasoning effort of the final browser check
 WEBTEST_WIDTHS = "phone 390px and desktop 1280px"  # widths the browser check names in its brief

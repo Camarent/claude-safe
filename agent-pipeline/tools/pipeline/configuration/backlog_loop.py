@@ -86,8 +86,8 @@ BACKLOG_STUCK_REASON_LABEL = "Reason: "  # the label that starts the reason line
 BACKLOG_STUCK_STAGE_LABEL = "Stage: "  # the label that starts the stage line of a stuck reminder
 BACKLOG_STUCK_STEP_KEYS = ("task", "step")  # the keys of a stage log event that name the step it is at, the first one set wins
 BACKLOG_STUCK_NO_STEP = ""  # the step text of a stop whose log names no step
-BACKLOG_LOOP_CAP = 30  # the batch_cap value when pipeline.json does not set it
-BACKLOG_LOOP_DEFAULT = {  # the backlog_loop setting when pipeline.json does not set it; a project value replaces the whole object
+BACKLOG_LOOP_CAP = 30  # the batch_cap value when no source sets it
+BACKLOG_LOOP_DEFAULT = {  # the backlog_loop setting when no source sets it; a value replaces the whole object
     BACKLOG_LOOP_SENDER_KEY: BACKLOG_SENDER_TELEGRAM,
     BACKLOG_LOOP_REPLANS_KEY: 1,
     BACKLOG_LOOP_RETRY_KEY: 2,

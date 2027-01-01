@@ -126,19 +126,19 @@ def gh_auth(a, env: Mapping[str, str] | None = None) -> bool | None:
 
 
 def pr_active(a) -> bool:
-    """PR steps run: derived work branch, a GitHub `origin`, `gh auth status` green and no `"pr": false` in pipeline.json."""
+    """PR steps run: derived work branch, a GitHub `origin`, `gh auth status` green and the setting `pr` not false."""
     if getattr(a, "dry_run", False) or project(a.dir).get("pr") is False or not derived(a) or not has_origin(a) or not github_origin(a):
         return False
     return gh_auth(a) is True
 
 
 def direct_flow(a) -> bool:
-    """True when the stage branch is merged locally (and pushed directly): the repo has no `origin`, or pipeline.json sets `"pr": false`. A repo with an `origin` never drops into this flow because `gh auth status` failed for a moment."""
+    """True when the stage branch is merged locally (and pushed directly): the repo has no `origin`, or the setting `pr` is false. A repo with an `origin` never drops into this flow because `gh auth status` failed for a moment."""
     return project(a.dir).get("pr") is False or not has_origin(a)
 
 
 def gh_needed(a) -> bool:
-    """True when the PR flow needs `gh` (derived branch, a GitHub `origin`, no `"pr": false` in pipeline.json). One predicate for every gh check, so no caller decides on its own."""
+    """True when the PR flow needs `gh` (derived branch, a GitHub `origin`, the setting `pr` not false). One predicate for every gh check, so no caller decides on its own."""
     return project(a.dir).get("pr") is not False and derived(a) and has_origin(a) and github_origin(a)
 
 
@@ -148,7 +148,7 @@ def gh_down(a) -> bool:
 
 
 def sweep_active(a) -> bool:
-    """deps-sweep runs: derived work branch, an `origin`, `gh auth status` green and no `"deps_sweep": false` in pipeline.json."""
+    """deps-sweep runs: derived work branch, an `origin`, `gh auth status` green and the setting `deps_sweep` not false."""
     if getattr(a, "dry_run", False) or project(a.dir).get("deps_sweep") is False or not derived(a) or not has_origin(a):
         return False
     return gh_auth(a) is True

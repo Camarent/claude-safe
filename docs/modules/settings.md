@@ -130,7 +130,7 @@ There is no key for secrets. They reach a command through `env`, so keep the fil
 
 ## Check your file
 
-`cs-prepare-repo --check --dir <repo>` lists what is missing and names every wrong name in the file. So does each command that reads the file, such as `cs-plan check` and `cs-wave run`: it stops before it starts anything.
+`cs-prepare-repo --check --dir <repo>` exits 1 and lists what is missing, or exits 2 and names every wrong name in the file. So does each command that reads the file, such as `cs-plan check` and `cs-wave run`: it stops before it starts anything.
 
 ## Old names
 
@@ -140,7 +140,7 @@ A file with names of the old form stops with a line for each, for example:
 pipeline.json: `gates` is now `checks.task`
 pipeline.json: `final_gates` is now `ci.covers_final`: true for `ci`, false for `local`
 pipeline.json: `max_tasks` is set by the pipeline itself; delete it
-pipeline.json: `full_test` is gone: name the command in `checks`
+pipeline.json: `full_test` is gone: name its commands in `checks`
 ```
 
 Rename the key as the line says, or delete it. What the names of the pipeline itself mean: [internal settings](settings-internal.md).

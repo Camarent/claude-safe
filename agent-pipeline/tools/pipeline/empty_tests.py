@@ -234,7 +234,7 @@ def _import_reader(cwd, path, file_re):
 
 
 def empty_test_findings(cwd, d, diff):
-    """-> (FAIL note naming each test function the job diff's test files hold with no assertion, skip note). The test files are the changed files matching EMPTY_TEST_FILE_RE that exist in cwd. Off when the `empty_test_gate` key of pipeline.json is false; no job diff -> no finding, the skip note NO_DIFF_NOTE."""
+    """-> (FAIL note naming each test function the job diff's test files hold with no assertion, skip note). The test files are the changed files matching EMPTY_TEST_FILE_RE that exist in cwd. Off when the setting `empty_test_gate` is false; no job diff -> no finding, the skip note NO_DIFF_NOTE."""
     cfg = project(d)
     if not cfg.get(EMPTY_TEST_KEY, EMPTY_TEST_DEFAULT):
         return "", ""

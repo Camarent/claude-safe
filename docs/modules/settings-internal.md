@@ -13,7 +13,7 @@ The setting names the code reads, with their defaults, and the files of one PC. 
 3. Machine-local project file: `pipeline.local.json` in the workspace (git-ignored; `LOCAL_CONFIG_FILE`).
 4. Override env variable: `PIPELINE_OVERRIDES` (`ENV_OVERRIDES`), a JSON object read from the environment.
 
-A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source. Sources 3 and 4 hold the names of this page and may hold the keys of `pipeline.json` too; a name in them that is no setting is left out, and one line on stderr names it.
+A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source. Sources 3 and 4 hold the names of this page and may hold the keys of `pipeline.json` too; an unknown name in them is an error that gives the nearest name. A name that is gone (`configuration/removed.py`) is left out, and one line on stderr names it.
 
 ### Entry settings
 Names and defaults: `configuration/entry_flow.py`. They act only in a feature that has entries; every feature planned by `cs-plan run` has them. No step of that flow has a switch.
@@ -50,7 +50,7 @@ The defaults come from 2750 stored sessions, up to 2026-12-30. `claude --max-tur
 |---|---|---|
 | `lang_allow` | Go: `go`, `gofmt`, `golangci-lint` | Bash commands a session may run besides the allowlist, per language found in the repo root (`LANG_MARKERS`; Go: `go.mod` or `go.work`); a value must be a list of patterns, any other value allows nothing and is logged; `{}` = none. A project adds its own commands in `tools` |
 | `plan_gap_fix` | true | gaps left after the fix round of a plan review get one more step for just these gaps; false = the plan ends with them |
-| `worktrees` | true | each task works in a checkout of its own; false = all tasks in the main checkout, one after the other |
+| `worktrees` | in a git repo | each task works in a checkout of its own; false = all tasks in the main checkout, one after the other |
 | `github_hosts` | `github.com` | hosts of `origin` on which the PR flow runs: add the host of a GitHub Enterprise server |
 
 ### Limits of a slow or fast project

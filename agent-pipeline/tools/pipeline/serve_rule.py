@@ -15,7 +15,7 @@ from .configuration import (
 
 
 def allowed_commands(workspace) -> tuple[str, ...]:
-    """-> the command prefixes servectl may start in WORKSPACE: SERVE_DEFAULT_COMMANDS plus the project's pipeline.json `serve_commands`. Raises ConfigError."""
+    """-> the command prefixes servectl may start in WORKSPACE: SERVE_DEFAULT_COMMANDS plus the setting `serve_commands`. Raises ConfigError."""
     extra = project(workspace).get("serve_commands") or []
     return tuple(SERVE_DEFAULT_COMMANDS) + tuple(str(p) for p in extra)
 

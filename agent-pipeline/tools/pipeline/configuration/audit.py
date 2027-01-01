@@ -53,17 +53,17 @@ SEC_AUDIT_CONTENT = (  # one alternative per reviewer escalation category; the `
 )
 
 # auditor remit: the topics (lowercase substrings) an auditor reviews from the Plan.md `## Acceptance checklist`; an item with none of them is not reviewed by that auditor.
-# A role missing here (ux-reviewer) gets the whole checklist. pipeline.json `auditor_remit` replaces this table.
+# A role missing here (ux-reviewer) gets the whole checklist. the setting `auditor_remit` replaces this table.
 AUDITOR_REMIT = {
     "sec-auditor": ("secret", "dependenc", "private", "injection", "history"),
     "arch-auditor": ("architect", "code health", "duplicat", "dead code", "module boundar"),
 }
-AUDITOR_MAX_TURNS = 40  # `claude --max-turns` for an auditor session (sec-auditor ran 64 turns, 116 tool calls, 57% of a phase's cost); pipeline.json `auditor_max_turns`, 0 = no cap
+AUDITOR_MAX_TURNS = 40  # `claude --max-turns` for an auditor session (sec-auditor ran 64 turns, 116 tool calls, 57% of a phase's cost); the setting `auditor_max_turns`, 0 = no cap
 AUDITOR_MAX_LIST_FILES = (
-    60  # most changed-file names an audit brief inlines; a longer list goes to a file the brief points to; pipeline.json `auditor_max_list_files`
+    60  # most changed-file names an audit brief inlines; a longer list goes to a file the brief points to; the setting `auditor_max_list_files`
 )
-AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an auditor ESCALATE; pipeline.json `auditor_escalate_max_turns`, 0 = no cap
-AUDITOR_DIFF_PART_CHARS = 24000  # chars of one diff slice file the auditors read (diff_slices.py); pipeline.json `auditor_diff_part_chars`
+AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an auditor ESCALATE; the setting `auditor_escalate_max_turns`, 0 = no cap
+AUDITOR_DIFF_PART_CHARS = 24000  # chars of one diff slice file the auditors read (diff_slices.py); the setting `auditor_diff_part_chars`
 AUDITOR_DIFF_MAX_CHARS = 150000  # chars of the whole stage diff cut into slice files; a file past it is named as left out
 AUDITOR_DIFF_PART_KEY = "auditor_diff_part_chars"  # the PROJECT_DEFAULTS key of the slice size
 REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)

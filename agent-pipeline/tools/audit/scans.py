@@ -16,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from pipeline.configuration import SCANS_KEY, WORK_DIR, project, repo_dir
+from pipeline.tool_entry import exit_code
 from pipeline.util import add_common_args, work_path
 from retro import stale_findings
 
@@ -68,4 +69,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("scans", main, verdict=True))

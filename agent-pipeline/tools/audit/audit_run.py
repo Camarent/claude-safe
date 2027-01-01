@@ -24,6 +24,7 @@ from pipeline.configuration import (
     GIT_TIMEOUT_S,
     project,
 )
+from pipeline.tool_entry import exit_code
 from pipeline.util import script_limit_name, script_timeout
 
 from audit.audit_parsers import PARSERS
@@ -305,4 +306,4 @@ def run(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(exit_code("audit_run", run, verdict=True))

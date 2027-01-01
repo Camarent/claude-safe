@@ -263,7 +263,7 @@ def run_py(script, *args, cwd=None, timeout=None) -> subprocess.CompletedProcess
 
 
 def script_timeout(default=None, workspace=None) -> float:
-    """Seconds one script step may run: env ORCH_SCRIPT_TIMEOUT, else DEFAULT (the SCRIPT_TIMEOUT_S tool setting when None: pipeline.json tool_settings.script_timeout_s of the project at os.getcwd(), the driver runs from the workspace root). A bad value, 0, a negative, nan (nan > 0 is False) and inf (no finite wait for the OS timer) give DEFAULT."""
+    """Seconds one script step may run: env ORCH_SCRIPT_TIMEOUT, else DEFAULT (the SCRIPT_TIMEOUT_S tool setting when None: `limits.command_s` of the project at os.getcwd(), the driver runs from the workspace root). A bad value, 0, a negative, nan (nan > 0 is False) and inf (no finite wait for the OS timer) give DEFAULT."""
     default = float(tool_setting("SCRIPT_TIMEOUT_S", workspace) if default is None else default)
     try:
         v = float(os.environ.get(ENV_SCRIPT_TIMEOUT, default))

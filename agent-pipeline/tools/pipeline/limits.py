@@ -31,7 +31,7 @@ def fixed_part(flags) -> int:
 
 
 def heavy_limit(tasks_md, cfg=None) -> tuple[int, int, int]:
-    """-> (limit, fixed part, task part). `cfg` (pipeline.json) may set heavy_per_sonnet_task / heavy_per_haiku_task."""
+    """-> (limit, fixed part, task part). `cfg` (the settings) may set heavy_per_sonnet_task / heavy_per_haiku_task."""
     cfg = cfg or {}
     flags, tasks = parse_flags(tasks_md), parse_tasks(tasks_md)
     s_mult = cfg.get("heavy_per_sonnet_task", PER_SONNET_TASK)

@@ -103,7 +103,7 @@ Done when: `scripts/dev.sh check` clean and `scripts/dev.sh test` green; reply w
 Out of scope: <not to touch>
 ```
 
-## Public-words gate (`public_forbidden_words`)
+## Public-words gate (`public.words`)
 - Setting: the `public.words` list in the project `pipeline.json` (key `PUBLIC_FORBIDDEN_WORDS_KEY` in `configuration/public.py`); default: no words. Env var `PIPELINE_PUBLIC_FORBIDDEN_WORDS` (comma-separated) overrides it. Private words go in that env var, never in `pipeline.json`: the file is tracked and public.
 - Scan: every tracked text file (NUL in the first `PUBLIC_BINARY_SNIFF_BYTES` skips it), line by line, case-insensitive, plain text; blank words ignored. Code: `pipeline/public_words.py`.
 - Docs skip: an empty words list or a non-public repo returns clean without scanning; a private repo never fails on its docs.

@@ -15,6 +15,7 @@ import sys
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from pipeline.configuration import BLOCKED, DONE, NOT_GREEN_SKIP_NOTES, tool_cmd
 from pipeline.configuration import VERIFY_WHY as VERIFY_WHY  # re-exported: the tests read it from here
+from pipeline.tool_entry import exit_code
 from pipeline.util import read_text
 
 _OWNER_WORDS = re.compile(r"owner|decision|decide|scope|unsafe|security|permission|not allowed|forbidden|ambiguous|unclear|which of", re.I)
@@ -60,4 +61,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("steps_verify", main, verdict=True))

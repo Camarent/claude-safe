@@ -18,7 +18,7 @@
 - Prevent big shared data files: when a plan creates data, or a task restructures it, prefer several small files (per topic, unit or id range; a few hundred rows at most) over one growing file, wherever the loader reads a directory or glob.
 - Small files let later tasks edit different files in parallel. Do not impose it when the loader needs one file or the file is generated; then use `(rows)` / `(mass)`.
 
-- Raw extractions of the owner's materials (book pages, scans, photo reads, transcripts of copyrighted text) are never tracked in git. Plan them under an ignored path (`.git/info/exclude`, pipeline.json `nested_repo_excludes`).
+- Raw extractions of the owner's materials (book pages, scans, photo reads, transcripts of copyrighted text) are never tracked in git. Plan them under an ignored path (`.git/info/exclude`, pipeline.json `nested_repos.ignore`).
 - Devs read and write them by absolute path in the main checkout (job worktrees do not hold ignored files).
 - Track only the derived output (merge lists, ids, tests with synthetic fixtures). A task with such a Predicted path is wrong.
 
@@ -99,7 +99,7 @@
 - `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_<x>.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`.
 
 - Registry files (i18n catalogs, schemas, snapshots, index lists): never let several tasks append; either ONE owner task adds all entries (later tasks read the file, not list it) or each task adds its own new per-feature file the registry loads (`cs-plan check` warns `shared:` at 3+).
-- Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.
+- Headless dev: every command in a task must match the allow list (`configuration/` plus `tools` of pipeline.json); a command outside it goes to the lead as an `ops-N` step.
 
 - Parser swap (a regex or hand parser replaced by another): the task names the verdicts that may loosen, with an example such as literal operator words that the old parser rejected and the new one accepts. Every other verdict may only tighten.
 - A task that replaces an existing path or moves a choice from the user to the server lists every existing user-facing variant of that path from the code, also those the brief never names, in `Done:`: one numbered item each with the test that proves it.

@@ -104,7 +104,7 @@ def repo_of(d) -> str:
 
 
 def repo_root(d) -> str:
-    """Repo the stage works in: pipeline.json `repo` next to .work, else the dir holding .work."""
+    """Repo the stage works in: the setting `repo` next to .work, else the dir holding .work."""
     top = workspace(d)
     return repo_dir(top, project(top))
 

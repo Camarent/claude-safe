@@ -8,7 +8,7 @@
 --check    exit 1 when a hit is not in the baseline (the same rule as the public-words gate).
 --words    use these words instead of the configured public_forbidden_words setting.
 
-The baseline path is the public_words_baseline setting (pipeline.json), repo-relative."""
+The baseline is the file PUBLIC_WORDS_BASELINE (configuration/public.py), repo-relative."""
 
 import argparse
 import os
@@ -31,6 +31,7 @@ from pipeline.configuration import (
     project,
     repo_dir,
 )
+from pipeline.tool_entry import exit_code
 
 HEADER = [
     "# public-words baseline: accepted hits, one key per line: file TAB word TAB line text stripped.",
@@ -110,4 +111,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("public_words_baseline", main))

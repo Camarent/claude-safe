@@ -99,7 +99,7 @@ LANG_EXTENSIONS = (
 GUIDELINES_EXT = ".md"  # guidelines.py digest: one file per language and base.md, all in GUIDELINES_DIR
 BASE_GUIDELINE = "base.md"  # guidelines.py digest: the guideline file that applies to every change
 GUIDELINES_DIGEST_MAX_LINES = 60  # guidelines.py digest: most lines digest() returns, pointers included
-GUIDELINES_KEY = "guidelines"  # pipeline.json key: language slug -> guideline file name, overrides "<lang>.md" in guidelines.served
+GUIDELINES_KEY = "guidelines"  # setting: language slug -> guideline file name, overrides "<lang>.md" in guidelines.served
 VIBE_CLAUDE_ONLY_TOOLS = ("Task", "TodoWrite", "Agent", "WebFetch")  # vibe_prompt.py: Claude-only tools; an agent-file line naming one is not sent to vibe
 TOOL_PROBE_TIMEOUT_S = 30  # prepare_repo.py: one `<python> -c "import pytest"` probe
 SHELL_KEYWORDS = frozenset(
@@ -256,7 +256,7 @@ MAIN_GUARD_IGNORE = (
 MAIN_GUARD_IGNORE_GLOBS = (
     "qrun-*.log",
     ".coverage*",
-)  # path globs of the main checkout the guard never reports; pipeline.json key main_guard_ignore_globs overrides
+)  # path globs of the main checkout the guard never reports; the setting main_guard_ignore_globs overrides
 MAIN_DIRT_PREFIX = "MAIN-DIRT:"  # first word of the note maincheck.check returns; the driver tells it from a dev's own failure
 MAIN_WRITE_NOTE = (
     MAIN_DIRT_PREFIX + " files in the MAIN checkout changed or appeared while this task ran ({files}, +{more} more). "
@@ -271,7 +271,7 @@ MAIN_REVERTED_STATE = (  # appended when the dev's tracked changes were reverted
 MAIN_UNSAVED_STATE = (  # appended when the diff could not be saved: nothing is reverted, so the main checkout keeps the writes
     "Tracked changes were NOT reverted: their diff could not be saved to {patch}, so the main checkout keeps them."
 )
-MAIN_REVERT_KEY = "main_guard_revert"  # pipeline.json key: false keeps the dev's tracked main-checkout writes (named only, nothing reverted)
+MAIN_REVERT_KEY = "main_guard_revert"  # setting: false keeps the dev's tracked main-checkout writes (named only, nothing reverted)
 MAIN_REVERT_DEFAULT = True  # the guard reverts the dev's tracked main-checkout writes after saving them to a patch
 MAIN_WRITE_PATCH = (
     "mainwrite-{task}-{stamp}.patch"  # the reverted main-checkout write, kept in the stage's work folder (a retry never overwrites an earlier one)
@@ -439,7 +439,7 @@ PUSH_ERR_HEAD = 200  # chars from the start of a failed push's output kept in th
 PUSH_ERR_TAIL = 600  # ... and from its end
 DIRTY_PATHS_SHOWN = 8  # paths of a dirty tree named in a Blocked message (worktree_marks, worktree_merge); the rest counted as "+N more"
 SCRIPT_OUTPUT_MAX = 3000  # chars of a script step's output kept in its report (the VERDICT first line is always kept)
-MAX_PARALLEL_TASKS_KEY = "max_parallel_tasks"  # project setting (pipeline.json) that caps how many tasks run at once
+MAX_PARALLEL_TASKS_KEY = "max_parallel_tasks"  # setting that caps how many tasks run at once
 MAX_PARALLEL_TASKS_DEFAULT = 6  # tasks running at once when the project setting is absent
 LANDING_STEPS = ("local-merge", "master-merged")  # step ids that land the stage branch on master; no wave or task step runs after one of them
 STALE_REPORT_NOTE = (

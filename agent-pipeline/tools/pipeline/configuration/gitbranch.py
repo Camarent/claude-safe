@@ -77,6 +77,16 @@ GIT_DIRS_CACHE: dict[str, tuple[str, str]] = {}  # abs repo path -> (git dir, co
 GIT_DETECTED_CACHE: dict[str, tuple[tuple, str]] = {}  # abs repo path -> (signature, release branch); see detected_release_branch()
 
 
+def in_git(folder) -> bool:
+    """True when FOLDER is in a git checkout: it, or a folder above it, holds `.git`. No git call."""
+    here = os.path.abspath(folder)
+    while not os.path.exists(os.path.join(here, ".git")):
+        if os.path.dirname(here) == here:
+            return False
+        here = os.path.dirname(here)
+    return True
+
+
 def git_dirs(repo):
     """-> (git dir, common git dir) of REPO, resolved by one `git rev-parse` per path (worktrees and .git files included)."""
     key = os.path.abspath(repo)
