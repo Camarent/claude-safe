@@ -142,7 +142,8 @@ def _vibe_prices(raw: object) -> tuple[tuple[str, float, float, float], ...]:
     for row in raw:
         if not isinstance(row, list) or len(row) != VIBE_PRICE_ROW_FIELDS or not isinstance(row[0], str) or not row[0]:
             raise ValueError(f"not a price row [model, input, cached, output]: {row!r}")
-        rows.append((row[0], *(non_negative(x) for x in row[1:])))
+        model, price_input, price_cached, price_output = row
+        rows.append((model, non_negative(price_input), non_negative(price_cached), non_negative(price_output)))
     return tuple(rows)
 
 
