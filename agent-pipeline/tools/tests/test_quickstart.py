@@ -56,7 +56,7 @@ class QuickstartTextTest(unittest.TestCase):
 
     def test_goal_step_names_test_command(self):
         # the planner writes a Test line from the goal; without the gate cmd in the goal it cannot write one that runs
-        self.assertIn("the test command in the goal (the gate cmd of `pipeline.json`)", quickstart_text())
+        self.assertIn("the test command in the goal (the `cmd` of a check in `pipeline.json`)", quickstart_text())
 
     def test_run_step_names_run_without_lead_session(self):
         # a run with no lead session starts `cs-wave run F` from the project root

@@ -1,0 +1,27 @@
+{
+  "worktrees": true,
+  "scans": [
+    "gitleaks detect --no-banner"
+  ],
+  "public_forbidden_words": [
+    "word-1"
+  ],
+  "gates": [
+    {
+      "name": "deploy-tests",
+      "cmd": "cs-qrun -- uv run --with pytest python -m pytest tests"
+    },
+    {
+      "name": "pg-tests",
+      "cmd": "cs-qrun -- uv run --project server --with pytest python -m pytest -m pg tests/server"
+    },
+    {
+      "name": "shell-syntax",
+      "cmd": "cs-qrun -- bash -c 'bash -n scripts/backup.sh && bash -n scripts/restore.sh'"
+    }
+  ],
+  "each": [],
+  "serve_commands": [
+    "uv run --project server python scripts/webtest_stack.py"
+  ]
+}

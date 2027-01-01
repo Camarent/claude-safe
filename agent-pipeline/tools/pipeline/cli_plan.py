@@ -66,6 +66,7 @@ from . import (
     plan_testrun,
     plan_ui,
     pr_mode,
+    settings_notice,
 )
 from . import plan_files as pf
 from .acceptance import checklist_lines
@@ -88,6 +89,7 @@ from .configuration import (
     REUSE_OPT,
     project,
 )
+from .configuration.errors import ConfigError
 from .fixer_hook import read_open_asks
 from .plan_amend import amend_phase
 from .plan_covers import check_pairs as check_covers_pairs
@@ -309,6 +311,7 @@ def _blocked(a, msg):
 
 
 def cmd_run(a) -> int:
+    settings_notice.tell(a.dir, os.environ)
     a.usage = plan_syntax.usage_text(build())  # the architect brief prints this syntax (plan_run.build_prompt)
     if msg := plan_run_guard.run_refusal(a):
         print(msg)
@@ -452,6 +455,6 @@ def main(argv=None, session=None, host=None) -> int:
     a.host = host
     try:
         return a.fn(a)
-    except pf.PlanError as e:
+    except (pf.PlanError, ConfigError) as e:
         print(f"plan: {e}", file=sys.stderr)
         return 2

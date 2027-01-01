@@ -25,6 +25,7 @@ claude-safe/                      git repo (master is the only long-lived branch
 - No literal pipeline home (`~/.claude`) in code: use `pipeline.configuration` (`TOOLS_DIR`, `tool_cmd("x.py")`, ...). Env `PIPELINE_HOME` overrides.
 - No project names or `/workspace` in core code or shared docs; per-project values live in the project `pipeline.json` and its own CLAUDE.md / AUDIT.md.
 - Values (branches, paths, timeouts, tool lists, flags) come from `pipeline.configuration` as named settings with a `pipeline.json`/env override; a literal in code is a design smell.
+- The project file states facts only. A new fact gets a key in `ROWS` of `configuration/project_file.py` and a row in `docs/modules/settings.md`; a value about how the pipeline works is a constant, with no key. Each internal name stands in `ROWS` or in `configuration/removed.py` (`test_project_file.py`). A tool that reads `pipeline.json` itself uses `read_internal`.
 - A new setting goes in its area module (the `configuration/` module of its topic, with its `PROJECT_DEFAULTS` entry); the gathering module (`defaults.py`) only merges the area dicts. `verdicts.py` holds only verdict words, verdict word tables, role names and the role table.
 - Local-model-only code goes in `tools/localmodel/`; core must work with Strata down.
 - Parked = `parked/<name>/` + a MANIFEST entry; dead experiments are deleted (history and tags are the archive).

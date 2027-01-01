@@ -19,18 +19,17 @@ Use these steps on a git repo that has no pipeline yet. They follow the prepare-
    cs-prepare-repo --dir <repo>
    ```
 
-4. Put a minimal settings block in `<repo>/pipeline.json`. The file is git-excluded. The one gate is a placeholder: set `cmd` to your own test command. The placeholder runs `python3 -m pytest`, so the check exits 1 with `No module named pytest` unless python3 can import pytest; install pytest for python3, or set `cmd` to a command that needs only the standard library. Then check that the JSON parses, and run the check again; it must exit 0:
+4. Put a minimal settings block in `<repo>/pipeline.json`. The file is git-excluded. The one check is a placeholder: set `cmd` to your own test command. The placeholder runs `python3 -m pytest`, so the check exits 1 with `No module named pytest` unless python3 can import pytest; install pytest for python3, or set `cmd` to a command that needs only the standard library. Then check that the JSON parses, and run the check again; it must exit 0:
 
    ```json
    {
-     "worktrees": true,
-     "gates": [
-       {"name": "test", "cmd": "python3 -m pytest -q"}
-     ]
+     "checks": {
+       "task": [{"name": "test", "cmd": "python3 -m pytest -q"}]
+     }
    }
    ```
 
-   `worktrees` lets parallel tasks each work in their own checkout.
+   The other keys: [settings](../docs/modules/settings.md).
 
    ```
    python3 -c 'import json;json.load(open("pipeline.json"))'
@@ -44,7 +43,7 @@ Use these steps on a git repo that has no pipeline yet. They follow the prepare-
    git commit -m "chore: prepare repo for the pipeline"
    ```
 
-6. Write the goal to `.work/F/prompt.md` (F = the feature name) by [practices/feature-prompt.md](practices/feature-prompt.md), with the test command in the goal (the gate cmd of `pipeline.json`), so the planner writes a Test line that can run.
+6. Write the goal to `.work/F/prompt.md` (F = the feature name) by [practices/feature-prompt.md](practices/feature-prompt.md), with the test command in the goal (the `cmd` of a check in `pipeline.json`), so the planner writes a Test line that can run.
 7. Plan it. The planner calls a model and writes the stage:
 
    ```

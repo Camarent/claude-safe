@@ -1,0 +1,161 @@
+{
+  "worktrees": true,
+  "test_env": {
+    "APP_CONFIG": "/srv/app/.venv/app-test.toml",
+    "APP_DATABASE_PASSWORD": "<secret>"
+  },
+  "worktree_setup": [
+    "scripts/dev/check-all.sh --setup",
+    "scripts/dev/pg.sh start",
+    "sed 's/^port = 5432$/port = 54329/' config/app.example.toml > .venv/app-test.toml"
+  ],
+  "acceptance_prep": [
+    "scripts/dev/check-all.sh --setup",
+    "scripts/dev/pg.sh start",
+    "sed 's/^port = 5432$/port = 54329/' config/app.example.toml > .venv/app-test.toml",
+    "npm --prefix extension ci"
+  ],
+  "gates": [
+    {
+      "name": "check-all",
+      "cmd": "scripts/dev/check-all.sh --unit"
+    }
+  ],
+  "gates_merge": [
+    {
+      "name": "check-all-merge",
+      "cmd": "scripts/dev/check-all.sh --merge"
+    }
+  ],
+  "gates_final": [
+    {
+      "name": "check-all-final",
+      "cmd": "scripts/dev/check-all.sh --final"
+    }
+  ],
+  "webtest_tools_available": false,
+  "ci_drift_ignore": [
+    ".venv/bin/python scripts/dev/ui_changed.py",
+    "command -v",
+    "psql -h",
+    ".venv/bin/python -m pytest tests/browser",
+    "uv venv",
+    "uv pip install",
+    ".venv/bin/python -m pytest tests",
+    "curl -fsSL",
+    "./gitleaks",
+    "tar -xzf",
+    "npm --prefix extension test",
+    "npm --prefix extension run build",
+    "mkdir -p release",
+    "torch_index=",
+    "gh release",
+    "npm --prefix extension ci",
+    "python3 -I scripts/release/make_zip.py",
+    "python3 - > requirements-ci.txt",
+    ".venv/bin/ruff check .",
+    "MYPYPATH=worker:scripts/dev .venv/bin/mypy",
+    "npm --prefix editor ci",
+    "npm --prefix editor run build",
+    "npm --prefix editor test",
+    ". deploy/versions.env",
+    "exit $rc",
+    "(cd release && sha256sum",
+    "python3 -I scripts/release/check_bundle.py",
+    "(cd package",
+    "version=$(python3 -I",
+    "sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh",
+    "sudo apt-get",
+    "torch_index=\"$(python3 -c",
+    "scripts/dev/check-all.sh --ci-python",
+    "scripts/dev/check-all.sh --ci-js",
+    "scripts/dev/check-all.sh --ci-chrome",
+    "scripts/dev/check-all.sh --ci-firefox",
+    "scripts/dev/install-browsers.sh"
+  ],
+  "release": {
+    "version_files": [
+      {
+        "path": "pyproject.toml",
+        "pattern": "^version = \"(?P<version>[^\"]+)\"",
+        "count": 1
+      },
+      {
+        "path": "extension/package.json",
+        "pattern": "\"name\": \"app-extension\",\\n\\s*\"version\": \"(?P<version>[^\"]+)\"",
+        "count": 1
+      },
+      {
+        "path": "extension/package-lock.json",
+        "pattern": "\"name\": \"app-extension\",\\n\\s*\"version\": \"(?P<version>[^\"]+)\"",
+        "count": 2
+      },
+      {
+        "path": "extension/manifest.base.json",
+        "pattern": "^  \"version\": \"(?P<version>[^\"]+)\"",
+        "count": 1
+      },
+      {
+        "path": "core/app_core/__init__.py",
+        "pattern": "^__version__ = \"(?P<version>[^\"]+)\"",
+        "count": 1
+      },
+      {
+        "path": "uv.lock",
+        "pattern": "^name = \"app\"\\nversion = \"(?P<version>[^\"]+)\"",
+        "count": 1
+      }
+    ],
+    "tag_pattern": "v{version}",
+    "extra_workflow": "release-extension.yml"
+  },
+  "public_forbidden_words": [
+    "word-1",
+    "word-2",
+    "word-3",
+    "word-4",
+    "word-5",
+    "word-6",
+    "word-7",
+    "word-8",
+    "word-9",
+    "word-10",
+    "word-11",
+    "word-12"
+  ],
+  "docs_impact_gate": true,
+  "public_words_skip_files": [
+    "pipeline.json",
+    "tests/foundation/test_public_wording.py",
+    "tests/foundation/test_docs.py",
+    "tests/foundation/test_gates.py",
+    "tests/scripts/test_cert_units.py",
+    "docs/public-words-baseline.txt"
+  ],
+  "tool_settings": {
+    "ci_path": "/usr/bin:/bin:/usr/local/bin"
+  },
+  "affected_test_cmd": {
+    "tests/browser/test_*.py": "cs-qrun -- .venv/bin/python -c 'import subprocess, sys; sys.exit(subprocess.call([\"node\", \"extension/build/build.mjs\"]) or subprocess.call([sys.executable, \"-m\", \"pytest\", \"-q\", \"-m\", \"browser or e2e\", *sys.argv[1:]]))' {files}",
+    "tests/e2e/test_relay_stub_*.py": "bash -c true",
+    "tests/e2e/test_relay_point_to_point.py": "bash -c true",
+    "tests/e2e/test_relay_usage.py": "bash -c true",
+    "tests/e2e/test_*.py": "cs-qrun -- .venv/bin/python -c 'import subprocess, sys; sys.exit(subprocess.call([\"node\", \"extension/build/build.mjs\"]) or subprocess.call([sys.executable, \"-m\", \"pytest\", \"-q\", \"-m\", \"browser or e2e\", *sys.argv[1:]]))' {files}",
+    "tests/*.py": "cs-qrun -- .venv/bin/python -m pytest -q {files}",
+    "extension/tests/live/*": "bash -c true",
+    "extension/tests/*.test.ts*": "cs-qrun -- npm test --prefix extension -- {files}",
+    "editor/tests/*.test.ts": "editor/node_modules/.bin/vitest run --root editor {files}"
+  },
+  "affected_test_empty_exits": [
+    5
+  ],
+  "dev_gate_full_cmds": [
+    "scripts/dev/check-all.sh --unit",
+    "scripts/dev/check-all.sh --merge",
+    "scripts/dev/check-all.sh --final"
+  ],
+  "final_gates": "ci",
+  "checks_optional": [
+    "extension-package"
+  ]
+}

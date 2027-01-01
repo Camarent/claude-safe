@@ -2,7 +2,10 @@
 It also REPORTS (writes nothing): malformed AUDIT.md audit-tools lines, a missing `worktrees` setting (`--add-worktrees` adds `"worktrees": true` to pipeline.json), gate tools missing from PATH.
 `--dry-run` prints what would be added and changes nothing. `--check` prints the same adds as `missing:` lines plus the report lines, writes nothing, and exits 1 when anything is listed (0 and `ok` when the repo is prepared).
 
-python3 -I /root/.claude/tools/pipeline/prepare_repo.py [--dir D] [--dry-run | --check] [--add-worktrees]   (--check takes no --add-worktrees)
+python3 -I /root/.claude/tools/pipeline/prepare_repo.py [--dir D] [--dry-run | --check | --migrate] [--add-worktrees]
+(--check and --migrate take no --add-worktrees)
+`--migrate` prints the repo's pipeline.json in the new form (docs/modules/settings.md) on stdout, with every value, and on stderr a line per old
+name that stays in it. It writes nothing.
 """
 
 import argparse
@@ -13,7 +16,7 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
-from pipeline import gitx, worktree_base
+from pipeline import gitx, settings_notice, worktree_base
 from pipeline.configuration import (
     CLAUDE_FILE,
     CONVENTIONS_HEADING,
@@ -24,6 +27,7 @@ from pipeline.configuration import (
     DEV_SCRIPT_FMT_SUBCOMMAND,
     DOCS_HEADING,
     DOCS_SECTION_TEMPLATE,
+    ENV_AGENT_SESSION,
     EXCLUDE_FILE,
     GITATTRIBUTES_FILE,
     GITATTRIBUTES_LINES,
@@ -37,6 +41,8 @@ from pipeline.configuration import (
     WORKTREES_KEY,
     project,
 )
+from pipeline.configuration.errors import ConfigError
+from pipeline.configuration.project_file import FORMAT_KEY, advisories, as_internal, is_new_form, left_out, new_form, parse
 from pipeline.prepare_checks import (
     ci_drift_findings,
     docs_links_missing,
@@ -193,17 +199,19 @@ def _dev_format(repo, dry):
     path = os.path.join(repo, PIPELINE_JSON)
     text = _raw(path)
     try:
-        settings = json.loads(text) if text.strip() else {}
+        settings = parse(text) if text.strip() else {}
+        known = as_internal(settings)
     except ValueError:
         return []  # never rewrite a file that does not parse: the owner fixes it
-    if not isinstance(settings, dict) or DEV_FORMAT_CMD_KEY in settings:
+    if not isinstance(settings, dict) or DEV_FORMAT_CMD_KEY in known or FORMAT_KEY in settings:
         return []
-    settings[DEV_FORMAT_CMD_KEY] = cmd
+    key = FORMAT_KEY if is_new_form(settings) else DEV_FORMAT_CMD_KEY  # a file in the new form gets no old name
+    settings[key] = cmd
     if not dry:
         eol = _eol(text)  # json.dumps escapes newlines inside strings, so every "\n" here is a line break
         with open(path, "w", encoding="utf-8", newline="") as fh:
             fh.write(json.dumps(settings, indent=2, ensure_ascii=False).replace("\n", eol) + eol)
-    return [f"{PIPELINE_JSON}: {json.dumps(DEV_FORMAT_CMD_KEY)}: {json.dumps(cmd)}"]
+    return [f"{PIPELINE_JSON}: {json.dumps(key)}: {json.dumps(cmd)}"]
 
 
 def prepare(repo: str, dry_run: bool = False, add_worktrees: bool = False) -> list[str]:
@@ -267,6 +275,7 @@ def _check(repo: str) -> int:
     """Print the planned adds as `missing:` lines and the report lines; write nothing. -> 1 when anything is listed, else 0 after printing `ok`."""
     missing = prepare(repo, True, False)
     problems = report(repo)
+    settings_notice.tell(repo, os.environ)  # advisory: no line of it counts as a problem
     for x in missing:
         print("missing: " + x)
     for line in problems:
@@ -274,6 +283,35 @@ def _check(repo: str) -> int:
     if not missing and not problems:
         print("ok")
     return 1 if missing or problems else 0
+
+
+def _tell(lines: list[str]) -> None:
+    """Print LINES about the settings file on stderr."""
+    for line in lines:
+        print(f"{PIPELINE_JSON}: {line}", file=sys.stderr)
+
+
+def _migrate(repo: str) -> int:
+    """Print the repo's pipeline.json in the new form on stdout, and on stderr a line per old name that stays in it and per name
+    left out. Write nothing. -> 1 when there is no file to rewrite, 2 in an agent session: the output holds the values of `env`, and a session keeps
+    what it reads."""
+    if os.environ.get(ENV_AGENT_SESSION):
+        print("prepare-repo: --migrate prints secrets of `env`: run it in your own shell, not in an agent session", file=sys.stderr)
+        return 2
+    try:
+        data = parse(_raw(os.path.join(repo, PIPELINE_JSON)))
+        if not isinstance(data, dict):
+            raise ConfigError("must be a JSON object")
+        new = new_form(data)
+    except ValueError as e:
+        _tell([str(e).removeprefix(f"{PIPELINE_JSON}: ")])
+        return 1
+    print(json.dumps(new, indent=2, ensure_ascii=False))
+    _tell([*left_out(data, new), *advisories(new)])
+    setup = new.get("setup") or []
+    if setup and (new.get("build") or [])[: len(setup)] == setup:
+        _tell(["`build` repeats `setup`: the acceptance step runs `setup` first, so `build` can start after those lines"])
+    return 0
 
 
 def _write(repo: str, dry_run: bool, add_worktrees: bool) -> None:
@@ -294,15 +332,22 @@ def main(argv: list[str] | None = None) -> int:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="print what would be added; change nothing")
     mode.add_argument("--check", action="store_true", help="report what is missing and exit 1; change nothing")
+    mode.add_argument("--migrate", action="store_true", help=f"print {PIPELINE_JSON} in the new form, with every value; change nothing")
     ap.add_argument("--add-worktrees", action="store_true", help=f'add `"{WORKTREES_KEY}": true` to {PIPELINE_JSON} when it has no such key')
     a = ap.parse_args(argv)
-    if a.check and a.add_worktrees:
-        ap.error("--check writes nothing: it cannot be combined with --add-worktrees")
-    if a.check:
-        return _check(a.dir)
-    _write(a.dir, a.dry_run, a.add_worktrees)
-    for line in report(a.dir):
-        print("report: " + line)
+    if (a.check or a.migrate) and a.add_worktrees:
+        ap.error("--check and --migrate write nothing: they cannot be combined with --add-worktrees")
+    if a.migrate:
+        return _migrate(a.dir)
+    try:
+        if a.check:
+            return _check(a.dir)
+        _write(a.dir, a.dry_run, a.add_worktrees)
+        for line in report(a.dir):
+            print("report: " + line)
+    except ConfigError as e:
+        print(f"prepare-repo: {e}", file=sys.stderr)
+        return 1
     return 0
 
 
