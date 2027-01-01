@@ -13,6 +13,7 @@ from pipeline import audit_stale, examiner, limits
 from pipeline.configuration import BACKLOG_NOTES_PATH, BLOCKED, CLEAN, FIXES, project
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FAULT, L7, L8, EntryStage, report
+from tests.support.exam_brief import first_brief
 
 
 def setUpModule():
@@ -71,14 +72,10 @@ class JudgeTest(unittest.TestCase):
 
 
 class ExaminerStepTest(EntryStage, unittest.TestCase):
-    def test_one_sonnet_examiner_per_entry_runs_beside_the_audits(self):
+    def test_each_entry_has_a_step_of_its_own_beside_the_audits(self):
         steps = self.to_audits()
         self.assertEqual([k for k in steps if k.startswith("audit-exam")], ["audit-exam-L7", "audit-exam-L8"])
         self.assertIn("audit-arch", steps)
-        d = steps["audit-exam-L7"]
-        self.assertEqual((d["agent"], d["model"]), ("examiner", "sonnet"))
-        self.assertIn(L7, d["prompt"])
-        self.assertNotIn(L8, d["prompt"])
 
     def test_met_closes_the_audits(self):
         self.assertEqual(self.finish_audits(self.to_audits(), report("met"))["verdict"], CLEAN)
@@ -100,8 +97,8 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
         self.answer(ds[0], "VERDICT: DONE")
         ran: list[str] = []
         while True:
-            ds = self.batch_agents()
-            if ds[0]["agent"] == "examiner":
+            ds = self.batch()
+            if self.looks(ds[0]):
                 self.assertIn("task-2", ran)
                 return ds
             for d in ds:
@@ -110,9 +107,10 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
 
     def test_partly_met_opens_a_fix_round_and_a_second_fixes_goes_to_the_lead(self):
         again = self.fix_round(report("partly met", FAULT, word="FIXES"))
-        self.assertEqual([self.step_of(d) for d in again], ["audit-exam-L7-2"])
+        self.assertEqual([list(self.looks(d)) for d in again], [["audit-exam-L7-2"]])
         self.assertIn("second look", again[0]["prompt"])
-        self.answer(again[0], report("partly met", FAULT, word="FIXES"))
+        self.examine(again[0], {"audit-exam-L7-2": [report("partly met", FAULT, word="FIXES")]})
+        self.take(self.batch()[0])
         r = self.go("next")
         self.assertEqual(r["action"], "ask_main", r)
         self.assertIn("audit-exam-L7-2", r["message"])
@@ -123,14 +121,14 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
     def test_not_met_without_proof_runs_once_more_then_asks_the_lead(self):
         self.assertTrue(self.finish_audits(self.to_audits(), report("not met", word="FIXES"))["retry"])
         again = self.batch()
-        self.assertEqual([self.step_of(d) for d in again], ["audit-exam-L7"])
-        self.assertIn("examination key", again[0]["prompt"].split("\n")[0])
-        self.answer(again[0], report("not met", word="FIXES"))
+        self.assertEqual([list(self.looks(d)) for d in again], [["audit-exam-L7"]])
+        self.examine(again[0], {"audit-exam-L7": [report("not met", word="FIXES")]})
+        self.take(self.batch()[0])
         self.assertEqual(self.go("next")["action"], "ask_main")
 
     def test_the_second_report_of_a_step_replaces_the_first(self):
         self.finish_audits(self.to_audits(), "VERDICT: CLEAN\nno block\n")
-        self.answer(self.batch()[0], report("not met", FAULT, word="FIXES"))
+        self.answer(self.next_looks()[0], report("not met", FAULT, word="FIXES"))
         self.assertIn(FAULT["text"], Path(self.d, ".work/s/audits/audit-exam-L7.md").read_text(encoding="utf-8"))
 
     def test_a_proved_finding_outside_the_entry_goes_to_the_backlog(self):
@@ -145,14 +143,14 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
 
     def test_the_brief_names_the_repo_folder(self):
         self.setting(repo="code")
-        prompt = examiner.exam_prompt(argparse.Namespace(dir=self.d, stage="s"), project(self.d), "audit-exam-L7", "")
+        prompt = first_brief(argparse.Namespace(dir=self.d, stage="s"), project(self.d), "audit-exam-L7")
         self.assertIn(f"{self.d}/code", prompt)
 
     def test_a_docs_entry_is_examined_by_checking_its_text(self):
         Path(self.d, ".work/s/feedback/entries.md").write_text(f"{L7}\n{L8.replace('[bug]', '[docs]')}\n", encoding="utf-8")
         a, cfg = argparse.Namespace(dir=self.d, stage="s"), project(self.d)
-        self.assertIn("This entry asks for text", examiner.exam_prompt(a, cfg, "audit-exam-L8", ""))
-        self.assertNotIn("This entry asks for text", examiner.exam_prompt(a, cfg, "audit-exam-L7", ""))
+        self.assertIn("This entry asks for text", first_brief(a, cfg, "audit-exam-L8"))
+        self.assertNotIn("This entry asks for text", first_brief(a, cfg, "audit-exam-L7"))
 
     def test_a_report_of_an_older_head_runs_again_before_the_fix_plan(self):
         self.flags("no-docs", "no-docs no-audit")
@@ -161,11 +159,11 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
             self.finish_audits(steps, report("partly met", FAULT, word="FIXES"))
             again: list[str] = []
             while "audit-exam-L7" not in again:
-                ds = self.batch()
+                ds = self.next_looks()
                 again += [self.step_of(d) for d in ds]
                 self.assertNotIn("fix-plan-1", again)
                 for d in ds:
-                    if d["agent"] != "examiner":
+                    if not self.step_of(d).startswith("audit-exam-"):
                         self.answer(d, "VERDICT: DONE")
 
     def test_a_stage_without_audits_is_still_examined(self):

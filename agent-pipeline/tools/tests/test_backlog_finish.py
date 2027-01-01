@@ -139,6 +139,15 @@ class FinishTest(unittest.TestCase):
         told = outcomes(feedback.parent, _batch(ids=self.ids), result)
         self.assertEqual([(o.status, o.reason) for o in told], [("blocked", reason), ("closed", "")])
 
+    def test_a_landed_entry_whose_examiner_the_lead_skipped_stays_blocked_too(self):
+        log = self.repo / ".work" / "backlog-auto-1" / "phases" / "99-finish" / "orch.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text(json.dumps({"ev": "skip", "task": f"audit-exam-{self.ids[0]}", "note": "no time"}) + "\n", encoding="utf-8")
+        self._landed(_batch(ids=self.ids))
+        ((kept, reason),) = [(e.id, e.blocked) for e in self.store.entries(include_blocked=True)]
+        self.assertEqual(kept, self.ids[0])
+        self.assertIn("not examined, the lead skipped its examiner: no time", str(reason))
+
     def test_order_is_update_sync_list_stale_save_then_close(self):
         result = self._landed(_batch(ids=self.ids))
         self.assertEqual(

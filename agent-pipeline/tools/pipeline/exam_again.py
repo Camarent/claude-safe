@@ -2,18 +2,20 @@
 
 First a script step runs the proof script of each earlier blocking finding on the fixed code and writes down what it showed, with the diff of the fix round
 (rerun_steps, record); each retry of a second look runs it again. Then, per entry: a finding its script still shows keeps FIXES without a model call;
-otherwise one examiner session reads the earlier findings with those results, that diff and the Done lines of the fix tasks, and looks for what the fix
-itself broke (second_step)."""
+otherwise an examiner session reads the earlier findings with those results, that diff and the Done lines of the fix tasks, and looks for what the fix
+itself broke (second_steps). Several such looks share sessions (exam_looks)."""
 
 import glob
 import json
 import os
 import shlex
 import time
+from collections.abc import Sequence
 
-from . import fix_limit, gitx
+from . import exam_looks, fix_limit, gitx
+from .audit_fix_plan import earlier_ask
 from .audit_format import audited_sha, stage_work_branch
-from .configuration import CLEAN, DONE, EV_DISPATCH, EV_RETRY, EXAMINER_MODEL, FIXES, REPORTS_DIR, SCRIPT, VERDICT_PREFIX, WORK_DIR, repo_dir, tool_cmd
+from .configuration import CLEAN, DONE, EV_DISPATCH, EV_RETRY, FIXES, REPORTS_DIR, SCRIPT, VERDICT_PREFIX, WORK_DIR, repo_dir, tool_cmd
 from .configuration.entry_flow import (
     EXAM_AGAIN_SUFFIX,
     EXAM_DIFF_INLINE_MAX,
@@ -33,8 +35,10 @@ from .configuration.entry_flow import (
 from .configuration.event_causes import EVENT_ASKED_KEY, FIRST_FIX_PLAN
 from .configuration.status_marks import ANSWER_FIXED, ANSWER_OPEN, FINDING_ID_KEY, MARK_EARLIER, MARK_EXAMINATION, MARK_VERDICT
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
+from .exam_looks import Look
 from .exam_scripts import Shown, run_again, sandbox_note, scripts_folder
-from .examiner import blocking_findings, entry_part, place_part, report_part
+from .exam_tasks import files_in
+from .examiner import blocking_findings, entry_part
 from .feature_entries import entries_of_text, entry_of_step, stage_entries
 from .fix_cover import drops_of, round_texts
 from .merged_tests import files_of
@@ -47,6 +51,8 @@ from .util import append_event, paths, read_jsonl, read_text, script_timeout, wo
 from .webskip import unchecked_of
 
 TOOL = "pipeline/exam_rerun.py"
+_SECOND_OK = {CLEAN, NOT_CHECKED}
+_HEAD = "second look at what the backlog asked for, after its fix round. The first look judged the whole entry; you judge the fix."
 RERUN_ID = EXAM_RERUN_STEP + EXAM_AGAIN_SUFFIX  # the step id of the rerun; its report always says DONE, its record says what it found
 
 
@@ -161,23 +167,34 @@ def rerun_steps(a, cfg, evs: list[dict], looks: list[str]) -> list[dict]:
     return [step(sid, SCRIPT, None, command, {DONE}, None, "after the fixes: the examiners' own scripts run again, by script")]
 
 
-def second_step(a, cfg, evs: list[dict], k: str, asked: list[dict], why: str) -> dict:
-    """-> the second look after first look K: a script that says FIXES when a script still shows one of the findings ASKED that the fix plan did not drop as
-    wrong, else the examiner session. FIXES there goes to the lead, never into a second fix round."""
-    sid, ok, drops = k + EXAM_AGAIN_SUFFIX, {CLEAN, NOT_CHECKED}, drops_of(evs, FIRST_FIX_PLAN, asked)
-    shown = read_record(a, entry_of_step(k))["findings"]
-    if any(shown.get(row["id"], {}).get("state") == RERUN_THERE and ref(row) not in drops for row in asked):
-        report = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, REPORTS_DIR, "report-{rid}.md")
-        command = f"{tool_cmd(TOOL)} verdict --dir {shlex.quote(os.path.abspath(a.dir))} --stage {shlex.quote(a.stage)} --report {shlex.quote(report)} {k}"
-        folder = scripts_folder(os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage), entry_of_step(k))
-        found = {
-            **step(sid, SCRIPT, None, command, ok, None, "a script still shows an earlier finding: FIXES without a model call"),
-            "role": EXAMINER,
-            "way_out": EXAM_STILL_WAY_OUT.format(folder=folder, step=sid),
-        }
-    else:
-        found = step(sid, EXAMINER, EXAMINER_MODEL, prompt(a, cfg, evs, k, asked, drops), ok, None, why)
-    return {**found, EVENT_ASKED_KEY: asked}
+def _still_step(a, k: str, asked: list[dict]) -> dict:
+    """-> the script step that ends the second look after first look K as FIXES: a script still shows one of the findings ASKED."""
+    sid, stage_dir = k + EXAM_AGAIN_SUFFIX, os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
+    report = os.path.join(stage_dir, REPORTS_DIR, "report-{rid}.md")
+    command = f"{tool_cmd(TOOL)} verdict --dir {shlex.quote(os.path.abspath(a.dir))} --stage {shlex.quote(a.stage)} --report {shlex.quote(report)} {k}"
+    return {
+        **step(sid, SCRIPT, None, command, _SECOND_OK, None, "a script still shows an earlier finding: FIXES without a model call"),
+        "role": EXAMINER,
+        "way_out": EXAM_STILL_WAY_OUT.format(folder=scripts_folder(stage_dir, entry_of_step(k)), step=sid),
+        EVENT_ASKED_KEY: asked,
+    }
+
+
+def second_steps(a, cfg, evs: list[dict], looks: Sequence[tuple[str, list[dict]]], why: str) -> list[dict]:
+    """-> the steps of the second looks after the first looks LOOKS, each (step id, the findings it must answer): a script that says FIXES when a script still
+    shows one the fix plan did not drop as wrong, and the sessions for the others. FIXES there goes to the lead, never into a second fix round."""
+    found: list[dict] = []
+    judged: list[Look] = []
+    for k, asked in looks:
+        entry, drops = entry_of_step(k), drops_of(evs, FIRST_FIX_PLAN, asked)
+        shown = read_record(a, entry)
+        if any(shown["findings"].get(row["id"], {}).get("state") == RERUN_THERE and ref(row) not in drops for row in asked):
+            found.append(_still_step(a, k, asked))
+        else:
+            diff, text = read_text(_audit_file(a, EXAM_FIX_DIFF_FILE.format(entry=entry))), prompt(a, evs, k, asked, drops)
+            size = len(text) + (len(diff) if len(diff) > EXAM_DIFF_INLINE_MAX else 0)  # a long diff stands in a file the session reads
+            judged.append(Look(k + EXAM_AGAIN_SUFFIX, why, text, asked, chars=size, files=frozenset(files_in(diff))))
+    return found + exam_looks.steps(a, cfg, evs, judged, _SECOND_OK, _HEAD, EXAM_AGAIN_SUFFIX)
 
 
 def _findings_part(a, k: str, asked: list[dict], drops: dict[str, str]) -> str:
@@ -237,23 +254,25 @@ def _unchecked_part(a, entry: str) -> str:
     )
 
 
-def prompt(a, cfg, evs: list[dict], k: str, asked: list[dict], drops: dict[str, str]) -> str:
-    """-> the brief of the second look after first look K: the earlier findings ASKED with what their scripts showed, the fix diff and the fix tasks' Done
-    lines. It names no diff of the whole stage: what the first look judged is settled."""
+def looks_again(a, cfg, evs: list[dict], looks: Sequence[str], suffix: str) -> list[dict]:
+    """-> the steps of the second looks of SUFFIX after the first looks LOOKS, each with the findings it must answer."""
+    asked = [(k, earlier_ask(a, evs, k, suffix)[1]) for k in looks]
+    return second_steps(a, cfg, evs, asked, "asked for fixes: runs once more after they landed")
+
+
+def prompt(a, evs: list[dict], k: str, asked: list[dict], drops: dict[str, str]) -> str:
+    """-> the part of a brief on the second look after first look K: the earlier findings ASKED with what their scripts showed, the fix diff and the
+    fix tasks' Done lines. It names no diff of the whole stage: what the first look judged is settled."""
     entry = entry_of_step(k)
     return (
-        f"Stage {a.stage}: second look at a backlog entry, after its fix round. The first look judged the whole entry; you judge the fix. "
-        + place_part(a, cfg)
-        + entry_part(a, k)
+        entry_part(a, k)
         + _findings_part(a, k, asked, drops)
         + _tasks_part(a, entry, evs)
         + _diff_part(a, entry)
         + " Your job is what the diff above brought in, and nothing outside it. For each changed function: run the case of each earlier finding in another "
         "form (another input of the same kind, another way in), and run one case where the changed code meets code that was there before. Where the fix adds a "
         "limit, a cap, a skip or a filter: run it on the data of the incident itself, the folders, files and sizes the entry and the findings name, and say "
-        "whether the case of the entry still gets its result there. A fault the fix brought is new and in scope."
-        + _unchecked_part(a, entry)
-        + report_part(a, cfg, entry)
+        "whether the case of the entry still gets its result there. A fault the fix brought is new and in scope." + _unchecked_part(a, entry) + "\n"
     )
 
 

@@ -5,13 +5,12 @@ a high or medium finding that was run, is inside the entry and is new. Every oth
 
 import os
 import shlex
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import excused, plan_criteria
-from .audit_format import audit_base, stage_work_branch
+from .audit_format import stage_work_branch
 from .backlog_landed import landed
 from .briefs_text import BASH_NOTE, tail
 from .configuration import BLOCKED, CLEAN, FIXES, SCRATCH_DIR, WORK_DIR, allowed, repo_dir
@@ -34,7 +33,7 @@ from .configuration.step_texts import EXAM_UNPROVEN_REASON
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .entry_drops import dropped_entries
 from .exam_scripts import rule, scripts_folder
-from .feature_entries import entries_text, entry_of_step, feature_folder, last_phase, stage_entries
+from .feature_entries import entries_text, entry_of_step, last_phase, stage_entries
 from .open_findings import ids_fault
 from .project_commands import commands_clause
 from .verdicts import status_block
@@ -98,29 +97,17 @@ def place_part(a, cfg) -> str:
     )
 
 
-def report_part(a, cfg, entry: str) -> str:
-    """-> the end of a brief on ENTRY: its proof scripts, the commands of the project and the report."""
+def report_part(a, cfg, entries: Sequence[str], scenarios: str = "") -> str:
+    """-> the end of a brief on ENTRIES: their proof scripts, the commands of the project and the report. SCENARIOS: what its
+    JSON object says about the scenarios that ran."""
+    entry = entries[0] if len(entries) == 1 else "<entry id>"
     stage_dir = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
     return (
         rule(stage_dir, entry) + f" The text of your report starts with the line `# {EXAMINER}, {stage_work_branch(a, cfg)} (<short sha of HEAD>)`."
         " VERDICT: CLEAN = no fault in what you ran, FIXES = partly met or not met, BLOCKED = the repo is not at the branch."
         + commands_clause(cfg, scripts_folder(stage_dir, entry), os.path.join(stage_dir, SCRATCH_DIR))
         + BASH_NOTE
-        + tail(a, "{rid}", allowed(CLEAN, FIXES, BLOCKED), keys=_SHAPE)
-    )
-
-
-def exam_prompt(a, cfg, k: str, earlier: str = "") -> str:
-    """-> the brief of the first look K; EARLIER: its text on the findings an earlier run of it left open. The second look has its own (exam_again)."""
-    entry, feature = entry_of_step(k), feature_folder(a.dir, a.stage)
-    return (
-        f"Stage {a.stage}: examine what was built: `git diff {audit_base(a, cfg)}...{stage_work_branch(a, cfg)}`. Follow the method of your agent file. "
-        + place_part(a, cfg)
-        + entry_part(a, k)
-        + plan_criteria.facts(feature, entry)
-        + excused.facts(feature, entry)
-        + earlier
-        + report_part(a, cfg, entry)
+        + tail(a, "{rid}", allowed(CLEAN, FIXES, BLOCKED), keys=_SHAPE + scenarios)
     )
 
 

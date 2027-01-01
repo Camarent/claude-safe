@@ -24,6 +24,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [flow](modules/flow.md) - one planned stage in order: plan, dependency graph, checks, review, merge batches, with each rule at its step.
 - [shell-parser](modules/shell-parser.md) - the one shell parser (`pipeline/shellwords.py`, quote-aware `split_commands`) and the six command splitters, used by the cmd_guard, review_guard and safeshell guards.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
+- [examiner](modules/examiner.md) - the examiner of backlog entries: packs, sessions that hold several entries, triage in shadow, proof scripts, the second look.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
 - [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, backlog.md line, metrics.
 - [haiku.py](../agent-pipeline/tools/haiku.py) - Haiku fallback of the local-model call sites: a pipeline-side module (it imports `pipeline.*`); `search/local.py` lazy-imports its `haiku_fn` for the default fallback.

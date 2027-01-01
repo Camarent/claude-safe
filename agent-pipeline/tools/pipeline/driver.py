@@ -12,7 +12,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, docs_commit, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
+from . import claude, claude_proc, docs_commit, exam_metrics, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
 from .audit_phases import audit_dir_of
@@ -63,12 +63,14 @@ from .configuration import (
     test_env,
 )
 from .configuration.event_causes import EVENT_EXTRA_ROUND_KEY
+from .configuration.exam_batches import EXAM_METRICS_KEY
 from .configuration.handoff import SYSTEM_KEY
 from .configuration.turn_limits import EV_TURN_LIMIT
 from .driver_script import SCRIPT_PREFIX as SCRIPT_PREFIX  # re-export: callers name the script step through driver
 from .driver_script import run_script, script_step_limit
 from .driver_script import script_timeout as script_timeout  # re-export, as above
 from .event_cause import extra_round
+from .open_findings import looks_of
 from .plan_files import task_outputs, task_type
 from .providers import route_of
 from .steps_fields import escalate_reason, task_type_field
@@ -352,7 +354,7 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
     if d["agent"] == "script":
         u = _script_step(c, d, workers)
     else:
-        cap = cap_of(c, d["agent"], dispatch_task(c, d))
+        cap = cap_of(c, d["agent"], dispatch_task(c, d), len(looks_of(f)))
         dev_dirs = (
             (os.path.join(c.dir, WORK_DIR),) if d["agent"] in WORKTREE_CWD_AGENTS else ()
         )  # dev reads the stage reports and scratch under the project .work
@@ -411,6 +413,7 @@ def _record_step(c, tasks: dict, out) -> None:
         **u,
         **({"task_type": tt} if tt else {}),
         EVENT_EXTRA_ROUND_KEY: extra_round(d),
+        EXAM_METRICS_KEY: exam_metrics.session_fields(c.w, d["id"], u),
     }  # task_type: the Type header of the task file, absent when it has none
     metrics.session_line(c, d["id"], d["agent"], d["model"], row, rep.get("verdict", ""), tid, rep.get("why", ""))
 

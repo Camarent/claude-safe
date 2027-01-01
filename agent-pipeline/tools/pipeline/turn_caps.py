@@ -11,6 +11,7 @@ from .audit_format import stage_range, stage_work_branch
 from .audit_phases import audit_dir_of
 from .configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE, AUDITORS, REVIEWER, SYSTEM_FLAG, project, tool_cmd
 from .configuration.entry_flow import EXAMINER_TURNS_KEY, UNCHECKED_KEY
+from .configuration.exam_batches import EXAM_LOOK_TURNS
 from .configuration.turn_limits import (
     AUDITOR_RERUN_TURNS_KEY,
     AUDITOR_TURNS_KEY,
@@ -71,7 +72,10 @@ class TurnCap(NamedTuple):
 def _left_text(role: str, step: str) -> str:
     """-> what the report of ROLE in STEP does with what it did not check."""
     if role == EXAMINER:
-        return f'What you did not check counts as not checked, never as passed: put each scenario that is left under "{UNCHECKED_KEY}".'
+        return (
+            f'What you did not check counts as not checked, never as passed: put each scenario that is left under "{UNCHECKED_KEY}". '
+            "Give no report on an entry you did not start."
+        )
     return (
         f'Only what this cap stops you from checking goes in the list "{UNCHECKED_KEY}" of your status block, one entry per part, and then you '
         f"answer {left_verdict(role, step)}: it counts as not checked, never as passed. A normal limit of your method, such as a sample, stands in the "
@@ -127,8 +131,9 @@ def _audit_lines(a, cfg: dict) -> int:
     return changed_lines(a.dir, repo, f"{rng.base}...{rng.head}") if rng.base and rng.head else 0
 
 
-def cap_of(c, role: str, step: str | None) -> TurnCap:
-    """-> the cap of the session of ROLE in STEP of run context C; no cap for a role that checks nothing."""
+def cap_of(c, role: str, step: str | None, looks: int = 1) -> TurnCap:
+    """-> the cap of the session of ROLE in STEP of run context C; no cap for a role that checks nothing. LOOKS: the entries an examiner session holds; the
+    cap grows with each after the first, also past the maximum, which is for one piece of work."""
     if role != REVIEWER and role not in AUDITORS:
         return TurnCap(0, "")
     cfg, step = project(c.dir), step or ""
@@ -136,4 +141,4 @@ def cap_of(c, role: str, step: str | None) -> TurnCap:
     rerun = step.endswith(AUDIT_ESCALATE_SUFFIX)
     key = {REVIEWER: REVIEWER_TURNS_KEY, EXAMINER: EXAMINER_TURNS_KEY}.get(role, AUDITOR_RERUN_TURNS_KEY if rerun else AUDITOR_TURNS_KEY)
     turns = _audit_turns(cfg, lines, rerun) if role in AUDITOR_ESCALATE else grown(cfg, cfg[key], lines)
-    return TurnCap(_told(cfg, key, turns), _left_text(role, step))
+    return TurnCap(_told(cfg, key, turns) + (EXAM_LOOK_TURNS * (looks - 1) if turns and looks > 1 else 0), _left_text(role, step))

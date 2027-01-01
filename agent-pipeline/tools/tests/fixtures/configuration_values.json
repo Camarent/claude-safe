@@ -2437,6 +2437,7 @@
    "early-plan.json",
    "early-plan.log",
    "entries.md",
+   "exam-packs.json",
    "feature.lock",
    "history.jsonl",
    "last-skip.json",
@@ -2491,7 +2492,10 @@
    "^unrun\\-tests\\-.*\\.txt$",
    "^verify\\-.*\\-red\\.log$",
    "^exam\\-rerun\\-.*\\.json$",
-   "^exam\\-fix\\-.*\\.diff$"
+   "^exam\\-fix\\-.*\\.diff$",
+   "^exam\\-pack\\-.*\\.md$",
+   "^exam\\-part\\-.*\\.md$",
+   "^exam\\-block\\-.*\\-.*\\.md$"
   ],
   "facade.PASS": "PASS",
   "facade.PASS_WITH_MANUAL": "PASS-WITH-MANUAL",
@@ -3255,7 +3259,8 @@
     [
      "CLEAN",
      "FIXES",
-     "BLOCKED"
+     "BLOCKED",
+     "DONE"
     ],
     "BLOCKED"
    ],

@@ -2,6 +2,7 @@
 """The numbers of a feature, finished or running, from its run records.
 
     cs-numbers FEATURE [FEATURE2] [--json]
+    cs-numbers --triage [WORK]         deep and light entries against what their examiners found, over all stages of the folder WORK (.work)
 
 FEATURE: a folder that holds orch.jsonl and metrics.jsonl (or a `phases` folder of such folders), or its name under `.work` of the current folder.
 Two features print side by side. Read-only. What each number counts: "Run numbers" in practices/orch-pipeline.md."""
@@ -59,7 +60,7 @@ from pipeline.tasks import parse_tasks
 from pipeline.util import read_jsonl
 from review_guard_rules import is_fix_report, is_report
 
-from retro import ledger
+from retro import exam_session_numbers, exam_triage_numbers, ledger
 from retro.run_numbers_table import SEVERITIES, Numbers, render
 from retro.stop_causes import stop_causes
 
@@ -289,8 +290,9 @@ def _escalations(stages: Sequence[Stage]) -> Numbers:
 
 
 def _audit_steps(s: Stage) -> list[dict]:
-    """-> one row per audit and examiner step: its last verdict and its last counted findings (None when no report of it counted them)."""
-    audits = {e.get("id") for e in s.of(EV_DISPATCH) if step_kind(e) == KIND_AUDIT and e.get("role") != SCRIPT}
+    """-> one row per audit session's step: its last verdict and its last counted findings (None when no report of it counted them). The script step that
+    takes over the report of an entry ran no audit: `examiners` counts the sessions behind it."""
+    audits = {e.get("id") for e in s.of(EV_DISPATCH) if step_kind(e) == KIND_AUDIT and SCRIPT not in (e.get("role"), e.get("agent"))}
     steps: dict[str, dict] = {}
     for e in s.of(EV_REPORT):
         if e.get("id") not in audits:
@@ -368,6 +370,7 @@ def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None
         "stops": _stops(stages),
         "escalations": _escalations(stages),
         "audits": _audits(stages),
+        "examiners": exam_session_numbers.numbers(r for s in stages for r in s.sessions),
         "sessions": _sessions(stages, find),
     }
 
@@ -378,10 +381,18 @@ def _folder(feature: str) -> str:
 
 def main(argv: Sequence[str] | None = None, find: Callable[[str], str | None] = ledger.find_transcript) -> int:
     ap = argparse.ArgumentParser(prog="cs-numbers", description="The numbers of a feature from its run records; two features print side by side.")
-    ap.add_argument("feature", help="the feature's folder, or its name under .work")
+    ap.add_argument("feature", nargs="?", help="the feature's folder, or its name under .work")
     ap.add_argument("other", nargs="?", help="a second feature to compare with")
     ap.add_argument("--json", action="store_true", help="print a JSON list with one object per feature")
+    ap.add_argument(
+        "--triage", action="store_true", help="the class of each examined backlog entry against its result, over all stages below FEATURE (default .work)"
+    )
     a = ap.parse_args(argv)
+    if a.triage:
+        print(exam_triage_numbers.render(exam_triage_numbers.examined(a.feature or WORK_DIR)))
+        return 0
+    if not a.feature:
+        ap.error("name a feature")
     found = []
     for feature in filter(None, (a.feature, a.other)):
         folder = _folder(feature)

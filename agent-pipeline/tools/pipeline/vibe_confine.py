@@ -15,7 +15,6 @@ import sys
 from . import report_guard
 from .configuration import (
     AGENT_TOOL_TIMEOUT_S,
-    ENV_REPORT_STEP,
     HOOK_LIMIT_ARG,
     HOOK_MARK_ARG,
     HOOK_MIN_ARGS,
@@ -373,7 +372,7 @@ def check(data, worktree, scratch, report="", read="", outputs=(), agent="", san
             return why
         p = next(args[k] for k in PATH_KEYS if k in args)
         if report_guard.is_guarded(tool, agent):
-            why = report_guard.deny_reason(p, worktree, report, agent, step=os.environ.get(ENV_REPORT_STEP, ""))
+            why = report_guard.deny_reason(p, worktree, report, agent)
             return retryable(why, "the input file of your report, as the brief names it.") if why else ""
         return _write_reason(p, worktree, scratch, report, outputs)
     if tool in BASH_TOOLS:

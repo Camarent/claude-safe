@@ -15,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pipeline import exam_again, exam_rerun, exam_scripts, examiner, merged_tests, open_findings, plan_start_gate, sandbox_host, verdicts
 from pipeline.configuration import project
-from pipeline.configuration.entry_flow import RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
+from pipeline.configuration.entry_flow import EXAM_DIFF_INLINE_MAX, RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
 from pipeline.exam_scripts import Shown
 from pipeline.util import read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
@@ -51,7 +51,8 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
         self.addCleanup(off.stop)
 
     def answer(self, d, text):
-        self.ran[self.step_of(d)] = d
+        judged = [look for look in self.looks(d) or [self.step_of(d)] if "exam_blocks.py" not in d["prompt"]]
+        self.ran |= dict.fromkeys(judged, d)
         if "exam_rerun.py" in d["prompt"] and d["agent"] == "script":
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
@@ -127,7 +128,7 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
             Path(self.d, "broken").unlink()
             self.go("retry", "--step", AGAIN)
             order, _ = self.drive()
-        self.assertEqual(order[:2], ["exam-rerun-2", AGAIN])
+        self.assertEqual(order[:3], ["exam-rerun-2", "exam-s1-2", AGAIN])
         self.assertEqual(self.ran[AGAIN]["agent"], "examiner")
 
     def test_a_retry_runs_the_scripts_again_on_the_same_head(self):
@@ -140,7 +141,7 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
         (self.stage / "exam/L7/E1.sh").unlink()  # what the message says to do with a wrong script
         self.go("retry", "--step", AGAIN)
         order, _ = self.drive()
-        self.assertEqual(order[:2], ["exam-rerun-2", AGAIN])
+        self.assertEqual(order[:3], ["exam-rerun-2", "exam-s1-2", AGAIN])
         self.assertEqual(self.ran[AGAIN]["agent"], "examiner")
         self.assertIn("E1 needs one script", self.ran[AGAIN]["prompt"])
 
@@ -202,9 +203,25 @@ class DropTest(unittest.TestCase):
         drop = {"ev": "report", "task": "fix-plan-1", "findings_dropped": [{"id": f"{LOOK}/E1", "reason": "the base does it too"}]}
         for evs, agent in (([], "script"), ([drop], "examiner")):
             with self.subTest(agent):
-                found = exam_again.second_step(a, project(d), evs, LOOK, [row], "why")
+                found = exam_again.second_steps(a, project(d), evs, [(LOOK, [row])], "why")[0]
                 self.assertEqual(found["agent"], agent)
         self.assertIn("the fix plan left it out as wrong: the base does it too", found["prompt"])
+
+    def test_a_long_fix_diff_counts_for_what_the_session_reads(self):
+        d = tracked_mkdtemp()
+        audits = Path(d, ".work", "s", "audits")
+        audits.mkdir(parents=True)
+        (audits / f"{LOOK}.md").write_text(report("partly met", FAULT, word="FIXES"), encoding="utf-8")
+        (audits / "exam-rerun-L7.json").write_text(json.dumps({"head": "", "findings": {"E1": {"state": RERUN_FIXED, "said": "GONE: x"}}}), "utf-8")
+        row = {"id": "E1", "audit": LOOK, "severity": "high", "place": "", "text": "x"}
+        seen = []
+        for size in (EXAM_DIFF_INLINE_MAX, EXAM_DIFF_INLINE_MAX + 1):
+            (audits / "exam-fix-L7.diff").write_text("x" * size, encoding="utf-8")
+            with mock.patch.object(exam_again.exam_looks, "steps", side_effect=lambda _a, _c, _e, looks, *_: seen.extend(looks) or []):
+                exam_again.second_steps(argparse.Namespace(dir=d, stage="s"), project(d), [], [(LOOK, [row])], "why")
+        for look in seen:
+            self.assertGreater(look.chars, EXAM_DIFF_INLINE_MAX)
+        self.assertEqual(seen[1].chars, len(seen[1].text) + EXAM_DIFF_INLINE_MAX + 1)
 
 
 class VerdictTest(unittest.TestCase):
@@ -309,7 +326,7 @@ class FixDiffTest(unittest.TestCase):
             (sandbox_host.UNBOXED, "without a sandbox"),
         ):
             with self.subTest(state), mock.patch.object(exam_scripts, "host", return_value=sandbox_host.Host(state, "the reason")):
-                prompt = exam_again.prompt(self.a, self.cfg, self.evs, LOOK, [row], {})
+                prompt = exam_again.prompt(self.a, self.evs, LOOK, [row], {})
                 self.assertEqual("(the reason)" in prompt, want is not None)
                 self.assertIn(want or "", prompt)
 
@@ -326,16 +343,16 @@ class FixDiffTest(unittest.TestCase):
         path = self.stage / "audits" / "exam-fix-L7.diff"
         self.record()
         row = {"id": "E1", "audit": LOOK, "severity": "high", "place": "", "text": "x"}
-        prompt = exam_again.prompt(self.a, self.cfg, self.evs, LOOK, [row], {})
+        prompt = exam_again.prompt(self.a, self.evs, LOOK, [row], {})
         self.assertIn("+++ b/mine.txt", prompt)
         self.assertIn("only the fix tasks of other entries changed: other.txt. A commit by hand", prompt)
         self.assertIn("- task-2: task-2 holds", prompt)
         self.assertNotIn("task-3 holds", prompt)
         path.write_text("x" * 40000, encoding="utf-8")
-        self.assertIn(f"is in the file {path} (40000 characters)", exam_again.prompt(self.a, self.cfg, self.evs, LOOK, [row], {}))
+        self.assertIn(f"is in the file {path} (40000 characters)", exam_again.prompt(self.a, self.evs, LOOK, [row], {}))
         path.write_text("", encoding="utf-8")
         (self.stage / "audits" / "exam-rerun-L7.json").unlink()
-        self.assertIn("could not be made", exam_again.prompt(self.a, self.cfg, self.evs, LOOK, [row], {}))
+        self.assertIn("could not be made", exam_again.prompt(self.a, self.evs, LOOK, [row], {}))
 
 
 if __name__ == "__main__":

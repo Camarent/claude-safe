@@ -24,6 +24,7 @@ from .configuration import (
     WORK_DIR,
 )
 from .configuration.event_causes import EVENT_FINDINGS_ONLY_KEY
+from .configuration.exam_batches import EXAM_LOOKS_KEY
 from .configuration.handoff import HANDOFF_ASKED_KEY
 from .plan_files import plan_digest, task_digests, task_type
 from .task_text import mark_fix_origin, task_ids
@@ -32,7 +33,8 @@ from .util import read_text, work_path
 ESCALATE_COLON_RE = re.compile(r"^\s*(?:VERDICT:\s*)?ESCALATE:[ \t]*(.*)$", re.MULTILINE)  # `ESCALATE: <reason>`, text after the colon
 ESCALATE_BARE_RE = re.compile(r"^\s*VERDICT:[ \t]*ESCALATE[ \t]*(.*)$", re.MULTILINE)  # the verdict line alone; its reason is on the next line
 MD_SUFFIX = ".md"
-ASKED_KEYS = (EVENT_ASKED_KEY, EVENT_FINDINGS_ONLY_KEY, EVENT_SINCE_KEY, HANDOFF_ASKED_KEY)  # the dispatch fields that say what a brief asked of its session
+# the dispatch fields that say what a brief asked of its session
+ASKED_KEYS = (EVENT_ASKED_KEY, EVENT_FINDINGS_ONLY_KEY, EVENT_SINCE_KEY, HANDOFF_ASKED_KEY, EXAM_LOOKS_KEY)
 TYPE_HEADER_RE = re.compile(r"(?im)^(?:Type|Kind):")  # the Type header a task file may carry (plan_files.task_type reads its value)
 
 

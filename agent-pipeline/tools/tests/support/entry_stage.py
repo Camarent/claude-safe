@@ -1,9 +1,14 @@
 """A stage made from two backlog entries, run by the phase harness up to its audits, and the report text of a stub examiner."""
 
+import contextlib
 import hashlib
+import io
 import json
+import shlex
 from pathlib import Path
 
+from pipeline import exam_blocks, util
+from pipeline.configuration.exam_batches import EXAM_LOOKS_KEY, EXAM_PACK_STEP
 from tests.orch_harness import PhaseHarness
 
 L7 = "- L7 2026-12-30 [bug] a cut run loses its rows | done: a cut run keeps every row | src: docs/a.md | from: demo"
@@ -33,8 +38,11 @@ def audit_report(word, *findings, **keys):
     return f"# arch-auditor, b (abcdef1)\nVERDICT: {word}\nsummary\n\n```json status\n{block}\n```\n"
 
 
+RAN = [{"does": "cut after row 2: 3 rows in, 3 out", "ran": "python3 store.py --cut 2", "covers": ["store.py save"]}]  # the scenarios of a clean report
+
+
 def report(status, *findings, word="CLEAN", earlier=(), **extra):
-    exam = {"status": status, "findings": list(findings), "unchecked": [], **extra}
+    exam = {"status": status, "findings": list(findings), "unchecked": [], "scenarios": RAN, **extra}
     block = json.dumps({"verdict": word, "examination": exam, "earlier": list(earlier)})
     return f"# examiner, b (abcdef1)\nVERDICT: {word}\n- cut after row 2: ran\n\n```json status\n{block}\n```\n"
 
@@ -57,30 +65,70 @@ class EntryStage(PhaseHarness):
         path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), **values}), encoding="utf-8")
 
     def to_audits(self):
-        """Runs the stage up to the batch that holds its audits. -> {step id: dispatch} of that batch."""
+        """Runs the stage until the looks at its entries wait for their reports, beside the other audits. -> {step id: dispatch} of all of them."""
         self.base()
-        while True:
+        held: dict[str, dict] = {}
+        while not any(k.startswith("audit-exam-") for k in held):
             r = self.go("next")
             self.assertEqual(r["action"], "dispatch", r)
-            if any(d["agent"] in ("examiner", "arch-auditor") for d in r["dispatches"]):
-                return {self.step_of(d): d for d in r["dispatches"]}
             for d in r["dispatches"]:
-                self.answer(d, f"VERDICT: {'PASS' if d['agent'] == 'tester' else 'DONE'}")
+                step = self.step_of(d)
+                if step.startswith("audit-") and not step.startswith("audit-context"):
+                    held[step] = d
+                    util.write_live_dispatch_ids(f"{self.d}/.work/s", [x["id"] for x in held.values()])  # they run: the next steps do not wait for them
+                elif self.looks(d):
+                    self.examine(d, {})
+                else:
+                    self.answer(d, f"VERDICT: {'PASS' if d['agent'] == 'tester' else 'DONE'}")
+        util.clear_live_dispatch_ids(f"{self.d}/.work/s")
+        return held
+
+    def event_of(self, d):
+        """-> the dispatch event of D in the stage log."""
+        log = Path(self.d, ".work/s/orch.jsonl").read_text(encoding="utf-8").splitlines()
+        return next(e for e in map(json.loads, log) if e["ev"] == "dispatch" and e["id"] == d["id"])
 
     def step_of(self, d):
-        log = Path(self.d, ".work/s/orch.jsonl").read_text(encoding="utf-8").splitlines()
-        return next(e["task"] for e in map(json.loads, log) if e["ev"] == "dispatch" and e["id"] == d["id"])
+        return self.event_of(d)["task"]
 
     def asked(self, d):
         """-> the findings the stage log says dispatch D must answer."""
-        log = Path(self.d, ".work/s/orch.jsonl").read_text(encoding="utf-8").splitlines()
-        return next(e.get("findings_asked") or [] for e in map(json.loads, log) if e["ev"] == "dispatch" and e["id"] == d["id"])
+        return self.event_of(d).get("findings_asked") or []
+
+    def looks(self, d):
+        """-> {look step id: the findings it must answer} of the examiner session D; {} for another dispatch."""
+        return self.event_of(d).get(EXAM_LOOKS_KEY) or {}
+
+    def examine(self, d, answers, reached=None):
+        """The examiner session D writes a block for each of its looks (only those in REACHED when given): the next of ANSWERS for it, else met."""
+        for look, asked in self.looks(d).items():
+            if reached is None or look in reached:
+                queue = answers.get(look)
+                text = queue.pop(0) if queue else report("met", earlier=fixed(asked))
+                Path(exam_blocks.block_path(f"{self.d}/.work/s", d["id"], look)).write_text(text, encoding="utf-8")
+        return self.answer(d, "VERDICT: DONE")
+
+    def take(self, d):
+        """The script step D takes the block of its look, by its real command."""
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            exam_blocks.main(shlex.split(d["prompt"])[3:])
+        return self.answer(d, out.getvalue())
+
+    def next_looks(self, answers=None):
+        """Runs the packs and sessions of the next looks. -> the batch that holds the steps of those looks."""
+        while True:
+            ds = self.batch()
+            own = [d for d in ds if self.step_of(d) == EXAM_PACK_STEP or self.looks(d)]
+            if not own:
+                return ds
+            for d in own:
+                self.examine(d, answers or {}) if self.looks(d) else self.answer(d, "VERDICT: DONE")
 
     def finish_audits(self, steps, l7):
         got = self.answer(steps["audit-exam-L7"], l7)
         self.answer(steps["audit-exam-L8"], report("met"))
-        for d in steps.values():
-            if d["agent"] != "examiner":
+        for step, d in steps.items():
+            if not step.startswith("audit-exam-"):
                 self.answer(d, "VERDICT: CLEAN")
         return got
 
@@ -101,7 +149,7 @@ class FixRoundDrive(EntryStage):
 
     def plain_answer(self, d):
         agent = d["agent"]
-        if agent == "examiner":
+        if self.step_of(d).startswith("audit-exam-"):
             return report("met", earlier=fixed(self.asked(d)))
         if "audit" in agent and self.asked(d):
             return audit_report("CLEAN", earlier=fixed(self.asked(d)))
@@ -121,6 +169,11 @@ class FixRoundDrive(EntryStage):
                     tasks = self.plans[step].pop(0)
                     for task in tasks if isinstance(tasks, list) else [tasks]:
                         self.add_task(*task)
-                queue = (answers or {}).get(step)
-                self.answer(d, queue.pop(0) if queue else self.plain_answer(d))
+                if self.looks(d):
+                    self.examine(d, answers or {})
+                elif "exam_blocks.py" in d["prompt"]:
+                    self.take(d)
+                else:
+                    queue = (answers or {}).get(step)
+                    self.answer(d, queue.pop(0) if queue else self.plain_answer(d))
         raise AssertionError(f"no end: {order}")

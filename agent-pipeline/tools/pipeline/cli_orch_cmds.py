@@ -24,6 +24,7 @@ from .configuration import (
     project,
     test_env,
 )
+from .configuration.exam_batches import EXAM_LOOKS_KEY
 from .plan_files import may_end_without_commit
 from .steps_verify import blocked_for_checks
 from .util import append_event, jprint, paths, read_jsonl, read_text, work_path, write_text
@@ -112,7 +113,12 @@ def _blocked_dev_is_green(a, log):
 
 
 def reset_fix_chain(log, a) -> list[str]:
-    """retry of merge-b{k}: its fix-gate devs and re-merges start fresh too, so the next red merge is not judged by the old g1/g2 reports. -> the ids reset ([] for any other step)."""
+    """retry of merge-b{k}: its fix-gate devs and re-merges start fresh too, so the next red merge is not judged by the old g1/g2 reports. Retry of an examiner
+    session: each entry it held is examined again. -> the ids reset ([] for any other step)."""
+    if looks := next((list(e[EXAM_LOOKS_KEY]) for e in reversed(read_jsonl(log)) if e.get("task") == a.step and e.get(EXAM_LOOKS_KEY)), []):
+        for look in looks:
+            append_event(log, {"ev": "retry", "task": look, "note": a.note, MANUAL_RETRY_KEY: True})
+        return looks
     m = re.fullmatch(rf"{MERGE_KEY_STEP_PREFIX}({BATCH_KEY_PREFIX}\d+)", a.step)
     if not m:
         return []

@@ -18,6 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from pipeline import gitx
 from pipeline.configuration import ORCH_LOG, RETRO_DIR, SLOW_PASS_KIND, SLOW_SUITE_FILE, SLOW_SUITE_KIND, WORK_DIR, setting_home
+from pipeline.configuration.exam_batches import PATCHES_DIR
 from pipeline.util import read_jsonl, work_path
 
 from retro.feature_retro import read
@@ -110,7 +111,7 @@ def scan(d, stage):
     """-> list of incident stubs; also written to .work/<stage>/retro/incidents.json. Slow-suite stubs come first."""
     base = os.path.join(d, WORK_DIR, stage)
     evs = _events(os.path.join(base, ORCH_LOG))
-    patches = _load_patches(os.path.join(base, "patches"))
+    patches = _load_patches(os.path.join(base, PATCHES_DIR))
     slow = [_slow_stub(r) for r in _events(os.path.join(base, RETRO_DIR, SLOW_SUITE_FILE)) if _slow_row_ok(r)]
     trig = [_trigger_stub(e, evs, patches) for e in evs if _is_trigger(e)]
     stubs = slow + trig
@@ -149,7 +150,7 @@ def render(stubs, stage):
 
 def _patch_section(base, out, key, cand):
     """Copy the reviewed patch of cand to out and -> its markdown lines (patch name and task spec)."""
-    patch = read(os.path.join(base, "patches", cand["patch"]))
+    patch = read(os.path.join(base, PATCHES_DIR, cand["patch"]))
     spec = read(os.path.join(base, f"{cand['task']}.md"))
     with open(os.path.join(out, f"{key}.patch"), "w", encoding="utf-8") as f:
         f.write(patch)

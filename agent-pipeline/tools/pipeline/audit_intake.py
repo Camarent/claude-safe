@@ -6,6 +6,7 @@ import os
 import re
 from collections.abc import Iterable
 
+from . import exam_proof
 from .audit_batch import ARCH_AGENT, SEC_AGENT
 from .backlog_file import BacklogStore
 from .configuration import (
@@ -19,10 +20,12 @@ from .configuration import (
     EV_REPORT,
     EV_RETRY,
     FIXES,
+    SCRIPT,
     WORK_DIR,
 )
 from .configuration.entry_flow import EXAM_AGAIN_SUFFIX, OFF_ENTRY_SECURITY_FIELD, UNCHECKED_KEY, UNEXAMINED_KEY
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY, EVENT_OPEN_KEY, KIND_FIX_PLAN
+from .configuration.exam_batches import EXAM_LOOKS_KEY, EXAM_TRIAGE_KEY
 from .configuration.status_marks import (
     ANSWER_DROP,
     ANSWER_FIX,
@@ -36,9 +39,12 @@ from .configuration.status_marks import (
     SEVERITY_NIT,
     SEVERITY_WRONG,
 )
+from .configuration.step_texts import EXAM_UNPROVEN_REASON
 from .configuration.verdicts import EXAMINER, NOT_CHECKED, UX_REVIEWER
 from .entry_leftovers import off_entry_lines, security_findings
-from .examiner import blocking_findings, judge
+from .exam_blocks import session_result
+from .exam_pack import read_packs
+from .examiner import Judgement, blocking_findings, judge
 from .feature_entries import entry_of_step
 from .nits_store import NitsError, file_feature_nits, nits_folder, read_nits, split_stage
 from .open_findings import WHOLE_REPORT, base_audit, dropped, listed, ref, rows, still_open, unlisted, whole_report
@@ -280,11 +286,13 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     The report of a fix plan gives the findings it drops as wrong."""
     if step_kind(d) == KIND_FIX_PLAN:
         return verdict, reason, {EVENT_DROPPED_KEY: found} if (found := dropped(body)) else {}
+    if d.get(EXAM_LOOKS_KEY):
+        return *session_result(stage_dir, d), {}
     report_name = audit_report_name(d["task"])
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
     if d["role"] == EXAMINER:
-        return _examined(d, body, verdict, reason, evs)
+        return _examined(d, body, verdict, reason, evs, stage_dir)
     own = _own_rows(d["task"], body) if verdict in (FIXES, ESCALATE) else []  # a FIXES the remit check took back leaves none
     says_fixes = verdict == FIXES and not nits_only(d["role"], body)
     if verdict == FIXES and not says_fixes:
@@ -378,13 +386,18 @@ def _kept_rows(a, step: str, event: dict) -> list[dict]:
     return own or ([] if names_none else [whole_report(step)])
 
 
-def _examined(d: dict, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
-    """-> (verdict, reason, report event fields) of an examiner report. A second look starts from what the first one (in EVS) could not check."""
+def _examined(d: dict, body: str, verdict: str, reason: str, evs: list[dict], stage_dir: str) -> tuple[str, str, dict]:
+    """-> (verdict, reason, report event fields) of an examiner report. A second look starts from what the first one (in EVS) could not check; the event of
+    a first look holds the triage row of its entry too."""
     step = d["task"]
     first = [e for e in evs if e["ev"] == EV_REPORT and e.get("task") == step.removesuffix(EXAM_AGAIN_SUFFIX)] if step.endswith(EXAM_AGAIN_SUFFIX) else []
     found = judge(body, verdict, reason, first[-1].get(UNCHECKED_KEY, []) if first else ())
+    if d.get("agent") == SCRIPT and exam_proof.fault(stage_dir, step, exam_proof.group_of(evs, step), body):  # `cs-report` refuses it: written around it
+        found = Judgement(BLOCKED, EXAM_UNPROVEN_REASON, unchecked=found.unchecked)
     lists = {LEFTOVERS_KEY: list(found.leftover), UNCHECKED_KEY: list(found.unchecked)}
     fields = {**{key: texts for key, texts in lists.items() if texts}, **({UNEXAMINED_KEY: True} if found.unexamined else {})}
+    row = None if step.endswith(EXAM_AGAIN_SUFFIX) else read_packs(stage_dir).get(entry_of_step(step))
+    fields |= {EXAM_TRIAGE_KEY: row["triage"]} if row else {}
     own = rows(step, blocking_findings(body)) if found.verdict == FIXES else []
     return _with_open(d, body, (found.verdict, found.reason, fields), own)
 

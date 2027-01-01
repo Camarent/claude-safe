@@ -29,6 +29,7 @@ from .configuration import (
     VIBE_PROVIDER,
 )
 from .configuration.event_causes import EVENT_EXTRA_ROUND_KEY
+from .configuration.exam_batches import EXAM_METRICS_KEY
 from .configuration.sandbox import SANDBOX_NOTE_KEY
 from .session_totals import answers_of
 from .util import append_jsonl, now, read_jsonl
@@ -127,6 +128,8 @@ def _add_session_fields(rec, u) -> None:
     _add_vibe_fields(rec, u)
     if u.get(EVENT_EXTRA_ROUND_KEY):
         rec[EVENT_EXTRA_ROUND_KEY] = True  # the session of the extra review round: its cost is the price of not stopping; absent on other rows
+    if u.get(EXAM_METRICS_KEY):
+        rec[EXAM_METRICS_KEY] = u[EXAM_METRICS_KEY]  # an examiner session with looks: exam_metrics.session_fields
     if u.get("escalate_reason"):
         rec[SESS_ESCALATION_REASON] = str(u["escalate_reason"])  # first line after ESCALATE of the report; absent unless the verdict is ESCALATE
     if u.get("task_type"):

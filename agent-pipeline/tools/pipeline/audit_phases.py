@@ -30,7 +30,6 @@ from .configuration import (
     EV_REPORT,
     EV_RETRY,
     EV_SKIP,
-    EXAMINER_MODEL,
     FIX_ROUNDS_MAX,
     FIXES,
     FRESHNESS_AUDITOR,
@@ -41,16 +40,18 @@ from .configuration import (
 )
 from .configuration.entry_flow import FILE_FINDINGS_STEP
 from .configuration.event_causes import EVENT_ASKED_KEY
-from .configuration.verdicts import EXAMINER, NOT_CHECKED
+from .configuration.verdicts import EXAMINER
 from .entry_leftovers import filed_clause
-from .exam_again import rerun_steps, second_step
-from .examiner import exam_prompt, examiner_kinds
+from .exam_again import looks_again, rerun_steps
+from .exam_looks import first_looks
+from .examiner import examiner_kinds
 from .open_findings import opens_round
 from .red_checks import ci_read_phase
 from .steps_history import history
 from .steps_phase import last_verdict, step
 from .util import append_event, paths, read_text
 
+AUDIT_WHY = "all base tasks done, merged and tested"  # of an audit step
 _small_fix = small_fix  # defined here: the small-batch tests call audit_phases._small_fix
 
 
@@ -120,7 +121,7 @@ class AuditStep:
     ag: str
     ok: set[str]
     suffix: str = ""
-    why: str = "all base tasks done, merged and tested"
+    why: str = AUDIT_WHY
     esc: bool = False
 
 
@@ -128,8 +129,6 @@ def _audit_step(a, cfg, run: AuditRun, spec: AuditStep):
     """One audit step. A re-audit, the Opus rerun and a first pass that runs again carry the findings the report before left open: the brief asks for an answer
     to each, and the dispatch event holds them. It names the findings of this stage that are in the backlog already too."""
     earlier, asked = earlier_ask(a, run.evs, spec.k, spec.suffix)
-    if spec.ag == EXAMINER and spec.suffix:
-        return second_step(a, cfg, run.evs, spec.k, asked, spec.why)
     filed = filed_clause(backlog_store(a.dir, os.environ), a.stage)
     return {**_build_audit(a, cfg, run, spec, earlier + filed), EVENT_ASKED_KEY: asked}
 
@@ -138,8 +137,6 @@ def _build_audit(a, cfg, run: AuditRun, spec: AuditStep, earlier: str) -> dict:
     """The step of _audit_step, EARLIER being its text on the earlier findings.
     spec.esc: the Opus rerun after the first pass said ESCALATE (id `k` + escalate suffix, same report file)."""
     flags, k, ag, suffix, esc, why = run.flags, spec.k, spec.ag, spec.suffix, spec.esc, spec.why
-    if ag == EXAMINER:
-        return step(k, ag, EXAMINER_MODEL, exam_prompt(a, cfg, k, earlier), {*spec.ok, NOT_CHECKED}, None, why)
     effort, model = _audit_effort_model(flags, ag, suffix, run.small)
     if esc:
         model = AUDITOR_ESCALATE_MODEL
@@ -279,10 +276,14 @@ def _file_step(a, bad, suffix="") -> dict:
     return step(FILE_FINDINGS_STEP + suffix, "script", None, cmd, {DONE}, None, f"{ids}: findings that open no fix round go to the backlog")
 
 
+def _before_second_looks(a, cfg, run: AuditRun, audit_dir, looks: list[str], auditors: bool, suffix: str) -> list[dict]:
+    """-> the script steps that feed the second looks: the context files when AUDITORS run again (only they read them), the rerun of the scripts of LOOKS."""
+    return (reaudit_context_steps(a, cfg, audit_dir, run.has_audit_md, suffix) if auditors else []) + rerun_steps(a, cfg, run.evs, looks)
+
+
 def _fix_phases(a, cfg, run: AuditRun, audit_dir, bad, rnd=1):
     """Fix round for the audits that said FIXES, then those audits once more (-2); an audit that was CLEAN is never re-run."""
     stage = a.stage
-    flags = run.flags
     prev = "" if rnd == 1 else f"-{rnd}"  # suffix of the audit reports that asked for these fixes
     suffix = f"-{rnd + 1}"  # suffix of the re-audit that follows
     ci_rows, ci_reports = yield from ci_read_phase(a, cfg, run.evs, rnd)
@@ -299,10 +300,9 @@ def _fix_phases(a, cfg, run: AuditRun, audit_dir, bad, rnd=1):
     ]
     # After the fix tasks have run: every audit that said FIXES runs once more (-2); an audit that was CLEAN is never re-run.
     if any(k == "audit-ux" for k, _ in bad):
-        yield from reshoot(a, cfg, flags, audit_dir, suffix)
+        yield from reshoot(a, cfg, run.flags, audit_dir, suffix)
     looks = [k for k, ag in bad if ag == EXAMINER]
-    others = len(looks) < len(bad)  # only an auditor reads the context files
-    yield (reaudit_context_steps(a, cfg, audit_dir, run.has_audit_md, suffix) if others else []) + rerun_steps(a, cfg, run.evs, looks)
+    yield _before_second_looks(a, cfg, run, audit_dir, looks, len(looks) < len(bad), suffix)
     yield [
         _audit_step(
             a,
@@ -322,7 +322,8 @@ def _fix_phases(a, cfg, run: AuditRun, audit_dir, bad, rnd=1):
             ),
         )
         for k, ag in bad
-    ]
+        if ag != EXAMINER
+    ] + looks_again(a, cfg, run.evs, looks, suffix)
 
 
 def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]:
@@ -343,11 +344,9 @@ def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]
     # the context and plan-vs-changes slices rebuild on the current head first, so the re-run auditor reads them, not the older head's
     context = reaudit_context_steps(a, cfg, audit_dir_of(a, cfg), has_audit_md, suffix)
     run = AuditRun(flags, has_audit_md, small, evs)
-    return context + [
-        _audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES}, suffix, "fix plan needs a report of the current stage head: re-run"))
-        for k, ag in bad
-        if k in keys
-    ]
+    why, again = "fix plan needs a report of the current stage head: re-run", [(k, ag) for k, ag in bad if k in keys]
+    audits = [_audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES}, suffix, why)) for k, ag in again if ag != EXAMINER]
+    return context + audits + first_looks(a, cfg, evs, again, why)
 
 
 def _first_audits(a, cfg, audit_dir, has_ux, combined=False):
@@ -391,8 +390,12 @@ def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
     """The first audits and the arch audit in one parallel batch (BESIDE: extra steps that start with them), then the Opus rerun of each that said ESCALATE."""
     arch = ("audit-arch", "arch-auditor")
     run = AuditRun(flags, has_audit_md, small, evs)
-    batch = [_audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES, ESCALATE} if ag in AUDITOR_ESCALATE else {CLEAN, FIXES})) for k, ag in [*first, arch]]
-    yield [*beside, *batch]
+    batch = [
+        _audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES, ESCALATE} if ag in AUDITOR_ESCALATE else {CLEAN, FIXES}))
+        for k, ag in [*first, arch]
+        if ag != EXAMINER
+    ]
+    yield [*beside, *batch, *first_looks(a, cfg, evs, first, AUDIT_WHY)]
     esc = _escalated_steps(a, cfg, flags, has_audit_md, small, evs, [*first, arch])
     if esc:
         yield esc
@@ -423,7 +426,7 @@ def examiner_rounds(a, cfg, flags, tasks, evs) -> Iterator[list[dict]]:
     if not kinds:
         return
     run = AuditRun(flags, False, _small_fix(a, tasks, flags), evs)
-    yield [_audit_step(a, cfg, run, AuditStep(k, ag, {CLEAN, FIXES})) for k, ag in kinds]
+    yield first_looks(a, cfg, evs, kinds, AUDIT_WHY)
     bad = _said_fixes(evs, kinds)
     if not bad:
         return
