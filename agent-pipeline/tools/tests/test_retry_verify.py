@@ -183,7 +183,9 @@ class RetryVerifyWhyTest(unittest.TestCase):
         out = self.verify()
         self.assertFalse(out["verified"])
         self.assertIn("`scripts/dev.sh test x.py` exited 1", out["why"])
-        with open(self.log_path_of(out["why"]), encoding="utf-8") as f:
+        log_path = self.log_path_of(out["why"])
+        self.assertTrue(log_path.startswith(f"{self.t}/.work/s/"), log_path)  # the log lives under the stage folder in .work
+        with open(log_path, encoding="utf-8") as f:
             self.assertIn("AssertionError: boom", f.read())
         self.assertFalse(self.gates.called)
         self.assert_nothing_recorded()
