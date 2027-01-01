@@ -7,7 +7,7 @@ ORDER_WINDOW = 256  # chunks sorted by length together
 COMMENT = ("//", "#", "/*", "*", "*/", "///", "--")
 
 
-def _leading_comment_start(lines, ln):
+def leading_comment_start(lines, ln):
     """First line of the comment block (at most 12 lines) directly above symbol line `ln`, else `ln`."""
     st, up = ln, 0
     while st > 1 and up < COMMENT_BLOCK_MAX_LINES and lines[st - 2].strip().startswith(COMMENT):
@@ -30,7 +30,7 @@ def spans_for(lines, symlines):
     n = len(lines)
     if not symlines:
         return [(i + 1, min(i + CHUNK, n)) for i in range(0, n, CHUNK)]
-    starts = sorted({_leading_comment_start(lines, ln) for ln in symlines})
+    starts = sorted({leading_comment_start(lines, ln) for ln in symlines})
     bounds = ([1] if starts[0] > 1 else []) + starts + [n + 1]
     out: list = []
     for a, b in zip(bounds, bounds[1:], strict=False):

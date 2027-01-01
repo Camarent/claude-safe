@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """One entry point for the local model and the code-navigation tools. Agents call this and nothing else.
 
-  local.py find "casual question about the code" [--root DIR] [--no-model]   cited file:line hits or IDK (index + model judge)
+  local.py find "question about the code" | @FILE [--root DIR] [--no-model]  answer pack: definitions that fit, their uses, tests, docs, more files; or IDK
   local.py index [--root DIR] [--reindex]                                    update the search index now; missing embeddings follow in the background
+  local.py eval --cases CASES.json [--repos DIR]                             recall@5, recall@10 and MRR of `find` over stored tasks with the files they edited
   local.py nav def|refs|hover FILE LINE[:COL]|SYMBOL                         exact, no model: language server
   local.py nav outline|diag FILE | symbols NAME [--lang py|js|ts|cpp|rs]     exact, no model
   local.py judge --criteria "text or @file" FILE [FILE ...]                  PASS/FAIL per file with a quoted line as evidence
@@ -202,14 +203,16 @@ def cmd_nav(a):
 
 
 def cmd_find(a, build=None):
+    """find "question" or find @FILE. The file is read here: the search server runs in another folder."""
+    asked = [text_arg(x) for x in a]
     if not os.environ.get("LOCAL_NODAEMON"):
-        rc = daemon_call(with_root(a))
+        rc = daemon_call(with_root(asked))
         if rc is not None:
             return rc
     reexec_venv(["find", *a])
     from search import ask_code
 
-    return ask_code.main(a, build or ask_code.no_build)
+    return ask_code.main(asked, build or ask_code.no_build)
 
 
 def cmd_index(a, build=None):
@@ -221,6 +224,13 @@ def cmd_index(a, build=None):
     from search import ask_code
 
     return ask_code.main(["--index", *a], build or ask_code.no_build)
+
+
+def cmd_eval(a):
+    reexec_venv(["eval", *a])
+    from search import find_eval
+
+    return find_eval.main(a)
 
 
 JUDGE_FILE_CHARS = 12000  # `lp judge` reads this many chars of a file; it says so when the file is longer
@@ -347,10 +357,10 @@ def main(a, build=None):
     c, rest = a[0], a[1:]
     if c == "nav":
         return cmd_nav(rest)
-    if c == "find":
-        return cmd_find(rest, build)
-    if c == "index":
-        return cmd_index(rest, build)
+    if c == "eval":
+        return cmd_eval(rest)
+    if c in ("find", "index"):
+        return (cmd_find if c == "find" else cmd_index)(rest, build)
     if c in ("judge", "review", "judgefiles"):
         return _local_model_cmd(c, rest)
     if c in ("bulk", "pack", "code", "log"):

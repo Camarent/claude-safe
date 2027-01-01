@@ -22,6 +22,7 @@ from pipeline.configuration import AUDIT_FOOTER_LIST_MAX, CONTEXT_FALLBACK_MODEL
 from pipeline.util import swallowed
 from search.leadparts import definitions, is_test, uses_of
 from search.lpcall import added_ranges, lp
+from search.pack import listed_files
 
 from audit.diff_slices import Slices, slice_settings, write_slices
 
@@ -36,7 +37,7 @@ MAX_FILES, MAX_SYMS, MAX_DEFS, MAX_REFS, BUDGET_S, MAX_CHARS = (
 RELATED_DOWN = "(related files: skipped, local model down)"  # packed: the auditors read it first, so it stays small
 AUDIT_CONTEXT_AGENT = "audit-context"  # agent name of the metrics row of the fallback session
 FALLBACK_LINES = 10  # file names the fallback session may list (the section's own cap)
-FALLBACK_FIND_CHARS = 300  # chars kept of one `lp find` answer in the fallback prompt
+FALLBACK_FIND_CHARS = 300  # chars kept of the files one `lp find` answer names, in the fallback prompt
 FALLBACK_ASK = (
     "\n\nThe local model is down. Name up to {n} existing files outside the diff that this change can break: callers, tests, contracts. "
     "Use only the facts below, do not read the repo. ONE json object only: " + '{{"files": ["path", ...]}}\n\nCHANGED:\n'
@@ -163,7 +164,7 @@ def _names(text):
 
 
 def _fallback_prompt(repo, changed, syms):
-    """The fallback session's prompt: the `lp nav` refs and the `lp find` answer of each changed symbol (at most MAX_SYMS), then the changed paths."""
+    """The fallback session's prompt: the `lp nav` refs and the files `lp find` names for each changed symbol (at most MAX_SYMS), then the changed paths."""
     rows, n = [], 0
     for f, names in sorted(syms.items()):
         for sym in names:
@@ -171,7 +172,7 @@ def _fallback_prompt(repo, changed, syms):
                 break
             n += 1
             rows.append(_sym_line(repo, f, sym))
-            rows.append("  find: " + lp(repo, "find", f"who uses {sym}").strip()[:FALLBACK_FIND_CHARS])
+            rows.append("  find: " + ", ".join(listed_files(lp(repo, "find", f"who uses {sym}")))[:FALLBACK_FIND_CHARS])
     return FALLBACK_ASK.format(n=FALLBACK_LINES) + "\n".join(changed) + "\nLP:\n" + "\n".join(rows)
 
 

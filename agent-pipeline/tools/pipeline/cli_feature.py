@@ -69,7 +69,6 @@ from .configuration import (
     test_env,
     work_branch,
 )
-from .context_fallback import context_fallback
 from .ctx import Ctx
 from .feature_prompt import carried_sentence, ctx_path, ctx_sentence
 from .plan_dryrun import run_timed
@@ -79,6 +78,7 @@ from .plan_phases import broken_phase_rows
 from .plan_rules_done import manual_tag
 from .request_entries import planner_rules
 from .run import Run
+from .stage_recall import context_paths
 from .stagedir import resolve_stage
 from .util import TOOLS, command_timeout, default_dir, limit_env, read_text, script_timeout, swallowed, write_text
 
@@ -100,7 +100,6 @@ def phase_ctx(a, phase) -> None:
         sys.path.insert(0, TOOLS)
         from localmodel import plan_context
         from search.ctx_config import ctx_config
-        from search.leads_docs import code_files
 
         from .plan_run import explore_stats
 
@@ -111,8 +110,7 @@ def phase_ctx(a, phase) -> None:
         cfg = ctx_config(a.dir)
         proj = project(a.dir)
         repo = repo_dir(a.dir, proj)
-        c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
-        text = plan_context.phase_context(repo, pf.feature_dir(a), phase, cfg, lambda t: context_fallback(a, c, repo, t))
+        text = plan_context.phase_context(repo, pf.feature_dir(a), phase, cfg)
         out = ctx_path(a, phase)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         write_text(out, text)
@@ -121,7 +119,7 @@ def phase_ctx(a, phase) -> None:
             "context",
             phase=phase["dir"],
             chars=len(text),
-            code_files=len(code_files(text)),
+            code_files=len(context_paths(text)),
             secs_total=int(time.time() - t0),
             **explore_stats(),
         )

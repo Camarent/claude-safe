@@ -76,7 +76,7 @@ class Related(unittest.TestCase):
         self.assertEqual(args[args.index("--model") + 1], CONTEXT_FALLBACK_MODEL)
         self.assertEqual(args[args.index("--max-turns") + 1], str(CONTEXT_FALLBACK_TURNS))
         prompt = args[-1]
-        self.assertIn("find: b.py:1 calls foo", prompt)  # lp find output is in the prompt
+        self.assertIn("find: b.py", prompt)  # the files lp find names are in the prompt
         self.assertIn("foo: 1 files", prompt)  # lp nav refs output is in the prompt
 
     def test_status_is_fallback_when_session_answers(self):

@@ -17,6 +17,7 @@ root = repo (.git, dir or worktree file); fallback nearest .code-index; `--root`
 | Is this diff right for this brief? | `local.py review --brief B --diff D [--tests T]` | yes |
 | Long reads, narrow code tasks | `local.py bulk\|pack\|code\|log ...` (localdev.py) | yes |
 | Bring the search index up to date now (missing embeddings follow in the background) | `local.py index [--root DIR]` | no (CPU embeddings) |
+| How good is the ranking? (recall@5, recall@10, MRR on stored tasks) | `local.py eval --cases FILE [--repos DIR]` | no |
 | Who holds the model slots? | `local.py status` | no |
 
 Exact name known: use `nav`. Only a description: use `find`. `find` is a locator, not an oracle.
@@ -25,7 +26,10 @@ Usage: `judge` checks criteria over named files; `review` checks a diff against 
 
 ## Reading `find` output
 
-- `path:START-END  why` lines are verified: the model quoted a line that exists in that range. Open only that range.
+- The answer is a pack. First the best definitions: `path:START-END  kind name`, their first lines, `used in:` (other files that name it, a word match), `tests:` and `docs:`. Then `more files:` one line each with the definitions there, then the test files by folder, then the doc sections. What the pack shows you need not open again.
+- The order comes from several signals merged by rank: words, meaning, names of definitions, words of the path, a file the question names (also one of a type the index leaves out, such as a workflow or SQL file), and the files that earlier planned tasks with a similar title really edited (from the records under `.work/`; a project without records is ranked without them).
+- A question with several list items or paragraphs (`lp find @FILE` for a feature request or findings) is asked part by part, with the matching passages of the `.md` files it names; sentences that earlier requests of the project hold too are skipped as standing rules. Its pack is larger (up to 10,000 characters, about 80 files; `--short`: about 35).
+- With a local model the pack holds only what the model confirmed with a quoted line; without one (or `--no-model`) every line is a candidate.
 - `IDK` means nothing in the index answered with confidence. Do not guess and do not start scattering greps. Say IDK in your report, or retry with exact identifiers via `nav symbols`. `closest (unverified)` lines are hints only.
 - A message "no local model reachable" means index search only (keywords, symbols and, where installed, embeddings): treat every hit as unverified.
 - `find --careful` adds reasoning to the judge: about 33 s instead of 7 s, fewer false hits. Use it when a wrong citation would cost more than the wait.

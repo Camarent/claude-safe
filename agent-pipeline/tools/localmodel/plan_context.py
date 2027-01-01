@@ -6,8 +6,8 @@
   plan_context.py stage <repo> --stage-dir .work/S --base B --head H --out FILE [--verdict]
                                                                      what the plan said vs what changed, before the auditors
 
-`goal`: `lp find` on the request, `nav symbols` for names it marks as code, the outline of the top files, tests that mention them; when the local model (Strata)
-answers, it also names the files a planner must see, one pass per request section over the repo's file list (`context` in pipeline.json: ignore, per_section, model).
+`goal`: the answer pack of `lp find` for the whole request (definitions, files, tests, docs); when the local model (Strata) answers, it also names the files a
+planner must see, one pass per request section over the repo's file list (`context` in pipeline.json: ignore, per_section, model).
 The repo is the nested git repo (a private repo inside the project) when the request names a path inside one.
 `stage`: per task its goal, Predicted paths and Done line; changed files no task covers; predicted paths nothing changed."""
 
@@ -21,22 +21,20 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from codenames import hit_file
 from pipeline import gitx
 from pipeline import phase_context as _phase
+from pipeline.code_pack import pack_or_reason, pack_section
 from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER, WORK_DIR
-from pipeline.context_fallback import context_fallback
-from pipeline.ctx import Ctx
 from pipeline.phase_context import plan_rows
 from pipeline.plan_files import PATH_FILE
 from pipeline.prompt_move import is_prompt_note_path
-from pipeline.run import Run
 from pipeline.stage_recall import stage_context
 from pipeline.util import swallowed
 from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, pick_roots
-from search.leadparts import outline_lines, symbol_lines
+from search.leadparts import outline_lines
 from search.leads_docs import digest, with_docs, with_tests
 from search.lpcall import git_text, lp
+from search.pack import listed_files
 from search.strata import strata_up
 
 from localmodel import plan_context_parts
@@ -44,68 +42,15 @@ from localmodel import plan_context_parts
 OUTLINED = 6  # code files whose symbols are listed
 
 
-def _test_leads(repo, files):
-    """Test-looking files `lp find` returns for the first three FILES."""
-    tests = []
-    for f in files[:3]:
-        stem = os.path.splitext(os.path.basename(f))[0]
-        for x in lp(repo, "find", f"tests for {stem}", "--no-model").splitlines():
-            hf = hit_file(x)
-            if hf and ("test" in hf.lower() or "spec" in hf.lower()) and hf not in tests:
-                tests.append(hf)
-    return tests
-
-
-def _unique_hit_files(hits):
-    """The files of the `lp find` hit lines HITS, each once, in hit order."""
-    files = []
-    for h in hits:
-        f = hit_file(h)
-        if f not in files:
-            files.append(f)
-    return files
-
-
-def _lead_sections(repo, text, t0):
-    """Sections from `lp`: find, symbols, outline of the top files, tests. -> (lines, t_index)."""
-    lines = ["# Code context for this request (by script, lp)", "", "Unverified leads: confirm in code. `keyword` hits are a word search, not proof."]
-    lp(repo, "index", t=1200)  # incremental; a nested private repo has no index until this runs
-    t_index = round(time.time() - t0)
-    q = " ".join(text.split())[:400]
-    found = [x for x in lp(repo, "find", q, t=90).splitlines() if x.strip()]
-    hits = [x for x in found if hit_file(x)]
-    lines += ["", "## lp find"] + (["    " + x for x in found[:15]] or ["    (no answer)"])
-    sym = symbol_lines(repo, text)
-    if sym:
-        lines += ["", "## symbols named in the request (nav symbols)", *sym]
-    files = _unique_hit_files(hits)
-    out = outline_lines(repo, files[:5])
-    if out:
-        lines += ["", "## outline of the top files", *out]
-    tests = _test_leads(repo, files)
-    if tests:
-        lines += ["", "## tests that mention those files (lp find, keyword)"] + ["- " + t for t in tests[:10]]
-    return lines, t_index
-
-
-def _goal_one(repo, text, cfg):
-    """-> (the lines of one repo's goal section, True when the local model named a file in it)."""
-    t0 = time.time()
-    lines, t_index = _lead_sections(repo, text, t0)
-    t1 = time.time()
+def _named_section(repo, text, cfg):
+    """-> (the lines of the files the local model names for the request in one repo, True when it named one)."""
     named = plan_context_parts.model_files(repo, text, cfg)
-    lines += ["", f"## files the local model names for each request section (repo {os.path.basename(repo)}; exist, read the ones you need)"]
+    lines = ["", f"## files the local model names for each request section (repo {os.path.basename(repo)}; exist, read the ones you need)"]
     lines += digest(repo, with_tests(repo, with_docs(repo, named))) or ["(none)"]
     out = outline_lines(repo, [f for f in named if f.endswith((".py", ".js", ".rs", ".go", ".ts"))][:OUTLINED])
     if out:
         lines += ["", "## outline of the first named files", *out]
-    lines.append(f"\n(built in {round(time.time() - t0)} s: index {t_index} s, local model {round(time.time() - t1)} s)")
     return lines, bool(named)
-
-
-def _no_file_mark(any_named):
-    """The DEGRADED line written when no picked repo got a named file: the Haiku fill of code_context then runs. [] when a file was named."""
-    return [] if any_named else [f"({LOCAL_MODEL_DOWN_MARKER}: no picked repo named a file)"]
 
 
 def _why_lines(whys):
@@ -186,7 +131,7 @@ def seed_leads(repos, text):
         left = end - time.monotonic()
         if left <= 0:
             break
-        found = list(dict.fromkeys(f for f in (hit_file(x) for x in lp(root, "find", q, "--no-model", t=min(60, left)).splitlines()) if f))[:SEED_FIND]
+        found = listed_files(lp(root, "find", q, "--no-model", t=min(60, left)))[:SEED_FIND]
         mine = [n for n in named if os.path.exists(os.path.join(root, n)) and not is_prompt_note_path(n)][:8]
         co_files = [f for f in _co_changed(root, mine, end) if not is_prompt_note_path(f)]
         if found or mine or co_files:
@@ -200,10 +145,9 @@ def seed_leads(repos, text):
 
 
 def explore_context(repo, text, cfg, explore_log=None):
-    """plan-context text from the local model's exploration of every picked repo; None when it fails (caller falls back to batch naming)."""
+    """The part of the plan context that comes from the local model's exploration; None when it fails (caller falls back to batch naming)."""
     from localmodel import explore as ex
 
-    t0 = time.time()
     roots = pick_roots(repo, text, cfg)
     repos = {os.path.basename(r.rstrip("/")): r for r in roots}
     log: list = []
@@ -215,7 +159,7 @@ def explore_context(repo, text, cfg, explore_log=None):
         if got is not None:
             st["ended"] = "empty"
         return None
-    lines = ["# Code context for this request (by script and a local model that explored the repos)", "", "Unverified leads: confirm in code."]
+    lines = ["Found by a local model that explored the repos; unverified leads: confirm in code."]
     if st.get("ended") not in (None, "answer"):  # the loop was cut off: what it had found so far
         lines.append(
             f"PARTIAL: the explorer stopped on its limit ({st['ended']}); this is its best attempt, not a complete list. Search for what is missing yourself."
@@ -226,26 +170,42 @@ def explore_context(repo, text, cfg, explore_log=None):
             continue  # a repo the explorer left alone (out of scope)
         head = f"# === repo {name} ({'root' if root == repo else 'nested, paths relative to it'}) ==="
         lines += [head, *_explore_one(root, [m[0] for m in mine], mine), ""]
-    lines.append(f"\n(built in {round(time.time() - t0)} s: index 0 s, local model {round(time.time() - t0)} s)")
+    return "\n".join(lines) + "\n"
+
+
+def _model_part(repo, roots, text, cfg, explore_log) -> str:
+    """What the local model adds to the packs: the files it found by exploring, else the ones it names for each request section."""
+    if cfg.get("mode", "explore") == "explore":
+        got = explore_context(repo, text, cfg, explore_log)
+        if got:
+            return got
+    lines, any_named = [], False
+    for r in roots:  # paths are relative to their repo: say which one
+        section, named = _named_section(r, text, cfg)
+        any_named = any_named or named
+        lines += ([_repo_header(r, repo)] if len(roots) > 1 else []) + section
+    if not any_named:
+        lines.append(f"({LOCAL_MODEL_DOWN_MARKER}: no picked repo named a file)")
     return "\n".join(lines) + "\n"
 
 
 def goal_context(repo, text, cfg=None, explore_log=None):
+    """The plan context of a request: the answer pack of every picked repo, then what the local model finds (nothing when it is off or fails)."""
     cfg = cfg or CTX_DEFAULTS
-    if cfg.get("mode", "explore") == "explore" and os.environ.get("STRATA") != "0":  # STRATA=0: model off, no explorer call
-        got = explore_context(repo, text, cfg, explore_log)
-        if got:
-            return got
     roots = pick_roots(repo, text, cfg)
-    if len(roots) == 1:
-        lines, named = _goal_one(roots[0], text, cfg)
-        return "\n".join([*lines, *_no_file_mark(named)]) + "\n"
-    lines, any_named = [], False
-    for r in roots:  # paths in the packs are relative to their repo: say which one
-        section, named = _goal_one(r, text, cfg)
-        any_named = any_named or named
-        lines += [f"# === repo {os.path.basename(r)} ({'root' if r == repo else 'nested, paths relative to it'}) ===", *section, ""]
-    return "\n".join([*lines, *_no_file_mark(any_named)]) + "\n"
+    t0 = time.time()
+    lines = ["# Code context for this request"]
+    for r in roots:
+        lines += (["", _repo_header(r, repo)] if len(roots) > 1 else []) + pack_or_reason(r, text)
+    t1 = time.time()
+    if os.environ.get("STRATA") != "0":  # STRATA=0: model off
+        try:
+            lines += ["", _model_part(repo, roots, text, cfg, explore_log)]
+        except Exception as ex:  # noqa: BLE001  # KEEP: a local model that raises is down: the packs stand without it
+            swallowed("plan_context.local_model", ex)
+            lines += ["", f"({LOCAL_MODEL_DOWN_MARKER}: {str(ex)[:80]})"]
+    lines.append(f"\n(built in {round(time.time() - t0)} s: index {round(t1 - t0)} s, local model {round(time.time() - t1)} s)")
+    return "\n".join(lines) + "\n"
 
 
 def _repo_header(root, repo):
@@ -286,19 +246,22 @@ def _model_digest(repo, roots, text, cfg):
     return lines or [f"({LOCAL_MODEL_DOWN_MARKER}: no files named)"]
 
 
-def _down_digest(text, fallback):
-    """Lines for a local model that is down (STRATA=0): the Haiku fill answers; "" from it keeps the down line, so the build is not cached."""
-    filled = fallback(text) if fallback is not None else ""
-    if filled:
-        return [_phase.HAIKU_FILL_LINE, *filled.splitlines()]
-    return [f"({LOCAL_MODEL_DOWN_MARKER}: local model off, no file digest)"]
+def _pack_digest(repo, roots, text):
+    """The digest without a local model: the answer pack of every picked repo; the down line when `lp find` has no answer either."""
+    lines = []
+    for root in roots:
+        found = pack_section(root, text)
+        if found and len(roots) > 1:
+            lines.append(_repo_header(root, repo))
+        lines += found
+    return [_phase.PACK_LINE, *lines] if lines else [f"({LOCAL_MODEL_DOWN_MARKER}: no file digest)"]
 
 
-def _phase_digest(repo, text, cfg, fallback=None):
-    """Lines of the phase file digest. When the section digest also reports the local model down, FALLBACK(text) (the metered Haiku fill) answers instead; "" from it keeps the down lines."""
-    if not strata_up():  # preflight set STRATA=0: no explore or section call, straight to the Haiku fill
-        return _down_digest(text, fallback)
+def _phase_digest(repo, text, cfg):
+    """Lines of the phase file digest, from the local model; from the code search when that is down."""
     roots = pick_roots(repo, text, cfg)
+    if not strata_up():  # preflight set STRATA=0: no explore or section call
+        return _pack_digest(repo, roots, text)
     if cfg.get("mode", "explore") == "explore":
         t = time.time()
         got = _explore_digest(repo, roots, text)
@@ -312,11 +275,7 @@ def _phase_digest(repo, text, cfg, fallback=None):
     t = time.time()
     lines = _model_digest(repo, roots, text, cfg)
     print(f"plan_context: section digest {time.time() - t:.0f}s", file=sys.stderr, flush=True)
-    if fallback is not None and any(ln.startswith(DEGRADED_MARKERS) for ln in lines):
-        filled = fallback(text)
-        if filled:
-            return [_phase.HAIKU_FILL_LINE, *filled.splitlines()]
-    return lines
+    return _pack_digest(repo, roots, text) if any(ln.startswith(DEGRADED_MARKERS) for ln in lines) else lines
 
 
 PHASE_CACHE = "plan-context.cache.json"  # in the phase folder: the key and the text of the last build
@@ -329,8 +288,8 @@ def _phase_key(repo, phase):
     return {"goal": hashlib.sha256(json.dumps(phase, sort_keys=True).encode()).hexdigest(), "head": head}
 
 
-def phase_context(repo, feature_dir, phase, cfg=None, fallback=None):
-    """pipeline.phase_context.phase_context with the local-model file digest. FALLBACK(text) is the Haiku fill used when the local model is down. Cached by (goal hash, git HEAD): a retry or an escalation of the same phase reuses the text."""
+def phase_context(repo, feature_dir, phase, cfg=None):
+    """pipeline.phase_context.phase_context with the local-model file digest. Cached by (goal hash, git HEAD): a retry or an escalation of the same phase reuses the text."""
     cache = os.path.join(feature_dir, "phases", phase["dir"], PHASE_CACHE)
     key = _phase_key(repo, phase)
     try:
@@ -340,7 +299,7 @@ def phase_context(repo, feature_dir, phase, cfg=None, fallback=None):
             return saved["text"]
     except (OSError, ValueError, AttributeError):
         pass  # no cache or a damaged one: build again
-    text = _phase.phase_context(repo, feature_dir, phase, cfg, lambda r, t, k: _phase_digest(r, t, k, fallback=fallback))
+    text = _phase.phase_context(repo, feature_dir, phase, cfg, _phase_digest)
     if any(m in text for m in DEGRADED_MARKERS):  # the local model was down: the pack is poor, so a retry must build again
         return text
     os.makedirs(os.path.dirname(cache), exist_ok=True)
@@ -384,23 +343,14 @@ def main(argv=None):
         if row is None:
             print(f"plan_context phase: no phase {a.phase} in {fdir}/Plan.md")
             return 2
-        c = Ctx(Run(stage=a.feature, dir=getattr(a, "dir", None) or a.workspace or "."))
-        body = phase_context(a.repo, fdir, row, ctx_config(a.workspace), fallback=lambda t: context_fallback(a, c, a.repo, t))
+        body = phase_context(a.repo, fdir, row, ctx_config(a.workspace))
         a.out = a.out or os.path.join(fdir, "phases", a.phase, "plan-context.md")
     elif a.cmd == "goal":
         with open(a.text_file, encoding="utf-8", errors="replace") as fh:
             goal_text = fh.read()
         body = goal_context(a.repo, goal_text, ctx_config(a.workspace) if a.workspace else None, a.out + ".explore.log")
     else:
-        c = Ctx(Run(stage=os.path.basename(os.path.normpath(a.stage_dir.rstrip("/"))), dir=a.workspace or "."))
-        body = stage_context(
-            a.repo,
-            a.stage_dir,
-            a.base,
-            a.head,
-            ctx_config(a.workspace) if a.workspace else None,
-            fallback=lambda t: context_fallback(a, c, a.repo, t),
-        )
+        body = stage_context(a.repo, a.stage_dir, a.base, a.head, ctx_config(a.workspace) if a.workspace else None)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     Path(a.out).write_text(body, encoding="utf-8")
     print(("VERDICT: DONE\n" if getattr(a, "verdict", False) else "") + f"plan_context {a.cmd}: {len(body.splitlines())} lines -> {a.out}")

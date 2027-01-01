@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context as pc
 from localmodel import plan_context_parts
+from pipeline import code_pack
 from pipeline import stage_recall as sr
 from search import ctx_config as cc
 from search import leadparts, leads_docs, strata
@@ -171,10 +172,6 @@ class Helpers(unittest.TestCase):
     def test_group_of(self):
         self.assertEqual([leads_docs.group_of(f) for f in ("a.py", "tests/x.py", "r.md", "d.json")], ["code", "tests", "docs", "data"])
 
-    def test_code_files(self):
-        ctx = "## x\n### code (most-named first)\n- a.py - doc\n- b.py\n### tests\n- t/: x\n"
-        self.assertEqual(leads_docs.code_files(ctx), ["a.py", "b.py"])
-
     def test_context_paths_and_pack_paths(self):
         ctx = "## s\n### code\n- a.py - d\n### tests\n- t/: x.py, y.py\n## other\n- z\n"
         self.assertEqual(sr.context_paths(ctx), ["a.py", "t/x.py", "t/y.py"])
@@ -243,13 +240,14 @@ class ModelFilesCache(unittest.TestCase):
         self.assertEqual(got, ["tools/a.py", "tools/b.py"])  # a.py named twice
 
 
+@mock.patch.dict(os.environ, {"STRATA": "1"})  # the model is asked; the tests stand in for its answer
 class GoalSections(unittest.TestCase):
+    cfg = {**pc.CTX_DEFAULTS, "mode": "batch"}
+
     def test_all_sections_with_model_names(self):
         repo = tracked_mkdtemp()
         write(repo, "src/a.py", '"""A."""\n')
         table = {
-            ("find", "tests for"): "tests/test_a.py:1-3  keyword\ntests/test_a.py:4-5  keyword\nsrc/a.py:1-2 k\n",
-            ("find",): "src/a.py:1-20  symbol function make\nsrc/a.py:30-40 other\n",
             ("nav", "symbols"): "src/a.py:10  function make\n",
             ("nav", "outline"): "10:1  function make\n",
             ("index",): "",
@@ -262,25 +260,25 @@ class GoalSections(unittest.TestCase):
             return ""
 
         with (
-            mock.patch.object(pc, "lp", fake),
+            mock.patch.object(code_pack, "lp", return_value="src/a.py:1-20  function make\ntests:\n  tests/: test_a.py\n") as find,
             mock.patch.object(leadparts, "lp", fake),
             mock.patch.object(plan_context_parts, "model_files", lambda *a: ["src/a.py"]),
         ):
-            out = pc.goal_context(repo, "Change `make` so it rejects empty names")
-        self.assertIn("## lp find\n    src/a.py:1-20", out)
-        self.assertIn("## outline of the top files", out)
-        self.assertEqual(out.count("- tests/test_a.py"), 1)
+            out = pc.goal_context(repo, "Change `make` so it rejects empty names", self.cfg)
+        self.assertEqual(find.call_args.args, (repo, "find", "Change `make` so it rejects empty names", "--no-model"))
+        self.assertIn(f"{code_pack.PACK_HEAD}\nsrc/a.py:1-20  function make\n", out)
+        self.assertEqual(sr.context_paths(out), ["src/a.py", "tests/test_a.py"])
         self.assertIn("- src/a.py - A.", out)
         self.assertIn("## outline of the first named files", out)
         self.assertIn("(built in ", out)
 
     def test_no_named_files_says_offline(self):
         with (
-            mock.patch.object(pc, "lp", lambda *a, **k: ""),
+            mock.patch.object(code_pack, "lp", lambda *a, **k: ""),
             mock.patch.object(leadparts, "lp", lambda *a, **k: ""),
             mock.patch.object(plan_context_parts, "model_files", lambda *a: []),
         ):
-            out = pc.goal_context(tracked_mkdtemp(), "x")
+            out = pc.goal_context(tracked_mkdtemp(), "x", self.cfg)
         self.assertIn("(none)", out)
         self.assertIn("(local model down: no picked repo named a file)", out)
 
@@ -366,7 +364,7 @@ class Cli(unittest.TestCase):
             rc, out = self.run_cli("goal", d, "--text-file", f"{d}/goal.md", "--out", out_file, "--workspace", d)
         self.assertEqual((rc, out), (0, f"plan_context goal: 1 lines -> {out_file}\n"))
         self.assertEqual(Path(out_file).read_text(encoding="utf-8"), f"G {d} do the thing\n")
-        with mock.patch.object(pc, "stage_context", lambda repo, sd, b, h, cfg, fallback=None: "S\nT\n"):  # the CLI wires the Haiku fallback
+        with mock.patch.object(pc, "stage_context", lambda repo, sd, b, h, cfg: "S\nT\n"):
             rc, out = self.run_cli("stage", d, "--stage-dir", d, "--base", "a", "--head", "b", "--out", out_file, "--verdict")
         self.assertEqual(out, f"VERDICT: DONE\nplan_context stage: 2 lines -> {out_file}\n")
 

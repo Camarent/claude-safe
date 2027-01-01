@@ -71,8 +71,6 @@ E501	agent-pipeline/tools/localmodel/localdev.py	<module>	1
 E501	agent-pipeline/tools/localmodel/localdev.py	_code_setup	1
 E501	agent-pipeline/tools/localmodel/localdev.py	main	1
 E501	agent-pipeline/tools/localmodel/localdev_pack.py	pack_task	2
-E501	agent-pipeline/tools/localmodel/plan_context.py	<module>	1
-E501	agent-pipeline/tools/localmodel/plan_context.py	_phase_digest	1
 E501	agent-pipeline/tools/localmodel/plan_context.py	phase_context	1
 E501	agent-pipeline/tools/localmodel/plan_context.py	seed_leads	1
 E501	agent-pipeline/tools/localmodel/plan_context_parts.py	<module>	4
@@ -201,8 +199,6 @@ E501	agent-pipeline/tools/pipeline/branches.py	_known_red_ids	1
 E501	agent-pipeline/tools/pipeline/branches.py	_log_known_red	1
 E501	agent-pipeline/tools/pipeline/branches.py	_red_base_message	1
 E501	agent-pipeline/tools/pipeline/branches.py	ensure_work_branch	1
-E501	agent-pipeline/tools/pipeline/briefs_leads.py	extra_leads	1
-E501	agent-pipeline/tools/pipeline/briefs_leads.py	search_leads	1
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	<module>	2
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	docs_written	1
 E501	agent-pipeline/tools/pipeline/briefs_notes.py	gates_note	1
@@ -324,9 +320,6 @@ E501	agent-pipeline/tools/pipeline/configuration/status_marks.py	<module>	3
 E501	agent-pipeline/tools/pipeline/configuration/step_texts.py	<module>	11
 E501	agent-pipeline/tools/pipeline/configuration/tuning.py	<module>	12
 E501	agent-pipeline/tools/pipeline/configuration/verdicts.py	<module>	4
-E501	agent-pipeline/tools/pipeline/context_fallback.py	<module>	2
-E501	agent-pipeline/tools/pipeline/context_fallback.py	_prompt	1
-E501	agent-pipeline/tools/pipeline/context_fallback.py	context_fallback	1
 E501	agent-pipeline/tools/pipeline/docs_join_check.py	_block_joins	1
 E501	agent-pipeline/tools/pipeline/driver.py	_count_fallback	1
 E501	agent-pipeline/tools/pipeline/driver.py	_keep_refusals	1
@@ -1087,8 +1080,6 @@ E501	agent-pipeline/tools/review_guard_rules.py	git_verdict	1
 E501	agent-pipeline/tools/review_guard_rules.py	in_scratch	1
 E501	agent-pipeline/tools/review_guard_rules.py	main_checkout_why	2
 E501	agent-pipeline/tools/review_guard_rules.py	outside	1
-E501	agent-pipeline/tools/search/ask_code.py	ask	1
-E501	agent-pipeline/tools/search/ask_code.py	retrieve	1
 E501	agent-pipeline/tools/search/ask_index.py	cache_path	1
 E501	agent-pipeline/tools/search/ask_index.py	vcache	1
 E501	agent-pipeline/tools/search/codesrv.py	<module>	1

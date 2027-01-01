@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_format, audit_phases, audit_scan_phases
+from pipeline.configuration import ENV_NO_LEADS
 
 
 def _ids(rounds):
@@ -63,8 +64,13 @@ class AuditOrderTest(unittest.TestCase):
 class SecBriefTest(unittest.TestCase):
     def prompt(self, ag):
         a = argparse.Namespace(dir="/x", stage="s")
-        with mock.patch("pipeline.audit_format.leads_for", return_value=""), mock.patch("pipeline.audit_format.read_head", return_value=""):
-            return audit_format.audit_prompt(a, {}, {"why": "", "ui": False}, False, audit_format.PromptSpec("audit-sec", ag, "", "low"))
+        return audit_format.audit_prompt(a, {}, {"why": "", "ui": False}, False, audit_format.PromptSpec("audit-sec", ag, "", "low"))
+
+    def test_no_code_search_runs_for_an_audit_brief(self):
+        with mock.patch.dict(os.environ), mock.patch("pipeline.code_pack.lp", return_value="a.py:1-2\n") as search:
+            os.environ.pop(ENV_NO_LEADS, None)
+            self.assertNotIn("a.py:1-2", self.prompt("sec-auditor"))
+        search.assert_not_called()
 
     def test_sec_brief_names_alert_file(self):
         self.assertIn(".work/s/audits/pr-alerts.md", self.prompt("sec-auditor"))

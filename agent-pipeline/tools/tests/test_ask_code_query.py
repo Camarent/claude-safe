@@ -89,9 +89,6 @@ class PinsTest(unittest.TestCase):
         chunks._append_piece(out, (41, 41))  # a sliver, but the joined chunk would be 41 lines
         self.assertEqual(out, [(1, 40), (41, 41)])
 
-    def test_interleave_keeps_order_and_drops_repeats(self):
-        self.assertEqual(ask_code._interleave([1, 2, 3], [10, 2, 30]), [1, 10, 2, 3, 30])
-
     def test_cache_path_env_wins(self):
         with mock.patch.dict(os.environ, {"CODE_INDEX_CACHE": "/x/vec.db"}):
             self.assertEqual(ask_index.cache_path("/anywhere"), "/x/vec.db")

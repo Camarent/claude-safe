@@ -198,7 +198,6 @@ MUTATION_GATE_TIMEOUT_S = 300  # qrun kills one gate run of a reviewer mutation 
 # test, not the full gate; never above GATE_TIMEOUT_S (default of tool setting mutation_gate_timeout_s)
 GIT_NETWORK_TIMEOUT_S = 300  # one git push / fetch (pipeline/pr_ops.py)
 GIT_QUICK_TIMEOUT_S = 30  # one cheap git read (configuration.gitbranch._git_out, audit_run rev-parse)
-LOCAL_FIND_TIMEOUT_S = 120  # one `local.py find` call of the brief builder
 ACCEPTANCE_STEP = "acceptance"  # driver step id: runs the Plan.md `- cmd:` lines in a fresh worktree of the stage branch (pipeline/acceptance.py)
 ACCEPTANCE_REVIEW_FILE = (
     "manual-review.md"  # written by the acceptance reviewer agent to .work/<stage>/reports/: its report, with one answer per item in the MARK_MANUAL list
@@ -392,17 +391,8 @@ SESS_VIBE_FAILURE_SECONDS = "vibe_failure_seconds"  # wall seconds the failed vi
 SESS_VIBE_CAP_S = "vibe_cap_s"  # the kill cap the vibe run ran under (vibe session rows)
 SESS_VIBE_STOPPED = "vibe_stopped"  # stopped reason of a vibe run that was not a clean failure (time_limit)
 SESS_DENIAL_COUNT = "denial_count"  # every refused tool call of a vibe run (the `denied` list keeps only the first five)
-# Haiku context fill (no local model): model and turn cap, read from env HAIKU_CONTEXT_MODEL / HAIKU_CONTEXT_TURNS
-HAIKU_CONTEXT_MODEL = os.environ.get("HAIKU_CONTEXT_MODEL", MODEL_HAIKU)  # model of the prepared-context fill when no local model is available
-HAIKU_CONTEXT_TURNS = int(os.environ.get("HAIKU_CONTEXT_TURNS", "6"))  # turn cap of that fill; its failure leaves the context part out
 CONTEXT_FALLBACK_MODEL = MODEL_HAIKU  # audit context "Related, unchanged" when the local model is down: one headless session on this model
 CONTEXT_FALLBACK_TURNS = 6  # turn cap of that session; its failure leaves the section at the RELATED_DOWN line
-CONTEXT_FALLBACK_FILES = (
-    8  # Haiku plan-context fill: files per part (the files the request names; the files the lp find hits name) whose lp outline the fill gets
-)
-CONTEXT_FALLBACK_CHARS = 6000  # Haiku plan-context fill: size cap of the whole prompt; the request keeps at most a third of it, so the lp part is never cut out
-CONTEXT_FALLBACK_FIND_CHARS = 400  # Haiku plan-context fill: request chars sent as the `lp find` query
-CONTEXT_FALLBACK_FIND_S = 90  # Haiku plan-context fill: timeout of the `lp find` search
 GATE_KIND_TASK, GATE_KIND_MERGE, GATE_KIND_FULL = (
     "task",
     "merge",

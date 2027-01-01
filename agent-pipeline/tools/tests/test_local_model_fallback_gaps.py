@@ -4,7 +4,6 @@ import contextlib
 import io
 import json
 import os
-import shlex
 import sys
 import tempfile
 import unittest
@@ -13,11 +12,11 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import plan_context, plan_context_parts, prereview
-from pipeline import audit_phases, briefs_leads, metrics, stage_recall, steps_gate
+from haiku import haiku_answer
+from localmodel import prereview
+from pipeline import metrics, steps_gate
 from pipeline import phase_context as pipeline_phase_context
 from pipeline import session as session_mod
-from pipeline.context_fallback import context_fallback, haiku_answer
 from pipeline.ctx import Ctx
 from pipeline.run import Run
 from search import local as search_local
@@ -57,13 +56,8 @@ class LocalModelFallbackGapTest(unittest.TestCase):
     def _ctx(self, session):
         return Ctx(Run(stage="s", dir=self.d, session=session))
 
-    def _haiku(self, c, session):
-        """The Haiku fill as the call sites wire it: one metered session through the context_fallback helper."""
-        a = SimpleNamespace(session=session)
-        return a, lambda t: context_fallback(a, c, self.d, t)
-
     def test_pipeline_phase_context_keeps_down_lines(self):
-        """pipeline/phase_context.py phase_context takes no fallback: a down digest line stays in the text, no Haiku session runs. The Haiku fill is tested through localmodel plan_context (test_phase_context_haiku)."""
+        """pipeline/phase_context.py phase_context takes no fallback: a down digest line stays in the text, no Haiku session runs. The code search that takes its place is tested through localmodel plan_context (test_phase_context_local_down)."""
         calls: list[list[str]] = []
         phase = {"dir": "phase-1", "goal": "goal text", "paths": [], "done_when": "done"}
         fdir = os.path.join(self.d, ".work", "feat")
@@ -75,34 +69,6 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         ):
             text = pipeline_phase_context.phase_context(self.d, fdir, phase, {}, digest=lambda r, t, k: ["(local model down: gone)"])
         self.assertIn("(local model down: gone)", text)
-        self.assertEqual(calls, [])
-
-    def test_plan_context_section_digest_falls_back_to_haiku(self):
-        """localmodel/plan_context.py phase_context gap: the local model is down, the phase digest asks Haiku through context_fallback."""
-        calls: list[list[str]] = []
-        session = _session(HAIKU_TEXT, calls)
-        c = self._ctx(session)
-        _a, fallback = self._haiku(c, session)
-        with (
-            mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
-            mock.patch.object(plan_context_parts, "model_files", side_effect=RuntimeError("model gone")),
-            mock.patch("search.leadparts.outline_lines", return_value=[]),
-            mock.patch("search.leadparts.symbol_lines", return_value=[]),
-        ):
-            lines = plan_context._phase_digest(self.d, "goal text", {"mode": "section"}, fallback=fallback)
-        self.assertIn(HAIKU_TEXT, "\n".join(lines))
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(len(_metric_rows(c)), 1)
-
-    def test_plan_context_without_fallback_keeps_down_lines(self):
-        """Mutation check for the gap above: no fallback, no Haiku session, the down line stays."""
-        calls: list[list[str]] = []
-        with (
-            mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
-            mock.patch.object(plan_context_parts, "model_files", side_effect=RuntimeError("model gone")),
-        ):
-            lines = plan_context._phase_digest(self.d, "goal text", {"mode": "section"}, fallback=None)
-        self.assertTrue(any(ln.startswith("(local model down") for ln in lines))
         self.assertEqual(calls, [])
 
     def test_prereview_down_falls_back_to_haiku(self):
@@ -259,90 +225,6 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         self.assertIn("haiku fail", buf.getvalue())
         self.assertEqual(len(calls), 1)
         self.assertEqual(len(_metric_rows(c)), 1)
-
-    def test_search_leads_down_falls_back_to_haiku(self):
-        """pipeline/briefs_leads.py search_leads gap: local.py find fails, the Haiku lead fill answers."""
-        calls: list[list[str]] = []
-        session = _session(HAIKU_TEXT, calls)
-        c = self._ctx(session)
-        _a, fallback = self._haiku(c, session)
-        with (
-            mock.patch.object(briefs_leads, "run_py", side_effect=RuntimeError("model gone")),
-            mock.patch.object(briefs_leads, "extra_leads", return_value=""),
-            mock.patch("search.leadparts.outline_lines", return_value=[]),
-            mock.patch("search.leadparts.symbol_lines", return_value=[]),
-        ):
-            out = briefs_leads.search_leads(self.d, "goal text", fallback=fallback)
-        self.assertIn(HAIKU_TEXT, out)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(len(_metric_rows(c)), 1)
-
-    def test_stage_context_down_falls_back_to_haiku(self):
-        """pipeline/stage_recall.py stage_context gap: the plan-context file reports the local model down, the Haiku fill is appended."""
-        calls: list[list[str]] = []
-        session = _session(HAIKU_TEXT, calls)
-        c = self._ctx(session)
-        _a, fallback = self._haiku(c, session)
-        sdir = os.path.join(self.d, ".work", "s")
-        os.makedirs(sdir)
-        cf = Path(sdir, "plan-context.md")
-        cf.write_text("(local model down: gone)\n", encoding="utf-8")
-        with (
-            mock.patch.object(stage_recall, "changed_files", return_value=["a.py"]),
-            mock.patch.object(stage_recall, "_stage_tasks", return_value=[("task-1.md", "t", ["a.py"], "done")]),
-            mock.patch.object(stage_recall, "find_context_files", return_value=[str(cf)]),
-            mock.patch.object(stage_recall, "all_recall", return_value=(1, 1, [])),
-            mock.patch.object(stage_recall, "named_count", return_value=1),
-            mock.patch.object(stage_recall, "_log_recall"),
-            mock.patch("search.leadparts.outline_lines", return_value=[]),
-            mock.patch("search.leadparts.symbol_lines", return_value=[]),
-        ):
-            text = stage_recall.stage_context(self.d, sdir, "b", "h", {}, fallback=fallback)
-        self.assertIn(HAIKU_TEXT, text)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(len(_metric_rows(c)), 1)
-
-    def test_reaudit_plan_vs_changes_step_falls_back_to_haiku(self):
-        """pipeline/audit_phases.py reaudit_context_steps gap: the re-audit's plan-vs-changes command, run as built, reaches the Haiku fill of plan_context stage when the local model is down: one Haiku answer, one metrics row."""
-        made: list[dict] = []
-
-        def fake_step(sid, *args, **kw):
-            made.append({"id": sid, "cmd": next((x for x in args if isinstance(x, str) and " " in x), "")})
-            return made[-1]
-
-        a = SimpleNamespace(stage="s", dir=self.d)
-        with (
-            mock.patch.object(audit_phases, "audit_base", return_value="b"),
-            mock.patch.object(audit_phases, "stage_work_branch", return_value="h"),
-            mock.patch.object(audit_phases, "tool_cmd", side_effect=lambda p: f"python3 {p}"),
-            mock.patch.object(audit_phases, "block_args", return_value=""),
-            mock.patch.object(audit_phases, "step", side_effect=fake_step),
-        ):
-            audit_phases.reaudit_context_steps(a, {}, "audits", True, "-2")
-        cmd = next(s["cmd"] for s in made if s["id"] == "plan-vs-changes-2")
-        tokens = shlex.split(cmd)
-        argv = tokens[tokens.index("stage") :]
-        argv[argv.index("--out") + 1] = os.path.join(self.d, "plan-vs-changes.md")
-        calls: list[list[str]] = []
-        session = _session(HAIKU_TEXT, calls)
-
-        def local_down_stage_context(repo, sdir, base, head, cfg=None, fallback=None):
-            """The local model is down: the stage context asks the fallback for its fill."""
-            return fallback("stage context of s: plan vs changes") if fallback else ""
-
-        with (
-            mock.patch.object(plan_context, "stage_context", side_effect=local_down_stage_context),
-            mock.patch.object(session_mod, "session_of", return_value=session),
-            mock.patch.object(metrics, "session_line") as line,
-            mock.patch("search.leadparts.outline_lines", return_value=[]),
-            mock.patch("search.leadparts.symbol_lines", return_value=[]),
-            contextlib.redirect_stdout(io.StringIO()),
-        ):
-            self.assertEqual(plan_context.main(argv), 0)
-        out = Path(self.d, "plan-vs-changes.md").read_text(encoding="utf-8")
-        self.assertIn(HAIKU_TEXT, out)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(line.call_count, 1)
 
 
 if __name__ == "__main__":

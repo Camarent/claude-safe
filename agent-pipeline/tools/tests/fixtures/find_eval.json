@@ -1,0 +1,100 @@
+{
+ "files": {
+  "shop/billing/invoice.py": "\"\"\"Invoices: what a customer owes for an order.\"\"\"\nfrom shop.tax import rate_for\n\n\ndef total_due(order):\n    \"\"\"Sum of the order lines plus tax.\"\"\"\n    net = sum(line.price * line.count for line in order.lines)\n    return net * (1 + rate_for(order.country))\n\n\ndef write_off(invoice, reason):\n    \"\"\"Mark an unpaid invoice as lost.\"\"\"\n    invoice.state = 'lost'\n    invoice.reason = reason\n",
+  "shop/tax.py": "\"\"\"Tax rates per country.\"\"\"\nRATES = {'DE': 0.19, 'FR': 0.2}\n\n\ndef rate_for(country):\n    return RATES.get(country, 0.0)\n",
+  "shop/mail/receipt.py": "\"\"\"The receipt mail a buyer gets after payment.\"\"\"\nfrom shop.billing.invoice import total_due\n\n\ndef receipt_text(order):\n    return f'Thank you, you paid {total_due(order)}'\n",
+  "web/src/cart.ts": "// The cart of the web page: items the visitor wants to buy.\nexport interface CartItem { sku: string; count: number }\n\nexport function addToCart(items: CartItem[], sku: string): CartItem[] {\n  return [...items, { sku, count: 1 }];\n}\n\nexport function emptyCart(): CartItem[] {\n  return [];\n}\n",
+  "web/src/login.ts": "// Sign-in form: checks the password and keeps the session.\nexport function signIn(name: string, password: string): Promise<boolean> {\n  return fetch('/session', { method: 'POST', body: JSON.stringify({ name, password }) }).then((r) => r.ok);\n}\n",
+  "web/src/theme.ts": "// Dark and light colours of the page.\nexport function applyTheme(dark: boolean): void {\n  document.body.className = dark ? 'dark' : 'light';\n}\n",
+  "stock/warehouse.go": "// Package stock counts the goods on the shelves.\npackage stock\n\n// Reserve takes goods off the shelf for an order.\nfunc Reserve(sku string, count int) error {\n\treturn nil\n}\n",
+  "stock/restock.go": "package stock\n\n// Restock orders new goods from the supplier when a shelf runs low.\nfunc Restock(sku string, limit int) bool {\n\treturn limit > 0\n}\n",
+  "label/src/barcode.rs": "//! Barcodes printed on the parcel.\n\n/// Draws the bars of a parcel number.\npub fn draw_barcode(number: &str) -> Vec<u8> {\n    number.bytes().collect()\n}\n",
+  "label/src/address.rs": "//! The address block of a parcel label.\n\npub fn format_address(name: &str, street: &str) -> String {\n    format!(\"{name}\\n{street}\")\n}\n",
+  "tests/test_invoice.py": "from shop.billing.invoice import total_due\n\n\ndef test_total_due_adds_tax():\n    assert total_due(None) is None\n",
+  "docs/billing.md": "# Billing\n\n## Totals\n\n`total_due` adds the tax of the buyer's country to the order lines.\n",
+  "docs/parcels.md": "# Parcels\n\nA parcel label has an address block and a barcode.\n"
+ },
+ "records": [
+  {
+   "stage": "first",
+   "tasks": [
+    {
+     "id": "task-1",
+     "title": "Parcels to islands get the right postage",
+     "edited": [
+      "label/src/address.rs",
+      "stock/warehouse.go"
+     ]
+    },
+    {
+     "id": "task-2",
+     "title": "Night mode keeps its colours after a reload",
+     "edited": [
+      "web/src/theme.ts"
+     ]
+    }
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "q": "The tax of a country is added to what the customer owes",
+   "files": [
+    "shop/tax.py",
+    "shop/billing/invoice.py"
+   ],
+   "at": 2000
+  },
+  {
+   "q": "Empty the cart after the order is paid",
+   "files": [
+    "web/src/cart.ts"
+   ],
+   "at": 2000
+  },
+  {
+   "q": "Sign-in says why the password was refused",
+   "files": [
+    "web/src/login.ts"
+   ],
+   "at": 2000
+  },
+  {
+   "q": "`draw_barcode` refuses an empty parcel number",
+   "files": [
+    "label/src/barcode.rs"
+   ],
+   "at": 2000
+  },
+  {
+   "q": "Order goods from the supplier earlier when a shelf runs low",
+   "files": [
+    "stock/restock.go"
+   ],
+   "at": 2000
+  },
+  {
+   "q": "The receipt mail names the sum the buyer paid",
+   "files": [
+    "shop/mail/receipt.py"
+   ],
+   "at": 2000
+  },
+  {
+   "q": "Fix the postage for islands",
+   "files": [
+    "label/src/address.rs",
+    "stock/warehouse.go"
+   ],
+   "at": 2000
+  },
+  {
+   "q": "Night mode is lost again",
+   "files": [
+    "web/src/theme.ts",
+    "web/src/not_there_yet.ts"
+   ],
+   "at": 2000
+  }
+ ]
+}

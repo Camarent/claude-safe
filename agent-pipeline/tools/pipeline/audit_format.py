@@ -9,7 +9,6 @@ from typing import NamedTuple
 
 from . import gitx
 from .audit_web_phases import UI_SHOTS_FLAG, ui_shots_brief
-from .briefs import leads_for, read_head
 from .briefs_text import BASH_NOTE, tail
 from .briefs_webtest import ux_flows_note
 from .configuration import (
@@ -30,7 +29,6 @@ from .configuration import (
     PLAN_FILE,
     PRACTICES_DIR,
     REAUDIT_OLDER_HEADING,
-    TASKS_FILE,
     VERDICT_PREFIX,
     WORK_DIR,
     allowed,
@@ -100,13 +98,6 @@ def range_note(a, cfg, rng) -> str:
         write_text(os.path.join(a.dir, rel), "\n".join(rng.files) + "\n")
         return text + f" The {len(rng.files)} changed files are listed in {rel}."
     return text + " Changed files: " + ", ".join(rng.files) + "."
-
-
-ANGLE = {
-    "sec-auditor": "untrusted input, escaping into generated HTML, parsing, path handling, secrets",
-    "arch-auditor": "module boundaries, duplication, layering, dead code",
-    "ux-reviewer": "rendering, layout, keyboard and touch handling",
-}
 
 
 # report text line 1 `# <name>, <branch> (<sha>)`: the audited sha the re-audit diff starts from (that line only)
@@ -375,6 +366,5 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
         )
         + (f" Effort is high because: {flags['why']}." if effort == "high" else "")
         + BASH_NOTE
-        + leads_for(a, k + suffix, ANGLE.get(ag, "") + " " + read_head(a, TASKS_FILE, 400))
         + _audit_tail(a, ag, suffix, esc)
     )

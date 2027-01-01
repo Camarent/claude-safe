@@ -1,4 +1,4 @@
-"""The Haiku fill runs whenever the local model gives no answer. Cases: off (STRATA=0), offline (no answer), silent (an answer with no file) and failing (the call raises), for the initial plan (goal text, plan_run.code_context) and the phase plan (plan_context.phase_context). Test doubles only: the local model, lp and the Haiku fill are mocks; temp dir, no real model or Haiku call."""
+"""The answer pack of the code search is in the plan context whether or not the local model gives an answer. Cases: off (STRATA=0), offline (no answer), silent (an answer with no file) and failing (the call raises), for the initial plan (goal text, plan_run.code_context) and the phase plan (plan_context.phase_context). Test doubles only: the local model and lp are mocks; temp dir, no real model."""
 
 import os
 import shutil
@@ -18,7 +18,7 @@ FEATURE = "f"
 GOAL = "Change `run_step` in src/app.py to retry."
 PHASE_DIR = "phase-1"
 PHASE = {"dir": PHASE_DIR, "goal": GOAL, "paths": ["src/app.py"], "done_when": "tests pass"}
-FILL = "- src/app.py: run_step (Haiku: retry loop)"
+FILL = "- src/app.py: run_step (found)"
 NAMED_LINE = "- src/app.py: run_step (local model)"
 MARK = f"({LOCAL_MODEL_DOWN_MARKER}"
 
@@ -46,12 +46,11 @@ class InitialPlanSilentTest(_Base):
         self.out = os.path.join(self.d, WORK_DIR, FEATURE, PLAN_CONTEXT_FILE)
         self.a = SimpleNamespace(feature=FEATURE, dir=self.d, session=None)
         self.env = self.start(mock.patch.dict(os.environ, {"STRATA": "1"}))
-        self.fill = self.start(mock.patch.object(plan_run, "context_fallback", return_value=FILL))
+        self.search = self.start(mock.patch("pipeline.code_pack.pack_section", return_value=[FILL]))
         self.start(mock.patch.object(plan_run, "repo_dir", return_value=self.d))
         self.start(mock.patch.object(plan_run, "project", return_value="proj"))
         self.start(mock.patch("search.ctx_config.ctx_config", return_value={}))
         self.start(mock.patch("search.ctx_config.ensure_index"))
-        self.start(mock.patch.object(plan_context, "_lead_sections", return_value=([], 0)))
         self.start(mock.patch.object(plan_context, "seed_leads", return_value=""))
         self.pick = self.start(mock.patch.object(plan_context, "pick_roots", return_value=[self.d]))
         self.model_files = self.start(mock.patch.object(plan_context_parts, "model_files", return_value=[]))
@@ -62,54 +61,49 @@ class InitialPlanSilentTest(_Base):
         self.explore = self.start(mock.patch("localmodel.explore.explore", return_value=None))
 
     def _run(self):
-        return plan_run.code_context(self.a, GOAL)
+        """-> the text of plan-context.md after the planner's context step."""
+        self.assertIn("plan-context.md", plan_run.code_context(self.a, GOAL))
+        with open(self.out, encoding="utf-8") as fh:
+            return fh.read()
 
     def _goal_text(self):
         return plan_context.goal_context(self.d, GOAL, CTX_DEFAULTS)
 
-    def test_off_calls_haiku_fill(self):
+    def test_off_asks_no_model(self):
         os.environ["STRATA"] = "0"
-        self._run()
+        text = self._run()
         self.explore.assert_not_called()
-        self.fill.assert_called_once()
+        self.model_files.assert_not_called()
+        self.assertIn(FILL, text)
+        self.assertNotIn(MARK, text)
 
-    def test_offline_calls_haiku_fill(self):
-        self._run()
+    def test_offline_keeps_the_pack_and_says_so(self):
+        text = self._run()
         self.explore.assert_called_once()
-        self.fill.assert_called_once()
+        self.assertIn(FILL, text)
+        self.assertIn(MARK, text)
 
-    def test_silent_calls_haiku_fill(self):
-        self.explore.return_value = []
-        self._run()
-        self.fill.assert_called_once()
-
-    def test_failing_calls_haiku_fill(self):
+    def test_failing_model_keeps_the_pack_and_says_so(self):
         self.explore.side_effect = RuntimeError("strata socket")
-        out = self._run()
-        self.fill.assert_called_once()
-        self.assertIn("plan-context.md", out)
-        with open(self.out, encoding="utf-8") as fh:
-            self.assertIn(FILL, fh.read())
+        with mock.patch.object(plan_context, "swallowed") as logged:
+            text = self._run()
+        logged.assert_called_once()
+        self.assertIn(FILL, text)
+        self.assertIn(MARK, text)
 
-    def test_silent_goal_text_carries_the_down_marker(self):
-        os.environ["STRATA"] = "0"
-        self.assertIn(MARK, self._goal_text())
-
-    def test_one_repo_naming_a_file_leaves_no_marker_and_no_fill(self):
+    def test_every_picked_repo_has_its_pack(self):
         self.pick.return_value = [self.d, self.nested]
         self.model_files.side_effect = lambda root, text, cfg: ["src/app.py"] if root == self.d else []
         self.digest.return_value = [NAMED_LINE]
         text = self._goal_text()
+        self.assertEqual([c.args[0] for c in self.search.call_args_list], [self.d, self.nested])
+        self.assertIn(NAMED_LINE, text)
         self.assertNotIn(MARK, text)
-        self._run()
-        self.fill.assert_not_called()
 
-    def test_empty_fill_keeps_the_lp_leads_of_the_marked_text(self):
+    def test_no_pack_is_said(self):
         os.environ["STRATA"] = "0"
-        self.fill.return_value = ""
-        self._run()
-        with open(self.out, encoding="utf-8") as fh:
-            self.assertIn(MARK, fh.read())
+        self.search.return_value = []
+        self.assertIn("(`lp find` gave nothing for ", self._goal_text())
 
 
 class PhaseSilentTest(_Base):
@@ -118,7 +112,7 @@ class PhaseSilentTest(_Base):
         self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
         self.feature_dir = os.path.join(self.repo, WORK_DIR, FEATURE)
         os.makedirs(self.feature_dir)
-        self.fallback = mock.Mock(return_value=FILL)
+        self.search = self.start(mock.patch.object(plan_context, "pack_section", return_value=[FILL]))
         self.start(mock.patch.object(plan_context, "_phase_key", return_value={"goal": "g", "head": "h"}))
         self.start(mock.patch("pipeline.phase_context.ensure_index"))
         self.start(mock.patch.object(plan_context, "pick_roots", return_value=[self.repo]))
@@ -133,35 +127,35 @@ class PhaseSilentTest(_Base):
         self.start(mock.patch.dict(os.environ, {"STRATA": "1"}))
 
     def _build(self):
-        return plan_context.phase_context(self.repo, self.feature_dir, PHASE, CTX_DEFAULTS, self.fallback)
+        return plan_context.phase_context(self.repo, self.feature_dir, PHASE, CTX_DEFAULTS)
 
-    def test_off_calls_haiku_fill_without_explore_or_section(self):
+    def test_off_uses_the_pack_without_explore_or_section(self):
         self.strata_up.return_value = False
         text = self._build()
         self.explore.assert_not_called()
         self.model_files.assert_not_called()
-        self.fallback.assert_called_once()
+        self.search.assert_called_once()
         self.assertIn(FILL, text)
 
-    def test_offline_calls_haiku_fill(self):
+    def test_offline_uses_the_pack(self):
         text = self._build()
         self.explore.assert_called_once()
-        self.fallback.assert_called_once()
+        self.search.assert_called_once()
         self.assertIn(FILL, text)
 
-    def test_silent_explorer_runs_section_then_haiku_fill(self):
+    def test_silent_explorer_runs_section_then_the_pack(self):
         self.explore.return_value = []
         text = self._build()
         self.model_files.assert_called_once()
-        self.fallback.assert_called_once()
+        self.search.assert_called_once()
         self.assertIn(FILL, text)
 
-    def test_failing_explorer_is_logged_and_haiku_fill_runs(self):
+    def test_failing_explorer_is_logged_and_the_pack_is_used(self):
         self.explore.side_effect = RuntimeError("strata socket")
         text = self._build()
         self.swallowed.assert_called_once()
         self.assertEqual(self.swallowed.call_args[0][0], "plan_context.explore_digest")
-        self.fallback.assert_called_once()
+        self.search.assert_called_once()
         self.assertIn(FILL, text)
 
 

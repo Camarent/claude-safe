@@ -12,22 +12,9 @@ from localmodel import plan_context_parts
 from localmodel import plan_context_parts as parts  # the naming group lives here (task-17 split)
 from pipeline import stage_recall
 from search import ctx_config as cc
-from search import leadparts, leads_docs
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1 = "task-1"  # task id; asserts use this name, not a literal (path-dependent check)
-
-
-def fake_lp(table):
-    """lp stub: answers by the first key whose words are prefixes of the args (more specific keys first), else empty like a missing server."""
-
-    def run(repo, *a, t=60):
-        for k, v in table.items():
-            if len(a) >= len(k) and all(a[i].startswith(k[i]) for i in range(len(k))):
-                return v
-        return ""
-
-    return run
 
 
 _NO_EXPLORE = mock.patch("localmodel.explore.explore", return_value=None)  # the explorer would call a real Strata
@@ -39,40 +26,6 @@ def setUpModule():
 
 def tearDownModule():
     _NO_EXPLORE.stop()
-
-
-class GoalContext(unittest.TestCase):
-    def setUp(self):
-        self._lp, self._lp2, self._mf = pc.lp, leadparts.lp, plan_context_parts.model_files
-        plan_context_parts.model_files = lambda *a: []
-        self.repo = tracked_mkdtemp()
-        os.makedirs(f"{self.repo}/src")
-        open(f"{self.repo}/src/a.py", "w").close()
-
-    def tearDown(self):
-        pc.lp, leadparts.lp, plan_context_parts.model_files = self._lp, self._lp2, self._mf
-
-    def test_collects_find_symbols_outline_and_tests(self):
-        pc.lp = leadparts.lp = fake_lp(
-            {
-                ("find", "tests for"): "tests/a_test.py:1-9  keyword\nsrc/a.py:1-2  keyword\n",
-                ("find",): "src/a.py:10-20  symbol function make\n",
-                ("nav", "symbols"): "src/a.py:10  function make\n",
-                ("nav", "outline"): "10:1  function make\n",
-            }
-        )
-        out = pc.goal_context(self.repo, "Change `make` so it rejects empty names")
-        self.assertIn("src/a.py:10-20", out)
-        self.assertIn("`make`: src/a.py:10", out)
-        self.assertIn("src/a.py: make@10", out)
-        self.assertIn("tests/a_test.py", out)
-        self.assertNotIn("src/a.py:1-2", out.split("## tests")[-1])  # only test-looking paths in the tests section
-
-    def test_fails_open_when_lp_answers_nothing(self):
-        pc.lp = leadparts.lp = fake_lp({})
-        out = pc.goal_context("/x", "anything")
-        self.assertIn("(no answer)", out)
-        self.assertNotIn("## symbols", out)
 
 
 class StageContext(unittest.TestCase):
@@ -208,10 +161,6 @@ class ModelFiles(unittest.TestCase):
         self.assertIn("indexing", said)
         self.assertIn("/new", said)
         self.assertNotIn("/old", said)
-
-    def test_code_files(self):
-        ctx = "### code (most-named first)\n- tools/a.py - Does A.\n    CONTRACT.md:2: x\n- tools/b.py\n### tests\n- tools/: t.py\n"
-        self.assertEqual(leads_docs.code_files(ctx), ["tools/a.py", "tools/b.py"])
 
     def test_naming_is_cached_per_section_and_survives_a_new_run(self):
         calls = []

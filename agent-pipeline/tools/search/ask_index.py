@@ -25,7 +25,7 @@ from pipeline.configuration import (
 from pipeline.prompt_move import is_prompt_note_path
 from pipeline.util import swallowed
 
-from search import checkouts, ctags
+from search import checkouts, ctags, history
 from search.chunks import build_order, spans_for
 
 SKIP_DIRS = {
@@ -174,9 +174,10 @@ def connect(root, fresh=False):
     db = os.path.join(d, "index.db")
     if not os.path.exists(os.path.join(d, ".gitignore")):
         Path(os.path.join(d, ".gitignore")).write_text("*\n", encoding="utf-8")  # index never gets committed, in any project
-    if fresh and os.path.exists(db):
-        os.remove(db)
-    con = sqlite3.connect(db)
+    if fresh:
+        for f in (db, f"{db}-journal"):  # a journal left by the old file would be played into the new one
+            Path(f).unlink(missing_ok=True)
+    con = sqlite3.connect(db, timeout=tool_setting("ASK_DB_TIMEOUT_S"))  # the background build may hold the file while a search opens it
     if con.execute("pragma user_version").fetchone()[0] != SCHEMA:
         for t in ("files", "symbols", "spans", "chunks", "vecs"):
             con.execute(f"drop table if exists {t}")
@@ -184,10 +185,12 @@ def connect(root, fresh=False):
     con.executescript("""create table if not exists files(path text primary key, mtime real, size int, sha text);
         create table if not exists symbols(path text, line int, kind text, name text, scope text);
         create index if not exists sym_name on symbols(name);
+        create index if not exists sym_path on symbols(path, line);
         create table if not exists spans(id integer primary key, path text, start int, stop int);
         create index if not exists span_path on spans(path, start);
         create table if not exists vecs(id integer primary key, v blob);
         create virtual table if not exists chunks using fts5(body, tokenize='porter unicode61');""")
+    con.executescript(history.TABLES)
     return con
 
 
@@ -358,21 +361,22 @@ def embed_pending(con, root, go_on=lambda: True):
     return done, len(todo) - done
 
 
-def vector_ranked(con, question, n=80):
-    """Span ids by cosine similarity to the question (empty when no embedder, or when too many chunks have no vector yet)."""
+def nearest(con, questions, n) -> list[list[int]]:
+    """For each of QUESTIONS the N span ids closest to it in meaning, best first (none without an embedder, or when too many chunks have no vector yet)."""
+    none: list[list[int]] = [[] for _ in questions]
     if not vectors_usable(con):
-        return []
+        return none
     m = embedder()
     if m is None:
-        return []
+        return none
     import numpy as np
 
     rows = con.execute("select id, v from vecs").fetchall()
     if not rows:
-        return []
+        return none
     mat = np.frombuffer(b"".join(r[1] for r in rows), dtype="float32").reshape(len(rows), -1)
-    q = np.asarray(next(iter(m.query_embed([question]))), dtype="float32")
-    return [rows[j][0] for j in np.argsort(-(mat @ q))[:n]]
+    vectors = (next(iter(m.query_embed([q]))) for q in questions)  # one by one: a batch is padded to its longest text
+    return [[rows[j][0] for j in np.argsort(-(mat @ np.asarray(v, dtype="float32")))[:n]] for v in vectors]
 
 
 def refresh(root, fresh=False, patience=None):
@@ -476,15 +480,15 @@ def _store_chunks(con, root, rel, symlines):
 
 
 def _refresh(root, fresh):
-    con = connect(root, fresh)
-    known = {p: (m, s, h) for p, m, s, h in con.execute("select path, mtime, size, sha from files")}
-    now, changed, shas = _scan_files(con, root, known)
-    gone = [p for p in known if p not in now]
-    _drop_files(con, changed + gone)
-    symlines = _store_symbols(con, root, changed)
-    for rel in changed:
-        if _store_chunks(con, root, rel, symlines):
-            con.execute("insert into files values (?,?,?,?)", (rel, *now[rel], shas[rel]))
-    con.commit()
-    con.close()
+    with contextlib.closing(connect(root, fresh)) as con:
+        known = {p: (m, s, h) for p, m, s, h in con.execute("select path, mtime, size, sha from files")}
+        now, changed, shas = _scan_files(con, root, known)
+        gone = [p for p in known if p not in now]
+        _drop_files(con, changed + gone)
+        symlines = _store_symbols(con, root, changed)
+        for rel in changed:
+            if _store_chunks(con, root, rel, symlines):
+                con.execute("insert into files values (?,?,?,?)", (rel, *now[rel], shas[rel]))
+        history.refresh(con, root, words)
+        con.commit()
     return len(changed), len(gone)

@@ -31,7 +31,6 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
-from .context_fallback import context_fallback
 from .ctx import Ctx
 from .phase_context import brief_digest
 from .plan_brief_rules import brief_rules
@@ -49,6 +48,7 @@ from .plan_run_stats import explore_stats
 from .report_input import reports_env
 from .request_entries import ensure, planner_rules
 from .run import Run
+from .stage_recall import context_paths
 from .tasks import parse_flags
 from .util import TOOLS, read_text, swallowed, write_text
 from .verdicts import stricter_verdict, verdict
@@ -182,32 +182,13 @@ def check_now(a, goal="") -> tuple[int, list[str]]:
     return n + len(refusals), [*refusals, *probs, *publish_problems(a, goal)]
 
 
-def _goal_text(repo, goal, cfg, explore_log) -> str:
-    """plan_context.goal_context text; "" when the local model call raised (the caller falls back)."""
-    from localmodel import plan_context
-
-    try:
-        return plan_context.goal_context(repo, goal, cfg, explore_log)
-    except Exception as ex:  # noqa: BLE001  # KEEP: a local model that raises is down: the Haiku fill covers it
-        swallowed("plan_run.code_context.local_model", ex)
-        return ""
-
-
-def _local_model_down(text) -> bool:
-    """-> True when the plan-context text is empty or carries a line plan_context writes when the local model failed."""
-    from localmodel import plan_context
-
-    return not text or any(m in text for m in plan_context.DEGRADED_MARKERS)
-
-
 def code_context(a, goal) -> str:
-    """Write .work/<feature>/plan-context.md (lp leads for the request) and -> the prompt sentence naming it, or "" when nothing could be made. Never raises."""
+    """Write .work/<feature>/plan-context.md (the answer pack for the request) and -> the prompt sentence naming it, or "" when there is none. Never raises."""
     if os.environ.get(ENV_NO_CONTEXT):
         return ""
     try:
         sys.path.insert(0, TOOLS)
         from search.ctx_config import ctx_config, ensure_index
-        from search.leads_docs import code_files
 
         try:
             repo = repo_dir(a.dir, project(a.dir))
@@ -219,9 +200,9 @@ def code_context(a, goal) -> str:
         c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
         step(c, "context", "start")
         ensure_index(a.dir, cfg)
-        text = _goal_text(repo, goal, cfg, out + ".explore.log")
-        if _local_model_down(text):
-            text = context_fallback(a, c, repo, goal) or text  # an empty fill keeps the lp leads of the marked text
+        from localmodel import plan_context
+
+        text = plan_context.goal_context(repo, goal, cfg, out + ".explore.log")
         if text:
             write_text(out, text)
         elif os.path.exists(out):
@@ -234,14 +215,14 @@ def code_context(a, goal) -> str:
             secs=int(tm[1]) if tm else 0,
             index_secs=int(tm[2]) if tm else 0,
             local_model_secs=int(tm[3]) if tm else 0,
-            code_files=len(code_files(text)),
+            code_files=len(context_paths(text)),
         )
         tm = re.search(r"built in (\d+) s: index (\d+) s, local model (\d+) s", text)
         metrics.event(
             Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None))),
             "context",
             chars=len(text),
-            code_files=len(code_files(text)),
+            code_files=len(context_paths(text)),
             secs_total=int(tm[1]) if tm else 0,
             secs_index=int(tm[2]) if tm else 0,
             secs_model=int(tm[3]) if tm else 0,
@@ -251,8 +232,11 @@ def code_context(a, goal) -> str:
         if not text:
             return ""
         return (
-            "Code context for this request, made by script with lp (read it first; "
-            f"`text hits` are an unverified word search): .work/{a.feature}/plan-context.md\n"
+            f"Read this first: .work/{a.feature}/plan-context.md, the definitions, files, tests and docs the request points at, "
+            "made by script with `lp find`. "
+            "It is a start, not the answer: on past features it named about 40 % of the files the plan ended with, "
+            "and about one listed file in three was right. "
+            'So search each part of the request yourself with `lp find "question"`, then follow the names with `lp nav`.\n'
         )
     except Exception as ex:  # noqa: BLE001  # KEEP: the code context is optional; logged, the plan runs without it
         swallowed("plan_run.code_context", ex)
