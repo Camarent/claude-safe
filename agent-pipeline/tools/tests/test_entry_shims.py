@@ -14,7 +14,12 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 class EntryShimTest(unittest.TestCase):
     def run_shim(self, name):
         out = io.StringIO()
-        with mock.patch.object(sys, "argv", [name, "--help"]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        with (
+            mock.patch.object(sys, "argv", [name, "--help"]),
+            mock.patch.dict(os.environ),  # wave.py marks its process as a driver run
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(out),
+        ):
             try:
                 runpy.run_path(os.path.join(TOOLS, name), run_name="__main__")
             except SystemExit as e:

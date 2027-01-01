@@ -226,7 +226,12 @@ class WaveDryRunTests(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(tmp.name)
         argv = [WAVE, "run", "F", "--dry-run", "--dir", tmp.name]
-        with mock.patch.object(sys, "argv", argv), mock.patch("subprocess.Popen", trap), self.assertRaises(SystemExit):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch("subprocess.Popen", trap),
+            mock.patch.dict(os.environ),  # wave.py marks its process as a driver run
+            self.assertRaises(SystemExit),
+        ):
             import runpy
 
             runpy.run_path(WAVE, run_name="__main__")

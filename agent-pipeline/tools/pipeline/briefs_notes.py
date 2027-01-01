@@ -10,6 +10,7 @@ from .briefs_leads import PATTERN_RE
 from .configuration import (
     AFFECTED_RUN_MAX,
     AFFECTED_SOURCE_ROOT_KEY,
+    BRIEF_TURNS_RE,
     CLAUDE_FILE,
     DB_START_PREFIX,
     DEV_FORMAT_CMD_KEY,
@@ -172,9 +173,14 @@ def guidelines_pointer(task_file, ws) -> str:
     return GUIDELINES_POINTER.format(files=" ".join(_guideline_files(task_file, ws)))
 
 
+def without_estimate(task_text: str) -> str:
+    """-> TASK_TEXT without the planner's `turns <= N` line: it sizes the task for the plan, and a dev that reads it stops at N with work left."""
+    return re.sub(rf"(?m){BRIEF_TURNS_RE}\n?", "", task_text)
+
+
 def task_part(task_file) -> str:
-    """Brief part with the whole task file."""
-    return f"\n{TASK_TEXT_HEAD.format(path=task_file)}\n{read_text(task_file).strip() or TASK_TEXT_NONE}\n{TASK_TEXT_END}\n"
+    """Brief part with the task text, all but the planner's size estimate."""
+    return f"\n{TASK_TEXT_HEAD.format(path=task_file)}\n{without_estimate(read_text(task_file)).strip() or TASK_TEXT_NONE}\n{TASK_TEXT_END}\n"
 
 
 def last_report_file(evs, tid) -> str:
