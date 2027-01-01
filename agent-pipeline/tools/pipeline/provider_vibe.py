@@ -31,6 +31,7 @@ from .configuration import (
     ENV_SCRATCH_DIR,
     PROVIDER_API_HOSTS,
     VIBE_BLOCKED_MARK,
+    VIBE_FAILURE_TURN_CAP,
     VIBE_NO_VERDICT_NOTE,
     VIBE_NO_VERDICT_RETRIES,
     VIBE_PROVIDER,
@@ -52,7 +53,7 @@ TRANSIENT_RE = re.compile(r"\b(429|5\d\d)\b|rate.?limit|network|connection (?:re
 LP_CALL_RE = re.compile(r"^\s*lp\s+(?:nav|find)\b")
 FAIL_KIND_PREFIXES = (  # (error text prefix, failure kind): the first match names why a clean failure failed; see failure_kind
     (VIBE_BLOCKED_MARK, "blocked"),
-    (VIBE_TURN_CAP_MARK, "turn_cap"),
+    (VIBE_TURN_CAP_MARK, VIBE_FAILURE_TURN_CAP),
     ("vibe config:", "config"),
     ("vibe timed out", "cap_timeout"),
     ("vibe did not start", "no_start"),
@@ -125,8 +126,7 @@ def _grants(agent_tools, read_dirs) -> list[str]:
 
 def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
     """One vibe process -> {rc, err, export, seconds}; rc None when it timed out or did not start. The output dir goes with the call.
-    The prompt goes in a file in the output dir (--prompt-file), not on the command line.
-    GRANTS: the options that name the tools and the folders of the session (_grants).
+    The prompt goes in a file in the output dir (--prompt-file), not on the command line. GRANTS: the options that name the tools and folders (_grants).
     started(outdir): the context that gives the words in front of the command (the sandbox)."""
     with tempfile.TemporaryDirectory(prefix="vibe-run-") as outdir:
         prompt_path = os.path.join(outdir, PROMPT_FILE_NAME)

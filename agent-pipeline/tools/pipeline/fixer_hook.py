@@ -410,6 +410,16 @@ def left_open(folder: str) -> list[OpenReport]:
     return found
 
 
+def block_state(folder: str) -> tuple | None:
+    """-> what a session can change about the block of FOLDER: its text, the retry and skip events of its stage log, and the current fix reports that say
+    fixed. The same value after a session means that a new driver run stops on the same block. None when the block names no open ask: nothing tells."""
+    if not read_open_asks(folder):
+        return None
+    acts = sum(1 for ev in read_jsonl(os.path.join(folder, ORCH_LOG)) if ev.get("ev") in (EV_RETRY, EV_SKIP))
+    fixed = tuple((ask, os.path.getmtime(path)) for ask, path in current_reports(folder) if _report_status(path) == FIX_FIXED)
+    return block_digest(folder), acts, fixed
+
+
 def root_causes(folder: str) -> str:
     """-> what became of the root cause of each open ask of the block folder FOLDER, as its current fix report says it; "" when none does."""
     found = [(ask, report_root_cause(Path(path).read_text(encoding="utf-8", errors="replace"))) for ask, path in current_reports(folder)]

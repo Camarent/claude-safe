@@ -66,8 +66,7 @@ class StuckPendingCheck(unittest.TestCase):
     def test_stuck_check_with_failed_workflow_run_is_not_settled(self):
         table = {"gh run list": runs({"name": "build", "status": "completed", "conclusion": "failure"}), "gh api": checks(stuck_check())}
         c = self.pr_checks(table)
-        self.assertNotEqual(c.returncode, 0, "a failed run must never let the stuck check pass")
-        self.assertEqual(c.returncode, GH_CHECKS_PENDING_RC)
+        self.assertEqual((c.returncode, c.stdout), (1, "build"), "a failed run must never let the stuck check pass, and no wait makes it green")
 
     def test_stuck_check_without_workflow_run_stays_pending(self):
         c = self.pr_checks({"gh run list": runs(), "gh api": checks(stuck_check())})

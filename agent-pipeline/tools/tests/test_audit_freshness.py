@@ -82,7 +82,7 @@ class FixRoundTest(unittest.TestCase):
                 mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,
             ):
                 list(audit_phases.audit_rounds(a, CFG, FLAGS, tasks, evs))
-        bad = fix.call_args.args[5]
+        bad = fix.call_args.args[4]
         self.assertIn(("audit-fresh", FRESHNESS_AUDITOR), bad)
 
 

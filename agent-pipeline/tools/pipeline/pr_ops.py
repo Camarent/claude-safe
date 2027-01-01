@@ -21,11 +21,11 @@ from .configuration import (
     release_branch,
     repo_path,
 )
-from .configuration.pr_gates import LOCK_CHECK_ARGS, LOCK_DRIFT_MSG
+from .configuration.pr_gates import CI_READ_STEP, LOCK_CHECK_ARGS, LOCK_DRIFT_MSG
 from .pr_base import BlockedError
 from .pr_checks import CI_OFF_NOTE, HEAD_BEHIND_TEXT, FindingsFoundError, FindingsRun, checks_timeout, ci_off, has_origin, head_recheck, left_to_ci
 from .pr_land import branch_cleanup, landed_step, local_merge, sweep
-from .pr_ready import ready_text
+from .pr_ready import ci_read, ready_text
 from .pr_release import release, version_bump
 from .pr_wait import SystemClock, head_read, mergeable_polled, poll
 from .run import Run
@@ -391,6 +391,7 @@ def _step_text(what, ctx: _StepCtx, final, rnd) -> str:
         "cleanup": lambda: branch_cleanup(ctx.a, ctx.repo, ctx.cfg, ctx.br),
         "version-bump": lambda: version_bump(ctx.a_dir, ctx.repo, ctx.cfg, ctx.stage, ctx.br),
         "release": lambda: _release_text(ctx),
+        CI_READ_STEP: lambda: ci_read(ctx.repo, ctx.cfg, ctx.br),
     }
     if what in steps:
         return steps[what]()

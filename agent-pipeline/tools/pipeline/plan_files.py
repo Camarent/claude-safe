@@ -359,6 +359,12 @@ def no_change_allowed(text) -> bool:
     return NO_CHANGE_RE.search(header) is not None
 
 
+def may_end_without_commit(d, stage, tid) -> bool:
+    """True when task TID of stage STAGE in repo D may end with no commit (no_change_allowed on its task file). The one rule for it: the empty-diff check,
+    the ask after a rework without a commit and `retry --verify` read it here."""
+    return no_change_allowed(read_text(work_path(os.path.join(d, WORK_DIR, stage), tid + ".md")))
+
+
 def predicted_items(text) -> list[str]:
     """The `Predicted paths:` list of a task file's text as path items: each path keeps its `(rows)`/`(mass)` mark."""
     return [mark_item(p, m) for p, m in path_modes(text)]

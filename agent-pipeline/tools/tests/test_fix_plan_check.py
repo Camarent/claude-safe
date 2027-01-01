@@ -189,7 +189,7 @@ class FixPlanCheckTest(unittest.TestCase):
 
         a = SimpleNamespace(stage=STAGE, dir=tracked_mkdtemp(), orch_events=[])
         with mock.patch.object(audit_fix_plan, "step", fake_step):
-            audit_fix_plan.fix_step(a, [], "fix-plan-1", ["audits/x.md"], "the check failed.", "fix-plan-1", "why")
+            audit_fix_plan.fix_step(a, "fix-plan-1", ["audits/x.md"], "the check failed.", "why", [], "")
         self.assertIn("- task-N <title> - review: task[ - depends: task-M]", captured["brief"])
 
     def test_architect_plan_line_shows_review_task(self):

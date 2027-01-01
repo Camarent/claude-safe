@@ -105,7 +105,7 @@ class CiLogTailTest(unittest.TestCase):
     def test_red_text_names_failed_pytest_and_unittest_tests(self):
         log = "ci\tTest\tFAILED tests/test_a.py::test_x - assert 1 == 2\nci\tTest\tFAIL: test_y (tests.test_b.Case)\nrow 1"
         text, _ = self.red({PR_GATE_TAIL_LINES_KEY: 3}, FAILED_RUN, log=log)
-        self.assertIn("failed tests: tests/test_a.py::test_x, test_y (tests.test_b.Case)", text)
+        self.assertIn("failed tests: tests/test_a.py::test_x, test_y (tests.test_b.Case)", text.split("\n")[0])
 
     def test_failed_names_are_bounded_by_setting(self):
         log = "FAILED tests/test_a.py::test_x - a\nFAILED tests/test_a.py::test_z - b"
@@ -117,6 +117,26 @@ class CiLogTailTest(unittest.TestCase):
         text, _ = self.red({PR_GATE_TAIL_LINES_KEY: 3, PR_FAILED_NAMES_KEY: 0}, FAILED_RUN, log=log)
         self.assertNotIn("failed tests", text)
         self.assertIn("row 1", text)
+
+    def test_a_red_job_of_a_run_that_still_goes_on_gives_its_log(self):
+        """The red job of the batch of 2027-01-01 ended 6.5 minutes before the run did, and `gh run view` gives no log until then."""
+        running = json.dumps([{"name": "ci", "status": "in_progress", "conclusion": "", "startedAt": "x", "databaseId": RUN_ID}])
+        url = f"https://github.com/o/r/actions/runs/{RUN_ID}/job/9"
+        job = {"id": 9, "name": "test (1)", "app": {"slug": "github-actions"}, "status": "completed", "conclusion": "failure", "details_url": url}
+        log = "FAILED tests/test_a.py::test_x - a\n##[error]Process completed with exit code 1.\nclean up\n"
+        plain, calls = fake_gh(running, check_runs=[job])
+
+        def old_gh(args, *rest, **kw):
+            if any("/actions/jobs/9/logs" in word for word in args):
+                calls.append(list(args))
+                return R(1, "", "unknown flag: --allow-escape-sequences") if "--allow-escape-sequences" in args else R(0, log)
+            return plain(args, *rest, **kw)
+
+        with mock.patch.object(pr_base, "run", side_effect=old_gh):
+            text = str(pr_ready.red_ci(self.repo, {PR_GATE_TAIL_LINES_KEY: 2}, BR, checks_red()))
+        self.assertIn("failed tests: tests/test_a.py::test_x", text.split("\n")[0])
+        self.assertNotIn("clean up", text)
+        self.assertFalse(any(c[:3] == ["gh", "run", "view"] for c in calls), calls)
 
     def test_bare_failed_word_is_not_a_test_name(self):
         log = "FAILED test_x\nthe build FAILED somewhere"

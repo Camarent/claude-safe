@@ -308,21 +308,24 @@ class BacklogStore:
         _check_text(problem, done, src)
         return self._add_unique(BACKLOG_FEATURE_KIND, problem, done, src)
 
-    def add_or_extend(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> Entry:
-        """-> the entry with the same problem, its src values extended by the new ones; a new entry when none has the problem."""
-        return self.add_or_extend_flagged(kind, problem, done, src)[0]
+    def add_or_extend(self, kind: str, problem: str, done: str, src: Sequence[str] = (), detail: str = "") -> Entry:
+        """-> the entry with the same problem, its src values extended by the new ones and its detail replaced by a new DETAIL; a new entry when none has
+        the problem."""
+        return self.add_or_extend_flagged(kind, problem, done, src, detail)[0]
 
-    def add_or_extend_flagged(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> tuple[Entry, bool]:
+    def add_or_extend_flagged(self, kind: str, problem: str, done: str, src: Sequence[str] = (), detail: str = "") -> tuple[Entry, bool]:
         """-> the same entry as add_or_extend, and True when it appended a new entry, False when it extended or kept one. Decided under the lock."""
         self.check_new(kind, problem, done, src)
+        if detail:
+            _check_value("detail", detail, BACKLOG_DETAIL_MAX)
 
         def change(lines: list[str]) -> tuple[list[str], tuple[Entry, bool]]:
             for i, line in enumerate(lines):
                 entry = parse_line(line)
                 if entry is not None and norm_problem(entry.problem) == norm_problem(problem):
-                    updated = replace(entry, src=tuple(dict.fromkeys([*entry.src, *src])))
+                    updated = replace(entry, src=tuple(dict.fromkeys([*entry.src, *src])), detail=detail or entry.detail)
                     return [*lines[:i], render_line(updated), *lines[i + 1 :]], (updated, False)
-            body, new = self._append(lines, kind, problem, done, src)
+            body, new = self._append(lines, kind, problem, done, src, detail)
             return body, (new, True)
 
         return self.mutate(change)

@@ -81,13 +81,12 @@ class LeadsForRuns(unittest.TestCase):
             self.assertIn("new.py", briefs.leads_for(self.a, "k4", "where is g (task edited after a retry)"))
 
     def test_fix_rounds_have_their_own_lead_cache(self):
-        tasks = [{"id": "task-1", "wave": 1}]
         flags = {"ui": False}
         cfg = dict(PROJECT_DEFAULTS, audit_file="AUDIT.md")
         audit_dir = self.d
         with fake_local("a.py:1\n"):
-            next(audit_phases._fix_phases(self.a, cfg, audit_phases.AuditRun(flags, True, False), tasks, audit_dir, [("audit-code", "FIXES")], 1))
-            next(audit_phases._fix_phases(self.a, cfg, audit_phases.AuditRun(flags, True, False), tasks, audit_dir, [("audit-code", "FIXES")], 2))
+            next(audit_phases._fix_phases(self.a, cfg, audit_phases.AuditRun(flags, True, False), audit_dir, [("audit-code", "FIXES")], 1))
+            next(audit_phases._fix_phases(self.a, cfg, audit_phases.AuditRun(flags, True, False), audit_dir, [("audit-code", "FIXES")], 2))
         found = glob.glob(os.path.join(self.d, ".work", "s", "leads", "leads-fix-plan*.md"))
         names = sorted(os.path.basename(p) for p in found)
         self.assertEqual(names, ["leads-fix-plan-1.md", "leads-fix-plan-2.md"])

@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, plan_files
+from pipeline import audit_fix_plan, audit_phases, plan_files
 from pipeline.configuration import CLEANUP_STEP, EV_DISPATCH, EV_REPORT
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -115,7 +115,7 @@ class UiE2eFindingTest(unittest.TestCase):
         self.assertTrue((audit_phases.ui_e2e_finding(self.a, UI, tasks) or "").startswith("FAIL"))
 
     def test_fix_brief_tells_architect_to_mark_fix_tasks(self):
-        step = audit_phases.fix_step(self.a, self.tasks(DECOY_DONE), "fix-plan-1", [], "what", "key", "why")
+        step = audit_fix_plan.fix_step(self.a, "fix-plan-1", [], "what", "why", [], "")
         self.assertIn("Audit-fix: yes", step["prompt"])
 
     def test_non_ui_stage_untouched(self):

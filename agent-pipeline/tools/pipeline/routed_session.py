@@ -125,6 +125,7 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         **_note_of(res),
         "fallback": "vibe-failed",
         "failed_provider": row["provider"],
+        "failed_model": row["model"],
         "vibe_failed_cost": res.get("cost_usd", 0) or 0,  # the failed vibe attempt's cost: the claude row that reran it carries it
         "vibe_failure_kind": res.get(
             "failure_kind", ""

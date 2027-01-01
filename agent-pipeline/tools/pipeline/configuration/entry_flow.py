@@ -4,8 +4,10 @@ their project setting defaults (gathered into PROJECT_DEFAULTS through `__projec
 from .models import MODEL_SONNET
 
 FIX_COVER_PREFIX = "fix-cover:"  # plan check error: a fix plan neither plans nor drops a blocking finding of its round
-FIX_NOTES_PREFIX = "fix-notes:"  # plan check error: more than one task of a fix plan names no blocking finding
-ANSWERS_HEADER = "Answers"  # task file header `Answers: audit-sec/S1, audit-arch/W1`: the findings, or the small notes, the fix task fixes
+FIX_EXTRA_PREFIX = "fix-extra:"  # plan check error: a task of a fix plan names no finding the plan was asked for
+FILE_FINDINGS_STEP = "file-findings"  # step id, and ops_steps verb, of the script that files the findings of audits that open no fix round
+FIX_COMMITS_MAX = 20  # most commits since the last green run that the brief of a fix plan for red checks lists
+ANSWERS_HEADER = "Answers"  # task file header `Answers: audit-sec/S1, audit-arch/W1`: the findings the fix task fixes
 REQUEST_REST_KEY = "request_rest_min_chars"  # from this much text beside its entry lines, a request gets one more entry for that text
 REQUEST_REST_MIN_CHARS = 60  # default of REQUEST_REST_KEY: more than a sentence such as "Close these entries, one task each."
 REQUEST_MARK = "<!-- written from the request by cs-plan run: {digest} -->"  # first line of an entries file made from a request with this digest

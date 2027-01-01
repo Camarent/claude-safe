@@ -70,7 +70,7 @@ class ActionsCheckSettledByWorkflowRuns(unittest.TestCase):
 
     def test_job_named_check_is_not_settled_when_a_workflow_run_failed(self):
         table = {"gh run list": runs(workflow("CI"), workflow("Lint", conclusion="failure")), "gh api": checks(job_check())}
-        self.assertEqual(self.pr_checks(table).returncode, GH_CHECKS_PENDING_RC)
+        self.assertEqual(self.pr_checks(table).returncode, RED_RC)
 
     def test_failed_workflow_run_is_red_once_the_job_check_completed(self):
         table = {

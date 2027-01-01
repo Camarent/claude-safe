@@ -6,7 +6,7 @@ import os
 import subprocess
 from typing import Any, NamedTuple
 
-from audit.gate_tail import gate_tail, is_warning
+from audit.gate_tail import gate_tail
 
 from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings, worktree_base
 from .ci_drift import ci_commands, ignore_hint
@@ -17,8 +17,6 @@ from .configuration import (
     GH_CHECKS_PENDING_RC,
     GIT_SAFE_ENV,
     MASTER_MERGED_STEP,
-    PR_FAILED_NAMES_DEFAULT,
-    PR_FAILED_NAMES_KEY,
     PR_GATE_TAIL_LINES_DEFAULT,
     PR_GATE_TAIL_LINES_KEY,
     QRUN_TMP_BASE,
@@ -35,17 +33,14 @@ from .configuration import (
     tool_setting,
 )
 from .configuration.pr_gates import (
-    ANSI_CODE,
     CACHED_GREEN_NOTE,
     CHECK_RUNS_FALLBACK_NOTE,
-    CONTROL_CHAR,
     COV_GATE_NAME,
     ENV_OUTPUT_RE,
-    FAILED_TEST_RE,
+    FINDINGS_BRIEF_MARK,
     GH_READ_RETRIES,
     GH_TRANSIENT_MARKERS,
     PR_GATES_STEP,
-    QUOTE_PREFIX,
 )
 from .pr_base import BlockedError
 from .pr_checkruns import CiReadError
@@ -182,11 +177,12 @@ def pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, s
     runs = ci_wait(functools.partial(_head_runs, fallback=fallback), repo, cfg, br, limit, clock, sha) if limit else _head_runs(repo, cfg, sha, fallback)
     if queued_names is not None:
         queued_names.extend(queued_unstarted(runs))
-    pending = bool(pr_checkruns.pending(runs) or pr_checkruns.awaited(runs, cfg.get(CHECKS_REQUIRED_KEY, [])))
+    decided = bool(pr_checkruns.failed(runs))  # one failed run is the answer: what still runs cannot make the head green
+    pending = not decided and bool(pr_checkruns.pending(runs) or pr_checkruns.awaited(runs, cfg.get(CHECKS_REQUIRED_KEY, [])))
     if final_gates_on_ci(cfg) and not pending:
         _refuse_stopped(repo, br, sha, runs)
     else:
-        pending = pending or _left_head(repo, br, sha, runs)
+        pending = pending or (not decided and _left_head(repo, br, sha, runs))
     bad = _ci_failed(runs, cfg)
     rc, out = (
         (GH_CHECKS_PENDING_RC, "pending")
@@ -206,59 +202,6 @@ def failing(repo, cfg, br, sha=None) -> list[str]:
     if sha is None:
         sha = pr_base.view(repo, br, "headRefOid")
     return _ci_failed(_head_runs(repo, cfg, sha), cfg)
-
-
-def _quoted(line) -> str:
-    """-> LINE as quoted CI output: ANSI codes and control characters removed, then QUOTE_PREFIX in front."""
-    return QUOTE_PREFIX + CONTROL_CHAR.sub("", ANSI_CODE.sub("", line))
-
-
-def _log_tail(out, n) -> str:
-    """-> the last N lines of the CI log OUT in log order, each quoted (`_quoted`), coverage warnings dropped; "" when N is 0 or less. Unlike `_tail`, no FAIL line is moved up: the end of the log is the failure's end."""
-    if n <= 0:
-        return ""
-    kept = [line for line in out.rstrip().splitlines() if not is_warning(line)]
-    return "\n".join(_quoted(line) for line in kept[-n:])
-
-
-def _failed_names(out, limit) -> list[str]:
-    """-> the first LIMIT distinct failed test names of the log OUT, in log order: a pytest `FAILED path::name` or a unittest `FAIL: name (Class)` line; [] when LIMIT is 0 or less."""
-    if limit <= 0:
-        return []
-    names: list[str] = []
-    for pytest_name, unittest_name in FAILED_TEST_RE.findall(ANSI_CODE.sub("", out)):
-        name = pytest_name or unittest_name
-        if name not in names:
-            names.append(name)
-    return names[:limit]
-
-
-def _run_log_tail(repo, run, n, names_limit) -> str:
-    """-> the name of the red workflow run RUN, its failed test names (`_failed_names`, at most NAMES_LIMIT) and the last N lines of its `gh run view --log-failed`; a failed read is one note line, never an error."""
-    head = f"{run['name']} (run {run['id']})"
-    try:
-        r = pr_base.run(["gh", "run", "view", str(run["id"]), "--log-failed"], repo)
-    except BlockedError as err:
-        return f"{head}: failed log unreadable: {err}"
-    if r.returncode:
-        return f"{head}: failed log unreadable: {(r.stderr or r.stdout).strip()[-200:]}"
-    out = r.stdout or ""
-    names = _failed_names(out, names_limit)
-    named = f"{head}, failed tests: {', '.join(names)}" if names else head
-    return f"{named}, last {n} lines:\n{_log_tail(out, n)}"
-
-
-def red_log_tails(repo, cfg, sha) -> str:
-    """-> the failed test names and the log tail of each red workflow run of commit SHA (`_run_log_tail`; N = `pr_gate_tail_lines`, names = `pr_failed_names`), one block per run; "" when N is 0 or less, no workflow run is red, or the run list cannot be read (a check run has no log here)."""
-    n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
-    if n <= 0:
-        return ""
-    names_limit = cfg.get(PR_FAILED_NAMES_KEY, PR_FAILED_NAMES_DEFAULT)
-    try:
-        rows = ci_runs(repo, sha)
-    except (CiReadError, BlockedError):  # the red text stands without the tail
-        return ""
-    return "\n".join(_run_log_tail(repo, x, n, names_limit) for x in rows if x["id"] is not None and pr_checkruns.red([x]))
 
 
 def _gate_kw(name, repo) -> dict:
@@ -412,7 +355,7 @@ def findings_gate(run: FindingsRun, ci_red: str = "") -> str:
     if final:
         raise BlockedError(pr_findings.blocked_text(new, repo))
     path = write_brief(a_dir, stage, new, rnd, ci_red)
-    raise FindingsFoundError(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
+    raise FindingsFoundError(f"{len(new)} new finding(s) on {br}{FINDINGS_BRIEF_MARK}{path}\n{pr_findings.blocked_text(new, repo)}")
 
 
 def _squash_forbidden(repo) -> bool:

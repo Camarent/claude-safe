@@ -76,6 +76,20 @@ class TreeGuardsTest(unittest.TestCase):
         self.assertEqual([n for n in names if not (REPO_ROOT / "agent-pipeline" / "tools" / "tests" / n).is_file()], [])
 
 
+class NameGuardsTest(unittest.TestCase):
+    """Two tasks of one batch changed a settings value and were green in their own gates; CI failed on the tests that pin the whole table."""
+
+    def test_the_check_of_each_commit_runs_the_tests_that_pin_a_table(self):
+        text = DEV_SH.read_text(encoding="utf-8")
+        listed = re.search(r"^name_guards=\(([^)]*)\)", text, re.MULTILINE)
+        assert listed is not None
+        names = listed[1].split()
+        self.assertLessEqual({"test_output_protected_names.py", "test_configuration_values.py"}, set(names))
+        self.assertEqual([n for n in names if not (REPO_ROOT / "agent-pipeline" / "tools" / "tests" / n).is_file()], [])
+        self.assertIn("nameguards", check_steps(text))
+        self.assertRegex(text, r"(?m)^  quick\) run_steps .*\bnameguards\b")
+
+
 def job_commands(ci, job="checks"):
     """-> [command line] of every `run:` of JOB in the workflow text CI."""
     import yaml  # not in every python: OneListTest is skipped there

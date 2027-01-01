@@ -8,13 +8,13 @@ from pathlib import Path
 
 from . import pr_mode, worktree_base
 from .audit_docs import docs_beside_audits
+from .audit_fix_plan import check_fix_step
 from .audit_format import stage_work_branch
 from .audit_phases import (
     audit_base,
     audit_dir_of,
     audit_rounds,
     examiner_rounds,
-    fix_step,
     last_report,
 )
 from .briefs import (
@@ -131,9 +131,9 @@ def _release_message(a, cfg, name):
 class _Final:
     """What the post-audit step builders share: the stage, its TASKS.md facts and the pr_mode switches."""
 
-    def __init__(self, a, flags, cfg, tasks=(), evs=()):  # tasks and evs: the pr-ready fix rounds need them (fix_step, last_verdict)
+    def __init__(self, a, flags, cfg, evs=()):  # evs: the pr-ready fix rounds need them (last_verdict)
         self.a, self.flags, self.cfg = a, flags, cfg
-        self.tasks, self.evs = tasks, evs
+        self.evs = evs
         self.stage = a.stage
         tm = os.path.join(paths(a)[0], TASKS_FILE)
         txt = Path(tm).read_text(encoding="utf-8") if os.path.exists(tm) else ""
@@ -168,17 +168,16 @@ def _ready_rounds(c):
         if last_verdict(c.evs, sid) != FAIL or final:  # waits for the verdict, or DONE / BLOCKED ends the graph
             return
         yield [
-            fix_step(
+            check_fix_step(
                 c.a,
-                c.tasks,
+                c.cfg,
                 f"fix-plan-pr-{k}",
-                [last_report(c.evs, sid)],
+                [(sid, last_report(c.evs, sid))],
                 "the PR has new GitHub findings or red CI.",
-                f"fix-plan-pr-{k}",
                 "pr-ready FAILED on new PR alerts or red CI",
             )
         ]
-        yield from test_lines_steps(c.a, c.cfg, c.tasks, c.evs, f"-pr-{k}")
+        yield from test_lines_steps(c.a, c.cfg, c.evs, f"-pr-{k}")
 
 
 def _bump_and_ready(c):
@@ -284,12 +283,12 @@ def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     """Audit phases, then the post-publish steps (flag `index`; `UI: yes` + `PUBLISH:` line). The finish phase runs the acceptance step before its
     audits, so acceptance.md exists when the freshness audit runs."""
     cfg = project(a.dir)
-    c = _Final(a, flags, cfg, tasks, evs)
+    c = _Final(a, flags, cfg, evs)
     if c.finish:
         yield from _acceptance(c)
     yield from audit_phases(a, flags, tasks, evs)
     if flags["test"]:
-        yield from test_lines_steps(a, cfg, tasks, evs)
+        yield from test_lines_steps(a, cfg, evs)
     for build in _FINAL_BUILDERS:
         yield from build(c)
 

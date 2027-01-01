@@ -24,6 +24,7 @@ from .configuration import (
     project,
     test_env,
 )
+from .plan_files import may_end_without_commit
 from .steps_verify import blocked_for_checks
 from .util import append_event, jprint, paths, read_jsonl, read_text, work_path, write_text
 
@@ -83,13 +84,18 @@ def _job_has_commits(a):
     return bool(r) and str(r).strip().isdigit() and int(str(r).strip()) > 0
 
 
+def _has_result(a) -> bool:
+    """True when the task's job holds a result to check: commits, or none where the task may end without one and its job worktree is there."""
+    return _job_has_commits(a) or (may_end_without_commit(a.dir, a.stage, a.step) and worktree_base.live_job(a.dir, a.stage, a.step) is not None)
+
+
 def _blocked_dev_is_green(a, log):
     """retry of a task whose last dev report is BLOCKED: run its Test lines and the gates in its worktree. -> True when both are green and `done` is recorded (no model call)."""
     evs = read_jsonl(log)
     reps = [e for e in evs if e.get("task") == a.step and e["ev"] == EV_REPORT and e.get("role") == "dev"]
     if not reps or reps[-1]["verdict"] != BLOCKED or not os.path.isfile(os.path.join(a.dir, WORK_DIR, a.stage, f"{a.step}.md")):
         return False
-    if not blocked_for_checks(reps[-1]) or not _job_has_commits(a):
+    if not blocked_for_checks(reps[-1]) or not _has_result(a):
         return False
     ok = _checks_green(a)
     if not ok:
@@ -165,8 +171,8 @@ def _lint_retry_note(a, log) -> None:
 
 
 def _checks_for_verify(a, red: dict[str, str] | None = None):
-    """retry --verify: the checks run only on a job that holds commits; no commits -> nothing to verify, and RED (when given) says so."""
-    if not _job_has_commits(a):
+    """retry --verify: the checks run only on a job that holds a result (_has_result); none -> nothing to verify, and RED (when given) says so."""
+    if not _has_result(a):
         if red is not None:
             red["why"] = "no job commit on the task's job branch"
         return None

@@ -25,11 +25,11 @@ from .configuration import (
 )
 from .configuration.handoff import HANDOFF_ASKED_KEY, SYSTEM_KEY
 from .configuration.models import REVIEWER_EFFORT
-from .configuration.step_texts import DISPUTE_NOTE, E1_WHY
+from .configuration.step_texts import ALLOWED_NO_COMMIT_NOTE, DISPUTE_NOTE, E1_WHY
 from .configuration.verdicts import DEV
 from .e1 import model_for
 from .event_cause import extra_round
-from .plan_files import task_type_of
+from .plan_files import may_end_without_commit, task_type_of
 from .routing_log import UNLOGGED_WHY, unlogged_routes
 from .steps_history import extra_rounds_ran, hint, plan_fault, plan_fixed_since
 from .util import read_text, work_path, write_text
@@ -96,6 +96,9 @@ def disp_reviewer(a, task, rid, mine=()) -> dict:
     d = dispatch_task(a, task, rid, "reviewer", mine=mine)
     if answer := _extra_round_answer(mine):
         d["prompt"] += DISPUTE_NOTE.format(reviews=reviews_file(a, task, answer["id"]), report=answer["file"])
+    elif fail := _answered_without_commit(a, task, mine):
+        report = next(e["file"] for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == DEV)
+        d["prompt"] += ALLOWED_NO_COMMIT_NOTE.format(review=fail["file"], report=report)
     d["head"] = job_heads(a, task["id"])  # logged on the dispatch event: a later rework with the same HEAD added no commit
     return d
 
@@ -171,10 +174,21 @@ def _dispatch_head(mine, rep) -> str:
     return (disp or {}).get("head") or ""
 
 
+def _answered_without_commit(a, task, mine) -> dict | None:
+    """-> the reviewer FAIL that the dev of a task which may end without a commit (may_end_without_commit) answered with none, when no earlier review failed
+    the same code: the reviewer judges that answer, once. None otherwise."""
+    fail = _same_head_fail(a, task, mine)
+    if fail is None or not may_end_without_commit(getattr(a, "dir", "."), a.stage, task["id"]):
+        return None
+    fails = [e for e in mine if e["ev"] == EV_REPORT and e.get("role") == REVIEWER and e["verdict"] == FAIL]
+    answered = any(e["ev"] == EV_REPORT and e.get("role") == DEV for e in mine[mine.index(fail) :])
+    return fail if answered and [_dispatch_head(mine, e) for e in fails].count(_dispatch_head(mine, fail)) == 1 else None
+
+
 def no_commit_ask(a, task, mine) -> dict | None:
     """An ask_main when the job HEAD is the one the last reviewer FAIL saw (the rework added no commit), else None: no second paid review of the same code.
-    The extra review round may answer without a commit that a finding is wrong: the reviewer judges that answer, once."""
-    fail = None if _extra_round_answer(mine) else _same_head_fail(a, task, mine)
+    The extra review round, and a task that may end without a commit, may answer without one that a finding is wrong: the reviewer judges that answer, once."""
+    fail = None if _extra_round_answer(mine) or _answered_without_commit(a, task, mine) else _same_head_fail(a, task, mine)
     if fail is None:
         return None
     return {

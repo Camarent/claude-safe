@@ -69,7 +69,6 @@ from .cli_orch_logs import chain_text, cmd_triggers, why_from
 from .cli_orch_warm import warm_index
 from .cli_retry import WHY_MAX, cmd_sync_stage
 from .configuration import (
-    AUDITS_DIR,
     BACKLOG_WRAPPER,
     CHAIN_FILE,
     CLEANUP_WT_DIR,
@@ -88,7 +87,7 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.status_marks import EVENT_MARKS_KEY
-from .entry_leftovers import file_leftovers
+from .entry_leftovers import file_leftovers, report_src
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
 from .fix_retry import check_front, plan_check_after_report
@@ -300,7 +299,7 @@ def _keep_audit(a, w, d, v, body, intake_fields) -> None:
     """Keep an audit report as the step's file, and file its findings outside the entries to the backlog."""
     keep_audit_report(w, d, v, body)
     if left := leftovers_of(d, body, intake_fields):
-        file_leftovers(backlog_store(a.dir, os.environ), left, os.path.join(WORK_DIR, a.stage, AUDITS_DIR, audit_report_name(d["task"]) or ""))
+        file_leftovers(backlog_store(a.dir, os.environ), left, report_src(a.stage, audit_report_name(d["task"]) or ""))
 
 
 def _taken_in(a, w, d, body, result, evs) -> tuple[str, str, dict]:

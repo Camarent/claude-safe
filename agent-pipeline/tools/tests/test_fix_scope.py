@@ -54,7 +54,7 @@ class FixScopeTest(unittest.TestCase):
 
     def test_the_brief_replans_that_entry_only_and_asks_for_no_other_header(self):
         a = argparse.Namespace(dir=self.root, stage="f")
-        prompt = audit_fix_plan.fix_step(a, [], "fix-plan-1", [], "the audits found items.", "fix-plan-1", "why")["prompt"]
+        prompt = audit_fix_plan.audit_fix_step(a, "fix-plan-1", [], ("the audits found items.", []), "why")["prompt"]
         for text in (L7, L8, "replan that entry only", "Skip the report section `## Outside the entries (not blocking)`", "The exception: a critical or high"):
             self.assertIn(text, prompt)
         self.assertNotIn("Fault-class", prompt)

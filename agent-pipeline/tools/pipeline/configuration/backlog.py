@@ -7,6 +7,8 @@ from .paths import PRACTICES_DIR, cs_names
 BACKLOG_KINDS = ("bug", "change", "lesson", "nit", "docs")  # the kinds a backlog.md entry may carry; `cs-backlog add` refuses any other
 BACKLOG_NIT_KIND = "nit"  # the kind of a backlog entry filed from a leftover review nit (nits_store.file_feature_nits)
 BACKLOG_NIT_DONE = "{file}: {fix}"  # the done text of a filed nit entry: the file of the finding and the result its text asks for
+BACKLOG_NOTES_PROBLEM = "Small review notes of {feature} that no task took"  # the problem text of the one entry that holds a feature's notes
+BACKLOG_NOTES_DONE = "Each note of the detail is fixed, or dropped with its reason in the commit message"  # its done text; its detail lists them
 BACKLOG_NIT_PROBLEM = "{file}: {text}"  # the problem text of a filed nit entry
 BACKLOG_NIT_FIX_RE = r"(?is)\bfix:\s*(\S.*)"  # the part of a finding's text that names the wanted result (agents/reviewer.md asks for it)
 BACKLOG_FEATURE_KIND = "feature"  # the kind of a queued feature: a big job with its own brief, run alone; not one of BACKLOG_KINDS

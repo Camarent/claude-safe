@@ -81,6 +81,12 @@ def whole_report(step: str) -> dict:
     return {"id": WHOLE_REPORT, "audit": base_audit(step), "severity": SEVERITY_RISKY, "place": "", "text": text}
 
 
+def opens_round(asked: Iterable[dict]) -> bool:
+    """-> True when one of the rows ASKED opens a fix round by itself: a wrong finding (a critical or high security one is ranked wrong too), or a report that
+    lists none by id, whose rank nobody knows. A risky one is taken along by an open round, and filed to the backlog otherwise."""
+    return any(row["severity"] == SEVERITY_WRONG or row["id"] == WHOLE_REPORT for row in asked)
+
+
 def listed(body: str) -> list[dict]:
     """-> the wrong and risky findings in the status block of audit report BODY."""
     return blocking((status_block(body) or {}).get(FINDINGS_KEY, []))

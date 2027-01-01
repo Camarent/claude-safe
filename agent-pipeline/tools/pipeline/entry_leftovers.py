@@ -1,4 +1,5 @@
-"""Findings an audit or an examiner made outside the entries of its feature: read from the report and filed to the backlog, so they never enter a fix round."""
+"""Audit and examiner findings that open no fix round: those outside the entries of the feature, and the risky ones of a pass without a wrong one. They are
+filed to the backlog, and a later audit of the feature is told which."""
 
 import logging
 import os
@@ -7,7 +8,7 @@ from collections.abc import Iterable
 
 from .audit_batch import covers_security
 from .backlog_file import BacklogError, BacklogStore, fit_text
-from .configuration import BACKLOG_PROBLEM_MAX
+from .configuration import AUDITS_DIR, BACKLOG_PROBLEM_MAX, WORK_DIR
 from .configuration.entry_flow import OFF_ENTRY_BACKLOG_DONE, OFF_ENTRY_BACKLOG_KIND, OFF_ENTRY_HEADING
 
 logger = logging.getLogger(__name__)
@@ -66,3 +67,21 @@ def file_leftovers(store: BacklogStore, findings: Iterable[str], report: str) ->
             continue
         filed.append(problem)
     return filed
+
+
+def report_src(stage: str, name: str) -> str:
+    """-> the src of a backlog entry for a finding of the kept audit report NAME (`audits/<step>.md`) of STAGE."""
+    return os.path.join(WORK_DIR, stage, AUDITS_DIR, name)
+
+
+def filed_clause(store: BacklogStore, stage: str) -> str:
+    """-> the audit brief text with the findings that audits of STAGE filed to the backlog in `store`; "" when there is none or it cannot be read."""
+    folder = report_src(stage, "")
+    try:
+        filed = [entry for entry in store.entries(include_blocked=True) if any(src.startswith(folder) for src in entry.src)]
+    except (BacklogError, OSError) as err:
+        logger.warning("stage %s: its filed findings are not named in the audit brief: %s", stage, err)
+        return ""
+    listed = "\n".join(f"- {entry.id}: {entry.problem}" for entry in filed)
+    said = " These findings of this stage are in the backlog already; do not report one of them again, not under another id and not in other words:"
+    return f"{said}\n{listed}\n" if listed else ""

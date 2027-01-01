@@ -56,6 +56,11 @@ DISPUTE_NOTE = (  # added to the brief of the reviewer that judges the extra rev
     "\nThe dev round before this review had to answer every review in {reviews}; its report is {report}. It may call a finding wrong on a `DISPUTED:` line, "
     "also without a new commit: check each such claim yourself. Without proof of your own the finding stays open and the verdict is FAIL."
 )
+ALLOWED_NO_COMMIT_NOTE = (  # for the one more review of a task that may end without a commit; {review}: the failed one, {report}: the dev's answer
+    "\nThis task may end without a commit (`No-change: allowed`), and the dev made none after the review {review}: its answer is in {report}. Do not ask "
+    "for a commit as such. Check the answer yourself: when the Done lines hold on the code as it is, the finding was wrong and the verdict is PASS. "
+    "Otherwise the finding stays open and the verdict is FAIL."
+)
 
 PLAN_FIXED_NOTE = (  # added to the brief of the dev that runs after the plan fix of a fault it reported
     "\nAn earlier run stopped on a fault of the plan ({report}). The task file is corrected since: work from the task file as it is now. "

@@ -4,6 +4,7 @@ import json
 import sys
 import time
 import unittest
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,6 +32,7 @@ from pipeline.configuration import (
     BACKLOG_REASON_NEEDS_LEAD,
     BACKLOG_REASON_NO_LANDING,
     BACKLOG_REASON_PLAN_EXIT,
+    BACKLOG_REASON_SAME_BLOCK,
     BLOCKED_FILE,
     DONE,
     DRIVER_CMD_NAME,
@@ -76,6 +78,7 @@ class _Fakes:
         self.calls: list[tuple[str, list[str], dict[str, str], Path]] = []
         self.prompts: list[str] = []
         self.session_count = 0
+        self.on_session: Callable[[], object] = lambda: None  # what the session writes
 
     def command(self, args, cwd, env, log_path) -> int:
         argv = list(args)
@@ -91,6 +94,7 @@ class _Fakes:
     def session(self, prompt, cwd, env) -> dict[str, float]:
         self.session_count += 1
         self.prompts.append(prompt)
+        self.on_session()
         if self.session_error is not None:
             raise self.session_error
         return {"input": 10, "output": 5, "cost_usd": 0.25}
@@ -244,11 +248,31 @@ class DriveTest(unittest.TestCase):
                 self.assertEqual(fakes.session_count, 0)
                 self.assertEqual(fakes.kinds(), ["driver"])
 
-    def test_a_fixed_partial_or_missing_fix_report_still_retries(self) -> None:
+    def test_a_session_that_leaves_the_block_as_it_was_ends_the_batch(self) -> None:
+        """Two retry sessions of the batch of 2027-01-01 could not act on the open ask, and the driver ran again after each: 0.72 USD."""
         for status in (FIX_FIXED, FIX_PARTIAL, None):
             with self.subTest(status=status):
                 self._block_on_ask(status)
+                fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False)])
+                self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
+                final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+                self.assertEqual(final.phase, BACKLOG_PHASE_GIVING_UP)
+                self.assertEqual(final.note, BACKLOG_REASON_SAME_BLOCK.format(reason=BACKLOG_REASON_DRIVER_EXIT.format(code=EXIT_BLOCKED)))
+                self.assertEqual((fakes.session_count, fakes.kinds()), (1, ["driver"]))
+                self.assertIn(report_path(str(self.folder), FIXER_FALLBACK_ASK), fakes.prompts[0])
+
+    def test_a_session_that_writes_a_retry_event_gets_a_new_driver_run(self) -> None:
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+        self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
+        fakes.on_session = lambda: _write_orch(self.folder, [{"ev": EV_RETRY, "task": FIXER_FALLBACK_ASK, "t": time.time(), "note": "fixed"}])
+        self.assertEqual(self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED)).phase, BACKLOG_PHASE_LANDED)
+
+    def test_a_session_that_writes_a_fixed_report_gets_a_new_driver_run(self) -> None:
+        for status in (FIX_PARTIAL, None):
+            with self.subTest(status=status):
+                self._block_on_ask(status)
                 fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+                fakes.on_session = lambda: self._block_on_ask(FIX_FIXED)
                 self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
                 final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
                 self.assertEqual(final.phase, BACKLOG_PHASE_LANDED)
@@ -258,6 +282,7 @@ class DriveTest(unittest.TestCase):
         self._block_on_ask(FIX_NEEDS_LEAD)
         _write_orch(self.folder, [{"ev": EV_RETRY, "task": FIXER_FALLBACK_ASK, "t": time.time(), "note": "lead retry"}])
         fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+        fakes.on_session = lambda: self._block_on_ask(FIX_FIXED)
         self._driver_writes_block(fakes, f"{FIXER_FALLBACK_ASK}: dev BLOCKED\n")
         final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
         self.assertEqual(final.phase, BACKLOG_PHASE_LANDED)
@@ -276,6 +301,7 @@ class DriveTest(unittest.TestCase):
 
     def test_another_block_with_an_unrelated_block_file_still_retries(self) -> None:
         fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+        fakes.on_session = lambda: self._block_on_ask(FIX_FIXED)
         self._driver_writes_block(fakes, "phase p1: done_when failed\n")
         final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
         self.assertEqual(final.phase, BACKLOG_PHASE_LANDED)

@@ -5,8 +5,10 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from subprocess import CompletedProcess
 from typing import Any
 
-from .configuration import all_gates_of, final_gates_on_ci
-from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE, CI_RED_PREFIX
+from . import pr_base
+from .ci_logs import red_logs
+from .configuration import GH_CHECKS_PENDING_RC, all_gates_of, final_gates_on_ci
+from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE, CI_FAILED_TESTS, CI_RED_PREFIX
 from .pr_base import BlockedError
 from .pr_checkruns import CiReadError
 from .pr_checks import (
@@ -22,7 +24,6 @@ from .pr_checks import (
     gates_gate,
     no_checks,
     pr_checks,
-    red_log_tails,
 )
 from .pr_wait import SystemClock, head_pushed
 
@@ -59,12 +60,25 @@ def _ci_part(open_and_note: Callable[[], str], repo, cfg, br):
 
 def red_ci(repo, cfg, br, checks) -> CiRedError | None:
     """-> the CiRedError of CHECKS when they are red; 'no checks reported' is not red, a Blocked value is not judged here."""
-    if isinstance(checks, BlockedError) or checks.returncode == 0 or no_checks(checks):
+    if isinstance(checks, BlockedError) or checks.returncode in (0, GH_CHECKS_PENDING_RC) or no_checks(checks):
         return None
     sha = checks.args[-1]  # the head sha _pr_checks read
     names = failing(repo, cfg, br, sha)
-    logs = red_log_tails(repo, cfg, sha)
-    return CiRedError(f"{CI_RED_PREFIX}{br} at {sha}: {', '.join(names) or (checks.stdout + checks.stderr).strip()[-300:]}" + (f"\n{logs}" if logs else ""))
+    tests, logs = red_logs(repo, cfg, sha)
+    what = ", ".join(names) or (checks.stdout + checks.stderr).strip()[-300:]
+    named = f"{CI_FAILED_TESTS}{', '.join(tests)}" if tests else ""  # on the first line: a report cut in the middle keeps it
+    return CiRedError(f"{CI_RED_PREFIX}{br} at {sha}: {what}{named}" + (f"\n{logs}" if logs else ""))
+
+
+def ci_read(repo, cfg, br) -> str:
+    """-> the red CI of the pushed head of BR as the first line of red_ci and its logs, or a note that none is known. One read, no wait, never an error: the fix
+    plan that follows takes a red check along, and pr-ready judges the head in any case."""
+    try:
+        sha = pr_base.view(repo, br, "headRefOid")
+        red = red_ci(repo, cfg, br, pr_checks(repo, cfg, br, sha=sha)) if sha else None
+    except BlockedError as err:
+        return f"CI of {br} not read: {err}"
+    return str(red) if red else f"no red CI known on {br} at {sha}"
 
 
 def _ci_note(repo, cfg, br, checks) -> str:

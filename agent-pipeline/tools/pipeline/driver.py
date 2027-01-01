@@ -35,6 +35,7 @@ from .configuration import (
     EV_DISPATCH,
     EV_PROVIDER_FALLBACK,
     EV_SESSION_END,
+    FIX_PLAN,
     GATE_KIND_MUTATION,
     GUARD_LOG_FILE,
     MAX_PARALLEL_TASKS_DEFAULT,
@@ -54,6 +55,7 @@ from .configuration import (
     SESSION_TIMEOUT_RESULT,
     VERDICT_PREFIX,
     VIBE_ERROR_KEEP,
+    VIBE_FAILURE_TURN_CAP,
     VIBE_REFUSAL_LOG,
     WORK_DIR,
     WORKTREE_CWD_AGENTS,
@@ -247,10 +249,19 @@ def _count_fallback(c, d, role, u) -> None:
         )
 
 
+def _route(c, d) -> tuple[str | None, int | None]:
+    """-> route_of D. A fix plan of a stage that lost one to the turn cap of another provider stays on claude: its next ones read as much and end there too."""
+    role, tier = route_of(d)
+    lost = role == FIX_PLAN and any(
+        e.get("ev") == EV_PROVIDER_FALLBACK and e.get("role") == role and e.get("kind") == VIBE_FAILURE_TURN_CAP for e in read_jsonl(util.paths(c)[1])
+    )
+    return (None, None) if lost else (role, tier)
+
+
 def _dev_session(c, d, f, args, workers: dict[str, str] | None = None) -> dict:
     """One dev session in its job worktree, with the write guard env; the route of its dispatch
-    (route_of) picks the provider. `workers` is the test worker cap of its step."""
-    role, tier = route_of(d)
+    (_route) picks the provider. `workers` is the test worker cap of its step."""
+    role, tier = _route(c, d)
     start = functools.partial(
         session_mod.session_of(c),
         cwd=session_cwd(c, d),

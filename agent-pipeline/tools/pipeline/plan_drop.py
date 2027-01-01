@@ -1,5 +1,6 @@
 """cs-plan drop-task: remove a task that a fix plan added and nobody started, so a plan that is written again can put several tasks into one. What the task
-answers (its findings and notes) moves into the task that stays, with its Done items and paths."""
+answers moves into the task that stays, with its Done items and paths. A task that answers no finding of its round, such as one of small notes, goes
+without a word: nothing of it belongs into another task."""
 
 import os
 import re
@@ -8,6 +9,7 @@ from . import plan_files as pf
 from . import plan_rows
 from .configuration import ORCH_LOG
 from .configuration.entry_flow import ANSWERS_HEADER
+from .fix_cover import answered_by, asked_of_task
 from .steps_fields import fix_plan_known
 from .task_text import done_block, field, has_fix_origin
 from .util import read_jsonl, read_text, write_text
@@ -30,6 +32,12 @@ def _fix_task(d: str, ents: list[dict], n: str) -> str:
     return tid
 
 
+def _answers_finding(d: str, ents: list[dict], tid: str, text: str) -> bool:
+    """-> True when task TID of stage folder D, its file TEXT, names a finding of its fix round, or names anything in a round whose findings are not known."""
+    asked = asked_of_task(read_jsonl(os.path.join(d, ORCH_LOG)), tid, [e["id"] for e in ents])
+    return bool(answered_by(text, asked)) if asked else any(field(text, ANSWERS_HEADER))
+
+
 def _merged(text: str, gone: str) -> str:
     """-> task file TEXT that also holds the answers, the Done items (numbered on) and the predicted paths of task file GONE."""
     answers = f"{ANSWERS_HEADER}: {', '.join(dict.fromkeys(v for t in (text, gone) for v in field(t, ANSWERS_HEADER) if v))}"
@@ -46,7 +54,7 @@ def _merged(text: str, gone: str) -> str:
 
 
 def cmd_drop_task(a) -> int:
-    """Remove task-N of the stage: its row, its file and the dependencies on it. A task that answers something moves into task INTO of the same kind."""
+    """Remove task-N of the stage: its row, its file and the dependencies on it. A task that answers a finding moves into task INTO of the same kind."""
     d = pf.stage_dir(a)
     ents = plan_rows.entries_to_write(d)
     tid = _fix_task(d, ents, a.id)
@@ -55,7 +63,7 @@ def cmd_drop_task(a) -> int:
     into = _fix_task(d, ents, a.into) if a.into else ""
     if into == tid:
         raise pf.PlanError(f"--into {into} is the task to drop")
-    if not into and any(field(gone, ANSWERS_HEADER)):
+    if not into and _answers_finding(d, ents, tid, gone):
         raise pf.PlanError(f"{tid} answers {', '.join(field(gone, ANSWERS_HEADER))}: name the task that takes this over with --into N")
     left = [e for e in ents if e["id"] != tid]
     for e in left:

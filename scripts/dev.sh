@@ -44,7 +44,7 @@ pytest_targets() {
 
 # The steps of `check`. The `checks` job of CI runs `scripts/dev.sh check`, so this one list is what both run: add a new check here, never as a step of the workflow (test_dev_sh_gate_lists.py).
 # uxshots stands first: it mostly waits for its browser, so the other steps run beside it
-check_steps=(uxshots lockcheck lint fmtcheck types public shlint links stale agentcap treeguards dead sec ccn ruffbase nolit itest)
+check_steps=(uxshots lockcheck lint fmtcheck types public shlint links stale agentcap nameguards treeguards dead sec ccn ruffbase nolit itest)
 
 # run_steps STEP...: every STEP (a subcommand of this script) runs, two at a time, also after a red one, so one run shows every finding.
 # Exit 1 when a step is red; the output then ends with the last lines of each red step (a caller may keep only the tail of the output).
@@ -82,6 +82,11 @@ fix_files() {
 tree_guards=(test_private_imports.py test_keep_reason_gate.py test_module_shape.py test_no_task_waves.py test_tests_syspath_guard.py
              test_subprocess_env_home.py test_configuration_facade_guard.py test_doc_size.py test_every_test_file_runs.py)
 
+# the tests that pin a whole table of settings or names (the recorded values, the protected file names, the re-exported names): a change of one setting
+# turns them red in a file the task does not name, so a task whose own Test lines were green once failed on CI. All of them take about three seconds
+name_guards=(test_output_protected_names.py test_configuration_values.py test_configuration_facade.py test_constants_sweep.py test_limits_measure.py
+             test_backlog_config.py test_settings_template.py test_agent_model_tables.py test_steps_names.py test_pr_ops_names.py test_worktree_names.py)
+
 case "${1:-}" in
   sync)  if [ -L "$uvdir" ]; then echo "shared venv: $(readlink -f "$uvdir")"; fi   # a worktree's .uv is a symlink to the main checkout's venv: sync writes through the link to that venv
          uv sync --frozen 2>/dev/null || { uv lock && uv sync --frozen; } ;;
@@ -89,7 +94,7 @@ case "${1:-}" in
          # uv prints one " + pkg", " - pkg" or " ~ pkg" line per change; none = the venv matches uv.lock
          if grep -q '^ [-+~] ' <<< "$changes"; then echo "venv differs from uv.lock: run scripts/dev.sh sync" >&2; exit 1; fi ;;
   check) run_steps "${check_steps[@]}" ;;
-  quick) run_steps size ruffbase stale public ;;   # about two seconds: the quick_check of pipeline.json, run at each job commit; stale and public see the faults of a docs task, which no task check runs on
+  quick) run_steps nameguards size ruffbase stale public ;;   # about three seconds: the quick_check of pipeline.json, run at each job commit; stale and public see the faults of a docs task, which no task check runs on
   lint)  run ruff check . ;;
   fmtcheck) run ruff format --check . ;;
   types) run mypy ;;
@@ -108,6 +113,7 @@ case "${1:-}" in
   ruffbase) run python3 -I agent-pipeline/tools/ruff_baseline.py --check "${@:2}" ;;   # ruff rules vs their per-rule baseline files; extra ARGS e.g. --rules N (--check is fixed here; use the script directly for --write or --dry-run)
   nolit) run python3 -I agent-pipeline/tools/no_pipeline_literals.py --check "${@:2}" ;;   # pipeline literals (branch names, work-file names, workspace path, bare timeouts) vs the baseline; --write or --dry-run via the script
   treeguards) "$root/scripts/dev.sh" test "${tree_guards[@]}" ;;   # tests that scan the whole tree: any change can turn them red, so check runs them in the job and after each merge
+  nameguards) ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q "${name_guards[@]/#/agent-pipeline/tools/tests/}" ;;   # in one process: the files share their imports
   privnames) run python3 -I agent-pipeline/tools/tests/test_private_imports.py "${@:2}" ;;   # private cross-module names: the tree must have none (no baseline); prints each hit and exits 1
   ruffwrite) run python3 -I agent-pipeline/tools/ruff_baseline.py --write "${@:2}" ;;   # rewrite the ruff rule baselines from the current hits (extra ARGS e.g. --rules N)
   lintrule) run ruff check --no-cache --extend-exclude tests --config "lint.mccabe.max-complexity=15" --select "${2:?usage: scripts/dev.sh lintrule RULES}" agent-pipeline/tools ;;   # one ruff run over the tools tree, tests excluded; max-complexity 15 = the ccn gate (ruff's default 10 would flag functions the gate allows)

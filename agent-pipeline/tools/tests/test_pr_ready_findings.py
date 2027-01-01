@@ -21,7 +21,7 @@ def findings_run(a_dir, cfg, final, rnd=1):
     return pr_checks.FindingsRun(a_dir=a_dir, repo=a_dir, cfg=cfg, stage="s", br="b", final=final, rnd=rnd)
 
 
-_NO_LOG_TAILS = mock.patch.object(pr_ready, "red_log_tails", return_value="")  # the real read runs gh; test_pr_ci_log_tail covers it
+_NO_LOG_TAILS = mock.patch.object(pr_ready, "red_logs", return_value=([], ""))  # the real read runs gh; test_pr_ci_log_tail covers it
 
 
 def setUpModule():
@@ -156,7 +156,11 @@ class ReadyStepTest(unittest.TestCase):
 
     def test_red_ci_with_new_alert_puts_the_failed_tests_in_the_brief(self):
         tails = "CodeQL (run 9), failed tests: tests/test_login.py::test_redirect_loop, last 2 lines:\n> assert 1 == 2"
-        with mock.patch.object(pr_ready, "red_log_tails", return_value=tails), self.red_ci(), self.assertRaises(pr_checks.FindingsFoundError) as cm:
+        with (
+            mock.patch.object(pr_ready, "red_logs", return_value=(["tests/test_login.py::test_redirect_loop"], tails)),
+            self.red_ci(),
+            self.assertRaises(pr_checks.FindingsFoundError) as cm,
+        ):
             self.step({"new": [alert()], "old": []})
         brief = str(cm.exception).split("brief: ")[1].split("\n")[0]
         with open(brief, encoding="utf-8") as f:
@@ -168,7 +172,7 @@ class ReadyStepTest(unittest.TestCase):
     def test_red_gates_and_red_ci_with_new_alert_put_the_failed_tests_in_the_brief(self):
         tails = "CodeQL (run 9), failed tests: tests/test_login.py::test_redirect_loop, last 2 lines:\n> assert 1 == 2"
         with (
-            mock.patch.object(pr_ready, "red_log_tails", return_value=tails),
+            mock.patch.object(pr_ready, "red_logs", return_value=(["tests/test_login.py::test_redirect_loop"], tails)),
             mock.patch.object(pr_ready, "gates_gate", side_effect=pr_base.BlockedError("gates red")),
             self.red_ci(),
             self.assertRaises(pr_checks.FindingsFoundError) as cm,
