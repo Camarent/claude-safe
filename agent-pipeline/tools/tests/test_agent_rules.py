@@ -171,8 +171,7 @@ class AgentRules(unittest.TestCase):
 
     def test_reviewer_stops_edge_case_loop_after_two_rounds(self):
         text = read(os.path.join(AGENTS, "reviewer.md"))
-        self.assertIn("stops after two rounds of edge cases", text)
-        self.assertIn("do not start round three", text)
+        self.assertIn("after two rounds a new edge case with no real failure is a nit. A real defect blocks in any round", text)
 
     def test_reviewer_mutation_check_and_fragile_test_rules(self):
         text = read(os.path.join(AGENTS, "reviewer.md"))

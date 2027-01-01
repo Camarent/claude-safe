@@ -23,11 +23,11 @@ from .configuration import (
 from .configuration.entry_flow import EXAMINER_STEP_PREFIX, UNCHECKED_KEY
 from .configuration.event_causes import CODE_STUB
 from .configuration.status_marks import FINDINGS_KEY, MARK_DROPPED, MARK_FINDINGS_ERROR, MARK_SHAPES, MARK_TYPES, MARK_VERDICT
-from .configuration.verdicts import AUDITORS, CLEAN, EXAMINER, FIXES, ROLES, VERDICT_STRICTNESS
+from .configuration.verdicts import AUDITORS, CLEAN, EXAMINER, FIXES, REVIEWER, ROLES, VERDICT_STRICTNESS
 from .event_cause import code_of_reason
 from .examiner import report_fault
 from .fixer_report import HEADER_FIELDS, parse_header, report_decision, report_files, report_root_cause
-from .open_findings import answer_fault, dropped, named, ref
+from .open_findings import answer_fault, dropped, named, ref, review_fault
 from .report_marks import status_fence
 from .verdicts import status_block, verdict
 
@@ -112,6 +112,8 @@ def _answer_fault(role: str, text: str, word: str, asked: list[dict] | None) -> 
     """-> why the findings of report TEXT with verdict WORD, or its answers to the findings ASKED, are refused; "" when they stand."""
     if role in AUDITORS and word in (CLEAN, FIXES, ESCALATE):
         return answer_fault(role != EXAMINER, text, word, asked)
+    if role == REVIEWER:
+        return review_fault(text, word, asked)
     unknown = [row["id"] for row in dropped(text) if asked is not None and not named(row["id"], asked)]
     return f"{MARK_DROPPED} names no finding of this plan: {', '.join(unknown)}; the ids are {', '.join(map(ref, asked or []))}" if unknown else ""
 

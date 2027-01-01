@@ -13,6 +13,7 @@ from .configuration import (
     EVENT_KIND_KEY,
     EVENT_KINDS,
     EVENT_KNOWN_KEY,
+    EVENT_SINCE_KEY,
     EVENT_TASK_FILES_KEY,
     FIX_PLAN,
     KIND_AUDIT,
@@ -30,7 +31,7 @@ from .util import read_text, work_path
 ESCALATE_COLON_RE = re.compile(r"^\s*(?:VERDICT:\s*)?ESCALATE:[ \t]*(.*)$", re.MULTILINE)  # `ESCALATE: <reason>`, text after the colon
 ESCALATE_BARE_RE = re.compile(r"^\s*VERDICT:[ \t]*ESCALATE[ \t]*(.*)$", re.MULTILINE)  # the verdict line alone; its reason is on the next line
 MD_SUFFIX = ".md"
-ASKED_KEYS = (EVENT_ASKED_KEY, HANDOFF_ASKED_KEY)  # the dispatch fields that say what a brief asked of its session
+ASKED_KEYS = (EVENT_ASKED_KEY, EVENT_SINCE_KEY, HANDOFF_ASKED_KEY)  # the dispatch fields that say what a brief asked of its session
 TYPE_HEADER_RE = re.compile(r"(?im)^(?:Type|Kind):")  # the Type header a task file may carry (plan_files.task_type reads its value)
 
 

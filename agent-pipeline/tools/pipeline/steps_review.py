@@ -26,6 +26,7 @@ from .configuration import (
     CHANGED_TESTS_MAX_KEY,
     CODE_CHECK_ERROR,
     CODE_NO_REPORT,
+    CODE_UNANSWERED,
     DIFF_SHA_LEN,
     DOCFIX_REPEAT_FAILS,
     DONE,
@@ -148,6 +149,11 @@ def _second_failure_ask(a, task, last) -> dict | None:
     """The ask_main of a reviewer whose auto retry (cli_orch_verdicts) failed the same way: a CHECK-ERROR or no report gives a dev no defect to work on."""
     if _check_error_again(last):
         return _check_error_ask(a, task, last)
+    if last["verdict"] == FAIL and reason_code(last) == CODE_UNANSWERED:  # the report holds nothing a dev could fix
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: the reviewer said PASS twice and left earlier findings without an answer; report {last['file']}" + hint(a, task["id"]),
+        }
     if last["verdict"] != FAIL or reason_code(last) != CODE_NO_REPORT:
         return None
     return {

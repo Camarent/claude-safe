@@ -1180,6 +1180,7 @@
    "stub",
    "check_error",
    "unproven",
+   "unanswered",
    "killed",
    "other"
   ],
@@ -4035,7 +4036,8 @@
    "no report file written",
    "reviewer FAIL without findings",
    "reviewer FAIL with only a CHECK-ERROR: the harness check did not run",
-   "examination missing, malformed or without proof"
+   "examination missing, malformed or without proof",
+   "reviewer PASS with an earlier finding left open"
   ],
   "facade.UNLOGGED_WHY": "route: unlogged: Sonnet dispatch with no E1(x) letter",
   "facade.UNREPORTED_RERUN_NOTE": "the driver stopped while this was running: one automatic re-run",
