@@ -60,7 +60,7 @@ class SequenceTest(unittest.TestCase):
     def test_reviewer_of_a_report_task_is_haiku_without_events(self):
         # the report-task route is gone: a Type: report task's reviewer takes its model from e1.model_for (no event: Haiku, no why)
         d = two_task_project()
-        a = mock.Mock(dir=d, stage="s")
+        a = mock.Mock(dir=d, stage="s", orch_events=[])
         with mock.patch.object(steps_dispatch, "prompt_for", return_value="p"), mock.patch.object(steps_dispatch, "job_heads", return_value="h"):
             r = steps_dispatch.disp_reviewer(a, {"id": "task-2"}, "x")
         self.assertEqual((r["model"], r.get("why")), ("haiku", None))

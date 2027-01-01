@@ -69,7 +69,7 @@ class ExtraReviewRoundTest(_SeqBase):
             self.nxt(self.two_fails())
         text = self.rework_text()
         self.assertIn("+the current line", text)
-        self.assertIn("DISPUTED: <finding>", text)
+        self.assertIn("DISPUTED: <finding id>", text)
 
     def answered(self, *reset):
         """The log of a task whose extra round ended DONE on the HEAD the last review saw; RESET events come after the extra dispatch."""

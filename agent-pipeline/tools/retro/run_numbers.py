@@ -46,7 +46,7 @@ from pipeline.configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
-from pipeline.configuration.event_causes import EVENT_KNOWN_KEY, KIND_AUDIT, KIND_FIX_PLAN, KIND_MERGE
+from pipeline.configuration.event_causes import EVENT_KNOWN_KEY, EVENT_LATE_KEY, KIND_AUDIT, KIND_FIX_PLAN, KIND_MERGE
 from pipeline.event_cause import cause
 from pipeline.metrics import busy_of, step_spans
 from pipeline.plan_files import depth_of
@@ -214,7 +214,7 @@ def _tasks(stages: Sequence[Stage]) -> Numbers:
 
 
 def _reviews(stages: Sequence[Stage]) -> Numbers:
-    """A round is the n-th review of its task."""
+    """A round is the n-th review of its task; its late findings are the new ones in code that did not change since the review before."""
     rounds: dict[int, dict[str, int]] = {}
     for s in stages:
         seen: collections.Counter[str] = collections.Counter()
@@ -222,11 +222,12 @@ def _reviews(stages: Sequence[Stage]) -> Numbers:
             if e.get("role") != REVIEWER:
                 continue
             seen[str(e.get("task"))] += 1
-            row = rounds.setdefault(seen[str(e.get("task"))], {"all": 0, "failed": 0, "escalated": 0})
+            row = rounds.setdefault(seen[str(e.get("task"))], {"all": 0, "failed": 0, "escalated": 0, EVENT_LATE_KEY: 0})
             row["all"] += 1
             row["failed"] += e.get("verdict") == FAIL
             row["escalated"] += e.get("verdict") == ESCALATE
-    total = {k: sum(r[k] for r in rounds.values()) for k in ("all", "failed", "escalated")}
+            row[EVENT_LATE_KEY] += int(e.get(EVENT_LATE_KEY) or 0)
+    total = {k: sum(r[k] for r in rounds.values()) for k in ("all", "failed", "escalated", EVENT_LATE_KEY)}
     return {**total, "failed_share": _share(total["failed"], total["all"]), "by_round": {str(n): rounds[n] for n in sorted(rounds)}}
 
 

@@ -17,8 +17,11 @@ from .configuration.status_marks import (
     FINDING_ID_KEY,
     FINDING_ID_PATTERN,
     FINDINGS_KEY,
+    MARK_CHECK_ERROR,
     MARK_DROPPED,
     MARK_EARLIER,
+    MARK_PLAN_ERROR,
+    MARK_SPEC_CONFLICT,
     SEVERITY_INHERITED,
     SEVERITY_RISKY,
     SEVERITY_WRONG,
@@ -26,13 +29,19 @@ from .configuration.status_marks import (
 from .findings import blocking
 from .ranked_lines import ranked_lines
 from .util import read_jsonl
-from .verdicts import status_block
+from .verdicts import CHECK_ERROR_RE, PLAN_OR_SPEC_RE, status_block
 
 WHOLE_REPORT = "ALL"  # the id that stands for a report which says FIXES and lists no finding
+SAME_COMMIT_KEY = "same_commit"  # field of a row a session must answer: the job has no commit since the review that reported it, so `fixed` is no answer
 TEXT_MAX = 300  # characters of a finding's text in an event and in a brief: the report holds the rest
 _REAUDIT_RE = re.compile(r"-\d+$")  # `audit-arch-2`: the audit after a fix round
 _REPORT_RE = re.compile(r"report-(a\d+)\.md")
+_CRITERION_RE = re.compile(r"C\d+")  # the label of a done criterion in a review (`C3: NOT DONE (wrong, see F1)`): no finding id
 _ID_RE = re.compile(FINDING_ID_PATTERN)
+ANSWERS_SHAPE = (  # how a brief asks for the answers to the earlier findings
+    f'"{MARK_EARLIER}": [{{"{FINDING_ID_KEY}": "<id>", "answer": "{ANSWER_FIXED}" | "{ANSWER_OPEN}" | "{ANSWER_WRONG}", '
+    f'"reason": "<what you saw in the code>"}}]. `{ANSWER_WRONG}`: the code never had the fault.'
+)
 
 
 def base_audit(step: str) -> str:
@@ -97,10 +106,12 @@ def answers(body: str) -> dict[str, str]:
 
 
 def still_open(body: str, asked: Iterable[dict]) -> list[dict]:
-    """-> the rows of ASKED that re-audit report BODY does not answer as fixed or as a wrong finding: one it leaves out is open. A whole report has no id to
+    """-> the rows of ASKED that re-audit report BODY does not answer as fixed or as a wrong finding: one it leaves out is open, and so is one
+    answered as fixed without a commit (SAME_COMMIT_KEY). A whole report has no id to
     answer: the verdict of the re-audit says whether it is settled."""
     said = answers(body)
-    return [row for row in asked if said.get(row["id"], ANSWER_FIXED if row["id"] == WHOLE_REPORT else "") not in (ANSWER_FIXED, ANSWER_WRONG)]
+    settled = {False: (ANSWER_FIXED, ANSWER_WRONG), True: (ANSWER_WRONG,)}
+    return [row for row in asked if said.get(row["id"], ANSWER_FIXED if row["id"] == WHOLE_REPORT else "") not in settled[bool(row.get(SAME_COMMIT_KEY))]]
 
 
 def unlisted(body: str) -> list[tuple[str, str]]:
@@ -112,12 +123,12 @@ def unlisted(body: str) -> list[tuple[str, str]]:
     return [(name, line) for name, line in ranked_lines(body) if (name not in known if name else not ids)]
 
 
-def _list_fault(body: str) -> str:
-    """-> why the finding list of auditor report BODY is refused: a blocking finding without an id, or one that only the text ranks as blocking; "" when it
-    stands."""
+def _list_fault(body: str, text_only: list[tuple[str, str]]) -> str:
+    """-> why the finding list of report BODY, whose text alone ranks TEXT_ONLY (unlisted), is refused: a blocking finding without an id, or
+    one that only the text ranks as blocking; "" when it stands."""
     if fault := ids_fault(listed(body)):
         return fault
-    lines = "; ".join(f"{line[:80]!r}" for _, line in unlisted(body))
+    lines = "; ".join(f"{line[:80]!r}" for _, line in text_only)
     return (
         f'the text ranks {lines} as blocking, and "{FINDINGS_KEY}" has no {SEVERITY_WRONG} or {SEVERITY_RISKY} entry for it: list it with its '
         f'"{FINDING_ID_KEY}" and that severity. Rank by what the fault does. One that is settled gets its answer in "{MARK_EARLIER}"; '
@@ -130,7 +141,7 @@ def _list_fault(body: str) -> str:
 def answer_fault(role_lists: bool, body: str, verdict: str, asked: list[dict] | None) -> str:
     """-> why audit report BODY with VERDICT, whose session had to answer the rows ASKED (None: nothing is known), is refused, with what to change; ""
     when it stands. ROLE_LISTS: the findings of this audit are in FINDINGS_KEY (an examiner has its own list)."""
-    fault = _list_fault(body) if role_lists else ""
+    fault = _list_fault(body, unlisted(body)) if role_lists else ""
     if fault or verdict == ESCALATE:  # after an ESCALATE the rerun answers the earlier findings
         return fault
     if fault := _answers_fault(body, verdict, asked or ()):
@@ -144,11 +155,50 @@ def _answers_fault(body: str, verdict: str, asked: Iterable[dict]) -> str:
     """-> why the answers of audit report BODY with VERDICT to the earlier findings ASKED are refused: one is missing, or one is open under another verdict
     than FIXES; "" when they stand."""
     said = answers(body)
-    if left := [row["id"] for row in asked if row["id"] not in said and row["id"] != WHOLE_REPORT]:
-        return f'"{MARK_EARLIER}" answers no {", ".join(left)}: give each earlier finding the answer {ANSWER_FIXED}, {ANSWER_OPEN} or {ANSWER_WRONG}'
+    if fault := _unanswered(said, asked):
+        return fault
     still = [name for name, word in said.items() if word == ANSWER_OPEN]
     if still and verdict != FIXES:
         return f"{', '.join(still)} is still open: the verdict is {FIXES}"
+    return ""
+
+
+def _unanswered(said: dict[str, str], asked: Iterable[dict]) -> str:
+    """-> why the answers SAID are refused when they leave out a finding of ASKED; "" when they answer all."""
+    left = [row["id"] for row in asked if row["id"] not in said and row["id"] != WHOLE_REPORT]
+    return (
+        f'"{MARK_EARLIER}" answers no {", ".join(left)}: give each earlier finding the answer {ANSWER_FIXED}, {ANSWER_OPEN} or {ANSWER_WRONG}' if left else ""
+    )
+
+
+def _review_unlisted(body: str) -> list[tuple[str, str]]:
+    """-> the lines of reviewer report BODY that rank a finding its status block does not hold; none for a report on a fault of the plan or of the harness,
+    which stands in a line of its own. An open criterion next to a listed finding names that finding."""
+    block = status_block(body) or {}
+    if PLAN_OR_SPEC_RE.search(body) or CHECK_ERROR_RE.search(body) or any(block.get(key) for key in (MARK_PLAN_ERROR, MARK_SPEC_CONFLICT, MARK_CHECK_ERROR)):
+        return []
+    return [(name, line) for name, line in unlisted(body) if not (listed(body) and _CRITERION_RE.fullmatch(name))]
+
+
+def review_fault(body: str, verdict: str, asked: list[dict] | None) -> str:
+    """-> why reviewer report BODY with VERDICT is refused, with what to change; "" when it stands. Each blocking finding needs an id, each finding of ASKED
+    (the earlier round; None or [] for a first review) an answer, and one that is open stays in the list, so that it blocks and the next round gets it."""
+    if (fault := _list_fault(body, _review_unlisted(body))) or verdict == ESCALATE:  # after an ESCALATE the Sonnet reviewer answers the earlier findings
+        return fault
+    said = answers(body)
+    if fault := _unanswered(said, asked or ()):
+        return fault
+    blocks = {item[FINDING_ID_KEY] for item in listed(body)}
+    for row in asked or ():
+        is_open = said[row["id"]] == ANSWER_OPEN
+        if row.get(SAME_COMMIT_KEY) and said[row["id"]] == ANSWER_FIXED:
+            return (
+                f"{row['id']} is answered `{ANSWER_FIXED}`, but the job has no commit since the review that reported it: answer {ANSWER_OPEN} or {ANSWER_WRONG}"
+            )
+        if is_open and row["id"] not in blocks:
+            return f'{row["id"]} is still open: keep it in "{FINDINGS_KEY}" with that id, as {SEVERITY_WRONG} or {SEVERITY_RISKY}'
+        if not is_open and row["id"] in blocks:
+            return f'{row["id"]} is answered `{said[row["id"]]}` and is in "{FINDINGS_KEY}" too: a new finding gets a new id'
     return ""
 
 
@@ -208,9 +258,7 @@ def earlier_clause(asked: list[dict], drops: dict[str, str], report: str) -> str
     )
     listed_ones = (
         f" Answer each finding below that is still to be settled in the JSON object, whether or not its file was touched: "
-        f'"{MARK_EARLIER}": [{{"{FINDING_ID_KEY}": "<id>", "answer": "{ANSWER_FIXED}" | "{ANSWER_OPEN}" | "{ANSWER_WRONG}", '
-        '"reason": "<what you saw in the code>"}]. '
-        f"`{ANSWER_WRONG}`: the code never had the fault. An open or unanswered one keeps the verdict {FIXES}, whatever else you write. {report} "
+        f"{ANSWERS_SHAPE} An open or unanswered one keeps the verdict {FIXES}, whatever else you write. {report} "
         f"holds the full text of each; your report takes its place, so write out each one that is still open. A new "
         f"finding gets a new id.\n{listing(by_id, full=False)}\n"
         if by_id

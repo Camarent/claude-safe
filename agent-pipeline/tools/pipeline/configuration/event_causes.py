@@ -12,7 +12,12 @@ EVENT_TASK_FILES_KEY = "task_files"  # field of an architect dispatch on one tas
 EVENT_EDGE_REASONS_KEY = (
     "edge_reasons_asked"  # metrics.jsonl `plan-ask` line of a stage folder: true when the planner of its plan was asked for a reason per depends edge
 )
-EVENT_ASKED_KEY = "findings_asked"  # dispatch event field of a fix plan and a re-audit: the open findings its brief told it to answer (open_findings rows)
+# dispatch event field of a fix plan, a re-audit and a later review round: the open findings its brief told it to answer (open_findings rows)
+EVENT_ASKED_KEY = "findings_asked"
+# dispatch event field of a review that reads only a change: the job heads (worktrees.job_heads) the review before saw
+EVENT_SINCE_KEY = "review_since"
+# report event field of such a review: how many of its new blocking findings are in code that did not change since
+EVENT_LATE_KEY = "late_findings"
 EVENT_OPEN_KEY = "open_findings"  # report event field of an audit that says FIXES: the findings it leaves open (open_findings rows)
 EVENT_DROPPED_KEY = "findings_dropped"  # report event field of a fix plan: the findings it leaves out as wrong, each {"id", "reason"}
 PLAN_CHECK_RETRY = "plan_check"  # key of a retry event that carries the start-check problems of a fix plan
@@ -66,13 +71,14 @@ EVENT_CAUSES = (
     CAUSE_RELATED_TESTS,
     CAUSE_OTHER,
 )
-CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_UNPROVEN, CODE_KILLED, CODE_OTHER = (
+CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_UNPROVEN, CODE_UNANSWERED, CODE_KILLED, CODE_OTHER = (
     "no_verdict",
     "no_report",
     "stub",
     "check_error",
     "unproven",
+    "unanswered",
     "killed",
     "other",
 )  # reason codes of a report event: the unclear reasons of the auto retry, a killed run, and other
-EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_UNPROVEN, CODE_KILLED, CODE_OTHER)
+EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_UNPROVEN, CODE_UNANSWERED, CODE_KILLED, CODE_OTHER)
