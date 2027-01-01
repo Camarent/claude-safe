@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import types
@@ -15,10 +16,25 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_intake, cli_feature, cli_orch, nits_store, steps_review
 from pipeline.audit_batch import ARCH_AGENT, SEC_AGENT
 from pipeline.backlog_file import BacklogError, BacklogStore
-from pipeline.configuration import BLOCKED, CLEAN, DONE, ESCALATE, EV_DISPATCH, EV_REPORT, FIXES, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
+from pipeline.configuration import (
+    BACKLOG_NIT_FIX_RE,
+    BLOCKED,
+    CLEAN,
+    DONE,
+    ESCALATE,
+    EV_DISPATCH,
+    EV_REPORT,
+    FIXES,
+    MODEL_HAIKU,
+    NITS_DIR,
+    ORCH_LOG,
+    PHASES_DIR,
+    WORK_DIR,
+)
 from pipeline.configuration.status_marks import ANSWER_DROP, ANSWER_FIX, NITS_MISSING_KEY
 from pipeline.configuration.verdicts import FAIL, PASS
 from pipeline.util import work_path
+from repo_layout import pipeline_src
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -226,8 +242,10 @@ class FileFeatureNitsTest(unittest.TestCase):
             f.write(json.dumps({"ev": EV_DISPATCH, "id": "d1", "task": task, "role": "dev", "agent": "dev"}) + "\n")
 
     def test_c1_finish_without_audit_files_each_leftover_item_with_report_id_src(self):
-        nits_store.write_nits(self.dir, "feat/phases/01-x", "r1", [_finding("nit", "rename x"), _finding("inherited", "old debt")])
-        nits_store.write_nits(self.dir, "feat/phases/01-x", "r2", [_finding("nit", "drop y")])
+        nits_store.write_nits(
+            self.dir, "feat/phases/01-x", "r1", [_finding("nit", "rename x. Fix: rename x is done"), _finding("inherited", "old debt. Fix: old debt is done")]
+        )
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r2", [_finding("nit", "drop y. Fix: drop y is done")])
         self._phase_log()  # no audit step ran
         done = [{"dir": "01-x", "status": "done"}]
         with (
@@ -241,9 +259,9 @@ class FileFeatureNitsTest(unittest.TestCase):
         self.assertEqual(
             [(e.kind, e.problem, e.done, e.src) for e in entries],
             [
-                ("nit", "rename x", "fixed by review r1", ("r1",)),
-                ("nit", "old debt", "fixed by review r1", ("r1",)),
-                ("nit", "drop y", "fixed by review r2", ("r2",)),
+                ("nit", "a.py: rename x.", "a.py: rename x is done", ("r1",)),
+                ("nit", "a.py: old debt.", "a.py: old debt is done", ("r1",)),
+                ("nit", "a.py: drop y.", "a.py: drop y is done", ("r2",)),
             ],
         )
 
@@ -264,36 +282,38 @@ class FileFeatureNitsTest(unittest.TestCase):
             return cli_feature._feature(a)
 
     def test_c1_single_stage_plan_files_only_after_a_finished_run(self):
-        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x. Fix: rename x is done")])
         self.assertEqual(self._run_single_stage(3), 3)
         self.assertEqual(self.store.entries(), [])
         self.assertEqual(self._run_single_stage(0), 0)
-        self.assertEqual([e.problem for e in self.store.entries()], ["rename x"])
+        self.assertEqual([e.problem for e in self.store.entries()], ["a.py: rename x."])
 
     def test_c2_a_second_finish_adds_no_second_entry(self):
-        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x. Fix: rename x is done")])
         filed1 = nits_store.file_feature_nits(self.dir, "feat", self.store)
         filed2 = nits_store.file_feature_nits(self.dir, "feat", self.store)
-        self.assertEqual(filed1, ["rename x"])
-        self.assertEqual(filed2, ["rename x"])
+        self.assertEqual(filed1, (["a.py: rename x."], []))
+        self.assertEqual(filed2, (["a.py: rename x."], []))
         entries = self.store.entries()
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].src, ("r1",))
 
     def test_c3_a_nit_written_after_the_last_audit_is_filed_and_a_settled_one_is_not(self):
-        findings = [_finding("nit", text) for text in ("dropped", "planned", "answered fix in a re-audit")]
+        findings = [_finding("nit", f"{text}. Fix: it is done") for text in ("dropped", "planned", "answered fix in a re-audit")]
         nits_store.write_nits(self.dir, "feat/phases/01-x", "r1", findings)
         self._phase_log(task="audit-arch")  # an audit step ran
         for index, row in enumerate(({"answer": ANSWER_DROP}, {"answer": ANSWER_FIX, "planned": "feat/phases/01-x"}, {"answer": ANSWER_FIX})):
             audit_intake.record_answers(self.dir, "feat", {f"01-x-r1#{index}": {**row, "reason": "r", "audit": "audit-arch"}})
-        nits_store.write_nits(self.dir, "feat/phases/01-x", "r9", [_finding("nit", "found in the review of a fix task")])
+        nits_store.write_nits(
+            self.dir, "feat/phases/01-x", "r9", [_finding("nit", "found in the review of a fix task. Fix: found in the review of a fix task is done")]
+        )
         with mock.patch.object(cli_feature, "backlog_store", return_value=self.store), contextlib.redirect_stdout(io.StringIO()) as out:
             cli_feature._file_leftover_nits(self._a())
-        self.assertEqual([e.problem for e in self.store.entries()], ["answered fix in a re-audit", "found in the review of a fix task"])
+        self.assertEqual([e.problem for e in self.store.entries()], ["a.py: answered fix in a re-audit.", "a.py: found in the review of a fix task."])
         self.assertIn("filed 2 leftover nit(s)", out.getvalue())
 
     def test_c3_an_unreadable_answered_record_files_every_nit(self):
-        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x. Fix: rename x is done")])
         Path(audit_intake.answered_path(self.dir, "feat")).write_text("{", encoding="utf-8")
         with (
             mock.patch.object(cli_feature, "backlog_store", return_value=self.store),
@@ -301,18 +321,34 @@ class FileFeatureNitsTest(unittest.TestCase):
             self.assertLogs("pipeline.audit_intake", level="WARNING"),
         ):
             cli_feature._file_leftover_nits(self._a())
-        self.assertEqual([e.problem for e in self.store.entries()], ["rename x"])
+        self.assertEqual([e.problem for e in self.store.entries()], ["a.py: rename x."])
 
     def test_c4_a_store_error_is_logged_and_the_finish_goes_on(self):
-        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x. Fix: rename x is done")])
         with (
             mock.patch.object(self.store, "add_or_extend", side_effect=BacklogError("the entry reports finished work")),
             self.assertLogs("pipeline.nits_store", level="WARNING") as logs,
         ):
             filed = nits_store.file_feature_nits(self.dir, "feat", self.store)
-        self.assertEqual(filed, [])
+        self.assertEqual(filed, ([], []))
         self.assertIn("r1", logs.output[0])
-        self.assertEqual([item["text"] for _, item in nits_store.read_nits(self.dir, "feat")], ["rename x"])
+        self.assertEqual([item["text"] for _, item in nits_store.read_nits(self.dir, "feat")], ["rename x. Fix: rename x is done"])
+
+    def test_a_nit_with_no_file_or_no_wanted_result_is_named_and_not_filed(self):
+        no_file = {**_finding("nit", "stale name. Fix: rename it"), "file": ""}
+        findings = [_finding("nit", "job total is 4 s off"), no_file, _finding("nit", "stale name. Fix:"), _finding("nit", "FIX: the helper is gone")]
+        nits_store.write_nits(self.dir, "feat", "r1", findings)
+        with mock.patch.object(cli_feature, "backlog_store", return_value=self.store), contextlib.redirect_stdout(io.StringIO()) as out:
+            cli_feature._file_leftover_nits(self._a())
+        self.assertEqual([(e.problem, e.done) for e in self.store.entries()], [("a.py: FIX: the helper is gone", "a.py: the helper is gone")])
+        self.assertIn("3 leftover nit(s) not filed", out.getvalue())
+        self.assertIn("feat-r1#0, feat-r1#1, feat-r1#2", out.getvalue())
+
+    def test_the_reviewer_is_asked_for_the_wanted_result(self):
+        text = Path(pipeline_src(__file__), "agents", "reviewer.md").read_text(encoding="utf-8")
+        example = re.search(r"`(Fix: [^`]+)`", text)
+        assert example is not None  # narrows the match for mypy
+        self.assertRegex(example[1], BACKLOG_NIT_FIX_RE)
 
 
 class AuditIntakeTest(unittest.TestCase):

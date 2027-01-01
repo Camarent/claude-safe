@@ -92,6 +92,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- leftover nits: an entry filed from a review nit names the file and, as its done text, the result after `Fix:` in the finding, in place of `fixed by review aNNN`; a finding without a file or that result is not filed, and the end of the feature names it; the reviewer is asked to write the result
 - plans: a TASKS.md row with a space in its depends list (`task-1, task-2`) is read by the plan checks, which dropped the task before; a row of the `## Tasks` section that nothing can read fails `cs-plan check`, stops the driver and refuses a rewrite of the file, in place of a silent skip
 - reviews: the reviewer brief no longer says that a changed test file was not run when a green Test line named it with an option (`-q`, `-m browser`, `-x`); only a line that picks tests by name (`file::test`, `-k`, `--deselect`) counts as a partial run, and the file then runs in full with the project's command, or is listed when no command takes it
 - reports: `cs-report write` refuses a dev's DONE that lacks a line the task's Done criteria ask for (a mutation, the output of a named audit tool, a candidate list) and names it, so the same session adds it; before, the driver found it later and paid for a new dev session. The driver's check stays for reports written another way. Which changed file is a test, so that the report must name a mutation, now follows from its name in any language and the patterns of `affected_test_cmd`, not from `test_*.py`
