@@ -15,7 +15,9 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from pipeline import claude, driver, review_size, turn_caps, vibe_prompt
 from pipeline.configuration import AUDITORS, DEV, REVIEWER, project
+from pipeline.configuration.entry_flow import EXAMINER_TURNS_KEY
 from pipeline.configuration.errors import ConfigError
+from pipeline.configuration.exam_batches import EXAM_LOOK_TURNS
 from pipeline.configuration.turn_limits import TURN_KEYS
 from pipeline.configuration.verdicts import EXAMINER
 from pipeline.ctx import Ctx
@@ -49,8 +51,8 @@ class ProjectCase(unittest.TestCase):
         git(self.root, "add", "notes.any", "image.bin")
         git(self.root, "commit", "-q", "-m", "work")
 
-    def turns(self, role, step):
-        return turn_caps.cap_of(Ctx(Run(stage="s", dir=self.root)), role, step).turns
+    def turns(self, role, step, looks=1):
+        return turn_caps.cap_of(Ctx(Run(stage="s", dir=self.root)), role, step, looks).turns
 
 
 class SizeTest(ProjectCase):
@@ -71,6 +73,12 @@ class SizeTest(ProjectCase):
             with self.subTest(role):
                 self.assertEqual(self.turns(role, "audit-x"), 90 if role == EXAMINER else 50)
         self.assertEqual(self.turns("sec-auditor", "audit-sec-opus"), 90)
+
+    def test_an_examiner_session_gets_more_for_each_further_entry_and_none_when_it_has_no_cap(self):
+        one = self.turns(EXAMINER, "exam-s1")
+        self.assertEqual([self.turns(EXAMINER, "exam-s1", looks) - one for looks in (0, 1, 3)], [0, 0, 2 * EXAM_LOOK_TURNS])
+        self.setting(**{EXAMINER_TURNS_KEY: 0})
+        self.assertEqual(self.turns(EXAMINER, "exam-s1", 3), 0)
 
     def test_a_reviewer_grows_with_its_own_job(self):
         self.change(3000, branch="job")

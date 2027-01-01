@@ -15,9 +15,10 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cs_report
 import review_guard
-from pipeline import agent_sandbox, cleanup, exam_rerun, exam_scripts, examiner, report_guard, sandbox_host, session
+from pipeline import agent_sandbox, cleanup, exam_blocks, exam_rerun, exam_scripts, examiner, report_guard, sandbox_host, session
 from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REPORT_STEP, report_input_path
 from pipeline.configuration.entry_flow import RERUN_DIFFERS, RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
+from pipeline.configuration.exam_batches import EXAM_LOOKS_KEY
 from pipeline.configuration.sandbox import SANDBOX_IGNORED_MAX
 from pipeline.configuration.verdicts import REPORT_ONLY_AGENTS
 from tests.support.entry_stage import FAULT, L7, THERE, sha_of
@@ -54,8 +55,14 @@ class ScriptStage(unittest.TestCase):
             (self.stage / name).mkdir(parents=True)
         (self.stage / "feedback" / "entries.md").write_text(L7 + "\n", encoding="utf-8")
         (self.d / "broken").touch()
-        self.report = self.stage / "reports" / "report-a1.md"
+        self.report = self.stage / "reports" / "report-a1.md"  # of the session; the report on an entry is a block of it
+        self.block = Path(exam_blocks.block_path(str(self.stage), "a1", STEP))
         self.script = self.stage / "exam" / "L7" / "E1.sh"
+
+    def dispatched(self, *looks):
+        """The stage log says the session of the report holds LOOKS."""
+        event = {"ev": "dispatch", "id": "a1", "task": "exam-s1", EXAM_LOOKS_KEY: {look: [] for look in looks if look}}
+        (self.stage / "orch.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
 
     def shown(self, text):
         self.script.write_text(text, encoding="utf-8")
@@ -373,7 +380,8 @@ class WriteRuleTest(ScriptStage):
 
     def denied(self, path, *agents, step=STEP):
         agents = agents or ("examiner",)
-        return bool(report_guard.deny_reason(str(path), str(self.d), str(self.report), *agents, step=step))
+        self.dispatched(step)
+        return bool(report_guard.deny_reason(str(path), str(self.d), str(self.report), *agents))
 
     def test_the_examiner_may_write_its_scripts_and_nothing_more(self):
         self.assertFalse(self.denied(self.script))
@@ -396,7 +404,18 @@ class WriteRuleTest(ScriptStage):
             with self.subTest(agent):
                 self.assertEqual(self.denied(self.script, agent), agent != "examiner")
 
-    def test_the_second_look_writes_there_and_a_session_without_a_step_does_not(self):
+    def test_a_session_writes_the_scripts_of_each_entry_it_holds(self):
+        self.dispatched(STEP, "audit-exam-L8")
+        for entry, denied in (("L7", False), ("L8", False), ("L9", True)):
+            with self.subTest(entry):
+                self.assertEqual(bool(report_guard.deny_reason(str(self.stage / "exam" / entry / "E1.sh"), str(self.d), str(self.report), "examiner")), denied)
+
+    def test_a_session_an_older_version_started_keeps_its_folder(self):
+        event = {"ev": "dispatch", "id": "a1", "task": STEP, "role": "examiner"}
+        (self.stage / "orch.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
+        self.assertEqual(report_guard.deny_reason(str(self.script), str(self.d), str(self.report), "examiner"), "")
+
+    def test_the_second_look_writes_there_and_a_session_without_an_entry_does_not(self):
         self.assertFalse(self.denied(self.script, step=STEP + "-2"))
         for step in ("", "audit-arch", "audit-exam-L70"):
             with self.subTest(step):
@@ -414,6 +433,7 @@ class WriteRuleTest(ScriptStage):
         self.assertTrue(self.denied(self.stage / "exam" / "L7" / "app.py"))
 
     def test_the_hook_lets_the_script_through(self):
+        self.dispatched(STEP)
         for name, denied in (("exam/L7/E1.py", False), ("exam/L8/E1.py", True), ("tmp/E1.py", True)):
             call = {"tool_name": "Write", "tool_input": {"file_path": str(self.stage / name), "content": "x"}, "cwd": str(self.d), "agent_type": "examiner"}
             env = {k: v for k, v in os.environ.items() if not k.startswith("PIPELINE_")} | session.report_env("examiner", str(self.report), STEP)
@@ -439,6 +459,7 @@ class WriteRuleTest(ScriptStage):
 
 class ReportTest(ScriptStage):
     def write(self, word="FIXES", status="partly met", *findings):
+        self.dispatched(STEP)
         exam = {"status": status, "findings": list(findings), "unchecked": []}
         text = json.dumps({"verdict": word, "examination": exam}) + "\n# examiner, b (abcdef1)\n- cut: ran"
         Path(report_input_path(str(self.report))).write_text(text, encoding="utf-8")
@@ -452,7 +473,7 @@ class ReportTest(ScriptStage):
         code, err = self.write("FIXES", "partly met", FAULT)
         self.assertEqual(code, 1)
         self.assertIn(f"E1 needs one script `{self.stage}/exam/L7/E1.<extension>`", err)
-        self.assertFalse(self.report.exists())
+        self.assertFalse(self.block.exists())
 
     def test_fixes_needs_a_script_that_shows_the_fault_now(self):
         self.script.write_text(THERE, encoding="utf-8")
@@ -470,12 +491,12 @@ class ReportTest(ScriptStage):
                 self.assertEqual(code, 1)
                 self.assertIn(f"now ({RERUN_NOT_RUN}:", err)
                 self.assertIn('put its scenario in "unchecked" as `not checked`, with the reason', err)
-                self.assertFalse(self.report.exists())
+                self.assertFalse(self.block.exists())
 
     def test_the_report_holds_the_hash_of_the_script_and_not_one_the_agent_gives(self):
         self.script.write_text(THERE, encoding="utf-8")
         self.assertEqual(self.write("FIXES", "partly met", {**FAULT, "script_sha256": "mine"}), (0, ""))
-        (finding,) = examiner.blocking_findings(self.report.read_text(encoding="utf-8"))
+        (finding,) = examiner.blocking_findings(self.block.read_text(encoding="utf-8"))
         self.assertEqual(finding, {**FAULT, "script_sha256": sha_of(THERE)})
 
     def test_the_report_says_when_its_scripts_ran_unboxed(self):
@@ -483,7 +504,7 @@ class ReportTest(ScriptStage):
         for host, count in ((UNBOXED_HOST, 1), (sandbox_host.host(), int(sandbox_host.host().state != sandbox_host.BOXED))):
             with self.subTest(host.state), on(host):
                 self.assertEqual(self.write("FIXES", "partly met", FAULT), (0, ""))
-                text = self.report.read_text(encoding="utf-8")
+                text = self.block.read_text(encoding="utf-8")
                 self.assertEqual(text.count("ran without a sandbox"), count)
                 self.assertEqual(len(examiner.blocking_findings(text)), 1)
 

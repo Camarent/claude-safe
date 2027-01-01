@@ -56,6 +56,7 @@ ROLES = {  # role -> (allowed verdicts, safe verdict when the report is unclear)
     SCOUT: ((DONE, BLOCKED), BLOCKED),
     **dict.fromkeys(AUDITORS, ((CLEAN, FIXES, BLOCKED), BLOCKED)),
     **dict.fromkeys(AUDITOR_ESCALATE, ((CLEAN, FIXES, BLOCKED, ESCALATE), BLOCKED)),  # first pass only: ESCALATE reruns the audit once on Opus
+    EXAMINER: ((CLEAN, FIXES, BLOCKED, DONE), BLOCKED),  # DONE: a session that holds several looks; each look has a verdict of its own (exam_blocks.py)
 }
 
 RERUN_FROM = {  # role -> the history() rule of its automatic re-run (cli_wave.recover_unreported): a review re-run keeps the dev, a script re-run keeps the whole task

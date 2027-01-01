@@ -9,11 +9,12 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_format, briefs, briefs_webtest, examiner, phases, phases_test, plan_run, verdicts
+from pipeline import audit_format, briefs, briefs_webtest, phases, phases_test, plan_run, verdicts
 from pipeline.backlog_file import parse_line
 from pipeline.configuration import PASS, REPORT_WRITE_CMD, project, report_input_path
 from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_FENCE, STATUS_KEYS_TEXT
 from pipeline.configuration.verdicts import AUDITORS, EXAMINER, FAIL, REVIEWER
+from tests.support.exam_brief import first_brief
 from tests.support.whole_brief import whole_brief
 
 AUDIT_CFG = {"audit_file": "AUDIT.md", "branch_release": "master", "branch_work": "dev", "repo": None}
@@ -81,7 +82,7 @@ class StatusBlockAskTest(unittest.TestCase):
             "web-tester": phases_test._web_test_step(self.a, cfg, "task-1", "final-webtest", {PASS})["prompt"],
             "web-tester task": briefs_webtest.webtest_prompt(self.a, task, "r1"),
             "scout": briefs.research_prompt(self.a, task, "r1"),
-            "examiner": examiner.exam_prompt(self.a, cfg, "audit-exam-L7", ""),
+            "examiner": first_brief(self.a, cfg, "audit-exam-L7"),
             "planner": plan_run.build_prompt(argparse.Namespace(dir=self.root, feature="s", usage=""), "sonnet", "goal"),
         }
         for name, prompt in prompts.items():

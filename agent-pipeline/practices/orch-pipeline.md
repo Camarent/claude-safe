@@ -73,6 +73,7 @@ Every Opus-class or high-effort call (audits, `architect` with `model: opus`, an
 `retro/denials.py [--days N] [--projects DIR] [--examples K] [--json]` counts denials of headless (`sdk-cli`) Bash calls: total, rate, per-day rate, and families with count, share and an example. No role split (the transcript has no role).
 
 `retro_numbers.py --out F` writes the report file and prints one line. The file adds the run numbers of the stage and per-task sections (sessions, cost, tool table, per-role calls) from `metrics.jsonl`.
+- Examiner triage: `cs-numbers --triage [WORK]` prints, over all stages of the folder WORK (default `.work`), how many entries a script called deep or light and how many of each had a blocking finding. Nothing is skipped by class; the owner decides after `TRIAGE_ENOUGH` entries.
 - Run numbers: `cs-numbers FEATURE [FEATURE2] [--json]` prints the numbers of a finished or running feature, two features side by side. FEATURE is a folder or a name under `.work`; the phases of a feature add up. It reads `orch.jsonl`, `metrics.jsonl`, `TASKS.md` and the session transcripts, and writes nothing. What a number counts:
   - Cost: model sessions (planning included) and fixer runs. The lead's own sessions stand apart.
   - Time: first step start to last step end, so stops and nights count and planning before the first step does not. A step that has not reported yet is left out. A task is in work while one of its steps runs (developer, checks, review); merges and audits are not tasks.

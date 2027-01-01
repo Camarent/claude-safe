@@ -235,7 +235,7 @@ class RunOneRouteTest(unittest.TestCase):
             "review_begin": lambda c, task: "",
             "review_reset": lambda c, task: "",
             "review_root": lambda c, task: c.w,
-            "cap_of": lambda c, role, step: TurnCap(0, ""),
+            "cap_of": lambda c, role, step, looks: TurnCap(0, ""),
         }
         for name, fake in fakes.items():
             patch = mock.patch.object(driver, name, fake)

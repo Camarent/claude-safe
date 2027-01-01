@@ -25,9 +25,11 @@ from .configuration import (
 )
 from .configuration import CLEANUP_STEP as CLEANUP_STEP
 from .configuration.entry_flow import EXAM_MET
+from .configuration.exam_batches import EXAM_LOOKS_KEY
 from .configuration.status_marks import MARK_EXAMINATION, MARK_VERDICT, STATUS_FENCE
 from .configuration.verdicts import EXAMINER
 from .ctx import Ctx
+from .exam_blocks import block_path
 from .run import Run
 from .util import read_jsonl, work_path, write_text
 
@@ -57,6 +59,12 @@ def _stub_plan(a):
     return Run.of(a).stub_plan
 
 
+def _dry_look_reports(c, d, looks) -> None:
+    """Write the clean report a session D of several LOOKS keeps for each of them."""
+    for look in looks:
+        write_text(block_path(c.w, d["id"], look), f"VERDICT: {CLEAN}\n{STUB_BODY[EXAMINER]}")
+
+
 def _dry_answer(a, c, tmp, d, steps):
     """Print one dispatch and answer it with its stub verdict."""
     print(
@@ -64,16 +72,17 @@ def _dry_answer(a, c, tmp, d, steps):
         + (f"/{d['effort']}" if d.get("effort") else "")
         + (f"  {d['prompt'].replace(TOOLS_DIR, '<tools>')[:110]}" if d["agent"] == "script" else "")
     )
-    verdict = STUB_VERDICT.get(d["agent"], DONE)
+    event = next(e for e in read_jsonl(c.log) if e["ev"] == EV_DISPATCH and e["id"] == d["id"])  # `orch next` strips the task from the dispatch
+    task, looks = event["task"], event.get(EXAM_LOOKS_KEY)
+    agent = EXAMINER if event["role"] == EXAMINER else d["agent"]  # the step of a look is a script that stands in for the examiner
+    verdict = DONE if looks else STUB_VERDICT.get(agent, DONE)
+    _dry_look_reports(c, d, looks or ())
     if d["agent"] == "script" and any(f"{tool_cmd('ops_steps.py')} {c} " in d["prompt"] for c in webskip.SKIP_CMDS):
         verdict = SKIPPED  # the step records a check that cannot run: its only good answer
-    task = next(
-        (e.get("task") for e in read_jsonl(c.log) if e["ev"] == EV_DISPATCH and e["id"] == d["id"]), None
-    )  # `orch next` strips the task from the dispatch
-    forced = _stub_plan(a).get((task, d["agent"]))
+    forced = _stub_plan(a).get((task, agent))
     if forced:  # --stub: this task's role answers the listed verdicts in order, the last one repeats
         verdict = forced.pop(0) if len(forced) > 1 else forced[0]
-    write_text(work_path(c.w, f"report-{d['id']}.md", create=True), f"VERDICT: {verdict}\n{STUB_BODY.get(d['agent'], '')}")
+    write_text(work_path(c.w, f"report-{d['id']}.md", create=True), f"VERDICT: {verdict}\n{STUB_BODY.get(agent, '')}")
     driver.orch_inproc("report", a.stage, tmp, "--id", d["id"])
 
 

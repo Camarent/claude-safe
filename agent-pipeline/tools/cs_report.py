@@ -31,13 +31,15 @@ from pipeline.configuration import (
     report_input_path,
 )
 from pipeline.configuration.entry_flow import EXAM_SCRIPT_SHA_KEY
+from pipeline.configuration.exam_batches import EXAM_ENTRY_FIELD
 from pipeline.configuration.status_marks import FINDING_ID_KEY, MARK_EXAMINATION
 from pipeline.configuration.verdicts import EXAMINER, FIXES, ROLES
+from pipeline.exam_blocks import block_path, look_of, reported, session_report
 from pipeline.exam_scripts import prove, sandbox_note
 from pipeline.examiner import blocking_findings
 from pipeline.feature_entries import entry_of_step
 from pipeline.fixer_report import report_root_cause
-from pipeline.open_findings import asked_by
+from pipeline.open_findings import asked_by, dispatch_of, looks_of
 from pipeline.report_preflight import missing_in
 from pipeline.report_write import ReportError, fix_report, split_input, task_report
 from pipeline.util import write_text
@@ -86,8 +88,8 @@ def _fix_text(raw: str, path: str, environ: Mapping[str, str], cwd: Path) -> str
     return text
 
 
-def _proved_text(raw: str, path: str, step: str, text: str) -> str:
-    """-> the FIXES report TEXT of examiner STEP, made from RAW, with the hash of the script that proved each blocking finding and,
+def _proved_text(raw: str, path: str, step: str, text: str, asked: list[dict]) -> str:
+    """-> the FIXES report TEXT of examiner STEP, made from RAW for the findings ASKED, with the hash of the script that proved each blocking finding and,
     where they ran without a whole sandbox, a line that says so. ReportError when one of them has
     no script that shows its fault now."""
     hashes, fault = prove(path, step, blocking_findings(text))
@@ -98,17 +100,42 @@ def _proved_text(raw: str, path: str, step: str, text: str) -> str:
         if sha := hashes.get(finding.get(FINDING_ID_KEY)):
             finding[EXAM_SCRIPT_SHA_KEY] = sha
     note = sandbox_note()
-    return task_report("\n".join([json.dumps(fields, ensure_ascii=False), body, *(["", note] if note else [])]), EXAMINER, step, asked_by(path))
+    return task_report("\n".join([json.dumps(fields, ensure_ascii=False), body, *(["", note] if note else [])]), EXAMINER, step, asked)
+
+
+def _look_text(raw: str, path: str, looks: Mapping[str, list[dict]]) -> tuple[str, str]:
+    """-> (the look of LOOKS that the report RAW of an examiner session is about, the report of that look). ReportError when RAW names no entry of the
+    session, when the examination proves no verdict, and when it says FIXES without a script that shows each fault now."""
+    fields, body = split_input(raw)
+    entry = fields.pop(EXAM_ENTRY_FIELD, None)
+    look = look_of(looks, entry)
+    if not look:
+        named = ", ".join(map(entry_of_step, looks))
+        raise ReportError(f'the field "{EXAM_ENTRY_FIELD}" is {json.dumps(entry)}: name the one entry this report is about, of {named}')
+    plain = "\n".join([json.dumps(fields, ensure_ascii=False), body])
+    text = task_report(plain, EXAMINER, look, looks[look])
+    return look, _proved_text(plain, path, look, text, looks[look]) if verdict(EXAMINER, text)[0] == FIXES else text
+
+
+def _write_look(raw: str, path: str, looks: Mapping[str, list[dict]]) -> str:
+    """Write the block of one look of the examiner session of report PATH, and with the last one the report of the session: the driver closes a session soon
+    after its report says a verdict, so that one may not stand there earlier. -> what to tell the session."""
+    look, text = _look_text(raw, path, looks)
+    stage_dir, rid = os.path.dirname(os.path.dirname(path)), dispatch_of(path)["id"]
+    write_text(block_path(stage_dir, rid, look), text)
+    done = reported(stage_dir, rid, looks)
+    if left := [entry_of_step(name) for name in looks if name not in done]:
+        return f"written: the report on {entry_of_step(look)}. Left in this session: {', '.join(left)}"
+    write_text(path, session_report(stage_dir, rid, looks))
+    return f"written: {path}"
 
 
 def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:
-    """-> the task report from RAW. ReportError when a dev says DONE and the text lacks a line the task's Done criteria ask for, when a dev or a reviewer
-    excused a behaviour that goes against the task or its entry, and when an examiner says FIXES without a script that shows each fault now."""
+    """-> the task report from RAW. ReportError when a dev says DONE and the text lacks a line the task's Done criteria ask for, and when a dev or a
+    reviewer excused a behaviour that goes against the task or its entry."""
     role, step = environ.get(ENV_AGENT_KIND, ""), environ.get(ENV_REPORT_STEP, "")
     text = task_report(raw, role, step, asked_by(path))
     word = verdict(role, text)[0] if role in ROLES else ""
-    if role == EXAMINER and entry_of_step(step) and word == FIXES:
-        return _proved_text(raw, path, step, text)
     if fault := excused.fault(path, step, role, word, text):
         raise ReportError(fault)
     if role != DEV or word != DONE:
@@ -136,13 +163,16 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         path = _target(args.report, environ, cwd or Path.cwd())
         source = Path(report_input_path(path))
         raw = _input(source)
-        text = _fix_text(raw, path, environ, cwd or Path.cwd()) if is_fix_report(path) else _task_text(raw, path, environ)
-        write_text(path, text)
+        if looks := looks_of(path):
+            said = _write_look(raw, path, looks)
+        else:
+            write_text(path, _fix_text(raw, path, environ, cwd or Path.cwd()) if is_fix_report(path) else _task_text(raw, path, environ))
+            said = f"written: {path}"
     except ReportError as err:
         print(f"report not written: {err}", file=sys.stderr)
         return 1
     source.unlink(missing_ok=True)
-    print(f"written: {path}")
+    print(said)
     return 0
 
 

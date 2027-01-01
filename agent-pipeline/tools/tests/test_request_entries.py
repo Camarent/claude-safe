@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, cli_feature, examiner, plan_run, request_entries
 from pipeline.backlog_file import parse_line
 from pipeline.feature_entries import entries_of_text, folder_entries, task_entries
+from tests.support.exam_brief import first_brief
 
 L7 = "- L7 2026-12-30 [bug] a cut run loses its rows | done: a cut run keeps every row | src: docs/a.md | from: demo"
 L8 = "- L8 2026-12-30 [change] the total is wrong | done: the total counts each row | from: demo"
@@ -123,7 +124,7 @@ class RequestEntriesTest(unittest.TestCase):
         self.assertEqual(task_entries(self.root, "f", "task-1"), [entry])
         a = argparse.Namespace(dir=self.root, stage="f")
         self.assertEqual(examiner.examiner_kinds(a, {}), [("audit-exam-L0", "examiner")])
-        self.assertIn(".work/f/request.md", examiner.exam_prompt(a, {"branch_release": "master", "branch_work": "work"}, "audit-exam-L0", ""))
+        self.assertIn(".work/f/request.md", first_brief(a, {"branch_release": "master", "branch_work": "work"}, "audit-exam-L0"))
 
     def test_the_planner_is_told_to_name_the_entry_of_each_task_only_when_there_are_two(self):
         self.ensure(PROSE)

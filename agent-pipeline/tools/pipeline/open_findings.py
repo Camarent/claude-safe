@@ -11,6 +11,7 @@ from collections.abc import Iterable
 
 from .configuration import AUDIT_ESCALATE_SUFFIX, AUDIT_STEP_PREFIX, ESCALATE, EV_DISPATCH, FIXES, ORCH_LOG
 from .configuration.event_causes import EVENT_ASKED_KEY
+from .configuration.exam_batches import EXAM_LOOKS_KEY
 from .configuration.status_marks import (
     ANSWER_FIXED,
     ANSWER_OPEN,
@@ -232,6 +233,11 @@ def dispatch_of(path: str) -> dict:
 def asked_by(path: str) -> list[dict] | None:
     """-> the rows the session that writes report file PATH must answer; None when its dispatch names none."""
     return dispatch_of(path).get(EVENT_ASKED_KEY)
+
+
+def looks_of(path: str) -> dict[str, list[dict]]:
+    """-> {look step id: the findings it must answer} of the examiner session that writes report file PATH; {} for any other session."""
+    return dispatch_of(path).get(EXAM_LOOKS_KEY) or {}
 
 
 def named(value: str, asked: Iterable[dict]) -> set[str]:

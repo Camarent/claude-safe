@@ -10,11 +10,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cs_report
-from pipeline import examiner, excused
+from pipeline import excused
 from pipeline.briefs import prompt_for
 from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REPORT_STEP, project, report_input_path
 from pipeline.report_marks import status_fence
 from tests.support.criteria_texts import ENTRY, FIRST, REWRITTEN, task
+from tests.support.exam_brief import first_brief
 from tests.support.tmpdirs import tracked_mkdtemp
 
 CAP = {"does": "a session with no transcript and a cap set gets cap_hit true", "because": "the rule C2 asks for, so not a defect", "against": "none"}
@@ -125,7 +126,7 @@ class ReportTest(unittest.TestCase):
     def brief(self):
         events = [{"ev": "report", "id": "a1", "task": "task-4", "role": "reviewer", "verdict": "PASS", "file": str(self.report)}]
         (self.stage / "orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
-        return examiner.exam_prompt(argparse.Namespace(dir=str(self.d), stage="s"), project(str(self.d)), "audit-exam-L430")
+        return first_brief(argparse.Namespace(dir=str(self.d), stage="s"), project(str(self.d)), "audit-exam-L430")
 
     def test_every_other_row_reaches_the_examiner(self):
         self.assertEqual(self.write("reviewer", "PASS", REWRITTEN, excused=[CAP]), (0, ""))

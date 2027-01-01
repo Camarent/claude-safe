@@ -26,6 +26,7 @@ _SUBMODULES = (
     "early_plan",
     "pipeline_repo",
     "entry_flow",
+    "exam_batches",
     "turn_limits",
     "env",
     "errors",

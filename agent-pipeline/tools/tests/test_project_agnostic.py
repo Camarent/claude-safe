@@ -19,6 +19,7 @@ from pipeline.configuration.verdicts import NOT_CHECKED
 from pipeline.project_commands import commands_clause, configured_commands
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FAULT, EntryStage, report
+from tests.support.exam_brief import first_brief
 
 SAMPLES = {  # language -> (test command of named files, gate command, source file, test file)
     "typescript": ("pnpm vitest run {files}", "npx tsc --noEmit", "src/store.ts", "src/store.test.ts"),
@@ -46,7 +47,7 @@ def settings(language):
 class BriefTest(EntryStage, unittest.TestCase):
     def brief(self):
         a = argparse.Namespace(dir=self.d, stage="s", feature="s")
-        return examiner.exam_prompt(a, project(self.d), "audit-exam-L7", "")
+        return first_brief(a, project(self.d), "audit-exam-L7")
 
     def test_the_brief_carries_the_commands_of_the_project(self):
         for language in SAMPLES:

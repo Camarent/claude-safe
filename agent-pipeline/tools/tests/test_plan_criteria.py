@@ -9,11 +9,12 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import examiner, feature_review, plan_criteria, plan_run
+from pipeline import feature_review, plan_criteria, plan_run
 from pipeline import session as session_mod
 from pipeline.backlog_file import parse_line
 from pipeline.configuration import PLAN_REVIEW_GAPS_FILE, PLAN_REVIEW_REPORT_FILE, project
 from tests.support.criteria_texts import ENTRY, FIRST, REWRITTEN, task
+from tests.support.exam_brief import first_brief
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GAP = "GAP: contradiction: task-4 C2 says no transcript gives false, turn_caps.reached_limit says true"
@@ -80,7 +81,7 @@ class RoundTest(unittest.TestCase):
         self.prompts: list[str] = []
 
     def brief(self):
-        return examiner.exam_prompt(argparse.Namespace(dir=str(self.d), stage="f"), project(str(self.d)), "audit-exam-L430")
+        return first_brief(argparse.Namespace(dir=str(self.d), stage="f"), project(str(self.d)), "audit-exam-L430")
 
     def plan_run(self, *texts):
         """A plan run whose architect writes FIRST, and the next of TEXTS in each fix round."""

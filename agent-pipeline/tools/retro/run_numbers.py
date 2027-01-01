@@ -2,6 +2,7 @@
 """The numbers of a feature, finished or running, from its run records.
 
     cs-numbers FEATURE [FEATURE2] [--json]
+    cs-numbers --triage [WORK]         deep and light entries against what their examiners found, over all stages of the folder WORK (.work)
 
 FEATURE: a folder that holds orch.jsonl and metrics.jsonl (or a `phases` folder of such folders), or its name under `.work` of the current folder.
 Two features print side by side. Read-only. What each number counts: "Run numbers" in practices/orch-pipeline.md."""
@@ -59,7 +60,7 @@ from pipeline.tasks import parse_tasks
 from pipeline.util import read_jsonl
 from review_guard_rules import is_fix_report, is_report
 
-from retro import ledger
+from retro import exam_triage_numbers, ledger
 from retro.run_numbers_table import SEVERITIES, Numbers, render
 from retro.stop_causes import stop_causes
 
@@ -378,10 +379,18 @@ def _folder(feature: str) -> str:
 
 def main(argv: Sequence[str] | None = None, find: Callable[[str], str | None] = ledger.find_transcript) -> int:
     ap = argparse.ArgumentParser(prog="cs-numbers", description="The numbers of a feature from its run records; two features print side by side.")
-    ap.add_argument("feature", help="the feature's folder, or its name under .work")
+    ap.add_argument("feature", nargs="?", help="the feature's folder, or its name under .work")
     ap.add_argument("other", nargs="?", help="a second feature to compare with")
     ap.add_argument("--json", action="store_true", help="print a JSON list with one object per feature")
+    ap.add_argument(
+        "--triage", action="store_true", help="the class of each examined backlog entry against its result, over all stages below FEATURE (default .work)"
+    )
     a = ap.parse_args(argv)
+    if a.triage:
+        print(exam_triage_numbers.render(exam_triage_numbers.examined(a.feature or WORK_DIR)))
+        return 0
+    if not a.feature:
+        ap.error("name a feature")
     found = []
     for feature in filter(None, (a.feature, a.other)):
         folder = _folder(feature)

@@ -69,6 +69,7 @@ from .driver_script import SCRIPT_PREFIX as SCRIPT_PREFIX  # re-export: callers 
 from .driver_script import run_script, script_step_limit
 from .driver_script import script_timeout as script_timeout  # re-export, as above
 from .event_cause import extra_round
+from .open_findings import looks_of
 from .plan_files import task_outputs, task_type
 from .providers import route_of
 from .steps_fields import escalate_reason, task_type_field
@@ -352,7 +353,7 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
     if d["agent"] == "script":
         u = _script_step(c, d, workers)
     else:
-        cap = cap_of(c, d["agent"], dispatch_task(c, d))
+        cap = cap_of(c, d["agent"], dispatch_task(c, d), len(looks_of(f)))
         dev_dirs = (
             (os.path.join(c.dir, WORK_DIR),) if d["agent"] in WORKTREE_CWD_AGENTS else ()
         )  # dev reads the stage reports and scratch under the project .work

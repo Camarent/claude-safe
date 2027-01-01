@@ -22,6 +22,21 @@ Names and defaults: `configuration/entry_flow.py`. They act only in a feature th
 |---|---|---|
 | `request_rest_min_chars` | 60 | a request that lists entries gets one more entry for its other text when that text has this many characters |
 
+### Examiner sessions
+
+Names and values: `configuration/exam_batches.py`; constants of the pipeline, no project setting.
+
+| Constant | Value | Effect |
+|---|---|---|
+| `EXAM_BUDGET_TOKENS` | 120000 | the context an examiner session is expected to end with; looks are added below it |
+| `EXAM_START_TOKENS` | 13000 | context before the first answer |
+| `EXAM_READING_TOKENS` | 30000 | context a look adds beside its pack |
+| `CHARS_PER_TOKEN` | 2.2 | characters of a tool result per token |
+| `EXAM_PACK_MAX_CHARS` | 45000 | characters of one pack without its list of what was left out; one Read call takes it whole, and two fit one session |
+| `EXAM_ALONE_AFTER` | 2 | sessions without a report on an entry, after which it runs alone |
+
+Source: 18 stored examiner sessions up to 2027-01-01, one entry each. Measured: the start (12,800 to 13,700), and 2.0 to 2.35 characters per token, from the growth of the context less the output. In the ten first looks at one backlog entry, answers and run output took 18,000 tokens in the mean, and code they opened 42,000. A pack replaces most of that reading; that 12,000 are left is assumed, not measured. Check it on the first sessions with packs: the context at the end stands in their transcripts.
+
 ### Turn caps
 
 A session that checks work ends at a turn cap, never at a sum of money, because the same sum buys different work on each model. Code: `turn_caps.py`.
@@ -36,13 +51,13 @@ Work that the cap stopped never counts as passed ([unfinished.py](../../agent-pi
 |---|---|---|
 | `auditor_max_turns`, `auditor_escalate_max_turns` | 40, 80 | base of an auditor session, and of the Opus rerun; 0 = no cap |
 | `reviewer_max_turns` | 40 | base of a reviewer session; 0 = no cap |
-| `examiner_max_turns` | 80 | base of an examiner session; 0 = no cap |
+| `examiner_max_turns` | 80 | base of an examiner session with one entry; each further one adds `EXAM_LOOK_TURNS` (40), also above `turn_cap_max`; 0 = no cap |
 | `turn_cap_lines`, `turn_cap_step` | 1000, 5 | changed lines per step, 0 = the cap never grows; turns per step |
 | `turn_cap_max` | 100 | no cap is above this; 0 = no maximum |
 
 The pipeline sets them all. Each is a whole number of 0 or more; any other value in `pipeline.local.json` stops the run with an error that names the setting.
 
-The defaults come from 2750 stored sessions, up to 2026-12-30. `claude --max-turns` counts the answers of the model, so these were counted in the transcripts; the `turns` field of `metrics.jsonl` also counts tool results and is two to four times larger. A first arch audit took at most 31 turns below 3000 changed lines, and at most 38 above; the median rose from about 13 to about 30. With 5 turns per 1000 lines the warning at 3000 lines comes at turn 41, after the longest of them. Reviews took 12 turns in the median, and 2 of 2362 took more than 40. The examiner has no stored session yet: it gets the base of the auditors' rerun, because it runs six or more scenarios and its reply is the only result.
+The defaults come from 2750 stored sessions, up to 2026-12-30. `claude --max-turns` counts the answers of the model, so these were counted in the transcripts; the `turns` field of `metrics.jsonl` also counts tool results and is two to four times larger. A first arch audit took at most 31 turns below 3000 changed lines, and at most 38 above; the median rose from about 13 to about 30. With 5 turns per 1000 lines the warning at 3000 lines comes at turn 41, after the longest of them. Reviews took 12 turns in the median, and 2 of 2362 took more than 40. The examiner gets the base of the auditors' rerun, because it runs six or more scenarios; 13 stored sessions at one backlog entry took 10 to 23 answers.
 
 ### Host and plan constants
 
