@@ -77,4 +77,6 @@ SESSION_GIT_ARGS = (
     "core.fsmonitor=false",
     "-c",
     "safe.bareRepository=explicit",
-)  # git options for such a worktree: no monitor program runs and no bare repo in the tree counts
+    "-c",
+    "diff.ignoreSubmodules=dirty",
+)  # git options for such a worktree: no monitor program runs, no bare repo in the tree counts, and no submodule folder's tree is read

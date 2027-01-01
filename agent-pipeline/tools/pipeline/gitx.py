@@ -94,30 +94,51 @@ def _nearest_dot(folder) -> str:
             return ""
 
 
-def _planted_nested(repo) -> str:
-    """-> the `.git` entry that REPO resolves to when a running sandboxed session planted it below a checkout above it and that checkout's running mark
-    does not keep it, else "". Such a folder was written by the session, so no git call runs in it."""
+def _inside(path, folder) -> bool:
+    """-> whether PATH is FOLDER or lies below it, both resolved; an empty PATH or FOLDER is nowhere."""
+    if not path or not folder:
+        return False
+    real = os.path.realpath(folder)
+    return os.path.commonpath((os.path.realpath(path), real)) == real
+
+
+def _common_folder(own) -> str:
+    """-> the real common git folder of the git folder OWN: a linked worktree's `commondir` names it, a main checkout's git folder is its own."""
+    try:
+        with open(os.path.join(own, "commondir"), encoding="utf-8", errors="replace") as f:
+            return os.path.realpath(os.path.join(own, f.read().strip()))
+    except OSError:
+        return os.path.realpath(own)
+
+
+def _planted_nested(repo) -> tuple[str, str] | None:
+    """-> (the `.git` entry, the enclosing checkout) when REPO is below a nested `.git` that a running sandboxed session planted, else None.
+    It is planted when the running mark of an enclosing checkout does not keep it (not listed, nor under a listed folder) and its git folder is not
+    inside that checkout's common git folder (a linked worktree added by git is)."""
     dot = _nearest_dot(os.path.abspath(repo))
     if not dot:
-        return ""
+        return None
     checkout = os.path.dirname(dot)
+    nested_own = _git_folder(checkout)
     ancestor = os.path.dirname(checkout)
     while ancestor != checkout:
         own = _git_folder(ancestor)
         kept = _read_marks(own, RUNNING_MARK) if own else None
-        if kept is not None and dot not in {os.path.abspath(path) for path in kept}:
-            return dot
+        if kept is not None and not any(_inside(dot, path) for path in kept) and not _inside(nested_own, _common_folder(own)):
+            return dot, ancestor
         checkout, ancestor = ancestor, os.path.dirname(ancestor)
-    return ""
+    return None
 
 
 def _safe_args(repo) -> tuple[str, ...]:
     """-> the options in front of every git call on REPO: any owner is fine, and after a sandboxed session no program the session could plant runs.
-    A git folder planted by a running session below another checkout is refused (RuntimeError) until the session ends."""
+    Below a nested `.git` a running session planted, the call runs on the enclosing checkout: --git-dir and --work-tree point at it, so the planted
+    folder, its config, hooks and marks are read by no call."""
     planted = _planted_nested(repo)
-    if planted:
-        raise RuntimeError(f"{planted} was planted by a running sandboxed session: git in {repo} is refused until the session ends")
-    return (*GIT_SAFE_DIR_ARGS, *_session_args(repo))
+    if planted is None:
+        return (*GIT_SAFE_DIR_ARGS, *_session_args(repo))
+    enclosing = planted[1]
+    return (*GIT_SAFE_DIR_ARGS, f"--git-dir={_git_folder(enclosing)}", f"--work-tree={enclosing}", *_session_args(enclosing))
 
 
 def _reflog_env(args, env):

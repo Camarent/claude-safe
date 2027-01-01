@@ -330,8 +330,7 @@ class HoleTest(GitCase):
             (planted / "evil").write_text(f"#!/bin/sh\necho ran > {self.marker}\n")
             (planted / "evil").chmod(0o755)
             git(planted, "config", "core.fsmonitor", str(planted / "evil"))
-            with self.assertRaises(RuntimeError):  # the pipeline refuses a git folder the session planted, so no program of it runs
-                gitx.try_run(str(planted), "status")
+            gitx.try_run(str(planted), "status")  # the call runs on the checkout, so no program of the folder the session planted runs
         self.assertEqual((self.marker.read_text(), (planted / ".git").exists()), ("outside\n", False))
 
     def test_a_hook_folder_outside_the_reach_of_the_session_stays(self):
@@ -399,10 +398,9 @@ class PlantedNestedTest(unittest.TestCase):
         self.mark.write_text("".join(f"{p}\n" for p in kept))
         self.addCleanup(lambda: self.mark.unlink(missing_ok=True))
 
-    def test_a_git_call_in_a_folder_a_running_session_planted_is_refused(self):
+    def test_a_git_call_in_a_folder_a_running_session_planted_answers_for_the_checkout(self):
         self.set_mark([])
-        with self.assertRaises(RuntimeError):
-            gitx.run(self.nested, "status")
+        self.assertEqual(gitx.out(self.nested, "rev-parse", "--show-toplevel"), str(self.proj))
         self.assertEqual(gitx.run(self.proj, "status").returncode, 0)
 
     def test_a_git_folder_the_running_mark_keeps_is_used(self):
