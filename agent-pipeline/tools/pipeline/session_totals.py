@@ -10,6 +10,8 @@ from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 
+import turn_warning
+
 from .configuration.paths import CLAUDE_PROJECTS_DIR
 
 USAGE_KEYS = {  # result key -> assistant message usage key
@@ -25,6 +27,12 @@ def transcript_paths(session_id) -> list[str]:
     if not session_id or not str(session_id).replace("-", "").isalnum():
         return []
     return glob.glob(os.path.join(os.path.expanduser(CLAUDE_PROJECTS_DIR), "*", f"{session_id}.jsonl"))
+
+
+def answers_of(session_id) -> int:
+    """-> the model answers of SESSION_ID in its transcripts, counted as the turn_warning hook counts them (the turn cap counts these,
+    never the tool results that claude reports as `turns`); 0 when no transcript holds the session."""
+    return max((turn_warning.turns_of(path, []) for path in transcript_paths(session_id)), default=0)
 
 
 def _stamp(text) -> datetime | None:
