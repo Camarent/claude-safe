@@ -46,14 +46,28 @@ class SessionFieldsTest(unittest.TestCase):
         rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=50, turn_cap=20))
         self.assertEqual((rec[SESS_TURN_CAP], rec[SESS_CAP_HIT]), (20, False))
 
-    def test_cap_hit_true_when_answers_pass_warning(self):
+    def test_cap_hit_false_when_answers_pass_warning_but_stay_under_cap(self):
         write_transcript(self.projects, warn_turn(20) + 1)
+        rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=5, turn_cap=20))
+        self.assertEqual((rec[SESS_TURN_CAP], rec[SESS_CAP_HIT]), (20, False))
+
+    def test_cap_hit_true_when_answers_reach_cap(self):
+        write_transcript(self.projects, 20)
         rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=5, turn_cap=20))
         self.assertEqual((rec[SESS_TURN_CAP], rec[SESS_CAP_HIT]), (20, True))
 
-    def test_cap_hit_true_when_answers_cannot_be_counted(self):
-        rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=5, turn_cap=20))
-        self.assertEqual((rec[SESS_TURN_CAP], rec[SESS_CAP_HIT]), (20, True))
+    def test_cap_hit_false_when_answers_are_35_of_cap_39_though_turns_are_37(self):
+        write_transcript(self.projects, 35)
+        rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=37, turn_cap=39))
+        self.assertEqual((rec[SESS_TURN_CAP], rec[SESS_CAP_HIT]), (39, False))
+
+    def test_cap_hit_false_when_capped_session_has_no_transcript(self):
+        rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=5, turn_cap=40, sid=""))
+        self.assertEqual((rec[SESS_TURN_CAP], rec[SESS_CAP_HIT]), (40, False))
+
+    def test_cap_hit_false_when_capped_session_has_a_sid_but_no_transcript_file(self):
+        rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=5, turn_cap=40, sid="sess-missing"))
+        self.assertEqual((rec[SESS_TURN_CAP], rec[SESS_CAP_HIT]), (40, False))
 
     def test_cap_hit_true_when_claude_reports_it_without_transcript(self):
         rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turn_cap=20, cap_hit=True))

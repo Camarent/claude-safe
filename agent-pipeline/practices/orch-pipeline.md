@@ -99,7 +99,7 @@ Every Opus-class or high-effort call (audits, `architect` with `model: opus`, an
 - `search`: local-search share, optional: calls of `local:find`, `local:nav-def`, `grep`, `glob`; share = local / all.
 - `reason`: first line of the report, written only on BLOCKED or FAIL sessions; absent on other verdicts and in old lines.
 - `turn_cap`: turn cap the session ran under (`--max-turns`); absent when the run had none.
-- `cap_hit`: the session hit its turn cap (turns at or over the cap, or claude result `error_max_turns`); absent otherwise.
+- `cap_hit`: the session hit its turn cap: claude result `cap_hit` / `error_max_turns`, or its answer count at or over the cap (not the `turns` count, which counts tool results); absent otherwise.
 - `search_calls`: calls of the Grep tool and grep/rg commands in the session; absent when the run has no search count.
 - `lp_calls`: local `lp` search calls (`lp find`, `lp nav`) in the session; absent when none.
 - `task_type`: task kind from the `Type:` header of the task file; absent when the file or the header is missing.
