@@ -117,7 +117,6 @@ DIGEST_STAT_CAP = 40  # `git diff --stat` lines kept per repo in a phase digest
 DIGEST_CHARS_CAP = 12000  # hard cap of the whole digest text in a phase context
 METRICS_LOG = "metrics.jsonl"  # a stage's session metrics inside WORK_DIR
 VERIFY_RED_LOG = "verify-{step}-red.log"  # the output log of a red `retry --verify` run, inside the step's work folder; format with step=<step>
-VERIFY_OUTPUT_WHY = "output in {path}"  # the why of a red `retry --verify` naming its output log; format with path=<log path>
 MERGED_TASKS_LOG = "merged-tasks.json"  # the tasks merge_wave merged into a stage's work branch, a JSON list, inside WORK_DIR/<stage>; kept after the job worktrees are removed
 MERGED_FILES_LOG = "merged-files.json"  # what each of them changed and the commits of the last green merge, beside MERGED_TASKS_LOG (merged_tests.py)
 BASE_TIERS_LOCK_DIR = "base-tiers-lock"  # the folder under WORK_DIR/<stage> holding the one slot file that serializes the skipped-tier base runs of taskgates

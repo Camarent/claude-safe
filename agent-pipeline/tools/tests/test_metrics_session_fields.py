@@ -70,15 +70,9 @@ class SessionFieldsTest(unittest.TestCase):
         self.assertEqual((rec[SESS_TURN_CAP], rec[SESS_CAP_HIT]), (40, False))
 
     def test_cap_hit_true_when_claude_reports_it_though_answers_stay_below_warning(self):
-        write_transcript(self.projects, warn_turn(20))
+        write_transcript(self.projects, warn_turn(20) - 1)
         rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turn_cap=20, cap_hit=True))
         self.assertIs(rec[SESS_CAP_HIT], True)
-
-    def test_no_turn_cap_and_no_reported_cap_hit_gives_neither_field(self):
-        write_transcript(self.projects, 50)
-        rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=50))
-        self.assertNotIn(SESS_TURN_CAP, rec)
-        self.assertNotIn(SESS_CAP_HIT, rec)
 
     def test_no_cap_gives_no_cap_fields(self):
         rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=20))

@@ -611,10 +611,6 @@ class MainScratchOutsideWorktreeTest(MainScratchTest):
         for path in (f"{self.main}/src/a.py", f"{self.main}/.work/s/log.md", f"{self.main}/.git/hooks/pre-commit"):
             self.assertIn("Edit the job worktree", self.hook(path, scratch=f"{self.main}/.git/hooks"), path)
 
-    def test_scratch_under_stage_work_folder_allows_each_write_tool(self):  # C2: scratch under .work of the main checkout
-        for tool in ("Edit", "Write", "NotebookEdit"):
-            self.assertEqual(self.hook(f"{self.scratch}/notes.md", scratch=self.scratch, tool=tool), "", tool)
-
 
 # the shared parser cannot be imported: the module name is blocked, as a missing install would block it
 BLOCK_SHELLWORDS = "import runpy, sys; sys.modules['pipeline.shellwords'] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"

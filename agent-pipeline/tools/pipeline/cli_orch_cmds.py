@@ -41,7 +41,7 @@ def _test_lines_red(sink: dict[str, str], v: str, note: str, cwd: str | None, st
     if v == "DONE" and cwd and not skip:
         return False
     sink["why"] = skip or _first_line(note) or f"no job worktree for {step}"
-    if v != "DONE" and cwd and not skip:  # a refused or red Test line: its note holds the command and its output
+    if v != "DONE" and cwd:  # a refused or red Test line: its note holds the command and its output
         sink["log"] = note
     return True
 

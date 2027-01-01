@@ -44,6 +44,7 @@ from pipeline.util import read_jsonl
 from search import leadparts, lsp
 from tests.support.tmpdirs import tracked_mkdtemp
 
+PIPELINE_DIR = Path(__file__).resolve().parents[2]
 TASK = "# {id}: {title}\nPredicted paths: src/{title}.py, docs/{title}.md\nTest: runner {title}\nDone: the {title} works, MARK-{title}\n"
 ROWS = (("task-1", "alpha", ""), ("task-2", "beta", ""), ("task-3", "gamma", " - depends: task-1,task-2"), ("task-4", "delta", " - depends: task-3"))
 
@@ -215,8 +216,9 @@ class BriefText(_Stage):
                 two = self.dispatch("task-2", role)
                 self.assertEqual(one[SYSTEM_KEY], two[SYSTEM_KEY])
                 self.assertIn("LEAD-SAYS", two["prompt"])
+                shared = one[SYSTEM_KEY].replace(str(PIPELINE_DIR), "")  # a checkout folder such as task-14 holds a task id
                 for own in ("task-1", "task-2", "Stage s", str(self.root), one["id"] + ".md", "LEAD-SAYS"):
-                    self.assertNotIn(own, one[SYSTEM_KEY])
+                    self.assertNotIn(own, shared)
                 args = self.session_args(two)
                 self.assertEqual(args[args.index(SYSTEM_FLAG) + 1], one[SYSTEM_KEY])
                 self.assertEqual(args[-2:], ["--", two["prompt"]])

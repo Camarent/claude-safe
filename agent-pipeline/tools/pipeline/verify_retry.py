@@ -4,7 +4,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from .configuration import DEV, DONE, EV_REPORT, REVIEWER, VERIFY_OUTPUT_WHY, VERIFY_RED_LOG, VERIFY_REPORT_LABEL, WHY_MAX
+from .configuration import DEV, DONE, EV_REPORT, REVIEWER, VERIFY_RED_LOG, VERIFY_REPORT_LABEL, WHY_MAX
 from .report_preflight import MUTATION_NAMED
 from .steps_dispatch import tries_ask, tries_used_up
 from .steps_history import history
@@ -25,7 +25,7 @@ def _red_why(a: Any, red: dict[str, str]) -> str:
     if red.get("log"):
         path = work_path(paths(a)[0], VERIFY_RED_LOG.format(step=a.step), create=True)
         write_text(path, red["log"] + "\n")
-        head = f"Test lines or gates red: {head}; {VERIFY_OUTPUT_WHY.format(path=path)}"
+        head = f"Test lines or gates red: {head}; output in {path}"
     return f"{head}; nothing recorded, no dev started"
 
 
