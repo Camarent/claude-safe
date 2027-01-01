@@ -80,4 +80,5 @@ SESSION_GIT_ARGS = (
     "-c",
     "diff.ignoreSubmodules=dirty",
 )  # git options for such a worktree: no monitor program runs, no bare repo in the tree counts, and no submodule folder's tree is read
+IGNORE_VALUE_ENV = "PIPELINE_SUBMODULE_IGNORE"  # env var git reads for `--config-env`, which takes a submodule name with `=`
 GITLINK_MODE = "160000 "  # `git ls-files -s` mode prefix of a submodule entry in the index

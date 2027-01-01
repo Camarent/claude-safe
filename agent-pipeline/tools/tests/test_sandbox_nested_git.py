@@ -162,6 +162,15 @@ class SubmoduleOptionTest(NestedGitCase):
         gitx.run(self.proj, "status")
         self.assertFalse(self.marker.exists())
 
+    def test_a_section_name_with_a_space_or_an_equals_sign_is_overridden_too(self):
+        for name in ("a b", "a=b"):
+            with self.subTest(name=name):
+                self.ignore_none_section(name)
+                gitx.run(self.proj, "status")
+                gitx.run_stream(self.proj, "diff", "--quiet")
+                gitx.run_files(self.proj, "status")
+                self.assertFalse(self.marker.exists())
+
     def test_the_safe_args_set_the_ignore_of_each_gitlink_path_and_of_each_section_name(self):
         self.ignore_none_section("other")
         args = gitx._safe_args(self.proj)

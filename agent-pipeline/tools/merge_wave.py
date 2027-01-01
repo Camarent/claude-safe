@@ -129,8 +129,9 @@ def _gate_results(run, cmds, gates, lines):
 
 
 def _task_red(run, results, env) -> dict[str, bool]:
-    """-> {cmd: True when a task tree is red on it with the same failure as the merge run} for the red commands of RESULTS, run in the job
-    worktrees of the merged tasks (task_tree.red_on_tasks). A task tree red for another reason gives False, and so does a failure with no
+    """-> {cmd: True when the task trees are red on it and show every line of the merge run's failure} for the red commands of RESULTS, run in
+    the job worktrees of the merged tasks (task_tree.red_on_tasks); the lines of all red trees count together, so two tasks with a fault each
+    match. A task tree red for another reason gives False, and so does a failure with no
     failure text (a silent gate: its signature is empty, nothing shows it is the same failure). The rerun writes no gate-run
     record (ENV_QRUN_NO_RECORD): a green record of the task tree would let the next merge skip the gate."""
     red = [c for c, rc, _secs, _text in results if rc and rc not in final_check.WARN_BAD_RC]  # a timeout or cannot-run says nothing of the code
@@ -148,7 +149,7 @@ def _task_red(run, results, env) -> dict[str, bool]:
     same = {}
     for c, (tree_red, text) in checked.items():
         sig = task_tree.failure_signature(text)
-        same[c] = tree_red and bool(sig) and sig == merge_sig[c]
+        same[c] = tree_red and bool(merge_sig[c]) and set(merge_sig[c].splitlines()) <= set(sig.splitlines())
     return same
 
 

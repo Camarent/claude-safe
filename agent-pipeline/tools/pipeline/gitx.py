@@ -20,7 +20,7 @@ from .configuration import (
     GIT_SAFE_DIR_ARGS,
     GIT_TIMEOUT_S,
 )
-from .configuration.sandbox import GITLINK_MODE, RUNNING_MARK, SESSION_GIT_ARGS, SESSION_MARK
+from .configuration.sandbox import GITLINK_MODE, IGNORE_VALUE_ENV, RUNNING_MARK, SESSION_GIT_ARGS, SESSION_MARK
 
 
 def _read_marks(git_folder, prefix) -> list[str] | None:
@@ -83,21 +83,31 @@ def _session_args(repo) -> tuple[str, ...]:
 
 
 def _submodule_args(folder) -> tuple[str, ...]:
-    """-> one `-c submodule.<name>.ignore=dirty` per submodule name of the checkout FOLDER: each gitlink path of its index,
+    """-> one `submodule.<name>.ignore=dirty` setting per submodule name of the checkout FOLDER: each gitlink path of its index,
     and each name its .gitmodules gives a path. A command-line setting beats the .gitmodules the session can write
-    (ignore = none), which diff.ignoreSubmodules does not."""
+    (ignore = none), which diff.ignoreSubmodules does not. A name with `=` cannot be given to `-c`: it goes as `--config-env`, which splits at
+    the last `=` and reads the value from IGNORE_VALUE_ENV (set by _call_env)."""
     keys: set[str] = set(gitlinks(folder))
     named = subprocess.run(
-        ["git", *SESSION_GIT_ARGS, "config", "--file", os.path.join(folder, ".gitmodules"), "--get-regexp", r"^submodule\..*\.path$"],
+        ["git", *SESSION_GIT_ARGS, "config", "--file", os.path.join(folder, ".gitmodules"), "-z", "--get-regexp", r"^submodule\..*\.path$"],
         capture_output=True,
         text=True,
-        errors="replace",
+        encoding="utf-8",
+        errors="surrogateescape",  # a name that is no UTF-8 goes back to git byte for byte
         timeout=GIT_QUICK_TIMEOUT_S,
         check=False,
     )
-    for line in named.stdout.splitlines():
-        keys.add(line.split(" ", 1)[0].removeprefix("submodule.").removesuffix(".path"))
-    return tuple(arg for key in sorted(keys) for arg in ("-c", f"submodule.{key}.ignore=dirty"))
+    for entry in named.stdout.split("\0"):  # -z: `<key>\n<path>`, so a name with a space stays whole
+        if entry:
+            keys.add(entry.split("\n", 1)[0].removeprefix("submodule.").removesuffix(".path"))
+    return tuple(arg for key in sorted(keys) for arg in _ignore_option(key))
+
+
+def _ignore_option(name) -> tuple[str, ...]:
+    """-> the git options that set `submodule.NAME.ignore=dirty` for one call."""
+    if "=" in name:
+        return (f"--config-env=submodule.{name}.ignore={IGNORE_VALUE_ENV}",)
+    return ("-c", f"submodule.{name}.ignore=dirty")
 
 
 def gitlinks(folder) -> list[str]:
@@ -204,6 +214,12 @@ def _reflog_env(args, env):
     return {GIT_REFLOG_ENV: GIT_REFLOG_PIPELINE, **base}
 
 
+def _call_env(args, env) -> dict[str, str]:
+    """-> the environment of a git call: _reflog_env, plus the value a `--config-env` option of _safe_args reads."""
+    chosen = _reflog_env(args, env)
+    return {**(os.environ if chosen is None else chosen), IGNORE_VALUE_ENV: "dirty"}
+
+
 def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subprocess.CompletedProcess:
     """git -C repo args -> CompletedProcess (STDIN_TEXT goes to stdin, ENV replaces the environment when given; text, never raises on a non-zero exit; a timeout raises subprocess.TimeoutExpired)."""
     return subprocess.run(
@@ -214,7 +230,7 @@ def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subpro
         timeout=timeout,
         check=False,
         input=stdin_text,
-        env=_reflog_env(args, env),
+        env=_call_env(args, env),
     )
 
 
@@ -228,15 +244,16 @@ def run_stream(repo, *args, timeout=GIT_TIMEOUT_S) -> subprocess.CompletedProces
         errors="replace",
         timeout=timeout,
         check=False,
-        env=_reflog_env(args, None),
+        env=_call_env(args, None),
     )
 
 
 def run_files(repo, *args, given=None, stdin=None, stdout=None, env=None) -> subprocess.CompletedProcess:
     """`run` in bytes for a large input or output: from the bytes GIVEN or the open file STDIN to the open file STDOUT."""
     source = {"input": given} if given is not None else {"stdin": stdin}
+    call_env = _call_env(args, env)
     return subprocess.run(
-        ["git", *_safe_args(repo), "-C", repo, *args], stdout=stdout, stderr=subprocess.PIPE, timeout=GIT_LONG_TIMEOUT_S, check=False, env=env, **source
+        ["git", *_safe_args(repo), "-C", repo, *args], stdout=stdout, stderr=subprocess.PIPE, timeout=GIT_LONG_TIMEOUT_S, check=False, env=call_env, **source
     )
 
 

@@ -191,6 +191,14 @@ class TaskTreeMergeTest(_Repo):
         self.assertEqual(v, FAIL, text)
         self.assertEqual([(r["gate"], r["rc"], r.get("task_red")) for r in self._records()], [("t", 1, False)])
 
+    def test_two_tasks_each_with_its_own_fault_in_one_check_are_task_red(self):
+        self._job()
+        self._job("task-2", "b")
+        self._gate('for f in a b; do [ -f $f ] && echo "$f failed (81$$ms)"; done; exit 1')  # the merge shows both faults, each task tree one
+        v, text = merge_wave.run(self.t, "s", [T1, "task-2"])
+        self.assertEqual(v, FAIL, text)
+        self.assertEqual([r.get("task_red") for r in self._records()], [True])
+
     def test_a_silent_red_gate_missing_a_dependency_in_the_job_tree_is_not_task_red(self):
         self._ignored_in_main("dep.cache")
         self._job()

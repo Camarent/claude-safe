@@ -15,7 +15,7 @@ SNAPSHOT_MAX_FILES = 10_000
 # Parts of a failure text that differ between two runs of the same failure: lines with a pid or a timeout, and tokens that are
 # a timing, an absolute (temp or checkout) path or a pid.
 _VOLATILE_LINE = re.compile(r"\bpids?\b|\btimed out\b", re.IGNORECASE)
-_VOLATILE_TOKEN = re.compile(r"(?<![\w/])/\S*|\b\d+(?:\.\d+)?s\b|\bpid\s*\d+", re.IGNORECASE)
+_VOLATILE_TOKEN = re.compile(r"(?<![\w/])/\S*|\b\d+(?:\.\d+)?(?:ms|us|s)\b|\bpid\s*\d+", re.IGNORECASE)
 # The qrun summary of a red command (`FAIL exit N (log: <path>)`): it names the exit code and the log, not the failure.
 _QRUN_SUMMARY = re.compile(r"^\s*FAIL exit \d+ \(log: ")
 
@@ -125,7 +125,7 @@ def _run_undone(root, cmds, run_in, before: set[str], store: str):
 
 def red_on_tasks(a_dir, stage, tasks, cmds, run_in, bad_rcs) -> dict[str, tuple[bool, str]]:
     """-> {cmd: (red, text)}: red is True when a checked task tree is red on it, False when every checked tree is green; text is the failure
-    text of the first red run of cmd ("" when green). A command gets no key when no tree was
+    text of every red run of cmd, one after the other ("" when green). A command gets no key when no tree was
     checked or every run was in BAD_RCS (a timeout or a command that cannot run). RUN_IN(root, cmds) -> [(cmd, rc, secs, text)] runs CMDS in ROOT.
     A task with no job worktree, a worktree with changes, a worktree whose ignored files cannot be listed, or one whose ignored files are over
     the snapshot cap, is skipped. The old bytes of the pre-existing ignored files are snapshotted before the run and put back after it. A task
@@ -150,7 +150,8 @@ def red_on_tasks(a_dir, stage, tasks, cmds, run_in, bad_rcs) -> dict[str, tuple[
         if results is None:  # over the snapshot cap: not run
             continue
         for cmd, rc, _secs, text in results:
-            if rc in bad_rcs or verdict.get(cmd, (False, ""))[0]:  # a red run is kept with its text
+            if rc in bad_rcs:
                 continue
-            verdict[cmd] = (bool(rc), text if rc else "")
+            red, kept = verdict.get(cmd, (False, ""))
+            verdict[cmd] = (red or bool(rc), "\n".join(filter(None, (kept, text))) if rc else kept)
     return verdict
