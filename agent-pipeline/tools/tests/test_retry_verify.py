@@ -199,6 +199,19 @@ class RetryVerifyWhyTest(unittest.TestCase):
         self.assertIn("lint out", text)
         self.assert_nothing_recorded()
 
+    def test_red_test_line_quoting_a_skip_note_names_the_command_and_its_log(self):
+        from pipeline.configuration import NO_DIFF_NOTE
+
+        self.fake_testrun.return_value = ("FAIL", f"`scripts/dev.sh test test_retry_verify.py` exited 1:\nAssertionError: boom\n{NO_DIFF_NOTE}")
+        out = self.verify()
+        self.assertFalse(out["verified"])
+        self.assertIn("`scripts/dev.sh test test_retry_verify.py` exited 1", out["why"])
+        self.assertIn("output in", out["why"])
+        with open(self.log_path_of(out["why"]), encoding="utf-8") as f:
+            self.assertIn(NO_DIFF_NOTE, f.read())
+        self.assertFalse(self.gates.called)
+        self.assert_nothing_recorded()
+
     def test_no_job_commit_says_so_and_names_no_command(self):
         self.commits.return_value = False
         out = self.verify()

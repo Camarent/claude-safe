@@ -36,7 +36,8 @@ def _first_line(text: str) -> str:
 def _test_lines_red(sink: dict[str, str], v: str, note: str, cwd: str | None, step: str) -> bool:
     """-> True when the Test lines are not green; the red why (and log, for a refused or red Test line) go in SINK."""
     # a cached pass of the same tree (CACHED_GREEN_NOTE) still counts green; only the NOT_GREEN_SKIP_NOTES do not
-    skip = next((n for n in NOT_GREEN_SKIP_NOTES if n in note), "")  # the skip note itself: it may follow the green Test lines
+    # only a DONE note is a skip: a red Test line output may quote a skip note, and its why must name the failed command
+    skip = next((n for n in NOT_GREEN_SKIP_NOTES if n in note), "") if v == "DONE" else ""  # the skip note itself: it may follow the green Test lines
     if v == "DONE" and cwd and not skip:
         return False
     sink["why"] = skip or _first_line(note) or f"no job worktree for {step}"
