@@ -6,12 +6,16 @@ This module is the one place that holds the router and the vibe adapter together
 composition root) pass `session` to the commands; nothing else imports this module, so a command built without it, a test for example, runs on the
 claude command only and cannot start a real vibe run."""
 
+import functools
 import sys
 from typing import Any
 
-from . import claude, provider_vibe, providers, vibe_prompt, vibe_sandbox
+from . import agent_sandbox, claude, provider_vibe, providers, sandbox_host, vibe_prompt
 from . import session as session_mod
 from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_REPORT_ONLY_NOTE, VIBE_TURN_CAP_MARK
+from .configuration.sandbox import OPEN_NETWORK_NOTE, SANDBOX_NOTE_KEY, UNBOXED_NOTE
+
+NOT_RUN = "not_run"  # key of the result of a session that was not started
 
 
 def _route_row(role, tier):
@@ -22,15 +26,42 @@ def _route_row(role, tier):
     return None if row["provider"] == CLAUDE_PROVIDER else row
 
 
+@functools.cache
+def _tell(note) -> None:
+    """Print NOTE, once per process."""
+    print(f"wave: {note}", file=sys.stderr, flush=True)
+
+
+def _sandbox_of(provider) -> tuple[Any, str, bool]:
+    """-> (the sandbox of a session of PROVIDER or None, the note on a missing one, whether the session may run). A host that gives the sandbox but no closed
+    network refuses the session; a host that gives no sandbox at all runs it under the text guard."""
+    host = sandbox_host.host()
+    if host.state == sandbox_host.BOXED:
+        return agent_sandbox.entered, "", True
+    refused = host.state == sandbox_host.OPEN_NETWORK
+    note = (OPEN_NETWORK_NOTE if refused else UNBOXED_NOTE).format(provider=provider, why=host.why)
+    _tell(note)
+    return None, note, not refused
+
+
 def _vibe_run(row, args, cwd, timeout, env_extra, vibe) -> dict[str, Any]:
-    """One vibe run of the session ARGS on ROW -> the usage dict of provider_vibe.run; vibe_prompt.session_inputs turns ARGS (claude.claude_args) into the prompt, tools and read dirs."""
-    opts = dict(vibe or {})
+    """One vibe run of the session ARGS on ROW -> the usage dict of provider_vibe.run; vibe_prompt.session_inputs turns ARGS
+    (claude.claude_args) into the prompt, tools and read dirs.
+    When the host lets no such session run, nothing runs: -> {NOT_RUN: True} and the note. The note on a missing sandbox is in the result under SANDBOX_NOTE_KEY."""
+    opts, note = dict(vibe or {}), ""
+    if "sandbox" not in opts:
+        opts["sandbox"], note, may_run = _sandbox_of(row["provider"])
+        if not may_run:
+            return {NOT_RUN: True, SANDBOX_NOTE_KEY: note}
     prompt, tools, read_dirs = vibe_prompt.session_inputs(args, cwd, opts.pop("changed_paths", ()), (env_extra or {}).get(ENV_SCRATCH_DIR, ""))
     agent_tools = opts.pop("agent_tools", None) or tools
-    opts.setdefault(
-        "sandbox", vibe_sandbox.entered if vibe_sandbox.usable() else None
-    )  # one try per process decides; without it the text guard bounds the session
-    return provider_vibe.run(row, prompt, cwd, timeout, env_extra, agent_tools, shape=claude.usage, read_dirs=read_dirs, **opts)
+    res = provider_vibe.run(row, prompt, cwd, timeout, env_extra, agent_tools, shape=claude.usage, read_dirs=read_dirs, **opts)
+    return {**res, **_note_of({SANDBOX_NOTE_KEY: note})}
+
+
+def _note_of(res) -> dict[str, Any]:
+    """-> the sandbox note of the session result RES as a result of its own, {} when it has none."""
+    return {SANDBOX_NOTE_KEY: res[SANDBOX_NOTE_KEY]} if res.get(SANDBOX_NOTE_KEY) else {}
 
 
 def _escalate_report(res) -> dict[str, Any]:
@@ -54,13 +85,19 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
     role, tier, vibe = opts.role, opts.tier, opts.vibe
     wait = claude.default_timeout(cwd) if timeout is None else timeout
     env, _ = claude.denial_env(opts.env_extra)
+    noted: dict[str, Any] = {}  # the note of a session that did not run, for the result of the claude one
 
     def on_limit(res):
         frow = providers.fallback_route(role, tier, CLAUDE_PROVIDER)
         if frow is None:
             return None
         print(f"wave: usage limit hit ({res.get('result')!r}); running the session on {frow['provider']} now", file=sys.stderr, flush=True)
-        return {**_escalate_report(_vibe_run(frow, args, cwd, wait, env, vibe)), "fallback": "usage-limit"}
+        res = _vibe_run(frow, args, cwd, wait, env, vibe)
+        if res.get(NOT_RUN):
+            noted.update(_note_of(res))
+            print(f"wave: the session cannot run on {frow['provider']}; it waits for the reset", file=sys.stderr, flush=True)
+            return None
+        return {**_escalate_report(res), "fallback": "usage-limit"}
 
     claude_run = {
         "timeout": timeout,
@@ -72,9 +109,11 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         "probe": claude.limit_probe(cwd),
     }
     row = _route_row(role, tier)
-    if row is None:
-        return session_mod.session(args, cwd, on_limit=on_limit, **claude_run)
-    res = _vibe_run(row, args, cwd, wait, env, vibe)
+    res = {NOT_RUN: True} if row is None else _vibe_run(row, args, cwd, wait, env, vibe)
+    if row is None or res.get(NOT_RUN):
+        noted.update(_note_of(res))
+        done = session_mod.session(args, cwd, on_limit=on_limit, **claude_run)
+        return {**done, **noted} if noted else done
     if not res.get("clean_failure"):
         return res
     print(f"wave: vibe run failed cleanly ({res.get('error')!r}); running the session again on claude", file=sys.stderr, flush=True)
@@ -83,6 +122,7 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         claude_args = [*args[:-1], f"{VIBE_REPORT_ONLY_NOTE.format(range=res['report_only_range'])}\n\n{args[-1]}"]
     return {
         **session_mod.session(claude_args, cwd, **claude_run),
+        **_note_of(res),
         "fallback": "vibe-failed",
         "failed_provider": row["provider"],
         "vibe_failed_cost": res.get("cost_usd", 0) or 0,  # the failed vibe attempt's cost: the claude row that reran it carries it

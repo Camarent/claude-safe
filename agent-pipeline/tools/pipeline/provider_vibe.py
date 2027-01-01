@@ -23,6 +23,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
 from . import gitx, vibe_guard, vibe_log
+from .agent_sandbox import Box, Start, output_files, starter, unboxed
 from .configuration import (
     BRIEF_TURNS_RE,
     ENV_AGENT_KIND,
@@ -44,7 +45,6 @@ from .report_input import drop_inputs
 from .verdicts import has_bold_verdict_line
 from .vibe_confine import PATH_KEYS
 from .vibe_prompt import work_dirs
-from .vibe_sandbox import VIBE_HOME_ENV, Box, Start, output_files, starter, unboxed
 
 PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp output dir
 TIME_LIMIT_EXIT = 3  # vibe exit code of a session that hit its time limit
@@ -113,7 +113,7 @@ class VibeOptions:
     sleep: Callable = time.sleep
     read_dirs: tuple = ()
     clock: Callable = time.monotonic
-    sandbox: Callable[[Box], AbstractContextManager[Start]] | None = None  # vibe_sandbox.entered; None: no sandbox, the text guard bounds the session
+    sandbox: Callable[[Box], AbstractContextManager[Start]] | None = None  # agent_sandbox.entered; None: no sandbox, the text guard bounds the session
 
 
 def _grants(agent_tools, read_dirs) -> list[str]:
@@ -463,9 +463,9 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
-    env = {**_vibe_env(), VIBE_HOME_ENV: session_home, **(env_extra or {})}
+    env = {**_vibe_env(), vibe_guard.VIBE_HOME_ENV: session_home, **(env_extra or {})}
     reads = (read_dirs, vibe_guard.read_only_files(session_home, home))
-    started = starter(opts.sandbox, cmd, cwd, {**os.environ, **env}, home, reads, PROVIDER_API_HOSTS[VIBE_PROVIDER])
+    started = starter(opts.sandbox, cmd, cwd, {**os.environ, **env}, home, reads, (session_home, vibe_log.HOOK_LOGS), PROVIDER_API_HOSTS[VIBE_PROVIDER])
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
     cap = min(timeout, tool_setting("VIBE_TIME_CAP_S"))  # the time cap spans all attempts and backoffs: a run past it is killed (a timeout reruns on claude)
 

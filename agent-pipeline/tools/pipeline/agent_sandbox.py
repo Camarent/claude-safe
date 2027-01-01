@@ -1,29 +1,28 @@
-"""vibe_sandbox: the bubblewrap sandbox around one Mistral Vibe session.
+"""agent_sandbox: the bubblewrap sandbox around one agent session, whatever agent program runs in it.
+What is special to a program (its home, its logs, its API hosts) comes in from its provider module.
 
 The view is built from what is allowed: the system folders, an empty home and an empty /tmp, then one mount per folder the session needs.
 No rule hides a path by name: a folder that is not mounted does not exist inside.
-- usable(): one try per process of a small sandbox with every kind of mount. False (no program, a host or container that forbids it)
-  keeps the text guard.
-- entered(box): a context that gives the command words to put in front of the vibe command, and afterwards copies the report and the
+- trial(): a command that shows whether the host starts such a sandbox (sandbox_host asks).
+- entered(box): a context that gives the command words to put in front of the command of the session, and afterwards copies the report and the
   listed outputs to their place.
 
-Writable: the worktree, the output dir of the run and the session's Vibe home. The scratch dir is readable, and what the session writes there is dropped.
-The main checkout is read-only, but for a session whose brief has it commit there (vibe_main). The git folder is a private stand-in
-(vibe_git_box); only the new commits of the session's branch come back. The report and the listed outputs are written to a private layer over
+Writable: the worktree, the output dir of the run and the private home of the agent program.
+The scratch dir is readable, and what the session writes there is dropped.
+The main checkout is read-only, but for a session whose brief has it commit there (sandbox_main). The git folder is a private stand-in
+(sandbox_git); only the new commits of the session's branch come back. The report and the listed outputs are written to a private layer over
 their folder. Only these files leave it, so no other file of the work folder can change. Gate runs of the session are not taken over.
 LIMIT: the pipeline later runs the project's tests on the worktree outside the sandbox.
 """
 
 import asyncio
 import contextlib
-import functools
 import glob
 import os
 import re
 import select
 import shutil
 import stat
-import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Generator, Iterable, Sequence
@@ -31,7 +30,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from . import gitx, net_filter, vibe_git_box, vibe_main, worktree_base
+from . import gitx, net_filter, sandbox_git, sandbox_main, worktree_base
 from .configuration import (
     ENV_AGENT_KIND,
     ENV_OUTPUT_FILES,
@@ -49,7 +48,8 @@ from .configuration import (
     report_input_path,
 )
 from .configuration.net_filter import NET_PROXY_ENV
-from .configuration.vibe_sandbox import (
+from .configuration.outputs import protected_output
+from .configuration.sandbox import (
     SANDBOX_CACHE_DIRS,
     SANDBOX_CMD,
     SANDBOX_EMPTY_DIRS,
@@ -59,14 +59,11 @@ from .configuration.vibe_sandbox import (
     SANDBOX_PIPELINE_PARTS,
     SANDBOX_PLAN_FILE_RE,
     SANDBOX_PLAN_FILES,
-    SANDBOX_PROBE_TIMEOUT_S,
     SANDBOX_SYSTEM_DIRS,
     SANDBOX_TEST_WORKERS,
     SANDBOX_TMP_DIR,
     SANDBOX_TOOL_DIRS,
 )
-from .vibe_log import HOOK_LOGS
-from .vibe_outputs import protected_output
 
 RO, RW = "--ro-bind", "--bind"
 DEVICE_ARGS = ("--proc", "/proc", "--dev", "/dev")  # a /proc of the sandbox itself and a minimal /dev
@@ -75,25 +72,24 @@ BASE_ARGS = (
     "--new-session",
     "--unshare-pid",
     "--unshare-ipc",
-    "--unshare-net",
-)  # the end of the run ends every process in it; no signal reaches one outside, and the network is a loopback device of its own
+)  # the end of the run ends every process in it; no signal reaches one outside
+NETWORK_ARGS = ("--unshare-net",)  # the network is a loopback device of its own
 PIPELINE_COMMAND = "cs-qrun"  # any cs-* command: the link on PATH leads to the pipeline home the agents' commands run from
 GIT_CONFIG_NAME = ".gitconfig"
 INFO_BYTES = 4096  # bwrap tells a few short lines about its first process
 FIRST_PROCESS_RE = re.compile(rb'"child-pid": (\d+)\b')
-VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
 
 
 @dataclass(frozen=True, slots=True)
 class Box:
-    """What one session needs: the vibe command, the folders and files it was given, and the search PATH of its environment."""
+    """What one session needs: its command, the folders and files it was given, and the search PATH of its environment."""
 
     cmd: Sequence[str]
     worktree: str
     scratch: str
     outdir: str
     home: str
-    job_home: str = ""  # the private Vibe home of the session, outside every folder another session can write
+    job_home: str = ""  # the private home of the agent program, outside every folder another session can write
     logs: Sequence[str] = ()  # its files the hooks append to: a mount each, so that no link can take their place
     agent: str = ""
     reports: Sequence[str] = ()
@@ -143,7 +139,7 @@ class Mounts:
             if words[0] == "--tmpfs":  # shows nothing of the host
                 continue
             source = os.path.realpath(words[1])
-            for path in filter(lambda p: vibe_git_box.inside(p, source), map(os.path.realpath, files)):
+            for path in filter(lambda p: sandbox_git.inside(p, source), map(os.path.realpath, files)):
                 seen = os.path.normpath(os.path.join(place, os.path.relpath(path, source)))
                 found += [seen] if self._mount_of(seen) == place else []
         for seen in found:
@@ -174,10 +170,10 @@ def _system(mounts, home) -> None:
         mounts.empty(os.path.join(home, name))
 
 
-def _command(mounts, home) -> list[str]:
-    """-> the bwrap call up to its options. The empty folders that hold the mounts turn read-only last,
+def _command(mounts, home, isolation=(*BASE_ARGS, *NETWORK_ARGS)) -> list[str]:
+    """-> the bwrap call up to its options, with the namespaces of ISOLATION. The empty folders that hold the mounts turn read-only last,
     so a write beside a mount fails instead of being lost."""
-    return [SANDBOX_CMD, *BASE_ARGS, *mounts.argv(), *DEVICE_ARGS, "--remount-ro", home, "--remount-ro", "/"]
+    return [SANDBOX_CMD, *isolation, *mounts.argv(), *DEVICE_ARGS, "--remount-ro", home, "--remount-ro", "/"]
 
 
 def _home_paths(home, patterns, name="") -> list[str]:
@@ -187,9 +183,9 @@ def _home_paths(home, patterns, name="") -> list[str]:
 
 
 def _toolchain(mounts, box, roots) -> None:
-    """The programs: the vibe command, each folder of PATH, the language toolchains and caches, the pipeline home behind the cs-* commands, and the
+    """The programs: the command of the session, each folder of PATH, the language toolchains and caches, the pipeline home behind the cs-* commands, and the
     Python that runs the pipeline: the hooks of the session start with it, and a hook that cannot start blocks every call."""
-    mounts.bind(RO, [d for d in box.path.split(os.pathsep) if os.path.isabs(d) and not vibe_git_box.inside(box.home, os.path.abspath(d))])
+    mounts.bind(RO, [d for d in box.path.split(os.pathsep) if os.path.isabs(d) and not sandbox_git.inside(box.home, os.path.abspath(d))])
     mounts.bind(RO, _home_paths(box.home, SANDBOX_TOOL_DIRS))
     mounts.bind(RO, [p for w in box.cmd if os.path.isabs(w) for p in (w, os.path.realpath(w))])
     mounts.discard(path for root in roots for path in _home_paths(box.home, SANDBOX_CACHE_DIRS, os.path.basename(root)))
@@ -209,17 +205,17 @@ def _project_files(mounts, box, roots) -> None:
         mounts.bind(RO, glob.glob(os.path.join(glob.escape(root), WT_DIR, "*", "manifest.json")))
         env = project(root).get("test_env") or {}
         named = [os.path.abspath(v) for v in map(str, env.values()) if os.path.isabs(v)]
-        mounts.bind(RO, [p for p in named if p != root and not vibe_git_box.inside(box.home, p)])
+        mounts.bind(RO, [p for p in named if p != root and not sandbox_git.inside(box.home, p)])
     folder = os.path.dirname(worktree)
     while folder != os.path.dirname(folder) and folder != box.home:
         mounts.bind(RO, [p for name in worktree_base.LINK if not os.path.islink(p := os.path.join(folder, name))])  # a link could lead anywhere
         folder = os.path.dirname(folder)
 
 
-def _git(mounts, box, private, found) -> list[vibe_git_box.Private]:
+def _git(mounts, box, private, found) -> list[sandbox_git.Private]:
     """Show a private git folder in the place of the real one of each checkout FOUND, with the real objects and hooks read-only.
     A `.git` entry of the worktree that belongs to no checkout cannot be changed."""
-    boxes = vibe_git_box.privates(private, found)
+    boxes = sandbox_git.privates(private, found)
     for git in boxes:
         mounts.file(git.folder, git.common, RW)
         for real, place in git.shown:
@@ -227,7 +223,7 @@ def _git(mounts, box, private, found) -> list[vibe_git_box.Private]:
         mounts.bind(RO, [os.path.join(git.common, "hooks"), *(os.path.join(d, "modules") for c in git.checkouts for d in (c.common, c.own))])
         for checkout in git.checkouts:
             if checkout.linked:
-                mounts.file(git.git_file(checkout), os.path.join(checkout.path, vibe_git_box.DOT_GIT))
+                mounts.file(git.git_file(checkout), os.path.join(checkout.path, sandbox_git.DOT_GIT))
     return boxes
 
 
@@ -250,7 +246,7 @@ def _own_files(box, read_only) -> list[str]:
     reports = [name for report in box.reports for name in (report, report_input_path(report))]
     files = [os.path.abspath(p) for p in (*reports, *(o for o in box.outputs if not protected_output(o)))]
     worktree, scratch = os.path.abspath(box.worktree), os.path.abspath(box.scratch)
-    inside = vibe_git_box.inside
+    inside = sandbox_git.inside
     return [p for p in files if not inside(p, scratch) and (not inside(p, worktree) or any(inside(p, c) for c in read_only))]
 
 
@@ -302,15 +298,15 @@ def _keep_plan(top, upper) -> None:
 def _roots(box) -> list[str]:
     """-> the project folders of the session: the parent of each work folder it reads and the folder of the main checkout."""
     found = [os.path.dirname(os.path.abspath(d)) for d in box.read_dirs if os.path.basename(os.path.normpath(d)) == WORK_DIR]
-    common = vibe_git_box.common_of(os.path.abspath(box.worktree))
+    common = sandbox_git.common_of(os.path.abspath(box.worktree))
     return list(dict.fromkeys([*found, *([os.path.dirname(common)] if common else [])]))
 
 
 def _session_dirs(mounts, box, writable) -> None:
-    """The folders the session was given. The settings and hooks of its Vibe home are read-only, so it cannot switch its own rules off.
+    """The folders the session was given. The settings and hooks in the home of its program are read-only, so it cannot switch its own rules off.
     WRITABLE: whether it may change the files of its worktree."""
     worktree = os.path.abspath(box.worktree)
-    mounts.bind(RO, [d for d in box.read_dirs if not vibe_git_box.inside(os.path.abspath(d), worktree)])
+    mounts.bind(RO, [d for d in box.read_dirs if not sandbox_git.inside(os.path.abspath(d), worktree)])
     mounts.bind(RW if writable else RO, [worktree])
     mounts.bind(RW, [box.outdir, box.job_home, *box.logs])
     mounts.bind(RO, box.read_only)
@@ -335,7 +331,7 @@ def _wait_for_end(info) -> None:
     try:
         # a number given to another process since then is no first process of a sandbox
         if _is_first_process(int(named[1])) and not select.select([first], [], [], SANDBOX_END_WAIT_S)[0]:
-            raise vibe_git_box.SandboxError("a process of the session did not end")
+            raise sandbox_git.SandboxError("a process of the session did not end")
     finally:
         os.close(first)
 
@@ -360,23 +356,23 @@ class Start(NamedTuple):
 def private_parent(writable) -> str:
     """-> the folder for the private files of a run: the temp dir, unless it is in one of the folders WRITABLE, which sessions can write."""
     parent = os.path.realpath(tempfile.gettempdir())
-    return SANDBOX_TMP_DIR if any(vibe_git_box.inside(parent, os.path.realpath(p)) for p in writable) else parent
+    return SANDBOX_TMP_DIR if any(sandbox_git.inside(parent, os.path.realpath(p)) for p in writable) else parent
 
 
 class Scope(NamedTuple):
     """What a session may change of its worktree: the checkouts FOUND there, whether it may write (WRITABLE) and commit, whether that is the main checkout
     (IN_PLACE), and the folders CLOSED to it."""
 
-    found: list[vibe_git_box.Checkout]
+    found: list[sandbox_git.Checkout]
     writable: bool
     in_place: bool
     closed: list[str]
 
 
 def _scope(box, worktree, roots) -> Scope:
-    found = vibe_git_box.checkouts(worktree, roots)
+    found = sandbox_git.checkouts(worktree, roots)
     linked = bool(found) and found[0].linked
-    in_place = bool(found) and not linked and vibe_main.commits(box.agent, worktree)
+    in_place = bool(found) and not linked and sandbox_main.commits(box.agent, worktree)
     if linked:
         return Scope(found, writable=True, in_place=False, closed=[])
     closed = [os.path.join(worktree, name) for name in SANDBOX_MAIN_READ_ONLY] if in_place else [worktree]
@@ -385,9 +381,9 @@ def _scope(box, worktree, roots) -> Scope:
 
 @contextlib.contextmanager
 def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[Start]:
-    """The start of the vibe command of BOX inside its sandbox. When it is over, in this order: every process in it has ended, the `.git` entries the
+    """The start of the command of BOX inside its sandbox. When it is over, in this order: every process in it has ended, the `.git` entries the
     session made are gone, its report, listed outputs and plan files are in their place, and its new commits are on their branches. A session in the main
-    checkout whose agent has no commit to make there (vibe_main.commits) can change no other file of it and leaves its branch alone.
+    checkout whose agent has no commit to make there (sandbox_main.commits) can change no other file of it and leaves its branch alone.
     Its network is the filter to the hosts of BOX (net_filter); DIAL opens a connection to one of them.
     Raises SandboxError when the session left a branch the pipeline does not take over."""
     worktree = os.path.abspath(box.worktree)
@@ -395,26 +391,26 @@ def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[S
     with (
         open(read_end, "rb", buffering=0) as info,
         open(write_end, "wb", buffering=0) as told,
-        tempfile.TemporaryDirectory(prefix="vibe-box-", dir=private_parent((box.worktree, box.scratch))) as private,
+        tempfile.TemporaryDirectory(prefix="sandbox-", dir=private_parent((box.worktree, box.scratch))) as private,
         net_filter.filtered(box.hosts, box.proxy_env, dial) as net,
     ):
         mounts, roots = Mounts(), _roots(box)
         scope = _scope(box, worktree, roots)
         changed = scope.found if scope.writable else []
-        strays = vibe_git_box.Strays(worktree, changed, scope.closed, bare=scope.in_place)
+        strays = sandbox_git.Strays(worktree, changed, scope.closed, bare=scope.in_place)
         _system(mounts, box.home)
         _toolchain(mounts, box, roots)
         _project_files(mounts, box, roots)
         _session_dirs(mounts, box, scope.writable)
         mounts.bind(RO, [p for p in strays.before if not os.path.islink(p)])
-        guard = vibe_main.hook_guard(worktree, scope.found[0].common) if scope.in_place else vibe_main.HookGuard(worktree)
+        guard = sandbox_main.hook_guard(worktree, scope.found[0].common) if scope.in_place else sandbox_main.HookGuard(worktree)
         files, plan = _own_files(box, scope.closed), _plan_top(box.plan_folder)
         scratch = os.path.abspath(box.scratch)
         uppers = _layers(mounts, {*map(os.path.dirname, files), *filter(None, (scratch, plan))}, private)
         boxes = _git(mounts, box, private, scope.found)
         _git_settings(mounts, box, private)
-        shut = vibe_main.shut(scope.closed, guard) if scope.in_place else []
-        with vibe_main.present(shut), vibe_git_box.marked(changed, (worktree, scratch), os.path.basename(private)):
+        shut = sandbox_main.shut(scope.closed, guard) if scope.in_place else []
+        with sandbox_main.present(shut), sandbox_git.marked(changed, (worktree, scratch), os.path.basename(private)):
             mounts.bind(RW, guard.pinned)
             mounts.bind(RO, shut)
             mounts.cover(net_filter.unix_sockets())
@@ -443,9 +439,10 @@ def output_files(env) -> list[str]:
     return [p for p in (env or {}).get(ENV_OUTPUT_FILES, "").split(os.pathsep) if p]
 
 
-def starter(sandbox, cmd, worktree, env, home, reads, hosts=()) -> Callable[[str], AbstractContextManager[Start]]:
+def starter(sandbox, cmd, worktree, env, home, reads, own, hosts=()) -> Callable[[str], AbstractContextManager[Start]]:
     """-> the context factory of one run, called with the output dir of each attempt: SANDBOX (entered) with the Box of the run, or unboxed when it is None.
-    ENV: the environment of the session with the scratch dir, its Vibe home and the report. READS: (the folders, the files) the session only reads.
+    ENV: the environment of the session with the scratch dir and the report. READS: (the folders, the files) the session only reads.
+    OWN: (the private home of the agent program, the names of the logs its hooks append to there).
     HOSTS: the API hosts of its provider, the only ones it reaches."""
     if sandbox is None:
         return unboxed
@@ -463,34 +460,23 @@ def starter(sandbox, cmd, worktree, env, home, reads, hosts=()) -> Callable[[str
             outputs=output_files(env),
             read_dirs=reads[0],
             read_only=reads[1],
-            job_home=env[VIBE_HOME_ENV],
-            logs=[os.path.join(env[VIBE_HOME_ENV], name) for name in HOOK_LOGS],
+            job_home=own[0],
+            logs=[os.path.join(own[0], name) for name in own[1]],
             path=env.get("PATH", ""),
             hosts=hosts,
         )
     )
 
 
-def probe(run=subprocess.run) -> bool:
-    """True when this host starts a sandbox with every kind of mount a session uses."""
-    home = os.path.expanduser("~")
-    with tempfile.TemporaryDirectory(prefix="vibe-probe-") as folder:
-        mounts = Mounts()
-        _system(mounts, home)
-        for name in ("shown", "upper", "work", "bound"):
-            os.mkdir(os.path.join(folder, name))
-        shown, upper, work, bound = (os.path.join(folder, name) for name in ("shown", "upper", "work", "bound"))
-        mounts.layer(shown, upper, work)
-        mounts.bind(RW, [bound])
-        argv = [*_command(mounts, home), "--", "touch", os.path.join(shown, "a"), os.path.join(bound, "b")]
-        try:
-            done = run(argv, capture_output=True, timeout=SANDBOX_PROBE_TIMEOUT_S, check=False).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            return False
-        return done and os.path.exists(os.path.join(upper, "a")) and os.path.exists(os.path.join(bound, "b"))
-
-
-@functools.cache
-def usable() -> bool:
-    """probe(), asked once per process: the host does not change under a run."""
-    return probe()
+def trial(folder, isolation) -> tuple[list[str], list[str]]:
+    """-> (a command that writes two files in a sandbox with the options ISOLATION and every kind of mount a session uses, where the files land).
+    FOLDER: an empty folder for it."""
+    home, mounts = os.path.expanduser("~"), Mounts()
+    _system(mounts, home)
+    shown, upper, work, bound = places = [os.path.join(folder, name) for name in ("shown", "upper", "work", "bound")]
+    for place in places:
+        os.mkdir(place)
+    mounts.layer(shown, upper, work)
+    mounts.bind(RW, [bound])
+    command = [*_command(mounts, home, isolation), "--", "touch", os.path.join(shown, "a"), os.path.join(bound, "b")]
+    return command, [os.path.join(upper, "a"), os.path.join(bound, "b")]

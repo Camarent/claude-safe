@@ -1,4 +1,4 @@
-"""vibe_git_box: the git folder a sandboxed Vibe session works on, and what comes back from it.
+"""sandbox_git: the git folder a sandboxed agent session works on, and what comes back from it.
 
 The session never sees the real git folder. Private stands in its place: its own refs, index, settings and objects, with the real objects as a
 read-only alternate. After the session exactly one thing is taken over per checkout: the new commits of the branch it was given (take_over).
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from . import gitx, worktree_base
 from .configuration import GIT_LONG_TIMEOUT_S, WT_DIR
-from .configuration.vibe_sandbox import SANDBOX_GIT_COPIED, SANDBOX_GIT_REF_MAX_BYTES, SANDBOX_GITDIR_COPIED, SANDBOX_OBJECTS_DIR, SESSION_MARK
+from .configuration.sandbox import SANDBOX_GIT_COPIED, SANDBOX_GIT_REF_MAX_BYTES, SANDBOX_GITDIR_COPIED, SANDBOX_OBJECTS_DIR, SESSION_MARK
 
 DOT_GIT = ".git"
 WORKTREES = "worktrees"

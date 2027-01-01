@@ -72,7 +72,8 @@ _SUBMODULES = (
     "step_texts",
     "tuning",
     "verdicts",
-    "vibe_sandbox",
+    "sandbox",
+    "vibe_guard",
 )
 
 

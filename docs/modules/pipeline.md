@@ -51,10 +51,11 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [steps_phase.py](../../agent-pipeline/tools/pipeline/steps_phase.py) - parallel phase steps and the web-tester flow.
 - [vibe_brace.py](../../agent-pipeline/tools/pipeline/vibe_brace.py) - Vibe bash words the shell may expand unseen.
 - [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
-- [vibe_sandbox.py](../../agent-pipeline/tools/pipeline/vibe_sandbox.py) - the bubblewrap sandbox around a Vibe session; its folder lists are in [configuration/vibe_sandbox.py](../../agent-pipeline/tools/pipeline/configuration/vibe_sandbox.py).
+- [agent_sandbox.py](../../agent-pipeline/tools/pipeline/agent_sandbox.py) - the bubblewrap sandbox around an agent session, whatever agent program runs in it; its folder lists are in [configuration/sandbox.py](../../agent-pipeline/tools/pipeline/configuration/sandbox.py).
 - [net_filter.py](../../agent-pipeline/tools/pipeline/net_filter.py) - the proxy that is the only way out of the network namespace of a sandboxed agent session: port 443 of the allowed hosts; [net_join.py](../../agent-pipeline/tools/pipeline/net_join.py) is its part inside.
-- [vibe_git_box.py](../../agent-pipeline/tools/pipeline/vibe_git_box.py) - the private git folder of a sandboxed Vibe session; after it, only the new commits of its branch are taken over.
-- [vibe_main.py](../../agent-pipeline/tools/pipeline/vibe_main.py) - what such a session may change in the main checkout, and the guard of the project's hooks there.
+- [sandbox_host.py](../../agent-pipeline/tools/pipeline/sandbox_host.py) - what the host gives such a session: the whole sandbox, one with an open network (no session runs then), or none.
+- [sandbox_git.py](../../agent-pipeline/tools/pipeline/sandbox_git.py) - the private git folder of a sandboxed agent session; after it, only the new commits of its branch are taken over.
+- [sandbox_main.py](../../agent-pipeline/tools/pipeline/sandbox_main.py) - what such a session may change in the main checkout, and the guard of the project's hooks there.
 - [vibe_behaviour.py](../../agent-pipeline/tools/pipeline/vibe_behaviour.py) - the Vibe bash rules that are not about paths (commit, push, test runs).
 - [worktree_marks.py](../../agent-pipeline/tools/pipeline/worktree_marks.py) - merged and review state of a job worktree.
 - [worktree_refresh.py](../../agent-pipeline/tools/pipeline/worktree_refresh.py) - refresh of a job worktree onto its stage branch.

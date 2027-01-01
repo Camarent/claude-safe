@@ -1,5 +1,6 @@
-"""vibe_sandbox: what a Vibe session sees and may write, the probe and its fallback, the rules that stay inside, and real escape attempts in a throwaway tree."""
+"""agent_sandbox: what a Vibe session sees and may write, the probe and its fallback, the rules that stay inside, and real escape attempts in a throwaway tree."""
 
+import io
 import os
 import shutil
 import socket
@@ -12,7 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, provider_vibe, routed_session, vibe_confine, vibe_guard, vibe_log, vibe_sandbox, worker_pool
+from pipeline import agent_sandbox, claude, metrics, provider_vibe, routed_session, sandbox_host, vibe_confine, vibe_guard, vibe_log, worker_pool
 from pipeline.configuration import (
     AGENT_TOOL_TIMEOUT_S,
     ENV_OUTPUT_FILES,
@@ -25,13 +26,14 @@ from pipeline.configuration import (
     VIBE_PROVIDER,
 )
 from pipeline.configuration.handoff import GUIDELINES_HEAD, SHARED_MARK
-from pipeline.configuration.vibe_sandbox import SESSION_MARK
+from pipeline.configuration.sandbox import SANDBOX_NOTE_KEY, SESSION_MARK
+from pipeline.util import read_jsonl
 from pipeline.vibe_behaviour import behaviour_reason
 from tests.support.tmpdirs import SHORT_SOCK_BASE, tracked_mkdtemp
 from tests.support.tunnel import ALLOWED, CLIENT, Far, hello
 
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com")
-ROUTE = {"model": "m", "max_turns": 3, "time_limit": 9}
+ROUTE = {"provider": VIBE_PROVIDER, "model": "m", "max_turns": 3, "time_limit": 9}
 
 
 def git(where, *args):
@@ -77,11 +79,11 @@ class TreeCase(unittest.TestCase):
             "read_only": (str(self.home / ".vibe/.env"),),
             "path": f"{self.home}/.local/bin:/usr/bin:/bin",
         }
-        return vibe_sandbox.Box(**{**fields, **over})
+        return agent_sandbox.Box(**{**fields, **over})
 
     def mounted(self, **over):
         """-> {place: kind} of the sandbox command for the box."""
-        with vibe_sandbox.entered(self.box(**over)) as start:
+        with agent_sandbox.entered(self.box(**over)) as start:
             words = start.words
         kinds, i = {}, 1
         width = {"--ro-bind": 3, "--bind": 3, "--overlay-src": 2, "--overlay": 4, "--tmp-overlay": 2, "--tmpfs": 2}
@@ -96,7 +98,7 @@ class TreeCase(unittest.TestCase):
 class MountsTest(TreeCase):
     def test_only_the_job_folders_and_the_git_parts_of_a_commit_are_writable(self):
         kinds = self.mounted()
-        with vibe_sandbox.entered(self.box()) as start:
+        with agent_sandbox.entered(self.box()) as start:
             words = start.words
         common = self.proj / ".git"
         writable = {p for p, kind in kinds.items() if kind == "--bind"}
@@ -119,7 +121,7 @@ class MountsTest(TreeCase):
             self.assertNotIn(str(place), kinds)
 
     def test_a_folder_comes_before_what_is_in_it_and_turns_read_only_last(self):
-        with vibe_sandbox.entered(self.box()) as start:
+        with agent_sandbox.entered(self.box()) as start:
             words = start.words
         places = [words.index(str(p)) for p in (self.home, self.proj / ".work", self.scratch)]
         self.assertEqual(places, sorted(places))
@@ -152,19 +154,104 @@ class MountsTest(TreeCase):
 
 
 class ProbeTest(unittest.TestCase):
-    def test_no_program_a_refusal_and_a_hang_are_not_usable(self):
-        refused: subprocess.CompletedProcess = subprocess.CompletedProcess([], 1)
-        for effect in (FileNotFoundError("bwrap"), subprocess.TimeoutExpired("bwrap", 1), [refused]):
-            self.assertFalse(vibe_sandbox.probe(run=mock.Mock(side_effect=effect)))
+    """What a host gives a session; HOST stands in for the sandbox program."""
+
+    def host(self, *fails):
+        """-> (the answer of the probe, its number of tries). FAILS: for each try in turn whether it fails; a callable judges the command of every try."""
+        tries: list[list[str]] = []
+
+        def run(argv, **_kw):
+            fail = fails[0](argv) if callable(fails[0]) else fails[len(tries)]
+            tries.append(argv)
+            if isinstance(fail, Exception):
+                raise fail
+            if not fail:
+                for path in argv[argv.index("touch") + 1 :]:  # a write to the layer lands in its upper folder
+                    Path(path.replace("/shown/", "/upper/")).touch()
+            return subprocess.CompletedProcess(argv, int(bool(fail)), "", "bwrap: refused\n" if fail else "")
+
+        return sandbox_host.probe(run), len(tries)
+
+    def test_a_host_that_gives_everything_is_boxed(self):
+        self.assertEqual(self.host(False), (sandbox_host.Host(sandbox_host.BOXED), 1))
+
+    def test_a_host_without_network_namespaces_is_told_from_one_without_a_sandbox(self):
+        found, _ = self.host(lambda argv: "--unshare-net" in argv)
+        self.assertEqual(found, sandbox_host.Host(sandbox_host.OPEN_NETWORK, "bwrap: refused"))
+
+    def test_one_failed_try_decides_nothing(self):
+        self.assertEqual(self.host(True, False), (sandbox_host.Host(sandbox_host.BOXED), 2))
+        self.assertEqual(self.host(True, True, True, False)[0].state, sandbox_host.OPEN_NETWORK)
+
+    def test_no_program_a_refusal_and_a_hang_leave_the_session_unboxed_with_the_reason(self):
+        for fail, why in ((FileNotFoundError("no bwrap"), "no bwrap"), (subprocess.TimeoutExpired("bwrap", 1), "timed out"), (True, "bwrap: refused")):
+            found, tries = self.host(lambda _argv, fail=fail: fail)
+            self.assertEqual((found.state, tries), (sandbox_host.UNBOXED, 4))
+            self.assertIn(why, found.why)
 
     def test_a_run_that_wrote_nothing_is_not_usable(self):
-        self.assertFalse(vibe_sandbox.probe(run=mock.Mock(return_value=subprocess.CompletedProcess([], 0))))
+        self.assertEqual(sandbox_host.probe(mock.Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))).state, sandbox_host.UNBOXED)
 
-    def test_the_host_decides_whether_a_session_gets_the_sandbox(self):
-        for usable, wanted in ((True, vibe_sandbox.entered), (False, None)):
-            with mock.patch.object(vibe_sandbox, "usable", return_value=usable), mock.patch.object(provider_vibe, "run", return_value={}) as run:
-                routed_session._vibe_run(ROUTE, ["-p", "x"], "/w", 1, {}, None)
-            self.assertIs(run.call_args.kwargs["sandbox"], wanted)
+
+class HostDecidesTest(unittest.TestCase):
+    """The routed session on each kind of host. The vibe and the claude run are stand-ins."""
+
+    def setUp(self):
+        routed_session._tell.cache_clear()
+        self.addCleanup(routed_session._tell.cache_clear)
+        self.vibe = self.patched(provider_vibe, "run", return_value={"provider": VIBE_PROVIDER})
+        self.claude = self.patched(routed_session.session_mod, "session", return_value={"provider": "claude"})
+        self.patched(routed_session.providers, "route", return_value=ROUTE)
+        self.patched(routed_session.providers, "fallback_route", return_value=ROUTE)
+        self.err = self.patched(sys, "stderr", new_callable=io.StringIO)
+
+    def patched(self, where, name, **how):
+        patch = mock.patch.object(where, name, **how)
+        self.addCleanup(patch.stop)
+        return patch.start()
+
+    def session(self, state, why=""):
+        with mock.patch.object(sandbox_host, "host", return_value=sandbox_host.Host(state, why)):
+            return routed_session.session(["-p", "x"], "/w", 1, role="dev", tier=2)
+
+    def test_a_host_with_the_whole_sandbox_boxes_the_session_and_says_nothing(self):
+        self.assertEqual(self.session(sandbox_host.BOXED), {"provider": VIBE_PROVIDER})
+        self.assertIs(self.vibe.call_args.kwargs["sandbox"], agent_sandbox.entered)
+        self.assertEqual(self.err.getvalue(), "")
+
+    def test_a_host_that_cannot_close_the_network_sends_the_step_to_claude(self):
+        for _ in range(2):
+            res = self.session(sandbox_host.OPEN_NETWORK, "no netns")
+            self.assertEqual((res["provider"], "no netns" in res[SANDBOX_NOTE_KEY]), ("claude", True))
+            self.assertNotIn("failed_provider", res, "nothing ran, so nothing failed")
+        self.vibe.assert_not_called()
+        self.assertEqual(self.err.getvalue().count("no netns"), 1)
+
+    def test_such_a_host_leaves_a_usage_limit_to_the_wait(self):
+        self.session(sandbox_host.OPEN_NETWORK, "no netns")
+        with mock.patch.object(sandbox_host, "host", return_value=sandbox_host.Host(sandbox_host.OPEN_NETWORK, "no netns")):
+            self.assertIsNone(self.claude.call_args.kwargs["on_limit"]({"result": "limit"}))
+        self.vibe.assert_not_called()
+
+    def test_a_session_without_a_sandbox_runs_and_is_named_once(self):
+        for _ in range(2):
+            res = self.session(sandbox_host.UNBOXED, "no bwrap")
+            self.assertEqual((res["provider"], "no bwrap" in res[SANDBOX_NOTE_KEY]), (VIBE_PROVIDER, True))
+        self.assertIsNone(self.vibe.call_args.kwargs["sandbox"])
+        self.assertEqual(self.err.getvalue().count("no bwrap"), 1)
+
+    def test_the_note_stays_when_the_unboxed_session_fails_and_claude_takes_over(self):
+        self.vibe.return_value = {"clean_failure": True, "error": "x"}
+        res = self.session(sandbox_host.UNBOXED, "no bwrap")
+        self.assertEqual((res["failed_provider"], "no bwrap" in res[SANDBOX_NOTE_KEY]), (VIBE_PROVIDER, True))
+
+    def test_the_run_record_has_the_note_once(self):
+        folder = tracked_mkdtemp()
+        run = SimpleNamespace(stage="s", sess=[], cost=0.0, metrics=os.path.join(folder, "metrics.jsonl"))
+        usage = {**dict.fromkeys(metrics.SUMS, 0), "error": "", SANDBOX_NOTE_KEY: "why"}
+        for name in ("a", "b"):
+            metrics.session_line(run, name, "dev", "m", usage)
+        self.assertEqual([row.get(SANDBOX_NOTE_KEY) for row in read_jsonl(run.metrics)], ["why", None])
 
 
 class RunTest(TreeCase):
@@ -189,7 +276,7 @@ class RunTest(TreeCase):
         @contextmanager
         def sandbox(box):
             boxes.append(box)
-            yield vibe_sandbox.Start(["BOX", "--"])
+            yield agent_sandbox.Start(["BOX", "--"])
 
         seen = self.run_vibe(sandbox)
         self.assertEqual(seen["argv"][:2], ["BOX", "--"])
@@ -247,12 +334,12 @@ class BehaviourTest(unittest.TestCase):
         self.assertTrue(vibe_confine.check(call, "/w", "/s", sandboxed=True))
 
 
-@unittest.skipUnless(vibe_sandbox.usable(), "this host starts no sandbox")
+@unittest.skipUnless(sandbox_host.host().state == sandbox_host.BOXED, "this host starts no sandbox")
 class EscapeTest(TreeCase):
     """Each attempt runs for real; it can only reach the throwaway tree of the test."""
 
     def inside(self, script, **over):
-        with vibe_sandbox.entered(self.box(**over)) as start:
+        with agent_sandbox.entered(self.box(**over)) as start:
             return subprocess.run(
                 [*start.words, "bash", "-c", script],
                 pass_fds=start.fds,
@@ -307,7 +394,7 @@ class EscapeTest(TreeCase):
         command.chmod(0o755)
         args = claude.with_system(claude.claude_args("dev", "m", None, "THE-TASK", str(self.proj)), f"{SHARED_MARK} {GUIDELINES_HEAD} THE-RULES")
         env = {ENV_SCRATCH_DIR: str(self.scratch), ENV_REPORT_FILE: str(self.report)}
-        with mock.patch.object(vibe_sandbox, "entered", wraps=vibe_sandbox.entered) as entered:
+        with mock.patch.object(agent_sandbox, "entered", wraps=agent_sandbox.entered) as entered:
             routed_session._vibe_run(ROUTE, args, str(self.worktree), 60, env, {"vibe_cmd": [str(command)], "sleep": lambda _s: None})
         entered.assert_called()
         seen = (self.worktree / "seen.txt").read_text(encoding="utf-8")
@@ -407,7 +494,7 @@ class EscapeTest(TreeCase):
     def test_the_run_leaves_no_folder_behind(self):
         own = self.root / "tmp"
         own.mkdir()
-        with mock.patch.object(vibe_sandbox.tempfile, "tempdir", str(own)):
+        with mock.patch.object(agent_sandbox.tempfile, "tempdir", str(own)):
             self.inside(f"echo r > {self.report}")
         self.assertEqual((self.report.read_text(), os.listdir(own)), ("r\n", []))
 
@@ -431,9 +518,9 @@ class EscapeTest(TreeCase):
                 self.assertEqual((os.listdir(self.proj / ".work"), (self.proj / "w").exists(), done.stdout), (["s"], False, "t\n"))
 
     def test_a_plan_review_writes_the_report_its_environment_names(self):
-        env = {ENV_REPORT_FILES: str(self.report), ENV_SCRATCH_DIR: str(self.scratch), "VIBE_HOME": str(self.out)}
+        env = {ENV_REPORT_FILES: str(self.report), ENV_SCRATCH_DIR: str(self.scratch)}
         boxes: list = []
-        vibe_sandbox.starter(boxes.append, ("true",), str(self.proj), env, str(self.home), ((), ()))(str(self.out))
+        agent_sandbox.starter(boxes.append, ("true",), str(self.proj), env, str(self.home), ((), ()), (str(self.out), ()))(str(self.out))
         self.assertEqual(boxes[0].reports, [str(self.report)])
 
     def test_an_architect_changes_the_plan_files_of_its_own_stage_and_nothing_else(self):
@@ -469,13 +556,13 @@ class EscapeTest(TreeCase):
         self.assertIn(f"'{ENV_TEST_WORKERS}': '2'", done.stdout)
 
 
-@unittest.skipUnless(vibe_sandbox.usable(), "this host starts no sandbox")
+@unittest.skipUnless(sandbox_host.host().state == sandbox_host.BOXED, "this host starts no sandbox")
 class NetworkTest(TreeCase):
     """The session reaches the hosts of its box through the filter, and nothing else of the network or the host."""
 
     def python(self, code, *args, far=None, **over):
         """-> what CODE prints inside, as words. FAR: the far side of an allowed host."""
-        with vibe_sandbox.entered(self.box(**over), (far or Far()).dial) as start:
+        with agent_sandbox.entered(self.box(**over), (far or Far()).dial) as start:
             argv = [*start.words, sys.executable, "-I", "-c", code, *args]
             env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
             done = subprocess.run(argv, pass_fds=start.fds, env=env, capture_output=True, text=True, timeout=60, check=False)
