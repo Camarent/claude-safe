@@ -409,9 +409,11 @@ def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[S
         uppers = _layers(mounts, {*map(os.path.dirname, files), *filter(None, (scratch, plan))}, private)
         boxes = _git(mounts, box, private, scope.found)
         _git_settings(mounts, box, private)
-        shut = sandbox_main.shut(scope.closed, guard) if scope.in_place else []
-        with sandbox_main.present(shut), sandbox_git.marked(changed, (worktree, scratch), os.path.basename(private)):
-            mounts.bind(RW, guard.pinned)
+        submodules = [sandbox_git.submodule_places(c.path) for c in changed]
+        shut = [*(sandbox_main.shut(scope.closed, guard) if scope.in_place else []), *(p for empty, _ in submodules for p in empty)]
+        kept = sandbox_git.keep([*strays.before, *(os.path.join(c.path, sandbox_git.DOT_GIT) for c in changed)], scope.closed)
+        with sandbox_main.present(shut), sandbox_git.marked(changed, (worktree, scratch), os.path.basename(private), kept):
+            mounts.bind(RW, [*guard.pinned, *(p for _, pinned in submodules for p in pinned)])
             mounts.bind(RO, shut)
             mounts.cover(net_filter.unix_sockets())
             options = [*_workers(), "--info-fd", str(told.fileno()), "--chdir", worktree, "--", *net.words]

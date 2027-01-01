@@ -14,7 +14,7 @@ from pipeline import cli_orch, steps_dispatch
 from pipeline.configuration import DEV, REVIEWER
 from pipeline.configuration.handoff import HANDOFF_ASKED_KEY
 from pipeline.util import read_jsonl
-from retro import run_numbers
+from retro import run_numbers, run_numbers_table
 from tests.support.tmpdirs import tracked_mkdtemp
 
 MINUTE = 60.0
@@ -148,6 +148,79 @@ class RunNumbersTest(unittest.TestCase):
 
     def test_merges_split_into_gate_commands_and_the_rest(self):
         self.assertEqual(self.found["merges"], {"merges": 2, "red": 1, "minutes": 30, "gate_minutes": 6, "test_line_minutes": 24, "test_line_share": 0.8})
+
+    def test_red_merge_and_final_checks_are_listed_by_name_with_the_task_tree_count(self):
+        red = [
+            {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1, "task_red": True},
+            {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1, "task_red": False},
+            {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1},
+            {"ev": "gate_cmd", "kind": "full", "gate": "ci", "rc": 1, "seconds": 1},
+            {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 0, "seconds": 1, "task_red": True},
+            {"ev": "gate_cmd", "kind": "merge", "gate": "lint", "rc": 1, "seconds": 1, "skipped": True},
+            {"ev": "gate_cmd", "kind": "task", "gate": "unit", "rc": 1, "seconds": 1, "task_red": True},
+        ]
+        stage = write_stage(self.folder / ".work" / "red", metrics=METRICS + red)
+        found = run_numbers.numbers("red", run_numbers.load(str(stage)), lambda _sid: None)
+        self.assertEqual(
+            found["red_checks"],
+            {
+                "merge": {"test": {"red": 3, "task_red": 1, "unchecked": 1, "not_run": 0}},
+                "final": {"ci": {"red": 1, "task_red": 0, "unchecked": 1, "not_run": 0}},
+            },
+        )
+        self.assertEqual(
+            run_numbers_table.cells(found)["Red checks"],
+            {
+                "merge: test": "3 red, 1 already red on the task tree, 1 not checked, 1 green on the task tree",
+                "final: ci": "1 red, 0 already red on the task tree, 1 not checked",
+            },
+        )
+
+    def test_a_red_final_check_goes_by_the_last_task_gate_run_of_the_same_check(self):
+        def task(gate, name, rc):
+            return {"ev": "gate_cmd", "kind": "task", "gate": gate, "task": name, "rc": rc, "seconds": 1}
+
+        runs = [task("lint", "t1", 1), task("lint", "t1", 0), task("lint", "t2", 0), task("types", "t1", 0), task("types", "t2", 1), task("slow", "t1", 127)]
+        final = [{"ev": "gate_cmd", "kind": "full", "gate": gate, "rc": 1, "seconds": 1} for gate in ("lint", "types", "slow", "madge")]
+        stage = write_stage(self.folder / ".work" / "last", metrics=METRICS + runs + final)
+        found = run_numbers.numbers("last", run_numbers.load(str(stage)), lambda _sid: None)
+        self.assertEqual(
+            {gate: text for gate, text in run_numbers_table.cells(found)["Red checks"].items() if gate.startswith("final")},
+            {
+                "final: lint": "1 red, 0 already red on the task tree, 0 not checked, 1 green on the task tree",
+                "final: types": "1 red, 1 already red on the task tree, 0 not checked",
+                "final: slow": "1 red, 0 already red on the task tree, 1 not checked",
+                "final: madge": "1 red, 0 already red on the task tree, 1 not checked",
+            },
+        )
+
+    def test_a_check_that_could_not_start_is_no_red(self):
+        rows = [{"ev": "gate_cmd", "kind": kind, "gate": "test", "rc": rc, "seconds": 0} for kind, rc in (("merge", 127), ("merge", 1), ("full", 126))]
+        stage = write_stage(self.folder / ".work" / "start", metrics=rows)
+        found = run_numbers.numbers("start", run_numbers.load(str(stage)), lambda _sid: None)
+        self.assertEqual(
+            run_numbers_table.cells(found)["Red checks"],
+            {
+                "merge: test": "1 red, 0 already red on the task tree, 1 not checked; 1 could not start",
+                "final: test": "0 red, 0 already red on the task tree, 0 not checked; 1 could not start",
+            },
+        )
+
+    def test_no_red_merge_or_final_check_shows_none(self):
+        self.assertEqual(self.found["red_checks"], {"merge": {}, "final": {}})
+        self.assertEqual(run_numbers_table.cells(self.found)["Red checks"], {"none": "0 red"})
+
+    def test_red_checks_of_two_features_keep_their_rows_apart(self):
+        red = [{"ev": "gate_cmd", "kind": "full", "gate": "ci", "rc": 1, "seconds": 1}]
+        one = write_stage(self.folder / "one", metrics=METRICS + red)
+        two = write_stage(self.folder / "two")
+        out, _ = self.printed(one, two)
+        rows = {" ".join(line.split()) for line in out.splitlines()}
+        self.assertIn("final: ci 1 red, 0 already red on the task tree, 1 not checked -", rows)
+        self.assertIn("none - 0 red", rows)
+        (first, second) = json.loads(self.printed(one, two, "--json")[0])
+        self.assertEqual(first["red_checks"]["final"], {"ci": {"red": 1, "task_red": 0, "unchecked": 1, "not_run": 0}})
+        self.assertEqual(second["red_checks"], {"merge": {}, "final": {}})
 
     def test_tasks_planned_are_those_before_the_first_fix_plan(self):
         self.assertEqual(self.found["tasks"], {"planned": 3, "final": 4, "fix_tasks_per_planned": 0.33, "longest_chain": 2})

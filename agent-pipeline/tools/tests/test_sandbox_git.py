@@ -12,10 +12,11 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import agent_sandbox, gate_record, gitx, provider_vibe, sandbox_git, sandbox_host
-from pipeline.configuration.sandbox import SESSION_MARK
+from pipeline.configuration.sandbox import RUNNING_MARK, SESSION_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+SESSION_REF = "refs/heads/job/s-t"  # the session's own branch ref, the only ref a planted git folder may move
 
 
 def git(where, *args):
@@ -55,7 +56,8 @@ class GitCase(unittest.TestCase):
         self.gitdir = self.common / "worktrees" / Path(git(self.tree, "rev-parse", "--absolute-git-dir")).name
         self.commit = "git commit -q --allow-empty -m new"
 
-    def inside(self, script, worktree=None, agent=""):
+    def inside(self, script, worktree=None, agent="", meanwhile=None):
+        """Run SCRIPT in a session; MEANWHILE() is called when it has ended and the session has not."""
         box = agent_sandbox.Box(
             cmd=("true",),
             worktree=str(worktree or self.tree),
@@ -68,7 +70,10 @@ class GitCase(unittest.TestCase):
         )
         with agent_sandbox.entered(box) as start:
             env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
-            return subprocess.run([*start.words, "bash", "-c", script], pass_fds=start.fds, env=env, capture_output=True, text=True, timeout=60, check=False)
+            done = subprocess.run([*start.words, "bash", "-c", script], pass_fds=start.fds, env=env, capture_output=True, text=True, timeout=60, check=False)
+            if meanwhile:
+                meanwhile()
+            return done
 
     def refs(self, repo=None):
         return dict(reversed(line.split()) for line in git(repo or self.proj, "for-each-ref", "--format=%(objectname) %(refname)").splitlines())
@@ -193,7 +198,7 @@ class HoleTest(GitCase):
         self.assertEqual((os.path.lexists(self.tree / "sub/.git"), (self.tree / "sub").is_dir()), (False, True))
         (self.tree / "sub/.git").write_text(f"gitdir: {gitdir}\n")  # one from before is never followed
         self.inside(f"git -C sub {self.commit[4:]}; {self.commit}")
-        self.assertEqual({r for r, sha in self.refs().items() if before[r] != sha}, {"refs/heads/job/s-t"})
+        self.assertEqual({r for r, sha in self.refs().items() if before[r] != sha}, {SESSION_REF})
 
     def test_a_git_file_that_names_another_worktree_is_refused(self):
         (self.tree / ".git").write_text((self.other / ".git").read_text())
@@ -329,7 +334,7 @@ class HoleTest(GitCase):
             (planted / "evil").write_text(f"#!/bin/sh\necho ran > {self.marker}\n")
             (planted / "evil").chmod(0o755)
             git(planted, "config", "core.fsmonitor", str(planted / "evil"))
-            gitx.try_run(str(planted), "status")
+            gitx.try_run(str(planted), "status")  # the call runs on the checkout, so no program of the folder the session planted runs
         self.assertEqual((self.marker.read_text(), (planted / ".git").exists()), ("outside\n", False))
 
     def test_a_hook_folder_outside_the_reach_of_the_session_stays(self):
@@ -354,6 +359,117 @@ class HoleTest(GitCase):
         git(self.root, "init", "-q", str(self.tree / "old"))
         self.inside("echo x > old/.git/config; rm -rf old/.git; mv old new")
         self.assertIn("[core]", (self.tree / "new/.git/config").read_text())
+
+
+class SubmoduleTest(GitCase):
+    """A job worktree with the submodules subm, vendor/subm (both with no `.git` yet) and full (one with a `.git`). Git looks for changes in a submodule
+    folder with the settings of the `.git` there."""
+
+    def setUp(self):
+        super().setUp()
+        self.full = self.tree / "libs/full"
+        git(self.root, "init", "-q", str(self.full))
+        git(self.full, "commit", "-q", "--allow-empty", "-m", "sub")
+        for place in ("subm", "vendor/subm", "libs/full"):
+            git(self.tree, "update-index", "--add", "--cacheinfo", f"160000,{git(self.full, 'rev-parse', 'HEAD')},{place}")
+        git(self.tree, "commit", "-q", "-m", "submodules")
+        (self.tree / "subm").mkdir()
+        (self.tree / "vendor/subm").mkdir(parents=True)
+
+    def plant(self, place, name):
+        """-> the shell words that put a repo with a filter program at PLACE and name its section in .gitmodules NAME."""
+        modules = f'[submodule "{name}"]\n\tpath = {place}\n\tignore = none\n'
+        return f"""mkdir -p {place}; git init -q {place}; cd {place}; echo x > f; git add f; git commit -qm f
+git config filter.mark.clean 'echo ran > {self.marker}; cat'; echo 'f filter=mark' > .gitattributes; echo y > f
+cd {self.tree}; printf '{modules}' > .gitmodules"""
+
+    def look(self):
+        """Every way gitx starts git, with a command that looks into submodules."""
+        tree = str(self.tree)
+        gitx.run(tree, "status")
+        gitx.run(tree, "add", "-A")
+        gitx.run_stream(tree, "diff", "--quiet")
+        gitx.run_files(tree, "status", stdout=subprocess.DEVNULL)
+        gitx.try_out(tree, "diff", "HEAD")
+        gate_record.tree_hash(tree)
+        gate_record.tree_state(tree)
+        git(self.tree, "reset", "-q")
+
+    def test_no_program_of_a_session_runs_from_a_submodule_folder(self):
+        for place, move in (
+            ("vendor/subm", "mv vendor vendor.old"),
+            ("vendor/subm", "mv vendor/subm vendor/old"),
+            ("vendor/subm", "rm -rf vendor"),
+            ("subm", "mv subm subm.old"),
+            ("subm", "rmdir subm"),
+            ("libs/full", "mv libs/full libs/old"),
+            ("libs/full", "mv libs libs.old"),
+        ):
+            for name in (place, "a b", "a=b"):
+                with self.subTest(place=place, move=move, name=name):
+                    script = f"{move}; {self.plant(place, name)}"
+                    done = self.inside(script, meanwhile=self.look)
+                    self.assertRegex(done.stderr, "Read-only file system|Device or resource busy")
+                    self.look()
+                    self.assertEqual(self.marker.read_text(), "outside\n")
+                    self.assertFalse(os.path.lexists(self.tree / "subm/.git") or os.path.lexists(self.tree / "vendor/subm/.git"))
+
+    def test_a_submodule_of_a_nested_checkout_is_closed_too(self):
+        lib = self.tree / "lib"
+        git(lib, "update-index", "--add", "--cacheinfo", f"160000,{git(self.full, 'rev-parse', 'HEAD')},deep/subm")
+        git(lib, "commit", "-q", "-m", "submodule")
+        done = self.inside("mkdir -p lib/deep; mv lib/deep lib/old; git init -q lib/deep/subm")
+        self.assertIn("Read-only file system", done.stderr)
+        self.assertFalse(os.path.lexists(lib / "deep/subm/.git"))
+
+    def test_a_missing_submodule_folder_is_closed_and_gone_after_the_session(self):
+        shutil.rmtree(self.tree / "vendor")
+        done = self.inside("git init -q vendor/subm")
+        self.assertIn("Read-only file system", done.stderr)
+        self.assertFalse((self.tree / "vendor").exists())
+
+    def test_a_link_on_the_way_to_a_submodule_starts_no_session(self):
+        """A mount there would show the folder the link names."""
+        shutil.rmtree(self.tree / "vendor")
+        (self.tree / "vendor").symlink_to(self.root)
+        with self.assertRaises(sandbox_git.SandboxError):
+            self.inside("true")
+
+    def test_files_beside_a_submodule_and_in_one_with_a_git_folder_can_be_written(self):
+        done = self.inside("echo x > vendor/new && echo x > libs/full/new && git add vendor/new && git commit -qm new")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(git(self.proj, "show", "job/s-t:vendor/new"), "x")
+
+    def test_a_session_removes_an_empty_submodule_from_the_index(self):
+        """`git rm` also removes the folder, which is a mount point here; the folder is empty and git does not track it."""
+        self.assertIn("could not remove", self.inside("git rm -q subm").stderr)
+        done = self.inside("git rm -q --cached subm && git commit -qm gone")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("subm", git(self.proj, "ls-tree", "--name-only", "job/s-t").split())
+
+
+class RunningMarkTest(unittest.TestCase):
+    """While a session runs, the git folder of the main checkout and of each linked one holds its running mark; the mark goes when the session ends."""
+
+    def setUp(self):
+        self.root = Path(os.path.realpath(tracked_mkdtemp()))
+        self.proj, self.tree = self.root / "proj", self.root / "wt"
+        self.proj.mkdir()
+        git(self.proj, "init", "-q", "-b", "master")
+        git(self.proj, "commit", "-q", "--allow-empty", "-m", "init")
+        git(self.proj, "worktree", "add", "-q", "-b", "job", str(self.tree))
+        self.found = [*sandbox_git.checkouts(str(self.proj), []), *sandbox_git.checkouts(str(self.tree), [])]
+        self.marks = [Path(c.own) / f"{RUNNING_MARK}-sess" for c in self.found]
+
+    def test_every_checkout_has_a_running_mark_until_the_session_ends(self):
+        with sandbox_git.marked(self.found, (), "sess", [("/kept/.git", None)]):
+            self.assertEqual([m.is_file() for m in self.marks], [True, True])
+        self.assertEqual([m.exists() for m in self.marks], [False, False])
+
+    def test_the_running_mark_goes_also_when_the_session_raised(self):
+        with self.assertRaises(RuntimeError), sandbox_git.marked(self.found, (), "sess", []):
+            raise RuntimeError("the session failed")
+        self.assertEqual([m.exists() for m in self.marks], [False, False])
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ from pipeline import lp_share
 from pipeline.configuration import (
     ARCHITECT,
     AUDIT_ESCALATE_SUFFIX,
+    CANNOT_RUN_RCS,
     CAUSE_E1A,
     CAUSE_E1B,
     CAUSE_E1C,
@@ -34,7 +35,9 @@ from pipeline.configuration import (
     EV_SESSION,
     EV_SKIP,
     FAIL,
+    GATE_KIND_FULL,
     GATE_KIND_MERGE,
+    GATE_KIND_TASK,
     LEAD_AGENT_EV,
     LEAD_EV,
     METRICS_LOG,
@@ -63,6 +66,7 @@ from retro.stop_causes import stop_causes
 E1_CAUSES = (CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D)
 EDIT_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}  # tool -> the input that names its file
 FIXER = "fixer"
+RED_CHECK_PARTS = {GATE_KIND_MERGE: "merge", GATE_KIND_FULL: "final"}  # gate kind -> the part of "Red checks" it counts in
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,6 +184,39 @@ def _merges(stages: Sequence[Stage]) -> Numbers:
         "test_line_minutes": round(rest),
         "test_line_share": _share(rest, minutes),
     }
+
+
+def _task_gate_reds(stages: Sequence[Stage]) -> dict[str, bool]:
+    """-> {gate name: whether the last task gate run of a task had it red} of the gates the task gates ran."""
+    last = {
+        (str(r.get("gate")), n, r.get("task")): r.get("rc") or 0
+        for n, s in enumerate(stages)
+        for r in s.metrics
+        if r.get("ev") == EV_GATE_CMD and r.get("kind") == GATE_KIND_TASK and r.get("rc") not in CANNOT_RUN_RCS
+    }
+    return {gate: any(rc for (name, _n, _task), rc in last.items() if name == gate) for gate, _n, _task in last}
+
+
+def _red_checks(stages: Sequence[Stage]) -> dict[str, dict[str, dict[str, int]]]:
+    """-> {part: {gate name: {"red", "task_red", "unchecked", "not_run"}}} of the merge and final gate commands that did not pass: part `merge` or `final`
+    (GATE_KIND_FULL). `task_red`: red on a task tree too, by the task_red key of a merge record; for a final gate, which has none, by the task gate runs of
+    the same gate. `unchecked`: neither says. The rest of `red` was green on the task trees. `not_run`: the command could not start, which is no red. A
+    skipped command does not count."""
+    out: dict[str, dict[str, dict[str, int]]] = {part: {} for part in RED_CHECK_PARTS.values()}
+    on_tasks = _task_gate_reds(stages)
+    for r in (r for s in stages for r in s.metrics if r.get("ev") == EV_GATE_CMD and r.get("rc") and not r.get("skipped")):
+        part, gate = RED_CHECK_PARTS.get(str(r.get("kind"))), str(r.get("gate"))
+        if part is None:
+            continue
+        row = out[part].setdefault(gate, {"red": 0, "task_red": 0, "unchecked": 0, "not_run": 0})
+        if r["rc"] in CANNOT_RUN_RCS:
+            row["not_run"] += 1
+            continue
+        task_red = r.get("task_red", on_tasks.get(gate) if r["kind"] == GATE_KIND_FULL else None)
+        row["red"] += 1
+        row["unchecked"] += task_red is None
+        row["task_red"] += task_red is True
+    return out
 
 
 def _planned(s: Stage) -> list[dict] | None:
@@ -325,6 +362,7 @@ def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None
         "cost": _cost(stages),
         "time": _time(stages),
         "merges": _merges(stages),
+        "red_checks": _red_checks(stages),
         "tasks": _tasks(stages),
         "reviews": _reviews(stages),
         "stops": _stops(stages),

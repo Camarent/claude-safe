@@ -2,6 +2,8 @@
 the program, and the folders it mounts.
 Every list names what the session may see. What no list names does not exist inside."""
 
+import os
+
 from .layout import FEATURE_HANDOFF_FILE, PLAN_FILE, TASK_FILE_RE, TASKS_FILE, WORK_DIR, WT_DIR
 from .limits import PLAN_NOTES_FILE
 from .verdicts import DEV, DOCS_WRITER
@@ -71,9 +73,38 @@ SANDBOX_PLAN_FILE_RE = TASK_FILE_RE  # the same, by name pattern
 SANDBOX_TEST_WORKERS = 2  # test workers of a test run in a session; they come on top of the shared pool
 SANDBOX_END_WAIT_S = 30  # most seconds the end of a session waits for the last process inside it
 SESSION_MARK = "sandboxed-session"  # file in the git folder of a job worktree a sandboxed session worked in: the folders it could write, one a line
+RUNNING_MARK = (
+    "running-session"  # file `running-session-<name>` in the git folder of each checkout while a session runs: JSON list of [`.git` path it keeps, identity]
+)
 SESSION_GIT_ARGS = (
     "-c",
     "core.fsmonitor=false",
     "-c",
     "safe.bareRepository=explicit",
-)  # git options for such a worktree: no monitor program runs and no bare repo in the tree counts
+    "-c",
+    "submodule.recurse=false",
+    "-c",
+    "fetch.recurseSubmodules=false",
+    "-c",
+    "status.submoduleSummary=false",
+    "-c",
+    "diff.submodule=short",
+)  # git options for such a worktree: no monitor program runs, no bare repo in the tree counts, and no command changes or fetches a submodule
+REFUSE_SUBMODULES_ARGS = (
+    "-c",
+    "status.showUntrackedFiles=refused: a sandboxed session planted a git folder in a submodule folder",
+)  # git options that make a command that looks into submodules fail: git starts `git status` there, which stops at this value before it reads a file. No
+# setting turns that look off for every command (`git add` ignores `submodule.<name>.ignore` and `diff.ignoreSubmodules`)
+PLAIN_REPO_KEYS_RE = (
+    r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|user\.(name|email)"
+    r"|remote\..*\.(url|fetch)|branch\..*\.(remote|merge)"
+)  # the settings of a git folder that `git init`, `git clone` and an identity leave; none can name a program
+GITLINK_MODE = b"160000 "  # `git ls-files -s` mode prefix of a submodule entry in the index
+UNTRUSTED_TREE_GIT_ENV = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "core.fsmonitor",
+    "GIT_CONFIG_VALUE_0": "false",
+    "GIT_CONFIG_KEY_1": "safe.bareRepository",
+    "GIT_CONFIG_VALUE_1": "explicit",
+}  # environment of a shell whose home is a job worktree: git reads no settings file of that tree

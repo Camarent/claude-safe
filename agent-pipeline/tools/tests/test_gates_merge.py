@@ -1,4 +1,5 @@
-"""`gates_merge` (pipeline.json): gates that run only at the merge gate and the final test, never in a task's job worktree."""
+"""`gates_merge` (pipeline.json): gates that run only at the merge gate and the final test, never in a task's job worktree, except a red one
+that the merge runs again there to record whether the task tree is red too (task_tree.red_on_tasks)."""
 
 import argparse
 import json
@@ -139,7 +140,8 @@ class FlakyGateTest(Base):
     def test_red_twice_stays_red(self):
         self.cfg[MERGE_GATES_KEY] = [{"name": "slow", "cmd": f"echo x >> {self.mark}; exit 1"}]
         self.write_cfg()
-        for run, runs in ((self.merge, 2), (self.final, 4)):
+        # the merge runs the red command in the main checkout, its rerun, and once more in the job worktree (task_tree.red_on_tasks); the counts add up
+        for run, runs in ((self.merge, 3), (self.final, 5)):
             with self.subTest(run=run.__name__):
                 text = run()
                 self.assertTrue(text.startswith("FAIL"), text)

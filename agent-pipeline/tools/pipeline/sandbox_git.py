@@ -10,6 +10,8 @@ Everything else the session did to its git folder is thrown away with it.
 """
 
 import contextlib
+import fcntl
+import json
 import os
 import re
 import shutil
@@ -20,7 +22,14 @@ from dataclasses import dataclass
 
 from . import gitx, worktree_base
 from .configuration import GIT_LONG_TIMEOUT_S, WT_DIR
-from .configuration.sandbox import SANDBOX_GIT_COPIED, SANDBOX_GIT_REF_MAX_BYTES, SANDBOX_GITDIR_COPIED, SANDBOX_OBJECTS_DIR, SESSION_MARK
+from .configuration.sandbox import (
+    RUNNING_MARK,
+    SANDBOX_GIT_COPIED,
+    SANDBOX_GIT_REF_MAX_BYTES,
+    SANDBOX_GITDIR_COPIED,
+    SANDBOX_OBJECTS_DIR,
+    SESSION_MARK,
+)
 
 DOT_GIT = ".git"
 WORKTREES = "worktrees"
@@ -242,22 +251,69 @@ def privates(folder, found) -> list[Private]:
 
 
 @contextlib.contextmanager
-def marked(found, writable, name) -> Generator[None]:
+def marked(found, writable, name, kept=()) -> Generator[None]:
     """Record in the git folder of each checkout of FOUND that a session works there: gitx then runs no monitor program and accepts no bare repo in the tree.
     In a linked worktree the mark stays and names the folders the session could write: gitx then runs no hook from them. In the main checkout, where the
-    hooks are read-only for the session, it goes when the session has ended; NAME tells the marks of sessions at the same time apart."""
+    hooks are read-only for the session, it goes when the session has ended; NAME tells the marks of sessions at the same time apart.
+    While the session runs, each checkout also has a running mark with KEPT (see keep). This process holds a lock on it, so gitx knows the mark of a
+    driver that was killed. The mark goes when the session ends, also when it raised."""
     own = [os.path.join(c.own, f"{SESSION_MARK}-{name}") for c in found if not c.linked]
-    for path in own:
-        _write(path, "")
-    for c in found:
-        if c.linked:
-            path = os.path.join(c.own, SESSION_MARK)
-            _write(path, "".join(f"{folder}\n" for folder in sorted({*_text(path).splitlines(), *writable})))
-    try:
-        yield
-    finally:
+    running = [os.path.join(c.own, f"{RUNNING_MARK}-{name}") for c in found]
+    with contextlib.ExitStack() as held:
         for path in own:
+            held.callback(remove, path)
+            _write(path, "")
+        for path in running:
+            held.enter_context(_held_mark(path, json.dumps(kept)))
+        for c in found:
+            if c.linked:
+                path = os.path.join(c.own, SESSION_MARK)
+                _write(path, "".join(f"{folder}\n" for folder in sorted({*_text(path).splitlines(), *writable})))
+        yield
+
+
+@contextlib.contextmanager
+def _held_mark(path, text) -> Generator[None]:
+    """The file PATH with TEXT, locked until the context ends, then removed. It gets its name only when it is locked: nobody sees it without its lock."""
+    place = os.path.join(os.path.dirname(path), f"new-{os.path.basename(path)}")
+    with open(place, "w", encoding="utf-8") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            f.write(text)
+            f.flush()
+            os.rename(place, path)
+            yield
+        finally:
+            remove(place)
             remove(path)
+
+
+def keep(entries, folders=()) -> list[tuple[str, list[int] | None]]:
+    """-> what a running mark says the session cannot have planted: the `.git` ENTRIES there are now, each with its identity (the session may put another
+    one in its place), and the FOLDERS that are read-only for it, whatever is in them."""
+    return [*((p, gitx.entry_identity(p)) for p in entries if not gitx.is_planted(p)), *((p, None) for p in folders)]
+
+
+def submodule_places(checkout) -> tuple[list[str], list[str]]:
+    """-> (the folders of the submodules of the checkout folder CHECKOUT that hold no `.git`, the folders that must stay in their place: those around a
+    submodule, and a submodule with a `.git`). A session that could write the first, or move the second away, could plant a `.git` where git looks for
+    the submodule and runs the programs its settings name. Raises SandboxError when a folder on the way is a link or a file: a mount there would show
+    another place."""
+    try:
+        folders = gitx.submodules(checkout)
+    except subprocess.SubprocessError as error:
+        raise SandboxError(f"the submodules of {checkout} cannot be listed: {error}") from error
+    empty, pinned = [], []
+    for folder in folders:
+        place = checkout
+        for part in os.path.relpath(folder, checkout).split(os.sep):
+            place = os.path.join(place, part)
+            if os.path.islink(place) or os.path.isfile(place):
+                raise SandboxError(f"{place} is on the way to a submodule and is no folder")
+            pinned.append(place)
+        if not os.path.lexists(os.path.join(place, DOT_GIT)):
+            empty.append(pinned.pop())
+    return empty, sorted(set(pinned))
 
 
 def remove(path) -> None:

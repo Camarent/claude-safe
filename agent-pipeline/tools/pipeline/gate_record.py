@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import worktree_base
-from .configuration import GATE_RECORD_LINE_MAX, QRUN_PREFIX, SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_RUNNER_WORDS, SHELL_SYNTAX_RE
+from .configuration import GATE_KIND_TASK, GATE_RECORD_LINE_MAX, QRUN_PREFIX, SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_RUNNER_WORDS, SHELL_SYNTAX_RE
 from .gitx import try_run
 from .util import strip_qrun_prefix
 
@@ -311,6 +311,17 @@ def passed_gates(cwd, cmds, env=None) -> dict[str, dict]:
     if tree is None:
         return {}
     return {c: rec for c in cmds if (rec := find_passed(cwd, shell_argv(c), tree=tree, env=env))}
+
+
+def task_gate_rcs(cwd, cmds, env=None) -> dict[str, int]:
+    """-> {cmd: exit code} of the newest task gate run (GATE_KIND_TASK) on the current tree of CWD under test_env ENV, for the gate commands of CMDS that
+    have one."""
+    tree, now = tree_hash(cwd), env_key(env)
+    if tree is None:
+        return {}
+    rows = [r for r in records(cwd) if r.get("kind") == GATE_KIND_TASK and r.get("tree") == tree and r.get("env") == now and isinstance(r.get("rc"), int)]
+    newest = {tuple(same_command_key(r["cmd"])): r["rc"] for r in rows}  # oldest first: the last one stays
+    return {c: newest[key] for c in cmds if (key := tuple(same_command_key(shell_argv(c)))) in newest}
 
 
 def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:

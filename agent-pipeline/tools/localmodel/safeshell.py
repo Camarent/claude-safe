@@ -6,6 +6,7 @@ import shlex
 import subprocess
 
 from pipeline.configuration import tool_setting
+from pipeline.configuration.sandbox import UNTRUSTED_TREE_GIT_ENV
 
 try:
     from pipeline.shellwords import quote_undecided, short_flag, split_commands, unquoted_text
@@ -223,7 +224,7 @@ def run(cmd, cwd, timeout=None):
             text=True,
             errors="replace",
             timeout=timeout,
-            env={"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": cwd},
+            env={"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": cwd, **UNTRUSTED_TREE_GIT_ENV},
             check=False,
         )
     except subprocess.TimeoutExpired:

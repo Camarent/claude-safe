@@ -29,6 +29,7 @@ from pipeline.configuration import (
     DONE,
     ENV_GATE_KIND,
     EV_GATE_CMD,
+    FAIL,
     GATE_FLAKE_RERUN_KEY,
     GATE_KIND_FULL,
     GATE_NOT_START_MARK,
@@ -191,11 +192,27 @@ def run_all(cmds, repo, env, runner=run_group, groups=None, workspace=None):
     return [r for _, r in sorted(out, key=lambda x: x[0])]
 
 
-def log_gate_cmds(path, kind, results, names, task="", flaky=(), limits=None, skipped=False):
+def log_red_step(a_dir, stage, kind, name) -> None:
+    """One `gate_cmd` record, rc 1 and 0 seconds, for a red step that ran no gate command: NAME is its gate name (`test lines`, `ci drift`, `ci`).
+    Its `step` key keeps it out of the gate run times (retro gate_stats)."""
+    log_gate_cmds(os.path.join(a_dir, WORK_DIR, stage, METRICS_LOG), kind, [(name, 1, 0, "")], {}, marks={name: {"step": True}})
+
+
+def marks_of(flaky=(), task_red=None) -> dict[str, dict]:
+    """-> {cmd: record keys} for log_gate_cmds: `flaky` (red once, green on its rerun) and TASK_RED ({cmd: bool}: red on a task tree too,
+    task_tree.red_on_tasks)."""
+    marks: dict[str, dict] = {c: {"flaky": True} for c in flaky}
+    for cmd, red in (task_red or {}).items():
+        marks.setdefault(cmd, {})["task_red"] = red
+    return marks
+
+
+def log_gate_cmds(path, kind, results, names, task="", marks=None, limits=None, skipped=False):
     """Append one `gate_cmd` metrics record per command of RESULTS ([(cmd, rc, seconds, text)]) to the metrics file PATH: KIND (`task`, `merge` or `full`), the
     gate name, exit code, seconds, the gate time level (unit, merge or full), the gate `mode`, `concurrent` (gate commands running at once when the command
-    started, 1 when it ran alone or never ran here), `skipped` (SKIPPED: the command was not run), and `flaky` when the command was red once and green on
-    its rerun (its `rc` is then 0). Returns the gate time warning lines of the runs over their LIMITS (gate_time_warn_s;
+    started, 1 when it ran alone or never ran here), `skipped` (SKIPPED: the command was not run), and the keys MARKS ({cmd: keys}, see marks_of) of
+    its record: `flaky` when the command was red once and green on its rerun (its `rc` is then 0), `task_red` when it is red on a task tree too.
+    Returns the gate time warning lines of the runs over their LIMITS (gate_time_warn_s;
     none when LIMITS is None); the exit codes never change. A failed write is ignored: a metric never stops a gate."""
     level = gate_timing.LEVEL_OF_KIND.get(kind, gate_timing.LEVEL_MERGE)
     warns = []
@@ -214,7 +231,8 @@ def log_gate_cmds(path, kind, results, names, task="", flaky=(), limits=None, sk
                 "concurrent": _concurrent.pop(cmd, 1),
                 "skipped": skipped,
             }
-            append_jsonl(path, {**rec, "flaky": True} if cmd in flaky else rec)
+            rec.update((marks or {}).get(cmd, {}))
+            append_jsonl(path, rec)
             if limits is not None and (w := gate_timing.warn(level, secs, limits)):
                 warns.append(f"{names.get(cmd, cmd)}: {w}")
     return warns
@@ -318,21 +336,33 @@ def _run_final_gates(a, cfg, repo, cmds, gates) -> tuple[list[tuple], list[str]]
     results, flaky = run_gates(cfg, cmds, repo, env, groups=gate_groups(cfg, merge=True, final=True))
     if a.stage:
         for w in log_gate_cmds(
-            os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, flaky=flaky, limits=cfg[GATE_TIME_WARN_KEY]
+            os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, marks=marks_of(flaky), limits=cfg[GATE_TIME_WARN_KEY]
         ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
     return results, flaky_lines(flaky, gates)
 
 
 def _lines(a, cfg, repo) -> tuple[list[tuple], list[str]]:
-    """merged_lines.run of the stage; nothing with --gates-only."""
-    return ([], []) if a.gates_only else merged_lines.run(a.dir, a.stage, cfg, repo)
+    """merged_lines.run of the stage; nothing with --gates-only. A red result with a stage is logged as one `test lines` step."""
+    if a.gates_only:
+        return [], []
+    results, notes = merged_lines.run(a.dir, a.stage, cfg, repo)
+    if a.stage and any(rc for _c, rc, _s, _t in results):
+        log_red_step(a.dir, a.stage, GATE_KIND_FULL, "test lines")
+    return results, notes
+
+
+def _log_ci_red(a, verdict) -> None:
+    """A FAIL of the CI answer with a stage is logged as one `ci` step; other verdicts log nothing."""
+    if a.stage and verdict == FAIL:
+        log_red_step(a.dir, a.stage, GATE_KIND_FULL, "ci")
 
 
 def _verify(a) -> str:
     """The final verification of `main`. -> the report. Raises ConfigError or RuntimeError when a setting or a record of the pipeline is unusable."""
     verdict, ci_text = _ci_answer(a)
     if verdict and verdict != DONE:
+        _log_ci_red(a, verdict)
         return f"VERDICT: {verdict}\n{ci_text}"
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
