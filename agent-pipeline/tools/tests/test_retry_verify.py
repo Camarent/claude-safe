@@ -129,3 +129,99 @@ class RetryVerifyTest(unittest.TestCase):
         assert r is not None  # a used-up cap always asks main; None would fail the lines below
         self.assertEqual(r["action"], "ask_main", r)
         self.assertIn("--from review", r["message"])
+
+
+class RetryVerifyWhyTest(unittest.TestCase):
+    """retry --verify with _checks_green run for real: testrun.run, testrun.workdir and final_check.run_all are faked."""
+
+    GATES = ("scripts/dev.sh test x", "scripts/dev.sh check")
+
+    def setUp(self):
+        import testrun
+        from audit import final_check
+
+        self.t = tracked_mkdtemp()
+        os.makedirs(f"{self.t}/.work/s")
+        with open(f"{self.t}/.work/s/verify-step.md", "w") as f:
+            f.write("Predicted paths: src/x\nTest: scripts/dev.sh test x.py\n")
+        with open(f"{self.t}/pipeline.json", "w") as f:
+            json.dump({"gates": [{"name": "unit", "cmd": self.GATES[0]}, {"name": "lint", "cmd": self.GATES[1]}]}, f)
+        self.fake_testrun = self._patch(testrun, "run", return_value=("DONE", "Test lines green"))
+        self._patch(testrun, "workdir", return_value=self.t)
+        self.gates = self._patch(final_check, "run_all", side_effect=lambda cmds, *a, **k: [(c, 0, 0, "ok") for c in cmds])
+        self.commits = self._patch(cli_orch_cmds, "_job_has_commits", return_value=True)
+        self._patch(cli_orch_cmds, "refresh_job", side_effect=AssertionError("verify must not refresh the job"))
+
+    def _patch(self, owner, name, **kw):
+        p = unittest.mock.patch.object(owner, name, **kw)
+        self.addCleanup(p.stop)
+        return p.start()
+
+    def verify(self):
+        a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step="verify-step", note="", from_step="", addendum="", verify=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            cli_orch.cmd_reset(a)
+        return json.loads(out.getvalue())
+
+    def log(self):
+        path = f"{self.t}/.work/s/orch.jsonl"
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(x) for x in f if x.strip()]
+
+    def log_path_of(self, why):
+        return why.split("output in ", 1)[1].split(";", 1)[0]
+
+    def assert_nothing_recorded(self):
+        self.assertEqual(self.log(), [])
+        self.assertFalse(os.path.exists(f"{self.t}/.work/s/report-retry-1.md"))
+
+    def test_red_test_line_names_the_command_and_its_log(self):
+        self.fake_testrun.return_value = ("FAIL", "`scripts/dev.sh test x.py` exited 1:\nAssertionError: boom")
+        out = self.verify()
+        self.assertFalse(out["verified"])
+        self.assertIn("`scripts/dev.sh test x.py` exited 1", out["why"])
+        with open(self.log_path_of(out["why"]), encoding="utf-8") as f:
+            self.assertIn("AssertionError: boom", f.read())
+        self.assertFalse(self.gates.called)
+        self.assert_nothing_recorded()
+
+    def test_red_gate_names_first_red_gate_and_log_holds_every_red_one(self):
+        self.gates.side_effect = lambda cmds, *a, **k: [(cmds[0], 1, 0, "unit out"), (cmds[1], 2, 0, "lint out")]
+        out = self.verify()
+        self.assertIn(f"`{self.GATES[0]}` exited 1", out["why"])
+        self.assertNotIn(self.GATES[1], out["why"])
+        with open(self.log_path_of(out["why"]), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("unit out", text)
+        self.assertIn("lint out", text)
+        self.assert_nothing_recorded()
+
+    def test_no_job_commit_says_so_and_names_no_command(self):
+        self.commits.return_value = False
+        out = self.verify()
+        self.assertIn("no job commit", out["why"])
+        self.assertNotIn("scripts/dev.sh", out["why"])
+        self.fake_testrun.assert_not_called()
+        self.assert_nothing_recorded()
+
+    def test_skip_note_says_the_reason_and_names_no_command(self):
+        from pipeline.configuration import NO_TEST_NOTE
+
+        self.fake_testrun.return_value = ("DONE", NO_TEST_NOTE)
+        out = self.verify()
+        self.assertIn(NO_TEST_NOTE.splitlines()[0], out["why"])
+        self.assertNotIn("scripts/dev.sh", out["why"])
+        self.assert_nothing_recorded()
+
+    def test_no_job_worktree_says_so_and_names_no_command(self):
+        import testrun
+
+        self.fake_testrun.return_value = ("BLOCKED", "no job worktree for this task: the Test lines would run on the main checkout, so they were not run")
+        with unittest.mock.patch.object(testrun, "workdir", return_value=None):
+            out = self.verify()
+        self.assertIn("no job worktree for this task", out["why"])
+        self.assertNotIn("scripts/dev.sh", out["why"])
+        self.assert_nothing_recorded()

@@ -19,14 +19,25 @@ def _last_mutation_line(evs: list[dict], tid: str) -> str:
     return next((line for line in read_text(dev[-1]["file"]).splitlines() if MUTATION_NAMED.search(line)), "")
 
 
-def verify_step(a: Any, log: str, checks: Callable[[Any], tuple[str, int] | None]) -> bool:
-    """checks(a) -> (note, gate count) when the Test lines and gates are green, else None. -> True when green and DONE is recorded. A used-up reviewer cap refuses before any check."""
+def _red_why(a: Any, red: dict[str, str]) -> str:
+    """-> the why of a red verify: the failed command and the log of its output, or the reason alone. Nothing is recorded."""
+    head = red.get("why") or "Test lines or gates red"
+    if red.get("log"):
+        path = work_path(paths(a)[0], f"verify-{a.step}-red.log", create=True)
+        write_text(path, red["log"] + "\n")
+        head = f"Test lines or gates red: {head}; output in {path}"
+    return f"{head}; nothing recorded, no dev started"
+
+
+def verify_step(a: Any, log: str, checks: Callable[[Any, dict[str, str]], tuple[str, int] | None]) -> bool:
+    """checks(a, red) -> (note, gate count) when green, else None; on red it fills RED with "why" and "log" (see _red_why). -> True when green and DONE is recorded. A used-up reviewer cap refuses before any check."""
     if tries_used_up(a, history(read_jsonl(log), a.step), REVIEWER):
         jprint({"verified": False, "step": a.step, "log": log, "why": tries_ask(a, a.step, REVIEWER)})
         return False
-    ok = checks(a)
+    red: dict[str, str] = {}
+    ok = checks(a, red)
     if not ok:
-        jprint({"verified": False, "step": a.step, "log": log, "why": "Test lines or gates red: nothing recorded, no dev started"})
+        jprint({"verified": False, "step": a.step, "log": log, "why": _red_why(a, red)})
         return False
     note, n = ok
     evs = read_jsonl(log)

@@ -28,20 +28,35 @@ from .steps_verify import blocked_for_checks
 from .util import append_event, jprint, paths, read_jsonl, read_text, work_path, write_text
 
 
-def _checks_green(a):
-    """-> (note, gate command count) when the task's Test lines and the gates are green in its worktree, else None."""
+def _first_line(text: str) -> str:
+    """-> the first non-blank line of TEXT, stripped; '' when TEXT is blank."""
+    return next((line.strip() for line in text.splitlines() if line.strip()), "")
+
+
+def _checks_green(a, red: dict[str, str] | None = None):
+    """-> (note, gate command count) when the task's Test lines and gates are green, else None. RED (optional) gets "why" and "log"."""
     import testrun  # lazy: imports wt, which imports this package
     from audit import final_check
 
+    sink = {} if red is None else red
     v, note = testrun.run(a.stage, a.step, os.path.abspath(a.dir))
     cwd = testrun.workdir(a.dir, a.stage, a.step)
     # a cached pass of the same tree (CACHED_GREEN_NOTE) still counts green; only the NOT_GREEN_SKIP_NOTES do not
-    if v != "DONE" or any(n in note for n in NOT_GREEN_SKIP_NOTES) or not cwd:
+    skipped = any(n in note for n in NOT_GREEN_SKIP_NOTES)
+    if v != "DONE" or skipped or not cwd:
+        sink["why"] = _first_line(note) or f"no job worktree for {a.step}"
+        if v != "DONE" and cwd and not skipped:  # a refused or red Test line: its note holds the command and its output
+            sink["log"] = note
         return None
     cfg = project(a.dir)
     cmds = final_check.commands(cfg)
     results = final_check.run_all(cmds, cwd, {**os.environ, **test_env(cfg, a.dir)}, groups=final_check.gate_groups(cfg), workspace=a.dir) if cmds else []
-    return None if any(r[1] for r in results) else (note, len(cmds))
+    red_gates = [r for r in results if r[1]]
+    if red_gates:
+        sink["why"] = f"gate `{red_gates[0][0]}` exited {red_gates[0][1]}"
+        sink["log"] = "\n\n".join(f"$ {c}\nexit {rc}\n{text}" for c, rc, _, text in red_gates)
+        return None
+    return note, len(cmds)
 
 
 def _job_has_commits(a):
@@ -134,9 +149,13 @@ def _lint_retry_note(a, log) -> None:
         print(m, file=sys.stderr)
 
 
-def _checks_for_verify(a):
-    """retry --verify: the checks run only on a job that holds commits; no commits -> nothing to verify."""
-    return _checks_green(a) if _job_has_commits(a) else None
+def _checks_for_verify(a, red: dict[str, str] | None = None):
+    """retry --verify: the checks run only on a job that holds commits; no commits -> nothing to verify, and RED (when given) says so."""
+    if not _job_has_commits(a):
+        if red is not None:
+            red["why"] = "no job commit on the task's job branch"
+        return None
+    return _checks_green(a, red)
 
 
 def _verify_or_green(a, log):
