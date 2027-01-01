@@ -12,7 +12,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
 from audit import final_check
-from pipeline import task_tree, worktree, worktree_merge
+from pipeline import gate_record, task_tree, worktree, worktree_merge
 from pipeline.configuration import FAIL, METRICS_LOG, WORK_DIR
 from tests.support.gitrepo import fresh_repo
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -77,7 +77,7 @@ class TaskTreeMergeTest(_Repo):
 
     def test_red_on_the_task_tree_is_recorded_as_task_red(self):
         self._job()
-        self._gate("false")
+        self._gate('echo "check failed"; exit 1')  # the same failure text in the main checkout and the task tree
         v, _text = merge_wave.run(self.t, "s", [T1])
         self.assertEqual(v, FAIL)
         self.assertEqual([(r["gate"], r["rc"], r.get("task_red")) for r in self._records()], [("t", 1, True)])
@@ -125,7 +125,7 @@ class TaskTreeMergeTest(_Repo):
         with open(locked, "w", encoding="utf-8") as f:
             f.write("x")
         os.chmod(locked, 0)  # the merge removes the job worktree with this file in it
-        self._gate("false")
+        self._gate('echo "check failed"; exit 1')  # the same failure text in both trees: task_red True
         v, text = merge_wave.run(self.t, "s", [T1])
         self.assertEqual(v, FAIL, text)
         self.assertEqual([(r["gate"], r["rc"], r.get("task_red")) for r in self._records()], [("t", 1, True)])
@@ -153,8 +153,68 @@ class TaskTreeMergeTest(_Repo):
         self.assertEqual(v, FAIL)
         self.assertEqual([(r["gate"], r["rc"]) for r in self._records() if r["gate"] == "ci drift"], [("ci drift", 1)])
 
+    def _ignored_in_main(self, name):
+        """An ignored file NAME that only the main checkout has."""
+        with open(f"{self.m}/.gitignore", "w", encoding="utf-8") as f:
+            f.write(f"{name}\n")
+        sh("-C", self.m, "add", ".gitignore")
+        sh("-C", self.m, "commit", "-qm", "ignore")
+        with open(f"{self.m}/{name}", "w", encoding="utf-8") as f:
+            f.write("dep")
+
+    def test_the_task_tree_rerun_writes_no_green_record_so_the_next_merge_runs_the_red_gate(self):
+        self._ignored_in_main("local.db")
+        self._job()
+        self._gate("test ! -f local.db")  # red in the main checkout, green in the job worktree
+        grown = []
+        real_red_on_tasks = task_tree.red_on_tasks
+
+        def counted(*args, **kw):  # the gate-run log lines written while the task trees run
+            before = self._gate_run_lines()
+            out = real_red_on_tasks(*args, **kw)
+            grown.append(self._gate_run_lines() - before)
+            return out
+
+        with unittest.mock.patch.object(task_tree, "red_on_tasks", side_effect=counted):
+            v, text = merge_wave.run(self.t, "s", [T1])
+        self.assertEqual(v, FAIL, text)
+        self.assertEqual(grown, [0])
+        v, text = merge_wave.run(self.t, "s", [T1])  # nothing changed: a green task-tree record would skip the gate here
+        self.assertEqual(v, FAIL, text)
+        self.assertNotIn("skipped, identical passed tree", text)
+
+    def test_a_task_tree_red_for_another_reason_than_the_merge_is_not_task_red(self):
+        self._ignored_in_main("dep.cache")
+        self._job()
+        self._gate('if [ -f dep.cache ]; then echo "main: check failed"; else echo "need dep.cache"; fi; exit 1')
+        v, text = merge_wave.run(self.t, "s", [T1])
+        self.assertEqual(v, FAIL, text)
+        self.assertEqual([(r["gate"], r["rc"], r.get("task_red")) for r in self._records()], [("t", 1, False)])
+
+    def test_a_silent_red_gate_missing_a_dependency_in_the_job_tree_is_not_task_red(self):
+        self._ignored_in_main("dep.cache")
+        self._job()
+        self._gate("test -f dep.cache || exit 1; exit 1")  # red in both trees; in the job tree only because dep.cache is missing
+        v, text = merge_wave.run(self.t, "s", [T1])
+        self.assertEqual(v, FAIL, text)
+        self.assertEqual([(r["gate"], r["rc"], r.get("task_red")) for r in self._records()], [("t", 1, False)])
+
+    def _gate_run_lines(self):
+        """The line count of the gate-run log of the main checkout (shared by its worktrees); 0 when nothing is written yet."""
+        path = os.path.join(self.m, ".git", gate_record.RECORD_FILE)
+        if not os.path.exists(path):
+            return 0
+        with open(path, encoding="utf-8") as f:
+            return len(f.readlines())
+
 
 class TaskTreeUnitTest(_Repo):
+    def test_failure_signature_drops_paths_timings_and_pids(self):
+        main = f"FAILED {self.m}/t.py::a in 0.52s\npid 123 killed\ntimed out after 9s\nassert 1 == 2\n"
+        tree = f"FAILED {self.t}/.wt/s/task-1/t.py::a in 3.1s\nassert 1 == 2\n"
+        self.assertEqual(task_tree.failure_signature(main), task_tree.failure_signature(tree))
+        self.assertNotEqual(task_tree.failure_signature(main), task_tree.failure_signature("assert 2 == 1\n"))
+
     def _run_in(self, calls, rc=1):
         def run_in(root, cmds):
             calls.append(root)
@@ -194,7 +254,7 @@ class TaskTreeUnitTest(_Repo):
                 f.write("changed")
             return [(c, 1, 0, "") for c in cmds]
 
-        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": True})
+        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": (True, "")})
         self.assertFalse(os.path.exists(f"{root}/junk"))
         with open(f"{root}/a", encoding="utf-8") as f:
             self.assertEqual(f.read(), T1)
@@ -214,7 +274,7 @@ class TaskTreeUnitTest(_Repo):
                 f.write("x")
             return [(c, 1, 0, "") for c in cmds]
 
-        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": True})
+        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": (True, "")})
         self.assertFalse(os.path.exists(f"{root}/sub"))
         with open(f"{root}/old.cache", encoding="utf-8") as f:
             self.assertEqual(f.read(), "before")
@@ -233,7 +293,7 @@ class TaskTreeUnitTest(_Repo):
                 f.write("after")
             return [(c, 1, 0, "") for c in cmds]
 
-        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": True})
+        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": (True, "")})
         with open(f"{root}/old.cache", encoding="utf-8") as f:
             self.assertEqual(f.read(), "before")
 
@@ -250,7 +310,7 @@ class TaskTreeUnitTest(_Repo):
                 f.write("x")
             return [(c, 1, 0, "") for c in cmds]
 
-        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": True})
+        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": (True, "")})
         self.assertFalse(os.path.exists(f"{root}/ñandú.cache"))
         with open(f"{root}/naïve.cache", encoding="utf-8") as f:
             self.assertEqual(f.read(), "before")

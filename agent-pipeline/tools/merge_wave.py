@@ -34,6 +34,7 @@ from pipeline.configuration import (
     CLOSE_WHY_REPAIR,
     DONE,
     ENV_GATE_KIND,
+    ENV_QRUN_NO_RECORD,
     EV_DISPATCH,
     EV_REPORT,
     FAIL,
@@ -128,17 +129,27 @@ def _gate_results(run, cmds, gates, lines):
 
 
 def _task_red(run, results, env) -> dict[str, bool]:
-    """-> {cmd: whether a task tree is red on it} for the red commands of RESULTS, run in the job worktrees of the merged tasks (task_tree.red_on_tasks)."""
+    """-> {cmd: True when a task tree is red on it with the same failure as the merge run} for the red commands of RESULTS, run in the job
+    worktrees of the merged tasks (task_tree.red_on_tasks). A task tree red for another reason gives False, and so does a failure with no
+    failure text (a silent gate: its signature is empty, nothing shows it is the same failure). The rerun writes no gate-run
+    record (ENV_QRUN_NO_RECORD): a green record of the task tree would let the next merge skip the gate."""
     red = [c for c, rc, _secs, _text in results if rc and rc not in final_check.WARN_BAD_RC]  # a timeout or cannot-run says nothing of the code
+    merge_sig = {c: task_tree.failure_signature(text) for c, _rc, _secs, text in results if c in red}
     runner = run.runner or final_check.run_group
-    return task_tree.red_on_tasks(
+    tree_env = {**env, ENV_QRUN_NO_RECORD: "1"}
+    checked = task_tree.red_on_tasks(
         run.a_dir,
         run.stage,
         run.tasks,
         red,
-        lambda root, cmds: final_check.run_all(cmds, root, env, runner=runner),
+        lambda root, cmds: final_check.run_all(cmds, root, tree_env, runner=runner),
         final_check.WARN_BAD_RC,
     )
+    same = {}
+    for c, (tree_red, text) in checked.items():
+        sig = task_tree.failure_signature(text)
+        same[c] = tree_red and bool(sig) and sig == merge_sig[c]
+    return same
 
 
 def _record_merged(a_dir, stage, task) -> None:

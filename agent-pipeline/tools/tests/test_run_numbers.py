@@ -173,6 +173,12 @@ class RunNumbersTest(unittest.TestCase):
             },
         )
 
+    def test_a_task_tree_red_for_another_reason_is_not_counted_as_already_red(self):  # the task tree lacked an ignored dependency
+        red = [{"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1, "task_red": False}]
+        stage = write_stage(self.folder / ".work" / "dep", metrics=METRICS + red)
+        found = run_numbers.numbers("dep", run_numbers.load(str(stage)), lambda _sid: None)
+        self.assertEqual(found["red_checks"]["merge"], {"test": {"red": 1, "task_red": 0, "unchecked": 0}})
+
     def test_no_red_merge_or_final_check_shows_none(self):
         self.assertEqual(self.found["red_checks"], {"merge": {}, "final": {}})
         self.assertEqual(run_numbers_table.cells(self.found)["Red checks"], {"none": "0 red"})
