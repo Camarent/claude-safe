@@ -130,6 +130,7 @@ def _phase_failed_ask(a, st, rep) -> str:
     return (
         f"{st['id']}: {st['agent']} verdict {rep['verdict']} ({rep.get('reason', '')}); report {rep['file']}"
         + (f"; tools missing, see .work/{a.stage}/audits/tools-check.md; lead: retry or skip --step tools-check" if st["id"] == "tools-check" else "")
+        + st.get("way_out", "")
         + hint(a, st["id"])
     )
 

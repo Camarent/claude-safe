@@ -161,6 +161,16 @@ class RoundTest(unittest.TestCase):
                 self.assertEqual("gives false" in plan_criteria.facts(folder, "L430"), kept)
         self.assertEqual(plan_criteria.facts(folder, "L9"), "")
 
+    def test_a_long_list_ends_with_the_name_of_the_record(self):
+        old = " ".join(f"C{n}: the run keeps row {n}." for n in range(1, 15))
+        self.task.write_text(task(old), encoding="utf-8")
+        before = plan_criteria.snapshot(str(self.folder))
+        self.task.write_text(task("C1: nothing"), encoding="utf-8")
+        plan_criteria.note(str(self.folder), [entry_of(ENTRY)], before)
+        facts = plan_criteria.facts(str(self.folder), "L430")
+        self.assertEqual(facts.count(" held: "), 10)
+        self.assertIn(f"- 4 more in full: read {self.folder}/criteria-changed.json", facts)
+
     def test_a_criterion_that_went_with_its_task_is_a_fact(self):
         self.task.write_text(task(FIRST), encoding="utf-8")
         before = plan_criteria.snapshot(str(self.folder))

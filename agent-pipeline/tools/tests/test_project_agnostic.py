@@ -61,7 +61,7 @@ class BriefTest(EntryStage, unittest.TestCase):
         self.assertIn("Its configuration names no command. Find the others in its files", self.brief())
 
     def test_the_throwaway_check_stays_out_of_the_repo_folder(self):
-        scratch = re.search(r"throwaway check in the project's language under (\S+)/, ", self.brief())
+        scratch = re.search(r"throwaway check in the project's language in a subfolder of (\S+)/, ", self.brief())
         assert scratch is not None
         self.assertTrue(os.path.isabs(scratch[1]))
         self.assertIn("never a file in the repo folder", self.brief())

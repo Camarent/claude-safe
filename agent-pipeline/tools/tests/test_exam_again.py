@@ -7,21 +7,23 @@ import json
 import shlex
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import exam_again, exam_rerun, merged_tests
+from pipeline import exam_again, exam_rerun, examiner, merged_tests, open_findings, verdicts
 from pipeline.configuration import project
-from pipeline.configuration.entry_flow import RERUN_NOT_RUN, RERUN_THERE
+from pipeline.configuration.entry_flow import RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
 from pipeline.exam_scripts import Shown
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FAULT, L7, L8, FixRoundDrive, report
 from tests.support.tmpdirs import tracked_mkdtemp
-from tests.test_exam_scripts import THERE
+from tests.test_exam_scripts import THERE, sha_of
 
 LOOK, AGAIN = "audit-exam-L7", "audit-exam-L7-2"
+PROVED = {**FAULT, "script_sha256": sha_of(THERE)}  # as `cs-report write` leaves it in the report
 FIX = ("task-2", "L7: keep the rows", "Origin: fix-plan\nAnswers: audit-exam-L7/E1")
 
 
@@ -44,6 +46,9 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
         scripts = self.stage / "exam" / "L7"
         scripts.mkdir(parents=True)
         (scripts / "E1.sh").write_text(THERE, encoding="utf-8")
+        off = mock.patch.object(exam_again, "_off_branch", return_value="")  # the stage is no repo; BranchTest has one
+        off.start()
+        self.addCleanup(off.stop)
 
     def answer(self, d, text):
         self.ran[self.step_of(d)] = d
@@ -54,8 +59,8 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
             text = out.getvalue()
         return super().answer(d, text)
 
-    def look(self, **answers):
-        return self.drive({LOOK: [report("partly met", FAULT, word="FIXES")], **answers})
+    def look(self, finding=None, answers=None):
+        return self.drive({LOOK: [report("partly met", finding or PROVED, word="FIXES")], **(answers or {})})
 
     def event(self, step):
         log = (self.stage / "orch.jsonl").read_text(encoding="utf-8").splitlines()
@@ -82,6 +87,7 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
         self.assertIn(FAULT["text"], event["reason"])
         self.assertEqual((order[-1], order.count("fix-plan-1")), ("ask_main", 1))
         self.assertIn(AGAIN, message)
+        self.assertIn(f"delete it in {self.stage.resolve()}/exam/L7, and an examiner judges the case. Then retry {AGAIN}", message)
         self.assertIn(FAULT["text"], (self.stage / "audits" / f"{AGAIN}.md").read_text(encoding="utf-8"))
 
     def test_the_lead_fixes_it_and_the_scripts_run_again_on_the_new_head(self):
@@ -95,9 +101,42 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
         self.assertEqual(order[:2], ["exam-rerun-2", AGAIN])
         self.assertEqual(self.ran[AGAIN]["agent"], "examiner")
 
-    def test_a_script_that_cannot_run_is_left_to_the_examiner(self):
-        (self.stage / "exam/L7/E1.sh").write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+    def test_a_retry_runs_the_scripts_again_on_the_same_head(self):
+        Path(self.d, "broken").touch()
         self.look()
+        self.go("retry", "--step", AGAIN)
+        order, _ = self.drive()
+        self.assertEqual(order[:2], ["exam-rerun-2", AGAIN])  # still there: the script ends it again
+        self.assertEqual(self.ran[AGAIN]["agent"], "script")
+        (self.stage / "exam/L7/E1.sh").unlink()  # what the message says to do with a wrong script
+        self.go("retry", "--step", AGAIN)
+        order, _ = self.drive()
+        self.assertEqual(order[:2], ["exam-rerun-2", AGAIN])
+        self.assertEqual(self.ran[AGAIN]["agent"], "examiner")
+        self.assertIn("E1 needs one script", self.ran[AGAIN]["prompt"])
+
+    def test_a_script_that_changed_after_the_report_does_not_run(self):
+        (self.stage / "exam/L7/E1.sh").write_text("#!/bin/sh\ntouch ran\necho 'GONE: x'\n", encoding="utf-8")
+        self.look()
+        self.assertFalse(Path(self.d, "ran").exists())
+        self.assertIn(f"its script on the fixed code: {RERUN_NOT_RUN} (the script is not the one", self.ran[AGAIN]["prompt"])
+
+    def test_a_new_finding_of_the_second_look_is_asked_and_its_script_runs_on_a_retry(self):
+        new = THERE.replace("broken", "broken7").replace("3 rows out", "7 gone")
+        (self.stage / "exam/L7/E7.sh").write_text(new, encoding="utf-8")
+        seven = {**FAULT, "id": "E7", "text": "total: 7 rows lost", "script_sha256": sha_of(new)}
+        second = report("partly met", seven, word="FIXES", earlier=[{"id": "E1", "answer": "fixed", "reason": "ran"}])
+        self.look(answers={AGAIN: [second]})
+        self.go("retry", "--step", AGAIN)
+        self.drive()
+        prompt = self.ran[AGAIN]["prompt"]
+        self.assertIn("total: 7 rows lost\n  its script on the fixed code: fixed (GONE: 7 gone)", prompt)
+        self.assertIn(FAULT["text"], prompt)
+
+    def test_a_script_that_cannot_run_is_left_to_the_examiner(self):
+        text = "#!/bin/sh\nexit 3\n"
+        (self.stage / "exam/L7/E1.sh").write_text(text, encoding="utf-8")
+        self.look({**FAULT, "script_sha256": sha_of(text)})
         self.assertEqual(self.ran[AGAIN]["agent"], "examiner")
         self.assertIn(f"its script on the fixed code: {RERUN_NOT_RUN} (exit 3", self.ran[AGAIN]["prompt"])
 
@@ -137,6 +176,37 @@ class DropTest(unittest.TestCase):
         self.assertIn("the fix plan left it out as wrong: the base does it too", found["prompt"])
 
 
+class VerdictTest(unittest.TestCase):
+    """The report the script writes when a fault is still there: E1 is, E2 is fixed, E3 is there and the plan dropped it as wrong."""
+
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        self.stage = Path(self.d, ".work", "s")
+        (self.stage / "audits").mkdir(parents=True)
+        (self.stage / "reports").mkdir()
+        found = [{**FAULT, "id": f"E{n}", "text": f"fault {n}"} for n in (1, 2, 3)]
+        (self.stage / "audits" / f"{LOOK}.md").write_text(report("partly met", *found, word="FIXES"), encoding="utf-8")
+        states = {"E1": (RERUN_THERE, "FAULT: 1"), "E2": (RERUN_FIXED, "GONE: 2"), "E3": (RERUN_THERE, "FAULT: 3")}
+        record = {"head": "x", "findings": {name: {"state": state, "said": said} for name, (state, said) in states.items()}}
+        (self.stage / "audits" / "exam-rerun-L7.json").write_text(json.dumps(record), encoding="utf-8")
+        asked = [{"id": f["id"], "audit": LOOK, "severity": "high", "place": "", "text": f["text"]} for f in found]
+        events = [
+            {"ev": "report", "id": "a1", "task": "fix-plan-1", "findings_dropped": [{"id": f"{LOOK}/E3", "reason": "the base does it too"}]},
+            {"ev": "dispatch", "id": "a2", "task": AGAIN, "findings_asked": asked},
+        ]
+        (self.stage / "orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+
+    def test_the_command_writes_it_and_exits_0(self):
+        path = self.stage / "reports" / "report-a2.md"
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(exam_rerun.main(["verdict", "--dir", self.d, "--stage", "s", "--report", str(path), LOOK]), 0)
+        text = path.read_text(encoding="utf-8")
+        self.assertEqual(out.getvalue().strip(), text.strip())
+        self.assertEqual(verdicts.verdict("examiner", text)[0], "FIXES")
+        self.assertEqual([f["id"] for f in examiner.blocking_findings(text)], ["E1"])
+        self.assertEqual(open_findings.answers(text), {"E1": "open", "E2": "fixed", "E3": "open"})
+
+
 class FixDiffTest(unittest.TestCase):
     """The diff of a fix round with two entries, in a real repo."""
 
@@ -174,8 +244,14 @@ class FixDiffTest(unittest.TestCase):
         self.cfg = {**project(self.d), "branch_work": "stage/s"}
 
     def diff(self):
-        with mock.patch.object(exam_again, "stage_work_branch", return_value="stage/s"):
-            return exam_again.fix_diff(self.a, self.cfg, "L7", self.evs, str(self.stage / "audits" / f"{LOOK}.md"))
+        self.record()
+        return (self.stage / "audits" / "exam-fix-L7.diff").read_text(encoding="utf-8")
+
+    def record(self, **runs):
+        """The record of L7 with `run_again` faked, its keywords RUNS."""
+        runs = runs or {"return_value": Shown(RERUN_NOT_RUN, "x")}
+        with mock.patch.object(exam_again, "run_again", **runs) as run:
+            return exam_again.record(self.a, self.cfg, LOOK, self.evs, time.monotonic() + 60), run
 
     def test_it_starts_at_the_first_look_and_leaves_out_what_only_the_other_entry_changed(self):
         text = self.diff()
@@ -184,18 +260,28 @@ class FixDiffTest(unittest.TestCase):
         for name in ("other.txt", "stage.txt", "a.txt"):
             self.assertNotIn(name, text)
 
+    def test_on_another_commit_no_script_runs(self):
+        for args, ran in ((("checkout", "-q", "stage/s"), True), (("checkout", "-q", "-b", "other", "HEAD~1"), False)):
+            with self.subTest(args):
+                self.git(*args)
+                found, run = self.record(return_value=Shown(RERUN_THERE, "FAULT: x"))
+                self.assertEqual(run.called, ran)
+                self.assertEqual(found["E1"].state, RERUN_THERE if ran else RERUN_NOT_RUN)
+        self.assertIn("not at the head of stage/s", found["E1"].said)
+
     def test_the_brief_holds_the_diff_or_names_its_file(self):
         path = self.stage / "audits" / "exam-fix-L7.diff"
-        with mock.patch.object(exam_again, "run", return_value=Shown(RERUN_NOT_RUN, "x")), mock.patch.object(exam_again, "fix_diff", return_value="+ a line"):
-            exam_again.record(self.a, self.cfg, LOOK, self.evs)
+        self.record()
         row = {"id": "E1", "audit": LOOK, "severity": "high", "place": "", "text": "x"}
         prompt = exam_again.prompt(self.a, self.cfg, self.evs, LOOK, [row], {})
-        self.assertIn("```diff\n+ a line\n```", prompt)
+        self.assertIn("+++ b/mine.txt", prompt)
+        self.assertIn("only the fix tasks of other entries changed: other.txt. A commit by hand", prompt)
         self.assertIn("- task-2: task-2 holds", prompt)
         self.assertNotIn("task-3 holds", prompt)
         path.write_text("x" * 40000, encoding="utf-8")
         self.assertIn(f"is in the file {path} (40000 characters)", exam_again.prompt(self.a, self.cfg, self.evs, LOOK, [row], {}))
         path.write_text("", encoding="utf-8")
+        (self.stage / "audits" / "exam-rerun-L7.json").unlink()
         self.assertIn("could not be made", exam_again.prompt(self.a, self.cfg, self.evs, LOOK, [row], {}))
 
 

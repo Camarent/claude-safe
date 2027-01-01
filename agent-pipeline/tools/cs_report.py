@@ -8,6 +8,7 @@ PATH defaults to the session's own report file (ENV_REPORT_FILE); a session that
 stage's reports folder, a fix report, or a plan review. Exit 1 with the reason and no file written when a field is unknown, missing or wrong."""
 
 import argparse
+import json
 import os
 import sys
 from collections.abc import Mapping, Sequence
@@ -29,14 +30,16 @@ from pipeline.configuration import (
     ConfigError,
     report_input_path,
 )
+from pipeline.configuration.entry_flow import EXAM_SCRIPT_SHA_KEY
+from pipeline.configuration.status_marks import FINDING_ID_KEY, MARK_EXAMINATION
 from pipeline.configuration.verdicts import EXAMINER, FIXES, ROLES
-from pipeline.exam_scripts import unproved
+from pipeline.exam_scripts import prove
 from pipeline.examiner import blocking_findings
 from pipeline.feature_entries import entry_of_step
 from pipeline.fixer_report import report_root_cause
 from pipeline.open_findings import asked_by
 from pipeline.report_preflight import missing_in
-from pipeline.report_write import ReportError, fix_report, task_report
+from pipeline.report_write import ReportError, fix_report, split_input, task_report
 from pipeline.util import write_text
 from pipeline.verdicts import verdict
 from review_guard_rules import is_fix_report, is_report
@@ -83,14 +86,27 @@ def _fix_text(raw: str, path: str, environ: Mapping[str, str], cwd: Path) -> str
     return text
 
 
+def _proved_text(raw: str, path: str, step: str, text: str) -> str:
+    """-> the FIXES report TEXT of examiner STEP, made from RAW, with the hash of the script that proved each blocking finding. ReportError when one of them has
+    no script that shows its fault now."""
+    hashes, fault = prove(path, step, blocking_findings(text))
+    if fault:
+        raise ReportError(fault)
+    fields, body = split_input(raw)
+    for finding in fields[MARK_EXAMINATION]["findings"]:
+        if sha := hashes.get(finding.get(FINDING_ID_KEY)):
+            finding[EXAM_SCRIPT_SHA_KEY] = sha
+    return task_report(f"{json.dumps(fields, ensure_ascii=False)}\n{body}", EXAMINER, step, asked_by(path))
+
+
 def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:
     """-> the task report from RAW. ReportError when a dev says DONE and the text lacks a line the task's Done criteria ask for, when a dev or a reviewer
     excused a behaviour that goes against the task or its entry, and when an examiner says FIXES without a script that shows each fault now."""
     role, step = environ.get(ENV_AGENT_KIND, ""), environ.get(ENV_REPORT_STEP, "")
     text = task_report(raw, role, step, asked_by(path))
     word = verdict(role, text)[0] if role in ROLES else ""
-    if role == EXAMINER and entry_of_step(step) and word == FIXES and (fault := unproved(path, step, blocking_findings(text))):
-        raise ReportError(fault)
+    if role == EXAMINER and entry_of_step(step) and word == FIXES:
+        return _proved_text(raw, path, step, text)
     if fault := excused.fault(path, step, role, word, text):
         raise ReportError(fault)
     if role != DEV or word != DONE:

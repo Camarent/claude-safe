@@ -13,7 +13,17 @@ import shlex
 import sys
 
 from . import report_guard
-from .configuration import AGENT_TOOL_TIMEOUT_S, HOOK_LIMIT_ARG, HOOK_MARK_ARG, HOOK_MIN_ARGS, HOOK_STATE_ARG, PRACTICES_DIR, TOOLS_DIR, report_input_path
+from .configuration import (
+    AGENT_TOOL_TIMEOUT_S,
+    ENV_REPORT_STEP,
+    HOOK_LIMIT_ARG,
+    HOOK_MARK_ARG,
+    HOOK_MIN_ARGS,
+    HOOK_STATE_ARG,
+    PRACTICES_DIR,
+    TOOLS_DIR,
+    report_input_path,
+)
 from .configuration.vibe_guard import SANDBOX_ARG
 from .gate_record import QRUN_NAMES
 from .shellwords import segments_of, substitution_bodies
@@ -363,7 +373,7 @@ def check(data, worktree, scratch, report="", read="", outputs=(), agent="", san
             return why
         p = next(args[k] for k in PATH_KEYS if k in args)
         if report_guard.is_guarded(tool, agent):
-            why = report_guard.deny_reason(p, worktree, report, agent)
+            why = report_guard.deny_reason(p, worktree, report, agent, step=os.environ.get(ENV_REPORT_STEP, ""))
             return retryable(why, "the input file of your report, as the brief names it.") if why else ""
         return _write_reason(p, worktree, scratch, report, outputs)
     if tool in BASH_TOOLS:

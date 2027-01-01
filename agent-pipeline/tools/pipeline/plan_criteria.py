@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from .backlog_file import Entry
+from .capped_rows import capped
 from .configuration.entry_flow import (
     CRITERIA_CHANGED_FILE,
     CRITERIA_FACT,
@@ -138,5 +139,10 @@ def note(d: str, entries: Sequence[Entry], before: Mapping[str, str]) -> None:
 
 def facts(feature_dir: str, entry: str) -> str:
     """-> the examiner brief text on the criteria of ENTRY that a gap round changed, in any phase of the feature in FEATURE_DIR; "" when there is none."""
-    rows = [row for folder in feature_folders(feature_dir) for row in _read(folder).get("changed", []) if entry in row["entries"]]
-    return CRITERIA_FACTS_HEAD + "\n".join(CRITERIA_FACT.format(**row) for row in rows) + "\n" if rows else ""
+    rows = [
+        (CRITERIA_FACT.format(**row), os.path.join(folder, CRITERIA_CHANGED_FILE))
+        for folder in feature_folders(feature_dir)
+        for row in _read(folder).get("changed", [])
+        if entry in row["entries"]
+    ]
+    return f"{CRITERIA_FACTS_HEAD}{capped(rows)}\n" if rows else ""

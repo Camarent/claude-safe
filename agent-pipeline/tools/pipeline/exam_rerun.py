@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         print(text)
         return 0
     evs, cfg = read_jsonl(paths(a)[1]), project(a.dir)
-    lines = [f"{look} {name}: {s.state}: {s.said}" for look in a.looks for name, s in exam_again.record(a, cfg, look, evs).items()]
+    lines = [f"{look} {name}: {s.state}: {s.said}" for look, shown in exam_again.rerun(a, cfg, a.looks, evs).items() for name, s in shown.items()]
     print("\n".join([VERDICT_PREFIX + DONE, *lines]))
     return 0
 

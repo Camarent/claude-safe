@@ -102,6 +102,7 @@ class ReportTest(unittest.TestCase):
                     self.assertEqual(code, 1)
                     self.assertIn(f"goes against {named}", err)
                     self.assertIn(way, err)
+                    self.assertIn(f"if it does not go against {'the entry' if against == 'entry' else against}, write `none`", err)
 
     def test_a_fail_and_a_task_without_an_entry_owe_nothing(self):
         finding = {"id": "F1", "severity": "wrong", "file": "a.py", "line": 3, "text": "x"}
@@ -134,6 +135,22 @@ class ReportTest(unittest.TestCase):
     def test_a_clash_by_words_refuses_nothing_and_stands_in_the_brief(self):
         self.assertEqual(self.write("reviewer", "PASS", FIRST, excused=[CAP]), (0, ""))
         self.assertIn(f"(left because: {CAP['because']}) - by its words it may go against C2: no transcript and no cap_hit gives false", self.brief())
+
+    def test_a_report_on_a_task_whose_file_is_gone_still_counts(self):
+        self.write("reviewer", "PASS", FIRST, excused=[CAP])
+        (self.stage / "task-4.md").unlink()
+        self.assertIn(CAP["does"], self.brief())
+
+    def test_the_brief_holds_ten_rows_clashes_first_and_names_the_report_of_the_rest(self):
+        rows = [{**CAP, "does": f"the log line {n} is long"} for n in range(12)]
+        self.write("reviewer", "PASS", FIRST, excused=[*rows, CAP])
+        brief = self.brief()
+        self.assertIn(CAP["does"], brief)
+        self.assertIn("the log line 8 is long", brief)
+        self.assertNotIn("the log line 9 is long", brief)
+        self.assertIn(f"- 3 more in full: read {self.report}\n", brief)
+        self.write("reviewer", "PASS", FIRST, excused=[{**CAP, "does": "the log line is long " * 1000}])
+        self.assertLess(len(excused.facts(str(self.stage), "L430")), 6500)
 
     def test_the_field_is_read_from_the_status_block_alone(self):
         text = "VERDICT: PASS\nexcused: nothing\n" + status_fence({"verdict": "PASS"})

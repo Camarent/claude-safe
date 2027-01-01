@@ -1,12 +1,14 @@
 """The second look of an examiner, after the fix round of its entry, in two parts.
 
 First a script step runs the proof script of each earlier blocking finding on the fixed code and writes down what it showed, with the diff of the fix round
-(rerun_steps, record). Then, per entry: a finding its script still shows keeps FIXES without a model call; otherwise one examiner session reads the earlier
-findings with those results, that diff and the Done lines of the fix tasks, and looks for what the fix itself broke (second_step)."""
+(rerun_steps, record); each retry of a second look runs it again. Then, per entry: a finding its script still shows keeps FIXES without a model call;
+otherwise one examiner session reads the earlier findings with those results, that diff and the Done lines of the fix tasks, and looks for what the fix
+itself broke (second_step)."""
 
 import json
 import os
 import shlex
+import time
 
 from . import fix_limit, gitx
 from .audit_format import audited_sha, stage_work_branch
@@ -15,9 +17,12 @@ from .configuration.entry_flow import (
     EXAM_AGAIN_SUFFIX,
     EXAM_DIFF_INLINE_MAX,
     EXAM_FIX_DIFF_FILE,
+    EXAM_LEFT_OUT_MAX,
     EXAM_PARTLY,
     EXAM_RERUN_FILE,
+    EXAM_RERUN_MARGIN_S,
     EXAM_RERUN_STEP,
+    EXAM_STILL_WAY_OUT,
     EXAMINER_MODEL_KEY,
     RERUN_FIXED,
     RERUN_NOT_RUN,
@@ -28,7 +33,7 @@ from .configuration.entry_flow import (
 from .configuration.event_causes import EVENT_ASKED_KEY, FIRST_FIX_PLAN
 from .configuration.status_marks import ANSWER_FIXED, ANSWER_OPEN, FINDING_ID_KEY, MARK_EARLIER, MARK_EXAMINATION, MARK_VERDICT
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
-from .exam_scripts import Shown, run, script_of
+from .exam_scripts import Shown, run_again, scripts_folder
 from .examiner import blocking_findings, entry_part, place_part, report_part
 from .feature_entries import entries_of_text, entry_of_step, stage_entries
 from .fix_cover import drops_of, round_texts
@@ -38,7 +43,7 @@ from .report_marks import status_fence
 from .steps_history import history
 from .steps_phase import step
 from .task_text import done_block
-from .util import append_event, paths, read_jsonl, read_text, work_path, write_text
+from .util import append_event, paths, read_jsonl, read_text, script_timeout, work_path, write_text
 from .webskip import unchecked_of
 
 TOOL = "pipeline/exam_rerun.py"
@@ -57,13 +62,25 @@ def _head(a, cfg) -> str:
 
 
 def read_record(a, entry: str) -> dict:
-    """-> the record of the rerun for ENTRY: {"head": sha, "findings": {id: {"state", "said"}}}; empty ones when there is none."""
+    """-> the record of the rerun for ENTRY (EXAM_RERUN_FILE); one without a head and findings when there is none."""
     return json.loads(read_text(_record_file(a, entry)) or '{"head": "", "findings": {}}')
 
 
-def _first_look(a, step_id: str) -> dict[str, dict]:
-    """-> {id: blocking finding} of the kept report of the first look STEP_ID."""
-    return {f[FINDING_ID_KEY]: f for f in blocking_findings(read_text(_audit_file(a, f"{step_id}.md")))}
+def _off_branch(a, cfg) -> str:
+    """-> why no script may judge now: the repo has another commit checked out than the head of the stage branch; "" when it has that one."""
+    here, head = gitx.try_text(os.path.abspath(repo_dir(a.dir, cfg)), "rev-parse", "--verify", "-q", "HEAD").strip(), _head(a, cfg)
+    if head and here == head:
+        return ""
+    return f"the repo is at {here[:12] or 'no commit'}, not at the head of {stage_work_branch(a, cfg)} ({head[:12] or 'unknown'})"
+
+
+def _looked(a, step_id: str) -> dict[str, dict]:
+    """-> {id: blocking finding} of the looks at the entry of first look STEP_ID: of its kept report, of that of the newest second look, and of the record of
+    the last rerun, for one that a later report only answers."""
+    kept = {name: row["finding"] for name, row in read_record(a, entry_of_step(step_id))["findings"].items() if "finding" in row}
+    for name in (step_id, step_id + EXAM_AGAIN_SUFFIX):
+        kept |= {f[FINDING_ID_KEY]: f for f in blocking_findings(read_text(_audit_file(a, f"{name}.md")))}
+    return kept
 
 
 def _fix_tasks(a, evs: list[dict]) -> dict[str, tuple[str, set[str]]]:
@@ -73,48 +90,67 @@ def _fix_tasks(a, evs: list[dict]) -> dict[str, tuple[str, set[str]]]:
     return {tid: (text, {e.id for e in entries_of_text(entries, text)}) for tid, text in texts.items()}
 
 
-def fix_diff(a, cfg, entry: str, evs: list[dict], first: str) -> str:
-    """-> the diff from the commit the first look (its report file FIRST) judged to the branch now, without the files that only fix tasks of other entries
-    changed; "" when that commit is not known or nothing changed."""
-    repo = os.path.abspath(repo_dir(a.dir, cfg))
-    base = audited_sha(repo, first, stage_work_branch(a, cfg)) if os.path.isfile(first) else ""
+def _fix_range(a, cfg, entry: str, evs: list[dict], first: str) -> tuple[tuple[str, ...], list[str], list[str]]:
+    """-> (the commit the first look (its report file FIRST) judged and the branch, the files that changed between them for ENTRY, those left out as only fix
+    tasks of other entries changed them); ((), [], []) when that commit is not known."""
+    repo, branch = os.path.abspath(repo_dir(a.dir, cfg)), stage_work_branch(a, cfg)
+    base = audited_sha(repo, first, branch) if os.path.isfile(first) else ""
     if not base:
-        return ""
-    span = (base, stage_work_branch(a, cfg))
-    names = [n for n in gitx.try_text(repo, "diff", "--no-renames", "--name-only", "-z", *span).split("\0") if n]
+        return (), [], []
+    names = [n for n in gitx.try_text(repo, "diff", "--no-renames", "--name-only", "-z", base, branch).split("\0") if n]
     merged = files_of(a.dir, a.stage)
     mine: set[str] = set()
     others: set[str] = set()
     for tid, (_, ids) in _fix_tasks(a, evs).items():
         if ids:  # a file that a task without an entry changed as well stays with the entry whose task changed it
             (mine if entry in ids else others).update(merged.get(tid) or ())
-    kept = [n for n in names if n not in others or n in mine]
-    return gitx.try_text(repo, "diff", "--no-renames", *span, "--", *(f":(literal){n}" for n in kept)) if kept else ""
+    left_out = [n for n in names if n in others - mine]
+    return (base, branch), [n for n in names if n not in left_out], left_out
 
 
-def record(a, cfg, step_id: str, evs: list[dict]) -> dict[str, Shown]:
-    """Run the script of each blocking finding of the first look STEP_ID on the branch as it is, and write the record and the fix diff of its entry.
-    -> {finding id: what its script showed}."""
+def _diff(a, cfg, span: tuple[str, ...], files: list[str]) -> str:
+    """-> the diff of FILES over the commits SPAN; "" without a file."""
+    return gitx.try_text(os.path.abspath(repo_dir(a.dir, cfg)), "diff", "--no-renames", *span, "--", *(f":(literal){n}" for n in files)) if files else ""
+
+
+def record(a, cfg, step_id: str, evs: list[dict], until: float) -> dict[str, Shown]:
+    """Run the script of each blocking finding of the looks at the entry of first look STEP_ID on the branch as it is, not past the moment UNTIL, and write
+    the record and the fix diff of its entry. With another commit checked out no script runs. -> {finding id: what its script showed}."""
     entry, stage_dir = entry_of_step(step_id), os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
-    shown = {name: run(script_of(stage_dir, entry, name), a.dir, stage_dir) for name in _first_look(a, step_id)}
-    rows = {name: {"state": s.state, "said": s.said} for name, s in shown.items()}
-    write_text(_audit_file(a, EXAM_FIX_DIFF_FILE.format(entry=entry)), fix_diff(a, cfg, entry, evs, _audit_file(a, f"{step_id}.md")))
-    write_text(_record_file(a, entry), json.dumps({"head": _head(a, cfg), "findings": rows}, indent=2, ensure_ascii=False) + "\n")
+    findings, off = _looked(a, step_id), _off_branch(a, cfg)
+    shown = {name: Shown(RERUN_NOT_RUN, off) if off else run_again(stage_dir, entry, f, a.dir, until) for name, f in findings.items()}
+    rows = {name: {"state": s.state, "said": s.said, "finding": findings[name]} for name, s in shown.items()}
+    span, files, left_out = _fix_range(a, cfg, entry, evs, _audit_file(a, f"{step_id}.md"))
+    write_text(_audit_file(a, EXAM_FIX_DIFF_FILE.format(entry=entry)), _diff(a, cfg, span, files))
+    found = {"head": _head(a, cfg), "span": " ".join(span), "left_out": left_out, "findings": rows}
+    write_text(_record_file(a, entry), json.dumps(found, indent=2, ensure_ascii=False) + "\n")
     return shown
 
 
+def rerun(a, cfg, looks: list[str], evs: list[dict]) -> dict[str, dict[str, Shown]]:
+    """record() for each of the first looks LOOKS, all within the time limit of one script step. -> {first look: {finding id: what its script showed}}."""
+    until = time.monotonic() + script_timeout(workspace=a.dir) - EXAM_RERUN_MARGIN_S
+    return {look: record(a, cfg, look, evs, until) for look in looks}
+
+
+def _newest(evs: list[dict], ev: str, step_id: str) -> int:
+    """-> the index of the newest event EV of step STEP_ID in EVS, -1 when there is none."""
+    return max((i for i, e in enumerate(evs) if e.get("ev") == ev and e.get("task") == step_id), default=-1)
+
+
 def rerun_steps(a, cfg, evs: list[dict], looks: list[str]) -> list[dict]:
-    """-> the script step before the second looks of the first looks LOOKS, [] when there is none. When the branch moved after its run (the lead fixed
-    something and asked for a second look again), a retry event makes it run once more."""
+    """-> the script step before the second looks of the first looks LOOKS, [] when there is none. When the branch moved after its run, or a second look
+    was asked for again (a retry), a retry event makes it run once more for the second looks that are due."""
     if not looks:
         return []
     sid = EXAM_RERUN_STEP + EXAM_AGAIN_SUFFIX
     due = [k for k in looks if not history(evs, k + EXAM_AGAIN_SUFFIX)]
-    if history(evs, sid) and any(read_record(a, entry_of_step(k))["head"] != _head(a, cfg) for k in due):
-        event = {"ev": EV_RETRY, "task": sid, "note": "the branch moved after the scripts ran: run them on the current head"}
+    ran = _newest(evs, EV_DISPATCH, sid)
+    if history(evs, sid) and any(_newest(evs, EV_RETRY, k + EXAM_AGAIN_SUFFIX) > ran or read_record(a, entry_of_step(k))["head"] != _head(a, cfg) for k in due):
+        event = {"ev": EV_RETRY, "task": sid, "note": "a second look runs again or the branch moved: the scripts run on the current head"}
         append_event(paths(a)[1], event)
         evs.append(event)
-    command = f"{tool_cmd(TOOL)} rerun --dir {shlex.quote(os.path.abspath(a.dir))} --stage {shlex.quote(a.stage)} {' '.join(looks)}"
+    command = f"{tool_cmd(TOOL)} rerun --dir {shlex.quote(os.path.abspath(a.dir))} --stage {shlex.quote(a.stage)} {' '.join(due or looks)}"
     return [step(sid, SCRIPT, None, command, {DONE}, None, "after the fixes: the examiners' own scripts run again, by script")]
 
 
@@ -126,14 +162,19 @@ def second_step(a, cfg, evs: list[dict], k: str, asked: list[dict], why: str) ->
     if any(shown.get(row["id"], {}).get("state") == RERUN_THERE and ref(row) not in drops for row in asked):
         report = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, REPORTS_DIR, "report-{rid}.md")
         command = f"{tool_cmd(TOOL)} verdict --dir {shlex.quote(os.path.abspath(a.dir))} --stage {shlex.quote(a.stage)} --report {shlex.quote(report)} {k}"
-        found = {**step(sid, SCRIPT, None, command, ok, None, "a script still shows an earlier finding: FIXES without a model call"), "role": EXAMINER}
+        folder = scripts_folder(os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage), entry_of_step(k))
+        found = {
+            **step(sid, SCRIPT, None, command, ok, None, "a script still shows an earlier finding: FIXES without a model call"),
+            "role": EXAMINER,
+            "way_out": EXAM_STILL_WAY_OUT.format(folder=folder, step=sid),
+        }
     else:
         found = step(sid, EXAMINER, cfg.get(EXAMINER_MODEL_KEY), prompt(a, cfg, evs, k, asked, drops), ok, None, why)
     return {**found, EVENT_ASKED_KEY: asked}
 
 
 def _findings_part(a, k: str, asked: list[dict], drops: dict[str, str]) -> str:
-    shown, full = read_record(a, entry_of_step(k))["findings"], _first_look(a, k)
+    shown, full = read_record(a, entry_of_step(k))["findings"], _looked(a, k)
 
     def line(row: dict) -> str:
         said = shown.get(row["id"], {"state": RERUN_NOT_RUN, "said": "no record of a run"})
@@ -141,19 +182,28 @@ def _findings_part(a, k: str, asked: list[dict], drops: dict[str, str]) -> str:
         return text + (f"\n  the fix plan left it out as wrong: {drops[ref(row)]}" if ref(row) in drops else "")
 
     return (
-        " The findings of the first look:\n" + "\n".join(map(line, asked)) + f"\nAnswer each in the JSON object: {ANSWERS_SHAPE} One whose script says "
-        f"`{RERUN_FIXED}` is answered `{ANSWER_FIXED}`: do not run it again. Run the case of any other one yourself.\n"
+        " The earlier findings:\n" + "\n".join(map(line, asked)) + f"\nAnswer each in the JSON object: {ANSWERS_SHAPE} One whose script says "
+        f"`{RERUN_FIXED}` is answered `{ANSWER_FIXED}`: do not run it again. Run the case of any other one yourself. A new finding gets a new id.\n"
     )
 
 
 def _diff_part(a, entry: str) -> str:
     path = _audit_file(a, EXAM_FIX_DIFF_FILE.format(entry=entry))
     text = read_text(path)
+    found = read_record(a, entry)
+    names = found.get("left_out", [])
+    more = f" and {len(names) - EXAM_LEFT_OUT_MAX} more" if len(names) > EXAM_LEFT_OUT_MAX else ""
+    left = (
+        f" The diff leaves out what only the fix tasks of other entries changed: {', '.join(names[:EXAM_LEFT_OUT_MAX])}{more}. A commit by hand in one of them "
+        f"is not shown either: look with `git diff {found['span']} -- <file>` when it touches this entry.\n"
+        if names
+        else ""
+    )
     if not text.strip():
-        return " The diff of the fix round could not be made: read the newest commits of the branch with git.\n"
+        return left or " The diff of the fix round could not be made: read the newest commits of the branch with git.\n"
     if len(text) > EXAM_DIFF_INLINE_MAX:
-        return f" What the fix round changed for this entry is in the file {path} ({len(text)} characters): read it.\n"
-    return f" What the fix round changed for this entry:\n```diff\n{text}\n```\n"
+        return f" What the fix round changed for this entry is in the file {path} ({len(text)} characters): read it.\n" + left
+    return f" What the fix round changed for this entry:\n```diff\n{text}\n```\n" + left
 
 
 def _tasks_part(a, entry: str, evs: list[dict]) -> str:
@@ -200,7 +250,7 @@ def prompt(a, cfg, evs: list[dict], k: str, asked: list[dict], drops: dict[str, 
 
 def still_report(a, k: str, asked: list[dict], drops: dict[str, str]) -> str:
     """-> the report of the second look after first look K when a script still shows a finding of ASKED: the examination a script can take a FIXES from."""
-    shown, full = read_record(a, entry_of_step(k))["findings"], _first_look(a, k)
+    shown, full = read_record(a, entry_of_step(k))["findings"], _looked(a, k)
     there = [row for row in asked if shown.get(row["id"], {}).get("state") == RERUN_THERE and ref(row) not in drops]
     answers = [
         {FINDING_ID_KEY: row["id"], "answer": ANSWER_FIXED if shown.get(row["id"], {}).get("state") == RERUN_FIXED else ANSWER_OPEN, "reason": said["said"]}

@@ -1,11 +1,13 @@
 """The proof scripts of an examiner (exam_scripts): the one folder it may write, what a run of a script says, and the FIXES report that needs them."""
 
 import contextlib
+import hashlib
 import io
 import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -13,15 +15,20 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cs_report
 import review_guard
-from pipeline import cleanup, exam_scripts, report_guard, session
+from pipeline import cleanup, exam_scripts, examiner, report_guard, session
 from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REPORT_STEP, report_input_path
-from pipeline.configuration.entry_flow import RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
+from pipeline.configuration.entry_flow import RERUN_DIFFERS, RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
 from pipeline.configuration.verdicts import REPORT_ONLY_AGENTS
 from tests.support.entry_stage import FAULT, L7
 from tests.support.tmpdirs import tracked_mkdtemp
 
 THERE = "#!/bin/sh\ntest -f broken && { echo 'FAULT: 3 rows in, 1 out'; exit 1; }\necho 'GONE: 3 rows out'\n"
 STEP = "audit-exam-L7"
+
+
+def sha_of(text):
+    """-> the hash `cs-report write` notes for a script with TEXT."""
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 class ScriptStage(unittest.TestCase):
@@ -65,22 +72,108 @@ class RunTest(ScriptStage):
                 self.assertEqual(self.shown(text).state, RERUN_NOT_RUN)
 
     def test_a_script_that_hangs_is_stopped(self):
-        with mock.patch.object(exam_scripts, "EXAM_SCRIPT_TIMEOUT_S", 1):
+        with mock.patch.object(exam_scripts, "GATE_TIMEOUT_S", 1):
             self.assertIn("timed out", self.shown("#!/bin/sh\nsleep 30\n").said)
 
-    def test_two_files_for_one_finding_are_no_script(self):
+    def test_it_gets_four_variables_and_a_temp_folder_that_goes_away(self):
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "planted", "PIPELINE_REPORT_FILE": "planted", "MY_KEY": "planted", "LANG": "C"}):
+            said = self.shown(f"#!{sys.executable} -I\nimport os\nprint('FAULT:', *sorted(os.environ), os.environ['TMPDIR'])\nraise SystemExit(1)\n").said
+        names, tmp = said.split()[1:-1], Path(said.split()[-1])
+        self.assertLessEqual(set(names), {"HOME", "LANG", "PATH", "TMPDIR", "LC_CTYPE"})  # Python itself may add LC_CTYPE
+        self.assertIn("TMPDIR", names)
+        self.assertEqual(tmp.parent, self.stage / "tmp")
+        self.assertFalse(tmp.exists())
+
+    def test_nothing_it_started_runs_on(self):
+        for start in ("sleep 300 &", "setsid sleep 300 &"):
+            with self.subTest(start):
+                began = time.monotonic()
+                said = self.shown(f'#!/bin/sh\n{start}\necho "FAULT: $!"\nexit 1\n')
+                self.assertEqual(said.state, RERUN_THERE)
+                self.assertLess(time.monotonic() - began, 60)
+                pid = int(said.said.split()[1])
+                for _ in range(50):
+                    try:
+                        state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rpartition(")")[2].split()[0]
+                    except OSError:
+                        break
+                    if state == "Z":
+                        break
+                    time.sleep(0.1)
+                else:
+                    self.fail(f"{pid} runs on")
+
+    def test_a_flood_of_output_keeps_only_its_end(self):
+        flood = f"#!{sys.executable} -I\nimport sys\nfor _ in range(300): sys.stdout.write('x' * 99999 + chr(10))\nprint('FAULT: last')\nraise SystemExit(1)\n"
+        with mock.patch.object(exam_scripts, "_keep_tail", wraps=exam_scripts._keep_tail) as reader:
+            self.assertEqual(self.shown(flood), exam_scripts.Shown(RERUN_THERE, "FAULT: last"))
+        self.assertLessEqual(len(reader.call_args[0][1]), exam_scripts.EXAM_SCRIPT_OUTPUT_MAX)
+
+    def test_no_time_left_is_no_run(self):
+        self.script.write_text(THERE, encoding="utf-8")
+        found = exam_scripts.run(str(self.script), str(self.d), str(self.stage), time.monotonic() - 1)
+        self.assertEqual(found.state, RERUN_NOT_RUN)
+
+
+class FindScriptTest(ScriptStage):
+    def found(self, finding="E1"):
+        return exam_scripts.script_of(str(self.stage), "L7", finding)
+
+    def test_the_name_without_its_extension_is_the_id(self):
         self.script.touch()
-        self.assertTrue(exam_scripts.script_of(str(self.stage), "L7", "E1"))
-        self.script.with_suffix(".py").touch()
-        self.assertEqual(exam_scripts.script_of(str(self.stage), "L7", "E1"), "")
-        self.assertEqual(exam_scripts.script_of(str(self.stage), "L7", "E2"), "")
+        self.script.with_name("E1.1.sh").touch()
+        (self.script.parent / "E1").mkdir()
+        (self.script.parent / "E1" / "E1.json").touch()
+        self.assertEqual(self.found(), (str(self.script), ""))
+        self.assertEqual(self.found("E1.1"), (str(self.script.with_name("E1.1.sh")), ""))
+        self.assertIn("E2 needs one script", self.found("E2")[1])
+
+    def test_two_files_are_named_with_what_to_do(self):
+        self.script.touch()
+        self.script.with_suffix(".json").touch()
+        path, why = self.found()
+        self.assertEqual(path, "")
+        self.assertIn("E1 has 2 files", why)
+        self.assertIn("E1.json, E1.sh. Keep the one script that shows the fault; move each helper into a subfolder", why)
+
+    def test_a_linked_script_or_folder_is_refused(self):
+        real = self.d / "elsewhere"
+        real.mkdir()
+        (real / "E1.sh").write_text(THERE, encoding="utf-8")
+        self.script.symlink_to(real / "E1.sh")
+        self.assertIn("is a link", self.found()[1])
+        self.script.unlink()
+        self.script.parent.rmdir()
+        self.script.parent.symlink_to(real)
+        self.assertIn("through a link", self.found()[1])
+
+
+class RunAgainTest(ScriptStage):
+    def again(self, text, sha=None):
+        self.script.write_text(text, encoding="utf-8")
+        finding = {"id": "E1", "script_sha256": sha_of(text) if sha is None else sha}
+        return exam_scripts.run_again(str(self.stage), "L7", finding, str(self.d), time.monotonic() + 60)
+
+    def test_only_the_script_that_proved_the_finding_runs(self):
+        self.assertEqual(self.again(THERE).state, RERUN_THERE)
+        for sha in (sha_of(THERE + "#"), ""):
+            with self.subTest(sha), mock.patch.object(exam_scripts, "run") as run:
+                self.assertEqual(self.again(THERE, sha).state, RERUN_NOT_RUN)
+                run.assert_not_called()
+
+    def test_a_fault_that_shows_once_is_no_still_there(self):
+        flaky = "#!/bin/sh\ntest -f broken && { rm broken; echo 'FAULT: x'; exit 1; }\necho 'GONE: y'\n"
+        found = self.again(flaky)
+        self.assertEqual(found.state, RERUN_DIFFERS)
+        self.assertIn("still there: FAULT: x; then fixed: GONE: y", found.said)
 
 
 class WriteRuleTest(ScriptStage):
     """The real refusal: twelve sessions put their check in the scratch folder, as their brief said, and the hook denied each one."""
 
-    def denied(self, path, agent="examiner"):
-        return bool(report_guard.deny_reason(str(path), str(self.d), str(self.report), agent))
+    def denied(self, path, *agents, step=STEP):
+        agents = agents or ("examiner",)
+        return bool(report_guard.deny_reason(str(path), str(self.d), str(self.report), *agents, step=step))
 
     def test_the_examiner_may_write_its_scripts_and_nothing_more(self):
         self.assertFalse(self.denied(self.script))
@@ -92,6 +185,8 @@ class WriteRuleTest(ScriptStage):
             self.stage / "exam",
             self.stage / "exam" / ".." / "TASKS.md",
             self.stage / "exam/up/app.py",
+            self.stage / "exam/L8/E1.sh",
+            self.stage / "exam/E1.sh",
         ):
             with self.subTest(path):
                 self.assertTrue(self.denied(path))
@@ -101,14 +196,25 @@ class WriteRuleTest(ScriptStage):
             with self.subTest(agent):
                 self.assertEqual(self.denied(self.script, agent), agent != "examiner")
 
+    def test_the_second_look_writes_there_and_a_session_without_a_step_does_not(self):
+        self.assertFalse(self.denied(self.script, step=STEP + "-2"))
+        for step in ("", "audit-arch", "audit-exam-L70"):
+            with self.subTest(step):
+                self.assertTrue(self.denied(self.script, step=step))
+
+    def test_an_examiner_together_with_another_agent_may_not(self):
+        self.assertFalse(self.denied(self.script, "examiner", "examiner"))
+        self.assertTrue(self.denied(self.script, "examiner", "arch-auditor"))
+
     def test_a_linked_scripts_folder_is_refused(self):
         self.script.parent.rmdir()
         (self.stage / "exam").rmdir()
         os.symlink(self.d, self.stage / "exam")
-        self.assertTrue(self.denied(self.stage / "exam" / "app.py"))
+        (self.d / "L7").mkdir()
+        self.assertTrue(self.denied(self.stage / "exam" / "L7" / "app.py"))
 
     def test_the_hook_lets_the_script_through(self):
-        for name, denied in (("exam/L7/E1.py", False), ("tmp/E1.py", True)):
+        for name, denied in (("exam/L7/E1.py", False), ("exam/L8/E1.py", True), ("tmp/E1.py", True)):
             call = {"tool_name": "Write", "tool_input": {"file_path": str(self.stage / name), "content": "x"}, "cwd": str(self.d), "agent_type": "examiner"}
             env = {k: v for k, v in os.environ.items() if not k.startswith("PIPELINE_")} | session.report_env("examiner", str(self.report), STEP)
             done = subprocess.run(
@@ -155,6 +261,22 @@ class ReportTest(ScriptStage):
         code, err = self.write("FIXES", "partly met", FAULT)
         self.assertEqual(code, 1)
         self.assertIn("does not show the fault of E1 now (fixed: GONE: 3 rows out)", err)
+
+    def test_a_script_that_could_not_run_proves_nothing(self):
+        for text in ("#!/bin/sh\nexit 3\n", "#!/bin/sh\nexit 1\n", "#!/no/such/program\n"):
+            with self.subTest(text):
+                self.script.write_text(text, encoding="utf-8")
+                code, err = self.write("FIXES", "partly met", FAULT)
+                self.assertEqual(code, 1)
+                self.assertIn(f"now ({RERUN_NOT_RUN}:", err)
+                self.assertIn('put its scenario in "unchecked" as `not checked`, with the reason', err)
+                self.assertFalse(self.report.exists())
+
+    def test_the_report_holds_the_hash_of_the_script_and_not_one_the_agent_gives(self):
+        self.script.write_text(THERE, encoding="utf-8")
+        self.assertEqual(self.write("FIXES", "partly met", {**FAULT, "script_sha256": "mine"}), (0, ""))
+        (finding,) = examiner.blocking_findings(self.report.read_text(encoding="utf-8"))
+        self.assertEqual(finding, {**FAULT, "script_sha256": sha_of(THERE)})
 
     def test_each_blocking_finding_needs_its_own_and_a_small_one_none(self):
         self.script.write_text(THERE, encoding="utf-8")

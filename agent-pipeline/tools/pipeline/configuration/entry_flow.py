@@ -96,25 +96,39 @@ OFF_ENTRY_BACKLOG_DONE = "a test shows that this case gives the right result: {c
 
 # the proof scripts of an examiner (exam_scripts.py) and its second look (exam_again.py)
 EXAM_SCRIPTS_DIR = "exam"  # folder of a stage's work folder: `exam/<entry>/<finding id>.<ext>`, one script per blocking finding; no cleanup takes it
-EXAM_SCRIPT_TIMEOUT_S = 60  # a proof script runs at most this long: `cs-report write` runs those of a report inside one tool call
+EXAM_SCRIPT_ENV = ("PATH", "HOME", "LANG")  # all a proof script gets of the environment, beside a TMPDIR of its own: no token, key or PIPELINE_* name
+EXAM_SCRIPT_LANG = "C.UTF-8"  # its LANG when this process has none
+EXAM_SCRIPT_OUTPUT_MAX = 65536  # bytes kept of the end of its output: one wrote 300 MB
+EXAM_SCRIPT_SHA_KEY = "script_sha256"  # field of a blocking finding, written by `cs-report write`: the hash of the script that proved it
+EXAM_RERUN_MARGIN_S = 60  # the reruns of one script step end this long before the time limit of the step
 EXAM_SCRIPT_GONE, EXAM_SCRIPT_THERE = "GONE:", "FAULT:"  # the line a script prints beside its exit code: a crash also exits 1, and proves nothing
 EXAM_SCRIPT_SAYS_MAX = 300  # characters kept of what a script printed
 RERUN_FIXED, RERUN_THERE, RERUN_NOT_RUN = "fixed", "still there", "could not run"  # what the rerun of a script says about its finding
+RERUN_DIFFERS = "two runs differ"  # the fourth: it showed the fault once and not the second time, so the examiner judges it
 EXAM_RERUN_STEP = "exam-rerun"  # step id of the script step that reruns the scripts after the fix round, before the second look
-EXAM_RERUN_FILE = "exam-rerun-{entry}.json"  # its record in the audits folder: {"head", "findings": {id: {"state", "said"}}}
+EXAM_RERUN_FILE = "exam-rerun-{entry}.json"  # its record in the audits folder: {"head", "span", "left_out", "findings": {id: {"state", "said", "finding"}}}
 EXAM_FIX_DIFF_FILE = "exam-fix-{entry}.diff"  # beside it: what the fix round changed for the entry
 EXAM_DIFF_INLINE_MAX = 30000  # a fix diff of at most this many characters stands in the brief; for a longer one the brief names its file
+EXAM_LEFT_OUT_MAX = 30  # files the brief names of those the fix diff leaves out
+EXAM_STILL_WAY_OUT = (  # the lead's message when a script ends a second look as FIXES, {folder}: its scripts
+    "; its script still shows the fault in two runs. Fix it on the branch; when the script itself is wrong, delete it in {folder}, and an examiner judges "
+    "the case. Then retry {step}: that runs the scripts again first"
+)
 EXAM_SCRIPT_RULE = (  # brief of both looks, {folder}: where the scripts go
     " Each finding that blocks (high or medium, ran, entry, new) needs a script that shows it: `{folder}/<finding id>.<extension>`, written with your Write "
     "tool; you may write there and in your report input, nowhere else. Its first line is a shebang (`#!/usr/bin/env ...`). It runs the real code from the "
-    "root of the repo as its working folder, makes its own input in a temp folder, cleans up, and ends within {seconds} seconds. Fault there: it prints `"
+    "root of the repo as its working folder and makes its own input in TMPDIR, an empty folder that goes away after the run. It gets PATH, HOME, LANG and "
+    "TMPDIR and no other variable, and nothing it starts runs on. All scripts of a report together end within {seconds} seconds. Put helper files and "
+    "throwaway projects in a subfolder: beside the script no other file may have its name with another extension. Fault there: it prints `"
     + EXAM_SCRIPT_THERE
     + " <what it saw>` and exits 1. Fault gone: it prints `"
     + EXAM_SCRIPT_GONE
     + " <what it saw>` and exits 0. Anything else, a crash too, counts as could not run. Judge the behaviour the owner sees, not a name or a line of the code "
     "that a fix may move. The report command runs each script and refuses FIXES when one is missing or does not show its fault; after the fixes a script step "
-    "runs it again."
+    "runs it again, unless the file changed after your report."
 )
+
+FACTS_MAX_ROWS, FACTS_MAX_CHARS = 10, 6000  # of each list of facts in an examiner's brief (capped_rows.py); then it names the files
 
 # the Done criteria of an entry over a plan-gap round (plan_criteria.py)
 CRITERIA_WHOLE = "Done"  # the label of a Done text, or the part of it, that stands before its first `C<n>:`

@@ -9,6 +9,7 @@ import os
 import re
 from collections.abc import Iterable
 
+from .capped_rows import capped
 from .configuration import DONE, EV_REPORT, ORCH_LOG, PASS
 from .configuration.entry_flow import (
     EXCUSED_CLASH,
@@ -95,14 +96,19 @@ def fault(path: str, step: str, role: str, word: str, report: str) -> str:
     rows = (status_block(report) or {}).get(MARK_EXCUSED)
     if rows is None:
         return f'the field "{MARK_EXCUSED}" is missing: add `"{MARK_EXCUSED}": []` to the JSON object, or list in it each behaviour you saw and left'
-    hits = [(row["does"], hit) for row in rows if (hit := _named(row, _criteria_of(text)))]
-    return "; ".join(f"the excused behaviour `{does}` goes against {hit}: {_WAY_OUT[role]}" for does, hit in hits)
+    hits = [(row["does"], hit, "the entry" if row["against"] == EXCUSED_ENTRY else row["against"]) for row in rows if (hit := _named(row, _criteria_of(text)))]
+    return "; ".join(
+        f"the excused behaviour `{does}` goes against {hit}: {_WAY_OUT[role]}; if it does not go against {against}, write `{EXCUSED_NONE}`"
+        for does, hit, against in hits
+    )
 
 
 def facts(feature_dir: str, entry: str) -> str:
     """-> the examiner brief text with each behaviour that a finished dev or review report on a task of ENTRY excused, in any phase of the feature; "" when
     there is none. A task whose file is gone counts too: nothing says which entry it was for."""
-    entries, found = folder_entries(feature_dir), []
+    entries = folder_entries(feature_dir)
+    clashes: dict[str, str] = {}  # {line: report file}; a clash comes first, as the list has a cap
+    plain: dict[str, str] = {}
     for folder in feature_folders(feature_dir):
         for e in read_jsonl(os.path.join(folder, ORCH_LOG)):
             if e.get("ev") != EV_REPORT or ENDS.get(str(e.get("role"))) != e.get("verdict"):
@@ -111,7 +117,13 @@ def facts(feature_dir: str, entry: str) -> str:
             if text and entry not in {x.id for x in entries_of_text(entries, text)}:
                 continue
             done = [x.done for x in entries if x.id == entry]
-            for row in (status_block(read_text(str(e.get("file") or ""))) or {}).get(MARK_EXCUSED, []):
+            report = str(e.get("file") or "")
+            for row in (status_block(read_text(report)) or {}).get(MARK_EXCUSED, []):
                 hit = clash(row["does"], text, done)
-                found.append(EXCUSED_FACT.format(**row) + (EXCUSED_CLASH.format(hit=hit) if hit else ""))
-    return EXCUSED_FACTS_HEAD + "\n".join(dict.fromkeys(found)) + "\n" if found else ""
+                line = EXCUSED_FACT.format(**row)
+                if hit:
+                    clashes.setdefault(line + EXCUSED_CLASH.format(hit=hit), report)
+                else:
+                    plain.setdefault(line, report)
+    found = [*clashes.items(), *plain.items()]
+    return f"{EXCUSED_FACTS_HEAD}{capped(found)}\n" if found else ""
