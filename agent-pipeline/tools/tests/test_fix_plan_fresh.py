@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, cli_orch, plan_files
+from pipeline import audit_phases, cli_orch, fix_retry, plan_files
 from pipeline.audit_format import stage_work_branch
 from pipeline.configuration import ARCHITECT, DONE, EV_RETRY, FIX_PLAN
 from pipeline.util import paths, read_jsonl
@@ -88,15 +88,15 @@ class FixPlanFreshTest(unittest.TestCase):
     def test_empty_fix_plan_skips_the_plan_check(self):
         # the round wrote no task: TASKS.md still has the digest the dispatch recorded
         d = self._fix_plan_report(plan_files.plan_digest(self.w))
-        with mock.patch.object(cli_orch, "start_blocking_problems", return_value=["bad"]) as check:
-            cli_orch.plan_check_after_report(self.w, self.log, [], d, DONE)
+        with mock.patch.object(fix_retry, "start_blocking_problems", return_value=["bad"]) as check:
+            fix_retry.plan_check_after_report(self.w, self.log, [], d, DONE)
         check.assert_not_called()
         self.assertEqual(self.logged_retries(), [])
 
     def test_changed_fix_plan_runs_the_plan_check(self):
         d = self._fix_plan_report("digest-before-the-round")
-        with mock.patch.object(cli_orch, "start_blocking_problems", return_value=["bad"]) as check:
-            cli_orch.plan_check_after_report(self.w, self.log, [], d, DONE)
+        with mock.patch.object(fix_retry, "start_blocking_problems", return_value=["bad"]) as check:
+            fix_retry.plan_check_after_report(self.w, self.log, [], d, DONE)
         check.assert_called_once()
         self.assertEqual([e["note"] for e in self.logged_retries()], ["bad"])
 

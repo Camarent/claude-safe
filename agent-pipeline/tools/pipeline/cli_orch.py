@@ -69,21 +69,16 @@ from .cli_orch_logs import chain_text, cmd_triggers, why_from
 from .cli_orch_warm import warm_index
 from .cli_retry import WHY_MAX, cmd_sync_stage
 from .configuration import (
-    ARCHITECT,
     AUDITS_DIR,
     BACKLOG_WRAPPER,
     CHAIN_FILE,
     CLEANUP_WT_DIR,
-    DONE,
     ESCALATE,
     EV_DISPATCH,
-    EV_RETRY,
     EV_SESSION_END,
     FAIL,
     JOB_DIR_MIN_PARTS,
-    KIND_FIX_PLAN,
     PASS,
-    PLAN_CHECK_RETRY,
     RETRY_DISCARD_FLAG,
     RETRY_FROM_FLAG,
     REVIEWER,
@@ -96,10 +91,11 @@ from .configuration.status_marks import EVENT_MARKS_KEY
 from .entry_leftovers import file_leftovers
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
+from .fix_retry import check_front, plan_check_after_report
 from .graph import decide, while_running
 from .nits_store import NITS_ERROR_KEY, report_nits
-from .plan_files import is_last_phase, plan_digest
-from .plan_start_gate import fix_round_problems, plan_check_ask, start_blocking_problems
+from .plan_files import is_last_phase
+from .plan_start_gate import plan_check_ask
 from .remit_split import remit_verdict
 from .report_marks import record_marks
 from .requests import take_request
@@ -127,7 +123,9 @@ def cmd_retro(a) -> None:
 def _record_dispatch(a, log, evs, d):
     """Log one dispatch (and its trigger); the lead's note from `retry --note` goes in front of the re-run agent's prompt."""
     note = retry_note.latest_note(evs, d["task"])
-    if note and d["agent"] != "script":
+    if front := check_front(evs, d["task"]):  # the refused plan: uncut, and never hidden by the retry of a restarted driver
+        d["prompt"] = f"{front}{d['prompt']}"
+    elif note and d["agent"] != "script":
         d["prompt"] = f"{lead_note_line(note, last_report_file(evs, d['task']))}\n{d['prompt']}"
     d["kind"] = step_kind(d)
     trig = is_trigger(d)
@@ -296,17 +294,6 @@ def _override_verdict(a, d, f):
         sys.exit(f"orch: --override applies to a reviewer report, {a.id} is a {d['role']} report")
     write_text(f, read_text(f).rstrip("\n") + "\n\n" + a.text.strip() + "\n")
     return m.group(1), f"lead override: {a.text.strip()}"[:WHY_MAX]
-
-
-def plan_check_after_report(w, log, evs, d, v) -> None:
-    """A fix-plan architect report DONE: the start checks run on stage folder W at once. EVS holds the report.
-    Problems go back as the note of one more fix-plan run."""
-    if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN or v != DONE:
-        return
-    unchanged = d.get("plan") == plan_digest(w)  # the round wrote no task: only its answers to the findings are left to check
-    probs = ([] if unchanged else start_blocking_problems(w, fix_plan=True)) + fix_round_problems(w, evs, d["task"])
-    if probs and not any(e["ev"] == EV_RETRY and e.get(PLAN_CHECK_RETRY) and e["task"] == d["task"] for e in evs):
-        append_event(log, {"ev": EV_RETRY, "task": d["task"], "note": "\n".join(probs), PLAN_CHECK_RETRY: True})
 
 
 def _keep_audit(a, w, d, v, body, intake_fields) -> None:
