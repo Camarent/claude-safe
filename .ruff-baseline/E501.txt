@@ -655,7 +655,6 @@ E501	agent-pipeline/tools/pipeline/plan_shape_pins.py	shape_pin_warnings	1
 E501	agent-pipeline/tools/pipeline/plan_shell_syntax.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_stage_finished.py	cleanup_done	1
 E501	agent-pipeline/tools/pipeline/plan_start_gate.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_start_gate.py	plan_check_ask	1
 E501	agent-pipeline/tools/pipeline/plan_start_gate.py	start_block_lines	1
 E501	agent-pipeline/tools/pipeline/plan_start_gate.py	start_blocking_problems	1
 E501	agent-pipeline/tools/pipeline/plan_testcmd.py	_chain_parts	1

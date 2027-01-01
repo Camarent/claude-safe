@@ -6,7 +6,7 @@ Only the rules in START_RULES run here, not the whole check_stage: they read TAS
 import os
 
 from . import early_plan_state, fix_cover, fix_scope, plan_check_publish
-from .configuration import DONE, EV_REPORT, KIND_FIX_PLAN, START_BLOCKING_KINDS, START_DONE_WORDING, WORK_DIR
+from .configuration import CLEANUP_STEP, DONE, EV_DISPATCH, EV_REPORT, KIND_FIX_PLAN, START_BLOCKING_KINDS, START_DONE_WORDING, WORK_DIR
 from .configuration.event_causes import FIRST_FIX_PLAN
 from .plan_check_task import workspace
 from .plan_files import read_entries, tasks_path
@@ -55,9 +55,11 @@ def start_block_lines(d) -> list[str]:
 
 
 def plan_check_ask(w, evs) -> str:
-    """-> the ask message when a fix-plan step's last event is a DONE report that still fails the start checks (its one more run came after the note); "" otherwise."""
+    """-> the ask message when a fix-plan step's last event is a DONE report that still fails the start checks (its runs are used up); "" otherwise.
+    A plan from before the cleanup is settled: its tasks are built and audited, and the cleanup deleted their files, so the check would miss every answer."""
     kinds = dispatch_kinds(evs)
-    last = {e["task"]: e for e in evs if e.get("task") and step_kind(e, kinds) == KIND_FIX_PLAN}
+    cleaned = max((i for i, e in enumerate(evs) if e.get("ev") == EV_DISPATCH and e.get("task") == CLEANUP_STEP), default=-1)
+    last = {e["task"]: e for e in evs[cleaned + 1 :] if e.get("task") and step_kind(e, kinds) == KIND_FIX_PLAN}
     stuck = [t for t, e in last.items() if e["ev"] == EV_REPORT and e["verdict"] == DONE]
     probs = start_blocking_problems(w, fix_plan=True) if stuck else []
     probs += [p for step in stuck for p in fix_round_problems(w, evs, step)]

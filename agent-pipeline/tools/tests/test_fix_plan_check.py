@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch
+from pipeline import cli_orch, fix_retry
 from pipeline.configuration import ARCHITECT, DONE, EV_DISPATCH, EV_REPORT, EV_RETRY, MODEL_HAIKU, ORCH_LOG, WORK_DIR
 from pipeline.util import append_event, read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -90,7 +90,7 @@ class FixPlanCheckTest(unittest.TestCase):
     def report(self, evs, verdict=DONE):
         """Record the fix-plan report REPORT with VERDICT, then run the report-side check on it."""
         append_event(self.log, {"ev": EV_REPORT, "task": FIX_TASK, "role": ARCHITECT, "verdict": verdict, "id": "a1"})
-        cli_orch.plan_check_after_report(self.w, self.log, evs, REPORT, verdict)
+        fix_retry.plan_check_after_report(self.w, self.log, evs, REPORT, verdict)
 
     def events(self):
         return read_jsonl(self.log)
@@ -119,7 +119,7 @@ class FixPlanCheckTest(unittest.TestCase):
     def test_other_step_report_is_not_checked(self):
         self.stage(DECOY_DONE)
         other = {"id": "a2", "task": "task-1", "role": "dev"}
-        cli_orch.plan_check_after_report(self.w, self.log, [], other, DONE)
+        fix_retry.plan_check_after_report(self.w, self.log, [], other, DONE)
         self.assertFalse(os.path.exists(self.log))
 
 
