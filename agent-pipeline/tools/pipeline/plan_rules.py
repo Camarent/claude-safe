@@ -34,6 +34,7 @@ from .configuration import (
     WEBTEST_WARN_PREFIX,
 )
 from .generated import generated_among, marker
+from .plan_delete_users import deleted_tests
 from .plan_files import paths_in, task_type
 from .plan_pins import check_pinned_tests, is_test_path, referencing_tests
 from .stagedir import workspace_of
@@ -166,12 +167,13 @@ def _run_by(path, words) -> bool:
 
 
 def check_new_test_run(d, tid, repo) -> list[str]:
-    """`test-run:` error: a task whose Predicted paths or `Outputs:` name a new test file (`test_*.py`, not in REPO yet) that no `Test:` line runs, by path, trailing name or a covering glob. The dev writes the file and the gate never runs it. A test file that exists already is not checked. "" repo = rule off."""
+    """`test-run:` error: a task whose Predicted paths or `Outputs:` name a new test file (`test_*.py`, not in REPO yet) that no `Test:` line runs, by path, trailing name or a covering glob. The dev writes the file and the gate never runs it. A test file that exists already is not checked, and neither is a test file the task deletes (`deleted_tests`): it is gone after the merge. "" repo = rule off."""
     if not repo:
         return []
     text = read_text(os.path.join(d, tid + ".md"))
     words = _test_words(text)
-    made = [p for p in (*paths_in(text), *_outputs_items(text)) if not glob.has_magic(p)]
+    gone = set(deleted_tests(text))
+    made = [p for p in (*paths_in(text), *_outputs_items(text)) if not glob.has_magic(p) and p not in gone]
     return [
         f"{NEW_TEST_RUN_PREFIX} {tid}: new test file {p} is in no Test line: name it there (path or a glob that covers it), or the gate never runs it"
         for p in made

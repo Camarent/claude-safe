@@ -62,14 +62,17 @@ def delete_split_problems(d, ents, repo) -> list[str]:
     return out
 
 
-def _deleted_tests(text) -> list[str]:
+def deleted_tests(text) -> list[str]:
     """-> the test files the Goal or Done of a task TEXT deletes or renames, sorted: only a path that is the object of the verb
     (`delete the old tests/test_a.py`, `tests/test_a.py is removed`), so `remove a case from tests/test_a.py`,
-    `do not delete tests/test_a.py` and `remove tests/test_a.py from the slow list` name none."""
+    `do not delete tests/test_a.py` and `remove tests/test_a.py from the slow list` name none.
+    A `test ! -e tests/test_a.py` in the Done line counts as a deletion too."""
     prose = " ".join(value for name in ("Goal", "Done") for value in field_block(text, name)).replace("`", "")
     verbs = [m for m in DELETE_OBJECTS_RE.finditer(prose) if not NEGATED_RE.search(prose[: m.start()]) and not FROM_LIST_RE.match(prose, m.end())]
     found = {path for m in verbs for path in re.findall(PATH_FILE, m.group("objects"))}
     found |= {m.group("path") for m in DELETED_RE.finditer(prose)}
+    done = " ".join(field_block(text, "Done")).replace("`", "")
+    found |= {path for m in ABSENCE_RE.finditer(done) for path in re.findall(PATH_FILE, m.group(0))}
     return sorted(p for p in found if TEST_FILE_RE.search(p))
 
 
@@ -82,7 +85,7 @@ def delete_test_problems(d, ents) -> list[str]:
         f"{DELETE_TEST_KIND}: {tid} deletes or renames {gone}, but the Test line of {other} runs it, and the merged test run repeats that line: "
         f"take {gone} out of the Test line of {other}, or move the deletion into {other}"
         for tid, text in texts.items()
-        for gone in _deleted_tests(text)
+        for gone in deleted_tests(text)
         for other, run in runs.items()
         if other != tid and (links(gone, run) or links(os.path.basename(gone), run))
     ]
