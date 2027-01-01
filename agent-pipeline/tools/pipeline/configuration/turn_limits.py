@@ -1,6 +1,6 @@
 """The settings of the turn caps that turn_caps.py works out, with their project defaults (gathered into PROJECT_DEFAULTS through `__project_defaults__`).
 
-How the numbers were found: docs/modules/settings.md. The defaults of the auditors are in audit.py, those of the examiner in entry_flow.py."""
+How the numbers were found: docs/modules/settings-internal.md. The defaults of the auditors are in audit.py, those of the examiner in entry_flow.py."""
 
 from .entry_flow import EXAMINER_TURNS_KEY
 

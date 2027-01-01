@@ -1,0 +1,148 @@
+{
+  "tool_settings": {
+    "ci_path": "/usr/bin:/bin:/opt/cargo/bin:/usr/local/bin"
+  },
+  "nested_repo_dir_prefix": "workspace/",
+  "gate_watch": [
+    "workspace/progress"
+  ],
+  "serve_commands": [
+    "node web/dev/serve.js"
+  ],
+  "nested_repo_excludes": [
+    "materials/",
+    "sources/*/pages/",
+    "sources/*/photos/"
+  ],
+  "audit_file": "AUDIT.md",
+  "ux_flows": "ux/<course>/flows.json",
+  "ui_paths": [
+    "web/ui/*.js",
+    "web/session/*.js",
+    "web/*.js",
+    "web/styles/*.css",
+    "web/index.template.html",
+    "workspace/*/plugins/*.js"
+  ],
+  "branch_release": "master",
+  "context": {
+    "index": [
+      ".",
+      "workspace/*"
+    ]
+  },
+  "scans": [
+    "gitleaks detect --no-banner"
+  ],
+  "prereview": true,
+  "gates": [
+    {
+      "name": "wasm",
+      "cmd": "bash scripts/build-wasm.sh"
+    },
+    {
+      "name": "lint",
+      "cmd": "npm run lint",
+      "parallel": "js"
+    },
+    {
+      "name": "audit-js",
+      "cmd": "npm run audit:js",
+      "parallel": "js"
+    },
+    {
+      "name": "clippy",
+      "cmd": "cargo clippy --workspace --all-targets -- -D warnings"
+    },
+    {
+      "name": "validate-examples",
+      "cmd": "bash scripts/validate-examples.sh"
+    },
+    {
+      "name": "npm-test",
+      "cmd": "npm test",
+      "parallel": "js"
+    },
+    {
+      "name": "cargo-audit",
+      "cmd": "cargo audit"
+    },
+    {
+      "name": "cargo-deny",
+      "cmd": "cargo deny check"
+    },
+    {
+      "name": "cargo-machete",
+      "cmd": "cargo machete"
+    }
+  ],
+  "gates_merge": [],
+  "worktrees": true,
+  "allow": [
+    "Bash(target/release/builder validate *)",
+    "Bash(./builder *)",
+    "Bash(bash scripts/*)",
+    "Bash(rustup target *)",
+    "Bash(wasm-pack *)",
+    "Bash(bash tests/*)",
+    "Bash(npm *)",
+    "Bash(npx *)",
+    "Bash(ls *)",
+    "Bash(wc *)",
+    "Bash(head *)",
+    "Bash(diff *)"
+  ],
+  "ci_drift_ignore": [
+    "gh release",
+    "curl",
+    "mkdir",
+    "tar",
+    "./builder build examples/showcase",
+    "rc=0; grep",
+    "./builder build \"$GITHUB_WORKSPACE/examples/showcase\" --out \"$smoke/out\""
+  ],
+  "release": {
+    "version_files": [
+      {
+        "path": "package.json",
+        "pattern": "\"name\": \"builder\",\n  \"version\": \"(?P<version>[^\"]+)\"",
+        "count": 1
+      },
+      {
+        "path": "package-lock.json",
+        "pattern": "\"name\": \"builder\",\n\\s*\"version\": \"(?P<version>[^\"]+)\"",
+        "count": 2
+      },
+      {
+        "path": "Cargo.toml",
+        "pattern": "^version = \"(?P<version>[^\"]+)\"",
+        "count": 1
+      },
+      {
+        "path": "Cargo.lock",
+        "pattern": "name = \"builder-[a-z-]+\"\nversion = \"(?P<version>[^\"]+)\"",
+        "count": 6
+      }
+    ],
+    "tag_pattern": "v{version}",
+    "extra_workflow": "release.yml"
+  },
+  "acceptance_prep": [
+    "bash scripts/build-wasm.sh"
+  ],
+  "seed_build": [
+    "target/wasm32-unknown-unknown/release/builder_wasm.wasm",
+    "target/release/builder"
+  ],
+  "affected_test_cmd": {
+    "*.test.js": "node --test {files}",
+    "tests/wasm-smoke.js": "node {files}",
+    "tests/hooks-test.sh": "bash {files}",
+    "tests/wrapper.sh": "bash {files}"
+  },
+  "dev_gate_full_cmds": [
+    "npm test",
+    "bash scripts/check-all.sh"
+  ],
+  "docs_links_cmd": "bash scripts/check-links.sh"
+}

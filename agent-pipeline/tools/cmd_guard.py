@@ -108,12 +108,12 @@ def load_runners():
     """Test-run head patterns: configuration TEST_RUNNERS, or `test_runners` of the project's pipeline.json. Fails open to qrun only."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     try:
-        from pipeline.configuration import PROJECT_FILE, test_runners
+        from pipeline.configuration import PROJECT_FILE, read_internal, test_runners
     except ImportError:
         return (QRUN_PATTERN,)
     cfg = {}
     with contextlib.suppress(OSError, ValueError):
-        cfg = json.loads(Path(os.environ.get(ENV_PROJECT_DIR) or os.getcwd(), PROJECT_FILE).read_text(encoding="utf-8"))
+        cfg = read_internal(Path(os.environ.get(ENV_PROJECT_DIR) or os.getcwd(), PROJECT_FILE).read_text(encoding="utf-8"))
     return test_runners(cfg if isinstance(cfg, dict) else {})
 
 

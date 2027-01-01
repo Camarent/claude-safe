@@ -1,0 +1,79 @@
+{
+  "worktrees": true,
+  "dev_format_cmd": "cs-qrun -- scripts/dev.sh fmt",
+  "gates": [
+    {
+      "name": "tidy",
+      "cmd": "scripts/dev.sh tidy"
+    },
+    {
+      "name": "lint",
+      "cmd": "scripts/dev.sh lint"
+    },
+    {
+      "name": "size",
+      "cmd": "scripts/dev.sh size"
+    },
+    {
+      "name": "test",
+      "cmd": "scripts/dev.sh test"
+    },
+    {
+      "name": "dead",
+      "cmd": "scripts/dev.sh dead"
+    },
+    {
+      "name": "secrets",
+      "cmd": "scripts/dev.sh secrets"
+    },
+    {
+      "name": "privacy",
+      "cmd": "scripts/dev.sh privacy"
+    },
+    {
+      "name": "links",
+      "cmd": "scripts/dev.sh links"
+    },
+    {
+      "name": "stale",
+      "cmd": "scripts/dev.sh stale"
+    },
+    {
+      "name": "symlinks",
+      "cmd": "scripts/dev.sh symlinks"
+    },
+    {
+      "name": "shell",
+      "cmd": "scripts/dev.sh shell"
+    }
+  ],
+  "gates_final": [
+    {
+      "name": "race",
+      "cmd": "scripts/dev.sh race"
+    },
+    {
+      "name": "vuln",
+      "cmd": "scripts/dev.sh vuln"
+    }
+  ],
+  "allow": [
+    "Bash(go *)",
+    "Bash(gofmt *)",
+    "Bash(golangci-lint *)",
+    "Bash(deadcode *)",
+    "Bash(govulncheck *)"
+  ],
+  "ci_available": false,
+  "ci_drift_ignore": [
+    "scripts/tools.sh",
+    "scripts/dev.sh check"
+  ],
+  "affected_test_cmd": {
+    "*_test.go": "go test ./..."
+  },
+  "dev_gate_full_cmds": [
+    "scripts/dev.sh check"
+  ],
+  "docs_links_cmd": "scripts/dev.sh links"
+}

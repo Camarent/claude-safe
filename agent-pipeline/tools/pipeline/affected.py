@@ -13,7 +13,6 @@ A planned path with a markup suffix (`card.html`) also counts each tracked test 
 
 import argparse
 import ast
-import json
 import os
 import re
 import shlex
@@ -23,6 +22,7 @@ import sys
 # The script runs under python3 -I, which ignores PYTHONPATH: put the tools folder on the import path before the pipeline imports.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import planning, planning_affected
+from pipeline.configuration.project_file import read_internal
 from pipeline.file_commands import command_list
 from pipeline.plan_ptest import DEV_TEST_CMD
 
@@ -178,7 +178,7 @@ def _flat_runner(repo) -> bool:
     for name in ("pipeline.local.json", "pipeline.json"):
         try:
             with open(os.path.join(repo, name), encoding="utf-8") as fh:
-                config = json.load(fh)
+                config = read_internal(fh.read())
         except (OSError, ValueError):
             continue
         cmd = config.get("affected_test_cmd") if isinstance(config, dict) else None
@@ -192,7 +192,7 @@ def _project_list(repo, key, default) -> tuple:
     for name in ("pipeline.local.json", "pipeline.json"):
         try:
             with open(os.path.join(repo, name), encoding="utf-8") as fh:
-                config = json.load(fh)
+                config = read_internal(fh.read())
         except (OSError, ValueError, TypeError):
             continue
         value = config.get(key) if isinstance(config, dict) else None
