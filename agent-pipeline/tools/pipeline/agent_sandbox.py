@@ -374,18 +374,18 @@ def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[S
 
 def _ignored_folders(worktree) -> list[str]:
     """-> the folders of WORKTREE that git ignores, the SANDBOX_IGNORED_MAX nearest to its top: build output, caches and installed packages. Not the folders
-    of the pipeline, and no link."""
+    of the pipeline, and no link: git lists one without the slash of a folder."""
     listed = gitx.try_text(worktree, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").split("\0")
     names = [n.rstrip("/") for n in listed if n.endswith("/") and n.split("/")[0] not in SANDBOX_MAIN_READ_ONLY]
-    paths = [os.path.join(worktree, n) for n in sorted(names, key=lambda n: (n.count("/"), n))]
-    return [p for p in paths if not os.path.islink(p)][:SANDBOX_IGNORED_MAX]
+    return [os.path.join(worktree, n) for n in sorted(names, key=lambda n: (n.count("/"), n))[:SANDBOX_IGNORED_MAX]]
 
 
-def read_only_words(box, private) -> list[str]:
-    """-> the words in front of the command of BOX for a run that changes nothing: the worktree, its git folder and the read dirs are read-only, and there is
-    no network. What it writes into a folder that git ignores is dropped, so a test command that keeps its cache there works. Its scratch dir is the /tmp
-    inside, the one folder whose writes stay. The home holds the toolchains and caches of a session and nothing else. PRIVATE: a folder for the files of
-    the sandbox itself, as long as the run."""
+def read_only_words(box, private, shown, network) -> list[str]:
+    """-> the words in front of the command of BOX for a run that changes nothing: the worktree, its git folder and the read dirs are read-only.
+    What it writes into a folder that git ignores is dropped, so a test command that keeps its cache there works. Its scratch dir is the /tmp inside,
+    the one folder whose writes stay. The home holds the toolchains and caches of a session and nothing else. PRIVATE: a folder for the files of the
+    sandbox itself, as long as the run. SHOWN: (folder, place), a folder to show read-only at another place. NETWORK: True leaves the network of the
+    host open, for a host that cannot close it."""
     worktree = os.path.abspath(box.worktree)
     mounts, roots = Mounts(), _roots(box)
     _system(mounts, box.home)
@@ -393,10 +393,12 @@ def read_only_words(box, private) -> list[str]:
     _project_files(mounts, box, roots)
     mounts.bind(RO, [worktree, sandbox_git.common_of(worktree) or "", *box.read_dirs])
     mounts.discard(_ignored_folders(worktree))
+    mounts.file(*shown)
     mounts.file(os.path.abspath(box.scratch), SANDBOX_TMP_DIR, RW)
     _git_settings(mounts, box, private)
     mounts.cover(net_filter.unix_sockets())
-    return [*_command(mounts, box.home), *_workers(), "--chdir", worktree, "--"]
+    isolation = BASE_ARGS if network else (*BASE_ARGS, *NETWORK_ARGS)
+    return [*_command(mounts, box.home, isolation), *_workers(), "--chdir", worktree, "--"]
 
 
 @contextlib.contextmanager

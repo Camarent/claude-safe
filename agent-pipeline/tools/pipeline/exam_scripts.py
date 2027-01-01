@@ -4,15 +4,19 @@ A script says what it saw twice: by its exit code and by a line (`FAULT: ...` wi
 in many languages, so a code alone would read a moved function as the old fault.
 
 A model wrote the script and the driver runs it outside the session's guard. So it gets an environment of four names and a temp folder of its own, its
-processes end with it, and the rerun takes only the very file that `cs-report write` saw prove its finding (its hash is in the report). Where the host
-starts a sandbox it runs in one (agent_sandbox.read_only_words): it changes nothing but its temp folder and sees no network, no home and no other process.
-Elsewhere it runs without, and the report of the step says so (unboxed_note)."""
+processes end with it, and the rerun takes only the very script and helper folder that `cs-report write` saw prove its finding (their hash is in the
+report). What runs is a copy of the two, without the rest of the scripts folder. Where the host starts a sandbox it runs in one
+(agent_sandbox.read_only_words): it changes nothing but its temp folder and sees no network, no home and no other process.
+Elsewhere it runs without, or with an open network, and the report of the step says so (sandbox_note)."""
 
 import contextlib
 import glob
 import hashlib
+import json
 import os
+import re
 import shlex
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -26,6 +30,9 @@ from .agent_sandbox import Box, read_only_words
 from .configuration import GATE_TIMEOUT_S, SCRATCH_DIR, TEST_DRAIN_S, TEST_TIMEOUT_EXIT, WORK_DIR, project, repo_dir
 from .configuration.entry_flow import (
     EXAM_NOT_CHECKED,
+    EXAM_OPEN_NETWORK_NOTE,
+    EXAM_PROOF_DIR,
+    EXAM_READ_BYTES,
     EXAM_SCRIPT_ENV,
     EXAM_SCRIPT_GONE,
     EXAM_SCRIPT_LANG,
@@ -35,6 +42,8 @@ from .configuration.entry_flow import (
     EXAM_SCRIPT_SHA_KEY,
     EXAM_SCRIPT_THERE,
     EXAM_SCRIPTS_DIR,
+    EXAM_TMP_DIR,
+    EXAM_TMP_PREFIX,
     EXAM_UNBOXED_NOTE,
     RERUN_DIFFERS,
     RERUN_FIXED,
@@ -44,11 +53,12 @@ from .configuration.entry_flow import (
 )
 from .configuration.sandbox import SANDBOX_TMP_DIR
 from .feature_entries import entry_of_step
-from .sandbox_host import BOXED, host
+from .sandbox_git import inside
+from .sandbox_host import BOXED, OPEN_NETWORK, UNBOXED, host
 
 SHEBANG = "#!"
 _SAYS = {0: (EXAM_SCRIPT_GONE, RERUN_FIXED), 1: (EXAM_SCRIPT_THERE, RERUN_THERE)}  # exit code -> (the line that goes with it, what both say)
-_READ_BYTES = 65536
+_ABSOLUTE_RE = re.compile(r"(?:^|[=:,\s])(/[^\s:,]*)")  # an absolute path in a word of a shebang, also `--x=/path`
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,17 +90,33 @@ def script_of(stage_dir: str, entry: str, finding: str) -> tuple[str, str]:
         return "", f"{finding} needs one script `{folder}/{finding}.<extension>` that shows the fault"
     if len(found) > 1:
         names = ", ".join(map(os.path.basename, found))
-        return "", f"{finding} has {len(found)} files in {folder}: {names}. Keep the one script that shows the fault; move each helper into a subfolder"
-    return ("", f"{found[0]} is a link: put the script itself there") if os.path.islink(found[0]) else (found[0], "")
+        return "", f"{finding} has {len(found)} files in {folder}: {names}. Keep the one script that shows the fault; move each helper into {folder}/{finding}/"
+    if links := [p for p in (found[0], _helpers(found[0])) if os.path.islink(p)]:
+        return "", f"{links[0]} is a link: put the files themselves there"
+    return found[0], ""
 
 
-def _command(path: str) -> list[str]:
-    """-> the command of the script PATH, by its shebang; ValueError when it has none."""
+def _helpers(path: str) -> str:
+    """-> the helper folder of the script PATH, which need not exist: its name without the extension."""
+    return os.path.splitext(path)[0]
+
+
+def _foreign(words: list[str], repo: str) -> list[str]:
+    """-> the absolute paths outside REPO in the arguments WORDS of a shebang."""
+    return [p for word in words for p in _ABSOLUTE_RE.findall(word) if not inside(os.path.normpath(p), repo)]
+
+
+def _command(path: str, repo: str) -> list[str]:
+    """-> the command of the script PATH, by its shebang; ValueError when it has none, or one that names no program or a path outside REPO."""
     with open(path, encoding="utf-8", errors="replace") as f:
-        head = f.readline(_READ_BYTES)
+        head = f.readline(EXAM_READ_BYTES)
     words = shlex.split(head.removeprefix(SHEBANG)) if head.startswith(SHEBANG) else []
     if not words:
         raise ValueError("its first line is no shebang")
+    if os.path.isabs(words[0]) and not (os.path.isfile(words[0]) and os.access(words[0], os.X_OK)):
+        raise ValueError(f"its first line names {words[0]}, which is no program")
+    if foreign := _foreign(words[1:], repo):
+        raise ValueError(f"its first line names a path outside the repo: {foreign[0]}")
     return [*words, path]
 
 
@@ -101,7 +127,7 @@ def _environment(tmp: str) -> dict[str, str]:
 
 def _keep_tail(pipe: IO[bytes] | None, kept: bytearray) -> None:
     """Read PIPE to its end and keep the last EXAM_SCRIPT_OUTPUT_MAX bytes of it in KEPT."""
-    while pipe and (chunk := os.read(pipe.fileno(), _READ_BYTES)):
+    while pipe and (chunk := os.read(pipe.fileno(), EXAM_READ_BYTES)):
         kept += chunk
         del kept[:-EXAM_SCRIPT_OUTPUT_MAX]
 
@@ -117,22 +143,38 @@ def _end(pid: int, tmp: str) -> None:
                 os.kill(int(path.split("/")[2]), signal.SIGKILL)
 
 
-def unboxed_note() -> str:
-    """-> the line that says that scripts run without a sandbox here, and why; "" when they run in one."""
-    return "" if host().state == BOXED else EXAM_UNBOXED_NOTE.format(why=host().why)
+def sandbox_note() -> str:
+    """-> the line that says that scripts run without a sandbox here, or in one with an open network, and why; "" when they run in the whole sandbox."""
+    return {BOXED: "", OPEN_NETWORK: EXAM_OPEN_NETWORK_NOTE, UNBOXED: EXAM_UNBOXED_NOTE}[host().state].format(why=host().why)
 
 
-def _start(command: list[str], root: str, cwd: str, tmp: str) -> tuple[list[str], dict[str, str]]:
-    """-> (the command line, the environment) that run the script COMMAND of the project ROOT in CWD with the temp folder TMP, in the sandbox where the host
-    starts one."""
-    if host().state != BOXED:
-        return command, _environment(tmp)
-    env, scratch = _environment(SANDBOX_TMP_DIR), os.path.join(tmp, "tmp")
+def _copy(path: str, place: str) -> str:
+    """Copy the script PATH and its helper folder into the new folder PLACE. -> the script there."""
+    os.mkdir(place)
+    if os.path.isdir(_helpers(path)):
+        shutil.copytree(_helpers(path), os.path.join(place, os.path.basename(_helpers(path))), symlinks=True)
+    return shutil.copy2(path, place)
+
+
+def _start(path: str, root: str, repo: str, tmp: str) -> tuple[list[str], dict[str, str]]:
+    """-> (the command line, the environment) that run a copy of the script PATH of the project ROOT in REPO, in the sandbox where the host starts one.
+    TMP: the empty folder of the run. Of the command only the program is shown to the sandbox, never a path its arguments name."""
+    command, proof, scratch = _command(path, repo), os.path.join(tmp, EXAM_PROOF_DIR), os.path.join(tmp, EXAM_TMP_DIR)
+    copy = _copy(path, proof)
     os.mkdir(scratch)
+    if host().state == UNBOXED:
+        return [*command[:-1], copy], _environment(scratch)
+    env = _environment(SANDBOX_TMP_DIR)
     box = Box(
-        cmd=command, worktree=cwd, scratch=scratch, outdir="", home=os.path.expanduser("~"), read_dirs=(os.path.join(root, WORK_DIR),), path=env.get("PATH", "")
+        cmd=command[:1],
+        worktree=repo,
+        scratch=scratch,
+        outdir="",
+        home=os.path.expanduser("~"),
+        read_dirs=(os.path.join(root, WORK_DIR),),
+        path=env.get("PATH", ""),
     )
-    return [*read_only_words(box, tmp), *command], env
+    return [*read_only_words(box, tmp, (proof, os.path.dirname(path)), host().state == OPEN_NETWORK), *command], env
 
 
 def _run(start: tuple[list[str], dict[str, str]], cwd: str, tmp: str, seconds: float) -> tuple[int, str]:
@@ -163,9 +205,9 @@ def run(path: str, root: str, stage_dir: str, until: float | None = None) -> Sho
     scratch = os.path.join(stage_dir, SCRATCH_DIR)
     os.makedirs(scratch, exist_ok=True)
     try:
-        command, cwd = _command(os.path.abspath(path)), os.path.abspath(repo_dir(root, project(root)))
-        with tempfile.TemporaryDirectory(prefix="exam-", dir=scratch, ignore_cleanup_errors=True) as tmp:
-            code, out = _run(_start(command, os.path.abspath(root), cwd, tmp), cwd, tmp, seconds)
+        repo = os.path.abspath(repo_dir(root, project(root)))
+        with tempfile.TemporaryDirectory(prefix=EXAM_TMP_PREFIX, dir=os.path.abspath(scratch), ignore_cleanup_errors=True) as tmp:
+            code, out = _run(_start(os.path.abspath(path), os.path.abspath(root), repo, tmp), repo, os.path.join(tmp, EXAM_TMP_DIR), seconds)
     except (OSError, ValueError) as err:
         return Shown(RERUN_NOT_RUN, str(err))
     mark, state = _SAYS.get(code, ("", RERUN_NOT_RUN))
@@ -177,17 +219,27 @@ def run(path: str, root: str, stage_dir: str, until: float | None = None) -> Sho
 
 
 def _sha(path: str) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    """-> the hash of the script PATH and of its helper folder: the name of each thing in it, with the content of a file and the target of a link."""
+
+    def of(p: str) -> str:
+        content = os.readlink(p).encode() if os.path.islink(p) else Path(p).read_bytes() if os.path.isfile(p) else b""
+        return hashlib.sha256(content).hexdigest()
+
+    top = _helpers(path)
+    names = sorted(os.path.relpath(os.path.join(d, n), top) for d, dirs, files in os.walk(top) for n in (*dirs, *files))
+    if not names:
+        return of(path)
+    return hashlib.sha256(json.dumps([of(path), [[n, of(os.path.join(top, n))] for n in names]]).encode()).hexdigest()
 
 
 def run_again(stage_dir: str, entry: str, finding: dict, root: str, until: float) -> Shown:
-    """Run the script of FINDING (of a kept report on ENTRY) on the code as it is now. Only the file whose hash stands in the report runs. One that still
-    shows the fault runs twice, as that alone would block without a model. -> what it showed."""
+    """Run the script of FINDING (of a kept report on ENTRY) on the code as it is now. Only the script and helper folder whose hash
+    stands in the report run. One that still shows the fault runs twice, as that alone would block without a model. -> what it showed."""
     path, why = script_of(stage_dir, entry, finding["id"])
     if why:
         return Shown(RERUN_NOT_RUN, why)
     if _sha(path) != finding.get(EXAM_SCRIPT_SHA_KEY):
-        return Shown(RERUN_NOT_RUN, "the script is not the one that the report command saw prove the finding")
+        return Shown(RERUN_NOT_RUN, "proof changed: the script or its helper folder is not the one that the report command saw prove the finding")
     first = run(path, root, stage_dir, until)
     if first.state != RERUN_THERE:
         return first

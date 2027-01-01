@@ -13,15 +13,14 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import exam_again, exam_rerun, examiner, merged_tests, open_findings, plan_start_gate, verdicts
+from pipeline import exam_again, exam_rerun, exam_scripts, examiner, merged_tests, open_findings, plan_start_gate, sandbox_host, verdicts
 from pipeline.configuration import project
 from pipeline.configuration.entry_flow import RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
 from pipeline.exam_scripts import Shown
 from pipeline.util import read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
-from tests.support.entry_stage import FAULT, L7, L8, FixRoundDrive, report
+from tests.support.entry_stage import FAULT, L7, L8, THERE, FixRoundDrive, report, sha_of
 from tests.support.tmpdirs import tracked_mkdtemp
-from tests.test_exam_scripts import THERE, sha_of
 
 LOOK, AGAIN = "audit-exam-L7", "audit-exam-L7-2"
 PROVED = {**FAULT, "script_sha256": sha_of(THERE)}  # as `cs-report write` leaves it in the report
@@ -99,6 +98,15 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
         order, _ = self.look()
         self.assertFalse([s for s in order if s.startswith(("file-findings", "fix-plan-2"))], order)
 
+    def test_a_skipped_second_look_opens_no_second_round_and_files_nothing(self):
+        """Its FIXES stays the last verdict in the log after the owner's skip."""
+        Path(self.d, "broken").touch()
+        self.look()
+        self.go("skip", "--step", AGAIN)
+        order, _ = self.drive()
+        self.assertTrue(order)
+        self.assertFalse([s for s in order if s.startswith(("file-findings", "fix-plan", "audit-exam"))], order)
+
     def test_a_finding_still_there_is_fixes_without_a_model_and_goes_to_the_lead(self):
         Path(self.d, "broken").touch()
         order, message = self.look()
@@ -140,7 +148,9 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
         (self.stage / "exam/L7/E1.sh").write_text("#!/bin/sh\ntouch ran\necho 'GONE: x'\n", encoding="utf-8")
         self.look()
         self.assertFalse(Path(self.d, "ran").exists())
-        self.assertIn(f"its script on the fixed code: {RERUN_NOT_RUN} (the script is not the one", self.ran[AGAIN]["prompt"])
+        self.assertIn(
+            f"its script on the fixed code: {RERUN_NOT_RUN} (proof changed: the script or its helper folder is not the one", self.ran[AGAIN]["prompt"]
+        )
 
     def test_a_new_finding_of_the_second_look_is_asked_and_its_script_runs_on_a_retry(self):
         new = THERE.replace("broken", "broken7").replace("3 rows out", "7 gone")
@@ -280,6 +290,28 @@ class FixDiffTest(unittest.TestCase):
             self.assertIn(f"+++ b/{name}", text)
         for name in ("other.txt", "stage.txt", "a.txt"):
             self.assertNotIn(name, text)
+
+    def test_the_scripts_run_again_when_only_the_branch_moved(self):
+        self.evs += [{"ev": "dispatch", "id": "a2", "task": "exam-rerun-2"}, {"ev": "report", "id": "a2", "task": "exam-rerun-2", "verdict": "DONE"}]
+        self.record()
+        before = len(self.evs)
+        exam_again.rerun_steps(self.a, self.cfg, self.evs, [LOOK])
+        self.assertEqual(len(self.evs), before)
+        self.commit(mine="a fix by hand\n")
+        exam_again.rerun_steps(self.a, self.cfg, self.evs, [LOOK])
+        self.assertEqual([(e["ev"], e["task"]) for e in self.evs[before:]], [("retry", "exam-rerun-2")])
+
+    def test_the_brief_says_how_the_scripts_ran(self):
+        row = {"id": "E1", "audit": LOOK, "severity": "high", "place": "", "text": "x"}
+        for state, want in (
+            (sandbox_host.BOXED, None),
+            (sandbox_host.OPEN_NETWORK, "the network of the user open"),
+            (sandbox_host.UNBOXED, "without a sandbox"),
+        ):
+            with self.subTest(state), mock.patch.object(exam_scripts, "host", return_value=sandbox_host.Host(state, "the reason")):
+                prompt = exam_again.prompt(self.a, self.cfg, self.evs, LOOK, [row], {})
+                self.assertEqual("(the reason)" in prompt, want is not None)
+                self.assertIn(want or "", prompt)
 
     def test_on_another_commit_no_script_runs(self):
         for args, ran in ((("checkout", "-q", "stage/s"), True), (("checkout", "-q", "-b", "other", "HEAD~1"), False)):

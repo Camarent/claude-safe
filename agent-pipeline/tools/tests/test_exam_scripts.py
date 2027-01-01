@@ -1,7 +1,6 @@
 """The proof scripts of an examiner (exam_scripts): the one folder it may write, what a run of a script says, and the FIXES report that needs them."""
 
 import contextlib
-import hashlib
 import io
 import json
 import os
@@ -16,24 +15,18 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cs_report
 import review_guard
-from pipeline import cleanup, exam_rerun, exam_scripts, examiner, report_guard, sandbox_host, session
+from pipeline import agent_sandbox, cleanup, exam_rerun, exam_scripts, examiner, report_guard, sandbox_host, session
 from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REPORT_STEP, report_input_path
 from pipeline.configuration.entry_flow import RERUN_DIFFERS, RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
+from pipeline.configuration.sandbox import SANDBOX_IGNORED_MAX
 from pipeline.configuration.verdicts import REPORT_ONLY_AGENTS
-from tests.support.entry_stage import FAULT, L7
+from tests.support.entry_stage import FAULT, L7, THERE, sha_of
 from tests.support.tmpdirs import tracked_mkdtemp
 
-THERE = "#!/bin/sh\ntest -f broken && { echo 'FAULT: 3 rows in, 1 out'; exit 1; }\necho 'GONE: 3 rows out'\n"
 STEP = "audit-exam-L7"
-
-
-def sha_of(text):
-    """-> the hash `cs-report write` notes for a script with TEXT."""
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
 UNBOXED_HOST = sandbox_host.Host(sandbox_host.UNBOXED, "no bwrap")
 HOSTS = list(dict.fromkeys([sandbox_host.host(), UNBOXED_HOST]))  # how scripts run here, and how they run on a host without a sandbox
+OPEN_HOST = sandbox_host.Host(sandbox_host.OPEN_NETWORK, "no netns")
 
 
 def on(host):
@@ -101,8 +94,8 @@ class RunTest(ScriptStage):
         names, tmp = said.split()[1:-1], Path(said.split()[-1])
         self.assertLessEqual(set(names), {"HOME", "LANG", "PATH", "TMPDIR", "LC_CTYPE"})  # Python itself may add LC_CTYPE
         self.assertIn("TMPDIR", names)
-        self.assertEqual(tmp.parent, self.stage / "tmp")
-        self.assertFalse(tmp.exists())
+        self.assertEqual(tmp.parent.parent, self.stage / "tmp")
+        self.assertFalse(tmp.parent.exists())
 
     def test_nothing_it_started_runs_on(self):
         starts = ("{} &", "setsid {} &", "env -i setsid {} &")
@@ -124,6 +117,33 @@ class RunTest(ScriptStage):
         with mock.patch.object(exam_scripts, "_keep_tail", wraps=exam_scripts._keep_tail) as reader:
             self.assertEqual(self.shown(flood), exam_scripts.Shown(RERUN_THERE, "FAULT: last"))
         self.assertLessEqual(len(reader.call_args[0][1]), exam_scripts.EXAM_SCRIPT_OUTPUT_MAX)
+
+    def test_it_runs_with_its_helper_folder_and_nothing_else_of_the_scripts_folder(self):
+        for name in ("E1/rows.txt", "E2/rows.txt", "beside.txt"):
+            (self.script.parent / name).parent.mkdir(exist_ok=True)
+            (self.script.parent / name).write_text("7", encoding="utf-8")
+        text = """#!/bin/sh
+cd "$(dirname "$0")"
+echo "FAULT:" *
+exit $(test "$(cat E1/rows.txt)" = 7 && echo 1)
+"""
+        for host in HOSTS:
+            with self.subTest(host.state), on(host):
+                self.assertEqual(self.shown(text).said, "FAULT: E1 E1.sh")
+
+    def test_a_shebang_that_names_a_path_outside_the_repo_or_no_program_does_not_run(self):
+        outside = tracked_mkdtemp()
+        for head, why in (
+            (f"/bin/sh {outside}", f"a path outside the repo: {outside}"),
+            (f"/usr/bin/env -S sh --x={outside}/a", f"a path outside the repo: {outside}/a"),
+            (f"/bin/sh {self.d}/../x", "a path outside the repo"),
+            (outside, "which is no program"),
+        ):
+            for host in HOSTS:
+                with self.subTest((head, host.state)), on(host):
+                    found = self.shown(f"#!{head}\necho 'FAULT: x'\nexit 1\n")
+                    self.assertEqual(found.state, RERUN_NOT_RUN)
+                    self.assertIn(why, found.said)
 
     def test_no_time_left_is_no_run(self):
         self.script.write_text(THERE, encoding="utf-8")
@@ -158,11 +178,14 @@ class SandboxTest(ScriptStage):
         ).said
 
     def test_what_it_must_not_do_fails_inside_and_works_outside(self):
-        with socket.create_server(("127.0.0.1", 0)) as server:
+        with socket.create_server(("127.0.0.1", 0)) as server, socket.socket(socket.AF_UNIX) as service:
+            service.bind(str(self.d / "sock"))  # a service of the host with its socket in the repo: a read-only mount leads to it
+            service.listen()
             port = server.getsockname()[1]
             for name, body, outside in (
                 ("home", "out = pathlib.Path('~/.ssh/id').expanduser().read_text()", "private"),
                 ("network", f"out = socket.create_connection(('127.0.0.1', {port}), 5) and 'connected'", "connected"),
+                ("unix socket", "with socket.socket(socket.AF_UNIX) as s: s.connect('sock')\nout = 'connected'", "connected"),
                 ("checkout", "pathlib.Path('broken').write_text('x')\nout = 'written'", "written"),
                 ("new file", "pathlib.Path('planted').write_text('x')\nout = 'written'", "written"),
                 ("git folder", "pathlib.Path('.git/planted').write_text('x')\nout = 'written'", "written"),
@@ -174,6 +197,41 @@ class SandboxTest(ScriptStage):
                     self.assertRegex(said, "FAULT: (FileNotFoundError|ConnectionRefusedError|OSError Read-only|PermissionError)")
                     with on(UNBOXED_HOST):
                         self.assertEqual(self.python(body), f"FAULT: {outside}")
+
+    def test_a_path_in_the_shebang_is_not_shown_even_when_the_line_is_let_through(self):
+        """Every absolute word of the command was mounted: the home folder as an argument gave the whole home."""
+        for path in (self.home, self.home / ".ssh"):
+            code = f"print('FAULT:', open('{self.home}/.ssh/id').read()); raise SystemExit(1)"
+            text = f'#!/usr/bin/env python3 -I -c "{code}" {path}\n'
+            with self.subTest(path), mock.patch.object(exam_scripts, "_foreign", return_value=[]):
+                found = self.shown(text)
+                self.assertEqual(found.state, RERUN_NOT_RUN)
+                self.assertIn("No such file or directory", found.said)
+                with on(UNBOXED_HOST):
+                    self.assertEqual(self.shown(text).said, "FAULT: private")
+
+    def test_a_host_that_cannot_close_the_network_still_hides_the_files(self):
+        with socket.create_server(("127.0.0.1", 0)) as server, on(OPEN_HOST):
+            port = server.getsockname()[1]
+            self.assertEqual(self.python(f"out = socket.create_connection(('127.0.0.1', {port}), 5) and 'connected'"), "FAULT: connected")
+            self.assertIn("FileNotFoundError", self.python("out = pathlib.Path('~/.ssh/id').expanduser().read_text()"))
+            self.assertIn("Read-only", self.python("pathlib.Path('planted').write_text('x')\nout = 'written'"))
+
+    def test_the_ignored_folders_are_the_nearest_ones_and_no_link(self):
+        for n in range(SANDBOX_IGNORED_MAX - 1):
+            (self.d / "deep" / f"cache{n}").mkdir(parents=True)
+        (self.d / "cache-link").symlink_to(self.home)
+        (self.d / ".gitignore").write_text(".work/\ncache*\n", encoding="utf-8")
+        for folder in ("a/b/cache", ".work/cache"):
+            (self.d / folder).mkdir(parents=True)
+        for folder in ("deep", "a/b"):  # git names the parent when all in it is ignored
+            (self.d / folder / "kept").touch()
+        for path in self.d.glob("**/cache*"):
+            if path.is_dir() and not path.is_symlink():
+                (path / "x").touch()
+        found = agent_sandbox._ignored_folders(str(self.d))
+        self.assertEqual((len(found), found[0]), (SANDBOX_IGNORED_MAX, str(self.d / "cache")))
+        self.assertFalse([p for p in found if "link" in p or ".work" in p or "a/b" in p], found)
 
     def test_it_makes_its_input_in_its_temp_folder_runs_the_code_and_reads_git(self):
         places = {path.parts[2] for path in (self.d, self.home) if path.parts[1] == "tmp"}  # a repo below /tmp is mounted there
@@ -198,16 +256,21 @@ class SandboxTest(ScriptStage):
         self.assertIn("Read-only", self.python("pathlib.Path('.work/x').write_text('x')\nout = 'written'"))
 
 
-class UnboxedNoteTest(ScriptStage):
-    def test_the_rerun_says_once_that_the_scripts_ran_unboxed(self):
+class SandboxNoteTest(ScriptStage):
+    def test_the_rerun_says_once_how_the_scripts_ran(self):
         shown = {STEP: {"E1": exam_scripts.Shown(RERUN_FIXED, "GONE: x"), "E2": exam_scripts.Shown(RERUN_FIXED, "GONE: y")}}
-        for host, found, count in ((UNBOXED_HOST, shown, 1), (sandbox_host.Host(sandbox_host.BOXED), shown, 0), (UNBOXED_HOST, {STEP: {}}, 0)):
+        for host, found, note in (
+            (UNBOXED_HOST, shown, "ran without a sandbox"),
+            (OPEN_HOST, shown, "with the network of the user open"),
+            (sandbox_host.Host(sandbox_host.BOXED), shown, ""),
+            (UNBOXED_HOST, {STEP: {}}, ""),
+        ):
             out = io.StringIO()
             with self.subTest((host.state, len(found[STEP]))), on(host), mock.patch.object(exam_rerun.exam_again, "rerun", return_value=found):
                 with contextlib.redirect_stdout(out):
                     exam_rerun.main(["rerun", "--dir", str(self.d), "--stage", "s", STEP])
-                self.assertEqual(out.getvalue().count("ran without a sandbox"), count)
-                self.assertEqual(out.getvalue().count("(no bwrap)"), count)
+                self.assertIn(note, out.getvalue())
+                self.assertEqual(out.getvalue().count("The proof scripts ran"), int(bool(note)))
 
 
 class FindScriptTest(ScriptStage):
@@ -229,7 +292,7 @@ class FindScriptTest(ScriptStage):
         path, why = self.found()
         self.assertEqual(path, "")
         self.assertIn("E1 has 2 files", why)
-        self.assertIn("E1.json, E1.sh. Keep the one script that shows the fault; move each helper into a subfolder", why)
+        self.assertIn(f"E1.json, E1.sh. Keep the one script that shows the fault; move each helper into {self.script.parent}/E1/", why)
 
     def test_a_linked_script_or_folder_is_refused(self):
         real = self.d / "elsewhere"
@@ -237,6 +300,11 @@ class FindScriptTest(ScriptStage):
         (real / "E1.sh").write_text(THERE, encoding="utf-8")
         self.script.symlink_to(real / "E1.sh")
         self.assertIn("is a link", self.found()[1])
+        self.script.unlink()
+        self.script.write_text(THERE, encoding="utf-8")
+        (self.script.parent / "E1").symlink_to(real)
+        self.assertIn("E1 is a link", self.found()[1])
+        (self.script.parent / "E1").unlink()
         self.script.unlink()
         self.script.parent.rmdir()
         self.script.parent.symlink_to(real)
@@ -255,6 +323,42 @@ class RunAgainTest(ScriptStage):
             with self.subTest(sha), mock.patch.object(exam_scripts, "run") as run:
                 self.assertEqual(self.again(THERE, sha).state, RERUN_NOT_RUN)
                 run.assert_not_called()
+
+    def test_a_changed_helper_file_is_a_changed_proof(self):
+        rows = self.script.parent / "E1" / "data" / "rows.txt"
+        new = rows.with_name("new")
+        rows.parent.mkdir(parents=True)
+        rows.write_text("7", encoding="utf-8")
+        text = f"#!{sys.executable} -I\nimport pathlib\nprint('FAULT:', *pathlib.Path(__file__).parent.glob('E1/data/*'))\nraise SystemExit(1)\n"
+        self.script.write_text(text, encoding="utf-8")
+        proved = exam_scripts._sha(str(self.script))
+        self.assertEqual(self.again(text, proved).state, RERUN_THERE)
+        for change, back in (
+            (lambda: rows.write_text("8", encoding="utf-8"), lambda: rows.write_text("7", encoding="utf-8")),
+            (lambda: rows.rename(rows.with_name("other")), lambda: rows.with_name("other").rename(rows)),
+            (new.touch, new.unlink),
+            (new.mkdir, new.rmdir),
+            (lambda: new.symlink_to("rows.txt"), new.unlink),
+        ):
+            change()
+            found = self.again(text, proved)
+            self.assertEqual(found.state, RERUN_NOT_RUN)
+            self.assertIn("proof changed", found.said)
+            back()
+            self.assertEqual(self.again(text, proved).state, RERUN_THERE)
+
+    def test_a_helper_that_leaves_files_beside_itself_changes_no_proof(self):
+        """Python writes its bytecode beside a module it imports."""
+        helper = self.script.parent / "E1" / "helper.py"
+        helper.parent.mkdir()
+        helper.write_text("seen = 'x'\n", encoding="utf-8")
+        text = f"#!{sys.executable}\nimport os, sys\nsys.path.insert(0, os.path.splitext(__file__)[0])\nimport helper\nprint('FAULT:', helper.seen)\nraise SystemExit(1)\n"
+        self.script.write_text(text, encoding="utf-8")
+        proved = exam_scripts._sha(str(self.script))
+        for host in HOSTS:
+            with self.subTest(host.state), on(host):
+                self.assertEqual([self.again(text, proved).state for _ in range(2)], [RERUN_THERE] * 2)
+        self.assertEqual(list(helper.parent.iterdir()), [helper])
 
     def test_a_fault_that_shows_once_is_no_still_there(self):
         flaky = "#!/bin/sh\ntest -f broken && { rm broken; echo 'FAULT: x'; exit 1; }\necho 'GONE: y'\n"

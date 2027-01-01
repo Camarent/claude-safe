@@ -1,5 +1,6 @@
 """A stage made from two backlog entries, run by the phase harness up to its audits, and the report text of a stub examiner."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -10,7 +11,14 @@ L8 = "- L8 2026-12-30 [bug] the total is wrong | done: the total counts each row
 FAULT = {"id": "E1", "severity": "high", "how": "ran", "scope": "entry", "new": True, "kind": "code", "text": "store.py save: 3 rows in, 1 row out"}
 
 
+# a proof script for FAULT: the file `broken` in the repo is the fault
+THERE = "#!/bin/sh\ntest -f broken && { echo 'FAULT: 3 rows in, 1 out'; exit 1; }\necho 'GONE: 3 rows out'\n"
 ANSWERS_FAULT = "Answers: audit-exam-L7/E1\n"  # the header of a fix task for FAULT
+
+
+def sha_of(text):
+    """-> the hash `cs-report write` notes for a script with TEXT and no helper folder."""
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def fixed(rows, answer="fixed"):

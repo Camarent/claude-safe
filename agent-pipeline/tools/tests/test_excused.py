@@ -14,8 +14,8 @@ from pipeline import examiner, excused
 from pipeline.briefs import prompt_for
 from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REPORT_STEP, project, report_input_path
 from pipeline.report_marks import status_fence
+from tests.support.criteria_texts import ENTRY, FIRST, REWRITTEN, task
 from tests.support.tmpdirs import tracked_mkdtemp
-from tests.test_plan_criteria import ENTRY, FIRST, REWRITTEN, task
 
 CAP = {"does": "a session with no transcript and a cap set gets cap_hit true", "because": "the rule C2 asks for, so not a defect", "against": "none"}
 MARKS = {

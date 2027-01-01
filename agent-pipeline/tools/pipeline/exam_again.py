@@ -34,7 +34,7 @@ from .configuration.entry_flow import (
 from .configuration.event_causes import EVENT_ASKED_KEY, FIRST_FIX_PLAN
 from .configuration.status_marks import ANSWER_FIXED, ANSWER_OPEN, FINDING_ID_KEY, MARK_EARLIER, MARK_EXAMINATION, MARK_VERDICT
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
-from .exam_scripts import Shown, run_again, scripts_folder
+from .exam_scripts import Shown, run_again, sandbox_note, scripts_folder
 from .examiner import blocking_findings, entry_part, place_part, report_part
 from .feature_entries import entries_of_text, entry_of_step, stage_entries
 from .fix_cover import drops_of, round_texts
@@ -190,7 +190,9 @@ def _findings_part(a, k: str, asked: list[dict], drops: dict[str, str]) -> str:
         return text + (f"\n  the fix plan left it out as wrong: {drops[ref(row)]}" if ref(row) in drops else "")
 
     return (
-        " The earlier findings:\n" + "\n".join(map(line, asked)) + f"\nAnswer each in the JSON object: {ANSWERS_SHAPE} One whose script says "
+        " The earlier findings:\n"
+        + "\n".join([*map(line, asked), *filter(None, [sandbox_note()])])
+        + f"\nAnswer each in the JSON object: {ANSWERS_SHAPE} One whose script says "
         f"`{RERUN_FIXED}` is answered `{ANSWER_FIXED}`: do not run it again. Run the case of any other one yourself. A new finding gets a new id.\n"
     )
 
