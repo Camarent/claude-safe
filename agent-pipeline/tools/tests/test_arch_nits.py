@@ -15,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from pipeline import cli_orch, cli_orch_cmds, pr_checks, vibe_outputs, worktree_marks
-from pipeline.configuration import ACCEPTANCE_TIMINGS_LOG, FIX_REPORT_NAME, OUTPUT_PROTECTED_RES, WORK_DIR, pr_gates
+from pipeline.configuration import ACCEPTANCE_TIMINGS_LOG, FIX_REPORT_NAME, OUTPUT_PROTECTED_RES, WORK_DIR, outputs, pr_gates
 
 WS = "/ws"  # a workspace root for the output paths: the protection test is about the folder, not the real checkout
 STEP = "task-26"
@@ -33,12 +33,12 @@ class ProtectedOutputPatterns(unittest.TestCase):
         self.assertTrue(_matches(ACCEPTANCE_TIMINGS_LOG.format(n=3)))
 
     def test_protected_name_in_work_folder_is_refused(self):
-        self.assertTrue(vibe_outputs.protected_output(f"{WS}/{WORK_DIR}/s/{FIX_REPORT_NAME.format(ask_id='a1')}"))
-        self.assertTrue(vibe_outputs.protected_output(f"{WS}/{WORK_DIR}/s/report-a1.md"))
+        self.assertTrue(outputs.protected_output(f"{WS}/{WORK_DIR}/s/{FIX_REPORT_NAME.format(ask_id='a1')}"))
+        self.assertTrue(outputs.protected_output(f"{WS}/{WORK_DIR}/s/report-a1.md"))
 
     def test_fix_notes_file_under_docs_is_writable(self):
         real = f"{WS}/docs/fix-notes.md"
-        self.assertFalse(vibe_outputs.protected_output(real))
+        self.assertFalse(outputs.protected_output(real))
         self.assertTrue(vibe_outputs.output_allowed(real, real, (real,)))
 
 

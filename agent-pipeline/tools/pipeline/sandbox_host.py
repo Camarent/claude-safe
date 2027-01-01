@@ -9,8 +9,8 @@ import subprocess
 import tempfile
 from typing import NamedTuple
 
-from .configuration.vibe_sandbox import SANDBOX_CMD, SANDBOX_PROBE_TIMEOUT_S, SANDBOX_WHY_MAX
-from .vibe_sandbox import BASE_ARGS, NETWORK_ARGS, trial
+from .agent_sandbox import BASE_ARGS, NETWORK_ARGS, trial
+from .configuration.sandbox import SANDBOX_CMD, SANDBOX_PROBE_TIMEOUT_S, SANDBOX_WHY_MAX
 
 BOXED, OPEN_NETWORK, UNBOXED = "boxed", "open network", "unboxed"  # the states of a Host
 

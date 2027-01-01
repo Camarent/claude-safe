@@ -988,7 +988,6 @@ E501	agent-pipeline/tools/pipeline/vibe_log.py	_same_rule_rows	1
 E501	agent-pipeline/tools/pipeline/vibe_log.py	rule_of	1
 E501	agent-pipeline/tools/pipeline/vibe_log.py	stop_reason	1
 E501	agent-pipeline/tools/pipeline/vibe_outputs.py	listed_output	1
-E501	agent-pipeline/tools/pipeline/vibe_outputs.py	protected_output	1
 E501	agent-pipeline/tools/pipeline/vibe_prompt.py	_cap_line	1
 E501	agent-pipeline/tools/pipeline/vibe_prompt.py	session_inputs	2
 E501	agent-pipeline/tools/pipeline/vibe_prompt.py	stop_rule	1

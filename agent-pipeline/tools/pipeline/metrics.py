@@ -28,7 +28,7 @@ from .configuration import (
     VIBE_PROVIDER,
 )
 from .configuration.event_causes import EVENT_EXTRA_ROUND_KEY
-from .configuration.vibe_sandbox import SANDBOX_NOTE_KEY
+from .configuration.sandbox import SANDBOX_NOTE_KEY
 from .util import append_jsonl, now, read_jsonl
 
 

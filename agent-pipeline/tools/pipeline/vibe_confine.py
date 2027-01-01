@@ -14,7 +14,7 @@ import sys
 
 from . import report_guard
 from .configuration import AGENT_TOOL_TIMEOUT_S, HOOK_LIMIT_ARG, HOOK_MARK_ARG, HOOK_MIN_ARGS, HOOK_STATE_ARG, PRACTICES_DIR, TOOLS_DIR, report_input_path
-from .configuration.vibe_sandbox import SANDBOX_ARG
+from .configuration.vibe_guard import SANDBOX_ARG
 from .gate_record import QRUN_NAMES
 from .shellwords import segments_of, substitution_bodies
 from .vibe_behaviour import behaviour_reason, command_words_reason
@@ -355,7 +355,7 @@ def check(data, worktree, scratch, report="", read="", outputs=(), agent="", san
     REPORT: the one report path the brief names (or '').
     READ: the project work dir a recursive read may reach (or ''); it is a read root only, no write is allowed there.
     OUTPUTS: the listed Outputs files (vibe_outputs). AGENT: the session's agent; one that writes only its report is held to that (report_guard).
-    SANDBOXED: the session runs in vibe_sandbox, whose mounts bound every path, so a bash call keeps only the behaviour rules."""
+    SANDBOXED: the session runs in agent_sandbox, whose mounts bound every path, so a bash call keeps only the behaviour rules."""
     tool = data.get("tool_name")
     args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:

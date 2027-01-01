@@ -1,4 +1,4 @@
-"""vibe_sandbox: what a Vibe session sees and may write, the probe and its fallback, the rules that stay inside, and real escape attempts in a throwaway tree."""
+"""agent_sandbox: what a Vibe session sees and may write, the probe and its fallback, the rules that stay inside, and real escape attempts in a throwaway tree."""
 
 import io
 import os
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, metrics, provider_vibe, routed_session, sandbox_host, vibe_confine, vibe_guard, vibe_log, vibe_sandbox, worker_pool
+from pipeline import agent_sandbox, claude, metrics, provider_vibe, routed_session, sandbox_host, vibe_confine, vibe_guard, vibe_log, worker_pool
 from pipeline.configuration import (
     AGENT_TOOL_TIMEOUT_S,
     ENV_OUTPUT_FILES,
@@ -26,7 +26,7 @@ from pipeline.configuration import (
     VIBE_PROVIDER,
 )
 from pipeline.configuration.handoff import GUIDELINES_HEAD, SHARED_MARK
-from pipeline.configuration.vibe_sandbox import SANDBOX_NOTE_KEY, SESSION_MARK
+from pipeline.configuration.sandbox import SANDBOX_NOTE_KEY, SESSION_MARK
 from pipeline.util import read_jsonl
 from pipeline.vibe_behaviour import behaviour_reason
 from tests.support.tmpdirs import SHORT_SOCK_BASE, tracked_mkdtemp
@@ -79,11 +79,11 @@ class TreeCase(unittest.TestCase):
             "read_only": (str(self.home / ".vibe/.env"),),
             "path": f"{self.home}/.local/bin:/usr/bin:/bin",
         }
-        return vibe_sandbox.Box(**{**fields, **over})
+        return agent_sandbox.Box(**{**fields, **over})
 
     def mounted(self, **over):
         """-> {place: kind} of the sandbox command for the box."""
-        with vibe_sandbox.entered(self.box(**over)) as start:
+        with agent_sandbox.entered(self.box(**over)) as start:
             words = start.words
         kinds, i = {}, 1
         width = {"--ro-bind": 3, "--bind": 3, "--overlay-src": 2, "--overlay": 4, "--tmp-overlay": 2, "--tmpfs": 2}
@@ -98,7 +98,7 @@ class TreeCase(unittest.TestCase):
 class MountsTest(TreeCase):
     def test_only_the_job_folders_and_the_git_parts_of_a_commit_are_writable(self):
         kinds = self.mounted()
-        with vibe_sandbox.entered(self.box()) as start:
+        with agent_sandbox.entered(self.box()) as start:
             words = start.words
         common = self.proj / ".git"
         writable = {p for p, kind in kinds.items() if kind == "--bind"}
@@ -121,7 +121,7 @@ class MountsTest(TreeCase):
             self.assertNotIn(str(place), kinds)
 
     def test_a_folder_comes_before_what_is_in_it_and_turns_read_only_last(self):
-        with vibe_sandbox.entered(self.box()) as start:
+        with agent_sandbox.entered(self.box()) as start:
             words = start.words
         places = [words.index(str(p)) for p in (self.home, self.proj / ".work", self.scratch)]
         self.assertEqual(places, sorted(places))
@@ -216,7 +216,7 @@ class HostDecidesTest(unittest.TestCase):
 
     def test_a_host_with_the_whole_sandbox_boxes_the_session_and_says_nothing(self):
         self.assertEqual(self.session(sandbox_host.BOXED), {"provider": VIBE_PROVIDER})
-        self.assertIs(self.vibe.call_args.kwargs["sandbox"], vibe_sandbox.entered)
+        self.assertIs(self.vibe.call_args.kwargs["sandbox"], agent_sandbox.entered)
         self.assertEqual(self.err.getvalue(), "")
 
     def test_a_host_that_cannot_close_the_network_sends_the_step_to_claude(self):
@@ -276,7 +276,7 @@ class RunTest(TreeCase):
         @contextmanager
         def sandbox(box):
             boxes.append(box)
-            yield vibe_sandbox.Start(["BOX", "--"])
+            yield agent_sandbox.Start(["BOX", "--"])
 
         seen = self.run_vibe(sandbox)
         self.assertEqual(seen["argv"][:2], ["BOX", "--"])
@@ -339,7 +339,7 @@ class EscapeTest(TreeCase):
     """Each attempt runs for real; it can only reach the throwaway tree of the test."""
 
     def inside(self, script, **over):
-        with vibe_sandbox.entered(self.box(**over)) as start:
+        with agent_sandbox.entered(self.box(**over)) as start:
             return subprocess.run(
                 [*start.words, "bash", "-c", script],
                 pass_fds=start.fds,
@@ -394,7 +394,7 @@ class EscapeTest(TreeCase):
         command.chmod(0o755)
         args = claude.with_system(claude.claude_args("dev", "m", None, "THE-TASK", str(self.proj)), f"{SHARED_MARK} {GUIDELINES_HEAD} THE-RULES")
         env = {ENV_SCRATCH_DIR: str(self.scratch), ENV_REPORT_FILE: str(self.report)}
-        with mock.patch.object(vibe_sandbox, "entered", wraps=vibe_sandbox.entered) as entered:
+        with mock.patch.object(agent_sandbox, "entered", wraps=agent_sandbox.entered) as entered:
             routed_session._vibe_run(ROUTE, args, str(self.worktree), 60, env, {"vibe_cmd": [str(command)], "sleep": lambda _s: None})
         entered.assert_called()
         seen = (self.worktree / "seen.txt").read_text(encoding="utf-8")
@@ -494,7 +494,7 @@ class EscapeTest(TreeCase):
     def test_the_run_leaves_no_folder_behind(self):
         own = self.root / "tmp"
         own.mkdir()
-        with mock.patch.object(vibe_sandbox.tempfile, "tempdir", str(own)):
+        with mock.patch.object(agent_sandbox.tempfile, "tempdir", str(own)):
             self.inside(f"echo r > {self.report}")
         self.assertEqual((self.report.read_text(), os.listdir(own)), ("r\n", []))
 
@@ -518,9 +518,9 @@ class EscapeTest(TreeCase):
                 self.assertEqual((os.listdir(self.proj / ".work"), (self.proj / "w").exists(), done.stdout), (["s"], False, "t\n"))
 
     def test_a_plan_review_writes_the_report_its_environment_names(self):
-        env = {ENV_REPORT_FILES: str(self.report), ENV_SCRATCH_DIR: str(self.scratch), "VIBE_HOME": str(self.out)}
+        env = {ENV_REPORT_FILES: str(self.report), ENV_SCRATCH_DIR: str(self.scratch)}
         boxes: list = []
-        vibe_sandbox.starter(boxes.append, ("true",), str(self.proj), env, str(self.home), ((), ()))(str(self.out))
+        agent_sandbox.starter(boxes.append, ("true",), str(self.proj), env, str(self.home), ((), ()), (str(self.out), ()))(str(self.out))
         self.assertEqual(boxes[0].reports, [str(self.report)])
 
     def test_an_architect_changes_the_plan_files_of_its_own_stage_and_nothing_else(self):
@@ -562,7 +562,7 @@ class NetworkTest(TreeCase):
 
     def python(self, code, *args, far=None, **over):
         """-> what CODE prints inside, as words. FAR: the far side of an allowed host."""
-        with vibe_sandbox.entered(self.box(**over), (far or Far()).dial) as start:
+        with agent_sandbox.entered(self.box(**over), (far or Far()).dial) as start:
             argv = [*start.words, sys.executable, "-I", "-c", code, *args]
             env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
             done = subprocess.run(argv, pass_fds=start.fds, env=env, capture_output=True, text=True, timeout=60, check=False)

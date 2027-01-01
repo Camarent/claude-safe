@@ -1,10 +1,21 @@
-"""The files a vibe dev run may never write, even when its task's Outputs line lists them (vibe_outputs.protected_output): driver state, plan, task, verdict and report files."""
+"""The files a session of a second provider may never write, even when its task's Outputs line lists them (protected_output): driver state, plan, task, verdict and report files."""
 
 import importlib
+import os
 import pkgutil
 import re
 
-from .layout import AUDIT_DIFF_SLICE_NAME, AUDIT_FILE_RE, FIX_REPORT_NAME, SCOPE_FILE_RE, TASK_FILE_RE, TASKGATES_FILE_RE, UNRUN_FILE_NAME, VERDICT_FILE_RE
+from .layout import (
+    AUDIT_DIFF_SLICE_NAME,
+    AUDIT_FILE_RE,
+    FIX_REPORT_NAME,
+    SCOPE_FILE_RE,
+    TASK_FILE_RE,
+    TASKGATES_FILE_RE,
+    UNRUN_FILE_NAME,
+    VERDICT_FILE_RE,
+    WORK_DIR,
+)
 from .limits import ACCEPTANCE_TIMINGS_LOG
 
 STATE_NAME_SUFFIXES = ("_FILE", "_LOG", "_NAME", "_MARKER", "_LOCK")  # constant name endings that name a driver state file in a configuration module
@@ -73,3 +84,13 @@ OUTPUT_PROTECTED_RES = (
     _name_re(AUDIT_DIFF_SLICE_NAME),
     _name_re(UNRUN_FILE_NAME),
 )  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, the timing and fix report names, the diff slices and the unrun test lists (from their format constants)
+
+
+def protected_output(real) -> bool:
+    """True for a file an agent session of a second provider never writes, even when its task lists it:
+    plan, task, driver state, review and verdict files inside the work folder.
+    A protected name outside the work folder (a fix notes file under docs) is no driver file."""
+    if WORK_DIR not in os.path.normpath(real).split(os.sep)[:-1]:
+        return False
+    name = os.path.basename(real)
+    return name in OUTPUT_PROTECTED_NAMES or any(re.match(pattern, name) for pattern in OUTPUT_PROTECTED_RES)

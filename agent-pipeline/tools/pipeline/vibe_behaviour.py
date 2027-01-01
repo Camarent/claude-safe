@@ -1,10 +1,10 @@
 """vibe_behaviour: the rules of a Vibe bash call that are not about where it reads or writes.
 
-They hold with and without the sandbox (vibe_sandbox): commits through wt.py, no push, no git settings that change what git runs, test runs through cs-qrun.
+They hold with and without the sandbox (agent_sandbox): commits through wt.py, no push, no git settings that change what git runs, test runs through cs-qrun.
 Inside the sandbox they are the only bash rules: the mounts bound every read and write, so pipes, `;`, redirects, globs, `-r` and `find` pass.
 """
 
-from .configuration.vibe_sandbox import SANDBOX_FIND_RUNS
+from .configuration.vibe_guard import SANDBOX_FIND_RUNS
 from .shellwords import segments_of, substitution_bodies
 from .vibe_brace import command_word_reason, shell_commands
 from .vibe_cd import xargs_argv

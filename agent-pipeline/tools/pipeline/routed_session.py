@@ -10,10 +10,10 @@ import functools
 import sys
 from typing import Any
 
-from . import claude, provider_vibe, providers, sandbox_host, vibe_prompt, vibe_sandbox
+from . import agent_sandbox, claude, provider_vibe, providers, sandbox_host, vibe_prompt
 from . import session as session_mod
 from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_REPORT_ONLY_NOTE, VIBE_TURN_CAP_MARK
-from .configuration.vibe_sandbox import OPEN_NETWORK_NOTE, SANDBOX_NOTE_KEY, UNBOXED_NOTE
+from .configuration.sandbox import OPEN_NETWORK_NOTE, SANDBOX_NOTE_KEY, UNBOXED_NOTE
 
 NOT_RUN = "not_run"  # key of the result of a session that was not started
 
@@ -37,7 +37,7 @@ def _sandbox_of(provider) -> tuple[Any, str, bool]:
     network refuses the session; a host that gives no sandbox at all runs it under the text guard."""
     host = sandbox_host.host()
     if host.state == sandbox_host.BOXED:
-        return vibe_sandbox.entered, "", True
+        return agent_sandbox.entered, "", True
     refused = host.state == sandbox_host.OPEN_NETWORK
     note = (OPEN_NETWORK_NOTE if refused else UNBOXED_NOTE).format(provider=provider, why=host.why)
     _tell(note)
