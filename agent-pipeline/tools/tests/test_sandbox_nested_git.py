@@ -149,10 +149,13 @@ class SubmoduleOptionTest(NestedGitCase):
         (self.proj / ".gitmodules").write_text(f'[submodule "{name}"]\n\tpath = subm\n\tignore = none\n')
 
     def test_a_status_of_the_outer_repo_runs_nothing_from_an_unpopulated_submodule_folder(self):
+        """Two halves. The option half: diff.ignoreSubmodules=dirty is in the args gitx passes, checked by its own assertion, which turns red
+        when the option is removed from SESSION_GIT_ARGS. The marker half: the session mark sets core.fsmonitor=false, which hides the
+        planted monitor program; it proves only that setting, not the option."""
         self.ignore_none_section("subm")
+        self.assertIn("diff.ignoreSubmodules=dirty", gitx._safe_args(self.proj))
         gitx.run(self.proj, "status")
         self.assertFalse(self.marker.exists())
-        self.assertIn("diff.ignoreSubmodules=dirty", gitx._safe_args(self.proj))
 
     def test_a_submodule_section_named_otherwise_than_its_folder_runs_nothing_either(self):
         self.ignore_none_section("other")

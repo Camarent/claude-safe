@@ -297,6 +297,44 @@ class TaskTreeUnitTest(_Repo):
         with open(f"{root}/old.cache", encoding="utf-8") as f:
             self.assertEqual(f.read(), "before")
 
+    def test_an_ignored_file_the_run_deletes_is_put_back_with_its_old_bytes(self):
+        with open(f"{self.m}/.gitignore", "w", encoding="utf-8") as f:
+            f.write("*.cache\n")
+        sh("-C", self.m, "add", ".gitignore")
+        sh("-C", self.m, "commit", "-qm", "ignore")
+        root = self._job()
+        with open(f"{root}/old.cache", "w", encoding="utf-8") as f:
+            f.write("before")
+
+        def run_in(r, cmds):
+            os.remove(f"{r}/old.cache")
+            return [(c, 1, 0, "") for c in cmds]
+
+        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": (True, "")})
+        with open(f"{root}/old.cache", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "before")
+
+    def test_a_directory_replacing_an_ignored_file_leaves_the_task_unchecked_and_restores_the_rest(self):
+        with open(f"{self.m}/.gitignore", "w", encoding="utf-8") as f:
+            f.write("*.cache\n")
+        sh("-C", self.m, "add", ".gitignore")
+        sh("-C", self.m, "commit", "-qm", "ignore")
+        root = self._job()
+        for name in ("old.cache", "other.cache"):
+            with open(f"{root}/{name}", "w", encoding="utf-8") as f:
+                f.write("before")
+
+        def run_in(r, cmds):
+            os.remove(f"{r}/old.cache")
+            os.mkdir(f"{r}/old.cache")  # an empty directory: git lists no ignored file under it
+            with open(f"{r}/other.cache", "w", encoding="utf-8") as f:
+                f.write("after")
+            return [(c, 1, 0, "") for c in cmds]
+
+        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {})
+        with open(f"{root}/other.cache", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "before")
+
     def test_ignored_files_with_non_ascii_names_are_removed_and_restored_exactly(self):
         self._ignore_cache()
         root = self._job()

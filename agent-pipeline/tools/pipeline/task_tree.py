@@ -92,6 +92,7 @@ def _restore(root, before: set[str], store: str, stats: dict[str, tuple[int, int
     gitx.try_run(root, "clean", "-fdq")
     for rel in sorted((_ignored(root) or set()) - before):
         _remove_new(root, rel)
+    errors: list[OSError] = []
     for rel, (size, mtime) in sorted(stats.items()):
         path = os.path.join(root, rel)
         try:
@@ -100,8 +101,15 @@ def _restore(root, before: set[str], store: str, stats: dict[str, tuple[int, int
                 continue  # the run did not touch the file
         except OSError:  # the run removed it
             pass
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        shutil.copy2(os.path.join(store, rel), path)
+        try:
+            if os.path.isdir(path):  # copy2 would copy into it: the old file is not put back, so report it
+                raise IsADirectoryError(f"a directory sits where the ignored file {rel} was: not restored")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            shutil.copy2(os.path.join(store, rel), path)
+        except OSError as err:  # e.g. a directory now sits where the file was: keep restoring the rest
+            errors.append(err)
+    if errors:  # raised after the loop, so the caller sees the failure with every other file restored
+        raise errors[0]
 
 
 def _run_undone(root, cmds, run_in, before: set[str], store: str):
