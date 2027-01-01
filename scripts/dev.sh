@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | lockcheck | check | quick | size | public | shlint | fmt [FILE...] | fix [FILE...] | test | pytest | cov | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | stale | ruffbase [ARGS] | ruffwrite [ARGS] | nolit [ARGS] | treeguards | privnames [--write] | lintrule RULES | gate [--ext|--pytest] | clean
-#   gate: --ext runs check, dead, sec, ccn, ruffbase, nolit, lockcheck; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
-#   itest is not in --ext: it is a gates_final gate and a CI step (real project settings, opt in through PIPELINE_PROJECT_DIR)
+#   scripts/dev.sh sync | lockcheck | check | quick | size | public | shlint | fmt [FILE...] | fix [FILE...] | test | pytest | cov | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | stale | ruffbase [ARGS] | ruffwrite [ARGS] | nolit [ARGS] | treeguards | uxshots | privnames [--write] | lintrule RULES | gate | clean
+#   check runs every step of check_steps below, the same list as CI; gate runs check, then the unit suite
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,16 +42,24 @@ pytest_targets() {
   done
 }
 
-# run_steps STEP...: every STEP (a subcommand of this script) runs, also after a red one, so one run shows every finding.
+# The steps of `check`. The `checks` job of CI runs `scripts/dev.sh check`, so this one list is what both run: add a new check here, never as a step of the workflow (test_dev_sh_gate_lists.py).
+# uxshots stands first: it mostly waits for its browser, so the other steps run beside it
+check_steps=(uxshots lockcheck lint fmtcheck types public shlint links stale agentcap treeguards dead sec ccn ruffbase nolit itest)
+
+# run_steps STEP...: every STEP (a subcommand of this script) runs, two at a time, also after a red one, so one run shows every finding.
 # Exit 1 when a step is red; the output then ends with the last lines of each red step (a caller may keep only the tail of the output).
 run_steps() {
-  local step dir code failed=()
+  local step dir running=0 failed=()
   dir="$(mktemp -d)"
   for step in "$@"; do
-    code=0
-    "$root/scripts/dev.sh" "$step" >"$dir/$step" 2>&1 || code=$?
+    if [ "$running" -eq 2 ]; then wait -n || true; running=1; fi
+    { "$root/scripts/dev.sh" "$step" >"$dir/$step" 2>&1 || touch "$dir/$step.red"; } &
+    running=$((running + 1))
+  done
+  wait
+  for step in "$@"; do
     cat "$dir/$step"
-    if [ "$code" -ne 0 ]; then failed+=("$step"); fi
+    if [ -e "$dir/$step.red" ]; then failed+=("$step"); fi
   done
   for step in ${failed[@]+"${failed[@]}"}; do
     echo "--- red step: scripts/dev.sh $step"
@@ -81,7 +88,7 @@ case "${1:-}" in
   lockcheck) changes="$(uv sync --frozen --dry-run 2>&1)" || { echo "lockcheck: uv sync failed" >&2; exit 2; }   # uv error = exit 2, so only the grep below decides exit 1
          # uv prints one " + pkg", " - pkg" or " ~ pkg" line per change; none = the venv matches uv.lock
          if grep -q '^ [-+~] ' <<< "$changes"; then echo "venv differs from uv.lock: run scripts/dev.sh sync" >&2; exit 1; fi ;;
-  check) run_steps lint fmtcheck types public shlint links stale agentcap treeguards ;;
+  check) run_steps "${check_steps[@]}" ;;
   quick) run_steps size ruffbase ;;   # a few seconds: the dev_end_check_cmd of pipeline.json, run at each job commit
   lint)  run ruff check . ;;
   fmtcheck) run ruff format --check . ;;
@@ -90,7 +97,7 @@ case "${1:-}" in
   agentcap) "$root/scripts/dev.sh" pytest agent-pipeline/tools/tests/test_agent_rules.py ;;   # the agent cap test: the pytest case sets ORCH_AGENTS_DIR
   stale) run python3 -I agent-pipeline/tools/stale_names.py ;;   # docs name check: every command, flag, setting and file name in a doc's code formatting must exist (exceptions in stale_names_allow.json)
   public) run python3 -I agent-pipeline/tools/public_words_baseline.py --check ;;   # public-words gate: forbidden words, home and root paths, private names, internal paths vs the baseline
-  shlint) "$root/scripts/lint-tools.sh" ;;   # runs shellcheck (runner scripts, scripts/*.sh) and hadolint (Dockerfile), pinned like CI; fetched once into DEV_UV_DIR/tools
+  shlint) "$root/scripts/lint-tools.sh" ;;   # runs shellcheck (runner scripts, scripts/*.sh) and hadolint (Dockerfile), pinned by sha256; fetched once into DEV_UV_DIR/tools
   fmt)   run ruff format "${@:2}" ;;   # format the given files (the dev brief's dev_format_cmd); no args = the whole tree
   fix)   if [ $# -gt 1 ]; then fix_files "${@:2}"; exit 0; fi   # the given files (dev_fix_cmd of pipeline.json); no args = the whole tree
          run ruff format . ; run ruff check --fix --unfixable F401 . ;;   # format first (check exits 1 while findings remain); F401 stays manual: some "unused" imports are re-exports
@@ -108,12 +115,8 @@ case "${1:-}" in
   sec)   run bandit -q -r agent-pipeline/tools scripts -x agent-pipeline/tools/tests -s B404,B603,B606,B607 ;;   # B404/B603/B606/B607: the tools drive git, node, lp by design; B604/B608 are reviewed with an inline nosec + reason
   links) run python3 -I agent-pipeline/tools/docs_links.py docs README.md ;;   # relative links and #anchors in the docs (stdlib; lychee trial fell back here, see docs_links.py)
   ccn)   ccn_check "${@:2}" ;;   # complexity limit: fails (exit 1) and lists every function over CCN 15; every function is under it since 2026-11-09, so there is no baseline
-  gate)  case "${2:-}" in   # the recursion uses the absolute path: the script cd's to its root
-           --ext)    "$root/scripts/dev.sh" check && "$root/scripts/dev.sh" dead && "$root/scripts/dev.sh" sec && "$root/scripts/dev.sh" ccn && "$root/scripts/dev.sh" ruffbase && "$root/scripts/dev.sh" nolit && "$root/scripts/dev.sh" lockcheck ;;
-           --pytest) "$root/scripts/dev.sh" test ;;
-           "")       "$root/scripts/dev.sh" gate --ext && "$root/scripts/dev.sh" gate --pytest ;;
-           *)        echo "usage: scripts/dev.sh gate [--ext|--pytest]" >&2; exit 2 ;;
-         esac ;;
+  uxshots) NODE_OPTIONS=--experimental-websocket node --test agent-pipeline/tools/test_ux_shots.js ;;   # the UX shots helper against a real browser (needs node and Chrome or Chromium)
+  gate)  "$root/scripts/dev.sh" check && "$root/scripts/dev.sh" test ;;   # the checks and the unit suite
   clean) rm -rf "$uvdir" "$root/.ruff_cache" "$root/.mypy_cache" "$root/.pytest_cache" "$root/.coverage" ;;
-  *)     sed -n '2,3p' "$0"; exit 2 ;;
+  *)     sed -n '2,4p' "$0"; exit 2 ;;
 esac

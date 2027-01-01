@@ -86,29 +86,6 @@ def dockerfile_arg(name):
     return match.group(1) if match else None
 
 
-HADOLINT_SHA256 = "56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010"
-
-
-def step_running(job, text):
-    return next(step for step in ci_steps(job) if text in step.get("run", ""))
-
-
-class CiLintStepsTest(unittest.TestCase):
-    def test_shellcheck_step_lints_the_runner_scripts(self):
-        runs = [step.get("run", "") for step in ci_steps()]
-        self.assertIn("shellcheck --severity=warning run.sh entrypoint.sh scripts/*.sh", runs)
-
-    def test_hadolint_step_pins_release_and_checks_sha_before_run(self):
-        run = step_running("checks", "hadolint --failure-threshold error Dockerfile")["run"]
-        self.assertIn("releases/download/v2.12.0/hadolint-Linux-x86_64", run)
-        self.assertIn(HADOLINT_SHA256, run)
-        self.assertLess(run.index("sha256sum -c"), run.index("hadolint --failure-threshold error Dockerfile"))
-
-    def test_node_step_runs_ux_shots_with_websocket_flag(self):
-        step = step_running("checks", "node --test agent-pipeline/tools/test_ux_shots.js")
-        self.assertEqual(step["env"]["NODE_OPTIONS"], "--experimental-websocket")
-
-
 class CiTestBinariesTest(unittest.TestCase):
     def test_search_binaries_are_installed_before_the_tests_run(self):
         # lsp.textrefs runs `rg`, lsp.symbols runs `ctags`; the hosted runner image ships neither.

@@ -215,13 +215,11 @@ Invented names, in plain words:
 ### Development workflow
 
 `master` is the only long-lived branch. Work happens on a short-lived branch, goes through a pull request, and is
-squash-merged once the GitHub `ci` workflow (`.github/workflows/ci.yml`) is green. Its `checks` job runs, in order:
-`scripts/dev.sh sync`, `lockcheck`, the installs for the binary-dependent tests, `scripts/dev.sh check`, `dead`, `sec`, `ccn`,
-`ruffbase`, `nolit`, `links`, shellcheck over the runner scripts, hadolint over the Dockerfile, the node test for the
-UX shots helper, `itest`, and the combined coverage of the `cov-shard` jobs (`scripts/dev.sh cov` in five shards) with its upload. Its `secrets` job runs gitleaks over the full
-history, and its `privacy` job runs the personal-address blocklist. Before opening the PR run the same
-checks locally: `scripts/dev.sh gate --ext` (`check`, `dead`, `sec`, `ccn`, `ruffbase`, `nolit`, `lockcheck`), then
-`scripts/dev.sh cov`. `check` also runs shellcheck and hadolint through `shlint`. `scripts/pr-gate.sh` (`cs-pr-gate`)
+squash-merged once the GitHub `ci` workflow (`.github/workflows/ci.yml`) is green. Its `checks` job sets up the runner, runs
+`scripts/dev.sh check`, and combines the coverage of the `cov-shard` jobs (`scripts/dev.sh cov` in five shards) with its
+upload. Its `secrets` job runs gitleaks over the full history, and its `privacy` job runs the personal-address blocklist.
+Before opening the PR run the same locally: `scripts/dev.sh check`, then `scripts/dev.sh cov`. The steps of `check` stand in one
+list, `check_steps` in `scripts/dev.sh`; a new check goes there and never into the workflow. `scripts/pr-gate.sh` (`cs-pr-gate`)
 adds the container suite, which CI does not run (it needs the `claude-safe:rust` image).
 
 ### Setting up a new machine

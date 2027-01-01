@@ -1,6 +1,6 @@
 # CI time and recent failures
 
-Research note on workflow `ci` (file `.github/workflows/ci.yml`). Data: `gh run list -R <owner>/<repo> --workflow ci --limit 25` (`--workflow` takes the workflow name or file name), `gh run view <id> -R <owner>/<repo> --json jobs`, `gh run view <id> -R <owner>/<repo> --log-failed`, all on the 25 runs up to 2026-12-27 19:48Z.
+Research note on workflow `ci` (file `.github/workflows/ci.yml`). Since 2027-01 the static steps below run inside one `scripts/dev.sh check`, two at a time. Data: `gh run list -R <owner>/<repo> --workflow ci --limit 25` (`--workflow` takes the workflow name or file name), `gh run view <id> -R <owner>/<repo> --json jobs`, `gh run view <id> -R <owner>/<repo> --log-failed`, all on the 25 runs up to 2026-12-27 19:48Z.
 
 ## 1. Seconds per step, job `checks`
 

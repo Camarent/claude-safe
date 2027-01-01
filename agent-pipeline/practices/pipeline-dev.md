@@ -55,13 +55,13 @@ Agent (a file in `agents/`):
 |---|---|
 | `scripts/dev.sh sync` | create the repo-local venv from `uv.lock` (all of it stays in `./.uv`) |
 | `scripts/dev.sh lockcheck` | exit 1 when the venv differs from `uv.lock` (run `sync` to fix); exit 2 when uv fails |
-| `scripts/dev.sh check` | ruff lint, ruff format check, mypy, docs and tree guards; runs every step and names each red one. Must be clean |
+| `scripts/dev.sh check` | every check of CI's `checks` job, from the one list `check_steps` in `scripts/dev.sh`; runs every step and names each red one. Must be clean. A new check goes into that list, never into the workflow |
 | `scripts/dev.sh fix` | ruff format + safe autofixes (F401 manual: some unused imports are re-exports) |
 | `scripts/dev.sh test [PATTERN...]` | unit and synthetic tests via `ptest.py` (parallel); `dev.sh pytest` = serial for `-k`; container-only tests skip with "container only: X not installed" |
-| `scripts/dev.sh itest` | opt-in: needs `PIPELINE_PROJECT_DIR` (exits 2 without it); the project is read, never modified |
+| `scripts/dev.sh itest` | integration tests on this repo's settings, or on the project in `PIPELINE_PROJECT_DIR`; the project is read, never modified; a step of `check` |
 | `scripts/dev.sh cov` | tests with branch coverage; fails below `fail_under` (90) |
-| `scripts/dev.sh dead` / `sec` | vulture / bandit (reviewed skips and `# nosec Bxxx  # reason` markers) |
-| `scripts/dev.sh gate [--ext\|--pytest]` | task gate split to fit one step timeout: `--ext` = check, dead, sec, ccn, ruffbase, nolit, lockcheck; `--pytest` = `dev.sh test`; no flag runs both |
+| `scripts/dev.sh dead` / `sec` | steps of `check`: vulture / bandit (reviewed skips and `# nosec Bxxx  # reason` markers) |
+| `scripts/dev.sh gate` | `check`, then `dev.sh test` |
 | `scripts/dev.sh clean` | delete `./.uv` and all caches: the host is clean again |
 
 Cache: every dev.sh tool lives in `./.uv` (or `DEV_UV_DIR`; worktrees share one venv: `sync` prints a shared-venv notice and syncs through the link).

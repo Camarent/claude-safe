@@ -1,7 +1,8 @@
-"""Shared by the CI drift and gate-list tests: a scratch project with a pipeline.json and a ci.yml, and this repo's own pipeline.json."""
+"""Shared by the CI drift and gate-list tests: a scratch project with a pipeline.json and a ci.yml, this repo's own pipeline.json, and the check steps of its dev script."""
 
 import json
 import os
+import re
 
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -21,3 +22,11 @@ def make(cfg, ci):
 def repo_cfg():
     with open(os.path.join(REPO, "pipeline.json"), encoding="utf-8") as f:
         return json.load(f)
+
+
+def check_steps(dev_text):
+    """-> [dev.sh subcommand] of the check_steps list in DEV_TEXT, which `scripts/dev.sh check` runs here and in CI."""
+    listed = re.search(r"^check_steps=\(([^)]*)\)", dev_text, re.MULTILINE)
+    if listed is None or 'check) run_steps "${check_steps[@]}"' not in dev_text:
+        raise AssertionError("scripts/dev.sh check does not run check_steps")
+    return listed[1].split()
