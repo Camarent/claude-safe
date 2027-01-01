@@ -173,11 +173,12 @@ def misplaced_report_why(path, cwd, report):
     return REPORT_PLACE_WHY.format(path=path, source=report_input_path(report), command=REPORT_WRITE_CMD)
 
 
-def main_scratch_write(real, top):
-    """True when REAL (already resolved) is under the stage scratch dir named by ENV_SCRATCH_DIR alone (TMPDIR does not count), which sits in the main
-    checkout of the linked worktree TOP. An unset, empty, root or worktree-holding value allows nothing (real_scratch)."""
+def main_scratch_write(real, top, main, common):
+    """True when REAL (already resolved) is under the stage scratch dir named by ENV_SCRATCH_DIR alone (TMPDIR does not count), and that dir is strictly
+    inside the main checkout MAIN of the linked worktree TOP, outside its git folder COMMON. An unset, empty, root or worktree-holding value allows
+    nothing (real_scratch); so does the main checkout itself, its git folder or a folder in it."""
     s = real_scratch(os.environ.get(ENV_SCRATCH_DIR, ""), top)
-    return bool(s) and under(real, s)
+    return bool(s) and under(s, main) and s != main and not under(s, common) and under(real, s)
 
 
 def main_checkout_why(path, cwd):
@@ -208,7 +209,7 @@ def main_checkout_why(path, cwd):
         or not under(real, main)
         or is_report(real)
         or is_fix_report(real.removesuffix(REPORT_INPUT_SUFFIX))  # both reports live in the main checkout's .work/ by design
-        or main_scratch_write(real, top)
+        or main_scratch_write(real, top, main, common)
     ):
         return ""
     rel = os.path.relpath(real, main)  # the same file, as a path inside the worktree

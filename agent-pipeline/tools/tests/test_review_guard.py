@@ -519,12 +519,14 @@ class MainCheckoutTest(unittest.TestCase):
 class MainScratchTest(unittest.TestCase):
     """The stage scratch dir (ENV_SCRATCH_DIR) inside the main checkout is writable from a linked worktree; nothing beside it, and no other scratch value, is."""
 
+    WT_INSIDE_MAIN = True  # the worktree lives in .wt/ of the main checkout; the subclass below puts it in a sibling folder
+
     def setUp(self):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
         self.t = os.path.realpath(t.name)
         self.main = f"{self.t}/main"
-        self.wt = f"{self.main}/.wt/job"
+        self.wt = f"{self.main}/.wt/job" if self.WT_INSIDE_MAIN else f"{self.t}/job"
         self.scratch = f"{self.main}/.work/s/tmp"
         os.makedirs(self.main)
         self.git("init", "-q", cwd=self.main)
@@ -585,6 +587,33 @@ class MainScratchTest(unittest.TestCase):
 
     def test_tmpdir_alone_gives_no_allowance(self):  # C3: only ENV_SCRATCH_DIR counts
         self.assertIn("Edit the job worktree", self.hook(f"{self.scratch}/notes.md", tmpdir=self.scratch))
+
+
+class MainScratchOutsideWorktreeTest(MainScratchTest):
+    """The same rules with the linked worktree in a sibling folder of the main checkout, not nested in it: a scratch value that reaches
+    the git folder or the main checkout itself must not open the main checkout."""
+
+    WT_INSIDE_MAIN = False
+
+    def test_main_checkout_as_scratch_denies_source_log_and_hook(self):  # C1: scratch = the main checkout
+        for path in (f"{self.main}/src/a.py", f"{self.main}/.work/s/log.md", f"{self.main}/.git/hooks/pre-commit"):
+            self.assertIn("Edit the job worktree", self.hook(path, scratch=self.main), path)
+
+    def test_folder_holding_main_as_scratch_denies_source_log_and_hook(self):  # C1: scratch = a folder holding the main checkout
+        for path in (f"{self.main}/src/a.py", f"{self.main}/.work/s/log.md", f"{self.main}/.git/hooks/pre-commit"):
+            self.assertIn("Edit the job worktree", self.hook(path, scratch=self.t), path)
+
+    def test_git_folder_as_scratch_denies_source_log_and_hook(self):  # C1: scratch = the git folder
+        for path in (f"{self.main}/src/a.py", f"{self.main}/.work/s/log.md", f"{self.main}/.git/hooks/pre-commit"):
+            self.assertIn("Edit the job worktree", self.hook(path, scratch=f"{self.main}/.git"), path)
+
+    def test_folder_in_git_folder_as_scratch_denies_source_log_and_hook(self):  # C1: scratch = a folder in the git folder
+        for path in (f"{self.main}/src/a.py", f"{self.main}/.work/s/log.md", f"{self.main}/.git/hooks/pre-commit"):
+            self.assertIn("Edit the job worktree", self.hook(path, scratch=f"{self.main}/.git/hooks"), path)
+
+    def test_scratch_under_stage_work_folder_allows_each_write_tool(self):  # C2: scratch under .work of the main checkout
+        for tool in ("Edit", "Write", "NotebookEdit"):
+            self.assertEqual(self.hook(f"{self.scratch}/notes.md", scratch=self.scratch, tool=tool), "", tool)
 
 
 # the shared parser cannot be imported: the module name is blocked, as a missing install would block it
