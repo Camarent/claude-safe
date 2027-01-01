@@ -30,6 +30,10 @@ REPORT_TOOL_ASK = (
     "The tool writes the VERDICT line and the status block: leave both out of the text. "
     "When it refuses the report, it names the wrong field: correct that in the file and run the command again. "
 )
+REPORT_PLACE_NOTE = (  # dev brief in a job worktree: a small model wrote its report input next to the worktrees instead
+    "Your report input file is the one file you write outside your job worktree. It belongs in `{folder}`, not below `{worktrees}`: copy its path from the "
+    "end of this brief."
+)
 # mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block
 MARK_VERDICT = "verdict"  # status block only: the verdict word, one of VERDICT_STRICTNESS
 MARK_COUNTS = "counts"  # {"wrong": int, "risky": int, "nit": int}: the reviewer counts line

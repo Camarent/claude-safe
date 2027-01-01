@@ -11,9 +11,6 @@ import time
 
 from .configuration import (
     ENV_IN_PTEST,
-    GIT_HEAD_MOVE_CMDS,
-    GIT_LOCK_MARKERS,
-    GIT_LOCK_RETRY_CMDS,
     GIT_LOCK_RETRY_MAX,
     GIT_LOCK_RETRY_S,
     GIT_LONG_TIMEOUT_S,
@@ -31,6 +28,7 @@ from .configuration.sandbox import (
     SESSION_GIT_ARGS,
     SESSION_MARK,
 )
+from .configuration.tuning import GIT_HEAD_MOVE_CMDS, GIT_LOCK_MARKERS, GIT_LOCK_RETRY_CMDS
 
 
 def _marked(git_folder) -> list[str] | None:

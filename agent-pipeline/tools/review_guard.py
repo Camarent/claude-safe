@@ -356,7 +356,7 @@ def main_checkout_deny(data):
     cwd = data.get("cwd") or os.getcwd()
     if not isinstance(p, str) or not p or not isinstance(cwd, str):
         return ""
-    return main_checkout_why(p, cwd)
+    return main_checkout_why(p, cwd, os.environ.get(ENV_REPORT_FILE, ""))
 
 
 def report_only_deny(data):

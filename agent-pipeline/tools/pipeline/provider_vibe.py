@@ -18,9 +18,9 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from . import gitx, vibe_guard, vibe_log
 from .agent_sandbox import Box, Start, output_files, starter, unboxed
@@ -113,6 +113,7 @@ class VibeOptions:
     sleep: Callable = time.sleep
     read_dirs: tuple = ()
     clock: Callable = time.monotonic
+    environ: Mapping[str, str] = field(default_factory=lambda: os.environ)  # the environment the sandbox start is read from, under the run's own
     sandbox: Callable[[Box], AbstractContextManager[Start]] | None = None  # agent_sandbox.entered; None: no sandbox, the text guard bounds the session
 
 
@@ -453,8 +454,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     """One vibe run for ROUTE with the scratch dir in env_extra or the process environment. OPTS: the VibeOptions of the run (see run).
     shape: the claude.usage of the caller (session.py session passes it); this module does not import claude, which imports it.
     base: the git base the job diff is checked against (vibe_guard.diff_check); None skips the check. vibe_cmd: the command, split (default VIBE_CMD).
-    sleep, clock: the wait between retries and the clock the time cap counts by (injected by tests).
-    The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
+    sleep, clock: the wait between retries and the clock the time cap counts by (injected by tests)."""
     shape, read_dirs, sleep, clock = opts.shape, opts.read_dirs, opts.sleep, opts.clock
     cmd = tuple(opts.vibe_cmd) if opts.vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
     home = os.path.expanduser("~")
@@ -465,7 +465,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
     env = {**_vibe_env(), vibe_guard.VIBE_HOME_ENV: session_home, **(env_extra or {})}
     reads = (read_dirs, vibe_guard.read_only_files(session_home, home))
-    started = starter(opts.sandbox, cmd, cwd, {**os.environ, **env}, home, reads, (session_home, vibe_log.HOOK_LOGS), PROVIDER_API_HOSTS[VIBE_PROVIDER])
+    started = starter(opts.sandbox, cmd, cwd, {**opts.environ, **env}, home, reads, (session_home, vibe_log.HOOK_LOGS), PROVIDER_API_HOSTS[VIBE_PROVIDER])
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
     cap = min(timeout, tool_setting("VIBE_TIME_CAP_S"))  # the time cap spans all attempts and backoffs: a run past it is killed (a timeout reruns on claude)
 

@@ -24,12 +24,12 @@ def report_ask(what: str, allowed: str, report: str, command: str = REPORT_WRITE
 
 def tail(a, rid, allowed, what="your full report", keys=STATUS_KEYS_TEXT) -> str:
     """The end of a brief: the scratchpad, how the report RID (WHAT, with a verdict of ALLOWED and the fields of KEYS) is written, and the reply."""
-    path = f"{WORK_DIR}/{a.stage}/{REPORTS_DIR}/report-{rid}.md"
-    source = os.path.join(os.path.abspath(a.dir), path)  # absolute: a dev session runs in its job worktree
+    stage = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)  # absolute: a dev session runs in its job worktree
+    report = os.path.join(stage, REPORTS_DIR, f"report-{rid}.md")
     return (
-        f" Scratchpad for temp files and logs: {WORK_DIR}/{a.stage}/{SCRATCH_DIR}/ (write nothing temporary elsewhere; delete what you no longer need "
+        f" Scratchpad for temp files and logs: {stage}/{SCRATCH_DIR}/ (write nothing temporary elsewhere; delete what you no longer need "
         f"when you finish)."
-        f" {report_ask(f'{what} ({path})', allowed, source, keys=keys)} Then reply with exactly: REPORT {rid}"
+        f" {report_ask(what, allowed, report, keys=keys)} Then reply with exactly: REPORT {rid}"
     )
 
 

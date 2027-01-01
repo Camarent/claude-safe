@@ -35,6 +35,7 @@ from tests.support.tunnel import ALLOWED, CLIENT, Far, hello
 
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com")
 ROUTE = {"provider": VIBE_PROVIDER, "model": "m", "max_turns": 3, "time_limit": 9}
+SESSION_ENV = {"PATH": "/usr/bin:/bin"}  # in place of the real environment: a run of these tests inside an agent session holds that session's report files
 
 
 def git(where, *args):
@@ -268,7 +269,7 @@ class RunTest(TreeCase):
 
         env = {ENV_SCRATCH_DIR: str(self.scratch), ENV_REPORT_FILE: str(self.report), ENV_OUTPUT_FILES: str(self.proj / ".work/s/x.md")}
         with mock.patch.object(provider_vibe, "subprocess", SimpleNamespace(run=process, TimeoutExpired=subprocess.TimeoutExpired)):
-            provider_vibe.run(ROUTE, "p", str(self.worktree), 5, env, ("Bash",), shape=dict, vibe_cmd=["vibe"], sandbox=sandbox)
+            provider_vibe.run(ROUTE, "p", str(self.worktree), 5, env, ("Bash",), shape=dict, vibe_cmd=["vibe"], sandbox=sandbox, environ=SESSION_ENV)
         return seen
 
     def test_the_sandbox_words_go_in_front_and_the_guard_is_told(self):
@@ -408,7 +409,7 @@ class EscapeTest(TreeCase):
         args = claude.with_system(claude.claude_args("dev", "m", None, "THE-TASK", str(self.proj)), f"{SHARED_MARK} {GUIDELINES_HEAD} THE-RULES")
         env = {ENV_SCRATCH_DIR: str(self.scratch), ENV_REPORT_FILE: str(self.report)}
         with mock.patch.object(agent_sandbox, "entered", wraps=agent_sandbox.entered) as entered:
-            routed_session._vibe_run(ROUTE, args, str(self.worktree), 60, env, {"vibe_cmd": [str(command)], "sleep": lambda _s: None})
+            routed_session._vibe_run(ROUTE, args, str(self.worktree), 60, env, {"vibe_cmd": [str(command)], "sleep": lambda _s: None, "environ": SESSION_ENV})
         entered.assert_called()
         seen = (self.worktree / "seen.txt").read_text(encoding="utf-8")
         self.assertEqual([seen.count(text) for text in (SHARED_MARK, "THE-RULES", "THE-TASK")], [1, 1, 1])

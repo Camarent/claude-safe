@@ -7,7 +7,16 @@ import os
 import re
 import subprocess
 
-from pipeline.configuration import ENV_SCRATCH_DIR, HOST_AGENT_PREFIX, QRUN_WRAPPER, REPORT_INPUT_SUFFIX, SCRATCH_ENV, WORK_DIR
+from pipeline.configuration import (
+    ENV_SCRATCH_DIR,
+    HOST_AGENT_PREFIX,
+    QRUN_WRAPPER,
+    REPORT_INPUT_SUFFIX,
+    REPORT_WRITE_CMD,
+    SCRATCH_ENV,
+    WORK_DIR,
+    report_input_path,
+)
 from pipeline.qrun_chain import is_qrun, strip_prefix
 
 PATH_KEYS = {"Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
@@ -105,6 +114,10 @@ GIT_ENV = re.compile(r"^GIT_\w+=")
 TARGET_DIR_CMDS = {"cp", "install", "ln"}  # `-t DIR` names the destination
 REDIRECT = re.compile(r"^(?:\d*|&)>>?\|?(.*)$")
 DEVNULL = "/dev/null"
+REPORT_PLACE_WHY = (
+    "{path} is in the wrong folder: nothing reads a report there. Write your report input to {source} with your file tool (that path is allowed), "
+    "then run `{command}`."
+)
 GIT_BIN = "git"  # probes the worktree layout for main_checkout_why
 GIT_TIMEOUT = 10  # seconds; a stuck git must not hang the hook
 
@@ -150,8 +163,16 @@ def outside(why_path, root):
     return f"Reviewer sessions may write only inside the job worktree {root} or {where}; {why_path} is outside both. Write scratch files under {s or 'the stage scratch dir'}; edit the job worktree only, never the main checkout or another folder."
 
 
-def main_checkout_why(path, cwd):
-    """Deny text when PATH (a file the Edit/Write tool names) is in the main checkout of the linked worktree CWD is in, outside that worktree; '' otherwise (never raises)."""
+def _misplaced_report_why(path, real, report):
+    """-> deny text when PATH (resolved: REAL) has the name of the session's own report file REPORT or of its input file; '' otherwise."""
+    if not report or os.path.basename(real) not in map(os.path.basename, (report, report_input_path(report))):
+        return ""
+    return REPORT_PLACE_WHY.format(path=path, source=report_input_path(report), command=REPORT_WRITE_CMD)
+
+
+def main_checkout_why(path, cwd, report=""):
+    """Deny text when PATH (a file the Edit/Write tool names) is in the main checkout of the linked worktree CWD is in, outside that worktree; '' otherwise
+    (never raises). REPORT: the session's own report file; a try to write it, or its input file, in a wrong folder is told the right path."""
     try:
         out = subprocess.run(
             [GIT_BIN, "-C", cwd, "rev-parse", "--git-dir", "--git-common-dir", "--show-toplevel"],
@@ -177,7 +198,10 @@ def main_checkout_why(path, cwd):
     ):  # both reports live in the main checkout's .work/ by design
         return ""
     rel = os.path.relpath(real, main)  # the same file, as a path inside the worktree
-    return f"Edit the job worktree, not the main checkout: {path} is in {main}, outside this worktree {top}. Use the worktree-relative path {rel} (under {top}) instead."
+    return _misplaced_report_why(path, real, report) or (
+        f"Edit the job worktree, not the main checkout: {path} is in {main}, outside this worktree {top}. "
+        f"Use the worktree-relative path {rel} (under {top}) instead."
+    )
 
 
 def file_verdict(tool, tool_input, root):

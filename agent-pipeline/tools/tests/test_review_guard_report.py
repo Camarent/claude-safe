@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import review_guard
 from pipeline import briefs_text
-from pipeline.configuration import ENV_SCRATCH_DIR, NO_REVIEW_ROOT, WORK_DIR, report_input_path
+from pipeline.configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, NO_REVIEW_ROOT, WORK_DIR, report_input_path
 
 GUARD = os.path.abspath(review_guard.__file__)
 PHASE_STAGE = "backlog-batch-9/phases/01-01-gaps-denials-rounds"
@@ -48,6 +48,23 @@ class ReportMainPathTest(unittest.TestCase):
         report = web_tester_report(self.main)
         self.assertIn(f"{WORK_DIR}/{PHASE_STAGE}/reports/report-web1.md", report)
         self.assertEqual(review_guard.main_checkout_why(report, self.wt), "")
+
+    def test_a_report_input_in_a_wrong_folder_is_told_the_real_path(self):
+        report = f"{self.main}/{WORK_DIR}/s/reports/report-a1.md"
+        for name in ("report-a1.md.in", "report-a1.md"):
+            wrong = f"{self.main}/.wt/s/reports/{name}"
+            out = self.hook(wrong, report)
+            self.assertIn(f"Write your report input to {report_input_path(report)} ", out, name)
+            self.assertNotIn("worktree-relative", out, name)
+        self.assertEqual(self.hook(report_input_path(report), report), "", "the path it names is allowed")
+        self.assertIn("worktree-relative", self.hook(f"{self.main}/src/a.py", report), "another file keeps its own text")
+
+    def hook(self, path, report):
+        """-> the deny text of the hook for a Write of PATH by a dev in the job worktree whose own report is REPORT; "" when it is allowed."""
+        payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": path}, "cwd": self.wt})
+        env = {"PATH": os.environ["PATH"], "HOME": self.t, ENV_REPORT_FILE: report, ENV_SCRATCH_DIR: self.t}
+        out = subprocess.run([sys.executable, "-I", GUARD], check=True, input=payload, capture_output=True, text=True, timeout=30, env=env, cwd=os.sep).stdout
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else ""
 
     def test_fix_report_of_the_fixer_allowed(self):
         """A fixer whose shell is in a job worktree writes its fix report in the main checkout."""

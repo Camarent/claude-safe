@@ -30,6 +30,31 @@ EXAMINER_MAX_TURNS = 80  # default of EXAMINER_TURNS_KEY, 0 = no cap: the cap of
 ENTRY_ID_PATTERN = r"\bL\d+\b"  # an entry id in a task title or an `Entry:` header
 ENTRY_HEADER = "Entry"  # task file header `Entry: L12`: the entry of a task whose title names none (a fix task)
 
+# the entry of a task in its dev and reviewer briefs (entry_split.py); the SPLIT texts are for an entry that other tasks carry too
+ENTRY_DEV_USE = (
+    "Backlog entry of this task: the owner's own words, which the task file serves. Build what the entry asks for; when the task file misses or "
+    "contradicts it, say so in your report (ESCALATE when it changes what you build):"
+)
+ENTRY_REVIEW_USE = (
+    "Backlog entry of this task: judge the diff against the entry too, not only against the Done lines. A diff that meets the Done lines and leaves "
+    "the entry's own case broken is a FAIL:"
+)
+ENTRY_SPLIT_DEV_USE = (
+    "Backlog entry that this task closes together with other tasks: the owner's own words. Build the part your Done line asks for, and leave the parts of "
+    "the tasks listed below to them. When your Done line contradicts the entry, say so in your report (ESCALATE when it changes what you build):"
+)
+ENTRY_SPLIT_REVIEW_USE = (
+    "Backlog entry that this task closes together with other tasks: it says what the Done line of this task is for. Judge that Done line on the code as it "
+    "stands with this diff: the stage base holds the merged work already. A diff that meets the Done line by its words and leaves this task's own part of "
+    "the entry broken is a FAIL. What a task listed below carries is no finding: do not FAIL for it, and do not ask this dev to build it. An examiner "
+    "judges the whole entry after the last task:"
+)
+ENTRY_PARTS_HEAD = "The other tasks of the entry:"
+ENTRY_PART_MERGED = "merged, in the stage base"  # state of such a task in its line: its work is in the code this task started from
+ENTRY_PART_OTHER = "planned, its own dev builds it"  # any other state
+ENTRY_PARTS_MAX = 30  # a brief lists at most this many of them: one entry can stand for a whole feature
+ENTRY_PARTS_LEFT_OUT = "- and {count} more of the feature"  # the line for the rest
+
 # examiner steps and their findings
 EXAMINER_STEP_PREFIX = "audit-exam-"  # step id prefix of the examiner of one entry (`audit-exam-L12`): an audit step by its prefix
 EXAM_AGAIN_SUFFIX = "-2"  # step id suffix of the second look, after the fix round

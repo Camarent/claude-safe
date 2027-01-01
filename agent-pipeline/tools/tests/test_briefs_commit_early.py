@@ -42,6 +42,15 @@ class CommitEarlyBriefTest(unittest.TestCase):
         self.assertIn("wt.py commit --stage s --task tk1", prompt)
         self.assertIn(f"--dir {self.ws}", prompt)
 
+    def test_the_brief_of_a_worktree_dev_shows_one_form_of_its_work_paths(self):
+        """A relative `.work/...` does not exist in the job worktree, and a model built a path below `.wt` from the two forms."""
+        prompt = self._prompt("dev")
+        work = f"{self.ws}/.work/s"
+        self.assertIn(f"It belongs in `{work}/reports`, not below `.wt`", prompt)
+        self.assertIn(f"write the file {work}/reports/report-x1.md.in with your file tool", prompt)
+        self.assertIn(f"Scratchpad for temp files and logs: {work}/tmp/", prompt)
+        self.assertEqual(prompt.count(".work/s/"), prompt.count(f"{work}/"))
+
     def test_in_place_dev_prompt_tells_dev_to_commit_early(self):
         with mock.patch("pipeline.briefs.job_info", return_value=None):
             prompt = self._prompt("dev")

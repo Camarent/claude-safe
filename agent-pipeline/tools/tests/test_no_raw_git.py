@@ -5,9 +5,7 @@ import re
 import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RAW_ALLOWED = {
-    "pipeline/configuration/gitbranch.py",  # gitx imports configuration: import cycle
-}
+RAW_ALLOWED: set[str] = set()
 
 
 def raw_git_files():

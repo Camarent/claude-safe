@@ -115,7 +115,8 @@ class HeadlessLogsTest(unittest.TestCase):
     def test_ledger_and_run_summary_agree_per_stage(self):
         built = ledger.build([self.projects], ledger.WEIGHTS, None, sids=self.sids)
         _sig, rows, _total = rn.analyse([self.projects], 0.0, self.sids)
-        lead_rows = [r for kind, _desc, r in rows if kind == "lead"]
+        self.assertNotIn("lead", [kind for kind, _desc, _r in rows], "the driver started this session")
+        lead_rows = [r for _kind, _desc, r in rows]
         ledger_sessions = [s for s in ledger.find_sessions([self.projects], self.sids) if s[1]]
         self.assertEqual(len(ledger_sessions), len(lead_rows))
         self.assertEqual(built["lead_turns"], sum(r["turns"] for r in lead_rows))
