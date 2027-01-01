@@ -1,11 +1,35 @@
 """The task entries a command may write back to TASKS.md: `write_tasks` rebuilds the task rows from the entries `read_entries` returns,
 so a row that `read_entries` cannot read would be gone after the write."""
 
+import re
+
 from .configuration import TASKS_FILE
 from .plan_files import BULLET, read_entries, tasks_path
 from .plan_phases import PlanError
-from .tasks import TASKS_HEADING, form_problem, task_lines, task_row, unread_problem
-from .util import read_text
+from .tasks import SECTION_HEADING, TASKS_HEADING, form_problem, task_lines, task_row, unread_problem
+from .util import read_text, write_text
+
+ROW_FORM = "- task-N <title> - review: task[ - depends: task-M]"
+# a bare row: ` - review` ends the line, or a ` - type:` / ` - depends:` tail follows it; the title may hold ` - review` mid-text
+BARE_REVIEW = re.compile(r"^(- (?:\[[ xX]\] )?task-\d+ .*? - review)(?=\s*$| - (?:type|depends):)")
+
+
+def fix_bare_rows(d) -> None:
+    """Writes the `## Tasks` section of stage folder D's TASKS.md with the review field of each bare task row set to `task`; nothing else changes,
+    and a second run changes nothing."""
+    path = tasks_path(d)
+    text = read_text(path)
+    out, inside = [], False
+    for line in text.splitlines(keepends=True):
+        if heading := SECTION_HEADING.match(line):
+            inside = heading.group(1).strip() == "Tasks"
+            out.append(line)
+        elif inside:
+            out.append(BARE_REVIEW.sub(r"\1: task", line, count=1))
+        else:
+            out.append(line)
+    if (new := "".join(out)) != text:
+        write_text(path, new)
 
 
 def unreadable_rows(text) -> list[str]:
@@ -25,6 +49,6 @@ def entries_to_write(d) -> list[dict]:
     if lost:
         raise PlanError(
             f"{TASKS_FILE} rows not in cs-plan format, a write would drop them: {', '.join(lost)}. Nothing is written; "
-            "give each row the form `- task-N <title> - review: task[ - depends: task-M]` first"
+            f"give each row the form `{ROW_FORM}` first"
         )
     return read_entries(d)

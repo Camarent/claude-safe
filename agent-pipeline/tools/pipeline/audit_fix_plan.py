@@ -31,6 +31,7 @@ from .fix_round import failed_checks
 from .fix_scope import entries_clause
 from .open_findings import earlier_clause
 from .phase_context import brief_digest
+from .plan_rows import ROW_FORM
 from .steps_phase import step
 from .util import read_text
 
@@ -82,7 +83,7 @@ def fix_step(a, tasks, sid, reports, what, key, why, asked: list[dict] | None = 
         "architect",
         MODEL_OPUS if strong else None,
         f"Stage {stage}: {what} Reports: {', '.join(reports)}. Split what is wrong into fix tasks exactly as you plan a stage: append the entries "
-        f"to the `## Tasks` section of .work/{stage}/{TASKS_FILE} in the format it already uses (task numbers after the last existing one, "
+        f"to the `## Tasks` section of .work/{stage}/{TASKS_FILE} as rows of the form `{ROW_FORM}` (task numbers after the last existing one, "
         f"the driver chooses models, every task starts on Haiku), write the task-N.md files, and give each fix task file a "
         f"`Depends:` line naming the task ids it needs (`Depends: none` when it is independent). Do not touch existing rows. "
         f"Skip a nit that this brief does not name by its id. "
