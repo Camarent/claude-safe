@@ -1,6 +1,7 @@
 """Gate and test-run settings: the empty-test, gate-run, gate-slot, gate-artifact, dev-gate, PR-gate and test-run constants and keys,
 with their PROJECT_DEFAULTS entries (GATE_RUNS_PROJECT_DEFAULTS; defaults.py merges them in)."""
 
+import os
 import re
 
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
@@ -158,3 +159,11 @@ __project_defaults__: dict = {
     "test_env": {},  # env vars the test commands need, e.g. {"SOME_ROOT": "."}
     "preflight_gates": True,  # plan.py run / wave.py run / wave.py feature run the gates on the base first and refuse a red base; false = no check
 }
+
+
+def env_value(value, root: str) -> str:
+    """-> VALUE of a `test_env` variable as a command gets it. `.`, `..` and a text with a `/` that is no URL are paths: they come absolute against
+    ROOT, so a later `cd` in the command cannot change what they mean. Any other text comes as it is written."""
+    text = str(value)
+    is_path = text in (os.curdir, os.pardir) or ("/" in text and "://" not in text)
+    return os.path.normpath(os.path.join(root, text)) if is_path else text
