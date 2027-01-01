@@ -53,6 +53,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
 - [vibe_sandbox.py](../../agent-pipeline/tools/pipeline/vibe_sandbox.py) - the bubblewrap sandbox around a Vibe session; its folder lists are in [configuration/vibe_sandbox.py](../../agent-pipeline/tools/pipeline/configuration/vibe_sandbox.py).
 - [net_filter.py](../../agent-pipeline/tools/pipeline/net_filter.py) - the proxy that is the only way out of the network namespace of a sandboxed agent session: port 443 of the allowed hosts; [net_join.py](../../agent-pipeline/tools/pipeline/net_join.py) is its part inside.
+- [sandbox_host.py](../../agent-pipeline/tools/pipeline/sandbox_host.py) - what the host gives such a session: the whole sandbox, one with an open network (no session runs then), or none.
 - [vibe_git_box.py](../../agent-pipeline/tools/pipeline/vibe_git_box.py) - the private git folder of a sandboxed Vibe session; after it, only the new commits of its branch are taken over.
 - [vibe_main.py](../../agent-pipeline/tools/pipeline/vibe_main.py) - what such a session may change in the main checkout, and the guard of the project's hooks there.
 - [vibe_behaviour.py](../../agent-pipeline/tools/pipeline/vibe_behaviour.py) - the Vibe bash rules that are not about paths (commit, push, test runs).

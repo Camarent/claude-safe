@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gate_record, gitx, provider_vibe, vibe_git_box, vibe_sandbox
+from pipeline import gate_record, gitx, provider_vibe, sandbox_host, vibe_git_box, vibe_sandbox
 from pipeline.configuration.vibe_sandbox import SESSION_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -22,7 +22,7 @@ def git(where, *args):
     return subprocess.run(["git", *GIT_ID, "-C", str(where), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
-@unittest.skipUnless(vibe_sandbox.usable(), "this host starts no sandbox")
+@unittest.skipUnless(sandbox_host.host().state == sandbox_host.BOXED, "this host starts no sandbox")
 class GitCase(unittest.TestCase):
     """A project with the stage branch stage/s, two job worktrees (t is the session's, u another task's), and a nested repo with a job worktree in t."""
 

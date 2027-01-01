@@ -8,6 +8,10 @@ from .verdicts import DEV, DOCS_WRITER
 SANDBOX_CMD = "bwrap"  # the bubblewrap program, looked up on PATH
 SANDBOX_ARG = "sandbox=1"  # the pre-tool hook's named argument of a session that runs inside the sandbox
 SANDBOX_PROBE_TIMEOUT_S = 10  # seconds the one try of the sandbox may take before it counts as not usable
+SANDBOX_WHY_MAX = 200  # most characters of the sandbox program's error text kept in a note
+SANDBOX_NOTE_KEY = "sandbox_note"  # key of a session result and of its metrics.jsonl row: why the session ran with no sandbox, or on claude for want of one
+UNBOXED_NOTE = "{provider} sessions run without a sandbox on this host ({why}): files and network are open to them, only the text guard bounds them"
+OPEN_NETWORK_NOTE = "no {provider} session runs on this host, its steps run on claude: the sandbox cannot close the network ({why})"
 SANDBOX_SYSTEM_DIRS = (
     "/usr",
     "/bin",

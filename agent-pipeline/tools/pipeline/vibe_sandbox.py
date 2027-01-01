@@ -2,8 +2,7 @@
 
 The view is built from what is allowed: the system folders, an empty home and an empty /tmp, then one mount per folder the session needs.
 No rule hides a path by name: a folder that is not mounted does not exist inside.
-- usable(): one try per process of a small sandbox with every kind of mount. False (no program, a host or container that forbids it)
-  keeps the text guard.
+- trial(): a command that shows whether the host starts such a sandbox (sandbox_host asks).
 - entered(box): a context that gives the command words to put in front of the vibe command, and afterwards copies the report and the
   listed outputs to their place.
 
@@ -16,14 +15,12 @@ LIMIT: the pipeline later runs the project's tests on the worktree outside the s
 
 import asyncio
 import contextlib
-import functools
 import glob
 import os
 import re
 import select
 import shutil
 import stat
-import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Generator, Iterable, Sequence
@@ -59,7 +56,6 @@ from .configuration.vibe_sandbox import (
     SANDBOX_PIPELINE_PARTS,
     SANDBOX_PLAN_FILE_RE,
     SANDBOX_PLAN_FILES,
-    SANDBOX_PROBE_TIMEOUT_S,
     SANDBOX_SYSTEM_DIRS,
     SANDBOX_TEST_WORKERS,
     SANDBOX_TMP_DIR,
@@ -75,8 +71,8 @@ BASE_ARGS = (
     "--new-session",
     "--unshare-pid",
     "--unshare-ipc",
-    "--unshare-net",
-)  # the end of the run ends every process in it; no signal reaches one outside, and the network is a loopback device of its own
+)  # the end of the run ends every process in it; no signal reaches one outside
+NETWORK_ARGS = ("--unshare-net",)  # the network is a loopback device of its own
 PIPELINE_COMMAND = "cs-qrun"  # any cs-* command: the link on PATH leads to the pipeline home the agents' commands run from
 GIT_CONFIG_NAME = ".gitconfig"
 INFO_BYTES = 4096  # bwrap tells a few short lines about its first process
@@ -174,10 +170,10 @@ def _system(mounts, home) -> None:
         mounts.empty(os.path.join(home, name))
 
 
-def _command(mounts, home) -> list[str]:
-    """-> the bwrap call up to its options. The empty folders that hold the mounts turn read-only last,
+def _command(mounts, home, isolation=(*BASE_ARGS, *NETWORK_ARGS)) -> list[str]:
+    """-> the bwrap call up to its options, with the namespaces of ISOLATION. The empty folders that hold the mounts turn read-only last,
     so a write beside a mount fails instead of being lost."""
-    return [SANDBOX_CMD, *BASE_ARGS, *mounts.argv(), *DEVICE_ARGS, "--remount-ro", home, "--remount-ro", "/"]
+    return [SANDBOX_CMD, *isolation, *mounts.argv(), *DEVICE_ARGS, "--remount-ro", home, "--remount-ro", "/"]
 
 
 def _home_paths(home, patterns, name="") -> list[str]:
@@ -471,26 +467,15 @@ def starter(sandbox, cmd, worktree, env, home, reads, hosts=()) -> Callable[[str
     )
 
 
-def probe(run=subprocess.run) -> bool:
-    """True when this host starts a sandbox with every kind of mount a session uses."""
-    home = os.path.expanduser("~")
-    with tempfile.TemporaryDirectory(prefix="vibe-probe-") as folder:
-        mounts = Mounts()
-        _system(mounts, home)
-        for name in ("shown", "upper", "work", "bound"):
-            os.mkdir(os.path.join(folder, name))
-        shown, upper, work, bound = (os.path.join(folder, name) for name in ("shown", "upper", "work", "bound"))
-        mounts.layer(shown, upper, work)
-        mounts.bind(RW, [bound])
-        argv = [*_command(mounts, home), "--", "touch", os.path.join(shown, "a"), os.path.join(bound, "b")]
-        try:
-            done = run(argv, capture_output=True, timeout=SANDBOX_PROBE_TIMEOUT_S, check=False).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            return False
-        return done and os.path.exists(os.path.join(upper, "a")) and os.path.exists(os.path.join(bound, "b"))
-
-
-@functools.cache
-def usable() -> bool:
-    """probe(), asked once per process: the host does not change under a run."""
-    return probe()
+def trial(folder, isolation) -> tuple[list[str], list[str]]:
+    """-> (a command that writes two files in a sandbox with the options ISOLATION and every kind of mount a session uses, where the files land).
+    FOLDER: an empty folder for it."""
+    home, mounts = os.path.expanduser("~"), Mounts()
+    _system(mounts, home)
+    shown, upper, work, bound = places = [os.path.join(folder, name) for name in ("shown", "upper", "work", "bound")]
+    for place in places:
+        os.mkdir(place)
+    mounts.layer(shown, upper, work)
+    mounts.bind(RW, [bound])
+    command = [*_command(mounts, home, isolation), "--", "touch", os.path.join(shown, "a"), os.path.join(bound, "b")]
+    return command, [os.path.join(upper, "a"), os.path.join(bound, "b")]
