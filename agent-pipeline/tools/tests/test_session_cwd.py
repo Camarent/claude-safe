@@ -39,6 +39,7 @@ class TestSessionCwd(unittest.TestCase):
         self.c = SimpleNamespace(
             a=SimpleNamespace(stage="s", dir=self.root),
             stage="s",
+            feature="s",
             dir=self.root,
             w=os.path.join(self.root, WORK_DIR, "s"),
             log=os.path.join(self.root, WORK_DIR, "s", "orch.jsonl"),

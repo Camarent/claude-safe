@@ -6,7 +6,7 @@ import shlex
 import sys
 from contextlib import contextmanager
 
-from . import claude, metrics, plan_fix_guard, plan_gap_keys, plan_review
+from . import claude, metrics, plan_criteria, plan_fix_guard, plan_gap_keys, plan_review
 from . import session as session_mod
 from .briefs_text import report_ask
 from .configuration import (
@@ -30,9 +30,11 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
+from .configuration.entry_flow import CRITERIA_RULE
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
 from .configuration.publish import publish_words
 from .ctx import Ctx
+from .feature_entries import stage_entries
 from .phase_context import brief_digest
 from .plan_brief_rules import brief_rules
 from .plan_check import errors_of
@@ -288,10 +290,13 @@ def testrun_check(a, c, model, goal, n, probs) -> tuple[int, list[str]]:
 
 
 def review_fix(a, c, model, goal, ask) -> None:
-    """Plan-fix session for the gaps of the plan review that ASK names."""
-    extra = f"{ask} {PLAN_FIX_RULE}\n"
+    """Plan-fix session for the gaps of the plan review that ASK names; what it changed in the criteria of the backlog entries is recorded (plan_criteria)."""
+    d = feature_dir(a)
+    before = plan_criteria.snapshot(d)
+    extra = f"{ask} {CRITERIA_RULE} {PLAN_FIX_RULE}\n"
     with plan_fix_round(a):
         session(a, c, model, build_prompt(a, model, fix_goal(a, goal), extra), PLAN_FIX)
+    plan_criteria.note(d, stage_entries(a.dir, a.feature), before)
 
 
 def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]:
@@ -421,6 +426,7 @@ def run(a) -> int:
         return 0
     write_text(os.path.join(feature_dir(a), REQUEST_FILE), goal)
     ensure(a.dir, a.feature, feature_dir(a), goal)  # a feature not made from the backlog gets its entries from the request
+    plan_criteria.clear(feature_dir(a))
     plan_gap_keys.clear_history(feature_dir(a))  # a new run is a new review cycle: an earlier run's repeat must not fail this one
     c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
     step(c, "startup", "start")

@@ -59,6 +59,7 @@ from pipeline.configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
+from pipeline.configuration.entry_flow import RERUN_FIXED, RERUN_THERE
 from pipeline.fixer_hook import report_path
 from pipeline.fixer_metrics import read_runs, record_run
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -282,6 +283,20 @@ class DriveTest(unittest.TestCase):
         ):
             with self.subTest(event=event):
                 self.assertEqual(self._after(partial(_write_orch, self.folder, [{"task": FIXER_FALLBACK_ASK, **event}])), want)
+
+    def test_a_rerun_of_the_proof_scripts_is_progress_only_when_it_shows_something_else(self) -> None:
+        """Its step says DONE whatever the scripts show."""
+        record = self.folder / "audits" / "exam-rerun-L7.json"
+        record.parent.mkdir(parents=True, exist_ok=True)
+
+        def rerun(state: str) -> None:
+            record.write_text(json.dumps({"head": str(time.time()), "findings": {"E1": {"state": state, "said": "x"}}}), encoding="utf-8")
+            _write_orch(self.folder, [{"ev": EV_REPORT, "task": "exam-rerun-2", "verdict": DONE}])
+
+        for state, want in ((RERUN_THERE, BACKLOG_PHASE_GIVING_UP), (RERUN_FIXED, BACKLOG_PHASE_LANDED)):
+            with self.subTest(state=state):
+                rerun(RERUN_THERE)
+                self.assertEqual(self._after(partial(rerun, state)), want)
 
     def test_a_session_that_corrects_the_plan_or_changes_the_block_gets_a_new_driver_run(self) -> None:
         for name in ("task-4.md", TASKS_FILE, BLOCKED_FILE):

@@ -4,7 +4,7 @@ Fourth group split out of plan_check beside feature, publish and notes: the stag
 
 import os
 
-from . import task_text
+from . import fix_limit, task_text
 from .configuration import REPEAT_GAP_PREFIX, TASKS_FILE, project
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
@@ -268,6 +268,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     for e in ents:
         probs += _task_file_problems(d, e, ents, repo, gates, git, produced, rows)
         probs += check_needs(d, e["id"], repo)
+    probs += fix_limit.stage_problems(d)
     probs += publish_recipe_problems(d)
     probs += stress_problems(d, ents)
     probs += report_claim_problems(d, ents)
