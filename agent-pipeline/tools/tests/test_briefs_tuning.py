@@ -1,4 +1,4 @@
-"""Brief tuning: the lead code slices are capped, the rework brief carries the findings verbatim, a docs-only review gets a turn cap, and the Opus plan rerun amends the Sonnet draft."""
+"""Brief tuning: the rework brief carries the findings verbatim, a docs-only review gets a turn cap, and the Opus plan rerun amends the Sonnet draft."""
 
 import os
 import sys
@@ -8,23 +8,16 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, briefs_leads, briefs_notes, plan_run
+from pipeline import briefs, briefs_notes, plan_run
 from pipeline.configuration import (
     AFFECTED_RUN_MAX,
     ENV_NO_LEADS,
     ESCALATE_DRAFT_CHARS,
-    LEAD_SLICE_CHARS,
     PLAN_FILE,
     REVIEW_DOCS_MAX_TURNS,
     TASKS_FILE,
     WORK_DIR,
 )
-
-LONG_LINE = "x" * 200  # 40 lines of this are over the cap
-
-
-def fake_local(stdout):
-    return mock.patch.object(briefs_leads, "run_py", return_value=SimpleNamespace(returncode=0, stdout=stdout, stderr=""))
 
 
 class BuiltBriefTest(unittest.TestCase):
@@ -35,21 +28,11 @@ class BuiltBriefTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.d = tmp.name
         os.makedirs(os.path.join(self.d, WORK_DIR, "s"))
-        with open(os.path.join(self.d, "mod.py"), "w", encoding="utf-8") as f:
-            f.write("\n".join(f"{n} {LONG_LINE}" for n in range(1, 60)) + "\n")
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop(ENV_NO_LEADS, None)
         self.a = SimpleNamespace(dir=self.d, stage="s")
-
-    def test_the_code_under_the_leads_is_cut_at_the_cap(self):
-        with fake_local("mod.py:1-40\n"):
-            out = briefs.leads_for(self.a, "k", "where is the guard")
-        code = out.split("Code of the leads (read it here, open the file only for more):\n", 1)[1]
-        self.assertIn("1: 1 xxx", code)
-        self.assertLessEqual(len(code), LEAD_SLICE_CHARS + 2)
-        self.assertGreater(len(code), LEAD_SLICE_CHARS - 2 * len(LONG_LINE))
 
     def review(self, diff, gate_text):
         gate = os.path.join(self.d, "gate.txt")

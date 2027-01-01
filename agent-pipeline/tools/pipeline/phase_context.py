@@ -39,7 +39,7 @@ STAT_CAP = DIGEST_STAT_CAP  # lines of `git diff --stat` kept per repo in a phas
 VERDICT_RE = re.compile(r"VERDICT:\s*(\w+)")  # first line of a report or audit file
 AUDIT_VERSION_RE = re.compile(r"(-\d+|-opus)?\.md$")  # `audit-sec-2.md`, `audit-sec-opus.md` are rounds of `audit-sec.md`
 TAGGED_LINE_STARTS = (DEVIATION_TAG, DOCS_STALE_TAG)
-HAIKU_FILL_LINE = "(Haiku named these files: the local model was down)"  # first line of a file digest that a Haiku fill wrote; the heading then says Haiku
+PACK_LINE = "(from `lp find`: the local model was down)"  # first line of a file digest that the code search made; the heading then says so
 
 
 def _notes_lines(text, phase):
@@ -270,10 +270,10 @@ def _named_files(repo, text, cfg, digest) -> list:
 
 
 def _files_head(named, repo, text, cfg) -> str:
-    """-> the section heading for the file digest: it says Haiku named the files when the fill did, not the local model."""
+    """-> the section heading for the file digest: it says when the code search named the files, not the local model."""
     repos = ", ".join(os.path.basename(r) for r in pick_roots(repo, text, cfg))
-    if named and named[0] == HAIKU_FILL_LINE:
-        return f"## files Haiku named for this phase (the local model was down; repos {repos}; exist, read the ones you need)"
+    if named and named[0] == PACK_LINE:
+        return f"## files the code search names for this phase (the local model was down; repos {repos}; exist, read the ones you need)"
     return f"## files the local model names for this phase (repos {repos}; exist, read the ones you need)"
 
 

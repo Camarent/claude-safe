@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
+from haiku import haiku_answer
 from pipeline import worktree_base, worktree_merge
 from pipeline.configuration import (
     DIFF_SHA_LEN,
@@ -31,7 +32,6 @@ from pipeline.configuration import (
     USE_LINE_MAX_SHOWN,
     WORK_DIR,
 )
-from pipeline.context_fallback import haiku_answer
 from pipeline.ctx import Ctx
 from pipeline.plan_files import paths_in, task_type
 from pipeline.run import Run

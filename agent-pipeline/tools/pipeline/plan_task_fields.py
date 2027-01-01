@@ -23,6 +23,15 @@ TASK_FIELDS = {
     "mode": "Mode: ",
     "pinned": f"{PINNED_TESTS_FIELD}: ",
 }
+FIELD_OF_HEADER = {(head or "").rstrip(": ").lower(): key for key, head in TASK_FIELDS.items() if head}
+
+
+def field_key(name) -> str:
+    """The TASK_FIELDS key for NAME, which may also be the header as the task file shows it (`Predicted paths`, `Done:`); any other name as it is."""
+    plain = name.strip().rstrip(":").lower()
+    return plain if plain in TASK_FIELDS or plain == "covers" else FIELD_OF_HEADER.get(plain, name)
+
+
 MODE_RE = re.compile(r"^Mode:[ \t]*(\S+)[ \t]+([0-7]{3,4})[ \t]*$", re.M)  # one `Mode: <repo-path> <octal>` line; preflight.mode_lines reads it back
 
 

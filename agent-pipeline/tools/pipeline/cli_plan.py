@@ -13,7 +13,7 @@
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
     cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished
         stage's folder aside first)
-    cs-plan task --stage S --id N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]
+    cs-plan task --stage S [--id N] --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]
                  [--pattern file:line] [--affected "tests|none" (adds to the computed importer list)] [--turns 25]
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...
                  task-N.md + TASKS.md entry + Graph (tasks with no depends between them must not share paths;
@@ -96,6 +96,7 @@ from .plan_covers import check_pairs as check_covers_pairs
 from .plan_edges import drop_edges, test_commands
 from .plan_report import cmd_copy_input
 from .plan_run import run
+from .stagedir import typed_stage
 from .tasks import parse_tasks
 from .util import default_dir, read_text, write_text
 
@@ -117,8 +118,6 @@ def _insert(a):
 
 
 def cmd_task(a) -> int:
-    if not a.before and not a.id:
-        raise pf.PlanError("task needs --id (or --before N)")
     d = pf.stage_dir(a)
     watched = bool(pf.started_tasks(d))  # a stage not yet started gets no stage-check notice
     before = _stage_errors(d) if watched else []
@@ -184,7 +183,7 @@ def _add_task(a):
     d = pf.stage_dir(a)
     if not os.path.exists(pf.tasks_path(d)):
         raise pf.PlanError(f"{pf.tasks_path(d)} missing: run stage-init first")
-    tid = f"task-{int(a.id)}"
+    tid = f"task-{int(a.id) if a.id else pf.next_task_number(d)}"
     if tid in pf.started_tasks(d):
         raise pf.PlanError(f"{tid} already started (orch.jsonl has a dispatch or skip for it): pick a free id")
     ents = [e for e in plan_rows.entries_to_write(d) if e["id"] != tid]
@@ -197,6 +196,8 @@ def _add_task(a):
     write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
     plan_ui.mark_ui(d, paths, project(a.dir))
+    if not a.id:
+        print(f"added as {tid}")
     return 0
 
 
@@ -451,6 +452,10 @@ def build() -> argparse.ArgumentParser:
 
 def main(argv=None, session=None, host=None) -> int:
     a = build().parse_args(argv)
+    for name in ("stage", "feature"):
+        if getattr(a, name, None):
+            a.dir, typed = typed_stage(a.dir, getattr(a, name))
+            setattr(a, name, typed)
     a.session = session  # the session function of this run (see cli_wave.main)
     a.host = host
     try:

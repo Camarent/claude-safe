@@ -4,7 +4,7 @@ import os
 
 from .audit_format import prior_report
 from .audit_intake import fix_nits_clause, open_rows
-from .briefs import leads_for, read_head
+from .briefs import leads_for
 from .briefs_text import BASH_NOTE, tail
 from .configuration import (
     BLOCKED,
@@ -94,7 +94,7 @@ def fix_step(a, tasks, sid, reports, what, key, why, asked: list[dict] | None = 
         + (STALE_REPORT_NOTE.format(retry=f"{tool_cmd('orch.py')} retry {name_of_stage(stage)} --step {STALE_RETRY_STEP}") if asked is None else "")
         + FIX_CITE_NOTE
         + BASH_NOTE
-        + leads_for(a, key, " ".join(read_head(a, os.path.basename(r), 500) for r in reports))
+        + leads_for(a, key, "\n\n".join(read_text(os.path.join(a.dir, r)) for r in reports))
         + tail(a, "{rid}", allowed(DONE, BLOCKED), "a 3-line summary naming the new tasks", STATUS_KEYS_TEXT + (DROPPED_KEYS if asked else "")),
         {DONE},
         None,

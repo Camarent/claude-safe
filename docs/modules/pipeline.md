@@ -20,7 +20,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [localdev_prompt.py](../../agent-pipeline/tools/localmodel/localdev_prompt.py) - local developer policy and system prompt.
 - [plan_context_parts.py](../../agent-pipeline/tools/localmodel/plan_context_parts.py) - files the local model names per plan section.
 - [audit_web_phases.py](../../agent-pipeline/tools/pipeline/audit_web_phases.py) - web and UI audit steps.
-- [briefs_leads.py](../../agent-pipeline/tools/pipeline/briefs_leads.py) - the code map of the first dev brief of a task, and the leads (code, doc and test slices) of the fix-plan and audit briefs.
+- [briefs_leads.py](../../agent-pipeline/tools/pipeline/briefs_leads.py) - the code map of the first dev brief of a task, and the leads (code, doc and test slices) of the fix-plan briefs.
 - [briefs_notes.py](../../agent-pipeline/tools/pipeline/briefs_notes.py) - note lines the briefs carry.
 - [claude_proc.py](../../agent-pipeline/tools/pipeline/claude_proc.py) - headless `claude` processes and the signal guard.
 - [cli_orch_cmds.py](../../agent-pipeline/tools/pipeline/cli_orch_cmds.py) - green check of `orch.py retry`.
@@ -65,6 +65,9 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [retro_gate_lines.py](../../agent-pipeline/tools/retro/retro_gate_lines.py) - gate and review-round lines of the stage retro.
 - [retro_waves.py](../../agent-pipeline/tools/retro/retro_waves.py) - batch and tool-use numbers of the stage retro.
 - [ask_index.py](../../agent-pipeline/tools/search/ask_index.py) - index side of ask_code.
+- [rank.py](../../agent-pipeline/tools/search/rank.py) - one ranking of files for a question out of words, meaning, paths, names and history; [history.py](../../agent-pipeline/tools/search/history.py) keeps the titles and edited files of earlier tasks in the index.
+- [pack.py](../../agent-pipeline/tools/search/pack.py) - the answer pack of `lp find`; [request.py](../../agent-pipeline/tools/search/request.py) splits a long request into questions; [find_eval.py](../../agent-pipeline/tools/search/find_eval.py) measures the ranking (`lp eval`).
+- [code_pack.py](../../agent-pipeline/tools/pipeline/code_pack.py) - the pack for the plan context, the phase context and the fix-plan briefs.
 - [vibe_log.py](../../agent-pipeline/tools/pipeline/vibe_log.py) - call and refused-call logs of a Mistral Vibe session.
 - [plan_report_claims.py](../../agent-pipeline/tools/pipeline/plan_report_claims.py) - report-prose and unverified-claim plan warnings.
 - [pipeline_moved.py](../../agent-pipeline/tools/pipeline/pipeline_moved.py) - check of a gate's pipeline scripts that are not on disk.

@@ -24,19 +24,17 @@ GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "safe.directory
 _NO_EXPLORE = mock.patch("localmodel.explore.explore", return_value=None)  # the explorer would call a real Strata
 
 
-# The Haiku fill would start a real claude session; both callers hold their own name of it.
-_NO_HAIKU = [mock.patch.object(m, "context_fallback", return_value="") for m in (cli_feature, pc)]
+# No code search in a temp dir: these tests are about the other parts of the context.
+_NO_SEARCH = mock.patch.object(pc, "pack_section", return_value=[])
 
 
 def setUpModule():
     _NO_EXPLORE.start()
-    for p in _NO_HAIKU:
-        p.start()
+    _NO_SEARCH.start()
 
 
 def tearDownModule():
-    for p in _NO_HAIKU:
-        p.stop()
+    _NO_SEARCH.stop()
     _NO_EXPLORE.stop()
 
 
@@ -81,7 +79,6 @@ class PhaseContext(unittest.TestCase):
             mock.patch.object(pc, "strata_up", return_value=True),  # the probe says the model is up: explore mode runs
             mock.patch("localmodel.explore.explore", return_value=[(os.path.basename(self.d), "src/a.py", "owns the glue", "code")]),
             mock.patch.object(pc, "outline_lines", return_value=[]),  # each real call runs lp: seconds
-            mock.patch.object(pc, "symbol_lines", return_value=[]),
         ):
             t = pc.phase_context(self.d, self.fdir, self.rows[1], pc.CTX_DEFAULTS)
         self.assertIn("src/a.py", t)

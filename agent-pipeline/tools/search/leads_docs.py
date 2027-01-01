@@ -225,14 +225,3 @@ def digest(root, files):
         if by[g]:
             res += _capped_lines(root, g, by[g], 8)
     return res
-
-
-def code_files(ctx_text):
-    """Paths of the `### code` group of a context file, in order."""
-    out, on = [], False
-    for line in ctx_text.splitlines():
-        if line.startswith("###"):
-            on = line.startswith("### code")
-        elif on and line.startswith("- "):
-            out.append(line[2:].split(" - ")[0].strip())
-    return out

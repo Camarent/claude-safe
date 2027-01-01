@@ -1,4 +1,4 @@
-"""find_eval (offline --no-model path, lp stubbed) and context_eval main (plan_context and Strata stubbed). No network, no model."""
+"""context_eval main (plan_context and Strata stubbed). No network, no model."""
 
 import io
 import json
@@ -11,7 +11,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import context_eval as ce
-from localmodel import find_eval as fe
 from search import strata
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -21,66 +20,6 @@ def run(mod, *argv):
     with redirect_stdout(buf):
         rc = mod.main(list(argv))
     return rc, buf.getvalue()
-
-
-class FindEval(unittest.TestCase):
-    def setUp(self):
-        self.d = tracked_mkdtemp()
-        self.calls: list = []
-        answers = {
-            "where is cart": "src/cart.py:1-9  keyword\nsrc/other.py:3-4  keyword\n",
-            "who logs in": "src/other.py:1-2  keyword\nsrc/b.py:1-2  keyword\nsrc/user.py:1-2  keyword\n",
-            "nothing known": "",
-        }
-
-        def fake_lp(repo, *a, t=60):
-            self.calls.append(a)
-            return answers[a[1]]
-
-        mock.patch.object(fe, "lp", fake_lp).start()
-        self.addCleanup(mock.patch.stopall)
-        self.q = os.path.join(self.d, "q.json")
-        Path(self.q).write_text(
-            json.dumps(
-                [
-                    {"q": "where is cart", "expect": ["src/cart.py"]},
-                    {"q": "who logs in", "expect": ["src/user.py"]},
-                    {"q": "nothing known", "expect": ["src/x.py"]},
-                ]
-            ),
-            encoding="utf-8",
-        )
-        self.base = os.path.join(self.d, "base.json")
-
-    def test_ask_offline_passes_no_model_and_dedups(self):
-        mock.patch.object(fe, "lp", lambda repo, *a, t=60: self.calls.append(a) or "a.py:1-2 k\na.py:3-4 k\nb.py:1 k\n").start()
-        self.assertEqual(fe.ask(self.d, "q", False), ["a.py", "b.py"])
-        self.assertEqual(self.calls[-1], ("find", "q", "--no-model"))
-        fe.ask(self.d, "q", True)
-        self.assertEqual(self.calls[-1], ("find", "q"))
-
-    def test_evaluate_counts_hits_idk_and_misses(self):
-        res, misses = fe.evaluate(self.d, json.loads(Path(self.q).read_text(encoding="utf-8")))
-        self.assertEqual(res, {"n": 3, "hit1": 0.333, "hit3": 0.667, "idk": 0.333})
-        self.assertEqual(misses, [("nothing known", [])])
-        self.assertEqual(fe.evaluate(self.d, [])[0], {"n": 0, "hit1": 0, "hit3": 0, "idk": 0})
-
-    def test_main_write_baseline_then_pass_then_regress(self):
-        rc, out = run(fe, "--repo", self.d, "--questions", self.q, "--baseline", self.base, "--write-baseline")
-        self.assertEqual(rc, 0)
-        self.assertIn('"hit3": 0.667', out)
-        self.assertIn("MISS: nothing known -> (nothing)", out)
-        self.assertEqual(json.loads(Path(self.base).read_text(encoding="utf-8"))["hit3"], 0.667)
-        self.assertEqual(run(fe, "--repo", self.d, "--questions", self.q, "--baseline", self.base)[0], 0)
-        Path(self.base).write_text('{"hit3": 0.9}', encoding="utf-8")
-        rc, out = run(fe, "--repo", self.d, "--questions", self.q, "--baseline", self.base)
-        self.assertEqual(rc, 1)
-        self.assertIn("FAIL: hit@3 0.667 < baseline 0.9", out)
-
-    def test_main_without_baseline(self):
-        rc, out = run(fe, "--repo", self.d, "--questions", self.q, "--baseline", os.path.join(self.d, "none.json"))
-        self.assertEqual(rc, 0)
-        self.assertTrue(out.endswith("no baseline\n"))
 
 
 class ContextEvalMain(unittest.TestCase):

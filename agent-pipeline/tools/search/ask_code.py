@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fuzzy code questions for agents: a local model steers a deterministic index. It never browses the repo itself.
 
-  ask_code.py "where do we cap new items per day?" [--root DIR] [--no-model] [--careful] [--json] [--reindex] | --index [--reindex]
+  ask_code.py "where do we cap new items per day?" [--root DIR] [--no-model] [--careful] [--short] [--json] [--reindex] | --index [--reindex]
   --careful   model reasons before judging: ~33 s instead of ~7 s, fewer false hits. No local model reachable: falls back to --no-model.
+  --short     at most about 35 files, also for a text of several parts (default there: about 80).
 
 Pipeline: (1) model turns the question into symbol names + keywords (skipped with --no-model), (2) code looks them up in
 .code-index/ (ctags symbols + BM25 over 30-line chunks, identifiers split into words), (3) model judges the top candidates,
@@ -17,11 +18,11 @@ import json
 import os
 import sys
 import time
-from itertools import zip_longest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import SEARCH_WORD_MIN_CHARS
 
+from search import pack, rank, request
 from search.ask_index import (
     FUNC_KINDS,
     GENERIC,
@@ -31,13 +32,18 @@ from search.ask_index import (
     has_index,
     pending,
     refresh,
-    vector_ranked,
     vectors_usable,
     words,
 )
 from search.chunks import CHUNK
+from search.index_repair import on_sound_index
 
 FIND_PATIENCE_S = 3.0  # how long a question waits for another process that updates the index
+NEXT_CHUNK_LATER = 5  # places a further chunk of a file stands behind its best one
+ANSWER_SIZE = pack.Size(chars=6000, slices=5, slice_lines=12, code=12, tests=6, docs=3)  # the pack for a question
+# The pack for a text of several parts: a planner works from it. About 80 files: of the next 25, one in seven is a file the plan needs (before: one in five).
+REQUEST_SIZE = pack.Size(chars=10000, slices=5, slice_lines=8, code=43, tests=28, docs=4)
+SHORT_SIZE = pack.Size(chars=6000, slices=5, slice_lines=8, code=14, tests=10, docs=3)  # --short: about 35 files, for a text that names most of its files
 
 
 def no_build(_root) -> str:
@@ -91,111 +97,30 @@ def seen_names(root, cands, n=25):
     return list(dict.fromkeys(out))[:n]
 
 
-def _bm25(con, tokens, n=40):
-    if not tokens:
-        return []
-    q = " OR ".join(f'"{t}"' for t in dict.fromkeys(tokens))
-    return [r[0] for r in con.execute("select rowid from chunks where chunks match ? order by bm25(chunks) limit ?", (q, n))]
-
-
-def _symbol_hits(con, symbols):
-    """[(span id, score, why)]: exact symbol name 100, partial 40."""
+def _candidates(con, hits, limit) -> list[dict]:
+    """The chunks of HITS as {path, start, end}, best first; the second and third chunk of a file come a little after its best one."""
+    places = sorted((place + NEXT_CHUNK_LATER * depth, i) for place, h in enumerate(hits) for depth, i in enumerate(h.spans))
     out = []
-    for sy in symbols:
-        for path, line, kind, name in con.execute(
-            "select path, line, kind, name from symbols where lower(name)=lower(?) or lower(name) like ? limit 20", (sy, f"%{sy.lower()}%")
-        ):
-            row = con.execute("select id from spans where path=? and start<=? and stop>=? limit 1", (path, line, line)).fetchone()
-            if row:
-                out.append((row[0], 100 if name.lower() == sy.lower() else 40, f"symbol {kind} {name}"))
+    for _, i in places[:limit]:
+        path, start, stop = con.execute("select path, start, stop from spans where id=?", (i,)).fetchone()
+        out.append({"path": path, "start": start, "end": stop})
     return out
-
-
-def _interleave(xs, ys):
-    order, seen = [], set()
-    for x, y in zip_longest(xs, ys):
-        for i in (x, y):
-            if i is not None and i not in seen:
-                seen.add(i)
-                order.append(i)
-    return order
-
-
-def _vector_fusion(order, vec):
-    """keyword order + meaning order, vector weighted 2: gold chunk in top 3 for 9/14 questions vs 4/14 for keywords alone"""
-    sc2: dict = {}
-    for w, lst in ((1, order[:80]), (2, vec)):
-        for r, i in enumerate(lst):
-            sc2[i] = sc2.get(i, 0) + w / (60 + r)
-    return [i for i, _ in sorted(sc2.items(), key=lambda x: -x[1])]
-
-
-def _rank_boosted(con, sh, tokens, noisy):
-    """(a) -> ({span id: (score, why)}, ids best first): symbol hits keep their score, keyword hits get 20 minus a rank penalty."""
-    a: dict = {}
-    for i, sc, why in sh:
-        a[i] = max(a.get(i, (0, ""))[0], sc), why
-    for r, i in enumerate(_bm25(con, tokens, 60)):
-        a.setdefault(i, (20 - r * 0.3, "keyword"))
-    return a, [i for i, _ in sorted(a.items(), key=lambda x: -x[1][0] * (0.6 if noisy(x[0]) else 1))]
-
-
-def _rank_fused(sh, lists, noisy):
-    """(b) reciprocal-rank fusion of the symbol-hit list and the separate keyword lists."""
-    sc: dict = {}
-    for lst in ([i for i, _, _ in sh], *lists):
-        for r, i in enumerate(dict.fromkeys(lst)):
-            sc[i] = sc.get(i, 0) + (1 / (60 + r)) * (0.6 if noisy(i) else 1)
-    return [i for i, _ in sorted(sc.items(), key=lambda x: -x[1])]
 
 
 def retrieve(root, symbols, keywords, question="", limit=40):
-    """-> [{path, start, end, score, why}] best first. Two rankings interleaved (measured: the union finds the gold chunk where either alone often misses):
-    (a) one merged OR query with symbol hits boosted, (b) reciprocal-rank fusion of separate lists: symbol names, model keywords, symbol words, question words."""
-    con = connect(root)
-    info = {}
-
-    def span(i):
-        if i not in info:
-            info[i] = con.execute("select path, start, stop from spans where id=?", (i,)).fetchone()
-        return info[i]
-
-    def noisy(i):
-        """Tests, docs, json, css rank below real source."""
-        return any(n in span(i)[0] for n in NOISE)
-
-    sw = [w for t in symbols for w in words(t)]
-    kw = [w for t in keywords for w in words(t)]
-    qw = words(question)
-    sh = _symbol_hits(con, symbols)
-    a, ranked_a = _rank_boosted(con, sh, list(dict.fromkeys(sw + kw + qw)), noisy)
-    ranked_b = _rank_fused(sh, [_bm25(con, kw), _bm25(con, sw), _bm25(con, qw)], noisy)
-    order = _interleave(ranked_a, ranked_b)
-    vec = vector_ranked(con, question) if question else []
-    if vec:
-        order = _vector_fusion(order, vec)
-    out = [
-        {
-            "path": span(i)[0],
-            "start": span(i)[1],
-            "end": span(i)[2],
-            "score": a.get(i, (0, "keyword"))[0],
-            "why": a.get(i, (0, "keyword"))[1] if i in a else "meaning",
-        }
-        for i in order[:limit]
-    ]
-    con.close()
-    return out
+    """-> [{path, start, end}]: the chunks that fit QUESTION, best first."""
+    with contextlib.closing(connect(root)) as con:
+        return _candidates(con, rank.rank(con, root, request.questions(root, question), (symbols, keywords)), limit)
 
 
 def query(root, text, k=3):
-    """-> up to k non-overlapping chunk dicts {path, file, start, end, text, score, why} for a plain-words TEXT, best first (keyword ranking only, no model).
+    """-> up to k non-overlapping chunk dicts {path, file, start, end, text} for a plain-words TEXT, best first (keyword ranking only, no model).
     Builds the index when there is none; refresh() before a batch of queries to pick up edits."""
     root = os.path.abspath(root)
     if not has_index(root):
         refresh(root)
     out: list = []
-    for c in retrieve(root, [], [text], limit=k * 6):
+    for c in on_sound_index(root, lambda: retrieve(root, [], [text], limit=k * 6)):
         try:
             with open(os.path.join(root, c["path"]), encoding="utf-8", errors="replace") as fh:
                 lines = fh.read().splitlines()
@@ -236,8 +161,27 @@ def _retry_terms(m, root, question, vocab, cands):
     return symbols, keywords + words(question)
 
 
-def _ask_result(answer, idk, closest, tried, changed):
-    return {"answer": answer, "idk": idk, "closest": closest, "queries": tried, "reindexed": changed}
+def _ask_result(answer, idk, closest, tried, changed, text=""):
+    return {"answer": answer, "idk": idk, "closest": closest, "queries": tried, "reindexed": changed, "pack": text}
+
+
+def _verified_pack(root, kept):
+    """The pack of the chunks KEPT that the model confirmed, and of nothing else."""
+    with contextlib.closing(connect(root)) as con:
+        hits: dict[str, rank.Hit] = {}
+        for c in kept:
+            ids = [i for (i,) in con.execute("select id from spans where path=? and start=?", (c["path"], c["start"]))]
+            hits.setdefault(c["path"], rank.Hit(c["path"], tuple(ids)))
+        return pack.pack(con, root, list(hits.values()), ANSWER_SIZE)
+
+
+def _unverified(root, question, terms, short):
+    """-> (candidates, pack): the answer without a model, the ranking as it is."""
+    with contextlib.closing(connect(root)) as con:
+        asked = request.questions(root, question)
+        hits = rank.rank(con, root, asked, terms)
+        size = ANSWER_SIZE if len(asked) == 1 else SHORT_SIZE if short else REQUEST_SIZE
+        return _candidates(con, hits, 6), pack.pack(con, root, hits, size)
 
 
 def _start_build(root, build):
@@ -263,21 +207,28 @@ def _ask_setup(root, question, model, build):
     return changed, vocab, m, symbols, keywords + words(question)
 
 
-def ask(root, question, model=True, rounds=2, batch=10, depth=40, build=no_build):
+def ask(root, question, build=no_build, **how):
+    """`_ask` on an index that is built again when its file is damaged."""
+    return on_sound_index(root, lambda: _ask(root, question, build, **how))
+
+
+def _ask(root, question, build, model=True, short=False, rounds=2, batch=10, depth=40):
     """-> {"answer": [cands], "idk": bool, "closest": [cands], "queries": ...}
-    Judges the ranked candidates in batches of `batch` down to `depth`, stopping at the first batch with a verified hit; round 2 re-asks the model with names seen in round 1."""
+    Judges the ranked candidates in batches of `batch` down to `depth`, stopping at the first batch with a verified hit;
+    round 2 re-asks the model with names seen in round 1."""
     changed, vocab, m, symbols, keywords = _ask_setup(root, question, model, build)
     tried: list = []
     judged: set = set()
     for rnd in range(rounds):
-        cands = retrieve(root, symbols, keywords, question, depth)
         tried.append({"symbols": symbols, "keywords": keywords[:12]})
         if not model:
-            return _ask_result(cands[:3], not cands, cands[3:6], tried, changed)
+            cands, text = _unverified(root, question, (symbols, keywords), short)
+            return _ask_result(cands[:3], not text, cands[3:], tried, changed, text)
+        cands = retrieve(root, symbols, keywords, question, depth)
         terms = {w for s in symbols + keywords for w in words(s)}
         keep = _judge_batches(m, root, question, [c for c in cands if (c["path"], c["start"]) not in judged], batch, terms, judged)
         if keep:
-            return _ask_result(keep[:3], False, [], tried, changed)
+            return _ask_result(keep[:3], False, [], tried, changed, _verified_pack(root, keep[:3]))
         if rnd + 1 < rounds and m:
             symbols, keywords = _retry_terms(m, root, question, vocab, cands)
     return _ask_result([], True, retrieve(root, symbols, keywords, question, 3), tried, changed)
@@ -315,10 +266,9 @@ def _print_result(r):
     if r["idk"]:
         print("IDK: nothing in the index answers this with confidence.")
         for c in r["closest"]:
-            print(f"  closest (unverified): {c['path']}:{c['start']}-{c['end']}  {c['why']}")
+            print(f"  closest (unverified): {c['path']}:{c['start']}-{c['end']}")
         return 1
-    for c in r["answer"]:
-        print(f"{c['path']}:{c['start']}-{c['end']}  {c['why']}")
+    print(r["pack"])
     return 0
 
 
@@ -328,11 +278,11 @@ def main(a, build=no_build):
         sys.exit(__doc__)
     root = os.path.abspath(a[a.index("--root") + 1]) if "--root" in a else find_root()
     if "--index" in a:
-        return _build_index(root, a, build)
+        return on_sound_index(root, lambda: _build_index(root, a, build))
     if "--reindex" in a:
         refresh(root, fresh=True)
     q = next((x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] != "--root")), "")
-    r = ask(root, q, model=_use_model(a), build=build)
+    r = ask(root, q, build, model=_use_model(a), short="--short" in a)
     _print_notices()
     if "--json" in a:
         print(json.dumps(r))

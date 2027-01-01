@@ -335,15 +335,15 @@ class EmbedTests(Base):
         with mock.patch.dict(sys.modules, {"fastembed": fake}):
             self.assertEqual(ask_index.embedder()[:2], ("model", ask_index.ASK_EMBED_MODEL))
 
-    def test_vector_ranked(self):
+    def test_nearest(self):
         ask_index.refresh(self.root)
         con = ask_index.connect(self.root)
         with mock.patch.object(ask_index, "vectors_usable", return_value=True):
-            self.assertEqual(ask_index.vector_ranked(con, "q"), [])  # no embedder
+            self.assertEqual(ask_index.nearest(con, ["q"], 2), [[]])  # no embedder
         self.use_embedder()
-        self.assertEqual(ask_index.vector_ranked(con, "q"), [])  # no vectors yet
+        self.assertEqual(ask_index.nearest(con, ["q"], 2), [[]])  # no vectors yet
         ask_index.embed_pending(con, self.root)
-        self.assertEqual(len(ask_index.vector_ranked(con, "daily cap", n=2)), 2)
+        self.assertEqual([len(ids) for ids in ask_index.nearest(con, ["daily cap", "billing"], 2)], [2, 2])
 
 
 class RetrieveTests(Base):
@@ -353,28 +353,14 @@ class RetrieveTests(Base):
         Path(self.root, "tests", "test_app.py").write_text("def test_daily_cap():\n    assert daily_cap(1)\n", encoding="utf-8")
         ask_index.refresh(self.root)
 
-    def test_symbol_hit_ranks_first(self):
+    def test_a_named_definition_ranks_first(self):
         out = ask_code.retrieve(self.root, ["daily_cap"], [], "")
         self.assertEqual(out[0]["path"], "app.py")
-        self.assertEqual(out[0]["score"], 100)
-        self.assertEqual(out[0]["why"], "symbol function daily_cap")
-        self.assertEqual(set(out[0]), {"path", "start", "end", "score", "why"})
-
-    def test_partial_symbol_scores_40(self):
-        out = ask_code.retrieve(self.root, ["daily"], [], "")
-        top = [c for c in out if c["why"].startswith("symbol")]
-        self.assertTrue(top)
-        self.assertEqual(top[0]["score"], 40)
+        self.assertEqual(set(out[0]), {"path", "start", "end"})
 
     def test_keywords_and_question_only(self):
         out = ask_code.retrieve(self.root, [], ["billing"], "who charges billing")
-        self.assertEqual(out[0]["why"], "keyword")
-        self.assertLessEqual(out[0]["score"], 20)
         self.assertIn("app.py", [c["path"] for c in out])
-
-    def test_noise_ranks_below_source(self):
-        paths = [c["path"] for c in ask_code.retrieve(self.root, [], ["daily", "cap"], "")]
-        self.assertLess(paths.index("app.py"), paths.index("tests/test_app.py"))
 
     def test_limit_and_empty(self):
         self.assertEqual(len(ask_code.retrieve(self.root, [], ["daily"], "", limit=1)), 1)
@@ -386,10 +372,9 @@ class RetrieveTests(Base):
         ask_index.embed_pending(con, self.root)
         con.close()
         out = ask_code.retrieve(self.root, [], ["zzzunmatched"], "zzz", limit=10)
-        self.assertTrue(out)
-        self.assertTrue(all(c["why"] == "meaning" for c in out))
+        self.assertTrue(out)  # no word of it is in the code
         out2 = ask_code.retrieve(self.root, ["daily_cap"], [], "daily cap", limit=10)
-        self.assertEqual(out2[0]["why"], "symbol function daily_cap")
+        self.assertEqual(out2[0]["path"], "app.py")
 
     def test_partly_embedded_index_ranks_as_without_vectors(self):
         plain = ask_code.retrieve(self.root, [], ["billing"], "who charges billing")
@@ -403,7 +388,7 @@ class RetrieveTests(Base):
             self.assertEqual(ask_code.retrieve(self.root, [], ["billing"], "who charges billing"), plain)
             self.assertNotEqual(full, plain)
             with mock.patch.object(ask_index, "ASK_MAX_PENDING_SHARE", 0.9):  # nearly complete: the vectors count again
-                self.assertTrue(ask_index.vector_ranked(con, "who charges billing"))
+                self.assertTrue(ask_index.nearest(con, ["who charges billing"], 5)[0])
 
     def test_build_order_favours_no_length(self):
         items = [((n,), "x" * n, hashlib.sha1(str(n).encode(), usedforsecurity=False).hexdigest()) for n in range(1, 2001)]
@@ -426,7 +411,8 @@ class RetrieveTests(Base):
 class AskTests(Base):
     def test_no_model(self):
         r = ask_code.ask(self.root, "daily cap", model=False)
-        self.assertEqual(r["answer"][0]["path"], "app.py")
+        self.assertIn("app.py", [c["path"] for c in r["answer"]])
+        self.assertTrue(r["pack"].startswith("app.py:"), r["pack"])
         self.assertFalse(r["idk"])
         self.assertEqual(r["reindexed"], 2)
         self.assertEqual(r["queries"], [{"symbols": [], "keywords": ["daily", "cap"]}])
@@ -509,18 +495,18 @@ class MainTests(Base):
     def test_json(self):
         rc, out, _ = self.run_main(["--root", self.root, "daily cap", "--no-model", "--json"])
         self.assertEqual(rc, 0)
-        self.assertEqual(json.loads(out)["answer"][0]["path"], "app.py")
+        self.assertIn("app.py", [c["path"] for c in json.loads(out)["answer"]])
 
     def test_idk(self):
         rc, out, _ = self.run_main(["zzzqqq", "--root", self.root, "--no-model"])
         self.assertEqual((rc, out.splitlines()[0]), (1, "IDK: nothing in the index answers this with confidence."))
 
     def test_idk_lists_closest(self):
-        fake = {**NO_ANSWER, "closest": [{"path": "a.py", "start": 1, "end": 5, "why": "keyword"}]}
+        fake = {**NO_ANSWER, "closest": [{"path": "a.py", "start": 1, "end": 5}]}
         with mock.patch.object(ask_code, "ask", return_value=fake):
             rc, out, _ = self.run_main(["q", "--root", self.root, "--no-model"])
         self.assertEqual(rc, 1)
-        self.assertIn("  closest (unverified): a.py:1-5  keyword", out)
+        self.assertIn("  closest (unverified): a.py:1-5", out)
 
     def test_index_mode(self):
         rc, out, _ = self.run_main(["--index", "--root", self.root])
@@ -582,11 +568,11 @@ class MainTests(Base):
             ask_index.LAST["busy"] = True
             ask_index.LAST["pending"] = 7
             ask_index.LAST["build"] = "being built in the background"
-            return {**NO_ANSWER, "idk": False, "answer": [{"path": "a.py", "start": 1, "end": 2, "why": "keyword"}]}
+            return {**NO_ANSWER, "idk": False, "pack": "a.py:1-2  function f"}
 
         with mock.patch.object(ask_code, "ask", side_effect=fake_ask):
             rc, out, err = self.run_main(["q", "--root", self.root, "--no-model"])
-        self.assertEqual(out, "a.py:1-2  keyword\n")
+        self.assertEqual(out, "a.py:1-2  function f\n")
         self.assertIn("being built right now by another process", err)
         self.assertIn("semantic index incomplete: 7 chunks not embedded yet, being built in the background", err)
         self.assertEqual(rc, 0)

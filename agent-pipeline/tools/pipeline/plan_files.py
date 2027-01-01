@@ -130,6 +130,9 @@ from .plan_task_fields import (
     depends_line as depends_line,
 )
 from .plan_task_fields import (
+    field_key as field_key,
+)
+from .plan_task_fields import (
     mode_line as mode_line,
 )
 from .plan_task_fields import (
@@ -193,6 +196,16 @@ PATH_FILE = rf"{PATH_DIRS}*{PATH_NAME}\.\w{{1,6}}"  # optional directories, a na
 def started_tasks(d) -> set[str]:
     """-> ids of the tasks with a dispatch or skip event in the stage's orch.jsonl."""
     return {e["task"] for e in read_jsonl(os.path.join(d, ORCH_LOG)) if e.get("ev") in STARTED_EVENTS and e.get("task")}
+
+
+def next_task_number(d) -> int:
+    """-> the number after the highest one that a row or a task file of the stage has."""
+    return 1 + max((int(i.rpartition("-")[2]) for i in [*(e["id"] for e in read_entries(d)), *task_file_ids(d)] if i.startswith("task-")), default=0)
+
+
+def task_file_ids(d) -> list[str]:
+    """-> `task-N` of every task-N.md in the stage folder."""
+    return [f.removesuffix(".md") for f in os.listdir(d) if re.fullmatch(r"task-\d+\.md", f)]
 
 
 def tasks_path(d) -> str:

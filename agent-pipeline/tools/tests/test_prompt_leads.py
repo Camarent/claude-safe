@@ -1,4 +1,4 @@
-"""Prompt notes never become context leads: the index, the naming list, the explorer answer, seed leads and the Haiku fill (temp git repos; lp, the explorer and Haiku are faked)."""
+"""Prompt notes never become context leads: the index, the naming list, the explorer answer and seed leads (temp git repos; lp and the explorer are faked)."""
 
 import os
 import shutil
@@ -10,7 +10,6 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context
 from localmodel.plan_context_parts import listed_files
-from pipeline import context_fallback
 from pipeline.configuration import SCOPE_NOTES_DIR
 from pipeline.prompt_move import is_prompt_note_path
 from search.ask_index import source_files
@@ -84,29 +83,6 @@ class PromptLeadsTest(unittest.TestCase):
         text = "\n".join(lines)
         self.assertIn("README.md", text)
         self.assertNotIn("f-prompt.md", text)
-
-    def test_find_hits_drop_prompt_note_lines_and_files(self):
-        hit_lines = f"{PROMPT}:1-3  doc\n{CODE}:1-2  code"
-        with mock.patch("search.lpcall.lp", autospec=True, return_value=hit_lines):
-            found, files = context_fallback._find_hits(self.root, "change the code")
-        self.assertEqual(found, [f"{CODE}:1-2  code"])
-        self.assertEqual(files, [CODE])
-
-    def test_haiku_fill_outlines_no_prompt_note_named_or_found(self):
-        goal = f"fix {CODE} and {PROMPT}"
-        hit_lines = f"{PROMPT}:1-3  doc\n{CODE}:1-2  code"
-        with (
-            mock.patch("search.lpcall.lp", autospec=True, return_value=hit_lines),
-            mock.patch("search.leadparts.outline_lines", autospec=True, return_value=[]) as outline,
-            mock.patch("search.leadparts.symbol_lines", autospec=True, return_value=[]),
-            mock.patch("pipeline.context_fallback.haiku_answer", autospec=True, return_value="a lead") as haiku,
-        ):
-            out = context_fallback.context_fallback(None, None, self.root, goal)
-        self.assertIn("a lead", out)
-        outlined = outline.call_args.args[1]
-        self.assertEqual(outlined, [CODE])
-        lp_section = haiku.call_args.args[3].split("\n\nLP:\n", 1)[1]
-        self.assertNotIn("f-prompt.md", lp_section)
 
 
 if __name__ == "__main__":

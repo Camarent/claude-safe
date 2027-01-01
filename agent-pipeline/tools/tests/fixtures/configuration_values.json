@@ -893,10 +893,6 @@
     "wget"
    ]
   },
-  "facade.CONTEXT_FALLBACK_CHARS": 6000,
-  "facade.CONTEXT_FALLBACK_FILES": 8,
-  "facade.CONTEXT_FALLBACK_FIND_CHARS": 400,
-  "facade.CONTEXT_FALLBACK_FIND_S": 90,
   "facade.CONTEXT_FALLBACK_MODEL": "haiku",
   "facade.CONTEXT_FALLBACK_TURNS": 6,
   "facade.CONVENTIONS_HEADING": "## Conventions",
@@ -1679,8 +1675,6 @@
   "facade.GUIDELINES_DIR": "<CHECKOUT>/agent-pipeline/practices/guidelines",
   "facade.GUIDELINES_EXT": ".md",
   "facade.GUIDELINES_KEY": "guidelines",
-  "facade.HAIKU_CONTEXT_MODEL": "haiku",
-  "facade.HAIKU_CONTEXT_TURNS": 6,
   "facade.HAIKU_DEV_TRIES": 2,
   "facade.HAIKU_REWORK_TRIES": 1,
   "facade.HAND_DOC_DIRS": [
@@ -2020,7 +2014,6 @@
   "facade.LEAD_CLAIM_RE": "(?i)\\b(?:git\\s+push|push(?:es|ed)?\\s+(?:the\\s+)?(?:branch|commits?|changes?|to\\s+\\S+)|merges?\\s+(?:the\\s+|a\\s+)?(?:PR|pull\\s+request)|deploys?|deployed|publish(?:es|ed)?)\\b",
   "facade.LEAD_EV": "lead",
   "facade.LEAD_NOTE_CHARS": 500,
-  "facade.LEAD_SLICE_CHARS": 6000,
   "facade.LEGACY_PIPELINE_SRC_DIR": ".claude",
   "facade.LIMIT_FALLBACK_S": 900,
   "facade.LIMIT_MARGIN_S": 120,
@@ -2061,7 +2054,6 @@
   "facade.LOCAL_ANSWER_TOKENS": 5000,
   "facade.LOCAL_CONFIG_FILE": "pipeline.local.json",
   "facade.LOCAL_CONTEXT_TOKENS": 131072,
-  "facade.LOCAL_FIND_TIMEOUT_S": 120,
   "facade.LOCAL_GOAL_CHARS": 6000,
   "facade.LOCAL_GOAL_SHORT_CHARS": 3000,
   "facade.LOCAL_MAX_TOKENS": 2500,

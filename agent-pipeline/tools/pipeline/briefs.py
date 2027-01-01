@@ -7,9 +7,6 @@ from pathlib import Path
 
 from . import claim_map, fallout, feature_entries, fix_cover, gitx, handoff, linkguard, maincheck, review_rounds
 from .briefs_leads import (  # re-exported: the names moved out of this module
-    LEAD_RE as LEAD_RE,
-)
-from .briefs_leads import (
     PATTERN_RE as PATTERN_RE,
 )
 from .briefs_leads import (
@@ -19,34 +16,7 @@ from .briefs_leads import (
     drop_stale_leads as drop_stale_leads,
 )
 from .briefs_leads import (
-    extra_leads as extra_leads,
-)
-from .briefs_leads import (
-    fit_block as fit_block,
-)
-from .briefs_leads import (
-    lead_body as lead_body,
-)
-from .briefs_leads import (
-    lead_lines as lead_lines,
-)
-from .briefs_leads import (
-    lead_slices as lead_slices,
-)
-from .briefs_leads import (
     leads_for as leads_for,
-)
-from .briefs_leads import (
-    led_files as led_files,
-)
-from .briefs_leads import (
-    related_files as related_files,
-)
-from .briefs_leads import (
-    search_leads as search_leads,
-)
-from .briefs_leads import (
-    unique_leads as unique_leads,
 )
 from .briefs_notes import (
     AFFECTED_DEV as AFFECTED_DEV,

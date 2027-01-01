@@ -8,11 +8,15 @@ from collections import defaultdict
 
 from search.ctx_config import CTX_DEFAULTS, pick_roots
 from search.lpcall import changed_files, git_text
+from search.pack import listed_files
 
 from . import gitx
-from .configuration import LOCAL_MODEL_DOWN_MARKER, METRICS_LOG, STAGE_RECALL_DIR_NAMES
+from .code_pack import PACK_HEAD
+from .configuration import METRICS_LOG, STAGE_RECALL_DIR_NAMES
 from .plan_files import paths_in
 from .util import swallowed
+
+NEXT_SECTION_RE = re.compile(r"(?m)^#{1,2} ")
 
 
 def task_info(path) -> tuple[str, list[str], str]:
@@ -42,7 +46,7 @@ def pack_paths(files, limit=8) -> list[str]:
 
 
 def context_paths(ctx_text) -> list[str]:
-    """Every file path the planner context lists in its `###` groups (tests are stored as `dir/: a, b`)."""
+    """Every file path the planner context lists: in its `###` groups (tests are stored as `dir/: a, b`) and in the answer pack."""
     out, group = [], None
     for line in ctx_text.splitlines():
         if line.startswith("## "):
@@ -58,7 +62,9 @@ def context_paths(ctx_text) -> list[str]:
                     out.append(head.strip())
             else:
                 out.append(line[2:].split(" - ")[0].strip())
-    return out
+    for pack in ctx_text.split(PACK_HEAD)[1:]:
+        out += listed_files(NEXT_SECTION_RE.split(pack, maxsplit=1)[0])
+    return list(dict.fromkeys(out))
 
 
 def modified_files(repo, base, head) -> list[str]:
@@ -209,16 +215,8 @@ def _task_sections(tasks, changed):
     return lines
 
 
-def _cf_text(cf):
-    try:
-        with open(cf, encoding="utf-8", errors="replace") as fh:
-            return fh.read()
-    except OSError:
-        return ""
-
-
-def stage_context(repo, stage_dir, base, head, cfg=None, fallback=None) -> str:
-    """The plan-vs-changes context. FALLBACK(text) -> str is the metered Haiku fill appended when a plan-context file reports the local model down."""
+def stage_context(repo, stage_dir, base, head, cfg=None) -> str:
+    """The plan-vs-changes context."""
     changed = changed_files(repo, base, head)
     tasks = _stage_tasks(stage_dir)
     lines = [
@@ -231,10 +229,6 @@ def stage_context(repo, stage_dir, base, head, cfg=None, fallback=None) -> str:
     cfs = find_context_files(stage_dir)
     if cfs:
         lines += _recall_lines(repo, stage_dir, base, head, cfg, cfs)
-        if fallback is not None and any(f"({LOCAL_MODEL_DOWN_MARKER}" in _cf_text(cf) for cf in cfs):
-            filled = fallback(f"stage context of {os.path.basename(os.path.normpath(stage_dir))}: plan vs changes ({base}..{head})")
-            if filled:
-                lines += ["", "## Haiku fallback (the local model was down; unverified leads)", *filled.splitlines()]
     return "\n".join(lines) + "\n"
 
 

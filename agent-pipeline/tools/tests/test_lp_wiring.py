@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import audit_enrich
 from localmodel import plan_context
-from pipeline import claude, cli_wave, lp_share, plan_run, pr_ops, preflight
+from pipeline import cli_wave, lp_share, plan_run, pr_ops, preflight
 from pipeline.configuration import tool_cmd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -48,29 +48,6 @@ class HitFileTest(unittest.TestCase):
         self.assertEqual(h("C:/odd/p.py:3-4 x"), "C:/odd/p.py")
         for bad in ("(none)", "", "# note: x", "VERDICT: DONE"):
             self.assertIsNone(h(bad), bad)
-
-
-class ExtraLeadsTest(unittest.TestCase):
-    def test_symbols_and_outline_for_marked_names_and_predicted_files(self):
-        from pipeline import briefs
-        from search import leadparts
-
-        d = tracked_mkdtemp()
-        os.makedirs(f"{d}/src")
-        open(f"{d}/src/w.cpp", "w").close()
-        table = {("nav", "symbols"): "src/w.cpp:3  method Widget::draw\n", ("nav", "outline"): "3:1  method draw\n"}
-
-        def fake(repo, *a, t=60):
-            return table.get(a[:2], "")
-
-        text = "# t\nPredicted paths: src/w.cpp, include/\nFix `Widget::draw()` and `--flag`\n"
-        with mock.patch.object(leadparts, "lp", fake):
-            out = briefs.extra_leads(d, text)
-        self.assertIn("`draw`: src/w.cpp:3", out)
-        self.assertIn("src/w.cpp:", out)
-        self.assertIn("src/w.cpp: draw@3", out)
-        with mock.patch.object(leadparts, "lp", lambda *a, **k: ""):
-            self.assertEqual(briefs.extra_leads(d, text), "")  # nothing from lp: no text, no failure
 
 
 class SearchCountTest(unittest.TestCase):
@@ -129,12 +106,7 @@ class PlanContextFileTest(unittest.TestCase):
         ):
             self.assertIn("plan-context.md", plan_run.code_context(a, "goal"))
             self.assertEqual(Path(os.path.join(a.dir, ".work", "f", "plan-context.md")).read_text(encoding="utf-8"), "# ctx\n")
-        a.session = lambda args, cwd: {**dict.fromkeys(claude.SUMS, 0), "error": "down", "result": ""}  # the Haiku fill fails: no file, no raise
-        with (
-            mock.patch.object(plan_context, "goal_context", side_effect=RuntimeError("x")),
-            mock.patch("search.leadparts.outline_lines", return_value=[]),
-            mock.patch("search.leadparts.symbol_lines", return_value=[]),
-        ):
+        with mock.patch.object(plan_context, "goal_context", side_effect=RuntimeError("x")):
             self.assertEqual(plan_run.code_context(a, "goal"), "")
 
 

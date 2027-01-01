@@ -15,6 +15,20 @@ def _bad_name(stage):
     return not stage.strip("/") or os.pardir in parts or os.curdir in parts or os.path.isabs(stage)
 
 
+def typed_stage(d, stage) -> tuple[str, str]:
+    """-> (project folder, stage name) for what was typed as --dir and --stage: agents give the stage as a path (`.work/S`, or absolute) and a folder inside
+    `.work` as the project folder; taken as they are, both name `.work/.work/S`. A project that itself lies in some `.work` keeps its place."""
+    parts = stage.split("/")
+    if WORK in parts:
+        at = len(parts) - 1 - parts[::-1].index(WORK)
+        if os.path.isabs(stage):
+            d = "/".join(parts[:at]) or os.sep
+        stage = "/".join(p for p in parts[at + 1 :] if p)
+    above, inside, _ = os.path.join(os.path.abspath(d), "").rpartition(f"{os.sep}{WORK}{os.sep}")
+    is_project = any(os.path.exists(os.path.join(d, mark)) for mark in (WORK, "pipeline.json", ".git"))
+    return (above or os.sep) if inside and not is_project else d, stage
+
+
 def resolve_stage(d, stage, strict=True, phases=False) -> str:
     """-> `<d>/.work/<stage>`.
     strict: D becomes absolute and a STAGE that is empty, absolute or holds a `.`/`..` part raises ValueError. Lenient (strict=False): any name, D as given.

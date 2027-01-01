@@ -139,7 +139,7 @@ def _depends_report(d, e, had_deps):
 def apply_fields(d, ents, e, tid, pairs, txt):
     """edit-task --field/--value: -> the task file text with every field set (an unknown field or a paths clash is a PlanError). The first `test` value replaces the first Test line; each further `test` value in the same call adds its own Test line."""
     seen_test = False
-    pairs = list(pairs)
+    pairs = [(pf.field_key(k), v) for k, v in pairs]
     old = txt
     for k, v in pairs:
         if k == "covers":  # the Covers line is written by plan_covers, not by set_task_field

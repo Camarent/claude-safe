@@ -1,4 +1,4 @@
-"""plan_context.phase_context with the local model down (STRATA=0 from the preflight): no explore call and no section digest call, the injected Haiku fill names the files and its heading says Haiku did it; no fill keeps the down line and writes no cache. Real STRATA env; the explore and section digests are mocks; temp dir, no claude-safe files."""
+"""plan_context.phase_context with the local model down (STRATA=0 from the preflight): no explore call and no section digest call, the answer pack names the files and the heading says so; no pack keeps the down line and writes no cache. Real STRATA env; the explore and section digests are mocks; temp dir, no claude-safe files."""
 
 import io
 import os
@@ -17,7 +17,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 FEATURE = "f"
 PHASE_DIR = "phase-1"
 PHASE = {"dir": PHASE_DIR, "goal": "Change `run_step` in src/app.py to retry.", "paths": ["src/app.py"], "done_when": "tests pass"}
-FILL = "- src/app.py: run_step (Haiku: retry loop)"
+FILL = "- src/app.py: run_step (retry loop)"
 UP_LINE = "- src/app.py: run_step (local model)"
 
 
@@ -41,45 +41,45 @@ class PhaseContextLocalDownTest(unittest.TestCase):
         self.addCleanup(mock.patch.stopall)
         self.section = mock.patch.object(plan_context, "_model_digest", return_value=[UP_LINE]).start()
 
-    def _build(self, fallback):
-        return plan_context.phase_context(self.repo, self.feature_dir, PHASE, CTX_DEFAULTS, fallback)
+    def _build(self, found):
+        """The phase context with FOUND as the answer pack."""
+        with mock.patch.object(plan_context, "pack_section", return_value=found) as self.search:
+            return plan_context.phase_context(self.repo, self.feature_dir, PHASE, CTX_DEFAULTS)
 
     def test_down_makes_no_explore_or_section_call(self):
-        fallback = mock.Mock(return_value=FILL)
-        self._build(fallback)
+        self._build([FILL])
         self.explore.assert_not_called()
         self.section.assert_not_called()
-        fallback.assert_called_once()
+        self.search.assert_called_once()
 
     def test_down_stderr_has_no_explore_error(self):
         buf = io.StringIO()
         with redirect_stderr(buf):
-            self._build(mock.Mock(return_value=FILL))
+            self._build([FILL])
         self.assertNotIn("Connection refused", buf.getvalue())
         self.assertNotIn("explore", buf.getvalue())
 
-    def test_haiku_fill_heading_says_haiku(self):
-        out = self._build(mock.Mock(return_value=FILL))
+    def test_heading_says_the_code_search_named_the_files(self):
+        out = self._build([FILL])
         self.assertIn(FILL, out)
-        self.assertIn("Haiku named", out)
+        self.assertIn("the code search names", out)
         self.assertNotIn("files the local model names", out)
 
     def test_local_answer_keeps_local_heading(self):
-        fallback = mock.Mock(return_value=FILL)
         with mock.patch.dict(os.environ, {"STRATA": "1"}), mock.patch.object(plan_context, "strata_up", return_value=True):
-            out = self._build(fallback)
+            out = self._build([FILL])
         self.assertIn(UP_LINE, out)
         self.assertIn("files the local model names", out)
-        self.assertNotIn("Haiku named", out)
-        fallback.assert_not_called()
+        self.assertNotIn("the code search names", out)
+        self.search.assert_not_called()
 
     def test_no_fill_keeps_down_marker_and_no_cache(self):
-        out = self._build(mock.Mock(return_value=""))
+        out = self._build([])
         self.assertIn(f"({LOCAL_MODEL_DOWN_MARKER}", out)
         self.assertFalse(os.path.exists(self.cache))
 
     def test_fill_is_cached(self):
-        self._build(mock.Mock(return_value=FILL))
+        self._build([FILL])
         self.assertTrue(os.path.exists(self.cache))
 
 
@@ -108,7 +108,7 @@ class NotesKeyMinCharsTest(unittest.TestCase):
         with open(os.path.join(self.feature_dir, "plan-notes.md"), "w", encoding="utf-8") as fh:
             fh.write(self.FILLER + tail_line + "\n")
         phase = {"dir": dir_name, "goal": "g", "paths": [], "done_when": "tests pass"}
-        return plan_context.phase_context(self.repo, self.feature_dir, phase, CTX_DEFAULTS, mock.Mock(return_value=""))
+        return plan_context.phase_context(self.repo, self.feature_dir, phase, CTX_DEFAULTS)
 
     def test_three_char_phase_name_keeps_its_notes_line(self):
         out = self._context_with_tail("01-abc", "abc note")
