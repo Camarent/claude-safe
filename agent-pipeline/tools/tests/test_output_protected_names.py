@@ -11,6 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
 from pipeline import configuration
 from pipeline.configuration import OUTPUT_EXEMPT_NAMES, OUTPUT_PROTECTED_NAMES, OUTPUT_PROTECTED_RES, TASKGATES_FILE_RE, TASKGATES_SHA_NAME
+from pipeline.configuration.layout import VERIFY_RED_LOG, WORK_DIR
+from pipeline.configuration.outputs import protected_output
 
 STATE_SUFFIXES = ("_FILE", "_LOG", "_NAME", "_MARKER", "_LOCK")  # independent expectation of the endings outputs.py derives from
 TEMPLATE_FIELD = r"\{\w+\}"  # a `{field}` placeholder in a file name template
@@ -56,6 +58,13 @@ class ProtectedNamesTest(unittest.TestCase):
             self.assertIn(name, known, f"{name} is no bare file name constant of the configuration package")
             self.assertTrue(reason.strip(), f"{name} has an empty reason")
             self.assertNotIn("\n", reason, f"{name} reason must be one line")
+
+    def test_red_verify_log_is_protected_only_inside_the_work_folder(self):
+        # the log of a red `retry --verify` run: a second provider must not write it inside .work, the same basename elsewhere is no driver file
+        in_work = os.path.join("root", WORK_DIR, "stage", SAMPLE_TASK, VERIFY_RED_LOG.format(step=SAMPLE_TASK))
+        outside_work = os.path.join("root", "docs", VERIFY_RED_LOG.format(step=SAMPLE_TASK))
+        self.assertTrue(protected_output(in_work))
+        self.assertFalse(protected_output(outside_work))
 
     def test_taskgates_sha_name_comes_from_layout(self):
         path = taskgates.sha_file("root", "stage", SAMPLE_TASK)

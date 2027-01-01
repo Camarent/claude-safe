@@ -14,6 +14,7 @@ from .layout import (
     TASKGATES_FILE_RE,
     UNRUN_FILE_NAME,
     VERDICT_FILE_RE,
+    VERIFY_RED_LOG,
     WORK_DIR,
 )
 from .limits import ACCEPTANCE_TIMINGS_LOG
@@ -83,7 +84,8 @@ OUTPUT_PROTECTED_RES = (
     _name_re(FIX_REPORT_NAME),
     _name_re(AUDIT_DIFF_SLICE_NAME),
     _name_re(UNRUN_FILE_NAME),
-)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, the timing and fix report names, the diff slices and the unrun test lists (from their format constants)
+    _name_re(VERIFY_RED_LOG),
+)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, the timing and fix report names, the diff slices, the unrun test lists and the red verify log (from their format constants)
 
 
 def protected_output(real) -> bool:
