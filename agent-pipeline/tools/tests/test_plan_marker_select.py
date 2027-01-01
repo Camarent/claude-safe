@@ -44,6 +44,10 @@ class MarkerSelectTest(unittest.TestCase):
     def task(self, test_line: str) -> None:
         with open(os.path.join(self.d, TID + ".md"), "w", encoding="utf-8") as f:
             f.write(f"# {TID}\n\n{test_line}\n")
+        test_file = os.path.join(self.ws, TEST_FILE)
+        os.makedirs(os.path.dirname(test_file), exist_ok=True)
+        with open(test_file, "w", encoding="utf-8") as f:
+            f.write("def test_plain():\n    pass\n")
 
     def test_zero_collected_is_error(self):
         self.task(EMPTY_LINE)
@@ -83,6 +87,14 @@ class MarkerSelectTest(unittest.TestCase):
         fake = FakeCollect(count=0)
         self.assertEqual(check_empty_marker(self.d, TID, self.ws, collect=fake), [])
         self.assertEqual(fake.calls, [])
+
+    def test_a_file_the_task_has_yet_to_create_is_not_collected(self):
+        for files in ("tests/test_new.py", f"{TEST_FILE} tests/test_new.py::test_x"):
+            with self.subTest(files=files):
+                self.task(f"Test: `cs-qrun -- pytest -m slow {files}`")
+                fake = FakeCollect(error=RuntimeError("pytest exit 4: file or directory not found"))
+                self.assertEqual(check_empty_marker(self.d, TID, self.ws, collect=fake), [])
+                self.assertEqual(fake.calls, [])
 
     def test_collect_failure_is_reported_not_passed(self):
         self.task(EMPTY_LINE)

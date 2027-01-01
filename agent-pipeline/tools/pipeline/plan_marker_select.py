@@ -36,10 +36,12 @@ def collect_count(argv: list[str], cwd: str) -> int:
 
 
 def check_empty_marker(d: str, tid: str, workspace: str, collect: Callable[[list[str], str], int] = collect_count) -> list[str]:
-    """`marker-empty:` error for one task: a pytest `-m EXPR` part of its `Test:` line collects zero tests. `collect` (argv, cwd -> count) is the injected pytest run; a part with no `-m` is never collected."""
+    """`marker-empty:` error for one task: a pytest `-m EXPR` part of its `Test:` line collects zero tests. `collect` (argv, cwd -> count) is the injected pytest run; a part with no `-m` is never collected, nor is one that names a file not in the workspace yet (the task creates it)."""
     probs: list[str] = []
     for value in test_values(read_text(os.path.join(d, tid + ".md"))):
         for expr, files in marker_runs(value):
+            if not all(os.path.isfile(os.path.join(workspace, f)) for f in files):
+                continue
             where = " ".join(files) or "the project's default test paths"
             try:
                 n = collect([*MARKER_COLLECT_ARGV, MARKER_OPT, expr, *files], workspace)
