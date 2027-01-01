@@ -64,6 +64,13 @@ class MarkerSelectTest(unittest.TestCase):
         self.assertEqual(check_empty_marker(self.d, TID, self.ws, collect=fake), [])
         self.assertEqual(fake.calls[0][-3:], ["-m", "slow", TEST_FILE])
 
+    def test_qrun_wrapped_pytest_reads_the_marker_expression_after_the_double_dash(self):
+        self.task(f"Test: `cs-qrun -- pytest -m slow {TEST_FILE}`")
+        fake = FakeCollect(count=0)
+        probs = check_empty_marker(self.d, TID, self.ws, collect=fake)
+        self.assertEqual(len(probs), 1)
+        self.assertEqual(fake.calls[0][-3:], ["-m", "slow", TEST_FILE])
+
     def test_attached_marker_option_is_read(self):
         self.task(f"Test: `cs-qrun -- python3 -m pytest {TEST_FILE} -mslow`")
         fake = FakeCollect(count=0)

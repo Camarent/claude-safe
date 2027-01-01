@@ -6,6 +6,7 @@ import shlex
 from collections.abc import Sequence
 
 from .configuration import (
+    END_OF_OPTS,
     MARKER_NODE_SEP,
     MARKER_OPT,
     MARKER_PYTEST_PATH_SUFFIXES,
@@ -18,7 +19,8 @@ from .shellwords import split_commands
 def _pytest_args(toks: Sequence[str]) -> list[str] | None:
     """-> the tokens after the pytest command word, None when the command is not pytest."""
     for i, tok in enumerate(toks):
-        valued_by_option = i > 0 and toks[i - 1].startswith("-") and toks[i - 1] != MARKER_OPT  # `--with pytest`: the word is an option's value
+        # `--with pytest`: the word is an option's value; a bare `--` (end of options) takes no value, so `cs-qrun -- pytest` is a pytest word
+        valued_by_option = i > 0 and toks[i - 1].startswith("-") and toks[i - 1] not in (MARKER_OPT, END_OF_OPTS)
         if (tok in MARKER_PYTEST_WORDS or tok.endswith(MARKER_PYTEST_PATH_SUFFIXES)) and not valued_by_option:
             return list(toks[i + 1 :])
     return None
