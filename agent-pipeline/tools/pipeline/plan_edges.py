@@ -31,7 +31,7 @@ EDGE_RULE = (  # in every brief that asks for a plan; `record_asked` goes with i
 OLD_HINT = "This plan is older than the rule: nothing fails."
 ASKED_ENV = {ENV_EDGE_REASONS: "1"}  # the env of a planner session with EDGE_RULE in its brief
 READ_FIELDS = ("Inputs", "Needs")  # any file named here is a stated need: also a test file, a docs file or a shared list
-_NOT_NAMED = re.compile(r"(?i)^(?:Predicted paths|Affected tests|Scope|Depends)\s*:")  # lines that list files without a need for them
+_NOT_NAMED = frozenset({"predicted paths", "affected tests", "scope", "depends"})  # the names of lines that list files without a need for them
 _WORD_SEP = re.compile(r"[\s,;:`'\"()\[\]{}<>|=]+")
 _CODE_SPAN = re.compile(r"`([^`\s]+)`")
 _CODE_NAME = re.compile(r"\b[^\W\d]\w*(?:_\w+|[a-z0-9][A-Z]\w*)\b")  # snake_case or camelCase: no word of prose
@@ -118,7 +118,7 @@ class StageEdges:
         makes. A shared list named outside Inputs and Needs is no reason: every task rewrites it, and plan_depends asks for no edge either."""
         text = self.texts[later]
         read = self._read_words(later, READ_FIELDS)
-        named = _words("\n".join(x for x in text.splitlines() if not _NOT_NAMED.match(x)))
+        named = _words("\n".join(x for x in text.splitlines() if x.partition(":")[0].strip().lower() not in _NOT_NAMED))
         checked = _words(self._checked_text(text))
         makes = [p for p in self.writes[dep] if not is_shared_list(p) and not os.path.exists(os.path.join(self.repo, p))]
         return any(_names_path(words, p) for words, paths in ((read, self.writes[dep]), (named, self._source(dep)), (checked, makes)) for p in paths)
