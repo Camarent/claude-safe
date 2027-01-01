@@ -4,7 +4,7 @@ None, and its reader takes the diff with more context instead (wide_diff)."""
 import os
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from codenames import code_name, hit_file
@@ -17,6 +17,7 @@ from .configuration.exam_batches import (
     EXAM_CALLER_CONTEXT,
     EXAM_CALLERS_MAX,
     EXAM_FUNCTION_MAX_LINES,
+    EXAM_FUNCTION_WINDOW,
     EXAM_SHARED_LINE_MIN,
     EXAM_WIDE_CONTEXT,
 )
@@ -28,12 +29,14 @@ _HUNK_RE = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 
 @dataclass(frozen=True, slots=True)
 class Function:
-    """A changed function: PLACE is `file:first-last`, TEXT its lines ("" when the diff holds all of them or they are too many), CALLERS the excerpts."""
+    """A changed function: PLACE is `file:first-last`, TEXT its lines as the branch has them ("" when the entry's own hunks hold all of them), CALLERS the
+    excerpts, ALSO the tasks of other entries that changed it too."""
 
     name: str
     place: str
     text: str
     callers: str
+    also: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,9 +52,20 @@ class Span:
         return gitx.try_text(self.root, "diff", "--no-color", f"-U{context}", f"{self.base}...{self.head}", "--", f":(literal){path}")
 
 
-def until(deadline: float, ask: Ask = lp, clock: Callable[[], float] = time.monotonic) -> Ask:
-    """-> ASK that answers nothing once the moment DEADLINE of CLOCK has passed."""
-    return lambda *args: ask(*args) if clock() < deadline else ""
+@dataclass(frozen=True, slots=True)
+class Until:
+    """ASK, which answers nothing once the moment DEADLINE of CLOCK has passed."""
+
+    deadline: float
+    ask: Ask = lp
+    clock: Callable[[], float] = time.monotonic
+
+    def __call__(self, *args: str) -> str:
+        return "" if self.over() else self.ask(*args)
+
+    def over(self) -> bool:
+        """-> True once it answers nothing: an empty answer then says nothing about the file."""
+        return self.clock() >= self.deadline
 
 
 def _telling(line: str) -> bool:
@@ -59,20 +73,40 @@ def _telling(line: str) -> bool:
     return sum(map(str.isalnum, line)) >= EXAM_SHARED_LINE_MIN
 
 
-def _own_lines(diff: str, changed: set[str]) -> tuple[set[int], set[int]]:
-    """-> (the lines of the new file at which a hunk of DIFF, made without context, stands that shares a line with CHANGED, all lines DIFF added)."""
-    mine: set[int] = set()
-    added: set[int] = set()
+def _stage_hunks(diff: str) -> list[tuple[range, set[str]]]:
+    """-> (the lines of the new file at which it stands, the texts it adds or removes) of each hunk of DIFF, made without context."""
+    found = []
     for part in re.split(r"(?m)^(?=@@ )", diff)[1:]:
-        found = _HUNK_RE.match(part)
-        if not found:
-            continue
-        first, count = int(found[1]), int(found[2] if found[2] is not None else 1)
-        lines = set(range(first, first + max(count, 1)))  # a hunk that only removes stands at the line before it
-        added |= lines if count else set()
-        if any(line[1:].strip() in changed for line in part.splitlines()[1:]):
-            mine |= lines
-    return mine, added
+        if place := _HUNK_RE.match(part):
+            first, count = int(place[1]), int(place[2] if place[2] is not None else 1)
+            found.append((range(first, first + max(count, 1)), {line[1:].strip() for line in part.splitlines()[1:]}))  # one that only removes: the line before
+    return found
+
+
+def _anchor(hunk: str, lines: list[str]) -> set[int]:
+    """-> the line of the file LINES next to the change of HUNK, by the nearest text around it that the file holds once; empty when it holds none."""
+    head, *body = hunk.splitlines()
+    change = next((i for i, line in enumerate(body) if line.startswith(("+", "-"))), len(body))
+    before, after = body[:change], [line for line in body[change:] if line.startswith(" ")]
+    title = head.split("@@", 2)[-1].strip()  # the line above the hunk that git takes for the head of the function, cut at 80 characters
+    around = [*((line[1:].strip(), True) for line in reversed(before)), (title, False), *((line[1:].strip(), True) for line in after)]
+    for text, whole in around:
+        places = [n for n, line in enumerate(lines, 1) if (line.strip() == text if whole else line.strip().startswith(text))] if _telling(text) else []
+        if len(places) == 1:
+            return set(places)
+    return set()
+
+
+def _places(hunks: Iterable[str], stage: list[tuple[range, set[str]]], lines: list[str], shared: bool) -> set[int]:
+    """-> the lines of the file LINES, as the branch has it, where the HUNKS of some tasks stand now. A hunk of the STAGE that shares a line with one of them
+    is its place. A later task may have written over all of its lines: then, and always in a file that others changed too (SHARED), the text around
+    it says where it was."""
+    found: set[int] = set()
+    for hunk in hunks:
+        told = {text for line in hunk.splitlines()[1:] if line.startswith(("+", "-")) and _telling(text := line[1:].strip())}
+        mine = {n for place, texts in stage if texts & told for n in place}
+        found |= mine | (_anchor(hunk, lines) if shared or not mine else set())
+    return found
 
 
 def _row_place(row: str) -> tuple[str, int] | None:
@@ -91,13 +125,15 @@ def _excerpt(root: str, path: str, line: int) -> str:
 
 
 def _callers(root: str, path: str, at: tuple[int, str, str], own: range, ask: Ask) -> str:
-    """-> the places that use the definition AT (line, its text, name) of file PATH outside its OWN lines: an excerpt per call, a line for any other use."""
+    """-> the places that use the definition AT (line, its text, name) of file PATH outside its OWN lines, the nearest first: an excerpt per call, a line for
+    any other use."""
     line, text, name = at
     found = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text)
     rows = [(place, row) for row in ask(root, "nav", "refs", path, f"{line}:{found.start() + 1 if found else 1}").splitlines() if (place := _row_place(row))]
     outside = [(place, row) for place, row in rows if not (place[0] == path and place[1] in own)]
     used = [(place, row) for place, row in outside if not is_test(place[0])]
-    used.sort(key=lambda hit: f"{name}(" not in hit[1])  # stable: the calls first, then imports and the like
+    # stable: the calls first, then imports and the like; among them the same file, then the same folder
+    used.sort(key=lambda hit: (f"{name}(" not in hit[1], hit[0][0] != path, os.path.dirname(hit[0][0]) != os.path.dirname(path)))
     shown = [_excerpt(root, *place) if f"{name}(" in row else row for place, row in used[:EXAM_CALLERS_MAX]]
     if len(used) > EXAM_CALLERS_MAX:
         shown.append(f"and {len(used) - EXAM_CALLERS_MAX} more: `lp nav refs {path} {line}`")
@@ -116,25 +152,59 @@ def _extent(lines: list[str], first: int, after: int) -> int:
     return max(ln for ln in range(first, after) if ln == first or lines[ln - 1].strip())
 
 
-def functions(span: Span, path: str, changed: set[str], ask: Ask) -> list[Function] | None:
-    """-> the functions of file PATH that the lines CHANGED (without sign) of an entry's tasks touch, as the branch has them; None when `lp` has no
-    outline of the file."""
+def _windows(lines: list[str], first: int, last: int, focus: set[int]) -> str:
+    """-> the lines FIRST to LAST of LINES: all of them, or for a long function its head and the lines around those of FOCUS."""
+    if last - first < EXAM_FUNCTION_MAX_LINES:
+        return "\n".join(lines[first - 1 : last])
+    near = {m for n in {first, *(focus & set(range(first, last + 1)))} for m in range(n - EXAM_FUNCTION_WINDOW, n + EXAM_FUNCTION_WINDOW + 1)}
+    out, skipped = [], 0
+    for n in range(first, last + 1):
+        if n in near:
+            out += [f"[... {skipped} lines]"] * bool(skipped) + [lines[n - 1]]
+            skipped = 0
+        else:
+            skipped += 1
+    return "\n".join(out + [f"[... {skipped} lines]"] * bool(skipped))
+
+
+def _focus(mine: set[int], hunks: Sequence[str], lines: list[str]) -> set[int]:
+    """-> those of the lines MINE of the file LINES that the HUNKS of an entry wrote; all of MINE when none of them is there any more. A hunk of the stage may
+    be a whole new function of which the entry changed one line: that line is what a window is about."""
+    added = _added(hunks)
+    return {n for n in mine if n <= len(lines) and _telling(lines[n - 1]) and lines[n - 1].strip() in added} or mine
+
+
+def _added(hunks: Sequence[str]) -> set[str]:
+    return {line[1:].strip() for hunk in hunks for line in hunk.splitlines() if line.startswith("+")}
+
+
+def _all_in(texts: set[str], lines: Sequence[str]) -> bool:
+    """-> True when each of LINES that holds text is one of TEXTS."""
+    return all(line.strip() in texts for line in lines if line.strip())
+
+
+def functions(span: Span, path: str, hunks: Sequence[str], others: Mapping[str, Sequence[str]], ask: Ask) -> list[Function] | None:
+    """-> the functions of file PATH that the HUNKS of an entry's tasks touch, with the text the branch has now, whoever wrote it last; None when `lp` has no
+    outline of the file. OTHERS: {task of another entry: its hunks in the file}, so that a function says who else changed it."""
     lines = read_text(os.path.join(span.root, path)).splitlines()
     starts = _starts(span.root, path, len(lines), ask)
     if not starts:
         return None
-    mine, added = _own_lines(span.diff(path, 0), {text for line in changed if _telling(text := line.strip())})
+    stage = _stage_hunks(span.diff(path, 0))
+    mine = _places(hunks, stage, lines, bool(others))
+    theirs = {ref: _places(more, stage, lines, True) for ref, more in others.items()}
+    added, focus = _added(hunks), _focus(mine, hunks, lines)
     found = []
     for (first, name), after in zip(starts, [*(ln for ln, _ in starts[1:]), len(lines) + 1], strict=True):
         own = range(first, after)
         if mine.isdisjoint(own):
             continue
         last = _extent(lines, first, after)
-        whole = all(ln in added or not lines[ln - 1].strip() for ln in range(first, last + 1))
-        long = last - first >= EXAM_FUNCTION_MAX_LINES
-        text = "" if whole or long else "\n".join(lines[leading_comment_start(lines, first) - 1 : last])
-        callers = _callers(span.root, path, (first, lines[first - 1], code_name(name) or name), own, ask)
-        found.append(Function(name, f"{path}:{first}-{last}", text, callers))
+        also = tuple(ref for ref, places in theirs.items() if not places.isdisjoint(own))
+        shown = not also and _all_in(added, lines[first - 1 : last])  # the entry's own hunks hold all of it
+        text = "" if shown else _windows(lines, leading_comment_start(lines, first), last, focus & set(own) or mine)
+        plain = code_name(name) or name
+        found.append(Function(plain, f"{path}:{first}-{last}", text, _callers(span.root, path, (first, lines[first - 1], plain), own, ask), also))
     return found
 
 

@@ -82,7 +82,8 @@ Every Opus-class or high-effort call (audits, `architect` with `model: opus`, an
   - Tasks: planned = the tasks the first fix plan found. Final = those a developer worked on or still has to; a task skipped before that does not count.
   - Reviews: round n is the n-th review of its task; an ESCALATE is not a failure. Late findings are new ones of a later round in code that did not change since the review before. Stops: the questions to the lead, by their text without step and file names.
   - Escalations: sessions on a stronger model after a cheaper one failed or gave up (E1, an auditor rerun, the planner after an ESCALATE).
-  - Audit findings: the last counts of each audit and examiner step; a finding that stays open counts again in the next round.
+  - Audit findings: the last counts of each audit and examiner step; a finding that stays open counts again in the next round. The script step that takes the report of an entry is no audit session.
+  - Examiner sessions: cost per entry with every session it was in (a share by answers), context at the end, answers per entry, files opened beyond the packs, entries missed, and `FIXES` by place in the session. Fewer `FIXES` at the later places hints that they get less care.
   - Sessions: from the transcripts. A session on another provider has none. A write of the agent's own report is no edit, and a grep in one known file or in docs is no search.
 - `LEAD-COST` lines (`retro/lead_cost.py`, script, USD from `pipeline/prices.py`): the lead is the interactive session (entrypoint `cli`) running `cs-wave`/`cs-plan`/`orch.py`. Only its turns inside the stage window (first to last `t` in `orch.jsonl`) count.
 - Per stage: the costliest leads and a total, split into cache write / cache read / fresh input / output; wall vs active time; gaps over 5 min and the cost of the cache rewrites after them. `retro-digest` copies them into `retro-digest.md`.

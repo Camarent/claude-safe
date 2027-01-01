@@ -1,5 +1,6 @@
 """The examiner sessions of a stage (exam_looks): one holds several entries, each entry keeps its own step and verdict, and none is met unexamined."""
 
+import argparse
 import json
 import sys
 import unittest
@@ -7,11 +8,13 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import exam_looks
+from pipeline import exam_looks, pr_body, webskip
+from pipeline.configuration import project
 from pipeline.configuration.exam_batches import EXAM_PACK_STEP, EXAM_TRIAGE_KEY
 from pipeline.util import append_event, read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FAULT, L7, L8, EntryStage, FixRoundDrive, report
+from tests.support.tmpdirs import tracked_mkdtemp
 
 ONE, TWO = "audit-exam-L7", "audit-exam-L8"
 OTHER = {**FAULT, "text": "total.py sum: one row is left out"}
@@ -138,8 +141,36 @@ class SessionTest(LooksStage, unittest.TestCase):
         self.examine(self.to_session(), {})
         for d in self.batch():
             self.take(d)
-        self.go("retry", "--step", ONE)
-        self.assertEqual(self.held(self.batch()), [("exam-s2", [ONE])])
+        self.go("retry", "--step", ONE, "--note", "see store.py:3, cut there")
+        (d,) = self.batch()
+        self.assertEqual(self.held([d]), [("exam-s2", [ONE])])
+        self.assertIn("Lead note on L7 (read first): see store.py:3, cut there", d["prompt"])
+
+    def test_the_note_of_the_lead_stands_beside_its_own_entry(self):
+        self.to_session()
+        self.go("retry", "--step", TWO, "--note", "see total.py:1")
+        self.go("retry", "--step", "exam-s1")
+        (d,) = self.batch()
+        self.assertEqual(self.held([d]), [("exam-s1", [ONE, TWO])])
+        line = next(n for n, text in enumerate(d["prompt"].splitlines()) if "Lead note on L8 (read first): see total.py:1" in text)
+        self.assertIn("- L8: the file", d["prompt"].splitlines()[line - 1])
+
+    def test_a_retried_session_examines_its_entries_again(self):
+        self.examine(self.to_session(), {})
+        for d in self.batch():
+            self.take(d)
+        self.go("retry", "--step", "exam-s1", "--note", "store.py was old")
+        (d,) = self.batch()
+        self.assertEqual(self.held([d]), [("exam-s1", [ONE, TWO])])
+        for entry in ("L7", "L8"):
+            self.assertIn(f"Lead note on {entry} (read first): store.py was old", d["prompt"])
+
+    def test_the_driver_does_not_take_a_clean_block_that_shows_no_scenario(self):
+        """`cs-report` refuses such a report; a session that writes the file itself gets no further."""
+        self.examine(self.to_session(), {ONE: [report("met", scenarios=[])]})
+        got = {self.step_of(d): self.take(d) for d in self.batch()}
+        self.assertEqual((got[ONE]["verdict"], got[TWO]["verdict"]), ("BLOCKED", "CLEAN"))
+        self.assertTrue(got[ONE]["retry"])
 
     def test_a_cut_script_step_takes_the_same_block_again(self):
         """The driver stopped between the session and its look: the paid examination stands."""
@@ -152,15 +183,25 @@ class SessionTest(LooksStage, unittest.TestCase):
 
     def test_a_skipped_session_skips_its_entries(self):
         self.to_session()
-        self.go("skip", "--step", "exam-s1")
+        self.go("skip", "--step", "exam-s1", "--note", "no time")
         self.go("next")
         self.assertEqual([e["task"] for e in self.log(ev="skip")][:3], ["exam-s1", ONE, TWO])
         self.assertEqual([e for e in self.log(ev="dispatch", role="examiner") if e["task"] != "exam-s1"], [])
+        said = "not examined, the lead skipped its examiner: no time (skip of its session exam-s1)"
+        self.assertEqual(webskip.skips(self.d, "s"), [f"NOT CHECKED: {entry}: {said}" for entry in ("L7", "L8")])
+        self.assertEqual(list(webskip.unexamined(f"{self.d}/.work/s")), ["L7", "L8"])
+        self.assertIn(f"NOT CHECKED: L8: {said}", pr_body.build(self.d, "s"))
+
+    def test_a_skipped_entry_step_is_not_examined_until_it_reports(self):
+        rows = [("report", "audit-exam-L7", "FIXES"), ("skip", "audit-exam-L7-2", ""), ("skip", "audit-exam-L8", ""), ("report", "audit-exam-L8", "CLEAN")]
+        log = "".join(json.dumps({"ev": ev, "task": task, "verdict": word}) + "\n" for ev, task, word in rows)
+        Path(self.d, ".work/s/orch.jsonl").write_text(log, encoding="utf-8")
+        self.assertEqual(list(webskip.unexamined(f"{self.d}/.work/s")), ["L7"])
 
     def test_the_first_look_records_its_class_beside_its_verdict(self):
         pack = self.to_pack()
         row = {"class": "light", "facts": [], "tasks": ["task-1"], "changed_lines": 3, "unproved": []}
-        record = {"head": "", "entries": {"L7": {"chars": 9, "files": ["a.py"], "triage": row}}}
+        record = {"entries": {"L7": {"head": "", "chars": 9, "files": ["store.py"], "functions": [], "triage": row}}}
         Path(self.d, ".work/s/audits").mkdir(exist_ok=True)
         Path(self.d, ".work/s/audits/exam-packs.json").write_text(json.dumps(record), encoding="utf-8")
         Path(self.d, ".work/s/audits/exam-pack-L7.md").write_text("the pack\n", encoding="utf-8")
@@ -183,14 +224,72 @@ class PackAgainTest(LooksStage, unittest.TestCase):
         fake.start()
         self.addCleanup(fake.stop)
         pack = self.to_pack()
-        Path(self.d, ".work/s/audits").mkdir(exist_ok=True)
-        Path(self.d, ".work/s/audits/exam-packs.json").write_text('{"head": "aaa", "entries": {}}', encoding="utf-8")
+        audits = Path(self.d, ".work/s/audits")
+        audits.mkdir(exist_ok=True)
+        row = {"head": "aaa", "chars": 9, "files": ["store.py"], "functions": [], "triage": {"class": "deep", "facts": []}}
+        (audits / "exam-packs.json").write_text(json.dumps({"entries": {"L7": row, "L8": row}}), encoding="utf-8")
+        for entry in ("L7", "L8"):
+            (audits / f"exam-pack-{entry}.md").write_text("the pack\n", encoding="utf-8")
         self.answer(pack, "VERDICT: DONE")
         (session,) = self.batch()
+        self.assertIn("exam-pack-L7.md", session["prompt"])
         self.examine(session, {}, reached=[ONE])
         head["now"] = "bbb"
-        self.assertIn(EXAM_PACK_STEP, [self.step_of(d) for d in self.batch()])
+        (again,) = self.batch()  # the block of L7 shows the old commit: no step takes it
+        self.assertEqual(self.step_of(again), EXAM_PACK_STEP)
         self.assertEqual(len(self.log(ev="retry", task=EXAM_PACK_STEP)), 1)
+        self.answer(again, "VERDICT: FAIL\nno git\n")
+        (session,) = self.batch()
+        self.assertEqual(self.held([session]), [("exam-s2", [TWO, ONE])])  # the one left out comes first
+        self.assertNotIn("exam-pack-", session["prompt"])
+        self.assertIn("exam-pack-L7.md shows older code: do not work from it", (audits / "exam-part-audit-exam-L7.md").read_text(encoding="utf-8"))
+        self.examine(session, {})
+        self.assertEqual([self.step_of(d) for d in self.batch()], [ONE, TWO])
+
+
+class BlockTest(unittest.TestCase):
+    """Which block of a look counts, from a stage log written by hand: (dispatch id, session, its looks, whether it ended)."""
+
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        self.stage = Path(self.d, ".work", "s")
+        for name in ("reports", "audits", "feedback"):
+            (self.stage / name).mkdir(parents=True)
+        (self.stage / "feedback" / "entries.md").write_text(f"{L7}\n{L8}\n", encoding="utf-8")
+        self.a = argparse.Namespace(dir=self.d, stage="s")
+
+    def sessions(self, *rows):
+        evs = []
+        for rid, sid, looks, ended in rows:
+            evs.append({"ev": "dispatch", "id": rid, "task": sid, "role": "examiner", "exam_looks": {look: [] for look in looks}})
+            evs += [{"ev": "report", "id": rid, "task": sid, "role": "examiner", "verdict": "DONE"}] * ended
+        return evs
+
+    def block(self, rid, look):
+        (self.stage / "reports" / f"exam-block-{rid}-{look}.md").write_text("x", encoding="utf-8")
+
+    def steps(self, evs, *looks):
+        return exam_looks.steps(self.a, project(self.d), evs, [exam_looks.Look(look, "why", "text") for look in looks], {"CLEAN"}, "head")
+
+    def test_the_block_of_a_session_that_still_runs_is_not_taken(self):
+        self.block("a1", ONE)
+        for ended in (False, True):
+            with self.subTest(ended):
+                evs = self.sessions(("a1", "exam-s1", [ONE, TWO], ended))
+                self.assertEqual(ONE in [s["id"] for s in self.steps(evs, ONE, TWO)], ended)
+
+    def test_the_newest_block_wins(self):
+        for rid in ("a1", "a2"):
+            self.block(rid, ONE)
+        (take,) = self.steps(self.sessions(("a1", "exam-s1", [ONE], True), ("a2", "exam-s2", [ONE], True)), ONE)
+        self.assertIn("exam-block-a2-", take["prompt"])
+
+    def test_an_entry_that_two_sessions_left_out_is_alone_in_the_third(self):
+        looks = [ONE, TWO, "audit-exam-L9"]
+        rows = [("a1", "exam-s1", [TWO], True), ("a2", "exam-s2", [TWO], True)]
+        for count, want in ((1, [[TWO, ONE, looks[2]]]), (2, [[TWO], [ONE, looks[2]]])):
+            with self.subTest(count):
+                self.assertEqual([list(s["exam_looks"]) for s in self.steps(self.sessions(*rows[:count]), *looks)], want)
 
 
 class SecondLookTest(FixRoundDrive, unittest.TestCase):

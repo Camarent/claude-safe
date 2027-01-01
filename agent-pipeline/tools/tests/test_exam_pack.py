@@ -12,8 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pipeline import exam_code, exam_pack, exam_triage
 from pipeline.configuration import project
-from pipeline.configuration.exam_batches import EXAM_LEFT_OUT_NAMES, EXAM_LOOKUP_ENTRY_S, EXAM_WIDE_CONTEXT, TRIAGE_DEEP_LINES
-from pipeline.exam_pack import Piece
+from pipeline.configuration.exam_batches import EXAM_FUNCTION_MAX_LINES, EXAM_LEFT_OUT_NAMES, EXAM_LOOKUP_ENTRY_S, EXAM_WIDE_CONTEXT, TRIAGE_DEEP_LINES
+from pipeline.exam_pack import Piece, Rank, assemble
 from pipeline.exam_tasks import EntryTask, Patch
 from tests.support.entry_stage import L7, L8
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -48,6 +48,9 @@ def outline(_root, _nav, command, path, *_):
         return f"{path}:1:5  def save\ncaller.py:2:1  save(rows)\ntests/test_store.py:3:1  save([1])\n"
     text = CODE[path][1].splitlines()
     return f"1:1  function save\n{next(n for n, line in enumerate(text, 1) if 'load' in line)}:1  function load\n"
+
+
+FUNCTIONS = "## Changed functions as the branch has them now"
 
 
 class PackStage(unittest.TestCase):
@@ -105,11 +108,11 @@ class BuildTest(PackStage):
         self.assertIn(L8, two)
         self.assertNotIn(L8, one)
 
-    def test_it_holds_the_changed_function_in_full_and_its_callers_in_every_language(self):
+    def test_it_holds_the_changed_function_and_its_callers_in_every_language(self):
         _, one, _ = self.packs()
         for name, text in (("store.py", "return list(rows)"), ("web/app.ts", "return rows.slice();"), ("src/lib.rs", "all_of(r)"), ("cmd/main.go", "r.all()")):
             with self.subTest(name):
-                section = one.split("## Changed functions in full")[1].split("## Who calls them")[0]
+                section = one.split(FUNCTIONS)[1].split("## Who calls them")[0]
                 own = section.split(f"{name}:1-")[1].split("```")[1]
                 self.assertIn(text, own)
                 self.assertNotIn("load", own)
@@ -127,21 +130,52 @@ class BuildTest(PackStage):
         _, one, _ = self.packs(lambda *_: "")
         for text in ("+    return list(rows)", "+  return rows.slice();", "+    all_of(r)", "+\treturn r.all()", "+row 40 of the file"):
             self.assertIn(text, one)
-        self.assertNotIn("## Changed functions in full", one)
+        self.assertNotIn(FUNCTIONS, one)
 
     def test_on_another_commit_the_pack_keeps_to_the_patches(self):
         """The checkout is not at the branch: its files would show other code than the one to judge."""
         self.git("checkout", "-q", "-b", "other", "HEAD~1")
         _, one, _ = self.packs()
         self.assertIn("+    return list(rows)", one)
-        self.assertNotIn("## Changed functions in full", one)
+        self.assertNotIn(FUNCTIONS, one)
+
+    def change(self, task, name, text):
+        """Commits TEXT as file NAME and keeps the change as a patch of TASK."""
+        self.put(name, text)
+        self.put(f".work/s/patches/{task}.patch", self.git("diff", "HEAD", "--", name))
+        self.git("commit", "-qam", task)
+
+    def test_a_function_that_a_task_of_another_entry_changed_later_has_its_text_of_now(self):
+        for name, text, wrote in (
+            ("rewritten", "def save(rows):\n    return sorted(rows, key=by_total)\n\n\ndef load():\n    return 1\n", "return sorted(rows, key=by_total)"),
+            ("added to", "def save(rows):\n    count_the_total(rows)\n    return list(rows)\n\n\ndef load():\n    return 1\n", "count_the_total(rows)"),
+        ):
+            with self.subTest(name):
+                self.change("task-2", "store.py", text)
+                own = self.packs()[1].split(FUNCTIONS)[1].split("store.py:1-")[1].split("```")
+                self.assertIn(wrote, own[1])
+                self.assertIn("Also changed by task-2 (L8): this is the text with all changes.", own[0])
+                self.change("task-2", "store.py", CODE["store.py"][1])
+
+    def test_a_very_long_function_shows_the_lines_around_the_change(self):
+        rows = [f"    step_number_{n}(rows)" for n in range(EXAM_FUNCTION_MAX_LINES * 3)]
+        self.put("store.py", "\n".join(["def save(rows):", *rows, "def load():", "    return 1\n"]))
+        self.git("commit", "-qam", "long")
+        rows[150] = "    the_changed_call(rows)"
+        self.change("task-1", "store.py", "\n".join(["def save(rows):", *rows, "def load():", "    return 1\n"]))
+        own = self.packs(lambda *args: "1:1  function save\n" if args[2:4] == ("outline", "store.py") else "")[1]
+        own = own.split(FUNCTIONS)[1].split("store.py:1-")[1].split("```")[1]
+        for text in ("def save(rows):", "step_number_149(rows)", "the_changed_call(rows)", " lines]"):
+            self.assertIn(text, own)
+        self.assertNotIn("step_number_75(", own)
+        self.assertLess(len(own.splitlines()), EXAM_FUNCTION_MAX_LINES)
 
     def test_the_record_names_the_head_the_files_and_the_length(self):
         record, one, two = self.packs()
-        self.assertEqual(record["head"], self.git("rev-parse", "HEAD").strip())
-        rows = record["entries"]
-        self.assertEqual((rows["L7"]["chars"], rows["L8"]["chars"]), (len(one), len(two)))
-        self.assertEqual((rows["L7"]["files"], rows["L8"]["files"]), (sorted([*CODE, "tests/test_store.py"]), []))
+        self.assertEqual({row["head"] for row in record.values()}, {self.git("rev-parse", "HEAD").strip()})
+        self.assertEqual((record["L7"]["chars"], record["L8"]["chars"]), (len(one), len(two)))
+        self.assertEqual((record["L7"]["files"], record["L8"]["files"]), (sorted([*CODE, "tests/test_store.py"]), []))
+        self.assertEqual(record["L7"]["functions"], ["save"])
         self.assertEqual(exam_pack.read_packs(str(self.stage)), record)
 
     def test_the_command_writes_them_without_a_model(self):
@@ -163,7 +197,7 @@ class BuildTest(PackStage):
 
     def test_after_the_deadline_nothing_is_looked_up(self):
         now = [0.0]
-        ask = exam_code.until(10, lambda *_: "x", lambda: now[0])
+        ask = exam_code.Until(10, lambda *_: "x", lambda: now[0])
         self.assertEqual(ask("nav"), "x")
         now[0] = 10
         self.assertEqual(ask("nav"), "")
@@ -171,18 +205,41 @@ class BuildTest(PackStage):
 
 class CapTest(unittest.TestCase):
     def test_a_capped_pack_keeps_whole_pieces_and_names_what_it_left_out(self):
-        text = exam_pack.assemble([Piece("A", "one", "x" * 50), Piece("B", "the big one", "y" * 500), Piece("B", "three", "z" * 50)], 200)
+        text = assemble([Piece("A", "one", "x" * 50), Piece("B", "the big one", "y" * 500), Piece("B", "three", "z" * 50)], 200)
         self.assertIn("x" * 50, text)
         self.assertIn("## B\n" + "z" * 50, text)
         self.assertNotIn("y", text.split("## Left out")[0])
         self.assertIn("the big one (500 characters)", text)
         self.assertLessEqual(len(text.split("\n## Left out")[0]), 200)
 
+    def test_callers_and_tests_stay_before_whole_functions(self):
+        pieces = [
+            Piece("Code", "hunk", "h" * 50),
+            Piece("Code", "function", "f" * 50, Rank.FUNCTIONS),
+            Piece("Calls", "caller", "c" * 50, Rank.CALLERS),
+            Piece("Tests", "test", "t" * 50, Rank.TESTS),
+        ]
+        text = assemble(pieces, 190)
+        for letter in "hct":
+            self.assertIn(letter * 50, text)
+        self.assertIn("function (50 characters)", text)
+        self.assertNotIn("f" * 50, text)
+
+    def test_of_a_piece_that_is_too_big_the_hunks_that_fit_stay(self):
+        hunks = (
+            Piece("Tests", "hunk 1", "a" * 90, Rank.TESTS),
+            Piece("Tests", "hunk 2", "b" * 300, Rank.TESTS),
+            Piece("Tests", "hunk 3", "c" * 50, Rank.TESTS),
+        )
+        text = assemble([Piece("Tests", "all", "a" * 440, Rank.TESTS, hunks)], 200)
+        self.assertEqual(text.split("\n## Left out")[0], "## Tests\n" + "a" * 90 + "\n" + "c" * 50 + "\n")
+        self.assertIn("hunk 2 (300 characters)", text)
+
     def test_an_uncapped_pack_has_no_such_section(self):
-        self.assertEqual(exam_pack.assemble([Piece("A", "one", "x")], 200), "## A\nx\n")
+        self.assertEqual(assemble([Piece("A", "one", "x")], 200), "## A\nx\n")
 
     def test_the_list_of_what_was_left_out_is_capped_too(self):
-        text = exam_pack.assemble([Piece("A", f"piece-{n}", "x" * 99) for n in range(EXAM_LEFT_OUT_NAMES + 5)], 50)
+        text = assemble([Piece("A", f"piece-{n}", "x" * 99) for n in range(EXAM_LEFT_OUT_NAMES + 5)], 50)
         self.assertEqual(text.count("piece-"), EXAM_LEFT_OUT_NAMES)
         self.assertIn("and 5 more", text)
 

@@ -60,7 +60,7 @@ from pipeline.tasks import parse_tasks
 from pipeline.util import read_jsonl
 from review_guard_rules import is_fix_report, is_report
 
-from retro import exam_triage_numbers, ledger
+from retro import exam_session_numbers, exam_triage_numbers, ledger
 from retro.run_numbers_table import SEVERITIES, Numbers, render
 from retro.stop_causes import stop_causes
 
@@ -290,8 +290,9 @@ def _escalations(stages: Sequence[Stage]) -> Numbers:
 
 
 def _audit_steps(s: Stage) -> list[dict]:
-    """-> one row per audit and examiner step: its last verdict and its last counted findings (None when no report of it counted them)."""
-    audits = {e.get("id") for e in s.of(EV_DISPATCH) if step_kind(e) == KIND_AUDIT and e.get("role") != SCRIPT}
+    """-> one row per audit session's step: its last verdict and its last counted findings (None when no report of it counted them). The script step that
+    takes over the report of an entry ran no audit: `examiners` counts the sessions behind it."""
+    audits = {e.get("id") for e in s.of(EV_DISPATCH) if step_kind(e) == KIND_AUDIT and SCRIPT not in (e.get("role"), e.get("agent"))}
     steps: dict[str, dict] = {}
     for e in s.of(EV_REPORT):
         if e.get("id") not in audits:
@@ -369,6 +370,7 @@ def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None
         "stops": _stops(stages),
         "escalations": _escalations(stages),
         "audits": _audits(stages),
+        "examiners": exam_session_numbers.numbers(r for s in stages for r in s.sessions),
         "sessions": _sessions(stages, find),
     }
 

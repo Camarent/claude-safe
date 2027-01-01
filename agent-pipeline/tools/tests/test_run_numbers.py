@@ -243,6 +243,18 @@ class RunNumbersTest(unittest.TestCase):
     def test_audit_findings_by_role(self):
         self.assertEqual(self.found["audits"]["by_role"], {"sec-auditor": {"steps": 1, "wrong": 2, "risky": 1, "nit": 4, "steps_without_counts": 0}})
 
+    def test_the_script_step_that_takes_the_report_of_an_entry_is_no_audit(self):
+        events = [
+            *step("s1", "exam-s1", "examiner", 0, 9),
+            *step("t1", "audit-exam-L7", "examiner", 9, 9, "FIXES", agent="script", marks={"counts": {"wrong": 1}}),
+        ]
+        row = {"end_context": 90000, "files_read": 1, "missed": [], "looks": [{"look": "audit-exam-L7", "verdict": "FIXES", "answers": 9, "usd": 0.5}]}
+        metrics = [session("s1", "examiner", "sonnet", 0.5, exam=row), session("t1", "script", None, 0)]
+        found = run_numbers.numbers("x", run_numbers.load(str(write_stage(self.folder / ".work" / "x", events, metrics))), lambda _sid: None)
+        self.assertNotIn("examiner", found["audits"]["by_role"])
+        self.assertEqual(found["examiners"]["usd_per_entry"], 0.5)
+        self.assertIn("1 sessions, 1 entries; $0.50 per entry", self.printed(self.folder / ".work" / "x")[0])
+
     def test_a_call_logged_twice_counts_once_and_a_report_is_no_edit(self):
         dev = self.found["sessions"]["dev"]
         self.assertEqual((dev["sessions"], dev["transcripts"], dev["calls_median"]), (3, 2, 4))

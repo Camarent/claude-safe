@@ -22,6 +22,7 @@ from .configuration import (
     WORK_DIR,
     work_branch,
 )
+from .configuration.exam_batches import PATCHES_DIR
 from .plan_files import paths_in
 from .preflight import mode_lines
 
@@ -270,7 +271,7 @@ def _save_patch(a_dir, stage, task, rel, repo, branch, want) -> None:
         text = worktree_base.git(repo, "diff", mb, branch, check=False)
         if not mb or not text:
             return
-        d = os.path.join(a_dir, WORK_DIR, stage, "patches")
+        d = os.path.join(a_dir, WORK_DIR, stage, PATCHES_DIR)
         os.makedirs(d, exist_ok=True)
         name = task + ("__" + rel.replace("/", "_") if rel else "") + ".patch"
         pathlib.Path(d, name).write_text(text[:PATCH_CAP] + "\n", encoding="utf-8")

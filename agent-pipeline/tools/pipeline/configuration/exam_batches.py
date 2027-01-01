@@ -9,15 +9,17 @@ EXAM_BLOCK_FILE = "exam-block-{rid}-{look}.md"  # in the reports folder: the rep
 
 # the packs
 EXAM_PACK_FILE = "exam-pack-{entry}.md"  # in the audits folder: what a script knows about the entry, for its first look
-EXAM_PACKS_FILE = "exam-packs.json"  # beside them: {"head": commit, "entries": {entry: {"chars", "files", "triage"}}}
+EXAM_PACKS_FILE = "exam-packs.json"  # beside them: {"entries": {entry: {"head": commit, "chars", "files", "functions", "triage"}}}
 EXAM_PART_FILE = "exam-part-{look}.md"  # beside them: the brief part of a look without a pack, when its session holds several looks
 EXAM_PACK_MAX_CHARS = 45000  # characters of one pack; the Read tool of a session takes 25,000 tokens at once (CHARS_PER_TOKEN)
 EXAM_LEFT_OUT_NAMES = 40  # parts a capped pack names of those it leaves out
+PATCHES_DIR = "patches"  # folder of a stage's work folder: one patch per merged task, `task-2.patch`, and `task-2__<repo>.patch` for a nested repo
 EXAM_LOOKUP_S = 900  # seconds all code lookups of one pack step may take together, shared evenly by the entries still to come
 EXAM_LOOKUP_ENTRY_S = 120  # and the most one entry takes of them; its pack then goes on without functions and callers
-EXAM_FUNCTION_MAX_LINES = 150  # a longer changed function is named with its lines, not printed
-EXAM_CALLERS_MAX = 6  # callers shown of one changed function
-EXAM_CALLER_CONTEXT = 3  # lines shown on each side of a call
+EXAM_FUNCTION_MAX_LINES = 80  # a longer changed function is shown in windows around its changed lines
+EXAM_FUNCTION_WINDOW = 12  # lines of such a window on each side of a changed line
+EXAM_CALLERS_MAX = 4  # callers shown of one changed function
+EXAM_CALLER_CONTEXT = 1  # lines shown on each side of a call
 EXAM_WIDE_CONTEXT = 25  # lines of context of a diff hunk in a file the code index knows nothing about
 EXAM_SHARED_LINE_MIN = 4  # letters and digits of a changed line that can say which task a hunk of the stage comes from: a lone bracket says nothing
 EXAM_MUTATION_PATTERN = r"mutat|mutant"  # a line of a dev or reviewer report about a mutation check
@@ -30,6 +32,14 @@ EXAM_READING_TOKENS = 30000  # context one look adds beside its pack: 18,000 for
 CHARS_PER_TOKEN = 2.2  # characters of a tool result per token of context (measured)
 EXAM_ALONE_AFTER = 2  # a look that this many sessions left without a report gets a session of its own
 EXAM_LOOK_TURNS = 40  # turns the cap of a session grows by for each look after its first
+
+# what a clean report shows, and the numbers of a session
+SCENARIOS_KEY = "scenarios"  # key of an examination: what ran, each {SCENARIO_DOES, SCENARIO_RAN, SCENARIO_COVERS}
+SCENARIO_DOES = "does"  # input, expected and actual result
+SCENARIO_RAN = "ran"  # the command
+SCENARIO_COVERS = "covers"  # the changed files or functions it went through
+EXAM_COVERS_SHOWN = 12  # files and functions a refusal names
+EXAM_METRICS_KEY = "exam"  # field of a session row in metrics.jsonl: {"end_context", "files_read", "looks": [{"look", "verdict", "answers", "usd"}], "missed"}
 
 # triage, recorded only: every entry is examined in full
 EXAM_TRIAGE_KEY = "exam_triage"  # report event field of a first look: the class a script would give the entry, and the facts behind it

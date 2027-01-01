@@ -194,6 +194,15 @@ class SessionTest(ProjectCase):
                 hooks = json.loads(args[args.index("--settings") + 1])["hooks"]
                 self.assertIn(f"turn_warning.py {turns * 3 // 4} {turns} ", hooks["PostToolBatch"][0]["hooks"][0]["command"])
 
+    def test_the_driver_gives_an_examiner_session_turns_for_each_of_its_entries(self):
+        log = Path(self.root, ".work", "s", "orch.jsonl")
+        log.parent.mkdir(parents=True, exist_ok=True)
+        for count in (1, 3):
+            looks: dict[str, list] = {f"audit-exam-L{n}": [] for n in range(count)}
+            log.write_text(json.dumps({"ev": "dispatch", "id": "a1", "task": "exam-s1", "role": EXAMINER, "exam_looks": looks}) + "\n", encoding="utf-8")
+            with self.subTest(count):
+                self.assertEqual(claude.max_turns_of(self.args_of(EXAMINER, "exam-s1")), 80 + (count - 1) * EXAM_LOOK_TURNS)
+
     def test_a_dev_and_a_role_without_a_cap_get_neither_text_nor_hook(self):
         self.setting(auditor_max_turns=0)
         for role in (DEV, "sec-auditor"):

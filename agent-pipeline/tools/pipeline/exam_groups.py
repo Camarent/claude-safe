@@ -32,14 +32,14 @@ def _next(group: list[Load], left: list[Load], budget: int) -> Load | None:
     """-> the look of LEFT that joins GROUP: the one that shares the most files with it among those that fit BUDGET, the first of equals; None when none
     fits."""
     files = frozenset[str]().union(*(load.files for load in group))
-    fitting = [load for load in left if load.misses < EXAM_ALONE_AFTER and expected_end([*group, load]) <= budget]
+    fitting = [load for load in left if expected_end([*group, load]) <= budget]
     return max(fitting, key=lambda load: len(files & load.files), default=None)
 
 
 def groups(loads: Sequence[Load], budget: int = EXAM_BUDGET_TOKENS) -> list[list[Load]]:
     """-> the sessions for LOADS, each of at least one look. What an earlier session did not reach comes first, then the deep entries: the end of a long
     session gets the least care. A look that EXAM_ALONE_AFTER sessions did not reach is alone."""
-    left = sorted(loads, key=lambda load: (-load.misses, not load.deep))
+    left = sorted(loads, key=lambda load: (-load.misses, not load.deep))  # so a look that has to be alone opens its group and joins none
     found = []
     while left:
         group = [left.pop(0)]

@@ -38,8 +38,11 @@ def audit_report(word, *findings, **keys):
     return f"# arch-auditor, b (abcdef1)\nVERDICT: {word}\nsummary\n\n```json status\n{block}\n```\n"
 
 
+RAN = [{"does": "cut after row 2: 3 rows in, 3 out", "ran": "python3 store.py --cut 2", "covers": ["store.py save"]}]  # the scenarios of a clean report
+
+
 def report(status, *findings, word="CLEAN", earlier=(), **extra):
-    exam = {"status": status, "findings": list(findings), "unchecked": [], **extra}
+    exam = {"status": status, "findings": list(findings), "unchecked": [], "scenarios": RAN, **extra}
     block = json.dumps({"verdict": word, "examination": exam, "earlier": list(earlier)})
     return f"# examiner, b (abcdef1)\nVERDICT: {word}\n- cut after row 2: ran\n\n```json status\n{block}\n```\n"
 

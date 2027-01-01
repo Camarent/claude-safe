@@ -14,14 +14,15 @@ from search.leadparts import is_test
 
 from . import worktree_base
 from .configuration import EV_REPORT, ORCH_LOG, WEB_CHECK_SKIP_KEY, repo_dir
+from .configuration.exam_batches import PATCHES_DIR
 from .configuration.verdicts import DEV, REVIEWER
 from .feature_entries import entries_of_text, feature_folder, feature_folders, folder_entries
 from .task_text import task_ids
 from .util import read_jsonl, read_text
 
-PATCHES_DIR = "patches"  # where worktree_merge keeps one patch per task, `task-2.patch`, and `task-2__<repo>.patch` for a nested repo
 _REPO_SEP = "__"
 _FILE_RE = re.compile(r"(?m)^(?=diff --git )")
+_HUNK_START_RE = re.compile(r"(?m)^(?=@@ )")
 _PATH_RES = (r"(?m)^\+\+\+ b/(.+?)\t?$", r"(?m)^--- a/(.+?)\t?$", r"(?m)^rename to (.+)$", r"^diff --git a/.+ b/(.+)")
 
 
@@ -38,6 +39,10 @@ class Patch:
         """-> the file, named from the workspace."""
         return os.path.join(self.repo, self.path)
 
+    def hunks(self) -> list[str]:
+        """-> its hunks, each from its `@@` line on."""
+        return _HUNK_START_RE.split(self.text)[1:]
+
     def lines(self) -> list[str]:
         """-> the added and removed lines, each with its sign."""
         body = self.text.partition("\n@@")[2]
@@ -46,7 +51,7 @@ class Patch:
 
 @dataclass(frozen=True, slots=True)
 class EntryTask:
-    """One task of an entry: REF names it over all phases, DEV and REVIEW are the texts of its reports, oldest first."""
+    """One task of the feature: REF names it over all phases, DEV and REVIEW are the texts of its reports, oldest first, ENTRIES the ids it serves."""
 
     ref: str
     folder: str
@@ -54,6 +59,7 @@ class EntryTask:
     patches: tuple[Patch, ...]
     dev: tuple[str, ...]
     review: tuple[str, ...]
+    entries: frozenset[str] = frozenset()
 
 
 def _repos(a, cfg) -> dict[str, str]:
@@ -84,21 +90,20 @@ def _patches(folder: str, tid: str, repos: dict[str, str]) -> tuple[Patch, ...]:
     return tuple(found)
 
 
-def tasks_of(a, cfg, entry: str) -> list[EntryTask]:
-    """-> the tasks of ENTRY in every phase of the feature of stage A, in order."""
+def feature_tasks(a, cfg) -> list[EntryTask]:
+    """-> the tasks in every phase of the feature of stage A, in order."""
     feature, repos, found = feature_folder(a.dir, a.stage), _repos(a, cfg), []
     entries = folder_entries(feature)
     for folder in feature_folders(feature):
         events = [e for e in read_jsonl(os.path.join(folder, ORCH_LOG)) if e.get("ev") == EV_REPORT]
         for tid in task_ids(folder):
             text = read_text(os.path.join(folder, f"{tid}.md"))
-            if entry not in {e.id for e in entries_of_text(entries, text)}:
-                continue
             said = {
                 role: tuple(read_text(str(e.get("file") or "")) for e in events if e.get("task") == tid and e.get("role") == role) for role in (DEV, REVIEWER)
             }
             ref = tid if folder == feature else f"{os.path.basename(folder)}/{tid}"
-            found.append(EntryTask(ref, folder, text, _patches(folder, tid, repos), said[DEV], said[REVIEWER]))
+            serves = frozenset(e.id for e in entries_of_text(entries, text))
+            found.append(EntryTask(ref, folder, text, _patches(folder, tid, repos), said[DEV], said[REVIEWER], serves))
     return found
 
 

@@ -45,6 +45,9 @@ class GroupTest(unittest.TestCase):
     def test_a_look_that_two_sessions_did_not_reach_runs_alone(self):
         self.assertEqual(names([small("L1"), small("L2", misses=2), small("L3")]), [["L2"], ["L1", "L3"]])
 
+    def test_a_look_that_has_to_be_alone_joins_no_group_either(self):
+        self.assertEqual(names([small("L1"), small("L2", misses=2), small("L3", misses=3), small("L4", misses=1)]), [["L3"], ["L2"], ["L4", "L1"]])
+
     def test_one_look_is_one_session_and_none_is_none(self):
         self.assertEqual((names([small("L1")]), names([])), ([["L1"]], []))
 

@@ -33,9 +33,11 @@ Names and values: `configuration/exam_batches.py`; constants of the pipeline, no
 | `EXAM_READING_TOKENS` | 30000 | context a look adds beside its pack |
 | `CHARS_PER_TOKEN` | 2.2 | characters of a tool result per token |
 | `EXAM_PACK_MAX_CHARS` | 45000 | characters of one pack without its list of what was left out; one Read call takes it whole, and two fit one session |
+| `EXAM_FUNCTION_MAX_LINES`, `EXAM_FUNCTION_WINDOW` | 80, 12 | a longer changed function is shown in windows of 12 lines on each side of a changed line |
+| `EXAM_CALLERS_MAX`, `EXAM_CALLER_CONTEXT` | 4, 1 | callers shown per changed function, and the lines on each side of a call |
 | `EXAM_ALONE_AFTER` | 2 | sessions without a report on an entry, after which it runs alone |
 
-Source: 18 stored examiner sessions up to 2027-01-01, one entry each. Measured: the start (12,800 to 13,700), and 2.0 to 2.35 characters per token, from the growth of the context less the output. In the ten first looks at one backlog entry, answers and run output took 18,000 tokens in the mean, and code they opened 42,000. A pack replaces most of that reading; that 12,000 are left is assumed, not measured. Check it on the first sessions with packs: the context at the end stands in their transcripts.
+Source: 18 stored examiner sessions up to 2027-01-01, one entry each. Measured: the start (12,800 to 13,700), and 2.0 to 2.35 characters per token, from the growth of the context less the output. In the ten first looks at one backlog entry, answers and run output took 18,000 tokens in the mean, and code they opened 42,000. A pack replaces most of that reading; that 12,000 are left is assumed, not measured. Check it on the first sessions with packs: `cs-numbers` prints the context at their end and the files they opened.
 
 ### Turn caps
 

@@ -21,7 +21,7 @@ from pipeline.configuration.entry_flow import RERUN_DIFFERS, RERUN_FIXED, RERUN_
 from pipeline.configuration.exam_batches import EXAM_LOOKS_KEY
 from pipeline.configuration.sandbox import SANDBOX_IGNORED_MAX
 from pipeline.configuration.verdicts import REPORT_ONLY_AGENTS
-from tests.support.entry_stage import FAULT, L7, THERE, sha_of
+from tests.support.entry_stage import FAULT, L7, RAN, THERE, sha_of
 from tests.support.tmpdirs import tracked_mkdtemp
 
 STEP = "audit-exam-L7"
@@ -458,9 +458,11 @@ class WriteRuleTest(ScriptStage):
 
 
 class ReportTest(ScriptStage):
-    def write(self, word="FIXES", status="partly met", *findings):
+    def write(self, word="FIXES", status="partly met", *findings, event=None):
         self.dispatched(STEP)
-        exam = {"status": status, "findings": list(findings), "unchecked": []}
+        if event:
+            (self.stage / "orch.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
+        exam = {"status": status, "findings": list(findings), "unchecked": [], "scenarios": RAN}
         text = json.dumps({"verdict": word, "examination": exam}) + "\n# examiner, b (abcdef1)\n- cut: ran"
         Path(report_input_path(str(self.report))).write_text(text, encoding="utf-8")
         err = io.StringIO()
@@ -514,6 +516,17 @@ class ReportTest(ScriptStage):
         self.assertEqual(code, 1)
         self.assertIn("E2 needs one script", err)
         self.assertNotIn("E3", err)
+
+    def test_a_session_that_an_older_version_started_needs_its_script_too(self):
+        """Its step is the look itself and its event names no looks; the command it runs is the new one."""
+        for made in (False, True):
+            with self.subTest(made):
+                if made:
+                    self.script.write_text(THERE, encoding="utf-8")
+                event = {"ev": "dispatch", "id": "a1", "task": STEP, "role": "examiner"}
+                code, err = self.write("FIXES", "partly met", FAULT, event=event)
+                self.assertEqual((code, self.report.exists()), (0, True) if made else (1, False), err)
+                self.assertEqual("E1 needs one script" in err, not made)
 
     def test_clean_needs_none(self):
         self.assertEqual(self.write("CLEAN", "met", {**FAULT, "severity": "low"}), (0, ""))

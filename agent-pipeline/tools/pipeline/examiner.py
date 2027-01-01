@@ -97,8 +97,9 @@ def place_part(a, cfg) -> str:
     )
 
 
-def report_part(a, cfg, entries: Sequence[str]) -> str:
-    """-> the end of a brief on ENTRIES: their proof scripts, the commands of the project and the report."""
+def report_part(a, cfg, entries: Sequence[str], scenarios: str = "") -> str:
+    """-> the end of a brief on ENTRIES: their proof scripts, the commands of the project and the report. SCENARIOS: what its
+    JSON object says about the scenarios that ran."""
     entry = entries[0] if len(entries) == 1 else "<entry id>"
     stage_dir = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
     return (
@@ -106,7 +107,7 @@ def report_part(a, cfg, entries: Sequence[str]) -> str:
         " VERDICT: CLEAN = no fault in what you ran, FIXES = partly met or not met, BLOCKED = the repo is not at the branch."
         + commands_clause(cfg, scripts_folder(stage_dir, entry), os.path.join(stage_dir, SCRATCH_DIR))
         + BASH_NOTE
-        + tail(a, "{rid}", allowed(CLEAN, FIXES, BLOCKED), keys=_SHAPE)
+        + tail(a, "{rid}", allowed(CLEAN, FIXES, BLOCKED), keys=_SHAPE + scenarios)
     )
 
 

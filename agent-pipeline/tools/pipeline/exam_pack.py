@@ -14,6 +14,7 @@ import sys
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from enum import IntEnum
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from search.lpcall import lp
@@ -35,8 +36,8 @@ from pipeline.configuration.exam_batches import (
     TRIAGE_CLASS,
     TRIAGE_FACTS,
 )
-from pipeline.exam_code import Ask, Function, Span
-from pipeline.exam_tasks import EntryTask, Patch, code_patches, is_document, is_test, tasks_of
+from pipeline.exam_code import Ask, Function, Span, Until
+from pipeline.exam_tasks import EntryTask, Patch, code_patches, feature_tasks, is_document, is_test
 from pipeline.exam_triage import triage
 from pipeline.examiner import entry_part
 from pipeline.feature_entries import feature_folder
@@ -44,13 +45,26 @@ from pipeline.task_text import done_block
 from pipeline.util import read_text, work_path, write_text
 
 
+class Rank(IntEnum):
+    """What a capped pack keeps first. A session can open a function by itself; that a test or a caller changed or exists, it has to be told."""
+
+    FIRST = 0  # the entry, its criteria, its reports and its own hunks
+    CALLERS = 1  # a few lines per call, so they leave room for the tests
+    TESTS = 2
+    FUNCTIONS = 3
+    DOCUMENTS = 4
+
+
 @dataclass(frozen=True, slots=True)
 class Piece:
-    """One part of a pack: the section it stands in, its name for the list of what was left out, and its text."""
+    """One part of a pack: the section it stands in, its name for the list of what was left out, its text, its rank, and the smaller pieces that may stand for
+    it when it does not fit."""
 
     section: str
     name: str
     text: str
+    rank: Rank = Rank.FIRST
+    parts: tuple["Piece", ...] = ()
 
 
 def pack_path(a, entry: str) -> str:
@@ -59,27 +73,42 @@ def pack_path(a, entry: str) -> str:
 
 
 def read_packs(stage_dir: str) -> dict:
-    """-> the record of the packs of STAGE_DIR: {"head": commit, "entries": {entry: {"chars", "files", "triage"}}}; empty values when there is none."""
-    return json.loads(read_text(work_path(stage_dir, EXAM_PACKS_FILE)) or '{"head": "", "entries": {}}')
+    """-> the record of the packs of STAGE_DIR: {entry: {"head": commit, "chars", "files", "functions", "triage"}}; {} when there is none."""
+    return json.loads(read_text(work_path(stage_dir, EXAM_PACKS_FILE)) or '{"entries": {}}')["entries"]
+
+
+def _taken(pieces: Sequence[Piece], limit: int) -> tuple[list[Piece], list[Piece]]:
+    """-> (the PIECES that fit into LIMIT characters, those that do not), chosen by rank. Of one that is too big its parts are tried."""
+    size, kept, left, seen = 0, [], [], set[str]()
+    queue = sorted(pieces, key=lambda piece: piece.rank)
+    while queue:
+        piece = queue.pop(0)
+        need = len(piece.text.strip("\n")) + 1 + (0 if piece.section in seen else len(piece.section) + len("\n## \n"))
+        if size + need <= limit:
+            size += need
+            seen.add(piece.section)
+            kept.append(piece)
+        elif piece.parts:
+            queue[:0] = piece.parts
+        else:
+            left.append(piece)
+    return kept, left
 
 
 def assemble(pieces: Sequence[Piece], limit: int = EXAM_PACK_MAX_CHARS) -> str:
-    """-> the text of PIECES, each section under its heading, in at most LIMIT characters beside the last section, which names the pieces that did not
-    fit. A piece goes in whole or not at all: half a hunk misleads."""
-    out: list[str] = []
-    left: list[str] = []
-    size, section = 0, ""
-    for piece in pieces:
-        text = (f"\n## {piece.section}\n" if piece.section != section else "") + piece.text.strip("\n") + "\n"
-        if size + len(text) > limit:
-            left.append(f"{piece.name} ({len(piece.text)} characters)")
-            continue
-        out.append(text)
-        size, section = size + len(text), piece.section
+    """-> the text of PIECES in their order, each section under its heading, in at most LIMIT characters beside the last section, which names the pieces that
+    did not fit. A hunk goes in whole or not at all: half of one misleads."""
+    order = [part for piece in pieces for part in (piece, *piece.parts)]
+    kept, left = _taken(pieces, limit)
+    out, section = [], ""
+    for piece in sorted(kept, key=lambda piece: next(i for i, other in enumerate(order) if other is piece)):
+        out.append((f"\n## {piece.section}\n" if piece.section != section else "") + piece.text.strip("\n") + "\n")
+        section = piece.section
     if left:
-        more = f", and {len(left) - EXAM_LEFT_OUT_NAMES} more" if len(left) > EXAM_LEFT_OUT_NAMES else ""
-        names = ", ".join(left[:EXAM_LEFT_OUT_NAMES]) + more
-        out.append(f"\n## Left out\nA pack holds {limit} characters. Look at these yourself when a scenario needs them: {names}\n")
+        names = [f"{piece.name} ({len(piece.text)} characters)" for piece in left]
+        more = f", and {len(names) - EXAM_LEFT_OUT_NAMES} more" if len(names) > EXAM_LEFT_OUT_NAMES else ""
+        told = ", ".join(names[:EXAM_LEFT_OUT_NAMES]) + more
+        out.append(f"\n## Left out\nA pack holds {limit} characters. Look at these yourself when a scenario needs them: {told}\n")
     return "".join(out).lstrip("\n")
 
 
@@ -118,8 +147,15 @@ def _spans(a, cfg) -> dict[str, Span]:
     return {"" if rel == os.curdir else rel: Span(main, audit_base(a, cfg), stage_work_branch(a, cfg))} if head and here == head else {}
 
 
-def _looked_up(cfg, spans: dict[str, Span], patches: Sequence[Patch], ask: Ask) -> tuple[list[Function], dict[str, str]]:
-    """-> (the changed functions of the files of PATCHES, {file: its diff with wide context} for each file `lp` knows nothing about)."""
+def _other_hunks(others: Sequence[EntryTask], name: str) -> dict[str, list[str]]:
+    """-> {task and its entries: its hunks in file NAME} of those of OTHERS that changed it."""
+    found = {f"{t.ref} ({', '.join(sorted(t.entries)) or 'no entry'})": [h for p in t.patches if p.name == name for h in p.hunks()] for t in others}
+    return {task: hunks for task, hunks in found.items() if hunks}
+
+
+def _looked_up(spans: dict[str, Span], patches: Sequence[Patch], others: Sequence[EntryTask], ask: Until) -> tuple[list[Function], dict[str, str]]:
+    """-> (the changed functions of the files of PATCHES, {file: its diff with wide context} for each file `lp` knows nothing about). A file
+    whose lookup came too late has neither: the hunks of its tasks are in the pack. OTHERS: the tasks that do not serve the entry."""
     found: list[Function] = []
     wide: dict[str, str] = {}
     for name in dict.fromkeys(p.name for p in patches):
@@ -127,42 +163,65 @@ def _looked_up(cfg, spans: dict[str, Span], patches: Sequence[Patch], ask: Ask) 
         span = spans.get(mine[0].repo)
         if span is None or not os.path.isfile(os.path.join(span.root, mine[0].path)):
             continue
-        known = exam_code.functions(span, mine[0].path, {line[1:] for p in mine for line in p.lines()}, ask)
-        if known is None and (text := exam_code.wide_diff(span, mine[0].path)):
+        theirs = _other_hunks(others, name)
+        known = exam_code.functions(span, mine[0].path, [h for p in mine for h in p.hunks()], theirs, ask)
+        if known is None and not ask.over() and (text := exam_code.wide_diff(span, mine[0].path)):
             wide[name] = text
         found += known or []
     return found, wide
 
 
-def _code(patches: Sequence[tuple[EntryTask, Patch]], found: list[Function], wide: dict[str, str]) -> list[Piece]:
-    """-> the pieces on the code of an entry: its PATCHES, the changed functions FOUND, and the WIDE diffs in place of the hunks of their files."""
-    hunks = [Piece("Changes of its tasks", f"{p.name} of {t.ref}", f"{t.ref}:\n{_fenced(p.text, 'diff')}") for t, p in patches if p.name not in wide]
+def _hunks(section: str, task: EntryTask, patch: Patch, rank: Rank) -> Piece:
+    """-> the piece of PATCH of TASK, whose hunks may stand alone when all of them do not fit."""
+    hunks = patch.hunks()
+    parts = [Piece(section, f"{patch.name} of {task.ref}, hunk {n}", f"{task.ref}, {patch.name}:\n{_fenced(h, 'diff')}", rank) for n, h in enumerate(hunks, 1)]
+    return Piece(section, f"{patch.name} of {task.ref}", f"{task.ref}:\n{_fenced(patch.text, 'diff')}", rank, tuple(parts) if len(parts) > 1 else ())
+
+
+def _function(f: Function) -> Piece:
+    also = f"Also changed by {', '.join(f.also)}: this is the text with all changes.\n" if f.also else ""
+    return Piece("Changed functions as the branch has them now", f"{f.name} {f.place}", f"{f.place}\n{also}{_fenced(f.text)}", Rank.FUNCTIONS)
+
+
+def _code(cfg, patches: Sequence[tuple[EntryTask, Patch]], found: list[Function], wide: dict[str, str]) -> list[Piece]:
+    """-> the pieces on the code of an entry: its PATCHES, the changed functions FOUND, and the WIDE diffs in place of the hunks of their files. Documents go
+    last, unless the entry changed nothing else."""
+    only_text = all(is_document(cfg, p.name) for _, p in patches)
+    ranks = {p.name: Rank.DOCUMENTS if is_document(cfg, p.name) and not only_text else Rank.FIRST for _, p in patches}
+    hunks = [_hunks("Changes of its tasks", t, p, ranks[p.name]) for t, p in patches if p.name not in wide]
     whole = [
         Piece("Changes in files without a code index, over the whole stage (another entry may have a part in them)", name, _fenced(text, "diff"))
         for name, text in wide.items()
     ]
-    full = [Piece("Changed functions in full, as the branch has them", f"{f.name} {f.place}", f"{f.place}\n{_fenced(f.text)}") for f in found if f.text]
-    calls = [Piece("Who calls them", f"callers of {f.name}", f"{f.name} ({f.place}):\n{_fenced(f.callers)}") for f in found if f.callers]
-    return [*hunks, *whole, *full, *calls]
+    calls = [Piece("Who calls them", f"callers of {f.name}", f"{f.name} ({f.place}):\n{_fenced(f.callers)}", Rank.CALLERS) for f in found if f.callers]
+    return [*hunks, *whole, *(_function(f) for f in found if f.text), *calls]
 
 
-def build(a, cfg, entry: str, spans: dict[str, Span], ask: Ask) -> tuple[str, list[str], dict]:
-    """-> (the pack of ENTRY, the files its tasks changed, its triage row). ASK answers the code lookups."""
-    tasks, feature = tasks_of(a, cfg, entry), feature_folder(a.dir, a.stage)
+def _told(feature: str, entry: str, tasks: Sequence[EntryTask]) -> list[Piece]:
+    """-> the pieces on ENTRY from texts: the Done lines of its TASKS, what earlier steps recorded, and what the reports name as proof."""
+    return [
+        *(Piece("What its tasks had to make true", f"Done lines of {t.ref}", f"- {t.ref}: {' '.join(' '.join(done_block(t.text)).split())}") for t in tasks),
+        *_facts(feature, entry, tasks),
+        *(Piece("Tests and mutation checks its reports name", f"proof of {t.ref}", text) for t in tasks if (text := _proof(t))),
+    ]
+
+
+def build(a, cfg, entry: str, known: Sequence[EntryTask], spans: dict[str, Span], ask: Until) -> tuple[str, dict]:
+    """-> (the pack of ENTRY, its row of the record without the commit). KNOWN: the tasks of the feature. ASK answers the code lookups."""
+    tasks, others, feature = [t for t in known if entry in t.entries], [t for t in known if entry not in t.entries], feature_folder(a.dir, a.stage)
     patches = [(t, p) for t in tasks for p in t.patches]
     code = code_patches(cfg, tasks)
-    facts = _facts(feature, entry, tasks)
     changes = [(t, p) for t, p in patches if p in code or is_document(cfg, p.name)]
+    found, wide = _looked_up(spans, code, others, ask)
     pieces = [
         Piece("The entry", "the entry", entry_part(a, EXAMINER_STEP_PREFIX + entry)),
-        *(Piece("What its tasks had to make true", f"Done lines of {t.ref}", f"- {t.ref}: {' '.join(' '.join(done_block(t.text)).split())}") for t in tasks),
-        *facts,
-        *(Piece("Tests and mutation checks its reports name", f"proof of {t.ref}", text) for t in tasks if (text := _proof(t))),
-        *_code(changes, *_looked_up(cfg, spans, code, ask)),
-        *(Piece("Tests added or changed", f"{p.name} of {t.ref}", f"{t.ref}:\n{_fenced(p.text, 'diff')}") for t, p in patches if is_test(p.name)),
+        *_told(feature, entry, tasks),
+        *_code(cfg, changes, found, wide),
+        *(_hunks("Tests added or changed", t, p, Rank.TESTS) for t, p in patches if is_test(p.name)),
     ]
+    text = assemble(pieces)
     row = triage(cfg, tasks, bool(plan_criteria.facts(feature, entry)), bool(excused.facts(feature, entry)))
-    return assemble(pieces), sorted({p.name for _, p in patches}), row
+    return text, {"chars": len(text), "files": sorted({p.name for _, p in patches}), "functions": sorted({f.name for f in found}), "triage": row}
 
 
 def write_packs(a, cfg, entries: Sequence[str], ask: Ask = lp, clock: Callable[[], float] = time.monotonic) -> dict:
@@ -170,16 +229,15 @@ def write_packs(a, cfg, entries: Sequence[str], ask: Ask = lp, clock: Callable[[
     -> the record."""
     end = clock() + EXAM_LOOKUP_S
     spans, stage_dir = _spans(a, cfg), os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
-    known = read_packs(stage_dir)["entries"]
+    known, tasks, head = read_packs(stage_dir), feature_tasks(a, cfg), branch_head(a, cfg)
     for n, entry in enumerate(entries):
         now = clock()
         share = min(EXAM_LOOKUP_ENTRY_S, (end - now) / (len(entries) - n))
-        text, files, row = build(a, cfg, entry, spans, exam_code.until(now + share, ask, clock))
+        text, row = build(a, cfg, entry, tasks, spans, Until(now + share, ask, clock))
         write_text(pack_path(a, entry), text)
-        known[entry] = {"chars": len(text), "files": files, "triage": row}
-    found = {"head": branch_head(a, cfg), "entries": known}
-    write_text(work_path(stage_dir, EXAM_PACKS_FILE, create=True), json.dumps(found, indent=2, ensure_ascii=False) + "\n")
-    return found
+        known[entry] = {"head": head, **row}
+    write_text(work_path(stage_dir, EXAM_PACKS_FILE, create=True), json.dumps({"entries": known}, indent=2, ensure_ascii=False) + "\n")
+    return known
 
 
 def branch_head(a, cfg) -> str:
@@ -195,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     a = parser.parse_args(argv)
     a.dir = os.path.abspath(a.dir)
     record = write_packs(a, project(a.dir), a.entries)
-    rows = [(entry, record["entries"][entry]) for entry in a.entries]
+    rows = [(entry, record[entry]) for entry in a.entries]
     lines = [
         f"{entry}: {row['chars']} characters, {row['triage'][TRIAGE_CLASS]} ({', '.join(row['triage'][TRIAGE_FACTS]) or 'no fact'})" for entry, row in rows
     ]

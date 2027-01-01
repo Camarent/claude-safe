@@ -191,8 +191,9 @@ def second_steps(a, cfg, evs: list[dict], looks: Sequence[tuple[str, list[dict]]
         if any(shown["findings"].get(row["id"], {}).get("state") == RERUN_THERE and ref(row) not in drops for row in asked):
             found.append(_still_step(a, k, asked))
         else:
-            files = frozenset(files_in(read_text(_audit_file(a, EXAM_FIX_DIFF_FILE.format(entry=entry)))))
-            judged.append(Look(k + EXAM_AGAIN_SUFFIX, why, prompt(a, evs, k, asked, drops), asked, files=files))
+            diff, text = read_text(_audit_file(a, EXAM_FIX_DIFF_FILE.format(entry=entry))), prompt(a, evs, k, asked, drops)
+            size = len(text) + (len(diff) if len(diff) > EXAM_DIFF_INLINE_MAX else 0)  # a long diff stands in a file the session reads
+            judged.append(Look(k + EXAM_AGAIN_SUFFIX, why, text, asked, chars=size, files=frozenset(files_in(diff))))
     return found + exam_looks.steps(a, cfg, evs, judged, _SECOND_OK, _HEAD, EXAM_AGAIN_SUFFIX)
 
 

@@ -7,6 +7,7 @@ from typing import Any
 from .configuration import (
     BROWSER_MCP_SERVER,
     EV_REPORT,
+    EV_SKIP,
     MCP_TOOL_PREFIX,
     ORCH_LOG,
     PHASES_DIR,
@@ -17,7 +18,7 @@ from .configuration import (
     WEBTEST_SKIP_MARK,
     WEBTEST_STEP,
 )
-from .configuration.entry_flow import EXAMINER_STEP_PREFIX, UNCHECKED_KEY, UNCHECKED_LINE, UNEXAMINED_KEY, UNEXAMINED_REASON
+from .configuration.entry_flow import EXAMINER_STEP_PREFIX, SKIPPED_LOOK, UNCHECKED_KEY, UNCHECKED_LINE, UNEXAMINED_KEY, UNEXAMINED_REASON
 from .feature_entries import entry_of_step
 from .stagedir import resolve_stage
 from .util import read_jsonl, read_text
@@ -37,19 +38,25 @@ def ux_line() -> str:
     return UX_SKIP_LINE
 
 
-def _newest_examined(root: str) -> dict[str, dict[str, Any]]:
-    """-> {entry id: the newest examiner report event} of the stage folder ROOT. A second look's event holds what is still
-    open of the first look too (audit_intake). A step of an older version that names no entry stands under its step id."""
+def _skipped(skip: dict[str, Any]) -> dict[str, Any]:
+    """-> the SKIP event of a look as the report event of an examiner that could run nothing."""
+    return {UNCHECKED_KEY: [SKIPPED_LOOK.format(note=skip.get("note") or "no reason given")], UNEXAMINED_KEY: True}
+
+
+def _newest_examined(root: str, kinds: tuple[str, ...] = (EV_REPORT, EV_SKIP)) -> dict[str, dict[str, Any]]:
+    """-> {entry id: the newest examiner event of one of KINDS} of the stage folder ROOT. A second look's event holds what is still
+    open of the first look too (audit_intake). A step of an older version that names no entry stands under its step id. The skip of a look counts as an
+    examination that could run nothing: nobody knows what the entry does now."""
     return {
-        entry_of_step(step) or step: e
+        entry_of_step(step) or step: _skipped(e) if e["ev"] == EV_SKIP else e
         for e in read_jsonl(os.path.join(root, ORCH_LOG))
-        if e.get("ev") == EV_REPORT and (step := str(e.get("task") or "")).startswith(EXAMINER_STEP_PREFIX)
+        if e.get("ev") in kinds and (step := str(e.get("task") or "")).startswith(EXAMINER_STEP_PREFIX)
     }
 
 
 def unchecked_of(d: str, stage: str, entry: str) -> list[str]:
     """-> the scenarios of ENTRY the newest examiner of the stage (project D) could not run."""
-    return _newest_examined(resolve_stage(d, stage)).get(entry, {}).get(UNCHECKED_KEY, [])
+    return _newest_examined(resolve_stage(d, stage), (EV_REPORT,)).get(entry, {}).get(UNCHECKED_KEY, [])
 
 
 def _unchecked_lines(root: str) -> list[str]:
@@ -58,7 +65,7 @@ def _unchecked_lines(root: str) -> list[str]:
 
 
 def unexamined(feature_dir: str) -> dict[str, str]:
-    """-> {entry id: reason} of the entries of the feature in FEATURE_DIR whose examiner could run no scenario at all."""
+    """-> {entry id: reason} of the entries of the feature in FEATURE_DIR whose examiner could run no scenario at all, or was skipped."""
     found: dict[str, dict[str, Any]] = {}
     for folder in (feature_dir, *sorted(glob.glob(os.path.join(glob.escape(feature_dir), PHASES_DIR, "*")))):
         found |= _newest_examined(folder)

@@ -284,6 +284,12 @@ class DriveTest(unittest.TestCase):
             with self.subTest(event=event):
                 self.assertEqual(self._after(partial(_write_orch, self.folder, [{"task": FIXER_FALLBACK_ASK, **event}])), want)
 
+    def test_the_packs_and_the_sessions_of_the_examiners_are_no_progress(self) -> None:
+        """Their steps say DONE for work that no entry has a verdict from yet."""
+        for task in ("exam-pack", "exam-s1", "exam-s2-2"):
+            with self.subTest(task=task):
+                self.assertEqual(self._after(partial(_write_orch, self.folder, [{"ev": EV_REPORT, "task": task, "verdict": DONE}])), BACKLOG_PHASE_GIVING_UP)
+
     def test_a_rerun_of_the_proof_scripts_is_progress_only_when_it_shows_something_else(self) -> None:
         """Its step says DONE whatever the scripts show."""
         record = self.folder / "audits" / "exam-rerun-L7.json"

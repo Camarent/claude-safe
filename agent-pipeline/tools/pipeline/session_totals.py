@@ -89,6 +89,20 @@ def tool_uses(path) -> Iterator[tuple[str, dict]]:
         return
 
 
+def answers_in(path) -> Iterator[tuple[str, int, list[tuple[str, dict]]]]:
+    """(message id, context tokens after it, [(tool name, input)]) of each assistant record of one transcript, in order, without those of subagents. One answer
+    may have several records, each with its own calls. An unreadable file gives none."""
+    try:
+        for rec in _records(path):
+            found = None if rec.get("isSidechain") else _assistant_usage(rec)
+            if found:
+                content = rec["message"].get("content")
+                blocks = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"] if isinstance(content, list) else []
+                yield found[0], sum(found[1].values()), [(str(b.get("name")), b["input"]) for b in blocks if isinstance(b.get("input"), dict)]
+    except OSError:
+        return
+
+
 def _read_records(path, last_usage: dict, stamps: list) -> None:
     """Add the last usage of each assistant message id (into LAST_USAGE) and each record timestamp
     (into STAMPS) of one transcript; bad lines and records are skipped."""

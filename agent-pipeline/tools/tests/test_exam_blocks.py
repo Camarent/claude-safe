@@ -14,7 +14,7 @@ from pipeline.configuration import BLOCKED, DONE, ENV_AGENT_KIND, ENV_REPORT_FIL
 from pipeline.configuration.exam_batches import EXAM_LOOKS_KEY, EXAM_TRIAGE_KEY
 from pipeline.configuration.step_texts import EXAM_UNPROVEN_REASON
 from retro import exam_triage_numbers, run_numbers
-from tests.support.entry_stage import FAULT
+from tests.support.entry_stage import FAULT, RAN
 from tests.support.tmpdirs import tracked_mkdtemp
 
 ONE, TWO = "audit-exam-L7", "audit-exam-L8"
@@ -32,10 +32,10 @@ class WriteTest(unittest.TestCase):
         event = {"ev": "dispatch", "id": "a1", "task": "exam-s1", "role": "examiner", EXAM_LOOKS_KEY: looks}
         (self.stage / "orch.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
 
-    def write(self, entry=None, *findings, word="CLEAN", status="met", **fields):
-        exam = {"status": status, "findings": list(findings), "unchecked": []}
+    def write(self, entry=None, *findings, word="CLEAN", status="met", scenarios=None, said="- cut: ran", **fields):
+        exam = {"status": status, "findings": list(findings), "unchecked": [], "scenarios": RAN if scenarios is None else scenarios}
         named = {} if entry is None else {"entry": entry}
-        raw = json.dumps({"verdict": word, "examination": exam, **named, **fields}) + "\n# examiner, b (abcdef1)\n- cut: ran"
+        raw = json.dumps({"verdict": word, "examination": exam, **named, **fields}) + "\n# examiner, b (abcdef1)\n" + said
         Path(report_input_path(str(self.report))).write_text(raw, encoding="utf-8")
         env = {ENV_AGENT_KIND: "examiner", ENV_REPORT_FILE: str(self.report), ENV_REPORT_STEP: "exam-s1"}
         out, err = io.StringIO(), io.StringIO()
@@ -86,6 +86,93 @@ class WriteTest(unittest.TestCase):
         self.assertEqual(code, 1, said)
         self.assertIn("E1", said)
         self.assertEqual(self.write("L7", earlier=[{"id": "E1", "answer": "fixed", "reason": "ran"}])[0], 0)
+
+    def script(self, *names):
+        """Writes a proof script for the findings NAMES of L7; each shows its fault."""
+        for name in names:
+            path = self.stage / "exam" / "L7" / f"{name}.sh"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("#!/bin/sh\necho 'FAULT: x'\nexit 1\n", encoding="utf-8")
+
+    def test_a_second_report_never_makes_a_fault_milder(self):
+        self.script("E1", "E2")
+        self.assertEqual(self.write("L7", FAULT, word="FIXES", status="partly met")[0], 0)
+        first = self.block(ONE).read_text(encoding="utf-8")
+        for word, status, findings, why in (
+            ("CLEAN", "met", [], "already reported FIXES on the entry, and CLEAN may not take its place"),
+            ("CLEAN", "not checked", ["the phone: no device"], "already reported FIXES on the entry, and NOT-CHECKED may not"),
+            ("BLOCKED", "met", [], "already reported FIXES on the entry, and BLOCKED may not"),
+            ("FIXES", "partly met", [{**FAULT, "id": "E2"}], "has the finding(s) E1: a second one keeps them"),
+        ):
+            with self.subTest(word=word, status=status):
+                exam = {"status": status, "findings": [] if status == "not checked" else findings, "unchecked": findings if status == "not checked" else []}
+                code, said = self.write("L7", word=word, examination={**exam, "scenarios": RAN})
+                self.assertEqual(code, 1, said)
+                self.assertIn(why, said)
+                self.assertEqual(self.block(ONE).read_text(encoding="utf-8"), first)
+        self.assertEqual(self.write("L7", FAULT, {**FAULT, "id": "E2"}, word="FIXES", status="partly met")[0], 0)
+
+    def test_a_second_report_may_be_as_good_or_worse(self):
+        self.script("E1")
+        for code, _ in (self.write("L7"), self.write("L7"), self.write("L7", FAULT, word="FIXES", status="partly met")):
+            self.assertEqual(code, 0)
+        self.assertIn("VERDICT: FIXES", self.block(ONE).read_text(encoding="utf-8"))
+
+    def test_a_clean_report_needs_its_scenarios_with_their_commands(self):
+        (ran,) = RAN
+        for rows in ([], "all", [{**ran, "ran": " "}], [{**ran, "covers": []}], [{**ran, "covers": "store.py"}], [{"does": "x"}], [ran, {}]):
+            with self.subTest(rows):
+                code, said = self.write("L7", scenarios=rows)
+                self.assertEqual((code, self.block(ONE).exists()), (1, False))
+                self.assertIn('CLEAN needs "scenarios" in examination', said)
+
+    def pack(self):
+        """The packs say: L7 changed save in src/store.py, L8 changed total in src/total.py."""
+        rows = {
+            entry: {"files": [f"src/{name}.py"], "functions": [function]} for entry, name, function in (("L7", "store", "save"), ("L8", "total", "total_of"))
+        }
+        (self.stage / "audits").mkdir()
+        (self.stage / "audits" / "exam-packs.json").write_text(json.dumps({"entries": rows}), encoding="utf-8")
+
+    def test_a_scenario_has_to_go_through_what_the_entry_changed(self):
+        self.pack()
+        (ran,) = RAN
+        for covers, code in (
+            (["src/total.py"], 1),
+            (["tore.py"], 1),
+            (["savepoint"], 1),
+            (["store.py"], 0),
+            (["/w/src/store.py:12"], 0),
+            (["save()"], 0),
+            (["x", "`save`"], 0),
+        ):
+            with self.subTest(covers):
+                got, said = self.write("L7", scenarios=[{**ran, "covers": covers}])
+                self.assertEqual(got, code, said)
+                self.assertEqual("names a changed file or function: src/store.py, save" in said, bool(code))
+
+    def test_a_file_of_the_fix_round_counts_for_the_second_look_only(self):
+        self.pack()
+        (self.stage / "audits" / "exam-fix-L7.diff").write_text(
+            "diff --git a/src/late.py b/src/late.py\n--- a/src/late.py\n+++ b/src/late.py\n", encoding="utf-8"
+        )
+        rows = [{**RAN[0], "covers": ["late.py"]}]
+        self.assertEqual(self.write("L7", scenarios=rows)[0], 1)
+        self.session({ONE + "-2": []})
+        self.assertEqual(self.write("L7", scenarios=rows)[0], 0)
+
+    def test_a_report_that_speaks_of_another_entry_of_the_session_only_is_refused(self):
+        for said, code in (("- L8: cut ran", 1), ("- L8 and L7: cut ran", 0), ("- L9: cut ran", 0)):
+            with self.subTest(said):
+                got, told = self.write("L7", said=said)
+                self.assertEqual(got, code, told)
+                self.assertEqual("the report names L8 and never L7" in told, bool(code))
+
+    def test_an_entry_of_which_nothing_could_run_needs_no_scenario(self):
+        report = self.write("L7", status="not checked", scenarios=[], examination=None)
+        self.assertEqual(report[0], 1)  # no scenario named as not checked either
+        exam = {"status": "not checked", "findings": [], "unchecked": ["the phone: no device"]}
+        self.assertEqual(self.write("L7", examination=exam)[0], 0)
 
     def test_the_result_of_a_session_comes_from_its_reports_and_not_from_its_words(self):
         event = {"id": "a1", EXAM_LOOKS_KEY: {ONE: [], TWO: []}}

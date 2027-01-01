@@ -227,7 +227,6 @@ E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	_blocked_dev_is_green	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	_lint_retry_note	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	_note_file_text	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	announce_queued	1
-E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	reset_fix_chain	1
 E501	agent-pipeline/tools/pipeline/cli_orch_logs.py	chain_text	1
 E501	agent-pipeline/tools/pipeline/cli_orch_logs.py	cmd_triggers	1
 E501	agent-pipeline/tools/pipeline/cli_orch_retry.py	apply_task_edit	1

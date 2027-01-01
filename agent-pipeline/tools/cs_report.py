@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline import excused, handoff
+from pipeline import exam_proof, excused, handoff
 from pipeline.backlog_file import unknown_task
 from pipeline.configuration import (
     BLOCKED,
@@ -42,7 +42,7 @@ from pipeline.fixer_report import report_root_cause
 from pipeline.open_findings import asked_by, dispatch_of, looks_of
 from pipeline.report_preflight import missing_in
 from pipeline.report_write import ReportError, fix_report, split_input, task_report
-from pipeline.util import write_text
+from pipeline.util import read_text, write_text
 from pipeline.verdicts import verdict
 from review_guard_rules import is_fix_report, is_report
 
@@ -105,7 +105,8 @@ def _proved_text(raw: str, path: str, step: str, text: str, asked: list[dict]) -
 
 def _look_text(raw: str, path: str, looks: Mapping[str, list[dict]]) -> tuple[str, str]:
     """-> (the look of LOOKS that the report RAW of an examiner session is about, the report of that look). ReportError when RAW names no entry of the
-    session, when the examination proves no verdict, and when it says FIXES without a script that shows each fault now."""
+    session, when the examination proves no verdict, when a clean one shows no scenario that went through what the entry changed, and when it says FIXES
+    without a script that shows each fault now."""
     fields, body = split_input(raw)
     entry = fields.pop(EXAM_ENTRY_FIELD, None)
     look = look_of(looks, entry)
@@ -114,15 +115,21 @@ def _look_text(raw: str, path: str, looks: Mapping[str, list[dict]]) -> tuple[st
         raise ReportError(f'the field "{EXAM_ENTRY_FIELD}" is {json.dumps(entry)}: name the one entry this report is about, of {named}')
     plain = "\n".join([json.dumps(fields, ensure_ascii=False), body])
     text = task_report(plain, EXAMINER, look, looks[look])
+    if fault := exam_proof.fault(os.path.dirname(os.path.dirname(path)), look, looks, text):
+        raise ReportError(fault)
     return look, _proved_text(plain, path, look, text, looks[look]) if verdict(EXAMINER, text)[0] == FIXES else text
 
 
 def _write_look(raw: str, path: str, looks: Mapping[str, list[dict]]) -> str:
     """Write the block of one look of the examiner session of report PATH, and with the last one the report of the session: the driver closes a session soon
-    after its report says a verdict, so that one may not stand there earlier. -> what to tell the session."""
+    after its report says a verdict, so that one may not stand there earlier. A second report on a look may not be milder than the
+    first. -> what to tell the session."""
     look, text = _look_text(raw, path, looks)
     stage_dir, rid = os.path.dirname(os.path.dirname(path)), dispatch_of(path)["id"]
-    write_text(block_path(stage_dir, rid, look), text)
+    block = block_path(stage_dir, rid, look)
+    if os.path.isfile(block) and (fault := exam_proof.softer(read_text(block), text)):
+        raise ReportError(fault)
+    write_text(block, text)
     done = reported(stage_dir, rid, looks)
     if left := [entry_of_step(name) for name in looks if name not in done]:
         return f"written: the report on {entry_of_step(look)}. Left in this session: {', '.join(left)}"
@@ -132,10 +139,13 @@ def _write_look(raw: str, path: str, looks: Mapping[str, list[dict]]) -> str:
 
 def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:
     """-> the task report from RAW. ReportError when a dev says DONE and the text lacks a line the task's Done criteria ask for, and when a dev or a
-    reviewer excused a behaviour that goes against the task or its entry."""
+    reviewer excused a behaviour that goes against the task or its entry. An examiner session that an older version started is one look itself: its FIXES needs
+    its scripts too."""
     role, step = environ.get(ENV_AGENT_KIND, ""), environ.get(ENV_REPORT_STEP, "")
     text = task_report(raw, role, step, asked_by(path))
     word = verdict(role, text)[0] if role in ROLES else ""
+    if role == EXAMINER and entry_of_step(step) and word == FIXES:
+        return _proved_text(raw, path, step, text, asked_by(path) or [])
     if fault := excused.fault(path, step, role, word, text):
         raise ReportError(fault)
     if role != DEV or word != DONE:

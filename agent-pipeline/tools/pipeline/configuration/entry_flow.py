@@ -68,6 +68,7 @@ UNCHECKED_KEY = "unchecked"  # key of an examination, and of its report event: t
 UNCHECKED_RAN_KEY = "unchecked_ran"  # key of a second examination: the unchecked scenarios of the first one that ran this time, copied word for word
 UNEXAMINED_KEY = "unexamined"  # key of an examiner's report event: true when it could run no scenario of the entry
 UNEXAMINED_REASON = "landed, but nothing of it could be checked here: {text}"  # why such an entry stays in the backlog, blocked
+SKIPPED_LOOK = "not examined, the lead skipped its examiner: {note}"  # listed under UNCHECKED_KEY for an entry whose look was skipped
 READ_ONLY_FAULT = "read, not run: {text}"  # how a high or medium fault of the entry that was only read is listed under UNCHECKED_KEY
 UNCHECKED_LINE = "NOT CHECKED: {entry}: {text}"  # how the PR body and the end message show one of them
 EXAM_BLOCKING_SEVERITIES = ("high", "medium")  # a finding of these severities blocks the entry when it was reproduced

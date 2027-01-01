@@ -6,6 +6,7 @@ import os
 import re
 from collections.abc import Iterable
 
+from . import exam_proof
 from .audit_batch import ARCH_AGENT, SEC_AGENT
 from .backlog_file import BacklogStore
 from .configuration import (
@@ -19,6 +20,7 @@ from .configuration import (
     EV_REPORT,
     EV_RETRY,
     FIXES,
+    SCRIPT,
     WORK_DIR,
 )
 from .configuration.entry_flow import EXAM_AGAIN_SUFFIX, OFF_ENTRY_SECURITY_FIELD, UNCHECKED_KEY, UNEXAMINED_KEY
@@ -37,11 +39,12 @@ from .configuration.status_marks import (
     SEVERITY_NIT,
     SEVERITY_WRONG,
 )
+from .configuration.step_texts import EXAM_UNPROVEN_REASON
 from .configuration.verdicts import EXAMINER, NOT_CHECKED, UX_REVIEWER
 from .entry_leftovers import off_entry_lines, security_findings
 from .exam_blocks import session_result
 from .exam_pack import read_packs
-from .examiner import blocking_findings, judge
+from .examiner import Judgement, blocking_findings, judge
 from .feature_entries import entry_of_step
 from .nits_store import NitsError, file_feature_nits, nits_folder, read_nits, split_stage
 from .open_findings import WHOLE_REPORT, base_audit, dropped, listed, ref, rows, still_open, unlisted, whole_report
@@ -389,9 +392,11 @@ def _examined(d: dict, body: str, verdict: str, reason: str, evs: list[dict], st
     step = d["task"]
     first = [e for e in evs if e["ev"] == EV_REPORT and e.get("task") == step.removesuffix(EXAM_AGAIN_SUFFIX)] if step.endswith(EXAM_AGAIN_SUFFIX) else []
     found = judge(body, verdict, reason, first[-1].get(UNCHECKED_KEY, []) if first else ())
+    if d.get("agent") == SCRIPT and exam_proof.fault(stage_dir, step, exam_proof.group_of(evs, step), body):  # `cs-report` refuses it: written around it
+        found = Judgement(BLOCKED, EXAM_UNPROVEN_REASON, unchecked=found.unchecked)
     lists = {LEFTOVERS_KEY: list(found.leftover), UNCHECKED_KEY: list(found.unchecked)}
     fields = {**{key: texts for key, texts in lists.items() if texts}, **({UNEXAMINED_KEY: True} if found.unexamined else {})}
-    row = None if step.endswith(EXAM_AGAIN_SUFFIX) else read_packs(stage_dir)["entries"].get(entry_of_step(step))
+    row = None if step.endswith(EXAM_AGAIN_SUFFIX) else read_packs(stage_dir).get(entry_of_step(step))
     fields |= {EXAM_TRIAGE_KEY: row["triage"]} if row else {}
     own = rows(step, blocking_findings(body)) if found.verdict == FIXES else []
     return _with_open(d, body, (found.verdict, found.reason, fields), own)

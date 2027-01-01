@@ -24,19 +24,17 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration import CLEANUP_STEP as CLEANUP_STEP
-from .configuration.entry_flow import EXAM_MET
-from .configuration.exam_batches import EXAM_LOOKS_KEY
+from .configuration.entry_flow import EXAM_MET, UNCHECKED_KEY
+from .configuration.exam_batches import EXAM_LOOKS_KEY, SCENARIO_COVERS, SCENARIO_DOES, SCENARIO_RAN, SCENARIOS_KEY
 from .configuration.status_marks import MARK_EXAMINATION, MARK_VERDICT, STATUS_FENCE
 from .configuration.verdicts import EXAMINER
 from .ctx import Ctx
 from .exam_blocks import block_path
+from .exam_proof import ground_of
 from .run import Run
 from .util import read_jsonl, work_path, write_text
 
 STUB_VERDICT = {"reviewer": PASS, "tester": PASS, "web-tester": PASS, "sec-auditor": CLEAN, "arch-auditor": CLEAN, "ux-reviewer": CLEAN, EXAMINER: CLEAN}
-STUB_BODY = {  # what a stub report needs besides its verdict line: an examiner's verdict is read from its status block
-    EXAMINER: f"```{STATUS_FENCE}\n{json.dumps({MARK_VERDICT: CLEAN, MARK_EXAMINATION: {'status': EXAM_MET, 'findings': [], 'pairs': ['stub']}})}\n```\n"
-}
 
 
 def _dry_copy(a):
@@ -59,10 +57,23 @@ def _stub_plan(a):
     return Run.of(a).stub_plan
 
 
+def _stub_examination(w: str, look: str) -> str:
+    """-> what the clean stub report on LOOK needs besides its verdict line: an examination the driver takes as proof."""
+    ground = ground_of(w, look)
+    ran = {SCENARIO_DOES: "stub", SCENARIO_RAN: "stub", SCENARIO_COVERS: sorted(ground.files | ground.functions)[:1] or ["stub"]}
+    exam = {"status": EXAM_MET, "findings": [], UNCHECKED_KEY: [], SCENARIOS_KEY: [ran]}
+    return f"```{STATUS_FENCE}\n{json.dumps({MARK_VERDICT: CLEAN, MARK_EXAMINATION: exam})}\n```\n"
+
+
 def _dry_look_reports(c, d, looks) -> None:
     """Write the clean report a session D of several LOOKS keeps for each of them."""
     for look in looks:
-        write_text(block_path(c.w, d["id"], look), f"VERDICT: {CLEAN}\n{STUB_BODY[EXAMINER]}")
+        write_text(block_path(c.w, d["id"], look), f"VERDICT: {CLEAN}\n{_stub_examination(c.w, look)}")
+
+
+def _records_skip(d) -> bool:
+    """-> True when D is the script step that records a check which cannot run here."""
+    return d["agent"] == "script" and any(f"{tool_cmd('ops_steps.py')} {c} " in d["prompt"] for c in webskip.SKIP_CMDS)
 
 
 def _dry_answer(a, c, tmp, d, steps):
@@ -77,12 +88,13 @@ def _dry_answer(a, c, tmp, d, steps):
     agent = EXAMINER if event["role"] == EXAMINER else d["agent"]  # the step of a look is a script that stands in for the examiner
     verdict = DONE if looks else STUB_VERDICT.get(agent, DONE)
     _dry_look_reports(c, d, looks or ())
-    if d["agent"] == "script" and any(f"{tool_cmd('ops_steps.py')} {c} " in d["prompt"] for c in webskip.SKIP_CMDS):
+    if _records_skip(d):
         verdict = SKIPPED  # the step records a check that cannot run: its only good answer
     forced = _stub_plan(a).get((task, agent))
     if forced:  # --stub: this task's role answers the listed verdicts in order, the last one repeats
         verdict = forced.pop(0) if len(forced) > 1 else forced[0]
-    write_text(work_path(c.w, f"report-{d['id']}.md", create=True), f"VERDICT: {verdict}\n{STUB_BODY.get(agent, '')}")
+    body = _stub_examination(c.w, task) if agent == EXAMINER else ""
+    write_text(work_path(c.w, f"report-{d['id']}.md", create=True), f"VERDICT: {verdict}\n{body}")
     driver.orch_inproc("report", a.stage, tmp, "--id", d["id"])
 
 
