@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import safeshell
 from pipeline import fixer_report, gate_record, gitx, sandbox_git
+from pipeline.configuration.gitbranch import release_branch
 from pipeline.configuration.sandbox import RUNNING_MARK, SESSION_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -82,6 +83,13 @@ class PlantedFolderTest(NestedGitCase):
         self.running_mark(self.enclosing_git, [self.sub / ".git"], name="first")
         self.running_mark(self.enclosing_git, name="second")
         self.assert_enclosing(self.sub)
+
+    def test_the_release_branch_is_not_read_from_a_planted_folder(self):
+        git(self.sub, "symbolic-ref", "HEAD", "refs/heads/planted")
+        git(self.sub, "commit", "-q", "--allow-empty", "-m", "x")
+        self.assertEqual(release_branch(str(self.sub), {}), "planted")
+        self.running_mark(self.enclosing_git)
+        self.assertEqual(release_branch(str(self.sub), {}), "master")
 
     def test_a_planted_git_file_pointing_into_the_tree_is_ignored(self):
         self.plant(self.proj / "evil")
@@ -249,6 +257,18 @@ class SubmoduleProgramTest(SubmoduleCase):
                 self.assertNotEqual(done.returncode, 0)
         self.assertIn("sandboxed session planted", gitx.run(self.proj, "status").stderr)
         self.assertEqual(gitx.run(self.proj, "rev-parse", "HEAD").returncode, 0)
+
+    def test_a_call_is_refused_the_submodules_when_git_cannot_list_them(self):
+        """The submodule folder was there before the session, so only the failed listing can refuse it."""
+        for mark in self.enclosing_git.glob(f"{RUNNING_MARK}*"):
+            mark.unlink()
+        self.running_mark(self.enclosing_git, [self.subm / ".git"])
+        for failure in (subprocess.CalledProcessError(128, "git"), subprocess.TimeoutExpired("git", 1)):
+            with self.subTest(failure), mock.patch.object(gitx, "submodules", side_effect=failure):
+                done = gitx.run(self.proj, "status")
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("sandboxed session planted", done.stderr)
+                self.assertFalse(self.marker.exists())
 
     def test_a_submodule_from_before_the_session_is_still_looked_into(self):
         git(self.subm, "config", "--unset", "filter.mark.clean")

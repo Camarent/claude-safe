@@ -184,12 +184,47 @@ class DriverSessionsTest(unittest.TestCase):
             (proj / "other.jsonl").write_text(json.dumps(rec) + "\n")
             m = Path(d, ".work", "S", "metrics.jsonl")
             m.parent.mkdir(parents=True)
-            m.write_text(json.dumps({"ev": "session", "sid": "sidA"}) + "\n" + json.dumps({"ev": "session", "sid": ""}) + "\n")
+            m.write_text(
+                json.dumps({"ev": "session", "sid": "sidA", "agent": "dev", "task": "task-1"}) + "\n" + json.dumps({"ev": "session", "sid": ""}) + "\n"
+            )
             root = os.path.join(d, "projects")
             self.assertEqual(rn.analyse([root])[1], [])
             _, rows, _ = rn.analyse([root], 0.0, rn.ledger.metrics_sids(str(m)))
             self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0][0], "lead")
+            self.assertEqual(rows[0][:2], ("dev", "task-1"))
+
+
+class DriverRolesTest(Tmp):
+    """A stage whose every session the driver started: each counts under its agent role, and no signal blames a lead."""
+
+    def test_big_grepping_sessions_of_the_driver_are_no_lead(self):
+        folder = Path(self.d, "projects", "p")
+        folder.mkdir(parents=True)
+        big = {"input_tokens": 5, "cache_read_input_tokens": 160_000, "output_tokens": 1}
+        calls = [use(i, "Grep", {"pattern": str(i)}) for i in range(rn.GREP_MIN)]
+        log = "\n".join(json.dumps({**c, "message": {**c["message"], "usage": big}}) for c in calls) + "\n"
+        sessions = {"sid-a": ("dev", "task-1"), "sid-b": ("examiner", "audit-exam-L1")}
+        for sid in (*sessions, "sid-of-a-person"):
+            (folder / f"{sid}.jsonl").write_text(log)
+        metrics = self.write("metrics.jsonl", [{"ev": "session", "sid": sid, "agent": agent, "task": task} for sid, (agent, task) in sessions.items()])
+        sig, rows, _total = rn.analyse([str(folder.parent)], 0.0, rn.ledger.metrics_sids(metrics))
+        self.assertEqual({row[:2] for row in rows}, set(sessions.values()))
+        text = rn.render(sig, rows, 0)
+        self.assertNotIn("lead", text)
+        self.assertIn("dev 'task-1' peak context 160k", text)
+        self.assertIn("per role dev 0/10 (0%), examiner 0/10 (0%)", text)
+
+    def test_with_a_repo_each_session_of_the_stage_counts_once_wherever_it_worked(self):
+        folder = Path(self.d, "projects", "p")
+        folder.mkdir(parents=True)
+        repo, sids = os.path.join(self.d, "repo"), {}
+        for sid, cwd in (("sid-a", repo), ("sid-b", os.path.join(self.d, "elsewhere"))):
+            usage = {"input_tokens": 5, "cache_read_input_tokens": 160_000, "output_tokens": 1}
+            (folder / f"{sid}.jsonl").write_text(json.dumps({"type": "assistant", "cwd": cwd, "message": {"id": "m1", "usage": usage}}) + "\n")
+            sids[sid] = {"agentType": "dev", "description": sid}
+        sig, rows, _total = rn.analyse([str(folder.parent)], 0.0, sids, repo)
+        self.assertEqual(sorted(row[:2] for row in rows), [("dev", "sid-a"), ("dev", "sid-b")])
+        self.assertNotIn("lead", rn.render(sig, rows, 0))
 
 
 class RecallLinesTest(unittest.TestCase):

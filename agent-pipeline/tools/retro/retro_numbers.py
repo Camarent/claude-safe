@@ -143,17 +143,17 @@ def _add_lead(sid, lead, since, rows, sig):
 
 
 def analyse(paths, since=0.0, sids=None, repo=""):
-    """-> (signals, rows, total units). REPO: only the stage's own sessions (SIDS) and those that worked in that folder count; "" counts all. SESS: metrics
-    session records by sid; a headless session's lead row takes its stage and call counts."""
+    """-> (signals, rows, total units). SIDS: the sessions the driver started (ledger.metrics_sids), each counted under its agent role; any other top-level
+    session is a lead. REPO: only the stage's own sessions (SIDS) and those that worked in that folder count; "" counts all."""
+    sids = sids or {}
     sig: list[tuple[str, str]] = []
     rows: list[tuple[str, str, dict]] = []
     total, heavy = 0.0, 0.0
     for sid, lead, agents in ledger.find_sessions(paths, sids):
-        if lead and (sid in (sids or ()) or ledger.worked_in(lead, repo)):
+        own = [(lead, sids[sid])] if lead and sid in sids else []
+        if lead and not own and ledger.worked_in(lead, repo):
             total += _add_lead(sid, lead, since, rows, sig)
-        for path, meta in agents:
-            if not ledger.worked_in(path, repo):
-                continue
+        for path, meta in [*own, *((path, meta) for path, meta in agents if ledger.worked_in(path, repo))]:
             r = scan(path)
             if _before(r, since):
                 continue

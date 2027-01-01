@@ -74,7 +74,8 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [vibe_log.py](../../agent-pipeline/tools/pipeline/vibe_log.py) - call and refused-call logs of a Mistral Vibe session.
 - [plan_report_claims.py](../../agent-pipeline/tools/pipeline/plan_report_claims.py) - report-prose and unverified-claim plan warnings.
 - [pipeline_moved.py](../../agent-pipeline/tools/pipeline/pipeline_moved.py) - check of a gate's pipeline scripts that are not on disk.
-- [feature_entries.py](../../agent-pipeline/tools/pipeline/feature_entries.py) - backlog entries of a feature and the brief text that carries them.
+- [feature_entries.py](../../agent-pipeline/tools/pipeline/feature_entries.py) - backlog entries of a feature and the entries each task closes.
+- [entry_split.py](../../agent-pipeline/tools/pipeline/entry_split.py) - the entry text of a dev or reviewer brief, with the other tasks that carry parts of the same entry.
 - [request_entries.py](../../agent-pipeline/tools/pipeline/request_entries.py) - the entries of a feature that starts from a prompt file, written from its request.
 - [entry_leftovers.py](../../agent-pipeline/tools/pipeline/entry_leftovers.py) - audit findings outside the entries, filed to the backlog.
 - [examiner.py](../../agent-pipeline/tools/pipeline/examiner.py) - examiner steps, their brief and the verdict taken from the report.

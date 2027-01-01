@@ -1017,7 +1017,6 @@ E501	agent-pipeline/tools/retro_lessons_check.py	problems	1
 E501	agent-pipeline/tools/review_guard.py	<module>	4
 E501	agent-pipeline/tools/review_guard_rules.py	git_verdict	1
 E501	agent-pipeline/tools/review_guard_rules.py	in_scratch	1
-E501	agent-pipeline/tools/review_guard_rules.py	main_checkout_why	2
 E501	agent-pipeline/tools/review_guard_rules.py	outside	1
 E501	agent-pipeline/tools/search/ask_index.py	cache_path	1
 E501	agent-pipeline/tools/search/ask_index.py	vcache	1

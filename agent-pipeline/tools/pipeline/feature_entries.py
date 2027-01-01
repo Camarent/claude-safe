@@ -76,19 +76,3 @@ def task_entries(root: str, stage: str, task_id: str) -> list[Entry]:
 def entries_text(entries: Iterable[Entry]) -> str:
     """-> the line of each entry, unchanged."""
     return "\n".join(map(render_line, entries))
-
-
-def task_note(root: str, stage: str, task_id: str, use: str) -> str:
-    """-> the brief text with the entries of a task, after the sentence USE that says what they are for; "" when it has none."""
-    entries = task_entries(root, stage, task_id)
-    return f"\n{use}\n{entries_text(entries)}\n" if entries else ""
-
-
-DEV_USE = (
-    "Backlog entry of this task: the owner's own words, which the task file serves. Build what the entry asks for; when the task file misses or "
-    "contradicts it, say so in your report (ESCALATE when it changes what you build):"
-)
-REVIEW_USE = (
-    "Backlog entry of this task: judge the diff against the entry too, not only against the Done lines. A diff that meets the Done lines and leaves "
-    "the entry's own case broken is a FAIL:"
-)

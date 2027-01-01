@@ -145,7 +145,7 @@ class SelectionTest(Case):
                 record.unlink(missing_ok=True)
                 if text is not None:
                     record.write_text(text)
-                self.assertEqual(merged_tests._read(self.t, STAGE), {"tasks": {}, "green": {}, "full": {}})
+                self.assertEqual(merged_tests._read(self.t, STAGE), {"tasks": {}, "green": {}, "full": {}, "commits": {}})
         self.merge_two()
         (self.work / MERGED_FILES_LOG).unlink()
         self.job(T3, "c")
@@ -180,6 +180,16 @@ class SelectionTest(Case):
         self.merge(T2)
         self.assertEqual(self.ran(), ["line-1", "line-2"])
 
+    def test_a_job_worktree_holds_the_merges_made_before_its_branch_started(self):
+        self.job(T1, "a")
+        self.job(T2, "b")
+        old = worktree.create(self.t, STAGE, T2)["root"]
+        self.assertFalse(merged_tests.in_checkout(self.t, STAGE, T1, old), "not merged yet")
+        self.merge(T1)
+        self.assertFalse(merged_tests.in_checkout(self.t, STAGE, T1, old), "its branch started before the merge")
+        self.assertTrue(merged_tests.in_checkout(self.t, STAGE, T1, worktree.create(self.t, STAGE, T3)["root"]))
+        self.assertFalse(merged_tests.in_checkout(self.t, STAGE, T1, os.path.join(self.t, "gone")))
+
     def test_a_shared_file_in_a_nested_repo_counts(self):
         inner = self.main / "inner"
         (self.main / ".gitignore").write_text("inner/\n")
@@ -195,6 +205,12 @@ class SelectionTest(Case):
         self.merge(T2)
         self.assertEqual(self.ran(), ["line-2"])
         self.job(T3, "inner/n")
+        self.assertTrue(merged_tests.in_checkout(self.t, STAGE, T1, worktree.create(self.t, STAGE, T3)["root"]))
+        git(inner, "commit", "-q", "--allow-empty", "-m", "later")
+        record = merged_tests._read(self.t, STAGE)
+        record["commits"][T1]["inner"] = git(inner, "rev-parse", "HEAD").strip()
+        merged_tests._write(self.t, STAGE, record)
+        self.assertFalse(merged_tests.in_checkout(self.t, STAGE, T1, worktree.create(self.t, STAGE, T3)["root"]), "the nested repo lacks the merge")
         self.merge(T3)
         self.assertEqual(self.ran(), ["line-1", "line-3"])
 

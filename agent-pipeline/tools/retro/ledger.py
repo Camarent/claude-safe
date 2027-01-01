@@ -124,16 +124,17 @@ def span(a, b):
         return 0.0
 
 
-def metrics_sids(path):
-    """-> set of non-empty `sid` values of the `session` rows in a pipeline metrics.jsonl (empty if unreadable)."""
-    out = set()
+def metrics_sids(path) -> dict[str, dict[str, str]]:
+    """-> {sid: the agentType and description of that session, as in the meta file of a subagent} for the `session` rows with a `sid` in a pipeline
+    metrics.jsonl (empty if unreadable)."""
+    out: dict[str, dict[str, str]] = {}
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 with contextlib.suppress(ValueError):
                     r = json.loads(line)
                     if isinstance(r, dict) and r.get("ev") == "session" and r.get("sid"):
-                        out.add(str(r["sid"]))
+                        out[str(r["sid"])] = {"agentType": str(r.get("agent") or ""), "description": str(r.get("task") or r.get("id") or "")}
     except OSError:
         pass
     return out

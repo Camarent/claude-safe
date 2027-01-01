@@ -2,10 +2,8 @@
 
 import fnmatch
 import os
-import subprocess
 
 from .defaults import PROJECT_DEFAULTS
-from .env import GIT_SAFE_ENV
 from .limits import GIT_QUICK_TIMEOUT_S
 
 GIT_DIR_FIELDS = 2  # `git rev-parse --git-dir --git-common-dir` prints one line each
@@ -18,13 +16,9 @@ DEFAULT_BRANCH_CANDIDATES = (
 
 
 def _git_out(repo, *args):
-    try:
-        r = subprocess.run(
-            ["git", "-C", repo, *args], capture_output=True, text=True, env={**os.environ, **GIT_SAFE_ENV}, timeout=GIT_QUICK_TIMEOUT_S, check=False
-        )
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return r.stdout.strip() if r.returncode == 0 else ""
+    from pipeline import gitx  # local: gitx imports this package
+
+    return gitx.try_text(repo, *args, timeout=GIT_QUICK_TIMEOUT_S).strip()
 
 
 def _has_branch(repo, name):

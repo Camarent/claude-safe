@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import claim_map, fallout, feature_entries, fix_cover, gitx, handoff, linkguard, maincheck, review_rounds
+from . import claim_map, entry_split, fallout, fix_cover, gitx, handoff, linkguard, maincheck, review_rounds
 from .briefs_leads import (  # re-exported: the names moved out of this module
     PATTERN_RE as PATTERN_RE,
 )
@@ -143,18 +143,20 @@ from .configuration import (
     EV_REPORT,
     GATE_OUTPUT_CHARS,
     HEADLESS_GREP_NOTE,
+    REPORTS_DIR,
     REVIEW_DOCS_MAX_TURNS,
     TASKS_FILE,
     UNRUN_FILE_NAME,
     WORK_DIR,
+    WT_DIR,
     project,
     tool_cmd,
     work_branch,
 )
 from .configuration.handoff import HANDOFF_DEV_NOTE, REPORT_FIELDS_HEAD, SHARED_MARK
 from .configuration.review_ready import FALLOUT_DEV_NOTE, STILL_USED_KEY
-from .configuration.status_marks import STATUS_KEYS_TEXT
-from .configuration.verdicts import DEV, SCOUT
+from .configuration.status_marks import REPORT_PLACE_NOTE, STATUS_KEYS_TEXT
+from .configuration.verdicts import DEV, REVIEWER, SCOUT
 from .docs_join_check import task_join_notes
 from .event_cause import script_ids
 from .file_commands import NO_COMMAND, NOT_RUN_PREFIX, not_run_line
@@ -216,7 +218,8 @@ def _where(a, task):
         f'`{tool_cmd("wt.py")} commit --stage {a.stage} --task {task["id"]} --subject "<type>(<area>): <what>" --dir {ws}` '
         f"(type feat|fix|test|docs|refactor|chore; one line). Do not run `git commit` yourself. Do not merge, do not remove worktrees. "
         f"A nested repo not listed above is a read-only link: never edit through it; if the task needs to change one, first run "
-        f"`{tool_cmd('wt.py')} add-repo --stage {a.stage} --task {task['id']} --repo <nested repo path> --dir {ws}`."
+        f"`{tool_cmd('wt.py')} add-repo --stage {a.stage} --task {task['id']} --repo <nested repo path> --dir {ws}`. "
+        f"{REPORT_PLACE_NOTE.format(folder=os.path.join(ws, WORK_DIR, a.stage, REPORTS_DIR), worktrees=WT_DIR)}"
     )
 
 
@@ -369,7 +372,7 @@ def _dev_prompt(a, task, rework_file, t, ws) -> str:
         + handoff.depends_note(ws, a.stage, task["id"], evs)
         + ("" if rework_file else code_map(ws, read_text(t)))  # a rework has commits of its own: the line numbers of the stage's tree are off
         + task_part(t)
-        + feature_entries.task_note(ws, a.stage, task["id"], feature_entries.DEV_USE)
+        + entry_split.entry_note(ws, a.stage, task["id"], DEV)
         + fix_cover.findings_note(ws, a.stage, task["id"])
         + rework_note(rework_file, main_dirt_report(rework_file))
     )
@@ -390,7 +393,7 @@ def _review_prompt(a, task, t, ws) -> str:
         + unrun_tests_note(a, task)
         + handoff.review_note(task["id"], evs)
         + task_part(t)
-        + feature_entries.task_note(ws, a.stage, task["id"], feature_entries.REVIEW_USE)
+        + entry_split.entry_note(ws, a.stage, task["id"], REVIEWER)
         + fix_cover.findings_note(ws, a.stage, task["id"])
         + review_rounds.asked_note(before)
         + f"The result: {_review_base(a, task, review_rounds.change_note(before))}."
