@@ -20,7 +20,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [localdev_prompt.py](../../agent-pipeline/tools/localmodel/localdev_prompt.py) - local developer policy and system prompt.
 - [plan_context_parts.py](../../agent-pipeline/tools/localmodel/plan_context_parts.py) - files the local model names per plan section.
 - [audit_web_phases.py](../../agent-pipeline/tools/pipeline/audit_web_phases.py) - web and UI audit steps.
-- [briefs_leads.py](../../agent-pipeline/tools/pipeline/briefs_leads.py) - code, doc and test slices of the briefs.
+- [briefs_leads.py](../../agent-pipeline/tools/pipeline/briefs_leads.py) - the code map of the dev and reviewer briefs, and the leads (code, doc and test slices) of the fix-plan and audit briefs.
 - [briefs_notes.py](../../agent-pipeline/tools/pipeline/briefs_notes.py) - note lines the briefs carry.
 - [claude_proc.py](../../agent-pipeline/tools/pipeline/claude_proc.py) - headless `claude` processes and the signal guard.
 - [cli_orch_cmds.py](../../agent-pipeline/tools/pipeline/cli_orch_cmds.py) - green check of `orch.py retry`.

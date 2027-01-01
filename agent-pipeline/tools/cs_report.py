@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+from pipeline import handoff
 from pipeline.backlog_file import unknown_task
 from pipeline.configuration import (
     BLOCKED,
@@ -88,6 +89,8 @@ def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:
         missing = missing_in(path, step, text)
     except (ConfigError, RuntimeError) as err:
         raise ReportError(f"the project's pipeline files are broken, so a DONE cannot be checked: {err}. Report {BLOCKED} with this reason") from err
+    if note := handoff.missing(path, step, text):
+        missing.append(note)
     if missing:
         raise ReportError("; ".join(missing))
     return text

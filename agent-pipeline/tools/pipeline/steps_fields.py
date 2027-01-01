@@ -21,6 +21,7 @@ from .configuration import (
     MERGE_BATCH_STEP_PREFIX,
     WORK_DIR,
 )
+from .configuration.handoff import HANDOFF_ASKED_KEY
 from .plan_files import plan_digest, task_type
 from .task_text import mark_fix_origin, task_ids
 from .util import read_text, work_path
@@ -28,6 +29,7 @@ from .util import read_text, work_path
 ESCALATE_COLON_RE = re.compile(r"^\s*(?:VERDICT:\s*)?ESCALATE:[ \t]*(.*)$", re.MULTILINE)  # `ESCALATE: <reason>`, text after the colon
 ESCALATE_BARE_RE = re.compile(r"^\s*VERDICT:[ \t]*ESCALATE[ \t]*(.*)$", re.MULTILINE)  # the verdict line alone; its reason is on the next line
 MD_SUFFIX = ".md"
+ASKED_KEYS = (EVENT_ASKED_KEY, HANDOFF_ASKED_KEY)  # the dispatch fields that say what a brief asked of its session
 TYPE_HEADER_RE = re.compile(r"(?im)^(?:Type|Kind):")  # the Type header a task file may carry (plan_files.task_type reads its value)
 
 
@@ -99,11 +101,11 @@ def step_kind(e, kinds=None) -> str:
 def fix_round_fields(w, evs, d) -> dict:
     """-> the event fields of dispatch D of stage folder W: a fix-plan architect round carries its plan digest
     and its known task ids (EVENT_KNOWN_KEY).
-    A step that must answer audit findings carries them (EVENT_ASKED_KEY)."""
-    findings = {EVENT_ASKED_KEY: d[EVENT_ASKED_KEY]} if EVENT_ASKED_KEY in d else {}
+    Any dispatch carries what its brief asked the session to answer (ASKED_KEYS)."""
+    asked = {key: d[key] for key in ASKED_KEYS if key in d}
     if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN:
-        return findings
-    return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w), **findings}
+        return asked
+    return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w), **asked}
 
 
 def mark_round_origin(w, d) -> None:

@@ -152,14 +152,18 @@ def _answers_fault(body: str, verdict: str, asked: Iterable[dict]) -> str:
     return ""
 
 
-def asked_by(path: str) -> list[dict] | None:
-    """-> the rows the session that writes report file PATH (`<stage>/reports/report-a12.md`) must answer, from the stage log; None when its dispatch
-    names none."""
+def dispatch_of(path: str) -> dict:
+    """-> the dispatch event of the session that writes report file PATH (`<stage>/reports/report-a12.md`), from the stage log; {} when there is none."""
     name = _REPORT_RE.fullmatch(os.path.basename(path))
     log = os.path.join(os.path.dirname(os.path.dirname(path)), ORCH_LOG)
     if not name or not os.path.isfile(log):
-        return None
-    return next((e.get(EVENT_ASKED_KEY) for e in reversed(read_jsonl(log)) if e.get("ev") == EV_DISPATCH and e.get("id") == name[1]), None)
+        return {}
+    return next((e for e in reversed(read_jsonl(log)) if e.get("ev") == EV_DISPATCH and e.get("id") == name[1]), {})
+
+
+def asked_by(path: str) -> list[dict] | None:
+    """-> the rows the session that writes report file PATH must answer; None when its dispatch names none."""
+    return dispatch_of(path).get(EVENT_ASKED_KEY)
 
 
 def named(value: str, asked: Iterable[dict]) -> set[str]:

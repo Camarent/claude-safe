@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from .configuration.handoff import HANDOFF_KEY, HANDOFF_LINE_CHARS, HANDOFF_MAX_LINES, HANDOFF_NONE
 from .configuration.review_ready import CLAIMS_KEY, STILL_USED_KEY
 from .configuration.status_marks import EARLIER_ANSWERS, FINDING_ID_KEY, MANUAL_ANSWERS, MARK_DROPPED, MARK_EARLIER, MARK_GATE, MARK_MANUAL, MARK_PLAN_GAP
 
@@ -30,6 +31,15 @@ def _is_claim(value: object) -> bool:
     return _is_text(value) or (isinstance(value, list) and bool(value) and all(map(_is_text, value)))
 
 
+def _is_handoff(value: object) -> bool:
+    """-> True for a handoff note: the word HANDOFF_NONE, or a short list of short lines."""
+    if isinstance(value, str):
+        return value.strip().lower() == HANDOFF_NONE
+    if not isinstance(value, list) or not 0 < len(value) <= HANDOFF_MAX_LINES:
+        return False
+    return all(_is_text(line) and len(line) <= HANDOFF_LINE_CHARS and len(line.strip().splitlines()) == 1 for line in value)
+
+
 def _has_texts(value: Mapping[str, object], *keys: str) -> bool:
     return all(isinstance(value.get(key), str) for key in keys)
 
@@ -42,6 +52,7 @@ SHAPES: dict[str, Callable[[Any], bool]] = {
     MARK_DROPPED: lambda value: all(map(_is_answer_row, value)),
     CLAIMS_KEY: lambda value: all(map(_is_claim, value.values())),
     STILL_USED_KEY: lambda value: all(map(_is_text, value.values())),
+    HANDOFF_KEY: _is_handoff,
 }
 
 

@@ -108,7 +108,8 @@ class AgentRules(unittest.TestCase):
 
     def test_dev_batches_reads_and_runs_the_test_per_batch(self):
         text = read(os.path.join(AGENTS, "dev.md"))
-        self.assertIn("in one Bash call", text)
+        self.assertIn("start with the Pattern file and the predicted files", text)
+        self.assertNotIn("read the task file", text)  # the brief holds it
         self.assertIn("once per edit batch", text)
 
     def test_dev_names_the_mutation_in_the_report(self):

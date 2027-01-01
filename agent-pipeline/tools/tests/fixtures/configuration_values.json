@@ -1673,7 +1673,6 @@
   "facade.GUIDELINES_DIR": "<CHECKOUT>/agent-pipeline/practices/guidelines",
   "facade.GUIDELINES_EXT": ".md",
   "facade.GUIDELINES_KEY": "guidelines",
-  "facade.GUIDELINES_NOTE": " Guidelines for the files this task predicts (read before editing): {files}.",
   "facade.HAIKU_CONTEXT_MODEL": "haiku",
   "facade.HAIKU_CONTEXT_TURNS": 6,
   "facade.HAIKU_DEV_TRIES": 2,
@@ -2016,7 +2015,6 @@
   "facade.LEAD_EV": "lead",
   "facade.LEAD_NOTE_CHARS": 500,
   "facade.LEAD_SLICE_CHARS": 6000,
-  "facade.LEAD_SLICE_CHARS_WITH_PATTERN": 3000,
   "facade.LEGACY_PIPELINE_SRC_DIR": ".claude",
   "facade.LIMIT_FALLBACK_S": 900,
   "facade.LIMIT_MARGIN_S": 120,
@@ -2256,6 +2254,9 @@
    },
    "still_used": {
     "class": "dict"
+   },
+   "handoff": {
+    "class": "object"
    }
   },
   "facade.MARK_VERDICT": "verdict",

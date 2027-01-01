@@ -101,11 +101,11 @@ EXPECTED_STEPS: dict[str, list[str]] = {
 
 # leading phrase each brief must keep (its opening section)
 BRIEF_HEADS: dict[str, str] = {
-    "dev": "Stage s: take the task in ",
-    "dev-rework": "Stage s: take the task in ",
-    "dev-wt": "Stage s: take the task in ",
-    "reviewer": "Review the result of the task in ",
-    "reviewer-wt": "Review the result of the task in ",
+    "dev": "Do the task whose whole text stands near the end of this brief.",
+    "dev-rework": "Do the task whose whole text stands near the end of this brief.",
+    "dev-wt": "Do the task whose whole text stands near the end of this brief.",
+    "reviewer": "Review the result of the task whose whole text stands in this brief",
+    "reviewer-wt": "Review the result of the task whose whole text stands in this brief",
 }
 
 

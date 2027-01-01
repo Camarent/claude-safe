@@ -38,6 +38,7 @@ from .configuration import (
     VIBE_TURN_CAP_MARK,
     tool_setting,
 )
+from .configuration.handoff import TASK_TEXT_MARK
 from .report_input import drop_inputs
 from .verdicts import has_bold_verdict_line
 from .vibe_confine import PATH_KEYS
@@ -427,7 +428,8 @@ def _outcome(route, res, retries, cwd, opts, report_path=None):
 
 def _turn_capped(route, prompt):
     """-> ROUTE with max_turns cut to the brief's `turns <= N` line in PROMPT when N is smaller (the route row is the ceiling, the brief budget the cap)."""
-    found = re.search(BRIEF_TURNS_RE, prompt, re.MULTILINE)
+    own = prompt.split(TASK_TEXT_MARK, 1)[0]  # the turn budget inside a task file is the planner's estimate, no limit of the session
+    found = re.search(BRIEF_TURNS_RE, own, re.MULTILINE)
     if found is None or int(found.group(1)) >= route["max_turns"]:
         return route
     return {**route, "max_turns": int(found.group(1))}

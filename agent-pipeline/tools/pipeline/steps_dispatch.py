@@ -21,6 +21,8 @@ from .configuration import (
     project,
     tool_setting,
 )
+from .configuration.handoff import HANDOFF_ASKED_KEY
+from .configuration.verdicts import DEV
 from .e1 import model_for
 from .plan_files import task_type_of
 from .routing_log import UNLOGGED_WHY, unlogged_routes
@@ -52,6 +54,8 @@ def dispatch_task(a, task, rid, role, rework=None, free=False, mine=()) -> dict:
         "role": role,
         "prompt": prompt_for(a, task, role, rework, rid),
     }
+    if role == DEV:
+        d[HANDOFF_ASKED_KEY] = True  # logged on the dispatch event: cs-report holds only a session whose brief asked for the note to it
     if why:
         d["why"] = why
     if unlogged_routes([{"ev": EV_DISPATCH, **d}]):  # a Sonnet route with no E1 letter: named in the log, never silent

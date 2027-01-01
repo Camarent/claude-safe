@@ -34,16 +34,15 @@ class BriefTaskPathTest(unittest.TestCase):
     def test_plain_stage_prompt_has_absolute_path(self):
         want = os.path.join(self.root, WORK_DIR, "s", "task-1.md")
         dev, rev = self._prompts("s", "task-1")
-        self.assertIn(f"take the task in {want} ", dev)
-        self.assertIn("read it there, not in the worktree", dev)
-        self.assertIn(f"the task in {want} against", rev)
+        for prompt in (dev, rev):
+            self.assertIn(f"the whole text of {want};", prompt)
 
     def test_phase_task_prompt_has_absolute_path(self):
         stage = "feat/phases/01-core"
         want = os.path.join(self.root, WORK_DIR, "feat", "phases", "01-core", "task-2.md")
         dev, rev = self._prompts(stage, "task-2")
-        self.assertIn(f"take the task in {want} ", dev)
-        self.assertIn(f"the task in {want} against", rev)
+        for prompt in (dev, rev):
+            self.assertIn(f"the whole text of {want};", prompt)
 
 
 if __name__ == "__main__":

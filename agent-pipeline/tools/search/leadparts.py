@@ -1,4 +1,4 @@
-"""leadparts: pieces of code context from `lp nav`, any language. Shared by plan_context (planner and auditors) and pipeline/steps.leads_for (task briefs)."""
+"""leadparts: pieces of code context from `lp nav`, any language. Shared by plan_context (planner and auditors) and pipeline/briefs_leads (briefs)."""
 
 import os
 import sys
@@ -37,6 +37,26 @@ def symbol_lines(repo, text, limit=10):
     return out
 
 
+IMPORT_KIND = "unknown"  # what the symbol search calls a name that a file only imports
+
+
+def _defines(row, name):
+    """True when the symbol hit ROW (`path:line  kind scope::name`) defines NAME itself: no import, no longer name that holds it."""
+    parts = row.split()
+    return len(parts) == SYMBOL_FIELDS and parts[1] != IMPORT_KIND and code_name(parts[2]) == name
+
+
+def definition_lines(repo, text, limit=10):
+    """`- `name`: path:line  kind name` for every marked name that is defined in the repo, at most three places each."""
+    out = []
+    for n in marked_names(text, limit):
+        hits = [row.strip() for row in lp(repo, "nav", "symbols", n).splitlines() if _defines(row, n)]
+        if hits:
+            out.append(f"- `{n}`: " + "; ".join(hits[:3]))
+    return out
+
+
+SYMBOL_FIELDS = 3  # of a symbol hit: place, kind, name
 DEF_KINDS = {"function", "method", "class", "struct", "enum", "interface", "trait", "module", "namespace", "type", "constructor", "impl"}
 
 

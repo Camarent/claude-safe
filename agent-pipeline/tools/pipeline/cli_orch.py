@@ -90,7 +90,6 @@ from .configuration import (
     WORK_DIR,
     tool_cmd,
 )
-from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.status_marks import EVENT_MARKS_KEY
 from .entry_leftovers import file_leftovers
 from .event_cause import dispatch_fields, report_fields, same_ask
@@ -103,7 +102,7 @@ from .remit_split import remit_verdict
 from .report_marks import record_marks
 from .requests import take_request
 from .run import Run
-from .steps_fields import fix_round_fields, mark_round_origin, step_kind
+from .steps_fields import ASKED_KEYS, fix_round_fields, mark_round_origin, step_kind
 from .triggers import is_trigger, log_trigger, retro_signals
 from .unfinished import with_left
 from .util import add_subcommand, append_event, jprint, live_dispatch_ids, paths, read_jsonl, read_text, unreported, work_path, write_text
@@ -174,7 +173,7 @@ def _dispatch_action(a, log, evs, act):
     out: dict = {
         "action": "dispatch",
         "dispatches": [
-            {k: v for k, v in d.items() if k not in ("task", "why", "free", "head", "tasks", EVENT_ASKED_KEY) and not (k == "effort" and v is None)}
+            {k: v for k, v in d.items() if k not in ("task", "why", "free", "head", "tasks", *ASKED_KEYS) and not (k == "effort" and v is None)}
             for d in act["dispatches"]
         ],
     }

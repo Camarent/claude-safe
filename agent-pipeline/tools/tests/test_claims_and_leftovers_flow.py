@@ -40,7 +40,7 @@ OLD_CLICK, NEW_CLICK = 'click(".tab-courses")\n', 'click(".tab-goals")\n'
 
 class PreReviewChecks(unittest.TestCase):
     def setUp(self):
-        leads = mock.patch.object(briefs, "leads", return_value="")  # the code search starts language servers
+        leads = mock.patch.object(briefs, "code_map", return_value="")  # the code search starts language servers
         leads.start()
         self.addCleanup(leads.stop)
         self.root = Path(tracked_mkdtemp()).resolve()

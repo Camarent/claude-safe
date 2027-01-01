@@ -5,12 +5,15 @@ import re
 import sys
 from pathlib import Path
 
-from . import claim_map, fallout, feature_entries, fix_cover, gitx, linkguard, maincheck
+from . import claim_map, fallout, feature_entries, fix_cover, gitx, handoff, linkguard, maincheck
 from .briefs_leads import (  # re-exported: the names moved out of this module
     LEAD_RE as LEAD_RE,
 )
 from .briefs_leads import (
     PATTERN_RE as PATTERN_RE,
+)
+from .briefs_leads import (
+    code_map as code_map,
 )
 from .briefs_leads import (
     drop_stale_leads as drop_stale_leads,
@@ -41,9 +44,6 @@ from .briefs_leads import (
 )
 from .briefs_leads import (
     search_leads as search_leads,
-)
-from .briefs_leads import (
-    slice_chars as slice_chars,
 )
 from .briefs_leads import (
     unique_leads as unique_leads,
@@ -158,6 +158,9 @@ from .briefs_notes import (
 from .briefs_notes import (
     stage_has_docs_task as stage_has_docs_task,
 )
+from .briefs_notes import (
+    task_part as task_part,
+)
 from .briefs_text import BASH_NOTE, NO_CHECKOUT_NOTE, tail
 from .changed_select import test_files
 from .configuration import (
@@ -175,8 +178,10 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .configuration.handoff import HANDOFF_DEV_NOTE, REPORT_FIELDS_HEAD
 from .configuration.review_ready import FALLOUT_DEV_NOTE, STILL_USED_KEY
-from .configuration.verdicts import SCOUT
+from .configuration.status_marks import STATUS_KEYS_TEXT
+from .configuration.verdicts import DEV, SCOUT
 from .docs_join_check import task_join_notes
 from .event_cause import script_ids
 from .file_commands import NO_COMMAND, NOT_RUN_PREFIX, not_run_line
@@ -211,10 +216,6 @@ def read_head(a, name, n=600) -> str:
         return ""
 
 
-def leads(a, task) -> str:
-    return leads_for(a, task["id"], read_head(a, f"{task['id']}.md", 3000))
-
-
 def _where(a, task):
     """Dev brief sentence on where to work: the script-made job worktrees when `worktrees` is on in pipeline.json, else in place."""
     try:
@@ -227,7 +228,7 @@ def _where(a, task):
     if not info:
         return (
             f"Work in place on `{work_branch(project(getattr(a, 'dir', '.')), getattr(a, 'feature', None) or getattr(a, 'stage', ''))}` (no job branch) "
-            f"unless the task file names a branch. Commit early: when a part of the task passes its Test line, commit it at once, so a session cut by time "
+            f"unless the task names a branch. Commit early: when a part of the task passes its Test line, commit it at once, so a session cut by time "
             f"keeps its work; never commit a part whose tests are red. Stage your files, then commit with "
             f'`{tool_cmd("commit.py")} --subject "<type>(<area>): <what>"`.'
         )
@@ -236,7 +237,7 @@ def _where(a, task):
     ws = os.path.abspath(getattr(a, "dir", "."))
     return (
         f"Work ONLY in these job worktrees, already created on branch `{info['branch']}`: {paths}. Run every command from `{first}` (your current directory; "
-        f"paths in the task file are relative to it; a repo listed after it sits inside it at its relative path). "
+        f"paths in the task are relative to it; a repo listed after it sits inside it at its relative path). "
         f"Commit early: when a part of the task passes its Test line, commit it at once, so a session cut by time keeps its work. One command commits in "
         f"every worktree you changed, nested repos too: "
         f'`{tool_cmd("wt.py")} commit --stage {a.stage} --task {task["id"]} --subject "<type>(<area>): <what>" --dir {ws}` '
@@ -341,12 +342,11 @@ def _review_base(a, task):
 
 
 def dev_notes(task_file, rework_file) -> str:
-    """Dev brief notes on what the report answers (the claims, the removed names), and those that depend on the task text: lizard (task or rework),
+    """Dev brief notes that depend on the task text: the claims to answer, lizard (task or rework),
     ci_drift_ignore and public-words (task only); the docs-edit line only when the stage has no docs task and the task names no doc itself."""
     names_doc = bool(docs_written(read_text(task_file)))
     return (
         claim_map.dev_note(read_text(task_file))
-        + FALLOUT_DEV_NOTE
         + ("" if stage_has_docs_task(task_file) or names_doc else DOCS_EDIT_NOTE)
         + (LIZARD_NOTE if mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
         + (CI_DRIFT_NOTE if mentions([task_file], ("ci_drift_ignore",)) else "")
@@ -354,39 +354,76 @@ def dev_notes(task_file, rework_file) -> str:
     )
 
 
+def _same_for_all_dev(a) -> str:
+    """-> the start of every dev brief of a project: no word of it depends on the stage, the task or the session, so a prompt cache can reuse it."""
+    return (
+        "Do the task whose whole text stands near the end of this brief. Mark nothing yourself."
+        + BASH_NOTE
+        + NO_CHECKOUT_NOTE
+        + HEADLESS_GREP_NOTE
+        + gates_note(a)
+        + dev_gate_note(a)
+        + dev_format_note(a)
+        + db_start_note(a)
+        + FALLOUT_DEV_NOTE
+        + HANDOFF_DEV_NOTE
+        + f" {REPORT_FIELDS_HEAD} {STATUS_KEYS_TEXT}"
+    )
+
+
+def _dev_prompt(a, task, rework_file, t, ws) -> str:
+    evs = getattr(a, "orch_events", None) or []
+    return (
+        _same_for_all_dev(a)
+        + guidelines_note(t, ws)
+        + f"\nStage {a.stage}, {task['id']}. {_where(a, task)}"
+        + pattern_header_note(ws, t)
+        + complexity_note(t)
+        + dev_notes(t, rework_file)
+        + affected_note(t, AFFECTED_DEV, ws)
+        + lead_note(t)
+        + dev_report_prose_note(read_text(t))
+        + handoff.depends_note(ws, a.stage, task["id"], evs)
+        + code_map(ws, read_text(t))
+        + task_part(t)
+        + feature_entries.task_note(ws, a.stage, task["id"], feature_entries.DEV_USE)
+        + fix_cover.findings_note(ws, a.stage, task["id"])
+        + rework_note(rework_file, main_dirt_report(rework_file))
+    )
+
+
+def _review_prompt(a, task, t, ws) -> str:
+    evs = getattr(a, "orch_events", None) or []
+    return (
+        "Review the result of the task whose whole text stands in this brief against its done criteria."
+        + BASH_NOTE
+        + REVIEW_PRODUCER_NOTE
+        + f" {REPORT_FIELDS_HEAD} {STATUS_KEYS_TEXT}"
+        + guidelines_note(t, ws)
+        + f"\nStage {a.stage}, {task['id']}."
+        + affected_note(t, AFFECTED_REVIEW)
+        + scope_review_note(a, task["id"])
+        + claims_note(a, task, t)
+        + done_proof_note(t)
+        + review_report_prose_note(read_text(t))
+        + review_note(a, task["id"])
+        + unrun_tests_note(a, task)
+        + handoff.review_note(task["id"], evs)
+        + code_map(ws, read_text(t))
+        + task_part(t)
+        + feature_entries.task_note(ws, a.stage, task["id"], feature_entries.REVIEW_USE)
+        + fix_cover.findings_note(ws, a.stage, task["id"])
+        + f"The result: {_review_base(a, task)}."
+    )
+
+
 def prompt_for(a, task, role, rework_file, rid) -> str:
+    """-> the brief of a dev or a reviewer: what is the same for every session of the role, the guideline text, the notes on this task, the code map, the
+    task text, then what this round adds and how to report."""
     ws = os.path.abspath(getattr(a, "dir", "."))
     t = os.path.join(ws, WORK_DIR, a.stage, f"{task['id']}.md")
-    out = BASH_NOTE + leads(a, task) + tail(a, rid, "|".join(ROLES[role][0]))
-    answers = fix_cover.findings_note(ws, a.stage, task["id"])
-    if role == "dev":
-        extra = (
-            rework_note(rework_file, main_dirt_report(rework_file))
-            + NO_CHECKOUT_NOTE
-            + HEADLESS_GREP_NOTE
-            + pattern_header_note(ws, t)
-            + gates_note(a)
-            + dev_gate_note(a)
-            + dev_format_note(a)
-            + db_start_note(a)
-            + complexity_note(t)
-            + dev_notes(t, rework_file)
-            + affected_note(t, AFFECTED_DEV, ws)
-            + lead_note(t)
-            + guidelines_note(t, ws)
-            + dev_report_prose_note(read_text(t))
-        )
-        return (
-            f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/{TASKS_FILE}).{extra} Mark nothing yourself. "
-            f"{_where(a, task)}{feature_entries.task_note(ws, a.stage, task['id'], feature_entries.DEV_USE)}{answers}{out}"
-        )
-    return (
-        f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)})."
-        f"{affected_note(t, AFFECTED_REVIEW)}"
-        f"{guidelines_note(t, ws)}{REVIEW_PRODUCER_NOTE}{scope_review_note(a, task['id'])}"
-        f"{claims_note(a, task, t)}{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{unrun_tests_note(a, task)}"
-        f"{feature_entries.task_note(ws, a.stage, task['id'], feature_entries.REVIEW_USE)}{answers}{out}"
-    )
+    body = _dev_prompt(a, task, rework_file, t, ws) if role == DEV else _review_prompt(a, task, t, ws)
+    return body + tail(a, rid, "|".join(ROLES[role][0]), keys="")
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:

@@ -13,6 +13,7 @@ from pipeline.configuration import (
     LANG_MARKERS,
 )
 from pipeline.configuration.limits_run import LANG_ALLOW_KEY
+from pipeline.util import read_text
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,11 @@ def served(paths, guidelines_dir=GUIDELINES_DIR, overrides=None) -> list[str]:
     langs = sorted({lang for path in paths for lang in _langs_for(path)})
     names = [BASE_GUIDELINE] + [overrides.get(lang, lang + GUIDELINES_EXT) for lang in langs]
     return [os.path.join(guidelines_dir, name) for name in names]
+
+
+def text_of(files) -> str:
+    """-> the whole text of the guideline FILES, each under its path; a file that cannot be read is named as missing."""
+    return "".join(f"\n## {path}\n{read_text(path).strip() or '(missing)'}\n" for path in files)
 
 
 def digest(repo, changed_paths, guidelines_dir=GUIDELINES_DIR) -> list[str]:

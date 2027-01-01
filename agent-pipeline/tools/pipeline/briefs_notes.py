@@ -17,7 +17,6 @@ from .configuration import (
     DONE_PROOF_NOTE,
     EV_REPORT,
     GUIDELINES_KEY,
-    GUIDELINES_NOTE,
     LEAD_NOTE_CHARS,
     MAIN_DIRT_REWORK_NOTE,
     QRUN_WRAPPER,
@@ -31,8 +30,9 @@ from .configuration import (
     repo_path,
     tool_cmd,
 )
+from .configuration.handoff import GUIDELINES_HEAD, TASK_TEXT_END, TASK_TEXT_HEAD, TASK_TEXT_NONE
 from .configuration.verdicts import DEV, FAIL, PASS, ROLES
-from .guidelines import served
+from .guidelines import served, text_of
 from .plan_check_task import lead_verified_lines
 from .plan_files import paths_in, task_affected_tests
 from .task_text import field
@@ -158,9 +158,15 @@ def affected_note(task_file, text, ws="") -> str:
 
 
 def guidelines_note(task_file, ws) -> str:
-    """Brief sentence naming the guideline files for the task's predicted paths (base.md plus the language files, pipeline.json `guidelines` overriding the names)."""
+    """Brief part with the whole guideline text for the task's predicted paths: base.md, then the language files (pipeline.json `guidelines` overrides the
+    names). The part is the same for every task whose paths are of the same languages, up to the first language file for all tasks."""
     overrides = project(ws).get(GUIDELINES_KEY) or {}
-    return GUIDELINES_NOTE.format(files=" ".join(served(paths_in(read_text(task_file)), overrides=overrides)))
+    return f"\n{GUIDELINES_HEAD}\n{text_of(served(paths_in(read_text(task_file)), overrides=overrides))}"
+
+
+def task_part(task_file) -> str:
+    """Brief part with the whole task file."""
+    return f"\n{TASK_TEXT_HEAD.format(path=task_file)}\n{read_text(task_file).strip() or TASK_TEXT_NONE}\n{TASK_TEXT_END}\n"
 
 
 def last_report_file(evs, tid) -> str:

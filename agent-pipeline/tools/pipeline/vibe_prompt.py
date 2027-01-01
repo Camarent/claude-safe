@@ -22,6 +22,7 @@ from .configuration import (
     tool_cmd,
     tool_setting,
 )
+from .configuration.handoff import GUIDELINES_HEAD
 from .report_preflight import done_line
 from .util import split_fence
 
@@ -105,11 +106,11 @@ def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELIN
     lp_lines = [line for line in body.split("\n") if LP_LINE.match(line)]
     rules = [_drop_claude_sentences(line) for line in body.split("\n") if not LP_LINE.match(line)]
     rules = [line for line in rules if line.strip()]
-    digest = guidelines.digest(repo, changed_paths, guidelines_dir)
+    digest = [] if GUIDELINES_HEAD in task_prompt else guidelines.digest(repo, changed_paths, guidelines_dir)  # a brief with the full text needs no digest
     sections = [
         readable_paths("\n".join(lp_lines)),
         "Role rules:\n" + readable_paths("\n".join(rules).strip()),
-        "Guidelines for the changed files:\n" + readable_paths("\n".join(digest)),
+        "Guidelines for the changed files:\n" + readable_paths("\n".join(digest)) if digest else "",
         tool_notes(),
         paths_note(repo, scratch),
         report_lines(task_prompt),

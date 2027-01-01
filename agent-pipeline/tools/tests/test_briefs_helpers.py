@@ -1,4 +1,4 @@
-"""briefs helpers moved out of the briefs split: slice caps, docs-only checks, lead and rework notes keep their behaviour on small fixtures."""
+"""briefs helpers moved out of the briefs split: docs-only checks, lead and rework notes keep their behaviour on small fixtures."""
 
 import os
 import sys
@@ -7,17 +7,9 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
-from pipeline.configuration import LEAD_SLICE_CHARS, LEAD_SLICE_CHARS_WITH_PATTERN
 
 
 class MovedHelpers(unittest.TestCase):
-    def test_slice_chars_picks_the_smaller_cap_with_pattern_and_predicted_paths(self):
-        text = "Pattern: a.py\nPredicted paths: b.py\n"
-        self.assertEqual(briefs.slice_chars(text), LEAD_SLICE_CHARS_WITH_PATTERN)
-
-    def test_slice_chars_picks_the_larger_cap_without_pattern(self):
-        self.assertEqual(briefs.slice_chars("Predicted paths: b.py\n"), LEAD_SLICE_CHARS)
-
     def test_docs_only_true_for_a_doc_diff(self):
         diff = "diff --git a/docs/x.md b/docs/x.md\n--- a/docs/x.md\n+++ b/docs/x.md\n"
         self.assertTrue(briefs.docs_only(diff))
