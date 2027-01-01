@@ -195,7 +195,7 @@ def tasks_path(d) -> str:
 
 # `review: wave W<N>` is the bullet of a plan written before `Graph: depends`: a finished phase keeps its tasks, the driver never runs one (tasks.form_problem)
 BULLET = re.compile(
-    r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: (?:wave W\d+(?:, \w+)?|task)(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$"
+    r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: (?:wave W\d+(?:, \w+)?|task)(?:" + ROW_TYPE.pattern + r")?(?: - depends: ([^\s,]+(?:\s*,\s*[^\s,]+)*))?\s*$"
 )
 
 

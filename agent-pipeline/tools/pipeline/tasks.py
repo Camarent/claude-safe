@@ -13,6 +13,7 @@ TASKS_HEADING = re.compile(r"##\s+Tasks\s*$")
 SECTION_HEADING = re.compile(r"##\s+(.*)")
 REVIEW_FIELD = re.compile(r"\s[-\u2013\u2014]\s*review\b")  # the field a planned task row carries
 FORM_LINE = re.compile(r"^\s*Graph\s*:\s*depends\s*$", re.I | re.M)  # the header line of every plan: its tasks name their dependencies
+ROW_LIKE = re.compile(r"\s*[-*|]\s*(?:\[[ xX]\]\s*)?[*_`]*(?:task|ops)[\s_-]*\d+", re.I)  # a line meant as a row of a task or a manual step, whatever its form
 ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
 
 
@@ -82,6 +83,15 @@ def stray_problem(tasks_md) -> str | None:
     known = {row["id"] for line in row_lines(text) if (row := task_row(line))}
     stray = sorted({row["id"] for line in text.splitlines() if REVIEW_FIELD.search(line) and (row := task_row(line)) and row["id"] not in known})
     return f"{', '.join(stray)}: task row outside the `## Tasks` section of {TASKS_FILE}; move it there" if stray else None
+
+
+def unread_problem(tasks_md) -> str | None:
+    """-> a message when a line of the `## Tasks` section looks like a row but task_row cannot read it (the plan would lose that task), else None."""
+    text = read_text(tasks_md)
+    if not any(TASKS_HEADING.match(line) for line in text.splitlines()):
+        return None
+    lost = [line.strip() for line in task_lines(text) if ROW_LIKE.match(line) and not task_row(line)]
+    return f"row not readable in {TASKS_FILE}: {'; '.join(lost)}. Write `- task-N <title> - review: task` or `- ops-N manual: <step>`" if lost else None
 
 
 def duplicate_problem(tasks_md) -> str | None:

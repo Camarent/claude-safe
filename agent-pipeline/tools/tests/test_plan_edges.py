@@ -322,7 +322,7 @@ class ResolveTest(StageCase):
         self.task(2, "src/b.py", [1])
         tasks = self.d / "TASKS.md"
         rows = tasks.read_text(encoding="utf-8").replace(
-            "- task-1 work 1 - review: task", "- ops-1 ask - manual\n- task-1 work 1 - review: task - depends: ops-1"
+            "- task-1 work 1 - review: task", "- ops-1 manual: ask\n- task-1 work 1 - review: task - depends: ops-1"
         )
         tasks.write_text(rows, encoding="utf-8")
         rc, out = self.cs_plan("edit-task", "--id", "2", "--drop-depends", "1")
