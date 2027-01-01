@@ -1,12 +1,11 @@
 """Note builders for the dev, fix and reviewer briefs: the gate, lead, affected, complexity and db-start lines a brief carries when the task text calls for them."""
 
 import ast
-import glob
 import os
 import re
 from pathlib import Path
 
-from . import maincheck, red_brief
+from . import maincheck, red_allowance
 from .briefs_leads import PATTERN_RE
 from .configuration import (
     AFFECTED_RUN_MAX,
@@ -32,7 +31,7 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.handoff import GUIDELINES_HEAD, GUIDELINES_POINTER, TASK_TEXT_END, TASK_TEXT_HEAD, TASK_TEXT_NONE
-from .configuration.red_brief import RED_BRIEF_NAME, RED_SCOPE_NOTE
+from .configuration.red_brief import RED_SCOPE_NOTE
 from .configuration.verdicts import DEV, FAIL, PASS, ROLES
 from .guidelines import served, text_of
 from .plan_check_task import lead_verified_lines
@@ -331,9 +330,6 @@ def scope_review_note(a, task_id) -> str:
 
 
 def _red_scope_note(a, task_id) -> str:
-    """Reviewer brief sentence that allows the fix of a red check that is not the fault of the task, naming the newest rework brief that holds
-    one; "" without one."""
-    folder = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage)
-    briefs = glob.glob(os.path.join(glob.escape(folder), RED_BRIEF_NAME.format(task=task_id, id="*")))
-    allowed = [p for p in briefs if red_brief.may_be_foreign(read_text(p))]
-    return RED_SCOPE_NOTE.format(path=max(allowed, key=os.path.getmtime)) if allowed else ""
+    """Reviewer brief sentence on the fix of a red that was there before the task; "" when the newest rework brief of the task allows none."""
+    found = red_allowance.newest(os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage), task_id)
+    return RED_SCOPE_NOTE.format(path=found[0]) if found else ""

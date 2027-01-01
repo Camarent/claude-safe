@@ -23,6 +23,7 @@ TURN_WARN_SHARE = 0.75  # share of the cap at which the session is told to write
 TURN_WARN_EVENT = "PostToolBatch"  # hook event of the warning: once per turn, after all its tool calls, also when each was refused
 EV_TURN_LIMIT = "turn_limit"  # orch.jsonl: the session of a dispatch reached the warning of its turn cap or was cut at it (id)
 UNFINISHED_KEY = "unfinished"  # report event field: true when the parts under UNCHECKED_KEY were left because of the turn cap
+FILE_CLOCK_SLACK_S = 1.0  # a file or commit this much older than the start of a session still counts as made in it: the clocks tick apart
 GENERATED_ATTRIBUTE = "linguist-generated"  # the .gitattributes attribute that marks a generated file for review tools
 
 __project_defaults__: dict = {

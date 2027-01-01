@@ -1,5 +1,6 @@
 """Pipeline home and tool paths, the command index (`cs-*` names) and the qrun wrapper patterns."""
 
+import itertools
 import os
 import re
 
@@ -78,12 +79,14 @@ QRUN_PATTERN = (  # head of a qrun call: `python3 -I .../qrun.py`, a bare path t
 )
 
 
-EARLIER_REPORT_SUFFIX = ".earlier"  # ends the name of a report that an earlier attempt of the same session left
+EARLIER_REPORT_SUFFIX = ".earlier-{n}"  # ends the name of the n-th report that earlier attempts of the same session left; no report name ends like it
 
 
 def earlier_report_path(report: str) -> str:
-    """-> where the REPORT of an earlier attempt is kept when the next one starts: not at the report path, where it would pass as the next one's."""
-    return report + EARLIER_REPORT_SUFFIX
+    """-> where the REPORT of an earlier attempt goes when the next one starts: the first free name, so each attempt keeps its own. Not the report path, where
+    it would pass as the next one's."""
+    names = (report + EARLIER_REPORT_SUFFIX.format(n=n) for n in itertools.count(1))
+    return next(name for name in names if not os.path.exists(name))
 
 
 def report_input_path(report: str) -> str:

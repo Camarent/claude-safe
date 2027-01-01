@@ -81,3 +81,5 @@ CODE_NO_VERDICT, CODE_NO_REPORT, CODE_NO_TURN, CODE_STUB, CODE_CHECK_ERROR, CODE
     "other",
 )  # reason codes of a report event: the unclear reasons of the auto retry, a killed run, and other
 EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_NO_TURN, CODE_STUB, CODE_CHECK_ERROR, CODE_UNPROVEN, CODE_UNANSWERED, CODE_KILLED, CODE_OTHER)
+
+RED_CHECK_NAMES = {CAUSE_TEST_RUN: "Test lines", CAUSE_TASK_GATES: "task gates"}  # a red script step -> its name in a dev brief and in a stop

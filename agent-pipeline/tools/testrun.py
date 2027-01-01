@@ -32,6 +32,7 @@ from pipeline import (
     gitx,
     linkguard,
     maincheck,
+    red_allowance,
     red_origin,
     slow_suite,
     worktree_base,
@@ -82,6 +83,7 @@ from pipeline.configuration import (
     CHECK_TAIL_LINES as TAIL_LINES,
 )
 from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
+from pipeline.configuration.red_brief import RED_RECORD_FLAG
 from pipeline.empty_tests import empty_test_findings
 from pipeline.plan_check_task import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
@@ -356,7 +358,7 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=worktree_
 
 def _refusal(d, stage, task, text):
     """-> (verdict, note) that ends the task before any Test line runs, or None when the Test lines may run:
-    outside writes, a no-commit mark, or a bare command."""
+    outside writes, a no-commit mark, a file outside the allowance of a rework brief, or a bare command."""
     outside = outside_writes(d, stage, task)
     if outside:
         return outside_verdict(outside)
@@ -364,8 +366,8 @@ def _refusal(d, stage, task, text):
         no_commit = maincheck.no_commit(d, stage, task, text)
     except RuntimeError as e:
         return BLOCKED, str(e)
-    if no_commit:
-        return FAIL, no_commit
+    if why := no_commit or red_allowance.unproved(d, stage, task):
+        return FAIL, why
     bare = _bare_refusals(test_lines(text))
     if bare:
         return FAIL, "\n".join(bare)
@@ -459,6 +461,7 @@ def main(argv=None):
     ap.add_argument("--task", required=True)
     ap.add_argument("--dir", default=".")
     ap.add_argument("--repair-env", action="store_true", help="rerun the worktree_setup commands in the job worktree instead of the Test lines")
+    ap.add_argument(RED_RECORD_FLAG, dest="origin", default="", help="file for the record of where a red began")
     a = ap.parse_args(argv)
     if a.repair_env:  # an environment repair: the step that asked for it runs its test again next
         try:
@@ -470,7 +473,7 @@ def main(argv=None):
         return 0
     d = os.path.abspath(a.dir)
     v, note = run(a.stage, a.task, d)
-    print(f"VERDICT: {v}\n{red_origin.with_origin(v, note, (d, a.stage, a.task), slots_of(brief_text(d, a.stage, a.task), project(d)))}")
+    print(f"VERDICT: {v}\n{red_origin.with_origin(v, note, (d, a.stage, a.task), slots_of(brief_text(d, a.stage, a.task), project(d)), a.origin)}")
     return 0
 
 

@@ -2,6 +2,7 @@
 nothing here runs a command (red_origin.py does)."""
 
 import os
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
@@ -15,6 +16,7 @@ from .configuration.red_brief import (
     RED_CUT_RE,
     RED_DECISIVE_RE,
     RED_DROPPED,
+    RED_ELSEWHERE,
     RED_END_RE,
     RED_HEAD_RE,
     RED_LINE_CHARS,
@@ -23,30 +25,37 @@ from .configuration.red_brief import (
     RED_LOCATION_RE,
     RED_NAMES_MAX,
     RED_NO_NAMES,
-    RED_NOT_OWN,
     RED_ORIGINS,
+    RED_OWN_NOTE,
+    RED_PASSED_NAME_RES,
     RED_TEST_NAME_RES,
+    RED_TIMED_OUT_HEAD,
+    RED_TIMED_OUT_RE,
+    RED_UNKNOWN,
     RED_ZERO_RE,
 )
+from .red_record import Origin
 from .util import read_text
 
 
 @dataclass(frozen=True, slots=True)
 class Red:
-    """One red command of a report: its failing test names and its decisive output lines, both uncut."""
+    """One red command of a report: its failing test names and its decisive output lines, both uncut, and whether its time limit ended it."""
 
     cmd: str
     names: tuple[str, ...]
     lines: tuple[str, ...]
+    timed_out: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class RedReport:
-    """One red script report: what ran, its file, and whether a rebase dropped the result."""
+    """One red script report: what ran, its file, whether a rebase dropped the result, and the record of where its reds began."""
 
     what: str
     file: str
     dropped: bool = False
+    origin: Origin = Origin()
 
 
 def _clean(output) -> list[str]:
@@ -57,8 +66,23 @@ def _clean(output) -> list[str]:
 
 def failing_names(output) -> tuple[str, ...]:
     """-> the failing tests OUTPUT names, each once, in its order."""
-    found = (m[1].strip() for line in _clean(output) for m in [next(filter(None, (r.search(line) for r in RED_TEST_NAME_RES)), None)] if m)
+    return _names(output, RED_TEST_NAME_RES)
+
+
+def passed_names(output) -> tuple[str, ...]:
+    """-> the tests OUTPUT reports as passed, each once, in its order; a runner names them only when it is told to."""
+    return _names(output, RED_PASSED_NAME_RES)
+
+
+def _names(output, patterns) -> tuple[str, ...]:
+    found = (m[1].strip() for line in _clean(output) for m in [next(filter(None, (r.search(line) for r in patterns)), None)] if m)
     return tuple(dict.fromkeys(found))
+
+
+def names_file(text: str, paths: Iterable[str]) -> bool:
+    """-> True when TEXT, a failing test or an output line, names one of the files PATHS: its path, its file name, or its stem before a dot
+    (`test_x.Case`)."""
+    return any(path in text or re.search(rf"(?<![\w/]){re.escape(os.path.splitext(os.path.basename(path))[0])}\.", text) for path in paths)
 
 
 def _location_of(lines, at) -> str:
@@ -77,11 +101,12 @@ def decisive_lines(output) -> tuple[str, ...]:
     return tuple(dict.fromkeys(text.strip() for i in hits for text in (_location_of(lines, i), lines[i]) if text))
 
 
-def _red(cmd, block) -> Red:
-    """-> the red command CMD from BLOCK, the report text behind its head."""
+def _red(cmd, block, head="") -> Red:
+    """-> the red command CMD from BLOCK, the report text behind its HEAD line."""
     end = RED_END_RE.search(block)
     output = "\n".join(line for line in block[: end.start() if end else None].splitlines() if not line.startswith(RED_ORIGINS))
-    return Red(cmd, failing_names(output), decisive_lines(output))
+    timed_out = head.endswith(RED_TIMED_OUT_HEAD) or RED_TIMED_OUT_RE.match(block) is not None
+    return Red(cmd, failing_names(output), decisive_lines(output), timed_out)
 
 
 def parse(report) -> list[Red]:
@@ -92,7 +117,7 @@ def parse(report) -> list[Red]:
     out = []
     for i, head in enumerate(heads, 1):
         block = report[head.end() : heads[i].start() if i < len(heads) else len(report)]
-        out.append(_red(next(filter(None, head.groups())), block))
+        out.append(_red(next(filter(None, head.groups())), block, head[0]))
     return out
 
 
@@ -115,24 +140,16 @@ def _check_text(report: RedReport) -> str:
             *(f"    {line}" for line in _capped(red.lines, RED_LINES_MAX)),
             f"Command: {_cut(red.cmd)}",
         ]
-    return "\n".join([*out, *origin_lines(text), f"Full output: {report.file}"])
-
-
-def origin_lines(text) -> list[str]:
-    """-> the lines of TEXT that say where a red began (red_origin)."""
-    return [line for line in text.splitlines() if line.startswith(RED_ORIGINS)]
-
-
-def may_be_foreign(text) -> bool:
-    """-> True when TEXT, a report or a brief, holds a red that is, or may be, not the fault of the task."""
-    return any(line.startswith(RED_NOT_OWN) for line in text.splitlines())
+    return "\n".join([*out, *report.origin.lines, f"Full output: {report.file}"])
 
 
 def brief(reports: Sequence[RedReport], ran: str, earlier: Iterable[str]) -> str:
     """-> the rework text of a dev for the red REPORTS, newest first. RAN: the dev runs the task had; EARLIER: the files of the older red runs."""
     parts = [RED_BRIEF_HEAD, *map(_check_text, reports)]
-    if any(may_be_foreign(part) for part in parts):
+    if any(report.origin.reproduced for report in reports):
         parts.append(RED_ALLOWED_NOTE)
+    if any(line.startswith((RED_ELSEWHERE, RED_UNKNOWN)) for report in reports for line in report.origin.lines):
+        parts.append(RED_OWN_NOTE)
     if ran:
         parts.append(f"Dev runs on this task so far: {ran}.")
     if older := [path for path in earlier if os.path.isfile(path)]:

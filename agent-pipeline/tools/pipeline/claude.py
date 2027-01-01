@@ -69,6 +69,7 @@ from .configuration import (
     REPORT_GRACE_S,
     SCRATCH_ADD_AGENTS,
     SCRATCH_ADD_DIR,
+    SESSION_ID_FLAG,
     SESSION_TIMEOUT_RESULT,
     SYSTEM_FLAG,
     TUNING_EXEMPT_AGENTS,
@@ -163,7 +164,7 @@ def claude_args(agent, model, effort, prompt, run_dir=None, max_turns=None, scra
 def report_done(path) -> bool:
     """True when the agent's report file exists and its first line is a VERDICT line."""
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             return f.readline().startswith("VERDICT:")
     except OSError:
         return False
@@ -234,8 +235,10 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
     if claude_proc.STOPPING:
         return {"stopped": True, "is_error": True, "result": "wave: driver stopping, session not started"}
     p, sid = None, str(uuid.uuid4())  # named here: a session that is killed prints no result, its transcript still tells what it used
+    begun: dict[str, Any] = {"session_id": sid}
     try:
         start_clean(env_extra, done_file)
+        begun["started"] = time.time()  # from here on a report at its path is the work of this session
         env = session_env(args, env_extra)
         p = track(
             subprocess.Popen(
@@ -244,6 +247,7 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                errors="replace",
                 env=env,
                 start_new_session=True,
             )
@@ -255,9 +259,9 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
                 kill_group(p)  # unrecorded session would outlive the driver: kill it, then report the failure
                 raise
         out, err, closed, timed_out = _wait(p, timeout, done_file)
-        return {"session_id": sid, **_session_result(p, out, err, closed, timed_out)}
+        return {**begun, **_session_result(p, out, err, closed, timed_out)}
     except Exception as e:  # noqa: BLE001  # KEEP: any failure of the claude call becomes an is_error result for the caller, never a crash of the driver
-        return {"is_error": True, "result": f"wave: claude call failed: {e}"}
+        return {**begun, "is_error": True, "result": f"wave: claude call failed: {e}"}
     finally:
         if p is not None:
             untrack(p)
@@ -332,7 +336,6 @@ def _take_guard(left, what):
     return ""
 
 
-SESSION_ID_FLAG = "--session-id"
 MAX_TURNS_SUBTYPE = "error_max_turns"  # claude result subtype of a session that hit its --max-turns cap
 
 
@@ -358,6 +361,7 @@ def usage(res, guards=(), turn_cap=0) -> dict[str, Any]:
         "stopped": bool(res.get("stopped")),
         "denials": denial_lines(res.get("permission_denials"), guards),
         "sid": res.get("session_id") or "",
+        "started": res.get("started", 0),  # epoch seconds, 0 when the session never started
         "tools": tool_counts(res.get("session_id")),
         "search": search_counts(res.get("session_id")),
         "turn_cap": turn_cap,

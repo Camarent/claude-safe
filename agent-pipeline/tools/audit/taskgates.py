@@ -17,7 +17,7 @@ import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
-from pipeline import gate_artifacts, gate_record, gate_slots, gitx, red_origin, worktree_base, worktree_marks
+from pipeline import gate_artifacts, gate_record, gate_slots, gitx, red_allowance, red_origin, worktree_base, worktree_marks
 from pipeline.configuration import (
     BASE_TIERS_LOCK_DIR,
     BASE_WHY_BRANCH,
@@ -46,6 +46,7 @@ from pipeline.configuration import (
     test_env,
     work_branch,
 )
+from pipeline.configuration.red_brief import RED_RECORD_FLAG
 from pipeline.tool_entry import exit_code
 from pipeline.util import only_docs, read_text, swallowed, write_text
 
@@ -227,6 +228,8 @@ def _gate_commands(cfg, d, stage, task, cwd):
     outside = testrun.outside_writes(d, stage, task)  # a project without the test-run step is still guarded
     if outside:
         return [], testrun.outside_verdict(outside)
+    if why := red_allowance.unproved(d, stage, task):
+        return [], (FAIL, why)
     return cmds, None
 
 
@@ -308,11 +311,12 @@ def main(argv=None):
     ap.add_argument("--stage", required=True)
     ap.add_argument("--task", required=True)
     ap.add_argument("--dir", default=".")
+    ap.add_argument(RED_RECORD_FLAG, dest="origin", default="", help="file for the record of where a red began")
     a = ap.parse_args(argv)
     d = os.path.abspath(a.dir)
     v, note = run(a.stage, a.task, d)
     slots = testrun.slots_of(testrun.brief_text(d, a.stage, a.task), project(d))
-    print(f"VERDICT: {v}\n{red_origin.with_origin(v, note, (d, a.stage, a.task), slots)}")
+    print(f"VERDICT: {v}\n{red_origin.with_origin(v, note, (d, a.stage, a.task), slots, a.origin)}")
     return 0
 
 

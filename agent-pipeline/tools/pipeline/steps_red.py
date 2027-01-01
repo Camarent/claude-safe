@@ -3,18 +3,18 @@ then the stop, whose text names the models that ran. This module never imports p
 
 import os
 
-from . import red_brief, stale_base
+from . import red_brief, red_record, stale_base
 from .configuration import (
-    CAUSE_TASK_GATES,
-    CAUSE_TEST_RUN,
     EV_DISPATCH,
     EV_REPORT,
     EV_RETRY,
+    EVENT_REASON_CODE_KEY,
     FAIL,
     METRICS_LOG,
     SESS_LOST,
     WORK_DIR,
 )
+from .configuration.event_causes import CODE_NO_TURN, RED_CHECK_NAMES
 from .configuration.models import DEV_TOP_MODEL
 from .configuration.red_brief import RED_BRIEF_NAME
 from .configuration.step_texts import TOP_RUNG_WHY
@@ -24,8 +24,6 @@ from .steps_dispatch import dispatch_task, since_lead_reset
 from .steps_history import hint
 from .util import read_jsonl, read_text, work_path, write_text
 
-CHECKS = {CAUSE_TEST_RUN: "Test lines", CAUSE_TASK_GATES: "task gates"}  # cause of a red script step -> its name in a brief and in a stop
-
 
 def _task_events(a, task, mine) -> list[dict]:
     """-> the events of the task from the whole log: a retry marker hides the red runs a rebase dropped from MINE."""
@@ -34,8 +32,10 @@ def _task_events(a, task, mine) -> list[dict]:
 
 def _reds(events) -> list[tuple[dict, str]]:
     """-> (report event, cause) of every red test run and task gate run in EVENTS, newest first."""
-    ids = {cause: script_ids(events, cause) for cause in CHECKS}
-    found = [(e, next((c for c in CHECKS if e.get("id") in ids[c]), "")) for e in reversed(events) if e["ev"] == EV_REPORT and e.get("verdict") == FAIL]
+    ids = {cause: script_ids(events, cause) for cause in RED_CHECK_NAMES}
+    found = [
+        (e, next((c for c in RED_CHECK_NAMES if e.get("id") in ids[c]), "")) for e in reversed(events) if e["ev"] == EV_REPORT and e.get("verdict") == FAIL
+    ]
     return [(e, cause) for e, cause in found if cause]
 
 
@@ -50,10 +50,11 @@ def rework_file(a, task, mine, rid, last) -> str:
     newest: dict[str, dict] = {}
     for e, cause in _reds(events[since + 1 :]):
         newest.setdefault(cause, e)
-    shown = [red_brief.RedReport(CHECKS[cause], e["file"], e["id"] in dropped) for cause, e in newest.items()]
+    shown = [red_brief.RedReport(RED_CHECK_NAMES[cause], e["file"], e["id"] in dropped, red_record.read(e["file"])) for cause, e in newest.items()]
     files = {report.file for report in shown}
     earlier = [e["file"] for e, _ in _reds(events) if e["file"] not in files]
     path = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), RED_BRIEF_NAME.format(task=task["id"], id=rid), create=True)
+    red_record.write(red_record.record_path(path), red_record.joined(report.origin for report in shown))
     write_text(path, red_brief.brief(shown, models_ran(a, task, mine), earlier))
     return path
 
@@ -68,10 +69,11 @@ def models_ran(a, task, mine) -> str:
 
 
 def _top_ran(a, task, mine) -> bool:
-    """True when a dev run on the top model is in the log since the lead's last reset; one that the driver dispatches again because it took no turn is none."""
+    """True when a dev run on the top model is in the log since the lead's last reset. Only one that took no turn is none: a run that worked and left no
+    report was the one the task gets."""
     events = since_lead_reset(a, task, mine)
-    again = {e.get("id") for e in events if e["ev"] == EV_RETRY}
-    return any(e["ev"] == EV_DISPATCH and e.get("role") == DEV and e.get("model") == DEV_TOP_MODEL and e["id"] not in again for e in events)
+    empty = {e.get("id") for e in events if e["ev"] == EV_RETRY and e.get(EVENT_REASON_CODE_KEY) == CODE_NO_TURN}
+    return any(e["ev"] == EV_DISPATCH and e.get("role") == DEV and e.get("model") == DEV_TOP_MODEL and e["id"] not in empty for e in events)
 
 
 def after_sonnet(a, task, mine, rid, last) -> dict:
@@ -80,7 +82,7 @@ def after_sonnet(a, task, mine, rid, last) -> dict:
         d = dispatch_task(a, task, rid, DEV, rework=rework_file(a, task, mine, rid, last), free=True, mine=mine)
         return {**d, "model": DEV_TOP_MODEL, "why": TOP_RUNG_WHY}
     events = _task_events(a, task, mine)
-    what = next((CHECKS[c] for c in CHECKS if last["id"] in script_ids(events, c)), "checks")
+    what = next((RED_CHECK_NAMES[c] for c in RED_CHECK_NAMES if last["id"] in script_ids(events, c)), "checks")
     ran = models_ran(a, task, mine)
     return {
         "action": "ask_main",

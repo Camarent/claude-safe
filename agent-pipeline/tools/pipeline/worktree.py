@@ -132,7 +132,7 @@ def create(a_dir, stage, task) -> dict:
     _add_with_entry(a_dir, stage, task, (repo, root, branch, want))
     if fresh:
         _seed_fresh(a_dir, stage, task, repo, root, cfg)
-    _link_shared(repo, root)
+    worktree_setup.link_shared(repo, root)
     text = ""
     tf = os.path.join(a_dir, WORK_DIR, stage, f"{task}.md")
     if os.path.isfile(tf):
@@ -160,16 +160,5 @@ def _claim_branch(repo, stage, task, nested, state) -> str:
 def _seed_fresh(a_dir, stage, task, repo, root, cfg) -> None:
     """First-time seeding of a new job worktree: index, build files, mtimes, setup command."""
     worktree_setup.seed_index(repo, root)
-    worktree_setup.seed_build_files(repo, root, cfg.get("seed_build") or [])
-    worktree_setup.copy_mtimes(repo, root)
+    worktree_setup.seed_tree(repo, root, cfg)
     worktree_setup.run_setup(a_dir, stage, task, root, cfg)
-
-
-def _link_shared(repo, root) -> None:
-    """Symlink the LINK entries of the repo into the job worktree and exclude the links from git."""
-    for name in worktree_base.LINK:
-        src, dst = os.path.join(repo, name), os.path.join(root, name)
-        if os.path.isdir(src) and not os.path.lexists(dst):
-            os.symlink(src, dst)
-        if os.path.islink(dst):
-            worktree_base.exclude_link(root, name)

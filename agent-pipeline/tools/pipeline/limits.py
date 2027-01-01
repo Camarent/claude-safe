@@ -15,8 +15,9 @@ FIX_ARCHITECT = 1  # one architect session per fix round: after a red final-test
 REAUDIT = 2  # sec + arch run once more after the fixes (Haiku when the fixes are small: this is the ceiling)
 # per task: the escalation allowance
 # This limit is a safety net against runaway loops, not a budget: going back to the lead must stay rare, so the multipliers are the real ceilings of a task.
-PER_SONNET_TASK = 4  # Sonnet owner: dev + reviewer, one rework round (dev + reviewer), then the lead
-PER_HAIKU_TASK = 2  # a Haiku task that escalates: Sonnet dev + Sonnet reviewer (healthy stages use well under 1 on average)
+TOP_RUNG = 1  # the one dev run on the top model after a check stayed red (steps_red.after_sonnet)
+PER_SONNET_TASK = 4 + TOP_RUNG  # Sonnet owner: dev + reviewer, one rework round (dev + reviewer), then the lead
+PER_HAIKU_TASK = 2 + TOP_RUNG  # a Haiku task that escalates: Sonnet dev + Sonnet reviewer (healthy stages use well under 1 on average)
 
 
 def fixed_part(flags) -> int:

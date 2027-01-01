@@ -22,7 +22,8 @@ from pipeline.configuration.status_marks import (
     SOURCE_BLOCK,
     SOURCE_TEXT,
 )
-from pipeline.configuration.step_texts import NO_VERDICT_REASON, UNCLEAR_REASONS
+from pipeline.configuration.step_texts import NO_VERDICT_REASON
+from pipeline.verdicts import is_unclear
 
 
 def _block(**fields) -> str:
@@ -130,7 +131,7 @@ class StricterVerdictTest(unittest.TestCase):
         text = "no verdict line in this dev report\n" + _block(verdict=ESCALATE)
         word, reason = verdicts.verdict(DEV, text)
         self.assertEqual(word, BLOCKED)
-        self.assertIn(reason, UNCLEAR_REASONS)
+        self.assertTrue(is_unclear(reason))
 
 
 class RecordAndReadMarksTest(unittest.TestCase):

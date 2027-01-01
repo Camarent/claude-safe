@@ -15,7 +15,6 @@ from . import agent_sandbox, claude, gitx, provider_vibe, providers, sandbox_hos
 from . import session as session_mod
 from .configuration import (
     CLAUDE_PROVIDER,
-    DEV,
     ENV_REPORT_FILE,
     ENV_SCRATCH_DIR,
     ESCALATE,
@@ -29,6 +28,7 @@ from .configuration import (
     earlier_report_path,
 )
 from .configuration.sandbox import OPEN_NETWORK_NOTE, SANDBOX_NOTE_KEY, UNBOXED_NOTE
+from .secret_mask import masked
 
 NOT_RUN = "not_run"  # key of the result of a session that was not started
 
@@ -96,15 +96,19 @@ def _head(cwd) -> str:
     return gitx.try_text(cwd, "rev-parse", "HEAD").strip()
 
 
-def _left_by(cwd, head, role, report) -> str:
-    """-> what a failed run left, one line each: the commits since HEAD and the uncommitted files of a dev (it has the checkout CWD for itself), and its
-    REPORT, which the next session finds under earlier_report_path. "" when it left nothing."""
+def _uncommitted(cwd) -> list[str]:
+    return [ln[3:] for ln in gitx.try_text(cwd, "status", "--porcelain").splitlines()]
+
+
+def _left_by(cwd, head, before, report) -> str:
+    """-> what a failed run of any role left, one line each: the commits since HEAD, the files of the checkout CWD that are uncommitted,
+    those apart that were so BEFORE it, and its REPORT, which the next session finds under earlier_report_path. "" when it left nothing."""
     lines = []
-    if role == DEV and head:
-        commits = gitx.try_text(cwd, "log", "--format=%h %s", f"{head}..HEAD").splitlines()
-        files = [ln[3:] for ln in gitx.try_text(cwd, "status", "--porcelain").splitlines()]
-        lines += [f"- commit {c}" for c in commits]
-        lines += [f"- uncommitted: {', '.join(files[:VIBE_LEFT_FILES_MAX])}"] if files else []
+    if head:
+        files = _uncommitted(cwd)
+        lines += [f"- commit {c}" for c in gitx.try_text(cwd, "log", "--format=%h %s", f"{head}..HEAD").splitlines()]
+        for what, names in (("uncommitted", [f for f in files if f not in before]), ("uncommitted also before it", [f for f in files if f in before])):
+            lines += [f"- {what}: {', '.join(names[:VIBE_LEFT_FILES_MAX])}"] if names else []
     if report and os.path.isfile(report):
         lines.append(f"- its report: {earlier_report_path(report)}")
     return "\n".join(lines)
@@ -116,7 +120,7 @@ def _fallback_args(args, res, left) -> list[str]:
     if res.get("report_only_range"):
         note = VIBE_REPORT_ONLY_NOTE.format(range=res["report_only_range"])
     elif left:
-        note = VIBE_LEFT_NOTE.format(error=str(res.get("error") or "")[:VIBE_ERROR_KEEP], left=left)
+        note = VIBE_LEFT_NOTE.format(error=masked(str(res.get("error") or ""))[:VIBE_ERROR_KEEP], left=left)
     else:
         return args
     return [*args[:-1], f"{note}\n\n{args[-1]}"]
@@ -156,7 +160,7 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         "probe": claude.limit_probe(cwd),
     }
     row = _route_row(role, tier)
-    head = _head(cwd) if row else ""
+    head, before = (_head(cwd), _uncommitted(cwd)) if row else ("", [])
     res = {NOT_RUN: True} if row is None else _vibe_run(row, args, cwd, wait, env, vibe)
     if row is None or res.get(NOT_RUN):
         noted.update(_note_of(res))
@@ -166,7 +170,7 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         return res
     print(f"wave: vibe run failed cleanly ({res.get('error')!r}); running the session again on claude", file=sys.stderr, flush=True)
     # the edits of the failed run stay: in the stored runs claude went on from them to a DONE in 45 of 52 capped dev runs
-    left = _left_by(cwd, head, role, (opts.env_extra or {}).get(ENV_REPORT_FILE, ""))
+    left = _left_by(cwd, head, before, (opts.env_extra or {}).get(ENV_REPORT_FILE, ""))
     return {
         **session_mod.session(_fallback_args(args, res, left), cwd, **claude_run),
         **_note_of(res),

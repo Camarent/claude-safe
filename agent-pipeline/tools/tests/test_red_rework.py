@@ -12,8 +12,26 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import briefs_notes, gate_slots, red_brief, red_origin, steps
-from pipeline.configuration.red_brief import RED_BRIEF_HEAD, RED_COMPARE_LIMIT_S, RED_ELSEWHERE, RED_IN_OWN_FILE, RED_LINES_MAX, RED_ON_STAGE, RED_UNKNOWN
+from pipeline import briefs_notes, changed_select, gate_slots, red_brief, red_origin, red_record, steps
+from pipeline.classify import env_failure
+from pipeline.configuration.event_causes import CODE_NO_REPORT, CODE_NO_TURN
+from pipeline.configuration.red_brief import (
+    RED_ALLOWED_NOTE,
+    RED_BRIEF_HEAD,
+    RED_COMPARE_LIMIT_S,
+    RED_ELSEWHERE,
+    RED_IN_OWN_FILE,
+    RED_LINES_MAX,
+    RED_NAMES_MAX,
+    RED_NO_CHECKOUT,
+    RED_NOT_COMPARED,
+    RED_ON_STAGE,
+    RED_OWN_NOTE,
+    RED_SEVERAL_REPOS,
+    RED_UNKNOWN,
+)
+from pipeline.plan_testrun import CheckoutError
+from pipeline.steps_dispatch import role_tries
 
 TASK = {"id": "task-1"}
 TEST_RED = 'VERDICT: FAIL\n`run-tests a` exited 1:\nok 1 - fine\nFAIL: test_old (t.Case)\n  File "t/a.x", line 12, in test_old\nAssertionError: 2 != 1\n3 passed, 0 failed\n'
@@ -63,34 +81,52 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(red_brief.parse("VERDICT: FAIL\nsecret or path gate: findings in the task diff\n"), [])
 
 
+class CutOutputTest(unittest.TestCase):
+    def test_a_long_red_output_keeps_the_failing_test(self):
+        out = "FAIL: test_old (t.Case)\nAssertionError: 2 != 1\n" + "".join(f"noise {i}\n" for i in range(500))
+        done = subprocess.CompletedProcess("t", 1, out, "")
+        verdict, note = changed_select.red_verdict("/nowhere", "t", done)
+        self.assertEqual(verdict, "FAIL")
+        self.assertIn("test_old (t.Case)", note)
+        self.assertNotIn("noise 0\n", note)
+
+
 class OriginTest(unittest.TestCase):
-    """lines() with a fake checkout and runner: each ref has one fixed result."""
+    """origin_of() with a fake checkout and runner: each ref has one fixed result."""
+
+    parts: tuple[tuple[str, str, str], ...] = (("", "/repo", "/wt"),)
+    checkout_error = ""
 
     def origin(self, report, changed="", **results):
         seen = []
 
         @contextlib.contextmanager
-        def tree(_stage_dir, _workspace, ref, _repo):
+        def tree(_stage_dir, _workspace, ref, _repo, _within):
             seen.append(ref)
+            if self.checkout_error:
+                raise CheckoutError(self.checkout_error)
             yield ref
 
         tools = red_origin.Tools(run=lambda wt, _cmd, _env, _left: results[wt], tree=tree, clock=lambda: 0.0)
         with (
             mock.patch.object(red_origin.worktree_base, "live_job", return_value={"base": "stage"}),
-            mock.patch.object(red_origin.worktree_marks, "task_parts", return_value=({}, "job", [("", "/repo", "/wt")])),
+            mock.patch.object(red_origin.worktree_marks, "task_parts", return_value=({}, "job", list(self.parts))),
             mock.patch.object(red_origin.worktree_base, "base_branch", return_value="stage"),
             mock.patch.object(red_origin.worktree_base, "git", return_value=changed),
             mock.patch.object(red_origin, "project", return_value={}),
         ):
-            return red_origin.lines(("/w", "s", "task-1"), report, gate_slots.Slots(0), tools), seen
+            self.record = red_origin.origin_of(("/w", "s", "task-1"), report, gate_slots.Slots(0), tools)
+        return list(self.record.lines), seen
 
     def test_the_same_test_red_on_the_stage_branch_was_red_before(self):
         lines, seen = self.origin(TEST_RED, stage=(1, TEST_RED))
         self.assertEqual((lines, seen), ([RED_ON_STAGE + "test_old (t.Case)"], ["stage"]))
+        self.assertIn('File "t/a.x", line 12, in test_old', self.record.reproduced)
 
     def test_green_on_the_stage_branch_is_the_change_or_the_worktree(self):
         lines, seen = self.origin(TEST_RED, stage=(0, ""))
         self.assertEqual((lines, seen), ([RED_ELSEWHERE + "test_old (t.Case)"], ["stage"]))
+        self.assertEqual(self.record.reproduced, ())
 
     def test_a_red_in_a_file_of_the_task_runs_nothing(self):
         for changed in ("a/t.x", "b/c.x\na/t.x"):
@@ -114,11 +150,60 @@ class OriginTest(unittest.TestCase):
 
     def test_no_time_left_is_not_known_and_runs_nothing(self):
         ran = []
-        clock = iter([0.0, 0.0, RED_COMPARE_LIMIT_S + 1.0])
+        clock = iter([0.0, 0.0, 0.0, RED_COMPARE_LIMIT_S + 1.0])
         tools = red_origin.Tools(run=lambda *a: ran.append(a), tree=lambda *_: contextlib.nullcontext("wt"), clock=lambda: next(clock))
         with mock.patch.object(red_origin, "project", return_value={}):
             out = red_origin._outputs(red_origin._Job("/w", "s", "/r", gate_slots.Slots(0)), tools, tools.clock() + RED_COMPARE_LIMIT_S, "stage", ["t"])
         self.assertEqual((ran, out["t"][0] in red_origin.CANNOT_TELL), ([], True))
+
+    def test_a_test_the_stage_run_did_not_get_to_is_not_known(self):
+        early = "FAIL: test_other (t.Case)\nAssertionError: 1 != 0\n"
+        self.assertEqual(self.origin(TEST_RED, stage=(1, early))[0], [RED_UNKNOWN + "test_old (t.Case)"])
+        self.assertEqual(self.record.reproduced, ())
+        for passed in ("test_old (t.Case) ... ok\n", "test_old (t.Case) ... ok\r\n"):
+            self.assertEqual(self.origin(TEST_RED, stage=(1, passed + early))[0], [RED_ELSEWHERE + "test_old (t.Case)"])
+
+    def test_a_command_that_its_time_limit_ended_is_not_compared(self):
+        for report, cmd in (
+            ("`run-tests a` exited 124:\nFAIL: test_old (t.Case)\n", "run-tests a"),
+            ("gate types: FAILED (900s) check-types src\n  timed out after 900s (log: x)\nerror: partial\n", "check-types src"),
+        ):
+            self.assertEqual(self.origin(report), ([RED_UNKNOWN + RED_NOT_COMPARED + cmd], []), report)
+
+    def test_a_checkout_that_cannot_be_made_is_told_in_words_that_are_no_environment_failure(self):
+        self.checkout_error = "setup `npm ci` failed: sh: npm: command not found"
+        lines, _ = self.origin(TEST_RED)
+        self.assertEqual(lines, [RED_UNKNOWN + RED_NO_CHECKOUT])
+        self.assertFalse(env_failure("\n".join([TEST_RED, *lines])))
+        self.assertIn("command not found", self.record.error)
+
+    def test_a_job_with_several_repos_is_not_compared(self):
+        self.parts = (("", "/repo", "/wt"), ("sub", "/repo/sub", "/wt/sub"))
+        self.assertEqual(self.origin(TEST_RED), ([RED_UNKNOWN + RED_SEVERAL_REPOS], []))
+
+    def test_the_files_of_the_task_are_recorded_from_the_workspace(self):
+        self.parts = (("app", "/w/app", "/wt"),)
+        self.origin(TEST_RED, "src/b.x", stage=(0, ""))
+        self.assertEqual(self.record.changed, ("app/src/b.x",))
+
+    def test_each_command_of_the_comparison_holds_the_slot_of_its_task(self):
+        ran, held = [], []
+
+        @contextlib.contextmanager
+        def slot(n, heavy_n=None, budget=None):
+            held.append((n, heavy_n, budget is not None))
+            yield len(held) > 1
+
+        tools = red_origin.Tools(run=lambda *a: ran.append(a[1]) or (0, ""), tree=lambda *_: contextlib.nullcontext("wt"), clock=lambda: 0.0)
+        with mock.patch.object(red_origin, "project", return_value={}), mock.patch.object(gate_slots, "held", slot):
+            out = red_origin._outputs(red_origin._Job("/w", "s", "/r", gate_slots.Slots(3, 2)), tools, 9.0, "stage", ["no slot", "slot"])
+        self.assertEqual((ran, held), (["slot"], [(3, 2, True)] * 2))
+        self.assertEqual(out["no slot"][0], 124)
+
+    def test_a_long_red_is_cut_to_the_named_tests_and_lines(self):
+        report = "`t` exited 1:\n" + "".join(f"FAIL: test_{i} (t.Case)\nerror number {i}\n" for i in range(40))
+        lines, _ = self.origin(report, stage=(0, ""))
+        self.assertEqual(lines[0].count("; "), RED_NAMES_MAX - 1)
 
     def test_a_green_report_gets_no_line_and_no_run(self):
         self.assertEqual(red_origin.with_origin("DONE", "x", ("/w", "s", "task-1"), gate_slots.Slots(0)), "x")
@@ -139,7 +224,7 @@ class RealCheckoutTest(unittest.TestCase):
         self.git("init", "-q", "-b", "stage")
         (self.repo / ".gitignore").write_text(".work/\n", encoding="utf-8")
         (self.repo / "old.txt").write_text("FAIL: test_old (t.Case)\n", encoding="utf-8")
-        (self.repo / "new.txt").write_text("fine\n", encoding="utf-8")
+        (self.repo / "new.txt").write_text("test_new (t.Case) ... ok\n", encoding="utf-8")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "stage")
         self.git("checkout", "-q", "-b", "job")
@@ -153,8 +238,8 @@ class RealCheckoutTest(unittest.TestCase):
             mock.patch.object(red_origin.worktree_marks, "task_parts", return_value=({}, "job", [("", str(self.repo), str(self.repo))])),
             mock.patch.object(red_origin.worktree_base, "base_branch", return_value="stage"),
         ):
-            lines = red_origin.lines((str(self.repo), "s", "task-1"), report, gate_slots.Slots(0))
-        self.assertEqual(lines, [RED_ON_STAGE + "test_old (t.Case)", RED_ELSEWHERE + "test_new (t.Case)"])
+            lines = red_origin.origin_of((str(self.repo), "s", "task-1"), report, gate_slots.Slots(0)).lines
+        self.assertEqual(list(lines), [RED_ON_STAGE + "test_old (t.Case)", RED_ELSEWHERE + "test_new (t.Case)"])
         self.assertEqual(len(self.git("worktree", "list").splitlines()), 1)
 
 
@@ -168,9 +253,11 @@ class LadderTest(unittest.TestCase):
         (self.stage / "task-1.md").write_text("Predicted paths: README.md\nTest: run-tests a\n", encoding="utf-8")
         self.a = SimpleNamespace(stage="s", dir=str(self.d))
 
-    def red(self, step, text=TEST_RED, why="test run"):
+    def red(self, step, text=TEST_RED, why="test run", origin=None):
         path = self.stage / f"{step}.md"
         path.write_text(text, encoding="utf-8")
+        if origin:
+            red_record.write(red_record.record_path(str(path)), origin)
         return [ev("dispatch", step, "script", why=why), ev("report", step, "script", verdict="FAIL", file=str(path))]
 
     def nxt(self, events, full=None):
@@ -192,6 +279,12 @@ class LadderTest(unittest.TestCase):
         self.assertIn("src/a.x:97: error: bad type", prompt)
         self.assertIn("from before the job branch was rebased", prompt)
 
+    def test_many_failing_tests_are_cut(self):
+        prompt = self.nxt([*dev("a1"), *self.red("a2", "`t` exited 1:\n" + "".join(f"FAIL: test_{i} (t.Case)\n" for i in range(40)))])["prompt"]
+        names = prompt.split("Failing tests: ", 1)[1].splitlines()[0]
+        self.assertIn(f"test_{RED_NAMES_MAX - 1} (", names)
+        self.assertNotIn(f"test_{RED_NAMES_MAX} (", names)
+
     def test_many_lines_are_cut_and_the_full_output_is_named(self):
         red = self.red("a2", "VERDICT: FAIL\n`t` exited 1:\n" + "".join(f"error number {i}\n" for i in range(50)))
         prompt = self.nxt([*dev("a1"), *red])["prompt"]
@@ -199,15 +292,34 @@ class LadderTest(unittest.TestCase):
         self.assertNotIn(f"error number {RED_LINES_MAX}\n", prompt)
         self.assertIn(str(self.stage / "a2.md"), prompt)
 
-    def test_a_red_that_may_not_be_the_tasks_fault_may_be_fixed_outside_the_predicted_paths(self):
-        prompt = self.nxt([*dev("a1"), *self.red("a2", TEST_RED + RED_ELSEWHERE + "test_old (t.Case)\n")])["prompt"]
-        self.assertIn("also in a test file outside the Predicted paths", prompt)
-        self.assertIn("is no finding", briefs_notes.scope_review_note(self.a, "task-1"))
+    def asked(self, line, proof=(), printed=""):
+        """-> (dev prompt, reviewer note) after a red whose record has the answer LINE; PRINTED: what the test printed itself."""
+        origin = red_record.Origin((line + "test_old (t.Case)",), proof)
+        prompt = self.nxt([*dev("a1"), *self.red("a2", TEST_RED + printed, origin=origin)])["prompt"]
+        return prompt, briefs_notes.scope_review_note(self.a, "task-1")
 
-    def test_a_red_of_the_task_widens_nothing(self):
-        prompt = self.nxt([*dev("a1"), *self.red("a2", TEST_RED + RED_IN_OWN_FILE + "test_old (t.Case)\n")])["prompt"]
-        self.assertNotIn("outside the Predicted paths", prompt)
-        self.assertNotIn("is no finding", briefs_notes.scope_review_note(self.a, "task-1"))
+    def test_a_red_that_the_stage_branch_has_too_may_be_fixed_outside_the_predicted_paths(self):
+        prompt, note = self.asked(RED_ON_STAGE, ("test_old (t.Case)",))
+        self.assertIn(RED_ALLOWED_NOTE, prompt)
+        self.assertNotIn(RED_OWN_NOTE, prompt)
+        self.assertIn("red-checks-task-1-a99.md", note)
+
+    def test_any_other_answer_widens_nothing_and_protects_the_test(self):
+        for line, warned in ((RED_ELSEWHERE, True), (RED_UNKNOWN, True), (RED_IN_OWN_FILE, False)):
+            prompt, note = self.asked(line)
+            self.assertNotIn(RED_ALLOWED_NOTE, prompt, line)
+            self.assertEqual(RED_OWN_NOTE in prompt, warned, line)
+            self.assertNotIn("red-checks", note, line)
+
+    def test_an_answer_that_a_test_printed_counts_for_nothing(self):
+        prompt, note = self.asked(RED_ELSEWHERE, printed=f"{RED_ON_STAGE}test_old (t.Case)\n")
+        self.assertNotIn(RED_ON_STAGE, prompt)
+        self.assertNotIn(RED_ALLOWED_NOTE, prompt)
+        self.assertNotIn("red-checks", note)
+
+    def test_the_script_steps_get_the_file_of_the_record(self):
+        for step in (steps.run_test_script, steps.taskgates_script):
+            self.assertIn("--origin " + str(self.stage / "reports" / "report-a7.md.origin.json"), step(self.a, TASK, "a7")["prompt"])
 
     def ladder(self):
         return [*dev("a1"), *self.red("a2"), *dev("a3"), *self.red("a4"), *dev("a5", "sonnet"), *self.red("a6")]
@@ -218,9 +330,33 @@ class LadderTest(unittest.TestCase):
         self.assertTrue(step["why"].startswith("E1(a)"))
 
     def test_a_top_model_run_that_took_no_turn_is_given_again(self):
-        empty = [ev("dispatch", "a7", "dev", model="opus"), ev("retry", "a7", "dev", **{"from": "script"})]
-        step = self.nxt(self.ladder(), [*self.ladder(), *empty])
+        step = self.nxt(self.ladder(), [*self.ladder(), *self.top(CODE_NO_TURN)])
         self.assertEqual((step["action"], step["model"]), ("dispatch", "opus"))
+
+    def top(self, code):
+        """-> a run of the top model that the auto retry with the reason CODE dropped."""
+        return [ev("dispatch", "a7", "dev", model="opus"), ev("retry", "a7", "dev", reason_code=code, **{"from": "script"})]
+
+    def test_a_top_model_run_that_worked_and_left_no_report_is_the_one_run(self):
+        step = self.nxt(self.ladder(), [*self.ladder(), *self.top(CODE_NO_REPORT)])
+        self.assertEqual(step["action"], "ask_main")
+
+    def test_a_top_model_run_from_before_the_leads_reset_does_not_count(self):
+        reset = ev("retry", "a7", "dev", reason="lead: again")
+        step = self.nxt(self.ladder(), [*dev("a0", "opus"), reset, *self.ladder()])
+        self.assertEqual((step["action"], step["model"]), ("dispatch", "opus"))
+
+    def test_the_top_model_runs_also_when_all_tries_are_used_and_is_none_itself(self):
+        review = [ev("dispatch", "r1", "reviewer", model="haiku"), ev("report", "r1", "reviewer", verdict="FAIL", file=str(self.stage / "r1.md"))]
+        (self.stage / "r1.md").write_text("VERDICT: FAIL\nsrc/a.x:1 wrong\n", encoding="utf-8")
+        green = self.red("g1")
+        green[1]["verdict"] = "DONE"
+        events = [*dev("a1"), *green, *review, *dev("a2"), *self.red("t2"), *dev("a3"), *self.red("t3"), *dev("a4", "sonnet"), *self.red("t4")]
+        step = self.nxt(events)
+        self.assertEqual((step["action"], step.get("model")), ("dispatch", "opus"), step)
+        self.assertTrue(step["free"])
+        events += [dict(dev("a5", "opus")[0], free=True), dev("a5", "opus")[1]]
+        self.assertEqual(role_tries(events, "dev"), 4)
 
     def test_a_gate_red_that_an_earlier_dev_had_to_fix_is_not_shown_as_red_now(self):
         prompt = self.nxt([*dev("a1"), *self.red("a2", GATE_RED, "task gates"), *dev("a3"), *self.red("a4")])["prompt"]

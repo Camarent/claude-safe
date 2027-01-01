@@ -65,7 +65,6 @@ from .configuration import (
 from .configuration.event_causes import EVENT_EXTRA_ROUND_KEY
 from .configuration.exam_batches import EXAM_METRICS_KEY
 from .configuration.handoff import SYSTEM_KEY
-from .configuration.step_texts import NO_TURN_REPORT
 from .configuration.turn_limits import EV_TURN_LIMIT
 from .driver_script import SCRIPT_PREFIX as SCRIPT_PREFIX  # re-export: callers name the script step through driver
 from .driver_script import run_script, script_step_limit
@@ -77,7 +76,7 @@ from .providers import route_of
 from .report_input import set_aside
 from .steps_fields import escalate_reason, task_type_field
 from .turn_caps import cap_of, reached_limit
-from .unfinished import cut_report, never_ran
+from .unfinished import cut_report, lost_text
 from .util import read_jsonl, read_text, run_py, work_path, write_text
 from .worktrees import job_info, review_begin, review_reset, review_root
 
@@ -339,15 +338,15 @@ def _script_step(c, d, workers) -> dict:
 
 def _fill_report(c, d, u, f, reset_failed) -> None:
     """Write the report file F of dispatch D from its usage U where the session left none, or where the reset before a review failed (RESET_FAILED).
-    A session with no model turn wrote no report: one that stands there is not its own, and the dispatch is no try of its role (NO_TURN_REASON)."""
-    empty = d["agent"] != "script" and never_ran(u)
-    if empty:
+    The report of a session that did no work is not its own and goes aside (unfinished.lost_text)."""
+    lost = "" if d["agent"] == "script" else lost_text(u, f, session_cwd(c, d) if _dev_job(c, d) else "", session_end_reason(u))
+    if lost:
         set_aside(f)
     if not read_text(f).strip():  # the session ended with no report: its work in progress goes to the job branch before the next try
         wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})
-        if empty or u.get("error"):  # a failed session that wrote no report: log why it ended
+        if lost or u.get("error"):  # a failed session that wrote no report: log why it ended
             _session_end(c, d, u)
-        write_text(f, NO_TURN_REPORT.format(why=session_end_reason(u)) if empty else cut_report(d["agent"], dispatch_task(c, d) or "", u))
+        write_text(f, lost or cut_report(d["agent"], dispatch_task(c, d) or "", u))
     elif reset_failed:  # the reviewer already wrote a report: the failed reset still decides the verdict, its text stays below
         write_text(f, u["result"] + "\n\n" + read_text(f))
 

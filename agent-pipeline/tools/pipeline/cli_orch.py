@@ -87,6 +87,7 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.status_marks import EVENT_MARKS_KEY
+from .configuration.step_texts import NO_REPORT_MARK, NO_TURN_MARK
 from .entry_leftovers import file_leftovers, report_src
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
@@ -272,8 +273,9 @@ def _worktree_report(a, d):
 
 
 def _fill_report_file(a, d, f) -> None:
-    """Fill the main report F of dispatch D: take the job worktree's report when F has no VERDICT line, then --text only fills a missing/blank F."""
-    if not has_verdict_line(read_text(f)):  # the main report has no VERDICT line: take the job worktree's report when it has one
+    """Fill the main report F of dispatch D: take the job worktree's report when F has no VERDICT line, then --text only fills a missing/blank F.
+    What the driver wrote for a session without a result stands: a report in the worktree is then of an earlier attempt."""
+    if not read_text(f).startswith((NO_TURN_MARK, NO_REPORT_MARK)) and not has_verdict_line(read_text(f)):
         wt_f = _worktree_report(a, d)
         if wt_f and has_verdict_line(read_text(wt_f)):
             write_text(f, read_text(wt_f))

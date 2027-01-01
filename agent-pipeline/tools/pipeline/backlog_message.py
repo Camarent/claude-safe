@@ -21,6 +21,7 @@ from .configuration.blocked_notice import BLOCKED_NOTICE_DECISION_LABEL, ROOT_CA
 from .configuration.layout import METRICS_LOG
 from .fixer_metrics import read_runs
 from .metrics import session_totals
+from .secret_mask import masked
 from .verdicts import TRACEBACK_HEADER
 
 CLOSED = "closed"
@@ -41,19 +42,8 @@ EMOJI_NEW = "🆕"
 SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")  # a whole sentence ends where this matches
 ABBREVIATION_END_RE = re.compile(r"(?<![A-Za-z])(?:e\.g|i\.e|vs|cf|viz|etc)\.?$", re.IGNORECASE)  # a period that ends an abbreviation, not a sentence
 ORIGIN_SEPARATOR = "@"  # an origin is `project@batch`, or the bare project when no batch filed it
-REMOVED = "[removed]"
 NO_REASON = "no reason recorded"
 SEE_LOG = "see the batch log."  # shown for a failure or reason with no sentence that fits
-SECRET_PATTERNS = (  # what never reaches a message: URLs, bot tokens, bearer values, named secrets and long opaque keys
-    re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^\s'\"<>]*[^\s'\"<>.,;:)]", re.IGNORECASE),
-    re.compile(r"\b\d{6,}:[A-Za-z0-9_-]{30,}"),
-    re.compile(r"(?<=\bbearer )[A-Za-z0-9._~+/=-]+", re.IGNORECASE),
-    re.compile(r"\bauthorization:\s*basic\s+[A-Za-z0-9+/=._~-]+", re.IGNORECASE),
-    re.compile(r"(?:token|password|secret|key)\"?\s*[:=]\s*\"?[^\s,;\"}]+", re.IGNORECASE),
-    re.compile(r"(?<![A-Za-z0-9_-])(?:sk|gh[pousr]|glpat|github_pat|xox[abp])[-_][A-Za-z0-9_-]{16,}"),
-    re.compile(r"(?<![A-Za-z0-9_-])AKIA[0-9A-Z]{16}(?![A-Za-z0-9_-])"),  # AWS access key id
-    re.compile(r"(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}"),  # Google API key
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,10 +272,7 @@ def _item_line(label: str, title: str) -> str:
 
 def plain(text: str) -> str:
     """-> the text with secrets replaced and code marks and line breaks removed, so a summary carries no code or secret."""
-    text = text.replace("`", "")
-    for pattern in SECRET_PATTERNS:
-        text = pattern.sub(REMOVED, text)
-    return " ".join(text.split())
+    return " ".join(masked(text.replace("`", "")).split())
 
 
 def _first_line(text: str) -> str:

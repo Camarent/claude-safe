@@ -7,7 +7,7 @@ from . import gitx, worktree_base, worktree_merge
 from .cli_retry import WHY_MAX
 from .configuration import EV_RETRY, EVENT_REASON_CODE_KEY, METRICS_LOG
 from .configuration.event_causes import CODE_CHECK_ERROR
-from .configuration.step_texts import NO_REPORT_REASON, NO_TURN_MARK, NO_TURN_REASON, WIP_SUBJECT
+from .configuration.step_texts import NO_REPORT_MARK, NO_REPORT_REASON, NO_TURN_MARK, NO_TURN_REASON, WIP_SUBJECT
 from .configuration.verdicts import DEV, RERUN_FROM, SCRIPT
 from .event_cause import code_of_reason, reason_code, report_fields
 from .util import append_event, append_jsonl, now
@@ -52,7 +52,7 @@ def wip_commit(a_dir, stage, d) -> str:
 def report_verdict(d, text, report_id=""):
     if d["role"] not in ROLES:
         return ("REPORTED", "") if text.strip() else ("MISSING", "no report file written")
-    if not text.strip():
+    if not text.strip() or text.startswith(NO_REPORT_MARK):
         return ROLES[d["role"]][1], NO_REPORT_REASON
     if text.startswith(NO_TURN_MARK):
         return ROLES[d["role"]][1], NO_TURN_REASON

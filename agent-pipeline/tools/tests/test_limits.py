@@ -70,7 +70,7 @@ class ConsistencyAt30Tasks(unittest.TestCase):
 
         os.environ.pop("ORCH_MAX_DISPATCH", None)
         self.assertEqual(heavy_count(self.evs(0, 100)), 0)  # 100 Haiku + 30 script dispatches: no heavy use
-        self.assertEqual(stage_limit(self.md), 68)  # 8 fixed (UI) + 30 x 2
+        self.assertEqual(stage_limit(self.md), 98)  # 8 fixed (UI) + 30 x 3
         self.assertGreater(stage_limit(self.md), 35)  # the middle-case estimate (~15-35 heavy calls) is far under it
         self.assertGreaterEqual(
             session_guard(self.md), 30 * 9

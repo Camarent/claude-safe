@@ -3,6 +3,7 @@ A session's timeout restarts for each run after a limit wait, and a PR poll trea
 
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -31,6 +32,27 @@ class FakeClock:
     def sleep(self, s):
         self.slices.append(s)
         self.t += s
+
+
+class LimitAfterTheReportTest(unittest.TestCase):
+    def test_a_limit_after_a_finished_report_runs_nothing_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            done = os.path.join(d, "report-a1.md")
+            for report, runs in (("VERDICT: DONE\n", 1), ("", 2)):
+                with open(done, "w", encoding="utf-8") as f:
+                    f.write(report)
+                clock = FakeClock()
+                answers = iter([{"result": NOTICE, "is_error": True}, {"result": "ok", "num_turns": 1}])
+                with (
+                    mock.patch.object(claude, "run_claude", side_effect=lambda *_a, _answers=answers, **_kw: next(_answers)) as run,
+                    mock.patch.object(
+                        claude, "limit_wait", side_effect=lambda res, _now=None: claude.LimitWait(5.0, True) if res["result"] == NOTICE else None
+                    ),
+                    mock.patch.object(claude, "usage", return_value={"turns": 1}),
+                    mock.patch.object(claude, "guard_rows", return_value=[]),
+                ):
+                    session_mod.session(["claude", "-p", "x"], d, STEP_TIMEOUT_S, done_file=done, sleep=clock.sleep, now=clock.now)
+                self.assertEqual(run.call_count, runs, report)
 
 
 class LimitWaitIsOutsideStepTimeoutTest(unittest.TestCase):

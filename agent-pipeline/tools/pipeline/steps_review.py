@@ -45,6 +45,7 @@ from .configuration import (
     project,
     tool_cmd,
 )
+from .configuration.red_brief import RED_RECORD_FLAG
 from .configuration.status_marks import MARK_FINDINGS_ERROR, MARK_GATES_LINE, MARK_NIT_ONLY
 from .configuration.step_texts import EXTRA_ROUND_BRIEF, EXTRA_ROUND_FAILED
 from .configuration.turn_limits import REVIEWER_TURNS_KEY, UNFINISHED_KEY
@@ -53,6 +54,7 @@ from .event_cause import reason_code, script_ids
 from .event_links import ran_for
 from .nits_store import NITS_ERROR_KEY
 from .plan_files import may_end_without_commit
+from .red_record import record_path
 from .report_marks import marks
 from .report_preflight import PREFLIGHT_WHY, changed_tests, done_line, earlier_dev_reports
 from .steps_dispatch import (
@@ -240,12 +242,18 @@ def _docfix_dispatch(a, task, mine, rid, last) -> dict | None:
     )
 
 
+def _origin_option(a, rid) -> str:
+    """-> the option that names the record of step RID beside its report (red_record)."""
+    report = work_path(os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage), f"report-{rid}.md")
+    return f" {RED_RECORD_FLAG} {shlex.quote(record_path(report))}"
+
+
 def run_test_script(a, task, rid, why=f"{TEST_RUN_WHY} (the task's Test lines in its worktree); FAIL goes back to the dev") -> dict:
     return review_script(
         task,
         rid,
         why,
-        f"{tool_cmd('testrun.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
+        f"{tool_cmd('testrun.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}{_origin_option(a, rid)}",
     )
 
 
@@ -270,7 +278,7 @@ def taskgates_script(a, task, rid) -> dict:
         task,
         rid,
         f"{TASK_GATES_WHY}: full gate set in the job worktree; FAIL goes back to the dev",
-        f"{tool_cmd('audit/taskgates.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
+        f"{tool_cmd('audit/taskgates.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}{_origin_option(a, rid)}",
     )
 
 

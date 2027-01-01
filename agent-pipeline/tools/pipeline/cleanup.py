@@ -29,6 +29,7 @@ from pipeline.configuration import (
     CLEANUP_WORK_DIR,
     CLEANUP_WT_DIR,
     JOB_BRANCH_PREFIX,
+    PLAN_TESTRUN_TMP_PREFIX,
     QRUN_TMP_PREFIX,
     project,
     release_branch,
@@ -84,8 +85,9 @@ def acceptance_dirs(tmp_root, now):
 
 
 def qrun_tmp_dirs(tmp_root, now):
-    """qrun TMPDIRs whose pid is dead and that were last touched CLEANUP_QRUN_TMP_MIN_AGE_S ago or more."""
-    return [p for p in scratch.dead_owner_dirs(tmp_root, QRUN_TMP_PREFIX) if now - newest_mtime(p) >= CLEANUP_QRUN_TMP_MIN_AGE_S]
+    """qrun TMPDIRs and throwaway checkouts whose pid is dead and that were last touched CLEANUP_QRUN_TMP_MIN_AGE_S ago or more."""
+    dead = [p for prefix in (QRUN_TMP_PREFIX, PLAN_TESTRUN_TMP_PREFIX) for p in scratch.dead_owner_dirs(tmp_root, prefix)]
+    return [p for p in dead if now - newest_mtime(p) >= CLEANUP_QRUN_TMP_MIN_AGE_S]
 
 
 def _ptest_dirs(a_dir, now):

@@ -48,7 +48,6 @@ from .configuration.step_texts import (
     NO_VERDICT_REASON,
     SCRIPT_CRASH_REASON,
     STUB_REASON,
-    UNCLEAR_REASONS,
     UNPROVEN_NOTE,
 )
 from .configuration.verdicts import EXAMINER, PLAN_ERROR, SCRIPT, SPEC_CONFLICT, SUCCESS_VERDICTS, VERDICT_STRICTNESS
@@ -56,7 +55,7 @@ from .event_cause import code_of_reason
 from .findings import findings_counts, findings_error, has_blocking
 from .mark_shapes import mark_shape_ok
 
-__all__ = ["AUDITORS", "KILLED_RC", "UNCLEAR_REASONS"]  # re-exported for the other modules; the other imports above are used here
+__all__ = ["AUDITORS", "KILLED_RC"]  # re-exported for the other modules; the other imports above are used here
 
 TRACEBACK_HEADER = "Traceback (most recent call last):"  # the first line of an interpreter traceback
 CRASH_LINE_RE = re.compile(r"(?:[\w.]+(?:Error|Exception)\b|python3?: can't open file )")  # the last line of a crashed script

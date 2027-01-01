@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import types
 import unittest
 from pathlib import Path
@@ -12,7 +13,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, cli_orch_verdicts, driver, exam_blocks, provider_vibe, routed_session, session_totals
+from pipeline import claude, cli_orch, cli_orch_verdicts, driver, exam_blocks, provider_vibe, routed_session, session_totals
 from pipeline.audit_intake import intake_report
 from pipeline.configuration import (
     BLOCKED,
@@ -24,12 +25,13 @@ from pipeline.configuration import (
     MISTRAL_LARGE,
     MODEL_SONNET,
     VIBE_FAILURE_TURN_CAP,
-    earlier_report_path,
 )
 from pipeline.configuration.event_causes import CODE_NO_TURN
 from pipeline.configuration.exam_batches import EXAM_LOOKS_KEY
-from pipeline.configuration.step_texts import NO_TURN_REASON
+from pipeline.configuration.step_texts import NO_REPORT_REASON, NO_TURN_REASON
 from pipeline.configuration.verdicts import EXAMINER
+from pipeline.report_input import set_aside
+from pipeline.secret_mask import REMOVED
 from pipeline.steps_history import history, sonnet_dev_dispatched
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -88,25 +90,72 @@ class FallbackRunsTest(unittest.TestCase):
             self.addCleanup(patch.stop)
         self.vibe: dict[str, Any] = {"vibe_cmd": (sys.executable, "-I", str(vibe)), "sandbox": None}
 
-    def _run(self):
+    def _run(self, role=DEV):
         env = {ENV_REPORT_FILE: str(self.report), ENV_SCRATCH_DIR: str(self.tmp / "scratch")}
-        args = claude.claude_args(DEV, MODEL_SONNET, None, "THE TASK", str(self.repo))
-        return routed_session.session(args, str(self.repo), 30, done_file=str(self.report), env_extra=env, role=DEV, tier=2, vibe=self.vibe)
+        args = claude.claude_args(role, MODEL_SONNET, None, "THE TASK", str(self.repo))
+        return routed_session.session(args, str(self.repo), 30, done_file=str(self.report), env_extra=env, role=role, tier=2, vibe=self.vibe)
 
     def test_the_done_report_of_a_capped_vibe_run_does_not_end_the_claude_session(self):
         out = self._run()
         self.assertEqual((out["vibe_failure_kind"], out["turns"], out["cost_usd"]), (VIBE_FAILURE_TURN_CAP, 7, 0.5))
         self.assertIn("by claude", self.report.read_text(encoding="utf-8"))
-        self.assertIn("by vibe", Path(earlier_report_path(str(self.report))).read_text(encoding="utf-8"))
+        self.assertIn("by vibe", Path(f"{self.report}.earlier-1").read_text(encoding="utf-8"))
         self.assertFalse(json.loads(self.log.read_text(encoding="utf-8"))["had_report"])
 
     def test_claude_goes_on_from_the_work_vibe_left_and_is_told_what_it_is(self):
         self._run()
         seen = json.loads(self.log.read_text(encoding="utf-8"))
         self.assertTrue(seen["work"])
-        for text in ("vibe work", "uncommitted: loose.txt", earlier_report_path(str(self.report)), f"turn cap of {CAP} turns", "THE TASK"):
+        for text in ("vibe work", "uncommitted: loose.txt", f"{self.report}.earlier-1", f"turn cap of {CAP} turns", "THE TASK"):
             self.assertIn(text, seen["prompt"])
         self.assertTrue(seen["prompt"].endswith("THE TASK"))
+
+    def test_every_role_is_told_what_was_left_and_what_was_there_before(self):
+        (self.repo / "mine.txt").write_text("x", encoding="utf-8")
+        self._run("docs-writer")
+        prompt = json.loads(self.log.read_text(encoding="utf-8"))["prompt"]
+        for text in ("vibe work", "- uncommitted: loose.txt\n", "- uncommitted also before it: mine.txt\n"):
+            self.assertIn(text, prompt)
+
+    def test_no_secret_of_the_vibe_error_gets_into_the_prompt(self):
+        vibe = Path(self.vibe["vibe_cmd"][-1])
+        secret = "sk-" + "a1" * 12
+        fail = f"\nsys.stderr.write('bad {secret}, MISTRAL_API_KEY=abcdef')\nsys.exit(1)\n"
+        vibe.write_text(vibe.read_text(encoding="utf-8") + fail, encoding="utf-8")
+        self._run()
+        prompt = json.loads(self.log.read_text(encoding="utf-8"))["prompt"]
+        self.assertIn(REMOVED, prompt)
+        for text in (secret, "abcdef"):
+            self.assertNotIn(text, prompt)
+
+    def test_a_secret_that_the_cut_of_the_error_splits_is_masked_too(self):
+        vibe = Path(self.vibe["vibe_cmd"][-1])
+        secret = "sk-" + "a1" * 12
+        before = "x " * ((provider_vibe.ERROR_MAX - 10) // 2)  # the cut falls inside the secret
+        vibe.write_text(f"import sys\nsys.stderr.write({before + secret!r})\nsys.exit(1)\n", encoding="utf-8")
+        with mock.patch.object(provider_vibe, "VIBE_RETRIES", 0):
+            out = provider_vibe.run(ROUTE, "x", str(self.repo), 30, {ENV_SCRATCH_DIR: str(self.tmp / "scratch")}, {}, shape=claude.usage, **self.vibe)
+        self.assertNotIn("sk-a1", str(out))
+
+    def test_a_vibe_time_limit_without_an_export_keeps_the_report_it_wrote(self):
+        vibe = Path(self.vibe["vibe_cmd"][-1])
+        vibe.write_text(vibe.read_text(encoding="utf-8").split("with open(os.path.join(args")[0] + "sys.exit(3)\n", encoding="utf-8")
+        out = self._run()
+        self.assertEqual((out["turns"], out["provider"]), (0, "vibe"))
+        d = {"id": "a54", "agent": DEV, "role": DEV, "task": "task-1", "model": MODEL_SONNET}
+        c = types.SimpleNamespace(dir=str(self.tmp), stage="s", w=str(self.tmp), log=str(self.tmp / "orch.jsonl"))
+        driver._fill_report(c, d, out, str(self.report), False)
+        self.assertIn("by vibe", self.report.read_text(encoding="utf-8"))
+
+    def test_a_closed_claude_session_without_a_transcript_keeps_its_start(self):
+        out = claude.usage({"is_error": False, "result": "closed", "session_id": "gone", "started": 12.5})
+        self.assertEqual((out["turns"], out["started"]), (0, 12.5))
+
+    def test_each_attempt_keeps_its_report(self):
+        for n in (1, 2):
+            self.report.write_text(f"VERDICT: DONE\n{n}\n", encoding="utf-8")
+            set_aside(str(self.report))
+        self.assertEqual([Path(f"{self.report}.earlier-{n}").read_text(encoding="utf-8").split()[-1] for n in (1, 2)], ["1", "2"])
 
     def test_the_report_of_an_earlier_try_is_gone_before_vibe_starts(self):
         self.report.write_text("VERDICT: DONE\nolder\n", encoding="utf-8")
@@ -134,6 +183,21 @@ class KilledSessionUsageTest(unittest.TestCase):
             out = claude.usage({"is_error": False, "result": "closed", "session_id": "abc"})
         self.assertEqual((out["turns"], out["cost_usd"]), (2, 6.0))
 
+    def test_the_session_gets_the_id_its_transcript_is_found_by(self):
+        seen = []
+
+        args = claude.claude_args(DEV, MODEL_SONNET, None, "x")
+
+        def popen(cmd, **_kw):
+            seen.append(cmd)
+            raise OSError("no such program")
+
+        with mock.patch.object(claude.subprocess, "Popen", popen):
+            out = claude.run_claude(args, tracked_mkdtemp(prefix="id-"), 5)
+        (cmd,) = [c for c in seen if c[0] == "claude"]
+        self.assertEqual(cmd[cmd.index("--session-id") + 1], out["session_id"])
+        self.assertTrue(out["is_error"])
+
 
 class NoTurnTest(unittest.TestCase):
     """driver._fill_report and the report intake for a session with 0 turns."""
@@ -153,6 +217,53 @@ class NoTurnTest(unittest.TestCase):
         self.report.write_text("VERDICT: DONE\n", encoding="utf-8")
         self.assertEqual(self._verdict({"turns": 0}), (BLOCKED, NO_TURN_REASON))
         self.assertEqual([e["ev"] for e in read_jsonl(self.log)], [EV_SESSION_END])
+
+    def test_a_report_that_the_session_wrote_itself_stands_without_a_turn_count(self):
+        """A vibe run ended by its time limit before its export, and a claude session closed after its DONE whose transcript is missing."""
+        for provider in ("vibe", "claude"):
+            self.report.write_text("VERDICT: DONE\n", encoding="utf-8")
+            self.assertEqual(self._verdict({"turns": 0, "started": time.time() - 5, "provider": provider})[0], "DONE", provider)
+
+    def test_a_report_older_than_the_session_is_not_its_own(self):
+        self.report.write_text("VERDICT: DONE\n", encoding="utf-8")
+        self.assertEqual(self._verdict({"turns": 0, "started": time.time() + 60}), (BLOCKED, NO_TURN_REASON))
+
+    def test_work_without_a_verdict_is_a_session_without_a_report(self):
+        self.report.write_text("half a report\n", encoding="utf-8")
+        self.assertEqual(self._verdict({"turns": 0, "started": time.time() - 5}), (BLOCKED, NO_REPORT_REASON))
+
+    def test_a_commit_of_the_session_shows_that_it_worked(self):
+        repo = self.tmp / "job"
+        repo.mkdir()
+        _git(repo, "init", "-q")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "work")
+        with mock.patch.object(driver, "_dev_job", return_value={"root": str(repo)}), mock.patch.object(driver, "session_cwd", return_value=str(repo)):
+            self.assertEqual(self._verdict({"turns": 0, "started": time.time() - 5}), (BLOCKED, NO_REPORT_REASON))
+            self.report.unlink()
+            self.assertEqual(self._verdict({"turns": 0, "started": time.time() + 60}), (BLOCKED, NO_TURN_REASON))
+
+    def test_a_report_copy_in_the_job_worktree_does_not_replace_the_text_of_the_driver(self):
+        copy = self.tmp / "copy.md"
+        copy.write_text("VERDICT: DONE\n", encoding="utf-8")
+        args = types.SimpleNamespace(text="")
+        with mock.patch.object(cli_orch, "_worktree_report", return_value=str(copy)):
+            for used in ({"turns": 0}, {"turns": 0, "started": time.time() - 5}):
+                self.report.write_text("half\n", encoding="utf-8")
+                self._verdict(used)
+                cli_orch._fill_report_file(args, self.d, str(self.report))
+                self.assertNotIn("DONE", self.report.read_text(encoding="utf-8"))
+            self.report.write_text("", encoding="utf-8")
+            cli_orch._fill_report_file(args, self.d, str(self.report))
+            self.assertIn("DONE", self.report.read_text(encoding="utf-8"))
+
+    def test_a_byte_that_is_no_text_does_not_lose_the_session(self):
+        fake = self.tmp / "claude"
+        fake.write_text('#!/bin/sh\nprintf \'{"result": "a\\377b", "num_turns": 4}\'\n', encoding="utf-8")
+        fake.chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{self.tmp}{os.pathsep}{os.environ['PATH']}"}), mock.patch.object(claude, "POLL_S", 0.05):
+            out = claude.run_claude(["claude", "-p", "x"], str(self.tmp), 20)
+        self.assertEqual((out.get("num_turns"), out["result"]), (4, "a\ufffdb"))
+        self.assertGreater(out["started"], 0)
 
     def test_a_session_with_turns_keeps_its_report(self):
         self.report.write_text("VERDICT: DONE\n", encoding="utf-8")

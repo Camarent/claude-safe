@@ -214,9 +214,9 @@ def tries_ask(a, tid: str, role: str) -> str:
 
 def capped(a, task, mine, r) -> dict | None:
     """-> an ask dict when the dispatch `r` would run a dev or reviewer past MAX_TRIES tries of its role, else `r` unchanged.
-    The extra review round and the one review that judges it are bounded by their own count (extra_rounds_used) and always run;
-    so does the run that a plan fix repeats (one fix per task)."""
-    if not r or r.get("action") != "dispatch" or r["agent"] not in ("dev", REVIEWER) or extra_round(r):
+    A `free` run (the one on the top model, a free round after a gate or a check) is no try and always runs: the step that gives it counts it. The extra
+    review round and the one review that judges it are bounded the same way (extra_rounds_used), and so is the run that a plan fix repeats (one per task)."""
+    if not r or r.get("action") != "dispatch" or r["agent"] not in ("dev", REVIEWER) or r.get("free") or extra_round(r):
         return r
     if _repeats_stopped_run(mine, r["agent"]) or (r["agent"] == REVIEWER and _extra_round_answer(mine)):
         return r

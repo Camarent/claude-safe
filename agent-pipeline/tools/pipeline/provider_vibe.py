@@ -49,6 +49,7 @@ from .configuration import (
 )
 from .configuration.handoff import TASK_TEXT_MARK
 from .report_input import start_clean
+from .secret_mask import masked
 from .verdicts import has_bold_verdict_line
 from .vibe_confine import PATH_KEYS
 from .vibe_prompt import work_dirs
@@ -309,7 +310,7 @@ def _with_retries(attempt, retries, backoff, sleep, cap, clock):
 def _failed_run(route, res, retries, shape):
     """The clean-failure _result for a last attempt RES that produced no export (transient, crash, no export), else None."""
     seconds, rc, export = res["seconds"], res["rc"], res["export"]
-    err = res["err"][:ERROR_MAX]
+    err = masked(res["err"])[:ERROR_MAX]  # it goes into the log, and into the prompt of the session that follows
     if _is_transient(res):
         return _result(route, {}, seconds, f"vibe transient failure after {retries} retries: {err}", True, "", shape)
     if rc is None or rc not in (0, TIME_LIMIT_EXIT):
@@ -469,7 +470,8 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     def attempt_for(text):
         def attempt(seconds):
             start_clean(env_extra)
-            return _run_once(cmd, route, text, cwd, seconds, env=env, grants=_grants(agent_tools, read_dirs), started=started)
+            begun = time.time()
+            return {**_run_once(cmd, route, text, cwd, seconds, env=env, grants=_grants(agent_tools, read_dirs), started=started), "started": begun}
 
         return attempt
 
@@ -477,7 +479,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
         return _with_retries(attempt_for(text), VIBE_RETRIES, VIBE_BACKOFF_S, sleep, rerun_cap, clock)
 
     def outcome_of(res):
-        return _outcome(route, res, VIBE_RETRIES, cwd, opts, (env_extra or {}).get(ENV_REPORT_FILE, ""))
+        return {**_outcome(route, res, VIBE_RETRIES, cwd, opts, (env_extra or {}).get(ENV_REPORT_FILE, "")), "started": res["started"]}
 
     try:
         head_before = _head(cwd)
