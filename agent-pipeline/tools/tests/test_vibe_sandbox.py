@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import unittest
@@ -12,11 +13,22 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, provider_vibe, routed_session, vibe_confine, vibe_guard, vibe_log, vibe_sandbox, worker_pool
-from pipeline.configuration import AGENT_TOOL_TIMEOUT_S, ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_REPORT_FILES, ENV_SCRATCH_DIR, ENV_TEST_WORKERS, TOOLS_DIR
+from pipeline.configuration import (
+    AGENT_TOOL_TIMEOUT_S,
+    ENV_OUTPUT_FILES,
+    ENV_REPORT_FILE,
+    ENV_REPORT_FILES,
+    ENV_SCRATCH_DIR,
+    ENV_TEST_WORKERS,
+    PROVIDER_API_HOSTS,
+    TOOLS_DIR,
+    VIBE_PROVIDER,
+)
 from pipeline.configuration.handoff import GUIDELINES_HEAD, SHARED_MARK
 from pipeline.configuration.vibe_sandbox import SESSION_MARK
 from pipeline.vibe_behaviour import behaviour_reason
-from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.tmpdirs import SHORT_SOCK_BASE, tracked_mkdtemp
+from tests.support.tunnel import ALLOWED, CLIENT, Far, hello
 
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com")
 ROUTE = {"model": "m", "max_turns": 3, "time_limit": 9}
@@ -186,6 +198,7 @@ class RunTest(TreeCase):
         self.assertEqual((boxes[0].worktree, boxes[0].reports), (str(self.worktree), [str(self.report)]))
         self.assertEqual(boxes[0].outputs, [str(self.proj / ".work/s/x.md")])
         self.assertIn("hooks.toml", " ".join(boxes[0].read_only))
+        self.assertEqual(boxes[0].hosts, PROVIDER_API_HOSTS[VIBE_PROVIDER])
 
     def test_without_a_sandbox_the_text_guard_stays(self):
         seen = self.run_vibe(None)
@@ -454,6 +467,106 @@ class EscapeTest(TreeCase):
         done = self.inside(f'{sys.executable} -I -c "{code}"')
         self.assertIn("False {", done.stdout, done.stderr)
         self.assertIn(f"'{ENV_TEST_WORKERS}': '2'", done.stdout)
+
+
+@unittest.skipUnless(vibe_sandbox.usable(), "this host starts no sandbox")
+class NetworkTest(TreeCase):
+    """The session reaches the hosts of its box through the filter, and nothing else of the network or the host."""
+
+    def python(self, code, *args, far=None, **over):
+        """-> what CODE prints inside, as words. FAR: the far side of an allowed host."""
+        with vibe_sandbox.entered(self.box(**over), (far or Far()).dial) as start:
+            argv = [*start.words, sys.executable, "-I", "-c", code, *args]
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
+            done = subprocess.run(argv, pass_fds=start.fds, env=env, capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.split()
+
+    def test_the_allowed_host_is_reached_through_the_filter(self):
+        far, data = Far(), hello(ALLOWED)
+        self.assertEqual(self.python(CLIENT, f"{ALLOWED}:443", data.hex(), far=far, hosts=(ALLOWED,)), ["200", data.hex()])
+        self.assertEqual(far.asked, [(ALLOWED, 443)])
+
+    def test_another_host_is_refused_by_the_filter_and_has_no_route(self):
+        far = Far()
+        self.assertEqual(self.python(CLIENT, "other.test:443", "", far=far, hosts=(ALLOWED,)), ["403"])
+        self.assertEqual(far.asked, [])
+        code = "import errno, socket\nfor a in ('192.0.2.1', '10.0.0.1', '192.168.1.1'):\n  with socket.socket() as s: print(errno.errorcode[s.connect_ex((a, 443))])"
+        self.assertEqual(self.python(code, hosts=(ALLOWED,)), ["ENETUNREACH"] * 3)
+
+    def test_a_listener_on_the_loopback_address_of_the_host_is_not_reached(self):
+        code = "import errno, socket, sys\nwith socket.socket() as s: print(errno.errorcode[s.connect_ex(('127.0.0.1', int(sys.argv[1])))])"
+        with socket.create_server(("127.0.0.1", 0)) as listener:
+            port = str(listener.getsockname()[1])
+            on_host = socket.create_connection(listener.getsockname(), 5)
+            on_host.close()
+            self.assertEqual(self.python(code, port, hosts=(ALLOWED,)), ["ECONNREFUSED"])
+            self.assertEqual(self.python(CLIENT, f"127.0.0.1:{port}", "", hosts=(ALLOWED,)), ["403"])
+
+    def test_no_name_is_looked_up_inside(self):
+        code = """
+import socket
+for name in ("example.com", "secret.example.com"):
+    try:
+        print(socket.getaddrinfo(name, 443))
+    except socket.gaierror:
+        print("none")
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    try:
+        print(s.sendto(b"x", ("192.0.2.53", 53)))
+    except OSError:
+        print("none")
+"""
+        self.assertEqual(self.python(code, hosts=(ALLOWED,)), ["none"] * 3)
+
+    def test_a_unix_socket_of_the_host_is_not_reached(self):
+        """A read-only mount leads to the socket of a service; an abstract name belongs to the network namespace."""
+        code = """
+import socket, sys
+for name in (sys.argv[1], "\\0" + sys.argv[2]):
+    with socket.socket(socket.AF_UNIX) as s:
+        print(s.connect_ex(name) != 0)
+"""
+        with socket.socket(socket.AF_UNIX) as named, socket.socket(socket.AF_UNIX) as abstract:
+            base = Path(tracked_mkdtemp(dir=SHORT_SOCK_BASE))
+            notes = base / ".notes"
+            notes.mkdir()
+            named.bind(str(notes / "s"))
+            abstract.bind(f"\0{base}")
+            for listener in (named, abstract):
+                listener.listen()
+            self.assertEqual(self.python(code, str(notes / "s"), str(base), read_dirs=(str(notes),)), ["True", "True"])
+
+    def test_a_unix_socket_in_the_work_folder_or_the_worktree_is_not_reached_either(self):
+        """The service behind it runs outside: a database that trusts the session would run programs for it there."""
+        code = """
+import socket, sys
+for name in sys.argv[1:]:
+    with socket.socket(socket.AF_UNIX) as s:
+        print(s.connect_ex(name) != 0)
+"""
+        self.assertEqual(self.python(code, *self.listening(self.proj / ".work", self.scratch, self.worktree)), ["True"] * 3)
+
+    def listening(self, *folders) -> list[str]:
+        """-> a listening socket in each of FOLDERS, by path."""
+        paths = []
+        for folder in folders:
+            listener = socket.socket(socket.AF_UNIX)
+            self.addCleanup(listener.close)
+            listener.bind(str(folder / "sock"))
+            listener.listen()
+            paths.append(str(folder / "sock"))
+        return paths
+
+    def test_a_server_inside_is_reached_on_the_loopback_address(self):
+        """Tests that start their own server work, also through a client that reads the proxy variables."""
+        code = """
+import http.server, threading, urllib.request
+server = http.server.HTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+print(urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/").status, urllib.request.proxy_bypass("127.0.0.1"))
+"""
+        self.assertEqual(self.python(code)[0], "200")
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ from .configuration import (
     ENV_AGENT_KIND,
     ENV_REPORT_FILE,
     ENV_SCRATCH_DIR,
+    PROVIDER_API_HOSTS,
     VIBE_BLOCKED_MARK,
     VIBE_NO_VERDICT_NOTE,
     VIBE_NO_VERDICT_RETRIES,
@@ -42,7 +43,6 @@ from .configuration.handoff import TASK_TEXT_MARK
 from .report_input import drop_inputs
 from .verdicts import has_bold_verdict_line
 from .vibe_confine import PATH_KEYS
-from .vibe_guard import diff_check
 from .vibe_prompt import work_dirs
 from .vibe_sandbox import VIBE_HOME_ENV, Box, Start, output_files, starter, unboxed
 
@@ -420,7 +420,7 @@ def _outcome(route, res, retries, cwd, opts, report_path=None):
     if report is not None:
         return report
     if opts.base is not None:
-        bad = diff_check(cwd, opts.base, opts.allowed_paths, opts.allow_claude)
+        bad = vibe_guard.diff_check(cwd, opts.base, opts.allowed_paths, opts.allow_claude)
         if bad:
             return _result(route, export, seconds, "BLOCKED: " + "; ".join(bad), False, "", shape)
     return _result(route, export, seconds, "", False, "time_limit" if rc == TIME_LIMIT_EXIT else "", shape)
@@ -464,10 +464,10 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
     env = {**_vibe_env(), VIBE_HOME_ENV: session_home, **(env_extra or {})}
-    started = starter(opts.sandbox, cmd, cwd, {**os.environ, **env}, home, (read_dirs, vibe_guard.read_only_files(session_home, home)))
+    reads = (read_dirs, vibe_guard.read_only_files(session_home, home))
+    started = starter(opts.sandbox, cmd, cwd, {**os.environ, **env}, home, reads, PROVIDER_API_HOSTS[VIBE_PROVIDER])
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
     cap = min(timeout, tool_setting("VIBE_TIME_CAP_S"))  # the time cap spans all attempts and backoffs: a run past it is killed (a timeout reruns on claude)
-    report_path = (env_extra or {}).get(ENV_REPORT_FILE, "")
 
     def attempt_for(text):
         def attempt(seconds):
@@ -480,7 +480,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
         return _with_retries(attempt_for(text), retries, backoff, sleep, rerun_cap, clock)
 
     def outcome_of(res):
-        return _outcome(route, res, retries, cwd, opts, report_path)
+        return _outcome(route, res, retries, cwd, opts, (env_extra or {}).get(ENV_REPORT_FILE, ""))
 
     try:
         head_before = _head(cwd)

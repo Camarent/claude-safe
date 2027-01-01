@@ -14,6 +14,7 @@ their folder. Only these files leave it, so no other file of the work folder can
 LIMIT: the pipeline later runs the project's tests on the worktree outside the sandbox.
 """
 
+import asyncio
 import contextlib
 import functools
 import glob
@@ -30,7 +31,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from . import gitx, vibe_git_box, vibe_main, worktree_base
+from . import gitx, net_filter, vibe_git_box, vibe_main, worktree_base
 from .configuration import (
     ENV_AGENT_KIND,
     ENV_OUTPUT_FILES,
@@ -47,6 +48,7 @@ from .configuration import (
     project,
     report_input_path,
 )
+from .configuration.net_filter import NET_PROXY_ENV
 from .configuration.vibe_sandbox import (
     SANDBOX_CACHE_DIRS,
     SANDBOX_CMD,
@@ -58,7 +60,6 @@ from .configuration.vibe_sandbox import (
     SANDBOX_PLAN_FILE_RE,
     SANDBOX_PLAN_FILES,
     SANDBOX_PROBE_TIMEOUT_S,
-    SANDBOX_RESOLV_CONF,
     SANDBOX_SYSTEM_DIRS,
     SANDBOX_TEST_WORKERS,
     SANDBOX_TMP_DIR,
@@ -74,7 +75,8 @@ BASE_ARGS = (
     "--new-session",
     "--unshare-pid",
     "--unshare-ipc",
-)  # the end of the run ends every process in it; no signal reaches one outside
+    "--unshare-net",
+)  # the end of the run ends every process in it; no signal reaches one outside, and the network is a loopback device of its own
 PIPELINE_COMMAND = "cs-qrun"  # any cs-* command: the link on PATH leads to the pipeline home the agents' commands run from
 GIT_CONFIG_NAME = ".gitconfig"
 INFO_BYTES = 4096  # bwrap tells a few short lines about its first process
@@ -100,6 +102,8 @@ class Box:
     read_dirs: Sequence[str] = ()
     path: str = ""
     read_only: Sequence[str] = ()  # files the session reads and must not change, also inside a writable folder
+    hosts: Sequence[str] = ()  # the hosts the session reaches, through the network filter; none: no network
+    proxy_env: Sequence[tuple[str, str]] = NET_PROXY_ENV  # the variables that point its program at the filter
 
 
 class Mounts:
@@ -132,12 +136,29 @@ class Mounts:
     def empty(self, place) -> None:
         self._at[place] = ["--tmpfs", place]
 
+    def cover(self, files: Iterable[str]) -> None:
+        """Show an empty device in the place of each of the host's FILES that a mount would show."""
+        found = []
+        for place, words in self._at.items():
+            if words[0] == "--tmpfs":  # shows nothing of the host
+                continue
+            source = os.path.realpath(words[1])
+            for path in filter(lambda p: vibe_git_box.inside(p, source), map(os.path.realpath, files)):
+                seen = os.path.normpath(os.path.join(place, os.path.relpath(path, source)))
+                found += [seen] if self._mount_of(seen) == place else []
+        for seen in found:
+            self._at[seen] = [RO, os.devnull, seen]
+
+    def _mount_of(self, path) -> str:
+        """-> the place of the deepest mount PATH is in; "/" when none is."""
+        while path not in self._at and path != os.path.dirname(path):
+            path = os.path.dirname(path)
+        return path
+
     def _shown(self, place) -> bool:
         """True when PLACE is read-only at its own path and so is the nearest mounted folder above it: one mount shows both.
         A second one would fail on a link."""
-        folder = os.path.dirname(place)
-        while folder not in self._at and folder != os.path.dirname(folder):
-            folder = os.path.dirname(folder)
+        folder = self._mount_of(os.path.dirname(place))
         return self._at[place] == [RO, place, place] and self._at.get(folder) == [RO, folder, folder]
 
     def argv(self) -> list[str]:
@@ -147,7 +168,6 @@ class Mounts:
 
 def _system(mounts, home) -> None:
     mounts.bind(RO, SANDBOX_SYSTEM_DIRS)
-    mounts.bind(RO, [os.path.realpath(SANDBOX_RESOLV_CONF)])
     mounts.empty(SANDBOX_TMP_DIR)
     mounts.empty(home)
     for name in SANDBOX_EMPTY_DIRS:
@@ -364,10 +384,11 @@ def _scope(box, worktree, roots) -> Scope:
 
 
 @contextlib.contextmanager
-def entered(box) -> Generator[Start]:
+def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[Start]:
     """The start of the vibe command of BOX inside its sandbox. When it is over, in this order: every process in it has ended, the `.git` entries the
     session made are gone, its report, listed outputs and plan files are in their place, and its new commits are on their branches. A session in the main
     checkout whose agent has no commit to make there (vibe_main.commits) can change no other file of it and leaves its branch alone.
+    Its network is the filter to the hosts of BOX (net_filter); DIAL opens a connection to one of them.
     Raises SandboxError when the session left a branch the pipeline does not take over."""
     worktree = os.path.abspath(box.worktree)
     read_end, write_end = os.pipe()
@@ -375,6 +396,7 @@ def entered(box) -> Generator[Start]:
         open(read_end, "rb", buffering=0) as info,
         open(write_end, "wb", buffering=0) as told,
         tempfile.TemporaryDirectory(prefix="vibe-box-", dir=private_parent((box.worktree, box.scratch))) as private,
+        net_filter.filtered(box.hosts, box.proxy_env, dial) as net,
     ):
         mounts, roots = Mounts(), _roots(box)
         scope = _scope(box, worktree, roots)
@@ -395,9 +417,10 @@ def entered(box) -> Generator[Start]:
         with vibe_main.present(shut), vibe_git_box.marked(changed, (worktree, scratch), os.path.basename(private)):
             mounts.bind(RW, guard.pinned)
             mounts.bind(RO, shut)
-            options = [*_workers(), "--info-fd", str(told.fileno()), "--chdir", worktree, "--"]
+            mounts.cover(net_filter.unix_sockets())
+            options = [*_workers(), "--info-fd", str(told.fileno()), "--chdir", worktree, "--", *net.words]
             try:
-                yield Start([*_command(mounts, box.home), *options], (told.fileno(),))
+                yield Start([*_command(mounts, box.home), *options], (told.fileno(), *net.fds))
             finally:
                 told.close()
                 _wait_for_end(info)
@@ -420,9 +443,10 @@ def output_files(env) -> list[str]:
     return [p for p in (env or {}).get(ENV_OUTPUT_FILES, "").split(os.pathsep) if p]
 
 
-def starter(sandbox, cmd, worktree, env, home, reads) -> Callable[[str], AbstractContextManager[Start]]:
+def starter(sandbox, cmd, worktree, env, home, reads, hosts=()) -> Callable[[str], AbstractContextManager[Start]]:
     """-> the context factory of one run, called with the output dir of each attempt: SANDBOX (entered) with the Box of the run, or unboxed when it is None.
-    ENV: the environment of the session with the scratch dir, its Vibe home and the report. READS: (the folders, the files) the session only reads."""
+    ENV: the environment of the session with the scratch dir, its Vibe home and the report. READS: (the folders, the files) the session only reads.
+    HOSTS: the API hosts of its provider, the only ones it reaches."""
     if sandbox is None:
         return unboxed
     program = shutil.which(cmd[0], path=env.get("PATH")) or cmd[0]
@@ -442,6 +466,7 @@ def starter(sandbox, cmd, worktree, env, home, reads) -> Callable[[str], Abstrac
             job_home=env[VIBE_HOME_ENV],
             logs=[os.path.join(env[VIBE_HOME_ENV], name) for name in HOOK_LOGS],
             path=env.get("PATH", ""),
+            hosts=hosts,
         )
     )
 

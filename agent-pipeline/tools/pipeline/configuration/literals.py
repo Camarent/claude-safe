@@ -84,6 +84,7 @@ PRICES_TABLE = (
 CLAUDE_PROVIDER = "claude"  # the provider every role runs on unless the router names another (providers.py)
 VIBE_PROVIDER = "vibe"  # the Mistral Vibe provider (provider_vibe.py)
 KNOWN_PROVIDERS = (CLAUDE_PROVIDER, VIBE_PROVIDER)  # every provider the code knows; the PROVIDERS setting enables a subset
+PROVIDER_API_HOSTS = {VIBE_PROVIDER: ("api.mistral.ai",)}  # the hosts a sandboxed session of a provider reaches, on port 443; no other (net_filter.py)
 MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on
 PROVIDERS = (
     CLAUDE_PROVIDER,
