@@ -33,6 +33,28 @@ def _first_line(text: str) -> str:
     return next((line.strip() for line in text.splitlines() if line.strip()), "")
 
 
+def _test_lines_red(sink: dict[str, str], v: str, note: str, cwd: str | None, step: str) -> bool:
+    """-> True when the Test lines are not green; the red why (and log, for a refused or red Test line) go in SINK."""
+    # a cached pass of the same tree (CACHED_GREEN_NOTE) still counts green; only the NOT_GREEN_SKIP_NOTES do not
+    skip = next((n for n in NOT_GREEN_SKIP_NOTES if n in note), "")  # the skip note itself: it may follow the green Test lines
+    if v == "DONE" and cwd and not skip:
+        return False
+    sink["why"] = skip or _first_line(note) or f"no job worktree for {step}"
+    if v != "DONE" and cwd and not skip:  # a refused or red Test line: its note holds the command and its output
+        sink["log"] = note
+    return True
+
+
+def _gates_red(sink: dict[str, str], results: list) -> bool:
+    """-> True when a gate of RESULTS exited non-zero; the first red gate goes in SINK as why, every red one as log."""
+    red_gates = [r for r in results if r[1]]
+    if not red_gates:
+        return False
+    sink["why"] = f"gate `{red_gates[0][0]}` exited {red_gates[0][1]}"
+    sink["log"] = "\n\n".join(f"$ {c}\nexit {rc}\n{text}" for c, rc, _, text in red_gates)
+    return True
+
+
 def _checks_green(a, red: dict[str, str] | None = None):
     """-> (note, gate command count) when the task's Test lines and gates are green, else None. RED (optional) gets "why" and "log"."""
     import testrun  # lazy: imports wt, which imports this package
@@ -41,20 +63,12 @@ def _checks_green(a, red: dict[str, str] | None = None):
     sink = {} if red is None else red
     v, note = testrun.run(a.stage, a.step, os.path.abspath(a.dir))
     cwd = testrun.workdir(a.dir, a.stage, a.step)
-    # a cached pass of the same tree (CACHED_GREEN_NOTE) still counts green; only the NOT_GREEN_SKIP_NOTES do not
-    skipped = any(n in note for n in NOT_GREEN_SKIP_NOTES)
-    if v != "DONE" or skipped or not cwd:
-        sink["why"] = _first_line(note) or f"no job worktree for {a.step}"
-        if v != "DONE" and cwd and not skipped:  # a refused or red Test line: its note holds the command and its output
-            sink["log"] = note
+    if _test_lines_red(sink, v, note, cwd, a.step):
         return None
     cfg = project(a.dir)
     cmds = final_check.commands(cfg)
     results = final_check.run_all(cmds, cwd, {**os.environ, **test_env(cfg, a.dir)}, groups=final_check.gate_groups(cfg), workspace=a.dir) if cmds else []
-    red_gates = [r for r in results if r[1]]
-    if red_gates:
-        sink["why"] = f"gate `{red_gates[0][0]}` exited {red_gates[0][1]}"
-        sink["log"] = "\n\n".join(f"$ {c}\nexit {rc}\n{text}" for c, rc, _, text in red_gates)
+    if _gates_red(sink, results):
         return None
     return note, len(cmds)
 

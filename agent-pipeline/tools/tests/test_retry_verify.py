@@ -216,6 +216,16 @@ class RetryVerifyWhyTest(unittest.TestCase):
         self.assertNotIn("scripts/dev.sh", out["why"])
         self.assert_nothing_recorded()
 
+    def test_skip_note_after_green_lines_is_the_why_not_the_green_line(self):
+        from pipeline.configuration import NO_DIFF_NOTE
+
+        self.fake_testrun.return_value = ("DONE", f"1 Test line(s) green in /wt\n{NO_DIFF_NOTE}")
+        out = self.verify()
+        self.assertIn(NO_DIFF_NOTE, out["why"])
+        self.assertNotIn("green", out["why"])
+        self.assertNotIn("scripts/dev.sh", out["why"])
+        self.assert_nothing_recorded()
+
     def test_no_job_worktree_says_so_and_names_no_command(self):
         import testrun
 
