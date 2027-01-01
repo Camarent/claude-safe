@@ -122,12 +122,28 @@ class TestChangedTestFiles(unittest.TestCase):
                 self.assertNotIn("not run", note)
 
     def test_a_changed_test_a_test_line_may_filter_is_listed_when_no_command_takes_it(self):
-        listed = f"{self.LISTED} (no command takes it; a Test line runs only some of its tests, picked by name)"
+        listed = f"{self.LISTED} (no command takes it; a Test line runs only some of its tests, picked by name or by marker)"
         for line in self.FILTERS:
             with self.subTest(line):
                 verdict, note, calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED], cfg="")
                 self.assertEqual((verdict, len(calls)), ("DONE", 1))
                 self.assertIn(listed, note)
+
+    def test_a_changed_test_a_marker_line_names_runs_again_without_the_marker(self):
+        verdict, note, calls = self.run_case(f"Test: python -m pytest -m browser {self.LISTED}\n", [self.NEW], [self.LISTED])
+        self.assertEqual((verdict, calls[1:]), ("DONE", [["runtests", self.LISTED]]))
+        self.assertNotIn("not run", note)
+
+    def test_a_changed_test_no_test_line_names_runs_without_the_marker_of_another_line(self):
+        verdict, note, calls = self.run_case(f"Test: python -m pytest -m browser {self.NEW}\n", [self.NEW], [self.LISTED])
+        self.assertEqual((verdict, calls[1:]), ("DONE", [["runtests", self.LISTED]]))
+        self.assertNotIn("not run", note)
+
+    def test_a_module_flag_or_an_empty_marker_is_a_full_run_of_the_changed_test(self):
+        for line in (f"Test: python -m pytest {self.LISTED}\n", f'Test: python -m pytest -m "" {self.LISTED}\n'):
+            with self.subTest(line):
+                verdict, _note, calls = self.run_case(line, [self.NEW], [self.LISTED])
+                self.assertEqual((verdict, len(calls)), ("DONE", 1))
 
     def test_a_changed_test_that_also_ran_in_full_does_not_run_again(self):
         for more, runs in ((f"Test: runtests {self.LISTED}\n", 2), (f"Affected tests: {self.LISTED}\n", 2)):
