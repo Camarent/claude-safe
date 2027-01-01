@@ -17,7 +17,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
 - With a missing or doubled mark, the next id is the highest of all marks and of every entry id, plus one.
 - Any other line is unparsed. It is kept byte for byte, listed and reported, and never batched.
 - Commands of `cs-backlog`:
-  - `add --kind K --problem TEXT --done TEXT [--src S ...]` prints the new entry line. A duplicate or an entry that reports finished work is refused.
+  - `add --kind K --problem TEXT --done TEXT [--src S ...]` prints the new entry line. A duplicate or an entry that reports finished work is refused. How to write an entry the loop can run with no person: `agent-pipeline/practices/backlog-entry.md` (`BACKLOG_ENTRY_GUIDE`), which its `--help` names.
   - `seen ID [--cost USD] [--minutes M] [--src S ...]` adds what the problem cost this time to the entry, in place of a second entry, and prints the line. The caller decides which entry it is: the wording of two reports always differs. One call adds at most `BACKLOG_SEEN_MAX_USD` and `BACKLOG_SEEN_MAX_MIN`.
   - `list` prints the open entries, the blocked ones with their reason, and the unparsed lines.
   - `close ID` removes the entry.

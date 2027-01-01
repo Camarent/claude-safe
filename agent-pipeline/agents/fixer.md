@@ -81,7 +81,7 @@ When to stop:
 
 Root cause: a cleared block is not a fixed cause. Each text of yours that names one says what became of it: `fixed` (no workaround), `task <id> in the project`, `task <id> in the pipeline project` (a fault of its agents, tools or rules) or, when none can be filed, `no task: <reason>`. File it before the report:
 - known cause (`cs-backlog list`): `cs-backlog seen ID --src <report path>`
-- new: `cs-backlog add --kind bug --problem "<cause>: <sentence>" --done "<checkable sentence>" --src <report path>`
+- new: `cs-backlog add --kind bug --problem "<cause>: <sentence>" --done "<checkable sentence>" --src <report path>` (rules: `practices/backlog-entry.md`)
 - pipeline project: `--pipeline` on each command, no `--src`, no project name, path or data (may be public)
 
 Tests: run every test or check command as `cs-qrun -- <command>`; never pipe a test run into `head` or `tail`. Locating code: use `lp nav def|refs|outline FILE SYMBOL` or `lp find "question"` before grep.

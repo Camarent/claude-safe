@@ -28,7 +28,7 @@ claude-safe/                      git repo (master is the only long-lived branch
 - A new setting goes in its area module (the `configuration/` module of its topic, with its `PROJECT_DEFAULTS` entry); the gathering module (`defaults.py`) only merges the area dicts. `verdicts.py` holds only verdict words, verdict word tables, role names and the role table.
 - Local-model-only code goes in `tools/localmodel/`; core must work with Strata down.
 - Parked = `parked/<name>/` + a MANIFEST entry; dead experiments are deleted (history and tags are the archive).
-- Open pipeline work is filed with `cs-backlog add` then listed with `cs-backlog list`; a parked feature gets a backlog entry, not a line in a practice file.
+- Open pipeline work is filed with `cs-backlog add` (how: `practices/backlog-entry.md`), then listed with `cs-backlog list`; a parked feature gets a backlog entry, not a line in a practice file.
 - Every test runs by default: there is no opt-in timing skip. Plan check refuses a `Test:` line that names a test file with `timing_sensitive` or `TIMING_TESTS` guards (`timing-guard:`).
 - A test file that imports `pipeline` or `tests` puts the tools dir on `sys.path` above that import (`sys.path.insert(0, ...)` as in `test_gate_source_guards.py`). A single test file run alone, without the pyproject pythonpath, otherwise fails with ModuleNotFoundError. The guard `test_tests_syspath_guard.py` (`EXEMPT_UNTIL_FIXED`) fails a file that breaks this rule.
 - A test with no assertion needs the `# noassert:` marker and a reason on its def line or the line above; `pipeline/empty_tests.py` (testrun gate) reports the others.

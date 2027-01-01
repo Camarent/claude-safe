@@ -1,6 +1,8 @@
 """Named settings of `cs-backlog` (tools/cs_backlog.py): the backlog.md entry kinds, field labels, size limits, the lock wait, the agent subcommands and the tool names."""
 
-from .paths import cs_names
+import os
+
+from .paths import PRACTICES_DIR, cs_names
 
 BACKLOG_KINDS = ("bug", "change", "lesson", "nit", "docs")  # the kinds a backlog.md entry may carry; `cs-backlog add` refuses any other
 BACKLOG_NIT_KIND = "nit"  # the kind of a backlog entry filed from a leftover review nit (nits_store.file_feature_nits)
@@ -8,6 +10,7 @@ BACKLOG_NIT_DONE = "fixed by review {rid}"  # the done text of a filed nit entry
 BACKLOG_FEATURE_KIND = "feature"  # the kind of a queued feature: a big job with its own brief, run alone; not one of BACKLOG_KINDS
 BACKLOG_PROBLEM_MAX = 200  # most characters of an entry's problem text
 BACKLOG_DONE_MAX = 200  # most characters of an entry's done text
+BACKLOG_ENTRY_GUIDE = os.path.join(PRACTICES_DIR, "backlog-entry.md")  # how to write an entry; `cs-backlog add --help` and the retro prompt name it
 BACKLOG_FIELD_SEP = " | "  # the text between two fields of one rendered entry line
 BACKLOG_FIELD_DONE = "done"  # the label of the done field in a rendered entry
 BACKLOG_FIELD_SRC = "src"  # the label of the source field (where the entry was filed from)

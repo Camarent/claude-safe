@@ -1,5 +1,6 @@
 """Named settings of the unattended backlog.md loop (tools/cs_backlog_loop.py): the state folder and its files, batch phases, the systemd timer, the Telegram sender and the loop's project setting."""
 
+from .backlog import BACKLOG_ENTRY_GUIDE
 from .layout import BLOCKED_FILE, GAPS_FILE
 
 BACKLOG_LOOP_BLOCK_FILES = (BLOCKED_FILE, GAPS_FILE)  # the block files of a batch folder, in the order a retry prompt names them, when present
@@ -54,7 +55,8 @@ BACKLOG_RETRO_PROMPT = (  # the prompt of a retro session: it files tasks and ne
     "Take the three costliest `top-cost` signals over all files; when there are fewer, fill up with other signals. "
     "Find the root cause of each in the logs and fix reports of the batch. Fix nothing and change no code: file a task. "
     "One root cause is one task, also when several signals show it: a task that a fix report names for it is its task. "
-    "Else look for it in `cs-backlog list` and in `cs-backlog list --pipeline`, and only when neither has it, run `cs-backlog add`. "
+    "Else look for it in `cs-backlog list` and in `cs-backlog list --pipeline`, and only when neither has it, run `cs-backlog add` "
+    f"by the rules of {BACKLOG_ENTRY_GUIDE}. "
     "Then run `cs-backlog seen ID --cost USD --minutes M` once for the task, with the numbers of its signals. "
     "A fault of the pipeline (its agents, tools or rules) goes to the pipeline project: use `--pipeline` on each of these commands. "
     "That backlog may be public: write no project name, path or data there, and no `--src`. "
