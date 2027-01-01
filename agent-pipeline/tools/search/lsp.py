@@ -22,7 +22,7 @@ import sys
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 # lsp.py also runs as a script (python -I search/lsp.py): the tools root is not on sys.path before the insert above
-from pipeline.configuration import NAV_SKIP_DIRS, OUTLINE_IN, tool_setting  # the tools root is on sys.path (inserted above)
+from pipeline.configuration import IMPORTED_KIND, NAV_SKIP_DIRS, OUTLINE_IN, VALUE_KINDS, tool_setting  # the tools root is on sys.path (inserted above)
 from pipeline.util import swallowed
 
 from search import ask_code, ask_index, checkouts, ctags
@@ -311,14 +311,34 @@ def _cmd_hover(c, a, f, lang, root):
     return 0
 
 
+IMPORT_HEAD = re.compile(r"\s*(import|from|use)\b|\s*export\s*(type\s*)?[{*]")  # the first line of a statement that names what other files define
+
+
+def _import_lines(c, f) -> set[int]:
+    """-> the lines of F (from 0) that belong to an import or a re-export: a line that opens one, a folding range that starts on such a line, and each range
+    the server itself calls "imports". A server without folding ranges gives the opening lines only."""
+    with open(f, encoding="utf-8", errors="replace") as source:
+        heads = {n for n, line in enumerate(source) if IMPORT_HEAD.match(line)}
+    try:
+        folds = c.req("textDocument/foldingRange", {"textDocument": {"uri": uri(f)}}) or []
+    except RuntimeError:  # the server has no folding ranges
+        folds = []
+    inside = (range(x["startLine"], x["endLine"] + 1) for x in folds if x.get("kind") == "imports" or x["startLine"] in heads)
+    return heads.union(*inside)
+
+
 def _cmd_outline(c, a, f, lang, root):
     # A file with no symbols (empty file) waits the whole budget (2.5 s + wait_extra) before rc 0: an empty answer cannot be told from "still loading".
     wait_extra = _open_for(c, "outline", f, lang, root)
     syms = _ask_req(c, "textDocument/documentSymbol", {"textDocument": {"uri": uri(f)}}, lambda r: r or [], lambda r: len(r) > 0, 2.5 + wait_extra)
+    imported = _import_lines(c, f) if any(KIND.get(s["kind"]) in VALUE_KINDS for s in syms) else set()
     for s in syms:
         rg = s.get("selectionRange") or s["location"]["range"]
+        kind = KIND.get(s["kind"], "sym")
+        if kind in VALUE_KINDS and rg["start"]["line"] in imported:
+            kind = IMPORTED_KIND  # some servers list an imported name as a variable
         inside = f"{OUTLINE_IN}{s['containerName']}" if s.get("containerName") else ""
-        print(f"{rg['start']['line'] + 1}:{rg['start']['character'] + 1}  {KIND.get(s['kind'], 'sym')} {s['name']}{inside}")
+        print(f"{rg['start']['line'] + 1}:{rg['start']['character'] + 1}  {kind} {s['name']}{inside}")
     return 0
 
 

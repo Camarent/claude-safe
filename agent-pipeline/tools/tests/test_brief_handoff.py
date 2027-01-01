@@ -292,18 +292,50 @@ class CodeMap(unittest.TestCase):
             "1:14  variable load\n2:9  variable inner  in load\n3:18  function map() callback  in load\n5:7  variable LIMIT\n6:1  class Box\n"
             "7:3  property size  in Box\n8:3  method open  in Box\n10:1  function run\n10:31  variable z  in run\n"
         )
-        self.assertIn("src/m0.py: load@1 LIMIT@5 Box@6 open@8 run@10\n", self.map("Predicted paths: src/m0.py\n", outline))
+        self.assertIn("src/m0.py: Box@6 open@8 run@10 load@1 LIMIT@5\n", self.map("Predicted paths: src/m0.py\n", outline))
 
     def test_a_go_file_is_listed_with_its_methods(self):
         outline = "3:6  struct Store\n5:7  const Max\n7:5  variable cache\n9:1  method (*Store).Load\n12:1  method (Store).Size\n14:1  function New\n"
-        self.assertIn("src/m0.py: Store@3 Max@5 cache@7 Load@9 Size@12 New@14\n", self.map("Predicted paths: src/m0.py\n", outline))
+        self.assertIn("src/m0.py: Store@3 Load@9 Size@12 New@14 Max@5 cache@7\n", self.map("Predicted paths: src/m0.py\n", outline))
+
+    def outline(self, source, syms, folds):
+        """-> what `lp nav outline` prints for the file text SOURCE when the server answers SYMS [(line from 0, kind number, name)] and FOLDS."""
+        path = Path(self.d, "src", "x.ts")
+        path.write_text(source, encoding="utf-8")
+        rows = [{"name": name, "kind": kind, "location": {"range": {"start": {"line": line, "character": 2}}}} for line, kind, name in syms]
+        client = mock.Mock()
+        client.req.side_effect = folds if isinstance(folds, Exception) else None
+        client.req.return_value = folds
+        out = io.StringIO()
+        with mock.patch.multiple(lsp, _open_for=lambda *_: 0, _ask_req=lambda *_a, **_k: rows), contextlib.redirect_stdout(out):
+            lsp._cmd_outline(client, None, str(path), "ts", self.d)
+        return out.getvalue()
+
+    def test_imported_names_are_no_definitions(self):
+        source = 'import { a } from "./a";\nimport {\n  b,\n  c,\n} from "./b";\nexport {\n  d,\n} from "./d";\nconst {\n  e,\n} = a;\nfunction run() {}\n'
+        syms = [(0, 13, "a"), (2, 13, "b"), (3, 13, "c"), (6, 13, "d"), (9, 13, "e"), (11, 12, "run")]
+        folds = [{"startLine": 1, "endLine": 4}, {"startLine": 5, "endLine": 7}, {"startLine": 8, "endLine": 10}]
+        out = self.outline(source, syms, folds)
+        self.assertIn("3:3  import b\n", out)
+        self.assertIn("src/m0.py: run@12 e@10\n", self.map("Predicted paths: src/m0.py\n", out))
+
+    def test_a_range_the_server_calls_imports_counts_and_a_server_without_ranges_is_no_error(self):
+        syms = [(1, 13, "a"), (3, 13, "b")]
+        source = 'bring {\n  a,\n} "./a"\nconst b = 1;\n'
+        self.assertEqual(self.outline(source, syms, [{"startLine": 0, "endLine": 2, "kind": "imports"}]), "2:3  import a\n4:3  variable b\n")
+        self.assertEqual(self.outline(source, syms, RuntimeError("Unhandled method")), "2:3  variable a\n4:3  variable b\n")
+
+    def test_the_limit_drops_values_before_functions(self):
+        out = self.map("Predicted paths: src/m0.py\n", "".join(f"{n}:1  const V{n}\n" for n in range(1, 60)) + "70:1  function last\n")
+        self.assertIn("src/m0.py: last@70 V1@1 ", out)
+        self.assertIn("V39@39 +20\n", out)
 
     def test_the_outline_names_the_symbol_that_holds_a_local(self):
         start = {"start": {"line": 1, "character": 8}}
         syms = [{"name": "inner", "kind": 13, "containerName": "load", "location": {"range": start}}, {"name": "load", "kind": 13, "selectionRange": start}]
         out = io.StringIO()
         with mock.patch.multiple(lsp, _open_for=lambda *_: 0, _ask_req=lambda *_a, **_k: syms), contextlib.redirect_stdout(out):
-            lsp._cmd_outline(None, None, "x.ts", "ts", str(self.d))
+            lsp._cmd_outline(mock.Mock(**{"req.return_value": []}), None, str(Path(self.d, "src", "m0.py")), "ts", str(self.d))
         self.assertEqual(out.getvalue(), "2:9  variable inner  in load\n2:9  variable load\n")
 
     def test_every_predicted_file_is_listed(self):

@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from codenames import code_name, hit_file
-from pipeline.configuration import CODE_MARK_MAX_CHARS, CODE_MARK_MIN_CHARS, OUTLINE_FIELDS, OUTLINE_IN
+from pipeline.configuration import CODE_MARK_MAX_CHARS, CODE_MARK_MIN_CHARS, OUTLINE_FIELDS, OUTLINE_IN, VALUE_KINDS
 
 from search.lpcall import lp
 
@@ -61,7 +61,6 @@ SYMBOL_FIELDS = 3  # of a symbol hit: place, kind, name
 DEF_KINDS = {"function", "method", "class", "struct", "enum", "interface", "trait", "module", "namespace", "type", "constructor", "impl"}
 
 
-VALUE_KINDS = {"variable", "const"}  # definitions only at the top of a file: below it they are locals
 GO_RECEIVER_RE = re.compile(r"^\([^()]*\)\.")  # `(*Store).Load`
 
 
@@ -82,15 +81,18 @@ def parse_outline(lines):
 
 
 def definitions(outline, only=None, values=False):
-    """[(line, name)] of real definitions: no locals, properties, anonymous or callback entries; `only(line)` narrows to some lines. VALUES: the variables and
-    constants at the top of the file too (`export const load = () => ...` is one)."""
-    seen, out = set(), []
+    """[(line, name)] of real definitions: no locals, properties, anonymous or callback entries; `only(line)` narrows to some lines.
+    VALUES: then the variables and constants at the top of the file (`export const load = () => ...` is one; below the top they are locals), so that a
+    limit drops them first."""
+    seen: set[str] = set()
+    out: list[tuple[int, str]] = []
+    tail: list[tuple[int, str]] = []
     for ln, kind, name, top in _outline_rows(outline):
         known = kind in DEF_KINDS or (values and top and kind in VALUE_KINDS)
         if known and "(" not in name and "<" not in name and "callback" not in name and name not in seen and (only is None or only(ln)):
             seen.add(name)
-            out.append((ln, name))
-    return out
+            (out if kind in DEF_KINDS else tail).append((ln, name))
+    return out + tail
 
 
 def outline_lines(repo, files, limit=12, values=False):
