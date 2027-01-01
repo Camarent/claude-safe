@@ -469,7 +469,7 @@ class RemoveHomeTests(unittest.TestCase):
         Path(pkg, "plugin.json").write_text("{}")
         os.chmod(os.path.join(pkg, "plugin.json"), 0o444)
         os.chmod(pkg, 0o555)
-        pv._remove_home(home)
+        vibe_guard.remove_home(home)
         self.assertFalse(os.path.exists(home))
 
 

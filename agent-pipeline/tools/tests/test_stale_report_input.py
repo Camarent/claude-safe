@@ -72,10 +72,9 @@ class StaleReportInputTest(unittest.TestCase):
     def test_vibe_retries_and_the_claude_fallback_start_without_it(self):
         report = self.tmp / "report-a1.md"
         fake = self._stale(report, "rate", "crash", "ok")
+        vibe = {"vibe_cmd": fake, "sleep": lambda _s: None, "sandbox": None}  # the fake writes its log beside the checkout
         with mock.patch.object(routed_session, "_route_row", return_value=ROUTE):
-            out = routed_session.session(
-                self._args(), str(self.tmp), 60, env_extra={ENV_REPORT_FILE: str(report)}, vibe={"vibe_cmd": fake, "sleep": lambda _s: None}
-            )
+            out = routed_session.session(self._args(), str(self.tmp), 60, env_extra={ENV_REPORT_FILE: str(report)}, vibe=vibe)
         self.assertEqual((out["provider"], self._seen()), (CLAUDE_PROVIDER, [False, False, False]))
 
     def test_an_outer_session_keeps_its_own_input(self):

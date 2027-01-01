@@ -7,7 +7,7 @@ from . import claude, plan_check, plan_check_stage, plan_review
 from . import session as session_mod
 from .configuration import PLAN_REVIEW_GAPS_FILE, PLAN_REVIEW_REPORT_FILE, project
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
-from .configuration.verdicts import PLAN_REVIEWER
+from .configuration.verdicts import ARCHITECT, PLAN_REVIEWER
 from .plan_files import tasks_path
 from .plan_run import PLAN_FIX
 from .report_input import reports_env
@@ -40,7 +40,8 @@ def review(a, plan: PhasePlan, kind: str) -> list[str]:
 
     def ask_architect(note) -> None:
         text = f"{plan.prompt}\n\n{note}\nRun `plan.py check --stage {plan.stage}` until it prints OK."
-        session_mod.session_of(a)(claude.claude_args("architect", None, None, text, a.dir), a.dir, None, role=PLAN_FIX)
+        args = claude.claude_args(ARCHITECT, None, None, text, a.dir)
+        session_mod.session_of(a)(args, a.dir, None, role=PLAN_FIX, env_extra=session_mod.plan_env(ARCHITECT, plan.folder))
 
     def dispatch(model, k) -> str:
         return ask_reviewer(model, plan_review.build_prompt(k, a.feature, report_path, ui=ui))

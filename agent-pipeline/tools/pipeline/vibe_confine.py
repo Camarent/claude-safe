@@ -13,15 +13,17 @@ import shlex
 import sys
 
 from . import report_guard
-from .configuration import HOOK_LIMIT_ARG, HOOK_MARK_ARG, HOOK_MIN_ARGS, HOOK_STATE_ARG, PRACTICES_DIR, TOOLS_DIR, report_input_path
+from .configuration import AGENT_TOOL_TIMEOUT_S, HOOK_LIMIT_ARG, HOOK_MARK_ARG, HOOK_MIN_ARGS, HOOK_STATE_ARG, PRACTICES_DIR, TOOLS_DIR, report_input_path
+from .configuration.vibe_sandbox import SANDBOX_ARG
+from .gate_record import QRUN_NAMES
 from .shellwords import segments_of, substitution_bodies
+from .vibe_behaviour import behaviour_reason, command_words_reason
 from .vibe_brace import (
     BRACE_LIST_RE,
     GLOB_CHARS_RE,
     RECURSIVE_READ_CMD_RE,
     backtick_deny,
     backtick_read,
-    command_word_reason,
     find_brace_list,
     find_hidden_deny,
     find_hidden_word,
@@ -283,17 +285,6 @@ def _redirect_reason(cmd, worktree, scratch, report="") -> str:
     return ""
 
 
-def _command_words_reason(cmd) -> str:
-    """-> '' when no command of CMD has a `$` in its command word, else the deny text.
-    Each command is cut at its separators as a whole (not per segment), so a substitution in quotes stays one word."""
-    for text, _ in shell_commands(cmd):
-        for argv in (xargs_argv(text, keep_path=True), argv_of(text, keep_path=True)):
-            why = command_word_reason(argv, cmd)
-            if why:
-                return why
-    return ""
-
-
 def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks.
     A shell `-c` string and the body of a `$(...)` or backtick substitution (inside double quotes too)
@@ -301,7 +292,7 @@ def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
     (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes
     is not checked (LIMIT in the config comment)."""
     segs = segments_of(cmd)
-    why = _command_words_reason(cmd) or env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd, worktree) or _xargs_brace_reason(cmd, worktree)
+    why = command_words_reason(cmd) or env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd, worktree) or _xargs_brace_reason(cmd, worktree)
     if why:
         return why
     only_reads = reads_only(cmd, segs)  # a cd into the stage dir or a read dir only when nothing else in CMD can write there
@@ -359,11 +350,12 @@ def _path_key_reason(tool, args, worktree) -> str:
     return ""
 
 
-def check(data, worktree, scratch, report="", read="", outputs=(), agent="") -> str:
+def check(data, worktree, scratch, report="", read="", outputs=(), agent="", sandboxed=False) -> str:
     """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason.
     REPORT: the one report path the brief names (or '').
     READ: the project work dir a recursive read may reach (or ''); it is a read root only, no write is allowed there.
-    OUTPUTS: the listed Outputs files (vibe_outputs). AGENT: the session's agent; one that writes only its report is held to that (report_guard)."""
+    OUTPUTS: the listed Outputs files (vibe_outputs). AGENT: the session's agent; one that writes only its report is held to that (report_guard).
+    SANDBOXED: the session runs in vibe_sandbox, whose mounts bound every path, so a bash call keeps only the behaviour rules."""
     tool = data.get("tool_name")
     args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:
@@ -381,7 +373,7 @@ def check(data, worktree, scratch, report="", read="", outputs=(), agent="") -> 
                 "bash call has no usable command string; the call is denied. Pass the command as a string.",
                 "`command` set to a string such as `ls DIR`.",
             )
-        return _bash_reason(cmd, worktree, scratch, read, report)
+        return behaviour_reason(cmd) if sandboxed else _bash_reason(cmd, worktree, scratch, read, report)
     return ""
 
 
@@ -396,6 +388,18 @@ def _rewritten(data, worktree):
     if new is None:
         return False, data
     return True, {**data, "tool_input": {**tool_input, "command": new}}
+
+
+def _with_run_time(data):
+    """-> (True, DATA with the timeout of an agent's shell call) when a cs-qrun call gives a shorter one of its own, else (False, DATA):
+    cs-qrun ends a run itself, and a kill before that loses its output."""
+    args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    given, cmd = args.get("timeout"), args.get("command")
+    if data.get("tool_name") not in BASH_TOOLS or not isinstance(cmd, str) or not isinstance(given, int | float) or given >= AGENT_TOOL_TIMEOUT_S:
+        return False, data
+    if not any(name in cmd for name in QRUN_NAMES):
+        return False, data
+    return True, {**data, "tool_input": {**args, "timeout": AGENT_TOOL_TIMEOUT_S}}
 
 
 def _json_in():
@@ -460,7 +464,10 @@ def hook_main(argv) -> int:
     try:
         data = _json_in()
         rewritten, data = _rewritten(data, os.path.abspath(worktree))
-        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), _report_arg(argv), _read_arg(argv), outputs_arg(argv), _agent_arg(argv))
+        longer, data = _with_run_time(data)
+        rewritten = rewritten or longer
+        named = (_report_arg(argv), _read_arg(argv), outputs_arg(argv), _agent_arg(argv), SANDBOX_ARG in argv[4:])
+        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), *named)
         record_call(data, state)
     except (ValueError, OSError) as err:
         why = f"hook input cannot be checked ({err}); the call is denied."

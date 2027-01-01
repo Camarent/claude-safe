@@ -39,6 +39,7 @@ GATE_SLOT_WAIT_MAX_S = (
 MERGE_SLOT_WAIT_MAX_S = GATE_SLOT_WAIT_MAX_S / 2  # the same for each of the two parts of a merge step: its gate and the Test lines of the merged tasks
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 # the pool of test workers that all test runs of one user share (worker_pool.py)
+GATE_RECORD_LINE_MAX = 256 * 1024  # most bytes of one line of the gate-run log; a longer one is no record (gate_record.py)
 WORKER_POOL_DIR = "cs-test-workers"  # its folder of worker files, with the user id behind it
 TEST_WORKER_MB = 512  # free memory one test worker needs before it may start, in MB; tool setting test_worker_mb, 0 = no shared pool
 WORKER_WAIT_MAX_S = 120.0  # most seconds a test run waits for enough workers before it starts with fewer; the time limit of a qrun covers this wait too

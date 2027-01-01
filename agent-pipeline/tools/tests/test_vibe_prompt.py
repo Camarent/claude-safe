@@ -278,7 +278,7 @@ class SessionInputsTest(unittest.TestCase):
         prompt, _, _ = vibe_prompt.session_inputs(["-p", "--agent", "fixture", "--", "T"], self.tmp.name, scratch=scratch)
         self.assertIn(f"`{self.tmp.name}` (the job worktree)", prompt)
         self.assertIn(f"`{scratch}` (the scratch folder", prompt)
-        self.assertIn("`grep -r`) outside the worktree is refused", prompt)
+        self.assertIn("`grep -r`) outside the worktree and the read folders is refused", prompt)
         prompt, _, _ = vibe_prompt.session_inputs(["-p", "--agent", "fixture", "--", "T"], self.tmp.name)
         self.assertNotIn("scratch folder, for temp files", prompt)  # a session with no scratch folder names none
 

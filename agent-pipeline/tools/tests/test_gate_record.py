@@ -20,6 +20,27 @@ def git(cwd, *args):
     return subprocess.run(["git", *IDENT, "-C", cwd, *args], capture_output=True, text=True, check=True).stdout
 
 
+class TestStrictLog(unittest.TestCase):
+    def test_a_line_that_is_no_record_is_skipped_and_never_raises(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "log")
+            good = b'{"cmd": ["a"], "tree": "1", "rc": 0}'
+            junk = [
+                b'{"cmd": ["\xed\xa0\x80"], "tree": "1"}',
+                b'{"cmd": ["\\ud800"], "tree": "1"}',
+                b"[" * 200000,
+                b'{"cmd": ["' + b"a" * G.GATE_RECORD_LINE_MAX + b'"], "tree": "1"}',
+                b'{"cmd": "a", "tree": "1"}',
+                b'{"cmd": [1], "tree": "1"}',
+                b'{"cmd": ["a"]}',
+                b"[1]",
+                b"",
+            ]
+            with open(path, "wb") as f:
+                f.write(b"\n".join([*junk, good, *junk]))
+            self.assertEqual(G._entries(path), [json.loads(good)])
+
+
 class TestTreeHash(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

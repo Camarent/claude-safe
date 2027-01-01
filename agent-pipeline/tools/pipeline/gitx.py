@@ -13,11 +13,75 @@ from .configuration import (
     GIT_LOCK_RETRY_CMDS,
     GIT_LOCK_RETRY_MAX,
     GIT_LOCK_RETRY_S,
+    GIT_LONG_TIMEOUT_S,
+    GIT_QUICK_TIMEOUT_S,
     GIT_REFLOG_ENV,
     GIT_REFLOG_PIPELINE,
     GIT_SAFE_DIR_ARGS,
     GIT_TIMEOUT_S,
 )
+from .configuration.vibe_sandbox import SESSION_GIT_ARGS, SESSION_MARK
+
+
+def _marked(git_folder) -> list[str] | None:
+    """-> the folders sandboxed sessions named in their marks in GIT_FOLDER, None when it has no mark. It is a real git folder, which no session can write."""
+    found = None
+    try:
+        for name in os.listdir(git_folder):
+            if name.startswith(SESSION_MARK):
+                with open(os.path.join(git_folder, name), encoding="utf-8") as f:
+                    found = [*(found or []), *f.read().splitlines()]
+    except OSError:  # no git folder, or a mark that just went
+        return found
+    return found
+
+
+def _git_folder(folder) -> str:
+    """-> the git folder of the checkout FOLDER, "" when it is none."""
+    dot = os.path.join(folder, ".git")
+    if os.path.isdir(dot):
+        return dot
+    try:
+        with open(dot, encoding="utf-8", errors="replace") as f:
+            return os.path.join(folder, f.read().removeprefix("gitdir:").strip())
+    except OSError:
+        return ""
+
+
+def _session_args(repo) -> tuple[str, ...]:
+    """-> the git options for the folder REPO when a sandboxed session worked in its checkout or works in one around it, else none."""
+    args: tuple[str, ...] = ()
+    folder, nearest = os.path.abspath(repo), True
+    while True:
+        own = _git_folder(folder)
+        writable = _marked(own) if own else None
+        if writable is not None:
+            args = (*SESSION_GIT_ARGS, *(_hooks_args(folder, own, writable) if nearest and writable else args[len(SESSION_GIT_ARGS) :]))
+        nearest = nearest and not own
+        if folder == (folder := os.path.dirname(folder)):
+            return args
+
+
+def _hooks_args(folder, own, writable) -> tuple[str, ...]:
+    """-> the options that keep the project's hooks on in the linked worktree FOLDER with the git folder OWN, but not from a folder a session could write:
+    when core.hooksPath leads into one of WRITABLE, git uses the default hooks folder. Any other hooksPath stays: the settings and that folder were
+    read-only for the session."""
+    r = subprocess.run(
+        ["git", *GIT_SAFE_DIR_ARGS, "-C", folder, "config", "--type=path", "--get", "core.hooksPath"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=GIT_QUICK_TIMEOUT_S,
+        check=False,
+    )
+    path = os.path.realpath(os.path.join(folder, r.stdout.rstrip("\n")))
+    planted = r.returncode == 0 and any(os.path.commonpath((path, real)) == real for real in map(os.path.realpath, writable))
+    return ("-c", f"core.hooksPath={os.path.join(os.path.dirname(os.path.dirname(own)), 'hooks')}") if planted else ()
+
+
+def _safe_args(repo) -> tuple[str, ...]:
+    """-> the options in front of every git call on REPO: any owner is fine, and after a sandboxed session no program the session could plant runs."""
+    return (*GIT_SAFE_DIR_ARGS, *_session_args(repo))
 
 
 def _reflog_env(args, env):
@@ -35,7 +99,7 @@ def _reflog_env(args, env):
 def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subprocess.CompletedProcess:
     """git -C repo args -> CompletedProcess (STDIN_TEXT goes to stdin, ENV replaces the environment when given; text, never raises on a non-zero exit; a timeout raises subprocess.TimeoutExpired)."""
     return subprocess.run(
-        ["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args],
+        ["git", *_safe_args(repo), "-C", repo, *args],
         capture_output=True,
         text=True,
         errors="replace",
@@ -50,13 +114,21 @@ def run_stream(repo, *args, timeout=GIT_TIMEOUT_S) -> subprocess.CompletedProces
     """`run` with stdout left on the terminal (a commit's hook output shows as it runs).
     stderr is captured, so the caller can read a lock failure and print it."""
     return subprocess.run(
-        ["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args],
+        ["git", *_safe_args(repo), "-C", repo, *args],
         stderr=subprocess.PIPE,
         text=True,
         errors="replace",
         timeout=timeout,
         check=False,
         env=_reflog_env(args, None),
+    )
+
+
+def run_files(repo, *args, given=None, stdin=None, stdout=None, env=None) -> subprocess.CompletedProcess:
+    """`run` in bytes for a large input or output: from the bytes GIVEN or the open file STDIN to the open file STDOUT."""
+    source = {"input": given} if given is not None else {"stdin": stdin}
+    return subprocess.run(
+        ["git", *_safe_args(repo), "-C", repo, *args], stdout=stdout, stderr=subprocess.PIPE, timeout=GIT_LONG_TIMEOUT_S, check=False, env=env, **source
     )
 
 
@@ -90,7 +162,7 @@ def run_locked(repo, *args, timeout=GIT_TIMEOUT_S, env=None, runner=None, sleep=
 
 def raw_out(repo, *args, timeout=GIT_TIMEOUT_S) -> bytes:
     """stdout of a git call as BYTES (a diff must keep CRLF and non-UTF-8 text as they are; `run` decodes). Raises subprocess.CalledProcessError on a non-zero exit, subprocess.TimeoutExpired on a timeout."""
-    return subprocess.run(["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args], capture_output=True, timeout=timeout, check=True).stdout
+    return subprocess.run(["git", *_safe_args(repo), "-C", repo, *args], capture_output=True, timeout=timeout, check=True).stdout
 
 
 def out(repo, *args, timeout=GIT_TIMEOUT_S, check=True) -> str:

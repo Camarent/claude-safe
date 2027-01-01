@@ -13,6 +13,7 @@ from .configuration import VIBE_LOG_TEXT_MAX, VIBE_SAME_REFUSAL_STOP
 
 CALLS_LOG = "vibe-calls.jsonl"  # the pre_tool calls of one session, one JSON line each (the state dir of the session)
 BLOCKED_LOG = "vibe-blocked.jsonl"  # the calls that waited for an approval, one JSON line each
+HOOK_LOGS = (CALLS_LOG, BLOCKED_LOG)
 RULE_PART_RE = re.compile(
     r"`[^`]*`|(?<![\w.])/\S*"
 )  # a backticked span or an absolute path: the parts of a refusal that change between two refusals of one rule
@@ -27,14 +28,14 @@ def append_line(path, record) -> None:
 
 
 def read_rows(path) -> list[dict]:
-    """-> the JSON lines of the log at PATH (none when it does not exist or a line is not JSON)."""
+    """-> the JSON lines of the log at PATH (none when it does not exist; a line that is no JSON object is skipped)."""
     rows = []
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
                     row = json.loads(line)
-                except ValueError:
+                except (ValueError, RecursionError):
                     continue
                 if isinstance(row, dict):
                     rows.append(row)

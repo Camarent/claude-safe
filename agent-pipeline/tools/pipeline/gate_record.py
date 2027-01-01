@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import worktree_base
-from .configuration import QRUN_PREFIX, SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_RUNNER_WORDS, SHELL_SYNTAX_RE
+from .configuration import GATE_RECORD_LINE_MAX, QRUN_PREFIX, SHELL_ESCAPE_RE, SHELL_QUOTE_RE, SHELL_RUNNER_WORDS, SHELL_SYNTAX_RE
 from .gitx import try_run
 from .util import strip_qrun_prefix
 
@@ -184,20 +184,26 @@ def record(cwd, argv, rc, now=None, tree=_TREE_NOW, timing=(None, None), kind=No
         return
 
 
-def _entries(path):
-    """Parsed lines of the record log (bad lines skipped); [] when the log does not exist."""
+def _row(line: bytes) -> dict | None:
+    """-> the record in LINE of the log, None when it is no such record: too long, no UTF-8, no JSON object, or a command or tree that is no text."""
+    if len(line) > GATE_RECORD_LINE_MAX:
+        return None
     try:
-        with open(path, encoding="utf-8") as f:
-            lines = f.read().splitlines()
+        row = json.loads(line.decode("utf-8"))
+        words = [*row["cmd"], row["tree"]]
+        "".join(words).encode("utf-8")
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return None
+    return row if isinstance(row["cmd"], list) else None
+
+
+def _entries(path):
+    """The records in the log (any other line is skipped); [] when the log does not exist."""
+    try:
+        with open(path, "rb") as f:
+            return [row for line in f if (row := _row(line)) is not None]
     except OSError:
         return []
-    out = []
-    for line in lines:
-        try:
-            out.append(json.loads(line))
-        except ValueError:
-            continue
-    return out
 
 
 def records(cwd) -> list[dict]:

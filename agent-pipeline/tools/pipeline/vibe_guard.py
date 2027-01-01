@@ -8,22 +8,28 @@
 - check and hook_main live in vibe_confine (the bash and write rules); they are re-exported here.
 """
 
+import contextlib
 import json
 import os
 import re
 import shlex
+import shutil
+import stat
 import sys
 import tempfile
 import threading
 from typing import NamedTuple
 
 from . import gitx
-from .configuration import ENV_SCRATCH_DIR, tool_setting
+from .configuration import AGENT_TOOL_TIMEOUT_S, ENV_SCRATCH_DIR, tool_setting
 from .configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
+from .configuration.vibe_sandbox import CONFINED_OUTSIDE_POLICY, SANDBOX_ARG, SANDBOX_OUTSIDE_POLICY
 from .util import split_fence
 from .vibe_confine import AGENT_ARG, PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, check, hook_main
 from .vibe_confine_rules import under
+from .vibe_log import HOOK_LOGS
 from .vibe_outputs import OUTPUT_ARG
+from .vibe_sandbox import private_parent
 
 __all__ = [  # check and hook_main are re-exported: callers reach the hook rules through vibe_guard
     "add_dirs",
@@ -37,7 +43,7 @@ __all__ = [  # check and hook_main are re-exported: callers reach the hook rules
 ]
 
 
-VIBE_CONFIG_DIR = "vibe-home-"  # prefix of the private Vibe home of one session, a dir under the job scratch dir (the scratch dir is shared by parallel sessions: a config in it would be overwritten)
+VIBE_CONFIG_DIR = "vibe-home-"  # prefix of the private Vibe home of one session: a new dir each time, because sessions share the scratch dir
 VIBE_CONFIG_NAME = "config.toml"
 VIBE_HOOKS_NAME = "hooks.toml"  # the file Vibe reads hooks from: <VIBE_HOME>/hooks.toml, never config.toml (its reference: hooks)
 VIBE_KEY_FILE = ".env"  # where Vibe keeps the API key in its home; the job home gets a link to the user's file (this code never reads the key)
@@ -47,10 +53,12 @@ VERDICT_START = "VERDICT:"
 
 
 class OwnReport(NamedTuple):
-    """The report file of a session ("" for none) and the agent that writes it."""
+    """What the guard knows of a session: its report file ("" for none), the agent that writes it, and whether it runs inside vibe_sandbox
+    (vibe and the guard then leave the paths of a bash call to the mounts)."""
 
     path: str = ""
     agent: str = ""
+    sandboxed: bool = False
 
 
 NO_REPORT = OwnReport()
@@ -95,12 +103,12 @@ def _toml_str(s) -> str:
     return json.dumps(s)
 
 
-def _config_text() -> str:
-    """-> the job config TOML: outside-workdir deny, no project context, bash auto-allowed. The hooks are in hooks.toml (_hooks_text): Vibe does not read them from here."""
+def _config_text(sandboxed=False) -> str:
+    """-> the job config TOML: outside-workdir deny (ask when SANDBOXED: the mounts bound the call), no project context, bash auto-allowed. The hooks are in hooks.toml (_hooks_text): Vibe does not read them from here."""
     return "\n".join(
         [
             "# job config written by vibe_guard.confine: one per session, in its private Vibe home",
-            'outside_workdir = "deny"',
+            f"outside_workdir = {_toml_str(SANDBOX_OUTSIDE_POLICY if sandboxed else CONFINED_OUTSIDE_POLICY)}",
             "include_project_context = false",
             "# a call that needs an approval runs instead of being refused (headless Vibe cannot ask); the pre_tool hook (hooks.toml) and outside_workdir = deny still bound every call",
             'default_approval_policy = "auto-approve"',
@@ -110,6 +118,9 @@ def _config_text() -> str:
             "",
             "[tools.bash]",
             'permission = "always"',
+            "# the limit of an agent's shell call: above the one of cs-qrun, which covers its wait for test workers",
+            f"default_timeout = {AGENT_TOOL_TIMEOUT_S}",
+            f"max_timeout_seconds = {AGENT_TOOL_TIMEOUT_S}",
             "",
         ]
     )
@@ -143,7 +154,8 @@ def _hooks_text(worktree, scratch, state, max_denials, mark, own=NO_REPORT, read
                 extra=((f"{REPORT_ARG}{own.path}",) if own.path else ())
                 + ((f"{READ_ARG}{read}",) if read else ())
                 + tuple(f"{OUTPUT_ARG}{o}" for o in outputs)
-                + ((f"{AGENT_ARG}{own.agent}",) if own.agent else ()),
+                + ((f"{AGENT_ARG}{own.agent}",) if own.agent else ())
+                + ((SANDBOX_ARG,) if own.sandboxed else ()),
                 match="re:bash|process_start|write_file|edit",
                 strict=True,
             ),
@@ -161,7 +173,7 @@ def _hook_command(mode, *args) -> str:
 
 
 def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", own=NO_REPORT, read="", outputs=()) -> str:
-    """Writes the private Vibe home of one session (a new dir under the job scratch dir) with its config and hooks and -> the config path; the caller removes dirname(path)
+    """Writes the private Vibe home of one session (a new dir under the job scratch dir, for a sandboxed session under the temp dir) with its config and hooks and -> the config path; the caller removes dirname(path)
     when the run ends. SCRATCH is the job scratch dir the driver passes per job (env_extra); without it the process environment (ENV_SCRATCH_DIR) is read. Refuses a scratch dir
     under the user's Vibe home. MAX_DENIALS: the blocked calls after which the run stops (0: never), its answer starts with MARK. OWN: the one report path the
     pre_tool guard lets Vibe write outside the worktree ('' for none), and the session's agent: one that writes only its report gets no other write (report_guard). READ: the project work dir a recursive read may reach ('' for none; reads only).
@@ -173,10 +185,14 @@ def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", ow
     if under(scratch, os.path.join(os.path.abspath(home), VIBE_HOME_DIR)):
         raise ValueError(f"job scratch dir {scratch} is under the user Vibe home: refused")
     os.makedirs(scratch, exist_ok=True)
-    d = tempfile.mkdtemp(prefix=VIBE_CONFIG_DIR, dir=scratch)
+    # every session of the job can write the scratch dir, and nothing but the mounts stops a sandboxed one: its home is outside
+    d = tempfile.mkdtemp(prefix=VIBE_CONFIG_DIR, dir=private_parent((worktree, scratch)) if own.sandboxed else scratch)
+    for name in HOOK_LOGS:
+        with open(os.path.join(d, name), "a", encoding="utf-8"):
+            pass
     path = os.path.join(d, VIBE_CONFIG_NAME)
     with open(path, "w", encoding="utf-8") as f:
-        f.write(_config_text())
+        f.write(_config_text(own.sandboxed))
     with open(os.path.join(d, VIBE_HOOKS_NAME), "w", encoding="utf-8") as f:
         f.write(
             _hooks_text(
@@ -208,6 +224,32 @@ def _link_key(job_home, home) -> None:
     finally:
         if os.path.lexists(tmp):
             os.remove(tmp)
+
+
+def read_only_files(job_home, home) -> list[str]:
+    """-> the files a sandboxed session reads and must not change: the settings and hooks of its Vibe home JOB_HOME,
+    and the user's key file its link leads to."""
+    return [*(os.path.join(job_home, name) for name in (VIBE_CONFIG_NAME, VIBE_HOOKS_NAME)), os.path.join(os.path.abspath(home), VIBE_HOME_DIR, VIBE_KEY_FILE)]
+
+
+def _make_writable_and_retry(func, path, _exc_info):
+    """shutil.rmtree onerror: Vibe writes read-only plugin files and folders into its home; make the entry and its folder writable, then retry once."""
+    for p in (os.path.dirname(path), path):
+        if os.path.islink(p):  # chmod would change the file it leads to
+            continue
+        with contextlib.suppress(OSError):
+            os.chmod(p, os.stat(p).st_mode | stat.S_IWUSR | stat.S_IXUSR)
+    func(path)
+
+
+def remove_home(session_home) -> None:
+    """Removes the private Vibe home of a run, read-only entries included; an entry that stays is left (the run is over)."""
+    shutil.rmtree(session_home, onerror=lambda f, p, e: _try(_make_writable_and_retry, f, p, e))
+
+
+def _try(fn, *args) -> None:
+    with contextlib.suppress(OSError):
+        fn(*args)
 
 
 def _is_report(p) -> bool:

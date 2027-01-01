@@ -272,6 +272,7 @@ def _dev_session(c, d, f, args, workers: dict[str, str] | None = None) -> dict:
             **scratch_env(c),
             **(workers or {}),
             **session_mod.report_env(d["agent"], f, dispatch_task(c, d) or ""),
+            **session_mod.plan_env(d["agent"], c.w),
             **guard_env(c, d),
             **output_env(c, d),
         },

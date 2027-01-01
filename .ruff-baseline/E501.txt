@@ -970,7 +970,7 @@ E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	relative_write_reason	2
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	rewrite_command	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	unquoted_words	1
 E501	agent-pipeline/tools/pipeline/vibe_confine_rules.py	without_redirect_words	1
-E501	agent-pipeline/tools/pipeline/vibe_deny.py	<module>	2
+E501	agent-pipeline/tools/pipeline/vibe_deny.py	<module>	1
 E501	agent-pipeline/tools/pipeline/vibe_deny.py	recursive_deny	1
 E501	agent-pipeline/tools/pipeline/vibe_deny.py	retryable	1
 E501	agent-pipeline/tools/pipeline/vibe_git.py	<module>	1
@@ -980,7 +980,6 @@ E501	agent-pipeline/tools/pipeline/vibe_git.py	_git_config_names	1
 E501	agent-pipeline/tools/pipeline/vibe_git.py	argv_of	1
 E501	agent-pipeline/tools/pipeline/vibe_git.py	env_config_reason	2
 E501	agent-pipeline/tools/pipeline/vibe_git.py	is_git_call	1
-E501	agent-pipeline/tools/pipeline/vibe_guard.py	<module>	1
 E501	agent-pipeline/tools/pipeline/vibe_guard.py	_claude_folder	1
 E501	agent-pipeline/tools/pipeline/vibe_guard.py	_config_text	3
 E501	agent-pipeline/tools/pipeline/vibe_guard.py	_hooks_text	1

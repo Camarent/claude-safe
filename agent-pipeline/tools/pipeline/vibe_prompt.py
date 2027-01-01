@@ -42,11 +42,11 @@ def tool_notes() -> str:
     """-> the tool notes of a vibe run; the refusal cap is read from the configuration on each call."""
     return (
         "Tools in this run (Mistral Vibe, headless: a call that needs an approval is refused, nothing asks you):\n"
-        "- Read a file with the read_file tool or `cat FILE`. Search a folder or the whole tree with the grep tool (it is recursive); in bash use `grep PATTERN FILE...`. List with `ls DIR` or `find DIR -name PATTERN` (no -exec). Pipes such as `| head -20` and `2>/dev/null` work.\n"
+        "- Read a file with the read_file tool or `cat FILE`. There is no grep tool: search in bash with `grep PATTERN FILE...`, or `grep -rn PATTERN DIR` for a folder. List with `ls DIR` or `find DIR -name PATTERN` (no -exec). Pipes such as `| head -20` and `2>/dev/null` work.\n"
         "- Refused in bash: `grep -r` over a path outside the worktree and the read roots, or after a `cd` the guard cannot follow, `grep -R` (it follows links), `ls -R`, `sh -c`, brace expansion `{a,b}`, and `git push`. "
         "A command name holding a `$` (`$cmd f`, `${cmd} f`, `$(echo find) . -delete`) is refused in bash: write the command name literally, and put a script body in a file with the write_file tool. "
         "`xargs` is refused only when the words it runs are refused: a recursive read outside the worktree and the read roots, or a `find` with a hidden action word (`echo a | xargs grep -n x` runs). "
-        "Allowed forms: name the files (`grep needle docs/a.md docs/b.md`, a glob like `docs/*.md` works), or give a path inside the worktree (`grep -rn needle docs`). Use the grep tool for any search too. "
+        "Allowed forms: name the files (`grep needle docs/a.md docs/b.md`, a glob like `docs/*.md` works), or give a path inside the worktree (`grep -rn needle docs`). "
         "The shell starts in the job worktree: run each command there with no `cd`. "
         "A `cd` out of the worktree is refused, except into a read folder when the rest of the command only reads; the job scratch folder above the worktree is not a read folder, so a `cd` there is refused too. Two refusals of one rule stop the run. "
         "A leading `cd` to the worktree is dropped only when the command is rewritten; do not `cd` elsewhere, "
@@ -65,7 +65,7 @@ def paths_note(worktree, scratch="") -> str:
     where = f"`{root}` (the job worktree)" + (f" and `{os.path.abspath(scratch)}` (the scratch folder, for temp files)" if scratch else "")
     return (
         f"Allowed folders: write only under {where}, plus the files the Outputs line of the assignment names. "
-        "A recursive grep (`grep -r`) outside the worktree is refused: use the grep tool."
+        "A recursive grep (`grep -r`) outside the worktree and the read folders is refused."
     )
 
 
