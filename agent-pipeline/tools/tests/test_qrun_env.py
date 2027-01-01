@@ -13,14 +13,14 @@ from tests.support.tmpdirs import tracked_mkdtemp
 class TestEnvRoot(unittest.TestCase):
     def test_worktree_is_root(self):
         t = os.path.realpath(tracked_mkdtemp())
-        json.dump({"repo": "kit", "test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        json.dump({"test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
         wt = f"{t}/.wt/s/task-alpha/kit/sub"
         os.makedirs(wt)
-        os.makedirs(f"{t}/kit")
+        os.makedirs(f"{t}/src")
         old, saved = os.getcwd(), os.environ.pop("SAMPLE_LIB_ROOT", None)
         try:
-            os.chdir(f"{t}/kit")
-            self.assertEqual(qrun._test_env()["SAMPLE_LIB_ROOT"], f"{t}/kit")
+            os.chdir(f"{t}/src")
+            self.assertEqual(qrun._test_env()["SAMPLE_LIB_ROOT"], t)
             os.chdir(wt)
             self.assertEqual(qrun._test_env()["SAMPLE_LIB_ROOT"], f"{t}/.wt/s/task-alpha/kit")
         finally:
@@ -29,8 +29,9 @@ class TestEnvRoot(unittest.TestCase):
                 os.environ["SAMPLE_LIB_ROOT"] = saved
 
     def test_nested_phase_stage_root_is_the_job_worktree(self):
-        t = os.path.realpath(tracked_mkdtemp())
-        json.dump({"repo": "repo", "test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        t = os.path.join(os.path.realpath(tracked_mkdtemp()), "repo")
+        os.makedirs(t)
+        json.dump({"test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
         wt = f"{t}/.wt/f/phases/01-x/task-1/repo/sub"
         os.makedirs(wt)
         old, saved = os.getcwd(), os.environ.pop("SAMPLE_LIB_ROOT", None)

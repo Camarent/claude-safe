@@ -412,6 +412,9 @@ def _commit_squash(r, branch) -> str:
     return "merged"
 
 
+NO_COMMITS = "(no committed changes on the job branch)"  # what diff() gives for a task with no commit
+
+
 def diff(a_dir, stage, task, limit=JOB_DIFF_MAX_CHARS) -> str:
     """The task's work for review: per repo, the stat and the diff `branch_work...branch`, cut at `limit` characters per repo."""
     cfg, branch, parts = worktree_marks.task_parts(a_dir, stage, task)
@@ -425,7 +428,19 @@ def diff(a_dir, stage, task, limit=JOB_DIFF_MAX_CHARS) -> str:
         body = worktree_base.git(w, "diff", f"{b}...{branch}", check=False)
         cut = f"\n[... cut at {limit} characters; full diff: git -C {w} diff {b}...{branch}]" if len(body) > limit else ""
         out.append(f"=== repo {rel or '.'} ({w}, branch {branch}) ===\n{stat}\n\n{body[:limit]}{cut}")
-    return "\n\n".join(out) or "(no committed changes on the job branch)"
+    return "\n\n".join(out) or NO_COMMITS
+
+
+def job_diff(stage, task, d, limit) -> str | None:
+    """-> the committed diff of the task's job worktree (diff), "" when it has none, or None when the task has no job worktree or git cannot say."""
+    try:
+        if task not in worktree_base.read_manifest(d, stage):
+            return None
+        out = diff(d, stage, task, limit)
+    except Exception as e:  # noqa: BLE001  # KEEP: best effort, any wt error falls back to the plain diff
+        util.swallowed("worktree_merge.job_diff", e)
+        return None
+    return "" if out == NO_COMMITS else out
 
 
 def clean(a_dir, stage) -> dict:

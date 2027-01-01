@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from retro import retro_numbers as rn
-from retro.retro_gate_lines import blocked_lines, phase_size_lines, prereview_lines, recall_lines
+from retro.retro_gate_lines import blocked_lines, phase_size_lines, recall_lines
 from retro.retro_waves import context_signals, metrics_signals, wave_breakdown
 from retro.session_scan import scan
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -106,59 +106,8 @@ class StageStart(Tmp):
 
 class EventFiles(Tmp):
     def test_missing_files(self):
-        for fn in (prereview_lines,):
-            self.assertEqual(fn(""), [])
-            self.assertEqual(fn(os.path.join(self.d, "none")), [])
         self.assertEqual(wave_breakdown(""), [])
         self.assertEqual(metrics_signals(os.path.join(self.d, "none")), [])
-
-    def test_junk_lines_skipped(self):
-        evs = [
-            "garbage",
-            {"ev": "dispatch", "role": "script", "why": "other script", "id": "a", "task": "t1"},
-            {"ev": "dispatch", "role": "script", "why": None, "id": "b", "task": "t2"},
-        ]
-        p = self.write("o.jsonl", evs)
-        self.assertEqual(prereview_lines(p), [])
-
-    def test_prereview_open_and_reviewer_fail(self):
-        evs = [
-            {"ev": "dispatch", "role": "script", "why": "local pre-review", "id": "a", "task": "t1"},
-            {"ev": "dispatch", "role": "script", "why": "local pre-review", "id": "b", "task": "t2"},
-            {"ev": "dispatch", "role": "script", "why": "local pre-review", "id": "c", "task": "t3"},
-            {"ev": "report", "id": "a", "verdict": "PASS"},
-            {"ev": "report", "id": "b", "verdict": "FAIL"},
-            {"ev": "report", "role": "reviewer", "task": "t1", "verdict": "FAIL"},
-            {"ev": "report", "role": "reviewer", "task": "t2", "verdict": "PASS"},
-        ]
-        self.assertEqual(
-            prereview_lines(self.write("o.jsonl", evs)),
-            [
-                (
-                    "pre-review (local gate): 3 gated; local FAIL 1 (paid reviewer then PASS 1, FAIL 0, not yet 0); "
-                    "local pass 1 (reviewer PASS 0, FAIL 1 = missed by the gate, not yet 0); 0 skipped: no diff / too big / error"
-                )
-            ],
-        )
-
-    def test_prereview_skipped_not_counted_as_pass(self):
-        evs = [
-            {"ev": "dispatch", "role": "script", "why": "local pre-review", "id": "a", "task": "t1"},
-            {"ev": "dispatch", "role": "script", "why": "local pre-review", "id": "b", "task": "t2"},
-            {"ev": "report", "id": "a", "verdict": "SKIPPED"},
-            {"ev": "report", "id": "b", "verdict": "DONE"},
-            {"ev": "report", "role": "reviewer", "task": "t1", "verdict": "FAIL"},
-            {"ev": "report", "role": "reviewer", "task": "t2", "verdict": "PASS"},
-        ]
-        self.assertEqual(
-            prereview_lines(self.write("o.jsonl", evs)),
-            [
-                (
-                    "pre-review (local gate): 1 gated; local FAIL 0 (paid reviewer then PASS 0, FAIL 0, not yet 0); "
-                    "local pass 1 (reviewer PASS 1, FAIL 0 = missed by the gate, not yet 0); 1 skipped: no diff / too big / error"
-                )
-            ],
-        )
 
     def test_context_junk_and_unknown(self):
         p = self.write("m.jsonl", ["junk", "[1]", {"ev": "other"}, {"ev": "context-recall", "total": 5, "hits": 5}])

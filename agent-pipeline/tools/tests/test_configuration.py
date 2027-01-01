@@ -20,11 +20,11 @@ from tests.support.tmpdirs import tracked_mkdtemp
 class ProjectTest(unittest.TestCase):
     def test_defaults_without_file(self):
         c = cfg.project(tracked_mkdtemp())
-        self.assertEqual((c["branch_work"], c["branch_release"], c["test_env"], c["repo"]), ("stage/{feature}", "master", {}, None))
+        self.assertEqual((c["branch_work"], c["branch_release"], c["test_env"], c["repo"]), ("stage/{feature}", "master", {}, ""))
 
     def test_file_overrides_defaults(self):
         d = tracked_mkdtemp()
-        with open(os.path.join(d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"branch_work": "work", "test_env": {"X": "1"}}, f)
         c = cfg.project(d)
         self.assertEqual((c["branch_work"], c["branch_release"], c["test_env"]), ("work", "master", {"X": "1"}))
@@ -119,7 +119,7 @@ class ProjectCacheTest(unittest.TestCase):
 class RepoPathTest(unittest.TestCase):
     def test_repo_key_joins_workspace(self):
         with tempfile.TemporaryDirectory() as t:
-            Path(t, "pipeline.json").write_text(json.dumps({"repo": "r", "branch_release": "main"}))
+            Path(t, "pipeline.local.json").write_text(json.dumps({"repo": "r", "branch_release": "main"}))
             self.assertEqual(cfg.repo_path(t), os.path.join(t, "r"))
             self.assertEqual(cfg.repo_dir(t, {}), t)
 

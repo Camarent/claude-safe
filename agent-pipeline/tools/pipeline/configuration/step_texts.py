@@ -96,7 +96,6 @@ QUALITY_RUN_WHY = "quality run"  # the red step kind of a quality run
 
 ESCALATION_GATE_WHY = "escalation gate"  # the why of the escalation gate step
 
-PREREVIEW_WHY = "local pre-review"  # the why of the local pre-review step
 
 RESEARCH_APPLY_WHY = "research apply"  # the why of the research apply step
 

@@ -13,7 +13,7 @@ Four review points, each after the plan check passes.
 | Last phase cover (open phase before the finish phase) | `cover` | `PLAN_REVIEW_MODEL_HEAVY` (Sonnet) | Checks coverage and the task count limit (see below). |
 | One-phase feature (one stage, no `Plan.md`) | `single` | `PLAN_REVIEW_MODEL_LIGHT` (Haiku) when task count is at most `PLAN_REVIEW_SMALL_MAX_TASKS`, else `PLAN_REVIEW_MODEL_HEAVY` (Sonnet) | Small features stay cheap. |
 
-The task-plan review also compares each task's `Test:` line with the usage of the gate script it calls (`gate_usage`), and checks each `UI:` flag against the touched UI paths and the task title. The reviewer names each mismatch as a GAP.
+The task-plan review also compares each task's `Test:` line with the usage text of the script it calls, and checks each `UI:` flag against the touched UI paths and the task title. The reviewer names each mismatch as a GAP.
 
 ## Why a second model
 
@@ -22,7 +22,7 @@ The architect misses items from the prompt. A second reviewer model reads the re
 ## Fix rounds
 
 - One fix round (`PLAN_REVIEW_ROUNDS`) bounds the cost of a review point.
-- Gaps still named after the fix round get one step for just these gaps (setting `plan_gap_fix`): the architect closes them and changes nothing else, then the reviewer checks only them. `cs-plan check` gives no `repeat-gap:` error during that step. So a big plan with a few real gaps does not run the whole planner again.
+- Gaps still named after the fix round get one step for just these gaps: the architect closes them and changes nothing else, then the reviewer checks only them. `cs-plan check` gives no `repeat-gap:` error during that step. So a big plan with a few real gaps does not run the whole planner again.
 - Each fix round is followed by a re-review (a new dispatch of the same kind and model); the verdict and gaps come from the last review. Gaps that remain after the last round are printed and logged (`plan-review-gaps.md` in the phase folder for task-plan review). The run continues; the lead sees the gaps.
 - The plan check still runs after the fix, so structural errors are still caught.
 
@@ -34,7 +34,7 @@ The cover review returns `BLOCKED` when:
 
 - `current_tasks` is the task count of the last phase.
 - `gap_tasks` comes from the report line `GAP-TASKS: <n>`. If that line is missing, the count of `GAP:` lines is used.
-- `max_tasks` is the project limit (key `max_tasks` in `defaults.py`). It has no new setting.
+- `max_tasks` is the limit of the pipeline (key `max_tasks` in `defaults.py`). It has no new setting.
 - Equal to the limit plus extra is not blocked. One more task is blocked.
 
 A `BLOCKED` result stops the feature with the message `plan-review BLOCKED: another phase needed`. The lead decides.

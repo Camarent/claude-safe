@@ -27,8 +27,7 @@ from pipeline.configuration import (
     PLAN_FILE,
     REPORTS_DIR,
     TASKS_FILE,
-    project,
-    repo_dirs,
+    repo_path,
 )
 from pipeline.util import swallowed
 from pipeline.verdicts import stricter_verdict
@@ -173,7 +172,7 @@ def _row_deviations(phase, predicted, changed):
 def _deviation_lines(fdir, rows, head, workspace):
     """Per earlier phase: changed files outside the predicted paths, and predicted paths nothing changed. Changes come from every repo of the project."""
     out = []
-    repos = repo_dirs(workspace, project(workspace))
+    repos = [repo_path(workspace)]
     for i, r in enumerate(rows):
         span = _phase_span(fdir, rows, i, head)
         if span is None:
@@ -188,7 +187,7 @@ def _deviation_lines(fdir, rows, head, workspace):
 def _stat_lines(workspace, base, head):
     """`git diff --stat base..head` of every repo of the project, each capped at DIGEST_STAT_CAP lines."""
     out = []
-    for repo in repo_dirs(workspace, project(workspace)):
+    for repo in [repo_path(workspace)]:
         stat = [x for x in git_text(["diff", "--stat", f"{base}..{head}"], repo, 30).splitlines() if x.strip()]
         out += [f"### {os.path.basename(repo)}: git diff --stat {base}..{head}", *(stat[:DIGEST_STAT_CAP] or ["(nothing merged yet)"])]
     return out
@@ -235,7 +234,7 @@ def phase_context(repo, feature_dir, phase, cfg=None, digest=None) -> str:
     workspace = os.path.dirname(os.path.dirname(os.path.abspath(feature_dir)))
     t = time.time()
     try:
-        ensure_index(workspace, cfg)
+        ensure_index(workspace)
     except Exception as ex:  # noqa: BLE001  # KEEP: an index refresh failure is logged and the context is built without it
         swallowed("phase_context.ensure_index", ex)
     print(f"phase_context: index refresh {time.time() - t:.0f}s", file=sys.stderr, flush=True)

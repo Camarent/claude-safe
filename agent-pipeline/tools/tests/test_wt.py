@@ -39,7 +39,7 @@ class WtTest(unittest.TestCase):
         self.m = f"{self.t}/main"
         os.makedirs(f"{self.m}/workspace/c")
         os.makedirs(f"{self.t}/.work/s")
-        json.dump({"repo": "main", "branch_work": "dev", "nested_repo_dir_prefix": "workspace/"}, open(f"{self.t}/pipeline.json", "w"))
+        json.dump({"repo": "main", "branch_work": "dev", "nested_repo_dir_prefix": "workspace/"}, open(f"{self.t}/pipeline.local.json", "w"))
         for r in (self.m, f"{self.m}/workspace/c"):
             sh("-C", r, "init", "-q", "-b", "dev")
             open(f"{r}/f", "w").write("x")
@@ -507,7 +507,7 @@ class WtTest(unittest.TestCase):
     def test_named_nested_dir_ignored_when_prefix_unset(self):
         from pipeline.configuration import clear_cache
 
-        json.dump({"repo": "main", "branch_work": "dev"}, open(f"{self.t}/pipeline.json", "w"))  # no nested_repo_dir_prefix: rule off
+        json.dump({"repo": "main", "branch_work": "dev"}, open(f"{self.t}/pipeline.local.json", "w"))  # no nested_repo_dir_prefix: rule off
         clear_cache()
         os.makedirs(f"{self.m}/workspace/plain")
         open(f"{self.t}/.work/s/task-6.md", "w").write("Predicted paths: workspace/plain/x")

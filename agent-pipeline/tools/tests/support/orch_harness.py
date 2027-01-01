@@ -47,8 +47,15 @@ class OrchHarness(unittest.TestCase):
 
     def config(self, **kw):
         # the combined small-batch audit is off (0): these one-task stages test the separate sec and arch audits
-        with open(f"{self.d}/pipeline.json", "w") as f:
-            cfg = {"gate": False, "testrun": False, "qualityrun": False, SMALL_BATCH_KEY: 0, **kw}  # the test-run step is off unless a test turns it on
+        with open(f"{self.d}/pipeline.local.json", "w") as f:
+            cfg = {
+                "gate": False,
+                "testrun": False,
+                "qualityrun": False,
+                "scans": [],
+                SMALL_BATCH_KEY: 0,
+                **kw,
+            }  # the test-run step is off unless a test turns it on
             f.write(json.dumps(cfg))
 
     def go(self, *args):

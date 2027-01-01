@@ -15,10 +15,8 @@ from pipeline.configuration import (
     CAUSE_ENV_REPAIR_GATES,
     CAUSE_ENV_REPAIR_TEST,
     CAUSE_ESCALATION_GATE,
-    CAUSE_JOB_CHECK,
     CAUSE_OTHER,
     CAUSE_PREFLIGHT,
-    CAUSE_PREREVIEW,
     CAUSE_QUALITY_RUN,
     CAUSE_RESEARCH_APPLY,
     CAUSE_ROUTE,
@@ -38,12 +36,10 @@ from pipeline.configuration import (
     ESCALATION_GATE_WHY,
     EV_DISPATCH,
     EXTRA_ROUND_WHY,
-    JOB_CHECK_WHY,
     KILLED_RC,
     NO_REPORT_REASON,
     NO_VERDICT_REASON,
     PREFLIGHT_WHY,
-    PREREVIEW_WHY,
     QUALITY_RUN_WHY,
     RESEARCH_APPLY_WHY,
     ROUTE_PREFIX,
@@ -93,8 +89,6 @@ class CauseOfOldWhy(unittest.TestCase):
             (TASK_GATES_WHY, CAUSE_TASK_GATES),
             (ESCALATION_GATE_WHY, CAUSE_ESCALATION_GATE),
             (PREFLIGHT_WHY, CAUSE_PREFLIGHT),
-            (PREREVIEW_WHY, CAUSE_PREREVIEW),
-            (JOB_CHECK_WHY, CAUSE_JOB_CHECK),
             (SCOPE_WHY, CAUSE_SCOPE),
             (DOCFIX_WHY, CAUSE_DOCFIX),
             (VERIFY_WHY, CAUSE_VERIFY),
@@ -199,7 +193,7 @@ class ScriptIdsAndRoutes(unittest.TestCase):
     def test_route_logged_for_e1_and_route_causes_only(self):
         self.assertTrue(event_cause.route_logged(dispatch("d1", E1_WHY["d"])))
         self.assertTrue(event_cause.route_logged(dispatch("d1", f"{ROUTE_PREFIX} something")))
-        self.assertFalse(event_cause.route_logged(dispatch("d1", PREREVIEW_WHY)))
+        self.assertFalse(event_cause.route_logged(dispatch("d1", PREFLIGHT_WHY)))
 
     def test_ask_task_is_the_text_before_the_first_colon_space(self):
         self.assertEqual(event_cause.ask_task({"message": "t1: retry the dev: again"}), "t1")

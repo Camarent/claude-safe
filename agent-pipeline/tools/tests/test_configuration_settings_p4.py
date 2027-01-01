@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pipeline.configuration import LIMIT_RECHECK_S, PROJECT_DEFAULTS, SCRIPT_TIMEOUT_S, literals
+from pipeline.configuration import LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S, literals
 from pipeline.configuration.env import ENV_OVERRIDES, LOCAL_CONFIG_FILE
 from pipeline.configuration.errors import ConfigError
 from pipeline.configuration.project import project
@@ -63,34 +63,6 @@ class ToolSettingP4Test(unittest.TestCase):
             with self.subTest(bad=bad), mock.patch(SWALLOWED) as sw:
                 self.assertEqual(self._resolve("SCRIPT_TIMEOUT_S", block={self._key("SCRIPT_TIMEOUT_S"): bad}), 1800.0)
             sw.assert_called_once()
-
-
-class ProjectDefaultsP4Test(unittest.TestCase):
-    def _project(self, block=None):
-        """-> project() of a fresh workspace holding pipeline.json = block (None = no file)."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        if block is not None:
-            with open(os.path.join(tmp.name, "pipeline.json"), "w", encoding="utf-8") as f:
-                json.dump(block, f)
-        return project(tmp.name)
-
-    def test_defaults(self):
-        self.assertIsNone(PROJECT_DEFAULTS["acceptance_timing_flag"])
-        self.assertIsNone(PROJECT_DEFAULTS["pipeline_install_check"])
-        self.assertIsNone(PROJECT_DEFAULTS["pipeline_install_sync"])
-        self.assertIs(PROJECT_DEFAULTS["ci_available"], True)
-        cfg = self._project()
-        self.assertIsNone(cfg["acceptance_timing_flag"])
-        self.assertIsNone(cfg["pipeline_install_check"])
-        self.assertIsNone(cfg["pipeline_install_sync"])
-        self.assertIs(cfg["ci_available"], True)
-
-    def test_project_accepts_the_keys(self):
-        cfg = self._project({"acceptance_timing_flag": "--durations=10", "pipeline_install_check": "python3 -m pip check", "ci_available": False})
-        self.assertEqual(cfg["acceptance_timing_flag"], "--durations=10")
-        self.assertEqual(cfg["pipeline_install_check"], "python3 -m pip check")
-        self.assertIs(cfg["ci_available"], False)
 
 
 class PerRunOverridesTest(unittest.TestCase):

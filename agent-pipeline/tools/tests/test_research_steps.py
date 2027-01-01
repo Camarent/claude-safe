@@ -27,8 +27,8 @@ class ResearchTaskTest(unittest.TestCase):
         self.d = tracked_mkdtemp()
         Path(self.d, ".work", "s").mkdir(parents=True)
         self.a = SimpleNamespace(stage="s", dir=self.d)
-        Path(self.d, "pipeline.json").write_text(
-            json.dumps({"worktrees": True, "gate": False, "testrun": True, "qualityrun": False, "prereview": False, "gates": []}), encoding="utf-8"
+        Path(self.d, "pipeline.local.json").write_text(
+            json.dumps({"worktrees": True, "gate": False, "testrun": True, "qualityrun": False, "gates": []}), encoding="utf-8"
         )
         self.task_file("# task-1: where is X\nType: research\nOutputs: docs/research/x.md\nTest: test -s docs/research/x.md\n")
 
@@ -97,8 +97,8 @@ class ResearchTaskTest(unittest.TestCase):
         self.assertIn(f"testrun.py --stage s --task {TASK['id']}", r["prompt"])
 
     def test_apply_done_without_testrun_ends_the_task(self):
-        Path(self.d, "pipeline.json").write_text(
-            json.dumps({"worktrees": True, "gate": False, "testrun": False, "qualityrun": False, "prereview": False, "gates": []}), encoding="utf-8"
+        Path(self.d, "pipeline.local.json").write_text(
+            json.dumps({"worktrees": True, "gate": False, "testrun": False, "qualityrun": False, "gates": []}), encoding="utf-8"
         )
         self.assertIsNone(self.nxt(self.apply_run("DONE")))
 

@@ -444,7 +444,7 @@ class EarlyPlanTrigger(unittest.TestCase):
 
     def enable(self) -> None:
         """Turn the early_plan project setting on for the workspace."""
-        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as fh:
+        with open(os.path.join(self.ws, "pipeline.local.json"), "w", encoding="utf-8") as fh:
             fh.write('{"early_plan": true}\n')
 
     def run_at_closing(self, budget=None, dispatches=10, disp=0, cost=0.0, spawn=None) -> Ctx:

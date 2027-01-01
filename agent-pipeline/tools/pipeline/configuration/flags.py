@@ -4,6 +4,7 @@ import fnmatch
 import os
 
 from .backlog import BACKLOG_AGENT_SUBCOMMANDS, BACKLOG_WRAPPER
+from .env import ENV_CLAUDE_FLAGS
 from .paths import QRUN_PATTERN, REPORT_WRITE_CMD, TOOLS_DIR, cs_names
 from .serve import SERVE_HOST, SERVE_SUBCOMMANDS, SERVE_WRAPPER
 
@@ -116,10 +117,13 @@ UI_PATHS = (
     "*.svelte",
     "*.wasm",
 )  # changed files that make a UI check mandatory; pipeline.json `ui_paths` replaces it
-OTHER_ALLOW = "ToolSearch mcp__chrome-devtools"  # allowed non-Bash tools
+BROWSER_MCP_SERVER = "chrome-devtools"  # the MCP server with the browser tools of web-tester and ux-reviewer (their agent files name its tools)
+MCP_TOOL_PREFIX = "mcp__"  # a tool of an MCP server is named mcp__<server>__<tool>
+MCP_CONFIG_FLAG, STRICT_MCP_FLAG = "--mcp-config", "--strict-mcp-config"  # claude options: the servers of a session; only these, none of the host
+OTHER_ALLOW = f"ToolSearch {MCP_TOOL_PREFIX}{BROWSER_MCP_SERVER}"  # allowed non-Bash tools
 AGENT_TUNING_FLAGS = (  # per-session token trim: no slash commands, only the run's own MCP config, no per-machine prompt sections
     "--disable-slash-commands",
-    "--strict-mcp-config",
+    STRICT_MCP_FLAG,
     "--exclude-dynamic-system-prompt-sections",
 )
 # agents that call Skill: disabling slash commands would break it, so claude.py strips AGENT_TUNING_FLAGS for them
@@ -201,23 +205,11 @@ def ux_flows(cfg=None) -> str:
     return str((cfg or {}).get(UX_FLOWS_KEY) or "")
 
 
-UX_EXTENSION_DIR_KEY = "ux_extension_dir"  # pipeline.json key: directory (repo-relative) of an unpacked Chrome extension that ux_shots.js loads (--load-extension); no key: no extension
-
-
-def ux_extension_dir(cfg=None) -> str:
-    """-> the `ux_extension_dir` of cfg (repo-relative), '' when none is configured."""
-    return str((cfg or {}).get(UX_EXTENSION_DIR_KEY) or "")
-
-
-WEBTEST_REQUIRES_KEY = "webtest_requires_tools"  # pipeline.json: tool-name prefixes a headless session needs for the browser check (list; [] or false = no check, the step always runs)
-WEBTEST_AVAILABLE_KEY = "webtest_tools_available"  # pipeline.json: false where no browser MCP server exists for headless sessions: the browser check is then recorded as skipped (UNVERIFIED-WEB), never run
-WEBTEST_TOOL_PREFIXES = ("mcp__chrome-devtools",)  # default of `webtest_requires_tools`
 WEBTEST_SKIP_MARK = "UNVERIFIED-WEB"  # first word of the visible line a skipped browser check leaves in its report, the retro digest and the PR body
 WEBTEST_SKIP_LINE = (
     WEBTEST_SKIP_MARK
-    + ": skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand or set `"
-    + WEBTEST_AVAILABLE_KEY
-    + "` true where a browser MCP exists."
+    + ": skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand, or name a "
+    + f"{BROWSER_MCP_SERVER} server with {MCP_CONFIG_FLAG} in {ENV_CLAUDE_FLAGS}."
 )
 
 UX_SKIP_STEP = "audit-ux"  # id of the ux audit step: on a ui stage with no ux block in AUDIT.md it is the script step that records the review skipped
@@ -225,42 +217,14 @@ UX_SKIP_LINE = (
     WEBTEST_SKIP_MARK + ": skipped: no ux block in AUDIT.md on this ui stage, so the UI was not reviewed. Add a ```ux block to AUDIT.md."
 )  # the visible line that step leaves in its report; webskip.skips returns it
 
-WEBTEST_FALLBACK_KEY = "webtest_fallback_cmd"  # pipeline.json: list of shell commands run in place of a browser check that reported BLOCKED for missing browser tools (after the UNVERIFIED-WEB skip line); [] or absent = none
-WEBTEST_TOOLS_KEY = "webtest_tools_listed"  # pipeline.json: list of the tool names a headless session lists (the preflight matches them against `webtest_requires_tools`); absent = not listed, no match is made
 WEBTEST_NO_TOOLS_RE = (
     r"no browser tools"  # regex (case-insensitive) a web-tester report carries when it could not run the browser check because no browser tools exist
 )
 
 
-def webtest_tools_missing(cfg=None, tools=None) -> list[str]:
-    """-> the tool-name prefixes the browser check needs that headless sessions do not have, [] when it can run. `webtest_tools_available` false means none are there. `tools` is the session's tool list: when given, zero tools starting with a required prefix means none are there. `webtest_requires_tools` [] switches the check off."""
-    cfg = cfg or {}
-    req = cfg.get(WEBTEST_REQUIRES_KEY, WEBTEST_TOOL_PREFIXES)
-    need = [str(x) for x in req] if isinstance(req, (list, tuple)) else []
-    if cfg.get(WEBTEST_AVAILABLE_KEY, True) is False:
-        return need
-    if tools is None:
-        tools = webtest_listed_tools(cfg)
-    if tools is None or any(str(t).startswith(p) for t in tools for p in need):
-        return []
-    return need
-
-
-def webtest_listed_tools(cfg=None) -> list[str] | None:
-    """-> the tool names the owner lists for headless sessions (`webtest_tools_listed`), None when none are listed (no tool match then)."""
-    listed = (cfg or {}).get(WEBTEST_TOOLS_KEY)
-    return None if listed is None else [str(t) for t in listed]
-
-
 def webtest_model(cfg=None) -> str:
     """-> model of the final browser check: cfg `webtest_model` or WEBTEST_MODEL."""
     return str((cfg or {}).get(WEBTEST_MODEL_KEY) or WEBTEST_MODEL)
-
-
-def webtest_fallback_cmds(cfg=None) -> list[str]:
-    """-> the fallback commands of a browser check that could not run ([] when cfg has none or the value is not a list)."""
-    cmds = (cfg or {}).get(WEBTEST_FALLBACK_KEY) or []
-    return [str(c) for c in cmds] if isinstance(cmds, (list, tuple)) else []
 
 
 def test_runners(cfg=None) -> tuple[str, ...]:

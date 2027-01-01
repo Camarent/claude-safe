@@ -6,6 +6,7 @@ import os
 import shlex
 
 from .changed_select import has_test_name, shell_argv, split
+from .configuration import EMPTY_RUN_EXITS
 
 FILES_SLOT = "{files}"
 NO_COMMAND = "no command takes it"
@@ -62,6 +63,12 @@ def missing_runner(cmd, err) -> bool:
     """-> True when ERR says that the first word of the command line CMD is no program on this host. Only this start error is clear: an exit code 127 or
     a "not found" text can come from the tests themselves."""
     return isinstance(err, FileNotFoundError) and err.filename == next(iter(split(cmd)), None)
+
+
+def nothing_ran(code, files) -> bool:
+    """-> True when the exit CODE of a test run of FILES says that no test ran (EMPTY_RUN_EXITS, by file extension). False without files, and when one file
+    has an extension whose runners give the code another meaning."""
+    return bool(files) and all(code in EMPTY_RUN_EXITS.get(os.path.splitext(f)[1], ()) for f in files)
 
 
 def filled(cmd, files) -> str:

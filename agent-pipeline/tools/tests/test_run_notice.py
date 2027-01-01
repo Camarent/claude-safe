@@ -443,7 +443,7 @@ class RunNoticeTest(RunNoticeBase):
 
     def test_unknown_sender_name_gives_no_sender_and_class_only(self):
         self.seed_stages()
-        Path(self.project, "pipeline.json").write_text(json.dumps({"backlog_loop": {"sender": "carrier-pigeon"}}), encoding="utf-8")
+        Path(self.project, "pipeline.local.json").write_text(json.dumps({"backlog_loop": {"sender": "carrier-pigeon"}}), encoding="utf-8")
         secrets = Path(self.project, "secrets.env")
         with self.assertLogs("pipeline.run_notice", level="ERROR") as logs:
             sender = run_notice.make_notice_sender(self.project, secrets, lambda _url, _body: 200)
@@ -570,7 +570,8 @@ class RunNoticeEntryTest(unittest.TestCase):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def write_settings(self, settings: dict) -> None:
-        Path(self.project, "pipeline.json").write_text(json.dumps(settings), encoding="utf-8")
+        Path(self.project, "pipeline.json").write_text("{}", encoding="utf-8")
+        Path(self.project, "pipeline.local.json").write_text(json.dumps(settings), encoding="utf-8")
 
     def run_entry(self, extra: list[str]) -> subprocess.CompletedProcess:
         """-> the finished wave.py run of `run --stage S` in the scratch project, its own HOME and no inherited environment."""

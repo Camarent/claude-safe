@@ -26,8 +26,8 @@ class _Base(unittest.TestCase):
         self.cfg()
 
     def cfg(self, **kw):
-        base = {"worktrees": True, "gate": False, "testrun": True, "qualityrun": False, "prereview": False, "gates": []}
-        Path(self.d, "pipeline.json").write_text(json.dumps({**base, **kw}), encoding="utf-8")
+        base = {"worktrees": True, "gate": False, "testrun": True, "qualityrun": False, "gates": []}
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({**base, **kw}), encoding="utf-8")
 
     def task_file(self, text):
         Path(self.d, ".work", "s", "task-1.md").write_text(text, encoding="utf-8")

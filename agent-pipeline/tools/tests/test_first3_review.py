@@ -1,8 +1,6 @@
 """Review fixes: manual retry resets the script repeat count, task rows are read from the task sections only, and a green
 record is reused only for a state its key describes."""
 
-import contextlib
-import io
 import subprocess
 import sys
 import tempfile
@@ -14,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audit"))
 
 import taskgates
-from pipeline import backlog_outcomes, cli_orch, gate_record, graph_problems, pr_body, script_repeat, worktree_check
+from pipeline import backlog_outcomes, cli_orch, gate_record, graph_problems, pr_body, script_repeat
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, MANUAL_RETRY_KEY, SCRIPT_REPEAT_MAX, TASKS_FILE
 from pipeline.tasks import duplicate_problem, parse_tasks, stray_problem
 
@@ -131,15 +129,6 @@ class ReuseKeyTest(unittest.TestCase):
             self.assertTrue(gate_record.needs_shell(cmd), cmd)
         for cmd in ("make check", "cs-qrun -- bash -c 'a | b'", 'pytest -k "a or (b)"'):
             self.assertFalse(gate_record.needs_shell(cmd), cmd)
-
-    def test_job_check_with_an_operator_is_never_recorded_or_reused(self):
-        cfg = {"job_check_cmd": "true && false", "gate_reuse": True}
-        gate_record.record(str(self.repo), gate_record.shell_argv(cfg["job_check_cmd"]), 0)
-        out = io.StringIO()
-        with patch.object(worktree_check, "project", return_value=cfg), contextlib.redirect_stdout(out):
-            worktree_check.main(["--dir", str(self.repo), "--worktree", str(self.repo)])
-        self.assertNotIn("not rerun", out.getvalue())
-        self.assertEqual(len(gate_record.records(str(self.repo))), 1)
 
     def test_task_gate_reuses_a_record_keyed_on_the_raw_test_env(self):
         cfg = {"test_env": {"ROOT": "."}}

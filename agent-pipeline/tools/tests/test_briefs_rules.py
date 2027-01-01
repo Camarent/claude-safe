@@ -1,6 +1,5 @@
 """The dev brief states the Bash rules and forbids cs-audit only for a task whose Goal or Done mentions CCN."""
 
-import json
 import os
 import sys
 import tempfile
@@ -9,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs, briefs_notes
-from pipeline.configuration import AFFECTED_SOURCE_ROOT_KEY
+from pipeline.configuration import AFFECTED_SOURCE_ROOT
 from tests.support.whole_brief import whole_brief
 
 TASK_ID = "t1"
@@ -98,12 +97,10 @@ class BriefRulesTest(unittest.TestCase):
     def test_dev_brief_names_affected_py_for_changed_modules(self):
         task = "Predicted paths: x.py\nGoal: rename foo\nAffected tests: test_a.py\nTest: true\n"
         self.assertNotIn("pipeline/affected.py", self._dev_prompt(task))  # a project without the source root cannot run it
-        os.makedirs(os.path.join(self.root, "src"))
-        with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({AFFECTED_SOURCE_ROOT_KEY: "src"}, f)
+        os.makedirs(os.path.join(self.root, AFFECTED_SOURCE_ROOT))
         prompt = self._dev_prompt(task)
         self.assertIn("pipeline/affected.py", prompt)
-        self.assertIn("--root src", prompt)
+        self.assertIn(f"--root {AFFECTED_SOURCE_ROOT}", prompt)
 
     def test_reviewer_brief_checks_out_of_list_test_for_intent(self):
         prompt = self._prompt("Predicted paths: x.py\nGoal: rename foo\nAffected tests: test_a.py\nTest: true\n", role="reviewer")

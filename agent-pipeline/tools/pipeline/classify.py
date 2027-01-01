@@ -8,13 +8,14 @@ import re
 
 from .configuration import ENV_ERROR_PATTERN
 from .plan_check_task import check_test_globs
+from .plan_testrun import empty_exit
 
 CODE, PLAN, INFRA, UNKNOWN = "code", "plan", "infra", "unknown"
 STOP = (PLAN, INFRA, UNKNOWN)  # classes that go to the lead on the first occurrence, never up a model ladder
 
 # qrun's own infra lines only, anchored at line start: a test name or an app error must not look like infra.
 INFRA_MARKERS = re.compile(r"^(qrun: cannot run|FAIL exit 126\b|FAIL exit 127\b)", re.M)
-EXITED = re.compile(r"^`.+` exited (\d+):$", re.M)  # the line of changed_select.red_verdict that heads the output of a red Test line
+EXITED = re.compile(r"^`(.+)` exited (\d+):$", re.M)  # the line of changed_select.red_verdict that heads the output of a red Test line
 ZERO_TESTS = "skipped/empty: zero tests detected"  # qrun's own line for a green command that ran nothing
 ENV_ERROR = re.compile(ENV_ERROR_PATTERN)
 
@@ -24,11 +25,11 @@ def env_failure(text) -> bool:
     return ENV_ERROR.search(text) is not None
 
 
-def nothing_selected(output, empty_exits) -> bool:
-    """True when the Test line of a red run (testrun output OUTPUT) ended with an exit code that means no test ran: one of the project's EMPTY_EXITS, or the
-    empty result of qrun. Only the lines the pipeline writes itself are read."""
+def nothing_selected(output, predicted) -> bool:
+    """True when the Test line of a red run (testrun output OUTPUT) ended with an exit code that means no test ran: one its runners use for that
+    (plan_testrun.empty_exit over the PREDICTED paths of the task), or the empty result of qrun. Only the lines the pipeline writes itself are read."""
     ended = EXITED.search(output)
-    return ended is not None and (int(ended[1]) in empty_exits or ZERO_TESTS in output.lower())
+    return ended is not None and (empty_exit(ended[1], int(ended[2]), predicted) or ZERO_TESTS in output.lower())
 
 
 def classify_test_run(output, stage_dir, tid, repo) -> tuple[str, str]:

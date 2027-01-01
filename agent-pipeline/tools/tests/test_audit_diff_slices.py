@@ -86,7 +86,7 @@ class PartSizeTest(SliceTestCase):
     def test_part_and_total_sizes_come_from_the_workspace_pipeline_json(self):
         ws = os.path.join(self.d, "ws")
         os.makedirs(ws)
-        Path(ws, "pipeline.json").write_text(json.dumps({"auditor_diff_part_chars": 123}))
+        Path(ws, "pipeline.local.json").write_text(json.dumps({"auditor_diff_part_chars": 123}))
         part_chars, max_chars = DS.slice_settings(ws)
         self.assertEqual(part_chars, 123)
         self.assertEqual(max_chars, AUDITOR_DIFF_MAX_CHARS)

@@ -66,7 +66,7 @@ class StageCase(unittest.TestCase):
         plan_edges.record_asked(str(self.d))  # the planner of this plan was asked for the reasons; OlderPlanTest takes it back
 
     def configure(self, **settings):
-        (self.root / "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, **settings}), encoding="utf-8")
+        (self.root / "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, **settings}), encoding="utf-8")
 
     def task(self, n, paths, depends=(), **fields):
         """Write task-N, which predicts PATHS; FIELDS are its other lines (done="...")."""

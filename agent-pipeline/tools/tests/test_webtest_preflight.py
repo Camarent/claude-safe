@@ -1,71 +1,69 @@
-"""The web-tester preflight lists the session's tools: no matching browser tool means the browser check is skipped (UNVERIFIED-WEB) and the fallback runs, never a dispatched session."""
+"""The flags of a headless session decide whether it has browser tools: none means the browser check is skipped (UNVERIFIED-WEB), never a dispatched session."""
 
+import json
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import phases_test, webskip
-from pipeline.configuration import webtest_tools_missing
-from tests.support.tmpdirs import tracked_mkdtemp
+from pipeline import browser_tools, phases_test
+from pipeline.configuration import ENV_CLAUDE_FLAGS, SKIPPED
 
-FAKE_NO_BROWSER = ["Bash", "Read", "mcp__filesystem__read"]
-FAKE_WITH_BROWSER = ["Bash", "Read", "mcp__chrome-devtools__take_snapshot"]
+BROWSER = {"mcpServers": {"chrome-devtools": {"command": "npx"}}}
 
 
-class PreflightMatchTest(unittest.TestCase):
-    def test_no_listed_tools_is_not_checked(self):
-        self.assertEqual(webtest_tools_missing({}, None), [])
-
-    def test_listed_tools_without_a_required_prefix_are_missing(self):
-        self.assertEqual(webtest_tools_missing({}, FAKE_NO_BROWSER), ["mcp__chrome-devtools"])
-
-    def test_empty_tool_list_is_missing(self):
-        self.assertEqual(webtest_tools_missing({}, []), ["mcp__chrome-devtools"])
-
-    def test_listed_tool_with_a_required_prefix_matches(self):
-        self.assertEqual(webtest_tools_missing({}, FAKE_WITH_BROWSER), [])
+def missing(flags):
+    return browser_tools.missing({ENV_CLAUDE_FLAGS: flags})
 
 
-class SkipLineToolsTest(unittest.TestCase):
-    def test_skip_line_names_the_missing_tool_from_the_listing(self):
-        line = webskip.line({"webtest_tools_listed": FAKE_NO_BROWSER}, "unit-a")
-        self.assertIn("mcp__chrome-devtools", line)
-        self.assertNotIn("no browser tools ()", line)
+class ProbeTest(unittest.TestCase):
+    def test_the_default_flags_give_no_browser(self):
+        self.assertEqual(browser_tools.missing({}), "mcp__chrome-devtools")
+
+    def test_a_named_server_is_found_in_a_text_or_a_file(self):
+        text = json.dumps(BROWSER, separators=(",", ":"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "mcp.json")
+            path.write_text(text, encoding="utf-8")
+            for given in (f"--mcp-config '{text}'", f"--mcp-config='{text}'", f"--mcp-config {path}", f"--mcp-config /no/such {path} --verbose"):
+                with self.subTest(given):
+                    self.assertEqual(missing(f"--strict-mcp-config {given}"), "")
+
+    def test_another_server_or_a_broken_config_is_no_browser(self):
+        for given in ('\'{"mcpServers": {"db": {}}}\'', "/no/such/file", "'{broken'", "'{\"mcpServers\": []}'"):
+            with self.subTest(given):
+                self.assertEqual(missing(f"--strict-mcp-config --mcp-config {given}"), "mcp__chrome-devtools")
+
+    def test_servers_of_the_host_may_have_one(self):
+        self.assertEqual(missing("--verbose"), "")
 
 
 class PreflightPhaseTest(unittest.TestCase):
     def setUp(self):
-        self.d = tracked_mkdtemp()
-        self.work = Path(self.d, ".work", "s")
-        self.work.mkdir(parents=True)
-        (self.work / "unit-a.md").write_text("Predicted paths: web/a.js\n", encoding="utf-8")
-        self.a = SimpleNamespace(stage="s", dir=self.d, feature=None)
-        self.tasks = [{"id": "unit-a", "wave": 1}]
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        work = Path(tmp.name, ".work", "s")
+        work.mkdir(parents=True)
+        (work / "unit-a.md").write_text("Predicted paths: web/a.js\n", encoding="utf-8")
+        self.a = SimpleNamespace(stage="s", dir=tmp.name, feature=None)
 
-    def steps(self, cfg):
-        return [s for g in phases_test._web_test_phases(self.a, cfg, self.tasks, []) for s in g]
+    def steps(self, flags):
+        with mock.patch.dict(os.environ, {ENV_CLAUDE_FLAGS: flags}):
+            return [s for g in phases_test._web_test_phases(self.a, {}, [{"id": "unit-a", "wave": 1}], []) for s in g]
 
-    def test_no_browser_tool_in_the_list_records_the_skip_and_no_session(self):
-        cfg = {"webtest_tools_listed": FAKE_NO_BROWSER}
-        steps = self.steps(cfg)
-        self.assertEqual([s["agent"] for s in steps], ["script"])
-        self.assertIn("ops_steps.py webskip", steps[0]["prompt"])
-        self.assertIn("unit-a", steps[0]["prompt"])
+    def test_no_browser_gives_one_script_step_that_records_the_skip(self):
+        (step,) = self.steps("--strict-mcp-config")
+        self.assertEqual((step["id"], step["agent"], step["ok"]), ("final-webtest", "script", {SKIPPED}))
+        self.assertIn("ops_steps.py webskip", step["prompt"])
+        self.assertIn("unit-a", step["prompt"])
 
-    def test_no_browser_tool_runs_the_fallback_commands_instead(self):
-        cfg = {"webtest_tools_listed": FAKE_NO_BROWSER, "webtest_fallback_cmd": ["make smoke", "make lint-ui"]}
-        steps = self.steps(cfg)
-        self.assertEqual([s["agent"] for s in steps], ["script", "script", "script"])
-        self.assertEqual([s["prompt"] for s in steps[1:]], ["make smoke", "make lint-ui"])
-        self.assertNotIn("web-tester", [s["agent"] for s in steps])
+    def test_a_browser_dispatches_the_web_tester(self):
+        self.assertEqual(self.steps(f"--strict-mcp-config --mcp-config '{json.dumps(BROWSER)}'")[0]["agent"], "web-tester")
 
-    def test_matching_browser_tool_dispatches_the_web_tester(self):
-        steps = self.steps({"webtest_tools_listed": FAKE_WITH_BROWSER, "webtest_fallback_cmd": ["make smoke"]})
-        self.assertEqual(steps[0]["agent"], "web-tester")
-        self.assertNotIn("make smoke", [s["prompt"] for s in steps])
 
-    def test_no_listing_keeps_the_dispatch(self):
-        self.assertEqual(self.steps({})[0]["agent"], "web-tester")
+if __name__ == "__main__":
+    unittest.main()

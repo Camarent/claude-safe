@@ -26,7 +26,7 @@ class ModeField(unittest.TestCase):
     def repo(self):
         d = tracked_mkdtemp()
         subprocess.run(["git", "-C", d, "init", "-q"], check=True)  # plan check wants Predicted paths inside a git repo
-        Path(d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        Path(d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         self.assertEqual(self.p(d, "stage-init", "--stage", "s", "--goal", "g", "--flags", FLAGS)[0], 0)
         return d
 

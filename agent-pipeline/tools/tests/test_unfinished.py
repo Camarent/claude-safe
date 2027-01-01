@@ -38,7 +38,7 @@ class StageCase(unittest.TestCase):
         self.work = Path(self.root, ".work", "s")
         for name in ("reports", "audits"):
             (self.work / name).mkdir(parents=True)
-        Path(self.root, "pipeline.json").write_text(json.dumps({"gates": [], "gate": False}), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps({"gates": [], "gate": False}), encoding="utf-8")
         self.report = self.work / "reports" / "report-a1.md"
 
 

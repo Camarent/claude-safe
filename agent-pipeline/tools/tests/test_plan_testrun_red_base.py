@@ -45,14 +45,13 @@ class RedBaseJudge(unittest.TestCase):
         msg = plan_testrun.judge(TASK, "scripts/dev.sh pytest x || true", 0, "command not found", wt=self.wt)
         self.assertIn("cannot run", msg)
 
-    def test_gate_cmds_include_merge_final_and_job_check(self):  # C2 config reach
+    def test_gate_cmds_include_merge_and_final(self):  # C2 config reach
         cfg = {
             "gates": [{"name": "a", "cmd": "a-gate"}],
             "gates_merge": [{"name": "b", "cmd": "b-gate"}],
             "gates_final": [{"name": "c", "cmd": "c-gate"}],
-            "job_check_cmd": "cs-qrun -- j-gate",
         }
-        self.assertEqual(plan_testrun.gate_cmds_of(cfg), {"a-gate", "b-gate", "c-gate", "j-gate"})
+        self.assertEqual(plan_testrun.gate_cmds_of(cfg), {"a-gate", "b-gate", "c-gate"})
 
     def test_accepts_a_failing_test_line_whatever_its_output_names(self):  # the exit code and the command decide, not the output
         self.assertEqual(plan_testrun.judge(TASK, f"scripts/dev.sh pytest {TEST_FILE}", 1, FAILED, wt=self.wt), "")

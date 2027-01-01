@@ -6,7 +6,7 @@ db_fixture_tests lists those functions and db_fixture_notice names them in one l
 import ast
 from pathlib import Path
 
-from pipeline.configuration import DB_FIXTURE_NOTICE_KEY, project
+from pipeline.configuration import DB_FIXTURE_NOTICE
 
 TEST_FILE_GLOB = "test_*.py"  # the test files ptest runs by default
 TEST_FUNC_PREFIX = "test_"  # a test function is named with this prefix
@@ -37,15 +37,10 @@ def db_fixture_tests(tests_dir):
     return found
 
 
-def db_fixture_notice(tests_dir, workspace):
-    """-> the `db_fixture_notice` line of WORKSPACE naming the db-fixture tests of tests_dir that ptest does not run; "" when there are none.
-    Never raises on a broken pipeline.json or notice text: the line then says why, and the run keeps its own result."""
+def db_fixture_notice(tests_dir):
+    """-> the line naming the db-fixture tests of tests_dir that ptest does not run; "" when there are none."""
     found = db_fixture_tests(tests_dir)
     if not found:
         return ""
     files = dict.fromkeys(name.split("::")[0] for name in found)  # unique test files, in order
-    try:
-        template = project(workspace)[DB_FIXTURE_NOTICE_KEY]
-        return template.format(count=len(found), names=", ".join(found[:DB_NOTICE_NAMES]), files=" ".join(files))
-    except (OSError, ValueError, LookupError, AttributeError, TypeError) as e:  # ConfigError is a ValueError
-        return f"ptest: no db-fixture notice for {len(found)} test(s) not run: `{DB_FIXTURE_NOTICE_KEY}` cannot be used ({type(e).__name__}: {e})"
+    return DB_FIXTURE_NOTICE.format(count=len(found), names=", ".join(found[:DB_NOTICE_NAMES]), files=" ".join(files))

@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import brieflint
-from pipeline import plan_check, plan_check_feature, plan_check_stage, plan_check_task
+from pipeline import plan_check, plan_check_feature, plan_check_task
 
 
 class PreflightTest(unittest.TestCase):
@@ -38,25 +38,6 @@ class PreflightTest(unittest.TestCase):
                 "Goal: `clipMeta` gets a field\nPredicted paths: web/audio.js\nNote: web/tests/clip.test.js stays, it only reads it\nDone: ok\n"
             )
             self.assertEqual(plan_check_task.check_test_refs(d, "task-alpha", d), [])
-
-    def test_denied_command_prefix_in_test_line(self):
-        with tempfile.TemporaryDirectory() as d:
-            open(os.path.join(d, "task-alpha.md"), "w").write("Test: python3 -I qrun.py -- true && ./sample-lib build x\n")
-            denied = ["rustup", "./sample-lib build"]
-            got = plan_check_task.check_denied_commands(d, "task-alpha", denied)
-            self.assertEqual(len(got), 1)
-            self.assertIn("./sample-lib build", got[0])
-            self.assertEqual(plan_check_task.check_denied_commands(d, "task-alpha", []), [])  # unset: no check
-            open(os.path.join(d, "task-alpha.md"), "w").write("Test: python3 -I qrun.py -- pytest rustup_notes.py\n")
-            self.assertEqual(plan_check_task.check_denied_commands(d, "task-alpha", denied), [])
-
-    def test_denied_commands_come_from_pipeline_json(self):
-        with tempfile.TemporaryDirectory() as d:
-            stage = os.path.join(d, ".work", "s")
-            os.makedirs(stage)
-            self.assertEqual(plan_check_stage._preflight_denied(stage), [])
-            open(os.path.join(d, "pipeline.json"), "w").write('{"preflight_denied": ["chmod"]}')
-            self.assertEqual(plan_check_stage._preflight_denied(stage), ["chmod"])
 
     def test_predicted_path_outside_git(self):
         with tempfile.TemporaryDirectory() as d:
@@ -94,7 +75,7 @@ class PreflightTest(unittest.TestCase):
         from pipeline import cli_feature
 
         with tempfile.TemporaryDirectory() as d:
-            open(os.path.join(d, "pipeline.json"), "w").write('{"repo": "kit"}')
+            open(os.path.join(d, "pipeline.local.json"), "w").write('{"repo": "kit"}')
             a = type("A", (), {"dir": d})()
             ph = {"dir": "01-x", "paths": ["kit/crates", "kit/a.rs", "other/b", "kit"]}
             self.assertEqual(cli_feature.repo_phase(a, ph)["paths"], ["crates", "a.rs", "other/b", "."])

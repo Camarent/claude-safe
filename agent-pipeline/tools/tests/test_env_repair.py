@@ -33,8 +33,8 @@ class EnvRepairTest(unittest.TestCase):
         self.a = SimpleNamespace(stage="s", dir=self.d)
 
     def cfg(self, gates):
-        base = {"worktrees": True, "gate": False, "testrun": True, "qualityrun": False, "prereview": False, "gates": gates}
-        Path(self.d, "pipeline.json").write_text(json.dumps(base), encoding="utf-8")
+        base = {"worktrees": True, "gate": False, "testrun": True, "qualityrun": False, "gates": gates}
+        Path(self.d, "pipeline.local.json").write_text(json.dumps(base), encoding="utf-8")
 
     def report(self, name, text):
         f = Path(self.d, name)

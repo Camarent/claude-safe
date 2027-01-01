@@ -4,6 +4,7 @@ import json
 import os
 import re
 
+from pipeline.configuration.project_file import read_internal
 from tests.support.tmpdirs import tracked_mkdtemp
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
@@ -20,8 +21,9 @@ def make(cfg, ci):
 
 
 def repo_cfg():
+    """-> the settings of this repo's pipeline.json in the internal names."""
     with open(os.path.join(REPO, "pipeline.json"), encoding="utf-8") as f:
-        return json.load(f)
+        return read_internal(f.read())
 
 
 def check_steps(dev_text):

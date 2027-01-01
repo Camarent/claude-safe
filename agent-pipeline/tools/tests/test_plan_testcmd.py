@@ -33,14 +33,14 @@ class T(unittest.TestCase):
         return plan_testcmd.check_bare_test_runner(self.d, TID, self.ws, probe=lambda: True)  # injected probe: no python spawn
 
     def test_bare_pytest_is_an_error_with_setting_hint(self):
-        self.cfg(test_command_hint="make test")
+        self.cfg(gates=[{"name": "t", "cmd": "make pytest"}])
         self.task("Test: pytest tests/core/x.py")
         got = self.check()
-        self.assertTrue(got and got[0].startswith("testcmd:") and "make test" in got[0])
+        self.assertTrue(got and got[0].startswith("testcmd:") and "make pytest" in got[0])
         self.assertEqual(plan_check.errors_of(got), got)
 
     def test_python_dash_m_pytest_is_one_problem(self):
-        self.cfg(test_command_hint="make test")
+        self.cfg(gates=[{"name": "t", "cmd": "make pytest"}])
         self.task("Test: `python3 -m pytest -q tests/x.py`")
         self.assertEqual(len(self.check()), 1)
 
@@ -67,7 +67,7 @@ class T(unittest.TestCase):
         self.cfg(gates=[{"name": "t", "cmd": "pytest -q"}])
         self.task("Test: uv run --frozen pytest tests/x.py")
         self.assertEqual(self.check(), [])
-        self.cfg(test_command_hint="make test")
+        self.cfg(gates=[{"name": "t", "cmd": "make pytest"}])
         self.task("Test: make test")
         self.assertEqual(self.check(), [])
         self.task("Goal: no test line")
@@ -77,47 +77,6 @@ class T(unittest.TestCase):
         self.task(test_line)
         with open(os.path.join(self.d, "TASKS.md"), "w", encoding="utf-8") as f:
             f.write("## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
-
-    def ban(self, *bans):
-        self.cfg(test_ban=list(bans))
-
-    def test_banned_test_part_is_an_error_naming_the_use(self):
-        self.ban({"pattern": "^pytest", "use": "scripts/dev.sh test"})
-        self.tasks_md("Test: cs-qrun -- pytest x")
-        _, probs = plan_check_stage.check_stage(self.d, repo=self.ws)
-        got = [p for p in probs if p.startswith("testban:")]
-        self.assertEqual(len(got), 1)
-        self.assertIn(TID, got[0])
-        self.assertIn("scripts/dev.sh test", got[0])
-        self.assertIn(got[0], plan_check.errors_of(probs))
-
-    def test_banned_pattern_reaches_a_bare_command(self):
-        self.ban({"pattern": "^pytest", "use": "scripts/dev.sh test"})
-        self.task("Test: pytest tests/x.py")
-        self.assertTrue(plan_testcmd.check_test_ban(self.d, TID, self.ws)[0].startswith("testban:"))
-
-    def test_banned_pattern_on_a_second_test_line_is_found(self):
-        self.ban({"pattern": "^pytest", "use": "scripts/dev.sh test"})
-        self.task("Test: cs-qrun -- scripts/dev.sh test\nTest: pytest tests/x.py")
-        got = plan_testcmd.check_test_ban(self.d, TID, self.ws)
-        self.assertEqual(len(got), 1)
-        self.assertIn("pytest tests/x.py", got[0])
-
-    def test_decoys_no_error(self):
-        self.ban({"pattern": "^pytest", "use": "scripts/dev.sh test"})
-        self.task("Test: cs-qrun -- scripts/dev.sh test")
-        self.assertEqual(plan_testcmd.check_test_ban(self.d, TID, self.ws), [])
-        self.cfg()
-        self.task("Test: cs-qrun -- pytest x")
-        self.assertEqual(plan_testcmd.check_test_ban(self.d, TID, self.ws), [])
-
-    def test_malformed_test_ban_is_ignored(self):
-        self.task("Test: cs-qrun -- pytest x")
-        for raw in ("pytest", [7, "pytest"], [{"pattern": "^pytest"}], [{"pattern": "([", "use": "x"}]):
-            self.cfg(test_ban=raw)
-            self.assertEqual(plan_testcmd.check_test_ban(self.d, TID, self.ws), [])
-        self.ban({"pattern": "([", "use": "x"}, {"pattern": "^pytest", "use": "scripts/dev.sh test"})
-        self.assertEqual(len(plan_testcmd.check_test_ban(self.d, TID, self.ws)), 1)
 
     def test_qrun_shell_operator_after_dashes_is_an_error(self):
         for line in ("Test: cs-qrun -- ! grep -q x f", "Test: cs-qrun -- && ls out", "Test: `cs-qrun -- | cat`"):
@@ -158,15 +117,8 @@ class T(unittest.TestCase):
         probs = plan_check_stage._task_file_problems(self.d, e, [e], self.d, [], None, set())
         self.assertTrue(any("test-comment:" in p for p in probs), probs)
 
-    def test_bare_pytest_is_an_error_even_with_other_bans(self):
-        self.cfg(test_command_hint="make test", test_ban=[{"pattern": "^nomatch$", "use": "x"}])
-        self.task("Test: pytest tests/x.py")
-        got = plan_testcmd.check_bare_test_runner(self.d, TID, self.ws)
-        self.assertTrue(got[0].startswith("testcmd:"))
-        self.assertEqual(plan_check.errors_of(got), got)
-
     def test_project_test_line_is_no_error(self):
-        self.cfg(test_command_hint="make test")
+        self.cfg(gates=[{"name": "t", "cmd": "make pytest"}])
         self.task("Test: make test")
         self.assertEqual(plan_check.errors_of(plan_testcmd.check_bare_test_runner(self.d, TID, self.ws)), [])
 

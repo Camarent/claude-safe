@@ -40,8 +40,8 @@ class AgentModelTables(unittest.TestCase):
     def test_audit_rules_turn_caps_match_constants(self):
         with open(os.path.join(AGENTS, "..", "practices", "audits.md"), encoding="utf-8") as fh:
             text = fh.read()
-        self.assertIn(f"`auditor_max_turns` (default {cfg.AUDITOR_MAX_TURNS};", text)
-        self.assertIn(f"`auditor_escalate_max_turns`, default {cfg.AUDITOR_ESCALATE_MAX_TURNS}", text)
+        self.assertIn(f"`auditor_max_turns` ({cfg.AUDITOR_MAX_TURNS};", text)
+        self.assertIn(f"`auditor_escalate_max_turns`, {cfg.AUDITOR_ESCALATE_MAX_TURNS}", text)
 
 
 if __name__ == "__main__":

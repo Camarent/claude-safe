@@ -79,12 +79,6 @@ class T(unittest.TestCase):
         )
         self.assertEqual(plan_rules_done.subprocess_guard_problems(self.d, T1), [])
 
-    def test_protected_gates_from_config_and_audit(self):
-        with open(os.path.join(self.d, "AUDIT.md"), "w", encoding="utf-8") as f:
-            f.write("- protected gate ids-frozen: data/ids.json, tests/ids/\n")
-        got = plan_rules_gates.protected_gates(self.d, {"protected_gates": [{"name": "g", "paths": ["a/*"]}]})
-        self.assertEqual(got, [("g", ["a/*"]), ("ids-frozen", ["data/ids.json", "tests/ids/"])])
-
     def test_untracked_and_ignored_predicted_paths(self):
         repo = os.path.join(self.d, "repo")
         os.makedirs(repo)

@@ -71,7 +71,7 @@ class LaunchTests(unittest.TestCase):
         self.stage = os.path.join(self.repo, WORK_DIR, "F")
 
     def _write_project(self, cfg):
-        with open(os.path.join(self.repo, "pipeline.json"), "w", encoding="utf-8") as fh:
+        with open(os.path.join(self.repo, "pipeline.local.json"), "w", encoding="utf-8") as fh:
             json.dump(cfg, fh)
 
     def test_block_runs_fixer_once_and_relaunches_child(self):

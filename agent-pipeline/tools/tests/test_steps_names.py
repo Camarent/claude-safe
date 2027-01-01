@@ -29,15 +29,12 @@ from pipeline.configuration import ACCEPTANCE_STEP
 
 # public and underscore names of steps.py before the split (defs, classes, assigns and imports), pinned as they were
 HEAD_NAMES = [
-    "ALWAYS_SCRIPT",
     "ARCHITECT",
     "BLOCKED",
     "DIFF_SHA_LEN",
-    "DIFF_SHA_RE",
     "DOCFIX_WHY",
     "DONE",
     "ENV_DRY_NO_CCN",
-    "ENV_PREREVIEW_SKIP",
     "ENV_REPAIR_WHY",
     "ESCALATE",
     "EV_DISPATCH",
@@ -61,9 +58,6 @@ HEAD_NAMES = [
     "PLAN_ERROR_RE",
     "PLAN_GAP_RE",
     "PLAN_NOTES_FILE",
-    "PREREVIEW_DIFF_CHARS",
-    "PREREVIEW_SKIP_ASK",
-    "PREREVIEW_SKIP_REVIEWER",
     "REVIEW_EXTRA_ROUNDS",
     "RULES_FILE",
     "SCOUT",
@@ -96,7 +90,6 @@ HEAD_NAMES = [
     "extra_rounds_ran",
     "failed_review_reports",
     "failed_rounds",
-    "files_unchanged",
     "_gap_text",
     "run_gate",
     "gate_files",
@@ -120,7 +113,6 @@ HEAD_NAMES = [
     "plan_error",
     "plan_fix",
     "plan_gap",
-    "prereview_done",
     "quality_or_review",
     "role_reports",
     "research_ask",
@@ -139,14 +131,12 @@ HEAD_NAMES = [
     "append_jsonl",
     "blocked_for_checks",
     "classify_test_run",
-    "deliverable_texts",
     "driver_gates_on",
     "env_failure",
     "env_repair",
     "env_repair_kind",
     "failed_event",
     "failing_reports",
-    "files_sha",
     "gate_on",
     "gates_of",
     "hint",
@@ -163,12 +153,8 @@ HEAD_NAMES = [
     "model_for",
     "next_step",
     "now",
-    "ops_as_script",
     "paths",
-    "paths_in",
     "plan_fix_prompt",
-    "prereview_on",
-    "prereview_skip",
     "project",
     "prompt_for",
     "qualityrun_on",
@@ -240,7 +226,7 @@ def _final_ids(stage, release_and_pr=False, release_section=False):
             f.write("## Acceptance checklist\n- cmd: true\n")
         cfg = dict(phases.project(d))
         if release_and_pr:
-            cfg["release_script"] = "release.sh"
+            cfg["release"] = RELEASE_SECTION
         if release_section:
             cfg["release"] = RELEASE_SECTION
         on = release_and_pr or release_section

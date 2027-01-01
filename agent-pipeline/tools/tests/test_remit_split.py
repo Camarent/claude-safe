@@ -28,12 +28,6 @@ class RemitSplitTest(unittest.TestCase):
         body = OLDER_ONLY + "- FAIL: broken now\n"
         self.assertEqual(remit_split._older_only(d, FIXES, body), [])
 
-    def test_roadmap_body_lists_open_roadmap_item(self):
-        report = "- should-fix: old module wrong\n"
-        listed, severe = remit_split.roadmap_split(report, "- [ ] old module wrong\n")
-        self.assertEqual(listed, ["- should-fix: old module wrong"])
-        self.assertEqual(severe, ["- should-fix: old module wrong"])
-
     def test_out_of_remit_body_is_ignored(self):
         report = "- FAIL: cmd: y -> ok (ux) broken\n- should-fix: other thing\n"
         ignored, severe = remit_split.out_of_remit_split(report, ITEMS, ["secrets"])

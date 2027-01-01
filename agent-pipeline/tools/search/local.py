@@ -36,8 +36,8 @@ from pipeline.configuration import (
     CODESRV_REPLY_TIMEOUT_S,
     ENV_ASK_PY,
     LOCAL_ANSWER_TOKENS,
-    PREREVIEW_FINDINGS_MAX,
-    PREREVIEW_INPUT_TOKENS,
+    LOCAL_REVIEW_FINDINGS_MAX,
+    LOCAL_REVIEW_INPUT_TOKENS,
     REVIEW_SKIP_RC,
 )
 from pipeline.util import est_tokens, text_arg
@@ -276,7 +276,7 @@ RULES = (
 def too_big(text):
     """-> the `skipped:` line when `text` is over the one-call token budget, else None."""
     n = est_tokens(text)
-    return f"skipped: input ~{n} est. tokens > budget {PREREVIEW_INPUT_TOKENS}: not reviewed" if n > PREREVIEW_INPUT_TOKENS else None
+    return f"skipped: input ~{n} est. tokens > budget {LOCAL_REVIEW_INPUT_TOKENS}: not reviewed" if n > LOCAL_REVIEW_INPUT_TOKENS else None
 
 
 LP_FALLBACK_TAG = "lp-local-fallback"  # session tag and metrics id of the Haiku answer when the local model is down
@@ -306,7 +306,7 @@ def one_call(prompt, fallback=None):
         fb = fallback if fallback is not None else _haiku_fallback(os.getcwd())
         j = askmodel.jsonobj(fb(prompt))  # jsonobj gives {} when the fallback answer has no JSON object
     v = j.get("verdict", "?")
-    lines = findings_lines(j, PREREVIEW_FINDINGS_MAX) if v != "PASS" else []
+    lines = findings_lines(j, LOCAL_REVIEW_FINDINGS_MAX) if v != "PASS" else []
     print(f"{v}  {j.get('reason', '')}" + "".join("\n" + ln for ln in lines))
     return 0 if v == "PASS" else 1
 

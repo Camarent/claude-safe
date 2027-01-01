@@ -46,7 +46,7 @@ class NextStepTest(unittest.TestCase):
         self.cfg()
 
     def cfg(self, **kw):
-        Path(self.d, "pipeline.json").write_text(
+        Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"gate": False, "testrun": False, "qualityrun": False, **kw}), encoding="utf-8"
         )  # the test run is off unless a test turns it on
 
@@ -94,14 +94,10 @@ class NextStepTest(unittest.TestCase):
             f"a1 (dev on {TASK1}) was dispatched but never reported; fix the cause, then `orch.py retry s --step {TASK1}` (or `skip`)",
         )
 
-    def test_dev_done_goes_to_reviewer_or_prereview(self):
+    def test_dev_done_goes_to_reviewer(self):
         mine = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), *self.scope()]
         self.assertEqual(self.who(self.nxt(mine)), ("dispatch", "reviewer", "haiku"))
         self.assertEqual(self.who(self.nxt(mine, {**TASK, "review_sonnet": True})), ("dispatch", "reviewer", "haiku"))  # the flag picks no model any more
-        self.cfg(prereview=True)
-        r = self.nxt(mine)
-        self.assertEqual((r["agent"], r["model"], r["why"]), ("script", None, "local pre-review (lp review); FAIL goes back to the dev"))
-        self.assertIn(f"localmodel/prereview.py --stage s --task {TASK1} --dir " + self.d, r["prompt"])
 
     def test_dev_done_that_changed_an_extra_file_goes_to_review_not_blocked(self):
         # steps.py has no path-based block: a file outside the task's Predicted paths is no reason to stop the dev
@@ -208,8 +204,7 @@ class NextStepTest(unittest.TestCase):
         self.cfg(qualityrun=False)
         self.assertEqual(self.who(self.nxt([dispatch("a1", "dev"), dev_rep("a1", "DONE"), *self.scope()])), ("dispatch", "reviewer", "haiku"))
 
-    def test_prereview_result_decides(self):
-        self.cfg(prereview=True)
+    def test_a_result_of_a_removed_script_step_in_an_old_log_still_decides(self):
         pre = dispatch("a2", "script", why="local pre-review (lp review)")
         base = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), *self.scope(), pre]
         fail = ev("report", id="a2", role="script", verdict="FAIL", file="pre.md")
@@ -220,20 +215,6 @@ class NextStepTest(unittest.TestCase):
         self.assertEqual(self.who(r), ("dispatch", "dev", "haiku"))  # the flag picks no model; one red gate is no E1(a)
         ok = ev("report", id="a2", role="script", verdict="DONE", file="pre.md")
         self.assertEqual(self.who(self.nxt([*base, ok])), ("dispatch", "reviewer", "haiku"))
-
-    def test_skipped_prereview_is_no_pass(self):
-        self.cfg(prereview=True)
-        pre = dispatch("a2", "script", why="local pre-review (lp review)")
-        skip = ev("report", id="a2", role="script", verdict="SKIPPED", file="pre.md", reason="diff too big")
-        mine = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), *self.scope(), pre, skip]
-        self.assertEqual(self.who(self.nxt(mine)), ("dispatch", "reviewer", "haiku"))  # default: the paid reviewer reviews
-        self.cfg(prereview=True, prereview_skip="ask_main")
-        r = self.nxt(mine)
-        self.assertEqual(r["action"], "ask_main")
-        self.assertIn("no review happened", r["message"])
-        self.cfg(prereview=True)
-        with mock.patch.dict(os.environ, {"PIPELINE_PREREVIEW_SKIP": "ask_main"}):
-            self.assertEqual(self.nxt(mine)["action"], "ask_main")
 
     def test_dirty_rework_forbids_checkout(self):
         with mock.patch.object(steps_dispatch, "job_dirty", return_value=["a.py"]):
@@ -436,7 +417,7 @@ class DecideTest(unittest.TestCase):
 
     def test_max_tasks_limit(self):
         self.tasks(extra="| task-2 | b | dev | 1 | task |")
-        Path(self.d, "pipeline.json").write_text('{"max_tasks": 1}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"max_tasks": 1}', encoding="utf-8")
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
         self.assertTrue(r["message"].startswith("TASKS.md has 2 tasks not yet started, the limit is 1 (max_tasks in pipeline.json): split the stage"))
@@ -446,7 +427,7 @@ class DecideTest(unittest.TestCase):
 
     def test_max_tasks_counts_only_tasks_not_yet_started(self):
         self.tasks(extra="| task-2 | b | dev | 1 | task |")
-        Path(self.d, "pipeline.json").write_text('{"max_tasks": 1}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"max_tasks": 1}', encoding="utf-8")
         self.log({"ev": "skip", "task": "task-1"})
         self.assertNotIn("not yet started", graph.decide(self.a).get("message", ""))
 
@@ -554,7 +535,7 @@ class DecideTest(unittest.TestCase):
         self.assertEqual([d["task"] for d in r["dispatches"]], [TASK2])
 
     def test_done_task_with_unmerged_worktree_asks_lead(self):
-        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8")
         self.tasks(flags="no-test no-audit no-retro no-index no-push no-clean")
         self.passed()
         self.log(
@@ -579,7 +560,7 @@ class DecideTest(unittest.TestCase):
         self.addCleanup(p.stop)
         main = os.path.join(self.d, "main")
         os.makedirs(main)
-        Path(self.d, "pipeline.json").write_text(
+        Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"repo": "main", "branch_work": "dev", "gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8"
         )
 

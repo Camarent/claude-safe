@@ -3,12 +3,12 @@
 import shlex
 
 from . import pr_mode
-from .configuration import DONE, tool_cmd
+from .configuration import DONE, SCANS_KEY, tool_cmd
 from .steps_phase import step
 
 
 def scans_phase(a, cfg):
-    if cfg.get("scans"):  # deterministic scans (gitleaks, cargo audit ...) by script: the auditors read the file
+    if cfg.get(SCANS_KEY):  # deterministic scans by script: the auditors read the file
         yield [
             step(
                 "scans",
@@ -17,7 +17,7 @@ def scans_phase(a, cfg):
                 f"{tool_cmd('audit/scans.py')} --dir {shlex.quote(a.dir)} --stage {a.stage}",
                 {DONE},
                 None,
-                "before the audits: pipeline.json `scans` commands by script, output in scans.md",
+                "before the audits: the scans by script, output in scans.md",
             )
         ]
 

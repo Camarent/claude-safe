@@ -98,24 +98,16 @@ def _holds_browser_mark(path: str) -> bool:
     return os.path.isfile(path) and re.search(BROWSER_MARK_RE, read_text(path)) is not None
 
 
-def check_browser_marker(d: str, tid: str, workspace: str, build: str | None = None) -> list[str]:
+def check_browser_marker(d: str, tid: str, workspace: str) -> list[str]:
     """`marker-browser:` error for one task: a pytest part of its `Test:` line runs a browser test file
-    (a `.py` file of the workspace that holds the browser mark) with no `-m` expression naming `browser`,
-    or `build` (the project's `webtest_build` command, None when unset) is set and the Test: line does not hold it."""
+    (a `.py` file of the workspace that holds the browser mark) with no `-m` expression naming `browser`."""
     probs: list[str] = []
     for value in test_values(read_text(os.path.join(d, tid + ".md"))):
-        browser_files: list[str] = []
         for expr, files in _pytest_parts(value):
             found = [f for f in files if _holds_browser_mark(os.path.join(workspace, f))]
             if not found:
                 continue
-            browser_files.extend(found)
             if expr is None or not re.search(BROWSER_EXPR_RE, expr):
                 given = "no `-m` expression" if expr is None else f"`-m {expr}`"
                 probs.append(f"{BROWSER_MARKER_PREFIX} {tid}: Test runs the browser test {' '.join(found)} with {given}: select it with `-m {BROWSER_MARKER}`")
-        if browser_files and build and build not in value:
-            probs.append(
-                f"{BROWSER_MARKER_PREFIX} {tid}: Test runs the browser test {' '.join(browser_files)} "
-                f"without the build `{build}` in its Test: line: run it first"
-            )
     return probs

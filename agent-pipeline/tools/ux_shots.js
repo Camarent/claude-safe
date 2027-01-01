@@ -67,20 +67,18 @@ class Cdp {
   }
 }
 
-/** Chrome argv: the headless debug setup, plus the unpacked extension DIR when one is given (--load-extension). */
-function chromeArgs(port, dir, extDir) {
-  const args = ['--headless=new', '--no-sandbox', '--disable-gpu',
-    `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`];
-  if (extDir) args.push(`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`);
-  return [...args, 'about:blank'];
+/** Chrome argv: the headless debug setup. */
+function chromeArgs(port, dir) {
+  return ['--headless=new', '--no-sandbox', '--disable-gpu',
+    `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, 'about:blank'];
 }
 
-async function launchChrome(extDir) {
+async function launchChrome() {
   const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uxs-'));
   const exe = fs.existsSync('/usr/local/bin/chrome-nonroot') ? '/usr/local/bin/chrome-nonroot' : '/usr/bin/google-chrome';      // non-root browser user when set up
   fs.chmodSync(dir, 0o777);
-  const proc = spawn(exe, chromeArgs(port, dir, extDir), { stdio: 'ignore', detached: true });
+  const proc = spawn(exe, chromeArgs(port, dir), { stdio: 'ignore', detached: true });
   proc.on('error', () => {});
   for (const end = Date.now() + CHROME_START_MS; Date.now() < end;) {
     try {
@@ -163,7 +161,7 @@ async function main() {
   const vps = o.viewports.split(',').map((s) => { const [n, d] = s.split('='); const [w, h] = d.split('x').map(Number); return { name: n, w, h }; });
   const themes = o.themes.split(',');
   const steps = o.steps ? JSON.parse(fs.readFileSync(o.steps, 'utf8')) : null;
-  const chrome = await launchChrome(o['load-extension']);
+  const chrome = await launchChrome();
   const results = [];
   try {
     const c = await openPage(chrome.port);

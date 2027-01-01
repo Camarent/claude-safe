@@ -71,37 +71,6 @@ def resolved_lines(orch_path):
     ]
 
 
-def _gate_outcome(evs, k, task):
-    """-> counter key for one local pre-review report at index k: 'skipped', or '<fail|ok>_<pass|fail|open>' with the paid reviewer's verdict."""
-    if evs[k].get("verdict") == "SKIPPED":  # the gate judged nothing: neither a pass nor a miss
-        return "skipped"
-    local = "fail" if evs[k].get("verdict") == "FAIL" else "ok"
-    rv = [e.get("verdict") for e in evs[k + 1 :] if e.get("task") == task and e.get("ev") == "report" and e.get("role") == "reviewer"]
-    return f"{local}_" + ("open" if not rv else "pass" if rv[0] == "PASS" else "fail")
-
-
-def prereview_lines(orch_path):
-    """One retro line on the local pre-review gate: what it caught and what the paid reviewer then said. [] when it never ran."""
-    if not orch_path or not os.path.exists(orch_path):
-        return []
-    evs = json_lines(orch_path)
-    ids = _script_ids(evs, "local pre-review")
-    if not ids:
-        return []
-    c = {"fail_pass": 0, "fail_fail": 0, "fail_open": 0, "ok_pass": 0, "ok_fail": 0, "ok_open": 0, "skipped": 0}  # nosec B105  # KEEP: false positive, the dict keys are counter names, not a password
-    for i, task in ids.items():
-        k = _report_index(evs, i)
-        if k is not None:
-            c[_gate_outcome(evs, k, task)] += 1
-    return [
-        (
-            f"pre-review (local gate): {len(ids) - c['skipped']} gated; local FAIL {c['fail_pass'] + c['fail_fail'] + c['fail_open']} (paid reviewer then PASS {c['fail_pass']}, FAIL {c['fail_fail']}, not yet {c['fail_open']}); "
-            f"local pass {c['ok_pass'] + c['ok_fail'] + c['ok_open']} (reviewer PASS {c['ok_pass']}, FAIL {c['ok_fail']} = missed by the gate, not yet {c['ok_open']}); "
-            f"{c['skipped']} skipped: no diff / too big / error"
-        )
-    ]
-
-
 BLOCK_CLASSES = (
     ("permission", ("approval", "denied", "permission", "not allowed", "sandbox")),
     ("precondition", ("missing", "not found", "no such", "does not exist", "depends", "before", "not merged", "precondition")),

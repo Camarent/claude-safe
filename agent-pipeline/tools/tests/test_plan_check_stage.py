@@ -10,9 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_check_publish, plan_check_stage, plan_check_task
-from pipeline.configuration import NEEDS_PREFIX, TEST_ROOT_PREFIX, TEST_WRAP_PREFIX
-
-WIRED_PREFIXES = (TEST_ROOT_PREFIX, TEST_WRAP_PREFIX, NEEDS_PREFIX)
+from pipeline.configuration import NEEDS_PREFIX
 
 
 def task_id(n):
@@ -97,14 +95,7 @@ class CheckStageTest(unittest.TestCase):
             self.assertEqual(len(plan_check_publish.publish_problems(phases[1], [])), 1)  # the last phase sees phase 1's paths
 
     def rules_stage(self, tasks):
-        """tasks: {task id: task file text}. Writes pipeline.json (test_roots, test_wrap, docs_dir), docs/m.md and the stage; -> check_stage problems."""
-        cfg = {
-            "test_roots": [{"runner": "vitest", "root": "web"}],
-            "test_wrap": [{"match": "tests/db", "require": "KATA_CONFIG", "use": "KATA_CONFIG=<config> scripts/dev.sh test"}],
-            "docs_dir": "docs",
-        }
-        with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump(cfg, f)
+        """tasks: {task id: task file text}. Writes docs/m.md and the stage; -> check_stage problems."""
         os.makedirs(os.path.join(self.root, "docs"))
         with open(os.path.join(self.root, "docs", "m.md"), "w", encoding="utf-8") as f:
             f.write("see a.py for the parser\n")
@@ -113,25 +104,18 @@ class CheckStageTest(unittest.TestCase):
             self.write(f"{t}.md", f"# {t}\n{text}")
         return plan_check_stage.check_stage(self.d, repo=self.root)[1]
 
-    def test_each_wired_rule_reaches_the_stage_result(self):
-        probs = self.rules_stage(
-            {
-                "task-1": "Predicted paths: src/a.py\nTest: npx vitest run web/src/x.test.js\n",
-                "task-2": "Predicted paths: src/b.py\nTest: scripts/dev.sh test tests/db/test_store.py\n",
-                "task-3": "Predicted paths: src/c.py\nNeeds: docs/missing.md :: some literal\n",
-            }
-        )
-        for prefix, tid in zip(WIRED_PREFIXES, ("task-1", "task-2", "task-3"), strict=True):
-            self.assertTrue(any(p.startswith(prefix) and f" {tid}:" in p for p in probs), (prefix, probs))
+    def test_a_missing_needs_file_reaches_the_stage_result(self):
+        probs = self.rules_stage({"task-3": "Predicted paths: src/c.py\nNeeds: docs/missing.md :: some literal\n"})
+        self.assertTrue(any(p.startswith(NEEDS_PREFIX) and " task-3:" in p for p in probs), probs)
 
-    def test_a_clean_stage_gives_no_wired_problem(self):
+    def test_a_clean_stage_gives_no_needs_problem(self):
         probs = self.rules_stage(
             {
                 "task-1": "Predicted paths: src/a.py\nTest: npx vitest run src/x.test.js\n",
                 "task-2": "Predicted paths: src/b.py\nTest: scripts/dev.sh test tests/other/test_a.py\n",
             }
         )
-        self.assertEqual([p for p in probs if p.startswith(WIRED_PREFIXES)], [])
+        self.assertEqual([p for p in probs if p.startswith(NEEDS_PREFIX)], [])
 
     def test_phase_size_limits_a_stage_outside_phases(self):
         tasks = {f"task-{i}": f"Predicted paths: src/f{i}.py\n" for i in range(1, 22)}

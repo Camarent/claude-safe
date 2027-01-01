@@ -24,6 +24,7 @@ _SUBMODULES = (
     "defaults",
     "docs_join",
     "early_plan",
+    "pipeline_repo",
     "entry_flow",
     "turn_limits",
     "env",

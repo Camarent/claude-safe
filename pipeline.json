@@ -1,89 +1,69 @@
 {
-  "audit_file": "AUDIT.md",
-  "branch_release": "master",
-  "early_plan": true,
-  "affected_test_cmd": {
+  "setup": [
+    "ln -sfn \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")/.uv\" .uv"
+  ],
+  "build": [
+    "scripts/dev.sh sync"
+  ],
+  "format": "scripts/dev.sh fix {files}",
+  "quick_check": "scripts/dev.sh quick",
+  "checks": {
+    "task": [
+      {
+        "name": "check",
+        "cmd": "scripts/dev.sh check"
+      }
+    ],
+    "merge": [
+      {
+        "name": "guards",
+        "cmd": "scripts/dev.sh test test_no_raw_git.py test_no_literal_paths.py test_no_namespace.py test_no_repo_relative_claude.py test_no_timing_skips.py test_no_tracked_memory.py test_escalation_no_routing.py test_configuration_facade.py test_steps_names.py test_shared_wiring.py test_suite_hygiene.py test_task_field_readers.py test_claude_md_sync.py test_agent_frontmatter.py test_agent_temp_rule.py test_load_map.py test_pyproject_entry_points.py test_consumer_files.py test_workflow_pins.py"
+      },
+      {
+        "name": "links",
+        "cmd": "scripts/dev.sh links"
+      }
+    ],
+    "final": [
+      {
+        "name": "cov",
+        "cmd": "scripts/dev.sh cov --cov-xml coverage.xml"
+      }
+    ]
+  },
+  "test_files": {
     "agent-pipeline/tools/tests/test_*.py": "scripts/dev.sh test {files}",
     "*.py": "scripts/dev.sh pytest {files}",
     "*.js": "node --test {files}"
   },
-  "affected_test_empty_exits": [5],
-  "source_guard_tests": [
-    "agent-pipeline/tools/tests/test_subprocess_env_home.py",
-    "agent-pipeline/tools/tests/test_configuration_facade_guard.py"
-  ],
-  "dev_format_cmd": "cs-qrun -- scripts/dev.sh fmt",
-  "dev_fix_cmd": "scripts/dev.sh fix {files}",
-  "dev_end_check_cmd": "scripts/dev.sh quick",
-  "dev_gate_full_cmds": [
-    "scripts/dev.sh cov",
-    "scripts/dev.sh gate"
-  ],
-  "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}",
-  "docs_links_cmd": "scripts/dev.sh links",
-  "test_ban": [
-    {
-      "pattern": "\\bunittest\\s+(?:-\\S+\\s+)*\\S+\\.py(?=\\s|$)",
-      "use": "the project runner: scripts/dev.sh ptest <file name>"
-    }
-  ],
-  "job_check_cmd": "scripts/dev.sh check",
-  "launcher": "python3 -I scripts/pipeline_auto.py",
-  "pipeline_install_check": "scripts/sync-claude-config.sh --compare {work_branch}",
-  "pipeline_install_sync": "scripts/sync-claude-config.sh --apply --ref {work_branch}",
-  "testrun_sync_cmd": "scripts/dev.sh sync",
-  "ci_drift_ignore": [
-    "git config",
-    "scripts/dev.sh sync",
-    "sudo apt-get",
-    "curl -fsSL",
-    "mkdir -p",
-    "./gitleaks detect",
-    "rc=0",
-    "exit $rc",
-    "tar -xzf"
-  ],
-  "public_words_baseline": "docs/public-words-baseline.txt",
-  "acceptance_prep": [
-    "ln -sfn \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")/.uv\" .uv"
-  ],
-  "worktree_setup": [
-    "ln -sfn \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")/.uv\" .uv"
-  ],
-  "gates": [
-    {
-      "name": "check",
-      "cmd": "scripts/dev.sh check"
-    }
-  ],
-  "gates_merge": [
-    {
-      "name": "guards",
-      "cmd": "scripts/dev.sh test test_no_raw_git.py test_no_literal_paths.py test_no_namespace.py test_no_repo_relative_claude.py test_no_timing_skips.py test_no_tracked_memory.py test_escalation_no_routing.py test_configuration_facade.py test_steps_names.py test_shared_wiring.py test_suite_hygiene.py test_task_field_readers.py test_claude_md_sync.py test_agent_frontmatter.py test_agent_temp_rule.py test_load_map.py test_pyproject_entry_points.py test_pipeline_json_paths.py test_consumer_files.py test_workflow_pins.py"
-    }
-  ],
-  "final_gates": "ci",
-  "gates_final": [
-    {
-      "name": "cov",
-      "cmd": "scripts/dev.sh cov --cov-xml coverage.xml"
-    }
-  ],
-  "worktrees": true,
-  "public_forbidden_words": [
-    "/home/"
-  ],
-  "public_name_hashes": [
-    "340859adf909e276437521f7b423d20d07287717ebce103ae59fc25e5cb4e9c7"
-  ],
-  "public_root_allowed_files": [
-    "Dockerfile",
-    "entrypoint.sh",
-    "run.sh"
-  ],
-  "public_internal_paths": [
-    ".notes/"
-  ],
+  "branch": "master",
+  "ci": {
+    "covers_final": true,
+    "only": [
+      "git config",
+      "scripts/dev.sh sync",
+      "sudo apt-get",
+      "curl -fsSL",
+      "mkdir -p",
+      "./gitleaks detect",
+      "rc=0",
+      "exit $rc",
+      "tar -xzf"
+    ]
+  },
+  "public": {
+    "words": [
+      "/home/"
+    ],
+    "name_hashes": [
+      "340859adf909e276437521f7b423d20d07287717ebce103ae59fc25e5cb4e9c7"
+    ],
+    "root_files": [
+      "Dockerfile",
+      "entrypoint.sh",
+      "run.sh"
+    ]
+  },
   "release": {
     "version_files": [
       {

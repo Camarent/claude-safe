@@ -47,7 +47,7 @@ class LoopGhTokenTest(unittest.TestCase):
         # clear=True: an ambient GH_TOKEN (the developer's or CI's) never reaches a test or a failure message
         self.enterContext(mock.patch.dict(os.environ, {"HOME": str(self.home), "PATH": os.environ.get("PATH", "")}, clear=True))
         self.repo = _project(self.tmp_path / "work")
-        (self.repo / "pipeline.json").write_text(
+        (self.repo / "pipeline.local.json").write_text(
             json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}),
             encoding="utf-8",
         )

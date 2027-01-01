@@ -111,7 +111,7 @@ class RepoSettingRefusalTest(unittest.TestCase):
     def setUp(self):
         self.root = tracked_mkdtemp()
         Path(self.root, "sub").mkdir()
-        Path(self.root, "pipeline.json").write_text(json.dumps({"repo": "sub"}), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps({"repo": "sub"}), encoding="utf-8")
         self.state = LoopState(Path(self.root))
         self.assertTrue(self.state.take_lock())
         self.addCleanup(self.state.give_lock)

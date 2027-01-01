@@ -34,7 +34,7 @@ class ReadinessDispatch(unittest.TestCase):
         settings = {"gate": False, "testrun": False, "qualityrun": False}
         if cap is not None:
             settings["max_parallel_tasks"] = cap
-        (self.d / "pipeline.json").write_text(json.dumps(settings), encoding="utf-8")
+        (self.d / "pipeline.local.json").write_text(json.dumps(settings), encoding="utf-8")
 
     def log(self, *events):
         self.evs.extend(events)
@@ -116,7 +116,7 @@ class MergeOffWorktree(unittest.TestCase):
 
     def write(self, tasks_md):
         (self.w / "TASKS.md").write_text(tasks_md, encoding="utf-8")
-        (self.d / "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8")
+        (self.d / "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8")
 
     def log(self, event):
         self.evs.append(event)

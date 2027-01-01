@@ -38,8 +38,8 @@ class ConfigTest(Base):
 
     def test_selection_by_where_the_gates_run(self):
         cfg = project(self.t)
-        self.assertEqual(final_check.commands(cfg, self.m), ["true"])
-        self.assertEqual(final_check.commands(cfg, self.m, merge=True), ["true", self.cfg[MERGE_GATES_KEY][0]["cmd"]])
+        self.assertEqual(final_check.commands(cfg), ["true"])
+        self.assertEqual(final_check.commands(cfg, merge=True), ["true", self.cfg[MERGE_GATES_KEY][0]["cmd"]])
         self.assertEqual(final_check.gate_names(cfg, merge=True)[self.cfg[MERGE_GATES_KEY][0]["cmd"]], "slow")
         self.assertNotIn(self.cfg[MERGE_GATES_KEY][0]["cmd"], final_check.gate_names(cfg))
         self.cfg[MERGE_GATES_KEY][0]["parallel"] = "g"
@@ -235,10 +235,6 @@ class RerunProofTest(Base):
         self.assertIn("flaky, red once", out.call_args_list[-1][0][0])
         with open(seen, encoding="utf-8") as f:
             self.assertEqual(f.read().split(), ["a", "b", "a", "a", "b", "a"])
-
-    def test_the_time_growth_check_reads_the_seconds_of_the_rerun(self):
-        self.gates("ONCE; sleep 2", gate_time_growth={"baseline_s": {"g0": 1}, "max_pct": 50})
-        self.assertEqual(self.final(), "FAIL")
 
     def test_the_old_base_head_option_is_accepted_and_ignored(self):
         self.gates("true")

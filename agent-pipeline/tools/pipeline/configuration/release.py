@@ -7,7 +7,6 @@ from .errors import ConfigError
 from .publish import escapes_project
 
 RELEASE_KEY = "release"  # the PROJECT_DEFAULTS key: the opt-in release section (None = no release step)
-RELEASE_SCRIPT_KEY = "release_script"  # the older release hook; a project with it set is released through it
 RELEASE_VERSION_FILES, RELEASE_TAG_PATTERN, RELEASE_TYPES, RELEASE_EXTRA_WORKFLOW, RELEASE_HOST_TEMPLATE = (
     "version_files",
     "tag_pattern",
@@ -19,7 +18,7 @@ RELEASE_DEFAULT_HOST_TEMPLATE = ""  # host_template default: no glob, the new-ke
 RELEASE_FILE_PATH, RELEASE_FILE_PATTERN, RELEASE_FILE_COUNT = "path", "pattern", "count"  # keys of one version_files entry
 RELEASE_VERSION_GROUP = "version"  # the one named group a version_files pattern must hold
 RELEASE_VERSION_PLACEHOLDER = "{version}"  # placeholder in tag_pattern, replaced by the version X.Y.Z
-RELEASE_DEFAULT_TAG_PATTERN = "v{version}"  # tag of a release_script project, and the default tag_pattern
+RELEASE_DEFAULT_TAG_PATTERN = "v{version}"  # the default tag_pattern
 RELEASE_DEFAULT_TYPES = {
     "feat": "minor",
     "fix": "patch",
@@ -59,8 +58,8 @@ _SECTION_BAD = (
 
 
 def release_enabled(cfg) -> bool:
-    """True when the project has a `release_script` or a `release` section: the release steps run for it."""
-    return bool(cfg.get(RELEASE_SCRIPT_KEY)) or cfg.get(RELEASE_KEY) is not None
+    """True when the project has a `release` section: the release steps run for it."""
+    return cfg.get(RELEASE_KEY) is not None
 
 
 def _check_version_file(entry, index: int) -> dict:

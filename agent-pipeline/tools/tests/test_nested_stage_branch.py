@@ -41,13 +41,13 @@ class NestedTest(unittest.TestCase):
             git(r, "add", "f")
             git(r, "commit", "-qm", "i")
         with open(f"{self.d}/.git/info/exclude", "a") as ex:
-            ex.write(".work/\n.wt/\npipeline.json\nworkspace/\n")
+            ex.write(".work/\n.wt/\npipeline.json\npipeline.local.json\nworkspace/\n")
         os.makedirs(f"{self.d}/.work/s")
         open(f"{self.d}/.work/s/task-1.md", "w").write("Predicted paths: workspace/c/f")
         self.a = argparse.Namespace(dir=self.d, dry_run=False, stage="s")
 
     def write_cfg(self, cfg):
-        json.dump(cfg, open(f"{self.d}/pipeline.json", "w"))
+        json.dump(cfg, open(f"{self.d}/pipeline.local.json", "w"))
 
     def head(self, r):
         return git(r, "symbolic-ref", "--short", "HEAD")
@@ -131,7 +131,7 @@ class NestedTest(unittest.TestCase):
         a = argparse.Namespace(dir=d, dry_run=False, stage="s")
         self.assertEqual(branches.ensure_work_branch(a, "feat"), "")
         self.assertEqual(self.head(d), "stage/feat")
-        json.dump({"branch_work": "dev"}, open(f"{d}/pipeline.json", "w"))
+        json.dump({"branch_work": "dev"}, open(f"{d}/pipeline.local.json", "w"))
         git(d, "add", "-A")
         git(d, "commit", "-qm", "cfg")
         self.assertEqual(branches.ensure_work_branch(a, "other"), "")

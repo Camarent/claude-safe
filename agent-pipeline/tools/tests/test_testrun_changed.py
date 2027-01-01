@@ -57,8 +57,12 @@ class TestChangedTestFiles(unittest.TestCase):
     NEW = "tests/test_guard.py"
     CFG = json.dumps({"affected_test_cmd": "runtests {files}"})
 
-    def run_case(self, test_line, base, changed=(), deleted=(), red_name="", cfg=CFG):
+    def run_case(self, test_line, base, changed=(), deleted=(), red_name="", cfg=CFG, local=None, red_code=1):
+        """LOCAL: settings only pipeline.local.json may hold. RED_CODE: the exit code of a run that names RED_NAME."""
         d = repo(test_line, base, changed, deleted)
+        if local:
+            with open(os.path.join(d, "pipeline.local.json"), "w") as f:
+                f.write(json.dumps(local))
         if cfg:
             with open(os.path.join(d, "pipeline.json"), "w") as f:
                 f.write(cfg)
@@ -66,7 +70,7 @@ class TestChangedTestFiles(unittest.TestCase):
 
         def runner(argv, **_kw):
             calls.append(argv)
-            return subprocess.CompletedProcess(argv, 1 if red_name and red_name in argv else 0, "", "")
+            return subprocess.CompletedProcess(argv, red_code if red_name and red_name in argv else 0, "", "")
 
         verdict, note = testrun.run("s", "t1", d, runner=runner, scan=lambda *_a: [], diff_fn=lambda *_a: "")
         return verdict, note, calls
@@ -214,14 +218,8 @@ class TestChangedTestFiles(unittest.TestCase):
                 self.assertEqual(f"{self.NEW} (the runner of its command is not installed)" in note, want == "DONE")
 
     def test_a_wrong_setting_is_named_before_any_run(self):
-        for key, value in (
-            ("affected_test_empty_exits", 5),
-            ("affected_test_empty_exits", ["5"]),
-            ("affected_test_empty_exits", [0]),
-            ("changed_tests_max", "5"),
-        ):
-            with self.subTest(key=key, value=value), self.assertRaisesRegex(ConfigError, key):
-                self.run_case("Test: true\n", [self.LISTED], [self.NEW], cfg=json.dumps({key: value}))
+        with self.assertRaisesRegex(ConfigError, "changed_tests_max"):
+            self.run_case("Test: true\n", [self.LISTED], [self.NEW], local={"changed_tests_max": "5"})
 
     def test_a_task_without_a_test_line_runs_its_changed_tests(self):
         self.assertEqual(self.run_case("no lines\n", [self.LISTED], [self.NEW], red_name=self.NEW)[0], "FAIL")
@@ -238,16 +236,16 @@ class TestChangedTestFiles(unittest.TestCase):
         names = [f"tests/test_n{i:02}.py" for i in range(22)]
         for extra, ran in (({}, 20), ({"changed_tests_max": 2}, 2)):
             with self.subTest(extra=extra):
-                cfg = json.dumps({"affected_test_cmd": "runtests {files}", **extra})
-                verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], names, cfg=cfg)
+                cfg = json.dumps({"affected_test_cmd": "runtests {files}"})
+                verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], names, cfg=cfg, local=extra)
                 self.assertEqual((verdict, calls[1][1:]), ("DONE", names[:ran]))
                 self.assertIn(f"{names[21]} (over the limit of {ran} files)", note)
 
-    def test_a_declared_nothing_to_run_exit_is_listed_not_red(self):
-        for exits, want in (([1], "DONE"), ([5], "FAIL")):  # the fake runner exits 1
-            with self.subTest(exits=exits):
-                cfg = json.dumps({"affected_test_cmd": "runtests {files}", "affected_test_empty_exits": exits})
-                verdict, note, _calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], red_name=self.NEW, cfg=cfg)
+    def test_an_exit_that_says_no_test_ran_is_listed_not_red(self):
+        cfg = json.dumps({"affected_test_cmd": "runtests {files}"})
+        for code, want in ((5, "DONE"), (1, "FAIL")):  # 5: what a runner of Python tests gives when it found none
+            with self.subTest(code=code):
+                verdict, note, _calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], red_name=self.NEW, cfg=cfg, red_code=code)
                 self.assertEqual(verdict, want)
                 self.assertIn(self.NEW, note)
 

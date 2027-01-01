@@ -25,13 +25,10 @@ def tearDownModule():
     unittest.doModuleCleanups()  # runs the patcher stop from setUpModule (pytest does not run module cleanups itself)
 
 
-FAKE_HOOK = """#!/usr/bin/env bash
-# fake release_script: version lives in VERSION and in COPY (a second file), like package.json plus a manifest
-case "$1" in
-  current) if [ -n "${2:-}" ]; then git show "$2:VERSION"; else cat VERSION; fi ;;
-  set) for f in VERSION COPY; do if grep -q "$2" $f; then sed -i "s/$2/$3/" $f; echo $f; fi; done ;;
-esac
-"""
+RELEASE_SECTION = {
+    "version_files": [{"path": "VERSION", "pattern": r"^(?P<version>\S+)$"}, {"path": "COPY", "pattern": r"^v (?P<version>\S+)$"}]
+}  # the version lives in two files, like package.json plus a manifest
+TITLE = "pr-title: fix(x): mend the thing\n"
 
 
 class Bump(unittest.TestCase):
@@ -46,14 +43,14 @@ class Bump(unittest.TestCase):
         with self.assertRaises(pr_base.BlockedError):
             pr_release._bump("1.2.3-rc1", "patch")
 
-    def test_level_default_patch_and_owner_override(self):
+    def test_level_is_the_owners_word_or_none(self):
         d = tracked_mkdtemp()
         os.makedirs(f"{d}/.work/s")
-        self.assertEqual(pr_release._release_level(d, "s"), "patch")
+        self.assertIsNone(pr_release._explicit_level(d, "s"))
         Path(d, ".work/s/TASKS.md").write_text("goal: x\nrelease: Minor\n", encoding="utf-8")
-        self.assertEqual(pr_release._release_level(d, "s"), "minor")
+        self.assertEqual(pr_release._explicit_level(d, "s"), "minor")
         Path(d, ".work/s/TASKS.md").write_text("release: huge\n", encoding="utf-8")
-        self.assertEqual(pr_release._release_level(d, "s"), "patch")
+        self.assertIsNone(pr_release._explicit_level(d, "s"))
 
     def test_level_is_highest_over_phases(self):
         d = tempfile.mkdtemp()
@@ -61,9 +58,9 @@ class Bump(unittest.TestCase):
         for n, t in (("03-x", "goal: x\nrelease: minor\n"), ("04-finish", "goal: y\n")):
             os.makedirs(f"{d}/.work/feat/phases/{n}")
             Path(d, f".work/feat/phases/{n}/TASKS.md").write_text(t, encoding="utf-8")
-        self.assertEqual(pr_release._release_level(d, "feat/phases/04-finish"), "minor")
+        self.assertEqual(pr_release._explicit_level(d, "feat/phases/04-finish"), "minor")
         Path(d, ".work/feat/phases/04-finish/TASKS.md").write_text("release: major\n", encoding="utf-8")
-        self.assertEqual(pr_release._release_level(d, "feat/phases/04-finish"), "major")
+        self.assertEqual(pr_release._explicit_level(d, "feat/phases/04-finish"), "major")
 
     def test_rewrite_pins_only_for_workspace_version_targets(self):
         d = tempfile.mkdtemp()
@@ -89,7 +86,7 @@ class Bump(unittest.TestCase):
 
 
 class RepoCase(unittest.TestCase):
-    """A real tmp git repo: master with hook.sh, VERSION, COPY; stage/s one commit ahead."""
+    """A real tmp git repo: master with VERSION and COPY; stage/s one commit ahead."""
 
     def setUp(self):
         ident = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}
@@ -97,9 +94,9 @@ class RepoCase(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         self.d = tracked_mkdtemp()
-        self.cfg = {"release_script": "hook.sh", "branch_release": "master"}
+        self.cfg = {"release": RELEASE_SECTION, "branch_release": "master"}
         os.makedirs(f"{self.d}/.work/s")
-        self.w("hook.sh", FAKE_HOOK)
+        self.w(".work/s/TASKS.md", TITLE)
         self.w("VERSION", "0.1.5\n")
         self.w("COPY", "v 0.1.5\n")
         self.git("init", "-q", "-b", "master")
@@ -109,7 +106,7 @@ class RepoCase(unittest.TestCase):
         self.git("checkout", "-q", "-b", "stage/s")
         self.w("FEATURE", "work\n")  # the stage must add something to master, else the bump is skipped
         self.git("add", "-A")
-        self.git("commit", "-qm", "feat: stage work")
+        self.git("commit", "-qm", "fix: stage work")
 
     def w(self, n, t):
         Path(self.d, n).write_text(t, encoding="utf-8")
@@ -127,13 +124,13 @@ class RepoCase(unittest.TestCase):
         return subprocess.run(["git", "-C", self.d, "rev-parse", ref], check=True, capture_output=True, text=True).stdout.strip()
 
 
-class Hook(RepoCase):
+class VersionFiles(RepoCase):
     def test_adds_nothing_to_master_skips_the_bump(self):
         self.git("update-ref", "refs/heads/master", "stage/s")  # master already has the stage work
         self.assertIn("adds nothing to master: no version bump", self.bump())
         self.assertEqual((self.r("VERSION"), self.r("COPY")), ("0.1.5\n", "v 0.1.5\n"))
 
-    def test_bump_commits_every_file_the_hook_reports(self):
+    def test_bump_commits_every_version_file(self):
         note = self.bump()
         self.assertIn("patch bump v0.1.5 -> v0.1.6 (VERSION, COPY)", note)
         self.assertEqual((self.r("VERSION"), self.r("COPY")), ("0.1.6\n", "v 0.1.6\n"))
@@ -141,7 +138,8 @@ class Hook(RepoCase):
         self.assertEqual(log.strip(), "chore(release): v0.1.6")
 
     def test_owner_level_from_tasks_md(self):
-        self.w(".work/s/TASKS.md", "release: minor\n")
+        self.w(".work/s/TASKS.md", f"{TITLE}release: minor\n")
+        self.git("commit", "-qam", "release level")
         self.assertIn("minor bump v0.1.5 -> v0.2.0", self.bump())
 
     def test_goal_version_from_plan_header_is_the_target(self):
@@ -152,6 +150,7 @@ class Hook(RepoCase):
     def test_version_already_at_goal_gets_no_second_bump(self):
         self.w(".work/s/Plan.md", "# Plan\n\nRelease example-app v0.3.0.\n")
         self.w("VERSION", "0.3.0\n")
+        self.w("COPY", "v 0.3.0\n")
         self.git("add", "-A")
         self.git("commit", "-qm", "phase bump")
         self.assertIn("no second bump", self.bump())
@@ -167,13 +166,6 @@ class Hook(RepoCase):
         self.assertIn("completed v0.1.5 -> v0.1.6 (COPY)", self.bump())
         self.assertEqual(self.r("COPY"), "v 0.1.6\n")
         self.assertIn("already at v0.1.6", self.bump())
-
-    def test_missing_script_blocks_with_a_pointer(self):
-        with self.assertRaises(pr_base.BlockedError) as e:
-            pr_release._hook(self.d, {"release_script": "nope.sh"}, "current")
-        self.assertIn("no-release", str(e.exception))
-        with self.assertRaises(pr_base.BlockedError):
-            pr_release._hook(self.d, {}, "current")
 
     def test_dirty_tree_blocks(self):
         self.w("VERSION", "0.1.5 \n")
@@ -342,6 +334,7 @@ class ReleaseReal(RepoCase):
     def test_non_semver_version_blocks(self):
         self.git("checkout", "-q", "master")
         self.w("VERSION", "weird\n")
+        self.w("COPY", "v weird\n")
         self.git("commit", "-qam", "weird")
         self.gh()
         with self.assertRaisesRegex(pr_base.BlockedError, "not X.Y.Z"):

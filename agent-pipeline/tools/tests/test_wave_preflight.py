@@ -167,7 +167,7 @@ class LauncherGuardTest(unittest.TestCase):
         self.assertIsNone(launcher_guard.check(cfg, {}, "status", False))
 
     def test_cli_bare_run_exits_2_with_the_launcher_on_stderr(self):
-        Path(self.d, "pipeline.json").write_text(json.dumps({"launcher": LAUNCHER}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"launcher": LAUNCHER}), encoding="utf-8")
         err = io.StringIO()
         with mock.patch.dict(os.environ), mock.patch.object(cli_wave, "run_loop", side_effect=AssertionError("loop ran")), mock.patch("sys.stderr", err):
             os.environ.pop(ENV_CLAUDE_FLAGS, None)

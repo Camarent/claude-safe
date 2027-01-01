@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import qrun
 from pipeline import acceptance
-from pipeline.configuration import ENV_ACCEPT_ROOT, ENV_SCRIPT_TIMEOUT, QRUN_PG_FLAG
+from pipeline.configuration import ENV_ACCEPT_ROOT, ENV_SCRIPT_TIMEOUT
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TEST_ENV_VAR = "ACCEPT_ENV_LIB_ROOT"
@@ -40,23 +40,11 @@ class QrunRunnerEnvTest(unittest.TestCase):
         self.assertEqual(kwargs["env"][ENV_ACCEPT_ROOT], "/acc/worktree")
         self.assertEqual(kwargs["env"][ENV_SCRIPT_TIMEOUT], "30")
 
-    def test_plain_check_has_no_postgres_flag(self):
-        argv, _kwargs = self.run_check("cs-qrun -- pytest -q")
-        self.assertNotIn(QRUN_PG_FLAG, argv)
-        self.assertEqual(argv[-3:], ["sh", "-c", "pytest -q"])
-
-    def test_postgres_prefix_passes_the_flag_to_qrun(self):
-        argv, _kwargs = self.run_check("cs-qrun --postgres -- pytest -q")
-        self.assertEqual(argv[-4:], ["--", "sh", "-c", "pytest -q"])
-        self.assertIn(QRUN_PG_FLAG, argv)
-        self.assertLess(argv.index(QRUN_PG_FLAG), argv.index("--"))
-
 
 class TestEnvAcceptanceRootTest(unittest.TestCase):
     def test_acceptance_worktree_is_the_test_env_root(self):
         t = os.path.realpath(tracked_mkdtemp())
-        json.dump({"repo": "kit", "test_env": {TEST_ENV_VAR: "./lib"}}, open(f"{t}/pipeline.json", "w"))
-        os.makedirs(f"{t}/kit")
+        json.dump({"test_env": {TEST_ENV_VAR: "./lib"}}, open(f"{t}/pipeline.json", "w"))
         acc = f"{t}/acc-tmp"
         os.makedirs(acc)
         old = os.getcwd()
@@ -66,7 +54,7 @@ class TestEnvAcceptanceRootTest(unittest.TestCase):
                 self.assertEqual(qrun._test_env()[TEST_ENV_VAR], f"{acc}/lib")
             with mock.patch.dict(os.environ, {}, clear=False):
                 os.environ.pop(ENV_ACCEPT_ROOT, None)
-                self.assertEqual(qrun._test_env()[TEST_ENV_VAR], f"{t}/kit/lib")
+                self.assertEqual(qrun._test_env()[TEST_ENV_VAR], f"{t}/lib")
         finally:
             os.chdir(old)
 

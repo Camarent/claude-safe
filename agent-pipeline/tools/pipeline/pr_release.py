@@ -12,8 +12,6 @@ from .configuration.release import (
     PHASE_DIR,
     PR_TITLE_TEXT_RE,
     RELEASE_EXTRA_WORKFLOW,
-    RELEASE_KEY,
-    RELEASE_SCRIPT_KEY,
     RELEASE_TAG_PATTERN,
     RELEASE_VERSION_PLACEHOLDER,
     RELEASE_WORKFLOW_DIR,
@@ -42,20 +40,8 @@ def _explicit_level(a_dir, stage):
     return LEVELS[best] if best >= 0 else None
 
 
-def _release_level(a_dir, stage) -> str:
-    """-> the `release:` level of the stage TASKS.md lists, default patch (script mode)."""
-    return _explicit_level(a_dir, stage) or "patch"
-
-
-def _is_generic(cfg) -> bool:
-    """True when the project releases through its `release` section: a `release_script` wins when both are set."""
-    return cfg.get(RELEASE_KEY) is not None and not cfg.get(RELEASE_SCRIPT_KEY)
-
-
 def _due_level(a_dir, cfg, stage, br):
-    """-> the bump level this stage releases at, or None when no release is due. Script mode: _release_level. Generic mode: the PR title type decides (None when not release-worthy); a TASKS.md `release:` line can only raise it."""
-    if not _is_generic(cfg):
-        return _release_level(a_dir, stage)
+    """-> the bump level this stage releases at, or None when no release is due: the PR title type decides (None when not release-worthy); a TASKS.md `release:` line can only raise it."""
     level = title_level(cfg, pr_base.merge_title(a_dir, stage, br))
     if level is None:
         return None
@@ -133,29 +119,6 @@ def _bump(v, level) -> str:
     return f"{x + 1}.0.0" if level == "major" else f"{x}.{y + 1}.0" if level == "minor" else f"{x}.{y}.{z + 1}"
 
 
-def _generic_hook(repo, cfg, cmd, *args):
-    """-> the stdout shape of the `release_script` for `current [REF]` and `set OLD NEW ENTRY`, served by release_files from the `release` section."""
-    if cmd == "current":
-        return release_files.current(repo, cfg, args[0] if args else None)
-    if cmd == "set":
-        return "\n".join(release_files.set_version(repo, cfg, args[0], args[1]))
-    raise pr_base.BlockedError(f"release hook {cmd!r} is not known: the `release` section serves current and set")
-
-
-def _hook(repo, cfg, *args) -> str:
-    """-> stdout of the project's `release_script` (pipeline.json, relative to the repo) run with ARGS; BLOCKED when it is missing or fails. Generic mode (no release_script): served from the `release` section."""
-    if _is_generic(cfg):
-        return _generic_hook(repo, cfg, *args)
-    rs = cfg.get("release_script")
-    path = os.path.join(repo, rs) if rs else ""
-    if not rs or not os.path.isfile(path):
-        raise pr_base.BlockedError(f"release_script {rs!r} is not a file in {repo}: fix pipeline.json or set flag no-release")
-    r = pr_base.run(["bash", path, *args], repo, 120)
-    if r.returncode:
-        raise pr_base.BlockedError(f"release_script {' '.join(args[:1])} failed: {(r.stderr or r.stdout).strip()[-300:]}")
-    return r.stdout.strip()
-
-
 def _plan_bump(a_dir, stage, base, cur, level) -> tuple[str, str, str]:
     """-> (old, new, how) for a fresh bump. BASE is the release head version read at release time, CUR the version the stage branch holds (old, the one the files hold). The new version counts from the higher of the two, so a stage planned earlier never reuses a version the release head already took. how is '' when the files already sit at the Plan.md goal (new = goal)."""
     goal = _goal_version(a_dir, stage)
@@ -194,13 +157,13 @@ def _bump_guard(repo, cfg, br):
 def _base_version(repo, cfg, rel, br):
     """-> the version the release head REL holds. When its version files disagree but the stage head BR's agree, the stage head version: the bump counts from it. Blocked when BR disagrees too."""
     try:
-        return _hook(repo, cfg, "current", rel)
+        return release_files.current(repo, cfg, rel)
     except release_files.VersionsDisagreeError:
-        return _hook(repo, cfg, "current", br)
+        return release_files.current(repo, cfg, br)
 
 
 def version_bump(a_dir, repo, cfg, stage, br) -> str:
-    """-> note. Bumps the version on the stage branch (last phase only, before the PR is marked ready) through the project's `release_script`: `current [REF]` and `set OLD NEW ENTRY`. Re-running completes a partial bump in a follow-up commit."""
+    """-> note. Bumps the version on the stage branch (last phase only, before the PR is marked ready) through the `release` section (release_files). Re-running completes a partial bump in a follow-up commit."""
     level = _due_level(a_dir, cfg, stage, br)
     if level is None:
         return _no_release_note(a_dir, stage, br)
@@ -216,7 +179,7 @@ def version_bump(a_dir, repo, cfg, stage, br) -> str:
         # a bump commit sits ahead of the head: complete to its version. The working tree may disagree (a partial bump left a file at OLD), so it is not read here.
         old, new, how = base, done[1], "completed"
     else:
-        cur = _hook(repo, cfg, "current")
+        cur = release_files.current(repo, cfg, None)
         old, new, how = _plan_bump(a_dir, stage, base, cur, level)
         if not how:
             return f"version files already at the goal v{new}: no second bump"
@@ -242,10 +205,10 @@ class _Bump:
 
 
 def _write_bump(repo, cfg, a_dir, stage, br, bump: _Bump):
-    """-> note. Runs the `set` hook and the pin rewrite, then commits the version files; the note adds the `deploy-keys:` lines, computed before the commit so a Blocked template leaves no bump commit."""
+    """-> note. Writes the version files and the pins, then commits the version files; the note adds the `deploy-keys:` lines, computed before the commit so a Blocked template leaves no bump commit."""
     old, new, how, have, rel = bump.old, bump.new, bump.how, bump.have, bump.rel
     entry = _changelog_entry(repo, cfg, a_dir, stage, new)  # before any file is written: a Blocked leaves the tree as it was
-    files = [f for f in _hook(repo, cfg, "set", old, new, pr_base.merge_title(a_dir, stage, br)).splitlines() if f]
+    files = list(release_files.set_version(repo, cfg, old, new))
     files += [f for f in _rewrite_pins(repo, cfg, new) if f not in files]
     if entry:
         Path(repo, entry[0]).write_text(entry[1], encoding="utf-8")
@@ -282,12 +245,11 @@ def _stage_names(stage) -> tuple[str, ...]:
 def _changelog_entry(repo, cfg, a_dir, stage, new) -> tuple[str, str] | None:
     """-> (the changelog file, its text with the `## [NEW]` section from the pr-title texts), or None.
 
-    None when the file is not kept here (not generic mode, no file) or it has a section for NEW already.
-    Generic mode only: a `release_script` project (the private-name project) keeps its own entry.
+    None when there is no such file or it has a section for NEW already.
     Raises Blocked when no pr-title text is usable: nothing is written then."""
     name = _changelog_name(cfg)
     path = Path(repo, name)
-    if not _is_generic(cfg) or not path.is_file():
+    if not path.is_file():
         return None
     text = path.read_text(encoding="utf-8")
     if release_changelog.has_section(text, new):
@@ -306,7 +268,7 @@ def _already_released(repo, cfg, rel, br) -> str | None:
     """-> the no-release note when nothing of the stage landed and the release head is already tagged, else None."""
     if pr_base.landed(repo, rel, br, False) != "":  # nothing of this stage landed: release only if the release branch head has no tag yet
         return None
-    cur = _hook(repo, cfg, "current", rel)
+    cur = release_files.current(repo, cfg, rel)
     if re.fullmatch(_SEMVER, cur) and pr_base.git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{tag_name(cfg, cur)}").returncode == 0:
         return f"{br} adds nothing to {rel} and v{cur} is already tagged: no release"
     return None
@@ -336,16 +298,16 @@ def _ensure_tag(repo, tag, sha) -> None:
 
 
 def _extra_workflow(cfg) -> str:
-    """-> the `release.extra_workflow` file name in generic mode, '' otherwise (no section, a release_script project, or none set)."""
-    entries = release_entries(cfg) if _is_generic(cfg) else None
+    """-> the `release.extra_workflow` file name, '' when the project has no section or sets none."""
+    entries = release_entries(cfg)
     return entries[RELEASE_EXTRA_WORKFLOW] if entries else ""
 
 
 def _previous_tag(repo, cfg, tag, ver):
     """-> the newest existing tag matching tag_pattern below VER, other than TAG, or None for the first release. Git's version:refname sort puts v0.10.0 after v0.9.0."""
-    entries = release_entries(cfg) if _is_generic(cfg) else None
+    entries = release_entries(cfg)
     if not entries:
-        return None  # a release_script project (the private-name project) keeps its notes as they were
+        return None
     head, _, tail = entries[RELEASE_TAG_PATTERN].partition(RELEASE_VERSION_PLACEHOLDER)
     shape = re.compile(re.escape(head) + "(" + _SEMVER + ")" + re.escape(tail))
     want = tuple(int(p) for p in ver.split("."))
@@ -389,9 +351,9 @@ def release(a_dir, repo, cfg, stage, br, pr) -> str:
     if note := _already_released(repo, cfg, rel, br):
         return note
     sha = _merged_sha(repo, br, rel) if pr else pr_base.git(repo, "rev-parse", rel).stdout.strip()
-    ver = _hook(repo, cfg, "current", sha)  # the version the landed commit holds
+    ver = release_files.current(repo, cfg, sha)  # the version the landed commit holds
     if not re.fullmatch(_SEMVER, ver):
-        raise pr_base.BlockedError(f"release_script current {sha[:8]} printed {ver!r}, not X.Y.Z")
+        raise pr_base.BlockedError(f"the version files at {sha[:8]} hold {ver!r}, not X.Y.Z")
     workflow = _extra_workflow(cfg)
     if workflow and pr_base.git(repo, "cat-file", "-e", f"{sha}:{RELEASE_WORKFLOW_DIR}/{workflow}").returncode:
         raise pr_base.BlockedError(

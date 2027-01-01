@@ -99,12 +99,12 @@ class SweepTest(GhScratch):
 
     def test_opt_out_no_step(self):
         self.add_origin()
-        Path(self.d, "pipeline.json").write_text('{"deps_sweep": false}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"deps_sweep": false}', encoding="utf-8")
         self.assertFalse(pr_mode.sweep_active(self.a))
 
     def test_fixed_branch_work_no_step(self):
         self.add_origin()
-        Path(self.d, "pipeline.json").write_text('{"branch_work": "dev"}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"branch_work": "dev"}', encoding="utf-8")
         self.assertFalse(pr_mode.sweep_active(self.a))
 
 

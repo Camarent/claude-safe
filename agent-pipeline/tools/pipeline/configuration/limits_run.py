@@ -2,7 +2,6 @@
 Moved out of limits.py to keep it under LINE_LIMIT."""
 
 from .backlog_loop import BACKLOG_LOOP_DEFAULT, BACKLOG_LOOP_KEY
-from .limits import PREREVIEW_SKIP_REVIEWER
 
 # fixer settings (the `fixer` PROJECT_DEFAULTS entry, read by the fixer pause hook)
 FIXER_ENABLED_DEFAULT = True  # the `fixer` setting's `enabled` default: the fixer session runs on a paused driver's open asks
@@ -18,7 +17,10 @@ FIXER_MAX_RESTARTS_KEY = "max_restarts"  # the `fixer` setting's key: relaunches
 FIXER_MAX_EXTRA_KEY = "max_extra_attempts"  # the `fixer` setting's key: fixer sessions with another approach after a failed or needs-lead run
 
 # the limit and review-run entries of PROJECT_DEFAULTS; defaults.py merges this dict in
-LANG_ALLOW_KEY = "lang_allow"  # pipeline.json: language slug (LANG_MARKERS) -> Bash patterns a session may also run in a repo of that language; {} = none
+INSTALL_CHECK_KEY, INSTALL_SYNC_KEY = "pipeline_install_check", "pipeline_install_sync"  # the PROJECT_DEFAULTS keys below
+LANG_ALLOW_KEY = (
+    "lang_allow"  # the PROJECT_DEFAULTS key below: language slug (LANG_MARKERS) -> Bash patterns a session may also run in a repo of that language; {} = none
+)
 CHECKS_REQUIRED_KEY = "checks_required"  # the PROJECT_DEFAULTS key below
 PLAN_GAP_FIX_KEY = "plan_gap_fix"  # gaps left after the fix round of a plan review get one more fix step for just these gaps; false = the plan ends with them
 __project_defaults__: dict = {
@@ -27,13 +29,11 @@ __project_defaults__: dict = {
     "max_tasks": 30,  # the task-limit rule (plan_limit_rule.limit_rule_text): a phase may plan at most this many tasks not yet started; more work goes into phases (Plan.md) or a second stage. Tasks that have started and fix tasks of a fix round do not count
     "phase_size": 20,  # the task-limit rule (plan_limit_rule.limit_rule_text): a stage outside a phases/ folder may plan at most this many tasks not yet started (plan check); above it the plan goes into phases. max_tasks still applies to it
     "findings_fix_rounds": 2,  # most fix rounds one pr-ready FAIL on code-scanning findings may start before the task is BLOCKED
-    "prereview_skip": PREREVIEW_SKIP_REVIEWER,  # a skipped local pre-review (diff too big, no diff, server problem): "reviewer" = the paid reviewer reviews, the skip is logged; "ask_main" = the lead decides
-    "reviewer_env": [],  # env var names the reviewer session gets (from os.environ, else test_env): a list of names, or REVIEWER_ENV_GATE = the whole test_env of the gates; [] = none
     "checks_optional": [],  # CI check run names a red result of which does not block pr-ready (e.g. ["codecov/patch"]); [] = every check run blocks
     CHECKS_REQUIRED_KEY: [],  # CI workflow or check run names that must all succeed; one with no run yet is waited for; [] = none named
     BACKLOG_LOOP_KEY: BACKLOG_LOOP_DEFAULT,  # the unattended backlog.md loop settings: {"sender", "replans", "retry_sessions", "resume_max"}; a project value replaces the whole object
-    "pipeline_install_check": None,  # command the driver runs after each phase merge, before the next phase; a failure blocks the stage; None = no check
-    "pipeline_install_sync": None,  # command the driver runs when pipeline_install_check fails, then the check again ({work_branch} as in the check); still failing or a failed sync blocks; None = no sync
+    INSTALL_CHECK_KEY: None,  # command the driver runs after each phase merge, before the next phase; a failure blocks the stage; None = no check (pipeline_repo.py)
+    INSTALL_SYNC_KEY: None,  # command the driver runs when that check fails, then the check again; still failing or a failed sync blocks; None = no sync (pipeline_repo.py)
     "fixer": {
         "enabled": FIXER_ENABLED_DEFAULT,
         "max_runs": FIXER_MAX_RUNS_DEFAULT,

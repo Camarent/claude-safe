@@ -35,16 +35,15 @@ def ok_runner(cmd, cwd, timeout):
 
 
 class BriefAndParseTest(unittest.TestCase):
-    def test_brief_holds_diff_docs_and_the_verdict_format(self):
-        brief = acceptance.manual_review_brief(["button is blue", "menu opens"], "feat/x", "main", ["README.md"])
+    def test_brief_holds_the_diff_and_the_verdict_format(self):
+        brief = acceptance.manual_review_brief(["button is blue", "menu opens"], "feat/x", "main")
         self.assertIn("git diff main...feat/x", brief)
-        self.assertIn("`README.md`", brief)
         self.assertIn("PASS|FAIL|UNKNOWN", brief)
         self.assertIn("1. button is blue", brief)
         self.assertIn("2. menu opens", brief)
 
     def test_brief_holds_the_retry_note_and_says_unknown_is_for_the_lead(self):
-        brief = acceptance.manual_review_brief(["button is blue"], "feat/x", "main", [], note="edit button.css:4 to blue")
+        brief = acceptance.manual_review_brief(["button is blue"], "feat/x", "main", note="edit button.css:4 to blue")
         self.assertIn("edit button.css:4 to blue", brief)
         self.assertIn("human judgement", brief)
         self.assertIn("UNKNOWN does not fail", brief)

@@ -192,7 +192,7 @@ class CheckErrorRouting(_SeqBase):
             check_error_event("r1", report),
             rerun,
         ]
-        self.cfg(gates=[], prereview=False)
+        self.cfg(gates=[])
         r = _next_after_scope_rerun(self, evs)
         if r is None:
             self.fail("the first CHECK-ERROR report after a STUB auto retry dispatched nothing")

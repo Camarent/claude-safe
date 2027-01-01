@@ -186,12 +186,12 @@ class GraphTest(ps.FlowTest):
         self.assertEqual(r["action"], "done", r)
 
     def test_no_step_for_fixed_branch_work(self):
-        Path(self.d, "pipeline.json").write_text('{"branch_work": "dev", "qualityrun": false, "testrun": false}')
+        Path(self.d, "pipeline.local.json").write_text('{"branch_work": "dev", "qualityrun": false, "testrun": false}')
         seen, _ = self.sequence()
         self.assertNotIn("local-merge", seen)
 
     def test_active_ignores_pr_false(self):
-        Path(self.d, "pipeline.json").write_text('{"pr": false}')
+        Path(self.d, "pipeline.local.json").write_text('{"pr": false}')
         import argparse
 
         self.assertTrue(pr_mode.local_merge_active(argparse.Namespace(dir=self.d, stage="s")))

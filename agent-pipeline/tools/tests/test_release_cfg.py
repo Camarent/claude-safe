@@ -11,7 +11,7 @@ FILE = {"path": "pkg/__init__.py", "pattern": r'__version__ = "(?P<version>\d+\.
 
 
 def _cfg(**release):
-    """A project config whose `release` section is RELEASE with overrides; no release_script."""
+    """A project config whose `release` section is RELEASE with overrides."""
     return {"release": {"version_files": [FILE], **release}}
 
 
@@ -27,10 +27,9 @@ class ReleaseDefaultsTest(unittest.TestCase):
         self.assertIsNone(release_entries({"release": None}))
         self.assertIsNone(release_entries({}))
 
-    def test_release_enabled_by_section_or_release_script(self):
+    def test_release_enabled_by_the_section(self):
         self.assertTrue(release_enabled(_cfg()))
-        self.assertTrue(release_enabled({"release_script": "scripts/release.sh", "release": None}))
-        self.assertFalse(release_enabled({"release": None, "release_script": None}))
+        self.assertFalse(release_enabled({"release": None}))
 
 
 class ReleaseValidationTest(unittest.TestCase):
@@ -63,7 +62,7 @@ class TagNameTest(unittest.TestCase):
         self.assertEqual(tag_name(_cfg(tag_pattern="release-{version}"), "1.2.3"), "release-1.2.3")
 
     def test_default_tag_without_section(self):
-        self.assertEqual(tag_name({"release_script": "scripts/release.sh"}, "1.2.3"), "v1.2.3")
+        self.assertEqual(tag_name({"release": None}, "1.2.3"), "v1.2.3")
 
     def test_default_tag_with_section(self):
         self.assertEqual(tag_name(_cfg(), "1.2.3"), "v1.2.3")
@@ -92,4 +91,4 @@ class TitleLevelTest(unittest.TestCase):
         self.assertEqual(title_level(cfg, "fix: rework BREAKING CHANGE of config"), "major")
 
     def test_no_section_is_no_release(self):
-        self.assertIsNone(title_level({"release_script": "scripts/release.sh"}, "feat: add thing"))
+        self.assertIsNone(title_level({"release": None}, "feat: add thing"))

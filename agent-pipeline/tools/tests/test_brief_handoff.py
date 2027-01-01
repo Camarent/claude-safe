@@ -53,7 +53,7 @@ class _Stage(unittest.TestCase):
         self.root = Path(tracked_mkdtemp()).resolve()
         self.stage = self.root / ".work" / "s"
         (self.stage / "reports").mkdir(parents=True)
-        (self.root / "pipeline.json").write_text('{"worktrees": false, "testrun": false, "qualityrun": false}', encoding="utf-8")
+        (self.root / "pipeline.local.json").write_text('{"worktrees": false, "testrun": false, "qualityrun": false}', encoding="utf-8")
         bullets = "".join(f"- {tid} {title} - review: task{dep}\n" for tid, title, dep in ROWS)
         (self.stage / "TASKS.md").write_text(f"# s\nGraph: depends\n\n## Tasks\n{bullets}\n## Graph\n", encoding="utf-8")
         for tid, title, _ in ROWS:

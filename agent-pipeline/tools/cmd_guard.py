@@ -26,7 +26,6 @@ call, so restore the file (or fix the hook path) rather than the guard.
 Reads the hook JSON on stdin; prints a deny decision, a rewrite (updatedInput), or nothing to allow. Exit 0, except 2 for unreadable input and for any error of the hook itself.
 """
 
-import contextlib
 import json
 import os
 import re
@@ -105,16 +104,13 @@ ENV_PROJECT_DIR = "PIPELINE_PROJECT_DIR"  # project dir holding pipeline.json (d
 
 
 def load_runners():
-    """Test-run head patterns: configuration TEST_RUNNERS, or `test_runners` of the project's pipeline.json. Fails open to qrun only."""
+    """Test-run head patterns: configuration TEST_RUNNERS. Fail-safe: the qrun pattern when the configuration package cannot be imported."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     try:
-        from pipeline.configuration import PROJECT_FILE, read_internal, test_runners
+        from pipeline.configuration import test_runners
     except ImportError:
         return (QRUN_PATTERN,)
-    cfg = {}
-    with contextlib.suppress(OSError, ValueError):
-        cfg = read_internal(Path(os.environ.get(ENV_PROJECT_DIR) or os.getcwd(), PROJECT_FILE).read_text(encoding="utf-8"))
-    return test_runners(cfg if isinstance(cfg, dict) else {})
+    return test_runners()
 
 
 def compile_runners(runners):

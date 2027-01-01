@@ -47,7 +47,7 @@ class ScopeListTest(unittest.TestCase):
         subprocess.run(["git", *cmd], check=True, capture_output=True)
 
     def cfg(self):
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev", "worktrees": True}, f)
 
     def commit(self, *names, text="new"):

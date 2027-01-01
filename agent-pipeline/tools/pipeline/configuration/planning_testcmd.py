@@ -48,9 +48,6 @@ ISOLATED_PYTEST_USE = "scripts/dev.sh pytest"  # the runner the isolated-pytest 
 GREP_CASE_PREFIX = (
     "grep-case:"  # warning prefix of plan_testcmd.check_grep_case: a Test: `grep -q` without -i reads an Outputs file a model wrote, whose case may differ
 )
-GATE_USAGE_PREFIX = (
-    "gate-usage:"  # error prefix of plan_testcmd.check_gate_usage: a Test: line passes a file path to a gate script that takes none, or names no tier it takes
-)
 GREP_QUIET_OPTS = ("q", "--quiet", "--silent")  # grep options that make the exit code the only output (plan_testcmd.check_grep_case)
 GREP_CASE_OPTS = ("i", "--ignore-case")  # grep options that match regardless of case (plan_testcmd.check_grep_case)
 REGEX_ANCHOR_PREFIX = "regex-anchor:"  # error prefix of plan_regex_clause.check_regex_clause: a Test/Done grep regex over many paths has no anchor and no -F
@@ -61,9 +58,6 @@ REGEX_GREP_RECURSIVE_LETTERS = "rR"  # short grep options (one dash, grouped all
 REGEX_GREP_FIXED_LONG = "--fixed-strings"  # grep option: the pattern is text, not a regex
 REGEX_GREP_FIXED_LETTER = "F"  # short grep option (one dash, grouped allowed): the pattern is text, not a regex
 REGEX_GREP_VALUE_OPTS = ("-A", "-B", "-C", "-m")  # grep options whose value is the next word, not a path or pattern
-# pipeline.json: list of {"runner", "root"}: a test runner runs inside its root, so a Test: path must not repeat the root (plan_testroot.check_vitest_root)
-TEST_ROOTS_KEY = "test_roots"
-TEST_ROOT_PREFIX = "testroot:"  # error prefix of plan_testroot.check_vitest_root
 TEST_CONFIG_PREFIX = "test-config:"  # error prefix of plan_testroot.check_front_config: a front-end Test: line runs where its runner finds no config
 FRONT_CONFIG_GLOBS = {  # runner -> basename globs of its config file, matched in one folder (plan_testroot._holds_config)
     "vitest": ("vitest.config.*", "vitest.workspace.*", "vite.config.*"),
@@ -104,7 +98,6 @@ BROWSER_MARKER_PREFIX = (
 )
 BROWSER_MARK_RE = r"\bmark\." + BROWSER_MARKER + r"\b"  # a test file line that marks a test as a browser test (`@pytest.mark.browser`)
 BROWSER_EXPR_RE = r"\b" + BROWSER_MARKER + r"\b"  # a `-m` expression that names the browser marker
-WEBTEST_BUILD_KEY = "webtest_build"  # pipeline.json key: the build command a browser test run must hold before its tests (plan_marker_select)
 # pytest options that pick tests by name: their value is no test-file argument (changed_select.argv_selectors)
 AFFECTED_DROP_OPTS = (
     "-k",

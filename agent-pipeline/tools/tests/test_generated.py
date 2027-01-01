@@ -35,9 +35,9 @@ class DetectTest(unittest.TestCase):
         self.assertEqual(generated.generated_among(self.t, ["a.md"], GENERATED_MARKER_RE), [])
 
     def test_setting_overrides_the_default_marker(self):
-        self.write("pipeline.json", json.dumps({"generated_marker": "AUTOGEN"}))
+        self.write("pipeline.local.json", json.dumps({"generated_marker": "AUTOGEN"}))
         self.assertEqual(generated.marker(self.t), "AUTOGEN")
-        os.remove(f"{self.t}/pipeline.json")
+        os.remove(f"{self.t}/pipeline.local.json")
         self.assertEqual(generated.marker(self.t), GENERATED_MARKER_RE)
 
 

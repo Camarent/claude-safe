@@ -288,9 +288,9 @@ class TestChainedLine(unittest.TestCase):
 class WorkdirRepo(unittest.TestCase):
     def test_repo_folder_when_worktrees_off(self):
         with tempfile.TemporaryDirectory() as d:
-            Path(d, "pipeline.json").write_text('{"repo": "r"}')
+            Path(d, "pipeline.local.json").write_text('{"repo": "r"}')
             self.assertEqual(testrun.workdir(d, "s", "t1"), os.path.join(d, "r"))
-            Path(d, "pipeline.json").write_text("{}")
+            Path(d, "pipeline.local.json").write_text("{}")
             self.assertEqual(testrun.workdir(d, "s", "t1"), d)
 
 
@@ -384,7 +384,7 @@ class TestEmptyTestGate(unittest.TestCase):
 
     def test_switch_false_is_done(self):
         d = self.box_with_test(self.EMPTY)
-        with open(os.path.join(d, "pipeline.json"), "w") as f:
+        with open(os.path.join(d, "pipeline.local.json"), "w") as f:
             json.dump({"empty_test_gate": False}, f)
         v, _note = self.run_with_diff(d, diff_adding(self.TEST_FILE))
         self.assertEqual(v, "DONE")
@@ -427,12 +427,6 @@ class HeavySlot(unittest.TestCase):
 
     def test_heavy_yes_line_takes_one_heavy_slot(self):
         self.assertEqual(self.heavy_n_of(box("Test: true\nHeavy: yes\n")), 1)
-
-    def test_gate_heavy_key_takes_the_heavy_slots_of_the_config(self):
-        d = box("Test: true\n")
-        with open(f"{d}/pipeline.json", "w") as f:
-            json.dump({"gate_heavy": True, "gate_heavy_slots": 2}, f)
-        self.assertEqual(self.heavy_n_of(d), 2)
 
 
 def diff_adding(path):

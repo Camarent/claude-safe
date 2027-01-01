@@ -15,7 +15,7 @@ from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_re
 from .audit_scan_phases import pr_alerts_phase, scans_phase
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
-from .audit_web_phases import UI_SHOTS_FLAG, has_ux_block, ui_e2e_finding, ui_shots_info, ui_shots_round_folder, ui_shots_step, ux_shots_step, ux_skip_step
+from .audit_web_phases import has_ux_block, ui_e2e_finding, ux_shots_step, ux_skip_step
 from .configuration import (
     AUDIT_ESCALATE_SUFFIX,
     AUDITOR_ESCALATE,
@@ -34,8 +34,6 @@ from .configuration import (
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
-    UI_SHOTS_CMD_KEY,
-    WIRING_DIRS_KEY,
     tool_cmd,
 )
 from .configuration.entry_flow import EXAMINER_MODEL_KEY
@@ -188,19 +186,6 @@ def _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md):
             "before the audits: extra tools present",
         )
     ]
-    if cfg.get(WIRING_DIRS_KEY):  # no wiring_dirs in pipeline.json: no orphan check
-        yield [
-            step(
-                "orphan-check",
-                "script",
-                None,
-                f"{tool_cmd('pipeline/plan_wiring_orphans.py')} --workspace {shlex.quote(os.path.abspath(a.dir))} "
-                f"--base {audit_base(a, cfg)} --out .work/{stage}/audits/orphans.md",
-                {DONE},
-                None,
-                "after the last task: new source files that nothing imports, by script (a finding never blocks)",
-            )
-        ]
     if has_audit_md:  # no model: the audit tools run once, the auditors read the compact result
         yield [
             step(
@@ -266,14 +251,6 @@ def reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix) -> list[dict]
 
 def _reshoot(a, cfg, flags, audit_dir, suffix):
     """Fresh screenshots after the fixes of a ux audit, before its re-audit SUFFIX."""
-    # The fixed screens are shot again into this round's folder (ui-shots-2), so the ux re-check judges the post-fix picture.
-    if flags.get(UI_SHOTS_FLAG):
-        sid = f"ui-shots{suffix}"
-        yield [
-            ui_shots_step(
-                a, audit_dir, "after the fixes: fresh screenshots of the changed UI for the ux re-check", sid, ui_shots_round_folder(a.stage, suffix, cfg)
-            )
-        ]
     # The ux-shots step needs a ux block in AUDIT.md: without one, ux_run.py has no flow to shoot and stops the stage.
     audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
     if has_ux_block(flags, audit_md):
@@ -452,10 +429,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     combined = combined_audit(a, cfg, tasks)  # small batch: one arch audit for all; read by _audit_step through the flags
     flags = {**flags, COMBINED_FLAG: combined}
     has_ux = has_ux_block(flags, audit_md)
-    changed = stage_changed_names(a, cfg, audit_dir) if cfg.get(UI_SHOTS_CMD_KEY) else []  # git only when screenshots are wired
-    ui_info = ui_shots_info(a, cfg, changed, has_ux)  # screenshots of the changed UI, None when not wired
-    flags = {**flags, UI_SHOTS_FLAG: ui_info}
-    first = _first_audits(a, cfg, audit_dir, has_ux or ui_info is not None, combined)
+    first = _first_audits(a, cfg, audit_dir, has_ux, combined)
     kinds = [*first, ("audit-arch", "arch-auditor")]
     flags = {**flags, SEC_RUNS_FLAG: sec_runs(first)}  # read by _audit_step: the nits items of audit-sec
     small = not combined and _small_fix(a, tasks, flags)  # the combined audit is never lowered to Haiku
@@ -466,11 +440,9 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     yield from _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md)
     yield from scans_phase(a, cfg)
     yield from pr_alerts_phase(a)
-    if ui_info:
-        yield [ui_shots_step(a, audit_dir, "before ux-reviewer: screenshots of the changed UI by script")]
     if has_ux:
         yield [ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
-    elif flags["ui"] and not ui_info:
+    elif flags["ui"]:
         yield [ux_skip_step(a)]
     yield from _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside)
     opus_left = opus_gap(evs, kinds)  # the Opus rerun left the gap: run it again

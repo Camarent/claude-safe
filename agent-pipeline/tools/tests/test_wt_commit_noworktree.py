@@ -30,7 +30,7 @@ class CommitWithoutWorktree(unittest.TestCase):
         self.m = f"{self.t}/main"
         os.makedirs(f"{self.m}/workspace/c")
         os.makedirs(f"{self.t}/.work/s")
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev", "nested_repo_dir_prefix": "workspace/"}, f)
         for r in (self.m, f"{self.m}/workspace/c"):
             sh("-C", r, "init", "-q", "-b", "dev")

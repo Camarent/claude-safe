@@ -35,7 +35,7 @@ def check_gate_modes(workspace, repo) -> list[str]:
     """`gatemode:` problems: a final gate command of REPO whose script header lists mode flags while the command names none (mode_of is the full mode); the problem names the command and the documented modes."""
     cfg = project(workspace)
     problems: dict[str, None] = {}
-    for cmd in final_check.commands(cfg, repo, merge=True, final=True):
+    for cmd in final_check.commands(cfg, merge=True, final=True):
         path = _script(cmd, repo)
         if path is None:
             continue

@@ -167,17 +167,6 @@ class ScriptMerge(Base):
         self.assertEqual((d["task"], d["agent"]), ("merge-fix-b1-2", "merger"))
         self.assertNotIn("fix-gate-b1-2", [e["task"] for e in self.evs])
 
-    def test_conflict_only_setting_sends_non_conflict_fail_to_lead(self):
-        self.cfg(merge_fix_conflict_only=True)
-        self.tasks(NOFLAGS + " no-index")
-        rep = self.w / "m1.md"
-        rep.write_text("VERDICT: FAIL\ntask-1: git exploded\n", encoding="utf-8")
-        self.log(*passed("task-1", "a1"), *done("merge-b1", "a3", "script", "FAIL", str(rep)))
-        r = graph.decide(self.a)
-        self.assertEqual(r["action"], "ask_main")
-        self.assertIn("no conflict", r["message"])
-        self.assertNotIn("merge-fix-b1", [e["task"] for e in self.evs])
-
     def test_conflict_only_setting_still_fixes_a_real_conflict(self):
         self.cfg(merge_fix_conflict_only=True)
         self.tasks(NOFLAGS + " no-index")
@@ -460,14 +449,6 @@ class FinishPhase(Base):
         with mock.patch.dict(os.environ, {ENV_LEAD_LOG: f"/x/a b.jsonl{os.pathsep}/x/c.jsonl"}):
             prompt = self._feature_retro_prompt()
         self.assertIn("--lead-log '/x/a b.jsonl' --lead-log /x/c.jsonl", prompt)
-
-    def test_feature_retro_gets_lead_log_from_pipeline_json(self):
-        with open(os.path.join(self.d, "pipeline.json"), "w") as fh:
-            json.dump({"lead_log": ["/x/lead.jsonl"]}, fh)
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("PIPELINE_LEAD_LOG", None)
-            prompt = self._feature_retro_prompt()
-        self.assertIn("--lead-log /x/lead.jsonl", prompt)
 
 
 class ReexecAfterMerge(unittest.TestCase):

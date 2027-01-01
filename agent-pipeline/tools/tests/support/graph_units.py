@@ -62,7 +62,7 @@ class Base(unittest.TestCase):
         self.cfg()
 
     def cfg(self, **kw):
-        Path(self.d, "pipeline.json").write_text(
+        Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True, **kw}),
             encoding="utf-8",
         )

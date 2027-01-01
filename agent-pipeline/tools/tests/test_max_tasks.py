@@ -21,7 +21,7 @@ def table(n):
 class PlanCheckLimit(unittest.TestCase):
     def stage(self, n, cfg=None):
         d = tracked_mkdtemp()
-        cfg_file = os.path.join(d, "pipeline.json")
+        cfg_file = os.path.join(d, "pipeline.local.json")
         with open(cfg_file, "w") as f:  # build past the cap: `task` refuses over max_tasks; the limit under test is set after the build
             f.write('{"max_tasks": 1000}')
         cli_plan.main(["stage-init", "--stage", "S", "--goal", "g", "--dir", d])

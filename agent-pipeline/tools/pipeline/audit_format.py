@@ -8,7 +8,6 @@ from datetime import datetime
 from typing import NamedTuple
 
 from . import gitx
-from .audit_web_phases import UI_SHOTS_FLAG, ui_shots_brief
 from .briefs_text import BASH_NOTE, tail
 from .briefs_webtest import ux_flows_note
 from .configuration import (
@@ -29,6 +28,7 @@ from .configuration import (
     PLAN_FILE,
     PRACTICES_DIR,
     REAUDIT_OLDER_HEADING,
+    SCANS_KEY,
     VERDICT_PREFIX,
     WORK_DIR,
     allowed,
@@ -275,22 +275,10 @@ def _archive_note(ag):
     return STAGE_ARCHIVE_NOTE if ag in AUDIT_HISTORY_AGENTS else ""
 
 
-def _ux_clause(a, cfg, ag, suffix, ui_info) -> str:
-    """UX reviewer brief: the screenshot folder and changed-screen brief when the stage has screenshots, else the flow-based text."""
+def _ux_clause(a, cfg, ag, suffix) -> str:
+    """UX reviewer brief: the folder of the flow screenshots, the flows and the rule for a screen nobody saw."""
     if ag != "ux-reviewer":
         return ""
-    if ui_info:
-        text = ui_shots_brief(ui_info, a.stage, cfg, suffix)
-        if ui_info["ux"]:
-            flows = ux_flows_note(a, cfg)
-            text += flows
-            if flows:
-                text += (
-                    " For a changed screen that no flow covers and you could not see, write "
-                    "`UNVERIFIED: <screen>: <flow to add>` instead of the line above "
-                    "(the fix round adds the flow, then the re-audit runs it)."
-                )
-        return text
     return (
         f" The screenshots and layout numbers are done for you by script: read .work/{a.stage}/ux-shots{'-2' if suffix else ''}/SUMMARY.md first, view every flagged screen, the key screens and every screen of a flow that covers a changed file; extend ux_shots.js or pass --steps yourself if the flows miss a screen."
         + ux_flows_note(a, cfg)
@@ -320,7 +308,6 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
     stage = a.stage
     escalates = ag in AUDITOR_ESCALATE and not suffix and not esc
     findings_ref = f"`{spec.findings}`" if spec.findings else AUDIT_RAW_FINDINGS_GLOB
-    ui_info = flags.get(UI_SHOTS_FLAG)  # set when the stage has screenshots from ui_shots.py (see ui_shots_info)
     return (
         f"Stage {stage} audit ({ag}) of all stage changes on branch `{stage_work_branch(a, cfg)}`, per {PRACTICES_DIR}/audits.md."
         f" The text of your report starts with the line `# {ag}, {stage_work_branch(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from "
@@ -332,11 +319,11 @@ def audit_prompt(a, cfg, flags, has_audit_md, spec: PromptSpec):
             if ag != "ux-reviewer" and has_audit_md
             else ""
         )
-        + _ux_clause(a, cfg, ag, suffix, ui_info)
+        + _ux_clause(a, cfg, ag, suffix)
         + (
             f" Deterministic scans (secrets, dependency audit) already ran by script: "
             f"read .work/{stage}/audits/scans.md instead of running those tools yourself."
-            if ag in ("sec-auditor", "arch-auditor") and cfg.get("scans")
+            if ag in ("sec-auditor", "arch-auditor") and cfg.get(SCANS_KEY)
             else ""
         )
         + (

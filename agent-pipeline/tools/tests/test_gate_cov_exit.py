@@ -35,8 +35,8 @@ class GateCovExitTest(unittest.TestCase):
     def test_pipeline_gates_have_no_test_gate(self):
         with open(os.path.join(ROOT, "pipeline.json"), encoding="utf-8") as f:
             config = json.load(f)
-        names = [g["name"] for g in config["gates"]]
-        final_names = [g["name"] for g in config["gates_final"]]
+        names = [g["name"] for g in config["checks"]["task"]]
+        final_names = [g["name"] for g in config["checks"]["final"]]
         self.assertEqual(names, ["check"])
         self.assertEqual(final_names, ["cov"])
 

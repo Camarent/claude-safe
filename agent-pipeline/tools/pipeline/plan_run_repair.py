@@ -13,7 +13,7 @@ from .plan_files import TASK_FIELDS, feature_dir, read_phases
 from .plan_phases import PlanError
 from .plan_problem import Problem
 from .plan_test_autofix import autofix_stage
-from .plan_testrun import sync_cmd_of, testrun_stage
+from .plan_testrun import build_cmds_of, testrun_stage
 from .util import read_text, write_text
 
 PHASE_SIZE_KIND = "phase-size"  # problem kind of plan_check_notes: a stage outside phases/ holds more tasks than phase_size
@@ -29,7 +29,7 @@ def stage_dirs(a) -> list[str]:
 
 def testrun_problems(a) -> list[str]:
     """-> problems of `testrun` over every stage of the plan (Plan.md: each phase folder; else the one stage), run once per Test line."""
-    return [p for sd in stage_dirs(a) for p in testrun_stage(sd, repo_of(sd), sync_cmd=sync_cmd_of(repo_of(sd)))[1]]
+    return [p for sd in stage_dirs(a) for p in testrun_stage(sd, repo_of(sd), build=build_cmds_of(repo_of(sd)))[1]]
 
 
 def _write_tests(d, tid, values) -> None:

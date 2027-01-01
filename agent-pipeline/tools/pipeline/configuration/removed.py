@@ -1,29 +1,18 @@
-"""Project settings that are gone. A pipeline.json that still sets one loads: project() leaves the key out and says what happens now."""
+"""Setting names that a project file no longer sets, each with what happens instead. A pipeline.json that still holds one loads: project() leaves
+the name out and says so. The advice per name is in the notice at the start of a run and in `cs-prepare-repo --migrate`."""
 
 _EXAMINER_NOW = "one examiner per entry always runs in the last phase"
 _CARD_NOW = "no probe runs and no entry card is written; the briefs carry the text of the entry"
 _SESSION_NOW = "each dev run starts its own session"
-REMOVED_SETTINGS = {  # setting -> what happens now
-    "entry_briefs": "the briefs always carry the backlog entry of the task",
-    "entry_examiner": _EXAMINER_NOW,
-    "entry_pairs_examiner": f"{_EXAMINER_NOW}, none for the pairs of entries",
-    "entry_probe": _CARD_NOW,
-    "probe_model": _CARD_NOW,
-    "probe_max_turns": _CARD_NOW,
-    "entry_session": _SESSION_NOW,
-    "entry_session_max_context": _SESSION_NOW,
-    "examiner_unchecked_blocks": "a scenario an examiner could not run is shown and the feature goes on",
-    "examiner_unexamined_stays": "an entry of which an examiner could run nothing always stays in the backlog, blocked",
-    "fix_class_check": "fix tasks need no fault class header, and no script checks for one",
-    "off_entry_security_blocks": "a critical or high security finding outside the entries always asks for a fix",
-    "request_entries": "cs-plan run always writes the entries file of a feature that has none",
-}
+_PROBED_NOW = "the pipeline looks itself whether a headless session has browser tools"
+_BUILD_NOW = "the commands of `build` run when the runner of a Test line is missing"
+_CHECKS_NOW = "the commands of `checks` are the ones only the driver runs"
 
-# The settings of the old form that have no key in the new one (project_file.py holds those that have). They work until the release that takes them out.
+# Names that only the pipeline sets now: the value stands in PROJECT_DEFAULTS or in the tool settings (literals.py). The files of a project cannot change it;
+# pipeline.local.json and env PIPELINE_OVERRIDES still can, for a measured trial and for the tests.
 CONSTANT_SETTINGS = frozenset(
     [
         "affected_markup_roots",
-        "affected_test_empty_exits",
         "audit_every_tasks",
         "audit_file",
         "auditor_diff_max_chars",
@@ -37,8 +26,6 @@ CONSTANT_SETTINGS = frozenset(
         "changed_tests_max",
         "changelog_file",
         "ci_drift",
-        "context",
-        "db_fixture_notice",
         "deps_sweep",
         "dev_gate_repeat_max",
         "docs_dir",
@@ -64,6 +51,7 @@ CONSTANT_SETTINGS = frozenset(
         "home_guard_ignore",
         "home_guard_paths",
         "home_guard_relink",
+        "lang_allow",
         "launcher",
         "main_guard_ignore_globs",
         "main_guard_revert",
@@ -85,6 +73,7 @@ CONSTANT_SETTINGS = frozenset(
         "public_words_baseline",
         "quality_tools",
         "qualityrun",
+        "repo",
         "request_rest_min_chars",
         "reviewer_max_turns",
         "scans",
@@ -122,46 +111,14 @@ CONSTANT_SETTINGS = frozenset(
         "tool_settings.ux_wait_up_s",
     ]
 )
-PROVIDER_SETTINGS = frozenset(
-    [
-        "bash_allow",
-        "commit_trailer",
-        "examiner_model",
-        "github_hosts",
-        "publish",
-        "serve_allow",
-        "webtest_model",
-        "webtest_requires_tools",
-        "webtest_tools_available",
-        "webtest_tools_listed",
-        "tool_settings.limit_probe_prompt",
-        "tool_settings.limit_probe_timeout_s",
-        "tool_settings.limit_recheck_s",
-        "tool_settings.overload_waits_s",
-        "tool_settings.prices",
-        "tool_settings.provider_fallback",
-        "tool_settings.provider_prices",
-        "tool_settings.provider_routes",
-        "tool_settings.providers",
-        "tool_settings.vibe_backoff_s",
-        "tool_settings.vibe_bakeoff_cmd",
-        "tool_settings.vibe_bakeoff_prices",
-        "tool_settings.vibe_bakeoff_slow_s",
-        "tool_settings.vibe_bakeoff_timeout_s",
-        "tool_settings.vibe_cmd",
-        "tool_settings.vibe_env_allow",
-        "tool_settings.vibe_max_denials",
-        "tool_settings.vibe_max_parallel",
-        "tool_settings.vibe_retries",
-        "tool_settings.vibe_time_cap_s",
-        "tool_settings.vibe_tool_map",
-    ]
-)
-ENDING_SETTINGS = frozenset(
+# Names with no code behind them any more.
+DELETED_SETTINGS = frozenset(
     [
         "acceptance_timing_flag",
         "add_dirs",
         "affected_source_root",
+        "artifacts",
+        "docs_impact_gate",
         "e2e_globs",
         "e2e_harness",
         "each",
@@ -186,11 +143,11 @@ ENDING_SETTINGS = frozenset(
         "regenerate_after_merge",
         "registry_files",
         "release_script",
-        "repo",
         "repos",
         "required_checks",
         "reviewer_env",
         "roadmap_file",
+        "scope_allow",
         "test_ban",
         "test_command_hint",
         "test_roots",
@@ -206,18 +163,77 @@ ENDING_SETTINGS = frozenset(
         "tool_settings.prereview_free_rounds",
     ]
 )
-UNREAD_SETTINGS = frozenset({"artifacts", "docs_impact_gate", "scope_allow"})  # no code reads them
-_KEEP = "keep it until then"
-OLD_SETTINGS: dict[str, str] = {  # setting -> what becomes of it, the rest of its advisory line
-    **dict.fromkeys(CONSTANT_SETTINGS, f"becomes a pipeline constant; {_KEEP}"),
-    **dict.fromkeys(PROVIDER_SETTINGS, f"moves to the provider definition; {_KEEP}"),
-    **dict.fromkeys(ENDING_SETTINGS, f"will be removed; {_KEEP}"),
-    **dict.fromkeys(UNREAD_SETTINGS, "will be removed: no reader; delete it now"),
+REMOVED_SETTINGS: dict[str, str] = {  # setting -> what happens now, the rest of its advisory line
+    **dict.fromkeys(sorted(CONSTANT_SETTINGS), "the pipeline sets this itself"),
+    **dict.fromkeys(sorted(DELETED_SETTINGS), "the pipeline no longer has this feature"),
+    "entry_briefs": "the briefs always carry the backlog entry of the task",
+    "entry_examiner": _EXAMINER_NOW,
+    "entry_pairs_examiner": f"{_EXAMINER_NOW}, none for the pairs of entries",
+    "entry_probe": _CARD_NOW,
+    "probe_model": _CARD_NOW,
+    "probe_max_turns": _CARD_NOW,
+    "entry_session": _SESSION_NOW,
+    "entry_session_max_context": _SESSION_NOW,
+    "examiner_unchecked_blocks": "a scenario an examiner could not run is shown and the feature goes on",
+    "examiner_unexamined_stays": "an entry of which an examiner could run nothing always stays in the backlog, blocked",
+    "fix_class_check": "fix tasks need no fault class header, and no script checks for one",
+    "off_entry_security_blocks": "a critical or high security finding outside the entries always asks for a fix",
+    "request_entries": "cs-plan run always writes the entries file of a feature that has none",
+    "affected_test_empty_exits": "the pipeline knows the exit code of a runner that found no test",
+    "artifacts": "no code read it",
+    "context": "the code index covers the repo and each repo nested in it",
+    "db_fixture_notice": "the test runner has its own text",
+    "dev_gate_full_cmds": _CHECKS_NOW,
+    "docs_impact_gate": "no code read it",
+    "each": "name the command in `checks`",
+    "gate_heavy": "a task with a `Heavy: yes` line is heavy",
+    "job_check_cmd": "name the command in `checks.task`",
+    "lang_allow": "the pipeline knows the commands of a language; name the project's own in `tools`",
+    "ops_scripts": "the pipeline decides which steps run as a script",
+    "release_script": "the `release` block names the version files",
+    "repo": "the repo is the folder that holds pipeline.json",
+    "scope_allow": "no code read it",
+    "source_guard_tests": "name their command in `checks.merge`",
+    "test_command_hint": "the command comes from `checks.task`",
+    "testrun_sync_cmd": _BUILD_NOW,
+    "webtest_requires_tools": _PROBED_NOW,
+    "webtest_tools_available": _PROBED_NOW,
+    "webtest_tools_listed": _PROBED_NOW,
+}
+# Names of one provider of models. They work until the release that gives them a place of their own.
+PROVIDER_SETTINGS = frozenset(
+    [
+        "bash_allow",
+        "commit_trailer",
+        "examiner_model",
+        "github_hosts",
+        "serve_allow",
+        "webtest_model",
+        "tool_settings.limit_probe_prompt",
+        "tool_settings.limit_probe_timeout_s",
+        "tool_settings.limit_recheck_s",
+        "tool_settings.overload_waits_s",
+        "tool_settings.prices",
+        "tool_settings.provider_fallback",
+        "tool_settings.provider_prices",
+        "tool_settings.provider_routes",
+        "tool_settings.providers",
+        "tool_settings.vibe_backoff_s",
+        "tool_settings.vibe_bakeoff_cmd",
+        "tool_settings.vibe_bakeoff_prices",
+        "tool_settings.vibe_bakeoff_slow_s",
+        "tool_settings.vibe_bakeoff_timeout_s",
+        "tool_settings.vibe_cmd",
+        "tool_settings.vibe_env_allow",
+        "tool_settings.vibe_max_denials",
+        "tool_settings.vibe_max_parallel",
+        "tool_settings.vibe_retries",
+        "tool_settings.vibe_time_cap_s",
+        "tool_settings.vibe_tool_map",
+    ]
+)
+OLD_SETTINGS: dict[str, str] = {  # setting of the old form that still works -> what becomes of it, the rest of its advisory line
+    **dict.fromkeys(PROVIDER_SETTINGS, "moves to the provider definition; keep it until then"),
     "worktrees": "becomes a pipeline constant, on; a file in the new form does not need it",
     "docs_links_cmd": "is now an entry of `checks` named `links`, which then also runs as a check",
-    "dev_gate_full_cmds": f"will come from the commands of `checks`; {_KEEP}",
-    "job_check_cmd": f"will be a `checks.task` entry; {_KEEP}",
-    "source_guard_tests": f"will be a `checks.merge` entry; {_KEEP}",
-    "testrun_sync_cmd": f"will be a line of `build`; {_KEEP}",
-    "lang_allow": f"will come from the language and `tools`; {_KEEP}",
 }

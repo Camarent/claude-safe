@@ -25,7 +25,7 @@ cs-plan run
 ```
 for each task whose `depends` are merged (tasks with no open depends run in parallel):
    per task          (level 4)
-   merge-b<k>: script `merge_wave.py` in worktree mode (agent `merger`, haiku, only in in-place mode)   squash-merge the batch's branches into the stage branch `stage/<feature>`, run gates and `each`
+   merge-b<k>: script `merge_wave.py` in worktree mode (agent `merger`, haiku, only in in-place mode)   squash-merge the batch's branches into the stage branch `stage/<feature>`, run the checks
    [pr-push-b<k> (script)    push the stage branch after each batch merge, only with an open PR]
         `- on FAIL: merge-fix-b<k> (agent `merger`, sonnet, CONFLICT-RESOLVE MODE) fixes once, merge-b<k>-2 runs again, then the lead is asked
         `- `orch.py skip --step merge-b<k>` closes a batch that was dispatched, for good, with the tasks its dispatch names; a skip before the dispatch names no task, so its tasks go into the next batch (skip the task itself to drop it). No dispatch either when, before any merge ran, every job branch is already in the work branch
@@ -49,7 +49,7 @@ final phases, in this order:
    master-merged       script step `pr_steps.py merge` squashes a pushed repo's ready, green, mergeable PR (BLOCKED otherwise: the lead merges by hand); local repos were already squashed by `local-merge`, the lead only confirms and runs `orch.py skip`. The stage PAUSES (ask_main) unless TASKS.md says `PRE-APPROVED: master merge` (then branch-cleanup is skipped too)
    [branch-cleanup     script: delete the stage branch; refuses unless the PR is MERGED or the branch adds nothing to master]
    [push-master        ops (agent: haiku), flags `push` and `merge`; push of master needs the owner's word]
-   [publish, live check  per `PUBLISH:` line and flag `live`]
+   [publish-run (script), republish (publisher session for artifacts), live check  only with a `publish` block in pipeline.json, per `PUBLISH:` line; flag `live`]
    [index-refresh      script, flag `index`, after the master merge]
    cleanup             delete finished plan and task files
    retro-numbers       script (transcript numbers), then a haiku cost digest; a failure here never stops the stage
@@ -71,7 +71,7 @@ Dry run: `cs-wave run F --dry-run` prints the phases only; planning and the run 
 ## 4. One task (in the depends graph)
 Model ladder and limits: `orch-pipeline.md` "Rounds and fix routes".
 ```
-dev (haiku)  --DONE-->  [prereview (script, Strata, config `prereview`): FAIL goes back to dev] --> reviewer (haiku)
+dev (haiku)  --DONE-->  test run, task gates, scope list (scripts): red goes back to dev          --> reviewer (haiku)
    |                                                                                                 |
    |-- ESCALATE (dev found real logic) ---------------------------------------------------------------+-- PASS: task done
    |        dev (sonnet)                                                                              |-- ESCALATE: reviewer (sonnet) once
@@ -81,4 +81,4 @@ dev (haiku)  --DONE-->  [prereview (script, Strata, config `prereview`): FAIL go
 The plan never picks models (a `sonnet` word in an old TASKS.md is ignored). Agents talk through report files under `.work/` with `VERDICT:` as the first line.
 
 ## Where Strata is optional
-Everything marked "Strata, optional" is skipped with a visible note when the local model is down; no step needs it to finish. It is used in: planner context (levels 1 and 3), audit-context "Related, unchanged", prereview. When the local model is down, the planner context is the answer pack of `lp find` alone, and audit-context "Related, unchanged" (`audit_context.py`) gets a Haiku fill on `CONTEXT_FALLBACK_MODEL` from `pipeline.configuration`. A failed fill leaves the section out with a visible note. Prereview has no Haiku fill and is skipped.
+Everything marked "Strata, optional" is skipped with a visible note when the local model is down; no step needs it to finish. It is used in: planner context (levels 1 and 3), audit-context "Related, unchanged". When the local model is down, the planner context is the answer pack of `lp find` alone, and audit-context "Related, unchanged" (`audit_context.py`) gets a Haiku fill on `CONTEXT_FALLBACK_MODEL` from `pipeline.configuration`. A failed fill leaves the section out with a visible note.

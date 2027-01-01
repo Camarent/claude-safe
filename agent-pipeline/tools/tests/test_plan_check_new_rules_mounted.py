@@ -20,7 +20,7 @@ class NewRulesMountedTest(unittest.TestCase):
         self.root = tracked_mkdtemp()
         self.d = os.path.join(self.root, ".work", "s")
         os.makedirs(self.d)
-        Path(self.root, "pipeline.json").write_text(json.dumps({"docs_dir": "docs"}), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps({"docs_dir": "docs"}), encoding="utf-8")
         Path(self.root, "docs").mkdir()
         Path(self.root, "docs", "guide.md").write_text(f"The widget lives in {OLD} for now.\n", encoding="utf-8")
         Path(self.root, OPS_DOC).write_text("# notes\n", encoding="utf-8")

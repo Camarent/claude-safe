@@ -229,7 +229,7 @@ class PrepareExtrasTest(unittest.TestCase):
         self.assertEqual(got, ["CHANGELOG.md merge=ours", "", ".notes/backlog.md merge=union"])  # the owner's line kept, no second CHANGELOG.md line
 
     def test_gitattributes_changelog_file_setting_names_the_line(self):
-        write(self.repo, "pipeline.json", '{"changelog_file": "NEWS.md"}')
+        write(self.repo, "pipeline.local.json", '{"changelog_file": "NEWS.md"}')
         clear_cache()
         write(self.repo, "NEWS.md", "# news\n")
         self.run_main()

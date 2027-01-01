@@ -66,7 +66,7 @@ class NoTaskWaveRun(PhaseHarness, unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         self.d = isolate_cwd(self)
-        Path(self.d, "pipeline.json").write_text(
+        Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"gate": False, "testrun": False, "qualityrun": False, "small_batch_audit_max_tasks": 0}), encoding="utf-8"
         )
         Path(self.d, "AUDIT.md").write_text("", encoding="utf-8")

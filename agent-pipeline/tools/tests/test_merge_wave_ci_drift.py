@@ -39,7 +39,7 @@ class CiDriftMergeTest(unittest.TestCase):
             f.write("Predicted paths: src/x")
 
     def _cfg(self):
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump(self.cfg, f)
 
     def _workflow(self, text=WORKFLOW):

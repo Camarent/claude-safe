@@ -43,7 +43,7 @@ class DurableSkip(unittest.TestCase):
         self.a = SimpleNamespace(stage="s", dir=self.d)
         for name, val in (("has_origin", True), ("pr_active", False), ("gh_down", False), ("direct_flow", True), ("sweep_active", False)):
             self.patch(pr_mode, name, return_value=val)
-        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8")
         (self.w / "TASKS.md").write_text(TASKS, encoding="utf-8")
         self.log_path = self.w / "orch.jsonl"
         self.patch(graph_merge_steps, "_has_job_branches", return_value=True)

@@ -93,7 +93,6 @@ class EveryDispatchPathTest(_SeqBase):
         assert_routes_logged(self, r)
 
     def test_dirty_rework_path(self):
-        self.cfg(prereview=False)  # no local pre-review script in front of the reviewer: the dirty check is next
         with mock.patch.object(steps_dispatch, "job_dirty", return_value=["x.py"]):
             r = step_of(
                 self, [dev("a1"), rep("DONE"), gate("a2"), gate_rep("a2", "DONE"), scope("a3"), gate_rep("a3", "DONE")]

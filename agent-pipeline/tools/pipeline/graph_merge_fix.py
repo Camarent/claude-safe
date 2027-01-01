@@ -13,7 +13,6 @@ from .configuration import (
     EV_REPORT,
     FAIL,
     GIT_ENTRY,
-    MERGE_CONFLICT_MARK,
     MERGE_FIX_TRIES,
     MERGE_RED_MARK,
     MODEL_SONNET,
@@ -269,13 +268,6 @@ def merger_path(w: MergeWave, rep, tag="", round_no=1):
         w.a, w.members
     ):  # merged by hand (wt.py mark-merged or branch content already in the work branch): skip the merger, let the script finish
         return run_phase(w.a, w.evs, [step(f"merge-{w.key}{tag}-2", "script", None, w.cmd, {DONE}, None, "merge by script, tasks already merged by hand")], w.n)
-    if project(w.a.dir).get("merge_fix_conflict_only") and MERGE_CONFLICT_MARK not in read_text(
-        rep
-    ):  # opt-in: a FAIL that is no conflict has nothing for a merger to resolve
-        return {
-            "action": "ask_main",
-            "message": f"merge-{w.key}{rt}: FAIL but no conflict in {rep}, so no merger is dispatched: read it, fix the cause, then `orch.py retry --step merge-{w.key}{rt}`.",
-        }
     if fix_rounds(w.a) < 1:
         return {
             "action": "ask_main",

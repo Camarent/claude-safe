@@ -25,8 +25,8 @@ from pipeline.configuration import (
     FIXER_KEY,
     FIXER_MAX_RUNS_KEY,
     LIVE_LOG_FILE,
+    LOCAL_CONFIG_FILE,
     NO_FIXER_FLAG,
-    PROJECT_FILE,
 )
 
 WAIT_S = 10.0  # the longest a test waits for the tee to copy a line
@@ -192,7 +192,7 @@ class WaveEntryLiveLogTest(unittest.TestCase):
         self.run_folder.mkdir(parents=True)
         self.wave = os.path.join(TOOLS_DIR, "wave.py")
         # fixer on with no run allowed: the driver runs as a supervised child and no fixer session can start
-        Path(self.project.name, PROJECT_FILE).write_text(json.dumps({FIXER_KEY: {FIXER_ENABLED_KEY: True, FIXER_MAX_RUNS_KEY: 0}}), encoding="utf-8")
+        Path(self.project.name, LOCAL_CONFIG_FILE).write_text(json.dumps({FIXER_KEY: {FIXER_ENABLED_KEY: True, FIXER_MAX_RUNS_KEY: 0}}), encoding="utf-8")
 
     def test_wave_run_writes_its_live_log(self):
         argv = [self.wave, "run", "F", "--dir", self.project.name]

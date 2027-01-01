@@ -1,9 +1,26 @@
-"""Validation of the `publish` setting (artifact republish entries)."""
+"""The `publish` block: the named places the result of a project goes to, each with its build command and its publish step."""
 
 import os
+import re
+from typing import Any
 
 from .errors import ConfigError
-from .layout import PUBLISH_BUILD, PUBLISH_CWD, PUBLISH_FILES, PUBLISH_KEY, PUBLISH_NO_CHAIN, PUBLISH_PAGE
+from .layout import (
+    PUBLISH_ARTIFACT,
+    PUBLISH_BUILD,
+    PUBLISH_CWD,
+    PUBLISH_FILES,
+    PUBLISH_KEY,
+    PUBLISH_LINE_RE,
+    PUBLISH_NAME_RE,
+    PUBLISH_NO_CHAIN,
+    PUBLISH_PAGE,
+    PUBLISH_RUN,
+    PUBLISH_URL,
+)
+
+_RUN_KEYS = frozenset({PUBLISH_CWD, PUBLISH_BUILD, PUBLISH_RUN, PUBLISH_URL})
+_ARTIFACT_KEYS = frozenset({PUBLISH_CWD, PUBLISH_BUILD, PUBLISH_ARTIFACT, PUBLISH_PAGE, PUBLISH_FILES})
 
 
 def escapes_project(path):
@@ -11,41 +28,104 @@ def escapes_project(path):
     return os.path.isabs(path) or ".." in os.path.normpath(path).split(os.sep)
 
 
-def _check_publish_entry(e, files, bad):
-    """Raise ConfigError BAD for a chained build, a malformed files map, or a cwd / published path that leaves the project."""
-    if PUBLISH_NO_CHAIN in e[PUBLISH_BUILD] or not isinstance(files, dict) or not all(isinstance(v, str) for v in files.values()):
-        raise ConfigError(bad)
-    if escapes_project(str(e.get(PUBLISH_CWD) or ".")) or any(escapes_project(k) for k in files):
-        raise ConfigError("pipeline.json: `publish` `cwd` and `files` keys must be relative paths inside the project (no leading / and no ..)")
-
-
-def publish_entries(cfg) -> dict:
-    """-> {url: {"cwd", "build", "page", "files"}} from cfg `publish` (validated; {} when absent). `cwd` defaults to ".", `files` to {}."""
-    raw = cfg.get(PUBLISH_KEY) or {}
-    bad = 'pipeline.json: `publish` must map an artifact URL to {"build": "<one command>", "page": "<file>", "cwd": "<dir>", "files": {"<published path>": "<file>"}}'
+def named_targets(raw: Any) -> Any:
+    """-> the `publish` value RAW with each entry of the old form (artifact URL -> build, page, files) as a named target; any other value as it is."""
     if not isinstance(raw, dict):
-        raise ConfigError(bad)
-    out = {}
-    for url, e in raw.items():
-        if not isinstance(e, dict) or not isinstance(e.get(PUBLISH_BUILD), str) or not isinstance(e.get(PUBLISH_PAGE), str):
-            raise ConfigError(bad)
-        files = e.get(PUBLISH_FILES) or {}
-        _check_publish_entry(e, files, bad)
-        out[url] = {
-            PUBLISH_CWD: str(e.get(PUBLISH_CWD) or "."),
-            PUBLISH_BUILD: e[PUBLISH_BUILD],
-            PUBLISH_PAGE: e[PUBLISH_PAGE],
-            PUBLISH_FILES: dict(files),
+        return raw
+    found: dict[str, Any] = {}
+    for key, entry in raw.items():
+        if not isinstance(entry, dict) or PUBLISH_ARTIFACT in entry or not isinstance(entry.get(PUBLISH_PAGE), str) or "://" not in key:
+            found[key] = entry
+            continue
+        folder = os.path.basename(os.path.dirname(entry[PUBLISH_PAGE]))
+        base = folder if re.fullmatch(PUBLISH_NAME_RE, folder) else "page"
+        name = next(n for n in (base, *(f"{base}-{i}" for i in range(2, len(raw) + 2))) if n not in found and n not in raw)
+        found[name] = {PUBLISH_ARTIFACT: key, **entry}
+    return found
+
+
+def _refuse(name: str, what: str) -> ConfigError:
+    return ConfigError(f"pipeline.json: `{PUBLISH_KEY}` target `{name}`: {what}")
+
+
+def _check_command(name: str, key: str, value: Any) -> None:
+    """ConfigError unless VALUE is one command; it runs without a shell, so a chain would not work."""
+    if not isinstance(value, str) or not value.strip() or PUBLISH_NO_CHAIN in value:
+        raise _refuse(name, f"`{key}` must be one command, without `{PUBLISH_NO_CHAIN}`")
+
+
+def _check_artifact(name: str, entry: dict) -> None:
+    """ConfigError unless ENTRY names the artifact, the command that builds it, its page and, when given, its files."""
+    _check_command(name, PUBLISH_BUILD, entry.get(PUBLISH_BUILD))
+    if not isinstance(entry[PUBLISH_ARTIFACT], str) or not isinstance(entry.get(PUBLISH_PAGE), str):
+        raise _refuse(name, f"`{PUBLISH_ARTIFACT}` must be the URL of the artifact and `{PUBLISH_PAGE}` the file to publish there")
+    files = entry.get(PUBLISH_FILES) or {}
+    if not isinstance(files, dict) or not all(isinstance(v, str) for v in files.values()):
+        raise _refuse(name, f"`{PUBLISH_FILES}` must map a published path to a file")
+    if any(escapes_project(k) for k in files):
+        raise _refuse(name, f"a published path in `{PUBLISH_FILES}` must be relative, without `..`")
+
+
+def _check_target(name: str, entry: Any) -> None:
+    """ConfigError unless ENTRY is a target with exactly one way to publish."""
+    if not re.fullmatch(PUBLISH_NAME_RE, name):
+        raise _refuse(name, "a name has only letters, digits, `.`, `_` and `-`")
+    if not isinstance(entry, dict) or (PUBLISH_RUN in entry) == (PUBLISH_ARTIFACT in entry):
+        raise _refuse(name, f"needs either `{PUBLISH_RUN}` (a command that publishes) or `{PUBLISH_ARTIFACT}` (the URL of an artifact)")
+    keys = _RUN_KEYS if PUBLISH_RUN in entry else _ARTIFACT_KEYS
+    if wrong := sorted(set(entry) - keys):
+        raise _refuse(name, f"`{wrong[0]}` is unknown: it has the keys {', '.join(sorted(keys))}")
+    cwd = entry.get(PUBLISH_CWD, ".")
+    if not isinstance(cwd, str) or escapes_project(cwd):
+        raise _refuse(name, f"`{PUBLISH_CWD}` must be a folder inside the project (no leading / and no ..)")
+    if PUBLISH_ARTIFACT in entry:
+        _check_artifact(name, entry)
+        return
+    _check_command(name, PUBLISH_RUN, entry[PUBLISH_RUN])
+    if PUBLISH_BUILD in entry:
+        _check_command(name, PUBLISH_BUILD, entry[PUBLISH_BUILD])
+    if not isinstance(entry.get(PUBLISH_URL, ""), str):
+        raise _refuse(name, f"`{PUBLISH_URL}` must be the address where the result shows")
+
+
+def publish_entries(cfg) -> dict[str, dict]:
+    """-> {name: target} from the `publish` block of CFG, {} when there is none. A target has `cwd` (default ".") and `build`, and either `run` and `url`,
+    or `artifact`, `page` and `files`; a part that is not set is empty. ConfigError for a wrong one."""
+    raw = named_targets(cfg.get(PUBLISH_KEY) or {})
+    if not isinstance(raw, dict):
+        raise ConfigError(f"pipeline.json: `{PUBLISH_KEY}` must map the name of a target to its build and its publish step")
+    for name, entry in raw.items():
+        _check_target(name, entry)
+    empty = {PUBLISH_CWD: ".", PUBLISH_BUILD: ""}
+    return {
+        name: {
+            **empty,
+            **({PUBLISH_URL: ""} if PUBLISH_RUN in entry else {}),
+            **entry,
+            **({PUBLISH_FILES: dict(entry.get(PUBLISH_FILES) or {})} if PUBLISH_ARTIFACT in entry else {}),
         }
-    return out
+        for name, entry in raw.items()
+    }
 
 
-REGENERATE_KEY = "regenerate_after_merge"  # the PROJECT_DEFAULTS key above: generated files a wave merge regenerates and commits
+def address_of(target: dict) -> str:
+    """-> the address where the result of the checked TARGET shows, "" when it has none."""
+    return target.get(PUBLISH_ARTIFACT) or target.get(PUBLISH_URL) or ""
+
+
+def listed_targets(entries: dict[str, dict], words) -> dict[str, dict]:
+    """-> the targets of ENTRIES that WORDS (the words of the PUBLISH lines) name, by name or by address."""
+    return {name: e for name, e in entries.items() if name in words or (address_of(e) and address_of(e) in words)}
+
+
+def publish_words(text) -> set[str]:
+    """-> the words on every `PUBLISH:` line of TEXT: names of `publish` targets, or their addresses. Whole words: one address may be the start of another."""
+    return {w for line in re.findall(PUBLISH_LINE_RE, text, re.I | re.M) for w in re.split(r"[\s,;]+", line) if w}
+
+
 # the publish, release and merge-step entries of PROJECT_DEFAULTS; defaults.py merges this dict in
 __project_defaults__: dict = {
-    PUBLISH_KEY: {},  # {artifact_url: {"cwd": dir below the project, "build": one command, "page": file below cwd, "files": {published_path: file below cwd}}}: the republish step rebuilds the page and publishes it in place; see publish_entries
-    "regenerate_after_merge": [],  # rows [{"cmd", "paths"}]: after a wave merge each cmd runs once in the repo; only changes under its paths are committed; [] = nothing runs (merge_regen.py)
+    PUBLISH_KEY: {},  # {name: target}, see publish_entries: the republish step builds and publishes the targets the plan names; {} = no publish step
     "pin_manifest": "Cargo.toml",  # manifest file name whose `path =` dependency pins version-bump rewrites to the new version when the target crate uses `version.workspace`; empty = off
-    "release_script": None,  # repo-relative script run by version-bump and release: `current [REF]` prints X.Y.Z, `set OLD NEW ENTRY` edits the version files and prints them; None = no release steps
     "release": None,  # opt-in release section {"version_files": [{"path", "pattern", "count"}], "tag_pattern", "types": {commit type: patch|minor|major}, "extra_workflow"}: a release after the squash-merge; None = no release (see release_entries)
 }

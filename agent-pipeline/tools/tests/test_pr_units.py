@@ -238,7 +238,7 @@ class PrstepsUnits(unittest.TestCase):
         self.a = SimpleNamespace(dir=self.d, stage="s")
 
     def cfg(self, c):
-        with open(f"{self.d}/pipeline.json", "w") as f:
+        with open(f"{self.d}/pipeline.local.json", "w") as f:
             json.dump(c, f)
 
     def test_run_swallows_missing_binary_and_timeout(self):

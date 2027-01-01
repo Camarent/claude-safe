@@ -37,8 +37,6 @@ CAUSE_ENV_REPAIR_TEST = "env_repair_test"  # environment repair before a test ru
 CAUSE_ENV_REPAIR_GATES = "env_repair_gates"  # environment repair before task gates
 CAUSE_ESCALATION_GATE = "escalation_gate"  # escalation gate step
 CAUSE_PREFLIGHT = "preflight"  # report preflight step
-CAUSE_PREREVIEW = "prereview"  # local pre-review step
-CAUSE_JOB_CHECK = "job_check"  # job check step
 CAUSE_SCOPE = "scope"  # scope list step
 CAUSE_DOCFIX = "docfix"  # docs-only fix step
 CAUSE_PLAN_FIX_CHECK = "plan_fix_check"  # check of a task file the architect corrected
@@ -60,8 +58,6 @@ EVENT_CAUSES = (
     CAUSE_ENV_REPAIR_GATES,
     CAUSE_ESCALATION_GATE,
     CAUSE_PREFLIGHT,
-    CAUSE_PREREVIEW,
-    CAUSE_JOB_CHECK,
     CAUSE_SCOPE,
     CAUSE_DOCFIX,
     CAUSE_PLAN_FIX_CHECK,

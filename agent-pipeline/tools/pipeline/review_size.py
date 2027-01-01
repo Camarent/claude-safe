@@ -4,8 +4,6 @@ import subprocess
 from collections.abc import Iterator
 
 from . import gitx
-from .configuration import project
-from .configuration.publish import REGENERATE_KEY
 from .configuration.turn_limits import GENERATED_ATTRIBUTE
 from .generated import generated_among, marker
 
@@ -35,10 +33,9 @@ def attributed(repo: str, paths: list[str]) -> set[str]:
 
 def changed_lines(workspace: str, repo: str, spec: str) -> int:
     """-> the added and deleted lines of the diff SPEC (`base...head`) in REPO of the project at WORKSPACE; 0 when git cannot make it. Left out: a file with
-    the generated attribute, one whose header has the project's `generated_marker` (read in the checkout), and one under a `regenerate_after_merge` path."""
+    the generated attribute, one whose header has the project's `generated_marker` (read in the checkout)."""
     rows = dict(_rows(repo, spec))
     if not rows:
         return 0
-    made = [path.rstrip("/") for row in project(workspace)[REGENERATE_KEY] for path in row["paths"]]
     skip = attributed(repo, list(rows)) | set(generated_among(repo, rows, marker(workspace)))
-    return sum(n for path, n in rows.items() if path not in skip and not any(path == m or path.startswith(f"{m}/") for m in made))
+    return sum(n for path, n in rows.items() if path not in skip)

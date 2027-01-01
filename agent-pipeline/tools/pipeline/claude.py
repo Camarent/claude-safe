@@ -42,7 +42,6 @@ from .claude_proc import (
 from .configuration import (
     ADD_DIR_AGENTS,
     ADD_DIR_FLAG,
-    ADD_DIRS_KEY,
     AGENT_SESSION_ON,
     AGENT_TUNING_FLAGS,
     ARTIFACT_AGENTS,
@@ -71,15 +70,14 @@ from .configuration import (
     SESSION_TIMEOUT_RESULT,
     SYSTEM_FLAG,
     TUNING_EXEMPT_AGENTS,
-    ConfigError,
     limit_text,
     ops_flags,
     project,
-    repo_dirs,
+    repo_dir,
     scratch_allow,
     tool_setting,
     workspace_of,
-)  # module-level names so tests can patch them
+)
 from .configuration import (
     INIT_PID as INIT_PID,
 )
@@ -121,10 +119,10 @@ def project_allow(d=None) -> list[str]:
 
 
 def lang_allow_args(d=None) -> list[str]:
-    """`--allowedTools` entries for the languages of the project's repos (setting `lang_allow`); [] when none."""
+    """`--allowedTools` entries for the languages of the project's repos; [] when none."""
     workspace = d or os.getcwd()
     cfg = project(workspace)
-    allow = lang_allow(repo_dirs(workspace, cfg), cfg)
+    allow = lang_allow([repo_dir(workspace, cfg)], cfg)
     return ["--allowedTools", *(f"Bash({a})" for a in allow)] if allow else []
 
 
@@ -199,13 +197,8 @@ def artifact_allow(args) -> list[str]:
 
 
 def add_dirs() -> list[str]:
-    """Dirs for ADD_DIR_FLAG: pipeline.json `add_dirs` if a list, else the project root."""
-    root = os.environ.get(ENV_PROJECT_ROOT) or DEFAULT_WORKSPACE
-    try:
-        extra = project(root).get(ADD_DIRS_KEY)
-    except (ConfigError, OSError):
-        extra = None
-    return [str(d) for d in extra] if isinstance(extra, list) and extra else [root]
+    """Dirs for ADD_DIR_FLAG: the project root."""
+    return [os.environ.get(ENV_PROJECT_ROOT) or DEFAULT_WORKSPACE]
 
 
 def add_dir_allow(args) -> list[str]:

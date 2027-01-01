@@ -26,7 +26,7 @@ class BlockedReportDepends(unittest.TestCase):
         self.d = tracked_mkdtemp()
         subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)  # plan check wants Predicted paths inside a git repo
         self.w = Path(self.d, ".work", "s")
-        Path(self.d, "pipeline.json").write_text(
+        Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8"
         )  # worktree mode: a merged task is one whose job is gone
         self.a = SimpleNamespace(dir=self.d, stage="s")

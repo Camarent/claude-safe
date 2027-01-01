@@ -4,8 +4,7 @@ PUBLIC_FORBIDDEN_WORDS_KEY = "public_forbidden_words"  # pipeline.json key: list
 ENV_PUBLIC_FORBIDDEN_WORDS = "PIPELINE_PUBLIC_FORBIDDEN_WORDS"  # comma-separated words; set: overrides the pipeline.json key
 PUBLIC_FORBIDDEN_WORDS_DEFAULT: list[str] = []  # the key when pipeline.json does not set it: no words, so the gate finds nothing
 PUBLIC_BINARY_SNIFF_BYTES = 8192  # the scan skips a tracked file whose first this-many bytes hold a NUL byte (binary)
-PUBLIC_WORDS_BASELINE_KEY = "public_words_baseline"  # pipeline.json key: path (repo-relative) of the file listing accepted hits, one hit key per line
-PUBLIC_WORDS_BASELINE_DEFAULT = "docs/public-words-baseline.txt"  # the baseline when pipeline.json does not set the key; missing file = empty baseline
+PUBLIC_WORDS_BASELINE = "docs/public-words-baseline.txt"  # the file (repo-relative) listing accepted hits, one hit key per line; missing file = empty baseline
 PUBLIC_WORDS_SKIP_FILES_KEY = (
     "public_words_skip_files"  # pipeline.json key: repo-relative files the scan skips (the file that holds the word list would match itself)
 )
@@ -16,8 +15,7 @@ PUBLIC_NAME_HASHES_KEY = (
 PUBLIC_NAME_HASHES_DEFAULT: list[str] = []  # the key when pipeline.json does not set it: no names, so no private-name hit
 PUBLIC_ROOT_ALLOWED_FILES_KEY = "public_root_allowed_files"  # pipeline.json key: repo-relative files that may hold a root-home path outside .claude
 PUBLIC_ROOT_ALLOWED_FILES_DEFAULT: list[str] = []  # the key when pipeline.json does not set it: no file is allowed
-PUBLIC_INTERNAL_PATHS_KEY = "public_internal_paths"  # pipeline.json key: repo-relative path prefixes whose tracked files are internal (not for the public repo)
-PUBLIC_INTERNAL_PATHS_DEFAULT: list[str] = []  # the key when pipeline.json does not set it: no internal path
+PUBLIC_INTERNAL_PATHS = (".notes/", ".work/", ".wt/", ".audits/")  # the pipeline's own folders: a tracked file below one is internal (not for the public repo)
 PUBLIC_HOME_PREFIX = "/" + "home/"  # a line holding this prefix is a home-path hit; split: this file is tracked, so the scan would find it written whole
 PUBLIC_ROOT_HOME_PREFIX = (
     "/" + "root/"

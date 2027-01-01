@@ -1,5 +1,5 @@
 """Review checks by script, before the report preflight: an empty job diff and red related tests send the
-dev back as a free round; an empty diff after PREREVIEW_FREE_ROUNDS send-backs asks the main agent; a related-test send-back stops at the cap."""
+dev back as a free round; an empty diff after REVIEW_CHECK_FREE_ROUNDS send-backs asks the main agent; a related-test send-back stops at the cap."""
 
 import argparse
 import contextlib
@@ -19,7 +19,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs, review_checks, steps_review
 from pipeline.configuration import (
     AFFECTED_SOURCE_ROOT,
-    AFFECTED_SOURCE_ROOT_KEY,
     AFFECTED_TEST_CMD_KEY,
     CAUSE_EMPTY_DIFF,
     CAUSE_RELATED_TESTS,
@@ -28,9 +27,9 @@ from pipeline.configuration import (
     EVENT_CAUSES,
     FAIL,
     OVERLOAD_OUTPUT_RES,
-    PREREVIEW_FREE_ROUNDS,
     RELATED_TESTS_OFF_LINE,
     RELATED_TESTS_WHY,
+    REVIEW_CHECK_FREE_ROUNDS,
     UNRUN_FILE_NAME,
     WORK_DIR,
 )
@@ -42,7 +41,7 @@ from tests.support.task_gates import TASK, _SeqBase, dev, ev
 
 BASE = "stage-base"
 TEST_CMD = "scripts/dev.sh test {files}"  # this repo's affected_test_cmd (pipeline.json)
-SOURCE_ROOT = AFFECTED_SOURCE_ROOT  # this repo's affected_source_root (the default)
+SOURCE_ROOT = AFFECTED_SOURCE_ROOT
 
 
 class ReviewChecksDispatchTest(_SeqBase):
@@ -93,7 +92,7 @@ class ReviewChecksDispatchTest(_SeqBase):
 
     def test_empty_diff_after_the_send_backs_asks_main_never_the_reviewer(self):
         mine = self.dev_done()
-        for _ in range(PREREVIEW_FREE_ROUNDS):
+        for _ in range(REVIEW_CHECK_FREE_ROUNDS):
             mine, _ = self.empty_check(mine, FAIL)
             mine.append(dev("e", free=True))
             mine.append(ev("report", id="e", role="dev", verdict=DONE, file=str(self.rep)))
@@ -138,12 +137,6 @@ class ReviewChecksDispatchTest(_SeqBase):
                 assert r is not None
                 self.assertEqual("--changed-max 7" in r["prompt"], not on)
 
-    def test_related_tests_check_forwards_the_project_affected_source_root(self):
-        self.cfg(gates=[], **{AFFECTED_TEST_CMD_KEY: TEST_CMD, AFFECTED_SOURCE_ROOT_KEY: "src"})
-        mine, _ = self.empty_check(self.dev_done(), DONE)
-        r = self.nxt(mine, TASK)
-        self.assertIn("--source-root src", r["prompt"])
-
     def test_foreign_repo_without_affected_test_cmd_prints_the_off_line_and_passes(self):
         # A foreign project: its own tests, no scripts/dev.sh, and no affected_test_cmd in its pipeline.json.
         Path(self.d, "tests").mkdir()
@@ -165,7 +158,7 @@ class ReviewChecksDispatchTest(_SeqBase):
 
     def test_related_test_sends_back_stop_at_the_cap_then_the_check_is_skipped(self):
         mine, _ = self.empty_check(self.dev_done(), DONE)
-        for i in range(PREREVIEW_FREE_ROUNDS):
+        for i in range(REVIEW_CHECK_FREE_ROUNDS):
             mine += [
                 self.check_dispatch(f"rt{i}", RELATED_TESTS_WHY),
                 self.check_report(f"rt{i}", FAIL),
@@ -275,7 +268,7 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
     def test_many_green_files_run_in_one_runner_call(self):
         self.write("tests/test_b.py", "ok\n")
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py", "tests/test_b.py"]):
-            passed, _ = review_checks.check_tests(self.root, self.base, TEST_CMD, SOURCE_ROOT, runner=self.runner)
+            passed, _ = review_checks.check_tests(self.root, self.base, TEST_CMD, runner=self.runner)
         self.assertTrue(passed)
         self.assertEqual(len(self.calls), 1)
         self.assertIn("test_a.py", self.calls[0][0])
@@ -286,15 +279,15 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
             self.write(name, "ok\n")
         cmd = {"*.py": "pytest {files}", "*.ts": "vitest {files}"}
         related = ["tests/test_b.py", "web/b.test.ts", "web/c.test.rs"]
-        for exits, listed in (((), related[2:]), ((5,), related[1:])):
-            with self.subTest(exits=exits), mock.patch.object(review_checks, "related_tests", return_value=related):
+        for code, listed in ((0, related[2:]), (5, [related[0], related[2]])):  # 5: pytest found no test
+            with self.subTest(code=code), mock.patch.object(review_checks, "related_tests", return_value=related):
                 self.calls.clear()
 
-                def runner(cmd, cwd, exits=exits):
+                def runner(cmd, cwd, code=code):
                     self.calls.append(cmd)
-                    return (5 if exits and "vitest" in cmd else 0), ""
+                    return (code if "pytest" in cmd else 0), ""
 
-                passed, text = review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=runner, empty_exits=exits)
+                passed, text = review_checks.check_tests(self.root, self.base, cmd, runner=runner)
                 self.assertTrue(passed, text)
                 self.assertEqual([c.split()[0] for c in self.calls], ["pytest", "vitest"])
                 self.assertEqual([n for n in related if n in text], listed)
@@ -306,7 +299,7 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
 
         def check(changed_max):
             with mock.patch.object(review_checks, "related_tests", return_value=[]):
-                return review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=self.runner, changed_max=changed_max)
+                return review_checks.check_tests(self.root, self.base, cmd, runner=self.runner, changed_max=changed_max)
 
         passed, text = check(20)
         self.assertFalse(passed)
@@ -322,20 +315,20 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         info = {"root": self.root, "base": self.base, "branch": "b", "repos": {"": self.root}}
         a = argparse.Namespace(dir=self.root, stage="s", orch_events=[])
         with mock.patch.object(briefs, "job_info", return_value=info):
-            self.write("pipeline.json", json.dumps({"testrun": True}))
+            self.write("pipeline.local.json", json.dumps({"testrun": True}))
             self.assertEqual(briefs.unrun_tests_note(a, TASK), "")
-            self.write("pipeline.json", json.dumps({"testrun": False}))
+            self.write("pipeline.local.json", json.dumps({"testrun": False}))
             self.assertIn("tests/test_new.py (no command takes it)", briefs.unrun_tests_note(a, TASK))
 
     def test_a_runner_that_is_not_installed_does_not_fail_the_check(self):
         with mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
-            passed, text = review_checks.check_tests(self.root, self.base, "no-such-runner-x {files}", SOURCE_ROOT)
+            passed, text = review_checks.check_tests(self.root, self.base, "no-such-runner-x {files}")
         self.assertTrue(passed, text)
         self.assertIn("tests/test_a.py (the runner of its command is not installed)", text)
 
     def check(self, runner, cmd=TEST_CMD, related=("tests/test_a.py",)):
         with mock.patch.object(review_checks, "related_tests", return_value=list(related)):
-            return review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=runner)
+            return review_checks.check_tests(self.root, self.base, cmd, runner=runner)
 
     def test_a_red_exit_fails_the_check_whatever_the_output_says_and_the_base_is_never_run(self):
         self.write("tests/test_a.py", "BROKEN\n")  # red on the base too: still red
@@ -343,7 +336,7 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
         self.base = self.git("rev-parse", "HEAD").strip()
         self.job_commit("src/change.py", "x\n")
         for out in ("", "crash", "FAILED other.py", "ok: all passed"):
-            for code in (1, 2, 4, 5):
+            for code in (1, 2, 4):
                 calls: list[str] = []
                 with self.subTest(out=out, code=code):
                     passed, text = self.check(lambda _cmd, cwd, out=out, code=code, calls=calls: calls.append(cwd) or (code, out))
@@ -371,9 +364,9 @@ class RelatedTestsOnTempRepoTest(unittest.TestCase):
     def test_a_red_command_string_names_the_map_and_a_map_does_not(self):
         self.job_commit("tests/test_a.py", "BROKEN\n")
         for cmd, hinted in ((TEST_CMD, True), ({"*": TEST_CMD}, False)):
-            for runner in (self.runner, lambda _cmd, _cwd: (5, "no tests ran")):
+            for runner in (self.runner, lambda _cmd, _cwd: (2, "crash")):
                 with self.subTest(cmd=cmd, runner=runner), mock.patch.object(review_checks, "related_tests", return_value=["tests/test_a.py"]):
-                    passed, text = review_checks.check_tests(self.root, self.base, cmd, SOURCE_ROOT, runner=runner)
+                    passed, text = review_checks.check_tests(self.root, self.base, cmd, runner=runner)
                     self.assertEqual((passed, "set a map of file pattern to command" in text), (False, hinted))
 
 

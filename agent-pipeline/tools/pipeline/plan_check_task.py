@@ -68,7 +68,6 @@ from .plan_files import paths_in
 from .plan_finding_fmt import mentions_msg
 from .plan_rules import nested_repo
 from .plan_rules_gates import transitive_deps
-from .shellwords import split_commands
 from .stagedir import workspace_of
 from .util import TOOLS, read_text
 
@@ -371,21 +370,6 @@ def check_git_paths(d, tid, repo) -> list[str]:
             ok = False
         if not ok:
             probs.append(f"{tid}: Predicted path {p} is in no git repo (the dev cannot commit it): drop it or move that work out of the task")
-    return probs
-
-
-def check_denied_commands(d, tid, denied) -> list[str]:
-    """Problems for one task file: a `Test:` command that starts with one of the sandbox-denied prefixes (pipeline.json `preflight_denied`, e.g.
-    "rustup", "chmod", "./tool build"); the dev would be denied and stop BLOCKED. [] when the list is unset."""
-    if not denied:
-        return []
-    probs = []
-    for cmd in task_text.field(read_text(os.path.join(d, tid + ".md")), "Test"):
-        for part in split_commands(cmd.replace("`", " "), amp=False, newline=False):
-            words = part.strip()
-            hit = next((x for x in denied if words == str(x) or words.startswith(str(x) + " ")), None)
-            if hit:
-                probs.append(f"{tid}: Test runs `{hit}`, which the sandbox denies: move it to a script the driver runs or drop it")
     return probs
 
 

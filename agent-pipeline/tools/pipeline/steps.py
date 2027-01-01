@@ -6,7 +6,6 @@ from . import maincheck, plan_fix_check, rebase_fix, stale_base, steps_review, s
 from .briefs import testrun_on
 from .classify import PLAN, STOP, classify_test_run, env_failure, nothing_selected
 from .configuration import (
-    AFFECTED_EMPTY_EXITS_KEY,
     ARCHITECT,
     BLOCKED,
     CAUSE_DOCFIX,
@@ -30,18 +29,16 @@ from .configuration import (
     NO_FIX_ASK,
     NOT_GREEN_SKIP_NOTES,
     PASS,
-    PREREVIEW_SKIP_ASK,
     REVIEW_EXTRA_ROUNDS,
-    SKIPPED,
     VERIFY_WHY,
     WORK_DIR,
-    project,
 )
 from .configuration.status_marks import MARK_ESCALATE_REASON, MARK_NO_FIX, MARK_PLAN_GAP
 from .configuration.step_texts import PLAN_FIX_CHECK_WHY, PLAN_FIXED_NOTE, SCRIPT_CRASH_REASON
 from .e1 import is_missing_harness, plan_gap
 from .event_cause import extra_round, is_unclear, script_ids
 from .event_links import reviewer_before
+from .plan_files import task_paths
 from .report_marks import marks
 from .run import Run
 from .steps_dispatch import (
@@ -51,7 +48,6 @@ from .steps_dispatch import (
     dispatch_task,
     lead_retry_prefix,
     plan_fix,
-    prereview_skip,
     reviews_file,
     step_limit,
     tries_used_up,
@@ -190,7 +186,7 @@ def _reviewer_before(a, mine, dev_report):
 
 
 def _preflight_followup(a, task, mine, rid, last):
-    """The pre-review script ran: FAIL -> the dev reworks, a free round (no review round); otherwise on to the scope check or the reviewer."""
+    """The report preflight ran: FAIL -> the dev reworks, a free round (no review round); otherwise on to the scope check or the reviewer."""
     if last["verdict"] == FAIL:
         return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
     return scope_or_review(a, task, mine, rid)
@@ -254,13 +250,13 @@ def _after_script(a, task, mine, rid, s, last):
     followup = _script_followup(a, task, mine, rid, s, last) or after_gate(a, task, mine, rid, last)
     if followup is not None:
         return followup
-    if last["id"] in s.test_ids:  # the test run: BLOCKED -> lead; FAIL -> dev ladder like an ESCALATE; DONE -> pre-review / reviewer
+    if last["id"] in s.test_ids:  # the test run: BLOCKED -> lead; FAIL -> dev ladder like an ESCALATE; DONE -> the checks before the review
         return _after_test(a, task, mine, rid, s, last)
     if last["id"] in s.gate_ids:  # the task gates: BLOCKED -> lead; FAIL -> free dev rounds, one Sonnet dev, then the lead; DONE -> quality run / review
         return _after_taskgates(a, task, mine, rid, s, last)
     if last["id"] in s.qual_ids:  # advisory: FAIL -> one dev round with the findings (Haiku, or Sonnet for an owner-Sonnet task); anything else -> review
         return _advisory_step(a, task, mine, rid, last)
-    return _pre_review_step(a, task, mine, rid, last)
+    return _other_script_step(a, task, mine, rid, last)
 
 
 def _advisory_step(a, task, mine, rid, last):
@@ -270,17 +266,12 @@ def _advisory_step(a, task, mine, rid, last):
     return to_review(a, task, mine, rid)
 
 
-def _pre_review_step(a, task, mine, rid, last):
-    """The pre-review: FAIL -> dev reworks with its reason; SKIPPED is no review: the paid reviewer or the lead (setting), never a pass; anything else -> the paid reviewer."""
-    if last["verdict"] == SKIPPED and prereview_skip(a) == PREREVIEW_SKIP_ASK:
-        return {
-            "action": "ask_main",
-            "message": f"{task['id']}: local pre-review skipped, no review happened ({last.get('reason', '')}); report {last['file']}" + hint(a, task["id"]),
-        }
+def _other_script_step(a, task, mine, rid, last):
+    """A script step this version does not have: the log of a stage that an older version started may end with one (a job check, a pre-review). FAIL -> the dev
+    reworks, a free round; anything else -> the review with the checks before it."""
     if last["verdict"] == FAIL:
-        # not a dev try and no escalation: the dev keeps the model it had
         return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
-    return disp_reviewer(a, task, rid, mine)
+    return to_review(a, task, mine, rid)
 
 
 def _env_red(a, task, mine, rid, last, kind):
@@ -334,7 +325,9 @@ def _test_rework(a, task, mine, rid, s, last):
     if s.sonnet_dev:  # Sonnet tried already: the lead decides
         return {"action": "ask_main", "message": f"{task['id']}: Test lines still red after Sonnet; output {last['file']}" + hint(a, task["id"])}
     d = dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
-    if d["model"] == MODEL_SONNET and nothing_selected(read_text(last["file"]), project(getattr(a, "dir", "."))[AFFECTED_EMPTY_EXITS_KEY]):
+    if d["model"] == MODEL_SONNET and nothing_selected(
+        read_text(last["file"]), task_paths(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), task["id"])
+    ):
         why = "a Test line of the task selects no test, also after the dev reworked it"  # a stronger dev meets the same line
         return plan_fix(a, task, mine, rid, last, f"{why} and the architect fixed it; output {last['file']}", why)
     return d

@@ -1,4 +1,4 @@
-"""The new form of pipeline.json: 17 keys that state facts about a project, and their translation to the internal setting names.
+"""The new form of pipeline.json: 18 keys that state facts about a project, and their translation to the internal setting names.
 
 A file may hold the old form, the new form, or both. `as_internal` gives every reader of the file the internal names, `new_form`
 writes an old file in the new form. Both use the one table ROWS, so they cannot drift apart."""
@@ -15,7 +15,9 @@ from typing import Any, NamedTuple
 
 from .defaults import PROJECT_DEFAULTS
 from .errors import ConfigError
-from .removed import OLD_SETTINGS, REMOVED_SETTINGS, UNREAD_SETTINGS
+from .layout import PUBLISH_KEY
+from .publish import named_targets
+from .removed import CONSTANT_SETTINGS, OLD_SETTINGS, REMOVED_SETTINGS
 
 _MISSING: Any = object()
 _FILES = "{files}"  # the placeholder of the changed files in `format`
@@ -142,17 +144,19 @@ ROWS = (
     ),
 )
 FORMAT_KEY = "format"
-SHARED_KEYS = ("guidelines", "release")  # the same name and shape in both forms
+SHARED_KEYS = ("guidelines", PUBLISH_KEY, "release")  # the same name in both forms
 NEW_KEYS = tuple(dict.fromkeys(row.new.partition(".")[0] for row in ROWS))  # the keys only the new form has
 _BLOCKS = {  # block -> its keys
     block: [row.new.removeprefix(f"{block}.") for row in ROWS if row.new.startswith(f"{block}.")]
     for block in NEW_KEYS
     if any(row.new.startswith(f"{block}.") for row in ROWS)
 }
-_LISTS_OFF = ("gates", "gates_merge", "gates_final", "each")  # an empty list here is the same as no setting
+_LISTS_OFF = ("gates", "gates_merge", "gates_final")  # an empty list here is the same as no setting
 _MOVED = {old: row.new for row in ROWS for old in row.old}
-_OWN_LINE = {"tool_settings", "tool_settings.ci_like_path", "full_test", *REMOVED_SETTINGS}  # the loader has a line or an error of its own for these
-_KNOWN = tuple(dict.fromkeys(name for name in (*NEW_KEYS, *SHARED_KEYS, *_MOVED, *OLD_SETTINGS, *_OWN_LINE) if "." not in name))  # every top-level name
+_OWN_LINE = {TOOL_SETTINGS_KEY, "tool_settings.ci_like_path", "full_test"}  # the loader has a line or an error of its own for these
+_KNOWN = tuple(  # every top-level name
+    dict.fromkeys(name for name in (*NEW_KEYS, *SHARED_KEYS, *_MOVED, *OLD_SETTINGS, *REMOVED_SETTINGS, *_OWN_LINE) if "." not in name)
+)
 
 
 def _once(pairs: list[tuple[str, Any]]) -> dict:
@@ -174,9 +178,10 @@ def parse(text: str) -> Any:
     return json.loads(text, object_pairs_hook=_once, parse_constant=_no_number)
 
 
-def read_internal(text: str) -> Any:
-    """-> the pipeline.json TEXT in the internal names, for a tool that reads the file without the loader. Errors as in parse and to_internal."""
-    return as_internal(parse(text))
+def read_internal(text: str, of_project: bool = True) -> Any:
+    """-> the settings TEXT in the internal names, for a tool that reads the file without the loader. OF_PROJECT as in drop_removed. Errors as in parse
+    and to_internal."""
+    return as_internal(parse(text), of_project)
 
 
 def _one_edit(one: str, two: str) -> bool:
@@ -221,6 +226,15 @@ def _drop(data, path) -> None:
     del (data[block] if block else data)[key]
     if block and not data[block]:
         del data[block]
+
+
+def drop_removed(settings: dict, of_project: bool = True) -> list[str]:
+    """Take each name out of SETTINGS that its source no longer sets. -> those names. OF_PROJECT: the source is the project's own file, which sets no
+    pipeline constant; False for the objects laid over it, which still may."""
+    gone = [name for name in _names(settings) if name in REMOVED_SETTINGS and (of_project or name not in CONSTANT_SETTINGS)]
+    for name in gone:
+        _drop(settings, name)
+    return gone
 
 
 def _check_blocks(data) -> None:
@@ -273,6 +287,8 @@ def to_internal(data: dict, implied: bool = True) -> Internal:
                 clashes.append(old)
             _put(settings, old, copy.deepcopy(row.to_old(value)))
             stated[old] = row.new
+    if PUBLISH_KEY in settings:
+        settings[PUBLISH_KEY] = named_targets(settings[PUBLISH_KEY])
     if implied and is_new_form(data):
         settings.setdefault(_WORKTREES, True)
         if "checks" in data and (links := _links_cmd(settings)) is not _MISSING:
@@ -294,10 +310,14 @@ def lay_over(cfg: dict, settings: dict) -> None:
         cfg[TOOL_SETTINGS_KEY] = {**below, **above}
 
 
-def as_internal(data: Any) -> Any:
-    """-> the parsed pipeline.json DATA in the internal names, for a tool that reads the file without the loader; a value that is no object comes
-    back as it is. ConfigError (a ValueError) as in to_internal."""
-    return to_internal(data).settings if isinstance(data, dict) else data
+def as_internal(data: Any, of_project: bool = True) -> Any:
+    """-> the parsed settings DATA in the internal names, without the removed ones (drop_removed), for a tool that reads the file without the loader; a
+    value that is no object comes back as it is. ConfigError (a ValueError) as in to_internal."""
+    if not isinstance(data, dict):
+        return data
+    settings = to_internal(data).settings
+    drop_removed(settings, of_project)
+    return settings
 
 
 def in_file(text: str, name: str) -> str:
@@ -312,12 +332,13 @@ def in_new_words(text: str, stated: dict[str, str]) -> str:
 
 def _names(data: dict) -> list[str]:
     """-> the setting names of DATA, those of `tool_settings` with their block."""
-    block = data.get("tool_settings")
-    return [*data, *(f"tool_settings.{key}" for key in (block if isinstance(block, dict) else ()))]
+    block = data.get(TOOL_SETTINGS_KEY)
+    return [*data, *(f"{TOOL_SETTINGS_KEY}.{key}" for key in (block if isinstance(block, dict) else ()))]
 
 
-def advisories(data: dict) -> list[str]:
-    """-> one line per key of DATA that is old or unknown, with what becomes of it. Nothing here changes how the key works."""
+def advisories(data: dict, of_project: bool = True) -> list[str]:
+    """-> one line per key of DATA that is removed, old or unknown, with what becomes of it. Nothing here changes how the key works. OF_PROJECT as in
+    drop_removed."""
     try:
         stays = new_form(data)
     except ConfigError:  # the loader reports it
@@ -326,7 +347,10 @@ def advisories(data: dict) -> list[str]:
     for name in _names(data):
         if name in _OWN_LINE or name in NEW_KEYS or name in SHARED_KEYS:
             continue
-        if name in _MOVED and _get(stays, name) is not _MISSING:
+        if name in REMOVED_SETTINGS:
+            if of_project or name not in CONSTANT_SETTINGS:
+                lines.append(f"`{name}` is ignored: {REMOVED_SETTINGS[name]}; delete it")
+        elif name in _MOVED and _get(stays, name) is not _MISSING:
             lines.append(f"`{name}` will be `{_MOVED[name]}`, which cannot say this yet; keep it until then")
         elif name in _MOVED:
             lines.append(f"`{name}` is now `{_MOVED[name]}`")
@@ -345,10 +369,6 @@ def _equal(one, two) -> bool:
 
 def _idle(name: str, value) -> str:
     """-> why the internal setting NAME with VALUE has no effect, "" when it has one."""
-    if name in UNREAD_SETTINGS:
-        return "no code reads it"
-    if name in REMOVED_SETTINGS:
-        return f"it is gone: {REMOVED_SETTINGS[name]}"
     if name in PROJECT_DEFAULTS and _equal(value, PROJECT_DEFAULTS[name]):
         return "its value is the default"
     if not value and name in _LISTS_OFF:
@@ -360,6 +380,7 @@ def left_out(data: dict, new: dict) -> list[str]:
     """-> one line per setting of DATA that its new form NEW does not hold, with the reason. Names only: a value can be a secret."""
     settings, stated, clashes = to_internal(data)
     lines = [f"left out: `{old}`, because `{stated[old]}` is set too and is the one in use" for old in clashes]
+    lines += [f"left out: `{name}`, because it is ignored: {REMOVED_SETTINGS[name]}" for name in drop_removed(settings)]
     for name, value in settings.items():
         written = stated.get(name, name)
         if _get(data, written) is _MISSING or name in new:
@@ -374,9 +395,11 @@ def left_out(data: dict, new: dict) -> list[str]:
 
 
 def effective(settings: dict) -> dict:
-    """-> SETTINGS without what has no effect: a name no code reads, a value equal to the default, an empty list of checks, `worktrees` off.
+    """-> SETTINGS without what has no effect: a removed name, a value equal to the default, an empty list of checks, `worktrees` off.
     `tool_settings` comes sorted: the order of its names means nothing."""
-    kept = {k: v for k, v in settings.items() if not _idle(k, v)}
+    kept = copy.deepcopy(settings)
+    drop_removed(kept)
+    kept = {k: v for k, v in kept.items() if not _idle(k, v)}
     if isinstance(tools := kept.get("tool_settings"), dict):
         kept["tool_settings"] = dict(sorted(tools.items()))
     return kept

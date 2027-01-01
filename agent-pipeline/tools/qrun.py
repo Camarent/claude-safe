@@ -34,10 +34,6 @@ from pipeline.configuration import (
     QRUN_LOG_MAX_COUNT,
     QRUN_LOG_MIN_KEEP,
     QRUN_NO_MUTANT_MSG,
-    QRUN_PG_DIR_ENV,
-    QRUN_PG_FLAG,
-    QRUN_PG_START_KEY,
-    QRUN_PG_VAR_KEY,
     QRUN_TMP_BASE,
     QRUN_TMP_MAX_PATH,
     QRUN_TMP_PREFIX,
@@ -112,45 +108,6 @@ def _test_env():
         return {}
 
 
-class _PgError(Exception):
-    """`--postgres` cannot start its instance: the message is the qrun output line."""
-
-
-def _pg_settings():
-    """-> (env var, start command) from pipeline.json; _PgError when a key is missing or malformed."""
-    _, cfg = _nearest_pipeline()
-    var, start = cfg.get(QRUN_PG_VAR_KEY), cfg.get(QRUN_PG_START_KEY)
-    if not isinstance(var, str) or not var or not isinstance(start, list) or not start or not all(isinstance(a, str) for a in start):
-        raise _PgError(f"qrun: {QRUN_PG_FLAG} needs `{QRUN_PG_VAR_KEY}` (string) and `{QRUN_PG_START_KEY}` (list of strings) in pipeline.json")
-    return var, start
-
-
-@contextlib.contextmanager
-def _postgres(deadline):
-    """Start a scratch Postgres with the pipeline.json start command, yield {VAR: url} for the command's env. The command runs in a fresh instance dir (also set as QRUN_PG_DIR) and prints the URL as its last stdout line. The start waits until DEADLINE (a time.monotonic value shared with the run). On exit, also on a timeout or SIGTERM, kill what it started and remove the instance dir."""
-    var, start = _pg_settings()
-    inst = tempfile.mkdtemp(prefix=_scratch_prefix())  # pruned by _prune_dead_scratch if qrun dies before this finally
-    _become_subreaper()
-    try:
-        try:
-            p = subprocess.Popen(
-                start, cwd=inst, env={**os.environ, QRUN_PG_DIR_ENV: inst}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL
-            )
-        except OSError as e:
-            raise _PgError(f"qrun: {QRUN_PG_FLAG}: cannot run the start command: {e}") from e
-        try:
-            out = p.communicate(timeout=max(0.0, deadline - time.monotonic()))[0]
-        except subprocess.TimeoutExpired as e:
-            raise _PgError(f"qrun: {QRUN_PG_FLAG}: start command timeout after {_timeout():g} s") from e
-        lines = [x for x in out.decode("utf-8", "replace").splitlines() if x.strip()]
-        if p.returncode != 0 or not lines:
-            raise _PgError(f"qrun: {QRUN_PG_FLAG}: start command exit {p.returncode}, no URL printed")
-        yield {var: lines[-1].strip()}
-    finally:
-        proc_tree.kill_below(os.getpid())
-        shutil.rmtree(inst, ignore_errors=True)
-
-
 def _parallelize(cmd, cwd):
     """`python[3] [-I] -m unittest discover` (no other args) in a folder with ptest.py runs `python3 -I ptest.py` there instead (parallel). Any other arg (`-s`, `-k`, `-p`, ...) keeps the command: ptest runs its own default dir."""
     if not cmd or os.path.basename(cmd[0]) not in ("python", "python3"):
@@ -166,9 +123,9 @@ def _parallelize(cmd, cwd):
 
 @contextlib.contextmanager
 def _workers(cmd):
-    """Hold the share of the host's test workers (worker_pool.held) of a CMD that is a test run by the project's `test_runners` or MORE_TEST_RUNNERS;
+    """Hold the share of the host's test workers (worker_pool.held) of a CMD that is a test run by TEST_RUNNERS or MORE_TEST_RUNNERS;
     any other command holds none. -> (the command to run, its env values); the worker count reaches the command through worker_limits."""
-    patterns = tuple(p for p in test_runners(_nearest_pipeline()[1]) if p != TEST_RUNNERS[0])
+    patterns = tuple(p for p in test_runners() if p != TEST_RUNNERS[0])
     if not worker_limits.runs_tests(shlex.join(cmd), patterns):
         yield cmd, {}
         return
@@ -214,11 +171,6 @@ def _become_subreaper():
         import ctypes
 
         ctypes.CDLL(None, use_errno=True).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
-
-
-def _scratch_prefix():
-    """`qrun-tmp-<pid>-`: the pid lets a later qrun (and cleanup) tell a dead run's TMPDIR from a live one's."""
-    return f"{QRUN_TMP_PREFIX}{os.getpid()}-"
 
 
 def _new_scratch():
@@ -391,8 +343,6 @@ def main(argv=None):
         return _main(argv)
     except ConfigError as e:
         print(f"qrun: nothing was run: {e}", file=sys.stderr)
-    except _PgError as e:
-        print(e, file=sys.stderr)
     return 2
 
 
@@ -400,9 +350,6 @@ def _main(argv):
     ap = argparse.ArgumentParser(prog="qrun")
     ap.add_argument("--log")
     ap.add_argument("--max-lines", type=int, default=40)
-    ap.add_argument(
-        QRUN_PG_FLAG, dest="postgres", action="store_true", help="start a scratch Postgres (pipeline.json qrun_pg_start) and set its URL in the command's env"
-    )
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
     cmd = a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd
@@ -426,11 +373,9 @@ def _main(argv):
     cmd = _parallelize(cmd, cwd)
     level = "parallel" if cmd != cmd_argv else "serial"  # _parallelize swapped in ptest
     with contextlib.ExitStack() as stack:
-        deadline = time.monotonic() + _timeout()  # one budget for the wait for workers, the start command and the run
+        deadline = time.monotonic() + _timeout()  # one budget for the wait for workers and the run
         cmd, extra_env = stack.enter_context(_workers(cmd))
         started = time.monotonic()  # with its workers: the wait for them is not the run's own time
-        if a.postgres:
-            extra_env = {**extra_env, **stack.enter_context(_postgres(deadline))}
         lines, rc = _run(cmd, log, extra_env, deadline)
     if rc == 0:
         slow_suite.note_step_pass(cwd, time.monotonic() - started)

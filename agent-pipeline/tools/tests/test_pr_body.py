@@ -148,11 +148,6 @@ class BuildTest(unittest.TestCase):
                 f.write(added)
             _git(self.a_dir, "commit", "-q", "-am", "feat: branch")
 
-    def test_changelog_file_name_is_a_project_setting(self):
-        self.branch_repo("NEWS.md", "- renamed file line\n", changelog_file="NEWS.md")
-        body = pr_body.build(self.a_dir, STAGE)
-        self.assertIn("## User-visible effects\n- renamed file line", body)
-
     def test_changelog_file_outside_the_repo_is_not_read(self):
         outside = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, outside, ignore_errors=True)

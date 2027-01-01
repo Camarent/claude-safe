@@ -64,25 +64,6 @@ def out_of_remit_split(report, items, topics) -> tuple[list[str], list[str]]:
     return ignored, severe
 
 
-_SHOULD_FIX_RE = re.compile(r"should[- ]fix", re.I)
-_HARD_RE = re.compile(r"\b(FAIL|blocker)\b", re.I)
-
-
-def roadmap_split(report, roadmap_text) -> tuple[list[str], list[str]]:
-    """-> (listed, severe). `severe`: every report line that says FAIL / blocker / should-fix (or another severity word). `listed`: the should-fix lines whose text (first REMIT_MATCH_CHARS chars, lower case) occurs in the roadmap; a FAIL or blocker line is never listed."""
-    road = roadmap_text.lower()
-    listed, severe = [], []
-    for ln in report.splitlines():
-        if not _SEVERE_RE.search(ln):
-            continue
-        severe.append(ln.strip())
-        text = ln.strip().lstrip("- ")
-        key = (text.split(":", 1)[1] if ":" in text else text).strip().lower()[:REMIT_MATCH_CHARS]
-        if key and _SHOULD_FIX_RE.search(ln) and not _HARD_RE.search(ln) and key in road:
-            listed.append(ln.strip())
-    return listed, severe
-
-
 def older_split(report) -> tuple[list[str], list[str]]:
     """-> (severe, older). `older`: the severe lines under a section that never blocks (NOT_BLOCKING_HEADINGS, up to the next `## ` heading): findings in files the fix commits did not touch, or outside the entries of the feature; `severe`: every other FAIL / blocker / should-fix line. Without such a heading `older` is []."""
     severe: list[str] = []
@@ -133,17 +114,6 @@ def _older_only(d, v, body):
     return older if not severe and _set_apart(body, ids) else []
 
 
-def _roadmap_only(a, cfg, d, v, body) -> list[str]:
-    """-> the should-fix lines of an auditor's FIXES when every severe line of it repeats an open roadmap item; [] otherwise."""
-    rel = cfg.get("roadmap_file", "")
-    road = os.path.realpath(os.path.join(a.dir, rel)) if rel else ""
-    inside = road and os.path.commonpath([road, os.path.realpath(a.dir)]) == os.path.realpath(a.dir)  # an absolute or ../ path never leaves the repo
-    if d["role"] not in AUDITORS or v != FIXES or not inside or not os.path.isfile(road):
-        return []
-    listed, severe = roadmap_split(body, read_text(road))
-    return listed if len(listed) == len(severe) else []
-
-
 def _remit(remit, role, evs) -> tuple[str, ...]:
     """-> the remit topics of ROLE. The arch audit of a stage whose log EVS dispatched no sec-auditor (the combined small-batch audit, audit_batch) covers
     security too, so its remit holds the sec-auditor topics as well."""
@@ -155,14 +125,12 @@ def _remit(remit, role, evs) -> tuple[str, ...]:
 
 def remit_verdict(a, d, v, body, evs=()):
     """EVS: the events of the stage log (_remit reads which audits ran). -> (verdict, ignored lines). An auditor's FIXES caused only by FAIL lines on Plan.md checklist items outside its remit becomes CLEAN: those findings are logged as ignored, not fixed.
-    An auditor's FIXES whose every severe line is a should-fix that repeats an open roadmap item (pipeline.json `roadmap_file`) becomes CLEAN the same way.
     A critical or high security finding outside the entries (entry_leftovers.security_findings) keeps the FIXES."""
     if v == FIXES and security_findings(d, body, evs):
         return v, []
     cfg = project(a.dir)
-    known = _roadmap_only(a, cfg, d, v, body) or _older_only(d, v, body)
-    if known:
-        return CLEAN, known
+    if older := _older_only(d, v, body):
+        return CLEAN, older
 
     remit = cfg.get("auditor_remit", AUDITOR_REMIT)
     if d["role"] not in remit or v != FIXES:

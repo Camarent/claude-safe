@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import report_preflight
-from pipeline.configuration import DONE, FAIL, PREREVIEW_FREE_ROUNDS, SCOPE_WHY, WORK_DIR
+from pipeline.configuration import DONE, FAIL, REVIEW_CHECK_FREE_ROUNDS, SCOPE_WHY, WORK_DIR
 from pipeline.steps_history import _failed_rounds
 from pipeline.util import work_path
 from tests.support.task_gates import _SeqBase, dev, ev
@@ -211,10 +211,10 @@ class PreflightStepTest(_SeqBase):
             ev("report", id="sc", role="script", verdict=DONE, file=str(self.rep)),
         ]
 
-    def test_preflight_done_goes_on_to_the_scope_list_then_the_pre_review(self):
+    def test_preflight_done_goes_on_to_the_scope_list_then_the_review(self):
         mine = [*self.dev_done(), self.preflight("p1"), self.preflight_report("p1", DONE)]
         self.assertEqual(self.nxt(mine)["why"], SCOPE_WHY)
-        self.assertEqual(self.nxt([*mine, *self.scope()])["why"], PREREVIEW_WHY)
+        self.assertEqual(self.nxt([*mine, *self.scope()])["role"], "reviewer")
 
     def test_no_done_line_in_the_brief_means_no_preflight(self):
         Path(self.brief).write_text("Title only\n", encoding="utf-8")
@@ -222,7 +222,7 @@ class PreflightStepTest(_SeqBase):
 
     def test_preflight_fails_are_capped_then_the_preflight_is_skipped(self):
         mine = self.dev_done()
-        for i in range(PREREVIEW_FREE_ROUNDS):
+        for i in range(REVIEW_CHECK_FREE_ROUNDS):
             mine += [
                 self.preflight(f"p{i}"),
                 self.preflight_report(f"p{i}", FAIL),
@@ -230,7 +230,7 @@ class PreflightStepTest(_SeqBase):
                 ev("report", id=f"e{i}", role="dev", verdict=DONE, file=str(self.rep)),
             ]
         self.assertEqual(self.nxt(mine)["why"], SCOPE_WHY)
-        self.assertEqual(self.nxt([*mine, *self.scope()])["why"], PREREVIEW_WHY)
+        self.assertEqual(self.nxt([*mine, *self.scope()])["role"], "reviewer")
 
 
 class BareCiteNotCheckedTest(unittest.TestCase):

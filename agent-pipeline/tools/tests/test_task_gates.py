@@ -1,4 +1,4 @@
-"""Task gates (on by default with gates/each and worktrees): the driver runs the full gate set once per dev DONE; red goes back to the dev, never to pre-review or the reviewer."""
+"""Task gates (on by default with gates and worktrees): the driver runs the full gate set once per dev DONE; red goes back to the dev, never to the reviewer."""
 
 import json
 import os
@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
-from pipeline import briefs, gate_record, steps_dispatch, steps_gate, worktree_base, worktree_marks
+from pipeline import briefs, gate_record, steps_gate, worktree_base, worktree_marks
 from pipeline.configuration.layout import SCOPE_WHY
 from tests.support.gate_record import make_repo
 from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
@@ -22,6 +22,16 @@ from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, ga
 def scope(rid):
     """The scope-list script dispatch (always DONE) that follows the gates."""
     return ev("dispatch", id=rid, agent="script", role="script", model=None, why=SCOPE_WHY)
+
+
+class RedGateEnvironmentTest(unittest.TestCase):
+    def test_a_red_gate_names_the_process_environment_and_a_green_one_does_not(self):
+        env = {"TZ": "UTC", "GIT_DIR": "x", "APP_DB": "db", "OTHER": "no"}
+        text = taskgates._extra(False, env, "/w", lambda *a: "hooks\n", ["APP_DB"])
+        for line in ("cwd: /w", "git core.hooksPath: hooks", "TZ=UTC", "GIT_DIR=x", "APP_DB=db"):
+            self.assertIn(line, text)
+        self.assertNotIn("OTHER", text)
+        self.assertEqual(taskgates._extra(True, env, "/w", lambda *a: ""), "")
 
 
 class GateSequenceTest(_SeqBase):
@@ -37,18 +47,16 @@ class GateSequenceTest(_SeqBase):
         self.assertEqual(r["why"], GATE_WHY)
 
     def test_no_gate_step_without_gates_or_worktrees_or_after_escalate(self):
-        self.cfg(gates=[])  # no gates and no each: nothing to run
-        self.assertEqual(self.nxt([dev("a1"), done("a1")])["why"], SCOPE_WHY)  # the scope list comes first, then the pre-review
+        self.cfg(gates=[])  # no gates: nothing to run
+        self.assertEqual(self.nxt([dev("a1"), done("a1")])["why"], SCOPE_WHY)  # the scope list comes first, then the review
         self.cfg(worktrees=False)  # no job worktree: the dev runs the gates itself
         self.assertNotEqual(self.nxt([dev("a1"), done("a1")]).get("why"), GATE_WHY)
         self.cfg()
         esc = ev("report", id="a1", role="dev", verdict="ESCALATE", file="d.md")
         self.assertEqual(self.who(self.nxt([dev("a1"), esc])), ("dispatch", "dev", "sonnet"))  # E1(b)
 
-    def test_green_gates_go_to_prereview_then_reviewer(self):
+    def test_green_gates_go_to_the_reviewer(self):
         mine = [dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "DONE"), scope("a3"), gate_rep("a3", "DONE")]
-        self.assertIn("prereview.py", self.nxt(mine)["prompt"])
-        self.cfg(prereview=False)
         self.assertEqual(self.who(self.nxt(mine)), ("dispatch", "reviewer", "haiku"))
 
     def test_red_goes_back_to_dev_with_output_and_skips_review(self):
@@ -115,17 +123,11 @@ class GateSequenceTest(_SeqBase):
         self.assertIn("one `Gates:` line", briefs.gates_note(self.a))
         self.cfg(gates=[])
         self.assertIn("the project check command (TEAM.md, CLAUDE.md or README names it) must be green before DONE", briefs.gates_note(self.a))
-        self.cfg(gates=[], each=[{"name": "e", "glob": "*", "cmd": "true"}])  # each alone still means the driver runs them
-        self.assertTrue(steps_dispatch.task_gates_on(self.a))
-        self.assertEqual(briefs.gates_note(self.a), "")
-        self.cfg(worktrees=False, gates=[], each=[{"name": "e", "glob": "*", "cmd": "true"}])  # no worktrees: the driver runs no task gate
-        self.assertIn("project check command", briefs.gates_note(self.a))
 
     def test_dev_done_without_gates_line_is_fine_with_driver_gates(self):
         rep = Path(self.d, "d.md")
         rep.write_text("VERDICT: DONE\n", encoding="utf-8")
         e = ev("report", id="a1", role="dev", verdict="DONE", file=str(rep))
-        self.cfg(prereview=False)
         r = self.nxt([dev("a1"), e, gate("a2"), gate_rep("a2", "DONE"), scope("a3"), gate_rep("a3", "DONE")])
         self.assertEqual(r["agent"], "reviewer")
 
@@ -134,7 +136,7 @@ class TaskGatesScriptTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
-        Path(self.d, "pipeline.json").write_text(
+        Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"worktrees": True, "gate_flake_rerun": False, "gates": [{"name": "lint", "cmd": "mylint"}]}), encoding="utf-8"
         )
         self.ran: list = []
@@ -178,7 +180,7 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.assertEqual(self.ran.count("/job"), 2)
 
     def set_cfg(self, **kw):
-        Path(self.d, "pipeline.json").write_text(json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}], **kw}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}], **kw}), encoding="utf-8")
 
     def test_red_that_is_green_on_an_unchanged_rerun_is_a_flake_not_the_tasks_failure(self):
         self.set_cfg()
@@ -314,7 +316,7 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.assertEqual(self.ran, ["/job"])
 
     def test_each_gate_command_is_logged_with_seconds_and_the_flaky_flag(self):
-        Path(self.d, "pipeline.json").write_text(
+        Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}]}), encoding="utf-8"
         )
 
@@ -341,7 +343,7 @@ class TaskGatesScriptTest(unittest.TestCase):
 
     def _reuse_metrics(self, cfg, reused):
         self.rc = 0  # every fresh gate command is green in the job worktree
-        Path(self.d, "pipeline.json").write_text(
+        Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"worktrees": True, "gates": [{"name": "lint", "cmd": "mylint"}, {"name": "audit", "cmd": "myaudit"}], **cfg}),
             encoding="utf-8",
         )

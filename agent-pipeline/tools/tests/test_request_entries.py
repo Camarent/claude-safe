@@ -32,7 +32,7 @@ class RequestEntriesTest(unittest.TestCase):
         self.setting()
 
     def setting(self, **values):
-        Path(self.root, "pipeline.json").write_text(json.dumps(values), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps(values), encoding="utf-8")
 
     def ensure(self, goal):
         return request_entries.ensure(self.root, "f", self.folder, goal, today="2026-12-31")

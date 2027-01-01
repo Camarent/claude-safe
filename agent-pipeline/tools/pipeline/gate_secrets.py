@@ -11,9 +11,9 @@ import tempfile
 
 from .configuration import (
     GITLEAKS_CLEAN_RC,
+    GITLEAKS_CONFIG_FILE,
     GITLEAKS_LEAKS_RC,
     GITLEAKS_TOOL,
-    SECRET_SCAN_CONFIG_KEY,
     SECRET_SCAN_TIMEOUT_S,
 )
 from .gitx import try_run
@@ -55,7 +55,7 @@ def _findings(report, src):
     return [f"{os.path.relpath(i.get('File', ''), src)}:{i.get('RuleID', '')}" for i in items]
 
 
-def _scan(cwd, base, cfg):
+def _scan(cwd, base):
     names = _changed_files(cwd, base)
     if names is None:
         raise OSError(f"git could not list the files changed vs {base}")
@@ -66,9 +66,9 @@ def _scan(cwd, base, cfg):
         _copy_files(cwd, names, src)
         report = os.path.join(tmp, REPORT_NAME)
         argv = [GITLEAKS_TOOL, "detect", "--no-git", "--source", src, "--redact", "--no-banner", "--report-format", "json", "--report-path", report]
-        config = (cfg or {}).get(SECRET_SCAN_CONFIG_KEY)
-        if config:
-            argv += ["--config", os.path.join(cwd, config)]
+        config = os.path.join(cwd, GITLEAKS_CONFIG_FILE)  # gitleaks looks for it below --source, which is the copy here
+        if os.path.isfile(config):
+            argv += ["--config", config]
         r = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=SECRET_SCAN_TIMEOUT_S, check=False)
         if r.returncode == GITLEAKS_CLEAN_RC:
             return []
@@ -79,13 +79,13 @@ def _scan(cwd, base, cfg):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def scan_diff(cwd, base, cfg=None) -> list[str]:
+def scan_diff(cwd, base) -> list[str]:
     """Secret scan of the files changed vs base in the repo cwd -> `file:rule` lines: [] when clean or gitleaks is missing (a note on stderr).
-    cfg: the project settings (pipeline.configuration.project); its secret_scan_config path, relative to cwd, selects the gitleaks rules."""
+    The GITLEAKS_CONFIG_FILE of the repo, when it has one, selects the gitleaks rules."""
     if shutil.which(GITLEAKS_TOOL) is None:
         _note(f"{GITLEAKS_TOOL} not installed, skipped")
         return []
     try:
-        return _scan(cwd, base, cfg)
+        return _scan(cwd, base)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         return [f"secret scan error: {type(e).__name__}"]

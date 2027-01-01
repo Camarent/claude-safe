@@ -7,13 +7,7 @@ import re
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
-GATE_TIME_GROWTH_DEFAULT = {
-    "baseline_s": {},
-    "max_pct": 25,
-}  # the `gate_time_growth` default: baseline_s {gate name: seconds} (empty = no check); max_pct = most a gate may grow over its baseline, in percent
-MERGE_ONLY_TESTS_DEFAULT: list[str] = []  # the `merge_only_tests` default: test files only the merge gate runs
-DB_FIXTURE_NOTICE_DEFAULT = "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files: {files}"  # the `db_fixture_notice` default: ptest's notice line; {count}, {names} (first ones shown), {files} (their test files) are filled in
-DEV_GATE_FULL_CMDS_DEFAULT: list[str] = []  # the `dev_gate_full_cmds` default: no command is known as a full gate until the project names its own
+DB_FIXTURE_NOTICE = "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files, for the project's pytest command: {files}"  # ptest's notice line; {count}, {names} (first ones shown), {files} (their test files) are filled in
 DEV_GATE_REPEAT_MAX_DEFAULT = 1  # the `dev_gate_repeat_max` default: a red dev gate run repeats no more than this many times
 GATE_SLOTS_DEFAULT = 3  # the `gate_slots` default: gate commands running at once on this host; 0 = no cap
 GATE_HEAVY_SLOTS_DEFAULT = 1  # the `gate_heavy_slots` default: heavy gate commands running at once on this host (gate_slots.held heavy_n)
@@ -104,14 +98,9 @@ PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines 
 PR_FAILED_NAMES_DEFAULT = 10  # the `pr_failed_names` default: failed test names a red CI run names to the fixer (from its log); 0 = none
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
 GATE_TIME_WARN_KEY = "gate_time_warn_s"  # the PROJECT_DEFAULTS key above: seconds per gate kind before a gate run is noted as slow
-GATE_TIME_GROWTH_KEY = "gate_time_growth"  # the PROJECT_DEFAULTS key above: per-gate baseline seconds and the most growth over it
-MERGE_ONLY_TESTS_KEY = "merge_only_tests"  # the PROJECT_DEFAULTS key above: test files only the merge gate runs
-DB_FIXTURE_NOTICE_KEY = "db_fixture_notice"  # the PROJECT_DEFAULTS key above: ptest's notice line for db-fixture tests
-DEV_GATE_FULL_CMDS_KEY = "dev_gate_full_cmds"  # the PROJECT_DEFAULTS key above: the dev gate's full commands
 DEV_GATE_REPEAT_MAX_KEY = "dev_gate_repeat_max"  # the PROJECT_DEFAULTS key above: most repeats of a red dev gate run
 GATE_SLOTS_KEY = "gate_slots"  # the PROJECT_DEFAULTS key above: gate commands running at once on this host
 GATE_HEAVY_SLOTS_KEY = "gate_heavy_slots"  # the PROJECT_DEFAULTS key above: heavy gate commands running at once on this host
-GATE_HEAVY_KEY = "gate_heavy"  # the PROJECT_DEFAULTS key above: true = the stage declares every gate heavy
 PR_GATE_TAIL_LINES_KEY = "pr_gate_tail_lines"  # the PROJECT_DEFAULTS key above: tail lines a red pr-ready gate names
 PR_FAILED_NAMES_KEY = "pr_failed_names"  # the PROJECT_DEFAULTS key above: failed test names a red pr-ready CI run names
 EMPTY_TEST_KEY = "empty_test_gate"  # the PROJECT_DEFAULTS key (empty_tests.py gate switch)
@@ -121,31 +110,25 @@ EMPTY_TEST_FILE_KEY = "empty_test_file_re"  # the PROJECT_DEFAULTS key
 
 
 GATE_RUNS_PROJECT_DEFAULTS: dict = {  # the PROJECT_DEFAULTS entries of the gate and test-run settings; a project value replaces the entry
-    "empty_test_gate": True,  # empty-test check (pipeline/empty_tests.py, after the docs impact check): a changed test function with no assert, raises check or mock assertion is FAIL; false = off
+    "empty_test_gate": True,  # empty-test check (pipeline/empty_tests.py, after green Test lines): a changed test function with no assert, raises check or mock assertion is FAIL; false = off
     "empty_test_marker": EMPTY_TEST_MARKER_DEFAULT,  # comment on the def line or the line above that skips a test with no assertion; it must give a reason after the colon
     "empty_test_file_re": EMPTY_TEST_FILE_RE,  # regex over the repo path: the changed files the empty-test check reads as test files
-    "gate_reuse": True,  # a gate or job check already green on the identical tree is not rerun; false always reruns (database state)
+    "gate_reuse": True,  # a gate already green on the identical tree is not rerun; false always reruns (database state)
     "gate_flake_rerun": True,  # a red gate command (task gate, merge gate, final test) runs once more, unchanged; green then is a flake, named in the report; false = every red counts
     "gate_artifact_globs": GATE_ARTIFACT_GLOBS_DEFAULT,  # worktree-relative globs of files a red task gate run keeps (gate_artifacts.py): screenshots, page dumps, logs modified during the run; [] = keep none
     "gate_artifact_keep": GATE_ARTIFACT_KEEP_DEFAULT,  # run folders of one task a red task gate run keeps as artifacts, the newest ones (gate_artifacts.py); older ones are removed
-    "gate_watch": [],  # folders below the main checkout (e.g. ["workspace/progress"]) a task gate must not change: the gate report warns, naming the changed paths and the tests that mention them; [] = off
     "gate_time_warn_s": GATE_TIME_WARN_DEFAULT,  # seconds per gate kind {"unit", "merge", "full"} above which a gate run is slow
-    "gate_time_growth": GATE_TIME_GROWTH_DEFAULT,  # {"baseline_s": {gate name: seconds}, "max_pct": percent}: a gate over its baseline by more than max_pct is flagged; empty baseline_s = no check
-    "merge_only_tests": MERGE_ONLY_TESTS_DEFAULT,  # test files run only by the merge gate (gates_merge), never by a task's Test line or the unit gates
-    "db_fixture_notice": DB_FIXTURE_NOTICE_DEFAULT,  # ptest's notice line for test functions that take the db fixture and that ptest does not run
-    "dev_gate_full_cmds": DEV_GATE_FULL_CMDS_DEFAULT,  # commands the dev gate runs in full (dev_gate_audit); [] = none
     "dev_gate_repeat_max": DEV_GATE_REPEAT_MAX_DEFAULT,  # most times the dev gate repeats a red run; 1 = no repeat
     "pr_gate_tail_lines": PR_GATE_TAIL_LINES_DEFAULT,  # last lines of each output (first run, retry) a red pr-ready gate names in its Blocked text; 0 = no tail
     "pr_failed_names": PR_FAILED_NAMES_DEFAULT,  # failed test names a red pr-ready CI run names from its failed log (`gh run view --log-failed`); 0 = none; needs pr_gate_tail_lines above 0
     "gate_slots": None,  # None: GATE_SLOTS_DEFAULT cut to the CPUs of the host (gate_slots.fit_cpus); a project count is kept as it is. Gate commands that may run at once across every driver on this host (gate_slots.py); 0 = no cap. Caps the load so a step's gate runs fit the 540 s budget
     "gate_heavy_slots": GATE_HEAVY_SLOTS_DEFAULT,  # heavy gate commands that may run at once on this host (gate_slots.py heavy_n); 0 = no heavy cap
-    "gate_heavy": False,  # true = the stage declares every gate heavy, so each gate takes a heavy slot first
 }
 
 # test-run, preflight and secret-scan settings
 TEST_ENV_KEY = "test_env"  # the PROJECT_DEFAULTS key: env vars the test commands need; the gate-run record keys on them
 PREFLIGHT_KEY = "preflight_gates"  # the PROJECT_DEFAULTS key
-SECRET_SCAN_CONFIG_KEY = "secret_scan_config"  # noqa: S105  # a JSON key name, not a secret  # nosec B105  # KEEP: a JSON key name, not a secret; pipeline.json key, not a PROJECT_DEFAULTS key: a gitleaks config path (relative to the repo); unset = gitleaks' own rules
+GITLEAKS_CONFIG_FILE = ".gitleaks.toml"  # the gitleaks rules of a repo, in its root; without it gitleaks uses its own
 GITLEAKS_TOOL = "gitleaks"  # the secret scanner binary (gate_secrets.scan_diff)
 GITLEAKS_CLEAN_RC = 0  # gitleaks exit code: no leak found
 GITLEAKS_LEAKS_RC = 1  # gitleaks exit code: at least one leak found

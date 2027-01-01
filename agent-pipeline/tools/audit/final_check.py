@@ -2,9 +2,8 @@
 """final_check: the stage's final verification by script, no model. Replaces the tester when the project sets `gates`.
 
     python3 -I /root/.claude/tools/audit/final_check.py --dir WORKSPACE --stage S
-Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json` (each as one shell command) and then every `each` check:
-`"each": [{"glob": "workspace/*/course.json", "cmd": "my-validator {dir} --strict"}]` runs `cmd` once per match, `{dir}` = the match's folder.
-A gate or `each` entry may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
+Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json` (each as one shell command).
+A gate may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
 even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). Then the Test lines of every merged task of the
 stage run once (each merge ran only those its files touch), except a line already green on this tree; not after a red gate, and not when nothing
@@ -15,10 +14,7 @@ verdict, and the commands run here only when CI gives none; the Test lines run h
 
 import argparse
 import contextlib
-import glob
 import os
-import re
-import shlex
 import signal
 import subprocess
 import sys
@@ -38,14 +34,11 @@ from pipeline.configuration import (
     GATE_NOT_START_MARK,
     GATE_NOT_START_RC,
     GATE_PARALLEL_KEY,
-    GATE_TIME_GROWTH_KEY,
     GATE_TIME_WARN_KEY,
     KILLED_EXITS,
     METRICS_LOG,
     WORK_DIR,
-    ConfigError,
     ci_gate_env,
-    each_of,
     final_gates_of,
     gates_of,
     merge_gates_of,
@@ -69,20 +62,9 @@ def _gates(cfg, merge, final=False):
     return [*gates_of(cfg), *(merge_gates_of(cfg) if merge else []), *(final_gates_of(cfg) if final else [])]
 
 
-def commands(cfg, repo, merge=False, final=False):
-    """-> [shell command] from `gates`, then `gates_merge` when MERGE, then `gates_final` when FINAL, then `each`."""
-    return [g["cmd"] for g in _gates(cfg, merge, final)] + [c for c, _ in _each_cmds(cfg, repo)]
-
-
-def _each_cmds(cfg, repo):
-    """-> [(expanded `each` command, group or None)] in config order."""
-    out: list[tuple] = []
-    for e in each_of(cfg):
-        out.extend(
-            (e["cmd"].replace("{dir}", shlex.quote(os.path.relpath(os.path.dirname(hit), repo))), e.get(GATE_PARALLEL_KEY))
-            for hit in sorted(glob.glob(os.path.join(repo, e["glob"])))
-        )
-    return out
+def commands(cfg, merge=False, final=False):
+    """-> [shell command] from `gates`, then `gates_merge` when MERGE, then `gates_final` when FINAL."""
+    return [g["cmd"] for g in _gates(cfg, merge, final)]
 
 
 def gate_names(cfg, merge=False, final=False):
@@ -90,14 +72,9 @@ def gate_names(cfg, merge=False, final=False):
     return {g["cmd"]: g["name"] for g in _gates(cfg, merge, final)}
 
 
-def gate_groups(cfg, repo=None, merge=False, final=False):
-    """-> {cmd: parallel group}; only gates (and, with REPO, the `each` commands expanded in it) that name a group. A repeated command keeps its first group."""
-    groups = {g["cmd"]: g[GATE_PARALLEL_KEY] for g in _gates(cfg, merge, final) if g.get(GATE_PARALLEL_KEY)}
-    if repo is not None:
-        for c, grp in _each_cmds(cfg, repo):
-            if grp:
-                groups.setdefault(c, grp)
-    return groups
+def gate_groups(cfg, merge=False, final=False):
+    """-> {cmd: parallel group}; only the gates that name a group."""
+    return {g["cmd"]: g[GATE_PARALLEL_KEY] for g in _gates(cfg, merge, final) if g.get(GATE_PARALLEL_KEY)}
 
 
 def _timeout(workspace=None):
@@ -243,99 +220,9 @@ def log_gate_cmds(path, kind, results, names, task="", flaky=(), limits=None, sk
     return warns
 
 
-WARN_MARKER = r"(?i)\bwarn(ing)?s?\b"
 WARN_BAD_RC = (124, 127, *KILLED_EXITS)  # timeout, cannot run, killed (the memory limit): never a warning, never rerun
 FLAKY_LINE = "gate {name}: flaky, red once and green on an unchanged rerun, not counted: {cmd}"
 TREE_CHANGED_NOTE = "green on the rerun, but files changed since the first run: still red"
-
-
-def _warn_rule(stage, e):
-    """-> (gate name, {"marker", "exit"}) of one gate_warn_ok entry; ConfigError on a bad type."""
-    d = {"name": e} if isinstance(e, str) else e
-    codes = d.get("exit", []) if isinstance(d, dict) else None
-    if not isinstance(d, dict) or not isinstance(d.get("name"), str) or not isinstance(codes, list) or not all(type(x) is int for x in codes):
-        raise ConfigError(f"pipeline.json: gate_warn_ok[{stage!r}]: entries are a gate name or {{name, marker, exit: [int]}}")
-    marker = d.get("marker", WARN_MARKER)
-    if not isinstance(marker, str):
-        raise ConfigError("pipeline.json: gate_warn_ok `marker` must be a string")
-    try:
-        re.compile(marker)
-    except re.error as err:
-        raise ConfigError(f"pipeline.json: gate_warn_ok `marker` is not a regex: {err}") from err
-    return d["name"], {"marker": marker, "exit": codes}
-
-
-def warn_ok_rules(cfg, stage):
-    """-> ({gate name: {"marker": regex, "exit": [int]}}, [note]) for STAGE from pipeline.json `gate_warn_ok` = {stage: [name | {"name", "marker", "exit"}]}.
-    For a gate that exits non-zero on warnings (a `--strict` validator) when the stage itself adds the rule that warns. The key "*" is
-    refused (noted, ignored): a gate must be listed per stage. Types are checked here once; a bad entry raises ConfigError."""
-    raw = cfg.get("gate_warn_ok") or {}
-    if not isinstance(raw, dict):
-        raise ConfigError("pipeline.json: `gate_warn_ok` must be an object {stage: [gate]}")
-    notes = ['gate_warn_ok key "*" ignored: list the gate under each stage'] if "*" in raw else []
-    entries = raw.get(stage) or []
-    if not isinstance(entries, list):
-        raise ConfigError(f"pipeline.json: gate_warn_ok[{stage!r}] must be a list")
-    rules = dict(_warn_rule(stage, e) for e in entries)
-    return rules, notes
-
-
-def _is_warning(rc, text, rule):
-    if rc <= 0 or rc in WARN_BAD_RC:
-        return False
-    return rc in rule["exit"] or bool(re.search(rule["marker"], text))
-
-
-def accept_warnings(results, names, rules):
-    """-> (results with the gates accepted as plain warnings turned green, [(gate name, output tail)]).
-    NAMES = gate names in the order of the first results (gates come first in config order, so two gates may share a cmd)."""
-    out, accepted = [], []
-    for i, (c, rc, secs, text) in enumerate(results):
-        name = names[i] if i < len(names) else None
-        ok = name in rules and _is_warning(rc, text, rules[name])
-        if ok:
-            accepted.append((name, "\n".join(text.splitlines()[-25:])))
-        out.append((c, 0 if ok else rc, secs, text))
-    return out, accepted
-
-
-def validate_growth(cfg, gates):
-    """Raises ConfigError when `gate_time_growth` has a bad shape, before any gate runs: it is an object, `baseline_s` an object whose names
-    are gates of GATES (gate name -> gate names of gate_names) and whose values are positive numbers, `max_pct` a number when set. GATES = {cmd: name}."""
-    growth = cfg[GATE_TIME_GROWTH_KEY]
-    if not isinstance(growth, dict):
-        raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}` must be an object, got {growth!r}")
-    baseline = growth.get("baseline_s", {})
-    if not isinstance(baseline, dict):
-        raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}.baseline_s` must be an object {{gate: seconds}}, got {baseline!r}")
-    if "max_pct" in growth and type(growth["max_pct"]) not in (int, float):
-        raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}.max_pct` must be a number, got {growth['max_pct']!r}")
-    known = set(gates.values())
-    unknown = sorted(name for name in baseline if name not in known)
-    if unknown:
-        raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}.baseline_s` names no gate: {', '.join(unknown)}")
-    for name, seconds in baseline.items():
-        if type(seconds) not in (int, float) or seconds <= 0:
-            raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}.baseline_s.{name}` must be a positive number of seconds, got {seconds!r}")
-
-
-def growth_check(cfg, results, gates):
-    """-> (results, lines): with every command green (a red run's time means nothing), each gate over its gate_time_growth baseline
-    turned red (rc 1, its growth line as the text); lines = the growth lines of the gates still within their baseline. GATES = {cmd: name}.
-    Results unchanged when no baseline is set."""
-    growth = cfg[GATE_TIME_GROWTH_KEY]
-    baseline = growth.get("baseline_s") or {}
-    if not baseline or any(rc for _c, rc, _s, _t in results):
-        return results, []
-    secs = {gates.get(c, c): s for c, _rc, s, _t in results}
-    where = {gates.get(c, c): c for c, *_rest in results}
-    out, within = list(results), []
-    for name, (line, over) in zip(baseline, gate_timing.growth_lines(secs, growth), strict=True):  # growth_lines: one line per baseline, in its order
-        if over:
-            out = [(c, 1, s, line) if c == where[name] else (c, rc, s, t) for c, rc, s, t in out]
-        else:
-            within.append(line)
-    return out, within
 
 
 def reusable(cmds, passed, groups):
@@ -428,14 +315,13 @@ def _run_final_gates(a, cfg, repo, cmds, gates) -> tuple[list[tuple], list[str]]
     env = final_env(cfg, a.dir, repo)
     if a.stage:
         env[ENV_GATE_KIND] = GATE_KIND_FULL  # qrun records the run as a full gate run (gate_timing: full limit)
-    results, flaky = run_gates(cfg, cmds, repo, env, groups=gate_groups(cfg, repo, merge=True, final=True))
-    results, growth_ok = growth_check(cfg, results, gates)
+    results, flaky = run_gates(cfg, cmds, repo, env, groups=gate_groups(cfg, merge=True, final=True))
     if a.stage:
         for w in log_gate_cmds(
             os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, flaky=flaky, limits=cfg[GATE_TIME_WARN_KEY]
         ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
-    return results, [*growth_ok, *flaky_lines(flaky, gates)]
+    return results, flaky_lines(flaky, gates)
 
 
 def _lines(a, cfg, repo) -> tuple[list[tuple], list[str]]:
@@ -454,13 +340,12 @@ def _verify(a) -> str:
         results, notes = _lines(a, cfg, repo)
         head = report(results) if results else f"VERDICT: {DONE}"
         return "\n".join([head, *([ci_text] if ci_text else []), *notes])
-    cmds = commands(cfg, repo, merge=True, final=True)
+    cmds = commands(cfg, merge=True, final=True)
     if not cmds and ci_text:  # there is no code to fix: the lead must see why CI gave no answer
         return f"VERDICT: BLOCKED\n{ci_text}, and pipeline.json has no gates to run here"
     if not cmds:
         return "VERDICT: FAIL\nno `gates`, `gates_merge` or `gates_final` in pipeline.json: nothing to run"
     gates = gate_names(cfg, merge=True, final=True)
-    validate_growth(cfg, gates)  # a bad setting is found before any gate runs: nothing to time or record
     results, notes = _run_final_gates(a, cfg, repo, cmds, gates)
     if any(rc for _c, rc, _s, _t in results):  # they run on the fixed code, in the step before landing at the latest
         notes = [*notes, "Test lines of the merged tasks: not run, a gate is red"] if a.stage else notes
@@ -482,7 +367,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         print(_verify(a))
-    except (ConfigError, RuntimeError) as err:
+    except (ValueError, RuntimeError) as err:
         print(f"VERDICT: BLOCKED\n{err}")
     return 0
 

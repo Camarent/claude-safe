@@ -29,7 +29,7 @@ class MergedTestsRerunTest(unittest.TestCase):
         self.m = f"{self.t}/main"
         os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev", "worktrees": True, "gates": [{"name": "t", "cmd": "true"}]}, f)
         sh("-C", self.m, "init", "-q", "-b", "dev")
         with open(f"{self.m}/f", "w") as f:

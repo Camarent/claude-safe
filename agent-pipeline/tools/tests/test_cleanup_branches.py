@@ -48,7 +48,7 @@ class CleanupBranchesTest(unittest.TestCase):
         self.m = f"{self.t}/main"
         os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
-        json.dump({"repo": "main", "branch_work": "dev"}, open(f"{self.t}/pipeline.json", "w"))
+        json.dump({"repo": "main", "branch_work": "dev"}, open(f"{self.t}/pipeline.local.json", "w"))
         sh("-C", self.m, "init", "-q", "-b", "dev")
         commit_in(self.m, "f")
         for n in (1, 2, 3):

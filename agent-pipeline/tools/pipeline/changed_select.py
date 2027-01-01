@@ -21,7 +21,7 @@ from .configuration import (
     SHELL_RUNNER_WORDS,
 )
 from .configuration import (
-    JOB_CHECK_TAIL_LINES as TAIL_LINES,
+    CHECK_TAIL_LINES as TAIL_LINES,
 )
 
 SKIPPED_FOLDER = "in a folder of third-party or generated files"

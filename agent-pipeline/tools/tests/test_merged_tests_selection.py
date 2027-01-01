@@ -51,7 +51,7 @@ class Case(unittest.TestCase):
         self.script = script
 
     def configure(self, **change):
-        Path(self.t, "pipeline.json").write_text(json.dumps({**self.cfg, **change}))
+        Path(self.t, "pipeline.local.json").write_text(json.dumps({**self.cfg, **change}))
 
     def brief(self, task, text):
         (self.work / f"{task}.md").write_text(text)
@@ -214,7 +214,7 @@ class SelectionTest(Case):
         self.job(T1, "a")
         with mock.patch.object(merge_wave, "CLOCK", side_effect=itertools.count(0, 2)):
             text = self.merge(T1)
-        for part in ("settle and refresh", "squash merges", "regenerate", "merged tests", "removal"):
+        for part in ("settle and refresh", "squash merges", "merged tests", "removal"):
             self.assertRegex(text, rf"(?m)^{part}: 2\.0s$")
         self.assertRegex(text, r"(?m)^whole merge: \d+\.0s$")
 

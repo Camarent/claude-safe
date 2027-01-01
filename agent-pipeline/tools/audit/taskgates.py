@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""taskgates: script step after a dev DONE and a green test run (always, when the project has gates or each and job worktrees). Runs the project's full gate set
-(`gates` + `each`, the same commands and `parallel` groups as the merge gate) once in the task's job worktree.
+"""taskgates: script step after a dev DONE and a green test run (always, when the project has gates and job worktrees). Runs the project's full gate set
+(`gates`, the same commands and `parallel` groups as the merge gate) once in the task's job worktree.
 
     python3 -I /root/.claude/tools/audit/taskgates.py --stage S --task task-N [--dir D]
 
@@ -28,6 +28,8 @@ from pipeline.configuration import (
     ENV_GATE_KIND,
     FAIL,
     GATE_ARTIFACT_LINE,
+    GATE_ENV_NAMES,
+    GATE_ENV_PREFIXES,
     GATE_HEAVY_SLOTS_DEFAULT,
     GATE_HEAVY_SLOTS_KEY,
     GATE_KIND_FULL,
@@ -46,7 +48,7 @@ from pipeline.configuration import (
 )
 from pipeline.util import only_docs, read_text, swallowed, write_text
 
-from audit import final_check, gatewatch
+from audit import final_check
 
 BASE_TIERS_BUSY_LINE = (
     "skipped tiers not compared with the stage base here, not green: another gate run of the stage still compares them; the next gate run reads its result"
@@ -90,19 +92,29 @@ def sha_file(d, stage, task):
     return os.path.join(d, WORK_DIR, stage, TASKGATES_SHA_NAME.format(task=task))
 
 
-def _extra(warn, green, env, cwd, git, names=()):
-    """The text after the gate output: the gate_watch warning, and on a red run the process environment."""
-    if green:
-        return warn
-    hooks = (git(cwd, "config", "core.hooksPath") or "").strip()
-    return "\n".join(x for x in (warn, gatewatch.environment(env, cwd, hooks, names)) if x)
+def environment(env, cwd, hooks_path, extra=()):
+    """-> the block a red gate report carries: the time, the working directory, core.hooksPath of the worktree and the chosen
+    environment variables (name=value, sorted: GATE_ENV_NAMES, GATE_ENV_PREFIXES and EXTRA, the project's `test_env` names)."""
+    keep = sorted(k for k in env if k in GATE_ENV_NAMES or k in extra or k.startswith(GATE_ENV_PREFIXES))
+    lines = [
+        "gate process (qrun gives each command its own TMPDIR):",
+        f"  time: {time.strftime('%Y-%m-%d %H:%M:%S %z')}",
+        f"  cwd: {cwd}",
+        f"  git core.hooksPath: {hooks_path or '(unset)'}",
+    ]
+    return "\n".join(lines + [f"  {k}={env[k]}" for k in keep])
+
+
+def _extra(green, env, cwd, git, names=()):
+    """The text after the gate output: on a red run the process environment."""
+    return "" if green else environment(env, cwd, (git(cwd, "config", "core.hooksPath") or "").strip(), names)
 
 
 def _run_gates(cfg, cmds, cwd, env, runner):
     """-> (results, flaky commands) of the gates in the job worktree CWD (final_check.run_gates)."""
     env = {**env, ENV_GATE_KIND: GATE_KIND_TASK}  # qrun records the run as a task gate run (gate_timing: unit limit)
     kw = {"runner": runner} if runner else {}
-    return final_check.run_gates(cfg, cmds, cwd, env, groups=final_check.gate_groups(cfg, cwd), **kw)
+    return final_check.run_gates(cfg, cmds, cwd, env, groups=final_check.gate_groups(cfg), **kw)
 
 
 def _base_problem(cfg, root, stage, git=gitx.try_out):
@@ -116,10 +128,10 @@ def _base_problem(cfg, root, stage, git=gitx.try_out):
     return ""
 
 
-def _skipped_tiers(cfg, root, cmds):
+def _skipped_tiers(cfg, cmds):
     """-> the commands of the tiers the stage gates skip (`gates_merge`, and `gates_final` unless CI judges them)
     that are not among the task gate commands CMDS."""
-    return [c for c in final_check.commands(cfg, root, merge=True, final=not final_gates_on_ci(cfg)) if c not in cmds]
+    return [c for c in final_check.commands(cfg, merge=True, final=not final_gates_on_ci(cfg)) if c not in cmds]
 
 
 def _read_red(stamp):
@@ -135,7 +147,7 @@ def _run_base_tiers(cfg, root, skipped, env, runner, wait):
     env = {**env, ENV_GATE_KIND: GATE_KIND_FULL}
     kw = {"runner": runner} if runner else {}
     with gate_slots.held(0, heavy_n=cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT), budget=wait):
-        res = final_check.run_all(skipped, root, env, groups=final_check.gate_groups(cfg, root, merge=True, final=True), **kw)
+        res = final_check.run_all(skipped, root, env, groups=final_check.gate_groups(cfg, merge=True, final=True), **kw)
     red = [c for c, rc, _s, _t in res if rc != 0 and rc not in final_check.WARN_BAD_RC]
     unchecked = [c for c, rc, _s, _t in res if rc in final_check.WARN_BAD_RC]
     return red, unchecked
@@ -143,7 +155,7 @@ def _run_base_tiers(cfg, root, skipped, env, runner, wait):
 
 def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None, wait=None):
     """-> one line per skipped-tier command that is red on the stage base ROOT, and one per one that timed out or could not run there (not checked, not green). The comparison runs once per stage (stamp BASE_TIERS_STAMP in .work/<stage>), under one stage lock: a parallel call waits for it on the WaitBudget WAIT of its step, then reads the stamp the first call wrote; a wait that ends without one gives a line that says so. The stamp is written only when every command finished, so a call with an unchecked command compares again at the next gate run. Every later gate run logs the recorded lines, so a base-red tier shows at the first gate, not after every task."""
-    skipped = _skipped_tiers(cfg, root, cmds)
+    skipped = _skipped_tiers(cfg, cmds)
     if not skipped:
         return []
     stamp = os.path.join(d, WORK_DIR, stage, BASE_TIERS_STAMP)
@@ -213,7 +225,7 @@ def _gate_commands(cfg, d, stage, task, cwd):
     """-> (gate commands, ""), or ([], (verdict, text)) when the gates may not run for this task here."""
     if cwd is None:
         return [], (BLOCKED, "no job worktree for this task: the gates would run on the main checkout, so they were not run")
-    cmds = final_check.commands(cfg, cwd)
+    cmds = final_check.commands(cfg)
     if not cmds:
         return [], (BLOCKED, "no `gates` in pipeline.json: nothing to run")
     outside = testrun.outside_writes(d, stage, task)  # a project without the test-run step is still guarded
@@ -240,7 +252,7 @@ def _run_or_reuse(cfg, d, cwd, cmds, gates):
     """-> the `_run_gates` tuple for CMDS plus the set of reused commands. GATES(fresh commands) runs them;
     a command already green on the identical tree is not run again (final_check.reusable) and reads as passed with a note."""
     passed = gate_record.passed_gates(cwd, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, True) else {}  # raw setting, as qrun records it
-    reused = final_check.reusable(cmds, passed, final_check.gate_groups(cfg, cwd))
+    reused = final_check.reusable(cmds, passed, final_check.gate_groups(cfg))
     res, flaky = gates([c for c in cmds if c not in reused])
     ran = iter(res)
     res = [(c, 0, 0.0, gate_record.skip_note(cwd, reused[c])) if c in reused else next(ran) for c in cmds]
@@ -276,8 +288,7 @@ def run(stage, task, d, runner=None, git=gitx.try_out):
         return DONE, skip
     started = time.time()  # the gate artifacts are the files written in the worktree from here on
     env = {**os.environ, **test_env(cfg, d)}
-    root, watch = repo_dir(d, cfg), cfg.get("gate_watch") or []
-    before = gatewatch.snapshot(root, watch)
+    root = repo_dir(d, cfg)
     slots = testrun.slots_of(_brief_text(d, stage, task), cfg)
     # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
     with gate_slots.held(slots.normal if slots.heavy is not None else 0, heavy_n=slots.heavy, budget=slots.wait):
@@ -289,7 +300,7 @@ def run(stage, task, d, runner=None, git=gitx.try_out):
     green = text.startswith("VERDICT: DONE")
     _stamp_green(d, stage, task, text, sha)
     note = text.split("\n", 1)[1]
-    extra = _extra(gatewatch.warning(cwd, before, gatewatch.snapshot(root, watch), git) if watch else "", green, env, cwd, git, test_env(cfg, d))
+    extra = _extra(green, env, cwd, git, test_env(cfg, d))
     verdict = BLOCKED if final_check.not_started(res) else (DONE if green else FAIL)  # a gate that did not start blocks the task: not red tests
     out = "\n".join(x for x in (note, *slow, extra) if x)  # slow: warnings only, the verdict is green or red as before
     return verdict, _with_artifacts(verdict, out, cwd, d, stage, task, started, cfg)

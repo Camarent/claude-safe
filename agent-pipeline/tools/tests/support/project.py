@@ -25,7 +25,7 @@ def make_project(flags="", config=None, extra_lines="", audit_md=None, stage="s"
     with open(os.path.join(d, ".work", stage, "TASKS.md"), "w", encoding="utf-8") as f:
         f.write(TABLE + (f"flags: {flags}\n" if flags else "") + extra_lines)
     if config is not None:
-        with open(os.path.join(d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump(config, f)
     if audit_md is not None:
         with open(os.path.join(d, "AUDIT.md"), "w", encoding="utf-8") as f:

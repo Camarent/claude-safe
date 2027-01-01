@@ -13,7 +13,6 @@ VERDICT_FILES = (
     "pipeline/steps.py",
     "testrun.py",
     "pipeline/pr_ops.py",
-    "localmodel/prereview.py",
     "pipeline/cli_wave.py",
     "pipeline/cli_wave_recover.py",
     "pipeline/cli_wave_status.py",

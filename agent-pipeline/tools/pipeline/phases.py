@@ -34,8 +34,7 @@ from .configuration import (
     PLAN_FILE,
     PRACTICES_DIR,
     PRE_APPROVED_MERGE,
-    PUBLISH_LINE_RE,
-    PUBLISH_RE,
+    PUBLISH_KEY,
     REPORTS_DIR,
     TASKS_FILE,
     WORK_DIR,
@@ -46,6 +45,7 @@ from .configuration import (
     repo_path,
     tool_cmd,
 )
+from .configuration.publish import publish_words
 from .configuration.release import release_enabled
 from .entry import name_of_stage
 from .phase_audit import DEFAULT_EVERY, audit_due
@@ -137,8 +137,8 @@ class _Final:
         self.stage = a.stage
         tm = os.path.join(paths(a)[0], TASKS_FILE)
         txt = Path(tm).read_text(encoding="utf-8") if os.path.exists(tm) else ""
-        self.pub = re.search(PUBLISH_RE, txt, re.I | re.M)
-        self.pub_line = " ".join(re.findall(PUBLISH_LINE_RE, txt, re.I | re.M))  # every PUBLISH: line, not just the first
+        self.pub_words = publish_words(txt)
+        self.pub = bool(cfg.get(PUBLISH_KEY) and self.pub_words)  # a project with no `publish` block never publishes
         self.pre = re.search(rf"^\s*PRE-APPROVED\s*:\s*{re.escape(PRE_APPROVED_MERGE)}\s*$", txt, re.I | re.M)  # owner pre-approved the merge: no pause
         self.name = getattr(a, "feature", None) or self.stage
         self.finish = is_finish_phase(tm)

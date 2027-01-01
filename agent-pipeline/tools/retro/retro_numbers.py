@@ -32,14 +32,7 @@ from pipeline.util import append_jsonl, now
 
 from retro import lead_cost, ledger, run_numbers
 from retro import retro_vibe_failures as vibe_failures
-from retro.retro_gate_lines import (
-    blocked_lines,
-    gate_lines,
-    phase_size_lines,
-    prereview_lines,
-    recall_lines,
-    resolved_lines,
-)
+from retro.retro_gate_lines import blocked_lines, gate_lines, phase_size_lines, recall_lines, resolved_lines
 from retro.retro_shared_files import shared_lines
 from retro.retro_waves import json_lines, metrics_signals, wave_breakdown
 from retro.session_scan import scan
@@ -348,7 +341,6 @@ def main(argv=None):
             *_run_lines(a.orch, a.paths),
             *_stage_lead_lines(a.orch, leads),
             *wave_breakdown(m),
-            *prereview_lines(a.orch),
             *gate_lines(a.orch),
             *resolved_lines(a.orch),
             *blocked_lines(a.orch),

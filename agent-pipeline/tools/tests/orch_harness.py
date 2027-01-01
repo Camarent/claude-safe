@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest import mock
 
+from pipeline.configuration import ENV_CLAUDE_FLAGS
+
 os.environ.setdefault("ORCH_NO_INDEX", "1")  # tests must not start background indexers
 os.environ["PIPELINE_NO_LEADS"] = "1"
 import sys
@@ -97,6 +99,9 @@ class PhaseHarness(_Mixin):
             pa = mock.patch.object(pr_mode, name, return_value=val)
             pa.start()
             self.addCleanup(pa.stop)
+        env = mock.patch.dict(os.environ, {ENV_CLAUDE_FLAGS: "--verbose"})  # a session with the browser tools of the host
+        env.start()
+        self.addCleanup(env.stop)
         head = mock.patch.object(steps_phase, "_branch_head", return_value=WEB_HEAD)  # the web-tester reports carry this HEAD (see answer)
         head.start()
         self.addCleanup(head.stop)
@@ -106,8 +111,8 @@ class PhaseHarness(_Mixin):
         self.addCleanup(os.chdir, cwd)
         os.makedirs(f"{self.d}/.work/s/reports")
         # small_batch_audit_max_tasks 0: these stages have one task, and the phase tests cover the separate sec and arch audits
-        Path(f"{self.d}/pipeline.json").write_text(
-            '{"test_env": {"SAMPLE_LIB_ROOT": "."}, "branch_work": "dev", "qualityrun": false, "testrun": false, "small_batch_audit_max_tasks": 0}',
+        Path(f"{self.d}/pipeline.local.json").write_text(
+            '{"test_env": {"SAMPLE_LIB_ROOT": "."}, "branch_work": "dev", "qualityrun": false, "testrun": false, "scans": [], "small_batch_audit_max_tasks": 0}',
             encoding="utf-8",
         )
         Path(f"{self.d}/AUDIT.md").write_text(

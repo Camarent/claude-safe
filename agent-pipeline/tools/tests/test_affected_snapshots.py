@@ -74,7 +74,7 @@ class MarkupSnapshotTest(unittest.TestCase):
     def test_project_markers_replace_the_default_markers(self):
         write(self.repo, f"{PIPELINE_SRC_DIR}/tools/tests/test_tile_check.js", CHECK_TILE)
         self.track()
-        Path(self.repo, "pipeline.json").write_text(json.dumps({"snapshot_markers": ["checkMarkup"]}), encoding="utf-8")
+        Path(self.repo, "pipeline.local.json").write_text(json.dumps({"snapshot_markers": ["checkMarkup"]}), encoding="utf-8")
         self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [f"{PIPELINE_SRC_DIR}/tools/tests/test_tile_check.js"])
 
 
@@ -111,7 +111,7 @@ class WebSnapshotTest(unittest.TestCase):
     def test_affected_markup_roots_setting_limits_the_search(self):
         write(self.repo, OTHER_SPEC, SNAPSHOT_TILE)
         self.track()
-        Path(self.repo, "pipeline.json").write_text(json.dumps({"affected_markup_roots": ["web"]}), encoding="utf-8")
+        Path(self.repo, "pipeline.local.json").write_text(json.dumps({"affected_markup_roots": ["web"]}), encoding="utf-8")
         self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [WEB_SPEC])
 
 
@@ -203,7 +203,8 @@ class StandaloneScriptTest(unittest.TestCase):
         self.assertEqual(self.run_script(repo), WEB_SPEC)
 
     def test_script_run_honours_the_affected_markup_roots_setting(self):
-        repo = self.make_repo({"affected_markup_roots": ["web"]})
+        repo = self.make_repo({})
+        Path(repo, "pipeline.local.json").write_text('{"affected_markup_roots": ["web"]}', encoding="utf-8")
         write(repo, OTHER_SPEC, SNAPSHOT_TILE)
         git(repo, "add", "-A")
         self.assertEqual(self.run_script(repo), WEB_SPEC)
@@ -233,10 +234,10 @@ class NonObjectConfigTest(unittest.TestCase):
         Path(self.repo, "pipeline.json").write_text(json.dumps(["other"]), encoding="utf-8")
         self.assertEqual(affected._project_list(self.repo, affected.AFFECTED_MARKUP_ROOTS_KEY, ("web",)), ("web",))
 
-    def test_object_config_holding_the_key_still_wins_over_an_array_local_config(self):
-        Path(self.repo, "pipeline.local.json").write_text(json.dumps(["web"]), encoding="utf-8")
-        Path(self.repo, "pipeline.json").write_text(json.dumps({affected.AFFECTED_MARKUP_ROOTS_KEY: ["other"]}), encoding="utf-8")
-        self.assertEqual(affected._project_list(self.repo, affected.AFFECTED_MARKUP_ROOTS_KEY, ("web",)), ("other",))
+    def test_only_the_local_config_sets_the_list(self):
+        for name, want in (("pipeline.json", ("web",)), ("pipeline.local.json", ("other",))):
+            Path(self.repo, name).write_text(json.dumps({affected.AFFECTED_MARKUP_ROOTS_KEY: ["other"]}), encoding="utf-8")
+            self.assertEqual(affected._project_list(self.repo, affected.AFFECTED_MARKUP_ROOTS_KEY, ("web",)), want)
 
 
 if __name__ == "__main__":

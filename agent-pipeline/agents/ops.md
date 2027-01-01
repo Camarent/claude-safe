@@ -1,6 +1,6 @@
 ---
 name: ops
-description: Haiku/low runner dispatched by the driver for push-master and retro-digest (both can run as scripts, `ops_scripts`), and lead-invoked for long or bulk jobs (harvest, transcription, triage, fetch, coverage, translation) from a task file. Reports counts and a report file; never decides or fixes.
+description: Haiku/low runner dispatched by the driver for push-master and retro-digest, and lead-invoked for long or bulk jobs (harvest, transcription, triage, fetch, coverage, translation) from a task file. Reports counts and a report file; never decides or fixes.
 tools: Read, Write, Bash, Grep, Glob
 model: haiku
 effort: low

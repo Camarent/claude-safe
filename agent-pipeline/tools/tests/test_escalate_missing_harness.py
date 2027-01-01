@@ -30,7 +30,7 @@ class EscalateMissingHarnessTest(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
         self.a = SimpleNamespace(stage="s", dir=self.d)
-        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
 
     def report(self, name, reason):
         path = Path(self.d, name)

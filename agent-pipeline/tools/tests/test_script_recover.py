@@ -1,4 +1,4 @@
-"""A driver that died in a script step (test run, pre-review) gets its step re-run without restarting the task: the dev and reviewer history stays."""
+"""A driver that died in a script step (test run, scope list) gets its step re-run without restarting the task: the dev and reviewer history stays."""
 
 import os
 import sys

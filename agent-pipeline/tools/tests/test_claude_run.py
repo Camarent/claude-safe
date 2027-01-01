@@ -164,11 +164,6 @@ class AddDirTest(unittest.TestCase):
             for args in (["--agent", agent, "--", "x"], ["--agent", agent, "x"]):
                 self.assertEqual(claude.add_dir_allow(args), args)
 
-    def test_pipeline_json_add_dirs_overrides_the_root(self):
-        with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
-            f.write('{"add_dirs": ["/a", "/b"]}')
-        self.assertEqual(claude.add_dir_allow(["--agent", "scout", "--", "x"]), ["--agent", "scout", "--add-dir", "/a", "--add-dir", "/b", "--", "x"])
-
 
 if __name__ == "__main__":
     unittest.main()

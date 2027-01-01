@@ -1,6 +1,6 @@
 # internal settings
 
-The setting names the code reads, with their defaults, and the files of one PC. A project owner needs [settings](settings.md) only: these names still work in `pipeline.json`, but each either has a key in the new form or goes ([removed.py](../../agent-pipeline/tools/pipeline/configuration/removed.py) says which). Do not add one to a project file.
+The setting names the code reads, with their defaults, and the files of one PC. A project owner needs [settings](settings.md) only: each name here either has a key in the new form or is set by the pipeline. A name of the second kind (`CONSTANT_SETTINGS` in [removed.py](../../agent-pipeline/tools/pipeline/configuration/removed.py)) is ignored in `pipeline.json`; only `pipeline.local.json` and `PIPELINE_OVERRIDES` still set it, for a measured trial on one PC and for the tests. Do not add one to a project file.
 
 [project_file.py](../../agent-pipeline/tools/pipeline/configuration/project_file.py) translates the new form. `project()` does it for each source below; a tool that reads `pipeline.json` itself reads it with `read_internal`.
 
@@ -8,12 +8,12 @@ The setting names the code reads, with their defaults, and the files of one PC. 
 
 `project()` builds one config dict. Later sources win, key by key, and name by name inside `tool_settings`:
 
-1. Defaults: `PROJECT_DEFAULTS`.
+1. Defaults: `PROJECT_DEFAULTS`, and for the repo that holds the pipeline itself `pipeline_repo_settings` (its launcher, install check and install sync).
 2. Project file: `pipeline.json` in the workspace, in the old form, the new form or both. A key of the new form wins over its old name.
 3. Machine-local project file: `pipeline.local.json` in the workspace (git-ignored; `LOCAL_CONFIG_FILE`).
 4. Override env variable: `PIPELINE_OVERRIDES` (`ENV_OVERRIDES`), a JSON object read from the environment.
 
-A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source. A setting that is gone (`REMOVED_SETTINGS` in `configuration/removed.py`) is ignored: one line on stderr, also from `cs-plan check`, names it and says what happens now.
+A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source. A setting that is gone (`REMOVED_SETTINGS` in `configuration/removed.py`) is ignored: one line on stderr names all of them, and `cs-plan check`, the start of a run and `cs-prepare-repo --migrate` say for each what happens now. Such a line changes no result.
 
 ### Entry settings
 Names and defaults: `configuration/entry_flow.py`. They act only in a feature that has entries; every feature planned by `cs-plan run` has them. No step of that flow has a switch.
@@ -27,7 +27,7 @@ Names and defaults: `configuration/entry_flow.py`. They act only in a feature th
 
 A session that checks work ends at a turn cap, never at a sum of money, because the same sum buys different work on each model. Code: `turn_caps.py`.
 
-The cap is the base of the role plus `turn_cap_step` turns per full `turn_cap_lines` changed lines, at most `turn_cap_max`. When the maximum cuts a base, the driver says so on stderr. The Opus rerun of a sec or arch audit always gets at least one step more than the first pass, so the first pass stays one step below the maximum. Git counts the lines (added and deleted) of the stage range for an auditor or examiner, and of the job branch for a reviewer. Generated files are left out ([review_size.py](../../agent-pipeline/tools/pipeline/review_size.py)): those that `.gitattributes` marks with `-diff` or `linguist-generated`, those whose header has the `generated_marker`, and those under a `regenerate_after_merge` path. A lock file that none of these marks still counts. Without a diff to measure the base stays.
+The cap is the base of the role plus `turn_cap_step` turns per full `turn_cap_lines` changed lines, at most `turn_cap_max`. When the maximum cuts a base, the driver says so on stderr. The Opus rerun of a sec or arch audit always gets at least one step more than the first pass, so the first pass stays one step below the maximum. Git counts the lines (added and deleted) of the stage range for an auditor or examiner, and of the job branch for a reviewer. Generated files are left out ([review_size.py](../../agent-pipeline/tools/pipeline/review_size.py)): those that `.gitattributes` marks with `-diff` or `linguist-generated`, and those whose header has the `generated_marker`. A lock file that none of these marks still counts. Without a diff to measure the base stays.
 
 The system prompt names the cap. From three quarters of it a hook (`turn_warning.py`, passed with `--settings`) tells the session after the tool calls of each turn, refused calls too, to write its report. Both are options of the claude command: a run on another provider gets neither, because the `max_turns` of its route bounds it.
 
@@ -41,15 +41,15 @@ Work that the cap stopped never counts as passed ([unfinished.py](../../agent-pi
 | `turn_cap_lines`, `turn_cap_step` | 1000, 5 | changed lines per step, 0 = the cap never grows; turns per step |
 | `turn_cap_max` | 100 | no cap is above this; 0 = no maximum |
 
-Each of these is a whole number of 0 or more; any other value stops the run with an error that names the setting.
+The pipeline sets them all. Each is a whole number of 0 or more; any other value in `pipeline.local.json` stops the run with an error that names the setting.
 
 The defaults come from 2750 stored sessions, up to 2026-12-30. `claude --max-turns` counts the answers of the model, so these were counted in the transcripts; the `turns` field of `metrics.jsonl` also counts tool results and is two to four times larger. A first arch audit took at most 31 turns below 3000 changed lines, and at most 38 above; the median rose from about 13 to about 30. With 5 turns per 1000 lines the warning at 3000 lines comes at turn 41, after the longest of them. Reviews took 12 turns in the median, and 2 of 2362 took more than 40. The examiner has no stored session yet: it gets the base of the auditors' rerun, because it runs six or more scenarios and its reply is the only result.
 
-### Host and plan settings
+### Host and plan constants
 
 | Setting | Default | Effect |
 |---|---|---|
-| `lang_allow` | Go: `go`, `gofmt`, `golangci-lint` | Bash commands a session may run besides the allowlist, per language found in the repo root (`LANG_MARKERS`; Go: `go.mod` or `go.work`); a value must be a list of patterns, any other value allows nothing and is logged; `{}` = none |
+| `lang_allow` | Go: `go`, `gofmt`, `golangci-lint` | Bash commands a session may run besides the allowlist, per language found in the repo root (`LANG_MARKERS`; Go: `go.mod` or `go.work`); a value must be a list of patterns, any other value allows nothing and is logged; `{}` = none. A project adds its own commands in `tools` |
 | `plan_gap_fix` | true | gaps left after the fix round of a plan review get one more step for just these gaps; false = the plan ends with them |
 | `tool_settings.test_worker_mb` | 512 | free memory one test worker needs in the pool all test runs share (`worker_pool`); 0 = no pool |
 | `tool_settings.run_memory_share` | 0.4 | share of the host memory one test run may hold |
@@ -76,35 +76,31 @@ When a repo folder holds its own `pipeline.json`, the limits of the workspace ho
 | Setting | Default | Effect |
 |---|---|---|
 | `affected_test_cmd` | none | Runs named test files; `{files}` is replaced by their paths. One command string, or a map of file pattern to command: the first pattern that matches wins, and `*` also matches `/`. A `bash -c` command takes no files and counts as none |
-| `affected_test_empty_exits` | `[]` | List of exit codes of these commands that mean "nothing to run" (pytest: 5). Not red. The plan run of the Test lines refuses a line that ends with one of them, and a red test run with one is a fault of the Test line. List a code only if it never means a failed test |
-| `changed_tests_max` | 20 | The most changed test files one task runs |
+| `changed_tests_max` | 20 | The most changed test files one task runs. Set by the pipeline |
+
+An exit code of such a command that means "nothing to run" is not red. The pipeline knows it per kind of test file (`EMPTY_RUN_EXITS` in `planning_affected.py`; `.py`: 5, the code of pytest). The plan run of the Test lines refuses a line that ends with it, and a red test run with it is a fault of the Test line.
 
 Example for two languages: `{"*.py": "pytest {files}", "web/*.test.ts": "npx vitest run {files}"}`.
 
 A test file never makes a task red when no command takes it, it is over the limit, its command found nothing to run or the program of its command is not installed: the reviewer brief lists it with the reason. So are the files of a command without `{files}`: the command runs, but nothing shows that it ran them. A real failure is red. So is exit 127 or a "not found" text of a program that did start: the tests themselves can give it.
 
-A changed file that a Test line runs in full is not run again. A Test line that names a node id (`file::test`) or picks tests by name (`-k`, `--deselect`) runs only some of them: the project's command then runs the whole file, unless it already passed on the identical tree, and the reviewer brief lists the file only when no command can. Any other option (`-m browser`, `-x`, `-n 4`) is trusted: no second run and no note. With `testrun` set to false, the related-tests check runs the changed files.
-
+A changed file that a Test line runs in full is not run again. A Test line that names a node id (`file::test`) or picks tests by name (`-k`, `--deselect`) runs only some of them: the project's command then runs the whole file, unless it already passed on the identical tree, and the reviewer brief lists the file only when no command can. Any other option (`-m browser`, `-x`, `-n 4`) is trusted: no second run and no note. 
 One command string on a project with two languages gets one call per file extension. A runner that rejects the other type then makes the task red, and the message names the map; a runner that ignores a type and exits 0 passes it unseen. Use the map there.
 
 ### Checks of a project
 
-All are off until the project names its own commands.
+All are off until the project names its own commands. The commands of `checks` are the ones only the driver runs (`driver_commands`): the dev brief says never to run them, and `dev_gate_audit` warns when a dev did.
 
 | Setting | Default | Effect |
 |---|---|---|
 | `docs_links_cmd` | none | the links check the final-docs brief names |
-| `dev_gate_full_cmds` | `[]` | the project's full gate commands: the dev brief says never to run them, and `dev_gate_audit` warns when a dev did |
-| `gate_flake_rerun` | true | a red command of a task gate, a merge gate or the final test runs once more, unchanged; green then is a flake, named in the report |
+| `gate_flake_rerun` | true | a red command of a task gate, a merge gate or the final test runs once more, unchanged; green then is a flake, named in the report. Set by the pipeline |
 | `final_gates` | `local` | who judges `gates_final`: `local` = they run on this host; `ci` = the project's CI, read at the end of each phase and at `pr-ready`; no CI result = they run on this host |
 | `checks_required` | `[]` | names of CI workflows or check runs that must all succeed before CI counts as green; one with no run yet is waited for, then blocks by name; no name may also be in `checks_optional` |
-| `test_ban` | `[]` | list of `{"pattern", "use"}`: a `Test:` command that matches is a plan error (`testban:`) that names `use` |
 
 ### `early_plan`
 
-Plans the next phase while the current one runs ([flow](flow.md), section 1). Default: off (`EARLY_PLAN_SETTING` in `PROJECT_DEFAULTS`). This repo sets it on in `pipeline.json`.
-
-To switch it off for the repo, set `"early_plan": false` in `pipeline.json`. To switch it off on one PC only, set the same key in `pipeline.local.json`.
+Plans the next phase while the current one runs ([flow](flow.md), section 1). Off for every project (`EARLY_PLAN_SETTING` in `PROJECT_DEFAULTS`). For a trial on one PC set `"early_plan": true` in `pipeline.local.json`.
 
 ## Per-PC local files (task-1 overlay)
 

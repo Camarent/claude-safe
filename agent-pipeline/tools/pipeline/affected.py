@@ -21,7 +21,7 @@ import sys
 
 # The script runs under python3 -I, which ignores PYTHONPATH: put the tools folder on the import path before the pipeline imports.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.configuration import planning, planning_affected
+from pipeline.configuration import LOCAL_CONFIG_FILE, PROJECT_FILE, planning, planning_affected
 from pipeline.configuration.project_file import read_internal
 from pipeline.file_commands import command_list
 from pipeline.plan_ptest import DEV_TEST_CMD
@@ -175,7 +175,7 @@ def _toplevel_of(root, run=None) -> str | None:
 
 def _flat_runner(repo) -> bool:
     """-> True when the project's `affected_test_cmd` (pipeline.local.json over pipeline.json at REPO) runs ptest, so only the flat tests dir is read."""
-    for name in ("pipeline.local.json", "pipeline.json"):
+    for name in (LOCAL_CONFIG_FILE, PROJECT_FILE):
         try:
             with open(os.path.join(repo, name), encoding="utf-8") as fh:
                 config = read_internal(fh.read())
@@ -189,10 +189,10 @@ def _flat_runner(repo) -> bool:
 
 def _project_list(repo, key, default) -> tuple:
     """-> the list under KEY in pipeline.local.json over pipeline.json at REPO, DEFAULT when neither holds a list (or REPO is None)."""
-    for name in ("pipeline.local.json", "pipeline.json"):
+    for name in (LOCAL_CONFIG_FILE, PROJECT_FILE):
         try:
             with open(os.path.join(repo, name), encoding="utf-8") as fh:
-                config = read_internal(fh.read())
+                config = read_internal(fh.read(), of_project=name == PROJECT_FILE)
         except (OSError, ValueError, TypeError):
             continue
         value = config.get(key) if isinstance(config, dict) else None

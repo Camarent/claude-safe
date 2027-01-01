@@ -85,7 +85,6 @@ class TaskGatesBlockedTest(unittest.TestCase):
             unittest.mock.patch.object(taskgates, "repo_dir", return_value=d),
             unittest.mock.patch.object(taskgates, "_run_gates", return_value=(res, [])),
             unittest.mock.patch.object(taskgates, "_extra", return_value=""),
-            unittest.mock.patch.object(taskgates.gatewatch, "snapshot", return_value={}),
             unittest.mock.patch.object(taskgates.final_check, "log_gate_cmds", return_value=[]),
         ):
             verdict, text = taskgates.run("s", "task-1", d, runner=None, git=None)

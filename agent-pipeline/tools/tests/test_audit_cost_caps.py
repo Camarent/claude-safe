@@ -23,7 +23,7 @@ class CapTest(unittest.TestCase):
     def test_setting_default_and_override(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(project(d)["auditor_max_turns"], AUDITOR_MAX_TURNS)
-            with open(os.path.join(d, "pipeline.json"), "w", encoding="utf-8") as f:
+            with open(os.path.join(d, "pipeline.local.json"), "w", encoding="utf-8") as f:
                 json.dump({"auditor_max_turns": 9}, f)
             self.assertEqual(project(d)["auditor_max_turns"], 9)
 

@@ -25,11 +25,10 @@ from .configuration import (
     ACCEPTANCE_REVIEW_FILE,
     ACCEPTANCE_STEP,
     ACCEPTANCE_TAIL_LINES,
-    ACCEPTANCE_TIMING_FLAG_KEY,
-    ACCEPTANCE_TIMINGS_LOG,
     ACCEPTANCE_TMP_PREFIX,
     AGENT_CAP_NAME,
     BLOCKED,
+    BUILD_SETTING,
     DONE,
     ENV_ACCEPT_ROOT,
     ENV_DRIVER_RUN,
@@ -41,10 +40,7 @@ from .configuration import (
     PASS_WITH_MANUAL,
     PLAN_FILE,
     PR_BODY_FILE,
-    QRUN_PG_FLAG,
-    QRUN_PREFIX,
     REPORTS_DIR,
-    TESTCMD_HINT_KEY,
     TOOLS_DIR,
     WORK_DIR,
     limit_text,
@@ -65,22 +61,12 @@ QRUN = os.path.join(TOOLS_DIR, "qrun.py")
 EXTRA_S = 60  # backstop over the per-command limit that qrun enforces itself
 
 
-def _qrun_argv(cmd) -> tuple[list[str], str]:
-    """(qrun flags, shell command) of one check line: a `cs-qrun --postgres -- ` prefix gives the flag, as the gate's qrun call does."""
-    stripped = cmd.lstrip()
-    pg_prefix = QRUN_PREFIX.replace(" -- ", f" {QRUN_PG_FLAG} -- ", 1)
-    if stripped.startswith(pg_prefix):
-        return [QRUN_PG_FLAG], stripped[len(pg_prefix) :]
-    return [], strip_qrun_prefix(cmd)
-
-
 def qrun_runner(cmd, cwd, timeout) -> tuple[int, str]:
     """-> (exit code, output) of one shell command run through qrun in CWD (the acceptance worktree, which qrun's test_env root follows)."""
     env = {**os.environ, ENV_SCRIPT_TIMEOUT: str(timeout), ENV_ACCEPT_ROOT: cwd}
-    flags, body = _qrun_argv(cmd)
     try:
         r = subprocess.run(
-            [sys.executable, "-I", QRUN, *flags, "--", "sh", "-c", body],
+            [sys.executable, "-I", QRUN, "--", "sh", "-c", strip_qrun_prefix(cmd)],
             cwd=cwd,
             env=env,
             capture_output=True,
@@ -98,12 +84,11 @@ MISSING = "MISSING"  # verdict of a MANUAL item the reviewer gave no answer for:
 _QRUN_LOG_RE = re.compile(r"^(?:FAIL|OK|SKIPPED)[^\n(]*\(log: ([^)\n]+)\)", re.MULTILINE)  # qrun summary line naming its full log
 
 
-def manual_review_brief(manual, branch, base, docs, missing=None, note="", body_file="") -> str:
-    """-> reviewer brief for the `eyes:` texts MANUAL: check each against the diff `base...branch` and the DOCS, one answer per item (MARK_MANUAL).
+def manual_review_brief(manual, branch, base, missing=None, note="", body_file="") -> str:
+    """-> reviewer brief for the `eyes:` texts MANUAL: check each against the diff `base...branch`, one answer per item (MARK_MANUAL).
     MISSING: the item numbers (1-based) a reply left out; the brief then asks for those items only and keeps their numbers. None = all items.
     NOTE: the lead's retry note of the acceptance step, read first; "" = none.
     BODY_FILE: the file holding the full PR body of the stage; the brief names it as the only source of that body. "" = no body file."""
-    refs = ", ".join(f"`{d}`" for d in docs) or "none listed"
     picked = [(n, text) for n, text in enumerate(manual, 1) if missing is None or n in missing]
     items = "\n".join(f"{n}. {text}" for n, text in picked)
     lead = "" if missing is None else "Your earlier reply left these items out; answer only these items, with the same numbers.\n"
@@ -114,7 +99,7 @@ def manual_review_brief(manual, branch, base, docs, missing=None, note="", body_
         else ""
     )
     return (
-        f"{retry}Check each manual item below against the code. Read the diff: `git diff {base}...{branch}`. Read these docs: {refs}. "
+        f"{retry}Check each manual item below against the code. Read the diff: `git diff {base}...{branch}`. "
         "You cannot run the app: judge from the code, with file:line evidence.\n"
         f'Your answers are the key "{MARK_MANUAL}" of your report: one {{"item": <number>, "answer": "{"|".join(MANUAL_ANSWERS)}", "evidence": "<file:line and what it shows>"}} '
         "per item. "
@@ -177,18 +162,6 @@ def _keep_failed_log(out, dest, n):
         write_text(os.path.join(dest, f"acceptance-{n}.log"), out + "\n")
 
 
-def _timed_cmd(text, hint, flag) -> str:
-    """-> the command to run: TEXT with FLAG appended when TEXT starts with the project test command HINT; otherwise TEXT unchanged (an unset HINT or FLAG changes nothing)."""
-    if hint and flag and text.startswith(hint):
-        return f"{text} {flag}"
-    return text
-
-
-def _keep_timing_log(out, dest, n):
-    """Write the full output of a flagged (timed) acceptance command into DEST (the stage reports folder) as timings log N, before the temp checkout is dropped; pass or fail."""
-    write_text(os.path.join(dest, ACCEPTANCE_TIMINGS_LOG.format(n=n)), out + "\n")
-
-
 def checklist_lines(text) -> list[str]:
     """The non-blank lines of an acceptance file; only `- cmd:` and `- eyes:` lines are accepted, any other line refuses the whole file."""
     lines = [ln for ln in text.splitlines() if ln.strip()]
@@ -213,27 +186,20 @@ def _run_items(plan_md_text) -> list[tuple[str, str]]:
     return [i for i in acceptance_items(plan_md_text) if i[0]]
 
 
-def run_items(items, cwd, runner, timeout, keep=None, hint=None, flag=None, keep_all=None) -> tuple[list[str], int, list[float]]:
+def run_items(items, cwd, runner, timeout, keep=None) -> tuple[list[str], int, list[float]]:
     """-> (lines, failed count, seconds of each timed-out command) for the checklist ITEMS [(tag, text)], run in CWD with RUNNER(cmd, cwd, timeout) -> (rc, text).
     KEEP(n, text), when given, gets the output of each failed command (n = 1, 2, ...) before the caller drops CWD.
-    A command that starts with HINT runs with FLAG appended; KEEP_ALL(n, text), when given, gets the output of each such command, pass or fail (n = 1, 2, ...).
-    A command that hits its time limit (slow_suite.is_timeout) is not a failed command: its line says REASON and its seconds go to the list; the other commands still run.
-    The lines show the command as written, never the flagged one."""
-    lines, bad, timed, slow = [], 0, 0, []
+    A command that hits its time limit (slow_suite.is_timeout) is not a failed command: its line says REASON and its seconds go to the list; the other commands still run."""
+    lines, bad, slow = [], 0, []
     for tag, text in items:
         if tag == ACCEPTANCE_NONE_TAG:  # an empty checklist: nothing runs, the reason is the note
             lines.append(f"- {ACCEPTANCE_NONE_TAG} no checklist, reason: {text}")
         elif tag == ACCEPTANCE_EYES_TAG:
             lines.append(f"- {ACCEPTANCE_MANUAL}: {text}")
         elif tag == ACCEPTANCE_CMD_TAG:
-            cmd = _timed_cmd(text, hint, flag)
             started = time.monotonic()
-            rc, out = runner(cmd, cwd, timeout)
+            rc, out = runner(text, cwd, timeout)
             seconds = time.monotonic() - started
-            if cmd != text:
-                timed += 1
-                if keep_all:
-                    keep_all(timed, out)
             if is_timeout(rc, out):
                 slow.append(seconds)
                 lines.append(_line(REASON, rc, text, out))
@@ -290,14 +256,14 @@ def _populate(repo, branch, wt, cfg):
 
 def _review_verdicts(manual_items, branch, cfg, reviewer, note="", body_file="") -> list[str]:
     """-> one verdict per MANUAL item of MANUAL_ITEMS from the REVIEWER; an item without an answer is asked again."""
-    base, docs = cfg["branch_release"], cfg.get("manual_review_docs") or []
-    answers = reviewer(manual_review_brief(manual_items, branch, base, docs, note=note, body_file=body_file))
+    base = cfg["branch_release"]
+    answers = reviewer(manual_review_brief(manual_items, branch, base, note=note, body_file=body_file))
     numbers = range(1, len(manual_items) + 1)
     for _ in range(cfg["manual_review_retries"]):  # an item with no answer: ask for those items again, the first answers stay
         missing = [i for i in numbers if i not in answers]
         if not missing:
             break
-        answers = reviewer(manual_review_brief(manual_items, branch, base, docs, missing, note=note, body_file=body_file)) | answers
+        answers = reviewer(manual_review_brief(manual_items, branch, base, missing, note=note, body_file=body_file)) | answers
     return [answers.get(i, MISSING) for i in numbers]
 
 
@@ -392,11 +358,11 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     nested, scripted = [], {}
     try:
         nested = _populate(repo, branch, wt, cfg)
-        try:  # the project's setup (worktree_setup, worktree_requirements) runs before any prep or check; KEEP: the finally below removes the worktree
+        try:  # the project's setup (worktree_setup) runs before any prep or check; KEEP: the finally below removes the worktree
             worktree_setup.run_setup(workspace, stage, ACCEPTANCE_STEP, wt, cfg, keep=True)
         except RuntimeError as e:
             return FAIL, str(e)
-        prep = [(ACCEPTANCE_CMD_TAG, c) for c in cfg.get("acceptance_prep") or []]
+        prep = [(ACCEPTANCE_CMD_TAG, c) for c in cfg.get(BUILD_SETTING) or []]
         reports = os.path.join(workspace, WORK_DIR, stage, REPORTS_DIR)
         prep_lines, prep_bad, prep_slow = run_items(prep, wt, runner, limit[0], keep=lambda n, out: _keep_failed_log(out, reports, n))
         items, skipped = acceptance_skips.split_items(items, phases, wt)
@@ -406,9 +372,6 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
             runner,
             limit[0],
             keep=lambda n, out: _keep_failed_log(out, reports, prep_bad + n),
-            hint=cfg.get(TESTCMD_HINT_KEY),
-            flag=cfg.get(ACCEPTANCE_TIMING_FLAG_KEY),
-            keep_all=lambda n, out: _keep_timing_log(out, reports, n),
         )
         lines, bad = prep_lines + lines + skipped, prep_bad + bad
         slow = prep_slow + slow

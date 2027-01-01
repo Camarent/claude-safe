@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 
-from pipeline.configuration import UX_BUILD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, limit_text, project, tool_setting, ux_extension_dir
+from pipeline.configuration import UX_BUILD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, limit_text, project, tool_setting
 from pipeline.ux_flows import flows_file, flows_rel, path_problem, sub, variables
 from pipeline.ux_flows import read as read_flows
 
@@ -119,7 +119,7 @@ def _wait_up(url):
     return False
 
 
-def _serve_and_shoot(b, repo, d, out, steps="", ext=""):
+def _serve_and_shoot(b, repo, d, out, steps=""):
     """Start the serve command, wait for its url, run ux_shots.js against it and stop the server; -> exit code. EXT: absolute extension dir to load, '' for none."""
     srv = (
         subprocess.Popen(shlex.split(b["serve"]), cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -139,7 +139,6 @@ def _serve_and_shoot(b, repo, d, out, steps="", ext=""):
                 "--out",
                 out,
                 *(["--steps", steps] if steps else []),
-                *(["--load-extension", ext] if ext else []),
             ],
             capture_output=True,
             text=True,
@@ -178,9 +177,7 @@ def main(argv=None):
         _, probs = ([], [bad]) if bad else read_flows(steps)
         if probs:
             return _fail("ux_flows: " + "; ".join(probs))
-    ext = ux_extension_dir(cfg)  # the project's unpacked extension, loaded into the browser when set
-    ext = os.path.abspath(os.path.join(repo, ext)) if ext else ""
-    return _serve_and_shoot(b, repo, d, out, steps, ext)
+    return _serve_and_shoot(b, repo, d, out, steps)
 
 
 if __name__ == "__main__":

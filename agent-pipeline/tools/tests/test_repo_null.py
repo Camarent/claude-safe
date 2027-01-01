@@ -16,7 +16,7 @@ class RepoNullTest(unittest.TestCase):
     def setUp(self):
         self.ws = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.ws, True)  # one dir per test, gone after it
-        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.ws, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"repo": None}, f)
         self.stage = os.path.join(self.ws, ".work", "feat")
         os.makedirs(self.stage)

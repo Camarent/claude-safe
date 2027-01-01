@@ -49,16 +49,16 @@ class TestMixedChangedTestRunners(unittest.TestCase):
     PY_C = "tests/test_c.py"
     TS_B = "web/b.test.ts"
 
-    def run_case(self, cmd, changed, red=(), exits=()):
-        """RED: the runner words that exit 1."""
+    def run_case(self, cmd, changed, red=(), code=1):
+        """RED: the runner words that exit CODE."""
         d = repo(TEST_LINE, changed)
         with open(f"{d}/pipeline.json", "w") as f:
-            json.dump({"affected_test_cmd": cmd, "affected_test_empty_exits": list(exits)}, f)
+            json.dump({"affected_test_cmd": cmd}, f)
         calls = []
 
         def runner(argv, **_kw):
             calls.append(argv)
-            return subprocess.CompletedProcess(argv, 1 if any(w in argv for w in red) else 0, "", "")
+            return subprocess.CompletedProcess(argv, code if any(w in argv for w in red) else 0, "", "")
 
         verdict, note = testrun.run("s", "t1", d, runner=runner, scan=lambda *_a: [], diff_fn=lambda *_a: "")
         return verdict, note, calls[1:]
@@ -94,9 +94,9 @@ class TestMixedChangedTestRunners(unittest.TestCase):
                 self.assertEqual((verdict, "set a map of file pattern to command" in note), ("FAIL", hinted))
 
     def test_one_command_that_finds_nothing_in_a_type_lists_its_files(self):
-        verdict, note, _calls = self.run_case("pytest {files}", [self.PY_A, self.TS_B], red=[self.TS_B], exits=[1])
+        verdict, note, _calls = self.run_case("pytest {files}", [self.PY_A, self.TS_B], red=[self.PY_A], code=5)
         self.assertEqual(verdict, "DONE")
-        self.assertIn(f"Test files not run: {self.TS_B} (its command found nothing to run)", note)
+        self.assertIn(f"Test files not run: {self.PY_A} (its command found nothing to run)", note)
 
 
 if __name__ == "__main__":

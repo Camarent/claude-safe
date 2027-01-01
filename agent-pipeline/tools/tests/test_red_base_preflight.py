@@ -44,7 +44,7 @@ class RedBasePreflightTest(unittest.TestCase):
     def set_gates(self, gates, extra=None):
         cfg = {"gates": [{"name": n, "cmd": c} for n, c in gates]}
         cfg.update(extra or {})
-        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump(cfg, f)
 
     def folder(self):
@@ -55,15 +55,6 @@ class RedBasePreflightTest(unittest.TestCase):
 
     def head(self):
         return git(self.d, "rev-parse", "HEAD")
-
-    def test_each_groups_reach_run_all(self):
-        os.makedirs(os.path.join(self.d, "w", "c1"))
-        open(os.path.join(self.d, "w", "c1", "course.json"), "w").close()
-        self.set_gates([("green", "true")], {"each": [{"glob": "w/*/course.json", "cmd": "true {dir}", "parallel": "js"}]})
-        seen = []
-        with mock.patch.object(final_check, "run_all", side_effect=lambda cmds, *a, **kw: seen.append(kw.get("groups")) or []):
-            branches.red_base_block(self.a)
-        self.assertEqual(seen, [{"true w/c1": "js"}])
 
     def test_green_base_passes_and_writes_marker(self):
         self.assertEqual(branches.red_base_block(self.a), "")
@@ -110,28 +101,6 @@ class RedBasePreflightTest(unittest.TestCase):
         msg = branches.red_base_block(self.a)
         self.assertIn("gate slow: TIMED OUT", msg)
         self.assertNotIn("base is red", msg.splitlines()[-1])
-
-    def test_missing_binary_line_names_binaries_above_last_line(self):
-        assertion = "AssertionError: ffmpeg and ffprobe must be installed to run these tests"
-        self.set_gates([("media", f"echo '{assertion}' >&2; exit 1")])
-        msg = branches.red_base_block(self.a)
-        lines = msg.splitlines()
-        self.assertEqual(lines[-1], "blocked: base is red: media; fix the base first", msg)
-        self.assertEqual(lines[-2], "missing binaries: ffmpeg, ffprobe (install them, then rerun)", msg)
-        self.assertIn(assertion, msg)
-
-    def test_no_missing_binary_line_without_marker(self):
-        self.set_gates([("broken", "echo 'ffmpeg is slow' >&2; exit 1")])
-        msg = branches.red_base_block(self.a)
-        self.assertNotIn("missing binaries", msg)
-        self.assertEqual(msg.splitlines()[-1], "blocked: base is red: broken; fix the base first", msg)
-
-    def test_missing_binaries_setting_overrides_list(self):
-        assertion = "AssertionError: ffmpeg and ffprobe must be installed to run these tests"
-        self.set_gates([("media", f"echo '{assertion}' >&2; exit 1")], {"missing_binaries": ["ffprobe", "sox"]})
-        msg = branches.red_base_block(self.a)
-        self.assertIn("missing binaries: ffprobe (install them, then rerun)", msg)
-        self.assertNotIn("sox", msg)
 
     def test_merge_only_gates_run_in_the_preflight(self):
         self.set_gates([("green", "true")], {"gates_merge": [{"name": "slow", "cmd": "false"}]})

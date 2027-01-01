@@ -12,7 +12,7 @@ NOT_CHECKED = "NOT-CHECKED"  # an examiner found no fault but could not run ever
 LANDED, MISSING = "LANDED", "MISSING"  # architect checking a fix
 PLAN_ERROR = "PLAN-ERROR"  # reviewer report line `PLAN-ERROR: <what to fix in which task file>`: the task file (a Done-line symbol or path) is wrong, not the dev; the architect fixes it, no dev retry
 SPEC_CONFLICT = "SPEC-CONFLICT"  # reviewer report line `SPEC-CONFLICT: <Done line text and the plan or code path it contradicts>`: the lead amends the task file (ask_main), no dev round, no failed round
-SKIPPED = "SKIPPED"  # script step that did not do its work (local pre-review skipped): never a pass
+SKIPPED = "SKIPPED"  # script step that did not do its work (a tool it needs is down): never a pass
 
 # role names
 DEV, REVIEWER, MERGER, TESTER, WEB_TESTER, DOCS_WRITER, OPS, SCRIPT, PUBLISHER, ARCHITECT = (

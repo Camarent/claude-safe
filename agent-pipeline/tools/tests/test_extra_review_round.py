@@ -129,13 +129,13 @@ class ExtraReviewRoundTest(_SeqBase):
         first_fail = [dev("d1"), done("d1"), rev_dispatch("r1"), self.review_fail("r1", "one\n")]
         many_devs = [*first_fail[:-1], *(dev(f"x{i}") for i in range(MAX_TRIES)), first_fail[-1]]
         self.assertIn(f"{MAX_TRIES} dev tries used", self.capped(many_devs)["message"])
-        Path(self.d, "pipeline.json").write_text(json.dumps({"tool_settings": {"max_rounds": 1, "max_tries": MAX_TRIES + 3}}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"tool_settings": {"max_rounds": 1, "max_tries": MAX_TRIES + 3}}), encoding="utf-8")
         one_round = self.nxt(first_fail)  # no Haiku rework came before: the extra round is a Sonnet session all the same
         self.assertEqual((one_round["model"], EXTRA_ROUND_WHY in one_round["why"]), (MODEL_SONNET, True))
         again = [*first_fail, extra("d2"), done("d2"), rev_dispatch("r2"), self.review_fail("r2", "two\n")]
         self.assertIn("review failed 2 rounds (limit 1, and the extra round", self.nxt(again)["message"])
         self.assertEqual(self.capped(many_devs)["action"], "dispatch")
-        Path(self.d, "pipeline.json").write_text(json.dumps({"tool_settings": {"max_tries": 1}}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"tool_settings": {"max_tries": 1}}), encoding="utf-8")
         self.assertIn("1 dev tries used", self.capped(first_fail)["message"])
 
     def capped(self, mine):

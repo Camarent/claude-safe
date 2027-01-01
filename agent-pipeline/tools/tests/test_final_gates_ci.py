@@ -124,7 +124,7 @@ class RepoCase(unittest.TestCase):
 
     def write_cfg(self, **change):
         self.cfg.update(change)
-        self.write("pipeline.json", json.dumps(self.cfg))
+        self.write("pipeline.local.json", json.dumps(self.cfg))
 
     def commit(self, subject):
         git(self.d, "add", "-A")
@@ -327,9 +327,9 @@ class PhaseEnd(RepoCase):
 class TaskGates(RepoCase):
     def test_the_base_probe_leaves_the_final_gates_to_ci(self):
         quick, heavy = self.cfg["gates"][0]["cmd"], self.cfg["gates_final"][0]["cmd"]
-        self.assertEqual(taskgates._skipped_tiers(project(self.d), self.d, [quick]), [])
+        self.assertEqual(taskgates._skipped_tiers(project(self.d), [quick]), [])
         self.write_cfg(final_gates="local")
-        self.assertEqual(taskgates._skipped_tiers(project(self.d), self.d, [quick]), [heavy])
+        self.assertEqual(taskgates._skipped_tiers(project(self.d), [quick]), [heavy])
 
 
 class PrReady(RepoCase):

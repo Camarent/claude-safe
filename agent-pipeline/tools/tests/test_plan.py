@@ -395,8 +395,10 @@ class PlanTest(unittest.TestCase):
             self.p("phase", "--feature", "f", "--name", f"p{i}", "--goal", goal, "--done-when", "true", "--paths", f"src/p{i}", "--tasks", str(n))
         return self.p("check", "--feature", "f")
 
-    def test_bump_phase_rejected_when_release_script_is_set(self):
-        Path(f"{self.d}/pipeline.json").write_text(json.dumps({"release_script": "scripts/bump-version.sh"}), encoding="utf-8")
+    def test_bump_phase_rejected_when_the_project_has_releases(self):
+        Path(f"{self.d}/pipeline.json").write_text(
+            json.dumps({"release": {"version_files": [{"path": "VERSION", "pattern": "(?P<version>.+)"}]}}), encoding="utf-8"
+        )
         self.addCleanup(os.remove, f"{self.d}/pipeline.json")
         _rc, out, _ = self.sized(("gate: owner step or real-data run - Bump to v0.3.0 and CHANGELOG", 5), ("g2", 20))
         self.assertIn("01-p0: plans a version bump", out)

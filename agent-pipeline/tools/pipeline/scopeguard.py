@@ -1,6 +1,6 @@
 """scopeguard: files a job changed outside its task's `Predicted paths:`, found by script.
 
-`unplanned` lists the changed paths outside the predicted ones; a file named in the task text, and the kinds listed in the `scope_allow` setting (a test tied to a predicted file, docs, notes), are no finding. `changed_paths` gives the changed paths of a job for the scope list (scope_list.py). The scope list is the only reader: the reviewer judges the files, a listed file is never a FAIL by itself."""
+`unplanned` lists the changed paths outside the predicted ones; a file named in the task text, and the kinds the caller allows (a test tied to a predicted file, docs, notes), are no finding. `changed_paths` gives the changed paths of a job for the scope list (scope_list.py). The scope list is the only reader: the reviewer judges the files, a listed file is never a FAIL by itself."""
 
 import os
 import re
@@ -25,7 +25,7 @@ def _allowed(path, kinds, predicted, docs_dir):
 
 
 def unplanned(changed, predicted, text, kinds, docs_dir, generated=()) -> list[str]:
-    """-> the CHANGED paths that are outside PREDICTED, not named in the task TEXT and not of an allowed kind (KINDS, see `scope_allow`). A path in GENERATED (a generated file, see generated.py) is no finding while a predicted source file changed: it is the generator's output."""
+    """-> the CHANGED paths that are outside PREDICTED, not named in the task TEXT and not of an allowed kind (KINDS, see `_allowed`). A path in GENERATED (a generated file, see generated.py) is no finding while a predicted source file changed: it is the generator's output."""
     source_changed = any(worktree_merge.predicted_match(p, predicted, "") for p in changed if p not in generated)
     return [
         p

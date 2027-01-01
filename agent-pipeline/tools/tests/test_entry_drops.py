@@ -29,7 +29,7 @@ class DroppedEntryTest(unittest.TestCase):
         self.git("init", "-q", "-b", "master")
         self.commit(".gitignore", ".work/\npipeline.json\n")
         self.git("checkout", "-q", "-b", "dev")
-        (self.root / "pipeline.json").write_text('{"branch_work": "dev"}', encoding="utf-8")
+        (self.root / "pipeline.local.json").write_text('{"branch_work": "dev"}', encoding="utf-8")
         self.folder = self.root / ".work" / "s"
         (self.folder / "feedback").mkdir(parents=True)
         (self.folder / "feedback" / "entries.md").write_text(f"{L7}\n{L8}\n", encoding="utf-8")

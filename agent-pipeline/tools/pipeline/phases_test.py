@@ -5,14 +5,14 @@ import os
 import re
 import shlex
 
-from . import gitx, merged_tests, pr_mode
+from . import browser_tools, gitx, merged_tests, pr_mode
 from .audit_format import stage_work_branch
 from .audit_phases import (
     fix_step,
     last_report,
 )
 from .briefs_text import UNVERIFIED_RULE, tail
-from .briefs_webtest import head_note, serve_dir, ux_flows_note, webtest_build_note
+from .briefs_webtest import head_note, serve_dir, ux_flows_note
 from .configuration import (
     BLOCKED,
     DONE,
@@ -40,10 +40,7 @@ from .configuration import (
     final_gates_on_ci,
     tool_cmd,
     ui_paths,
-    webtest_fallback_cmds,
-    webtest_listed_tools,
     webtest_model,
-    webtest_tools_missing,
 )
 from .plan_files import task_paths
 from .steps_history import history
@@ -81,7 +78,7 @@ def _final_test_step(a, cfg, ids, sid, ok_s, ok_t, gates_only=False):
         sid,
         "tester",
         MODEL_HAIKU,
-        f"Stage {stage}: verify the merged result on branch `{stage_work_branch(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the `Done:` criteria of each of these tasks (.work/{stage}/task-N.md), no item cap. {env_hint(cfg)}Warning gate: also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
+        f"Stage {stage}: verify the merged result on branch `{stage_work_branch(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the `Done:` criteria of each of these tasks (.work/{stage}/task-N.md), no item cap. {env_hint(cfg)}"
         + tail(a, "{rid}", allowed(PASS, FAIL)),
         ok_t,
     )
@@ -110,7 +107,6 @@ def _web_test_step(a, cfg, ids, sid, ok, prev=""):
         f"Stage {stage}: browser-check the UI changed by tasks {ids} on branch `{stage_work_branch(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{stage}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
         f" UI paths (globs): {', '.join(ui_paths(cfg))}."
         f" Serve only with servectl and this state dir: `--state-dir {shlex.quote(serve_dir(a))}`."
-        + webtest_build_note(cfg)
         + ux_flows_note(a, cfg)
         + head_note(a)
         + f" Check {WEBTEST_WIDTHS} in light and dark, include one wrong-input path and the end state of a flow (a session's finish screen) when a task changes it; read console and network messages."
@@ -165,7 +161,7 @@ def _webskip_step(a, ids, sid=WEBTEST_STEP):
         f"{tool_cmd('ops_steps.py')} webskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {shlex.quote(', '.join(ids))}",
         {SKIPPED},
         None,
-        "no browser tools in headless sessions (pipeline.json webtest_tools_available false): the browser check is recorded as skipped (UNVERIFIED-WEB), not run",
+        "no browser tools in headless sessions: the browser check is recorded as skipped (UNVERIFIED-WEB), not run",
     )
 
 
@@ -174,24 +170,11 @@ def _no_browser_tools(report) -> bool:
     return bool(re.search(WEBTEST_NO_TOOLS_RE, read_text(report), re.IGNORECASE))
 
 
-def _fallback_steps(cfg, sid):
-    """One script step per webtest_fallback_cmd, run in place of a browser check that could not run."""
-    for n, cmd in enumerate(webtest_fallback_cmds(cfg), 1):
-        yield [step(f"{sid}-fb{n}", "script", None, cmd, {DONE}, None, "fallback for the browser check that could not run (no browser tools)")]
-
-
-def _no_tools_steps(a, cfg, ids, sid):
-    """Steps for a batch whose browser check could not run: the UNVERIFIED-WEB skip for its tasks, then the fallback steps."""
-    yield [_webskip_step(a, ids, sid)]
-    yield from _fallback_steps(cfg, sid)
-
-
 def _web_test_phases(a, cfg, tasks, evs):
     """Browser check in batches, then one fix round for the FAILs, one re-check of every batch that failed or stayed unverified, and a check of the tasks the fix round added."""
-    # preflight: no browser tools in the session (none listed, or none matching webtest_requires_tools): record the skip visibly (UNVERIFIED-WEB) and run the fallback, do not dispatch a session that can only BLOCK
-    if webtest_tools_missing(cfg, webtest_listed_tools(cfg)):
+    # no browser tools in a session: record the skip visibly (UNVERIFIED-WEB), do not dispatch a session that can only BLOCK
+    if browser_tools.missing():
         yield [_webskip_step(a, [i for b in _ui_batches(a, cfg, tasks) for i in b])]
-        yield from _fallback_steps(cfg, WEBTEST_STEP)
         return
     orig, added = _split_fix_tasks(evs, tasks)
     batches = _ui_batches(a, cfg, orig)
@@ -204,7 +187,7 @@ def _web_test_phases(a, cfg, tasks, evs):
     for k in bad:
         report = last_report(evs, _web_test_id(k))
         if last_verdict(evs, _web_test_id(k)) == BLOCKED and _no_browser_tools(report):
-            yield from _no_tools_steps(a, cfg, batches[k], _web_test_id(k, True))
+            yield [_webskip_step(a, batches[k], _web_test_id(k, True))]
             continue
         yield [_web_test_step(a, cfg, ", ".join(batches[k]), _web_test_id(k, True), {PASS}, prev=report)]
     for k, ids in enumerate(_ui_batches(a, cfg, added, fallback=False) if added else []):

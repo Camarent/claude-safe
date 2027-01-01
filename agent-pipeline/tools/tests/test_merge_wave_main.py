@@ -33,7 +33,7 @@ class MergeWaveMainTest(unittest.TestCase):
         os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
         self.log = f"{self.t}/.work/s/orch.jsonl"
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev", "worktrees": True, "gates": [{"name": "t", "cmd": "true"}]}, f)
         with open(f"{self.t}/.work/s/TASKS.md", "w") as f:
             f.write(f"- {T1} first\n- {T2} second\n\n## Graph\nGraph: depends\n")

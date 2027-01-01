@@ -24,7 +24,7 @@ class EntryBriefTest(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1", "ORCH_NO_INDEX": "1"})
         env.start()
         self.addCleanup(env.stop)
-        self.write("pipeline.json", json.dumps({"worktrees": False, "testrun": False, "qualityrun": False}))
+        self.write("pipeline.local.json", json.dumps({"worktrees": False, "testrun": False, "qualityrun": False}))
         self.write(".work/f/feedback/entries.md", f"{LINE}\n{OTHER}\n")
         self.write(".work/f/task-1.md", "# task-1: L7: keep the rows\n\nTest: x\nDone: rows stay\n")
         self.write(".work/f/task-2.md", "# task-2: clean up\n\nTest: x\nDone: tidy\n")

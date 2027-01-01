@@ -52,7 +52,7 @@ class GuidelinesBriefTest(unittest.TestCase):
         with open(t, "w", encoding="utf-8") as f:
             f.write(task_text)
         if pipeline_json is not None:
-            with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
+            with open(os.path.join(self.root, "pipeline.local.json"), "w", encoding="utf-8") as f:
                 json.dump(pipeline_json, f)
         wt = os.path.join(self.root, ".wt", "s", TASK_ID, "repo")
         info = {"branch": "job/s-" + TASK_ID, "repos": {"repo": wt}, "base": "dev"}

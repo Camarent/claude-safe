@@ -20,14 +20,12 @@ from pipeline.configuration import (
     ENV_PUBLIC_FORBIDDEN_WORDS,
     PUBLIC_FORBIDDEN_WORDS_DEFAULT,
     PUBLIC_FORBIDDEN_WORDS_KEY,
-    PUBLIC_INTERNAL_PATHS_DEFAULT,
-    PUBLIC_INTERNAL_PATHS_KEY,
+    PUBLIC_INTERNAL_PATHS,
     PUBLIC_NAME_HASHES_DEFAULT,
     PUBLIC_NAME_HASHES_KEY,
     PUBLIC_ROOT_ALLOWED_FILES_DEFAULT,
     PUBLIC_ROOT_ALLOWED_FILES_KEY,
-    PUBLIC_WORDS_BASELINE_DEFAULT,
-    PUBLIC_WORDS_BASELINE_KEY,
+    PUBLIC_WORDS_BASELINE,
     PUBLIC_WORDS_SKIP_FILES_DEFAULT,
     PUBLIC_WORDS_SKIP_FILES_KEY,
     project,
@@ -55,13 +53,13 @@ def _keys(found):
 
 
 def _rule_found(d, repo, skip):
-    """-> the rule records of `repo` for the public_name_hashes, public_root_allowed_files and public_internal_paths settings."""
+    """-> the rule records of `repo` for the public_name_hashes and public_root_allowed_files settings and the PUBLIC_INTERNAL_PATHS."""
     cfg = project(d)
     return public_words.rule_records(
         repo,
         cfg.get(PUBLIC_ROOT_ALLOWED_FILES_KEY, PUBLIC_ROOT_ALLOWED_FILES_DEFAULT),
         cfg.get(PUBLIC_NAME_HASHES_KEY, PUBLIC_NAME_HASHES_DEFAULT),
-        cfg.get(PUBLIC_INTERNAL_PATHS_KEY, PUBLIC_INTERNAL_PATHS_DEFAULT),
+        PUBLIC_INTERNAL_PATHS,
         skip,
     )
 
@@ -82,7 +80,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     d = os.path.abspath(a.dir)
     repo = repo_dir(d, project(d))
-    baseline_rel = project(d).get(PUBLIC_WORDS_BASELINE_KEY, PUBLIC_WORDS_BASELINE_DEFAULT)
+    baseline_rel = PUBLIC_WORDS_BASELINE
     path = os.path.join(repo, baseline_rel)
     try:
         # the baseline file is generated output, never scanned: its key lines would match themselves

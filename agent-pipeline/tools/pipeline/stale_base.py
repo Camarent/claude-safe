@@ -5,7 +5,6 @@ import subprocess
 
 from . import cli_orch_verdicts, worktree_refresh
 from .configuration import (
-    CAUSE_JOB_CHECK,
     CAUSE_RELATED_TESTS,
     CAUSE_TASK_GATES,
     CAUSE_TEST_RUN,
@@ -22,7 +21,7 @@ from .event_cause import cause
 from .util import append_event
 
 STALE_BASE_KEY = "stale_base"  # retry event key: the check runs again because the job branch was rebased after its red
-RERUN_CAUSES = (CAUSE_TASK_GATES, CAUSE_TEST_RUN, CAUSE_JOB_CHECK, CAUSE_RELATED_TESTS)  # the checks a newer stage can turn green
+RERUN_CAUSES = (CAUSE_TASK_GATES, CAUSE_TEST_RUN, CAUSE_RELATED_TESTS)  # the checks a newer stage can turn green
 RERUN_NOTE = "the job branch was behind the stage branch: rebased, the checks run again"
 
 
