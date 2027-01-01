@@ -59,7 +59,7 @@ BACKLOG_RETRO_PROMPT = (  # the prompt of a retro session: it files tasks and ne
     f"by the rules of {BACKLOG_ENTRY_GUIDE}. "
     "Then run `cs-backlog seen ID --cost USD --minutes M` once for the task, with the numbers of its signals. "
     "A fault of the pipeline (its agents, tools or rules) goes to the pipeline project: use `--pipeline` on each of these commands. "
-    "That backlog may be public: write no project name, path or data there, and no `--src`. "
+    "That backlog may be public: write no project name, path or data there, and no `--src`; the evidence goes in `--detail`. "
     "Write one line per root cause to {causes}: its signals, the root cause, and at the end `task <id> in the project`, "
     "`task <id> in the pipeline project` or `no task: <reason>`. Then stop."
 )

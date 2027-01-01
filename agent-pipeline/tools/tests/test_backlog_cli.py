@@ -14,7 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 import cs_backlog
 from pipeline.backlog_file import BacklogError, BacklogStore, pipeline_project
 from pipeline.backlog_state import LoopState
-from pipeline.configuration import BACKLOG_DONE_MAX, BACKLOG_ENTRY_GUIDE, BACKLOG_PROBLEM_MAX, ENV_PIPELINE_PROJECT, PIPELINE_PROJECT_FILE
+from pipeline.configuration import BACKLOG_DETAIL_MAX, BACKLOG_DONE_MAX, BACKLOG_ENTRY_GUIDE, BACKLOG_PROBLEM_MAX, ENV_PIPELINE_PROJECT, PIPELINE_PROJECT_FILE
+from pipeline.feature_entries import entries_text
 
 NOTES = Path(".notes") / "backlog.md"
 CLEAN_ENV: dict[str, str] = {}
@@ -206,10 +207,38 @@ class BacklogCliTest(unittest.TestCase):
             ["seen", "L1", "--pipeline", "--src", "fixes/a.md"],
             [*add, f"Merge stops in {self.repo.name.upper()}"],
             [*add, f"Merge stops at {Path.home()}/x"],
+            [*add, "Merge stops", "--detail", f"seen in {self.repo.name}"],
+            [*add, "Merge stops", "--detail", f"error: {Path.home()}/x is missing"],
         ):
             code, _, err = _run(argv, self.repo, env)
             self.assertEqual((code, "may be public" in err), (1, True), argv)
         self.assertEqual(_file(pipeline).read_bytes(), before)
+
+    def test_pipeline_keeps_the_evidence_text_in_the_entry_the_planner_reads(self):
+        pipeline = self._pipeline_repo()
+        env = {ENV_PIPELINE_PROJECT: str(pipeline)}
+        detail = "error: `merge_wave.py` exits 3 on an empty batch; steps: 1. skip every task, 2. merge"
+        add = ["add", "--pipeline", "--kind", "bug", "--problem", "Merge stops", "--done", "it ends", "--detail"]
+        code, out, _ = _run([*add, detail], self.repo, env)
+        self.assertEqual(code, 0)
+        self.assertEqual(_run(["seen", "L1", "--pipeline", "--cost", "2"], self.repo, env)[0], 0)
+        (entry,) = BacklogStore(_file(pipeline), "p").entries()
+        self.assertEqual((entry.detail, entry.usd), (detail, 2.0))
+        self.assertIn(f"| detail: {detail} | from: another-project", out)
+        self.assertIn(detail, entries_text([entry]))
+
+    def test_a_detail_is_refused_when_too_long_empty_broken_or_without_pipeline(self):
+        env = {ENV_PIPELINE_PROJECT: str(self._pipeline_repo())}
+        add = ["add", "--kind", "bug", "--problem", "Merge stops", "--done", "it ends", "--detail"]
+        for argv, why in (
+            ([*add, "x" * (BACKLOG_DETAIL_MAX + 1), "--pipeline"], "detail is longer than"),
+            ([*add, "one\ntwo", "--pipeline"], "line break"),
+            ([*add, " ", "--pipeline"], "detail is empty"),
+            ([*add, "words"], "name it with --src"),
+        ):
+            code, _, err = _run(argv, self.repo, env)
+            self.assertEqual((code, why in err), (1, True), (why, err))
+        self.assertFalse(_file(self.repo).exists())
 
     def test_pipeline_in_the_pipeline_project_itself_keeps_its_own_origin(self):
         pipeline = self._pipeline_repo()
