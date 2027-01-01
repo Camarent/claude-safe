@@ -1,4 +1,4 @@
-"""final-docs brief: the writer runs the links command (pipeline.json `docs_links_cmd`) and fixes links a refactor broke; pr-ready runs the same command as a gate."""
+"""final-docs brief: the writer runs the links command (pipeline.json `docs_links_cmd`) and fixes links a refactor broke; pr-ready runs the same command as a step of its check gate."""
 
 import json
 import os
@@ -10,6 +10,7 @@ from types import SimpleNamespace
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from pipeline import phases
+from tests.support.ci_drift import check_steps, repo_cfg
 
 REPO = os.path.dirname(os.path.dirname(TOOLS))
 LINKS_CMD = "scripts/dev.sh links"
@@ -45,11 +46,10 @@ class DocsStepLinks(unittest.TestCase):
         self.assertIn("write nothing. Changed files:", text)
 
     def test_pr_ready_gates_run_the_links_command(self):
-        # pr-ready runs every gate list (all_gates_of); the links gate sits in gates_final
-        with open(os.path.join(REPO, "pipeline.json"), encoding="utf-8") as f:
-            cfg = json.load(f)
-        cmds = [g["cmd"] for key in ("gates", "gates_merge", "gates_final") for g in cfg.get(key, [])]
-        self.assertIn(LINKS_CMD, cmds)
+        # pr-ready runs every gate list; the links command is a step of the check gate
+        self.assertIn("scripts/dev.sh check", [g["cmd"] for g in repo_cfg()["gates"]])
+        with open(os.path.join(REPO, "scripts", "dev.sh"), encoding="utf-8") as f:
+            self.assertIn(LINKS_CMD.split()[-1], check_steps(f.read()))
 
 
 if __name__ == "__main__":
