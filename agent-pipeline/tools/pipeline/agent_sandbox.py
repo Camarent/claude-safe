@@ -379,6 +379,12 @@ def _scope(box, worktree, roots) -> Scope:
     return Scope(found, writable=in_place, in_place=in_place, closed=closed)
 
 
+def _unpopulated(worktree) -> list[str]:
+    """-> the folders of the submodules of WORKTREE that hold no `.git` yet, read-only for the session: a `.git` it plants there would be a repo git runs."""
+    folders = (os.path.join(worktree, path) for path in gitx.gitlinks(worktree))
+    return [p for p in folders if not os.path.lexists(os.path.join(p, sandbox_git.DOT_GIT)) and not os.path.islink(p)]
+
+
 @contextlib.contextmanager
 def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[Start]:
     """The start of the command of BOX inside its sandbox. When it is over, in this order: every process in it has ended, the `.git` entries the
@@ -409,7 +415,7 @@ def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[S
         uppers = _layers(mounts, {*map(os.path.dirname, files), *filter(None, (scratch, plan))}, private)
         boxes = _git(mounts, box, private, scope.found)
         _git_settings(mounts, box, private)
-        shut = sandbox_main.shut(scope.closed, guard) if scope.in_place else []
+        shut = [*(sandbox_main.shut(scope.closed, guard) if scope.in_place else []), *_unpopulated(worktree)]
         kept = [*strays.before, *(os.path.join(c.path, sandbox_git.DOT_GIT) for c in changed), *scope.closed]
         with sandbox_main.present(shut), sandbox_git.marked(changed, (worktree, scratch), os.path.basename(private), kept):
             mounts.bind(RW, guard.pinned)

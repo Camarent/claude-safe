@@ -670,5 +670,43 @@ print(urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/").status, 
         self.assertEqual(self.python(code)[0], "200")
 
 
+class UnpopulatedMountTest(TreeCase):
+    """entered() mounts the unpopulated submodule folder of the worktree read-only, and leaves a populated one writable."""
+
+    def setUp(self):
+        super().setUp()
+        git(self.worktree, "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},unpopulated")
+        git(self.worktree, "update-index", "--add", "--cacheinfo", f"160000,{'2' * 40},populated")
+        (self.worktree / "unpopulated").mkdir()
+        (self.worktree / "populated").mkdir()
+        (self.worktree / "populated" / ".git").write_text("gitdir: ../.git/modules/populated\n")
+
+    def test_an_unpopulated_submodule_folder_is_mounted_read_only_in_the_session(self):
+        kinds = self.mounted()
+        self.assertEqual(kinds.get(str(self.worktree / "unpopulated")), "--ro-bind")
+
+    def test_a_populated_submodule_folder_is_not_mounted_read_only_by_this_rule(self):
+        kinds = self.mounted()
+        self.assertNotEqual(kinds.get(str(self.worktree / "populated")), "--ro-bind")
+
+
+class UnpopulatedSubmoduleTest(unittest.TestCase):
+    """A submodule folder with no `.git` of its own is read-only for a session, so the session cannot plant one there; a populated one stays writable."""
+
+    def setUp(self):
+        self.tree = Path(os.path.realpath(tracked_mkdtemp()))
+        subprocess.run(["git", "init", "-q", str(self.tree)], check=True, capture_output=True)
+        for name in ("populated", "unpopulated"):
+            subprocess.run(["git", "-C", str(self.tree), "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},{name}"], check=True, capture_output=True)
+        (self.tree / "populated").mkdir()
+        (self.tree / "populated" / ".git").write_text("gitdir: ../.git/modules/populated\n")
+
+    def test_an_unpopulated_submodule_folder_is_read_only_for_the_session(self):
+        self.assertEqual(agent_sandbox._unpopulated(str(self.tree)), [str(self.tree / "unpopulated")])
+
+    def test_a_populated_submodule_folder_stays_writable(self):
+        self.assertNotIn(str(self.tree / "populated"), agent_sandbox._unpopulated(str(self.tree)))
+
+
 if __name__ == "__main__":
     unittest.main()

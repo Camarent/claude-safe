@@ -125,18 +125,45 @@ class StillOwnRepoTest(NestedGitCase):
 
 
 class SubmoduleOptionTest(NestedGitCase):
-    def test_a_status_of_the_outer_repo_runs_nothing_from_an_unpopulated_submodule_folder(self):
+    """The outer repo of a session has an unpopulated submodule SUBM: a planted `.git` there runs MARKER when git status enters it."""
+
+    def setUp(self):
+        super().setUp()
         self.running_mark(self.enclosing_git)
         (self.enclosing_git / f"{SESSION_MARK}-{MARK_NAME}").write_text("")
         self.addCleanup(lambda: (self.enclosing_git / f"{SESSION_MARK}-{MARK_NAME}").unlink(missing_ok=True))
-        git(self.proj, "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},subm")
-        unpopulated = self.proj / "subm"
-        unpopulated.mkdir()
-        git(unpopulated, "init", "-q")
-        git(unpopulated, "config", "core.fsmonitor", str(self.root / "monitor.sh"))
+        self.unpopulated = self.proj / "subm"
+        self.unpopulated.mkdir()
+        git(self.unpopulated, "init", "-q")
+        (self.unpopulated / "tracked").write_text("x\n")
+        git(self.unpopulated, "add", "tracked")
+        git(self.unpopulated, "commit", "-q", "-m", "sub")
+        sub_head = subprocess.run(["git", "-C", str(self.unpopulated), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+        git(self.proj, "update-index", "--add", "--cacheinfo", f"160000,{sub_head},subm")
+        git(self.proj, "commit", "-q", "-m", "gitlink")
+        git(self.unpopulated, "config", "filter.mark.clean", str(self.root / "monitor.sh"))
+        (self.unpopulated / ".gitattributes").write_text("tracked filter=mark\n")
+        (self.unpopulated / "tracked").write_text("y\n")  # same size: git hashes it to compare, which runs the clean filter
+
+    def ignore_none_section(self, name):
+        (self.proj / ".gitmodules").write_text(f'[submodule "{name}"]\n\tpath = subm\n\tignore = none\n')
+
+    def test_a_status_of_the_outer_repo_runs_nothing_from_an_unpopulated_submodule_folder(self):
+        self.ignore_none_section("subm")
         gitx.run(self.proj, "status")
         self.assertFalse(self.marker.exists())
         self.assertIn("diff.ignoreSubmodules=dirty", gitx._safe_args(self.proj))
+
+    def test_a_submodule_section_named_otherwise_than_its_folder_runs_nothing_either(self):
+        self.ignore_none_section("other")
+        gitx.run(self.proj, "status")
+        self.assertFalse(self.marker.exists())
+
+    def test_the_safe_args_set_the_ignore_of_each_gitlink_path_and_of_each_section_name(self):
+        self.ignore_none_section("other")
+        args = gitx._safe_args(self.proj)
+        self.assertIn("submodule.subm.ignore=dirty", args)
+        self.assertIn("submodule.other.ignore=dirty", args)
 
 
 if __name__ == "__main__":

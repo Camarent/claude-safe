@@ -20,7 +20,7 @@ from .configuration import (
     GIT_SAFE_DIR_ARGS,
     GIT_TIMEOUT_S,
 )
-from .configuration.sandbox import RUNNING_MARK, SESSION_GIT_ARGS, SESSION_MARK
+from .configuration.sandbox import GITLINK_MODE, RUNNING_MARK, SESSION_GIT_ARGS, SESSION_MARK
 
 
 def _read_marks(git_folder, prefix) -> list[str] | None:
@@ -75,10 +75,47 @@ def _session_args(repo) -> tuple[str, ...]:
         own = _git_folder(folder)
         writable = _marked(own) if own else None
         if writable is not None:
-            args = (*SESSION_GIT_ARGS, *(_hooks_args(folder, own, writable) if nearest and writable else args[len(SESSION_GIT_ARGS) :]))
+            kept = args[len(SESSION_GIT_ARGS) :]
+            args = (*SESSION_GIT_ARGS, *(_hooks_args(folder, own, writable) if nearest and writable else kept), *_submodule_args(folder))
         nearest = nearest and not own
         if folder == (folder := os.path.dirname(folder)):
             return args
+
+
+def _submodule_args(folder) -> tuple[str, ...]:
+    """-> one `-c submodule.<name>.ignore=dirty` per submodule name of the checkout FOLDER: each gitlink path of its index,
+    and each name its .gitmodules gives a path. A command-line setting beats the .gitmodules the session can write
+    (ignore = none), which diff.ignoreSubmodules does not."""
+    keys: set[str] = set(gitlinks(folder))
+    named = subprocess.run(
+        ["git", *SESSION_GIT_ARGS, "config", "--file", os.path.join(folder, ".gitmodules"), "--get-regexp", r"^submodule\..*\.path$"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=GIT_QUICK_TIMEOUT_S,
+        check=False,
+    )
+    for line in named.stdout.splitlines():
+        keys.add(line.split(" ", 1)[0].removeprefix("submodule.").removesuffix(".path"))
+    return tuple(arg for key in sorted(keys) for arg in ("-c", f"submodule.{key}.ignore=dirty"))
+
+
+def gitlinks(folder) -> list[str]:
+    """-> the paths of the submodules (gitlink entries) in the index of the checkout FOLDER, [] when it has none or git cannot list it."""
+    listed = subprocess.run(
+        ["git", *GIT_SAFE_DIR_ARGS, *SESSION_GIT_ARGS, "-C", folder, "ls-files", "-s", "-z"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=GIT_QUICK_TIMEOUT_S,
+        check=False,
+    )
+    paths: list[str] = []
+    for entry in listed.stdout.split("\0"):
+        meta, sep, path = entry.partition("\t")
+        if sep and meta.startswith(GITLINK_MODE):
+            paths.append(path)
+    return paths
 
 
 def _hooks_args(folder, own, writable) -> tuple[str, ...]:
