@@ -6,24 +6,25 @@ import shlex
 from collections.abc import Sequence
 
 from .configuration import (
-    END_OF_OPTS,
+    MARKER_MODULE_OPT,
     MARKER_NODE_SEP,
     MARKER_OPT,
     MARKER_PYTEST_PATH_SUFFIXES,
     MARKER_PYTEST_WORDS,
     MARKER_TEST_FILE_SUFFIX,
+    MARKER_VALUE_OPTS,
 )
 from .shellwords import split_commands
 
 
 def _pytest_args(toks: Sequence[str]) -> list[str] | None:
     """-> the tokens after the pytest command word, None when the command is not pytest."""
-    for i, tok in enumerate(toks):
-        # `--with pytest`: the word is an option's value; a bare `--` (end of options) takes no value, so `cs-qrun -- pytest` is a pytest word
-        valued_by_option = i > 0 and toks[i - 1].startswith("-") and toks[i - 1] not in (MARKER_OPT, END_OF_OPTS)
-        if (tok in MARKER_PYTEST_WORDS or tok.endswith(MARKER_PYTEST_PATH_SUFFIXES)) and not valued_by_option:
-            return list(toks[i + 1 :])
-    return None
+    words = [i for i, tok in enumerate(toks) if tok in MARKER_PYTEST_WORDS or tok.endswith(MARKER_PYTEST_PATH_SUFFIXES)]
+    # `python -m pytest` is the command wherever it stands; else the first pytest word that no option takes as its value
+    at = next((i for i in words if i > 0 and toks[i - 1] == MARKER_MODULE_OPT), None)
+    if at is None:
+        at = next((i for i in words if i == 0 or toks[i - 1] not in MARKER_VALUE_OPTS), None)
+    return None if at is None else list(toks[at + 1 :])
 
 
 def pytest_parts(line: str) -> list[tuple[str | None, list[str]]]:
