@@ -57,6 +57,7 @@ _SUBMODULES = (
     "planning_wiring",
     "plan_chain",
     "project",
+    "project_file",
     "provider_literals",
     "public",
     "publish",

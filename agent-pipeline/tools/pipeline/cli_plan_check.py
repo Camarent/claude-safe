@@ -1,8 +1,9 @@
 """cs-plan check command: the marked check report and `check --fix` (plan_fix.fix_stage before the check). Split out of cli_plan. The removed `rewave` command only refuses (cmd_rewave_removed)."""
 
+import os
 import sys
 
-from . import plan_check_feature, plan_check_stage, plan_check_task, plan_fix
+from . import plan_check_feature, plan_check_stage, plan_check_task, plan_fix, settings_notice
 from . import plan_files as pf
 from .plan_problem import Problem, level_mark
 
@@ -32,6 +33,7 @@ def cmd_check(a) -> int:
     if a.fix and not a.stage:
         raise pf.PlanError("check --fix repairs one stage: use --stage")
     d = pf.stage_dir(a) if a.stage else pf.feature_dir(a)
+    settings_notice.tell(a.dir, os.environ)
     if a.fix:
         fixed, notes = plan_fix.fix_stage_report(d, plan_check_task.repo_of(d))
         for tid in fixed:

@@ -3,7 +3,6 @@
 
 import argparse
 import contextlib
-import json
 import os
 import re
 import shlex
@@ -44,10 +43,12 @@ from pipeline.configuration import (
     QRUN_TMP_PREFIX,
     TEST_ENV_KEY,
     TEST_RUNNERS,
+    ConfigError,
     setting_key,
     test_runners,
     tool_setting,
 )
+from pipeline.configuration.project_file import read_internal
 from pipeline.scratch import dead_owner_dirs, new_scratch_dir
 from pipeline.util import command_timeout, script_limit_name, script_timeout, write_text
 from qrun_parts import (
@@ -64,7 +65,8 @@ PR_SET_CHILD_SUBREAPER = 36  # prctl option (Linux): orphaned descendants repare
 
 
 def _nearest_pipeline():
-    """-> (dir, cfg) of the nearest pipeline.json above the cwd; (None, {}) when there is none or it is not a JSON object."""
+    """-> (dir, cfg) of the nearest pipeline.json above the cwd; (None, {}) when there is none or it is not a JSON object. ConfigError for a wrong
+    key or value: without the test variables of the file a run could be green and prove nothing."""
     d = os.getcwd()
     while True:
         path = os.path.join(d, "pipeline.json")
@@ -75,7 +77,9 @@ def _nearest_pipeline():
         d = os.path.dirname(d)
     try:
         with open(path, encoding="utf-8") as f:
-            cfg = json.load(f)
+            cfg = read_internal(f.read())
+    except ConfigError:
+        raise
     except (OSError, ValueError):
         return None, {}
     return (d, cfg) if isinstance(cfg, dict) else (None, {})
@@ -379,6 +383,17 @@ def _clean_tree(folder):
 
 
 def main(argv=None):
+    """-> the exit code of the command, 2 when nothing was run: no command, a wrong settings file, no scratch Postgres."""
+    try:
+        return _main(argv)
+    except ConfigError as e:
+        print(f"qrun: nothing was run: {e}", file=sys.stderr)
+    except _PgError as e:
+        print(e, file=sys.stderr)
+    return 2
+
+
+def _main(argv):
     ap = argparse.ArgumentParser(prog="qrun")
     ap.add_argument("--log")
     ap.add_argument("--max-lines", type=int, default=40)
@@ -391,6 +406,7 @@ def main(argv=None):
     if not cmd:
         print("qrun: no command", file=sys.stderr)
         return 2
+    env_setting = _test_env_setting()  # before anything starts: a wrong settings file runs no command
     # pid reuse must not overwrite an older log a report points to; follows TMPDIR, so a test run's scratch dir collects the logs
     log = a.log or os.path.join(tempfile.gettempdir(), f"qrun-{os.getpid()}-{time.time_ns()}.log")
     if not a.log:
@@ -406,23 +422,17 @@ def main(argv=None):
         clean_tree = _clean_tree(_tested_folder(cmd_argv[0], cwd))
     cmd = _parallelize(cmd, cwd)
     level = "parallel" if cmd != cmd_argv else "serial"  # _parallelize swapped in ptest
-    try:
-        with contextlib.ExitStack() as stack:
-            deadline = time.monotonic() + _timeout()  # one budget for the wait for workers, the start command and the run
-            cmd, extra_env = stack.enter_context(_workers(cmd))
-            started = time.monotonic()  # with its workers: the wait for them is not the run's own time
-            if a.postgres:
-                extra_env = {**extra_env, **stack.enter_context(_postgres(deadline))}
-            lines, rc = _run(cmd, log, extra_env, deadline)
-    except _PgError as e:
-        print(e, file=sys.stderr)
-        return 2
+    with contextlib.ExitStack() as stack:
+        deadline = time.monotonic() + _timeout()  # one budget for the wait for workers, the start command and the run
+        cmd, extra_env = stack.enter_context(_workers(cmd))
+        started = time.monotonic()  # with its workers: the wait for them is not the run's own time
+        if a.postgres:
+            extra_env = {**extra_env, **stack.enter_context(_postgres(deadline))}
+        lines, rc = _run(cmd, log, extra_env, deadline)
     if rc == 0:
         slow_suite.note_step_pass(cwd, time.monotonic() - started)
     if recording:
-        _record_run(
-            cwd, cmd_argv, rc, tree, secs=round(time.monotonic() - started, 3), level=level, kind=os.environ.get(ENV_GATE_KIND), env=_test_env_setting()
-        )
+        _record_run(cwd, cmd_argv, rc, tree, secs=round(time.monotonic() - started, 3), level=level, kind=os.environ.get(ENV_GATE_KIND), env=env_setting)
     sm = summary(lines)
     if rc == 0:
         out, code = _report_ok(lines, sm, log)
