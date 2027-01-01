@@ -69,7 +69,8 @@ class SessionFieldsTest(unittest.TestCase):
         rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turns=5, turn_cap=40, sid="sess-missing"))
         self.assertEqual((rec[SESS_TURN_CAP], rec[SESS_CAP_HIT]), (40, False))
 
-    def test_cap_hit_true_when_claude_reports_it_without_transcript(self):
+    def test_cap_hit_true_when_claude_reports_it_though_answers_stay_below_warning(self):
+        write_transcript(self.projects, warn_turn(20))
         rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage(turn_cap=20, cap_hit=True))
         self.assertIs(rec[SESS_CAP_HIT], True)
 
