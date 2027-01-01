@@ -41,6 +41,7 @@ _SUBMODULES = (
     "blocked_notice",
     "layout",
     "limits",
+    "net_filter",
     "limits_run",
     "literals",
     "merge_steps",
@@ -56,6 +57,7 @@ _SUBMODULES = (
     "planning_wiring",
     "plan_chain",
     "project",
+    "project_file",
     "provider_literals",
     "public",
     "publish",
@@ -71,7 +73,8 @@ _SUBMODULES = (
     "step_texts",
     "tuning",
     "verdicts",
-    "vibe_sandbox",
+    "sandbox",
+    "vibe_guard",
 )
 
 

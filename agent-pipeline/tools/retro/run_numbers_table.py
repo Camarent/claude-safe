@@ -3,6 +3,8 @@
 from collections.abc import Sequence
 from typing import Any
 
+from pipeline.configuration.event_causes import EVENT_LATE_KEY
+
 SEVERITIES = ("wrong", "risky", "nit")  # the counts an audit report carries, blocking ones first
 NOT_RECORDED = "-"
 
@@ -64,7 +66,8 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
         "Reviews": {
             "failed": f"{reviews['failed']} of {reviews['all']} ({_pct(reviews['failed_share'])})",
             "escalated": str(reviews["escalated"]),
-            **{f"round {k}, failed": f"{r['failed']} of {r['all']}" for k, r in reviews["by_round"].items()},
+            "late findings": str(reviews[EVENT_LATE_KEY]),
+            **{f"round {k}, failed": f"{r['failed']} of {r['all']}, {_count(r[EVENT_LATE_KEY], 'late finding')}" for k, r in reviews["by_round"].items()},
         },
         "Stops": {"all": str(stops["all"]), **{k: str(v) for k, v in stops["by_cause"].items()}},
         "Escalations": {"all": f"${escalations['usd']:.2f}, {_count(escalations['all'], 'session')}", **_money(escalations["by_role"])},

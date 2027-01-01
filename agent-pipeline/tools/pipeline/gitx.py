@@ -20,7 +20,7 @@ from .configuration import (
     GIT_SAFE_DIR_ARGS,
     GIT_TIMEOUT_S,
 )
-from .configuration.vibe_sandbox import SESSION_GIT_ARGS, SESSION_MARK
+from .configuration.sandbox import SESSION_GIT_ARGS, SESSION_MARK
 
 
 def _marked(git_folder) -> list[str] | None:

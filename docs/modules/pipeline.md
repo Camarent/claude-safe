@@ -51,9 +51,11 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [steps_phase.py](../../agent-pipeline/tools/pipeline/steps_phase.py) - parallel phase steps and the web-tester flow.
 - [vibe_brace.py](../../agent-pipeline/tools/pipeline/vibe_brace.py) - Vibe bash words the shell may expand unseen.
 - [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
-- [vibe_sandbox.py](../../agent-pipeline/tools/pipeline/vibe_sandbox.py) - the bubblewrap sandbox around a Vibe session; its folder lists are in [configuration/vibe_sandbox.py](../../agent-pipeline/tools/pipeline/configuration/vibe_sandbox.py).
-- [vibe_git_box.py](../../agent-pipeline/tools/pipeline/vibe_git_box.py) - the private git folder of a sandboxed Vibe session; after it, only the new commits of its branch are taken over.
-- [vibe_main.py](../../agent-pipeline/tools/pipeline/vibe_main.py) - what such a session may change in the main checkout, and the guard of the project's hooks there.
+- [agent_sandbox.py](../../agent-pipeline/tools/pipeline/agent_sandbox.py) - the bubblewrap sandbox around an agent session, whatever agent program runs in it; its folder lists are in [configuration/sandbox.py](../../agent-pipeline/tools/pipeline/configuration/sandbox.py).
+- [net_filter.py](../../agent-pipeline/tools/pipeline/net_filter.py) - the proxy that is the only way out of the network namespace of a sandboxed agent session: port 443 of the allowed hosts; [net_join.py](../../agent-pipeline/tools/pipeline/net_join.py) is its part inside.
+- [sandbox_host.py](../../agent-pipeline/tools/pipeline/sandbox_host.py) - what the host gives such a session: the whole sandbox, one with an open network (no session runs then), or none.
+- [sandbox_git.py](../../agent-pipeline/tools/pipeline/sandbox_git.py) - the private git folder of a sandboxed agent session; after it, only the new commits of its branch are taken over.
+- [sandbox_main.py](../../agent-pipeline/tools/pipeline/sandbox_main.py) - what such a session may change in the main checkout, and the guard of the project's hooks there.
 - [vibe_behaviour.py](../../agent-pipeline/tools/pipeline/vibe_behaviour.py) - the Vibe bash rules that are not about paths (commit, push, test runs).
 - [worktree_marks.py](../../agent-pipeline/tools/pipeline/worktree_marks.py) - merged and review state of a job worktree.
 - [worktree_refresh.py](../../agent-pipeline/tools/pipeline/worktree_refresh.py) - refresh of a job worktree onto its stage branch.
@@ -72,7 +74,8 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [examiner.py](../../agent-pipeline/tools/pipeline/examiner.py) - examiner steps, their brief and the verdict taken from the report.
 - [project_commands.py](../../agent-pipeline/tools/pipeline/project_commands.py) - the project's own commands and the scratch rule in the examiner brief.
 - [fix_scope.py](../../agent-pipeline/tools/pipeline/fix_scope.py) - entry scope of a fix plan after an examiner.
-- [open_findings.py](../../agent-pipeline/tools/pipeline/open_findings.py) - ids of blocking audit findings, and what a fix plan and a re-audit answer to each.
+- [open_findings.py](../../agent-pipeline/tools/pipeline/open_findings.py) - ids of blocking audit and review findings, and what a fix plan, a re-audit and a later review round answer to each.
+- [review_rounds.py](../../agent-pipeline/tools/pipeline/review_rounds.py) - a later review round of a task: the earlier findings, the change since the last review, the count of late findings.
 - [fix_cover.py](../../agent-pipeline/tools/pipeline/fix_cover.py) - each blocking finding is answered by the fix plan, and the notes of a round share one task.
 - [ranked_lines.py](../../agent-pipeline/tools/pipeline/ranked_lines.py) - the findings the text of an audit report ranks as blocking.
 - [plan_drop.py](../../agent-pipeline/tools/pipeline/plan_drop.py) - puts a task a fix plan added, and that has not started, into another one.
@@ -81,6 +84,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [examiner_checkout.py](../../agent-pipeline/tools/pipeline/examiner_checkout.py) - names what an examiner changed in the main checkout.
 - [feature_review.py](../../agent-pipeline/tools/pipeline/feature_review.py) - the plan review of one phase: reviewer, fix round and the step for the gaps still named.
 - [turn_caps.py](../../agent-pipeline/tools/pipeline/turn_caps.py) - turn cap of an auditor, reviewer or examiner session: its size, the text that names it and the hook that warns before it.
+- [plan_fix_check.py](../../agent-pipeline/tools/pipeline/plan_fix_check.py) - script step that checks a task file after the architect corrected it in the middle of a stage.
 - [review_size.py](../../agent-pipeline/tools/pipeline/review_size.py) - changed lines of a diff without generated files; the turn cap grows with them.
 - [unfinished.py](../../agent-pipeline/tools/pipeline/unfinished.py) - verdict of a check that its turn cap stopped: an `unchecked` list of a session that reached the warning, or a session cut with no report.
 - [audit_scan_phases.py](../../agent-pipeline/tools/pipeline/audit_scan_phases.py) - scans and open PR alerts before the audits.

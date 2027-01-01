@@ -1,0 +1,23 @@
+{
+  "worktrees": true,
+  "gates": [
+    {
+      "name": "check-all",
+      "cmd": "cs-qrun -- bash scripts/check-all.sh"
+    }
+  ],
+  "ci_drift_ignore": [
+    "shellcheck bin/appctl",
+    "curl -fsSL",
+    "./gitleaks detect"
+  ],
+  "affected_test_cmd": {
+    "tests/test_*.py": "env PYTHONPATH=tests python3 -m unittest {files}"
+  },
+  "affected_test_empty_exits": [
+    5
+  ],
+  "dev_gate_full_cmds": [
+    "bash scripts/check-all.sh"
+  ]
+}

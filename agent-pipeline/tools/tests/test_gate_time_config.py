@@ -1,7 +1,8 @@
-"""Gate settings: gate_time_warn_s, gates_merge (empty), merge_only_tests, dev_gate_full_cmds and dev_gate_repeat_max read through configuration.project()."""
+"""Gate settings: gate_time_warn_s, gates_merge (the guard tests), merge_only_tests, dev_gate_full_cmds and dev_gate_repeat_max read through configuration.project()."""
 
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -110,8 +111,16 @@ class TestRepoGates(unittest.TestCase):
             ],
         )
 
-    def test_gates_merge_is_empty(self):
-        self.assertEqual(merge_gates_of(self.cfg), [])
+    def test_gates_merge_runs_guard_tests_that_the_check_gate_does_not(self):
+        (gate,) = merge_gates_of(self.cfg)
+        names = gate["cmd"].removeprefix(f"{DEV_SCRIPT} test ").split()
+        with open(os.path.join(REPO, DEV_SCRIPT), encoding="utf-8") as f:
+            in_check = set(re.findall(r"test_\w+\.py", f.read()))  # every test file a step of the script names
+        in_check |= set(os.listdir(os.path.join(TOOLS, "tests", "integration")))  # the itest step runs the folder
+        self.assertIn("test_no_raw_git.py", names)
+        self.assertLessEqual({"test_module_shape.py", "test_agent_rules.py", "test_real_project.py"}, in_check)  # treeguards, agentcap, itest
+        self.assertEqual([n for n in names if not os.path.isfile(os.path.join(TOOLS, "tests", n))], [])
+        self.assertEqual(sorted(set(names) & in_check), [])
 
 
 class TestNoDevGateLiterals(unittest.TestCase):

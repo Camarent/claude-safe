@@ -35,10 +35,10 @@ from .overload import OVERLOAD_WAITS_S
 from .pipeline_src import PIPELINE_SRC_DIR
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, CI_PATH_LEGACY_KEY, PR_GATE_TIMEOUT_S, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
+from .project_file import TOOL_SETTINGS_KEY
 from .provider_literals import names, provider_fallback, provider_routes, providers
 from .setting_parsers import PAIR_FIELDS, PRICE_ROW_FIELDS, VIBE_PRICE_ROW_FIELDS, count_setting, non_negative, positive, text
 
-TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
 LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")  # agent-file lines that teach lp navigation (vibe_prompt)
 ASK_PATH_RE = re.compile(r"\S+\.md\b")  # a report file named in a BLOCKED ask (cli_wave_ask, feature_retro)
 
@@ -84,6 +84,7 @@ PRICES_TABLE = (
 CLAUDE_PROVIDER = "claude"  # the provider every role runs on unless the router names another (providers.py)
 VIBE_PROVIDER = "vibe"  # the Mistral Vibe provider (provider_vibe.py)
 KNOWN_PROVIDERS = (CLAUDE_PROVIDER, VIBE_PROVIDER)  # every provider the code knows; the PROVIDERS setting enables a subset
+PROVIDER_API_HOSTS = {VIBE_PROVIDER: ("api.mistral.ai",)}  # the hosts a sandboxed session of a provider reaches, on port 443; no other (net_filter.py)
 MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on
 PROVIDERS = (
     CLAUDE_PROVIDER,

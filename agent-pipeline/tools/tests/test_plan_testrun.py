@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_dryrun, plan_testrun
@@ -93,6 +94,14 @@ class Stage(unittest.TestCase):
         self.assertEqual(calls, ["pytest -q tests/test_gone.py", "pytest -q tests/test_new.py"])
         self.assertEqual(len(probs), 1)
         self.assertIn(f"{TASK_1}", probs[0])
+
+    def test_an_exit_that_the_project_calls_empty_is_a_problem(self):
+        Path(self.root, "pipeline.json").write_text('{"affected_test_empty_exits": [5]}', encoding="utf-8")
+        self.task(f"{TASK_1}", "runner web/page.test.ts -m browser")
+        run, _ = self.fake({"runner web/page.test.ts -m browser": (5, "0 selected")})
+        _n, probs = plan_testrun.testrun_stage(self.d, self.root, runner=run)
+        self.assertEqual(len(probs), 1)
+        self.assertIn("matched no test", probs[0])
 
     def test_skips_webtest_and_report(self):
         self.task(f"{TASK_1}", "pytest -q x", kind="webtest")

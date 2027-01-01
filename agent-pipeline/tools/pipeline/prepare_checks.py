@@ -1,6 +1,5 @@
 """prepare-repo checks that only REPORT: malformed AUDIT.md audit-tools lines, a missing `worktrees` setting, gate tools missing from PATH. Nothing is written or installed here."""
 
-import json
 import os
 import re
 import shlex
@@ -26,6 +25,7 @@ from .configuration import (
     project,
 )
 from .configuration.errors import ConfigError
+from .configuration.project_file import read_internal
 from .configuration.release import (
     RELEASE_EXTRA_WORKFLOW,
     RELEASE_FILE_PATH,
@@ -73,7 +73,7 @@ def worktrees_missing(repo: str) -> bool:
     if not os.path.exists(path):
         return True
     try:
-        data = json.loads(read_text(path))
+        data = read_internal(read_text(path))
     except ValueError:
         return False  # broken file: not ours to judge
     return isinstance(data, dict) and WORKTREES_KEY not in data
@@ -189,7 +189,7 @@ def release_problems(repo: str) -> list[str]:
     """-> report lines for the `release` section of pipeline.json: a bad section (the ConfigError text, which names the key), both `release_script` and `release` set, a version file missing, a version pattern whose count is wrong, an `extra_workflow` file missing. No file, a broken file or no `release` key = no line."""
     try:
         with open(os.path.join(repo, PIPELINE_JSON), encoding="utf-8") as handle:
-            data = json.load(handle)
+            data = read_internal(handle.read())
     except (OSError, ValueError):
         return []  # no file or a broken one: not ours to judge here
     if not isinstance(data, dict) or data.get(RELEASE_KEY) is None:
@@ -229,7 +229,7 @@ def _version_problems(repo: str, data: dict, section: dict) -> list[str]:
 def docs_links_missing(repo: str) -> list[str]:
     """-> a report line when pipeline.json sets `docs_links_cmd` and its first word is neither on PATH nor a repo file; the stdlib fallback is named."""
     try:
-        data = json.loads(read_text(os.path.join(repo, PIPELINE_JSON)))
+        data = read_internal(read_text(os.path.join(repo, PIPELINE_JSON)))
     except (OSError, ValueError):
         return []  # no file or a broken one: not ours to judge here
     cmd = data.get(DOCS_LINKS_CMD_KEY) if isinstance(data, dict) else None

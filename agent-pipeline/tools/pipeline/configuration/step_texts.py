@@ -45,6 +45,23 @@ RETRY_NOTE_RULE = "note: --note names a repo path (edit <path>:<line> ...), or -
 
 NON_AGENT_STEP_PREFIXES = ("merge", "script")  # step-name prefixes the driver runs without an agent: no note
 
+EXTRA_ROUND_BRIEF = """The review of this task failed in every round so far. You are the last session before the run stops and the lead is asked.
+Read the task, each review below and the diff. Then, for each finding of the last review, do one of two things:
+- The finding is right: fix it in the job worktree and commit.
+- The finding is wrong: leave the code as it is and write in your report the line `DISPUTED: <finding id>: <why it is wrong, with file:line>`.
+Report DONE in both cases, also when you dispute every finding and made no commit: the reviewer reads your reasons and judges once more.
+"""  # head of the rework file of the extra review round (steps_review._extra_round)
+EXTRA_ROUND_FAILED = ", and the extra round after them failed too"  # in the ask for the lead: the stronger session had its try
+DISPUTE_NOTE = (  # added to the brief of the reviewer that judges the extra review round; {reviews}: its rework file, {report}: its report
+    "\nThe dev round before this review had to answer every review in {reviews}; its report is {report}. It may call a finding wrong on a `DISPUTED:` line, "
+    "also without a new commit: check each such claim yourself. Without proof of your own the finding stays open and the verdict is FAIL."
+)
+
+PLAN_FIXED_NOTE = (  # added to the brief of the dev that runs after the plan fix of a fault it reported
+    "\nAn earlier run stopped on a fault of the plan ({report}). The task file is corrected since: work from the task file as it is now. "
+    "Work that is already on the job branch stays."
+)
+
 # `why` texts of the script and dispatch reasons (the log reads them as prefixes; text is fixed, the readers match it)
 E1_WHY = {
     "a": "E1(a): dev gate stayed red after the Haiku tries; Sonnet dev",
@@ -64,6 +81,10 @@ PREFLIGHT_WHY = "report preflight: the dev report checked against the task's Don
 DOCFIX_WHY = "docfix: repeated docs-only one-line finding applied by script, then the reviewer runs again"  # steps_docfix: the why of the docs fix
 
 ENV_REPAIR_WHY = "environment repair (worktree_setup rerun in the job worktree)"  # steps_env: `why` prefix of the repair dispatch
+
+PLAN_FIX_CHECK_WHY = (
+    "check of the corrected task file: its plan checks and its Test lines, once; a problem goes to the lead"  # plan_fix_check: the why of the step
+)
 
 VERIFY_WHY = "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red asks the lead"  # steps_verify: the why of the check step
 
@@ -101,12 +122,15 @@ UNPROVEN_NOTE = (  # the retry prompt of such a report
     "under `unchecked`, and a pairs report names each pair it ran"
 )
 
+UNANSWERED_REASON = "reviewer PASS with an earlier finding left open"  # the reason of a review that passes and does not answer a finding its brief listed
+
 UNCLEAR_REASONS = (
     NO_VERDICT_REASON,
     NO_REPORT_REASON,
     STUB_REASON,
     CHECK_ERROR_REASON,
     EXAM_UNPROVEN_REASON,
+    UNANSWERED_REASON,
 )  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
 
 KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way

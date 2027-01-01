@@ -24,9 +24,9 @@ def _public_defs(path):
 
 
 class TypingGroup2Test(unittest.TestCase):
-    def test_group_covers_53_public_defs(self):
+    def test_group_covers_54_public_defs(self):
         total = sum(len(_public_defs(path)) for path in MODULES)
-        self.assertEqual(total, 53)
+        self.assertEqual(total, 54)
 
     def test_every_public_def_has_return_annotation(self):
         for path in MODULES:

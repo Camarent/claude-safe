@@ -43,6 +43,7 @@ GATE_STEP_SCRIPTS = (
     "testrun.py",
     "taskgates.py",
     "steps_verify.py",
+    "plan_fix_check.py",
     "review_checks.py",
     "worktree_check.py",
     "merge_wave.py",

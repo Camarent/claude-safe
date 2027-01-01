@@ -1,4 +1,4 @@
-"""The escalation gate before the Sonnet dev: the straight-to-Sonnet test (a PLAN GAP or a first no-edit ESCALATE), the local judge's one-way veto
+"""The escalation gate before the Sonnet dev: the straight-to-Sonnet test (a first no-edit ESCALATE), the local judge's one-way veto
 and the reading of its verdict. Moved out of steps.py; steps.py re-exports the names. This module never imports pipeline.steps."""
 
 import os
@@ -18,20 +18,16 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
-from .configuration.status_marks import MARK_GATE, MARK_LOCAL_DOWN, MARK_PLAN_GAP
-from .event_cause import script_ids
+from .configuration.status_marks import MARK_GATE, MARK_LOCAL_DOWN
+from .event_cause import extra_round, script_ids
 from .event_links import gate_dispatch
 from .report_marks import marks
 from .stagedir import resolve_stage
 from .steps_dispatch import gate_on
-from .steps_history import failed_event, failing_reports, hint
+from .steps_history import failed_event, failing_reports, hint, plan_fixed_since
 from .steps_review import review_script
 from .util import read_text
 from .worktrees import job_diff, job_dirty, job_heads
-
-
-def plan_gap(last) -> bool:
-    return last["verdict"] == ESCALATE and bool(marks(last)[MARK_PLAN_GAP])
 
 
 def _no_edit_first_run(a, task, mine, last) -> bool:
@@ -42,9 +38,9 @@ def _no_edit_first_run(a, task, mine, last) -> bool:
 
 
 def straight_to_sonnet(a, task, mine) -> dict | None:
-    """The dev ESCALATE report that ends `mine` when it goes straight to the Sonnet dev (a PLAN GAP, or a first run with no edit), else None: no more Haiku tries, no judge gate."""
+    """The dev ESCALATE report that ends `mine` when it goes straight to the Sonnet dev (a first run with no edit), else None: no more Haiku tries, no judge gate."""
     last = mine[-1] if mine else None
-    if last and last["ev"] == EV_REPORT and last.get("role") == "dev" and (plan_gap(last) or _no_edit_first_run(a, task, mine, last)):
+    if last and last["ev"] == EV_REPORT and last.get("role") == "dev" and _no_edit_first_run(a, task, mine, last):
         return last
     return None
 
@@ -63,14 +59,15 @@ def _after_task_gates_red(mine) -> bool:
 
 
 def _judge_applies(a, task, mine, r) -> bool:
-    """The judge reads only a failure that goes to the Sonnet dev: not gate output, a PLAN GAP or a first-run no-edit ESCALATE."""
-    return gate_on(a) and _paid_dev_retry(r) and not _after_task_gates_red(mine) and not straight_to_sonnet(a, task, mine)
+    """The judge reads only a failure that goes to the Sonnet dev: not gate output or a first-run no-edit ESCALATE, nor the extra
+    review round (that session may itself say that the finding is wrong)."""
+    return gate_on(a) and _paid_dev_retry(r) and not extra_round(r) and not _after_task_gates_red(mine) and not straight_to_sonnet(a, task, mine)
 
 
 def run_gate(a, task, mine, rid, r) -> dict | None:
     """One-way veto before the Sonnet dev: the local judge reads the failure once; a FAIL (no model can fix it by editing) sends the task to the lead, anything else leaves `r` as it was."""
     f = failed_event(mine) if _judge_applies(a, task, mine, r) else None
-    if not f:
+    if not f or plan_fixed_since(mine, f):  # the failure was judged against a task file that is corrected since
         return r
     return _gate_after_failure(a, task, mine, rid, f, r)
 

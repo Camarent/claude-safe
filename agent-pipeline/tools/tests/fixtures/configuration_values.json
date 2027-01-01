@@ -290,12 +290,14 @@
   "facade.BACKLOG_BATCH_PROMPT_FILE": "prompt.md",
   "facade.BACKLOG_BATCH_TIME_FORMAT": "%Y%m%d-%H%M%S",
   "facade.BACKLOG_CHECKOUT_MARK": ".git",
+  "facade.BACKLOG_DETAIL_MAX": 1000,
   "facade.BACKLOG_DONE_MAX": 200,
   "facade.BACKLOG_EXPANSIONS": [
    "$"
   ],
   "facade.BACKLOG_FEATURE_KIND": "feature",
   "facade.BACKLOG_FIELD_BLOCKED": "blocked",
+  "facade.BACKLOG_FIELD_DETAIL": "detail",
   "facade.BACKLOG_FIELD_DONE": "done",
   "facade.BACKLOG_FIELD_FROM": "from",
   "facade.BACKLOG_FIELD_SEP": " | ",
@@ -403,8 +405,10 @@
   "facade.BACKLOG_LOOP_WATCH_KEY": "watch",
   "facade.BACKLOG_MANUAL_BLOCK": "manual check for the lead",
   "facade.BACKLOG_NEXT_ID_MARK": "next-id",
-  "facade.BACKLOG_NIT_DONE": "fixed by review {rid}",
+  "facade.BACKLOG_NIT_DONE": "{file}: {fix}",
+  "facade.BACKLOG_NIT_FIX_RE": "(?is)\\bfix:\\s*(\\S.*)",
   "facade.BACKLOG_NIT_KIND": "nit",
+  "facade.BACKLOG_NIT_PROBLEM": "{file}: {text}",
   "facade.BACKLOG_NOTES_PATH": ".notes/backlog.md",
   "facade.BACKLOG_NO_BLOCKS": "none",
   "facade.BACKLOG_OPEN_NOTE": "open batch: notice sent",
@@ -465,7 +469,7 @@
   "facade.BACKLOG_RETRO_NUMBERS_FILE": "retro-numbers.md",
   "facade.BACKLOG_RETRO_NUMBERS_LOG": "retro-numbers.log",
   "facade.BACKLOG_RETRO_NUMBERS_SCRIPT": "retro/retro_numbers.py",
-  "facade.BACKLOG_RETRO_PROMPT": "The backlog-loop retro found tripped signals. Read the numbers files: {numbers}. Take the three costliest `top-cost` signals over all files; when there are fewer, fill up with other signals. Find the root cause of each in the logs and fix reports of the batch. Fix nothing and change no code: file a task. One root cause is one task, also when several signals show it: a task that a fix report names for it is its task. Else look for it in `cs-backlog list` and in `cs-backlog list --pipeline`, and only when neither has it, run `cs-backlog add` by the rules of <CHECKOUT>/agent-pipeline/practices/backlog-entry.md. Then run `cs-backlog seen ID --cost USD --minutes M` once for the task, with the numbers of its signals. A fault of the pipeline (its agents, tools or rules) goes to the pipeline project: use `--pipeline` on each of these commands. That backlog may be public: write no project name, path or data there, and no `--src`. Write one line per root cause to {causes}: its signals, the root cause, and at the end `task <id> in the project`, `task <id> in the pipeline project` or `no task: <reason>`. Then stop.",
+  "facade.BACKLOG_RETRO_PROMPT": "The backlog-loop retro found tripped signals. Read the numbers files: {numbers}. Take the three costliest `top-cost` signals over all files; when there are fewer, fill up with other signals. Find the root cause of each in the logs and fix reports of the batch. Fix nothing and change no code: file a task. One root cause is one task, also when several signals show it: a task that a fix report names for it is its task. Else look for it in `cs-backlog list` and in `cs-backlog list --pipeline`, and only when neither has it, run `cs-backlog add` by the rules of <CHECKOUT>/agent-pipeline/practices/backlog-entry.md. Then run `cs-backlog seen ID --cost USD --minutes M` once for the task, with the numbers of its signals. A fault of the pipeline (its agents, tools or rules) goes to the pipeline project: use `--pipeline` on each of these commands. That backlog may be public: write no project name, path or data there, and no `--src`; the evidence goes in `--detail`. Write one line per root cause to {causes}: its signals, the root cause, and at the end `task <id> in the project`, `task <id> in the pipeline project` or `no task: <reason>`. Then stop.",
   "facade.BACKLOG_RETRO_SIGNAL_RE": "^RETRO ([\\w-]+):\\s*(.*)$",
   "facade.BACKLOG_RETRY_BRIEF": "The backlog-loop batch {batch} is blocked. Block files: {blocks}. Retry sessions so far: {attempts}. Find another approach to the block, change only what it needs, and stop. Do not start a new task.",
   "facade.BACKLOG_RETRY_PROMPT": "The backlog-loop batch is red. Read the gate output below, change only what it names, and stop. Do not start a new task.",
@@ -1151,6 +1155,7 @@
    "job_check",
    "scope",
    "docfix",
+   "plan_fix_check",
    "verify",
    "research_apply",
    "empty_diff",
@@ -1175,6 +1180,7 @@
    "stub",
    "check_error",
    "unproven",
+   "unanswered",
    "killed",
    "other"
   ],
@@ -1194,7 +1200,6 @@
   "facade.EV_SESSION_END": "session_end",
   "facade.EV_SETUP": "setup",
   "facade.EV_SKIP": "skip",
-  "facade.EXACT_FIX_LINE": "^\\s*EXACT-FIX:\\s*(\\S+):(\\d+)\\s+(\\S.*?)\\s*$",
   "facade.EXCLUDE_FILE": "info/exclude",
   "facade.EXIT_BLOCKED": 4,
   "facade.EXIT_CODES": {
@@ -2151,7 +2156,6 @@
   "facade.MARK_COUNTS": "counts",
   "facade.MARK_DIFF_SHA": "diff_sha",
   "facade.MARK_ESCALATE_REASON": "escalate_reason",
-  "facade.MARK_EXACT_FIX": "exact_fix",
   "facade.MARK_FINDINGS_ERROR": "findings_error",
   "facade.MARK_GAP_TASKS": "gap_tasks",
   "facade.MARK_GATE": "gate",
@@ -2162,7 +2166,6 @@
    "spec_conflict",
    "plan_gap",
    "no_fix",
-   "exact_fix",
    "need",
    "check_error",
    "diff_sha",
@@ -2204,9 +2207,6 @@
    },
    "escalate_reason": {
     "class": "str"
-   },
-   "exact_fix": {
-    "class": "bool"
    },
    "examination": {
     "class": "dict"
@@ -4036,7 +4036,8 @@
    "no report file written",
    "reviewer FAIL without findings",
    "reviewer FAIL with only a CHECK-ERROR: the harness check did not run",
-   "examination missing, malformed or without proof"
+   "examination missing, malformed or without proof",
+   "reviewer PASS with an earlier finding left open"
   ],
   "facade.UNLOGGED_WHY": "route: unlogged: Sonnet dispatch with no E1(x) letter",
   "facade.UNREPORTED_RERUN_NOTE": "the driver stopped while this was running: one automatic re-run",

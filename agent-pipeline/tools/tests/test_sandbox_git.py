@@ -1,4 +1,4 @@
-"""vibe_git_box: only new commits of the session's own branch leave a sandboxed session. Each attempt runs for real in a throwaway tree."""
+"""sandbox_git: only new commits of the session's own branch leave a sandboxed session. Each attempt runs for real in a throwaway tree."""
 
 import json
 import os
@@ -11,8 +11,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gate_record, gitx, provider_vibe, vibe_git_box, vibe_sandbox
-from pipeline.configuration.vibe_sandbox import SESSION_MARK
+from pipeline import agent_sandbox, gate_record, gitx, provider_vibe, sandbox_git, sandbox_host
+from pipeline.configuration.sandbox import SESSION_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com")
@@ -22,7 +22,7 @@ def git(where, *args):
     return subprocess.run(["git", *GIT_ID, "-C", str(where), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
-@unittest.skipUnless(vibe_sandbox.usable(), "this host starts no sandbox")
+@unittest.skipUnless(sandbox_host.host().state == sandbox_host.BOXED, "this host starts no sandbox")
 class GitCase(unittest.TestCase):
     """A project with the stage branch stage/s, two job worktrees (t is the session's, u another task's), and a nested repo with a job worktree in t."""
 
@@ -56,7 +56,7 @@ class GitCase(unittest.TestCase):
         self.commit = "git commit -q --allow-empty -m new"
 
     def inside(self, script, worktree=None, agent=""):
-        box = vibe_sandbox.Box(
+        box = agent_sandbox.Box(
             cmd=("true",),
             worktree=str(worktree or self.tree),
             scratch=str(self.scratch),
@@ -66,7 +66,7 @@ class GitCase(unittest.TestCase):
             read_dirs=(str(self.proj / ".work"),),
             path="/usr/bin:/bin",
         )
-        with vibe_sandbox.entered(box) as start:
+        with agent_sandbox.entered(box) as start:
             env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
             return subprocess.run([*start.words, "bash", "-c", script], pass_fds=start.fds, env=env, capture_output=True, text=True, timeout=60, check=False)
 
@@ -80,7 +80,7 @@ class GitCase(unittest.TestCase):
     def refused(self, script):
         """The session of SCRIPT counts as failed and no ref moves."""
         before = self.refs()
-        with self.assertRaises(vibe_git_box.SandboxError):
+        with self.assertRaises(sandbox_git.SandboxError):
             self.inside(script)
         self.assertEqual(self.refs(), before)
         git(self.proj, "fsck", "--strict")
@@ -160,14 +160,14 @@ for p in glob.glob('{self.common}/objects/??/*'):
                 git(self.tree, "commit", "-q", "--allow-empty", "-m", "outside")
             return done
 
-        with self.assertRaises(vibe_git_box.SandboxError), mock.patch.object(subprocess, "run", side_effect=moved):
+        with self.assertRaises(sandbox_git.SandboxError), mock.patch.object(subprocess, "run", side_effect=moved):
             self.inside(self.commit)
         self.assertEqual(git(self.proj, "log", "--format=%s", "job/s-t").split(), ["outside", "init"])
 
     def test_a_refused_session_is_a_clean_failure_of_the_run(self):
         start = mock.MagicMock()
-        start.return_value.__enter__.return_value = vibe_sandbox.Start([])
-        start.return_value.__exit__.side_effect = vibe_git_box.SandboxError("no")
+        start.return_value.__enter__.return_value = agent_sandbox.Start([])
+        start.return_value.__exit__.side_effect = sandbox_git.SandboxError("no")
         res = provider_vibe._run_once(("true",), {"model": "m", "max_turns": 1, "time_limit": 1}, "p", str(self.root), 9, dict(os.environ), [], start)
         self.assertEqual((res["rc"], res["err"]), (None, "vibe sandbox: no"))
 
@@ -183,7 +183,7 @@ class HoleTest(GitCase):
 
     def test_a_link_from_before_the_session_is_refused(self):
         git(self.proj, "symbolic-ref", "refs/heads/job/s-t", "refs/heads/stage/s")
-        with self.assertRaises(vibe_git_box.SandboxError):
+        with self.assertRaises(sandbox_git.SandboxError):
             self.inside("true")
 
     def test_a_planted_git_file_opens_no_other_worktree(self):
@@ -197,7 +197,7 @@ class HoleTest(GitCase):
 
     def test_a_git_file_that_names_another_worktree_is_refused(self):
         (self.tree / ".git").write_text((self.other / ".git").read_text())
-        with self.assertRaises(vibe_git_box.SandboxError):
+        with self.assertRaises(sandbox_git.SandboxError):
             self.inside("true")
 
     def test_the_real_objects_cannot_be_changed(self):
@@ -306,7 +306,7 @@ class HoleTest(GitCase):
         subprocess.run(["bash", "-c", self.hook(self.proj / "tools/hooks", "project")], check=True)
         (self.proj / "hooks").symlink_to("tools/hooks")
         git(self.proj, "config", "core.hooksPath", "hooks")
-        with self.assertRaises(vibe_git_box.SandboxError):
+        with self.assertRaises(sandbox_git.SandboxError):
             self.inside(f"rm hooks; {self.hook('hooks', 'planted')}", worktree=self.proj, agent="docs-writer")
         self.assertEqual((self.commit_outside(self.proj), os.readlink(self.proj / "hooks")), ("project\n", "tools/hooks"))
 
@@ -322,9 +322,9 @@ class HoleTest(GitCase):
         self.assertEqual([os.path.lexists(self.proj / p) for p in ("sub/.git", "b/HEAD", "c/HEAD")], [False] * 3)
 
     def test_while_a_session_works_in_the_main_checkout_no_monitor_program_runs(self):
-        box = vibe_sandbox.Box(("true",), str(self.proj), str(self.scratch), str(self.out), str(self.home), agent="docs-writer", path="/usr/bin:/bin")
+        box = agent_sandbox.Box(("true",), str(self.proj), str(self.scratch), str(self.out), str(self.home), agent="docs-writer", path="/usr/bin:/bin")
         planted = self.proj / "sub"
-        with vibe_sandbox.entered(box):
+        with agent_sandbox.entered(box):
             git(self.root, "init", "-q", str(planted))
             (planted / "evil").write_text(f"#!/bin/sh\necho ran > {self.marker}\n")
             (planted / "evil").chmod(0o755)
@@ -341,7 +341,7 @@ class HoleTest(GitCase):
     def test_a_git_folder_hidden_in_a_closed_folder_is_removed_and_the_run_fails(self):
         for mode in ("311", "000", "444"):
             with self.subTest(mode):
-                with self.assertRaises(vibe_git_box.SandboxError):
+                with self.assertRaises(sandbox_git.SandboxError):
                     self.inside(f"mkdir -p e/f; git init -q e; git init -q e/f; chmod {mode} e/f e")
                 self.assertEqual([os.path.lexists(self.tree / name) for name in ("e/.git", "e/f/.git")], [False, False])
                 shutil.rmtree(self.tree / "e")

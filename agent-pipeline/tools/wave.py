@@ -28,6 +28,7 @@ if __name__ == "__main__":
     from pipeline.cli_feature import add_feature_command
     from pipeline.cli_wave import main
     from pipeline.configuration import BACKLOG_SECRETS_PATH, EARLY_PLAN_SUBCOMMAND, ENV_AGENT_SESSION, ENV_DRIVER_RUN, EXIT_BLOCKED, WAVE_MODES
+    from pipeline.configuration.errors import ConfigError
     from pipeline.overload_wait import Host
 
     os.environ[ENV_DRIVER_RUN] = "1"  # gates and script steps of this run are not held to the agent cap; sessions drop it
@@ -61,11 +62,19 @@ if __name__ == "__main__":
             notify()
         return code
 
+    def run_or_refuse() -> int:
+        """run_driver; a wrong settings file ends the run with its message, not with a traceback."""
+        try:
+            return run_driver()
+        except ConfigError as e:
+            print(f"wave: {e}", file=sys.stderr)
+            return 2
+
     sys.exit(
         run_notice.driver_run(
             sys.argv[1:],
             os.environ,
-            run_driver,
+            run_or_refuse,
             send_of,
             run_notice.utc_now,
             live=live_log.tee_output,

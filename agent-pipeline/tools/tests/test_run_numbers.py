@@ -22,7 +22,7 @@ MINUTE = 60.0
 
 def step(step_id, task, role, start, end, verdict="DONE", **fields):
     """One step that ran from minute START to minute END: its dispatch and its report event."""
-    extra = {"marks": fields.pop("marks")} if "marks" in fields else {}
+    extra = {k: fields.pop(k) for k in ("marks", "late_findings") if k in fields}
     return [
         {"ev": "dispatch", "id": step_id, "task": task, "role": role, "t": start * MINUTE, **fields},
         {"ev": "report", "id": step_id, "task": task, "role": role, "verdict": verdict, "t": end * MINUTE, **extra},
@@ -53,7 +53,7 @@ EVENTS = [
     *step("a2", "task-1", "reviewer", 10, 20, "FAIL"),
     *step("a3", "task-3", "dev", 15, 25),
     *step("a4", "task-1", "reviewer", 20, 30, "ESCALATE"),
-    *step("a5", "task-1", "reviewer", 30, 35, "PASS", cause="e1c"),
+    *step("a5", "task-1", "reviewer", 30, 35, "PASS", cause="e1c", late_findings=2),
     *step("a6", "merge-b1", "script", 35, 50, "FAIL", kind="merge"),
     *step("a7", "merge-b1-g1", "script", 50, 65, kind="merge"),
     {"ev": "ask", "message": "task-2: review failed 2 rounds (limit 2); findings /w/r.md", "t": 66 * MINUTE},
@@ -155,8 +155,9 @@ class RunNumbersTest(unittest.TestCase):
     def test_reviews_by_round_of_their_task(self):
         reviews = self.found["reviews"]
         self.assertEqual((reviews["failed"], reviews["escalated"], reviews["all"], reviews["failed_share"]), (1, 1, 3, 0.333))
-        self.assertEqual(reviews["by_round"]["1"], {"all": 1, "failed": 1, "escalated": 0})
-        self.assertEqual(reviews["by_round"]["3"], {"all": 1, "failed": 0, "escalated": 0})
+        self.assertEqual(reviews["by_round"]["1"], {"all": 1, "failed": 1, "escalated": 0, "late_findings": 0})
+        self.assertEqual(reviews["by_round"]["3"], {"all": 1, "failed": 0, "escalated": 0, "late_findings": 2})
+        self.assertEqual(reviews["late_findings"], 2)
 
     def test_stops_of_one_cause_count_together(self):
         self.assertEqual(self.found["stops"], {"all": 3, "by_cause": {"review failed 2 rounds": 2, "fix plan <step> still fails the plan check": 1}})
@@ -212,7 +213,9 @@ class RunNumbersTest(unittest.TestCase):
         two = write_stage(self.folder / "two", EVENTS[:2], [session("a1", "ops", "haiku", 0.25)], "")
         out, _ = self.printed(one, two)
         rows = {" ".join(line.split()) for line in out.splitlines()}
-        self.assertLessEqual({"one two", "total $6.50 $0.25", "ops - $0.25, 1 session", "planned -> final 3 -> 4 0 -> 0"}, rows)
+        self.assertLessEqual(
+            {"one two", "total $6.50 $0.25", "ops - $0.25, 1 session", "planned -> final 3 -> 4 0 -> 0", "round 3, failed 0 of 1, 2 late findings -"}, rows
+        )
 
     def test_json_holds_one_object_per_feature(self):
         out, _ = self.printed(write_stage(self.folder / "one"), "--json")

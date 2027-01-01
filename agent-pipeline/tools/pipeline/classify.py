@@ -14,12 +14,21 @@ STOP = (PLAN, INFRA, UNKNOWN)  # classes that go to the lead on the first occurr
 
 # qrun's own infra lines only, anchored at line start: a test name or an app error must not look like infra.
 INFRA_MARKERS = re.compile(r"^(qrun: cannot run|FAIL exit 126\b|FAIL exit 127\b)", re.M)
+EXITED = re.compile(r"^`.+` exited (\d+):$", re.M)  # the line of changed_select.red_verdict that heads the output of a red Test line
+ZERO_TESTS = "skipped/empty: zero tests detected"  # qrun's own line for a green command that ran nothing
 ENV_ERROR = re.compile(ENV_ERROR_PATTERN)
 
 
 def env_failure(text) -> bool:
     """True when the output names a missing environment piece (missing module, no config path, command not found): a repair can fix it, a dev cannot."""
     return ENV_ERROR.search(text) is not None
+
+
+def nothing_selected(output, empty_exits) -> bool:
+    """True when the Test line of a red run (testrun output OUTPUT) ended with an exit code that means no test ran: one of the project's EMPTY_EXITS, or the
+    empty result of qrun. Only the lines the pipeline writes itself are read."""
+    ended = EXITED.search(output)
+    return ended is not None and (int(ended[1]) in empty_exits or ZERO_TESTS in output.lower())
 
 
 def classify_test_run(output, stage_dir, tid, repo) -> tuple[str, str]:
@@ -30,7 +39,7 @@ def classify_test_run(output, stage_dir, tid, repo) -> tuple[str, str]:
     low = output.lower()
     if INFRA_MARKERS.search(output):
         return INFRA, "test command cannot run (tool, path or permission)"
-    if "skipped/empty: zero tests detected" in low:
+    if ZERO_TESTS in low:
         probs = check_test_globs(stage_dir, tid, repo) if os.path.isfile(os.path.join(stage_dir, tid + ".md")) else []
         if probs:
             return PLAN, probs[0]

@@ -360,7 +360,7 @@ class WaveTest(unittest.TestCase):
         os.makedirs(d)
         with open(os.path.join(d, "sid1.jsonl"), "w") as f:
             for n in ("Read", "Read", "Grep"):
-                f.write(j.dumps({"message": {"content": [{"type": "tool_use", "name": n}]}}) + "\n")
+                f.write(j.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": n}]}}) + "\n")
         old = os.environ.get("HOME")
         os.environ["HOME"] = h
         try:

@@ -7,8 +7,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import graph_problems, plan_check_stage, plan_rows, tasks
 from pipeline import plan_files as pf
-from pipeline import tasks
 
 # Task ids as constants: asserts build their expected text from these, not from literals.
 ID_FIRST = "task-1"
@@ -116,6 +116,33 @@ class TaskLineFormatTest(unittest.TestCase):
         got = pf.read_entries(self.dir)
         self.assertEqual([e["id"] for e in got], [ID_FIRST, ID_SECOND])
         self.assertEqual(got[1]["depends"], [ID_FIRST])
+
+    def test_both_readers_take_a_depends_list_with_spaces(self):
+        for deps in ("task-1,ops-3", "task-1, ops-3", "task-1 ,  ops-3 "):
+            with self.subTest(deps):
+                self._write(f"Graph: depends\n\n## Tasks\n{PLAIN}- {ID_SECOND} Second - review: task - type: report - depends: {deps}\n")
+                self.assertEqual([(e["id"], e["depends"]) for e in pf.read_entries(self.dir)], [(ID_FIRST, []), (ID_SECOND, [ID_FIRST, "ops-3"])])
+                self.assertEqual(tasks.parse_tasks(self.path)[1]["depends"], [ID_FIRST, "ops-3"])
+
+    def test_a_row_no_reader_takes_is_an_error_of_the_check_the_driver_and_a_write(self):
+        for row in ("- Task-2 Second - review: task", "- **task-2** Second - review: task", "- task 2 Second", "- ops-1 rotate the key", "| task-2 | short |"):
+            with self.subTest(row):
+                self._write(f"Graph: depends\n\n## Tasks\n{PLAIN}{row}\n")
+                self.assertTrue([p for p in plan_check_stage.check_stage(self.dir, repo=self.dir)[1] if row in p])
+                stop = graph_problems.task_list_problem(None, self.path, tasks.parse_tasks(self.path), [])
+                self.assertIn(row, stop["message"])
+                with self.assertRaisesRegex(pf.PlanError, "Nothing is written"):
+                    plan_rows.entries_to_write(self.dir)
+
+    def test_a_row_only_the_engine_takes_is_an_error_of_the_check(self):
+        for tail in ("review: task - depends: task-1 task-3", "review: tasks"):
+            with self.subTest(tail):
+                self._write(f"Graph: depends\n\n## Tasks\n{PLAIN}- {ID_SECOND} Second - {tail}\n")
+                self.assertIn(f"{ID_SECOND}: TASKS.md entry not in plan.py format", plan_check_stage.check_stage(self.dir, repo=self.dir)[1])
+
+    def test_a_note_in_the_tasks_section_is_no_lost_row(self):
+        self._write(f"Graph: depends\n\n## Tasks\n{PLAIN}- the tasks run in order\nops: none\n- ops-1 manual: rotate the key\n")
+        self.assertIsNone(tasks.unread_problem(self.path))
 
 
 if __name__ == "__main__":

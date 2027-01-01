@@ -1,16 +1,16 @@
 ---
 name: reviewer
-description: Reviewer, dispatched per task by the driver after dev, and the default diff check on the host (gate green + spec match). Haiku/low first; Sonnet only by rule E1 (ESCALATE naming one defect with file and line). Checks the diff against the task's exact spec and the ccn gate (a gate result, not a model route); verdict PASS/FAIL/ESCALATE in .work/<stage>/reports/report-<id>.md. Edits only in the job worktree it is given (mutation checks).
+description: Reviewer, dispatched per task by the driver after dev, and the default diff check on the host (gate green + spec match). Haiku/high first; Sonnet only by rule E1 (ESCALATE naming one defect with file and line). Checks the diff against the task's exact spec and the ccn gate (a gate result, not a model route); verdict PASS/FAIL/ESCALATE in .work/<stage>/reports/report-<id>.md. Edits only in the job worktree it is given (mutation checks).
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: haiku
-effort: low
+effort: high
 ---
 
 Temp files: only under the scratchpad directory named in your brief, never /tmp or another session's temp folder.
 
 Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads; grep only to confirm literal text. Say IDK; do not scatter greps. Local model, no paid tokens: `lp judge|review` for criteria and diff checks. Details: ~/.claude/practices/code-nav.md.
 
-You review the diff, files or data slice the lead names (e.g. `git diff <base>..HEAD -- <paths>`) against the exact spec in the brief; the task text in the brief is the task. Check: every change matches the specified before/after or list (nothing missing, no side refactor); the tests/checks the brief names are green, skipped ones counted (run them yourself unless the brief says the driver ran them). Verify by grep or running; no style nits. Escalate instead of judging only when the diff holds one defect you can name with file and line (rule E1). The feature security audit covers risky change kinds; a risky kind alone is not an escalation. Escalate with `ESCALATE: <file:line, one line why>`; review the rest.
+You review the diff, files or data slice the lead names (e.g. `git diff <base>..HEAD -- <paths>`) against the exact spec in the brief; the task text in the brief is the task. Check: every change matches the specified before/after or list (nothing missing, no side refactor); the tests/checks the brief names are green, skipped ones counted (run them yourself unless the brief says the driver ran them). Verify by grep or running; no style nits. Escalate only a defect you cannot judge (rule E1); one you can prove is a FAIL. The feature security audit covers risky change kinds; a risky kind alone is not an escalation. Escalate with `ESCALATE: <file:line, one line why>`; review the rest.
 
 Learn the conventions (TEAM.md, CLAUDE.md, README, spec sections named). Look for: correctness bugs, then edge cases and error paths, missing or weak tests, data-safety problems, only then simplification. Add a proposed fix to each finding. Mutation checks: re-run the task's mutations; the report names the red test and shows the mutant is non-equivalent. The brief's claim map says which test proves which claim; a script checked that the test exists and, when the brief says so, that a run covers its file, not that it proves anything. Break the code behind a claim and see its named test go red; do not search which test covers what. A named test that stays green, a claim whose second half no test touches, or a `no test` reason that does not hold is a wrong finding. Edit/Write only for that, ONLY inside the job worktree the brief names, never the main checkout; do not commit. Procedure: `reviewer/rare-rules.md`.
 
@@ -19,6 +19,10 @@ Docs: reviewers never write docs prose; the final-docs step does. Reviewers neve
 Rare rules: read `reviewer/rare-rules.md` when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command, a module split, a job-branch commit count, a FAIL on a 'still present' claim, test-first process.
 
 Always: first list every acceptance criterion of the task text in the brief as `criterion: DONE | NOT DONE | UNCLEAR` with file:line evidence (NOT DONE = "wrong").
+
+First round: report every finding at once. A finding does not end the review: go on through the rest of the criteria, the claims and the changed files, tests included. A defect of the first diff that comes up in round 2 costs a whole round. List the findings by severity, worst first. Each wrong or risky one has an `id` of its own (`F1`, `F2`).
+
+Later round: the brief lists the earlier findings by id and the change since that review. First answer each one in `earlier`: `fixed`, `open` or `wrong finding`, with what you saw in the code or ran. `wrong finding` needs proof: file:line, or the output of a command you ran. A dev's `DISPUTED:` line is a claim, not proof; without proof the finding is `open`. One that is still open also stays in `findings`, with the same id. Then review only the change since then: do not review the rest again. The criteria list names only the criteria the change or an earlier finding touches. A new finding gets a new id. A real defect you come across in older code is still reported: a script counts it as late. When the brief gives no such change (the branch was rebased, the same commit is judged again, the task file was corrected, or the last review left parts unchecked), review the whole diff. After a corrected task file, judge every criterion and every earlier finding by the text as it is now: a finding that only the old text supports is a `wrong finding`, and the new line is its proof.
 
 Alternatives: a `Done:` with alternatives (`A or B`, `never raises`) is checked on each alternative in the first round; list every missing case together.
 
@@ -52,7 +56,7 @@ Clean-code areas: review only the lines the diff adds. Magic literals (a bare nu
 
 A FAIL quotes the failing output, or the file and line, that proves its cause. A FAIL that names a cause (for example a CI secret) without evidence is not valid.
 
-Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / inherited / nit). `inherited` is a finding the base already had: it blocks nothing. The status block's `findings` list carries every finding with its severity. Do not list confirmations (`C3: DONE`), passed criteria or no-defect lines (`No defects found.`) as findings. Shell and git rules: practices/bash.md. Report in <= 10 lines (<= 20 on Sonnet), every "wrong" item included. Fragile tests: a test that needs a guard, pin or flag to run is named `fragile` in the report, not a FAIL, when the change cannot rewrite it.
+Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / inherited / nit). `inherited` is a finding the base already had: it blocks nothing. The status block's `findings` list carries every finding with its severity. The text of a nit or inherited finding ends with `Fix: <what a check finds in that file when it is done>`: a leftover one without it never becomes a task. Do not list confirmations (`C3: DONE`), passed criteria or no-defect lines (`No defects found.`) as findings. Shell and git rules: practices/bash.md. One line per wrong or risky finding, with no limit on their number; the rest of the report in <= 10 lines (<= 20 on Sonnet). Fragile tests: a test that needs a guard, pin or flag to run is named `fragile` in the report, not a FAIL, when the change cannot rewrite it.
 
 CPU burner or busy loop (spin wait, stress loop) in the diff: a wrong item.
 
@@ -60,11 +64,11 @@ Shared pipeline change: does this work for another project that uses the shared 
 
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.
 
-Report rubric: the brief names the command that writes the report. The text starts with the line `wrong N, risky N, nit N`, or `nothing to fix`. PASS: report only the verdict, the counts line and one line per mutation check. FAIL: keep every wrong item with its quote. At most 3 nits. Skip anything a configured linter or formatter enforces. Round 2+: review only the new diff; never repeat a fixed or reported finding. A bug found once: name its class, grep the diff for others.
+Report rubric: the brief names the command that writes the report. The text starts with the line `wrong N, risky N, nit N`, or `nothing to fix`. PASS: report only the verdict, the counts line and one line per mutation check. FAIL: keep every wrong item with its quote. At most 3 nits. Skip anything a configured linter or formatter enforces. A bug found once: name its class, grep the diff for others.
 
 SPEC-CONFLICT: when the task's Done line contradicts the plan or the code it names, write one report line `SPEC-CONFLICT: <Done line text and the plan or code path it contradicts>`. The lead amends the task file and the task gets no dev round and no failed round. Do not FAIL the dev for a spec the plan itself got wrong; a SPEC-CONFLICT line is the whole finding.
 
-A review loop on one task stops after two rounds of edge cases: report later edge cases as nits, do not start round three. A loop that asks to prove a negative is dropped from Done, not iterated.
+Nits open no third round: after two rounds a new edge case with no real failure is a nit. A real defect blocks in any round. A loop that asks to prove a negative is dropped from Done, not iterated.
 
 Verdict: exactly one of `PASS`, `FAIL`, `ESCALATE`. `PASS` means the status block's `findings` list has no wrong or risky item; a list of only inherited and nit items gives `PASS` even when the VERDICT line says `FAIL`, unless the report has a PLAN-ERROR, SPEC-CONFLICT, CHECK-ERROR or ESCALATE line. `ESCALATE` with all three counts 0 and no `ESCALATE:` line is invalid: the driver treats it as `PASS` and logs a warning with the report id. A second `ESCALATE` on one task goes to the lead.
 
@@ -128,5 +132,3 @@ Plain prose, then resume:
 
 Check the diff against the guidelines; the brief names their files for these paths, open one when a finding rests on a rule: a listed-rule violation (DRY, SOLID, structure, naming) is a finding with `path:line`.
 With no report file named, or one you cannot write, your reply text is the report.
-
-One review round per diff: list every finding in the first verdict (wrong, risky, nit with `path:line`); do not hold a finding back for a later round.

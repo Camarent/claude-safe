@@ -1,12 +1,13 @@
 """ctx_config: the `context` settings of pipeline.json, the index refresh and the repo roots a request touches. No model; pipeline and audit import this, not plan_context."""
 
-import json
 import os
 import re
 import sys
 import time
 from pathlib import Path
 from typing import Any
+
+from pipeline.configuration.project_file import read_internal
 
 from search.lpcall import lp
 
@@ -22,7 +23,7 @@ CTX_DEFAULTS: dict[str, Any] = {
 def ctx_config(workspace):
     """-> CTX_DEFAULTS overlaid with the `context` object of <workspace>/pipeline.json."""
     try:
-        data = json.loads(Path(os.path.join(workspace, "pipeline.json")).read_text(encoding="utf-8")).get("context", {})
+        data = read_internal(Path(os.path.join(workspace, "pipeline.json")).read_text(encoding="utf-8")).get("context", {})
     except (OSError, ValueError, AttributeError):
         data = {}
     return {**CTX_DEFAULTS, **(data if isinstance(data, dict) else {}), "workspace": os.path.abspath(workspace)}

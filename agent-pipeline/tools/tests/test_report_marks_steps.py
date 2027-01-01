@@ -1,4 +1,4 @@
-"""The steps readers that moved from report text to marks (steps_gate.plan_gap, steps_gate._gate_veto, steps._no_fix, steps._gap_text,
+"""The steps readers that moved from report text to marks (e1.plan_gap, steps_gate._gate_veto, steps._no_fix, steps._gap_text,
 steps_review GATES_LINE, DIFF_SHA_RE and nit_only): stored marks decide although the report file lacks the line; an event with no stored
 marks gives the old text reading; a replanned report keeps the stored route; a retry's newest report decides; the route of one event does
 not depend on the other events' order or on the task's wave."""
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps, steps_gate, steps_review
+from pipeline import e1, steps, steps_gate, steps_review
 from pipeline.configuration import BLOCKED, DONE, ESCALATE, EV_DISPATCH, EV_REPORT, FAIL, PASS
 from pipeline.configuration.event_causes import CAUSE_PREREVIEW, EVENT_CAUSE_KEY
 from pipeline.configuration.limits import DIFF_SHA_LEN
@@ -58,28 +58,26 @@ class ReportMarksStepsTest(unittest.TestCase):
 
     def test_stored_plan_gap_decides_when_file_lacks_the_line(self):
         last = self._report("dev-1.md", PLAIN_TEXT, ESCALATE, stored=PLAN_GAP_TEXT)
-        self.assertTrue(steps_gate.plan_gap(last))
+        self.assertTrue(e1.plan_gap(last))
 
     def test_event_without_marks_reads_the_text_as_before(self):
-        self.assertFalse(steps_gate.plan_gap(self._report("dev-2.md", PLAIN_TEXT, ESCALATE)))
-        self.assertTrue(steps_gate.plan_gap(self._report("dev-3.md", PLAN_GAP_TEXT, ESCALATE)))
+        self.assertFalse(e1.plan_gap(self._report("dev-2.md", PLAIN_TEXT, ESCALATE)))
+        self.assertTrue(e1.plan_gap(self._report("dev-3.md", PLAN_GAP_TEXT, ESCALATE)))
 
     def test_replanned_report_keeps_the_stored_route(self):
         self._plan({"task-1": 1})
         last = self._report("dev-4.md", PLAN_GAP_TEXT, ESCALATE, stored=PLAN_GAP_TEXT)
-        before = steps_gate.plan_gap(last)
+        before = e1.plan_gap(last)
         self._plan({"task-1": 9})  # TASKS.md and the task file rewritten after the report event: the task moved to another wave
         Path(last["file"]).write_text("replanned: the report was rewritten after the event\n", encoding="utf-8")
-        self.assertEqual(steps_gate.plan_gap(last), before)
+        self.assertEqual(e1.plan_gap(last), before)
         self.assertTrue(before)
 
     def test_retry_newest_report_decides(self):
         old = self._report("dev-5.md", PLAN_GAP_TEXT, ESCALATE, stored=PLAN_GAP_TEXT)
         new = self._report("dev-6.md", PLAIN_TEXT, ESCALATE, stored=PLAIN_TEXT)
-        task = {"id": "task-1"}
         # the step's own selection (the last report of the task in the event list) picks the newest report
-        self.assertIsNone(steps_gate.straight_to_sonnet(self.a, task, [old, new]))
-        self.assertIs(steps_gate.straight_to_sonnet(self.a, task, [new, old]), old)
+        self.assertEqual([e1.e1_event("dev", events) for events in ([old, new], [new, old])], ["b", None])
 
     def test_reordered_events_give_the_same_route_per_event(self):
         self._plan({"t1": 1, "t2": 1, "t3": 2})
@@ -92,11 +90,11 @@ class ReportMarksStepsTest(unittest.TestCase):
         names = ["t1-dev.md", "t2-dev.md", "t3-dev.md"]
         orders = [names, names[::-1], ["t2-dev.md", "t3-dev.md", "t1-dev.md"]]
         for order in orders:
-            routes = {n: bool(steps_gate.plan_gap(events[n])) for n in order}
+            routes = {n: bool(e1.plan_gap(events[n])) for n in order}
             self.assertEqual(routes, expected)
         self._plan({"t1": 2, "t2": 3, "t3": 1})  # tasks moved to other waves between the events
         for order in orders:
-            self.assertEqual({n: bool(steps_gate.plan_gap(events[n])) for n in order}, expected)
+            self.assertEqual({n: bool(e1.plan_gap(events[n])) for n in order}, expected)
 
     def test_stored_no_fix_decides_when_file_lacks_the_line(self):
         last = self._report("dev-7.md", PLAIN_TEXT, BLOCKED, stored=NO_FIX_TEXT)

@@ -23,7 +23,7 @@ from .configuration import (
     WEB_TESTER,
 )
 from .configuration.entry_flow import UNCHECKED_KEY
-from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_OTHER, CODE_STUB, CODE_UNPROVEN
+from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_OTHER, CODE_STUB, CODE_UNANSWERED, CODE_UNPROVEN
 from .configuration.status_marks import (
     FINDING_SKIP_PATTERN,
     FINDINGS_BLOCK_REASON,
@@ -145,6 +145,10 @@ def missing_note(role, reason, commits=()) -> str:
         return "the previous FAIL report had no finding: list each finding as file:line, scenario, severity"
     if code == CODE_UNPROVEN:
         return UNPROVEN_NOTE
+    if code == CODE_UNANSWERED:
+        return (
+            "the previous PASS left an earlier finding without an answer: answer each finding the brief lists, and write the report with the command it names"
+        )
     if code == CODE_CHECK_ERROR:
         return "the previous FAIL report named a CHECK-ERROR and no finding: repeat that check from the job worktree, then write the verdict again"
     return f"the previous report had no `VERDICT:` line: write it with the command the brief names, verdict {words}; no other word counts"

@@ -57,6 +57,7 @@ from . import (
     lead_context,
     rebase_fix,
     retry_note,
+    review_rounds,
     script_repeat,
     stale_base,
     worktree_base,
@@ -319,16 +320,15 @@ def _taken_in(a, w, d, body, result, evs) -> tuple[str, str, dict]:
     """-> (verdict, reason, report event fields) of RESULT after the nits answers of an auditor (audit_intake) and the check for work the cap left (unfinished);
     a verdict of the lead stands."""
     taken = intake_report(a.dir, a.stage, w, d, body, result[0], result[1], evs)
-    return taken if a.override else with_left(d, body, taken, evs)
+    return taken if a.override else review_rounds.answered(d, body, with_left(d, body, taken, evs))
 
 
 def cmd_report(a) -> None:
     w, log = paths(a)
     evs = read_jsonl(log)
-    d = [e for e in evs if e["ev"] == EV_DISPATCH and e["id"] == a.id]
-    if not d:
+    d = next((e for e in evs if e["ev"] == EV_DISPATCH and e["id"] == a.id), None)
+    if d is None:
         sys.exit(f"orch: unknown dispatch id {a.id}")
-    d = d[0]
     if a.replace and not a.text:
         sys.exit("orch: --replace needs --text (the reply to record)")
     f = work_path(w, f"report-{a.id}.md", create=True)
@@ -351,9 +351,9 @@ def cmd_report(a) -> None:
     v, reason, intake_fields = _taken_in(a, w, d, body, (v, reason), evs)
     _keep_audit(a, w, d, v, body, intake_fields)
     nits_err = report_nits(a.dir, a.stage, a.id, body) if d["role"] == REVIEWER else ""  # every reviewer report: its nit and inherited items
-    rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
-    nits_field = {**({NITS_ERROR_KEY: nits_err} if nits_err else {}), **intake_fields}
-    rep = {**rep, **report_fields(reason), "why": cli_orch_verdicts.report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v), **nits_field}
+    rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason, **report_fields(reason), "file": f}
+    rep |= {"why": cli_orch_verdicts.report_why(body), EVENT_MARKS_KEY: record_marks(body, v), **intake_fields, **review_rounds.late_field(a, d, body)}
+    rep |= {NITS_ERROR_KEY: nits_err} if nits_err else {}
     append_event(log, rep)
     mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
     plan_check_after_report(w, log, [*evs, rep], d, v)

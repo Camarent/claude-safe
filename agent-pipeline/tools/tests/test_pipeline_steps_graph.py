@@ -142,7 +142,7 @@ class NextStepTest(unittest.TestCase):
         twice = [*again, dispatch("a4", "script", model=None, why="test run (x)"), ev("report", id="a4", role="script", verdict="FAIL", file=t2)]
         self.assertEqual(self.who(self.nxt(twice)), ("dispatch", "dev", "sonnet"))  # a second red test run escalates like a dev ESCALATE
 
-    def test_test_run_plan_defect_goes_to_lead_not_dev(self):
+    def test_test_run_plan_defect_goes_to_the_architect_then_the_lead(self):
         self.cfg(testrun=True)
         os.makedirs(os.path.join(self.d, ".work", "s"), exist_ok=True)
         Path(self.d, ".work", "s", "task-1.md").write_text("Predicted paths: README.md\nTest: node --test tests/*.test.mjs\n", encoding="utf-8")
@@ -156,7 +156,9 @@ class NextStepTest(unittest.TestCase):
             dispatch("a2", "script", model=None, why="test run (x)"),
             ev("report", id="a2", role="script", verdict="FAIL", file=out),
         ]
-        r = self.nxt(red)
+        self.assertEqual(self.nxt(red)["agent"], "architect")
+        fixed = [dispatch("a3", "architect", model=None), ev("report", id="a3", role="architect", verdict="DONE", file="p.md")]
+        r = self.nxt([*fixed, *red])
         self.assertEqual(r["action"], "ask_main")
         self.assertIn("class plan", r["message"])
 
@@ -285,8 +287,8 @@ class NextStepTest(unittest.TestCase):
         r = self.nxt(d1)
         self.assertEqual(self.who(r), ("dispatch", "dev", "haiku"))  # first FAIL: Haiku rework
         self.assertIn("Rework: fix the findings in r1.md first.", r["prompt"])
-        r2 = Path(self.d, "r2.md")  # the second FAIL holds a one-line EXACT-FIX: only then one extra dev round
-        r2.write_text("EXACT-FIX: a.py:3 x = 1\n", encoding="utf-8")
+        r2 = Path(self.d, "r2.md")  # the second FAIL gets one extra dev round
+        r2.write_text("wrong: a.py:3\n", encoding="utf-8")
         d2 = [*d1, dispatch("a3", "dev", "haiku"), dev_rep("a3", "DONE"), rev_rep("a4", "FAIL", str(r2))]
         r = self.nxt(d2)  # second FAIL: one extra dev round with the verbatim findings
         self.assertEqual(self.who(r), ("dispatch", "dev", "sonnet"))
@@ -294,7 +296,9 @@ class NextStepTest(unittest.TestCase):
         d3 = [*d2, dispatch("a5", "dev", "sonnet", why=EXTRA_ROUND_WHY), dev_rep("a5", "DONE"), rev_rep("a6", "FAIL", "r3.md")]
         r = self.nxt(d3)  # the extra round failed too: back to the lead
         self.assertEqual(r["action"], "ask_main")
-        self.assertTrue(r["message"].startswith("task-1: review failed 3 rounds (limit 2); findings r3.md; fix the cause"))
+        self.assertTrue(
+            r["message"].startswith("task-1: review failed 3 rounds (limit 2, and the extra round after them failed too); findings r3.md; fix the cause")
+        )
 
     def test_reviewer_escalate_then_sonnet_reviewer(self):
         mine = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), dispatch("a2", "reviewer"), rev_rep("a2", "ESCALATE", "r1.md")]

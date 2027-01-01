@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import driver, provider_vibe, providers, routed_session, vibe_log
+from pipeline import driver, provider_vibe, providers, routed_session, vibe_guard, vibe_log
 from pipeline import session as session_mod
 from pipeline.configuration import (
     CLAUDE_PROVIDER,
@@ -86,9 +86,9 @@ class RefusalLogKept(unittest.TestCase):
             # the git calls of the run (the HEAD read) go to the real git; the fake vibe writes the five refusals into its VIBE_HOME and the blocked answer into its output dir
             if argv[0] == "git":
                 return real_run(argv, **kw)
-            homes.append(kw["env"][provider_vibe.VIBE_HOME_ENV])
+            homes.append(kw["env"][vibe_guard.VIBE_HOME_ENV])
             outdir = argv[argv.index("--output-dir") + 1]
-            with open(os.path.join(kw["env"][provider_vibe.VIBE_HOME_ENV], vibe_log.BLOCKED_LOG), "w", encoding="utf-8") as f:
+            with open(os.path.join(kw["env"][vibe_guard.VIBE_HOME_ENV], vibe_log.BLOCKED_LOG), "w", encoding="utf-8") as f:
                 for i in range(5):
                     f.write(json.dumps({"tool": "file_system.bash", "command": f"{long_command}{i}", "why": "refused: " + "w" * 500}) + "\n")
             export = {

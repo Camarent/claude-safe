@@ -29,9 +29,9 @@ class ReworkLadderTest(_SeqBase):
         self.assertEqual(self.who(r), ("dispatch", "dev", MODEL_HAIKU))
 
     def test_second_fail_after_haiku_rework_goes_sonnet(self):
-        fix = os.path.join(self.d, "fix.md")  # the second FAIL carries a one-line EXACT-FIX: the extra Sonnet round
+        fix = os.path.join(self.d, "fix.md")  # the second FAIL gets the extra Sonnet round
         with open(fix, "w", encoding="utf-8") as f:
-            f.write("EXACT-FIX: a.py:3 x = 1\n")
+            f.write("wrong: a.py:3\n")
         mine = [
             dev("a1"),
             rep("DONE"),

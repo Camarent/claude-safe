@@ -1,7 +1,6 @@
 """Per-project settings: project() loads <workspace>/pipeline.json over PROJECT_DEFAULTS; gates, quality tools, repo folders, test env."""
 
 import copy
-import json
 import os
 import re
 import sys
@@ -10,12 +9,14 @@ from pathlib import PurePosixPath
 from .defaults import PROJECT_DEFAULTS, REGENERATE_KEY, WEB_CHECK_SKIP_KEY
 from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
+from .flags import PROJECT_FILE
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
 from .layout import PUBLISH_KEY, WT_DIR
 from .limits_run import CHECKS_REQUIRED_KEY
 from .planning import OPENAPI_PIN_KEY
 from .planning_affected import AFFECTED_EMPTY_EXITS_KEY, AFFECTED_TEST_CMD_KEY, CHANGED_TESTS_MAX_KEY
 from .pr_gates import CI_PATH_LEGACY_KEY
+from .project_file import Internal, in_file, in_new_words, lay_over, parse, to_internal
 from .publish import publish_entries
 from .removed import REMOVED_SETTINGS
 from .setting_parsers import count_setting
@@ -217,7 +218,7 @@ def _file_sig(path):
 
 
 def project(workspace) -> dict:
-    """-> PROJECT_DEFAULTS overlaid, in this order, with <workspace>/pipeline.json, then <workspace>/pipeline.local.json (git-ignored per-run overrides), then the JSON object in env ENV_OVERRIDES (unknown keys kept; a missing file or variable means nothing to overlay, a broken one raises ConfigError naming its source).
+    """-> PROJECT_DEFAULTS overlaid, in this order, with <workspace>/pipeline.json (old or new form: project_file.py), then <workspace>/pipeline.local.json (git-ignored per-run overrides), then the JSON object in env ENV_OVERRIDES (unknown keys kept; a missing file or variable means nothing to overlay, a broken one raises ConfigError naming its source).
     An invalid `gates`, or a legacy `full_test` key, raises ConfigError; a legacy `ci_like_path` tool setting (renamed `ci_path`) is ignored with one stderr warning, and so is a setting that is gone (REMOVED_SETTINGS).
     Memoized per process on the workspace, the pipeline.json and pipeline.local.json mtime/size, and the env text: a change to any of them shows at once. The release branch detected from git is memoized on the git state signature (detected_release_branch), so repo HEAD/branch changes show at once. Returns a fresh copy."""
     key = (
@@ -251,7 +252,9 @@ def _local_overrides(workspace) -> dict:
     except FileNotFoundError:
         return {}
     try:
-        data = json.loads(text)
+        data = parse(text)
+    except ConfigError as e:
+        raise ConfigError(in_file(str(e), LOCAL_CONFIG_FILE)) from e
     except ValueError as e:
         raise ConfigError(f"{path}: not valid JSON ({e})") from e
     return _object_of(data, path)
@@ -262,7 +265,9 @@ def _env_overrides(text) -> dict:
     if not text.strip():
         return {}
     try:
-        data = json.loads(text)
+        data = parse(text)
+    except ConfigError as e:
+        raise ConfigError(in_file(str(e), ENV_OVERRIDES)) from e
     except ValueError as e:
         raise ConfigError(f"{ENV_OVERRIDES}: not valid JSON ({e})") from e
     return _object_of(data, ENV_OVERRIDES)
@@ -299,20 +304,56 @@ def _drop_removed(cfg) -> None:
         sys.stderr.write(f"pipeline.json: the setting `{key}` is gone and is ignored: {REMOVED_SETTINGS[key]}; remove it from the file\n")
 
 
+_TOLD_CLASH: set[str] = set()  # the settings a file gives in both forms and that were named in this process
+
+
+def _tell_clashes(found: Internal, source: str) -> None:
+    """One stderr line per process for each setting that SOURCE gives in both forms."""
+    for old in found.clashes:
+        if old not in _TOLD_CLASH:
+            _TOLD_CLASH.add(old)
+            new = found.stated[old]
+            sys.stderr.write(f"{source}: `{new}` and its old name `{old}` are both set: `{new}` is used; remove `{old}`\n")
+
+
 def _load_project(workspace, env_text=""):
-    cfg = dict(PROJECT_DEFAULTS)
+    """-> the checked settings of project(), without the release branch that git shows. Each source may be in the old form, the new form or both."""
     path = os.path.join(workspace, "pipeline.json")
     try:
         with open(path, encoding="utf-8") as f:
-            data = json.load(f)
+            data = parse(f.read())
     except FileNotFoundError:
         data = None
+    except ConfigError:
+        raise
     except ValueError as e:
         raise ConfigError(f"{path}: not valid JSON ({e})") from e
-    if isinstance(data, dict):
-        cfg.update(data)
-    cfg.update(_local_overrides(workspace))
-    cfg.update(_env_overrides(env_text))
+    sources = (
+        (PROJECT_FILE, data if isinstance(data, dict) else {}),
+        (LOCAL_CONFIG_FILE, _local_overrides(workspace)),
+        (ENV_OVERRIDES, _env_overrides(env_text)),
+    )
+    cfg = dict(PROJECT_DEFAULTS)
+    stated: dict[str, str] = {}
+    set_in: dict[str, str] = {}  # internal name -> the source that set it last
+    for source, given in sources:
+        try:
+            layer = to_internal(given, implied=source == PROJECT_FILE)
+        except ConfigError as e:
+            raise ConfigError(in_file(str(e), source)) from e
+        _tell_clashes(layer, source)
+        lay_over(cfg, layer.settings)
+        stated = {**{old: new for old, new in stated.items() if old not in layer.settings}, **layer.stated}
+        set_in.update(dict.fromkeys(layer.settings, source))
+    try:
+        return _checked(cfg)
+    except ConfigError as e:
+        named = re.search(r"`(\w+)", str(e))
+        raise ConfigError(in_file(in_new_words(str(e), stated), set_in.get(named[1], PROJECT_FILE) if named else PROJECT_FILE)) from e
+
+
+def _checked(cfg) -> dict:
+    """-> CFG (the merged sources) without the settings that are gone, each list and number checked; ConfigError names the setting that is wrong."""
     _drop_removed(cfg)
     if "full_test" in cfg:
         raise ConfigError('pipeline.json: `full_test` is no longer supported; move its commands into `gates` ([{"name": ..., "cmd": ...}])')

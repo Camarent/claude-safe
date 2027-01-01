@@ -27,6 +27,8 @@ from .configuration import (
     VIBE_ERROR_KEEP,
     VIBE_PROVIDER,
 )
+from .configuration.event_causes import EVENT_EXTRA_ROUND_KEY
+from .configuration.sandbox import SANDBOX_NOTE_KEY
 from .util import append_jsonl, now, read_jsonl
 
 
@@ -52,6 +54,9 @@ def session_line(c, session_id, agent, model, u, verdict="", task="", reason="")
         "error": u["error"],
     }
     _add_optional(rec, u, verdict, reason)
+    note = u.get(SANDBOX_NOTE_KEY)
+    if note and all(row.get(SANDBOX_NOTE_KEY) != note for row in c.sess):
+        rec[SANDBOX_NOTE_KEY] = note  # why sessions ran with no sandbox or on claude for want of one: on the first such row of the run only
     c.cost += rec["cost_usd"]
     c.sess.append(rec)
     append_jsonl(c.metrics, rec)
@@ -94,6 +99,8 @@ def _add_session_fields(rec, u) -> None:
     if u.get("vibe_failed_cost") is not None:
         rec[SESS_FALLBACK_COST] = float(u["vibe_failed_cost"])  # cost of the failed vibe attempt, on the claude row that reran it
     _add_vibe_fields(rec, u)
+    if u.get(EVENT_EXTRA_ROUND_KEY):
+        rec[EVENT_EXTRA_ROUND_KEY] = True  # the session of the extra review round: its cost is the price of not stopping; absent on other rows
     if u.get("escalate_reason"):
         rec[SESS_ESCALATION_REASON] = str(u["escalate_reason"])  # first line after ESCALATE of the report; absent unless the verdict is ESCALATE
     if u.get("task_type"):

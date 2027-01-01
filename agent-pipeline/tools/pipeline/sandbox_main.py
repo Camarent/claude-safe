@@ -1,4 +1,4 @@
-"""vibe_main: what a sandboxed Vibe session may change in the main checkout.
+"""sandbox_main: what a sandboxed agent session may change in the main checkout.
 
 - commits(agent, checkout): whether the brief of the agent has it commit there. Any other session reads the checkout and cannot change it.
 - hook_guard(worktree, common): for a session that may write the checkout, the files the project's hooks are made of. They are read-only inside, so the
@@ -12,8 +12,8 @@ from dataclasses import dataclass, field
 
 from . import gitx
 from .configuration import project
-from .configuration.vibe_sandbox import SANDBOX_COMMIT_AGENTS, SANDBOX_HOOK_WRAPPERS, SANDBOX_IN_PLACE_AGENTS, SANDBOX_LINKS_MAX
-from .vibe_git_box import SandboxError, inside, remove
+from .configuration.sandbox import SANDBOX_COMMIT_AGENTS, SANDBOX_HOOK_WRAPPERS, SANDBOX_IN_PLACE_AGENTS, SANDBOX_LINKS_MAX
+from .sandbox_git import SandboxError, inside, remove
 
 
 def commits(agent, checkout) -> bool:

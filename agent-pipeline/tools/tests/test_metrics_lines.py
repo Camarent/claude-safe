@@ -6,9 +6,9 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import metrics
+from pipeline import driver, metrics
 from pipeline.claude import SUMS
-from pipeline.configuration import EV_DISPATCH, EV_REPORT
+from pipeline.configuration import EV_DISPATCH, EV_REPORT, EXTRA_ROUND_WHY
 from pipeline.ctx import Ctx
 from pipeline.util import append_jsonl, read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -38,6 +38,12 @@ class MetricsTest(unittest.TestCase):
         rec = metrics.session_line(self.c, "a1", "dev", "haiku", usage())
         self.assertNotIn("wave", rec)
         self.assertEqual(self.lines(), [rec])
+
+    def test_the_session_of_the_extra_review_round_is_marked(self):
+        for why, marked in ((EXTRA_ROUND_WHY, True), (None, None)):
+            driver._record_step(self.c, {}, ({"id": "a1", "agent": "dev", "model": "sonnet", "why": why}, usage(0.4), {"verdict": "DONE"}))
+            row = self.lines()[-1]
+            self.assertEqual((row.get("extra_round"), row["cost_usd"]), (marked, 0.4))
 
     def test_reason_is_stored_only_for_blocked_and_fail(self):
         blocked = metrics.session_line(self.c, "a1", "dev", "haiku", usage(), verdict="BLOCKED", reason="tests/x.js missing")

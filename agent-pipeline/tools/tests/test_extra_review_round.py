@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps, steps_dispatch, steps_history
+from pipeline import steps, steps_dispatch, steps_history, steps_review
 from pipeline.configuration import EXTRA_ROUND_WHY, MAX_TRIES, MODEL_HAIKU, MODEL_SONNET
 from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
@@ -47,7 +47,7 @@ class ExtraReviewRoundTest(_SeqBase):
             dev("d2", model=model2),
             done("d2"),
             rev_dispatch("r2"),
-            self.review_fail("r2", "SECOND FINDING text\nEXACT-FIX: a.py:3 x = 1\n"),
+            self.review_fail("r2", "SECOND FINDING text\n"),
         ]
 
     def test_first_fail_is_a_normal_dev_round(self):
@@ -64,6 +64,61 @@ class ExtraReviewRoundTest(_SeqBase):
         self.assertIn("FIRST FINDING text", text)
         self.assertIn("SECOND FINDING text", text)
 
+    def test_the_extra_round_gets_what_to_do_and_the_current_diff(self):
+        with mock.patch.object(steps_review, "job_diff", return_value="+the current line"):
+            self.nxt(self.two_fails())
+        text = self.rework_text()
+        self.assertIn("+the current line", text)
+        self.assertIn("DISPUTED: <finding id>", text)
+
+    def answered(self, *reset):
+        """The log of a task whose extra round ended DONE on the HEAD the last review saw; RESET events come after the extra dispatch."""
+        fails = self.two_fails()
+        fails[6]["head"] = "sha1"
+        return [*fails, extra("d3"), *reset, done("d3")]
+
+    def test_an_answer_without_a_commit_is_judged_once(self):
+        mine = self.answered()
+        self.a.orch_events = mine
+        with mock.patch.object(steps_dispatch, "job_heads", return_value="sha1"):
+            self.assertIsNone(steps_dispatch.no_commit_ask(self.a, TASK, mine))
+            r = steps_dispatch.disp_reviewer(self.a, TASK, "a9", mine)
+            self.assertIn("DISPUTED:", r["prompt"])
+            self.assertIn(mine[-1]["file"], r["prompt"])
+            self.assertIn("reviews-all-task-1-d3.md", r["prompt"])
+            plain = self.two_fails()[:6]
+            self.assertNotIn("DISPUTED:", steps_dispatch.disp_reviewer(self.a, TASK, "a9", plain)["prompt"])
+            self.assertEqual(self.nxt([*mine, rev_dispatch("r3"), self.review_fail("r3", "three\n")])["action"], "ask_main")
+
+    def test_used_up_reviewer_tries_do_not_stop_the_review_of_the_extra_round(self):
+        mine = [*(rev_dispatch(f"x{i}") for i in range(MAX_TRIES)), *self.answered()]
+        r = {"action": "dispatch", "agent": "reviewer"}
+        self.assertEqual(steps_dispatch.capped(self.a, TASK, mine, r), r)
+        fixed_red = [*mine, dev("d4"), done("d4")]  # a red check after the round sent the work to a plain dev
+        self.assertEqual(steps_dispatch.capped(self.a, TASK, fixed_red, r), r)
+        judged = [*fixed_red, rev_dispatch("r3")]
+        self.assertEqual((steps_dispatch.capped(self.a, TASK, judged, r) or {})["action"], "ask_main")
+
+    def test_an_auto_retry_of_the_extra_round_gives_no_second_one(self):
+        log = [*self.answered(ev("retry", auto=True)), rev_dispatch("r3"), self.review_fail("r3", "three\n")]
+        mine = steps_history.history(log, TASK["id"])
+        self.assertEqual(steps_history.extra_rounds_ran(mine), 0)  # the marker dropped the dispatch
+        self.assertEqual(steps_dispatch.extra_rounds_used(self.a, TASK, mine), 0)
+        self.a.orch_events = log
+        s = steps_history.TaskState(self.a, TASK, mine)
+        self.assertEqual(steps._after_reviewer(self.a, TASK, mine, "a9", s, mine[-1])["action"], "ask_main")
+
+    def test_a_reset_by_the_lead_allows_a_new_extra_round(self):
+        self.a.orch_events = [*self.answered(), ev("retry")]
+        self.assertEqual(steps_dispatch.extra_rounds_used(self.a, TASK, []), 0)
+
+    def test_neither_used_up_tries_nor_the_judge_stop_the_extra_round(self):
+        mine = [*(dev(f"x{i}") for i in range(MAX_TRIES)), *self.two_fails()]
+        self.a.orch_events = mine
+        r = steps.next_step(self.a, TASK, mine, "a9") or {}
+        self.assertEqual((r["action"], r["role"]), ("dispatch", "dev"))
+        self.assertIn(EXTRA_ROUND_WHY, r["why"])
+
     def test_next_fail_after_the_extra_round_goes_to_the_lead(self):
         mine = [*self.two_fails(), extra("d3"), done("d3"), rev_dispatch("r3"), self.review_fail("r3", "three\n")]
         r = self.nxt(mine)
@@ -75,7 +130,10 @@ class ExtraReviewRoundTest(_SeqBase):
         many_devs = [*first_fail[:-1], *(dev(f"x{i}") for i in range(MAX_TRIES)), first_fail[-1]]
         self.assertIn(f"{MAX_TRIES} dev tries used", self.capped(many_devs)["message"])
         Path(self.d, "pipeline.json").write_text(json.dumps({"tool_settings": {"max_rounds": 1, "max_tries": MAX_TRIES + 3}}), encoding="utf-8")
-        self.assertIn("review failed 1 rounds (limit 1)", self.nxt(first_fail)["message"])
+        one_round = self.nxt(first_fail)  # no Haiku rework came before: the extra round is a Sonnet session all the same
+        self.assertEqual((one_round["model"], EXTRA_ROUND_WHY in one_round["why"]), (MODEL_SONNET, True))
+        again = [*first_fail, extra("d2"), done("d2"), rev_dispatch("r2"), self.review_fail("r2", "two\n")]
+        self.assertIn("review failed 2 rounds (limit 1, and the extra round", self.nxt(again)["message"])
         self.assertEqual(self.capped(many_devs)["action"], "dispatch")
         Path(self.d, "pipeline.json").write_text(json.dumps({"tool_settings": {"max_tries": 1}}), encoding="utf-8")
         self.assertIn("1 dev tries used", self.capped(first_fail)["message"])
@@ -97,7 +155,7 @@ class ExtraReviewRoundTest(_SeqBase):
             dev("d2", model=MODEL_SONNET),
             done("d2"),
             rev_dispatch("r2"),
-            self.review_fail("r2", "two\nEXACT-FIX: a.py:3 x = 1\n"),
+            self.review_fail("r2", "two\n"),
         ]
 
     def test_extra_round_is_sonnet_never_opus_after_several_sonnet_devs(self):

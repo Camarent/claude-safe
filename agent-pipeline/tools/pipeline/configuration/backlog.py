@@ -6,14 +6,18 @@ from .paths import PRACTICES_DIR, cs_names
 
 BACKLOG_KINDS = ("bug", "change", "lesson", "nit", "docs")  # the kinds a backlog.md entry may carry; `cs-backlog add` refuses any other
 BACKLOG_NIT_KIND = "nit"  # the kind of a backlog entry filed from a leftover review nit (nits_store.file_feature_nits)
-BACKLOG_NIT_DONE = "fixed by review {rid}"  # the done text of a filed nit entry, formatted with the report id
+BACKLOG_NIT_DONE = "{file}: {fix}"  # the done text of a filed nit entry: the file of the finding and the result its text asks for
+BACKLOG_NIT_PROBLEM = "{file}: {text}"  # the problem text of a filed nit entry
+BACKLOG_NIT_FIX_RE = r"(?is)\bfix:\s*(\S.*)"  # the part of a finding's text that names the wanted result (agents/reviewer.md asks for it)
 BACKLOG_FEATURE_KIND = "feature"  # the kind of a queued feature: a big job with its own brief, run alone; not one of BACKLOG_KINDS
 BACKLOG_PROBLEM_MAX = 200  # most characters of an entry's problem text
 BACKLOG_DONE_MAX = 200  # most characters of an entry's done text
+BACKLOG_DETAIL_MAX = 1000  # most characters of an entry's detail text
 BACKLOG_ENTRY_GUIDE = os.path.join(PRACTICES_DIR, "backlog-entry.md")  # how to write an entry; `cs-backlog add --help` and the retro prompt name it
 BACKLOG_FIELD_SEP = " | "  # the text between two fields of one rendered entry line
 BACKLOG_FIELD_DONE = "done"  # the label of the done field in a rendered entry
 BACKLOG_FIELD_SRC = "src"  # the label of the source field (where the entry was filed from)
+BACKLOG_FIELD_DETAIL = "detail"  # the label of the field that holds the evidence of an entry filed with --pipeline, which has no source
 BACKLOG_FIELD_FROM = "from"  # the label of the field that names the filing agent or task
 BACKLOG_FIELD_COST = "cost"  # the label of the field that sums what the problem of an entry has cost so far
 BACKLOG_FIELD_BLOCKED = "blocked"  # the label of the field that marks an entry held back from a batch

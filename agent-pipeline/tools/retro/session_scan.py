@@ -47,6 +47,8 @@ def _scan_block(b, uses, big_reads, c):
         size = _result_size(b.get("content"))
         if name == "Read" and size > RETRO_BIG_READ_CHARS and not (inp.get("offset") or inp.get("limit")):
             big_reads.append((inp.get("file_path"), size))
+        if name:
+            uses[b.get("tool_use_id")] = (None, {})  # a second record of the same result counts nothing; the key stays for the check above
 
 
 def _blocks(o):

@@ -21,15 +21,15 @@ import threading
 from typing import NamedTuple
 
 from . import gitx
+from .agent_sandbox import private_parent
 from .configuration import AGENT_TOOL_TIMEOUT_S, ENV_SCRATCH_DIR, tool_setting
 from .configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
-from .configuration.vibe_sandbox import CONFINED_OUTSIDE_POLICY, SANDBOX_ARG, SANDBOX_OUTSIDE_POLICY
+from .configuration.vibe_guard import CONFINED_OUTSIDE_POLICY, SANDBOX_ARG, SANDBOX_OUTSIDE_POLICY
 from .util import split_fence
 from .vibe_confine import AGENT_ARG, PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, check, hook_main
 from .vibe_confine_rules import under
 from .vibe_log import HOOK_LOGS
 from .vibe_outputs import OUTPUT_ARG
-from .vibe_sandbox import private_parent
 
 __all__ = [  # check and hook_main are re-exported: callers reach the hook rules through vibe_guard
     "add_dirs",
@@ -45,6 +45,7 @@ __all__ = [  # check and hook_main are re-exported: callers reach the hook rules
 
 VIBE_CONFIG_DIR = "vibe-home-"  # prefix of the private Vibe home of one session: a new dir each time, because sessions share the scratch dir
 VIBE_CONFIG_NAME = "config.toml"
+VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
 VIBE_HOOKS_NAME = "hooks.toml"  # the file Vibe reads hooks from: <VIBE_HOME>/hooks.toml, never config.toml (its reference: hooks)
 VIBE_KEY_FILE = ".env"  # where Vibe keeps the API key in its home; the job home gets a link to the user's file (this code never reads the key)
 VIBE_HOME_DIR = ".vibe"  # the user's Vibe home: the job config never goes there
@@ -53,7 +54,7 @@ VERDICT_START = "VERDICT:"
 
 
 class OwnReport(NamedTuple):
-    """What the guard knows of a session: its report file ("" for none), the agent that writes it, and whether it runs inside vibe_sandbox
+    """What the guard knows of a session: its report file ("" for none), the agent that writes it, and whether it runs inside agent_sandbox
     (vibe and the guard then leave the paths of a bash call to the mounts)."""
 
     path: str = ""

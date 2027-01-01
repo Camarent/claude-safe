@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import claim_map, fallout, feature_entries, fix_cover, gitx, handoff, linkguard, maincheck
+from . import claim_map, fallout, feature_entries, fix_cover, gitx, handoff, linkguard, maincheck, review_rounds
 from .briefs_leads import (  # re-exported: the names moved out of this module
     LEAD_RE as LEAD_RE,
 )
@@ -316,7 +316,8 @@ def claims_note(a, task, task_file) -> str:
     return claim_map.review_note(read_text(task_file), claim_map.merged(texts)) + fallout.review_note(claim_map.merged(texts[-1:], STILL_USED_KEY))
 
 
-def _review_base(a, task):
+def _review_base(a, task, change=""):
+    """The reviewer brief text on where the result is and what ran. CHANGE: the diff a later round reads in place of the whole one."""
     info = job_info(a, task["id"], create=False)
     if not info:
         return "git diff vs the stage base = the commit before this stage's first task"
@@ -340,7 +341,7 @@ def _review_base(a, task):
         + _lint_left(a, task)
         + green
         + docs
-        + (f". The change as the script saw it (long diffs are cut, read the rest with the command above):\n{d}\n" if d else "")
+        + (change or (f". The change as the script saw it (long diffs are cut, read the rest with the command above):\n{d}\n" if d else ""))
     )
 
 
@@ -406,6 +407,7 @@ def _dev_prompt(a, task, rework_file, t, ws) -> str:
 
 def _review_prompt(a, task, t, ws) -> str:
     evs = getattr(a, "orch_events", None) or []
+    before = review_rounds.before(a, task["id"])
     return (
         f"Stage {a.stage}, {task['id']}: review the result of the task whose whole text stands below against its done criteria."
         + guidelines_pointer(t, ws)
@@ -420,7 +422,8 @@ def _review_prompt(a, task, t, ws) -> str:
         + task_part(t)
         + feature_entries.task_note(ws, a.stage, task["id"], feature_entries.REVIEW_USE)
         + fix_cover.findings_note(ws, a.stage, task["id"])
-        + f"The result: {_review_base(a, task)}."
+        + review_rounds.asked_note(before)
+        + f"The result: {_review_base(a, task, review_rounds.change_note(before))}."
     )
 
 
@@ -434,12 +437,13 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:
-    """Architect brief for a reviewer PLAN-ERROR: correct the task file, never the code."""
+    """Architect brief for a plan fault that the report REPORT of a reviewer or a dev names: correct the task file, never the code."""
     t = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, f"{task['id']}.md")
     return (
-        f"Stage {a.stage}: the reviewer found a plan error in the task file {t} (the dev's code is not at fault): {why} Review report: {report}. "
-        f"Edit ONLY that task file so its Done/Test lines match the code the diff's routes and callers actually use; touch no other task, no {TASKS_FILE} row, "
-        "no code. "
+        f"Stage {a.stage}: a plan error was found in the task file {t} (the dev's code is not at fault): {why} Report: {report}. "
+        f"Edit ONLY that task file so its paths, names and Done/Test lines match the code the diff's routes "
+        f"and callers actually use, and each Test line runs and selects tests. "
+        f"Add each new path the task makes to its Predicted paths; touch no other task, no {TASKS_FILE} row, no code. "
         "If the report shows no plan error, change nothing and reply BLOCKED."
         + tail(a, rid, "|".join(ROLES["architect"][0][:2]), "a 3-line summary of the change to the task file")
     )
