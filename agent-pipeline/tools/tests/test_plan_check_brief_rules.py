@@ -112,6 +112,26 @@ class NewTestFileRun(unittest.TestCase):
         )
         self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
 
+    def test_deleted_test_named_by_bare_name_passes(self):
+        self.write(
+            "t1.md", "Goal: clean up the stale test.\nPredicted paths: tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: delete test_old.py.\n"
+        )
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_deleted_module_and_its_test_passes(self):
+        self.write(
+            "t1.md",
+            "Goal: drop the old module.\nPredicted paths: pkg/old.py, tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: delete pkg/old.py and its test tests/test_old.py.\n",
+        )
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_deleted_module_and_test_without_test_file_in_test_line_passes(self):
+        self.write(
+            "t1.md",
+            "Goal: drop the old module.\nPredicted paths: pkg/old.py, tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: delete pkg/old.py and tests/test_old.py\n",
+        )
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
     def test_absence_check_in_done_marks_test_file_as_deleted(self):
         self.write("t1.md", "Predicted paths: tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: test ! -e tests/test_old.py\n")
         self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])

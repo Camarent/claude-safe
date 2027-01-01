@@ -172,8 +172,8 @@ def check_new_test_run(d, tid, repo) -> list[str]:
         return []
     text = read_text(os.path.join(d, tid + ".md"))
     words = _test_words(text)
-    gone = set(deleted_tests(text))
-    made = [p for p in (*paths_in(text), *_outputs_items(text)) if not glob.has_magic(p) and p not in gone]
+    gone = deleted_tests(text)
+    made = [p for p in (*paths_in(text), *_outputs_items(text)) if not glob.has_magic(p) and not _run_by(p, gone)]
     return [
         f"{NEW_TEST_RUN_PREFIX} {tid}: new test file {p} is in no Test line: name it there (path or a glob that covers it), or the gate never runs it"
         for p in made

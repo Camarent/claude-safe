@@ -19,11 +19,21 @@ BACKLOG_TASK = "task-2"
 class DeleteTestTest(unittest.TestCase):
     """`delete-test:`: a task deletes a test file that the Test line of another task still runs."""
 
-    def problems(self, goal, test_line, depends=("task-1",)):
+    def problems(self, goal, test_line, depends=("task-1",), done="C1: gone"):
         d = tracked_mkdtemp()
         Path(d, "task-1.md").write_text(f"# T1\nPredicted paths: {TEST}\nGoal: fix the caller.\nTest: {test_line}\nDone: C1: works\n", encoding="utf-8")
-        Path(d, "task-2.md").write_text(f"# T2\nPredicted paths: {TEST}\nGoal: {goal}\nTest: test ! -e {TEST}\nDone: C1: gone\n", encoding="utf-8")
+        Path(d, "task-2.md").write_text(f"# T2\nPredicted paths: {TEST}\nGoal: {goal}\nTest: test ! -e {TEST}\nDone: {done}\n", encoding="utf-8")
         return plan_delete_users.delete_test_problems(d, [{"id": "task-1", "depends": []}, {"id": "task-2", "depends": list(depends)}])
+
+    def test_a_module_and_its_test_deleted_together_is_an_error(self):
+        probs = self.problems(f"delete {SCRIPT} and its test {TEST}", f"pytest {TEST}")
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith(f"delete-test: task-2 deletes or renames {TEST}, but the Test line of task-1"), probs)
+
+    def test_an_absence_check_in_done_deletes_the_test_file(self):
+        probs = self.problems("fix the caller.", f"pytest {TEST}", done=f"C1: test ! -e {TEST}")
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith(f"delete-test: task-2 deletes or renames {TEST}, but the Test line of task-1"), probs)
 
     def test_a_test_line_naming_a_file_another_task_deletes_is_an_error(self):
         name = os.path.basename(TEST)

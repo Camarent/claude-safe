@@ -14,7 +14,7 @@ DELETE_SPLIT_KIND = "delete-split"
 DELETE_TEST_KIND = "delete-test"
 # a delete or rename verb and the paths right after it: only filler words, `and` and commas may stand between them
 DELETE_OBJECTS_RE = re.compile(
-    rf"\b(?:(?:delet|remov|renam)(?:e|es|ing)|drop(?:s|ping)?)\b(?P<objects>(?:[\s,]+(?:(?:the|both|old|stale|obsolete|whole|test|tests|file|files|module|and)\b(?![/.])|(?:{PATH_FILE})(?![\w/])))+)",
+    rf"\b(?:(?:delet|remov|renam)(?:e|es|ing)|drop(?:s|ping)?)\b(?P<objects>(?:[\s,]+(?:(?:the|both|old|stale|obsolete|whole|its|test|tests|file|files|module|and)\b(?![/.])|(?:{PATH_FILE})(?![\w/])))+)",
     re.IGNORECASE,
 )
 DELETED_RE = re.compile(
