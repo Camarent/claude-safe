@@ -120,8 +120,9 @@ BACKLOG_RETRY_BRIEF = (  # the prompt of a retry session of a batch: names the b
     "Find another approach to the block, change only what it needs, and stop. Do not start a new task."
 )
 BACKLOG_RETRY_PROOF = (  # added to BACKLOG_RETRY_BRIEF when the block names open asks; {reports}: the fix report path of each, {fields}: its header lines
-    " The driver runs again only when you wrote a retry or skip event for an open ask (`orch.py retry` or `skip`), or its fix report with `status: {status}`: "
-    "{reports}. Such a report starts with the lines {fields}, then says what you changed. Without one the batch ends here: when you could not clear the "
+    " The driver runs again only when the block changed: you wrote a retry or skip event for an open ask (`orch.py retry` or `skip`), cleared it with "
+    "`orch.py retry --verify`, corrected a task file, or wrote its fix report with `status: {status}`: {reports}. "
+    "Such a report starts with the lines {fields}, then says what you changed. Without one the batch ends here: when you could not clear the "
     "block, write none."
 )
 BACKLOG_NO_BLOCKS = "none"  # the block file text of a retry prompt when the batch names no block file

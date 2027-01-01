@@ -7,10 +7,12 @@ import re
 from collections.abc import Iterable
 
 from .audit_batch import ARCH_AGENT, SEC_AGENT
+from .backlog_file import BacklogStore
 from .configuration import (
     AUDIT_ESCALATE_SUFFIX,
     AUDITOR_ESCALATE,
     AUDITORS,
+    BACKLOG_DETAIL_MAX,
     BLOCKED,
     CLEAN,
     ESCALATE,
@@ -38,8 +40,8 @@ from .configuration.verdicts import EXAMINER, NOT_CHECKED, UX_REVIEWER
 from .entry_leftovers import off_entry_lines, security_findings
 from .examiner import blocking_findings, judge
 from .feature_entries import entry_of_step
-from .nits_store import NitsError, nits_folder, read_nits, split_stage
-from .open_findings import WHOLE_REPORT, base_audit, dropped, listed, rows, still_open, unlisted, whole_report
+from .nits_store import NitsError, file_feature_nits, nits_folder, read_nits, split_stage
+from .open_findings import WHOLE_REPORT, base_audit, dropped, listed, ref, rows, still_open, unlisted, whole_report
 from .steps_fields import MD_SUFFIX, audit_report_name, step_kind
 from .steps_history import history
 from .steps_phase import last_verdict
@@ -217,6 +219,11 @@ def settled_nits(root: str, feature: str) -> set[str]:
     return {i for i, row in record.items() if row.get(KEY_ANSWER) == ANSWER_DROP}
 
 
+def file_open_nits(root: str, feature: str, store: BacklogStore) -> tuple[list[str], list[str]]:
+    """File the feature's nits that no audit dropped to the backlog `store`. -> the lists of file_feature_nits."""
+    return file_feature_nits(root, feature, store, settled_nits(root, feature))
+
+
 def retry_event(step: str, missing: list[str]) -> dict:
     """-> the retry event that starts the one free re-run of audit STEP for its missing nits answers (NITS_RETRY_KEY)."""
     return {"ev": EV_RETRY, "task": step, NITS_RETRY_KEY: True, "note": f"{step}: nits items without an answer ({', '.join(missing)}): one free re-run"}
@@ -347,6 +354,18 @@ def open_rows(a, evs: list[dict], step: str, final: tuple[str, ...] = ()) -> lis
     if newest.get("verdict") not in (FIXES, ESCALATE):
         return []
     return newest[EVENT_OPEN_KEY] if EVENT_OPEN_KEY in newest else _kept_rows(a, step, newest)
+
+
+def open_texts(a, evs: list[dict], step: str) -> list[tuple[str, str]]:
+    """-> (name, whole text) of each finding of open_rows, for the backlog: the event holds the start of a text only, the kept report of STEP all of it."""
+    body = read_text(work_path(os.path.join(a.dir, WORK_DIR, a.stage), audit_report_name(step) or step))
+    whole = {row["id"]: row["text"] for row in rows(step, listed(body), BACKLOG_DETAIL_MAX)}
+    found = []
+    for row in open_rows(a, evs, step):
+        text = whole.get(row["id"], "")
+        text = text if text.startswith(row["text"]) else row["text"]
+        found.append((f"{ref(row)} of {step}, {row['severity']}", f"{row['place']}: {text}" if row["place"] else text))
+    return found
 
 
 def _kept_rows(a, step: str, event: dict) -> list[dict]:

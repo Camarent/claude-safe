@@ -253,7 +253,7 @@ class FinishTest(unittest.TestCase):
             calls.append("park")
             return ""
 
-        result = finish_given_up(_batch(ids=self.ids, phase="giving_up", note="gate red twice"), self.state, self.store, park)
+        result = finish_given_up(_batch(ids=self.ids, phase="giving_up", note="gate red twice"), self.state, self.store, self.repo, park)
         self.assertEqual(calls, ["park"])
         self.assertEqual(result.reason, "")
         self.assertEqual(result.ids, self.ids)
@@ -261,24 +261,24 @@ class FinishTest(unittest.TestCase):
         self.assertEqual(blocked, {self.ids[0]: "gate red twice", self.ids[1]: "gate red twice"})
 
     def test_park_reason_keeps_ids_blocked(self):
-        result = finish_given_up(_batch(ids=self.ids, phase="giving_up", note="gate red"), self.state, self.store, lambda: "switch refused")
+        result = finish_given_up(_batch(ids=self.ids, phase="giving_up", note="gate red"), self.state, self.store, self.repo, lambda: "switch refused")
         self.assertEqual(result.reason, "switch refused")
         self.assertEqual(self.store.entries(), [])
         self.assertEqual(len(self.store.entries(include_blocked=True)), 2)
 
     def test_manual_check_with_field_separator_blocks_instead_of_raising(self):
         note = "MANUAL: check that ps | grep x shows nothing"
-        result = finish_given_up(_batch(ids=self.ids, phase="giving_up", note=note), self.state, self.store, lambda: "")
+        result = finish_given_up(_batch(ids=self.ids, phase="giving_up", note=note), self.state, self.store, self.repo, lambda: "")
         self.assertEqual(result.reason, "")
         self.assertEqual(result.ids, self.ids)
         blocked = {e.id: e.blocked for e in self.store.entries(include_blocked=True)}
         self.assertEqual(blocked, {self.ids[0]: "MANUAL: check that ps / grep x shows nothing", self.ids[1]: "MANUAL: check that ps / grep x shows nothing"})
 
     def test_given_up_repeat_after_reboot_same_end_state(self):
-        finish_given_up(_batch(ids=self.ids, phase="giving_up", note="gate red"), self.state, self.store, lambda: "")
+        finish_given_up(_batch(ids=self.ids, phase="giving_up", note="gate red"), self.state, self.store, self.repo, lambda: "")
         first = [(e.id, e.blocked) for e in self.store.entries(include_blocked=True)]
         batch = self._reboot()
-        again = finish_given_up(batch, self.state, self.store, lambda: "")
+        again = finish_given_up(batch, self.state, self.store, self.repo, lambda: "")
         self.assertEqual([(e.id, e.blocked) for e in self.store.entries(include_blocked=True)], first)
         self.assertEqual(again.reason, "")
         self.assertEqual(again.ids, self.ids)

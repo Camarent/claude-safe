@@ -7,8 +7,8 @@ import re
 from collections.abc import Iterable
 
 from .audit_batch import covers_security
-from .backlog_file import BacklogError, BacklogStore, fit_text
-from .configuration import AUDITS_DIR, BACKLOG_PROBLEM_MAX, WORK_DIR
+from .backlog_file import BacklogError, BacklogStore, fit_text, norm_problem
+from .configuration import AUDITS_DIR, BACKLOG_DETAIL_MAX, BACKLOG_DONE_MAX, BACKLOG_PROBLEM_MAX, WORK_DIR
 from .configuration.entry_flow import OFF_ENTRY_BACKLOG_DONE, OFF_ENTRY_BACKLOG_KIND, OFF_ENTRY_HEADING
 
 logger = logging.getLogger(__name__)
@@ -54,19 +54,33 @@ def off_entry_lines(report: str) -> list[str]:
     return list(dict.fromkeys(item for line in _section(report) if line.startswith(BULLET) and (item := line.removeprefix(BULLET).strip())))
 
 
-def file_leftovers(store: BacklogStore, findings: Iterable[str], report: str) -> list[str]:
-    """File each finding as one open backlog entry whose src is the path REPORT; the same finding again extends its entry. -> the filed problem texts.
-    A store error is logged and the filing goes on: the finding stays in the report."""
-    filed = []
-    for text in findings:
+def file_leftovers(store: BacklogStore, findings: Iterable[tuple[str, str]], report: str) -> tuple[list[str], list[str]]:
+    """File each of FINDINGS, (its name such as `audit-arch/A2 of audit-arch-2`, its whole text), as one open backlog entry whose src is the path REPORT: the
+    problem is the start of the text, the detail its name and the whole text. One that an entry already states counts as seen again.
+    -> (the filed problem texts, those not filed, each with the reason). A store error is logged and the filing goes on: the finding stays in the report."""
+    filed: list[str] = []
+    lost: list[str] = []
+    for name, text in findings:
         problem = fit_text(text, BACKLOG_PROBLEM_MAX)
         try:
-            store.add_or_extend(OFF_ENTRY_BACKLOG_KIND, problem, OFF_ENTRY_BACKLOG_DONE.format(report=os.path.basename(report)), (report,))
-        except (BacklogError, OSError) as err:
-            logger.warning("off-entry finding of %s not filed: %s", report, err)
+            _file(store, name, problem, text, report)
+        except (BacklogError, OSError, UnicodeDecodeError) as err:
+            logger.warning("finding %s of %s not filed: %s", name, report, err)
+            lost.append(f"{problem} ({err})")
             continue
         filed.append(problem)
-    return filed
+    return filed, lost
+
+
+def _file(store: BacklogStore, name: str, problem: str, text: str, report: str) -> None:
+    """Add the finding NAME as a new entry of `store`, or count it on the entry that has the same PROBLEM."""
+    known = next((entry for entry in store.entries(include_blocked=True) if norm_problem(entry.problem) == norm_problem(problem)), None)
+    if known:
+        store.seen(known.id, 0.0, 0, (report,))
+        return
+    head = OFF_ENTRY_BACKLOG_DONE.format(case="")
+    done = head + fit_text(text, BACKLOG_DONE_MAX - len(head))
+    store.add(OFF_ENTRY_BACKLOG_KIND, problem, done, (report,), fit_text(f"{name}: {text}", BACKLOG_DETAIL_MAX))
 
 
 def report_src(stage: str, name: str) -> str:

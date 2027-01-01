@@ -160,6 +160,20 @@ class ReadyWait(unittest.TestCase):
         self.assertEqual((got.returncode, got.stdout), (1, "unit"))
         self.assertEqual(len(clock.sleeps), 2)
 
+    def test_a_rerun_starts_the_red_wait_over(self):
+        """The red job runs again and is green for one read: the jobs of the first red read no longer count."""
+
+        def rows(unit, lint):
+            return [{"name": "unit", **unit}, {"name": "lint", **lint}]
+
+        red, going, green = ({"status": s, "conclusion": c} for s, c in (("COMPLETED", "FAILURE"), ("IN_PROGRESS", ""), ("COMPLETED", "SUCCESS")))
+        watch = pr_wait.RedWatch()
+        other = [{"name": "cov", **going}]
+        self.assertFalse(watch.decided(rows(red, going)))
+        self.assertFalse(watch.decided(rows(going, green)))
+        self.assertFalse(watch.decided(rows(red, green) + other))
+        self.assertTrue(watch.decided(rows(red, green)))
+
     def test_a_cancelled_job_is_no_red_answer(self):
         rows = [{"name": "unit", "status": "completed", "conclusion": "cancelled"}, {"name": "lint", "status": "in_progress", "conclusion": ""}]
         table = {"gh run list": runs(("in_progress", "2026-12-02T10:00:00Z")), "gh api": R(0, json.dumps({"check_runs": rows}))}

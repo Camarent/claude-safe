@@ -422,7 +422,7 @@ def _finish(run: _Run, batch: BatchState) -> FinishResult:
     """-> the batch's result: phase landed with the reason when a landed batch stays open after a failed sync, else the finished result. A synced result names every batch id, also one closed before this call."""
     state, store, settings = run.state, run.store, run.settings
     if batch.phase == BACKLOG_PHASE_GIVING_UP:
-        return finish_given_up(batch, state, store, lambda: settings.git.park(settings.git.work_branch(batch.batch)))
+        return finish_given_up(batch, state, store, run.repo, lambda: settings.git.park(settings.git.work_branch(batch.batch)))
     if batch.phase == BACKLOG_PHASE_SYNCED:
         kept = kept_open(run.repo, batch)
         close_ids(store, batch.ids, kept)  # the phase is saved before the close, so a cut run can leave ids open

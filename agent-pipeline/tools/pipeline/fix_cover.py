@@ -9,7 +9,7 @@ import os
 
 from .configuration import AUDIT_STEP_PREFIX, AUDITS_DIR, EV_DISPATCH, EV_REPORT, EV_RETRY, EV_SKIP, ORCH_LOG, WORK_DIR
 from .configuration.entry_flow import ANSWERS_HEADER, FIX_COVER_PREFIX, FIX_EXTRA_PREFIX
-from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY
+from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY, EVENT_FINDINGS_ONLY_KEY
 from .configuration.status_marks import MARK_DROPPED
 from .feature_entries import entry_of_step
 from .fix_round import round_tasks
@@ -119,15 +119,28 @@ def left_out(evs: list[dict], step: str, texts: dict[str, str]) -> list[dict]:
 
 def cover_problems(evs: list[dict], step: str, texts: dict[str, str]) -> list[str]:
     """-> the problems of fix-plan round STEP, TEXTS being the task files it added: one `fix-cover:` per finding it was asked for that no task names and its
-    report does not drop, and one `fix-extra:` per task that names no finding of the round."""
-    asked = _asked_rows(evs, step)
-    if asked is None:
-        return []
+    report does not drop."""
     return [
         f"{FIX_COVER_PREFIX} no fix task has `{ANSWERS_HEADER}: {ref(row)}` ({row['severity']}: {row['text']}): plan it, or drop it with a reason in "
         f'"{MARK_DROPPED}" of your report when the code proves it wrong'
         for row in left_out(evs, step, texts)
-    ] + [
+    ]
+
+
+def held_to_findings(evs: list[dict], step: str, texts: dict[str, str]) -> bool:
+    """-> True when fix-plan round STEP may hold nothing but tasks that answer its findings: its newest brief said so (a round of an older version did not),
+    and none of its tasks TEXTS has started, so a stage under way never stops on a rule its plan passed or never saw."""
+    runs = _runs(evs, step)
+    started = {e.get("task") for e in evs if e.get("ev") == EV_DISPATCH}
+    return bool(runs) and bool(evs[runs[-1]].get(EVENT_FINDINGS_ONLY_KEY)) and started.isdisjoint(texts)
+
+
+def extra_problems(evs: list[dict], step: str, texts: dict[str, str]) -> list[str]:
+    """-> one `fix-extra:` problem per task of TEXTS that names no finding fix-plan round STEP was asked for."""
+    asked = _asked_rows(evs, step)
+    if asked is None:
+        return []
+    return [
         f"{FIX_EXTRA_PREFIX} {tid} names no finding of this round in `{ANSWERS_HEADER}:`: name the one it fixes, or remove the task with "
         f"`cs-plan drop-task --id {tid.rsplit('-', 1)[-1]}`: a fix plan holds nothing else, and a small note goes to the backlog"
         for tid, text in texts.items()

@@ -101,26 +101,38 @@ class CiFixPlanTest(RedChecksCase):
             rows.append(f"- task-{n} {title} - review: task")
             (self.stage / f"task-{n}.md").write_text(f"# task-{n}: {title}\n{head}\nTest: x\nDone: y\n", encoding="utf-8")
         (self.stage / "TASKS.md").write_text("# f\n\n## Tasks\n" + "\n".join(rows) + "\n", encoding="utf-8")
-        asked = {"ev": "dispatch", "id": "a187", "task": "fix-plan-pr-2", "known": ["task-1", "task-2"], "findings_asked": self.rows(CI_RED)}
+        asked = {
+            "ev": "dispatch",
+            "id": "a187",
+            "task": "fix-plan-pr-2",
+            "known": ["task-1", "task-2"],
+            "findings_only": True,
+            "findings_asked": self.rows(CI_RED),
+        }
         return plan_start_gate.fix_round_problems(str(self.stage), [asked], "fix-plan-pr-2")
 
     def test_a_plan_that_plans_the_merged_entries_again_is_refused(self):
         """fix-plan-pr-2 of the batch: copies of the merged tasks with their `Entry:` headers and no answer to the red test, 1.66 USD."""
         probs = self.problems(("keep the rows", "Entry: L7"), ("L8: count", ""))
-        self.assertEqual([p for p in probs if p.startswith("fix-scope:")][0].split(",")[0], "fix-scope: task-11 plans L7 again")
-        self.assertEqual(sum(p.startswith("fix-scope:") for p in probs), 2)
+        scope = [p for p in probs if p.startswith("fix-scope:")]
+        self.assertEqual(len(scope), 2)
+        self.assertIn("task-11 plans a merged and done entry again (its `Entry:` header names L7)", scope[0])
+        self.assertIn("task-12 plans a merged and done entry again (its title names L8)", scope[1])
         self.assertEqual(sum(p.startswith("fix-extra:") for p in probs), 2)
         self.assertEqual(sum(p.startswith("fix-cover:") for p in probs), 3)
 
     def test_a_plan_that_answers_the_red_checks_passes(self):
         ids = ", ".join(f"pr-ready-2/{row['id']}" for row in self.rows(CI_RED))
         self.assertEqual(self.problems(("write the fixture line", f"Answers: {ids}")), [])
+        self.assertEqual(self.problems(("fix the test that L7 broke", f"Answers: {ids}")), [])
+        (left,) = self.problems(("fix the test that L7 broke", f"Answers: {ids}\nEntry: L7"))
+        self.assertIn("(its `Entry:` header names L7)", left)
 
 
 class CiReadTest(RedChecksCase):
     """The one read of CI before an audit fix plan: a red check goes into that round. The batch read it 19 minutes later, in a round of its own."""
 
-    def phase(self, text=None, active=True):
+    def phase(self, text=None, active=True, cfg=None):
         """-> (the steps the phase yields, its (rows, reports)) with TEXT as the report of the read."""
         a = argparse.Namespace(dir=self.root, stage="f")
         evs = [{"ev": "dispatch", "id": "a80", "task": "ci-read-1"}]
@@ -128,7 +140,7 @@ class CiReadTest(RedChecksCase):
             evs.append({"ev": "report", "id": "a80", "task": "ci-read-1", "verdict": "DONE", "file": self.report(text, "report-a80.md")})
         steps = []
         with mock.patch.object(pr_mode, "pr_active", return_value=active):
-            gen = red_checks.ci_read_phase(a, dict(PROJECT_DEFAULTS), evs, 1)
+            gen = red_checks.ci_read_phase(a, {**PROJECT_DEFAULTS, **(cfg or {})}, evs, 1)
             while True:
                 try:
                     steps.extend(next(gen))
@@ -147,6 +159,11 @@ class CiReadTest(RedChecksCase):
 
     def test_a_stage_without_a_pr_has_no_read(self):
         self.assertEqual(self.phase(active=False), ([], ([], [])))
+
+    def test_a_project_that_reads_no_ci_has_no_read(self):
+        with mock.patch.object(red_checks, "ci_off", side_effect=lambda cfg: cfg.get("no_ci", False)):
+            self.assertEqual(self.phase(f"VERDICT: DONE\n{CI_RED}", cfg={"no_ci": True}), ([], ([], [])))
+            self.assertEqual(len(self.phase()[0]), 1)
 
     def test_the_read_never_stops_the_stage(self):
         red = mock.Mock(returncode=1, stdout="ci", stderr="", args=["gh", "sha1"])
@@ -173,7 +190,7 @@ class FileFindingsTest(RedChecksCase):
 
     def file(self, *found):
         (self.stage / "audits" / "audit-arch-2.md").write_text(audit_report("FIXES", *found), encoding="utf-8")
-        rows = [{"id": i, "audit": "audit-arch", "severity": severity, "place": "a.py:3", "text": text} for i, severity, text in found]
+        rows = [{"id": i, "audit": "audit-arch", "severity": severity, "place": "a.py:3", "text": text[:300]} for i, severity, text in found]
         event = {"ev": "report", "task": "audit-arch-2", "verdict": "FIXES", "file": "x.md", "open_findings": rows}
         (self.stage / "orch.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
         return ops_steps.file_findings(argparse.Namespace(dir=self.root, stage="f", ids="audit-arch-2"), self.store)
@@ -192,6 +209,28 @@ class FileFindingsTest(RedChecksCase):
         for _ in range(2):
             self.assertTrue(self.file(("A2", "risky", "two helpers do the same"))[0])
         self.assertEqual(len(self.store.entries()), 1)
+
+    def test_an_entry_holds_the_id_the_step_and_the_whole_text(self):
+        text = "the save helper drops a row " + "when the run is cut " * 20 + "at the very end"
+        self.file(("A2", "risky", text))
+        (entry,) = self.store.entries()
+        self.assertEqual(entry.detail, f"audit-arch/A2 of audit-arch-2, risky: a.py:3: {text}")
+        self.assertTrue(entry.problem.startswith("a.py:3: the save helper drops a row"))
+        self.assertLessEqual(len(entry.problem), 200)
+        self.assertIn("a.py:3: the save helper drops a row", entry.done)
+
+    def test_a_finding_an_open_entry_states_is_counted_there(self):
+        old = self.store.add("bug", "a.py:3: two helpers do the same", "one helper is left", ("docs/a.md",), "seen by hand")
+        self.file(("A2", "risky", "two helpers do the same"))
+        (entry,) = self.store.entries()
+        self.assertEqual((entry.id, entry.detail, entry.src), (old.id, "seen by hand", ("docs/a.md", ".work/f/audits/audit-arch-2.md")))
+
+    def test_a_backlog_that_takes_nothing_does_not_stop_the_stage(self):
+        with mock.patch.object(self.store, "add", side_effect=OSError("disk full")), self.assertLogs("pipeline.entry_leftovers", "WARNING"):
+            ok, lines = self.file(("A2", "risky", "two helpers do the same"))
+        self.assertTrue(ok)
+        self.assertEqual(lines[0], "audit-arch-2: 0 of 1 findings filed to the backlog")
+        self.assertIn("NOT FILED, it stays in .work/f/audits/audit-arch-2.md: a.py:3: two helpers do the same (disk full)", lines)
 
 
 if __name__ == "__main__":

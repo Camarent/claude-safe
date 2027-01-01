@@ -12,6 +12,7 @@ from .configuration import AUDIT_STEP_PREFIX, DONE, EV_DISPATCH, EV_REPORT, FINA
 from .configuration.entry_flow import ENTRY_HEADER, ENTRY_ID_PATTERN, FIX_COMMITS_MAX, FIX_SCOPE_PREFIX
 from .configuration.pr_gates import CI_FAILED_TESTS, CI_READ_STEP, CI_RED_PREFIX, FINDINGS_BRIEF_MARK
 from .feature_entries import feature_of_stage_dir, folder_entries, stage_entries
+from .fix_cover import answered_by
 from .open_findings import rows, whole_report
 from .pr_checks import ci_off
 from .steps_history import history
@@ -88,15 +89,15 @@ def answers_checks(asked: list[dict] | None) -> bool:
     return bool(asked) and not any(row["audit"].startswith(AUDIT_STEP_PREFIX) for row in asked or ())
 
 
-def entry_problems(stage_dir: str, texts: dict[str, str]) -> list[str]:
-    """-> one `fix-scope:` problem per task of TEXTS, those a plan for red checks added to STAGE_DIR, that plans a backlog entry again."""
+def entry_problems(stage_dir: str, texts: dict[str, str], asked: list[dict]) -> list[str]:
+    """-> one `fix-scope:` problem per task of TEXTS, those a plan for the red checks ASKED added to STAGE_DIR, that plans a backlog entry again: its
+    `Entry:` header names one, or its title does and it answers no check. A task that fixes a check may name in its title the entry that broke it."""
     known = {entry.id for entry in folder_entries(feature_of_stage_dir(stage_dir))}
-    planned = {}
+    found = []
     for tid, text in texts.items():
-        title = text.lstrip().split("\n", 1)[0]
-        planned[tid] = sorted(known.intersection(re.findall(ENTRY_ID_PATTERN, " ".join([title, *field(text, ENTRY_HEADER)]))))
-    return [
-        f"{FIX_SCOPE_PREFIX} {tid} plans {', '.join(ids)} again, which is merged and done: plan only the red checks, with no `{ENTRY_HEADER}:` header"
-        for tid, ids in planned.items()
-        if ids
-    ]
+        title = "" if answered_by(text, asked) else text.lstrip().split("\n", 1)[0]
+        places = {f"`{ENTRY_HEADER}:` header": " ".join(field(text, ENTRY_HEADER)), "title": title}
+        named = {place: sorted(known.intersection(re.findall(ENTRY_ID_PATTERN, words))) for place, words in places.items()}
+        if where := " and ".join(f"its {place} names {', '.join(ids)}" for place, ids in named.items() if ids):
+            found.append(f"{FIX_SCOPE_PREFIX} {tid} plans a merged and done entry again ({where}): plan only the red checks, with no `{ENTRY_HEADER}:` header")
+    return found

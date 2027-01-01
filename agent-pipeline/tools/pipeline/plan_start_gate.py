@@ -31,15 +31,19 @@ def start_blocking_problems(d, fix_plan: bool = False) -> list[str]:
 def fix_round_problems(d, evs, step: str) -> list[str]:
     """-> the start-check problems of the tasks the fix-plan round STEP added to stage folder D, read from the stage log EVS: the
     scope of the round that answers the examiners or red checks, and the findings it was asked for (fix_cover).
-    Tasks of an older round are not looked at.
+    Tasks of an older round are not looked at. That a plan holds nothing else is asked only of one whose brief said so, before its tasks start.
     [] when D has no TASKS.md."""
     if not os.path.exists(tasks_path(d)):
         return []
     texts = fix_cover.round_texts(d, evs, step)
     probs = fix_scope.scope_problems(d, evs, texts, fix_cover.dropped_entries(evs, step)) if step == FIRST_FIX_PLAN else []
-    if red_checks.answers_checks(fix_cover.asked_of(evs, step)):
-        probs += red_checks.entry_problems(d, texts)
-    return probs + fix_cover.cover_problems(evs, step, texts)
+    probs += fix_cover.cover_problems(evs, step, texts)
+    if not fix_cover.held_to_findings(evs, step, texts):
+        return probs
+    asked = fix_cover.asked_of(evs, step)
+    if red_checks.answers_checks(asked):
+        probs += red_checks.entry_problems(d, texts, asked or [])
+    return probs + fix_cover.extra_problems(evs, step, texts)
 
 
 def start_block_lines(d) -> list[str]:

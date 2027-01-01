@@ -4,6 +4,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from .audit_intake import file_open_nits
 from .backlog_file import BacklogStore, fit_text
 from .backlog_ports import LoopPorts
 from .backlog_state import BatchState, LoopState
@@ -109,12 +110,13 @@ def close_ids(store: BacklogStore, ids: Sequence[str], kept: Mapping[str, str]) 
     return present
 
 
-def finish_given_up(batch: BatchState, state: LoopState, store: BacklogStore, park: Park) -> FinishResult:
+def finish_given_up(batch: BatchState, state: LoopState, store: BacklogStore, repo: Path, park: Park) -> FinishResult:
     """Finish a batch that gave up: block every batch id with the note of the batch, then park the checkout (`park`). The ids stay blocked when park gives a reason, and the reason is in the result. The branch is kept."""
     state.save_batch(batch)  # the phase and counters are saved before the action
     reason = fit_text(batch.note or batch.phase, BACKLOG_PROBLEM_MAX)  # a check with a field separator must not raise when blocked
     blocked = _present(store, batch.ids)
     for entry_id in blocked:
         store.block(entry_id, reason)
+    file_open_nits(str(repo), batch.batch, BacklogStore(store.path, repo.name, batch.batch))  # the driver files them only when it stops on a block
     failure = park()
     return FinishResult(phase=batch.phase, reason=failure, ids=tuple(blocked))

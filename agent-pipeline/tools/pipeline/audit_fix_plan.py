@@ -25,7 +25,7 @@ from .configuration import (
     repo_path,
     tool_cmd,
 )
-from .configuration.event_causes import EVENT_ASKED_KEY
+from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_FINDINGS_ONLY_KEY
 from .configuration.status_marks import STATUS_KEYS_TEXT
 from .entry import name_of_stage
 from .fix_cover import DROPPED_KEYS, cover_clause, drops_of
@@ -113,4 +113,4 @@ def fix_step(a, sid, reports, what, why, asked: list[dict], context: str) -> dic
         None,
         (STRONG_WHY.format(n=failed) if strong else "") + why,
     )
-    return {**fix, EVENT_ASKED_KEY: asked}
+    return {**fix, EVENT_ASKED_KEY: asked, EVENT_FINDINGS_ONLY_KEY: True}

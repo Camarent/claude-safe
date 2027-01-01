@@ -26,6 +26,7 @@ from .configuration import (
     CLEANUP_STEP,
     DONE,
     ESCALATE,
+    EV_DISPATCH,
     EV_REPORT,
     EV_RETRY,
     EV_SKIP,
@@ -268,7 +269,11 @@ def _said_fixes(evs, kinds, suffix="") -> list[tuple[str, str]]:
 
 
 def _opens_round(a, evs, bad, suffix="") -> bool:
-    """-> True when the reports of pass SUFFIX of the audits BAD, which said FIXES, open a fix round: an examiner's, or one that leaves a wrong finding open."""
+    """-> True when the reports of pass SUFFIX of the audits BAD, which said FIXES, open a fix round: an examiner's, or one that leaves open a
+    finding that does (opens_round). A round whose plan was dispatched stays open, also one an older version of the rule opened."""
+    planned = f"fix-plan-{suffix.removeprefix('-') or 1}"
+    if any(e.get("ev") == EV_DISPATCH and e.get("task") == planned for e in evs):
+        return True
     return any(ag == EXAMINER or opens_round(open_rows(a, evs, k + suffix)) for k, ag in bad)
 
 

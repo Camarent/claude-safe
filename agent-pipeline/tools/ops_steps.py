@@ -17,7 +17,7 @@ from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pipeline import entry_leftovers, gitx, public_words, publish_run, webskip, worktree_base, worktree_merge
-from pipeline.audit_intake import open_rows
+from pipeline.audit_intake import open_texts
 from pipeline.backlog_file import BacklogStore, backlog_store
 from pipeline.configuration import (
     BLOCKED,
@@ -163,14 +163,16 @@ def digest(d, stage):
 
 
 def file_findings(a, store: BacklogStore) -> tuple[bool, list[str]]:
-    """-> (ok, lines): each finding the audit steps A.ids (comma separated) leave open, filed to `store` as a backlog entry."""
-    evs, lines, ok = read_jsonl(os.path.join(stage_dir(a.dir, a.stage), ORCH_LOG)), [], True
+    """-> (True, lines): each finding the audit steps A.ids (comma separated) leave open, filed to `store` as a backlog entry. One the store does not take is
+    named in the lines and never stops the stage."""
+    evs, lines = read_jsonl(os.path.join(stage_dir(a.dir, a.stage), ORCH_LOG)), []
     for step_id in filter(None, a.ids.split(",")):
-        found = [f"{row['place']}: {row['text']}" if row["place"] else row["text"] for row in open_rows(a, evs, step_id)]
-        filed = entry_leftovers.file_leftovers(store, found, entry_leftovers.report_src(a.stage, audit_report_name(step_id) or step_id))
-        ok = ok and len(filed) == len(found)
+        found = open_texts(a, evs, step_id)
+        report = entry_leftovers.report_src(a.stage, audit_report_name(step_id) or step_id)
+        filed, lost = entry_leftovers.file_leftovers(store, found, report)
         lines += [f"{step_id}: {len(filed)} of {len(found)} findings filed to the backlog", *(f"- {text}" for text in filed)]
-    return ok, lines
+        lines += [f"NOT FILED, it stays in {report}: {text}" for text in lost]
+    return True, lines
 
 
 def _is_public(repo):

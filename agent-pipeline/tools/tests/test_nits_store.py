@@ -22,6 +22,7 @@ from pipeline.configuration import (
     CLEAN,
     EV_DISPATCH,
     EV_REPORT,
+    EXIT_BLOCKED,
     FIXES,
     MODEL_HAIKU,
     NITS_DIR,
@@ -253,7 +254,7 @@ class FileFeatureNitsTest(unittest.TestCase):
             mock.patch.object(cli_feature.pf, "next_open_phase", return_value=None),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(cli_feature._pick_phase(self._a(), None), (None, 0))
+            self.assertEqual(self._feature(single=False), 0)
         entries = self.store.entries()
         self.assertEqual(
             [(e.kind, e.problem, e.src) for e in entries],
@@ -262,15 +263,19 @@ class FileFeatureNitsTest(unittest.TestCase):
 
     def _run_single_stage(self, rc):
         """Runs cli_feature._feature on a single-stage plan whose stage run ends with RC."""
+        return self._feature(rc)
+
+    def _feature(self, rc=0, single=True):
         a = types.SimpleNamespace(dir=self.dir, feature="feat", dry_run=False)
-        passing = {"dirty_block": "", "red_base_block": "", "ensure_work_branch": "", "_single_stage": True}
+        passing = {"dirty_block": "", "red_base_block": "", "ensure_work_branch": "", "_single_stage": single}
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch("search.strata.preflight"))
             for name, value in passing.items():
                 stack.enter_context(mock.patch.object(cli_feature, name, return_value=value))
             stack.enter_context(mock.patch.object(cli_feature.pr_ops, "sweep_before_branch"))
             stack.enter_context(mock.patch.object(cli_feature.pf, "ensure_finish", return_value=False))
-            stack.enter_context(mock.patch.object(cli_feature.Run, "of"))
+            if single:
+                stack.enter_context(mock.patch.object(cli_feature.Run, "of"))
             stack.enter_context(mock.patch.object(cli_feature.cli_wave, "cmd_run", return_value=rc))
             stack.enter_context(mock.patch.object(cli_feature, "backlog_store", return_value=self.store))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
@@ -281,6 +286,21 @@ class FileFeatureNitsTest(unittest.TestCase):
         self.assertEqual(self._run_single_stage(3), 3)
         self.assertEqual(self.store.entries(), [])
         self.assertEqual(self._run_single_stage(0), 0)
+        self.assertEqual([e.problem for e in self.store.entries()], [NOTES_PROBLEM])
+
+    def test_a_feature_that_stops_on_a_block_files_its_notes(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x. Fix: rename x is done")])
+        for _ in range(2):
+            self.assertEqual(self._run_single_stage(EXIT_BLOCKED), EXIT_BLOCKED)
+        self.assertEqual([e.problem for e in self.store.entries()], [NOTES_PROBLEM])
+
+    def test_a_phase_that_blocks_files_the_notes_of_the_feature(self):
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r1", [_finding("nit", "rename x. Fix: rename x is done")])
+        with (
+            mock.patch.object(cli_feature, "_pick_phase", return_value=({"dir": "01-x"}, None)),
+            mock.patch.object(cli_feature, "_run_phase", return_value=EXIT_BLOCKED),
+        ):
+            self.assertEqual(self._feature(single=False), EXIT_BLOCKED)
         self.assertEqual([e.problem for e in self.store.entries()], [NOTES_PROBLEM])
 
     def test_c2_a_second_finish_adds_no_second_entry(self):

@@ -299,7 +299,7 @@ def _keep_audit(a, w, d, v, body, intake_fields) -> None:
     """Keep an audit report as the step's file, and file its findings outside the entries to the backlog."""
     keep_audit_report(w, d, v, body)
     if left := leftovers_of(d, body, intake_fields):
-        file_leftovers(backlog_store(a.dir, os.environ), left, report_src(a.stage, audit_report_name(d["task"]) or ""))
+        file_leftovers(backlog_store(a.dir, os.environ), [(d["task"], text) for text in left], report_src(a.stage, audit_report_name(d["task"]) or ""))
 
 
 def _taken_in(a, w, d, body, result, evs) -> tuple[str, str, dict]:

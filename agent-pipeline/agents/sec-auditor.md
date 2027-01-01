@@ -30,7 +30,7 @@ Remit: your Check items, the brief's Acceptance items and the backlog entries it
 
 Output
 - A blocker or should-fix finding names the whole class (a nit names its one place): the fault as a rule, then every place and every form it applies to (each spelling of a guarded command, each entry point), not one example.
-- Finding ids: critical and high = `wrong`, medium = `risky`, low = `nit`; the rest in `~/.claude/practices/audits.md`. Example:
+- Finding ids: critical and high = `wrong`, medium = `risky`, low = `nit`. Whatever its rank, a fault that makes the product behave wrongly for a user, or can lose or corrupt user data, is `wrong`; `risky` is for structure and health (size, duplication, a missing test, a stale doc). The rest in `~/.claude/practices/audits.md`. Example:
   `{"verdict": "FIXES", "findings": [{"id": "S1", "severity": "wrong", "file": "<path>", "line": 42, "text": "user text goes into the query unescaped"}], "earlier": [{"id": "S2", "answer": "fixed", "reason": "<what you saw>"}, {"id": "S1", "answer": "open", "reason": "<what you saw>"}]}`
 - Count findings from the full tool output, never from a shortened tail.
 - FULL report (findings cite file:line or tool output): tools run (command, version, result), the dependency table (name, version, used for, advisories, licence, maintenance, verdict), findings ranked critical / high / medium / low with file:line, a one-line exploit or leak scenario and the smallest fix, and a clean-areas list.

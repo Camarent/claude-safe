@@ -92,7 +92,7 @@ EXAM_TEXT_KINDS = ("docs",)  # entry kinds whose result is text: the examiner ch
 OFF_ENTRY_HEADING = "## Outside the entries (not blocking)"  # audit report section: findings outside the entries, filed to the backlog
 OFF_ENTRY_SECURITY_FIELD = "off_entry_security"  # report event field: the off-entry security findings that block
 OFF_ENTRY_BACKLOG_KIND = "bug"  # kind of the backlog entry of such a finding
-OFF_ENTRY_BACKLOG_DONE = "the case in {report} gives the right result"  # its done text; {report} is the report file name
+OFF_ENTRY_BACKLOG_DONE = "a test shows that this case gives the right result: {case}"  # its done text; {case}: the finding, cut to the field's length
 
 # fix tasks
 FIX_SCOPE_PREFIX = "fix-scope:"  # plan check error: a fix plan leaves out the entry an examiner failed, or plans one it did not
