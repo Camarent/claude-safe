@@ -129,7 +129,8 @@ def session(a, c, model, prompt, tag) -> str:
     u = session_mod.session_of(a)(
         claude.claude_args(ARCHITECT, model, EFFORT[model], prompt, a.dir, add_dirs=work_dirs),
         a.dir,
-        env_extra={**session_mod.report_env(ARCHITECT, path, tag), **ASKED_ENV},  # every brief here holds EDGE_RULE
+        # every brief here holds EDGE_RULE
+        env_extra={**session_mod.report_env(ARCHITECT, path, tag), **session_mod.plan_env(ARCHITECT, feature_dir(a)), **ASKED_ENV},
         role=PLAN_FIX if tag == PLAN_FIX else None,
     )
     report = read_text(path)

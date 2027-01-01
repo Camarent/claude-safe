@@ -12,6 +12,7 @@ Everything else the session did to its git folder is thrown away with it.
 import os
 import re
 import shutil
+import stat
 import subprocess
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -240,12 +241,11 @@ def privates(folder, found) -> list[Private]:
 
 
 def mark(found, writable) -> None:
-    """Record in the git folder of each linked worktree of FOUND that a session worked there and which folders it could WRITE: gitx then runs no hook from
-    them and no monitor program. The folders of earlier sessions stay."""
+    """Record in the git folder of each checkout of FOUND that a session worked there and which folders it could WRITE: gitx then runs no hook from
+    them and no monitor program. For a main checkout that is the common git folder. The folders of earlier sessions stay."""
     for c in found:
-        if c.linked:
-            path = os.path.join(c.own, SESSION_MARK)
-            _write(path, "".join(f"{folder}\n" for folder in sorted({*_text(path).splitlines(), *writable})))
+        path = os.path.join(c.own, SESSION_MARK)
+        _write(path, "".join(f"{folder}\n" for folder in sorted({*_text(path).splitlines(), *writable})))
 
 
 def remove(path) -> None:
@@ -259,27 +259,56 @@ def remove(path) -> None:
 class Strays:
     """The `.git` entries in WORKTREE that belong to none of the checkouts FOUND: (device, inode) of each before the session."""
 
-    def __init__(self, worktree, found: Iterable[Checkout]) -> None:
+    def __init__(self, worktree, found: Iterable[Checkout], read_only=()) -> None:
+        """READ_ONLY: the names right below WORKTREE the session cannot change; they are not searched."""
         self.worktree = worktree
         self.checkouts = list(found)
         self._own = {os.path.join(c.path, DOT_GIT) for c in self.checkouts}
-        self.before = self._now()
+        self._skipped = {os.path.join(worktree, name) for name in read_only}
+        self.before, closed = self._scan()
+        if closed:
+            raise SandboxError(f"{closed[0]} cannot be searched for git folders")
 
-    def _now(self) -> dict[str, tuple[int, int]]:
-        found = {}
-        for folder, dirs, files in os.walk(self.worktree):
+    def _scan(self) -> tuple[dict[str, tuple[int, int]], list[str]]:
+        """-> ({`.git` entry: its identity}, the folders that cannot be read)."""
+        found, closed = {}, []
+
+        def failed(error) -> None:
+            if not isinstance(error, FileNotFoundError):  # one that is gone meanwhile holds nothing
+                closed.append(error.filename)
+
+        for folder, dirs, files in os.walk(self.worktree, onerror=failed):
             dot = os.path.join(folder, DOT_GIT)
             if DOT_GIT in (*dirs, *files) and dot not in self._own:
-                info = os.lstat(dot)
-                found[dot] = (info.st_dev, info.st_ino)
-            dirs[:] = [d for d in dirs if d != DOT_GIT and not (d == WT_DIR and folder == self.worktree)]
-        return found
+                try:
+                    info = os.lstat(dot)
+                    found[dot] = (info.st_dev, info.st_ino)
+                except OSError as error:
+                    failed(error)
+            dirs[:] = [d for d in dirs if d != DOT_GIT and os.path.join(folder, d) not in self._skipped]
+        return found, closed
+
+    def _opened(self) -> tuple[dict[str, tuple[int, int]], list[str]]:
+        """-> ({`.git` entry: its identity}, the folders the session had closed): each one is opened first, so nothing hides in it."""
+        opened: list[str] = []
+        while True:
+            found, closed = self._scan()
+            if not closed:
+                return found, opened
+            if set(closed) <= set(opened):
+                raise SandboxError(f"{closed[0]} cannot be searched for git folders")
+            for path in closed:
+                for folder in (os.path.dirname(path), path):
+                    if os.path.isdir(folder) and not os.path.islink(folder):
+                        os.chmod(folder, stat.S_IRWXU)
+            opened += closed
 
     def clear(self) -> None:
         """Remove each entry the session made, and put back the `.git` file of a nested checkout it moved away. An entry from before was read-only: it
-        is the same one, also when the session moved the folder around it."""
+        is the same one, also when the session moved the folder around it. Raises SandboxError when the session closed a folder to this search."""
         known = set(self.before.values())
-        for dot, identity in self._now().items():
+        found, opened = self._opened()
+        for dot, identity in found.items():
             if identity not in known:
                 remove(dot)
         for c in self.checkouts:
@@ -292,3 +321,5 @@ class Strays:
                 os.makedirs(c.path, exist_ok=True)
                 remove(os.path.join(c.path, DOT_GIT))
                 _write(os.path.join(c.path, DOT_GIT), f"{worktree_base.GITFILE_PREFIX} {c.own}\n")
+        if opened:
+            raise SandboxError(f"the session closed the folder {opened[0]}")

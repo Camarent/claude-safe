@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import driver
+from pipeline import driver, feature_review, plan_review
 from pipeline.configuration import (
     ADD_DIR_FLAG,
     ENV_GUARD_ALLOW,
@@ -19,6 +19,7 @@ from pipeline.configuration import (
     ENV_GUARD_MAIN,
     ENV_GUARD_WORKTREE,
     ENV_OUTPUT_FILES,
+    ENV_PLAN_FOLDER,
     GUARD_LOG_FILE,
     REPORTS_DIR,
     SCRATCH_ADD_DIR,
@@ -63,6 +64,28 @@ class TestSessionCwd(unittest.TestCase):
         with self._job(None):
             self.assertEqual(driver.session_cwd(self.c, self.dev), self.root)
             self.assertEqual(driver.guard_env(self.c, self.dev), {})
+
+    def test_only_an_architect_session_is_told_its_plan_folder(self):
+        seen: list = []
+
+        def session(*_args, env_extra, **_options):
+            seen.append(env_extra.get(ENV_PLAN_FOLDER))
+            return {}
+
+        sessions = mock.patch.object(driver.session_mod, "session_of", return_value=session)
+        with self._job(None), sessions, mock.patch.object(driver, "route_of", return_value=(None, None)):
+            for agent in ("architect", "plan-reviewer", "docs-writer"):
+                driver._dev_session(self.c, dict(self.dev, agent=agent), "report", [])
+        self.assertEqual(seen, [self.c.w, None, None])
+
+        def rounds(_kind, _dispatch, fix, *_args, **_options):
+            fix("note")
+            raise InterruptedError  # what the review does with the answer is not the matter here
+
+        plan = feature_review.PhasePlan("s", self.c.w, "p", 1)
+        with sessions, mock.patch.object(plan_review, "run_review", side_effect=rounds), self.assertRaises(InterruptedError):
+            feature_review.review(self.c, plan, plan_review.KIND_TASK)
+        self.assertEqual(seen[3:], [self.c.w])
 
     def test_guard_env_binds_dev_to_worktree(self):
         with self._job(self.wt):

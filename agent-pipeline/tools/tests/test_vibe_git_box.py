@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -11,7 +12,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gate_record, gitx, provider_vibe, vibe_git_box, vibe_sandbox
-from pipeline.configuration.vibe_sandbox import SESSION_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com")
@@ -54,13 +54,14 @@ class GitCase(unittest.TestCase):
         self.gitdir = self.common / "worktrees" / Path(git(self.tree, "rev-parse", "--absolute-git-dir")).name
         self.commit = "git commit -q --allow-empty -m new"
 
-    def inside(self, script, worktree=None):
+    def inside(self, script, worktree=None, agent=""):
         box = vibe_sandbox.Box(
             cmd=("true",),
             worktree=str(worktree or self.tree),
             scratch=str(self.scratch),
             outdir=str(self.out),
             home=str(self.home),
+            agent=agent,
             read_dirs=(str(self.proj / ".work"),),
             path="/usr/bin:/bin",
         )
@@ -106,10 +107,15 @@ class TakeOverTest(GitCase):
     def short(run):
         return lambda argv, **kw: run(argv, **{**kw, "timeout": 2} if argv[0] == "bwrap" else kw)
 
-    def test_a_session_of_the_main_checkout_commits_on_its_branch(self):
-        self.inside(self.commit, worktree=self.proj)
-        self.assertEqual(git(self.proj, "log", "--format=%s", "master").split(), ["new", "init"])
-        self.assertFalse((self.common / SESSION_MARK).exists())
+    def test_a_session_of_the_main_checkout_moves_its_branch_only_when_its_brief_has_it_commit(self):
+        code = "import subprocess; subprocess.run(['git', 'commit', '-q', '--allow-empty', '-m', 'viapy'])"
+        settings = self.proj / "pipeline.json"
+        for agent, job_worktrees, commits in (("", 1, 0), ("architect", 0, 0), ("plan-reviewer", 0, 0), ("dev", 1, 0), ("dev", 0, 1), ("docs-writer", 1, 1)):
+            with self.subTest(agent=agent, worktrees=job_worktrees):
+                settings.write_text(json.dumps({"worktrees": bool(job_worktrees)}))
+                before = int(git(self.proj, "rev-list", "--count", "master"))
+                self.inside(f'echo {{}} > pipeline.json; python3 -c "{code}"', worktree=self.proj, agent=agent)
+                self.assertEqual(int(git(self.proj, "rev-list", "--count", "master")) - before, commits)
 
     def test_a_rewritten_branch_a_link_and_junk_are_refused(self):
         ref = f"{self.common}/refs/heads/job/s-t"
@@ -265,11 +271,34 @@ class HoleTest(GitCase):
                 self.inside(f"{self.hook('hooks', 'planted')}; {self.hook(f'{self.scratch}/hooks', 'planted')}")
                 self.assertEqual(self.commit_outside(), "project\n")
 
+    def test_after_a_session_in_the_main_checkout_its_hooks_folder_in_the_repo_is_not_used_there(self):
+        (self.proj / "hooks").mkdir()
+        subprocess.run(["bash", "-c", f"{self.hook(self.common / 'hooks', 'project')}; {self.hook(self.proj / 'hooks', 'planted')}"], check=True)
+        git(self.proj, "config", "core.hooksPath", "hooks")
+        self.assertEqual(self.commit_outside(self.proj), "planted\n", "before any session it is the project's own")
+        self.inside("echo '# more' >> hooks/pre-commit; git init -q --bare b; git -C b config core.fsmonitor x", worktree=self.proj)
+        self.assertEqual(self.commit_outside(self.proj), "project\n")
+        self.assertIsNone(gitx.try_out(str(self.proj / "b"), "rev-parse", "--is-bare-repository"), "a bare repo in the tree does not count")
+        subprocess.run(["bash", "-c", self.hook(self.other / "hooks", "job")], check=True)
+        self.assertEqual(self.commit_outside(self.other), "job\n", "a job worktree was read-only for that session")
+
     def test_a_hook_folder_outside_the_reach_of_the_session_stays(self):
         subprocess.run(["bash", "-c", self.hook(self.root / "hooks", "shared")], check=True)
         git(self.proj, "config", "core.hooksPath", str(self.root / "hooks"))
         self.inside("true")
         self.assertEqual(self.commit_outside(), "shared\n")
+
+    def test_a_git_folder_hidden_in_a_closed_folder_is_removed_and_the_run_fails(self):
+        for mode in ("311", "000", "444"):
+            with self.subTest(mode):
+                with self.assertRaises(vibe_git_box.SandboxError):
+                    self.inside(f"mkdir -p e/f; git init -q e; git init -q e/f; chmod {mode} e/f e")
+                self.assertEqual([os.path.lexists(self.tree / name) for name in ("e/.git", "e/f/.git")], [False, False])
+                shutil.rmtree(self.tree / "e")
+
+    def test_a_git_folder_below_a_planted_worktree_folder_is_removed(self):
+        self.inside("git init -q .wt/s/x")
+        self.assertFalse(os.path.lexists(self.tree / ".wt/s/x/.git"))
 
     def test_a_repo_from_before_stays_also_when_its_folder_moves(self):
         git(self.root, "init", "-q", str(self.tree / "old"))

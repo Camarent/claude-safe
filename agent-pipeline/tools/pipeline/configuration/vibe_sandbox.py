@@ -1,6 +1,10 @@
 """Settings of the bubblewrap sandbox around a Mistral Vibe session (pipeline/vibe_sandbox.py): the program, and the folders it mounts.
 Every list names what the session may see. What no list names does not exist inside."""
 
+from .layout import FEATURE_HANDOFF_FILE, PLAN_FILE, TASK_FILE_RE, TASKS_FILE, WORK_DIR, WT_DIR
+from .limits import PLAN_NOTES_FILE
+from .verdicts import DEV, DOCS_WRITER
+
 SANDBOX_CMD = "bwrap"  # the bubblewrap program, looked up on PATH
 SANDBOX_ARG = "sandbox=1"  # the pre-tool hook's named argument of a session that runs inside the sandbox
 SANDBOX_PROBE_TIMEOUT_S = 10  # seconds the one try of the sandbox may take before it counts as not usable
@@ -54,6 +58,11 @@ SANDBOX_GIT_COPIED = ("HEAD", "config", "config.worktree", "shallow", "info/excl
 SANDBOX_GITDIR_COPIED = ("HEAD", "index", "config.worktree", "MERGE_HEAD", "MERGE_MODE", "MERGE_MSG")  # the same for the git folder of one worktree
 SANDBOX_GIT_REF_MAX_BYTES = 64 * 1024 * 1024  # most bytes of a ref file the session left that are read
 SANDBOX_OBJECTS_DIR = "/run/job-objects"  # inside: the real object folders, read-only
+SANDBOX_MAIN_READ_ONLY = (WORK_DIR, WT_DIR)  # folders of the main checkout a session there only reads; its own report and plan files are layered on top
+SANDBOX_COMMIT_AGENTS = (DOCS_WRITER,)  # agents whose brief has them commit in the main checkout; a dev does so only without `worktrees`
+SANDBOX_IN_PLACE_AGENTS = (DEV,)  # agents that commit in the main checkout when the project has no job worktrees
+SANDBOX_PLAN_FILES = (TASKS_FILE, PLAN_FILE, PLAN_NOTES_FILE, FEATURE_HANDOFF_FILE)  # what an architect session may leave in its plan folder
+SANDBOX_PLAN_FILE_RE = TASK_FILE_RE  # the same, by name pattern
 SANDBOX_TEST_WORKERS = 2  # test workers of a test run in a session; they come on top of the shared pool
 SANDBOX_END_WAIT_S = 30  # most seconds the end of a session waits for the last process inside it
 SESSION_MARK = "sandboxed-session"  # file in the git folder of a job worktree a Vibe session worked in: the folders it could write, one a line

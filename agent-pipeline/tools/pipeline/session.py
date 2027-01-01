@@ -12,12 +12,14 @@ from . import claude
 from .configuration import (
     CLAUDE_PROVIDER,
     ENV_AGENT_KIND,
+    ENV_PLAN_FOLDER,
     ENV_REPORT_FILE,
     ENV_REPORT_STEP,
     ENV_SCRATCH_DIR,
     LIMIT_WAIT_MAX_S,
     SESSION_TIMEOUT_RESULT,
 )
+from .configuration.verdicts import ARCHITECT
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +112,11 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         limit,
     )
     return _claude_session(args, cwd, run)
+
+
+def plan_env(agent: str, folder: str) -> dict[str, str]:
+    """-> the env that names the plan FOLDER of a session of AGENT; {} for an agent that writes no plan."""
+    return {ENV_PLAN_FOLDER: os.path.abspath(folder)} if agent == ARCHITECT else {}
 
 
 def report_env(agent: str, path: str, step: str = "") -> dict[str, str]:

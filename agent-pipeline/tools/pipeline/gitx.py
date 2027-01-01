@@ -20,28 +20,49 @@ from .configuration import (
     GIT_SAFE_DIR_ARGS,
     GIT_TIMEOUT_S,
 )
-from .configuration.vibe_sandbox import SESSION_GIT_ARGS, SESSION_MARK
+from .configuration.vibe_sandbox import SANDBOX_MAIN_READ_ONLY, SESSION_GIT_ARGS, SESSION_MARK
 
 
-def _session_mark(repo) -> tuple[str, str, list[str]] | None:
-    """-> (checkout, its common git folder, the folders a sandboxed session could write) for the linked worktree that holds the folder REPO, None when
-    no such session worked there. The mark is in the real git folder, which no session can write."""
-    folder = os.path.abspath(repo)
-    while not os.path.lexists(dot := os.path.join(folder, ".git")):
-        if folder == (folder := os.path.dirname(folder)):
-            return None
+def _marked(git_folder) -> list[str] | None:
+    """-> the folders the sandboxed sessions of the checkout with GIT_FOLDER could write, None when none worked there. The mark is in the real git
+    folder, which no session can write."""
     try:
-        with open(dot, encoding="utf-8", errors="replace") as f:
-            own = os.path.join(folder, f.read().removeprefix("gitdir:").strip())
-        with open(os.path.join(own, SESSION_MARK), encoding="utf-8") as f:
-            return folder, os.path.dirname(os.path.dirname(own)), [folder, *f.read().splitlines()]
-    except OSError:  # a main checkout, or no mark
+        with open(os.path.join(git_folder, SESSION_MARK), encoding="utf-8") as f:
+            return f.read().splitlines()
+    except OSError:
         return None
 
 
-def _hooks_args(folder, common, writable) -> tuple[str, ...]:
-    """-> the options that keep the project's hooks on, but not from a folder a session could write: when core.hooksPath leads into one of WRITABLE, git
-    uses the default hooks folder in COMMON. Any other hooksPath stays: the settings and that folder were read-only for the session."""
+def _session_args(repo) -> tuple[str, ...]:
+    """-> the git options for the checkout that holds the folder REPO when a sandboxed session worked there or in its main checkout, else none."""
+    folder = os.path.abspath(repo)
+    while not os.path.lexists(dot := os.path.join(folder, ".git")):
+        if folder == (folder := os.path.dirname(folder)):
+            return ()
+    own = common = dot
+    if not os.path.isdir(dot):
+        try:
+            with open(dot, encoding="utf-8", errors="replace") as f:
+                own = os.path.join(folder, f.read().removeprefix("gitdir:").strip())
+        except OSError:
+            return ()
+        common = os.path.dirname(os.path.dirname(own))
+    here, main = _marked(own), _marked(common)
+    if here is None and main is None:
+        return ()
+    shut = [os.path.join(top, name) for top in main or () for name in SANDBOX_MAIN_READ_ONLY]
+    return (*SESSION_GIT_ARGS, *_hooks_args(folder, common, (here or [] if own != common else [], main or [], [*shut, common])))
+
+
+def _under(path, folders) -> bool:
+    return any(os.path.commonpath((path, real)) == real for real in map(os.path.realpath, folders))
+
+
+def _hooks_args(folder, common, reach) -> tuple[str, ...]:
+    """-> the options that keep the project's hooks on, but not from a folder a session could write: when core.hooksPath leads into one, git uses the
+    default hooks folder in COMMON. Any other hooksPath stays: the settings and that folder were read-only for the session.
+    REACH: the folders sessions of this worktree could write, those of sessions in the main checkout, and what was read-only in the latter."""
+    here, main, shut = reach
     r = subprocess.run(
         ["git", *GIT_SAFE_DIR_ARGS, "-C", folder, "config", "--type=path", "--get", "core.hooksPath"],
         capture_output=True,
@@ -50,15 +71,16 @@ def _hooks_args(folder, common, writable) -> tuple[str, ...]:
         timeout=GIT_QUICK_TIMEOUT_S,
         check=False,
     )
+    if r.returncode:
+        return ()
     path = os.path.realpath(os.path.join(folder, r.stdout.rstrip("\n")))
-    planted = r.returncode == 0 and any(os.path.commonpath((path, real)) == real for real in map(os.path.realpath, writable))
+    planted = _under(path, here) or (_under(path, main) and not _under(path, shut))
     return ("-c", f"core.hooksPath={os.path.join(common, 'hooks')}") if planted else ()
 
 
 def _safe_args(repo) -> tuple[str, ...]:
     """-> the options in front of every git call on REPO: any owner is fine, and after a sandboxed session no program the session could plant runs."""
-    mark = _session_mark(repo)
-    return (*GIT_SAFE_DIR_ARGS, *((*SESSION_GIT_ARGS, *_hooks_args(*mark)) if mark else ()))
+    return (*GIT_SAFE_DIR_ARGS, *_session_args(repo))
 
 
 def _reflog_env(args, env):

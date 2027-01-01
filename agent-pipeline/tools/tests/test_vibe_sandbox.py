@@ -1,6 +1,7 @@
 """vibe_sandbox: what a Vibe session sees and may write, the probe and its fallback, the rules that stay inside, and real escape attempts in a throwaway tree."""
 
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -11,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import provider_vibe, routed_session, vibe_confine, vibe_guard, vibe_log, vibe_sandbox, worker_pool
-from pipeline.configuration import AGENT_TOOL_TIMEOUT_S, ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATCH_DIR, ENV_TEST_WORKERS, TOOLS_DIR
+from pipeline.configuration import AGENT_TOOL_TIMEOUT_S, ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_REPORT_FILES, ENV_SCRATCH_DIR, ENV_TEST_WORKERS, TOOLS_DIR
 from pipeline.configuration.vibe_sandbox import SESSION_MARK
 from pipeline.vibe_behaviour import behaviour_reason
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -58,7 +59,7 @@ class TreeCase(unittest.TestCase):
             "scratch": str(self.scratch),
             "outdir": str(self.out),
             "home": str(self.home),
-            "report": str(self.report),
+            "reports": (str(self.report),),
             "read_dirs": (str(self.proj / ".work"),),
             "read_only": (str(self.home / ".vibe/.env"),),
             "path": f"{self.home}/.local/bin:/usr/bin:/bin",
@@ -88,7 +89,7 @@ class MountsTest(TreeCase):
         writable = {p for p, kind in kinds.items() if kind == "--bind"}
         self.assertEqual(
             writable,
-            {str(p) for p in (self.worktree, self.scratch, self.out, common)},
+            {str(p) for p in (self.worktree, self.out, common)},
         )
         self.assertIn(["--bind", str(common)], [[w, words[i + 2]] for i, w in enumerate(words[:-2])])
         self.assertNotIn(["--bind", str(common), str(common)], [words[i : i + 3] for i in range(len(words))], "the real git folder")
@@ -133,9 +134,8 @@ class MountsTest(TreeCase):
 
     def test_a_session_of_the_main_checkout_cannot_change_hooks_or_the_jobs_of_others(self):
         kinds = self.mounted(worktree=str(self.proj))
-        for place in (".git/hooks", ".wt"):
+        for place in (".git/hooks", ".wt", ".work"):
             self.assertEqual(kinds[str(self.proj / place)], "--ro-bind", place)
-        self.assertNotIn(str(self.proj / ".work"), kinds, "the work folder is part of its worktree")
 
 
 class ProbeTest(unittest.TestCase):
@@ -182,7 +182,7 @@ class RunTest(TreeCase):
         self.assertEqual(seen["argv"][:2], ["BOX", "--"])
         self.assertIn('outside_workdir = "ask"', seen["config"])
         self.assertIn("sandbox=1", seen["hooks"])
-        self.assertEqual((boxes[0].worktree, boxes[0].report), (str(self.worktree), str(self.report)))
+        self.assertEqual((boxes[0].worktree, boxes[0].reports), (str(self.worktree), [str(self.report)]))
         self.assertEqual(boxes[0].outputs, [str(self.proj / ".work/s/x.md")])
         self.assertIn("hooks.toml", " ".join(boxes[0].read_only))
 
@@ -346,6 +346,14 @@ class EscapeTest(TreeCase):
         self.inside(f"ln -s {self.root}/secret.json {self.out}/export.json")
         self.assertIsNone(provider_vibe._read_export(str(self.out)))
 
+    def test_what_the_session_writes_in_the_scratch_dir_goes_with_it(self):
+        """Every session of the stage shares it, and a git folder left there would run its programs in the next git call."""
+        (self.scratch / "old").write_text("old\n")
+        evil = f"git init -q {self.scratch}; git -C {self.scratch} config core.fsmonitor ./evil; mkdir {self.scratch}/sub; git init -q {self.scratch}/sub/x"
+        done = self.inside(f"{evil}; echo n > {self.scratch}/old; cat {self.scratch}/old; ls -d {self.scratch}/sub/x/.git")
+        self.assertEqual(done.stdout.split(), ["n", f"{self.scratch}/sub/x/.git"], done.stderr)
+        self.assertEqual({p.name: p.read_text() for p in self.scratch.iterdir()}, {"old": "old\n"})
+
     def test_a_report_that_is_a_link_is_not_followed(self):
         self.inside(f"ln -s {self.home}/.ssh/id {self.report}")
         self.assertFalse(os.path.lexists(self.report))
@@ -375,6 +383,49 @@ class EscapeTest(TreeCase):
         with mock.patch.object(vibe_sandbox.tempfile, "tempdir", str(own)):
             self.inside(f"echo r > {self.report}")
         self.assertEqual((self.report.read_text(), os.listdir(own)), ("r\n", []))
+
+    def main(self, script, **over):
+        """A session in the main checkout."""
+        return self.inside(script, **{"worktree": str(self.proj), **over})
+
+    def test_a_session_of_the_main_checkout_changes_only_its_own_files_of_the_work_folder(self):
+        stage, other = self.proj / ".work/s", self.reports / "report-u.md"
+        listed = stage / "notes.md"
+        (stage / "TASKS.md").write_text("tasks\n")
+        other.write_text("other\n")
+        script = "echo F > .work/s/reports/report-u.md; echo F > .work/s/TASKS.md; mkdir .work/new; echo F > .work/backlog.md; mv .work w"
+        done = self.main(f"{script}; echo r > .work/s/reports/report-t.md; echo n > .work/s/notes.md; echo c > code.txt", outputs=(str(listed),))
+        self.assertEqual(
+            [p.read_text() for p in (other, stage / "TASKS.md", self.report, listed, self.proj / "code.txt")], ["other\n", "tasks\n", "r\n", "n\n", "c\n"]
+        )
+        self.assertEqual((os.listdir(self.proj / ".work"), (self.proj / "w").exists()), (["s"], False), done.stderr)
+
+    def test_a_plan_review_writes_the_report_its_environment_names(self):
+        env = {ENV_REPORT_FILES: str(self.report), ENV_SCRATCH_DIR: str(self.scratch), "VIBE_HOME": str(self.out)}
+        boxes: list = []
+        vibe_sandbox.starter(boxes.append, ("true",), str(self.proj), env, str(self.home), ((), ()))(str(self.out))
+        self.assertEqual(boxes[0].reports, [str(self.report)])
+
+    def test_an_architect_changes_the_plan_files_of_its_own_stage_and_nothing_else(self):
+        work, stage = self.proj / ".work", self.proj / ".work/s"
+        (work / "u").mkdir()
+        for path in (stage / "TASKS.md", stage / "task-1.md", stage / "task-2.md", stage / "orch.jsonl", work / "u/TASKS.md"):
+            path.write_text("old\n")
+        script = (
+            "rm task-2.md orch.jsonl; echo n > TASKS.md; mkdir -p phases/01-a; echo n > phases/01-a/task-1.md; echo n > state.json; ln -s /etc/passwd task-9.md"
+        )
+        plan = str(stage / "phases/01-a")
+        done = self.main(f"cd .work/s; {script}; echo n > task-1.md.x; mv task-1.md task-3.md; echo n > ../u/TASKS.md", plan_folder=plan)
+        left = {str(p.relative_to(work)): p.read_text() for p in work.rglob("*") if p.is_file()}
+        plans = {"s/TASKS.md": "n\n", "s/task-3.md": "old\n", "s/phases/01-a/task-1.md": "n\n"}
+        self.assertEqual(left, {**plans, "s/orch.jsonl": "old\n", "u/TASKS.md": "old\n"}, done.stderr)
+
+    def test_a_session_of_a_main_checkout_without_job_worktrees_cannot_make_their_record(self):
+        git(self.proj, "worktree", "remove", "--force", str(self.worktree))
+        shutil.rmtree(self.proj / ".wt")
+        done = self.main("mkdir -p .wt/s; echo {} > .wt/s/manifest.json; mv .wt w; mkdir .wt")
+        self.assertIn("Read-only file system", done.stderr)
+        self.assertEqual([(self.proj / name).exists() for name in (".wt", "w")], [False, False])
 
     def test_the_python_of_the_hooks_starts_inside(self):
         done = self.inside(f"{sys.executable} -I -c 'print(1)'")
