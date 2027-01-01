@@ -1,4 +1,4 @@
-"""Code places for the briefs. The code map of a dev or reviewer brief: the definitions of its predicted files and of the names its task text marks. The leads of a
+"""Code places for the briefs. The code map of a first dev brief: the definitions of its predicted files and of the names its task text marks. The leads of a
 fix-plan or audit brief and of `cs-orch leads`: a code search on free text, the code slices it points at, their related docs and tests."""
 
 import hashlib
@@ -44,7 +44,7 @@ def code_map(d, text) -> str:
         sys.path.insert(0, TOOLS)
         from search.leadparts import definition_lines, outline_lines
 
-        rows = definition_lines(d, text, CODE_MAP_MARKED_NAMES) + outline_lines(d, paths_in(text), CODE_MAP_FILE_NAMES)
+        rows = definition_lines(d, text, CODE_MAP_MARKED_NAMES) + outline_lines(d, paths_in(text), CODE_MAP_FILE_NAMES, values=True)
     except Exception as ex:  # noqa: BLE001  # KEEP: best-effort map; swallowed() logs it and the brief goes on without it
         swallowed("steps.code_map", ex)
         return ""

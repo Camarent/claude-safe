@@ -4,7 +4,16 @@ briefs of the tasks that depend on this one carry it."""
 import os
 
 from .configuration import ORCH_LOG, WORK_DIR
-from .configuration.handoff import HANDOFF_ASKED_KEY, HANDOFF_DEPENDS_HEAD, HANDOFF_KEY, HANDOFF_MISSING, HANDOFF_NONE, HANDOFF_REVIEW_HEAD
+from .configuration.handoff import (
+    HANDOFF_ASKED_KEY,
+    HANDOFF_DEPENDS_HEAD,
+    HANDOFF_KEY,
+    HANDOFF_LEFT_OUT,
+    HANDOFF_MISSING,
+    HANDOFF_NONE,
+    HANDOFF_NOTES_CHARS,
+    HANDOFF_REVIEW_HEAD,
+)
 from .open_findings import dispatch_of
 from .plan_files import read_entries
 from .report_preflight import earlier_dev_reports
@@ -41,8 +50,18 @@ def missing(path: str, task: str, report_text: str) -> str:
 
 
 def _block(head: str, notes: dict[str, list[str]]) -> str:
-    rows = [f"{tid}:\n" + "\n".join(f"- {line}" for line in lines) for tid, lines in notes.items() if lines]
-    return "\n".join(["", head, *rows, ""]) if rows else ""
+    """-> HEAD with the NOTES by task, "" when there are none. Whole notes only, at most HANDOFF_NOTES_CHARS of them, chosen from the last task back (it saw
+    the newest tree); the tasks whose note does not fit are named."""
+    rows = {tid: f"{tid}:\n" + "\n".join(f"- {line}" for line in lines) for tid, lines in notes.items() if lines}
+    room = HANDOFF_NOTES_CHARS
+    kept: set[str] = set()
+    for tid, row in reversed(rows.items()):
+        if len(row) <= room:
+            room -= len(row)
+            kept.add(tid)
+    left = [tid for tid in rows if tid not in kept]
+    texts = [row for tid, row in rows.items() if tid in kept] + ([HANDOFF_LEFT_OUT.format(tasks=", ".join(left))] if left else [])
+    return "\n".join(["", head, *texts, ""]) if texts else ""
 
 
 def depends_note(root: str, stage: str, tid: str, evs: list[dict]) -> str:

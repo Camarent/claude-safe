@@ -82,8 +82,8 @@ def served(paths, guidelines_dir=GUIDELINES_DIR, overrides=None) -> list[str]:
 
 
 def text_of(files) -> str:
-    """-> the whole text of the guideline FILES, each under its path; a file that cannot be read is named as missing."""
-    return "".join(f"\n## {path}\n{read_text(path).strip() or '(missing)'}\n" for path in files)
+    """-> the whole text of the guideline FILES, each under its file name; a file that cannot be read is named as missing."""
+    return "".join(f"\n## {os.path.basename(path)}\n{read_text(path).strip() or '(missing)'}\n" for path in files)
 
 
 def digest(repo, changed_paths, guidelines_dir=GUIDELINES_DIR) -> list[str]:

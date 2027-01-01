@@ -14,6 +14,7 @@ from pipeline.backlog_file import parse_line
 from pipeline.configuration import PASS, REPORT_WRITE_CMD, project, report_input_path
 from pipeline.configuration.status_marks import MARK_VERDICT, STATUS_FENCE, STATUS_KEYS_TEXT
 from pipeline.configuration.verdicts import AUDITORS, EXAMINER, FAIL, REVIEWER
+from tests.support.whole_brief import whole_brief
 
 AUDIT_CFG = {"audit_file": "AUDIT.md", "branch_release": "master", "branch_work": "dev", "repo": None}
 ENTRY_LINE = "- L7 2026-12-30 [bug] a cut run loses its rows | done: a cut run keeps every row | from: demo"
@@ -56,7 +57,7 @@ class StatusBlockAskTest(unittest.TestCase):
         self.addCleanup(job.stop)
 
     def _prompt(self, role):
-        return briefs.prompt_for(self.a, {"id": "task-1"}, role, None, "x1")
+        return whole_brief(self.a, {"id": "task-1"}, role, None, "x1")
 
     def test_dev_and_reviewer_briefs_name_the_report_command_once(self):
         for role, words in (("dev", "DONE|ESCALATE|BLOCKED"), ("reviewer", "PASS|FAIL|ESCALATE")):

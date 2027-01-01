@@ -172,7 +172,7 @@ With the `early_plan` setting on, the next phase is planned while the current on
 
 ## Worktrees and merge
 - Warning gate: before any merge to `master` every project check (`each` in `pipeline.json`) exits 0 with zero warnings. Rule: `practices/audits.md`; project command text: the project's CLAUDE.md.
-- Planning brief for `architect` (or any agent briefed by hand): first run `cs-orch leads --stage S --text "<goal>"` and paste its output. The driver does this itself for audits and fix-plan; a dev or reviewer brief carries the task text, the guideline text and a code map instead.
+- Planning brief for `architect` (or any agent briefed by hand): first run `cs-orch leads --stage S --text "<goal>"` and paste its output. The driver does this itself for audits and fix-plan; a dev brief carries the task text, the guideline text and a code map instead, a reviewer brief the task text. Started by hand from `cs-orch next`, such a session gets the dispatch field `system` as system text (`--append-system-prompt`) or in front of its prompt.
 - Dev BLOCKED on a red full suite while other tasks run (their half-done edits in the shared tree): do not `retry` at once. Wait until they settle, run the stage test command once; if green and the task's files are in the tree, commit them and `orch.py skip` the task. Retry only when its own Done check fails.
 - A repo with no `origin` is local-only: push-master reports it, never FAIL. Dev agents cannot run commands that need approval: run those yourself or as a script step.
 - Audit rounds: audits FIXES -> fix round 1 -> re-audit `-2` (sec-auditor on Sonnet, not Opus; Haiku when fixes are small) -> if still FIXES, fix round 2 -> re-audit `-3`; FIXES there goes to the lead.

@@ -13,20 +13,35 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cs_report
-from pipeline import briefs, cli_orch, steps_dispatch, vibe_prompt
-from pipeline.configuration import BASE_GUIDELINE, DEV, ENV_AGENT_KIND, ENV_NO_LEADS, ENV_REPORT_FILE, ENV_REPORT_STEP, GUIDELINES_DIR, report_input_path
+from pipeline import briefs, claude, cli_orch, steps_dispatch, turn_caps, vibe_prompt
+from pipeline.configuration import (
+    BASE_GUIDELINE,
+    DEV,
+    ENV_AGENT_KIND,
+    ENV_AGENTS_DIR,
+    ENV_NO_LEADS,
+    ENV_REPORT_FILE,
+    ENV_REPORT_STEP,
+    REVIEWER,
+    SYSTEM_FLAG,
+    report_input_path,
+)
 from pipeline.configuration.handoff import (
     CODE_MAP_CHARS,
+    CODE_MAP_HEAD,
     HANDOFF_ASKED_KEY,
     HANDOFF_DEPENDS_HEAD,
+    HANDOFF_LEFT_OUT,
     HANDOFF_LINE_CHARS,
     HANDOFF_MAX_LINES,
+    HANDOFF_NOTES_CHARS,
     HANDOFF_REVIEW_HEAD,
+    SYSTEM_KEY,
     TASK_TEXT_END,
     TASK_TEXT_MARK,
 )
 from pipeline.util import read_jsonl
-from search import leadparts
+from search import leadparts, lsp
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASK = "# {id}: {title}\nPredicted paths: src/{title}.py, docs/{title}.md\nTest: runner {title}\nDone: the {title} works, MARK-{title}\n"
@@ -138,44 +153,102 @@ class HandoffBrief(_Stage):
         self.assertIn(f"{HANDOFF_REVIEW_HEAD}\ntask-1:\n- alpha note", self.dispatch("task-1", "reviewer")["prompt"])
 
 
-class BriefText(_Stage):
-    def prompts(self, role):
-        return [self.dispatch(tid, role)["prompt"] for tid in ("task-1", "task-2")]
+class ManyNotes(_Stage):
+    def test_a_task_that_depends_on_a_whole_stage_gets_whole_notes_up_to_the_limit(self):
+        tids = [f"task-{n}" for n in range(1, 39)]
+        bullets = "".join(f"- {tid} t{tid} - review: task\n" for tid in tids) + f"- task-39 last - review: task - depends: {','.join(tids)}\n"
+        (self.stage / "TASKS.md").write_text(f"# s\nGraph: depends\n\n## Tasks\n{bullets}\n## Graph\n", encoding="utf-8")
+        for tid in (*tids, "task-39"):
+            (self.stage / f"{tid}.md").write_text(TASK.format(id=tid, title="alpha"), encoding="utf-8")
+        line = "x" * (HANDOFF_LINE_CHARS - 1)
+        for tid in tids:
+            self.done(tid, *[line] * (HANDOFF_MAX_LINES - 1), f"END-{tid}.")
+        prompt = self.dispatch("task-39")["prompt"]
+        notes = prompt[prompt.index(HANDOFF_DEPENDS_HEAD) : prompt.index(TASK_TEXT_MARK)]
+        self.assertLess(len(notes), HANDOFF_NOTES_CHARS + 1000)
+        kept = [tid for tid in tids if f"END-{tid}." in notes]
+        self.assertEqual(kept, tids[-len(kept) :])
+        self.assertEqual(notes.count(line), len(kept) * (HANDOFF_MAX_LINES - 1))
+        self.assertIn(HANDOFF_LEFT_OUT.format(tasks=", ".join(tids[: -len(kept)])), notes)
 
-    def test_the_whole_task_and_guideline_text_is_in_both_briefs(self):
+
+class BriefText(_Stage):
+    def session_args(self, d):
+        """-> the claude arguments the driver starts dispatch D with."""
+        return claude.with_system(claude.claude_args(d["agent"], d["model"], None, d["prompt"], str(self.root)), d[SYSTEM_KEY])
+
+    def served(self):
         rules = Path(self.root, "rules")
         rules.mkdir()
-        (rules / BASE_GUIDELINE).write_text("BASE-RULE\n", encoding="utf-8")
-        (rules / "python.md").write_text("PYTHON-RULE\n", encoding="utf-8")
-        (rules / "rust.md").write_text("RUST-RULE\n", encoding="utf-8")
-        files = [str(rules / BASE_GUIDELINE), str(rules / "python.md")]
-        task = (self.stage / "task-1.md").read_text(encoding="utf-8").strip()
-        for role in (DEV, "reviewer"):
-            with self.subTest(role=role), mock.patch("pipeline.briefs_notes.served", return_value=files):
-                prompt = self.dispatch("task-1", role)["prompt"]
-                self.assertIn(f"\n{task}\n{TASK_TEXT_END}\n", prompt)
-                places = [prompt.index(mark) for mark in ("BASE-RULE", "PYTHON-RULE", TASK_TEXT_MARK, "Then reply with exactly: REPORT")]
-                self.assertEqual(places, sorted(places))
-                self.assertNotIn("RUST-RULE", prompt)
+        for name, text in ((BASE_GUIDELINE, "BASE-RULE"), ("python.md", "PYTHON-RULE"), ("rust.md", "RUST-RULE")):
+            (rules / name).write_text(text + "\n", encoding="utf-8")
+        return [str(rules / BASE_GUIDELINE), str(rules / "python.md")]
 
-    def test_two_tasks_of_one_project_share_the_start_up_to_the_end_of_the_guidelines(self):
-        for role in (DEV, "reviewer"):
+    def test_the_task_is_in_the_prompt_and_the_guidelines_of_a_dev_in_the_system_text(self):
+        files = self.served()
+        task = (self.stage / "task-1.md").read_text(encoding="utf-8").strip()
+        for role in (DEV, REVIEWER):
+            with self.subTest(role=role), mock.patch("pipeline.briefs_notes.served", return_value=files):
+                d = self.dispatch("task-1", role)
+                self.assertIn(f"\n{task}\n{TASK_TEXT_END}\n", d["prompt"])
+                for rule in ("BASE-RULE", "PYTHON-RULE"):
+                    self.assertNotIn(rule, d["prompt"])
+                    self.assertEqual(rule in d[SYSTEM_KEY], role == DEV)
+                self.assertNotIn("RUST-RULE", d[SYSTEM_KEY])
+                self.assertEqual([path in d["prompt"] for path in files], [role == REVIEWER] * 2)  # a reviewer gets the names
+
+    def test_two_tasks_get_the_same_system_text_word_for_word(self):
+        for role in (DEV, REVIEWER):
             with self.subTest(role=role):
-                one, two = self.prompts(role)
-                shared = os.path.commonprefix([one, two])
-                self.assertIn(os.path.join(GUIDELINES_DIR, BASE_GUIDELINE), shared)
-                self.assertTrue(one[len(shared) :].startswith("1"), one[len(shared) :][:40])
-                self.assertTrue(shared.endswith("\nStage s, task-"), shared[-40:])
+                one = self.dispatch("task-1", role)
+                self.add_event({"ev": "retry", "task": "task-2", "note": "LEAD-SAYS"})
+                two = self.dispatch("task-2", role)
+                self.assertEqual(one[SYSTEM_KEY], two[SYSTEM_KEY])
+                self.assertIn("LEAD-SAYS", two["prompt"])
+                for own in ("task-1", "task-2", "Stage s", str(self.root), one["id"] + ".md", "LEAD-SAYS"):
+                    self.assertNotIn(own, one[SYSTEM_KEY])
+                args = self.session_args(two)
+                self.assertEqual(args[args.index(SYSTEM_FLAG) + 1], one[SYSTEM_KEY])
+                self.assertEqual(args[-2:], ["--", two["prompt"]])
+
+    def test_the_turn_cap_of_a_reviewer_leaves_the_system_text_alone(self):
+        d = self.dispatch("task-1", REVIEWER)
+        args = turn_caps.TurnCap(40, "LEFT.").args(self.session_args(d))
+        self.assertEqual(args.count(SYSTEM_FLAG), 1)
+        self.assertEqual(args[args.index(SYSTEM_FLAG) + 1], d[SYSTEM_KEY])
+        self.assertTrue(args[-1].startswith("Turn cap: your session is cut after 40 turns"))
+        self.assertTrue(args[-1].endswith(d["prompt"]))
+
+    def test_a_role_that_checks_no_task_gets_no_system_text(self):
+        self.assertNotIn(SYSTEM_KEY, self.dispatch("task-1", "web-tester"))
 
     def test_a_missing_task_file_is_named(self):
         (self.stage / "task-1.md").unlink()
         self.assertIn("the task file is missing or empty", self.dispatch("task-1")["prompt"])
 
-    def test_the_vibe_prompt_does_not_repeat_the_guidelines(self):
-        prompt, _ = vibe_prompt.render("---\nname: dev\n---\nrules\n", self.dispatch("task-1")["prompt"], str(self.root), ["src/alpha.py"])
+    def test_a_vibe_run_gets_both_parts_and_the_guidelines_once(self):
+        agents = self.root / "agents"
+        agents.mkdir()
+        (agents / "dev.md").write_text("---\nname: dev\n---\nrules\n", encoding="utf-8")
+        d = self.dispatch("task-1")
+        with mock.patch.dict(os.environ, {ENV_AGENTS_DIR: str(agents)}):
+            prompt = vibe_prompt.session_inputs(self.session_args(d), str(self.root), ["src/alpha.py"])[0]
+            plain = vibe_prompt.session_inputs(["-p", "--agent", "dev", "--", "do it"], str(self.root), ["src/alpha.py"])[0]
+        self.assertEqual(prompt.count(d[SYSTEM_KEY]), 1)
+        self.assertLess(prompt.index(d[SYSTEM_KEY]), prompt.index(d["prompt"]))
         self.assertNotIn("Guidelines for the changed files:", prompt)
-        plain, _ = vibe_prompt.render("---\nname: dev\n---\nrules\n", "do it", str(self.root), ["src/alpha.py"])
         self.assertIn("Guidelines for the changed files:", plain)
+
+    def test_only_the_first_dev_session_gets_the_code_map(self):
+        (self.root / "src").mkdir()
+        (self.root / "src" / "alpha.py").write_text("x\n", encoding="utf-8")
+        report = self.stage / "reports" / "report-x.md"
+        report.write_text("VERDICT: FAIL\n", encoding="utf-8")
+        with mock.patch.object(leadparts, "lp", lambda *_a, **_k: "3:1  function run\n"), mock.patch.dict(os.environ):
+            os.environ.pop(ENV_NO_LEADS, None)
+            self.assertIn(CODE_MAP_HEAD, self.dispatch("task-1")["prompt"])
+            self.assertNotIn(CODE_MAP_HEAD, self.dispatch("task-1", rework=str(report))["prompt"])
+            self.assertNotIn(CODE_MAP_HEAD, self.dispatch("task-1", REVIEWER)["prompt"])
 
 
 SYMBOLS = {
@@ -195,7 +268,7 @@ class CodeMap(unittest.TestCase):
         self.addCleanup(env.stop)
         os.environ.pop(ENV_NO_LEADS, None)
 
-    def map(self, text, outline="3:1  function run\n1:1  variable os\n"):
+    def map(self, text, outline="3:1  function run\n4:5  variable os  in run\n"):
         calls = []
 
         def lp(_repo, *args, **_):
@@ -213,6 +286,25 @@ class CodeMap(unittest.TestCase):
         self.assertIn("src/m0.py: run@3\n", out)
         for absent in ("unknown", "load_all", "gone", "src/new.py", "os@"):
             self.assertNotIn(absent, out)
+
+    def test_a_typescript_file_is_listed_with_its_top_level_values(self):
+        outline = (
+            "1:14  variable load\n2:9  variable inner  in load\n3:18  function map() callback  in load\n5:7  variable LIMIT\n6:1  class Box\n"
+            "7:3  property size  in Box\n8:3  method open  in Box\n10:1  function run\n10:31  variable z  in run\n"
+        )
+        self.assertIn("src/m0.py: load@1 LIMIT@5 Box@6 open@8 run@10\n", self.map("Predicted paths: src/m0.py\n", outline))
+
+    def test_a_go_file_is_listed_with_its_methods(self):
+        outline = "3:6  struct Store\n5:7  const Max\n7:5  variable cache\n9:1  method (*Store).Load\n12:1  method (Store).Size\n14:1  function New\n"
+        self.assertIn("src/m0.py: Store@3 Max@5 cache@7 Load@9 Size@12 New@14\n", self.map("Predicted paths: src/m0.py\n", outline))
+
+    def test_the_outline_names_the_symbol_that_holds_a_local(self):
+        start = {"start": {"line": 1, "character": 8}}
+        syms = [{"name": "inner", "kind": 13, "containerName": "load", "location": {"range": start}}, {"name": "load", "kind": 13, "selectionRange": start}]
+        out = io.StringIO()
+        with mock.patch.multiple(lsp, _open_for=lambda *_: 0, _ask_req=lambda *_a, **_k: syms), contextlib.redirect_stdout(out):
+            lsp._cmd_outline(None, None, "x.ts", "ts", str(self.d))
+        self.assertEqual(out.getvalue(), "2:9  variable inner  in load\n2:9  variable load\n")
 
     def test_every_predicted_file_is_listed(self):
         out = self.map("Predicted paths: " + ", ".join(f"src/m{n}.py" for n in range(12)) + "\n")

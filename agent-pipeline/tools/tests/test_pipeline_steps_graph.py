@@ -76,7 +76,7 @@ class NextStepTest(unittest.TestCase):
 
     def test_dev_brief_names_gates(self):
         self.cfg(gates=[{"name": "lint", "cmd": "mylint --strict"}])
-        self.assertIn("mylint --strict", self.nxt([])["prompt"])
+        self.assertIn("mylint --strict", self.nxt([])["system"])
 
     def test_passed_or_skipped_is_none(self):
         self.assertIsNone(self.nxt([rev_rep("a1", "PASS")]))
@@ -242,8 +242,8 @@ class NextStepTest(unittest.TestCase):
 
     def test_dev_prompt_says_clean_worktree_and_no_checkout(self):
         r = self.nxt([])
-        self.assertIn("clean worktree", r["prompt"])
-        self.assertIn("Never run `git checkout --`", r["prompt"])
+        self.assertIn("clean worktree", r["system"])
+        self.assertIn("Never run `git checkout --`", r["system"])
 
     def test_dev_escalate_paths(self):
         mine = [dispatch("a1", "dev"), dev_rep("a1", "ESCALATE", "e.md")]

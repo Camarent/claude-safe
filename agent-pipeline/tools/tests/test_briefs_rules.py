@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs, briefs_notes
 from pipeline.configuration import AFFECTED_SOURCE_ROOT_KEY
+from tests.support.whole_brief import whole_brief
 
 TASK_ID = "t1"
 BASH_PHRASES = [
@@ -45,7 +46,7 @@ class BriefRulesTest(unittest.TestCase):
         wt = os.path.join(self.root, ".wt", "s", TASK_ID, "repo")
         info = {"branch": "job/s-" + TASK_ID, "repos": {"repo": wt}, "base": "dev"}
         with mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"}), mock.patch("pipeline.briefs.job_info", return_value=info):
-            return briefs.prompt_for(_Run("s", self.root), {"id": TASK_ID}, role, rework, "x1")
+            return whole_brief(_Run("s", self.root), {"id": TASK_ID}, role, rework, "x1")
 
     def _dev_prompt(self, task_text, rework_text=None):
         return self._prompt(task_text, "dev", rework_text)

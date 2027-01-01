@@ -126,7 +126,7 @@ Plain prose, then resume:
 7. You ask the user a question or offer options. Full sentences, so the answer comes back right first time.
 <!-- caveman:end -->
 
-Check the diff against the guideline text in the brief: a listed-rule violation (DRY, SOLID, structure, naming) is a finding with `path:line`.
+Check the diff against the guidelines; the brief names their files for these paths, open one when a finding rests on a rule: a listed-rule violation (DRY, SOLID, structure, naming) is a finding with `path:line`.
 With no report file named, or one you cannot write, your reply text is the report.
 
 One review round per diff: list every finding in the first verdict (wrong, risky, nit with `path:line`); do not hold a finding back for a later round.

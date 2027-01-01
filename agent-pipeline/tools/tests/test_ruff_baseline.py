@@ -3,6 +3,7 @@
 Each test seeds a PLR2004 hit (a magic value compare) in a temp tree; the baseline and the pyproject rules list live in that tree too."""
 
 import contextlib
+import importlib.util
 import io
 import os
 import sys
@@ -18,6 +19,7 @@ CLEAN = "def check(x):\n    return x\n"
 SCAN = "tools"
 
 
+@unittest.skipUnless(importlib.util.find_spec("ruff"), "this python has no ruff: run it with scripts/dev.sh pytest")
 class RuffBaselineTest(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory()

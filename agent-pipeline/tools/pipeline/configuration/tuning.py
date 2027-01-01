@@ -107,6 +107,7 @@ CHUNK_MAX_LINES = 40  # ask_index._append_piece: a joined chunk never spans more
 LARGE_FILE_BYTES = 1_000_000  # ask_index._scan_files: a source file this big or bigger is not indexed
 CODE_MARK_MIN_CHARS = 2  # leadparts.marked_names: shortest backticked token read as a code name
 CODE_MARK_MAX_CHARS = 60  # leadparts.marked_names: longest backticked token read as a code name
+OUTLINE_IN = "  in "  # lsp.py outline: between a symbol and the symbol that holds it
 OUTLINE_FIELDS = 3  # leadparts.parse_outline: fields of one outline line (line number, kind, name)
 JSON_KEYS_SUMMARY_MAX = 12  # leads_docs._json_top: a dict with more keys is summarised by its key count
 STEM_MIN_CHARS = 4  # leads_docs._refs_in: a file stem shorter than this is never taken as named in a text

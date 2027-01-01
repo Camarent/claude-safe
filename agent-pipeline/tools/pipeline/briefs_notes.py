@@ -30,7 +30,7 @@ from .configuration import (
     repo_path,
     tool_cmd,
 )
-from .configuration.handoff import GUIDELINES_HEAD, TASK_TEXT_END, TASK_TEXT_HEAD, TASK_TEXT_NONE
+from .configuration.handoff import GUIDELINES_HEAD, GUIDELINES_POINTER, TASK_TEXT_END, TASK_TEXT_HEAD, TASK_TEXT_NONE
 from .configuration.verdicts import DEV, FAIL, PASS, ROLES
 from .guidelines import served, text_of
 from .plan_check_task import lead_verified_lines
@@ -157,11 +157,19 @@ def affected_note(task_file, text, ws="") -> str:
     return text.format(named=named, run=run, importers=importers)
 
 
+def _guideline_files(task_file, ws) -> list[str]:
+    """-> the guideline files for the task's predicted paths: base.md, then the language files (pipeline.json `guidelines` overrides the names)."""
+    return served(paths_in(read_text(task_file)), overrides=project(ws).get(GUIDELINES_KEY) or {})
+
+
 def guidelines_note(task_file, ws) -> str:
-    """Brief part with the whole guideline text for the task's predicted paths: base.md, then the language files (pipeline.json `guidelines` overrides the
-    names). The part is the same for every task whose paths are of the same languages, up to the first language file for all tasks."""
-    overrides = project(ws).get(GUIDELINES_KEY) or {}
-    return f"\n{GUIDELINES_HEAD}\n{text_of(served(paths_in(read_text(task_file)), overrides=overrides))}"
+    """Dev brief part with the whole text of the guideline files for the task's predicted paths."""
+    return f"\n{GUIDELINES_HEAD}\n{text_of(_guideline_files(task_file, ws))}"
+
+
+def guidelines_pointer(task_file, ws) -> str:
+    """Reviewer brief sentence that names those files."""
+    return GUIDELINES_POINTER.format(files=" ".join(_guideline_files(task_file, ws)))
 
 
 def task_part(task_file) -> str:

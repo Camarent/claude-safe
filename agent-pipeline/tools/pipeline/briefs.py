@@ -129,6 +129,9 @@ from .briefs_notes import (
     guidelines_note as guidelines_note,
 )
 from .briefs_notes import (
+    guidelines_pointer as guidelines_pointer,
+)
+from .briefs_notes import (
     is_docs_path as is_docs_path,
 )
 from .briefs_notes import (
@@ -178,7 +181,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
-from .configuration.handoff import HANDOFF_DEV_NOTE, REPORT_FIELDS_HEAD
+from .configuration.handoff import HANDOFF_DEV_NOTE, REPORT_FIELDS_HEAD, SHARED_MARK
 from .configuration.review_ready import FALLOUT_DEV_NOTE, STILL_USED_KEY
 from .configuration.status_marks import STATUS_KEYS_TEXT
 from .configuration.verdicts import DEV, SCOUT
@@ -354,10 +357,20 @@ def dev_notes(task_file, rework_file) -> str:
     )
 
 
-def _same_for_all_dev(a) -> str:
-    """-> the start of every dev brief of a project: no word of it depends on the stage, the task or the session, so a prompt cache can reuse it."""
+def _task_file(a, task) -> str:
+    return os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, f"{task['id']}.md")
+
+
+def shared_text(a, task, role) -> str:
+    """-> the part of a dev or reviewer brief that the session gets as system text (claude.with_system), beside its prompt: a prompt cache reuses a system text
+    that an earlier session sent word for word, never the start of a longer prompt. So nothing here names a stage, a task, a session or a job folder.
+    A dev's text also holds the guidelines: it is the same for the tasks of a project whose predicted paths are of the same languages."""
+    fields = f" {REPORT_FIELDS_HEAD} {STATUS_KEYS_TEXT}"
+    if role != DEV:
+        return f"{SHARED_MARK}{BASH_NOTE}{REVIEW_PRODUCER_NOTE}{fields}"
     return (
-        "Do the task whose whole text stands near the end of this brief. Mark nothing yourself."
+        SHARED_MARK
+        + " mark nothing yourself."
         + BASH_NOTE
         + NO_CHECKOUT_NOTE
         + HEADLESS_GREP_NOTE
@@ -367,16 +380,15 @@ def _same_for_all_dev(a) -> str:
         + db_start_note(a)
         + FALLOUT_DEV_NOTE
         + HANDOFF_DEV_NOTE
-        + f" {REPORT_FIELDS_HEAD} {STATUS_KEYS_TEXT}"
+        + fields
+        + guidelines_note(_task_file(a, task), os.path.abspath(getattr(a, "dir", ".")))
     )
 
 
 def _dev_prompt(a, task, rework_file, t, ws) -> str:
     evs = getattr(a, "orch_events", None) or []
     return (
-        _same_for_all_dev(a)
-        + guidelines_note(t, ws)
-        + f"\nStage {a.stage}, {task['id']}. {_where(a, task)}"
+        f"Stage {a.stage}, {task['id']}: do the task whose whole text stands below. {_where(a, task)}"
         + pattern_header_note(ws, t)
         + complexity_note(t)
         + dev_notes(t, rework_file)
@@ -384,7 +396,7 @@ def _dev_prompt(a, task, rework_file, t, ws) -> str:
         + lead_note(t)
         + dev_report_prose_note(read_text(t))
         + handoff.depends_note(ws, a.stage, task["id"], evs)
-        + code_map(ws, read_text(t))
+        + ("" if rework_file else code_map(ws, read_text(t)))  # a rework has commits of its own: the line numbers of the stage's tree are off
         + task_part(t)
         + feature_entries.task_note(ws, a.stage, task["id"], feature_entries.DEV_USE)
         + fix_cover.findings_note(ws, a.stage, task["id"])
@@ -395,12 +407,8 @@ def _dev_prompt(a, task, rework_file, t, ws) -> str:
 def _review_prompt(a, task, t, ws) -> str:
     evs = getattr(a, "orch_events", None) or []
     return (
-        "Review the result of the task whose whole text stands in this brief against its done criteria."
-        + BASH_NOTE
-        + REVIEW_PRODUCER_NOTE
-        + f" {REPORT_FIELDS_HEAD} {STATUS_KEYS_TEXT}"
-        + guidelines_note(t, ws)
-        + f"\nStage {a.stage}, {task['id']}."
+        f"Stage {a.stage}, {task['id']}: review the result of the task whose whole text stands below against its done criteria."
+        + guidelines_pointer(t, ws)
         + affected_note(t, AFFECTED_REVIEW)
         + scope_review_note(a, task["id"])
         + claims_note(a, task, t)
@@ -409,7 +417,6 @@ def _review_prompt(a, task, t, ws) -> str:
         + review_note(a, task["id"])
         + unrun_tests_note(a, task)
         + handoff.review_note(task["id"], evs)
-        + code_map(ws, read_text(t))
         + task_part(t)
         + feature_entries.task_note(ws, a.stage, task["id"], feature_entries.REVIEW_USE)
         + fix_cover.findings_note(ws, a.stage, task["id"])
@@ -418,10 +425,10 @@ def _review_prompt(a, task, t, ws) -> str:
 
 
 def prompt_for(a, task, role, rework_file, rid) -> str:
-    """-> the brief of a dev or a reviewer: what is the same for every session of the role, the guideline text, the notes on this task, the code map, the
-    task text, then what this round adds and how to report."""
+    """-> the prompt of a dev or a reviewer, the task's own part of its brief (shared_text is the other): the notes on this task, for a first dev session the
+    code map, the task text, then what this round adds and how to report."""
     ws = os.path.abspath(getattr(a, "dir", "."))
-    t = os.path.join(ws, WORK_DIR, a.stage, f"{task['id']}.md")
+    t = _task_file(a, task)
     body = _dev_prompt(a, task, rework_file, t, ws) if role == DEV else _review_prompt(a, task, t, ws)
     return body + tail(a, rid, "|".join(ROLES[role][0]), keys="")
 

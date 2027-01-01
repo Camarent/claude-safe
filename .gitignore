@@ -26,8 +26,8 @@ browser-profile/
 
 .claude-local/
 
-# shared vector cache for local.py find (rebuildable)
-.claude/.code-cache/
+# shared vector cache for local.py find (rebuildable), in whichever folder holds the tools
+.code-cache/
 
 # scratch folder of test_gate_db_marker: a killed run leaves it behind, never tracked
 agent-pipeline/tools/tests/gate_db_marker_*/

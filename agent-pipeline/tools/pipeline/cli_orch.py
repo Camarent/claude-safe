@@ -12,7 +12,8 @@
         and sets the note; script steps have no task file and refuse it)
         (--from review: dev is DONE, only the reviewer reruns on the existing dev result)
 
-`next` prints ONE json line: {"action":"dispatch","dispatches":[{"id":"a3","agent":"dev","model":"haiku","prompt":"..."}, ...]}
+`next` prints ONE json line: {"action":"dispatch","dispatches":[{"id":"a3","agent":"dev","model":"haiku","prompt":"...","system":"..."}, ...]}
+("system", a dev or reviewer only: the text for `--append-system-prompt`)
 or {"action":"done"|"ask_main","message":"..."}. All dispatches of one `next` are independent (one Graph batch): the main session
 starts them together in ONE message, then calls `report` for each id. It never reads, summarizes or retypes agent output: the
 agents write full reports to files and reply with one fixed line, so its context stays flat. Agents may use local.py for search.

@@ -61,6 +61,7 @@ from .configuration import (
     project,
     test_env,
 )
+from .configuration.handoff import SYSTEM_KEY
 from .configuration.turn_limits import EV_TURN_LIMIT
 from .driver_script import SCRIPT_PREFIX as SCRIPT_PREFIX  # re-export: callers name the script step through driver
 from .driver_script import run_script, script_step_limit
@@ -369,7 +370,7 @@ def run_one(c, d, workers: dict[str, str] | None = None) -> tuple[dict, dict, di
             scratch=scratch_env(c)[ENV_SCRATCH_DIR],
             add_dirs=dev_dirs,
         )
-        args = cap.args(args)
+        args = cap.args(claude.with_system(args, d.get(SYSTEM_KEY, "")))
         if d["agent"] != REVIEWER:  # dev runs in its job worktree with the write guard env; the read-only roles keep the project dir
             with docs_commit.no_edits_left(c, d), examiner_checkout.edits_named(c, d):
                 u = _dev_session(c, d, f, args, workers)

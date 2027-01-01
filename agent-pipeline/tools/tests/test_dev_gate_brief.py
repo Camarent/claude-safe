@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs
+from tests.support.whole_brief import whole_brief
 
 TASK_ID = "t1"
 FULL_CMDS = ["make full-check", "scripts/dev.sh cov"]
@@ -41,7 +41,7 @@ class DevGateBriefTest(unittest.TestCase):
         wt = os.path.join(self.root, ".wt", "s", TASK_ID, "repo")
         info = {"branch": "job/s-" + TASK_ID, "repos": {"repo": wt}, "base": "dev"}
         with mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"}), mock.patch("pipeline.briefs.job_info", return_value=info):
-            return briefs.prompt_for(_Run("s", self.root), {"id": TASK_ID}, "dev", None, "x1")
+            return whole_brief(_Run("s", self.root), {"id": TASK_ID}, "dev", None, "x1")
 
     def test_dev_brief_names_every_full_gate_command_of_the_config(self):
         prompt = self._dev_prompt({"dev_gate_full_cmds": FULL_CMDS})
@@ -74,7 +74,7 @@ class DevGateBriefTest(unittest.TestCase):
         wt = os.path.join(self.root, ".wt", "s", TASK_ID, "repo")
         info = {"branch": "job/s-" + TASK_ID, "repos": {"repo": wt}, "base": "dev"}
         with mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"}), mock.patch("pipeline.briefs.job_info", return_value=info):
-            rev = briefs.prompt_for(_Run("s", self.root), {"id": TASK_ID}, "reviewer", None, "x2")
+            rev = whole_brief(_Run("s", self.root), {"id": TASK_ID}, "reviewer", None, "x2")
         self.assertNotIn(NEVER_PHRASE, rev)
 
 

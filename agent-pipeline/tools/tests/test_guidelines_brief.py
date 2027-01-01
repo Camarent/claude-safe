@@ -8,9 +8,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs
 from pipeline.configuration import GUIDELINES_DIR
 from pipeline.guidelines import served
+from tests.support.whole_brief import whole_brief
 
 TASK_ID = "t1"
 
@@ -57,13 +57,13 @@ class GuidelinesBriefTest(unittest.TestCase):
         wt = os.path.join(self.root, ".wt", "s", TASK_ID, "repo")
         info = {"branch": "job/s-" + TASK_ID, "repos": {"repo": wt}, "base": "dev"}
         with mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"}), mock.patch("pipeline.briefs.job_info", return_value=info):
-            return briefs.prompt_for(_Run("s", self.root), {"id": TASK_ID}, role, None, "x1")
+            return whole_brief(_Run("s", self.root), {"id": TASK_ID}, role, None, "x1")
 
-    def test_dev_brief_names_the_guideline_files(self):
+    def test_dev_brief_holds_the_guideline_files(self):
         prompt = self._prompt("Predicted paths: `a/x.py`, `src/lib.rs`\nGoal: g\nTest: true\n", "dev")
-        self.assertIn(os.path.join(GUIDELINES_DIR, "python.md"), prompt)
-        self.assertIn(os.path.join(GUIDELINES_DIR, "rust.md"), prompt)
-        self.assertIn(os.path.join(GUIDELINES_DIR, "base.md"), prompt)
+        self.assertIn("\n## python.md\n", prompt)
+        self.assertIn("\n## rust.md\n", prompt)
+        self.assertIn("\n## base.md\n", prompt)
 
     def test_review_brief_names_the_guideline_files(self):
         prompt = self._prompt("Predicted paths: `a/x.py`\nGoal: g\nTest: true\n", "reviewer")
@@ -71,8 +71,8 @@ class GuidelinesBriefTest(unittest.TestCase):
 
     def test_pipeline_json_guidelines_key_overrides_the_name(self):
         prompt = self._prompt("Predicted paths: `a/x.py`\nGoal: g\nTest: true\n", "dev", {"guidelines": {"python": "py-style.md"}})
-        self.assertIn(os.path.join(GUIDELINES_DIR, "py-style.md"), prompt)
-        self.assertNotIn(os.path.join(GUIDELINES_DIR, "python.md"), prompt)
+        self.assertIn("\n## py-style.md\n", prompt)
+        self.assertNotIn("\n## python.md\n", prompt)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ import sys
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 # lsp.py also runs as a script (python -I search/lsp.py): the tools root is not on sys.path before the insert above
-from pipeline.configuration import NAV_SKIP_DIRS, tool_setting  # the tools root is on sys.path (inserted above)
+from pipeline.configuration import NAV_SKIP_DIRS, OUTLINE_IN, tool_setting  # the tools root is on sys.path (inserted above)
 from pipeline.util import swallowed
 
 from search import ask_code, ask_index, checkouts, ctags
@@ -317,7 +317,8 @@ def _cmd_outline(c, a, f, lang, root):
     syms = _ask_req(c, "textDocument/documentSymbol", {"textDocument": {"uri": uri(f)}}, lambda r: r or [], lambda r: len(r) > 0, 2.5 + wait_extra)
     for s in syms:
         rg = s.get("selectionRange") or s["location"]["range"]
-        print(f"{rg['start']['line'] + 1}:{rg['start']['character'] + 1}  {KIND.get(s['kind'], 'sym')} {s['name']}")
+        inside = f"{OUTLINE_IN}{s['containerName']}" if s.get("containerName") else ""
+        print(f"{rg['start']['line'] + 1}:{rg['start']['character'] + 1}  {KIND.get(s['kind'], 'sym')} {s['name']}{inside}")
     return 0
 
 

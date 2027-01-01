@@ -30,7 +30,7 @@ Docs: devs never write docs prose; the final-docs step does. Two exceptions: a d
 
 Stale-name or doc check: fix the doc it names; never widen the checker or its allow list to pass.
 
-Batch reads: start with the Pattern file and the predicted files you will edit, by the line numbers of the brief's code map; run the Test line once per edit batch, not after each edit.
+Batch reads: start with the Pattern file and the predicted files you will edit, by the line numbers of the brief's code map (a first session has one; in a rework take them from your diff); run the Test line once per edit batch, not after each edit.
 
 Test run: run the brief's Test line, then the tests that import each changed module and any other test you know your change could affect; fix what your change breaks. Never weaken a test to make it pass. A red test whose cause is outside the task: skip it the project's way with a reason, file it (`cs-backlog add`, rules: `practices/backlog-entry.md`), report both; never one your task adds or your Done line asks for. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you. The one exception: a brief that says to run the gate set or the project check command before DONE.
 
