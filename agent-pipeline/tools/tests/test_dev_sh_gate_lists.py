@@ -2,6 +2,7 @@
 
 One list: the `checks` job of CI and `gates` in pipeline.json run `scripts/dev.sh check`, whose steps stand in check_steps, and no check of their own; lockcheck ignores a version-only bump of the project."""
 
+import importlib.util
 import os
 import re
 import shutil
@@ -9,8 +10,6 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-
-import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.ci_drift import ci_run_lines
@@ -79,6 +78,8 @@ class TreeGuardsTest(unittest.TestCase):
 
 def job_commands(ci, job="checks"):
     """-> [command line] of every `run:` of JOB in the workflow text CI."""
+    import yaml  # not in every python: OneListTest is skipped there
+
     return [" ".join(line.split()) for step in yaml.safe_load(ci)["jobs"][job]["steps"] if "run" in step for line in step["run"].splitlines() if line.strip()]
 
 
@@ -118,6 +119,7 @@ def list_problems(cfg, ci):
     return [f"CI runs no `{c}` of gates or gates_final" for c in ci_missing([g["cmd"] for g in cfg["gates"] + cfg["gates_final"]], ci)]
 
 
+@unittest.skipUnless(importlib.util.find_spec("yaml"), "this python has no PyYAML: run it with scripts/dev.sh pytest")
 class OneListTest(unittest.TestCase):
     def setUp(self):
         self.cfg, self.dev, self.ci = repo_cfg(), DEV_SH.read_text(encoding="utf-8"), CI_YML.read_text(encoding="utf-8")

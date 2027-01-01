@@ -5,10 +5,15 @@ import io
 import json
 import os
 import sys
+import types
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import cli_orch, steps_dispatch
+from pipeline.configuration import DEV, REVIEWER
+from pipeline.configuration.handoff import HANDOFF_ASKED_KEY
+from pipeline.util import read_jsonl
 from retro import run_numbers
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -181,6 +186,26 @@ class RunNumbersTest(unittest.TestCase):
         n = run_numbers.numbers("big", run_numbers.load(str(self.folder / "big")), lambda _sid: None)
         self.assertEqual((n["cost"]["total_usd"], n["tasks"]["planned"], n["reviews"]["all"]), (13.0, 6, 6))
         self.assertEqual(n["reviews"]["by_round"]["1"]["all"], 2)  # task-1 of one phase is not task-1 of the other
+
+    def test_events_as_the_driver_writes_them_are_read(self):
+        stage = write_stage(self.folder / ".work" / "live", [], [session("a1", "dev", "haiku", 0.1), session("a2", "reviewer", "haiku", 0.2)])
+        for tid in ("task-1", "task-2"):
+            (stage / f"{tid}.md").write_text(f"# {tid}: x\nPredicted paths: a.x\nTest: true\nDone: it works\n", encoding="utf-8")
+        log = str(stage / "orch.jsonl")
+        for step_id, role, verdict in (("a1", DEV, "DONE"), ("a2", REVIEWER, "FAIL")):
+            a = types.SimpleNamespace(dir=str(self.folder), stage="live", orch_events=read_jsonl(log))
+            cli_orch._record_dispatch(a, log, a.orch_events, steps_dispatch.dispatch_task(a, {"id": "task-1"}, step_id, role))
+            with open(log, "a", encoding="utf-8") as f:
+                f.write(
+                    json.dumps({"ev": "report", "id": step_id, "task": "task-1", "role": role, "verdict": verdict, "t": read_jsonl(log)[-1]["t"] + MINUTE})
+                    + "\n"
+                )
+        self.assertIs(read_jsonl(log)[0][HANDOFF_ASKED_KEY], True)
+        found = run_numbers.numbers("live", run_numbers.load(str(stage)), lambda _sid: None)
+        self.assertEqual((found["reviews"]["failed"], found["reviews"]["all"]), (1, 1))
+        self.assertEqual({r: v["sessions"] for r, v in found["cost"]["by_role"].items()}, {"dev": 1, "reviewer": 1})
+        self.assertGreater(found["time"]["steps_running_average"], 0)
+        self.assertEqual((found["escalations"]["all"], found["tasks"]["final"]), (0, 5))
 
     def test_two_features_print_side_by_side(self):
         one = write_stage(self.folder / "one")
