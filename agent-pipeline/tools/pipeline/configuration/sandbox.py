@@ -71,6 +71,7 @@ SANDBOX_PLAN_FILE_RE = TASK_FILE_RE  # the same, by name pattern
 SANDBOX_TEST_WORKERS = 2  # test workers of a test run in a session; they come on top of the shared pool
 SANDBOX_END_WAIT_S = 30  # most seconds the end of a session waits for the last process inside it
 SESSION_MARK = "sandboxed-session"  # file in the git folder of a job worktree a sandboxed session worked in: the folders it could write, one a line
+RUNNING_MARK = "running-session"  # file `running-session-<name>` in the git folder of each checkout while a session runs; lists its kept `.git` paths
 SESSION_GIT_ARGS = (
     "-c",
     "core.fsmonitor=false",

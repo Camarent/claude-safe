@@ -12,10 +12,11 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import agent_sandbox, gate_record, gitx, provider_vibe, sandbox_git, sandbox_host
-from pipeline.configuration.sandbox import SESSION_MARK
+from pipeline.configuration.sandbox import RUNNING_MARK, SESSION_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+SESSION_REF = "refs/heads/job/s-t"  # the session's own branch ref, the only ref a planted git folder may move
 
 
 def git(where, *args):
@@ -193,7 +194,7 @@ class HoleTest(GitCase):
         self.assertEqual((os.path.lexists(self.tree / "sub/.git"), (self.tree / "sub").is_dir()), (False, True))
         (self.tree / "sub/.git").write_text(f"gitdir: {gitdir}\n")  # one from before is never followed
         self.inside(f"git -C sub {self.commit[4:]}; {self.commit}")
-        self.assertEqual({r for r, sha in self.refs().items() if before[r] != sha}, {"refs/heads/job/s-t"})
+        self.assertEqual({r for r, sha in self.refs().items() if before[r] != sha}, {SESSION_REF})
 
     def test_a_git_file_that_names_another_worktree_is_refused(self):
         (self.tree / ".git").write_text((self.other / ".git").read_text())
@@ -329,7 +330,8 @@ class HoleTest(GitCase):
             (planted / "evil").write_text(f"#!/bin/sh\necho ran > {self.marker}\n")
             (planted / "evil").chmod(0o755)
             git(planted, "config", "core.fsmonitor", str(planted / "evil"))
-            gitx.try_run(str(planted), "status")
+            with self.assertRaises(RuntimeError):  # the pipeline refuses a git folder the session planted, so no program of it runs
+                gitx.try_run(str(planted), "status")
         self.assertEqual((self.marker.read_text(), (planted / ".git").exists()), ("outside\n", False))
 
     def test_a_hook_folder_outside_the_reach_of_the_session_stays(self):
@@ -354,6 +356,63 @@ class HoleTest(GitCase):
         git(self.root, "init", "-q", str(self.tree / "old"))
         self.inside("echo x > old/.git/config; rm -rf old/.git; mv old new")
         self.assertIn("[core]", (self.tree / "new/.git/config").read_text())
+
+
+class RunningMarkTest(unittest.TestCase):
+    """While a session runs, the git folder of the main checkout and of each linked one holds its running mark; the mark goes when the session ends."""
+
+    def setUp(self):
+        self.root = Path(os.path.realpath(tracked_mkdtemp()))
+        self.proj, self.tree = self.root / "proj", self.root / "wt"
+        self.proj.mkdir()
+        git(self.proj, "init", "-q", "-b", "master")
+        git(self.proj, "commit", "-q", "--allow-empty", "-m", "init")
+        git(self.proj, "worktree", "add", "-q", "-b", "job", str(self.tree))
+        self.found = [*sandbox_git.checkouts(str(self.proj), []), *sandbox_git.checkouts(str(self.tree), [])]
+        self.marks = [Path(c.own) / f"{RUNNING_MARK}-sess" for c in self.found]
+
+    def test_every_checkout_has_a_running_mark_until_the_session_ends(self):
+        with sandbox_git.marked(self.found, (), "sess", ["/kept/.git"]):
+            self.assertEqual([m.is_file() for m in self.marks], [True, True])
+        self.assertEqual([m.exists() for m in self.marks], [False, False])
+
+    def test_the_running_mark_goes_also_when_the_session_raised(self):
+        with self.assertRaises(RuntimeError), sandbox_git.marked(self.found, (), "sess", []):
+            raise RuntimeError("the session failed")
+        self.assertEqual([m.exists() for m in self.marks], [False, False])
+
+
+class PlantedNestedTest(unittest.TestCase):
+    """A git folder planted below the checkout of a running session is not used by a pipeline git call: it is refused, unless the running mark keeps it."""
+
+    def setUp(self):
+        self.root = Path(os.path.realpath(tracked_mkdtemp()))
+        self.proj, self.nested = self.root / "proj", self.root / "proj" / "sub"
+        self.proj.mkdir()
+        git(self.proj, "init", "-q", "-b", "master")
+        git(self.proj, "commit", "-q", "--allow-empty", "-m", "init")
+        self.nested.mkdir()
+        git(self.nested, "init", "-q")  # the planted git folder
+        self.mark = self.proj / ".git" / f"{RUNNING_MARK}-sess"
+
+    def set_mark(self, kept):
+        self.mark.write_text("".join(f"{p}\n" for p in kept))
+        self.addCleanup(lambda: self.mark.unlink(missing_ok=True))
+
+    def test_a_git_call_in_a_folder_a_running_session_planted_is_refused(self):
+        self.set_mark([])
+        with self.assertRaises(RuntimeError):
+            gitx.run(self.nested, "status")
+        self.assertEqual(gitx.run(self.proj, "status").returncode, 0)
+
+    def test_a_git_folder_the_running_mark_keeps_is_used(self):
+        self.set_mark([str(self.nested / ".git")])
+        self.assertEqual(gitx.run(self.nested, "status").returncode, 0)
+
+    def test_the_refusal_ends_with_the_session(self):
+        self.set_mark([])
+        self.mark.unlink()
+        self.assertEqual(gitx.run(self.nested, "status").returncode, 0)
 
 
 if __name__ == "__main__":

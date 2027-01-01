@@ -20,20 +20,25 @@ from .configuration import (
     GIT_SAFE_DIR_ARGS,
     GIT_TIMEOUT_S,
 )
-from .configuration.sandbox import SESSION_GIT_ARGS, SESSION_MARK
+from .configuration.sandbox import RUNNING_MARK, SESSION_GIT_ARGS, SESSION_MARK
 
 
-def _marked(git_folder) -> list[str] | None:
-    """-> the folders sandboxed sessions named in their marks in GIT_FOLDER, None when it has no mark. It is a real git folder, which no session can write."""
+def _read_marks(git_folder, prefix) -> list[str] | None:
+    """-> the lines of the files whose name starts with PREFIX in GIT_FOLDER, None when it has none. It is a real git folder, which no session can write."""
     found = None
     try:
         for name in os.listdir(git_folder):
-            if name.startswith(SESSION_MARK):
+            if name.startswith(prefix):
                 with open(os.path.join(git_folder, name), encoding="utf-8") as f:
                     found = [*(found or []), *f.read().splitlines()]
     except OSError:  # no git folder, or a mark that just went
         return found
     return found
+
+
+def _marked(git_folder) -> list[str] | None:
+    """-> the folders sandboxed sessions named in their marks in GIT_FOLDER, None when it has no mark."""
+    return _read_marks(git_folder, SESSION_MARK)
 
 
 def _git_folder(folder) -> str:
@@ -79,8 +84,39 @@ def _hooks_args(folder, own, writable) -> tuple[str, ...]:
     return ("-c", f"core.hooksPath={os.path.join(os.path.dirname(os.path.dirname(own)), 'hooks')}") if planted else ()
 
 
+def _nearest_dot(folder) -> str:
+    """-> the `.git` entry that git finds from FOLDER upward, "" when there is none."""
+    while True:
+        dot = os.path.join(folder, ".git")
+        if os.path.lexists(dot):
+            return dot
+        if folder == (folder := os.path.dirname(folder)):
+            return ""
+
+
+def _planted_nested(repo) -> str:
+    """-> the `.git` entry that REPO resolves to when a running sandboxed session planted it below a checkout above it and that checkout's running mark
+    does not keep it, else "". Such a folder was written by the session, so no git call runs in it."""
+    dot = _nearest_dot(os.path.abspath(repo))
+    if not dot:
+        return ""
+    checkout = os.path.dirname(dot)
+    ancestor = os.path.dirname(checkout)
+    while ancestor != checkout:
+        own = _git_folder(ancestor)
+        kept = _read_marks(own, RUNNING_MARK) if own else None
+        if kept is not None and dot not in {os.path.abspath(path) for path in kept}:
+            return dot
+        checkout, ancestor = ancestor, os.path.dirname(ancestor)
+    return ""
+
+
 def _safe_args(repo) -> tuple[str, ...]:
-    """-> the options in front of every git call on REPO: any owner is fine, and after a sandboxed session no program the session could plant runs."""
+    """-> the options in front of every git call on REPO: any owner is fine, and after a sandboxed session no program the session could plant runs.
+    A git folder planted by a running session below another checkout is refused (RuntimeError) until the session ends."""
+    planted = _planted_nested(repo)
+    if planted:
+        raise RuntimeError(f"{planted} was planted by a running sandboxed session: git in {repo} is refused until the session ends")
     return (*GIT_SAFE_DIR_ARGS, *_session_args(repo))
 
 

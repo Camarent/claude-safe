@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from . import gitx, worktree_base
 from .configuration import GIT_LONG_TIMEOUT_S, WT_DIR
-from .configuration.sandbox import SANDBOX_GIT_COPIED, SANDBOX_GIT_REF_MAX_BYTES, SANDBOX_GITDIR_COPIED, SANDBOX_OBJECTS_DIR, SESSION_MARK
+from .configuration.sandbox import RUNNING_MARK, SANDBOX_GIT_COPIED, SANDBOX_GIT_REF_MAX_BYTES, SANDBOX_GITDIR_COPIED, SANDBOX_OBJECTS_DIR, SESSION_MARK
 
 DOT_GIT = ".git"
 WORKTREES = "worktrees"
@@ -242,21 +242,26 @@ def privates(folder, found) -> list[Private]:
 
 
 @contextlib.contextmanager
-def marked(found, writable, name) -> Generator[None]:
+def marked(found, writable, name, kept=()) -> Generator[None]:
     """Record in the git folder of each checkout of FOUND that a session works there: gitx then runs no monitor program and accepts no bare repo in the tree.
     In a linked worktree the mark stays and names the folders the session could write: gitx then runs no hook from them. In the main checkout, where the
-    hooks are read-only for the session, it goes when the session has ended; NAME tells the marks of sessions at the same time apart."""
+    hooks are read-only for the session, it goes when the session has ended; NAME tells the marks of sessions at the same time apart.
+    While the session runs, each checkout also has a running mark listing KEPT: the `.git` paths the session cannot have planted.
+    That mark goes when the session ends, also when it raised."""
     own = [os.path.join(c.own, f"{SESSION_MARK}-{name}") for c in found if not c.linked]
-    for path in own:
-        _write(path, "")
-    for c in found:
-        if c.linked:
-            path = os.path.join(c.own, SESSION_MARK)
-            _write(path, "".join(f"{folder}\n" for folder in sorted({*_text(path).splitlines(), *writable})))
+    running = [os.path.join(c.own, f"{RUNNING_MARK}-{name}") for c in found]
     try:
+        for path in own:
+            _write(path, "")
+        for path in running:
+            _write(path, "".join(f"{p}\n" for p in kept))
+        for c in found:
+            if c.linked:
+                path = os.path.join(c.own, SESSION_MARK)
+                _write(path, "".join(f"{folder}\n" for folder in sorted({*_text(path).splitlines(), *writable})))
         yield
     finally:
-        for path in own:
+        for path in (*own, *running):
             remove(path)
 
 

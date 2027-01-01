@@ -26,7 +26,7 @@ from pipeline.configuration import (
     VIBE_PROVIDER,
 )
 from pipeline.configuration.handoff import GUIDELINES_HEAD, SHARED_MARK
-from pipeline.configuration.sandbox import SANDBOX_NOTE_KEY, SESSION_MARK
+from pipeline.configuration.sandbox import RUNNING_MARK, SANDBOX_NOTE_KEY, SESSION_MARK
 from pipeline.util import read_jsonl
 from pipeline.vibe_behaviour import behaviour_reason
 from tests.support.tmpdirs import SHORT_SOCK_BASE, tracked_mkdtemp
@@ -293,6 +293,20 @@ class RunTest(TreeCase):
         self.assertIn('outside_workdir = "deny"', seen["config"])
         self.assertNotIn("sandbox=1", seen["hooks"])
         self.assertIn(f"default_timeout = {AGENT_TOOL_TIMEOUT_S}\nmax_timeout_seconds = {AGENT_TOOL_TIMEOUT_S}\n", seen["config"])
+
+
+class RunningMarkTest(TreeCase):
+    def test_the_running_mark_lists_a_nested_git_folder_from_before_and_not_one_of_the_session(self):
+        old, new = self.worktree / "old", self.worktree / "new"
+        old.mkdir()
+        git(old, "init", "-q")
+        with agent_sandbox.entered(self.box()):
+            new.mkdir()
+            git(new, "init", "-q")
+            lines = [line for mark in self.gitdir.glob(f"{RUNNING_MARK}-*") for line in mark.read_text().splitlines()]
+        self.assertIn(str(old / ".git"), lines)
+        self.assertIn(str(self.worktree / ".git"), lines)
+        self.assertNotIn(str(new / ".git"), lines)
 
 
 class BehaviourTest(unittest.TestCase):

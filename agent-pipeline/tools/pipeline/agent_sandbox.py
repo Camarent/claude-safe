@@ -410,7 +410,8 @@ def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[S
         boxes = _git(mounts, box, private, scope.found)
         _git_settings(mounts, box, private)
         shut = sandbox_main.shut(scope.closed, guard) if scope.in_place else []
-        with sandbox_main.present(shut), sandbox_git.marked(changed, (worktree, scratch), os.path.basename(private)):
+        kept = [*strays.before, *(os.path.join(c.path, sandbox_git.DOT_GIT) for c in changed), *scope.closed]
+        with sandbox_main.present(shut), sandbox_git.marked(changed, (worktree, scratch), os.path.basename(private), kept):
             mounts.bind(RW, guard.pinned)
             mounts.bind(RO, shut)
             mounts.cover(net_filter.unix_sockets())
