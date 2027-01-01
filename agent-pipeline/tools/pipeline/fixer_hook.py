@@ -70,6 +70,7 @@ from pipeline.configuration import (
     WORK_DIR,
     project,
 )
+from pipeline.exam_again import RERUN_ID, shown_states
 from pipeline.fixer_report import note_partial, report_root_cause
 from pipeline.fixer_run_status import read_header, report_path, run_status
 from pipeline.plan_files import plan_digest, task_digests
@@ -413,15 +414,17 @@ def left_open(folder: str) -> list[OpenReport]:
 
 
 def block_state(folder: str) -> tuple | None:
-    """-> what a session can change about the block of FOLDER: its text, the retry and skip events and the DONE and PASS reports of its stage log, its TASKS.md
-    and task files, and the current fix reports that say fixed. The same value after a session means that a new driver run stops on the same block.
+    """-> what a session can change about the block of FOLDER: its text, the retry and skip events and the DONE and PASS reports of its stage log, what the
+    reruns of the proof scripts showed (their step says DONE whatever they show), its TASKS.md and task files, and the current fix reports
+    that say fixed. The same value after a session means that a new driver run stops on the same block.
     None when the block names no open ask: nothing tells."""
     if not read_open_asks(folder):
         return None
     events = read_jsonl(os.path.join(folder, ORCH_LOG))
-    acts = sum(1 for ev in events if ev.get("ev") in (EV_RETRY, EV_SKIP) or (ev.get("ev") == EV_REPORT and ev.get("verdict") in (DONE, PASS)))
+    done = [ev for ev in events if ev.get("ev") == EV_REPORT and ev.get("verdict") in (DONE, PASS) and ev.get("task") != RERUN_ID]
+    acts = len(done) + sum(1 for ev in events if ev.get("ev") in (EV_RETRY, EV_SKIP))
     fixed = tuple((ask, os.path.getmtime(path)) for ask, path in current_reports(folder) if _report_status(path) == FIX_FIXED)
-    return block_digest(folder), acts, plan_digest(folder), task_digests(folder), fixed
+    return block_digest(folder), acts, shown_states(folder), plan_digest(folder), task_digests(folder), fixed
 
 
 def root_causes(folder: str) -> str:

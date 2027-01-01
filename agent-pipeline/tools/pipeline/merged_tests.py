@@ -38,6 +38,11 @@ def _write(a_dir, stage, record) -> None:
     util.write_text(_log(a_dir, stage), json.dumps(record, sort_keys=True) + "\n")
 
 
+def files_of(a_dir, stage) -> dict[str, list[str] | None]:
+    """-> {merged task: the files it changed in the work branch, None when that is not known} of STAGE."""
+    return _read(a_dir, stage)[TASKS]
+
+
 def heads(repo) -> dict[str, str]:
     """-> {path of the repo in REPO ("" for REPO itself): its HEAD commit} for REPO and the repos nested in it."""
     repos = ("", *worktree_base.nested_repos(repo))

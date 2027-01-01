@@ -2157,6 +2157,9 @@
    "examination": {
     "class": "dict"
    },
+   "excused": {
+    "class": "list"
+   },
    "findings_error": {
     "class": "str"
    },
@@ -2435,6 +2438,7 @@
    "chain.md",
    "changed-files.txt",
    "checkout.lock",
+   "criteria-changed.json",
    "cs-plan",
    "denials.log",
    "done-state.json",
@@ -2494,7 +2498,9 @@
    "^fix\\-.*\\.md$",
    "^audit\\-diff\\-.*\\.patch$",
    "^unrun\\-tests\\-.*\\.txt$",
-   "^verify\\-.*\\-red\\.log$"
+   "^verify\\-.*\\-red\\.log$",
+   "^exam\\-rerun\\-.*\\.json$",
+   "^exam\\-fix\\-.*\\.diff$"
   ],
   "facade.PASS": "PASS",
   "facade.PASS_WITH_MANUAL": "PASS-WITH-MANUAL",

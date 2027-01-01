@@ -117,7 +117,7 @@ def _phase_dispatch(st, rid) -> dict:
         "agent": st["agent"],
         "model": st["model"],
         "task": st["id"],
-        "role": st["agent"],
+        "role": st.get("role", st["agent"]),  # a script may stand in for a role: its report is then read as that role's (exam_again)
         "effort": st["effort"],
         "why": st["why"],
         "prompt": st["prompt"].replace("{rid}", rid),
@@ -130,6 +130,7 @@ def _phase_failed_ask(a, st, rep) -> str:
     return (
         f"{st['id']}: {st['agent']} verdict {rep['verdict']} ({rep.get('reason', '')}); report {rep['file']}"
         + (f"; tools missing, see .work/{a.stage}/audits/tools-check.md; lead: retry or skip --step tools-check" if st["id"] == "tools-check" else "")
+        + st.get("way_out", "")
         + hint(a, st["id"])
     )
 

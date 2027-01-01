@@ -27,7 +27,9 @@ from .configuration import (
 )
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_FINDINGS_ONLY_KEY
 from .configuration.status_marks import STATUS_KEYS_TEXT
+from .configuration.verdicts import NOT_CHECKED
 from .entry import name_of_stage
+from .feature_entries import entry_of_step
 from .fix_cover import DROPPED_KEYS, cover_clause, drops_of
 from .fix_round import failed_checks
 from .fix_scope import entries_clause
@@ -57,14 +59,17 @@ def audits_ask(a, evs: list[dict], audits: list[str], rnd: int, ci_rows: Iterabl
 
 
 def earlier_ask(a, evs: list[dict], audit: str, suffix: str) -> tuple[str, list[dict]]:
-    """-> (the brief text on the findings audit AUDIT + SUFFIX must settle, those findings): what the audit before a fix round left open, for a first pass what
-    an earlier run of it left open (the Opus rerun after an ESCALATE, a retry)."""
+    """-> (the brief text on the findings audit AUDIT + SUFFIX must settle, those findings): what the audit before a fix round left open (for an examiner also
+    what the last run of this second look left open), for a first pass what an earlier run of it left open (the Opus rerun after an ESCALATE, a retry)."""
     report = f".work/{a.stage}/audits/{prior_report(audit, suffix) if suffix else audit + '.md'}"
     if not suffix:
         asked = open_rows(a, evs, audit, (CLEAN, FIXES, ESCALATE))
         return earlier_clause(asked, {}, report), asked
     rnd = int(suffix[1:]) - 1  # the fix round before this re-audit: 1 for `-2`
     asked = open_rows(a, evs, audit + _of_round(rnd))
+    if entry_of_step(audit):  # a second look that runs again: what its last run found beside them is open too
+        again = open_rows(a, evs, audit + suffix, (CLEAN, FIXES, NOT_CHECKED))
+        asked = [*{row["id"]: row for row in [*asked, *again]}.values()]
     return earlier_clause(asked, drops_of(evs, f"fix-plan-{rnd}", asked), report), asked
 
 

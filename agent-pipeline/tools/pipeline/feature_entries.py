@@ -40,6 +40,12 @@ def feature_of_stage_dir(stage_dir: str) -> str:
     return head if sep else os.path.abspath(stage_dir)
 
 
+def feature_folders(feature_dir: str) -> list[str]:
+    """-> the plan folders of the feature in FEATURE_DIR: its own and those of its phases, in order."""
+    phases = os.path.join(feature_dir, PHASES_DIR)
+    return [feature_dir, *(os.path.join(phases, name) for name in (sorted(os.listdir(phases)) if os.path.isdir(phases) else ()))]
+
+
 def last_phase(stage: str) -> bool:
     """-> True for a plain stage (its name or folder) and for the finish phase of a feature: every task of the feature is merged there."""
     head, sep, _ = stage.rpartition(f"/{PHASES_DIR}/")

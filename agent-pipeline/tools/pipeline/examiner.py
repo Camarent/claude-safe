@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import excused, plan_criteria
 from .audit_format import audit_base, stage_work_branch
 from .backlog_landed import landed
 from .briefs_text import BASH_NOTE, tail
@@ -32,11 +33,11 @@ from .configuration.status_marks import MARK_EXAMINATION
 from .configuration.step_texts import EXAM_UNPROVEN_REASON
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .entry_drops import dropped_entries
-from .feature_entries import entries_text, entry_of_step, last_phase, stage_entries
+from .exam_scripts import rule, scripts_folder
+from .feature_entries import entries_text, entry_of_step, feature_folder, last_phase, stage_entries
 from .open_findings import ids_fault
 from .project_commands import commands_clause
 from .verdicts import status_block
-from .webskip import unchecked_of
 
 _SHAPE = (
     f'Beside the verdict it needs the key "{MARK_EXAMINATION}": {{"status": "met" | "partly met" | "not met" | "{EXAM_NOT_CHECKED}", '
@@ -81,44 +82,45 @@ _TEXT_ENTRY = (
 )
 
 
-def _task(a, step_id: str) -> str:
+def entry_part(a, step_id: str) -> str:
     """-> the part of the brief that says what to examine: the entry of STEP_ID."""
     mine = [e for e in stage_entries(a.dir, a.stage) if e.id == entry_of_step(step_id)]
     text = f" The backlog entry a team says is finished:\n{entries_text(mine)}\n"
     return text + (_TEXT_ENTRY if any(e.kind in EXAM_TEXT_KINDS for e in mine) else "")
 
 
-def _again(a, k: str) -> str:
-    """-> the part of the brief of a second look at step K: what failed, and what the first look could not run."""
-    open_items = unchecked_of(a.dir, a.stage, entry_of_step(k))
-    listed = "; ".join(f"({i}) {text}" for i, text in enumerate(open_items, 1))
+def place_part(a, cfg) -> str:
+    """-> the part of a brief that says where the work is."""
+    branch, repo = stage_work_branch(a, cfg), os.path.abspath(repo_dir(a.dir, cfg))
     return (
-        f" This is the second look, after the fixes: read .work/{a.stage}/audits/{k}.md, run each failed case of it again, then two cases where the fix "
-        "meets other code. A defect the fix brought is new and in scope."
-    ) + (
-        f" The first look could not check these: {listed}. Try each again. Copy the text of one that ran now, word for word, into the list "
-        f'"{UNCHECKED_RAN_KEY}" of "{MARK_EXAMINATION}"; a script keeps the others as not checked.'
-        if open_items
-        else ""
+        f"The work is on branch `{branch}`. The repo is `{repo}`: run git and the code there. It has that branch checked out; when "
+        f"`git -C {shlex.quote(repo)} rev-parse HEAD {branch}` gives two different commits, answer BLOCKED."
     )
 
 
-def exam_prompt(a, cfg, k: str, suffix: str, earlier: str = "") -> str:
-    """-> the brief of examiner step K; SUFFIX `-2` is the one look after the fix round, EARLIER its text on the findings of the first look."""
-    branch, repo = stage_work_branch(a, cfg), os.path.abspath(repo_dir(a.dir, cfg))
-    scratch = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, SCRATCH_DIR)
-    again = (_again(a, k) if suffix else "") + earlier
+def report_part(a, cfg, entry: str) -> str:
+    """-> the end of a brief on ENTRY: its proof scripts, the commands of the project and the report."""
+    stage_dir = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
     return (
-        f"Stage {a.stage}: examine what was built on branch `{branch}`, change: `git diff {audit_base(a, cfg)}...{branch}`. Follow the method of your agent "
-        f"file. The repo is `{repo}`: run git and the code there. It has that branch checked out; when "
-        f"`git -C {shlex.quote(repo)} rev-parse HEAD {branch}` gives two different commits, answer BLOCKED."
-        + _task(a, k)
-        + again
-        + f" The text of your report starts with the line `# {EXAMINER}, {branch} (<short sha of HEAD>)`."
+        rule(stage_dir, entry) + f" The text of your report starts with the line `# {EXAMINER}, {stage_work_branch(a, cfg)} (<short sha of HEAD>)`."
         " VERDICT: CLEAN = no fault in what you ran, FIXES = partly met or not met, BLOCKED = the repo is not at the branch."
-        + commands_clause(cfg, scratch)
+        + commands_clause(cfg, scripts_folder(stage_dir, entry), os.path.join(stage_dir, SCRATCH_DIR))
         + BASH_NOTE
         + tail(a, "{rid}", allowed(CLEAN, FIXES, BLOCKED), keys=_SHAPE)
+    )
+
+
+def exam_prompt(a, cfg, k: str, earlier: str = "") -> str:
+    """-> the brief of the first look K; EARLIER: its text on the findings an earlier run of it left open. The second look has its own (exam_again)."""
+    entry, feature = entry_of_step(k), feature_folder(a.dir, a.stage)
+    return (
+        f"Stage {a.stage}: examine what was built: `git diff {audit_base(a, cfg)}...{stage_work_branch(a, cfg)}`. Follow the method of your agent file. "
+        + place_part(a, cfg)
+        + entry_part(a, k)
+        + plan_criteria.facts(feature, entry)
+        + excused.facts(feature, entry)
+        + earlier
+        + report_part(a, cfg, entry)
     )
 
 

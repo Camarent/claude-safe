@@ -5,6 +5,7 @@ import os
 import pkgutil
 import re
 
+from .entry_flow import EXAM_FIX_DIFF_FILE, EXAM_RERUN_FILE
 from .layout import (
     AUDIT_DIFF_SLICE_NAME,
     AUDIT_FILE_RE,
@@ -85,6 +86,8 @@ OUTPUT_PROTECTED_RES = (
     _name_re(AUDIT_DIFF_SLICE_NAME),
     _name_re(UNRUN_FILE_NAME),
     _name_re(VERIFY_RED_LOG),
+    _name_re(EXAM_RERUN_FILE),
+    _name_re(EXAM_FIX_DIFF_FILE),
 )  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, the timing and fix report names, the diff slices, the unrun test lists and the red verify log (from their format constants)
 
 

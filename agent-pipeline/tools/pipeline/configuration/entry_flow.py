@@ -94,7 +94,138 @@ OFF_ENTRY_SECURITY_FIELD = "off_entry_security"  # report event field: the off-e
 OFF_ENTRY_BACKLOG_KIND = "bug"  # kind of the backlog entry of such a finding
 OFF_ENTRY_BACKLOG_DONE = "a test shows that this case gives the right result: {case}"  # its done text; {case}: the finding, cut to the field's length
 
+# the proof scripts of an examiner (exam_scripts.py) and its second look (exam_again.py)
+EXAM_SCRIPTS_DIR = "exam"  # folder of a stage's work folder: `exam/<entry>/<finding id>.<ext>`, one script per blocking finding; no cleanup takes it
+EXAM_SCRIPT_ENV = ("PATH", "HOME", "LANG")  # all a proof script gets of the environment, beside a TMPDIR of its own: no token, key or PIPELINE_* name
+EXAM_SCRIPT_LANG = "C.UTF-8"  # its LANG when this process has none
+EXAM_SCRIPT_OUTPUT_MAX = 65536  # bytes kept of the end of its output: one wrote 300 MB
+EXAM_SCRIPT_SHA_KEY = (
+    "script_sha256"  # field of a blocking finding, written by `cs-report write`: the hash of the script that proved it and of its helper folder
+)
+EXAM_READ_BYTES = 65536  # bytes of its output taken at once, and the longest first line read
+EXAM_TMP_PREFIX = "exam-"  # name of the folder of one run in the scratch folder of the stage; it holds the two below and goes away with the run
+EXAM_TMP_DIR, EXAM_PROOF_DIR = "tmp", "proof"  # the TMPDIR of the script; the copy of the script and its helper folder that runs
+# line of the step report and of the second look's brief on a host that starts no sandbox, and on one that cannot close the network
+EXAM_UNBOXED_NOTE = "The proof scripts ran without a sandbox, with the files and the network of the user: this host starts none ({why})"
+EXAM_OPEN_NETWORK_NOTE = "The proof scripts ran in a sandbox with the network of the user open: this host cannot close it ({why})"
+EXAM_RERUN_MARGIN_S = 60  # the reruns of one script step end this long before the time limit of the step
+EXAM_SCRIPT_GONE, EXAM_SCRIPT_THERE = "GONE:", "FAULT:"  # the line a script prints beside its exit code: a crash also exits 1, and proves nothing
+EXAM_SCRIPT_SAYS_MAX = 300  # characters kept of what a script printed
+RERUN_FIXED, RERUN_THERE, RERUN_NOT_RUN = "fixed", "still there", "could not run"  # what the rerun of a script says about its finding
+RERUN_DIFFERS = "two runs differ"  # the fourth: it showed the fault once and not the second time, so the examiner judges it
+EXAM_RERUN_STEP = "exam-rerun"  # step id of the script step that reruns the scripts after the fix round, before the second look
+EXAM_RERUN_FILE = "exam-rerun-{entry}.json"  # its record in the audits folder: {"head", "span", "left_out", "findings": {id: {"state", "said", "finding"}}}
+EXAM_FIX_DIFF_FILE = "exam-fix-{entry}.diff"  # beside it: what the fix round changed for the entry
+EXAM_DIFF_INLINE_MAX = 30000  # a fix diff of at most this many characters stands in the brief; for a longer one the brief names its file
+EXAM_LEFT_OUT_MAX = 30  # files the brief names of those the fix diff leaves out
+EXAM_STILL_WAY_OUT = (  # the lead's message when a script ends a second look as FIXES, {folder}: its scripts
+    "; its script still shows the fault in two runs. Fix it on the branch; when the script itself is wrong, delete it in {folder}, and an examiner judges "
+    "the case. Then retry {step}: that runs the scripts again first"
+)
+EXAM_SCRIPT_RULE = (  # brief of both looks, {folder}: where the scripts go
+    " Each finding that blocks (high or medium, ran, entry, new) needs a script that shows it: `{folder}/<finding id>.<extension>`, written with your Write "
+    "tool; you may write there and in your report input, nowhere else. Its first line is a shebang (`#!/usr/bin/env ...`) with no path outside the repo "
+    "behind the program. It runs the real code from the root of the repo as its working folder and makes its own input in TMPDIR, an empty "
+    "folder that goes away after the run. It gets PATH, HOME, LANG and "
+    "TMPDIR and no other variable, and nothing it starts runs on. "
+    "The report command runs it in a sandbox where the host has one: the repo is read-only, there is no network, and HOME holds only toolchains, so input from "
+    "there goes into a helper file. A write into an existing folder that git ignores (a cache) is dropped, any other write into the repo fails: "
+    "do that on a copy, "
+    '`git archive HEAD | tar -x -C "$TMPDIR"`. All scripts of a report together end within {seconds} seconds. Put helper files and '
+    "throwaway projects in the folder `{folder}/<finding id>/`: nothing else of the scripts folder is there when the script runs, and beside the script no "
+    "other file may have its name with another extension. Fault there: it prints `"
+    + EXAM_SCRIPT_THERE
+    + " <what it saw>` and exits 1. Fault gone: it prints `"
+    + EXAM_SCRIPT_GONE
+    + " <what it saw>` and exits 0. Anything else, a crash too, counts as could not run. Judge the behaviour the owner sees, not a name or a line of the code "
+    "that a fix may move. The report command runs each script and refuses FIXES when one is missing or does not show its fault; after the fixes a script step "
+    "runs it again, unless the script or its helper folder changed after your report."
+)
+
+FACTS_MAX_ROWS, FACTS_MAX_CHARS = 10, 6000  # of each list of facts in an examiner's brief (capped_rows.py); then it names the files
+
+# the Done criteria of an entry over a plan-gap round (plan_criteria.py)
+CRITERIA_WHOLE = "Done"  # the label of a Done text, or the part of it, that stands before its first `C<n>:`
+CRITERIA_CHANGED_FILE = "criteria-changed.json"  # in the plan folder: the criteria the gap rounds changed, for the examiner's brief
+CRITERIA_NEGATIONS = frozenset({"no", "not", "never", "neither", "nor", "none", "without", "unless", "except", "cannot"})
+CRITERIA_SIDE_PATTERN = r"(?:scope|mutation check)\b"  # clauses that bound the work of the task and say nothing about the entry
+CRITERIA_RULE = (
+    "A gap may add a criterion or words to one. It may not take away, weaken or turn round a criterion that serves the entry; when such a criterion "
+    "contradicts the code that is there, the criterion stands and the code is what the task changes."
+)
+CRITERIA_FACTS_HEAD = (
+    " The plan review reworded these Done criteria of the entry; most such changes are harmless. Look for one that now says the opposite of the entry's own "
+    "words, and test that case:\n"
+)
+CRITERIA_FACT = "- `{ref}` held: {was}\n  it became: {now}"
+
+# what a dev or a reviewer noticed and left (excused.py)
+EXCUSED_NONE, EXCUSED_ENTRY = "none", "entry"  # what a row says it goes against, beside a criterion label
+EXCUSED_OPPOSITES = (("true", "false"), ("kept", "removed"), ("passes", "fails"), ("green", "red"))  # outcome words that exclude each other
+EXCUSED_TOTALS = frozenset({"every", "all", "each", "always", "never", "only"})  # a clause with one of these holds without exception
+EXCUSED_PARTIALS = (
+    r"\b(?:any one|(?:only |just )?one of|some|sometimes|except|unless|not (?:every|all|each|always)|in most)\b"  # a behaviour that is an exception
+)
+EXCUSED_PLAIN = frozenset(
+    [
+        "also",
+        "been",
+        "case",
+        "does",
+        "from",
+        "gets",
+        "give",
+        "gives",
+        "have",
+        "into",
+        "just",
+        "more",
+        "must",
+        "same",
+        "such",
+        "than",
+        "that",
+        "their",
+        "them",
+        "then",
+        "there",
+        "they",
+        "this",
+        "what",
+        "when",
+        "with",
+    ]
+)  # words that say nothing about the subject
+EXCUSED_SHARED_MIN = 3  # content words a behaviour shares with the clause it may go against
+EXCUSED_WINDOW = 6  # words on each side of a word of EXCUSED_TOTALS that say what it is about
+EXCUSED_DEV_ASK = (
+    ' The field "excused" lists what the change does beyond or beside the Done line, and each odd case you saw and left: [{"does": "<behaviour>", "because": '
+    '"<why you left it>", "against": "none" | "entry" | "<criterion, such as C2>"}], [] when there is none. One that goes against the entry or a criterion '
+    "blocks DONE: fix it, or `ESCALATE: PLAN GAP` when the task text asks for it."
+)
+EXCUSED_REVIEW_ASK = (
+    ' The field "excused" lists each behaviour you noticed and did not report as a finding because it seemed meant: [{"does": "<behaviour>", "because": "<why '
+    'it is no finding>", "against": "none" | "entry" | "<criterion, such as C2>"}], [] when there is none. One that goes against the entry or a criterion '
+    "blocks PASS: make it a wrong finding, or a SPEC-CONFLICT when the task text asks for it. It is never a nit."
+)
+EXCUSED_FACTS_HEAD = (
+    " The dev or the reviewer of this entry saw these behaviours and left them as meant. Check each against the entry, with a scenario where you doubt it:\n"
+)
+EXCUSED_FACT = "- {does} (left because: {because})"
+EXCUSED_CLASH = " - by its words it may go against {hit}"  # added when a script sees it; no proof, so it refuses nothing
+
 # fix tasks
+FIX_LIMIT_PREFIX = "fix-limit:"  # plan check advice: a fix task adds a limit and no criterion tries it on the data of its finding
+LIMIT_PATTERN = (  # a Done clause that adds a limit: the word with what makes it a new one
+    r"\b(?:bounded|capped|limited) (?:by|to|at)\b|\b(?:new|a|the) (?:\w+ ){0,2}(?:cap|limit|threshold|maximum|upper bound)\b"
+    r"|\b(?:at most|no more than|up to) \d|\babove the (?:cap|limit|threshold)\b"
+)
+LIMIT_RULE = (  # the planner's rule for a fix task
+    " A fix that adds a limit, a cap, a threshold or a skip gets one criterion that tries it on the data of its finding: name the folders, files or sizes the "
+    "finding names and the result the entry asks for at that size. A limit that skips the very case of the finding is no fix. The plan check advises (`"
+    + FIX_LIMIT_PREFIX
+    + "`) when it sees no such criterion."
+)
 FIX_SCOPE_PREFIX = "fix-scope:"  # plan check error: a fix plan leaves out the entry an examiner failed, or plans one it did not
 
 __project_defaults__: dict = {

@@ -64,6 +64,7 @@ SANDBOX_GITDIR_COPIED = ("HEAD", "index", "config.worktree", "MERGE_HEAD", "MERG
 SANDBOX_GIT_REF_MAX_BYTES = 64 * 1024 * 1024  # most bytes of a ref file the session left that are read
 SANDBOX_OBJECTS_DIR = "/run/job-objects"  # inside: the real object folders, read-only
 SANDBOX_MAIN_READ_ONLY = (WORK_DIR, WT_DIR)  # folders of the main checkout that also a session that commits there only reads
+SANDBOX_IGNORED_MAX = 40  # most git-ignored folders of a read-only worktree whose writes are dropped and do not fail: each is a mount
 SANDBOX_HOOK_WRAPPERS = ("_",)  # names of a hooks folder whose files only start the real hooks in the folder above it (husky)
 SANDBOX_LINKS_MAX = 40  # most links followed on the way to one hook file, as the kernel does
 SANDBOX_COMMIT_AGENTS = (DOCS_WRITER,)  # agents whose brief has them commit in the main checkout; a dev does so only without `worktrees`
