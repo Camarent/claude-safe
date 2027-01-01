@@ -18,6 +18,7 @@ STATUS_KEYS_TEXT = (  # the keys of the JSON object a report starts from, for th
     'unchecked ["<part of your work your turn cap stopped you from checking>"] of a reviewer or an auditor, the only place a script reads it: '
     "after the warning of the cap a PASS or CLEAN with an entry does not count; a normal limit of your method, such as a sample, stands in the text. "
     "claims {claim: test or list of tests} and still_used {name: reason} of a dev. "
+    'escalate_kind "stuck" | "size" of a dev that escalates without a PLAN GAP: size when only work is left (turns, context, time or the size of the task). '
     "Leave out a mark you did not find."
 )
 # The instruction for a report written with the tool (REPORT_WRITE_CMD).
@@ -42,6 +43,10 @@ MARK_DIFF_SHA = "diff_sha"  # str: the diff-sha of a pre-review FAIL
 MARK_NIT_ONLY = "nit_only"  # bool: counts with nits only
 MARK_GATES_LINE = "gates_line"  # bool: a Gates: line
 MARK_ESCALATE_REASON = "escalate_reason"  # str: the ESCALATE reason ("" when none)
+MARK_ESCALATE_KIND = "escalate_kind"  # status block only: what stopped a dev that reports ESCALATE, one of ESCALATE_KINDS (report_write)
+ESCALATE_STUCK = "stuck"  # a test stays red, or the dev sees no way to do a part
+ESCALATE_SIZE = "size"  # only work is left: turns, context, time or the size of the task
+ESCALATE_KINDS = (ESCALATE_STUCK, ESCALATE_SIZE)
 MARK_GATE = "gate"  # {"kind": str, "why": str}: the judge FAIL line
 MARK_LOCAL_DOWN = "local_down"  # bool: the local model down marker
 FINDINGS_KEY = "findings"  # status block only: the list of findings (findings.py); the counts of the block derive from it
@@ -115,6 +120,7 @@ MARK_TYPES = {
     MARK_MANUAL: list,
     MARK_EARLIER: list,
     MARK_DROPPED: list,
+    MARK_ESCALATE_KIND: str,
     CLAIMS_KEY: dict,
     STILL_USED_KEY: dict,
     HANDOFF_KEY: object,  # a list or a word: mark_shapes alone judges it
@@ -122,6 +128,7 @@ MARK_TYPES = {
 MARK_SHAPES = {  # what a refused list of these marks must look like (report_write)
     MARK_EARLIER: f'a list of {{"id", "answer": one of {", ".join(EARLIER_ANSWERS)}, "reason": text}}',
     MARK_DROPPED: 'a list of {"id", "reason": text}',
+    MARK_ESCALATE_KIND: f"one of {', '.join(ESCALATE_KINDS)}",
     CLAIMS_KEY: "an object {claim: text or list of texts}",
     STILL_USED_KEY: "an object {name: reason}",
     HANDOFF_KEY: HANDOFF_SHAPE,

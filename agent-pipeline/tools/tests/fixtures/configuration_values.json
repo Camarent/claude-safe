@@ -2205,6 +2205,9 @@
    "earlier": {
     "class": "list"
    },
+   "escalate_kind": {
+    "class": "str"
+   },
    "escalate_reason": {
     "class": "str"
    },
