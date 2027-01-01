@@ -14,7 +14,7 @@ from pipeline import cli_orch, steps_dispatch
 from pipeline.configuration import DEV, REVIEWER
 from pipeline.configuration.handoff import HANDOFF_ASKED_KEY
 from pipeline.util import read_jsonl
-from retro import run_numbers
+from retro import run_numbers, run_numbers_table
 from tests.support.tmpdirs import tracked_mkdtemp
 
 MINUTE = 60.0
@@ -148,6 +148,26 @@ class RunNumbersTest(unittest.TestCase):
 
     def test_merges_split_into_gate_commands_and_the_rest(self):
         self.assertEqual(self.found["merges"], {"merges": 2, "red": 1, "minutes": 30, "gate_minutes": 6, "test_line_minutes": 24, "test_line_share": 0.8})
+
+    def test_red_merge_and_final_checks_are_listed_by_name_with_the_task_tree_count(self):
+        red = [
+            {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1, "task_red": True},
+            {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1, "task_red": False},
+            {"ev": "gate_cmd", "kind": "full", "gate": "ci", "rc": 1, "seconds": 1},
+            {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 0, "seconds": 1, "task_red": True},
+            {"ev": "gate_cmd", "kind": "task", "gate": "unit", "rc": 1, "seconds": 1, "task_red": True},
+        ]
+        stage = write_stage(self.folder / ".work" / "red", metrics=METRICS + red)
+        found = run_numbers.numbers("red", run_numbers.load(str(stage)), lambda _sid: None)
+        self.assertEqual(found["red_checks"], {"test": {"red": 2, "task_red": 1}, "ci": {"red": 1, "task_red": 0}})
+        self.assertEqual(
+            run_numbers_table.cells(found)["Red merge and final checks"],
+            {"ci": "1 red, 0 already red on the task tree", "test": "2 red, 1 already red on the task tree"},
+        )
+
+    def test_no_red_merge_or_final_check_shows_none(self):
+        self.assertEqual(self.found["red_checks"], {})
+        self.assertEqual(run_numbers_table.cells(self.found)["Red merge and final checks"], {"none": "0 red"})
 
     def test_tasks_planned_are_those_before_the_first_fix_plan(self):
         self.assertEqual(self.found["tasks"], {"planned": 3, "final": 4, "fix_tasks_per_planned": 0.33, "longest_chain": 2})

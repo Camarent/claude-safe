@@ -26,7 +26,7 @@ from dataclasses import dataclass, replace
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import testrun
 from audit import final_check
-from pipeline import ci_drift, gate_record, gate_slots, merge_commit, merged_tests, worktree_base, worktree_marks, worktree_merge, worktree_refresh
+from pipeline import ci_drift, gate_record, gate_slots, merge_commit, merged_tests, task_tree, worktree_base, worktree_marks, worktree_merge, worktree_refresh
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
     BLOCKED,
@@ -112,11 +112,33 @@ def _gate_results(run, cmds, gates, lines):
         results, flaky = final_check.run_gates(
             run.cfg, cmds, run.repo, env, groups=final_check.gate_groups(run.cfg, merge=True), **kw
         )  # no nested acquire: run_gates runs no slot taker
+        task_red = _task_red(run, results, env)  # a red command runs again in each task tree: the record says whether it was red there too
     for c, _rc, secs, _text in results:
         lines.append(f"gate {gates.get(c, c)}: {secs:.1f}s")
-    final_check.log_gate_cmds(os.path.join(run.a_dir, WORK_DIR, run.stage, METRICS_LOG), GATE_KIND_MERGE, results, gates, ",".join(run.tasks), flaky=flaky)
+    final_check.log_gate_cmds(
+        os.path.join(run.a_dir, WORK_DIR, run.stage, METRICS_LOG),
+        GATE_KIND_MERGE,
+        results,
+        gates,
+        ",".join(run.tasks),
+        marks=final_check.marks_of(flaky, task_red),
+    )
     lines += final_check.flaky_lines(flaky, gates)
     return results
+
+
+def _task_red(run, results, env) -> dict[str, bool]:
+    """-> {cmd: whether a task tree is red on it} for the red commands of RESULTS, run in the job worktrees of the merged tasks (task_tree.red_on_tasks)."""
+    red = [c for c, rc, _secs, _text in results if rc and rc not in final_check.WARN_BAD_RC]  # a timeout or cannot-run says nothing of the code
+    runner = run.runner or final_check.run_group
+    return task_tree.red_on_tasks(
+        run.a_dir,
+        run.stage,
+        run.tasks,
+        red,
+        lambda root, cmds: final_check.run_all(cmds, root, env, runner=runner),
+        final_check.WARN_BAD_RC,
+    )
 
 
 def _record_merged(a_dir, stage, task) -> None:
@@ -189,6 +211,7 @@ def _merged_tests_step(a_dir, stage, tasks, cfg, repo, runner, lines):
             verdict, detail = red
             if verdict == BLOCKED:  # a line that could not run is not red tests: the job branches stay for the lead
                 return BLOCKED, "\n".join(lines) + "\n" + detail
+            final_check.log_red_step(a_dir, stage, GATE_KIND_MERGE, "test lines")
             lines += _drop_merged(a_dir, stage, chosen)  # the same as a red gate: the work is in the stage branch
             return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + detail
     merged_tests.mark_green(a_dir, stage, tested)
@@ -225,6 +248,7 @@ def _ci_drift_step(a_dir, stage, tasks, cfg, lines):
     lines.append(f"ci drift check: {CLOCK() - started:.1f}s")
     if not problems:
         return None
+    final_check.log_red_step(a_dir, stage, GATE_KIND_MERGE, "ci drift")
     lines += _drop_merged(a_dir, stage, tasks)  # the same as a red gate: the work is in the stage branch
     return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + "\n".join(f"{CI_DRIFT_PREFIX} {p}" for p in problems)
 

@@ -271,8 +271,9 @@ def _log_gates(metrics, res, reused, names, task, flaky, warn_s):
     """-> the slow-gate warnings. A reused command was not run: its record says skipped, so retro gate_stats keeps it out of the run times."""
     fresh = [r for r in res if r[0] not in reused]
     done = [r for r in res if r[0] in reused]
-    return final_check.log_gate_cmds(metrics, GATE_KIND_TASK, fresh, names, task, flaky, warn_s) + final_check.log_gate_cmds(
-        metrics, GATE_KIND_TASK, done, names, task, flaky, warn_s, skipped=True
+    marks = final_check.marks_of(flaky)
+    return final_check.log_gate_cmds(metrics, GATE_KIND_TASK, fresh, names, task, marks, warn_s) + final_check.log_gate_cmds(
+        metrics, GATE_KIND_TASK, done, names, task, marks, warn_s, skipped=True
     )
 
 

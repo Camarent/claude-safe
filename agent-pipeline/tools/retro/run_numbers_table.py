@@ -58,6 +58,10 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
             "gate commands": f"{merges['gate_minutes']} min",
             "the rest: reruns of Test lines, git": f"{merges['test_line_minutes']} min ({_pct(merges['test_line_share'])})",
         },
+        "Red merge and final checks": {
+            gate: f"{row['red']} red, {row['task_red']} already red on the task tree" for gate, row in sorted(n["red_checks"].items())
+        }
+        or {"none": "0 red"},
         "Tasks": {
             "planned -> final": f"{_num(tasks['planned'])} -> {tasks['final']}",
             "fix tasks per planned task": _num(tasks["fix_tasks_per_planned"]),

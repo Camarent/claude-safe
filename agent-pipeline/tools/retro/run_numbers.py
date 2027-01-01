@@ -34,6 +34,7 @@ from pipeline.configuration import (
     EV_SESSION,
     EV_SKIP,
     FAIL,
+    GATE_KIND_FULL,
     GATE_KIND_MERGE,
     LEAD_AGENT_EV,
     LEAD_EV,
@@ -182,6 +183,18 @@ def _merges(stages: Sequence[Stage]) -> Numbers:
     }
 
 
+def _red_checks(stages: Sequence[Stage]) -> dict[str, dict[str, int]]:
+    """-> {gate name: {"red": n, "task_red": n}} of the merge and final gate commands that were red; `task_red` counts those that a task tree was red on too."""
+    out: dict[str, dict[str, int]] = {}
+    for s in stages:
+        for r in s.metrics:
+            if r.get("ev") == EV_GATE_CMD and r.get("kind") in (GATE_KIND_MERGE, GATE_KIND_FULL) and (r.get("rc") or 0) != 0:
+                row = out.setdefault(str(r.get("gate")), {"red": 0, "task_red": 0})
+                row["red"] += 1
+                row["task_red"] += r.get("task_red") is True
+    return out
+
+
 def _planned(s: Stage) -> list[dict] | None:
     """-> the tasks of the first plan: the task files the first fix plan found; without a fix plan, every task. None when a fix plan of an older version
     did not record them."""
@@ -325,6 +338,7 @@ def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None
         "cost": _cost(stages),
         "time": _time(stages),
         "merges": _merges(stages),
+        "red_checks": _red_checks(stages),
         "tasks": _tasks(stages),
         "reviews": _reviews(stages),
         "stops": _stops(stages),
