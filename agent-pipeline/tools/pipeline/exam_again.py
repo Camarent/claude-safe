@@ -8,7 +8,7 @@ import json
 import os
 import shlex
 
-from . import gitx
+from . import fix_limit, gitx
 from .audit_format import audited_sha, stage_work_branch
 from .configuration import CLEAN, DONE, EV_DISPATCH, EV_RETRY, FIXES, REPORTS_DIR, SCRIPT, VERDICT_PREFIX, WORK_DIR, repo_dir, tool_cmd
 from .configuration.entry_flow import (
@@ -157,9 +157,13 @@ def _diff_part(a, entry: str) -> str:
 
 
 def _tasks_part(a, entry: str, evs: list[dict]) -> str:
-    """-> the Done lines of the fix tasks of ENTRY."""
-    lines = [f"- {tid}: {' '.join(' '.join(done_block(text)).split())}" for tid, (text, ids) in _fix_tasks(a, evs).items() if entry in ids]
-    return " What the fix tasks had to make true:\n" + "\n".join(lines) + "\n" if lines else ""
+    """-> the Done lines of the fix tasks of ENTRY, and the limits they add without a test on the data of the finding."""
+    mine = {tid: text for tid, (text, ids) in _fix_tasks(a, evs).items() if entry in ids}
+    if not mine:
+        return ""
+    lines = [f"- {tid}: {' '.join(' '.join(done_block(text)).split())}" for tid, text in mine.items()]
+    lines += [f"- seen by a script: {p}" for p in fix_limit.stage_problems(os.path.join(a.dir, WORK_DIR, a.stage)) if p.split()[1] in mine]
+    return " What the fix tasks had to make true:\n" + "\n".join(lines) + "\n"
 
 
 def _unchecked_part(a, entry: str) -> str:

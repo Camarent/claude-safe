@@ -118,18 +118,18 @@ EXAM_SCRIPT_RULE = (  # brief of both looks, {folder}: where the scripts go
 
 # the Done criteria of an entry over a plan-gap round (plan_criteria.py)
 CRITERIA_WHOLE = "Done"  # the label of a Done text, or the part of it, that stands before its first `C<n>:`
-CRITERIA_QUOTE_WORDS = 4  # a changed criterion stands when its reason repeats this many words in a row of the entry or of the request
-CRITERIA_CHANGED_FILE = "criteria-changed.json"  # in the plan folder: the changes that stand, for the examiner's brief
+CRITERIA_CHANGED_FILE = "criteria-changed.json"  # in the plan folder: the criteria the gap rounds changed, for the examiner's brief
 CRITERIA_NEGATIONS = frozenset({"no", "not", "never", "neither", "nor", "none", "without", "unless", "except", "cannot"})
 CRITERIA_SIDE_PATTERN = r"(?:scope|mutation check)\b"  # clauses that bound the work of the task and say nothing about the entry
 CRITERIA_RULE = (
     "A gap may add a criterion or words to one. It may not take away, weaken or turn round a criterion that serves the entry; when such a criterion "
-    "contradicts the code that is there, the criterion stands and the code is what the task changes. Only when the entry itself asks for the change, keep "
-    'it and name it in your report: "criteria_changed": [{"id": "<task>/<criterion>", "reason": "<the words of the entry that ask for it, copied>"}]. '
-    "A script compares the criteria and puts the old text back for every change without such a reason."
+    "contradicts the code that is there, the criterion stands and the code is what the task changes."
 )
-CRITERIA_FACTS_HEAD = " The plan review changed these Done criteria of the entry. Judge each against the entry's own words, not against the plan:\n"
-CRITERIA_FACT = "- `{ref}` held: {was}\n  it became: {now}\n  reason given: {reason}"
+CRITERIA_FACTS_HEAD = (
+    " The plan review reworded these Done criteria of the entry; most such changes are harmless. Look for one that now says the opposite of the entry's own "
+    "words, and test that case:\n"
+)
+CRITERIA_FACT = "- `{ref}` held: {was}\n  it became: {now}"
 
 # what a dev or a reviewer noticed and left (excused.py)
 EXCUSED_NONE, EXCUSED_ENTRY = "none", "entry"  # what a row says it goes against, beside a criterion label
@@ -184,18 +184,19 @@ EXCUSED_FACTS_HEAD = (
     " The dev or the reviewer of this entry saw these behaviours and left them as meant. Check each against the entry, with a scenario where you doubt it:\n"
 )
 EXCUSED_FACT = "- {does} (left because: {because})"
+EXCUSED_CLASH = " - by its words it may go against {hit}"  # added when a script sees it; no proof, so it refuses nothing
 
 # fix tasks
-FIX_LIMIT_PREFIX = "fix-limit:"  # plan check error: a fix task adds a limit and no criterion tries it on the data of its finding
+FIX_LIMIT_PREFIX = "fix-limit:"  # plan check advice: a fix task adds a limit and no criterion tries it on the data of its finding
 LIMIT_PATTERN = (  # a Done clause that adds a limit: the word with what makes it a new one
     r"\b(?:bounded|capped|limited) (?:by|to|at)\b|\b(?:new|a|the) (?:\w+ ){0,2}(?:cap|limit|threshold|maximum|upper bound)\b"
     r"|\b(?:at most|no more than|up to) \d|\babove the (?:cap|limit|threshold)\b"
 )
 LIMIT_RULE = (  # the planner's rule for a fix task
     " A fix that adds a limit, a cap, a threshold or a skip gets one criterion that tries it on the data of its finding: name the folders, files or sizes the "
-    "finding names and the result the entry asks for at that size. A limit that skips the very case of the finding is no fix. A script checks it (`"
+    "finding names and the result the entry asks for at that size. A limit that skips the very case of the finding is no fix. The plan check advises (`"
     + FIX_LIMIT_PREFIX
-    + "`)."
+    + "`) when it sees no such criterion."
 )
 FIX_SCOPE_PREFIX = "fix-scope:"  # plan check error: a fix plan leaves out the entry an examiner failed, or plans one it did not
 

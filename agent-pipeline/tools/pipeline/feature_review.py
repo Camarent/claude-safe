@@ -5,14 +5,13 @@ from dataclasses import dataclass
 
 from . import claude, plan_check, plan_check_stage, plan_criteria, plan_review
 from . import session as session_mod
-from .briefs_text import report_ask
-from .configuration import BLOCKED, DONE, PLAN_REVIEW_GAPS_FILE, PLAN_REVIEW_REPORT_FILE, allowed, project
+from .configuration import PLAN_REVIEW_GAPS_FILE, PLAN_REVIEW_REPORT_FILE, project
 from .configuration.entry_flow import CRITERIA_RULE
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
 from .configuration.verdicts import ARCHITECT, PLAN_REVIEWER
 from .feature_entries import stage_entries
 from .plan_files import tasks_path
-from .plan_run import PLAN_FIX, PLAN_REPORT_FILE
+from .plan_run import PLAN_FIX
 from .report_input import reports_env
 from .tasks import parse_flags
 from .util import read_text, write_text
@@ -35,28 +34,18 @@ def review(a, plan: PhasePlan, kind: str) -> list[str]:
     report_path = os.path.join(plan.folder, PLAN_REVIEW_REPORT_FILE)
     ui = parse_flags(tasks_path(plan.folder))["ui"]
     cfg = project(a.dir)
-    lost: list[str] = []  # criteria of an entry that went with their task in a fix round
 
     def ask_reviewer(model, prompt) -> str:
         args = claude.claude_args(PLAN_REVIEWER, model, None, prompt, a.dir)
         session_mod.session_of(a)(args, a.dir, None, role=PLAN_REVIEWER, env_extra=reports_env([report_path]))
         return read_text(report_path)
 
-    def architect(note) -> str:
-        path = os.path.abspath(os.path.join(plan.folder, PLAN_REPORT_FILE))
-        write_text(path, "")  # the report of an earlier session must not read as this one's
-        ask = report_ask("your report", allowed(DONE, BLOCKED), path)
-        text = f"{plan.prompt}\n\n{note}\nRun `plan.py check --stage {plan.stage}` until it prints OK.\n{ask}"
-        args = claude.claude_args(ARCHITECT, None, None, text, a.dir)
-        env = {**session_mod.report_env(ARCHITECT, path, PLAN_FIX), **session_mod.plan_env(ARCHITECT, plan.folder)}
-        session_mod.session_of(a)(args, a.dir, None, role=PLAN_FIX, env_extra=env)
-        return read_text(path)
-
     def ask_architect(note) -> None:
-        """A gap round: the criteria of the backlog entries hold over it (plan_criteria.hold)."""
         before = plan_criteria.snapshot(plan.folder)
-        report = architect(f"{note}\n{CRITERIA_RULE}")
-        lost.extend(plan_criteria.hold(plan.folder, stage_entries(a.dir, a.feature), before, report, architect))
+        text = f"{plan.prompt}\n\n{note}\n{CRITERIA_RULE}\nRun `plan.py check --stage {plan.stage}` until it prints OK."
+        args = claude.claude_args(ARCHITECT, None, None, text, a.dir)
+        session_mod.session_of(a)(args, a.dir, None, role=PLAN_FIX, env_extra=session_mod.plan_env(ARCHITECT, plan.folder))
+        plan_criteria.note(plan.folder, stage_entries(a.dir, a.feature), before)
 
     def dispatch(model, k) -> str:
         return ask_reviewer(model, plan_review.build_prompt(k, a.feature, report_path, ui=ui))
@@ -77,7 +66,7 @@ def review(a, plan: PhasePlan, kind: str) -> list[str]:
         probs = plan_check.errors_of(found)
         if probs:
             return probs
-    if gaps := [*res.gaps, *lost]:
-        write_text(os.path.join(plan.folder, PLAN_REVIEW_GAPS_FILE), "\n".join(gaps) + "\n")
-        print(f"plan-review {kind}: {len(gaps)} gap(s) left, written to {PLAN_REVIEW_GAPS_FILE}:\n" + "\n".join(gaps[:10]), flush=True)
+    if res.gaps:
+        write_text(os.path.join(plan.folder, PLAN_REVIEW_GAPS_FILE), "\n".join(res.gaps) + "\n")
+        print(f"plan-review {kind}: {len(res.gaps)} gap(s) left, written to {PLAN_REVIEW_GAPS_FILE}:\n" + "\n".join(res.gaps[:10]), flush=True)
     return []

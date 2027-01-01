@@ -84,9 +84,9 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [exam_scripts.py](../../agent-pipeline/tools/pipeline/exam_scripts.py) - the proof scripts of an examiner: their folder, one run, and the check of a `FIXES` report.
 - [exam_again.py](../../agent-pipeline/tools/pipeline/exam_again.py) - the second look of an examiner: rerun of the scripts, diff of the fix round, brief.
 - [exam_rerun.py](../../agent-pipeline/tools/pipeline/exam_rerun.py) - the two script steps of the second look.
-- [plan_criteria.py](../../agent-pipeline/tools/pipeline/plan_criteria.py) - keeps the Done criteria of a backlog entry over a plan-gap round.
+- [plan_criteria.py](../../agent-pipeline/tools/pipeline/plan_criteria.py) - record of the Done criteria of a backlog entry that plan-gap rounds changed, for the examiner.
 - [excused.py](../../agent-pipeline/tools/pipeline/excused.py) - behaviour a dev or a reviewer noticed and left: the check of the report and the lines for the examiner.
-- [fix_limit.py](../../agent-pipeline/tools/pipeline/fix_limit.py) - plan check: a fix task that adds a limit tries it on the data of its finding.
+- [fix_limit.py](../../agent-pipeline/tools/pipeline/fix_limit.py) - plan check advice: a fix task that adds a limit tries it on the data of its finding.
 - [fix_scope.py](../../agent-pipeline/tools/pipeline/fix_scope.py) - entry scope of a fix plan after an examiner.
 - [open_findings.py](../../agent-pipeline/tools/pipeline/open_findings.py) - ids of blocking audit and review findings, and what a fix plan, a re-audit and a later review round answer to each.
 - [review_rounds.py](../../agent-pipeline/tools/pipeline/review_rounds.py) - a later review round of a task: the earlier findings, the change since the last review, the count of late findings.

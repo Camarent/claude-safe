@@ -1,9 +1,9 @@
 """Behaviour a dev or a reviewer saw and left: the `excused` field of their reports.
 
-Three faults of two batches were seen, called intended and lost in the text of a report. The field makes them data. A script blocks a DONE or a PASS when the
-row itself names what it goes against, or when its words do: it shares its subject with a clause of the Done text or of the entry's done sentence and has the
-opposite outcome there, or it is an exception to a clause that says every, never or only. What no script can judge goes to the examiner of the entry as a
-fact (facts)."""
+Three faults of two batches were seen, called intended and lost in the text of a report. The field makes them data. `cs-report write` refuses a DONE or a
+PASS without the field, and one whose row itself names what it goes against. Every other row goes to the examiner of the entry as a fact (facts). When the
+words of a row clash with a clause of the Done text or of the entry's done sentence (clash), the fact says so. That guess refuses nothing: on stored reports
+most of its hits were false."""
 
 import os
 import re
@@ -11,6 +11,7 @@ from collections.abc import Iterable
 
 from .configuration import DONE, EV_REPORT, ORCH_LOG, PASS
 from .configuration.entry_flow import (
+    EXCUSED_CLASH,
     EXCUSED_ENTRY,
     EXCUSED_FACT,
     EXCUSED_FACTS_HEAD,
@@ -61,22 +62,29 @@ def _exception(text: str, said: list[str], clause: list[str]) -> bool:
     return any(len(_subject(part) & _subject(said)) >= EXCUSED_SHARED_MIN for part in near)
 
 
-def against(row: dict, task_text: str, done_sentences: Iterable[str]) -> str:
-    """-> what the excused behaviour ROW goes against: a clause of the Done text of TASK_TEXT or of the DONE_SENTENCES of its entries; "" when a script sees
-    no conflict."""
-    found = criteria(" ".join(done_block(task_text)))
-    if row["against"] != EXCUSED_NONE:
-        return "the entry" if row["against"] == EXCUSED_ENTRY else f"{row['against']}: {found.get(row['against'], '')}".rstrip(": ")
-    said = words(row["does"])
-    texts = [(label, clause) for label, text in found.items() for clause in clauses(text)] + [
-        ("the entry", c) for text in done_sentences for c in clauses(text)
-    ]
-    return next((f"{name}: {c}" for name, c in texts if _opposite(said, words(c)) or _exception(row["does"], said, words(c))), "")
+def _named(row: dict, found: dict[str, str]) -> str:
+    """-> what the excused behaviour ROW says it goes against, with the text of that criterion in FOUND; "" when it says none."""
+    if row["against"] == EXCUSED_NONE:
+        return ""
+    return "the entry" if row["against"] == EXCUSED_ENTRY else f"{row['against']}: {found.get(row['against'], '')}".rstrip(": ")
+
+
+def clash(does: str, task_text: str, done_sentences: Iterable[str]) -> str:
+    """-> the clause of the Done text of TASK_TEXT, or of the DONE_SENTENCES of its entries, that the behaviour DOES may go against by its words: it shares the
+    subject and has the opposite outcome, or is an exception to a clause that says every, never or only. "" when there is none."""
+    said = words(does)
+    texts = [(label, clause) for label, text in _criteria_of(task_text).items() for clause in clauses(text)]
+    texts += [("the entry", clause) for text in done_sentences for clause in clauses(text)]
+    return next((f"{name}: {c}" for name, c in texts if _opposite(said, words(c)) or _exception(does, said, words(c))), "")
+
+
+def _criteria_of(task_text: str) -> dict[str, str]:
+    return criteria(" ".join(done_block(task_text)))
 
 
 def fault(path: str, step: str, role: str, word: str, report: str) -> str:
-    """-> why the REPORT of ROLE on task STEP with verdict WORD, about to be written to PATH, is refused: its field is missing, or a behaviour in it goes
-    against the task or its entry; "" when it stands. A task without a backlog entry owes no field."""
+    """-> why the REPORT of ROLE on task STEP with verdict WORD, about to be written to PATH, is refused: its field is missing, or a row in it says that it
+    goes against the task or its entry; "" when it stands. A task without a backlog entry owes no field."""
     if ENDS.get(role) != word:
         return ""
     stage_dir = os.path.dirname(os.path.dirname(os.path.abspath(path)))
@@ -86,8 +94,8 @@ def fault(path: str, step: str, role: str, word: str, report: str) -> str:
         return ""
     rows = (status_block(report) or {}).get(MARK_EXCUSED)
     if rows is None:
-        return f'the field "{MARK_EXCUSED}" is missing: list each behaviour you saw and left, [] when there is none'
-    hits = [(row["does"], hit) for row in rows if (hit := against(row, text, [e.done for e in mine]))]
+        return f'the field "{MARK_EXCUSED}" is missing: add `"{MARK_EXCUSED}": []` to the JSON object, or list in it each behaviour you saw and left'
+    hits = [(row["does"], hit) for row in rows if (hit := _named(row, _criteria_of(text)))]
     return "; ".join(f"the excused behaviour `{does}` goes against {hit}: {_WAY_OUT[role]}" for does, hit in hits)
 
 
@@ -102,5 +110,8 @@ def facts(feature_dir: str, entry: str) -> str:
             text = read_text(os.path.join(folder, f"{e.get('task')}.md"))
             if text and entry not in {x.id for x in entries_of_text(entries, text)}:
                 continue
-            found += [EXCUSED_FACT.format(**row) for row in (status_block(read_text(str(e.get("file") or ""))) or {}).get(MARK_EXCUSED, [])]
+            done = [x.done for x in entries if x.id == entry]
+            for row in (status_block(read_text(str(e.get("file") or ""))) or {}).get(MARK_EXCUSED, []):
+                hit = clash(row["does"], text, done)
+                found.append(EXCUSED_FACT.format(**row) + (EXCUSED_CLASH.format(hit=hit) if hit else ""))
     return EXCUSED_FACTS_HEAD + "\n".join(dict.fromkeys(found)) + "\n" if found else ""

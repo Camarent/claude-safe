@@ -1,35 +1,29 @@
-"""The Done criteria of a backlog entry's tasks over a plan-gap round: a gap may add a criterion, it may not take one away or turn it round.
+"""The Done criteria of a backlog entry's tasks over the plan-gap rounds: what the rounds took away or reworded, as facts for the examiner.
 
 A plan reviewer once read two right criteria as a contradiction with the existing code, and the fix round rewrote both into the fault the entry complains
-about. Here a script compares the Done text of each task that carries an entry before and after the round, clause by clause: every plain word of an old clause
-must still stand, in order, in one clause of the entry's tasks, with no negation more or less. A name of the code counts only when the entry names it
-too, so a renamed file or a fuller sentence is no change. What is flagged goes back to the architect once; it keeps a change only with the words of the entry
-that ask for it. Any other flagged Done line gets its old text back."""
+about. A script compares the Done text of each task that carries an entry with the text before the first gap round, clause by clause: every plain word of an
+old clause must still stand, in order, in one clause of the entry's tasks, with no negation more or less. A name of the code counts only when the entry
+names it too. Most of what this finds is rewording, so it stops nothing and asks nobody: the examiner of the entry
+reads the old and the new text."""
 
 import json
 import os
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from .backlog_file import Entry
-from .configuration import REQUEST_FILE
 from .configuration.entry_flow import (
     CRITERIA_CHANGED_FILE,
     CRITERIA_FACT,
     CRITERIA_FACTS_HEAD,
     CRITERIA_NEGATIONS,
-    CRITERIA_QUOTE_WORDS,
-    CRITERIA_RULE,
     CRITERIA_SIDE_PATTERN,
     CRITERIA_WHOLE,
 )
-from .configuration.status_marks import FINDING_ID_KEY, MARK_CRITERIA_CHANGED
-from .feature_entries import entries_of_text, entries_text, feature_folders, feature_of_stage_dir
-from .plan_files import set_task_field
+from .feature_entries import entries_of_text, entries_text, feature_folders
 from .task_text import done_block, task_ids
 from .util import read_text, write_text
-from .verdicts import status_block
 
 _LABEL_RE = re.compile(r"\b(C\d+)(?:\s*\([^()]*\))?:")  # `C2:`, or `C2 (A1):` of a fix task
 _ASIDE_RE = re.compile(r"\([^()]*\)")
@@ -49,10 +43,6 @@ class Change:
     entries: tuple[str, ...]
     was: str
     now: str
-
-    @property
-    def task(self) -> str:
-        return self.ref.partition("/")[0]
 
 
 def _done(text: str) -> str:
@@ -123,42 +113,9 @@ def changes(before: Mapping[str, str], after: Mapping[str, str], entries: Sequen
     return found
 
 
-def _quotes(reason: str, source: str) -> bool:
-    """-> True when REASON repeats CRITERIA_QUOTE_WORDS words of SOURCE that follow each other there."""
-    size, said, text = CRITERIA_QUOTE_WORDS, words(reason), words(source)
-    runs = {tuple(text[i : i + size]) for i in range(len(text) - size + 1)}
-    return any(tuple(said[i : i + size]) in runs for i in range(len(said) - size + 1))
-
-
-def _reasons(report: str) -> dict[str, str]:
-    """-> {reference: reason} of the changed criteria the architect's REPORT names."""
-    return {row[FINDING_ID_KEY]: row["reason"] for row in (status_block(report) or {}).get(MARK_CRITERIA_CHANGED, [])}
-
-
-def _source(d: str, entries: Iterable[Entry], change: Change) -> str:
-    """-> what the owner asked for in the entries of CHANGE: their lines and the request of the feature."""
-    return entries_text(e for e in entries if e.id in change.entries) + "\n" + read_text(os.path.join(feature_of_stage_dir(d), REQUEST_FILE))
-
-
-def _ask(found: Sequence[Change], entries: Iterable[Entry]) -> str:
-    """-> the text that sends the changes FOUND back to the architect."""
-    ids = {entry for change in found for entry in change.entries}
-    rows = "\n".join(f"- `{c.ref}` held: {c.was}\n  it is now: {c.now or '(gone)'}" for c in found)
-    return (
-        f"The gap round changed Done criteria that serve a backlog entry. {CRITERIA_RULE}\nThe entry:\n{entries_text(e for e in entries if e.id in ids)}\n"
-        f"The changed criteria:\n{rows}\nPut each back, or keep the change under that rule. Change nothing else in the plan."
-    )
-
-
-def _record(d: str, kept: Iterable[tuple[Change, str]]) -> None:
-    """Add the changes KEPT, each with its reason, to the record the examiner's brief reads."""
-    path = os.path.join(d, CRITERIA_CHANGED_FILE)
-    rows = _rows(path) + [{"ref": c.ref, "entries": list(c.entries), "was": c.was, "now": c.now, "reason": reason} for c, reason in kept]
-    write_text(path, json.dumps(rows, indent=2, ensure_ascii=False) + "\n")
-
-
-def _rows(path: str) -> list[dict]:
-    return json.loads(read_text(path) or "[]")
+def _read(d: str) -> dict:
+    """-> the record of plan folder D: {"before": {task id: file text} ahead of the first gap round, "changed": [row]}; {} when there is none."""
+    return json.loads(read_text(os.path.join(d, CRITERIA_CHANGED_FILE)) or "{}")
 
 
 def clear(d: str) -> None:
@@ -168,35 +125,18 @@ def clear(d: str) -> None:
         os.remove(path)
 
 
-def hold(d: str, entries: Sequence[Entry], before: Mapping[str, str], report: str, ask: Callable[[str], str]) -> list[str]:
-    """After a plan-gap round over folder D, whose architect wrote REPORT: send the criteria that changed since BEFORE back once (ASK(text) -> its
-    report), keep a change whose reason quotes the entry, and give every other Done line its old text.
-    -> one gap line per criterion that is gone with its task file, which no script can put back."""
-
-    def unproved(reasons: Mapping[str, str]) -> tuple[list[Change], list[tuple[Change, str]]]:
-        found = changes(before, snapshot(d), entries)
-        kept = [(c, reasons[c.ref]) for c in found if c.ref in reasons and _quotes(reasons[c.ref], _source(d, entries, c))]
-        proved = {c.ref for c, _ in kept}
-        return [c for c in found if c.ref not in proved], kept
-
-    reasons = _reasons(report)
-    left, kept = unproved(reasons)
-    if left:
-        reasons |= _reasons(ask(_ask(left, entries)))
-        left, kept = unproved(reasons)
-    there = set(task_ids(d))
-    for tid in sorted({c.task for c in left} & there):
-        path = os.path.join(d, f"{tid}.md")
-        write_text(path, set_task_field(read_text(path), tid, "done", "\n".join(done_block(before[tid])).strip()))
-        print(f"plan-criteria-restored: {tid}: the gap round changed a criterion of its entry without the entry's own words for it")
-    kept = [(c, reason) for c, reason in kept if c.task not in {x.task for x in left}]
-    if kept:
-        _record(d, kept)
-        print(f"plan-criteria-changed: {', '.join(dict.fromkeys(c.ref for c, _ in kept))}")
-    return [f"GAP: {c.ref} is gone with its task and no task of {', '.join(c.entries)} holds it: {c.was}" for c in left if c.task not in there]
+def note(d: str, entries: Sequence[Entry], before: Mapping[str, str]) -> None:
+    """After a plan-gap round over folder D: record each criterion of ENTRIES that lost a clause since the first round. BEFORE: the task files ahead of this
+    round."""
+    first = _read(d).get("before") or before
+    lost: dict[str, Change] = {}
+    for c in changes(first, snapshot(d), entries):
+        lost[c.ref] = Change(c.ref, c.entries, f"{lost[c.ref].was}; {c.was}" if c.ref in lost else c.was, c.now)
+    rows = [{"ref": c.ref, "entries": list(c.entries), "was": c.was, "now": c.now or "(gone)"} for c in lost.values()]
+    write_text(os.path.join(d, CRITERIA_CHANGED_FILE), json.dumps({"before": dict(first), "changed": rows}, indent=2, ensure_ascii=False) + "\n")
 
 
 def facts(feature_dir: str, entry: str) -> str:
     """-> the examiner brief text on the criteria of ENTRY that a gap round changed, in any phase of the feature in FEATURE_DIR; "" when there is none."""
-    rows = [row for folder in feature_folders(feature_dir) for row in _rows(os.path.join(folder, CRITERIA_CHANGED_FILE)) if entry in row["entries"]]
+    rows = [row for folder in feature_folders(feature_dir) for row in _read(folder).get("changed", []) if entry in row["entries"]]
     return CRITERIA_FACTS_HEAD + "\n".join(CRITERIA_FACT.format(**row) for row in rows) + "\n" if rows else ""

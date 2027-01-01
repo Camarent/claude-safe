@@ -2142,9 +2142,6 @@
    "counts": {
     "class": "dict"
    },
-   "criteria_changed": {
-    "class": "list"
-   },
    "dropped": {
     "class": "list"
    },

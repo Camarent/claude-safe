@@ -289,21 +289,14 @@ def testrun_check(a, c, model, goal, n, probs) -> tuple[int, list[str]]:
     return testrun_fix(a, c, model, goal, tr)
 
 
-def review_fix(a, c, model, goal, ask) -> list[str]:
-    """Plan-fix session for the gaps of the plan review that ASK names. The criteria of the backlog entries hold over it (plan_criteria.hold).
-    -> one gap line per criterion that went with its task."""
+def review_fix(a, c, model, goal, ask) -> None:
+    """Plan-fix session for the gaps of the plan review that ASK names; what it changed in the criteria of the backlog entries is recorded (plan_criteria)."""
     d = feature_dir(a)
-
-    def architect(text) -> str:
-        with plan_fix_round(a):
-            session(a, c, model, build_prompt(a, model, fix_goal(a, goal), f"{text} {PLAN_FIX_RULE}\n"), PLAN_FIX)
-        return read_text(os.path.join(d, PLAN_REPORT_FILE))
-
     before = plan_criteria.snapshot(d)
-    report = architect(f"{ask} {CRITERIA_RULE}")
-    lost = plan_criteria.hold(d, stage_entries(a.dir, a.feature), before, report, architect)
-    plan_fix_guard.save_state(d)  # a criterion put back is the driver's text, not a lead edit
-    return lost
+    extra = f"{ask} {CRITERIA_RULE} {PLAN_FIX_RULE}\n"
+    with plan_fix_round(a):
+        session(a, c, model, build_prompt(a, model, fix_goal(a, goal), extra), PLAN_FIX)
+    plan_criteria.note(d, stage_entries(a.dir, a.feature), before)
 
 
 def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]:
@@ -314,7 +307,6 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     kind = plan_review.KIND_PHASE if os.path.exists(os.path.join(d, PLAN_FILE)) else plan_review.KIND_SINGLE
     report_path = os.path.join(d, PLAN_REVIEW_REPORT_FILE)
     ui = parse_flags(tasks_path(d))["ui"]
-    lost: list[str] = []  # criteria of an entry that went with their task in a fix round
 
     def review(review_model, prompt) -> str:
         if os.path.exists(report_path):  # an old report must not read as this review's verdict
@@ -335,11 +327,11 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         return review(review_model, plan_review.build_prompt(k, a.feature, report_path, ui=ui))
 
     def fix(_report) -> None:
-        lost.extend(review_fix(a, c, model, goal, f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands."))
+        review_fix(a, c, model, goal, f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands.")
 
     def close(review_model, gaps) -> str:
         plan_gap_keys.record_fix(d)
-        lost.extend(review_fix(a, c, model, goal, plan_review.gap_fix_note(gaps)))
+        review_fix(a, c, model, goal, plan_review.gap_fix_note(gaps))
         return review(review_model, plan_review.build_gap_prompt(a.feature, report_path, gaps))
 
     step(c, "plan-review", "start", kind=kind)
@@ -347,7 +339,7 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     step(c, "plan-review", "done", kind=kind, verdict=res.verdict, gaps=len(res.gaps), rounds=res.rounds, model=res.model)
     if res.rounds:
         n, probs = check_now(a, goal)
-    return n, probs, [f"plan-review: gap {g.removeprefix('GAP:').strip()}" for g in [*res.gaps, *lost]]
+    return n, probs, [f"plan-review: gap {g.removeprefix('GAP:').strip()}" for g in res.gaps]
 
 
 def escalation_note(a) -> str:

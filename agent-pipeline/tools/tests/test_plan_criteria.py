@@ -1,4 +1,4 @@
-"""A plan-gap round may not take away or turn round a Done criterion of a backlog entry (plan_criteria). The texts are those of a real round: a reviewer
+"""The examiner reads each Done criterion of its entry that a plan-gap round changed, and no round is started for it (plan_criteria). The texts are those of a real round: a reviewer
 called two right criteria a contradiction with the code that was there, and the architect rewrote both into the fault of the entry."""
 
 import argparse
@@ -13,7 +13,6 @@ from pipeline import examiner, feature_review, plan_criteria, plan_run
 from pipeline import session as session_mod
 from pipeline.backlog_file import parse_line
 from pipeline.configuration import PLAN_REVIEW_GAPS_FILE, PLAN_REVIEW_REPORT_FILE, project
-from pipeline.report_marks import status_fence
 from tests.support.tmpdirs import tracked_mkdtemp
 
 ENTRY = (
@@ -102,20 +101,18 @@ class RoundTest(unittest.TestCase):
         self.task = self.folder / "task-4.md"
         self.prompts: list[str] = []
 
-    def reply(self, answers, second=REWRITTEN):
-        """What the architect does in each fix round: the first rewrites the criteria, the next one writes SECOND. ANSWERS: its `criteria_changed` rows."""
-        self.task.write_text(task(REWRITTEN if len(self.prompts) == 1 else second), encoding="utf-8")
-        block = {"verdict": "DONE", **({"criteria_changed": answers} if answers else {})}
-        return "VERDICT: DONE\nx\n" + status_fence(block) + "\n"
+    def brief(self):
+        return examiner.exam_prompt(argparse.Namespace(dir=str(self.d), stage="f"), project(str(self.d)), "audit-exam-L430")
 
-    def plan_run(self, answers=(), second=REWRITTEN):
+    def plan_run(self, *texts):
+        """A plan run whose architect writes FIRST, and the next of TEXTS in each fix round."""
         (self.d / "p").write_text(ENTRY, encoding="utf-8")
         words = iter(("FAIL", "DONE"))
 
         def architect(_a, _c, _model, prompt, tag):
             if tag == plan_run.PLAN_FIX:
                 self.prompts.append(prompt)
-                (self.folder / plan_run.PLAN_REPORT_FILE).write_text(self.reply(list(answers), second), encoding="utf-8")
+                self.task.write_text(task(texts[len(self.prompts) - 1]), encoding="utf-8")
             else:
                 self.task.write_text(task(FIRST), encoding="utf-8")
             return "DONE"
@@ -137,45 +134,41 @@ class RoundTest(unittest.TestCase):
         ):
             return plan_run.run(a)
 
-    def done(self):
-        return plan_criteria.criteria(self.task.read_text(encoding="utf-8").split("Done: ")[1])
-
-    def test_a_changed_criterion_goes_back_once_and_then_gets_its_old_text(self):
-        self.assertEqual(self.plan_run(), 0)
-        self.assertEqual(len(self.prompts), 2)
-        self.assertIn("A gap may add a criterion", self.prompts[0])
-        self.assertIn("`task-4/C2` held: no transcript and no cap_hit gives false", self.prompts[1])
-        self.assertIn(ENTRY, self.prompts[1])
-        self.assertIn("no transcript and no cap_hit gives false", self.done()["C2"])
-        self.assertIn("turns <= 25", self.task.read_text(encoding="utf-8"))
-
-    def test_an_architect_that_puts_it_back_keeps_its_other_changes(self):
-        self.plan_run(second=FIRST + " C4: the log names the count.")
-        self.assertIn("C4", self.done())
-
-    def test_a_reason_without_the_words_of_the_entry_keeps_nothing(self):
-        rows = [{"id": f"task-4/{c}", "reason": "the code of reached_limit says otherwise"} for c in ("C1", "C2")]
-        self.plan_run(rows)
-        self.assertIn("gives false", self.done()["C2"])
-
-    def test_a_reason_in_the_words_of_the_entry_keeps_the_change_and_the_examiner_reads_it(self):
-        rows = [{"id": f"task-4/{c}", "reason": "the entry: cap_hit uses the answer count, as the warning does"} for c in ("C1", "C2")]
-        self.plan_run(rows)
+    def test_a_changed_criterion_costs_no_round_and_the_examiner_reads_both_texts(self):
+        self.assertEqual(self.plan_run(REWRITTEN), 0)
         self.assertEqual(len(self.prompts), 1)
-        self.assertNotIn("gives false", self.done()["C2"])
-        a = argparse.Namespace(dir=str(self.d), stage="f")
-        prompt = examiner.exam_prompt(a, project(str(self.d)), "audit-exam-L430")
-        self.assertIn("`task-4/C2` held: no transcript and no cap_hit gives false", prompt)
-        self.assertIn("reason given: the entry: cap_hit uses", prompt)
+        self.assertIn("A gap may add a criterion", self.prompts[0])
+        self.assertIn(REWRITTEN, self.task.read_text(encoding="utf-8"))
+        brief = self.brief()
+        self.assertRegex(brief, r"`task-4/C2` held: .*no transcript and no cap_hit gives false")
+        self.assertIn("it became: a session whose answers cannot be counted", brief)
+        self.assertNotIn("`task-4/C3`", brief)
 
-    def test_a_criterion_that_went_with_its_task_is_a_gap(self):
+    def test_a_round_that_only_adds_gives_no_fact(self):
+        self.plan_run(FIRST + " C4: the log names the count.")
+        self.assertNotIn("held:", self.brief())
+
+    def test_the_record_compares_with_the_text_before_the_first_round(self):
+        folder, entries = str(self.folder), [entry_of(ENTRY)]
+        for texts, kept in (((FIRST, REWRITTEN, REWRITTEN), True), ((FIRST, REWRITTEN, FIRST), False)):
+            with self.subTest(kept):
+                plan_criteria.clear(folder)
+                self.task.write_text(task(texts[0]), encoding="utf-8")
+                for text in texts[1:]:
+                    before = plan_criteria.snapshot(folder)
+                    self.task.write_text(task(text), encoding="utf-8")
+                    plan_criteria.note(folder, entries, before)
+                self.assertEqual("gives false" in plan_criteria.facts(folder, "L430"), kept)
+        self.assertEqual(plan_criteria.facts(folder, "L9"), "")
+
+    def test_a_criterion_that_went_with_its_task_is_a_fact(self):
         self.task.write_text(task(FIRST), encoding="utf-8")
         before = plan_criteria.snapshot(str(self.folder))
         self.task.unlink()
-        lost = plan_criteria.hold(str(self.folder), [entry_of(ENTRY)], before, "", lambda _text: "")
-        self.assertTrue(lost and all(line.startswith("GAP: task-4/C") for line in lost))
+        plan_criteria.note(str(self.folder), [entry_of(ENTRY)], before)
+        self.assertIn("it became: (gone)", plan_criteria.facts(str(self.folder), "L430"))
 
-    def test_a_phase_plan_holds_its_criteria_too(self):
+    def test_a_phase_plan_gives_the_fact_too(self):
         phase = self.folder / "phases" / "01-a"
         phase.mkdir(parents=True)
         self.task = phase / "task-4.md"
@@ -183,10 +176,10 @@ class RoundTest(unittest.TestCase):
         (phase / "TASKS.md").write_text("## Tasks\n- [ ] task-4 L430 a - review: task\n", encoding="utf-8")
         words = iter(("FAIL", "DONE"))
 
-        def session(args, _cwd, _timeout=None, role=None, env_extra=None):
+        def session(args, _cwd, _timeout=None, role=None, **_kw):
             if role == plan_run.PLAN_FIX:
-                self.prompts.append(args[-1] if "L430" in args[-1] else json.dumps(args))
-                Path(env_extra["PIPELINE_REPORT_FILE"]).write_text(self.reply([]), encoding="utf-8")
+                self.prompts.append(json.dumps(args))
+                self.task.write_text(task(REWRITTEN), encoding="utf-8")
             else:
                 word = next(words)
                 (phase / PLAN_REVIEW_REPORT_FILE).write_text(f"{GAP if word == 'FAIL' else ''}\nVERDICT: {word}\n", encoding="utf-8")
@@ -196,8 +189,9 @@ class RoundTest(unittest.TestCase):
         plan = feature_review.PhasePlan("f/phases/01-a", str(phase), "plan it", 1)
         with mock.patch("builtins.print"), mock.patch.object(feature_review.plan_check, "errors_of", return_value=[]):
             self.assertEqual(feature_review.review(a, plan, "task"), [])
-        self.assertEqual(len(self.prompts), 2)
-        self.assertIn("gives false", self.done()["C2"])
+        self.assertEqual(len(self.prompts), 1)
+        self.assertIn("A gap may add a criterion", self.prompts[0])
+        self.assertRegex(self.brief(), r"`task-4/C2` held: .*gives false")
         self.assertFalse((phase / PLAN_REVIEW_GAPS_FILE).exists())
 
 

@@ -5,10 +5,10 @@ Only the rules in START_RULES run here, not the whole check_stage: they read TAS
 
 import os
 
-from . import early_plan_state, fix_cover, fix_limit, fix_scope, plan_check_publish, red_checks
+from . import early_plan_state, fix_cover, fix_scope, plan_check_publish, red_checks
 from .configuration import CLEANUP_STEP, DONE, EV_DISPATCH, EV_REPORT, KIND_FIX_PLAN, START_BLOCKING_KINDS, START_DONE_WORDING
 from .configuration.event_causes import FIRST_FIX_PLAN
-from .plan_files import read_entries, task_paths, tasks_path
+from .plan_files import read_entries, tasks_path
 from .steps_fields import dispatch_kinds, step_kind
 
 START_RULES = (plan_check_publish.ui_e2e_problems,)  # each rule: (stage folder, task entries, fix_plan flag) -> problem lines with a `kind:` prefix
@@ -30,14 +30,13 @@ def start_blocking_problems(d, fix_plan: bool = False) -> list[str]:
 
 def fix_round_problems(d, evs, step: str) -> list[str]:
     """-> the start-check problems of the tasks the fix-plan round STEP added to stage folder D, read from the stage log EVS: the
-    scope of the round that answers the examiners or red checks, the findings it was asked for (fix_cover) and the limits it adds (fix_limit).
+    scope of the round that answers the examiners or red checks, and the findings it was asked for (fix_cover).
     Tasks of an older round are not looked at. That a plan holds nothing else is asked only of one whose brief said so, before its tasks start.
     [] when D has no TASKS.md."""
     if not os.path.exists(tasks_path(d)):
         return []
     texts = fix_cover.round_texts(d, evs, step)
     probs = fix_scope.scope_problems(d, evs, texts, fix_cover.dropped_entries(evs, step)) if step == FIRST_FIX_PLAN else []
-    probs += fix_limit.problems(texts, fix_cover.asked_of(evs, step) or [], {tid: task_paths(d, tid) for tid in texts})
     probs += fix_cover.cover_problems(evs, step, texts)
     if not fix_cover.held_to_findings(evs, step, texts):
         return probs

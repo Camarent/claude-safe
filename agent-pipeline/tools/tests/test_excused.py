@@ -34,35 +34,31 @@ TREE = {
 }
 
 
-class AgainstTest(unittest.TestCase):
-    def against(self, row, done, sentences=()):
-        return excused.against(row, task(done), sentences)
+class ClashTest(unittest.TestCase):
+    def clash(self, row, done, sentences=()):
+        return excused.clash(row["does"], task(done), sentences)
 
-    def test_the_opposite_outcome_of_a_criterion_is_a_conflict(self):
-        self.assertIn("no transcript and no cap_hit gives false", self.against(CAP, FIRST))
+    def test_the_opposite_outcome_of_a_criterion_is_a_clash(self):
+        self.assertIn("no transcript and no cap_hit gives false", self.clash(CAP, FIRST))
 
     def test_the_same_case_under_the_rewritten_criterion_is_left_to_the_examiner(self):
-        self.assertEqual(self.against(CAP, REWRITTEN, ["cap_hit uses the answer count, as the warning does, with a test"]), "")
+        self.assertEqual(self.clash(CAP, REWRITTEN, ["cap_hit uses the answer count, as the warning does, with a test"]), "")
 
-    def test_an_exception_to_a_clause_that_says_every_is_a_conflict(self):
-        self.assertTrue(self.against(MARKS, MARKS_DONE).startswith("C1: "))
+    def test_an_exception_to_a_clause_that_says_every_is_a_clash(self):
+        self.assertTrue(self.clash(MARKS, MARKS_DONE).startswith("C1: "))
 
     def test_a_red_tree_that_counts_as_green_goes_against_its_criterion(self):
-        self.assertTrue(self.against(TREE, "C1: the record gets task_red true when a task tree is red, false when all checked trees are green"))
+        self.assertTrue(self.clash(TREE, "C1: the record gets task_red true when a task tree is red, false when all checked trees are green"))
 
     def test_the_done_sentence_of_the_entry_counts_too(self):
         row = {"does": "some answers of a session in a sub folder are left out of the count", "because": "rare", "against": "none"}
-        self.assertIn("the entry", self.against(row, "C1: x", ["the count holds every answer of the session"]))
-        self.assertEqual(self.against(row, "C1: x", ["the log names every session"]), "")  # one shared word says too little
+        self.assertIn("the entry", self.clash(row, "C1: x", ["the count holds every answer of the session"]))
+        self.assertEqual(self.clash(row, "C1: x", ["the log names every session"]), "")  # one shared word says too little
 
-    def test_a_row_that_names_what_it_goes_against_is_a_conflict(self):
-        self.assertEqual(self.against({**CAP, "against": "entry"}, "C1: x"), "the entry")
-        self.assertEqual(self.against({**CAP, "against": "C1"}, "C1: the count is right"), "C1: the count is right")
-
-    def test_plain_notes_are_no_conflict(self):
+    def test_plain_notes_are_no_clash(self):
         for does in ("the log line is longer than before", "an empty file gives an empty list", "the lock file stays after a crash"):
             with self.subTest(does):
-                self.assertEqual(self.against({**CAP, "does": does}, FIRST, ["cap_hit uses the answer count"]), "")
+                self.assertEqual(self.clash({**CAP, "does": does}, FIRST, ["cap_hit uses the answer count"]), "")
 
 
 class ReportTest(unittest.TestCase):
@@ -87,21 +83,25 @@ class ReportTest(unittest.TestCase):
             code = cs_report.main(["write"], env, self.d)
         return code, err.getvalue()
 
-    def test_a_done_and_a_pass_need_the_field(self):
+    def test_a_missing_field_is_refused_in_the_session_with_the_line_to_add(self):
         for role, word in (("dev", "DONE"), ("reviewer", "PASS")):
             with self.subTest(role):
                 code, err = self.write(role, word, FIRST)
                 self.assertEqual(code, 1)
-                self.assertIn('the field "excused" is missing', err)
-                self.assertEqual(self.write(role, word, FIRST, excused=[]), (0, ""))
+                self.assertIn('the field "excused" is missing: add `"excused": []`', err)
+                self.assertFalse(self.report.exists())  # nothing for the driver to fail
+                self.assertEqual(self.write(role, word, FIRST, excused=[]), (0, ""))  # the same session, its next call
+                self.assertIn(f"VERDICT: {word}", self.report.read_text(encoding="utf-8"))
+                self.report.unlink()
 
-    def test_a_conflict_blocks_the_pass_and_the_done(self):
+    def test_a_row_that_says_what_it_goes_against_blocks_the_pass_and_the_done(self):
         for role, word, way in (("dev", "DONE", "PLAN GAP"), ("reviewer", "PASS", "wrong finding")):
-            with self.subTest(role):
-                code, err = self.write(role, word, FIRST, excused=[CAP])
-                self.assertEqual(code, 1)
-                self.assertIn("goes against C2: no transcript and no cap_hit gives false", err)
-                self.assertIn(way, err)
+            for against, named in (("C3", "C3: the answer count stands in one function"), ("entry", "the entry")):
+                with self.subTest(role=role, against=against):
+                    code, err = self.write(role, word, FIRST, excused=[{**CAP, "against": against}])
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"goes against {named}", err)
+                    self.assertIn(way, err)
 
     def test_a_fail_and_a_task_without_an_entry_owe_nothing(self):
         finding = {"id": "F1", "severity": "wrong", "file": "a.py", "line": 3, "text": "x"}
@@ -121,13 +121,19 @@ class ReportTest(unittest.TestCase):
             with self.subTest(role):
                 self.assertIn('The field "excused"', prompt_for(a, {"id": "task-4", "title": "x"}, role, None, "a1"))
 
-    def test_what_no_script_can_judge_reaches_the_examiner(self):
-        self.assertEqual(self.write("reviewer", "PASS", REWRITTEN, excused=[CAP]), (0, ""))
+    def brief(self):
         events = [{"ev": "report", "id": "a1", "task": "task-4", "role": "reviewer", "verdict": "PASS", "file": str(self.report)}]
         (self.stage / "orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
-        prompt = examiner.exam_prompt(argparse.Namespace(dir=str(self.d), stage="s"), project(str(self.d)), "audit-exam-L430")
-        self.assertIn(f"- {CAP['does']} (left because: {CAP['because']})", prompt)
+        return examiner.exam_prompt(argparse.Namespace(dir=str(self.d), stage="s"), project(str(self.d)), "audit-exam-L430")
+
+    def test_every_other_row_reaches_the_examiner(self):
+        self.assertEqual(self.write("reviewer", "PASS", REWRITTEN, excused=[CAP]), (0, ""))
+        self.assertIn(f"- {CAP['does']} (left because: {CAP['because']})\n", self.brief())
         self.assertEqual(excused.facts(str(self.stage), "L9"), "")
+
+    def test_a_clash_by_words_refuses_nothing_and_stands_in_the_brief(self):
+        self.assertEqual(self.write("reviewer", "PASS", FIRST, excused=[CAP]), (0, ""))
+        self.assertIn(f"(left because: {CAP['because']}) - by its words it may go against C2: no transcript and no cap_hit gives false", self.brief())
 
     def test_the_field_is_read_from_the_status_block_alone(self):
         text = "VERDICT: PASS\nexcused: nothing\n" + status_fence({"verdict": "PASS"})

@@ -31,8 +31,6 @@ NOT_PROBLEMS = frozenset(
         "model",
         "note",
         "plan",
-        "plan-criteria-changed",
-        "plan-criteria-restored",
         "pr-title",
         "rewave",
         "setup",
