@@ -173,9 +173,16 @@ def misplaced_report_why(path, cwd, report):
     return REPORT_PLACE_WHY.format(path=path, source=report_input_path(report), command=REPORT_WRITE_CMD)
 
 
+def main_scratch_write(real, top):
+    """True when REAL (already resolved) is under the stage scratch dir named by ENV_SCRATCH_DIR alone (TMPDIR does not count), which sits in the main
+    checkout of the linked worktree TOP. An unset, empty, root or worktree-holding value allows nothing (real_scratch)."""
+    s = real_scratch(os.environ.get(ENV_SCRATCH_DIR, ""), top)
+    return bool(s) and under(real, s)
+
+
 def main_checkout_why(path, cwd):
     """Deny text when PATH (a file the Edit/Write tool names) is in the main checkout of the linked worktree CWD is in, outside that worktree; '' otherwise
-    (never raises)."""
+    (never raises). The stage scratch dir (ENV_SCRATCH_DIR) is the one main-checkout folder a dev may write to (main_scratch_write)."""
     try:
         out = subprocess.run(
             [GIT_BIN, "-C", cwd, "rev-parse", "--git-dir", "--git-common-dir", "--show-toplevel"],
@@ -197,8 +204,12 @@ def main_checkout_why(path, cwd):
     main = os.path.dirname(common)
     real = resolve(path, cwd)
     if (
-        under(real, top) or not under(real, main) or is_report(real) or is_fix_report(real.removesuffix(REPORT_INPUT_SUFFIX))
-    ):  # both reports live in the main checkout's .work/ by design
+        under(real, top)
+        or not under(real, main)
+        or is_report(real)
+        or is_fix_report(real.removesuffix(REPORT_INPUT_SUFFIX))  # both reports live in the main checkout's .work/ by design
+        or main_scratch_write(real, top)
+    ):
         return ""
     rel = os.path.relpath(real, main)  # the same file, as a path inside the worktree
     return (

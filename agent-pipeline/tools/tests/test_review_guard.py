@@ -516,6 +516,77 @@ class MainCheckoutTest(unittest.TestCase):
         self.assertIn("src/a.py", decision["permissionDecisionReason"])
 
 
+class MainScratchTest(unittest.TestCase):
+    """The stage scratch dir (ENV_SCRATCH_DIR) inside the main checkout is writable from a linked worktree; nothing beside it, and no other scratch value, is."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.t = os.path.realpath(t.name)
+        self.main = f"{self.t}/main"
+        self.wt = f"{self.main}/.wt/job"
+        self.scratch = f"{self.main}/.work/s/tmp"
+        os.makedirs(self.main)
+        self.git("init", "-q", cwd=self.main)
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init", cwd=self.main)
+        self.git("worktree", "add", "-q", "-b", "job", self.wt, cwd=self.main)
+        os.makedirs(self.scratch)
+
+    def git(self, *args, cwd):
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    def hook(self, path, scratch=None, tmpdir=None, tool="Write"):
+        """-> the deny reason of the hook run as a dev Write/Edit/NotebookEdit of PATH from the linked worktree; '' when allowed.
+        SCRATCH sets ENV_SCRATCH_DIR, TMPDIR sets TMPDIR; neither is set when None."""
+        key = "notebook_path" if tool == "NotebookEdit" else "file_path"
+        payload = json.dumps({"tool_name": tool, "tool_input": {key: path}, "cwd": self.wt})
+        env = {k: v for k, v in os.environ.items() if k not in (ENV_REVIEW_DIR, ENV_SCRATCH_DIR, SCRATCH_ENV)}
+        env["HOME"] = self.t
+        if scratch is not None:
+            env[ENV_SCRATCH_DIR] = scratch
+        if tmpdir is not None:
+            env[SCRATCH_ENV] = tmpdir
+        out = subprocess.run([sys.executable, "-I", GUARD], check=False, input=payload, capture_output=True, text=True, timeout=30, env=env, cwd=os.sep)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if out.stdout else ""
+
+    def test_scratch_file_allowed_for_each_write_tool(self):  # C1
+        for tool in ("Edit", "Write", "NotebookEdit"):
+            self.assertEqual(self.hook(f"{self.scratch}/notes.md", scratch=self.scratch, tool=tool), "", tool)
+
+    def test_scratch_file_allowed_in_a_subfolder(self):  # C1
+        self.assertEqual(self.hook(f"{self.scratch}/sub/notes.md", scratch=self.scratch), "")
+
+    def test_file_beside_scratch_stays_denied(self):  # C2: same parent folder
+        why = self.hook(f"{self.main}/.work/s/other.md", scratch=self.scratch)
+        self.assertIn("Edit the job worktree, not the main checkout", why)
+
+    def test_sibling_with_scratch_name_prefix_stays_denied(self):  # C2: tmpx beside tmp
+        why = self.hook(f"{self.scratch}x/notes.md", scratch=self.scratch)
+        self.assertIn("Edit the job worktree, not the main checkout", why)
+
+    def test_unset_scratch_gives_no_allowance(self):  # C3
+        self.assertIn("Edit the job worktree", self.hook(f"{self.scratch}/notes.md"))
+
+    def test_empty_scratch_gives_no_allowance(self):  # C3
+        self.assertIn("Edit the job worktree", self.hook(f"{self.scratch}/notes.md", scratch=""))
+
+    def test_root_scratch_gives_no_allowance(self):  # C3
+        self.assertIn("Edit the job worktree", self.hook(f"{self.scratch}/notes.md", scratch=os.sep))
+
+    def test_main_checkout_as_scratch_gives_no_allowance(self):  # C3
+        self.assertIn("Edit the job worktree", self.hook(f"{self.scratch}/notes.md", scratch=self.main))
+
+    def test_folder_holding_main_as_scratch_gives_no_allowance(self):  # C3
+        self.assertIn("Edit the job worktree", self.hook(f"{self.scratch}/notes.md", scratch=self.t))
+
+    def test_folder_holding_worktree_as_scratch_gives_no_allowance(self):  # C3
+        self.assertIn("Edit the job worktree", self.hook(f"{self.main}/src/a.py", scratch=self.wt))
+
+    def test_tmpdir_alone_gives_no_allowance(self):  # C3: only ENV_SCRATCH_DIR counts
+        self.assertIn("Edit the job worktree", self.hook(f"{self.scratch}/notes.md", tmpdir=self.scratch))
+
+
 # the shared parser cannot be imported: the module name is blocked, as a missing install would block it
 BLOCK_SHELLWORDS = "import runpy, sys; sys.modules['pipeline.shellwords'] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
 
