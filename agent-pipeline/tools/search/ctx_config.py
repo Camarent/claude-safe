@@ -43,16 +43,12 @@ def indexed_repos(workspace) -> list[str]:
 
 def pick_roots(repo, text, cfg=None):
     """[REPO, then every nested git repo a path in TEXT points into, then every other indexed repo]. Any course may hold the code a request touches, so each indexed repo gets a pack."""
-    out = [repo]
     workspace = (cfg or {}).get("workspace")
-    for d in indexed_repos(workspace) if workspace else ():
-        if d not in out:
-            out.append(d)
-    for tok in re.findall(r"[\w.-]+(?:/[\w.-]+)+", text):
-        n = pick_root(repo, tok)
-        if n not in out:
-            out.append(n)
-    return out
+    named = [pick_root(repo, tok) for tok in re.findall(r"[\w.-]+(?:/[\w.-]+)+", text)]
+    roots: dict[str, str] = {}  # real path -> the root as given: `.` and its absolute path are one repo
+    for d in (repo, *(indexed_repos(workspace) if workspace else ()), *named):
+        roots.setdefault(os.path.realpath(d), d)
+    return list(roots.values())
 
 
 def pick_root(repo, text):

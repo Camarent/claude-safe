@@ -76,6 +76,11 @@ class DevShStepsTest(unittest.TestCase):
         done = self.dev_sh("quick")
         self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
 
+    def test_the_check_at_a_commit_sees_a_fault_of_the_docs(self):
+        for step in ("stale", "public"):
+            with self.subTest(step):
+                self.assertEqual(self.dev_sh("quick", red=STEP_CALLS[step]).returncode, 1)
+
     def test_fix_with_files_runs_on_the_python_ones(self):
         self.assertEqual(self.dev_sh("fix", "a.py", "notes.md").returncode, 0)
         calls = self.calls.read_text(encoding="utf-8").splitlines()

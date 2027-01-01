@@ -1,12 +1,25 @@
-"""Whether a headless session has browser tools. The flags it starts with decide that: with STRICT_MCP_FLAG a session has only the servers that an
-MCP_CONFIG_FLAG names, so the answer needs no session and no setting."""
+"""Whether a headless session can use a browser: through the tools of an MCP server, or a Chrome or Chromium of the host that it drives with ux_shots.js.
+The flags it starts with decide about the tools: with STRICT_MCP_FLAG a session has only the servers that an MCP_CONFIG_FLAG names. So the answer needs no
+session and no setting."""
 
 import json
 import os
 import shlex
-from collections.abc import Mapping
+import shutil
+from collections.abc import Callable, Mapping
 
-from .configuration import BROWSER_MCP_SERVER, DEFAULT_FLAGS, ENV_CLAUDE_FLAGS, MCP_CONFIG_FLAG, MCP_TOOL_PREFIX, STRICT_MCP_FLAG
+from .configuration import (
+    BROWSER_BINARIES,
+    BROWSER_DRIVER,
+    BROWSER_MCP_SERVER,
+    DEFAULT_FLAGS,
+    ENV_CLAUDE_FLAGS,
+    MCP_CONFIG_FLAG,
+    MCP_TOOL_PREFIX,
+    STRICT_MCP_FLAG,
+)
+
+Which = Callable[[str], str | None]
 
 
 def _configs(args: list[str]) -> list[str]:
@@ -35,10 +48,17 @@ def _names_browser(config: str) -> bool:
     return isinstance(servers, dict) and BROWSER_MCP_SERVER in servers
 
 
-def missing(environ: Mapping[str, str] | None = None) -> str:
-    """-> the prefix of the browser tools when a headless session started with the flags of ENVIRON (default: this process) has none of them, "" when it
-    has them or may have them: without STRICT_MCP_FLAG the host's own servers count too, and the web-tester then says itself when there are none."""
+def headless_browser(which: Which = shutil.which) -> str:
+    """-> the browser of this host that a session can drive with ux_shots.js (BROWSER_BINARIES), "" when there is none or no BROWSER_DRIVER to run the script.
+    WHICH finds a program."""
+    return next((exe for name in BROWSER_BINARIES if (exe := which(name))), "") if which(BROWSER_DRIVER) else ""
+
+
+def missing(environ: Mapping[str, str] | None = None, which: Which = shutil.which) -> str:
+    """-> the prefix of the browser tools when a headless session has no way to a browser, "" when it has one or may have one. The flags of ENVIRON (default:
+    this process) can give it the tools; without STRICT_MCP_FLAG the host's own servers count too. Else a browser of the host (headless_browser) does. The
+    web-tester says itself when neither works."""
     args = shlex.split((os.environ if environ is None else environ).get(ENV_CLAUDE_FLAGS, DEFAULT_FLAGS))
-    if STRICT_MCP_FLAG not in args or any(_names_browser(c) for c in _configs(args)):
+    if STRICT_MCP_FLAG not in args or any(_names_browser(c) for c in _configs(args)) or headless_browser(which):
         return ""
     return MCP_TOOL_PREFIX + BROWSER_MCP_SERVER

@@ -172,7 +172,7 @@ def _no_browser_tools(report) -> bool:
 
 def _web_test_phases(a, cfg, tasks, evs):
     """Browser check in batches, then one fix round for the FAILs, one re-check of every batch that failed or stayed unverified, and a check of the tasks the fix round added."""
-    # no browser tools in a session: record the skip visibly (UNVERIFIED-WEB), do not dispatch a session that can only BLOCK
+    # no browser tools in a session and no browser on the host: record the skip visibly (UNVERIFIED-WEB), do not dispatch a session that can only BLOCK
     if browser_tools.missing():
         yield [_webskip_step(a, [i for b in _ui_batches(a, cfg, tasks) for i in b])]
         return

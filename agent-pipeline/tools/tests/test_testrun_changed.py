@@ -249,6 +249,12 @@ class TestChangedTestFiles(unittest.TestCase):
                 self.assertEqual(verdict, want)
                 self.assertIn(self.NEW, note)
 
+    def test_that_exit_is_red_when_one_file_of_the_run_gives_it_another_meaning(self):
+        cfg = json.dumps({"affected_test_cmd": {"*": "runtests {files}"}})
+        names = [self.NEW, "web/page.test.js"]
+        verdict, _note, calls = self.run_case("Test: true\n", [self.LISTED], names, red_name=self.NEW, cfg=cfg, red_code=5)
+        self.assertEqual((verdict, sorted(calls[-1][1:])), ("FAIL", names))
+
     def test_deleted_test_file_is_not_run(self):
         _verdict, _note, calls = self.run_case("Test: scripts/dev.sh test test_listed.py\n", [self.LISTED, self.NEW], deleted=[self.NEW], red_name=self.NEW)
         self.assertEqual(len(calls), 1)

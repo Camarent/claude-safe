@@ -4024,7 +4024,7 @@
   "facade.WEBTEST_MODEL": "sonnet",
   "facade.WEBTEST_MODEL_KEY": "webtest_model",
   "facade.WEBTEST_NO_TOOLS_RE": "no browser tools",
-  "facade.WEBTEST_SKIP_LINE": "UNVERIFIED-WEB: skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand, or name a chrome-devtools server with --mcp-config in WAVE_CLAUDE_FLAGS.",
+  "facade.WEBTEST_SKIP_LINE": "UNVERIFIED-WEB: skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand, install Chrome or Chromium and node on this host, or name a chrome-devtools server with --mcp-config in WAVE_CLAUDE_FLAGS.",
   "facade.WEBTEST_SKIP_MARK": "UNVERIFIED-WEB",
   "facade.WEBTEST_STEP": "final-webtest",
   "facade.WEBTEST_WARN_PREFIX": "webtest:",

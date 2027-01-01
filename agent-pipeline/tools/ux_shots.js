@@ -20,6 +20,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // How long to wait for Chrome's debug port. The first start on a cold CI runner takes more than 10 s.
 const CHROME_START_MS = Number(process.env.UX_SHOTS_CHROME_START_MS) || 30000;
 const CHROME_POLL_MS = 100;
+// Programs that count as the browser, best first: the wrapper of the non-root browser user when it is set up. The same list as BROWSER_BINARIES of the pipeline configuration.
+const CHROME_NAMES = ['/usr/local/bin/chrome-nonroot', 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 function parseArgs(argv) {
   const a = { viewports: 'desktop=1280x800,phone=390x844', themes: 'light,dark' };
@@ -73,10 +75,17 @@ function chromeArgs(port, dir) {
     `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, 'about:blank'];
 }
 
+/** The browser to start: the first of CHROME_NAMES that is an executable file, a bare name looked up in the folders DIRS; '' when none is. */
+function findChrome(dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+  const places = CHROME_NAMES.flatMap((name) => (path.isAbsolute(name) ? [name] : dirs.map((d) => path.join(d, name))));
+  return places.find((p) => { try { fs.accessSync(p, fs.constants.X_OK); return fs.statSync(p).isFile(); } catch { return false; } }) || '';
+}
+
 async function launchChrome() {
+  const exe = findChrome();
+  if (!exe) throw new Error('no Chrome or Chromium on this host');
   const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uxs-'));
-  const exe = fs.existsSync('/usr/local/bin/chrome-nonroot') ? '/usr/local/bin/chrome-nonroot' : '/usr/bin/google-chrome';      // non-root browser user when set up
   fs.chmodSync(dir, 0o777);
   const proc = spawn(exe, chromeArgs(port, dir), { stdio: 'ignore', detached: true });
   proc.on('error', () => {});
@@ -200,7 +209,7 @@ function walkSource(origin) {
   return out;
 }
 
-// CLI entry only when run as a script; `require` by the tests gets parseArgs and chromeArgs without a browser run.
+// CLI entry only when run as a script; `require` by the tests gets the exports without a browser run.
 if (require.main === module) main().then(() => process.exit(0), (e) => { console.error('ux_shots failed: ' + e.message); process.exit(2); });
 
-module.exports = { parseArgs, chromeArgs };
+module.exports = { parseArgs, chromeArgs, findChrome, CHROME_NAMES };

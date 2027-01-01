@@ -394,6 +394,7 @@ GATE_MODE_FLAG_RE = r"(?<![\w-])--[a-z][a-z-]*(?![\w-])"  # one mode flag of a g
 GATE_MODE_FULL = "full"  # gate mode of a command or script that names no mode flag
 HEADER_LINES_MAX = 10  # first lines of a script scanned for the modes its header lists
 EV_GATE_CMD = "gate_cmd"  # metrics.jsonl: one record per gate command run by the task gates or a wave merge (gate name, exit code, seconds)
+EV_PUBLISHED = "published"  # metrics.jsonl: a `run` target of the `publish` block was published (target); a retry of the step does not run it again
 EV_RETRY_REFRESH = "retry_refresh"  # orch.jsonl: `retry` rebased the job branch (or dropped leftovers); no verdict, so history() must not end on it
 EV_PROVIDER_FALLBACK = "provider_fallback"  # orch.jsonl: a session of a non-claude provider failed cleanly and reran on claude (provider, role, dispatch); the
 # retro counts them per provider

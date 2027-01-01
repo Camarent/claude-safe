@@ -137,6 +137,14 @@ class Helpers(unittest.TestCase):
         self.assertEqual(got, [d, f"{d}/ws/a", f"{d}/ws/c"])
         self.assertEqual(pc.pick_roots(d, "nothing"), [d])
 
+    def test_a_relative_folder_and_its_absolute_path_are_one_root(self):
+        d = os.path.realpath(tracked_mkdtemp())
+        for repo in (d, f"{d}/ws/a"):
+            os.makedirs(f"{repo}/.git")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(d)
+        self.assertEqual(pc.pick_roots(".", "fix ws/a/x.py", cc.ctx_config(".")), [".", f"{d}/ws/a"])
+
     def test_all_recall_counts_nested_repo_against_its_own_section(self):
         import subprocess as sp
 

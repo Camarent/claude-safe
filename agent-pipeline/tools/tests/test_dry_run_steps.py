@@ -123,7 +123,8 @@ BRIEF_HEADS: dict[str, str] = {
 
 
 def _steps(d):
-    return [f"{a}:{b}" for a, b, *_ in dry_run(d)[1]]
+    with mock.patch("pipeline.browser_tools.headless_browser", return_value=""):  # the same steps on every host, with or without a browser
+        return [f"{a}:{b}" for a, b, *_ in dry_run(d)[1]]
 
 
 def _briefs(d):

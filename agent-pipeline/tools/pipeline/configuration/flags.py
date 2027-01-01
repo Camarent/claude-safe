@@ -118,6 +118,14 @@ UI_PATHS = (
     "*.wasm",
 )  # changed files that make a UI check mandatory; pipeline.json `ui_paths` replaces it
 BROWSER_MCP_SERVER = "chrome-devtools"  # the MCP server with the browser tools of web-tester and ux-reviewer (their agent files name its tools)
+BROWSER_BINARIES = (  # the browsers ux_shots.js starts without a window, the first one found wins; its CHROME_NAMES is the same list (test_ux_shots_args.py)
+    "/usr/local/bin/chrome-nonroot",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+)
+BROWSER_DRIVER = "node"  # the program that runs ux_shots.js
 MCP_TOOL_PREFIX = "mcp__"  # a tool of an MCP server is named mcp__<server>__<tool>
 MCP_CONFIG_FLAG, STRICT_MCP_FLAG = "--mcp-config", "--strict-mcp-config"  # claude options: the servers of a session; only these, none of the host
 OTHER_ALLOW = f"ToolSearch {MCP_TOOL_PREFIX}{BROWSER_MCP_SERVER}"  # allowed non-Bash tools
@@ -208,8 +216,8 @@ def ux_flows(cfg=None) -> str:
 WEBTEST_SKIP_MARK = "UNVERIFIED-WEB"  # first word of the visible line a skipped browser check leaves in its report, the retro digest and the PR body
 WEBTEST_SKIP_LINE = (
     WEBTEST_SKIP_MARK
-    + ": skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand, or name a "
-    + f"{BROWSER_MCP_SERVER} server with {MCP_CONFIG_FLAG} in {ENV_CLAUDE_FLAGS}."
+    + ": skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand, install "
+    + f"Chrome or Chromium and {BROWSER_DRIVER} on this host, or name a {BROWSER_MCP_SERVER} server with {MCP_CONFIG_FLAG} in {ENV_CLAUDE_FLAGS}."
 )
 
 UX_SKIP_STEP = "audit-ux"  # id of the ux audit step: on a ui stage with no ux block in AUDIT.md it is the script step that records the review skipped

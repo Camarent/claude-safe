@@ -3,8 +3,11 @@
 import argparse
 import os
 import shlex
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -99,9 +102,9 @@ class StepTest(FolderTest):
 
 
 class RunTest(FolderTest):
-    def publish(self, entries, *names):
+    def publish(self, entries, *names, stage="s1"):
         with mock.patch.object(publish_run, "project", return_value={PUBLISH_KEY: publish_entries({PUBLISH_KEY: entries})}):
-            return publish_run.publish(self.d, "s1", list(names))
+            return publish_run.publish(self.d, stage, list(names))
 
     def test_it_builds_then_publishes_in_the_folder_of_the_target(self):
         Path(self.d, "sub").mkdir()
@@ -116,6 +119,30 @@ class RunTest(FolderTest):
         self.assertEqual((lines[0], lines[-1]), ("one: published", "three: not tried"))
         self.assertIn("exited 3:\nwhy", lines[1])
         self.assertFalse(Path(self.d, "live").exists())
+
+    def test_a_retry_leaves_out_what_this_stage_published_and_runs_what_failed(self):
+        targets = {"one": {"run": "sh -c 'echo x >> one'"}, "two": {"run": "sh -c 'echo x >> two; test -e ready'"}}
+        self.assertFalse(self.publish(targets, "one", "two")[0])
+        Path(self.d, "ready").touch()
+        self.assertEqual(self.publish(targets, "one", "two"), (True, ["one: published by an earlier try of this stage, not run again", "two: published"]))
+        self.assertEqual([Path(self.d, name).read_text(encoding="utf-8") for name in ("one", "two")], ["x\n", "x\nx\n"])
+        self.assertTrue(self.publish(targets, "one", stage="s2")[0])  # another stage has a new result
+        self.assertEqual(Path(self.d, "one").read_text(encoding="utf-8"), "x\nx\n")
+
+    def test_a_command_past_its_limit_is_stopped_with_what_it_started(self):
+        run = "sh -c 'sleep 60 >/dev/null 2>&1 & echo $! > child; wait'"  # the child holds no pipe of the run, so only a kill ends it
+        with mock.patch.object(publish_run, "tool_setting", return_value=1):
+            ok, lines = self.publish({"site": {"run": run}}, "site")
+        self.assertFalse(ok)
+        self.assertIn("ran past 1 s and was stopped", lines[0])
+        child = int(Path(self.d, "child").read_text(encoding="utf-8"))
+        for _ in range(50):  # a killed process stays listed until its new parent reads its exit
+            state = subprocess.run(["ps", "-o", "stat=", "-p", str(child)], capture_output=True, text=True, check=False).stdout.strip()
+            if not state or state.startswith("Z"):
+                return
+            time.sleep(0.1)
+        os.kill(child, signal.SIGKILL)
+        self.fail("the background child still runs")
 
     def test_a_missing_program_and_an_unknown_name_fail(self):
         self.assertIn("could not start", self.publish({"site": {"run": "no-such-program-here"}}, "site")[1][0])
@@ -136,7 +163,8 @@ class BlockTest(unittest.TestCase):
             ({"build": "make"}, "needs either `run`"),
             ({**PAGE, "run": "make"}, "needs either `run`"),
             ({"artifact": URL, "page": "x"}, "`build` must be one command"),
-            ({"artifact": URL, "build": "make"}, "`artifact` must be the URL"),
+            ({"artifact": URL, "build": "make"}, "`page` is missing"),
+            ({"artifact": 1, "build": "make", "page": "x"}, "`artifact` must be the URL"),
             ({"run": "make", "page": "x"}, "`page` is unknown"),
             ({"run": "make", "cwd": "../x"}, "inside the project"),
             ({"run": "make", "cwd": "/etc"}, "inside the project"),
@@ -149,7 +177,7 @@ class BlockTest(unittest.TestCase):
                 publish_entries({PUBLISH_KEY: {"site": entry}})
             self.assertIn("target `site`: ", str(caught.exception))
             self.assertIn(words, str(caught.exception))
-        for block in (["not", "a", "map"], {"two words": SITE}):
+        for block in (["not", "a", "map"], {"two words": SITE}, {"-rf": SITE}):
             with self.subTest(block), self.assertRaises(ConfigError):
                 publish_entries({PUBLISH_KEY: block})
 
@@ -161,6 +189,17 @@ class BlockTest(unittest.TestCase):
         found = named_targets({URL: old, OTHER: old, "site": SITE})
         self.assertEqual(found, {"n5": {"artifact": URL, **old}, "n5-2": {"artifact": OTHER, **old}, "site": SITE})
         self.assertEqual(named_targets(found), found)
+
+    def test_the_old_form_loads_with_a_key_it_does_not_know_and_an_empty_folder(self):
+        old = {"build": "make", "page": "n5/index.html", "note": "by hand before", "cwd": None}
+        want = {"cwd": ".", "build": "make", "artifact": URL, "page": "n5/index.html", "files": {}}
+        self.assertEqual(publish_entries({PUBLISH_KEY: {URL: old}}), {"n5": want})
+
+    def test_the_old_form_names_the_field_it_misses(self):
+        for entry, field in (({"build": "make"}, "page"), ({"page": "index.html"}, "build"), ({"build": "make", "page": 1}, "page")):
+            with self.subTest(entry), self.assertRaises(ConfigError) as caught:
+                publish_entries({PUBLISH_KEY: {URL: entry}})
+            self.assertIn(f"target `{URL}`: `{field}` is missing", str(caught.exception))
 
     def test_every_publish_line_counts(self):
         self.assertEqual(publish_words(f"PUBLISH: site, {URL}\ntext\npublish: pkg\n"), {"site", URL, "pkg"})

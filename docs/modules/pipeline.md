@@ -33,8 +33,8 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [install_gate.py](../../agent-pipeline/tools/pipeline/install_gate.py) - turn-taking of an install sync with the running drivers of every project.
 - [cli_wave_status.py](../../agent-pipeline/tools/pipeline/cli_wave_status.py) - status and follow views of the stage driver.
 - [phases_publish.py](../../agent-pipeline/tools/pipeline/phases_publish.py) - publish steps after the release merge, for the targets of the `publish` block that TASKS.md names.
-- [publish_run.py](../../agent-pipeline/tools/pipeline/publish_run.py) - runs the build command and the publish command of a `run` target.
-- [browser_tools.py](../../agent-pipeline/tools/pipeline/browser_tools.py) - whether a headless session gets browser tools.
+- [publish_run.py](../../agent-pipeline/tools/pipeline/publish_run.py) - runs the build command and the publish command of a `run` target; one already published in the stage is not run again.
+- [browser_tools.py](../../agent-pipeline/tools/pipeline/browser_tools.py) - whether a headless session can use a browser: MCP tools, or Chrome of the host.
 - [pipeline_repo.py](../../agent-pipeline/tools/pipeline/configuration/pipeline_repo.py) - the settings only the repo of the pipeline itself has: its launcher, its install check and its install sync.
 - [phases_test.py](../../agent-pipeline/tools/pipeline/phases_test.py) - final test and web-test batches.
 - [ci_final.py](../../agent-pipeline/tools/pipeline/ci_final.py) - the final test read from CI (`final_gates` = `ci`).

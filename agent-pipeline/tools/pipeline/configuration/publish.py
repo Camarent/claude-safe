@@ -28,19 +28,30 @@ def escapes_project(path):
     return os.path.isabs(path) or ".." in os.path.normpath(path).split(os.sep)
 
 
+def _is_old_form(key: str, entry: Any) -> bool:
+    """True for an entry of the old form: the address of an artifact -> its build, page, folder and files."""
+    return "://" in key and isinstance(entry, dict) and PUBLISH_ARTIFACT not in entry and PUBLISH_RUN not in entry
+
+
+def _missing_in_old(entry: dict) -> list[str]:
+    """-> the fields an entry of the old form needs and ENTRY does not have as a text."""
+    return [key for key in (PUBLISH_BUILD, PUBLISH_PAGE) if not isinstance(entry.get(key), str)]
+
+
 def named_targets(raw: Any) -> Any:
-    """-> the `publish` value RAW with each entry of the old form (artifact URL -> build, page, files) as a named target; any other value as it is."""
+    """-> the `publish` value RAW with each entry of the old form as a named target; any other value as it is. A key the old form does not know had no effect
+    there and is left out. An entry that misses a field stays, and _check_target names the field."""
     if not isinstance(raw, dict):
         return raw
     found: dict[str, Any] = {}
     for key, entry in raw.items():
-        if not isinstance(entry, dict) or PUBLISH_ARTIFACT in entry or not isinstance(entry.get(PUBLISH_PAGE), str) or "://" not in key:
+        if not _is_old_form(key, entry) or _missing_in_old(entry):
             found[key] = entry
             continue
         folder = os.path.basename(os.path.dirname(entry[PUBLISH_PAGE]))
         base = folder if re.fullmatch(PUBLISH_NAME_RE, folder) else "page"
         name = next(n for n in (base, *(f"{base}-{i}" for i in range(2, len(raw) + 2))) if n not in found and n not in raw)
-        found[name] = {PUBLISH_ARTIFACT: key, **entry}
+        found[name] = {PUBLISH_ARTIFACT: key, **{k: v for k, v in entry.items() if k in _ARTIFACT_KEYS and v}}
     return found
 
 
@@ -57,8 +68,10 @@ def _check_command(name: str, key: str, value: Any) -> None:
 def _check_artifact(name: str, entry: dict) -> None:
     """ConfigError unless ENTRY names the artifact, the command that builds it, its page and, when given, its files."""
     _check_command(name, PUBLISH_BUILD, entry.get(PUBLISH_BUILD))
-    if not isinstance(entry[PUBLISH_ARTIFACT], str) or not isinstance(entry.get(PUBLISH_PAGE), str):
-        raise _refuse(name, f"`{PUBLISH_ARTIFACT}` must be the URL of the artifact and `{PUBLISH_PAGE}` the file to publish there")
+    if not isinstance(entry[PUBLISH_ARTIFACT], str):
+        raise _refuse(name, f"`{PUBLISH_ARTIFACT}` must be the URL of the artifact")
+    if not isinstance(entry.get(PUBLISH_PAGE), str):
+        raise _refuse(name, f"`{PUBLISH_PAGE}` is missing: it must be the file to publish at the URL")
     files = entry.get(PUBLISH_FILES) or {}
     if not isinstance(files, dict) or not all(isinstance(v, str) for v in files.values()):
         raise _refuse(name, f"`{PUBLISH_FILES}` must map a published path to a file")
@@ -68,8 +81,10 @@ def _check_artifact(name: str, entry: dict) -> None:
 
 def _check_target(name: str, entry: Any) -> None:
     """ConfigError unless ENTRY is a target with exactly one way to publish."""
+    if _is_old_form(name, entry) and (gone := _missing_in_old(entry)):
+        raise _refuse(name, f"`{gone[0]}` is missing: a target needs the command that builds it (`{PUBLISH_BUILD}`) and the file to publish (`{PUBLISH_PAGE}`)")
     if not re.fullmatch(PUBLISH_NAME_RE, name):
-        raise _refuse(name, "a name has only letters, digits, `.`, `_` and `-`")
+        raise _refuse(name, "a name has only letters, digits, `.`, `_` and `-`, and does not start with `-`")
     if not isinstance(entry, dict) or (PUBLISH_RUN in entry) == (PUBLISH_ARTIFACT in entry):
         raise _refuse(name, f"needs either `{PUBLISH_RUN}` (a command that publishes) or `{PUBLISH_ARTIFACT}` (the URL of an artifact)")
     keys = _RUN_KEYS if PUBLISH_RUN in entry else _ARTIFACT_KEYS

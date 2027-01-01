@@ -1,4 +1,4 @@
-"""The flags of a headless session decide whether it has browser tools: none means the browser check is skipped (UNVERIFIED-WEB), never a dispatched session."""
+"""The flags of a headless session or a browser of the host give it a browser: neither means the browser check is skipped (UNVERIFIED-WEB), never a dispatched session."""
 
 import json
 import os
@@ -11,18 +11,33 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import browser_tools, phases_test
-from pipeline.configuration import ENV_CLAUDE_FLAGS, SKIPPED
+from pipeline.configuration import BROWSER_BINARIES, ENV_CLAUDE_FLAGS, SKIPPED
 
 BROWSER = {"mcpServers": {"chrome-devtools": {"command": "npx"}}}
 
 
+def host(*programs):
+    """-> a `which` of a host that has PROGRAMS and nothing else."""
+    return lambda name: f"/usr/bin/{name}" if name in programs else None
+
+
 def missing(flags):
-    return browser_tools.missing({ENV_CLAUDE_FLAGS: flags})
+    return browser_tools.missing({ENV_CLAUDE_FLAGS: flags}, host())
 
 
 class ProbeTest(unittest.TestCase):
-    def test_the_default_flags_give_no_browser(self):
-        self.assertEqual(browser_tools.missing({}), "mcp__chrome-devtools")
+    def test_the_default_flags_give_no_browser_on_a_host_without_one(self):
+        self.assertEqual(browser_tools.missing({}, host()), "mcp__chrome-devtools")
+
+    def test_a_browser_of_the_host_is_enough_when_node_can_drive_it(self):
+        for name in BROWSER_BINARIES:
+            with self.subTest(name):
+                self.assertEqual(browser_tools.missing({}, host("node", name)), "")
+                self.assertEqual(browser_tools.missing({}, host(name)), "mcp__chrome-devtools")
+        self.assertEqual(browser_tools.missing({}, host("node", "firefox")), "mcp__chrome-devtools")
+
+    def test_the_first_browser_of_the_list_is_the_one(self):
+        self.assertEqual(browser_tools.headless_browser(host("node", "chromium", "google-chrome")), "/usr/bin/google-chrome")
 
     def test_a_named_server_is_found_in_a_text_or_a_file(self):
         text = json.dumps(BROWSER, separators=(",", ":"))
@@ -51,8 +66,10 @@ class PreflightPhaseTest(unittest.TestCase):
         (work / "unit-a.md").write_text("Predicted paths: web/a.js\n", encoding="utf-8")
         self.a = SimpleNamespace(stage="s", dir=tmp.name, feature=None)
 
-    def steps(self, flags):
-        with mock.patch.dict(os.environ, {ENV_CLAUDE_FLAGS: flags}):
+    def steps(self, flags, browser=""):
+        """The steps with the session FLAGS on a host whose browser is BROWSER."""
+        on_host = mock.patch.object(browser_tools, "headless_browser", return_value=browser)
+        with on_host, mock.patch.dict(os.environ, {ENV_CLAUDE_FLAGS: flags}):
             return [s for g in phases_test._web_test_phases(self.a, {}, [{"id": "unit-a", "wave": 1}], []) for s in g]
 
     def test_no_browser_gives_one_script_step_that_records_the_skip(self):
@@ -63,6 +80,7 @@ class PreflightPhaseTest(unittest.TestCase):
 
     def test_a_browser_dispatches_the_web_tester(self):
         self.assertEqual(self.steps(f"--strict-mcp-config --mcp-config '{json.dumps(BROWSER)}'")[0]["agent"], "web-tester")
+        self.assertEqual(self.steps("--strict-mcp-config", "/usr/bin/chromium")[0]["agent"], "web-tester")
 
 
 if __name__ == "__main__":

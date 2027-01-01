@@ -261,6 +261,16 @@ class RewriteTest(unittest.TestCase):
                 self.assertEqual([k for k in new if k in {row.old[0] for row in ROWS} and k not in ("dev_format_cmd",)], [])
                 self.assertEqual(new_form(new), new)
 
+    def test_every_name_of_a_real_file_that_no_code_reads_is_said_to_be_ignored(self):
+        read = {*PROJECT_DEFAULTS, *NEW_KEYS, *SHARED_KEYS, *OLD_SETTINGS, *(row.old[0] for row in ROWS)}
+        gone = {path.name: [name for name in json.loads(path.read_text(encoding="utf-8")) if name not in read] for path in FILES}
+        self.assertLessEqual({"gate_watch", "prereview", "docs_impact_gate", "each"}, {name for names in gone.values() for name in names})
+        for path in FILES:
+            lines = advisories(json.loads(path.read_text(encoding="utf-8")))
+            for name in gone[path.name]:
+                with self.subTest(path.name, name=name):
+                    self.assertEqual([line.startswith(f"`{name}` is ignored: ") for line in lines if f"`{name}`" in line.partition(" ")[0]], [True])
+
     def test_what_the_new_form_cannot_say_stays_under_its_old_name(self):
         for old in (
             {"allow": ["Bash(npm *)", "WebFetch"]},

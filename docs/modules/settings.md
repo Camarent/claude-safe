@@ -83,7 +83,9 @@ There is no key for secrets. They reach a command through `env`, so keep the fil
 - With `run`: `build` runs first when it is there. `url` is where the result shows; the live check opens it.
 - With `artifact`: `build` makes the page, `page` is the file to publish and `files` maps each further published path to its file.
 - `cwd` is a folder inside the repo, the root when it is not there. `{out}` is a scratch folder of the run.
-- A command is one command without a shell: put a chain in a script of the project. The commands of a `run` target get the variables of `env`; a password belongs there or in the program's own settings, not in the command.
+- A command is one command without a shell: put a chain in a script of the project. The commands of a `run` target get the environment of the driver, with the variables of `env` added to it; a password belongs there or in the program's own settings, not in the command.
+- A command that runs past the time limit (`limits.command_s`) is stopped with every process it started.
+- When one target fails, a retry of the step leaves out the targets that were already published in this stage. Write a `run` command so that it is still safe to repeat: one that failed halfway or was stopped runs again from its start.
 
 ## A full example
 
@@ -121,7 +123,7 @@ There is no key for secrets. They reach a command through `env`, so keep the fil
 ## What the pipeline finds out itself
 
 - The languages, the branch to merge into where git shows it, and the load this host can take.
-- Whether a session it starts has browser tools. Without them the browser check is recorded as not done.
+- Whether a session it starts can use a browser: browser tools, or Chrome or Chromium with `node` on this host. Without either the browser check is recorded as not done.
 - The exit code with which a test runner says that it found no test.
 - Secrets in the changed files: `gitleaks` runs before the audits, with the repo's own gitleaks config when it has one.
 - The git repos inside this one, for the code search.
