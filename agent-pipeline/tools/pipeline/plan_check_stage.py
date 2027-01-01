@@ -240,6 +240,19 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
     return probs
 
 
+def task_problems(d, tid, repo) -> list[str]:
+    """-> the problems of the task file of TID alone in stage D, read against the checkout REPO: its own rules and the syntax of its
+    Test lines, not the rules that compare tasks."""
+    ents, top = read_entries(d), workspace(d)
+    own = [e for e in ents if e["id"] == tid]
+    if not own:
+        return [f"{tid}: no row in {tasks_path(d)}"]
+    gates = protected_gates(top, project(top))
+    git = git_state(repo, task_paths(d, tid))
+    probs = _task_file_problems(d, own[0], ents, repo, gates, git, stage_produced(d, ents), parse_tasks(tasks_path(d)))
+    return probs + check_needs(d, tid, repo) + _test_syntax_problems(d, own)
+
+
 def _test_syntax_problems(d, ents) -> list[str]:
     """`shell-syntax:` errors: one per Test: command of each task in ENTS that bash -n or the shell-syntax rules reject."""
     out: list[str] = []

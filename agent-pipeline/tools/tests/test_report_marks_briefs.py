@@ -114,7 +114,6 @@ class StatusBlockAskTest(unittest.TestCase):
             "spec_conflict",
             "plan_gap",
             "no_fix",
-            "exact_fix",
             "need",
             "check_error",
             "nit_only",

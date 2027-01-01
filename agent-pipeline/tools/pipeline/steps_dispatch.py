@@ -4,14 +4,19 @@ This module never imports pipeline.steps."""
 
 import os
 
-from .briefs import prompt_for, shared_text
+from . import plan_fix_check
+from .briefs import plan_fix_prompt, prompt_for, shared_text
 from .configuration import (
+    ARCHITECT,
+    DONE,
     ENV_PREREVIEW_SKIP,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
     EV_RETRY,
+    EXTRA_ROUND_WHY,
     FAIL,
+    MODEL_SONNET,
     PREREVIEW_SKIP_ASK,
     PREREVIEW_SKIP_REVIEWER,
     REVIEWER,
@@ -22,12 +27,14 @@ from .configuration import (
     tool_setting,
 )
 from .configuration.handoff import HANDOFF_ASKED_KEY, SYSTEM_KEY
+from .configuration.step_texts import DISPUTE_NOTE, E1_WHY
 from .configuration.verdicts import DEV
 from .e1 import model_for
+from .event_cause import extra_round
 from .plan_files import task_type_of
 from .routing_log import UNLOGGED_WHY, unlogged_routes
-from .steps_history import hint
-from .util import work_path, write_text
+from .steps_history import extra_rounds_ran, hint, plan_fault, plan_fixed_since
+from .util import read_text, work_path, write_text
 from .worktrees import job_dirty, job_heads
 
 
@@ -85,15 +92,64 @@ def disp_reviewer(a, task, rid, mine=()) -> dict:
     if back:
         return back
     d = dispatch_task(a, task, rid, "reviewer", mine=mine)
+    if answer := _extra_round_answer(mine):
+        d["prompt"] += DISPUTE_NOTE.format(reviews=reviews_file(a, task, answer["id"]), report=answer["file"])
     d["head"] = job_heads(a, task["id"])  # logged on the dispatch event: a later rework with the same HEAD added no commit
     return d
 
 
+def reviews_file(a, task, rid) -> str:
+    """-> the rework file of the extra review round that dispatch RID ran: every failed review and the diff."""
+    return work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), f"reviews-all-{task['id']}-{rid}.md", create=True)
+
+
+def as_extra_round(d) -> dict:
+    """-> the dev dispatch D marked as the extra review round. It always runs on Sonnet, the top of the dev ladder (rule E1), also where the project allows one
+    review round only, so that no Haiku rework came before. extra_rounds_used counts the mark."""
+    return {**d, "model": MODEL_SONNET, "why": f"{E1_WHY['a']}; {EXTRA_ROUND_WHY}"}
+
+
+def _extra_round_answer(mine) -> dict | None:
+    """The DONE report of the extra review round of MINE while no reviewer judged it, else None. A review that found a fault of the plan judged nothing."""
+    runs = [i for i, e in enumerate(mine) if e["ev"] == EV_DISPATCH and extra_round(e)]
+    after = mine[runs[-1] :] if runs else []
+    if any(e["ev"] == EV_DISPATCH and e["role"] == REVIEWER for e in after[_plan_fixed_at(after) :]):
+        return None
+    return next((e for e in after if e["ev"] == EV_REPORT and e["id"] == after[0]["id"] and e["verdict"] == DONE), None)
+
+
+def _plan_fixed_at(mine) -> int:
+    """-> the position in MINE of the last architect DONE, 0 without one."""
+    return max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == ARCHITECT and e["verdict"] == DONE), default=0)
+
+
+def _repeats_stopped_run(mine, role) -> bool:
+    """True when the next run of ROLE is the one that a fault of the plan stopped: that run was no try of the role, and it repeats once after the fix."""
+    at, asked = _plan_fixed_at(mine), plan_fault(mine)
+    if not at or asked is None or asked["role"] != role:
+        return False
+    return not any(e["ev"] == EV_DISPATCH and e["role"] == role for e in mine[at:])
+
+
+def _since_lead_reset(a, task, mine) -> list[dict]:
+    """-> the events of the task since the lead last reset it, from the whole log: an auto retry drops events from MINE, and what may run once must not
+    run twice."""
+    full = [e for e in (getattr(a, "orch_events", None) or mine) if e.get("task") == task["id"]]
+    reset = max((i for i, e in enumerate(full) if e["ev"] == EV_RETRY and _is_lead_retry(e)), default=-1)
+    return full[reset + 1 :]
+
+
+def extra_rounds_used(a, task, mine) -> int:
+    """-> the extra review rounds of the task since the lead last reset it."""
+    return extra_rounds_ran(_since_lead_reset(a, task, mine))
+
+
 def _same_head_fail(a, task, mine) -> dict | None:
-    """The last reviewer report when it is a FAIL and the job HEAD is still the one it saw (no commit since), else None. A lead's
+    """The last reviewer report when it is a FAIL and the job HEAD is still the one it saw (no commit since), else None. None also
+    when the task file was corrected since: the same code may be right now. A lead's
     `retry --from review` written after that FAIL reruns the reviewer on the same head, so it is not a FAIL to ask about."""
     fail = next((e for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "reviewer"), None)
-    if not fail or fail["verdict"] != FAIL or _review_retry_after(a, task, fail):
+    if not fail or fail["verdict"] != FAIL or plan_fixed_since(mine, fail) or _review_retry_after(a, task, fail):
         return None
     old = _dispatch_head(mine, fail)
     return fail if old and old == job_heads(a, task["id"]) else None
@@ -114,8 +170,9 @@ def _dispatch_head(mine, rep) -> str:
 
 
 def no_commit_ask(a, task, mine) -> dict | None:
-    """An ask_main when the job HEAD is the one the last reviewer FAIL saw (the rework added no commit), else None: no second paid review of the same code."""
-    fail = _same_head_fail(a, task, mine)
+    """An ask_main when the job HEAD is the one the last reviewer FAIL saw (the rework added no commit), else None: no second paid review of the same code.
+    The extra review round may answer without a commit that a finding is wrong: the reviewer judges that answer, once."""
+    fail = None if _extra_round_answer(mine) else _same_head_fail(a, task, mine)
     if fail is None:
         return None
     return {
@@ -145,8 +202,14 @@ def tries_ask(a, tid: str, role: str) -> str:
 
 
 def capped(a, task, mine, r) -> dict | None:
-    """-> an ask dict when the dispatch `r` would run a dev or reviewer past MAX_TRIES tries of its role, else `r` unchanged."""
-    if r and r.get("action") == "dispatch" and r["agent"] in ("dev", "reviewer") and tries_used_up(a, mine, r["agent"]):
+    """-> an ask dict when the dispatch `r` would run a dev or reviewer past MAX_TRIES tries of its role, else `r` unchanged.
+    The extra review round and the one review that judges it are bounded by their own count (extra_rounds_used) and always run;
+    so does the run that a plan fix repeats (one fix per task)."""
+    if not r or r.get("action") != "dispatch" or r["agent"] not in ("dev", REVIEWER) or extra_round(r):
+        return r
+    if _repeats_stopped_run(mine, r["agent"]) or (r["agent"] == REVIEWER and _extra_round_answer(mine)):
+        return r
+    if tries_used_up(a, mine, r["agent"]):
         return {"action": "ask_main", "message": tries_ask(a, task["id"], r["agent"])}
     return r
 
@@ -187,3 +250,26 @@ def task_gates_on(a) -> bool:
 
 def prereview_on(a) -> bool:
     return bool(project(getattr(a, "dir", ".")).get("prereview", False))
+
+
+def plan_fix(a, task, mine, rid, last, again, why) -> dict:
+    """A fault of the plan that the report LAST names (a reviewer PLAN-ERROR, a dev PLAN GAP, a Test line that selects nothing): one architect round on the
+    task file, no dev try; then the step that found it runs again. A second one goes to the lead with the text AGAIN."""
+    if any(e["ev"] == EV_REPORT and e.get("role") == ARCHITECT and e["verdict"] == DONE for e in _since_lead_reset(a, task, mine)):
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: {again}" + hint(a, task["id"]),
+        }
+    w = os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage)
+    write_text(plan_fix_check.text_before(w, rid), read_text(work_path(w, f"{task['id']}.md")))  # the check after the round reports new problems only
+    return {
+        "free": True,
+        "action": "dispatch",
+        "id": rid,
+        "agent": ARCHITECT,
+        "model": None,
+        "task": task["id"],
+        "role": ARCHITECT,
+        "prompt": plan_fix_prompt(a, task, rid, why, last["file"]),
+        "why": f"{last['role']} found a plan error in the task file",
+    }

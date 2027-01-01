@@ -2,18 +2,21 @@
 
 import os
 
-from . import maincheck, rebase_fix, stale_base, steps_review, steps_verify
+from . import maincheck, plan_fix_check, rebase_fix, stale_base, steps_review, steps_verify
 from .briefs import testrun_on
-from .classify import STOP, classify_test_run, env_failure
+from .classify import PLAN, STOP, classify_test_run, env_failure, nothing_selected
 from .configuration import (
+    AFFECTED_EMPTY_EXITS_KEY,
     ARCHITECT,
     BLOCKED,
     CAUSE_DOCFIX,
     CAUSE_ENV_REPAIR_GATES,
     CAUSE_ENV_REPAIR_TEST,
     CAUSE_ESCALATION_GATE,
+    CAUSE_PLAN_FIX_CHECK,
     CAUSE_PREFLIGHT,
     CAUSE_TASK_GATES,
+    CAUSE_TEST_RUN,
     CAUSE_VERIFY,
     DONE,
     ESCALATE,
@@ -23,6 +26,7 @@ from .configuration import (
     EV_SKIP,
     FAIL,
     METRICS_LOG,
+    MODEL_SONNET,
     NO_FIX_ASK,
     NOT_GREEN_SKIP_NOTES,
     PASS,
@@ -31,31 +35,34 @@ from .configuration import (
     SKIPPED,
     VERIFY_WHY,
     WORK_DIR,
+    project,
 )
 from .configuration.status_marks import MARK_ESCALATE_REASON, MARK_NO_FIX, MARK_PLAN_GAP
-from .configuration.step_texts import SCRIPT_CRASH_REASON
-from .e1 import is_missing_harness
-from .event_cause import is_unclear, script_ids
+from .configuration.step_texts import PLAN_FIX_CHECK_WHY, PLAN_FIXED_NOTE, SCRIPT_CRASH_REASON
+from .e1 import is_missing_harness, plan_gap
+from .event_cause import extra_round, is_unclear, script_ids
 from .event_links import reviewer_before
 from .report_marks import marks
 from .run import Run
 from .steps_dispatch import (
+    as_extra_round,
     capped,
     disp_reviewer,
     dispatch_task,
     lead_retry_prefix,
+    plan_fix,
     prereview_skip,
+    reviews_file,
     step_limit,
     tries_used_up,
 )
 from .steps_env import GATES_KIND, TEST_KIND, env_repair, env_repair_kind
-from .steps_gate import (
-    plan_gap,
-    run_gate,
-)
+from .steps_gate import run_gate
 from .steps_history import (
     TaskState,
+    failed_review_reports,
     hint,
+    plan_fault,
 )
 from .steps_phase import (
     is_webtest,
@@ -81,7 +88,7 @@ from .worktrees import job_diff
 def _after_dev(a, task, mine, rid, s, last):
     if last["verdict"] == DONE:
         repair_mode_changes(os.path.abspath(getattr(a, "dir", ".")), a.stage, task["id"])  # before the Test lines and the review see the modes
-        if testrun_on(a) and len(s.test_ids) < s.dev_done:  # the task's Test lines run by script after every dev DONE: the dev only edits
+        if testrun_on(a):  # the task's Test lines run by script after every dev DONE: the dev only edits
             return run_test_script(a, task, rid)
         return steps_review.quality_or_review(a, task, mine, rid, s)
     return _after_dev_other(a, task, mine, rid, s, last)
@@ -109,7 +116,7 @@ def _evidence_green(a, task, last):
 
 
 def _dev_stop(a, task, mine, rid, s, last):
-    """The dev verdicts that stop before the checks: no fix, an ESCALATE rerun, a plan gap,
+    """The dev verdicts that stop before the checks: no fix, an ESCALATE rerun, a plan gap (its plan fix),
     a BLOCKED on a reviewer finding with no change. None for the rest."""
     if (
         why := _no_fix(last)
@@ -119,11 +126,13 @@ def _dev_stop(a, task, mine, rid, s, last):
             "message": f"{task['id']}: {NO_FIX_ASK}: {why}; report {last['file']}. No further tries run. "
             "Decide: wait for the cause to be fixed (then `orch.py retry`), accept the risk (`orch.py skip`), or change the brief." + hint(a, task["id"]),
         }
+    if plan_gap(last):  # no dev of any model can fix the plan: the architect does, once, then the dev runs again (_after_plan_fix)
+        gap = _gap_text(last)
+        return plan_fix(a, task, mine, rid, last, f"PLAN GAP again after the architect fix: {gap}; report {last['file']}", gap)
     if last["verdict"] == ESCALATE and not (s.sonnet_dev or s.dev_esc > 1):
         # E1(b) and E4: the first dev ESCALATE with its reason moves the step to Sonnet once (e1.model_for); a missing harness stays on Haiku; a second one blocks to the lead below
         return dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
-    # a missing harness on the Haiku retry is a plan gap too (is_missing_harness)
-    if plan_gap(last) or is_missing_harness(last):  # Sonnet (or an owner-Sonnet task) also found a plan gap: the lead fixes the plan
+    if is_missing_harness(last):  # still missing after the Haiku retry: the lead adds it to the plan
         return {
             "action": "ask_main",
             "message": f"{task['id']}: PLAN GAP: {_gap_text(last)}; report {last['file']}" + hint(a, task["id"]),
@@ -202,8 +211,10 @@ def _script_followup(a, task, mine, rid, s, last):
     gates = script_ids(mine, CAUSE_ESCALATION_GATE)
     if last["id"] in gates:  # all of them at once: one per recursion level runs into the recursion limit
         return _next_step(a, task, [e for e in mine if e.get("id") not in gates], rid)
-    if last["id"] in script_ids(mine, CAUSE_VERIFY):  # the checks after a BLOCKED dev: green -> review, red -> the lead
-        return _after_verify(a, task, mine, rid, s, last)
+    # the check of a corrected task file; the checks after a BLOCKED dev
+    for cause, step in ((CAUSE_PLAN_FIX_CHECK, _after_plan_check), (CAUSE_VERIFY, _after_verify)):
+        if last["id"] in script_ids(mine, cause):
+            return step(a, task, mine, rid, s, last)
     if last["id"] in script_ids(mine, CAUSE_ENV_REPAIR_TEST, CAUSE_ENV_REPAIR_GATES):
         return _env_repair_followup(a, task, mine, rid, last)
     if last["id"] in script_ids(mine, CAUSE_DOCFIX):
@@ -304,18 +315,29 @@ def _after_test(a, task, mine, rid, s, last):
 
 
 def _test_fail_step(a, task, mine, rid, s, last):
-    """A red test run: an environment repair once, the lead for a STOP class or a red Sonnet, else one dev rework with the output."""
+    """A red test run: an environment repair once; the plan fix for a Test line that names no test; the lead for another STOP class; else the dev ladder."""
     if (env := _env_red(a, task, mine, rid, last, TEST_KIND)) is not None:
         return env
     repo = getattr(a, "dir", ".")
     cls, why = classify_test_run(read_text(last["file"]), os.path.join(repo, WORK_DIR, a.stage), task["id"], repo)
-    if cls in STOP:  # no dev retry and no Sonnet can fix a wrong Test line or a broken environment
+    if cls == PLAN:  # no test that exists or that the task makes
+        return plan_fix(a, task, mine, rid, last, f"test run failed after the architect fix, class {cls}: {why}; output {last['file']}", why)
+    if cls in STOP:  # no dev retry and no Sonnet can fix a broken environment
         return {"action": "ask_main", "message": f"{task['id']}: test run failed, class {cls}: {why}; output {last['file']}" + hint(a, task["id"])}
+    return _test_rework(a, task, mine, rid, s, last)
+
+
+def _test_rework(a, task, mine, rid, s, last):
+    """The dev rework of a red test run with its output; the lead after a red Sonnet; the plan fix where Sonnet would meet a Test line that selects nothing."""
     if s.sonnet_dev and _reworked_a_review(mine):  # the rework of a review broke a test it had green: one free round, then the lead
         return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
     if s.sonnet_dev:  # Sonnet tried already: the lead decides
         return {"action": "ask_main", "message": f"{task['id']}: Test lines still red after Sonnet; output {last['file']}" + hint(a, task["id"])}
-    return dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
+    d = dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
+    if d["model"] == MODEL_SONNET and nothing_selected(read_text(last["file"]), project(getattr(a, "dir", "."))[AFFECTED_EMPTY_EXITS_KEY]):
+        why = "a Test line of the task selects no test, also after the dev reworked it"  # a stronger dev meets the same line
+        return plan_fix(a, task, mine, rid, last, f"{why} and the architect fixed it; output {last['file']}", why)
+    return d
 
 
 def _reworked_a_review(mine) -> bool:
@@ -366,12 +388,42 @@ def _taskgates_fail_step(a, task, mine, rid, s, last):
     return dispatch_task(a, task, rid, "dev", rework=_taskgates_all(a, task, rid, fails), mine=mine)
 
 
-def _after_plan_fix(a, task, mine, rid, s, last):
+def _after_plan_fix(a, task, rid, last):
+    """The architect ended: the corrected task file is checked before anything runs on it."""
     if last["verdict"] != DONE:
         return {"action": "ask_main", "message": f"{task['id']}: the architect could not fix the plan error; report {last['file']}" + hint(a, task["id"])}
-    d = disp_reviewer(a, task, rid, mine)
-    if d["agent"] == "reviewer":
-        d["free"] = True  # the same code is judged against the fixed task file: not a reviewer try
+    return review_script(task, rid, PLAN_FIX_CHECK_WHY, plan_fix_check.command(a, task["id"]))
+
+
+def _after_plan_check(a, task, mine, rid, _s, last):
+    """The corrected task file was checked: a problem goes to the lead, else the step that found the fault runs again."""
+    if last["verdict"] != DONE:
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: the task file is still wrong after the architect fix; output {last['file']}" + hint(a, task["id"]),
+        }
+    asked = plan_fault(mine)
+    if asked and asked["role"] == "reviewer":
+        d = disp_reviewer(a, task, rid, mine)
+        if d["agent"] == "reviewer":
+            d["free"] = True  # the same code is judged against the fixed task file: not a reviewer try
+        return d
+    if asked and asked["id"] in script_ids(mine, CAUSE_TEST_RUN):  # the work is there: only the Test line was wrong
+        return run_test_script(a, task, rid)
+    return _dev_again(a, task, mine, rid, asked)
+
+
+def _dev_again(a, task, mine, rid, asked):
+    """The dev run after a plan fix, no dev try: it gets what the run that stopped had to answer, the extra round's file or the last
+    failed review. ASKED is the report that named the fault."""
+    run = next((e for e in reversed(mine) if e["ev"] == EV_DISPATCH and e["role"] == "dev"), None)
+    if run and extra_round(run):  # still the one extra round: same file, same mark in the log
+        d = as_extra_round(dispatch_task(a, task, rid, "dev", rework=reviews_file(a, task, run["id"]), free=True, mine=mine))
+    else:
+        open_reviews = failed_review_reports(mine)
+        d = dispatch_task(a, task, rid, "dev", rework=open_reviews[-1]["file"] if open_reviews else None, free=True, mine=mine)
+    if asked:
+        d["prompt"] += PLAN_FIXED_NOTE.format(report=asked["file"])
     return d
 
 
@@ -407,7 +459,7 @@ def _after_last(a, task, mine, rid, s, last):
             return {"action": "wait", "message": f"{last['id']} ({last['agent']} on {task['id']}) still running"}
         return never_reported(a, task, last)
     if last.get("role") == ARCHITECT:
-        return _after_plan_fix(a, task, mine, rid, s, last)
+        return _after_plan_fix(a, task, rid, last)
     if last.get("role") == "dev":
         return _after_dev(a, task, mine, rid, s, last)
     if last.get("role") == "script":

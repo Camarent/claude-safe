@@ -1155,6 +1155,7 @@
    "job_check",
    "scope",
    "docfix",
+   "plan_fix_check",
    "verify",
    "research_apply",
    "empty_diff",
@@ -1198,7 +1199,6 @@
   "facade.EV_SESSION_END": "session_end",
   "facade.EV_SETUP": "setup",
   "facade.EV_SKIP": "skip",
-  "facade.EXACT_FIX_LINE": "^\\s*EXACT-FIX:\\s*(\\S+):(\\d+)\\s+(\\S.*?)\\s*$",
   "facade.EXCLUDE_FILE": "info/exclude",
   "facade.EXIT_BLOCKED": 4,
   "facade.EXIT_CODES": {
@@ -2155,7 +2155,6 @@
   "facade.MARK_COUNTS": "counts",
   "facade.MARK_DIFF_SHA": "diff_sha",
   "facade.MARK_ESCALATE_REASON": "escalate_reason",
-  "facade.MARK_EXACT_FIX": "exact_fix",
   "facade.MARK_FINDINGS_ERROR": "findings_error",
   "facade.MARK_GAP_TASKS": "gap_tasks",
   "facade.MARK_GATE": "gate",
@@ -2166,7 +2165,6 @@
    "spec_conflict",
    "plan_gap",
    "no_fix",
-   "exact_fix",
    "need",
    "check_error",
    "diff_sha",
@@ -2208,9 +2206,6 @@
    },
    "escalate_reason": {
     "class": "str"
-   },
-   "exact_fix": {
-    "class": "bool"
    },
    "examination": {
     "class": "dict"

@@ -128,12 +128,6 @@ class E1EventTest(unittest.TestCase):
         ]
         self.assertEqual(e1.model_for("fix-gate", None, mine), (MODEL_HAIKU, None))
 
-    def test_exact_fix_line_is_anchored(self):
-        exact = self.write("exact.md", "EXACT-FIX: a.py:3 x = 1\n")
-        self.assertTrue(e1.is_exact_fix(report("r1", "reviewer", FAIL, exact)))
-        for text in ("the fix is a.py:3 x = 1, see EXACT-FIX above\n", "EXACT-FIX: a.py x = 1\n", "EXACT-FIX a.py:3 x = 1\n"):
-            self.assertFalse(e1.is_exact_fix(report("r1", "reviewer", FAIL, self.write("decoy.md", text))), text)
-
     def test_model_for_haiku_without_event(self):
         self.assertEqual(e1.model_for("dev", {"owner_sonnet": True}, []), (MODEL_HAIKU, None))
         self.assertEqual(e1.model_for("reviewer", {"review_sonnet": True}, []), (MODEL_HAIKU, None))
@@ -209,8 +203,8 @@ class RouteTest(_SeqBase):
         self.assertTrue(r["why"].startswith("E1(c)"))
 
 
-class ExactFixRoundTest(_SeqBase):
-    """A reviewer FAIL past the Haiku rework limit: one Sonnet extra round when its report holds an EXACT-FIX line, else BLOCKED to the lead."""
+class ExtraRoundTest(_SeqBase):
+    """A reviewer FAIL past the Haiku rework limit: one Sonnet extra round, then the lead."""
 
     def rfail(self, i, text):
         path = os.path.join(self.d, f"{i}.md")
@@ -226,19 +220,15 @@ class ExactFixRoundTest(_SeqBase):
     def two_fails(self, second):
         return [dev("d1"), done("d1"), rev("r1"), self.rfail("r1", "first\n"), dev("d2"), done("d2"), rev("r2"), self.rfail("r2", second)]
 
-    def test_exact_fix_fail_past_the_limit_gets_one_sonnet_round(self):
-        r = self.nxt(self.two_fails("second\nEXACT-FIX: a.py:3 x = 1\n"))
+    def test_fail_past_the_limit_gets_one_sonnet_round(self):
+        r = self.nxt(self.two_fails("second\n"))
         self.assertEqual((r["action"], r["role"], r["model"]), ("dispatch", "dev", MODEL_SONNET))
         self.assertTrue(r["why"].startswith("E1(a)"))
         self.assertIn(EXTRA_ROUND_WHY, r["why"])
 
-    def test_plain_fail_past_the_limit_goes_to_the_lead(self):
-        r = self.nxt(self.two_fails("second\n"))
-        self.assertEqual(r["action"], "ask_main")
-
-    def test_second_exact_fix_fail_after_the_extra_round_goes_to_the_lead(self):
-        extra = dispatch("d3", "dev", MODEL_SONNET, why=EXTRA_ROUND_WHY)
-        mine = [*self.two_fails("second\nEXACT-FIX: a.py:3 x = 1\n"), extra, done("d3"), rev("r3"), self.rfail("r3", "third\nEXACT-FIX: a.py:4 y = 2\n")]
+    def test_fail_after_the_extra_round_goes_to_the_lead(self):
+        extra = {**dispatch("d3", "dev", MODEL_SONNET, why=EXTRA_ROUND_WHY), "task": TASK["id"]}
+        mine = [*self.two_fails("second\n"), extra, done("d3"), rev("r3"), self.rfail("r3", "third\n")]
         self.assertEqual(self.nxt(mine)["action"], "ask_main")
 
 

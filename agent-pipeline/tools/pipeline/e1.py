@@ -2,7 +2,7 @@
 
 E1 events (`mine` = the task's events, the same list the task state reads):
   a  dev: the gate stayed red after the Haiku tries (red test/gate reports, or failed review rounds)
-  b  dev: the last dev report is ESCALATE (a missing-harness reason stays on Haiku, see is_missing_harness), or an earlier E1 dev dispatch keeps the task on Sonnet
+  b  dev: the last dev report is ESCALATE (a missing-harness reason stays on Haiku, see is_missing_harness; a plan gap goes to the plan fix, see plan_gap), or an earlier E1 dev dispatch keeps the task on Sonnet
   c  reviewer: a reviewer ESCALATE report exists; later reviewers stay on Sonnet
   d  fix-gate dev (role `fix-gate`, `mine` = the earlier fix-gate steps of the wave): an earlier fix dev ended BLOCKED or its re-merge FAILed
 No event means Haiku. This module imports nothing from steps: steps imports it.
@@ -11,6 +11,7 @@ No event means Haiku. This module imports nothing from steps: steps imports it.
 import re
 
 from .configuration import (
+    ARCHITECT,
     BLOCKED,
     CAUSE_E1A,
     CAUSE_E1B,
@@ -18,6 +19,7 @@ from .configuration import (
     CAUSE_E1D,
     CAUSE_TASK_GATES,
     CAUSE_TEST_RUN,
+    DONE,
     E1_WHY,
     ESCALATE,
     EV_DISPATCH,
@@ -30,12 +32,7 @@ from .configuration import (
     MODEL_SONNET,
 )
 from .event_cause import cause, script_ids
-from .report_marks import MARK_ESCALATE_REASON, MARK_EXACT_FIX, MARK_PLAN_ERROR, MARK_SPEC_CONFLICT, marks
-
-
-def is_exact_fix(report):
-    """True when reviewer FAIL report REPORT carries a one-line exact fix (`EXACT-FIX: <file>:<line> <text>`), the gate for the extra Sonnet round."""
-    return bool(marks(report)[MARK_EXACT_FIX])
+from .report_marks import MARK_ESCALATE_REASON, MARK_PLAN_ERROR, MARK_PLAN_GAP, MARK_SPEC_CONFLICT, marks
 
 
 def _sonnet_ids(mine, role):
@@ -65,9 +62,10 @@ def _failed_review_rounds(mine):
 
 
 def _red_gate_reports(mine):
-    """Red FAIL reports of the test run and the task gates."""
+    """Red FAIL reports of the test run and the task gates since the architect last corrected the task file: an older red may be a fault of that file."""
     ids = script_ids(mine, CAUSE_TEST_RUN, CAUSE_TASK_GATES)
-    return sum(1 for e in mine if e["ev"] == EV_REPORT and e["verdict"] == FAIL and e["id"] in ids)
+    fixed = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e["role"] == ARCHITECT and e["verdict"] == DONE), default=-1)
+    return sum(1 for e in mine[fixed + 1 :] if e["ev"] == EV_REPORT and e["verdict"] == FAIL and e["id"] in ids)
 
 
 def missing_harness_escalate(report) -> str | None:
@@ -86,10 +84,15 @@ def is_missing_harness(report) -> bool:
     return missing_harness_escalate(report) is not None
 
 
+def plan_gap(report) -> bool:
+    """True when dev report REPORT (ESCALATE or BLOCKED) names a fault of the plan: a plan fix answers it, never a stronger dev."""
+    return report["verdict"] in (ESCALATE, BLOCKED) and bool(marks(report)[MARK_PLAN_GAP])
+
+
 def _last_dev_escalates(mine):
-    """The last dev report of the task is an ESCALATE whose reason is no missing harness (that one gets a Haiku retry, then a plan gap)."""
+    """The last dev report of the task is an ESCALATE whose reason is no plan gap and no missing harness (that one gets a Haiku retry, then the lead)."""
     dev_reports = [e for e in mine if e["ev"] == EV_REPORT and e["role"] == "dev"]
-    return bool(dev_reports) and dev_reports[-1]["verdict"] == ESCALATE and not is_missing_harness(dev_reports[-1])
+    return bool(dev_reports) and dev_reports[-1]["verdict"] == ESCALATE and not (is_missing_harness(dev_reports[-1]) or plan_gap(dev_reports[-1]))
 
 
 def _sonnet_e1_dispatched(mine):

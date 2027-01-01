@@ -81,6 +81,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [examiner_checkout.py](../../agent-pipeline/tools/pipeline/examiner_checkout.py) - names what an examiner changed in the main checkout.
 - [feature_review.py](../../agent-pipeline/tools/pipeline/feature_review.py) - the plan review of one phase: reviewer, fix round and the step for the gaps still named.
 - [turn_caps.py](../../agent-pipeline/tools/pipeline/turn_caps.py) - turn cap of an auditor, reviewer or examiner session: its size, the text that names it and the hook that warns before it.
+- [plan_fix_check.py](../../agent-pipeline/tools/pipeline/plan_fix_check.py) - script step that checks a task file after the architect corrected it in the middle of a stage.
 - [review_size.py](../../agent-pipeline/tools/pipeline/review_size.py) - changed lines of a diff without generated files; the turn cap grows with them.
 - [unfinished.py](../../agent-pipeline/tools/pipeline/unfinished.py) - verdict of a check that its turn cap stopped: an `unchecked` list of a session that reached the warning, or a session cut with no report.
 - [audit_scan_phases.py](../../agent-pipeline/tools/pipeline/audit_scan_phases.py) - scans and open PR alerts before the audits.

@@ -320,7 +320,7 @@ E501	agent-pipeline/tools/pipeline/configuration/qrun.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/reviewer_output.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/serve.py	<module>	1
 E501	agent-pipeline/tools/pipeline/configuration/setting_parsers.py	<module>	1
-E501	agent-pipeline/tools/pipeline/configuration/status_marks.py	<module>	4
+E501	agent-pipeline/tools/pipeline/configuration/status_marks.py	<module>	3
 E501	agent-pipeline/tools/pipeline/configuration/step_texts.py	<module>	11
 E501	agent-pipeline/tools/pipeline/configuration/tuning.py	<module>	12
 E501	agent-pipeline/tools/pipeline/configuration/verdicts.py	<module>	4
@@ -689,7 +689,6 @@ E501	agent-pipeline/tools/pipeline/plan_testrun.py	_listed	1
 E501	agent-pipeline/tools/pipeline/plan_testrun.py	_named_on_line	1
 E501	agent-pipeline/tools/pipeline/plan_testrun.py	_new_package	1
 E501	agent-pipeline/tools/pipeline/plan_testrun.py	_run_line	1
-E501	agent-pipeline/tools/pipeline/plan_testrun.py	creates_tests	1
 E501	agent-pipeline/tools/pipeline/plan_testrun.py	judge	1
 E501	agent-pipeline/tools/pipeline/plan_testrun.py	predicted_with_deps	1
 E501	agent-pipeline/tools/pipeline/plan_testrun.py	setup_problem	1

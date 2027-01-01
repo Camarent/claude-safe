@@ -61,11 +61,13 @@ from .configuration import (
     project,
     test_env,
 )
+from .configuration.event_causes import EVENT_EXTRA_ROUND_KEY
 from .configuration.handoff import SYSTEM_KEY
 from .configuration.turn_limits import EV_TURN_LIMIT
 from .driver_script import SCRIPT_PREFIX as SCRIPT_PREFIX  # re-export: callers name the script step through driver
 from .driver_script import run_script, script_step_limit
 from .driver_script import script_timeout as script_timeout  # re-export, as above
+from .event_cause import extra_round
 from .plan_files import task_outputs, task_type
 from .providers import route_of
 from .steps_fields import escalate_reason, task_type_field
@@ -411,7 +413,11 @@ def _record_step(c, tasks: dict, out) -> None:
     d, u, rep = out
     tid = tasks.get(d["id"], "")
     tt = task_type_field(c.dir, c.stage, tid) if tid else ""
-    row = {**u, "task_type": tt} if tt else u  # the Type header of the task file; absent when the file has none
+    row = {
+        **u,
+        **({"task_type": tt} if tt else {}),
+        EVENT_EXTRA_ROUND_KEY: extra_round(d),
+    }  # task_type: the Type header of the task file, absent when it has none
     metrics.session_line(c, d["id"], d["agent"], d["model"], row, rep.get("verdict", ""), tid, rep.get("why", ""))
 
 

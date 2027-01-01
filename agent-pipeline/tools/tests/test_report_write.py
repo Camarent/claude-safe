@@ -73,7 +73,7 @@ class TaskReportTest(unittest.TestCase):
         self._refused(_input(), "dev", "None is not one of")
 
     def test_refuses_a_field_the_reader_would_drop(self):
-        for field in ({"counts": {"wrong": "1"}}, {"plan_gap": {"cause": "missing"}}, {"exact_fix": "yes"}, {"gap_tasks": "2"}):
+        for field in ({"counts": {"wrong": "1"}}, {"plan_gap": {"cause": "missing"}}, {"check_error": "yes"}, {"gap_tasks": "2"}):
             with self.subTest(field=field):
                 self._refused(_input(verdict="DONE", **field), "dev", f"wrong type or shape: {next(iter(field))}")
         self._refused(_input(verdict="PASS", unchecked="the UI"), "reviewer", "unchecked takes a list")

@@ -11,15 +11,17 @@ from .configuration import (
     PYTEST_NAME,
     PYTEST_NO_TESTS_EXIT,
 )
+from .plan_files import paths_in
 from .plan_testcmd import test_values
+from .plan_testrun import may_select_new
 from .shellwords import split_commands
-from .util import read_text
+from .util import read_text, strip_qrun_prefix
 
 
 def _is_pytest(part) -> bool:
-    """True when one shell command of a Test: line runs pytest: its first token has basename PYTEST_NAME (`pytest`), or `-m PYTEST_NAME` follows the first token (`python3 -m pytest`). A pytest word in the arguments does not count."""
+    """True when one shell command of a Test: line runs pytest: its first token has basename PYTEST_NAME (`.venv/bin/pytest`), or `-m PYTEST_NAME` follows the first token (`python3 -m pytest`). The qrun prefix does not count, nor does a pytest word in the arguments."""
     try:
-        toks = shlex.split(part)
+        toks = shlex.split(strip_qrun_prefix(part))
     except ValueError:
         return False
     if not toks:
@@ -57,6 +59,6 @@ def collect_problems(d, tid, repo) -> list[str]:
             if not os.path.isdir(repo):
                 probs.append(f"{tid}: Test line runs `{part.strip()}` but repo checkout {repo} is missing: cannot collect it")
                 continue
-            if _collect_code(part, repo) == PYTEST_NO_TESTS_EXIT:
+            if _collect_code(part, repo) == PYTEST_NO_TESTS_EXIT and not may_select_new(part, paths_in(text)):
                 probs.append(f"{tid}: Test line runs `{part.strip()}` and selects zero tests (pytest collects none): fix the selector or the marker")
     return probs

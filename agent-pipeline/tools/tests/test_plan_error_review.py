@@ -43,7 +43,10 @@ class PlanErrorTest(_SeqBase):
     def test_after_architect_done_reviewer_free(self):
         evs = [dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2", "PLAN-ERROR: x\n"), self.architect("a3")]
         evs.append(ev("report", id="a3", role="architect", verdict="DONE", file="p.md"))
-        r = self.nxt(evs)
+        check = self.nxt(evs)
+        self.assertEqual(check["agent"], "script")  # the corrected task file first
+        evs += [ev("dispatch", id="c1", agent="script", role="script", model=None, why=check["why"])]
+        r = self.nxt([*evs, ev("report", id="c1", role="script", verdict="DONE", file="c.md")])
         self.assertEqual((r["action"], r["agent"], r["free"]), ("dispatch", "reviewer", True))
 
     def test_after_architect_blocked_asks_lead(self):

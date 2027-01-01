@@ -13,6 +13,7 @@ from .configuration import (
     EVENT_KIND_KEY,
     EVENT_KINDS,
     EVENT_KNOWN_KEY,
+    EVENT_TASK_FILES_KEY,
     FIX_PLAN,
     KIND_AUDIT,
     KIND_FIX_PLAN,
@@ -22,7 +23,7 @@ from .configuration import (
     WORK_DIR,
 )
 from .configuration.handoff import HANDOFF_ASKED_KEY
-from .plan_files import plan_digest, task_type
+from .plan_files import plan_digest, task_digests, task_type
 from .task_text import mark_fix_origin, task_ids
 from .util import read_text, work_path
 
@@ -100,11 +101,13 @@ def step_kind(e, kinds=None) -> str:
 
 def fix_round_fields(w, evs, d) -> dict:
     """-> the event fields of dispatch D of stage folder W: a fix-plan architect round carries its plan digest
-    and its known task ids (EVENT_KNOWN_KEY).
+    and its known task ids (EVENT_KNOWN_KEY); a round on one task file (steps_dispatch.plan_fix) carries the digest of every task file (EVENT_TASK_FILES_KEY).
     Any dispatch carries what its brief asked the session to answer (ASKED_KEYS)."""
     asked = {key: d[key] for key in ASKED_KEYS if key in d}
-    if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN:
+    if d["role"] != ARCHITECT:
         return asked
+    if step_kind(d) != KIND_FIX_PLAN:
+        return {EVENT_TASK_FILES_KEY: task_digests(w), **asked}
     return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w), **asked}
 
 

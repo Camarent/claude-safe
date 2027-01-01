@@ -38,7 +38,7 @@ class SearchUnits(unittest.TestCase):
         p = os.path.join(d, "s.jsonl")
 
         def use(n, i):
-            return {"message": {"content": [{"type": "tool_use", "name": n, "input": i}, "junk"]}}
+            return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": n, "input": i}, "junk"]}}
 
         rows = [
             use("Bash", {"command": "lp find x"}),

@@ -380,24 +380,25 @@ class TaskGatesScriptTest(unittest.TestCase):
 
 
 class StraightToSonnetTest(_SeqBase):
-    """PLAN GAP and the first-run no-edit ESCALATE skip the Haiku retry and the local judge gate."""
+    """A first-run no-edit ESCALATE skips the Haiku retry and the local judge gate; a PLAN GAP goes to no dev at all."""
 
     def esc(self, text):
         f = Path(self.d, "esc.md")
         f.write_text(text, encoding="utf-8")
         return ev("report", id="a1", role="dev", verdict="ESCALATE", file=str(f))
 
-    def test_plan_gap_goes_straight_to_sonnet_even_with_judge_on(self):
+    def test_plan_gap_goes_to_the_plan_fix_even_with_judge_on(self):
         self.cfg(gate=True)
         r = self.nxt([dev("a1"), self.esc("VERDICT: ESCALATE\nESCALATE: PLAN GAP: no unit in records, core.js:12\n")])
-        self.assertEqual(self.who(r), ("dispatch", "dev", "sonnet"))  # no judge script in between
-        self.assertIn("Rework: fix the findings in " + str(Path(self.d, "esc.md")), r["prompt"])
+        self.assertEqual(self.who(r), ("dispatch", "architect", None))  # no judge script in between
+        self.assertIn("no unit in records, core.js:12", r["prompt"])
 
-    def test_plan_gap_from_sonnet_asks_the_lead_with_the_text(self):
+    def test_plan_gap_after_the_plan_fix_asks_the_lead_with_the_text(self):
         e = self.esc("ESCALATE: PLAN GAP: no unit in records, core.js:12\n")
-        r = self.nxt([dev("a1", "sonnet"), e])
+        fixed = ev("report", id="a0", role="architect", verdict="DONE", file="p.md")
+        r = self.nxt([fixed, dev("a1"), e])
         self.assertEqual(r["action"], "ask_main")
-        self.assertIn("PLAN GAP: no unit in records", r["message"])
+        self.assertIn("PLAN GAP again after the architect fix: no unit in records", r["message"])
 
     def test_escalate_with_reason_goes_to_sonnet_once(self):
         # E1(b): a dev ESCALATE naming a reason moves the step to Sonnet

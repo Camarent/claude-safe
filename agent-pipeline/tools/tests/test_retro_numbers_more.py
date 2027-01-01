@@ -49,6 +49,11 @@ class Scan(Tmp):
         call = use(1, "Grep", {"pattern": "x"})
         self.assertEqual(scan(self.write("t.jsonl", [call, {**call, "type": "api-request-blob"}, use(2, "Grep", {"pattern": "y"})]))["grep"], 2)
 
+    def test_a_result_logged_in_two_records_counts_once(self):
+        read = [use(1, "Read", {"file_path": "/a.py"}), result(1, "x" * 40_000)]
+        copies = [{**r, "type": "api-request-blob"} for r in read]
+        self.assertEqual(scan(self.write("t.jsonl", [*read, *copies]))["big_reads"], [("/a.py", 40_000)])
+
     def test_junk_tools_and_sizes(self):
         big = "x" * 40_000
         p = self.write(
