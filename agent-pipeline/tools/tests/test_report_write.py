@@ -90,6 +90,18 @@ class TaskReportTest(unittest.TestCase):
         self._refused(_input(verdict="FAIL", findings=[WRONG]), "reviewer", "needs its finding in the text")
         self._refused(_input("not sure", verdict="ESCALATE"), "reviewer", "needs its finding in the text")
 
+    def test_a_dev_escalate_says_what_stopped_it(self):
+        text = "ESCALATE: the e2e test is not written"
+        self._refused(_input(text, verdict="ESCALATE"), "dev", "needs the field escalate_kind")
+        self._refused(_input(text, verdict="ESCALATE", escalate_kind="budget"), "dev", "escalate_kind takes one of stuck, size")
+        self._refused(_input(text, verdict="ESCALATE", escalate_kind="size"), "dev", "no reason to stop: go on with the work that is left")
+        self.assertIn(text, task_report(_input(text, verdict="ESCALATE", escalate_kind="stuck"), "dev"))
+
+    def test_a_plan_gap_and_the_escalate_of_another_role_need_no_kind(self):
+        self.assertTrue(task_report(_input("ESCALATE: PLAN GAP: missing: no task makes load()", verdict="ESCALATE"), "dev"))
+        self.assertTrue(task_report(_input("x", verdict="ESCALATE", plan_gap={"cause": "missing", "text": "load()"}), "dev"))
+        self.assertTrue(task_report(_input("a.py:3 is wrong", verdict="ESCALATE"), "reviewer"))
+
     def test_refuses_a_second_verdict_or_block_in_the_body(self):
         self._refused(_input("VERDICT: BLOCKED\nx", verdict="DONE"), "dev", "leave the VERDICT line out")
         self._refused(_input(f"x\n```{STATUS_FENCE}\n{{}}\n```", verdict="DONE"), "dev", "status block of its own")
@@ -409,7 +421,8 @@ class CommandTest(unittest.TestCase):
         env = self._dev_task("C2: mutation: skip the rule")
         for role, word in (("dev", "BLOCKED"), ("dev", "ESCALATE"), ("reviewer", "PASS")):
             with self.subTest(role=role, verdict=word):
-                self.assertEqual(self._run(_input("needs a key", verdict=word), **{**env, ENV_AGENT_KIND: role}), (0, ""))
+                kind = {"escalate_kind": "stuck"} if word == "ESCALATE" else {}
+                self.assertEqual(self._run(_input("needs a key", verdict=word, **kind), **{**env, ENV_AGENT_KIND: role}), (0, ""))
 
     def test_text_a_shell_check_would_refuse_reaches_the_report_unchanged(self):
         hostile = "{\"a\": 1} {'b': 2} `ls` $(id) ${HOME} it's\n# head\n\\ \\\n> /etc/x < y && z | w; <<'REPORT_END'\nREPORT_END\n\"open"

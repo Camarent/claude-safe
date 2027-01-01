@@ -12,14 +12,14 @@ One file, `pipeline.json`, in the root of the repo. It states facts about the pr
 
 ## The keys
 
-Every key is optional. These stop a run with an error that names the file and the key: an unknown key inside a block, an unknown field of a check, a value of the wrong kind, a key that stands twice, and a top-level key that is a known one in other case or one letter away (`Checks`, `check`). Any other unknown top-level key is ignored, and the start commands name it.
+Every key is optional. These stop a run with an error that names the file and the key: an unknown key inside a block, an unknown field of a check, a value of the wrong kind, a file that is not valid JSON, a key that stands twice, and a top-level key that is a known one in other case or one letter away (`Checks`, `check`). Any other unknown top-level key is ignored, and the start commands name it.
 
 In a file with one of these keys (`guidelines` and `release` alone do not count) parallel tasks each work in their own checkout. An old file needs `"worktrees": true` for that; `"worktrees": false` switches it off in both forms.
 
 | Key | Meaning | Example |
 |---|---|---|
 | **Identity and layout** | | |
-| `env` | Variables every command needs. Each value is read as a path: a relative one counts from the repo | `{"APP_CONFIG": "test.toml"}` |
+| `env` | Variables every command needs. `.`, `..` and a value with a `/` are paths, and a relative one counts from the repo: write `./<file>` for a file in the root. A URL and a plain word stay as written | `{"APP_CONFIG": "./<file>", "MODE": "test"}` |
 | `tools` | Programs an agent may run beyond those the pipeline allows. An entry is the first words of a command; a `/` at the end means anything in that folder | `["wasm-pack", "bash tests/"]` |
 | `seed` | Build outputs to copy into a fresh checkout | `["<build folder>/app"]` |
 | `nested_repos` | `dir`: folder of git repos inside this one, with a `/` at the end. `ignore`: paths those repos must ignore | `{"dir": "workspace/", "ignore": ["tmp"]}` |

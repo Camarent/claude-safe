@@ -114,7 +114,7 @@ VIBE_STOP_NOTICE = "Stopped the turn: "  # the journal notice Vibe writes when a
 VIBE_BLOCKED_MARK = "vibe blocked"  # the first words of the answer a stopped run prints: provider_vibe.py reads it as a clean failure
 VIBE_TURN_CAP_MARK = "vibe ended without a final answer"  # the error of a run that ended with no answer (the turn cap): provider_vibe.py writes it, routed_session.py escalates it
 # the brief line `turns <= N` (render_task, plan_derive.py); provider_vibe.run caps the vibe run's --max-turns at N when N is smaller than the route row
-BRIEF_TURNS_RE = r"^turns <= (\d+)\s*$"
+BRIEF_TURNS_RE = r"^turns <= (\d+)[ \t]*$"
 INSTALLED_FOLDER = re.compile(
     r"(?<![\w.])(?:/root|~)/\.claude/([\w.-]+)((?:/[\w.-]+)*)"
 )  # a folder or file of the installed pipeline home as the agent files write it (vibe_prompt.readable_paths names the real folder)

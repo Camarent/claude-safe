@@ -66,6 +66,19 @@ class ReadersTest(FolderTest):
             self.assertRegex(err.getvalue(), r"^qrun: nothing was run: pipeline\.json: `(limits\.command_s|Env)`")
         self.assertFalse(ran.exists())
 
+    def test_qrun_runs_nothing_on_a_file_that_is_not_valid_json(self):
+        ran = Path(self.root, "ran")
+        Path(self.root, "pipeline.json").write_text('{"env": {"FOO": "b"},}', encoding="utf-8")
+        with contextlib.chdir(self.root), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(qrun.main(["--", "touch", str(ran)]), 2)
+        self.assertIn(f"qrun: nothing was run: {self.root}/pipeline.json: not valid JSON", err.getvalue())
+        self.assertFalse(ran.exists())
+
+    def test_qrun_makes_only_a_path_absolute(self):
+        self.write({"env": {"QT_WORD": "plain", "QT_PATH": "conf/a.toml", "QT_URL": "http://host/x", "QT_HERE": "."}})
+        with contextlib.chdir(self.root):
+            self.assertEqual(qrun._test_env(), {"QT_WORD": "plain", "QT_PATH": f"{self.root}/conf/a.toml", "QT_URL": "http://host/x", "QT_HERE": self.root})
+
     def test_cmd_guard_reads_the_runners_of_a_mixed_file(self):
         self.write({"checks": {"task": [CHECK]}, "test_runners": ["zig test"]})
         os.environ[cmd_guard.ENV_PROJECT_DIR] = self.root

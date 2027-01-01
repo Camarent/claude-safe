@@ -55,7 +55,7 @@ class QrunRunnerEnvTest(unittest.TestCase):
 class TestEnvAcceptanceRootTest(unittest.TestCase):
     def test_acceptance_worktree_is_the_test_env_root(self):
         t = os.path.realpath(tracked_mkdtemp())
-        json.dump({"repo": "kit", "test_env": {TEST_ENV_VAR: "lib"}}, open(f"{t}/pipeline.json", "w"))
+        json.dump({"repo": "kit", "test_env": {TEST_ENV_VAR: "./lib"}}, open(f"{t}/pipeline.json", "w"))
         os.makedirs(f"{t}/kit")
         acc = f"{t}/acc-tmp"
         os.makedirs(acc)

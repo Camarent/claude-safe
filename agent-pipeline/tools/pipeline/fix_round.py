@@ -8,6 +8,7 @@ from .configuration import (
     EV_SKIP,
     EVENT_KNOWN_KEY,
     KIND_FIX_PLAN,
+    MANUAL_RETRY_KEY,
     PLAN_CHECK_RETRY,
 )
 from .steps_fields import step_kind
@@ -28,6 +29,29 @@ def round_tasks(evs: list[dict], step: str, now: list[str]) -> list[str]:
             end = next((e[EVENT_KNOWN_KEY] for e in rounds[i + 1 :] if e["task"] != step), now)
             added |= set(end) - set(d[EVENT_KNOWN_KEY])
     return [tid for tid in now if tid in added]
+
+
+def since_lead_reset(evs: list[dict], step: str) -> list[dict]:
+    """-> the events of fix-plan round STEP since the lead (or the fixer) last reset it, from the whole log: a run that the start check sent back, or that a
+    restarted driver repeats, is no reset, so what is counted here stays bounded."""
+    mine = [e for e in evs if e.get("task") == step]
+    reset = max((i for i, e in enumerate(mine) if e.get("ev") == EV_RETRY and e.get(MANUAL_RETRY_KEY)), default=-1)
+    return mine[reset + 1 :]
+
+
+def _sent_back(evs: list[dict], step: str) -> list[dict]:
+    """-> the retry events by which the start check sent the plan of round STEP back since the last lead reset."""
+    return [e for e in since_lead_reset(evs, step) if e.get("ev") == EV_RETRY and e.get(PLAN_CHECK_RETRY)]
+
+
+def failed_checks(evs: list[dict], step: str) -> int:
+    """-> how many plans of round STEP the start check sent back since the last lead reset."""
+    return len(_sent_back(evs, step))
+
+
+def check_note(evs: list[dict], step: str) -> str:
+    """-> what the start check said of the last plan of round STEP, while that plan is still to be written again; "" otherwise."""
+    return _sent_back(evs, step)[-1]["note"] if step in open_rounds(evs) and failed_checks(evs, step) else ""
 
 
 def open_rounds(evs: list[dict]) -> list[str]:

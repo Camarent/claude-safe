@@ -22,13 +22,24 @@ from .configuration import (
 )
 from .configuration.entry_flow import EXAMINER_STEP_PREFIX, UNCHECKED_KEY
 from .configuration.event_causes import CODE_STUB
-from .configuration.status_marks import FINDINGS_KEY, MARK_DROPPED, MARK_FINDINGS_ERROR, MARK_SHAPES, MARK_TYPES, MARK_VERDICT
-from .configuration.verdicts import AUDITORS, CLEAN, EXAMINER, FIXES, REVIEWER, ROLES, VERDICT_STRICTNESS
+from .configuration.status_marks import (
+    ESCALATE_SIZE,
+    ESCALATE_STUCK,
+    FINDINGS_KEY,
+    MARK_DROPPED,
+    MARK_ESCALATE_KIND,
+    MARK_FINDINGS_ERROR,
+    MARK_PLAN_GAP,
+    MARK_SHAPES,
+    MARK_TYPES,
+    MARK_VERDICT,
+)
+from .configuration.verdicts import AUDITORS, CLEAN, DEV, EXAMINER, FIXES, REVIEWER, ROLES, VERDICT_STRICTNESS
 from .event_cause import code_of_reason
 from .examiner import report_fault
 from .fixer_report import HEADER_FIELDS, parse_header, report_decision, report_files, report_root_cause
 from .open_findings import answer_fault, dropped, named, ref, review_fault
-from .report_marks import status_fence
+from .report_marks import record_marks, status_fence
 from .verdicts import status_block, verdict
 
 STATUS_KEYS = (MARK_VERDICT, FINDINGS_KEY, UNCHECKED_KEY, *(key for key in MARK_TYPES if key != MARK_FINDINGS_ERROR))  # what an agent may give
@@ -103,9 +114,28 @@ def task_report(raw: str, role: str = "", step: str = "", asked: list[dict] | No
             raise ReportError(f"the driver reads this {word} report as {read}: {reason}")
     if role == EXAMINER and step.startswith(EXAMINER_STEP_PREFIX) and (fault := report_fault(text, word)):
         raise ReportError(fault)
+    if role == DEV and word == ESCALATE and (fault := _escalate_fault(text, fields.get(MARK_ESCALATE_KIND, ""))):
+        raise ReportError(fault)
     if fault := _answer_fault(role, text, word, asked):
         raise ReportError(fault)
     return text
+
+
+def _escalate_fault(text: str, kind: str) -> str:
+    """-> why the ESCALATE of a dev with report TEXT, stopped by KIND, is refused; "" when it stands. Size alone never counts."""
+    if record_marks(text, ESCALATE)[MARK_PLAN_GAP]:
+        return ""
+    if not kind:
+        return (
+            f"an ESCALATE needs the field {MARK_ESCALATE_KIND}: `{ESCALATE_STUCK}` when a test stays red or you see no way to do a part, "
+            f"`{ESCALATE_SIZE}` when only work is left"
+        )
+    if kind == ESCALATE_SIZE:
+        return (
+            "turns, context, time and the size of the task are no reason to stop: go on with the work that is left, part by part, "
+            "and commit each part when its tests pass"
+        )
+    return ""
 
 
 def _answer_fault(role: str, text: str, word: str, asked: list[dict] | None) -> str:

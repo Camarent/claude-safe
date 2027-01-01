@@ -5,7 +5,18 @@ from typing import Any
 
 from .configuration.handoff import HANDOFF_KEY, HANDOFF_LINE_CHARS, HANDOFF_MAX_LINES, HANDOFF_NONE
 from .configuration.review_ready import CLAIMS_KEY, STILL_USED_KEY
-from .configuration.status_marks import EARLIER_ANSWERS, FINDING_ID_KEY, MANUAL_ANSWERS, MARK_DROPPED, MARK_EARLIER, MARK_GATE, MARK_MANUAL, MARK_PLAN_GAP
+from .configuration.status_marks import (
+    EARLIER_ANSWERS,
+    ESCALATE_KINDS,
+    FINDING_ID_KEY,
+    MANUAL_ANSWERS,
+    MARK_DROPPED,
+    MARK_EARLIER,
+    MARK_ESCALATE_KIND,
+    MARK_GATE,
+    MARK_MANUAL,
+    MARK_PLAN_GAP,
+)
 
 
 def _is_manual_row(row: object) -> bool:
@@ -50,6 +61,7 @@ SHAPES: dict[str, Callable[[Any], bool]] = {
     MARK_MANUAL: lambda value: all(map(_is_manual_row, value)),
     MARK_EARLIER: lambda value: all(_is_answer_row(row, EARLIER_ANSWERS) for row in value),
     MARK_DROPPED: lambda value: all(map(_is_answer_row, value)),
+    MARK_ESCALATE_KIND: lambda value: value in ESCALATE_KINDS,
     CLAIMS_KEY: lambda value: all(map(_is_claim, value.values())),
     STILL_USED_KEY: lambda value: all(map(_is_text, value.values())),
     HANDOFF_KEY: _is_handoff,

@@ -157,6 +157,14 @@ def _older_defects(root: str, stage: str) -> set[str]:
         return set()
 
 
+def left_out(evs: list[dict], step: str, texts: dict[str, str]) -> list[dict]:
+    """-> the findings fix-plan round STEP was asked for that no task of TEXTS names and its reports do not drop."""
+    asked = asked_of(evs, step) or []
+    done = set(drops_of(evs, step, asked)).union(*(answered_by(text, asked) for text in texts.values()))
+    # a whole report has nothing to name in an empty plan: the re-audit judges that report again
+    return [row for row in asked if ref(row) not in done and (texts or row["id"] != WHOLE_REPORT)]
+
+
 def cover_problems(root: str, stage: str, evs: list[dict], step: str, texts: dict[str, str]) -> list[str]:
     """-> the problems of fix-plan round STEP, TEXTS being the task files it added: one `fix-cover:` per finding it was asked for that no task names and its
     report does not drop, and one `fix-notes:` when more than one task names no finding."""
@@ -164,13 +172,10 @@ def cover_problems(root: str, stage: str, evs: list[dict], step: str, texts: dic
     if asked is None:
         return []
     by_task = {tid: answered_by(text, asked) for tid, text in texts.items()}
-    done = set(drops_of(evs, step, asked)).union(*by_task.values())
-    due = [row for row in asked if texts or row["id"] != WHOLE_REPORT]  # nothing to name in an empty plan: the re-audit judges that report again
     probs = [
         f"{FIX_COVER_PREFIX} no fix task has `{ANSWERS_HEADER}: {ref(row)}` ({row['severity']}: {row['text']}): plan it, or drop it with a reason in "
         f'"{MARK_DROPPED}" of your report when the code proves it wrong'
-        for row in due
-        if ref(row) not in done
+        for row in left_out(evs, step, texts)
     ]
     older = _older_defects(root, stage)
     small = [tid for tid, names in by_task.items() if not names and not notes_of(texts[tid]) & older]

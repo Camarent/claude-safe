@@ -6,7 +6,7 @@ the code does not know raises ProviderConfigError: a config error, never a silen
 
 from .configuration.event_causes import KIND_FIX_PLAN
 from .configuration.literals import CLAUDE_PROVIDER, KNOWN_PROVIDERS, tool_setting
-from .configuration.models import MODEL_SONNET
+from .configuration.models import MODEL_OPUS, MODEL_SONNET
 from .configuration.verdicts import ARCHITECT, DEV, DOCS_WRITER, FINAL_DOCS, FIX_PLAN, PLAN_REVIEWER
 from .steps_fields import step_kind
 
@@ -48,7 +48,8 @@ def route(role, tier):
 def route_of(d):
     """-> (role, tier) the session of dispatch d runs under. A Haiku dev is tier 1, which has no route row, so it stays on claude;
     a Sonnet dev (an E1 step) is tier 2, the dev route row that takes over. Docs, plan review and fix-plan architect steps have
-    no tier. (None, None) for every other dispatch: reviewers, auditors and the other architects keep the claude path."""
+    no tier. (None, None) for every other dispatch: reviewers, auditors and the other architects keep the claude path, and so does a fix plan on
+    Opus, the run after its routed model failed."""
     agent = d["agent"]
     if agent == DEV:
         return DEV, (2 if d.get("model") == MODEL_SONNET else 1)
@@ -56,7 +57,7 @@ def route_of(d):
         return FINAL_DOCS, None
     if agent == PLAN_REVIEWER:
         return PLAN_REVIEWER, None
-    if agent == ARCHITECT and step_kind(d) == KIND_FIX_PLAN:
+    if agent == ARCHITECT and step_kind(d) == KIND_FIX_PLAN and d.get("model") != MODEL_OPUS:
         return FIX_PLAN, None
     return None, None
 

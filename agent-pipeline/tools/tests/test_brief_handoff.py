@@ -115,7 +115,7 @@ class HandoffReport(_Stage):
         self.assertEqual(self.write(d), (0, ""))
 
     def test_an_escalate_owes_no_note(self):
-        self.assertEqual(self.write(self.dispatch("task-1"), "ESCALATE"), (0, ""))
+        self.assertEqual(self.write(self.dispatch("task-1"), "ESCALATE", escalate_kind="stuck"), (0, ""))
 
     def test_a_reviewer_is_not_asked(self):
         self.dispatch("task-1", "reviewer")
@@ -196,6 +196,16 @@ class BriefText(_Stage):
                     self.assertEqual(rule in d[SYSTEM_KEY], role == DEV)
                 self.assertNotIn("RUST-RULE", d[SYSTEM_KEY])
                 self.assertEqual([path in d["prompt"] for path in files], [role == REVIEWER] * 2)  # a reviewer gets the names
+
+    def test_the_planners_size_estimate_is_in_no_brief(self):
+        path = self.stage / "task-1.md"
+        task = path.read_text(encoding="utf-8").strip()
+        path.write_text(f"{task}\nturns <= 25\nReply in 3 lines.\n", encoding="utf-8")
+        for role in (DEV, REVIEWER):
+            with self.subTest(role=role):
+                prompt = self.dispatch("task-1", role)["prompt"]
+                self.assertIn(f"\n{task}\nReply in 3 lines.\n{TASK_TEXT_END}\n", prompt)
+                self.assertNotIn("turns <=", prompt)
 
     def test_two_tasks_get_the_same_system_text_word_for_word(self):
         for role in (DEV, REVIEWER):
