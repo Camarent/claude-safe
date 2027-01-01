@@ -163,16 +163,19 @@ def outside(why_path, root):
     return f"Reviewer sessions may write only inside the job worktree {root} or {where}; {why_path} is outside both. Write scratch files under {s or 'the stage scratch dir'}; edit the job worktree only, never the main checkout or another folder."
 
 
-def _misplaced_report_why(path, real, report):
-    """-> deny text when PATH (resolved: REAL) has the name of the session's own report file REPORT or of its input file; '' otherwise."""
-    if not report or os.path.basename(real) not in map(os.path.basename, (report, report_input_path(report))):
+def misplaced_report_why(path, cwd, report):
+    """-> deny text when PATH (a file the Edit/Write tool names) has the name of the session's own report file REPORT or of its input file, but is in any
+    other folder: the text names the right path. '' otherwise."""
+    real = resolve(path, cwd)
+    own = [os.path.realpath(p) for p in (report, report_input_path(report))] if report else []
+    if real in own or os.path.basename(real) not in map(os.path.basename, own):
         return ""
     return REPORT_PLACE_WHY.format(path=path, source=report_input_path(report), command=REPORT_WRITE_CMD)
 
 
-def main_checkout_why(path, cwd, report=""):
+def main_checkout_why(path, cwd):
     """Deny text when PATH (a file the Edit/Write tool names) is in the main checkout of the linked worktree CWD is in, outside that worktree; '' otherwise
-    (never raises). REPORT: the session's own report file; a try to write it, or its input file, in a wrong folder is told the right path."""
+    (never raises)."""
     try:
         out = subprocess.run(
             [GIT_BIN, "-C", cwd, "rev-parse", "--git-dir", "--git-common-dir", "--show-toplevel"],
@@ -198,7 +201,7 @@ def main_checkout_why(path, cwd, report=""):
     ):  # both reports live in the main checkout's .work/ by design
         return ""
     rel = os.path.relpath(real, main)  # the same file, as a path inside the worktree
-    return _misplaced_report_why(path, real, report) or (
+    return (
         f"Edit the job worktree, not the main checkout: {path} is in {main}, outside this worktree {top}. "
         f"Use the worktree-relative path {rel} (under {top}) instead."
     )

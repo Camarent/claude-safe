@@ -51,12 +51,19 @@ class ReportMainPathTest(unittest.TestCase):
 
     def test_a_report_input_in_a_wrong_folder_is_told_the_real_path(self):
         report = f"{self.main}/{WORK_DIR}/s/reports/report-a1.md"
-        for name in ("report-a1.md.in", "report-a1.md"):
-            wrong = f"{self.main}/.wt/s/reports/{name}"
+        folders = (
+            f"{self.main}/.wt/s/reports",
+            f"{self.main}/.wt/{WORK_DIR}/s/reports",
+            f"{self.wt}/{WORK_DIR}/s/reports",
+            f"{self.main}/{WORK_DIR}/other/reports",
+            self.t,
+        )
+        for wrong in (f"{folder}/{name}" for folder in folders for name in ("report-a1.md.in", "report-a1.md")):
             out = self.hook(wrong, report)
-            self.assertIn(f"Write your report input to {report_input_path(report)} ", out, name)
-            self.assertNotIn("worktree-relative", out, name)
-        self.assertEqual(self.hook(report_input_path(report), report), "", "the path it names is allowed")
+            self.assertIn(f"Write your report input to {report_input_path(report)} ", out, wrong)
+            self.assertNotIn("worktree-relative", out, wrong)
+        for right in (report, report_input_path(report), f"{self.wt}/src/a.py", f"{self.t}/notes.md"):
+            self.assertEqual(self.hook(right, report), "", right)
         self.assertIn("worktree-relative", self.hook(f"{self.main}/src/a.py", report), "another file keeps its own text")
 
     def hook(self, path, report):

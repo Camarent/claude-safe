@@ -214,6 +214,18 @@ class DriverRolesTest(Tmp):
         self.assertIn("dev 'task-1' peak context 160k", text)
         self.assertIn("per role dev 0/10 (0%), examiner 0/10 (0%)", text)
 
+    def test_with_a_repo_each_session_of_the_stage_counts_once_wherever_it_worked(self):
+        folder = Path(self.d, "projects", "p")
+        folder.mkdir(parents=True)
+        repo, sids = os.path.join(self.d, "repo"), {}
+        for sid, cwd in (("sid-a", repo), ("sid-b", os.path.join(self.d, "elsewhere"))):
+            usage = {"input_tokens": 5, "cache_read_input_tokens": 160_000, "output_tokens": 1}
+            (folder / f"{sid}.jsonl").write_text(json.dumps({"type": "assistant", "cwd": cwd, "message": {"id": "m1", "usage": usage}}) + "\n")
+            sids[sid] = {"agentType": "dev", "description": sid}
+        sig, rows, _total = rn.analyse([str(folder.parent)], 0.0, sids, repo)
+        self.assertEqual(sorted(row[:2] for row in rows), [("dev", "sid-a"), ("dev", "sid-b")])
+        self.assertNotIn("lead", rn.render(sig, rows, 0))
+
 
 class RecallLinesTest(unittest.TestCase):
     def test_line_for_good_and_bad_and_none(self):

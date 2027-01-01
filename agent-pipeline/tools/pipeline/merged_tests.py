@@ -1,22 +1,24 @@
 """Which merged tasks' Test lines run: at a merge those of its own tasks and of the earlier tasks that changed a file which changed since the last green
 merge, at the final test and before landing those of every merged task.
 
-MERGED_FILES_LOG keeps three facts per stage: the files each task changed in the work branch, and the commit of every repo at the last green merge and at
-the last run in which the lines of every merged task were green. What is not known there (a hand merge, a merge that was cut off, a record from
-before this file) counts as a shared file."""
+MERGED_FILES_LOG keeps four facts per stage: the files each task changed in the work branch, the commits that hold its work, and the commit of every repo
+at the last green merge and at the last run in which the lines of every merged task were green. What is not known
+there (a hand merge, a merge that was cut off, a record from before this file) counts as a shared file."""
 
 import contextlib
 import json
 import os
+import subprocess
 from collections.abc import Collection, Generator, Iterable
 from pathlib import Path
 
-from . import util, worktree_base, worktree_marks, worktree_merge
-from .configuration import MERGED_FILES_LOG, TASKS_FILE, WORK_DIR, all_gates_of
+from . import gitx, util, worktree_base, worktree_marks, worktree_merge
+from .configuration import GIT_QUICK_TIMEOUT_S, MERGED_FILES_LOG, TASKS_FILE, WORK_DIR, all_gates_of
 from .tasks import parse_flags
 
 UNION_MIN_TASKS = 2  # one task alone already ran its own Test lines
 TASKS, GREEN, FULL = "tasks", "green", "full"  # keys of the record: {task: [file] or null (not known)}, then {repo: commit} twice
+COMMITS = "commits"  # key of the record: {task: {repo: commit of the work branch right after the merge of the task}}
 
 
 def _log(a_dir, stage) -> Path:
@@ -27,9 +29,9 @@ def _read(a_dir, stage) -> dict[str, dict]:
     """-> the record of STAGE; one that is missing or unreadable is empty, so nothing is known and every line runs."""
     try:
         found = json.loads(_log(a_dir, stage).read_text(encoding="utf-8"))
-        return {TASKS: dict(found[TASKS]), GREEN: dict(found[GREEN]), FULL: dict(found.get(FULL, {}))}
+        return {TASKS: dict(found[TASKS]), GREEN: dict(found[GREEN]), FULL: dict(found.get(FULL, {})), COMMITS: dict(found.get(COMMITS, {}))}
     except (OSError, ValueError, KeyError, TypeError):
-        return {TASKS: {}, GREEN: {}, FULL: {}}
+        return {TASKS: {}, GREEN: {}, FULL: {}, COMMITS: {}}
 
 
 def _write(a_dir, stage, record) -> None:
@@ -71,8 +73,26 @@ def merge(a_dir, stage, task, repo, merged_before) -> dict:
     files = _changed(repo, before)
     if known is not None and files is not None and (files or not first):  # nothing merged now for the first time: its work came in another way
         record[TASKS][task] = sorted({*known, *files})
-        _write(a_dir, stage, record)
+    else:
+        record[TASKS][task] = None
+    now = heads(repo)
+    record[COMMITS][task] = {rel: now[rel] for rel in now if (rel or ".") in result} or now  # a merge marked as made by hand names no repo
+    _write(a_dir, stage, record)
     return result
+
+
+def _holds(checkout, commit) -> bool:
+    """True when COMMIT is in the history of the HEAD of CHECKOUT; False when git cannot tell."""
+    try:
+        return gitx.run(checkout, "merge-base", "--is-ancestor", commit, "HEAD", timeout=GIT_QUICK_TIMEOUT_S).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def in_checkout(a_dir, stage, task, checkout) -> bool:
+    """True when CHECKOUT (a job worktree with its nested repos) holds the merged work of TASK of STAGE; False when that is not known."""
+    commits = _read(a_dir, stage)[COMMITS].get(task) or {}
+    return bool(commits) and all(commit and _holds(os.path.join(checkout, rel), commit) for rel, commit in commits.items())
 
 
 def mark_green(a_dir, stage, tested) -> None:

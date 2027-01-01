@@ -102,6 +102,7 @@ from review_guard_rules import (
     is_reviewer,
     main_checkout_why,
     malformed,
+    misplaced_report_why,
     moves_git,
     outside,
     readonly_form,
@@ -349,14 +350,15 @@ def verdict(data, root):
 
 
 def main_checkout_deny(data):
-    """Deny text for an Edit/Write/NotebookEdit call naming a file in the main checkout (see main_checkout_why); '' otherwise."""
+    """Deny text for an Edit/Write/NotebookEdit call naming the session's report in a wrong folder (misplaced_report_why) or a file in the main
+    checkout (main_checkout_why); '' otherwise."""
     if not isinstance(data, dict) or data.get("tool_name") not in PATH_KEYS or not isinstance(data.get("tool_input"), dict):
         return ""
     p = data["tool_input"].get(PATH_KEYS[data["tool_name"]])
     cwd = data.get("cwd") or os.getcwd()
     if not isinstance(p, str) or not p or not isinstance(cwd, str):
         return ""
-    return main_checkout_why(p, cwd, os.environ.get(ENV_REPORT_FILE, ""))
+    return misplaced_report_why(p, cwd, os.environ.get(ENV_REPORT_FILE, "")) or main_checkout_why(p, cwd)
 
 
 def report_only_deny(data):
