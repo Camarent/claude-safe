@@ -123,11 +123,11 @@ class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
         self.plans = {"fix-plan-1": [first, ("task-30", "close the quiz", "Answers: audit-arch/W1, audit-arch/R1")]}
         order, message = self.drive({"audit-arch": [audit_report("FIXES", W1, R1, nits_answers=said)]})
         self.assertEqual(order[-1], "ask_main", order)  # twelve tasks of notes are still there
-        self.assertEqual(order.count("fix-plan-1"), 2)
+        self.assertEqual(order.count("fix-plan-1"), 3)
         self.assertEqual([step for step in order if step.startswith("task-1") and step != "task-1"], [])
         self.assertNotIn("fix-cover:", message)
         self.assertIn("fix-notes: task-10, task-11", message)
-        (retry,) = self.events(ev="retry", task="fix-plan-1")
+        retry, _ = self.events(ev="retry", task="fix-plan-1")
         self.assertIn("audit-arch/W1", retry["note"])
         self.assertIn("audit-arch/R1", retry["note"])
 
@@ -171,9 +171,9 @@ class FixRoundStageTest(FixRoundDrive, unittest.TestCase):
         self.assertEqual(order.count("fix-plan-1"), 1, message)
         self.assertIn("`W1`: the gate holds", self.briefs["audit-arch-2"])
 
-    def test_a_plan_that_answers_nothing_twice_asks_the_lead_and_a_skip_goes_on(self):
+    def test_a_plan_that_answers_nothing_three_times_asks_the_lead_and_a_skip_goes_on(self):
         order, message = self.drive({"audit-arch": [audit_report("FIXES", W1)]})
-        self.assertEqual((order.count("fix-plan-1"), order[-1]), (2, "ask_main"))
+        self.assertEqual((order.count("fix-plan-1"), order[-1]), (3, "ask_main"))
         self.assertIn("fix-cover:", message)
         self.go("skip", "--step", "fix-plan-1")
         self.assertIn("audit-arch-2", self.drive()[0])

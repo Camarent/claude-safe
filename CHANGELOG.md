@@ -7,6 +7,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- fix plans: a plan that fails its start check gets two runs on its model and one on Opus before the lead is asked. The brief of the next run starts with every problem and the whole text of each finding left out; before, it was cut after 500 characters, so a planner saw only the first missing id
+- fix plans: a finished stage no longer stops with `fix-cover:` after the cleanup deleted its task files
 - providers: the sandbox of a second provider's session, its git folder and its settings have names of their own (`agent_sandbox`, `sandbox_git`, `sandbox_main`, `configuration/sandbox`) and no longer depend on Mistral Vibe; what Vibe needs comes in from its provider module. No change in behaviour
 - providers: on a host that starts the sandbox of a Vibe session but gives no network namespace, no Vibe session runs and its steps run on claude; before, the session ran without any sandbox and nothing said so. A session that runs without a sandbox, or not at all for this reason, is named once in the driver output and in `metrics.jsonl` (`sandbox_note`), and a failed try of the sandbox is made once more before it counts
 - briefs: the dev and the reviewer brief leave out the planner's `turns <= N` line of the task; devs took it for their own limit and stopped with work left. A dev's ESCALATE that is no PLAN GAP now names what stopped it (report field `escalate_kind`, `stuck` or `size`), and `cs-report write` refuses `size`
