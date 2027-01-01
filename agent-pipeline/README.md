@@ -44,7 +44,7 @@ Use these steps on a git repo that has no pipeline yet. They follow the prepare-
    git commit -m "chore: prepare repo for the pipeline"
    ```
 
-6. Write `.work/F/prompt.md` (F = the feature name) by [practices/feature-prompt.md](practices/feature-prompt.md), and name the test command in it (the gate cmd of `pipeline.json`), so the planner writes a Test line that can run.
+6. Write the goal to `.work/F/prompt.md` (F = the feature name) by [practices/feature-prompt.md](practices/feature-prompt.md), with the test command in the goal (the gate cmd of `pipeline.json`), so the planner writes a Test line that can run.
 7. Plan it. The planner calls a model and writes the stage:
 
    ```
