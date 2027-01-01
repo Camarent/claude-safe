@@ -58,6 +58,12 @@ class _Repo(unittest.TestCase):
         worktree_merge.commit(self.t, "s", task, f"feat(x): add {name}")
         return r["root"]
 
+    def _ignore_cache(self):
+        with open(f"{self.m}/.gitignore", "w", encoding="utf-8") as f:
+            f.write("*.cache\n")
+        sh("-C", self.m, "add", ".gitignore")
+        sh("-C", self.m, "commit", "-qm", "ignore")
+
     def _records(self):
         path = os.path.join(self.t, WORK_DIR, "s", METRICS_LOG)
         with open(path, encoding="utf-8") as f:
@@ -109,6 +115,20 @@ class TaskTreeMergeTest(_Repo):
         v, text = merge_wave.run(self.t, "s", [T1])
         self.assertEqual(v, FAIL, text)
         self.assertIn(f"{T1}: removed (its content is in the stage branch)", text)
+        self.assertFalse(os.path.isdir(f"{self.t}/.wt/s/{T1}"))
+
+    def test_a_red_merge_with_an_unreadable_ignored_file_in_the_job_tree_still_answers_fail(self):
+        self._ignore_cache()
+        root = self._job()
+        os.makedirs(f"{root}/data")
+        locked = f"{root}/data/locked.cache"
+        with open(locked, "w", encoding="utf-8") as f:
+            f.write("x")
+        os.chmod(locked, 0)  # the merge removes the job worktree with this file in it
+        self._gate("false")
+        v, text = merge_wave.run(self.t, "s", [T1])
+        self.assertEqual(v, FAIL, text)
+        self.assertEqual([(r["gate"], r["rc"], r.get("task_red")) for r in self._records()], [("t", 1, True)])
         self.assertFalse(os.path.isdir(f"{self.t}/.wt/s/{T1}"))
 
     def test_red_test_lines_are_recorded_as_a_red_step(self):  # the merged Test lines run from two merged tasks on
@@ -216,6 +236,55 @@ class TaskTreeUnitTest(_Repo):
         self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": True})
         with open(f"{root}/old.cache", encoding="utf-8") as f:
             self.assertEqual(f.read(), "before")
+
+    def test_ignored_files_with_non_ascii_names_are_removed_and_restored_exactly(self):
+        self._ignore_cache()
+        root = self._job()
+        with open(f"{root}/naïve.cache", "w", encoding="utf-8") as f:
+            f.write("before")
+
+        def run_in(r, cmds):
+            with open(f"{r}/naïve.cache", "w", encoding="utf-8") as f:
+                f.write("after")
+            with open(f"{r}/ñandú.cache", "w", encoding="utf-8") as f:
+                f.write("x")
+            return [(c, 1, 0, "") for c in cmds]
+
+        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {"false": True})
+        self.assertFalse(os.path.exists(f"{root}/ñandú.cache"))
+        with open(f"{root}/naïve.cache", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "before")
+
+    def test_an_os_error_in_the_task_tree_run_leaves_that_task_unchecked(self):
+        self._job()
+
+        def run_in(r, cmds):
+            raise OSError("disk full")
+
+        self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], run_in, BAD_RCS), {})
+
+    def test_a_task_tree_with_ignored_files_over_the_snapshot_cap_is_not_run(self):
+        self._ignore_cache()
+        root = self._job()
+        with open(f"{root}/big.cache", "w", encoding="utf-8") as f:
+            f.write("0123456789")
+        calls: list[str] = []
+        with unittest.mock.patch.object(task_tree, "SNAPSHOT_MAX_BYTES", 4):
+            self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], self._run_in(calls), BAD_RCS), {})
+        self.assertEqual(calls, [])
+        with open(f"{root}/big.cache", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "0123456789")
+
+    def test_a_task_tree_with_more_ignored_files_than_the_snapshot_cap_is_not_run(self):
+        self._ignore_cache()
+        root = self._job()
+        for name in ("a.cache", "b.cache"):
+            with open(f"{root}/{name}", "w", encoding="utf-8") as f:
+                f.write("x")
+        calls: list[str] = []
+        with unittest.mock.patch.object(task_tree, "SNAPSHOT_MAX_FILES", 1):
+            self.assertEqual(task_tree.red_on_tasks(self.t, "s", [T1], ["false"], self._run_in(calls), BAD_RCS), {})
+        self.assertEqual(calls, [])
 
     def test_log_gate_cmds_writes_task_red_only_when_given(self):
         path = f"{self.t}/metrics.jsonl"

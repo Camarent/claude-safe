@@ -7,6 +7,10 @@ import tempfile
 
 from . import gitx, worktree_base
 
+# Bounds of the snapshot of a task's ignored files (target/, node_modules, venv): a tree above either cap is not run.
+SNAPSHOT_MAX_BYTES = 512 * 1024 * 1024
+SNAPSHOT_MAX_FILES = 10_000
+
 
 def _job_root(a_dir, stage, task) -> str | None:
     """The job worktree of TASK (its repo root), None when the task has none."""
@@ -20,9 +24,9 @@ def _clean(root) -> bool:
 
 
 def _ignored(root) -> set[str] | None:
-    """The ignored files under ROOT as repo-relative paths; None when git fails."""
-    out = gitx.try_out(root, "ls-files", "-o", "-i", "--exclude-standard")
-    return None if out is None else set(out.splitlines())
+    """The ignored files under ROOT as repo-relative paths; None when git fails. -z keeps each name exact (no quoting, no newline split)."""
+    out = gitx.try_out(root, "ls-files", "-o", "-i", "--exclude-standard", "-z")
+    return None if out is None else {rel for rel in out.split("\0") if rel}
 
 
 def _remove_new(root, rel) -> None:
@@ -38,19 +42,31 @@ def _remove_new(root, rel) -> None:
         parent = os.path.dirname(parent)
 
 
-def _snapshot(root, before: set[str], store: str) -> dict[str, tuple[int, int]]:
+def _snapshot(root, before: set[str], store: str) -> dict[str, tuple[int, int]] | None:
     """Copy each ignored file of BEFORE under ROOT to STORE -> {rel: (size, mtime_ns)} of the source, so _restore can put the old bytes
-    back when a run overwrote or removed the file."""
+    back when a run overwrote or removed the file. A file that cannot be read is not copied, so a run that changes it is not undone
+    (a write-only file, mode 0200, is one such case). None when the files exceed
+    SNAPSHOT_MAX_FILES or SNAPSHOT_MAX_BYTES: nothing is copied past the cap, and the caller runs nothing."""
     stats: dict[str, tuple[int, int]] = {}
+    total = 0
     for rel in sorted(before):
         src = os.path.join(root, rel)
         if os.path.islink(src) or not os.path.isfile(src):
             continue
-        st = os.stat(src)
-        stats[rel] = (st.st_size, st.st_mtime_ns)
+        try:
+            st = os.stat(src)
+        except OSError:  # unreadable: no snapshot, so no restore for this file
+            continue
+        if len(stats) >= SNAPSHOT_MAX_FILES or total + st.st_size > SNAPSHOT_MAX_BYTES:
+            return None
         dst = os.path.join(store, rel)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy2(src, dst)
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+        except OSError:  # unreadable (mode 000): no snapshot, so no restore for this file
+            continue
+        stats[rel] = (st.st_size, st.st_mtime_ns)
+        total += st.st_size
     return stats
 
 
@@ -73,11 +89,23 @@ def _restore(root, before: set[str], store: str, stats: dict[str, tuple[int, int
         shutil.copy2(os.path.join(store, rel), path)
 
 
+def _run_undone(root, cmds, run_in, before: set[str], store: str):
+    """-> the results of RUN_IN in ROOT, undone afterwards; None when the snapshot is over the cap (nothing ran)."""
+    stats = _snapshot(root, before, store)
+    if stats is None:
+        return None
+    try:
+        return run_in(root, cmds)
+    finally:
+        _restore(root, before, store, stats)
+
+
 def red_on_tasks(a_dir, stage, tasks, cmds, run_in, bad_rcs) -> dict[str, bool]:
     """-> {cmd: True when a checked task tree is red on it, False when every checked tree is green}. A command gets no key when no tree was
     checked or every run was in BAD_RCS (a timeout or a command that cannot run). RUN_IN(root, cmds) -> [(cmd, rc, secs, text)] runs CMDS in ROOT.
-    A task with no job worktree, a worktree with changes, or a worktree whose ignored files cannot be listed, is skipped. The old bytes of the
-    pre-existing ignored files are snapshotted before the run and put back after it."""
+    A task with no job worktree, a worktree with changes, a worktree whose ignored files cannot be listed, or one whose ignored files are over
+    the snapshot cap, is skipped. The old bytes of the pre-existing ignored files are snapshotted before the run and put back after it. A task
+    whose run, snapshot or restore raises OSError is skipped too: the merge verdict stands without it."""
     if not cmds:
         return {}
     verdict: dict[str, bool] = {}
@@ -90,13 +118,13 @@ def red_on_tasks(a_dir, stage, tasks, cmds, run_in, bad_rcs) -> dict[str, bool]:
             continue
         store = tempfile.mkdtemp(prefix="task-tree-")
         try:
-            stats = _snapshot(root, before, store)
-            try:
-                results = run_in(root, cmds)
-            finally:
-                _restore(root, before, store, stats)
+            results = _run_undone(root, cmds, run_in, before, store)
+        except OSError:  # this tree could not be run or undone: its commands stay unchecked
+            continue
         finally:
             shutil.rmtree(store, ignore_errors=True)
+        if results is None:  # over the snapshot cap: not run
+            continue
         for cmd, rc, _secs, _text in results:
             if rc not in bad_rcs:
                 verdict[cmd] = verdict.get(cmd, False) or bool(rc)
