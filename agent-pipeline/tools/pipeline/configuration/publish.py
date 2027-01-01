@@ -28,33 +28,6 @@ def escapes_project(path):
     return os.path.isabs(path) or ".." in os.path.normpath(path).split(os.sep)
 
 
-def _is_old_form(key: str, entry: Any) -> bool:
-    """True for an entry of the old form: the address of an artifact -> its build, page, folder and files."""
-    return "://" in key and isinstance(entry, dict) and PUBLISH_ARTIFACT not in entry and PUBLISH_RUN not in entry
-
-
-def _missing_in_old(entry: dict) -> list[str]:
-    """-> the fields an entry of the old form needs and ENTRY does not have as a text."""
-    return [key for key in (PUBLISH_BUILD, PUBLISH_PAGE) if not isinstance(entry.get(key), str)]
-
-
-def named_targets(raw: Any) -> Any:
-    """-> the `publish` value RAW with each entry of the old form as a named target; any other value as it is. A key the old form does not know had no effect
-    there and is left out. An entry that misses a field stays, and _check_target names the field."""
-    if not isinstance(raw, dict):
-        return raw
-    found: dict[str, Any] = {}
-    for key, entry in raw.items():
-        if not _is_old_form(key, entry) or _missing_in_old(entry):
-            found[key] = entry
-            continue
-        folder = os.path.basename(os.path.dirname(entry[PUBLISH_PAGE]))
-        base = folder if re.fullmatch(PUBLISH_NAME_RE, folder) else "page"
-        name = next(n for n in (base, *(f"{base}-{i}" for i in range(2, len(raw) + 2))) if n not in found and n not in raw)
-        found[name] = {PUBLISH_ARTIFACT: key, **{k: v for k, v in entry.items() if k in _ARTIFACT_KEYS and v}}
-    return found
-
-
 def _refuse(name: str, what: str) -> ConfigError:
     return ConfigError(f"pipeline.json: `{PUBLISH_KEY}` target `{name}`: {what}")
 
@@ -81,8 +54,8 @@ def _check_artifact(name: str, entry: dict) -> None:
 
 def _check_target(name: str, entry: Any) -> None:
     """ConfigError unless ENTRY is a target with exactly one way to publish."""
-    if _is_old_form(name, entry) and (gone := _missing_in_old(entry)):
-        raise _refuse(name, f"`{gone[0]}` is missing: a target needs the command that builds it (`{PUBLISH_BUILD}`) and the file to publish (`{PUBLISH_PAGE}`)")
+    if "://" in name:
+        raise _refuse(name, f"an address is no name: give the target a name and put the address in its `{PUBLISH_ARTIFACT}`")
     if not re.fullmatch(PUBLISH_NAME_RE, name):
         raise _refuse(name, "a name has only letters, digits, `.`, `_` and `-`, and does not start with `-`")
     if not isinstance(entry, dict) or (PUBLISH_RUN in entry) == (PUBLISH_ARTIFACT in entry):
@@ -106,7 +79,7 @@ def _check_target(name: str, entry: Any) -> None:
 def publish_entries(cfg) -> dict[str, dict]:
     """-> {name: target} from the `publish` block of CFG, {} when there is none. A target has `cwd` (default ".") and `build`, and either `run` and `url`,
     or `artifact`, `page` and `files`; a part that is not set is empty. ConfigError for a wrong one."""
-    raw = named_targets(cfg.get(PUBLISH_KEY) or {})
+    raw = cfg.get(PUBLISH_KEY) or {}
     if not isinstance(raw, dict):
         raise ConfigError(f"pipeline.json: `{PUBLISH_KEY}` must map the name of a target to its build and its publish step")
     for name, entry in raw.items():

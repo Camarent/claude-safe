@@ -33,7 +33,7 @@ class TestSessionCwd(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = tmp.name
-        with open(os.path.join(self.root, "pipeline.json"), "w") as f:  # worktree mode on for the project dir
+        with open(os.path.join(self.root, "pipeline.local.json"), "w") as f:  # worktree mode on for the project dir, which is no git repo
             f.write('{"worktrees": true}')
         self.wt = os.path.join(self.root, "wt-task-1")
         self.c = SimpleNamespace(

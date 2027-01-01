@@ -31,7 +31,7 @@ class CheckStageTest(unittest.TestCase):
 
     def publish_config(self, tasks_text, produced, build="make", cwd="course"):
         with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"publish": {"https://x/a": {"cwd": cwd, "build": build, "page": "i.html"}}}, f)
+            json.dump({"publish": {"a": {"artifact": "https://x/a", "cwd": cwd, "build": build, "page": "i.html"}}}, f)
         self.write("TASKS.md", tasks_text)
         with mock.patch.object(plan_check_publish, "stage_produced", return_value=produced):
             return plan_check_publish.publish_problems(self.d, [])
@@ -69,7 +69,7 @@ class CheckStageTest(unittest.TestCase):
         self.assertEqual(self.publish_config("# Stage\n", ["src/tool/x.py"], **kw), [])  # a bare build word is no scope
 
     def test_publish_no_problem_with_line_flag_or_other_paths(self):
-        self.assertEqual(self.publish_config("PUBLISH: https://x/a\n", ["course/lesson.md"]), [])
+        self.assertEqual(self.publish_config("PUBLISH: a\n", ["course/lesson.md"]), [])
         self.assertEqual(self.publish_config("flags: no-publish\n", ["course/lesson.md"]), [])
         self.assertEqual(self.publish_config("# Stage\n", ["other/x.md"]), [])
 
@@ -85,7 +85,7 @@ class CheckStageTest(unittest.TestCase):
             with open(os.path.join(p, "TASKS.md"), "w", encoding="utf-8") as f:
                 f.write("# P\n")
         with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"publish": {"https://x/a": {"cwd": "course", "build": "make", "page": "i.html"}}}, f)
+            json.dump({"publish": {"a": {"artifact": "https://x/a", "cwd": "course", "build": "make", "page": "i.html"}}}, f)
         first = [{"id": "task-1"}]
         with (
             mock.patch.object(plan_check_publish, "read_entries", return_value=first),

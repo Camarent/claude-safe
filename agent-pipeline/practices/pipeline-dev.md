@@ -24,8 +24,8 @@ claude-safe/                      git repo (master is the only long-lived branch
 - Main-dirt guard: `maincheck.py` reports a dev's writes to the main checkout; `MAIN_GUARD_IGNORE_GLOBS` in `limits.py` holds the globs it never reports.
 - No literal pipeline home (`~/.claude`) in code: use `pipeline.configuration` (`TOOLS_DIR`, `tool_cmd("x.py")`, ...). Env `PIPELINE_HOME` overrides.
 - No project names or `/workspace` in core code or shared docs; per-project values live in the project `pipeline.json` and its own CLAUDE.md / AUDIT.md.
-- Values (branches, paths, timeouts, tool lists, flags) come from `pipeline.configuration` as named settings with a `pipeline.json`/env override; a literal in code is a design smell.
-- The project file states facts only. A new fact gets a key in `ROWS` of `configuration/project_file.py` and a row in `docs/modules/settings.md`; a value about how the pipeline works is a constant, with no key. Each internal name stands in `ROWS` or in `configuration/removed.py` (`test_project_file.py`). A tool that reads `pipeline.json` itself uses `read_internal`.
+- Values (branches, paths, timeouts, tool lists, flags) come from `pipeline.configuration`; a literal in code is a design smell.
+- The project file states facts only. A new fact gets a key in `ROWS` of `configuration/project_file.py` and a row in `docs/modules/settings.md`; a value about how the pipeline works is a constant, with no key, and a value of a model provider goes into `configuration/provider_literals.py`. The file refuses every other name. A setting without a default stands in `PLAIN_SETTINGS` of `configuration/removed.py`, else `pipeline.local.json` cannot set it. A tool that reads `pipeline.json` itself uses `read_internal`.
 - A new setting goes in its area module (the `configuration/` module of its topic, with its `PROJECT_DEFAULTS` entry); the gathering module (`defaults.py`) only merges the area dicts. `verdicts.py` holds only verdict words, verdict word tables, role names and the role table.
 - Local-model-only code goes in `tools/localmodel/`; core must work with Strata down.
 - Parked = `parked/<name>/` + a MANIFEST entry; dead experiments are deleted (history and tags are the archive).
@@ -68,7 +68,7 @@ Cache: every dev.sh tool lives in `./.uv` (or `DEV_UV_DIR`; worktrees share one 
 
 `UV_BIN` names an absolute uv binary for a run under a CI-like PATH (pr-ready and final gates). The `uv` wrapper in `scripts/dev.sh` calls it when set and falls back to `uv` on PATH otherwise.
 
-The CI-like PATH (`ci_gate_path`) is the project venv bin, then the system dirs of the setting `CI_PATH` (env `CS_CI_PATH`). The CI-like PATH prefixes the project venv bin. The old `ci_like_path` key in `pipeline.json` is ignored with a warning (test `test_legacy_ci_like_path_key_is_ignored_with_a_warning`). The old env `CS_CI_LIKE_PATH` is still read as a fallback, with a warning that names `CS_CI_PATH`.
+The CI-like PATH (`ci_gate_path`) is the project venv bin, then the system dirs of the setting `CI_PATH`. A project sets it with `ci.path`.
 
 Gate timing: each gate run is timed against `gate_time_warn_s` (`unit` 120, `merge` 300, `full` 540 s); an overrun warns in the metrics, never changes the exit code. `dev_gate_audit` warns on full-gate runs, repeats, slow Bash calls; the DONE verdict stands.
 In the container the full suite also runs as `cs-ptest`; after a stage-sequence change add a case to `tests/test_stage_sequence.py`.
@@ -103,8 +103,8 @@ Done when: `scripts/dev.sh check` clean and `scripts/dev.sh test` green; reply w
 Out of scope: <not to touch>
 ```
 
-## Public-words gate (`public_forbidden_words`)
-- Setting: the `public_forbidden_words` list in the project `pipeline.json` (key `PUBLIC_FORBIDDEN_WORDS_KEY` in `configuration/public.py`); default: no words. Env var `PIPELINE_PUBLIC_FORBIDDEN_WORDS` (comma-separated) overrides it. Private words go in that env var, never in `pipeline.json`: the file is tracked and public.
+## Public-words gate (`public.words`)
+- Setting: the `public.words` list in the project `pipeline.json` (key `PUBLIC_FORBIDDEN_WORDS_KEY` in `configuration/public.py`); default: no words. Env var `PIPELINE_PUBLIC_FORBIDDEN_WORDS` (comma-separated) overrides it. Private words go in that env var, never in `pipeline.json`: the file is tracked and public.
 - Scan: every tracked text file (NUL in the first `PUBLIC_BINARY_SNIFF_BYTES` skips it), line by line, case-insensitive, plain text; blank words ignored. Code: `pipeline/public_words.py`.
 - Docs skip: an empty words list or a non-public repo returns clean without scanning; a private repo never fails on its docs.
 - Gate: `ops_steps.py public-words --dir D` prints `file:line: word` per hit, exits non-zero on any; the dev runs it before DONE, fixes every line.

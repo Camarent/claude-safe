@@ -49,7 +49,7 @@ def nested_repo(repo, path, repos=None) -> str:
 
 
 def check_nested_repo_paths(d, tid, repo=None, prefix="") -> list[str]:
-    """Problems for one task file: a Predicted path under a nested-repo dir (PREFIX, pipeline.json `nested_repo_dir_prefix`) that is in no nested git repo of REPO. Job worktrees hold no nested repos unless wt.py gives one a worktree, so otherwise only a lead step (`owner: ops`) may name one. "" = rule off."""
+    """Problems for one task file: a Predicted path under a nested-repo dir (PREFIX, the setting `nested_repo_dir_prefix`) that is in no nested git repo of REPO. Job worktrees hold no nested repos unless wt.py gives one a worktree, so otherwise only a lead step (`owner: ops`) may name one. "" = rule off."""
     if not prefix:
         return []
     text = read_text(os.path.join(d, tid + ".md"))

@@ -24,7 +24,7 @@ class TaskGateProblemsTest(unittest.TestCase):
         self.root = tracked_mkdtemp()
         self.d = os.path.join(self.root, ".work", "s")
         os.makedirs(self.d)
-        with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.root, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"gates": CFG["gates"], "gates_final": CFG["gates_final"]}, f)
 
     def stage_problems(self, body, tid=TID):

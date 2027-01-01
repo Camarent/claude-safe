@@ -237,6 +237,8 @@ __project_defaults__: dict = {
     "branch_work": "stage/{feature}",  # tasks are merged and tested here; {feature} = feature (or stage) name; a fixed name wins
     "branch_release": None,  # the lead merges work -> release; only release is pushed. None = detected per repo (release_branch); project() fills the main repo's
     "seed_build": [],  # repo-relative build outputs copied (mtime kept) from the main checkout into each new worktree, so tests work before the first build; [] = none
+    # each task works in its own job worktree: None = in a git repo (project()); false = all in the main checkout, one after the other
+    "worktrees": None,
     "worktree_setup": [],  # commands (venv, npm ci) run with sh -c in each NEW job worktree right after it is created, so a dev starts with a ready environment; a failing one removes the worktree and stops task creation; [] = none
     "worktree_setup_timeout": 900,  # seconds one worktree_setup command may run
     DEV_FORMAT_CMD_KEY: None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step

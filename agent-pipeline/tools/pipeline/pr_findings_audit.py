@@ -16,6 +16,7 @@ from pipeline import pr_base, pr_findings, pr_mode
 from pipeline.configuration import project, repo_path
 from pipeline.configuration.gitbranch import work_branch
 from pipeline.configuration.pr_gates import REVIEW_THREAD_TEXT_CHARS, REVIEW_THREADS_QUERY
+from pipeline.tool_entry import exit_code
 from pipeline.util import add_common_args
 
 HEADER = "informational input, not a gate"
@@ -136,4 +137,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("pr_findings_audit", main, verdict=True))

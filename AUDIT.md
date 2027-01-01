@@ -15,7 +15,7 @@ bandit | . | bandit -q -r agent-pipeline/tools -x agent-pipeline/tools/tests -s 
 lizard | . | lizard agent-pipeline/tools -l python -C 15 -x "*/tests/*" -w | lizard
 ```
 
-Not parsed by `audit_run` (run them with `scripts/dev.sh`): `check` (ruff lint + format, mypy), `cov` (pytest with branch coverage), `itest` (real-project settings; opt in through `PIPELINE_PROJECT_DIR`, and run as a `gates_final` gate and a CI step). Secrets: `gitleaks detect --source . --no-banner --redact` (container image).
+Not parsed by `audit_run` (run them with `scripts/dev.sh`): `check` (ruff lint + format, mypy), `cov` (pytest with branch coverage), `itest` (real-project settings; opt in through `PIPELINE_PROJECT_DIR`, and run as a `checks.final` check and a CI step). Secrets: `gitleaks detect --source . --no-banner --redact` (container image).
 
 ## Thresholds and exclusions
 

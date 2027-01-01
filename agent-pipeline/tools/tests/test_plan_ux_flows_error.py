@@ -19,7 +19,7 @@ class UxFlowsUiErrorTest(unittest.TestCase):
         self.root = tracked_mkdtemp()
         self.d = os.path.join(self.root, ".work", "s")
         os.makedirs(self.d)
-        Path(self.root, "pipeline.json").write_text(json.dumps({"ux_flows": "flows.json"}), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps({"ux_flows": "flows.json"}), encoding="utf-8")
         Path(self.root, "flows.json").write_text(json.dumps(FLOWS), encoding="utf-8")
 
     def run_check(self, tasks_text):

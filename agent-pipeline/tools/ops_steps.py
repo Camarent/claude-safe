@@ -46,6 +46,7 @@ from pipeline.configuration import (
 from pipeline.configuration.entry_flow import FILE_FINDINGS_STEP
 from pipeline.stagedir import resolve_stage
 from pipeline.steps_fields import audit_report_name
+from pipeline.tool_entry import exit_code
 from pipeline.util import add_common_args, read_jsonl, read_text, swallowed, work_path, write_text
 
 KEEP_REPORT_RE = re.compile(r"^\s*(?:VERDICT\s*:\s*)?(BLOCKED|FAIL|ESCALATE)\b")  # the retro reads these reports
@@ -278,4 +279,4 @@ def _run(a):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("ops_steps", main, verdict=True))

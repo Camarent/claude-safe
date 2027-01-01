@@ -32,6 +32,7 @@ from pipeline.configuration import (
     MEMORY_STOP_EXIT,
     VERDICT_PREFIX,
 )
+from pipeline.tool_entry import exit_code
 from pipeline.util import command_timeout
 
 AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py")  # the affected-tests script of this package
@@ -183,4 +184,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("review_checks", main, verdict=True))

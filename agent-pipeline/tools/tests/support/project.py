@@ -19,14 +19,13 @@ STEP = re.compile(r"^step (\d+) (\S+) (\S+?)/(\S+)\s*(.*)$")
 
 
 def make_project(flags="", config=None, extra_lines="", audit_md=None, stage="s"):
-    """-> project dir with .work/<stage>/TASKS.md (one Haiku task), optional pipeline.json and AUDIT.md."""
+    """-> project dir with .work/<stage>/TASKS.md (one Haiku task), a pipeline.local.json with CONFIG (no job worktrees unless it says so) and an optional AUDIT.md."""
     d = tracked_mkdtemp(prefix="synthetic-project-")
     os.makedirs(os.path.join(d, ".work", stage))
     with open(os.path.join(d, ".work", stage, "TASKS.md"), "w", encoding="utf-8") as f:
         f.write(TABLE + (f"flags: {flags}\n" if flags else "") + extra_lines)
-    if config is not None:
-        with open(os.path.join(d, "pipeline.local.json"), "w", encoding="utf-8") as f:
-            json.dump(config, f)
+    with open(os.path.join(d, "pipeline.local.json"), "w", encoding="utf-8") as f:
+        json.dump({"worktrees": False, **(config or {})}, f)
     if audit_md is not None:
         with open(os.path.join(d, "AUDIT.md"), "w", encoding="utf-8") as f:
             f.write(audit_md)

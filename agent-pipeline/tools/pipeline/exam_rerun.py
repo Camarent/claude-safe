@@ -14,6 +14,7 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # 
 from pipeline import exam_again
 from pipeline.configuration import DONE, VERDICT_PREFIX, project
 from pipeline.exam_scripts import sandbox_note
+from pipeline.tool_entry import exit_code
 from pipeline.util import paths, read_jsonl, write_text
 
 
@@ -38,4 +39,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("exam_rerun", main, verdict=True))

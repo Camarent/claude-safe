@@ -33,8 +33,6 @@ class RealProjectTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.src = read_internal(Path(os.path.join(PROJECT, "pipeline.json")).read_text(encoding="utf-8"))
-        if "full_test" in cls.src and "gates" not in cls.src:
-            raise AssertionError("project pipeline.json still uses `full_test`; migrate it to `gates`")
 
     def copy_project(self, flags="no-retro"):
         d = tempfile.mkdtemp(prefix="real-project-copy-")
@@ -60,7 +58,7 @@ class RealProjectTest(unittest.TestCase):
         self.assertLess(r.index("reviewer"), merge)
 
     def test_gates_become_the_script_check(self):
-        self.assertIn("gates", self.src, "project pipeline.json has no gates")
+        self.assertIn("gates", self.src, "project pipeline.json has no `checks.task`")
         _, steps, _ = dry_run(self.copy_project())
         self.assertTrue(any("final_check.py" in s[3] for s in steps if s[1] == "script"))
 

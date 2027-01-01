@@ -126,7 +126,7 @@ class GateModeTest(unittest.TestCase):
 
     def gate(self, cmd):
         """Write the project gate CMD into the workspace pipeline.json."""
-        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.ws, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"gates": [{"name": "gate", "cmd": cmd}]}, f)
 
     def script(self, text, name="gate.sh"):

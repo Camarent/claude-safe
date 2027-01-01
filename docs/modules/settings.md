@@ -2,7 +2,7 @@
 
 ## What this file is
 
-One file, `pipeline.json`, in the root of the repo. It states facts about the project: which commands check it, how its tests run, what its CI covers, where its result goes. How the pipeline works is not set here: a name for that, such as a turn cap or a switch of a step, is ignored, and a line says so.
+One file, `pipeline.json`, in the root of the repo. It states facts about the project: which commands check it, how its tests run, what its CI covers, where its result goes. How the pipeline works is not set here: a name for that, such as a turn cap or a switch of a step, is an error.
 
 ## The smallest file that works
 
@@ -12,9 +12,9 @@ One file, `pipeline.json`, in the root of the repo. It states facts about the pr
 
 ## The keys
 
-Every key is optional. These stop a run with an error that names the file and the key: an unknown key inside a block, an unknown field of a check, a value of the wrong kind, a file that is not valid JSON, a key that stands twice, and a top-level key that is a known one in other case or one letter away (`Checks`, `check`). Any other unknown top-level key is ignored, and the start commands name it.
+Every key is optional. These stop every command with an error that names the file and the key: a name that is not in this table, also one inside a block, an unknown field of a check, a value of the wrong kind, a file that is not valid JSON, and a key that stands twice. There is one line per wrong name at the top level, and it says what to write instead.
 
-In a file with one of these keys (`guidelines` and `release` alone do not count) parallel tasks each work in their own checkout. An old file needs `"worktrees": true` for that; `"worktrees": false` switches it off in both forms.
+Parallel tasks each work in their own checkout.
 
 | Key | Meaning | Example |
 |---|---|---|
@@ -28,7 +28,7 @@ In a file with one of these keys (`guidelines` and `release` alone do not count)
 | `build` | Runs after `setup` where the whole product must run: the acceptance step | `["npm run build"]` |
 | `format` | With `{files}` (the changed files) the commit script runs it; without, the dev agent is told to run it | `"ruff format {files}"` |
 | `quick_check` | A check of a few seconds, run at each commit | `"make quick"` |
-| `checks` | `task` runs for each task, `merge` at each merge, `final` once per feature. Entries have `name`, `cmd` and optional `parallel`: checks of one group run together. An entry named `links` is also the docs link check | see above |
+| `checks` | `task` runs for each task, `merge` at each merge, `final` once per feature. Entries have `name`, `cmd` and optional `parallel`: checks of one group run together. An entry named `links` is also the command the docs step runs to check links | see above |
 | `test_files` | How to run named test files: file pattern to command. The first pattern that matches wins, and `*` also matches `/` | `{"*.py": "pytest {files}"}` |
 | **Languages** | | |
 | `guidelines` | The project's own rule file for a language. The languages themselves are detected | `{"python": "<rule file>"}` |
@@ -128,13 +128,19 @@ There is no key for secrets. They reach a command through `env`, so keep the fil
 - Secrets in the changed files: `gitleaks` runs before the audits, with the repo's own gitleaks config when it has one.
 - The git repos inside this one, for the code search.
 
-## Check and rewrite your file
+## Check your file
 
-- `cs-prepare-repo --check --dir <repo>` lists what is missing. `cs-plan check`, `cs-plan run` and `cs-wave run` name each old or unknown key too, for example ``pipeline.json: `gates` is now `checks.task` ``. These lines change no result. Sessions that the pipeline starts do not get them.
-- `cs-prepare-repo --migrate --dir <repo>` prints the file in the new form and writes nothing. It also names each setting it leaves out, with the reason. The output holds every value, those of `env` too, so the command refuses to run in an agent session of the pipeline. Keep a copy of the old file until the first run is green.
-
-A rewritten file loads to the same settings as the old one. An old name that the new form cannot say yet stays at the end of the file, and a line says what becomes of it. Leave it there until then, because without it the pipeline would act differently.
+`cs-prepare-repo --check --dir <repo>` exits 1 and lists what is missing, or exits 2 and names every wrong name in the file. So does each command that reads the file, such as `cs-plan check` and `cs-wave run`: it stops before it starts anything.
 
 ## Old names
 
-Both forms work, also in one file. When a file gives a fact in both, the new key is used and a line says so. What becomes of each old name: [removed.py](../../agent-pipeline/tools/pipeline/configuration/removed.py). What the names mean: [internal settings](settings-internal.md).
+A file with names of the old form stops with a line for each, for example:
+
+```
+pipeline.json: `gates` is now `checks.task`
+pipeline.json: `final_gates` is now `ci.covers_final`: true for `ci`, false for `local`
+pipeline.json: `max_tasks` is set by the pipeline itself; delete it
+pipeline.json: `full_test` is gone: name its commands in `checks`
+```
+
+Rename the key as the line says, or delete it. What the names of the pipeline itself mean: [internal settings](settings-internal.md).

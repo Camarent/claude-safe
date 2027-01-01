@@ -178,7 +178,7 @@ def _flat_runner(repo) -> bool:
     for name in (LOCAL_CONFIG_FILE, PROJECT_FILE):
         try:
             with open(os.path.join(repo, name), encoding="utf-8") as fh:
-                config = read_internal(fh.read())
+                config = read_internal(fh.read(), of_project=name == PROJECT_FILE)
         except (OSError, ValueError):
             continue
         cmd = config.get("affected_test_cmd") if isinstance(config, dict) else None

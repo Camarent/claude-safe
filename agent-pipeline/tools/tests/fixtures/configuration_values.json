@@ -158,7 +158,6 @@
    "examiner"
   ],
   "facade.AUDITOR_DIFF_MAX_CHARS": 150000,
-  "facade.AUDITOR_DIFF_MAX_KEY": "auditor_diff_max_chars",
   "facade.AUDITOR_DIFF_PART_CHARS": 24000,
   "facade.AUDITOR_DIFF_PART_KEY": "auditor_diff_part_chars",
   "facade.AUDITOR_ESCALATE": [
@@ -203,7 +202,6 @@
   "facade.AUDIT_HISTORY_NAME": "{date}-{sha}-{kind}.md",
   "facade.AUDIT_HISTORY_SHA_LEN": 7,
   "facade.AUDIT_PROJECT_DEFAULTS": {
-   "auditor_diff_max_chars": 150000,
    "auditor_diff_part_chars": 24000,
    "auditor_escalate_max_turns": 80,
    "auditor_max_list_files": 60,
@@ -788,8 +786,6 @@
   "facade.CI_DENIED_MSG": "Resource not accessible by personal access token",
   "facade.CI_EMPTY_POLLS": 3,
   "facade.CI_PATH": "/usr/bin:/bin",
-  "facade.CI_PATH_LEGACY_ENV": "CI_LIKE_PATH",
-  "facade.CI_PATH_LEGACY_KEY": "ci_like_path",
   "facade.CI_POLL_MARGIN_S": 5,
   "facade.CI_POLL_S": 10,
   "facade.CI_RUNS_LIMIT": 50,
@@ -1070,11 +1066,8 @@
   ],
   "facade.EMPTY_DIFF_WHY": "review check: the job branch has no commit over its job base; FAIL goes back to the dev as a free round, no reviewer",
   "facade.EMPTY_TEST_DEFAULT": true,
-  "facade.EMPTY_TEST_FILE_KEY": "empty_test_file_re",
   "facade.EMPTY_TEST_FILE_RE": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
   "facade.EMPTY_TEST_KEY": "empty_test_gate",
-  "facade.EMPTY_TEST_MARKER_DEFAULT": "# noassert:",
-  "facade.EMPTY_TEST_MARKER_KEY": "empty_test_marker",
   "facade.ENV_ACCEPT_ROOT": "ORCH_ACCEPT_ROOT",
   "facade.ENV_AGENTS_DIR": "ORCH_AGENTS_DIR",
   "facade.ENV_AGENT_KIND": "PIPELINE_AGENT_KIND",
@@ -1463,9 +1456,7 @@
   "facade.GATE_RULES_CHARS": 8000,
   "facade.GATE_RUNS_PROJECT_DEFAULTS": {
    "dev_gate_repeat_max": 1,
-   "empty_test_file_re": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
    "empty_test_gate": true,
-   "empty_test_marker": "# noassert:",
    "gate_artifact_globs": [
     "test-results/**",
     "playwright-report/**",
@@ -2683,7 +2674,6 @@
    "acceptance_prep": [],
    "affected_test_cmd": null,
    "audit_file": "AUDIT.md",
-   "auditor_diff_max_chars": 150000,
    "auditor_diff_part_chars": 24000,
    "auditor_escalate_max_turns": 80,
    "auditor_max_list_files": 60,
@@ -2726,11 +2716,8 @@
    "docs_fresh_audit": true,
    "docs_links_cmd": "",
    "early_plan": false,
-   "empty_test_file_re": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
    "empty_test_gate": true,
-   "empty_test_marker": "# noassert:",
    "examiner_max_turns": 80,
-   "examiner_model": "sonnet",
    "final_gates": "local",
    "findings_fix_rounds": 2,
    "fixer": {
@@ -2801,7 +2788,6 @@
     ]
    },
    "launcher": "",
-   "manual_review_retries": 1,
    "max_tasks": 30,
    "nested_repo_dir_prefix": "",
    "nested_repo_excludes": [],
@@ -2871,8 +2857,10 @@
    "web_check_skip_paths": [
     "*.md"
    ],
+   "webtest_tools_available": true,
    "worktree_setup": [],
-   "worktree_setup_timeout": 900
+   "worktree_setup_timeout": 900,
+   "worktrees": null
   },
   "facade.PROJECT_FILE": "pipeline.json",
   "facade.PROJECT_VENV_BIN": [
@@ -3116,7 +3104,7 @@
     "registry"
    ]
   },
-  "facade.RELATED_TESTS_OFF_LINE": "related-tests check off: pipeline.json sets no affected_test_cmd, so no related test runs; the check passes",
+  "facade.RELATED_TESTS_OFF_LINE": "related-tests check off: pipeline.json has no `test_files`, so no related test runs; the check passes",
   "facade.RELATED_TESTS_WHY": "review check: related tests (affected by the changed files) red in the job worktree, run by script; FAIL goes back to the dev",
   "facade.RELEASE_BREAKING_NOTE": "BREAKING CHANGE",
   "facade.RELEASE_BRIEF_LINE_RE": {
@@ -3944,7 +3932,6 @@
   "facade.VERIFY_REPORT_LABEL": "retry --verify",
   "facade.VERIFY_WHY": "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red asks the lead",
   "facade.VIBE_BACKOFF_S": 5,
-  "facade.VIBE_BAKEOFF_CMD": "vibe",
   "facade.VIBE_BAKEOFF_PRICES": [
    [
     "mistral-large-4-0",
@@ -4029,7 +4016,6 @@
   "facade.WEBTEST_EFFORT": "medium",
   "facade.WEBTEST_FIX_SUFFIX": "-f",
   "facade.WEBTEST_MODEL": "sonnet",
-  "facade.WEBTEST_MODEL_KEY": "webtest_model",
   "facade.WEBTEST_NO_TOOLS_RE": "no browser tools",
   "facade.WEBTEST_SKIP_LINE": "UNVERIFIED-WEB: skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand, install Chrome or Chromium and node on this host, or name a chrome-devtools server with --mcp-config in WAVE_CLAUDE_FLAGS.",
   "facade.WEBTEST_SKIP_MARK": "UNVERIFIED-WEB",
@@ -4040,7 +4026,6 @@
   "facade.WEB_TESTER": "web-tester",
   "facade.WHY_MAX": 300,
   "facade.WIP_SUBJECT": "wip(dev): {task} session cut with no report, work in progress",
-  "facade.WORKTREES_KEY": "worktrees",
   "facade.WORKTREE_CWD_AGENTS": [
    "dev"
   ],
@@ -4153,12 +4138,6 @@
   "facade.merge_gates_of": {
    "function": "merge_gates_of"
   },
-  "facade.names": {
-   "function": "names"
-  },
-  "facade.non_negative": {
-   "function": "non_negative"
-  },
   "facade.ops_flags": {
    "function": "ops_flags"
   },
@@ -4189,17 +4168,8 @@
   "facade.positive": {
    "function": "positive"
   },
-  "facade.pr_gates": {
-   "module": "pipeline.configuration.pr_gates"
-  },
   "facade.project": {
    "function": "project"
-  },
-  "facade.provider_fallback": {
-   "function": "provider_fallback"
-  },
-  "facade.provider_routes": {
-   "function": "provider_routes"
   },
   "facade.providers": {
    "function": "providers"
@@ -4240,12 +4210,6 @@
   "facade.scratch_allow": {
    "function": "scratch_allow"
   },
-  "facade.serve_allow": {
-   "function": "serve_allow"
-  },
-  "facade.session_allow": {
-   "function": "session_allow"
-  },
   "facade.shutil": {
    "module": "shutil"
   },
@@ -4284,9 +4248,6 @@
   },
   "facade.ux_flows": {
    "function": "ux_flows"
-  },
-  "facade.webtest_model": {
-   "function": "webtest_model"
   },
   "facade.work_branch": {
    "function": "work_branch"
@@ -4329,8 +4290,6 @@
    "regex_sha256": "a12e20f72daf34b7722ade01ca8a3467ca6ed9e074a799e1ae2e361290ce6cdb"
   },
   "pr_gates.CI_PATH": "/usr/bin:/bin",
-  "pr_gates.CI_PATH_LEGACY_ENV": "CI_LIKE_PATH",
-  "pr_gates.CI_PATH_LEGACY_KEY": "ci_like_path",
   "pr_gates.CI_SHELL_SETTING_RE": {
    "flags": 32,
    "regex_sha256": "68c328928e23d7e3a61ed6008c0a70886bae3252d807a1e61fc218627a893ffd"

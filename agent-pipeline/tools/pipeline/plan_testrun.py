@@ -22,7 +22,6 @@ from .configuration import (
     PLAN_TESTRUN_TMP_PREFIX,
     REPORT_SPLIT_RE,
     SETUP_FAILURE,
-    TEST_ENV_KEY,
     TEST_TIMEOUT_EXIT,
     TESTRUN_MISSING_RUNNER_EXIT,
     WORK_DIR,
@@ -185,7 +184,7 @@ def missing_env_problem(tid, cmd, output, done) -> str:
     missing = next((m[1] for pattern in MISSING_ENV_RES for m in pattern.finditer(output) if not _compared(output, m.start(1))), None)
     if missing is None or _names_id(missing, done):
         return ""
-    return f"{tid}: Test `{cmd}` lacks its test environment ({missing}): set `{TEST_ENV_KEY}` in pipeline.json before the stage starts"
+    return f"{tid}: Test `{cmd}` lacks its test environment ({missing}): set `env` in pipeline.json before the stage starts"
 
 
 def gate_cmds_of(cfg) -> frozenset[str]:

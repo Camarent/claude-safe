@@ -48,7 +48,8 @@ class PreReviewChecks(unittest.TestCase):
         self.stage = self.root / ".work" / "s"
         (self.stage / "reports").mkdir(parents=True)
         files = {
-            "pipeline.json": '{"worktrees": true, "testrun": false, "qualityrun": false}',
+            "pipeline.json": "{}",
+            "pipeline.local.json": '{"testrun": false, "qualityrun": false}',
             ".gitignore": ".work/\n.wt/\n",
             "src/tabs.conf": 'const TAB = "tab-courses"\n',
             "tests/test_ui.py": OLD_CLICK,

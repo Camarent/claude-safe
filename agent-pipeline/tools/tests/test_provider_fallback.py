@@ -23,11 +23,11 @@ from pipeline.configuration import (
     FIX_PLAN,
     HAIKU_DEV_TRIES,
     KIND_FIX_PLAN,
+    MISTRAL_LARGE,
     MODEL_HAIKU,
     MODEL_SONNET,
     PLAN_REVIEWER,
     REVIEWER,
-    literals,
 )
 from pipeline.turn_caps import TurnCap
 
@@ -52,14 +52,7 @@ class ProviderForTest(unittest.TestCase):
         self._settings(PROVIDERS=("claude", "vibe"))
 
     def _settings(self, **values):
-        """-> patch the settings the router reads: `values` win, the rest keep their defaults."""
-
-        def fake(name):
-            return values[name] if name in values else literals._SETTINGS[name][0]
-
-        patch = mock.patch.object(providers, "tool_setting", side_effect=fake)
-        patch.start()
-        self.addCleanup(patch.stop)
+        patch_settings(self, **values)
 
     def test_haiku_dev_is_tier_one_and_stays_on_claude(self):
         self.assertEqual(providers.route_of({"agent": "dev", "model": MODEL_HAIKU, "id": "t1-dev"}), ("dev", 1))
@@ -80,26 +73,23 @@ class ProviderForTest(unittest.TestCase):
 
 
 CLAUDE_ROW = ("dev", 2, "claude", "", "", None, None)
-VIBE_ROW = ("dev", 2, "vibe", literals.MISTRAL_LARGE, "medium", 40, 900)
+VIBE_ROW = ("dev", 2, "vibe", MISTRAL_LARGE, "medium", 40, 900)
 SESSION_ARGS = ["-p", "--model", MODEL_HAIKU, "--", "PROMPT"]
 LIMIT = {"is_error": True, "result": "You've hit your 5-hour limit · resets in 2 hours"}
 DONE = {"is_error": False, "result": "done", "num_turns": 3}
 
 
 def patch_settings(case, **values):
-    """-> patch the settings the router reads for the test CASE: `values` win, the rest keep their defaults."""
-
-    def fake(name):
-        return values[name] if name in values else literals._SETTINGS[name][0]
-
-    patch = mock.patch.object(providers, "tool_setting", side_effect=fake)
-    patch.start()
-    case.addCleanup(patch.stop)
+    """Patch what the router reads for the test CASE: the setting PROVIDERS and the constants named in VALUES; the rest keep their values."""
+    enabled = mock.patch.object(providers, "tool_setting", return_value=values.pop("PROVIDERS"))
+    for patch in (enabled, *(mock.patch.object(providers, name, value) for name, value in values.items())):
+        patch.start()
+        case.addCleanup(patch.stop)
 
 
 def vibe_usage(clean=False, error="", stopped=""):
     """A usage dict as provider_vibe.run returns it, with the given failure."""
-    return {"provider": "vibe", "model": literals.MISTRAL_LARGE, "clean_failure": clean, "error": error, "stopped": stopped}
+    return {"provider": "vibe", "model": MISTRAL_LARGE, "clean_failure": clean, "error": error, "stopped": stopped}
 
 
 class Clock:

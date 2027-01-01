@@ -15,7 +15,7 @@ from .configuration import (
 
 
 def allowed_commands(workspace) -> tuple[str, ...]:
-    """-> the command prefixes servectl may start in WORKSPACE: SERVE_DEFAULT_COMMANDS plus the project's pipeline.json `serve_commands`. Raises ConfigError."""
+    """-> the command prefixes servectl may start in WORKSPACE: SERVE_DEFAULT_COMMANDS plus the setting `serve_commands`. Raises ConfigError."""
     extra = project(workspace).get("serve_commands") or []
     return tuple(SERVE_DEFAULT_COMMANDS) + tuple(str(p) for p in extra)
 
@@ -50,7 +50,7 @@ def command_why(argv, prefixes) -> str:
         return ""
     return (
         f"servectl start runs only these server commands: {', '.join(prefixes)} (a `<port>` prefix takes one port number). "
-        "Add the project's own server command to pipeline.json `serve_commands`."
+        "Add the project's own server command to `ui.serve` of pipeline.json."
     )
 
 

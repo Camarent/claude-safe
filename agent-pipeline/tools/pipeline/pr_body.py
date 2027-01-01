@@ -10,11 +10,11 @@ import os
 import re
 
 from . import early_plan_state, gitx, webskip
+from .configuration import GIT_REMOTE
 from .configuration.env import DEFAULT_WORKSPACE
 from .configuration.gitbranch import release_branch
 from .configuration.layout import ORCH_LOG, PHASES_DIR, PLAN_FILE, TASKS_FILE, WORK_DIR
 from .configuration.limits import CHANGELOG_DIFF_FLAG, EV_SKIP
-from .configuration.literals import tool_setting
 from .configuration.project import project, repo_dir
 from .configuration.public import PUBLIC_HOME_PREFIX
 from .configuration.reviewer_output import REVIEWER_LINE_MARKUP, REVIEWER_LINES
@@ -146,7 +146,7 @@ def _effects(root, phase_names):
     cfg = project(root)
     repo = repo_dir(root, cfg)
     rel = release_branch(repo, cfg)
-    remote, changelog = tool_setting("GIT_REMOTE"), cfg["changelog_file"]
+    remote, changelog = GIT_REMOTE, cfg["changelog_file"]
     base = f"{remote}/{rel}" if gitx.run(repo, "rev-parse", "--verify", "-q", f"refs/remotes/{remote}/{rel}").returncode == 0 else rel
     diff = gitx.run(repo, "diff", CHANGELOG_DIFF_FLAG, f"{base}...HEAD", "--", changelog)
     if diff.returncode:

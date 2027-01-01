@@ -223,7 +223,7 @@ class ServectlStartRuleTest(unittest.TestCase):
         os.makedirs(os.path.join(self.d, "dist"))
         for tail in (["--directory", "dist", "--directory", "/"], ["--directory=/"], ["--directory"]):
             self.assertNotEqual(servectl.start_refusal([*base, *tail], self.d), "", tail)
-        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"serve_commands": ["python3 -m http.server"]}, f)  # a project prefix that allows any tail
         for tail in (["--directory", "dist", "--directory", "/"], ["--directory=/"], ["--directory"]):
             self.assertNotEqual(servectl.start_refusal(["python3", "-m", "http.server", *tail], self.d), "", tail)
@@ -243,7 +243,7 @@ class ServectlStartRuleTest(unittest.TestCase):
             self.assertNotEqual(servectl.start_refusal(argv, self.d), "", argv)
 
     def test_project_serve_command_accepted_from_pipeline_json(self):
-        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"serve_commands": ["npm run serve"]}, f)
         self.assertEqual(servectl.start_refusal(["npm", "run", "serve", "--", "--port", "3000"], self.d), "")
         self.assertNotEqual(servectl.start_refusal(["rm", "-rf", "/tmp/x"], self.d), "")

@@ -40,6 +40,7 @@ from pipeline.configuration.review_ready import STILL_USED_KEY
 from pipeline.file_commands import is_test_file
 from pipeline.steps_history import history
 from pipeline.task_text import done_block
+from pipeline.tool_entry import exit_code
 from pipeline.util import read_jsonl, read_text, work_path
 from pipeline.worktrees import task_diff
 
@@ -195,4 +196,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("report_preflight", main, verdict=True))

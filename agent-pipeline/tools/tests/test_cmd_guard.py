@@ -76,12 +76,10 @@ class CmdGuardTest(unittest.TestCase):
         self.assertIn("'Bash(cd *)'", DEFAULT_FLAGS)
 
     def test_default_flags_allow_snip_and_build_tools(self):  # 308 headless denials: 124 `cd wt && snip run -- ...`, snip was not allowed
-        from pipeline.configuration import DEFAULT_FLAGS, claude_flags
+        from pipeline.configuration import DEFAULT_FLAGS
 
         for want in ("'Bash(snip *)'", "'Bash(/usr/local/bin/snip *)'", "'Bash(ctest *)'", "'Bash(make *)'", "'Bash(bash scripts/*)'"):
             self.assertIn(want, DEFAULT_FLAGS)
-        self.assertIn("'Bash(zig *)'", claude_flags({"bash_allow": ["zig *"]}))
-        self.assertNotIn("'Bash(cd *)'", claude_flags({"bash_allow": ["zig *"]}))
 
     def test_denies_env_before_more_runners(self):
         for runner in ("ctest", "make test", "python3 -I -m pytest", "bash scripts/dev.sh test", "python3 -I ptest.py"):
@@ -262,12 +260,11 @@ class CmdGuardTest(unittest.TestCase):
         for cmd in ("python3 -m http.server --bind 127.0.0.1 8000", "cd x && python3 -I -m http.server --bind 127.0.0.1 8123"):
             self.assertEqual(cmd_guard.verdict(cmd), "", cmd)
 
-    def test_flags_allow_loopback_serve_and_project_override(self):
+    def test_flags_allow_loopback_serve_only(self):
         from pipeline.configuration import SERVE_HOST, claude_flags, ui_paths
 
         self.assertIn(f"'Bash(python3 -m http.server --bind {SERVE_HOST} *)'", claude_flags())
         self.assertNotIn("0.0.0.0", claude_flags())
-        self.assertIn("'Bash(npm run serve *)'", claude_flags({"serve_allow": ["npm run serve *"]}))
         self.assertEqual(ui_paths({"ui_paths": ["*.rs"]}), ("*.rs",))
         self.assertIn("*.html", ui_paths())
 

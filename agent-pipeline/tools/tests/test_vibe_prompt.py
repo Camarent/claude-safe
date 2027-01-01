@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pipeline import provider_vibe, report_preflight, vibe_confine, vibe_deny, vibe_prompt
-from pipeline.configuration import MUTATION_LINE, TOOL_ENV_PREFIX, VIBE_CLAUDE_ONLY_TOOLS, VIBE_PATH_RULE
+from pipeline.configuration import MUTATION_LINE, VIBE_CLAUDE_ONLY_TOOLS, VIBE_PATH_RULE
 from pipeline.util import split_fence
 from repo_layout import pipeline_src
 
@@ -195,7 +195,7 @@ class RenderTest(unittest.TestCase):
 
     def test_the_refusal_cap_in_the_prompt_is_the_configured_one(self):
         """The prompt states the cap the run really stops at (VIBE_MAX_DENIALS, here overridden by env) and no other refusal count."""
-        with mock.patch.dict(os.environ, {TOOL_ENV_PREFIX + "VIBE_MAX_DENIALS": "7"}):
+        with mock.patch.object(vibe_prompt, "VIBE_MAX_DENIALS", 7):
             prompt, _ = self.render()
         self.assertIn("cap of 7 refused calls", prompt)
         self.assertNotIn("Two refused calls", prompt)

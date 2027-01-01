@@ -3,7 +3,7 @@
 
 1. A pipe, `||`, `;` or newline AFTER `qrun.py` (the pipe returns the other command's status and hides a red or empty run; a second
    command runs outside qrun). `&&` is fine when the next segment is itself a qrun call (a chain of qruns keeps the exit status honest) or a read-only command (configuration QRUN_CHAIN_READ_ONLY). A `cd dir && python3 -I qrun.py -- cmd` prefix is fine. `sh -c '...'` / `bash -c "..."` bodies are checked too.
-2. An `env`, `VAR=value` or `export` before a test command (qrun.py, node --test, pytest, cargo test, npm test, ctest, make test ...; list = configuration TEST_RUNNERS or pipeline.json `test_runners`), also behind `timeout N`:
+2. An `env`, `VAR=value` or `export` before a test command (qrun.py, node --test, pytest, cargo test, npm test, ctest, make test ...; list = configuration TEST_RUNNERS or the setting `test_runners`), also behind `timeout N`:
    headless agents are denied anyway and qrun injects the test env itself.
 
 3. A `python -m http.server` without `--bind 127.0.0.1` (configuration SERVE_HOST): a UI check may serve on the loopback address only, never 0.0.0.0.

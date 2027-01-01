@@ -91,7 +91,7 @@ class FinalCheckTest(unittest.TestCase):
     def test_final_run_without_stage_writes_no_metrics(self):
         d = tracked_mkdtemp()
         with open(f"{d}/pipeline.json", "w", encoding="utf-8") as f:
-            json.dump({"gates": [{"name": "exit", "cmd": "exit 0"}]}, f)
+            json.dump({"checks": {"task": [{"name": "exit", "cmd": "exit 0"}]}}, f)
         os.makedirs(os.path.join(d, fc.WORK_DIR))  # pre-created, so a write under a wrong stage path would show
         with (
             unittest.mock.patch.object(fc, "run_all", return_value=[("exit 0", 0, 5, "")]) as ra,

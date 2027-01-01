@@ -16,6 +16,7 @@ from .configuration import (
     ENV_REPORT_FILE,
     ENV_REPORT_STEP,
     ENV_SCRATCH_DIR,
+    LIMIT_RECHECK_S,
     LIMIT_WAIT_MAX_S,
     SESSION_TIMEOUT_RESULT,
 )
@@ -84,7 +85,7 @@ def _claude_session(args, cwd, run) -> dict[str, Any]:
         if waited + lw.seconds > LIMIT_WAIT_MAX_S:
             return _claude_usage(res, args, run)
         print(f"wave: usage limit hit ({res.get('result')!r}); waiting {lw.seconds / 60:.0f} min, then running the session again", file=sys.stderr, flush=True)
-        waited += claude.limit_sleep(lw, run.sleep, run.now, claude.tool_setting("LIMIT_RECHECK_S"), run.probe)
+        waited += claude.limit_sleep(lw, run.sleep, run.now, LIMIT_RECHECK_S, run.probe)
 
 
 def session(args, cwd, timeout=None, **options) -> dict[str, Any]:

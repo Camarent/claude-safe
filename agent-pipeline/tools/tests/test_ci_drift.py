@@ -56,7 +56,7 @@ class CiOnlyLinesTest(unittest.TestCase):
 
 class DefaultIgnoreTest(unittest.TestCase):
     def test_default_ignore_words_are_not_drift(self):
-        # Setup, fetch, unpack, folder and exit lines are CI-only by first word; no ci_drift_ignore entry needed.
+        # Setup, fetch, unpack, folder and exit lines are CI-only by first word; no `ci.only` entry needed.
         defaults = ["install tool", "download x", "unpack y.tgz", "mkdir -p out", "exit 0"]
         ci = "jobs:\n  t:\n    steps:\n" + "".join(f"      - run: {c}\n" for c in defaults)
         d = make({"gates": G}, ci)
@@ -79,7 +79,7 @@ class DriftMessageHintTest(unittest.TestCase):
         os.makedirs(stage)
         probs = plan_check_feature.ci_drift_warnings(stage)
         self.assertEqual(len(probs), 1)
-        self.assertTrue(probs[0].endswith('ci_drift_ignore entry "npm test"'), probs[0])
+        self.assertTrue(probs[0].endswith('`ci.only` entry "npm test"'), probs[0])
 
 
 class RepoGatesCoverCiTest(unittest.TestCase):
@@ -91,6 +91,4 @@ class RepoGatesCoverCiTest(unittest.TestCase):
         cfg["gates"] = [g for g in cfg["gates"] if g["name"] != "check"]
         with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
             d = make(cfg, f.read())
-        self.assertEqual(
-            drift(d, project(d)), ['CI runs `scripts/dev.sh check` (ci.yml) but no gate covers it; add ci_drift_ignore entry "scripts/dev.sh check"']
-        )
+        self.assertEqual(drift(d, project(d)), ['CI runs `scripts/dev.sh check` (ci.yml) but no gate covers it; add `ci.only` entry "scripts/dev.sh check"'])

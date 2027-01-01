@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from pipeline import gitx
-from pipeline.configuration import ORCH_LOG, RETRO_DIR, SLOW_PASS_KIND, SLOW_SUITE_FILE, SLOW_SUITE_KIND, WORK_DIR
+from pipeline.configuration import ORCH_LOG, RETRO_DIR, SLOW_PASS_KIND, SLOW_SUITE_FILE, SLOW_SUITE_KIND, WORK_DIR, setting_home
 from pipeline.util import read_jsonl, work_path
 
 from retro.feature_retro import read
@@ -136,7 +136,7 @@ def render(stubs, stage):
             )
             continue
         if s["trigger"] == SLOW_SUITE_KIND:
-            fix = f"raise tool_settings.{s['setting']}" if s["setting"] else "split or speed up the command"  # an old row names no setting
+            fix = f"raise {setting_home(s['setting'])}" if s["setting"] else "split or speed up the command"  # an old row names no setting
             out.append(f"  {s['id']}: {SLOW_SUITE_KIND} {s['project']} {s['step']} {s['seconds']}s over limit {s['limit']}s: {fix} or skip with --note")
             continue
         who = (

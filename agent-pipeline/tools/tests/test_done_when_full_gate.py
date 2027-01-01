@@ -32,7 +32,7 @@ def _phase(done_when: str) -> dict:
 def _workspace() -> SimpleNamespace:
     """-> the args of a run: a fresh workspace folder with the project's pipeline.json (removed when the calling test ends)."""
     d = tracked_mkdtemp(prefix="done-when-full-")
-    with open(os.path.join(d, "pipeline.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(d, "pipeline.local.json"), "w", encoding="utf-8") as f:
         json.dump(PIPELINE_JSON, f)
     return SimpleNamespace(dir=d, feature=FEATURE)
 

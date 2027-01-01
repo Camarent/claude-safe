@@ -2,7 +2,7 @@
 """final_check: the stage's final verification by script, no model. Replaces the tester when the project sets `gates`.
 
     python3 -I /root/.claude/tools/audit/final_check.py --dir WORKSPACE --stage S
-Runs, in the repo folder, every command of `gates` in `<workspace>/pipeline.json` (each as one shell command).
+Runs, in the repo folder, every command of `checks` in `<workspace>/pipeline.json` (each as one shell command).
 A gate may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
 even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). Then the Test lines of every merged task of the
@@ -49,6 +49,7 @@ from pipeline.configuration import (
     tool_setting,
     workspace_of,
 )
+from pipeline.tool_entry import exit_code
 from pipeline.util import TOOLS, append_jsonl, limit_env, script_limit_name, script_timeout, strip_qrun_prefix
 
 from audit import merged_lines
@@ -374,7 +375,7 @@ def _verify(a) -> str:
     if not cmds and ci_text:  # there is no code to fix: the lead must see why CI gave no answer
         return f"VERDICT: BLOCKED\n{ci_text}, and pipeline.json has no gates to run here"
     if not cmds:
-        return "VERDICT: FAIL\nno `gates`, `gates_merge` or `gates_final` in pipeline.json: nothing to run"
+        return "VERDICT: FAIL\nno `checks` in pipeline.json: nothing to run"
     gates = gate_names(cfg, merge=True, final=True)
     results, notes = _run_final_gates(a, cfg, repo, cmds, gates)
     if any(rc for _c, rc, _s, _t in results):  # they run on the fixed code, in the step before landing at the latest
@@ -403,4 +404,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("final_check", main, verdict=True))

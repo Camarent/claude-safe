@@ -111,7 +111,7 @@ EMPTY_DIFF_WHY = (
 RELATED_TESTS_WHY = "review check: related tests (affected by the changed files) red in the job worktree, run by script; FAIL goes back to the dev"  # review_checks --check tests
 
 RELATED_TESTS_OFF_LINE = (  # stderr line when the related-tests check has no runner
-    "related-tests check off: pipeline.json sets no affected_test_cmd, so no related test runs; the check passes"
+    "related-tests check off: pipeline.json has no `test_files`, so no related test runs; the check passes"
 )
 
 

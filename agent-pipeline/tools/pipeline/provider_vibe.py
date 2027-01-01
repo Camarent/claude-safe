@@ -22,7 +22,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 
-from . import gitx, vibe_guard, vibe_log
+from . import gitx, prices, vibe_guard, vibe_log
 from .agent_sandbox import Box, Start, output_files, starter, unboxed
 from .configuration import (
     BRIEF_TURNS_RE,
@@ -30,16 +30,22 @@ from .configuration import (
     ENV_REPORT_FILE,
     ENV_SCRATCH_DIR,
     PROVIDER_API_HOSTS,
+    VIBE_BACKOFF_S,
     VIBE_BLOCKED_MARK,
+    VIBE_CMD,
+    VIBE_ENV_ALLOW,
     VIBE_FAILURE_TURN_CAP,
+    VIBE_MAX_DENIALS,
+    VIBE_MAX_PARALLEL,
     VIBE_NO_VERDICT_NOTE,
     VIBE_NO_VERDICT_RETRIES,
     VIBE_PROVIDER,
     VIBE_REPORT_ONLY_CAP_S,
     VIBE_REPORT_ONLY_NOTE,
+    VIBE_RETRIES,
     VIBE_STOP_NOTICE,
+    VIBE_TIME_CAP_S,
     VIBE_TURN_CAP_MARK,
-    tool_setting,
 )
 from .configuration.handoff import TASK_TEXT_MARK
 from .report_input import drop_inputs
@@ -63,24 +69,13 @@ FAIL_KIND_PREFIXES = (  # (error text prefix, failure kind): the first match nam
     ("BLOCKED:", "diff_violation"),
 )
 FAIL_KIND_OTHER = "crash"  # a non-zero exit with stderr text that no prefix names
-SLOTS = threading.BoundedSemaphore(tool_setting("VIBE_MAX_PARALLEL"))  # vibe runs at once, process-wide
+SLOTS = threading.BoundedSemaphore(VIBE_MAX_PARALLEL)  # vibe runs at once, process-wide
 ERROR_MAX = 300  # chars of a vibe stderr kept in the error text
 
 
 def _work_root(read_dirs):
     """The project work dir among READ_DIRS (a read root for recursive reads only), or "" when none is one."""
     return next(iter(work_dirs(read_dirs)), "")
-
-
-def _cost_usd(model, usage):
-    """Price from token counts with PROVIDER_PRICES rows (model, input, cached, output per 1M tokens); an unpriced model costs 0.0."""
-    price = next((row[1:] for row in tool_setting("PROVIDER_PRICES") if row[0] == model), None)
-    if not price:
-        return 0.0
-    cached = usage.get("cached_input_tokens", usage.get("cached_tokens", 0))  # the real export names it cached_input_tokens
-    fresh = max(usage.get("input_tokens", 0) - cached, 0)
-    p_in, p_cached, p_out = price
-    return round((fresh * p_in + cached * p_cached + usage.get("output_tokens", 0) * p_out) / 1_000_000, 6)
 
 
 def _read_export(outdir):
@@ -99,7 +94,7 @@ def _read_export(outdir):
 
 def _vibe_env():
     """-> the parent variables a vibe run inherits: the VIBE_ENV_ALLOW names that are set; the rest of os.environ is withheld."""
-    return {k: os.environ[k] for k in tool_setting("VIBE_ENV_ALLOW") if k in os.environ}
+    return {k: os.environ[k] for k in VIBE_ENV_ALLOW if k in os.environ}
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,7 +261,7 @@ def _result(route, export, seconds, error, clean, stopped, shape):
             "cache_read_input_tokens": cached,
             "cache_creation_input_tokens": 0,
         },
-        "total_cost_usd": _cost_usd(route["model"], usage),
+        "total_cost_usd": prices.vibe_cost(route["model"], usage),
         "duration_ms": seconds * 1000,
         "result": str(export.get("result") or ""),
         "is_error": bool(error),
@@ -370,7 +365,7 @@ def _confine_for(cwd, home, env_extra, read_dirs, sandboxed=False):
         cwd,
         home,
         (env_extra or {}).get(ENV_SCRATCH_DIR),
-        tool_setting("VIBE_MAX_DENIALS"),
+        VIBE_MAX_DENIALS,
         VIBE_BLOCKED_MARK,
         vibe_guard.OwnReport((env_extra or {}).get(ENV_REPORT_FILE, ""), (env_extra or {}).get(ENV_AGENT_KIND, ""), sandboxed),
         _work_root(read_dirs),
@@ -456,7 +451,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     base: the git base the job diff is checked against (vibe_guard.diff_check); None skips the check. vibe_cmd: the command, split (default VIBE_CMD).
     sleep, clock: the wait between retries and the clock the time cap counts by (injected by tests)."""
     shape, read_dirs, sleep, clock = opts.shape, opts.read_dirs, opts.sleep, opts.clock
-    cmd = tuple(opts.vibe_cmd) if opts.vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
+    cmd = tuple(opts.vibe_cmd) if opts.vibe_cmd is not None else tuple(VIBE_CMD.split())
     home = os.path.expanduser("~")
     try:
         config = _confine_for(cwd, home, env_extra, read_dirs, opts.sandbox is not None)
@@ -466,8 +461,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     env = {**_vibe_env(), vibe_guard.VIBE_HOME_ENV: session_home, **(env_extra or {})}
     reads = (read_dirs, vibe_guard.read_only_files(session_home, home))
     started = starter(opts.sandbox, cmd, cwd, {**opts.environ, **env}, home, reads, (session_home, vibe_log.HOOK_LOGS), PROVIDER_API_HOSTS[VIBE_PROVIDER])
-    retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
-    cap = min(timeout, tool_setting("VIBE_TIME_CAP_S"))  # the time cap spans all attempts and backoffs: a run past it is killed (a timeout reruns on claude)
+    cap = min(timeout, VIBE_TIME_CAP_S)  # the time cap spans all attempts and backoffs: a run past it is killed (a timeout reruns on claude)
 
     def attempt_for(text):
         def attempt(seconds):
@@ -477,14 +471,14 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
         return attempt
 
     def rerun_of(text, rerun_cap):
-        return _with_retries(attempt_for(text), retries, backoff, sleep, rerun_cap, clock)
+        return _with_retries(attempt_for(text), VIBE_RETRIES, VIBE_BACKOFF_S, sleep, rerun_cap, clock)
 
     def outcome_of(res):
-        return _outcome(route, res, retries, cwd, opts, (env_extra or {}).get(ENV_REPORT_FILE, ""))
+        return _outcome(route, res, VIBE_RETRIES, cwd, opts, (env_extra or {}).get(ENV_REPORT_FILE, ""))
 
     try:
         head_before = _head(cwd)
-        res = _with_retries(attempt_for(prompt), retries, backoff, sleep, cap, clock)
+        res = _with_retries(attempt_for(prompt), VIBE_RETRIES, VIBE_BACKOFF_S, sleep, cap, clock)
         plan_of = functools.partial(_rerun_plan, cwd, head_before, prompt)
         out = _no_verdict_reruns(outcome_of(res), res["seconds"], cap, plan_of, rerun_of, outcome_of)
         # the kill cap of the run (a metrics field, to compare with its seconds) and its refused calls in full, read before the home goes

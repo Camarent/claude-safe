@@ -14,7 +14,15 @@ import threading
 import time
 
 from pipeline import run_memory
-from pipeline.configuration import LSP_POOL_ATTEMPTS, LSP_POOL_CHECK_S, LSP_POOL_IDLE_S, LSP_POOL_MAX, LSP_SERVER_MAX_MB, SEARCH_MIN_FREE_MB, tool_setting
+from pipeline.configuration import (
+    LSP_LOCK_TIMEOUT_S,
+    LSP_POOL_ATTEMPTS,
+    LSP_POOL_CHECK_S,
+    LSP_POOL_IDLE_S,
+    LSP_POOL_MAX,
+    LSP_SERVER_MAX_MB,
+    SEARCH_MIN_FREE_MB,
+)
 from pipeline.proc_tree import descendants
 from pipeline.util import swallowed
 
@@ -221,7 +229,7 @@ class Pool:
         with self.glock:
             entries, self.entries = list(self.entries.values()), collections.OrderedDict()
         for e in entries:
-            got = e.lock.acquire(timeout=tool_setting("LSP_LOCK_TIMEOUT_S"))  # a stuck request must not block shutdown (signal/atexit): kill anyway
+            got = e.lock.acquire(timeout=LSP_LOCK_TIMEOUT_S)  # a stuck request must not block shutdown (signal/atexit): kill anyway
             try:
                 e.close()
             finally:

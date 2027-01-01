@@ -7,7 +7,7 @@
 
 `start` runs the command detached in its own process group under a supervisor that kills the group after the TTL. It prints
 `pid N`, `log PATH`, `state PATH` and, with --port-wait, `ready PORT` (or it stops the server and exits 1 when the port never opens).
-`start` refuses (exit 2) any command not allowed by the cwd's pipeline.json `serve_commands` plus the default loopback static server
+`start` refuses (exit 2) any command not allowed by the setting `serve_commands` plus the default loopback static server
 (pipeline/serve_rule.py); no shell runs the command. `stop` sends SIGTERM to every recorded group, SIGKILL after a grace period, and removes the state files; it is idempotent and
 prints `VERDICT: DONE` (or `VERDICT: FAIL` when a group survives SIGKILL). Agents never need kill or pkill.
 State dir: --state-dir, else env SERVECTL_DIR, else `<cwd>/.work/servectl`."""
@@ -27,6 +27,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline.configuration import (
+    SERVE_CONNECT_TIMEOUT_S,
     SERVE_DIR_ENV,
     SERVE_DIR_NAME,
     SERVE_HOST,
@@ -39,7 +40,6 @@ from pipeline.configuration import (
     VERDICT_PREFIX,
     WORK_DIR,
     ZOMBIE,
-    tool_setting,
 )
 from pipeline.serve_rule import start_refusal
 from pipeline.util import swallowed
@@ -153,7 +153,7 @@ def load_records(d):
 def port_open(port):
     """True when something accepts TCP connections on SERVE_HOST:PORT."""
     try:
-        with socket.create_connection((SERVE_HOST, port), timeout=tool_setting("SERVE_CONNECT_TIMEOUT_S")):
+        with socket.create_connection((SERVE_HOST, port), timeout=SERVE_CONNECT_TIMEOUT_S):
             return True
     except OSError:  # connection refused or timed out: the port is not open yet, which is the answer asked for
         return False

@@ -12,7 +12,6 @@ import subprocess
 import sys
 import time
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -150,12 +149,11 @@ class NoHostTest(unittest.TestCase):
         result = overload_wait.with_waits(lambda: runs.append(1), lambda _r: True, overload_wait.host_of(SimpleNamespace()))
         self.assertEqual((result, len(runs)), ((None, False), 1))
 
-    def test_the_waits_are_read_from_the_project_named_by_dir(self):
-        project_dir = tracked_mkdtemp()
-        Path(project_dir, "pipeline.json").write_text(json.dumps({"tool_settings": {"overload_waits_s": [60]}}), encoding="utf-8")
+    def test_each_wait_is_followed_by_one_run(self):
         fake, runs = FakeHost(), []
         fake.load = lambda: (BUSY, BUSY, BUSY)
-        overload_wait.with_waits(lambda: runs.append(1), lambda _r: True, fake.host, project_dir)
+        with mock.patch.object(overload_wait, "OVERLOAD_WAITS_S", (60,)):
+            overload_wait.with_waits(lambda: runs.append(1), lambda _r: True, fake.host)
         self.assertEqual((len(runs), fake.t), (2, 60))
 
     def test_the_injected_host_reaches_the_stage_run_of_a_feature(self):

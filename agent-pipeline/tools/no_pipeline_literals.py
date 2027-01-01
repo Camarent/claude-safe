@@ -23,6 +23,7 @@ from pipeline import baseline_diff
 from pipeline.configuration import (
     NO_LIT_NUMBER_CALL,
     NO_LIT_NUMBER_KEYWORD,
+    NO_LIT_PATTERNS,
     NO_LIT_RULE,
     NO_LIT_SCAN,
     NO_LIT_SKIP_DIRS,
@@ -35,7 +36,6 @@ from pipeline.configuration import (
     RUFF_WROTE_LABEL,
     project,
     repo_dir,
-    tool_setting,
 )
 
 HEADER = (
@@ -175,7 +175,7 @@ def main(argv=None):
     a = _parse_args(argv)
     d = os.path.abspath(a.dir)
     repo = repo_dir(d, project(d))
-    keys = find_hits(repo, a.scan or NO_LIT_SCAN, tool_setting("NO_LIT_PATTERNS"))
+    keys = find_hits(repo, a.scan or NO_LIT_SCAN, NO_LIT_PATTERNS)
     if a.dry_run:
         return _dry_run(repo, keys)
     if a.write:

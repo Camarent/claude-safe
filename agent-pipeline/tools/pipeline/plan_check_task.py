@@ -16,12 +16,12 @@ from .configuration import (
     CITE_BACKTICK_FILE_RE,
     CITE_PATTERN_SYMBOL_RE,
     CITE_SYMBOL_BEFORE_RE,
+    LP_NAV_TIMEOUT_S,
     MAX_TEST_REF_FILES,
     TASKS_FILE,
     WORK_DIR,
     project,
     repo_dir,
-    tool_setting,
 )
 from .plan_check_doc_links import check_doc_links
 from .plan_check_network import check_network_need
@@ -104,7 +104,7 @@ def repo_of(d) -> str:
 
 
 def repo_root(d) -> str:
-    """Repo the stage works in: pipeline.json `repo` next to .work, else the dir holding .work."""
+    """Repo the stage works in: the setting `repo` next to .work, else the dir holding .work."""
     top = workspace(d)
     return repo_dir(top, project(top))
 
@@ -215,7 +215,7 @@ def _exists_hit(repo, predicted, name):
         if not os.path.isfile(full):
             continue
         if shutil.which("lp"):  # the code index is the first choice when it is installed
-            r = subprocess.run(["lp", "nav", "def", p, name], cwd=repo, capture_output=True, text=True, check=False, timeout=tool_setting("LP_NAV_TIMEOUT_S"))
+            r = subprocess.run(["lp", "nav", "def", p, name], cwd=repo, capture_output=True, text=True, check=False, timeout=LP_NAV_TIMEOUT_S)
             hit = re.search(r"^(\S+?):(\d+)", r.stdout, re.MULTILINE)
             if r.returncode == 0 and hit:
                 return f"{hit[1]}:{hit[2]}"

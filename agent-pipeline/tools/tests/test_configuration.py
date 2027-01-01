@@ -29,12 +29,6 @@ class ProjectTest(unittest.TestCase):
         c = cfg.project(d)
         self.assertEqual((c["branch_work"], c["branch_release"], c["test_env"]), ("work", "master", {"X": "1"}))
 
-    def test_removed_advice_key_still_loads(self):
-        """`advice` (local advice step, removed) in an old pipeline.json is an unknown key: kept, never an error, never read."""
-        d = tracked_mkdtemp()
-        Path(os.path.join(d, "pipeline.json")).write_text('{"advice": true}', encoding="utf-8")
-        self.assertIs(cfg.project(d)["advice"], True)
-
     def test_broken_file_raises_config_error(self):
         d = tracked_mkdtemp()
         Path(os.path.join(d, "pipeline.json")).write_text("{nope", encoding="utf-8")
@@ -50,7 +44,7 @@ class ProjectCacheTest(unittest.TestCase):
 
     def test_same_file_is_read_once_and_copies_are_independent(self):
         d = tracked_mkdtemp()
-        Path(d, "pipeline.json").write_text(json.dumps({"branch_release": "main", "test_env": {"X": "1"}}))
+        Path(d, "pipeline.json").write_text(json.dumps({"branch": "main", "env": {"X": "1"}}))
         first = cfg.project(d)
         first["test_env"]["X"] = "changed"
         self.assertEqual(cfg.project(d)["test_env"], {"X": "1"})
@@ -75,9 +69,9 @@ class ProjectCacheTest(unittest.TestCase):
     def test_edited_pipeline_json_is_read_again(self):
         d = tracked_mkdtemp()
         p = Path(d, "pipeline.json")
-        p.write_text(json.dumps({"branch_release": "main"}))
+        p.write_text(json.dumps({"branch": "main"}))
         self.assertEqual(cfg.project(d)["branch_release"], "main")
-        p.write_text(json.dumps({"branch_release": "trunk-2"}))
+        p.write_text(json.dumps({"branch": "trunk-2"}))
         self.assertEqual(cfg.project(d)["branch_release"], "trunk-2")
 
     def test_clear_cache_forgets_results(self):
@@ -98,7 +92,7 @@ class ProjectCacheTest(unittest.TestCase):
     def test_pipeline_json_release_branch_stays_cached(self):
         d = tracked_mkdtemp()
         subprocess.run(["git", "init", "-q", "-b", "trunk", d], check=True)
-        Path(d, "pipeline.json").write_text(json.dumps({"branch_release": "main"}))
+        Path(d, "pipeline.json").write_text(json.dumps({"branch": "main"}))
         self.assertEqual(cfg.project(d)["branch_release"], "main")
         self.assertEqual(len(project_mod._PROJECT_CACHE), 1)
         subprocess.run(["git", "-C", d, "branch", "-m", "trunk", "develop"], check=True)

@@ -37,7 +37,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [browser_tools.py](../../agent-pipeline/tools/pipeline/browser_tools.py) - whether a headless session can use a browser: MCP tools, or Chrome of the host.
 - [pipeline_repo.py](../../agent-pipeline/tools/pipeline/configuration/pipeline_repo.py) - the settings only the repo of the pipeline itself has: its launcher, its install check and its install sync.
 - [phases_test.py](../../agent-pipeline/tools/pipeline/phases_test.py) - final test and web-test batches.
-- [ci_final.py](../../agent-pipeline/tools/pipeline/ci_final.py) - the final test read from CI (`final_gates` = `ci`).
+- [ci_final.py](../../agent-pipeline/tools/pipeline/ci_final.py) - the final test read from CI (`ci.covers_final`).
 - [plan_check_feature.py](../../agent-pipeline/tools/pipeline/plan_check_feature.py) - feature folder checks of `plan.py check`.
 - [plan_check_notes.py](../../agent-pipeline/tools/pipeline/plan_check_notes.py) - carried-over and later notes checks.
 - [plan_check_publish.py](../../agent-pipeline/tools/pipeline/plan_check_publish.py) - PUBLISH, UX and UI registry checks.

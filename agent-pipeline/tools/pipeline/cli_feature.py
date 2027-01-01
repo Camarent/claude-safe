@@ -250,7 +250,7 @@ def run_done_when(a, phase) -> tuple[bool, str]:
         except (OSError, subprocess.SubprocessError) as e:
             return 1, str(e)
 
-    (rc, tail), _ = overload_wait.with_waits(attempt, lambda res: res[0] == TEST_TIMEOUT_EXIT, overload_wait.host_of(a), a.dir)
+    (rc, tail), _ = overload_wait.with_waits(attempt, lambda res: res[0] == TEST_TIMEOUT_EXIT, overload_wait.host_of(a))
     return rc == 0, tail
 
 

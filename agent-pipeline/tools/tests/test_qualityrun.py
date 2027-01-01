@@ -17,6 +17,8 @@ def repo():
     git(d, "init", "-q")
     with open(f"{d}/a.js", "w") as f:
         f.write("one\ntwo\nthree\n")
+    with open(f"{d}/pipeline.local.json", "w") as f:
+        f.write('{"worktrees": false}')
     git(d, "add", ".")
     git(d, "commit", "-qm", "x")
     return d
@@ -50,7 +52,7 @@ class QualityRun(unittest.TestCase):
         v, text = self.run_q(d, lambda r, n: self.fail("must not run"), tools=("ruff",))
         self.assertIn("no audit tool applies", text)
         with open(f"{d}/pipeline.local.json", "w") as f:
-            f.write('{"quality_tools": {".py": ["ruff"]}}')
+            f.write('{"worktrees": false, "quality_tools": {".py": ["ruff"]}}')
         hit = [{"file": "m.py", "line": 1, "tool": "ruff", "rule": "E225", "message": "m"}]
         v, text = self.run_q(d, lambda r, n: hit, tools=("ruff",))
         self.assertEqual(v, "FAIL")

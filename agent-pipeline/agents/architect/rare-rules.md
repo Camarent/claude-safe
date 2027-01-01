@@ -4,7 +4,7 @@
 
 - UI selectors: each UI element or term a Done line names gets its selector or source field (path symbol), checked against the code before the task is written. A thing the screen does not draw yet is named as new, with the file that will draw it.
 
-- UI flows: when pipeline.json sets `ux_flows` and a task adds or changes a screen, the same task updates the flows file (a flow that reaches the screen, with `covers` globs of the files that render it). `cs-plan check` warns `ux-flows:` for planned UI files no flow covers.
+- UI flows: when pipeline.json sets `ui.flows` and a task adds or changes a screen, the same task updates the flows file (a flow that reaches the screen, with `covers` globs of the files that render it). `cs-plan check` warns `ux-flows:` for planned UI files no flow covers.
 
 - CI parity: a task that makes a test stricter (a skip becomes a failure) or adds a tool requirement also updates `.github/workflows` in the same phase. Why: local gates cannot see a tool only CI lacks, so the PR check goes red after the merge. List the workflow file under Predicted paths and name the tool in `Done:`.
 
@@ -18,7 +18,7 @@
 - Prevent big shared data files: when a plan creates data, or a task restructures it, prefer several small files (per topic, unit or id range; a few hundred rows at most) over one growing file, wherever the loader reads a directory or glob.
 - Small files let later tasks edit different files in parallel. Do not impose it when the loader needs one file or the file is generated; then use `(rows)` / `(mass)`.
 
-- Raw extractions of the owner's materials (book pages, scans, photo reads, transcripts of copyrighted text) are never tracked in git. Plan them under an ignored path (`.git/info/exclude`, pipeline.json `nested_repo_excludes`).
+- Raw extractions of the owner's materials (book pages, scans, photo reads, transcripts of copyrighted text) are never tracked in git. Plan them under an ignored path (`.git/info/exclude`, pipeline.json `nested_repos.ignore`).
 - Devs read and write them by absolute path in the main checkout (job worktrees do not hold ignored files).
 - Track only the derived output (merge lists, ids, tests with synthetic fixtures). A task with such a Predicted path is wrong.
 
@@ -58,7 +58,7 @@
 - Registry files: tasks never edit an append-only list; the rule is in practices/planning.md.
 
 - Time-based tests: a test that needs real time (sleep, timing threshold, `now`) or writes a shared file, folder, port or global signals code that is not separated, and it flakes in parallel task gates.
-- Plan the fix, not the test: the task injects the clock (a `now` argument, a fake clock advanced by hand) and gives each test its own temp dir and port. Only when truly impossible does the test go to the project's `gates_merge` (merge gate only), and the task says why. Never plan a loosened threshold, a retry or a skip.
+- Plan the fix, not the test: the task injects the clock (a `now` argument, a fake clock advanced by hand) and gives each test its own temp dir and port. Only when truly impossible does the test go to the project's `checks.merge` (merge gate only), and the task says why. Never plan a loosened threshold, a retry or a skip.
 
 - Nested repos: list each nested-repo file under Predicted paths, one task each; `cs-plan check` warns `open-edit:`.
 
@@ -99,7 +99,7 @@
 - `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_<x>.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`.
 
 - Registry files (i18n catalogs, schemas, snapshots, index lists): never let several tasks append; either ONE owner task adds all entries (later tasks read the file, not list it) or each task adds its own new per-feature file the registry loads (`cs-plan check` warns `shared:` at 3+).
-- Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.
+- Headless dev: every command in a task must match the allow list (`configuration/` plus `tools` of pipeline.json); a command outside it goes to the lead as an `ops-N` step.
 
 - Parser swap (a regex or hand parser replaced by another): the task names the verdicts that may loosen, with an example such as literal operator words that the old parser rejected and the new one accepts. Every other verdict may only tighten.
 - A task that replaces an existing path or moves a choice from the user to the server lists every existing user-facing variant of that path from the code, also those the brief never names, in `Done:`: one numbered item each with the test that proves it.

@@ -1,4 +1,4 @@
-"""Shared by the CI drift and gate-list tests: a scratch project with a pipeline.json and a ci.yml, this repo's own pipeline.json, and the check steps of its dev script."""
+"""Shared by the CI drift and gate-list tests: a scratch project with a pipeline.local.json and a ci.yml, this repo's own pipeline.json, and the check steps of its dev script."""
 
 import json
 import os
@@ -12,7 +12,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.d
 
 def make(cfg, ci):
     d = tracked_mkdtemp()
-    with open(os.path.join(d, "pipeline.json"), "w") as f:
+    with open(os.path.join(d, "pipeline.local.json"), "w") as f:
         json.dump(cfg, f)
     os.makedirs(os.path.join(d, ".github", "workflows"))
     with open(os.path.join(d, ".github", "workflows", "ci.yml"), "w") as f:

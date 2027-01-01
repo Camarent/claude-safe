@@ -112,7 +112,7 @@ class PhaseHarness(_Mixin):
         os.makedirs(f"{self.d}/.work/s/reports")
         # small_batch_audit_max_tasks 0: these stages have one task, and the phase tests cover the separate sec and arch audits
         Path(f"{self.d}/pipeline.local.json").write_text(
-            '{"test_env": {"SAMPLE_LIB_ROOT": "."}, "branch_work": "dev", "qualityrun": false, "testrun": false, "scans": [], "small_batch_audit_max_tasks": 0}',
+            '{"worktrees": false, "test_env": {"SAMPLE_LIB_ROOT": "."}, "branch_work": "dev", "qualityrun": false, "testrun": false, "scans": [], "small_batch_audit_max_tasks": 0}',
             encoding="utf-8",
         )
         Path(f"{self.d}/AUDIT.md").write_text(

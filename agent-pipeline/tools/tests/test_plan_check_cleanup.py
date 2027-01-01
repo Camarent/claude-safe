@@ -18,7 +18,7 @@ DOCS = "make links"
 
 def _cleanup_repo(settings):
     repo = tracked_mkdtemp()
-    Path(repo, "pipeline.json").write_text(json.dumps(settings), encoding="utf-8")
+    Path(repo, "pipeline.local.json").write_text(json.dumps(settings), encoding="utf-8")
     return repo
 
 

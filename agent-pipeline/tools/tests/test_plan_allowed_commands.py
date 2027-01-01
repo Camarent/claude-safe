@@ -1,6 +1,5 @@
-"""plan_allowed rule of the plan check: a Test: part or a backticked Done command that a dev session may not run is a `sessioncmd:` error; the allowlist is the session's own (project bash_allow or BASH_ALLOW, plus serve_allow); a test run inside cs-qrun passes."""
+"""plan_allowed rule of the plan check: a Test: part or a backticked Done command that a dev session may not run is a `sessioncmd:` error; the allowlist is the session's own (SESSION_ALLOW plus the language tools of the repo); a test run inside cs-qrun passes."""
 
-import json
 import os
 import sys
 import tempfile
@@ -13,7 +12,6 @@ from pipeline.plan_allowed import check_session_commands
 TID = "task-1"  # task id under test; a named constant keeps the asserts free of path-like literals
 QRUN = "cs-qrun"  # the qrun wrapper name the rule reads
 PREDICTED = "Predicted paths: src/a.py\n"
-PROJECT_ALLOW = "mytool *"  # a project bash_allow pattern that replaces BASH_ALLOW
 
 
 class SessionCommands(unittest.TestCase):
@@ -45,6 +43,16 @@ class SessionCommands(unittest.TestCase):
         for cmd in ("go vet ./...", "gofmt -l .", "golangci-lint run", f"{QRUN} -- go test ./..."):
             with self.subTest(cmd):
                 self.assertEqual(self.task(f"Test: {cmd}"), [])
+
+    def test_a_command_the_project_names_in_tools_passes(self):
+        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as f:
+            f.write('{"tools": ["mytool", "bin/"]}')
+        for cmd in ("mytool check", "mytool", "bin/verify --all", f"{QRUN} -- mytool check"):
+            with self.subTest(cmd):
+                self.assertEqual(self.task(f"Test: {cmd}"), [])
+        for cmd in ("othertool check", "mytoolbox check", "sudo mytool check"):
+            with self.subTest(cmd):
+                self.assertEqual(len(self.task(f"Test: {cmd}")), 1)
 
     def test_unwrapped_venv_pytest_is_error(self):
         probs = self.task("Test: .venv/bin/pytest tests/test_x.py")
@@ -86,14 +94,6 @@ class SessionCommands(unittest.TestCase):
 
     def test_redirect_amp_is_no_separator(self):
         self.assertEqual(self.task("Test: echo x 2>&1"), [])
-
-    def test_project_bash_allow_replaces_the_default_list(self):
-        with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"bash_allow": [PROJECT_ALLOW]}, f)
-        self.assertEqual(self.task("Test: mytool run x"), [])
-        probs = self.task("Test: git status")
-        self.assertEqual(len(probs), 1)
-        self.assertIn("git status", probs[0])
 
     def test_done_backticked_binary_path_is_error(self):
         probs = self.task("Done: the run passes `.venv/bin/pytest x` clean")

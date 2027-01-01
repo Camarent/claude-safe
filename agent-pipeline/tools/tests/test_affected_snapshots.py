@@ -28,7 +28,7 @@ TILE_SPEC = f"{PIPELINE_SRC_DIR}/tools/tests/tile.spec.js"
 NAV_SPEC = f"{PIPELINE_SRC_DIR}/tools/tests/nav.spec.js"
 WEB_SPEC = "web/tests/tile.spec.js"
 OTHER_SPEC = "other/tests/tile.spec.js"
-FLAT_RUNNER = {"affected_test_cmd": "scripts/dev.sh test {files}"}
+FLAT_RUNNER = {"test_files": {"test_*.py": "scripts/dev.sh test {files}"}}
 # the script sits at its real depth in the vendored layout: its source root is agent-pipeline/tools
 AFFECTED_SCRIPT = Path(__file__).resolve().parents[1] / "pipeline" / "affected.py"
 SCRIPT_REL = Path(PIPELINE_SRC_DIR, "tools", "pipeline", "affected.py")

@@ -4,7 +4,7 @@
     python3 -I /root/.claude/tools/audit/qualityrun.py --stage S --task task-N [--dir D]
 
 For every repo the task has a worktree in (else --dir): the files changed against the work branch pick the tools (.rs -> clippy; .js/.mjs ->
-eslint, knip, jscpd, madge; other languages (ruff, clang-tidy ...) only when pipeline.json `quality_tools` lists them; only tools the repo's AUDIT.md lists and that are installed), `audit_run.py <repo> --only ...` runs them, and only findings on changed lines
+eslint, knip, jscpd, madge; other languages (ruff, clang-tidy ...) only when the setting `quality_tools` lists them; only tools the repo's AUDIT.md lists and that are installed), `audit_run.py <repo> --only ...` runs them, and only findings on changed lines
 (every line of a new file) are kept.
 
 Prints `VERDICT: FAIL` plus the findings (the dev gets them once, as a recommendation) or `VERDICT: DONE` (clean, nothing to check, or the tools
@@ -22,6 +22,7 @@ import sys
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 from pipeline import gitx, worktree_base
 from pipeline.configuration import project, quality_tools, work_branch
+from pipeline.tool_entry import exit_code
 from search import lpcall
 
 TIMEOUT_S = 1500  # audit_run of one repo
@@ -155,4 +156,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("qualityrun", main, verdict=True))

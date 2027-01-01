@@ -14,14 +14,17 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 def workspace(on=True, **extra):
     d = tracked_mkdtemp()
-    if on:
-        Path(d, "pipeline.local.json").write_text(json.dumps({"worktrees": True, **extra}))
+    Path(d, "pipeline.local.json").write_text(json.dumps({"worktrees": on, **extra}))
     return d
 
 
 class TestJobInfo(unittest.TestCase):
     def test_off_without_flag(self):
         a = SimpleNamespace(dir=workspace(on=False), stage="s")
+        self.assertIsNone(worktrees.job_info(a, "alpha", create=True))
+
+    def test_none_in_a_folder_that_is_no_git_repo(self):
+        a = SimpleNamespace(dir=tracked_mkdtemp(), stage="s")
         self.assertIsNone(worktrees.job_info(a, "alpha", create=True))
 
     def test_read_only_uses_manifest_and_needs_existing_root(self):

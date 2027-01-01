@@ -13,7 +13,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 class TestEnvRoot(unittest.TestCase):
     def test_worktree_is_root(self):
         t = os.path.realpath(tracked_mkdtemp())
-        json.dump({"test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        json.dump({"env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
         wt = f"{t}/.wt/s/task-alpha/kit/sub"
         os.makedirs(wt)
         os.makedirs(f"{t}/src")
@@ -31,7 +31,7 @@ class TestEnvRoot(unittest.TestCase):
     def test_nested_phase_stage_root_is_the_job_worktree(self):
         t = os.path.join(os.path.realpath(tracked_mkdtemp()), "repo")
         os.makedirs(t)
-        json.dump({"test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        json.dump({"env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
         wt = f"{t}/.wt/f/phases/01-x/task-1/repo/sub"
         os.makedirs(wt)
         old, saved = os.getcwd(), os.environ.pop("SAMPLE_LIB_ROOT", None)
@@ -46,7 +46,7 @@ class TestEnvRoot(unittest.TestCase):
     def test_repo_named_only_outside_pipeline_json_roots_at_the_job_worktree(self):
         # no `repo` in pipeline.json (set only in an override or pipeline.local.json): no part matches the basename of the checkout
         t = os.path.realpath(tracked_mkdtemp())
-        json.dump({"test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        json.dump({"env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
         wt = f"{t}/.wt/s/task-alpha/kit/sub"
         os.makedirs(wt)
         old, saved = os.getcwd(), os.environ.pop("SAMPLE_LIB_ROOT", None)
@@ -62,7 +62,7 @@ class TestEnvRoot(unittest.TestCase):
         # the job worktree folder `kit` differs from the workspace folder `ws`; the nested stage `f/phases/01-x` holds slashes
         t = os.path.join(os.path.realpath(tracked_mkdtemp()), "ws")
         os.makedirs(t)
-        json.dump({"test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        json.dump({"env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
         job = f"{t}/.wt/f/phases/01-x/task-1/kit"
         os.makedirs(f"{job}/sub")
         open(f"{job}/.git", "w").close()  # a job worktree holds a `.git` file

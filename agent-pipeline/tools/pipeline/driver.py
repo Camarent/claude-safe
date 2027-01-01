@@ -122,7 +122,7 @@ def dispatch_task(c, d) -> str | None:
 
 
 def scratch_env(c) -> dict[str, str]:
-    """-> env for an agent session: the stage scratch dir (created) as ENV_SCRATCH_DIR and as TMPDIR, unless pipeline.json test_env sets TMPDIR."""
+    """-> env for an agent session: the stage scratch dir (created) as ENV_SCRATCH_DIR and as TMPDIR, unless `env` of pipeline.json sets TMPDIR."""
     d = os.path.join(os.path.abspath(c.w), SCRATCH_DIR)
     os.makedirs(d, exist_ok=True)
     env = {ENV_SCRATCH_DIR: d}
@@ -325,7 +325,7 @@ def _script_step(c, d, workers) -> dict:
     def is_timeout(u) -> bool:
         return overload_wait.only_timeouts(u["result"])
 
-    u, gave_up = overload_wait.with_waits(lambda: merge_settle.run_settled(attempt, step, host), is_timeout, host, c.dir)
+    u, gave_up = overload_wait.with_waits(lambda: merge_settle.run_settled(attempt, step, host), is_timeout, host)
     if host and host.stopping() and is_timeout(u):  # the stop ended the wait: no report, the relaunch runs the step again
         return dict(u, stopped=True)
     if gave_up:

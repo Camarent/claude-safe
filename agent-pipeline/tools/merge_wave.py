@@ -58,6 +58,7 @@ from pipeline.configuration import (
     test_env,
 )
 from pipeline.graph_merge_steps import ladder_done
+from pipeline.tool_entry import exit_code
 from pipeline.util import add_common_args, append_event, read_jsonl, write_text
 
 CLOCK = time.monotonic  # seconds; the merge report times its steps with it (a test patches it)
@@ -266,7 +267,7 @@ def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
     """Run the merge gate commands of the merged tree, then the CI drift check, notes into LINES. -> (verdict, text) to stop with, else None."""
     cmds = final_check.commands(cfg, merge=True)  # the merge gate also runs `gates_merge`
     if not cmds:
-        lines.append("no `gates` in pipeline.json: nothing was run")
+        lines.append("no `checks.task` or `checks.merge` in pipeline.json: nothing was run")
         return None
     stop = _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
     return stop or _ci_drift_step(a_dir, stage, tasks, cfg, lines)
@@ -434,4 +435,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("merge_wave", main, verdict=True))

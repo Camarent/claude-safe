@@ -251,7 +251,7 @@ def fix_gate(w: MergeWave, rep, merger_ok=True, tag=""):
 
 
 def fix_rounds(a) -> int:
-    """How many merger rounds a merge FAIL gets before the lead is asked (pipeline.json `merge_fix_tries`)."""
+    """How many merger rounds a merge FAIL gets before the lead is asked (the setting `merge_fix_tries`)."""
     return int(project(a.dir).get("merge_fix_tries", MERGE_FIX_TRIES))
 
 

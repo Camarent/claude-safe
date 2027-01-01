@@ -1,26 +1,25 @@
 # internal settings
 
-The setting names the code reads, with their defaults, and the files of one PC. A project owner needs [settings](settings.md) only: each name here either has a key in the new form or is set by the pipeline. A name of the second kind (`CONSTANT_SETTINGS` in [removed.py](../../agent-pipeline/tools/pipeline/configuration/removed.py)) is ignored in `pipeline.json`; only `pipeline.local.json` and `PIPELINE_OVERRIDES` still set it, for a measured trial on one PC and for the tests. Do not add one to a project file.
+The setting names the code reads, with their defaults, and the files of one PC. A project owner needs [settings](settings.md) only: each name here is set by a key of `pipeline.json` or by the pipeline. In `pipeline.json` itself every name here is an error; only `pipeline.local.json` and `PIPELINE_OVERRIDES` hold them, for a measured trial on one PC and for the tests.
 
-[project_file.py](../../agent-pipeline/tools/pipeline/configuration/project_file.py) translates the new form. `project()` does it for each source below; a tool that reads `pipeline.json` itself reads it with `read_internal`.
+[project_file.py](../../agent-pipeline/tools/pipeline/configuration/project_file.py) translates the keys of `pipeline.json` to these names. `project()` does it for each source below; a tool that reads `pipeline.json` itself reads it with `read_internal`.
 
 ## Project settings: override order
 
 `project()` builds one config dict. Later sources win, key by key, and name by name inside `tool_settings`:
 
 1. Defaults: `PROJECT_DEFAULTS`, and for the repo that holds the pipeline itself `pipeline_repo_settings` (its launcher, install check and install sync).
-2. Project file: `pipeline.json` in the workspace, in the old form, the new form or both. A key of the new form wins over its old name.
+2. Project file: `pipeline.json` in the workspace, with the keys of [settings](settings.md) only.
 3. Machine-local project file: `pipeline.local.json` in the workspace (git-ignored; `LOCAL_CONFIG_FILE`).
 4. Override env variable: `PIPELINE_OVERRIDES` (`ENV_OVERRIDES`), a JSON object read from the environment.
 
-A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source. A setting that is gone (`REMOVED_SETTINGS` in `configuration/removed.py`) is ignored: one line on stderr names all of them, and `cs-plan check`, the start of a run and `cs-prepare-repo --migrate` say for each what happens now. Such a line changes no result.
+A missing file or an unset variable adds nothing. A broken JSON file or a non-object raises `ConfigError` and names its source. Sources 3 and 4 hold the names of this page and may hold the keys of `pipeline.json` too; an unknown name in them is an error that gives the nearest name. A name that is gone (`configuration/removed.py`) is left out, and one line on stderr names it.
 
 ### Entry settings
 Names and defaults: `configuration/entry_flow.py`. They act only in a feature that has entries; every feature planned by `cs-plan run` has them. No step of that flow has a switch.
 
 | Setting | Default | Effect |
 |---|---|---|
-| `examiner_model` | sonnet | model of the examiner sessions; their turn cap stands below |
 | `request_rest_min_chars` | 60 | a request that lists entries gets one more entry for its other text when that text has this many characters |
 
 ### Turn caps
@@ -51,12 +50,12 @@ The defaults come from 2750 stored sessions, up to 2026-12-30. `claude --max-tur
 |---|---|---|
 | `lang_allow` | Go: `go`, `gofmt`, `golangci-lint` | Bash commands a session may run besides the allowlist, per language found in the repo root (`LANG_MARKERS`; Go: `go.mod` or `go.work`); a value must be a list of patterns, any other value allows nothing and is logged; `{}` = none. A project adds its own commands in `tools` |
 | `plan_gap_fix` | true | gaps left after the fix round of a plan review get one more step for just these gaps; false = the plan ends with them |
-| `tool_settings.test_worker_mb` | 512 | free memory one test worker needs in the pool all test runs share (`worker_pool`); 0 = no pool |
-| `tool_settings.run_memory_share` | 0.4 | share of the host memory one test run may hold |
+| `worktrees` | in a git repo | each task works in a checkout of its own; false = all tasks in the main checkout, one after the other |
+| `github_hosts` | `github.com` | hosts of `origin` on which the PR flow runs: add the host of a GitHub Enterprise server |
 
 ### Limits of a slow or fast project
 
-All are keys of `tool_settings`; env `CS_<NAME>` wins (for example `CS_SLOW_PASS_WARN_S`). `LIMIT_SETTINGS` lists them: `limit_env` carries them into a folder with no `pipeline.json`, such as a job worktree. A time-out text names the setting and its value.
+All are keys of `tool_settings`, which holds only these, `ci_path` and `providers`; env `CS_<NAME>` wins (for example `CS_SLOW_PASS_WARN_S`). `LIMIT_SETTINGS` lists them: `limit_env` carries them into a folder with no `pipeline.json`, such as a job worktree. A time-out text names the setting and its value.
 
 | Setting | Default | Limits |
 |---|---|---|
@@ -93,7 +92,7 @@ All are off until the project names its own commands. The commands of `checks` a
 
 | Setting | Default | Effect |
 |---|---|---|
-| `docs_links_cmd` | none | the links check the final-docs brief names |
+| `docs_links_cmd` | none | the links check the final-docs brief names: the command of the check named `links` |
 | `gate_flake_rerun` | true | a red command of a task gate, a merge gate or the final test runs once more, unchanged; green then is a flake, named in the report. Set by the pipeline |
 | `final_gates` | `local` | who judges `gates_final`: `local` = they run on this host; `ci` = the project's CI, read at the end of each phase and at `pr-ready`; no CI result = they run on this host |
 | `webtest_tools_available` | true | false = `ui.own_browser_tests`: the project's own checks test the UI in a browser. `final-webtest` is then a script step that records `UNVERIFIED-WEB: skipped`, also on a host with a browser |

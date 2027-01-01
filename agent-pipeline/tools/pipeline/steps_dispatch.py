@@ -15,13 +15,13 @@ from .configuration import (
     EV_RETRY,
     EXTRA_ROUND_WHY,
     FAIL,
+    MAX_TRIES,
     MODEL_SONNET,
     REVIEWER,
     STEP_LABEL_REVIEW,
     WORK_DIR,
     driver_gates_on,
     project,
-    tool_setting,
 )
 from .configuration.handoff import HANDOFF_ASKED_KEY, SYSTEM_KEY
 from .configuration.models import REVIEWER_EFFORT
@@ -202,19 +202,14 @@ def role_tries(mine, role, model=None) -> int:
     return sum(1 for e in mine if e["ev"] == EV_DISPATCH and e["role"] == role and not e.get("free") and (model is None or e["model"] == model))
 
 
-def step_limit(a, name: str) -> int:
-    """-> the tool setting NAME (MAX_TRIES, MAX_ROUNDS, GATE_FREE_ROUNDS) of the project of A."""
-    return tool_setting(name, getattr(a, "dir", None))
-
-
-def tries_used_up(a, mine, role: str) -> bool:
+def tries_used_up(mine, role: str) -> bool:
     """-> True when the task's tries of `role` have reached MAX_TRIES (the cap is used up)."""
-    return role_tries(mine, role) >= step_limit(a, "MAX_TRIES")
+    return role_tries(mine, role) >= MAX_TRIES
 
 
 def tries_ask(a, tid: str, role: str) -> str:
     """-> the ask for a task whose tries of `role` are used up; a used-up reviewer cap names the retry from the review."""
-    return f"{tid}: {step_limit(a, 'MAX_TRIES')} {role} tries used" + hint(a, tid, STEP_LABEL_REVIEW if role == REVIEWER else "")
+    return f"{tid}: {MAX_TRIES} {role} tries used" + hint(a, tid, STEP_LABEL_REVIEW if role == REVIEWER else "")
 
 
 def capped(a, task, mine, r) -> dict | None:
@@ -225,7 +220,7 @@ def capped(a, task, mine, r) -> dict | None:
         return r
     if _repeats_stopped_run(mine, r["agent"]) or (r["agent"] == REVIEWER and _extra_round_answer(mine)):
         return r
-    if tries_used_up(a, mine, r["agent"]):
+    if tries_used_up(mine, r["agent"]):
         return {"action": "ask_main", "message": tries_ask(a, task["id"], r["agent"])}
     return r
 

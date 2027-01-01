@@ -29,7 +29,7 @@ class InsertBefore(unittest.TestCase):
         self.d = tracked_mkdtemp()
         subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)  # plan check wants Predicted paths inside a git repo
         self.w = Path(self.d, ".work", "s")
-        Path(self.d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"worktrees": False, "gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", FLAGS)
 
     def p(self, *argv):

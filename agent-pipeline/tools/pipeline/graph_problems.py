@@ -32,5 +32,5 @@ def limit_problem(a, tasks, evs):
     kinds = dispatch_kinds(evs)
     if len(waiting) <= limit or any(e["ev"] == EV_REPORT and step_kind(e, kinds) == KIND_FIX_PLAN for e in evs):
         return None
-    msg = f"{TASKS_FILE} has {len(waiting)} tasks not yet started, the limit is {limit} (max_tasks in pipeline.json): split the stage into phases ({PLAN_FILE}) or two stages; {limit_rule_text(cfg, in_phase_dir(a.dir))}"
+    msg = f"{TASKS_FILE} has {len(waiting)} tasks not yet started, the limit is {limit} (setting max_tasks): split the stage into phases ({PLAN_FILE}) or two stages; {limit_rule_text(cfg, in_phase_dir(a.dir))}"
     return {"action": "ask_main", "message": msg}

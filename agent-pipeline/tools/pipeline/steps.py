@@ -24,6 +24,7 @@ from .configuration import (
     EV_REPORT,
     EV_SKIP,
     FAIL,
+    GATE_FREE_ROUNDS,
     METRICS_LOG,
     MODEL_SONNET,
     NO_FIX_ASK,
@@ -49,7 +50,6 @@ from .steps_dispatch import (
     lead_retry_prefix,
     plan_fix,
     reviews_file,
-    step_limit,
     tries_used_up,
 )
 from .steps_env import GATES_KIND, TEST_KIND, env_repair, env_repair_kind
@@ -261,7 +261,7 @@ def _after_script(a, task, mine, rid, s, last):
 
 def _advisory_step(a, task, mine, rid, last):
     """An advisory step: FAIL -> one dev round with the findings while the dev has tries left; anything else -> the review."""
-    if last["verdict"] == FAIL and not tries_used_up(a, mine, "dev"):
+    if last["verdict"] == FAIL and not tries_used_up(mine, "dev"):
         return dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
     return to_review(a, task, mine, rid)
 
@@ -372,7 +372,7 @@ def _taskgates_fail_step(a, task, mine, rid, s, last):
     if (env := _env_red(a, task, mine, rid, last, GATES_KIND)) is not None:
         return env
     fails = _taskgate_fails(a, task, mine)
-    if len(fails) <= step_limit(a, "GATE_FREE_ROUNDS"):  # free rounds: no dev try, the dev keeps its model
+    if len(fails) <= GATE_FREE_ROUNDS:  # free rounds: no dev try, the dev keeps its model
         return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
     if _reworked_a_review(mine):  # a new fault of a review rework, whatever the model: one free round, a second red goes on below
         return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)

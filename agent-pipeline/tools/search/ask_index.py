@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pipeline.configuration import (
     ASK_CACHE_DIR,
+    ASK_DB_TIMEOUT_S,
     ASK_EMBED_MODEL,
     ASK_EMBED_THREADS,
     ASK_MAX_PENDING_SHARE,
@@ -20,7 +21,6 @@ from pipeline.configuration import (
     HOME,
     LARGE_FILE_BYTES,
     WORK_DIR,
-    tool_setting,
 )
 from pipeline.prompt_move import is_prompt_note_path
 from pipeline.util import swallowed
@@ -177,7 +177,7 @@ def connect(root, fresh=False):
     if fresh:
         for f in (db, f"{db}-journal"):  # a journal left by the old file would be played into the new one
             Path(f).unlink(missing_ok=True)
-    con = sqlite3.connect(db, timeout=tool_setting("ASK_DB_TIMEOUT_S"))  # the background build may hold the file while a search opens it
+    con = sqlite3.connect(db, timeout=ASK_DB_TIMEOUT_S)  # the background build may hold the file while a search opens it
     if con.execute("pragma user_version").fetchone()[0] != SCHEMA:
         for t in ("files", "symbols", "spans", "chunks", "vecs"):
             con.execute(f"drop table if exists {t}")
@@ -265,7 +265,7 @@ def vcache(root=None):
         os.makedirs(d, exist_ok=True)
         if os.path.basename(d) == ".code-index" and not os.path.exists(os.path.join(d, ".gitignore")):
             Path(d, ".gitignore").write_text("*\n", encoding="utf-8")  # never committed
-        c = sqlite3.connect(path, timeout=tool_setting("ASK_DB_TIMEOUT_S"))
+        c = sqlite3.connect(path, timeout=ASK_DB_TIMEOUT_S)
         c.execute("pragma journal_mode=wal")
         c.execute("create table if not exists vec(h text primary key, v blob)")
         return c

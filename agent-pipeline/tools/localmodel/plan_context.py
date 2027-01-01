@@ -2,12 +2,12 @@
 """plan_context: exact, no-model context for the planner and the auditors. Best effort: whatever `lp` cannot answer is left out.
 
   plan_context.py goal  <repo> --text-file GOAL.md --out FILE        code leads for a request, before the architect starts
-  plan_context.py index --workspace W                                 refresh the index of the repos W/pipeline.json `context.index` names
+  plan_context.py index --workspace W                                 refresh the index of the repos of the project in W
   plan_context.py stage <repo> --stage-dir .work/S --base B --head H --out FILE [--verdict]
                                                                      what the plan said vs what changed, before the auditors
 
 `goal`: the answer pack of `lp find` for the whole request (definitions, files, tests, docs); when the local model (Strata) answers, it also names the files a
-planner must see, one pass per request section over the repo's file list (`context` in pipeline.json: ignore, per_section, model).
+planner must see, one pass per request section over the repo's file list.
 The repo is the nested git repo (a private repo inside the project) when the request names a path inside one.
 `stage`: per task its goal, Predicted paths and Done line; changed files no task covers; predicted paths nothing changed."""
 
@@ -322,7 +322,9 @@ def main(argv=None):
     s.add_argument("--head", required=True)
     s.add_argument("--out", required=True)
     s.add_argument("--verdict", action="store_true")
-    s.add_argument("--workspace", default=None, help="folder of pipeline.json (its `context.ignore` decides which modified files count for the recall)")
+    s.add_argument(
+        "--workspace", default=None, help="folder of pipeline.json (CTX_DEFAULTS of search/ctx_config.py decides which modified files count for the recall)"
+    )
     ph = sub.add_parser("phase")
     ph.add_argument("repo")
     ph.add_argument("--feature", required=True)
@@ -331,7 +333,7 @@ def main(argv=None):
     ph.add_argument("--workspace", default=".")
     i = sub.add_parser("index")
     i.add_argument("--workspace", default=".")
-    g.add_argument("--workspace", default=None, help="folder of pipeline.json (its `context` object tunes the run)")
+    g.add_argument("--workspace", default=None, help="folder of pipeline.json")
     a = ap.parse_args(argv)
     if a.cmd == "index":
         for r, t in ensure_index(a.workspace):

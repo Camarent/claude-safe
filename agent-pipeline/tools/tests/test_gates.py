@@ -15,7 +15,7 @@ from pipeline.extra_tools import main as xtools_main
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
-def make(cfg, ci=None, name="pipeline.json"):
+def make(cfg, ci=None, name="pipeline.local.json"):
     d = tracked_mkdtemp()
     with open(os.path.join(d, name), "w") as f:
         json.dump(cfg, f)
@@ -33,8 +33,8 @@ G = [{"name": "lint", "cmd": "npm run lint"}, {"name": "test", "cmd": "npm test 
 class GatesConfigTest(unittest.TestCase):
     def test_full_test_key_raises(self):
         with self.assertRaises(ConfigError) as cm:
-            project(make({"gates": G, "full_test": "make check"}))
-        self.assertIn("gates", str(cm.exception))
+            project(make({"full_test": "make check"}, name="pipeline.json"))
+        self.assertIn("name its commands in `checks`", str(cm.exception))
 
     def test_validation_errors(self):
         for bad in ([{"name": "a", "cmd": "x"}, {"name": "a", "cmd": "y"}], [{"name": "a", "cmd": " "}], [{"cmd": "x"}], "x"):
@@ -74,7 +74,7 @@ class DriftTest(unittest.TestCase):
         )
         self.assertEqual(ci_run_lines(ci), ["npm run lint", "npm test && make build", "cat <<EOF"])
         d = make({"gates": G}, ci)
-        self.assertEqual(drift(d, project(d)), ['CI runs `cat <<EOF` (ci.yml) but no gate covers it; add ci_drift_ignore entry "cat <<EOF"'])
+        self.assertEqual(drift(d, project(d)), ['CI runs `cat <<EOF` (ci.yml) but no gate covers it; add `ci.only` entry "cat <<EOF"'])
 
     def test_clean_when_gates_cover_ci(self):
         d = make({"gates": G}, CI)
@@ -99,7 +99,7 @@ class DriftTest(unittest.TestCase):
         os.makedirs(os.path.join(d, "app", ".github", "workflows"))
         with open(os.path.join(d, "app", ".github", "workflows", "ci.yml"), "w") as f:
             f.write("steps:\n  - run: npm run lint\n  - run: make build\n")
-        self.assertEqual(drift(d, project(d)), ['CI runs `make build` (ci.yml) but no gate covers it; add ci_drift_ignore entry "make build"'])
+        self.assertEqual(drift(d, project(d)), ['CI runs `make build` (ci.yml) but no gate covers it; add `ci.only` entry "make build"'])
 
 
 class DriftWiringTest(unittest.TestCase):

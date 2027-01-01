@@ -49,6 +49,7 @@ class OrchHarness(unittest.TestCase):
         # the combined small-batch audit is off (0): these one-task stages test the separate sec and arch audits
         with open(f"{self.d}/pipeline.local.json", "w") as f:
             cfg = {
+                "worktrees": False,
                 "gate": False,
                 "testrun": False,
                 "qualityrun": False,

@@ -111,7 +111,7 @@ DEV_FORMAT_NOTE = " Format the files you changed with `{cmd}` before you report.
 
 
 def dev_format_note(a) -> str:
-    """Dev brief text: the project formatter (pipeline.json `dev_format_cmd`) for the files the dev changed, or '' when none is set."""
+    """Dev brief text: the project formatter (the setting `dev_format_cmd`) for the files the dev changed, or '' when none is set."""
     cmd = project(getattr(a, "dir", "."))[DEV_FORMAT_CMD_KEY]
     return DEV_FORMAT_NOTE.format(cmd=cmd) if cmd else ""
 
@@ -261,7 +261,7 @@ LIZARD_NOTE = (
 
 
 CI_DRIFT_NOTE = (
-    " The task mentions ci_drift_ignore: change only the ci_drift_ignore list in pipeline.json, one entry as the pr-ready message hints, never a gate."
+    " The task is about a CI-only command: change only the `only` list of `ci` in pipeline.json, one entry as the pr-ready message hints, never a gate."
 )
 
 

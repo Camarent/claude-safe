@@ -66,7 +66,7 @@ class AutofixStage(unittest.TestCase):
         self.repo = td.name  # not a git repo: no path is tracked at HEAD
         self.d = os.path.join(self.repo, ".work", "s")
         os.makedirs(self.d)
-        with open(os.path.join(self.repo, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.repo, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump(HINT_CFG, f)
         self.write_task("task-1", [VENV_CMD])
         self.write_task("task-2", ["cs-qrun -- python3 -I x py", BASH_CMD])

@@ -24,7 +24,7 @@ def box():
     with open(f"{d}/.work/s/task-1.md", "w") as f:
         f.write("# t\nTest: true\n")
     with open(f"{d}/pipeline.json", "w") as f:
-        json.dump({"worktrees": True}, f)
+        json.dump({}, f)
     return d
 
 

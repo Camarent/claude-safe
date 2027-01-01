@@ -1,4 +1,4 @@
-"""prepare_repo: pipeline-local files go into .git/info/exclude, once, in the repo and in nested repos (pipeline.json `nested_repo_excludes`)."""
+"""prepare_repo: pipeline-local files go into .git/info/exclude, once, in the repo and in nested repos (pipeline.json `nested_repos.ignore`)."""
 
 import contextlib
 import io
@@ -46,7 +46,7 @@ class PrepareRepoTest(unittest.TestCase):
 
     def set_excludes(self, value):
         with open(os.path.join(self.repo, "pipeline.json"), "w") as fh:
-            json.dump({"nested_repo_excludes": value} if value is not None else {}, fh)
+            json.dump({"nested_repos": {"ignore": value}} if value is not None else {}, fh)
         clear_cache()
 
     def test_adds_pipeline_files_once_and_keeps_existing_lines(self):
@@ -158,11 +158,10 @@ class PrepareExtrasTest(unittest.TestCase):
         write(self.repo, "pyproject.toml", "")
         os.makedirs(os.path.join(self.repo, "docs"))
         before = snapshot(self.repo)
-        text = self.run_main("--dry-run", "--add-worktrees")
+        text = self.run_main("--dry-run")
         self.assertIn("would add:", text)
         self.assertIn(".gitignore: __pycache__/", text)
         self.assertIn("CLAUDE.md: ## Docs", text)
-        self.assertIn('pipeline.json: "worktrees": true', text)
         self.assertEqual(snapshot(self.repo), before)
 
     def test_language_ignores_only_for_detected_languages_and_idempotent(self):
@@ -260,34 +259,34 @@ class PrepareExtrasTest(unittest.TestCase):
 
     def test_check_lists_missing_and_writes_nothing(self):
         write(self.repo, "pyproject.toml", "")
-        write(self.repo, "pipeline.json", '{\n  "max_tasks": 3\n}\n')
+        write(self.repo, "pipeline.json", '{\n  "branch": "main"\n}\n')
         os.makedirs(os.path.join(self.repo, "docs"))
         before = snapshot(self.repo)
         rc, text = self.run_check()
         self.assertEqual(rc, 1)
         self.assertIn("missing: .gitignore: __pycache__/", text)
         self.assertIn("missing: CLAUDE.md: ## Docs", text)
-        self.assertIn("report: pipeline.json: no `worktrees`", text)
+        self.assertIn("report: pipeline.json: no `checks.task` list", text)
         self.assertNotIn("ok", text.splitlines())
         self.assertEqual(snapshot(self.repo), before)  # .gitignore, exclude and pipeline.json untouched
 
     def test_check_prepared_repo_ok(self):
-        write(self.repo, "pipeline.json", '{"worktrees": true, "gates": [{"name": "u", "cmd": "echo hi"}]}')
+        write(self.repo, "pipeline.json", '{"checks": {"task": [{"name": "u", "cmd": "echo hi"}]}}')
         self.run_main()
         rc, text = self.run_check()
         self.assertEqual(rc, 0)
         self.assertEqual(text, "ok\n")
 
-    def test_check_reports_worktrees_problem_and_exits_1(self):
-        write(self.repo, "pipeline.json", '{"max_tasks": 3}')
-        self.run_main()  # prepared, so only the worktrees problem is left
+    def test_check_reports_a_problem_of_the_file_and_exits_1(self):
+        write(self.repo, "pipeline.json", '{"branch": "main"}')
+        self.run_main()  # prepared, so only the missing checks are left
         rc, text = self.run_check()
         self.assertEqual(rc, 1)
-        self.assertIn("report: pipeline.json: no `worktrees`", text)
+        self.assertIn("report: pipeline.json: no `checks.task` list", text)
         self.assertNotIn("missing: ", text)
 
-    def test_check_with_dry_run_or_add_worktrees_is_argparse_error(self):
-        for extra in (["--dry-run"], ["--add-worktrees"]):
+    def test_check_with_dry_run_or_a_removed_option_is_argparse_error(self):
+        for extra in (["--dry-run"], ["--add-worktrees"], ["--migrate"]):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
                 prepare_repo.main(["--dir", self.repo, "--check", *extra])
             self.assertEqual(cm.exception.code, 2, extra)
@@ -306,26 +305,6 @@ class PrepareExtrasTest(unittest.TestCase):
         with open(os.path.join(self.repo, "CLAUDE.md")) as fh:
             self.assertEqual(fh.read(), "# tracked\n")
 
-    def test_worktrees_reported_then_added_without_touching_values(self):
-        write(self.repo, "pipeline.json", '{\n  "max_tasks": 3\n}\n')
-        self.assertIn("report: pipeline.json: no `worktrees`", self.run_main())
-        self.run_main("--add-worktrees")
-        with open(os.path.join(self.repo, "pipeline.json")) as fh:
-            text = fh.read()
-        self.assertEqual(json.loads(text), {"worktrees": True, "max_tasks": 3})
-        self.assertIn('"max_tasks": 3\n}', text)
-        self.assertNotIn("no `worktrees`", self.run_main("--add-worktrees"))
-
-    def test_worktrees_existing_false_kept_and_empty_object(self):
-        write(self.repo, "pipeline.json", '{"worktrees": false}')
-        self.run_main("--add-worktrees")
-        with open(os.path.join(self.repo, "pipeline.json")) as fh:
-            self.assertEqual(fh.read(), '{"worktrees": false}')
-        write(self.repo, "pipeline.json", "{}")
-        self.run_main("--add-worktrees")
-        with open(os.path.join(self.repo, "pipeline.json")) as fh:
-            self.assertEqual(json.loads(fh.read()), {"worktrees": True})
-
     def test_malformed_audit_lines_reported_never_rewritten(self):
         block = "# t\n```audit-tools\n# c\nruff | . | ruff check .\nok | . | a | p\n```\n"
         write(self.repo, "AUDIT.md", block)
@@ -343,9 +322,7 @@ class PrepareExtrasTest(unittest.TestCase):
             self.assertEqual(fh.read(), "# only text\n")
 
     def test_toolchain_missing_tool_and_builtin_skipped(self):
-        write(
-            self.repo, "pipeline.json", json.dumps({"gates": [{"name": "t", "cmd": "cd sub && FOO=1 no-such-tool-xyz --x"}, {"name": "u", "cmd": "echo hi"}]})
-        )
+        self.write_checks({"name": "t", "cmd": "cd sub && FOO=1 no-such-tool-xyz --x"}, {"name": "u", "cmd": "echo hi"})
         text = self.run_main()
         self.assertIn("report: gate `t`: `no-such-tool-xyz` is not on PATH", text)
         self.assertNotIn("`cd`", text)
@@ -356,8 +333,11 @@ class PrepareExtrasTest(unittest.TestCase):
             fake = os.path.join(d, "fakepy")
             write(d, "fakepy", "#!/bin/sh\nexit 1\n")
             os.chmod(fake, 0o755)
-            write(self.repo, "pipeline.json", json.dumps({"gates": [{"name": "t", "cmd": f"{fake} -m pytest"}]}))
+            self.write_checks({"name": "t", "cmd": f"{fake} -m pytest"})
             self.assertIn("cannot import `pytest`", self.run_main())
+
+    def write_checks(self, *checks):
+        write(self.repo, "pipeline.json", json.dumps({"checks": {"task": checks}}))
 
     def report_of(self, cfg):
         write(self.repo, "pipeline.json", json.dumps(cfg))
@@ -365,41 +345,38 @@ class PrepareExtrasTest(unittest.TestCase):
         return prepare_repo.report(self.repo)
 
     def test_report_no_gates(self):
-        text = "\n".join(self.report_of({"worktrees": True}))
-        self.assertIn("pipeline.json: no `gates` list", text)
-        self.assertIn("(or it is empty)", "\n".join(self.report_of({"worktrees": True, "gates": []})))
+        text = "\n".join(self.report_of({}))
+        self.assertIn("pipeline.json: no `checks.task` list", text)
+        self.assertIn("(or it is empty)", "\n".join(self.report_of({"checks": {"task": []}})))
 
     def test_report_gates_present_silent(self):
-        text = "\n".join(self.report_of({"worktrees": True, "gates": [{"name": "u", "cmd": "echo hi"}]}))
-        self.assertNotIn("no `gates` list", text)
+        text = "\n".join(self.report_of({"checks": {"task": [{"name": "u", "cmd": "echo hi"}]}}))
+        self.assertNotIn("no `checks.task` list", text)
 
     def test_report_no_pipeline_json_silent(self):
         clear_cache()
-        self.assertNotIn("no `gates` list", "\n".join(prepare_repo.report(self.repo)))
+        self.assertNotIn("no `checks.task` list", "\n".join(prepare_repo.report(self.repo)))
 
     def test_report_docs_link_tool_missing(self):
-        cfg = {"gates": [{"name": "u", "cmd": "echo hi"}], "docs_links_cmd": "no-such-links-tool-xyz --check"}
+        cfg = {"checks": {"task": [{"name": "links", "cmd": "no-such-links-tool-xyz --check"}]}}
         text = "\n".join(self.report_of(cfg))
         self.assertIn("`no-such-links-tool-xyz`, which is not on PATH and not a repo file", text)
         self.assertIn("agent-pipeline/tools/docs_links.py", text)
 
     def test_report_docs_link_tool_present_as_repo_file_silent(self):
         write(self.repo, "linkcheck", "#!/bin/sh\n")
-        cfg = {"gates": [{"name": "u", "cmd": "echo hi"}], "docs_links_cmd": "linkcheck --check"}
-        self.assertNotIn("docs_links_cmd", "\n".join(self.report_of(cfg)))
+        cfg = {"checks": {"task": [{"name": "links", "cmd": "linkcheck --check"}]}}
+        self.assertNotIn("final-docs cannot check links", "\n".join(self.report_of(cfg)))
 
     def test_crlf_files_keep_their_line_ending(self):
         with open(os.path.join(self.repo, ".gitignore"), "wb") as fh:
             fh.write(b"build/\r\n")
-        with open(os.path.join(self.repo, "pipeline.json"), "wb") as fh:
-            fh.write(b'{\r\n  "a": 1\r\n}\r\n')
         write(self.repo, "pyproject.toml", "")
-        self.run_main("--add-worktrees")
-        for name in (".gitignore", "pipeline.json"):
-            with open(os.path.join(self.repo, name), "rb") as fh:
-                data = fh.read()
-            self.assertNotIn(b"\n", data.replace(b"\r\n", b""), name)  # no bare LF
-        self.assertEqual(json.load(open(os.path.join(self.repo, "pipeline.json")))["worktrees"], True)
+        self.run_main()
+        with open(os.path.join(self.repo, ".gitignore"), "rb") as fh:
+            data = fh.read()
+        self.assertIn(b"__pycache__/", data)
+        self.assertNotIn(b"\n", data.replace(b"\r\n", b""))  # no bare LF
 
     def test_an_existing_claude_md_is_never_edited_only_reported(self):
         os.makedirs(os.path.join(self.repo, "docs"))
@@ -474,7 +451,7 @@ class PrepareExtrasTest(unittest.TestCase):
     def test_the_import_probe_does_not_run_project_code(self):
         marker = os.path.join(self.repo, "ran.txt")
         write(self.repo, "pytest.py", f"open({marker!r}, 'w').write('x')\n")
-        write(self.repo, "pipeline.json", json.dumps({"gates": [{"name": "t", "cmd": f"{sys.executable} -m pytest"}]}))
+        self.write_checks({"name": "t", "cmd": f"{sys.executable} -m pytest"})
         old = os.getcwd()
         os.chdir(self.repo)
         try:
@@ -541,7 +518,7 @@ class PrepareExtrasTest(unittest.TestCase):
 
 DEV_SH_FMT = 'case "$1" in\n  fmt)   run ruff format "${@:2}" ;;\n  check) run true ;;\nesac\n'
 DEV_SH_NO_FMT = 'case "$1" in\n  check) run true ;;\nesac\n'
-FMT_KEY = "dev_format_cmd"
+FMT_KEY = "format"
 DEV_SH_FMT_CMD = "cs-qrun -- scripts/dev.sh fmt"
 RUFF_FMT_CMD = "cs-qrun -- .venv/bin/ruff format"
 
@@ -597,20 +574,20 @@ class DevFormatCmdTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.repo, "pipeline.json")))
 
     def test_other_keys_kept_when_key_is_added(self):
-        write(self.repo, "pipeline.json", '{\n  "max_tasks": 3,\n  "gates": []\n}\n')
+        write(self.repo, "pipeline.json", '{\n  "branch": "main",\n  "checks": {}\n}\n')
         self.write_ruff()
         self.run_main()
-        self.assertEqual(self.settings(), {"max_tasks": 3, "gates": [], FMT_KEY: RUFF_FMT_CMD})
+        self.assertEqual(self.settings(), {"branch": "main", "checks": {}, FMT_KEY: RUFF_FMT_CMD})
 
     def test_crlf_pipeline_json_keeps_crlf_endings(self):
         with open(os.path.join(self.repo, "pipeline.json"), "wb") as fh:
-            fh.write(b'{\r\n  "max_tasks": 3\r\n}\r\n')
+            fh.write(b'{\r\n  "branch": "main"\r\n}\r\n')
         self.write_ruff()
         self.run_main()
         with open(os.path.join(self.repo, "pipeline.json"), "rb") as fh:
             data = fh.read()
         self.assertNotIn(b"\n", data.replace(b"\r\n", b""))  # no bare LF
-        self.assertEqual(self.settings(), {"max_tasks": 3, FMT_KEY: RUFF_FMT_CMD})
+        self.assertEqual(self.settings(), {"branch": "main", FMT_KEY: RUFF_FMT_CMD})
 
     def test_existing_value_never_replaced(self):
         write(self.repo, "pipeline.json", json.dumps({FMT_KEY: "make fmt"}))
@@ -618,12 +595,6 @@ class DevFormatCmdTest(unittest.TestCase):
         self.write_ruff()
         self.run_main()
         self.assertEqual(self.settings(), {FMT_KEY: "make fmt"})
-
-    def test_explicit_null_value_never_replaced(self):
-        write(self.repo, "pipeline.json", json.dumps({FMT_KEY: None}))
-        self.write_ruff()
-        self.run_main()
-        self.assertEqual(self.settings(), {FMT_KEY: None})
 
     def test_second_run_changes_nothing(self):
         self.write_ruff()
@@ -679,12 +650,12 @@ class WrapperTest(unittest.TestCase):
         os.makedirs(flows)
         with open(os.path.join(flows, "ci.yml"), "w") as fh:
             fh.write("jobs:\n  t:\n    steps:\n      - run: make lint\n      - run: make test\n")
-        gates = {"gates": [{"name": "test", "cmd": "make test"}]}
-        drift = [ln for ln in self.check(gates).stdout.splitlines() if "ci-drift" in ln]
+        checks = {"checks": {"task": [{"name": "test", "cmd": "make test"}]}}
+        drift = [ln for ln in self.check(checks).stdout.splitlines() if "ci-drift" in ln]
         self.assertEqual(len(drift), 1)
         self.assertIn("CI runs `make lint`", drift[0])
-        self.assertNotIn("ci-drift", self.check({**gates, "ci_drift_ignore": ["make lint"]}).stdout)
-        self.assertNotIn("ci-drift", self.check({"gates": []}).stdout)  # the missing gate list has its own line
+        self.assertNotIn("ci-drift", self.check({**checks, "ci": {"only": ["make lint"]}}).stdout)
+        self.assertNotIn("ci-drift", self.check({"checks": {"task": []}}).stdout)  # the missing gate list has its own line
 
 
 if __name__ == "__main__":

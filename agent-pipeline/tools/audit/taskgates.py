@@ -46,6 +46,7 @@ from pipeline.configuration import (
     test_env,
     work_branch,
 )
+from pipeline.tool_entry import exit_code
 from pipeline.util import only_docs, read_text, swallowed, write_text
 
 from audit import final_check
@@ -227,7 +228,7 @@ def _gate_commands(cfg, d, stage, task, cwd):
         return [], (BLOCKED, "no job worktree for this task: the gates would run on the main checkout, so they were not run")
     cmds = final_check.commands(cfg)
     if not cmds:
-        return [], (BLOCKED, "no `gates` in pipeline.json: nothing to run")
+        return [], (BLOCKED, "no `checks.task` in pipeline.json: nothing to run")
     outside = testrun.outside_writes(d, stage, task)  # a project without the test-run step is still guarded
     if outside:
         return [], testrun.outside_verdict(outside)
@@ -319,4 +320,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("taskgates", main, verdict=True))

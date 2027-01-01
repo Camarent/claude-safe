@@ -19,6 +19,8 @@ def box():
     os.makedirs(f"{d}/.work/s")
     os.makedirs(f"{d}/pipeline")
     os.makedirs(f"{d}/docs")
+    with open(f"{d}/pipeline.local.json", "w") as f:
+        f.write('{"worktrees": false}')
     with open(f"{d}/{CHANGED_CODE}", "w") as f:
         f.write("x = 1\n")
     with open(f"{d}/{DOC_CITING_CHANGED_CODE}", "w") as f:

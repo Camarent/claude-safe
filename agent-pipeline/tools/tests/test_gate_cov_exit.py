@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ptest
 from pipeline import pr_checks
-from pipeline.configuration.literals import TOOL_ENV_PREFIX
+from pipeline.configuration import TOOL_ENV_PREFIX
 from tests.support.gitrepo import git
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,9 +96,9 @@ class CovGatePathTest(unittest.TestCase):
         env = envs["scripts/dev.sh check"]  # the host env plus the gate run's own TMPDIR
         self.assertEqual({k: v for k, v in env.items() if k != "TMPDIR"}, {k: v for k, v in os.environ.items() if k != "TMPDIR"})
 
-    def test_pipeline_json_overrides_the_ci_like_path(self):
+    def test_pipeline_json_sets_the_ci_path(self):
         with open(os.path.join(self.ws.name, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"tool_settings": {"ci_path": "/opt/ci/bin"}}, f)
+            json.dump({"ci": {"path": "/opt/ci/bin"}}, f)
         self.assertEqual(self._run_gates()["scripts/dev.sh cov"]["PATH"], os.pathsep.join([os.path.join(self.ws.name, ".uv", "venv", "bin"), "/opt/ci/bin"]))
 
 

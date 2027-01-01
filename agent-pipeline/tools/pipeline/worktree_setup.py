@@ -22,7 +22,7 @@ def seed_index(src, dst) -> None:
 
 
 def seed_build_files(src, dst, paths) -> None:
-    """Each worktree builds into its OWN `target/` (a shared one bakes the first checkout's path into test binaries via env!(CARGO_MANIFEST_DIR): later tests fail with NotFound once that worktree is gone, or main's do). A cold build costs ~20 s. Only the project's `seed_build` paths (pipeline.json) are copied (mtime kept), so tests that need a prebuilt output work before the dev builds."""
+    """Each worktree builds into its OWN `target/` (a shared one bakes the first checkout's path into test binaries via env!(CARGO_MANIFEST_DIR): later tests fail with NotFound once that worktree is gone, or main's do). A cold build costs ~20 s. Only the project's `seed` paths (pipeline.json) are copied (mtime kept), so tests that need a prebuilt output work before the dev builds."""
     for rel in paths:
         f = os.path.join(src, rel)
         if os.path.isfile(f):
@@ -41,7 +41,7 @@ def copy_mtimes(src, dst) -> None:
 
 
 def run_setup(a_dir, stage, task, root, cfg, clock=time.monotonic, keep=False) -> None:
-    """Run the project's `worktree_setup` commands (pipeline.json; sh -c, cwd = the new worktree) in order. The first failure removes the fresh worktree and raises with its output tail, so no dev starts in a half-ready one (KEEP: a repair of an existing worktree, never removed). Each command logs an `EV_SETUP` metrics line with its exit code and seconds (CLOCK = the time source)."""
+    """Run the project's `setup` commands (pipeline.json; sh -c, cwd = the new worktree) in order. The first failure removes the fresh worktree and raises with its output tail, so no dev starts in a half-ready one (KEEP: a repair of an existing worktree, never removed). Each command logs an `EV_SETUP` metrics line with its exit code and seconds (CLOCK = the time source)."""
     limit = float(cfg.get("worktree_setup_timeout") or PROJECT_DEFAULTS["worktree_setup_timeout"])  # a cfg without the key (older callers) gets the default
     metrics = os.path.join(os.path.abspath(a_dir), WORK_DIR, stage, METRICS_LOG)
     for cmd in cfg.get("worktree_setup") or []:

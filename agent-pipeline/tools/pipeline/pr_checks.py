@@ -50,7 +50,7 @@ from .scratch import run_tmpdir
 
 
 def checks_timeout(cfg) -> float:
-    """Seconds a PR step waits for pending checks: pipeline.json `pr_checks_timeout`, else CHECKS_TIMEOUT_S."""
+    """Seconds a PR step waits for pending checks: the setting `pr_checks_timeout`, else CHECKS_TIMEOUT_S."""
     return float(cfg.get("pr_checks_timeout") or CHECKS_TIMEOUT_S)
 
 
@@ -264,7 +264,7 @@ def _red_ci_line(c, r) -> str:
     """-> the Blocked entry of the red CI run line C with its run result R: an environment hint when its output names a variable or config error, else the ignore hint."""
     if ENV_OUTPUT_RE.search((r.stdout or "") + (r.stderr or "")):
         return f"`{c}` -> environment, not code: set the variable or add the ignore entry"
-    return f'`{c}` -> add `ci_drift_ignore` entry "{ignore_hint(c)}"'
+    return f'`{c}` -> add `ci.only` entry "{ignore_hint(c)}"'
 
 
 def _passed_gate(repo, c, tree, env=None):

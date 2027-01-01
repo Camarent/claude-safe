@@ -9,7 +9,7 @@ import unittest
 import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import driver, verdicts
+from pipeline import driver, driver_script, verdicts
 from pipeline.configuration import BLOCKED, SCRIPT, SCRIPT_OUTPUT_MAX
 
 POLL_LINES = 100
@@ -39,7 +39,7 @@ def _poll_lines(count):
 
 class BlockedReasonSurvivesPollLines(unittest.TestCase):
     def setUp(self):
-        patcher = mock.patch.object(driver.util, "tool_setting", return_value=HEARTBEAT_S)
+        patcher = mock.patch.object(driver_script, "HEARTBEAT_S", HEARTBEAT_S)
         patcher.start()
         self.addCleanup(patcher.stop)
 

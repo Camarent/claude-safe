@@ -66,7 +66,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Wiring: every new module has a task that mounts it from the real entry (entry, bundle, cli, route or e2e), with a Done proving reach. Split a mount only with a `Mounts:` link.
 - Bash rules: practices/bash.md (one command per call, `git -C <dir>`, no chains).
 - Test commands: `cs-qrun -- <cmd>`, one per step, globs not directories, relative paths, run from the job worktree root (never `git -C <repo>` in a nested-repo project), never `| tail`.
-- Quote `node -e`/`python -c` expressions in double quotes. Inputs outside the worktree: absolute path in the brief. No `VAR=value` or `env` prefix (qrun applies `test_env`; practices/bash.md).
+- Quote `node -e`/`python -c` expressions in double quotes. Inputs outside the worktree: absolute path in the brief. No `VAR=value` or `env` prefix (qrun sets the env; practices/bash.md).
 - Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
 - Test selection: a `Test:` line runs narrow tests only and every test file the task adds (ptest file patterns or a pytest selector; end a ptest selector with .py or *). The full suite runs once at the merge gate (`practices/gate-selection.md`).
 - Before any `Test:` or `Done:` line, read the `Notes` section of the project CLAUDE.md and use the test command it names; a bare `pytest` is wrong when notes name another runner (`cs-plan check` fails `testcmd:`).

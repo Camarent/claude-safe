@@ -47,7 +47,7 @@ class OrchTest(unittest.TestCase):
         self.d = tracked_mkdtemp()
         os.makedirs(f"{self.d}/.work/s/reports")
         Path(f"{self.d}/.work/s/TASKS.md").write_text(TASKS, encoding="utf-8")
-        Path(f"{self.d}/pipeline.local.json").write_text('{"gate": false, "qualityrun": false, "testrun": false}', encoding="utf-8")
+        Path(f"{self.d}/pipeline.local.json").write_text('{"worktrees": false, "gate": false, "qualityrun": false, "testrun": false}', encoding="utf-8")
 
     def run_cmd(self, *args):
         out = io.StringIO()
@@ -481,7 +481,7 @@ class ParallelTest(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()
         os.makedirs(f"{self.d}/.work/s/reports")
-        Path(f"{self.d}/pipeline.local.json").write_text('{"gate": false, "qualityrun": false, "testrun": false}', encoding="utf-8")
+        Path(f"{self.d}/pipeline.local.json").write_text('{"worktrees": false, "gate": false, "qualityrun": false, "testrun": false}', encoding="utf-8")
         with open(f"{self.d}/.work/s/TASKS.md", "w", encoding="utf-8") as f:
             f.write(
                 "| task | what | owner | price | review |\n|---|---|---|---|---|\n"

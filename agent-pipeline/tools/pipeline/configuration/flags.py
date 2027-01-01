@@ -67,7 +67,7 @@ BUSY_LOOP_NOOP = frozenset(
 BUSY_LOOP_WAIT = frozenset(
     {"sleep", "read", "wait"}
 )  # shell words that wait in a loop head (`while sleep 5`, `while read line`, `while wait -n`): a loop whose head runs one does not spin; cmd_guard_rules.busy_loop_why allows it
-BASH_ALLOW = (  # `Bash(<pattern>)` entries of the headless allowlist; a compound command needs every part allowed; pipeline.json `bash_allow` replaces it
+BASH_ALLOW = (  # `Bash(<pattern>)` entries of the headless allowlist; a compound command needs every part allowed
     f"python3 -I {TOOLS_DIR}/*",
     f"{PY_INLINE} *",
     PY_STDIN,
@@ -102,7 +102,7 @@ BASH_ALLOW = (  # `Bash(<pattern>)` entries of the headless allowlist; a compoun
     REPORT_WRITE_CMD,
     f"{REPORT_WRITE_CMD} *",
 )
-SERVE_ALLOW = (  # localhost-only static serve for web-tester / ux-reviewer; pipeline.json `serve_allow` replaces it (e.g. the project's own serve command)
+SERVE_ALLOW = (  # localhost-only static serve for web-tester / ux-reviewer
     f"python3 -m http.server --bind {SERVE_HOST} *",
     f"python3 -I -m http.server --bind {SERVE_HOST} *",
 )
@@ -116,7 +116,7 @@ UI_PATHS = (
     "*.vue",
     "*.svelte",
     "*.wasm",
-)  # changed files that make a UI check mandatory; pipeline.json `ui_paths` replaces it
+)  # changed files that make a UI check mandatory; the setting `ui_paths` replaces it
 BROWSER_MCP_SERVER = "chrome-devtools"  # the MCP server with the browser tools of web-tester and ux-reviewer (their agent files name its tools)
 BROWSER_BINARIES = (  # the browsers ux_shots.js starts without a window, the first one found wins; its CHROME_NAMES is the same list (test_ux_shots_args.py)
     "/usr/local/bin/chrome-nonroot",
@@ -142,7 +142,7 @@ PERMISSION_MODE_DEFAULT = "acceptEdits"  # headless agents: edits go through, ot
 PERMISSION_MODE_AUTO = "auto"  # scripts/pipeline_auto.py: claude decides per action (opt-in, no allowlist prompt)
 BASE_FLAGS = f"{PERMISSION_MODE_FLAG} {PERMISSION_MODE_DEFAULT} " + " ".join(AGENT_TUNING_FLAGS) + " --allowedTools Read Edit Write Grep Glob"
 PROJECT_FILE = "pipeline.json"  # per-project settings file name
-TEST_RUNNERS = (  # cmd_guard.py: regexes of command heads that count as a test run; pipeline.json `test_runners` replaces it
+TEST_RUNNERS = (  # cmd_guard.py: regexes of command heads that count as a test run; the setting `test_runners` replaces it
     QRUN_PATTERN,
     r"(?:\S*/)?node\s+--test",
     r"(?:\S*/)?pytest",
@@ -161,27 +161,17 @@ COMMAND_HEADS = frozenset(
 SESSION_CMD_PREFIX = "sessioncmd:"  # error prefix of plan_allowed.check_session_commands
 
 
-def session_allow(cfg=None) -> tuple[str, ...]:
-    """-> the Bash allowlist a headless session gets: cfg `bash_allow` or BASH_ALLOW, then serve_allow. claude_flags and the plan check read it, so there is one list."""
-    return tuple((cfg or {}).get("bash_allow") or BASH_ALLOW) + serve_allow(cfg)
+SESSION_ALLOW = (*BASH_ALLOW, *SERVE_ALLOW)  # the Bash allowlist of each headless session; the plan check reads it too, so there is one list
 
 
-def claude_flags(cfg=None) -> str:
-    """-> the headless `claude -p` flag string: BASE_FLAGS, the Bash allowlist (session_allow), OTHER_ALLOW."""
-    allow = session_allow(cfg)
-    return f"{BASE_FLAGS} " + " ".join(f"'Bash({a})'" for a in allow) + f" {OTHER_ALLOW}"
+def claude_flags() -> str:
+    """-> the headless `claude -p` flag string: BASE_FLAGS, the Bash allowlist (SESSION_ALLOW), OTHER_ALLOW."""
+    return f"{BASE_FLAGS} " + " ".join(f"'Bash({a})'" for a in SESSION_ALLOW) + f" {OTHER_ALLOW}"
 
 
-def scratch_allow(scratch, cfg=None) -> tuple[str, ...]:
-    """-> `Bash` patterns that let an agent run python script files from its own SCRATCH dir (`python3 -I <scratch>/x.py args`); () without a scratch dir or when cfg `bash_allow` replaces the allowlist. unzip/tar -x into scratch are not expressible safely (a `*` argument could add a second -d/-C), so they stay denied."""
-    if not scratch or (cfg or {}).get("bash_allow"):
-        return ()
-    return (f"python3 -I {scratch.rstrip('/')}/*",)
-
-
-def serve_allow(cfg=None) -> tuple[str, ...]:
-    """-> `Bash` patterns of the localhost serve: cfg `serve_allow` or SERVE_ALLOW."""
-    return tuple((cfg or {}).get("serve_allow") or SERVE_ALLOW)
+def scratch_allow(scratch) -> tuple[str, ...]:
+    """-> `Bash` patterns that let an agent run python script files from its own SCRATCH dir (`python3 -I <scratch>/x.py args`); () without a scratch dir. unzip/tar -x into scratch are not expressible safely (a `*` argument could add a second -d/-C), so they stay denied."""
+    return (f"python3 -I {scratch.rstrip('/')}/*",) if scratch else ()
 
 
 def ui_paths(cfg=None) -> tuple[str, ...]:
@@ -194,9 +184,10 @@ def is_ui_path(path, cfg=None) -> bool:
     return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch(os.path.basename(path), g) for g in ui_paths(cfg))
 
 
-UX_FLOWS_KEY = "ux_flows"  # pipeline.json key: path (relative to the repo root) of the project's `steps.json` of named UI flows (ux_shots.js format plus optional `covers` globs)
+UX_FLOWS_KEY = (
+    "ux_flows"  # setting: path (relative to the repo root) of the project's `steps.json` of named UI flows (ux_shots.js format plus optional `covers` globs)
+)
 WEBTEST_BATCH = 4  # UI tasks one web-tester step checks (each with all its done criteria); more UI tasks get more steps
-WEBTEST_MODEL_KEY = "webtest_model"  # pipeline.json key that replaces WEBTEST_MODEL
 WEBTEST_EFFORT = "medium"  # reasoning effort of the final browser check
 WEBTEST_WIDTHS = "phone 390px and desktop 1280px"  # widths the browser check names in its brief
 WEBTEST_STEP = "final-webtest"  # id of the first browser-check batch; later batches add WEBTEST_BATCH_SUFFIX, fix-task batches WEBTEST_FIX_SUFFIX, a re-check WEBTEST_AGAIN_SUFFIX
@@ -207,7 +198,6 @@ FINAL_TEST_AGAIN_STEP = f"{FINAL_TEST_STEP}-2"  # the same after its fix round
 FINAL_TEST_RERUN_STEP = "final-test-rerun"  # one automatic rerun of a failed final-test when the stage head moved since that run
 FINAL_TEST_STEPS = (FINAL_TEST_STEP, FINAL_TEST_RERUN_STEP, FINAL_TEST_AGAIN_STEP)  # a green one proves the head of its dispatch
 FIX_WEB_STEP = "fix-plan-web"  # the fix round after a failed browser check
-WEBTEST_MODEL = "sonnet"  # model of the final browser check: multi-step flows are too much for the cheapest model (pipeline.json `webtest_model` replaces it)
 UX_FLOW_ACTIONS = ("click", "type", "press", "wait", "eval")  # action keys of one flow step (ux_shots.js runAction)
 
 
@@ -240,11 +230,6 @@ WEBTEST_NO_TOOLS_RE = (
 def own_browser_tests(cfg=None) -> bool:
     """-> True when the project says that its own checks test the UI in a browser: no web-tester session runs for the final browser check then."""
     return (cfg or {}).get(WEBTEST_OWN_TESTS_KEY) is False
-
-
-def webtest_model(cfg=None) -> str:
-    """-> model of the final browser check: cfg `webtest_model` or WEBTEST_MODEL."""
-    return str((cfg or {}).get(WEBTEST_MODEL_KEY) or WEBTEST_MODEL)
 
 
 def test_runners(cfg=None) -> tuple[str, ...]:

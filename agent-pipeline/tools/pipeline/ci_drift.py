@@ -1,4 +1,4 @@
-"""CI drift check: commands the project's CI runs that no `gates` entry in pipeline.json covers. Line-based, no YAML parser.
+"""CI drift check: commands the project's CI runs that no `checks` entry in pipeline.json covers. Line-based, no YAML parser.
 
 Rule: a CI run line is drift unless a gate covers it, `ci_drift_ignore` names it, its first word is a default ignore word (CI_DRIFT_DEFAULT_IGNORE), or it is never run locally: a line that references a GitHub-only variable (RUNNER_*, GITHUB_*), a secret or a `${{ }}` expression, or a bare shell setting (`set ...`, `cd X`, `export X`, `VAR=value`). The patterns are in configuration/pr_gates.py."""
 
@@ -90,9 +90,7 @@ def drift(project_dir, cfg) -> list[str]:
         gates = []
     if not gates:
         return ["no gates configured; CI drift not checked"]
-    return [
-        f'CI runs `{n}` ({os.path.basename(f)}) but no gate covers it; add ci_drift_ignore entry "{ignore_hint(n)}"' for f, n in _uncovered(files, gates, cfg)
-    ]
+    return [f'CI runs `{n}` ({os.path.basename(f)}) but no gate covers it; add `ci.only` entry "{ignore_hint(n)}"' for f, n in _uncovered(files, gates, cfg)]
 
 
 def _covered(n, known):

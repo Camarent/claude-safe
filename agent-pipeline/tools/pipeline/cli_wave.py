@@ -37,7 +37,6 @@ from . import (
     plan_start_gate,
     pr_ops,
     progress,
-    settings_notice,
     tmp_sweep,
     worktree_base,
     worktree_marks,
@@ -447,7 +446,6 @@ def _run_entry(a, ap: argparse.ArgumentParser) -> int:
         ap.error("run takes NAME or --stage STAGE, not both and not neither")
     if a.name is not None and entry.PHASES_SEP in a.name:
         ap.error("run NAME takes a feature; for a phase use --stage F/phases/NN")
-    settings_notice.tell(a.dir, os.environ)
     if a.name is None and entry.PHASES_SEP not in a.stage and a.on_name is not None:
         print(entry.alias_line(f"run --stage {a.stage}", f"run {a.stage}"))
         a.name, a.stage = a.stage, None

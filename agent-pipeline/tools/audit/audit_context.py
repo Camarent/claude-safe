@@ -3,7 +3,7 @@
 
     python3 -I /root/.claude/tools/audit/audit_context.py <repo> --base master --head dev --out .work/S/audits/audit-context.md [--verdict] [--workspace W] [--no-model]
 
---workspace W: refresh the code index of W/pipeline.json `context.index` first and use its `context` settings. --no-model: leave out "Related, unchanged".
+--workspace W: refresh the code index of the project in W first. --no-model: leave out "Related, unchanged".
 
 For each changed code file: its `lp nav outline`. For each symbol defined on an added line: `lp nav refs` (callers, other files first).
 Never fails the stage: a missing language server only leaves a line out."""
@@ -19,6 +19,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from pipeline.configuration import AUDIT_FOOTER_LIST_MAX, CONTEXT_FALLBACK_MODEL, CONTEXT_FALLBACK_TURNS, METRICS_LOG
+from pipeline.tool_entry import exit_code
 from pipeline.util import swallowed
 from search.leadparts import definitions, is_test, uses_of
 from search.lpcall import added_ranges, lp
@@ -254,7 +255,7 @@ def main(argv=None):
     ap.add_argument("--head", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--verdict", action="store_true")
-    ap.add_argument("--workspace", default=None, help="folder of pipeline.json: refresh its `context.index` repos before the lookups (best effort)")
+    ap.add_argument("--workspace", default=None, help="folder of pipeline.json: refresh the index of its repos before the lookups (best effort)")
     ap.add_argument("--no-model", action="store_true", help="skip the local-model 'Related, unchanged' section")
     ap.add_argument("--plan-vs-changes", default=None, help="plan-vs-changes.md: its path is named, and only its rows for the --block paths are inlined")
     ap.add_argument("--block", default="", help="comma-separated changed paths of the audited block (with --plan-vs-changes)")
@@ -293,4 +294,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(exit_code("audit_context", main))

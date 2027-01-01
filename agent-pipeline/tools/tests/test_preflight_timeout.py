@@ -33,7 +33,7 @@ class PreflightTimeoutTest(unittest.TestCase):
         self.a = argparse.Namespace(dir=self.d, stage="s1", feature="", dry_run=False)
 
     def set_gates(self, gates):
-        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"gates": [{"name": n, "cmd": c} for n, c in gates]}, f)
 
     def marker(self):

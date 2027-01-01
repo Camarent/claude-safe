@@ -43,7 +43,7 @@ class ReleaseProblemsTest(unittest.TestCase):
         self.assertEqual(prepare_checks.release_problems(self.repo), [])
 
     def test_no_release_key_gives_no_problem(self):
-        self.write("pipeline.json", json.dumps({"gates": ["x"]}))
+        self.write("pipeline.local.json", json.dumps({"gates": ["x"]}))
         self.assertEqual(prepare_checks.release_problems(self.repo), [])
 
     def test_valid_section_gives_no_problem(self):

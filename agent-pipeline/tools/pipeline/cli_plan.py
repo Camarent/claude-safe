@@ -66,7 +66,6 @@ from . import (
     plan_testrun,
     plan_ui,
     pr_mode,
-    settings_notice,
 )
 from . import plan_files as pf
 from .acceptance import checklist_lines
@@ -312,7 +311,6 @@ def _blocked(a, msg):
 
 
 def cmd_run(a) -> int:
-    settings_notice.tell(a.dir, os.environ)
     a.usage = plan_syntax.usage_text(build())  # the architect brief prints this syntax (plan_run.build_prompt)
     if msg := plan_run_guard.run_refusal(a):
         print(msg)

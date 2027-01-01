@@ -26,7 +26,7 @@ def head_note(a) -> str:
 
 
 def ux_flows_note(a, cfg) -> str:
-    """Brief text for pipeline.json `ux_flows` (empty when unset): the project's named flows (path filled from the stage's UX-VARS), with the rule to run those
+    """Brief text for the setting `ux_flows` (empty when unset): the project's named flows (path filled from the stage's UX-VARS), with the rule to run those
     that cover the changed files and to report the changed UI files no flow covers."""
     path = flows_rel(cfg, variables(read_text(os.path.join(a.dir, WORK_DIR, a.stage, TASKS_FILE))))
     if not path:

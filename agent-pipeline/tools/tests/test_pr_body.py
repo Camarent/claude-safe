@@ -107,7 +107,7 @@ class BuildTest(unittest.TestCase):
         self.assertIn("## Summary\nthe whole feature\n- alpha\n- beta", body)
 
     def test_added_changelog_line_shows_under_effects(self):
-        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch_release": "main"}))
+        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch": "main"}))
         _git(self.a_dir, "init", "-q", "-b", "main")
         _write(os.path.join(self.a_dir, "CHANGELOG.md"), "# Changelog\n\n## [Unreleased]\n\n- old line\n")
         _git(self.a_dir, "add", "-A")
@@ -122,7 +122,7 @@ class BuildTest(unittest.TestCase):
 
     def test_old_unreleased_heading_below_the_newest_section_does_not_hide_its_lines(self):
         old = "## [1.0.0]\n\n- shipped line\n\n## [Unreleased]\n\n- old history line\n"
-        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch_release": "main"}))
+        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch": "main"}))
         _git(self.a_dir, "init", "-q", "-b", "main")
         _write(os.path.join(self.a_dir, "CHANGELOG.md"), f"# Changelog\n\n{old}")
         _git(self.a_dir, "add", "-A")
@@ -136,7 +136,8 @@ class BuildTest(unittest.TestCase):
 
     def branch_repo(self, name="CHANGELOG.md", added="", **cfg):
         """A git repo on a work branch off main; the branch adds ADDED to the file NAME (None: no such file)."""
-        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch_release": "main", **cfg}))
+        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch": "main"}))
+        _write(os.path.join(self.a_dir, "pipeline.local.json"), json.dumps(cfg))
         _git(self.a_dir, "init", "-q", "-b", "main")
         if name:
             _write(os.path.join(self.a_dir, name), "# Changelog\n\n## [Unreleased]\n\n- old line\n")
@@ -182,7 +183,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(text, "edit src/app.py and tests/x.py")
 
     def test_numbers_in_prose_survive_scrubbing(self):
-        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch_release": "main"}))
+        _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch": "main"}))
         _git(self.a_dir, "init", "-q", "-b", "main")
         _write(os.path.join(self.a_dir, "CHANGELOG.md"), "# Changelog\n\n## [Unreleased]\n\n- old line\n")
         _git(self.a_dir, "add", "-A")

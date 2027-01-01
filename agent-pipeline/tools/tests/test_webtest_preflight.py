@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import browser_tools, phases_test
 from pipeline.configuration import BROWSER_BINARIES, ENV_CLAUDE_FLAGS, SKIPPED
-from pipeline.configuration.project_file import as_internal
+from pipeline.configuration.project_file import of_file
 
 BROWSER = {"mcpServers": {"chrome-devtools": {"command": "npx"}}}
 
@@ -80,13 +80,15 @@ class PreflightPhaseTest(unittest.TestCase):
         self.assertIn("unit-a", step["prompt"])
 
     def test_a_project_with_its_own_browser_tests_gets_no_session_on_any_host(self):
-        for data in ({"webtest_tools_available": False}, {"ui": {"own_browser_tests": True}}):  # the old file and the new form
-            for flags, browser in (("--strict-mcp-config", "/usr/bin/chromium"), ("--verbose", ""), ("--strict-mcp-config", "")):
-                with self.subTest(data, flags=flags, browser=browser):
-                    (step,) = self.steps(flags, browser, as_internal(data))
-                    self.assertEqual((step["id"], step["agent"], step["ok"]), ("final-webtest", "script", {SKIPPED}))
-                    self.assertIn("the project's own checks", step["why"])
-        self.assertEqual(self.steps("--strict-mcp-config", "/usr/bin/chromium", as_internal({"ui": {"own_browser_tests": False}}))[0]["agent"], "web-tester")
+        own = of_file({"ui": {"own_browser_tests": True}}).settings
+        for flags, browser in (("--strict-mcp-config", "/usr/bin/chromium"), ("--verbose", ""), ("--strict-mcp-config", "")):
+            with self.subTest(flags=flags, browser=browser):
+                (step,) = self.steps(flags, browser, own)
+                self.assertEqual((step["id"], step["agent"], step["ok"]), ("final-webtest", "script", {SKIPPED}))
+                self.assertIn("the project's own checks", step["why"])
+        self.assertEqual(
+            self.steps("--strict-mcp-config", "/usr/bin/chromium", of_file({"ui": {"own_browser_tests": False}}).settings)[0]["agent"], "web-tester"
+        )
 
     def test_a_browser_dispatches_the_web_tester(self):
         self.assertEqual(self.steps(f"--strict-mcp-config --mcp-config '{json.dumps(BROWSER)}'")[0]["agent"], "web-tester")

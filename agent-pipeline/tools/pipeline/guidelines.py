@@ -35,16 +35,15 @@ def detect(repo) -> list[str]:
 
 
 def lang_allow(repos, cfg) -> list[str]:
-    """-> the Bash patterns of the pipeline's language table (LANG_ALLOW_KEY) for the languages found in the roots of REPOS; [] when the project replaces
-    the allowlist (`bash_allow`)."""
+    """-> the Bash patterns of the pipeline's language table (LANG_ALLOW_KEY) for the languages found in the roots of REPOS."""
     found = {lang for repo in repos for lang in detect(repo)}
     return [pattern for lang, patterns in sorted(_lang_patterns(cfg).items()) if lang in found for pattern in patterns]
 
 
 def _lang_patterns(cfg) -> dict[str, list[str]]:
-    """-> the valid entries of setting `lang_allow`; {} when the project replaces the allowlist. A value that is no list of patterns allows nothing and is
+    """-> the valid entries of setting `lang_allow`. A value that is no list of patterns allows nothing and is
     logged: read letter by letter, the text `go *` would allow every command."""
-    by_lang = {} if cfg.get("bash_allow") else cfg.get(LANG_ALLOW_KEY) or {}
+    by_lang = cfg.get(LANG_ALLOW_KEY) or {}
     if not isinstance(by_lang, dict):
         logger.warning("setting %s ignored: it must map a language to a list of command patterns", LANG_ALLOW_KEY)
         return {}

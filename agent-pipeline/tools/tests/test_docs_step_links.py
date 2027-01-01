@@ -25,6 +25,7 @@ class DocsStepLinks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             text = self._step_text(root)
         self.assertNotIn("fix the links a refactor broke", text)
+        self.assertIn("write nothing. Changed files:", text)
 
     def test_this_repo_names_its_links_command_and_rule(self):
         self.assertIn(LINKS_NOTE, self._step_text(REPO))
@@ -32,18 +33,10 @@ class DocsStepLinks(unittest.TestCase):
     def test_brief_follows_the_pipeline_json_setting(self):
         with tempfile.TemporaryDirectory() as root:
             with open(os.path.join(root, "pipeline.json"), "w", encoding="utf-8") as f:
-                json.dump({"docs_links_cmd": "make links"}, f)
+                json.dump({"checks": {"final": [{"name": "links", "cmd": "make links"}]}}, f)
             text = self._step_text(root)
         self.assertIn("Run `make links` and fix the links a refactor broke", text)
         self.assertNotIn(LINKS_CMD, text)
-
-    def test_empty_setting_drops_the_links_sentence(self):
-        with tempfile.TemporaryDirectory() as root:
-            with open(os.path.join(root, "pipeline.json"), "w", encoding="utf-8") as f:
-                json.dump({"docs_links_cmd": ""}, f)
-            text = self._step_text(root)
-        self.assertNotIn("fix the links a refactor broke", text)
-        self.assertIn("write nothing. Changed files:", text)
 
     def test_pr_ready_gates_run_the_links_command(self):
         # pr-ready runs every gate list; the links command is a step of the check gate

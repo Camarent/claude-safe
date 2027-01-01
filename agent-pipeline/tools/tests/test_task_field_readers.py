@@ -8,7 +8,6 @@ import unittest
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from localmodel.localdev_prompt import parse_header
-from pipeline import plan_shape_pins
 from pipeline.briefs_notes import docs_written
 from pipeline.plan_files import path_modes, paths_in
 
@@ -65,11 +64,6 @@ class SharedReaderTest(unittest.TestCase):
         self.assertEqual(hdr["paths"], "a.py, b/c.py")
         self.assertEqual(hdr["test"], "python3 -m unittest x -q")
         self.assertEqual(hdr["turns"], 5)
-
-    def test_listed_tests_through_task_affected_tests(self):
-        text = "Affected tests: `tests/test_a.py`, test_b.py\n"
-        self.assertEqual(plan_shape_pins._listed_tests(text), {"tests/test_a.py", "test_a.py", "test_b.py"})
-        self.assertEqual(plan_shape_pins._listed_tests("Affected tests: none\n"), set())
 
 
 if __name__ == "__main__":

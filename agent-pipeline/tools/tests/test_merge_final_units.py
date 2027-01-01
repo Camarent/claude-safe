@@ -14,7 +14,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 
 def write_cfg(d, cfg):
-    with open(os.path.join(d, "pipeline.json"), "w") as f:
+    with open(os.path.join(d, "pipeline.local.json"), "w") as f:
         json.dump(cfg, f)
 
 
@@ -37,7 +37,7 @@ class MergeWaveUnits(unittest.TestCase):
         with mock.patch.object(worktree_merge, "merge", return_value="merged"), mock.patch.object(worktree_merge, "remove") as rm:
             v, text = merge_wave.run(self.d, "s", ["t1"])
         self.assertEqual(v, "DONE")
-        self.assertIn("no `gates`", text)
+        self.assertIn("no `checks.task`", text)
         self.assertIn("t1: removed", text)
         rm.assert_called_once()
 

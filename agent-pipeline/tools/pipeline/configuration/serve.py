@@ -20,6 +20,6 @@ SERVE_DIR_TOKEN = "<dir>"  # noqa: S105  # nosec B105  # KEEP: a command placeho
 SERVE_DEFAULT_COMMANDS = (  # command prefixes servectl may start without any project setting: the loopback static server only, with or without its directory
     f"python3 -m http.server --bind {SERVE_HOST} {SERVE_PORT_TOKEN}",
     f"python3 -m http.server --bind {SERVE_HOST} {SERVE_PORT_TOKEN} {SERVE_DIR_FLAG} {SERVE_DIR_TOKEN}",
-)  # pipeline.json `serve_commands` adds the project's own server commands (serve_rule.py checks them)
+)  # the setting `serve_commands` adds the project's own server commands (serve_rule.py checks them)
 SERVE_SHELLS = ("sh", "bash", "dash", "zsh", "ksh")  # a shell word followed by a `-c`-style option is refused: no `sh -c` / `bash -c` start
 SERVE_SHELL_META = (";", "&", "|", "$(", "`", ">", "<", "\n")  # refused in any word of the inner command: no shell operators, no substitution

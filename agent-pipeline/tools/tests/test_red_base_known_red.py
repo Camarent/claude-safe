@@ -31,7 +31,7 @@ class RedBaseKnownRedTest(unittest.TestCase):
 
     def set_gates(self, gates):
         cfg = {"gates": [{"name": n, "cmd": c} for n, c in gates]}
-        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump(cfg, f)
 
     def marker(self):

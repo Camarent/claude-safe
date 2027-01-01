@@ -104,7 +104,7 @@ class UxRunTest(unittest.TestCase):
 
         d = self._project("serve: python3 -c 'pass'\nurl: http://127.0.0.1:1/")
         with open(f"{d}/pipeline.json", "w", encoding="utf-8") as f:
-            json.dump({"ux_flows": "flows.json"}, f)
+            json.dump({"ui": {"flows": "flows.json"}}, f)
         with open(f"{d}/flows.json", "w", encoding="utf-8") as f:
             json.dump([{"name": "home", "actions": []}], f)
         done = mock.Mock(returncode=0, stdout="", stderr="")
@@ -129,7 +129,7 @@ class UxRunTest(unittest.TestCase):
 
         d = self._project("serve: python3 -c 'pass'\nurl: http://127.0.0.1:1/")
         with open(f"{d}/pipeline.json", "w", encoding="utf-8") as f:
-            json.dump({"ux_flows": "workspace/<course>/flows.json"}, f)
+            json.dump({"ui": {"flows": "workspace/<course>/flows.json"}}, f)
         with open(f"{d}/.work/s/TASKS.md", "w", encoding="utf-8") as f:
             f.write("UX-VARS: course=course-a\n")
         os.makedirs(f"{d}/workspace/course-a")
@@ -151,7 +151,7 @@ class UxRunTest(unittest.TestCase):
 
         d = self._project("serve: python3 -c 'pass'\nurl: http://127.0.0.1:1/")
         with open(f"{d}/pipeline.json", "w", encoding="utf-8") as f:
-            json.dump({"ux_flows": "../outside.json"}, f)
+            json.dump({"ui": {"flows": "../outside.json"}}, f)
         out = io.StringIO()
         with mock.patch.object(ux_run, "up", return_value=True), redirect_stdout(out):
             self.assertEqual(ux_run.main(["--stage", "s", "--dir", d]), 1)

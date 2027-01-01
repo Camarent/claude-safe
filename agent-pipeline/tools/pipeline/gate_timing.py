@@ -1,4 +1,4 @@
-"""Gate run time against the `gate_time_warn_s` limits (pipeline.json, seconds per gate kind: unit, merge, full).
+"""Gate run time against the `gate_time_warn_s` limits (a setting, seconds per gate kind: unit, merge, full).
 `warn` gives the warning line of one run; `check` reads the gate-run records of a repo (gate_record.records) and warns on each run over its limit.
 Warnings only: never a verdict, never a changed exit code."""
 

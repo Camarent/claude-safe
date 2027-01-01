@@ -118,7 +118,7 @@ class Repo(unittest.TestCase):
 class RunnerEnv(Repo):
     def test_line_runs_with_project_test_env(self):
         with open(os.path.join(self.root, "pipeline.json"), "w") as f:
-            json.dump({"test_env": {TEST_ENV_KEY: TEST_ENV_DIR}}, f)
+            json.dump({"env": {TEST_ENV_KEY: TEST_ENV_DIR}}, f)
         self.task(TASK_1, "pytest -q x")
         calls = []
 
@@ -135,7 +135,7 @@ class RunnerEnv(Repo):
 
 class WorktreeSetup(Repo):
     def configure(self, command):
-        with open(os.path.join(self.root, "pipeline.json"), "w") as f:
+        with open(os.path.join(self.root, "pipeline.local.json"), "w") as f:
             json.dump({"worktree_setup": [command]}, f)
         self.task(TASK_1, "pytest -q x")
 
@@ -310,7 +310,7 @@ class MissingTestEnv(Repo):
                 probs = self.run_real(body + f"  # {len(body)}")
                 self.assertEqual(len(probs), 1, probs)
                 self.assertIn("SYNTH_DB_URL", probs[0])
-                self.assertIn("test_env", probs[0])
+                self.assertIn("`env`", probs[0])
 
     def test_a_text_that_an_assertion_compares_is_no_missing_variable(self):
         self.assertEqual(self.run_real('self.assertIn("BUILD_ID not set", "")'), [])
@@ -347,11 +347,11 @@ class MissingTestEnv(Repo):
     def test_a_database_the_default_address_does_not_reach_is_named(self):
         probs = self.run_real("raise OSError('connection to server at \"127.0.0.1\", port 1 failed: Connection refused')")
         self.assertEqual(len(probs), 1, probs)
-        self.assertIn("test_env", probs[0])
+        self.assertIn("`env`", probs[0])
 
     def test_with_the_setting_the_line_is_accepted(self):
         with open(os.path.join(self.root, "pipeline.json"), "w") as f:
-            json.dump({"test_env": {"SYNTH_DB_URL": "x"}}, f)
+            json.dump({"env": {"SYNTH_DB_URL": "x"}}, f)
         self.assertEqual(self.run_real('self.assertEqual(os.environ["SYNTH_DB_URL"], "y")'), [])
 
     def test_a_variable_the_task_introduces_and_a_plain_key_error_are_accepted(self):

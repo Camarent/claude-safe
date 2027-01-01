@@ -61,6 +61,8 @@ from .configuration import (
     GIT_SAFE_ENV,
     LIMIT_FALLBACK_S,
     LIMIT_MARGIN_S,
+    LIMIT_PROBE_PROMPT,
+    LIMIT_PROBE_TIMEOUT_S,
     LIMIT_TEXT_MAX,
     OPS_FLAGS,
     POLL_S,
@@ -111,7 +113,7 @@ def default_timeout(cwd=None) -> float:
 
 
 def project_allow(d=None) -> list[str]:
-    """Extra `--allowedTools` entries from <d>/pipeline.json `allow` (list of Bash patterns such as "Bash(target/release/app check *)"), for every headless session; [] when unset. d defaults to the cwd."""
+    """Extra `--allowedTools` entries for the commands in `tools` of <d>/pipeline.json, as rules such as "Bash(target/release/app check *)", for every headless session; [] when unset. d defaults to the cwd."""
     allow = project(d or os.getcwd()).get("allow")
     if not isinstance(allow, list) or not allow:
         return []
@@ -126,9 +128,9 @@ def lang_allow_args(d=None) -> list[str]:
     return ["--allowedTools", *(f"Bash({a})" for a in allow)] if allow else []
 
 
-def scratch_allow_args(scratch, d=None) -> list[str]:
+def scratch_allow_args(scratch) -> list[str]:
     """`--allowedTools` entries letting the agent run python scripts from SCRATCH; [] when none."""
-    allow = scratch_allow(scratch, project(d or os.getcwd()))
+    allow = scratch_allow(scratch)
     return ["--allowedTools", *(f"Bash({a})" for a in allow)] if allow else []
 
 
@@ -152,7 +154,7 @@ def claude_args(agent, model, effort, prompt, run_dir=None, max_turns=None, scra
         *((ops_flags(run_dir) if run_dir else OPS_FLAGS) if agent == "ops" else []),
         *project_allow(run_dir),
         *lang_allow_args(run_dir),
-        *scratch_allow_args(scratch, run_dir),
+        *scratch_allow_args(scratch),
         "--",
         prompt,
     ]
@@ -456,8 +458,8 @@ def limit_probe(cwd) -> Callable[[], bool]:
     """-> the probe of a usage-limit wait (see limit_sleep): one short claude run in CWD with no tools; True when it answers without a usage-limit notice."""
 
     def probe() -> bool:
-        args = claude_args(None, None, None, tool_setting("LIMIT_PROBE_PROMPT"), cwd, max_turns=1)
-        res = run_claude(args, cwd, tool_setting("LIMIT_PROBE_TIMEOUT_S"))
+        args = claude_args(None, None, None, LIMIT_PROBE_PROMPT, cwd, max_turns=1)
+        res = run_claude(args, cwd, LIMIT_PROBE_TIMEOUT_S)
         return not res.get("is_error") and limit_wait(res) is None
 
     return probe

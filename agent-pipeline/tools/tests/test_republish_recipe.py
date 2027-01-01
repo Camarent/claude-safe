@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ops_steps
 from pipeline import publish_run
 from pipeline.configuration import PUBLISH_KEY, SCRATCH_DIR, WORK_DIR, ConfigError, publish_entries
-from pipeline.configuration.publish import named_targets, publish_words
+from pipeline.configuration.publish import publish_words
 from pipeline.phases_publish import publish_steps
 
 URL = "https://claude.ai/artifact/course-a-page"
@@ -184,22 +184,9 @@ class BlockTest(unittest.TestCase):
     def test_absent_setting_is_empty(self):
         self.assertEqual(publish_entries({}), {})
 
-    def test_the_old_form_gets_a_name_from_the_folder_of_its_page(self):
-        old = {"build": "make", "page": "{out}/n5/index.html"}
-        found = named_targets({URL: old, OTHER: old, "site": SITE})
-        self.assertEqual(found, {"n5": {"artifact": URL, **old}, "n5-2": {"artifact": OTHER, **old}, "site": SITE})
-        self.assertEqual(named_targets(found), found)
-
-    def test_the_old_form_loads_with_a_key_it_does_not_know_and_an_empty_folder(self):
-        old = {"build": "make", "page": "n5/index.html", "note": "by hand before", "cwd": None}
-        want = {"cwd": ".", "build": "make", "artifact": URL, "page": "n5/index.html", "files": {}}
-        self.assertEqual(publish_entries({PUBLISH_KEY: {URL: old}}), {"n5": want})
-
-    def test_the_old_form_names_the_field_it_misses(self):
-        for entry, field in (({"build": "make"}, "page"), ({"page": "index.html"}, "build"), ({"build": "make", "page": 1}, "page")):
-            with self.subTest(entry), self.assertRaises(ConfigError) as caught:
-                publish_entries({PUBLISH_KEY: {URL: entry}})
-            self.assertIn(f"target `{URL}`: `{field}` is missing", str(caught.exception))
+    def test_an_address_is_no_name(self):
+        with self.assertRaisesRegex(ConfigError, "give the target a name and put the address in its `artifact`"):
+            publish_entries({PUBLISH_KEY: {URL: {"build": "make", "page": "index.html"}}})
 
     def test_every_publish_line_counts(self):
         self.assertEqual(publish_words(f"PUBLISH: site, {URL}\ntext\npublish: pkg\n"), {"site", URL, "pkg"})

@@ -118,6 +118,7 @@ class VerifyRunTest(unittest.TestCase):
         work = Path(d, ".work", "s")
         work.mkdir(parents=True)
         (work / f"{TID}.md").write_text("# t\nTest: true\n", encoding="utf-8")
+        Path(d, "pipeline.local.json").write_text('{"worktrees": false}', encoding="utf-8")
         for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base"]):
             subprocess.run(["git", *args], cwd=d, check=True, capture_output=True)
         Path(d, "test_new.py").write_text("x = 1\n", encoding="utf-8")

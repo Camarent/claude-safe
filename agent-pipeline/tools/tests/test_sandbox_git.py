@@ -115,12 +115,12 @@ class TakeOverTest(GitCase):
 
     def test_a_session_of_the_main_checkout_moves_its_branch_only_when_its_brief_has_it_commit(self):
         code = "import subprocess; subprocess.run(['git', 'commit', '-q', '--allow-empty', '-m', 'viapy'])"
-        settings = self.proj / "pipeline.json"
+        settings = self.proj / "pipeline.local.json"
         for agent, job_worktrees, commits in (("", 1, 0), ("architect", 0, 0), ("plan-reviewer", 0, 0), ("dev", 1, 0), ("dev", 0, 1), ("docs-writer", 1, 1)):
             with self.subTest(agent=agent, worktrees=job_worktrees):
                 settings.write_text(json.dumps({"worktrees": bool(job_worktrees)}))
                 before = int(git(self.proj, "rev-list", "--count", "master"))
-                self.inside(f'echo {{}} > pipeline.json; python3 -c "{code}"', worktree=self.proj, agent=agent)
+                self.inside(f'echo {{}} > pipeline.local.json; python3 -c "{code}"', worktree=self.proj, agent=agent)
                 self.assertEqual(int(git(self.proj, "rev-list", "--count", "master")) - before, commits)
 
     def test_a_rewritten_branch_a_link_and_junk_are_refused(self):

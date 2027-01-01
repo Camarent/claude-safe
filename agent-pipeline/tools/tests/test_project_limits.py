@@ -44,7 +44,7 @@ from pipeline.configuration import (
     GATE_TIMEOUT_S,
     LIMIT_SETTINGS,
     TOOL_ENV_PREFIX,
-    literals,
+    UX_WAIT_UP_S,
     project,
     tool_setting,
     workspace_of,
@@ -81,7 +81,7 @@ class _Workspace(unittest.TestCase):
 
     def settings(self, **block):
         with open(os.path.join(self.dir, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"branch_release": "main"}, f)
+            json.dump({"branch": "main"}, f)
         with open(os.path.join(self.dir, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"tool_settings": block}, f)
 
@@ -124,7 +124,7 @@ class AcceptanceLimitTest(_Workspace):
         self.assertEqual(verdict, "BLOCKED")
         self.assertIn("1 command(s) hit `acceptance_timeout_s` = 0.3", text)
         advice = "\n".join(incidents.render(incidents.scan(self.dir, "f"), "f"))
-        self.assertIn("over limit 0.3s: raise tool_settings.acceptance_timeout_s", advice)
+        self.assertIn("over limit 0.3s: raise limits.command_s in pipeline.json", advice)
         self.assertNotIn("script_timeout_s", advice)
 
     def test_a_run_by_hand_names_the_cap_that_cuts(self):
@@ -194,7 +194,7 @@ class UxStepLimitTest(_Workspace):
 
     def test_a_longer_command_limit_fits_with_the_build_before_it(self):
         self.settings(long_cmd_timeout_s=5000)
-        self.assertGreaterEqual(self.limit("ux_run.py"), 5000 + ux_run.BUILD_TIMEOUT_S + tool_setting("UX_WAIT_UP_S", self.dir))
+        self.assertGreaterEqual(self.limit("ux_run.py"), 5000 + ux_run.BUILD_TIMEOUT_S + UX_WAIT_UP_S)
 
     def test_the_kill_text_names_the_setting(self):
         self.settings(long_cmd_timeout_s=5000)
@@ -214,7 +214,7 @@ class NestedProjectTest(_Workspace):
         self.repo = os.path.join(self.dir, "inner")
         os.makedirs(self.repo)
         with open(os.path.join(self.repo, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"branch_release": "main"}, f)
+            json.dump({"branch": "main"}, f)
         self.run_args = SimpleNamespace(dir=self.dir, stage="s", feature="s")
 
     def write(self, **cfg):
@@ -403,26 +403,6 @@ class GateGroupLimitTest(_Workspace):
 
     def test_default_cap(self):
         self.assertLessEqual(self.most_at_once(), 4)
-
-
-class UnknownNameTest(_Workspace):
-    def warnings(self, **block):
-        self.settings(**block)
-        literals._warn_unknown.cache_clear()
-        self.addCleanup(literals._warn_unknown.cache_clear)
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            tool_setting("SCRIPT_TIMEOUT_S", self.dir)
-            tool_setting("PR_GATE_TIMEOUT_S", self.dir)
-        return err.getvalue().splitlines()
-
-    def test_a_typo_is_named_once(self):
-        lines = self.warnings(acceptance_timout_s=5)
-        self.assertEqual(len(lines), 1, lines)
-        self.assertIn("unknown name `acceptance_timout_s` in `tool_settings` is ignored", lines[0])
-
-    def test_known_names_are_silent(self):
-        self.assertEqual(self.warnings(acceptance_timeout_s=5, max_tries=3), [])
 
 
 if __name__ == "__main__":

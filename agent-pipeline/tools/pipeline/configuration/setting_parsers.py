@@ -2,11 +2,6 @@
 
 import math
 
-PAIR_FIELDS = 2  # a [from, to] or [provider, fallback] row
-VIBE_PRICE_ROW_FIELDS = 4  # a bake-off price row [model, input, cached, output]
-PRICE_ROW_FIELDS = 5  # a price row [name, input, output, cache_read, cache_write]
-ROUTE_ROW_FIELDS = 7  # a route row [role, tier, provider, model, reasoning, max_turns, time_limit]
-
 
 def positive(raw):
     """-> raw as a finite number above zero; ValueError otherwise (a bool is not a number here)."""
@@ -19,12 +14,6 @@ def positive(raw):
     if not math.isfinite(value) or value <= 0:
         raise ValueError(f"not a positive number: {raw!r}")
     return value
-
-
-def non_negative(raw):
-    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw) or raw < 0:
-        raise ValueError(f"not a non-negative number: {raw!r}")
-    return raw
 
 
 def text(raw):

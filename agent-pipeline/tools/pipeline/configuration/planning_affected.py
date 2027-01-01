@@ -23,20 +23,20 @@ SNAPSHOT_SUFFIXES = (
     ".svg",
     ".xml",
 )  # default markup suffixes of a Predicted path whose snapshot tests join its Affected tests (plan_affected_set.expected_tests)
-SNAPSHOT_SUFFIXES_KEY = "snapshot_suffixes"  # the project pipeline.json key that replaces SNAPSHOT_SUFFIXES
+SNAPSHOT_SUFFIXES_KEY = "snapshot_suffixes"  # the setting that replaces SNAPSHOT_SUFFIXES
 SNAPSHOT_MARKERS = (
     "toMatchSnapshot",
     "toMatchInlineSnapshot",
     "toMatchFileSnapshot",
     "assert_snapshot",
 )  # default snapshot calls a test file holds to count as a snapshot test
-SNAPSHOT_MARKERS_KEY = "snapshot_markers"  # the project pipeline.json key that replaces SNAPSHOT_MARKERS
+SNAPSHOT_MARKERS_KEY = "snapshot_markers"  # the setting that replaces SNAPSHOT_MARKERS
 AFFECTED_MARKUP_ROOTS = (
     ".",
     # repo paths searched for the snapshot tests of a markup Predicted path: the tracked test-named files under them
     # (default: the whole repo); affected.py repeats it
 )
-AFFECTED_MARKUP_ROOTS_KEY = "affected_markup_roots"  # the project pipeline.json key that replaces AFFECTED_MARKUP_ROOTS
+AFFECTED_MARKUP_ROOTS_KEY = "affected_markup_roots"  # the setting that replaces AFFECTED_MARKUP_ROOTS
 
 AFFECTED_TEST_CMD_KEY = "affected_test_cmd"  # the PROJECT_DEFAULTS key: the runner of the Affected tests (testrun.py)
 EMPTY_RUN_EXITS = {

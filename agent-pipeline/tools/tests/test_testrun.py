@@ -25,9 +25,8 @@ def box(test_lines, worktrees=False):
     os.makedirs(f"{d}/.work/s")
     with open(f"{d}/.work/s/t1.md", "w") as f:
         f.write("# t\n" + test_lines)
-    if worktrees:
-        with open(f"{d}/pipeline.json", "w") as f:
-            json.dump({"worktrees": True}, f)
+    with open(f"{d}/pipeline.local.json", "w") as f:
+        json.dump({"worktrees": worktrees}, f)
     return d
 
 
@@ -288,9 +287,9 @@ class TestChainedLine(unittest.TestCase):
 class WorkdirRepo(unittest.TestCase):
     def test_repo_folder_when_worktrees_off(self):
         with tempfile.TemporaryDirectory() as d:
-            Path(d, "pipeline.local.json").write_text('{"repo": "r"}')
+            Path(d, "pipeline.local.json").write_text('{"worktrees": false, "repo": "r"}')
             self.assertEqual(testrun.workdir(d, "s", "t1"), os.path.join(d, "r"))
-            Path(d, "pipeline.local.json").write_text("{}")
+            Path(d, "pipeline.local.json").write_text('{"worktrees": false}')
             self.assertEqual(testrun.workdir(d, "s", "t1"), d)
 
 
@@ -385,7 +384,7 @@ class TestEmptyTestGate(unittest.TestCase):
     def test_switch_false_is_done(self):
         d = self.box_with_test(self.EMPTY)
         with open(os.path.join(d, "pipeline.local.json"), "w") as f:
-            json.dump({"empty_test_gate": False}, f)
+            json.dump({"worktrees": False, "empty_test_gate": False}, f)
         v, _note = self.run_with_diff(d, diff_adding(self.TEST_FILE))
         self.assertEqual(v, "DONE")
 
