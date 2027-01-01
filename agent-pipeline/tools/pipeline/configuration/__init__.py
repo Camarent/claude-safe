@@ -41,6 +41,7 @@ _SUBMODULES = (
     "blocked_notice",
     "layout",
     "limits",
+    "net_filter",
     "limits_run",
     "literals",
     "merge_steps",

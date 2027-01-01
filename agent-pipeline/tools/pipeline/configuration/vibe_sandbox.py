@@ -20,7 +20,6 @@ SANDBOX_SYSTEM_DIRS = (
     "/sys",
 )  # read-only: the programs, libraries and settings of the host
 SANDBOX_TMP_DIR = "/tmp"  # noqa: S108  # nosec B108  # KEEP: an empty folder of the session's own is mounted there
-SANDBOX_RESOLV_CONF = "/etc/resolv.conf"  # often a link out of /etc: the file it names is mounted too, or no host name resolves
 SANDBOX_TOOL_DIRS = (
     ".local/bin",
     ".local/lib",
