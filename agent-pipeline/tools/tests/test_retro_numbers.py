@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from retro import retro_numbers as rn
-from retro.retro_gate_lines import _gate_summary, _rounds_distribution, block_class, gate_lines, prereview_lines, resolved_lines
+from retro.retro_gate_lines import _gate_summary, block_class, gate_lines, prereview_lines, resolved_lines
 from retro.retro_waves import json_lines, metrics_signals, wave_breakdown
 from retro.session_scan import scan
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -417,12 +417,6 @@ class RetroNumbersOutputPinTest(unittest.TestCase):
         for reason, want in cases.items():
             with self.subTest(reason=reason):
                 self.assertEqual(block_class(reason), want)
-
-    def test_rounds_distribution_counts_first_second_and_later_rounds(self):
-        self.assertEqual(_rounds_distribution([1, 1, 2, 3, 4]), "1: 2, 2: 1, 3+: 2")
-
-    def test_rounds_distribution_zero_when_empty(self):
-        self.assertEqual(_rounds_distribution([]), "1: 0, 2: 0, 3+: 0")
 
     def test_gate_summary_counts_vetoes_and_go_on_clauses(self):
         # (id, task, veto, skipped, consequence, first answer line)

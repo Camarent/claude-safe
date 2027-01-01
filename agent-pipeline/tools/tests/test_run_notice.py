@@ -367,7 +367,6 @@ class RunNoticeTest(RunNoticeBase):
         calls = [
             ["run", "--stage", "S", "--dry-run", "--dir", self.project],
             ["status", "--stage", "S", "--dir", self.project],
-            ["metrics", "--stage", "S", "--dir", self.project],
             ["run", "--dir", self.project],
         ]
         for args in calls:

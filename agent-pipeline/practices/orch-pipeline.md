@@ -72,7 +72,16 @@ Every Opus-class or high-effort call (audits, `architect` with `model: opus`, an
 `orch.py` computes the "orch" rows itself. The "ledger / agent_cost" rows come from a last Haiku step: `ops` runs `tools/retro/retro_numbers.py` (plain script; its failure does not stop the stage; skip with the `no-retro` flag). Tripped names go into the `finished:` message.
 `retro/denials.py [--days N] [--projects DIR] [--examples K] [--json]` counts denials of headless (`sdk-cli`) Bash calls: total, rate, per-day rate, and families with count, share and an example. No role split (the transcript has no role).
 
-`retro_numbers.py --out F` writes the report file and prints one line. The file adds per-batch sections (sessions, cost, tool table, per-role calls) from `metrics.jsonl`.
+`retro_numbers.py --out F` writes the report file and prints one line. The file adds the run numbers of the stage and per-task sections (sessions, cost, tool table, per-role calls) from `metrics.jsonl`.
+- Run numbers: `cs-numbers FEATURE [FEATURE2] [--json]` prints the numbers of a finished or running feature, two features side by side. FEATURE is a folder or a name under `.work`; the phases of a feature add up. It reads `orch.jsonl`, `metrics.jsonl`, `TASKS.md` and the session transcripts, and writes nothing. What a number counts:
+  - Cost: model sessions (planning included) and fixer runs. The lead's own sessions stand apart.
+  - Time: first step start to last step end, so stops and nights count and planning before the first step does not. A step that has not reported yet is left out. A task is in work while one of its steps runs (developer, checks, review); merges and audits are not tasks.
+  - Merges: the gate commands have their own records. The rest of the merge time is the rerun of Test lines plus the git work.
+  - Tasks: planned = the tasks the first fix plan found. Final = those a developer worked on or still has to; a task skipped before that does not count.
+  - Reviews: round n is the n-th review of its task; an ESCALATE is not a failure. Stops: the questions to the lead, by their text without step and file names.
+  - Escalations: sessions on a stronger model after a cheaper one failed or gave up (E1, an auditor rerun, the planner after an ESCALATE).
+  - Audit findings: the last counts of each audit and examiner step; a finding that stays open counts again in the next round.
+  - Sessions: from the transcripts. A session on another provider has none. A write of the agent's own report is no edit, and a grep in one known file or in docs is no search.
 - `LEAD-COST` lines (`retro/lead_cost.py`, script, USD from `pipeline/prices.py`): the lead is the interactive session (entrypoint `cli`) running `cs-wave`/`cs-plan`/`orch.py`. Only its turns inside the stage window (first to last `t` in `orch.jsonl`) count.
 - Per stage: the costliest leads and a total, split into cache write / cache read / fresh input / output; wall vs active time; gaps over 5 min and the cost of the cache rewrites after them. `retro-digest` copies them into `retro-digest.md`.
 - Per feature: `feature_retro.py` adds "Lead cost of the whole feature" to `feature-problems.md` (all phases, one line each, plus the whole-transcript figure). A second project's lead in the same window counts too.

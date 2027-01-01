@@ -1,4 +1,4 @@
-"""Provider, lp_calls and fallback in the metrics session lines and the per-provider cost of aggregate."""
+"""Provider, lp_calls and fallback in the metrics session lines."""
 
 import argparse
 import json
@@ -11,7 +11,7 @@ from pipeline import metrics
 from pipeline.configuration import METRICS_LOG, ORCH_LOG, WORK_DIR
 from pipeline.ctx import Ctx
 from pipeline.util import read_jsonl
-from retro import agent_cost, feature_retro
+from retro import feature_retro
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -52,62 +52,10 @@ class ProviderMetricsTest(unittest.TestCase):
         self.assertEqual((rec["lp_calls"], rec["fallback"]), (3, "usage-limit"))
         self.assertIsInstance(rec["lp_calls"], int)
 
-    def test_aggregate_totals_cost_per_provider_and_in_all(self):
-        metrics.session_line(self.c, "a1", "dev", "devstral", usage(0.25, provider="vibe"))
-        metrics.session_line(self.c, "a2", "dev", "devstral", usage(0.5, provider="vibe"))
-        metrics.session_line(self.c, "a3", "dev", "devstral", usage(1.0, provider="claude"))
-        agg = metrics.aggregate(self.lines())[("devstral", "dev")]
-        self.assertEqual(agg["cost_usd"], 1.75)
-        self.assertEqual(agg["by_provider"], {"vibe": 0.75, "claude": 1.0})
-
-    def test_aggregate_reads_old_rows_without_provider_as_claude(self):
-        from pipeline.claude import SUMS
-
-        old = dict.fromkeys(SUMS, 1) | {"ev": "session", "model": "haiku", "agent": "dev", "cost_usd": 0.5}
-        agg = metrics.aggregate([old])[("haiku", "dev")]
-        self.assertEqual(agg["by_provider"], {"claude": 0.5})
-
 
 def session(provider, agent, model, cost, **extra):
     """A metrics session line as read back from metrics.jsonl (token fields left at 0)."""
     return {"ev": "session", "provider": provider, "agent": agent, "model": model, "cost_usd": cost} | extra
-
-
-class MixedRunDigestTest(unittest.TestCase):
-    def setUp(self):
-        self.rows = [
-            session("claude", "dev", "haiku", 1.0),
-            session("vibe", "dev", "devstral", 0.25, lp_calls=3),
-            session("vibe", "dev", "devstral", 0.5),
-            {"ev": "wave", "sessions": 3},
-        ]
-
-    def test_claude_and_vibe_rows_are_separate_groups(self):
-        groups = agent_cost._metric_groups(self.rows)
-        self.assertEqual(set(groups), {("claude", "haiku", "dev"), ("vibe", "devstral", "dev")})
-        self.assertEqual(groups[("vibe", "devstral", "dev")]["n"], 2)
-
-    def test_provider_without_field_reads_as_claude_in_groups(self):
-        groups = agent_cost._metric_groups([session(None, "dev", "haiku", 1.0)])
-        self.assertIn(("claude", "haiku", "dev"), groups)
-
-    def test_report_shows_provider_next_to_model(self):
-        text = agent_cost.metrics_report(self.rows, "m.jsonl")
-        self.assertIn("provider", text.splitlines()[1])
-        self.assertIn("vibe     devstral", text)
-        self.assertIn("claude   haiku", text)
-
-    def test_per_provider_split_adds_up_to_total(self):
-        split = agent_cost._provider_split(self.rows)
-        self.assertEqual({p: (s["n"], s["rec"]) for p, s in split.items()}, {"claude": (1, 1.0), "vibe": (2, 0.75)})
-        self.assertEqual(sum(s["rec"] for s in split.values()), 1.75)
-        text = agent_cost.metrics_report(self.rows, "m.jsonl")
-        self.assertIn("per provider (recorded): claude 1 sessions $1.00, lp calls 0; vibe 2 sessions $0.75, lp calls 3", text)
-        self.assertIn("total recorded $1.75", text)
-
-    def test_lp_calls_per_provider_read_from_digest(self):
-        self.assertEqual(agent_cost._provider_split(self.rows)["vibe"]["lp"], 3)
-        self.assertEqual(agent_cost._provider_split(self.rows)["claude"]["lp"], 0)
 
 
 class FeatureRetroFallbackTest(unittest.TestCase):

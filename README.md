@@ -209,7 +209,7 @@ Invented names, in plain words:
 
 - `cs-*` wrappers: the command-line entry points, one per tool, in `agent-pipeline/bin`.
 - `codenames.py`: a helper in `agent-pipeline/tools` that pulls identifiers and file paths out of `lp` hit lines.
-- retro (`agent-pipeline/tools/retro`): the modules that record what a run cost and what it taught (`cs-retro`, `cs-ledger`, `cs-lead-cost`, `cs-agent-cost`).
+- retro (`agent-pipeline/tools/retro`): the modules that record what a run cost and what it taught (`cs-numbers`, `cs-retro`, `cs-ledger`, `cs-lead-cost`, `cs-agent-cost`).
 - strata: the local model the pipeline asks for cheap reads (summaries, related files). When it is down, the step is skipped and logged, not failed.
 
 ### Development workflow

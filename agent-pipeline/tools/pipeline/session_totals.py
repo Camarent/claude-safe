@@ -61,13 +61,20 @@ def _records(path) -> Iterator[dict]:
 
 
 def tool_uses(path) -> Iterator[tuple[str, dict]]:
-    """(tool name, input) of each tool_use block of one transcript; malformed records and blocks are skipped, an unreadable file gives none."""
+    """(tool name, input) of each tool call of one transcript, in order; malformed records and blocks are skipped, an unreadable file gives none.
+    Claude Code may log one call in two records (the assistant message and its copy in a request record): a block id counts once."""
+    seen: set[str] = set()
     try:
         for rec in _records(path):
             msg = rec.get("message")
             content = msg.get("content") if isinstance(msg, dict) else None
             for block in content if isinstance(content, list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_use" and isinstance(block.get("name"), str) and block["name"]:
+                    call = block.get("id")
+                    if isinstance(call, str):
+                        if call in seen:
+                            continue
+                        seen.add(call)
                     inp = block.get("input")
                     yield block["name"], inp if isinstance(inp, dict) else {}
     except OSError:

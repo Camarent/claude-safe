@@ -12,7 +12,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from pipeline import dev_gate_audit, fixer_metrics, gate_timing
 from pipeline.configuration import (
-    ASK_PATH_RE,
     EV_GATE_CMD,
     EV_PROVIDER_FALLBACK,
     EV_SESSION,
@@ -22,7 +21,6 @@ from pipeline.configuration import (
     METRICS_LOG,
     ORCH_LOG,
     PHASES_DIR,
-    RETRO_ASK_CAUSE_CHARS,
     WORK_DIR,
     ConfigError,
     project,
@@ -33,9 +31,9 @@ from pipeline.util import read_jsonl, work_path
 from retro import agent_cost, block_causes, gate_stats, lead_cost, ledger
 from retro import retro_vibe_failures as vibe_failures
 from retro.retro_shared_files import shared_lines
+from retro.stop_causes import stop_causes
 
 SIGNAL_RE = re.compile(r"^RETRO ([\w-]+):\s*(.*)$")
-ASK_TASK_RE = re.compile(r"^[\w.-]*\d[\w.-]*: ")  # "task-5: " or "merge-b1: " (an id with a digit) in front of the cause; "error: ..." is part of the cause
 
 
 def read(path):
@@ -64,17 +62,12 @@ def gather(feature_dir):
     return out
 
 
-def ask_causes(data):
-    """-> [(cause, count)] of the ask_main stops of all phases, most frequent first (task id, step and file paths removed, so the same cause in different tasks counts together)."""
-    c = collections.Counter(ASK_PATH_RE.sub("<path>", ASK_TASK_RE.sub("", m)).split(";")[0][:RETRO_ASK_CAUSE_CHARS] for v in data.values() for m in v["asks"])
-    return c.most_common()
-
-
 def _ask_lines(data):
     """The `ask_main stops` section: the total, the count per phase and the causes."""
     total = sum(len(v["asks"]) for v in data.values())
     per_phase = ", ".join(f"{ph} {len(v['asks'])}" for ph, v in data.items())
-    return ["", f"## ask_main stops ({total}, per phase: {per_phase})"] + ([f"- {n}x {cause}" for cause, n in ask_causes(data)] or ["(none)"])
+    causes = sum((stop_causes(v["events"]) for v in data.values()), collections.Counter())
+    return ["", f"## ask_main stops ({total}, per phase: {per_phase})"] + ([f"- {n}x {cause}" for cause, n in causes.most_common()] or ["(none)"])
 
 
 def gate_lines(feature_dir, cwd):

@@ -1,8 +1,7 @@
-"""metrics.jsonl: one line per session and one total, plus free-form event lines; per model/agent summary. Old `wave` rows/fields are ignored."""
+"""metrics.jsonl: one line per session and one total, plus free-form event lines. Old `wave` rows/fields are ignored."""
 
 import contextlib
 import time
-from collections import defaultdict
 
 from .claude import SUMS
 from .configuration import (
@@ -163,44 +162,39 @@ def total_line(c) -> None:
         print(f"no session event: {len(missing)} dispatches (cost undercount)")
 
 
-def aggregate(rows) -> dict:
-    """-> {(model, agent): sums + sessions + by_provider}; by_provider is {provider: cost_usd} of the group; rows without provider count as claude."""
-    agg: defaultdict = defaultdict(lambda: dict.fromkeys(SUMS, 0) | {"sessions": 0, "by_provider": {}})
-    for r in rows:
-        if r.get("ev") == "session":
-            g = agg[(r["model"], r["agent"])]
-            g["sessions"] += 1
-            for k in SUMS:
-                g[k] += r[k]
-            p = r.get("provider", CLAUDE_PROVIDER)
-            g["by_provider"][p] = g["by_provider"].get(p, 0) + r["cost_usd"]
-    return dict(agg)
-
-
 def session_totals(path) -> tuple[int, float]:
     """-> (sessions, USD) over every `session` row of a metrics.jsonl, ops and script steps included."""
     ss = [r for r in read_jsonl(path) if r.get("ev") == "session"]
     return len(ss), sum(r.get("cost_usd") or 0 for r in ss)
 
 
-def busy_report(events: list[dict]) -> tuple[float, float]:
-    """-> (wall seconds, busy average) of a stage from its orch.jsonl events.
-    Busy average = sum over steps of (report `t` minus dispatch `t`) / (last report `t` minus first dispatch `t`).
-    A step is one dispatch with a report of the same id; a dispatch with no report, or an event with no `t`, is not counted.
-    No counted step gives (0.0, 0.0)."""
-    starts: dict[object, float] = {}
-    spans: list[tuple[float, float]] = []
+def step_spans(events: list[dict]) -> list[tuple[dict, float, float]]:
+    """-> (dispatch event, start, end) of every step of an orch.jsonl: one dispatch with a report of the same id.
+    A dispatch with no report, a report with no dispatch and an event with no `t` are not counted."""
+    starts: dict[object, dict] = {}
+    spans: list[tuple[dict, float, float]] = []
     for e in events:
         t = e.get("t")
         if not isinstance(t, (int, float)):
             continue
         if e.get("ev") == EV_DISPATCH:
-            starts.setdefault(e.get("id"), t)
+            starts.setdefault(e.get("id"), e)
         elif e.get("ev") == EV_REPORT and e.get("id") in starts:
-            spans.append((starts.pop(e["id"]), t))
-    spans = [(s, t) for s, t in spans if t >= s]
+            step = starts.pop(e.get("id"))
+            if t >= step["t"]:
+                spans.append((step, step["t"], t))
+    return spans
+
+
+def busy_of(spans: list[tuple[dict, float, float]]) -> tuple[float, float]:
+    """-> (wall seconds, busy average) of step SPANS: first start to last end, and the sum of the spans over that wall. No span gives (0.0, 0.0)."""
     if not spans:
         return 0.0, 0.0
-    wall = max(t for _, t in spans) - min(s for s, _ in spans)
-    busy = sum(t - s for s, t in spans)
+    wall = max(end for _, _, end in spans) - min(start for _, start, _ in spans)
+    busy = sum(end - start for _, start, end in spans)
     return wall, (busy / wall if wall > 0 else 0.0)
+
+
+def busy_report(events: list[dict]) -> tuple[float, float]:
+    """-> (wall seconds, busy average) of a stage from its orch.jsonl events (busy_of its step_spans)."""
+    return busy_of(step_spans(events))

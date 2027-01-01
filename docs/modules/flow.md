@@ -67,7 +67,7 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - The PR check gates are in [pr-gates](pr-gates.md).
 
 ## Busy average (before)
-- Measured 2026-12-27 with `busy_report` (`cs-wave metrics`) on stage backlog-auto-20261226-020024, phase 02-cleanup, its `orch.jsonl`.
+- Measured 2026-12-27 with `busy_report` (now part of `cs-numbers`) on stage backlog-auto-20261226-020024, phase 02-cleanup, its `orch.jsonl`.
 - Method: busy average = sum over steps of (report `t` minus dispatch `t`) / (last report `t` minus first dispatch `t`). A dispatch with no report is not counted.
 - Figures: 568 steps, wall 236.3 min, busy average 1.45.
 - Difference: the longest single step is 16.9 min (not one step running 177.1 min as first recorded); the figure was not reproduced.

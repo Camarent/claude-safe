@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""The numbers of a feature, finished or running, from its run records.
+
+    cs-numbers FEATURE [FEATURE2] [--json]
+
+FEATURE: a folder that holds orch.jsonl and metrics.jsonl (or a `phases` folder of such folders), or its name under `.work` of the current folder.
+Two features print side by side. Read-only. What each number counts: "Run numbers" in practices/orch-pipeline.md."""
+
+import argparse
+import collections
+import json
+import os
+import statistics
+import sys
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
+from pipeline import lp_share
+from pipeline.configuration import (
+    ARCHITECT,
+    AUDIT_ESCALATE_SUFFIX,
+    CAUSE_E1A,
+    CAUSE_E1B,
+    CAUSE_E1C,
+    CAUSE_E1D,
+    CLAUDE_PROVIDER,
+    DEV,
+    ESCALATE,
+    EV_DISPATCH,
+    EV_FIXER_RUN,
+    EV_GATE_CMD,
+    EV_REPORT,
+    EV_SESSION,
+    EV_SKIP,
+    FAIL,
+    GATE_KIND_MERGE,
+    LEAD_AGENT_EV,
+    LEAD_EV,
+    METRICS_LOG,
+    ORCH_LOG,
+    PHASES_DIR,
+    REPORT_INPUT_SUFFIX,
+    REVIEWER,
+    SCRIPT,
+    TASKS_FILE,
+    WORK_DIR,
+)
+from pipeline.configuration.event_causes import EVENT_KNOWN_KEY, KIND_AUDIT, KIND_FIX_PLAN, KIND_MERGE
+from pipeline.event_cause import cause
+from pipeline.metrics import busy_of, step_spans
+from pipeline.plan_files import depth_of
+from pipeline.session_totals import tool_uses
+from pipeline.steps_fields import step_kind
+from pipeline.tasks import parse_tasks
+from pipeline.util import read_jsonl
+from review_guard_rules import is_fix_report, is_report
+
+from retro import ledger
+from retro.run_numbers_table import SEVERITIES, Numbers, render
+from retro.stop_causes import stop_causes
+
+E1_CAUSES = (CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D)
+EDIT_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}  # tool -> the input that names its file
+FIXER = "fixer"
+
+
+@dataclass(frozen=True, slots=True)
+class Stage:
+    """The records of one stage folder; a feature has one, or one per phase."""
+
+    events: list[dict]
+    metrics: list[dict]
+    tasks: list[dict]  # the tasks of TASKS.md, manual steps left out
+
+    @property
+    def sessions(self) -> list[dict]:
+        """The model sessions; a script step has a session row too, without a model."""
+        return [r for r in self.metrics if r.get("ev") == EV_SESSION and r.get("agent") != SCRIPT]
+
+    def of(self, ev: str) -> list[dict]:
+        """The events EV of orch.jsonl."""
+        return [e for e in self.events if e.get("ev") == ev]
+
+
+def _usd(rows: Iterable[dict]) -> float:
+    return sum(float(r.get("cost_usd") or 0) for r in rows)
+
+
+def _share(part: float, whole: float) -> float | None:
+    return round(part / whole, 3) if whole else None
+
+
+def load(folder: str) -> list[Stage]:
+    """-> the stages of the feature FOLDER that hold records: the folder itself, then its phases in order."""
+    root = os.path.join(folder, PHASES_DIR)
+    phases = [os.path.join(root, d) for d in sorted(os.listdir(root))] if os.path.isdir(root) else []
+    stages = []
+    for d in (folder, *phases):
+        events, metrics = (read_jsonl(os.path.join(d, name), quiet=True, errors="replace") for name in (ORCH_LOG, METRICS_LOG))
+        if events or metrics:
+            stages.append(Stage(events, metrics, [t for t in parse_tasks(os.path.join(d, TASKS_FILE)) if not t.get("manual")]))
+    return stages
+
+
+def _grouped(rows: Iterable[dict], key: Callable[[dict], str]) -> dict[str, dict]:
+    """-> {key: {usd, sessions}}, the costliest first."""
+    groups = collections.defaultdict(list)
+    for r in rows:
+        groups[key(r)].append(r)
+    sums = {k: {"usd": round(_usd(rs), 2), "sessions": len(rs)} for k, rs in groups.items()}
+    return dict(sorted(sums.items(), key=lambda kv: (-kv[1]["usd"], kv[0])))
+
+
+def _model(r: dict) -> str:
+    """A session on another provider keeps the model name it was routed as: the provider tells them apart."""
+    if r.get("ev") == EV_FIXER_RUN:
+        return "fixer, model not recorded"
+    provider = r.get("provider") or CLAUDE_PROVIDER
+    return str(r.get("model") or "?") + ("" if provider == CLAUDE_PROVIDER else f" on {provider}")
+
+
+def _cost(stages: Sequence[Stage]) -> Numbers:
+    fixer = [r for s in stages for r in s.metrics if r.get("ev") == EV_FIXER_RUN]
+    paid = [r for s in stages for r in s.sessions] + fixer
+    return {
+        "total_usd": round(_usd(paid), 2),
+        "by_role": _grouped(paid, lambda r: FIXER if r.get("ev") == EV_FIXER_RUN else str(r.get("agent") or "?")),
+        "by_model": _grouped(paid, _model),
+        "lead_usd_not_in_total": round(_usd(r for s in stages for r in s.metrics if r.get("ev") in (LEAD_EV, LEAD_AGENT_EV)), 2),
+    }
+
+
+def _task_spans(stages: Sequence[Stage]) -> list[tuple[tuple[int, str], float, float]]:
+    """-> ((stage, task), start, end) of every step of a planned or fix task; merges, audits and other steps of the stage are left out."""
+    return [
+        ((n, step["task"]), start, end)
+        for n, s in enumerate(stages)
+        for ids in [{e["id"] for e in s.tasks}]
+        for step, start, end in step_spans(s.events)
+        if step.get("task") in ids
+    ]
+
+
+def _seconds_shared(spans: Iterable[tuple[tuple[int, str], float, float]]) -> float:
+    """-> the seconds in which steps of two or more tasks ran."""
+    marks = sorted((t, delta, task) for task, start, end in spans for t, delta in ((start, 1), (end, -1)))
+    running: collections.Counter[tuple[int, str]] = collections.Counter()
+    shared, before = 0.0, 0.0
+    for t, delta, task in marks:
+        if sum(1 for n in running.values() if n > 0) > 1:
+            shared += t - before
+        running[task] += delta
+        before = t
+    return shared
+
+
+def _time(stages: Sequence[Stage]) -> Numbers:
+    wall, busy = busy_of([span for s in stages for span in step_spans(s.events)])
+    return {
+        "wall_hours": round(wall / 3600, 2),
+        "steps_running_average": round(busy, 2),
+        "two_tasks_share": _share(_seconds_shared(_task_spans(stages)), wall),
+    }
+
+
+def _merges(stages: Sequence[Stage]) -> Numbers:
+    """A merge runs the gate commands on the merged tree, then the Test lines of merged tasks. Only the gate commands have their own records:
+    the rest of a merge step is those Test lines plus the git work."""
+    merges = [(end - start) / 60 for s in stages for step, start, end in step_spans(s.events) if step_kind(step) == KIND_MERGE]
+    red = sum(1 for s in stages for e in s.of(EV_REPORT) if e.get("verdict") == FAIL and step_kind(e) == KIND_MERGE)
+    gates = sum(float(r.get("seconds") or 0) for s in stages for r in s.metrics if r.get("ev") == EV_GATE_CMD and r.get("kind") == GATE_KIND_MERGE) / 60
+    minutes = sum(merges)
+    rest = max(0.0, minutes - gates)
+    return {
+        "merges": len(merges),
+        "red": red,
+        "minutes": round(minutes),
+        "gate_minutes": round(gates),
+        "test_line_minutes": round(rest),
+        "test_line_share": _share(rest, minutes),
+    }
+
+
+def _planned(s: Stage) -> list[dict] | None:
+    """-> the tasks of the first plan: the task files the first fix plan found; without a fix plan, every task. None when a fix plan of an older version
+    did not record them."""
+    rounds = [e for e in s.of(EV_DISPATCH) if step_kind(e) == KIND_FIX_PLAN]
+    if not rounds:
+        return s.tasks
+    known = rounds[0].get(EVENT_KNOWN_KEY)
+    return [e for e in s.tasks if e["id"] in known] if isinstance(known, list) else None
+
+
+def _final(s: Stage) -> list[dict]:
+    """-> the tasks a developer worked on or still has to: a task skipped before any developer is no work."""
+    worked = {e.get("task") for e in s.of(EV_DISPATCH) if e.get("role") == DEV}
+    skipped = {e.get("task") for e in s.of(EV_SKIP)}
+    return [e for e in s.tasks if e["id"] in worked or e["id"] not in skipped]
+
+
+def _tasks(stages: Sequence[Stage]) -> Numbers:
+    plans = [_planned(s) for s in stages]
+    known = [p for p in plans if p is not None]
+    complete = len(known) == len(plans)
+    planned = sum(map(len, known)) if complete else None
+    final = sum(len(_final(s)) for s in stages)
+    return {
+        "planned": planned,
+        "final": final,
+        "fix_tasks_per_planned": round((final - planned) / planned, 2) if planned else None,
+        "longest_chain": max((max(depth_of(p).values(), default=0) for p in known), default=0) if complete else None,
+    }
+
+
+def _reviews(stages: Sequence[Stage]) -> Numbers:
+    """A round is the n-th review of its task."""
+    rounds: dict[int, dict[str, int]] = {}
+    for s in stages:
+        seen: collections.Counter[str] = collections.Counter()
+        for e in s.of(EV_REPORT):
+            if e.get("role") != REVIEWER:
+                continue
+            seen[str(e.get("task"))] += 1
+            row = rounds.setdefault(seen[str(e.get("task"))], {"all": 0, "failed": 0, "escalated": 0})
+            row["all"] += 1
+            row["failed"] += e.get("verdict") == FAIL
+            row["escalated"] += e.get("verdict") == ESCALATE
+    total = {k: sum(r[k] for r in rounds.values()) for k in ("all", "failed", "escalated")}
+    return {**total, "failed_share": _share(total["failed"], total["all"]), "by_round": {str(n): rounds[n] for n in sorted(rounds)}}
+
+
+def _stops(stages: Sequence[Stage]) -> Numbers:
+    causes = sum((stop_causes(s.events) for s in stages), collections.Counter())
+    return {"all": causes.total(), "by_cause": dict(causes.most_common())}
+
+
+def _escalated_sessions(s: Stage) -> list[dict]:
+    """-> the sessions that ran on a stronger model because a cheaper one gave up or failed: an E1 dispatch, the rerun of an audit, and the planner that
+    follows a planner with the verdict ESCALATE."""
+    steps = {e["id"] for e in s.of(EV_DISPATCH) if cause(e) in E1_CAUSES or str(e.get("task") or "").endswith(AUDIT_ESCALATE_SUFFIX)}
+    dispatched = {e.get("id") for e in s.of(EV_DISPATCH)}
+    plans = [r for r in s.sessions if r.get("agent") == ARCHITECT and r.get("id") not in dispatched]
+    after = [r for before, r in zip(plans, plans[1:], strict=False) if before.get("verdict") == ESCALATE]
+    return [r for r in s.sessions if r.get("id") in steps] + after
+
+
+def _escalations(stages: Sequence[Stage]) -> Numbers:
+    rows = [r for s in stages for r in _escalated_sessions(s)]
+    return {"all": len(rows), "usd": round(_usd(rows), 2), "by_role": _grouped(rows, lambda r: str(r.get("agent") or "?"))}
+
+
+def _audit_steps(s: Stage) -> list[dict]:
+    """-> one row per audit and examiner step: its last verdict and its last counted findings (None when no report of it counted them)."""
+    audits = {e.get("id") for e in s.of(EV_DISPATCH) if step_kind(e) == KIND_AUDIT and e.get("role") != SCRIPT}
+    steps: dict[str, dict] = {}
+    for e in s.of(EV_REPORT):
+        if e.get("id") not in audits:
+            continue
+        row = steps.setdefault(e["task"], {"step": e["task"], "role": e.get("role") or "?", "verdict": "", "findings": None})
+        row["verdict"] = e.get("verdict")
+        counts = (e.get("marks") or {}).get("counts")
+        if counts:
+            row["findings"] = {k: counts.get(k, 0) for k in SEVERITIES}
+    return list(steps.values())
+
+
+def _audits(stages: Sequence[Stage]) -> Numbers:
+    """A finding that stays open counts again in the next round."""
+    steps = [row for s in stages for row in _audit_steps(s)]
+    by_role = {}
+    for role in sorted({r["role"] for r in steps}):
+        mine = [r["findings"] for r in steps if r["role"] == role]
+        counted = [f for f in mine if f]
+        by_role[role] = {"steps": len(mine), "steps_without_counts": len(mine) - len(counted), **{k: sum(f[k] for f in counted) for k in SEVERITIES}}
+    return {"steps": steps, "by_role": by_role}
+
+
+def _edits_project(name: str, call: dict) -> bool:
+    """An agent's own report and the input file of its report are no work on the project."""
+    path = os.path.abspath(str(call.get(EDIT_TOOLS.get(name, "")) or ""))
+    return name in EDIT_TOOLS and not (path.endswith(REPORT_INPUT_SUFFIX) or is_report(path) or is_fix_report(path))
+
+
+def _transcript(path: str) -> tuple[int, int | None, bool | None]:
+    """-> (calls, calls before the first edit of a project file, whether the first code search was `lp`); None for what the session never did."""
+    calls, before_edit, first_lp = 0, None, None
+    for name, call in tool_uses(path):
+        if before_edit is None and _edits_project(name, call):
+            before_edit = calls
+        if first_lp is None and (found := lp_share.classify(name, call)):
+            first_lp = found.startswith("local:")
+        calls += 1
+    return calls, before_edit, first_lp
+
+
+def _sessions(stages: Sequence[Stage], find: Callable[[str], str | None]) -> Numbers:
+    """A resumed session has several rows and one transcript, which counts once."""
+    by_role = collections.defaultdict(list)
+    for s in stages:
+        for r in s.sessions:
+            by_role[str(r.get("agent") or "?")].append(str(r.get("sid") or ""))
+    out = {}
+    for role, sids in sorted(by_role.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        read = [_transcript(path) for sid in dict.fromkeys(filter(None, sids)) if (path := find(sid))]
+        edits = [before for _, before, _ in read if before is not None]
+        searches = [lp for _, _, lp in read if lp is not None]
+        out[role] = {
+            "sessions": len(sids),
+            "transcripts": len(read),
+            "calls_median": statistics.median(calls for calls, _, _ in read) if read else None,
+            "calls_before_first_edit_median": statistics.median(edits) if edits else None,
+            "sessions_with_edit": len(edits),
+            "first_search_lp": sum(searches),
+            "sessions_with_search": len(searches),
+        }
+    return out
+
+
+def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None] = ledger.find_transcript) -> Numbers:
+    """-> all numbers of the feature NAME. FIND gives the transcript file of a session id."""
+    return {
+        "feature": name,
+        "cost": _cost(stages),
+        "time": _time(stages),
+        "merges": _merges(stages),
+        "tasks": _tasks(stages),
+        "reviews": _reviews(stages),
+        "stops": _stops(stages),
+        "escalations": _escalations(stages),
+        "audits": _audits(stages),
+        "sessions": _sessions(stages, find),
+    }
+
+
+def _folder(feature: str) -> str:
+    return feature if os.path.isdir(feature) else os.path.join(WORK_DIR, feature)
+
+
+def main(argv: Sequence[str] | None = None, find: Callable[[str], str | None] = ledger.find_transcript) -> int:
+    ap = argparse.ArgumentParser(prog="cs-numbers", description="The numbers of a feature from its run records; two features print side by side.")
+    ap.add_argument("feature", help="the feature's folder, or its name under .work")
+    ap.add_argument("other", nargs="?", help="a second feature to compare with")
+    ap.add_argument("--json", action="store_true", help="print a JSON list with one object per feature")
+    a = ap.parse_args(argv)
+    found = []
+    for feature in filter(None, (a.feature, a.other)):
+        folder = _folder(feature)
+        stages = load(folder)
+        if not stages:
+            print(f"cs-numbers: no run records in {folder}", file=sys.stderr)
+            return 2
+        found.append(numbers(os.path.basename(os.path.abspath(folder)), stages, find))
+    print(json.dumps(found, indent=2) if a.json else render(found))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

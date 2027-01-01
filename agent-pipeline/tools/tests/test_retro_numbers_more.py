@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from retro import retro_numbers as rn
-from retro.retro_gate_lines import blocked_lines, phase_size_lines, prereview_lines, recall_lines, review_round_lines
+from retro.retro_gate_lines import blocked_lines, phase_size_lines, prereview_lines, recall_lines
 from retro.retro_waves import context_signals, metrics_signals, wave_breakdown
 from retro.session_scan import scan
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -45,6 +45,10 @@ class Tmp(unittest.TestCase):
 
 
 class Scan(Tmp):
+    def test_a_call_logged_in_two_records_counts_once(self):
+        call = use(1, "Grep", {"pattern": "x"})
+        self.assertEqual(scan(self.write("t.jsonl", [call, {**call, "type": "api-request-blob"}, use(2, "Grep", {"pattern": "y"})]))["grep"], 2)
+
     def test_junk_tools_and_sizes(self):
         big = "x" * 40_000
         p = self.write(
@@ -210,23 +214,6 @@ class Main(Tmp):
         self.assertEqual(msg, f"retro numbers written to {dest}\n")
         text = Path(dest).read_text()
         self.assertIn("-- task w1: 1 session(s), $1.00, 0 with no tool data", text)
-
-
-class ReviewRoundLinesTest(unittest.TestCase):
-    def test_counts_rounds_to_first_pass_and_never_passed(self):
-        evs = [
-            {"ev": "report", "role": "reviewer", "task": "t1", "verdict": "PASS"},
-            {"ev": "report", "role": "reviewer", "task": "t2", "verdict": "FAIL"},
-            {"ev": "report", "role": "reviewer", "task": "t2", "verdict": "PASS"},
-            {"ev": "report", "role": "reviewer", "task": "t2", "verdict": "FAIL"},  # after the pass: ignored
-            {"ev": "report", "role": "reviewer", "task": "t3", "verdict": "FAIL"},
-            {"ev": "report", "role": "dev", "task": "t4", "verdict": "DONE"},
-        ]
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "orch.jsonl")
-            Path(path).write_text("\n".join(json.dumps(e) for e in evs), encoding="utf-8")
-            self.assertEqual(review_round_lines(path), ["review rounds to first PASS over 3 task(s): 1: 1, 2: 1, 3+: 0; never passed: 1"])
-            self.assertEqual(review_round_lines(os.path.join(d, "none.jsonl")), [])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
-"""Golden test: retro_numbers.main over a synthetic stage dir prints exactly the pinned output, the same on the stage base and after the session-scan move.
+"""Golden test: retro_numbers.main over a synthetic stage dir prints exactly the pinned output.
 
-Pins the session-scan numbers (search calls, lp calls, big Reads, context, units) before and after the scan helpers move out of retro_numbers.
+Pins the session-scan numbers (turns, context, units) and the place of the run numbers; test_run_numbers.py checks what those hold.
 """
 
 import contextlib
@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from retro import retro_numbers as rn
+from retro import run_numbers
 from tests.support.tmpdirs import tracked_mkdtemp
 
 BIG_RESULT = "x" * 40_000  # above RETRO_BIG_READ_CHARS, so the whole-file Read counts as big
@@ -19,12 +20,8 @@ BIG_RESULT = "x" * 40_000  # above RETRO_BIG_READ_CHARS, so the whole-file Read 
 GOLDEN = """RETRO-NUMBERS: nothing tripped
 -- 1 transcript(s), total 0.0k weighted units; top 8 by cost (kind, description, turns, peak context, units):
    dev           task-1 golden                               2 turns     5k ctx      0.0k
-RETRO-ROLE golden-stage dev           sessions 1, cost 0.0k units, search 3, lp 1, nav share 33%
-RETRO-ROLE golden-stage reviewer      sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a
-RETRO-ROLE golden-stage architect     sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a
-RETRO-ROLE golden-stage sec-auditor   sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a
-RETRO-ROLE golden-stage arch-auditor  sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a
-RETRO-ROLE golden-stage lead          sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a
+{run}
+
 LEAD-COST stage: $0.00, reason: no lead turns
 -- task task-1: 1 session(s), $0.00, 0 with no tool data
    tool            calls  share  est. cost (estimated, not measured per tool)
@@ -123,18 +120,8 @@ class RetroNumbersGoldenTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             rn.main([self.d, rn.READ_ONLY_FLAG, "--orch", self.orch])
         printed = out.getvalue()
-        self.assertEqual(printed, GOLDEN)
-
-    def test_main_takes_dev_sessions_from_metrics_without_transcripts(self):
-        self._write_stage_logs()
-        with open(self.metrics, "w", encoding="utf-8") as f:
-            f.write(json.dumps({"ev": "session", "stage": "golden-stage", "sid": "agent-1", "agent": "dev", "cost_usd": 0.5}) + "\n")
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            rn.main([self.d, rn.READ_ONLY_FLAG, "--orch", self.orch])
-        line = next(x for x in out.getvalue().splitlines() if x.startswith("RETRO-ROLE golden-stage dev "))
-        self.assertIn("sessions 1, cost $0.50, search 0, lp 0, nav share n/a", line)
-        self.assertTrue(line.endswith(", source metrics"), line)
+        run = run_numbers.render([run_numbers.numbers(os.path.basename(self.d), run_numbers.load(self.d), lambda _sid: None)])
+        self.assertEqual(printed, GOLDEN.format(run=run))
 
 
 if __name__ == "__main__":
