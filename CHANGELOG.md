@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.59] - 2027-01-01
+
+### Fixed
+
+- allow dev scratch writes, name a red verify command, write full fix-round rows, count cap hits by answers
+
 ## [Unreleased]
 
 ### Changed
