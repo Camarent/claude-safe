@@ -89,7 +89,7 @@ case "${1:-}" in
          # uv prints one " + pkg", " - pkg" or " ~ pkg" line per change; none = the venv matches uv.lock
          if grep -q '^ [-+~] ' <<< "$changes"; then echo "venv differs from uv.lock: run scripts/dev.sh sync" >&2; exit 1; fi ;;
   check) run_steps "${check_steps[@]}" ;;
-  quick) run_steps size ruffbase ;;   # a few seconds: the dev_end_check_cmd of pipeline.json, run at each job commit
+  quick) run_steps size ruffbase stale public ;;   # about two seconds: the quick_check of pipeline.json, run at each job commit; stale and public see the faults of a docs task, which no task check runs on
   lint)  run ruff check . ;;
   fmtcheck) run ruff format --check . ;;
   types) run mypy ;;

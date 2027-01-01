@@ -96,7 +96,7 @@ def run(a, task: str) -> tuple[str, str]:
     try:
         with plan_testrun.checkout(w, repo, _job_commit(a, task, repo)) as wt:  # the finished work of the job is no error of the plan
             probs += new_rule_problems(w, task, before, wt)
-            probs += plan_testrun.run_lines(w, repo, wt, sync_cmd=plan_testrun.sync_cmd_of(repo), only=task)[1]
+            probs += plan_testrun.run_lines(w, repo, wt, build=plan_testrun.build_cmds_of(repo), only=task)[1]
     except plan_testrun.CheckoutError as e:
         probs.append(f"{task}: the check could not run: {e}")
     return (FAIL, "\n".join(probs)) if probs else (DONE, "the corrected task file holds")

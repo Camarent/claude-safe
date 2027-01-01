@@ -6,9 +6,23 @@ import os
 import shutil
 import tempfile
 
-from . import driver, entry, limits
+from . import driver, entry, limits, webskip
 from .briefs import ENV_DRY_NO_CCN
-from .configuration import CLEAN, DONE, EV_DISPATCH, EXIT_LIMIT, PASS, TOOLS_DIR, WAVE_STEP_CAP, WAVE_UNLIMITED, WORK_DIR
+from .configuration import (
+    CLEAN,
+    DONE,
+    EV_DISPATCH,
+    EXIT_LIMIT,
+    LOCAL_CONFIG_FILE,
+    PASS,
+    PROJECT_FILE,
+    SKIPPED,
+    TOOLS_DIR,
+    WAVE_STEP_CAP,
+    WAVE_UNLIMITED,
+    WORK_DIR,
+    tool_cmd,
+)
 from .configuration import CLEANUP_STEP as CLEANUP_STEP
 from .configuration.entry_flow import EXAM_MET
 from .configuration.status_marks import MARK_EXAMINATION, MARK_VERDICT, STATUS_FENCE
@@ -33,7 +47,7 @@ def _dry_copy(a):
     tmp = tempfile.mkdtemp(prefix="wave-dry-")  # the caller removes it
     shutil.copytree(src, os.path.join(tmp, WORK_DIR, top), ignore=shutil.ignore_patterns("wave.lock"))
     for f in os.listdir(a.dir):
-        if (f.endswith(".md") or f == "pipeline.json") and os.path.isfile(os.path.join(a.dir, f)):
+        if (f.endswith(".md") or f in (PROJECT_FILE, LOCAL_CONFIG_FILE)) and os.path.isfile(os.path.join(a.dir, f)):
             shutil.copy(os.path.join(a.dir, f), tmp)
     return tmp, Ctx(Run.of(a).at(dir=tmp))
 
@@ -50,7 +64,9 @@ def _dry_answer(a, c, tmp, d, steps):
         + (f"/{d['effort']}" if d.get("effort") else "")
         + (f"  {d['prompt'].replace(TOOLS_DIR, '<tools>')[:110]}" if d["agent"] == "script" else "")
     )
-    verdict = DONE if d["agent"] == "script" else STUB_VERDICT.get(d["agent"], DONE)
+    verdict = STUB_VERDICT.get(d["agent"], DONE)
+    if d["agent"] == "script" and any(f"{tool_cmd('ops_steps.py')} {c} " in d["prompt"] for c in webskip.SKIP_CMDS):
+        verdict = SKIPPED  # the step records a check that cannot run: its only good answer
     task = next(
         (e.get("task") for e in read_jsonl(c.log) if e["ev"] == EV_DISPATCH and e["id"] == d["id"]), None
     )  # `orch next` strips the task from the dispatch

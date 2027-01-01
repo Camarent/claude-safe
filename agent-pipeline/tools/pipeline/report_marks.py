@@ -13,7 +13,6 @@ from .configuration.status_marks import (
     EVENT_MARKS_KEY,
     MARK_CHECK_ERROR,
     MARK_COUNTS,
-    MARK_DIFF_SHA,
     MARK_ESCALATE_REASON,
     MARK_FINDINGS_ERROR,
     MARK_GATE,
@@ -60,7 +59,6 @@ NO_FIX_RE = re.compile(
 )  # a dev report line: no model can fix this by editing (the cause is outside the repo)
 RETRO_LINE_RE = re.compile(r"^\s*RETRO ([a-z-]+): (.*)$", re.M)  # retro-numbers file line: one tripped signal, `RETRO <kind>: <text>`
 GATES_LINE = re.compile(r"^\s*Gates:", re.MULTILINE)  # the dev report line: each configured gate RAN/SKIPPED + result
-DIFF_SHA_RE = re.compile(r"^diff-sha: (\w+)", re.M)  # the pre-review FAIL line: the sha of the diff it reviewed
 COUNTS_RE = re.compile(r"^\W*wrong\W*(\d+)\W+risky\W*(\d+)\W+nit\W*(\d+)", re.I | re.M)  # the reviewer counts line: `wrong N, risky N, nit N`
 DEFAULT_DETAIL = "no detail given"  # the detail of a PLAN-ERROR or SPEC-CONFLICT line with no text
 DEFAULT_REASON = "no reason given"  # the reason of a NO FIX line with no text
@@ -114,7 +112,6 @@ def text_marks(text) -> dict:
         MARK_FINDINGS_ERROR: "",  # the findings list is read from a status block only (verdicts.status_block)
         MARK_NEED: need.group(1).strip()[:NEED_MAX] if need else "",
         MARK_CHECK_ERROR: bool(CHECK_ERROR_RE.search(text)),
-        MARK_DIFF_SHA: (m.group(1) if (m := DIFF_SHA_RE.search(text)) else ""),
         MARK_NIT_ONLY: is_nit_only_fail(text),
         MARK_GATES_LINE: bool(GATES_LINE.search(text)),
         MARK_ESCALATE_REASON: escalate_reason(text),

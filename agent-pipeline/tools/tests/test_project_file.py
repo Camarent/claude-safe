@@ -18,7 +18,7 @@ from pipeline.configuration import PROJECT_DEFAULTS, project, tool_setting
 from pipeline.configuration.errors import ConfigError
 from pipeline.configuration.literals import _SETTINGS
 from pipeline.configuration.project_file import NEW_KEYS, ROWS, SHARED_KEYS, advisories, as_internal, effective, left_out, new_form, parse, to_internal
-from pipeline.configuration.removed import OLD_SETTINGS, REMOVED_SETTINGS, UNREAD_SETTINGS
+from pipeline.configuration.removed import OLD_SETTINGS, REMOVED_SETTINGS
 
 PROJECT_MODULE: Any = sys.modules["pipeline.configuration.project"]  # the package attribute of that name is the function
 FILES = sorted(Path(TOOLS, "tests", "fixtures", "project_files").glob("*.json"))  # copies of real project files, names and secrets replaced
@@ -54,8 +54,8 @@ EXAMPLES: dict[str, tuple[Any, dict[str, Any]]] = {
         },
     ),
     "ui": (
-        {"paths": ["web/*.js"], "flows": "flows.json", "serve": ["npm run serve"]},
-        {"ui_paths": ["web/*.js"], "ux_flows": "flows.json", "serve_commands": ["npm run serve"]},
+        {"paths": ["web/*.js"], "flows": "flows.json", "serve": ["npm run serve"], "own_browser_tests": True},
+        {"ui_paths": ["web/*.js"], "ux_flows": "flows.json", "serve_commands": ["npm run serve"], "webtest_tools_available": False},
     ),
     "public": (
         {"words": ["w"], "skip": ["s"], "name_hashes": ["h"], "root_files": ["r"]},
@@ -74,7 +74,7 @@ EXAMPLES: dict[str, tuple[Any, dict[str, Any]]] = {
 class TranslationTest(unittest.TestCase):
     def test_every_key_sets_its_internal_settings(self):
         self.assertEqual(sorted(EXAMPLES), sorted(NEW_KEYS))
-        self.assertEqual(len(NEW_KEYS) + len(SHARED_KEYS), 17)
+        self.assertEqual(len(NEW_KEYS) + len(SHARED_KEYS), 18)
         for key, (value, internal) in EXAMPLES.items():
             with self.subTest(key):
                 self.assertEqual(to_internal({key: value}, implied=False).settings, internal)
@@ -102,12 +102,12 @@ class TranslationTest(unittest.TestCase):
         self.assertEqual((found["worktrees"], found["docs_links_cmd"]), (False, "other"))
 
     def test_the_input_is_not_changed(self):
-        data = {"tool_settings": {"max_tries": 3}, "ci": {"path": "/bin"}, "checks": {"task": [CHECK]}}
+        data = {"tool_settings": {"overload_waits_s": [3]}, "ci": {"path": "/bin"}, "checks": {"task": [CHECK]}}
         before = copy.deepcopy(data)
         found = as_internal(data)
         found["gates"][0]["name"] = "other"
         self.assertEqual(data, before)
-        self.assertEqual(found["tool_settings"], {"max_tries": 3, "ci_path": "/bin"})
+        self.assertEqual(found["tool_settings"], {"overload_waits_s": [3], "ci_path": "/bin"})
 
     def test_a_wrong_key_or_value_is_refused_by_name(self):
         cases: tuple[tuple[dict, str], ...] = (
@@ -146,7 +146,7 @@ class TranslationTest(unittest.TestCase):
                 as_internal({name: {}})
 
     def test_every_known_name_and_a_far_one_load(self):
-        for name in ("gate", "gates", "pr", "ci_available", "cheking", "my_own_note"):
+        for name in ("gates", "worktrees", "ci_available", "cheking", "my_own_note"):
             with self.subTest(name):
                 self.assertEqual(as_internal({name: None}), {name: None})
 
@@ -205,12 +205,12 @@ class LoaderTest(unittest.TestCase):
         self.assertEqual({tool_setting(name, cfg=cfg) for name in COMMAND_LIMITS} | {cfg["worktree_setup_timeout"]}, {3600})
 
     def test_a_source_changes_only_the_tool_settings_it_names(self):
-        self.write({"limits": {"command_s": 5}, "tool_settings": {"max_tries": 3}})
+        self.write({"limits": {"command_s": 5}, "tool_settings": {"overload_waits_s": [3]}})
         self.write({"ci": {"path": "/p"}}, "pipeline.local.json")
         with mock.patch.dict(os.environ, {"PIPELINE_OVERRIDES": '{"tool_settings": {"max_tries": 7}}'}):
             cfg, _ = self.load()
         self.assertEqual({tool_setting(name, cfg=cfg) for name in COMMAND_LIMITS}, {5})
-        self.assertEqual((tool_setting("CI_PATH", cfg=cfg), cfg["tool_settings"]["max_tries"]), ("/p", 7))
+        self.assertEqual((tool_setting("CI_PATH", cfg=cfg), cfg["tool_settings"]["max_tries"], cfg["tool_settings"]["overload_waits_s"]), ("/p", 7, [3]))
         self.assertEqual(PROJECT_DEFAULTS["tool_settings"], {})
 
     def test_an_error_names_the_source_it_comes_from(self):
@@ -256,10 +256,20 @@ class RewriteTest(unittest.TestCase):
                 old = json.loads(path.read_text(encoding="utf-8"))
                 new = new_form(old)
                 before, after = self.loaded(old), self.loaded(new)
-                no_effect = UNREAD_SETTINGS | {k for k in before if before[k] == [] and k not in PROJECT_DEFAULTS}
+                no_effect = {k for k in before if before[k] == [] and k not in PROJECT_DEFAULTS}
                 self.assertEqual(*(json.dumps({k: v for k, v in sorted(cfg.items()) if k not in no_effect}) for cfg in (before, after)))
                 self.assertEqual([k for k in new if k in {row.old[0] for row in ROWS} and k not in ("dev_format_cmd",)], [])
                 self.assertEqual(new_form(new), new)
+
+    def test_every_name_of_a_real_file_that_no_code_reads_is_said_to_be_ignored(self):
+        read = {*PROJECT_DEFAULTS, *NEW_KEYS, *SHARED_KEYS, *OLD_SETTINGS, *(row.old[0] for row in ROWS)}
+        gone = {path.name: [name for name in json.loads(path.read_text(encoding="utf-8")) if name not in read] for path in FILES}
+        self.assertLessEqual({"gate_watch", "prereview", "docs_impact_gate", "each"}, {name for names in gone.values() for name in names})
+        for path in FILES:
+            lines = advisories(json.loads(path.read_text(encoding="utf-8")))
+            for name in gone[path.name]:
+                with self.subTest(path.name, name=name):
+                    self.assertEqual([line.startswith(f"`{name}` is ignored: ") for line in lines if f"`{name}`" in line.partition(" ")[0]], [True])
 
     def test_what_the_new_form_cannot_say_stays_under_its_old_name(self):
         for old in (
@@ -269,7 +279,7 @@ class RewriteTest(unittest.TestCase):
             {"test_env": {"PORT": 1}},
             {"worktree_setup_timeout": 60},
             {"dev_fix_cmd": "make fix"},
-            {"tool_settings": {"script_timeout_s": 60, "max_tries": 3}},
+            {"tool_settings": {"script_timeout_s": 60}},
             {"public_words_skip_files": [""]},
         ):
             with self.subTest(old):
@@ -296,6 +306,7 @@ class RewriteTest(unittest.TestCase):
 
     def test_what_is_left_out_is_named_with_the_reason_and_without_its_value(self):
         links = [{"name": "links", "cmd": "make links"}]
+        gone = REMOVED_SETTINGS
         data = {
             "worktrees": True,
             "checks": {"task": links},
@@ -312,17 +323,15 @@ class RewriteTest(unittest.TestCase):
             [line.partition(", because ")[::2] for line in lines],
             [
                 ("left out: `gates`", "`checks.task` is set too and is the one in use"),
+                *((f"left out: `{name}`", f"it is ignored: {gone[name]}") for name in ("artifacts", "entry_probe", "audit_file", "prereview")),
                 ("left out: `worktrees`", "it is on in every file of the new form"),
                 ("left out: `docs_links_cmd`", "the check named `links` runs the same command"),
                 ("left out: `gates_merge`", "an empty list is the same as no setting"),
-                ("left out: `artifacts`", "no code reads it"),
-                ("left out: `entry_probe`", f"it is gone: {REMOVED_SETTINGS['entry_probe']}"),
-                ("left out: `audit_file`", "its value is the default"),
             ],
         )
 
     def test_a_moved_setting_is_not_left_out(self):
-        data = {"worktrees": True, "gates": [CHECK], "tool_settings": {"ci_path": "/bin", "max_tries": 3}}
+        data = {"worktrees": True, "gates": [CHECK], "tool_settings": {"ci_path": "/bin", "prices": []}}
         self.assertEqual(left_out(data, new_form(data)), ["left out: `worktrees`, because it is on in every file of the new form"])
 
 
@@ -344,10 +353,10 @@ class AdvisoryTest(unittest.TestCase):
             advisories(data),
             [
                 "`gates` is now `checks.task`",
-                "`phase_size` becomes a pipeline constant; keep it until then",
+                "`phase_size` is ignored: the pipeline sets this itself; delete it",
                 "`examiner_model` moves to the provider definition; keep it until then",
-                "`repo` will be removed; keep it until then",
-                "`artifacts` will be removed: no reader; delete it now",
+                f"`repo` is ignored: {REMOVED_SETTINGS['repo']}; delete it",
+                f"`artifacts` is ignored: {REMOVED_SETTINGS['artifacts']}; delete it",
                 "`tool_settings.ci_path` is now `ci.path`",
                 "`tool_settings.prices` moves to the provider definition; keep it until then",
             ],
@@ -362,7 +371,8 @@ class AdvisoryTest(unittest.TestCase):
     def test_every_setting_of_the_code_is_in_one_table(self):
         moved = [old for row in ROWS for old in row.old]
         names = {*PROJECT_DEFAULTS, *(f"tool_settings.{row[1]}" for row in _SETTINGS.values())} - {"tool_settings", *SHARED_KEYS}
-        self.assertEqual(sorted(names - {*moved, *OLD_SETTINGS}), [])
+        self.assertEqual(sorted(names - {*moved, *OLD_SETTINGS, *REMOVED_SETTINGS}), [])
+        self.assertEqual(sorted({*moved, *OLD_SETTINGS} & {*REMOVED_SETTINGS}), [])
         self.assertEqual(sorted({*moved} & {*OLD_SETTINGS}), [])
         self.assertEqual(sorted({*NEW_KEYS} & {*moved, *OLD_SETTINGS, *REMOVED_SETTINGS}), [])
 

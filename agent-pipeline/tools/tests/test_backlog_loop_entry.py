@@ -89,7 +89,7 @@ class LoopEntryTest(unittest.TestCase):
 
     def test_real_settings_pass_the_batch_block_files_through(self):
         repo = _project(self.tmp_path)
-        (repo / "pipeline.json").write_text(
+        (repo / "pipeline.local.json").write_text(
             json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}),
             encoding="utf-8",
         )
@@ -105,7 +105,7 @@ class LoopEntryTest(unittest.TestCase):
 
     def test_real_settings_take_the_batch_cap_of_the_project(self):
         repo = _project(self.tmp_path)
-        (repo / "pipeline.json").write_text(
+        (repo / "pipeline.local.json").write_text(
             json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3, "batch_cap": 7}}),
             encoding="utf-8",
         )
@@ -116,7 +116,7 @@ class LoopEntryTest(unittest.TestCase):
 
     def test_real_settings_use_the_default_batch_cap_when_the_project_object_lacks_it(self):
         repo = _project(self.tmp_path)
-        (repo / "pipeline.json").write_text(
+        (repo / "pipeline.local.json").write_text(
             json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}),
             encoding="utf-8",
         )
@@ -128,7 +128,7 @@ class LoopEntryTest(unittest.TestCase):
 
     def test_real_settings_refuse_a_batch_cap_below_one_and_name_the_setting(self):
         repo = _project(self.tmp_path)
-        (repo / "pipeline.json").write_text(
+        (repo / "pipeline.local.json").write_text(
             json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3, "batch_cap": 0}}),
             encoding="utf-8",
         )
@@ -140,7 +140,7 @@ class LoopEntryTest(unittest.TestCase):
         repo = _project(self.tmp_path)
         alpha = repo / "alpha"
         beta = repo / "beta"
-        (repo / "pipeline.json").write_text(
+        (repo / "pipeline.local.json").write_text(
             json.dumps(
                 {
                     "branch_release": "main",
@@ -212,8 +212,8 @@ class LoopEntryTest(unittest.TestCase):
     def test_wake_prune_covers_the_watched_projects_with_their_own_limit(self):
         repo, watched, off, busy = (self.git_project(name) for name in ("own", "watched", "off", "busy"))
         folders = {project: self.old_folder(project) for project in (repo, watched, off, busy)}
-        (off / "pipeline.json").write_text(json.dumps({"backlog_loop": {"folder_days": 0}}), encoding="utf-8")  # this project switched its prune off
-        (repo / "pipeline.json").write_text(
+        (off / "pipeline.local.json").write_text(json.dumps({"backlog_loop": {"folder_days": 0}}), encoding="utf-8")  # this project switched its prune off
+        (repo / "pipeline.local.json").write_text(
             json.dumps(
                 {
                     "branch_release": "main",
@@ -285,7 +285,7 @@ class LoopEntryTest(unittest.TestCase):
 
     def test_real_retro_command_writes_the_numbers_of_the_batch_with_the_shared_tool(self):
         repo = _project(self.tmp_path)
-        (repo / "pipeline.json").write_text(
+        (repo / "pipeline.local.json").write_text(
             json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}), encoding="utf-8"
         )
 

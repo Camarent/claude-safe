@@ -75,8 +75,9 @@ SYNTAX_TIMEOUT_S = 10  # one `bash -n` parse of a done_when or Test command
 TESTRUN_MISSING_RUNNER_EXIT = (
     127  # shell "command not found": a Test line's runner is missing in a fresh checkout, a setup problem and not a plan error (plan_testrun.testrun_stage)
 )
-# project setting: the command testrun runs once in its fresh checkout when a Test line exits TESTRUN_MISSING_RUNNER_EXIT, then runs the line again
-TESTRUN_SYNC_SETTING = "testrun_sync_cmd"
+# the internal name of the project's `build` commands: the acceptance step runs them first; the plan testrun runs them once when a Test line exits
+# TESTRUN_MISSING_RUNNER_EXIT, then that line again
+BUILD_SETTING = "acceptance_prep"
 
 
 class SetupFailurePatterns(NamedTuple):
@@ -207,7 +208,7 @@ PREREQ_WARN_PREFIX = "prereq:"  # warning prefix of plan_rules_gates.check_unlis
 DOCS_WAVE_PREFIX = "docs-wave:"  # error prefix of plan_rules_gates.check_docs_wave (a docs task beside an undepended code task of its wave)
 DOCS_WAVE_DIR = "docs/"  # a Predicted path under this folder is a docs path (plan_rules_gates.check_docs_wave)
 AFFECTED_WARN_PREFIX = "tests-use:"  # warning prefix of plan_rules.check_affected_tests; plan_check.errors_of never fails on it
-SCOPE_NOTES_DIR = ".notes"  # folder of project notes (kind `notes` of `scope_allow`)
+SCOPE_NOTES_DIR = ".notes"  # folder of project notes (kind `notes` of scopeguard)
 SCOPE_STEM_MIN = 3  # a predicted file's name stem shorter than this ties no test file to it
 SCOPE_TEST_RE = r"(?i)(?:^|[/._-])(?:tests?|spec)(?:[/._-]|$)"  # a test path
 
@@ -236,27 +237,6 @@ TEST_SCOPE = ScopePhrases(
 CLEANUP_TASK_RES = (r"\bclean[- ]?up\b", r"\bdead[- ]code\b", r"\bstale\b")
 # dev brief, every dev run: same wording as vibe_prompt TOOL_NOTES 'Refused in bash'
 HEADLESS_GREP_NOTE = " Refused in headless runs: recursive search in bash (`grep -r`, `grep -rn`; name the files, or use the Grep tool for those)."
-# pipeline.json: list of {"pattern": regex, "use": text}; a task `Test:` command part matching a pattern is an error naming `use` (plan_testcmd.check_test_ban)
-TEST_BAN_KEY = "test_ban"
-TEST_BAN_PREFIX = "testban:"  # error prefix of plan_testcmd.check_test_ban
-# pipeline.json: list of {"match": regex, "require": text, "use": wrapper}; a task `Test:` line matching `match` must contain `require`
-# checked by plan_testwrap.check_test_wrap
-TEST_WRAP_KEY = "test_wrap"
-TEST_WRAP_PREFIX = "testwrap:"  # error prefix of plan_testwrap.check_test_wrap
-REQUIRED_CHECKS_KEY = (
-    "required_checks"  # pipeline.json: list of CI check names the project requires; absent or empty = off (plan_required_checks.check_required_checks)
-)
-REQUIRED_CHECKS_WARN_PREFIX = "required-checks:"  # warning prefix of plan_required_checks.check_required_checks; plan_check.errors_of never fails on it
-CI_WORKFLOW_RE = r"^\.github/workflows/[^/]+\.ya?ml$"  # a Predicted path matching this is a CI workflow file (plan_required_checks)
-CI_MATRIX_RE = r"(?i)\bmatrix\b"  # a task text with this word changes a matrix value of a CI workflow (plan_required_checks)
-CI_JOBS_KEY_RE = r"^jobs:\s*$"  # the top-level `jobs:` key of a CI workflow (plan_required_checks)
-CI_JOB_ID_RE = r"^  ([A-Za-z0-9_.-]+):\s*$"  # a job id key under `jobs:` (two-space indent) (plan_required_checks)
-CI_JOB_NAME_RE = r"^    name:\s*['\"]?(.*?)['\"]?\s*$"  # a job's display name key (four-space indent) (plan_required_checks)
-CI_JOB_MATRIX_RE = r"^\s+matrix:\s*$"  # a job block with this line holds a matrix (plan_required_checks)
-OPENAPI_PIN_KEY = "openapi_pin"  # pipeline.json: {"test": pin test file, "marker": text of the regenerating task}; absent or empty = off (project.openapi_pin)
-OPENAPI_PIN_PREFIX = "openapi-pin:"  # error prefix of plan_openapi_pin.check_openapi_pin
-OPENAPI_PIN_ROUTE_RE = r"(?i)\broutes?\b"  # a task file matching this adds an API route (plan_openapi_pin)
-OPENAPI_PIN_DESELECT_RE = r"--deselect[=\s]+\S+"  # a Test: part with this deselect no longer runs the pin (plan_openapi_pin)
 GATE_MODE_PREFIX = (
     "gatemode:"  # error prefix of plan_gatemode.check_gate_modes: a final gate runs a script in its full mode though the script header lists modes
 )
@@ -292,24 +272,6 @@ RESEARCH_TEST_USE = (
 # error prefix of plan_needs.check_needs: a `Needs: <path> :: <literal>` line whose repo file is missing or lacks the literal, and no dependency creates it
 NEEDS_PREFIX = "plan-gap:"
 NEEDS_SEP = "::"  # separates the repo path from the literal on a `Needs:` line
-WIRING_DIRS_KEY = "wiring_dirs"  # pipeline.json key: list of source dirs; a new module under one needs a mount (plan_wiring.check_wiring); absent = no check
-# error prefix of plan_wiring.check_wiring: a new module under a wiring dir has no tracked mount point in its task and no dependent `Mounts:` header
-WIRING_PREFIX = "wiring:"
-REACH_PREFIX = "reach:"  # warning prefix of plan_wiring.check_wiring: a task with a `Mounts:` header has no Done line naming an entry proof
-MOUNTS_FIELD = "Mounts"  # task header field: `Mounts: task-N` names the new-module task this task mounts
-REACH_PROOF_RE = r"\b(?:entry|bundle|built|cli|route|e2e)s?\b"  # a Done line naming one of these proves the mount is reached (not only a harness, mock or fake)
-E2E_GLOBS_KEY = "e2e_globs"  # pipeline.json key: globs of a task's Predicted paths that make the task end-to-end (plan_e2e.check_e2e); [] or absent = no check
-# pipeline.json key: repo files of the end-to-end harness; an end-to-end task predicts one or depends on a task that does (plan_e2e.check_e2e); [] or absent =
-# no check
-E2E_HARNESS_KEY = "e2e_harness"
-# warning prefix of plan_e2e.check_e2e: an end-to-end task's Goal or Done says mock, stub or fake with no `Mock of:` line naming a consumer path that exists or
-# is predicted
-E2E_MOCK_PREFIX = "e2e-mock:"
-E2E_HARNESS_PREFIX = (
-    "e2e-harness:"  # warning prefix of plan_e2e.check_e2e: an end-to-end task has no e2e_harness file that exists or is predicted by it or a dependency
-)
-MOCK_OF_FIELD = "Mock of"  # task field: `Mock of: <path> <symbol>` names the consumer that a mock stands in for (plan_e2e.check_e2e)
-MOCK_WORD_RE = r"\b(?:mock|stub|fake)s?\b"  # a Goal or Done line with one of these words is a mock claim (plan_e2e.check_e2e)
 E2E_PREFIX = (
     "e2e:"  # error prefix of plan_check_publish.ui_e2e_problems: a `flags: ui` stage where no task in any wave has a Done line naming an end-to-end flow
 )
@@ -419,9 +381,6 @@ MARKER_PYTEST_WORDS = ("pytest", "py.test")  # the command word that starts a py
 MARKER_PYTEST_PATH_SUFFIXES = ("/pytest", "/py.test")  # a pytest command given by full path, `/usr/bin/pytest` (plan_marker_select)
 MARKER_NODE_SEP = "::"  # the pytest node-id separator: `tests/a.py::test_x` (plan_marker_select)
 MARKER_TEST_FILE_SUFFIX = ".py"  # a Test: line word ending with this names a test file (plan_marker_select)
-# pipeline.json: the project's real test command (what a `Test:` line should run instead of bare pytest); when unset a `gates` command that runs pytest through
-# a wrapper is used
-TESTCMD_HINT_KEY = "test_command_hint"
 BARE_RUNNER_RE = r"^(?:pytest|py\.test|(?:python[\d.]*)(?:\s+-\w+)*\s+-m\s+pytest)(?:\s|$)"  # a command that starts pytest with no wrapper
 NEG_WARN_PREFIX = "neg:"  # warning prefix of that rule; plan_check.errors_of never fails on it
 SKIP_GATE_RE = r"pytest\.mark\.skipif|pytest\.skip\("  # a task file that skips a test: cs-qrun exits 3 on it (plan_rules.check_skip_gate)

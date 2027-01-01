@@ -113,7 +113,7 @@ class PlanRunGapsFinalTest(unittest.TestCase):
         self.assertIn("GAP: a", plan_run.plan_gap_keys.gap_checklist(self.folder))
 
     def test_the_setting_turns_the_named_gap_step_off(self):
-        self.write(os.path.join(self.d, "pipeline.json"), '{"plan_gap_fix": false}')
+        self.write(os.path.join(self.d, "pipeline.local.json"), '{"plan_gap_fix": false}')
         gaps = "VERDICT: FAIL\nGAP: a\n"
         rc, fixes = self.run_with_answers(gaps, gaps)
         self.assertEqual((rc, len(fixes)), (EXIT_LIMIT, 1))

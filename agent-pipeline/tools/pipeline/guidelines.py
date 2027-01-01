@@ -35,8 +35,8 @@ def detect(repo) -> list[str]:
 
 
 def lang_allow(repos, cfg) -> list[str]:
-    """-> the Bash patterns that setting `lang_allow` adds to the allowlist for the languages found in the roots of REPOS; [] when the project replaces the
-    allowlist (`bash_allow`)."""
+    """-> the Bash patterns of the pipeline's language table (LANG_ALLOW_KEY) for the languages found in the roots of REPOS; [] when the project replaces
+    the allowlist (`bash_allow`)."""
     found = {lang for repo in repos for lang in detect(repo)}
     return [pattern for lang, patterns in sorted(_lang_patterns(cfg).items()) if lang in found for pattern in patterns]
 
@@ -58,11 +58,11 @@ def _lang_patterns(cfg) -> dict[str, list[str]]:
 
 
 def lang_allow_hint(command, repos, cfg) -> str:
-    """-> why `lang_allow` does not allow COMMAND although it lists it: no repo of REPOS has a marker file of that language in its root; else ''."""
+    """-> why the language table does not allow COMMAND although it lists it: no repo of REPOS has a marker file of that language in its root; else ''."""
     found = {lang for repo in repos for lang in detect(repo)}
     for lang, files, _ in LANG_MARKERS:
         if lang not in found and any(fnmatch.fnmatchcase(command, p) for p in _lang_patterns(cfg).get(lang, ())):
-            return f"; setting `{LANG_ALLOW_KEY}` allows it only in a repo with {' or '.join(files)} in its root"
+            return f"; it is allowed only in a repo with {' or '.join(files)} in its root"
     return ""
 
 

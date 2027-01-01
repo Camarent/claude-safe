@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import configuration, public_words
+from pipeline.configuration import project_file
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 # Split literals: this file is itself tracked, so the scan would find the words written whole.
@@ -29,7 +30,7 @@ EXPECTED_WORDS = (
 
 def _load_pipeline():
     with open(os.path.join(REPO, "pipeline.json"), encoding="utf-8") as f:
-        return json.load(f)
+        return project_file.read_internal(f.read())
 
 
 class T(unittest.TestCase):
@@ -45,7 +46,7 @@ class T(unittest.TestCase):
     def test_c2_baseline_holds_no_private_name(self):
         # root-path and home-path hits are baselined; a private-name or internal-path hit has an empty
         # text and is never a key, and no key line may hold the private name itself (split literal)
-        baseline = public_words.read_baseline(os.path.join(REPO, configuration.PUBLIC_WORDS_BASELINE_DEFAULT))
+        baseline = public_words.read_baseline(os.path.join(REPO, configuration.PUBLIC_WORDS_BASELINE))
         self.assertEqual({k for k in baseline if "private-name" in k or "internal-path" in k}, set())
         for key in baseline:
             self.assertNotIn("ka" + "ta", key)
@@ -75,7 +76,7 @@ class T(unittest.TestCase):
             REPO,
             data.get(configuration.PUBLIC_ROOT_ALLOWED_FILES_KEY, configuration.PUBLIC_ROOT_ALLOWED_FILES_DEFAULT),
             data.get(configuration.PUBLIC_NAME_HASHES_KEY, configuration.PUBLIC_NAME_HASHES_DEFAULT),
-            data.get(configuration.PUBLIC_INTERNAL_PATHS_KEY, configuration.PUBLIC_INTERNAL_PATHS_DEFAULT),
+            configuration.PUBLIC_INTERNAL_PATHS,
             skip,
         )
         self.assertEqual([rec for rec in found if rec[2] in ("private-name", "internal-path")], [])

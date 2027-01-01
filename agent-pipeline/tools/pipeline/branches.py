@@ -21,15 +21,12 @@ from .configuration import (
     KNOWN_RED_BACKLOG_PROBLEM,
     KNOWN_RED_FAILED_RE,
     KNOWN_RED_LINE,
-    MISSING_BINARIES_KEY,
-    MISSING_BINARY_MARK,
     ORCH_LOG,
     PREFLIGHT_DETAIL_LINES,
     PREFLIGHT_KEY,
     PREFLIGHT_MARKER,
     PREFLIGHT_MSG_MAX,
     RED_BASE_LAST_LINE,
-    RED_BASE_MISSING_LINE,
     RED_BASE_TIMEOUT_LAST_LINE,
     TEST_TIMEOUT_EXIT,
     WORK_DIR,
@@ -81,7 +78,7 @@ def _run_preflight(a, cfg, repo, folder, head):
     """Run the gates (and `gates_merge`) on the base unless HEAD already ran green. -> the blocked text, '' when green."""
     from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
 
-    cmds = final_check.commands(cfg, repo, merge=True)  # the base must pass what the merge gate will run (`gates_final` runs in the final test only)
+    cmds = final_check.commands(cfg, merge=True)  # the base must pass what the merge gate will run (`gates_final` runs in the final test only)
     marker = os.path.join(folder, PREFLIGHT_MARKER)
     if not cmds or (head and _read_marker(marker) == head):
         return ""
@@ -95,7 +92,7 @@ def _run_preflight(a, cfg, repo, folder, head):
         ENV_GATE_KIND: GATE_KIND_MERGE,
     }  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
     results, _ = overload_wait.with_waits(
-        lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True), workspace=a.dir),
+        lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, merge=True), workspace=a.dir),
         lambda rs: {r[1] for r in rs if r[1]} == {TEST_TIMEOUT_EXIT},
         overload_wait.host_of(a),
         a.dir,
@@ -113,7 +110,7 @@ def _run_preflight(a, cfg, repo, folder, head):
     if ids:
         _log_known_red(a, ids)
         return ""
-    return _red_base_message(bad, names, cfg)
+    return _red_base_message(bad, names)
 
 
 def _known_red_ids(bad, known, names):
@@ -152,34 +149,20 @@ def _log_known_red(a, ids):
         logger.warning("known-red run %s: backlog entry not filed: %s", ids_text, err)
 
 
-def _red_base_message(bad, names, cfg):
-    """-> the blocked text for the failed gates BAD: last lines per gate (TIMED OUT when rc is TEST_TIMEOUT_EXIT), then the missing-binaries line and the fix hint (kept within PREFLIGHT_MSG_MAX). The last line names the first gate that failed, not timed out; only when every bad gate timed out it is the timeout line."""
+def _red_base_message(bad, names):
+    """-> the blocked text for the failed gates BAD: last lines per gate (TIMED OUT when rc is TEST_TIMEOUT_EXIT), then the fix hint (kept within PREFLIGHT_MSG_MAX). The last line names the first gate that failed, not timed out; only when every bad gate timed out it is the timeout line."""
     detail = []
     for c, rc, secs, text in bad:
         verdict = "TIMED OUT" if rc == TEST_TIMEOUT_EXIT else "FAILED"
         detail.append(f"gate {names.get(c, c)}: {verdict} ({secs}s)")
         detail.extend("  " + line for line in text.splitlines()[-PREFLIGHT_DETAIL_LINES:])
-    tail = []
-    missing = _missing_binaries("\n".join(r[3] for r in bad), cfg.get(MISSING_BINARIES_KEY, []))
-    if missing:
-        tail.append(RED_BASE_MISSING_LINE.format(names=", ".join(missing)))
     failed = [r for r in bad if r[1] != TEST_TIMEOUT_EXIT]
     if failed:
-        tail.append(RED_BASE_LAST_LINE.format(gate=names.get(failed[0][0], failed[0][0])))
+        tail_text = RED_BASE_LAST_LINE.format(gate=names.get(failed[0][0], failed[0][0]))
     else:
-        tail.append(RED_BASE_TIMEOUT_LAST_LINE.format(gate=names.get(bad[0][0], bad[0][0]), env=ENV_SCRIPT_TIMEOUT))
-    tail_text = "\n".join(tail)
+        tail_text = RED_BASE_TIMEOUT_LAST_LINE.format(gate=names.get(bad[0][0], bad[0][0]), env=ENV_SCRIPT_TIMEOUT)
     head = "\n".join(detail)[: max(PREFLIGHT_MSG_MAX - len(tail_text) - 1, 0)]
     return f"{head}\n{tail_text}" if head else tail_text
-
-
-def _missing_binaries(text, binaries):
-    """-> the configured BINARIES named on a line of TEXT that carries MISSING_BINARY_MARK, in config order; [] when none."""
-    named: set[str] = set()
-    for line in text.splitlines():
-        if MISSING_BINARY_MARK in line:
-            named.update(w.strip(".,:;'\"()") for w in line.split())
-    return [b for b in binaries if b in named]
 
 
 def released(a, name) -> bool:

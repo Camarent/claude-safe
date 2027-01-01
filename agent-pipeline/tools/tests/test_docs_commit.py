@@ -29,7 +29,7 @@ class DocsLeftoverTest(unittest.TestCase):
         Path(self.repo, ".git", "info", "exclude").write_text(".work/\n", encoding="utf-8")  # as cs-prepare-repo sets it
         self.write(FINAL, "old\n")
         self.write(OWN, "old\n")
-        self.write("pipeline.json", json.dumps({"docs_dir": "docs"}))
+        self.write("pipeline.local.json", json.dumps({"docs_dir": "docs"}))
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-qm", "base")
         self.write(OWN, "the lead's own edit\n")

@@ -176,11 +176,11 @@ class WorkerPoolTest(unittest.TestCase):
 
     def test_the_command_of_a_qrun_sees_its_worker_count(self):
         host = self.host(free_mb=lambda: 2 * MB)
-        Path(self.base, "pipeline.json").write_text('{"test_runners": ["cs-qrun", "sh "]}', encoding="utf-8")
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.base)
         with (
             mock.patch.object(worker_pool, "Host", return_value=host),
+            mock.patch.object(qrun, "test_runners", return_value=("cs-qrun", "sh ")),
             mock.patch.dict(os.environ, {ENV_WORKERS_HELD: "", NAME: ""}),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):

@@ -12,7 +12,7 @@ Read this when you change the pipeline from a project session, plan a fix for a 
 8. Run every driver plainly, never piped: `cs-wave run`, `cs-plan run` and `scripts/pipeline_auto.py` print live output to the owner's terminal bottom line. A pipe through tail, head, grep or cut hides that output until the driver exits; a piped `cs-plan` once exited 0 with no output and no plan. Start the driver in the background (item 15) and read the result afterwards from the task output file.
 9. Use `git -C <dir> <args>`, never `cd <dir> && git ...`: the Bash hook denies the `cd` form.
 10. A named test file that matches no file fails the ptest run: see `unmatched_patterns` in `agent-pipeline/tools/ptest.py`.
-11. Each `each` entry in the gate config needs a non-empty `glob` and `cmd`: see `each_of` in `agent-pipeline/tools/pipeline/configuration/project.py`.
+11. Each check in `checks` needs a `name` and a non-empty `cmd`: see `gates_of` in `agent-pipeline/tools/pipeline/configuration/project.py`.
 12. The feature retro shows failed `nav` calls as one language server line: see `lsp_health_line` in `agent-pipeline/tools/retro/feature_retro.py`.
 13. The fix-plan test brief names the newest final-test report (the last one in the event log): see `agent-pipeline/tools/pipeline/phases.py`.
 14. A planner run stays a background job after `cs-plan run` returns. Read `cs-plan check` only after `GAPS.md` settles (the plan-review pass has finished); a check run earlier reads a gaps file that is still changing.

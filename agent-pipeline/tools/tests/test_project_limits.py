@@ -16,7 +16,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import qrun
-import ui_shots
 import ux_run
 from audit import final_check
 from localmodel import localdev
@@ -82,7 +81,9 @@ class _Workspace(unittest.TestCase):
 
     def settings(self, **block):
         with open(os.path.join(self.dir, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"branch_release": "main", "tool_settings": block}, f)
+            json.dump({"branch_release": "main"}, f)
+        with open(os.path.join(self.dir, "pipeline.local.json"), "w", encoding="utf-8") as f:
+            json.dump({"tool_settings": block}, f)
 
     def assert_stopped(self, run):
         """-> the result of RUN, which must end long before SLEEP does."""
@@ -151,11 +152,6 @@ class LongCommandLimitTest(_Workspace):
         super().setUp()
         self.settings(long_cmd_timeout_s=SHORT_S)
 
-    def test_ui_shots(self):
-        ok, text = self.assert_stopped(lambda: ui_shots.run_shots(SLEEP, os.path.join(self.dir, "out"), self.job))
-        self.assertFalse(ok)
-        self.assertIn(self.TEXT, text)
-
     def test_localdev_test_run(self):
         r = self.assert_stopped(lambda: localdev._code_test(SLEEP, self.job))
         self.assertEqual(r.returncode, 1)
@@ -194,18 +190,17 @@ class UxStepLimitTest(_Workspace):
         return driver_script.script_step_limit({"pr_checks_timeout": 1}, f"python3 -I /t/{script} --stage s", self.dir)
 
     def test_the_defaults_keep_the_step_limit(self):
-        self.assertEqual({self.limit("ui_shots.py"), self.limit("other.py")}, {1801})
+        self.assertEqual({self.limit("ux_shots.py"), self.limit("other.py")}, {1801})
 
     def test_a_longer_command_limit_fits_with_the_build_before_it(self):
         self.settings(long_cmd_timeout_s=5000)
-        self.assertEqual(self.limit("ui_shots.py"), 5001)
         self.assertGreaterEqual(self.limit("ux_run.py"), 5000 + ux_run.BUILD_TIMEOUT_S + tool_setting("UX_WAIT_UP_S", self.dir))
 
     def test_the_kill_text_names_the_setting(self):
         self.settings(long_cmd_timeout_s=5000)
         stuck = subprocess.TimeoutExpired("x", 1)
         with mock.patch.object(driver_script, "_wait", side_effect=stuck):
-            r = driver_script.run_script(f"{driver_script.SCRIPT_PREFIX}ui_shots.py --help", self.dir, timeout=7)
+            r = driver_script.run_script(f"{driver_script.SCRIPT_PREFIX}ux_run.py --help", self.dir, timeout=7)
             self.assertIn("timed out after 7s", r["result"])
             self.assertIn("(limit from long_cmd_timeout_s)", r["result"])
             self.assertTrue(overload_wait.only_timeouts(r["result"]))
@@ -223,7 +218,7 @@ class NestedProjectTest(_Workspace):
         self.run_args = SimpleNamespace(dir=self.dir, stage="s", feature="s")
 
     def write(self, **cfg):
-        with open(os.path.join(self.dir, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.dir, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"branch_release": "main", "repo": "inner", **cfg}, f)
 
     def test_install_check(self):
@@ -246,12 +241,6 @@ class NestedProjectTest(_Workspace):
 
         pr_checks._run_gate(run, "true", self.repo, project(self.dir))
         self.assertEqual(seen, [77])
-
-    def test_ui_shots(self):
-        self.write(tool_settings={"long_cmd_timeout_s": SHORT_S})
-        ok, text = self.assert_stopped(lambda: ui_shots.run_shots(SLEEP, os.path.join(self.dir, "out"), self.repo, self.dir))
-        self.assertFalse(ok)
-        self.assertIn("= 0.3", text)
 
     def test_the_base_preflight_hands_its_workspace_to_the_gates(self):
         self.write(gates=[{"name": "g", "cmd": "true"}], tool_settings={"gate_group_max_workers": 1})
@@ -324,7 +313,6 @@ class MutationLimitTest(_Workspace):
             mock.patch.object(driver, "review_begin", return_value=""),
             mock.patch.object(driver, "review_reset", return_value=""),
             mock.patch.object(driver, "scratch_env", return_value={}),
-            mock.patch.object(driver, "reviewer_env", return_value={}),
             mock.patch.object(driver, "review_root", return_value=self.job),
         ):
             driver._review_session(c, {"id": "r1", "agent": "reviewer", "task": "task-1"}, "report.md", [])

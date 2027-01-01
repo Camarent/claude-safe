@@ -141,14 +141,12 @@ def check_task_size(d, tid, repo=None) -> list[str]:
 
 
 def protected_gates(workspace, cfg) -> list[tuple[str, list[str]]]:
-    """-> [(name, [glob])] from pipeline.json `protected_gates` ([{name, paths}]) and `protected gate <name>: <globs>` lines of the audit file."""
-    out = [(str(g["name"]), [str(x) for x in g["paths"]]) for g in cfg.get("protected_gates") or [] if isinstance(g, dict) and g.get("name") and g.get("paths")]
+    """-> [(name, [glob])] from the `protected gate <name>: <globs>` lines of the audit file."""
     audit = os.path.join(workspace, str(cfg.get("audit_file") or "AUDIT.md"))
-    out.extend(
+    return [
         (m[1].strip(), [x.strip("`>| ") for x in m[2].split("|")[0].replace("**", "").split(",") if x.strip("`>| ")])
         for m in PROTECTED_AUDIT_RE.finditer(read_text(audit) if os.path.exists(audit) else "")
-    )
-    return out
+    ]
 
 
 def covers(glob_, path) -> bool:

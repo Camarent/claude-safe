@@ -31,12 +31,13 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
+from .configuration.publish import publish_words
 from .ctx import Ctx
 from .phase_context import brief_digest
 from .plan_brief_rules import brief_rules
 from .plan_check import errors_of
 from .plan_check_feature import check_feature
-from .plan_check_publish import publish_problems_in, publish_urls, tasks_files
+from .plan_check_publish import publish_problems_in, tasks_files
 from .plan_check_stage import check_stage
 from .plan_check_task import repo_of
 from .plan_edges import ASKED_ENV, EDGE_RULE, record_asked
@@ -157,8 +158,8 @@ def ensure_publish(a, goal) -> bool:
     d = feature_dir(a)
     if not publish_problems_in(d, goal):
         return False
-    have = set().union(*(publish_urls(read_text(t)) for t in tasks_files(d)))
-    todo = [u for u in sorted(publish_urls(goal)) if u not in have]
+    have = set().union(*(publish_words(read_text(t)) for t in tasks_files(d)))
+    todo = [u for u in sorted(publish_words(goal)) if u not in have]
     files = [t for t in tasks_files(d) if os.path.exists(t)]
     if not todo or not files:
         return False
@@ -199,7 +200,7 @@ def code_context(a, goal) -> str:
         cfg = ctx_config(a.dir)
         c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
         step(c, "context", "start")
-        ensure_index(a.dir, cfg)
+        ensure_index(a.dir)
         from localmodel import plan_context
 
         text = plan_context.goal_context(repo, goal, cfg, out + ".explore.log")

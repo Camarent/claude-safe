@@ -173,11 +173,6 @@ class OtherProjects(TextCase):
         self.tasks("s", "fix(a): a thing")
         self.assertIsNone(pr_release._changelog_entry(self.d, self.cfg, self.d, "s", "0.1.1"))
 
-    def test_c7_release_script_project_keeps_its_own_entry(self):
-        self.cfg["release_script"] = "hook.sh"
-        self.tasks("s", "fix(a): a thing")
-        self.assertIsNone(pr_release._changelog_entry(self.d, self.cfg, self.d, "s", "0.1.1"))
-
 
 if __name__ == "__main__":
     unittest.main()

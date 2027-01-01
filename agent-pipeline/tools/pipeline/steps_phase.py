@@ -106,15 +106,9 @@ def step(sid, agent, model, prompt, ok, effort=None, why="") -> dict:
     return {"id": sid, "agent": agent, "model": model, "prompt": prompt, "ok": ok, "effort": effort, "why": why}
 
 
-ALWAYS_SCRIPT = ("cleanup",)  # needs no ENV.md and no model: the ops session failed twice on a missing .work/<feature>/ENV.md
-
-
-def ops_as_script(a, cfg, st, sub) -> dict:
-    """The ops step ST as a no-model script step when pipeline.json `ops_scripts` lists its id or the step is in ALWAYS_SCRIPT (ops_steps.py SUB); otherwise ST unchanged (the old ops session)."""
-    if st["id"] not in ALWAYS_SCRIPT and st["id"] not in (cfg.get("ops_scripts") or []):
-        return st
-    cmd = f"{tool_cmd('ops_steps.py')} {sub} --dir {os.path.abspath(a.dir)} --stage {a.stage}"
-    return step(st["id"], "script", None, cmd, st["ok"], None, st["why"] + " (by script)")
+def ops_script_step(a, sid, sub, ok, why) -> dict:
+    """The step SID as the no-model script `ops_steps.py SUB`."""
+    return step(sid, "script", None, f"{tool_cmd('ops_steps.py')} {sub} --dir {os.path.abspath(a.dir)} --stage {a.stage}", ok, None, why)
 
 
 def _phase_dispatch(st, rid) -> dict:

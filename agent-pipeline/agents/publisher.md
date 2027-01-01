@@ -1,6 +1,6 @@
 ---
 name: publisher
-description: Publishes private Claude artifacts (pages, reports, dashboards) from material the lead names and returns the link. Driver step republish (Haiku/low, after push, when TASKS.md has a PUBLISH: line); as a requested agent it is gated (needs lead approval). Mechanical; never edits project code.
+description: Publishes private Claude artifacts (pages, reports, dashboards) from material the lead names and returns the link. Driver step republish (Haiku/low, after push, for the `artifact` targets a PUBLISH: line of TASKS.md names); as a requested agent it is gated (needs lead approval). Mechanical; never edits project code.
 tools: Read, Write, Bash, Glob, Grep, Skill, Artifact
 model: haiku
 effort: low

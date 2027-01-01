@@ -80,14 +80,6 @@ class ReleaseProblemsTest(unittest.TestCase):
         self.pipeline(release=_section(extra_workflow="build.yml"))
         self.assertEqual(prepare_checks.release_problems(self.repo), [])
 
-    def test_both_release_script_and_release_names_both_keys(self):
-        self.write("pyproject.toml", PYPROJECT)
-        self.pipeline(release=_section(), release_script="scripts/release/bump.sh")
-        problems = prepare_checks.release_problems(self.repo)
-        self.assertEqual(len(problems), 1)
-        self.assertIn("release_script", problems[0])
-        self.assertIn("`release`", problems[0])
-
     def test_bad_level_names_the_types_key(self):
         self.write("pyproject.toml", PYPROJECT)
         self.pipeline(release=_section(types={"feat": "huge"}))

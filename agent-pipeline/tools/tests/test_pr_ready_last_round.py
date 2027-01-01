@@ -25,7 +25,7 @@ class LastRound(pr_steps.Base):
         self.stage = Path(self.d, ".work", "s")
         (self.stage / "reports").mkdir(parents=True)
         (self.stage / "TASKS.md").write_text(pr_steps.TASKS, encoding="utf-8")
-        Path(self.d, "pipeline.json").write_text(json.dumps({"qualityrun": False, "testrun": False, "findings_fix_rounds": 0}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"qualityrun": False, "testrun": False, "findings_fix_rounds": 0}), encoding="utf-8")
         pr_steps.git(self.d, "add", "-A")
         pr_steps.git(self.d, "commit", "-q", "-m", "files")
         self.add_origin()

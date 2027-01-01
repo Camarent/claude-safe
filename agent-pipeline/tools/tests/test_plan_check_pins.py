@@ -5,7 +5,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_check_feature, plan_check_notes, plan_check_publish
+from pipeline import plan_check, plan_check_feature, plan_check_notes
+from pipeline.configuration.publish import publish_words
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -42,16 +43,13 @@ class PinnedBehaviourTest(unittest.TestCase):
         self.assertTrue(plan_check_feature.is_shell("echo hi"))
         self.assertFalse(plan_check_feature.is_shell("echo ("))
 
-    def test_publish_urls_collects_every_url_on_publish_lines(self):
-        text = "intro\nPUBLISH: https://a.example/x, https://b.example/y\nno url here\n"
-        self.assertEqual(plan_check_publish.publish_urls(text), {"https://a.example/x", "https://b.example/y"})
-
-    def test_publish_urls_empty_without_publish_line(self):
-        self.assertEqual(plan_check_publish.publish_urls("https://a.example/x"), set())
+    def test_publish_words_collects_every_name_and_url_on_publish_lines(self):
+        text = "intro\nPUBLISH: site, https://b.example/y\nhttps://a.example/x\n"
+        self.assertEqual(publish_words(text), {"site", "https://b.example/y"})
 
     def test_limit_problem_names_count_and_max_tasks_only_above_the_limit(self):
         root = tracked_mkdtemp()
-        with open(os.path.join(root, "pipeline.json"), "w", encoding="utf-8") as fh:
+        with open(os.path.join(root, "pipeline.local.json"), "w", encoding="utf-8") as fh:
             fh.write('{"max_tasks": 2}')
         stage = os.path.join(root, ".work", "S")
         self.assertEqual(plan_check_notes.limit_problem(stage, 2), "")

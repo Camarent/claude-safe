@@ -9,7 +9,6 @@ from .briefs import plan_fix_prompt, prompt_for, shared_text
 from .configuration import (
     ARCHITECT,
     DONE,
-    ENV_PREREVIEW_SKIP,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
@@ -17,8 +16,6 @@ from .configuration import (
     EXTRA_ROUND_WHY,
     FAIL,
     MODEL_SONNET,
-    PREREVIEW_SKIP_ASK,
-    PREREVIEW_SKIP_REVIEWER,
     REVIEWER,
     STEP_LABEL_REVIEW,
     WORK_DIR,
@@ -192,7 +189,7 @@ def role_tries(mine, role, model=None) -> int:
 
 
 def step_limit(a, name: str) -> int:
-    """-> the tool setting NAME (MAX_TRIES, MAX_ROUNDS, PREREVIEW_FREE_ROUNDS, GATE_FREE_ROUNDS) of the project of A."""
+    """-> the tool setting NAME (MAX_TRIES, MAX_ROUNDS, GATE_FREE_ROUNDS) of the project of A."""
     return tool_setting(name, getattr(a, "dir", None))
 
 
@@ -243,18 +240,8 @@ def gate_on(a) -> bool:
     return bool(project(getattr(a, "dir", ".")).get("gate", True))
 
 
-def prereview_skip(a) -> str:
-    """What a skipped local pre-review leads to: env ENV_PREREVIEW_SKIP, else the `prereview_skip` setting; an unknown value means the paid reviewer."""
-    v = os.environ.get(ENV_PREREVIEW_SKIP) or project(getattr(a, "dir", ".")).get("prereview_skip")
-    return v if v == PREREVIEW_SKIP_ASK else PREREVIEW_SKIP_REVIEWER
-
-
 def task_gates_on(a) -> bool:
     return driver_gates_on(project(getattr(a, "dir", ".")))
-
-
-def prereview_on(a) -> bool:
-    return bool(project(getattr(a, "dir", ".")).get("prereview", False))
 
 
 def plan_fix(a, task, mine, rid, last, again, why) -> dict:

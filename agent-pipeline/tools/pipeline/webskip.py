@@ -5,25 +5,31 @@ import os
 from typing import Any
 
 from .configuration import (
+    BROWSER_MCP_SERVER,
     EV_REPORT,
+    MCP_TOOL_PREFIX,
     ORCH_LOG,
     PHASES_DIR,
     UX_SKIP_LINE,
     UX_SKIP_STEP,
+    WEBTEST_OWN_TESTS_LINE,
     WEBTEST_SKIP_LINE,
     WEBTEST_SKIP_MARK,
     WEBTEST_STEP,
-    webtest_tools_missing,
 )
 from .configuration.entry_flow import EXAMINER_STEP_PREFIX, UNCHECKED_KEY, UNCHECKED_LINE, UNEXAMINED_KEY, UNEXAMINED_REASON
 from .feature_entries import entry_of_step
 from .stagedir import resolve_stage
 from .util import read_jsonl, read_text
 
+SKIP_CMDS = ("webskip", "uxskip")  # the `ops_steps.py` commands that record a check that did not run: VERDICT SKIPPED, never DONE
 
-def line(cfg: dict[str, Any], ids: str) -> str:
-    """-> the `UNVERIFIED-WEB: skipped: no browser tools ...` line for the tasks IDS (a string)."""
-    return WEBTEST_SKIP_LINE.format(tools=", ".join(webtest_tools_missing(cfg)), ids=ids)
+
+def line(ids: str, own_tests: bool = False) -> str:
+    """-> the `UNVERIFIED-WEB: skipped: ...` line for the tasks IDS (a string). The reason is OWN_TESTS (own_browser_tests), else no browser tools."""
+    if own_tests:
+        return WEBTEST_OWN_TESTS_LINE.format(ids=ids)
+    return WEBTEST_SKIP_LINE.format(tools=MCP_TOOL_PREFIX + BROWSER_MCP_SERVER, ids=ids)
 
 
 def ux_line() -> str:

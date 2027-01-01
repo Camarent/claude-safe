@@ -45,7 +45,7 @@ class Base(unittest.TestCase):
             f.write("Predicted paths: src/x")
 
     def write_cfg(self):
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump(self.cfg, f)
 
     def job(self, task="task-1", name="a"):

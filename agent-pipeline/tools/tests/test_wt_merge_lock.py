@@ -37,7 +37,7 @@ class DriverLockMerge(unittest.TestCase):
         self.m = f"{self.t}/main"
         os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
-        json.dump({"repo": "main", "branch_work": "dev", "nested_repo_dir_prefix": "workspace/"}, open(f"{self.t}/pipeline.json", "w"))
+        json.dump({"repo": "main", "branch_work": "dev", "nested_repo_dir_prefix": "workspace/"}, open(f"{self.t}/pipeline.local.json", "w"))
         sh("-C", self.m, "init", "-q", "-b", "dev")
         open(f"{self.m}/f", "w").write("x")
         sh("-C", self.m, "add", "f")

@@ -4,7 +4,7 @@
     python3 -I agent-pipeline/tools/pipeline/dev_gate_audit.py <stage> <task> [--dir <workspace>]
 
 Three warning kinds, one line each:
-- a Bash call that runs a full gate command (pipeline.json `dev_gate_full_cmds`);
+- a Bash call that runs a command of the project's checks, which the driver runs (project_commands.driver_commands);
 - the same full gate command run more than `dev_gate_repeat_max` times in one session;
 - a Bash call whose tool_use to tool_result timestamps differ by more than the `unit` limit of `gate_time_warn_s`.
 
@@ -22,15 +22,14 @@ from retro import ledger
 from retro.agent_cost import load
 
 from pipeline.configuration import (
-    DEV_GATE_FULL_CMDS_KEY,
     DEV_GATE_REPEAT_MAX_KEY,
     EV_SESSION,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
     WORK_DIR,
-    ConfigError,
     project,
 )
+from pipeline.project_commands import driver_commands
 from pipeline.util import read_jsonl
 
 CMD_SHOWN = 80  # characters of a command shown in a warning line
@@ -110,9 +109,9 @@ def warn_task(d, stage, task):
             if not path:
                 continue
             records = load(path)[0]
-            lines += audit(records, cfg[DEV_GATE_FULL_CMDS_KEY], cfg[DEV_GATE_REPEAT_MAX_KEY], cfg[GATE_TIME_WARN_KEY]["unit"])
+            lines += audit(records, driver_commands(cfg), cfg[DEV_GATE_REPEAT_MAX_KEY], cfg[GATE_TIME_WARN_KEY]["unit"])
         return lines
-    except (OSError, ValueError, KeyError, TypeError, ConfigError):
+    except (OSError, ValueError, KeyError, TypeError):
         return []
 
 

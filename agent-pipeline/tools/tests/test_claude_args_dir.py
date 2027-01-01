@@ -19,14 +19,14 @@ RUN_DIR_POSITION = 5  # claude_args(agent, model, effort, prompt, run_dir)
 class RunDirTest(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()
-        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"allow": ["Bash(x validate *)"]}, f)
 
     def test_project_allow_reads_given_dir(self):
         self.assertEqual(claude.project_allow(self.d), ["--allowedTools", "Bash(x validate *)"])
 
     def allowed(self, **settings):
-        Path(self.d, "pipeline.json").write_text(json.dumps(settings), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps(settings), encoding="utf-8")
         return [a for a in claude.claude_args("dev", None, None, "p", run_dir=self.d) if a.startswith("Bash(go")]
 
     def test_go_commands_are_allowed_in_a_go_repo_only(self):
@@ -68,14 +68,14 @@ class RunDirTest(unittest.TestCase):
         self.assertEqual(claude.scratch_allow(None), ())
 
     def test_bash_allow_override_drops_scratch_allow(self):
-        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"bash_allow": ["ls *"]}, f)
         args = claude.claude_args("dev", None, None, "p", run_dir=self.d, scratch=f"{self.d}/.work/s/tmp")
         self.assertFalse(any("python3 -I" in a and ".work" in a for a in args))
 
     def test_plan_dry_run_started_elsewhere_takes_the_allow_list_of_dir(self):
         other = tracked_mkdtemp()
-        with open(os.path.join(other, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(other, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"allow": ["Bash(other-project *)"]}, f)
         cmd = [sys.executable, "-I", os.path.join(TOOLS, "plan.py"), "run", "--feature", "f", "--prompt", "goal", "--dir", self.d, "--dry-run"]
         out = subprocess.run(cmd, cwd=other, capture_output=True, text=True, check=False)

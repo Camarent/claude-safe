@@ -34,8 +34,8 @@ class PlanReviewerRules(unittest.TestCase):
         self.assertIn("- one line per gap: `GAP: <text>`", self.text)
         self.assertIn("- the verdict, in the JSON object of the report command: `DONE` (no gaps), `FAIL` (one or more gaps)", self.text)
 
-    def test_test_line_gate_usage_rule(self):
-        self.assertIn("Check each `Test:` line against the usage of its gate script (`gate_usage`)", self.text)
+    def test_test_line_usage_rule(self):
+        self.assertIn("Check each `Test:` line against the usage text of the script it calls", self.text)
         self.assertIn("no file path where the script takes none", self.text)
 
     def test_ui_flag_rule(self):
@@ -46,10 +46,10 @@ class PlanReviewerRules(unittest.TestCase):
         self.assertIn("Check each Done criterion's test setup against the other criteria's negative cases", self.text)
         self.assertIn("(one says no sender means no file, another runs sender-none and expects the file)", self.text)
 
-    def test_practice_names_gate_usage_and_ui_check(self):
+    def test_practice_names_script_usage_and_ui_check(self):
         with open(PRACTICE, encoding="utf-8") as f:
             practice = f.read()
-        self.assertIn("gate_usage", practice)
+        self.assertIn("usage text of the script it calls", practice)
         self.assertIn("`UI:`", practice)
 
 

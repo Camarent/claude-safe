@@ -48,7 +48,7 @@ class TaskCommand(unittest.TestCase):
     def repo(self):
         d = tracked_mkdtemp()
         subprocess.run(["git", "-C", d, "init", "-q"], check=True)  # plan check wants Predicted paths inside a git repo
-        Path(d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        Path(d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         return d
 
     def p(self, d, *argv):

@@ -1,4 +1,4 @@
-"""Characterization tests for plan_check_publish.publish_recipe_problems: every PUBLISH: url needs a `publish` recipe."""
+"""Characterization tests for plan_check_publish.publish_recipe_problems: every word of a PUBLISH: line names a `publish` target."""
 
 import json
 import os
@@ -29,11 +29,16 @@ class PublishRecipeTest(unittest.TestCase):
             f.write(text)
 
     def recipe(self, url=URL):
-        return {"publish": {url: {"cwd": "course", "build": "make", "page": "i.html"}}}
+        return {"publish": {"course": {"artifact": url, "cwd": "course", "build": "make", "page": "i.html"}}}
 
     def test_publish_url_with_recipe_passes(self):
         self.write_config(self.recipe())
         self.write_tasks(f"# Stage\n\nPUBLISH: {URL}\n")
+        self.assertEqual(plan_check_publish.publish_recipe_problems(self.d), [])
+
+    def test_the_name_of_a_target_passes(self):
+        self.write_config(self.recipe())
+        self.write_tasks("# Stage\n\nPUBLISH: course\n")
         self.assertEqual(plan_check_publish.publish_recipe_problems(self.d), [])
 
     def test_publish_url_without_recipe_fails(self):

@@ -39,8 +39,8 @@ def _checks_green(a):
     if v != "DONE" or any(n in note for n in NOT_GREEN_SKIP_NOTES) or not cwd:
         return None
     cfg = project(a.dir)
-    cmds = final_check.commands(cfg, cwd)
-    results = final_check.run_all(cmds, cwd, {**os.environ, **test_env(cfg, a.dir)}, groups=final_check.gate_groups(cfg, cwd), workspace=a.dir) if cmds else []
+    cmds = final_check.commands(cfg)
+    results = final_check.run_all(cmds, cwd, {**os.environ, **test_env(cfg, a.dir)}, groups=final_check.gate_groups(cfg), workspace=a.dir) if cmds else []
     return None if any(r[1] for r in results) else (note, len(cmds))
 
 

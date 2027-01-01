@@ -15,19 +15,14 @@ from .layout import __project_defaults__ as _layout
 from .limits_run import __project_defaults__ as _limits_run
 from .planning_affected import __project_defaults__ as _affected
 from .planning_wiring import __project_defaults__ as _planning_wiring
-from .publish import REGENERATE_KEY
 from .publish import __project_defaults__ as _publish
-from .tuning import UI_SHOTS_CMD_KEY, UI_SHOTS_DIR_DEFAULT, UI_SHOTS_DIR_KEY, WEB_CHECK_SKIP_KEY
+from .tuning import WEB_CHECK_SKIP_KEY
 from .tuning import __project_defaults__ as _tuning
 from .turn_limits import __project_defaults__ as _turn_limits
 
 __all__ = [
     "DOCS_LINKS_FALLBACK",
     "PROJECT_DEFAULTS",
-    "REGENERATE_KEY",
-    "UI_SHOTS_CMD_KEY",
-    "UI_SHOTS_DIR_DEFAULT",
-    "UI_SHOTS_DIR_KEY",
     "WEB_CHECK_SKIP_KEY",
 ]  # the re-exports: names a module imports from here
 

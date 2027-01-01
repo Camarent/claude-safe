@@ -45,7 +45,6 @@ GATE_STEP_SCRIPTS = (
     "steps_verify.py",
     "plan_fix_check.py",
     "review_checks.py",
-    "worktree_check.py",
     "merge_wave.py",
     "final_check.py",
     "acceptance_step.py",
@@ -121,7 +120,6 @@ ENV_PROJECT_ROOT = "PIPELINE_PROJECT_ROOT"  # project dir the driver was started
 ENV_TEST_WORKERS = "PIPELINE_TEST_WORKERS"  # test worker count of ptest (--jobs default, lowered to it when positive); gate_workers.env builds its value; driver run_slots sets it for every step it starts (pipeline/gate_workers.py)
 PYTEST_XDIST_WORKERS_ENV = "PYTEST_XDIST_AUTO_NUM_WORKERS"  # pytest-xdist worker count; same value as ENV_TEST_WORKERS from gate_workers.env; driver run_slots sets it for every step it starts
 TEST_WORKER_ENV_NAMES = (ENV_TEST_WORKERS, PYTEST_XDIST_WORKERS_ENV)  # every env name that caps the test workers of one step
-ADD_DIRS_KEY = "add_dirs"  # pipeline.json key: list of dirs replacing the project root for ADD_DIR_AGENTS
 DEFAULT_GATED = "publisher"
 DEFAULT_AGENTS_DIR = AGENTS_DIR
 DEFAULT_MAX_OPUS = 3

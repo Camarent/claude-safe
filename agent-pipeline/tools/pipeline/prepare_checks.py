@@ -30,7 +30,6 @@ from .configuration.release import (
     RELEASE_EXTRA_WORKFLOW,
     RELEASE_FILE_PATH,
     RELEASE_KEY,
-    RELEASE_SCRIPT_KEY,
     RELEASE_VERSION_FILES,
     RELEASE_WORKFLOW_DIR,
     release_entries,
@@ -186,7 +185,7 @@ def ci_drift_findings(repo: str) -> list[str]:
 
 
 def release_problems(repo: str) -> list[str]:
-    """-> report lines for the `release` section of pipeline.json: a bad section (the ConfigError text, which names the key), both `release_script` and `release` set, a version file missing, a version pattern whose count is wrong, an `extra_workflow` file missing. No file, a broken file or no `release` key = no line."""
+    """-> report lines for the `release` section of pipeline.json: a bad section (the ConfigError text, which names the key), a version file missing, a version pattern whose count is wrong, an `extra_workflow` file missing. No file, a broken file or no `release` key = no line."""
     try:
         with open(os.path.join(repo, PIPELINE_JSON), encoding="utf-8") as handle:
             data = read_internal(handle.read())
@@ -194,18 +193,13 @@ def release_problems(repo: str) -> list[str]:
         return []  # no file or a broken one: not ours to judge here
     if not isinstance(data, dict) or data.get(RELEASE_KEY) is None:
         return []
-    out = []
-    if data.get(RELEASE_SCRIPT_KEY):
-        out.append(
-            f"{PIPELINE_JSON}: both `{RELEASE_SCRIPT_KEY}` and `{RELEASE_KEY}` are set: `{RELEASE_SCRIPT_KEY}` wins and the `{RELEASE_KEY}` section is not used; remove one"
-        )
     try:
         section = release_entries(data)
     except ConfigError as err:
-        return [*out, str(err)]
+        return [str(err)]
     if section is None:  # unreachable: the `release` key is set (checked above)
-        return out
-    out += _version_problems(repo, data, section)
+        return []
+    out = _version_problems(repo, data, section)
     if section[RELEASE_EXTRA_WORKFLOW] and not os.path.isfile(os.path.join(repo, RELEASE_WORKFLOW_DIR, section[RELEASE_EXTRA_WORKFLOW])):
         out.append(
             f"{PIPELINE_JSON}: `{RELEASE_KEY}.{RELEASE_EXTRA_WORKFLOW}` names {section[RELEASE_EXTRA_WORKFLOW]!r}, which is not a file under {RELEASE_WORKFLOW_DIR}"

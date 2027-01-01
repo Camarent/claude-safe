@@ -119,11 +119,6 @@ class ModelFiles(unittest.TestCase):
         self.assertEqual(cc.pick_root(self.repo, "see workspace/course/tools/x.py"), sub)
         self.assertEqual(cc.pick_root(self.repo, "see tools/a.py"), self.repo)
 
-    def test_config_overlays_pipeline_json(self):
-        Path(f"{self.repo}/pipeline.json").write_text('{"context": {"per_section": 5}}', encoding="utf-8")
-        c = pc.ctx_config(self.repo)
-        self.assertEqual((c["per_section"], c["model"]), (5, True))
-
     def test_digest_top_comment_and_doc_cite(self):
         Path(f"{self.repo}/tools/a.py").write_text('"""Does the A thing.\n\nMore."""\nx = 1\n', encoding="utf-8")
         Path(f"{self.repo}/CONTRACT.md").write_text("# C\nrule: a.py is append-only\n", encoding="utf-8")
@@ -132,7 +127,7 @@ class ModelFiles(unittest.TestCase):
         self.assertEqual(d[2], "- tools/b.py")
         self.assertEqual(pc.digest(self.repo, ["tools/test_a.py", "tools/test_b.py"]), ["### tests", "- tools/: test_a.py, test_b.py"])
 
-    def test_ensure_index_runs_lp_index_in_each_named_git_repo(self):
+    def test_ensure_index_runs_lp_index_in_each_git_repo_of_the_workspace(self):
         ws = tracked_mkdtemp()
         seen = []
         for d in ("a", "courses/c1", "courses/c2", "courses/plain"):
@@ -142,13 +137,13 @@ class ModelFiles(unittest.TestCase):
         saved = cc.lp
         cc.lp = lambda repo, *a, t=60: seen.append((os.path.relpath(repo, ws), a)) or ""
         try:
-            done = pc.ensure_index(ws, {**pc.CTX_DEFAULTS, "index": ["a", "courses/*"]})
+            done = pc.ensure_index(ws)
         finally:
             cc.lp = saved
         self.assertEqual([r for r, _ in seen], ["a", "courses/c1", "courses/c2"])
         self.assertEqual(seen[0][1], ("index",))
         self.assertEqual(len(done), 3)
-        self.assertEqual(pc.ensure_index(ws, pc.CTX_DEFAULTS), [])
+        self.assertEqual(pc.ensure_index(tracked_mkdtemp()), [])
 
     def test_ensure_index_announces_a_first_build_only(self):
         ws = tracked_mkdtemp()
@@ -156,7 +151,7 @@ class ModelFiles(unittest.TestCase):
             os.makedirs(f"{ws}/{d}/.git")
         os.mkdir(f"{ws}/old/.code-index")
         with mock.patch.object(cc, "lp", lambda *a, **k: ""), mock.patch("sys.stderr") as err:
-            pc.ensure_index(ws, {**pc.CTX_DEFAULTS, "index": ["new", "old"]})
+            pc.ensure_index(ws)
         said = "".join(c.args[0] for c in err.write.call_args_list)
         self.assertIn("indexing", said)
         self.assertIn("/new", said)

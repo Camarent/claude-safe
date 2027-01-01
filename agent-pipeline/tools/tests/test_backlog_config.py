@@ -76,7 +76,7 @@ LOOP_SETTINGS = {"sender": "telegram", "replans": 1, "retry_sessions": 2, "resum
 
 def _project_with(workspace: str, loop_setting: dict) -> dict:
     """-> project(workspace) after writing pipeline.json with the backlog_loop setting."""
-    Path(workspace, "pipeline.json").write_text(json.dumps({"backlog_loop": loop_setting}), encoding="utf-8")
+    Path(workspace, "pipeline.local.json").write_text(json.dumps({"backlog_loop": loop_setting}), encoding="utf-8")
     cfg.clear_cache()
     return cfg.project(workspace)
 

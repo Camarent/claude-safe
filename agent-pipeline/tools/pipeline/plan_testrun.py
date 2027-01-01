@@ -1,4 +1,4 @@
-"""plan.py testrun: run each task's `Test:` line once in a throwaway worktree of the repo HEAD before dispatch, and reject a line that cannot validate its task (no test matches, bad command, a setup failure on a module or file the task does not create). Each line runs with the project's test_env, after the project's `worktree_setup` (and `worktree_requirements`) ran once in the worktree; a failing setup is a problem. A failing test is accepted: the change it checks is the missing work. Tasks of Type webtest or report are skipped; the checkout and `.work` stay untouched."""
+"""plan.py testrun: run each task's `Test:` line once in a throwaway worktree of the repo HEAD before dispatch, and reject a line that cannot validate its task (no test matches, bad command, a setup failure on a module or file the task does not create). Each line runs with the project's test_env, after the project's `worktree_setup` ran once in the worktree; a failing setup is a problem. A failing test is accepted: the change it checks is the missing work. Tasks of Type webtest or report are skipped; the checkout and `.work` stay untouched."""
 
 import contextlib
 import glob
@@ -11,13 +11,13 @@ import time
 from collections.abc import Iterator
 
 from . import gitx, task_text, worktree_setup
+from .changed_select import has_test_name
 from .configuration import (
-    AFFECTED_EMPTY_EXITS_KEY,
     ASSERTION_LINE_RE,
+    BUILD_SETTING,
     COMPARE_HEAD_RE,
     COMPARE_LOOKBACK,
     DIFF_LINE_RE,
-    JOB_CHECK_CMD_KEY,
     MISSING_ENV_RES,
     PLAN_TESTRUN_TMP_PREFIX,
     REPORT_SPLIT_RE,
@@ -25,14 +25,15 @@ from .configuration import (
     TEST_ENV_KEY,
     TEST_TIMEOUT_EXIT,
     TESTRUN_MISSING_RUNNER_EXIT,
-    TESTRUN_SYNC_SETTING,
     WORK_DIR,
 )
-from .configuration.project import final_gates_of, gates_of, merge_gates_of, project, test_env
+from .configuration.project import project, test_env
+from .file_commands import nothing_ran
 from .plan_done_exist import names_predicted
 from .plan_dryrun import TIMED_OUT_RE, run_timed
 from .plan_files import paths_in, read_entries, task_type
 from .plan_rules_gates import transitive_deps
+from .project_commands import check_commands
 from .util import read_text, strip_qrun_prefix
 
 TEST_FIELD = "Test"
@@ -47,9 +48,9 @@ MODULE_SEP = "."
 FILE_WORD_RE = re.compile(r"/|\.\w+$")  # a word of a command that names a file or a folder
 
 
-def sync_cmd_of(repo) -> str | None:
-    """-> the project's `testrun_sync_cmd` setting of REPO: the command run once when a Test line's runner is missing, None = no sync."""
-    return project(repo).get(TESTRUN_SYNC_SETTING)
+def build_cmds_of(repo) -> list[str]:
+    """-> the `build` commands of the project in REPO: they run once when a Test line's runner is missing, [] = none."""
+    return project(repo).get(BUILD_SETTING) or []
 
 
 def _selectors(cmd) -> list[tuple[str, bool]]:
@@ -188,11 +189,8 @@ def missing_env_problem(tid, cmd, output, done) -> str:
 
 
 def gate_cmds_of(cfg) -> frozenset[str]:
-    """-> the commands of the configured gates (`gates`, `gates_merge`, `gates_final`) and of `job_check_cmd`, without the qrun wrapper:
-    a Test line that is one of them is a gate, not a test."""
-    cmds = [g["cmd"] for g in (*gates_of(cfg), *merge_gates_of(cfg), *final_gates_of(cfg))]
-    cmds.append(cfg.get(JOB_CHECK_CMD_KEY) or "")
-    return frozenset(strip_qrun_prefix(c.strip()) for c in cmds if c and c.strip())
+    """-> the commands of the project's checks, without the qrun wrapper: a Test line that is one of them is a gate, not a test."""
+    return frozenset(check_commands(cfg))
 
 
 def _names_id(test_id, text) -> bool:
@@ -212,8 +210,15 @@ def _no_match(tid, cmd, code) -> str:
     return f"{tid}: Test `{cmd}` matched no test (exit {code}): fix the path or the test name"
 
 
+def empty_exit(cmd, code, predicted) -> bool:
+    """-> True when the exit CODE of the Test line CMD means that no test ran (file_commands.nothing_ran over the test files it names, else over the test
+    files in PREDICTED)."""
+    named = [w for w in _test_file_words(cmd, predicted) if os.path.splitext(w)[1]]
+    return nothing_ran(code, named or [p for p in predicted if has_test_name(p)])
+
+
 def judge_empty(tid, cmd, code, predicted, wt) -> str:
-    """-> problem string or '' for a Test line whose exit CODE means that no test ran (the project's `affected_test_empty_exits`): accepted only for a test the
+    """-> problem string or '' for a Test line whose exit CODE means that no test ran (empty_exit): accepted only for a test the
     task writes, in a new file, in one it changes, or in a folder the line names."""
     in_folder = any(_holds_predicted(w, predicted) for w, valued in _selectors(cmd) if not valued)
     return "" if creates_tests(cmd, predicted, wt) or may_select_new(cmd, predicted) or in_folder else _no_match(tid, cmd, code)
@@ -252,14 +257,16 @@ def _jobs_of(ents, texts) -> list[tuple[str, str]]:
     return jobs
 
 
-def _run_line(runner, wt, cmd, env, sync_cmd, synced) -> tuple[int, str, bool]:
-    """-> (exit code, output, synced) of one Test line CMD run by RUNNER in WT. A missing runner runs SYNC_CMD once per stage (SYNCED says it ran already) and the line again."""
+def _run_line(runner, wt, cmd, env, build, built) -> tuple[int, str, bool]:
+    """-> (exit code, output, built) of one Test line CMD run by RUNNER in WT. A missing runner runs the BUILD commands once per stage (BUILT says they ran
+    already) and the line again."""
     code, out = runner(wt, cmd, env)
-    if code == TESTRUN_MISSING_RUNNER_EXIT and sync_cmd and not synced:
-        runner(wt, sync_cmd, env)
+    if code == TESTRUN_MISSING_RUNNER_EXIT and build and not built:
+        for line in build:
+            runner(wt, line, env)
         code, out = runner(wt, cmd, env)
-        synced = True
-    return code, out, synced
+        built = True
+    return code, out, built
 
 
 class CheckoutError(RuntimeError):
@@ -287,7 +294,7 @@ def checkout(d, repo, ref="HEAD") -> Iterator[str]:
             gitx.run(repo, "worktree", "prune")
 
 
-def run_lines(d, repo, wt, runner=run_timed, sync_cmd=None, only=None) -> tuple[int, list[str]]:
+def run_lines(d, repo, wt, runner=run_timed, build=(), only=None) -> tuple[int, list[str]]:
     """-> (count of Test lines run, problems) over the tasks of stage D, or over task ONLY: each line once in the checkout WT of REPO (see testrun_stage)."""
     ents = read_entries(d)
     texts = {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}
@@ -297,14 +304,14 @@ def run_lines(d, repo, wt, runner=run_timed, sync_cmd=None, only=None) -> tuple[
     gates = gate_cmds_of(cfg)
     probs: list[str] = []
     t0 = time.monotonic()
-    synced = False
+    built = False
     env = test_env(cfg, wt)  # the env a phase done check gets, made absolute against the worktree the lines run in
     for i, (tid, cmd) in enumerate(jobs, 1):
         predicted = predicted_with_deps(ents, tid, own)
-        code, out, synced = _run_line(runner, wt, cmd, env, sync_cmd, synced)  # the sync runs once per stage
+        code, out, built = _run_line(runner, wt, cmd, env, build, built)
         if code == TESTRUN_MISSING_RUNNER_EXIT:
             print(f"setup: {tid} Test `{cmd}` exit {code}: its runner is missing in a fresh checkout (not a plan error)", file=sys.stderr, flush=True)
-        elif code in cfg[AFFECTED_EMPTY_EXITS_KEY]:
+        elif empty_exit(cmd, code, predicted):
             probs += filter(None, [judge_empty(tid, cmd, code, predicted, wt)])
         elif msg := judge(tid, cmd, code, out, predicted, wt, "\n".join(task_text.done_block(texts[tid])), gates):
             probs.append(msg)
@@ -312,13 +319,13 @@ def run_lines(d, repo, wt, runner=run_timed, sync_cmd=None, only=None) -> tuple[
     return len(jobs), probs
 
 
-def testrun_stage(d, repo, runner=run_timed, sync_cmd=None, ref="HEAD") -> tuple[int, list[str]]:
-    """-> (count of Test lines run, problems) over the tasks of stage D; each line runs once by RUNNER(wt, cmd) in a throwaway detached worktree of REPO at REF (default HEAD; removed afterwards). A line that exits TESTRUN_MISSING_RUNNER_EXIT gets one `setup:` note on stderr, not a problem: when SYNC_CMD is set it runs once in the worktree first and the line runs again."""
+def testrun_stage(d, repo, runner=run_timed, build=(), ref="HEAD") -> tuple[int, list[str]]:
+    """-> (count of Test lines run, problems) over the tasks of stage D; each line runs once by RUNNER(wt, cmd) in a throwaway detached worktree of REPO at REF (default HEAD; removed afterwards). A line that exits TESTRUN_MISSING_RUNNER_EXIT gets one `setup:` note on stderr, not a problem: the BUILD commands, when there are any, run once in the worktree first and the line runs again."""
     ents = read_entries(d)
     if not _jobs_of(ents, {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}):
         return 0, []
     try:
         with checkout(d, repo, ref) as wt:
-            return run_lines(d, repo, wt, runner, sync_cmd)
+            return run_lines(d, repo, wt, runner, build)
     except CheckoutError as e:
         return 0, [f"testrun: {e}"]

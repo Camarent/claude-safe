@@ -45,7 +45,7 @@ class EntryStage(PhaseHarness):
         tasks.write_text(tasks.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
 
     def setting(self, **values):
-        path = Path(self.d, "pipeline.json")
+        path = Path(self.d, "pipeline.local.json")
         path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), **values}), encoding="utf-8")
 
     def to_audits(self):

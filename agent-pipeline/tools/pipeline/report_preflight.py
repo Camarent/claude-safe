@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report preflight by script: the dev report is checked against the task's `Done:` line before the local pre-review and the paid reviewer.
+"""Report preflight by script: the dev report is checked against the task's `Done:` line before the reviewer.
 A Done line that names a tool (vulture, lizard, madge, knip) the report has no output of, asks a mutation the report does not name, or asks a
 candidate list the report lacks, is a FAIL: the dev reworks it with the messages, no review round.
 A changed test file (`--changed`) without a named mutation is a message too. With `--stage` and `--task` the report also has to name the test of each claim

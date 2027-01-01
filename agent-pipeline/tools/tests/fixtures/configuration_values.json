@@ -68,11 +68,9 @@
   "facade.ACCEPTANCE_STEP": "acceptance",
   "facade.ACCEPTANCE_TAIL_LINES": 3,
   "facade.ACCEPTANCE_TIMINGS_LOG": "acceptance-timings-{n}.log",
-  "facade.ACCEPTANCE_TIMING_FLAG_KEY": "acceptance_timing_flag",
   "facade.ACCEPTANCE_TMP_PREFIX": "acceptance-",
   "facade.ADDENDUM_HEADING": "## ADDENDUM {when}",
   "facade.ADDENDUM_TIME_FORMAT": "%Y-%m-%d %H:%M UTC",
-  "facade.ADD_DIRS_KEY": "add_dirs",
   "facade.ADD_DIR_AGENTS": [
    "architect",
    "arch-auditor",
@@ -117,7 +115,6 @@
   },
   "facade.AFFECTED_SKIP_FILE": "conftest.py",
   "facade.AFFECTED_SOURCE_ROOT": "agent-pipeline/tools",
-  "facade.AFFECTED_SOURCE_ROOT_KEY": "affected_source_root",
   "facade.AFFECTED_TEST_CMD_KEY": "affected_test_cmd",
   "facade.AFFECTED_TEST_DIRS": {
    "set": [
@@ -227,6 +224,9 @@
      "history"
     ]
    },
+   "scans": [
+    "gitleaks detect --no-banner --redact"
+   ],
    "sec_audit_paths": [
     "*auth*",
     "*login*",
@@ -692,10 +692,8 @@
   "facade.CAUSE_ENV_REPAIR_GATES": "env_repair_gates",
   "facade.CAUSE_ENV_REPAIR_TEST": "env_repair_test",
   "facade.CAUSE_ESCALATION_GATE": "escalation_gate",
-  "facade.CAUSE_JOB_CHECK": "job_check",
   "facade.CAUSE_OTHER": "other",
   "facade.CAUSE_PREFLIGHT": "preflight",
-  "facade.CAUSE_PREREVIEW": "prereview",
   "facade.CAUSE_QUALITY_RUN": "quality_run",
   "facade.CAUSE_RELATED_TESTS": "related_tests",
   "facade.CAUSE_RESEARCH_APPLY": "research_apply",
@@ -789,18 +787,12 @@
   "facade.CITE_WORD_RE": "\\b{sym}\\b",
   "facade.CI_DENIED_MSG": "Resource not accessible by personal access token",
   "facade.CI_EMPTY_POLLS": 3,
-  "facade.CI_JOBS_KEY_RE": "^jobs:\\s*$",
-  "facade.CI_JOB_ID_RE": "^  ([A-Za-z0-9_.-]+):\\s*$",
-  "facade.CI_JOB_MATRIX_RE": "^\\s+matrix:\\s*$",
-  "facade.CI_JOB_NAME_RE": "^    name:\\s*['\\\"]?(.*?)['\\\"]?\\s*$",
-  "facade.CI_MATRIX_RE": "(?i)\\bmatrix\\b",
   "facade.CI_PATH": "/usr/bin:/bin",
   "facade.CI_PATH_LEGACY_ENV": "CI_LIKE_PATH",
   "facade.CI_PATH_LEGACY_KEY": "ci_like_path",
   "facade.CI_POLL_MARGIN_S": 5,
   "facade.CI_POLL_S": 10,
   "facade.CI_RUNS_LIMIT": 50,
-  "facade.CI_WORKFLOW_RE": "^\\.github/workflows/[^/]+\\.ya?ml$",
   "facade.CLAUDE_FILE": "CLAUDE.md",
   "facade.CLAUDE_PROJECTS_DIR": "~/<DOT_CLAUDE>/projects",
   "facade.CLAUDE_PROVIDER": "claude",
@@ -919,8 +911,6 @@
   },
   "facade.DB_ENV_FIELD": "DB env",
   "facade.DB_ENV_WARN_PREFIX": "db-env:",
-  "facade.DB_FIXTURE_NOTICE_DEFAULT": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files: {files}",
-  "facade.DB_FIXTURE_NOTICE_KEY": "db_fixture_notice",
   "facade.DB_START_PREFIX": "db-start:",
   "facade.DB_TEST_RE": "pg\\.sh|postgres|\\bdb[-_ ]?tests?\\b",
   "facade.DEFAULT_AGENTS_DIR": "<CHECKOUT>/agent-pipeline/agents",
@@ -940,8 +930,6 @@
   "facade.DEV_COMMITS_NOTE": "; the job branch already holds these commits, do only what is left of the brief: {commits}",
   "facade.DEV_END_CHECK_CMD_KEY": "dev_end_check_cmd",
   "facade.DEV_FORMAT_CMD_KEY": "dev_format_cmd",
-  "facade.DEV_GATE_FULL_CMDS_DEFAULT": [],
-  "facade.DEV_GATE_FULL_CMDS_KEY": "dev_gate_full_cmds",
   "facade.DEV_GATE_REPEAT_MAX_DEFAULT": 1,
   "facade.DEV_GATE_REPEAT_MAX_KEY": "dev_gate_repeat_max",
   "facade.DEV_SCRIPT": "scripts/dev.sh",
@@ -1075,10 +1063,6 @@
   },
   "facade.E2E_ADVISORY_PREFIX": "e2e-advisory:",
   "facade.E2E_DONE_RE": "(?is)(?=.*\\b(?:e2e|end-to-end)\\b)(?=.*\\b(?:server|browser)\\b)",
-  "facade.E2E_GLOBS_KEY": "e2e_globs",
-  "facade.E2E_HARNESS_KEY": "e2e_harness",
-  "facade.E2E_HARNESS_PREFIX": "e2e-harness:",
-  "facade.E2E_MOCK_PREFIX": "e2e-mock:",
   "facade.E2E_PREFIX": "e2e:",
   "facade.EMPTY_DIFF_EXEMPT_TYPES": [
    "report",
@@ -1116,7 +1100,6 @@
   "facade.ENV_NO_LEADS": "PIPELINE_NO_LEADS",
   "facade.ENV_OUTPUT_FILES": "PIPELINE_OUTPUT_FILES",
   "facade.ENV_OVERRIDES": "PIPELINE_OVERRIDES",
-  "facade.ENV_PREREVIEW_SKIP": "PIPELINE_PREREVIEW_SKIP",
   "facade.ENV_PROJECT_ROOT": "PIPELINE_PROJECT_ROOT",
   "facade.ENV_PUBLIC_FORBIDDEN_WORDS": "PIPELINE_PUBLIC_FORBIDDEN_WORDS",
   "facade.ENV_QRUN_NO_RECORD": "QRUN_NO_RECORD",
@@ -1147,8 +1130,6 @@
    "env_repair_gates",
    "escalation_gate",
    "preflight",
-   "prereview",
-   "job_check",
    "scope",
    "docfix",
    "plan_fix_check",
@@ -1446,7 +1427,6 @@
   "facade.GATE_FLAKE_RERUN_KEY": "gate_flake_rerun",
   "facade.GATE_FREE_ROUNDS": 2,
   "facade.GATE_GROUP_MAX_WORKERS": 4,
-  "facade.GATE_HEAVY_KEY": "gate_heavy",
   "facade.GATE_HEAVY_SLOTS_DEFAULT": 1,
   "facade.GATE_HEAVY_SLOTS_KEY": "gate_heavy_slots",
   "facade.GATE_KINDS": [
@@ -1482,8 +1462,6 @@
   ],
   "facade.GATE_RULES_CHARS": 8000,
   "facade.GATE_RUNS_PROJECT_DEFAULTS": {
-   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files: {files}",
-   "dev_gate_full_cmds": [],
    "dev_gate_repeat_max": 1,
    "empty_test_file_re": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
    "empty_test_gate": true,
@@ -1497,21 +1475,14 @@
    ],
    "gate_artifact_keep": 5,
    "gate_flake_rerun": true,
-   "gate_heavy": false,
    "gate_heavy_slots": 1,
    "gate_reuse": true,
    "gate_slots": null,
-   "gate_time_growth": {
-    "baseline_s": {},
-    "max_pct": 25
-   },
    "gate_time_warn_s": {
     "full": 540,
     "merge": 300,
     "unit": 120
    },
-   "gate_watch": [],
-   "merge_only_tests": [],
    "pr_failed_names": 10,
    "pr_gate_tail_lines": 20
   },
@@ -1540,27 +1511,16 @@
   "facade.GATE_STATS_P90": 0.9,
   "facade.GATE_TASK_CHARS": 6000,
   "facade.GATE_TIMEOUT_S": 540,
-  "facade.GATE_TIME_GROWTH_DEFAULT": {
-   "baseline_s": {},
-   "max_pct": 25
-  },
-  "facade.GATE_TIME_GROWTH_KEY": "gate_time_growth",
   "facade.GATE_TIME_WARN_DEFAULT": {
    "full": 540,
    "merge": 300,
    "unit": 120
   },
   "facade.GATE_TIME_WARN_KEY": "gate_time_warn_s",
-  "facade.GATE_USAGE_KEY": "gate_usage",
-  "facade.GATE_USAGE_PREFIX": "gate-usage:",
   "facade.GATE_WARN_RES": [
    "isn't a coverage data file",
    "no such table: coverage_schema"
   ],
-  "facade.GATE_WATCH_FILE_BYTES": 200000,
-  "facade.GATE_WATCH_GREP_FILES": 50,
-  "facade.GATE_WATCH_MAX_ENTRIES": 5000,
-  "facade.GATE_WATCH_SHOW": 10,
   "facade.GENERATED_HEAD_LINES": 5,
   "facade.GENERATED_LIST_GLOBS": [
    "*api-exports*",
@@ -1792,9 +1752,6 @@
   "facade.ISOLATED_PYTEST_RE": "\\bpython3?\\s+-I\\s+(?:-\\S+\\s+)*-m\\s+pytest\\b",
   "facade.ISOLATED_PYTEST_USE": "scripts/dev.sh pytest",
   "facade.JOB_BRANCH_PREFIX": "job/",
-  "facade.JOB_CHECK_CMD_KEY": "job_check_cmd",
-  "facade.JOB_CHECK_TAIL_LINES": 40,
-  "facade.JOB_CHECK_WHY": "job check: the job worktree check (job_check_cmd) run by script after a dev DONE; FAIL goes back to the dev",
   "facade.JOB_DIFF_MAX_CHARS": 14000,
   "facade.JOIN_DIFF_HEADER": "diff --git ",
   "facade.JOIN_DIFF_MAX_CHARS": 2000000,
@@ -1809,7 +1766,6 @@
   "facade.KIND_MERGE": "merge",
   "facade.KIND_OTHER": "other",
   "facade.KNIP_CONFIG_FILE": "knip.json",
-  "facade.KNIP_ENTRY_KEY": "entry",
   "facade.KNIP_PROD_CMD": "knip --production",
   "facade.KNIP_PROD_PREFIX": "knip-prod:",
   "facade.KNOWN_PROVIDERS": [
@@ -2146,7 +2102,6 @@
   ],
   "facade.MARK_CHECK_ERROR": "check_error",
   "facade.MARK_COUNTS": "counts",
-  "facade.MARK_DIFF_SHA": "diff_sha",
   "facade.MARK_ESCALATE_REASON": "escalate_reason",
   "facade.MARK_FINDINGS_ERROR": "findings_error",
   "facade.MARK_GAP_TASKS": "gap_tasks",
@@ -2160,7 +2115,6 @@
    "no_fix",
    "need",
    "check_error",
-   "diff_sha",
    "nit_only",
    "gates_line",
    "escalate_reason",
@@ -2188,9 +2142,6 @@
    "counts": {
     "class": "dict"
    },
-   "diff_sha": {
-    "class": "str"
-   },
    "dropped": {
     "class": "list"
    },
@@ -2217,6 +2168,9 @@
    },
    "gates_line": {
     "class": "bool"
+   },
+   "handoff": {
+    "class": "object"
    },
    "local_down": {
     "class": "bool"
@@ -2250,9 +2204,6 @@
    },
    "still_used": {
     "class": "dict"
-   },
-   "handoff": {
-    "class": "object"
    }
   },
   "facade.MARK_VERDICT": "verdict",
@@ -2269,8 +2220,6 @@
   "facade.MERGE_FIX_TRIES": 2,
   "facade.MERGE_GATES_KEY": "gates_merge",
   "facade.MERGE_KEY_STEP_PREFIX": "merge-",
-  "facade.MERGE_ONLY_TESTS_DEFAULT": [],
-  "facade.MERGE_ONLY_TESTS_KEY": "merge_only_tests",
   "facade.MERGE_RED_MARK": "tests are red after the merge",
   "facade.MERGE_REPEAT_SUFFIX": "(?:-\\d+|-g\\d+)*",
   "facade.MERGE_RESIDUE_FILE": "merge-residue.txt",
@@ -2280,8 +2229,6 @@
   ],
   "facade.METRICS_LOG": "metrics.jsonl",
   "facade.MISSING": "MISSING",
-  "facade.MISSING_BINARIES_KEY": "missing_binaries",
-  "facade.MISSING_BINARY_MARK": "must be installed",
   "facade.MISSING_HARNESS_PHRASES": [
    "missing harness",
    "harness is missing",
@@ -2289,13 +2236,10 @@
    "fixture is missing"
   ],
   "facade.MISTRAL_LARGE": "mistral-large-4-0",
-  "facade.MOCK_OF_FIELD": "Mock of",
-  "facade.MOCK_WORD_RE": "\\b(?:mock|stub|fake)s?\\b",
   "facade.MODEL_HAIKU": "haiku",
   "facade.MODEL_OPUS": "opus",
   "facade.MODEL_SONNET": "sonnet",
   "facade.MODE_CHANGE_TO_EXEC": "mode change 100644 => 100755",
-  "facade.MOUNTS_FIELD": "Mounts",
   "facade.MOVED_ITEMS": [
    "tools",
    "agents",
@@ -2373,10 +2317,6 @@
   },
   "facade.OLD_RUN_DIR": "old-run",
   "facade.OLD_RUN_NAME_FORMAT": "{base}-{n}",
-  "facade.OPENAPI_PIN_DESELECT_RE": "--deselect[=\\s]+\\S+",
-  "facade.OPENAPI_PIN_KEY": "openapi_pin",
-  "facade.OPENAPI_PIN_PREFIX": "openapi-pin:",
-  "facade.OPENAPI_PIN_ROUTE_RE": "(?i)\\broutes?\\b",
   "facade.OPEN_ASK_NOTICE": "cs-plan: the driver has an open ask on {asks}; the new task waits for the lead to answer it",
   "facade.OPS": "ops",
   "facade.OPS_DEP_PREFIX": "ops-",
@@ -2478,6 +2418,7 @@
   ],
   "facade.OUTPUT_PATH_PREFIX": "outputs:",
   "facade.OUTPUT_PROTECTED_NAMES": [
+   ".gitleaks.toml",
    ".install-gate.lock",
    ".install-request.lock",
    ".pipeline-project",
@@ -2666,23 +2607,6 @@
   "facade.PREFLIGHT_MSG_MAX": 1500,
   "facade.PREFLIGHT_WHY": "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev",
   "facade.PREREQ_WARN_PREFIX": "prereq:",
-  "facade.PREREVIEW_DIFF_CHARS": 140000,
-  "facade.PREREVIEW_FILE_EXTS": [
-   ".md",
-   ".txt",
-   ".tsv",
-   ".csv",
-   ".json",
-   ".jsonl"
-  ],
-  "facade.PREREVIEW_FINDINGS_MAX": 20,
-  "facade.PREREVIEW_FREE_ROUNDS": 2,
-  "facade.PREREVIEW_GIT_TIMEOUT_S": 60,
-  "facade.PREREVIEW_INPUT_TOKENS": 40000,
-  "facade.PREREVIEW_LP_TIMEOUT_S": 900,
-  "facade.PREREVIEW_SKIP_ASK": "ask_main",
-  "facade.PREREVIEW_SKIP_REVIEWER": "reviewer",
-  "facade.PREREVIEW_WHY": "local pre-review",
   "facade.PRICES_TABLE": [
    [
     "opus-5-6",
@@ -2750,8 +2674,6 @@
   ],
   "facade.PROJECT_DEFAULTS": {
    "acceptance_prep": [],
-   "acceptance_timing_flag": null,
-   "affected_source_root": "agent-pipeline/tools",
    "affected_test_cmd": null,
    "audit_file": "AUDIT.md",
    "auditor_diff_max_chars": 150000,
@@ -2784,23 +2706,25 @@
    },
    "branch_release": null,
    "branch_work": "stage/{feature}",
+   "changed_tests_max": 20,
    "changelog_file": "CHANGELOG.md",
    "checks_optional": [],
    "checks_required": [],
    "ci_available": true,
-   "db_fixture_notice": "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; their files: {files}",
    "dev_end_check_cmd": null,
+   "dev_fix_cmd": null,
    "dev_format_cmd": null,
-   "dev_gate_full_cmds": [],
    "dev_gate_repeat_max": 1,
    "docs_dir": "docs",
    "docs_fresh_audit": true,
    "docs_links_cmd": "",
-   "e2e_globs": [],
-   "e2e_harness": [],
+   "early_plan": false,
    "empty_test_file_re": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$",
    "empty_test_gate": true,
    "empty_test_marker": "# noassert:",
+   "examiner_max_turns": 80,
+   "examiner_model": "sonnet",
+   "final_gates": "local",
    "findings_fix_rounds": 2,
    "fixer": {
     "enabled": true,
@@ -2817,19 +2741,14 @@
    ],
    "gate_artifact_keep": 5,
    "gate_flake_rerun": true,
-   "gate_heavy": false,
    "gate_heavy_slots": 1,
+   "gate_reuse": true,
    "gate_slots": null,
-   "gate_time_growth": {
-    "baseline_s": {},
-    "max_pct": 25
-   },
    "gate_time_warn_s": {
     "full": 540,
     "merge": 300,
     "unit": 120
    },
-   "gate_watch": [],
    "generated_marker": "(?i)generated by|do not edit",
    "home_guard_ignore": [
     "<DOT_CLAUDE>/projects/*",
@@ -2867,39 +2786,34 @@
    "home_guard_relink": {
     ".local/bin/claude": ".local/share/claude/versions/*"
    },
-   "job_check_cmd": null,
+   "lang_allow": {
+    "go": [
+     "go *",
+     "gofmt *",
+     "golangci-lint *"
+    ]
+   },
    "launcher": "",
-   "manual_review_docs": [],
    "manual_review_retries": 1,
    "max_tasks": 30,
-   "merge_only_tests": [],
-   "missing_binaries": [
-    "ffmpeg",
-    "ffprobe"
-   ],
    "nested_repo_dir_prefix": "",
    "nested_repo_excludes": [],
    "phase_size": 20,
    "pin_manifest": "Cargo.toml",
    "pipeline_install_check": null,
    "pipeline_install_sync": null,
+   "plan_gap_fix": true,
    "pr_failed_names": 10,
    "pr_gate_tail_lines": 20,
    "preflight_gates": true,
-   "prereview_skip": "reviewer",
    "publish": {},
    "quality_tools": null,
-   "regenerate_after_merge": [],
    "release": null,
-   "release_script": null,
-   "repo": null,
-   "repos": null,
-   "reviewer_env": [],
-   "roadmap_file": "",
-   "scope_allow": [
-    "tests",
-    "docs",
-    "notes"
+   "repo": "",
+   "request_rest_min_chars": 60,
+   "reviewer_max_turns": 40,
+   "scans": [
+    "gitleaks detect --no-banner --redact"
    ],
    "sec_audit_paths": [
     "*auth*",
@@ -2942,29 +2856,16 @@
    "seed_build": [],
    "serve_commands": [],
    "small_batch_audit_max_tasks": 4,
-   "source_guard_tests": [],
-   "test_ban": [],
-   "test_command_hint": null,
    "test_env": {},
-   "test_roots": [],
-   "test_wrap": [],
-   "testrun_sync_cmd": null,
    "tool_settings": {},
-   "ui_shots_cmd": null,
-   "ui_shots_dir": null,
+   "turn_cap_lines": 1000,
+   "turn_cap_max": 100,
+   "turn_cap_step": 5,
    "web_check_skip_paths": [
     "*.md"
    ],
-   "webtest_build": null,
-   "webtest_requires_tools": [
-    "mcp__chrome-devtools"
-   ],
-   "webtest_tools_available": true,
-   "wiring_dirs": [],
-   "worktree_requirements": [],
    "worktree_setup": [],
-   "worktree_setup_timeout": 900,
-   "worktree_venv_python": ".venv/bin/python"
+   "worktree_setup_timeout": 900
   },
   "facade.PROJECT_FILE": "pipeline.json",
   "facade.PROJECT_VENV_BIN": [
@@ -3058,16 +2959,12 @@
   "facade.PUBLIC_FORBIDDEN_WORDS_DEFAULT": [],
   "facade.PUBLIC_FORBIDDEN_WORDS_KEY": "public_forbidden_words",
   "facade.PUBLIC_HOME_PREFIX": "<HOME_PREFIX>/",
-  "facade.PUBLIC_INTERNAL_PATHS_DEFAULT": [],
-  "facade.PUBLIC_INTERNAL_PATHS_KEY": "public_internal_paths",
   "facade.PUBLIC_NAME_HASHES_DEFAULT": [],
   "facade.PUBLIC_NAME_HASHES_KEY": "public_name_hashes",
   "facade.PUBLIC_ROOT_ALLOWED_FILES_DEFAULT": [],
   "facade.PUBLIC_ROOT_ALLOWED_FILES_KEY": "public_root_allowed_files",
   "facade.PUBLIC_ROOT_CLAUDE_DIR": ".claude",
   "facade.PUBLIC_ROOT_HOME_PREFIX": "<ROOT_HOME>/",
-  "facade.PUBLIC_WORDS_BASELINE_DEFAULT": "docs/public-words-baseline.txt",
-  "facade.PUBLIC_WORDS_BASELINE_KEY": "public_words_baseline",
   "facade.PUBLIC_WORDS_SKIP_FILES_DEFAULT": [
    "pipeline.json"
   ],
@@ -3096,9 +2993,6 @@
   "facade.PY_STDIN": "python3 -I -",
   "facade.Path": {
    "class": "Path"
-  },
-  "facade.PurePosixPath": {
-   "class": "PurePosixPath"
   },
   "facade.QRUN_CHAIN_READ_ONLY": [
    "ls",
@@ -3148,10 +3042,6 @@
   "facade.QRUN_OP_PREFIX": "qrun-op:",
   "facade.QRUN_OP_RE": "\\bcs-qrun\\s+--\\s+(\\S+)",
   "facade.QRUN_PATTERN": "(?:(?:python3?\\s+(?:-\\w+\\s+)*)?[\\\"']?\\S*qrun\\.py[\\\"']?|(?:\\S*/)?cs\\-qrun)",
-  "facade.QRUN_PG_DIR_ENV": "QRUN_PG_DIR",
-  "facade.QRUN_PG_FLAG": "--postgres",
-  "facade.QRUN_PG_START_KEY": "qrun_pg_start",
-  "facade.QRUN_PG_VAR_KEY": "qrun_pg_var",
   "facade.QRUN_PIPE_TAIL": [
    "head",
    "tail",
@@ -3189,16 +3079,11 @@
    "text",
    "prints"
   ],
-  "facade.REACH_PREFIX": "reach:",
-  "facade.REACH_PROOF_RE": "\\b(?:entry|bundle|built|cli|route|e2e)s?\\b",
   "facade.READ_ONLY_FLAG": "--read-only",
-  "facade.REASON_CUT": 200,
   "facade.REAUDIT_OLDER_HEADING": "## Older tracked files (not blocking)",
   "facade.RED_BASE_LAST_LINE": "blocked: base is red: {gate}; fix the base first",
-  "facade.RED_BASE_MISSING_LINE": "missing binaries: {names} (install them, then rerun)",
   "facade.RED_BASE_TIMEOUT_LAST_LINE": "blocked: base gates timed out: {gate}; raise {env} (seconds per gate) or speed the gate up",
   "facade.REEXEC_ENV": "PIPELINE_DRIVER_REEXEC",
-  "facade.REGENERATE_KEY": "regenerate_after_merge",
   "facade.REGEX_ANCHOR_PREFIX": "regex-anchor:",
   "facade.REGEX_ANCHOR_RE": "\\^|\\\\[b<>]|[\\w./-]+\\.\\w+:\\d+",
   "facade.REGEX_CLAUSE_RE": "(?m)^(?:Test|Done):\\s*(.*)$",
@@ -3215,7 +3100,6 @@
    "-C",
    "-m"
   ],
-  "facade.REGISTRY_FILES_KEY": "registry_files",
   "facade.REGISTRY_WORDS": {
    "set": [
     "edited",
@@ -3252,7 +3136,6 @@
    "minor",
    "major"
   ],
-  "facade.RELEASE_SCRIPT_KEY": "release_script",
   "facade.RELEASE_TAG_PATTERN": "tag_pattern",
   "facade.RELEASE_TYPES": "types",
   "facade.RELEASE_VERSION_FILES": "version_files",
@@ -3276,8 +3159,6 @@
    "regex_sha256": "c7f4a75ce6f29e04fdb4508c6e45df4dfb1ba24a8ab0a7e70849d396c50e9b03"
   },
   "facade.REQUEST_FILE": "request.md",
-  "facade.REQUIRED_CHECKS_KEY": "required_checks",
-  "facade.REQUIRED_CHECKS_WARN_PREFIX": "required-checks:",
   "facade.RERUN_FROM": {
    "reviewer": {
     "from": "review"
@@ -3314,7 +3195,6 @@
   "facade.RETRY_QUEUED_SEP": ", ",
   "facade.REUSE_OPT": "--reuse",
   "facade.REVIEWER": "reviewer",
-  "facade.REVIEWER_ENV_GATE": "gate",
   "facade.REVIEWER_LINES": [
    {
     "flags": 32,
@@ -3564,7 +3444,6 @@
    "lp",
    "local.py"
   ],
-  "facade.SECRET_SCAN_CONFIG_KEY": "secret_scan_config",
   "facade.SECRET_SCAN_TIMEOUT_S": 120,
   "facade.SEC_AUDIT_CONTENT": "\\b(subprocess|os\\.system|Popen|exec[lv]?p?e?\\(|eval\\(|child_process|Command::new|shell=True|password|secret|api[_-]?key|token|https?://|socket|bind\\(|chmod|os\\.environ|getenv|innerHTML|dangerouslySetInnerHTML|pickle\\.loads|yaml\\.load|unsafe\\s*\\{|fetch\\(|requests\\.post|rmtree)|\\.\\./|os\\.path\\.join|<\\w+>[\\\"']\\s*\\+|\\bselect\\b.+\\bfrom\\b|\\binsert\\s+into\\b|[\\\"'](?:rm|bash|sh|curl|wget)\\s[^\\\"']*[\\\"']\\s*\\+|\\bre\\.(?:search|match|fullmatch|compile|findall)\\(|\\.loads\\(|fromstring\\(|literal_eval\\(|\\.(?:remove|unlink|rename)\\(|write_text\\(|\\b(?:alter|create|drop)\\s+table\\b|schema|migrat|format_version|save_format|id_format|auth|urlopen\\(|urllib\\.request|httpx\\.",
   "facade.SEC_AUDIT_PATHS": [
@@ -3821,7 +3700,6 @@
   "facade.SNAPSHOT_SUFFIXES_KEY": "snapshot_suffixes",
   "facade.SNIP_WRAPPER": "snip",
   "facade.SOURCE_BLOCK": "block",
-  "facade.SOURCE_GUARD_TESTS_KEY": "source_guard_tests",
   "facade.SOURCE_TEXT": "text",
   "facade.SPEC_CONFLICT": "SPEC-CONFLICT",
   "facade.SQUASH_MSG_FILE": "SQUASH_MSG",
@@ -3908,7 +3786,6 @@
   "facade.TASK_STATE_DONE": "done",
   "facade.TASK_STATE_FAILED": "failed",
   "facade.TASK_STATE_OPEN": "open",
-  "facade.TESTCMD_HINT_KEY": "test_command_hint",
   "facade.TESTCMD_WARN_PREFIX": "testcmd:",
   "facade.TESTER": "tester",
   "facade.TESTRUNNER_PREFIX": "testrunner:",
@@ -3920,9 +3797,6 @@
   "facade.TESTRUNNER_PROBE_TIMEOUT_S": 30,
   "facade.TESTRUNNER_WORKING_FORM": "uv run --with pytest python -m pytest",
   "facade.TESTRUN_MISSING_RUNNER_EXIT": 127,
-  "facade.TESTRUN_SYNC_SETTING": "testrun_sync_cmd",
-  "facade.TEST_BAN_KEY": "test_ban",
-  "facade.TEST_BAN_PREFIX": "testban:",
   "facade.TEST_COMMENT_PREFIX": "test-comment:",
   "facade.TEST_COMMENT_RE": "'[^']*'|\"[^\"]*\"|(\\s#)",
   "facade.TEST_CONFIG_PREFIX": "test-config:",
@@ -3939,8 +3813,6 @@
    "headless"
   ],
   "facade.TEST_NAME_RE": "(?i)(?:^|[._-])(?:tests?|spec)(?:[._-]|$)",
-  "facade.TEST_ROOTS_KEY": "test_roots",
-  "facade.TEST_ROOT_PREFIX": "testroot:",
   "facade.TEST_RUNNERS": [
    "(?:(?:python3?\\s+(?:-\\w+\\s+)*)?[\\\"']?\\S*qrun\\.py[\\\"']?|(?:\\S*/)?cs\\-qrun)",
    "(?:\\S*/)?node\\s+--test",
@@ -3969,8 +3841,6 @@
    "PIPELINE_TEST_WORKERS",
    "PYTEST_XDIST_AUTO_NUM_WORKERS"
   ],
-  "facade.TEST_WRAP_KEY": "test_wrap",
-  "facade.TEST_WRAP_PREFIX": "testwrap:",
   "facade.TIMEOUT_VALUE_FLAGS": {
    "set": [
     "--kill-after",
@@ -4015,17 +3885,6 @@
    "*.svelte",
    "*.wasm"
   ],
-  "facade.UI_SHARED_STYLE_GLOBS": [
-   "*.css",
-   "*.scss",
-   "*.sass",
-   "*.less",
-   "*theme*",
-   "*style*"
-  ],
-  "facade.UI_SHOTS_CMD_KEY": "ui_shots_cmd",
-  "facade.UI_SHOTS_DIR_DEFAULT": "ui-shots",
-  "facade.UI_SHOTS_DIR_KEY": "ui_shots_dir",
   "facade.UNCLEAR_REASONS": [
    "no clear verdict",
    "no report file written",
@@ -4046,7 +3905,6 @@
    "cache_write"
   ],
   "facade.UV_BIN_ENV": "UV_BIN",
-  "facade.UX_EXTENSION_DIR_KEY": "ux_extension_dir",
   "facade.UX_FLOWS_KEY": "ux_flows",
   "facade.UX_FLOW_ACTIONS": [
    "click",
@@ -4159,52 +4017,22 @@
   "facade.WAVE_STEP_CAP": 500,
   "facade.WAVE_UNLIMITED": 1000000,
   "facade.WEBTEST_AGAIN_SUFFIX": "-2",
-  "facade.WEBTEST_AVAILABLE_KEY": "webtest_tools_available",
   "facade.WEBTEST_BATCH": 4,
   "facade.WEBTEST_BATCH_SUFFIX": "-b",
   "facade.WEBTEST_EFFORT": "medium",
-  "facade.WEBTEST_FALLBACK_KEY": "webtest_fallback_cmd",
   "facade.WEBTEST_FIX_SUFFIX": "-f",
   "facade.WEBTEST_MODEL": "sonnet",
   "facade.WEBTEST_MODEL_KEY": "webtest_model",
   "facade.WEBTEST_NO_TOOLS_RE": "no browser tools",
-  "facade.WEBTEST_REQUIRES_KEY": "webtest_requires_tools",
-  "facade.WEBTEST_SKIP_LINE": "UNVERIFIED-WEB: skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand or set `webtest_tools_available` true where a browser MCP exists.",
+  "facade.WEBTEST_SKIP_LINE": "UNVERIFIED-WEB: skipped: no browser tools ({tools}) in headless sessions; the UI of tasks {ids} was not checked in a browser. Check it by hand, install Chrome or Chromium and node on this host, or name a chrome-devtools server with --mcp-config in WAVE_CLAUDE_FLAGS.",
   "facade.WEBTEST_SKIP_MARK": "UNVERIFIED-WEB",
   "facade.WEBTEST_STEP": "final-webtest",
-  "facade.WEBTEST_TOOLS_KEY": "webtest_tools_listed",
-  "facade.WEBTEST_TOOL_PREFIXES": [
-   "mcp__chrome-devtools"
-  ],
   "facade.WEBTEST_WARN_PREFIX": "webtest:",
   "facade.WEBTEST_WIDTHS": "phone 390px and desktop 1280px",
   "facade.WEB_CHECK_SKIP_KEY": "web_check_skip_paths",
   "facade.WEB_TESTER": "web-tester",
   "facade.WHY_MAX": 300,
   "facade.WIP_SUBJECT": "wip(dev): {task} session cut with no report, work in progress",
-  "facade.WIRING_ALIAS_PREFIXES": [
-   "@/"
-  ],
-  "facade.WIRING_DIRS_KEY": "wiring_dirs",
-  "facade.WIRING_IMPORT_LINE_RE": "^\\s*(?:\\}\\s*)?(?:from\\s|import\\b|export\\b.*\\bfrom\\b|(?:const|let|var)\\s.*\\brequire\\s*\\(|require\\s*\\(|(?:await\\s+)?import\\s*\\()",
-  "facade.WIRING_NONE_TEXT": "No orphans: every new file under wiring_dirs has an importer.\n",
-  "facade.WIRING_ORPHAN_LINE": "- orphan: {}",
-  "facade.WIRING_PREFIX": "wiring:",
-  "facade.WIRING_PY_EXT": ".py",
-  "facade.WIRING_PY_FROM_RE": "^\\s*from\\s+([\\w.]+)\\s+import\\s+(.+)$",
-  "facade.WIRING_PY_IMPORT_RE": "^\\s*import\\s+([\\w.]+)",
-  "facade.WIRING_QUOTED_RE": "['\"]([^'\"]+)['\"]",
-  "facade.WIRING_SOURCE_EXTS": [
-   ".py",
-   ".ts",
-   ".tsx",
-   ".js",
-   ".jsx",
-   ".mjs",
-   ".cjs"
-  ],
-  "facade.WIRING_SPLIT_RE": "[^\\w-]+",
-  "facade.WIRING_TEST_RE": "(^|/)(test_[^/]*|[^/]*\\.(test|spec)\\.[^/]+)$|(^|/)tests?/",
   "facade.WORKTREES_KEY": "worktrees",
   "facade.WORKTREE_CWD_AGENTS": [
    "dev"
@@ -4261,9 +4089,6 @@
   "facade.driver_gates_on": {
    "function": "driver_gates_on"
   },
-  "facade.each_of": {
-   "function": "each_of"
-  },
   "facade.env": {
    "module": "pipeline.configuration.env"
   },
@@ -4281,9 +4106,6 @@
   },
   "facade.gate_runs": {
    "module": "pipeline.configuration.gate_runs"
-  },
-  "facade.gate_usage_of": {
-   "function": "gate_usage_of"
   },
   "facade.gates_of": {
    "function": "gates_of"
@@ -4329,9 +4151,6 @@
   },
   "facade.non_negative": {
    "function": "non_negative"
-  },
-  "facade.openapi_pin": {
-   "function": "openapi_pin"
   },
   "facade.ops_flags": {
    "function": "ops_flags"
@@ -4393,12 +4212,6 @@
   "facade.re": {
    "module": "re"
   },
-  "facade.regenerate_rows": {
-   "function": "regenerate_rows"
-  },
-  "facade.registry_files_of": {
-   "function": "registry_files_of"
-  },
   "facade.release_branch": {
    "function": "release_branch"
   },
@@ -4413,9 +4226,6 @@
   },
   "facade.repo_dir": {
    "function": "repo_dir"
-  },
-  "facade.repo_dirs": {
-   "function": "repo_dirs"
   },
   "facade.repo_path": {
    "function": "repo_path"
@@ -4465,23 +4275,11 @@
   "facade.ui_paths": {
    "function": "ui_paths"
   },
-  "facade.ux_extension_dir": {
-   "function": "ux_extension_dir"
-  },
   "facade.ux_flows": {
    "function": "ux_flows"
   },
-  "facade.webtest_fallback_cmds": {
-   "function": "webtest_fallback_cmds"
-  },
-  "facade.webtest_listed_tools": {
-   "function": "webtest_listed_tools"
-  },
   "facade.webtest_model": {
    "function": "webtest_model"
-  },
-  "facade.webtest_tools_missing": {
-   "function": "webtest_tools_missing"
   },
   "facade.work_branch": {
    "function": "work_branch"

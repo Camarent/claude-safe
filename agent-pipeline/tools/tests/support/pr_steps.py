@@ -62,7 +62,7 @@ class Base(unittest.TestCase):
         self.log = os.path.join(self.root, "gh.log")
         os.environ["PATH"] = bin_ + os.pathsep + os.environ["PATH"]
         os.environ["GH_LOG"] = self.log
-        Path(self.d, "pipeline.json").write_text('{"qualityrun": false, "testrun": false}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"qualityrun": false, "testrun": false}', encoding="utf-8")
 
     def add_origin(self):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "master", self.origin], check=True)
@@ -135,7 +135,7 @@ class FlowTest(Base):
 
     def test_pr_false_disables_pr_steps(self):
         self.add_origin()
-        Path(self.d, "pipeline.json").write_text('{"pr": false, "qualityrun": false, "testrun": false}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"pr": false, "qualityrun": false, "testrun": false}', encoding="utf-8")
         seen, r = self.sequence()
         self.assertFalse([x for x in seen if x.startswith("pr-")])
         self.assertIn("master-merged", seen)  # the landed script step, not a lead ask

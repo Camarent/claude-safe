@@ -30,7 +30,7 @@ class MergePartialConflict(unittest.TestCase):
         self.m = f"{self.t}/main"
         os.makedirs(f"{self.m}/{NESTED}")
         os.makedirs(f"{self.t}/.work/s")
-        json.dump({"repo": "main", "branch_work": "dev", "nested_repo_dir_prefix": "workspace/"}, open(f"{self.t}/pipeline.json", "w"))
+        json.dump({"repo": "main", "branch_work": "dev", "nested_repo_dir_prefix": "workspace/"}, open(f"{self.t}/pipeline.local.json", "w"))
         for r in (self.m, f"{self.m}/{NESTED}"):
             sh("-C", r, "init", "-q", "-b", "dev")
             open(f"{r}/f", "w").write("x")

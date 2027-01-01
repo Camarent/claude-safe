@@ -3,7 +3,6 @@ steps_review GATES_LINE, DIFF_SHA_RE and nit_only): stored marks decide although
 marks gives the old text reading; a replanned report keeps the stored route; a retry's newest report decides; the route of one event does
 not depend on the other events' order or on the task's wave."""
 
-import hashlib
 import os
 import sys
 import tempfile
@@ -14,9 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import e1, steps, steps_gate, steps_review
-from pipeline.configuration import BLOCKED, DONE, ESCALATE, EV_DISPATCH, EV_REPORT, FAIL, PASS
-from pipeline.configuration.event_causes import CAUSE_PREREVIEW, EVENT_CAUSE_KEY
-from pipeline.configuration.limits import DIFF_SHA_LEN
+from pipeline.configuration import BLOCKED, DONE, ESCALATE, EV_REPORT, FAIL, PASS
 from pipeline.configuration.status_marks import EVENT_MARKS_KEY
 from pipeline.report_marks import text_marks
 
@@ -160,27 +157,6 @@ class ReviewReadersTest(unittest.TestCase):
         ):
             self.assertEqual(steps_review._gates_rework(self.a, self.task, [plain], "r1"), DISP_RESULT)
         self.disp.assert_called_once()
-
-    def _pre_fail(self, name, stored=None):
-        """A pre-review dispatch and its FAIL report (the file has no diff-sha line)."""
-        dispatch = {"ev": EV_DISPATCH, "task": "task-1", "id": name, "role": "script", EVENT_CAUSE_KEY: CAUSE_PREREVIEW}
-        report = _event(self.d, name, "VERDICT: FAIL\n", FAIL, role="script", stored=stored)
-        report["task"] = "task-1"
-        return [dispatch, report]
-
-    def test_stored_diff_sha_decides_when_file_lacks_the_line(self):
-        sha = hashlib.sha256(DIFF.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN]
-        evs = self._pre_fail("pre-1.md", stored=f"diff-sha: {sha}\n")
-        with mock.patch.object(steps_review, "task_diff", return_value=DIFF):
-            self.assertTrue(steps_review._prereview_done(self.a, self.task, evs))
-
-    def test_event_without_marks_diff_sha_reads_the_text(self):
-        sha = hashlib.sha256(DIFF.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN]
-        with mock.patch.object(steps_review, "task_diff", return_value=DIFF), mock.patch.object(steps_review, "_files_unchanged", return_value=False):
-            self.assertFalse(steps_review._prereview_done(self.a, self.task, self._pre_fail("pre-2.md")))
-            evs = self._pre_fail("pre-3.md")
-            Path(evs[1]["file"]).write_text(f"VERDICT: FAIL\ndiff-sha: {sha}\n", encoding="utf-8")
-            self.assertTrue(steps_review._prereview_done(self.a, self.task, evs))
 
     def test_stored_nit_only_decides_when_file_lacks_the_nit_text(self):
         last = _event(self.d, "rev-n1.md", REAL, FAIL, role="reviewer", stored=NITS)

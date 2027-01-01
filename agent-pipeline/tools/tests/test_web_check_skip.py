@@ -33,7 +33,7 @@ class _Base(unittest.TestCase):
         os.environ.pop(ENV_DRY_NO_CCN, None)
 
     def write_config(self, value):
-        Path(self.repo, "pipeline.json").write_text(f'{{"{WEB_CHECK_SKIP_KEY}": {value}}}', encoding="utf-8")
+        Path(self.repo, "pipeline.local.json").write_text(f'{{"{WEB_CHECK_SKIP_KEY}": {value}}}', encoding="utf-8")
 
     def commit(self, name, text="x\n"):
         path = Path(self.repo, name)

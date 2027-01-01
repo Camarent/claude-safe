@@ -26,7 +26,6 @@ from .limits import (
     MAX_ROUNDS,
     MAX_TRIES,
     MUTATION_GATE_TIMEOUT_S,
-    PREREVIEW_FREE_ROUNDS,
     RUN_MEMORY_SHARE,
     SCRIPT_TIMEOUT_S,
     SESSION_TIMEOUT_S,
@@ -204,7 +203,6 @@ GUARD_COMMANDS = (
     "cs-model-guard",
 )  # hook guards settings.json runs; each must be on PATH (preflight.py, the hook's command -v)
 GUARD_INSTALL_FIX = "install the guard wrappers and put them on PATH"  # fix line for a missing guard (preflight.py, settings.json hook messages)
-JOB_CHECK_WHY = "job check: the job worktree check (job_check_cmd) run by script after a dev DONE; FAIL goes back to the dev"  # the `why` of the job-check dispatch (steps_review.py)
 
 RUFF_BASELINE_DIR = ".ruff-baseline"  # repo-relative folder: one baseline file per rule code (ruff_baseline.py)
 SHARED_LIST_DIRS = (RUFF_BASELINE_DIR,)  # folders of shared list files (tasks only delete their own lines): never a path conflict, never a depends
@@ -280,7 +278,6 @@ _SETTINGS = {
     "GATE_GROUP_MAX_WORKERS": (GATE_GROUP_MAX_WORKERS, "gate_group_max_workers", _max_parallel, True),
     "MAX_TRIES": (MAX_TRIES, "max_tries", _tries, True),
     "MAX_ROUNDS": (MAX_ROUNDS, "max_rounds", _tries, True),
-    "PREREVIEW_FREE_ROUNDS": (PREREVIEW_FREE_ROUNDS, "prereview_free_rounds", _tries, True),
     "GATE_FREE_ROUNDS": (GATE_FREE_ROUNDS, "gate_free_rounds", _retries, True),
     "OVERLOAD_WAITS_S": (OVERLOAD_WAITS_S, "overload_waits_s", _waits, False),
     "HEARTBEAT_S": (HEARTBEAT_S, "heartbeat_s", positive, True),

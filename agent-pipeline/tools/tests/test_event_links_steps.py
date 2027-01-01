@@ -10,7 +10,6 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import (
     CAUSE_ESCALATION_GATE,
-    CAUSE_JOB_CHECK,
     CAUSE_SCOPE,
     DEV,
     DONE,
@@ -19,13 +18,12 @@ from pipeline.configuration import (
     EVENT_ANSWERS_KEY,
     EVENT_CAUSE_KEY,
     FAIL,
-    JOB_CHECK_CMD_KEY,
     PASS,
     REVIEWER,
 )
 from pipeline.steps import _reviewer_before, _script_followup
 from pipeline.steps_gate import _gate_after_failure
-from pipeline.steps_review import _job_check_script, _scope_script
+from pipeline.steps_review import _scope_script
 
 TASK = {"id": "t1"}
 
@@ -121,24 +119,10 @@ class PassedGatePlansTheStepAgain(unittest.TestCase):
 
 class ScriptScansByKey(unittest.TestCase):
     def setUp(self):
-        self.project = mock.patch("pipeline.steps_review.project", return_value={JOB_CHECK_CMD_KEY: "make check"}).start()
+        self.project = mock.patch("pipeline.steps_review.project", return_value={}).start()
         self.job_info = mock.patch("pipeline.steps_review.job_info", return_value={"root": "/wt"}).start()
         self.tool_cmd = mock.patch("pipeline.steps_review.tool_cmd", return_value="tool").start()
         self.addCleanup(mock.patch.stopall)
-
-    def test_job_check_key_on_last_dev_done_skips_it(self):
-        # the job check's key names dv2, the last dev DONE; it stands before dv2, so position would run it again
-        log = [_disp("j1", "script", answers="dv2", cause=CAUSE_JOB_CHECK), _rep("dv2", DEV, DONE)]
-        self.assertIsNone(_job_check_script(_a(log), TASK, log, "rid"))
-
-    def test_job_check_without_key_position_skips_after_done(self):
-        log = [_rep("dv2", DEV, DONE), _disp("j1", "script", cause=CAUSE_JOB_CHECK), _rep("j1", "script", PASS)]
-        self.assertIsNone(_job_check_script(_a(log), TASK, log, "rid"))
-
-    def test_job_check_retry_key_on_earlier_done_runs_again(self):
-        # the key names dv1, an earlier dev DONE: the check did not run for the new dv2, so it runs again
-        log = [_rep("dv1", DEV, DONE), _disp("j1", "script", answers="dv1", cause=CAUSE_JOB_CHECK), _rep("dv2", DEV, DONE)]
-        self.assertIsNotNone(_job_check_script(_a(log), TASK, log, "rid"))
 
     def test_scope_key_on_last_dev_done_skips_it(self):
         log = [_disp("s1", "script", answers="dv2", cause=CAUSE_SCOPE), _rep("dv2", DEV, DONE)]

@@ -26,7 +26,7 @@ class CommitExecBitTest(unittest.TestCase):
         git(self.d, "config", "user.name", "T")
         git(self.d, "config", "user.email", "t@example.com")
         git(self.d, "config", "commit.gpgsign", "false")
-        Path(self.d, "pipeline.json").write_text('{"docs_dir": "docs"}')
+        Path(self.d, "pipeline.local.json").write_text('{"docs_dir": "docs"}')
         Path(self.d, "old.sh").write_text("#!/bin/sh\necho old\n")
         Path(self.d, "keep.txt").write_text("x")
         git(self.d, "add", "-A")

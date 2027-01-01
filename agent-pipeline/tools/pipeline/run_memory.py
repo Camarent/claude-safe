@@ -1,4 +1,4 @@
-"""Memory limit of one gate or test run: qrun and the pre-review test run stop a command whose process tree holds more than its share of the host
+"""Memory limit of one gate or test run: qrun and the related-tests check stop a command whose process tree holds more than its share of the host
 memory, so the run fails alone and the kernel never has to pick a victim among the session, the loop and the driver."""
 
 import contextlib

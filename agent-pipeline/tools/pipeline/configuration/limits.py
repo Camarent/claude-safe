@@ -23,24 +23,18 @@ NIT_TIER_ROUNDS = (
 DOCFIX_REPEAT_FAILS = 2  # failed review reports in a row that must repeat the same docs-only one-line finding before the docs fix runs by script
 REVIEW_SKIP_RC = 3  # `lp review` exit code for "skipped: diff too big"; callers treat it as no review, never as FAIL
 LOCAL_CONTEXT_TOKENS = 131072  # the Strata launch `--max-context`: one request must fit it
-LOCAL_ANSWER_TOKENS = 5000  # thinking + answer budget of a pre-review call
+LOCAL_ANSWER_TOKENS = 5000  # thinking + answer budget of an `lp review` call
 LOCAL_PROMPT_OVERHEAD_TOKENS = 4000  # rules, criteria and brief around the reviewed text
 EST_ASCII_CHARS_PER_TOKEN = 3.5  # pipeline.util.est_tokens: ASCII text; any other character counts as one token (conservative)
-PREREVIEW_INPUT_TOKENS = min(
+LOCAL_REVIEW_INPUT_TOKENS = min(
     int((LOCAL_CONTEXT_TOKENS - LOCAL_ANSWER_TOKENS - LOCAL_PROMPT_OVERHEAD_TOKENS) * 0.85), 40_000
-)  # est. tokens one pre-review call may send; start conservative; raise after timing real inputs (5k/20k/50k/90k tokens) on an idle
+)  # est. tokens one `lp review` call may send; start conservative; raise after timing real inputs (5k/20k/50k/90k tokens) on an idle
 # model; the computed figure (window - answer - prompt - 15% safety, 103762) is the hard ceiling; more is SKIPPED, never chunked
-PREREVIEW_DIFF_CHARS = int(
-    PREREVIEW_INPUT_TOKENS * EST_ASCII_CHARS_PER_TOKEN
-)  # prereview.py: diff chars read per repo from the job worktree: a longer one is over the token budget anyway, so a cut diff is skipped, not reviewed half
-PREREVIEW_FINDINGS_MAX = 20  # findings one pre-review call may report
-PREREVIEW_LP_TIMEOUT_S = (
-    900  # prereview.py: one `lp review`/`lp judgefiles` call: slot wait + a ~100k-token prefill (the model request itself times out at 600 s in askmodel)
-)
-PREREVIEW_GIT_TIMEOUT_S = 60  # prereview.py: `git diff HEAD` of an uncommitted task
-PREREVIEW_FILE_EXTS = (".md", ".txt", ".tsv", ".csv", ".json", ".jsonl")  # prereview.py file mode: deliverable files it judges (scripts and tests are not)
-REASON_CUT = 200  # prereview.py: chars of an lp review note kept in a skip or unclear reason
-DIFF_SHA_LEN = 16  # prereview.py and steps.py: hex chars of the diff hash that marks an unchanged diff
+TASK_DIFF_MAX_CHARS = 140_000  # diff chars the script checks read per repo from the job worktree (worktrees.task_diff, testrun.job_diff)
+LOCAL_REVIEW_FINDINGS_MAX = 20  # findings one `lp review` call may report
+TASK_DIFF_GIT_TIMEOUT_S = 60  # worktrees.uncommitted_diff: `git diff HEAD` of an uncommitted task
+REVIEW_CHECK_FREE_ROUNDS = 2  # free dev rounds one script check before the review (related tests, empty diff, report preflight) may ask for, per task
+DIFF_SHA_LEN = 16  # taskgates.py: hex chars of the hash that marks unchanged content
 PIPELINE_EXCLUDES = (
     "pipeline.json",
     "AUDIT.md",
@@ -146,9 +140,6 @@ SHELL_BUILTINS = frozenset(
 PYTHON_MODULE_PROBES = ("pytest",)  # prepare_repo.py: `<python> -m <module>` in a gate -> that interpreter must import the module
 # prepare_repo.py: how to fix a missing tool
 PATH_HINT = "put it on the driver's PATH (install it there, or `export PATH=<its folder>:$PATH` before starting the driver)"
-PREREVIEW_SKIP_REVIEWER, PREREVIEW_SKIP_ASK = "reviewer", "ask_main"  # values of the `prereview_skip` setting
-ENV_PREREVIEW_SKIP = "PIPELINE_PREREVIEW_SKIP"  # env override of `prereview_skip`
-PREREVIEW_FREE_ROUNDS = 2  # pre-review FAILs per task that go back to the dev for free, then the paid reviewer runs; minimum 1: 0 skips the script checks
 CHANGELOG_DIFF_FLAG = "--unified=0"  # git diff flag of the PR body changelog read: changed lines only, no context lines
 GATE_FREE_ROUNDS = 2  # task gate runs per task that may go red and back to the dev without costing a dev try; the next red goes to one Sonnet dev run,
 # a red after that to the lead
@@ -174,13 +165,9 @@ CI_EMPTY_POLLS = 3  # fallback CI wait: reads that may return no run (not regist
 CI_RUNS_LIMIT = 50  # fallback CI wait: workflow runs read per commit
 CI_DENIED_MSG = "Resource not accessible by personal access token"  # gh stderr when the token cannot read check runs (fine-grained tokens have no checks:read)
 GATE_GROUP_MAX_WORKERS = 4  # tool setting gate_group_max_workers: commands of one `parallel` group that run at the same time; a bigger group runs in waves
-GATE_WATCH_MAX_ENTRIES = 5000  # audit/gatewatch.py: files recorded per snapshot of a `gate_watch` folder (a bigger folder is cut and the report says so)
-GATE_WATCH_GREP_FILES = 50  # audit/gatewatch.py: most files that name a changed path that are read to say which path they name
-GATE_WATCH_FILE_BYTES = 200_000  # audit/gatewatch.py: bytes read of each such file
-GATE_WATCH_SHOW = 10  # audit/gatewatch.py: changed paths one gate report lists
 GATE_ENV_NAMES = ("TZ", "TMPDIR", "HOME", "PATH")  # a red task gate report lists these environment variables ...
 GATE_ENV_PREFIXES = ("GIT_", "WT_")  # ... and every variable that starts with one of these (plus the names in the project's `test_env`)
-# the share of the host memory one qrun or pre-review test command (its whole process tree) may hold before it is stopped; tool setting run_memory_share
+# the share of the host memory one qrun command or test run (its whole process tree) may hold before it is stopped; tool setting run_memory_share
 RUN_MEMORY_SHARE = 0.4
 RUN_MEMORY_FREE_SHARE = 0.05  # with less than this share of the host memory free, one command may hold only run_memory_share divided by GATE_SLOTS_DEFAULT:
 # several commands, each under its own limit, can together fill the host
@@ -206,7 +193,6 @@ ACCEPTANCE_REVIEW_AGENT = "reviewer"  # agent that checks the MANUAL items
 ACCEPTANCE_FILE = "acceptance.md"  # written to .work/<stage>/: one line per checklist item
 ACCEPTANCE_CMD_TIMEOUT_S = 900  # one acceptance command (qrun kills its process group at this limit): default of tool setting acceptance_timeout_s
 ACCEPTANCE_TAIL_LINES = 3  # last output lines kept per command in acceptance.md
-ACCEPTANCE_TIMING_FLAG_KEY = "acceptance_timing_flag"  # pipeline.json: flag appended to the project test command in the acceptance command lines
 ACCEPTANCE_TIMINGS_LOG = "acceptance-timings-{n}.log"  # full output of each flagged acceptance command, in the stage reports folder
 RETRO_DIR = "retro"  # under .work/<stage>/: the retro inputs the pipeline writes (pipeline/slow_suite.py)
 SLOW_SUITE_FILE = "slow-suite.jsonl"  # .work/<stage>/retro/: one row per acceptance command that hit its time limit
@@ -408,6 +394,7 @@ GATE_MODE_FLAG_RE = r"(?<![\w-])--[a-z][a-z-]*(?![\w-])"  # one mode flag of a g
 GATE_MODE_FULL = "full"  # gate mode of a command or script that names no mode flag
 HEADER_LINES_MAX = 10  # first lines of a script scanned for the modes its header lists
 EV_GATE_CMD = "gate_cmd"  # metrics.jsonl: one record per gate command run by the task gates or a wave merge (gate name, exit code, seconds)
+EV_PUBLISHED = "published"  # metrics.jsonl: a `run` target of the `publish` block was published (target); a retry of the step does not run it again
 EV_RETRY_REFRESH = "retry_refresh"  # orch.jsonl: `retry` rebased the job branch (or dropped leftovers); no verdict, so history() must not end on it
 EV_PROVIDER_FALLBACK = "provider_fallback"  # orch.jsonl: a session of a non-claude provider failed cleanly and reran on claude (provider, role, dispatch); the
 # retro counts them per provider

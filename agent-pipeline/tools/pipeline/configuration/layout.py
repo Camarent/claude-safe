@@ -41,12 +41,16 @@ GATE_ARTIFACT_DIR = (
 GATE_ARTIFACT_LINE = "gate artifacts: {}"  # the last line of a red task gate report: the absolute run folder of the kept artifacts
 CHAIN_FILE = "chain.md"  # the stage's dispatch chain summary inside WORK_DIR, written by orch.py
 FEATURE_HANDOFF_FILE = "ESCALATE.md"  # the planner's handoff to the stronger model, inside the feature's WORK_DIR folder
-PUBLISH_RE = r"^\s*PUBLISH\s*:\s*\S"  # the line naming artifact URLs to republish: in the request and in TASKS.md (driver republish step, plan check)
-PUBLISH_LINE_RE = r"^\s*PUBLISH\s*:(.*)$"  # group 1 = the text after `PUBLISH:` (the URLs), matched per line
-PUBLISH_KEY = "publish"  # the PROJECT_DEFAULTS key: {artifact_url: {"cwd", "build", "page", "files"}} (publish_entries)
-PUBLISH_CWD, PUBLISH_BUILD, PUBLISH_PAGE, PUBLISH_FILES = "cwd", "build", "page", "files"  # keys of one publish entry
-PUBLISH_OUT = "{out}"  # placeholder in a `build` string: replaced by the stage scratch dir (absolute, shell-quoted)
-PUBLISH_NO_CHAIN = "&&"  # a `build` string must be one command: chaining is refused
+PUBLISH_RE = r"^\s*PUBLISH\s*:\s*\S"  # the line naming the targets to publish: in the request and in TASKS.md (driver publish steps, plan check)
+PUBLISH_LINE_RE = r"^\s*PUBLISH\s*:(.*)$"  # group 1 = the text after `PUBLISH:` (names of targets, or their addresses), matched per line
+PUBLISH_KEY = "publish"  # the PROJECT_DEFAULTS key: {name: target} (publish_entries)
+PUBLISH_CWD, PUBLISH_BUILD = "cwd", "build"  # keys of every publish target
+PUBLISH_RUN, PUBLISH_URL = "run", "url"  # keys of a target that a command publishes: the command, and the address where the result shows
+PUBLISH_ARTIFACT, PUBLISH_PAGE, PUBLISH_FILES = "artifact", "page", "files"  # keys of a target that is an artifact: its URL, its page and its other files
+PUBLISH_NAME_RE = r"[\w.][\w.-]*"  # a target name: one word of a `PUBLISH:` line; no leading `-`, a command would read it as an option
+PUBLISH_OUT = "{out}"  # placeholder in `build`, `run`, `page` and `files`: replaced by the stage scratch dir (absolute, shell-quoted in a command)
+PUBLISH_NO_CHAIN = "&&"  # a `build` or `run` string must be one command: chaining is refused
+PUBLISH_SCRIPT_CMD = "publish"  # the ops_steps.py command that publishes the targets with a `run` command
 EXIT_OK = 0  # exit code of plan.py / wave.py when a run finishes
 EXIT_LIMIT = 3  # exit code of plan.py / wave.py when a run stops at a limit (max-dispatches, plan-review fix rounds and the like)
 EXIT_BLOCKED = 4  # exit code of plan.py / wave.py when a run stops blocked (back to the lead)
@@ -197,9 +201,6 @@ ADDENDUM_TIME_FORMAT = "%Y-%m-%d %H:%M UTC"  # the {when} stamp of an addendum h
 PREFLIGHT_MARKER = "preflight-green.json"  # inside the feature's WORK_DIR folder: {"head": sha} of the commit whose gates ran green
 PREFLIGHT_MSG_MAX = 1500  # most characters of the red-base message printed
 PREFLIGHT_DETAIL_LINES = 4  # output lines kept per failing gate in the red-base message
-MISSING_BINARY_MARK = "must be installed"  # a failing gate line with this text and a configured binary name = a missing binary
-MISSING_BINARIES_KEY = "missing_binaries"  # the PROJECT_DEFAULTS key above
-RED_BASE_MISSING_LINE = "missing binaries: {names} (install them, then rerun)"  # red-base message line naming the missing binaries
 RED_BASE_LAST_LINE = "blocked: base is red: {gate}; fix the base first"  # the last line of the red-base message
 RED_BASE_TIMEOUT_LAST_LINE = "blocked: base gates timed out: {gate}; raise {env} (seconds per gate) or speed the gate up"  # the last line of the red-base message when every bad gate hit its time limit (no red test on the base)
 KNOWN_RED_FAILED_RE = r"^FAILED (\S+)"  # a pytest short-summary line; group 1 = the failed test id
@@ -213,8 +214,7 @@ DOCS_LINKS_CMD_KEY = "docs_links_cmd"  # the PROJECT_DEFAULTS key: the links com
 DOCS_LINKS_FALLBACK = (
     f"{PIPELINE_SRC_DIR}/tools/docs_links.py"  # stdlib link checker (python3 -I, FILE args): named by prepare-repo when docs_links_cmd is not runnable
 )
-JOB_CHECK_CMD_KEY = "job_check_cmd"  # the PROJECT_DEFAULTS key above: the check run in the job worktree after a dev report (worktree_check.py)
-JOB_CHECK_TAIL_LINES = 40  # output lines a red job check names in its FAIL verdict (the tail of its output)
+CHECK_TAIL_LINES = 40  # output lines a red script check names in its FAIL verdict (the tail of its output)
 DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
 DEV_FIX_CMD_KEY = "dev_fix_cmd"  # the PROJECT_DEFAULTS key above: the autofix `wt.py commit` runs on the changed files before the commit
 DEV_END_CHECK_CMD_KEY = "dev_end_check_cmd"  # the PROJECT_DEFAULTS key above: the quick check `wt.py commit` runs after the dev's commit
@@ -226,8 +226,6 @@ FENCE_MIN_CLOSE_END = 2  # util.split_fence strict: the closing fence index is p
 
 # the repo, worktree and launcher entries of PROJECT_DEFAULTS; defaults.py merges this dict in
 __project_defaults__: dict = {
-    "repo": None,  # repo folder below the workspace; None = autodetect the one that holds AUDIT.md
-    "repos": None,  # all repo folders below the workspace for the phase digest (git diff --stat each); None = just `repo`
     "audit_file": "AUDIT.md",
     "nested_repo_excludes": [],  # globs (repo-relative) written to every nested git repo's .git/info/exclude and .gitignore by prepare-repo, e.g. ["materials/", "sources/*/pages/"]; [] = none
     "nested_repo_dir_prefix": "",  # prefix (ends with "/") of the dirs that are nested repos a job worktree cannot hold, e.g. "workspace/"; a Predicted path or Test text naming one is a plan problem (only a lead step, `owner: ops`, may name it) and a task naming one without a git repo stops; "" = rule off
@@ -235,23 +233,16 @@ __project_defaults__: dict = {
     # command the final-docs writer runs to find and fix links a refactor broke; "" = no links step in the docs brief and no links rule for cleanup tasks
     DOCS_LINKS_CMD_KEY: "",
     "changelog_file": "CHANGELOG.md",  # repo-relative changelog whose added lines the PR body lists as user-visible effects (pr_body.py)
-    "roadmap_file": "",  # repo-relative roadmap file (task 13 reads it); "" = none
     "branch_work": "stage/{feature}",  # tasks are merged and tested here; {feature} = feature (or stage) name; a fixed name wins
     "branch_release": None,  # the lead merges work -> release; only release is pushed. None = detected per repo (release_branch); project() fills the main repo's
     "seed_build": [],  # repo-relative build outputs copied (mtime kept) from the main checkout into each new worktree, so tests work before the first build; [] = none
     "worktree_setup": [],  # commands (venv, npm ci) run with sh -c in each NEW job worktree right after it is created, so a dev starts with a ready environment; a failing one removes the worktree and stops task creation; [] = none
     "worktree_setup_timeout": 900,  # seconds one worktree_setup command may run
-    "worktree_requirements": [],  # repo-relative pip requirements globs (e.g. requirements*.txt) installed with `python -m pip install -r` into each NEW job worktree's venv after worktree_setup; a missing file is skipped; [] = none
-    "worktree_venv_python": ".venv/bin/python",  # repo-relative python of the job worktree's venv (made by worktree_setup); the worktree_requirements installs run with it; a missing one fails the setup
-    JOB_CHECK_CMD_KEY: None,  # command that checks the job worktree after a dev report (worktree_check.py); a red exit sends the dev back with its output tail; None = off
     DEV_FORMAT_CMD_KEY: None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
     # command that fixes format and safe lint findings, run by `wt.py commit` in the job worktree before the commit; {files} = the changed files; None = off
     DEV_FIX_CMD_KEY: None,
     # quick lint command `wt.py commit` runs in the job worktree after the commit; a red exit gives the dev the findings in the same session; None = off
     DEV_END_CHECK_CMD_KEY: None,
-    LAUNCHER_KEY: "",  # the repo's launcher command (e.g. "python3 -I scripts/pipeline_auto.py"); "" = no guard. A bare `cs-wave run` is refused unless the auto permission flags are set (launcher_guard.py)
-    "missing_binaries": [
-        "ffmpeg",
-        "ffprobe",
-    ],  # binaries a red-base failure names when its output has MISSING_BINARY_MARK (the red-base message adds a line listing them)
+    LAUNCHER_KEY: "",  # the repo's launcher command; "" = no guard (pipeline_repo.py). With one, a bare `cs-wave run` is refused unless the auto permission flags are set (launcher_guard.py)
+    "repo": "",  # the folder of the repo below the folder of pipeline.json; "" = that folder itself. Only pipeline.local.json and the env overrides set it
 }

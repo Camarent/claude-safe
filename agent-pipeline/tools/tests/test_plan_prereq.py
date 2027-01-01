@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_check, plan_check_stage, plan_files, plan_rules_gates, plan_testwrap
+from pipeline import cli_plan, plan_check, plan_check_stage, plan_files, plan_rules_gates
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -67,7 +67,7 @@ class EditTaskDepends(unittest.TestCase):
         isolate_cwd(self)
         self.d = tracked_mkdtemp()
         subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)
-        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", "no-merge no-test no-audit no-retro no-index no-push no-clean")
         for n, paths in ((1, "a/x.py"), (2, "b/y.py"), (3, "c/z.py")):
             self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "echo ok", "--done", "ok")
@@ -122,81 +122,6 @@ class EditTaskDepends(unittest.TestCase):
         self.assertIn("dependency mode", self.out)  # no task had a dependency before
         self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1")
         self.assertNotIn("dependency mode", self.out)
-
-
-class TestWrap(unittest.TestCase):
-    """plan check `testwrap:`: a Test line matching a project `test_wrap` rule must carry the rule's wrapper text."""
-
-    RULE = {"match": "tests/db", "require": "KATA_CONFIG", "use": "KATA_CONFIG=<config> scripts/dev.sh test"}
-
-    def setUp(self):
-        self.d = tracked_mkdtemp()
-        self.ws = tracked_mkdtemp()
-
-    def cfg(self, **kw):
-        Path(self.ws, "pipeline.json").write_text(json.dumps(kw), encoding="utf-8")
-
-    def check(self, test_line):
-        Path(self.d, tid(1) + ".md").write_text(f"# {tid(1)}: title\nWave: W1\nTest: {test_line}\n", encoding="utf-8")
-        return plan_testwrap.check_test_wrap(self.d, tid(1), self.ws)
-
-    def test_a_db_test_without_the_wrapper_names_the_wrapper(self):
-        self.cfg(test_wrap=[self.RULE])
-        got = self.check("cs-qrun -- scripts/dev.sh test tests/db/test_store.py")
-        self.assertEqual(len(got), 1)
-        self.assertTrue(got[0].startswith("testwrap:"))
-        self.assertIn(tid(1), got[0])
-        self.assertIn("KATA_CONFIG=<config> scripts/dev.sh test", got[0])
-
-    def test_a_db_test_with_the_wrapper_is_fine(self):
-        self.cfg(test_wrap=[self.RULE])
-        self.assertEqual(self.check("cs-qrun -- env KATA_CONFIG=ci scripts/dev.sh test tests/db/test_store.py"), [])
-
-    def test_a_non_matching_line_without_the_wrapper_is_fine(self):
-        self.cfg(test_wrap=[self.RULE])
-        self.assertEqual(self.check("cs-qrun -- scripts/dev.sh test tests/unit/test_x.py"), [])
-
-    def test_no_rules_or_malformed_rules_give_no_problem(self):
-        self.assertEqual(self.check("cs-qrun -- scripts/dev.sh test tests/db/test_store.py"), [])
-        for raw in ("tests/db", [7], [{"match": "tests/db", "use": "x"}], [{"match": "([", "require": "x", "use": "x"}]):
-            self.cfg(test_wrap=raw)
-            self.assertEqual(self.check("cs-qrun -- scripts/dev.sh test tests/db/test_store.py"), [])
-
-    def test_the_rule_is_read_from_the_project_settings(self):
-        self.cfg(test_wrap=[self.RULE])
-        self.assertTrue(self.check("cs-qrun -- scripts/dev.sh test tests/db/test_store.py"))
-        self.cfg()
-        self.assertEqual(self.check("cs-qrun -- scripts/dev.sh test tests/db/test_store.py"), [])
-
-
-class TestWrapStage(unittest.TestCase):
-    """plan_check_stage.check_stage runs the `testwrap:` rule on a real stage dir (the wiring in _task_file_problems)."""
-
-    RULE = {"match": "tests/db", "require": "KATA_CONFIG", "use": "KATA_CONFIG=<config> scripts/dev.sh test"}
-
-    def setUp(self):
-        self.root = tracked_mkdtemp()
-        self.d = os.path.join(self.root, ".work", "s")
-        os.makedirs(self.d)
-        Path(self.root, "pipeline.json").write_text(json.dumps({"test_wrap": [self.RULE]}), encoding="utf-8")
-
-    def stage_problems(self, test_line):
-        Path(self.d, "TASKS.md").write_text(
-            "## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n",
-            encoding="utf-8",
-        )
-        Path(self.d, "task-1.md").write_text(f"# task-1: one\nWave: W1\nPredicted paths: src/a.py\nTest: {test_line}\n", encoding="utf-8")
-        _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
-        return [p for p in probs if p.startswith(plan_testwrap.TEST_WRAP_PREFIX)]
-
-    def test_a_db_test_without_the_wrapper_is_a_problem(self):
-        got = self.stage_problems("cs-qrun -- scripts/dev.sh test tests/db/test_store.py")
-        self.assertEqual(len(got), 1)
-        self.assertIn(tid(1), got[0])
-        self.assertIn("KATA_CONFIG=<config> scripts/dev.sh test", got[0])
-
-    def test_a_db_test_with_the_wrapper_gives_none(self):
-        self.assertEqual(self.stage_problems("cs-qrun -- env KATA_CONFIG=ci scripts/dev.sh test tests/db/test_store.py"), [])
 
 
 if __name__ == "__main__":

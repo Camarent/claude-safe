@@ -5,7 +5,7 @@ import os
 import re
 
 from . import task_text
-from .configuration import COMMAND_HEADS, SESSION_CMD_PREFIX, project, repo_dirs, session_allow, test_runners
+from .configuration import COMMAND_HEADS, SESSION_CMD_PREFIX, project, repo_dir, session_allow, test_runners
 from .guidelines import lang_allow, lang_allow_hint
 from .qrun_chain import QRUN_HEAD, command_head, is_qrun
 from .shellwords import split_commands
@@ -67,7 +67,7 @@ def _matches_bin(word) -> bool:
 def check_session_commands(d, tid, workspace) -> list[str]:
     """`sessioncmd:` errors for one task: a `Test:` part, or a backticked Done command, that the dev session's Bash allowlist (project `bash_allow` or BASH_ALLOW, plus `serve_allow`) does not allow, unless it is a test run inside cs-qrun."""
     cfg = project(workspace)
-    repos = repo_dirs(workspace, cfg)
+    repos = [repo_dir(workspace, cfg)]
     allow, runners = (*session_allow(cfg), *lang_allow(repos, cfg)), test_runners(cfg)
 
     def hint(part):

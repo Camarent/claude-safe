@@ -57,7 +57,7 @@ class BriefTest(EntryStage, unittest.TestCase):
                 self.assertEqual(brief.count(SAMPLES[language][1]), 1)
 
     def test_a_project_without_commands_sends_the_session_to_its_files(self):
-        self.setting(gates=[], affected_test_cmd=None, job_check_cmd=None)
+        self.setting(gates=[], affected_test_cmd=None)
         self.assertIn("Its configuration names no command. Find the others in its files", self.brief())
 
     def test_the_throwaway_check_stays_out_of_the_repo_folder(self):

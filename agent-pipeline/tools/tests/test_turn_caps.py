@@ -37,7 +37,7 @@ class ProjectCase(unittest.TestCase):
         self.setting()
 
     def setting(self, **values):
-        Path(self.root, "pipeline.json").write_text(json.dumps({"branch_release": "main", **values}), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps({"branch_release": "main", **values}), encoding="utf-8")
 
     def change(self, lines, branch="stage/s"):
         """A repo whose BRANCH adds LINES text lines, and a binary file, to main."""
@@ -144,9 +144,8 @@ class GeneratedTest(ProjectCase):
         self.assertEqual(self.lines({".gitattributes": marks, **files}), 104)
 
     def test_a_file_that_the_project_marks_does_not_count(self):
-        files = {"made/a": "x\n" * 100, "made.any": "x\n" * 10, "head.any": "made by a tool\n" * 100}
-        rows = [{"cmd": "true", "paths": ["made"]}]
-        self.assertEqual(self.lines(files, regenerate_after_merge=rows, generated_marker="made by a tool"), 10)
+        files = {"made.any": "x\n" * 10, "head.any": "made by a tool\n" * 100}
+        self.assertEqual(self.lines(files, generated_marker="made by a tool"), 10)
 
     def test_a_renamed_file_counts_its_changed_lines_only(self):
         self.lines({"old.any": "".join(f"{i}\n" for i in range(100))})

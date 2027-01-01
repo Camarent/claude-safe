@@ -14,7 +14,6 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from pipeline import plan_check_stage, plan_collect, plan_fix_check, plan_testrun, steps, steps_dispatch, steps_fields, steps_gate, steps_history, worktree_base
 from pipeline.configuration import (
-    AFFECTED_EMPTY_EXITS_KEY,
     ARCHITECT,
     BLOCKED,
     DONE,
@@ -31,7 +30,7 @@ from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
 GAP_LINE = "{}: PLAN GAP: test-line: `runner tests/a_test.x` runs no test, the marker option is missing (task-1.md:9)\n"
 GAP = GAP_LINE.format(ESCALATE)
-RUN_EMPTY = "VERDICT: FAIL\n`runner tests/a_test.x` exited 5:\nFAIL exit 5 (log: /tmp/x.log)\n"
+RUN_EMPTY = "VERDICT: FAIL\n`runner tests/test_a.py` exited 5:\nFAIL exit 5 (log: /tmp/x.log)\n"
 
 
 def done_check(i):
@@ -93,12 +92,15 @@ class PlanGapRouteTest(_SeqBase):
         r = steps.next_step(self.a, TASK, [], "a9") or {}
         self.assertEqual(r["model"], MODEL_HAIKU)
 
-    def empty_run(self, *exits):
-        self.cfg(testrun=True, **{AFFECTED_EMPTY_EXITS_KEY: list(exits)})
+    def empty_run(self, predicted):
+        self.cfg(testrun=True)
+        work = Path(self.d, ".work", "s")
+        work.mkdir(parents=True, exist_ok=True)
+        (work / f"{TASK['id']}.md").write_text(f"# t\nPredicted paths: {predicted}\nTest: runner\n", encoding="utf-8")
         return [dev("a1"), done("a1"), *self.red_run("t1"), dev("a2"), done("a2"), *self.red_run("t2")]
 
     def test_a_test_line_that_selects_nothing_twice_goes_to_the_architect(self):
-        mine = self.empty_run(5)
+        mine = self.empty_run("tests/test_a.py")
         self.assertEqual(self.who(self.nxt(mine[:4])), ("dispatch", "dev", MODEL_HAIKU))  # the dev may have written no test yet
         self.assertEqual(self.nxt(mine)["agent"], "architect")
         after = [*mine, *self.fixed("a5")]
@@ -177,12 +179,9 @@ class PlanGapRouteTest(_SeqBase):
         red = self.red_run("t1", "VERDICT: FAIL\n`runner tests/gone.py` exited 3:\nSKIPPED/EMPTY: zero tests detected\n")
         self.assertEqual(self.nxt([dev("a1"), done("a1"), *red])["agent"], "architect")
 
-    def test_an_exit_the_project_does_not_name_is_a_red_test(self):
-        self.assertEqual(self.who(self.nxt(self.empty_run())), ("dispatch", "dev", MODEL_SONNET))
-
 
 class SelectsNothingTest(unittest.TestCase):
-    """The plan run of a Test line (judge_empty) that ends with an exit of the project's fact `affected_test_empty_exits`, for runners of several languages."""
+    """The plan run of a Test line (judge_empty) that ends with an exit that the pipeline knows (EMPTY_RUN_EXITS), for runners of several languages."""
 
     def judge(self, cmd, predicted=()):
         return plan_testrun.judge_empty("task-1", cmd, PYTEST_NO_TESTS_EXIT, predicted, str(TOOLS))

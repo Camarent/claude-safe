@@ -21,7 +21,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_feature, cli_wave, cli_wave_lock, driver_probe, feature_install
 from pipeline import plan_files as pf
-from pipeline.configuration import STAGE_LOCK, WORK_DIR
+from pipeline.configuration import STAGE_LOCK, WORK_DIR, project
 
 REPO = Path(__file__).resolve().parents[3]
 CFG_KEY = "pipeline_install_check"
@@ -106,14 +106,15 @@ class InstallCheckFunctionTests(unittest.TestCase):
         self.assertIn("sync (scripts/sync-claude-config.sh --apply), then relaunch", text)
         self.assertNotIn("--ref", text)
 
-    def test_repo_pipeline_json_sets_the_compare_check(self):
-        data = json.loads((REPO / "pipeline.json").read_text(encoding="utf-8"))
-        # null is temporary: pipeline.json sets the check to null until 08-finish (commit 309107b).
-        self.assertIn(data[CFG_KEY], (None, "scripts/sync-claude-config.sh --compare {work_branch}"))
+    def test_the_repo_of_the_pipeline_has_the_compare_check_and_the_sync(self):
+        cfg = project(str(REPO))
+        self.assertEqual(cfg[CFG_KEY], "scripts/sync-claude-config.sh --compare {work_branch}")
+        self.assertEqual(cfg[SYNC_KEY], "scripts/sync-claude-config.sh --apply --ref {work_branch}")
 
-    def test_repo_pipeline_json_sets_the_sync(self):
-        data = json.loads((REPO / "pipeline.json").read_text(encoding="utf-8"))
-        self.assertEqual(data[SYNC_KEY], "scripts/sync-claude-config.sh --apply --ref {work_branch}")
+    def test_no_other_repo_has_them(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = project(d)
+        self.assertEqual((cfg.get(CFG_KEY), cfg.get(SYNC_KEY)), (None, None))
 
     def test_unset_sync_runs_the_check_once(self):
         run = mock.Mock(return_value=_done(1))
@@ -188,7 +189,7 @@ class RunPhaseInstallCheckTests(unittest.TestCase):
         self.block.assert_not_called()
 
     def test_last_phase_runs_the_check_when_sync_is_set(self):
-        with open(os.path.join(self.tmp, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.tmp, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({SYNC_KEY: "scripts/sync-claude-config.sh --apply --ref {work_branch}"}, f)
         self.phases = [_phase("01-a", "done")]
         self.assertIsNone(cli_feature._run_phase(self.a, _phase("01-a", "open")))

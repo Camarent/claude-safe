@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.configuration import PREFLIGHT_WHY, PREREVIEW_WHY, SCOPE_WHY, TEST_RUN_WHY
+from pipeline.configuration import PREFLIGHT_WHY, SCOPE_WHY, TEST_RUN_WHY
 from pipeline.step_state import task_step
 from pipeline.steps_history import history
 from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
@@ -92,11 +92,11 @@ class RetryFromReviewReplaysScriptsTest(_SeqBase):
         return self.nxt(history(evs, TASK["id"])) or {}
 
     def test_next_step_after_retry_from_review_reruns_test_run_gates_then_review(self):
-        # arrange: dev DONE, then test run, task gates, preflight, scope and pre-review, then a reviewer FAIL and the retry from review
+        # arrange: dev DONE, then test run, task gates, preflight and scope, then a reviewer FAIL and the retry from review
         evs = [dev("a1"), done("a1")]
         evs += script_run("a2", TEST_RUN_WHY, "DONE")
         evs += [gate("a3"), gate_rep("a3", "DONE")]
-        evs += script_run("a4", PREFLIGHT_WHY, "DONE") + script_run("a5", SCOPE_WHY, "DONE") + script_run("a6", PREREVIEW_WHY, "DONE")
+        evs += script_run("a4", PREFLIGHT_WHY, "DONE") + script_run("a5", SCOPE_WHY, "DONE")
         evs += [*reviewer_fail("a7"), review_retry()]
         # act / assert: the driver reruns the test run first, then the gates, then the review
         first = self.walk(evs)
@@ -106,7 +106,7 @@ class RetryFromReviewReplaysScriptsTest(_SeqBase):
         second = self.walk(evs)
         self.assertEqual((second["action"], second["agent"], second["why"]), ("dispatch", "script", GATE_WHY))
         evs += [gate("a9"), gate_rep("a9", "DONE")]
-        # the driver's own checks (scope, pre-review) rerun before the review: pass each, then expect the reviewer
+        # the driver's own checks (scope) rerun before the review: pass each, then expect the reviewer
         third = self.walk(evs)
         for n in range(6):
             if third["agent"] == "reviewer":

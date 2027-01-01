@@ -26,8 +26,8 @@ class EvidenceTest(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()
         Path(self.d, ".work", "s").mkdir(parents=True)
-        Path(self.d, "pipeline.json").write_text(
-            json.dumps({"worktrees": True, "gate": False, "testrun": True, "qualityrun": False, "prereview": False, "gates": []}),
+        Path(self.d, "pipeline.local.json").write_text(
+            json.dumps({"worktrees": True, "gate": False, "testrun": True, "qualityrun": False, "gates": []}),
             encoding="utf-8",
         )
         self.a = SimpleNamespace(stage="s", dir=self.d)

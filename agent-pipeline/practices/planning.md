@@ -25,7 +25,7 @@ The planner writes one `flags:` line in TASKS.md (`ui docs no-merge no-test no-a
 - **High** (`audit-high` + a `high-because: <one line naming the category and the file/format>` line) when the stage touches any of: (1) data that cannot be recovered: migrations, deletes, rewrites of stored or user data, changed data/file formats; (2) a public contract other code or users depend on: API, CLI, schema, wire/file format, ids; (3) auth, secrets, permissions, money, personal data; (4) outward-facing or history-changing steps: publishing, push, history rewrite, deploy config.
 - **Low** (`audit-low`) when the whole stage is small (about <= 5 files and <= 150 changed lines) AND touches none of the four categories above: docs, tests-only, copy, layout, mechanical or pattern-copy edits.
 - **Medium** (no flag) for everything else, and whenever unsure.
-- A request line starting `PUBLISH:` (artifact URLs to republish): copy it verbatim into TASKS.md as a header line and write no other `PUBLISH:` line. The driver's republish step reads only TASKS.md; `cs-plan check` fails when the request has the line and TASKS.md lacks it.
+- A request line starting `PUBLISH:` (names of targets of the `publish` block, or their addresses): copy it verbatim into TASKS.md as a header line and write no other `PUBLISH:` line. The driver's publish steps read only TASKS.md; `cs-plan check` fails when the request has the line and TASKS.md lacks it.
 - Exec of a config-supplied path (`subprocess`, shell, spawn): the task file states the trust boundary (who writes the config) and the allowed-path rule (root, no `..`, no symlink escape, no shell string), with a C<n> test for a path outside it.
 - Spec vs existing gates: run the full suite and strict validators on the base first, then list the gates and tests the change must touch (insert-only checks, N-only tests, `--strict` modes) with each exception in the task spec.
 - A rule that must match existing data ("X only on Y"): before fixing the rule text, count violations against current data (a C<n> in Done with its proving command) and decide the exception-list shape (file, key, owner) in the task.
@@ -37,7 +37,7 @@ The lead may override the line before `/run-feature`; `audit-high` without `high
   - `report`: a list/report file, not a repo diff.
   - `research`: one tracked `Outputs:` path, see below.
   - `webtest`: runs a browser flow that already exists and writes only its report.
-- A `report` task delivers a list/report file, not a repo diff: the driver runs dev, test run, local pre-review in file mode (over the token budget `PREREVIEW_INPUT_TOKENS` the pre-review is skipped, never chunked), then the reviewer, with no quality run.
+- A `report` task delivers a list/report file, not a repo diff: the driver runs dev, test run, then the reviewer, with no quality run.
 - Validator rule: a `report` task whose `Test:` is only an existence check (`test -s`, `test -f`, `[ -s ... ]`, `ls`) fails `cs-plan check`. Write a validator script (`python3 -I`: row counts, required columns, totals) and list it in `Test:` and `Predicted paths:`; its exit code is the gate.
 - A `report` file under the work folder has one accepted form, the absolute main-checkout path in all three fields (a relative `.work/` path is lost with the job worktree): `Outputs: <workspace>/.work/<stage>/<name>.md`, `Predicted paths: scripts/<validator>.sh, <the same path>`, `Test: cs-qrun -- bash scripts/<validator>.sh <the same path>`.
 - `Inputs:` header (optional): files the task needs, relative to the workspace or absolute, or `tool:<name>` (on PATH or a repo script). `cs-plan check` fails when one is missing. An output of an earlier task of the same stage is written `after:task-N:<path>` and is not checked.
@@ -49,7 +49,7 @@ The lead may override the line before `/run-feature`; `audit-high` without `high
 - Ignored Predicted path (`cs-plan check`): a `Predicted paths:` entry untracked or ignored by git (existing or not, in the repo or a nested repo) is a problem line: the dev cannot commit it. Drop it or plan it outside the repo.
 
 ## No bump phase
-When `pipeline.json` has `release_script`, never plan a phase or task for the version bump, CHANGELOG release entry or tag: `cs-plan check` rejects it. The finish step `version-bump` does it. Name the release in the Plan.md goal as `vX.Y.Z` (first 12 lines): that version is the bump target (`pr_ops._goal_version`); a version already at the goal gets no second bump. Without it the level (`release: patch|minor|major`) applies. Push, tag and republish stay behind the owner's word.
+When `pipeline.json` has a `release` block, never plan a phase or task for the version bump, CHANGELOG release entry or tag: `cs-plan check` rejects it. The finish step `version-bump` does it. Name the release in the Plan.md goal as `vX.Y.Z` (first 12 lines): that version is the bump target (`pr_ops._goal_version`); a version already at the goal gets no second bump. Without it the level (`release: patch|minor|major`) applies. Push, tag and republish stay behind the owner's word.
 
 ## UI and design jobs (grounded process)
 A plan that adds a screen or UI flow follows this template in order. Each step is a task or named ops step, signed off before the next starts.
@@ -82,7 +82,6 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - `regex-anchor:` a Test or Done grep with a regex, no `-F`, over a folder, a glob or several files, has no anchor (`^`, `\b`, `\<`, `\>`, or a full `path:line`), so a substring hit in any doc line passes. Fix: anchor it, use `grep -F`, or name one file.
 - `publish-recipe:` a `PUBLISH:` line names a URL with no `publish` recipe in pipeline.json. Fix: add the recipe entry, or drop the line.
 - `testrunner:` a bare `pytest` Test line does not import with python3. Fix: use the project's working form (`uv run --with pytest python -m pytest ...`) or name the test command.
-- `openapi-pin:` a task adds an API route, and the OpenAPI pin test runs before the regeneration task. Fix: add a script step after each route task, or deselect the pin in the Test line.
 - `mode-644:` (error) a Predicted script is tracked as 100644 and starts with `#!`, and its task file has no Mode line for it. Fix: add the Mode line the message prints (`--mode "<path> 644"`), or drop the shebang.
 - `const-drift:` (error) a Done line sets an UPPER_NAME to a new string, a module-level assignment of that name in a Predicted file of the task gives a different string, and no line of the task quotes the old value. Fix: quote the existing value in the task, or use it.
 - `reply-stubs:` (warning, never fails the check) a Goal or Done names a reply format change and quotes a reply marker (a backticked token ending in `:`) that a tracked test file holds, and the task neither predicts that file nor lists it in `Affected tests:`. Fix: predict the test file or list it in `Affected tests:`, so the task updates the stub it would leave red.

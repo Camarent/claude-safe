@@ -60,7 +60,7 @@ class EnsureWorkBranchTest(unittest.TestCase):
         self.assertNotIn("stage/s1", git(self.d, "branch", "--format=%(refname:short)"))
 
     def test_fixed_name_wins_and_is_created_from_release(self):
-        with open(os.path.join(self.d, "pipeline.json"), "w") as f:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w") as f:
             json.dump({"branch_work": "dev"}, f)
         self.assertEqual(branches.ensure_work_branch(self.a, "feat"), "")
         self.assertEqual(self.head(), "dev")

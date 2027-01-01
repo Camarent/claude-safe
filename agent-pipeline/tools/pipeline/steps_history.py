@@ -179,7 +179,7 @@ def is_role_report(e, role, verdict, ids) -> bool:
 
 
 class TaskState:
-    """What next_step derives once from a task's events: review rounds, escalations, pre-review script ids, whether a Sonnet dev ran (the model itself is e1.model_for)."""
+    """What next_step derives once from a task's events: review rounds, escalations, script ids, whether a Sonnet dev ran (the model itself is e1.model_for)."""
 
     def __init__(self, a, task, mine):
         self.rounds = _failed_rounds(mine)

@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from localmodel.prereview import job_diff
 from pipeline import (
     dev_gate_audit,
     file_commands,
@@ -29,13 +28,13 @@ from pipeline import (
     gate_record,
     gate_secrets,
     gate_slots,
-    gate_source_guards,
     gate_workers,
     gitx,
     linkguard,
     maincheck,
     slow_suite,
     worktree_base,
+    worktree_merge,
     worktree_setup,
 )
 from pipeline.changed_select import (
@@ -48,7 +47,6 @@ from pipeline.changed_select import (
 )
 from pipeline.configuration import (
     ADD_REPO_CMD,
-    AFFECTED_EMPTY_EXITS_KEY,
     AFFECTED_RUN_MAX,
     AFFECTED_TEST_CMD_KEY,
     BLOCKED,
@@ -59,7 +57,6 @@ from pipeline.configuration import (
     DONE,
     FAIL,
     GATE_ARTIFACT_LINE,
-    GATE_HEAVY_KEY,
     GATE_HEAVY_SLOTS_DEFAULT,
     GATE_HEAVY_SLOTS_KEY,
     GATE_NOT_START_MARK,
@@ -81,7 +78,7 @@ from pipeline.configuration import (
     work_branch,
 )
 from pipeline.configuration import (
-    JOB_CHECK_TAIL_LINES as TAIL_LINES,
+    CHECK_TAIL_LINES as TAIL_LINES,
 )
 from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 from pipeline.empty_tests import empty_test_findings
@@ -203,7 +200,7 @@ def job_base(cwd, d, stage):
 def gate_findings(cwd, d, stage):
     """Secret scan and path-dependent asserts of the task diff in cwd, against the job base -> finding lines and scanner note lines."""
     base = job_base(cwd, d, stage)
-    return gate_secrets.scan_diff(cwd, base, project(d)) + gate_paths.path_dependent_tests(cwd, base)
+    return gate_secrets.scan_diff(cwd, base) + gate_paths.path_dependent_tests(cwd, base)
 
 
 class _FileRun(NamedTuple):
@@ -218,7 +215,7 @@ class _FileRun(NamedTuple):
 def _run_files(cwd, cfg, files, run, limit=None):
     """-> (red verdict or None, {file not run: reason}). Runs the test files FILES, at most LIMIT of them, with the project's `affected_test_cmd`
     (file_commands.grouped); the first red command ends the run. A command already green on the identical tree is skipped, with a line in RUN.notes. One
-    that ran nothing (an exit code of `affected_test_empty_exits`, a runner that is not installed) is not red: its files are listed."""
+    that ran nothing (file_commands.nothing_ran, a runner that is not installed) is not red: its files are listed."""
     value = cfg.get(AFFECTED_TEST_CMD_KEY)
     groups, left = file_commands.grouped(value, files, limit)
     for cmd, names in groups:
@@ -226,7 +223,7 @@ def _run_files(cwd, cfg, files, run, limit=None):
         hit = _passed(cwd, line, run.tree, cfg.get(TEST_ENV_KEY) or {}) if run.tree else None
         if hit:
             run.notes.append(CACHED_GREEN_NOTE.format(c=line, how=gate_record.skip_note(cwd, hit)))
-        red = None if hit else _run_line(cwd, line, run.runner, run.slots, empty_exits=cfg[AFFECTED_EMPTY_EXITS_KEY])
+        red = None if hit else _run_line(cwd, line, run.runner, run.slots, files=names)
         if red and red[0] == SKIPPED:
             left.update(dict.fromkeys(names, red[1]))
         elif red:
@@ -256,15 +253,15 @@ def _affected_files(text, cwd="."):
 
 
 def slots_of(text, cfg) -> gate_slots.Slots:
-    """-> the slots the gate runs of one step take, with one new wait budget for all of them: call it once per step. A task is heavy when its brief has a `Heavy: yes` line or the `gate_heavy` key is true; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
-    heavy = bool(HEAVY_YES_RE.search(text)) or bool(cfg.get(GATE_HEAVY_KEY))
+    """-> the slots the gate runs of one step take, with one new wait budget for all of them: call it once per step. A task is heavy when its brief has a `Heavy: yes` line; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
+    heavy = bool(HEAVY_YES_RE.search(text))
     slots = cfg.get(GATE_SLOTS_KEY)  # None: not set by the project, so the default is cut to the CPUs; a project count is kept
     normal = gate_slots.fit_cpus(GATE_SLOTS_DEFAULT, os.cpu_count()) if slots is None else slots
     return gate_slots.Slots(normal, cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None)
 
 
-def _run_line(cwd, c, runner, slots, notes=None, empty_exits=None):
-    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. A green one that took nearly GATE_TIMEOUT_S adds a warning to the list NOTES. EMPTY_EXITS is set for a run of named files, not of a Test line: an exit code in it, or a runner that is not installed, gives (SKIPPED, reason). The command runs inside one of the `slots` gate slots (from slots_of), waiting on their shared budget, so parallel drivers share the cap."""
+def _run_line(cwd, c, runner, slots, notes=None, files=None):
+    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. A green one that took nearly GATE_TIMEOUT_S adds a warning to the list NOTES. FILES is set for a run of named files, not of a Test line: an exit that says nothing ran (file_commands.nothing_ran), or a runner that is not installed, gives (SKIPPED, reason). The command runs inside one of the `slots` gate slots (from slots_of), waiting on their shared budget, so parallel drivers share the cap."""
     workers = gate_workers.raised(os.environ, GATE_TEST_WORKERS_MIN)  # the slot caps the parallel runs, so a tiny step share is lifted
     extra = {"env": {**os.environ, **workers}} if workers else {}
     try:
@@ -272,10 +269,10 @@ def _run_line(cwd, c, runner, slots, notes=None, empty_exits=None):
             started = CLOCK()  # in the slot: the wait for one is not the line's own time
             p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=command_timeout(TIMEOUT_S), **extra)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
-        if empty_exits is not None and file_commands.missing_runner(c, e):
+        if files is not None and file_commands.missing_runner(c, e):
             return SKIPPED, file_commands.NO_RUNNER
         return BLOCKED, f"`{c}` could not run: {e}"
-    if p.returncode in (empty_exits or ()):
+    if file_commands.nothing_ran(p.returncode, files or ()):
         return SKIPPED, file_commands.NOTHING_RAN
     seconds = CLOCK() - started
     if p.returncode == 0 and notes is not None and seconds >= TEST_LINE_WARN_SHARE * GATE_TIMEOUT_S:
@@ -284,7 +281,7 @@ def _run_line(cwd, c, runner, slots, notes=None, empty_exits=None):
 
 
 def _extra_checks(cwd, d, stage, task, text, run):
-    """-> (red verdict or None, notes): the files of the Affected tests line, then the source guards, then the changed or new test files of the job diff that no Test line runs in full (at most `changed_tests_max`); no file goes twice. The first red one returns at once with no notes. One note names every file that did not run; it also goes to the UNRUN_FILE_NAME file of the task, where the reviewer brief finds it on every way to the review."""
+    """-> (red verdict or None, notes): the files of the Affected tests line, then the changed or new test files of the job diff that no Test line runs in full (at most `changed_tests_max`); no file goes twice. The first red one returns at once with no notes. One note names every file that did not run; it also goes to the UNRUN_FILE_NAME file of the task, where the reviewer brief finds it on every way to the review."""
     cfg, base = project(d), job_base(cwd, d, stage)
     affected, not_run, note = _affected_files(text, cwd)
     changed, skipped = changed_test_files(cwd, base)
@@ -292,7 +289,7 @@ def _extra_checks(cwd, d, stage, task, text, run):
     changed, filtered = split_named(changed, parts)
     not_run.update(skipped)
     done: set[str] = set()
-    for files, limit in ((affected, AFFECTED_RUN_MAX), (gate_source_guards.guard_files(cfg, cwd, base), None), (changed, cfg[CHANGED_TESTS_MAX_KEY])):
+    for files, limit in ((affected, AFFECTED_RUN_MAX), (changed, cfg[CHANGED_TESTS_MAX_KEY])):
         todo = [f for f in files if f not in done]
         red, left = _run_files(cwd, cfg, todo, run, limit)
         if red:
@@ -332,7 +329,7 @@ def _red_with_artifacts(red, cwd, d, stage, task, started, cfg):
     return verdict, (note + "\n" + GATE_ARTIFACT_LINE.format(folder) if folder else note)
 
 
-def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff):
+def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=worktree_merge.job_diff):
     """-> (verdict word, note). `runner`, `scan` and `diff_fn` are injectable for tests. A Test line already green on the identical tree is skipped, noted with its run id. A finding of the secret or path gate is FAIL before any Test line runs. Green Test lines then run the empty-test check (`_diff_findings`)."""
     try:
         text = Path(d, WORK_DIR, stage, f"{task}.md").read_text(encoding="utf-8", errors="replace")

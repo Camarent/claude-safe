@@ -35,7 +35,7 @@ from .linkguard import ERRORS, PATHSPEC_LITERAL, merging, revert
 from .plan_files import no_change_allowed, paths_in
 
 RENAME_CODES = ("R", "C")  # a porcelain rename/copy entry is followed by the source path as its own entry
-GUARD_GLOBS_KEY = "main_guard_ignore_globs"  # pipeline.json key that replaces MAIN_GUARD_IGNORE_GLOBS (read like cfg "gate_watch" in audit/taskgates.py)
+GUARD_GLOBS_KEY = "main_guard_ignore_globs"  # the setting that replaces MAIN_GUARD_IGNORE_GLOBS
 GONE = "gone"  # the mtime shown for a path the main checkout no longer has
 # appended to a note entry when the guard log names the job that wrote the path (the writer, not the task that found it)
 WRITER_NOTE = ", written by job {job}"

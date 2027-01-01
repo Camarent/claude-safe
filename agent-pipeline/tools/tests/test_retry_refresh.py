@@ -28,7 +28,7 @@ class RefreshTest(unittest.TestCase):
         self.t = tracked_mkdtemp()
         self.m = f"{self.t}/main"
         os.makedirs(f"{self.t}/.work/s")
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev", "merge_fix_tries": 0}, f)
         fresh_repo(self.m, "dev")
         self.put(self.m, "f", "x")

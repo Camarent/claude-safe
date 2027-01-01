@@ -49,8 +49,8 @@ class _SeqBase(unittest.TestCase):
         self.cfg()
 
     def cfg(self, **kw):
-        base = {"worktrees": True, "gate": False, "testrun": False, "qualityrun": False, "prereview": True, "gates": [{"name": "lint", "cmd": "true"}]}
-        Path(self.d, "pipeline.json").write_text(json.dumps({**base, **kw}), encoding="utf-8")
+        base = {"worktrees": True, "gate": False, "testrun": False, "qualityrun": False, "gates": [{"name": "lint", "cmd": "true"}]}
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({**base, **kw}), encoding="utf-8")
 
     def nxt(self, mine, task=TASK):
         self.a.orch_events = mine

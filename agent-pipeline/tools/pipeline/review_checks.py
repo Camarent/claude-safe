@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Review checks by script, run in the task's job worktree after a dev DONE and before the report preflight. One check per call:
 
-    python3 -I PATH/review_checks.py --check empty|tests --worktree W --base B [--test-cmd T] [--empty-exits E] [--changed-max N] [--source-root S]
+    python3 -I PATH/review_checks.py --check empty|tests --worktree W --base B [--test-cmd T] [--changed-max N]
 
 `empty`: the job branch changes no file over its job base B -> FAIL (the dev reworks as a free round, no reviewer).
 `tests`: the test files `affected.py` picks for the files the job changed, run with T (the project's affected_test_cmd as JSON,
@@ -24,10 +24,10 @@ from audit.gate_tail import gate_tail
 from pipeline import affected, changed_select, file_commands, gitx, run_memory, slow_suite
 from pipeline.configuration import (
     AFFECTED_SOURCE_ROOT,
+    CHECK_TAIL_LINES,
     DONE,
     FAIL,
     GATE_TIMEOUT_S,
-    JOB_CHECK_TAIL_LINES,
     KILLED_EXITS,
     MEMORY_STOP_EXIT,
     VERDICT_PREFIX,
@@ -63,10 +63,10 @@ def _repo_path(root: str, name: str, source_root: str) -> str:
     return os.path.normpath(os.path.join(source_root, affected.TESTS_SUBDIR, name))
 
 
-def related_tests(root: str, paths: list[str], source_root: str) -> list[str]:
+def related_tests(root: str, paths: list[str], source_root: str = AFFECTED_SOURCE_ROOT) -> list[str]:
     """The test files affected.py picks for PATHS, as paths relative to ROOT (its last output line, comma separated). The
     changed test files themselves are testrun's to run. Empty when there are no paths.
-    SOURCE_ROOT (repo-relative, the project's affected_source_root) is affected.py's --root; its tests dir is the one scanned."""
+    SOURCE_ROOT (repo-relative) is affected.py's --root; its tests dir is the one scanned."""
     if not paths:
         return []
     lines = _out([sys.executable, "-I", AFFECTED, "--root", source_root, *paths], root).strip().splitlines()
@@ -107,25 +107,25 @@ def check_empty(root: str, base: str) -> tuple[bool, str]:
     return True, f"job diff: {len(paths)} file(s) changed over `{base}`"
 
 
-def _split_tests(root: str, base: str, test_cmd, source_root: str, changed_max: int | None) -> tuple[list[tuple[str, list[str]]], dict[str, str]]:
+def _split_tests(root: str, base: str, test_cmd, changed_max: int | None) -> tuple[list[tuple[str, list[str]]], dict[str, str]]:
     """file_commands.grouped of the related tests and, with CHANGED_MAX set (no test run came before this check), of the changed test files, at most
     CHANGED_MAX of them."""
     paths = changed_paths(root, base)
     own, skipped = changed_select.test_files(root, paths) if changed_max is not None else ([], {})
     groups, left = file_commands.grouped(test_cmd, own, changed_max)
-    more, more_left = file_commands.grouped(test_cmd, [t for t in related_tests(root, paths, source_root) if t not in {*own, *skipped}])
+    more, more_left = file_commands.grouped(test_cmd, [t for t in related_tests(root, paths) if t not in {*own, *skipped}])
     return [*groups, *more], {**skipped, **left, **more_left}
 
 
-def _run_files(root: str, cmd: str, files: list[str], runner: Runner, empty_exits) -> tuple[str, str, str]:
+def _run_files(root: str, cmd: str, files: list[str], runner: Runner) -> tuple[str, str, str]:
     """(red text, unfinished text, why the files did not run) of one run of CMD over FILES in ROOT, "" for what does not hold; the exit code decides."""
     try:
         status, output = runner(_test_cmd(root, files, cmd), root)
     except MissingRunnerError:
         return "", "", file_commands.NO_RUNNER
-    if status in empty_exits:
+    if file_commands.nothing_ran(status, files):
         return "", "", file_commands.NOTHING_RAN
-    tail = gate_tail(output, JOB_CHECK_TAIL_LINES)
+    tail = gate_tail(output, CHECK_TAIL_LINES)
     if status == TIMEOUT_EXIT or status in KILLED_EXITS:
         return "", f"related tests {', '.join(files)} did not finish in `{root}`: {tail}", ""
     if status:
@@ -133,15 +133,15 @@ def _run_files(root: str, cmd: str, files: list[str], runner: Runner, empty_exit
     return "", "", "" if file_commands.FILES_SLOT in cmd else file_commands.NOT_NAMED
 
 
-def check_tests(root: str, base: str, test_cmd, source_root: str, runner: Runner = _run_test, empty_exits=(), changed_max=None) -> tuple[bool, str]:
+def check_tests(root: str, base: str, test_cmd, runner: Runner = _run_test, changed_max=None) -> tuple[bool, str]:
     """(passed, text): passed when no command over the related tests is red in the job worktree. TEST_CMD is the project's affected_test_cmd (string
-    or map); SOURCE_ROOT the project's affected_source_root; CHANGED_MAX see _split_tests. A test file that did not run (no command, an exit code of
-    EMPTY_EXITS, a runner that is not installed) is named and does not fail the check. A run that did not finish fails it, with the reason."""
-    groups, left = _split_tests(root, base, test_cmd, source_root, changed_max)
+    or map); CHANGED_MAX see _split_tests. A test file that did not run (no command, an exit that says so: file_commands.nothing_ran, a runner that is not
+    installed) is named and does not fail the check. A run that did not finish fails it, with the reason."""
+    groups, left = _split_tests(root, base, test_cmd, changed_max)
     red: list[str] = []
     unfinished: list[str] = []
     for cmd, files in groups:
-        red_text, unfinished_text, why = _run_files(root, cmd, files, runner, empty_exits)
+        red_text, unfinished_text, why = _run_files(root, cmd, files, runner)
         red += [red_text] if red_text else []
         unfinished += [unfinished_text] if unfinished_text else []
         left.update(dict.fromkeys(files, why) if why else {})
@@ -153,7 +153,7 @@ def check_tests(root: str, base: str, test_cmd, source_root: str, runner: Runner
 
 CHECKS = {
     "empty": lambda a: check_empty(a.worktree, a.base),
-    "tests": lambda a: check_tests(a.worktree, a.base, a.test_cmd, a.source_root, empty_exits=a.empty_exits, changed_max=a.changed_max),
+    "tests": lambda a: check_tests(a.worktree, a.base, a.test_cmd, changed_max=a.changed_max),
 }
 
 
@@ -163,9 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--worktree", required=True, help="the job worktree the check runs in")
     p.add_argument("--base", required=True, help="the job base branch the job diff is taken against")
     p.add_argument("--test-cmd", type=json.loads, help="the project's affected_test_cmd for the tests check, as JSON: a string or a map")
-    p.add_argument("--empty-exits", type=json.loads, default=[], help="the project's affected_test_empty_exits, as a JSON list")
     p.add_argument("--changed-max", type=json.loads, help="run the changed test files too, at most this many: the project runs no test run step")
-    p.add_argument("--source-root", default=AFFECTED_SOURCE_ROOT, help="the project's affected_source_root (repo-relative) whose tests the tests check scans")
     a = p.parse_args(argv)
     if a.check == "tests" and not a.test_cmd:
         p.error("--check tests needs --test-cmd (the project's affected_test_cmd)")

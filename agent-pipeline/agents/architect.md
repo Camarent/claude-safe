@@ -101,7 +101,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - Shared hub file (package export file, shared test helper, registry list): do not chain sibling tasks through it; one final task makes the hub edit. Rules: `practices/planning.md`, section "Hub files".
 - A BLOCKED dependency blocks only its dependents. Ready tasks start within `max_parallel_tasks` and the gate-slots cap. Done on a git-ignored path: not planned (`ignored-done:`). Rules: `practices/planning.md`.
 - Task size: at most 8 predicted files (`cs-plan check` fails above). Split by seam. Many `Affected tests:` files or several Done criteria: split by seam, or raise `turns`.
-- Name each protected insert-only gate or validator (pipeline.json `protected_gates`, AUDIT.md `protected gate <name>: <globs>`, `gates`) a task touches, with its new behaviour (`gate:` warning otherwise).
+- Name each protected insert-only gate or validator (AUDIT.md `protected gate <name>: <globs>`, the checks in pipeline.json) a task touches, with its new behaviour (`gate:` warning otherwise).
 - A `Test:` never uses `grep -c` (use `! grep -q`); a `jq` path must exist in the named file. A phase `done_when` file comes from a Predicted path or an `ops-N` step.
 - Estimate before the route: count each task's files (about one task per 2 to 4 predicted files) before choosing `stage-init` + tasks or `plan-init` + `phase`. Why: a late count forces a re-plan.
 - A stage outside a `phases/` folder holds at most `phase_size` (20) tasks not yet started; more work uses Plan.md phases (`plan-init`, `phase`). A phase holds at most `max_tasks` (30). No other stage cap. Why: a stage that large is too long to review and merge as one stage.

@@ -9,12 +9,11 @@ from . import maincheck
 from .briefs_leads import PATTERN_RE
 from .configuration import (
     AFFECTED_RUN_MAX,
-    AFFECTED_SOURCE_ROOT_KEY,
+    AFFECTED_SOURCE_ROOT,
     BRIEF_TURNS_RE,
     CLAUDE_FILE,
     DB_START_PREFIX,
     DEV_FORMAT_CMD_KEY,
-    DEV_GATE_FULL_CMDS_KEY,
     DONE_PROOF_NOTE,
     EV_REPORT,
     GUIDELINES_KEY,
@@ -36,6 +35,7 @@ from .configuration.verdicts import DEV, FAIL, PASS, ROLES
 from .guidelines import served, text_of
 from .plan_check_task import lead_verified_lines
 from .plan_files import paths_in, task_affected_tests
+from .project_commands import driver_commands
 from .task_text import field
 from .util import read_text
 
@@ -87,11 +87,11 @@ PROJECT_CHECK_NOTE = (
 
 def gates_note(a) -> str:
     """Dev brief text naming the project's gates from pipeline.json: the driver runs them, or, without driver gates, the dev runs each before DONE and reports a
-    `Gates:` line. No gates: the dev runs the project check command ('' when the driver runs `each` checks)."""
+    `Gates:` line. No gates: the dev runs the project check command."""
     cfg = project(getattr(a, "dir", "."))
     gates = gates_of(cfg)
     if not gates:
-        return "" if driver_gates_on(cfg) else PROJECT_CHECK_NOTE
+        return PROJECT_CHECK_NOTE
     names = "; ".join(f"{g['name']}: `{g['cmd']}`" for g in gates)
     if driver_gates_on(cfg):
         return BUILD_FIRST_NOTE.format(names=names)
@@ -102,8 +102,8 @@ DEV_FULL_GATE_NOTE = " Full gate commands of this project, never in your own Bas
 
 
 def dev_gate_note(a) -> str:
-    """Dev brief text: the project's full gate commands (`dev_gate_full_cmds`), which the dev never runs (rule: agents/dev.md); '' when none is set."""
-    cmds = project(getattr(a, "dir", "."))[DEV_GATE_FULL_CMDS_KEY]
+    """Dev brief text: the commands of the project's checks, which the driver runs and the dev never does (rule: agents/dev.md); '' when there are none."""
+    cmds = driver_commands(project(getattr(a, "dir", ".")))
     return DEV_FULL_GATE_NOTE.format(cmds=", ".join(f"`{c}`" for c in cmds)) if cmds else ""
 
 
@@ -144,14 +144,14 @@ def lead_note(task_file) -> str:
 
 def affected_note(task_file, text, ws="") -> str:
     """Brief sentence for a task file with an `Affected tests:` line, else ''. TEXT is the sentence template. The importer search is named only when the
-    project's `affected_source_root` folder exists under WS."""
+    repo in WS holds the folder AFFECTED_SOURCE_ROOT."""
     named = task_affected_tests(Path(task_file).read_text(encoding="utf-8", errors="replace")) if os.path.isfile(task_file) else ""
     if not named:
         return ""
     count = len([f for f in named.split(",") if f.strip()])
     rest = count - AFFECTED_RUN_MAX
     run = AFFECTED_RUN_FIRST.format(wrapper=QRUN_WRAPPER, cap=AFFECTED_RUN_MAX, rest=rest) if rest > 0 else AFFECTED_RUN_ALL.format(wrapper=QRUN_WRAPPER)
-    root = project(ws)[AFFECTED_SOURCE_ROOT_KEY] if ws else ""
+    root = AFFECTED_SOURCE_ROOT if ws else ""
     importers = (
         AFFECTED_IMPORTERS.format(affected=tool_cmd("pipeline/affected.py"), root=root) if root and os.path.isdir(os.path.join(repo_path(ws), root)) else ""
     )

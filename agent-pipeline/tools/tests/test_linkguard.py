@@ -36,7 +36,7 @@ class LinkGuardTest(unittest.TestCase):
         self.c = f"{self.m}/workspace/c"
         os.makedirs(self.c)
         os.makedirs(f"{self.t}/.work/s")
-        json.dump({"repo": "main", "branch_work": "dev", "nested_repo_dir_prefix": "workspace/"}, open(f"{self.t}/pipeline.json", "w"))
+        json.dump({"repo": "main", "branch_work": "dev", "nested_repo_dir_prefix": "workspace/"}, open(f"{self.t}/pipeline.local.json", "w"))
         for r in (self.m, self.c):
             sh("-C", r, "init", "-q", "-b", "dev")
             for name in ("f", "g"):

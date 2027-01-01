@@ -17,11 +17,13 @@ SWALLOWED = "pipeline.util.swallowed"
 
 class ToolSettingTest(unittest.TestCase):
     def _resolve(self, name, env=None, block=None):
-        """-> tool_setting(name) run from a fresh workspace holding pipeline.json `tool_settings` = block (None = no file)."""
+        """-> tool_setting(name) run from a fresh workspace holding pipeline.local.json `tool_settings` = block (None = no file)."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         if block is not None:
             with open(os.path.join(tmp.name, "pipeline.json"), "w", encoding="utf-8") as f:
+                f.write("{}")
+            with open(os.path.join(tmp.name, "pipeline.local.json"), "w", encoding="utf-8") as f:
                 json.dump({literals.TOOL_SETTINGS_KEY: block}, f)
         var = literals.TOOL_ENV_PREFIX + name
         with mock.patch.dict(os.environ):
@@ -46,7 +48,6 @@ class ToolSettingTest(unittest.TestCase):
         for name, default, value, bad in (
             ("MAX_TRIES", 4, 6, 0),
             ("MAX_ROUNDS", 2, 3, 0),
-            ("PREREVIEW_FREE_ROUNDS", 2, 1, 0),
             ("GATE_FREE_ROUNDS", 2, 5, "many"),
             ("OVERLOAD_WAITS_S", (1800, 3600), [60, 120], 60),
         ):

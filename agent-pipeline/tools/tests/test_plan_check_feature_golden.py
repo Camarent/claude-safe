@@ -44,7 +44,12 @@ FEATURE_CASES = {
         {},
     ),
     "good_depends": (plan([row("01-a"), row("02-b", paths="src/b", deps="a")]), None, ["01-a", "02-b"], {}),
-    "bump_phase": (plan([row("01-a", goal="Bump to v0.3.0"), row("02-b", paths="src/b")]), {"release_script": "x.sh"}, ["01-a", "02-b"], {}),
+    "bump_phase": (
+        plan([row("01-a", goal="Bump to v0.3.0"), row("02-b", paths="src/b")]),
+        {"release": {"version_files": [{"path": "VERSION", "pattern": "(?P<version>.+)"}]}},
+        ["01-a", "02-b"],
+        {},
+    ),
     "stage_problems": (
         plan([row("01-a"), row("02-b", paths="src/b")]),
         None,
@@ -86,7 +91,7 @@ def run_feature(case):
         if md is not None:
             put(fdir, "Plan.md", md)
         if cfg:
-            put(root, "pipeline.json", json.dumps(cfg))
+            put(root, "pipeline.local.json", json.dumps(cfg))
         for d in dirs:
             os.makedirs(os.path.join(fdir, "phases", d))
         for rel, text in extra.items():

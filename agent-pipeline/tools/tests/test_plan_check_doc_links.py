@@ -21,7 +21,7 @@ class DocLinksTest(unittest.TestCase):
     def setUp(self):
         self.repo = tracked_mkdtemp()
         self.d = tracked_mkdtemp()
-        Path(self.repo, "pipeline.json").write_text(json.dumps({"docs_dir": "docs"}), encoding="utf-8")
+        Path(self.repo, "pipeline.local.json").write_text(json.dumps({"docs_dir": "docs"}), encoding="utf-8")
         Path(self.repo, "docs").mkdir()
         Path(self.repo, DOC).write_text(f"The widget lives in {OLD} for now.\n", encoding="utf-8")
 
@@ -81,7 +81,7 @@ class DocLinksTest(unittest.TestCase):
         self.assertEqual(probs, [])
 
     def test_docs_dir_absent_on_disk_is_clean(self):
-        Path(self.repo, "pipeline.json").write_text(json.dumps({"docs_dir": "nodocs"}), encoding="utf-8")
+        Path(self.repo, "pipeline.local.json").write_text(json.dumps({"docs_dir": "nodocs"}), encoding="utf-8")
         probs = self.task(f"# T\nPredicted paths: {OLD}\nGoal: delete `{OLD}`.\n")
         self.assertEqual(probs, [])
 

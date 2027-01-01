@@ -1,8 +1,5 @@
-"""Job worktree check: the project's job_check_cmd runs in the job worktree after a dev report; a red exit is a FAIL with the output tail."""
+"""worktree_check.run_check: one project command in a job worktree; a red exit, a time-out and a missing program are red, with the output tail."""
 
-import contextlib
-import io
-import json
 import os
 import shlex
 import subprocess
@@ -12,17 +9,11 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gate_record, worktree_check
+from pipeline import worktree_check
 from pipeline.configuration import (
-    DONE,
-    FAIL,
-    JOB_CHECK_CMD_KEY,
-    JOB_CHECK_TAIL_LINES,
-    PROJECT_DEFAULTS,
+    CHECK_TAIL_LINES,
     QRUN_PREFIX,
-    VERDICT_PREFIX,
 )
-from tests.support.gate_record import make_repo
 
 
 def _py(code: str) -> str:
@@ -45,11 +36,11 @@ class RunCheckTest(unittest.TestCase):
         self.assertFalse(passed)
 
     def test_red_output_tail_keeps_the_last_lines(self):
-        code = f"for i in range({JOB_CHECK_TAIL_LINES + 10}): print('line', i)\nimport sys; sys.exit(1)"
+        code = f"for i in range({CHECK_TAIL_LINES + 10}): print('line', i)\nimport sys; sys.exit(1)"
         _, tail = worktree_check.run_check(_py(code), self.worktree)
         lines = tail.splitlines()
-        self.assertEqual(len(lines), JOB_CHECK_TAIL_LINES)
-        self.assertEqual(lines[-1], f"line {JOB_CHECK_TAIL_LINES + 9}")
+        self.assertEqual(len(lines), CHECK_TAIL_LINES)
+        self.assertEqual(lines[-1], f"line {CHECK_TAIL_LINES + 9}")
 
     def test_check_runs_in_the_worktree(self):
         passed, _ = worktree_check.run_check(_py("open('ran_here', 'w').close()"), self.worktree)
@@ -83,89 +74,6 @@ class RunCheckTest(unittest.TestCase):
         # sh -c runs both parts; the second one's red exit must make the whole check red
         passed, _ = worktree_check.run_check(f"{_py('pass')} && {_py('import sys; sys.exit(2)')}", self.worktree)
         self.assertFalse(passed)
-
-
-class MainTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.workspace = os.path.join(tmp.name, "ws")
-        self.worktree = os.path.join(tmp.name, "wt")
-        os.mkdir(self.workspace)
-        os.mkdir(self.worktree)
-
-    def run_main(self, job_check_cmd):
-        with open(os.path.join(self.workspace, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({JOB_CHECK_CMD_KEY: job_check_cmd}, f)
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = worktree_check.main(["--dir", self.workspace, "--worktree", self.worktree])
-        return code, out.getvalue().splitlines()
-
-    def test_setting_off_is_done(self):
-        code, lines = self.run_main(None)
-        self.assertEqual(code, 0)
-        self.assertEqual(lines[0], f"{VERDICT_PREFIX}{DONE}")
-
-    def test_green_check_is_done(self):
-        code, lines = self.run_main(_py("pass"))
-        self.assertEqual(code, 0)
-        self.assertEqual(lines[0], f"{VERDICT_PREFIX}{DONE}")
-
-    def test_red_check_is_fail_with_its_output(self):
-        code, lines = self.run_main(_py("print('lint: E501 in foo.py'); import sys; sys.exit(1)"))
-        self.assertEqual(code, 0)
-        self.assertEqual(lines[0], f"{VERDICT_PREFIX}{FAIL}")
-        self.assertIn("lint: E501 in foo.py", lines[1:])
-
-    def test_default_setting_is_off(self):
-        self.assertIsNone(PROJECT_DEFAULTS[JOB_CHECK_CMD_KEY])
-
-
-class JobCheckRecordReuseTest(unittest.TestCase):
-    """The job check record: a green run on an unchanged tree is not rerun; a red run is never reused; the key is the sh -c argv."""
-
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.workspace = os.path.join(tmp.name, "ws")
-        self.worktree = make_repo(os.path.join(tmp.name, "wt"), {"x.txt": "1"})
-        os.mkdir(self.workspace)
-
-    def run_main(self, job_check_cmd):
-        with open(os.path.join(self.workspace, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({JOB_CHECK_CMD_KEY: job_check_cmd}, f)
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            worktree_check.main(["--dir", self.workspace, "--worktree", self.worktree])
-        return out.getvalue().splitlines()
-
-    def test_second_green_run_on_unchanged_tree_is_not_rerun(self):
-        cmd = _py("pass")
-        first = self.run_main(cmd)
-        second = self.run_main(cmd)
-        self.assertEqual(first[0], f"{VERDICT_PREFIX}{DONE}")
-        self.assertIn("exited 0", first[1])
-        self.assertEqual(second[0], f"{VERDICT_PREFIX}{DONE}")
-        self.assertIn("not rerun", second[1])
-
-    def test_red_run_is_never_reused(self):
-        cmd = _py("import sys; sys.exit(1)")
-        self.assertEqual(self.run_main(cmd)[0], f"{VERDICT_PREFIX}{FAIL}")
-        second = self.run_main(cmd)
-        self.assertEqual(second[0], f"{VERDICT_PREFIX}{FAIL}")
-        self.assertNotIn("not rerun", "\n".join(second))
-
-    def test_record_key_is_the_sh_c_argv_of_the_command(self):
-        cmd = _py("pass")
-        self.run_main(cmd)
-        recs = gate_record.records(self.worktree)
-        self.assertEqual([r["cmd"] for r in recs], [["sh", "-c", cmd]])
-        self.assertIn(cmd, gate_record.passed_gates(self.worktree, [cmd]))
-
-    def test_shell_operator_command_writes_no_record(self):
-        self.run_main(f"{_py('pass')} && {_py('pass')}")
-        self.assertEqual(gate_record.records(self.worktree), [])
 
 
 if __name__ == "__main__":

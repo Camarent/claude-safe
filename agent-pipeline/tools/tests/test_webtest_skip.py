@@ -11,45 +11,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ops_steps
-from pipeline import audit_phases, phases_test, pr_base, pr_ops, webskip
-from pipeline.configuration import SKIPPED, WEBTEST_SKIP_MARK, webtest_tools_missing
+from pipeline import audit_phases, pr_base, pr_ops, webskip
+from pipeline.configuration import SKIPPED, WEBTEST_SKIP_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
-
-
-class MissingTest(unittest.TestCase):
-    def test_default_is_available(self):
-        self.assertEqual(webtest_tools_missing({}), [])
-
-    def test_unavailable_names_the_required_prefixes(self):
-        self.assertEqual(webtest_tools_missing({"webtest_tools_available": False}), ["mcp__chrome-devtools"])
-        self.assertEqual(webtest_tools_missing({"webtest_tools_available": False, "webtest_requires_tools": ["mcp__x"]}), ["mcp__x"])
-
-    def test_empty_requirement_switches_the_check_off(self):
-        self.assertEqual(webtest_tools_missing({"webtest_tools_available": False, "webtest_requires_tools": []}), [])
-
-
-class SkipStepTest(unittest.TestCase):
-    def setUp(self):
-        self.d = tracked_mkdtemp()
-        self.work = Path(self.d, ".work", "s")
-        self.work.mkdir(parents=True)
-        (self.work / "unit-a.md").write_text("Predicted paths: web/a.js\n", encoding="utf-8")
-        self.a = SimpleNamespace(stage="s", dir=self.d, feature=None)
-        self.tasks = [{"id": "unit-a", "wave": 1}]
-
-    def steps(self, cfg):
-        return [s for g in phases_test._web_test_phases(self.a, cfg, self.tasks, []) for s in g]
-
-    def test_available_tools_dispatch_the_web_tester(self):
-        self.assertEqual(self.steps({})[0]["agent"], "web-tester")
-
-    def test_missing_tools_give_one_script_step_that_records_the_skip(self):
-        steps = self.steps({"webtest_tools_available": False})
-        self.assertEqual([s["agent"] for s in steps], ["script"])
-        self.assertEqual(steps[0]["id"], "final-webtest")
-        self.assertIn("ops_steps.py webskip", steps[0]["prompt"])
-        self.assertIn("unit-a", steps[0]["prompt"])
-        self.assertEqual(steps[0]["ok"], {SKIPPED})
 
 
 class SkipNoteTest(unittest.TestCase):
@@ -57,7 +21,6 @@ class SkipNoteTest(unittest.TestCase):
         self.d = tracked_mkdtemp()
         self.root = Path(self.d, ".work", "s")
         (self.root / "reports").mkdir(parents=True)
-        Path(self.d, "pipeline.json").write_text('{"webtest_tools_available": false}', encoding="utf-8")
 
     def run_cmd(self, *extra):
         out = io.StringIO()
@@ -72,6 +35,12 @@ class SkipNoteTest(unittest.TestCase):
         self.assertEqual(lines[0], "VERDICT: SKIPPED")
         self.assertTrue(lines[1].startswith(WEBTEST_SKIP_MARK + ": skipped: no browser tools (mcp__chrome-devtools)"))
         self.assertIn("unit-a, unit-b", lines[1])
+
+    def test_webskip_names_the_own_browser_tests_of_the_project(self):
+        Path(self.d, "pipeline.json").write_text('{"webtest_tools_available": false}', encoding="utf-8")
+        rc, out = self.run_cmd("--ids", "unit-a")
+        self.assertEqual((rc, out.splitlines()[0]), (0, "VERDICT: SKIPPED"))
+        self.assertTrue(out.splitlines()[1].startswith(WEBTEST_SKIP_MARK + ": skipped: the project's own checks"))
 
     def test_digest_and_pr_note_carry_the_line(self):
         (self.root / "reports" / "report-final-webtest-r1.md").write_text("VERDICT: DONE\n" + WEBTEST_SKIP_MARK + ": skipped: x\n", encoding="utf-8")

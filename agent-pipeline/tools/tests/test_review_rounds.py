@@ -41,7 +41,7 @@ class ReviewRounds(unittest.TestCase):
         self._commit(self.repo, "README", "x\n")
         self.stage = self.root / ".work" / "s"
         (self.stage / "reports").mkdir(parents=True)
-        (self.root / "pipeline.json").write_text('{"repo": "main", "branch_work": "dev", "worktrees": true, "testrun": false}', encoding="utf-8")
+        (self.root / "pipeline.local.json").write_text('{"repo": "main", "branch_work": "dev", "worktrees": true, "testrun": false}', encoding="utf-8")
         (self.stage / "TASKS.md").write_text("# s\n\n## Tasks\n- task-1 one - review: task\n", encoding="utf-8")
         (self.stage / "task-1.md").write_text("# task-1: one\nPredicted paths: src/a.txt\nDone: a works\n", encoding="utf-8")
         self.job = worktree.create(str(self.root), "s", "task-1")["root"]

@@ -116,12 +116,9 @@ class Digest(unittest.TestCase):
 
 
 class Helpers(unittest.TestCase):
-    def test_ctx_config_bad_file(self):
+    def test_ctx_config_is_the_same_for_every_project(self):
         d = tracked_mkdtemp()
-        self.assertEqual(pc.ctx_config(d), {**pc.CTX_DEFAULTS, "workspace": d})
         write(d, "pipeline.json", '{"context": {"per_section": 3}}')
-        self.assertEqual(pc.ctx_config(d)["per_section"], 3)
-        write(d, "pipeline.json", '{"context": 5}')
         self.assertEqual(pc.ctx_config(d), {**pc.CTX_DEFAULTS, "workspace": d})
 
     def test_pick_root_finds_nested_repo(self):
@@ -139,6 +136,14 @@ class Helpers(unittest.TestCase):
         got = pc.pick_roots(d, "fix ws/a/x.py and ws/c/y.py")
         self.assertEqual(got, [d, f"{d}/ws/a", f"{d}/ws/c"])
         self.assertEqual(pc.pick_roots(d, "nothing"), [d])
+
+    def test_a_relative_folder_and_its_absolute_path_are_one_root(self):
+        d = os.path.realpath(tracked_mkdtemp())
+        for repo in (d, f"{d}/ws/a"):
+            os.makedirs(f"{repo}/.git")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(d)
+        self.assertEqual(pc.pick_roots(".", "fix ws/a/x.py", cc.ctx_config(".")), [".", f"{d}/ws/a"])
 
     def test_all_recall_counts_nested_repo_against_its_own_section(self):
         import subprocess as sp
@@ -158,7 +163,7 @@ class Helpers(unittest.TestCase):
             git(r, "checkout", "-qb", "dev")
             write(r, "a.py", "2\n")
             git(r, "commit", "-qam", "y")
-        cfg = {**pc.CTX_DEFAULTS, "index": ["ws/*"]}
+        cfg = {**pc.CTX_DEFAULTS, "workspace": d}
         pack = "## s\n### code\n- a.py\n\n# === repo n (nested, paths relative to it) ===\n## s\n"
         orig = sr.pick_roots
         with mock.patch.object(sr, "pick_roots", lambda r, t, c=None: [r, f"{r}/ws/n"] if r == d else orig(r, t, c)):
@@ -185,7 +190,7 @@ class Helpers(unittest.TestCase):
         os.makedirs(f"{d}/r2")
         calls = []
         with mock.patch.object(cc, "lp", lambda r, *a, **k: calls.append((r, a))):
-            done = pc.ensure_index(d, {"index": ["r*"]})
+            done = pc.ensure_index(d)
         self.assertEqual(calls, [(f"{d}/r1", ("index",))])
         self.assertEqual([r for r, _ in done], [f"{d}/r1"])
 

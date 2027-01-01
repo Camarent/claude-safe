@@ -33,7 +33,7 @@ class RetryGateOnlyTest(unittest.TestCase):
         os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
         cfg = {"repo": "main", "branch_work": "dev", "worktrees": True, "gates": [{"name": "t", "cmd": "true"}]}
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump(cfg, f)
         sh("-C", self.m, "init", "-q", "-b", "dev")
         with open(f"{self.m}/f", "w") as f:

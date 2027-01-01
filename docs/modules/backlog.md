@@ -39,7 +39,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
 - The guard that enforces this reads the command text, including command substitution and backtick forms.
 
 ## C4 Loop settings
-- The settings sit under the `backlog_loop` key of the project's `PROJECT_DEFAULTS` in `pipeline.json`. A project value replaces the whole object.
+- The settings sit under the `backlog_loop` key of `PROJECT_DEFAULTS`. `pipeline.json` cannot change them; one PC can, in `pipeline.local.json`, where a value replaces the whole object.
 - Keys and defaults:
   - `sender`: `telegram` sends through the bot; `none` only logs the notification.
   - `replans`: re-plans of one batch after plan-review gaps (default 1).

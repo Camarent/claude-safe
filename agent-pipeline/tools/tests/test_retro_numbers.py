@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from retro import retro_numbers as rn
-from retro.retro_gate_lines import _gate_summary, block_class, gate_lines, prereview_lines, resolved_lines
+from retro.retro_gate_lines import _gate_summary, block_class, gate_lines, resolved_lines
 from retro.retro_waves import json_lines, metrics_signals, wave_breakdown
 from retro.session_scan import scan
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -278,55 +278,6 @@ class ContextSignalsTest(unittest.TestCase):
     def test_live_recall_low_trips_only_with_enough_files(self):
         self.assertIn("context-recall", self.sig({"ev": "context-recall", "hits": 1, "total": 6, "missed": ["a.py"]}))
         self.assertEqual(self.sig({"ev": "context-recall", "hits": 0, "total": 3, "missed": ["a.py"]}), {})
-
-
-class PrereviewLinesTest(unittest.TestCase):
-    def test_counts_caught_and_missed(self):
-        def ev(**k):
-            return json.dumps(k)
-
-        rows = []
-        for tid, local, rev in (
-            ("task-1", "FAIL", "PASS"),
-            ("task-2", "FAIL", "FAIL"),
-            ("task-3", "DONE", "PASS"),
-            ("task-4", "DONE", "FAIL"),
-            ("task-5", "DONE", None),
-        ):
-            rows += [
-                ev(ev="dispatch", id=f"p{tid}", task=tid, role="script", why="local pre-review (lp review)"),
-                ev(ev="report", id=f"p{tid}", task=tid, role="script", verdict=local),
-            ]
-            if rev:
-                rows.append(ev(ev="report", id=f"r{tid}", task=tid, role="reviewer", verdict=rev))
-        p = os.path.join(tracked_mkdtemp(), "orch.jsonl")
-        with open(p, "w") as f:
-            f.write("\n".join(rows) + "\n")
-        line = prereview_lines(p)[0]
-        self.assertIn("5 gated", line)
-        self.assertIn("local FAIL 2 (paid reviewer then PASS 1, FAIL 1", line)
-        self.assertIn("local pass 3 (reviewer PASS 1, FAIL 1 = missed by the gate, not yet 1)", line)
-        self.assertEqual(prereview_lines(os.path.join(tracked_mkdtemp(), "none.jsonl")), [])
-
-    def test_skipped_report_counts_as_skipped_not_gated(self):
-        def ev(**k):
-            return json.dumps(k)
-
-        rows = [
-            ev(ev="dispatch", id="p1", task="task-1", role="script", why="local pre-review (lp review)"),
-            ev(ev="report", id="p1", task="task-1", role="script", verdict="SKIPPED"),
-            ev(ev="dispatch", id="p2", task="task-2", role="script", why="local pre-review (lp review)"),
-            ev(ev="report", id="p2", task="task-2", role="script", verdict="FAIL"),
-            ev(ev="report", id="r2", task="task-2", role="reviewer", verdict="PASS"),
-        ]
-        p = os.path.join(tracked_mkdtemp(), "orch.jsonl")
-        with open(p, "w") as f:
-            f.write("\n".join(rows) + "\n")
-        line = prereview_lines(p)[0]
-        self.assertIn("1 gated", line)
-        self.assertIn("local FAIL 1 (paid reviewer then PASS 1, FAIL 0, not yet 0)", line)
-        self.assertIn("local pass 0 (reviewer PASS 0, FAIL 0 = missed by the gate, not yet 0)", line)
-        self.assertIn("1 skipped: no diff / too big / error", line)
 
 
 class ResolvedLinesTest(unittest.TestCase):

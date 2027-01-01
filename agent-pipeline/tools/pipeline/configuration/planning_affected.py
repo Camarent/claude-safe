@@ -39,18 +39,13 @@ AFFECTED_MARKUP_ROOTS = (
 AFFECTED_MARKUP_ROOTS_KEY = "affected_markup_roots"  # the project pipeline.json key that replaces AFFECTED_MARKUP_ROOTS
 
 AFFECTED_TEST_CMD_KEY = "affected_test_cmd"  # the PROJECT_DEFAULTS key: the runner of the Affected tests (testrun.py)
-AFFECTED_SOURCE_ROOT_KEY = "affected_source_root"  # the PROJECT_DEFAULTS key: the source root whose tests dir the related-tests check scans
-AFFECTED_EMPTY_EXITS_KEY = "affected_test_empty_exits"  # the PROJECT_DEFAULTS key: exit codes of the test commands that mean nothing ran
+EMPTY_RUN_EXITS = {
+    ".py": (5,)
+}  # test file extension -> exits of its runners that mean no test ran: pytest and unittest (from Python 3.12) exit 5. Node ends with 5 on a fatal engine error and go and cargo never use it, so no other extension is listed
 CHANGED_TESTS_MAX_KEY = "changed_tests_max"  # the PROJECT_DEFAULTS key: the most changed test files one task runs
-SOURCE_GUARD_TESTS_KEY = "source_guard_tests"  # the PROJECT_DEFAULTS key: source guard test files (gate_source_guards.py)
 
 # the affected-tests entries of PROJECT_DEFAULTS; defaults.py merges this dict in
 __project_defaults__: dict = {
     AFFECTED_TEST_CMD_KEY: None,  # runs named test files ({files} = their paths): one command, or a map {file pattern: command}, first match wins; a file with no command is listed for the reviewer
-    AFFECTED_EMPTY_EXITS_KEY: [],  # exit codes that mean the command found nothing to run: not red, its files are listed for the reviewer
     CHANGED_TESTS_MAX_KEY: 20,  # the rest is listed for the reviewer
-    # repo-relative source root of the project: its `tests` dir is scanned for the related tests of a changed file (affected.py --root);
-    # the default is this pipeline's own package
-    AFFECTED_SOURCE_ROOT_KEY: AFFECTED_SOURCE_ROOT,
-    SOURCE_GUARD_TESTS_KEY: [],  # test files that scan the test tree (source guards); run through affected_test_cmd when the task diff changes a test file; [] = none
 }

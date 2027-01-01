@@ -54,7 +54,7 @@ class RunMemoryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(run_memory, "limit_mb", return_value=SMALL_MB):
             with open(os.path.join(d, "hog.py"), "w", encoding="utf-8") as f:
                 f.write(code)
-            red, unfinished, why = review_checks._run_files(d, f"{sys.executable} hog.py", ["test_a.py"], review_checks._run_test, ())
+            red, unfinished, why = review_checks._run_files(d, f"{sys.executable} hog.py", ["test_a.py"], review_checks._run_test)
             self.assertEqual((red, why), ("", ""))
             self.assertIn("did not finish", unfinished)
             self.assertIn("run_memory_share", unfinished)

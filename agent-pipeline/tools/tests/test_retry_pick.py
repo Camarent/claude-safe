@@ -31,7 +31,7 @@ class RetryPickTest(unittest.TestCase):
         self.m = f"{self.t}/main"
         os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev"}, f)
         sh(self.m, "init", "-q", "-b", "dev")
         self.base_sha = self.put(self.m, "f", "x")

@@ -190,7 +190,7 @@ def _plan_phase(a, phase, runner, parts) -> list[str]:
     if probs:
         return probs
     with metrics.timed(parts, "test_run_s"):
-        _, run_probs = plan_testrun.testrun_stage(folder, a.dir, runner=runner, sync_cmd=plan_testrun.sync_cmd_of(a.dir))
+        _, run_probs = plan_testrun.testrun_stage(folder, a.dir, runner=runner, build=plan_testrun.build_cmds_of(a.dir))
     if run_probs:
         return run_probs
     with metrics.timed(parts, "review_s"):

@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -111,11 +112,7 @@ class LocalMergeMainRepo(Base):
         self.assertEqual(git(n, "show", "master:g"), "y")
 
 
-HOOK = """#!/usr/bin/env bash
-case "$1" in
-  current) if [ -n "${2:-}" ]; then git show "$2:VERSION"; else cat VERSION; fi ;;
-esac
-"""
+RELEASE = {"version_files": [{"path": "VERSION", "pattern": r"^(?P<version>\S+)$"}]}
 
 
 class NoGhWithOrigin(Base):
@@ -131,9 +128,10 @@ class NoGhWithOrigin(Base):
         p.start()
         self.addCleanup(p.stop)
         self.d = self.repo("w", "main", commit=False)
-        Path(self.d, "hook.sh").write_text(HOOK)
         Path(self.d, "VERSION").write_text("0.1.5\n")
-        Path(self.d, "pipeline.json").write_text('{"release_script": "hook.sh", "pr": false}')  # explicit opt-out of the PR flow: merged and pushed directly
+        Path(self.d, "pipeline.local.json").write_text(
+            json.dumps({"release": RELEASE, "pr": False})
+        )  # explicit opt-out of the PR flow: merged and pushed directly
         git(self.d, "add", "-A")
         git(self.d, "commit", "-qm", "base")
         bare = os.path.join(self.root, "o.git")
@@ -143,13 +141,13 @@ class NoGhWithOrigin(Base):
         git(self.d, "checkout", "-qb", "stage/s")
         Path(self.d, "g").write_text("y\n")
         git(self.d, "add", "-A")
-        git(self.d, "commit", "-qm", "feat")
+        git(self.d, "commit", "-qm", "feat: y")
 
     def test_pr_inactive(self):
         self.assertFalse(pr_mode.pr_active(argparse.Namespace(dir=self.d, stage="s")))
 
     def test_gh_flicker_does_not_squash_locally(self):
-        Path(self.d, "pipeline.json").write_text('{"release_script": "hook.sh"}')  # origin, `pr` unset: the PR flow, gh just failed
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"release": RELEASE}))  # origin, `pr` unset: the PR flow, gh just failed
         a = argparse.Namespace(dir=self.d, stage="s")
         self.assertFalse(pr_mode.direct_flow(a))
         before = git(self.d, "rev-parse", "main")
@@ -194,14 +192,14 @@ class PhaseSteps(NoGhWithOrigin):
         self.assertIn("`main`", msg)
 
     def test_gh_down_with_origin_pauses_the_lead_to_merge_by_hand(self):  # review2 fixes (4)
-        Path(self.d, "pipeline.json").write_text('{"release_script": "hook.sh"}')
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"release": RELEASE}))
         st = self.steps("PRE-APPROVED: master merge\n")
         self.assertTrue(st["master-merged"]["pause"])
         self.assertIn("`gh` is missing", st["master-merged"]["prompt"] if "prompt" in st["master-merged"] else str(st["master-merged"]))
         self.assertNotIn("push-master", st)
 
     def test_fixed_branch_work_still_pushes(self):  # review2 fixes (4)
-        Path(self.d, "pipeline.json").write_text('{"release_script": "hook.sh", "branch_work": "stage/fixed"}')
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"release": RELEASE, "branch_work": "stage/fixed"}))
         self.assertIn("push-master", self.steps())
 
     def test_no_origin_no_push_master_step(self):

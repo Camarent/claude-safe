@@ -9,10 +9,10 @@ from .configuration import (
     PUBLISH_BUILD,
     PUBLISH_CWD,
     PUBLISH_FILES,
-    PUBLISH_LINE_RE,
     PUBLISH_OUT,
     PUBLISH_PAGE,
     PUBLISH_RE,
+    PUBLISH_RUN,
     SHARED_MIN,
     SHARED_WAVE_MIN,
     TASKS_FILE,
@@ -21,8 +21,8 @@ from .configuration import (
     is_ui_path,
     project,
     publish_entries,
-    registry_files_of,
 )
+from .configuration.publish import address_of, publish_words
 from .plan_check_task import workspace
 from .plan_edges import task_conflict, test_commands
 from .plan_files import is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path
@@ -85,24 +85,6 @@ def shared_warnings(d, ents) -> list[str]:
     return out
 
 
-def registry_problems(d, ents) -> list[str]:
-    """-> a problem for each task whose text matches a pipeline.json `registry_files` rule but whose Predicted paths lack the registry file: two such tasks running side by side would both edit it (one lists it, the other does not, so the overlap rule never saw them) and conflict at the merge. Listing it makes the overlap rule order them by depends."""
-    try:
-        rules = registry_files_of(project(workspace(d)))
-    except ConfigError:
-        return []
-    out = []
-    for e in ents:
-        text = read_text(os.path.join(d, f"{e['id']}.md"))
-        listed = task_paths(d, e["id"])
-        out += [
-            f"{e['id']}: its text matches the `registry_files` rule `{r['when']}` but Predicted paths does not list {r['path']}: list it (tasks that edit it never run side by side)"
-            for r in rules
-            if re.search(r["when"], text, re.I) and not any(same_plan_path(p, r["path"]) for p in listed)
-        ]
-    return out
-
-
 def stage_produced(d, ents) -> list[str]:
     """-> every Predicted path of the stage's tasks: the paths a command of the stage may name because the plan makes them."""
     return [p for e in ents for p in task_paths(d, e["id"])]
@@ -114,12 +96,12 @@ PUBLISH_RECIPE_PREFIX = "publish-recipe: "
 
 
 def _publish_scope(entry):
-    """-> the paths whose change republishes ENTRY: its cwd dir, the path arguments of its build command (the course or app folder it builds, a build script), its page and its published files. A build argument may sit below the cwd, so the cwd alone misses a nested-repo folder."""
-    scope = [entry[PUBLISH_PAGE], *entry[PUBLISH_FILES].values()]
+    """-> the paths whose change calls for a publish of the target ENTRY: its cwd dir, the path arguments of its build and run commands (the course or app folder it builds, a script), its page and its published files. A build argument may sit below the cwd, so the cwd alone misses a nested-repo folder."""
+    scope = [p for p in (entry.get(PUBLISH_PAGE), *entry.get(PUBLISH_FILES, {}).values()) if p]
     cwd = entry[PUBLISH_CWD].strip("./")
     if cwd:
         scope = [cwd]
-    for word in entry[PUBLISH_BUILD].split():
+    for word in f"{entry[PUBLISH_BUILD]} {entry.get(PUBLISH_RUN, '')}".split():
         path = word.removeprefix("./").rstrip("/")
         if "/" in path and not word.startswith(("-", "/")) and PUBLISH_OUT not in word:  # a bare word (`./tool`) is a script the cwd covers
             scope.append(path)
@@ -138,7 +120,7 @@ def _feature_paths(d, ents):
 
 
 def publish_problems(d, ents) -> list[str]:
-    """-> [`publish:` problem] when the stage (not a mid phase) or its feature changes paths of a `publish` entry of pipeline.json and no TASKS.md of the feature carries a `PUBLISH:` line or the flag `no-publish`: the republish step would not run and the artifact stays stale. A bad publish config yields none."""
+    """-> [`publish:` problem] when the stage (not a mid phase) or its feature changes paths of a `publish` target of pipeline.json and no TASKS.md of the feature carries a `PUBLISH:` line or the flag `no-publish`: no publish step would run and the published copy stays stale. A bad publish config yields none."""
     try:
         entries = publish_entries(project(workspace(d)))
     except ConfigError:
@@ -146,27 +128,27 @@ def publish_problems(d, ents) -> list[str]:
     if is_mid_phase(tasks_path(d)):
         return []  # the last phase republishes; its check sees every phase's paths
     files = tasks_files(feature_root(d))
-    if any(publish_urls(read_text(t)) or not parse_flags(t)["publish"] for t in files):
+    if any(publish_words(read_text(t)) or not parse_flags(t)["publish"] for t in files):
         return []
     paths = _feature_paths(d, ents)
     hit = sorted(u for u, e in entries.items() if any(same_plan_path(p, s) for p in paths for s in _publish_scope(e)))
     if not hit:
         return []
     return [
-        f"{PUBLISH_PROBLEM_PREFIX}the plan changes paths of the `publish` entry {', '.join(hit)} but no {TASKS_FILE} has a `PUBLISH: <url>` line: add it so the artifact is republished, or set `flags: no-publish` when the artifact must stay as it is"
+        f"{PUBLISH_PROBLEM_PREFIX}the plan changes paths of the `publish` target {', '.join(hit)} but no {TASKS_FILE} has a `PUBLISH: <name>` line: add it so the target is published, or set `flags: no-publish` when it must stay as it is"
     ]
 
 
 def publish_recipe_problems(d) -> list[str]:
-    """-> [`publish-recipe:` problem] for each URL of a `PUBLISH:` line in the stage TASKS.md that has no `publish` recipe in pipeline.json (the republish step cannot build it). A bad publish config yields none."""
+    """-> [`publish-recipe:` problem] for the words of a `PUBLISH:` line in the stage TASKS.md that name no `publish` target of pipeline.json, by name or address (no step can publish them). A bad publish config yields none."""
     try:
         entries = publish_entries(project(workspace(d)))
     except ConfigError:
         return []
-    missing = sorted(publish_urls(read_text(tasks_path(d))) - set(entries))
+    missing = sorted(publish_words(read_text(tasks_path(d))) - {w for name, e in entries.items() for w in (name, address_of(e))})
     if not missing:
         return []
-    return [f"{PUBLISH_RECIPE_PREFIX}PUBLISH: {', '.join(missing)} has no `publish` recipe in pipeline.json: add the entry, or drop the line"]
+    return [f"{PUBLISH_RECIPE_PREFIX}PUBLISH: {', '.join(missing)} has no `publish` target in pipeline.json: add the target, or drop the line"]
 
 
 UX_FLOWS_WARN_PREFIX = "ux-flows: "  # a warning line: never fails a check (errors_of)
@@ -257,11 +239,6 @@ def ui_flag_problems(d, ents) -> list[str]:
     return probs
 
 
-def publish_urls(text) -> set[str]:
-    """-> the set of whole URLs on every `PUBLISH:` line of text."""
-    return {u for line in re.findall(PUBLISH_LINE_RE, text, re.I | re.M) for u in re.split(r"[\s,;]+", line) if u}
-
-
 def feature_root(d) -> str:
     """-> the feature folder of D: D itself, or the folder above `phases/` for a phase stage."""
     parent = os.path.dirname(d)
@@ -278,13 +255,13 @@ def tasks_files(root) -> list[str]:
 
 
 def publish_problems_in(root, goal) -> list[str]:
-    """-> problem when the request GOAL has a `PUBLISH:` line that no TASKS.md under ROOT carries (the driver's republish step reads only TASKS.md)."""
+    """-> problem when the request GOAL has a `PUBLISH:` line that no TASKS.md under ROOT carries (the driver's publish steps read only TASKS.md)."""
     if not re.search(PUBLISH_RE, goal, re.I | re.M):
         return []
-    have = set().union(*(publish_urls(read_text(t)) for t in tasks_files(root)))
-    missing = sorted(publish_urls(goal) - have)
+    have = set().union(*(publish_words(read_text(t)) for t in tasks_files(root)))
+    missing = sorted(publish_words(goal) - have)
     if not missing:
         return []
     return [
-        f"{TASKS_FILE}: the request's `PUBLISH:` line names {', '.join(missing)}; copy it verbatim into {TASKS_FILE} (the republish step reads only that file)"
+        f"{TASKS_FILE}: the request's `PUBLISH:` line names {', '.join(missing)}; copy it verbatim into {TASKS_FILE} (the publish steps read only that file)"
     ]

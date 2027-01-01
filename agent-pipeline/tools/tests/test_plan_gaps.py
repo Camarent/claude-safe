@@ -98,7 +98,7 @@ class TaskAffectedTest(unittest.TestCase):
     def repo(self):
         d = tracked_mkdtemp()
         subprocess.run(["git", "-C", d, "init", "-q"], check=True)  # plan check wants Predicted paths inside a git repo
-        Path(d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        Path(d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         for rel, text in (
             ("agent-pipeline/tools/pipeline/mod.py", "X = 1\n"),
             ("agent-pipeline/tools/tests/test_mod.py", "from pipeline import mod\n"),

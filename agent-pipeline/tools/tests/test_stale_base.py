@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
 from pipeline import cli_orch, retry_note, steps, steps_history, worktree, worktree_merge
-from pipeline.configuration import JOB_CHECK_WHY, RELATED_TESTS_WHY, TASK_GATES_WHY, TEST_RUN_WHY
+from pipeline.configuration import RELATED_TESTS_WHY, TASK_GATES_WHY, TEST_RUN_WHY
 from tests.support.gitrepo import fresh_repo, git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -33,7 +33,7 @@ class StaleBaseTest(unittest.TestCase):
         self.w = Path(self.d, ".work", STAGE)
         self.w.mkdir(parents=True)
         cfg = {"repo": "main", "branch_work": "dev", "worktrees": True, "gate": False, "testrun": True, "qualityrun": False}
-        Path(self.d, "pipeline.json").write_text(json.dumps({**cfg, "gates": [{"name": "fixed", "cmd": GATE}]}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({**cfg, "gates": [{"name": "fixed", "cmd": GATE}]}), encoding="utf-8")
         fresh_repo(str(self.main), "dev")
         self.commit(self.main, "a.py", "x = 1\n")
         (self.w / f"{TID}.md").write_text("Predicted paths: b.py\nTest: true\n", encoding="utf-8")
@@ -97,7 +97,7 @@ class StaleBaseTest(unittest.TestCase):
         self.assertEqual([e["role"] for e in self.events() if e["ev"] == "dispatch"].count("dev"), 1)
 
     def test_every_check_a_newer_stage_can_turn_green_runs_again(self):
-        for why in (TEST_RUN_WHY, JOB_CHECK_WHY, RELATED_TESTS_WHY):
+        for why in (TEST_RUN_WHY, RELATED_TESTS_WHY):
             with self.subTest(why=why):
                 self.step("dev", "VERDICT: DONE\nGates: green\n")
                 self.commit(self.main, f"new{self.n}", "1")

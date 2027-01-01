@@ -46,7 +46,7 @@ class HeavySlotTest(unittest.TestCase):
             "gates_merge": [{"name": "browser", "cmd": "mybrowser"}],
             **extra,
         }
-        with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.d, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump(cfg, f)
 
     def write_brief(self, text):
@@ -83,23 +83,19 @@ class TaskGateSlotTest(HeavySlotTest):
         self.assertIn("heavy-0", self.heavy_seen[0])  # the heavy slot was taken for the gate run
         self.assertIn("slot-0", self.heavy_seen[0])
 
-    def test_gate_heavy_key_makes_the_task_gate_heavy(self):
-        self.write_config(gate_heavy=True)
-        v, _ = self.run_task()
-        self.assertEqual(v, "DONE")
-        self.assertIn("heavy-0", self.heavy_seen[0])
-
     def test_heavy_task_gate_without_heavy_cap_takes_only_a_normal_slot(self):
         # gate_heavy_slots=0 means no heavy cap: a heavy task gate still holds a normal slot and takes no heavy slot
-        self.write_config(gate_heavy=True, gate_heavy_slots=0)
+        self.write_config(gate_heavy_slots=0)
+        self.write_brief("Heavy: yes\n")
         v, _ = self.run_task()
         self.assertEqual(v, "DONE")
         self.assertIn("slot-0", self.heavy_seen[0])
         self.assertNotIn("heavy-0", self.heavy_seen[0])
 
-    def test_gate_heavy_with_skipped_tiers_runs_on_one_heavy_slot(self):
+    def test_heavy_task_gate_with_skipped_tiers_runs_on_one_heavy_slot(self):
         # C3: the task gate's heavy slot is released before the skipped tiers take theirs: one heavy slot is enough
-        self.write_config(gate_heavy=True, gate_heavy_slots=1)
+        self.write_config(gate_heavy_slots=1)
+        self.write_brief("Heavy: yes\n")
         v, text = self.run_task()
         self.assertEqual(v, "DONE", text)
         self.assertEqual(len(self.tier_commands()), 1)  # the skipped tier ran once, in the base

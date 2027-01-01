@@ -1,4 +1,4 @@
-"""lpcall: the one way tools call `lp` (local.py) or another command, fail open. Shared by plan_context, audit_context, audit_enrich, prereview, code_pack."""
+"""lpcall: the one way tools call `lp` (local.py) or another command, fail open. Shared by plan_context, audit_context, audit_enrich, code_pack."""
 
 import os
 import sys

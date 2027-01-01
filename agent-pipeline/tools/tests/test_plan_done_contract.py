@@ -145,7 +145,7 @@ class DoneContractMountedTest(unittest.TestCase):
         self.root = tracked_mkdtemp()
         self.d = os.path.join(self.root, ".work", "s")
         os.makedirs(self.d)
-        Path(self.root, "pipeline.json").write_text(json.dumps({"docs_dir": "docs"}), encoding="utf-8")
+        Path(self.root, "pipeline.local.json").write_text(json.dumps({"docs_dir": "docs"}), encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
 

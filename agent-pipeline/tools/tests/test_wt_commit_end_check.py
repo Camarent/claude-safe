@@ -38,7 +38,7 @@ class EndCheckTest(unittest.TestCase):
         self.main = main
 
     def start(self, cmd, fix=None):
-        Path(self.d, "pipeline.json").write_text(
+        Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"repo": "main", "branch_work": "dev", DEV_END_CHECK_CMD_KEY: cmd, DEV_FIX_CMD_KEY: fix}), encoding="utf-8"
         )
         self.job = Path(worktree.create(self.d, "s", "task-1")["root"])

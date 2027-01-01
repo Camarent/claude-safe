@@ -28,7 +28,7 @@ class MainCheckTest(unittest.TestCase):
         self.m = f"{self.t}/main"
         os.makedirs(self.m)
         os.makedirs(f"{self.t}/.work/s")
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev", "worktrees": True}, f)
         sh("-C", self.m, "init", "-q", "-b", "dev")
         for name in ("f", "g"):
@@ -50,7 +50,7 @@ class MainCheckTest(unittest.TestCase):
             f.write(text)
 
     def set_config(self, extra):
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump({"repo": "main", "branch_work": "dev", "worktrees": True, **extra}, f)
 
     def test_clean_main_is_no_finding(self):

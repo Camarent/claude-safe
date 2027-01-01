@@ -5,7 +5,7 @@ import shlex
 
 from . import gitx
 from .briefs_text import UNVERIFIED_RULE, tail
-from .configuration import SCRATCH_DIR, SERVE_DIR_NAME, TASKS_FILE, WORK_DIR, project
+from .configuration import SCRATCH_DIR, SERVE_DIR_NAME, TASKS_FILE, WORK_DIR
 from .util import read_text
 from .ux_flows import flows_rel, variables
 from .verdicts import ROLES
@@ -14,17 +14,6 @@ from .verdicts import ROLES
 def serve_dir(a) -> str:
     """The stage's servectl state dir (pid files, logs) under its scratchpad: the web-tester passes it to servectl, the driver stops from it."""
     return os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, SCRATCH_DIR, SERVE_DIR_NAME)
-
-
-def webtest_build_note(cfg) -> str:
-    """Brief text for pipeline.json `webtest_build` (empty when unset): build fresh first so a stale build is never tested."""
-    cmd = cfg.get("webtest_build")
-    if not cmd:
-        return ""
-    return (
-        f" First run `{cmd}` on this branch checkout and serve only that fresh build, never an older build output; put the checked-out commit (`git "
-        f"rev-parse --short HEAD`) in your report."
-    )
 
 
 def head_note(a) -> str:
@@ -57,7 +46,6 @@ def webtest_prompt(a, task, rid) -> str:
         f"Stage {a.stage}: run the browser check of the task in {t} (read it there; index {WORK_DIR}/{a.stage}/{TASKS_FILE}). Do its Goal and Steps; write the "
         f"report file the task names."
         f" Serve only with servectl and this state dir: `--state-dir {shlex.quote(serve_dir(a))}`."
-        + webtest_build_note(project(getattr(a, "dir", ".")))
         + head_note(a)
         + UNVERIFIED_RULE
         + tail(a, rid, "|".join(ROLES["web-tester"][0]))

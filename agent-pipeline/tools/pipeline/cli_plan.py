@@ -299,7 +299,7 @@ def cmd_dryrun(a) -> int:
 def cmd_testrun(a) -> int:
     d = pf.stage_dir(a)
     repo = plan_check_task.repo_of(d)
-    n, probs = plan_testrun.testrun_stage(d, repo, sync_cmd=plan_testrun.sync_cmd_of(repo))
+    n, probs = plan_testrun.testrun_stage(d, repo, build=plan_testrun.build_cmds_of(repo))
     print("\n".join(probs) if probs else f"OK {n} test lines")
     return 2 if probs else 0
 

@@ -42,7 +42,7 @@ class MergeWaveTest(unittest.TestCase):
                 f.write("Predicted paths: src/x")
 
     def _cfg(self):
-        with open(f"{self.t}/pipeline.json", "w") as f:
+        with open(f"{self.t}/pipeline.local.json", "w") as f:
             json.dump(self.cfg, f)
 
     def _job(self, task, name):
@@ -115,22 +115,6 @@ class MergeWaveTest(unittest.TestCase):
         _, text = merge_wave.run(self.t, "s", ["task-1"])
         self.assertIn("rebase conflicts", text)
         self.assertNotIn("skipped, already on the stage branch", text)
-
-    def test_each_groups_reach_run_all(self):
-        os.makedirs(f"{self.m}/w/c1")
-        with open(f"{self.m}/w/c1/course.json", "w") as f:
-            f.write("{}")
-        self.cfg["each"] = [{"glob": "w/*/course.json", "cmd": "true {dir}", "parallel": "js"}]
-        self._cfg()
-        sh("-C", self.m, "add", "w")
-        sh("-C", self.m, "commit", "-qm", "course")
-        self._job("task-1", "a")
-        seen = []
-        real = merge_wave.final_check.run_all
-        with unittest.mock.patch.object(merge_wave.final_check, "run_all", side_effect=lambda *a, **kw: seen.append(kw.get("groups")) or real(*a, **kw)):
-            v, text = merge_wave.run(self.t, "s", ["task-1"])
-        self.assertEqual(v, "DONE", text)
-        self.assertEqual(seen, [{"true w/c1": "js"}])
 
     def test_refresh_stale_reports_nothing_when_current(self):
         self._job("task-1", "a")
@@ -304,46 +288,6 @@ class MergeWaveTest(unittest.TestCase):
         calls, text = self._merge_then_rerun(reuse_off)
         self.assertEqual(len(calls), 1)
         self.assertNotIn("skipped, identical passed tree", text)
-
-    def _warn_run(self, cmd, ok):
-        self._job("task-1", "a")
-        self.cfg["gates"] = [{"name": "val", "cmd": cmd}]
-        self.cfg["gate_warn_ok"] = ok
-        self._cfg()
-        return merge_wave.run(self.t, "s", ["task-1"])
-
-    def test_gate_warn_ok_accepts_a_warning_gate_of_that_stage_only(self):
-        cmd = "echo 'WARNING: x'; exit 1"
-        self.assertEqual(self._warn_run(cmd, {"other": ["val"]})[0], "FAIL")
-        self.cfg["gate_warn_ok"] = {"s": ["val"]}
-        self._cfg()
-        v, text = merge_wave.run(self.t, "s", ["task-1"])
-        self.assertEqual(v, "DONE", text)
-        self.assertIn("gate val: red, accepted", text)
-        self.assertIn("WARNING: x", text)
-
-    def test_gate_warn_ok_refuses_plain_failure_star_and_bad_exit(self):
-        self.assertEqual(self._warn_run("false", {"s": ["val"]})[0], "FAIL")
-        self.cfg["gate_warn_ok"] = {"*": ["val"]}
-        self.cfg["gates"] = [{"name": "val", "cmd": "echo warning; exit 1"}]
-        self._cfg()
-        v, text = merge_wave.run(self.t, "s", ["task-1"])
-        self.assertEqual(v, "FAIL", text)
-        self.assertIn("ignored", text)
-        self.cfg["gates"] = [{"name": "val", "cmd": "echo warning; exit 127"}]
-        self.cfg["gate_warn_ok"] = {"s": ["val"]}
-        self._cfg()
-        self.assertEqual(merge_wave.run(self.t, "s", [T1])[0], "FAIL")
-
-    def test_gate_warn_ok_explicit_exit_code_and_same_cmd_gates(self):
-        self._job("task-1", "a")
-        self.cfg["gates"] = [{"name": "a", "cmd": "exit 3"}, {"name": "b", "cmd": "exit 3"}]
-        self.cfg["gate_warn_ok"] = {"s": [{"name": "a", "exit": [3]}]}
-        self._cfg()
-        v, text = merge_wave.run(self.t, "s", ["task-1"])
-        self.assertEqual(v, "FAIL", text)
-        self.assertIn("gate a: red, accepted", text)
-        self.assertNotIn("gate b: red, accepted", text)
 
     def test_is_merged_needs_the_tree_in_the_work_branch(self):
         self._job("task-1", "g")

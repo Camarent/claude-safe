@@ -13,7 +13,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from haiku import haiku_answer
-from localmodel import prereview
 from pipeline import metrics, steps_gate
 from pipeline import phase_context as pipeline_phase_context
 from pipeline import session as session_mod
@@ -70,93 +69,6 @@ class LocalModelFallbackGapTest(unittest.TestCase):
             text = pipeline_phase_context.phase_context(self.d, fdir, phase, {}, digest=lambda r, t, k: ["(local model down: gone)"])
         self.assertIn("(local model down: gone)", text)
         self.assertEqual(calls, [])
-
-    def test_prereview_down_falls_back_to_haiku(self):
-        """pipeline/steps_review.py _prereview_or_review gap (via localmodel/prereview.py run): lp review is down, the Haiku pre-review answers, the paid reviewer is not asked."""
-        stage, task = "s", "t1"
-        brief = Path(self.d, ".work", stage, f"{task}.md")
-        brief.parent.mkdir(parents=True)
-        brief.write_text("# t1\n\nfiles: src/x.py\n", encoding="utf-8")
-        calls: list[list[str]] = []
-        session = _session("PASS", calls)
-        c = self._ctx(session)
-
-        def haiku(brief_text, diff):
-            return prereview.haiku_review(c, self.d, brief_text, diff)
-
-        with mock.patch.object(prereview, "job_diff", return_value="+x = 1\n"):
-            v, note = prereview.run(
-                stage,
-                task,
-                self.d,
-                review=lambda _repo, *_a, t=None: (2, "lp: model gone"),
-                context=lambda _d, _paths: "",
-                haiku=haiku,
-            )
-        self.assertEqual(v, prereview.DONE)
-        self.assertIn("Haiku pre-review", note)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(len(_metric_rows(c)), 1)
-
-    def test_prereview_down_without_haiku_skips(self):
-        """Mutation check for the gap above: no Haiku fallback, the down review is SKIPPED (the paid reviewer decides)."""
-        stage, task = "s", "t1"
-        brief = Path(self.d, ".work", stage, f"{task}.md")
-        brief.parent.mkdir(parents=True)
-        brief.write_text("# t1\n\nfiles: src/x.py\n", encoding="utf-8")
-        with mock.patch.object(prereview, "job_diff", return_value="+x = 1\n"):
-            v, _ = prereview.run(stage, task, self.d, review=lambda _repo, *_a, t=None: (2, "lp: model gone"), context=lambda _d, _paths: "")
-        self.assertEqual(v, prereview.SKIPPED)
-
-    def test_haiku_review_fail_with_quote_in_diff_is_fail(self):
-        """A Haiku FAIL whose quoted line stands on a +/- line of the diff keeps the FAIL verdict."""
-        diff = "diff --git a/src/x.py b/src/x.py\n--- a/src/x.py\n+++ b/src/x.py\n+x = 1\n"
-        c = self._ctx(_session("FAIL\nlost the value | src/x.py:4 x = 1", []))
-        v, note = prereview.haiku_review(c, self.d, "# t1\n", diff)
-        self.assertEqual(v, prereview.FAIL)
-        self.assertIn("src/x.py:4", note)
-
-    def test_haiku_review_fail_without_quote_passes_on(self):
-        """A Haiku FAIL with no file:line quote is a guess: verified_fail passes it on as DONE."""
-        c = self._ctx(_session("FAIL\nsomething looks off", []))
-        v, note = prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n")
-        self.assertEqual(v, prereview.DONE)
-        self.assertIn("unclear, passed on", note)
-
-    def test_haiku_review_empty_result_gives_none(self):
-        """An empty Haiku answer gives None: the caller falls through to the paid reviewer."""
-        c = self._ctx(_session("   ", []))
-        self.assertIsNone(prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n"))
-
-    def test_haiku_review_session_error_gives_none(self):
-        """A session that reports an error gives None and still writes its metrics row."""
-        calls: list[list[str]] = []
-
-        def failing(args, repo):
-            calls.append(args)
-            return _usage(error="rate limited")
-
-        c = self._ctx(failing)
-        self.assertIsNone(prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n"))
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(len(_metric_rows(c)), 1)
-
-    def test_haiku_review_session_raise_gives_none(self):
-        """A session that raises gives None: haiku_answer logs it and the caller runs on."""
-
-        def raising(args, repo):
-            raise RuntimeError("session crashed")
-
-        c = self._ctx(raising)
-        self.assertIsNone(prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n"))
-
-    def test_haiku_review_metrics_row_is_category_review(self):
-        """The Haiku pre-review logs its usage row under category review, not context (kind is the third argument of metrics.session_line)."""
-        c = self._ctx(_session("PASS", []))
-        with mock.patch.object(metrics, "session_line") as line:
-            prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n")
-        self.assertEqual(line.call_count, 1)
-        self.assertEqual(line.call_args.args[2], "review")
 
     def test_gate_veto_down_uses_haiku(self):
         """pipeline/steps_gate.py _gate_veto gap: the judge FAIL report marks the local model down, one metered Haiku session writes the veto reason."""

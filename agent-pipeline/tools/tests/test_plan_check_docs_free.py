@@ -19,7 +19,7 @@ class CheckIsDocsFree(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root, True)
         self.d = os.path.join(self.root, ".work", "s")
         os.makedirs(self.d)
-        with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.root, "pipeline.local.json"), "w", encoding="utf-8") as f:
             json.dump({"docs_dir": "docs"}, f)
         os.makedirs(os.path.join(self.root, "docs"))
         with open(os.path.join(self.root, DOC), "w", encoding="utf-8") as f:

@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_test_autofix
 
-HINT_CFG = {"test_command_hint": "uv run pytest"}
+HINT_CFG = {"gates": [{"name": "test", "cmd": "uv run pytest"}]}
 # the runner path of stage addon-relay-fixes: a `.venv` interpreter that HEAD does not track (exit 127 at run time)
 VENV_CMD = "cs-qrun -- .venv/bin/python -m pytest -q tests/test_relay.py"
 VENV_LINE = f"Test: {VENV_CMD}"

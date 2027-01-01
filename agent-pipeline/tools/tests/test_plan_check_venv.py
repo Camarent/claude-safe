@@ -1,4 +1,4 @@
-"""plan.py testrun: a Test line whose runner is missing (exit 127) is a setup note, not a plan error; the project's testrun_sync_cmd runs once first. A genuine failing line still counts."""
+"""plan.py testrun: a Test line whose runner is missing (exit 127) is a setup note, not a plan error; the project's build commands run once first. A genuine failing line still counts."""
 
 import contextlib
 import io
@@ -63,17 +63,17 @@ class Stage(unittest.TestCase):
 
         return run, calls
 
-    def stage(self, repo_sync, runner):
+    def stage(self, build, runner):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            n, probs = plan_testrun.testrun_stage(self.d, self.root, runner=runner, sync_cmd=repo_sync)
+            n, probs = plan_testrun.testrun_stage(self.d, self.root, runner=runner, build=build)
         return n, probs, err.getvalue()
 
     def test_sync_runs_once_then_line_passes(self):
         self.task(TASK_1, RUNNER_CMD)
         self.task(TASK_2, RUNNER_CMD)
         run, calls = self.fake({RUNNER_CMD: (0, "1 passed")}, missing=True)
-        n, probs, err = self.stage(SYNC_CMD, run)
+        n, probs, err = self.stage([SYNC_CMD], run)
         self.assertEqual(n, 2)
         self.assertEqual(probs, [])
         self.assertEqual(calls, [RUNNER_CMD, SYNC_CMD, RUNNER_CMD, RUNNER_CMD])
@@ -83,7 +83,7 @@ class Stage(unittest.TestCase):
     def test_missing_runner_without_sync_is_setup_note(self):
         self.task(TASK_1, RUNNER_CMD)
         run, calls = self.fake({RUNNER_CMD: (0, "1 passed")}, missing=True)
-        n, probs, err = self.stage(None, run)
+        n, probs, err = self.stage([], run)
         self.assertEqual(n, 1)
         self.assertEqual(probs, [])
         self.assertEqual(calls, [RUNNER_CMD])
@@ -92,7 +92,7 @@ class Stage(unittest.TestCase):
     def test_still_missing_after_sync_is_setup_note_not_problem(self):
         self.task(TASK_1, RUNNER_CMD)
         run, calls = self.fake({RUNNER_CMD: (0, "1 passed")}, missing=True, installed_after_sync=False)
-        _, probs, err = self.stage(SYNC_CMD, run)
+        _, probs, err = self.stage([SYNC_CMD], run)
         self.assertEqual(probs, [])
         self.assertEqual(calls, [RUNNER_CMD, SYNC_CMD, RUNNER_CMD])
         self.assertIn("setup:", err)
@@ -101,7 +101,7 @@ class Stage(unittest.TestCase):
         # decoy: exit 1 with a missing-runner text is a failing line, not a setup note; it still counts as a problem
         self.task(TASK_1, RUNNER_CMD)
         run, calls = self.fake({RUNNER_CMD: (1, "sh: 1: pytestx: command not found")})
-        _, probs, err = self.stage(SYNC_CMD, run)
+        _, probs, err = self.stage([SYNC_CMD], run)
         self.assertEqual(len(probs), 1)
         self.assertIn(TASK_1, probs[0])
         self.assertNotIn("setup:", err)
@@ -110,7 +110,7 @@ class Stage(unittest.TestCase):
     def test_assertion_failure_is_accepted_without_sync(self):
         self.task(TASK_1, RUNNER_CMD)
         run, calls = self.fake({RUNNER_CMD: (1, "AssertionError: 2 != 3")})
-        _, probs, err = self.stage(SYNC_CMD, run)
+        _, probs, err = self.stage([SYNC_CMD], run)
         self.assertEqual(probs, [])
         self.assertEqual(calls, [RUNNER_CMD])
         self.assertNotIn("setup:", err)

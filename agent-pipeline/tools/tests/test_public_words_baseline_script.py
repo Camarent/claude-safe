@@ -87,9 +87,9 @@ class PublicWordsBaselineScriptTest(unittest.TestCase):
         self.assertEqual(self.read_baseline(), "\n".join(HEADER) + "\n")
 
     def set_rules(self, **settings):
-        """Write pipeline.json with the rule settings and commit it, so the tracked-file scan sees it."""
-        self.put("pipeline.json", json.dumps(settings))
-        git(self.d, "add", "pipeline.json")
+        """Write pipeline.local.json with the rule settings and commit it, so the tracked-file scan sees it."""
+        self.put("pipeline.local.json", json.dumps(settings))
+        git(self.d, "add", "pipeline.local.json")
         git(self.d, "commit", "-q", "-m", "rules")
 
     def test_private_name_hit_fails_check_even_after_write(self):
@@ -107,9 +107,8 @@ class PublicWordsBaselineScriptTest(unittest.TestCase):
         self.assertIn("VERDICT: FAIL", out)
 
     def test_internal_path_hit_fails_check(self):
-        self.set_rules(public_internal_paths=["internal/"])
-        self.put("internal/plan.md", "plan text\n")
-        git(self.d, "add", "internal/plan.md")
+        self.put(".notes/plan.md", "plan text\n")
+        git(self.d, "add", "-f", ".notes/plan.md")
         git(self.d, "commit", "-q", "-m", "internal")
         self.run_script("--write", "--words", "nomatch")
         rc, out = self.run_script("--check", "--words", "nomatch")

@@ -14,13 +14,14 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import cmd_guard
 import qrun
 from pipeline import affected, cli_plan, cli_wave, prepare_checks, prepare_repo, settings_notice
 from pipeline.configuration import ENV_AGENT_SESSION
-from search.ctx_config import ctx_config
+from pipeline.configuration.removed import REMOVED_SETTINGS
+from search.ctx_config import indexed_repos
 
 CHECK = {"name": "unit", "cmd": "sh unit.sh"}
+MAX_TASKS_LINE = "pipeline.json: `max_tasks` is ignored: the pipeline sets this itself; delete it"
 
 
 class FolderTest(unittest.TestCase):
@@ -79,19 +80,11 @@ class ReadersTest(FolderTest):
         with contextlib.chdir(self.root):
             self.assertEqual(qrun._test_env(), {"QT_WORD": "plain", "QT_PATH": f"{self.root}/conf/a.toml", "QT_URL": "http://host/x", "QT_HERE": self.root})
 
-    def test_cmd_guard_reads_the_runners_of_a_mixed_file(self):
-        self.write({"checks": {"task": [CHECK]}, "test_runners": ["zig test"]})
-        os.environ[cmd_guard.ENV_PROJECT_DIR] = self.root
-        self.assertEqual(cmd_guard.load_runners(), ("zig test",))
-
-    def test_cmd_guard_keeps_its_default_runners_on_a_wrong_file(self):
-        self.write({"checks": [], "test_runners": ["zig test"]})
-        os.environ[cmd_guard.ENV_PROJECT_DIR] = self.root
-        self.assertIn(r"(?:\S*/)?ctest", cmd_guard.load_runners())
-
-    def test_ctx_config_reads_the_context_of_a_mixed_file(self):
-        self.write({"nested_repos": {"dir": "sub/"}, "context": {"index": ["sub/*"]}})
-        self.assertEqual(ctx_config(self.root)["index"], ["sub/*"])
+    def test_the_code_index_covers_the_repo_and_the_ones_nested_in_it(self):
+        self.write({"nested_repos": {"dir": "sub/"}, "context": {"index": ["other/*"]}})
+        for repo in (self.root, os.path.join(self.root, "sub", "one")):
+            subprocess.run(["git", "init", "-q", repo], check=True)
+        self.assertEqual(indexed_repos(self.root), [self.root, os.path.join(self.root, "sub", "one")])
 
     def test_affected_sees_the_test_runner_in_test_files(self):
         self.write({"test_files": {"*.py": "scripts/dev.sh test {files}"}})
@@ -131,8 +124,8 @@ class MigrateTest(FolderTest):
         before = self.text()
         code, out, err = self.migrate()
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out), {"setup": ["a"], "build": ["a", "b"], "checks": {"task": [CHECK]}, "prereview": True})
-        self.assertIn("pipeline.json: `prereview` will be removed; keep it until then", err)
+        self.assertEqual(json.loads(out), {"setup": ["a"], "build": ["a", "b"], "checks": {"task": [CHECK]}})
+        self.assertIn("pipeline.json: left out: `prereview`, because it is ignored: ", err)
         self.assertIn("`build` repeats `setup`", err)
         self.assertEqual((self.text(), os.listdir(self.root)), (before, ["pipeline.json"]))
 
@@ -194,7 +187,7 @@ class NoticeTest(FolderTest):
     def test_each_source_is_named_and_told_once(self):
         self.write({"gates": [CHECK]})
         self.write({"gate_heavy": True}, "pipeline.local.json")
-        expected = ["pipeline.json: `gates` is now `checks.task`", "pipeline.local.json: `gate_heavy` will be removed; keep it until then"]
+        expected = ["pipeline.json: `gates` is now `checks.task`", f"pipeline.local.json: `gate_heavy` is ignored: {REMOVED_SETTINGS['gate_heavy']}; delete it"]
         self.assertEqual(self.told(lambda: settings_notice.tell(self.root, {}))[1], expected)
         self.assertEqual(self.told(lambda: settings_notice.tell(self.root, {}))[1], [])
 
@@ -213,19 +206,19 @@ class NoticeTest(FolderTest):
             self.write(data)
             code, lines = self.told(lambda: cli_plan.main(["check", "--dir", self.root, "--stage", "f"]))
             codes.append(code)
-            self.assertEqual(lines, ["pipeline.json: `max_tasks` becomes a pipeline constant; keep it until then"] if data else [])
+            self.assertEqual([line for line in lines if "is ignored" in line], [MAX_TASKS_LINE] if data else [])
         self.assertEqual(codes[0], codes[1])
 
     def test_plan_run_and_wave_run_print_the_lines(self):
         self.write({"max_tasks": 30})
-        line = "pipeline.json: `max_tasks` becomes a pipeline constant; keep it until then"
+        line = MAX_TASKS_LINE
         with mock.patch.object(cli_plan.plan_run_guard, "run_refusal", return_value="stop"):
             _, lines = self.told(lambda: cli_plan.main(["run", "--dir", self.root, "--feature", "f", "--prompt-file", "p", "--dry-run"]))
         self.assertEqual(lines, [line])
         settings_notice._TOLD.clear()
         with mock.patch.object(cli_wave, "cmd_run", return_value=7):
             code, lines = self.told(lambda: cli_wave.main(["run", "--dir", self.root, "--stage", "f/phases/01"]))
-        self.assertEqual((code, lines), (7, [line]))
+        self.assertEqual((code, [found for found in lines if "is ignored" in found]), (7, [line]))
 
 
 if __name__ == "__main__":

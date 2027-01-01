@@ -63,7 +63,7 @@ class Schedule(unittest.TestCase):
         self.d = Path(tracked_mkdtemp())
         self.w = self.d / ".work" / "s"
         self.w.mkdir(parents=True)
-        (self.d / "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        (self.d / "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         self.a = SimpleNamespace(dir=str(self.d), stage="s")
         self.evs = []
         rows = "".join(

@@ -1,9 +1,7 @@
 """Merge and gate step names, merge keys, the merge gate report marks and the report event of a closed ladder
 of the batch merge (merge_wave, graph_merge_steps)."""
 
-MERGE_CONFLICT_MARK = (
-    "merge conflict"  # merge_wave.py report text for a git conflict; with pipeline.json `merge_fix_conflict_only` only a report holding it gets a merger
-)
+MERGE_CONFLICT_MARK = "merge conflict"  # merge_wave.py report text for a git conflict
 
 MERGE_FIX_TRIES = 2  # pipeline.json `merge_fix_tries`: automatic merger rounds after a merge FAIL before the lead is asked (0 = ask at once, 1 = one round)
 

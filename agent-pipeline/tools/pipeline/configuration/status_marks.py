@@ -39,7 +39,6 @@ MARK_PLAN_GAP = "plan_gap"  # {"cause": str, "text": str}: the ESCALATE PLAN GAP
 MARK_NO_FIX = "no_fix"  # str: the NO FIX line reason
 MARK_NEED = "need"  # str: the merger NEED line text
 MARK_CHECK_ERROR = "check_error"  # bool: a CHECK-ERROR line
-MARK_DIFF_SHA = "diff_sha"  # str: the diff-sha of a pre-review FAIL
 MARK_NIT_ONLY = "nit_only"  # bool: counts with nits only
 MARK_GATES_LINE = "gates_line"  # bool: a Gates: line
 MARK_ESCALATE_REASON = "escalate_reason"  # str: the ESCALATE reason ("" when none)
@@ -89,7 +88,6 @@ MARK_KEYS = (
     MARK_NO_FIX,
     MARK_NEED,
     MARK_CHECK_ERROR,
-    MARK_DIFF_SHA,
     MARK_NIT_ONLY,
     MARK_GATES_LINE,
     MARK_ESCALATE_REASON,
@@ -106,7 +104,6 @@ MARK_TYPES = {
     MARK_NO_FIX: str,
     MARK_NEED: str,
     MARK_CHECK_ERROR: bool,
-    MARK_DIFF_SHA: str,
     MARK_NIT_ONLY: bool,
     MARK_GATES_LINE: bool,
     MARK_ESCALATE_REASON: str,

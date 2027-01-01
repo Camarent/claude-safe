@@ -1,19 +1,16 @@
 """Bridge from the wave runner to wt.py: the job worktrees of a task, only when pipeline.json has `"worktrees": true`."""
 
-import hashlib
 import os
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from . import gitx
 from .configuration import (
-    DIFF_SHA_LEN,
     JOB_DIFF_MAX_CHARS,
     NO_REVIEW_ROOT,
-    PREREVIEW_DIFF_CHARS,
-    PREREVIEW_FILE_EXTS,
-    PREREVIEW_GIT_TIMEOUT_S,
+    TASK_DIFF_GIT_TIMEOUT_S,
+    TASK_DIFF_MAX_CHARS,
     WORK_DIR,
     ConfigError,
     project,
@@ -62,41 +59,18 @@ def task_diff(a: Any, task_id: str) -> str:
     """The diff the script checks before the review read: the job worktree's, else the uncommitted one of the task's Predicted paths in the main checkout."""
     d = getattr(a, "dir", ".")
     brief = work_path(os.path.join(d, WORK_DIR, a.stage), task_id + ".md")
-    return job_diff(a, task_id, PREREVIEW_DIFF_CHARS) or uncommitted_diff(d, paths_in(read_text(brief)))
+    return job_diff(a, task_id, TASK_DIFF_MAX_CHARS) or uncommitted_diff(d, paths_in(read_text(brief)))
 
 
-def git_text(repo: str, *args: str, timeout: int = PREREVIEW_GIT_TIMEOUT_S) -> str:
+def git_text(repo: str, *args: str, timeout: int = TASK_DIFF_GIT_TIMEOUT_S) -> str:
     """stdout of a git call, "" when it fails."""
     return gitx.try_out(repo, *args, timeout=timeout) or ""
 
 
 def uncommitted_diff(d: str, paths: Sequence[str], git: Callable[..., str] = git_text) -> str:
-    """`git diff HEAD` of the task's Predicted `paths` in `d`: the work of a task that has no job worktree. Pre-review and the driver both hash it.
+    """`git diff HEAD` of the task's Predicted `paths` in `d`: the work of a task that has no job worktree.
     `git(repo, *args, timeout=)` -> stdout is injectable for tests."""
-    return git(d, "diff", "HEAD", "--", *paths, timeout=PREREVIEW_GIT_TIMEOUT_S)
-
-
-def deliverable_texts(paths: Iterable[str], d: str) -> list[tuple[str, str]]:
-    """-> [(path, text)] of the Predicted `paths` (absolute, or relative to the workspace `d`) that are regular text files (PREREVIEW_FILE_EXTS) and decode as UTF-8."""
-    out = []
-    for p in paths:
-        full = p if os.path.isabs(p) else os.path.join(d, p)
-        if not (os.path.isfile(full) and full.lower().endswith(PREREVIEW_FILE_EXTS)):
-            continue
-        try:
-            with open(full, encoding="utf-8") as fh:
-                out.append((p, fh.read()))
-        except (OSError, UnicodeDecodeError):
-            continue
-    return out
-
-
-def files_sha(texts: Iterable[tuple[str, str]]) -> str:
-    """-> the short hash of the judged deliverables ([(path, text)]): pre-review stamps a FAIL with it, the driver compares it."""
-    h = hashlib.sha256()
-    for p, t in texts:
-        h.update(p.encode("utf-8") + b"\0" + t.encode("utf-8") + b"\0")
-    return h.hexdigest()[:DIFF_SHA_LEN]
+    return git(d, "diff", "HEAD", "--", *paths, timeout=TASK_DIFF_GIT_TIMEOUT_S)
 
 
 def tasks_merged(a: Any, task_ids: Sequence[str]) -> bool:

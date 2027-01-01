@@ -12,7 +12,6 @@ WARN = "warn"  # a warning line: never fails a check
 KIND_LEVELS = {
     # warnings: the prefixes errors_of used to filter out
     "combine": WARN,
-    "required-checks": WARN,
     "size": WARN,
     "shared": WARN,
     "gate": WARN,
@@ -41,9 +40,6 @@ KIND_LEVELS = {
     "generated": WARN,
     "db-env": WARN,  # a DB test (Test: line matches DB_TEST_RE) whose task has no DB env field (plan_done_exist)
     "research-hint": WARN,  # planned: plan warning from task-10
-    "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
-    "e2e-mock": WARN,  # an end-to-end task says mock with no Mock of: line naming a reachable consumer (plan_e2e)
-    "e2e-harness": WARN,  # an end-to-end task has no e2e_harness file in the tree or predicted by it or a dependency (plan_e2e)
     "subprocess-env": ERROR,  # a task adds a subprocess test and its Done does not name the env-HOME guard (plan_rules_done.subprocess_guard_problems)
     "stress": ERROR,  # a task's Done asks for a run under artificial CPU stress (plan_no_stress.stress_problems)
     "report-prose": WARN,  # a Done criterion that only the dev report can satisfy (plan_report_claims.report_claim_problems)
@@ -54,7 +50,7 @@ KIND_LEVELS = {
     "shape-pin": WARN,  # a Predicted path matches a shape_pins source and its test is in neither Predicted paths nor Affected tests (plan_shape_pins)
     "config-doc": WARN,  # a Predicted path matches a config_reference source and its doc is predicted by no task that this one leads to (plan_shape_pins)
     "host-key": WARN,  # a Predicted path matches the release host_template glob and the task has no Deploy line (plan_shape_pins)
-    "marker-browser": ERROR,  # a browser test file on a Test: line: no -m browser, or no webtest_build command (plan_marker_select.check_browser_marker)
+    "marker-browser": ERROR,  # a browser test file on a Test: line: no -m browser (plan_marker_select.check_browser_marker)
     "e2e": ERROR,  # a ui stage where no task in any wave has an end-to-end Done against a real server or browser (plan_check_publish.ui_e2e_problems)
     "e2e-advisory": WARN,  # the same missing e2e task on a finish phase or a stage of fix tasks: a warning only (plan_check_publish.ui_e2e_problems)
     "affected-set": WARN,  # a task's Affected tests: line lacks an importer of its Predicted paths (plan_affected_set)
@@ -89,8 +85,6 @@ KIND_LEVELS = {
     "plan-review": ERROR,
     "docs-wave": ERROR,
     "docs-count": ERROR,
-    "testban": ERROR,
-    "openapi-pin": ERROR,  # a route task runs the openapi pin before the task that regenerates the spec (plan_openapi_pin)
     "qrun-op": ERROR,
     "qrun-glob": ERROR,  # a Test: line passes a glob or a bare test path to cs-qrun, which runs no shell (plan_testcmd.check_qrun_glob)
     "test-chain": ERROR,  # a Test: line chains commands with && || ; and a part is neither cs-qrun nor read-only (plan_testcmd)
@@ -98,7 +92,6 @@ KIND_LEVELS = {
     "isolated-pytest": ERROR,  # a Test: line runs python -I -m pytest: -I drops PYTHONPATH and the venv (plan_testcmd)
     "grep-case": WARN,  # a Test: grep -q without -i on one of the task's own Outputs files (plan_testcmd)
     "regex-anchor": ERROR,  # a Test/Done grep regex over many paths with no anchor and no -F (plan_regex_clause)
-    "testroot": ERROR,  # a Test: path repeats the root of its test runner (plan_testroot)
     "test-config": ERROR,  # a front-end Test: line runs where its runner finds no config and a folder above the test file holds one (plan_testroot)
     "outputs": ERROR,
     "outputs-abs": ERROR,  # a report or research task's Outputs:/Test: names an absolute main-checkout path (plan_outputs.check_abs_main_paths)
@@ -115,7 +108,6 @@ KIND_LEVELS = {
     "cleanup-test": ERROR,  # a cleanup task's Test lines lack the project's docs link check (plan_check_scope)
     "test-line": ERROR,  # plan_check_test_lines
     "carried-notes": ERROR,
-    "wiring": ERROR,  # a new module under a wiring dir with no mount (plan_wiring)
     "tool-block": ERROR,  # a Test/Done names a JS tool whose smoke probe fails (plan_toolblock)
     "knip-prod": ERROR,  # a Test/Done runs knip --production with no knip entry key (plan_toolblock)
     "quote-missing": ERROR,  # a Done quotes a message no tracked file has and the task does not create (plan_quotes)

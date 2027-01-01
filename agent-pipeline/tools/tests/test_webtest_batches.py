@@ -6,10 +6,11 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import phases_test, plan_check, plan_check_publish, ux_flows, verdicts
-from pipeline.configuration import WEBTEST_BATCH
+from pipeline.configuration import ENV_CLAUDE_FLAGS, WEBTEST_BATCH
 from tests.support.tmpdirs import tracked_mkdtemp
 
 # task ids; asserts use these names, not literals (path-dependent check)
@@ -27,6 +28,9 @@ class BatchTest(unittest.TestCase):
         self.work.mkdir(parents=True)
         self.a = SimpleNamespace(stage="s", dir=self.d, feature=None)
         self.cfg = {}
+        env = mock.patch.dict(os.environ, {ENV_CLAUDE_FLAGS: "--verbose"})  # flags that leave the browser tools on
+        env.start()
+        self.addCleanup(env.stop)
 
     def tasks(self, n, ui=True):
         out = []

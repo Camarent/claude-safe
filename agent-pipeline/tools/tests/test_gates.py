@@ -15,9 +15,9 @@ from pipeline.extra_tools import main as xtools_main
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
-def make(cfg, ci=None):
+def make(cfg, ci=None, name="pipeline.json"):
     d = tracked_mkdtemp()
-    with open(os.path.join(d, "pipeline.json"), "w") as f:
+    with open(os.path.join(d, name), "w") as f:
         json.dump(cfg, f)
     if ci is not None:
         os.makedirs(os.path.join(d, ".github", "workflows"))
@@ -87,7 +87,7 @@ class DriftTest(unittest.TestCase):
         self.assertIn("npm test", w[0])
 
     def test_disabled_no_workflows_and_legacy(self):
-        d = make({"gates": G[:1], "ci_drift": False}, CI)
+        d = make({"gates": G[:1], "ci_drift": False}, CI, "pipeline.local.json")
         self.assertEqual(drift(d, project(d)), [])
         d = make({"gates": G})
         self.assertEqual(drift(d, project(d)), [])
@@ -95,7 +95,7 @@ class DriftTest(unittest.TestCase):
         self.assertEqual(drift(d, project(d)), ["no gates configured; CI drift not checked"])
 
     def test_workflows_found_in_the_repo_subfolder(self):
-        d = make({"repo": "app", "gates": [{"name": "lint", "cmd": "npm run lint"}]})
+        d = make({"repo": "app", "gates": [{"name": "lint", "cmd": "npm run lint"}]}, name="pipeline.local.json")
         os.makedirs(os.path.join(d, "app", ".github", "workflows"))
         with open(os.path.join(d, "app", ".github", "workflows", "ci.yml"), "w") as f:
             f.write("steps:\n  - run: npm run lint\n  - run: make build\n")

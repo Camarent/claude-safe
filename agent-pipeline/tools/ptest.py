@@ -40,7 +40,6 @@ from pipeline.configuration import (
     HOME_GUARD_RELINK_KEY,
     JOB_BRANCH_PREFIX,
     MEMORY_STOP_EXIT,
-    MERGE_ONLY_TESTS_KEY,
     NO_ASK_PY,
     project,
 )
@@ -144,11 +143,6 @@ def keep_failure_log(name, text):
     return path
 
 
-def merge_only_tests():
-    """-> test file names only the merge gate runs (configuration merge_only_tests). A PATTERN that names one selects it."""
-    return project(DEFAULT_WORKSPACE)[MERGE_ONLY_TESTS_KEY]
-
-
 def shuffle_seed(value):
     """-> the --shuffle seed: None when off, a drawn seed for a bare --shuffle, else the given integer. Raises ValueError on a non-integer."""
     if value is None:
@@ -164,13 +158,12 @@ def _names_in_tests_dir(tests_dir, pat):
     return not folder or Path(os.path.abspath(tests_dir)).parts[-len(folder) :] == folder
 
 
-def select_files(tests_dir, patterns, merge_only=(), seed=None):
+def select_files(tests_dir, patterns, seed=None):
     """Test file names matching the patterns, largest first: they tend to be the slowest, so the longest job starts early instead of last.
-    A merge-only file is left out unless a pattern names it exactly. A seed permutes that order (same seed, same order); the set does not change."""
+    A seed permutes that order (same seed, same order); the set does not change."""
     # A pattern given as a repo path (agent-pipeline/tools/tests/test_x.py) selects by its file name: the tests dir is flat.
     picked = [pat for pat in patterns if _names_in_tests_dir(tests_dir, pat)]
-    named = {Path(pat).name for pat in picked}
-    names = sorted({f.name for pat in picked for f in Path(tests_dir).glob(Path(pat).name) if f.name not in merge_only or f.name in named})
+    names = sorted({f.name for pat in picked for f in Path(tests_dir).glob(Path(pat).name)})
     names.sort(key=lambda n: -os.path.getsize(os.path.join(tests_dir, n)))
     if seed is not None:
         random.Random(seed).shuffle(names)  # noqa: S311  # nosec B311  # KEEP: test order only, not security
@@ -430,7 +423,7 @@ def parse_seed(ap, value):
 def chosen_files(a, seed, shard):
     """-> the test files this run takes: the pattern matches, then the --shard share; None after printing why there are none."""
     patterns = a.patterns or ["test_*.py"]
-    names = select_files(a.dir, patterns, merge_only_tests(), seed)
+    names = select_files(a.dir, patterns, seed)
     missing = unmatched_patterns(a.dir, patterns)
     if missing or not names:
         print(f"ptest: no test files match: {' '.join(missing or a.patterns)}")
@@ -469,7 +462,7 @@ def main(argv=None):
     print_failures(bad)
     skipped = count_skipped(res)
     print(summary_line(names, bad, skipped, time.time() - start))
-    notice = db_fixture_notice(a.dir, os.getcwd())  # cwd is the repo root (dev.sh); a notice only: never changes the exit code
+    notice = db_fixture_notice(a.dir)  # a notice only: never changes the exit code
     if notice:
         print(notice)
     warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code

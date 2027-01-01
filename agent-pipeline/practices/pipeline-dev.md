@@ -21,7 +21,7 @@ claude-safe/                      git repo (master is the only long-lived branch
 
 ## Rules
 - Project agnostic (`docs/ARCHITECTURE.md`): assume no language, layout or toolchain. Commands come from the project's configuration and files; what cannot be run is reported as not checked, never passed silently. A new check is tried on projects of more than one language; a branch per language in code or agent text is a fault.
-- Main-dirt guard: `maincheck.py` reports a dev's writes to the main checkout; the `main_guard_ignore_globs` pipeline.json key (default `MAIN_GUARD_IGNORE_GLOBS` in `limits.py`) sets the globs it never reports.
+- Main-dirt guard: `maincheck.py` reports a dev's writes to the main checkout; `MAIN_GUARD_IGNORE_GLOBS` in `limits.py` holds the globs it never reports.
 - No literal pipeline home (`~/.claude`) in code: use `pipeline.configuration` (`TOOLS_DIR`, `tool_cmd("x.py")`, ...). Env `PIPELINE_HOME` overrides.
 - No project names or `/workspace` in core code or shared docs; per-project values live in the project `pipeline.json` and its own CLAUDE.md / AUDIT.md.
 - Values (branches, paths, timeouts, tool lists, flags) come from `pipeline.configuration` as named settings with a `pipeline.json`/env override; a literal in code is a design smell.
@@ -31,9 +31,8 @@ claude-safe/                      git repo (master is the only long-lived branch
 - Parked = `parked/<name>/` + a MANIFEST entry; dead experiments are deleted (history and tags are the archive).
 - Open pipeline work is filed with `cs-backlog add` (how: `practices/backlog-entry.md`), then listed with `cs-backlog list`; a parked feature gets a backlog entry, not a line in a practice file.
 - Every test runs by default: there is no opt-in timing skip. Plan check refuses a `Test:` line that names a test file with `timing_sensitive` or `TIMING_TESTS` guards (`timing-guard:`).
-- A test file that imports `pipeline` or `tests` puts the tools dir on `sys.path` above that import (`sys.path.insert(0, ...)` as in `test_gate_source_guards.py`). A single test file run alone, without the pyproject pythonpath, otherwise fails with ModuleNotFoundError. The guard `test_tests_syspath_guard.py` (`EXEMPT_UNTIL_FIXED`) fails a file that breaks this rule.
+- A test file that imports `pipeline` or `tests` puts the tools dir on `sys.path` above that import (`sys.path.insert(0, ...)` as in ). A single test file run alone, without the pyproject pythonpath, otherwise fails with ModuleNotFoundError. The guard `test_tests_syspath_guard.py` (`EXEMPT_UNTIL_FIXED`) fails a file that breaks this rule.
 - A test with no assertion needs the `# noassert:` marker and a reason on its def line or the line above; `pipeline/empty_tests.py` (testrun gate) reports the others.
-- Merge-only tests: files in `merge_only_tests` (pipeline.json) run only in the merge gate; a bare `dev.sh test` skips them, a PATTERN that names one selects it.
 - Scan tools (vulture, knip) are not in the dev sandbox allowlist and stay out of it: a task whose Goal, Test or Done runs one fails plan check (`scan-tool:`). The lead or scout runs the tool and writes the hit list into the task file.
 - Tests clean up after themselves (temp dirs, files, sockets, processes, worktrees, env): see `.claude/CLAUDE.md`; `ptest.py` and `tests/conftest.py` set a scratch `TMPDIR` per run as a safety net.
 
@@ -71,8 +70,7 @@ Cache: every dev.sh tool lives in `./.uv` (or `DEV_UV_DIR`; worktrees share one 
 
 The CI-like PATH (`ci_gate_path`) is the project venv bin, then the system dirs of the setting `CI_PATH` (env `CS_CI_PATH`). The CI-like PATH prefixes the project venv bin. The old `ci_like_path` key in `pipeline.json` is ignored with a warning (test `test_legacy_ci_like_path_key_is_ignored_with_a_warning`). The old env `CS_CI_LIKE_PATH` is still read as a fallback, with a warning that names `CS_CI_PATH`.
 
-Gate timing: each gate run is timed against `gate_time_warn_s` in pipeline.json (`unit` 120, `merge` 300, `full` 540 s); an overrun warns in the metrics, never changes the exit code. `dev_gate_audit` warns on full-gate runs, repeats, slow Bash calls; the DONE verdict stands. Gate growth: `gate_time_growth` in pipeline.json (`{"baseline_s": {gate name: seconds}, "max_pct": 25}`) turns a final-gate command red when its run grows over its baseline by more than `max_pct` percent; the report names the gate and the growth. Default: no baseline, so off. Final gate only, not the merge or task gates. Set each baseline from a green run with the same `gate_slots`; raise it by hand when the growth is intended.
-
+Gate timing: each gate run is timed against `gate_time_warn_s` (`unit` 120, `merge` 300, `full` 540 s); an overrun warns in the metrics, never changes the exit code. `dev_gate_audit` warns on full-gate runs, repeats, slow Bash calls; the DONE verdict stands.
 In the container the full suite also runs as `cs-ptest`; after a stage-sequence change add a case to `tests/test_stage_sequence.py`.
 
 ## Commands and paths
@@ -110,7 +108,7 @@ Out of scope: <not to touch>
 - Scan: every tracked text file (NUL in the first `PUBLIC_BINARY_SNIFF_BYTES` skips it), line by line, case-insensitive, plain text; blank words ignored. Code: `pipeline/public_words.py`.
 - Docs skip: an empty words list or a non-public repo returns clean without scanning; a private repo never fails on its docs.
 - Gate: `ops_steps.py public-words --dir D` prints `file:line: word` per hit, exits non-zero on any; the dev runs it before DONE, fixes every line.
-- Baseline: `public_words_baseline` in pipeline.json (default `docs/public-words-baseline.txt`); key = `file TAB word TAB stripped line text` (no line number). `public_words.read_baseline`/`diff` compare; blank and `#` lines ignored, missing file = empty. Generator: `public_words_baseline.py` (`--write`, `--dry-run`, `--check` or `--words`).
+- Baseline: `docs/public-words-baseline.txt` (`PUBLIC_WORDS_BASELINE`); key = `file TAB word TAB stripped line text` (no line number). `public_words.read_baseline`/`diff` compare; blank and `#` lines ignored, missing file = empty. Generator: `public_words_baseline.py` (`--write`, `--dry-run`, `--check` or `--words`).
 - On a public repo a hit not in the baseline fails the gate (`file:line: word` + `add to <baseline>: <key>`); a baseline entry with no hit prints `stale: <key>`, no fail.
 
 ## CI reads (pr-ready)

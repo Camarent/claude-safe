@@ -28,7 +28,7 @@ class ReviewResetTest(unittest.TestCase):
         self.t = os.path.realpath(td.name)
         self.m = f"{self.t}/main"
         os.makedirs(f"{self.t}/.work/s")
-        json.dump({"repo": "main", "branch_work": "dev", "worktrees": True}, open(f"{self.t}/pipeline.json", "w"))
+        json.dump({"repo": "main", "branch_work": "dev", "worktrees": True}, open(f"{self.t}/pipeline.local.json", "w"))
         fresh_repo(self.m, "dev")
         open(f"{self.m}/f", "w").write("x")
         open(f"{self.m}/.gitignore", "w").write("target/\n")
@@ -189,7 +189,6 @@ class ReviewResetTest(unittest.TestCase):
             ]
             mine = [dict(disp, id=f"a{i}") for i in range(MAX_TRIES)] + [done] + scope
             with (
-                unittest.mock.patch.object(steps_review, "prereview_on", return_value=False),
                 unittest.mock.patch.object(steps, "testrun_on", return_value=False),
                 unittest.mock.patch.object(steps_review, "qualityrun_on", return_value=False),
             ):

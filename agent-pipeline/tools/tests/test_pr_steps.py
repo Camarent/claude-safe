@@ -277,7 +277,7 @@ class CleanupTest(Base):
         self.assertEqual(pr_ops.run("cleanup", self.d, "s", "x")[0], "DONE")
 
     def test_fixed_branch_work_gets_no_cleanup_step(self):
-        Path(self.d, "pipeline.json").write_text('{"branch_work": "dev"}', encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text('{"branch_work": "dev"}', encoding="utf-8")
         a = argparse.Namespace(dir=self.d, stage="s", dry_run=False)
         self.assertFalse(pr_mode.cleanup_active(a))
         self.assertFalse(pr_mode.pr_active(a))
@@ -293,12 +293,12 @@ class NoChangeStageTest(unittest.TestCase):
             git(d, "add", "-A")
             git(d, "commit", "-q", "-m", "base")
             git(d, "checkout", "-q", "-b", "stage/s")
-            cfg = {"branch_release": "master", "release_script": "no-such-script.sh"}
+            cfg = {"branch_release": "master", "release": {"version_files": [{"path": "no-such-file", "pattern": "(?P<version>.+)"}]}}
             self.assertIn("no version bump", pr_release.version_bump(d, d, cfg, "s", "stage/s"))
             with mock.patch.object(pr_base, "view", return_value=""):
                 self.assertIn("nothing to merge", pr_ops._merge(d, d, cfg, "s", "stage/s"))
 
-    def test_stage_branch_with_a_commit_still_reaches_the_release_script(self):
+    def test_stage_branch_with_a_commit_still_reaches_the_version_files(self):
         with tempfile.TemporaryDirectory() as d:
             git(d, "init", "-q", "-b", "master")
             Path(d, "f").write_text("x", encoding="utf-8")
@@ -306,8 +306,8 @@ class NoChangeStageTest(unittest.TestCase):
             git(d, "commit", "-q", "-m", "base")
             git(d, "checkout", "-q", "-b", "stage/s")
             Path(d, "f").write_text("y", encoding="utf-8")
-            git(d, "commit", "-q", "-am", "work")
-            cfg = {"branch_release": "master", "release_script": "no-such-script.sh"}
+            git(d, "commit", "-q", "-am", "fix: work")
+            cfg = {"branch_release": "master", "release": {"version_files": [{"path": "no-such-file", "pattern": "(?P<version>.+)"}]}}
             with self.assertRaises(pr_base.BlockedError):
                 pr_release.version_bump(d, d, cfg, "s", "stage/s")
 

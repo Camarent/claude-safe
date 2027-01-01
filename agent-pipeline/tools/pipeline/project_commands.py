@@ -1,9 +1,10 @@
 """The brief text that tells a session how to run the project's code, in any language: the commands of the project's own configuration, the place to find the
 others, and the rule for a throwaway check. It names no language, build tool or layout."""
 
-from .configuration import JOB_CHECK_CMD_KEY, QRUN_WRAPPER
+from .configuration import QRUN_WRAPPER
 from .configuration.planning_affected import AFFECTED_TEST_CMD_KEY
-from .configuration.project import all_gates_of
+from .configuration.project import all_gates_of, driver_gates_on
+from .util import strip_qrun_prefix
 
 FILES_FORM = "`{files}` stands for the test files"
 
@@ -13,12 +14,22 @@ def configured_commands(cfg) -> list[str]:
     gates = [(g["name"], g["cmd"]) for g in all_gates_of(cfg)]
     value = cfg.get(AFFECTED_TEST_CMD_KEY)
     tests = [(f"tests of named files ({p})", cmd) for p, cmd in value.items()] if isinstance(value, dict) else [("tests of named files", value)]
-    named = [*tests, ("job check", cfg.get(JOB_CHECK_CMD_KEY)), *gates]
+    named = [*tests, *gates]
     first: dict[str, str] = {}
     for name, cmd in named:
         if cmd:
             first.setdefault(cmd, name)
     return [f"{name}: `{cmd}`" for cmd, name in first.items()]
+
+
+def check_commands(cfg) -> list[str]:
+    """-> the commands of the project's checks (task, merge and final), without the qrun wrapper, each once."""
+    return list(dict.fromkeys(strip_qrun_prefix(g["cmd"].strip()) for g in all_gates_of(cfg)))
+
+
+def driver_commands(cfg) -> list[str]:
+    """-> the check commands that the driver runs, so that a dev never does; [] when the dev runs the checks."""
+    return check_commands(cfg) if driver_gates_on(cfg) else []
 
 
 def commands_clause(cfg, scratch: str) -> str:

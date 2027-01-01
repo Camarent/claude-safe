@@ -51,16 +51,3 @@ class TagPattern(GenericCase):
         note = self.release()
         self.assertEqual(note, f"tagged rel-0.1.5 on {self.rev('master')[:8]} (local-only repo, no release)")
         self.assertEqual(self.rev("rel-0.1.5^{commit}"), self.rev("master"))
-
-
-class ScriptWins(GenericCase):
-    def test_release_script_and_release_section_use_the_script(self):
-        # docs title: generic mode would release nothing, so a bump here proves the script path ran
-        self.set_title("docs: x")
-        self.w(
-            "hook.sh",
-            '#!/usr/bin/env bash\ncase "$1" in\n  current) if [ -n "${2:-}" ]; then git show "$2:VERSION"; else cat VERSION; fi ;;\n  set) sed -i "s/$2/$3/" VERSION; echo VERSION ;;\nesac\n',
-        )
-        self.cfg["release_script"] = "hook.sh"
-        self.assertEqual(self.bump(), "patch bump v0.1.5 -> v0.1.6 (VERSION)")
-        self.assertEqual(self.r("VERSION"), "0.1.6\n")

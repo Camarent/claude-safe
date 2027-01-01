@@ -8,14 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import dev_gate_audit as dga
-from pipeline.configuration import (
-    DEV_GATE_FULL_CMDS_KEY,
-    DEV_GATE_REPEAT_MAX_DEFAULT,
-    EV_SESSION,
-    GATE_TIME_WARN_DEFAULT,
-    METRICS_LOG,
-    WORK_DIR,
-)
+from pipeline.configuration import DEV_GATE_REPEAT_MAX_DEFAULT, EV_SESSION, GATE_TIME_WARN_DEFAULT, METRICS_LOG, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
 FULL = "make full"  # the full gate command the test project names
@@ -89,7 +82,7 @@ class WarnTaskTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         os.makedirs(os.path.join(self.ws, WORK_DIR, STAGE))
         with open(os.path.join(self.ws, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({DEV_GATE_FULL_CMDS_KEY: [FULL]}, f)
+            json.dump({"worktrees": True, "gates": [{"name": "full", "cmd": FULL}]}, f)
         os.makedirs(os.path.join(self.cfg_dir, "projects", "proj"))
 
     def _metrics(self, rows):

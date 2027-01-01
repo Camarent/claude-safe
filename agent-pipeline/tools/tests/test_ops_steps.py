@@ -104,27 +104,12 @@ class OpsStepsTest(unittest.TestCase):
         self.assertIn("alpha BLOCKED: no glob", out.getvalue())
         self.assertTrue(os.path.exists(os.path.join(self.root, "retro", "retro-digest.md")))
 
-    def test_ops_as_script_only_when_listed(self):
-        from types import SimpleNamespace
-
-        from pipeline.steps_phase import ops_as_script, step
-
-        a = SimpleNamespace(dir=self.d, stage="s")
-        st = step("push-master", "ops", "haiku", "prompt", {"DONE"}, None, "why")
-        self.assertIs(ops_as_script(a, {}, st, "push"), st)
-        self.assertIs(ops_as_script(a, {"ops_scripts": ["digest"]}, st, "push"), st)
-        got = ops_as_script(a, {"ops_scripts": ["push-master"]}, st, "push")
-        self.assertEqual((got["agent"], got["model"], got["ok"]), ("script", None, {"DONE"}))
-        self.assertIn(f"ops_steps.py push --dir {self.d} --stage s", got["prompt"])
-
     def test_cleanup_is_always_a_script_and_needs_no_env_md(self):
         from types import SimpleNamespace
 
-        from pipeline.steps_phase import ops_as_script, step
+        from pipeline.steps_phase import ops_script_step
 
-        a = SimpleNamespace(dir=self.d, stage="s")
-        st = step("cleanup", "ops", "haiku", "prompt", {"DONE"}, None, "why")
-        got = ops_as_script(a, {}, st, "cleanup")  # no ops_scripts setting at all
+        got = ops_script_step(SimpleNamespace(dir=self.d, stage="s"), "cleanup", "cleanup", {"DONE"}, "why")
         self.assertEqual((got["agent"], got["model"]), ("script", None))
         self.assertFalse(os.path.exists(os.path.join(self.d, ".work", "ENV.md")))
         ok, _lines = ops_steps.cleanup(self.d, "s")

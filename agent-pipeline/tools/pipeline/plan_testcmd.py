@@ -12,7 +12,6 @@ from .configuration import (
     CHAIN_AND,
     CHAIN_MIN_PARTS,
     CHAIN_PREFIX,
-    GATE_USAGE_PREFIX,
     GREP_CASE_OPTS,
     GREP_CASE_PREFIX,
     GREP_QUIET_OPTS,
@@ -31,11 +30,8 @@ from .configuration import (
     QRUN_OP_PREFIX,
     QRUN_OP_RE,
     QRUN_OPS,
-    TEST_BAN_KEY,
-    TEST_BAN_PREFIX,
     TEST_COMMENT_PREFIX,
     TEST_COMMENT_RE,
-    TESTCMD_HINT_KEY,
     TESTCMD_WARN_PREFIX,
     TESTRUNNER_PREFIX,
     TESTRUNNER_PROBE,
@@ -43,7 +39,6 @@ from .configuration import (
     TESTRUNNER_WORKING_FORM,
     TIMING_GUARD_PREFIX,
     TIMING_GUARD_RE,
-    gate_usage_of,
     gates_of,
     project,
 )
@@ -54,7 +49,6 @@ from .qrun_chain import SUBSTITUTION, command_head, is_qrun, read_only_tail
 from .shellwords import split_commands
 from .util import read_text
 
-TEST_LINE_RE = re.compile(r"(?m)^Test:\s*(.*)$")
 PYTEST_RE = re.compile(r"\bpytest\b")
 
 
@@ -68,10 +62,7 @@ def _is_bare(cmd):
 
 
 def test_command_hint(cfg) -> str | None:
-    """-> the project's named test command: setting `test_command_hint`, else the first gate command that runs pytest behind a wrapper; None when there is none."""
-    hint = cfg.get(TESTCMD_HINT_KEY)
-    if isinstance(hint, str) and hint.strip():
-        return hint.strip()
+    """-> the project's named test command: the first gate command that runs pytest behind a wrapper; None when there is none."""
     try:
         gates = gates_of(cfg)
     except ValueError:
@@ -107,37 +98,6 @@ def check_bare_test_runner(d, tid, workspace, probe=pytest_importable) -> list[s
         ]
     reason = "pytest imports with python3 here, but the job worktree may not" if probe() else "pytest does not import with python3 here"
     return [f"{TESTRUNNER_PREFIX} {tid}: Test runs bare `{bare.strip()}` with no `uv run` and {reason}: use `{TESTRUNNER_WORKING_FORM}`"]
-
-
-def _test_bans(cfg):
-    """-> [(compiled pattern, use text)] from cfg `test_ban`; a malformed entry (not a list, not a dict, no text fields, a bad regex) is ignored."""
-    raw = cfg.get(TEST_BAN_KEY)
-    if not isinstance(raw, list):
-        return []
-    out = []
-    for item in raw:
-        if not isinstance(item, dict) or not isinstance(item.get("pattern"), str) or not isinstance(item.get("use"), str):
-            continue
-        try:
-            out.append((re.compile(item["pattern"]), item["use"]))
-        except re.error:
-            continue
-    return out
-
-
-def check_test_ban(d, tid, workspace) -> list[str]:
-    """`testban:` error for one task: a `Test:` command part (wrapper words stripped) matches a `test_ban` pattern of the project; the error names the `use` text."""
-    values = test_values(read_text(os.path.join(d, tid + ".md")))
-    bans = _test_bans(project(workspace))
-    if not bans:
-        return []
-    for value in values:
-        for part in split_commands(value.replace("`", " "), amp=False, newline=False):
-            cmd = " ".join(strip_wrappers(part.split()))
-            for pat, use in bans:
-                if pat.search(cmd):
-                    return [f"{TEST_BAN_PREFIX} {tid}: Test runs `{part.strip()}`, which the project bans (pipeline.json `test_ban`): use {use}"]
-    return []
 
 
 def check_qrun_operator(d, tid) -> list[str]:
@@ -295,54 +255,6 @@ def _grep_quiet_files(part) -> list[str]:
     if not _grep_flag(opts, GREP_QUIET_OPTS) or _grep_flag(opts, GREP_CASE_OPTS):
         return []
     return operands[1:]
-
-
-def _takes_path(word) -> bool:
-    """True when one Test: argument WORD reads as a file path: a `.py` name or a word with a folder separator, not a flag."""
-    return not word.startswith("-") and ("/" in word or word.endswith(".py"))
-
-
-def _script_index(words, script) -> int:
-    """Index of the word of WORDS that calls SCRIPT: the bare name, a quoted one, or a path ending in it (`./scripts/gate.sh`, `"$root/scripts/gate.sh"`); -1 when none does."""
-    for i, word in enumerate(words):
-        bare = word.strip("\"'")
-        if bare == script or bare.endswith("/" + script):
-            return i
-    return -1
-
-
-def _gate_usage_problems(tid, part, usage) -> list[str]:
-    """-> the `gate-usage:` errors of one Test: command PART against the gate USAGE map: a script that takes no paths gets one, a script with tiers gets one it names."""
-    words = part.split()
-    probs = []
-    for script, rule in usage.items():
-        at = _script_index(words, script)
-        if at < 0:
-            continue
-        args = words[at + 1 :]
-        if rule.get("paths") is False and any(_takes_path(a) for a in args):
-            probs.append(f"{GATE_USAGE_PREFIX} {tid}: Test passes a file path to {script}, which takes none: drop the path")
-        tiers = rule.get("tiers") or []
-        if tiers and not any(a in tiers for a in args):
-            probs.append(f"{GATE_USAGE_PREFIX} {tid}: Test runs {script} without a tier it takes ({', '.join(tiers)}): name one")
-        flags = rule.get("path_flags")
-        if flags is not None and any(_takes_path(a) and prev not in flags for prev, a in zip(words[at:-1], args, strict=True)):
-            probs.append(
-                f"{GATE_USAGE_PREFIX} {tid}: Test passes a file path to {script} that no path flag introduces ({', '.join(flags)}): put each path right after one of them"
-            )
-    return probs
-
-
-def check_gate_usage(d, tid, workspace) -> list[str]:
-    """`gate-usage:` error for one task: a `Test:` line calls a gate script whose `gate_usage` entry says it takes no file path and passes one, or lists tiers and names none. A script with no entry is not checked."""
-    usage = gate_usage_of(project(workspace))
-    if not usage:
-        return []
-    probs = []
-    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
-        for part in split_commands(value.replace("`", " "), amp=False, newline=False):
-            probs += _gate_usage_problems(tid, part, usage)
-    return probs
 
 
 def check_grep_case(d, tid) -> list[str]:

@@ -120,7 +120,7 @@ def _bump_phase_problems(a, phases):
     if not release_enabled(project(a.dir)):
         return []
     return [
-        f"{p['dir']}: plans a version bump or release, but pipeline.json has release_script: the finish phase bumps (target = the vX.Y.Z in the {PLAN_FILE} goal) and tags itself; drop this phase"
+        f"{p['dir']}: plans a version bump or release, but pipeline.json has a release section: the finish phase bumps (target = the vX.Y.Z in the {PLAN_FILE} goal) and tags itself; drop this phase"
         for p in phases
         if BUMP_PHASE.search(p["dir"] + " " + p["goal"])
     ]

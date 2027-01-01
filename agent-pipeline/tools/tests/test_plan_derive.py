@@ -31,7 +31,7 @@ class DeriveBase(unittest.TestCase):
             Path(self.d, rel).parent.mkdir(parents=True, exist_ok=True)
             Path(self.d, rel).write_text("x\n", encoding="utf-8")
         subprocess.run(["git", "-C", self.d, "add", "-A"], check=True)
-        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", FLAGS)
 
     def p(self, *argv):

@@ -14,7 +14,7 @@ RELEASE_SECTION: dict[str, Any] = {"version_files": [{"path": "VERSION", "patter
 
 
 class GenericCase(unittest.TestCase):
-    """A real tmp git repo with a `release` section (VERSION file) and no release_script: master at 0.1.5, stage/s one commit ahead."""
+    """A real tmp git repo with a `release` section (VERSION file): master at 0.1.5, stage/s one commit ahead."""
 
     def setUp(self):
         # git calls of pr_ops go through gitx; route gitx.run to the real git.

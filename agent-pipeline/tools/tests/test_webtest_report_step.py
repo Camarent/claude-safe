@@ -31,7 +31,7 @@ class WebtestReportStepTest(unittest.TestCase):
         _git(self.d, "add", "f.txt")
         _git(self.d, "commit", "-q", "-m", "init")
         self.head = _git(self.d, "rev-parse", "HEAD")
-        Path(self.d, "pipeline.json").write_text(json.dumps({"worktrees": True, "gate": False, "testrun": False, "gates": []}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"worktrees": True, "gate": False, "testrun": False, "gates": []}), encoding="utf-8")
         Path(self.d, ".work", "s").mkdir(parents=True)
         Path(self.d, ".work", "s", "task-1.md").write_text("Type: webtest\n", encoding="utf-8")
         self.a = SimpleNamespace(stage="s", dir=self.d)

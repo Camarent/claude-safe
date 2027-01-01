@@ -76,7 +76,7 @@ class CeilingTest(_Env):
         os.environ[ENV_DRIVER_RUN] = "1"
         self.assertNotIn(ENV_DRIVER_RUN, claude.session_env([], {}))
 
-    def test_a_test_line_and_the_job_check_outlive_the_agent_cap(self):
+    def test_a_test_line_and_a_worktree_check_outlive_the_agent_cap(self):
         os.environ[ENV_DRIVER_RUN] = "1"
         seen = []
 
@@ -119,15 +119,11 @@ class RealStepCommandTest(_Env):
             f.write("plan")
         with mock.patch.object(phases, "acceptance_items", return_value=[("cmd:", "true")]):
             acceptance = next(phases._acceptance(final))[0]
-        with mock.patch.object(steps_review, "project", return_value={"job_check_cmd": "true"}), mock.patch.object(steps_review, "job_info", return_value=info):
-            done = {"ev": "report", "role": "dev", "verdict": "DONE", "id": "d1"}
-            job_check = steps_review._job_check_script(a, task, [done], "r")
         return {
             "testrun": steps_review.run_test_script(a, task, "r")["prompt"],
             "taskgates": steps_review.taskgates_script(a, task, "r")["prompt"],
             "verify": steps_verify.command(a, "task-1"),
             "related tests": steps_review._review_check(a, task, "r", "tests", "why", info, {"test-cmd": '"pytest {files}"'})["prompt"],
-            "job check": job_check["prompt"],
             "merge": graph_merge_steps.merge_cmd(a, "task-1"),
             "final test": phases_test._final_test_step(a, {"gates": ["true"]}, "task-1", "final-test", {"DONE"}, {"DONE"})["prompt"],
             "acceptance": acceptance["prompt"],
@@ -145,6 +141,8 @@ class RealStepCommandTest(_Env):
 class ProjectLimitTest(_Env):
     def test_the_limits_are_read_from_the_dir_project_not_the_cwd(self):
         with open(os.path.join(self.dir, "pipeline.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        with open(os.path.join(self.dir, "pipeline.local.json"), "w", encoding="utf-8") as f:
             f.write('{"tool_settings": {"script_timeout_s": 77, "slow_pass_warn_s": 7}}')
         env = util.limit_env(self.dir)
         self.assertEqual((env["CS_SCRIPT_TIMEOUT_S"], env[WARN_ENV]), ("77.0", "7.0"))
@@ -174,7 +172,7 @@ class SlowPassTest(_Env):
             qrun.main(["--log", os.path.join(self.dir, "b.log"), "--", "true"])
         self.assertEqual([(r["kind"], r["step"]) for r in self.rows()], [(SLOW_PASS_KIND, "testrun-1")])
 
-    def test_the_job_check_records_its_slow_pass(self):
+    def test_a_worktree_check_records_its_slow_pass(self):
         os.environ.update({ENV_SLOW_LOG: self.log, WARN_ENV: "0.000001"})
         self.assertTrue(worktree_check.run_check("true", self.dir)[0])
         self.assertEqual(len(self.rows()), 1)

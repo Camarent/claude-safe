@@ -6,7 +6,6 @@ import os
 
 from . import task_text
 from .configuration import REPEAT_GAP_PREFIX, TASKS_FILE, project
-from .configuration.planning_testcmd import WEBTEST_BUILD_KEY
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
 from .plan_allowed import check_session_commands
@@ -18,7 +17,6 @@ from .plan_check_publish import (
     overlap_problems,
     publish_problems,
     publish_recipe_problems,
-    registry_problems,
     shared_warnings,
     stage_produced,
     ui_e2e_problems,
@@ -34,9 +32,6 @@ from .plan_check_task import (
 )
 from .plan_check_task import (
     check_cite_exists as check_cite_exists,
-)
-from .plan_check_task import (
-    check_denied_commands as check_denied_commands,
 )
 from .plan_check_task import (
     check_exists as check_exists,
@@ -81,7 +76,6 @@ from .plan_docs_counts import check_docs_counts
 from .plan_done_contract import done_contract_problems
 from .plan_done_exist import check as check_done_exist
 from .plan_done_generated import check as check_done_generated
-from .plan_e2e import check_e2e
 from .plan_edges import input_order_problems, needless_edge_problems
 from .plan_entry_paths import check_affected_entries, digest_pin_problems, ignored_path_problems, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
@@ -97,7 +91,6 @@ from .plan_marker_select import check_browser_marker, check_empty_marker
 from .plan_needs import check_needs
 from .plan_no_stress import stress_problems
 from .plan_nonrepo import check as check_nonrepo
-from .plan_openapi_pin import check_openapi_pin
 from .plan_outputs import check_worktree_paths
 from .plan_ptest import ptest_selector_problems
 from .plan_quotes import check_quotes
@@ -105,7 +98,6 @@ from .plan_regex_clause import check_regex_clause
 from .plan_reply_stubs import reply_stubs_problems
 from .plan_report import check_report_validator, check_type_inputs
 from .plan_report_claims import report_claim_problems
-from .plan_required_checks import check_required_checks
 from .plan_research_hint import check_research_hint
 from .plan_rules import (
     check_affected_tests,
@@ -128,29 +120,20 @@ from .plan_shape_pins import shape_pin_warnings
 from .plan_shell_syntax import shell_syntax_problem
 from .plan_testcmd import (
     check_bare_test_runner,
-    check_gate_usage,
     check_grep_case,
     check_isolated_pytest,
     check_qrun_glob,
     check_qrun_operator,
-    check_test_ban,
     check_test_chain,
     check_test_comment,
     check_timing_guard,
 )
-from .plan_testroot import check_front_config, check_vitest_root
-from .plan_testwrap import check_test_wrap
+from .plan_testroot import check_front_config
 from .plan_toolblock import check_toolblock
 from .plan_toolcmd import check_toolcmd
 from .plan_wave_chain import cycle_problems, orphan_problems
-from .plan_wiring import check_wiring
 from .tasks import duplicate_problem, form_problem, parse_tasks, stray_problem, unread_problem
 from .util import read_text
-
-
-def _preflight_denied(d):
-    v = project(workspace(d)).get("preflight_denied")
-    return v if isinstance(v, list) else []
 
 
 def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
@@ -183,15 +166,10 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_git_paths(d, e["id"], repo)
         + check_repo_prefix(d, e["id"], repo)
         + check_warning_count(d, e["id"])
-        + check_denied_commands(d, e["id"], _preflight_denied(d))
         + check_bare_test_runner(d, e["id"], workspace(d))
         + check_empty_marker(d, e["id"], workspace(d))
-        + check_browser_marker(d, e["id"], workspace(d), project(workspace(d)).get(WEBTEST_BUILD_KEY))
-        + check_test_ban(d, e["id"], workspace(d))
+        + check_browser_marker(d, e["id"], workspace(d))
         + check_session_commands(d, e["id"], workspace(d))
-        + check_openapi_pin(d, e, ents, workspace(d))
-        + check_test_wrap(d, e["id"], workspace(d))
-        + check_required_checks(d, e["id"], repo, workspace(d))
         + check_qrun_operator(d, e["id"])
         + check_test_chain(d, e["id"])
         + check_test_comment(d, e["id"])
@@ -199,9 +177,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_isolated_pytest(d, e["id"])
         + check_qrun_glob(d, e["id"])
         + check_grep_case(d, e["id"])
-        + check_gate_usage(d, e["id"], workspace(d))
         + check_regex_clause(d, e["id"], repo)
-        + check_vitest_root(d, e["id"], workspace(d))
         + check_front_config(d, e["id"], repo)
         + check_kinds(d, e, ents, repo)
         + check_hook_site(d, e["id"])
@@ -308,8 +284,6 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
         d, ents
     ) + needless_edge_problems(d, ents, repo) + input_order_problems(d, ents, repo) + hub_chain_warnings(d, ents) + chain_advice(d, ents) + cycle_problems(
         ents
-    ) + orphan_problems(d, ents) + shared_file_errors(listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(
+    ) + orphan_problems(d, ents) + shared_file_errors(listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + check_research_hint(
         d, ents
-    ) + check_research_hint(d, ents) + check_wiring(d, ents) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(
-        d, ents
-    ) + ui_flag_problems(d, ents)
+    ) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)

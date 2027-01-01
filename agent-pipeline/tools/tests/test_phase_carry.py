@@ -145,11 +145,6 @@ class Digest(_Base):
         self.assertIn("boom", err.getvalue())
         self.assertTrue(any("digest part failed" in x for x in lines), lines)
 
-    def test_digest_has_stat_for_every_repo(self):
-        with mock.patch.object(ph, "repo_dirs", return_value=[self.d, self.d]):
-            text = "\n".join(ph.phase_digest(self.fdir, self.phase("02-b"), self.d))
-        self.assertEqual(text.count("### "), 2, text)
-
 
 if __name__ == "__main__":
     unittest.main()

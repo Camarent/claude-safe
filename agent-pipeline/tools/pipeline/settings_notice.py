@@ -24,7 +24,7 @@ def _lines(source: str, text: str) -> list[str]:
         data = parse(text)
     except ValueError:
         return []
-    return [f"{source}: {line}" for line in advisories(data)] if isinstance(data, dict) else []
+    return [f"{source}: {line}" for line in advisories(data, of_project=source == PROJECT_FILE)] if isinstance(data, dict) else []
 
 
 def tell(workspace: str, environ: Mapping[str, str]) -> None:

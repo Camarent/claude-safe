@@ -50,9 +50,9 @@ class ConfigTest(FinalBase):
     def test_selection_by_where_the_gates_run(self):
         cfg = project(self.t)
         heavy = self.cfg[FINAL_GATES_KEY][0]["cmd"]
-        self.assertNotIn(heavy, final_check.commands(cfg, self.m))
-        self.assertNotIn(heavy, final_check.commands(cfg, self.m, merge=True))
-        self.assertIn(heavy, final_check.commands(cfg, self.m, merge=True, final=True))
+        self.assertNotIn(heavy, final_check.commands(cfg))
+        self.assertNotIn(heavy, final_check.commands(cfg, merge=True))
+        self.assertIn(heavy, final_check.commands(cfg, merge=True, final=True))
         self.assertEqual(final_check.gate_names(cfg, merge=True, final=True)[heavy], "heavy")
         self.assertNotIn(heavy, final_check.gate_names(cfg, merge=True))
 
@@ -97,7 +97,7 @@ class WhereTheyRunTest(FinalBase):
 
     def test_the_merge_commands_skip_the_final_gates(self):
         cfg = project(self.t)
-        cmds = final_check.commands(cfg, self.m, merge=True)  # the commands the wave merge runs
+        cmds = final_check.commands(cfg, merge=True)  # the commands the wave merge runs
         self.assertNotIn(self.cfg[FINAL_GATES_KEY][0]["cmd"], cmds)
 
 
@@ -117,17 +117,17 @@ class RepoPipelineTest(unittest.TestCase):
 
         root = os.path.dirname(os.path.dirname(TOOLS))
         with open(os.path.join(root, "pipeline.json"), encoding="utf-8") as fh:
-            self.repo_cfg = json.load(fh)
+            self.repo_cfg = json.load(fh)["checks"]
 
     def test_cov_is_a_final_gate_not_a_task_gate(self):
-        gates = [g["name"] for g in self.repo_cfg["gates"]]
-        final = {g["name"]: g["cmd"] for g in self.repo_cfg[FINAL_GATES_KEY]}
+        gates = [g["name"] for g in self.repo_cfg["task"]]
+        final = {g["name"]: g["cmd"] for g in self.repo_cfg["final"]}
         self.assertNotIn("cov", gates)
         self.assertEqual(final.get("cov"), "scripts/dev.sh cov --cov-xml coverage.xml")
         self.assertEqual(gates, ["check"])
 
     def test_cov_is_in_no_other_list_and_the_config_still_loads(self):
-        names = [g["name"] for g in self.repo_cfg.get(MERGE_GATES_KEY) or []]
+        names = [g["name"] for g in self.repo_cfg["merge"]]
         self.assertNotIn("cov", names)
         cfg = project(os.path.dirname(os.path.dirname(TOOLS)))
         self.assertIn("cov", [g["name"] for g in final_gates_of(cfg)])

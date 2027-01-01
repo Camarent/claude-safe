@@ -78,7 +78,7 @@ class T(unittest.TestCase):
         self.assertEqual(self.check(PROBE_FAILS), [])
 
     def test_named_test_command_keeps_the_testcmd_error(self):
-        self.cfg(test_command_hint="make test")
+        self.cfg(gates=[{"name": "test", "cmd": "uv run pytest"}])
         self.task("pytest tests/x.py")
         got = self.check(PROBE_FAILS)
         self.assertEqual(len(got), 1)

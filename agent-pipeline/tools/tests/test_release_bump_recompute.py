@@ -9,13 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gitx, pr_base, pr_release
 from tests.support.tmpdirs import tracked_mkdtemp
 
-FAKE_HOOK = """#!/usr/bin/env bash
-# fake release_script: version lives in VERSION and in COPY (a second file), like package.json plus a manifest
-case "$1" in
-  current) if [ -n "${2:-}" ]; then git show "$2:VERSION"; else cat VERSION; fi ;;
-  set) for f in VERSION COPY; do if grep -q "$2" $f; then sed -i "s/$2/$3/" $f; echo $f; fi; done ;;
-esac
-"""
+RELEASE_SECTION = {"version_files": [{"path": "VERSION", "pattern": r"^(?P<version>\S+)$"}, {"path": "COPY", "pattern": r"^v (?P<version>\S+)$"}]}
 
 
 def setUpModule():
@@ -38,9 +32,9 @@ class RecomputeFromHead(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         self.d = tracked_mkdtemp()
-        self.cfg = {"release_script": "hook.sh", "branch_release": "master"}
+        self.cfg = {"release": RELEASE_SECTION, "branch_release": "master"}
         os.makedirs(f"{self.d}/.work/s")
-        self.w("hook.sh", FAKE_HOOK)
+        self.w(".work/s/TASKS.md", "pr-title: fix(x): mend the thing\n")
         self.w("VERSION", "0.1.5\n")
         self.w("COPY", "v 0.1.5\n")
         self.git("init", "-q", "-b", "master")
@@ -49,7 +43,7 @@ class RecomputeFromHead(unittest.TestCase):
         self.git("checkout", "-q", "-b", "stage/s")
         self.w("FEATURE", "work\n")
         self.git("add", "-A")
-        self.git("commit", "-qm", "feat: stage work")
+        self.git("commit", "-qm", "fix: stage work")
 
     def w(self, n, t):
         Path(self.d, n).write_text(t, encoding="utf-8")

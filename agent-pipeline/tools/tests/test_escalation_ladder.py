@@ -40,7 +40,7 @@ class EscalationLadderTest(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
         self.a = SimpleNamespace(stage="s", dir=self.d)
-        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
 
     def nxt(self, mine):
         return steps.next_step(self.a, TASK, mine, "a9")
@@ -50,7 +50,7 @@ class EscalationLadderTest(unittest.TestCase):
         self.assertEqual((r["agent"], r["model"]), ("dev", "sonnet"))
 
     def test_e1a_two_red_test_runs_send_the_dev_to_sonnet(self):
-        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": True, "qualityrun": False}), encoding="utf-8")
+        Path(self.d, "pipeline.local.json").write_text(json.dumps({"gate": False, "testrun": True, "qualityrun": False}), encoding="utf-8")
         Path(self.d, ".work", "s").mkdir(parents=True, exist_ok=True)
         Path(self.d, ".work", "s", "task-1.md").write_text("Predicted paths: README.md\nTest: node --test x\n", encoding="utf-8")
         red = "VERDICT: FAIL\n`node --test x` exited 1:\nnot ok 1 - x\n"

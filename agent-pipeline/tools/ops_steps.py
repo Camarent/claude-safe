@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""ops_steps: the mechanical `ops` sessions as script steps (pipeline.json `ops_scripts` lists which ones the driver runs by script).
+"""ops_steps: mechanical steps as scripts: no model.
 
-    python3 -I /root/.claude/tools/ops_steps.py cleanup|push|digest --dir D --stage S
+    python3 -I /root/.claude/tools/ops_steps.py cleanup|push|digest|publish --dir D --stage S
 
 Prints `VERDICT: DONE|FAIL` first, then facts. No model."""
 
@@ -16,7 +16,7 @@ import sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pipeline import gitx, public_words, webskip, worktree_base, worktree_merge
+from pipeline import gitx, public_words, publish_run, webskip, worktree_base, worktree_merge
 from pipeline.configuration import (
     BLOCKED,
     DONE,
@@ -29,12 +29,13 @@ from pipeline.configuration import (
     METRICS_LOG,
     PUBLIC_FORBIDDEN_WORDS_DEFAULT,
     PUBLIC_FORBIDDEN_WORDS_KEY,
-    PUBLIC_WORDS_BASELINE_DEFAULT,
-    PUBLIC_WORDS_BASELINE_KEY,
+    PUBLIC_WORDS_BASELINE,
     PUBLIC_WORDS_SKIP_FILES_DEFAULT,
     PUBLIC_WORDS_SKIP_FILES_KEY,
+    PUBLISH_SCRIPT_CMD,
     SKIPPED,
     VERDICT_PREFIX,
+    own_browser_tests,
     project,
     release_branch,
     repo_dir,
@@ -42,7 +43,6 @@ from pipeline.configuration import (
 from pipeline.stagedir import resolve_stage
 from pipeline.util import add_common_args, read_jsonl, read_text, swallowed, work_path, write_text
 
-SKIP_CMDS = ("webskip", "uxskip")  # the commands that record a check that did not run: VERDICT SKIPPED, never DONE
 KEEP_REPORT_RE = re.compile(r"^\s*(?:VERDICT\s*:\s*)?(BLOCKED|FAIL|ESCALATE)\b")  # the retro reads these reports
 CRED_ARGS = ("-c", "credential.helper=!gh auth git-credential")
 TOP_SESSIONS = 5
@@ -200,7 +200,7 @@ def public_words_gate(d):
         return False, ["repo visibility unknown"]
     if not public:
         return True, []
-    baseline_rel = project(d).get(PUBLIC_WORDS_BASELINE_KEY, PUBLIC_WORDS_BASELINE_DEFAULT)
+    baseline_rel = PUBLIC_WORDS_BASELINE
     try:
         skip = project(d).get(PUBLIC_WORDS_SKIP_FILES_KEY, PUBLIC_WORDS_SKIP_FILES_DEFAULT)
         found = public_words.records(repo, words, skip)
@@ -223,10 +223,10 @@ def public_words_gate(d):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("cleanup", "push", "digest", "webskip", "uxskip", "public-words"))
+    ap.add_argument("cmd", choices=("cleanup", "push", "digest", PUBLISH_SCRIPT_CMD, "webskip", "uxskip", "public-words"))
     add_common_args(ap, dir_required=True)
     ap.add_argument("--stage", default=None, help="every command but public-words: the stage folder")
-    ap.add_argument("--ids", default="", help="webskip: the task ids the skipped browser check covered")
+    ap.add_argument("--ids", default="", help="webskip: the task ids the skipped browser check covered; publish: the names of the targets, comma separated")
     a = ap.parse_args(argv)
     if a.cmd != "public-words" and a.stage is None:
         ap.error("--stage is required")
@@ -235,7 +235,7 @@ def main(argv=None):
     except ValueError as e:
         ok, lines = False, [str(e)]
     verdict = DONE if ok else FAIL
-    if ok and a.cmd in SKIP_CMDS:  # a check that did not run: SKIPPED, never DONE
+    if ok and a.cmd in webskip.SKIP_CMDS:  # a check that did not run: SKIPPED, never DONE
         verdict = SKIPPED
     print(VERDICT_PREFIX + verdict)
     print("\n".join(lines))
@@ -247,7 +247,8 @@ def _run(a):
         "cleanup": lambda: cleanup(a.dir, a.stage),
         "push": lambda: push(a.dir),
         "digest": lambda: digest(a.dir, a.stage),
-        "webskip": lambda: (True, [webskip.line(project(a.dir), a.ids)]),
+        PUBLISH_SCRIPT_CMD: lambda: publish_run.publish(a.dir, a.stage, a.ids.split(",")),
+        "webskip": lambda: (True, [webskip.line(a.ids, own_browser_tests(project(a.dir)))]),
         "uxskip": lambda: (True, [webskip.ux_line()]),
         "public-words": lambda: public_words_gate(a.dir),
     }[a.cmd]()

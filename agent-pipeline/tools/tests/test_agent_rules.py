@@ -131,12 +131,12 @@ class AgentRules(unittest.TestCase):
         self.assertIn("agentcap", check_steps(text))
         self.assertTrue([line for line in lines if line.startswith("  agentcap)") and "pytest agent-pipeline/tools/tests/test_agent_rules.py" in line])
 
-    def test_architect_measure_needs_and_test_wrap_rules(self):
+    def test_architect_measure_needs_and_test_environment_rules(self):
         text = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
         self.assertIn('never requires "no driver running"', text)
         self.assertIn("Needs: <path> :: <literal>", text)
         self.assertIn("plan-gap: check", text)
-        self.assertIn("`test_wrap` wrapper", text)
+        self.assertIn("runs behind `cs-qrun --`, which sets the variables of `env`", text)
 
     def test_architect_parser_swap_names_loosening_verdicts(self):
         text = read(os.path.join(AGENTS, "architect", "rare-rules.md"))

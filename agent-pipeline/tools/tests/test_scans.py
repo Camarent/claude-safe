@@ -14,7 +14,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 
 def run_main(d, cmds):
-    with open(f"{d}/pipeline.json", "w") as f:
+    with open(f"{d}/pipeline.local.json", "w") as f:
         json.dump({"scans": cmds}, f)
     out = io.StringIO()
     with redirect_stdout(out):
@@ -31,11 +31,15 @@ class ScansScript(unittest.TestCase):
         self.assertIn("hello", text)
         self.assertIn("exit 1", text)
 
-    def test_missing_command_is_blocked(self):
+    def test_a_scanner_that_is_not_installed_is_named_and_the_audit_goes_on(self):
         d = tracked_mkdtemp()
         out = run_main(d, ["no-such-tool-xyz --x"])
-        self.assertTrue(out.startswith("VERDICT: BLOCKED"))
-        self.assertIn("no-such-tool-xyz", out)
+        self.assertTrue(out.startswith("VERDICT: DONE"))
+        with open(f"{d}/.work/s/audits/scans.md", encoding="utf-8") as f:
+            self.assertIn("not run: no-such-tool-xyz is not installed on this host", f.read())
+
+    def test_a_command_that_cannot_start_is_blocked(self):
+        self.assertTrue(run_main(tracked_mkdtemp(), ["/"]).startswith("VERDICT: BLOCKED"))
 
 
 class ScansPhase(OrchHarness):
@@ -63,7 +67,7 @@ class ScansPhase(OrchHarness):
         self.assertTrue(any("scans.py" in i for i in ids), ids)
         self.assertIn("scans.md", prompt)
 
-    def test_nothing_changes_without_scans(self):
+    def test_no_scan_step_without_a_scan_command(self):
         self.base_stage()
         ids, prompt = self.audit_agents()
         self.assertFalse(any("scans.py" in i for i in ids), ids)
