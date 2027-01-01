@@ -23,11 +23,12 @@ from .configuration import (
 from .configuration import (
     CHECK_TAIL_LINES as TAIL_LINES,
 )
+from .pytest_words import marker_runs
 
 SKIPPED_FOLDER = "in a folder of third-party or generated files"
 SUPPORT_FILE = "a test support file, not run alone"
 NOT_A_FILE = "not a file"
-FILTERED = "{why}; a Test line runs only some of its tests, picked by name"
+FILTERED = "{why}; a Test line runs only some of its tests, picked by name or by marker"
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
 
@@ -97,11 +98,21 @@ def _picks_by_name(argv):
     return any(w.partition("=")[0] in AFFECTED_DROP_OPTS or (w.startswith("-k") and not w.startswith("--")) for w in argv)
 
 
+def _picks_by_marker(part):
+    """-> True when PART is a pytest call with a non-empty `-m EXPR` marker, which selects some of its tests.
+    `-m ""` selects all; `python -m pytest` is no marker."""
+    return any(expr for expr, _files in marker_runs(part))
+
+
 def split_named(files, parts):
     """-> (the FILES that no Test line part of PARTS runs in full, those of them that a part names). A part names a file by its path or by the end of it
-    (a bare file name). It runs the file in part when it names only node ids of it or picks tests by name; any other option is trusted: the line is
-    green, and which tests it is for is the plan's choice."""
-    named = [(names, _picks_by_name(argv)) for argv in map(split, parts) if (names := argv_selectors(argv))]
+    (a bare file name). It runs the file in part when it names only node ids of it or picks tests by name or by a `-m` marker;
+    any other option is trusted: the line is green, and which tests it is for is the plan's choice."""
+    named = []
+    for part in parts:
+        argv = split(part)
+        if names := argv_selectors(argv):
+            named.append((names, _picks_by_name(argv) or _picks_by_marker(part)))
 
     def is_named(path, name):
         file = os.path.normpath(name.split(MARKER_NODE_SEP)[0])

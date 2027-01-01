@@ -3,9 +3,8 @@ a browser test file runs without `-m browser` or the build."""
 
 import os
 import re
-import shlex
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 
 from .configuration import (
     MARKER_COLLECT_ARGV,
@@ -15,54 +14,15 @@ from .configuration import (
     MARKER_NO_PYTEST_RE,
     MARKER_NODE_SEP,
     MARKER_OPT,
-    MARKER_PYTEST_PATH_SUFFIXES,
-    MARKER_PYTEST_WORDS,
-    MARKER_TEST_FILE_SUFFIX,
 )
 from .configuration.planning_testcmd import BROWSER_EXPR_RE, BROWSER_MARK_RE, BROWSER_MARKER, BROWSER_MARKER_PREFIX
 from .plan_testcmd import test_values
-from .shellwords import split_commands
+from .pytest_words import marker_runs, pytest_parts
 from .util import read_text
 
 
 class PytestUnavailableError(RuntimeError):
     """The collect interpreter has no pytest module: the part cannot be checked here, so it is skipped, not reported."""
-
-
-def _pytest_args(toks: Sequence[str]) -> list[str] | None:
-    """-> the tokens after the pytest command word, None when the command is not pytest."""
-    for i, tok in enumerate(toks):
-        valued_by_option = i > 0 and toks[i - 1].startswith("-") and toks[i - 1] != MARKER_OPT  # `--with pytest`: the word is an option's value
-        if (tok in MARKER_PYTEST_WORDS or tok.endswith(MARKER_PYTEST_PATH_SUFFIXES)) and not valued_by_option:
-            return list(toks[i + 1 :])
-    return None
-
-
-def _pytest_parts(line: str) -> list[tuple[str | None, list[str]]]:
-    """-> (EXPR or None, test files) for each pytest part of the Test: line.
-    EXPR is None when the part passes no `-m`; the files are the `.py` words of that part."""
-    parts: list[tuple[str | None, list[str]]] = []
-    for part in split_commands(line.replace("`", " "), amp=False, newline=False):
-        try:
-            toks = shlex.split(part)
-        except ValueError:
-            continue
-        args = _pytest_args(toks)
-        if args is None:
-            continue
-        at = next((j for j, a in enumerate(args) if a == MARKER_OPT or (a.startswith(MARKER_OPT) and not a.startswith("--"))), None)
-        expr = None
-        if at is not None:
-            attached = args[at][len(MARKER_OPT) :]  # `-mEXPR`: the expression is glued to the option
-            expr = attached or (args[at + 1] if at + 1 < len(args) else "")
-        files = [a.split(MARKER_NODE_SEP)[0] for a in args if a.endswith(MARKER_TEST_FILE_SUFFIX) or MARKER_NODE_SEP in a]
-        parts.append((expr, files))
-    return parts
-
-
-def _marker_runs(line: str) -> list[tuple[str, list[str]]]:
-    """-> (EXPR, test files) for each pytest part of the Test: line that passes `-m EXPR`."""
-    return [(expr, files) for expr, files in _pytest_parts(line) if expr is not None]
 
 
 def collect_count(argv: list[str], cwd: str) -> int:
@@ -76,10 +36,12 @@ def collect_count(argv: list[str], cwd: str) -> int:
 
 
 def check_empty_marker(d: str, tid: str, workspace: str, collect: Callable[[list[str], str], int] = collect_count) -> list[str]:
-    """`marker-empty:` error for one task: a pytest `-m EXPR` part of its `Test:` line collects zero tests. `collect` (argv, cwd -> count) is the injected pytest run; a part with no `-m` is never collected."""
+    """`marker-empty:` error for one task: a pytest `-m EXPR` part of its `Test:` line collects zero tests. `collect` (argv, cwd -> count) is the injected pytest run; a part with no `-m` is never collected, nor is one that names a file not in the workspace yet (the task creates it)."""
     probs: list[str] = []
     for value in test_values(read_text(os.path.join(d, tid + ".md"))):
-        for expr, files in _marker_runs(value):
+        for expr, files in marker_runs(value):
+            if not all(os.path.isfile(os.path.join(workspace, f)) for f in files):
+                continue
             where = " ".join(files) or "the project's default test paths"
             try:
                 n = collect([*MARKER_COLLECT_ARGV, MARKER_OPT, expr, *files], workspace)
@@ -103,7 +65,7 @@ def check_browser_marker(d: str, tid: str, workspace: str) -> list[str]:
     (a `.py` file of the workspace that holds the browser mark) with no `-m` expression naming `browser`."""
     probs: list[str] = []
     for value in test_values(read_text(os.path.join(d, tid + ".md"))):
-        for expr, files in _pytest_parts(value):
+        for expr, files in pytest_parts(value):
             found = [f for f in files if _holds_browser_mark(os.path.join(workspace, f))]
             if not found:
                 continue

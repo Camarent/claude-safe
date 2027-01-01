@@ -100,14 +100,16 @@ class CrashAndVersionTest(unittest.TestCase):
         self.assertEqual(worktree_base.read_manifest(self.d, "s")["t1"]["root"], info["root"])
 
     def test_old_git_gives_a_clear_error(self):
-        out = subprocess.CompletedProcess([], 0, stdout="git version 2.30.1\n", stderr="")
-        with mock.patch.object(worktree_marks, "_GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out) as run:
+        # patch the version read, not subprocess.run: in a checkout a session worked in, gitx makes more git calls
+        with (
+            mock.patch.object(worktree_marks, "_GIT_VERSION", []),
+            mock.patch.object(worktree_marks.gitx, "try_out", return_value="git version 2.30.1\n") as read,
+        ):
             for _ in range(2):
                 with self.assertRaisesRegex(RuntimeError, r"git >= 2\.38 needed"):
                     worktree_marks._need_merge_tree()
-            self.assertEqual(run.call_count, 1)  # read once
-        out = subprocess.CompletedProcess([], 0, stdout="git version 2.43.0\n", stderr="")
-        with mock.patch.object(worktree_marks, "_GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out):
+            self.assertEqual(read.call_count, 1)  # read once
+        with mock.patch.object(worktree_marks, "_GIT_VERSION", []), mock.patch.object(worktree_marks.gitx, "try_out", return_value="git version 2.43.0\n"):
             worktree_marks._need_merge_tree()
 
     def test_save_patch_failure_leaves_one_stderr_line(self):

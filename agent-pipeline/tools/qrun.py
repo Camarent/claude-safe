@@ -84,6 +84,20 @@ def _nearest_pipeline():
     return (d, cfg) if isinstance(cfg, dict) else (None, {})
 
 
+def _job_worktree_end(parts, base, repo_name):
+    """-> count of the leading `parts` (cwd relative to `base`, `.wt` first) that make the job worktree root. A stage may hold slashes,
+    so: the first folder from the task level on that holds a `.git` entry (a job worktree has a `.git` file); else the first repo-named
+    part from the repo level on; else the job worktree's own repo folder at the minimum depth."""
+    task_level = JOB_WT_PATH_PARTS - 2  # `.wt/<stage>/<task>`: the task folder index
+    for i in range(task_level, len(parts)):
+        if os.path.exists(os.path.join(base, *parts[: i + 1], ".git")):
+            return i + 1
+    for i in range(JOB_WT_PATH_PARTS - 1, len(parts)):
+        if parts[i] == repo_name:
+            return i + 1
+    return JOB_WT_PATH_PARTS
+
+
 def _test_env():
     """`test_env` of the nearest pipeline.json above the cwd, its paths made absolute against its `repo` folder (env_value); vars already set win; inside a job worktree the worktree is the root.
     Lets a Test line drop the `VAR=. cmd` prefix that the agents' sandbox denies."""
@@ -96,13 +110,9 @@ def _test_env():
         repo_name = os.path.basename(os.path.abspath(root))
         if os.environ.get(ENV_ACCEPT_ROOT):  # acceptance check: its fresh worktree is the root, as a job worktree is for a gate
             root = os.environ[ENV_ACCEPT_ROOT]
-        # inside a job worktree `.wt/<stage>/<task>/<repo>`: that copy is the root, not the main checkout;
-        # a stage may hold slashes, so take the first repo-named part from the task level on
+        # inside a job worktree `.wt/<stage>/<task>/<repo>`: that copy is the root, not the main checkout
         elif parts[0] == ".wt" and len(parts) >= JOB_WT_PATH_PARTS:
-            end = next(
-                (i + 1 for i in range(JOB_WT_PATH_PARTS - 1, len(parts)) if parts[i] == repo_name), JOB_WT_PATH_PARTS
-            )  # no repo-named part: the job worktree's own repo folder
-            root = os.path.join(d, *parts[:end])
+            root = os.path.join(d, *parts[: _job_worktree_end(parts, d, repo_name)])
         return {k: env_value(v, root) for k, v in (cfg.get("test_env") or {}).items() if k not in os.environ}
     except (ValueError, AttributeError):
         return {}

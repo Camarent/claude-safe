@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import brieflint
 from pipeline import plan_check_stage, plan_check_task, plan_rules
 from pipeline.configuration import TOOLS_DIR
+from support.gitrepo import git
 
 
 class BriefRules(unittest.TestCase):
@@ -103,6 +104,58 @@ class NewTestFileRun(unittest.TestCase):
     def test_rule_off_without_repo(self):
         self.write("t1.md", "Predicted paths: tests/test_new.py\nTest: python3 -I run.py other.py\n")
         self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", None), [])
+
+    def test_deleted_test_file_listed_in_predicted_is_not_a_new_file(self):
+        self.write(
+            "t1.md",
+            "Goal: clean up the stale test.\nPredicted paths: tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: delete tests/test_old.py\n",
+        )
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_deleted_test_named_by_bare_name_passes(self):
+        self.write(
+            "t1.md", "Goal: clean up the stale test.\nPredicted paths: tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: delete test_old.py.\n"
+        )
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_deleted_module_and_its_test_passes(self):
+        self.write(
+            "t1.md",
+            "Goal: drop the old module.\nPredicted paths: pkg/old.py, tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: delete pkg/old.py and its test tests/test_old.py.\n",
+        )
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_deleted_module_and_test_without_test_file_in_test_line_passes(self):
+        self.write(
+            "t1.md",
+            "Goal: drop the old module.\nPredicted paths: pkg/old.py, tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: delete pkg/old.py and tests/test_old.py\n",
+        )
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_absence_check_in_done_marks_test_file_as_deleted(self):
+        self.write("t1.md", "Predicted paths: tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: test ! -e tests/test_old.py\n")
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_deleted_test_file_passes_check_stage(self):
+        git(self.root, "init", "-q")  # a work tree, so the git-path rule passes; tests/test_old.py stays absent (the merge deletes it)
+        self.write("TASKS.md", "## Tasks\n- [ ] task-1 one - owner: haiku - review: task\n\n## Graph\nGraph: depends\n")
+        self.write(
+            "task-1.md",
+            "Goal: clean up the stale test.\nPredicted paths: tests/test_old.py\nTest: python3 -I run.py other.py\nDone: C1: delete tests/test_old.py\n",
+        )
+        count, probs = plan_check_stage.check_stage(self.d, repo=self.root)
+        self.assertEqual(count, 1)  # the task was read: an unread task makes the check pass for nothing
+        self.assertFalse(any("tests/test_old.py" in p for p in probs), probs)
+
+    def test_renamed_test_file_target_is_still_checked(self):
+        self.write(
+            "t1.md",
+            "Goal: rename the test.\nPredicted paths: tests/test_old.py, tests/test_new.py\nTest: python3 -I run.py other.py\nDone: C1: rename tests/test_old.py to tests/test_new.py\n",
+        )
+        probs = plan_rules.check_new_test_run(self.d, "t1", self.root)
+        self.assertEqual(len(probs), 1)
+        self.assertIn("tests/test_new.py", probs[0])
+        self.assertNotIn("tests/test_old.py", probs[0])
 
 
 BRIEF = "Files (only these): web/a.js\nLoop: python3 -I /root/.claude/tools/qrun.py -- node --test x\nDone: suite green. turns <= 25\n"

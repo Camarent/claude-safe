@@ -122,12 +122,34 @@ class TestChangedTestFiles(unittest.TestCase):
                 self.assertNotIn("not run", note)
 
     def test_a_changed_test_a_test_line_may_filter_is_listed_when_no_command_takes_it(self):
-        listed = f"{self.LISTED} (no command takes it; a Test line runs only some of its tests, picked by name)"
+        listed = f"{self.LISTED} (no command takes it; a Test line runs only some of its tests, picked by name or by marker)"
         for line in self.FILTERS:
             with self.subTest(line):
                 verdict, note, calls = self.run_case(f"Test: {line}\n", [self.NEW], [self.LISTED], cfg="")
                 self.assertEqual((verdict, len(calls)), ("DONE", 1))
                 self.assertIn(listed, note)
+
+    def test_a_changed_test_a_marker_line_names_runs_again_without_the_marker(self):
+        verdict, note, calls = self.run_case(f"Test: python -m pytest -m browser {self.LISTED}\n", [self.NEW], [self.LISTED])
+        self.assertEqual((verdict, calls[1:]), ("DONE", [["runtests", self.LISTED]]))
+        self.assertNotIn("not run", note)
+
+    def test_a_changed_unmarked_test_named_beside_a_wrapped_marker_runs_again_and_a_red_rerun_fails(self):
+        marked = "tests/test_marked.py"
+        verdict, note, calls = self.run_case(f"Test: cs-qrun -- pytest -m browser {marked} {self.LISTED}\n", [self.NEW], [self.LISTED], red_name="runtests")
+        self.assertEqual((verdict, calls[1:]), ("FAIL", [["runtests", self.LISTED]]))
+        self.assertIn(self.LISTED, note)
+
+    def test_a_changed_test_no_test_line_names_runs_without_the_marker_of_another_line(self):
+        verdict, note, calls = self.run_case(f"Test: python -m pytest -m browser {self.NEW}\n", [self.NEW], [self.LISTED])
+        self.assertEqual((verdict, calls[1:]), ("DONE", [["runtests", self.LISTED]]))
+        self.assertNotIn("not run", note)
+
+    def test_a_module_flag_or_an_empty_marker_is_a_full_run_of_the_changed_test(self):
+        for line in (f"Test: python -m pytest {self.LISTED}\n", f'Test: python -m pytest -m "" {self.LISTED}\n'):
+            with self.subTest(line):
+                verdict, _note, calls = self.run_case(line, [self.NEW], [self.LISTED])
+                self.assertEqual((verdict, len(calls)), ("DONE", 1))
 
     def test_a_changed_test_that_also_ran_in_full_does_not_run_again(self):
         for more, runs in ((f"Test: runtests {self.LISTED}\n", 2), (f"Affected tests: {self.LISTED}\n", 2)):
@@ -143,7 +165,7 @@ class TestChangedTestFiles(unittest.TestCase):
 
     def test_a_line_with_any_other_option_is_trusted(self):
         browser = "tests/browser/test_page.py"
-        options = ("-q", "", "-q -m browser", "-x", "-v", "-n 4", "--timeout 60", "--maxfail=1", "--ci")
+        options = ("-q", "", "-x", "-v", "-n 4", "--timeout 60", "--maxfail=1", "--ci")  # `-m` is a marker line, see the marker cases
         lines = [f"cs-qrun -- .venv/bin/pytest {option} {{f}}" for option in options]
         for cfg in (self.MAPPED, ""):
             for line in [*lines, "runtests {f} -m browser", "npx jest --ci {f}"]:

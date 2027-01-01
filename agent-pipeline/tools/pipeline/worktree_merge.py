@@ -405,7 +405,7 @@ def _check_merge_preconditions(a_dir, stage, parts, want) -> None:
 def _commit_squash(r, branch) -> str:
     if not worktree_base.git(r, "diff", "--cached", "--name-only"):
         return "nothing"
-    c = gitx.run(r, "commit", "-q", "-m", worktree_base.git(r, "log", "-1", "--format=%s", branch), timeout=GIT_LONG_TIMEOUT_S)
+    c = gitx.run_locked(r, "commit", "-q", "-m", worktree_base.git(r, "log", "-1", "--format=%s", branch), timeout=GIT_LONG_TIMEOUT_S)
     if c.returncode:
         worktree_base.git(r, "reset", "--hard", "HEAD", check=False)
         raise worktree_marks.BlockedError(f"commit in {r} refused: {(c.stdout + c.stderr).strip()[-300:]}")
