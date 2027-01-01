@@ -102,7 +102,7 @@ Context signals (`context` / `context-recall` event lines in metrics.jsonl; thre
 New signals: `wave-cost` (a task above 2x the median task cost of its kind, at least 3 tasks of that kind); `tools-missing` (more than half of sessions without tool data).
 
 ## Parallel tasks
-Shared-path order (`plan_check._overlap_problems`, `plan_files.wave_conflict`): two tasks whose Predicted paths overlap must be ordered by `depends`, except a .jsonl/.tsv/.csv/.ndjson file both list `(rows)`, which may run in parallel. `(mass)`, unannotated and non-line-based files always need a `depends` edge. Edges come from `--depends`.
+Shared-path order (`plan_edges.task_conflict`, asked by the plan check and by the scheduler): two tasks whose Predicted paths overlap must be ordered by `depends`, except on a test file, a docs file, or a .jsonl/.tsv/.csv/.ndjson file both list `(rows)`. `(mass)` always needs the edge. Which edges a plan may have: `practices/planning.md`, "Hub files and dependency placement".
 - `shared:`, `size:` and `neg:` warnings never fail a check. A registry-named or data file listed by 3+ tasks is the `shared-file:` error (`errors_of`).
 - `neg:` flags a Done/Test line whose negative grep (`! grep`, `grep -L`, `grep -vq`) searches a bare tag such as `"<script"`: narrow it with an attribute or path, or a later legit fix is blocked.
 - `Affected tests:` in a task file is a hint for the dev and reviewer briefs (`briefs.affected_note`).
@@ -111,7 +111,7 @@ Shared-path order (`plan_check._overlap_problems`, `plan_files.wave_conflict`): 
 
 Cite existence (`plan_check.check_cite_exists`): error `cite-missing:` for a `path:line` cite or backticked file in a task Goal/Done/Pattern line that is neither in the tree nor a Predicted path of the task or of a task it depends on. A cite whose backticked symbol is not near the cited line names the real line.
 Plan lint (`plan_lint.py`, constants in `configuration/planning.py`): errors `shared-file:`, `test-env:` (live-Chrome test reads a git-ignored path), `ux-vars:` (ui stage, ux block placeholder, no `UX-VARS:`). `errors_of` drops warning prefixes only; the architect sees them through `plan.py check`.
-`next` returns the ready tasks as one `dispatches` list. Starts follow readiness (`graph_ready`): a task starts once its depends are merged and its Predicted paths are free, capped by `max_parallel_tasks`; the merge batch (`b<k>`) is the review and merge unit. `cs-wave --dry-run` writes dispatch events.
+`next` returns the ready tasks as one `dispatches` list. Starts follow readiness (`graph_ready`): a task starts once its depends are merged and no running task conflicts with its Predicted paths (test and docs files never do), capped by `max_parallel_tasks`; the merge batch (`b<k>`) is the review and merge unit. `cs-wave --dry-run` writes dispatch events.
 
 ## Guardrails (env overrides)
 ORCH_MAX_DISPATCH (example value 40; unset: the task-based formula in `pipeline/limits.py` `heavy_limit`: a fixed part from the stage flags plus a per-task share, Sonnet-owned and Haiku-owned tasks weighted differently) | ORCH_MAX_OPUS=3 | ORCH_GATED=publisher (outward-facing agents need the owner via the main session).

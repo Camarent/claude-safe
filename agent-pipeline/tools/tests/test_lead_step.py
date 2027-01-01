@@ -101,7 +101,7 @@ class OpsRowsKept(StageBase):
     def test_edit_task_may_depend_on_ops_step(self):
         self.manual("sign")
         self.write_task_2()
-        cli_plan.cmd_edit_task(argparse.Namespace(stage="s", dir=self.d, id=2, depends="ops-1", field=[], value=[]))
+        cli_plan.cmd_edit_task(argparse.Namespace(stage="s", dir=self.d, id=2, depends="ops-1", field=[], value=[], drop_depends=""))
         task2 = [t for t in parse_tasks(str(self.stage / "TASKS.md")) if t["id"] == "task-2"]
         self.assertEqual(task2[0]["depends"], ["ops-1"])
 
@@ -109,11 +109,11 @@ class OpsRowsKept(StageBase):
         self.manual("sign", depends="task-1")
         self.write_task_2()
         (self.stage / "task-1.md").write_text("# task-1\n", encoding="utf-8")
-        cli_plan.cmd_edit_task(argparse.Namespace(stage="s", dir=self.d, id=2, depends="ops-1", field=[], value=[]))
+        cli_plan.cmd_edit_task(argparse.Namespace(stage="s", dir=self.d, id=2, depends="ops-1", field=[], value=[], drop_depends=""))
         before = self.tasks_md()
         for name, dep in (("direct", "ops-1"), ("through task-2", "task-2")):
             with self.subTest(name), self.assertRaisesRegex(PlanError, "cycle"):
-                cli_plan.cmd_edit_task(argparse.Namespace(stage="s", dir=self.d, id=1, depends=dep, field=[], value=[]))
+                cli_plan.cmd_edit_task(argparse.Namespace(stage="s", dir=self.d, id=1, depends=dep, field=[], value=[], drop_depends=""))
             self.assertEqual(self.tasks_md(), before)
 
     def test_edit_task_refuses_unknown_ops_step_and_keeps_file(self):
@@ -121,7 +121,7 @@ class OpsRowsKept(StageBase):
         self.write_task_2()
         before = self.tasks_md()
         with self.assertRaises(PlanError):
-            cli_plan.cmd_edit_task(argparse.Namespace(stage="s", dir=self.d, id=2, depends="ops-7", field=[], value=[]))
+            cli_plan.cmd_edit_task(argparse.Namespace(stage="s", dir=self.d, id=2, depends="ops-7", field=[], value=[], drop_depends=""))
         self.assertEqual(self.tasks_md(), before)
 
     def write_task_2(self):

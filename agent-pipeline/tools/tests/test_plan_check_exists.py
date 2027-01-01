@@ -93,7 +93,7 @@ class CheckCiteExistsTest(unittest.TestCase):
         # decoy: the same cite; task-1 does not depend on task-0, so the file is not guaranteed to exist
         texts: dict[str, tuple[str, list[str]]] = {
             "task-0": ("# T0\nGoal: add new.py\nPredicted paths: new/new.py\n", []),
-            "task-1": ("# T1\nGoal: use new/new.py:4 in the parser\nPredicted paths: src/a.py\n", []),
+            "task-1": ("# T1\nPredicted paths: src/a.py\nDone: the parser uses new/new.py:4\n", []),
         }
         probs = self.check(texts)
         self.assertEqual(len(probs), 1, probs)

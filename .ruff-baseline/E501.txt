@@ -578,8 +578,6 @@ E501	agent-pipeline/tools/pipeline/plan_outputs.py	_field_tokens	1
 E501	agent-pipeline/tools/pipeline/plan_outputs.py	check_abs_main_paths	1
 E501	agent-pipeline/tools/pipeline/plan_outputs.py	check_output_paths	3
 E501	agent-pipeline/tools/pipeline/plan_outputs.py	check_worktree_paths	2
-E501	agent-pipeline/tools/pipeline/plan_parallel.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_parallel.py	parallel_candidates	2
 E501	agent-pipeline/tools/pipeline/plan_phases.py	_place	1
 E501	agent-pipeline/tools/pipeline/plan_phases.py	insert_before	1
 E501	agent-pipeline/tools/pipeline/plan_phases.py	is_finish_dir	1

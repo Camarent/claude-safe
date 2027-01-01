@@ -22,6 +22,7 @@
         its dependents wait for it
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task is held until they are
         merged)
+    cs-plan edit-task --stage S --id N --drop-depends M[,K]   remove dependencies: one with a reason is refused, the orders that ran through it stay
     cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also
         while the driver runs (see ORCHESTRATOR.md)
     cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected
@@ -90,6 +91,7 @@ from .configuration import (
 from .fixer_hook import read_open_asks
 from .plan_amend import amend_phase
 from .plan_covers import check_pairs as check_covers_pairs
+from .plan_edges import drop_edges, test_commands
 from .plan_report import cmd_copy_input
 from .plan_run import run
 from .tasks import parse_tasks
@@ -188,7 +190,7 @@ def _add_task(a):
     deps = _known_deps(a, ents, d)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
     e = {"id": tid, "title": a.title, "owner": a.model, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
-    plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents})
+    plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}, test_commands(a.dir))
     a.affected = plan_derive.affected_value(a, paths)
     write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
@@ -223,9 +225,17 @@ def cmd_batch(a) -> int:
 
 def _check_edit_args(a):
     """edit-task needs --field/--value pairs of equal count, or --depends; none of them is an error."""
-    if a.field and len(a.field) != len(a.value) or a.depends is None and not a.field:
-        raise pf.PlanError("edit-task needs matching --field/--value pairs or --depends")
+    if a.field and len(a.field) != len(a.value) or a.depends is None and not (a.field or a.drop_depends):
+        raise pf.PlanError("edit-task needs matching --field/--value pairs, --depends or --drop-depends")
     check_covers_pairs(a.field, a.value)  # a bad covers value is refused before --field or --depends write anything
+
+
+def _drop_depends(d, tid, a) -> int:
+    if a.field or a.depends is not None:
+        raise pf.PlanError("--drop-depends goes alone: set fields and add dependencies in another call")
+    gone = [x if x.startswith(("task-", "ops-")) else f"task-{x}" for x in pf.csv(a.drop_depends)]
+    print("\n".join(drop_edges(d, tid, gone, plan_check_task.repo_of(d))))
+    return 0
 
 
 def cmd_edit_task(a) -> int:
@@ -235,6 +245,8 @@ def cmd_edit_task(a) -> int:
     if not os.path.exists(f):
         raise pf.PlanError(f"unknown task {tid} in {d}")
     _check_edit_args(a)
+    if a.drop_depends:
+        return _drop_depends(d, tid, a)
     ents = plan_rows.entries_to_write(d)
     e = next((x for x in ents if x["id"] == tid), None)
     had_deps = any(pf.written_depends(x) for x in ents)
@@ -253,7 +265,7 @@ def cmd_edit_task(a) -> int:
 
 def edit_task_fields(stage, d, n, fields, values) -> int:
     """The edit-task path for another command (orch retry --field/--value): task-N of STAGE in folder D gets the field/value pairs through cmd_edit_task."""
-    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None))
+    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None, drop_depends=""))
 
 
 def cmd_amend(a) -> int:
@@ -402,6 +414,11 @@ def build() -> argparse.ArgumentParser:
         default=None,  # None: not given; "": clear the dependencies
         help="add these tasks (N,M) to the task's dependencies (the task moves after them when needed): "
         "it is held until they are merged; an empty value clears them",
+    )
+    ep.add_argument(
+        "--drop-depends",
+        default="",
+        help="remove the edges to these tasks (N,M); an edge with a reason is refused, and the orders that ran through a removed edge stay",
     )
     add("drop-task", plan_drop.cmd_drop_task, stage=True, id=True, into="")
     add("amend", cmd_amend, feature=True, phase=True, note=True, goal="", done_when="", paths="", depends="")

@@ -85,8 +85,8 @@ class DependsLine(unittest.TestCase):
 
     def test_before_with_renumbering_keeps_every_line_equal_to_tasks_md(self):
         self.task(1, "a/x.py")
-        self.task(2, "b/y.py", depends="1")
-        self.task(3, "c/z.py", depends="2")
+        self.task(2, "b/y.py", depends="1", inputs="a/x.py")
+        self.task(3, "c/z.py", depends="2", inputs="b/y.py")
         rc, _out, _err = self.before(2, "a/x.py")  # overlaps task-1: holds the new task in wave 2
         self.assertEqual(rc, 0)
         self.assertEqual(self.file_deps(task_id(4)), [task_id(3)])  # old task-3, renumbered

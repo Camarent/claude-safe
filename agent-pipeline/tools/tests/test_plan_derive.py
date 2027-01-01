@@ -169,7 +169,25 @@ class AffectedLineAndBeforePath(DeriveBase):
         self.assertIn("Depends: task-1", add)
         self.p("stage-init", "--stage", "u", "--goal", "g", "--flags", FLAGS)
         self.p("task", "--stage", "u", "--id", "1", "--title", "Do 1", "--paths", "lib/a.py", "--test", other, "--done", "ok", "--affected", "none")
-        self.p("task", "--stage", "u", "--id", "2", "--title", "Do 2", "--paths", "lib/b.py", "--test", TEST_CMD, "--done", "ok", "--affected", "none")
+        self.p(
+            "task",
+            "--stage",
+            "u",
+            "--id",
+            "2",
+            "--title",
+            "Do 2",
+            "--paths",
+            "lib/b.py",
+            "--inputs",
+            "lib/a.py",
+            "--test",
+            TEST_CMD,
+            "--done",
+            "ok",
+            "--affected",
+            "none",
+        )
         rc, _, _ = self.p(
             "task", "--stage", "u", "--before", "2", "--title", "Do before", "--paths", "lib/a.py", "--test", other, "--done", "ok", "--affected", "none"
         )

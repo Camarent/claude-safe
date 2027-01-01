@@ -1,4 +1,4 @@
-"""Same-file tasks need a depends path, not a wave (synthetic task files only): plan_check's overlap rule and parallel_candidates both leave them alone."""
+"""Same-file tasks need a depends path, not a wave (synthetic task files only): plan_check's overlap rule."""
 
 import os
 import shutil
@@ -9,7 +9,6 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check_publish
 from pipeline.configuration import WORK_DIR
-from pipeline.plan_parallel import parallel_candidates
 
 
 class SameFileWaveTest(unittest.TestCase):
@@ -38,10 +37,6 @@ class SameFileWaveTest(unittest.TestCase):
         ents = [self.task(1, "src/shared.py", 2), self.task(2, "src/shared.py", 3)]
         ents[1]["depends"] = ["task-1"]
         self.assertEqual(plan_check_publish.overlap_problems(self.d, ents), [])
-
-    def test_same_file_different_waves_is_not_a_parallel_candidate(self):
-        ents = [self.task(1, "src/shared.py", 2), self.task(2, "src/shared.py", 3)]
-        self.assertEqual(parallel_candidates(self.d, ents), [])
 
     def test_disjoint_same_wave_is_not_a_problem(self):
         ents = [self.task(1, "src/a.py", 2), self.task(2, "src/b.py", 2)]

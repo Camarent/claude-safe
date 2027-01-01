@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_files, plan_fix
 
 SHARED = "src/mod.py"  # defines compute_total: a task that lists it has a symbol the test file mentions
+MASS_EDIT = "tests/test_mod.py (mass)"  # an edit of most of the test file: the only kind a test file is ordered for
 TEST_FILE = "tests/test_mod.py"  # tracked, mentions compute_total: a task that names it in Goal gets it added
 OTHER = "docs/notes.txt"
 FILLER = [f"pkg/f{i}.py" for i in range(1, 8)]  # seven files: with SHARED and TEST_FILE, one over TASK_FILES_FAIL
@@ -64,7 +65,7 @@ class FixSharedTest(unittest.TestCase):
         self.d = stage.name
 
     def test_mentioned_test_file_shared_with_an_earlier_task_gives_the_later_task_a_depends(self):
-        write_stage(self.d, {"task-1": ([TEST_FILE], "ok"), "task-2": ([SHARED], "ok")})
+        write_stage(self.d, {"task-1": ([MASS_EDIT], "ok"), "task-2": ([SHARED], "ok")})
         fixed, notes = plan_fix.fix_stage_report(self.d, self.repo)
         self.assertEqual(fixed, ["task-2"])
         self.assertIn(TEST_FILE, predicted_line(self.d, "task-2"))
@@ -82,7 +83,7 @@ class FixSharedTest(unittest.TestCase):
         self.assertEqual(ents["task-2"]["depends"], [])
 
     def test_pair_already_ordered_by_a_depends_path_gets_no_new_depends(self):
-        write_stage(self.d, {"task-1": ([TEST_FILE], "ok"), "task-2": ([SHARED], "ok")})
+        write_stage(self.d, {"task-1": ([MASS_EDIT], "ok"), "task-2": ([SHARED], "ok")})
         tasks_md = Path(self.d, "TASKS.md")
         tasks_md.write_text(
             tasks_md.read_text(encoding="utf-8").replace("- task-2 change - review: task", "- task-2 change - review: task - depends: task-1"),
@@ -96,7 +97,7 @@ class FixSharedTest(unittest.TestCase):
 
     def test_pair_ordered_only_by_a_transitive_depends_chain_gets_no_new_depends(self):
         # task-3 (lists SHARED, which defines compute_total) grows by TEST_FILE, which task-1 lists; task-3 -> task-2 -> task-1 orders the pair, so a direct-only check would add an edge
-        write_stage(self.d, {"task-1": ([TEST_FILE], "ok"), "task-2": ([TEST_FILE], "ok"), "task-3": ([SHARED], "ok")})
+        write_stage(self.d, {"task-1": ([MASS_EDIT], "ok"), "task-2": ([MASS_EDIT], "ok"), "task-3": ([SHARED], "ok")})
         tasks_md = Path(self.d, "TASKS.md")
         text = tasks_md.read_text(encoding="utf-8")
         text = text.replace("- task-2 change - review: task", "- task-2 change - review: task - depends: task-1")
@@ -124,7 +125,7 @@ class FixSharedTest(unittest.TestCase):
         self.assertFalse(any("/api/users" in ln for ln in notes))
 
     def test_fix_stage_returns_only_the_fixed_ids(self):
-        write_stage(self.d, {"task-1": ([TEST_FILE], "ok"), "task-2": ([SHARED], "ok")})
+        write_stage(self.d, {"task-1": ([MASS_EDIT], "ok"), "task-2": ([SHARED], "ok")})
         self.assertEqual(plan_fix.fix_stage(self.d, self.repo), ["task-2"])
 
 

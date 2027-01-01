@@ -8,6 +8,8 @@ from contextlib import redirect_stderr
 from . import plan_check_task, plan_covers, plan_derive, plan_insert
 from . import plan_files as pf
 from .configuration import TASKS_FILE
+from .plan_edges import test_commands
+from .stagedir import workspace_of
 from .util import read_text
 
 RECOMPUTED_BY = frozenset({"done", "test", "also"})  # an edit of one of these fields derives Predicted paths and Affected tests again
@@ -94,7 +96,7 @@ def _check_new_paths(d, ents, e, tid, v):
         return
     by = {x["id"]: x for x in ents}
     old = {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents if x["id"] != tid}
-    ov = plan_insert.overlaps(by, tid, pf.path_modes(f"{pf.TASK_FIELDS['paths']}{v}"), old)
+    ov = plan_insert.overlaps(by, tid, pf.path_modes(f"{pf.TASK_FIELDS['paths']}{v}"), old, test_commands(workspace_of(d)))
     if ov:
         o, (m1, m2) = ov[0]
         raise pf.PlanError(f"{tid} and {o} share paths with no depends path between them: {m1} / {m2}")

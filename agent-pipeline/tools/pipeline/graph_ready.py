@@ -6,7 +6,7 @@ Pure functions: the caller passes the task list, the started and merged ids and 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from .plan_files import wave_conflict
+from .plan_edges import task_conflict
 
 PathModes = list[tuple[str, str]]
 
@@ -25,11 +25,13 @@ def startable(
     merged: Collection[str],
     modes: Mapping[str, PathModes],
     limit: int,
+    test_cmd: str | dict[str, str] | None = None,
 ) -> list[str]:
     """Ids of the tasks that may start now, in task-list order.
 
     A task qualifies when it is neither started nor merged, every id it depends on is merged, and its path modes
-    conflict with no started-and-not-merged task and no task chosen earlier in this call. At most `limit` ids
+    conflict (plan_edges.task_conflict, TEST_CMD is the project's test command setting) with no started-and-not-merged task and no task chosen earlier in
+    this call. At most `limit` ids
     are returned; 0 means no cap.
     """
     busy = [task_id for task_id in started if task_id not in merged]
@@ -40,7 +42,7 @@ def startable(
         if not all(dep in merged for dep in task.depends):
             continue
         own = modes.get(task.id, [])
-        if any(wave_conflict(own, modes.get(other, [])) for other in busy + chosen):
+        if any(task_conflict(own, modes.get(other, []), test_cmd) for other in busy + chosen):
             continue
         chosen.append(task.id)
         if limit and len(chosen) >= limit:

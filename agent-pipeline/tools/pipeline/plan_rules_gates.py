@@ -89,7 +89,7 @@ def check_docs_wave(d, e, ents) -> list[str]:
         return []
     unlinked = sorted(code, key=lambda t: int(t[5:]))
     return [
-        f"{DOCS_WAVE_PREFIX} {tid}: all Predicted paths are docs but no depends path joins it to a code task ({', '.join(unlinked)}): if the docs need that work, `cs-plan edit-task --id {tid[5:]} --depends {unlinked[0][5:]}`"
+        f"{DOCS_WAVE_PREFIX} {tid}: all Predicted paths are docs but no depends path joins it to a code task ({', '.join(unlinked)}): if the docs need that work, name its code file on the `Inputs:` line and `cs-plan edit-task --id {tid[5:]} --depends {unlinked[0][5:]}`"
     ]
 
 

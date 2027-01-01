@@ -42,14 +42,18 @@ class InsertBefore(unittest.TestCase):
         extra = [x for k, v in kw.items() for x in (f"--{k.replace('_', '-')}", str(v))]
         return self.p("task", "--stage", "s", "--id", str(n), "--title", f"Do {n}", "--paths", paths, "--test", "echo ok", "--done", "ok", *extra)
 
+    def needs(self, n, *paths):
+        """Task N names PATHS on its `Inputs:` line: the reason of its edges."""
+        self.assertEqual(self.p("edit-task", "--stage", "s", "--id", str(n), "--field", "inputs", "--value", ", ".join(paths))[0], 0)
+
     def before(self, n, paths, **kw):
         extra = [x for k, v in kw.items() for x in (f"--{k.replace('_', '-')}", str(v))]
         return self.p("task", "--stage", "s", "--before", str(n), "--title", "New", "--paths", paths, "--test", "echo ok", "--done", "ok", *extra)
 
     def chain(self):
         self.task(1, "a/x.py")
-        self.task(2, "b/y.py", depends="1")
-        self.task(3, "c/z.py", depends="2")
+        self.task(2, "b/y.py", depends="1", inputs="a/x.py")
+        self.task(3, "c/z.py", depends="2", inputs="b/y.py")
 
     def test_a_row_the_writer_cannot_read_refuses_every_write_and_changes_nothing(self):
         """The driver runs a hand-written ` - review` row, but a rewrite of TASKS.md would drop it: each writing command refuses first."""
@@ -123,6 +127,7 @@ class InsertBefore(unittest.TestCase):
         self.task(1, "a/x.py")
         self.task(2, "b/y.py")
         self.task(3, "c/z.py")
+        self.needs(2, "n/new.py")
         self.log({"ev": "dispatch", "task": "task-3", "id": "a1"})
         rc, out, _ = self.before(2, "n/new.py")
         self.assertEqual(rc, 0, out)
@@ -148,8 +153,8 @@ class InsertBefore(unittest.TestCase):
         self.assertIn(f"takes the next free id and task-3 does not wait for it; started before it: {T1}, {T2}, {T3}", out)
 
     def test_lower_conflict_through_a_later_task_closes_no_cycle(self):
-        self.task(1, "p.py")
-        self.task(2, "b/y.py")
+        self.task(1, "p.py", inputs="q.py")
+        self.task(2, "b/y.py", inputs="p.py")
         self.task(3, "q.py")
         self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "1", "--depends", "3")[0], 0)  # task-1 waits for task-3
         rc, out, _ = self.before(2, "p.py, q.py")  # the new task overlaps task-1 (lower) and task-3 (later, but ordered before task-1)
@@ -173,6 +178,7 @@ class InsertBefore(unittest.TestCase):
 
     def test_started_dependent_keeps_its_depends_and_is_not_refused(self):
         self.chain()
+        self.needs(2, "a/x.py", "n/new.py")
         self.log({"ev": "dispatch", "task": "task-3", "id": "a1"})
         rc, _, err = self.before(2, "n/new.py")  # no overlap: the depends graph alone decides, so nothing is refused
         self.assertEqual(rc, 0, err)
@@ -185,7 +191,7 @@ class InsertBefore(unittest.TestCase):
         self.assertEqual((rc, "cycle" in err), (2, True))
         self.assertEqual(self.before(2, "n/new.py", depends="9")[0], 2)
         self.assertEqual(self.before(9, "n/new.py")[0], 2)
-        self.task(4, "d/q.py")
+        self.task(4, "d/q.py", inputs="a/x.py")
         rc, _, err = self.before(4, "a/x.py", depends="1")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.parsed()[T4], [T1])  # task-4 is the new task; the old task-4 moved to task-5
@@ -199,7 +205,7 @@ class InsertBefore(unittest.TestCase):
 
     def test_insert_reloads_the_list_and_dispatches_the_new_task_first(self):
         self.task(1, "a/x.py")
-        self.task(2, "b/y.py", depends="1")
+        self.task(2, "b/y.py", depends="1", inputs="a/x.py")
         a = SimpleNamespace(dir=self.d, stage="s")
         done = [
             {"ev": "dispatch", "task": "task-1", "id": "a1", "agent": "dev", "role": "dev", "model": "haiku", "why": None},

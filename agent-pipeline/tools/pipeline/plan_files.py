@@ -352,12 +352,13 @@ def phase_overlap(p1, p2) -> tuple[str, str] | None:
     return wave_conflict(*([split_mark(p) for p in paths] for paths in (p1, p2)))
 
 
-def wave_conflict(m1, m2) -> tuple[str, str] | None:
+def wave_conflict(m1, m2, is_free=lambda _path: False) -> tuple[str, str] | None:
     """-> first (a, b) overlapping path pair of two path_modes lists that may NOT run side by side, else None. Allowed: the same line-based file with
-    `(rows)` on both sides, and shared list files (is_shared_list) that neither side rewrites (`(mass)`)."""
+    `(rows)` on both sides, and shared list files (is_shared_list) and the files IS_FREE takes that neither side rewrites (`(mass)`). Two tasks are
+    compared by plan_edges.task_conflict, which gives IS_FREE."""
     for a, ma in m1:
         for b, mb in m2:
-            if is_shared_list(a) and is_shared_list(b) and "mass" not in (ma, mb):
+            if "mass" not in (ma, mb) and all(is_shared_list(p) or is_free(p) for p in (a, b)):
                 continue
             if overlap([a], [b]) and not (a.rstrip("/") == b.rstrip("/") and is_line_based(a) and ma == mb == "rows"):
                 return a, b

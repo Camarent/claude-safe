@@ -2557,8 +2557,6 @@
    "^audit\\-diff\\-.*\\.patch$",
    "^unrun\\-tests\\-.*\\.txt$"
   ],
-  "facade.PARALLEL_HINT_GAP_DEFAULT": 0,
-  "facade.PARALLEL_HINT_GAP_KEY": "parallel_hint_gap",
   "facade.PASS": "PASS",
   "facade.PASS_WITH_MANUAL": "PASS-WITH-MANUAL",
   "facade.PATH_HINT": "put it on the driver's PATH (install it there, or `export PATH=<its folder>:$PATH` before starting the driver)",

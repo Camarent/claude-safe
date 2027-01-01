@@ -1,4 +1,5 @@
-"""Depends check: the `Depends:` line of each task file must name the same ids as its TASKS.md entry."""
+"""Depends check: the `Depends:` line of each task file must name the same ids as its TASKS.md entry, and a task waits for the
+task that makes a file it reads."""
 
 import os
 import re
@@ -6,26 +7,25 @@ import re
 from .configuration import NEEDS_SEP, TASKS_FILE
 from .plan_files import PATH_FILE, paths_in
 from .plan_rules_gates import transitive_deps
+from .shared_lists import is_shared_list
 from .task_text import done_block, field_block, lines
 from .util import read_text
 
 DEPENDS_LINE_RE = re.compile(r"^\s*depends\s*:\s*(.*)", re.I)
 TASK_ID_RE = re.compile(r"task-\d+|ops-\d+", re.I)
+GOAL_PATH_PREFIX = "goal-path: "  # a warning line: never fails a check (plan_problem.KIND_LEVELS)
 
 
-def _used_paths(text):
-    """-> repo paths a task file reads: the path of each `Needs:` line and the first word of its `Pattern:` line."""
-    out = [v.partition(NEEDS_SEP)[0].strip().strip("`") for _, v in lines(text, "Needs")]
-    for _, v in lines(text, "Pattern"):
-        words = v.split()
-        if words:
-            out.append(words[0].strip("`"))
-    return {p for p in out if p}
+def _needed_paths(text):
+    """-> repo paths of the `Needs:` lines of a task file: it reads them as an earlier task leaves them, new or not."""
+    return {p for _, v in lines(text, "Needs") if (p := v.partition(NEEDS_SEP)[0].strip().strip("`"))}
 
 
 def _verified_paths(text):
-    """-> repo paths a task file names in its `Test:` and `Done:` blocks, continuation lines included (path-shaped tokens, backticks not needed)."""
-    return {p for v in field_block(text, "Test") + done_block(text) for p in re.findall(PATH_FILE, v)}
+    """-> repo paths a task file names in its `Pattern:` line (the first word) and its `Test:` and `Done:` blocks, continuation lines included
+    (path-shaped tokens, backticks not needed)."""
+    patterns = {v.split()[0].strip("`") for _, v in lines(text, "Pattern") if v.strip()}
+    return patterns | {p for v in field_block(text, "Test") + done_block(text) for p in re.findall(PATH_FILE, v)}
 
 
 def _goal_paths(text):
@@ -53,15 +53,18 @@ def _on_base(repo, path) -> bool:
 
 
 def _closure_problems(d, e, universe, repo=None) -> list[str]:
-    """-> messages for each path task E reads that a task outside E's transitive depends closure predicts. UNIVERSE is every entry of the stage. A path only the Test or Done line names is a problem when it is missing on the base or E predicts it too (both edit), a path only the Goal names when it is missing on the base and E does not predict it; no such finding when the other task depends on E (a Depends line on it would cycle)."""
+    """-> messages for each path task E reads that a task outside E's transitive depends closure predicts. UNIVERSE is every entry of the stage. A path
+    of a Needs line is always a problem; one only the Pattern, Test or Done names is one when it is missing on the base and E does not write it itself
+    (two tasks that write one file are plan_edges.task_conflict) and it is no shared list, which orders nothing; one only the Goal names gives a `goal-path:` warning. No finding on a named path when
+    the other task depends on E (a Depends line on it would cycle)."""
     f = os.path.join(d, e["id"] + ".md")
     if not os.path.isfile(f):
         return []
     text = read_text(f)
-    used = _used_paths(text)
-    verified = _verified_paths(text) - used
     own = set(paths_in(text))
-    verified |= {p for p in _goal_paths(text) - used - own if not _on_base(repo, p)}  # a file on the base may be named for orientation only
+    used = _needed_paths(text)
+    verified = {p for p in _verified_paths(text) - used - own if not _on_base(repo, p) and not is_shared_list(p)}
+    goal = {p for p in _goal_paths(text) - used - own - verified if not _on_base(repo, p)}  # a file on the base may be named for orientation only
     closure = transitive_deps(universe, e["id"])
     probs: list[str] = []
     for other in universe:
@@ -69,11 +72,15 @@ def _closure_problems(d, e, universe, repo=None) -> list[str]:
         if other["id"] == e["id"] or other["id"] in closure or not os.path.isfile(of):
             continue
         theirs = set(paths_in(read_text(of)))
-        flagged = sorted(used & theirs)
-        if e["id"] not in transitive_deps(universe, other["id"]):
-            flagged += sorted(p for p in verified & theirs if p in own or not _on_base(repo, p))
+        named = {"read": verified & theirs, "goal": goal & theirs} if e["id"] not in transitive_deps(universe, other["id"]) else {"read": set(), "goal": set()}
         probs.extend(
-            f"{e['id']}: reads {p}, which {other['id']} produces, but {other['id']} is not in {e['id']}'s depends closure: add it to Depends" for p in flagged
+            f"{e['id']}: reads {p}, which {other['id']} produces, but {other['id']} is not in {e['id']}'s depends closure: add it to Depends"
+            for p in sorted(used & theirs) + sorted(named["read"])
+        )
+        probs.extend(
+            f"{GOAL_PATH_PREFIX}{e['id']}: the Goal names {p}, which {other['id']} makes, and {e['id']} does not depend on it: fine for a mention; a task "
+            f"that reads the file names it on its `Inputs:` line and depends on {other['id']}"
+            for p in sorted(named["goal"])
         )
     return probs
 

@@ -101,7 +101,7 @@ No home directory path is in this document. Batch paths are relative to the main
 
 ## Chain advice on the batch phase plans
 
-Method: `advice_parts` and `longest_chain` of plan_chain_advice run on each phase folder's TASKS.md entries (read_entries) and task files. Longest chain counts tasks on one depends path. "After" counts each advised merge once and removes each dropped docs or test link.
+Method: the chain advice of that time (merge advice, dropped docs links, longest chain; the last two were removed later) run on each phase folder's TASKS.md entries (read_entries) and task files. Longest chain counts tasks on one depends path. "After" counts each advised merge once and removes each dropped docs or test link.
 
 | Phase | Tasks | Longest chain before | Advised merges | Dropped links | Longest chain after |
 |---|---|---|---|---|---|
