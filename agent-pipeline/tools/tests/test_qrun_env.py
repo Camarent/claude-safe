@@ -58,6 +58,23 @@ class TestEnvRoot(unittest.TestCase):
             if saved is not None:
                 os.environ["SAMPLE_LIB_ROOT"] = saved
 
+    def test_nested_stage_without_repo_key_roots_at_the_git_holding_job_worktree(self):
+        # the job worktree folder `kit` differs from the workspace folder `ws`; the nested stage `f/phases/01-x` holds slashes
+        t = os.path.join(os.path.realpath(tracked_mkdtemp()), "ws")
+        os.makedirs(t)
+        json.dump({"test_env": {"SAMPLE_LIB_ROOT": "."}}, open(f"{t}/pipeline.json", "w"))
+        job = f"{t}/.wt/f/phases/01-x/task-1/kit"
+        os.makedirs(f"{job}/sub")
+        open(f"{job}/.git", "w").close()  # a job worktree holds a `.git` file
+        old, saved = os.getcwd(), os.environ.pop("SAMPLE_LIB_ROOT", None)
+        try:
+            os.chdir(f"{job}/sub")
+            self.assertEqual(qrun._test_env()["SAMPLE_LIB_ROOT"], job)
+        finally:
+            os.chdir(old)
+            if saved is not None:
+                os.environ["SAMPLE_LIB_ROOT"] = saved
+
 
 class TestBytecodeEnv(unittest.TestCase):
     def run_echo(self):
