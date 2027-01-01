@@ -38,8 +38,8 @@ class NestedGitCase(unittest.TestCase):
         git(self.sub, "config", "core.fsmonitor", str(monitor))
         self.enclosing_git = self.proj / ".git"
 
-    def running_mark(self, folder_git, kept=()):
-        path = Path(folder_git) / f"{RUNNING_MARK}-{MARK_NAME}"
+    def running_mark(self, folder_git, kept=(), name=MARK_NAME):
+        path = Path(folder_git) / f"{RUNNING_MARK}-{name}"
         path.write_text("".join(f"{p}\n" for p in kept))
         self.addCleanup(lambda: path.unlink(missing_ok=True))
 
@@ -62,6 +62,13 @@ class PlantedFolderTest(NestedGitCase):
         self.running_mark(self.enclosing_git)
         (self.sub / "deep").mkdir()
         self.assertEqual(self.toplevel(self.sub / "deep"), str(self.proj))
+        self.assertFalse(self.marker.exists())
+
+    def test_a_second_session_keeping_the_plant_does_not_vouch_for_it(self):
+        self.running_mark(self.enclosing_git, [str(self.sub / ".git")], name="first")
+        self.running_mark(self.enclosing_git, name="second")
+        gitx.run(self.sub, "status")
+        self.assertEqual(self.toplevel(self.sub), str(self.proj))
         self.assertFalse(self.marker.exists())
 
     def test_a_planted_git_file_pointing_into_the_tree_is_ignored(self):

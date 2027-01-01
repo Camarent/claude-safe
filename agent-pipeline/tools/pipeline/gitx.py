@@ -36,6 +36,20 @@ def _read_marks(git_folder, prefix) -> list[str] | None:
     return found
 
 
+def _read_mark_files(git_folder, prefix) -> list[list[str]]:
+    """-> one list of lines per file whose name starts with PREFIX in GIT_FOLDER, [] when it has none.
+    Each file is read on its own: one session's mark never vouches for another's."""
+    found: list[list[str]] = []
+    try:
+        for name in os.listdir(git_folder):
+            if name.startswith(prefix):
+                with open(os.path.join(git_folder, name), encoding="utf-8") as f:
+                    found.append(f.read().splitlines())
+    except OSError:  # no git folder, or a mark that just went
+        return found
+    return found
+
+
 def _marked(git_folder) -> list[str] | None:
     """-> the folders sandboxed sessions named in their marks in GIT_FOLDER, None when it has no mark."""
     return _read_marks(git_folder, SESSION_MARK)
@@ -113,8 +127,8 @@ def _common_folder(own) -> str:
 
 def _planted_nested(repo) -> tuple[str, str] | None:
     """-> (the `.git` entry, the enclosing checkout) when REPO is below a nested `.git` that a running sandboxed session planted, else None.
-    It is planted when the running mark of an enclosing checkout does not keep it (not listed, nor under a listed folder) and its git folder is not
-    inside that checkout's common git folder (a linked worktree added by git is)."""
+    It is planted when the running mark of any session in an enclosing checkout does not keep it (not listed, nor under a listed folder) and its git folder
+    is not inside that checkout's common git folder (a linked worktree added by git is). A mark that keeps it does not vouch for the others."""
     dot = _nearest_dot(os.path.abspath(repo))
     if not dot:
         return None
@@ -123,8 +137,8 @@ def _planted_nested(repo) -> tuple[str, str] | None:
     ancestor = os.path.dirname(checkout)
     while ancestor != checkout:
         own = _git_folder(ancestor)
-        kept = _read_marks(own, RUNNING_MARK) if own else None
-        if kept is not None and not any(_inside(dot, path) for path in kept) and not _inside(nested_own, _common_folder(own)):
+        marks = _read_mark_files(own, RUNNING_MARK) if own else []
+        if any(not any(_inside(dot, path) for path in kept) for kept in marks) and not _inside(nested_own, _common_folder(own)):
             return dot, ancestor
         checkout, ancestor = ancestor, os.path.dirname(ancestor)
     return None
