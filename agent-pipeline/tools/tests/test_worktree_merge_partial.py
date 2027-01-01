@@ -9,7 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import worktree, worktree_marks, worktree_merge
+from pipeline import gitx, worktree, worktree_marks, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1 = "task-1"
@@ -73,6 +73,55 @@ class MergePartialConflict(unittest.TestCase):
         with self.assertRaises(worktree_merge.ConflictError) as ctx:
             worktree_merge.merge(self.t, "s", T1)
         self.assertNotIn("already merged", str(ctx.exception))
+
+    def squash_with_first_commit(self, first_failure):
+        """Merge with the first `commit` call replaced by FIRST_FAILURE(args); every other git call is real.
+        The job edits main f only, so main squashes clean and the nested repo has nothing to merge.
+        -> (the merge result or the BlockedError raised, the `commit` call count, the pause count)."""
+        open(f"{self.r['root']}/f", "w").write("job")
+        worktree_merge.commit(self.t, "s", T1, "feat(x): job side")
+        real_run = gitx.run
+        calls = []
+
+        def flaky_commit(repo, *args, **kw):
+            if args[:1] == ("commit",):
+                calls.append(args)
+                if len(calls) == 1:
+                    return first_failure
+            return real_run(repo, *args, **kw)
+
+        with unittest.mock.patch.object(gitx, "run", autospec=True, side_effect=flaky_commit), unittest.mock.patch.object(gitx, "time") as clock:
+            result: dict | worktree_marks.BlockedError
+            try:
+                result = worktree_merge.merge(self.t, "s", T1)
+            except worktree_marks.BlockedError as err:
+                result = err
+        return result, len(calls), clock.sleep.call_count
+
+    def dev_commits(self) -> int:
+        out = subprocess.run(["git", "-C", self.m, "rev-list", "--count", "dev"], check=True, capture_output=True, text=True)
+        return int(out.stdout)
+
+    def test_squash_commit_retries_on_index_lock_and_merges(self):
+        """A held index.lock on the squash commit is tried again: the merge ends merged and one new commit lands on dev."""
+        before = self.dev_commits()
+        lock = subprocess.CompletedProcess([], 128, "", "fatal: Unable to create '.git/index.lock': File exists.")
+        result, commit_calls, pauses = self.squash_with_first_commit(lock)
+        self.assertEqual(result, {".": "merged", NESTED: "nothing"})
+        self.assertEqual(commit_calls, 2)
+        self.assertEqual(pauses, 1)
+        self.assertEqual(self.dev_commits(), before + 1)
+
+    def test_squash_commit_other_refusal_blocks_after_one_try(self):
+        """A commit refused for another reason (no lock) is not retried: one try, BlockedError, no new commit."""
+        before = self.dev_commits()
+        refused = subprocess.CompletedProcess([], 1, "", "pre-commit hook refused the commit")
+        result, commit_calls, pauses = self.squash_with_first_commit(refused)
+        self.assertIsInstance(result, worktree_marks.BlockedError)
+        self.assertIn("refused", str(result))
+        self.assertEqual(commit_calls, 1)
+        self.assertEqual(pauses, 0)
+        self.assertEqual(self.dev_commits(), before)
 
 
 class UnmergedDeletedByBase(unittest.TestCase):
