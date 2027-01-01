@@ -22,6 +22,8 @@ from .configuration.entry_flow import (
     ENTRY_REVIEW_USE,
     ENTRY_SPLIT_DEV_USE,
     ENTRY_SPLIT_REVIEW_USE,
+    EXCUSED_DEV_ASK,
+    EXCUSED_REVIEW_ASK,
 )
 from .configuration.verdicts import DEV
 from .feature_entries import entries_text, feature_folder, task_entries
@@ -88,9 +90,10 @@ def entry_note(root: str, stage: str, task_id: str, role: str) -> str:
     if not entries:
         return ""
     whole, split = _USES[role == DEV]
+    ask = (EXCUSED_DEV_ASK if role == DEV else EXCUSED_REVIEW_ASK).strip()
     parts = other_parts(root, stage, task_id)
     if not parts:
-        return f"\n{whole}\n{entries_text(entries)}\n"
+        return f"\n{whole}\n{entries_text(entries)}\n{ask}\n"
     left = len(parts) - ENTRY_PARTS_MAX
     listed = [*parts[:ENTRY_PARTS_MAX], *([ENTRY_PARTS_LEFT_OUT.format(count=left)] if left > 0 else [])]
-    return "\n".join(["", split, entries_text(entries), ENTRY_PARTS_HEAD, *listed, ""])
+    return "\n".join(["", split, entries_text(entries), ENTRY_PARTS_HEAD, *listed, ask, ""])

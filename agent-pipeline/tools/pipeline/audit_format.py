@@ -150,19 +150,24 @@ def header_sha(rep) -> str:
     return m.group(1) if m else ""
 
 
+def audited_sha(repo, rep, branch) -> str:
+    """-> the commit of BRANCH in git repo REPO that the audit report file REP judged: the sha of its header line when REPO holds it, else the last commit
+    before the report was written; "" when git gives none."""
+    base = header_sha(rep)
+    if base:
+        r = gitx.try_run(repo, "cat-file", "-e", f"{base}^{{commit}}")
+        if r is not None and r.returncode == 0:
+            return base
+    return gitx.try_text(repo, "rev-list", "-1", f"--before={datetime.fromtimestamp(os.path.getmtime(rep)).isoformat()}", branch).strip()
+
+
 def fix_touched_files(a, cfg, k, suffix) -> list[str]:
     """-> the files the fix commits made since the audit that re-audit `k + suffix` reviews touched: `git diff --name-only` from the audited sha in the report's header (else the work branch's last commit before the report's mtime) to the branch tip. [] when the report or git gives none."""
     rep = os.path.join(a.dir, WORK_DIR, a.stage, "audits", prior_report(k, suffix))
     if not os.path.isfile(rep):
         return []
     wb = stage_work_branch(a, cfg)
-    base = header_sha(rep)
-    if base:
-        r = gitx.try_run(a.dir, "cat-file", "-e", f"{base}^{{commit}}")
-        if r is None or r.returncode != 0:
-            base = ""
-    if not base:
-        base = gitx.try_text(a.dir, "rev-list", "-1", f"--before={datetime.fromtimestamp(os.path.getmtime(rep)).isoformat()}", wb).strip()
+    base = audited_sha(a.dir, rep, wb)
     if not base:
         return []
     return [n for n in gitx.try_text(a.dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", base, wb).splitlines() if n]

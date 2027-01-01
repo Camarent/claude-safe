@@ -6,7 +6,7 @@ import shlex
 import sys
 from contextlib import contextmanager
 
-from . import claude, metrics, plan_fix_guard, plan_gap_keys, plan_review
+from . import claude, metrics, plan_criteria, plan_fix_guard, plan_gap_keys, plan_review
 from . import session as session_mod
 from .briefs_text import report_ask
 from .configuration import (
@@ -30,9 +30,11 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
+from .configuration.entry_flow import CRITERIA_RULE
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
 from .configuration.publish import publish_words
 from .ctx import Ctx
+from .feature_entries import stage_entries
 from .phase_context import brief_digest
 from .plan_brief_rules import brief_rules
 from .plan_check import errors_of
@@ -287,11 +289,21 @@ def testrun_check(a, c, model, goal, n, probs) -> tuple[int, list[str]]:
     return testrun_fix(a, c, model, goal, tr)
 
 
-def review_fix(a, c, model, goal, ask) -> None:
-    """Plan-fix session for the gaps of the plan review that ASK names."""
-    extra = f"{ask} {PLAN_FIX_RULE}\n"
-    with plan_fix_round(a):
-        session(a, c, model, build_prompt(a, model, fix_goal(a, goal), extra), PLAN_FIX)
+def review_fix(a, c, model, goal, ask) -> list[str]:
+    """Plan-fix session for the gaps of the plan review that ASK names. The criteria of the backlog entries hold over it (plan_criteria.hold).
+    -> one gap line per criterion that went with its task."""
+    d = feature_dir(a)
+
+    def architect(text) -> str:
+        with plan_fix_round(a):
+            session(a, c, model, build_prompt(a, model, fix_goal(a, goal), f"{text} {PLAN_FIX_RULE}\n"), PLAN_FIX)
+        return read_text(os.path.join(d, PLAN_REPORT_FILE))
+
+    before = plan_criteria.snapshot(d)
+    report = architect(f"{ask} {CRITERIA_RULE}")
+    lost = plan_criteria.hold(d, stage_entries(a.dir, a.feature), before, report, architect)
+    plan_fix_guard.save_state(d)  # a criterion put back is the driver's text, not a lead edit
+    return lost
 
 
 def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]:
@@ -302,6 +314,7 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     kind = plan_review.KIND_PHASE if os.path.exists(os.path.join(d, PLAN_FILE)) else plan_review.KIND_SINGLE
     report_path = os.path.join(d, PLAN_REVIEW_REPORT_FILE)
     ui = parse_flags(tasks_path(d))["ui"]
+    lost: list[str] = []  # criteria of an entry that went with their task in a fix round
 
     def review(review_model, prompt) -> str:
         if os.path.exists(report_path):  # an old report must not read as this review's verdict
@@ -322,11 +335,11 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         return review(review_model, plan_review.build_prompt(k, a.feature, report_path, ui=ui))
 
     def fix(_report) -> None:
-        review_fix(a, c, model, goal, f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands.")
+        lost.extend(review_fix(a, c, model, goal, f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands."))
 
     def close(review_model, gaps) -> str:
         plan_gap_keys.record_fix(d)
-        review_fix(a, c, model, goal, plan_review.gap_fix_note(gaps))
+        lost.extend(review_fix(a, c, model, goal, plan_review.gap_fix_note(gaps)))
         return review(review_model, plan_review.build_gap_prompt(a.feature, report_path, gaps))
 
     step(c, "plan-review", "start", kind=kind)
@@ -334,7 +347,7 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     step(c, "plan-review", "done", kind=kind, verdict=res.verdict, gaps=len(res.gaps), rounds=res.rounds, model=res.model)
     if res.rounds:
         n, probs = check_now(a, goal)
-    return n, probs, [f"plan-review: gap {g.removeprefix('GAP:').strip()}" for g in res.gaps]
+    return n, probs, [f"plan-review: gap {g.removeprefix('GAP:').strip()}" for g in [*res.gaps, *lost]]
 
 
 def escalation_note(a) -> str:
@@ -421,6 +434,7 @@ def run(a) -> int:
         return 0
     write_text(os.path.join(feature_dir(a), REQUEST_FILE), goal)
     ensure(a.dir, a.feature, feature_dir(a), goal)  # a feature not made from the backlog gets its entries from the request
+    plan_criteria.clear(feature_dir(a))
     plan_gap_keys.clear_history(feature_dir(a))  # a new run is a new review cycle: an earlier run's repeat must not fail this one
     c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
     step(c, "startup", "start")

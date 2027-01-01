@@ -94,7 +94,109 @@ OFF_ENTRY_SECURITY_FIELD = "off_entry_security"  # report event field: the off-e
 OFF_ENTRY_BACKLOG_KIND = "bug"  # kind of the backlog entry of such a finding
 OFF_ENTRY_BACKLOG_DONE = "a test shows that this case gives the right result: {case}"  # its done text; {case}: the finding, cut to the field's length
 
+# the proof scripts of an examiner (exam_scripts.py) and its second look (exam_again.py)
+EXAM_SCRIPTS_DIR = "exam"  # folder of a stage's work folder: `exam/<entry>/<finding id>.<ext>`, one script per blocking finding; no cleanup takes it
+EXAM_SCRIPT_TIMEOUT_S = 60  # a proof script runs at most this long: `cs-report write` runs those of a report inside one tool call
+EXAM_SCRIPT_GONE, EXAM_SCRIPT_THERE = "GONE:", "FAULT:"  # the line a script prints beside its exit code: a crash also exits 1, and proves nothing
+EXAM_SCRIPT_SAYS_MAX = 300  # characters kept of what a script printed
+RERUN_FIXED, RERUN_THERE, RERUN_NOT_RUN = "fixed", "still there", "could not run"  # what the rerun of a script says about its finding
+EXAM_RERUN_STEP = "exam-rerun"  # step id of the script step that reruns the scripts after the fix round, before the second look
+EXAM_RERUN_FILE = "exam-rerun-{entry}.json"  # its record in the audits folder: {"head", "findings": {id: {"state", "said"}}}
+EXAM_FIX_DIFF_FILE = "exam-fix-{entry}.diff"  # beside it: what the fix round changed for the entry
+EXAM_DIFF_INLINE_MAX = 30000  # a fix diff of at most this many characters stands in the brief; for a longer one the brief names its file
+EXAM_SCRIPT_RULE = (  # brief of both looks, {folder}: where the scripts go
+    " Each finding that blocks (high or medium, ran, entry, new) needs a script that shows it: `{folder}/<finding id>.<extension>`, written with your Write "
+    "tool; you may write there and in your report input, nowhere else. Its first line is a shebang (`#!/usr/bin/env ...`). It runs the real code from the "
+    "root of the repo as its working folder, makes its own input in a temp folder, cleans up, and ends within {seconds} seconds. Fault there: it prints `"
+    + EXAM_SCRIPT_THERE
+    + " <what it saw>` and exits 1. Fault gone: it prints `"
+    + EXAM_SCRIPT_GONE
+    + " <what it saw>` and exits 0. Anything else, a crash too, counts as could not run. Judge the behaviour the owner sees, not a name or a line of the code "
+    "that a fix may move. The report command runs each script and refuses FIXES when one is missing or does not show its fault; after the fixes a script step "
+    "runs it again."
+)
+
+# the Done criteria of an entry over a plan-gap round (plan_criteria.py)
+CRITERIA_WHOLE = "Done"  # the label of a Done text, or the part of it, that stands before its first `C<n>:`
+CRITERIA_QUOTE_WORDS = 4  # a changed criterion stands when its reason repeats this many words in a row of the entry or of the request
+CRITERIA_CHANGED_FILE = "criteria-changed.json"  # in the plan folder: the changes that stand, for the examiner's brief
+CRITERIA_NEGATIONS = frozenset({"no", "not", "never", "neither", "nor", "none", "without", "unless", "except", "cannot"})
+CRITERIA_SIDE_PATTERN = r"(?:scope|mutation check)\b"  # clauses that bound the work of the task and say nothing about the entry
+CRITERIA_RULE = (
+    "A gap may add a criterion or words to one. It may not take away, weaken or turn round a criterion that serves the entry; when such a criterion "
+    "contradicts the code that is there, the criterion stands and the code is what the task changes. Only when the entry itself asks for the change, keep "
+    'it and name it in your report: "criteria_changed": [{"id": "<task>/<criterion>", "reason": "<the words of the entry that ask for it, copied>"}]. '
+    "A script compares the criteria and puts the old text back for every change without such a reason."
+)
+CRITERIA_FACTS_HEAD = " The plan review changed these Done criteria of the entry. Judge each against the entry's own words, not against the plan:\n"
+CRITERIA_FACT = "- `{ref}` held: {was}\n  it became: {now}\n  reason given: {reason}"
+
+# what a dev or a reviewer noticed and left (excused.py)
+EXCUSED_NONE, EXCUSED_ENTRY = "none", "entry"  # what a row says it goes against, beside a criterion label
+EXCUSED_OPPOSITES = (("true", "false"), ("kept", "removed"), ("passes", "fails"), ("green", "red"))  # outcome words that exclude each other
+EXCUSED_TOTALS = frozenset({"every", "all", "each", "always", "never", "only"})  # a clause with one of these holds without exception
+EXCUSED_PARTIALS = (
+    r"\b(?:any one|(?:only |just )?one of|some|sometimes|except|unless|not (?:every|all|each|always)|in most)\b"  # a behaviour that is an exception
+)
+EXCUSED_PLAIN = frozenset(
+    [
+        "also",
+        "been",
+        "case",
+        "does",
+        "from",
+        "gets",
+        "give",
+        "gives",
+        "have",
+        "into",
+        "just",
+        "more",
+        "must",
+        "same",
+        "such",
+        "than",
+        "that",
+        "their",
+        "them",
+        "then",
+        "there",
+        "they",
+        "this",
+        "what",
+        "when",
+        "with",
+    ]
+)  # words that say nothing about the subject
+EXCUSED_SHARED_MIN = 3  # content words a behaviour shares with the clause it may go against
+EXCUSED_WINDOW = 6  # words on each side of a word of EXCUSED_TOTALS that say what it is about
+EXCUSED_DEV_ASK = (
+    ' The field "excused" lists what the change does beyond or beside the Done line, and each odd case you saw and left: [{"does": "<behaviour>", "because": '
+    '"<why you left it>", "against": "none" | "entry" | "<criterion, such as C2>"}], [] when there is none. One that goes against the entry or a criterion '
+    "blocks DONE: fix it, or `ESCALATE: PLAN GAP` when the task text asks for it."
+)
+EXCUSED_REVIEW_ASK = (
+    ' The field "excused" lists each behaviour you noticed and did not report as a finding because it seemed meant: [{"does": "<behaviour>", "because": "<why '
+    'it is no finding>", "against": "none" | "entry" | "<criterion, such as C2>"}], [] when there is none. One that goes against the entry or a criterion '
+    "blocks PASS: make it a wrong finding, or a SPEC-CONFLICT when the task text asks for it. It is never a nit."
+)
+EXCUSED_FACTS_HEAD = (
+    " The dev or the reviewer of this entry saw these behaviours and left them as meant. Check each against the entry, with a scenario where you doubt it:\n"
+)
+EXCUSED_FACT = "- {does} (left because: {because})"
+
 # fix tasks
+FIX_LIMIT_PREFIX = "fix-limit:"  # plan check error: a fix task adds a limit and no criterion tries it on the data of its finding
+LIMIT_PATTERN = (  # a Done clause that adds a limit: the word with what makes it a new one
+    r"\b(?:bounded|capped|limited) (?:by|to|at)\b|\b(?:new|a|the) (?:\w+ ){0,2}(?:cap|limit|threshold|maximum|upper bound)\b"
+    r"|\b(?:at most|no more than|up to) \d|\babove the (?:cap|limit|threshold)\b"
+)
+LIMIT_RULE = (  # the planner's rule for a fix task
+    " A fix that adds a limit, a cap, a threshold or a skip gets one criterion that tries it on the data of its finding: name the folders, files or sizes the "
+    "finding names and the result the entry asks for at that size. A limit that skips the very case of the finding is no fix. A script checks it (`"
+    + FIX_LIMIT_PREFIX
+    + "`)."
+)
 FIX_SCOPE_PREFIX = "fix-scope:"  # plan check error: a fix plan leaves out the entry an examiner failed, or plans one it did not
 
 __project_defaults__: dict = {

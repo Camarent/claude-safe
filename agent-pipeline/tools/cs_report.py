@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline import handoff
+from pipeline import excused, handoff
 from pipeline.backlog_file import unknown_task
 from pipeline.configuration import (
     BLOCKED,
@@ -29,6 +29,10 @@ from pipeline.configuration import (
     ConfigError,
     report_input_path,
 )
+from pipeline.configuration.verdicts import EXAMINER, FIXES, ROLES
+from pipeline.exam_scripts import unproved
+from pipeline.examiner import blocking_findings
+from pipeline.feature_entries import entry_of_step
 from pipeline.fixer_report import report_root_cause
 from pipeline.open_findings import asked_by
 from pipeline.report_preflight import missing_in
@@ -80,10 +84,16 @@ def _fix_text(raw: str, path: str, environ: Mapping[str, str], cwd: Path) -> str
 
 
 def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:
-    """-> the task report from RAW. ReportError when a dev says DONE and the text lacks a line the task's Done criteria ask for."""
+    """-> the task report from RAW. ReportError when a dev says DONE and the text lacks a line the task's Done criteria ask for, when a dev or a reviewer
+    excused a behaviour that goes against the task or its entry, and when an examiner says FIXES without a script that shows each fault now."""
     role, step = environ.get(ENV_AGENT_KIND, ""), environ.get(ENV_REPORT_STEP, "")
     text = task_report(raw, role, step, asked_by(path))
-    if role != DEV or verdict(role, text)[0] != DONE:
+    word = verdict(role, text)[0] if role in ROLES else ""
+    if role == EXAMINER and entry_of_step(step) and word == FIXES and (fault := unproved(path, step, blocking_findings(text))):
+        raise ReportError(fault)
+    if fault := excused.fault(path, step, role, word, text):
+        raise ReportError(fault)
+    if role != DEV or word != DONE:
         return text
     try:
         missing = missing_in(path, step, text)

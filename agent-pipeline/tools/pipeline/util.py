@@ -64,7 +64,7 @@ def work_subdir(name) -> str:
         return "reports"
     if b.startswith("leads-"):
         return "leads"
-    if b.startswith(("audit-", "retro")) or b in ("scans.md", "tools-check.md", "plan-vs-changes.md", "incidents.json"):
+    if b.startswith(("audit-", "exam-", "retro")) or b in ("scans.md", "tools-check.md", "plan-vs-changes.md", "incidents.json"):
         return "retro" if b.startswith("retro") or b == "incidents.json" else "audits"
     return ""
 

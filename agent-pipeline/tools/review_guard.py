@@ -372,7 +372,7 @@ def report_only_deny(data):
     known = not agent or report_guard.plain_name(agent) == report_guard.plain_name(kind)
     ti, cwd = call.get("tool_input"), call.get("cwd")
     path = ti.get(PATH_KEYS.get(tool, "")) if isinstance(ti, dict) and isinstance(tool, str) else None
-    return report_guard.deny_reason(path, cwd if isinstance(cwd, str) else os.getcwd(), os.environ.get(ENV_REPORT_FILE, "") if known else "")
+    return report_guard.deny_reason(path, cwd if isinstance(cwd, str) else os.getcwd(), os.environ.get(ENV_REPORT_FILE, "") if known else "", kind, agent)
 
 
 def log_denial(rule, data):

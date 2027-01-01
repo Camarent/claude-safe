@@ -1,18 +1,22 @@
 """The shape of a status block mark: what a dict or list mark must hold so that its readers can index it."""
 
+import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from .configuration.entry_flow import EXCUSED_ENTRY, EXCUSED_NONE
 from .configuration.handoff import HANDOFF_KEY, HANDOFF_LINE_CHARS, HANDOFF_MAX_LINES, HANDOFF_NONE
-from .configuration.review_ready import CLAIMS_KEY, STILL_USED_KEY
+from .configuration.review_ready import CLAIM_LABEL_PATTERN, CLAIMS_KEY, STILL_USED_KEY
 from .configuration.status_marks import (
     EARLIER_ANSWERS,
     ESCALATE_KINDS,
     FINDING_ID_KEY,
     MANUAL_ANSWERS,
+    MARK_CRITERIA_CHANGED,
     MARK_DROPPED,
     MARK_EARLIER,
     MARK_ESCALATE_KIND,
+    MARK_EXCUSED,
     MARK_GATE,
     MARK_MANUAL,
     MARK_PLAN_GAP,
@@ -35,6 +39,13 @@ def _is_answer_row(row: object, words: tuple[str, ...] = ()) -> bool:
 
 def _is_text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _is_excused_row(row: object) -> bool:
+    """-> True for one behaviour that was seen and left: what it does, why, and what it goes against."""
+    if not isinstance(row, dict) or not all(_is_text(row.get(key)) for key in ("does", "because", "against")):
+        return False
+    return row["against"] in (EXCUSED_NONE, EXCUSED_ENTRY) or re.fullmatch(CLAIM_LABEL_PATTERN, row["against"]) is not None
 
 
 def _is_claim(value: object) -> bool:
@@ -61,6 +72,8 @@ SHAPES: dict[str, Callable[[Any], bool]] = {
     MARK_MANUAL: lambda value: all(map(_is_manual_row, value)),
     MARK_EARLIER: lambda value: all(_is_answer_row(row, EARLIER_ANSWERS) for row in value),
     MARK_DROPPED: lambda value: all(map(_is_answer_row, value)),
+    MARK_CRITERIA_CHANGED: lambda value: all(map(_is_answer_row, value)),
+    MARK_EXCUSED: lambda value: all(map(_is_excused_row, value)),
     MARK_ESCALATE_KIND: lambda value: value in ESCALATE_KINDS,
     CLAIMS_KEY: lambda value: all(map(_is_claim, value.values())),
     STILL_USED_KEY: lambda value: all(map(_is_text, value.values())),

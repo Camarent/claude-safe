@@ -18,6 +18,8 @@ Check 2 (every stage): when a task or phase replaces an existing path or moves a
 
 Check 3 (every stage): compare each Done criterion with the request, its phase's goal and done_when, and the other tasks' Done. Both cannot be true at once (one keeps a behaviour the other removes, two values for one setting, a file one deletes and the other edits): `GAP: contradiction: <task> Done "<text>" against <source> "<text>"`. A task whose Fix steps contradict its Done line or a denied-case test it names is a GAP. Check each Done criterion's test setup against the other criteria's negative cases (one says no sender means no file, another runs sender-none and expects the file): a setup that hits another criterion's negative case is a GAP. A criterion that fixes a call count ("one call", "exactly N runs") without the partial-failure case, or against another criterion's verdict rule, is a GAP.
 
+The backlog entry wins. A gap may ask for a criterion more, or for clearer words. It never asks to weaken, remove or turn round a criterion that serves the entry. A criterion that differs from what the code does today is no contradiction: changing that code is the task. Write then `GAP: <task> must also change <file symbol>`, and leave the criterion as it is.
+
 A change to shared pipeline code: does this work for another project that uses the shared pipeline? A plan that wires shared behaviour only from a repo-local script: a GAP.
 
 Report format (exact, the driver parses it):

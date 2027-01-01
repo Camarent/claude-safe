@@ -1,0 +1,139 @@
+"""Behaviour a dev or a reviewer saw and left (excused): the three real cases that were seen, called intended and lost in a report text."""
+
+import argparse
+import contextlib
+import io
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import cs_report
+from pipeline import examiner, excused
+from pipeline.briefs import prompt_for
+from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REPORT_STEP, project, report_input_path
+from pipeline.report_marks import status_fence
+from tests.support.tmpdirs import tracked_mkdtemp
+from tests.test_plan_criteria import ENTRY, FIRST, REWRITTEN, task
+
+CAP = {"does": "a session with no transcript and a cap set gets cap_hit true", "because": "the rule C2 asks for, so not a defect", "against": "none"}
+MARKS = {
+    "does": "_read_marks unions all running files, so a path listed in any one of them counts as kept",
+    "because": "the Done text says EVERY, the code matches the reading that a listed path is kept",
+    "against": "none",
+}
+MARKS_DONE = (
+    "C1: while a running-session file exists in the git folder of a checkout, gitx.py treats a nested .git below that checkout as planted when its path is not "
+    "in the list of EVERY running file there, is not under a listed folder, and its git folder is not inside the checkout's real common git folder"
+)
+TREE = {
+    "does": "a task tree that fails the same way but prints other test counts records task_red false",
+    "because": "conservative by design",
+    "against": "none",
+}
+
+
+class AgainstTest(unittest.TestCase):
+    def against(self, row, done, sentences=()):
+        return excused.against(row, task(done), sentences)
+
+    def test_the_opposite_outcome_of_a_criterion_is_a_conflict(self):
+        self.assertIn("no transcript and no cap_hit gives false", self.against(CAP, FIRST))
+
+    def test_the_same_case_under_the_rewritten_criterion_is_left_to_the_examiner(self):
+        self.assertEqual(self.against(CAP, REWRITTEN, ["cap_hit uses the answer count, as the warning does, with a test"]), "")
+
+    def test_an_exception_to_a_clause_that_says_every_is_a_conflict(self):
+        self.assertTrue(self.against(MARKS, MARKS_DONE).startswith("C1: "))
+
+    def test_a_red_tree_that_counts_as_green_goes_against_its_criterion(self):
+        self.assertTrue(self.against(TREE, "C1: the record gets task_red true when a task tree is red, false when all checked trees are green"))
+
+    def test_the_done_sentence_of_the_entry_counts_too(self):
+        row = {"does": "some answers of a session in a sub folder are left out of the count", "because": "rare", "against": "none"}
+        self.assertIn("the entry", self.against(row, "C1: x", ["the count holds every answer of the session"]))
+        self.assertEqual(self.against(row, "C1: x", ["the log names every session"]), "")  # one shared word says too little
+
+    def test_a_row_that_names_what_it_goes_against_is_a_conflict(self):
+        self.assertEqual(self.against({**CAP, "against": "entry"}, "C1: x"), "the entry")
+        self.assertEqual(self.against({**CAP, "against": "C1"}, "C1: the count is right"), "C1: the count is right")
+
+    def test_plain_notes_are_no_conflict(self):
+        for does in ("the log line is longer than before", "an empty file gives an empty list", "the lock file stays after a crash"):
+            with self.subTest(does):
+                self.assertEqual(self.against({**CAP, "does": does}, FIRST, ["cap_hit uses the answer count"]), "")
+
+
+class ReportTest(unittest.TestCase):
+    """`cs-report write` in a stage whose task carries an entry."""
+
+    def setUp(self):
+        self.d = Path(tracked_mkdtemp()).resolve()
+        self.stage = self.d / ".work" / "s"
+        for name in ("reports", "feedback"):
+            (self.stage / name).mkdir(parents=True)
+        (self.stage / "feedback" / "entries.md").write_text(ENTRY + "\n", encoding="utf-8")
+        self.report = self.stage / "reports" / "report-a1.md"
+
+    def write(self, role, word, done, step="task-4", **fields):
+        (self.stage / "task-4.md").write_text(task(done), encoding="utf-8")
+        claims = {"claims": {f"C{n}": "no test: a stub" for n in range(1, 4)}} if role == "dev" else {}
+        text = json.dumps({"verdict": word, **claims, **fields}) + "\nmutation: x\na.py:3 x"
+        Path(report_input_path(str(self.report))).write_text(text, encoding="utf-8")
+        err = io.StringIO()
+        env = {ENV_AGENT_KIND: role, ENV_REPORT_FILE: str(self.report), ENV_REPORT_STEP: step}
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = cs_report.main(["write"], env, self.d)
+        return code, err.getvalue()
+
+    def test_a_done_and_a_pass_need_the_field(self):
+        for role, word in (("dev", "DONE"), ("reviewer", "PASS")):
+            with self.subTest(role):
+                code, err = self.write(role, word, FIRST)
+                self.assertEqual(code, 1)
+                self.assertIn('the field "excused" is missing', err)
+                self.assertEqual(self.write(role, word, FIRST, excused=[]), (0, ""))
+
+    def test_a_conflict_blocks_the_pass_and_the_done(self):
+        for role, word, way in (("dev", "DONE", "PLAN GAP"), ("reviewer", "PASS", "wrong finding")):
+            with self.subTest(role):
+                code, err = self.write(role, word, FIRST, excused=[CAP])
+                self.assertEqual(code, 1)
+                self.assertIn("goes against C2: no transcript and no cap_hit gives false", err)
+                self.assertIn(way, err)
+
+    def test_a_fail_and_a_task_without_an_entry_owe_nothing(self):
+        finding = {"id": "F1", "severity": "wrong", "file": "a.py", "line": 3, "text": "x"}
+        self.assertEqual(self.write("reviewer", "FAIL", FIRST, findings=[finding]), (0, ""))
+        (self.stage / "feedback" / "entries.md").unlink()
+        self.assertEqual(self.write("reviewer", "PASS", FIRST), (0, ""))
+
+    def test_a_row_of_another_shape_is_refused(self):
+        for row in ({"does": "x"}, {**CAP, "against": "the plan"}, {**CAP, "because": ""}):
+            with self.subTest(row):
+                self.assertIn("wrong type or shape: excused", self.write("reviewer", "PASS", FIRST, excused=[row])[1])
+
+    def test_the_briefs_ask_for_the_field(self):
+        (self.stage / "task-4.md").write_text(task(FIRST), encoding="utf-8")
+        a = argparse.Namespace(dir=str(self.d), stage="s")
+        for role in ("dev", "reviewer"):
+            with self.subTest(role):
+                self.assertIn('The field "excused"', prompt_for(a, {"id": "task-4", "title": "x"}, role, None, "a1"))
+
+    def test_what_no_script_can_judge_reaches_the_examiner(self):
+        self.assertEqual(self.write("reviewer", "PASS", REWRITTEN, excused=[CAP]), (0, ""))
+        events = [{"ev": "report", "id": "a1", "task": "task-4", "role": "reviewer", "verdict": "PASS", "file": str(self.report)}]
+        (self.stage / "orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        prompt = examiner.exam_prompt(argparse.Namespace(dir=str(self.d), stage="s"), project(str(self.d)), "audit-exam-L430")
+        self.assertIn(f"- {CAP['does']} (left because: {CAP['because']})", prompt)
+        self.assertEqual(excused.facts(str(self.stage), "L9"), "")
+
+    def test_the_field_is_read_from_the_status_block_alone(self):
+        text = "VERDICT: PASS\nexcused: nothing\n" + status_fence({"verdict": "PASS"})
+        (self.stage / "task-4.md").write_text(task(FIRST), encoding="utf-8")
+        self.assertIn("is missing", excused.fault(str(self.report), "task-4", "reviewer", "PASS", text))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -13,7 +13,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 ## Split tool modules
 - [cmd_guard_rules.py](../../agent-pipeline/tools/cmd_guard_rules.py) - sed, servectl and backlog tool rules of cmd_guard. A `backlog.py` or `backlog_loop.py` is another project's file only when it exists and `pipeline/backlog_wake.py` does not lie beside it; in a checkout from before the rename both stay denied.
 - [review_guard_rules.py](../../agent-pipeline/tools/review_guard_rules.py) - path, git and redirect rules of review_guard.
-- [report_guard.py](../../agent-pipeline/tools/pipeline/report_guard.py) - the write rule of the read-only agents (`REPORT_ONLY_AGENTS`: tester, web-tester, merger, scout, the auditors except ux-reviewer, examiner): their Write tool reaches only the input file `<report>.in` of the session's own report. Links and `..` are resolved, and with no known report path every write is denied. An error of the hook itself, a failed import too, denies the call. review_guard applies it to a Claude session, vibe_confine to a Vibe session; only the merger keeps its Edit tool, to resolve conflicts.
+- [report_guard.py](../../agent-pipeline/tools/pipeline/report_guard.py) - the write rule of the read-only agents (`REPORT_ONLY_AGENTS`: tester, web-tester, merger, scout, the auditors except ux-reviewer, examiner): their Write tool reaches only the input file `<report>.in` of the session's own report, the examiner's also the folder of its proof scripts. Links and `..` are resolved, and with no known report path every write is denied. An error of the hook itself, a failed import too, denies the call. review_guard applies it to a Claude session, vibe_confine to a Vibe session; only the merger keeps its Edit tool, to resolve conflicts.
 - [qrun_parts.py](../../agent-pipeline/tools/qrun_parts.py) - parsers of a finished test command's output.
 - [agent_files_rules.py](../../agent-pipeline/tools/localmodel/agent_files_rules.py) - read-only tools of the explorer model.
 - [localdev_pack.py](../../agent-pipeline/tools/localmodel/localdev_pack.py) - local developer context pack.
@@ -80,7 +80,13 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [request_entries.py](../../agent-pipeline/tools/pipeline/request_entries.py) - the entries of a feature that starts from a prompt file, written from its request.
 - [entry_leftovers.py](../../agent-pipeline/tools/pipeline/entry_leftovers.py) - audit findings that open no fix round, filed to the backlog, and the list of them for the next audit.
 - [examiner.py](../../agent-pipeline/tools/pipeline/examiner.py) - examiner steps, their brief and the verdict taken from the report.
-- [project_commands.py](../../agent-pipeline/tools/pipeline/project_commands.py) - the project's own commands and the scratch rule in the examiner brief.
+- [project_commands.py](../../agent-pipeline/tools/pipeline/project_commands.py) - the project's own commands and the rule for a throwaway check in the examiner brief.
+- [exam_scripts.py](../../agent-pipeline/tools/pipeline/exam_scripts.py) - the proof scripts of an examiner: their folder, one run, and the check of a `FIXES` report.
+- [exam_again.py](../../agent-pipeline/tools/pipeline/exam_again.py) - the second look of an examiner: rerun of the scripts, diff of the fix round, brief.
+- [exam_rerun.py](../../agent-pipeline/tools/pipeline/exam_rerun.py) - the two script steps of the second look.
+- [plan_criteria.py](../../agent-pipeline/tools/pipeline/plan_criteria.py) - keeps the Done criteria of a backlog entry over a plan-gap round.
+- [excused.py](../../agent-pipeline/tools/pipeline/excused.py) - behaviour a dev or a reviewer noticed and left: the check of the report and the lines for the examiner.
+- [fix_limit.py](../../agent-pipeline/tools/pipeline/fix_limit.py) - plan check: a fix task that adds a limit tries it on the data of its finding.
 - [fix_scope.py](../../agent-pipeline/tools/pipeline/fix_scope.py) - entry scope of a fix plan after an examiner.
 - [open_findings.py](../../agent-pipeline/tools/pipeline/open_findings.py) - ids of blocking audit and review findings, and what a fix plan, a re-audit and a later review round answer to each.
 - [review_rounds.py](../../agent-pipeline/tools/pipeline/review_rounds.py) - a later review round of a task: the earlier findings, the change since the last review, the count of late findings.

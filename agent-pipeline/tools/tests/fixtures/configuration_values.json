@@ -2142,6 +2142,9 @@
    "counts": {
     "class": "dict"
    },
+   "criteria_changed": {
+    "class": "list"
+   },
    "dropped": {
     "class": "list"
    },
@@ -2156,6 +2159,9 @@
    },
    "examination": {
     "class": "dict"
+   },
+   "excused": {
+    "class": "list"
    },
    "findings_error": {
     "class": "str"
@@ -2435,6 +2441,7 @@
    "chain.md",
    "changed-files.txt",
    "checkout.lock",
+   "criteria-changed.json",
    "cs-plan",
    "denials.log",
    "done-state.json",

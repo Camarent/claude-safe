@@ -18,6 +18,7 @@ STATUS_KEYS_TEXT = (  # the keys of the JSON object a report starts from, for th
     'unchecked ["<part of your work your turn cap stopped you from checking>"] of a reviewer or an auditor, the only place a script reads it: '
     "after the warning of the cap a PASS or CLEAN with an entry does not count; a normal limit of your method, such as a sample, stands in the text. "
     "claims {claim: test or list of tests} and still_used {name: reason} of a dev. "
+    'excused [{"does": text, "because": text, "against": "none" | "entry" | "C2"}] of a dev or a reviewer, as your brief asks. '
     'escalate_kind "stuck" | "size" of a dev that escalates without a PLAN GAP: size when only work is left (turns, context, time or the size of the task). '
     "Leave out a mark you did not find."
 )
@@ -74,6 +75,8 @@ MARK_EARLIER = "earlier"  # status block only: list of {"id", "answer", "reason"
 ANSWER_FIXED, ANSWER_OPEN, ANSWER_WRONG = "fixed", "open", "wrong finding"  # the answers a re-audit gives an earlier finding
 EARLIER_ANSWERS = (ANSWER_FIXED, ANSWER_OPEN, ANSWER_WRONG)
 MARK_DROPPED = "dropped"  # status block only: list of {"id", "reason"} of a fix plan, one per finding it leaves out as wrong (open_findings)
+MARK_CRITERIA_CHANGED = "criteria_changed"  # status block only: list of {"id", "reason"} of an architect, one per criterion a gap round changed (plan_criteria)
+MARK_EXCUSED = "excused"  # status block only: list of {"does", "because", "against"} of a dev or a reviewer: behaviour it saw and left (excused.py)
 NITS_MISSING_KEY = "nits_missing"  # report event field: the offered nits ids an audit left unanswered (audit_intake); absent when none
 NITS_RETRY_KEY = "nits_retry"  # retry event field: the one free re-run of an audit for its missing nits answers (audit_intake)
 MARK_EXAMINATION = "examination"  # status block only: {"status": word, "findings": [finding], "pairs": [text]} of an examiner report (examiner.judge)
@@ -121,6 +124,8 @@ MARK_TYPES = {
     MARK_MANUAL: list,
     MARK_EARLIER: list,
     MARK_DROPPED: list,
+    MARK_CRITERIA_CHANGED: list,
+    MARK_EXCUSED: list,
     MARK_ESCALATE_KIND: str,
     CLAIMS_KEY: dict,
     STILL_USED_KEY: dict,
@@ -129,6 +134,8 @@ MARK_TYPES = {
 MARK_SHAPES = {  # what a refused list of these marks must look like (report_write)
     MARK_EARLIER: f'a list of {{"id", "answer": one of {", ".join(EARLIER_ANSWERS)}, "reason": text}}',
     MARK_DROPPED: 'a list of {"id", "reason": text}',
+    MARK_CRITERIA_CHANGED: 'a list of {"id", "reason": text}',
+    MARK_EXCUSED: 'a list of {"does": text, "because": text, "against": "none", "entry" or a criterion such as "C2"}',
     MARK_ESCALATE_KIND: f"one of {', '.join(ESCALATE_KINDS)}",
     CLAIMS_KEY: "an object {claim: text or list of texts}",
     STILL_USED_KEY: "an object {name: reason}",

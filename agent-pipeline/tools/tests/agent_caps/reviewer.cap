@@ -4,4 +4,5 @@
 # reviewer.md: 13777 bytes because the clean-code areas entry (magic literals, shortcut comments, comment quality, naming and function shape) is added; the cap is the size plus 3 percent, rounded up to 50 bytes.
 # reviewer.md: 14800 (later-clear-8 pr-ready fix: the stage's prompt rules grew the file; the cap is the size plus 3 percent, rounded up to 50 bytes).
 # reviewer.md: 15550 because of the red-gate scope rule and the file-mode rule (15064 bytes now); the cap is the size plus 3 percent, rounded up to 50 bytes.
-15550
+# reviewer.md: 16100 (the field for behaviour seen and left; 15629 bytes); the cap is the size plus 3 percent, rounded up to 50 bytes.
+16100

@@ -363,7 +363,7 @@ def check(data, worktree, scratch, report="", read="", outputs=(), agent="", san
             return why
         p = next(args[k] for k in PATH_KEYS if k in args)
         if report_guard.is_guarded(tool, agent):
-            why = report_guard.deny_reason(p, worktree, report)
+            why = report_guard.deny_reason(p, worktree, report, agent)
             return retryable(why, "the input file of your report, as the brief names it.") if why else ""
         return _write_reason(p, worktree, scratch, report, outputs)
     if tool in BASH_TOOLS:

@@ -8,7 +8,7 @@ refused. A small note never gets a task: one that an audit wants fixed goes to t
 import os
 
 from .configuration import AUDIT_STEP_PREFIX, AUDITS_DIR, EV_DISPATCH, EV_REPORT, EV_RETRY, EV_SKIP, ORCH_LOG, WORK_DIR
-from .configuration.entry_flow import ANSWERS_HEADER, FIX_COVER_PREFIX, FIX_EXTRA_PREFIX
+from .configuration.entry_flow import ANSWERS_HEADER, FIX_COVER_PREFIX, FIX_EXTRA_PREFIX, LIMIT_RULE
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY, EVENT_FINDINGS_ONLY_KEY
 from .configuration.status_marks import MARK_DROPPED
 from .feature_entries import entry_of_step
@@ -28,7 +28,7 @@ def cover_clause(asked: list[dict]) -> str:
         f"Every one gets an answer. A task that fixes it names it in the header line `{ANSWERS_HEADER}: <audit>/<id>` (several with commas), the reference "
         f'as listed here. One that the code proves wrong gets no task: put it in "{MARK_DROPPED}" of your report with the reason. A script sends back a plan '
         f"that leaves one out (`{FIX_COVER_PREFIX}`), and one with a task that names none of them (`{FIX_EXTRA_PREFIX}`): a small note (severity nit) gets no "
-        "task, a script files it to the backlog."
+        "task, a script files it to the backlog." + LIMIT_RULE
     )
 
 

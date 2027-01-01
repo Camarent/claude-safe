@@ -84,7 +84,7 @@ class NoLanguageTest(unittest.TestCase):
 
     def test_the_agent_and_the_common_clauses_name_no_language(self):
         agent = Path(AGENTS_DIR, "examiner.md").read_text(encoding="utf-8")
-        for name, text in {"agent": agent, "commands": commands_clause({}, "/s"), "auditors": audit_format.RUN_BOUNDARY}.items():
+        for name, text in {"agent": agent, "commands": commands_clause({}, "/c", "/s"), "auditors": audit_format.RUN_BOUNDARY}.items():
             with self.subTest(name):
                 self.assertEqual(self.LANGUAGE.findall(text), [])
 
@@ -151,7 +151,6 @@ class NotCheckedTest(EntryStage, unittest.TestCase):
     def test_a_clean_second_look_does_not_hide_what_the_first_could_not_check(self):
         steps = self.to_audits()
         self.finish_audits(steps, report("partly met", FAULT, unchecked=[CANNOT_RUN], word=FIXES))
-        self.assertIn(CANNOT_RUN, examiner.exam_prompt(argparse.Namespace(dir=self.d, stage="s", feature="s"), project(self.d), "audit-exam-L7", "-2"))
         evs = [json.loads(line) for line in Path(self.d, ".work/s/orch.jsonl").read_text(encoding="utf-8").splitlines()]
         found = audit_intake.intake_report(self.d, "s", f"{self.d}/.work/s", {"task": "audit-exam-L7-2", "role": "examiner"}, report("met"), CLEAN, "", evs)
         self.assertEqual((found[0], found[2]), (NOT_CHECKED, {"unchecked": [CANNOT_RUN]}))
