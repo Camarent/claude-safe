@@ -10,7 +10,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, vibe_guard
+from pipeline import claude, vibe_guard, vibe_journal
 from pipeline import provider_vibe as pv
 from pipeline.configuration import (
     ENV_OUTPUT_FILES,
@@ -230,9 +230,9 @@ class VibeTests(unittest.TestCase):
                 },
             ]
         )
-        final, _ = pv._journal(journal)
+        final, _ = vibe_journal.read_journal(journal)
         self.assertTrue(final.startswith("vibe blocked: 5 tool calls"), final)
-        res = pv._with_journal({"usage": {}}, journal)
+        res = vibe_journal.with_journal({"usage": {}}, journal)
         self.assertTrue(res["result"].startswith("vibe blocked"))
 
     def test_a_run_stopped_on_blocked_approvals_is_a_clean_failure_with_the_reason(self):
@@ -454,6 +454,7 @@ class FailureKindTests(unittest.TestCase):
             "vibe timed out": "cap_timeout",
             "vibe config: boom": "config",
             "vibe did not start: x": "no_start",
+            "vibe sign-in: expired": "sign_in",
             "vibe transient failure after 2 retries: 429": "transient",
             "vibe wrote no export": "no_export",
             "vibe report has no VERDICT line: stub": "no_verdict",
@@ -503,13 +504,13 @@ class RealShapeTests(unittest.TestCase):
     )
 
     def test_journal_gives_the_final_text_and_the_tool_calls(self):
-        final, calls = pv._journal(self.JOURNAL)
+        final, calls = vibe_journal.read_journal(self.JOURNAL)
         self.assertEqual(final, "FINISHED")
         self.assertEqual([c["status"] for c in calls], ["completed", "denied", "completed"])
         self.assertEqual(calls[0]["command"], "lp nav outline a.py")
 
     def test_a_denial_record_keeps_its_command_and_denial_text(self):
-        export = pv._with_journal({"result": "FINISHED"}, self.JOURNAL)
+        export = vibe_journal.with_journal({"result": "FINISHED"}, self.JOURNAL)
         res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", dict)
         self.assertEqual(
             res["permission_denials"],
@@ -526,7 +527,7 @@ class RealShapeTests(unittest.TestCase):
                 },
             ]
         )
-        export = pv._with_journal({"result": "FINISHED"}, journal)
+        export = vibe_journal.with_journal({"result": "FINISHED"}, journal)
         res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", dict)
         self.assertEqual(
             res["permission_denials"],
@@ -543,7 +544,7 @@ class RealShapeTests(unittest.TestCase):
                 },
             ]
         )
-        export = pv._with_journal({"result": "FINISHED"}, journal)
+        export = vibe_journal.with_journal({"result": "FINISHED"}, journal)
         res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", dict)
         self.assertEqual(
             res["permission_denials"],
@@ -551,13 +552,13 @@ class RealShapeTests(unittest.TestCase):
         )
 
     def test_not_json_gives_nothing(self):
-        self.assertEqual(pv._journal("not json"), ("", []))
-        self.assertEqual(pv._journal('{"a": 1}'), ("", []))
+        self.assertEqual(vibe_journal.read_journal("not json"), ("", []))
+        self.assertEqual(vibe_journal.read_journal('{"a": 1}'), ("", []))
 
     def test_export_without_result_takes_the_journal_and_counts_lp_and_denials(self):
         export = {"usage": {"input_tokens": 1000, "cached_input_tokens": 600, "output_tokens": 50}, "steps": 3, "cost_usd": 0.0}
         route = {"model": MISTRAL_LARGE, "provider": "vibe"}
-        res = pv._result(route, pv._with_journal(export, self.JOURNAL), 1.0, "", False, "", claude.usage)
+        res = pv._result(route, vibe_journal.with_journal(export, self.JOURNAL), 1.0, "", False, "", claude.usage)
         self.assertEqual(res["result"], "FINISHED")
         self.assertEqual(res["lp_calls"], 1)
         self.assertEqual(len(res["denials"]), 1)

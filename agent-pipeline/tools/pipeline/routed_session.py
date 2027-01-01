@@ -76,13 +76,15 @@ def _escalate_report(res) -> dict[str, Any]:
     return {**res, "result": f"{VERDICT_PREFIX}{ESCALATE}\n{text}"}
 
 
-def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
+def session(args, cwd, timeout=None, sign_in=None, **options) -> dict[str, Any]:
     """The session.py session signature. ROLE, TIER: the route of the session (providers.route). A row on a provider other than claude runs the session through
     provider_vibe with the kwargs VIBE (agent_tools, base, allowed_paths, allow_claude, vibe_cmd, sleep); a clean vibe failure reruns it once on claude
     (fallback 'vibe-failed'). A Claude usage limit runs the role once on the provider PROVIDER_FALLBACK names for it, when that provider is enabled and has a
-    row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset."""
+    row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset.
+    SIGN_IN: vibe_sign_in.kept, which the entry points pass; without it a vibe run knows only the API key."""
     opts = session_mod.SessionOptions(**options)
-    role, tier, vibe = opts.role, opts.tier, opts.vibe
+    role, tier = opts.role, opts.tier
+    vibe = {**(opts.vibe or {}), **({"sign_in": sign_in} if sign_in else {})}
     wait = claude.default_timeout(cwd) if timeout is None else timeout
     env, _ = claude.denial_env(opts.env_extra)
     noted: dict[str, Any] = {}  # the note of a session that did not run, for the result of the claude one

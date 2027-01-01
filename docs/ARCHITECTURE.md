@@ -26,6 +26,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [examiner](modules/examiner.md) - the examiner of backlog entries: packs, sessions that hold several entries, triage in shadow, proof scripts, the second look.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
+- [vibe-sign-in](modules/vibe-sign-in.md) - the credential of a Mistral Vibe session: the API key, or a short-lived token of the browser sign-in
 - [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, backlog.md line, metrics.
 - [haiku.py](../agent-pipeline/tools/haiku.py) - Haiku fallback of the local-model call sites: a pipeline-side module (it imports `pipeline.*`); `search/local.py` lazy-imports its `haiku_fn` for the default fallback.
 - [report marks](../agent-pipeline/tools/pipeline/report_marks.py) - the facts a report carries (counts, PLAN-ERROR, NO FIX, gate veto), read from its text or its status block and kept on the report event; `marks` is the one reader.

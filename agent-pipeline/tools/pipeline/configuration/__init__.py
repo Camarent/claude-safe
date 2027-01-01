@@ -45,6 +45,7 @@ _SUBMODULES = (
     "limits",
     "net_filter",
     "limits_run",
+    "vibe_sign_in",
     "literals",
     "merge_steps",
     "models",
