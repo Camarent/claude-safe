@@ -10,6 +10,7 @@ from .defaults import PROJECT_DEFAULTS, REGENERATE_KEY, WEB_CHECK_SKIP_KEY
 from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
 from .flags import PROJECT_FILE
+from .gate_runs import env_value
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
 from .layout import PUBLISH_KEY, WT_DIR
 from .limits_run import CHECKS_REQUIRED_KEY
@@ -24,9 +25,9 @@ from .turn_limits import TURN_KEYS
 
 
 def test_env(cfg, workspace) -> dict[str, str]:
-    """-> cfg `test_env` with every value made absolute against the repo folder, so a later `cd` in a command cannot change what "." means."""
-    repo = repo_dir(workspace, cfg)
-    return {k: os.path.normpath(os.path.join(os.path.abspath(repo), str(v))) for k, v in (cfg.get("test_env") or {}).items()}
+    """-> cfg `test_env` with its paths made absolute against the repo folder (env_value)."""
+    repo = os.path.abspath(repo_dir(workspace, cfg))
+    return {k: env_value(v, repo) for k, v in (cfg.get("test_env") or {}).items()}
 
 
 GATE_PARALLEL_KEY = "parallel"

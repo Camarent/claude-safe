@@ -56,6 +56,22 @@ class ProjectCacheTest(unittest.TestCase):
         self.assertEqual(cfg.project(d)["test_env"], {"X": "1"})
         self.assertEqual(len(project_mod._PROJECT_CACHE), 1)
 
+    def test_only_a_path_in_test_env_is_made_absolute(self):
+        for value, given in (
+            ("plain", "plain"),
+            ("test.toml", "test.toml"),
+            ("", ""),
+            (1, "1"),
+            (".", "/repo"),
+            ("..", "/"),
+            ("./test.toml", "/repo/test.toml"),
+            ("conf/../test.toml", "/repo/test.toml"),
+            ("/etc/app.toml", "/etc/app.toml"),
+            ("postgres://user@host:5432/db", "postgres://user@host:5432/db"),
+        ):
+            with self.subTest(value):
+                self.assertEqual(cfg.test_env({"test_env": {"X": value}}, "/repo"), {"X": given})
+
     def test_edited_pipeline_json_is_read_again(self):
         d = tracked_mkdtemp()
         p = Path(d, "pipeline.json")

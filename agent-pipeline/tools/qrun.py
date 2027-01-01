@@ -44,6 +44,7 @@ from pipeline.configuration import (
     TEST_ENV_KEY,
     TEST_RUNNERS,
     ConfigError,
+    env_value,
     setting_key,
     test_runners,
     tool_setting,
@@ -65,8 +66,8 @@ PR_SET_CHILD_SUBREAPER = 36  # prctl option (Linux): orphaned descendants repare
 
 
 def _nearest_pipeline():
-    """-> (dir, cfg) of the nearest pipeline.json above the cwd; (None, {}) when there is none or it is not a JSON object. ConfigError for a wrong
-    key or value: without the test variables of the file a run could be green and prove nothing."""
+    """-> (dir, cfg) of the nearest pipeline.json above the cwd; (None, {}) when there is none or it is not a JSON object. ConfigError for a file
+    that is not valid JSON or has a wrong key or value: without the test variables of the file a run could be green and prove nothing."""
     d = os.getcwd()
     while True:
         path = os.path.join(d, "pipeline.json")
@@ -80,13 +81,15 @@ def _nearest_pipeline():
             cfg = read_internal(f.read())
     except ConfigError:
         raise
-    except (OSError, ValueError):
+    except OSError:
         return None, {}
+    except ValueError as e:
+        raise ConfigError(f"{path}: not valid JSON ({e})") from e
     return (d, cfg) if isinstance(cfg, dict) else (None, {})
 
 
 def _test_env():
-    """`test_env` of the nearest pipeline.json above the cwd, relative values made absolute against its `repo` folder; vars already set win; inside a job worktree the worktree is the root.
+    """`test_env` of the nearest pipeline.json above the cwd, its paths made absolute against its `repo` folder (env_value); vars already set win; inside a job worktree the worktree is the root.
     Lets a Test line drop the `VAR=. cmd` prefix that the agents' sandbox denies."""
     d, cfg = _nearest_pipeline()
     if d is None:
@@ -104,7 +107,7 @@ def _test_env():
                 (i + 1 for i in range(JOB_WT_PATH_PARTS - 1, len(parts)) if parts[i] == repo_name), JOB_WT_PATH_PARTS
             )  # no repo-named part: the job worktree's own repo folder
             root = os.path.join(d, *parts[:end])
-        return {k: os.path.normpath(os.path.join(root, str(v))) for k, v in (cfg.get("test_env") or {}).items() if k not in os.environ}
+        return {k: env_value(v, root) for k, v in (cfg.get("test_env") or {}).items() if k not in os.environ}
     except (ValueError, AttributeError):
         return {}
 
