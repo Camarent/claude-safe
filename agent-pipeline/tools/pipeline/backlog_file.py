@@ -13,10 +13,12 @@ from pathlib import Path
 from typing import TypeVar
 
 from .configuration import (
+    BACKLOG_DETAIL_MAX,
     BACKLOG_DONE_MAX,
     BACKLOG_FEATURE_KIND,
     BACKLOG_FIELD_BLOCKED,
     BACKLOG_FIELD_COST,
+    BACKLOG_FIELD_DETAIL,
     BACKLOG_FIELD_DONE,
     BACKLOG_FIELD_FROM,
     BACKLOG_FIELD_SEP,
@@ -44,6 +46,7 @@ from .verdicts import reports_finished_work
 _ENTRY_RE = re.compile(r"- (L[0-9]+) (\d{4}-\d{2}-\d{2}) \[([^\]\s]+)\] (.*)")  # the fixed head of an entry line; the rest is split on the separator
 _MARK_RE = re.compile(rf"<!-- {BACKLOG_NEXT_ID_MARK}: L([0-9]+) -->")  # the next-id comment line, one per file in a good state
 _COST_RE = re.compile(r"(\d+\.\d\d) USD, (\d+) min")  # the value of the cost field, as render_line writes it
+_LABELS = (BACKLOG_FIELD_DONE, BACKLOG_FIELD_SRC, BACKLOG_FIELD_DETAIL, BACKLOG_FIELD_FROM, BACKLOG_FIELD_COST, BACKLOG_FIELD_BLOCKED)
 _SRC_SEP = ","  # joins several src values of one entry
 _FILE_MODE = 0o644  # mode of the backlog file when the store writes it
 _BREAK_RE = re.compile(r"\s*[\r\n]+\s*")  # a line break with its spaces: fit_text turns it into one space
@@ -62,7 +65,8 @@ class BacklogLockError(BacklogError):
 
 @dataclass(frozen=True, slots=True)
 class Entry:
-    """One parsed backlog-file entry. `origin` is the `from` field; `usd`, `minutes`: its cost so far; `blocked`: the reason, None when open."""
+    """One parsed backlog-file entry. `origin` is the `from` field; `usd`, `minutes`: its cost so far; `detail`: evidence in words, "" when none;
+    `blocked`: the reason, None when open."""
 
     id: str
     date: str
@@ -74,6 +78,7 @@ class Entry:
     blocked: str | None = None
     usd: float = 0.0
     minutes: int = 0
+    detail: str = ""
 
 
 def _number(entry_id: str) -> int:
@@ -81,10 +86,12 @@ def _number(entry_id: str) -> int:
 
 
 def render_line(entry: Entry) -> str:
-    """-> the backlog-file line of `entry`: fields in the fixed order done, src (left out when empty), from, cost (when set), blocked (when set)."""
+    """-> the backlog-file line of `entry`: fields in the fixed order done, src and detail (left out when empty), from, cost (when set), blocked (when set)."""
     parts = [f"- {entry.id} {entry.date} [{entry.kind}] {entry.problem}", f"{BACKLOG_FIELD_DONE}: {entry.done}"]
     if entry.src:
         parts.append(f"{BACKLOG_FIELD_SRC}: {_SRC_SEP.join(entry.src)}")
+    if entry.detail:
+        parts.append(f"{BACKLOG_FIELD_DETAIL}: {entry.detail}")
     parts.append(f"{BACKLOG_FIELD_FROM}: {entry.origin}")
     if entry.usd or entry.minutes:
         parts.append(f"{BACKLOG_FIELD_COST}: {entry.usd:.2f} USD, {entry.minutes} min")
@@ -102,7 +109,7 @@ def parse_line(line: str) -> Entry | None:
     fields: dict[str, str] = {}
     for part in parts:
         label, sep, value = part.partition(": ")
-        if not sep or label in fields or label not in (BACKLOG_FIELD_DONE, BACKLOG_FIELD_SRC, BACKLOG_FIELD_FROM, BACKLOG_FIELD_COST, BACKLOG_FIELD_BLOCKED):
+        if not sep or label in fields or label not in _LABELS:
             return None
         fields[label] = value
     if BACKLOG_FIELD_DONE not in fields or BACKLOG_FIELD_FROM not in fields:
@@ -124,6 +131,7 @@ def parse_line(line: str) -> Entry | None:
         blocked=fields.get(BACKLOG_FIELD_BLOCKED),
         usd=float(cost[1]),
         minutes=int(cost[2]),
+        detail=fields.get(BACKLOG_FIELD_DETAIL, ""),
     )
     return entry if render_line(entry) == line else None
 
@@ -271,26 +279,28 @@ class BacklogStore:
             raise BacklogError(f"kind {kind!r} is not one of {', '.join(BACKLOG_KINDS)}")
         _check_text(problem, done, src)
 
-    def _append(self, lines: list[str], kind: str, problem: str, done: str, src: Sequence[str]) -> tuple[list[str], Entry]:
+    def _append(self, lines: list[str], kind: str, problem: str, done: str, src: Sequence[str], detail: str = "") -> tuple[list[str], Entry]:
         number = next_number(lines)
-        new = Entry(f"L{number}", self._clock().date().isoformat(), kind, problem, done, tuple(src), self.origin)
+        new = Entry(f"L{number}", self._clock().date().isoformat(), kind, problem, done, tuple(src), self.origin, detail=detail)
         return [*lines, render_line(new)], new
 
-    def _add_unique(self, kind: str, problem: str, done: str, src: Sequence[str]) -> Entry:
+    def _add_unique(self, kind: str, problem: str, done: str, src: Sequence[str], detail: str = "") -> Entry:
         """-> the new open entry under the lock; BacklogError naming the id when another entry has the same problem."""
 
         def change(lines: list[str]) -> tuple[list[str], Entry]:
             for entry in filter(None, map(parse_line, lines)):
                 if norm_problem(entry.problem) == norm_problem(problem):
                     raise BacklogError(f"duplicate of backlog entry {entry.id}: {entry.problem}")
-            return self._append(lines, kind, problem, done, src)
+            return self._append(lines, kind, problem, done, src, detail)
 
         return self.mutate(change)
 
-    def add(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> Entry:
+    def add(self, kind: str, problem: str, done: str, src: Sequence[str] = (), detail: str = "") -> Entry:
         """-> the new open entry with the next id. Refuses bad values, a duplicate problem (names the existing id) and finished work."""
         self.check_new(kind, problem, done, src)
-        return self._add_unique(kind, problem, done, src)
+        if detail:
+            _check_value("detail", detail, BACKLOG_DETAIL_MAX)
+        return self._add_unique(kind, problem, done, src, detail)
 
     def add_feature(self, problem: str, done: str, brief: str | os.PathLike[str], repo: Path) -> Entry:
         """-> the new open feature entry whose one src is the repo-relative path of `brief` (relative to `repo`, or absolute inside it). Refuses a brief brief_file refuses, and what add refuses."""

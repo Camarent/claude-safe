@@ -122,7 +122,7 @@ RETRO_RULE = (  # what the lead writes and does in a retro, printed by `orch.py 
     "(<= 15 lines: the three costliest signals with numbers, one-line root cause each, and its end: `task <id> in the project`, "
     "`task <id> in the pipeline project` or `no task: <reason>`). The retro files tasks and fixes nothing; one root cause is one task: "
     "`cs-backlog seen` for one that a fix report or `cs-backlog list` has, else `cs-backlog add`; `--pipeline` for a fault of the pipeline, "
-    "with no project name, path or data and no `--src`: that backlog may be public."
+    "with no project name, path or data, and the evidence in `--detail`, not `--src`: that backlog may be public."
 )
 COST_HOUR_USD = 4.0  # what an hour weighs in USD when costs are ranked: 251 logged fixer runs took 90 USD and 24 hours
 RETRO_THOUSAND = 1000  # retro token counts: the divisor and the threshold of the "k" suffix

@@ -52,7 +52,7 @@ Clean-code areas: review only the lines the diff adds. Magic literals (a bare nu
 
 A FAIL quotes the failing output, or the file and line, that proves its cause. A FAIL that names a cause (for example a CI secret) without evidence is not valid.
 
-Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / inherited / nit). `inherited` is a finding the base already had: it blocks nothing. The status block's `findings` list carries every finding with its severity. Do not list confirmations (`C3: DONE`), passed criteria or no-defect lines (`No defects found.`) as findings. Shell and git rules: practices/bash.md. Report in <= 10 lines (<= 20 on Sonnet), every "wrong" item included. Fragile tests: a test that needs a guard, pin or flag to run is named `fragile` in the report, not a FAIL, when the change cannot rewrite it.
+Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / inherited / nit). `inherited` is a finding the base already had: it blocks nothing. The status block's `findings` list carries every finding with its severity. The text of a nit or inherited finding ends with `Fix: <what a check finds in that file when it is done>`: a leftover one without it never becomes a task. Do not list confirmations (`C3: DONE`), passed criteria or no-defect lines (`No defects found.`) as findings. Shell and git rules: practices/bash.md. Report in <= 10 lines (<= 20 on Sonnet), every "wrong" item included. Fragile tests: a test that needs a guard, pin or flag to run is named `fragile` in the report, not a FAIL, when the change cannot rewrite it.
 
 CPU burner or busy loop (spin wait, stress loop) in the diff: a wrong item.
 

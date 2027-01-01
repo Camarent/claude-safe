@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """cs-backlog: add, list, count again, close and block the entries of the backlog.md file of the main checkout, and pause or resume the backlog.md loop.
 
-    cs-backlog add --kind K --problem TEXT --done TEXT [--src S ...] [--repo R]    print the new entry line
+    cs-backlog add --kind K --problem TEXT --done TEXT [--src S ...] [--repo R]    print the new entry line; with --pipeline, --detail TEXT in place of --src
     cs-backlog seen ID [--cost USD] [--minutes M] [--src S ...] [--repo R]        the problem of ID was met again: add what it cost this time
     cs-backlog list [--repo R]                                                    open, blocked and unparsed lines
     cs-backlog close ID [--repo R]                                                remove the entry ID
@@ -13,7 +13,7 @@
 
 --repo defaults to the main checkout of the current directory, so a worktree writes to the main checkout's file.
 --pipeline, in place of --repo, names the project the pipeline is built in: a fault of the pipeline goes there from any project.
-That backlog may be public: --src and a text that names this project are refused, and the entry says only that another project filed it.
+That backlog may be public: --src and a text (--detail too) that names this project are refused, and the entry says only that another project filed it.
 The batch name comes from the ENV_BACKLOG_BATCH variable: with it, the origin of an added entry is project@batch.
 run takes its ports from the port builder that main is given; without one it refuses."""
 
@@ -28,7 +28,7 @@ from pipeline.backlog_file import BacklogError, BacklogStore, backlog_store, mai
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_wake import WakeSettings, run_chosen
-from pipeline.configuration import BACKLOG_DONE_MAX, BACKLOG_ENTRY_GUIDE, BACKLOG_KINDS, BACKLOG_PROBLEM_MAX, ENV_BACKLOG_BATCH
+from pipeline.configuration import BACKLOG_DETAIL_MAX, BACKLOG_DONE_MAX, BACKLOG_ENTRY_GUIDE, BACKLOG_KINDS, BACKLOG_PROBLEM_MAX, ENV_BACKLOG_BATCH
 
 
 def _repo(repo_arg: str | None, pipeline: bool, cwd: Path, environ: Mapping[str, str]) -> Path:
@@ -48,14 +48,18 @@ def _add(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> No
     store = _store(repo, environ)
     if args.pipeline:
         _refuse_src(args)
-        store = pipeline_store(args.cwd, environ, (args.problem, args.done))
-    entry = store.add(args.kind, args.problem, args.done, args.src or [])
+        store = pipeline_store(args.cwd, environ, (args.problem, args.done, args.detail))
+    elif args.detail:
+        raise BacklogError("--detail goes with --pipeline only: here put the evidence in a file and name it with --src")
+    entry = store.add(args.kind, args.problem, args.done, args.src or [], args.detail)
     print(render_line(entry))
 
 
 def _refuse_src(args: argparse.Namespace) -> None:
     if args.src:
-        raise BacklogError("--pipeline takes no --src: that backlog may be public, and a source is a path of this project")
+        raise BacklogError(
+            "--pipeline takes no --src: that backlog may be public, and a source is a path of this project. Put the evidence of a new entry in --detail"
+        )
 
 
 def _seen(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
@@ -138,6 +142,13 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--problem", required=True, help=f"what goes wrong, where and when, in one line of at most {BACKLOG_PROBLEM_MAX} characters")
     add.add_argument("--done", required=True, help=f"the check that is false today and proves the fix, in one line of at most {BACKLOG_DONE_MAX} characters")
     add.add_argument("--src", action="append", metavar="S", help="a file with the evidence and every detail that does not fit above; repeat for each")
+    add.add_argument(
+        "--detail",
+        default="",
+        metavar="TEXT",
+        help=f"with --pipeline, in place of --src: the evidence in words, in one line of at most {BACKLOG_DETAIL_MAX} characters, "
+        "with no project name, path or data",
+    )
 
     seen = command("seen", _seen, "count an open problem that was met again")
     seen.add_argument("id", metavar="ID", help="the entry id, for example L3")

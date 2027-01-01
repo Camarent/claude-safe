@@ -287,10 +287,14 @@ def _dry_feature(a, ns):
 
 def _file_leftover_nits(a) -> None:
     """The feature finished: file each nits item that no audit dropped and no fix plan took as an open `nit` backlog entry, src the report id
-    (nits_store.file_feature_nits), also one written after the last audit. A store error is logged there and the finish goes on."""
-    filed = nits_store.file_feature_nits(a.dir, a.feature, backlog_store(a.dir, os.environ), audit_intake.settled_nits(a.dir, a.feature))
+    (nits_store.file_feature_nits), also one written after the last audit. One that names no file or no wanted result is counted, not filed.
+    A store error is logged there and the finish goes on."""
+    filed, vague = nits_store.file_feature_nits(a.dir, a.feature, backlog_store(a.dir, os.environ), audit_intake.settled_nits(a.dir, a.feature))
     if filed:
         print(f"feature {a.feature}: filed {len(filed)} leftover nit(s) into the backlog")
+    if vague:
+        folder = nits_store.nits_folder(a.dir, a.feature)
+        print(f"feature {a.feature}: {len(vague)} leftover nit(s) not filed, no file or no `Fix:` result in the finding: {', '.join(vague)} (in {folder})")
 
 
 def _pick_phase(a, ns):

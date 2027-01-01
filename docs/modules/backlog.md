@@ -8,16 +8,17 @@ summary: the backlog file (.notes/backlog.md), its entry format and cs-backlog t
 The backlog file holds the work that waits for a later batch: one line per item. The `cs-backlog` tool adds, lists, closes and blocks its entries, and runs chosen entries as one batch. An unattended loop takes the open entries, runs a batch of them through the planner and the driver, and reports the result through Telegram.
 
 ## C1 File format and commands
-- An entry is `- L42 2026-12-25 [kind] problem | done: check | src: path | from: project`, then an optional `cost: 1.50 USD, 20 min` and an optional `blocked: reason` field.
+- An entry is `- L42 2026-12-25 [kind] problem | done: check | src: path | from: project`, with an optional `detail: text` before `from`, then an optional `cost: 1.50 USD, 20 min` and an optional `blocked: reason` field.
 - `kind` is one of `bug`, `change`, `lesson`, `nit`, `docs`. `problem` is one sentence and has a length limit. `done` is one checkable sentence, written by the session that files the entry, never by the owner.
 - `src` is left out when empty. Several reports join with a comma.
+- `detail` is the evidence in words (at most `BACKLOG_DETAIL_MAX` characters) of an entry filed with `--pipeline`, which has no `src`.
 - `from` is added by the tool: the checkout folder name, or `name@batch` when `CS_BACKLOG_BATCH` is set.
 - No value holds the separator or a line break.
 - A comment line `next-id: L43` sits at the top. It is written in the same atomic replace as the entries.
 - With a missing or doubled mark, the next id is the highest of all marks and of every entry id, plus one.
 - Any other line is unparsed. It is kept byte for byte, listed and reported, and never batched.
 - Commands of `cs-backlog`:
-  - `add --kind K --problem TEXT --done TEXT [--src S ...]` prints the new entry line. A duplicate or an entry that reports finished work is refused. How to write an entry the loop can run with no person: `agent-pipeline/practices/backlog-entry.md` (`BACKLOG_ENTRY_GUIDE`), which its `--help` names.
+  - `add --kind K --problem TEXT --done TEXT [--src S ...]` prints the new entry line; with `--pipeline`, `--detail TEXT` takes the place of `--src`. A duplicate or an entry that reports finished work is refused. How to write an entry the loop can run with no person: `agent-pipeline/practices/backlog-entry.md` (`BACKLOG_ENTRY_GUIDE`), which its `--help` names.
   - `seen ID [--cost USD] [--minutes M] [--src S ...]` adds what the problem cost this time to the entry, in place of a second entry, and prints the line. The caller decides which entry it is: the wording of two reports always differs. One call adds at most `BACKLOG_SEEN_MAX_USD` and `BACKLOG_SEEN_MAX_MIN`.
   - `list` prints the open entries, the blocked ones with their reason, and the unparsed lines.
   - `close ID` removes the entry.
@@ -26,7 +27,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
   - `run ID...` runs the chosen entries as one batch through the loop, under the loop lock (see C12).
 - Only `backlog_file.py` opens the queue file; every other module goes through `backlog_store` and its entries, so the storage can change in one place. The command guard refuses a shell write to it (`cmd_guard_queue.py`: a redirect, an in-place edit, `tee`, `cp` onto it, `git checkout` or `restore` of it, a removal or move of its folder, a python, node, perl or ruby text that writes it, a script the same command writes and runs). A read passes, also in a python text that writes another file. The guard does not see a script file that an earlier call wrote, and a test process that writes it gets a `PermissionError` (see [tests.md](tests.md)).
 - A project folder that is not the root of its own git checkout is refused, so a wake on a plain folder inside another checkout never reaches the outer queue.
-- `--pipeline`, in place of `--repo`, names the project the pipeline is built in: a fault of the pipeline goes there from any project, and `from` says only `another-project`, or `another-project@loop` when a loop session filed it (`pipeline_store`). That backlog may be public: `--src` is refused, and so is a text that names the filing project or the home folder. The path comes from `CS_PIPELINE_PROJECT`, else from the file the config sync leaves in the Claude home (`pipeline_project`); without one the command refuses.
+- `--pipeline`, in place of `--repo`, names the project the pipeline is built in: a fault of the pipeline goes there from any project, and `from` says only `another-project`, or `another-project@loop` when a loop session filed it (`pipeline_store`). That backlog may be public: `--src` is refused, and so is a text (`--detail` too) that names the filing project or the home folder. The path comes from `CS_PIPELINE_PROJECT`, else from the file the config sync leaves in the Claude home (`pipeline_project`); without one the command refuses.
 - `--repo` defaults to the main checkout of the current directory. A worktree writes to the main checkout's file.
 - Writes hold an exclusive flock on the open notes folder, with a wait limit. A reader never sees a half-written file.
 - A hand-written line that does not parse is reported by `list`, never dropped.

@@ -3,12 +3,16 @@
 import json
 import logging
 import os
+import re
 from collections.abc import Collection
 
 from .backlog_file import BacklogError, BacklogStore, fit_text
 from .configuration import (
+    BACKLOG_DONE_MAX,
     BACKLOG_NIT_DONE,
+    BACKLOG_NIT_FIX_RE,
     BACKLOG_NIT_KIND,
+    BACKLOG_NIT_PROBLEM,
     BACKLOG_PROBLEM_MAX,
     NITS_DIR,
     PHASES_DIR,
@@ -108,25 +112,45 @@ def _report_id(item_id: str) -> str:
     return item_id.rsplit("#", 1)[0].rsplit("-", 1)[-1]
 
 
-def file_feature_nits(root: str, feature: str, store: BacklogStore, settled: Collection[str] = ()) -> list[str]:
+def _entry_texts(item: dict) -> tuple[str, str] | None:
+    """-> the (problem, done) texts of the backlog entry of a nits item; None when it names no file or no wanted result,
+    so that no check could prove it done."""
+    file, text = str(item.get("file", "")).strip(), str(item.get("text", ""))
+    wanted = re.search(BACKLOG_NIT_FIX_RE, text)
+    if not file or wanted is None:
+        return None
+    problem = text[: wanted.start()].strip() or text
+    return (
+        fit_text(BACKLOG_NIT_PROBLEM.format(file=file, text=problem), BACKLOG_PROBLEM_MAX),
+        fit_text(BACKLOG_NIT_DONE.format(file=file, fix=wanted[1]), BACKLOG_DONE_MAX),
+    )
+
+
+def file_feature_nits(root: str, feature: str, store: BacklogStore, settled: Collection[str] = ()) -> tuple[list[str], list[str]]:
     """File each nits item of the feature whose id is not in SETTLED as an open `nit` backlog entry through `store` (add_or_extend), its src the report id.
-    -> the filed problem texts. A second call adds no second entry: add_or_extend extends the entry that has the same problem.
+    -> (the filed problem texts, the ids of the items that name no file or no wanted result: these are not filed).
+    A second call adds no second entry: add_or_extend extends the entry that has the same problem.
     A nits file that cannot be read, a store error or a refused entry is logged as a warning and the filing goes on: the items stay in the nits files."""
     try:
         items = read_nits(root, feature)
     except NitsError as err:
         logger.warning("feature %s: leftover nits not filed: %s", feature, err)
-        return []
+        return [], []
     filed: list[str] = []
+    vague: list[str] = []
     for item_id, item in items:
         if item_id in settled:
             continue
         rid = _report_id(item_id)
-        problem = fit_text(str(item.get("text", "")), BACKLOG_PROBLEM_MAX)
+        texts = _entry_texts(item)
+        if texts is None:
+            vague.append(item_id)
+            continue
+        problem, done = texts
         try:
-            store.add_or_extend(BACKLOG_NIT_KIND, problem, BACKLOG_NIT_DONE.format(rid=rid), (rid,))
+            store.add_or_extend(BACKLOG_NIT_KIND, problem, done, (rid,))
         except (BacklogError, OSError) as err:
             logger.warning("backlog notes %s: nit not filed: %s", rid, err)
             continue
         filed.append(problem)
-    return filed
+    return filed, vague
