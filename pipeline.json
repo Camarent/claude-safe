@@ -41,9 +41,6 @@
     "./gitleaks detect",
     "rc=0",
     "exit $rc",
-    "shellcheck --severity=warning",
-    "hadolint --failure-threshold",
-    "node --test",
     "tar -xzf"
   ],
   "public_words_baseline": "docs/public-words-baseline.txt",
@@ -57,30 +54,6 @@
     {
       "name": "check",
       "cmd": "scripts/dev.sh check"
-    },
-    {
-      "name": "dead",
-      "cmd": "test -z \"$(scripts/dev.sh dead)\""
-    },
-    {
-      "name": "sec",
-      "cmd": "scripts/dev.sh sec"
-    },
-    {
-      "name": "ccn",
-      "cmd": "scripts/dev.sh ccn"
-    },
-    {
-      "name": "ruffbase",
-      "cmd": "scripts/dev.sh ruffbase"
-    },
-    {
-      "name": "nolit",
-      "cmd": "scripts/dev.sh nolit"
-    },
-    {
-      "name": "lockcheck",
-      "cmd": "scripts/dev.sh lockcheck"
     }
   ],
   "gates_merge": [],
@@ -89,14 +62,6 @@
     {
       "name": "cov",
       "cmd": "scripts/dev.sh cov --cov-xml coverage.xml"
-    },
-    {
-      "name": "links",
-      "cmd": "scripts/dev.sh links"
-    },
-    {
-      "name": "itest",
-      "cmd": "scripts/dev.sh itest"
     }
   ],
   "worktrees": true,

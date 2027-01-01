@@ -54,8 +54,8 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 
 ## Build and test commands
 - Build images: `./run.sh --rebuild`.
-- Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate, shellcheck and hadolint through `shlint`, then `links` and `stale`, then the agent cap test `pytest agent-pipeline/tools/tests/test_agent_rules.py`, then `treeguards`); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`; `scripts/dev.sh ccn` (complexity limit 15 over the Python, JavaScript and Go of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs); `scripts/dev.sh stale` (names in doc code formatting must exist).
-- CI (the `ci` workflow) runs lockcheck, check, dead, sec, ccn, ruffbase, nolit, links, shellcheck over the runner scripts, hadolint over the Dockerfile, the node test of the UX shots helper, itest, and the cov run. Fetched binaries (hadolint, gitleaks) are checked against a pinned sha256 before they run.
+- Checks: `scripts/dev.sh check` runs every step of `check_steps` in `scripts/dev.sh`, the one list that CI and the pipeline gates run too: lint, format, types, docs, shell and Dockerfile lint, tree guards, dead code, security, complexity, baselines, integration tests (the steps are in [scripts.md](modules/scripts.md)); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh ccn` (complexity limit 15 over the Python, JavaScript and Go of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs); `scripts/dev.sh stale` (names in doc code formatting must exist).
+- CI (the `ci` workflow) runs `scripts/dev.sh check` and the cov run. Fetched binaries (hadolint, gitleaks) are checked against a pinned sha256 before they run.
 - Container suite: `scripts/image_test.sh [IMAGE]`.
 - Pre-PR gate: `scripts/pr-gate.sh`.
 - Setup: `scripts/dev.sh sync` needs `uv` and a system Python 3.11+.

@@ -1,0 +1,97 @@
+"""The plain text table of the numbers of a feature (run_numbers.py), one column per feature."""
+
+from collections.abc import Sequence
+from typing import Any
+
+SEVERITIES = ("wrong", "risky", "nit")  # the counts an audit report carries, blocking ones first
+NOT_RECORDED = "-"
+
+Numbers = dict[str, Any]
+
+
+def _pct(share: float | None) -> str:
+    return NOT_RECORDED if share is None else f"{share:.0%}"
+
+
+def _num(value: float | None) -> str:
+    return NOT_RECORDED if value is None else f"{value:g}"
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def _money(groups: dict[str, dict]) -> dict[str, str]:
+    return {k: f"${g['usd']:.2f}, {_count(g['sessions'], 'session')}" for k, g in groups.items()}
+
+
+def _session_cells(r: dict) -> dict[str, str]:
+    """A row for which no session has a value is left out."""
+    out = {}
+    if r["sessions_with_edit"]:
+        out["calls before first edit, median"] = f"{_num(r['calls_before_first_edit_median'])} ({_count(r['sessions_with_edit'], 'session')})"
+    if r["calls_median"]:
+        out["calls, median"] = f"{_num(r['calls_median'])} ({r['transcripts']} of {_count(r['sessions'], 'session')} with a transcript)"
+    if r["sessions_with_search"]:
+        out["first search was lp"] = f"{r['first_search_lp']} of {r['sessions_with_search']}"
+    return out
+
+
+def cells(n: Numbers) -> dict[str, dict[str, str]]:
+    """-> {section: {row label: text}} of the numbers N, in print order."""
+    cost, time, merges, tasks, reviews = n["cost"], n["time"], n["merges"], n["tasks"], n["reviews"]
+    stops, escalations = n["stops"], n["escalations"]
+    return {
+        "Cost": {"total": f"${cost['total_usd']:.2f}", "lead and its agents, not in the total": f"${cost['lead_usd_not_in_total']:.2f}"},
+        "Cost by role": _money(cost["by_role"]),
+        "Cost by model": _money(cost["by_model"]),
+        "Time": {
+            "wall time": f"{time['wall_hours']:.1f} h",
+            "steps running, average": f"{time['steps_running_average']:.2f}",
+            "wall time with two or more tasks in work": _pct(time["two_tasks_share"]),
+        },
+        "Merges": {
+            "merge steps": f"{merges['merges']}, {merges['red']} red",
+            "merge time": f"{merges['minutes']} min ({merges['minutes'] / 60:.1f} h)",
+            "gate commands": f"{merges['gate_minutes']} min",
+            "the rest: reruns of Test lines, git": f"{merges['test_line_minutes']} min ({_pct(merges['test_line_share'])})",
+        },
+        "Tasks": {
+            "planned -> final": f"{_num(tasks['planned'])} -> {tasks['final']}",
+            "fix tasks per planned task": _num(tasks["fix_tasks_per_planned"]),
+            "longest chain of the plan": f"{_num(tasks['longest_chain'])} of {_num(tasks['planned'])} tasks",
+        },
+        "Reviews": {
+            "failed": f"{reviews['failed']} of {reviews['all']} ({_pct(reviews['failed_share'])})",
+            "escalated": str(reviews["escalated"]),
+            **{f"round {k}, failed": f"{r['failed']} of {r['all']}" for k, r in reviews["by_round"].items()},
+        },
+        "Stops": {"all": str(stops["all"]), **{k: str(v) for k, v in stops["by_cause"].items()}},
+        "Escalations": {"all": f"${escalations['usd']:.2f}, {_count(escalations['all'], 'session')}", **_money(escalations["by_role"])},
+        "Audit findings, all rounds": {
+            role: ", ".join(f"{r[k]} {k}" for k in SEVERITIES)
+            + f" in {_count(r['steps'], 'step')}"
+            + (f", {r['steps_without_counts']} without counts" if r["steps_without_counts"] else "")
+            for role, r in n["audits"]["by_role"].items()
+        },
+        "Sessions": {f"{role}: {label}": text for role, r in n["sessions"].items() for label, text in _session_cells(r).items()},
+    }
+
+
+def render(features: Sequence[Numbers]) -> str:
+    """-> the plain text table: one column per feature; a row one of them lacks shows `-`."""
+    columns = [cells(n) for n in features]
+    table: list[tuple[str, str, list[str]]] = [("", "", [n["feature"] for n in features])]
+    for section in columns[0]:
+        labels = dict.fromkeys(label for c in columns for label in c[section])
+        table += [(section, label, [c[section].get(label, NOT_RECORDED) for c in columns]) for label in labels]
+    wide = max(len(label) for _, label, _ in table)
+    widths = [max(len(row[i]) for _, _, row in table) for i in range(len(columns))]
+    lines: list[str] = []
+    current = ""
+    for section, label, row in table:
+        if section != current:
+            lines += ["", section]
+            current = section
+        lines.append(("  " + "  ".join([label.ljust(wide), *(text.ljust(w) for text, w in zip(row, widths, strict=True))])).rstrip())
+    return "\n".join(lines)

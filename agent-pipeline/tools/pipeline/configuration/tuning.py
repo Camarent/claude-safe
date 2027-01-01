@@ -114,7 +114,6 @@ OUTLINE_FIELDS = 3  # leadparts.parse_outline: fields of one outline line (line 
 JSON_KEYS_SUMMARY_MAX = 12  # leads_docs._json_top: a dict with more keys is summarised by its key count
 STEM_MIN_CHARS = 4  # leads_docs._refs_in: a file stem shorter than this is never taken as named in a text
 MENTION_MAX_FILES = 2  # leads_docs._code_lines: a name mentioned in more files than this is not listed
-RETRO_ROUNDS_TAIL_FROM = 3  # retro round distribution: a task that passed at this review round or later counts in the "3+" bucket
 RETRO_COST_TOP = 3  # retro top-cost signal: how many of the costliest causes of a stage are named
 RETRO_COST_MIN_USD = 1.0  # retro top-cost signal: a cause that weighs less (backlog_queue.cost_weight) is not named
 RETRO_RED_MIN = 2  # retro top-cost signal: red results of one task from which its later sessions count as rework

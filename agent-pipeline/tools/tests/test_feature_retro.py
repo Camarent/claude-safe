@@ -41,7 +41,7 @@ class FeatureRetroTest(unittest.TestCase):
                 fh.write(json.dumps({"ev": "dispatch", "task": "task-1"}) + "\n")
         text = feature_retro.render("f", feature_retro.gather(self.dir))
         self.assertIn("## ask_main stops (3, per phase: 01-a 2, 02-b 1)", text)
-        self.assertIn("- 2x dev verdict BLOCKED (report line)", text)
+        self.assertIn("- 2x dev verdict BLOCKED\n", text)
         self.assertIn("- 1x review failed 2 rounds", text)
 
     def test_block_causes_line_comes_from_the_script_counts(self):  # no model asked: the digest carries the counts of the report events

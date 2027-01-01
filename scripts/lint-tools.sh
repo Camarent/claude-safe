@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # shlint: shellcheck over the runner scripts and hadolint over the Dockerfile.
-# CI runs the runner image's preinstalled shellcheck (ci.yml, no install step); here shellcheck is fetched at SHELLCHECK_VERSION.
-# hadolint is pinned to the same release and sha256 as ci.yml.
 # Each tool is fetched once into DEV_UV_DIR/tools under a versioned name when absent; its sha256 is checked before unpack or run.
-# A failed download or checksum exits 2. Run by `scripts/dev.sh shlint`, which `scripts/dev.sh check` calls.
+# A failed download or checksum exits 2. Run by `scripts/dev.sh shlint`, a step of `scripts/dev.sh check`, here and in CI.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,7 +13,7 @@ tools="$uvdir/tools"
 SHELLCHECK_VERSION=v0.11.0   # GPL-3.0; dev tool only, not shipped
 SHELLCHECK_SHA256=b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
 SHELLCHECK_URL="https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/shellcheck-$SHELLCHECK_VERSION.linux.x86_64.tar.gz"
-HADOLINT_VERSION=v2.12.0   # GPL-3.0; dev tool only, not shipped; the CI workflow pins the same release and sha256
+HADOLINT_VERSION=v2.12.0   # GPL-3.0; dev tool only, not shipped
 HADOLINT_SHA256=56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010
 HADOLINT_URL="https://github.com/hadolint/hadolint/releases/download/$HADOLINT_VERSION/hadolint-Linux-x86_64"
 

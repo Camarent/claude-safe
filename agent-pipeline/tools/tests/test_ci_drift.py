@@ -88,7 +88,9 @@ class RepoGatesCoverCiTest(unittest.TestCase):
 
     def test_dropping_one_gate_is_drift(self):
         cfg = copy.deepcopy(repo_cfg())
-        cfg["gates"] = [g for g in cfg["gates"] if g["name"] != "ccn"]
+        cfg["gates"] = [g for g in cfg["gates"] if g["name"] != "check"]
         with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
             d = make(cfg, f.read())
-        self.assertEqual(drift(d, project(d)), ['CI runs `scripts/dev.sh ccn` (ci.yml) but no gate covers it; add ci_drift_ignore entry "scripts/dev.sh ccn"'])
+        self.assertEqual(
+            drift(d, project(d)), ['CI runs `scripts/dev.sh check` (ci.yml) but no gate covers it; add ci_drift_ignore entry "scripts/dev.sh check"']
+        )

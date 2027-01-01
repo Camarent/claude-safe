@@ -1,4 +1,4 @@
-"""scripts/lint-tools.sh (shlint): a wrong checksum exits 2 and runs nothing; a present tool is not fetched again; the pins equal the CI workflow's.
+"""scripts/lint-tools.sh (shlint): a wrong checksum exits 2 and runs nothing; a present tool is not fetched again.
 
 The shell tests run the real script with a stub curl first on PATH and a temp DEV_UV_DIR; nothing reaches the network.
 """
@@ -15,7 +15,6 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 LINT_SH = os.path.join(ROOT, "scripts", "lint-tools.sh")
-CI_YML = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 DOCKERFILE = os.path.join(ROOT, "Dockerfile")
 
 # a stub curl: logs its URL to CURL_LOG and writes CURL_BODY to the -o target; never touches the network
@@ -119,16 +118,6 @@ class LintToolsTest(unittest.TestCase):
         self.assertIn("sha256 mismatch", r.stderr)
         self.assertEqual(len(self._curl_calls()), 1)
         self.assertIn("hadolint", self._curl_calls()[0])
-
-    def test_pins_equal_the_ci_workflow_pins(self):
-        with open(LINT_SH, encoding="utf-8") as f:
-            script = f.read()
-        with open(CI_YML, encoding="utf-8") as f:
-            ci = f.read()
-        ci_version = _first_group(r"releases/download/(v[\d.]+)/hadolint-Linux-x86_64", ci)
-        ci_sha = _first_group(r"([0-9a-f]{64})  \$RUNNER_TEMP/hadolint", ci)
-        self.assertEqual(_first_group(r"^HADOLINT_VERSION=(\S+)", script), ci_version)
-        self.assertEqual(_first_group(r"^HADOLINT_SHA256=([0-9a-f]{64})$", script), ci_sha)
 
     def test_keyring_dir_gets_mode_755_without_mkdir_p_m(self):
         # hadolint SC2174: mkdir -p -m applies the mode to the deepest folder only

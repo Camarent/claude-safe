@@ -28,11 +28,8 @@ fail() { printf 'PR GATE BLOCKED: %s\n' "$1" >&2; exit 1; }
   ) >"$logs/leaks" 2>&1 &
   leaks_pid=$!
 
-  step "host: check (ruff, format, mypy)";  scripts/dev.sh check
+  step "host: every check of CI";           scripts/dev.sh check
   step "host: tests with coverage floor";   scripts/dev.sh cov
-  step "host: dead code and security";      scripts/dev.sh dead | tee /dev/stderr | wc -l | grep -qx 0 || fail "vulture findings"
-  scripts/dev.sh sec
-  step "host: complexity gate";             scripts/dev.sh ccn
 
   step "container ($image): full suite";    wait "$suite_pid" || { cat "$logs/suite"; fail "container suite"; }
   cat "$logs/suite"

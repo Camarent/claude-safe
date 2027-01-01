@@ -1,8 +1,8 @@
 """The retired coverage trials stay gone: `scripts/dev.sh` has no `covx` or `covserial` case or usage word, the docs that list the subcommands do not name them, and `cov` stays. The release history is not checked.
 
-Gate lists: `gates` in pipeline.json, the --ext gate of scripts/dev.sh, `gates_final` and CI name the same dev.sh commands; lockcheck ignores a version-only bump of the project."""
+One list: the `checks` job of CI and `gates` in pipeline.json run `scripts/dev.sh check`, whose steps stand in check_steps, and no check of their own; lockcheck ignores a version-only bump of the project."""
 
-import copy
+import importlib.util
 import os
 import re
 import shutil
@@ -12,9 +12,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.ci_drift import ci_run_lines, drift
-from pipeline.configuration import project
-from tests.support.ci_drift import make, repo_cfg
+from pipeline.ci_drift import ci_run_lines
+from tests.support.ci_drift import check_steps, repo_cfg
 from tests.support.tmpdirs import tracked_mkdtemp
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -24,7 +23,20 @@ CI_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 RETIRED_WORD = re.compile(r"\b(covx|covserial)\b")
 CASE_LINE = re.compile(r"^\s*(\w+)\)\s")
 COV_PREFIX = "scripts/dev.sh cov "
-DEV_SUB_RE = re.compile(r'dev\.sh"? (\w+)')
+CHECK_CMD = "scripts/dev.sh check"
+# what the checks job runs beside the list: setup of the runner, and the coverage that its shards measured
+JOB_ONLY = (
+    "git config ",
+    "scripts/dev.sh sync",
+    "sudo apt-get ",
+    "mkdir -p ",
+    "curl ",
+    "echo ",
+    "tar -xzf ",
+    f"{COV_PREFIX}--combine ",
+    'test "${{ needs.cov-shard.result }}"',
+)
+DEV_SUB_RE = re.compile(r"dev\.sh (\w+)")
 VERSION_RE = re.compile(r'^version = "[^"]+"', re.MULTILINE)
 LOCK_VERSION_RE = re.compile(r'(name = "claude-safe-pipeline"\nversion = )"[^"]+"')
 
@@ -52,27 +64,39 @@ class TreeGuardsTest(unittest.TestCase):
 
     def test_check_runs_the_tests_that_scan_the_whole_tree(self):
         text = DEV_SH.read_text(encoding="utf-8")
-        check = next(line for line in text.splitlines() if line.lstrip().startswith("check)"))
-        self.assertIn(" treeguards ", check)
+        steps = check_steps(text)
+        self.assertIn("treeguards", steps)
         listed = re.search(r"^tree_guards=\(([^)]*)\)", text, re.MULTILINE)
         assert listed is not None
         names = listed[1].split()
         self.assertLessEqual({"test_private_imports.py", "test_keep_reason_gate.py", "test_module_shape.py"}, set(names))
         # the doc gates: a docs-only task has no task gates, so the job check and the merge gate are what stops a red doc
         self.assertLessEqual({"test_doc_size.py", "test_no_task_waves.py"}, set(names))
-        self.assertIn(" stale ", check)
+        self.assertIn("stale", steps)
         self.assertEqual([n for n in names if not (REPO_ROOT / "agent-pipeline" / "tools" / "tests" / n).is_file()], [])
 
 
-def gate_subcommands(gates):
-    """-> [dev.sh subcommand] of the cmd of each gate in GATES."""
-    return [sub for g in gates for sub in DEV_SUB_RE.findall(g["cmd"])]
+def job_commands(ci, job="checks"):
+    """-> [command line] of every `run:` of JOB in the workflow text CI."""
+    import yaml  # not in every python: OneListTest is skipped there
+
+    return [" ".join(line.split()) for step in yaml.safe_load(ci)["jobs"][job]["steps"] if "run" in step for line in step["run"].splitlines() if line.strip()]
 
 
-def ext_subcommands(dev_text):
-    """-> [dev.sh subcommand] of the `--ext)` line of the gate case in DEV_TEXT."""
-    line = next(ln for ln in dev_text.splitlines() if ln.lstrip().startswith("--ext)"))
-    return DEV_SUB_RE.findall(line)
+def own_checks(ci, dev_text):
+    """-> [problem] per command of the checks job in the workflow text CI that is neither `scripts/dev.sh check`, nor setup, nor the coverage of the shards."""
+    steps = check_steps(dev_text)
+    out = []
+    for cmd in job_commands(ci):
+        if cmd == CHECK_CMD or cmd.startswith(JOB_ONLY):
+            continue
+        sub = DEV_SUB_RE.search(cmd)
+        known = sub is not None and sub[1] in steps
+        out.append(
+            f"the checks job runs `{cmd}` itself: "
+            + ("check runs it already" if known else "add it to check_steps in scripts/dev.sh, so the local check runs it too")
+        )
+    return out
 
 
 def ci_missing(cmds, ci):
@@ -90,79 +114,49 @@ def sharded_in_ci(cmd, runs):
     return shards and any(combine.fullmatch(r) for r in runs)
 
 
-def list_problems(cfg, dev_text, ci):
-    """-> [problem] where gates, the --ext gate and the CI workflow disagree (both directions of gates vs --ext; gates and gates_final vs CI)."""
-    gates = gate_subcommands(cfg["gates"])
-    ext = ext_subcommands(dev_text)
-    out = [f"`scripts/dev.sh {s}` is in gates but not in the --ext gate" for s in sorted(set(gates) - set(ext))]
-    out += [f"`scripts/dev.sh {s}` is in the --ext gate but not in gates" for s in sorted(set(ext) - set(gates))]
-    out += [f"CI runs no `{c}` of gates or gates_final" for c in ci_missing([g["cmd"] for g in cfg["gates"] + cfg["gates_final"]], ci)]
-    return out
+def list_problems(cfg, ci):
+    """-> [problem] per command of `gates` and `gates_final` in CFG that the workflow text CI does not run."""
+    return [f"CI runs no `{c}` of gates or gates_final" for c in ci_missing([g["cmd"] for g in cfg["gates"] + cfg["gates_final"]], ci)]
 
 
-class GateListsAgreeTest(unittest.TestCase):
-    def test_repo_gate_lists_agree(self):
-        self.assertEqual(list_problems(repo_cfg(), DEV_SH.read_text(), CI_YML.read_text()), [])
+@unittest.skipUnless(importlib.util.find_spec("yaml"), "this python has no PyYAML: run it with scripts/dev.sh pytest")
+class OneListTest(unittest.TestCase):
+    def setUp(self):
+        self.cfg, self.dev, self.ci = repo_cfg(), DEV_SH.read_text(encoding="utf-8"), CI_YML.read_text(encoding="utf-8")
 
-    def test_lockcheck_and_itest_are_in_the_lists(self):
-        cfg = repo_cfg()
-        dev = DEV_SH.read_text()
-        self.assertIn("lockcheck", gate_subcommands(cfg["gates"]))
-        self.assertIn("itest", gate_subcommands(cfg["gates_final"]))
-        self.assertIn("lockcheck", ext_subcommands(dev))
-        self.assertNotIn("itest", ext_subcommands(dev))
+    def test_ci_and_the_gates_run_the_list_and_no_check_of_their_own(self):
+        self.assertIn(CHECK_CMD, job_commands(self.ci))
+        self.assertEqual(own_checks(self.ci, self.dev), [])
+        self.assertEqual([g["cmd"] for g in self.cfg["gates"]], [CHECK_CMD])
+        self.assertEqual(list_problems(self.cfg, self.ci), [])
 
-    def test_drift_helper_reports_lockcheck_missing_from_gates(self):
-        # The CI drift helper and this check share the CI run lines: dropping the gate turns the CI line into drift.
-        cfg = copy.deepcopy(repo_cfg())
-        cfg["gates"] = [g for g in cfg["gates"] if g["cmd"] != "scripts/dev.sh lockcheck"]
-        d = make(cfg, CI_YML.read_text())
-        self.assertEqual(
-            drift(d, project(d)), ['CI runs `scripts/dev.sh lockcheck` (ci.yml) but no gate covers it; add ci_drift_ignore entry "scripts/dev.sh lockcheck"']
-        )
+    def test_every_listed_step_is_a_subcommand(self):
+        cases = {m.group(1) for m in map(CASE_LINE.match, self.dev.splitlines()) if m}
+        self.assertEqual([s for s in check_steps(self.dev) if s not in cases], [])
 
-
-class RemovedCommandTest(unittest.TestCase):
-    def test_removing_a_gates_entry_is_reported(self):
-        cfg, dev, ci = repo_cfg(), DEV_SH.read_text(), CI_YML.read_text()
-        for gate in cfg["gates"]:
-            with self.subTest(gate=gate["cmd"]):
-                mutant = copy.deepcopy(cfg)
-                mutant["gates"] = [g for g in cfg["gates"] if g["cmd"] != gate["cmd"]]
-                sub = gate_subcommands([gate])[0]
-                problems = list_problems(mutant, dev, ci)
-                self.assertTrue(any(f"`scripts/dev.sh {sub}`" in p for p in problems), problems)
-
-    def test_removing_an_ext_command_is_reported(self):
-        cfg, dev, ci = repo_cfg(), DEV_SH.read_text(), CI_YML.read_text()
-        for sub in ext_subcommands(dev):
-            with self.subTest(sub=sub):
-                call = f'"$root/scripts/dev.sh" {sub}'
-                self.assertEqual(dev.count(call), 1, call)
-                mutant = dev.replace(call, "true", 1)
-                problems = list_problems(cfg, mutant, ci)
-                self.assertTrue(any(f"`scripts/dev.sh {sub}`" in p for p in problems), problems)
-
-    def test_removing_a_ci_run_line_is_reported(self):
-        cfg, dev, ci = repo_cfg(), DEV_SH.read_text(), CI_YML.read_text()
-        for cmd in [g["cmd"] for g in cfg["gates"] + cfg["gates_final"]]:
-            if cmd.startswith(COV_PREFIX):  # sharded in CI: test_removing_a_coverage_shard_or_combine_line_is_reported
-                continue
+    def test_a_workflow_step_the_list_lacks_is_reported(self):
+        marker = f"run: {CHECK_CMD}\n"
+        self.assertEqual(self.ci.count(marker), 1)
+        for cmd, hint in (
+            ("scripts/dev.sh newscan", "add it to check_steps"),
+            ("npx eslint .", "add it to check_steps"),
+            ("scripts/dev.sh ccn", "check runs it already"),
+        ):
             with self.subTest(cmd=cmd):
-                line = f"- run: {cmd}\n"
-                self.assertEqual(ci.count(line), 1, line)
-                problems = list_problems(cfg, dev, ci.replace(line, "", 1))
-                self.assertIn(f"CI runs no `{cmd}` of gates or gates_final", problems)
+                [problem] = own_checks(self.ci.replace(marker, f"{marker}      - run: {cmd}\n"), self.dev)
+                self.assertIn(f"`{cmd}`", problem)
+                self.assertIn(hint, problem)
+
+    def test_a_workflow_without_the_check_is_reported(self):
+        self.assertIn(f"CI runs no `{CHECK_CMD}` of gates or gates_final", list_problems(self.cfg, self.ci.replace(f"run: {CHECK_CMD}\n", "run: true\n")))
 
     def test_removing_a_coverage_shard_or_combine_line_is_reported(self):
-        cfg, dev, ci = repo_cfg(), DEV_SH.read_text(), CI_YML.read_text()
-        [cmd] = [g["cmd"] for g in cfg["gates_final"] if g["cmd"].startswith(COV_PREFIX)]
+        [cmd] = [g["cmd"] for g in self.cfg["gates_final"] if g["cmd"].startswith(COV_PREFIX)]
         for flag in ("--shard", "--combine"):
             with self.subTest(flag=flag):
                 marker = f"run: {COV_PREFIX}{flag} "
-                self.assertEqual(ci.count(marker), 1, marker)
-                problems = list_problems(cfg, dev, ci.replace(marker, "run: true ", 1))
-                self.assertIn(f"CI runs no `{cmd}` of gates or gates_final", problems)
+                self.assertEqual(self.ci.count(marker), 1, marker)
+                self.assertIn(f"CI runs no `{cmd}` of gates or gates_final", list_problems(self.cfg, self.ci.replace(marker, "run: true ", 1)))
 
 
 class LockcheckVersionBumpTest(unittest.TestCase):

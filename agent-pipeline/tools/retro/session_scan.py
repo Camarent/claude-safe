@@ -37,6 +37,8 @@ def _result_size(c):
 def _scan_block(b, uses, big_reads, c):
     """One content block of a transcript record: remember tool_use inputs, tally searches, collect whole-file Reads of big results."""
     if b.get("type") == "tool_use":
+        if b.get("id") and b["id"] in uses:
+            return  # the same call in a second record of the log (session_totals.tool_uses)
         inp = b.get("input") or {}
         uses[b.get("id")] = (b.get("name"), inp)
         _count_search(inp.get("command") if isinstance(inp, dict) else None, b.get("name"), c)

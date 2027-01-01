@@ -8,6 +8,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile, execSync } = require('node:child_process');
 
+// the temp folder of this run: the browser profiles go below it, so the check for a browser left running does not see the run of another checkout
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'uxt-'));
+after(() => fs.rmSync(TMP, { recursive: true, force: true }));
+
 const BAD = `<!doctype html><title>bad</title><meta name=viewport content="width=device-width">
 <body style="margin:0;background:#fff"><div style="width:2000px;height:10px;background:#eee" id=wide></div>
 <button id=tiny style="width:20px;height:20px">x</button>
@@ -26,9 +30,8 @@ function serve() {
 }
 
 async function run(url) {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'uxt-'));
-  after(() => fs.rmSync(out, { recursive: true, force: true }));
-  const r = await new Promise((res) => execFile('node', [path.join(__dirname, 'ux_shots.js'), '--url', url, '--out', out], (e, so, se) => res({ status: e ? e.code : 0, stderr: se })));
+  const out = fs.mkdtempSync(path.join(TMP, 'out-'));
+  const r = await new Promise((res) => execFile('node', [path.join(__dirname, 'ux_shots.js'), '--url', url, '--out', out], { env: { ...process.env, TMPDIR: TMP } }, (e, so, se) => res({ status: e ? e.code : 0, stderr: se })));
   const f = fs.existsSync(out + '/findings.json') ? JSON.parse(fs.readFileSync(out + '/findings.json')) : [];
   return { r, out, f };
 }
@@ -51,7 +54,7 @@ test('detects each defect with right kind; clean page yields none; chrome gone',
   assert.strictEqual(good.r.status, 0, good.r.stderr);
   assert.deepStrictEqual(good.f.filter((x) => x.severity !== 'info'), []);
   let left = '';
-  try { left = execSync("pgrep -f '[u]ser-data-dir=.*uxs-' || true").toString().trim(); } catch {}
+  try { left = execSync(`pgrep -f '[u]ser-data-dir=${TMP}/' || true`).toString().trim(); } catch {}
   assert.strictEqual(left, '', 'chrome still running');
 });
 

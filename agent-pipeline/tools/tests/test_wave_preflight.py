@@ -165,7 +165,6 @@ class LauncherGuardTest(unittest.TestCase):
         cfg = {"launcher": LAUNCHER}
         self.assertIsNone(launcher_guard.check(cfg, {}, "run", True))
         self.assertIsNone(launcher_guard.check(cfg, {}, "status", False))
-        self.assertIsNone(launcher_guard.check(cfg, {}, "metrics", False))
 
     def test_cli_bare_run_exits_2_with_the_launcher_on_stderr(self):
         Path(self.d, "pipeline.json").write_text(json.dumps({"launcher": LAUNCHER}), encoding="utf-8")

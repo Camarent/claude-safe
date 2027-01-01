@@ -124,7 +124,7 @@ class RepoPipelineTest(unittest.TestCase):
         final = {g["name"]: g["cmd"] for g in self.repo_cfg[FINAL_GATES_KEY]}
         self.assertNotIn("cov", gates)
         self.assertEqual(final.get("cov"), "scripts/dev.sh cov --cov-xml coverage.xml")
-        self.assertEqual(gates, ["check", "dead", "sec", "ccn", "ruffbase", "nolit", "lockcheck"])
+        self.assertEqual(gates, ["check"])
 
     def test_cov_is_in_no_other_list_and_the_config_still_loads(self):
         names = [g["name"] for g in self.repo_cfg.get(MERGE_GATES_KEY) or []]

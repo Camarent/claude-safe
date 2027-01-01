@@ -73,7 +73,7 @@ class MetricsTest(unittest.TestCase):
         metrics.event(self.c, "context", files=7, skipped=False)
         (line,) = self.lines()
         self.assertEqual((line["ev"], line["stage"], line["files"], line["skipped"]), ("context", "s", 7, False))
-        self.assertEqual(metrics.aggregate(self.lines()), {})
+        self.assertEqual(metrics.session_totals(self.c.metrics), (0, 0))
 
     def test_total_line_counts_every_session_and_has_no_waves(self):
         metrics.session_line(self.c, "a1", "dev", "haiku", usage(0.5))
@@ -122,21 +122,12 @@ class MetricsTest(unittest.TestCase):
         append_jsonl(self.c.metrics, {"ev": "wave", "ts": "t", "stage": "s", "wave": 1, "sessions": 1, "cost_usd": 0.5})
         append_jsonl(self.c.metrics, {"ev": "total", "ts": "t", "stage": "s", "waves": 1, "sessions": 1, "cost_usd": 0.5})
         append_jsonl(self.c.metrics, session("a2", 0.25))
-        agg = metrics.aggregate(self.lines())
-        self.assertEqual((agg[("haiku", "dev")]["sessions"], agg[("haiku", "dev")]["cost_usd"]), (2, 0.75))
+        self.assertEqual(metrics.session_totals(self.c.metrics), (2, 0.75))
         events = [{"ev": EV_DISPATCH, "id": "a1", "role": "dev"}, {"ev": EV_DISPATCH, "id": "a2", "role": "dev"}]
         self.assertEqual(metrics.missing_sessions(events, self.lines()), [])
         metrics.total_line(self.c)
         total = self.lines()[-1]
         self.assertEqual((total["sessions"], total["cost_usd"]), (2, 0.75))
-
-    def test_aggregate_groups_by_model_and_agent(self):
-        metrics.session_line(self.c, "a1", "dev", "haiku", usage(0.5))
-        metrics.session_line(self.c, "a2", "dev", "haiku", usage(0.25))
-        metrics.session_line(self.c, "a3", "dev", "sonnet", usage(1.0))
-        agg = metrics.aggregate(self.lines())
-        self.assertEqual(set(agg), {("haiku", "dev"), ("sonnet", "dev")})
-        self.assertEqual((agg[("haiku", "dev")]["sessions"], agg[("haiku", "dev")]["cost_usd"]), (2, 0.75))
 
 
 if __name__ == "__main__":

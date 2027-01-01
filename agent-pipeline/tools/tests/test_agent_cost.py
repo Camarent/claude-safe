@@ -132,33 +132,9 @@ class AgentCostTest(unittest.TestCase):
         self.assertIn("assistant turns 1", out.getvalue())
 
 
-class MetricsAndPricesTest(unittest.TestCase):
+class PricesTest(unittest.TestCase):
     def setUp(self):
         self.dir = tracked_mkdtemp()
-
-    def _metrics(self):
-        path = os.path.join(self.dir, "metrics.jsonl")
-        base = {"ev": "session", "turns": 3, "input": 1000000, "output": 100000, "cache_read": 0, "cache_write": 0}
-        rows = [
-            {**base, "model": "claude-opus-5-5", "agent": "dev", "cost_usd": 6.5, "sid": "a"},
-            {**base, "model": "claude-opus-5-5", "agent": "dev", "cost_usd": 6.5, "sid": "b"},
-            {**base, "model": "mystery-9", "agent": "scout", "cost_usd": 1.0, "sid": "c"},
-            {"ev": "wave", "sessions": 3},
-        ]
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("\n".join(json.dumps(r) for r in rows) + "\n")
-        return path
-
-    def test_metrics_file_aggregates_per_model_agent(self):
-        out = io.StringIO()
-        with redirect_stdout(out):
-            self.assertEqual(agent_cost.main([self._metrics()]), 0)
-        text = out.getvalue()
-        self.assertIn("3 sessions", text)
-        self.assertIn("claude-opus-5-5", text)
-        self.assertIn("$   13.00", text)  # recorded, two opus sessions
-        self.assertIn("$   12.00", text)  # table: 2 x (1M * $4 + 0.1M * $20)
-        self.assertIn("ESTIMATE: no price row for mystery-9", text)
 
     def test_transcript_cost_by_model(self):
         path = os.path.join(self.dir, "t.jsonl")

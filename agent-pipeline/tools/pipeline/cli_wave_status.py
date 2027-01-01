@@ -1,11 +1,11 @@
-"""Status views of the wave driver: `cs-wave status` (a stage or a feature), `metrics` and the `--follow` loop. cli_wave re-exports these names."""
+"""Status views of the wave driver: `cs-wave status` (a stage or a feature) and the `--follow` loop. cli_wave re-exports these names."""
 
 import contextlib
 import os
 import re
 import time
 
-from . import graph, metrics, progress, step_state
+from . import graph, progress, step_state
 from .configuration import EV_SKIP, FOLLOW_IDLE_POLLS, FOLLOW_INTERVAL_S, STATUS_LINE_PASSED, STATUS_LINE_RUNNING_LIST, TASK_STATE_DONE, TASKS_FILE
 from .ctx import Ctx
 from .run import Run
@@ -172,16 +172,4 @@ def cmd_status(a) -> int:
         print(line)
     if getattr(a, "follow", False):
         return _follow_status(a, lines)
-    return 0
-
-
-def cmd_metrics(a) -> int:
-    c = Ctx(a)
-    for (m, ag), g in sorted(metrics.aggregate(read_jsonl(c.metrics)).items(), key=lambda kv: tuple(str(x) for x in kv[0])):
-        print(
-            f"{m}/{ag}: sessions={g['sessions']} turns={g['turns']} in={g['input']} out={g['output']} cache_read={g['cache_read']} "
-            f"cache_write={g['cache_write']} cost={g['cost_usd']:.4f} seconds={g['seconds']:.0f}"
-        )
-    wall, busy = metrics.busy_report(read_jsonl(c.log))
-    print(f"wall={wall / 60:.1f} min busy_average={busy:.2f}")
     return 0

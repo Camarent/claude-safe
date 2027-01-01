@@ -1,17 +1,11 @@
-"""pipeline/metrics.py busy_report and the `metrics` subcommand: wall time and busy average from stage event records (synthetic data)."""
+"""pipeline/metrics.py busy_report: wall time and busy average from stage event records (synthetic data)."""
 
-import argparse
-import contextlib
-import io
-import json
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_wave_status, metrics
-from pipeline.ctx import Ctx
-from tests.support.tmpdirs import tracked_mkdtemp
+from pipeline import metrics
 
 
 def dispatch(id_, t):
@@ -48,22 +42,6 @@ class BusyReportTest(unittest.TestCase):
 
     def test_empty_log_gives_zero(self):
         self.assertEqual(metrics.busy_report([]), (0.0, 0.0))
-
-
-class MetricsCommandTest(unittest.TestCase):
-    def setUp(self):
-        self.d = tracked_mkdtemp()
-        os.makedirs(os.path.join(self.d, ".work", "s"))
-        self.c = Ctx(argparse.Namespace(stage="s", dir=self.d))
-
-    def test_metrics_subcommand_prints_wall_minutes_and_busy_average(self):
-        with open(self.c.log, "w") as f:
-            for rec in [dispatch("a1", 0), dispatch("a2", 30), report("a1", 60), report("a2", 100)]:
-                f.write(json.dumps(rec) + "\n")
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            self.assertEqual(cli_wave_status.cmd_metrics(argparse.Namespace(stage="s", dir=self.d)), 0)
-        self.assertIn("wall=1.7 min busy_average=1.30", out.getvalue())
 
 
 if __name__ == "__main__":

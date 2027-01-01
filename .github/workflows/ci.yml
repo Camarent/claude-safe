@@ -28,7 +28,6 @@ jobs:
           git config --global user.email ci@example.invalid
           git config --global init.defaultBranch master
       - run: scripts/dev.sh sync
-      - run: scripts/dev.sh lockcheck
       - name: ripgrep and ctags for the binary-dependent tests (the image the Dockerfile builds ships both)
         run: |
           sudo apt-get update
@@ -43,26 +42,8 @@ jobs:
           echo "${GITLEAKS_SHA256_X64}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$HOME/.local/bin" gitleaks
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: scripts/dev.sh check
-      - run: test -z "$(scripts/dev.sh dead)"
-      - run: scripts/dev.sh sec
-      - run: scripts/dev.sh ccn
-      - run: scripts/dev.sh ruffbase
-      - run: scripts/dev.sh nolit
-      - run: scripts/dev.sh links
-      - name: shellcheck over the runner scripts
-        run: shellcheck --severity=warning run.sh entrypoint.sh scripts/*.sh
-      - name: hadolint over the Dockerfile (pinned release, checksum before run)
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
-          echo "56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010  $RUNNER_TEMP/hadolint" | sha256sum -c -
-          install -m 0755 "$RUNNER_TEMP/hadolint" "$HOME/.local/bin/hadolint"
-          hadolint --failure-threshold error Dockerfile
-      - name: node test for the UX shots helper
-        env:
-          NODE_OPTIONS: --experimental-websocket
-        run: node --test agent-pipeline/tools/test_ux_shots.js
-      - run: scripts/dev.sh itest
+      - name: every check (the list is check_steps in scripts/dev.sh; add a check there, not here)
+        run: scripts/dev.sh check
       - name: download the coverage shards
         if: success() && needs.cov-shard.result == 'success'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4

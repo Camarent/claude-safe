@@ -68,6 +68,9 @@
     "retro": {
       "script": "tools/retro/retro_numbers.py"
     },
+    "numbers": {
+      "script": "tools/retro/run_numbers.py"
+    },
     "ledger": {
       "script": "tools/retro/ledger.py"
     },

@@ -37,11 +37,8 @@ class GateCovExitTest(unittest.TestCase):
             config = json.load(f)
         names = [g["name"] for g in config["gates"]]
         final_names = [g["name"] for g in config["gates_final"]]
-        self.assertNotIn("test", names)
-        self.assertNotIn("cov", names)
-        for name in ("check", "dead", "sec", "ccn"):
-            self.assertIn(name, names)
-        self.assertEqual(final_names, ["cov", "links", "itest"])
+        self.assertEqual(names, ["check"])
+        self.assertEqual(final_names, ["cov"])
 
     def test_cov_exits_non_zero_on_failing_test(self):
         with tempfile.TemporaryDirectory() as d:

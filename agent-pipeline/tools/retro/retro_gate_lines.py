@@ -1,4 +1,4 @@
-"""Escalation-gate, review-round, block and phase-size lines for the stage retro. Moved out of retro_numbers unchanged; callers import the names from this module."""
+"""Escalation-gate, block and phase-size lines for the stage retro. Moved out of retro_numbers unchanged; callers import the names from this module."""
 
 import collections
 import contextlib
@@ -8,7 +8,6 @@ from pathlib import Path
 
 from pipeline.configuration import (
     MODEL_SONNET,
-    RETRO_ROUNDS_TAIL_FROM,
 )
 
 from retro.retro_waves import CTX_RECALL_MIN, json_lines
@@ -123,37 +122,6 @@ def blocked_lines(orch_path):
     if not n:
         return []
     return [f"BLOCKED reports {sum(n.values())}: " + ", ".join(f"{k} {n[k]}" for k in ("permission", "precondition", "defect"))]
-
-
-def _count_review_round(rounds, e):
-    """Counts reviewer report `e` as one round for its task, until that task's first PASS."""
-    r = rounds.setdefault(e["task"], {"n": 0, "ok": False})
-    if not r["ok"]:
-        r["n"] += 1
-        r["ok"] = e.get("verdict") == "PASS"
-
-
-def _rounds_distribution(done):
-    """`1: a, 2: b, 3+: c` for the round counts of the tasks that reached a PASS."""
-    return (
-        ", ".join(f"{k}: {sum(1 for n in done if n == k)}" for k in (1, 2))
-        + f", {RETRO_ROUNDS_TAIL_FROM}+: {sum(1 for n in done if n >= RETRO_ROUNDS_TAIL_FROM)}"
-    )
-
-
-def review_round_lines(orch_path):
-    """Retro line: reviewer reports per task until the first PASS (rounds-to-pass) and how many tasks never passed. [] when no reviewer report."""
-    if not orch_path or not os.path.exists(orch_path):
-        return []
-    rounds: dict = {}
-    for e in json_lines(orch_path):
-        if e.get("ev") == "report" and e.get("role") == "reviewer" and e.get("task"):
-            _count_review_round(rounds, e)
-    if not rounds:
-        return []
-    done = [r["n"] for r in rounds.values() if r["ok"]]
-    nopass = len(rounds) - len(done)
-    return [f"review rounds to first PASS over {len(rounds)} task(s): {_rounds_distribution(done)}; never passed: {nopass}"]
 
 
 def _has(after, ev, **kw):

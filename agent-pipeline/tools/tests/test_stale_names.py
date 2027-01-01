@@ -11,6 +11,7 @@ from pathlib import Path
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import stale_names
+from tests.support.ci_drift import check_steps
 
 TOOL = Path(TOOLS) / "stale_names.py"
 REPO = Path(TOOLS).parents[1]
@@ -61,10 +62,7 @@ class StaleNamesTest(unittest.TestCase):
         self.assertEqual(self.scan(REPO, stale_names.load_allow(stale_names.ALLOW_FILE)), [])
 
     def test_check_runs_links_and_stale(self):
-        lines = (REPO / "scripts" / "dev.sh").read_text(encoding="utf-8").splitlines()
-        check = next(line for line in lines if line.lstrip().startswith("check)"))
-        for step in ("links", "stale"):
-            self.assertIn(f" {step} ", check)
+        self.assertLessEqual({"links", "stale"}, set(check_steps((REPO / "scripts" / "dev.sh").read_text(encoding="utf-8"))))
 
     def test_dev_script_subcommand_needs_a_case(self):
         root = self.make_repo({"scripts/dev.sh": DEV, "docs/a.md": "Run `scripts/dev.sh check` or `scripts/dev.sh nope`.\n"})

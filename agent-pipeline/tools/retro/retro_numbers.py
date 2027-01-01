@@ -25,14 +25,12 @@ from pipeline.configuration import (
     METRICS_LOG,
     READ_ONLY_FLAG,
     RETRO_BIG_READ_CHARS,
-    SESS_LP_CALLS,
-    SESS_SEARCH_CALLS,
 )
 from pipeline.metrics import session_totals
 from pipeline.report_marks import retro_block
 from pipeline.util import append_jsonl, now
 
-from retro import lead_cost, ledger
+from retro import lead_cost, ledger, run_numbers
 from retro import retro_vibe_failures as vibe_failures
 from retro.retro_gate_lines import (
     blocked_lines,
@@ -41,14 +39,14 @@ from retro.retro_gate_lines import (
     prereview_lines,
     recall_lines,
     resolved_lines,
-    review_round_lines,
 )
 from retro.retro_shared_files import shared_lines
 from retro.retro_waves import json_lines, metrics_signals, wave_breakdown
-from retro.role_lines import GREP_MIN, NAV_SHARE, role_lines
 from retro.session_scan import scan
 from retro.top_costs import top_cost_signals
 
+GREP_MIN = 10  # grep/rg calls in one transcript before the local.py comparison matters
+NAV_SHARE = 0.3  # goal: at least this share of search calls (local.py vs grep) goes through local.py
 LEAD_CTX, AGENT_CTX = 150_000, 100_000
 TURN_CAPS = {"dev": 40, "reviewer": 40, "tester": 40, "web-tester": 40, "sec-auditor": 100, "arch-auditor": 100, "ux-reviewer": 100, "architect": 100}
 HEAVY = ("sec-auditor", "arch-auditor", "ux-reviewer", "architect")
@@ -141,19 +139,9 @@ def _before(r, since):
     return bool(since and r["first"] and r["first"] < since)
 
 
-def _with_session(r, rec):
-    """-> r with the stage and the SESS_* call counts of its metrics session record REC; r unchanged when REC is None or an old line lacks the keys."""
-    if rec:
-        r["stage"] = rec.get("stage") or ""
-        for k in (SESS_LP_CALLS, SESS_SEARCH_CALLS):
-            if k in rec:
-                r[k] = rec[k]
-    return r
-
-
-def _add_lead(sid, lead, since, rows, sig, sess):
+def _add_lead(sid, lead, since, rows, sig):
     """-> units of the lead log, or 0.0 when it is older than since (it still owns its in-stage subagents)."""
-    r = _with_session(scan(lead), sess.get(sid))
+    r = scan(lead)
     if _before(r, since):  # an old lead still owns its in-stage subagents
         return 0.0
     rows.append(("lead", "-", r))
@@ -161,16 +149,15 @@ def _add_lead(sid, lead, since, rows, sig, sess):
     return r["units"]
 
 
-def analyse(paths, since=0.0, sids=None, sess=None, repo=""):
+def analyse(paths, since=0.0, sids=None, repo=""):
     """-> (signals, rows, total units). REPO: only the stage's own sessions (SIDS) and those that worked in that folder count; "" counts all. SESS: metrics
     session records by sid; a headless session's lead row takes its stage and call counts."""
     sig: list[tuple[str, str]] = []
     rows: list[tuple[str, str, dict]] = []
     total, heavy = 0.0, 0.0
-    sess = sess or {}
     for sid, lead, agents in ledger.find_sessions(paths, sids):
-        if lead and (sid in sess or ledger.worked_in(lead, repo)):
-            total += _add_lead(sid, lead, since, rows, sig, sess)
+        if lead and (sid in (sids or ()) or ledger.worked_in(lead, repo)):
+            total += _add_lead(sid, lead, since, rows, sig)
         for path, meta in agents:
             if not ledger.worked_in(path, repo):
                 continue
@@ -323,13 +310,17 @@ def lead_agent_events(metrics_path, orch_path, paths):
     return out
 
 
-def _sessions_by_stage(metric_rows, first_stage):
-    """Metrics session records (rows already read from metrics.jsonl) per stage: the roles with no transcript take their sessions and cost from them."""
-    sessions: dict = {}
-    for r in metric_rows:
-        if r.get("ev") == "session":
-            sessions.setdefault(r.get("stage") or first_stage, []).append(r)
-    return sessions
+def _run_lines(orch, paths):
+    """The numbers of the run (cs-numbers) of the stage whose log is ORCH, its transcripts taken from PATHS; [] without a log."""
+    folder = os.path.dirname(os.path.abspath(orch)) if orch else ""
+    stages = run_numbers.load(folder) if folder else []
+    if not stages:
+        return []
+
+    def find(sid):
+        return next(filter(None, (ledger.find_transcript(sid, root) for root in paths)), None)
+
+    return [run_numbers.render([run_numbers.numbers(os.path.basename(folder), stages, find)]), ""]
 
 
 def main(argv=None):
@@ -342,29 +333,22 @@ def main(argv=None):
     ap.add_argument(READ_ONLY_FLAG, action="store_true", help="print only: do not append lead rows to metrics.jsonl")
     a = ap.parse_args(argv)
     m = a.metrics or (os.path.join(os.path.dirname(a.orch), METRICS_LOG) if a.orch else "")
-    metric_rows = _read_metrics(m)
-    sess = {str(r["sid"]): r for r in metric_rows if r.get("ev") == "session" and r.get("sid")}
     repo = ledger.repo_of(a.orch)
     leads = lead_cost.lead_paths(a.paths, repo)
-    sig, rows, total = analyse(a.paths, stage_start(a.orch), ledger.metrics_sids(m), sess, repo)
+    sig, rows, total = analyse(a.paths, stage_start(a.orch), ledger.metrics_sids(m), repo)
     if not a.read_only:
         lead_rows(m, a.orch, leads)
         lead_agent_events(m, a.orch, leads)
     digest = os.path.join(os.path.dirname(m), "retro", "retro-digest.md") if m else ""
     costs = top_cost_signals(os.path.dirname(a.orch)) if a.orch else []
     text = render(costs + sig + metrics_signals(m) + digest_check(m, digest), rows, total)
-    first_stage = _stage_of(metric_rows)
-    by_stage: dict = {first_stage: []}  # the first stage always gets its role lines, even with no rows
-    for kind, desc, r in rows:  # each row labelled with its own session's stage; rows without one get the first stage of metrics.jsonl
-        by_stage.setdefault(r.get("stage") or first_stage, []).append((kind, desc, r))
     text = "\n".join(
         [
             text,
-            *role_lines(by_stage, _sessions_by_stage(metric_rows, first_stage)),
+            *_run_lines(a.orch, a.paths),
             *_stage_lead_lines(a.orch, leads),
             *wave_breakdown(m),
             *prereview_lines(a.orch),
-            *review_round_lines(a.orch),
             *gate_lines(a.orch),
             *resolved_lines(a.orch),
             *blocked_lines(a.orch),

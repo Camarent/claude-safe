@@ -157,7 +157,7 @@ Terse output: all agents except docs-writer, publisher, fixer and plan-reviewer 
 If an agent is refused by the classifier several times in a row inside a job worktree, the lead may try those separate small edits or commands itself, one at a time (pre-authorised); the agent does the rest. No workarounds via scripts, sed or python batches, or foreign paths; if the lead is refused too, stop and tell the owner.
 
 ## Cost
-Per run: `cs-agent-cost <log> --top N`. Per task, per model, with retries and cost per completed task: `cs-ledger <repo-or-logs-dir>` (at block end and after any stuck round; paste the 5-line summary into the stage retro).
+Per feature, finished or running: `cs-numbers <feature> [<second feature>]` (cost, time, merges, reviews, stops; see "Run numbers" in `practices/orch-pipeline.md`). Per session log: `cs-agent-cost <log> --top N`. Per task, per model, with retries and cost per completed task: `cs-ledger <repo-or-logs-dir>` (at block end and after any stuck round; paste the 5-line summary into the stage retro).
 
 ## Early plan
 With the `early_plan` setting on, the next phase is planned while the current one runs. The lead sees an `early-plan` metrics event for each early planner run. A phase with an early plan record that is not accepted does not start: the start gate prints `early plan record in stage folder <dir>, the stage does not start: the early plan is not accepted`. The recheck at phase start settles the record first, so that message stays only when the record remains. Setting: `early_plan` (off by default; see [settings](../docs/modules/settings.md)).

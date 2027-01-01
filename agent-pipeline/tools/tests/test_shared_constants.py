@@ -13,7 +13,7 @@ sys.path.insert(0, TESTS)
 from repo_layout import repo_root
 
 ROOT = repo_root(__file__)
-FEATURE_RETRO = os.path.join(ROOT, "agent-pipeline", "tools", "retro", "feature_retro.py")
+STOP_CAUSES = os.path.join(ROOT, "agent-pipeline", "tools", "retro", "stop_causes.py")
 SERVECTL = os.path.join(ROOT, "agent-pipeline", "tools", "servectl.py")
 
 from pipeline import cli_retry, cli_wave_ask, configuration, preflight, session_procs, verify_retry, vibe_prompt
@@ -33,9 +33,9 @@ class TestSharedConstants(unittest.TestCase):
         self.assertIs(vibe_prompt.LP_LINE, configuration.LP_LINE)
 
     def test_ask_path_re_is_one_object_in_configuration(self):
-        feature_retro = _load("feature_retro_shared", FEATURE_RETRO)
+        stop_causes = _load("stop_causes_shared", STOP_CAUSES)
         self.assertIs(cli_wave_ask.ASK_PATH_RE, configuration.ASK_PATH_RE)
-        self.assertIs(feature_retro.ASK_PATH_RE, configuration.ASK_PATH_RE)
+        self.assertIs(stop_causes.ASK_PATH_RE, configuration.ASK_PATH_RE)
 
     def test_blocked_file_is_one_object_in_configuration(self):
         self.assertIs(preflight.BLOCKED_FILE, configuration.BLOCKED_FILE)

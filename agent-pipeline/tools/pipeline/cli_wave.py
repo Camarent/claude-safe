@@ -1,7 +1,7 @@
 """Pure-Python wave driver: replaces the lead session. Loops `orch.py next`/`report`, runs each dispatch as a fresh headless claude session.
 
     cs-wave run --stage S [--dir .] [--max-dispatches 60] [--max-budget-usd N] [--dry-run [--stub task-1:dev=BLOCKED]]
-    cs-wave status|metrics --stage S [--dir .]   status --follow keeps printing the lines that change until the stage is idle
+    cs-wave status --stage S [--dir .]   --follow keeps printing the lines that change until the stage is idle
     cs-wave feature --feature F [--dir .] [--dry-run]   a big plan, phase after phase (pipeline/cli_feature.py)
 
 Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS;
@@ -50,7 +50,7 @@ from .cli_wave_ask import known_steps
 from .cli_wave_dry import dry_walk
 from .cli_wave_lock import release_lock, take_lock
 from .cli_wave_recover import recover_unreported, release_unstarted
-from .cli_wave_status import cmd_metrics, cmd_status
+from .cli_wave_status import cmd_status
 from .configuration import (
     BLOCKED_FILE,
     ENV_BACKLOG_BATCH,
@@ -461,7 +461,6 @@ def _run_entry(a, ap: argparse.ArgumentParser) -> int:
 def main(argv=None, extra_commands=(), session=None, host=None, reexec=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    add_subcommand(sub, "metrics", cmd_metrics)
     status = add_subcommand(sub, "status", cmd_status)
     status.add_argument("--follow", action="store_true", help="keep printing the status lines that change until the stage is idle")
     p = add_subcommand(sub, "run", cmd_run, stage_required=False)

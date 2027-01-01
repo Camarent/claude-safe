@@ -2,8 +2,12 @@
 
 import glob
 import os
+import sys
 import tempfile
 import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests.support.ci_drift import check_steps
 
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
 
@@ -122,9 +126,9 @@ class AgentRules(unittest.TestCase):
         self.assertIn("Do not run the full suite or a full gate", read(os.path.join(AGENTS, "dev.md")))
 
     def test_check_case_runs_the_agent_cap_test(self):
-        lines = read(DEV_SCRIPT).splitlines()
-        check_line = next(line for line in lines if line.lstrip().startswith("check)"))
-        self.assertIn(" agentcap ", check_line)
+        text = read(DEV_SCRIPT)
+        lines = text.splitlines()
+        self.assertIn("agentcap", check_steps(text))
         self.assertTrue([line for line in lines if line.startswith("  agentcap)") and "pytest agent-pipeline/tools/tests/test_agent_rules.py" in line])
 
     def test_architect_measure_needs_and_test_wrap_rules(self):
