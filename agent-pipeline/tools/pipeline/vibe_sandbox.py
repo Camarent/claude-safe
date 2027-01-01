@@ -8,7 +8,7 @@ No rule hides a path by name: a folder that is not mounted does not exist inside
   listed outputs to their place.
 
 Writable: the worktree, the output dir of the run and the session's Vibe home. The scratch dir is readable, and what the session writes there is dropped.
-In the main checkout the work folder and the job worktrees of others are read-only. The git folder is a private stand-in
+The main checkout is read-only, but for a session whose brief has it commit there (vibe_main). The git folder is a private stand-in
 (vibe_git_box); only the new commits of the session's branch come back. The report and the listed outputs are written to a private layer over
 their folder. Only these files leave it, so no other file of the work folder can change. Gate runs of the session are not taken over.
 LIMIT: the pipeline later runs the project's tests on the worktree outside the sandbox.
@@ -30,7 +30,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from . import gitx, vibe_git_box, worktree_base
+from . import gitx, vibe_git_box, vibe_main, worktree_base
 from .configuration import (
     ENV_AGENT_KIND,
     ENV_OUTPUT_FILES,
@@ -50,11 +50,9 @@ from .configuration import (
 from .configuration.vibe_sandbox import (
     SANDBOX_CACHE_DIRS,
     SANDBOX_CMD,
-    SANDBOX_COMMIT_AGENTS,
     SANDBOX_EMPTY_DIRS,
     SANDBOX_END_WAIT_S,
     SANDBOX_GIT_KEYS,
-    SANDBOX_IN_PLACE_AGENTS,
     SANDBOX_MAIN_READ_ONLY,
     SANDBOX_PIPELINE_PARTS,
     SANDBOX_PLAN_FILE_RE,
@@ -226,14 +224,14 @@ def _git_settings(mounts, box, private) -> None:
         mounts.file(path, os.path.join(box.home, GIT_CONFIG_NAME))
 
 
-def _own_files(box, main) -> list[str]:
-    """-> the files in read-only folders the session may write: its reports, the input file of each and the listed outputs."""
+def _own_files(box, read_only) -> list[str]:
+    """-> the files in the READ_ONLY folders, or outside the worktree and the scratch dir, that the session may write: its reports, the input file of each
+    and the listed outputs."""
     reports = [name for report in box.reports for name in (report, report_input_path(report))]
     files = [os.path.abspath(p) for p in (*reports, *(o for o in box.outputs if not protected_output(o)))]
     worktree, scratch = os.path.abspath(box.worktree), os.path.abspath(box.scratch)
-    closed = [os.path.join(worktree, name) for name in SANDBOX_MAIN_READ_ONLY] if main else []
     inside = vibe_git_box.inside
-    return [p for p in files if not inside(p, scratch) and (not inside(p, worktree) or any(inside(p, c) for c in closed))]
+    return [p for p in files if not inside(p, scratch) and (not inside(p, worktree) or any(inside(p, c) for c in read_only))]
 
 
 def _layers(mounts, folders, private) -> dict[str, str]:
@@ -288,34 +286,14 @@ def _roots(box) -> list[str]:
     return list(dict.fromkeys([*found, *([os.path.dirname(common)] if common else [])]))
 
 
-def _session_dirs(mounts, box) -> None:
-    """The folders the session was given. The settings and hooks of its Vibe home are read-only, so it cannot switch its own rules off."""
+def _session_dirs(mounts, box, writable) -> None:
+    """The folders the session was given. The settings and hooks of its Vibe home are read-only, so it cannot switch its own rules off.
+    WRITABLE: whether it may change the files of its worktree."""
     worktree = os.path.abspath(box.worktree)
     mounts.bind(RO, [d for d in box.read_dirs if not vibe_git_box.inside(os.path.abspath(d), worktree)])
-    mounts.bind(RW, [box.worktree, box.outdir, box.job_home, *box.logs])
+    mounts.bind(RW if writable else RO, [worktree])
+    mounts.bind(RW, [box.outdir, box.job_home, *box.logs])
     mounts.bind(RO, box.read_only)
-
-
-@contextlib.contextmanager
-def _closed(mounts, worktree) -> Generator[None]:
-    """Show the work folder and the job worktrees of the main checkout WORKTREE read-only. A missing one is made for the time of the session, or the
-    session could make its own; the driver may put files there meanwhile."""
-    places = [p for name in SANDBOX_MAIN_READ_ONLY if not os.path.islink(p := os.path.join(worktree, name))]
-    made = [p for p in places if not os.path.exists(p)]
-    for path in made:
-        os.mkdir(path)
-    mounts.bind(RO, places)
-    try:
-        yield
-    finally:
-        for path in made:
-            with contextlib.suppress(OSError):  # not empty: the driver uses it now
-                os.rmdir(path)
-
-
-def _commits(box) -> bool:
-    """True when a session in the main checkout commits there by its brief: the docs writer, and a dev of a project without job worktrees."""
-    return box.agent in SANDBOX_COMMIT_AGENTS or (box.agent in SANDBOX_IN_PLACE_AGENTS and not project(box.worktree).get("worktrees"))
 
 
 def _workers() -> list[str]:
@@ -365,11 +343,31 @@ def private_parent(writable) -> str:
     return SANDBOX_TMP_DIR if any(vibe_git_box.inside(parent, os.path.realpath(p)) for p in writable) else parent
 
 
+class Scope(NamedTuple):
+    """What a session may change of its worktree: the checkouts FOUND there, whether it may write (WRITABLE) and commit, whether that is the main checkout
+    (IN_PLACE), and the folders CLOSED to it."""
+
+    found: list[vibe_git_box.Checkout]
+    writable: bool
+    in_place: bool
+    closed: list[str]
+
+
+def _scope(box, worktree, roots) -> Scope:
+    found = vibe_git_box.checkouts(worktree, roots)
+    linked = bool(found) and found[0].linked
+    in_place = bool(found) and not linked and vibe_main.commits(box.agent, worktree)
+    if linked:
+        return Scope(found, writable=True, in_place=False, closed=[])
+    closed = [os.path.join(worktree, name) for name in SANDBOX_MAIN_READ_ONLY] if in_place else [worktree]
+    return Scope(found, writable=in_place, in_place=in_place, closed=closed)
+
+
 @contextlib.contextmanager
 def entered(box) -> Generator[Start]:
     """The start of the vibe command of BOX inside its sandbox. When it is over, in this order: every process in it has ended, the `.git` entries the
     session made are gone, its report, listed outputs and plan files are in their place, and its new commits are on their branches. A session in the main
-    checkout whose agent has no commit to make (_commits) leaves its branch alone.
+    checkout whose agent has no commit to make there (vibe_main.commits) can change no other file of it and leaves its branch alone.
     Raises SandboxError when the session left a branch the pipeline does not take over."""
     worktree = os.path.abspath(box.worktree)
     read_end, write_end = os.pipe()
@@ -379,22 +377,24 @@ def entered(box) -> Generator[Start]:
         tempfile.TemporaryDirectory(prefix="vibe-box-", dir=private_parent((box.worktree, box.scratch))) as private,
     ):
         mounts, roots = Mounts(), _roots(box)
-        found = vibe_git_box.checkouts(worktree, roots)
-        main = not (found and found[0].linked)
-        strays = vibe_git_box.Strays(worktree, found, SANDBOX_MAIN_READ_ONLY if main else ())
+        scope = _scope(box, worktree, roots)
+        changed = scope.found if scope.writable else []
+        strays = vibe_git_box.Strays(worktree, changed, scope.closed, bare=scope.in_place)
         _system(mounts, box.home)
         _toolchain(mounts, box, roots)
         _project_files(mounts, box, roots)
-        _session_dirs(mounts, box)
+        _session_dirs(mounts, box, scope.writable)
         mounts.bind(RO, [p for p in strays.before if not os.path.islink(p)])
-        files, plan = _own_files(box, main), _plan_top(box.plan_folder)
+        guard = vibe_main.hook_guard(worktree, scope.found[0].common) if scope.in_place else vibe_main.HookGuard(worktree)
+        files, plan = _own_files(box, scope.closed), _plan_top(box.plan_folder)
         scratch = os.path.abspath(box.scratch)
-        uppers = _layers(mounts, {*map(os.path.dirname, files), scratch, *([plan] if plan else [])}, private)
-        boxes = _git(mounts, box, private, found)
+        uppers = _layers(mounts, {*map(os.path.dirname, files), *filter(None, (scratch, plan))}, private)
+        boxes = _git(mounts, box, private, scope.found)
         _git_settings(mounts, box, private)
-        vibe_git_box.mark(found, (worktree, os.path.abspath(box.scratch)))
-        taken = boxes if not main or _commits(box) else []
-        with _closed(mounts, worktree) if main else contextlib.nullcontext():
+        shut = vibe_main.shut(scope.closed, guard) if scope.in_place else []
+        with vibe_main.present(shut), vibe_git_box.marked(changed, (worktree, scratch), os.path.basename(private)):
+            mounts.bind(RW, guard.pinned)
+            mounts.bind(RO, shut)
             options = [*_workers(), "--info-fd", str(told.fileno()), "--chdir", worktree, "--"]
             try:
                 yield Start([*_command(mounts, box.home), *options], (told.fileno(),))
@@ -402,10 +402,10 @@ def entered(box) -> Generator[Start]:
                 told.close()
                 _wait_for_end(info)
                 strays.clear()
+                guard.check()
                 _keep(files, uppers)
-                if plan:
-                    _keep_plan(plan, uppers[plan])
-                for git in taken:
+                _keep_plan(plan, uppers.get(plan, ""))
+                for git in boxes if scope.writable else ():
                     git.take_over()
 
 

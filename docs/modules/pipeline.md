@@ -53,6 +53,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
 - [vibe_sandbox.py](../../agent-pipeline/tools/pipeline/vibe_sandbox.py) - the bubblewrap sandbox around a Vibe session; its folder lists are in [configuration/vibe_sandbox.py](../../agent-pipeline/tools/pipeline/configuration/vibe_sandbox.py).
 - [vibe_git_box.py](../../agent-pipeline/tools/pipeline/vibe_git_box.py) - the private git folder of a sandboxed Vibe session; after it, only the new commits of its branch are taken over.
+- [vibe_main.py](../../agent-pipeline/tools/pipeline/vibe_main.py) - what such a session may change in the main checkout, and the guard of the project's hooks there.
 - [vibe_behaviour.py](../../agent-pipeline/tools/pipeline/vibe_behaviour.py) - the Vibe bash rules that are not about paths (commit, push, test runs).
 - [worktree_marks.py](../../agent-pipeline/tools/pipeline/worktree_marks.py) - merged and review state of a job worktree.
 - [worktree_refresh.py](../../agent-pipeline/tools/pipeline/worktree_refresh.py) - refresh of a job worktree onto its stage branch.

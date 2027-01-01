@@ -9,12 +9,13 @@ Everything else the session did to its git folder is thrown away with it.
 - Strays: the `.git` entries of the worktree that are none of its checkouts. One the session made or replaced is removed when it ends.
 """
 
+import contextlib
 import os
 import re
 import shutil
 import stat
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
 from dataclasses import dataclass
 
 from . import gitx, worktree_base
@@ -240,12 +241,23 @@ def privates(folder, found) -> list[Private]:
     return [Private(folder, n, [c for c in found if c.common == common]) for n, common in enumerate(commons)]
 
 
-def mark(found, writable) -> None:
-    """Record in the git folder of each checkout of FOUND that a session worked there and which folders it could WRITE: gitx then runs no hook from
-    them and no monitor program. For a main checkout that is the common git folder. The folders of earlier sessions stay."""
+@contextlib.contextmanager
+def marked(found, writable, name) -> Generator[None]:
+    """Record in the git folder of each checkout of FOUND that a session works there: gitx then runs no monitor program and accepts no bare repo in the tree.
+    In a linked worktree the mark stays and names the folders the session could write: gitx then runs no hook from them. In the main checkout, where the
+    hooks are read-only for the session, it goes when the session has ended; NAME tells the marks of sessions at the same time apart."""
+    own = [os.path.join(c.own, f"{SESSION_MARK}-{name}") for c in found if not c.linked]
+    for path in own:
+        _write(path, "")
     for c in found:
-        path = os.path.join(c.own, SESSION_MARK)
-        _write(path, "".join(f"{folder}\n" for folder in sorted({*_text(path).splitlines(), *writable})))
+        if c.linked:
+            path = os.path.join(c.own, SESSION_MARK)
+            _write(path, "".join(f"{folder}\n" for folder in sorted({*_text(path).splitlines(), *writable})))
+    try:
+        yield
+    finally:
+        for path in own:
+            remove(path)
 
 
 def remove(path) -> None:
@@ -259,12 +271,12 @@ def remove(path) -> None:
 class Strays:
     """The `.git` entries in WORKTREE that belong to none of the checkouts FOUND: (device, inode) of each before the session."""
 
-    def __init__(self, worktree, found: Iterable[Checkout], read_only=()) -> None:
-        """READ_ONLY: the names right below WORKTREE the session cannot change; they are not searched."""
+    def __init__(self, worktree, found: Iterable[Checkout], read_only=(), bare=False) -> None:
+        """READ_ONLY: the folders the session cannot change; they are not searched. BARE: also find git folders with another name, by their `HEAD`."""
         self.worktree = worktree
         self.checkouts = list(found)
         self._own = {os.path.join(c.path, DOT_GIT) for c in self.checkouts}
-        self._skipped = {os.path.join(worktree, name) for name in read_only}
+        self._skipped, self._bare = set(read_only), bare
         self.before, closed = self._scan()
         if closed:
             raise SandboxError(f"{closed[0]} cannot be searched for git folders")
@@ -278,14 +290,20 @@ class Strays:
                 closed.append(error.filename)
 
         for folder, dirs, files in os.walk(self.worktree, onerror=failed):
-            dot = os.path.join(folder, DOT_GIT)
-            if DOT_GIT in (*dirs, *files) and dot not in self._own:
-                try:
-                    info = os.lstat(dot)
-                    found[dot] = (info.st_dev, info.st_ino)
-                except OSError as error:
-                    failed(error)
-            dirs[:] = [d for d in dirs if d != DOT_GIT and os.path.join(folder, d) not in self._skipped]
+            if folder in self._skipped:
+                dirs[:] = []
+                continue
+            names = [DOT_GIT] if DOT_GIT in (*dirs, *files) else []
+            if self._bare and "HEAD" in files and ("commondir" in files or {"objects", "refs"} <= set(dirs)):
+                names.append("HEAD")
+            for dot in (os.path.join(folder, name) for name in names):
+                if dot not in self._own:
+                    try:
+                        info = os.lstat(dot)
+                        found[dot] = (info.st_dev, info.st_ino)
+                    except OSError as error:
+                        failed(error)
+            dirs[:] = [d for d in dirs if d != DOT_GIT]
         return found, closed
 
     def _opened(self) -> tuple[dict[str, tuple[int, int]], list[str]]:

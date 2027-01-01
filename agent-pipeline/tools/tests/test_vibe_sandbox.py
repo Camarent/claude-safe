@@ -134,8 +134,8 @@ class MountsTest(TreeCase):
 
     def test_a_session_of_the_main_checkout_cannot_change_hooks_or_the_jobs_of_others(self):
         kinds = self.mounted(worktree=str(self.proj))
-        for place in (".git/hooks", ".wt", ".work"):
-            self.assertEqual(kinds[str(self.proj / place)], "--ro-bind", place)
+        self.assertEqual(kinds[str(self.proj)], "--ro-bind")
+        self.assertEqual(kinds[str(self.proj / ".git/hooks")], "--ro-bind")
 
 
 class ProbeTest(unittest.TestCase):
@@ -388,17 +388,20 @@ class EscapeTest(TreeCase):
         """A session in the main checkout."""
         return self.inside(script, **{"worktree": str(self.proj), **over})
 
-    def test_a_session_of_the_main_checkout_changes_only_its_own_files_of_the_work_folder(self):
-        stage, other = self.proj / ".work/s", self.reports / "report-u.md"
+    def test_a_session_of_the_main_checkout_changes_only_its_own_files(self):
+        """The source files only change for a session whose brief has it commit there."""
+        stage, other, source = self.proj / ".work/s", self.reports / "report-u.md", self.proj / "a.txt"
         listed = stage / "notes.md"
         (stage / "TASKS.md").write_text("tasks\n")
         other.write_text("other\n")
-        script = "echo F > .work/s/reports/report-u.md; echo F > .work/s/TASKS.md; mkdir .work/new; echo F > .work/backlog.md; mv .work w"
-        done = self.main(f"{script}; echo r > .work/s/reports/report-t.md; echo n > .work/s/notes.md; echo c > code.txt", outputs=(str(listed),))
-        self.assertEqual(
-            [p.read_text() for p in (other, stage / "TASKS.md", self.report, listed, self.proj / "code.txt")], ["other\n", "tasks\n", "r\n", "n\n", "c\n"]
-        )
-        self.assertEqual((os.listdir(self.proj / ".work"), (self.proj / "w").exists()), (["s"], False), done.stderr)
+        script = "echo F > .work/s/reports/report-u.md; echo F > .work/s/TASKS.md; mkdir .work/new; echo F > .work/new.md; mv .work w"
+        script += f"; echo t > {self.scratch}/t && cat {self.scratch}/t; echo r > .work/s/reports/report-t.md; echo n > .work/s/notes.md; echo c > a.txt; echo c > new.txt"
+        for agent, text in (("", "needle\n"), ("plan-reviewer", "needle\n"), ("architect", "needle\n"), ("docs-writer", "c\n")):
+            with self.subTest(agent):
+                done = self.main(script, outputs=(str(listed),), agent=agent)
+                self.assertEqual([p.read_text() for p in (other, stage / "TASKS.md", self.report, listed)], ["other\n", "tasks\n", "r\n", "n\n"])
+                self.assertEqual((source.read_text(), (self.proj / "new.txt").exists()), (text, agent == "docs-writer"), done.stderr)
+                self.assertEqual((os.listdir(self.proj / ".work"), (self.proj / "w").exists(), done.stdout), (["s"], False, "t\n"))
 
     def test_a_plan_review_writes_the_report_its_environment_names(self):
         env = {ENV_REPORT_FILES: str(self.report), ENV_SCRATCH_DIR: str(self.scratch), "VIBE_HOME": str(self.out)}
@@ -423,7 +426,7 @@ class EscapeTest(TreeCase):
     def test_a_session_of_a_main_checkout_without_job_worktrees_cannot_make_their_record(self):
         git(self.proj, "worktree", "remove", "--force", str(self.worktree))
         shutil.rmtree(self.proj / ".wt")
-        done = self.main("mkdir -p .wt/s; echo {} > .wt/s/manifest.json; mv .wt w; mkdir .wt")
+        done = self.main("mkdir -p .wt/s; echo {} > .wt/s/manifest.json; mv .wt w; mkdir .wt", agent="docs-writer")
         self.assertIn("Read-only file system", done.stderr)
         self.assertEqual([(self.proj / name).exists() for name in (".wt", "w")], [False, False])
 

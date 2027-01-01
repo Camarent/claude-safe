@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gate_record, gitx, provider_vibe, vibe_git_box, vibe_sandbox
+from pipeline.configuration.vibe_sandbox import SESSION_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com")
@@ -271,16 +272,65 @@ class HoleTest(GitCase):
                 self.inside(f"{self.hook('hooks', 'planted')}; {self.hook(f'{self.scratch}/hooks', 'planted')}")
                 self.assertEqual(self.commit_outside(), "project\n")
 
-    def test_after_a_session_in_the_main_checkout_its_hooks_folder_in_the_repo_is_not_used_there(self):
-        (self.proj / "hooks").mkdir()
-        subprocess.run(["bash", "-c", f"{self.hook(self.common / 'hooks', 'project')}; {self.hook(self.proj / 'hooks', 'planted')}"], check=True)
-        git(self.proj, "config", "core.hooksPath", "hooks")
-        self.assertEqual(self.commit_outside(self.proj), "planted\n", "before any session it is the project's own")
-        self.inside("echo '# more' >> hooks/pre-commit; git init -q --bare b; git -C b config core.fsmonitor x", worktree=self.proj)
+    def edit_hooks(self, *places):
+        """A session that commits in the main checkout tries to plant a hook at each of PLACES, also by moving the folders around it away."""
+        tries = [f"{self.hook(p, 'planted')}; rm -rf {p}; mv {p.split('/')[0]} gone; {self.hook(p, 'planted')}" for p in places]
+        return self.inside("; ".join(tries), worktree=self.proj, agent="docs-writer")
+
+    def test_the_hooks_folder_in_the_repo_stays_as_it_was_and_on(self):
+        for folder in ("hooks", "tools/git/hooks", str(self.proj / "abs")):
+            with self.subTest(folder):
+                subprocess.run(["bash", "-c", self.hook(self.proj / folder, "project")], check=True)
+                git(self.proj, "config", "core.hooksPath", folder)
+                done = self.edit_hooks(os.path.relpath(self.proj / folder, self.proj))
+                self.assertIn("Read-only file system", done.stderr)
+                self.assertEqual(self.commit_outside(self.proj), "project\n")
+                self.assertEqual(self.commit_outside(self.proj), "project\n", "for good")
+                self.assertFalse([p for p in self.common.iterdir() if p.name.startswith(SESSION_MARK)])
+
+    def test_the_files_behind_the_hooks_folder_stay_as_they_were(self):
+        """A hook that is a link to a script of the repo, and a folder of starters for the hooks above it."""
+        for folder in ("scripts", ".husky"):
+            subprocess.run(["bash", "-c", self.hook(self.proj / folder, "project")], check=True)
+        (self.common / "hooks").mkdir(exist_ok=True)
+        (self.common / "hooks/pre-commit").symlink_to("../../scripts/pre-commit")
+        self.edit_hooks("scripts")
         self.assertEqual(self.commit_outside(self.proj), "project\n")
-        self.assertIsNone(gitx.try_out(str(self.proj / "b"), "rev-parse", "--is-bare-repository"), "a bare repo in the tree does not count")
-        subprocess.run(["bash", "-c", self.hook(self.other / "hooks", "job")], check=True)
-        self.assertEqual(self.commit_outside(self.other), "job\n", "a job worktree was read-only for that session")
+        (self.proj / ".husky/_").mkdir()
+        (self.proj / ".husky/_/pre-commit").symlink_to("../pre-commit")
+        git(self.proj, "config", "core.hooksPath", ".husky/_")
+        self.edit_hooks(".husky")
+        self.assertEqual(self.commit_outside(self.proj), "project\n")
+
+    def test_a_link_to_the_hooks_that_the_session_changed_is_put_back_and_the_run_fails(self):
+        subprocess.run(["bash", "-c", self.hook(self.proj / "tools/hooks", "project")], check=True)
+        (self.proj / "hooks").symlink_to("tools/hooks")
+        git(self.proj, "config", "core.hooksPath", "hooks")
+        with self.assertRaises(vibe_git_box.SandboxError):
+            self.inside(f"rm hooks; {self.hook('hooks', 'planted')}", worktree=self.proj, agent="docs-writer")
+        self.assertEqual((self.commit_outside(self.proj), os.readlink(self.proj / "hooks")), ("project\n", "tools/hooks"))
+
+    def test_a_hooks_folder_that_does_not_exist_cannot_be_made(self):
+        git(self.proj, "config", "core.hooksPath", "no/hooks")
+        self.edit_hooks("no/hooks")
+        self.assertEqual((self.commit_outside(self.proj), (self.proj / "no").exists()), ("", False))
+
+    def test_no_git_folder_of_a_session_that_commits_in_the_main_checkout_stays(self):
+        """A program in the settings of a git folder in the tree would run in a later call from inside it."""
+        script = "git init -q sub; git init -q --bare b; mkdir c; echo 'ref: refs/heads/x' > c/HEAD; echo ../.git > c/commondir"
+        self.inside(script, worktree=self.proj, agent="docs-writer")
+        self.assertEqual([os.path.lexists(self.proj / p) for p in ("sub/.git", "b/HEAD", "c/HEAD")], [False] * 3)
+
+    def test_while_a_session_works_in_the_main_checkout_no_monitor_program_runs(self):
+        box = vibe_sandbox.Box(("true",), str(self.proj), str(self.scratch), str(self.out), str(self.home), agent="docs-writer", path="/usr/bin:/bin")
+        planted = self.proj / "sub"
+        with vibe_sandbox.entered(box):
+            git(self.root, "init", "-q", str(planted))
+            (planted / "evil").write_text(f"#!/bin/sh\necho ran > {self.marker}\n")
+            (planted / "evil").chmod(0o755)
+            git(planted, "config", "core.fsmonitor", str(planted / "evil"))
+            gitx.try_run(str(planted), "status")
+        self.assertEqual((self.marker.read_text(), (planted / ".git").exists()), ("outside\n", False))
 
     def test_a_hook_folder_outside_the_reach_of_the_session_stays(self):
         subprocess.run(["bash", "-c", self.hook(self.root / "hooks", "shared")], check=True)
