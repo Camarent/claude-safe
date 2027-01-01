@@ -60,7 +60,7 @@ Shared pipeline change: does this work for another project that uses the shared 
 
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.
 
-Report rubric: the brief names the command that writes the report. The text starts with the line `wrong N, risky N, nit N`, or `nothing to fix`. PASS: report only the verdict, the counts line and one line per mutation check. FAIL: keep every wrong item with its quote. At most 3 nits. Skip anything a configured linter or formatter enforces. Round 2+: review only the new diff; never repeat a fixed or reported finding. A bug found once: name its class, grep the diff for others.
+Report rubric: the brief names the command that writes the report. The text starts with the line `wrong N, risky N, nit N`, or `nothing to fix`. PASS: report only the verdict, the counts line and one line per mutation check. FAIL: keep every wrong item with its quote. At most 3 nits. Skip anything a configured linter or formatter enforces. Round 2+: review only the new diff; never repeat a fixed or reported finding, except the findings your brief tells you to judge again. A bug found once: name its class, grep the diff for others.
 
 SPEC-CONFLICT: when the task's Done line contradicts the plan or the code it names, write one report line `SPEC-CONFLICT: <Done line text and the plan or code path it contradicts>`. The lead amends the task file and the task gets no dev round and no failed round. Do not FAIL the dev for a spec the plan itself got wrong; a SPEC-CONFLICT line is the whole finding.
 

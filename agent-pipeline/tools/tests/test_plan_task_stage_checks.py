@@ -9,10 +9,11 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_plan
+from pipeline import cli_plan, plan_collect
 from pipeline.configuration import E2E_PREFIX
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -55,6 +56,9 @@ class StageChecksOnTaskTest(unittest.TestCase):
         Path(self.d, E2E_TASK + ".md").write_text(E2E_TEXT, encoding="utf-8")
         Path(self.d, UI_TASK + ".md").write_text(UI_TEXT, encoding="utf-8")
         self.base = argparse.Namespace(stage="s", dir=self.root)
+        collected = mock.patch.object(plan_collect, "_collect_code", return_value=0)  # the collect run has its own tests, and one takes a second
+        collected.start()
+        self.addCleanup(collected.stop)
 
     def start(self, task=UI_TASK):
         """Record a dispatch of TASK, so the stage counts as started."""

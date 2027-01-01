@@ -11,12 +11,11 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .briefs import ENV_DRY_NO_CCN, plan_fix_prompt, qualityrun_on, testrun_on
+from .briefs import ENV_DRY_NO_CCN, qualityrun_on, testrun_on
 from .configuration import (
     AFFECTED_EMPTY_EXITS_KEY,
     AFFECTED_SOURCE_ROOT_KEY,
     AFFECTED_TEST_CMD_KEY,
-    ARCHITECT,
     CAUSE_DOCFIX,
     CAUSE_EMPTY_DIFF,
     CAUSE_JOB_CHECK,
@@ -33,9 +32,7 @@ from .configuration import (
     EMPTY_DIFF_EXEMPT_TYPES,
     EMPTY_DIFF_WHY,
     ESCALATE,
-    EV_DISPATCH,
     EV_REPORT,
-    EXTRA_ROUND_WHY,
     FAIL,
     JOB_CHECK_CMD_KEY,
     JOB_CHECK_WHY,
@@ -54,20 +51,34 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.status_marks import MARK_DIFF_SHA, MARK_FINDINGS_ERROR, MARK_GATES_LINE, MARK_NIT_ONLY
+from .configuration.step_texts import EXTRA_ROUND_BRIEF, EXTRA_ROUND_FAILED
 from .configuration.turn_limits import REVIEWER_TURNS_KEY, UNFINISHED_KEY
 from .configuration.verdicts import REVIEWER
-from .e1 import is_exact_fix
 from .event_cause import reason_code, script_ids
 from .event_links import ran_for
 from .nits_store import NITS_ERROR_KEY
 from .plan_files import paths_in
 from .report_marks import marks
 from .report_preflight import PREFLIGHT_WHY, changed_tests, done_line, earlier_dev_reports
-from .steps_dispatch import disp_reviewer, dispatch_task, is_report, no_commit_ask, prereview_on, step_limit, task_gates_on, task_type, tries_used_up
+from .steps_dispatch import (
+    as_extra_round,
+    disp_reviewer,
+    dispatch_task,
+    extra_rounds_used,
+    is_report,
+    no_commit_ask,
+    plan_fix,
+    prereview_on,
+    reviews_file,
+    step_limit,
+    task_gates_on,
+    task_type,
+    tries_used_up,
+)
 from .steps_docfix import DOCFIX_WHY, repeated_pair
-from .steps_history import extra_rounds_ran, failed_review_reports, hint, plan_error, reviewer_reports, spec_conflict
+from .steps_history import failed_review_reports, hint, plan_error, reviewer_reports, spec_conflict
 from .util import paths, read_text, work_path, write_text
-from .worktrees import deliverable_texts, files_sha, job_info, task_diff
+from .worktrees import deliverable_texts, files_sha, job_diff, job_info, task_diff
 
 
 def review_script(task, rid, why, cmd) -> dict:
@@ -75,13 +86,14 @@ def review_script(task, rid, why, cmd) -> dict:
 
 
 def _extra_round(a, task, mine, rid, disp) -> dict | None:
-    """One extra dev round after the last failed review round: one rework file with the verbatim text of every failed review; the model is e1.model_for's."""
+    """The one extra dev round after the last failed review round: a rework file with what to do, the verbatim text of every failed review and the job's
+    current diff."""
     fails = failed_review_reports(mine)
-    f = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), f"reviews-all-{task['id']}-{rid}.md", create=True)
-    write_text(f, "".join(f"## review {i}\n{read_text(e['file'])}\n" for i, e in enumerate(fails, 1)))
-    d = disp(a, task, rid, "dev", rework=f, mine=mine)
-    d["why"] = "; ".join(x for x in (d.get("why"), EXTRA_ROUND_WHY) if x)  # the log keeps the reason; extra_rounds_ran counts these dispatches
-    return d
+    f = reviews_file(a, task, rid)
+    reviews = "".join(f"## review {i}\n{read_text(e['file'])}\n" for i, e in enumerate(fails, 1))
+    diff = job_diff(a, task["id"])
+    write_text(f, f"{EXTRA_ROUND_BRIEF}\n{reviews}## current diff of the job (a long one is cut: read the rest in the job worktree)\n{diff}\n")
+    return as_extra_round(disp(a, task, rid, "dev", rework=f, mine=mine))
 
 
 def _reviewer_verdict_action(a, task, mine, rid, last, disp):
@@ -171,7 +183,7 @@ def after_reviewer(a, task, mine, rid, s, last, deps: ReviewerDeps) -> dict | No
     if (ask := _second_failure_ask(a, task, last)) is not None:
         return ask
     if (why := plan_error(last)) is not None:
-        return _plan_fix(a, task, mine, rid, last, why)
+        return plan_fix(a, task, mine, rid, last, f"plan error again after the architect fix: {why}; findings {last['file']}", why)
     if last["verdict"] in (FAIL, ESCALATE):
         return _fail_or_escalate(a, task, mine, rid, s, last, deps)
     return None
@@ -186,11 +198,13 @@ def _fail_or_escalate(a, task, mine, rid, s, last, deps: ReviewerDeps) -> dict |
     ):  # nits only after N failed rounds: no defect left, PASS with the nits as notes
         return _nit_pass(a, task, mine, rid, last, deps.log)
     if s.rounds >= (limit := step_limit(a, "MAX_ROUNDS")):
-        if extra_rounds_ran(mine) < deps.extra_rounds and (last["verdict"] == ESCALATE or is_exact_fix(last)):  # a plain FAIL goes to the lead
+        used = extra_rounds_used(a, task, mine)
+        if used < deps.extra_rounds:  # never the lead before a stronger session tried
             return _extra_round(a, task, mine, rid, deps.disp)
+        also = EXTRA_ROUND_FAILED if used else ""
         return {
             "action": "ask_main",
-            "message": f"{task['id']}: review failed {s.rounds} rounds (limit {limit}); findings {last['file']}" + hint(a, task["id"]),
+            "message": f"{task['id']}: review failed {s.rounds} rounds (limit {limit}{also}); findings {last['file']}" + hint(a, task["id"]),
         }
     # first FAIL: Haiku rework; Sonnet once the failed rounds passed HAIKU_REWORK_TRIES (e1.model_for, event a)
     return deps.disp(a, task, rid, "dev", rework=last["file"], mine=mine)
@@ -211,26 +225,6 @@ def _nit_pass(a, task, mine, rid, last, log):
             "file": last["file"],
         },
     )
-
-
-def _plan_fix(a, task, mine, rid, last, why) -> dict:
-    """Reviewer PLAN-ERROR: one architect round on the task file (not a dev try), then the reviewer runs again; a second plan error goes to the lead."""
-    if any(e["ev"] == EV_DISPATCH and e["role"] == ARCHITECT for e in mine):
-        return {
-            "action": "ask_main",
-            "message": f"{task['id']}: plan error again after the architect fix: {why}; findings {last['file']}" + hint(a, task["id"]),
-        }
-    return {
-        "free": True,
-        "action": "dispatch",
-        "id": rid,
-        "agent": ARCHITECT,
-        "model": None,
-        "task": task["id"],
-        "role": ARCHITECT,
-        "prompt": plan_fix_prompt(a, task, rid, why, last["file"]),
-        "why": "reviewer found a plan error in the task file",
-    }
 
 
 def _docfix_dispatch(a, task, mine, rid, last) -> dict | None:

@@ -1,5 +1,6 @@
 """plan.py testrun: run each task's `Test:` line once in a throwaway worktree of the repo HEAD before dispatch, and reject a line that cannot validate its task (no test matches, bad command, a setup failure on a module or file the task does not create). Each line runs with the project's test_env, after the project's `worktree_setup` (and `worktree_requirements`) ran once in the worktree; a failing setup is a problem. A failing test is accepted: the change it checks is the missing work. Tasks of Type webtest or report are skipped; the checkout and `.work` stay untouched."""
 
+import contextlib
 import glob
 import os
 import re
@@ -7,9 +8,11 @@ import shlex
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 
 from . import gitx, task_text, worktree_setup
 from .configuration import (
+    AFFECTED_EMPTY_EXITS_KEY,
     ASSERTION_LINE_RE,
     COMPARE_HEAD_RE,
     COMPARE_LOOKBACK,
@@ -41,6 +44,7 @@ PY_EXT = ".py"  # a module file: a dotted module name maps to `<path>.py`
 INIT_FILE = "__init__.py"  # a package: a dotted module name maps to `<path>/__init__.py`
 PATH_SEP = "/"
 MODULE_SEP = "."
+FILE_WORD_RE = re.compile(r"/|\.\w+$")  # a word of a command that names a file or a folder
 
 
 def sync_cmd_of(repo) -> str | None:
@@ -48,26 +52,50 @@ def sync_cmd_of(repo) -> str | None:
     return project(repo).get(TESTRUN_SYNC_SETTING)
 
 
-def _test_file_tokens(cmd) -> list[str]:
-    """-> the test-file words of CMD: the words after the qrun `--` (the runner words before it are not names),
-    each a `.py` name or a bare glob ending in `*` (a path glob is a directory, not a file)."""
-    words = shlex.split(cmd)
-    if "--" in words:
-        words = words[words.index("--") + 1 :]
-    return [w for w in words if w.endswith(PY_EXT) or ("/" not in w and w.endswith("*"))]
+def _selectors(cmd) -> list[tuple[str, bool]]:
+    """-> the words of CMD that may name tests, each with True when it follows an option and so may be its value: no options, no program, and not the words
+    before the `--` of the qrun wrapper nor the module of `python3 -m runner`."""
+    words = shlex.split(strip_qrun_prefix(cmd))
+    start = 3 if words[1:2] == ["-m"] else 1
+    return [(w, words[i - 1].startswith("-") and words[i - 1] != "--") for i, w in enumerate(words) if i >= start and not w.startswith(("-", "@"))]
+
+
+def _holds_predicted(folder, predicted) -> bool:
+    """True when FOLDER, a word of a Test line (`./pkg`, `web/`, `./...`), is a folder with one of the PREDICTED paths in it."""
+    at = os.path.normpath(folder.removesuffix("..."))
+    return bool(predicted) if at == "." else any(f"/{at}/" in f"/{p}" for p in predicted)
+
+
+def _test_file_words(cmd, predicted) -> list[str]:
+    """-> the words of CMD that name a test file: each that names a path in PREDICTED; of the others a path without a closing `*`, or a bare glob, that is no
+    folder with a predicted path in it and not the value of an option."""
+    own, others = [], []
+    for w, valued in _selectors(cmd):
+        if names_predicted(w, predicted):
+            own.append(w)
+        elif not valued and (PATH_SEP in w) != w.endswith("*") and not _holds_predicted(w, predicted):
+            others.append(w)
+    return own + others
 
 
 def creates_tests(cmd, predicted, wt) -> bool:
-    """True when every test-file token of CMD (a `.py` word or a bare glob, quotes allowed) names a path in PREDICTED and matches no file in the HEAD worktree WT: the task creates the test it names."""
-    toks = _test_file_tokens(cmd)
-    if not toks or wt is None:
+    """True when CMD names a path in PREDICTED that no file of the HEAD worktree WT matches, and no other test file: the task creates the test."""
+    if wt is None:
         return False
-    for tok in toks:
-        if not names_predicted(tok, predicted):
-            return False
-        if glob.glob(os.path.join(wt, tok)):
-            return False
-    return True
+    toks = _test_file_words(cmd, predicted)
+    here = [tok for tok in toks if glob.glob(os.path.join(wt, tok))]
+    if any(tok.endswith((PY_EXT, "*")) for tok in here):
+        return False
+    new = [tok for tok in toks if tok not in here]  # any other file that is there may be the runner script or its settings
+    return bool(new) and all(names_predicted(tok, predicted) for tok in new)
+
+
+def may_select_new(cmd, predicted) -> bool:
+    """True when CMD can name a test that the task adds to a file it changes: a word of CMD names a path in PREDICTED or a folder that holds one, and an
+    option of CMD has a value that is no path (`-k new_case`, `-t "new case"`, `-run=TestNew`). No test may match such a line before the task is done."""
+    words = _selectors(cmd)
+    valued = any(w.startswith("-") and "=" in w for w in shlex.split(cmd)) or any(after and not FILE_WORD_RE.search(w) for w, after in words)
+    return valued and any(names_predicted(w, predicted) or _holds_predicted(w, predicted) for w, _ in words)
 
 
 def _listed(rel, predicted) -> bool:
@@ -180,6 +208,17 @@ def red_gate_problem(tid, cmd, gate_cmds=frozenset()) -> str:
     return ""
 
 
+def _no_match(tid, cmd, code) -> str:
+    return f"{tid}: Test `{cmd}` matched no test (exit {code}): fix the path or the test name"
+
+
+def judge_empty(tid, cmd, code, predicted, wt) -> str:
+    """-> problem string or '' for a Test line whose exit CODE means that no test ran (the project's `affected_test_empty_exits`): accepted only for a test the
+    task writes, in a new file, in one it changes, or in a folder the line names."""
+    in_folder = any(_holds_predicted(w, predicted) for w, valued in _selectors(cmd) if not valued)
+    return "" if creates_tests(cmd, predicted, wt) or may_select_new(cmd, predicted) or in_folder else _no_match(tid, cmd, code)
+
+
 def judge(tid, cmd, code, output, predicted=(), wt=None, done="", gate_cmds=frozenset()) -> str:
     """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A failed run of a configured gate (red_gate_problem) is a problem. A Test line killed at the step time limit (TEST_TIMEOUT_EXIT) is a problem: it must be narrowed. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
     if code == TESTRUN_MISSING_RUNNER_EXIT:
@@ -188,7 +227,7 @@ def judge(tid, cmd, code, output, predicted=(), wt=None, done="", gate_cmds=froz
         limit = f" ({m[1]} s)" if (m := TIMED_OUT_RE.search(output)) else ""
         return f"{tid}: Test `{cmd}` exceeds the step time limit{limit}: narrow it to the task's own test file(s)"
     if code == NO_MATCH_EXIT or "no test files match" in output:
-        return "" if creates_tests(cmd, predicted, wt) else f"{tid}: Test `{cmd}` matched no test (exit {code}): fix the path or the test name"
+        return "" if creates_tests(cmd, predicted, wt) else _no_match(tid, cmd, code)
     if _cannot_run(cmd, code, output):
         return f"{tid}: Test `{cmd}` cannot run (exit {code}): {output.strip()[-200:]}"
     if not code:
@@ -223,41 +262,63 @@ def _run_line(runner, wt, cmd, env, sync_cmd, synced) -> tuple[int, str, bool]:
     return code, out, synced
 
 
-def testrun_stage(d, repo, runner=run_timed, sync_cmd=None, ref="HEAD") -> tuple[int, list[str]]:
-    """-> (count of Test lines run, problems) over the tasks of stage D; each line runs once by RUNNER(wt, cmd) in a throwaway detached worktree of REPO at REF (default HEAD; removed afterwards). A line that exits TESTRUN_MISSING_RUNNER_EXIT gets one `setup:` note on stderr, not a problem: when SYNC_CMD is set it runs once in the worktree first and the line runs again."""
-    ents = read_entries(d)
-    texts = {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}
-    jobs = _jobs_of(ents, texts)
-    if not jobs:
-        return 0, []
-    own = {tid: paths_in(text) for tid, text in texts.items()}
-    predicted = {tid: predicted_with_deps(ents, tid, own) for tid, _ in jobs}
-    done = {tid: "\n".join(task_text.done_block(text)) for tid, text in texts.items()}
-    cfg = project(repo)
-    gates = gate_cmds_of(cfg)
+class CheckoutError(RuntimeError):
+    """The throwaway checkout of a Test run could not be made or set up."""
+
+
+@contextlib.contextmanager
+def checkout(d, repo, ref="HEAD") -> Iterator[str]:
+    """A throwaway detached worktree of REPO at REF with the environment a job worktree of stage D gets; removed afterwards. CheckoutError when it cannot be
+    made."""
     stage = os.path.relpath(d, os.path.join(repo, WORK_DIR))
-    probs = []
     with tempfile.TemporaryDirectory(prefix=PLAN_TESTRUN_TMP_PREFIX) as tmp:
         wt = os.path.join(tmp, "wt")
         added = gitx.run(repo, "worktree", "add", "--detach", wt, ref)
         if added.returncode:
-            return 0, [f"testrun: git worktree add failed: {added.stderr.strip()}"]
+            raise CheckoutError(f"git worktree add failed: {added.stderr.strip()}")
         try:
-            try:  # the lines run in the environment a job worktree gets; KEEP: the finally below removes the worktree
-                worktree_setup.run_setup(repo, stage, SETUP_STEP, wt, cfg, keep=True)
+            try:  # KEEP: the finally below removes the worktree
+                worktree_setup.run_setup(repo, stage, SETUP_STEP, wt, project(repo), keep=True)
             except RuntimeError as e:
-                return 0, [f"testrun: {e}"]
-            t0 = time.monotonic()
-            synced = False
-            env = test_env(cfg, wt)  # the env a phase done check gets, made absolute against the worktree the lines run in
-            for i, (tid, cmd) in enumerate(jobs, 1):
-                code, out, synced = _run_line(runner, wt, cmd, env, sync_cmd, synced)  # the sync runs once per stage
-                if code == TESTRUN_MISSING_RUNNER_EXIT:
-                    print(f"setup: {tid} Test `{cmd}` exit {code}: its runner is missing in a fresh checkout (not a plan error)", file=sys.stderr, flush=True)
-                elif msg := judge(tid, cmd, code, out, predicted[tid], wt, done[tid], gates):
-                    probs.append(msg)
-                print(f"testrun: {i}/{len(jobs)} {tid} {time.monotonic() - t0:.1f} s", file=sys.stderr, flush=True)
+                raise CheckoutError(str(e)) from e
+            yield wt
         finally:
             gitx.run(repo, "worktree", "remove", "--force", wt)
             gitx.run(repo, "worktree", "prune")
+
+
+def run_lines(d, repo, wt, runner=run_timed, sync_cmd=None, only=None) -> tuple[int, list[str]]:
+    """-> (count of Test lines run, problems) over the tasks of stage D, or over task ONLY: each line once in the checkout WT of REPO (see testrun_stage)."""
+    ents = read_entries(d)
+    texts = {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}
+    jobs = _jobs_of([e for e in ents if only in (None, e["id"])], texts)
+    own = {tid: paths_in(text) for tid, text in texts.items()}
+    cfg = project(repo)
+    gates = gate_cmds_of(cfg)
+    probs: list[str] = []
+    t0 = time.monotonic()
+    synced = False
+    env = test_env(cfg, wt)  # the env a phase done check gets, made absolute against the worktree the lines run in
+    for i, (tid, cmd) in enumerate(jobs, 1):
+        predicted = predicted_with_deps(ents, tid, own)
+        code, out, synced = _run_line(runner, wt, cmd, env, sync_cmd, synced)  # the sync runs once per stage
+        if code == TESTRUN_MISSING_RUNNER_EXIT:
+            print(f"setup: {tid} Test `{cmd}` exit {code}: its runner is missing in a fresh checkout (not a plan error)", file=sys.stderr, flush=True)
+        elif code in cfg[AFFECTED_EMPTY_EXITS_KEY]:
+            probs += filter(None, [judge_empty(tid, cmd, code, predicted, wt)])
+        elif msg := judge(tid, cmd, code, out, predicted, wt, "\n".join(task_text.done_block(texts[tid])), gates):
+            probs.append(msg)
+        print(f"testrun: {i}/{len(jobs)} {tid} {time.monotonic() - t0:.1f} s", file=sys.stderr, flush=True)
     return len(jobs), probs
+
+
+def testrun_stage(d, repo, runner=run_timed, sync_cmd=None, ref="HEAD") -> tuple[int, list[str]]:
+    """-> (count of Test lines run, problems) over the tasks of stage D; each line runs once by RUNNER(wt, cmd) in a throwaway detached worktree of REPO at REF (default HEAD; removed afterwards). A line that exits TESTRUN_MISSING_RUNNER_EXIT gets one `setup:` note on stderr, not a problem: when SYNC_CMD is set it runs once in the worktree first and the line runs again."""
+    ents = read_entries(d)
+    if not _jobs_of(ents, {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}):
+        return 0, []
+    try:
+        with checkout(d, repo, ref) as wt:
+            return run_lines(d, repo, wt, runner, sync_cmd)
+    except CheckoutError as e:
+        return 0, [f"testrun: {e}"]

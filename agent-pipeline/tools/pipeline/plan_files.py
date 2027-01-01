@@ -140,6 +140,7 @@ from .plan_task_fields import (
 )
 from .shared_lists import is_shared_list, ordered_modes
 from .stagedir import resolve_stage
+from .task_text import task_ids
 from .tasks import FORM_LINE, ROW_TYPE, form_problem
 from .util import read_jsonl, read_text, work_path, write_text
 
@@ -147,6 +148,11 @@ from .util import read_jsonl, read_text, work_path, write_text
 def plan_digest(w) -> str:
     """-> a digest of the stage plan (TASKS.md) of stage dir W now: a fix-plan dispatch records it, so its report shows whether the round wrote a task."""
     return hashlib.sha256(read_text(os.path.join(w, TASKS_FILE)).encode()).hexdigest()
+
+
+def task_digests(w) -> dict[str, str]:
+    """-> {task id: digest} of the task files of stage dir W now."""
+    return {tid: hashlib.sha256(read_text(os.path.join(w, f"{tid}.md")).encode()).hexdigest() for tid in task_ids(w)}
 
 
 def stage_of(feature, phase) -> str:

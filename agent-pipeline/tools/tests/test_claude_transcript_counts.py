@@ -12,7 +12,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 
 def _use(name, **inp):
-    return {"message": {"content": [{"type": "tool_use", "name": name, "input": inp}]}}
+    return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": inp}]}}
 
 
 class Counts(unittest.TestCase):

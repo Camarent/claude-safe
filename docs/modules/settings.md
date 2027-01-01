@@ -74,7 +74,7 @@ When a repo folder holds its own `pipeline.json`, the limits of the workspace ho
 | Setting | Default | Effect |
 |---|---|---|
 | `affected_test_cmd` | none | Runs named test files; `{files}` is replaced by their paths. One command string, or a map of file pattern to command: the first pattern that matches wins, and `*` also matches `/`. A `bash -c` command takes no files and counts as none |
-| `affected_test_empty_exits` | `[]` | List of exit codes of these commands that mean "nothing to run" (pytest: 5). Not red |
+| `affected_test_empty_exits` | `[]` | List of exit codes of these commands that mean "nothing to run" (pytest: 5). Not red. The plan run of the Test lines refuses a line that ends with one of them, and a red test run with one is a fault of the Test line. List a code only if it never means a failed test |
 | `changed_tests_max` | 20 | The most changed test files one task runs |
 
 Example for two languages: `{"*.py": "pytest {files}", "web/*.test.ts": "npx vitest run {files}"}`.

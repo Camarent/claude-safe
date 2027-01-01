@@ -1,6 +1,7 @@
 """Event-history readers of a task: its events since the last retry, failed reports, review rounds and the per-task state (pure functions over the event list)."""
 
 from .configuration import (
+    ARCHITECT,
     BLOCKED,
     CAUSE_QUALITY_RUN,
     CAUSE_TASK_GATES,
@@ -16,6 +17,7 @@ from .configuration import (
     RETRY_FROM_FLAG,
     SCRIPT,
 )
+from .e1 import plan_gap
 from .entry import name_of_stage
 from .event_cause import extra_round, script_ids
 from .report_marks import MARK_PLAN_ERROR, MARK_SPEC_CONFLICT, marks
@@ -146,6 +148,18 @@ def failed_review_reports(mine) -> list:
     ]
 
 
+def plan_fixed_since(mine, report) -> bool:
+    """True when the architect corrected the task file (a DONE) after REPORT, an event of MINE."""
+    at = next((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e["id"] == report["id"]), len(mine))
+    return any(e["ev"] == EV_REPORT and e.get("role") == ARCHITECT and e["verdict"] == DONE for e in mine[at + 1 :])
+
+
+def plan_fault(mine) -> dict | None:
+    """-> the report that the last architect round of MINE answered (the last report before it), None without a round or a report."""
+    fix_at = max((i for i, e in enumerate(mine) if e["ev"] == EV_DISPATCH and e["role"] == ARCHITECT), default=0)
+    return next((e for e in reversed(mine[:fix_at]) if e["ev"] == EV_REPORT), None)
+
+
 def _failed_rounds(mine) -> int:
     return len(failed_review_reports(mine))
 
@@ -169,7 +183,7 @@ class TaskState:
 
     def __init__(self, a, task, mine):
         self.rounds = _failed_rounds(mine)
-        self.dev_esc = role_reports(mine, "dev", ESCALATE)
+        self.dev_esc = role_reports(mine, "dev", ESCALATE) - sum(1 for e in mine if is_role_report(e, "dev", ESCALATE, None) and plan_gap(e))
         self.test_ids = script_ids(mine, CAUSE_TEST_RUN)
         self.qual_ids = script_ids(mine, CAUSE_QUALITY_RUN)
         self.gate_ids = script_ids(mine, CAUSE_TASK_GATES)

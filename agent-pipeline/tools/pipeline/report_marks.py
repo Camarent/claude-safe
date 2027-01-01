@@ -11,12 +11,10 @@ from pathlib import Path
 from .configuration import DONE, LOCAL_MODEL_DOWN_MARKER
 from .configuration.status_marks import (
     EVENT_MARKS_KEY,
-    EXACT_FIX_LINE,
     MARK_CHECK_ERROR,
     MARK_COUNTS,
     MARK_DIFF_SHA,
     MARK_ESCALATE_REASON,
-    MARK_EXACT_FIX,
     MARK_FINDINGS_ERROR,
     MARK_GATE,
     MARK_GATES_LINE,
@@ -50,12 +48,11 @@ from .verdicts import (
 
 PLAN_ERROR_RE = re.compile(rf"^\s*{PLAN_ERROR}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the task file is wrong, not the dev
 SPEC_CONFLICT_RE = re.compile(rf"^\s*{SPEC_CONFLICT}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the Done line contradicts the plan; the lead is asked
-EXACT_FIX_RE = re.compile(EXACT_FIX_LINE, re.MULTILINE)  # reviewer report line: a one-line exact fix
 PLAN_GAP_RE = re.compile(
-    r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014](?:\s*(missing|wrong-name|test-line|other)\s*:)?", re.MULTILINE
+    r"^\s*(?:VERDICT:\s*)?(?:ESCALATE|BLOCKED): PLAN GAP ?[:\-\u2013\u2014](?:\s*(missing|wrong-name|test-line|other)\s*:)?", re.MULTILINE
 )  # a dev report line: the plan lacks something the task depends on; group 1 is the optional cause tag, "" on an old line
 PLAN_GAP_TEXT_RE = re.compile(
-    r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014]\s*(.*)$", re.MULTILINE
+    r"^\s*(?:VERDICT:\s*)?(?:ESCALATE|BLOCKED): PLAN GAP ?[:\-\u2013\u2014]\s*(.*)$", re.MULTILINE
 )  # the text after the PLAN GAP separator of the same line
 GATE_VERDICT_RE = re.compile(r"^judge FAIL(?: \[(\w+)\])?: ?(.*)$")  # the judge report line: `judge FAIL [kind]: why`
 NO_FIX_RE = re.compile(
@@ -69,7 +66,7 @@ DEFAULT_DETAIL = "no detail given"  # the detail of a PLAN-ERROR or SPEC-CONFLIC
 DEFAULT_REASON = "no reason given"  # the reason of a NO FIX line with no text
 DETAIL_MAX = 300  # the longest detail kept from a report line
 RETRO_PAIR_LEN = 2  # a retro row is a [kind, text] pair
-FLAG_MARKS = (MARK_EXACT_FIX, MARK_CHECK_ERROR, MARK_GATES_LINE, MARK_LOCAL_DOWN)  # marks a block can only switch on
+FLAG_MARKS = (MARK_CHECK_ERROR, MARK_GATES_LINE, MARK_LOCAL_DOWN)  # marks a block can only switch on
 
 
 def _first_detail(pattern, text, default):
@@ -114,7 +111,6 @@ def text_marks(text) -> dict:
         MARK_SPEC_CONFLICT: _first_detail(SPEC_CONFLICT_RE, text, DEFAULT_DETAIL),
         MARK_PLAN_GAP: _plan_gap(text),
         MARK_NO_FIX: (m_no_fix.group(1)[:DETAIL_MAX] or DEFAULT_REASON) if m_no_fix else "",
-        MARK_EXACT_FIX: bool(EXACT_FIX_RE.search(text)),
         MARK_FINDINGS_ERROR: "",  # the findings list is read from a status block only (verdicts.status_block)
         MARK_NEED: need.group(1).strip()[:NEED_MAX] if need else "",
         MARK_CHECK_ERROR: bool(CHECK_ERROR_RE.search(text)),

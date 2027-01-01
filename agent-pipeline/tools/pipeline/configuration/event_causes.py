@@ -8,6 +8,7 @@ EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (on
 # step kind fields: a dispatch event carries `kind` (one of EVENT_KINDS); the kind of a step reads it first, the step id prefix is the fallback (steps_fields.step_kind)
 EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
 EVENT_KNOWN_KEY = "known"  # dispatch event field: the ids of the task files present when the fix-plan round started; task files outside it are the round's own (a list of task ids)
+EVENT_TASK_FILES_KEY = "task_files"  # field of an architect dispatch on one task: {task id: digest} of every task file before the round
 EVENT_EDGE_REASONS_KEY = (
     "edge_reasons_asked"  # metrics.jsonl `plan-ask` line of a stage folder: true when the planner of its plan was asked for a reason per depends edge
 )
@@ -35,6 +36,7 @@ CAUSE_PREREVIEW = "prereview"  # local pre-review step
 CAUSE_JOB_CHECK = "job_check"  # job check step
 CAUSE_SCOPE = "scope"  # scope list step
 CAUSE_DOCFIX = "docfix"  # docs-only fix step
+CAUSE_PLAN_FIX_CHECK = "plan_fix_check"  # check of a task file the architect corrected
 CAUSE_VERIFY = "verify"  # blocked dev checks step
 CAUSE_RESEARCH_APPLY = "research_apply"  # research apply step
 CAUSE_EMPTY_DIFF = "empty_diff"  # review check: empty job diff (review_checks --check empty)
@@ -57,6 +59,7 @@ EVENT_CAUSES = (
     CAUSE_JOB_CHECK,
     CAUSE_SCOPE,
     CAUSE_DOCFIX,
+    CAUSE_PLAN_FIX_CHECK,
     CAUSE_VERIFY,
     CAUSE_RESEARCH_APPLY,
     CAUSE_EMPTY_DIFF,

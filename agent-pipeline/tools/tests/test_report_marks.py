@@ -152,10 +152,10 @@ class RecordAndReadMarksTest(unittest.TestCase):
         self.assertEqual(marks[MARK_PLAN_ERROR], "fix task 2")
 
     def test_block_string_wins_and_flag_ors(self):
-        text = "VERDICT: FAIL\nPLAN-ERROR: from text\nEXACT-FIX: a.py:3 x = 1\n" + _block(verdict="FAIL", plan_error="from block")
+        text = "VERDICT: FAIL\nPLAN-ERROR: from text\nCHECK-ERROR: tests - no runner\n" + _block(verdict="FAIL", plan_error="from block")
         marks = report_marks.record_marks(text, FAIL)
         self.assertEqual(marks[MARK_PLAN_ERROR], "from block")
-        self.assertTrue(marks["exact_fix"])
+        self.assertTrue(marks["check_error"])
         self.assertEqual(marks[MARK_SOURCE], SOURCE_BLOCK)
 
     def test_empty_block_value_keeps_text_mark(self):
@@ -174,10 +174,10 @@ class RecordAndReadMarksTest(unittest.TestCase):
 
     def test_bad_stored_field_falls_back_to_text(self):
         path = _report(self.tmp, "r2.md", "VERDICT: FAIL\nPLAN-ERROR: from text\n")
-        event = {"file": str(path), EVENT_MARKS_KEY: {MARK_PLAN_ERROR: 7, "exact_fix": True}}
+        event = {"file": str(path), EVENT_MARKS_KEY: {MARK_PLAN_ERROR: 7, "check_error": True}}
         marks = report_marks.marks(event)
         self.assertEqual(marks[MARK_PLAN_ERROR], "from text")
-        self.assertTrue(marks["exact_fix"])
+        self.assertTrue(marks["check_error"])
 
     def test_stored_wrong_shape_plan_gap_and_gate_fall_back_to_text(self):
         path = _report(self.tmp, "r3.md", "VERDICT: FAIL\nESCALATE: PLAN GAP - missing: x\njudge FAIL [kind]: why\n")

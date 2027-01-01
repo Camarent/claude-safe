@@ -9,7 +9,7 @@ STATUS_FENCE = "json status"  # info string of the fence: a line ```json status 
 EVENT_MARKS_KEY = "marks"  # report event field: the marks of the report (report_marks.record_marks)
 STATUS_KEYS_TEXT = (  # the keys of the JSON object a report starts from, for the ask below
     'Mark keys and shapes: counts {"wrong": int, "risky": int, "nit": int}; plan_error str; '
-    'spec_conflict str; plan_gap {"cause": str, "text": str}; no_fix str; exact_fix bool; need str; '
+    'spec_conflict str; plan_gap {"cause": str, "text": str}; no_fix str; need str; '
     'check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {"kind": str, "why": str}; '
     "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; "
     'findings [{"severity": "wrong" | "risky" | "inherited" | "nit", "file": str, "line": int, "text": str}], one object per finding, '
@@ -35,7 +35,6 @@ MARK_PLAN_ERROR = "plan_error"  # str: the PLAN-ERROR line text
 MARK_SPEC_CONFLICT = "spec_conflict"  # str: the SPEC-CONFLICT line text
 MARK_PLAN_GAP = "plan_gap"  # {"cause": str, "text": str}: the ESCALATE PLAN GAP line
 MARK_NO_FIX = "no_fix"  # str: the NO FIX line reason
-MARK_EXACT_FIX = "exact_fix"  # bool: an EXACT-FIX line
 MARK_NEED = "need"  # str: the merger NEED line text
 MARK_CHECK_ERROR = "check_error"  # bool: a CHECK-ERROR line
 MARK_DIFF_SHA = "diff_sha"  # str: the diff-sha of a pre-review FAIL
@@ -82,7 +81,6 @@ MARK_KEYS = (
     MARK_SPEC_CONFLICT,
     MARK_PLAN_GAP,
     MARK_NO_FIX,
-    MARK_EXACT_FIX,
     MARK_NEED,
     MARK_CHECK_ERROR,
     MARK_DIFF_SHA,
@@ -100,7 +98,6 @@ MARK_TYPES = {
     MARK_SPEC_CONFLICT: str,
     MARK_PLAN_GAP: dict,
     MARK_NO_FIX: str,
-    MARK_EXACT_FIX: bool,
     MARK_NEED: str,
     MARK_CHECK_ERROR: bool,
     MARK_DIFF_SHA: str,
@@ -129,7 +126,6 @@ MARK_SHAPES = {  # what a refused list of these marks must look like (report_wri
     HANDOFF_KEY: HANDOFF_SHAPE,
 }
 
-EXACT_FIX_LINE = r"^\s*EXACT-FIX:\s*(\S+):(\d+)\s+(\S.*?)\s*$"  # reviewer report line `EXACT-FIX: <file>:<line> <replacement text>`: a one-line exact fix; a FAIL past the Haiku rework limit with it gets one Sonnet dev round, without it BLOCKED
 SEVERE_PATTERN = r"\b(FAIL|blocker|should-fix|should fix|critical|high|medium|must|wrong|risky)\b"  # severity words of the auditor ranks (agents/sec-auditor.md) plus the FAIL marks; audit_phases compiles it (re.I)
 BLOCKING_RANKS = ("blocker", "should-fix", "should fix", "critical", "high", "medium", "wrong", "risky")  # the ranks of an audit finding that make a FIXES
 NEED_MAX = 200  # the longest merger NEED text kept (verdicts merger reason, report_marks text mark)
