@@ -69,6 +69,7 @@ from .configuration import (
     SCRATCH_ADD_AGENTS,
     SCRATCH_ADD_DIR,
     SESSION_TIMEOUT_RESULT,
+    SYSTEM_FLAG,
     TUNING_EXEMPT_AGENTS,
     ConfigError,
     limit_text,
@@ -131,6 +132,11 @@ def scratch_allow_args(scratch, d=None) -> list[str]:
     """`--allowedTools` entries letting the agent run python scripts from SCRATCH; [] when none."""
     allow = scratch_allow(scratch, project(d or os.getcwd()))
     return ["--allowedTools", *(f"Bash({a})" for a in allow)] if allow else []
+
+
+def with_system(args: list[str], text: str) -> list[str]:
+    """-> ARGS of claude_args with TEXT added to the system prompt, where sessions that send the same text share the prompt cache; ARGS without a TEXT."""
+    return [args[0], SYSTEM_FLAG, text, *args[1:]] if text else args
 
 
 def claude_args(agent, model, effort, prompt, run_dir=None, max_turns=None, scratch=None, add_dirs=()) -> list[str]:

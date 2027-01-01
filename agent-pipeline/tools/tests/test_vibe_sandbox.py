@@ -11,8 +11,9 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import provider_vibe, routed_session, vibe_confine, vibe_guard, vibe_log, vibe_sandbox, worker_pool
+from pipeline import claude, provider_vibe, routed_session, vibe_confine, vibe_guard, vibe_log, vibe_sandbox, worker_pool
 from pipeline.configuration import AGENT_TOOL_TIMEOUT_S, ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_REPORT_FILES, ENV_SCRATCH_DIR, ENV_TEST_WORKERS, TOOLS_DIR
+from pipeline.configuration.handoff import GUIDELINES_HEAD, SHARED_MARK
 from pipeline.configuration.vibe_sandbox import SESSION_MARK
 from pipeline.vibe_behaviour import behaviour_reason
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -286,6 +287,19 @@ class EscapeTest(TreeCase):
     def test_a_write_beside_a_mount_fails_and_is_not_lost_in_silence(self):
         for place in (self.home / "new", self.home / ".vibe/new", self.proj / ".work/s/TASKS.md", self.proj / ".git/hooks/new", Path("/new")):
             self.assertNotEqual(self.inside(f"echo x > {place}").returncode, 0, place)
+
+    def test_the_session_reads_both_parts_of_its_brief(self):
+        command = self.worktree / "stand-in"
+        command.write_text('#!/bin/sh\ncp "$2" seen.txt\n', encoding="utf-8")  # $1 is --prompt-file
+        command.chmod(0o755)
+        args = claude.with_system(claude.claude_args("dev", "m", None, "THE-TASK", str(self.proj)), f"{SHARED_MARK} {GUIDELINES_HEAD} THE-RULES")
+        env = {ENV_SCRATCH_DIR: str(self.scratch), ENV_REPORT_FILE: str(self.report)}
+        with mock.patch.object(vibe_sandbox, "entered", wraps=vibe_sandbox.entered) as entered:
+            routed_session._vibe_run(ROUTE, args, str(self.worktree), 60, env, {"vibe_cmd": [str(command)], "sleep": lambda _s: None})
+        entered.assert_called()
+        seen = (self.worktree / "seen.txt").read_text(encoding="utf-8")
+        self.assertEqual([seen.count(text) for text in (SHARED_MARK, "THE-RULES", "THE-TASK")], [1, 1, 1])
+        self.assertLess(seen.index("THE-RULES"), seen.index("THE-TASK"))
 
     def test_the_git_settings_hold_no_credential_helper(self):
         done = self.inside("git config --global -l")

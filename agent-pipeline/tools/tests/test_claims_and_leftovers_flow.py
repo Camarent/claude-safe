@@ -29,6 +29,7 @@ from pipeline.configuration import (
     report_input_path,
 )
 from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.whole_brief import whole_brief
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
 TID = "task-1"
@@ -40,7 +41,7 @@ OLD_CLICK, NEW_CLICK = 'click(".tab-courses")\n', 'click(".tab-goals")\n'
 
 class PreReviewChecks(unittest.TestCase):
     def setUp(self):
-        leads = mock.patch.object(briefs, "leads", return_value="")  # the code search starts language servers
+        leads = mock.patch.object(briefs, "code_map", return_value="")  # the code search starts language servers
         leads.start()
         self.addCleanup(leads.stop)
         self.root = Path(tracked_mkdtemp()).resolve()
@@ -151,7 +152,7 @@ class PreReviewChecks(unittest.TestCase):
         self.assertEqual(self._report("a3", claims=CLAIMS, still_used=OLD_USE), (0, ""))
         self._log("a3", "dev", DONE, self._path("a3"))
         self.assertIn("VERDICT: DONE", self._preflight("a4"))
-        brief = briefs.prompt_for(self.a, {"id": TID}, "reviewer", None, "a5")
+        brief = whole_brief(self.a, {"id": TID}, "reviewer", None, "a5")
         self.assertIn("C1: tests/test_tabs.py::test_goals_tab; C2: no test: a docs line", brief)
         self.assertIn("`tab-courses`: the old page still draws it", brief)
 
@@ -167,10 +168,10 @@ class PreReviewChecks(unittest.TestCase):
         self._write(self.job, {"tests/test_ui.py": NEW_CLICK, "tests/test_later.py": NEW_CLICK})
         self.assertEqual(self._report("a3", claims=CLAIMS), (0, ""))
         self._log("a3", "dev", DONE, self._path("a3"))
-        self.assertNotIn("the old page still draws it", briefs.prompt_for(self.a, {"id": TID}, "reviewer", None, "a5"))
+        self.assertNotIn("the old page still draws it", whole_brief(self.a, {"id": TID}, "reviewer", None, "a5"))
 
     def test_the_dev_brief_asks_for_both(self):
-        brief = briefs.prompt_for(self.a, {"id": TID}, "dev", None, "a1")
+        brief = whole_brief(self.a, {"id": TID}, "dev", None, "a1")
         self.assertIn("each claim of the Done line (C1, C2)", brief)
         self.assertIn("git grep -n -i -w '<word>'", brief)
 

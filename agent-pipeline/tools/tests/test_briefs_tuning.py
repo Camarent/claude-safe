@@ -1,4 +1,4 @@
-"""Brief tuning: the lead code slices are capped by the task's Pattern, the rework brief carries the findings verbatim, a docs-only review gets a turn cap, and the Opus plan rerun amends the Sonnet draft."""
+"""Brief tuning: the lead code slices are capped, the rework brief carries the findings verbatim, a docs-only review gets a turn cap, and the Opus plan rerun amends the Sonnet draft."""
 
 import os
 import sys
@@ -14,46 +14,13 @@ from pipeline.configuration import (
     ENV_NO_LEADS,
     ESCALATE_DRAFT_CHARS,
     LEAD_SLICE_CHARS,
-    LEAD_SLICE_CHARS_WITH_PATTERN,
     PLAN_FILE,
     REVIEW_DOCS_MAX_TURNS,
     TASKS_FILE,
     WORK_DIR,
 )
 
-TASK_WITH_PATTERN = "Pattern: src/mod.py\nPredicted paths: src/mod.py\nDone: x\n"
-TASK_PLAIN = "Done: x\nTest: y\n"
-LONG_LINE = "x" * 100  # 40 lines of this are about 4000 chars: over the Pattern cap, under the plain cap
-
-
-class SliceCapTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = tmp.name
-        with open(os.path.join(self.root, "mod.py"), "w", encoding="utf-8") as f:
-            f.write("\n".join(f"{n} {LONG_LINE}" for n in range(1, 60)) + "\n")
-
-    def test_pattern_and_predicted_paths_use_the_small_cap(self):
-        self.assertEqual(briefs.slice_chars(TASK_WITH_PATTERN), LEAD_SLICE_CHARS_WITH_PATTERN)
-
-    def test_no_pattern_uses_the_large_cap(self):
-        self.assertEqual(briefs.slice_chars(TASK_PLAIN), LEAD_SLICE_CHARS)
-        self.assertGreater(LEAD_SLICE_CHARS, LEAD_SLICE_CHARS_WITH_PATTERN)
-
-    def test_slices_are_cut_at_the_chosen_cap(self):
-        leads = "mod.py:1-40"
-        small = briefs.lead_slices(self.root, leads, max_chars=briefs.slice_chars(TASK_WITH_PATTERN))
-        large = briefs.lead_slices(self.root, leads, max_chars=briefs.slice_chars(TASK_PLAIN))
-        self.assertLessEqual(len(small), LEAD_SLICE_CHARS_WITH_PATTERN)
-        self.assertGreater(len(large), LEAD_SLICE_CHARS_WITH_PATTERN)
-
-    def test_mutation_always_large_cap_fails_the_pattern_case(self):
-        # the always-6000 mutant: the Pattern task would get the large cap, so its slices would be over the small cap
-        leads = "mod.py:1-40"
-        mutant = briefs.lead_slices(self.root, leads, max_chars=LEAD_SLICE_CHARS)
-        self.assertGreater(len(mutant), LEAD_SLICE_CHARS_WITH_PATTERN)
-        self.assertNotEqual(briefs.slice_chars(TASK_WITH_PATTERN), LEAD_SLICE_CHARS)
+LONG_LINE = "x" * 200  # 40 lines of this are over the cap
 
 
 def fake_local(stdout):
@@ -76,16 +43,13 @@ class BuiltBriefTest(unittest.TestCase):
         os.environ.pop(ENV_NO_LEADS, None)
         self.a = SimpleNamespace(dir=self.d, stage="s")
 
-    def slices(self, key, text):
+    def test_the_code_under_the_leads_is_cut_at_the_cap(self):
         with fake_local("mod.py:1-40\n"):
-            out = briefs.leads_for(self.a, key, text)
-        return out.split("Code of the leads (read it here, open the file only for more):\n", 1)[1]
-
-    def test_leads_for_pattern_task_cuts_slices_at_3000(self):
-        self.assertLessEqual(len(self.slices("p", TASK_WITH_PATTERN)), LEAD_SLICE_CHARS_WITH_PATTERN + 2)
-
-    def test_leads_for_plain_task_keeps_the_large_cap(self):
-        self.assertGreater(len(self.slices("q", TASK_PLAIN)), LEAD_SLICE_CHARS_WITH_PATTERN)
+            out = briefs.leads_for(self.a, "k", "where is the guard")
+        code = out.split("Code of the leads (read it here, open the file only for more):\n", 1)[1]
+        self.assertIn("1: 1 xxx", code)
+        self.assertLessEqual(len(code), LEAD_SLICE_CHARS + 2)
+        self.assertGreater(len(code), LEAD_SLICE_CHARS - 2 * len(LONG_LINE))
 
     def review(self, diff, gate_text):
         gate = os.path.join(self.d, "gate.txt")

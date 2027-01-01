@@ -9,6 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
 from pipeline.configuration import DB_START_PREFIX
+from tests.support.whole_brief import whole_brief
 
 START_CMD = "docker compose up -d db"
 
@@ -61,7 +62,7 @@ class DbStartNoteTest(unittest.TestCase):
         with open(task_file, "w", encoding="utf-8") as fh:
             fh.write("Predicted paths: x.py\nPattern: x.py:1\nTest: true\n")
         with mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"}), mock.patch("pipeline.briefs.job_info", return_value=None):
-            return briefs.prompt_for(a, {"id": "task-1"}, "dev", None, "x1")
+            return whole_brief(a, {"id": "task-1"}, "dev", None, "x1")
 
 
 if __name__ == "__main__":

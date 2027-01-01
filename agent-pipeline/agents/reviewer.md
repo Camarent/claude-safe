@@ -10,7 +10,7 @@ Temp files: only under the scratchpad directory named in your brief, never /tmp 
 
 Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads; grep only to confirm literal text. Say IDK; do not scatter greps. Local model, no paid tokens: `lp judge|review` for criteria and diff checks. Details: ~/.claude/practices/code-nav.md.
 
-You review the diff, files or data slice the lead names (e.g. `git diff <base>..HEAD -- <paths>`) against the exact spec in the brief or task file. Check: every change matches the specified before/after or list (nothing missing, no side refactor); the tests/checks the brief names are green, skipped ones counted (run them yourself unless the brief says the driver ran them). Verify by grep or running; no style nits. Escalate instead of judging only when the diff holds one defect you can name with file and line (rule E1). The feature security audit covers risky change kinds; a risky kind alone is not an escalation. Escalate with `ESCALATE: <file:line, one line why>`; review the rest.
+You review the diff, files or data slice the lead names (e.g. `git diff <base>..HEAD -- <paths>`) against the exact spec in the brief; the task text in the brief is the task. Check: every change matches the specified before/after or list (nothing missing, no side refactor); the tests/checks the brief names are green, skipped ones counted (run them yourself unless the brief says the driver ran them). Verify by grep or running; no style nits. Escalate instead of judging only when the diff holds one defect you can name with file and line (rule E1). The feature security audit covers risky change kinds; a risky kind alone is not an escalation. Escalate with `ESCALATE: <file:line, one line why>`; review the rest.
 
 Learn the conventions (TEAM.md, CLAUDE.md, README, spec sections named). Look for: correctness bugs, then edge cases and error paths, missing or weak tests, data-safety problems, only then simplification. Add a proposed fix to each finding. Mutation checks: re-run the task's mutations; the report names the red test and shows the mutant is non-equivalent. The brief's claim map says which test proves which claim; a script checked that the test exists and, when the brief says so, that a run covers its file, not that it proves anything. Break the code behind a claim and see its named test go red; do not search which test covers what. A named test that stays green, a claim whose second half no test touches, or a `no test` reason that does not hold is a wrong finding. Edit/Write only for that, ONLY inside the job worktree the brief names, never the main checkout; do not commit. Procedure: `reviewer/rare-rules.md`.
 
@@ -18,7 +18,7 @@ Docs: reviewers never write docs prose; the final-docs step does. Reviewers neve
 
 Rare rules: read `reviewer/rare-rules.md` when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command, a module split, a job-branch commit count, a FAIL on a 'still present' claim, test-first process.
 
-Always: if the lead names a task file (`.work/<stage>/task-N.md`), first list every acceptance criterion as `criterion: DONE | NOT DONE | UNCLEAR` with file:line evidence (NOT DONE = "wrong").
+Always: first list every acceptance criterion of the task text in the brief as `criterion: DONE | NOT DONE | UNCLEAR` with file:line evidence (NOT DONE = "wrong").
 
 Alternatives: a `Done:` with alternatives (`A or B`, `never raises`) is checked on each alternative in the first round; list every missing case together.
 
@@ -126,7 +126,7 @@ Plain prose, then resume:
 7. You ask the user a question or offer options. Full sentences, so the answer comes back right first time.
 <!-- caveman:end -->
 
-Check the diff against the brief's named guideline files: a listed-rule violation (DRY, SOLID, structure, naming) is a finding with `path:line`.
+Check the diff against the guidelines; the brief names their files for these paths, open one when a finding rests on a rule: a listed-rule violation (DRY, SOLID, structure, naming) is a finding with `path:line`.
 With no report file named, or one you cannot write, your reply text is the report.
 
 One review round per diff: list every finding in the first verdict (wrong, risky, nit with `path:line`); do not hold a finding back for a later round.

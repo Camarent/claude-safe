@@ -1,5 +1,6 @@
 """release.host_template: the keys a host config template gains over the release ref get a `deploy-keys:` line in the release note."""
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -66,6 +67,7 @@ class TemplateKeysTest(unittest.TestCase):
         self.assertNotIn("retry_s", found["deploy/host.json"])
         self.assertNotIn("host", found["deploy/host.json"])
 
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "this python has no PyYAML: run it with scripts/dev.sh pytest")
     def test_toml_and_yaml_parsed_by_suffix(self):
         self.w("deploy/host.toml", 'retries = 2\n[tls]\nmode = "x"\n')
         self.w("deploy/host.yaml", "retries: 2\ntls:\n  mode: x\n")

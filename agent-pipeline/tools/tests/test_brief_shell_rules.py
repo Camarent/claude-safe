@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs
+from tests.support.whole_brief import whole_brief
 
 TASK_ID = "t1"
 BASH_PHRASES = [
@@ -48,7 +48,7 @@ class BriefShellRulesTest(unittest.TestCase):
         self.addCleanup(job.stop)
 
     def _prompt(self, role):
-        return briefs.prompt_for(_Run("s", self.root), {"id": TASK_ID}, role, None, "x1")
+        return whole_brief(_Run("s", self.root), {"id": TASK_ID}, role, None, "x1")
 
     def test_each_role_brief_and_agent_file_states_every_bash_rule(self):
         for role in ROLES_WITH_BASH_RULES:

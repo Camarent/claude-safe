@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 from functools import cache
 
+SESSION_TMP = tempfile.gettempdir()  # read at import, during collection: a test's own scratch folder is gone after that test
+
 
 def git(d, *args, check=True):
     """Run `git -C d args` with a fixed identity; -> stripped stdout. check=False tolerates a failing command (the output is then often empty)."""
@@ -15,7 +17,7 @@ def git(d, *args, check=True):
 @cache
 def template_repo() -> str:
     """Path of an unborn git repo, built once per process and removed when the process exits. Copy it with fresh_repo; never write into it."""
-    d = tempfile.mkdtemp(prefix="gitrepo-template-")
+    d = tempfile.mkdtemp(prefix="gitrepo-template-", dir=SESSION_TMP)
     atexit.register(shutil.rmtree, d, True)
     subprocess.run(["git", "init", "-q", d], check=True, capture_output=True)
     return d

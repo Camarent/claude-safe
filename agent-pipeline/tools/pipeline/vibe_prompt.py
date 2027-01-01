@@ -16,12 +16,14 @@ from .configuration import (
     MUTATION_LABEL,
     MUTATION_LINE,
     SCOPE_NOTES_DIR,
+    SYSTEM_FLAG,
     VIBE_CLAUDE_ONLY_TOOLS,
     VIBE_PATH_RULE,
     WORK_DIR,
     tool_cmd,
     tool_setting,
 )
+from .configuration.handoff import GUIDELINES_HEAD, SHARED_MARK
 from .report_preflight import done_line
 from .util import split_fence
 
@@ -105,11 +107,11 @@ def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELIN
     lp_lines = [line for line in body.split("\n") if LP_LINE.match(line)]
     rules = [_drop_claude_sentences(line) for line in body.split("\n") if not LP_LINE.match(line)]
     rules = [line for line in rules if line.strip()]
-    digest = guidelines.digest(repo, changed_paths, guidelines_dir)
+    digest = [] if GUIDELINES_HEAD in task_prompt else guidelines.digest(repo, changed_paths, guidelines_dir)  # a brief with the full text needs no digest
     sections = [
         readable_paths("\n".join(lp_lines)),
         "Role rules:\n" + readable_paths("\n".join(rules).strip()),
-        "Guidelines for the changed files:\n" + readable_paths("\n".join(digest)),
+        "Guidelines for the changed files:\n" + readable_paths("\n".join(digest)) if digest else "",
         tool_notes(),
         paths_note(repo, scratch),
         report_lines(task_prompt),
@@ -133,10 +135,11 @@ def work_dirs(dirs):
 
 def session_inputs(args, repo, changed_paths=(), scratch=""):
     """-> (prompt, agent tools, read dirs) of the vibe run for the claude session ARGS (claude.claude_args: `--agent NAME`, `--add-dir D`, the task prompt last).
-    The prompt is render() of the agent file and the task prompt; the tools are the agent file's frontmatter tools; the read dirs are the `.work` dirs the
-    session may read (its task file and the stage reports) and the `.notes` dir next to each, the only add-dir the vibe run takes besides the practices folder: the project root stays out.
+    The prompt is render() of the agent file and both parts of the brief (briefs.shared_text, the task prompt); the tools are the agent file's
+    frontmatter tools; the read dirs are the `.work` dirs the session may read (its task file and the stage reports) and the `.notes` dir next to each, the only add-dir the vibe run takes besides the practices folder: the project root stays out.
     An agent without a file (or no agent) runs on the task prompt alone with no tool list."""
-    task_prompt = args[-1]
+    shared = [text for text in _flag_values(args, SYSTEM_FLAG) if text.startswith(SHARED_MARK)]  # not the turn cap of a claude session
+    task_prompt = "\n\n".join([*shared, args[-1]])
     agents = _flag_values(args, "--agent")
     agent_file = os.path.join(os.environ.get(ENV_AGENTS_DIR, DEFAULT_AGENTS_DIR), agents[0] + ".md") if agents else ""
     read_dirs = work_dirs(_flag_values(args, ADD_DIR_FLAG))

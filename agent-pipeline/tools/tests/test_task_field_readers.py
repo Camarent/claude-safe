@@ -9,9 +9,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from localmodel.localdev_prompt import parse_header
 from pipeline import plan_shape_pins
-from pipeline.briefs_leads import slice_chars
 from pipeline.briefs_notes import docs_written
-from pipeline.configuration import LEAD_SLICE_CHARS, LEAD_SLICE_CHARS_WITH_PATTERN
 from pipeline.plan_files import path_modes, paths_in
 
 SCANNED_DIRS = ("pipeline", "localmodel")  # relative to the tools dir
@@ -56,12 +54,6 @@ class SharedReaderTest(unittest.TestCase):
         text = "# task-1\nPredicted paths: `a/b.py` (rows), `c.md` (mass), d.py\nTest: x\n"
         self.assertEqual(paths_in(text), ["a/b.py", "c.md", "d.py"])
         self.assertEqual(path_modes(text)[0], ("a/b.py", "rows"))
-
-    def test_slice_chars_reads_predicted_paths_through_paths_in(self):
-        with_paths = "Pattern: x.py:1\nPredicted paths: `x.py`\n"
-        without = "Pattern: x.py:1\n"
-        self.assertEqual(slice_chars(with_paths), LEAD_SLICE_CHARS_WITH_PATTERN)
-        self.assertEqual(slice_chars(without), LEAD_SLICE_CHARS)
 
     def test_docs_written_reads_predicted_paths_through_paths_in(self):
         text = "Predicted paths: `docs/a.md` (rows), `b.py`\nOutputs: none\n"

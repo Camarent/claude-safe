@@ -12,7 +12,8 @@
         and sets the note; script steps have no task file and refuse it)
         (--from review: dev is DONE, only the reviewer reruns on the existing dev result)
 
-`next` prints ONE json line: {"action":"dispatch","dispatches":[{"id":"a3","agent":"dev","model":"haiku","prompt":"..."}, ...]}
+`next` prints ONE json line: {"action":"dispatch","dispatches":[{"id":"a3","agent":"dev","model":"haiku","prompt":"...","system":"..."}, ...]}
+("system", a dev or reviewer only: the text for `--append-system-prompt`)
 or {"action":"done"|"ask_main","message":"..."}. All dispatches of one `next` are independent (one Graph batch): the main session
 starts them together in ONE message, then calls `report` for each id. It never reads, summarizes or retypes agent output: the
 agents write full reports to files and reply with one fixed line, so its context stays flat. Agents may use local.py for search.
@@ -90,7 +91,6 @@ from .configuration import (
     WORK_DIR,
     tool_cmd,
 )
-from .configuration.event_causes import EVENT_ASKED_KEY
 from .configuration.status_marks import EVENT_MARKS_KEY
 from .entry_leftovers import file_leftovers
 from .event_cause import dispatch_fields, report_fields, same_ask
@@ -103,7 +103,7 @@ from .remit_split import remit_verdict
 from .report_marks import record_marks
 from .requests import take_request
 from .run import Run
-from .steps_fields import fix_round_fields, mark_round_origin, step_kind
+from .steps_fields import ASKED_KEYS, fix_round_fields, mark_round_origin, step_kind
 from .triggers import is_trigger, log_trigger, retro_signals
 from .unfinished import with_left
 from .util import add_subcommand, append_event, jprint, live_dispatch_ids, paths, read_jsonl, read_text, unreported, work_path, write_text
@@ -174,7 +174,7 @@ def _dispatch_action(a, log, evs, act):
     out: dict = {
         "action": "dispatch",
         "dispatches": [
-            {k: v for k, v in d.items() if k not in ("task", "why", "free", "head", "tasks", EVENT_ASKED_KEY) and not (k == "effort" and v is None)}
+            {k: v for k, v in d.items() if k not in ("task", "why", "free", "head", "tasks", *ASKED_KEYS) and not (k == "effort" and v is None)}
             for d in act["dispatches"]
         ],
     }

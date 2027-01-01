@@ -11,7 +11,7 @@ import turn_warning
 from . import session_totals, worktree_base, worktree_marks
 from .audit_format import stage_range, stage_work_branch
 from .audit_phases import audit_dir_of
-from .configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE, AUDITORS, REVIEWER, project, tool_cmd
+from .configuration import AUDIT_ESCALATE_SUFFIX, AUDITOR_ESCALATE, AUDITORS, REVIEWER, SYSTEM_FLAG, project, tool_cmd
 from .configuration.entry_flow import EXAMINER_TURNS_KEY, UNCHECKED_KEY
 from .configuration.turn_limits import (
     AUDITOR_RERUN_TURNS_KEY,
@@ -52,7 +52,9 @@ class TurnCap(NamedTuple):
 
     def args(self, args: list[str]) -> list[str]:
         """-> claude ARGS with the text that names the cap and the hook that warns at TURN_WARN_SHARE of it; ARGS unchanged without a cap. Both are claude
-        options and not a part of the prompt: another provider gets the prompt alone and has the limits of its own route."""
+        options and not a part of the prompt: another provider gets the prompt alone and has the limits of its own route. Only where ARGS hold a system text
+        already (a reviewer, which runs on claude only) the text opens the prompt: claude takes one such option, and the cap differs between tasks, which would
+        end the sharing of that text."""
         if not self.turns:
             return args
         warn_at = warn_turn(self.turns)
@@ -62,7 +64,10 @@ class TurnCap(NamedTuple):
         )
         command = f"{tool_cmd('turn_warning.py')} {warn_at} {self.turns} {shlex.quote(self.left)}"
         hooks = {TURN_WARN_EVENT: [{"hooks": [{"type": "command", "command": command}]}]}
-        return [args[0], "--append-system-prompt", text, "--settings", json.dumps({"hooks": hooks}), *args[1:]]
+        settings = ["--settings", json.dumps({"hooks": hooks})]
+        if SYSTEM_FLAG in args:
+            return [args[0], *settings, *args[1:-1], f"{text}\n\n{args[-1]}"]
+        return [args[0], SYSTEM_FLAG, text, *settings, *args[1:]]
 
 
 def _left_text(role: str, step: str) -> str:

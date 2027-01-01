@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs
+from tests.support.whole_brief import whole_brief
 
 KEEP_LEAD_COMMIT = "Do not rewrite or revert a commit the lead made: build on it."
 DOC_FORCED = "nor a docs file a gate forces (a test requires the row, a link check fails on a deleted module, or a generated file must match)"
@@ -34,7 +34,7 @@ class CommitEarlyBriefTest(unittest.TestCase):
         self.addCleanup(info.stop)
 
     def _prompt(self, role, rework_file=None):
-        return briefs.prompt_for(self.a, {"id": "tk1"}, role, rework_file, "x1")
+        return whole_brief(self.a, {"id": "tk1"}, role, rework_file, "x1")
 
     def test_dev_prompt_tells_dev_to_commit_early_with_wt_commit(self):
         prompt = self._prompt("dev")

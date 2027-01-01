@@ -1,4 +1,5 @@
-"""Lead slices for the dev, fix and reviewer briefs: the code slices the local search leads point at, their related docs and tests, and the lead-search runs that feed them."""
+"""Code places for the briefs. The code map of a first dev brief: the definitions of its predicted files and of the names its task text marks. The leads of a
+fix-plan or audit brief and of `cs-orch leads`: a code search on free text, the code slices it points at, their related docs and tests."""
 
 import hashlib
 import os
@@ -10,10 +11,10 @@ from pathlib import Path
 from .configuration import (
     ENV_NO_LEADS,
     LEAD_SLICE_CHARS,
-    LEAD_SLICE_CHARS_WITH_PATTERN,
     LOCAL_FIND_TIMEOUT_S,
     WORK_DIR,
 )
+from .configuration.handoff import CODE_MAP_CHARS, CODE_MAP_FILE_NAMES, CODE_MAP_HEAD, CODE_MAP_MARKED_NAMES
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .plan_files import paths_in
@@ -34,6 +35,26 @@ def extra_leads(d, text) -> str:
         return ""
 
 
+def code_map(d, text) -> str:
+    """-> the brief text with the definitions of every predicted file of task TEXT and the place of each name it marks with backticks, as far as it fits;
+    no model and no free-text search. "" when there is none. Never raises."""
+    if os.environ.get(ENV_NO_LEADS):  # tests
+        return ""
+    try:
+        sys.path.insert(0, TOOLS)
+        from search.leadparts import definition_lines, outline_lines
+
+        rows = definition_lines(d, text, CODE_MAP_MARKED_NAMES) + outline_lines(d, paths_in(text), CODE_MAP_FILE_NAMES, values=True)
+    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort map; swallowed() logs it and the brief goes on without it
+        swallowed("steps.code_map", ex)
+        return ""
+    kept: list[str] = []
+    for row in rows:
+        if sum(map(len, kept)) + len(row) <= CODE_MAP_CHARS:
+            kept.append(row)
+    return "\n".join(["", CODE_MAP_HEAD, *kept, ""]) if kept else ""
+
+
 LEAD_RE = re.compile(r"^\s*(\S+?):(\d+)(?:-(\d+))?(?=\s|$)")
 
 
@@ -47,11 +68,6 @@ def lead_lines(root, path, start, end, cap) -> list | None:
     if start < 1 or start > hi:
         return None
     return [f"{n}: {lines[n - 1]}" for n in range(start, hi + 1)]
-
-
-def slice_chars(text) -> int:
-    """Char cap of the code slices under the leads: the smaller one when the task names a Pattern file and its Predicted paths, else the larger one."""
-    return LEAD_SLICE_CHARS_WITH_PATTERN if PATTERN_RE.search(text) and paths_in(text) else LEAD_SLICE_CHARS
 
 
 def unique_leads(leads_text) -> Iterator[tuple[str, int, int]]:
@@ -184,7 +200,7 @@ def leads_for(a, key, text) -> str:
     if not out or "IDK" in out[:20]:
         return ""
     text_out = f" Code leads from `local.py find` (start here, then read only what you need):\n{out}\n"
-    slices = lead_slices(d, out, max_chars=slice_chars(text))
+    slices = lead_slices(d, out)
     if slices:
         text_out += f" Code of the leads (read it here, open the file only for more):\n{slices}\n"
     rel_cache = work_path(os.path.join(d, WORK_DIR, a.stage), f"leads-{key}-rel.md", create=True)
