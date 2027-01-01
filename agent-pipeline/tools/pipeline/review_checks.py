@@ -99,9 +99,12 @@ def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
     return status, raw.decode("utf-8", "replace")
 
 
-def check_empty(root: str, base: str) -> tuple[bool, str]:
-    """(passed, text): passed when the job branch changes at least one file over BASE."""
+def check_empty(root: str, base: str, allow_empty: bool = False) -> tuple[bool, str]:
+    """(passed, text): passed when the job branch changes at least one file over BASE. With ALLOW_EMPTY (the task says `No-change: allowed`) a
+    job with no commit passes too, but only with a clean worktree: uncommitted work still fails."""
     paths = changed_paths(root, base)
+    if not paths and allow_empty and not gitx.out(root, "status", "--porcelain"):
+        return True, f"job diff: empty over `{base}`, allowed by the task header (No-change: allowed), worktree clean"
     if not paths:
         return False, f"empty job diff: the job branch changes no file over `{base}`; commit the work, then report DONE again"
     return True, f"job diff: {len(paths)} file(s) changed over `{base}`"
@@ -152,7 +155,7 @@ def check_tests(root: str, base: str, test_cmd, runner: Runner = _run_test, chan
 
 
 CHECKS = {
-    "empty": lambda a: check_empty(a.worktree, a.base),
+    "empty": lambda a: check_empty(a.worktree, a.base, a.allow_empty),
     "tests": lambda a: check_tests(a.worktree, a.base, a.test_cmd, changed_max=a.changed_max),
 }
 
@@ -164,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--base", required=True, help="the job base branch the job diff is taken against")
     p.add_argument("--test-cmd", type=json.loads, help="the project's affected_test_cmd for the tests check, as JSON: a string or a map")
     p.add_argument("--changed-max", type=json.loads, help="run the changed test files too, at most this many: the project runs no test run step")
+    p.add_argument("--allow-empty", action="store_true", help="the empty check passes a clean worktree with no commit: the task allows no change")
     a = p.parse_args(argv)
     if a.check == "tests" and not a.test_cmd:
         p.error("--check tests needs --test-cmd (the project's affected_test_cmd)")
