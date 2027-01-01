@@ -101,7 +101,7 @@ class RefusalLogKept(unittest.TestCase):
                 json.dump(export, f)
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-        row = {**ROW, "max_turns": 40, "time_limit": 900}
+        row = {**ROW, "reasoning": "medium", "max_turns": 40, "time_limit": 900}
         claude_session = mock.patch.object(session_mod, "session", return_value={"provider": CLAUDE_PROVIDER})
         route = mock.patch.object(providers, "route", return_value=row)
         run = mock.patch.object(provider_vibe.subprocess, "run", side_effect=blocked_vibe)

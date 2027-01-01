@@ -84,7 +84,7 @@ from .configuration import (
     INIT_PID as INIT_PID,
 )
 from .guidelines import lang_allow
-from .report_input import drop_inputs
+from .report_input import start_clean
 
 ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # nosec B105  # KEEP: the env var NAME, not a secret; long-lived `claude setup-token` token of a second account, for headless sessions only
 NO_TOKEN_AGENTS = ("publisher",)  # need the main login (artifacts): a setup-token token only makes model requests
@@ -233,13 +233,13 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
     """Run `claude <args>`, -> parsed json dict (is_error set on any failure). done_file: report path; session is closed REPORT_GRACE_S after its VERDICT line appears. pgid_file: stage file that lists the live sessions' group ids. stopped=True when the driver is stopping: the session did not run to an answer, so no report is due."""
     if claude_proc.STOPPING:
         return {"stopped": True, "is_error": True, "result": "wave: driver stopping, session not started"}
-    p = None
+    p, sid = None, str(uuid.uuid4())  # named here: a session that is killed prints no result, its transcript still tells what it used
     try:
-        drop_inputs(env_extra)
+        start_clean(env_extra, done_file)
         env = session_env(args, env_extra)
         p = track(
             subprocess.Popen(
-                ["claude", *add_dir_allow(artifact_allow(args))],
+                ["claude", *add_dir_allow(artifact_allow([*args[:1], SESSION_ID_FLAG, sid, *args[1:]]))],
                 cwd=cwd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -255,7 +255,7 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
                 kill_group(p)  # unrecorded session would outlive the driver: kill it, then report the failure
                 raise
         out, err, closed, timed_out = _wait(p, timeout, done_file)
-        return _session_result(p, out, err, closed, timed_out)
+        return {"session_id": sid, **_session_result(p, out, err, closed, timed_out)}
     except Exception as e:  # noqa: BLE001  # KEEP: any failure of the claude call becomes an is_error result for the caller, never a crash of the driver
         return {"is_error": True, "result": f"wave: claude call failed: {e}"}
     finally:
@@ -332,6 +332,7 @@ def _take_guard(left, what):
     return ""
 
 
+SESSION_ID_FLAG = "--session-id"
 MAX_TURNS_SUBTYPE = "error_max_turns"  # claude result subtype of a session that hit its --max-turns cap
 
 
@@ -363,6 +364,8 @@ def usage(res, guards=(), turn_cap=0) -> dict[str, Any]:
     }
     if segmented(res):  # the result json holds the last segment only: take the whole session from the transcript
         out.update(session_totals.totals_of(res.get("session_id")))
+    elif not {"num_turns", "total_cost_usd"} & res.keys():  # a session closed or killed before its result: the transcript is all there is
+        out.update(session_totals.totals_of(res.get("session_id")), cost_usd=session_totals.cost_of(res.get("session_id")))
     if res.get("subtype") == MAX_TURNS_SUBTYPE:
         out["cap_hit"] = True
     return out

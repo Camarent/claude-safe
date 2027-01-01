@@ -73,13 +73,21 @@ class RunClaudeTest(FakeClaude):
     def test_a_session_over_the_timeout_is_killed(self):
         self.fake("exec sleep 30")
         res = claude.run_claude([], self.cwd, 0.3)
-        self.assertEqual(res, {"is_error": True, "result": "wave: session timeout"})
+        self.assertEqual((res["is_error"], res["result"]), (True, "wave: session timeout"))
+        self.assertTrue(res["session_id"], "the transcript of a killed session is found by it")
+
+    def test_a_report_from_before_the_session_does_not_close_it(self):
+        report = os.path.join(self.cwd, "report.md")
+        with open(report, "w", encoding="utf-8") as f:
+            f.write("VERDICT: DONE\nan earlier attempt\n")
+        self.fake("exec sleep 30")
+        res = claude.run_claude([], self.cwd, 1, done_file=report)
+        self.assertEqual(res["result"], "wave: session timeout")
+        self.assertFalse(os.path.exists(report))
 
     def test_a_hung_session_is_closed_after_its_report_has_a_verdict(self):
         report = os.path.join(self.cwd, "report.md")
-        with open(report, "w", encoding="utf-8") as f:
-            f.write("VERDICT: DONE\nbody\n")
-        self.fake("exec sleep 30")
+        self.fake(f"printf 'VERDICT: DONE\\nbody\\n' > {report}\nexec sleep 30")
         res = claude.run_claude([], self.cwd, 20, done_file=report)
         self.assertFalse(res["is_error"])
         self.assertIn("hung session closed", res["result"])

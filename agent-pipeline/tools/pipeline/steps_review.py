@@ -21,6 +21,7 @@ from .configuration import (
     CHANGED_TESTS_MAX_KEY,
     CODE_CHECK_ERROR,
     CODE_NO_REPORT,
+    CODE_NO_TURN,
     CODE_UNANSWERED,
     DOCFIX_REPEAT_FAILS,
     DONE,
@@ -144,7 +145,7 @@ def _second_failure_ask(a, task, last) -> dict | None:
             "action": "ask_main",
             "message": f"{task['id']}: the reviewer said PASS twice and left earlier findings without an answer; report {last['file']}" + hint(a, task["id"]),
         }
-    if last["verdict"] != FAIL or reason_code(last) != CODE_NO_REPORT:
+    if last["verdict"] != FAIL or reason_code(last) not in (CODE_NO_REPORT, CODE_NO_TURN):
         return None
     return {
         "action": "ask_main",

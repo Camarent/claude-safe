@@ -7,8 +7,8 @@ from . import gitx, worktree_base, worktree_merge
 from .cli_retry import WHY_MAX
 from .configuration import EV_RETRY, EVENT_REASON_CODE_KEY, METRICS_LOG
 from .configuration.event_causes import CODE_CHECK_ERROR
-from .configuration.step_texts import NO_REPORT_REASON, WIP_SUBJECT
-from .configuration.verdicts import DEV, RERUN_FROM
+from .configuration.step_texts import NO_REPORT_REASON, NO_TURN_MARK, NO_TURN_REASON, WIP_SUBJECT
+from .configuration.verdicts import DEV, RERUN_FROM, SCRIPT
 from .event_cause import code_of_reason, reason_code, report_fields
 from .util import append_event, append_jsonl, now
 from .verdicts import ROLES, is_unclear, missing_note, verdict
@@ -53,7 +53,9 @@ def report_verdict(d, text, report_id=""):
     if d["role"] not in ROLES:
         return ("REPORTED", "") if text.strip() else ("MISSING", "no report file written")
     if not text.strip():
-        return ROLES[d["role"]][1], "no report file written"
+        return ROLES[d["role"]][1], NO_REPORT_REASON
+    if text.startswith(NO_TURN_MARK):
+        return ROLES[d["role"]][1], NO_TURN_REASON
     return verdict(d["role"], text, report_id)
 
 
@@ -104,7 +106,8 @@ def auto_retry(log, evs, d, reason):
             "reason": reason,
             **report_fields(reason),
             "note": missing_note(d["role"], reason, commits),
-            **RERUN_FROM.get(d["role"], {}),  # a reviewer or script re-run keeps the dev's finished work
+            # a reviewer or script re-run keeps the dev's finished work; a session that never ran leaves no trace, so its rung is not counted
+            **RERUN_FROM.get(SCRIPT if reason == NO_TURN_REASON else d["role"], {}),
         },
     )
     # a clean retry, no dev try consumed (the retry resets the task's history); the reason is kept for the retro

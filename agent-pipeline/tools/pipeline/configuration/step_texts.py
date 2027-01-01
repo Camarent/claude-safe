@@ -31,6 +31,10 @@ CHECK_ERROR_REASON = "reviewer FAIL with only a CHECK-ERROR: the harness check d
 
 NO_REPORT_REASON = "no report file written"  # the reason of a run that wrote no report file (the auto retry runs for it)
 
+NO_TURN_REASON = "no model turn ran"  # the reason of a session that ended before the model answered once: nothing was tried (the auto retry runs for it)
+NO_TURN_REPORT = "NOT RUN: no model turn ran in this session ({why})\n"  # the report the driver writes for it; {why}: how the session ended
+NO_TURN_MARK = "NOT RUN:"  # the first words of that report
+
 WIP_SUBJECT = "wip(dev): {task} session cut with no report, work in progress"  # subject of the WIP commit the driver makes of a dev dispatch that ended with no report (cli_orch_verdicts.wip_commit)
 DOCS_LEFT_SUBJECT = (
     "docs: edits that docs step {step} left uncommitted"  # subject of the commit the driver makes of a docs-writer session's leftover edits (docs_commit.py)
@@ -74,6 +78,8 @@ E1_WHY = {
     "c": "E1(c): reviewer escalated; Sonnet reviewer",
     "d": "E1(d): fix-gate fix failed (BLOCKED or red re-merge); Sonnet fix",
 }  # e1.model_for: the why of an E1 escalation, by letter
+
+TOP_RUNG_WHY = "E1(a): dev checks stayed red after the Sonnet dev too; Opus dev"  # steps_red: the why of the one dev run on DEV_TOP_MODEL
 
 E1_LETTER_RE = re.compile(r"E1\([a-d]\)")  # routing_log: a Sonnet dispatch's why that names its E1 letter
 
@@ -131,6 +137,7 @@ UNANSWERED_REASON = "reviewer PASS with an earlier finding left open"  # the rea
 UNCLEAR_REASONS = (
     NO_VERDICT_REASON,
     NO_REPORT_REASON,
+    NO_TURN_REASON,
     STUB_REASON,
     CHECK_ERROR_REASON,
     EXAM_UNPROVEN_REASON,

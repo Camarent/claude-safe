@@ -32,7 +32,9 @@ CLAUDE_PROVIDER = "claude"  # the provider every role runs on unless the router 
 VIBE_PROVIDER = "vibe"  # the Mistral Vibe provider (provider_vibe.py)
 KNOWN_PROVIDERS = (CLAUDE_PROVIDER, VIBE_PROVIDER)  # every provider the code knows; PROVIDERS enables a subset
 PROVIDER_API_HOSTS = {VIBE_PROVIDER: ("api.mistral.ai",)}  # the hosts a sandboxed session of a provider reaches, on port 443; no other (net_filter.py)
-MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on
+MISTRAL_LARGE = "mistral-large-4-0"
+MISTRAL_FLASH = "mistral-5-flash"  # alias of mistral-5-0-flash, built for agentic and coding work
+MISTRAL_NANO = "mistral-5-nano"  # alias of mistral-5-0-nano, for high volume; no route runs on it
 # enabled providers (owner decision 2026-12-01: Mistral Large 4 runs the routed roles); only the routed session (routed_session.py) reads it; a route
 # naming a disabled one runs on the claude row; env CS_PROVIDERS is a comma list, CS_PROVIDERS=claude turns Mistral off
 PROVIDERS = (
@@ -44,15 +46,22 @@ PROVIDER_FALLBACK = (
     (CLAUDE_PROVIDER, VIBE_PROVIDER),
 )  # (provider, provider to rerun on at a usage limit or a clean failure): a Claude usage limit reruns the routed role on Mistral instead of waiting
 PROVIDER_ROUTES = (
-    # (role, tier, provider, model, reasoning, max_turns, time_limit s); tier None = n/a
-    ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 60, 1500),
-    ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 70, 1500),
-    ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 25, 600),
-    ("fix-plan", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 45, 1500),
-    ("plan-fix", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 45, 1500),  # architect fix rounds: the fix-plan row
+    # (role, tier, provider, model, reasoning, max_turns, time_limit s); tier None = n/a. The turn caps are twice those of the runs measured up to
+    # 2027-01-01: 38 of 651 good dev runs ended at the old cap of 60, and after a capped run claude needed 28 (dev) to 53 (architect) more turns.
+    # A turn takes 6 to 7 s, so a cap is reached within its time_limit.
+    ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 120, 1500),
+    ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 140, 1500),
+    ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 50, 600),
+    ("fix-plan", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 90, 1500),
+    ("plan-fix", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 90, 1500),  # architect fix rounds: the fix-plan row
 )
 # USD per 1M tokens: (model id, input, cached, output); a model without a row is not priced (providers.py)
-PROVIDER_PRICES = ((MISTRAL_LARGE, 0.70, 0.07, 2.10),)
+# the three rows are from Mistral's price list, read 2027-01-01
+PROVIDER_PRICES = (
+    (MISTRAL_LARGE, 0.70, 0.07, 2.10),
+    (MISTRAL_FLASH, 0.21, 0.025, 0.60),
+    (MISTRAL_NANO, 0.105, 0.0125, 0.30),
+)
 VIBE_CMD = "vibe"  # the vibe command the adapter runs, split on spaces (provider_vibe.py)
 VIBE_BACKOFF_S = 5  # seconds the vibe adapter waits before a retry (provider_vibe.py)
 VIBE_RETRIES = 2  # retries of a vibe run after a transient failure (provider_vibe.py)
@@ -68,6 +77,8 @@ VIBE_STOP_NOTICE = "Stopped the turn: "
 VIBE_BLOCKED_MARK = "vibe blocked"  # the first words of the answer a stopped run prints: provider_vibe.py reads it as a clean failure
 # the error of a run that ended with no answer (the turn cap): provider_vibe.py writes it, routed_session.py escalates it
 VIBE_TURN_CAP_MARK = "vibe ended without a final answer"
+# the end of the warning a vibe session gets from TURN_WARN_SHARE of its turn cap on, in the output of each tool call (vibe_confine.py)
+VIBE_TURN_WARN_TEXT = "Commit finished work first if the assignment asks for a commit. Name in the report what is not done or not run."
 # the path rule of the vibe prompt and of the planning brief (vibe_prompt.py, plan_run.py)
 VIBE_PATH_RULE = (
     "Write absolute paths in every command and file argument, never a shell variable (`$WT`) or `~`: the guard cannot expand them, so the call is refused. "
@@ -83,7 +94,7 @@ VIBE_BAKEOFF_TIMEOUT_S = 900  # seconds one vibe run of the bake-off may take (l
 VIBE_BAKEOFF_SLOW_S = 300  # seconds after which a bake-off run counts as slow (localmodel/vibe_bakeoff.py)
 # USD per 1M tokens of the bake-off models: (model id, input, cached, output); a model without a row costs 0.0 (localmodel/vibe_bakeoff.py)
 VIBE_BAKEOFF_PRICES = (
-    ("mistral-large-4-0", 0.70, 0.07, 2.10),
+    *PROVIDER_PRICES,
     ("zai-glm-5-3", 1.40, 0.14, 4.40),
     ("deepseek-v4-1-flash-1017", 0.30, 0.007, 1.20),
 )

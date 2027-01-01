@@ -40,6 +40,12 @@ def with_left(d: dict, body: str, taken: tuple[str, str, dict], evs: list[dict])
     return left_verdict(role, step), f"{verdict} with work left at the turn cap, not checked: {'; '.join(left)}", fields
 
 
+def never_ran(u) -> bool:
+    """-> True when the session of usage U ended before the model answered once.
+    A BLOCKED the pipeline wrote itself (a review that could not start) says why."""
+    return u.get("turns") == 0 and not str(u.get("result") or "").startswith(f"{VERDICT_PREFIX}{BLOCKED}")
+
+
 def cut_report(role: str, step: str, used: dict) -> str:
     """-> the report text of a session of ROLE in STEP that ended with no report, from its usage USED. A first sec or arch pass cut at its turn cap goes to the
     Opus rerun with its higher cap; a second run under the same cap would end the same way."""

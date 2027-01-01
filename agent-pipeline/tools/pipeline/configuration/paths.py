@@ -78,6 +78,14 @@ QRUN_PATTERN = (  # head of a qrun call: `python3 -I .../qrun.py`, a bare path t
 )
 
 
+EARLIER_REPORT_SUFFIX = ".earlier"  # ends the name of a report that an earlier attempt of the same session left
+
+
+def earlier_report_path(report: str) -> str:
+    """-> where the REPORT of an earlier attempt is kept when the next one starts: not at the report path, where it would pass as the next one's."""
+    return report + EARLIER_REPORT_SUFFIX
+
+
 def report_input_path(report: str) -> str:
     """-> the file an agent writes for `cs-report write`, beside the REPORT it becomes. A file, not a heredoc: Claude Code refuses a shell command
     whose text holds, for example, a quote after an opening brace."""

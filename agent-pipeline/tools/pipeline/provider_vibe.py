@@ -48,7 +48,7 @@ from .configuration import (
     VIBE_TURN_CAP_MARK,
 )
 from .configuration.handoff import TASK_TEXT_MARK
-from .report_input import drop_inputs
+from .report_input import start_clean
 from .verdicts import has_bold_verdict_line
 from .vibe_confine import PATH_KEYS
 from .vibe_prompt import work_dirs
@@ -137,6 +137,8 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
             outdir,
             "--model",
             route["model"],
+            "--thinking",
+            route["reasoning"],
             "--max-turns",
             str(route["max_turns"]),
             "--time-limit",
@@ -359,15 +361,16 @@ def _no_verdict_reruns(out, spent, cap, plan_of, rerun_of, outcome_of):
     return out
 
 
-def _confine_for(cwd, home, env_extra, read_dirs, sandboxed=False):
-    """The confine config of one run (vibe_guard.confine): the private Vibe home file of the job, scratch dir, report and output paths from env_extra."""
+def _confine_for(cwd, home, env_extra, read_dirs, sandboxed, turns):
+    """The confine config of one run (vibe_guard.confine): the private Vibe home file of the job, scratch dir, report and output
+    paths from env_extra; TURNS: the turn cap it warns of."""
     return vibe_guard.confine(
         cwd,
         home,
         (env_extra or {}).get(ENV_SCRATCH_DIR),
         VIBE_MAX_DENIALS,
         VIBE_BLOCKED_MARK,
-        vibe_guard.OwnReport((env_extra or {}).get(ENV_REPORT_FILE, ""), (env_extra or {}).get(ENV_AGENT_KIND, ""), sandboxed),
+        vibe_guard.OwnReport((env_extra or {}).get(ENV_REPORT_FILE, ""), (env_extra or {}).get(ENV_AGENT_KIND, ""), sandboxed, turns),
         _work_root(read_dirs),
         output_files(env_extra),
     )
@@ -454,7 +457,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     cmd = tuple(opts.vibe_cmd) if opts.vibe_cmd is not None else tuple(VIBE_CMD.split())
     home = os.path.expanduser("~")
     try:
-        config = _confine_for(cwd, home, env_extra, read_dirs, opts.sandbox is not None)
+        config = _confine_for(cwd, home, env_extra, read_dirs, opts.sandbox is not None, route["max_turns"])
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
@@ -465,7 +468,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
 
     def attempt_for(text):
         def attempt(seconds):
-            drop_inputs(env_extra)
+            start_clean(env_extra)
             return _run_once(cmd, route, text, cwd, seconds, env=env, grants=_grants(agent_tools, read_dirs), started=started)
 
         return attempt

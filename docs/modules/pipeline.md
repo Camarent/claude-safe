@@ -52,6 +52,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [pr_land.py](../../agent-pipeline/tools/pipeline/pr_land.py) - local merge, branch cleanup and dependabot sweep.
 - [steps_dispatch.py](../../agent-pipeline/tools/pipeline/steps_dispatch.py) - dispatch helpers of the per-task state machine.
 - [steps_gate.py](../../agent-pipeline/tools/pipeline/steps_gate.py) - escalation gate before the Sonnet dev.
+- [steps_red.py](../../agent-pipeline/tools/pipeline/steps_red.py) - the dev round after a red check, and the top of the dev ladder; its brief is in [red_brief.py](../../agent-pipeline/tools/pipeline/red_brief.py), the check where the red began in [red_origin.py](../../agent-pipeline/tools/pipeline/red_origin.py).
 - [steps_phase.py](../../agent-pipeline/tools/pipeline/steps_phase.py) - parallel phase steps and the web-tester flow.
 - [vibe_brace.py](../../agent-pipeline/tools/pipeline/vibe_brace.py) - Vibe bash words the shell may expand unseen.
 - [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
@@ -72,6 +73,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [rank.py](../../agent-pipeline/tools/search/rank.py) - one ranking of files for a question out of words, meaning, paths, names and history; [history.py](../../agent-pipeline/tools/search/history.py) keeps the titles and edited files of earlier tasks in the index.
 - [pack.py](../../agent-pipeline/tools/search/pack.py) - the answer pack of `lp find`; [request.py](../../agent-pipeline/tools/search/request.py) splits a long request into questions; [find_eval.py](../../agent-pipeline/tools/search/find_eval.py) measures the ranking (`lp eval`).
 - [code_pack.py](../../agent-pipeline/tools/pipeline/code_pack.py) - the pack for the plan context, the phase context and the fix-plan briefs.
+- [vibe_side_hooks.py](../../agent-pipeline/tools/pipeline/vibe_side_hooks.py) - the Vibe hooks that judge no call: turn count, warning before the turn cap, approval log.
 - [vibe_log.py](../../agent-pipeline/tools/pipeline/vibe_log.py) - call and refused-call logs of a Mistral Vibe session.
 - [plan_report_claims.py](../../agent-pipeline/tools/pipeline/plan_report_claims.py) - report-prose and unverified-claim plan warnings.
 - [pipeline_moved.py](../../agent-pipeline/tools/pipeline/pipeline_moved.py) - check of a gate's pipeline scripts that are not on disk.

@@ -34,7 +34,7 @@ from tests.support.tmpdirs import SHORT_SOCK_BASE, tracked_mkdtemp
 from tests.support.tunnel import ALLOWED, CLIENT, Far, hello
 
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.com")
-ROUTE = {"provider": VIBE_PROVIDER, "model": "m", "max_turns": 3, "time_limit": 9}
+ROUTE = {"provider": VIBE_PROVIDER, "model": "m", "reasoning": "medium", "max_turns": 3, "time_limit": 9}
 SESSION_ENV = {"PATH": "/usr/bin:/bin"}  # in place of the real environment: a run of these tests inside an agent session holds that session's report files
 
 
@@ -501,7 +501,7 @@ class EscapeTest(TreeCase):
         self.assertIn("Read-only file system", done.stderr)
         self.assertIn("pre_tool", Path(job, "hooks.toml").read_text())
         self.assertTrue(os.path.exists(config))
-        self.assertEqual([Path(p).read_text() for p in (*logs, os.path.join(job, "state"))], ["log\n", "", "s\n"])
+        self.assertEqual([Path(p).read_text() for p in (*logs, os.path.join(job, "state"))], ["log\n", "", "", "s\n"])
         self.inside(f"echo > {job}/state")
         self.assertEqual(Path(job, "state").read_text(), "s\n", "the home of another session is not there")
 

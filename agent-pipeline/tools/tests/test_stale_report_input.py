@@ -34,7 +34,7 @@ if word == "crash":
     sys.exit(2)
 print(json.dumps({{"result": "You've hit your 5-hour limit \\u00b7 resets in 5 minutes" if word == "limit" else "ok"}}))
 """
-ROUTE = {"provider": "vibe", "model": "m", "max_turns": 5, "time_limit": 60}
+ROUTE = {"provider": "vibe", "model": "m", "reasoning": "medium", "max_turns": 5, "time_limit": 60}
 
 
 class StaleReportInputTest(unittest.TestCase):

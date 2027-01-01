@@ -25,6 +25,7 @@ from .agent_sandbox import private_parent
 from .configuration import AGENT_TOOL_TIMEOUT_S, ENV_SCRATCH_DIR, VIBE_TOOL_MAP
 from .configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from .configuration.vibe_guard import CONFINED_OUTSIDE_POLICY, SANDBOX_ARG, SANDBOX_OUTSIDE_POLICY
+from .turn_caps import warn_turn
 from .util import split_fence
 from .vibe_confine import AGENT_ARG, PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, check, hook_main
 from .vibe_confine_rules import under
@@ -60,6 +61,7 @@ class OwnReport(NamedTuple):
     path: str = ""
     agent: str = ""
     sandboxed: bool = False
+    turns: int = 0  # the turn cap the session is warned of; 0: no cap, no warning
 
 
 NO_REPORT = OwnReport()
@@ -162,6 +164,7 @@ def _hooks_text(worktree, scratch, state, max_denials, mark, own=NO_REPORT, read
             ),
             *hook("pipeline-blocked", "notification", "notify", match="approval_requested"),
             *hook("pipeline-stop", "pre_llm", "pre-llm", extra=(str(max_denials), mark)),
+            *(hook("pipeline-turns", "post_tool", "post-tool", extra=(str(warn_turn(own.turns)), str(own.turns))) if own.turns else ()),
         ]
     )
 

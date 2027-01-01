@@ -12,11 +12,9 @@ import re
 import shlex
 import sys
 
-from . import report_guard
+from . import report_guard, vibe_side_hooks
 from .configuration import (
     AGENT_TOOL_TIMEOUT_S,
-    HOOK_LIMIT_ARG,
-    HOOK_MARK_ARG,
     HOOK_MIN_ARGS,
     HOOK_STATE_ARG,
     PRACTICES_DIR,
@@ -77,10 +75,8 @@ from .vibe_git import (
 )
 from .vibe_log import (
     log_blocked,
-    record_blocked,
     record_call,
     refused_before,
-    stop_reason,
 )
 from .vibe_outputs import output_allowed, outputs_arg, spelled_refusal
 
@@ -435,29 +431,15 @@ def _agent_arg(argv) -> str:
     return next((a[len(AGENT_ARG) :] for a in argv[4:] if a.startswith(AGENT_ARG)), "")
 
 
-def _side_hook(mode, argv, state) -> None:
-    """`notify` logs an approval request as blocked; `pre-llm` prints the stop deny once LIMIT calls were blocked. Both fail open."""
-    try:
-        if mode == "notify":
-            record_blocked(_json_in(), state)
-            return
-        why = stop_reason(
-            state, int(argv[HOOK_LIMIT_ARG]) if len(argv) > HOOK_LIMIT_ARG else 0, argv[HOOK_MARK_ARG] if len(argv) > HOOK_MARK_ARG else "blocked"
-        )
-        if why:
-            print(json.dumps({"decision": "deny", "reason": why}))
-    except (ValueError, OSError):
-        pass
-
-
 def hook_main(argv) -> int:
     """Hook entry: `hook_main([mode, worktree, scratch, state, ...])`.
     Modes: `start` prepares the scratch dir; `pre-tool` prints {decision, reason} on deny and logs the call
-    in the state dir; `notify` logs an approval request as blocked; `pre-llm` ends the run (deny)
-    once LIMIT calls were blocked. Per mode the rest of argv differs: `pre-llm` takes LIMIT as argv[4] and MARK as argv[5];
+    in the state dir; `notify` logs an approval request as blocked; `pre-llm` counts the turn and ends the run (deny)
+    once LIMIT calls were blocked; `post-tool` adds the warning before the turn cap to the output of the call. Per mode the rest of argv differs:
+    `pre-llm` takes LIMIT as argv[4] and MARK as argv[5]; `post-tool` takes the turn of the first warning as argv[4] and the cap as argv[5];
     `pre-tool` takes the report path only as the named argument `report=<path>` (REPORT_ARG, any position from argv[4]),
     the one write it allows outside the worktree and scratch. `pre-tool` fails closed on bad input;
-    `notify` and `pre-llm` fail open."""
+    the other modes fail open."""
     if len(argv) < HOOK_MIN_ARGS:
         print(json.dumps({"decision": "deny", "reason": "hook called without mode, worktree and scratch; the call is denied."}))
         return 0
@@ -466,8 +448,8 @@ def hook_main(argv) -> int:
     if mode == "start":
         os.makedirs(scratch, exist_ok=True)
         return 0
-    if mode in ("notify", "pre-llm"):
-        _side_hook(mode, argv, state)
+    if mode in vibe_side_hooks.MODES:
+        vibe_side_hooks.run(mode, argv, state, _json_in)
         return 0
     rewritten, data = False, {}
     try:

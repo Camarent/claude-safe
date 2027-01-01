@@ -64,10 +64,10 @@ class GateSequenceTest(_SeqBase):
         self.assertEqual((self.who(r), r["free"]), (("dispatch", "dev", "haiku"), True))
         self.assertIn("Rework: fix the findings in g1.md first.", r["prompt"])
 
-    def test_ladder_two_free_rounds_then_sonnet_then_lead(self):
+    def test_ladder_two_free_rounds_then_sonnet_then_the_top_model_then_lead(self):
         f1, f2, f3 = (str(Path(self.d, f"g{i}.md")) for i in (1, 2, 3))
         for i, f in enumerate((f1, f2, f3), 1):
-            Path(f).write_text(f"VERDICT: FAIL\nred {i}\n", encoding="utf-8")
+            Path(f).write_text(f"VERDICT: FAIL\ngate lint: FAILED (1s) lint\n  error {i}\n", encoding="utf-8")
         m = [dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "FAIL", f1)]
         m += [dev("a3", free=True), done("a3"), gate("a4"), gate_rep("a4", "FAIL", f2)]
         r = self.nxt(m)
@@ -77,8 +77,11 @@ class GateSequenceTest(_SeqBase):
         self.assertEqual((self.who(r), r["free"]), (("dispatch", "dev", "sonnet"), False))  # third red: Sonnet, counts as a try
         allf = r["prompt"].split("fix the findings in ")[1].split(" first")[0]
         text = Path(allf).read_text(encoding="utf-8")
-        self.assertTrue(all(f"red {i}" in text for i in (1, 2, 3)))
+        self.assertIn("error 3", text)
+        self.assertTrue(f1 in text and f2 in text)  # the reds before it by their files
         m += [dev("a9", "sonnet"), done("a9"), gate("a10"), gate_rep("a10", "FAIL", f3)]
+        self.assertEqual(self.who(self.nxt(m)), ("dispatch", "dev", "opus"))
+        m += [dev("b1", "opus", free=True), done("b1"), gate("b2"), gate_rep("b2", "FAIL", f3)]
         self.assertEqual(self.nxt(m)["action"], "ask_main")
 
     def review_rework(self, model="sonnet"):
@@ -101,11 +104,13 @@ class GateSequenceTest(_SeqBase):
             self.assertTrue(r["free"])
             self.assertIn("mypy.md", r["prompt"])
 
-    def test_a_gate_still_red_after_that_round_goes_to_the_lead(self):
+    def test_a_gate_still_red_after_that_round_goes_to_the_top_model_then_the_lead(self):
         evs = [*self.review_rework(), dev("b2", "sonnet", free=True), done("b2"), gate("b3"), gate_rep("b3", "FAIL")]
+        self.assertEqual(self.who(self.nxt(evs)), ("dispatch", "dev", "opus"))
+        evs += [dev("b4", "opus", free=True), done("b4"), gate("b5"), gate_rep("b5", "FAIL")]
         r = self.nxt(evs)
         self.assertEqual(r["action"], "ask_main")
-        self.assertIn("task gates still red after Sonnet", r["message"])
+        self.assertIn("task gates still red after the whole dev ladder", r["message"])
 
     def test_a_rework_without_new_dev_done_does_not_rerun_gates(self):
         mine = [dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "DONE")]

@@ -13,7 +13,8 @@ from .configuration import VIBE_LOG_TEXT_MAX, VIBE_SAME_REFUSAL_STOP
 
 CALLS_LOG = "vibe-calls.jsonl"  # the pre_tool calls of one session, one JSON line each (the state dir of the session)
 BLOCKED_LOG = "vibe-blocked.jsonl"  # the calls that waited for an approval, one JSON line each
-HOOK_LOGS = (CALLS_LOG, BLOCKED_LOG)
+TURNS_LOG = "vibe-turns.jsonl"  # the model calls (turns) of a session and its subagents, one JSON line each
+HOOK_LOGS = (CALLS_LOG, BLOCKED_LOG, TURNS_LOG)
 RULE_PART_RE = re.compile(
     r"`[^`]*`|(?<![\w.])/\S*"
 )  # a backticked span or an absolute path: the parts of a refusal that change between two refusals of one rule
@@ -49,6 +50,18 @@ def record_call(data, state) -> None:
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     cmd = tool_input.get("command") or tool_input.get("path") or tool_input.get("file_path") or ""
     append_line(os.path.join(state, CALLS_LOG), {"tool": data.get("tool_name"), "command": str(cmd)[:VIBE_LOG_TEXT_MAX]})
+
+
+def record_turn(data, state) -> None:
+    """Count a model call (the pre_llm payload DATA) for its session: a re-run in the same home and a subagent have their own session id."""
+    append_line(os.path.join(state, TURNS_LOG), {"session": data.get("session_id")})
+
+
+def turns_taken(data, state) -> int:
+    """-> the model calls logged for the session of the hook payload DATA; 0 inside a subagent, whose turns are not those the cap counts."""
+    if data.get("parent_session_id"):
+        return 0
+    return sum(row.get("session") == data.get("session_id") for row in read_rows(os.path.join(state, TURNS_LOG)))
 
 
 def record_blocked(data, state) -> None:

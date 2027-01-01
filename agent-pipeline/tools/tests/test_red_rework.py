@@ -1,0 +1,251 @@
+"""The dev round after a red check: what its brief holds, where the red began, and the ladder up to the stop."""
+
+import contextlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from pipeline import briefs_notes, gate_slots, red_brief, red_origin, steps
+from pipeline.configuration.red_brief import RED_BRIEF_HEAD, RED_COMPARE_LIMIT_S, RED_ELSEWHERE, RED_IN_OWN_FILE, RED_LINES_MAX, RED_ON_STAGE, RED_UNKNOWN
+
+TASK = {"id": "task-1"}
+TEST_RED = 'VERDICT: FAIL\n`run-tests a` exited 1:\nok 1 - fine\nFAIL: test_old (t.Case)\n  File "t/a.x", line 12, in test_old\nAssertionError: 2 != 1\n3 passed, 0 failed\n'
+GATE_RED = "VERDICT: FAIL\n1 of 2 commands passed\ngate types: FAILED (3s) check-types src\n  src/a.x:97: error: bad type\nok (1s) lint\ngate process (x):\n  TEST_ERROR=1\n"
+
+
+def ev(kind, step, role, **fields):
+    return {"ev": kind, "id": step, "task": "task-1", "role": role, "agent": role, **fields}
+
+
+def dev(step, model="haiku"):
+    return [ev("dispatch", step, "dev", model=model), ev("report", step, "dev", verdict="DONE", file="d.md")]
+
+
+class ParseTest(unittest.TestCase):
+    def test_a_red_test_line_gives_the_test_and_the_lines_that_decide(self):
+        (red,) = red_brief.parse(TEST_RED)
+        self.assertEqual((red.cmd, red.names), ("run-tests a", ("test_old (t.Case)",)))
+        self.assertIn("AssertionError: 2 != 1", red.lines)
+        self.assertIn('File "t/a.x", line 12, in test_old', red.lines)
+        self.assertNotIn("3 passed, 0 failed", red.lines)
+
+    def test_a_red_gate_ends_at_the_next_command(self):
+        (red,) = red_brief.parse(GATE_RED)
+        self.assertEqual((red.cmd, red.names, red.lines), ("check-types src", (), ("src/a.x:97: error: bad type",)))
+
+    def test_names_of_several_runners(self):
+        for line, name in (
+            ("FAILED t/a.py::test_x - AssertionError", "t/a.py::test_x"),
+            ("--- FAIL: TestX (0.00s)", "TestX"),
+            ("test m::x ... FAILED", "m::x"),
+            ("not ok 3 - adds", "adds"),
+            ("  \u2715 adds two (5 ms)", "adds two"),
+        ):
+            self.assertEqual(red_brief.failing_names(line), (name,), line)
+
+    def test_a_report_cut_in_a_long_command_or_past_it_still_names_the_test(self):
+        for cut in ("t/y.py t/z.py` exited 1:\n", ""):
+            (red,) = red_brief.parse("VERDICT: FAIL\n...\n" + cut + "FAIL: test_old (t.Case)\nAssertionError: 2 != 1\n")
+            self.assertEqual(red.names, ("test_old (t.Case)",), cut)
+
+    def test_a_line_that_counts_no_failure_decides_nothing(self):
+        output = "error: bad type\nnode: 2 pass, 0 fail, 0 todo\nWARNING no failed test on file a.x:70\n"
+        self.assertEqual(red_brief.decisive_lines(output), ("error: bad type",))
+
+    def test_a_report_with_no_red_command_has_none(self):
+        self.assertEqual(red_brief.parse("VERDICT: FAIL\nsecret or path gate: findings in the task diff\n"), [])
+
+
+class OriginTest(unittest.TestCase):
+    """lines() with a fake checkout and runner: each ref has one fixed result."""
+
+    def origin(self, report, changed="", **results):
+        seen = []
+
+        @contextlib.contextmanager
+        def tree(_stage_dir, _workspace, ref, _repo):
+            seen.append(ref)
+            yield ref
+
+        tools = red_origin.Tools(run=lambda wt, _cmd, _env, _left: results[wt], tree=tree, clock=lambda: 0.0)
+        with (
+            mock.patch.object(red_origin.worktree_base, "live_job", return_value={"base": "stage"}),
+            mock.patch.object(red_origin.worktree_marks, "task_parts", return_value=({}, "job", [("", "/repo", "/wt")])),
+            mock.patch.object(red_origin.worktree_base, "base_branch", return_value="stage"),
+            mock.patch.object(red_origin.worktree_base, "git", return_value=changed),
+            mock.patch.object(red_origin, "project", return_value={}),
+        ):
+            return red_origin.lines(("/w", "s", "task-1"), report, gate_slots.Slots(0), tools), seen
+
+    def test_the_same_test_red_on_the_stage_branch_was_red_before(self):
+        lines, seen = self.origin(TEST_RED, stage=(1, TEST_RED))
+        self.assertEqual((lines, seen), ([RED_ON_STAGE + "test_old (t.Case)"], ["stage"]))
+
+    def test_green_on_the_stage_branch_is_the_change_or_the_worktree(self):
+        lines, seen = self.origin(TEST_RED, stage=(0, ""))
+        self.assertEqual((lines, seen), ([RED_ELSEWHERE + "test_old (t.Case)"], ["stage"]))
+
+    def test_a_red_in_a_file_of_the_task_runs_nothing(self):
+        for changed in ("a/t.x", "b/c.x\na/t.x"):
+            self.assertEqual(self.origin(TEST_RED, changed), ([RED_IN_OWN_FILE + "test_old (t.Case)"], []), changed)
+        self.assertEqual(self.origin(GATE_RED, "src/a.x"), ([RED_IN_OWN_FILE + "src/a.x:97: error: bad type"], []))
+
+    def test_a_file_with_a_longer_name_is_not_the_file_of_the_task(self):
+        for report, changed in ((TEST_RED, "a/not_t.x"), (TEST_RED.replace("(t.Case)", "(not_t.Case)").replace("t/a.x", "b.x"), "a/t.x")):
+            self.assertEqual(self.origin(report, changed, stage=(0, ""))[1], ["stage"], changed)
+
+    def test_a_stage_branch_that_cannot_run_the_test_says_nothing(self):
+        lines, _ = self.origin(TEST_RED, stage=(1, "no such file: t/a.x"))
+        self.assertEqual(lines, [RED_UNKNOWN + "test_old (t.Case)"])
+
+    def test_a_gate_without_test_names_is_compared_by_its_lines_without_numbers(self):
+        lines, _ = self.origin(GATE_RED, stage=(1, "src/a.x:80: error: bad type"))
+        self.assertEqual(lines, [RED_ON_STAGE + "src/a.x:97: error: bad type"])
+
+    def test_a_run_that_did_not_end_is_not_known(self):
+        self.assertEqual(self.origin(TEST_RED, stage=(124, ""))[0], [RED_UNKNOWN + "test_old (t.Case)"])
+
+    def test_no_time_left_is_not_known_and_runs_nothing(self):
+        ran = []
+        clock = iter([0.0, 0.0, RED_COMPARE_LIMIT_S + 1.0])
+        tools = red_origin.Tools(run=lambda *a: ran.append(a), tree=lambda *_: contextlib.nullcontext("wt"), clock=lambda: next(clock))
+        with mock.patch.object(red_origin, "project", return_value={}):
+            out = red_origin._outputs(red_origin._Job("/w", "s", "/r", gate_slots.Slots(0)), tools, tools.clock() + RED_COMPARE_LIMIT_S, "stage", ["t"])
+        self.assertEqual((ran, out["t"][0] in red_origin.CANNOT_TELL), ([], True))
+
+    def test_a_green_report_gets_no_line_and_no_run(self):
+        self.assertEqual(red_origin.with_origin("DONE", "x", ("/w", "s", "task-1"), gate_slots.Slots(0)), "x")
+
+
+class RealCheckoutTest(unittest.TestCase):
+    """The same answers from a real repo: a real throwaway checkout of the stage branch and a real command."""
+
+    def git(self, *args):
+        cmd = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args]
+        return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        (self.repo / ".work" / "s").mkdir(parents=True)
+        self.git("init", "-q", "-b", "stage")
+        (self.repo / ".gitignore").write_text(".work/\n", encoding="utf-8")
+        (self.repo / "old.txt").write_text("FAIL: test_old (t.Case)\n", encoding="utf-8")
+        (self.repo / "new.txt").write_text("fine\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "stage")
+        self.git("checkout", "-q", "-b", "job")
+        (self.repo / "new.txt").write_text("FAIL: test_new (t.Case)\n", encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "job")
+
+    def test_each_red_gets_its_own_origin_and_no_checkout_stays(self):
+        report = "VERDICT: FAIL\n`sh -c 'cat old.txt new.txt; exit 1'` exited 1:\nFAIL: test_old (t.Case)\nFAIL: test_new (t.Case)\n"
+        with (
+            mock.patch.object(red_origin.worktree_base, "live_job", return_value={"base": "stage"}),
+            mock.patch.object(red_origin.worktree_marks, "task_parts", return_value=({}, "job", [("", str(self.repo), str(self.repo))])),
+            mock.patch.object(red_origin.worktree_base, "base_branch", return_value="stage"),
+        ):
+            lines = red_origin.lines((str(self.repo), "s", "task-1"), report, gate_slots.Slots(0))
+        self.assertEqual(lines, [RED_ON_STAGE + "test_old (t.Case)", RED_ELSEWHERE + "test_new (t.Case)"])
+        self.assertEqual(len(self.git("worktree", "list").splitlines()), 1)
+
+
+class LadderTest(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.stage = self.d / ".work" / "s"
+        self.stage.mkdir(parents=True)
+        (self.d / "pipeline.local.json").write_text(json.dumps({"gate": False, "qualityrun": False}), encoding="utf-8")
+        (self.stage / "task-1.md").write_text("Predicted paths: README.md\nTest: run-tests a\n", encoding="utf-8")
+        self.a = SimpleNamespace(stage="s", dir=str(self.d))
+
+    def red(self, step, text=TEST_RED, why="test run"):
+        path = self.stage / f"{step}.md"
+        path.write_text(text, encoding="utf-8")
+        return [ev("dispatch", step, "script", why=why), ev("report", step, "script", verdict="FAIL", file=str(path))]
+
+    def nxt(self, events, full=None):
+        self.a.orch_events = full or events
+        return steps.next_step(self.a, TASK, events, "a99")
+
+    def test_the_rework_brief_opens_with_the_failing_test(self):
+        prompt = self.nxt([*dev("a1"), *self.red("a2")])["prompt"]
+        self.assertIn("test_old (t.Case)", prompt)
+        self.assertLess(prompt.index(RED_BRIEF_HEAD), prompt.index("Predicted paths: README.md"))
+        self.assertLess(prompt.index("AssertionError: 2 != 1"), prompt.index("Predicted paths: README.md"))
+
+    def test_a_red_gate_that_a_rebase_dropped_is_in_the_brief_too(self):
+        gate = self.red("a2", GATE_RED, "task gates")
+        dropped = {"ev": "retry", "task": "task-1", "id": "a2", "from": "script", "stale_base": True}
+        now = self.red("a3")
+        with mock.patch("pipeline.stale_base.rerun_ids", return_value={"a2"}):
+            prompt = self.nxt([*dev("a1"), *now], [*dev("a1"), *gate, dropped, *now])["prompt"]
+        self.assertIn("src/a.x:97: error: bad type", prompt)
+        self.assertIn("from before the job branch was rebased", prompt)
+
+    def test_many_lines_are_cut_and_the_full_output_is_named(self):
+        red = self.red("a2", "VERDICT: FAIL\n`t` exited 1:\n" + "".join(f"error number {i}\n" for i in range(50)))
+        prompt = self.nxt([*dev("a1"), *red])["prompt"]
+        self.assertIn(f"error number {RED_LINES_MAX - 1}\n", prompt)
+        self.assertNotIn(f"error number {RED_LINES_MAX}\n", prompt)
+        self.assertIn(str(self.stage / "a2.md"), prompt)
+
+    def test_a_red_that_may_not_be_the_tasks_fault_may_be_fixed_outside_the_predicted_paths(self):
+        prompt = self.nxt([*dev("a1"), *self.red("a2", TEST_RED + RED_ELSEWHERE + "test_old (t.Case)\n")])["prompt"]
+        self.assertIn("also in a test file outside the Predicted paths", prompt)
+        self.assertIn("is no finding", briefs_notes.scope_review_note(self.a, "task-1"))
+
+    def test_a_red_of_the_task_widens_nothing(self):
+        prompt = self.nxt([*dev("a1"), *self.red("a2", TEST_RED + RED_IN_OWN_FILE + "test_old (t.Case)\n")])["prompt"]
+        self.assertNotIn("outside the Predicted paths", prompt)
+        self.assertNotIn("is no finding", briefs_notes.scope_review_note(self.a, "task-1"))
+
+    def ladder(self):
+        return [*dev("a1"), *self.red("a2"), *dev("a3"), *self.red("a4"), *dev("a5", "sonnet"), *self.red("a6")]
+
+    def test_red_after_sonnet_gets_one_dev_on_the_top_model(self):
+        step = self.nxt(self.ladder())
+        self.assertEqual((step["action"], step["agent"], step["model"]), ("dispatch", "dev", "opus"))
+        self.assertTrue(step["why"].startswith("E1(a)"))
+
+    def test_a_top_model_run_that_took_no_turn_is_given_again(self):
+        empty = [ev("dispatch", "a7", "dev", model="opus"), ev("retry", "a7", "dev", **{"from": "script"})]
+        step = self.nxt(self.ladder(), [*self.ladder(), *empty])
+        self.assertEqual((step["action"], step["model"]), ("dispatch", "opus"))
+
+    def test_a_gate_red_that_an_earlier_dev_had_to_fix_is_not_shown_as_red_now(self):
+        prompt = self.nxt([*dev("a1"), *self.red("a2", GATE_RED, "task gates"), *dev("a3"), *self.red("a4")])["prompt"]
+        self.assertNotIn("error: bad type", prompt)
+        self.assertIn(str(self.stage / "a2.md"), prompt)
+
+    def test_red_gates_after_sonnet_get_it_too(self):
+        reds = [e for i in range(2) for e in [*dev(f"g{i}"), *self.red(f"h{i}", GATE_RED, "task gates")]]
+        step = self.nxt([*reds, *dev("a5", "sonnet"), *self.red("a6", GATE_RED, "task gates")])
+        self.assertEqual((step["action"], step["model"]), ("dispatch", "opus"))
+
+    def test_red_after_the_top_model_stops_and_names_who_ran(self):
+        rows = [("a1", "haiku", 5, False), ("a3", "haiku", 5, False), ("a5", "mistral", 0, True), ("a5", "sonnet", 9, False), ("a7", "opus", 4, False)]
+        lines = [json.dumps({"ev": "session", "agent": "dev", "task": "task-1", "id": i, "model": m, "turns": t, "lost": lost}) for i, m, t, lost in rows]
+        (self.stage / "metrics.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        step = self.nxt([*self.ladder(), *dev("a7", "opus"), *self.red("a8")])
+        self.assertEqual(step["action"], "ask_main")
+        self.assertIn("Test lines still red after the whole dev ladder (haiku, haiku, mistral (failed), sonnet, opus)", step["message"])
+
+    def test_a_model_that_took_no_turn_is_not_named(self):
+        row = {"ev": "session", "agent": "dev", "task": "task-1", "id": "a5", "model": "sonnet", "turns": 0}
+        (self.stage / "metrics.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+        step = self.nxt([*self.ladder(), *dev("a7", "opus"), *self.red("a8")])
+        self.assertIn("still red after the whole dev ladder; output", step["message"])
+
+
+if __name__ == "__main__":
+    unittest.main()

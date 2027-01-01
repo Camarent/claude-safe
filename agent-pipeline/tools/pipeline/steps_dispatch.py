@@ -136,7 +136,7 @@ def _repeats_stopped_run(mine, role) -> bool:
     return not any(e["ev"] == EV_DISPATCH and e["role"] == role for e in mine[at:])
 
 
-def _since_lead_reset(a, task, mine) -> list[dict]:
+def since_lead_reset(a, task, mine) -> list[dict]:
     """-> the events of the task since the lead last reset it, from the whole log: an auto retry drops events from MINE, and what may run once must not
     run twice."""
     full = [e for e in (getattr(a, "orch_events", None) or mine) if e.get("task") == task["id"]]
@@ -146,7 +146,7 @@ def _since_lead_reset(a, task, mine) -> list[dict]:
 
 def extra_rounds_used(a, task, mine) -> int:
     """-> the extra review rounds of the task since the lead last reset it."""
-    return extra_rounds_ran(_since_lead_reset(a, task, mine))
+    return extra_rounds_ran(since_lead_reset(a, task, mine))
 
 
 def _same_head_fail(a, task, mine) -> dict | None:
@@ -256,7 +256,7 @@ def task_gates_on(a) -> bool:
 def plan_fix(a, task, mine, rid, last, again, why) -> dict:
     """A fault of the plan that the report LAST names (a reviewer PLAN-ERROR, a dev PLAN GAP, a Test line that selects nothing): one architect round on the
     task file, no dev try; then the step that found it runs again. A second one goes to the lead with the text AGAIN."""
-    if any(e["ev"] == EV_REPORT and e.get("role") == ARCHITECT and e["verdict"] == DONE for e in _since_lead_reset(a, task, mine)):
+    if any(e["ev"] == EV_REPORT and e.get("role") == ARCHITECT and e["verdict"] == DONE for e in since_lead_reset(a, task, mine)):
         return {
             "action": "ask_main",
             "message": f"{task['id']}: {again}" + hint(a, task["id"]),

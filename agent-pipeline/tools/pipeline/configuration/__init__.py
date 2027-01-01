@@ -64,6 +64,7 @@ _SUBMODULES = (
     "public",
     "publish",
     "qrun",
+    "red_brief",
     "release",
     "removed",
     "reviewer_output",

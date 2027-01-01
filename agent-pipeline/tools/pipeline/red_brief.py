@@ -1,0 +1,140 @@
+"""The red commands of a test run or task gate report: the failing test names and the decisive lines of each, and the brief a dev gets from them. Text only:
+nothing here runs a command (red_origin.py does)."""
+
+import os
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+
+from audit.gate_tail import is_warning
+
+from .configuration.pr_gates import ANSI_CODE
+from .configuration.red_brief import (
+    RED_ALLOWED_NOTE,
+    RED_BRIEF_HEAD,
+    RED_CUT_CMD,
+    RED_CUT_RE,
+    RED_DECISIVE_RE,
+    RED_DROPPED,
+    RED_END_RE,
+    RED_HEAD_RE,
+    RED_LINE_CHARS,
+    RED_LINES_MAX,
+    RED_LOCATION_LINES,
+    RED_LOCATION_RE,
+    RED_NAMES_MAX,
+    RED_NO_NAMES,
+    RED_NOT_OWN,
+    RED_ORIGINS,
+    RED_TEST_NAME_RES,
+    RED_ZERO_RE,
+)
+from .util import read_text
+
+
+@dataclass(frozen=True, slots=True)
+class Red:
+    """One red command of a report: its failing test names and its decisive output lines, both uncut."""
+
+    cmd: str
+    names: tuple[str, ...]
+    lines: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RedReport:
+    """One red script report: what ran, its file, and whether a rebase dropped the result."""
+
+    what: str
+    file: str
+    dropped: bool = False
+
+
+def _clean(output) -> list[str]:
+    """-> the lines of OUTPUT without colour codes, blank lines and coverage warnings."""
+    lines = (ANSI_CODE.sub("", line).rstrip() for line in output.splitlines())
+    return [line for line in lines if line.strip() and not is_warning(line)]
+
+
+def failing_names(output) -> tuple[str, ...]:
+    """-> the failing tests OUTPUT names, each once, in its order."""
+    found = (m[1].strip() for line in _clean(output) for m in [next(filter(None, (r.search(line) for r in RED_TEST_NAME_RES)), None)] if m)
+    return tuple(dict.fromkeys(found))
+
+
+def _location_of(lines, at) -> str:
+    """-> the nearest line above lines[AT] that names a file and a line, when lines[AT] names none itself; "" without one."""
+    if RED_LOCATION_RE.search(lines[at]):
+        return ""
+    return next((line for line in reversed(lines[max(0, at - RED_LOCATION_LINES) : at]) if RED_LOCATION_RE.search(line)), "")
+
+
+def decisive_lines(output) -> tuple[str, ...]:
+    """-> the lines of OUTPUT that say what failed, each once and with the place above it; its last lines when none does."""
+    lines = _clean(output)
+    hits = [i for i, line in enumerate(lines) if RED_DECISIVE_RE.search(RED_ZERO_RE.sub("", line))]
+    if not hits:
+        return tuple(lines[-RED_LINES_MAX:])
+    return tuple(dict.fromkeys(text.strip() for i in hits for text in (_location_of(lines, i), lines[i]) if text))
+
+
+def _red(cmd, block) -> Red:
+    """-> the red command CMD from BLOCK, the report text behind its head."""
+    end = RED_END_RE.search(block)
+    output = "\n".join(line for line in block[: end.start() if end else None].splitlines() if not line.startswith(RED_ORIGINS))
+    return Red(cmd, failing_names(output), decisive_lines(output))
+
+
+def parse(report) -> list[Red]:
+    """-> the red commands of the script report text REPORT; [] when it is red for another reason (a finding of a scan, a write outside the job)."""
+    heads = list(RED_HEAD_RE.finditer(report))
+    if not heads and (cut := RED_CUT_RE.match(report)):
+        return [_red(RED_CUT_CMD, report[cut.end() :])]
+    out = []
+    for i, head in enumerate(heads, 1):
+        block = report[head.end() : heads[i].start() if i < len(heads) else len(report)]
+        out.append(_red(next(filter(None, head.groups())), block))
+    return out
+
+
+def _cut(text) -> str:
+    return text if len(text) <= RED_LINE_CHARS else text[:RED_LINE_CHARS] + " ..."
+
+
+def _capped(items, limit) -> list[str]:
+    left = len(items) - limit
+    return [_cut(x) for x in items[:limit]] + ([f"... {left} more in the full output"] if left > 0 else [])
+
+
+def _check_text(report: RedReport) -> str:
+    text = read_text(report.file)
+    out = [f"## {report.what}{RED_DROPPED if report.dropped else ''}"]
+    for red in parse(text):
+        out += [
+            f"Failing tests: {', '.join(_capped(red.names, RED_NAMES_MAX)) or RED_NO_NAMES}",
+            "Decisive lines:",
+            *(f"    {line}" for line in _capped(red.lines, RED_LINES_MAX)),
+            f"Command: {_cut(red.cmd)}",
+        ]
+    return "\n".join([*out, *origin_lines(text), f"Full output: {report.file}"])
+
+
+def origin_lines(text) -> list[str]:
+    """-> the lines of TEXT that say where a red began (red_origin)."""
+    return [line for line in text.splitlines() if line.startswith(RED_ORIGINS)]
+
+
+def may_be_foreign(text) -> bool:
+    """-> True when TEXT, a report or a brief, holds a red that is, or may be, not the fault of the task."""
+    return any(line.startswith(RED_NOT_OWN) for line in text.splitlines())
+
+
+def brief(reports: Sequence[RedReport], ran: str, earlier: Iterable[str]) -> str:
+    """-> the rework text of a dev for the red REPORTS, newest first. RAN: the dev runs the task had; EARLIER: the files of the older red runs."""
+    parts = [RED_BRIEF_HEAD, *map(_check_text, reports)]
+    if any(may_be_foreign(part) for part in parts):
+        parts.append(RED_ALLOWED_NOTE)
+    if ran:
+        parts.append(f"Dev runs on this task so far: {ran}.")
+    if older := [path for path in earlier if os.path.isfile(path)]:
+        parts.append(f"Output of the red runs before those: {' '.join(older)}")
+    return "\n\n".join(parts) + "\n"

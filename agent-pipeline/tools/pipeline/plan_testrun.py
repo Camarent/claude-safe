@@ -273,13 +273,14 @@ class CheckoutError(RuntimeError):
 
 
 @contextlib.contextmanager
-def checkout(d, repo, ref="HEAD") -> Iterator[str]:
+def checkout(d, repo, ref="HEAD", source=None) -> Iterator[str]:
     """A throwaway detached worktree of REPO at REF with the environment a job worktree of stage D gets; removed afterwards. CheckoutError when it cannot be
-    made."""
+    made. SOURCE: the git repo, when the workspace REPO holds it in a subfolder."""
+    source = source or repo
     stage = os.path.relpath(d, os.path.join(repo, WORK_DIR))
     with tempfile.TemporaryDirectory(prefix=PLAN_TESTRUN_TMP_PREFIX) as tmp:
         wt = os.path.join(tmp, "wt")
-        added = gitx.run(repo, "worktree", "add", "--detach", wt, ref)
+        added = gitx.run(source, "worktree", "add", "--detach", wt, ref)
         if added.returncode:
             raise CheckoutError(f"git worktree add failed: {added.stderr.strip()}")
         try:
@@ -289,8 +290,8 @@ def checkout(d, repo, ref="HEAD") -> Iterator[str]:
                 raise CheckoutError(str(e)) from e
             yield wt
         finally:
-            gitx.run(repo, "worktree", "remove", "--force", wt)
-            gitx.run(repo, "worktree", "prune")
+            gitx.run(source, "worktree", "remove", "--force", wt)
+            gitx.run(source, "worktree", "prune")
 
 
 def run_lines(d, repo, wt, runner=run_timed, build=(), only=None) -> tuple[int, list[str]]:

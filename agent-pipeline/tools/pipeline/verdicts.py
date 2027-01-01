@@ -23,7 +23,7 @@ from .configuration import (
     WEB_TESTER,
 )
 from .configuration.entry_flow import UNCHECKED_KEY
-from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_OTHER, CODE_STUB, CODE_UNANSWERED, CODE_UNPROVEN
+from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_NO_TURN, CODE_OTHER, CODE_STUB, CODE_UNANSWERED, CODE_UNPROVEN
 from .configuration.status_marks import (
     FINDING_SKIP_PATTERN,
     FINDINGS_BLOCK_REASON,
@@ -141,10 +141,13 @@ def missing_note(role, reason, commits=()) -> str:
         if role == DEV and commits:
             note += DEV_COMMITS_NOTE.format(commits="; ".join(commits))
         return note
-    if code == CODE_STUB:
-        return "the previous FAIL report had no finding: list each finding as file:line, scenario, severity"
-    if code == CODE_UNPROVEN:
-        return UNPROVEN_NOTE
+    fixed = {
+        CODE_NO_TURN: "",  # nothing ran, so there is nothing to tell the next run
+        CODE_STUB: "the previous FAIL report had no finding: list each finding as file:line, scenario, severity",
+        CODE_UNPROVEN: UNPROVEN_NOTE,
+    }
+    if code in fixed:
+        return fixed[code]
     if code == CODE_UNANSWERED:
         return (
             "the previous PASS left an earlier finding without an answer: answer each finding the brief lists, and write the report with the command it names"

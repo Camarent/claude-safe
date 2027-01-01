@@ -7,12 +7,27 @@ composition root) pass `session` to the commands; nothing else imports this modu
 claude command only and cannot start a real vibe run."""
 
 import functools
+import os
 import sys
 from typing import Any
 
-from . import agent_sandbox, claude, provider_vibe, providers, sandbox_host, vibe_prompt
+from . import agent_sandbox, claude, gitx, provider_vibe, providers, sandbox_host, vibe_prompt
 from . import session as session_mod
-from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_REPORT_ONLY_NOTE, VIBE_TURN_CAP_MARK
+from .configuration import (
+    CLAUDE_PROVIDER,
+    DEV,
+    ENV_REPORT_FILE,
+    ENV_SCRATCH_DIR,
+    ESCALATE,
+    VERDICT_PREFIX,
+    VIBE_BLOCKED_MARK,
+    VIBE_ERROR_KEEP,
+    VIBE_LEFT_FILES_MAX,
+    VIBE_LEFT_NOTE,
+    VIBE_REPORT_ONLY_NOTE,
+    VIBE_TURN_CAP_MARK,
+    earlier_report_path,
+)
 from .configuration.sandbox import OPEN_NETWORK_NOTE, SANDBOX_NOTE_KEY, UNBOXED_NOTE
 
 NOT_RUN = "not_run"  # key of the result of a session that was not started
@@ -76,11 +91,43 @@ def _escalate_report(res) -> dict[str, Any]:
     return {**res, "result": f"{VERDICT_PREFIX}{ESCALATE}\n{text}"}
 
 
+def _head(cwd) -> str:
+    """-> the commit HEAD of CWD, "" when it is no git checkout."""
+    return gitx.try_text(cwd, "rev-parse", "HEAD").strip()
+
+
+def _left_by(cwd, head, role, report) -> str:
+    """-> what a failed run left, one line each: the commits since HEAD and the uncommitted files of a dev (it has the checkout CWD for itself), and its
+    REPORT, which the next session finds under earlier_report_path. "" when it left nothing."""
+    lines = []
+    if role == DEV and head:
+        commits = gitx.try_text(cwd, "log", "--format=%h %s", f"{head}..HEAD").splitlines()
+        files = [ln[3:] for ln in gitx.try_text(cwd, "status", "--porcelain").splitlines()]
+        lines += [f"- commit {c}" for c in commits]
+        lines += [f"- uncommitted: {', '.join(files[:VIBE_LEFT_FILES_MAX])}"] if files else []
+    if report and os.path.isfile(report):
+        lines.append(f"- its report: {earlier_report_path(report)}")
+    return "\n".join(lines)
+
+
+def _fallback_args(args, res, left) -> list[str]:
+    """-> the claude ARGS after the failed vibe run RES: the prompt opens with what that run LEFT (VIBE_LEFT_NOTE), or with the report-only note when its
+    work is committed and only the report was missing."""
+    if res.get("report_only_range"):
+        note = VIBE_REPORT_ONLY_NOTE.format(range=res["report_only_range"])
+    elif left:
+        note = VIBE_LEFT_NOTE.format(error=str(res.get("error") or "")[:VIBE_ERROR_KEEP], left=left)
+    else:
+        return args
+    return [*args[:-1], f"{note}\n\n{args[-1]}"]
+
+
 def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
     """The session.py session signature. ROLE, TIER: the route of the session (providers.route). A row on a provider other than claude runs the session through
     provider_vibe with the kwargs VIBE (agent_tools, base, allowed_paths, allow_claude, vibe_cmd, sleep); a clean vibe failure reruns it once on claude
-    (fallback 'vibe-failed'). A Claude usage limit runs the role once on the provider PROVIDER_FALLBACK names for it, when that provider is enabled and has a
-    row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset."""
+    (fallback 'vibe-failed'), on the work the vibe run left and with a note that says what it is (_left_by). A Claude usage limit runs the role
+    once on the provider PROVIDER_FALLBACK names for it, when that provider is enabled and has a row for the role (fallback 'usage-limit');
+    otherwise session.py session waits for the reset."""
     opts = session_mod.SessionOptions(**options)
     role, tier, vibe = opts.role, opts.tier, opts.vibe
     wait = claude.default_timeout(cwd) if timeout is None else timeout
@@ -109,6 +156,7 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         "probe": claude.limit_probe(cwd),
     }
     row = _route_row(role, tier)
+    head = _head(cwd) if row else ""
     res = {NOT_RUN: True} if row is None else _vibe_run(row, args, cwd, wait, env, vibe)
     if row is None or res.get(NOT_RUN):
         noted.update(_note_of(res))
@@ -117,11 +165,10 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
     if not res.get("clean_failure"):
         return res
     print(f"wave: vibe run failed cleanly ({res.get('error')!r}); running the session again on claude", file=sys.stderr, flush=True)
-    claude_args = args
-    if res.get("report_only_range"):  # the vibe run committed work and still wrote no report: claude writes the report, with the same note
-        claude_args = [*args[:-1], f"{VIBE_REPORT_ONLY_NOTE.format(range=res['report_only_range'])}\n\n{args[-1]}"]
+    # the edits of the failed run stay: in the stored runs claude went on from them to a DONE in 45 of 52 capped dev runs
+    left = _left_by(cwd, head, role, (opts.env_extra or {}).get(ENV_REPORT_FILE, ""))
     return {
-        **session_mod.session(claude_args, cwd, **claude_run),
+        **session_mod.session(_fallback_args(args, res, left), cwd, **claude_run),
         **_note_of(res),
         "fallback": "vibe-failed",
         "failed_provider": row["provider"],

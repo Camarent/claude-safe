@@ -32,6 +32,7 @@ from pipeline import (
     gitx,
     linkguard,
     maincheck,
+    red_origin,
     slow_suite,
     worktree_base,
     worktree_merge,
@@ -86,7 +87,7 @@ from pipeline.plan_check_task import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.plan_testcmd import bare_part
 from pipeline.tool_entry import exit_code
-from pipeline.util import command_timeout
+from pipeline.util import command_timeout, read_text
 
 TIMEOUT_S = GATE_TIMEOUT_S
 CLOCK = time.monotonic
@@ -281,6 +282,11 @@ def _run_line(cwd, c, runner, slots, notes=None, files=None):
     return red_verdict(cwd, c, p) if p.returncode != 0 else None
 
 
+def brief_text(d, stage, task) -> str:
+    """-> the task brief text ("" when there is none: no Heavy line, so the gate run is not heavy)."""
+    return read_text(os.path.join(d, WORK_DIR, stage, f"{task}.md"))
+
+
 def _extra_checks(cwd, d, stage, task, text, run):
     """-> (red verdict or None, notes): the files of the Affected tests line, then the changed or new test files of the job diff that no Test line runs in full (at most `changed_tests_max`); no file goes twice. The first red one returns at once with no notes. One note names every file that did not run; it also goes to the UNRUN_FILE_NAME file of the task, where the reviewer brief finds it on every way to the review."""
     cfg, base = project(d), job_base(cwd, d, stage)
@@ -462,8 +468,9 @@ def main(argv=None):
             return 0  # the rerun of the red step shows the state; a second env red goes to the lead
         print("repair done: worktree_setup reran")
         return 0
-    v, note = run(a.stage, a.task, os.path.abspath(a.dir))
-    print(f"VERDICT: {v}\n{note}")
+    d = os.path.abspath(a.dir)
+    v, note = run(a.stage, a.task, d)
+    print(f"VERDICT: {v}\n{red_origin.with_origin(v, note, (d, a.stage, a.task), slots_of(brief_text(d, a.stage, a.task), project(d)))}")
     return 0
 
 

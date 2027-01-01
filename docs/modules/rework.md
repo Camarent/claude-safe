@@ -1,0 +1,15 @@
+---
+paths: [agent-pipeline/tools/pipeline/steps_red.py, agent-pipeline/tools/pipeline/red_brief.py, agent-pipeline/tools/pipeline/red_origin.py, agent-pipeline/tools/pipeline/unfinished.py, agent-pipeline/tools/pipeline/report_input.py]
+summary: what follows a red check of a task or a session that failed: the top of the dev ladder, the brief of the next dev, where a red began, what a failed second-provider run hands over
+---
+# rework
+
+## After a red check
+- Red Test lines or task gates after the Sonnet dev go to one dev run on the top model (`DEV_TOP_MODEL`, Opus; `steps_red.after_sonnet`), once until the lead resets the task and no dev try. Only a red after that stops the task, and the stop names the models that took a turn, a failed second-provider run marked. So a red check is the work of a dev, not of the fixer.
+- The brief of a dev after a red check opens with that red ([red_brief.py](../../agent-pipeline/tools/pipeline/red_brief.py)): per check the failing tests, the lines of the output that decide (at most `RED_NAMES_MAX` and `RED_LINES_MAX`), the command and the path of the full output. It holds the newest red of the Test lines and of the gates since the last dev run, also one that a rebase dropped. A red with no command in it (a scan finding, a write outside the job) is given word for word.
+- Where a red began ([red_origin.py](../../agent-pipeline/tools/pipeline/red_origin.py)): a failing test or output line that names a file the task changed is the task's to fix, and nothing runs. For any other, `testrun.py` and `taskgates.py` run the red command once on the stage branch, in a throwaway checkout, for at most `RED_COMPARE_LIMIT_S` in all. The report ends with the answer: red on the stage branch too, in a file the task changed, green there and in no file of the task (the change or this worktree broke it), or not known (the time was up, the run could not say, a job with several repos). In the first and third case the dev may fix it outside the Predicted paths with the file and the proof in its report; the reviewer's brief says that such a file is no finding.
+
+## After a session that failed or never ran
+- After a failed run: the claude session works in the same job worktree on what Vibe left there, commits and uncommitted files. Its prompt opens with why Vibe ended, the list of both and the path of Vibe's report, with the order to check them (`VIBE_LEFT_NOTE`). Nothing of Vibe is undone: in 45 of 52 dev runs cut at the cap the next session ended with DONE on top of it.
+- Report of an earlier session: before a session starts, a report that stands at its path is moved to `<report>.earlier` (`report_input.start_clean`), for every provider. So a report of Vibe, or of an earlier try, never counts as the report of the claude session, nor ends it.
+- A session with no model turn is no result (`unfinished.never_ran`): the driver writes `NOT RUN: ...` as its report, whatever stands there, and the step is dispatched once more. That dispatch is no try and no rung of the dev ladder; a second one in a row asks the lead.
