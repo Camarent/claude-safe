@@ -11,6 +11,8 @@ MERGE_RED_MARK = (
 
 GATE_NOT_START_RC = 127  # final_check result rc of a gate that did not start (shell "cannot run" code): with GATE_NOT_START_MARK at the start of its text
 
+CANNOT_RUN_RCS = (126, GATE_NOT_START_RC)  # exit codes of a shell for a command it cannot start: the check did not run, so it is not red
+
 GATE_NOT_START_MARK = "gate could not start"  # final_check result text of a gate whose pipeline script is missing or cannot be spawned: an infrastructure block, never "tests are red" (merge_wave._gate_step)
 
 BATCH_KEY_PREFIX = "b"  # merge key of a batch: b<k>, k = 1 + the highest batch number in the log (graph_merge_steps.next_batch_key)

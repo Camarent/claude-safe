@@ -193,8 +193,9 @@ def run_all(cmds, repo, env, runner=run_group, groups=None, workspace=None):
 
 
 def log_red_step(a_dir, stage, kind, name) -> None:
-    """One `gate_cmd` record, rc 1 and 0 seconds, for a red step that ran no gate command: NAME is its gate name (`test lines`, `ci drift`, `ci`)."""
-    log_gate_cmds(os.path.join(a_dir, WORK_DIR, stage, METRICS_LOG), kind, [(name, 1, 0, "")], {})
+    """One `gate_cmd` record, rc 1 and 0 seconds, for a red step that ran no gate command: NAME is its gate name (`test lines`, `ci drift`, `ci`).
+    Its `step` key keeps it out of the gate run times (retro gate_stats)."""
+    log_gate_cmds(os.path.join(a_dir, WORK_DIR, stage, METRICS_LOG), kind, [(name, 1, 0, "")], {}, marks={name: {"step": True}})
 
 
 def marks_of(flaky=(), task_red=None) -> dict[str, dict]:

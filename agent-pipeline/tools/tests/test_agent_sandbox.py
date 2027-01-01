@@ -1,6 +1,7 @@
 """agent_sandbox: what a Vibe session sees and may write, the probe and its fallback, the rules that stay inside, and real escape attempts in a throwaway tree."""
 
 import io
+import json
 import os
 import shutil
 import socket
@@ -303,10 +304,8 @@ class RunningMarkTest(TreeCase):
         with agent_sandbox.entered(self.box()):
             new.mkdir()
             git(new, "init", "-q")
-            lines = [line for mark in self.gitdir.glob(f"{RUNNING_MARK}-*") for line in mark.read_text().splitlines()]
-        self.assertIn(str(old / ".git"), lines)
-        self.assertIn(str(self.worktree / ".git"), lines)
-        self.assertNotIn(str(new / ".git"), lines)
+            kept = [entry for mark in self.gitdir.glob(f"{RUNNING_MARK}-*") for entry, _identity in json.loads(mark.read_text())]
+        self.assertEqual(sorted(kept), [str(self.worktree / ".git"), str(old / ".git")])
 
 
 class BehaviourTest(unittest.TestCase):
@@ -668,44 +667,6 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 print(urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/").status, urllib.request.proxy_bypass("127.0.0.1"))
 """
         self.assertEqual(self.python(code)[0], "200")
-
-
-class UnpopulatedMountTest(TreeCase):
-    """entered() mounts the unpopulated submodule folder of the worktree read-only, and leaves a populated one writable."""
-
-    def setUp(self):
-        super().setUp()
-        git(self.worktree, "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},unpopulated")
-        git(self.worktree, "update-index", "--add", "--cacheinfo", f"160000,{'2' * 40},populated")
-        (self.worktree / "unpopulated").mkdir()
-        (self.worktree / "populated").mkdir()
-        (self.worktree / "populated" / ".git").write_text("gitdir: ../.git/modules/populated\n")
-
-    def test_an_unpopulated_submodule_folder_is_mounted_read_only_in_the_session(self):
-        kinds = self.mounted()
-        self.assertEqual(kinds.get(str(self.worktree / "unpopulated")), "--ro-bind")
-
-    def test_a_populated_submodule_folder_is_not_mounted_read_only_by_this_rule(self):
-        kinds = self.mounted()
-        self.assertNotEqual(kinds.get(str(self.worktree / "populated")), "--ro-bind")
-
-
-class UnpopulatedSubmoduleTest(unittest.TestCase):
-    """A submodule folder with no `.git` of its own is read-only for a session, so the session cannot plant one there; a populated one stays writable."""
-
-    def setUp(self):
-        self.tree = Path(os.path.realpath(tracked_mkdtemp()))
-        subprocess.run(["git", "init", "-q", str(self.tree)], check=True, capture_output=True)
-        for name in ("populated", "unpopulated"):
-            subprocess.run(["git", "-C", str(self.tree), "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},{name}"], check=True, capture_output=True)
-        (self.tree / "populated").mkdir()
-        (self.tree / "populated" / ".git").write_text("gitdir: ../.git/modules/populated\n")
-
-    def test_an_unpopulated_submodule_folder_is_read_only_for_the_session(self):
-        self.assertEqual(agent_sandbox._unpopulated(str(self.tree)), [str(self.tree / "unpopulated")])
-
-    def test_a_populated_submodule_folder_stays_writable(self):
-        self.assertNotIn(str(self.tree / "populated"), agent_sandbox._unpopulated(str(self.tree)))
 
 
 if __name__ == "__main__":

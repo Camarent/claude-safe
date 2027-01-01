@@ -163,21 +163,48 @@ class RunNumbersTest(unittest.TestCase):
         found = run_numbers.numbers("red", run_numbers.load(str(stage)), lambda _sid: None)
         self.assertEqual(
             found["red_checks"],
-            {"merge": {"test": {"red": 3, "task_red": 1, "unchecked": 1}}, "final": {"ci": {"red": 1, "task_red": 0, "unchecked": 1}}},
+            {
+                "merge": {"test": {"red": 3, "task_red": 1, "unchecked": 1, "not_run": 0}},
+                "final": {"ci": {"red": 1, "task_red": 0, "unchecked": 1, "not_run": 0}},
+            },
         )
         self.assertEqual(
             run_numbers_table.cells(found)["Red checks"],
             {
-                "merge: test": "3 red, 1 already red on the task tree, 1 not checked, 1 red on the merge only",
+                "merge: test": "3 red, 1 already red on the task tree, 1 not checked, 1 green on the task tree",
                 "final: ci": "1 red, 0 already red on the task tree, 1 not checked",
             },
         )
 
-    def test_a_task_tree_red_for_another_reason_is_not_counted_as_already_red(self):  # the task tree lacked an ignored dependency
-        red = [{"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1, "task_red": False}]
-        stage = write_stage(self.folder / ".work" / "dep", metrics=METRICS + red)
-        found = run_numbers.numbers("dep", run_numbers.load(str(stage)), lambda _sid: None)
-        self.assertEqual(found["red_checks"]["merge"], {"test": {"red": 1, "task_red": 0, "unchecked": 0}})
+    def test_a_red_final_check_goes_by_the_last_task_gate_run_of_the_same_check(self):
+        def task(gate, name, rc):
+            return {"ev": "gate_cmd", "kind": "task", "gate": gate, "task": name, "rc": rc, "seconds": 1}
+
+        runs = [task("lint", "t1", 1), task("lint", "t1", 0), task("lint", "t2", 0), task("types", "t1", 0), task("types", "t2", 1), task("slow", "t1", 127)]
+        final = [{"ev": "gate_cmd", "kind": "full", "gate": gate, "rc": 1, "seconds": 1} for gate in ("lint", "types", "slow", "madge")]
+        stage = write_stage(self.folder / ".work" / "last", metrics=METRICS + runs + final)
+        found = run_numbers.numbers("last", run_numbers.load(str(stage)), lambda _sid: None)
+        self.assertEqual(
+            {gate: text for gate, text in run_numbers_table.cells(found)["Red checks"].items() if gate.startswith("final")},
+            {
+                "final: lint": "1 red, 0 already red on the task tree, 0 not checked, 1 green on the task tree",
+                "final: types": "1 red, 1 already red on the task tree, 0 not checked",
+                "final: slow": "1 red, 0 already red on the task tree, 1 not checked",
+                "final: madge": "1 red, 0 already red on the task tree, 1 not checked",
+            },
+        )
+
+    def test_a_check_that_could_not_start_is_no_red(self):
+        rows = [{"ev": "gate_cmd", "kind": kind, "gate": "test", "rc": rc, "seconds": 0} for kind, rc in (("merge", 127), ("merge", 1), ("full", 126))]
+        stage = write_stage(self.folder / ".work" / "start", metrics=rows)
+        found = run_numbers.numbers("start", run_numbers.load(str(stage)), lambda _sid: None)
+        self.assertEqual(
+            run_numbers_table.cells(found)["Red checks"],
+            {
+                "merge: test": "1 red, 0 already red on the task tree, 1 not checked; 1 could not start",
+                "final: test": "0 red, 0 already red on the task tree, 0 not checked; 1 could not start",
+            },
+        )
 
     def test_no_red_merge_or_final_check_shows_none(self):
         self.assertEqual(self.found["red_checks"], {"merge": {}, "final": {}})
@@ -192,7 +219,7 @@ class RunNumbersTest(unittest.TestCase):
         self.assertIn("final: ci 1 red, 0 already red on the task tree, 1 not checked -", rows)
         self.assertIn("none - 0 red", rows)
         (first, second) = json.loads(self.printed(one, two, "--json")[0])
-        self.assertEqual(first["red_checks"]["final"], {"ci": {"red": 1, "task_red": 0, "unchecked": 1}})
+        self.assertEqual(first["red_checks"]["final"], {"ci": {"red": 1, "task_red": 0, "unchecked": 1, "not_run": 0}})
         self.assertEqual(second["red_checks"], {"merge": {}, "final": {}})
 
     def test_tasks_planned_are_those_before_the_first_fix_plan(self):

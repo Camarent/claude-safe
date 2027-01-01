@@ -86,13 +86,14 @@ def nested_repos(repo) -> list[str]:
 
 def checkouts_in(repo) -> list[str]:
     """Relative paths of the git checkouts in `repo` (depth <= 3), its own linked worktrees included, not the repo itself.
-    A git-ignored dir whose `.git` is a stray empty folder or file (no valid repo) is neither returned nor walked."""
+    A git-ignored dir whose `.git` is a stray empty folder or file (no valid repo) is neither returned nor walked, and so is one
+    a sandboxed session planted: a git call there answers for the checkout around it."""
     found = []
     base = repo.rstrip(os.sep).count(os.sep)
     for root, dirs, _ in os.walk(repo):
         dirs[:] = [d for d in dirs if d not in SKIP]
         if root != repo and (".git" in dirs or os.path.isfile(os.path.join(root, ".git"))):
-            if not _stray_ignored(repo, root):
+            if not gitx.is_planted(os.path.join(root, ".git")) and not _stray_ignored(repo, root):
                 found.append(os.path.relpath(root, repo))
             dirs[:] = []
         dirs[:] = [d for d in dirs if d != ".git"]  # seen for the check above; never walk into the repo's own object store

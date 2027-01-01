@@ -20,6 +20,7 @@ from pipeline import lp_share
 from pipeline.configuration import (
     ARCHITECT,
     AUDIT_ESCALATE_SUFFIX,
+    CANNOT_RUN_RCS,
     CAUSE_E1A,
     CAUSE_E1B,
     CAUSE_E1C,
@@ -36,6 +37,7 @@ from pipeline.configuration import (
     FAIL,
     GATE_KIND_FULL,
     GATE_KIND_MERGE,
+    GATE_KIND_TASK,
     LEAD_AGENT_EV,
     LEAD_EV,
     METRICS_LOG,
@@ -184,22 +186,36 @@ def _merges(stages: Sequence[Stage]) -> Numbers:
     }
 
 
+def _task_gate_reds(stages: Sequence[Stage]) -> dict[str, bool]:
+    """-> {gate name: whether the last task gate run of a task had it red} of the gates the task gates ran."""
+    last = {
+        (str(r.get("gate")), n, r.get("task")): r.get("rc") or 0
+        for n, s in enumerate(stages)
+        for r in s.metrics
+        if r.get("ev") == EV_GATE_CMD and r.get("kind") == GATE_KIND_TASK and r.get("rc") not in CANNOT_RUN_RCS
+    }
+    return {gate: any(rc for (name, _n, _task), rc in last.items() if name == gate) for gate, _n, _task in last}
+
+
 def _red_checks(stages: Sequence[Stage]) -> dict[str, dict[str, dict[str, int]]]:
-    """-> {part: {gate name: {"red", "task_red", "unchecked"}}} of the red gate commands that ran: part `merge` or `final` (GATE_KIND_FULL). `task_red`:
-    red on the task tree too (the record has task_red True); `unchecked`: the record has no task_red key (a final step has no task tree). The rest
-    of `red` is red at the merge while the task tree was green. A skipped command is no red."""
+    """-> {part: {gate name: {"red", "task_red", "unchecked", "not_run"}}} of the merge and final gate commands that did not pass: part `merge` or `final`
+    (GATE_KIND_FULL). `task_red`: red on a task tree too, by the task_red key of a merge record; for a final gate, which has none, by the task gate runs of
+    the same gate. `unchecked`: neither says. The rest of `red` was green on the task trees. `not_run`: the command could not start, which is no red. A
+    skipped command does not count."""
     out: dict[str, dict[str, dict[str, int]]] = {part: {} for part in RED_CHECK_PARTS.values()}
-    for s in stages:
-        for r in s.metrics:
-            kind = r.get("kind")
-            if r.get("ev") != EV_GATE_CMD or kind not in RED_CHECK_PARTS or (r.get("rc") or 0) == 0 or r.get("skipped"):
-                continue
-            row = out[RED_CHECK_PARTS[kind]].setdefault(str(r.get("gate")), {"red": 0, "task_red": 0, "unchecked": 0})
-            row["red"] += 1
-            if "task_red" not in r:
-                row["unchecked"] += 1
-            elif r["task_red"] is True:
-                row["task_red"] += 1
+    on_tasks = _task_gate_reds(stages)
+    for r in (r for s in stages for r in s.metrics if r.get("ev") == EV_GATE_CMD and r.get("rc") and not r.get("skipped")):
+        part, gate = RED_CHECK_PARTS.get(str(r.get("kind"))), str(r.get("gate"))
+        if part is None:
+            continue
+        row = out[part].setdefault(gate, {"red": 0, "task_red": 0, "unchecked": 0, "not_run": 0})
+        if r["rc"] in CANNOT_RUN_RCS:
+            row["not_run"] += 1
+            continue
+        task_red = r.get("task_red", on_tasks.get(gate) if r["kind"] == GATE_KIND_FULL else None)
+        row["red"] += 1
+        row["unchecked"] += task_red is None
+        row["task_red"] += task_red is True
     return out
 
 

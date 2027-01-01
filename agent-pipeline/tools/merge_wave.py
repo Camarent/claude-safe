@@ -30,6 +30,7 @@ from pipeline import ci_drift, gate_record, gate_slots, merge_commit, merged_tes
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
     BLOCKED,
+    CANNOT_RUN_RCS,
     CLOSE_ID_PREFIX,
     CLOSE_WHY_REPAIR,
     DONE,
@@ -113,7 +114,7 @@ def _gate_results(run, cmds, gates, lines):
         results, flaky = final_check.run_gates(
             run.cfg, cmds, run.repo, env, groups=final_check.gate_groups(run.cfg, merge=True), **kw
         )  # no nested acquire: run_gates runs no slot taker
-        task_red = _task_red(run, results, env)  # a red command runs again in each task tree: the record says whether it was red there too
+        task_red = _task_red(run, results, env, lines)
     for c, _rc, secs, _text in results:
         lines.append(f"gate {gates.get(c, c)}: {secs:.1f}s")
     final_check.log_gate_cmds(
@@ -128,29 +129,25 @@ def _gate_results(run, cmds, gates, lines):
     return results
 
 
-def _task_red(run, results, env) -> dict[str, bool]:
-    """-> {cmd: True when the task trees are red on it and show every line of the merge run's failure} for the red commands of RESULTS, run in
-    the job worktrees of the merged tasks (task_tree.red_on_tasks); the lines of all red trees count together, so two tasks with a fault each
-    match. A task tree red for another reason gives False, and so does a failure with no
-    failure text (a silent gate: its signature is empty, nothing shows it is the same failure). The rerun writes no gate-run
-    record (ENV_QRUN_NO_RECORD): a green record of the task tree would let the next merge skip the gate."""
-    red = [c for c, rc, _secs, _text in results if rc and rc not in final_check.WARN_BAD_RC]  # a timeout or cannot-run says nothing of the code
-    merge_sig = {c: task_tree.failure_signature(text) for c, _rc, _secs, text in results if c in red}
-    runner = run.runner or final_check.run_group
-    tree_env = {**env, ENV_QRUN_NO_RECORD: "1"}
-    checked = task_tree.red_on_tasks(
-        run.a_dir,
-        run.stage,
-        run.tasks,
-        red,
-        lambda root, cmds: final_check.run_all(cmds, root, tree_env, runner=runner),
-        final_check.WARN_BAD_RC,
-    )
-    same = {}
-    for c, (tree_red, text) in checked.items():
-        sig = task_tree.failure_signature(text)
-        same[c] = tree_red and bool(merge_sig[c]) and set(merge_sig[c].splitlines()) <= set(sig.splitlines())
-    return same
+def _task_red(run, results, env, lines) -> dict[str, bool]:
+    """-> {cmd: True when it was red on the tree of a merged task already, False when it was green on all of them} for the red commands of RESULTS
+    (task_tree.red_on_tasks); it changes no result. A command its task gate ran on the same tree is not run again. Any other red one runs in the job
+    worktrees, which still stand; the time is noted in LINES. The run writes no gate-run record (ENV_QRUN_NO_RECORD): a green one would let the next
+    merge skip the gate."""
+    no_answer = (*final_check.WARN_BAD_RC, *CANNOT_RUN_RCS)
+    red = [c for c, rc, _secs, _text in results if rc and rc not in no_answer]
+    if not red:
+        return {}
+    started = CLOCK()
+    runner, groups = run.runner or final_check.run_group, final_check.gate_groups(run.cfg, merge=True)
+
+    def run_in(root, cmds):
+        done = final_check.run_all(cmds, root, {**env, ENV_QRUN_NO_RECORD: "1"}, runner=runner, groups=groups)
+        return [(c, rc) for c, rc, _secs, _text in done]
+
+    found = task_tree.red_on_tasks(run.a_dir, run.stage, run.tasks, red, run_in, no_answer, run.cfg.get(TEST_ENV_KEY) or {})
+    lines.append(f"red gates on the task trees: {CLOCK() - started:.1f}s")
+    return found
 
 
 def _record_merged(a_dir, stage, task) -> None:

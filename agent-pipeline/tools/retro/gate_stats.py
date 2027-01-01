@@ -24,7 +24,7 @@ def stats(rows, limits):
     """-> {group: {"runs", "skipped", "median", "p90", "limit"}} for every group of GROUPS that has records in ROWS; median and p90 are None when no real run has seconds; LIMITS is gate_time_warn_s."""
     out = {}
     for group in GROUPS:
-        recs = [r for r in rows if _group(r) == group]
+        recs = [r for r in rows if _group(r) == group and not r.get("step")]  # a step ran no gate command
         if not recs:
             continue
         real = [r for r in recs if r.get("skipped") is not True]

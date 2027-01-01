@@ -2,10 +2,10 @@
 
 import os
 import re
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from pipeline import gitx
 from pipeline.configuration import (
     FIX_CAUSES,
     FIX_DECISION_KEY,
@@ -142,7 +142,7 @@ def uncommitted(files: list[str], repo: Path) -> list[str]:
 
 def _git_out(cmd: tuple[str, ...], repo: Path) -> str:
     """Stdout of a git call run in repo. Raises CalledProcessError when git fails."""
-    return subprocess.run(cmd, cwd=repo, check=True, capture_output=True, text=True).stdout
+    return os.fsdecode(gitx.raw_out(str(repo), *cmd[1:]))
 
 
 def _porcelain_paths(out: str) -> set[str]:

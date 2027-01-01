@@ -24,10 +24,11 @@ def _count(n: int, noun: str) -> str:
 
 
 def _red_text(row: dict[str, int]) -> str:
-    """A red check row: its red count, the part already red on the task tree, the part not checked, and the rest (red only at the merge)."""
+    """A red check row: its red count, the part already red on a task tree, the part not checked, the rest (green on the task trees), and the runs that
+    could not start."""
     text = f"{row['red']} red, {row['task_red']} already red on the task tree, {row['unchecked']} not checked"
     rest = row["red"] - row["task_red"] - row["unchecked"]
-    return f"{text}, {rest} red on the merge only" if rest else text
+    return text + (f", {rest} green on the task tree" if rest else "") + (f"; {row['not_run']} could not start" if row["not_run"] else "")
 
 
 def _money(groups: dict[str, dict]) -> dict[str, str]:

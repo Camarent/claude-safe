@@ -1,6 +1,9 @@
 """One git runner for the pipeline: `run` -> CompletedProcess, `out` raises on failure, `try_out` -> None on failure.
 Every call carries the safe.directory setting (repos may be owned by another uid) and a timeout."""
 
+import contextlib
+import fcntl
+import json
 import os
 import re
 import subprocess
@@ -20,15 +23,22 @@ from .configuration import (
     GIT_SAFE_DIR_ARGS,
     GIT_TIMEOUT_S,
 )
-from .configuration.sandbox import GITLINK_MODE, IGNORE_VALUE_ENV, RUNNING_MARK, SESSION_GIT_ARGS, SESSION_MARK
+from .configuration.sandbox import (
+    GITLINK_MODE,
+    PLAIN_REPO_KEYS_RE,
+    REFUSE_SUBMODULES_ARGS,
+    RUNNING_MARK,
+    SESSION_GIT_ARGS,
+    SESSION_MARK,
+)
 
 
-def _read_marks(git_folder, prefix) -> list[str] | None:
-    """-> the lines of the files whose name starts with PREFIX in GIT_FOLDER, None when it has none. It is a real git folder, which no session can write."""
+def _marked(git_folder) -> list[str] | None:
+    """-> the folders sandboxed sessions named in their marks in GIT_FOLDER, None when it has no mark. It is a real git folder, which no session can write."""
     found = None
     try:
         for name in os.listdir(git_folder):
-            if name.startswith(prefix):
+            if name.startswith(SESSION_MARK):
                 with open(os.path.join(git_folder, name), encoding="utf-8") as f:
                     found = [*(found or []), *f.read().splitlines()]
     except OSError:  # no git folder, or a mark that just went
@@ -36,23 +46,22 @@ def _read_marks(git_folder, prefix) -> list[str] | None:
     return found
 
 
-def _read_mark_files(git_folder, prefix) -> list[list[str]]:
-    """-> one list of lines per file whose name starts with PREFIX in GIT_FOLDER, [] when it has none.
-    Each file is read on its own: one session's mark never vouches for another's."""
-    found: list[list[str]] = []
-    try:
+def _running_marks(git_folder) -> list[tuple[bool, list]]:
+    """-> (whether its session still runs, the entries it keeps) of each running mark in GIT_FOLDER. The driver of a session holds a lock on its mark,
+    and the system drops that lock with the process: a mark nobody holds is left from a driver that was killed."""
+    found: list[tuple[bool, list]] = []
+    with contextlib.suppress(OSError):  # no git folder
         for name in os.listdir(git_folder):
-            if name.startswith(prefix):
-                with open(os.path.join(git_folder, name), encoding="utf-8") as f:
-                    found.append(f.read().splitlines())
-    except OSError:  # no git folder, or a mark that just went
-        return found
+            if name.startswith(RUNNING_MARK):
+                with contextlib.suppress(OSError, ValueError), open(os.path.join(git_folder, name), encoding="utf-8") as f:  # a mark that just went
+                    kept = json.load(f)
+                    try:
+                        fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        found.append((True, kept))
+                    else:
+                        found.append((False, kept))
     return found
-
-
-def _marked(git_folder) -> list[str] | None:
-    """-> the folders sandboxed sessions named in their marks in GIT_FOLDER, None when it has no mark."""
-    return _read_marks(git_folder, SESSION_MARK)
 
 
 def _git_folder(folder) -> str:
@@ -69,63 +78,36 @@ def _git_folder(folder) -> str:
 
 def _session_args(repo) -> tuple[str, ...]:
     """-> the git options for the folder REPO when a sandboxed session worked in its checkout or works in one around it, else none."""
-    args: tuple[str, ...] = ()
-    folder, nearest = os.path.abspath(repo), True
+    checkout, marked, running = "", False, False
+    hooks: tuple[str, ...] = ()
+    folder = os.path.abspath(repo)
     while True:
         own = _git_folder(folder)
         writable = _marked(own) if own else None
-        if writable is not None:
-            kept = args[len(SESSION_GIT_ARGS) :]
-            args = (*SESSION_GIT_ARGS, *(_hooks_args(folder, own, writable) if nearest and writable else kept), *_submodule_args(folder))
-        nearest = nearest and not own
+        if own and not checkout:
+            checkout, hooks = folder, _hooks_args(folder, own, writable) if writable else ()
+        marked, running = marked or writable is not None, running or (bool(own) and bool(_running_marks(own)))
         if folder == (folder := os.path.dirname(folder)):
-            return args
+            break
+    if not marked and not running:
+        return ()
+    return (*SESSION_GIT_ARGS, *hooks, *(REFUSE_SUBMODULES_ARGS if running and _has_planted_submodule(checkout) else ()))
 
 
-def _submodule_args(folder) -> tuple[str, ...]:
-    """-> one `submodule.<name>.ignore=dirty` setting per submodule name of the checkout FOLDER: each gitlink path of its index,
-    and each name its .gitmodules gives a path. A command-line setting beats the .gitmodules the session can write
-    (ignore = none), which diff.ignoreSubmodules does not. A name with `=` cannot be given to `-c`: it goes as `--config-env`, which splits at
-    the last `=` and reads the value from IGNORE_VALUE_ENV (set by _call_env)."""
-    keys: set[str] = set(gitlinks(folder))
-    named = subprocess.run(
-        ["git", *SESSION_GIT_ARGS, "config", "--file", os.path.join(folder, ".gitmodules"), "-z", "--get-regexp", r"^submodule\..*\.path$"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="surrogateescape",  # a name that is no UTF-8 goes back to git byte for byte
-        timeout=GIT_QUICK_TIMEOUT_S,
-        check=False,
-    )
-    for entry in named.stdout.split("\0"):  # -z: `<key>\n<path>`, so a name with a space stays whole
-        if entry:
-            keys.add(entry.split("\n", 1)[0].removeprefix("submodule.").removesuffix(".path"))
-    return tuple(arg for key in sorted(keys) for arg in _ignore_option(key))
+def submodules(checkout) -> list[str]:
+    """-> the folders of the submodules in the index of the checkout folder CHECKOUT. Raises subprocess.SubprocessError when git cannot list them."""
+    argv = ["git", *GIT_SAFE_DIR_ARGS, *SESSION_GIT_ARGS, "-C", checkout, "ls-files", "-s", "-z"]
+    listed = subprocess.run(argv, capture_output=True, timeout=GIT_TIMEOUT_S, check=True).stdout
+    return [os.path.join(checkout, os.fsdecode(entry.partition(b"\t")[2])) for entry in listed.split(b"\0") if entry.startswith(GITLINK_MODE)]
 
 
-def _ignore_option(name) -> tuple[str, ...]:
-    """-> the git options that set `submodule.NAME.ignore=dirty` for one call."""
-    if "=" in name:
-        return (f"--config-env=submodule.{name}.ignore={IGNORE_VALUE_ENV}",)
-    return ("-c", f"submodule.{name}.ignore=dirty")
-
-
-def gitlinks(folder) -> list[str]:
-    """-> the paths of the submodules (gitlink entries) in the index of the checkout FOLDER, [] when it has none or git cannot list it."""
-    listed = subprocess.run(
-        ["git", *GIT_SAFE_DIR_ARGS, *SESSION_GIT_ARGS, "-C", folder, "ls-files", "-s", "-z"],
-        capture_output=True,
-        text=True,
-        errors="replace",
-        timeout=GIT_QUICK_TIMEOUT_S,
-        check=False,
-    )
-    paths: list[str] = []
-    for entry in listed.stdout.split("\0"):
-        meta, sep, path = entry.partition("\t")
-        if sep and meta.startswith(GITLINK_MODE):
-            paths.append(path)
-    return paths
+def _has_planted_submodule(checkout) -> bool:
+    """-> whether a session planted a `.git` in a submodule folder of the checkout folder CHECKOUT, or that cannot be told. The sandbox keeps a session from
+    that (sandbox_git.submodule_places); this holds also when it did not."""
+    try:
+        return any(is_planted(dot) for folder in submodules(checkout) if os.path.lexists(dot := os.path.join(folder, ".git")))
+    except subprocess.SubprocessError:
+        return True
 
 
 def _hooks_args(folder, own, writable) -> tuple[str, ...]:
@@ -172,34 +154,75 @@ def _common_folder(own) -> str:
         return os.path.realpath(own)
 
 
-def _planted_nested(repo) -> tuple[str, str] | None:
-    """-> (the `.git` entry, the enclosing checkout) when REPO is below a nested `.git` that a running sandboxed session planted, else None.
-    It is planted when the running mark of any session in an enclosing checkout does not keep it (not listed, nor under a listed folder) and its git folder
-    is not inside that checkout's common git folder (a linked worktree added by git is). A mark that keeps it does not vouch for the others."""
+def entry_identity(path) -> list[int] | None:
+    """-> what tells the file or folder at PATH from another one put in its place later: its device and inode; None when there is none."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return None
+    return [info.st_dev, info.st_ino]
+
+
+def _keeps(kept, dot) -> bool:
+    """-> whether the entries KEPT of a running mark hold the `.git` entry DOT: the same entry, not one put in its place, or a folder around it that is
+    read-only for the session (an entry with no identity)."""
+    return any(_inside(dot, path) if identity is None else path == dot and identity == entry_identity(dot) for path, identity in kept)
+
+
+def _plain_repo(own) -> bool:
+    """-> whether the git folder OWN is one `git init` or `git clone` makes: no hook in it, and no setting that could name a program or lead to another
+    folder."""
+    if not own:
+        return False
+    try:
+        hooks = os.listdir(os.path.join(own, "hooks")) if os.path.lexists(os.path.join(own, "hooks")) else []
+    except OSError:
+        return False
+    if os.path.lexists(os.path.join(own, "commondir")) or any(not name.endswith(".sample") for name in hooks):
+        return False
+    listed = subprocess.run(
+        ["git", "config", "--file", os.path.join(own, "config"), "--name-only", "-z", "--list"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=GIT_QUICK_TIMEOUT_S,
+        check=False,
+    )
+    return listed.returncode == 0 and all(re.fullmatch(PLAIN_REPO_KEYS_RE, key, re.S) for key in listed.stdout.split("\0") if key)
+
+
+def _planted_nested(repo) -> str:
+    """-> the enclosing checkout when REPO is below a nested `.git` that a sandboxed session planted, else "".
+    It is planted when the running mark of any session in an enclosing checkout does not keep it and its git folder is not inside that checkout's common
+    git folder (a linked worktree added by git is). A mark that keeps it does not vouch for the others. The session of a killed driver was never cleared,
+    so its mark still counts, but only against a git folder that could run a program: a plain one is a repo somebody made later."""
     dot = _nearest_dot(os.path.abspath(repo))
     if not dot:
-        return None
+        return ""
     checkout = os.path.dirname(dot)
     nested_own = _git_folder(checkout)
     ancestor = os.path.dirname(checkout)
     while ancestor != checkout:
         own = _git_folder(ancestor)
-        marks = _read_mark_files(own, RUNNING_MARK) if own else []
-        if any(not any(_inside(dot, path) for path in kept) for kept in marks) and not _inside(nested_own, _common_folder(own)):
-            return dot, ancestor
+        missing = [runs for runs, kept in (_running_marks(own) if own else []) if not _keeps(kept, dot)]
+        if missing and not _inside(nested_own, _common_folder(own)) and (any(missing) or not _plain_repo(nested_own)):
+            return ancestor
         checkout, ancestor = ancestor, os.path.dirname(ancestor)
-    return None
+    return ""
 
 
-def _safe_args(repo) -> tuple[str, ...]:
-    """-> the options in front of every git call on REPO: any owner is fine, and after a sandboxed session no program the session could plant runs.
-    Below a nested `.git` a running session planted, the call runs on the enclosing checkout: --git-dir and --work-tree point at it, so the planted
-    folder, its config, hooks and marks are read by no call."""
-    planted = _planted_nested(repo)
-    if planted is None:
-        return (*GIT_SAFE_DIR_ARGS, *_session_args(repo))
-    enclosing = planted[1]
-    return (*GIT_SAFE_DIR_ARGS, f"--git-dir={_git_folder(enclosing)}", f"--work-tree={enclosing}", *_session_args(enclosing))
+def is_planted(dot) -> bool:
+    """-> whether the `.git` entry DOT is one a sandboxed session planted (see _planted_nested)."""
+    return bool(_planted_nested(os.path.dirname(dot)))
+
+
+def _argv(repo, args) -> list[str]:
+    """-> the argv of the git call ARGS on REPO: any owner is fine, and after a sandboxed session no program the session could plant runs.
+    Below a nested `.git` a session planted, the call runs on the enclosing checkout: --git-dir and --work-tree point at it, so the planted folder,
+    its config, hooks and marks are read by no call."""
+    enclosing = _planted_nested(repo)
+    where = (f"--git-dir={_git_folder(enclosing)}", f"--work-tree={enclosing}") if enclosing else ()
+    return ["git", *GIT_SAFE_DIR_ARGS, *where, *_session_args(enclosing or repo), "-C", repo, *args]
 
 
 def _reflog_env(args, env):
@@ -214,47 +237,30 @@ def _reflog_env(args, env):
     return {GIT_REFLOG_ENV: GIT_REFLOG_PIPELINE, **base}
 
 
-def _call_env(args, env) -> dict[str, str]:
-    """-> the environment of a git call: _reflog_env, plus the value a `--config-env` option of _safe_args reads."""
-    chosen = _reflog_env(args, env)
-    return {**(os.environ if chosen is None else chosen), IGNORE_VALUE_ENV: "dirty"}
-
-
 def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subprocess.CompletedProcess:
     """git -C repo args -> CompletedProcess (STDIN_TEXT goes to stdin, ENV replaces the environment when given; text, never raises on a non-zero exit; a timeout raises subprocess.TimeoutExpired)."""
     return subprocess.run(
-        ["git", *_safe_args(repo), "-C", repo, *args],
+        _argv(repo, args),
         capture_output=True,
         text=True,
         errors="replace",
         timeout=timeout,
         check=False,
         input=stdin_text,
-        env=_call_env(args, env),
+        env=_reflog_env(args, env),
     )
 
 
 def run_stream(repo, *args, timeout=GIT_TIMEOUT_S) -> subprocess.CompletedProcess:
     """`run` with stdout left on the terminal (a commit's hook output shows as it runs).
     stderr is captured, so the caller can read a lock failure and print it."""
-    return subprocess.run(
-        ["git", *_safe_args(repo), "-C", repo, *args],
-        stderr=subprocess.PIPE,
-        text=True,
-        errors="replace",
-        timeout=timeout,
-        check=False,
-        env=_call_env(args, None),
-    )
+    return subprocess.run(_argv(repo, args), stderr=subprocess.PIPE, text=True, errors="replace", timeout=timeout, check=False, env=_reflog_env(args, None))
 
 
 def run_files(repo, *args, given=None, stdin=None, stdout=None, env=None) -> subprocess.CompletedProcess:
     """`run` in bytes for a large input or output: from the bytes GIVEN or the open file STDIN to the open file STDOUT."""
     source = {"input": given} if given is not None else {"stdin": stdin}
-    call_env = _call_env(args, env)
-    return subprocess.run(
-        ["git", *_safe_args(repo), "-C", repo, *args], stdout=stdout, stderr=subprocess.PIPE, timeout=GIT_LONG_TIMEOUT_S, check=False, env=call_env, **source
-    )
+    return subprocess.run(_argv(repo, args), stdout=stdout, stderr=subprocess.PIPE, timeout=GIT_LONG_TIMEOUT_S, check=False, env=env, **source)
 
 
 def _lock_retried(args) -> bool:
@@ -287,7 +293,7 @@ def run_locked(repo, *args, timeout=GIT_TIMEOUT_S, env=None, runner=None, sleep=
 
 def raw_out(repo, *args, timeout=GIT_TIMEOUT_S) -> bytes:
     """stdout of a git call as BYTES (a diff must keep CRLF and non-UTF-8 text as they are; `run` decodes). Raises subprocess.CalledProcessError on a non-zero exit, subprocess.TimeoutExpired on a timeout."""
-    return subprocess.run(["git", *_safe_args(repo), "-C", repo, *args], capture_output=True, timeout=timeout, check=True).stdout
+    return subprocess.run(_argv(repo, args), capture_output=True, timeout=timeout, check=True).stdout
 
 
 def out(repo, *args, timeout=GIT_TIMEOUT_S, check=True) -> str:
