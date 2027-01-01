@@ -153,21 +153,41 @@ class RunNumbersTest(unittest.TestCase):
         red = [
             {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1, "task_red": True},
             {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1, "task_red": False},
+            {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 1, "seconds": 1},
             {"ev": "gate_cmd", "kind": "full", "gate": "ci", "rc": 1, "seconds": 1},
             {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 0, "seconds": 1, "task_red": True},
+            {"ev": "gate_cmd", "kind": "merge", "gate": "lint", "rc": 1, "seconds": 1, "skipped": True},
             {"ev": "gate_cmd", "kind": "task", "gate": "unit", "rc": 1, "seconds": 1, "task_red": True},
         ]
         stage = write_stage(self.folder / ".work" / "red", metrics=METRICS + red)
         found = run_numbers.numbers("red", run_numbers.load(str(stage)), lambda _sid: None)
-        self.assertEqual(found["red_checks"], {"test": {"red": 2, "task_red": 1}, "ci": {"red": 1, "task_red": 0}})
         self.assertEqual(
-            run_numbers_table.cells(found)["Red merge and final checks"],
-            {"ci": "1 red, 0 already red on the task tree", "test": "2 red, 1 already red on the task tree"},
+            found["red_checks"],
+            {"merge": {"test": {"red": 3, "task_red": 1, "unchecked": 1}}, "final": {"ci": {"red": 1, "task_red": 0, "unchecked": 1}}},
+        )
+        self.assertEqual(
+            run_numbers_table.cells(found)["Red checks"],
+            {
+                "merge: test": "3 red, 1 already red on the task tree, 1 not checked, 1 red on the merge only",
+                "final: ci": "1 red, 0 already red on the task tree, 1 not checked",
+            },
         )
 
     def test_no_red_merge_or_final_check_shows_none(self):
-        self.assertEqual(self.found["red_checks"], {})
-        self.assertEqual(run_numbers_table.cells(self.found)["Red merge and final checks"], {"none": "0 red"})
+        self.assertEqual(self.found["red_checks"], {"merge": {}, "final": {}})
+        self.assertEqual(run_numbers_table.cells(self.found)["Red checks"], {"none": "0 red"})
+
+    def test_red_checks_of_two_features_keep_their_rows_apart(self):
+        red = [{"ev": "gate_cmd", "kind": "full", "gate": "ci", "rc": 1, "seconds": 1}]
+        one = write_stage(self.folder / "one", metrics=METRICS + red)
+        two = write_stage(self.folder / "two")
+        out, _ = self.printed(one, two)
+        rows = {" ".join(line.split()) for line in out.splitlines()}
+        self.assertIn("final: ci 1 red, 0 already red on the task tree, 1 not checked -", rows)
+        self.assertIn("none - 0 red", rows)
+        (first, second) = json.loads(self.printed(one, two, "--json")[0])
+        self.assertEqual(first["red_checks"]["final"], {"ci": {"red": 1, "task_red": 0, "unchecked": 1}})
+        self.assertEqual(second["red_checks"], {"merge": {}, "final": {}})
 
     def test_tasks_planned_are_those_before_the_first_fix_plan(self):
         self.assertEqual(self.found["tasks"], {"planned": 3, "final": 4, "fix_tasks_per_planned": 0.33, "longest_chain": 2})

@@ -64,6 +64,7 @@ from retro.stop_causes import stop_causes
 E1_CAUSES = (CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D)
 EDIT_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}  # tool -> the input that names its file
 FIXER = "fixer"
+RED_CHECK_PARTS = {GATE_KIND_MERGE: "merge", GATE_KIND_FULL: "final"}  # gate kind -> the part of "Red checks" it counts in
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,15 +184,22 @@ def _merges(stages: Sequence[Stage]) -> Numbers:
     }
 
 
-def _red_checks(stages: Sequence[Stage]) -> dict[str, dict[str, int]]:
-    """-> {gate name: {"red": n, "task_red": n}} of the merge and final gate commands that were red; `task_red` counts those that a task tree was red on too."""
-    out: dict[str, dict[str, int]] = {}
+def _red_checks(stages: Sequence[Stage]) -> dict[str, dict[str, dict[str, int]]]:
+    """-> {part: {gate name: {"red", "task_red", "unchecked"}}} of the red gate commands that ran: part `merge` or `final` (GATE_KIND_FULL). `task_red`:
+    red on the task tree too (the record has task_red True); `unchecked`: the record has no task_red key (a final step has no task tree). The rest
+    of `red` is red at the merge while the task tree was green. A skipped command is no red."""
+    out: dict[str, dict[str, dict[str, int]]] = {part: {} for part in RED_CHECK_PARTS.values()}
     for s in stages:
         for r in s.metrics:
-            if r.get("ev") == EV_GATE_CMD and r.get("kind") in (GATE_KIND_MERGE, GATE_KIND_FULL) and (r.get("rc") or 0) != 0:
-                row = out.setdefault(str(r.get("gate")), {"red": 0, "task_red": 0})
-                row["red"] += 1
-                row["task_red"] += r.get("task_red") is True
+            kind = r.get("kind")
+            if r.get("ev") != EV_GATE_CMD or kind not in RED_CHECK_PARTS or (r.get("rc") or 0) == 0 or r.get("skipped"):
+                continue
+            row = out[RED_CHECK_PARTS[kind]].setdefault(str(r.get("gate")), {"red": 0, "task_red": 0, "unchecked": 0})
+            row["red"] += 1
+            if "task_red" not in r:
+                row["unchecked"] += 1
+            elif r["task_red"] is True:
+                row["task_red"] += 1
     return out
 
 

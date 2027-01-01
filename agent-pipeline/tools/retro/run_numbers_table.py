@@ -23,6 +23,13 @@ def _count(n: int, noun: str) -> str:
     return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
 
 
+def _red_text(row: dict[str, int]) -> str:
+    """A red check row: its red count, the part already red on the task tree, the part not checked, and the rest (red only at the merge)."""
+    text = f"{row['red']} red, {row['task_red']} already red on the task tree, {row['unchecked']} not checked"
+    rest = row["red"] - row["task_red"] - row["unchecked"]
+    return f"{text}, {rest} red on the merge only" if rest else text
+
+
 def _money(groups: dict[str, dict]) -> dict[str, str]:
     return {k: f"${g['usd']:.2f}, {_count(g['sessions'], 'session')}" for k, g in groups.items()}
 
@@ -58,10 +65,7 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
             "gate commands": f"{merges['gate_minutes']} min",
             "the rest: reruns of Test lines, git": f"{merges['test_line_minutes']} min ({_pct(merges['test_line_share'])})",
         },
-        "Red merge and final checks": {
-            gate: f"{row['red']} red, {row['task_red']} already red on the task tree" for gate, row in sorted(n["red_checks"].items())
-        }
-        or {"none": "0 red"},
+        "Red checks": {f"{part}: {gate}": _red_text(row) for part, rows in n["red_checks"].items() for gate, row in sorted(rows.items())} or {"none": "0 red"},
         "Tasks": {
             "planned -> final": f"{_num(tasks['planned'])} -> {tasks['final']}",
             "fix tasks per planned task": _num(tasks["fix_tasks_per_planned"]),
