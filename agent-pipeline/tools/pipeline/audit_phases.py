@@ -15,7 +15,7 @@ from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_re
 from .audit_scan_phases import pr_alerts_phase, scans_phase
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
-from .audit_web_phases import has_ux_block, ui_e2e_finding, ux_shots_step, ux_skip_step
+from .audit_web_phases import has_ux_block, reshoot, ui_e2e_finding, ux_shots_step, ux_skip_step
 from .backlog_file import backlog_store
 from .configuration import (
     AUDIT_ESCALATE_SUFFIX,
@@ -257,14 +257,6 @@ def reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix) -> list[dict]
     return sts
 
 
-def _reshoot(a, cfg, flags, audit_dir, suffix):
-    """Fresh screenshots after the fixes of a ux audit, before its re-audit SUFFIX."""
-    # The ux-shots step needs a ux block in AUDIT.md: without one, ux_run.py has no flow to shoot and stops the stage.
-    audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
-    if has_ux_block(flags, audit_md):
-        yield [ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
-
-
 def _said_fixes(evs, kinds, suffix="") -> list[tuple[str, str]]:
     """-> the audits of KINDS whose report of the pass SUFFIX says FIXES."""
     return [(k, ag) for k, ag in kinds if (last_verdict(evs, k + suffix) if suffix else audit_verdict(evs, k)) == FIXES]
@@ -306,7 +298,7 @@ def _fix_phases(a, cfg, run: AuditRun, audit_dir, bad, rnd=1):
     ]
     # After the fix tasks have run: every audit that said FIXES runs once more (-2); an audit that was CLEAN is never re-run.
     if any(k == "audit-ux" for k, _ in bad):
-        yield from _reshoot(a, cfg, flags, audit_dir, suffix)
+        yield from reshoot(a, cfg, flags, audit_dir, suffix)
     looks = [k for k, ag in bad if ag == EXAMINER]
     others = len(looks) < len(bad)  # only an auditor reads the context files
     yield (reaudit_context_steps(a, cfg, audit_dir, run.has_audit_md, suffix) if others else []) + rerun_steps(a, cfg, run.evs, looks)

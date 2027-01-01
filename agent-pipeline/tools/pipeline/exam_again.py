@@ -5,6 +5,7 @@ First a script step runs the proof script of each earlier blocking finding on th
 otherwise one examiner session reads the earlier findings with those results, that diff and the Done lines of the fix tasks, and looks for what the fix
 itself broke (second_step)."""
 
+import glob
 import json
 import os
 import shlex
@@ -47,6 +48,7 @@ from .util import append_event, paths, read_jsonl, read_text, script_timeout, wo
 from .webskip import unchecked_of
 
 TOOL = "pipeline/exam_rerun.py"
+RERUN_ID = EXAM_RERUN_STEP + EXAM_AGAIN_SUFFIX  # the step id of the rerun; its report always says DONE, its record says what it found
 
 
 def _audit_file(a, name: str) -> str:
@@ -64,6 +66,12 @@ def _head(a, cfg) -> str:
 def read_record(a, entry: str) -> dict:
     """-> the record of the rerun for ENTRY (EXAM_RERUN_FILE); one without a head and findings when there is none."""
     return json.loads(read_text(_record_file(a, entry)) or '{"head": "", "findings": {}}')
+
+
+def shown_states(stage_dir: str) -> list[dict[str, str]]:
+    """-> {finding id: state} of each rerun record in STAGE_DIR, in the order of their names. The same value after another rerun: it found nothing new."""
+    records = sorted(glob.glob(work_path(glob.escape(stage_dir), EXAM_RERUN_FILE.format(entry="*"))))
+    return [{name: row["state"] for name, row in json.loads(read_text(path))["findings"].items()} for path in records]
 
 
 def _off_branch(a, cfg) -> str:
@@ -143,7 +151,7 @@ def rerun_steps(a, cfg, evs: list[dict], looks: list[str]) -> list[dict]:
     was asked for again (a retry), a retry event makes it run once more for the second looks that are due."""
     if not looks:
         return []
-    sid = EXAM_RERUN_STEP + EXAM_AGAIN_SUFFIX
+    sid = RERUN_ID
     due = [k for k in looks if not history(evs, k + EXAM_AGAIN_SUFFIX)]
     ran = _newest(evs, EV_DISPATCH, sid)
     if history(evs, sid) and any(_newest(evs, EV_RETRY, k + EXAM_AGAIN_SUFFIX) > ran or read_record(a, entry_of_step(k))["head"] != _head(a, cfg) for k in due):

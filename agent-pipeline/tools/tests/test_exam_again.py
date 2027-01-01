@@ -13,10 +13,11 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import exam_again, exam_rerun, examiner, merged_tests, open_findings, verdicts
+from pipeline import exam_again, exam_rerun, examiner, merged_tests, open_findings, plan_start_gate, verdicts
 from pipeline.configuration import project
 from pipeline.configuration.entry_flow import RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
 from pipeline.exam_scripts import Shown
+from pipeline.util import read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FAULT, L7, L8, FixRoundDrive, report
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -77,6 +78,26 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
         self.assertIn("- task-2: y", again["prompt"])
         self.assertNotIn("...stage/", again["prompt"])  # no diff of the whole stage
         self.assertEqual(self.event(AGAIN)["verdict"], "CLEAN")
+
+    def test_the_fix_task_must_answer_the_examiners_finding(self):
+        """The brief of the fix plan asks for the finding by its id, and a task that names none is refused."""
+        self.look()
+        evs = read_jsonl(str(self.stage / "orch.jsonl"))
+        plan = next(e for e in evs if e["ev"] == "dispatch" and e["task"] == "fix-plan-1")
+        self.assertTrue(plan["findings_only"])
+        self.assertEqual([open_findings.ref(row) for row in plan["findings_asked"]], [f"{LOOK}/E1"])
+        before = evs[: evs.index(plan) + 1]  # as the start check sees it: no task of the round has started
+        (self.stage / "TASKS.md").write_text("## Tasks\n- task-1 t - review: task\n- task-2 t - review: task\n", encoding="utf-8")
+        for answers, want in (("Answers: audit-exam-L7/E1\n", []), ("", ["fix-cover:", "fix-extra:"])):
+            with self.subTest(answers):
+                (self.stage / "task-2.md").write_text(f"# task-2: t\nOrigin: fix-plan\nEntry: L7\n{answers}\nDone: y\n", encoding="utf-8")
+                found = plan_start_gate.fix_round_problems(str(self.stage), before, "fix-plan-1")
+                self.assertEqual([p.split()[0] for p in found], want, found)
+
+    def test_a_finding_still_there_files_nothing_and_opens_no_second_round(self):
+        Path(self.d, "broken").touch()
+        order, _ = self.look()
+        self.assertFalse([s for s in order if s.startswith(("file-findings", "fix-plan-2"))], order)
 
     def test_a_finding_still_there_is_fixes_without_a_model_and_goes_to_the_lead(self):
         Path(self.d, "broken").touch()

@@ -100,6 +100,8 @@ EXAM_SCRIPT_ENV = ("PATH", "HOME", "LANG")  # all a proof script gets of the env
 EXAM_SCRIPT_LANG = "C.UTF-8"  # its LANG when this process has none
 EXAM_SCRIPT_OUTPUT_MAX = 65536  # bytes kept of the end of its output: one wrote 300 MB
 EXAM_SCRIPT_SHA_KEY = "script_sha256"  # field of a blocking finding, written by `cs-report write`: the hash of the script that proved it
+# line of the step report on a host that starts no sandbox
+EXAM_UNBOXED_NOTE = "The proof scripts ran without a sandbox, with the files and the network of the user: this host starts none ({why})"
 EXAM_RERUN_MARGIN_S = 60  # the reruns of one script step end this long before the time limit of the step
 EXAM_SCRIPT_GONE, EXAM_SCRIPT_THERE = "GONE:", "FAULT:"  # the line a script prints beside its exit code: a crash also exits 1, and proves nothing
 EXAM_SCRIPT_SAYS_MAX = 300  # characters kept of what a script printed
@@ -118,7 +120,11 @@ EXAM_SCRIPT_RULE = (  # brief of both looks, {folder}: where the scripts go
     " Each finding that blocks (high or medium, ran, entry, new) needs a script that shows it: `{folder}/<finding id>.<extension>`, written with your Write "
     "tool; you may write there and in your report input, nowhere else. Its first line is a shebang (`#!/usr/bin/env ...`). It runs the real code from the "
     "root of the repo as its working folder and makes its own input in TMPDIR, an empty folder that goes away after the run. It gets PATH, HOME, LANG and "
-    "TMPDIR and no other variable, and nothing it starts runs on. All scripts of a report together end within {seconds} seconds. Put helper files and "
+    "TMPDIR and no other variable, and nothing it starts runs on. "
+    "The report command runs it in a sandbox where the host has one: the repo is read-only, there is no network, and HOME holds only toolchains, so input from "
+    "there goes into a helper file. A write into an existing folder that git ignores (a cache) is dropped, any other write into the repo fails: "
+    "do that on a copy, "
+    '`git archive HEAD | tar -x -C "$TMPDIR"`. All scripts of a report together end within {seconds} seconds. Put helper files and '
     "throwaway projects in a subfolder: beside the script no other file may have its name with another extension. Fault there: it prints `"
     + EXAM_SCRIPT_THERE
     + " <what it saw>` and exits 1. Fault gone: it prints `"

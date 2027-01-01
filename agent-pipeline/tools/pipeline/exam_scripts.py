@@ -4,7 +4,9 @@ A script says what it saw twice: by its exit code and by a line (`FAULT: ...` wi
 in many languages, so a code alone would read a moved function as the old fault.
 
 A model wrote the script and the driver runs it outside the session's guard. So it gets an environment of four names and a temp folder of its own, its
-processes end with it, and the rerun takes only the very file that `cs-report write` saw prove its finding (its hash is in the report)."""
+processes end with it, and the rerun takes only the very file that `cs-report write` saw prove its finding (its hash is in the report). Where the host
+starts a sandbox it runs in one (agent_sandbox.read_only_words): it changes nothing but its temp folder and sees no network, no home and no other process.
+Elsewhere it runs without, and the report of the step says so (unboxed_note)."""
 
 import contextlib
 import glob
@@ -20,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
+from .agent_sandbox import Box, read_only_words
 from .configuration import GATE_TIMEOUT_S, SCRATCH_DIR, TEST_DRAIN_S, TEST_TIMEOUT_EXIT, WORK_DIR, project, repo_dir
 from .configuration.entry_flow import (
     EXAM_NOT_CHECKED,
@@ -32,13 +35,16 @@ from .configuration.entry_flow import (
     EXAM_SCRIPT_SHA_KEY,
     EXAM_SCRIPT_THERE,
     EXAM_SCRIPTS_DIR,
+    EXAM_UNBOXED_NOTE,
     RERUN_DIFFERS,
     RERUN_FIXED,
     RERUN_NOT_RUN,
     RERUN_THERE,
     UNCHECKED_KEY,
 )
+from .configuration.sandbox import SANDBOX_TMP_DIR
 from .feature_entries import entry_of_step
+from .sandbox_host import BOXED, host
 
 SHEBANG = "#!"
 _SAYS = {0: (EXAM_SCRIPT_GONE, RERUN_FIXED), 1: (EXAM_SCRIPT_THERE, RERUN_THERE)}  # exit code -> (the line that goes with it, what both say)
@@ -111,11 +117,29 @@ def _end(pid: int, tmp: str) -> None:
                 os.kill(int(path.split("/")[2]), signal.SIGKILL)
 
 
-def _run(command: list[str], cwd: str, tmp: str, seconds: float) -> tuple[int, str]:
-    """-> (exit code, the end of the output) of COMMAND in CWD with the temp folder TMP. Nothing it started runs on, also after a normal exit."""
+def unboxed_note() -> str:
+    """-> the line that says that scripts run without a sandbox here, and why; "" when they run in one."""
+    return "" if host().state == BOXED else EXAM_UNBOXED_NOTE.format(why=host().why)
+
+
+def _start(command: list[str], root: str, cwd: str, tmp: str) -> tuple[list[str], dict[str, str]]:
+    """-> (the command line, the environment) that run the script COMMAND of the project ROOT in CWD with the temp folder TMP, in the sandbox where the host
+    starts one."""
+    if host().state != BOXED:
+        return command, _environment(tmp)
+    env, scratch = _environment(SANDBOX_TMP_DIR), os.path.join(tmp, "tmp")
+    os.mkdir(scratch)
+    box = Box(
+        cmd=command, worktree=cwd, scratch=scratch, outdir="", home=os.path.expanduser("~"), read_dirs=(os.path.join(root, WORK_DIR),), path=env.get("PATH", "")
+    )
+    return [*read_only_words(box, tmp), *command], env
+
+
+def _run(start: tuple[list[str], dict[str, str]], cwd: str, tmp: str, seconds: float) -> tuple[int, str]:
+    """-> (exit code, the end of the output) of START (_start) in CWD with the temp folder TMP. Nothing it started runs on, also after a normal exit."""
     kept = bytearray()
     with subprocess.Popen(
-        command, cwd=cwd, env=_environment(tmp), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True
+        start[0], cwd=cwd, env=start[1], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True
     ) as proc:
         reader = threading.Thread(target=_keep_tail, args=(proc.stdout, kept), daemon=True)
         reader.start()
@@ -139,9 +163,9 @@ def run(path: str, root: str, stage_dir: str, until: float | None = None) -> Sho
     scratch = os.path.join(stage_dir, SCRATCH_DIR)
     os.makedirs(scratch, exist_ok=True)
     try:
-        command = _command(path)
+        command, cwd = _command(os.path.abspath(path)), os.path.abspath(repo_dir(root, project(root)))
         with tempfile.TemporaryDirectory(prefix="exam-", dir=scratch, ignore_cleanup_errors=True) as tmp:
-            code, out = _run(command, os.path.abspath(repo_dir(root, project(root))), tmp, seconds)
+            code, out = _run(_start(command, os.path.abspath(root), cwd, tmp), cwd, tmp, seconds)
     except (OSError, ValueError) as err:
         return Shown(RERUN_NOT_RUN, str(err))
     mark, state = _SAYS.get(code, ("", RERUN_NOT_RUN))

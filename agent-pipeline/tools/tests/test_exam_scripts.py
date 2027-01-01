@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -15,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cs_report
 import review_guard
-from pipeline import cleanup, exam_scripts, examiner, report_guard, session
+from pipeline import cleanup, exam_rerun, exam_scripts, examiner, report_guard, sandbox_host, session
 from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REPORT_STEP, report_input_path
 from pipeline.configuration.entry_flow import RERUN_DIFFERS, RERUN_FIXED, RERUN_NOT_RUN, RERUN_THERE
 from pipeline.configuration.verdicts import REPORT_ONLY_AGENTS
@@ -29,6 +30,25 @@ STEP = "audit-exam-L7"
 def sha_of(text):
     """-> the hash `cs-report write` notes for a script with TEXT."""
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+UNBOXED_HOST = sandbox_host.Host(sandbox_host.UNBOXED, "no bwrap")
+HOSTS = list(dict.fromkeys([sandbox_host.host(), UNBOXED_HOST]))  # how scripts run here, and how they run on a host without a sandbox
+
+
+def on(host):
+    """A context in which the host gives a script what HOST says."""
+    return mock.patch.object(exam_scripts, "host", return_value=host)
+
+
+def running(word):
+    """-> the processes of this machine with WORD in their command line."""
+    found = []
+    for path in Path("/proc").glob("[0-9]*/cmdline"):
+        with contextlib.suppress(OSError):
+            if word.encode() in path.read_bytes():
+                found.append(path.parent.name)
+    return found
 
 
 class ScriptStage(unittest.TestCase):
@@ -76,7 +96,7 @@ class RunTest(ScriptStage):
             self.assertIn("timed out", self.shown("#!/bin/sh\nsleep 30\n").said)
 
     def test_it_gets_four_variables_and_a_temp_folder_that_goes_away(self):
-        with mock.patch.dict(os.environ, {"GH_TOKEN": "planted", "PIPELINE_REPORT_FILE": "planted", "MY_KEY": "planted", "LANG": "C"}):
+        with on(UNBOXED_HOST), mock.patch.dict(os.environ, {"GH_TOKEN": "planted", "PIPELINE_REPORT_FILE": "planted", "MY_KEY": "planted", "LANG": "C"}):
             said = self.shown(f"#!{sys.executable} -I\nimport os\nprint('FAULT:', *sorted(os.environ), os.environ['TMPDIR'])\nraise SystemExit(1)\n").said
         names, tmp = said.split()[1:-1], Path(said.split()[-1])
         self.assertLessEqual(set(names), {"HOME", "LANG", "PATH", "TMPDIR", "LC_CTYPE"})  # Python itself may add LC_CTYPE
@@ -85,23 +105,19 @@ class RunTest(ScriptStage):
         self.assertFalse(tmp.exists())
 
     def test_nothing_it_started_runs_on(self):
-        for start in ("sleep 300 &", "setsid sleep 300 &"):
-            with self.subTest(start):
+        starts = ("{} &", "setsid {} &", "env -i setsid {} &")
+        for host, start in [(h, s) for h in HOSTS for s in starts if h != UNBOXED_HOST or "env" not in s]:  # LIMIT: without a sandbox the last one escapes
+            with self.subTest((host.state, start)), on(host):
+                mark = f"300.{os.getpid()}{time.monotonic_ns()}"  # a sleep of this test alone
                 began = time.monotonic()
-                said = self.shown(f'#!/bin/sh\n{start}\necho "FAULT: $!"\nexit 1\n')
-                self.assertEqual(said.state, RERUN_THERE)
+                said = self.shown(f"#!/bin/sh\n{start.format('/usr/bin/sleep ' + mark)}\necho 'FAULT: x'\nexit 1\n")
+                self.assertEqual(said.state, RERUN_THERE, said)
                 self.assertLess(time.monotonic() - began, 60)
-                pid = int(said.said.split()[1])
                 for _ in range(50):
-                    try:
-                        state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rpartition(")")[2].split()[0]
-                    except OSError:
-                        break
-                    if state == "Z":
+                    if not (left := running(mark)):
                         break
                     time.sleep(0.1)
-                else:
-                    self.fail(f"{pid} runs on")
+                self.assertEqual(left, [])
 
     def test_a_flood_of_output_keeps_only_its_end(self):
         flood = f"#!{sys.executable} -I\nimport sys\nfor _ in range(300): sys.stdout.write('x' * 99999 + chr(10))\nprint('FAULT: last')\nraise SystemExit(1)\n"
@@ -113,6 +129,85 @@ class RunTest(ScriptStage):
         self.script.write_text(THERE, encoding="utf-8")
         found = exam_scripts.run(str(self.script), str(self.d), str(self.stage), time.monotonic() - 1)
         self.assertEqual(found.state, RERUN_NOT_RUN)
+
+
+@unittest.skipUnless(sandbox_host.host().state == sandbox_host.BOXED, "this host starts no sandbox")
+class SandboxTest(ScriptStage):
+    """Real scripts in the real sandbox. Each attempt succeeds without it, so a pass here is the sandbox's work."""
+
+    def setUp(self):
+        super().setUp()
+        self.home = Path(tracked_mkdtemp()).resolve()
+        (self.home / ".ssh").mkdir()
+        (self.home / ".ssh" / "id").write_text("private", encoding="utf-8")
+        home = mock.patch.dict(os.environ, {"HOME": str(self.home), "MY_KEY": "planted"})
+        home.start()
+        self.addCleanup(home.stop)
+        for args in (("init", "-q"), ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first")):
+            subprocess.run(["git", "-C", str(self.d), *args], check=True)
+        (self.d / ".gitignore").write_text(".work/\ncache/\n", encoding="utf-8")
+        (self.d / "cache").mkdir()
+        (self.d / "cache" / "old").write_text("old", encoding="utf-8")
+
+    def python(self, body):
+        """-> what a script prints that runs BODY, which sets `out`; an OSError in it is its class name."""
+        lines = "\n    ".join(body.splitlines())
+        return self.shown(
+            f"#!{sys.executable} -I\nimport os, pathlib, socket, subprocess, sys\ntry:\n    {lines}\n"
+            "except OSError as err:\n    out = type(err).__name__ + ' ' + os.strerror(err.errno)\nprint('FAULT:', out)\nraise SystemExit(1)\n"
+        ).said
+
+    def test_what_it_must_not_do_fails_inside_and_works_outside(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            port = server.getsockname()[1]
+            for name, body, outside in (
+                ("home", "out = pathlib.Path('~/.ssh/id').expanduser().read_text()", "private"),
+                ("network", f"out = socket.create_connection(('127.0.0.1', {port}), 5) and 'connected'", "connected"),
+                ("checkout", "pathlib.Path('broken').write_text('x')\nout = 'written'", "written"),
+                ("new file", "pathlib.Path('planted').write_text('x')\nout = 'written'", "written"),
+                ("git folder", "pathlib.Path('.git/planted').write_text('x')\nout = 'written'", "written"),
+                ("its stage", f"pathlib.Path({str(self.script)!r}).write_text('x')\nout = 'written'", "written"),
+                ("processes", f"out = b'planted' in pathlib.Path('/proc/{os.getpid()}/environ').read_bytes() or 'seen'", "seen"),
+            ):
+                with self.subTest(name):
+                    said = self.python(body)
+                    self.assertRegex(said, "FAULT: (FileNotFoundError|ConnectionRefusedError|OSError Read-only|PermissionError)")
+                    with on(UNBOXED_HOST):
+                        self.assertEqual(self.python(body), f"FAULT: {outside}")
+
+    def test_it_makes_its_input_in_its_temp_folder_runs_the_code_and_reads_git(self):
+        places = {path.parts[2] for path in (self.d, self.home) if path.parts[1] == "tmp"}  # a repo below /tmp is mounted there
+        said = self.python(
+            "where = pathlib.Path(os.environ['TMPDIR'])\nempty = {p.name for p in where.iterdir()} <= PLACES\n(where / 'a.py').write_text('print(7)')\n"
+            "ran = subprocess.run([sys.executable, str(where / 'a.py')], capture_output=True, text=True).stdout.strip()\n"
+            "log = subprocess.run(['git', 'log', '--format=%s'], capture_output=True, text=True).stdout.strip()\n"
+            "out = where, empty, ran, log, os.path.exists('broken'), sorted(k for k in os.environ if 'KEY' in k)".replace("PLACES", repr(places | {""}))
+        )
+        self.assertEqual(said, "FAULT: (PosixPath('/tmp'), True, '7', 'first', True, [])")
+        self.assertEqual(list((self.stage / "tmp").iterdir()), [])
+
+    def test_a_copy_of_the_repo_in_the_temp_folder_can_be_changed(self):
+        text = '#!/bin/sh\nset -e\ngit archive HEAD | tar -x -C "$TMPDIR"\ncd "$TMPDIR"\ntouch new\necho \'FAULT: copied\'\nexit 1\n'
+        self.assertEqual(self.shown(text).said, "FAULT: copied")
+
+    def test_a_write_into_an_ignored_folder_works_and_is_dropped(self):
+        """`scripts/dev.sh test` of this repo keeps the cache of its package manager in such a folder: read-only, no test ran."""
+        said = self.python("pathlib.Path('cache/new').write_text('x')\npathlib.Path('cache/old').write_text('x')\nout = sorted(os.listdir('cache'))")
+        self.assertEqual(said, "FAULT: ['new', 'old']")
+        self.assertEqual([p.read_text(encoding="utf-8") for p in (self.d / "cache").iterdir()], ["old"])
+        self.assertIn("Read-only", self.python("pathlib.Path('.work/x').write_text('x')\nout = 'written'"))
+
+
+class UnboxedNoteTest(ScriptStage):
+    def test_the_rerun_says_once_that_the_scripts_ran_unboxed(self):
+        shown = {STEP: {"E1": exam_scripts.Shown(RERUN_FIXED, "GONE: x"), "E2": exam_scripts.Shown(RERUN_FIXED, "GONE: y")}}
+        for host, found, count in ((UNBOXED_HOST, shown, 1), (sandbox_host.Host(sandbox_host.BOXED), shown, 0), (UNBOXED_HOST, {STEP: {}}, 0)):
+            out = io.StringIO()
+            with self.subTest((host.state, len(found[STEP]))), on(host), mock.patch.object(exam_rerun.exam_again, "rerun", return_value=found):
+                with contextlib.redirect_stdout(out):
+                    exam_rerun.main(["rerun", "--dir", str(self.d), "--stage", "s", STEP])
+                self.assertEqual(out.getvalue().count("ran without a sandbox"), count)
+                self.assertEqual(out.getvalue().count("(no bwrap)"), count)
 
 
 class FindScriptTest(ScriptStage):
@@ -163,7 +258,8 @@ class RunAgainTest(ScriptStage):
 
     def test_a_fault_that_shows_once_is_no_still_there(self):
         flaky = "#!/bin/sh\ntest -f broken && { rm broken; echo 'FAULT: x'; exit 1; }\necho 'GONE: y'\n"
-        found = self.again(flaky)
+        with on(UNBOXED_HOST):  # in the sandbox no script changes what the next run sees
+            found = self.again(flaky)
         self.assertEqual(found.state, RERUN_DIFFERS)
         self.assertIn("still there: FAULT: x; then fixed: GONE: y", found.said)
 
@@ -277,6 +373,15 @@ class ReportTest(ScriptStage):
         self.assertEqual(self.write("FIXES", "partly met", {**FAULT, "script_sha256": "mine"}), (0, ""))
         (finding,) = examiner.blocking_findings(self.report.read_text(encoding="utf-8"))
         self.assertEqual(finding, {**FAULT, "script_sha256": sha_of(THERE)})
+
+    def test_the_report_says_when_its_scripts_ran_unboxed(self):
+        self.script.write_text(THERE, encoding="utf-8")
+        for host, count in ((UNBOXED_HOST, 1), (sandbox_host.host(), int(sandbox_host.host().state != sandbox_host.BOXED))):
+            with self.subTest(host.state), on(host):
+                self.assertEqual(self.write("FIXES", "partly met", FAULT), (0, ""))
+                text = self.report.read_text(encoding="utf-8")
+                self.assertEqual(text.count("ran without a sandbox"), count)
+                self.assertEqual(len(examiner.blocking_findings(text)), 1)
 
     def test_each_blocking_finding_needs_its_own_and_a_small_one_none(self):
         self.script.write_text(THERE, encoding="utf-8")

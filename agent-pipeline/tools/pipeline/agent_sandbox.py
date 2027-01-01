@@ -6,6 +6,7 @@ No rule hides a path by name: a folder that is not mounted does not exist inside
 - trial(): a command that shows whether the host starts such a sandbox (sandbox_host asks).
 - entered(box): a context that gives the command words to put in front of the command of the session, and afterwards copies the report and the
   listed outputs to their place.
+- read_only_words(box): the same words for a command that only reads the worktree, such as the proof script of an examiner: nothing is taken over.
 
 Writable: the worktree, the output dir of the run and the private home of the agent program.
 The scratch dir is readable, and what the session writes there is dropped.
@@ -25,7 +26,7 @@ import shutil
 import stat
 import sys
 import tempfile
-from collections.abc import Callable, Generator, Iterable, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -55,6 +56,7 @@ from .configuration.sandbox import (
     SANDBOX_EMPTY_DIRS,
     SANDBOX_END_WAIT_S,
     SANDBOX_GIT_KEYS,
+    SANDBOX_IGNORED_MAX,
     SANDBOX_MAIN_READ_ONLY,
     SANDBOX_PIPELINE_PARTS,
     SANDBOX_PLAN_FILE_RE,
@@ -64,8 +66,8 @@ from .configuration.sandbox import (
     SANDBOX_TMP_DIR,
     SANDBOX_TOOL_DIRS,
 )
+from .sandbox_mounts import RO, RW, Mounts
 
-RO, RW = "--ro-bind", "--bind"
 DEVICE_ARGS = ("--proc", "/proc", "--dev", "/dev")  # a /proc of the sandbox itself and a minimal /dev
 BASE_ARGS = (
     "--die-with-parent",
@@ -100,66 +102,6 @@ class Box:
     read_only: Sequence[str] = ()  # files the session reads and must not change, also inside a writable folder
     hosts: Sequence[str] = ()  # the hosts the session reaches, through the network filter; none: no network
     proxy_env: Sequence[tuple[str, str]] = NET_PROXY_ENV  # the variables that point its program at the filter
-
-
-class Mounts:
-    """The mounts of one sandbox, one per place: a later one for the same place replaces the earlier one.
-    A deeper place is mounted after the folder it is in."""
-
-    def __init__(self) -> None:
-        self._at: dict[str, list[str]] = {}
-
-    def bind(self, kind, paths: Iterable[str]) -> None:
-        """Show each of PATHS that exists at its own place, KIND is RO or RW; an empty text is no path."""
-        for path in map(os.path.abspath, filter(None, paths)):
-            if os.path.exists(path):
-                self._at[path] = [kind, path, path]
-
-    def discard(self, paths: Iterable[str]) -> None:
-        """Show each folder of PATHS; what the session writes there is dropped."""
-        for path in paths:
-            if os.path.isdir(path):
-                self._at[path] = ["--overlay-src", path, "--tmp-overlay", path]
-
-    def layer(self, folder, upper, work) -> None:
-        """Show FOLDER; what the session writes there lands in UPPER."""
-        self._at[folder] = ["--overlay-src", folder, "--overlay", upper, work, folder]
-
-    def file(self, source, place, kind=RO) -> None:
-        """Show the file SOURCE at PLACE."""
-        self._at[place] = [kind, source, place]
-
-    def empty(self, place) -> None:
-        self._at[place] = ["--tmpfs", place]
-
-    def cover(self, files: Iterable[str]) -> None:
-        """Show an empty device in the place of each of the host's FILES that a mount would show."""
-        found = []
-        for place, words in self._at.items():
-            if words[0] == "--tmpfs":  # shows nothing of the host
-                continue
-            source = os.path.realpath(words[1])
-            for path in filter(lambda p: sandbox_git.inside(p, source), map(os.path.realpath, files)):
-                seen = os.path.normpath(os.path.join(place, os.path.relpath(path, source)))
-                found += [seen] if self._mount_of(seen) == place else []
-        for seen in found:
-            self._at[seen] = [RO, os.devnull, seen]
-
-    def _mount_of(self, path) -> str:
-        """-> the place of the deepest mount PATH is in; "/" when none is."""
-        while path not in self._at and path != os.path.dirname(path):
-            path = os.path.dirname(path)
-        return path
-
-    def _shown(self, place) -> bool:
-        """True when PLACE is read-only at its own path and so is the nearest mounted folder above it: one mount shows both.
-        A second one would fail on a link."""
-        folder = self._mount_of(os.path.dirname(place))
-        return self._at[place] == [RO, place, place] and self._at.get(folder) == [RO, folder, folder]
-
-    def argv(self) -> list[str]:
-        places = sorted(self._at, key=lambda p: (p.rstrip(os.sep).count(os.sep), p))
-        return [word for place in places if not self._shown(place) for word in self._at[place]]
 
 
 def _system(mounts, home) -> None:
@@ -428,6 +370,33 @@ def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[S
                 _keep_plan(plan, uppers.get(plan, ""))
                 for git in boxes if scope.writable else ():
                     git.take_over()
+
+
+def _ignored_folders(worktree) -> list[str]:
+    """-> the folders of WORKTREE that git ignores, the SANDBOX_IGNORED_MAX nearest to its top: build output, caches and installed packages. Not the folders
+    of the pipeline, and no link."""
+    listed = gitx.try_text(worktree, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").split("\0")
+    names = [n.rstrip("/") for n in listed if n.endswith("/") and n.split("/")[0] not in SANDBOX_MAIN_READ_ONLY]
+    paths = [os.path.join(worktree, n) for n in sorted(names, key=lambda n: (n.count("/"), n))]
+    return [p for p in paths if not os.path.islink(p)][:SANDBOX_IGNORED_MAX]
+
+
+def read_only_words(box, private) -> list[str]:
+    """-> the words in front of the command of BOX for a run that changes nothing: the worktree, its git folder and the read dirs are read-only, and there is
+    no network. What it writes into a folder that git ignores is dropped, so a test command that keeps its cache there works. Its scratch dir is the /tmp
+    inside, the one folder whose writes stay. The home holds the toolchains and caches of a session and nothing else. PRIVATE: a folder for the files of
+    the sandbox itself, as long as the run."""
+    worktree = os.path.abspath(box.worktree)
+    mounts, roots = Mounts(), _roots(box)
+    _system(mounts, box.home)
+    _toolchain(mounts, box, roots)
+    _project_files(mounts, box, roots)
+    mounts.bind(RO, [worktree, sandbox_git.common_of(worktree) or "", *box.read_dirs])
+    mounts.discard(_ignored_folders(worktree))
+    mounts.file(os.path.abspath(box.scratch), SANDBOX_TMP_DIR, RW)
+    _git_settings(mounts, box, private)
+    mounts.cover(net_filter.unix_sockets())
+    return [*_command(mounts, box.home), *_workers(), "--chdir", worktree, "--"]
 
 
 @contextlib.contextmanager

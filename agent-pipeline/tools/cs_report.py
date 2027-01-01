@@ -33,7 +33,7 @@ from pipeline.configuration import (
 from pipeline.configuration.entry_flow import EXAM_SCRIPT_SHA_KEY
 from pipeline.configuration.status_marks import FINDING_ID_KEY, MARK_EXAMINATION
 from pipeline.configuration.verdicts import EXAMINER, FIXES, ROLES
-from pipeline.exam_scripts import prove
+from pipeline.exam_scripts import prove, unboxed_note
 from pipeline.examiner import blocking_findings
 from pipeline.feature_entries import entry_of_step
 from pipeline.fixer_report import report_root_cause
@@ -87,7 +87,8 @@ def _fix_text(raw: str, path: str, environ: Mapping[str, str], cwd: Path) -> str
 
 
 def _proved_text(raw: str, path: str, step: str, text: str) -> str:
-    """-> the FIXES report TEXT of examiner STEP, made from RAW, with the hash of the script that proved each blocking finding. ReportError when one of them has
+    """-> the FIXES report TEXT of examiner STEP, made from RAW, with the hash of the script that proved each blocking finding and,
+    where they ran without a sandbox, a line that says so. ReportError when one of them has
     no script that shows its fault now."""
     hashes, fault = prove(path, step, blocking_findings(text))
     if fault:
@@ -96,7 +97,8 @@ def _proved_text(raw: str, path: str, step: str, text: str) -> str:
     for finding in fields[MARK_EXAMINATION]["findings"]:
         if sha := hashes.get(finding.get(FINDING_ID_KEY)):
             finding[EXAM_SCRIPT_SHA_KEY] = sha
-    return task_report(f"{json.dumps(fields, ensure_ascii=False)}\n{body}", EXAMINER, step, asked_by(path))
+    note = unboxed_note()
+    return task_report("\n".join([json.dumps(fields, ensure_ascii=False), body, *(["", note] if note else [])]), EXAMINER, step, asked_by(path))
 
 
 def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:

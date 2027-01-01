@@ -15,6 +15,7 @@ from .configuration import (
 )
 from .steps_phase import step
 from .task_text import has_e2e_task
+from .util import read_text
 
 
 def _task_sets(a, tasks) -> list[tuple[str, list[dict]]]:
@@ -71,3 +72,11 @@ def ui_e2e_finding(a, flags, tasks) -> str | None:
     if any(has_e2e_task(d, ents, skip_fix=True) for d, ents in _task_sets(a, tasks)):
         return None
     return "FAIL: ui stage: no task has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
+
+
+def reshoot(a, cfg, flags, audit_dir, suffix):
+    """Fresh screenshots after the fixes of a ux audit, before its re-audit SUFFIX."""
+    # The ux-shots step needs a ux block in AUDIT.md: without one, ux_run.py has no flow to shoot and stops the stage.
+    audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
+    if has_ux_block(flags, audit_md):
+        yield [ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
