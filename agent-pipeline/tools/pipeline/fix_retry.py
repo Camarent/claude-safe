@@ -13,6 +13,7 @@ from .fix_cover import left_out, round_texts
 from .fix_round import check_note, failed_checks
 from .open_findings import base_audit, listed, ref
 from .plan_files import plan_digest
+from .plan_rows import fix_bare_rows
 from .plan_start_gate import fix_round_problems, start_blocking_problems
 from .steps_fields import MD_SUFFIX, step_kind
 from .util import append_event, read_text
@@ -53,6 +54,7 @@ def plan_check_after_report(w: str, log: str, evs: list[dict], d: dict, v: str) 
     if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN or v != DONE:
         return
     unchanged = d.get("plan") == plan_digest(w)  # the round wrote no task: only its answers to the findings are left to check
+    fix_bare_rows(w)  # the rows the round appended get their review value, so the start check and orch retry --field read them
     probs = ([] if unchanged else start_blocking_problems(w, fix_plan=True)) + fix_round_problems(w, evs, d["task"])
     if probs and failed_checks(evs, d["task"]) < FIX_PLAN_CHEAP_TRIES:
         append_event(log, {"ev": EV_RETRY, "task": d["task"], "note": _note(w, evs, d["task"], probs), PLAN_CHECK_RETRY: True})

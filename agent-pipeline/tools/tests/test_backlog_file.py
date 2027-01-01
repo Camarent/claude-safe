@@ -142,6 +142,7 @@ class BacklogFileTest(unittest.TestCase):
         folder = self._new_folder()
         repo = folder / "claude-safe"
         repo.mkdir()
+        _git(repo, "init", "-q")  # own checkout: a plain folder would resolve to an enclosing repo of TMPDIR
         self.assertEqual(backlog_store(repo, {ENV_BACKLOG_BATCH: "backlog-auto-3"}).add("nit", "Batch nit", "done").origin, "claude-safe@backlog-auto-3")
         self.assertEqual(backlog_store(repo, {}).add("nit", "Plain nit", "done").origin, "claude-safe")
 

@@ -2,7 +2,7 @@
 """review_guard: PreToolUse hook for Edit, Write, NotebookEdit and Bash. Lets the reviewer run mutation checks in its scratch copy only.
 
 Active when the env var PIPELINE_REVIEW_DIR (pipeline.configuration.ENV_REVIEW_DIR) holds the job worktree path, and for any session whose hook input names the `reviewer` agent
-(`agent_type`): without the variable that session has no worktree, so it may write only report files and run no mutating command (fail closed). Every other session is untouched, except that Edit/Write/NotebookEdit naming a file in the main checkout from inside a linked worktree is denied (main_checkout_why). When pipeline.shellwords cannot be imported, every session is denied (fail closed), since the cuts are unknown.
+(`agent_type`): without the variable that session has no worktree, so it may write only report files and run no mutating command (fail closed). Every other session is untouched, except that Edit/Write/NotebookEdit naming a file in the main checkout from inside a linked worktree is denied (main_checkout_why), except a file under the stage scratch dir named by ENV_SCRATCH_DIR when that dir is strictly inside the main checkout and outside its git folder (main_scratch_write). When pipeline.shellwords cannot be imported, every session is denied (fail closed), since the cuts are unknown.
 Then
 1. Edit/Write/NotebookEdit are allowed only for real paths (symlinks and `..` resolved) under the job worktree, or a report file `.work/<stage>/reports/<file>`;
 2. a Bash command is denied when it visibly writes outside the job worktree (`mktemp` may create files under the scratch dir env TMPDIR,

@@ -6,8 +6,6 @@ import shlex
 import sys
 from typing import NamedTuple
 
-import turn_warning
-
 from . import session_totals, worktree_base, worktree_marks
 from .audit_format import stage_range, stage_work_branch
 from .audit_phases import audit_dir_of
@@ -40,7 +38,7 @@ def reached_limit(used: dict) -> bool:
     cap = used.get("turn_cap") or 0
     if not cap or used.get("cap_hit"):
         return bool(cap)
-    answers = max((turn_warning.turns_of(path, []) for path in session_totals.transcript_paths(used.get("sid"))), default=0)
+    answers = session_totals.answers_of(used.get("sid"))
     return not answers or answers > warn_turn(cap)  # the last answer calls no tool, so the warning reaches only a session that goes on
 
 

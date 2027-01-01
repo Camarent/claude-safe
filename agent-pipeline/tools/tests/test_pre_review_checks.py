@@ -79,6 +79,11 @@ class ReviewChecksDispatchTest(_SeqBase):
         self.assertIn("--check empty", r["prompt"])
         self.assertIn(BASE, r["prompt"])
 
+    def test_a_no_change_task_lets_the_empty_check_pass_an_empty_job(self):
+        self.assertNotIn("--allow-empty", self.nxt(self.dev_done(), TASK)["prompt"])
+        Path(self.brief).write_text("Title\nNo-change: allowed\nDone: C1 holds\n", encoding="utf-8")
+        self.assertIn("--allow-empty", self.nxt(self.dev_done(), TASK)["prompt"])
+
     def test_empty_diff_fail_sends_the_dev_back_free_with_no_reviewer(self):
         mine, _ = self.empty_check(self.dev_done(), FAIL)
         r = self.nxt(mine, TASK)
@@ -190,6 +195,15 @@ class ReviewCheckScriptTest(unittest.TestCase):
     def test_empty_diff_check_passes_when_a_file_changed(self):
         with mock.patch.object(review_checks, "changed_paths", return_value=["a.py"]):
             self.assertTrue(review_checks.check_empty("/root", BASE)[0])
+
+    def test_allowed_empty_diff_passes_only_with_a_clean_worktree(self):
+        for status, want in (("", True), (" M a.py", False)):
+            with (
+                self.subTest(status=status),
+                mock.patch.object(review_checks, "changed_paths", return_value=[]),
+                mock.patch.object(review_checks.gitx, "out", return_value=status),
+            ):
+                self.assertEqual(review_checks.check_empty("/root", BASE, allow_empty=True)[0], want)
 
     def test_bare_test_name_resolves_under_the_source_roots_tests_dir(self):
         with mock.patch.object(review_checks, "_out", return_value="test_nits_store.py\n"):

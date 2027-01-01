@@ -29,6 +29,7 @@ from .configuration import (
 )
 from .configuration.event_causes import EVENT_EXTRA_ROUND_KEY
 from .configuration.sandbox import SANDBOX_NOTE_KEY
+from .session_totals import answers_of
 from .util import append_jsonl, now, read_jsonl
 
 
@@ -86,7 +87,9 @@ def _add_optional(rec, u, verdict, reason) -> None:
     cap = int(u.get("turn_cap") or 0)
     if cap:
         rec[SESS_TURN_CAP] = cap  # --max-turns of the run; absent when the run had none
-        rec[SESS_CAP_HIT] = int(u.get("turns") or 0) >= cap
+        # the answer count reached the cap; claude's `turns` count tool results and run ahead of it. No transcript gives 0 answers: no hit.
+        # A reported cap_hit is set in _add_session_fields.
+        rec[SESS_CAP_HIT] = answers_of(u.get("sid")) >= cap
     if reason and verdict in (BLOCKED, FAIL):
         rec["reason"] = reason  # why the step did not pass (first line of its report); absent on other verdicts and in old lines
     _add_session_fields(rec, u)

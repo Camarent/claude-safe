@@ -50,6 +50,7 @@ from .configuration.verdicts import REVIEWER
 from .event_cause import reason_code, script_ids
 from .event_links import ran_for
 from .nits_store import NITS_ERROR_KEY
+from .plan_files import no_change_allowed
 from .report_marks import marks
 from .report_preflight import PREFLIGHT_WHY, changed_tests, done_line, earlier_dev_reports
 from .steps_dispatch import (
@@ -309,7 +310,9 @@ def _review_check_script(a, task, mine, rid):
     if not info:
         return None
     if task_type(a, task) not in EMPTY_DIFF_EXEMPT_TYPES and not ran_for(full, mine, mine[last_done], CAUSE_EMPTY_DIFF):
-        return _review_check(a, task, rid, "empty", EMPTY_DIFF_WHY, info)
+        brief = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), task["id"] + ".md")
+        flags = " --allow-empty" if no_change_allowed(read_text(brief)) else ""
+        return _review_check(a, task, rid, "empty", EMPTY_DIFF_WHY, info, flags=flags)
     if not ran_for(full, mine, mine[last_done], CAUSE_RELATED_TESTS) and len(_script_fails(a, task, mine, CAUSE_RELATED_TESTS)) < REVIEW_CHECK_FREE_ROUNDS:
         cfg = project(getattr(a, "dir", "."))
         test_cmd = cfg[AFFECTED_TEST_CMD_KEY]
@@ -323,13 +326,13 @@ def _review_check_script(a, task, mine, rid):
     return None
 
 
-def _review_check(a, task, rid, check, why, info, args=None):
+def _review_check(a, task, rid, check, why, info, args=None, flags=""):
     """The dispatch of one review check (`check`: empty or tests) in the job worktree of INFO, against its job base. ARGS holds the
-    options of the tests check ({name: value}): the project's test commands and the most changed test files."""
+    options of the tests check ({name: value}): the project's test commands and the most changed test files. FLAGS is the text of the value-less options."""
     options = "".join(f" --{name} {shlex.quote(value)}" for name, value in (args or {}).items())
     worktree = shlex.quote(info["root"])
     base = shlex.quote(info["base"])
-    cmd = f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {worktree} --base {base}{options}"
+    cmd = f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {worktree} --base {base}{options}{flags}"
     return review_script(task, rid, why, cmd)
 
 

@@ -2493,7 +2493,8 @@
    "^acceptance\\-timings\\-.*\\.log$",
    "^fix\\-.*\\.md$",
    "^audit\\-diff\\-.*\\.patch$",
-   "^unrun\\-tests\\-.*\\.txt$"
+   "^unrun\\-tests\\-.*\\.txt$",
+   "^verify\\-.*\\-red\\.log$"
   ],
   "facade.PASS": "PASS",
   "facade.PASS_WITH_MANUAL": "PASS-WITH-MANUAL",

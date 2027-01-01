@@ -8,8 +8,11 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, fix_retry
+from pipeline import audit_fix_plan, cli_orch, fix_retry
+from pipeline.cli_plan import edit_task_fields
 from pipeline.configuration import ARCHITECT, DONE, EV_DISPATCH, EV_REPORT, EV_RETRY, MODEL_HAIKU, ORCH_LOG, WORK_DIR
+from pipeline.plan_phases import PlanError
+from pipeline.plan_rows import fix_bare_rows
 from pipeline.util import append_event, read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -121,6 +124,80 @@ class FixPlanCheckTest(unittest.TestCase):
         other = {"id": "a2", "task": "task-1", "role": "dev"}
         fix_retry.plan_check_after_report(self.w, self.log, [], other, DONE)
         self.assertFalse(os.path.exists(self.log))
+
+    def tasks_text(self):
+        return Path(self.w, "TASKS.md").read_text(encoding="utf-8")
+
+    def write_tasks(self, text):
+        Path(self.w, "TASKS.md").write_text(text, encoding="utf-8")
+
+    def test_bare_fix_rows_get_the_review_value_after_a_done_report(self):
+        """A bare row the fix plan appended gets `: task`; the tails after it and the rows of other forms stay as they are."""
+        self.stage(DECOY_DONE)
+        self.write_tasks(
+            "# Stage\n\n## Tasks\n- task-1 build - review: task\n- task-2 fix a - review\n"
+            "- task-5 fix b - review - depends: task-2\n- task-6 fix c - review - type: dev\n\n## Graph\nGraph: depends\n"
+        )
+        self.report([])
+        self.assertEqual(
+            self.tasks_text(),
+            "# Stage\n\n## Tasks\n- task-1 build - review: task\n- task-2 fix a - review: task\n"
+            "- task-5 fix b - review: task - depends: task-2\n- task-6 fix c - review: task - type: dev\n\n## Graph\nGraph: depends\n",
+        )
+
+    def test_fix_bare_rows_a_second_run_changes_nothing(self):
+        """The rewrite is idempotent: a row that already has its review value is not touched again."""
+        self.write_tasks("## Tasks\n- task-2 fix a - review\n")
+        fix_bare_rows(self.w)
+        once = self.tasks_text()
+        fix_bare_rows(self.w)
+        self.assertEqual(self.tasks_text(), once)
+        self.assertEqual(once, "## Tasks\n- task-2 fix a - review: task\n")
+
+    def test_decoy_rows_stay_byte_identical(self):
+        """A title with ` - review` mid-text, a wave row, an ops manual row and a bare row outside the Tasks section are not bare fix rows."""
+        text = (
+            "# Stage\n\n## Tasks\n- task-1 build the page - review: task\n"
+            "- task-2 check for - review mid text - review: task\n"
+            "- task-3 wave row - review: wave W1\n- ops-1 manual: restart the server\n\n"
+            "## Notes\n- task-9 note - review\n"
+        )
+        self.write_tasks(text)
+        fix_bare_rows(self.w)
+        self.assertEqual(self.tasks_text(), text)
+
+    def test_retry_field_is_refused_on_a_bare_fix_row_and_accepted_after_the_report(self):
+        """orch retry --field cannot write while the appended row is bare; after the fix-plan report it writes."""
+        root = tracked_mkdtemp()  # edit_task_fields finds the stage folder under its root: ROOT/.work/STAGE
+        self.w = os.path.join(root, WORK_DIR, STAGE)
+        os.makedirs(self.w)
+        self.stage(DECOY_DONE)
+        self.write_tasks("# Stage\n\n## Tasks\n- task-1 build - review: task\n- task-3 fix gap - review\n\n## Graph\nGraph: depends\n")
+        Path(self.w, "task-3.md").write_text("Goal: fix the gap\n", encoding="utf-8")
+        with self.assertRaisesRegex(PlanError, "not in cs-plan format"):
+            edit_task_fields(STAGE, root, "3", ["turns"], ["4"])
+        self.report([])
+        self.assertEqual(edit_task_fields(STAGE, root, "3", ["turns"], ["4"]), 0)
+
+    def test_fix_step_brief_states_the_row_form(self):
+        """The brief of the fix-plan step names the row form the appended rows must have."""
+        captured = {}
+
+        def fake_step(*args):
+            captured["brief"] = args[3]
+            return {}
+
+        a = SimpleNamespace(stage=STAGE, dir=tracked_mkdtemp(), orch_events=[])
+        with mock.patch.object(audit_fix_plan, "step", fake_step):
+            audit_fix_plan.fix_step(a, [], "fix-plan-1", ["audits/x.md"], "the check failed.", "fix-plan-1", "why")
+        self.assertIn("- task-N <title> - review: task[ - depends: task-M]", captured["brief"])
+
+    def test_architect_plan_line_shows_review_task(self):
+        """The Plan line bullet of the architect shows the `- review: task` form, not a bare `- review`."""
+        text = Path(os.path.dirname(__file__), "..", "..", "agents", "architect.md").read_text(encoding="utf-8")
+        plan_line = next(line for line in text.splitlines() if line.startswith("- Plan line:"))
+        self.assertIn("- review: task[ - depends: task-M]", plan_line)
+        self.assertNotIn("- review[", plan_line)
 
 
 if __name__ == "__main__":
