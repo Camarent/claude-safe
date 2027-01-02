@@ -22,6 +22,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- providers: a thinking level a Vibe model refuses no longer ends the session at once: it is sent as the nearest level the model accepts (`medium` becomes `high` on `mistral-5-flash`), and the run prints the requested and the sent level. The Mistral rung of the dev ladder now runs on `mistral-5-flash` instead of `mistral-large-4-0`
 - audits: no security audit starts by itself after the merge any more. The driver judged the size of a stage again on every step, by its task files and its branch; the cleanup after the merge deletes them, so the fix tasks counted too, a batch of 4 tasks became one of 6 and got a full security audit after its pull request was merged. The size now stands in the stage log with the planned tasks it holds for, and nothing is measured any more when the task files or the branch are gone
 
 ### Changed

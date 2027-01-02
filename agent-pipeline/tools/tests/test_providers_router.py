@@ -49,13 +49,13 @@ class RouterTest(unittest.TestCase):
     def test_default_enables_mistral_for_the_routed_roles(self):
         row = providers.route("dev", 2)  # default PROVIDERS: claude and vibe (owner decision 2026-12-01); only the routed session calls the router
         self.assertEqual(row["provider"], "vibe")
-        self.assertEqual(row["model"], "mistral-large-4-0")
+        self.assertEqual(row["model"], "mistral-5-flash")
 
     def test_enabled_provider_returns_the_route_row(self):
         self._settings(PROVIDERS=("claude", "vibe"))
         row = providers.route("dev", 2)
         self.assertEqual(row["provider"], "vibe")
-        self.assertEqual(row["model"], "mistral-large-4-0")
+        self.assertEqual(row["model"], "mistral-5-flash")
         self.assertEqual(row["max_turns"], 120)
 
     def test_unknown_provider_in_routes_raises(self):
