@@ -51,25 +51,66 @@ def starts_command(cmd, names) -> bool:
     return False
 
 
-HEREDOC_OPEN = re.compile(r"(<<-?\s*['\"]?(\w+)['\"]?)([^\n]*)\n")
+HEREDOC_OPEN = re.compile(r"<<-?[ \t]*(['\"]?)([\w.-]+)\1(?=[\s;&|()<>]|$)")  # the opener with its whole end word, a quoted word too
+HERE_STRING = "<<<"
 
 
 def strip_heredocs(cmd, keep_opener=True) -> str:
-    """Drop heredoc bodies and the terminator line: `<<WORD` (also `<<-`, quoted WORD) up to the first line that is WORD. An unterminated one stays. KEEP_OPENER False drops the whole heredoc (opener line rest included) for a space."""
-    out: list[str] = []
-    pos = at = 0
-    dead = set()  # words with no terminator line: none after this point has one either
-    while True:
-        m = HEREDOC_OPEN.search(cmd, at)
-        if not m:
-            return "".join(out) + cmd[pos:]
-        at = m.start() + 1
-        end = -1 if m.group(2) in dead else heredoc_end(cmd, m.end(), m.group(2))
-        if end < 0:
-            dead.add(m.group(2))
+    """Drop heredoc bodies and their terminator lines: `<<WORD` (also `<<-`, quoted WORD) up to the first line that is WORD. Only an opener the shell reads as
+    one counts, so a `<<WORD` in quotes, in a comment, behind a backslash or in `$((...))` leaves the lines after it in place. An unterminated heredoc stays,
+    and so does every one in a text whose quotes do not close. KEEP_OPENER False drops the whole heredoc (opener line rest included) for a space."""
+    out, pos = [], 0
+    for opener, line_end, end in _heredocs(cmd) if "<<" in cmd else ():
+        out.append(cmd[pos:line_end] if keep_opener else cmd[pos:opener] + " ")
+        pos = end
+    return "".join(out) + cmd[pos:]
+
+
+def _heredocs(cmd) -> list[tuple[int, int, int]]:
+    """-> (place of the first opener, end of its line, end of the last terminator line) for each line of CMD that opens heredocs."""
+    found: list[tuple[int, int, int]] = []
+    opened: list[tuple[int, str, int]] = []  # (place, end word, open bodies) of each opener on the line that is read
+    dead: set[str] = set()  # words with no terminator line: none after this point has one either
+    stack: list[tuple[str | None, str]] = []
+    quote, i = None, 0
+    while i < len(cmd):
+        plain = quote is None
+        if plain and cmd[i] == "\n" and opened:
+            end = _bodies_end(cmd, i + 1, opened, len(stack), dead)
+            if end >= 0:
+                found.append((opened[0][0], i, end))
+            opened, i = [], max(end, i)
             continue
-        out.append(cmd[pos : m.start()] + (m.group(1) + m.group(3) if keep_opener else " "))
-        pos = at = end
+        j, quote = _heredoc_step(cmd, i, quote, stack, opened)
+        if "\n" in cmd[i:j] and not (plain and cmd[i] == "\n"):  # the line goes on in a quote or behind a backslash: where the body starts is not clear
+            opened = []
+        i = j
+    return [] if quote or any(closer == "]]" for _, closer in stack) else found
+
+
+def _heredoc_step(cmd, i, quote, stack, opened: list[tuple[int, str, int]]) -> tuple[int, str | None]:
+    """-> (next index, next quote state) for the step at I of CMD (see _step); a heredoc opener there goes to OPENED, and a `<<<` is passed whole."""
+    if quote is None:
+        if cmd.startswith(HERE_STRING, i):
+            return i + len(HERE_STRING), None
+        here = HEREDOC_OPEN.match(cmd, i)
+        if here:
+            opened.append((i, here.group(2), len(stack)))
+    return _step(cmd, i, quote, stack)[:2]
+
+
+def _bodies_end(cmd, start, opened, depth, dead: set[str]) -> int:
+    """-> the index just after the terminator line of the last of the heredocs OPENED, whose bodies follow each other from START; -1 when one has no terminator
+    (its word goes to DEAD) or was opened in a `$(...)` or `((...))` that is closed by now (DEPTH: the count of open bodies)."""
+    end = start - 1
+    for _, word, level in opened:
+        if level != depth or word in dead:
+            return -1
+        end = heredoc_end(cmd, end + 1, word)
+        if end < 0:
+            dead.add(word)
+            return -1
+    return end
 
 
 def heredoc_end(cmd, start, word) -> int:

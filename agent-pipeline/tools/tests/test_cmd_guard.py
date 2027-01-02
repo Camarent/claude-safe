@@ -217,7 +217,7 @@ class CmdGuardTest(unittest.TestCase):
     def test_ignores_heredoc_body_text(self):
         body = "cat >> notes.md <<'EOF'\nrule: nothing after qrun.py; no pipe | tail && more\nEOF"
         self.assertEqual(cmd_guard.verdict(body), "")
-        self.assertEqual(cmd_guard.verdict(f"{Q} cat <<'EOF'\nbody | tail\nEOF"), "")
+        self.assertIn("heredoc", cmd_guard.verdict(f"{Q} cat <<'EOF'\nbody\nEOF"))  # a run takes no heredoc: its lines would be read as text
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} pytest | grep ok <<'EOF'\nx\nEOF"))
 
     def test_denies_env_prefix_on_test_command(self):
@@ -237,9 +237,9 @@ class CmdGuardTest(unittest.TestCase):
         self.assertIn("Set the variable inside the test script, or put `env` in a script file", why)
         self.assertNotIn("qrun applies", why)
 
-    def test_env_prefix_on_read_only_tail_after_qrun_allowed(self):  # C2: every segment is qrun or read-only; the VAR= one is read-only
-        self.assertEqual(cmd_guard.verdict(f"{Q} pytest && VAR=x ls"), "")
-        self.assertEqual(cmd_guard.verdict("cs-qrun -- a && VAR=x head -n 3"), "")
+    def test_env_prefix_on_read_only_tail_after_qrun_denied(self):  # a prefix such as PATH= may put another program behind the name
+        self.assertIn("cs-qrun", cmd_guard.verdict(f"{Q} pytest && VAR=x ls"))
+        self.assertIn("cs-qrun", cmd_guard.verdict("cs-qrun -- a && PATH=x head -n 3"))
 
     def test_allows_env_on_non_test_command(self):
         self.assertEqual(cmd_guard.verdict("FOO=1 ls"), "")

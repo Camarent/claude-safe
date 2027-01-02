@@ -84,8 +84,8 @@ SOURCE_SCRIPTS = ("pipeline/affected.py",)  # our scripts, by their path in the 
 SOURCE_RUNNERS = {"uv": ("run", ("--frozen", "--no-sync", "--locked", "-q", "--quiet"))}  # runner -> its subcommand and the options that change no program
 BACKLOG_GIT_READERS = ("add", "blame", "checkout", "commit", "diff", "grep", "log", "restore", "show", "status")  # the git subcommands read the same way
 GIT_PLAIN_READS = {  # the git subcommands that only read -> the options one call may have, () = any: what may follow a test run (cmd_guard_run)
-    **dict.fromkeys(("blame", "diff", "grep", "log", "ls-files", "rev-parse", "show", "status"), ()),
-    "branch": ("--list", "--show-current"),  # at least one of them, and no other option: every other form makes, moves or deletes a branch
+    **dict.fromkeys(("diff", "grep", "log", "ls-files", "rev-parse", "show", "status"), ()),
+    "branch": ("--show-current",),  # no other option: every other form may make, move or delete a branch
 }
 BACKLOG_GIT_DIR_OPT = "-C"  # a git global option that takes a path before the subcommand: cmd_guard skips it and the path
 BACKLOG_GIT_FLAG_OPTS = ("--no-pager",)  # git global options with no value before the subcommand: cmd_guard skips them (`-c` is not one: it runs config values)

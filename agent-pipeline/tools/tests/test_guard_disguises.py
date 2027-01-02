@@ -247,9 +247,6 @@ class RunResult(unittest.TestCase):
             "git --no-pager log --oneline -3",
             "git diff --stat",
             "git show HEAD",
-            "git blame a",
-            "git branch --list",
-            "git branch --list 'x*'",
             "git branch --show-current",
             "git rev-parse HEAD",
             "git ls-files d",
@@ -258,15 +255,92 @@ class RunResult(unittest.TestCase):
             "rg x d",
             "sed -n 1,5p a",
             "sed -n '1p;3p' a",
-            "find d -name a.py",
-            "stat a",
-            "diff a b",
+            "echo done",
+            "rg -n x d",
             "snip run -- git log",
             f"{SNIP_PATH} grep x a",
             "git diff --stat 2>/dev/null",
         )
         self.passes(*(f"{{run}}{op}{tail}" for op in ("; ", "\n", " && ") for tail in tails))
         self.passes("{run}; git status; {run}; git log -1", "cd d && {run}; grep x a")
+
+    def test_a_stream_join_ends_at_its_digit(self):
+        self.refused(
+            "{run} >&1.txt; ls",
+            "{run} >&1.txt\ngit status",
+            "{run} 2>&1.txt; ls",
+            "{run} >&1'x'; ls",
+            "{run} >&1$X; ls",
+            "{run} >/dev/null.txt; ls",
+            "{run}; git show HEAD:x >&1.py",
+            "{run}; cat x >&1.py",
+            "{run}; cat x 2>&1.py",
+            "{run}; cat x >/dev/null.py",
+            "{run}; cat x >/dev/null/../../tmp/x",
+            "{run} && cat x >&1.py",
+        )
+        self.passes("{run} 2>&1; ls", "{run} 2>&1;ls", "{run} 2>&1\nls", "{run}; cat x 2>&1", "{run}; cat x 2>/dev/null; ls", "({run} 2>&1)")
+        for target in ("&1.py", "/dev/null.py"):
+            self.assertTrue(cmd_guard.verdict(f"cat {LOOP} >{target}", agent=True))
+        self.assertEqual(cmd_guard.verdict(f"cat {LOOP} 2>/dev/null", agent=True), "")
+
+    def test_a_heredoc_hides_no_command(self):
+        for mark in ("'<<X'", '"<<X"', "\\<<X", "'a <<X'", "<<<X", "$((1<<X))", "<<X.y", "$(cat <<X)", "# <<X"):
+            for word in ("ls", "echo", "grep a"):
+                with self.subTest(mark, word=word):
+                    self.refused(f"{{run}}; {word} {mark}\nexit 0\nX")
+        self.refused(
+            "{run} # <<X\nexit 0",
+            "{run} # <<X\nexit 0\nX",
+            "{run} '<<X'\nexit 0\nX",
+            "{run} <<X\na\nX",
+            "{run} <<X\na\nX\nexit 0",
+            "{run}; cat <<X\na\nX",
+            "{run}\ncat <<'X'\na\nX",
+            "{run}; cat <<-X\na\n\tX",
+            "{run}; cat <<X\nexit 0",
+            "cat <<X\na\nX\n{run}",
+            "ls; {run}\nls\nexit 0\nls",
+        )
+        self.passes("{run}; grep '<<X' a", "{run} # <<X", "{run}\nls\ngit status", "cat <<X\n{run}; exit 0\nX")
+
+    def test_only_the_closed_list_follows_a_run(self):
+        tails: tuple[str, ...] = (
+            "ruff check a",
+            "ruff check --config 'fix=true' x",
+            "ruff clean",
+            "mypy x",
+            "mypy --install-types --non-interactive x",
+            "mypy --html-report d x",
+            "mypy --txt-report d x",
+            "mypy --linecount-report d x",
+            "mypy --config-file evil.ini x",
+            "lp code x",
+            "lp bulk x",
+            "lp index --reindex",
+            "find d -name a.py",
+            "stat a",
+            "diff a b",
+        )
+        tails += (
+            "git blame a",
+            "git branch --list",
+            "git branch --list 'x*'",
+            "git -c alias.status='!x' status",
+            "git -c core.pager=x --paginate log",
+            "git -p log",
+            "git config -l",
+            "/tmp/x/ls d",
+            "./ls d",
+            "/bin/cat a",
+            "PATH=/tmp/x ls",
+            "PATH=/tmp/x cat a",
+            "env ls d",
+            "nice ls d",
+            "sudo ls d",
+        )
+        self.refused(*(f"{{run}}{op}{tail}" for op in ("; ", "\n", " && ") for tail in tails))
+        self.passes("{run}; ls", "{run}; ls *.py", "{run} && ls d", "{run}; git branch --show-current")
 
     def test_another_thing_under_the_name_of_the_run(self):
         self.refused(

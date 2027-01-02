@@ -48,6 +48,9 @@ QRUN_PIPE_TAIL: tuple[str, ...] = (
     "wc",
 )  # the only command that may end a pipe after qrun (`cs-qrun -- x | tail -5`): it only trims or counts the output (pipeline/qrun_chain.py pipe_tail_ok)
 QRUN_SEQUENCE_READ_ONLY = tuple(w for w in QRUN_CHAIN_READ_ONLY if w != "test")  # those that may follow it behind `;` or a new line: `test` sets the status
+# With git (GIT_PLAIN_READS) the whole list of what may follow a qrun call: none has an option that writes a file, and cmd_guard refuses the options of rg
+# and the sed scripts that run a program or write.
+QRUN_FOLLOWERS = ("ls", "cat", "head", "tail", "wc", "echo", "grep", "rg", "sed")
 QRUN_SHELL_ENDERS = ("exec", "trap")  # shell words that may not stand before a qrun call: they take its output away or change how the shell ends
 QRUN_SHELL_TEXTS = ("eval", "source", ".")  # shell words that may do the same in a text no guard reads: then nothing follows the run behind `;`
 RUN_FOLDER_OPTS = ("-C", "--prefix", "--directory", "--test-dir")  # options with which a build or test tool works in a named folder (pipeline/run_place.py)

@@ -47,6 +47,7 @@ from pipeline.configuration import (
     BACKLOG_WRITE_OPTS,
     CS_PLAN,
     GIT_PLAIN_READS,
+    QRUN_FOLLOWERS,
     QRUN_WRAPPER,
     SED_PRINT_SCRIPT,
     SED_QUOTED_SCRIPT,
@@ -62,7 +63,9 @@ from pipeline.qrun_chain import REDIRECT, read_head
 from pipeline.serve_rule import start_refusal
 from sed_forms import sed_call, sed_is_print
 
-BENIGN_REDIRECT = re.compile(r"\s\d?>&\d\b|\s\d?>\s*/dev/null\b")  # a redirect that writes no file
+WORD_END = r"(?=[\s;&|()<>]|$)"  # `>&1.txt` and `>/dev/null.txt` name a file
+STREAM_JOIN = re.compile(rf"\s\d?>&\d{WORD_END}")  # `2>&1`
+BENIGN_REDIRECT = re.compile(rf"{STREAM_JOIN.pattern}|\s\d?>\s*/dev/null{WORD_END}")  # a redirect that writes no file
 ASSIGN_WORDS = {"export", "declare", "typeset", "local", "readonly"}
 
 
@@ -255,16 +258,25 @@ def _words_are_data(seg):
     return len(words) >= _DATA_MIN_WORDS and _command_is_data(words, _shell_text(seg))
 
 
-def is_plain_read(seg):
-    """-> True when SEG, quotes kept, is one plain read: a reader by the rule above (BACKLOG_READERS) or a git call of GIT_PLAIN_READS, by its bare
-    name or behind `snip`. It has no redirect, writes nothing, starts no program, and no variable or substitution changes its words."""
+def _read_words(seg):
+    """-> the words of SEG, quotes removed, past a leading `snip`; [] when a quote is left open."""
     try:
         words = shlex.split(seg)
     except ValueError:
-        return False
-    words = _unwrap_wrappers(words) if words and is_snip(words[0]) else words
-    bare = _shell_text(seg)
-    if len(words) < _DATA_MIN_WORDS or _substitutes(seg) or REDIRECT.search(bare):
+        return []
+    return _unwrap_wrappers(words) if words and is_snip(words[0]) else words
+
+
+def read_name(seg):
+    """-> the command word of SEG as it is written: a path, an env prefix or a wrapper other than `snip` is no name of a reader."""
+    return next(iter(_read_words(seg)), "")
+
+
+def is_plain_read(seg):
+    """-> True when SEG, quotes kept, is one plain read: a call of QRUN_FOLLOWERS or a git call of GIT_PLAIN_READS, see read_name.
+    It has no redirect, writes nothing, starts no program, and no variable or substitution changes its words."""
+    words, bare = _read_words(seg), _shell_text(seg)
+    if len(words) < _DATA_MIN_WORDS or words[0] not in ("git", *QRUN_FOLLOWERS) or _substitutes(seg) or REDIRECT.search(bare):
         return False
     if _shell_rewrites(words[0], bare) or _writes_output(words, bare):
         return False

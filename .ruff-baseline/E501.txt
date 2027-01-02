@@ -777,7 +777,6 @@ E501	agent-pipeline/tools/pipeline/shellwords.py	join_continuations	1
 E501	agent-pipeline/tools/pipeline/shellwords.py	quote_masked	1
 E501	agent-pipeline/tools/pipeline/shellwords.py	split_commands	1
 E501	agent-pipeline/tools/pipeline/shellwords.py	split_with_separators	1
-E501	agent-pipeline/tools/pipeline/shellwords.py	strip_heredocs	1
 E501	agent-pipeline/tools/pipeline/shellwords.py	substitution_bodies	1
 E501	agent-pipeline/tools/pipeline/shellwords.py	unquoted_text	1
 E501	agent-pipeline/tools/pipeline/slow_suite.py	<module>	2
