@@ -1,10 +1,7 @@
-"""The Done criteria of an entry over the plan-gap rounds: a script puts back what a round changed (plan_freeze), and the examiner reads both texts
-(plan_criteria). The texts are those of a real round: a reviewer called two right criteria a contradiction with the code that was there, and the architect
-rewrote both into the fault of the entry."""
+"""The examiner reads each Done criterion of its entry that a plan-gap round changed, and no round is started for it (plan_criteria). The texts are those of a real round: a reviewer
+called two right criteria a contradiction with the code that was there, and the architect rewrote both into the fault of the entry."""
 
 import argparse
-import contextlib
-import io
 import json
 import sys
 import unittest
@@ -12,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import feature_review, plan_criteria, plan_freeze, plan_run
+from pipeline import feature_review, plan_criteria, plan_run
 from pipeline import session as session_mod
 from pipeline.backlog_file import parse_line
 from pipeline.configuration import PLAN_REVIEW_GAPS_FILE, PLAN_REVIEW_REPORT_FILE, project
@@ -116,128 +113,52 @@ class RoundTest(unittest.TestCase):
         ):
             return plan_run.run(a)
 
-    def test_the_real_round_cannot_rewrite_a_criterion_and_costs_no_second_round(self):
+    def test_a_changed_criterion_costs_no_round_and_the_examiner_reads_both_texts(self):
         self.assertEqual(self.plan_run(REWRITTEN), 0)
         self.assertEqual(len(self.prompts), 1)
         self.assertIn("A gap may add a criterion", self.prompts[0])
-        text = self.task.read_text(encoding="utf-8")
-        self.assertIn("is at least turn_cap", text)
-        self.assertIn("no transcript and no cap_hit gives false", text)
-        self.assertNotIn("whose answers cannot be counted", text)
+        self.assertIn("no clause of it is removed or reversed. When one is wrong, leave it as it is and name it in your report as a gap", self.prompts[0])
+        self.assertIn(REWRITTEN, self.task.read_text(encoding="utf-8"))
         brief = self.brief()
-        self.assertRegex(brief, r"`task-4/C2` holds: .*no transcript and no cap_hit gives false")
-        self.assertIn("the round wrote: a session whose answers cannot be counted", brief)
+        self.assertRegex(brief, r"`task-4/C2` held: .*no transcript and no cap_hit gives false")
+        self.assertIn("it became: a session whose answers cannot be counted", brief)
         self.assertNotIn("`task-4/C3`", brief)
 
     def test_a_round_that_only_adds_gives_no_fact(self):
         self.plan_run(FIRST + " C4: the log names the count.")
-        self.assertIn("C4: the log names the count.", self.task.read_text(encoding="utf-8"))
-        self.assertNotIn("holds:", self.brief())
+        self.assertNotIn("held:", self.brief())
 
-    def round(self, change):
-        """One fix round over the plan that calls CHANGE. -> what it printed."""
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), plan_freeze.gap_round(str(self.folder)):
-            change()
-        return out.getvalue()
-
-    def rewrite(self, text, name="task-4"):
-        (self.folder / f"{name}.md").write_text(text, encoding="utf-8")
-
-    def test_the_fact_of_a_round_outlives_the_next_round(self):
-        folder = str(self.folder)
-        self.rewrite(task(FIRST))
-        self.assertEqual(self.round(lambda: None), "")
-        self.assertFalse((self.folder / "criteria-changed.json").exists())
-        self.assertEqual(self.round(lambda: self.rewrite(task(REWRITTEN))).count("criteria-kept:"), 2)
-        self.assertEqual(self.round(lambda: self.rewrite(task(FIRST.partition(" C3:")[0]))).count("task-4/C3"), 1)  # another criterion
-        self.assertIn("`task-4/C3` holds:", plan_criteria.facts(folder, "L430"))
-        self.assertIn("gives false", plan_criteria.facts(folder, "L430"))
+    def test_the_record_compares_with_the_text_before_the_first_round(self):
+        folder, entries = str(self.folder), [entry_of(ENTRY)]
+        for texts, kept in (((FIRST, REWRITTEN, REWRITTEN), True), ((FIRST, REWRITTEN, FIRST), False)):
+            with self.subTest(kept):
+                plan_criteria.clear(folder)
+                self.task.write_text(task(texts[0]), encoding="utf-8")
+                for text in texts[1:]:
+                    before = plan_criteria.snapshot(folder)
+                    self.task.write_text(task(text), encoding="utf-8")
+                    plan_criteria.note(folder, entries, before)
+                self.assertEqual("gives false" in plan_criteria.facts(folder, "L430"), kept)
         self.assertEqual(plan_criteria.facts(folder, "L9"), "")
-        plan_criteria.clear(folder)
-        self.assertEqual(plan_criteria.facts(folder, "L430"), "")
-
-    def test_a_done_text_without_labels_comes_back(self):
-        self.rewrite(task("the run keeps every row."))
-        self.round(lambda: self.rewrite(task("the run keeps no row. C1: a log line.")))
-        self.assertIn("\nDone: the run keeps every row. C1: a log line.\n", self.task.read_text(encoding="utf-8"))
-
-    def test_only_the_changed_criterion_comes_back(self):
-        self.rewrite(task("C1: the run keeps every row. C2: the total is 5."))
-        told = self.round(lambda: self.rewrite(task("C1: the run keeps no row. C2: the total is 5 and the log names it. C3: a log line.")))
-        self.assertIn("\nDone: C1: the run keeps every row. C2: the total is 5 and the log names it. C3: a log line.\n", self.task.read_text(encoding="utf-8"))
-        self.assertIn("criteria-kept: task-4/C1", told)
-        self.assertNotIn("C2", told)
-
-    def test_a_criterion_comes_back_to_the_new_number_of_its_task(self):
-        self.rewrite(task("C1: the run keeps every row."))
-
-        def insert():
-            self.rewrite(task("C1: the run keeps no row.").replace("# task-4", "# task-5"), "task-5")
-            self.rewrite("# task-4: first a list\nTest: x\nDone: C1: a list.\n")
-
-        self.round(insert)
-        self.assertIn("Done: C1: the run keeps every row.", (self.folder / "task-5.md").read_text(encoding="utf-8"))
-        self.assertIn("Done: C1: a list.", self.task.read_text(encoding="utf-8"))
-
-    def split(self, *parts):
-        """A round that takes task-4 away and writes a task of the same entry for each of PARTS. -> what it printed."""
-        self.rewrite(task("C1: the run keeps every row. C2: the total is 5."))
-
-        def change():
-            self.task.unlink()
-            for n, text in enumerate(parts, 5):
-                self.rewrite(f"# task-{n}: L430 part {n}\nTest: x\nDone: {text}\n", f"task-{n}")
-
-        return self.round(change)
-
-    def test_a_split_task_does_not_come_back_beside_its_parts(self):
-        told = self.split("C1: the run keeps every row.", "C1: the total is 5 or more, but never 7.")
-        self.assertFalse(self.task.exists())
-        self.assertRegex(told, r"^criteria-kept: task-4/C2: moved: .*\n$")
-        self.assertIn("`task-4/C2` holds: the total is 5", plan_criteria.facts(str(self.folder), "L430"))
-
-    def test_a_split_that_keeps_no_criterion_brings_the_task_back(self):
-        told = self.split("C1: the run keeps no row.", "C1: the total is 6.")
-        self.assertIn("C1: the run keeps every row. C2: the total is 5.", self.task.read_text(encoding="utf-8"))
-        self.assertNotIn("moved", told)
-        self.assertEqual(told.count("the old text is back"), 2)
-
-    def test_a_task_of_another_entry_does_not_count_as_a_part(self):
-        (self.folder / "feedback" / "entries.md").write_text(f"{ENTRY}\n{ENTRY.replace('L430', 'L431')}\n", encoding="utf-8")
-        self.rewrite(task("C1: the run keeps every row."))
-
-        def change():
-            self.task.unlink()
-            self.rewrite("# task-5: L431 other\nTest: x\nDone: C1: the run keeps every row.\n", "task-5")
-
-        self.assertNotIn("moved", self.round(change))
-        self.assertTrue(self.task.exists())
-
-    def test_a_removed_task_of_an_entry_comes_back_with_its_row(self):
-        row = "- task-4 L430 a - review: task\n"
-        tasks = self.folder / "TASKS.md"
-        tasks.write_text(f"# f\nGraph: depends\n\n## Tasks\n{row}\n## Graph\n", encoding="utf-8")
-        self.rewrite(task(FIRST))
-
-        def remove():
-            self.task.unlink()
-            tasks.write_text(tasks.read_text(encoding="utf-8").replace(row, ""), encoding="utf-8")
-
-        self.round(remove)
-        self.assertEqual(self.task.read_text(encoding="utf-8"), task(FIRST))
-        self.assertIn(row, tasks.read_text(encoding="utf-8"))
-        self.assertIn("the round wrote: (gone)", plan_criteria.facts(str(self.folder), "L430"))
 
     def test_a_long_list_ends_with_the_name_of_the_record(self):
         old = " ".join(f"C{n}: the run keeps row {n}." for n in range(1, 15))
         self.task.write_text(task(old), encoding="utf-8")
-        self.round(lambda: self.rewrite(task("C1: nothing")))
+        before = plan_criteria.snapshot(str(self.folder))
+        self.task.write_text(task("C1: nothing"), encoding="utf-8")
+        plan_criteria.note(str(self.folder), [entry_of(ENTRY)], before)
         facts = plan_criteria.facts(str(self.folder), "L430")
-        self.assertEqual(facts.count(" holds: "), 10)
+        self.assertEqual(facts.count(" held: "), 10)
         self.assertIn(f"- 4 more in full: read {self.folder}/criteria-changed.json", facts)
 
-    def test_a_phase_plan_is_frozen_too(self):
+    def test_a_criterion_that_went_with_its_task_is_a_fact(self):
+        self.task.write_text(task(FIRST), encoding="utf-8")
+        before = plan_criteria.snapshot(str(self.folder))
+        self.task.unlink()
+        plan_criteria.note(str(self.folder), [entry_of(ENTRY)], before)
+        self.assertIn("it became: (gone)", plan_criteria.facts(str(self.folder), "L430"))
+
+    def test_a_phase_plan_gives_the_fact_too(self):
         phase = self.folder / "phases" / "01-a"
         phase.mkdir(parents=True)
         self.task = phase / "task-4.md"
@@ -260,8 +181,8 @@ class RoundTest(unittest.TestCase):
             self.assertEqual(feature_review.review(a, plan, "task"), [])
         self.assertEqual(len(self.prompts), 1)
         self.assertIn("A gap may add a criterion", self.prompts[0])
-        self.assertIn("no transcript and no cap_hit gives false", self.task.read_text(encoding="utf-8"))
-        self.assertRegex(self.brief(), r"`task-4/C2` holds: .*gives false")
+        self.assertIn("no clause of it is removed or reversed. When one is wrong, leave it as it is and name it in your report as a gap", self.prompts[0])
+        self.assertRegex(self.brief(), r"`task-4/C2` held: .*gives false")
         self.assertFalse((phase / PLAN_REVIEW_GAPS_FILE).exists())
 
 

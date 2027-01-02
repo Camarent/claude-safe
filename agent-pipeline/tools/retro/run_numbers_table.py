@@ -81,6 +81,7 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
             "late findings": str(reviews[EVENT_LATE_KEY]),
             **{f"round {k}, failed": f"{r['failed']} of {r['all']}, {_count(r[EVENT_LATE_KEY], 'late finding')}" for k, r in reviews["by_round"].items()},
         },
+        "Plan review": {"criteria changed by fix rounds": "no fix round recorded" if n["criteria_changed"] is None else str(n["criteria_changed"])},
         "Stops": {"all": str(stops["all"]), **{k: str(v) for k, v in stops["by_cause"].items()}},
         "Escalations": {"all": f"${escalations['usd']:.2f}, {_count(escalations['all'], 'session')}", **_money(escalations["by_role"])},
         "Audit findings, all rounds": {

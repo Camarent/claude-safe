@@ -3,8 +3,8 @@
 A plan reviewer once read two right criteria as a contradiction with the existing code, and the fix round rewrote both into the fault the entry complains
 about. A script compares the Done text of each task that carries an entry with the text before the first gap round, clause by clause: every plain word of an
 old clause must still stand, in order, in one clause of the entry's tasks, with no negation more or less. A name of the code counts only when the entry
-names it too. Most of what this finds is rewording, so nobody is asked: plan_freeze puts the old text back, and the examiner of the entry reads the old and
-the new text."""
+names it too. Most of what this finds is rewording, so it stops nothing and asks nobody: the examiner of the entry
+reads the old and the new text."""
 
 import json
 import os
@@ -56,22 +56,6 @@ def criteria(done: str) -> dict[str, str]:
     found = {CRITERIA_WHOLE: head.strip()} if head.strip() else {}
     for label, text in zip(rest[::2], rest[1::2], strict=True):
         found[label] = f"{found.get(label, '')} {text}".strip()
-    return found
-
-
-def with_criteria(now: str, before: str, labels: Sequence[str]) -> str:
-    """-> the Done text of task file NOW with the criteria LABELS as the file BEFORE a round had them; every other one stays as it is."""
-    old, new = (_parts(_done(text)) for text in (before, now))
-    kept = {label: old[label] if label in labels else new.get(label, "") for label in old}
-    return " ".join(part for part in (*kept.values(), *(part for label, part in new.items() if label not in old)) if part)
-
-
-def _parts(done: str) -> dict[str, str]:
-    """-> {label: its criterion with the label as it is written} of the Done text DONE, as in `criteria`."""
-    marks = list(_LABEL_RE.finditer(done))
-    found = {CRITERIA_WHOLE: done[: marks[0].start() if marks else len(done)].strip()}
-    for mark, end in zip(marks, [*(m.start() for m in marks[1:]), len(done)], strict=False):  # without a label: an end and no mark
-        found[mark[1]] = f"{found.get(mark[1], '')} {done[mark.start() : end]}".strip()
     return found
 
 
@@ -130,18 +114,8 @@ def changes(before: Mapping[str, str], after: Mapping[str, str], entries: Sequen
     return found
 
 
-def lives_on(text: str, after: Mapping[str, str], entries: Sequence[Entry]) -> bool:
-    """-> True when a task AFTER a round holds a clause of the Done criteria of task file TEXT, for an entry of ENTRIES that TEXT carries: the round split or
-    merged the task."""
-    mine = entries_of_text(entries, text)
-    names = set(words(entries_text(mine)))
-    now = _held(after, entries, {e.id for e in mine}, names)
-    old = (_compared(clause, names) for criterion in criteria(_done(text)).values() for clause in clauses(criterion))
-    return any(_stands(clause, new) for clause in old if clause for new in now)
-
-
 def _read(d: str) -> dict:
-    """-> the record of plan folder D: {"changed": [row]}; {} when there is none."""
+    """-> the record of plan folder D: {"before": {task id: file text} ahead of the first gap round, "changed": [row]}; {} when there is none."""
     return json.loads(read_text(os.path.join(d, CRITERIA_CHANGED_FILE)) or "{}")
 
 
@@ -152,15 +126,15 @@ def clear(d: str) -> None:
         os.remove(path)
 
 
-def note(d: str, found: Sequence[Change]) -> None:
-    """After a plan-gap round over folder D: record the changes FOUND, one row per criterion, beside those of the earlier rounds; the newest text counts."""
+def note(d: str, entries: Sequence[Entry], before: Mapping[str, str]) -> None:
+    """After a plan-gap round over folder D: record each criterion of ENTRIES that lost a clause since the first round. BEFORE: the task files ahead of this
+    round."""
+    first = _read(d).get("before") or before
     lost: dict[str, Change] = {}
-    for c in found:
+    for c in changes(first, snapshot(d), entries):
         lost[c.ref] = Change(c.ref, c.entries, f"{lost[c.ref].was}; {c.was}" if c.ref in lost else c.was, c.now)
-    if lost:
-        rows = {row["ref"]: row for row in _read(d).get("changed", [])}
-        rows |= {c.ref: {"ref": c.ref, "entries": list(c.entries), "was": c.was, "now": c.now or "(gone)"} for c in lost.values()}
-        write_text(os.path.join(d, CRITERIA_CHANGED_FILE), json.dumps({"changed": list(rows.values())}, indent=2, ensure_ascii=False) + "\n")
+    rows = [{"ref": c.ref, "entries": list(c.entries), "was": c.was, "now": c.now or "(gone)"} for c in lost.values()]
+    write_text(os.path.join(d, CRITERIA_CHANGED_FILE), json.dumps({"before": dict(first), "changed": rows}, indent=2, ensure_ascii=False) + "\n")
 
 
 def facts(feature_dir: str, entry: str) -> str:

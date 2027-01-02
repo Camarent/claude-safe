@@ -6,7 +6,7 @@ import shlex
 import sys
 from contextlib import contextmanager
 
-from . import claude, metrics, plan_criteria, plan_fix_guard, plan_freeze, plan_gap_keys, plan_review
+from . import claude, metrics, plan_criteria, plan_fix_guard, plan_gap_keys, plan_review
 from . import session as session_mod
 from .briefs_text import report_ask
 from .configuration import (
@@ -34,6 +34,7 @@ from .configuration.entry_flow import CRITERIA_RULE
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
 from .configuration.publish import publish_words
 from .ctx import Ctx
+from .feature_entries import stage_entries
 from .phase_context import brief_digest
 from .plan_brief_rules import brief_rules
 from .plan_check import errors_of
@@ -289,10 +290,13 @@ def testrun_check(a, c, model, goal, n, probs) -> tuple[int, list[str]]:
 
 
 def review_fix(a, c, model, goal, ask) -> None:
-    """Plan-fix session for the gaps of the plan review that ASK names; the criteria of the backlog entries stay as they are (plan_freeze)."""
+    """Plan-fix session for the gaps of the plan review that ASK names; what it changed in the criteria of the backlog entries is recorded (plan_criteria)."""
+    d = feature_dir(a)
+    before = plan_criteria.snapshot(d)
     extra = f"{ask} {CRITERIA_RULE} {PLAN_FIX_RULE}\n"
-    with plan_freeze.gap_round(feature_dir(a)), plan_fix_round(a):
+    with plan_fix_round(a):
         session(a, c, model, build_prompt(a, model, fix_goal(a, goal), extra), PLAN_FIX)
+    plan_criteria.note(d, stage_entries(a.dir, a.feature), before)
 
 
 def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]:

@@ -157,15 +157,14 @@ CRITERIA_NEGATIONS = frozenset({"no", "not", "never", "neither", "nor", "none", 
 CRITERIA_SIDE_PATTERN = r"(?:scope|mutation check)\b"  # clauses that bound the work of the task and say nothing about the entry
 CRITERIA_RULE = (
     "A gap may add a criterion or words to one. It may not take away, weaken or turn round a criterion that serves the entry; when such a criterion "
-    "contradicts the code that is there, the criterion stands and the code is what the task changes. A script puts the old text back."
+    "contradicts the code that is there, the criterion stands and the code is what the task changes. A Done criterion of a backlog entry may become more exact "
+    "or longer, but no clause of it is removed or reversed. When one is wrong, leave it as it is and name it in your report as a gap for the lead."
 )
 CRITERIA_FACTS_HEAD = (
-    " The plan review's fix round reworded these Done criteria of the entry, and a script put the old text back; most such changes are harmless. Look for one "
-    "whose new text says the opposite of the entry's own words, and test that the code does not follow it:\n"
+    " The plan review reworded these Done criteria of the entry; most such changes are harmless. Look for one that now says the opposite of the entry's own "
+    "words, and test that case:\n"
 )
-CRITERIA_FACT = "- `{ref}` holds: {was}\n  the round wrote: {now}"
-CRITERIA_KEPT_LINE = "criteria-kept: {ref}: the plan review's fix round changed it; the old text is back"
-CRITERIA_MOVED_LINE = "criteria-kept: {ref}: moved: its task is gone and other tasks of the entry hold its criteria; nothing is put back"
+CRITERIA_FACT = "- `{ref}` held: {was}\n  it became: {now}"
 
 # what a dev or a reviewer noticed and left (excused.py)
 EXCUSED_NONE, EXCUSED_ENTRY = "none", "entry"  # what a row says it goes against, beside a criterion label
