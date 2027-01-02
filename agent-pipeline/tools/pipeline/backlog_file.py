@@ -39,6 +39,7 @@ from .configuration import (
     LOCK_RETRY_S,
     PIPELINE_PROJECT_FILE,
 )
+from .configuration.exam_fixes import UNMET_DETAIL, UNMET_MARK
 from .configuration.gitbranch import git_dirs
 from .gitx import try_text
 from .verdicts import reports_finished_work
@@ -357,6 +358,19 @@ class BacklogStore:
         """Hold the entry back from a batch with `reason`. Raises BacklogError naming the id when absent."""
         _check_value("blocked reason", reason)
         self._change(entry_id, lambda entry: replace(entry, blocked=reason))
+
+    def note_unmet(self, entry_id: str, batch: str, text: str) -> None:
+        """The batch BATCH landed without meeting the entry: it stays, with the open findings TEXT as its detail. One that an earlier batch left so is
+        blocked with them, for a person: a third try would cost the same again. The same BATCH twice changes nothing more."""
+
+        def update(entry: Entry) -> Entry:
+            note, last = UNMET_DETAIL.format(batch=batch, text=text), entry.detail.startswith(UNMET_MARK)
+            if entry.detail.startswith(UNMET_DETAIL.format(batch=batch, text="").rstrip()):
+                return entry
+            detail = fit_text(note if last or not entry.detail else f"{note} {entry.detail}", BACKLOG_DETAIL_MAX)
+            return replace(entry, detail=detail, blocked=fit_text(note, BACKLOG_PROBLEM_MAX) if last else entry.blocked)
+
+        self._change(entry_id, update)
 
     def unblock(self, entry_id: str) -> None:
         """Clear the blocked reason of `entry_id`. Raises BacklogError naming the id when absent."""

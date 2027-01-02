@@ -1,20 +1,21 @@
 """Whose work an open ask of a stopped driver is: the project's code, a decision, or the pipeline (the classes of configuration.ask_causes).
 
-Only a pipeline ask may start a fixer session (fixer_hook, backlog_drive). The class comes from the stage log alone: the report that left the
-step open, its role, its verdict, the cause of its dispatch and its marks. Nothing known reads as pipeline: the fixer is there for a broken state.
+What follows from the class: last_resort.
+The class comes from the stage log alone: the report that left the step open, its role, its verdict, the cause of its dispatch and its marks.
+Nothing known reads as pipeline: the fixer is there for a broken state.
 """
 
-import os
-from collections.abc import Iterable
 from typing import NamedTuple
 
+from .classify import INFRA_MARKERS, env_failure
 from .configuration import (
     CAUSE_OTHER,
+    CAUSE_TASK_GATES,
+    CAUSE_TEST_RUN,
     DEV,
     EV_DISPATCH,
     EV_REPORT,
     FAIL,
-    ORCH_LOG,
     SCRIPT,
     STEP_OK,
 )
@@ -26,14 +27,13 @@ from .configuration.ask_causes import (
     CODE_SCRIPT_CAUSES,
     CODE_SCRIPT_STEPS,
     CODE_VERDICTS,
-    FIXER_REASON_CAUSE,
-    NO_REPORT_FILE,
 )
 from .configuration.status_marks import MARK_NO_FIX, MARK_PLAN_ERROR, MARK_PLAN_GAP, MARK_SPEC_CONFLICT
+from .configuration.step_texts import SCRIPT_CRASH_REASON
 from .event_cause import cause, is_unclear
 from .report_marks import marks
 from .steps_history import history
-from .util import read_jsonl, read_text
+from .util import read_text
 
 
 class AskCause(NamedTuple):
@@ -43,12 +43,20 @@ class AskCause(NamedTuple):
     event: dict | None
 
 
+def _cannot_run(event: dict, dispatch: dict) -> bool:
+    """-> True for a red step that says nothing about the code: the script crashed, or a task's checks miss a tool, a module or a permission."""
+    if str(event.get("reason") or "").startswith(SCRIPT_CRASH_REASON):
+        return True
+    text = read_text(event.get("file") or "")
+    return cause(dispatch) in (CAUSE_TEST_RUN, CAUSE_TASK_GATES) and bool(env_failure(text) or INFRA_MARKERS.search(text))
+
+
 def _script_kind(event: dict, dispatch: dict) -> str:
     """The class of a script step that did not pass: the project's checks are red, or the script could not do its work."""
     step = str(event.get("task") or "")
     runs_checks = cause(dispatch) in CODE_SCRIPT_CAUSES or step.startswith(CODE_SCRIPT_STEPS)
     if event.get("verdict") == FAIL and runs_checks:
-        return ASK_CODE
+        return ASK_PIPELINE if _cannot_run(event, dispatch) else ASK_CODE
     text = read_text(event.get("file") or "")
     return ASK_CODE if any(mark in text for mark in CODE_REPORT_MARKS) else ASK_PIPELINE
 
@@ -62,7 +70,7 @@ def _kind(event: dict, dispatch: dict) -> str | None:
         return ASK_DECISION
     if said[MARK_PLAN_ERROR] or said[MARK_PLAN_GAP]:
         return ASK_PIPELINE
-    role = event.get("role")
+    role = str(event.get("role"))
     if role == DEV:
         return None
     if role == SCRIPT:
@@ -82,19 +90,7 @@ def cause_of(evs: list[dict], ask: str) -> AskCause:
                 continue
             break
         newest = newest or event
-        kind = _kind(event, sent.get(event.get("id")) or {"cause": CAUSE_OTHER})
+        kind = _kind(event, sent.get(str(event.get("id"))) or {"cause": CAUSE_OTHER})
         if kind is not None:
             return AskCause(kind, event)
     return AskCause(ASK_PIPELINE, newest)
-
-
-def not_for_fixer(folder: str | os.PathLike[str], asks: Iterable[str]) -> dict[str, str]:
-    """-> {ask: why no fixer session may start on it, as one line for the lead} for each of ASKS in the block folder FOLDER that is no pipeline fault."""
-    evs = [e for e in read_jsonl(os.path.join(folder, ORCH_LOG)) if "ev" in e]  # a damaged row must not stop the recovery
-    found = {}
-    for ask in asks:
-        kind, event = cause_of(evs, ask)
-        if kind != ASK_PIPELINE and event is not None:
-            report = event.get("file") or NO_REPORT_FILE
-            found[ask] = FIXER_REASON_CAUSE.format(ask=ask, verdict=event.get("verdict"), role=event.get("role"), cause=kind, report=report)
-    return found

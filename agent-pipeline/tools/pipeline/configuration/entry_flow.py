@@ -61,6 +61,8 @@ ENTRY_PARTS_LEFT_OUT = "- and {count} more of the feature"  # the line for the r
 # examiner steps and their findings
 EXAMINER_STEP_PREFIX = "audit-exam-"  # step id prefix of the examiner of one entry (`audit-exam-L12`): an audit step by its prefix
 EXAM_AGAIN_SUFFIX = "-2"  # step id suffix of the second look, after the fix round
+EXAM_LAST_SUFFIX = "-3"  # the same of the last look, after the one extra round (exam_last.py)
+EXAM_LATER_SUFFIXES = (EXAM_AGAIN_SUFFIX, EXAM_LAST_SUFFIX)  # the looks that judge a fix, not the whole entry
 EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET = "met", "partly met", "not met"  # the status words of an examination
 EXAM_NOT_CHECKED = "not checked"  # the status when no scenario could be run
 EXAM_STATUSES = (EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET, EXAM_NOT_CHECKED)

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from . import pr_base, pr_dep_fix, pr_mode
 from .configuration.limits import GIT_NETWORK_TIMEOUT_S
 from .configuration.literals import GIT_REMOTE
-from .configuration.pr_gates import ALERTS_MARK, ALERTS_OFF_STATUS,ALERTS_PER_PAGE
+from .configuration.pr_gates import ALERTS_MARK, ALERTS_OFF_STATUS, ALERTS_PER_PAGE
 
 
 class FindingsReadError(pr_base.BlockedError):

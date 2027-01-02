@@ -90,7 +90,7 @@ class RoundTest(unittest.TestCase):
     def brief(self):
         (self.stage / "feedback").mkdir(exist_ok=True)
         (self.stage / "feedback" / "entries.md").write_text("- L7 2026-12-31 [bug] x | done: the red key is set | from: demo\n", encoding="utf-8")
-        return exam_again._tasks_part(argparse.Namespace(dir=str(self.stage.parents[1]), stage="s"), "L7", self.events)
+        return exam_again._tasks_part(argparse.Namespace(dir=str(self.stage.parents[1]), stage="s"), "L7", self.events, exam_again.FIRST_ROUND)
 
     def test_the_real_plan_gets_advice_and_no_start_error(self):
         (line,) = self.check(CAPPED)

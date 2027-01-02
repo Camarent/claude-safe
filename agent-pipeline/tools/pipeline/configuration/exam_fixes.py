@@ -1,0 +1,54 @@
+"""The fix of a finding an examiner proved by script: the task a script writes for it, the one extra round after the second look, and what
+becomes of an entry that is still not met after that (exam_fix.py, exam_last.py)."""
+
+EXAM_LAST_PLAN = "fix-plan-exam"  # step id of the plan of the extra round: a script writes its tasks, one per finding
+ABOVE_LADDER_ASK = "{task}: still red after {model}, the last model of the extra round"  # the stop of a task of that round
+PLAN_BY_SCRIPT_WHY = "each finding has a proof script: one fix task per finding, written by script"
+LAST_PLAN_WHY = "the second look still finds a proved fault: one more fix task per finding, the last round"
+
+# a fix task for one proved finding, {check}: the command that runs its proof script on the checkout it stands in
+FIX_TASK_TITLE = "{entry} fix finding {finding} of its examiner"
+FIX_TASK_TEXT = """# {task}: {title}
+Audit-fix: yes
+Entry: {entry}
+Answers: {ref}
+UI: no
+Covers: none
+Predicted paths: {paths}
+No-change: allowed
+
+Goal: the fault an examiner proved for {entry} is gone: {text}
+{tried}
+The examiner's script shows this fault by running the code. The Test line runs that script on the files of this job: it passes when the script says that
+the fault is gone. Commit before you run it: a script may read the last commit. Do not edit the script. Fix the cause in the files above; another file
+only when the cause is there.
+
+Test: {check}
+Done: C1: the Test line passes.
+C2: the same fault with another input of the same kind is gone too: the fix handles the case, not the input of the script.
+C3: a test of the project covers the case of the finding.
+C4: a limit, cap, threshold or skip the fix adds is tried on the data the finding names, and the entry still gets its result there.
+Mutation check: undo the fix; the test of C3 fails.
+turns <= 30
+Reply in 3 lines: files changed, test result, ESCALATE.
+"""
+
+FIX_TASK_TRIED = (  # {tried} of that text, for a task of the extra round; {runs}: the tasks of the first round on this finding and how each run ended
+    "\nAn earlier fix did not remove this fault, so do not repeat it. What was tried:\n{runs}\n"
+)
+FIX_TASK_RUN = "- {task} on {model}: {said}; its change: {patch}"
+
+GIVEN_UP_NOTE = "extra round, {task}: the dev steps ended without a fix ({verdict} of {role}); the proof script decides on the branch as it is"
+
+EXAM_UNMET_WAY_OUT = (  # the lead's message when an entry is not met after the extra round and the rest cannot land without a decision, {why}
+    "; the entry is not met after its extra fix round, and {why}. Fix it on the branch and retry {step}, or skip {step} to land it as it is: the entry "
+    "then stays in the backlog, blocked"
+)
+UNMET_SHARED = "its code shares {files} with {others}"
+UNMET_ALONE = "no other entry of this stage is met"
+UNMET_UNKNOWN = "the files its tasks changed are not on record"
+UNMET_FILES_SHOWN = 5  # files that message names
+
+UNMET_LINE = "NOT MET: {entry}: {text}"  # how the PR body, the merge message and the end message show an entry that lands not met
+UNMET_MARK = "NOT MET in "  # start of the detail such an entry gets in the backlog; one that carries it from an earlier batch is blocked the next time
+UNMET_DETAIL = UNMET_MARK + "{batch}: {text}"

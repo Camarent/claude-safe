@@ -196,16 +196,17 @@ def _run(start: tuple[list[str], dict[str, str]], cwd: str, tmp: str, seconds: f
     return code, bytes(kept).decode("utf-8", errors="replace") + late
 
 
-def run(path: str, root: str, stage_dir: str, until: float | None = None) -> Shown:
+def run(path: str, root: str, stage_dir: str, until: float | None = None, checkout: str = "") -> Shown:
     """Run the script PATH in the repo of the project ROOT, with a temp folder of its own in the scratch folder of STAGE_DIR, for GATE_TIMEOUT_S at most and
-    not past the moment UNTIL (time.monotonic). -> what it showed."""
+    not past the moment UNTIL (time.monotonic). CHECKOUT: run it in this checkout of the repo instead, a job worktree, with its temp folder in TMPDIR: a dev
+    session may not write into the stage folder. -> what it showed."""
     seconds = min(GATE_TIMEOUT_S, until - time.monotonic()) if until is not None else GATE_TIMEOUT_S
     if seconds <= 0:
         return Shown(RERUN_NOT_RUN, "no time was left for it: the scripts before it took all")
-    scratch = os.path.join(stage_dir, SCRATCH_DIR)
+    scratch = tempfile.gettempdir() if checkout else os.path.join(stage_dir, SCRATCH_DIR)
     os.makedirs(scratch, exist_ok=True)
     try:
-        repo = os.path.abspath(repo_dir(root, project(root)))
+        repo = os.path.abspath(checkout or repo_dir(root, project(root)))
         with tempfile.TemporaryDirectory(prefix=EXAM_TMP_PREFIX, dir=os.path.abspath(scratch), ignore_cleanup_errors=True) as tmp:
             code, out = _run(_start(os.path.abspath(path), os.path.abspath(root), repo, tmp), repo, os.path.join(tmp, EXAM_TMP_DIR), seconds)
     except (OSError, ValueError) as err:
@@ -218,7 +219,7 @@ def run(path: str, root: str, stage_dir: str, until: float | None = None) -> Sho
     return Shown(RERUN_NOT_RUN, f"exit {code}{f' without a line `{mark}`' if mark else ''}: {tail}")
 
 
-def _sha(path: str) -> str:
+def script_sha(path: str) -> str:
     """-> the hash of the script PATH and of its helper folder: the name of each thing in it, with the content of a file and the target of a link."""
 
     def of(p: str) -> str:
@@ -232,18 +233,19 @@ def _sha(path: str) -> str:
     return hashlib.sha256(json.dumps([of(path), [[n, of(os.path.join(top, n))] for n in names]]).encode()).hexdigest()
 
 
-def run_again(stage_dir: str, entry: str, finding: dict, root: str, until: float) -> Shown:
+def run_again(stage_dir: str, entry: str, finding: dict, root: str, until: float, checkout: str = "") -> Shown:
     """Run the script of FINDING (of a kept report on ENTRY) on the code as it is now. Only the script and helper folder whose hash
-    stands in the report run. One that still shows the fault runs twice, as that alone would block without a model. -> what it showed."""
+    stands in the report run. One that still shows the fault runs twice, as that alone would block without a model. CHECKOUT: as for `run`.
+    -> what it showed."""
     path, why = script_of(stage_dir, entry, finding["id"])
     if why:
         return Shown(RERUN_NOT_RUN, why)
-    if _sha(path) != finding.get(EXAM_SCRIPT_SHA_KEY):
+    if script_sha(path) != finding.get(EXAM_SCRIPT_SHA_KEY):
         return Shown(RERUN_NOT_RUN, "proof changed: the script or its helper folder is not the one that the report command saw prove the finding")
-    first = run(path, root, stage_dir, until)
+    first = run(path, root, stage_dir, until, checkout)
     if first.state != RERUN_THERE:
         return first
-    second = run(path, root, stage_dir, until)
+    second = run(path, root, stage_dir, until, checkout)
     return first if second.state == RERUN_THERE else Shown(RERUN_DIFFERS, f"first {first.state}: {first.said}; then {second.state}: {second.said}")
 
 
@@ -257,11 +259,11 @@ def prove(report: str, step: str, findings: list[dict]) -> tuple[dict[str, str],
     for finding in findings:
         path, why = script_of(stage_dir, entry, finding["id"])
         if not why:
-            hashes[finding["id"]] = _sha(path)
+            hashes[finding["id"]] = script_sha(path)
             shown = run(path, root, stage_dir, until)
             if shown.state != RERUN_THERE:
                 why = f"{path} does not show the fault of {finding['id']} now ({shown.state}: {shown.said}): it must print `{EXAM_SCRIPT_THERE} ...` and exit 1"
-            elif _sha(path) != hashes[finding["id"]]:
+            elif script_sha(path) != hashes[finding["id"]]:
                 why = f"{path} changed while it ran: a script may not write itself"
         if why:
             faults.append(why)

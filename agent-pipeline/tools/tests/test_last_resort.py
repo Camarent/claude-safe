@@ -1,0 +1,353 @@
+"""The fixer on project code is the last resort: each kind of block needs every escalation of its kind to have taken a turn, and it gets one session."""
+
+import argparse
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pipeline import dev_rung, fixer_hook, fixer_metrics, last_resort
+from pipeline.configuration import (
+    ENV_AGENTS_DIR,
+    ENV_FIXER_CHILD,
+    EXIT_BLOCKED,
+    EXIT_OK,
+    FIX_FIXED,
+    FIX_NEEDS_LEAD,
+    FIXER_CHILD_ON,
+    METRICS_LOG,
+    ORCH_LOG,
+)
+from pipeline.configuration.ask_causes import CASE_LAST_RESORT, CASE_PIPELINE, RUNG_MARK
+from pipeline.fixer_hook import FixerSettings, record_to_stage, report_path
+from pipeline.util import append_jsonl, read_jsonl
+from tests.orch_harness import start_index_patch, stop_index_patch
+from tests.support.entry_stage import LOOK, FixRoundDrive, LookDrive
+from tests.support.tmpdirs import tracked_mkdtemp
+
+ON = FixerSettings(enabled=True, max_runs=3, max_extra_attempts=1)
+
+
+def setUpModule():
+    start_index_patch()
+
+
+def tearDownModule():
+    stop_index_patch()
+
+
+class Block:
+    """A stored stage that stopped on project code: its events, task files and session rows."""
+
+    def __init__(self):
+        self.folder = Path(tracked_mkdtemp())
+        self.evs: list[dict] = []
+        self.tasks: list[str] = []
+
+    def sent(self, task, role, model=None, **extra):
+        self.evs.append({"ev": "dispatch", "id": f"a{len(self.evs)}", "task": task, "role": role, "model": model, "cause": "other", "t": 1, **extra})
+        return self
+
+    def said(self, verdict, role=None, **extra):
+        last = next(e for e in reversed(self.evs) if e["ev"] == "dispatch")
+        row = {"ev": "report", "id": last["id"], "task": last["task"], "role": role or last["role"], "verdict": verdict, "file": "r.md", "reason": "x", "t": 1}
+        self.evs.append({**row, **extra})
+        return self
+
+    def ladder(self, task, *models):
+        """Each dev run of MODELS on TASK ends in a red test run."""
+        for model in models:
+            self.sent(task, "dev", model).said("DONE").sent(task, "script", cause="test_run").said("FAIL")
+        return self
+
+    def round(self, step, task, look="", finding="E1"):
+        """Fix round STEP with one task, which one dev works on."""
+        asked = [{"id": finding, "audit": look, "severity": "high", "place": "", "text": "x"}] if look else []
+        self.sent(step, "architect", known=["task-1", *self.tasks], findings_asked=asked).said("DONE")
+        self.tasks.append(task)
+        (self.folder / f"{task}.md").write_text(f"# {task}: t\nAudit-fix: yes\n" + (f"Answers: {look}/{finding}\n" if look else ""), encoding="utf-8")
+        return self.sent(task, "dev", "haiku").said("DONE")
+
+    def devs(self):
+        return [e["id"] for e in self.evs if e["ev"] == "dispatch" and e["role"] in ("dev", "merger")]
+
+    def write(self, **turns):
+        """Write the stage; TURNS: dispatch id -> the turns of its session (default 5), None for no session at all."""
+        listed = "".join(f"- {t} a - review: task\n" for t in ("task-1", *self.tasks))
+        (self.folder / "TASKS.md").write_text(f"## Tasks\n{listed}", encoding="utf-8")
+        (self.folder / ORCH_LOG).write_text("".join(json.dumps(e) + "\n" for e in self.evs), encoding="utf-8")
+        ran = [{"ev": "session", "id": i, "turns": turns.get(i, 5)} for i in ("other", *self.devs()) if turns.get(i, 5) is not None]
+        (self.folder / METRICS_LOG).write_text("".join(json.dumps(r) + "\n" for r in ran), encoding="utf-8")
+        return self
+
+
+def open_row(look, finding="E1"):
+    return [{"id": finding, "audit": look, "text": "x"}]
+
+
+def blocks():
+    """-> {kind: (the block, its ask, the rungs that exist for it)}"""
+    gate = Block()
+    for model in ("haiku", "sonnet"):
+        gate.sent("fix-gate-b1", "dev", model).said("DONE").sent("merge-b1", "script").said("FAIL")
+    return {
+        "red test": (Block().ladder("task-1", "haiku", "sonnet"), "task-1", ["haiku", "sonnet"]),
+        "red test after a run above the ladder": (Block().ladder("task-1", "sonnet", "opus"), "task-1", ["sonnet", "opus"]),
+        "review": (Block().ladder("task-1", "haiku", "sonnet").sent("task-1", "reviewer", "haiku").said("FAIL"), "task-1", ["haiku", "sonnet"]),
+        "audit": (
+            Block()
+            .round("fix-plan-1", "task-2", "audit-sec", "S1")
+            .round("fix-plan-2", "task-3", "audit-sec", "S2")
+            .sent("audit-sec-3", "sec-auditor")
+            .said("FIXES"),
+            "audit-sec-3",
+            ["fix-plan-1", "fix-plan-2"],
+        ),
+        "examiner": (
+            Block()
+            .round("fix-plan-1", "task-2", LOOK)
+            .round("fix-plan-exam", "task-3", LOOK)
+            .sent(f"{LOOK}-3", "examiner")
+            .said("FIXES", open_findings=open_row(LOOK)),
+            f"{LOOK}-3",
+            ["fix-plan-1", "fix-plan-exam"],
+        ),
+        "final test": (Block().round("fix-plan-test", "task-2").sent("final-test-2", "tester").said("FAIL"), "final-test-2", ["fix-plan-test"]),
+        "web test": (Block().round("fix-plan-web", "task-2").sent("final-webtest-b2", "web-tester").said("FAIL"), "final-webtest-b2", ["fix-plan-web"]),
+        "test lines": (Block().round("fix-plan-test-lines", "task-2").sent("test-lines-2", "script").said("FAIL"), "test-lines-2", ["fix-plan-test-lines"]),
+        "pull request": (
+            Block().round("fix-plan-pr-1", "task-2").sent("pr-ready-2", "script", cause="test_run").said("FAIL"),
+            "pr-ready-2",
+            ["fix-plan-pr-1"],
+        ),
+        "gate after a merge": (gate, "merge-b1", ["haiku", "sonnet"]),
+        "merge conflict": (Block().sent("merge-fix-b1", "merger", "sonnet").said("FAIL"), "merge-fix-b1", ["merger of the conflict"]),
+    }
+
+
+class RungsTest(unittest.TestCase):
+    def test_every_kind_gets_the_fixer_only_after_each_of_its_rungs_took_a_turn(self):
+        for kind, (block, ask, rungs) in blocks().items():
+            with self.subTest(kind):
+                case = last_resort.case_of(block.write().folder, ask)
+                self.assertEqual((case.case, [r.name for r in case.rungs]), (CASE_LAST_RESORT, rungs), case.line)
+                self.assertEqual(len(block.devs()), len(rungs))
+
+    def test_no_kind_gets_it_with_a_rung_that_took_no_turn_or_never_ran(self):
+        for kind, (block, ask, rungs) in blocks().items():
+            for rid, rung in zip(block.devs(), rungs, strict=True):
+                for turns in (0, None):
+                    with self.subTest(kind, rung=rung, turns=turns):
+                        picked = last_resort.pick(str(block.write(**{rid: turns}).folder), [ask])
+                        self.assertEqual(picked.asks, [])
+                        self.assertIn(f"no fixer runs: {rung};", picked.reasons[ask])
+
+    def test_a_rung_that_was_never_sent_is_missing_too(self):
+        alone = {
+            "task-1": Block().ladder("task-1", "haiku"),
+            "audit-sec-2": Block().sent("audit-sec-2", "sec-auditor").said("FIXES"),
+            f"{LOOK}-2": Block().round("fix-plan-1", "task-2", LOOK).sent(f"{LOOK}-2", "examiner").said("FIXES", open_findings=open_row(LOOK)),
+            "final-test": Block().sent("final-test", "tester").said("FAIL"),
+            "final-webtest": Block().sent("final-webtest", "web-tester").said("FAIL"),
+            "test-lines": Block().sent("test-lines", "script").said("FAIL"),
+            "pr-ready": Block().sent("pr-ready", "script", cause="test_run").said("FAIL"),
+            "merge-b1": Block().sent("merge-b1", "script").said("FAIL"),
+            "some-check": Block().sent("some-check", "tester").said("FAIL"),
+        }
+        for ask, block in alone.items():
+            with self.subTest(ask):
+                self.assertEqual(last_resort.case_of(block.write().folder, ask).case, "")
+
+    def test_the_lost_run_of_another_provider_is_no_turn(self):
+        block = Block().ladder("task-1", "haiku", "sonnet").write()
+        rows = [{**r, "lost": True} if r["id"] == block.devs()[1] else r for r in read_jsonl(str(block.folder / METRICS_LOG))]
+        (block.folder / METRICS_LOG).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        self.assertIn("sonnet", last_resort.case_of(block.folder, "task-1").line)
+
+    def test_a_finding_the_extra_round_was_not_asked_for_has_had_no_extra_round(self):
+        block, ask, _ = blocks()["examiner"]
+        block.evs[-1]["open_findings"] += open_row(LOOK, "E7")
+        self.assertIn("no fixer runs: fix-plan-exam;", last_resort.case_of(block.write().folder, ask).line)
+
+    def test_a_step_without_a_fix_round_goes_there_at_once_and_a_decision_never(self):
+        case = last_resort.case_of(Block().sent("acceptance", "script").said("FAIL").write().folder, "acceptance")
+        self.assertEqual((case.case, case.rungs), (CASE_LAST_RESORT, ()))
+        block = Block().ladder("task-1", "haiku", "sonnet").sent("task-1", "reviewer").said("FAIL", marks={"no_fix": "the library"})
+        self.assertIn("a decision", last_resort.case_of(block.write().folder, "task-1").line)
+
+    def test_a_reset_by_the_lead_starts_the_ladder_over_and_one_of_the_hook_does_not(self):
+        for extra, want in (({"manual": True}, ""), ({"manual": True, "note": "fixer: report"}, CASE_LAST_RESORT), ({}, CASE_LAST_RESORT)):
+            with self.subTest(extra):
+                block = Block().ladder("task-1", "haiku", "sonnet")
+                block.evs.append({"ev": "retry", "task": "task-1", "t": 2, **extra})
+                block.ladder("task-1", "haiku")
+                with mock.patch.object(last_resort, "FIXER_RETRY_NOTE_PREFIX", "fixer:"):
+                    self.assertEqual(last_resort.case_of(block.write().folder, "task-1").case, want)
+
+
+class LadderTopTest(unittest.TestCase):
+    def test_a_task_of_the_extra_round_stops_where_another_goes_above_the_ladder(self):
+        d = tracked_mkdtemp()
+        block = Block().round("fix-plan-exam", "task-2", LOOK).ladder("task-2", "sonnet").ladder("task-1", "haiku", "sonnet").write()
+        Path(d, ".work").mkdir()
+        block.folder.rename(Path(d, ".work", "s"))
+        a = argparse.Namespace(dir=d, stage="s")
+        for task, want in (("task-1", "dispatch"), ("task-2", "ask_main")):
+            with self.subTest(task):
+                up = {"action": "dispatch", "role": "dev", "model": "opus"}
+                mine = [e for e in block.evs if e["task"] == task]
+                self.assertEqual((dev_rung.settle(a, {"id": task}, block.evs, mine, up, "x") or {}).get("action"), want)
+
+
+class InFlightTest(unittest.TestCase):
+    def test_a_run_whose_session_row_is_not_written_yet_is_no_empty_rung(self):
+        d = tracked_mkdtemp()
+        block = Block().ladder("task-1", "haiku", "sonnet")
+        last = block.devs()[-1]
+        block.write(**{last: None})
+        Path(d, ".work").mkdir()
+        block.folder.rename(Path(d, ".work", "s"))
+        ask = {"action": "ask_main", "message": "x"}
+        for flying, rung, stops in ((frozenset(), "sonnet", False), (frozenset([last]), None, False)):
+            a = argparse.Namespace(dir=d, stage="s", in_flight=flying)
+            self.assertEqual((dev_rung.missing_rung(a, "task-1", block.evs), dev_rung.stops(a, "task-1", block.evs, ask)), (rung, stops))
+
+
+class HookTest(unittest.TestCase):
+    """The pause hook on such a block, with a stub driver and a stub fixer."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        Path(tmp.name, "fixer.md").write_text("---\nname: fixer\ndescription: x\nmodel: sonnet\neffort: medium\n---\n", encoding="utf-8")
+        env = mock.patch.dict("os.environ", {ENV_AGENTS_DIR: tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def run_hook(self, block, asks, codes, status=FIX_FIXED, usage=None):
+        self.briefs: list[tuple[list[str], str]] = []
+
+        def fixer(stage, runnable, reports, brief=""):
+            self.briefs.append((list(runnable), brief))
+            for ask in runnable if status else ():
+                path = Path(report_path(stage, ask))
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(f"ask id: {ask}\nstep: s\ncause: code\nstatus: {status}\nproof command: x\n", encoding="utf-8")
+            return usage
+
+        folder, err = str(block.folder), io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = fixer_hook.supervise(folder, folder, lambda: codes.pop(0), fixer, lambda _f: asks, ON, record_to_stage)
+        return code, err.getvalue()
+
+    def test_it_gets_one_session_with_what_each_rung_did_then_the_lead_is_asked(self):
+        block = Block().ladder("task-1", "haiku", "sonnet").write()
+        code, err = self.run_hook(block, ["task-1"], [EXIT_BLOCKED, EXIT_BLOCKED])
+        self.assertEqual((code, len(self.briefs)), (EXIT_BLOCKED, 1))
+        self.assertIn("LAST RESORT", self.briefs[0][1])
+        self.assertIn("haiku: a0, then FAIL of the script in r.md; sonnet: a4, then FAIL of the script in r.md", self.briefs[0][1])
+        self.assertIn("the fixer's one last try failed", err)
+        (row,) = fixer_metrics.read_runs(str(block.folder))
+        self.assertEqual((row["case"], row["rungs"]), (CASE_LAST_RESORT, {"task-1": ["haiku", "sonnet"]}))
+        self.assertEqual((row["model"], row["effort"]), ("sonnet", "medium"))
+
+    def test_a_try_without_a_report_gets_no_extra_attempt(self):
+        code, _ = self.run_hook(Block().ladder("task-1", "haiku", "sonnet").write(), ["task-1"], [EXIT_BLOCKED], status="")
+        self.assertEqual((code, len(self.briefs)), (EXIT_BLOCKED, 1))
+
+    def test_the_model_that_answered_goes_before_the_one_of_the_agent_file(self):
+        block = Block().ladder("task-1", "haiku", "sonnet").write()
+        self.run_hook(block, ["task-1"], [EXIT_BLOCKED, EXIT_OK], usage={"model": "claude-sonnet-9"})
+        self.assertEqual(fixer_metrics.read_runs(str(block.folder))[0]["model"], "claude-sonnet-9")
+
+    def test_a_pipeline_fault_goes_first_and_alone(self):
+        block = Block().ladder("task-1", "haiku", "sonnet").sent("task-2", "architect").said("BLOCKED").write()
+        code, _ = self.run_hook(block, ["task-1", "task-2"], [EXIT_BLOCKED, EXIT_OK])
+        self.assertEqual((code, self.briefs), (EXIT_OK, [(["task-2"], "")]))
+        (row,) = fixer_metrics.read_runs(str(block.folder))
+        self.assertEqual((row["case"], "rungs" in row), (CASE_PIPELINE, False))
+
+    def test_a_failed_try_stops_the_run_but_not_for_an_entry_that_lands_as_not_met(self):
+        for kind, codes, want in (("red test", [EXIT_BLOCKED], EXIT_BLOCKED), ("examiner", [EXIT_BLOCKED, EXIT_OK], EXIT_OK)):
+            with self.subTest(kind):
+                block, ask, _ = blocks()[kind]
+                self.assertEqual(self.run_hook(block.write(), [ask], codes, FIX_NEEDS_LEAD)[0], want)
+
+
+class Sessions(FixRoundDrive):
+    """A driven stage that keeps the session rows a real run writes; EMPTY: the dispatches (step, model) whose session takes no turn."""
+
+    def setUp(self):
+        super().setUp()
+        self.empty: set[tuple[str, str]] = set()
+
+    def answer(self, d, text):
+        turns = 0 if (self.step_of(d), d["model"]) in self.empty else 4
+        append_jsonl(str(Path(self.d, ".work/s", METRICS_LOG)), {"ev": "session", "id": d["id"], "agent": d["agent"], "model": d["model"], "turns": turns})
+        return super().answer(d, text)
+
+
+class SendBackTest(Sessions, unittest.TestCase):
+    """A task whose review never passes, in the real driver."""
+
+    def setUp(self):
+        super().setUp()
+        real = self.plain_answer
+        self.plain_answer = lambda d: "VERDICT: FAIL\na.py:1 loses a row" if self.step_of(d) == "task-1" and d["agent"] == "reviewer" else real(d)
+
+    def devs(self):
+        evs = read_jsonl(str(Path(self.d, ".work/s", ORCH_LOG)))
+        return [e for e in evs if e["ev"] == "dispatch" and e["task"] == "task-1" and e["role"] == "dev"]
+
+    def test_a_full_ladder_stops_without_another_run(self):
+        order, _ = self.drive()
+        self.assertEqual(order[-1], "ask_main")
+        self.assertEqual({e["model"] for e in self.devs()}, {"haiku", "sonnet"})
+        self.assertFalse([e for e in self.devs() if RUNG_MARK in str(e.get("why"))])
+        self.assertEqual(last_resort.case_of(Path(self.d, ".work/s"), "task-1").case, CASE_LAST_RESORT)
+
+    def test_an_empty_rung_is_sent_once_more_and_never_the_fixer(self):
+        self.empty = {("task-1", "sonnet")}
+        order, _ = self.drive()
+        self.assertEqual(order[-1], "ask_main")
+        (again,) = [e for e in self.devs() if RUNG_MARK in str(e.get("why"))]
+        self.assertEqual(again["model"], "sonnet")
+        (path,) = Path(self.d, ".work/s").rglob(f"reviews-all-task-1-{again['id']}.md")
+        self.assertIn("loses a row", path.read_text(encoding="utf-8"))
+        self.assertIn("- haiku: ", path.read_text(encoding="utf-8"))
+        self.assertIn("no fixer runs: sonnet", last_resort.case_of(Path(self.d, ".work/s"), "task-1").line)
+
+
+class LastLookTest(Sessions, LookDrive, unittest.TestCase):
+    """An entry whose proof script still shows the fault after the extra round, below the hook."""
+
+    def test_the_fixer_is_asked_once_before_the_entry_lands_as_not_met(self):
+        last = f"{LOOK}-3"
+        Path(self.d, "broken").touch()
+        for task, name in (("task-1", "total.py"), ("task-2", "store.py")):
+            (self.stage / "patches").mkdir(exist_ok=True)
+            (self.stage / "patches" / f"{task}.patch").write_text(
+                f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-x\n+y\n", encoding="utf-8"
+            )
+        (self.stage / "TASKS.md").write_text(
+            "# s\n\nflags: no-docs no-index no-retro\nGraph: depends\n\n## Tasks\n- task-1 L8 a - review: task\n\n## Graph\n", encoding="utf-8"
+        )
+        (self.stage / "task-1.md").write_text("# task-1: L8 the total\nTest: x\nDone: y\n", encoding="utf-8")
+        with mock.patch.dict("os.environ", {ENV_FIXER_CHILD: FIXER_CHILD_ON}):
+            order, message = self.look()
+            self.assertEqual((order[-1], last in message), ("ask_main", True))
+            picked = last_resort.pick(str(self.stage), [last])
+            self.assertEqual((picked.asks, picked.lands_anyway()), ([last], True))
+            fixer_metrics.record_run(str(self.stage), ask_ids=[last], start=1.0, end=9e12, status=FIX_NEEDS_LEAD, **picked.fields())
+            order, message = self.drive()
+        self.assertIn("NOT MET: L7", message)
+        self.assertNotIn(last, order)
+
+
+if __name__ == "__main__":
+    unittest.main()

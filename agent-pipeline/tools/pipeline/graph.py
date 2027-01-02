@@ -2,7 +2,8 @@
 
 import os
 
-from . import graph_merge_fix, graph_merge_steps, pr_mode, worktree_merge
+from . import dev_rung, graph_merge_fix, graph_merge_steps, pr_mode, webskip, worktree_merge
+from .ask_cause import cause_of
 from .briefs import ENV_DRY_NO_CCN
 from .configuration import (
     DONE,
@@ -19,7 +20,9 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
-from .fix_round import held_tasks
+from .configuration.ask_causes import ASK_CODE
+from .configuration.exam_fixes import EXAM_LAST_PLAN, GIVEN_UP_NOTE
+from .fix_round import held_tasks, round_tasks
 from .graph_batch import dispatch_batch, open_manual
 from .graph_batch import state as readiness_state
 from .graph_batch_merge import batch_action
@@ -33,7 +36,7 @@ from .steps_fields import dispatch_kinds, step_kind
 from .steps_history import history
 from .steps_phase import run_phase, step
 from .tasks import parse_flags, parse_tasks
-from .util import paths, read_jsonl
+from .util import append_event, paths, read_jsonl
 from .worktrees import job_info
 
 
@@ -63,7 +66,7 @@ def _done_message(tasks, flags, evs):
         if flags["test"] or flags["audit"]
         else ""
     )
-    return f"all {len(tasks)} task(s) reviewed PASS" + clean
+    return "\n".join([f"all {len(tasks)} task(s) reviewed PASS" + clean, *webskip.unmet_lines(evs)])
 
 
 def _empty_job_removed(a, task_id, prune=True):
@@ -142,12 +145,30 @@ def _run_tasks(a, evs, tasks, flags, n) -> dict | None:
     return _batch_dispatch(a, evs, tasks, flags, n, gone, r)
 
 
+def _give_up_last_round(a, evs, tasks) -> bool:
+    """A fix task of the examiners' extra round whose dev steps ended in a red report is skipped: its work is never merged, and the proof script decides on the
+    branch as it is (exam_last). True when one was. A fault of the pipeline still goes to the lead."""
+    mine, given = set(round_tasks(evs, EXAM_LAST_PLAN, [t["id"] for t in tasks])), []
+    for t in (t for t in tasks if t["id"] in mine):
+        st = next_step(a, t, history(evs, t["id"]), "x")
+        kind, event = cause_of(evs, t["id"])
+        if dev_rung.stops(a, t["id"], evs, st) and kind == ASK_CODE and event:
+            note = GIVEN_UP_NOTE.format(task=t["id"], verdict=event["verdict"], role=event["role"])
+            given.append({"ev": EV_SKIP, "task": t["id"], "note": note})
+    for event in given:
+        append_event(paths(a)[1], event)
+        evs.append(event)
+    return bool(given)
+
+
 def _batch_dispatch(a, evs, tasks, flags, n, gone, held) -> dict | None:
     """Dispatch the ready tasks; else ask the lead. HELD is a batch ask the lead must settle: its merge and dependents hold, the rest go on."""
     asks: list = [held] if held else []
     batch = dispatch_batch(a, evs, tasks, flags, n, gone)
     if batch.dispatches:
         return {"action": "dispatch", "dispatches": batch.dispatches}
+    if batch.asks and _give_up_last_round(a, evs, tasks):
+        return _batch_dispatch(a, evs, tasks, flags, n, gone, held)
     merged = readiness_state(a, evs, tasks, flags, gone).merged
     asks += batch.asks + [
         {

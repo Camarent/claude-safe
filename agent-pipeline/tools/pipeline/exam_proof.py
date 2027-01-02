@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .configuration import BLOCKED, CLEAN, FIXES
-from .configuration.entry_flow import ENTRY_ID_PATTERN, EXAM_AGAIN_SUFFIX, EXAM_FIX_DIFF_FILE, EXAM_NOT_CHECKED
+from .configuration.entry_flow import ENTRY_ID_PATTERN, EXAM_FIX_DIFF_FILE, EXAM_LATER_SUFFIXES, EXAM_NOT_CHECKED
 from .configuration.exam_batches import EXAM_COVERS_SHOWN, EXAM_LOOKS_KEY, SCENARIO_COVERS, SCENARIO_DOES, SCENARIO_RAN, SCENARIOS_KEY
 from .configuration.status_marks import FINDING_ID_KEY, MARK_EXAMINATION
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
@@ -45,10 +45,10 @@ class Ground:
 
 
 def ground_of(stage_dir: str, look: str) -> Ground:
-    """-> what the entry of LOOK changed: by its pack, and for a second look by the diff of the fix round too."""
+    """-> what the entry of LOOK changed: by its pack, and for a later look by the diff of the fix round too."""
     entry = entry_of_step(look)
     row = read_packs(stage_dir).get(entry, {})
-    fixes = files_in(read_text(work_path(stage_dir, EXAM_FIX_DIFF_FILE.format(entry=entry)))) if look.endswith(EXAM_AGAIN_SUFFIX) else []
+    fixes = files_in(read_text(work_path(stage_dir, EXAM_FIX_DIFF_FILE.format(entry=entry)))) if look.endswith(EXAM_LATER_SUFFIXES) else []
     return Ground(frozenset([*row.get("files", []), *fixes]), frozenset(row.get("functions", [])))
 
 

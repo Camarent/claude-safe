@@ -5,7 +5,7 @@ The rules are pure (graph_ready); this module only reads the event log, the job 
 
 from dataclasses import dataclass, field
 
-from . import rebase_fix
+from . import dev_rung, rebase_fix
 from .configuration import EV_DISPATCH, EV_SKIP, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TASKS_KEY, SCOUT, STARTED_EVENTS, WEB_TESTER, project
 from .event_links import batch_covered
 from .graph_merge_steps import batch_ladders, dev_done_index, ladder_done
@@ -113,7 +113,8 @@ def main_step_running(a, evs) -> bool:
 def _take(batch, a, evs, task, n) -> None:
     """Next step of one task: a dispatch takes the next dispatch id, an ask is kept for the lead. A `wait` (its dispatch runs) is no ask.
     With a merge batch open, a main-checkout step is not taken."""
-    st = next_step(a, task, history(evs, task["id"]), f"a{n + 1 + len(batch.dispatches)}")
+    mine, rid = history(evs, task["id"]), f"a{n + 1 + len(batch.dispatches)}"
+    st = dev_rung.settle(a, task, evs, mine, next_step(a, task, mine, rid), rid)
     if not st or st["action"] == "wait":
         return
     if st["action"] == "dispatch":

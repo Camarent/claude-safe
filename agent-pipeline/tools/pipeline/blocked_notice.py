@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from . import ask_cause, entry, fixer_hook
+from . import entry, fixer_hook, last_resort
 from .backlog_message import plain
 from .configuration import (
     BACKLOG_MANUAL_BLOCK,
@@ -69,8 +69,8 @@ def owner_question(folder: str) -> str:
 
 
 def lead_line(folder: str) -> str:
-    """-> the last line of a block with no question for the owner: what the lead does about each ask that is no pipeline fault, else the tooling line."""
-    lines = ask_cause.not_for_fixer(folder, fixer_hook.read_open_asks(folder))
+    """-> the last line of a block with no question for the owner: what the lead does about each ask no fixer session may take, else the tooling line."""
+    lines = last_resort.lead_lines(folder, fixer_hook.read_open_asks(folder))
     return plain(BLOCKED_NOTICE_CAUSE.format(reasons="; ".join(lines.values()))) if lines else BLOCKED_NOTICE_TOOLING
 
 

@@ -27,6 +27,8 @@ _SUBMODULES = (
     "pipeline_repo",
     "entry_flow",
     "exam_batches",
+    "exam_fixes",
+    "ask_causes",
     "turn_limits",
     "env",
     "errors",

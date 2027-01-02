@@ -7,12 +7,12 @@ from functools import partial
 from pathlib import Path
 
 from . import backlog_batch, backlog_landed, fixer_metrics
-from .ask_cause import not_for_fixer
 from .backlog_batch import BacklogBatchError
 from .backlog_ports import LoopPorts
 from .backlog_state import BatchState, LoopState
 from .configuration import (
     BACKLOG_BATCH_PROMPT_FILE,
+    BACKLOG_LOOP_AGENT,
     BACKLOG_LOOP_LOG_FILE,
     BACKLOG_MANUAL_BLOCK,
     BACKLOG_NO_BLOCKS,
@@ -53,6 +53,7 @@ from .configuration.ask_causes import BACKLOG_REASON_CAUSE
 from .fixer_hook import block_state, blocked_dir, left_open, read_open_asks
 from .fixer_report import HEADER_FIELDS
 from .fixer_run_status import report_path, run_status
+from .last_resort import lead_lines
 from .plan_run_guard import holds_job
 
 
@@ -100,7 +101,7 @@ def _plan(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: 
 
 
 def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings) -> BatchState:
-    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer gives back, or whose cause is no pipeline fault (ask_cause), gives up at once: no retry session is for it. So does one that the retry session left as it was (block_state): the
+    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer gives back, or whose ask no fixer session may take (last_resort), gives up at once: no retry session is for it. So does one that the retry session left as it was (block_state): the
     driver would stop on the same ask again."""
     folder = _folder(settings, state)
     (folder / BLOCKED_FILE).unlink(missing_ok=True)  # a block file from an earlier run must not read as this run's block
@@ -113,7 +114,7 @@ def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings
         ask, report, status = back[0]
         return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_NEEDS_LEAD.format(ask=ask, report=report, status=status))
     blocked = blocked_dir(str(folder))
-    if code == EXIT_BLOCKED and (lines := not_for_fixer(blocked, read_open_asks(blocked))):
+    if code == EXIT_BLOCKED and (lines := lead_lines(blocked, read_open_asks(blocked))):
         return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_CAUSE.format(reason="; ".join(lines.values())))
     reason = BACKLOG_REASON_NO_LANDING if code == 0 else BACKLOG_REASON_DRIVER_EXIT.format(code=code)
     before = block_state(blocked) if code == EXIT_BLOCKED else None
@@ -169,7 +170,7 @@ def batch_session(state: BatchState, ports: LoopPorts, repo: Path, prompt: str, 
     def book(status: str, usage: dict | None, start: float, end: float) -> None:
         tokens = None if usage is None else sum(usage.get(key, 0) for key in USAGE_TOKEN_KEYS)
         cost = None if usage is None else usage.get(BACKLOG_USAGE_COST_KEY)
-        record(folder, start=start, end=end, status=status, spent=(tokens, cost))
+        record(folder, start=start, end=end, status=status, spent=(tokens, cost), **fixer_metrics.ran_on(BACKLOG_LOOP_AGENT, usage))
 
     fixer_metrics.recorded_session(
         lambda: ports.session(prompt, repo, _env(state)),

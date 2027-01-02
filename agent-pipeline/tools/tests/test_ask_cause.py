@@ -1,4 +1,4 @@
-"""Whose work an open ask is (ask_cause): project code and decisions never start a fixer session, in the pause hook and in the backlog loop."""
+"""Whose work an open ask is (ask_cause): which asks start a fixer session of the pause hook at once."""
 
 import contextlib
 import io
@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pipeline import blocked_notice, fixer_hook
-from pipeline.ask_cause import cause_of, not_for_fixer
+from pipeline.ask_cause import cause_of
 from pipeline.configuration import (
     BLOCKED_FILE,
     EV_RETRY,
@@ -25,7 +25,9 @@ from pipeline.configuration import (
 from pipeline.configuration.ask_causes import ASK_CODE, ASK_DECISION, ASK_PIPELINE, CODE_SCRIPT_CAUSES
 from pipeline.configuration.blocked_notice import BLOCKED_NOTICE_TOOLING
 from pipeline.configuration.pr_gates import ALERTS_MARK, CHECKS_RED_MARK, CI_RED_PREFIX, PR_GATES_RED_MARK
+from pipeline.configuration.step_texts import SCRIPT_CRASH_REASON
 from pipeline.fixer_hook import FixerSettings, record_to_stage, report_path
+from pipeline.last_resort import lead_lines
 
 ON = FixerSettings(enabled=True, max_runs=2)
 
@@ -84,6 +86,13 @@ class ClassTest(AskCauseCase):
         ):
             with self.subTest(step=step):
                 self.assertEqual(self.kind(step, ("script", "FAIL", "", "other")), want)
+
+    def test_a_red_run_that_misses_a_module_or_crashed_is_a_pipeline_fault(self):
+        for cause in ("test_run", "task_gates"):
+            self.assertEqual(self.kind("task-1", ("script", "FAIL", "ModuleNotFoundError: No module named 'x'", cause)), ASK_PIPELINE)
+        evs = self.rows("task-1", ("script", "FAIL", "", "test_run"))
+        evs[-1]["reason"] = SCRIPT_CRASH_REASON
+        self.assertEqual(cause_of(evs, "task-1").kind, ASK_PIPELINE)
 
     def test_a_blocked_pull_request_step_is_judged_by_its_report(self):
         for text, want in (
@@ -175,7 +184,7 @@ class HookTest(AskCauseCase):
 
     def test_the_line_names_each_ask_that_is_no_pipeline_fault(self):
         self.log([*self.rows("task-1", ("reviewer", "FAIL", "", "other")), *self.rows("task-2", ("architect", "BLOCKED", "", "other"))])
-        self.assertEqual(list(not_for_fixer(self.folder, ["task-2", "task-1", "blocked"])), ["task-1"])
+        self.assertEqual(list(lead_lines(self.folder, ["task-2", "task-1", "blocked"])), ["task-1"])
 
 
 if __name__ == "__main__":

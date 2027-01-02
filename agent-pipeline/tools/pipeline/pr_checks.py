@@ -306,7 +306,7 @@ def gates_gate(repo, cfg, br, runner=None, everything=False) -> str:
     finally:
         ci_clean.remove_new(repo, before)
     if red:
-        raise BlockedError(f"{PR_GATES_RED_MARK}{br}:{'; '.join(red)}; fix them, then run pr-ready again")
+        raise BlockedError(f"{PR_GATES_RED_MARK}{br}: {'; '.join(red)}; fix them, then run pr-ready again")
     return "\n".join([f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green", *skipped, *([left] if left else [])])
 
 

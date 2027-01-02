@@ -95,7 +95,7 @@ class RunEnd:
 
 
 def batch_cost(batch_dir: Path) -> float:
-    """-> the USD of the session rows, the fixer run rows and the retro row of every metrics file below batch_dir. A missing file or a row without a cost counts as 0."""
+    """-> the USD of the sessions, the fixer runs and the retro in every metrics file below batch_dir. What is missing counts as 0."""
     total = 0.0
     for path in sorted(batch_dir.rglob(METRICS_LOG)):
         total += session_totals(path)[1]

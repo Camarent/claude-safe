@@ -6,7 +6,7 @@ import shlex
 from collections.abc import Iterator
 from pathlib import Path
 
-from . import pr_mode, worktree_base
+from . import pr_mode, webskip, worktree_base
 from .audit_docs import docs_beside_audits
 from .audit_fix_plan import check_fix_step
 from .audit_format import stage_work_branch
@@ -109,6 +109,7 @@ def _release_message(a, cfg, name):
     stage, br, rel = a.stage, stage_work_branch(a, cfg), cfg["branch_release"]
     skip = f"then run `{tool_cmd('orch.py')} skip {name_of_stage(stage)} --step {MASTER_MERGED_STEP}` so cleanup, push, republish and index follow."
     extra = _nested_note(a, br, rel) if pr_mode.derived(a) else ""
+    skip += "".join(f"\n{line}" for line in webskip.unmet_lines(getattr(a, "orch_events", None) or []))  # the lead merges with this in view
     if pr_mode.derived(a) and pr_mode.pr_active(a):
         return (
             f"Stage {stage}: CI is green on the PR of `{br}`. Squash-merge it on GitHub with `gh pr merge {br} --squash --delete-branch` (title "

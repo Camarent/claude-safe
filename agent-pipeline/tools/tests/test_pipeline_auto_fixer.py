@@ -52,9 +52,9 @@ class Harness:
     def read_asks(self, stage):
         return list(self.asks)
 
-    def record(self, stage, asks, start, end, status, usage=None, block_digest="", extra=False):
+    def record(self, stage, asks, start, end, status, usage=None, block_digest="", extra=False, **case):
         self.records.append((list(asks), status))
-        fixer_hook.record_to_stage(stage, asks, start, end, status, usage, block_digest, extra)
+        fixer_hook.record_to_stage(stage, asks, start, end, status, usage, block_digest, extra, **case)
 
     def supervise(self, settings=ON):
         return fixer_hook.supervise(self.stage, self.stage, self.run_driver, self.run_fixer, self.read_asks, settings, self.record)
