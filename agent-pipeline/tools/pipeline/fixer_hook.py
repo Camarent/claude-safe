@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
+from pipeline.briefs_text import BASH_NOTE
 from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
@@ -47,6 +48,7 @@ from pipeline.configuration import (
     FIXER_MAX_RESTARTS_KEY,
     FIXER_MAX_RUNS_KEY,
     FIXER_PROMPT,
+    FIXER_SCRATCH_PROMPT,
     FIXER_REASON_LAST_RUN,
     FIXER_REASON_MAX_RUNS,
     FIXER_REASON_REPORT,
@@ -63,6 +65,7 @@ from pipeline.configuration import (
     PASS,
     PHASES_DIR,
     RUN_MODE,
+    SCRATCH_DIR,
     STAGE_OPT,
     USAGE_TOKEN_KEYS,
     WORK_DIR,
@@ -427,10 +430,11 @@ def _artifact_folder(cwd: str, stage: str) -> str:
 
 
 def run_fixer_in(cwd: str) -> RunFixer:
-    """The fixer runner of the working directory CWD: one session there on the open asks; the agent writes one fix report per ask (see report_path). The prompt names the stage's gate-artifacts folder when it holds files, and appends BRIEF when it is not empty. -> the session usage dict."""
+    """The fixer runner of the working directory CWD: one session there on the open asks; the agent writes one fix report per ask (see report_path). The prompt names the scratchpad of the stage and the Bash rules, the stage's gate-artifacts folder when it holds files, and appends BRIEF when it is not empty. -> the session usage dict."""
 
     def run(stage: str, asks: list[str], reports: list[str], brief: str = "") -> dict | None:
         prompt = FIXER_PROMPT.format(asks=", ".join(asks), reports=", ".join(reports))
+        prompt += " " + FIXER_SCRATCH_PROMPT.format(folder=os.path.abspath(os.path.join(cwd, WORK_DIR, stage, SCRATCH_DIR))) + BASH_NOTE
         folder = _artifact_folder(cwd, stage)
         if folder:
             prompt += " " + FIXER_ARTIFACT_PROMPT.format(folder=folder)

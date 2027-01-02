@@ -93,6 +93,11 @@ class ReviewerBriefTest(unittest.TestCase):
     def test_reviewer_brief_names_scope_report(self):
         prompt = briefs.prompt_for(self.a, {"id": TID}, "reviewer", None, "x1")
         path = os.path.join(self.ws, WORK_DIR, "s", REPORTS_DIR, SCOPE_REPORT_NAME.format(task=TID))
+        self.assertNotIn(path, prompt)  # no scope step wrote it
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("x\n")
+        prompt = briefs.prompt_for(self.a, {"id": TID}, "reviewer", None, "x1")
         self.assertIn(SCOPE_REVIEW_NOTE.format(path=path), prompt)
 
 

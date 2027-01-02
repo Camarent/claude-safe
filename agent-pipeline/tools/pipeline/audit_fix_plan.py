@@ -115,7 +115,7 @@ def fix_step(a, sid, reports, what, why, asked: list[dict], context: str) -> dic
         + FIX_CITE_NOTE
         + BASH_NOTE
         + leads_for(a, sid, "\n\n".join(read_text(os.path.join(a.dir, r)) for r in reports))
-        + tail(a, "{rid}", allowed(DONE, BLOCKED), "a 3-line summary naming the new tasks", STATUS_KEYS_TEXT + DROPPED_KEYS),
+        + tail(a, "{rid}", allowed(DONE, BLOCKED), "a 3-line summary naming the new tasks", STATUS_KEYS_TEXT + DROPPED_KEYS, own_scripts=True),
         {DONE},
         None,
         (STRONG_WHY.format(n=failed) if strong else "") + why,

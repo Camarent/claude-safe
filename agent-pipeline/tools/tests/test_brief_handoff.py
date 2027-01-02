@@ -41,6 +41,7 @@ from pipeline.configuration.handoff import (
     TASK_TEXT_MARK,
 )
 from pipeline.util import read_jsonl
+from pipeline.verdicts import status_block
 from search import leadparts, lsp
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -99,9 +100,19 @@ class HandoffReport(_Stage):
         self.assertIn("`handoff` is missing", err)
         self.assertEqual(self.write(d, handoff="none"), (0, ""))
 
-    def test_a_note_over_the_limits_is_refused(self):
+    def test_a_note_over_the_limits_is_cut_with_a_mark(self):
         d = self.dispatch("task-1")
-        for bad in (["x"] * (HANDOFF_MAX_LINES + 1), ["x" * (HANDOFF_LINE_CHARS + 1)], ["a\nb"], [], [" "], "a text", 3):
+        report = self.stage / "reports" / f"report-{d['id']}.md"
+        self.assertEqual(self.write(d, handoff=["y" * (HANDOFF_LINE_CHARS + 1), *["x"] * (HANDOFF_MAX_LINES + 1)]), (0, ""))
+        note = status_block(report.read_text(encoding="utf-8"))["handoff"]
+        self.assertEqual([len(note), len(note[0]), note[-1]], [HANDOFF_MAX_LINES, HANDOFF_LINE_CHARS, "[3 more lines cut]"])
+        self.assertTrue(note[0].endswith("y [cut]"))
+        code, _ = self.write(d, "PASS", handoff=["x"] * (HANDOFF_MAX_LINES + 1))
+        self.assertEqual(code, 1)  # the verdict is checked as before
+
+    def test_a_note_of_another_shape_is_refused(self):
+        d = self.dispatch("task-1")
+        for bad in (["a\nb"], [], [" "], "a text", 3):
             with self.subTest(note=str(bad)[:20]):
                 code, err = self.write(d, handoff=bad)
                 self.assertEqual(code, 1)

@@ -95,6 +95,12 @@ def report_input_path(report: str) -> str:
     return report + REPORT_INPUT_SUFFIX
 
 
+INSTALLED_NOTE = (  # system text of every agent session: an agent file names installed files without the machine's path
+    f"Installed files: `~/.claude/` in your rules is `{HOME}/`, also where `~` is another folder; `practices/<file>` is `{HOME}/practices/<file>` and"
+    f" `<role>/rare-rules.md` is `{HOME}/agents/<role>/rare-rules.md`. Open each with the Read tool by that full path."
+)
+
+
 def allowed(*words) -> str:
     """Verdict list as written in a report instruction: allowed(DONE, FAIL) -> "DONE|FAIL"."""
     return "|".join(words)

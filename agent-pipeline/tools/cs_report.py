@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """cs-report: write a report file the driver reads, from fields it checks first.
 
-    cs-report write [--report PATH]     PATH.in (one JSON object with the fields, then the report text) -> the report file PATH
+    cs-report write [PATH | --report PATH]     PATH.in (one JSON object with the fields, then the report text) -> the report file PATH
 
 The agent writes PATH.in (report_input_path) with its file tool; the tool removes it once the report is written.
 PATH defaults to the session's own report file (ENV_REPORT_FILE); a session that has one may name no other. Without one, PATH is a file of a
@@ -26,6 +26,7 @@ from pipeline.configuration import (
     ENV_REPORT_STEP,
     FIX_ROOT_CAUSE_KEY,
     PLAN_REVIEW_REPORT_FILE,
+    REPORT_INPUT_SUFFIX,
     WORK_DIR,
     ConfigError,
     report_input_path,
@@ -45,6 +46,14 @@ from pipeline.report_write import ReportError, fix_report, split_input, task_rep
 from pipeline.util import read_text, write_text
 from pipeline.verdicts import verdict
 from review_guard_rules import is_fix_report, is_report
+
+
+def _named(path: str | None, option: str | None) -> str | None:
+    """-> the report file the call names, by PATH or by the --report OPTION, without the suffix of its input file; None when it names none."""
+    names = {name.removesuffix(REPORT_INPUT_SUFFIX) for name in (path, option) if name}
+    if len(names) > 1:
+        raise ReportError(f"name one report file, not {' and '.join(sorted(names))}")
+    return names.pop() if names else None
 
 
 def _target(named: str | None, environ: Mapping[str, str], cwd: Path) -> str:
@@ -166,11 +175,12 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     write = parser.add_subparsers(dest="command", required=True).add_parser(
         "write", help="read PATH.in (one JSON object with the fields, then the report text), write PATH"
     )
-    write.add_argument("--report", metavar="PATH", help="the report file (default: the session's own)")
+    write.add_argument("path", nargs="?", metavar="PATH", help="the report file, or its PATH.in (default: the session's own)")
+    write.add_argument("--report", metavar="PATH", help="the same as an option")
     args = parser.parse_args(argv)
     environ = os.environ if environ is None else environ
     try:
-        path = _target(args.report, environ, cwd or Path.cwd())
+        path = _target(_named(args.path, args.report), environ, cwd or Path.cwd())
         source = Path(report_input_path(path))
         raw = _input(source)
         if looks := looks_of(path):

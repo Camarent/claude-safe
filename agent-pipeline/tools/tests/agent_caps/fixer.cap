@@ -5,4 +5,5 @@
 # fixer.md: 8300 (later-clear-32 task-2: the red wave merge rule for --close-wave; 8040 bytes; 3 percent gives 8281, rounded up to 8300).
 # fixer.md: 8750 (was 8300) because 0886bb73 added the home-folder Read and no-venv-bin rules to the main file (8484 bytes); the cap is the size plus 3 percent, rounded up to 50 bytes.
 # fixer.md: 9050 (was 8750) because the line that files a new cause names practices/backlog-entry.md (8785 bytes); the cap is the size plus 3 percent, rounded up to 50 bytes.
-9050
+# fixer.md: 9750 (was 9050) because the command rules the other roles have were missing and the file that names a path by its full form is longer (9462 bytes); the cap is the size plus 3 percent, rounded up to 50 bytes.
+9750

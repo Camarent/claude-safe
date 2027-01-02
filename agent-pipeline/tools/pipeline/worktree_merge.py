@@ -427,7 +427,7 @@ def diff(a_dir, stage, task, limit=JOB_DIFF_MAX_CHARS) -> str:
         if not stat:
             continue
         body = worktree_base.git(w, "diff", f"{b}...{branch}", check=False)
-        cut = f"\n[... cut at {limit} characters; full diff: git -C {w} diff {b}...{branch}]" if len(body) > limit else ""
+        cut = f"\n[... cut at {limit} characters; full diff: git -C {w} diff -p {b}...{branch}]" if len(body) > limit else ""
         out.append(f"=== repo {rel or '.'} ({w}, branch {branch}) ===\n{stat}\n\n{body[:limit]}{cut}")
     return "\n\n".join(out) or NO_COMMITS
 

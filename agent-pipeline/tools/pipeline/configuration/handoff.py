@@ -5,6 +5,8 @@ HANDOFF_ASKED_KEY = "handoff_asked"  # dispatch event field: True when the brief
 HANDOFF_NONE = "none"  # the answer of a dev that has nothing to hand on
 HANDOFF_MAX_LINES = 10
 HANDOFF_LINE_CHARS = 300  # longest line of a note
+HANDOFF_CUT_MARK = " [cut]"  # ends a line `cs-report write` cut to HANDOFF_LINE_CHARS
+HANDOFF_CUT_LINES = "[{count} more lines cut]"  # the last line of a note it cut to HANDOFF_MAX_LINES
 HANDOFF_NOTES_CHARS = 6000  # most text of the notes one brief carries: a last task may depend on the whole stage
 HANDOFF_LEFT_OUT = "Left out for their size, the notes of: {tasks}."
 

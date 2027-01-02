@@ -48,7 +48,7 @@ def review(a, plan: PhasePlan, kind: str) -> list[str]:
         plan_criteria.note(plan.folder, stage_entries(a.dir, a.feature), before)
 
     def dispatch(model, k) -> str:
-        return ask_reviewer(model, plan_review.build_prompt(k, a.feature, report_path, ui=ui))
+        return ask_reviewer(model, plan_review.build_prompt(k, a.feature, report_path, ui=ui, root=a.dir))
 
     def fix(report) -> None:
         ask_architect(f"The plan review found these gaps; fix them in the task files:\n{report}")

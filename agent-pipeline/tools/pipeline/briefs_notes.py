@@ -289,6 +289,11 @@ DOCS_READ_ONLY_DIRS = (".notes/", ".work/")  # run notes and task files: context
 DOCS_TOKEN_RE = re.compile(r"[\w.\-/]+")
 
 
+READ_FILES_NOTE = (  # dev brief, between the code map and the task text, which name the files
+    "\nRead the files named below with the Read tool, several Read calls in one turn: one Bash call with several `cat` or `sed -n` parts is refused.\n"
+)
+
+
 def is_docs_path(tok) -> bool:
     # Read-only context (CLAUDE.md, run notes, the work folder) is cited freely; any other .md, bare or in a folder, is a doc a task may edit.
     if tok.rsplit("/", 1)[-1] in DOCS_READ_ONLY_NAMES or tok.startswith(DOCS_READ_ONLY_DIRS):
@@ -324,9 +329,10 @@ def done_proof_note(task_file) -> str:
 
 
 def scope_review_note(a, task_id) -> str:
-    """Reviewer brief sentence naming the task's scope-list report in the stage's reports folder (the files changed outside the Predicted paths)."""
+    """Reviewer brief sentence naming the task's scope-list report in the stage's reports folder (the files changed outside the Predicted paths), when the
+    scope step wrote one."""
     path = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, REPORTS_DIR, SCOPE_REPORT_NAME.format(task=task_id))
-    return SCOPE_REVIEW_NOTE.format(path=path) + _red_scope_note(a, task_id)
+    return (SCOPE_REVIEW_NOTE.format(path=path) if os.path.isfile(path) else "") + _red_scope_note(a, task_id)
 
 
 def _red_scope_note(a, task_id) -> str:

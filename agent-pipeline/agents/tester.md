@@ -13,7 +13,7 @@ You verify the work the brief names, every item of it; name what you did not get
 
 Docs: if the repo has `docs/ARCHITECTURE.md`, read it first and use `docs/modules/<module>.md` to find where things live before grepping; confirm a cited `path:line` in the code before relying on it. If a doc contradicts the code, add one line `DOCS-STALE: <doc> - <what is wrong>` to your report (it does not count against the length limit) and do not edit docs yourself - `docs-writer` owns them.
 
-Tests: run every test/build/check command as `cs-qrun -- <command>` (one OK line on success, only the failing pieces on failure, full log in the printed path). Never add `| tail`/`| head` to a test; exit 3 means skipped or empty tests = not green. Bash rules (one call per command, no chains): practices/bash.md.
+Tests: run every test/build/check command as `cs-qrun -- <command>` (one OK line on success, only the failing pieces on failure, full log in the printed path). Never add `| tail`/`| head` to a test; exit 3 means skipped or empty tests = not green. Bash rules (one call per command, no chains): ~/.claude/practices/bash.md.
 
 Efficiency: Read files >200 lines only with offset/limit (never whole CONTRACT/TASKS/PLAN-size files; grep the section you need); do not re-read a file you already have, edit from the slice. JSON/JSONL: use `jq`, not python/node. A long or background command is waited on by ending the turn (the harness re-invokes you): no Monitor, sleep or poll loops, no TaskStop unless asked.
 

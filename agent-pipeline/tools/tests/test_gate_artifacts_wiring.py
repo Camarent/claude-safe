@@ -12,7 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from pipeline import fixer_hook, worktree_base
 from pipeline import session as session_mod
-from pipeline.configuration.layout import FIXER_ARTIFACT_PROMPT, FIXER_PROMPT, GATE_ARTIFACT_DIR, GATE_ARTIFACT_LINE, WORK_DIR
+from pipeline.briefs_text import BASH_NOTE
+from pipeline.configuration.layout import FIXER_ARTIFACT_PROMPT, FIXER_PROMPT, FIXER_SCRATCH_PROMPT, GATE_ARTIFACT_DIR, GATE_ARTIFACT_LINE, SCRATCH_DIR, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -89,19 +90,24 @@ class FixerPromptArtifactsTest(unittest.TestCase):
         args = sess.call_args[0][0]
         return next(a for a in args if isinstance(a, str) and a.startswith("Open asks"))
 
-    def test_prompt_is_unchanged_when_no_artifact_folder_exists(self):
-        self.assertEqual(self._prompt(), FIXER_PROMPT.format(asks="a1", reports="r1.md"))
+    def _plain(self):
+        """-> the prompt of an ask of a stage without kept artifacts: the asks, the scratchpad and the Bash rules."""
+        scratch = os.path.abspath(os.path.join(self.cwd, WORK_DIR, "s", SCRATCH_DIR))
+        return f"{FIXER_PROMPT.format(asks='a1', reports='r1.md')} {FIXER_SCRATCH_PROMPT.format(folder=scratch)}{BASH_NOTE}"
 
-    def test_prompt_is_unchanged_when_artifact_folder_is_empty(self):
+    def test_prompt_names_no_artifacts_when_no_artifact_folder_exists(self):
+        self.assertEqual(self._prompt(), self._plain())
+
+    def test_prompt_names_no_artifacts_when_artifact_folder_is_empty(self):
         os.makedirs(self.folder)
-        self.assertEqual(self._prompt(), FIXER_PROMPT.format(asks="a1", reports="r1.md"))
+        self.assertEqual(self._prompt(), self._plain())
 
     def test_prompt_names_the_stage_artifact_folder_when_it_holds_files(self):
         run_dir = os.path.join(self.folder, "task-1-abc")
         os.makedirs(run_dir)
         with open(os.path.join(run_dir, "shot.png"), "w", encoding="utf-8") as f:
             f.write("shot")
-        expected = FIXER_PROMPT.format(asks="a1", reports="r1.md") + " " + FIXER_ARTIFACT_PROMPT.format(folder=os.path.abspath(self.folder))
+        expected = self._plain() + " " + FIXER_ARTIFACT_PROMPT.format(folder=os.path.abspath(self.folder))
         self.assertEqual(self._prompt(), expected)
 
 

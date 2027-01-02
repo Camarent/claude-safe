@@ -59,6 +59,7 @@ from .configuration import (
     ENV_PROJECT_ROOT,
     ENV_TIMEOUT,
     GIT_SAFE_ENV,
+    INSTALLED_NOTE,
     LIMIT_FALLBACK_S,
     LIMIT_MARGIN_S,
     LIMIT_PROBE_PROMPT,
@@ -138,6 +139,18 @@ def scratch_allow_args(scratch) -> list[str]:
 def with_system(args: list[str], text: str) -> list[str]:
     """-> ARGS of claude_args with TEXT added to the system prompt, where sessions that send the same text share the prompt cache; ARGS without a TEXT."""
     return [args[0], SYSTEM_FLAG, text, *args[1:]] if text else args
+
+
+def with_installed_paths(args: list[str]) -> list[str]:
+    """-> ARGS of an agent session with INSTALLED_NOTE in its system prompt, after a system text that is there already: claude takes one such option.
+    ARGS without an agent are unchanged."""
+    flags_end = args.index("--") if "--" in args else len(args)
+    if "--agent" not in args[:flags_end]:
+        return list(args)
+    if SYSTEM_FLAG not in args[:flags_end]:
+        return with_system(args, INSTALLED_NOTE)
+    at = args.index(SYSTEM_FLAG) + 1
+    return [*args[:at], f"{args[at]}\n\n{INSTALLED_NOTE}", *args[at + 1 :]]
 
 
 def claude_args(agent, model, effort, prompt, run_dir=None, max_turns=None, scratch=None, add_dirs=()) -> list[str]:
@@ -234,6 +247,7 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
     """Run `claude <args>`, -> parsed json dict (is_error set on any failure). done_file: report path; session is closed REPORT_GRACE_S after its VERDICT line appears. pgid_file: stage file that lists the live sessions' group ids. stopped=True when the driver is stopping: the session did not run to an answer, so no report is due."""
     if claude_proc.STOPPING:
         return {"stopped": True, "is_error": True, "result": "wave: driver stopping, session not started"}
+    args = with_installed_paths(args)
     p, sid = None, str(uuid.uuid4())  # named here: a session that is killed prints no result, its transcript still tells what it used
     begun: dict[str, Any] = {"session_id": sid}
     try:

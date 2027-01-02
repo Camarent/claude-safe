@@ -324,7 +324,7 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         return report
 
     def dispatch(review_model, k) -> str:
-        return review(review_model, plan_review.build_prompt(k, a.feature, report_path, ui=ui))
+        return review(review_model, plan_review.build_prompt(k, a.feature, report_path, ui=ui, root=a.dir))
 
     def fix(_report) -> None:
         review_fix(a, c, model, goal, f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands.")

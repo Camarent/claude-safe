@@ -22,6 +22,7 @@ from .configuration import (
 )
 from .configuration.entry_flow import EXAMINER_STEP_PREFIX, UNCHECKED_KEY
 from .configuration.event_causes import CODE_STUB
+from .configuration.handoff import HANDOFF_CUT_LINES, HANDOFF_CUT_MARK, HANDOFF_KEY, HANDOFF_LINE_CHARS, HANDOFF_MAX_LINES
 from .configuration.status_marks import (
     ESCALATE_SIZE,
     ESCALATE_STUCK,
@@ -73,6 +74,19 @@ def _is_text_list(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value)
 
 
+def _with_short_handoff(fields: dict) -> dict:
+    """-> FIELDS with a handoff note over its limits cut to them, each cut marked: its length is no reason to refuse a report. A note of another shape is
+    left as it is, for the check that refuses it."""
+    note = fields.get(HANDOFF_KEY)
+    if not note or not _is_text_list(note):
+        return fields
+    lines = [line if len(line) <= HANDOFF_LINE_CHARS else line[: HANDOFF_LINE_CHARS - len(HANDOFF_CUT_MARK)] + HANDOFF_CUT_MARK for line in note]
+    if len(lines) > HANDOFF_MAX_LINES:
+        kept = HANDOFF_MAX_LINES - 1
+        lines = [*lines[:kept], HANDOFF_CUT_LINES.format(count=len(lines) - kept)]
+    return {**fields, HANDOFF_KEY: lines}
+
+
 def _check_verdict(fields: dict, words: tuple[str, ...]) -> None:
     if fields.get(MARK_VERDICT) not in words:
         raise ReportError(f"{MARK_VERDICT} {fields.get(MARK_VERDICT)!r} is not one of {', '.join(words)}")
@@ -98,6 +112,7 @@ def task_report(raw: str, role: str = "", step: str = "", asked: list[dict] | No
     ReportError also when the driver would read another verdict than the one given, or none it can act on. The examiner's steps have readers of their own.
     ASKED: the findings this session must answer by id (open_findings.asked_by); None when nothing says so."""
     fields, body = split_input(raw)
+    fields = _with_short_handoff(fields)
     _check_status(fields, ROLES[role][0] if role in ROLES else tuple(VERDICT_STRICTNESS))
     word = fields[MARK_VERDICT]
     own = BODY_VERDICT_RE.match(body)
