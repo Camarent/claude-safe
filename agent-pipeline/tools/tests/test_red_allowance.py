@@ -82,6 +82,15 @@ class AllowanceTest(unittest.TestCase):
         self.assertNotIn("red-checks", briefs_notes.scope_review_note(a, "task-1"))
         self.assertIsNone(red_allowance.newest(str(self.stage), "task-1"))
 
+    def test_a_brief_from_before_a_reset_holds_no_more(self):
+        """The fixer or the lead may change any file for a red: the check is for the dev that got the brief."""
+        self.brief("a3", red_record.Origin((), PROOF))
+        rows: list[dict] = [{"ev": "dispatch", "id": "a3", "task": "task-1", "role": "dev"}, {"ev": "retry", "id": "a4", "task": "task-1", "from": "script"}]
+        for manual, refused in ((False, True), (True, False)):
+            rows[1]["manual"] = manual
+            (self.stage / "orch.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+            self.assertEqual(bool(self.unproved("t/other.x")), refused)
+
     def test_a_brief_without_a_readable_record_allows_nothing(self):
         path = self.brief("a3", red_record.Origin((), PROOF))
         Path(red_record.record_path(str(path))).write_text("{", encoding="utf-8")

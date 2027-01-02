@@ -18,6 +18,7 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.pr_gates import CI_RED_PREFIX
+from .configuration.red_brief import RED_BRIEF_RE
 from .tasks import parse_tasks
 from .util import read_jsonl, read_text
 from .verdicts import ESCALATE_DEFECT_RE
@@ -113,14 +114,21 @@ def _task_titles(stage):
     return titles
 
 
+def _whole(path):
+    """-> the text of the report PATH, indented: no line of it is an ask of its own."""
+    return f"{path}:\n" + "\n".join(f"    {_escape_nonprintable(x)}" for x in read_text(path).splitlines() if x.strip())
+
+
 def _ask_tail(line):
     """Summary of the first report file the ask names that exists: its verdict, counts and blocking lines. When none of them names a cause
     (ASK_BARE_RE: a script stop writes it as plain text), its last lines, after the verdict and counts lines they leave out.
 
-    A note when the ask names no report file.
+    The whole text of a file that a red check left after the last dev run (steps_red.stop): it is short. A note when the ask names no report file.
     """
     for path in ASK_PATH_RE.findall(line):
         if os.path.isfile(path):
+            if re.match(RED_BRIEF_RE, os.path.basename(path)):
+                return _whole(path)
             lines = [x for x in read_text(path).splitlines() if x.strip()]
             picked = [x for x in lines if ASK_SUMMARY_RE.match(x)][:ASK_SUMMARY_LINES]
             if any(not ASK_BARE_RE.match(x) for x in picked):

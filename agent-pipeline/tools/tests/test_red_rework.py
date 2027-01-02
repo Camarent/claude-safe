@@ -12,9 +12,9 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import briefs_notes, changed_select, gate_slots, red_brief, red_origin, red_record, steps
+from pipeline import briefs_notes, changed_select, cli_wave_ask, gate_slots, red_brief, red_origin, red_record, steps, steps_red
 from pipeline.classify import env_failure
-from pipeline.configuration.event_causes import CODE_NO_REPORT, CODE_NO_TURN
+from pipeline.configuration.event_causes import CODE_NO_TURN
 from pipeline.configuration.red_brief import (
     RED_ALLOWED_NOTE,
     RED_BRIEF_HEAD,
@@ -31,7 +31,6 @@ from pipeline.configuration.red_brief import (
     RED_UNKNOWN,
 )
 from pipeline.plan_testrun import CheckoutError
-from pipeline.steps_dispatch import role_tries
 
 TASK = {"id": "task-1"}
 TEST_RED = 'VERDICT: FAIL\n`run-tests a` exited 1:\nok 1 - fine\nFAIL: test_old (t.Case)\n  File "t/a.x", line 12, in test_old\nAssertionError: 2 != 1\n3 passed, 0 failed\n'
@@ -324,63 +323,52 @@ class LadderTest(unittest.TestCase):
     def ladder(self):
         return [*dev("a1"), *self.red("a2"), *dev("a3"), *self.red("a4"), *dev("a5", "sonnet"), *self.red("a6")]
 
-    def test_red_after_sonnet_gets_one_dev_on_the_top_model(self):
+    def metrics(self, *rows):
+        """Write the sessions ROWS of the task: (step, model, turns, lost)."""
+        lines = [json.dumps({"ev": "session", "agent": "dev", "task": "task-1", "id": i, "model": m, "turns": t, "lost": lost}) for i, m, t, lost in rows]
+        (self.stage / "metrics.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def test_red_after_sonnet_stops_and_names_who_ran(self):
+        self.metrics(("a1", "haiku", 5, False), ("a3", "haiku", 5, False), ("a5", "mistral", 0, True), ("a5", "sonnet", 9, False))
         step = self.nxt(self.ladder())
-        self.assertEqual((step["action"], step["agent"], step["model"]), ("dispatch", "dev", "opus"))
-        self.assertTrue(step["why"].startswith("E1(a)"))
-
-    def test_a_top_model_run_that_took_no_turn_is_given_again(self):
-        step = self.nxt(self.ladder(), [*self.ladder(), *self.top(CODE_NO_TURN)])
-        self.assertEqual((step["action"], step["model"]), ("dispatch", "opus"))
-
-    def top(self, code):
-        """-> a run of the top model that the auto retry with the reason CODE dropped."""
-        return [ev("dispatch", "a7", "dev", model="opus"), ev("retry", "a7", "dev", reason_code=code, **{"from": "script"})]
-
-    def test_a_top_model_run_that_worked_and_left_no_report_is_the_one_run(self):
-        step = self.nxt(self.ladder(), [*self.ladder(), *self.top(CODE_NO_REPORT)])
         self.assertEqual(step["action"], "ask_main")
+        self.assertIn("Test lines still red after the whole dev ladder (haiku, haiku, mistral (failed), sonnet);", step["message"])
 
-    def test_a_top_model_run_from_before_the_leads_reset_does_not_count(self):
-        reset = ev("retry", "a7", "dev", reason="lead: again")
-        step = self.nxt(self.ladder(), [*dev("a0", "opus"), reset, *self.ladder()])
-        self.assertEqual((step["action"], step["model"]), ("dispatch", "opus"))
+    def test_the_block_holds_what_failed_where_it_began_and_what_each_run_reported(self):
+        self.metrics(("a1", "haiku", 5, False), ("a5", "sonnet", 9, False))
+        reds = [*dev("a1"), *self.red("a2"), *dev("a5", "sonnet"), *self.red("a6", origin=red_record.Origin((RED_ELSEWHERE + "test_old (t.Case)",)))]
+        text = cli_wave_ask.ask_text(self.a, self.nxt(reds)["message"], {"task-1"})
+        for part in ("test_old (t.Case)", "AssertionError: 2 != 1", "Command: run-tests a", RED_ELSEWHERE, "- a1 haiku: d.md", "- a5 sonnet: d.md", "a2.md"):
+            self.assertIn(part, text)
+        self.assertEqual([ask[0] for ask in cli_wave_ask.open_asks(text, {"task-1"})], ["task-1"], "its lines are no asks of their own")
 
-    def test_the_top_model_runs_also_when_all_tries_are_used_and_is_none_itself(self):
-        review = [ev("dispatch", "r1", "reviewer", model="haiku"), ev("report", "r1", "reviewer", verdict="FAIL", file=str(self.stage / "r1.md"))]
-        (self.stage / "r1.md").write_text("VERDICT: FAIL\nsrc/a.x:1 wrong\n", encoding="utf-8")
-        green = self.red("g1")
-        green[1]["verdict"] = "DONE"
-        events = [*dev("a1"), *green, *review, *dev("a2"), *self.red("t2"), *dev("a3"), *self.red("t3"), *dev("a4", "sonnet"), *self.red("t4")]
-        step = self.nxt(events)
-        self.assertEqual((step["action"], step.get("model")), ("dispatch", "opus"), step)
-        self.assertTrue(step["free"])
-        events += [dict(dev("a5", "opus")[0], free=True), dev("a5", "opus")[1]]
-        self.assertEqual(role_tries(events, "dev"), 4)
+    def test_the_block_holds_the_text_of_a_report_with_no_red_command(self):
+        reds = [*dev("a1"), *self.red("a2"), *dev("a5", "sonnet"), *self.red("a6", "VERDICT: FAIL\nsecret or path gate: findings in the task diff\n")]
+        self.assertIn("secret or path gate: findings", cli_wave_ask.ask_text(self.a, self.nxt(reds)["message"], {"task-1"}))
+
+    def test_a_sonnet_run_that_took_no_turn_is_given_again(self):
+        """Its dispatch is dropped from the events of the task (the retry marker), so the last one is the red before it."""
+        red = [*dev("a1"), *self.red("a2"), *dev("a3"), *self.red("a4")]
+        empty = [ev("dispatch", "a5", "dev", model="sonnet"), ev("retry", "a5", "dev", reason_code=CODE_NO_TURN, **{"from": "script"})]
+        step = self.nxt(red, [*red, *empty])
+        self.assertEqual((step["action"], step["model"]), ("dispatch", "sonnet"))
+
+    def test_the_rungs_are_those_since_the_last_reset(self):
+        self.metrics(("a1", "haiku", 5, False), ("a5", "sonnet", 0, False), ("a7", "sonnet", 3, False))
+        events = [*dev("a1"), ev("retry", "a1", "dev", manual=True), *dev("a5", "sonnet"), *dev("a7", "sonnet")]
+        self.assertEqual(steps_red.rungs_ran(str(self.stage), "task-1", events), [("a7", "sonnet", False)])
+        self.assertEqual(steps_red.rungs_ran(str(self.stage), "task-2", events), [])
 
     def test_a_gate_red_that_an_earlier_dev_had_to_fix_is_not_shown_as_red_now(self):
         prompt = self.nxt([*dev("a1"), *self.red("a2", GATE_RED, "task gates"), *dev("a3"), *self.red("a4")])["prompt"]
         self.assertNotIn("error: bad type", prompt)
         self.assertIn(str(self.stage / "a2.md"), prompt)
 
-    def test_red_gates_after_sonnet_get_it_too(self):
+    def test_red_gates_after_sonnet_stop_too(self):
         reds = [e for i in range(2) for e in [*dev(f"g{i}"), *self.red(f"h{i}", GATE_RED, "task gates")]]
         step = self.nxt([*reds, *dev("a5", "sonnet"), *self.red("a6", GATE_RED, "task gates")])
-        self.assertEqual((step["action"], step["model"]), ("dispatch", "opus"))
-
-    def test_red_after_the_top_model_stops_and_names_who_ran(self):
-        rows = [("a1", "haiku", 5, False), ("a3", "haiku", 5, False), ("a5", "mistral", 0, True), ("a5", "sonnet", 9, False), ("a7", "opus", 4, False)]
-        lines = [json.dumps({"ev": "session", "agent": "dev", "task": "task-1", "id": i, "model": m, "turns": t, "lost": lost}) for i, m, t, lost in rows]
-        (self.stage / "metrics.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        step = self.nxt([*self.ladder(), *dev("a7", "opus"), *self.red("a8")])
         self.assertEqual(step["action"], "ask_main")
-        self.assertIn("Test lines still red after the whole dev ladder (haiku, haiku, mistral (failed), sonnet, opus)", step["message"])
-
-    def test_a_model_that_took_no_turn_is_not_named(self):
-        row = {"ev": "session", "agent": "dev", "task": "task-1", "id": "a5", "model": "sonnet", "turns": 0}
-        (self.stage / "metrics.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
-        step = self.nxt([*self.ladder(), *dev("a7", "opus"), *self.red("a8")])
-        self.assertIn("still red after the whole dev ladder; output", step["message"])
+        self.assertIn("task gates still red after the whole dev ladder;", step["message"])
 
 
 if __name__ == "__main__":

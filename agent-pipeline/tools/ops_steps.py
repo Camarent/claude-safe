@@ -75,7 +75,9 @@ def cleanup(d, stage):
     victims = (
         glob.glob(os.path.join(root, "task-*.md")) + glob.glob(os.path.join(root, "reports", "report-a*.md")) + glob.glob(os.path.join(root, "report-a*.md"))
     )
-    beside = glob.glob(os.path.join(root, "reports", "report-a*.md.*")) + glob.glob(os.path.join(root, "red-checks-*"))
+    beside = (
+        glob.glob(os.path.join(root, "reports", "report-a*.md.*")) + glob.glob(os.path.join(root, "red-checks-*")) + glob.glob(os.path.join(root, "red-stop-*"))
+    )
     gone, failed = 0, []
     for f in sorted({*victims, *beside}):
         if f not in beside and os.path.basename(f).startswith("report-") and KEEP_REPORT_RE.match(first_line(f)):

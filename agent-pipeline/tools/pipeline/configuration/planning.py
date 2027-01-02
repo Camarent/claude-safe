@@ -70,6 +70,7 @@ SCRIPT_EXTS = (".js", ".mjs", ".cjs", ".py", ".sh")
 DRYRUN_COUNT_RE = r"(?i)\b(\d+)\s+(?:changes?|changed|updates?|updated|records?|files?|matches|matched|rewrites?|rewritten)\b"
 DRYRUN_TIMEOUT_S = 120  # one `Dry run:` command in the temp worktree
 DRYRUN_SHELL = ("sh", "-c")
+GROUP_START_LINE = 'read -r _ && exec "$@" </dev/null'  # timed_run: starts the command "$@" at a line on stdin; at its end without one, never
 GROUP_WATCH_LINE = (
     'read -r _; kill -9 -"$1"'  # timed_run: kills the process group $1 once the pipe on stdin closes, which is the end of the process that holds it
 )

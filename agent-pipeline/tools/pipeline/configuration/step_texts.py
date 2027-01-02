@@ -81,8 +81,6 @@ E1_WHY = {
     "d": "E1(d): fix-gate fix failed (BLOCKED or red re-merge); Sonnet fix",
 }  # e1.model_for: the why of an E1 escalation, by letter
 
-TOP_RUNG_WHY = "E1(a): dev checks stayed red after the Sonnet dev too; Opus dev"  # steps_red: the why of the one dev run on DEV_TOP_MODEL
-
 E1_LETTER_RE = re.compile(r"E1\([a-d]\)")  # routing_log: a Sonnet dispatch's why that names its E1 letter
 
 ROUTE_PREFIX = "route:"  # routing_log: the why prefix of a logged route

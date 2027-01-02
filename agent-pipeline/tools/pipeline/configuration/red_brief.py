@@ -3,7 +3,8 @@
 import re
 
 RED_BRIEF_NAME = "red-checks-{task}-{id}.md"  # in the stage folder: the rework file of one dev run after a red check
-RED_BRIEF_RE = r"^red-checks-.*\.md$"  # matches it: the driver writes it, so it is never an output of an agent
+RED_STOP_NAME = "red-stop-{task}.md"  # the same for the fixer or the lead, when the whole dev ladder left a check red
+RED_BRIEF_RE = r"^red-(?:checks|stop)-.*\.md$"  # matches it: the driver writes it, so it is never an output of an agent
 RED_RECORD_SUFFIX = ".origin.json"  # ends the name of the record of where a red began (pipeline/red_record.py), beside the report or the brief it is for
 RED_RECORD_FLAG = "--origin"  # option of testrun.py and taskgates.py: the file for that record
 RED_RECORD_LINES_MAX = 400  # lines of the stage branch run one record keeps, as the proof which files its red names
@@ -66,6 +67,8 @@ RED_NO_CHECKOUT = "the stage branch could not be prepared for the comparison"
 RED_NOT_COMPARED = "its time limit ended it, so it was not compared: "
 
 RED_BRIEF_HEAD = "These checks are red after the last dev run, newest first. Make each of them green; a DONE with one of them red is no result."
+RED_STOP_HEAD = "These checks stayed red after the whole dev ladder."
+RED_STOP_TRIED = "What each dev run reported, oldest first:"
 RED_DROPPED = " (from before the job branch was rebased: check that it is still red)"
 RED_NO_NAMES = "none named in the output"
 RED_OWN_NOTE = (  # under the checks when one of them has the answer RED_ELSEWHERE or RED_UNKNOWN

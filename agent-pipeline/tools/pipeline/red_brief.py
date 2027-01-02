@@ -28,6 +28,8 @@ from .configuration.red_brief import (
     RED_ORIGINS,
     RED_OWN_NOTE,
     RED_PASSED_NAME_RES,
+    RED_STOP_HEAD,
+    RED_STOP_TRIED,
     RED_TEST_NAME_RES,
     RED_TIMED_OUT_HEAD,
     RED_TIMED_OUT_RE,
@@ -133,7 +135,10 @@ def _capped(items, limit) -> list[str]:
 def _check_text(report: RedReport) -> str:
     text = read_text(report.file)
     out = [f"## {report.what}{RED_DROPPED if report.dropped else ''}"]
-    for red in parse(text):
+    reds = parse(text)
+    if not reds:  # no command ran: the report itself says why
+        out += _capped(text.splitlines(), RED_LINES_MAX)
+    for red in reds:
         out += [
             f"Failing tests: {', '.join(_capped(red.names, RED_NAMES_MAX)) or RED_NO_NAMES}",
             "Decisive lines:",
@@ -152,6 +157,18 @@ def brief(reports: Sequence[RedReport], ran: str, earlier: Iterable[str]) -> str
         parts.append(RED_OWN_NOTE)
     if ran:
         parts.append(f"Dev runs on this task so far: {ran}.")
-    if older := [path for path in earlier if os.path.isfile(path)]:
-        parts.append(f"Output of the red runs before those: {' '.join(older)}")
-    return "\n\n".join(parts) + "\n"
+    return _joined(parts, earlier)
+
+
+def stopped(reports: Sequence[RedReport], tried: Sequence[str], earlier: Iterable[str]) -> str:
+    """-> the text on the red REPORTS for who takes over after the last dev run: what failed, where it began, and TRIED, one line per dev run. EARLIER: as in
+    brief."""
+    parts = [RED_STOP_HEAD, *map(_check_text, reports)]
+    if tried:
+        parts.append("\n".join([RED_STOP_TRIED, *(f"- {line}" for line in tried)]))
+    return _joined(parts, earlier)
+
+
+def _joined(parts: list[str], earlier: Iterable[str]) -> str:
+    older = [path for path in earlier if os.path.isfile(path)]
+    return "\n\n".join([*parts, *([f"Output of the red runs before those: {' '.join(older)}"] if older else [])]) + "\n"

@@ -1,28 +1,29 @@
-"""The dev round after a red Test line or task gate: its rework brief (red_brief), and what follows a red after the Sonnet dev: one dev run on the top model,
-then the stop, whose text names the models that ran. This module never imports pipeline.steps."""
+"""The dev round after a red Test line or task gate: its rework brief (red_brief), and the stop after a red of the Sonnet dev, whose text names the models that
+ran and holds what failed. This module never imports pipeline.steps."""
 
 import os
+from typing import NamedTuple
 
 from . import red_brief, red_record, stale_base
-from .configuration import (
-    EV_DISPATCH,
-    EV_REPORT,
-    EV_RETRY,
-    EVENT_REASON_CODE_KEY,
-    FAIL,
-    METRICS_LOG,
-    SESS_LOST,
-    WORK_DIR,
-)
-from .configuration.event_causes import CODE_NO_TURN, RED_CHECK_NAMES
-from .configuration.models import DEV_TOP_MODEL
-from .configuration.red_brief import RED_BRIEF_NAME
-from .configuration.step_texts import TOP_RUNG_WHY
+from .configuration import EV_DISPATCH, EV_REPORT, FAIL, METRICS_LOG, SESS_LOST, WORK_DIR
+from .configuration.event_causes import RED_CHECK_NAMES
+from .configuration.red_brief import RED_BRIEF_NAME, RED_STOP_NAME
 from .configuration.verdicts import DEV
 from .event_cause import script_ids
-from .steps_dispatch import dispatch_task, since_lead_reset
+from .fix_round import since_lead_reset
 from .steps_history import hint
 from .util import read_jsonl, read_text, work_path, write_text
+
+
+class Rung(NamedTuple):
+    """One dev session that really ran: its step, its model, and whether it was a second-provider run that failed (its step then ran again on claude)."""
+
+    step: str
+    model: str
+    failed: bool
+
+    def __str__(self) -> str:
+        return f"{self.model} (failed)" if self.failed else self.model
 
 
 def _task_events(a, task, mine) -> list[dict]:
@@ -39,12 +40,21 @@ def _reds(events) -> list[tuple[dict, str]]:
     return [(e, cause) for e, cause in found if cause]
 
 
-def rework_file(a, task, mine, rid, last) -> str:
-    """-> the rework file of dev run RID after the red script report LAST: the newest red of each check since the last dev run, cut to what failed. The report
-    itself when it names no red command (a scan finding, a write outside the job)."""
-    if not red_brief.parse(read_text(last["file"])):
-        return last["file"]
-    events = _task_events(a, task, mine)
+def rungs_ran(stage_dir: str, task_id: str, events: list[dict]) -> list[Rung]:
+    """-> the dev sessions of TASK_ID that ran since the lead or the fixer last reset it, oldest first. EVENTS: the whole log of the stage. A session with no
+    model turn is none; [] when the metrics of the stage name none."""
+    ids = {e["id"] for e in since_lead_reset(events, task_id) if e["ev"] == EV_DISPATCH and e.get("role") == DEV}
+    log = os.path.join(stage_dir, METRICS_LOG)
+    rows = [r for r in read_jsonl(log, quiet=True) if r.get("ev") == "session" and r.get("agent") == DEV and r.get("id") in ids] if os.path.isfile(log) else []
+    return [Rung(r["id"], str(r.get("model")), bool(r.get(SESS_LOST))) for r in rows if r.get(SESS_LOST) or r.get("turns")]
+
+
+def _stage_dir(a) -> str:
+    return os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage)
+
+
+def _shown(events) -> tuple[list[red_brief.RedReport], list[str]]:
+    """-> (the newest red of each check since the last dev run of the task EVENTS, the files of the reds before those)."""
     since = max((i for i, e in enumerate(events) if e["ev"] == EV_REPORT and e.get("role") == DEV), default=-1)
     dropped = stale_base.rerun_ids(events)
     newest: dict[str, dict] = {}
@@ -52,39 +62,35 @@ def rework_file(a, task, mine, rid, last) -> str:
         newest.setdefault(cause, e)
     shown = [red_brief.RedReport(RED_CHECK_NAMES[cause], e["file"], e["id"] in dropped, red_record.read(e["file"])) for cause, e in newest.items()]
     files = {report.file for report in shown}
-    earlier = [e["file"] for e, _ in _reds(events) if e["file"] not in files]
-    path = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), RED_BRIEF_NAME.format(task=task["id"], id=rid), create=True)
+    return shown, [e["file"] for e, _ in _reds(events) if e["file"] not in files]
+
+
+def rework_file(a, task, mine, rid, last) -> str:
+    """-> the rework file of dev run RID after the red script report LAST: the newest red of each check since the last dev run, cut to what failed. The report
+    itself when it names no red command (a scan finding, a write outside the job)."""
+    if not red_brief.parse(read_text(last["file"])):
+        return last["file"]
+    events = _task_events(a, task, mine)
+    shown, earlier = _shown(events)
+    path = work_path(_stage_dir(a), RED_BRIEF_NAME.format(task=task["id"], id=rid), create=True)
     red_record.write(red_record.record_path(path), red_record.joined(report.origin for report in shown))
-    write_text(path, red_brief.brief(shown, models_ran(a, task, mine), earlier))
+    write_text(path, red_brief.brief(shown, ", ".join(map(str, rungs_ran(_stage_dir(a), task["id"], events))), earlier))
     return path
 
 
-def models_ran(a, task, mine) -> str:
-    """-> the models whose dev sessions of the task took a turn since the lead last reset it, in order, a failed second-provider run marked; "" when the
-    metrics hold none."""
-    ids = {e["id"] for e in since_lead_reset(a, task, mine) if e["ev"] == EV_DISPATCH and e.get("role") == DEV}
-    log = os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage, METRICS_LOG)
-    rows = [r for r in read_jsonl(log, quiet=True) if r.get("ev") == "session" and r.get("agent") == DEV and r.get("id") in ids] if os.path.isfile(log) else []
-    return ", ".join(f"{r.get('model')} (failed)" if r.get(SESS_LOST) else str(r.get("model")) for r in rows if r.get(SESS_LOST) or r.get("turns"))
-
-
-def _top_ran(a, task, mine) -> bool:
-    """True when a dev run on the top model is in the log since the lead's last reset. Only one that took no turn is none: a run that worked and left no
-    report was the one the task gets."""
-    events = since_lead_reset(a, task, mine)
-    empty = {e.get("id") for e in events if e["ev"] == EV_RETRY and e.get(EVENT_REASON_CODE_KEY) == CODE_NO_TURN}
-    return any(e["ev"] == EV_DISPATCH and e.get("role") == DEV and e.get("model") == DEV_TOP_MODEL and e["id"] not in empty for e in events)
-
-
-def after_sonnet(a, task, mine, rid, last) -> dict:
-    """The step after a red check LAST of a Sonnet dev's work: one dev run on the top model, no dev try; red after that too, the stop."""
-    if not _top_ran(a, task, mine):
-        d = dispatch_task(a, task, rid, DEV, rework=rework_file(a, task, mine, rid, last), free=True, mine=mine)
-        return {**d, "model": DEV_TOP_MODEL, "why": TOP_RUNG_WHY}
+def stop(a, task, mine, last) -> dict:
+    """The stop after a red check LAST of the Sonnet dev's work. Its text names the models that ran and a file with what failed, where it began and what each
+    dev run reported: cli_wave_ask puts the text of that file into the block, for the fixer or the lead."""
     events = _task_events(a, task, mine)
+    shown, earlier = _shown(events)
+    rungs = rungs_ran(_stage_dir(a), task["id"], events)
+    reports = {e["id"]: e.get("file") for e in events if e["ev"] == EV_REPORT and e.get("role") == DEV}
+    path = work_path(_stage_dir(a), RED_STOP_NAME.format(task=task["id"]), create=True)
+    write_text(path, red_brief.stopped(shown, [f"{rung.step} {rung}: {reports.get(rung.step) or 'no report'}" for rung in rungs], earlier))
     what = next((RED_CHECK_NAMES[c] for c in RED_CHECK_NAMES if last["id"] in script_ids(events, c)), "checks")
-    ran = models_ran(a, task, mine)
+    ran = f" ({', '.join(map(str, rungs))})" if rungs else ""
     return {
         "action": "ask_main",
-        "message": f"{task['id']}: {what} still red after the whole dev ladder{f' ({ran})' if ran else ''}; output {last['file']}" + hint(a, task["id"]),
+        "message": f"{task['id']}: {what} still red after the whole dev ladder{ran}; what failed: {os.path.abspath(path)}; output {last['file']}"
+        + hint(a, task["id"]),
     }

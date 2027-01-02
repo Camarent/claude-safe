@@ -136,7 +136,7 @@ def _repeats_stopped_run(mine, role) -> bool:
     return not any(e["ev"] == EV_DISPATCH and e["role"] == role for e in mine[at:])
 
 
-def since_lead_reset(a, task, mine) -> list[dict]:
+def _since_lead_reset(a, task, mine) -> list[dict]:
     """-> the events of the task since the lead last reset it, from the whole log: an auto retry drops events from MINE, and what may run once must not
     run twice."""
     full = [e for e in (getattr(a, "orch_events", None) or mine) if e.get("task") == task["id"]]
@@ -146,7 +146,7 @@ def since_lead_reset(a, task, mine) -> list[dict]:
 
 def extra_rounds_used(a, task, mine) -> int:
     """-> the extra review rounds of the task since the lead last reset it."""
-    return extra_rounds_ran(since_lead_reset(a, task, mine))
+    return extra_rounds_ran(_since_lead_reset(a, task, mine))
 
 
 def _same_head_fail(a, task, mine) -> dict | None:
@@ -214,9 +214,9 @@ def tries_ask(a, tid: str, role: str) -> str:
 
 def capped(a, task, mine, r) -> dict | None:
     """-> an ask dict when the dispatch `r` would run a dev or reviewer past MAX_TRIES tries of its role, else `r` unchanged.
-    A `free` run (the one on the top model, a free round after a gate or a check) is no try and always runs: the step that gives it counts it. The extra
-    review round and the one review that judges it are bounded the same way (extra_rounds_used), and so is the run that a plan fix repeats (one per task)."""
-    if not r or r.get("action") != "dispatch" or r["agent"] not in ("dev", REVIEWER) or r.get("free") or extra_round(r):
+    The extra review round and the one review that judges it are bounded by their own count (extra_rounds_used) and always run;
+    so does the run that a plan fix repeats (one fix per task)."""
+    if not r or r.get("action") != "dispatch" or r["agent"] not in ("dev", REVIEWER) or extra_round(r):
         return r
     if _repeats_stopped_run(mine, r["agent"]) or (r["agent"] == REVIEWER and _extra_round_answer(mine)):
         return r
@@ -256,7 +256,7 @@ def task_gates_on(a) -> bool:
 def plan_fix(a, task, mine, rid, last, again, why) -> dict:
     """A fault of the plan that the report LAST names (a reviewer PLAN-ERROR, a dev PLAN GAP, a Test line that selects nothing): one architect round on the
     task file, no dev try; then the step that found it runs again. A second one goes to the lead with the text AGAIN."""
-    if any(e["ev"] == EV_REPORT and e.get("role") == ARCHITECT and e["verdict"] == DONE for e in since_lead_reset(a, task, mine)):
+    if any(e["ev"] == EV_REPORT and e.get("role") == ARCHITECT and e["verdict"] == DONE for e in _since_lead_reset(a, task, mine)):
         return {
             "action": "ask_main",
             "message": f"{task['id']}: {again}" + hint(a, task["id"]),

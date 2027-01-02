@@ -2487,7 +2487,7 @@
    "^audit-.*\\.md$",
    "^scope-.*\\.md$",
    "^taskgates-.*\\.(md|sha)$",
-   "^red-checks-.*\\.md$",
+   "^red-(?:checks|stop)-.*\\.md$",
    "^acceptance\\-timings\\-.*\\.log$",
    "^fix\\-.*\\.md$",
    "^audit\\-diff\\-.*\\.patch$",

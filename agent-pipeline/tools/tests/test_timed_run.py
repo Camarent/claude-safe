@@ -1,6 +1,8 @@
 """timed_run: nothing a command starts stays, whatever ends the command or the process that runs it; and the throwaway checkout that a kill leaves behind."""
 
+import contextlib
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -17,64 +19,83 @@ from pipeline.configuration import PLAN_TESTRUN_TMP_PREFIX
 from pipeline.scratch import pid_alive
 from tests.support.tmpdirs import tracked_mkdtemp
 
-WAIT_S = 20.0
-BACKGROUND = "sleep 300 >/dev/null 2>&1 & echo $! > child.pid"  # a process that stays when nobody ends it
+HANG_S = 120.0  # only ends a test that hangs: every wait below ends at its event
+BACKGROUND = "sleep 300 >/dev/null 2>&1 & echo $! > child.tmp; mv child.tmp child.pid"  # a process that stays when nobody ends it
 
 
-def running(pid):
-    """-> True while PID runs; a killed one that nobody has collected yet does not."""
+def ended(pid):
+    """-> True when PID has ended, waiting for that; False when it still runs after HANG_S."""
     try:
-        return Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] != "Z"
-    except (FileNotFoundError, ProcessLookupError):  # the second: it ended between the open and the read
-        return False
+        fd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return True
+    try:
+        return bool(select.select([fd], [], [], HANG_S)[0])
+    finally:
+        os.close(fd)
 
 
-class TimedRunTest(unittest.TestCase):
+class _ChildTest(unittest.TestCase):
+    """A test whose command leaves the process BACKGROUND in the folder cwd; the cleanup ends it whatever the test did."""
+
     def setUp(self):
         self.cwd = Path(tracked_mkdtemp(prefix="timed-run-"))
+        self.pid_file = self.cwd / "child.pid"
+        self.addCleanup(self.end_child)
 
     def child(self):
-        """-> the pid in child.pid, once it is there. The child is killed at the end of the test at the latest."""
-        end = time.monotonic() + WAIT_S
-        path = self.cwd / "child.pid"
-        while not (path.exists() and path.read_text(encoding="utf-8").strip()):
-            self.assertLess(time.monotonic(), end, "the command never started")
-            time.sleep(0.02)
-        pid = int(path.read_text(encoding="utf-8"))
-        self.addCleanup(lambda: running(pid) and os.kill(pid, signal.SIGKILL))
-        return pid
+        return int(self.pid_file.read_text(encoding="utf-8"))
 
-    def assert_ends(self, pid):
-        end = time.monotonic() + WAIT_S
-        while running(pid):
-            self.assertLess(time.monotonic(), end, f"{pid} still runs")
-            time.sleep(0.02)
+    def end_child(self):
+        if self.pid_file.exists():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(self.child(), signal.SIGKILL)
+
+
+class TimedRunTest(_ChildTest):
+    def step(self, code):
+        """-> a process that runs CODE with timed_run imported."""
+        return subprocess.Popen(
+            [sys.executable, "-c", f"import os, sys; sys.path.insert(0, {str(TOOLS)!r}); from pipeline import timed_run; {code}"], cwd=self.cwd
+        )
 
     def test_a_command_that_ended_leaves_no_background_process(self):
-        done = timed_run.run(f"{BACKGROUND}; echo out; exit 3", str(self.cwd), {"X": "1"}, WAIT_S)
+        done = timed_run.run(f"{BACKGROUND}; echo out; exit 3", str(self.cwd), {"X": "1"}, HANG_S)
         self.assertEqual((done.returncode, done.stdout), (3, "out\n"))
-        self.assert_ends(self.child())
+        self.assertTrue(ended(self.child()))
 
     def test_the_limit_ends_the_whole_group(self):
-        with self.assertRaises(subprocess.TimeoutExpired):
-            timed_run.run(f"{BACKGROUND}; wait", str(self.cwd), timeout_s=0.5)
-        self.assert_ends(self.child())
+        limit = 0.25
+        while not self.pid_file.exists():  # on a slow host the limit can come before the process is there
+            limit *= 2
+            self.assertLess(limit, HANG_S, "the command never started")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                timed_run.run(f"{BACKGROUND}; wait", str(self.cwd), timeout_s=limit)
+        self.assertTrue(ended(self.child()))
 
     def test_a_kill_of_the_process_that_runs_it_ends_the_group_too(self):
-        code = f"import sys; sys.path.insert(0, {str(TOOLS)!r}); from pipeline import timed_run; timed_run.run({BACKGROUND + '; wait'!r}, {str(self.cwd)!r})"
-        with subprocess.Popen([sys.executable, "-c", code]) as step:
-            pid = self.child()
-            self.assertTrue(running(pid))
-            step.kill()
-        self.assert_ends(pid)
+        with self.step(f"timed_run.run({BACKGROUND + '; wait'!r}, '.')") as step:
+            try:
+                end = time.monotonic() + HANG_S
+                while not self.pid_file.exists():
+                    self.assertLess(time.monotonic(), end, "the command never started")
+                    time.sleep(0.02)
+            finally:
+                step.kill()
+        self.assertTrue(ended(self.child()))
+
+    def test_a_kill_before_the_watcher_runs_starts_no_command(self):
+        """The step dies at the moment in which the process of the command is there and its watcher is not."""
+        code = "from pathlib import Path; timed_run._tied = lambda pgid: (Path('group').write_text(str(pgid)), os.kill(os.getpid(), 9))"
+        with self.step(f"{code}; timed_run.run('touch ran', '.')") as step:
+            self.assertEqual(step.wait(HANG_S), -signal.SIGKILL)
+        self.assertTrue(ended(int((self.cwd / "group").read_text(encoding="utf-8"))))
+        self.assertFalse((self.cwd / "ran").exists())
 
 
-class SetupLimitTest(unittest.TestCase):
-    def setUp(self):
-        self.root = Path(tracked_mkdtemp(prefix="setup-limit-"))
-
+class SetupLimitTest(_ChildTest):
     def setup_all(self, commands, within):
-        worktree_setup.run_setup("/a", "s", "t", str(self.root), {"worktree_setup": commands}, keep=True, within=within)
+        worktree_setup.run_setup("/a", "s", "t", str(self.cwd), {"worktree_setup": commands}, keep=True, within=within)
 
     def test_all_commands_share_the_time_of_the_comparison(self):
         with self.assertRaisesRegex(RuntimeError, "timed out"):
@@ -83,12 +104,8 @@ class SetupLimitTest(unittest.TestCase):
             self.setup_all(["sleep 300"], 0.0)
 
     def test_what_a_command_left_running_ends_with_it(self):
-        self.setup_all([BACKGROUND], WAIT_S)
-        pid = int((self.root / "child.pid").read_text(encoding="utf-8"))
-        end = time.monotonic() + WAIT_S
-        while running(pid):
-            self.assertLess(time.monotonic(), end)
-            time.sleep(0.02)
+        self.setup_all([BACKGROUND], HANG_S)
+        self.assertTrue(ended(self.child()))
 
 
 class CheckoutTest(unittest.TestCase):

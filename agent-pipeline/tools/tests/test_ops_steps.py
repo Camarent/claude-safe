@@ -46,7 +46,7 @@ class OpsStepsTest(unittest.TestCase):
         self.put("reports/report-a2.md", "VERDICT: BLOCKED\nwhy\n")
         for rel in ("reports/report-a2.md.earlier-1", "reports/report-a2.md.earlier-2", "reports/report-a2.md.origin.json"):
             self.put(rel, "VERDICT: BLOCKED\nwhy\n")
-        for rel in ("red-checks-task-1-a3.md", "red-checks-task-1-a3.md.origin.json"):
+        for rel in ("red-checks-task-1-a3.md", "red-checks-task-1-a3.md.origin.json", "red-stop-task-1.md"):
             self.put(rel)
         self.assertTrue(ops_steps.cleanup(self.d, "s")[0])
         self.assertEqual(os.listdir(os.path.join(self.root, "reports")), ["report-a2.md"])

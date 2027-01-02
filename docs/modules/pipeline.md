@@ -52,7 +52,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [pr_land.py](../../agent-pipeline/tools/pipeline/pr_land.py) - local merge, branch cleanup and dependabot sweep.
 - [steps_dispatch.py](../../agent-pipeline/tools/pipeline/steps_dispatch.py) - dispatch helpers of the per-task state machine.
 - [steps_gate.py](../../agent-pipeline/tools/pipeline/steps_gate.py) - escalation gate before the Sonnet dev.
-- [steps_red.py](../../agent-pipeline/tools/pipeline/steps_red.py) - the dev round after a red check, and the top of the dev ladder; its brief is in [red_brief.py](../../agent-pipeline/tools/pipeline/red_brief.py), the check where the red began in [red_origin.py](../../agent-pipeline/tools/pipeline/red_origin.py).
+- [steps_red.py](../../agent-pipeline/tools/pipeline/steps_red.py) - the dev round after a red check, and the stop after the last one; its brief is in [red_brief.py](../../agent-pipeline/tools/pipeline/red_brief.py), the check where the red began in [red_origin.py](../../agent-pipeline/tools/pipeline/red_origin.py).
 - [steps_phase.py](../../agent-pipeline/tools/pipeline/steps_phase.py) - parallel phase steps and the web-tester flow.
 - [vibe_brace.py](../../agent-pipeline/tools/pipeline/vibe_brace.py) - Vibe bash words the shell may expand unseen.
 - [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
