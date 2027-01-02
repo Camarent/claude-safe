@@ -26,6 +26,7 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Covers: pass `--covers` (batch key `covers`) per task, value `e2e`, `per_file`, `no_line_cites`, `mock`, `subprocess` or `none`. The `Covers:` header decides; Goal or Done prose is read only without it.
 - Each call is its own Bash call, never a shell script (headless sessions cannot approve `bash /tmp/x.sh`).
 - Run `cs-plan check` before handback. Clear every `[error]`; fix an `[advisory]` only when cheap.
+- Lint `[error]`s: `delete-split:` (tests or docs in another task), `full-gate:` (a done_when runs the full gate), `shell-syntax:` (fails `bash -n`).
 - A deletion and the removal of its tests and docs belong to one task.
 - Loop: run `cs-plan check` until the check exits 0 before the plan review and before the report. Decide each `needless-edge:` yourself, one edge at a time: state the need on `Inputs:`, or remove the edge.
 - Repair: `cs-plan check --stage S --fix` repairs mechanical findings first, then checks. Order tasks with `edit-task --id N --depends M`.
@@ -102,11 +103,11 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - Keep the plan wide: tasks without a `depends` path between them run in parallel. Add an edge only for a real need: a shared Predicted source file, or a file or symbol of the earlier task that the later one uses (name it on `Inputs:`). A test or docs task depends on the code tasks it covers, not on other test or docs tasks. Never order by layer or habit. Cross-task edits of one generated file need one owner task.
 - Shared hub file (package export file, shared test helper, registry list): do not chain sibling tasks through it; one final task makes the hub edit. Rules: `practices/planning.md`, section "Hub files".
 - A BLOCKED dependency blocks only its dependents. Ready tasks start within `max_parallel_tasks` and the gate-slots cap. Done on a git-ignored path: not planned (`ignored-done:`). Rules: `practices/planning.md`.
-- Task size: a task of at most 3 predicted files and about 150 changed lines tends to pass first time; advice only, split by seam where the work allows. Many `Affected tests:` files or several Done criteria: split by seam, or raise `turns`.
+- Task size: a task of at most 3 predicted files and about 150 changed lines tends to pass first time; advice only. Many `Affected tests:` files or several Done criteria: split by seam, or raise `turns`.
 - Name each protected insert-only gate or validator (AUDIT.md `protected gate <name>: <globs>`, the checks in pipeline.json) a task touches, with its new behaviour (`gate:` warning otherwise).
 - A `Test:` never uses `grep -c` (use `! grep -q`); a `jq` path must exist in the named file. A phase `done_when` file comes from a Predicted path or an `ops-N` step.
 - Estimate before the route: count each task's files (about one task per 2 to 4 predicted files) before choosing `stage-init` + tasks or `plan-init` + `phase`; the pack holds a script's estimate.
-- A stage outside a `phases/` folder is meant for at most `phase_size` (20) tasks not yet started, a phase for at most `max_tasks` (30); manual steps do not count. Choose the shape by it before you write. A finished plan over a limit stays as it is: never merge, cut or write it again for the number.
+- A stage outside a `phases/` folder is meant for at most `phase_size` (20) tasks not yet started, a phase for at most `max_tasks` (30); manual steps do not count. Choose the shape first. A finished plan over a limit stays as it is: never merge, cut or rewrite it.
 - Shared callers: a task that changes a shared predicate or function lists the tests of every caller in `Affected tests:` (`cs-plan task --affected`). Find callers with `lp nav refs FILE SYMBOL`; the script finds only direct importers.
 - Open decisions first: list each open decision a task depends on (a brief rule against a test invariant; a strict gate against a marker removal; a lock file covering some kinds; missing data).
 - Settle it in `plan-notes.md` from existing rules (AGENTS.md, CONTRACT.md, project notes) or put `ESCALATE-PLAN: <decision>` in your reply and TASKS.md BEFORE any task file exists.
