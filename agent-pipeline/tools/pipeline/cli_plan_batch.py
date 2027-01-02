@@ -27,6 +27,11 @@ RECOMPUTED_BY = frozenset({"done", "test", "also"})  # an edit of one of these f
 CRITERION_RE = re.compile(r"C\d+:")  # a Done item that has its number already
 
 
+def by_number(ids) -> list[str]:
+    """-> the task ids IDS by their number."""
+    return sorted(ids, key=lambda tid: int(tid.rpartition("-")[2]))
+
+
 def dep_ids(spec) -> list[str]:
     """-> the ids of the csv SPEC: `task-N` (a bare N is task N) or `ops-N` (a manual step)."""
     return [x if x.startswith(("task-", "ops-")) else f"task-{x}" for x in pf.csv(spec)]
@@ -176,7 +181,7 @@ def _make_room(d, parsed) -> tuple[list[str], list[str]]:
     for tid in mine.keys() & set(pf.task_file_ids(d)):
         os.remove(os.path.join(d, f"{tid}.md"))
     pf.write_tasks(d, [*kept, *rows])
-    return pf.by_number(replaced), pf.by_number(e["id"] for e in kept)
+    return by_number(replaced), by_number(e["id"] for e in kept)
 
 
 def _number(d, parsed) -> None:
@@ -227,7 +232,7 @@ def cmd_batch(a, parser, run_task) -> int:
     with all_or_nothing(d):
         replaced, kept = _make_room(d, parsed)
         refuse(_add_all(_in_order(parsed), run_task))
-    for tid in pf.by_number({f"task-{int(b.id)}" for b in parsed} - set(replaced)):
+    for tid in by_number({f"task-{int(b.id)}" for b in parsed} - set(replaced)):
         print(f"added as {tid}")
     if replaced:
         print(f"replaced {', '.join(replaced)}")

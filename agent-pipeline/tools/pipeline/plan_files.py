@@ -1,17 +1,18 @@
 """Plan.md / TASKS.md / task-N.md formats written by plan.py (parsed by tasks.parse_tasks and brieflint) and the folder rules."""
 
+import glob
 import hashlib
 import os
 import re
 from typing import Any
 
 from .configuration import (
+    EV_PLANNED,
     ORCH_LOG,
     STARTED_EVENTS,
     TASKS_FILE,
     WORK_DIR,
 )
-from .configuration.plan_later import DB_ENV_FIELD
 from .plan_checklist import (
     BULLET_PREFIX as BULLET_PREFIX,
 )
@@ -139,6 +140,7 @@ from .plan_task_fields import (
 from .plan_task_fields import (
     set_depends_line as set_depends_line,
 )
+from .plan_task_fields import set_done_block
 from .plan_task_fields import (
     with_qrun as with_qrun,
 )
@@ -146,7 +148,7 @@ from .shared_lists import is_shared_list, ordered_modes
 from .stagedir import resolve_stage
 from .task_text import task_ids
 from .tasks import FORM_LINE, ROW_TYPE, form_problem
-from .util import read_jsonl, read_text, work_path, write_text
+from .util import append_event, read_jsonl, read_text, work_path, write_text
 
 
 def plan_digest(w) -> str:
@@ -207,11 +209,6 @@ def next_task_number(d) -> int:
 def task_file_ids(d) -> list[str]:
     """-> `task-N` of every task-N.md in the stage folder."""
     return [f.removesuffix(".md") for f in os.listdir(d) if re.fullmatch(r"task-\d+\.md", f)]
-
-
-def by_number(ids) -> list[str]:
-    """-> the task ids IDS by their number."""
-    return sorted(ids, key=lambda tid: int(tid.rpartition("-")[2]))
 
 
 def tasks_path(d) -> str:
@@ -319,6 +316,9 @@ def _sync_depends_line(d, e) -> None:
             write_text(f, new)
 
 
+ARCHIVED_RE = re.compile(r"-\d{8}-\d{6}")  # what archive_stage_dir adds to the name, by the stamp plan_stage_finished.guard gives it
+
+
 def archive_stage_dir(d, stamp) -> str:
     """Move the stage folder `d` to the sibling `<d>-<stamp>` and -> the new path. Used when a finished stage's name is reused with --archive."""
     dest = f"{d.rstrip(os.sep)}-{stamp}"
@@ -326,7 +326,18 @@ def archive_stage_dir(d, stamp) -> str:
     return dest
 
 
+def times_replanned(d) -> int:
+    """-> how often `archive_stage_dir` moved a finished plan of the stage folder D aside. The new plan numbers its tasks from 1 again; one in the same folder
+    gets new numbers, because `cs-plan task` refuses an id its log holds."""
+    d = d.rstrip(os.sep)
+    return sum(1 for folder in glob.glob(f"{glob.escape(d)}-*") if ARCHIVED_RE.fullmatch(folder[len(d) :]))
+
+
 def init_stage(d, stage, goal, flags, pr_title="") -> None:
+    """Write the empty plan of STAGE to its folder D. The log of an earlier plan that is still there gets the event that separates the two."""
+    log = os.path.join(d, ORCH_LOG)
+    if os.path.exists(log):
+        append_event(log, {"ev": EV_PLANNED})
     title = f"pr-title: {pr_title.strip()}\n" if pr_title.strip() else ""
     write_text(tasks_path(d), f"# Stage: {stage}\nGoal: {goal.strip()}\n{title}flags: {flags.strip()}\nGraph: depends\n\n## Tasks\n\n## Graph\n")
 
@@ -399,8 +410,6 @@ def wave_conflict(m1, m2, is_free=lambda _path: False) -> tuple[str, str] | None
 
 
 AFFECTED_RE = re.compile(r"(?im)^Affected tests:[ \t]*(.*)$")
-DONE_BLOCK = re.compile(r"(?m)^Done: [^\n]*(?:\n(?!turns <= )[^\n]*)*(?=\nturns <= )")
-DB_ENV_LINE = re.compile(rf"(?m)^{DB_ENV_FIELD}:.*$")  # a header line that stands behind the Done block and is no part of it
 
 
 def task_affected_tests(text) -> str:
@@ -483,7 +492,7 @@ def set_task_field(txt, tid, field, value) -> str:
     ):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
     if field == "done":  # the Done value may span lines: the block ends at the turns line
-        txt, found = DONE_BLOCK.subn(lambda m: "\n".join([pre + value, *DB_ENV_LINE.findall(m[0])]), txt, count=1)
+        txt, found = set_done_block(txt, pre + value)
         if found:
             return txt
     pat = r"Predicted paths: " if field == "paths" else re.escape(pre)

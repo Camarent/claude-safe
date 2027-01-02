@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_format, audit_phases, plan_files
+from pipeline.audit_shape import Shape
 from pipeline.configuration import AUDITOR_ESCALATE, ESCALATE, EV_REPORT, FIXES, FRESHNESS_AUDITOR, MODEL_HAIKU
 
 FINISH = "pipeline-addendum/phases/03-finish"
@@ -29,8 +30,7 @@ DESCRIBED_PLACES = (
 
 def first(stage, cfg=CFG):
     a = argparse.Namespace(dir="/x", stage=stage)
-    with mock.patch.object(audit_phases, "sec_audit_needed", return_value=False):
-        return audit_phases._first_audits(a, cfg, "/x", False)
+    return audit_phases._first_audits(a, cfg, has_ux=False, sec=False)
 
 
 class FirstAuditsTest(unittest.TestCase):
@@ -73,10 +73,10 @@ class FixRoundTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             a = argparse.Namespace(dir=t, stage=FINISH)
             evs = [{"task": "audit-fresh", "ev": EV_REPORT, "verdict": FIXES}]
-            tasks = [{"wave": 1, "owner_sonnet": False, "review_sonnet": False}]
+            tasks = [{"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False}]
             with (
                 mock.patch.object(audit_phases, "audit_dir_of", return_value=t),
-                mock.patch.object(audit_phases, "sec_audit_needed", return_value=False),
+                mock.patch.object(audit_phases, "shape_of", return_value=Shape(False, False)),
                 mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
                 mock.patch.object(audit_phases, "_audit_passes", return_value=iter(())),
                 mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,

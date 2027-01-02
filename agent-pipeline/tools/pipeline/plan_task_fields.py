@@ -3,6 +3,7 @@
 import re
 
 from .configuration import PINNED_TESTS_FIELD, QRUN_PATTERN, tool_cmd
+from .configuration.plan_later import DB_ENV_FIELD
 from .plan_phases import PlanError
 
 QRUN = f"{tool_cmd('qrun.py')} -- "
@@ -33,6 +34,14 @@ def field_key(name) -> str:
 
 
 MODE_RE = re.compile(r"^Mode:[ \t]*(\S+)[ \t]+([0-7]{3,4})[ \t]*$", re.M)  # one `Mode: <repo-path> <octal>` line; preflight.mode_lines reads it back
+
+DONE_BLOCK = re.compile(r"(?m)^Done: [^\n]*(?:\n(?!turns <= )[^\n]*)*(?=\nturns <= )")
+DB_ENV_LINE = re.compile(rf"(?m)^{DB_ENV_FIELD}:.*$")  # a header line that stands behind the Done block and is no part of it
+
+
+def set_done_block(txt, done) -> tuple[str, int]:
+    """-> (task-N.md text whose Done block, up to the turns line, is DONE, the number of blocks found). A `DB env:` line in the block stays."""
+    return DONE_BLOCK.subn(lambda m: "\n".join([done, *DB_ENV_LINE.findall(m[0])]), txt, count=1)
 
 
 def with_qrun(cmd) -> str:

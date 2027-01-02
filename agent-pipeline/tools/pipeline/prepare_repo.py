@@ -1,6 +1,6 @@
 """prepare-repo: add the pipeline's local files to `.git/info/exclude` and the tracked `.gitignore` of the repo (`nested_repo_excludes` to every nested repo), the `.gitignore` lines of the detected languages, and a git-excluded CLAUDE.md with `## Docs` and `## Conventions` sections (repo has a docs folder). Only appends: an existing line is never changed or moved. Idempotent.
 It also REPORTS (writes nothing): malformed AUDIT.md audit-tools lines, gate tools missing from PATH.
-`--dry-run` prints what would be added and changes nothing. `--check` prints the same adds as `missing:` lines plus the report lines, writes nothing, and exits 1 when anything is listed (0 and `ok` when the repo is prepared).
+`--dry-run` prints what would be added and changes nothing. `--check` prints the same adds as `missing:` lines plus the report lines, writes nothing, and exits 1 when anything is missing or reported (an `optional:` line changes nothing; 0 and `ok` when the repo is prepared).
 
 python3 -I /root/.claude/tools/pipeline/prepare_repo.py [--dir D] [--dry-run | --check]
 """
@@ -14,7 +14,11 @@ import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 from pipeline import gitx, worktree_base
+from pipeline.audit_size import is_audit_document
 from pipeline.configuration import (
+    AGENT_FILE_NAMES,
+    AGENT_FILES_SHOWN,
+    AGENT_FRONT_MATTER_RE,
     CLAUDE_FILE,
     CONVENTIONS_HEADING,
     CONVENTIONS_SECTION_TEMPLATE,
@@ -24,6 +28,7 @@ from pipeline.configuration import (
     DOCS_HEADING,
     DOCS_SECTION_TEMPLATE,
     EXCLUDE_FILE,
+    FRONT_MATTER_MAX_CHARS,
     GITATTRIBUTES_FILE,
     GITATTRIBUTES_LINES,
     GITIGNORE_FILE,
@@ -233,14 +238,46 @@ def _docs_section_missing(repo):
     return [f"{CLAUDE_FILE}: no `{DOCS_HEADING}` section: add one naming `{docs.strip('/')}/` so final-docs has a target (this file is not edited here)"]
 
 
+def _unnamed_instructions(repo: str) -> list[str]:
+    """-> the tracked documents that look like instructions for an agent and that `instruction_files` does not name: a file agents read by its name, or one
+    whose front matter has a name and a description, as agent and skill files have."""
+    cfg = project(repo)
+    docs = [name for name in gitx.try_text(repo, "ls-files", "-z").split("\0") if name and is_audit_document(cfg, name)]
+    return [n for n in docs if os.path.basename(n) in AGENT_FILE_NAMES or re.match(AGENT_FRONT_MATTER_RE, _head(os.path.join(repo, n)))]
+
+
+def _head(path: str) -> str:
+    """-> the front matter block of the file PATH, "" when it has none or cannot be read."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read(FRONT_MATTER_MAX_CHARS)
+    except OSError:
+        return ""
+
+
+def _optional(repo: str) -> list[str]:
+    """-> what the project may state and need not: no reason for an exit code."""
+    found = _unnamed_instructions(repo)
+    if not found:
+        return []
+    return [
+        f"{PIPELINE_JSON}: `instruction_files` may name the files that instruct an agent or a tool, so that the audits judge them as code; these look like "
+        f"some: {', '.join(found[:AGENT_FILES_SHOWN])}" + (f" and {len(found) - AGENT_FILES_SHOWN} more" if len(found) > AGENT_FILES_SHOWN else "")
+    ]
+
+
 def _check(repo: str) -> int:
-    """Print the planned adds as `missing:` lines and the report lines; write nothing. -> 1 when anything is listed, else 0 after printing `ok`."""
+    """Print the planned adds as `missing:` lines, the report lines and the `optional:` ones; write nothing.
+
+    -> 1 when anything is missing or reported, else 0 after printing `ok`."""
     missing = prepare(repo, True)
     problems = report(repo)
     for x in missing:
         print("missing: " + x)
     for line in problems:
         print("report: " + line)
+    for line in _optional(repo):
+        print("optional: " + line)
     if not missing and not problems:
         print("ok")
     return 1 if missing or problems else 0

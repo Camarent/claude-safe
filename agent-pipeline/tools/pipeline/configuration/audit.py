@@ -67,7 +67,19 @@ AUDITOR_DIFF_PART_CHARS = 24000  # chars of one diff slice file the auditors rea
 AUDITOR_DIFF_MAX_CHARS = 150000  # chars of the whole stage diff cut into slice files; a file past it is named as left out
 AUDITOR_DIFF_PART_KEY = "auditor_diff_part_chars"  # the PROJECT_DEFAULTS key of the slice size
 REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)
-SMALL_BATCH_AUDIT_MAX_TASKS = 4  # `small_batch_audit_max_tasks` default: a stage with at most this many counted tasks (fix-plan tasks not counted) gets one combined arch audit instead of audit-sec and audit-arch; 0 = off
+# A stage is small, with one combined arch audit instead of audit-sec and audit-arch, when its first audit round is within BOTH limits (audit_shape.py).
+SMALL_BATCH_KEY = "small_batch_audit_max_tasks"  # the PROJECT_DEFAULTS key of the limit below
+SMALL_BATCH_AUDIT_MAX_TASKS = 5  # `small_batch_audit_max_tasks` default: the most tasks, without fix-plan and documents-only ones; 0 = no combined audit
+SMALL_AUDIT_LINES_KEY = "small_audit_max_lines"  # the PROJECT_DEFAULTS key of the limit below
+SMALL_AUDIT_MAX_LINES = 600  # the most changed lines outside documents: a few tasks can still be a very large diff
+AUDIT_DOCUMENTS_KEY = "audit_documents"  # the PROJECT_DEFAULTS key: globs of the files that do not count for the size, `*` also matches `/`
+INSTRUCTION_FILES_KEY = "audit_instruction_files"  # set by `instruction_files` of pipeline.json: files that instruct an agent or a tool; they count as code
+AGENT_FILE_NAMES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")  # files that coding agents read by their name (prepare_repo.py)
+AGENT_FRONT_MATTER_RE = r"(?s)---(?=(?:(?!\n---).)*\nname:)(?=(?:(?!\n---).)*\ndescription:)"  # agent and skill files begin so
+FRONT_MATTER_MAX_CHARS = 4000  # read of each file for it
+AGENT_FILES_SHOWN = 5  # names in the line of cs-prepare-repo
+EV_AUDIT_SHAPE = "audit_shape"  # orch.jsonl, no task: the fields of audit_shape.Shape; the newest one counts
+EV_PLANNED = "planned_again"  # orch.jsonl, no task: `cs-plan stage-init` planned the stage anew in its folder; an audit shape before it does not count
 
 SCANS_KEY = "scans"  # the PROJECT_DEFAULTS key: the scan commands that run before the audits (audit/scans.py)
 
@@ -79,7 +91,10 @@ AUDIT_PROJECT_DEFAULTS: dict = {
     AUDITOR_DIFF_PART_KEY: AUDITOR_DIFF_PART_CHARS,  # see above
     "auditor_remit": AUDITOR_REMIT,  # role -> remit topics; see above
     "sec_audit_paths": SEC_AUDIT_PATHS,  # see above; a project list replaces it
-    "small_batch_audit_max_tasks": SMALL_BATCH_AUDIT_MAX_TASKS,  # see above; a project value replaces it, 0 = off
+    SMALL_BATCH_KEY: SMALL_BATCH_AUDIT_MAX_TASKS,  # see above
+    SMALL_AUDIT_LINES_KEY: SMALL_AUDIT_MAX_LINES,  # see above
+    AUDIT_DOCUMENTS_KEY: ["*.md"],  # see above
+    INSTRUCTION_FILES_KEY: [],  # see above
 }
 
 # audit tools (agent-pipeline/tools/audit): output caps, parser thresholds and exit codes

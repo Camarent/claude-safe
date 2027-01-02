@@ -285,6 +285,21 @@ class PrepareExtrasTest(unittest.TestCase):
         self.assertIn("report: pipeline.json: no `checks.task` list", text)
         self.assertNotIn("missing: ", text)
 
+    def test_check_names_files_that_look_like_instructions_and_exits_0(self):
+        for folder in ("x", "y"):
+            os.makedirs(os.path.join(self.repo, folder))
+        write(self.repo, "pipeline.json", '{"checks": {"task": [{"name": "u", "cmd": "echo hi"}]}}')
+        write(self.repo, "x/a.md", "---\nname: a\ndescription: d\n---\ntext\n")
+        write(self.repo, "x/b.md", "---\ntitle: a\n---\nname: a\ndescription: d\n")
+        write(self.repo, "y/AGENTS.md", "text\n")
+        git("-C", self.repo, "add", "-A")
+        self.run_main()
+        code, out = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertIn("optional: pipeline.json: `instruction_files`", out)
+        self.assertIn("x/a.md, y/AGENTS.md", out)
+        self.assertNotIn("x/b.md", out)
+
     def test_check_with_dry_run_or_a_removed_option_is_argparse_error(self):
         for extra in (["--dry-run"], ["--add-worktrees"], ["--migrate"]):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:

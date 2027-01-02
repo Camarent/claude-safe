@@ -92,7 +92,6 @@ E501	agent-pipeline/tools/pipeline/affected.py	tracked_tests	1
 E501	agent-pipeline/tools/pipeline/audit_archive.py	<module>	1
 E501	agent-pipeline/tools/pipeline/audit_archive.py	archive_stage_report	1
 E501	agent-pipeline/tools/pipeline/audit_batch.py	batch_max	1
-E501	agent-pipeline/tools/pipeline/audit_batch.py	combined_audit	1
 E501	agent-pipeline/tools/pipeline/audit_batch.py	combined_clause	1
 E501	agent-pipeline/tools/pipeline/audit_format.py	<module>	2
 E501	agent-pipeline/tools/pipeline/audit_format.py	_freshness_clause	1
@@ -251,7 +250,7 @@ E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	checkout_lock	1
 E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	take_lock	1
 E501	agent-pipeline/tools/pipeline/cli_wave_status.py	_follow_status	1
 E501	agent-pipeline/tools/pipeline/cmd_trap.py	<module>	1
-E501	agent-pipeline/tools/pipeline/configuration/audit.py	<module>	4
+E501	agent-pipeline/tools/pipeline/configuration/audit.py	<module>	3
 E501	agent-pipeline/tools/pipeline/configuration/backlog.py	<module>	4
 E501	agent-pipeline/tools/pipeline/configuration/backlog_loop.py	<module>	3
 E501	agent-pipeline/tools/pipeline/configuration/docs_join.py	<module>	2

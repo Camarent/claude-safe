@@ -18,9 +18,9 @@ SHA_REF = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 EXPECTED = {
     "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
     "astral-sh/setup-uv": "36300bab3f61b84e19f32b6bd26b7897f3c7e951",
-    "codecov/codecov-action": "303a32d7a59b442fa8d48b6a1cc6825c09c847a5",
-    "actions/upload-artifact": "ea165f8d65b6e75b540449e92b4886f43607fa02",
-    "actions/download-artifact": "d3f86a106a0bac45b974a628896c90dbdf5c8093",
+    "codecov/codecov-action": "84b928902c8a96b3233d9019a0c1384c2a593d32",
+    "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
 }
 
 
@@ -69,7 +69,7 @@ class WorkflowPinTest(unittest.TestCase):
                 self.assertEqual(sha, EXPECTED[action])
 
 
-CODECOV_ACTION = "codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5"
+CODECOV_ACTION = "codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32"
 CODECOV_GUARD = "success() && github.event.pull_request.head.repo.fork != true"  # no upload when a shard failed (no coverage.xml)
 COMBINE_RUN = 'scripts/dev.sh cov --combine "$RUNNER_TEMP/cov" --cov-xml coverage.xml'
 
